@@ -615,6 +615,23 @@ public sealed class Execution
         }
     }
 
+    private void TrackLiquidReservation(Zone zone, LiquidMark type, int count)
+    {
+        if (count <= 0) return;
+
+        var index = _liquidReservations.FindIndex(reservation =>
+            ReferenceEquals(reservation.Zone, zone) && reservation.Type == type);
+        if (index < 0)
+        {
+            _liquidReservations.Add((zone, type, count));
+        }
+        else
+        {
+            var reservation = _liquidReservations[index];
+            _liquidReservations[index] = (reservation.Zone, reservation.Type, reservation.Count + count);
+        }
+    }
+
     private void ReleaseLiquidReservations()
     {
         foreach (var reservation in _liquidReservations)
@@ -705,7 +722,6 @@ public sealed class Execution
                     $"已有 {target.StoredLiquidCount}，要放 {gate.LiquidCount}。");
             }
 
-            ReleaseLiquidReservation(source, gate.LiquidCount);
         }
 
         var moves = new List<JarMove>();
@@ -725,24 +741,23 @@ public sealed class Execution
         var liquidMoved = 0;
         for (var index = 0; index < gate.LiquidCount; index++)
         {
-            if (!source.TryTransferLiquidTo(target, gate.LiquidType))
+            if (!source.TryTransferReservedLiquidTo(
+                    target,
+                    gate.LiquidType,
+                    _executionId ?? throw new InvalidOperationException("执行实例没有 id。"),
+                    out var sourceReservationConsumed))
             {
                 EmitGate(gate, moves, liquidMoved, partial: true);
                 return Fail($"闸门 {gate.From}→{gate.To} 转移散装液 {gate.LiquidType} 失败。");
             }
 
+            if (sourceReservationConsumed)
+            {
+                ConsumeLiquidReservation(source, 1);
+            }
+
+            TrackLiquidReservation(target, gate.LiquidType, 1);
             liquidMoved++;
-        }
-
-        if (liquidMoved > 0 && !target.TryReserveLiquid(gate.LiquidType, liquidMoved, _executionId ?? throw new InvalidOperationException("执行实例没有 id。")))
-        {
-            EmitGate(gate, moves, liquidMoved, partial: true);
-            return Fail($"闸门 {gate.From}→{gate.To} 到达后无法预留 {liquidMoved} 份 {gate.LiquidType}。");
-        }
-
-        if (liquidMoved > 0)
-        {
-            _liquidReservations.Add((target, gate.LiquidType, liquidMoved));
         }
 
         EmitGate(gate, moves, liquidMoved);
