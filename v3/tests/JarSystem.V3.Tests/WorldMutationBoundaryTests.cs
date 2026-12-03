@@ -7,7 +7,7 @@ namespace JarSystem.V3.Tests;
 
 public sealed class WorldMutationBoundaryTests
 {
-    private static World CreateWorld(int mainJarCapacity = 2, int resourceLiquidCapacity = 3) =>
+    private static World CreateWorld(int mainJarCapacity = 2) =>
         new(
             new Workbench(
                 mainJarCapacity,
@@ -64,12 +64,12 @@ public sealed class WorldMutationBoundaryTests
     [Fact]
     public void WorldEnforcesLiquidAcceptanceAndCapacity()
     {
-        var world = CreateWorld(resourceLiquidCapacity: 3);
+        var world = CreateWorld();
 
         Assert.False(world.TryAddLiquid(world.Main, LiquidMark.Yin, 1));
-        Assert.True(world.TryAddLiquid(world.Resource, LiquidMark.Yang, 3));
-        Assert.False(world.TryAddLiquid(world.Resource, LiquidMark.Yang, 1));
-        Assert.Equal(3, world.Resource.StoredLiquidCount);
+        Assert.True(world.TryAddLiquid(world.Main, LiquidMark.Yang, 4));
+        Assert.False(world.TryAddLiquid(world.Main, LiquidMark.Yang, 1));
+        Assert.Equal(4, world.Main.StoredLiquidCount);
     }
 
     [Fact]
