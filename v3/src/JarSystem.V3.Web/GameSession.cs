@@ -91,7 +91,12 @@ public sealed class GameSession
         {
             var preset = SandboxCatalog.Scenarios.FirstOrDefault(s => s.Id == id)
                 ?? throw new ArgumentException($"未知场景：{id}");
-            var scenario = ScenarioBuilder.Clone(preset);
+            // Catalog presets and saved scenarios are different DTOs; copy the
+            // runtime configuration explicitly instead of conflating their contracts.
+            var scenario = new ScenarioDto(
+                preset.Name,
+                ScenarioBuilder.Clone(preset.World),
+                ScenarioBuilder.CloneOrders(preset.Orders));
             var (world, orders) = ScenarioBuilder.Build(scenario.World, scenario.Orders);
             _baselineConfig = scenario.World;
             _orderConfigs = scenario.Orders;
