@@ -178,6 +178,10 @@ public sealed class ExecutionTests
         Assert.All(execution.ObserverErrors, error => Assert.Equal("observer failure", error.Message));
         Assert.Throws<System.NotSupportedException>(
             () => ((System.Collections.Generic.IList<ExecutionEvent>)execution.Events).Clear());
+        Assert.Throws<System.NotSupportedException>(
+            () => ((System.Collections.Generic.IList<Exception>)execution.ObserverErrors).Clear());
+        Assert.Throws<System.NotSupportedException>(
+            () => ((System.Collections.Generic.IList<Jar>)execution.LockedJars).Clear());
         var deliveredEvent = execution.Events.Single(e => e.Kind == ExecutionEventKind.Delivered);
         Assert.Throws<System.NotSupportedException>(
             () => ((System.Collections.Generic.IList<Jar>)deliveredEvent.Jars!).Clear());
