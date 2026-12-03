@@ -109,7 +109,7 @@ public sealed class Workbench
 
     public int StoredLiquidCount => _storedLiquidCount;
 
-    public void AddJar(Jar jar)
+    internal void AddJar(Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
         if (_jars.Count >= JarCapacity)
@@ -120,7 +120,7 @@ public sealed class Workbench
         _jars.Add(jar);
     }
 
-    public bool RemoveJar(Jar jar)
+    internal bool RemoveJar(Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
         return _jars.Remove(jar);
@@ -164,7 +164,7 @@ public sealed class Workbench
         return ops;
     }
 
-    public bool TryApply(Jar jar, WorkbenchOperation operation, out string? error)
+    internal bool TryApply(Jar jar, WorkbenchOperation operation, out string? error)
     {
         ArgumentNullException.ThrowIfNull(jar);
 
@@ -213,7 +213,7 @@ public sealed class Workbench
         }
     }
 
-    public bool TryAddLiquid(LiquidMark type, int count)
+    internal bool TryAddLiquid(LiquidMark type, int count)
     {
         if (type == LiquidMark.Empty || count <= 0) return false;
         if (!_acceptedLiquids.Contains(type)) return false;
@@ -225,7 +225,7 @@ public sealed class Workbench
         return true;
     }
 
-    public int RemoveLiquid(int count)
+    internal int RemoveLiquid(int count)
     {
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
         if (count > _storedLiquidCount) throw new InvalidOperationException("存量液不足。");
