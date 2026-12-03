@@ -142,7 +142,7 @@ public sealed class WorkbenchQueueTests
         var result = queue.TryExecuteHead();
 
         Assert.False(result.Executed);
-        Assert.Contains("预留不足", result.FailureReason);
+        Assert.Contains("可用量不足", result.FailureReason);
         Assert.Equal(LiquidMark.Empty, jar.Type.Liquid);
         Assert.Equal(2, world.Main.StoredLiquidCount);
         Assert.Equal(1, world.Main.ReservedLiquidCount);
