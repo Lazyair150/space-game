@@ -121,23 +121,25 @@ public sealed class Zone
 
         var required = Workbench.RequiredLiquidFor(entry.Jar, entry.Operation);
         var ownedReservation = _liquidReservations.GetValueOrDefault(entry.ExecutionId);
-        if (ownedReservation < required)
+        var reservedConsumed = Math.Min(required, ownedReservation);
+        var unreservedRequired = required - reservedConsumed;
+        if (AvailableLiquidCount < unreservedRequired)
             return WorkbenchHeadResult.Rejected(entry,
-                $"执行 #{entry.ExecutionId} 的液体预留不足：需要 {required}，拥有 {ownedReservation}。");
+                $"液体可用量不足：需要 {required}，执行自有预留 {reservedConsumed}，未预留可用量 {AvailableLiquidCount}。");
 
         var before = entry.Jar.Type;
         if (!Workbench.TryApply(entry.Jar, entry.Operation, out var error, notify: false))
             return WorkbenchHeadResult.Rejected(entry, error ?? "工作台操作失败。");
 
-        if (required > 0)
+        if (reservedConsumed > 0)
         {
-            var remaining = ownedReservation - required;
+            var remaining = ownedReservation - reservedConsumed;
             if (remaining == 0) _liquidReservations.Remove(entry.ExecutionId);
             else _liquidReservations[entry.ExecutionId] = remaining;
         }
 
         Changed?.Invoke();
-        return WorkbenchHeadResult.Applied(entry, before, entry.Jar.Type);
+        return WorkbenchHeadResult.Applied(entry, before, entry.Jar.Type, reservedConsumed);
     }
 
     internal void AddJar(Jar jar)
