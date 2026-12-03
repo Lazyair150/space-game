@@ -40,6 +40,75 @@ public sealed class World
 
     public Zone Order { get; }
 
+    /// <summary>
+    /// 运行时状态命令入口。外部调用方不得直接修改 Zone/Workbench 的内部集合。
+    /// 初始化场景与运行时操作共用此边界，以确保初始状态同样满足世界不变量。
+    /// </summary>
+    public bool TryAddJar(Zone zone, Jar jar)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(jar);
+        if (!Owns(zone) || jar.ExecutionId is not null ||
+            new[] { Resource, Main, Secondary, Order }.Any(candidate => candidate.Jars.Contains(jar)) ||
+            !zone.CanAcceptJar(jar))
+        {
+            return false;
+        }
+
+        zone.AddJar(jar);
+        return true;
+    }
+
+    public bool TryRemoveJar(Zone zone, Jar jar)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(jar);
+        return Owns(zone) && zone.RemoveJar(jar);
+    }
+
+    public bool TryAddLiquid(Zone zone, LiquidMark type, int count)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        if (!Owns(zone) || count <= 0 || type == LiquidMark.Empty ||
+            !zone.AcceptedLiquids.Contains(type) ||
+            count > zone.LiquidCapacity - zone.StoredLiquidCount ||
+            !zone.CanAcceptLiquid(type))
+        {
+            return false;
+        }
+
+        return zone.TryAddLiquid(type, count);
+    }
+
+    public bool TryRemoveLiquid(Zone zone, int count)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        if (!Owns(zone) || count <= 0 || count > zone.AvailableLiquidCount)
+        {
+            return false;
+        }
+
+        return zone.RemoveLiquid(count) == count;
+    }
+
+    public bool TryTransferJar(Zone source, Zone target, Jar jar, int? executionId = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        return Owns(source) && Owns(target) && source.TryTransferJarTo(target, jar, executionId);
+    }
+
+    public bool TryTransferLiquid(Zone source, Zone target, LiquidMark type)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        return Owns(source) && Owns(target) && source.TryTransferLiquidTo(target, type);
+    }
+
+    private bool Owns(Zone zone) =>
+        ReferenceEquals(zone, Resource) || ReferenceEquals(zone, Main) ||
+        ReferenceEquals(zone, Secondary) || ReferenceEquals(zone, Order);
+
     /// <summary>A 路线：资源区 → 主工作台区 → 订单区。</summary>
     public IReadOnlyList<Zone> RouteA => _routeA;
 
