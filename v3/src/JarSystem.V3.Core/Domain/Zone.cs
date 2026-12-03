@@ -74,7 +74,7 @@ public sealed class Zone
     public int ReservedLiquidCount => _liquidReservations.Values.Sum();
 
     /// <summary>当前可供新执行预留/阀门移动的散装液数量。</summary>
-    public int AvailableLiquidCount => Math.Max(0, StoredLiquidCount - _reservedLiquidCount);
+    public int AvailableLiquidCount => Math.Max(0, StoredLiquidCount - ReservedLiquidCount);
 
     /// <summary>预留散装液；只检查剩余可用量，不移动液体。</summary>
     internal bool TryReserveLiquid(LiquidMark type, int count, int executionId)
