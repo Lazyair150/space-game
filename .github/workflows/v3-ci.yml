@@ -5,6 +5,9 @@ on:
     branches:
       - main
       - v3/event-model-contract
+    paths:
+      - "v3/**"
+      - ".github/workflows/v3-ci.yml"
   pull_request:
     paths:
       - "v3/**"
@@ -12,6 +15,10 @@ on:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: v3
 
 jobs:
   build-and-test:
@@ -26,10 +33,10 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Restore
-        run: dotnet restore v3/JarSystem.V3.slnx
+        run: dotnet restore JarSystem.V3.slnx
 
       - name: Build
-        run: dotnet build v3/JarSystem.V3.slnx --configuration Release --no-restore
+        run: dotnet build JarSystem.V3.slnx --configuration Release --no-restore
 
       - name: Test
-        run: dotnet test v3/JarSystem.V3.slnx --configuration Release --no-build --no-restore
+        run: dotnet test JarSystem.V3.slnx --configuration Release --no-build --no-restore
