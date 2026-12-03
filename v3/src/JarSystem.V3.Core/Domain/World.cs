@@ -91,11 +91,13 @@ public sealed class World
         return zone.RemoveLiquid(count) == count;
     }
 
-    public bool TryTransferJar(Zone source, Zone target, Jar jar, int? executionId = null)
+    public bool TryTransferJar(Zone source, Zone target, Jar jar)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        return Owns(source) && Owns(target) && source.TryTransferJarTo(target, jar, executionId);
+        ArgumentNullException.ThrowIfNull(jar);
+        return Owns(source) && Owns(target) && jar.ExecutionId is null &&
+            source.TryTransferJarTo(target, jar);
     }
 
     public bool TryTransferLiquid(Zone source, Zone target, LiquidMark type)
