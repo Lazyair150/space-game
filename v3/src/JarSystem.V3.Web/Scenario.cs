@@ -41,7 +41,10 @@ public static class ScenarioBuilder
         foreach (var jar in worldConfig.Jars)
         {
             var zone = ResolveZone(world, jar.Zone);
-            zone.AddJar(new Jar(new JarType(Shape(jar.Shape), ParseLiquid(jar.Liquid))));
+            if (!world.TryAddJar(zone, new Jar(new JarType(Shape(jar.Shape), ParseLiquid(jar.Liquid)))))
+            {
+                throw new InvalidOperationException($"初始场景无法向 {zone.Name} 放置 jar（容量或归属约束不满足）。");
+            }
         }
 
         return (world, orderConfigs.Select(ToOrder).ToList());
