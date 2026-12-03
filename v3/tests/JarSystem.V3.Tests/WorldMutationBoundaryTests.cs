@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving;
+using JarSystem.V3.Core.Solving.Model;
 using Xunit;
 
 namespace JarSystem.V3.Tests;
@@ -133,6 +134,71 @@ public sealed class WorldMutationBoundaryTests
         var trace = Assert.IsAssignableFrom<IList<SchedulerStep>>(scheduler.Trace);
         Assert.Throws<NotSupportedException>(() => executions.Clear());
         Assert.Throws<NotSupportedException>(() => trace.Clear());
+    }
+
+    [Fact]
+    public void ModelAndMonitorSnapshotsCannotBeMutatedThroughCollectionCasts()
+    {
+        var world = CreateWorld();
+        var jarType = new JarType(TestData.Shape("圆"), LiquidMark.Empty);
+        var order = new OrderDemand(
+            OrderType.A,
+            new Dictionary<JarType, int> { [jarType] = 1 });
+
+        Assert.Throws<NotSupportedException>(
+            () => ((IDictionary<JarType, int>)order.Counts).Clear());
+
+        var model = ModelWorld.From(world, order);
+        var route = Assert.IsAssignableFrom<IList<ModelBoundary>>(model.Route);
+        Assert.True(route.IsReadOnly);
+        Assert.Throws<NotSupportedException>(() => route.Clear());
+        Assert.Throws<NotSupportedException>(
+            () => ((IDictionary<JarType, int>)model.Demand).Clear());
+
+        var initialCopy = model.Initial;
+        initialCopy.AddJar(ModelState.Resource, new ModelJar(jarType, false), 1);
+        Assert.Equal(0, model.Initial.JarCountOf(ModelState.Resource));
+
+        var modelState = new ModelState();
+        var modelJar = new ModelJar(jarType, false);
+        modelState.AddJar(ModelState.Resource, modelJar, 1);
+        Assert.Throws<NotSupportedException>(
+            () => ((IDictionary<ModelJar, int>)modelState.JarsOf(ModelState.Resource)).Clear());
+
+        var modelWorkbench = ModelWorkbench.From(world.Main.Workbench!);
+        Assert.False(modelWorkbench.MainShapes is HashSet<ShapeId>);
+        Assert.False(modelWorkbench.ExtraShapes is HashSet<ShapeId>);
+        Assert.False(modelWorkbench.AcceptedLiquids is HashSet<LiquidMark>);
+
+        var plan = new ModelPlan(new ModelAction[] { new PhaseAdvanceAction(0, 1) }, cost: 0);
+        var actions = Assert.IsAssignableFrom<IList<ModelAction>>(plan.Actions);
+        Assert.Throws<NotSupportedException>(() => actions.Clear());
+
+        var gate = new GateAction(
+            0,
+            "资源区",
+            "主工作台区",
+            new Dictionary<ModelJar, int> { [modelJar] = 1 },
+            LiquidMark.Empty,
+            0);
+        Assert.Throws<NotSupportedException>(
+            () => ((IDictionary<ModelJar, int>)gate.Jars).Clear());
+
+        var boundary = new ModelBoundary(
+            0, 1, "资源区", "主工作台区", 2, 4,
+            new HashSet<LiquidMark> { LiquidMark.Yang },
+            toIsWorkbench: true);
+        Assert.False(boundary.AcceptedLiquids is HashSet<LiquidMark>);
+
+        var monitor = new Monitor(world, new[] { order });
+        Assert.Throws<NotSupportedException>(
+            () => ((IList<OrderDemand>)monitor.Orders).Clear());
+        Assert.Throws<NotSupportedException>(
+            () => ((IList<OrderReadout>)monitor.Readouts).Clear());
+        Assert.Throws<NotSupportedException>(
+            () => ((IList<string>)monitor.Readouts[0].Missing).Clear());
+        Assert.Throws<NotSupportedException>(
+            () => ((IList<string>)monitor.Readouts[0].Sources).Clear());
     }
 
     [Fact]
