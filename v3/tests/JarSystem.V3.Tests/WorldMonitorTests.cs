@@ -36,7 +36,7 @@ public sealed class WorldMonitorTests
     {
         Assert.Null(typeof(WorldMonitor).GetProperty("Monitor"));
         Assert.NotNull(typeof(WorldMonitor).GetProperty("Snapshot"));
-        Assert.NotNull(typeof(WorldMonitor).GetProperty("TryStart"));
+        Assert.NotNull(typeof(WorldMonitor).GetMethod("TryStart"));
     }
 
     [Fact]
