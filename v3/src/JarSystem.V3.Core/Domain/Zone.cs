@@ -12,7 +12,7 @@ public sealed class Zone
     internal Action? Changed;
 
     private readonly List<Jar> _jars = [];
-    private readonly ReadOnlyCollection<Jar> _jarsView = _jars.AsReadOnly();
+    private readonly ReadOnlyCollection<Jar> _jarsView;
     private LiquidMark _storedLiquidType = LiquidMark.Empty;
     private int _storedLiquidCount;
     private readonly Dictionary<int, int> _liquidReservations = [];
@@ -37,6 +37,7 @@ public sealed class Zone
         if (liquidCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(liquidCapacity));
 
         Name = name;
+        _jarsView = _jars.AsReadOnly();
         Workbench = workbench;
         if (workbench is not null)
         {
