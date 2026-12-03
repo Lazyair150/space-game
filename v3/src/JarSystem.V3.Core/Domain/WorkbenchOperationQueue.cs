@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace JarSystem.V3.Core.Domain;
 
 /// <summary>工作台原子操作队列的一项；属于一个执行实例，目标是该实例锁定的一只 jar。</summary>
@@ -38,15 +40,17 @@ public sealed class WorkbenchOperationQueue
 {
     private readonly Workbench _workbench;
     private readonly List<WorkbenchQueueEntry> _entries = [];
+    private readonly ReadOnlyCollection<WorkbenchQueueEntry> _entriesView;
     private readonly Dictionary<(int ExecutionId, Jar Jar), WorkbenchHeadResult> _results = new();
 
     public WorkbenchOperationQueue(Workbench workbench)
     {
         ArgumentNullException.ThrowIfNull(workbench);
         _workbench = workbench;
+        _entriesView = _entries.AsReadOnly();
     }
 
-    public IReadOnlyList<WorkbenchQueueEntry> Entries => _entries;
+    public IReadOnlyList<WorkbenchQueueEntry> Entries => _entriesView;
 
     public int Count => _entries.Count;
 
