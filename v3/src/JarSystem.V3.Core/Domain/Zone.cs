@@ -74,7 +74,7 @@ public sealed class Zone
     public int AvailableLiquidCount => Math.Max(0, StoredLiquidCount - _reservedLiquidCount);
 
     /// <summary>预留散装液；只检查剩余可用量，不移动液体。</summary>
-    public bool TryReserveLiquid(LiquidMark type, int count)
+    internal bool TryReserveLiquid(LiquidMark type, int count)
     {
         if (type == LiquidMark.Empty || count <= 0) return count == 0;
         if (StoredLiquidCount == 0 || StoredLiquidType != type) return false;
@@ -86,7 +86,7 @@ public sealed class Zone
     }
 
     /// <summary>释放预留；不会超过已预留量。</summary>
-    public int ReleaseLiquid(int count)
+    internal int ReleaseLiquid(int count)
     {
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
         var released = Math.Min(count, _reservedLiquidCount);
@@ -95,7 +95,7 @@ public sealed class Zone
         return released;
     }
 
-    public void AddJar(Jar jar)
+    internal void AddJar(Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
         if (Workbench is not null)
@@ -117,7 +117,7 @@ public sealed class Zone
     }
 
     /// <summary>接受一只 jar；不接受返回 false。</summary>
-    public bool TryAcceptJar(Jar jar)
+    internal bool TryAcceptJar(Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
         if (!CanAcceptJar(jar))
@@ -150,7 +150,7 @@ public sealed class Zone
     }
 
     /// <summary>接受一份散装液；不接受返回 false。</summary>
-    public bool TryAcceptLiquid(LiquidMark type, int count = 1)
+    internal bool TryAcceptLiquid(LiquidMark type, int count = 1)
     {
         if (count <= 0 || !CanAcceptLiquid(type))
         {
@@ -161,7 +161,7 @@ public sealed class Zone
     }
 
     /// <summary>把一只 jar 单件转移到目标区；目标不接受返回 false，源区不变。</summary>
-    public bool TryTransferJarTo(Zone target, Jar jar, int? executionId = null)
+    internal bool TryTransferJarTo(Zone target, Jar jar, int? executionId = null)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(jar);
@@ -186,7 +186,7 @@ public sealed class Zone
     }
 
     /// <summary>把一份散装液单件转移到目标区；目标不接受返回 false，源区不变。</summary>
-    public bool TryTransferLiquidTo(Zone target, LiquidMark type)
+    internal bool TryTransferLiquidTo(Zone target, LiquidMark type)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (type == LiquidMark.Empty || StoredLiquidCount == 0 || StoredLiquidType != type)
@@ -203,7 +203,7 @@ public sealed class Zone
         return target.TryAcceptLiquid(type, 1);
     }
 
-    public bool RemoveJar(Jar jar, int? executionId = null)
+    internal bool RemoveJar(Jar jar, int? executionId = null)
     {
         ArgumentNullException.ThrowIfNull(jar);
         if (jar.ExecutionId is not null && jar.ExecutionId != executionId)
@@ -216,7 +216,7 @@ public sealed class Zone
         return removed;
     }
 
-    public bool TryAddLiquid(LiquidMark type, int count)
+    internal bool TryAddLiquid(LiquidMark type, int count)
     {
         if (Workbench is not null)
         {
@@ -234,7 +234,7 @@ public sealed class Zone
         return true;
     }
 
-    public int RemoveLiquid(int count)
+    internal int RemoveLiquid(int count)
     {
         if (Workbench is not null)
         {
