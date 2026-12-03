@@ -58,7 +58,7 @@ public sealed class World
     /// 封存世界：装配阶段结束，之后不再允许 Bootstrap 写入口。
     /// 封存前验证容量、液体、预留、jar 唯一归属、执行锁与工作台队列均为空。
     /// </summary>
-    public WorldCommandResult Seal() => Execute(() =>
+    public WorldCommandResult Seal() => RunTransition(TransitionKind.Seal, null, _ =>
     {
         if (_sealed)
         {
@@ -303,6 +303,70 @@ public sealed class World
         }
     }
 
+    /// <summary>
+    /// 执行一次世界级基本转移：先验证，再修改，最后按固定区序统一发布。
+    /// 拒绝的转移不得留下任何已登记变更；调用方应把可失败条件放在修改之前。
+    /// </summary>
+    internal WorldCommandResult RunTransition(
+        TransitionKind kind,
+        int? executionId,
+        Func<WorldTransitionScope, WorldCommandResult> body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+
+        if (_observerDepth > 0)
+        {
+            return Record(WorldCommandResult.Reject(
+                WorldCommandRejection.ReentrantMutation,
+                "观察回调中不能重入世界写命令。"));
+        }
+
+        if (_commandDepth > 0)
+        {
+            return Record(WorldCommandResult.Reject(
+                WorldCommandRejection.ReentrantMutation,
+                "世界写命令不能重入。"));
+        }
+
+        _commandDepth++;
+        try
+        {
+            var scope = new WorldTransitionScope(kind, executionId);
+            var result = body(scope);
+
+            if (!result.Accepted)
+            {
+                if (scope.ChangedZones.Count > 0)
+                {
+                    throw new InvalidOperationException(
+                        $"被拒绝的 {kind} 转移仍修改了状态，违反零副作用契约。");
+                }
+
+                return Record(result);
+            }
+
+            scope.Commit();
+            Publish(scope);
+            return Record(result);
+        }
+        finally
+        {
+            _commandDepth--;
+        }
+    }
+
+    private void Publish(WorldTransitionScope scope)
+    {
+        // 固定区序让多个区的观察者看到同样的发布顺序，不依赖 HashSet 枚举顺序。
+        foreach (var zone in new[] { Resource, Main, Secondary, Order })
+        {
+            if (scope.ChangedZones.Contains(zone))
+            {
+                zone.NotifyChanged();
+            }
+        }
+    }
+
     private WorldCommandResult Record(WorldCommandResult result)
     {
         LastCommand = result;
@@ -331,6 +395,10 @@ public sealed class World
             {
                 problems.Add($"{zone.Name} 的液体预留越界。");
             }
+            else if (zone.ReservedLiquidCount != 0)
+            {
+                problems.Add($"{zone.Name} 仍有 {zone.ReservedLiquidCount} 份液体预留未释放。");
+            }
 
             if (zone.StoredLiquidCount > 0 && !zone.AcceptedLiquids.Contains(zone.StoredLiquidType))
             {
@@ -353,9 +421,17 @@ public sealed class World
 
         foreach (var zone in zones)
         {
-            if (zone.Workbench is { OperationQueue.Count: > 0 } workbench)
+            if (zone.Workbench is { } workbench)
             {
-                problems.Add($"{zone.Name} 的工作台 {workbench.OperationQueue.Count} 个队列项尚未清空。");
+                if (workbench.OperationQueue.Count > 0)
+                {
+                    problems.Add($"{zone.Name} 的工作台 {workbench.OperationQueue.Count} 个队列项尚未清空。");
+                }
+
+                if (workbench.OperationQueue.HasPendingResults)
+                {
+                    problems.Add($"{zone.Name} 的工作台仍有未取走的结果缓存。");
+                }
             }
         }
 
@@ -423,7 +499,7 @@ public sealed class World
     }
 
     /// <summary>执行编号：只在占用/归属判断中使用，不是持久身份。</summary>
-    public int NextExecutionId() => ++_executionCounter;
+    internal int NextExecutionId() => ++_executionCounter;
 
     /// <summary>返回 jar 当前所在区；不属于任何区时抛异常。</summary>
     public Zone ZoneOf(Jar jar)

@@ -59,6 +59,8 @@ public sealed class WorkbenchOperationQueue
     internal bool HasPendingResultForExecution(int executionId) =>
         _results.Keys.Any(key => key.ExecutionId == executionId);
 
+    internal bool HasPendingResults => _results.Count > 0;
+
     /// <summary>追加到队尾；入队本身不占用工作台、不改变 jar/液体。</summary>
     internal int Enqueue(int executionId, WorkbenchOperation operation, Jar jar)
     {
@@ -70,7 +72,7 @@ public sealed class WorkbenchOperationQueue
     }
 
     /// <summary>复核并执行队首；失败时队首保留，由执行实例决定取消范围。</summary>
-    internal WorkbenchHeadResult TryExecuteHead()
+    internal WorkbenchHeadResult TryExecuteHead(WorldTransitionScope? scope = null)
     {
         if (_entries.Count == 0)
         {
@@ -109,7 +111,7 @@ public sealed class WorkbenchOperationQueue
         {
             // 正式世界中的工作台必须经所属 Zone 提交：Jar、Total 与执行自己的
             // Reserved 在同一个 Primitive Transition 中完成。
-            applied = ownerZone.TryApplyWorkbenchOperation(entry);
+            applied = ownerZone.TryApplyWorkbenchOperation(entry, scope);
             if (!applied.Executed)
             {
                 _results[(entry.ExecutionId, entry.Jar)] = applied;

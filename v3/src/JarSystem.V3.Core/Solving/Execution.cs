@@ -356,12 +356,25 @@ public sealed class Execution
             return _state;
         }
 
-        _pendingOperation = null;
-        _pendingSource = null;
-        _pendingWorkbenchOperation = null;
-        CancelQueuedOperations();
-        ReleaseLocked();
-        _state = ExecutionState.Aborted;
+        var result = _world.RunTransition(
+            TransitionKind.ExecutionAbort,
+            _executionId,
+            scope =>
+            {
+                _pendingOperation = null;
+                _pendingSource = null;
+                _pendingWorkbenchOperation = null;
+                CancelQueuedOperations();
+                ReleaseLocked(scope);
+                _state = ExecutionState.Aborted;
+                return WorldCommandResult.Success();
+            });
+
+        if (!result.Accepted)
+        {
+            throw new InvalidOperationException(result.Message ?? "终止执行失败。");
+        }
+
         Emit(new ExecutionEvent(ExecutionEventKind.Aborted, reason, 0, 0, Cost: 0));
         return _state;
     }
@@ -454,18 +467,32 @@ public sealed class Execution
 
     private void Lock()
     {
+        // 先只选择要锁定的真实 jar，不写 ExecutionId；预检失败时编号不推进、状态不改变。
+        PlanLockInitialJars();
         _executionId = _world.NextExecutionId();
 
         try
         {
-            LockInitialJars();
-            LinkOperationTargets();
-            ReservePlanLiquid();
-            TouchLockedZones();
+            var result = _world.RunTransition(
+                TransitionKind.ExecutionLock,
+                _executionId,
+                scope =>
+                {
+                    ApplyLockedJars(scope);
+                    LinkOperationTargets();
+                    ReservePlanLiquid(scope);
+                    return WorldCommandResult.Success();
+                });
+
+            if (!result.Accepted)
+            {
+                throw new InvalidOperationException(result.Message ?? "锁定执行资源失败。");
+            }
         }
         catch
         {
             ReleaseLocked();
+            _executionId = null;
             throw;
         }
 
@@ -480,11 +507,22 @@ public sealed class Execution
             Cost: 0));
     }
 
+    private void ApplyLockedJars(WorldTransitionScope scope)
+    {
+        var executionId = _executionId ?? throw new InvalidOperationException("执行实例没有 id。");
+        foreach (var jar in _locked)
+        {
+            jar.ExecutionId = executionId;
+        }
+
+        MarkLockedZones(scope);
+    }
+
     /// <summary>
     /// 计划里初始就存在的 jar 按模型初始标记锁定；被操作后产生的新类型
     /// 由 LinkOperationTargets 关联到同一只真实 jar，不额外锁新的。
     /// </summary>
-    private void LockInitialJars()
+    private void PlanLockInitialJars()
     {
         // 计划最小化：只锁订单需求与工作台操作的源 jar。
         // 闸门载荷里可能带无关 jar（例如为了凑容量），它们不应提前锁走别的订单的源。
@@ -542,7 +580,6 @@ public sealed class Execution
 
                     if (jar.ExecutionId is null && jar.Type == key.Type && !realJars.Contains(jar))
                     {
-                        jar.ExecutionId = _executionId;
                         _locked.Add(jar);
                         realJars.Add(jar);
                         taken++;
@@ -558,7 +595,7 @@ public sealed class Execution
         }
     }
 
-    private void ReservePlanLiquid()
+    private void ReservePlanLiquid(WorldTransitionScope scope)
     {
         // 预留所有闸门在源区已经可用的散装液；后续闸门依赖前面闸门搬来的液体，
         // 在 GateTransfer 成功到达目的区后再补预留（预留跟随液体跨区）。
@@ -573,7 +610,11 @@ public sealed class Execution
                 continue;
             }
 
-            if (!source.TryReserveLiquid(gate.LiquidType, amount, _executionId ?? throw new InvalidOperationException("执行实例没有 id。")))
+            if (!source.TryReserveLiquid(
+                    gate.LiquidType,
+                    amount,
+                    _executionId ?? throw new InvalidOperationException("执行实例没有 id。"),
+                    scope))
             {
                 throw new InvalidOperationException(
                     $"执行需要预留 {amount} 份 {gate.LiquidType}（{source.Name}），可用量不足。");
@@ -593,7 +634,11 @@ public sealed class Execution
                 continue;
             }
 
-            if (!zone.TryReserveLiquid(zone.StoredLiquidType, amount, _executionId ?? throw new InvalidOperationException("执行实例没有 id。")))
+            if (!zone.TryReserveLiquid(
+                    zone.StoredLiquidType,
+                    amount,
+                    _executionId ?? throw new InvalidOperationException("执行实例没有 id。"),
+                    scope))
             {
                 throw new InvalidOperationException(
                     $"执行需要预留 {amount} 份工作台存量液（{zone.Name}），可用量不足。");
@@ -602,14 +647,14 @@ public sealed class Execution
         }
     }
 
-    private void ReleaseLiquidReservations()
+    private void ReleaseLiquidReservations(WorldTransitionScope? scope = null)
     {
         if (_executionId is not { } id) return;
 
         // Zone 是唯一账本；按执行 ID 在所有世界区域释放，不维护数量镜像。
         foreach (var zone in new[] { _world.Resource, _world.Main, _world.Secondary, _world.Order })
         {
-            zone.ReleaseAllLiquidReservations(id);
+            zone.ReleaseAllLiquidReservations(id, scope);
         }
     }
 
@@ -696,33 +741,60 @@ public sealed class Execution
         }
 
         var moves = new List<JarMove>();
-        foreach (var jar in payload)
-        {
-            var before = source.Jars.ToList().IndexOf(jar);
-            if (!source.TryTransferJarTo(target, jar, _executionId))
-            {
-                EmitGate(gate, payload.Count, moves, 0, partial: true);
-                return Fail($"闸门 {gate.From}→{gate.To} 转移 {jar.Type} 失败。");
-            }
+        var liquidMoved = 0;
+        string? failure = null;
 
-            var after = target.Jars.ToList().IndexOf(jar);
-            moves.Add(new JarMove(jar, jar.Type, before, after));
+        var result = _world.RunTransition(
+            TransitionKind.GateOpened,
+            _executionId,
+            scope =>
+            {
+                foreach (var jar in payload)
+                {
+                    var before = source.Jars.ToList().IndexOf(jar);
+                    if (!source.TryTransferJarTo(target, jar, _executionId, scope))
+                    {
+                        failure = $"闸门 {gate.From}→{gate.To} 转移 {jar.Type} 失败。";
+                        // 已经移动的 jar 不能回滚；把本次已提交部分保留为一个 Partial 转移。
+                        return moves.Count == 0
+                            ? WorldCommandResult.Reject(WorldCommandRejection.InvalidState, failure)
+                            : WorldCommandResult.Success();
+                    }
+
+                    var after = target.Jars.ToList().IndexOf(jar);
+                    moves.Add(new JarMove(jar, jar.Type, before, after));
+                }
+
+                for (var index = 0; index < gate.LiquidCount; index++)
+                {
+                    if (!source.TryTransferReservedLiquidTo(
+                            target,
+                            gate.LiquidType,
+                            _executionId ?? throw new InvalidOperationException("执行实例没有 id。"),
+                            out _,
+                            scope))
+                    {
+                        failure = $"闸门 {gate.From}→{gate.To} 转移散装液 {gate.LiquidType} 失败。";
+                        return moves.Count == 0 && liquidMoved == 0
+                            ? WorldCommandResult.Reject(WorldCommandRejection.InvalidState, failure)
+                            : WorldCommandResult.Success();
+                    }
+
+                    liquidMoved++;
+                }
+
+                return WorldCommandResult.Success();
+            });
+
+        if (failure is not null)
+        {
+            EmitGate(gate, payload.Count, moves, liquidMoved, partial: true);
+            return Fail(failure);
         }
 
-        var liquidMoved = 0;
-        for (var index = 0; index < gate.LiquidCount; index++)
+        if (!result.Accepted)
         {
-            if (!source.TryTransferReservedLiquidTo(
-                    target,
-                    gate.LiquidType,
-                    _executionId ?? throw new InvalidOperationException("执行实例没有 id。"),
-                    out _))
-            {
-                EmitGate(gate, payload.Count, moves, liquidMoved, partial: true);
-                return Fail($"闸门 {gate.From}→{gate.To} 转移散装液 {gate.LiquidType} 失败。");
-            }
-
-            liquidMoved++;
+            return Fail(result.Message ?? $"闸门 {gate.From}→{gate.To} 转移失败。");
         }
 
         EmitGate(gate, payload.Count, moves, liquidMoved);
@@ -867,20 +939,32 @@ public sealed class Execution
             }
         }
 
-        if (!_world.Order.TryDeliverJars(delivered, executionId))
-        {
+        var result = _world.RunTransition(
+            TransitionKind.ExecutionDeliver,
+            executionId,
+            scope =>
             {
-                Fail("交付批次复核失败：订单区中的 Jar 归属或位置已变化。");
-                return _state;
-            }
+                if (!_world.Order.TryDeliverJars(delivered, executionId, scope))
+                {
+                    return WorldCommandResult.Reject(
+                        WorldCommandRejection.InvalidState,
+                        "交付批次复核失败：订单区中的 Jar 归属或位置已变化。");
+                }
+
+                _delivered = delivered.Count;
+                _locked.RemoveAll(jar => delivered.Contains(jar));
+                CancelQueuedOperations();
+                ReleaseLocked(scope);
+                _state = ExecutionState.Delivered;
+                return WorldCommandResult.Success();
+            });
+
+        if (!result.Accepted)
+        {
+            Fail(result.Message ?? "交付失败。");
+            return _state;
         }
 
-        _delivered = delivered.Count;
-        _locked.RemoveAll(jar => delivered.Contains(jar));
-
-        CancelQueuedOperations();
-        ReleaseLocked();
-        _state = ExecutionState.Delivered;
         Emit(new ExecutionEvent(
             ExecutionEventKind.Delivered,
             $"交付 {_delivered} 只 jar；其余锁定 jar 留在原区并释放。",
@@ -891,7 +975,7 @@ public sealed class Execution
         return _state;
     }
 
-    private void ReleaseLocked()
+    private void ReleaseLocked(WorldTransitionScope? scope = null)
     {
         foreach (var jar in _locked)
         {
@@ -901,13 +985,13 @@ public sealed class Execution
             }
         }
 
-        TouchLockedZones();
-        ReleaseLiquidReservations();
+        MarkLockedZones(scope);
+        ReleaseLiquidReservations(scope);
         _locked.Clear();
         _map.Clear();
     }
 
-    private void TouchLockedZones()
+    private void MarkLockedZones(WorldTransitionScope? scope = null)
     {
         var touched = new HashSet<Zone>();
         foreach (var jar in _locked)
@@ -920,7 +1004,14 @@ public sealed class Execution
 
         foreach (var zone in touched)
         {
-            _world.Touch(zone);
+            if (scope is null)
+            {
+                _world.Touch(zone);
+            }
+            else
+            {
+                scope.MarkChanged(zone);
+            }
         }
     }
 

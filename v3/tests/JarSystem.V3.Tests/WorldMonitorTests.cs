@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using JarSystem.V3.Core.Domain;
@@ -31,12 +32,50 @@ public sealed class WorldMonitorTests
         return (world, order, produced);
     }
 
+    /// <summary>
+    /// 只用于测试的宿主编排：正式生产由 WorldScheduler 启动执行，Monitor 只读。
+    /// </summary>
+    private static bool TryRun(
+        WorldMonitor monitor,
+        World world,
+        OrderDemand order,
+        out Execution? execution)
+    {
+        execution = null;
+        if (!monitor.FeasibleOrders.Contains(order))
+        {
+            return false;
+        }
+
+        try
+        {
+            execution = Execution.Create(world, order);
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+
+        var state = execution.Run();
+        if (state == ExecutionState.Delivered)
+        {
+            monitor.Monitor.Fulfill(order);
+        }
+        else
+        {
+            monitor.Monitor.Abort(order);
+        }
+
+        monitor.TickOnce();
+        return true;
+    }
+
     [Fact]
     public void RawMonitorIsNotExposedAsPublicWorldMonitorApi()
     {
         Assert.Null(typeof(WorldMonitor).GetProperty("Monitor"));
         Assert.NotNull(typeof(WorldMonitor).GetMethod("Snapshot"));
-        Assert.Contains(typeof(WorldMonitor).GetMethods(), method => method.Name == "TryStart");
+        Assert.DoesNotContain(typeof(WorldMonitor).GetMethods(), method => method.Name == "TryStart");
     }
 
     [Fact]
@@ -46,7 +85,7 @@ public sealed class WorldMonitorTests
         var monitor = new WorldMonitor(world, new[] { order });
         monitor.TickOnce();
 
-        Assert.True(monitor.TryStart(order, out var execution));
+        Assert.True(TryRun(monitor, world, order, out var execution));
         Assert.NotNull(execution);
         Assert.Equal(ExecutionState.Delivered, execution!.State);
         Assert.Empty(monitor.FeasibleOrders);
@@ -64,7 +103,7 @@ public sealed class WorldMonitorTests
         var monitor = new WorldMonitor(world, new[] { order });
         monitor.TickOnce();
 
-        Assert.False(monitor.TryStart(order, out var execution));
+        Assert.False(TryRun(monitor, world, order, out var execution));
         Assert.Null(execution);
         Assert.Empty(monitor.FeasibleOrders);
     }
@@ -75,9 +114,9 @@ public sealed class WorldMonitorTests
         var (world, order, _) = UserExample();
         var monitor = new WorldMonitor(world, new[] { order });
 
-        Assert.False(monitor.TryStart(order, out _));
+        Assert.False(TryRun(monitor, world, order, out _));
         monitor.TickOnce();
-        Assert.True(monitor.TryStart(order, out _));
+        Assert.True(TryRun(monitor, world, order, out _));
     }
 
     [Fact]
@@ -103,7 +142,7 @@ public sealed class WorldMonitorTests
         var monitor = new WorldMonitor(world, new[] { order });
         monitor.TickOnce();
 
-        Assert.True(monitor.TryStart(order, out _));
+        Assert.True(TryRun(monitor, world, order, out _));
         Assert.Empty(monitor.FeasibleOrders);
         Assert.Equal("已交付", monitor.Readout(order).Stage);
         Assert.Empty(monitor.Snapshot().FeasibleOrders);

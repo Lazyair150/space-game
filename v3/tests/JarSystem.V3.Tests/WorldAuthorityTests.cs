@@ -65,6 +65,64 @@ public sealed class WorldAuthorityTests
     }
 
     [Fact]
+    public void SealRejectsWorldWithAnOrphanLiquidReservation()
+    {
+        var world = CreateWorld();
+        Assert.True(world.Main.TryReserveLiquid(LiquidMark.Yang, 1, executionId: 99));
+
+        var result = world.Seal();
+
+        Assert.False(result);
+        Assert.Equal(WorldCommandRejection.InvariantViolation, result.Rejection);
+        Assert.Contains("预留", result.Message, StringComparison.Ordinal);
+        Assert.False(world.IsSealed);
+    }
+
+    [Fact]
+    public void RejectedLockDoesNotAdvanceExecutionId()
+    {
+        var world = CreateWorld();
+        world.Resource.AddJar(TestData.Jar("圆"));
+
+        Assert.Throws<InvalidOperationException>(
+            () => Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 2))));
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
+
+        Assert.Equal(1, execution.ExecutionId);
+        Assert.Equal(ExecutionState.Delivered, execution.Run());
+    }
+
+    [Fact]
+    public void LockPublishesOneChangeForTheResourceZone()
+    {
+        var world = CreateWorld();
+        world.Resource.AddJar(TestData.Jar("圆"));
+        var changes = 0;
+        world.Resource.Changed += () => changes++;
+
+        _ = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
+
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public void GatePublishesOneChangeForTheResourceZone()
+    {
+        var world = CreateWorld();
+        world.Resource.AddJar(TestData.Jar("方"));
+        world.Resource.AddJar(TestData.Jar("方"));
+        var execution = Execution.Create(world, Demand(OrderType.A, ("方", LiquidMark.Empty, 2)));
+
+        var changes = 0;
+        world.Resource.Changed += () => changes++;
+
+        Assert.True(execution.Step());
+        Assert.Equal(1, changes);
+        Assert.Equal(2, world.Main.Jars.Count);
+    }
+
+    [Fact]
     public void ObserverCannotReenterWorldCommandAndOuterCommitCompletes()
     {
         var world = CreateWorld();

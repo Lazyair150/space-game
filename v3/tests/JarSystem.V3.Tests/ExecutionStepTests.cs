@@ -94,7 +94,7 @@ public sealed class ExecutionStepTests
     }
 
     [Fact]
-    public void PartialGateEventRecordsRequestedMovedAndRemainingJarCounts()
+    public void GateNotificationSeesCommittedStateAndCannotSplitTheBatch()
     {
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
         var first = TestData.Jar("方");
@@ -105,25 +105,29 @@ public sealed class ExecutionStepTests
         var execution = Execution.Create(world, demand);
 
         var originalChanged = world.Resource.Changed;
-        var injected = false;
+        var observedSourceCount = -1;
         world.Resource.Changed = () =>
         {
+            observedSourceCount = world.Resource.Jars.Count;
             originalChanged?.Invoke();
-            if (injected || !world.Resource.Jars.Contains(second)) return;
-            injected = true;
-            world.Resource.RemoveJar(second, execution.ExecutionId);
+
+            // 通知发生在整次闸门转移提交之后：即使观察者还能拿到内部区对象，
+            // 也只能看到已经移动完成的源区，无法把一次闸门拆成两个可见状态。
+            if (world.Resource.Jars.Contains(second))
+            {
+                world.Resource.RemoveJar(second, execution.ExecutionId);
+            }
         };
 
-        Assert.False(execution.Step());
-        Assert.Equal(ExecutionState.Aborted, execution.State);
-        var partial = Assert.Single(execution.Events, e =>
-            e.Kind == ExecutionEventKind.GateOpened && e.JarTransfer is { Remaining: > 0 });
-        Assert.Equal(2, partial.JarTransfer!.Requested);
-        Assert.Equal(1, partial.JarTransfer.Moved);
-        Assert.Equal(1, partial.JarTransfer.Remaining);
-        Assert.Single(partial.JarMoves!);
-        Assert.Equal(1, partial.JarCount);
-        Assert.Equal(2, partial.SchemaVersion);
+        Assert.True(execution.Step());
+        Assert.Equal(0, observedSourceCount);
+        Assert.Equal(2, world.Main.Jars.Count);
+        var gate = Assert.Single(execution.Events, e => e.Kind == ExecutionEventKind.GateOpened);
+        Assert.Equal(2, gate.JarTransfer!.Requested);
+        Assert.Equal(2, gate.JarTransfer.Moved);
+        Assert.Equal(0, gate.JarTransfer.Remaining);
+        Assert.Equal(2, gate.JarCount);
+        Assert.Equal(2, gate.SchemaVersion);
     }
 
     [Fact]

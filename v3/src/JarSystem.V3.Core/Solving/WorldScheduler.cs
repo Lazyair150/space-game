@@ -84,8 +84,22 @@ public sealed class WorldScheduler
             }
 
             var beforeCount = queue.Count;
-            var result = queue.TryExecuteHead();
+            WorkbenchHeadResult? result = null;
+            var transition = _world.RunTransition(
+                TransitionKind.QueueExecute,
+                executionId: null,
+                scope =>
+                {
+                    result = queue.TryExecuteHead(scope);
+                    return WorldCommandResult.Success();
+                });
+
             pumped++;
+            if (!transition.Accepted || result is null)
+            {
+                continue;
+            }
+
             if (result.Executed || queue.Count != beforeCount)
             {
                 progressed = true;

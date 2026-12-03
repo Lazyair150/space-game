@@ -21,6 +21,21 @@ public sealed class Zone
     private readonly HashSet<LiquidMark> _acceptedLiquids;
     private readonly ReadOnlySet<LiquidMark> _acceptedLiquidsView;
 
+    /// <summary>直接发布一次变化；只供没有提交上下文的入口使用。</summary>
+    internal void NotifyChanged() => Changed?.Invoke();
+
+    /// <summary>在提交上下文内登记变更；没有上下文时立即发布。</summary>
+    private void Publish(WorldTransitionScope? scope)
+    {
+        if (scope is null)
+        {
+            NotifyChanged();
+            return;
+        }
+
+        scope.MarkChanged(this);
+    }
+
     public Zone(
         string name,
         Workbench? workbench = null,
@@ -92,11 +107,11 @@ public sealed class Zone
         new Dictionary<int, int>(_liquidReservations);
 
     /// <summary>释放指定执行实例在本区的全部预留；终态清理不依赖执行器镜像数量。</summary>
-    internal int ReleaseAllLiquidReservations(int executionId)
+    internal int ReleaseAllLiquidReservations(int executionId, WorldTransitionScope? scope = null)
     {
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
         if (!_liquidReservations.Remove(executionId, out var released)) return 0;
-        Changed?.Invoke();
+        Publish(scope);
         return released;
     }
 
@@ -104,7 +119,11 @@ public sealed class Zone
     public int AvailableLiquidCount => Math.Max(0, StoredLiquidCount - ReservedLiquidCount);
 
     /// <summary>预留散装液；只检查剩余可用量，不移动液体。</summary>
-    internal bool TryReserveLiquid(LiquidMark type, int count, int executionId)
+    internal bool TryReserveLiquid(
+        LiquidMark type,
+        int count,
+        int executionId,
+        WorldTransitionScope? scope = null)
     {
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
         if (type == LiquidMark.Empty || count <= 0) return false;
@@ -112,12 +131,12 @@ public sealed class Zone
         if (AvailableLiquidCount < count) return false;
 
         _liquidReservations[executionId] = _liquidReservations.GetValueOrDefault(executionId) + count;
-        Changed?.Invoke();
+        Publish(scope);
         return true;
     }
 
     /// <summary>释放指定执行实例自己的预留；不会触碰其它执行的资源份额。</summary>
-    internal int ReleaseLiquid(int executionId, int count)
+    internal int ReleaseLiquid(int executionId, int count, WorldTransitionScope? scope = null)
     {
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
@@ -128,7 +147,7 @@ public sealed class Zone
 
         if (released == reserved) _liquidReservations.Remove(executionId);
         else _liquidReservations[executionId] = reserved - released;
-        Changed?.Invoke();
+        Publish(scope);
         return released;
     }
 
@@ -136,7 +155,9 @@ public sealed class Zone
     /// 在同一个基本转移中复核执行归属、执行工作台操作并消费该执行自己的液体预留。
     /// 失败不改变 Jar、总量或任何执行的预留；成功只发布一次 Changed。
     /// </summary>
-    internal WorkbenchHeadResult TryApplyWorkbenchOperation(WorkbenchQueueEntry entry)
+    internal WorkbenchHeadResult TryApplyWorkbenchOperation(
+        WorkbenchQueueEntry entry,
+        WorldTransitionScope? scope = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         if (Workbench is null)
@@ -165,15 +186,15 @@ public sealed class Zone
             else _liquidReservations[entry.ExecutionId] = remaining;
         }
 
-        Changed?.Invoke();
+        Publish(scope);
         return WorkbenchHeadResult.Applied(entry, before, entry.Jar.Type, reservedConsumed);
     }
 
-    internal void AddJar(Jar jar)
+    internal void AddJar(Jar jar, WorldTransitionScope? scope = null)
     {
         ArgumentNullException.ThrowIfNull(jar);
         AddJarCore(jar);
-        Changed?.Invoke();
+        Publish(scope);
     }
 
     private void AddJarCore(Jar jar)
@@ -193,7 +214,7 @@ public sealed class Zone
     }
 
     /// <summary>接受一只 jar；不接受返回 false。</summary>
-    internal bool TryAcceptJar(Jar jar)
+    internal bool TryAcceptJar(Jar jar, WorldTransitionScope? scope = null)
     {
         ArgumentNullException.ThrowIfNull(jar);
         if (!CanAcceptJar(jar))
@@ -201,7 +222,7 @@ public sealed class Zone
             return false;
         }
 
-        AddJar(jar);
+        AddJar(jar, scope);
         return true;
     }
 
@@ -226,18 +247,22 @@ public sealed class Zone
     }
 
     /// <summary>接受一份散装液；不接受返回 false。</summary>
-    internal bool TryAcceptLiquid(LiquidMark type, int count = 1)
+    internal bool TryAcceptLiquid(LiquidMark type, int count = 1, WorldTransitionScope? scope = null)
     {
         if (count <= 0 || !CanAcceptLiquid(type))
         {
             return false;
         }
 
-        return TryAddLiquid(type, count);
+        return TryAddLiquid(type, count, scope);
     }
 
     /// <summary>把一只 jar 单件转移到目标区；目标不接受返回 false，源区不变。</summary>
-    internal bool TryTransferJarTo(Zone target, Jar jar, int? executionId = null)
+    internal bool TryTransferJarTo(
+        Zone target,
+        Jar jar,
+        int? executionId = null,
+        WorldTransitionScope? scope = null)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(jar);
@@ -264,13 +289,16 @@ public sealed class Zone
             return false;
         }
 
-        Changed?.Invoke();
-        target.Changed?.Invoke();
+        Publish(scope);
+        target.Publish(scope);
         return true;
     }
 
     /// <summary>把一份散装液单件转移到目标区；目标不接受返回 false，源区不变。</summary>
-    internal bool TryTransferLiquidTo(Zone target, LiquidMark type)
+    internal bool TryTransferLiquidTo(
+        Zone target,
+        LiquidMark type,
+        WorldTransitionScope? scope = null)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (ReferenceEquals(this, target) ||
@@ -296,8 +324,8 @@ public sealed class Zone
             return false;
         }
 
-        Changed?.Invoke();
-        target.Changed?.Invoke();
+        Publish(scope);
+        target.Publish(scope);
         return true;
     }
 
@@ -305,7 +333,8 @@ public sealed class Zone
         Zone target,
         LiquidMark type,
         int executionId,
-        out bool sourceReservationConsumed)
+        out bool sourceReservationConsumed,
+        WorldTransitionScope? scope = null)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
@@ -348,8 +377,8 @@ public sealed class Zone
         target._liquidReservations[executionId] =
             target._liquidReservations.GetValueOrDefault(executionId) + 1;
 
-        Changed?.Invoke();
-        target.Changed?.Invoke();
+        Publish(scope);
+        target.Publish(scope);
         return true;
     }
 
@@ -378,7 +407,7 @@ public sealed class Zone
         return count;
     }
 
-    internal bool RemoveJar(Jar jar, int? executionId = null)
+    internal bool RemoveJar(Jar jar, int? executionId = null, WorldTransitionScope? scope = null)
     {
         ArgumentNullException.ThrowIfNull(jar);
         if (jar.ExecutionId is not null && jar.ExecutionId != executionId)
@@ -387,11 +416,14 @@ public sealed class Zone
         }
 
         var removed = RemoveJarCore(jar);
-        if (removed) Changed?.Invoke();
+        if (removed) Publish(scope);
         return removed;
     }
     /// <summary>批量交付：全部 Jar 归属验证通过后一次性移除并解除占用。</summary>
-    internal bool TryDeliverJars(IReadOnlyList<Jar> jars, int executionId)
+    internal bool TryDeliverJars(
+        IReadOnlyList<Jar> jars,
+        int executionId,
+        WorldTransitionScope? scope = null)
     {
         ArgumentNullException.ThrowIfNull(jars);
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
@@ -420,17 +452,17 @@ public sealed class Zone
             jar.ExecutionId = null;
         }
 
-        Changed?.Invoke();
+        Publish(scope);
         return true;
     }
 
 
-    internal bool TryAddLiquid(LiquidMark type, int count)
+    internal bool TryAddLiquid(LiquidMark type, int count, WorldTransitionScope? scope = null)
     {
         if (Workbench is not null)
         {
-            var added = Workbench.TryAddLiquid(type, count);
-            if (added) Changed?.Invoke();
+            var added = Workbench.TryAddLiquid(type, count, notify: false);
+            if (added) Publish(scope);
             return added;
         }
 
@@ -439,23 +471,23 @@ public sealed class Zone
         if (_storedLiquidCount == 0) _storedLiquidType = type;
 
         _storedLiquidCount += count;
-        Changed?.Invoke();
+        Publish(scope);
         return true;
     }
 
-    internal int RemoveLiquid(int count)
+    internal int RemoveLiquid(int count, WorldTransitionScope? scope = null)
     {
         if (Workbench is not null)
         {
-            var removed = Workbench.RemoveLiquid(count);
-            if (removed > 0) Changed?.Invoke();
+            var removed = Workbench.RemoveLiquid(count, notify: false);
+            if (removed > 0) Publish(scope);
             return removed;
         }
 
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
         if (count > _storedLiquidCount) throw new InvalidOperationException("存量液不足。");
         _storedLiquidCount -= count;
-        if (count > 0) Changed?.Invoke();
+        if (count > 0) Publish(scope);
         return count;
     }
 }
