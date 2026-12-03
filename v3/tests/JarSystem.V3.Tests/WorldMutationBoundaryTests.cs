@@ -215,6 +215,10 @@ public sealed class WorldMutationBoundaryTests
             initialJars);
 
         var clone = ScenarioBuilder.Clone(config);
+        var demandItems = new List<DemandConfigDto> { new("圆", "阳", 1) };
+        var order = new OrderConfigDto("A", demandItems);
+        var scenario = ScenarioBuilder.Clone(new ScenarioDto("测试", config, new[] { order }));
+
         mainShapes.Clear();
         extraShapes.Add("鼓");
         acceptedLiquids.Clear();
@@ -229,8 +233,6 @@ public sealed class WorldMutationBoundaryTests
         Assert.Throws<NotSupportedException>(
             () => ((IList<InitialJarDto>)clone.Jars).Clear());
 
-        var demandItems = new List<DemandConfigDto> { new("圆", "阳", 1) };
-        var order = new OrderConfigDto("A", demandItems);
         var orders = ScenarioBuilder.CloneOrders(new[] { order });
         demandItems.Clear();
         Assert.Single(orders[0].Demand);
@@ -239,7 +241,6 @@ public sealed class WorldMutationBoundaryTests
         Assert.Throws<NotSupportedException>(
             () => ((IList<DemandConfigDto>)orders[0].Demand).Clear());
 
-        var scenario = ScenarioBuilder.Clone(new ScenarioDto("测试", config, new[] { order }));
         Assert.Single(scenario.World.Jars);
         Assert.Single(scenario.Orders[0].Demand);
     }
