@@ -4,6 +4,7 @@ using System.Linq;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving;
 using JarSystem.V3.Core.Solving.Model;
+using JarSystem.V3.Web;
 using Xunit;
 
 namespace JarSystem.V3.Tests;
@@ -199,6 +200,48 @@ public sealed class WorldMutationBoundaryTests
             (Action)(() => ((IList<string>)monitor.Readouts[0].Missing).Clear()));
         Assert.Throws<NotSupportedException>(
             (Action)(() => ((IList<string>)monitor.Readouts[0].Sources).Clear()));
+    }
+
+    [Fact]
+    public void WebScenarioCloneDetachesNestedCallerOwnedCollections()
+    {
+        var mainShapes = new List<string> { "圆", "方" };
+        var extraShapes = new List<string> { "三角" };
+        var acceptedLiquids = new List<string> { "阴", "阳" };
+        var initialJars = new List<InitialJarDto> { new("resource", "圆", "空") };
+        var config = new WorldConfigDto(
+            new WorkbenchConfigDto(mainShapes, extraShapes, acceptedLiquids, "阳", 2, 8, 8),
+            new WorkbenchConfigDto(new List<string> { "长" }, new List<string>(), new List<string> { "阴" }, "阴", 1, 8, 8),
+            initialJars);
+
+        var clone = ScenarioBuilder.Clone(config);
+        mainShapes.Clear();
+        extraShapes.Add("鼓");
+        acceptedLiquids.Clear();
+        initialJars.Clear();
+
+        Assert.Equal(new[] { "圆", "方" }, clone.Main.MainShapes);
+        Assert.Equal(new[] { "三角" }, clone.Main.ExtraShapes);
+        Assert.Equal(new[] { "阴", "阳" }, clone.Main.AcceptedLiquids);
+        Assert.Single(clone.Jars);
+        Assert.Throws<NotSupportedException>(
+            () => ((IList<string>)clone.Main.MainShapes).Clear());
+        Assert.Throws<NotSupportedException>(
+            () => ((IList<InitialJarDto>)clone.Jars).Clear());
+
+        var demandItems = new List<DemandConfigDto> { new("圆", "阳", 1) };
+        var order = new OrderConfigDto("A", demandItems);
+        var orders = ScenarioBuilder.CloneOrders(new[] { order });
+        demandItems.Clear();
+        Assert.Single(orders[0].Demand);
+        Assert.Throws<NotSupportedException>(
+            () => ((IList<OrderConfigDto>)orders).Clear());
+        Assert.Throws<NotSupportedException>(
+            () => ((IList<DemandConfigDto>)orders[0].Demand).Clear());
+
+        var scenario = ScenarioBuilder.Clone(new ScenarioDto("测试", config, new[] { order }));
+        Assert.Single(scenario.World.Jars);
+        Assert.Single(scenario.Orders[0].Demand);
     }
 
     [Fact]
