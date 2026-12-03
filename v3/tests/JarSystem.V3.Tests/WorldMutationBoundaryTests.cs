@@ -52,6 +52,18 @@ public sealed class WorldMutationBoundaryTests
     }
 
     [Fact]
+    public void WorldRejectsRemovingExecutionOwnedJarWithoutThrowing()
+    {
+        var world = CreateWorld();
+        var jar = TestData.Jar("圆");
+        Assert.True(world.TryAddJar(world.Resource, jar));
+        jar.ExecutionId = 17;
+
+        Assert.False(world.TryRemoveJar(world.Resource, jar));
+        Assert.Same(jar, Assert.Single(world.Resource.Jars));
+    }
+
+    [Fact]
     public void WorldRejectsForeignZone()
     {
         var world = CreateWorld();
