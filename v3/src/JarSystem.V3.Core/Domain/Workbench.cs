@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
@@ -11,11 +13,15 @@ public sealed class Workbench
     internal Zone? OwnerZone { get; set; }
 
     private readonly List<Jar> _jars = [];
+    private readonly ReadOnlyCollection<Jar> _jarsView = _jars.AsReadOnly();
     private readonly List<ShapeId> _mainShapes;
+    private readonly ReadOnlyCollection<ShapeId> _mainShapesView;
     private readonly List<ShapeId> _extraShapes;
+    private readonly ReadOnlyCollection<ShapeId> _extraShapesView;
     private readonly HashSet<ShapeId> _mainSet;
     private readonly HashSet<ShapeId> _extraSet;
     private readonly HashSet<LiquidMark> _acceptedLiquids;
+    private ReadOnlySet<LiquidMark> _acceptedLiquidsView = null!;
     private LiquidMark _storedLiquidType;
     private int _storedLiquidCount;
 
@@ -36,6 +42,7 @@ public sealed class Workbench
         if (liquidCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(liquidCapacity));
 
         _mainShapes = [.. mainShapes];
+        _mainShapesView = _mainShapes.AsReadOnly();
         if (_mainShapes.Count is < 1 or > 2)
         {
             throw new ArgumentException("主形状必须是 1 到 2 个。", nameof(mainShapes));
@@ -48,6 +55,7 @@ public sealed class Workbench
         }
 
         _extraShapes = [.. extraShapes];
+        _extraShapesView = _extraShapes.AsReadOnly();
         _extraSet = new HashSet<ShapeId>(_extraShapes);
         if (_extraSet.Count != _extraShapes.Count)
         {
@@ -69,6 +77,8 @@ public sealed class Workbench
         {
             throw new ArgumentException("液性集不能包含空。", nameof(acceptedLiquids));
         }
+
+        _acceptedLiquidsView = new ReadOnlySet<LiquidMark>(_acceptedLiquids);
 
         if (storedLiquidType == LiquidMark.Empty)
         {
@@ -99,13 +109,13 @@ public sealed class Workbench
     /// <summary>该工作台的原子操作队列；严格 FIFO，入队不占用工作台。</summary>
     public WorkbenchOperationQueue OperationQueue { get; }
 
-    public IReadOnlyList<Jar> Jars => _jars;
+    public IReadOnlyList<Jar> Jars => _jarsView;
 
-    public IReadOnlyList<ShapeId> MainShapes => _mainShapes;
+    public IReadOnlyList<ShapeId> MainShapes => _mainShapesView;
 
-    public IReadOnlyList<ShapeId> ExtraShapes => _extraShapes;
+    public IReadOnlyList<ShapeId> ExtraShapes => _extraShapesView;
 
-    public IReadOnlySet<LiquidMark> AcceptedLiquids => _acceptedLiquids;
+    public IReadOnlySet<LiquidMark> AcceptedLiquids => _acceptedLiquidsView;
 
     public LiquidMark StoredLiquidType => _storedLiquidType;
 
