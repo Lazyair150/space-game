@@ -127,6 +127,11 @@ public sealed class Workbench
         ArgumentNullException.ThrowIfNull(jar);
         return _jars.Remove(jar);
     }
+    internal int RemoveJars(IReadOnlySet<Jar> jars)
+    {
+        ArgumentNullException.ThrowIfNull(jars);
+        return _jars.RemoveAll(jars.Contains);
+    }
 
     public bool Contains(Jar jar)
     {
