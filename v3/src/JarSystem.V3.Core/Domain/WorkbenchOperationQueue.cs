@@ -13,15 +13,20 @@ public sealed record WorkbenchHeadResult(
     WorkbenchQueueEntry? Entry,
     string? FailureReason,
     JarType? Before,
-    JarType? After)
+    JarType? After,
+    int ReservedLiquidConsumed = 0)
 {
     public static WorkbenchHeadResult Empty() => new(false, false, null, null, null, null);
 
     public static WorkbenchHeadResult Rejected(WorkbenchQueueEntry entry, string reason) =>
         new(true, false, entry, reason, null, null);
 
-    public static WorkbenchHeadResult Applied(WorkbenchQueueEntry entry, JarType before, JarType after) =>
-        new(true, true, entry, null, before, after);
+    public static WorkbenchHeadResult Applied(
+        WorkbenchQueueEntry entry,
+        JarType before,
+        JarType after,
+        int reservedLiquidConsumed = 0) =>
+        new(true, true, entry, null, before, after, reservedLiquidConsumed);
 }
 
 /// <summary>
