@@ -102,6 +102,36 @@ public sealed class ZoneTransferTests
     }
 
     [Fact]
+    public void PartialReservedLiquidTransferKeepsUnmovedSourceLiquidReserved()
+    {
+        var source = new Zone("源区");
+        var target = new Zone(
+            "目标区",
+            liquidCapacity: 1,
+            acceptedLiquids: new[] { LiquidMark.Yang });
+
+        Assert.True(source.TryAddLiquid(LiquidMark.Yang, 2));
+        Assert.True(source.TryReserveLiquid(LiquidMark.Yang, 2, executionId: 7));
+
+        Assert.True(source.TryTransferReservedLiquidTo(
+            target, LiquidMark.Yang, executionId: 7, out var consumedReservation));
+        Assert.True(consumedReservation);
+        Assert.Equal(1, source.StoredLiquidCount);
+        Assert.Equal(1, source.ReservedLiquidCount);
+        Assert.Equal(1, target.StoredLiquidCount);
+        Assert.Equal(1, target.ReservedLiquidCount);
+        Assert.Equal(0, source.AvailableLiquidCount);
+        Assert.Equal(0, target.AvailableLiquidCount);
+
+        Assert.False(source.TryTransferReservedLiquidTo(
+            target, LiquidMark.Yang, executionId: 7, out _));
+        Assert.Equal(1, source.StoredLiquidCount);
+        Assert.Equal(1, source.ReservedLiquidCount);
+        Assert.Equal(1, target.StoredLiquidCount);
+        Assert.Equal(1, target.ReservedLiquidCount);
+    }
+
+    [Fact]
     public void ReservedLiquidCannotBeTransferredByAnotherCaller()
     {
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
