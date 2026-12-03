@@ -149,6 +149,60 @@ public sealed class ExecutionTests
     }
 
     [Fact]
+    public void ThrowingObserverCannotInterruptLockOperationOrDelivery()
+    {
+        var main = new Workbench(
+            7,
+            7,
+            new[] { TestData.Shape("长") },
+            Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang },
+            LiquidMark.Yang,
+            1);
+        var world = new World(main, TestData.Secondary());
+        var jar = TestData.Jar("长");
+        world.Main.AddJar(jar);
+
+        var execution = Execution.Create(
+            world,
+            Demand(OrderType.A, ("长", LiquidMark.Yang, 1)),
+            _ => throw new InvalidOperationException("observer failure"));
+
+        Assert.Equal(ExecutionState.Locked, execution.State);
+        Assert.Equal(1, world.Main.ReservedLiquidCount);
+        Assert.Equal(ExecutionState.Delivered, execution.Run());
+
+        Assert.Null(jar.ExecutionId);
+        Assert.Equal(0, world.Main.ReservedLiquidCount);
+        Assert.Equal(3, execution.ObserverErrors.Count);
+        Assert.All(execution.ObserverErrors, error => Assert.Equal("observer failure", error.Message));
+    }
+
+    [Fact]
+    public void ThrowingFailureObserverCannotInterruptAbortCleanup()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var jar = TestData.Jar("方");
+        world.Resource.AddJar(jar);
+
+        var execution = Execution.Create(
+            world,
+            Demand(OrderType.A, ("方", LiquidMark.Empty, 1)),
+            _ => throw new InvalidOperationException("observer failure"));
+
+        Assert.False(execution.Apply(
+            jar,
+            WorkbenchOperation.Fill(),
+            new JarType(TestData.Shape("方"), LiquidMark.Yang)));
+
+        Assert.Equal(ExecutionState.Aborted, execution.State);
+        Assert.Null(jar.ExecutionId);
+        Assert.Equal(3, execution.ObserverErrors.Count);
+        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
+        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Aborted);
+    }
+
+    [Fact]
     public void ARouteDeliversPassJar()
     {
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
