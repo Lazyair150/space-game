@@ -32,6 +32,14 @@ public sealed class WorldMonitorTests
     }
 
     [Fact]
+    public void RawMonitorIsNotExposedAsPublicWorldMonitorApi()
+    {
+        Assert.Null(typeof(WorldMonitor).GetProperty("Monitor"));
+        Assert.NotNull(typeof(WorldMonitor).GetProperty("Snapshot"));
+        Assert.NotNull(typeof(WorldMonitor).GetProperty("TryStart"));
+    }
+
+    [Fact]
     public void FeasibleOrderStartsAndDelivers()
     {
         var (world, order, _) = UserExample();
