@@ -12,6 +12,8 @@ public sealed class World
     private readonly Dictionary<Zone, int> _zoneVersions = [];
     private readonly Zone[] _routeA;
     private readonly Zone[] _routeB;
+    private readonly IReadOnlyList<Zone> _routeAView;
+    private readonly IReadOnlyList<Zone> _routeBView;
 
     public World(Workbench main, Workbench secondary)
     {
@@ -25,6 +27,8 @@ public sealed class World
 
         _routeA = [Resource, Main, Order];
         _routeB = [Resource, Main, Secondary, Order];
+        _routeAView = Array.AsReadOnly(_routeA);
+        _routeBView = Array.AsReadOnly(_routeB);
 
         Wire(Resource);
         Wire(Main);
@@ -112,10 +116,10 @@ public sealed class World
         ReferenceEquals(zone, Secondary) || ReferenceEquals(zone, Order);
 
     /// <summary>A 路线：资源区 → 主工作台区 → 订单区。</summary>
-    public IReadOnlyList<Zone> RouteA => _routeA;
+    public IReadOnlyList<Zone> RouteA => _routeAView;
 
     /// <summary>B 路线：资源区 → 主工作台区 → 从工作台区 → 订单区。</summary>
-    public IReadOnlyList<Zone> RouteB => _routeB;
+    public IReadOnlyList<Zone> RouteB => _routeBView;
 
     /// <summary>
     /// 订单实现路径：按先后经过的区。A 经主工作台区直接到订单区；
