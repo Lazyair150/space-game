@@ -1,0 +1,35 @@
+name: V3 Core CI
+
+on:
+  push:
+    branches:
+      - main
+      - v3/event-model-contract
+  pull_request:
+    paths:
+      - "v3/**"
+      - ".github/workflows/v3-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore v3/JarSystem.V3.slnx
+
+      - name: Build
+        run: dotnet build v3/JarSystem.V3.slnx --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test v3/JarSystem.V3.slnx --configuration Release --no-build --no-restore
