@@ -352,7 +352,7 @@ public sealed class Zone
             if (jar is null ||
                 !unique.Add(jar) ||
                 jar.ExecutionId != executionId ||
-                !Jars.Contains(jar))
+                Jars.Count(existing => ReferenceEquals(existing, jar)) != 1)
             {
                 return false;
             }
