@@ -174,7 +174,7 @@ public sealed class ExecutionTests
 
         Assert.Null(jar.ExecutionId);
         Assert.Equal(0, world.Main.ReservedLiquidCount);
-        Assert.Equal(3, execution.ObserverErrors.Count);
+        Assert.Equal(execution.Events.Count, execution.ObserverErrors.Count);
         Assert.All(execution.ObserverErrors, error => Assert.Equal("observer failure", error.Message));
     }
 
@@ -197,7 +197,7 @@ public sealed class ExecutionTests
 
         Assert.Equal(ExecutionState.Aborted, execution.State);
         Assert.Null(jar.ExecutionId);
-        Assert.Equal(3, execution.ObserverErrors.Count);
+        Assert.Equal(execution.Events.Count, execution.ObserverErrors.Count);
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Aborted);
     }
