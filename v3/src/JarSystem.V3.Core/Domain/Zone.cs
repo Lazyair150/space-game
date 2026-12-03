@@ -172,16 +172,18 @@ public sealed class Zone
     internal void AddJar(Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
-        if (Workbench is not null)
-        {
-            Workbench.AddJar(jar);
-            Changed?.Invoke();
-            return;
-        }
-
-        _jars.Add(jar);
+        AddJarCore(jar);
         Changed?.Invoke();
     }
+
+    private void AddJarCore(Jar jar)
+    {
+        if (Workbench is not null) Workbench.AddJar(jar);
+        else _jars.Add(jar);
+    }
+
+    private bool RemoveJarCore(Jar jar) =>
+        Workbench is not null ? Workbench.RemoveJar(jar) : _jars.Remove(jar);
 
     /// <summary>目标区是否还能接受这一只 jar（容量；不判断占用）。</summary>
     public bool CanAcceptJar(Jar jar)
@@ -254,8 +256,16 @@ public sealed class Zone
             return false;
         }
 
-        RemoveJar(jar, executionId);
-        target.AddJar(jar);
+        // 两侧先静默提交，最后才通知观察者，避免回调读到半转移状态。
+        target.AddJarCore(jar);
+        if (!RemoveJarCore(jar))
+        {
+            target.RemoveJarCore(jar);
+            return false;
+        }
+
+        Changed?.Invoke();
+        target.Changed?.Invoke();
         return true;
     }
 
@@ -273,8 +283,21 @@ public sealed class Zone
             return false;
         }
 
-        RemoveLiquid(1);
-        return target.TryAcceptLiquid(type, 1);
+        // 两侧先静默提交，最后才通知观察者，避免回调读到半转移状态。
+        if (!target.TryAddLiquidCore(type, 1))
+        {
+            return false;
+        }
+
+        if (RemoveLiquidCore(1) != 1)
+        {
+            target.RemoveLiquidCore(1);
+            return false;
+        }
+
+        Changed?.Invoke();
+        target.Changed?.Invoke();
+        return true;
     }
 
     internal bool TryTransferReservedLiquidTo(
@@ -362,7 +385,7 @@ public sealed class Zone
             throw new InvalidOperationException($"jar {jar.ExecutionId} 正被占用，只有属主事务可以移动它。");
         }
 
-        var removed = Workbench is not null ? Workbench.RemoveJar(jar) : _jars.Remove(jar);
+        var removed = RemoveJarCore(jar);
         if (removed) Changed?.Invoke();
         return removed;
     }
