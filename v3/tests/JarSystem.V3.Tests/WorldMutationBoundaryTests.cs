@@ -77,7 +77,7 @@ public sealed class WorldMutationBoundaryTests
     {
         var world = CreateWorld();
         Assert.True(world.TryAddLiquid(world.Resource, LiquidMark.Yang, 2));
-        Assert.True(world.Resource.TryReserveLiquid(LiquidMark.Yang, 2));
+        Assert.True(world.Resource.TryReserveLiquid(LiquidMark.Yang, 2, executionId: 17));
 
         Assert.False(world.TryRemoveLiquid(world.Resource, 1));
         Assert.Equal(2, world.Resource.StoredLiquidCount);
