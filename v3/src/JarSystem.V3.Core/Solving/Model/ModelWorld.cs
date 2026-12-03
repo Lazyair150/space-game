@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving;
 
@@ -6,6 +7,7 @@ namespace JarSystem.V3.Core.Solving.Model;
 /// <summary>模型世界：工作台快照、路线边界、需求、初始标记；不保留领域对象。</summary>
 public sealed class ModelWorld
 {
+    private readonly ModelState _initial;
     private ModelWorld(
         ModelWorkbench main,
         ModelWorkbench secondary,
@@ -15,9 +17,9 @@ public sealed class ModelWorld
     {
         Main = main;
         Secondary = secondary;
-        Route = route;
-        Demand = demand;
-        Initial = initial;
+        Route = Array.AsReadOnly(route.ToArray());
+        Demand = new ReadOnlyDictionary<JarType, int>(new Dictionary<JarType, int>(demand));
+        _initial = initial.Clone();
     }
 
     public ModelWorkbench Main { get; }
@@ -28,7 +30,7 @@ public sealed class ModelWorld
 
     public IReadOnlyDictionary<JarType, int> Demand { get; }
 
-    public ModelState Initial { get; }
+    public ModelState Initial => _initial.Clone();
 
     public int PhaseCount => (Route.Count * 2) - 1;
 
