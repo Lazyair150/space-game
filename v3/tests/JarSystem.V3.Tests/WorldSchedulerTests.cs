@@ -172,10 +172,10 @@ public sealed class WorldSchedulerTests
     public void BlockedDetectsWaitingExecutionWhoseQueueEntryWasLost()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
-        var jar = TestData.Jar("长");
+        var jar = TestData.Jar("方");
         world.Main.AddJar(jar);
         var scheduler = new WorldScheduler(world);
-        var demand = Demand(OrderType.A, ("长", LiquidMark.Yang, 1));
+        var demand = Demand(OrderType.A, ("方", LiquidMark.Yang, 1));
 
         Assert.True(scheduler.TryStart(demand, out var execution));
         for (var attempt = 0; attempt < 10 && execution!.State != ExecutionState.WaitingBench; attempt++)
@@ -196,9 +196,9 @@ public sealed class WorldSchedulerTests
     public void TickCountsExecutionsThatEnterWorkbenchWaitThisRound()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
-        world.Main.AddJar(TestData.Jar("长"));
+        world.Main.AddJar(TestData.Jar("方"));
         var scheduler = new WorldScheduler(world);
-        Assert.True(scheduler.TryStart(Demand(OrderType.A, ("长", LiquidMark.Yang, 1)), out var execution));
+        Assert.True(scheduler.TryStart(Demand(OrderType.A, ("方", LiquidMark.Yang, 1)), out var execution));
 
         SchedulerTick? waitingTick = null;
         for (var attempt = 0; attempt < 10 && execution!.State != ExecutionState.WaitingBench; attempt++)
