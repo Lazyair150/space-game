@@ -345,6 +345,12 @@ public sealed class World
                 return Record(result);
             }
 
+            if (scope.HasAssignedExecutionId)
+            {
+                // 编号只在转移成功提交时推进；写入阶段抛异常不会消耗编号。
+                CommitExecutionId(scope.ExecutionId!.Value);
+            }
+
             scope.Commit();
             Publish(scope);
             return Record(result);
@@ -499,7 +505,19 @@ public sealed class World
     }
 
     /// <summary>执行编号：只在占用/归属判断中使用，不是持久身份。</summary>
-    internal int NextExecutionId() => ++_executionCounter;
+    internal int PeekNextExecutionId() => _executionCounter + 1;
+
+    /// <summary>转移成功提交时推进执行编号；调用方必须先通过 PeekNextExecutionId 取号。</summary>
+    internal void CommitExecutionId(int executionId)
+    {
+        if (executionId != _executionCounter + 1)
+        {
+            throw new InvalidOperationException(
+                $"执行编号提交顺序不合法：期望 {_executionCounter + 1}，实际 {executionId}。");
+        }
+
+        _executionCounter = executionId;
+    }
 
     /// <summary>返回 jar 当前所在区；不属于任何区时抛异常。</summary>
     public Zone ZoneOf(Jar jar)

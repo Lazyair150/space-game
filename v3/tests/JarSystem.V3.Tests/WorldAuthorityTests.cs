@@ -96,6 +96,48 @@ public sealed class WorldAuthorityTests
     }
 
     [Fact]
+    public void PeekDoesNotAdvanceExecutionId()
+    {
+        var world = CreateWorld();
+
+        Assert.Equal(1, world.PeekNextExecutionId());
+        Assert.Equal(1, world.PeekNextExecutionId());
+    }
+
+    [Fact]
+    public void FailedTransitionDoesNotCommitPeekedExecutionId()
+    {
+        var world = CreateWorld();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            world.RunTransition(TransitionKind.ExecutionLock, executionId: null, scope =>
+            {
+                scope.AssignExecutionId(world.PeekNextExecutionId());
+                scope.MarkChanged(world.Main);
+                throw new InvalidOperationException("注入写入阶段故障。");
+            }));
+
+        Assert.Equal(1, world.PeekNextExecutionId());
+        Assert.Empty(world.Main.Jars);
+        Assert.Equal(0, world.ZoneVersion(world.Main));
+    }
+
+    [Fact]
+    public void SuccessfulTransitionCommitsAssignedExecutionId()
+    {
+        var world = CreateWorld();
+
+        var result = world.RunTransition(TransitionKind.ExecutionLock, executionId: null, scope =>
+        {
+            scope.AssignExecutionId(world.PeekNextExecutionId());
+            return WorldCommandResult.Success();
+        });
+
+        Assert.True(result);
+        Assert.Equal(2, world.PeekNextExecutionId());
+    }
+
+    [Fact]
     public void LockPublishesOneChangeForTheResourceZone()
     {
         var world = CreateWorld();

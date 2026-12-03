@@ -28,7 +28,7 @@
 - [事件观察与故障边界设计](docs/19-事件观察与故障边界设计.md)：局部事件记录、DTO 深复制、观察者隔离。
 - [V3事件模型实施与验收计划](docs/20-V3事件模型实施与验收计划.md)：Phase A–G 的顺序、证据与验收口径。
 - [事件模型事实基线与差异表](docs/21-事件模型事实基线与差异表.md)：Phase A 状态所有权、入口分类、生产调用点与 WSA 验收映射。
-- [Primitive Transition 统一契约设计与审计](docs/22-Primitive-Transition统一契约设计与源码差异审计.md)：E2-H/E2-I 提交边界、结果模型、迁移阶段与测试矩阵；Stage 1–5 + Lock 边界已实施。
+- [Primitive Transition 统一契约设计与审计](docs/22-Primitive-Transition统一契约设计与源码差异审计.md)：E2-H/E2-I/E2-J 提交边界、编号提交语义、结果模型、迁移阶段与测试矩阵；Stage 1–5 + Lock 边界已实施。
 
 ## 目录
 
@@ -63,9 +63,9 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 
 ## 当前状态
 
-- M0–M22 完成；162 个 xUnit v3 facts 全过；Release 构建 0 warning。
+- M0–M22 完成；165 个 xUnit v3 facts 全过；Release 构建 0 warning。
 - 执行领域直接消费 `ModelPlan`（配方层已删除）；工作台 FIFO 队列（M9）、`Execution.Step()`（M10）、`WorldScheduler` 多执行接踵（M11）、逐 jar/液体事件记录与散装液预留（M12）、监视器计划缓存（M13）、区单件转移替代阀门（M14）、阶段检查器（M15）、事件身份/不变式（M16）、按区版本与路径依赖（M17）、增量状态流（M18）、订单生命周期（M19）、后续闸门液体跨区预留（M20）已实现。
 - 订单库（M21）：`OrderLibrary` 提供三分法、充液罐优先定形状、并列顺序优先、1–3/4–6/7–9 等级与八条入库校验；`/api/catalog` 与页面“订单模板”页签可查看/填入 6 张模板。
-- 事件模型 E2-A..I 已落地：World 是唯一运行期命令入口，`WorldCommandResult` 提供结构化拒绝；`Seal()`/Bootstrap 入口分离并拒绝孤儿预留/未取结果；观察回调中的 World 命令与 Execution 写操作被拒绝；`Execution.StepCount/EventCount` 只做局部计数；`WorldTransitionScope`/`RunTransition` 让 Lock/Abort/Deliver/Gate 对每个 changed zone 只通知一次；`NextExecutionId` 收为 internal，并在 `Execution.Lock` 的 transition 内、全部预检完成后分配（预检失败不消耗编号、不写世界）；`WorldMonitor.TryStart` 已删除。
+- 事件模型 E2-A..J 已落地：World 是唯一运行期命令入口，`WorldCommandResult` 提供结构化拒绝；`Seal()`/Bootstrap 入口分离并拒绝孤儿预留/未取结果；观察回调中的 World 命令与 Execution 写操作被拒绝；`Execution.StepCount/EventCount` 只做局部计数；`WorldTransitionScope`/`RunTransition` 让 Lock/Abort/Deliver/Gate 对每个 changed zone 只通知一次；`NextExecutionId` 拆为只读 `PeekNextExecutionId` 与提交时 `CommitExecutionId`，在 `Execution.Lock` 预检后取候选值、成功提交才推进（预检失败/写入异常不消耗编号、不写世界）；`WorldMonitor.TryStart` 已删除。
 - 保留差异：单区 `World.Try*` 仍走 `Execute`（已满足每区一次通知），转移拒绝原因尚未细分。设计与审计见 `22`。
 - Web 检视台可直接运行：见上。

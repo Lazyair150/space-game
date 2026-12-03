@@ -483,8 +483,8 @@ public sealed class Execution
                 {
                     try
                     {
-                        // 编号在预检之后、首次写入之前分配，并纳入同一提交范围。
-                        var executionId = _world.NextExecutionId();
+                        // 编号在预检之后、首次写入之前取候选值；只有转移成功提交才推进计数器。
+                        var executionId = _world.PeekNextExecutionId();
                         _executionId = executionId;
                         scope.AssignExecutionId(executionId);
                         ApplyLockedJars(scope);

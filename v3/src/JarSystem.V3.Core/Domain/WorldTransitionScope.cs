@@ -33,6 +33,7 @@ internal sealed class WorldTransitionScope
     private readonly HashSet<Zone> _changed = new(ReferenceEqualityComparer.Instance);
 
     private int? _executionId;
+    private bool _executionIdAssigned;
 
     public WorldTransitionScope(TransitionKind kind, int? executionId)
     {
@@ -43,6 +44,9 @@ internal sealed class WorldTransitionScope
     public TransitionKind Kind { get; }
 
     public int? ExecutionId => _executionId;
+
+    /// <summary>本次转移是否新分配了执行编号；构造时传入的既有编号不算。</summary>
+    public bool HasAssignedExecutionId => _executionIdAssigned;
 
     public bool IsCommitted { get; private set; }
 
@@ -55,6 +59,7 @@ internal sealed class WorldTransitionScope
         if (IsCommitted) throw new InvalidOperationException("转移提交后不能再登记执行编号。");
         if (_executionId is not null) throw new InvalidOperationException("本次转移已经登记过执行编号。");
         _executionId = executionId;
+        _executionIdAssigned = true;
     }
 
     public void MarkChanged(Zone zone)
