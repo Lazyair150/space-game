@@ -36,7 +36,10 @@ public sealed class Zone
         Workbench = workbench;
         if (workbench is not null)
         {
-            // 工作台是区的内部槽，工作台上的操作同样改变区状态。
+            // 工作台是区的内部槽；预留账本与工作台操作由所属 Zone 统一提交。
+            if (workbench.OwnerZone is not null)
+                throw new InvalidOperationException("一个工作台不能同时属于多个 Zone。");
+            workbench.OwnerZone = this;
             workbench.Changed = () => Changed?.Invoke();
         }
 
