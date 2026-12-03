@@ -105,6 +105,51 @@ public sealed class WorkbenchQueueTests
     }
 
     [Fact]
+    public void WorldQueueConsumesOnlyTheExecutingOwnersReservationAtomically()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var jar = TestData.Jar("圆");
+        jar.ExecutionId = 7;
+        world.Main.AddJar(jar);
+        Assert.True(world.Main.TryReserveLiquid(LiquidMark.Yang, 1, executionId: 7));
+
+        var queue = world.Main.Workbench!.OperationQueue;
+        queue.Enqueue(7, WorkbenchOperation.Fill(), jar);
+        var beforeVersion = world.Version;
+
+        var result = queue.TryExecuteHead();
+
+        Assert.True(result.Executed);
+        Assert.Equal(LiquidMark.Yang, jar.Type.Liquid);
+        Assert.Equal(1, world.Main.StoredLiquidCount);
+        Assert.Equal(0, world.Main.ReservedLiquidCount);
+        Assert.True(world.Version > beforeVersion);
+        Assert.Empty(queue.Entries);
+    }
+
+    [Fact]
+    public void WorldQueueCannotConsumeAnotherExecutionsReservation()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var jar = TestData.Jar("圆");
+        jar.ExecutionId = 7;
+        world.Main.AddJar(jar);
+        Assert.True(world.Main.TryReserveLiquid(LiquidMark.Yang, 1, executionId: 8));
+
+        var queue = world.Main.Workbench!.OperationQueue;
+        queue.Enqueue(7, WorkbenchOperation.Fill(), jar);
+
+        var result = queue.TryExecuteHead();
+
+        Assert.False(result.Executed);
+        Assert.Contains("预留不足", result.FailureReason);
+        Assert.Equal(LiquidMark.Empty, jar.Type.Liquid);
+        Assert.Equal(2, world.Main.StoredLiquidCount);
+        Assert.Equal(1, world.Main.ReservedLiquidCount);
+        Assert.Equal(1, queue.Count);
+    }
+
+    [Fact]
     public void ExecutionAbortCancelsItsQueuedEntries()
     {
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
