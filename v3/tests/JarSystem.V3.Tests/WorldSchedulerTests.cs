@@ -182,14 +182,14 @@ public sealed class WorldSchedulerTests
             execution.Step();
         Assert.Equal(ExecutionState.WaitingBench, execution!.State);
 
-        var queue = world.Main.Workbench!.OperationQueue;
+        var pendingZone = execution.PendingWorkbenchZone!;
+        var queue = pendingZone.Workbench!.OperationQueue;
         queue.CancelExecution(execution.ExecutionId!.Value);
 
         var tick = scheduler.Tick();
 
         Assert.True(tick.Blocked);
-        Assert.Contains(tick.BlockReasons, reason => reason.Contains("队列项缺失"));
-        Assert.Contains(tick.BlockReasons, reason => reason.Contains("不在当前活跃执行集合"));
+        Assert.Contains(tick.BlockReasons, reason => reason.Contains("没有它的待处理项或结果"));
     }
 
     [Fact]
