@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using JarSystem.V3.Core.Domain;
 
 namespace JarSystem.V3.Core.Solving;
@@ -24,15 +25,19 @@ public sealed class WorldScheduler
 {
     private readonly World _world;
     private readonly List<Execution> _executions = new();
+    private readonly ReadOnlyCollection<Execution> _executionsView;
     private readonly List<SchedulerStep> _trace = new();
+    private readonly ReadOnlyCollection<SchedulerStep> _traceView;
 
     public WorldScheduler(World world)
     {
         _world = world ?? throw new ArgumentNullException(nameof(world));
+        _executionsView = _executions.AsReadOnly();
+        _traceView = _trace.AsReadOnly();
     }
 
-    public IReadOnlyList<Execution> Executions => _executions;
-    public IReadOnlyList<SchedulerStep> Trace => _trace;
+    public IReadOnlyList<Execution> Executions => _executionsView;
+    public IReadOnlyList<SchedulerStep> Trace => _traceView;
     public int ActiveCount => _executions.Count(e => !IsTerminal(e.State));
 
     public bool TryStart(OrderDemand order, out Execution? execution)
