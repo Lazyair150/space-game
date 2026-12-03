@@ -1,0 +1,181 @@
+using System.Linq;
+using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Core.Solving;
+using Xunit;
+
+namespace JarSystem.V3.Tests;
+
+public sealed class WorldSchedulerTests
+{
+    private static OrderDemand Demand(
+        OrderType type,
+        params (string Shape, LiquidMark Liquid, int Count)[] items)
+    {
+        var counts = new Dictionary<JarType, int>();
+        foreach (var item in items)
+        {
+            counts[new JarType(TestData.Shape(item.Shape), item.Liquid)] = item.Count;
+        }
+
+        return new OrderDemand(type, counts);
+    }
+
+    private static World TwoWaysWorld()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 0), TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("方", LiquidMark.Yang));
+        return world;
+    }
+
+    private static OrderDemand LongDemand() =>
+        Demand(OrderType.B, ("长", LiquidMark.Empty, 1));
+
+    private static OrderDemand CircleDemand() =>
+        Demand(OrderType.A, ("圆", LiquidMark.Empty, 1));
+
+    /// <summary>
+    /// 两个执行实例都从资源区取一只满罐、在主台改形，且不需要工作台存量液。
+    /// 两只源 jar 一开始就在资源区；B 的计划可能把另一只无关 jar 也列进闸门载荷，
+    /// 执行器只锁需求/操作源，无关 jar 必须保持自由。
+    /// </summary>
+    private static (World World, WorldScheduler Scheduler, Execution Long, Execution Circle) StartBoth()
+    {
+        var world = TwoWaysWorld();
+        var triangle = TestData.Jar("三角", LiquidMark.Yang);
+        world.Resource.AddJar(triangle);
+        var scheduler = new WorldScheduler(world);
+
+        Assert.True(scheduler.TryStart(LongDemand(), out var longExecution));
+        Assert.Null(triangle.ExecutionId);
+        Assert.True(scheduler.TryStart(CircleDemand(), out var circleExecution));
+
+        return (world, scheduler, longExecution!, circleExecution!);
+    }
+
+    [Fact]
+    public void TwoOrdersShareMainWorkbenchWithoutBlocking()
+    {
+        var (world, scheduler, longExecution, circleExecution) = StartBoth();
+
+        var run = scheduler.RunUntilIdle();
+
+        Assert.False(run.Blocked);
+        Assert.Equal(ExecutionState.Delivered, longExecution.State);
+        Assert.Equal(ExecutionState.Delivered, circleExecution.State);
+        Assert.Contains(scheduler.Trace, step => step.After == ExecutionState.WaitingBench);
+        Assert.Empty(world.Main.Workbench!.OperationQueue.Entries);
+        Assert.Empty(world.Secondary.Workbench!.OperationQueue.Entries);
+    }
+
+    [Fact]
+    public void TwoOrdersDoNotShareReservedStoredLiquid()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("圆"));
+        world.Resource.AddJar(TestData.Jar("方"));
+        var scheduler = new WorldScheduler(world);
+        var circle = Demand(OrderType.A, ("圆", LiquidMark.Yang, 1));
+        var square = Demand(OrderType.A, ("方", LiquidMark.Yang, 1));
+
+        Assert.True(scheduler.TryStart(circle, out var first));
+        Assert.Equal(1, world.Main.ReservedLiquidCount);
+        Assert.False(scheduler.TryStart(square, out _));
+
+        var run = scheduler.RunUntilIdle();
+
+        Assert.False(run.Blocked);
+        Assert.Equal(ExecutionState.Delivered, first!.State);
+        Assert.Equal(0, world.Main.ReservedLiquidCount);
+    }
+
+    [Fact]
+    public void ReservedLaterGateLiquidCannotBeTakenByAnotherOrder()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("方"));
+        world.Resource.AddJar(TestData.Jar("方"));
+        var scheduler = new WorldScheduler(world);
+
+        Assert.True(scheduler.TryStart(LongDemand(), out var longExecution));
+        Assert.Equal(1, world.Main.ReservedLiquidCount);
+        Assert.False(scheduler.TryStart(Demand(OrderType.A, ("方", LiquidMark.Yang, 1)), out _));
+
+        var run = scheduler.RunUntilIdle();
+
+        Assert.False(run.Blocked);
+        Assert.Equal(ExecutionState.Delivered, longExecution!.State);
+    }
+
+    [Fact]
+    public void LaterGateLiquidReservationIsReleasedAfterDelivery()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("方"));
+        var scheduler = new WorldScheduler(world);
+
+        Assert.True(scheduler.TryStart(LongDemand(), out var longExecution));
+        Assert.Equal(1, world.Main.ReservedLiquidCount);
+
+        var run = scheduler.RunUntilIdle();
+
+        Assert.False(run.Blocked);
+        Assert.Equal(ExecutionState.Delivered, longExecution!.State);
+        Assert.Equal(0, world.Main.ReservedLiquidCount);
+        Assert.Equal(0, world.Secondary.ReservedLiquidCount);
+    }
+
+    [Fact]
+    public void FailedExecutionCancelsItsQueuedOperationAndOtherKeepsGoing()
+    {
+        var (world, scheduler, longExecution, circleExecution) = StartBoth();
+
+        for (var i = 0; i < 20 && circleExecution.State != ExecutionState.WaitingBench; i++)
+        {
+            scheduler.Tick();
+        }
+
+        Assert.Equal(ExecutionState.WaitingBench, circleExecution.State);
+        var source = circleExecution.LockedJars.First(jar => jar.Type.Shape == TestData.Shape("三角"));
+
+        // 外部世界把这只 jar 释放掉；队列队首复核时会发现“不属该执行”，
+        // 所属执行实例自己进入失败路线并取消自己的队列项。
+        source.ExecutionId = null;
+
+        var run = scheduler.RunUntilIdle();
+
+        Assert.False(run.Blocked);
+        Assert.Equal(ExecutionState.Aborted, circleExecution.State);
+        Assert.Equal(ExecutionState.Delivered, longExecution.State);
+        Assert.DoesNotContain(
+            world.Main.Workbench!.OperationQueue.Entries,
+            entry => entry.ExecutionId == circleExecution.ExecutionId);
+    }
+
+    [Fact]
+    public void SameStartOrderProducesSameTrace()
+    {
+        static List<(int ExecutionId, ExecutionState Before, ExecutionState After, bool Advanced)> RunOnce()
+        {
+            var (_, scheduler, _, _) = StartBoth();
+            scheduler.RunUntilIdle();
+
+            return scheduler.Trace
+                .Select(step => (step.ExecutionId, step.Before, step.After, step.Advanced))
+                .ToList();
+        }
+
+        Assert.Equal(RunOnce(), RunOnce());
+    }
+
+    [Fact]
+    public void InfeasibleOrderIsNotStarted()
+    {
+        var scheduler = new WorldScheduler(new World(TestData.MainWorkbench(), TestData.Secondary()));
+
+        Assert.False(scheduler.TryStart(
+            Demand(OrderType.B, ("长", LiquidMark.Yin, 1)),
+            out var execution));
+        Assert.Null(execution);
+        Assert.Equal(0, scheduler.ActiveCount);
+    }
+}

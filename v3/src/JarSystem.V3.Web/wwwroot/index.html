@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>罐子系统 · 沙盒</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">罐子系统 <span>沙盒</span></div>
+    <div id="counters" class="counters"></div>
+    <div class="meta">刻度 <span id="tick">0</span></div>
+    <div class="actions">
+      <select id="quickScenario" class="quickSelect" title="快速载入整场景">
+        <option value="">快速场景…</option>
+      </select>
+      <button id="quickScenarioBtn" class="ghost">载入</button>
+      <button id="libraryBtn" class="primary">组件库</button>
+      <button id="tickBtn" class="ghost">推进刻度</button>
+      <button id="resetBtn" class="ghost">重置场景</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel flowPanel">
+      <div class="panelHead">
+        <h2>世界流程</h2>
+        <span id="flowHint" class="hint">实时</span>
+      </div>
+      <div id="playbackBar" class="playbackBar hidden">
+        <span id="playbackStep" class="playbackStep"></span>
+        <div class="playbackControls">
+          <button type="button" data-play="prev" class="ghost small">上一步</button>
+          <button type="button" data-play="toggle" class="primary small">暂停</button>
+          <button type="button" data-play="next" class="ghost small">下一步</button>
+          <button type="button" data-play="end" class="ghost small">跳到结束</button>
+          <label class="speed">速度
+            <select id="playSpeed">
+              <option value="500">快</option>
+              <option value="1200">中</option>
+              <option value="2000" selected>慢</option>
+              <option value="3500">很慢</option>
+              <option value="5000">逐帧</option>
+              <option value="8000">逐帧+</option>
+            </select>
+          </label>
+          <button type="button" data-play="live" class="ghost small">返回实时</button>
+        </div>
+      </div>
+      <div id="flow" class="flow"></div>
+    </section>
+
+    <section class="panel ordersPanel">
+      <div class="panelHead">
+        <h2>订单区</h2>
+        <span id="orderSummary" class="hint"></span>
+      </div>
+      <div id="orders" class="orders"></div>
+    </section>
+
+    <section class="panel sidePanel">
+      <div class="sideBlock">
+        <h2>监视事件</h2>
+        <div id="events" class="eventList"></div>
+      </div>
+      <div class="sideBlock">
+        <h2>执行明细</h2>
+        <div id="execution" class="execution"></div>
+      </div>
+      <div class="sideBlock">
+        <div class="historyHead">
+          <h2>历史记录</h2>
+          <button type="button" id="clearHistoryBtn" class="ghost small">清空</button>
+        </div>
+        <div id="history" class="historyList"></div>
+      </div>
+    </section>
+
+    <section class="panel sandboxPanel">
+      <div class="panelHead">
+        <h2>沙盒</h2>
+        <span class="hint">工作台 / 订单 / 资源 / 场景，全部可改</span>
+      </div>
+      <div class="sandboxGrid">
+        <div class="editor">
+          <div class="editorHead"><h3>工作台</h3><button type="button" class="ghost small" data-open-lib="workbenches">从库选择</button></div>
+          <div class="tabs" id="wbTabs">
+            <button type="button" data-wb="main" class="active">主工作台</button>
+            <button type="button" data-wb="secondary">从工作台</button>
+          </div>
+          <form id="wbForm" class="form">
+            <label>主形状 <input name="mainShapes" placeholder="圆,方"></label>
+            <label>附加形状 <input name="extraShapes" placeholder="三角"></label>
+            <fieldset class="checks">
+              <legend>可接液性</legend>
+              <label><input type="checkbox" name="accepted" value="阴"> 阴</label>
+              <label><input type="checkbox" name="accepted" value="阳"> 阳</label>
+            </fieldset>
+            <div class="formRow">
+              <label>存量液性
+                <select name="storedType"><option>阴</option><option>阳</option></select>
+              </label>
+              <label>存量 <input name="storedCount" type="number" min="0" max="99" value="0"></label>
+            </div>
+            <div class="formRow">
+              <label>jar 容量 <input name="jarCapacity" type="number" min="1" max="99" value="7"></label>
+              <label>液容量 <input name="liquidCapacity" type="number" min="0" max="99" value="7"></label>
+            </div>
+            <button type="submit" class="primary">应用世界</button>
+          </form>
+        </div>
+
+        <div class="editor">
+          <div class="editorHead"><h3>订单</h3><button type="button" class="ghost small" data-open-lib="orders">从库选择</button></div>
+          <div id="demandRows" class="demandRows"></div>
+          <div class="formRow">
+            <button type="button" id="addDemandBtn" class="ghost">+ 需求行</button>
+            <select id="orderType">
+              <option value="B">B：主 + 从</option>
+              <option value="A">A：只主</option>
+            </select>
+            <button type="button" id="createOrderBtn" class="primary">创建订单</button>
+          </div>
+        </div>
+
+        <div class="editor">
+          <div class="editorHead"><h3>资源仓库</h3><button type="button" class="ghost small" data-open-lib="accessories">配件</button></div>
+          <div class="form">
+            <label>区域
+              <select id="placeZone">
+                <option value="resource">资源存储区</option>
+                <option value="main">主工作台区</option>
+                <option value="secondary">从工作台区</option>
+              </select>
+            </label>
+            <div class="formRow">
+              <label>形状 <input id="placeShape" placeholder="圆"></label>
+              <label>液性 <select id="placeLiquid"><option>空</option><option>阴</option><option>阳</option></select></label>
+              <label>数量 <input id="placeCount" type="number" min="1" max="99" value="1"></label>
+            </div>
+            <button type="button" id="placeBtn" class="primary">放入</button>
+          </div>
+          <p class="hint">点 jar 可从区里移除；被占用的 jar 不能移除。</p>
+        </div>
+
+        <div class="editor">
+          <div class="editorHead"><h3>场景仓库</h3><button type="button" class="ghost small" data-open-lib="scenarios">从库选择</button></div>
+          <div class="formRow">
+            <input id="presetName" placeholder="场景名">
+            <button type="button" id="savePresetBtn" class="primary">保存当前场景</button>
+          </div>
+          <ul id="presets" class="presetList"></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="libraryModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="libraryTitle">
+    <div class="modalCard">
+      <header class="modalHead">
+        <div>
+          <h2 id="libraryTitle">组件库</h2>
+          <p class="hint">工作台、订单、可更换配件、整场景；点卡片直接填入或载入。</p>
+        </div>
+        <button type="button" id="libraryClose" class="iconBtn" aria-label="关闭">×</button>
+      </header>
+      <div class="libToolbar">
+        <div class="tabs" id="libTabs">
+          <button type="button" data-lib="workbenches" class="active">工作台</button>
+          <button type="button" data-lib="orders">订单</button>
+          <button type="button" data-lib="accessories">配件</button>
+          <button type="button" data-lib="scenarios">场景</button>
+        </div>
+        <input id="libSearch" class="libSearch" placeholder="搜索名称 / 标签 / 说明">
+      </div>
+      <div id="libBody" class="libBody"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js" defer></script>
+</body>
+</html>

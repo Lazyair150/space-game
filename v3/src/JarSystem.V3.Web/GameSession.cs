@@ -1,0 +1,703 @@
+using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Core.Solving;
+
+namespace JarSystem.V3.Web;
+
+/// <summary>
+/// 沙盒会话：自定义世界 + 自定义订单 + 世界监视器 + 最近一次执行的逐帧快照。
+/// 单例，供页面调用；所有修改都在服务端串行发生。
+/// </summary>
+public sealed class GameSession
+{
+    private readonly PresetStore _presets;
+    private readonly object _sync = new();
+    private WorldConfigDto _baselineConfig;
+    private IReadOnlyList<OrderConfigDto> _orderConfigs;
+    private World _world = null!;
+    private IReadOnlyList<OrderDemand> _orders = Array.Empty<OrderDemand>();
+    private WorldMonitor _monitor = null!;
+    private WorldScheduler _scheduler = null!;
+    private readonly Dictionary<int, Execution> _executions = new();
+    private readonly Dictionary<int, int> _startedAt = new();
+    private readonly List<HistoryEntry> _history = new();
+    private readonly HashSet<(int OrderIndex, int StartedTick)> _suppressedHistory = new();
+    private Dictionary<string, ZoneDto>? _lastZones;
+    private int _sequence;
+    private string? _lastOrderSignature;
+
+    public GameSession(PresetStore presets)
+    {
+        _presets = presets;
+        _baselineConfig = Demo.DefaultWorld;
+        _orderConfigs = Demo.DefaultOrders;
+        Reset();
+    }
+
+    /// <summary>回到“上一次应用/载入的场景 + 当前订单列表”的起点。</summary>
+    public void Reset()
+    {
+        lock (_sync)
+        {
+            (_world, _orders) = ScenarioBuilder.Build(_baselineConfig, _orderConfigs);
+            _monitor = new WorldMonitor(_world, _orders);
+            _monitor.TickOnce();
+            _scheduler = new WorldScheduler(_world);
+            _executions.Clear();
+            _startedAt.Clear();
+            _history.Clear();
+            _suppressedHistory.Clear();
+            _lastZones = null;
+            _sequence = 0;
+            _lastOrderSignature = null;
+        }
+    }
+
+    public void Tick()
+    {
+        lock (_sync)
+        {
+            _scheduler.Tick();
+            _monitor.TickOnce();
+            CaptureHistory();
+        }
+    }
+
+    public StateDto ApplyWorld(WorldConfigDto config)
+    {
+        lock (_sync)
+        {
+            var (world, orders) = ScenarioBuilder.Build(config, _orderConfigs);
+            _baselineConfig = config;
+            _world = world;
+            _orders = orders;
+            _monitor = new WorldMonitor(_world, _orders);
+            _monitor.TickOnce();
+            _scheduler = new WorldScheduler(_world);
+            _executions.Clear();
+            _startedAt.Clear();
+            _suppressedHistory.Clear();
+            _lastZones = null;
+            _sequence = 0;
+            _lastOrderSignature = null;
+            return State();
+        }
+    }
+
+    /// <summary>整体载入组件库中的一个场景（世界 + 订单），作为新的基线。</summary>
+    public StateDto ApplyScenario(string id)
+    {
+        lock (_sync)
+        {
+            var preset = SandboxCatalog.Scenarios.FirstOrDefault(s => s.Id == id)
+                ?? throw new ArgumentException($"未知场景：{id}");
+            var (world, orders) = ScenarioBuilder.Build(preset.World, preset.Orders);
+            _baselineConfig = preset.World;
+            _orderConfigs = preset.Orders.ToList();
+            _world = world;
+            _orders = orders;
+            _monitor = new WorldMonitor(_world, _orders);
+            _monitor.TickOnce();
+            _scheduler = new WorldScheduler(_world);
+            _executions.Clear();
+            _startedAt.Clear();
+            _history.Clear();
+            _suppressedHistory.Clear();
+            _lastZones = null;
+            _sequence = 0;
+            _lastOrderSignature = null;
+            return State();
+        }
+    }
+
+    public StateDto CreateOrder(OrderConfigDto config)
+    {
+        lock (_sync)
+        {
+            // 先校验，再落列表；避免坏订单进入场景。
+            _ = ScenarioBuilder.ToOrder(config);
+            var configs = _orderConfigs.ToList();
+            configs.Add(config);
+            _orderConfigs = configs;
+            RebuildOrders();
+            return State();
+        }
+    }
+
+    public StateDto RemoveOrder(int index)
+    {
+        lock (_sync)
+        {
+            if (index < 0 || index >= _orderConfigs.Count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index), "订单序号越界。");
+            }
+
+            if (_executions.TryGetValue(index, out var execution) &&
+                execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted))
+            {
+                execution.Abort("订单被删除。");
+            }
+
+            _executions.Remove(index);
+            _startedAt.Remove(index);
+            var configs = _orderConfigs.ToList();
+            configs.RemoveAt(index);
+            _orderConfigs = configs;
+            RebuildOrders();
+            return State();
+        }
+    }
+
+    public StateDto Place(string zoneId, string shape, string liquid, int count)
+    {
+        lock (_sync)
+        {
+            if (count <= 0)
+            {
+                throw new ArgumentException("数量必须大于 0。");
+            }
+
+            var zone = ScenarioBuilder.ResolveZone(_world, zoneId);
+            if (zone.Workbench is not null && zone.Jars.Count + count > zone.Workbench.JarCapacity)
+            {
+                throw new InvalidOperationException(
+                    $"{zone.Name} 的 jar 容量不足（当前 {zone.Jars.Count}，上限 {zone.Workbench.JarCapacity}）。");
+            }
+
+            var type = new JarType(ScenarioBuilder.Shape(shape), ScenarioBuilder.ParseLiquid(liquid));
+            for (var i = 0; i < count; i++)
+            {
+                zone.AddJar(new Jar(type));
+            }
+
+            _monitor.TickOnce();
+            return State();
+        }
+    }
+
+    public StateDto RemoveJar(string zoneId, int index)
+    {
+        lock (_sync)
+        {
+            var zone = ScenarioBuilder.ResolveZone(_world, zoneId);
+            if (index < 0 || index >= zone.Jars.Count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index), "jar 序号越界。");
+            }
+
+            var jar = zone.Jars[index];
+            // 占用检查由核心的 Zone.RemoveJar 负责；这里只做序号/存在性边界。
+            zone.RemoveJar(jar);
+            _monitor.TickOnce();
+            return State();
+        }
+    }
+
+    /// <summary>
+    /// 为订单创建并锁定一个执行实例；不推进执行。推进由 <see cref="Tick"/> 负责。
+    /// 同一订单只允许一个执行实例；已存在则返回 false。
+    /// </summary>
+    public bool Select(int index)
+    {
+        lock (_sync)
+        {
+            if (index < 0 || index >= _orders.Count || _executions.ContainsKey(index))
+            {
+                return false;
+            }
+
+            if (!_scheduler.TryStart(_orders[index], out var execution) || execution is null)
+            {
+                return false;
+            }
+
+            _executions[index] = execution;
+            _startedAt[index] = _monitor.Snapshot().Tick;
+            _monitor.TickOnce();
+            return true;
+        }
+    }
+
+    public StateDto ClearHistory()
+    {
+        lock (_sync)
+        {
+            foreach (var (index, execution) in _executions)
+            {
+                if (execution.State is ExecutionState.Delivered or ExecutionState.Aborted)
+                {
+                    _suppressedHistory.Add((index, _startedAt.GetValueOrDefault(index)));
+                }
+            }
+
+            _history.Clear();
+            return State();
+        }
+    }
+
+    public StateDto DeleteHistory(int index)
+    {
+        lock (_sync)
+        {
+            if (index < 0 || index >= _history.Count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index), "历史序号越界。");
+            }
+
+            var entry = _history[index];
+            _suppressedHistory.Add((entry.OrderIndex, entry.StartedTick));
+            _history.RemoveAt(index);
+            return State();
+        }
+    }
+
+    public StateDto SavePreset(string name)
+    {
+        lock (_sync)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                throw new ArgumentException("预设名不能为空。");
+            }
+
+            var scenario = new ScenarioDto(
+                name.Trim(),
+                ScenarioBuilder.Capture(_world),
+                _orderConfigs.ToList());
+            _presets.Save(name, scenario);
+            return State();
+        }
+    }
+
+    public StateDto LoadPreset(string name)
+    {
+        lock (_sync)
+        {
+            var scenario = _presets.Load(name);
+            _baselineConfig = scenario.World;
+            _orderConfigs = scenario.Orders.ToList();
+            Reset();
+            return State();
+        }
+    }
+
+    public StateDto DeletePreset(string name)
+    {
+        lock (_sync)
+        {
+            _presets.Delete(name);
+            return State();
+        }
+    }
+
+    public StateDto State()
+    {
+        lock (_sync)
+        {
+            var world = WorldDto();
+            var state = BuildState(world, null);
+            RememberZones(world);
+            _lastOrderSignature = OrdersSignature(state);
+            return state;
+        }
+    }
+
+    public StateDto StateDelta()
+    {
+        lock (_sync)
+        {
+            var world = WorldDto();
+            var changed = ChangedZones(world);
+            var state = BuildState(null, null);
+            var signature = OrdersSignature(state);
+            var changedAny = changed.Count > 0 || signature != _lastOrderSignature;
+            RememberZones(world);
+            _lastOrderSignature = signature;
+            DeltaDto? delta = changedAny ? new DeltaDto(++_sequence, changed) : null;
+            return state with { Delta = delta, Sequence = _sequence };
+        }
+    }
+
+    private StateDto BuildState(WorldDto? world, DeltaDto? delta)
+    {
+        lock (_sync)
+        {
+            CaptureHistory();
+            var snapshot = _monitor.Snapshot();
+            var orders = new List<OrderDto>();
+            var feasible = new List<int>();
+            var pending = 0;
+            var blockedByOther = _executions.Values.Any(e =>
+                e.State is not (ExecutionState.Delivered or ExecutionState.Aborted));
+            for (var i = 0; i < _orders.Count; i++)
+            {
+                var readout = snapshot.Readouts[i];
+                var order = readout.Order;
+                var execution = _executions.GetValueOrDefault(i);
+                var status = OrderStatusMapper.Map(
+                    readout.Feasible,
+                    execution is not null,
+                    execution?.State,
+                    blockedByOther);
+                if (execution is not null &&
+                    execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted))
+                {
+                    pending++;
+                }
+
+                var executionDto = execution is null
+                    ? null
+                    : new ExecutionDto(
+                        i,
+                        execution.State.ToString(),
+                        status.ToString(),
+                        OrderStatusMapper.Text(status),
+                        execution.StageName,
+                        execution.StageIndex,
+                        execution.StageOk,
+                        execution.Events.Select(ToEventDto).ToList());
+
+                orders.Add(new OrderDto(
+                    i,
+                    order.Type.ToString(),
+                    order.Counts
+                        .Select(pair => new DemandDto(pair.Key.Shape.Value, Liquid(pair.Key.Liquid), pair.Value))
+                        .ToList(),
+                    order.TotalJars,
+                    readout.Feasible,
+                    readout.Stage,
+                    readout.Missing,
+                    readout.Sources,
+                    readout.CanFitAtEnd,
+                    status.ToString(),
+                    OrderStatusMapper.Text(status),
+                    executionDto));
+                if (snapshot.FeasibleOrders.Contains(order))
+                {
+                    feasible.Add(i);
+                }
+            }
+
+            var events = snapshot.Events
+                .Select(e => new MonitorEventDto(e.Tick, e.Kind.ToString(), IndexOf(e.Order)))
+                .ToList();
+
+            var history = _history
+                .Select((entry, i) => new HistoryDto(
+                    i,
+                    entry.OrderIndex,
+                    entry.OrderType,
+                    entry.Status.ToString(),
+                    entry.StatusText,
+                    entry.StartedTick,
+                    entry.FinishedTick,
+                    entry.State.ToString(),
+                    entry.StageName,
+                    entry.Events.Select(ToEventDto).ToList()))
+                .ToList();
+
+            var counters = new CountersDto(_orders.Count, _history.Count, feasible.Count, pending);
+
+            return new StateDto(
+                snapshot.Tick,
+                world,
+                ScenarioBuilder.Capture(_world),
+                orders,
+                feasible,
+                events,
+                null,
+                _presets.List().Select(n => new PresetInfoDto(n)).ToList(),
+                counters,
+                history,
+                delta,
+                _sequence);
+        }
+    }
+
+    /// <summary>把已结束的执行实例归档为历史记录；同一订单 + 起始刻度只归档一次。</summary>
+    private void CaptureHistory()
+    {
+        foreach (var (index, execution) in _executions)
+        {
+            if (execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted))
+            {
+                continue;
+            }
+
+            var started = _startedAt.GetValueOrDefault(index);
+            if (_suppressedHistory.Contains((index, started)) ||
+                _history.Any(h => h.OrderIndex == index && h.StartedTick == started))
+            {
+                continue;
+            }
+
+            var status = OrderStatusMapper.Map(true, true, execution.State);
+            _history.Add(new HistoryEntry(
+                index,
+                _orders[index].Type.ToString(),
+                status,
+                OrderStatusMapper.Text(status),
+                started,
+                _monitor.Snapshot().Tick,
+                execution.State,
+                execution.StageName,
+                execution.Events.ToList()));
+        }
+    }
+
+    private void RebuildOrders()
+    {
+        foreach (var execution in _executions.Values)
+        {
+            if (execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted))
+            {
+                execution.Abort("订单列表变更。");
+            }
+        }
+
+        _executions.Clear();
+        _startedAt.Clear();
+        _suppressedHistory.Clear();
+        _lastZones = null;
+        _sequence = 0;
+        _lastOrderSignature = null;
+        _orders = _orderConfigs.Select(ScenarioBuilder.ToOrder).ToList();
+        _monitor = new WorldMonitor(_world, _orders);
+        _monitor.TickOnce();
+        _scheduler = new WorldScheduler(_world);
+    }
+
+    private int IndexOf(OrderDemand order)
+    {
+        for (var i = 0; i < _orders.Count; i++)
+        {
+            if (ReferenceEquals(_orders[i], order))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static string OrdersSignature(StateDto state) =>
+        string.Join("|", state.Orders.Select(o =>
+            $"{o.Index}:{o.Status}:{o.Feasible}:{o.Execution?.State}:{o.Execution?.StageIndex}:{o.Execution?.StageName}:{o.Execution?.Events.Count}")) +
+        $"#{state.Counters.Valid},{state.Counters.Archived},{state.Counters.Feasible},{state.Counters.Pending}#{state.History.Count}";
+
+    private void RememberZones(WorldDto world) =>
+        _lastZones = world.Zones.ToDictionary(z => z.Id);
+
+    private List<ZoneDto> ChangedZones(WorldDto world)
+    {
+        var changed = new List<ZoneDto>();
+        foreach (var zone in world.Zones)
+        {
+            if (_lastZones is null ||
+                !_lastZones.TryGetValue(zone.Id, out var old) ||
+                !SameZone(old, zone))
+            {
+                changed.Add(zone);
+            }
+        }
+
+        return changed;
+    }
+
+    private static bool SameZone(ZoneDto a, ZoneDto b)
+    {
+        if (a.Name != b.Name || a.LiquidType != b.LiquidType || a.LiquidCount != b.LiquidCount || a.Jars.Count != b.Jars.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < a.Jars.Count; i++)
+        {
+            if (a.Jars[i] != b.Jars[i])
+            {
+                return false;
+            }
+        }
+
+        var aw = a.Workbench;
+        var bw = b.Workbench;
+        if (aw is null || bw is null)
+        {
+            return aw is null && bw is null;
+        }
+
+        return aw.StoredLiquidType == bw.StoredLiquidType && aw.StoredLiquidCount == bw.StoredLiquidCount;
+    }
+
+    private WorldDto WorldDto()
+    {
+        var zones = new List<ZoneDto>
+        {
+            ToZoneDto("resource", _world.Resource),
+            ToZoneDto("main", _world.Main),
+            ToZoneDto("secondary", _world.Secondary),
+            ToZoneDto("order", _world.Order),
+        };
+        return new WorldDto(zones);
+    }
+
+    private static ZoneDto ToZoneDto(string id, Zone zone)
+    {
+        var workbench = zone.Workbench;
+        var workbenchDto = workbench is null
+            ? null
+            : new WorkbenchDto(
+                workbench.MainShapes.Select(s => s.Value).ToList(),
+                workbench.ExtraShapes.Select(s => s.Value).ToList(),
+                workbench.AcceptedLiquids.Select(Liquid).ToList(),
+                Liquid(workbench.StoredLiquidType),
+                workbench.StoredLiquidCount,
+                workbench.JarCapacity,
+                workbench.LiquidCapacity);
+        return new ZoneDto(
+            id,
+            zone.Name,
+            zone.Jars.Select(j => new JarDto(j.Type.Shape.Value, Liquid(j.Type.Liquid), j.ExecutionId)).ToList(),
+            workbenchDto,
+            Liquid(zone.StoredLiquidType),
+            zone.StoredLiquidCount);
+    }
+
+    private static ExecutionEventDto ToEventDto(ExecutionEvent e) => new(
+        e.Kind.ToString(),
+        e.Description,
+        e.JarCount,
+        e.LiquidCount,
+        e.FromZone,
+        e.ToZone,
+        e.Cost,
+        e.Sequence,
+        e.SchemaVersion,
+        e.ExecutionId,
+        e.StageIndex);
+
+    private static string Liquid(LiquidMark mark) => mark switch
+    {
+        LiquidMark.Yin => "阴",
+        LiquidMark.Yang => "阳",
+        _ => "空",
+    };
+
+    private sealed record HistoryEntry(
+        int OrderIndex,
+        string OrderType,
+        OrderStatus Status,
+        string StatusText,
+        int StartedTick,
+        int FinishedTick,
+        ExecutionState State,
+        string StageName,
+        IReadOnlyList<ExecutionEvent> Events);
+}
+
+public sealed record SelectResult(bool Ok, StateDto State);
+
+public sealed record StateDto(
+    int Tick,
+    WorldDto? World,
+    WorldConfigDto WorldConfig,
+    IReadOnlyList<OrderDto> Orders,
+    IReadOnlyList<int> Feasible,
+    IReadOnlyList<MonitorEventDto> Events,
+    ExecutionDto? LastExecution,
+    IReadOnlyList<PresetInfoDto> Presets,
+    CountersDto Counters,
+    IReadOnlyList<HistoryDto> History,
+    DeltaDto? Delta,
+    int Sequence);
+
+public sealed record DeltaDto(int Sequence, IReadOnlyList<ZoneDto> Zones);
+
+public sealed record CountersDto(int Valid, int Archived, int Feasible, int Pending);
+
+public sealed record HistoryDto(
+    int Index,
+    int OrderIndex,
+    string OrderType,
+    string Status,
+    string StatusText,
+    int StartedTick,
+    int FinishedTick,
+    string State,
+    string StageName,
+    IReadOnlyList<ExecutionEventDto> Events);
+
+public sealed record WorldDto(IReadOnlyList<ZoneDto> Zones);
+
+public sealed record ZoneDto(
+    string Id,
+    string Name,
+    IReadOnlyList<JarDto> Jars,
+    WorkbenchDto? Workbench,
+    string LiquidType,
+    int LiquidCount);
+
+public sealed record JarDto(string Shape, string Liquid, int? ExecutionId);
+
+public sealed record WorkbenchDto(
+    IReadOnlyList<string> MainShapes,
+    IReadOnlyList<string> ExtraShapes,
+    IReadOnlyList<string> AcceptedLiquids,
+    string StoredLiquidType,
+    int StoredLiquidCount,
+    int JarCapacity,
+    int LiquidCapacity);
+
+public sealed record OrderDto(
+    int Index,
+    string Type,
+    IReadOnlyList<DemandDto> Demand,
+    int Total,
+    bool Feasible,
+    string Stage,
+    IReadOnlyList<string> Missing,
+    IReadOnlyList<string> Sources,
+    bool CanFitAtEnd,
+    string Status,
+    string StatusText,
+    ExecutionDto? Execution);
+
+public sealed record DemandDto(string Shape, string Liquid, int Count);
+
+public sealed record MonitorEventDto(int Tick, string Kind, int OrderIndex);
+
+public sealed record ExecutionDto(
+    int OrderIndex,
+    string State,
+    string Status,
+    string StatusText,
+    string StageName,
+    int StageIndex,
+    bool StageOk,
+    IReadOnlyList<ExecutionEventDto> Events);
+
+public sealed record ExecutionEventDto(
+    string Kind,
+    string Description,
+    int Jars,
+    int Liquid,
+    string? From,
+    string? To,
+    int Cost,
+    int Sequence,
+    int SchemaVersion,
+    int? ExecutionId,
+    int StageIndex);
+
+public sealed record FrameDto(
+    int Index,
+    string Label,
+    string? Kind,
+    WorldDto World,
+    ExecutionEventDto? Event);
+
+public sealed record PlaceRequest(string Zone, string Shape, string Liquid, int Count);
+
+public sealed record RemoveJarRequest(string Zone, int Index);
+
+public sealed record SavePresetRequest(string Name);

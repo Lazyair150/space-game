@@ -1,0 +1,926 @@
+using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Core.Solving.Model;
+
+namespace JarSystem.V3.Core.Solving;
+
+/// <summary>执行事务的状态。</summary>
+public enum ExecutionState
+{
+    Created,
+    Locked,
+    Ready,
+    WaitingBench,
+    Operating,
+    Gate,
+    Delivered,
+    Aborted,
+}
+
+/// <summary>执行事务产生的可观察事件。</summary>
+public enum ExecutionEventKind
+{
+    Locked,
+    GateOpened,
+    OperationApplied,
+    Delivered,
+    Aborted,
+    Failed,
+}
+
+/// <summary>一只 jar 在一次放闸中的位置变化；源/目的是放闸前后的列表下标。</summary>
+public sealed record JarMove(Jar Jar, JarType Type, int SourceIndex, int TargetIndex);
+
+/// <summary>一只 jar 在工作台被改写；槽位不变。</summary>
+public sealed record JarChange(Jar Jar, string Zone, int SlotIndex, JarType Before, JarType After);
+
+/// <summary>散装液在一次放闸中的变化。</summary>
+public sealed record LiquidMove(LiquidMark Type, int Moved, int Remaining);
+
+/// <summary>一条执行事件；描述是给人看的，数值是给断言用的。</summary>
+public sealed record ExecutionEvent(
+    ExecutionEventKind Kind,
+    string Description,
+    int JarCount,
+    int LiquidCount,
+    string? FromZone = null,
+    string? ToZone = null,
+    IReadOnlyList<Jar>? Jars = null,
+    IReadOnlyList<JarMove>? JarMoves = null,
+    IReadOnlyList<JarChange>? JarChanges = null,
+    LiquidMove? Liquid = null,
+    int Cost = 1,
+    int Sequence = 0,
+    int SchemaVersion = 0,
+    int? ExecutionId = null,
+    int StageIndex = 0);
+
+/// <summary>
+/// 订单实现**过程**：直接用模型计划里的动作驱动世界。
+/// 它不是世界里的实体；世界只看到锁/预留/队列项，私有延续与事件日志在过程里。
+/// 动作只有放闸与工作台操作；锁定、交付、中止都从这些动作派生，
+/// 不再经过 recipe / gate plan 这一层派生抽象。见 09-求解器与执行器。
+/// </summary>
+public sealed class Execution
+{
+    private readonly World _world;
+    private readonly OrderDemand _order;
+    private readonly ModelWorld _model;
+    private readonly ModelPlan _plan;
+    private readonly List<Jar> _locked;
+    private readonly Dictionary<ModelJar, List<Jar>> _map;
+    private readonly HashSet<Jar> _operated;
+    private readonly List<(Zone Zone, LiquidMark Type, int Count)> _liquidReservations = [];
+    private readonly IReadOnlyList<ModelStage> _stages;
+    private int _stageIndex;
+    private bool _stageOk = true;
+    private readonly List<ExecutionEvent> _events;
+    private readonly Action<ExecutionEvent>? _onEvent;
+    private ExecutionState _state;
+    private int? _executionId;
+    private int _delivered;
+    private int _nextAction;
+    private WorkbenchAction? _pendingOperation;
+    private Jar? _pendingSource;
+    private WorkbenchOperation? _pendingWorkbenchOperation;
+
+    private Execution(
+        World world,
+        OrderDemand order,
+        ModelWorld model,
+        ModelPlan plan,
+        Action<ExecutionEvent>? onEvent)
+    {
+        _world = world;
+        _order = order;
+        _model = model;
+        _plan = plan;
+        _locked = new List<Jar>();
+        _map = new Dictionary<ModelJar, List<Jar>>();
+        _operated = new HashSet<Jar>(ReferenceEqualityComparer.Instance);
+        _stages = ModelStages.Build(model, plan.Actions);
+        _events = new List<ExecutionEvent>();
+        _onEvent = onEvent;
+        _state = ExecutionState.Created;
+    }
+
+    public static Execution Create(World world, OrderDemand order, Action<ExecutionEvent>? onEvent = null)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(order);
+
+        var model = ModelWorld.From(world, order);
+        var plan = ModelPlanner.Solve(model)
+            ?? throw new InvalidOperationException("订单不可行：模型找不到计划。");
+
+        var execution = new Execution(world, order, model, plan, onEvent);
+        execution.Lock();
+        execution.CheckInitialStage();
+        return execution;
+    }
+
+    public ExecutionState State => _state;
+
+    public ModelPlan Plan => _plan;
+
+    public IReadOnlyList<ExecutionEvent> Events => _events;
+
+    public IReadOnlyList<Jar> LockedJars => _locked;
+
+    public int? ExecutionId => _executionId;
+
+    public int DeliveredJars => _delivered;
+
+    public int TotalJars => _order.TotalJars;
+
+    /// <summary>当前阶段下标；等于阶段数表示计划动作已走完、剩下交付。</summary>
+    public int StageIndex => _stageIndex;
+
+    /// <summary>当前阶段的名称；动作走完为“完成”。</summary>
+    public string StageName => _stageIndex < _stages.Count ? _stages[_stageIndex].Name : "完成";
+
+    /// <summary>最近一次阶段检查是否通过。</summary>
+    public bool StageOk => _stageOk;
+
+    public ExecutionState Run()
+    {
+        while (!IsTerminal)
+        {
+            if (Step())
+            {
+                continue;
+            }
+
+            if (_state == ExecutionState.WaitingBench && TryExecuteOwnHead())
+            {
+                continue;
+            }
+
+            break;
+        }
+
+        return _state;
+    }
+
+    /// <summary>
+    /// 单执行便利：如果队首就是本实例的待执行操作，让工作台队列执行它。
+    /// 多执行时由 <see cref="WorldScheduler"/> 推进工作台队列；本方法不替别人执行。
+    /// </summary>
+    private bool TryExecuteOwnHead()
+    {
+        if (_pendingOperation is null || _pendingSource is null)
+        {
+            return false;
+        }
+
+        var zone = ZoneByIndex(_pendingOperation.Zone);
+        var queue = zone.Workbench?.OperationQueue;
+        if (queue is null)
+        {
+            return false;
+        }
+
+        var head = queue.Head;
+        if (head is null || head.ExecutionId != _executionId || !ReferenceEquals(head.Jar, _pendingSource))
+        {
+            return false;
+        }
+
+        queue.TryExecuteHead();
+        return true;
+    }
+
+    /// <summary>
+    /// 推进一个原子事件。放闸/工作台操作/交付各算一个事件；
+    /// 计划里的 PhaseAdvance 不产生世界事件，跳过。
+    /// </summary>
+    public bool Step()
+    {
+        if (IsTerminal)
+        {
+            return false;
+        }
+
+        if (_pendingOperation is not null)
+        {
+            var completed = StepOperation(_pendingOperation);
+            if (completed && !IsTerminal)
+            {
+                _stageIndex++;
+            }
+
+            return completed;
+        }
+
+        while (_nextAction < _plan.Actions.Count && _plan.Actions[_nextAction] is PhaseAdvanceAction)
+        {
+            _nextAction++;
+        }
+
+        if (_nextAction >= _plan.Actions.Count)
+        {
+            Deliver();
+            return false;
+        }
+
+        if (!CheckStage(_stageIndex))
+        {
+            return false;
+        }
+
+        var action = _plan.Actions[_nextAction++];
+        var advanced = action switch
+        {
+            GateAction gate => StepGate(gate),
+            WorkbenchAction operation => StepOperation(operation),
+            _ => Fail($"未知的模型动作：{action.GetType().Name}"),
+        };
+
+        if (advanced && !IsTerminal)
+        {
+            _stageIndex++;
+        }
+
+        return advanced;
+    }
+
+    private bool StepGate(GateAction gate)
+    {
+        _state = ExecutionState.Gate;
+        if (!GateTransfer(gate))
+        {
+            return false;
+        }
+
+        if (IsTerminal)
+        {
+            return false;
+        }
+
+        _state = ExecutionState.Ready;
+        return true;
+    }
+
+    /// <summary>
+    /// 手动对一只已锁定的 jar 做一次工作台操作；主要用于测试“一 jar 一次”。
+    /// 正常执行走 Run() 里的计划动作，不经过这里。
+    /// </summary>
+    public bool Apply(Jar source, WorkbenchOperation operation, JarType target)
+    {
+        EnsureRunning();
+
+        if (_operated.Contains(source))
+        {
+            return Fail("该 jar 在本执行中已被操作。");
+        }
+
+        var zone = _world.ZoneOf(source);
+        if (zone?.Workbench is null)
+        {
+            return Fail("源 jar 不在工作台区。");
+        }
+
+        _state = ExecutionState.Operating;
+        var before = source.Type;
+        if (!zone.Workbench.TryApply(source, operation, out var error))
+        {
+            return Fail(error ?? "工作台操作失败。");
+        }
+
+        _operated.Add(source);
+        Emit(new ExecutionEvent(
+            ExecutionEventKind.OperationApplied,
+            $"{operation}：{before} → {source.Type}",
+            1,
+            0,
+            zone.Name,
+            zone.Name));
+        if (IsTerminal)
+        {
+            return false;
+        }
+
+        _state = ExecutionState.Ready;
+        return true;
+    }
+
+    public ExecutionState Abort(string reason)
+    {
+        if (IsTerminal)
+        {
+            return _state;
+        }
+
+        _pendingOperation = null;
+        _pendingSource = null;
+        _pendingWorkbenchOperation = null;
+        CancelQueuedOperations();
+        ReleaseLocked();
+        _state = ExecutionState.Aborted;
+        Emit(new ExecutionEvent(ExecutionEventKind.Aborted, reason, 0, 0, Cost: 0));
+        return _state;
+    }
+
+    private void CancelQueuedOperations()
+    {
+        if (_executionId is not { } id)
+        {
+            return;
+        }
+
+        foreach (var zone in new[] { _world.Main, _world.Secondary })
+        {
+            zone.Workbench?.OperationQueue.CancelExecution(id);
+        }
+    }
+
+    private void CheckInitialStage()
+    {
+        if (CheckStage(0))
+        {
+            return;
+        }
+
+        var message = _events.LastOrDefault(static e => e.Kind == ExecutionEventKind.Failed)?.Description
+                      ?? "阶段 0 未达成。";
+        throw new InvalidOperationException(message);
+    }
+
+    /// <summary>
+    /// 只读地检查当前阶段；不改变世界、不结束执行。这是运行时验证的“监视器”部分，
+    /// 失败后是否进入失败路线由调用方（Step/Create）决定。
+    /// </summary>
+    public StageCheckResult EvaluateCurrentStage()
+    {
+        if (_stageIndex >= _stages.Count)
+        {
+            return new StageCheckResult(_stageIndex, "完成", true, Array.Empty<string>());
+        }
+
+        return EvaluateStage(_stageIndex);
+    }
+
+    private bool CheckStage(int index)
+    {
+        var result = EvaluateStage(index);
+        _stageOk = result.Satisfied;
+        return result.Satisfied ||
+               Fail($"阶段 {index}「{result.Name}」未达成：{string.Join("；", result.Problems)}。");
+    }
+
+    private StageCheckResult EvaluateStage(int index)
+    {
+        if (index >= _stages.Count)
+        {
+            return new StageCheckResult(index, "完成", true, Array.Empty<string>());
+        }
+
+        var stage = _stages[index];
+        var problems = new List<string>();
+        foreach (var requirement in stage.Requirements)
+        {
+            var zone = ZoneByIndex(requirement.Zone);
+            if (requirement.JarType is not null)
+            {
+                var usable = zone.Jars.Count(jar =>
+                    (jar.ExecutionId is null || jar.ExecutionId == _executionId) &&
+                    jar.Type == requirement.JarType);
+                if (usable < requirement.JarCount)
+                {
+                    problems.Add($"{zone.Name} 需要 {requirement.JarType}×{requirement.JarCount}，可用 {usable}");
+                }
+            }
+            else
+            {
+                var own = _liquidReservations
+                    .Where(reservation => ReferenceEquals(reservation.Zone, zone) && reservation.Type == requirement.LiquidType)
+                    .Sum(static reservation => reservation.Count);
+                if (zone.StoredLiquidType != requirement.LiquidType ||
+                    zone.StoredLiquidCount < requirement.LiquidCount ||
+                    zone.AvailableLiquidCount + own < requirement.LiquidCount)
+                {
+                    problems.Add(
+                        $"{zone.Name} 需要 {requirement.LiquidType}×{requirement.LiquidCount}" +
+                        $"（类型 {zone.StoredLiquidType}，总量 {zone.StoredLiquidCount}，可用 {zone.AvailableLiquidCount + own}）");
+                }
+            }
+        }
+
+        return new StageCheckResult(index, stage.Name, problems.Count == 0, problems);
+    }
+
+    private void Lock()
+    {
+        _executionId = _world.NextExecutionId();
+
+        try
+        {
+            LockInitialJars();
+            LinkOperationTargets();
+            ReservePlanLiquid();
+            TouchLockedZones();
+        }
+        catch
+        {
+            ReleaseLocked();
+            throw;
+        }
+
+        var lockedTypes = string.Join("、", _locked.Select(jar => jar.Type.ToString()));
+        _state = ExecutionState.Locked;
+        Emit(new ExecutionEvent(
+            ExecutionEventKind.Locked,
+            $"锁定 {_locked.Count} 只 jar（执行 #{_executionId}）：{lockedTypes}",
+            _locked.Count,
+            0,
+            Jars: _locked.ToList(),
+            Cost: 0));
+    }
+
+    /// <summary>
+    /// 计划里初始就存在的 jar 按模型初始标记锁定；被操作后产生的新类型
+    /// 由 LinkOperationTargets 关联到同一只真实 jar，不额外锁新的。
+    /// </summary>
+    private void LockInitialJars()
+    {
+        // 计划最小化：只锁订单需求与工作台操作的源 jar。
+        // 闸门载荷里可能带无关 jar（例如为了凑容量），它们不应提前锁走别的订单的源。
+        var demand = _order.Counts;
+        var producedForDemand = _plan.Actions
+            .OfType<WorkbenchAction>()
+            .Where(operation => demand.ContainsKey(operation.Target.Type))
+            .GroupBy(operation => operation.Target.Type)
+            .ToDictionary(group => group.Key, group => group.Count());
+
+        var keys = new HashSet<ModelJar>();
+        foreach (var pair in demand)
+        {
+            var type = pair.Key;
+            var count = pair.Value;
+            var produced = producedForDemand.GetValueOrDefault(type);
+            if (produced < count)
+            {
+                keys.Add(new ModelJar(type, Operated: false));
+            }
+        }
+
+        foreach (var operation in _plan.Actions.OfType<WorkbenchAction>())
+        {
+            if (!operation.Source.Operated)
+            {
+                keys.Add(operation.Source);
+            }
+        }
+
+        foreach (var key in keys)
+        {
+            if (!_map.TryGetValue(key, out var realJars))
+            {
+                realJars = new List<Jar>();
+                _map[key] = realJars;
+            }
+
+            for (var zoneIndex = 0; zoneIndex < ModelState.ZoneCount; zoneIndex++)
+            {
+                var count = _model.Initial.CountOf(zoneIndex, key);
+                if (count == 0)
+                {
+                    continue;
+                }
+
+                var zone = ZoneByIndex(zoneIndex);
+                var taken = 0;
+                foreach (var jar in zone.Jars)
+                {
+                    if (taken == count)
+                    {
+                        break;
+                    }
+
+                    if (jar.ExecutionId is null && jar.Type == key.Type && !realJars.Contains(jar))
+                    {
+                        jar.ExecutionId = _executionId;
+                        _locked.Add(jar);
+                        realJars.Add(jar);
+                        taken++;
+                    }
+                }
+
+                if (taken != count)
+                {
+                    throw new InvalidOperationException(
+                        $"模型初始状态需要 {count} 只 {key}（{zone.Name}），世界里只有 {taken} 只可用。");
+                }
+            }
+        }
+    }
+
+    private void ReservePlanLiquid()
+    {
+        // 预留所有闸门在源区已经可用的散装液；后续闸门依赖前面闸门搬来的液体，
+        // 在 GateTransfer 成功到达目的区后再补预留（预留跟随液体跨区）。
+        foreach (var gate in _plan.Actions
+                     .OfType<GateAction>()
+                     .Where(gate => gate.LiquidCount > 0))
+        {
+            var source = ZoneByIndex(_model.Route[gate.GateIndex].FromZone);
+            var amount = Math.Min(gate.LiquidCount, source.AvailableLiquidCount);
+            if (amount <= 0)
+            {
+                continue;
+            }
+
+            if (!source.TryReserveLiquid(gate.LiquidType, amount))
+            {
+                throw new InvalidOperationException(
+                    $"执行需要预留 {amount} 份 {gate.LiquidType}（{source.Name}），可用量不足。");
+            }
+
+            _liquidReservations.Add((source, gate.LiquidType, amount));
+        }
+
+        foreach (var group in _plan.Actions
+                     .OfType<WorkbenchAction>()
+                     .Where(operation => operation.LiquidCost > 0)
+                     .GroupBy(operation => operation.Zone))
+        {
+            var zone = ZoneByIndex(group.Key);
+            var amount = Math.Min(group.Sum(operation => operation.LiquidCost), zone.AvailableLiquidCount);
+            if (amount <= 0)
+            {
+                continue;
+            }
+
+            if (!zone.TryReserveLiquid(zone.StoredLiquidType, amount))
+            {
+                throw new InvalidOperationException(
+                    $"执行需要预留 {amount} 份工作台存量液（{zone.Name}），可用量不足。");
+            }
+
+            _liquidReservations.Add((zone, zone.StoredLiquidType, amount));
+        }
+    }
+
+    private void ReleaseLiquidReservation(Zone zone, int count)
+    {
+        for (var index = _liquidReservations.Count - 1; index >= 0 && count > 0; index--)
+        {
+            var reservation = _liquidReservations[index];
+            if (!ReferenceEquals(reservation.Zone, zone))
+            {
+                continue;
+            }
+
+            var release = Math.Min(count, reservation.Count);
+            zone.ReleaseLiquid(release);
+            count -= release;
+            if (reservation.Count == release)
+            {
+                _liquidReservations.RemoveAt(index);
+            }
+            else
+            {
+                _liquidReservations[index] = (reservation.Zone, reservation.Type, reservation.Count - release);
+            }
+        }
+    }
+
+    private void ReleaseLiquidReservations()
+    {
+        foreach (var reservation in _liquidReservations)
+        {
+            reservation.Zone.ReleaseLiquid(reservation.Count);
+        }
+
+        _liquidReservations.Clear();
+    }
+
+    private void LinkOperationTargets()
+    {
+        foreach (var operation in _plan.Actions.OfType<WorkbenchAction>())
+        {
+            if (!_map.TryGetValue(operation.Source, out var sources))
+            {
+                throw new InvalidOperationException($"操作源 {operation.Source} 没有锁定的真实 jar。");
+            }
+
+            if (!_map.TryGetValue(operation.Target, out var targets))
+            {
+                targets = new List<Jar>();
+                _map[operation.Target] = targets;
+            }
+
+            var candidate = sources.FirstOrDefault(jar => !targets.Contains(jar));
+            if (candidate is null)
+            {
+                throw new InvalidOperationException($"操作目标 {operation.Target} 没有可关联的真实 jar。");
+            }
+
+            targets.Add(candidate);
+        }
+    }
+
+    /// <summary>
+    /// 一次放闸过程事件：取临时列表，逐只/逐份调用区自己的单件转移；
+    /// 观察上只发一个 GateOpened，代价=实际移动件数。放不下/目标失效→失败路线。
+    /// </summary>
+    private bool GateTransfer(GateAction gate)
+    {
+        var boundary = _model.Route[gate.GateIndex];
+        var source = ZoneByIndex(boundary.FromZone);
+        var target = ZoneByIndex(boundary.ToZone);
+
+        var payload = new List<Jar>();
+        foreach (var (modelJar, count) in gate.Jars)
+        {
+            if (!_map.TryGetValue(modelJar, out var realJars))
+            {
+                // 计划最小化后，闸门载荷里可能包含没有锁定、也不属于本订单的 jar；
+                // 它们留在原地，由其它机制使用。
+                continue;
+            }
+
+            var inZone = realJars
+                .Where(jar => source.Jars.Contains(jar) && !payload.Contains(jar))
+                .Take(count)
+                .ToList();
+
+            if (inZone.Count != count)
+            {
+                return Fail(
+                    $"闸门 {gate.From}→{gate.To} 需要 {count} 只 {modelJar}，源区只有 {inZone.Count} 只。");
+            }
+
+            payload.AddRange(inZone);
+        }
+
+        if (target.Jars.Count + payload.Count > boundary.JarCapacity)
+        {
+            return Fail(
+                $"闸门 {gate.From}→{gate.To} 放不下：目的区容量 {boundary.JarCapacity}，" +
+                $"已有 {target.Jars.Count}，要放 {payload.Count}。");
+        }
+
+        if (gate.LiquidCount > 0)
+        {
+            if (!boundary.AcceptedLiquids.Contains(gate.LiquidType))
+            {
+                return Fail($"闸门 {gate.From}→{gate.To} 不接受 {gate.LiquidType}。");
+            }
+
+            if (target.StoredLiquidCount + gate.LiquidCount > boundary.LiquidCapacity)
+            {
+                return Fail(
+                    $"闸门 {gate.From}→{gate.To} 散装液放不下：目的区容量 {boundary.LiquidCapacity}，" +
+                    $"已有 {target.StoredLiquidCount}，要放 {gate.LiquidCount}。");
+            }
+
+            ReleaseLiquidReservation(source, gate.LiquidCount);
+        }
+
+        var moves = new List<JarMove>();
+        foreach (var jar in payload)
+        {
+            var before = source.Jars.ToList().IndexOf(jar);
+            if (!source.TryTransferJarTo(target, jar, _executionId))
+            {
+                EmitGate(gate, moves, 0, partial: true);
+                return Fail($"闸门 {gate.From}→{gate.To} 转移 {jar.Type} 失败。");
+            }
+
+            var after = target.Jars.ToList().IndexOf(jar);
+            moves.Add(new JarMove(jar, jar.Type, before, after));
+        }
+
+        var liquidMoved = 0;
+        for (var index = 0; index < gate.LiquidCount; index++)
+        {
+            if (!source.TryTransferLiquidTo(target, gate.LiquidType))
+            {
+                EmitGate(gate, moves, liquidMoved, partial: true);
+                return Fail($"闸门 {gate.From}→{gate.To} 转移散装液 {gate.LiquidType} 失败。");
+            }
+
+            liquidMoved++;
+        }
+
+        if (liquidMoved > 0 && !target.TryReserveLiquid(gate.LiquidType, liquidMoved))
+        {
+            EmitGate(gate, moves, liquidMoved, partial: true);
+            return Fail($"闸门 {gate.From}→{gate.To} 到达后无法预留 {liquidMoved} 份 {gate.LiquidType}。");
+        }
+
+        if (liquidMoved > 0)
+        {
+            _liquidReservations.Add((target, gate.LiquidType, liquidMoved));
+        }
+
+        EmitGate(gate, moves, liquidMoved);
+        return true;
+    }
+
+    private void EmitGate(GateAction gate, List<JarMove> moves, int liquidMoved, bool partial = false)
+    {
+        var prefix = partial ? "部分放闸" : "闸门";
+        var remainingLiquid = partial ? gate.LiquidCount - liquidMoved : 0;
+        Emit(new ExecutionEvent(
+            ExecutionEventKind.GateOpened,
+            $"{prefix} {gate.From}→{gate.To}：{moves.Count} 只 jar，{liquidMoved} 份散装液（耗时 {moves.Count + liquidMoved}）",
+            moves.Count,
+            liquidMoved,
+            gate.From,
+            gate.To,
+            JarMoves: moves,
+            Liquid: new LiquidMove(gate.LiquidType, liquidMoved, remainingLiquid),
+            Cost: moves.Count + liquidMoved));
+    }
+
+    private bool StepOperation(WorkbenchAction operation)
+    {
+        var zone = ZoneByIndex(operation.Zone);
+        if (zone.Workbench is null)
+        {
+            return Fail($"区 {zone.Name} 没有工作台。");
+        }
+
+        var queue = zone.Workbench.OperationQueue;
+        if (_pendingOperation is null)
+        {
+            if (!_map.TryGetValue(operation.Source, out var sources))
+            {
+                return Fail($"操作源 {operation.Source} 没有锁定的真实 jar。");
+            }
+
+            var source = sources.FirstOrDefault(jar => zone.Jars.Contains(jar) && !_operated.Contains(jar));
+            if (source is null)
+            {
+                return Fail($"工作台区 {zone.Name} 找不到可操作的 {operation.Source}。");
+            }
+
+            var workbenchOperation = BuildOperation(operation);
+            _pendingOperation = operation;
+            _pendingSource = source;
+            _pendingWorkbenchOperation = workbenchOperation;
+            _state = ExecutionState.WaitingBench;
+            queue.Enqueue(
+                _executionId ?? throw new InvalidOperationException("执行实例没有 id。"),
+                workbenchOperation,
+                source);
+            return false;
+        }
+
+        var pendingZone = ZoneByIndex(_pendingOperation.Zone);
+        var pendingQueue = pendingZone.Workbench!.OperationQueue;
+        if (!pendingQueue.TryTakeResult(
+                _executionId ?? throw new InvalidOperationException("执行实例没有 id。"),
+                _pendingSource!,
+                out var result))
+        {
+            _state = ExecutionState.WaitingBench;
+            return false;
+        }
+
+        if (result is null || !result.Executed)
+        {
+            return Fail(result?.FailureReason ?? "工作台队首执行失败。");
+        }
+
+        _operated.Add(_pendingSource!);
+        ReleaseLiquidReservation(pendingZone, _pendingOperation.LiquidCost);
+        if (!_map.TryGetValue(_pendingOperation.Target, out var targets))
+        {
+            targets = new List<Jar>();
+            _map[_pendingOperation.Target] = targets;
+        }
+
+        if (!targets.Contains(_pendingSource!))
+        {
+            targets.Add(_pendingSource!);
+        }
+
+        Emit(new ExecutionEvent(
+            ExecutionEventKind.OperationApplied,
+            $"{_pendingWorkbenchOperation}：{result.Before} → {result.After}",
+            1,
+            0,
+            pendingZone.Name,
+            pendingZone.Name,
+            JarChanges:
+            [
+                new JarChange(
+                    _pendingSource!,
+                    pendingZone.Name,
+                    pendingZone.Jars.ToList().IndexOf(_pendingSource!),
+                    result.Before!.Value,
+                    result.After!.Value),
+            ]));
+
+        _pendingOperation = null;
+        _pendingSource = null;
+        _pendingWorkbenchOperation = null;
+        if (IsTerminal)
+        {
+            return false;
+        }
+
+        _state = ExecutionState.Ready;
+        return true;
+    }
+
+    private static WorkbenchOperation BuildOperation(WorkbenchAction operation) => operation.Kind switch
+    {
+        WorkbenchOperationKind.Fill => WorkbenchOperation.Fill(),
+        WorkbenchOperationKind.Drain => WorkbenchOperation.Drain(),
+        WorkbenchOperationKind.Reshape => WorkbenchOperation.Reshape(operation.Target.Type.Shape),
+        _ => throw new InvalidOperationException($"未知的工作台操作 {operation.Kind}。"),
+    };
+
+    private ExecutionState Deliver()
+    {
+        var delivered = _locked
+            .Where(jar => jar.ExecutionId == _executionId && _world.Order.Jars.Contains(jar))
+            .ToList();
+
+        _delivered = delivered.Count;
+        foreach (var jar in delivered)
+        {
+            _world.Order.RemoveJar(jar, _executionId);
+            _locked.Remove(jar);
+            jar.ExecutionId = null;
+        }
+
+        CancelQueuedOperations();
+        ReleaseLocked();
+        _state = ExecutionState.Delivered;
+        Emit(new ExecutionEvent(
+            ExecutionEventKind.Delivered,
+            $"交付 {_delivered} 只 jar；其余锁定 jar 留在原区并释放。",
+            _delivered,
+            0,
+            Jars: delivered,
+            Cost: 0));
+        return _state;
+    }
+
+    private void ReleaseLocked()
+    {
+        foreach (var jar in _locked)
+        {
+            if (jar.ExecutionId == _executionId)
+            {
+                jar.ExecutionId = null;
+            }
+        }
+
+        TouchLockedZones();
+        _locked.Clear();
+        _map.Clear();
+        ReleaseLiquidReservations();
+    }
+
+    private void TouchLockedZones()
+    {
+        foreach (var jar in _locked)
+        {
+            _world.Touch(_world.ZoneOf(jar));
+        }
+    }
+
+    private bool Fail(string reason)
+    {
+        Emit(new ExecutionEvent(ExecutionEventKind.Failed, reason, 0, 0, Cost: 0));
+        Abort(reason);
+        return false;
+    }
+
+    private bool IsTerminal => _state is ExecutionState.Delivered or ExecutionState.Aborted;
+
+    private void EnsureRunning()
+    {
+        if (IsTerminal)
+        {
+            throw new InvalidOperationException("执行事务已经结束。");
+        }
+    }
+
+    private void Emit(ExecutionEvent executionEvent)
+    {
+        var enriched = executionEvent with
+        {
+            Sequence = _events.Count + 1,
+            SchemaVersion = 1,
+            ExecutionId = _executionId,
+            StageIndex = _stageIndex,
+        };
+        _events.Add(enriched);
+        _onEvent?.Invoke(enriched);
+    }
+
+    private Zone ZoneByIndex(int index) => index switch
+    {
+        ModelState.Resource => _world.Resource,
+        ModelState.Main => _world.Main,
+        ModelState.Secondary => _world.Secondary,
+        ModelState.Order => _world.Order,
+        _ => throw new InvalidOperationException($"未知的区索引 {index}。"),
+    };
+}

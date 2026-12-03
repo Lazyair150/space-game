@@ -1,0 +1,303 @@
+namespace JarSystem.V3.Core.Domain;
+
+/// <summary>
+/// 工作台实例：容量、形状集、液性集、存量液、jar 槽。
+/// 它只对自己的操作负责，不知道订单、路线或其它工作台。
+/// </summary>
+public sealed class Workbench
+{
+    internal Action? Changed;
+
+    private readonly List<Jar> _jars = [];
+    private readonly List<ShapeId> _mainShapes;
+    private readonly List<ShapeId> _extraShapes;
+    private readonly HashSet<ShapeId> _mainSet;
+    private readonly HashSet<ShapeId> _extraSet;
+    private readonly HashSet<LiquidMark> _acceptedLiquids;
+    private LiquidMark _storedLiquidType;
+    private int _storedLiquidCount;
+
+    public Workbench(
+        int jarCapacity,
+        int liquidCapacity,
+        IEnumerable<ShapeId> mainShapes,
+        IEnumerable<ShapeId> extraShapes,
+        IEnumerable<LiquidMark> acceptedLiquids,
+        LiquidMark storedLiquidType,
+        int storedLiquidCount)
+    {
+        ArgumentNullException.ThrowIfNull(mainShapes);
+        ArgumentNullException.ThrowIfNull(extraShapes);
+        ArgumentNullException.ThrowIfNull(acceptedLiquids);
+
+        if (jarCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(jarCapacity));
+        if (liquidCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(liquidCapacity));
+
+        _mainShapes = [.. mainShapes];
+        if (_mainShapes.Count is < 1 or > 2)
+        {
+            throw new ArgumentException("主形状必须是 1 到 2 个。", nameof(mainShapes));
+        }
+
+        _mainSet = new HashSet<ShapeId>(_mainShapes);
+        if (_mainSet.Count != _mainShapes.Count)
+        {
+            throw new ArgumentException("主形状不能重复。", nameof(mainShapes));
+        }
+
+        _extraShapes = [.. extraShapes];
+        _extraSet = new HashSet<ShapeId>(_extraShapes);
+        if (_extraSet.Count != _extraShapes.Count)
+        {
+            throw new ArgumentException("附加形状不能重复。", nameof(extraShapes));
+        }
+
+        if (_mainSet.Overlaps(_extraSet))
+        {
+            throw new ArgumentException("主形状与附加形状不能重叠。", nameof(extraShapes));
+        }
+
+        _acceptedLiquids = new HashSet<LiquidMark>(acceptedLiquids);
+        if (_acceptedLiquids.Count == 0)
+        {
+            throw new ArgumentException("工作台至少接受一种液性。", nameof(acceptedLiquids));
+        }
+
+        if (_acceptedLiquids.Contains(LiquidMark.Empty))
+        {
+            throw new ArgumentException("液性集不能包含空。", nameof(acceptedLiquids));
+        }
+
+        if (storedLiquidType == LiquidMark.Empty)
+        {
+            throw new ArgumentException("工作台的存量液性必须是阴或阳。", nameof(storedLiquidType));
+        }
+
+        if (!_acceptedLiquids.Contains(storedLiquidType))
+        {
+            throw new ArgumentException("存量液性必须在液性集内。", nameof(storedLiquidType));
+        }
+
+        if (storedLiquidCount < 0 || storedLiquidCount > liquidCapacity)
+        {
+            throw new ArgumentOutOfRangeException(nameof(storedLiquidCount));
+        }
+
+        JarCapacity = jarCapacity;
+        LiquidCapacity = liquidCapacity;
+        _storedLiquidType = storedLiquidType;
+        _storedLiquidCount = storedLiquidCount;
+        OperationQueue = new WorkbenchOperationQueue(this);
+    }
+
+    public int JarCapacity { get; }
+
+    public int LiquidCapacity { get; }
+
+    /// <summary>该工作台的原子操作队列；严格 FIFO，入队不占用工作台。</summary>
+    public WorkbenchOperationQueue OperationQueue { get; }
+
+    public IReadOnlyList<Jar> Jars => _jars;
+
+    public IReadOnlyList<ShapeId> MainShapes => _mainShapes;
+
+    public IReadOnlyList<ShapeId> ExtraShapes => _extraShapes;
+
+    public IReadOnlySet<LiquidMark> AcceptedLiquids => _acceptedLiquids;
+
+    public LiquidMark StoredLiquidType => _storedLiquidType;
+
+    public int StoredLiquidCount => _storedLiquidCount;
+
+    public void AddJar(Jar jar)
+    {
+        ArgumentNullException.ThrowIfNull(jar);
+        if (_jars.Count >= JarCapacity)
+        {
+            throw new InvalidOperationException("工作台 jar 槽已满。");
+        }
+
+        _jars.Add(jar);
+    }
+
+    public bool RemoveJar(Jar jar)
+    {
+        ArgumentNullException.ThrowIfNull(jar);
+        return _jars.Remove(jar);
+    }
+
+    public bool Contains(Jar jar)
+    {
+        ArgumentNullException.ThrowIfNull(jar);
+        return _jars.Contains(jar);
+    }
+
+    /// <summary>返回该 jar 当前可用的操作，顺序确定：倒入、倒出、改形目标。</summary>
+    public IReadOnlyList<WorkbenchOperation> EnabledOps(Jar jar)
+    {
+        ArgumentNullException.ThrowIfNull(jar);
+        if (!_jars.Contains(jar))
+        {
+            return Array.Empty<WorkbenchOperation>();
+        }
+
+        var ops = new List<WorkbenchOperation>();
+
+        if (IsMainShape(jar.Type.Shape) && jar.Type.IsEmpty && _storedLiquidCount > 0)
+        {
+            ops.Add(WorkbenchOperation.Fill());
+        }
+
+        if (jar.Type.HasLiquid && jar.Type.Liquid == _storedLiquidType && _storedLiquidCount < LiquidCapacity)
+        {
+            ops.Add(WorkbenchOperation.Drain());
+        }
+
+        if (CanReshape(jar, out var targets))
+        {
+            foreach (var target in targets)
+            {
+                ops.Add(WorkbenchOperation.Reshape(target));
+            }
+        }
+
+        return ops;
+    }
+
+    public bool TryApply(Jar jar, WorkbenchOperation operation, out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(jar);
+
+        if (!EnabledOps(jar).Contains(operation))
+        {
+            error = $"操作 {operation} 对 {jar.Type} 不可用。";
+            return false;
+        }
+
+        switch (operation.Kind)
+        {
+            case WorkbenchOperationKind.Fill:
+                jar.Type = jar.Type with { Liquid = _storedLiquidType };
+                _storedLiquidCount--;
+                Changed?.Invoke();
+                error = null;
+                return true;
+
+            case WorkbenchOperationKind.Drain:
+                jar.Type = jar.Type with { Liquid = LiquidMark.Empty };
+                _storedLiquidCount++;
+                Changed?.Invoke();
+                error = null;
+                return true;
+
+            case WorkbenchOperationKind.Reshape:
+                if (operation.TargetShape is not { } target)
+                {
+                    error = "改形缺少目标形状。";
+                    return false;
+                }
+
+                if (jar.Type.IsEmpty)
+                {
+                    _storedLiquidCount--;
+                }
+
+                jar.Type = new JarType(target, LiquidMark.Empty);
+                Changed?.Invoke();
+                error = null;
+                return true;
+
+            default:
+                error = $"未知操作 {operation.Kind}。";
+                return false;
+        }
+    }
+
+    public bool TryAddLiquid(LiquidMark type, int count)
+    {
+        if (type == LiquidMark.Empty || count <= 0) return false;
+        if (!_acceptedLiquids.Contains(type)) return false;
+        if (_storedLiquidType != type) return false;
+        if (_storedLiquidCount + count > LiquidCapacity) return false;
+
+        _storedLiquidCount += count;
+        Changed?.Invoke();
+        return true;
+    }
+
+    public int RemoveLiquid(int count)
+    {
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        if (count > _storedLiquidCount) throw new InvalidOperationException("存量液不足。");
+        _storedLiquidCount -= count;
+        if (count > 0) Changed?.Invoke();
+        return count;
+    }
+
+    /// <summary>
+    /// 纯判定：该工作台能否用**一次**操作把 <paramref name="source"/> 变成 <paramref name="target"/>。
+    /// 液体代价只表示这次操作消耗的液体数量；液体从存量/助手罐/上游散装液来，由求解器负责。
+    /// </summary>
+    public bool CanProduce(JarType target, JarType source, out int liquidCost)
+    {
+        liquidCost = 0;
+
+        if (target.Liquid != LiquidMark.Empty)
+        {
+            // 倒入：目标必须是主形，且目标液性 = 存量当前类型；源是同形空罐。
+            if (!IsMainShape(target.Shape)) return false;
+            if (target.Liquid != _storedLiquidType) return false;
+            if (source != new JarType(target.Shape, LiquidMark.Empty)) return false;
+            liquidCost = 1;
+            return true;
+        }
+
+        // 改形：源液体为空（耗存量液）或 = 存量当前类型（耗自身液）；结果一律为空。
+        if (source.Liquid != LiquidMark.Empty && source.Liquid != _storedLiquidType) return false;
+        liquidCost = source.Liquid == LiquidMark.Empty ? 1 : 0;
+
+        if (IsMainShape(source.Shape))
+        {
+            if (target.Shape.Equals(source.Shape)) return false;
+            return IsMainShape(target.Shape) || _extraSet.Contains(target.Shape);
+        }
+
+        return IsMainShape(target.Shape);
+    }
+
+    private bool IsMainShape(ShapeId shape) => _mainSet.Contains(shape);
+
+    private bool CanReshape(Jar jar, out IReadOnlyList<ShapeId> targets)
+    {
+        targets = Array.Empty<ShapeId>();
+
+        if (jar.Type.IsEmpty)
+        {
+            if (_storedLiquidCount == 0) return false;
+        }
+        else if (jar.Type.Liquid != _storedLiquidType)
+        {
+            return false;
+        }
+
+        var allowed = new List<ShapeId>();
+        if (IsMainShape(jar.Type.Shape))
+        {
+            allowed.AddRange(_extraShapes);
+            foreach (var main in _mainShapes)
+            {
+                if (!main.Equals(jar.Type.Shape))
+                {
+                    allowed.Add(main);
+                }
+            }
+        }
+        else
+        {
+            allowed.AddRange(_mainShapes);
+        }
+
+        targets = allowed;
+        return allowed.Count > 0;
+    }
+}

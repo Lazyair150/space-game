@@ -1,0 +1,17 @@
+{
+  "name": "spacetactics",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "SPACE TACTICS：曙光号 —— 回合制舱内战术，电荷 / 热量 / 地砖 / 视野",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs && node server.mjs",
+    "start": "node build.mjs && node server.mjs",
+    "test": "node tests/selftest.mjs",
+    "smoke": "node tests/smoke.mjs",
+    "arch": "node ../tools/arch-check.mjs",
+    "content": "node ../tools/content-check.mjs",
+    "check": "npm run arch && npm run content"
+  }
+}

@@ -1,0 +1,204 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Core.Solving.Model;
+
+namespace JarSystem.V3.Core.Solving;
+
+/// <summary>订单在监视器中的结局。监视器不改世界，只记录订单状态。</summary>
+public enum OrderOutcome
+{
+    Pending,
+    Fulfilled,
+    Aborted,
+}
+
+/// <summary>监视器对一张订单的只读读出。</summary>
+public sealed record OrderReadout(
+    OrderDemand Order,
+    OrderOutcome Outcome,
+    bool Feasible,
+    string Stage,
+    IReadOnlyList<string> Missing,
+    IReadOnlyList<string> Sources,
+    bool CanFitAtEnd);
+
+/// <summary>监视事件：可行集变化、订单完成/中止。</summary>
+public enum MonitorEventKind
+{
+    OrderBecameFeasible,
+    OrderBecameInfeasible,
+    OrderFulfilled,
+    OrderAborted,
+}
+
+public sealed record MonitorEvent(int Tick, MonitorEventKind Kind, OrderDemand Order);
+
+public sealed record MonitorSnapshot(
+    int Tick,
+    IReadOnlyList<MonitorEvent> Events,
+    IReadOnlyList<OrderReadout> Readouts,
+    IReadOnlyList<OrderDemand> FeasibleOrders);
+
+/// <summary>
+/// 只读观察者/读模型：每个时间刻度只读自由资源和订单，计算可行集并记录事件。
+/// 不做执行、不做玩家选择；它不在世界状态里。见 09-求解器与执行器。
+/// </summary>
+public sealed class Monitor
+{
+    private readonly World _world;
+    private readonly List<OrderDemand> _orders = new();
+    private readonly List<OrderOutcome> _outcomes = new();
+    private readonly List<OrderReadout> _readouts = new();
+    private readonly HashSet<OrderDemand> _feasible = new();
+    private readonly List<MonitorEvent> _events = new();
+    private readonly Dictionary<OrderDemand, (int Version, ModelPlan? Plan)> _plans = new();
+    private int _tick;
+
+    public Monitor(World world, IEnumerable<OrderDemand> orders)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(orders);
+        _world = world;
+        foreach (var order in orders)
+        {
+            _orders.Add(order);
+            _outcomes.Add(OrderOutcome.Pending);
+            _readouts.Add(BuildReadout(order, OrderOutcome.Pending));
+        }
+    }
+
+    public IReadOnlyList<OrderDemand> Orders => _orders;
+
+    public IReadOnlyList<OrderReadout> Readouts => _readouts;
+
+    public IReadOnlyList<OrderDemand> FeasibleOrders => _feasible.ToList();
+
+    public int Tick => _tick;
+
+    /// <summary>测试用：实际调用求解器的次数（缓存命中不计）。</summary>
+    internal int PlanSolves { get; private set; }
+
+    public MonitorSnapshot Snapshot() => new(
+        _tick,
+        _events.ToList(),
+        _readouts.ToList(),
+        _feasible.ToList());
+
+    public OrderReadout Readout(OrderDemand order) => _readouts[IndexOf(order)];
+
+    /// <summary>订单被交付：标记完成并移出可行集。</summary>
+    public void Fulfill(OrderDemand order)
+    {
+        SetOutcome(order, OrderOutcome.Fulfilled);
+        _feasible.Remove(order);
+        _events.Add(new MonitorEvent(_tick, MonitorEventKind.OrderFulfilled, order));
+    }
+
+    /// <summary>订单被中止：标记中止并移出可行集。</summary>
+    public void Abort(OrderDemand order)
+    {
+        SetOutcome(order, OrderOutcome.Aborted);
+        _feasible.Remove(order);
+        _events.Add(new MonitorEvent(_tick, MonitorEventKind.OrderAborted, order));
+    }
+
+    /// <summary>推进一个时间刻度：只读重算可行集，记录变化事件。</summary>
+    public void RunTick()
+    {
+        _tick++;
+        var next = new HashSet<OrderDemand>();
+        for (var i = 0; i < _orders.Count; i++)
+        {
+            var readout = BuildReadout(_orders[i], _outcomes[i]);
+            _readouts[i] = readout;
+            if (_outcomes[i] != OrderOutcome.Pending || !readout.Feasible)
+            {
+                continue;
+            }
+
+            next.Add(_orders[i]);
+            if (!_feasible.Contains(_orders[i]))
+            {
+                _events.Add(new MonitorEvent(_tick, MonitorEventKind.OrderBecameFeasible, _orders[i]));
+            }
+        }
+
+        foreach (var lost in _feasible.Where(order => !next.Contains(order)))
+        {
+            _events.Add(new MonitorEvent(_tick, MonitorEventKind.OrderBecameInfeasible, lost));
+        }
+
+        _feasible.Clear();
+        _feasible.UnionWith(next);
+    }
+
+    private void SetOutcome(OrderDemand order, OrderOutcome outcome)
+    {
+        var index = IndexOf(order);
+        _outcomes[index] = outcome;
+        _readouts[index] = BuildReadout(order, outcome);
+    }
+
+    private int IndexOf(OrderDemand order)
+    {
+        var index = _orders.IndexOf(order);
+        if (index < 0)
+        {
+            throw new ArgumentException("订单不在监视器内。", nameof(order));
+        }
+
+        return index;
+    }
+
+    private ModelPlan? PlanFor(OrderDemand order)
+    {
+        var version = _world.RouteVersion(order.Type);
+        if (_plans.TryGetValue(order, out var cached) && cached.Version == version)
+        {
+            return cached.Plan;
+        }
+
+        PlanSolves++;
+        var plan = ModelPlanner.Solve(ModelWorld.From(_world, order));
+        _plans[order] = (version, plan);
+        return plan;
+    }
+
+    private OrderReadout BuildReadout(OrderDemand order, OrderOutcome outcome)
+    {
+        var plan = PlanFor(order);
+        var feasible = plan is not null;
+        var last = order.Type == OrderType.A
+            ? _world.Main.Workbench!
+            : _world.Secondary.Workbench!;
+        var canFit = order.TotalJars <= last.JarCapacity;
+        var stage = outcome == OrderOutcome.Fulfilled
+            ? "已交付"
+            : outcome == OrderOutcome.Aborted
+                ? "已中止"
+                : feasible
+                    ? "可行"
+                    : "待定";
+        var sources = plan is null
+            ? new List<string>()
+            : plan.Actions
+                .OfType<GateAction>()
+                .Select(action => action.From)
+                .Concat(plan.Actions.OfType<WorkbenchAction>().Select(action => action.ZoneName))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+        var missing = feasible
+            ? new List<string>()
+            : new List<string> { "模型找不到计划。" };
+        return new OrderReadout(
+            order,
+            outcome,
+            feasible,
+            stage,
+            missing,
+            sources,
+            canFit);
+    }
+}

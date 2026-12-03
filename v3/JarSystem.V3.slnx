@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/JarSystem.V3.Core/JarSystem.V3.Core.csproj" />
+  <Project Path="src/JarSystem.V3.Web/JarSystem.V3.Web.csproj" />
+  <Project Path="tests/JarSystem.V3.Tests/JarSystem.V3.Tests.csproj" />
+</Solution>

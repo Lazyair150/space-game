@@ -1,0 +1,109 @@
+using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Core.Solving;
+using JarSystem.V3.Core.Solving.Model;
+using Xunit;
+
+namespace JarSystem.V3.Tests;
+
+public sealed class ExecutionStageTests
+{
+    [Fact]
+    public void UserExamplePassesEveryStage()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.Main.AddJar(TestData.Jar("方"));
+        world.Secondary.AddJar(TestData.Jar("三角"));
+        var demand = Demand(OrderType.B, ("长", 1), ("三角", 1));
+
+        var execution = Execution.Create(world, demand);
+        var stageCount = execution.Plan.Actions.Count(static action => action is not PhaseAdvanceAction);
+
+        Assert.True(execution.StageOk);
+        Assert.Equal(0, execution.StageIndex);
+        Assert.NotEqual("完成", execution.StageName);
+
+        execution.Run();
+
+        Assert.Equal(ExecutionState.Delivered, execution.State);
+        Assert.True(execution.StageOk);
+        Assert.Equal(stageCount, execution.StageIndex);
+        Assert.Equal("完成", execution.StageName);
+    }
+
+    [Fact]
+    public void EventsCarrySequenceSchemaAndStage()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.Main.AddJar(TestData.Jar("方"));
+        world.Secondary.AddJar(TestData.Jar("三角"));
+        var demand = Demand(OrderType.B, ("长", 1), ("三角", 1));
+
+        var execution = Execution.Create(world, demand);
+        execution.Run();
+
+        Assert.Equal(
+            Enumerable.Range(1, execution.Events.Count),
+            execution.Events.Select(static e => e.Sequence));
+        Assert.All(execution.Events, e => Assert.Equal(1, e.SchemaVersion));
+        Assert.All(execution.Events, e => Assert.Equal(execution.ExecutionId, e.ExecutionId));
+        Assert.Equal(execution.StageIndex, execution.Events.Last().StageIndex);
+    }
+
+    [Fact]
+    public void StageCheckIsReadOnly()
+    {
+        var main = TestData.MainWorkbench(storedLiquidCount: 1);
+        var world = new World(main, TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("方"));
+        var demand = new OrderDemand(
+            OrderType.A,
+            new Dictionary<JarType, int> { [new JarType(TestData.Shape("方"), LiquidMark.Yang)] = 1 });
+
+        var execution = Execution.Create(world, demand);
+        Assert.True(execution.Step());
+        Assert.Equal(ExecutionState.Ready, execution.State);
+
+        main.RemoveLiquid(1);
+
+        var before = execution.Events.Count;
+        var check = execution.EvaluateCurrentStage();
+
+        Assert.False(check.Satisfied);
+        Assert.NotEmpty(check.Problems);
+        Assert.Equal(ExecutionState.Ready, execution.State);
+        Assert.Equal(before, execution.Events.Count);
+        Assert.True(execution.StageOk);
+    }
+
+    [Fact]
+    public void FailsWhenNextStageLiquidIsRemoved()
+    {
+        var main = TestData.MainWorkbench(storedLiquidCount: 1);
+        var world = new World(main, TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("方"));
+        var demand = new OrderDemand(
+            OrderType.A,
+            new Dictionary<JarType, int> { [new JarType(TestData.Shape("方"), LiquidMark.Yang)] = 1 });
+
+        var execution = Execution.Create(world, demand);
+        Assert.True(execution.Step());
+        Assert.Equal(1, execution.StageIndex);
+        Assert.True(execution.StageOk);
+
+        main.RemoveLiquid(1);
+
+        Assert.False(execution.Step());
+        Assert.Equal(ExecutionState.Aborted, execution.State);
+        Assert.False(execution.StageOk);
+
+        var failed = execution.Events.Last(static e => e.Kind == ExecutionEventKind.Failed);
+        Assert.Contains("阶段 1", failed.Description);
+    }
+
+    private static OrderDemand Demand(OrderType type, params (string Shape, int Count)[] items) =>
+        new(
+            type,
+            items.ToDictionary(
+                static item => new JarType(TestData.Shape(item.Shape), LiquidMark.Empty),
+                static item => item.Count));
+}

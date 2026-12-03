@@ -1,0 +1,116 @@
+using System;
+using System.Linq;
+using JarSystem.V3.Core.Domain;
+using Xunit;
+
+namespace JarSystem.V3.Tests;
+
+public sealed class ZoneTransferTests
+{
+    private static World WorldWithMainCapacity(int jarCapacity) =>
+        new(
+            new Workbench(
+                jarCapacity,
+                7,
+                new[] { TestData.Shape("圆") },
+                Array.Empty<ShapeId>(),
+                new[] { LiquidMark.Yang },
+                LiquidMark.Yang,
+                0),
+            TestData.Secondary());
+
+    [Fact]
+    public void TransfersExactlyOneJarPerCall()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var jar = TestData.Jar("圆");
+        world.Resource.AddJar(jar);
+
+        Assert.True(world.Resource.TryTransferJarTo(world.Main, jar));
+
+        Assert.Empty(world.Resource.Jars);
+        Assert.Single(world.Main.Jars);
+        Assert.Same(jar, world.Main.Jars[0]);
+    }
+
+    [Fact]
+    public void RejectsWhenTargetJarCapacityIsFull()
+    {
+        var world = WorldWithMainCapacity(1);
+        var first = TestData.Jar("圆");
+        var second = TestData.Jar("圆");
+        world.Resource.AddJar(first);
+        world.Resource.AddJar(second);
+
+        Assert.True(world.Resource.TryTransferJarTo(world.Main, first));
+        Assert.False(world.Resource.TryTransferJarTo(world.Main, second));
+
+        Assert.Single(world.Main.Jars);
+        Assert.Single(world.Resource.Jars);
+        Assert.Same(second, world.Resource.Jars[0]);
+    }
+
+    [Fact]
+    public void TransfersOneLiquidUnitPerCall()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 2));
+
+        Assert.True(world.Resource.TryTransferLiquidTo(world.Main, LiquidMark.Yang));
+
+        Assert.Equal(1, world.Resource.StoredLiquidCount);
+        Assert.Equal(3, world.Main.StoredLiquidCount);
+
+        Assert.True(world.Resource.TryTransferLiquidTo(world.Main, LiquidMark.Yang));
+        Assert.Equal(0, world.Resource.StoredLiquidCount);
+        Assert.Equal(4, world.Main.StoredLiquidCount);
+    }
+
+    [Fact]
+    public void OrderZoneAcceptsJarsButRejectsLiquid()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var jar = TestData.Jar("圆");
+        world.Secondary.AddJar(jar);
+
+        Assert.False(world.Secondary.TryTransferLiquidTo(world.Order, LiquidMark.Yang));
+        Assert.True(world.Secondary.TryTransferJarTo(world.Order, jar));
+        Assert.Single(world.Order.Jars);
+    }
+
+    [Fact]
+    public void RejectsJarOwnedByAnotherExecution()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var jar = TestData.Jar("圆");
+        jar.ExecutionId = 7;
+        world.Resource.AddJar(jar);
+
+        Assert.Throws<InvalidOperationException>(
+            () => world.Resource.TryTransferJarTo(world.Main, jar, 8));
+        Assert.Single(world.Resource.Jars);
+    }
+
+    [Fact]
+    public void RejectsLiquidTypeThatTargetDoesNotAccept()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yin, 1));
+
+        Assert.False(world.Resource.TryTransferLiquidTo(world.Main, LiquidMark.Yin));
+        Assert.Equal(1, world.Resource.StoredLiquidCount);
+    }
+
+    [Fact]
+    public void ReservedLiquidCannotBeTransferredByAnotherCaller()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+        Assert.True(world.Resource.TryReserveLiquid(LiquidMark.Yang, 1));
+
+        Assert.False(world.Resource.TryTransferLiquidTo(world.Main, LiquidMark.Yang));
+
+        world.Resource.ReleaseLiquid(1);
+        Assert.True(world.Resource.TryTransferLiquidTo(world.Main, LiquidMark.Yang));
+    }
+}

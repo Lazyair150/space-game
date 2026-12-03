@@ -1,0 +1,100 @@
+using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Core.Solving;
+using JarSystem.V3.Core.Solving.Model;
+using Xunit;
+
+namespace JarSystem.V3.Tests;
+
+public sealed class ModelPlannerTests
+{
+    [Fact]
+    public void UserExampleTakesFiveTimeUnits()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.Main.AddJar(TestData.Jar("方"));
+        world.Secondary.AddJar(TestData.Jar("三角"));
+
+        var demand = Demand(
+            OrderType.B,
+            ("长", LiquidMark.Empty, 1),
+            ("三角", LiquidMark.Empty, 1));
+
+        var plan = ModelPlanner.Solve(ModelWorld.From(world, demand));
+
+        Assert.NotNull(plan);
+        Assert.Equal(5, plan!.Cost);
+        Assert.Equal(3, plan.GateCount);
+        Assert.Equal(1, plan.OperationCount);
+    }
+
+    [Fact]
+    public void AOrderTakesTwoTimeUnits()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.Main.AddJar(TestData.Jar("方"));
+
+        var demand = Demand(OrderType.A, ("三角", LiquidMark.Empty, 1));
+
+        var plan = ModelPlanner.Solve(ModelWorld.From(world, demand));
+
+        Assert.NotNull(plan);
+        Assert.Equal(2, plan!.Cost);
+        Assert.Equal(2, plan.GateCount);
+        Assert.Equal(1, plan.OperationCount);
+    }
+
+    [Fact]
+    public void ReshapeThenFillChainIsUnreachableInTheModel()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        world.Main.AddJar(TestData.Jar("方"));
+
+        var demand = Demand(OrderType.B, ("长", LiquidMark.Yang, 1));
+
+        Assert.Null(ModelPlanner.Solve(ModelWorld.From(world, demand)));
+    }
+
+    [Fact]
+    public void OrderExceedingLastWorkbenchCapacityIsUnreachableInTheModel()
+    {
+        var world = new World(TestData.MainWorkbench(jarCapacity: 4), TestData.Secondary());
+
+        var demand = Demand(OrderType.A, ("方", LiquidMark.Empty, 5));
+
+        Assert.Null(ModelPlanner.Solve(ModelWorld.From(world, demand)));
+    }
+
+    [Fact]
+    public void SharedStoredAndBulkLiquidTakeSevenTimeUnits()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("圆"));
+        world.Resource.AddJar(TestData.Jar("方"));
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+
+        var demand = Demand(
+            OrderType.A,
+            ("圆", LiquidMark.Yang, 1),
+            ("方", LiquidMark.Yang, 1));
+
+        var plan = ModelPlanner.Solve(ModelWorld.From(world, demand));
+
+        Assert.NotNull(plan);
+        Assert.Equal(7, plan!.Cost);
+        Assert.Equal(2, plan.GateCount);
+        Assert.Equal(2, plan.OperationCount);
+    }
+
+    private static OrderDemand Demand(
+        OrderType type,
+        params (string Shape, LiquidMark Liquid, int Count)[] items)
+    {
+        var counts = new Dictionary<JarType, int>();
+        foreach (var (shape, liquid, count) in items)
+        {
+            counts[new JarType(TestData.Shape(shape), liquid)] = count;
+        }
+
+        return new OrderDemand(type, counts);
+    }
+}

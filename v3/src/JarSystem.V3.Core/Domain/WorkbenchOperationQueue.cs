@@ -1,0 +1,148 @@
+namespace JarSystem.V3.Core.Domain;
+
+/// <summary>工作台原子操作队列的一项；属于一个执行实例，目标是该实例锁定的一只 jar。</summary>
+public sealed record WorkbenchQueueEntry(int ExecutionId, WorkbenchOperation Operation, Jar Jar)
+{
+    public override string ToString() => $"e#{ExecutionId} {Operation} {Jar.Type}";
+}
+
+/// <summary>队首执行结果：没有队首、执行成功、或复核失败（失败不改变队列）。</summary>
+public sealed record WorkbenchHeadResult(
+    bool HasHead,
+    bool Executed,
+    WorkbenchQueueEntry? Entry,
+    string? FailureReason,
+    JarType? Before,
+    JarType? After)
+{
+    public static WorkbenchHeadResult Empty() => new(false, false, null, null, null, null);
+
+    public static WorkbenchHeadResult Rejected(WorkbenchQueueEntry entry, string reason) =>
+        new(true, false, entry, reason, null, null);
+
+    public static WorkbenchHeadResult Applied(WorkbenchQueueEntry entry, JarType before, JarType after) =>
+        new(true, true, entry, null, before, after);
+}
+
+/// <summary>
+/// 一个工作台的原子操作队列。严格 FIFO；入队不占用工作台；只有队首被
+/// <see cref="TryExecuteHead"/> 复核并执行；失败只报告，由所属执行实例进入
+/// 失败路线并调用 <see cref="CancelExecution"/> 取消它的全部未执行项。
+/// </summary>
+public sealed class WorkbenchOperationQueue
+{
+    private readonly Workbench _workbench;
+    private readonly List<WorkbenchQueueEntry> _entries = [];
+    private readonly Dictionary<(int ExecutionId, Jar Jar), WorkbenchHeadResult> _results = new();
+
+    public WorkbenchOperationQueue(Workbench workbench)
+    {
+        ArgumentNullException.ThrowIfNull(workbench);
+        _workbench = workbench;
+    }
+
+    public IReadOnlyList<WorkbenchQueueEntry> Entries => _entries;
+
+    public int Count => _entries.Count;
+
+    public WorkbenchQueueEntry? Head => _entries.Count == 0 ? null : _entries[0];
+
+    /// <summary>追加到队尾；入队本身不占用工作台、不改变 jar/液体。</summary>
+    public int Enqueue(int executionId, WorkbenchOperation operation, Jar jar)
+    {
+        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
+        ArgumentNullException.ThrowIfNull(jar);
+
+        _entries.Add(new WorkbenchQueueEntry(executionId, operation, jar));
+        return _entries.Count - 1;
+    }
+
+    /// <summary>复核并执行队首；失败时队首保留，由执行实例决定取消范围。</summary>
+    public WorkbenchHeadResult TryExecuteHead()
+    {
+        if (_entries.Count == 0)
+        {
+            return WorkbenchHeadResult.Empty();
+        }
+
+        var entry = _entries[0];
+
+        if (entry.Jar.ExecutionId != entry.ExecutionId)
+        {
+            var rejected = WorkbenchHeadResult.Rejected(
+                entry,
+                $"jar {entry.Jar.Type} 不属执行 #{entry.ExecutionId}（可能已释放）。");
+            _results[(entry.ExecutionId, entry.Jar)] = rejected;
+            return rejected;
+        }
+
+        if (!_workbench.Contains(entry.Jar))
+        {
+            var rejected = WorkbenchHeadResult.Rejected(entry, $"jar {entry.Jar.Type} 不在工作台。");
+            _results[(entry.ExecutionId, entry.Jar)] = rejected;
+            return rejected;
+        }
+
+        if (!_workbench.EnabledOps(entry.Jar).Contains(entry.Operation))
+        {
+            var rejected = WorkbenchHeadResult.Rejected(
+                entry,
+                $"操作 {entry.Operation} 对 {entry.Jar.Type} 不可用。");
+            _results[(entry.ExecutionId, entry.Jar)] = rejected;
+            return rejected;
+        }
+
+        var before = entry.Jar.Type;
+        if (!_workbench.TryApply(entry.Jar, entry.Operation, out var error))
+        {
+            var rejected = WorkbenchHeadResult.Rejected(entry, error ?? "工作台操作失败。");
+            _results[(entry.ExecutionId, entry.Jar)] = rejected;
+            return rejected;
+        }
+
+        _entries.RemoveAt(0);
+        var applied = WorkbenchHeadResult.Applied(entry, before, entry.Jar.Type);
+        _results[(entry.ExecutionId, entry.Jar)] = applied;
+        return applied;
+    }
+
+    /// <summary>
+    /// 取走某个执行实例队首操作的结果；执行实例在自己的 Step 里读取，
+    /// 成功则提交事件，失败则进入失败路线。取走即删除。
+    /// </summary>
+    public bool TryTakeResult(int executionId, Jar jar, out WorkbenchHeadResult? result)
+    {
+        ArgumentNullException.ThrowIfNull(jar);
+
+        if (_results.TryGetValue((executionId, jar), out result))
+        {
+            _results.Remove((executionId, jar));
+            return true;
+        }
+
+        result = null;
+        return false;
+    }
+
+    /// <summary>取消该执行的全部未执行项；保持其余项的相对顺序，位置自然压缩。</summary>
+    public IReadOnlyList<WorkbenchQueueEntry> CancelExecution(int executionId)
+    {
+        var canceled = _entries.Where(entry => entry.ExecutionId == executionId).ToList();
+        _entries.RemoveAll(entry => entry.ExecutionId == executionId);
+
+        foreach (var key in _results.Keys.Where(key => key.ExecutionId == executionId).ToList())
+        {
+            _results.Remove(key);
+        }
+
+        return canceled;
+    }
+
+    public IReadOnlyList<WorkbenchQueueEntry> CancelAll()
+    {
+        var all = _entries.ToList();
+        _entries.Clear();
+        _results.Clear();
+        return all;
+    }
+}

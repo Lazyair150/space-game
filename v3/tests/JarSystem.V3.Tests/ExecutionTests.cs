@@ -1,0 +1,265 @@
+using System.Linq;
+using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Core.Solving;
+using Xunit;
+
+namespace JarSystem.V3.Tests;
+
+public sealed class ExecutionTests
+{
+    private static OrderDemand Demand(
+        OrderType type,
+        params (string Shape, LiquidMark Liquid, int Count)[] items)
+    {
+        var counts = new Dictionary<JarType, int>();
+        foreach (var item in items)
+        {
+            counts[new JarType(TestData.Shape(item.Shape), item.Liquid)] = item.Count;
+        }
+
+        return new OrderDemand(type, counts);
+    }
+
+    [Fact]
+    public void UserExampleDelivers()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var produced = TestData.Jar("方");
+        var passed = TestData.Jar("三角");
+        world.Main.AddJar(produced);
+        world.Secondary.AddJar(passed);
+
+        var execution = Execution.Create(
+            world,
+            Demand(OrderType.B, ("长", LiquidMark.Empty, 1), ("三角", LiquidMark.Empty, 1)));
+
+        Assert.Equal(ExecutionState.Locked, execution.State);
+        Assert.Equal(2, execution.LockedJars.Count);
+        Assert.All(execution.LockedJars, jar => Assert.NotNull(jar.ExecutionId));
+
+        Assert.Equal(ExecutionState.Delivered, execution.Run());
+        Assert.Equal(2, execution.DeliveredJars);
+        Assert.Empty(world.Order.Jars);
+        Assert.Equal(new JarType(TestData.Shape("长"), LiquidMark.Empty), produced.Type);
+        Assert.Equal(new JarType(TestData.Shape("三角"), LiquidMark.Empty), passed.Type);
+        Assert.Null(produced.ExecutionId);
+        Assert.Null(passed.ExecutionId);
+        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.GateOpened);
+        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.OperationApplied);
+        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Delivered);
+    }
+
+    [Fact]
+    public void OccupiedJarCanOnlyBeRemovedByItsExecution()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var source = TestData.Jar("圆");
+        world.Resource.AddJar(source);
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
+
+        Assert.NotNull(source.ExecutionId);
+        Assert.Throws<InvalidOperationException>(() => world.Resource.RemoveJar(source));
+
+        execution.Abort("测试占用释放。");
+        Assert.Null(source.ExecutionId);
+        Assert.True(world.Resource.RemoveJar(source));
+    }
+
+    [Fact]
+    public void AbortLeavesJarsFreeAndInPlace()
+    {
+        var main = new Workbench(
+            1,
+            7,
+            new[] { TestData.Shape("圆") },
+            Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang },
+            LiquidMark.Yang,
+            0);
+        var world = new World(main, TestData.Secondary());
+        var blocker = TestData.Jar("方蜜", LiquidMark.Yang);
+        var source = TestData.Jar("圆");
+        world.Resource.AddJar(source);
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
+
+        Assert.Equal(ExecutionState.Locked, execution.State);
+        world.Main.AddJar(blocker);
+        Assert.Equal(ExecutionState.Aborted, execution.Run());
+        Assert.Null(source.ExecutionId);
+        Assert.Single(world.Resource.Jars);
+        Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, blocker));
+        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
+        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Aborted);
+    }
+
+    [Fact]
+    public void CrossExecutionCanReuseReturnedJar()
+    {
+        var main = new Workbench(
+            1,
+            7,
+            new[] { TestData.Shape("圆") },
+            Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang },
+            LiquidMark.Yang,
+            0);
+        var world = new World(main, TestData.Secondary());
+        var blocker = TestData.Jar("方蜜", LiquidMark.Yang);
+        var source = TestData.Jar("圆");
+        world.Resource.AddJar(source);
+
+        var first = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
+        world.Main.AddJar(blocker);
+        Assert.Equal(ExecutionState.Aborted, first.Run());
+
+        world.Main.RemoveJar(blocker);
+        var second = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
+        Assert.Equal(ExecutionState.Locked, second.State);
+        Assert.Equal(ExecutionState.Delivered, second.Run());
+        Assert.Equal(1, second.DeliveredJars);
+        Assert.Null(source.ExecutionId);
+    }
+
+    [Fact]
+    public void EachJarOperatedOnce()
+    {
+        var main = new Workbench(
+            7,
+            7,
+            new[] { TestData.Shape("长") },
+            Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang },
+            LiquidMark.Yang,
+            1);
+        var world = new World(main, TestData.Secondary());
+        var source = TestData.Jar("长");
+        world.Main.AddJar(source);
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("长", LiquidMark.Yang, 1)));
+        var target = new JarType(TestData.Shape("长"), LiquidMark.Yang);
+
+        Assert.True(execution.Apply(source, WorkbenchOperation.Fill(), target));
+        Assert.False(execution.Apply(source, WorkbenchOperation.Fill(), target));
+        Assert.Equal(ExecutionState.Aborted, execution.State);
+        Assert.Contains(
+            execution.Events,
+            e => e.Kind == ExecutionEventKind.Failed && e.Description.Contains("已被操作"));
+    }
+
+    [Fact]
+    public void ARouteDeliversPassJar()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var jar = TestData.Jar("方");
+        world.Resource.AddJar(jar);
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("方", LiquidMark.Empty, 1)));
+
+        Assert.Equal(ExecutionState.Delivered, execution.Run());
+        Assert.Equal(1, execution.DeliveredJars);
+        Assert.Empty(world.Resource.Jars);
+        Assert.Empty(world.Order.Jars);
+        Assert.Equal(new JarType(TestData.Shape("方"), LiquidMark.Empty), jar.Type);
+    }
+
+    [Fact]
+    public void HelperIsDrainedAndStaysInMain()
+    {
+        var main = new Workbench(
+            7,
+            7,
+            new[] { TestData.Shape("长") },
+            Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang },
+            LiquidMark.Yang,
+            0);
+        var world = new World(main, TestData.Secondary());
+        var source = TestData.Jar("长");
+        var helper = TestData.Jar("方", LiquidMark.Yang);
+        world.Main.AddJar(source);
+        world.Main.AddJar(helper);
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("长", LiquidMark.Yang, 1)));
+
+        Assert.Equal(ExecutionState.Locked, execution.State);
+        Assert.Equal(ExecutionState.Delivered, execution.Run());
+        Assert.Equal(1, execution.DeliveredJars);
+        Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, helper));
+        Assert.DoesNotContain(world.Main.Jars, jar => ReferenceEquals(jar, source));
+        Assert.Equal(LiquidMark.Empty, helper.Type.Liquid);
+        Assert.Null(helper.ExecutionId);
+        Assert.Equal(
+            2,
+            execution.Events.Count(e => e.Kind == ExecutionEventKind.OperationApplied));
+    }
+
+    [Fact]
+    public void DrainedHelperDoesNotPassMainToSecondaryGate()
+    {
+        var main = new Workbench(
+            7,
+            7,
+            new[] { TestData.Shape("长") },
+            Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang },
+            LiquidMark.Yang,
+            0);
+        var world = new World(main, TestData.Secondary());
+        var source = TestData.Jar("长");
+        var helper = TestData.Jar("方", LiquidMark.Yang);
+        world.Main.AddJar(source);
+        world.Main.AddJar(helper);
+
+        var execution = Execution.Create(world, Demand(OrderType.B, ("长", LiquidMark.Yang, 1)));
+
+        Assert.Equal(ExecutionState.Locked, execution.State);
+        Assert.Equal(ExecutionState.Delivered, execution.Run());
+        Assert.Equal(1, execution.DeliveredJars);
+        Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, helper));
+        Assert.Null(helper.ExecutionId);
+        Assert.DoesNotContain(world.Main.Jars, jar => ReferenceEquals(jar, source));
+    }
+
+    [Fact]
+    public void SharedStoredLiquidDeliversBothTargets()
+    {
+        var main = new Workbench(
+            7,
+            7,
+            new[] { TestData.Shape("圆"), TestData.Shape("方") },
+            Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang },
+            LiquidMark.Yang,
+            1);
+        var world = new World(main, TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("圆"));
+        world.Resource.AddJar(TestData.Jar("方"));
+        world.Resource.TryAddLiquid(LiquidMark.Yang, 1);
+
+        var execution = Execution.Create(
+            world,
+            Demand(OrderType.A, ("圆", LiquidMark.Yang, 1), ("方", LiquidMark.Yang, 1)));
+
+        Assert.Equal(ExecutionState.Locked, execution.State);
+        Assert.Equal(ExecutionState.Delivered, execution.Run());
+        Assert.Equal(2, execution.DeliveredJars);
+
+        var locked = execution.Events.First(e => e.Kind == ExecutionEventKind.Locked);
+        Assert.Equal(2, locked.Jars!.Count);
+
+        var operated = execution.Events.First(e => e.Kind == ExecutionEventKind.OperationApplied);
+        var change = Assert.Single(operated.JarChanges!);
+        Assert.Equal(LiquidMark.Empty, change.Before.Liquid);
+        Assert.Equal(LiquidMark.Yang, change.After.Liquid);
+
+        var gateWithLiquid = execution.Events.First(e => e.LiquidCount > 0);
+        Assert.NotEmpty(gateWithLiquid.JarMoves!);
+        Assert.NotNull(gateWithLiquid.Liquid);
+        Assert.Equal(1, gateWithLiquid.Liquid!.Moved);
+
+        var delivered = execution.Events.First(e => e.Kind == ExecutionEventKind.Delivered);
+        Assert.Equal(2, delivered.Jars!.Count);
+    }
+}

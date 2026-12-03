@@ -1,0 +1,108 @@
+using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Core.Solving;
+
+namespace JarSystem.V3.Core.Solving.Model;
+
+/// <summary>模型世界：工作台快照、路线边界、需求、初始标记；不保留领域对象。</summary>
+public sealed class ModelWorld
+{
+    private ModelWorld(
+        ModelWorkbench main,
+        ModelWorkbench secondary,
+        IReadOnlyList<ModelBoundary> route,
+        IReadOnlyDictionary<JarType, int> demand,
+        ModelState initial)
+    {
+        Main = main;
+        Secondary = secondary;
+        Route = route;
+        Demand = demand;
+        Initial = initial;
+    }
+
+    public ModelWorkbench Main { get; }
+
+    public ModelWorkbench Secondary { get; }
+
+    public IReadOnlyList<ModelBoundary> Route { get; }
+
+    public IReadOnlyDictionary<JarType, int> Demand { get; }
+
+    public ModelState Initial { get; }
+
+    public int PhaseCount => (Route.Count * 2) - 1;
+
+    public static ModelWorld From(World world, OrderDemand order)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(order);
+
+        var zoneIndex = new Dictionary<Zone, int>
+        {
+            [world.Resource] = ModelState.Resource,
+            [world.Main] = ModelState.Main,
+            [world.Secondary] = ModelState.Secondary,
+            [world.Order] = ModelState.Order,
+        };
+
+        var zones = world.RouteFor(order.Type);
+        var route = new List<ModelBoundary>(zones.Count - 1);
+        for (var index = 0; index < zones.Count - 1; index++)
+        {
+            var from = zones[index];
+            var to = zones[index + 1];
+
+            // 订单区没有工作台。到订单区的最后一段受“最后一台工作台”的 jar 容量限制，
+            // 这是订单实现路径的规则，不是订单区自己的容量。散装液不进入订单区。
+            var toOrder = ReferenceEquals(to, world.Order);
+            var jarCapacity = toOrder
+                ? from.Workbench?.JarCapacity ?? int.MaxValue
+                : to.JarCapacity;
+            var liquidCapacity = toOrder ? 0 : to.LiquidCapacity;
+            var accepted = toOrder ? (IReadOnlySet<LiquidMark>)new HashSet<LiquidMark>() : to.AcceptedLiquids;
+
+            route.Add(new ModelBoundary(
+                zoneIndex[from],
+                zoneIndex[to],
+                from.Name,
+                to.Name,
+                jarCapacity,
+                liquidCapacity,
+                accepted,
+                to.Workbench is not null));
+        }
+
+        var initial = new ModelState();
+        CopyZone(initial, ModelState.Resource, world.Resource);
+        CopyZone(initial, ModelState.Main, world.Main);
+        CopyZone(initial, ModelState.Secondary, world.Secondary);
+        CopyZone(initial, ModelState.Order, world.Order);
+
+        return new ModelWorld(
+            ModelWorkbench.From(world.Main.Workbench!),
+            ModelWorkbench.From(world.Secondary.Workbench!),
+            route,
+            new Dictionary<JarType, int>(order.Counts),
+            initial);
+    }
+
+    public int OperationsZone(int phase) => Route[(phase - 1) / 2].ToZone;
+
+    public ModelWorkbench? WorkbenchAt(int zone) => zone switch
+    {
+        ModelState.Main => Main,
+        ModelState.Secondary => Secondary,
+        _ => null,
+    };
+
+    private static void CopyZone(ModelState state, int index, Zone zone)
+    {
+        foreach (var jar in zone.Jars)
+        {
+            if (jar.ExecutionId is not null) continue;
+            state.AddJar(index, new ModelJar(jar.Type, false), 1);
+        }
+
+        state.SetLiquid(index, zone.StoredLiquidType, zone.AvailableLiquidCount);
+    }
+}
