@@ -35,7 +35,7 @@ public sealed class WorldMonitorTests
     public void RawMonitorIsNotExposedAsPublicWorldMonitorApi()
     {
         Assert.Null(typeof(WorldMonitor).GetProperty("Monitor"));
-        Assert.NotNull(typeof(WorldMonitor).GetProperty("Snapshot"));
+        Assert.NotNull(typeof(WorldMonitor).GetMethod("Snapshot"));
         Assert.NotNull(typeof(WorldMonitor).GetMethod("TryStart"));
     }
 
