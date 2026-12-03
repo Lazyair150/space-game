@@ -176,6 +176,11 @@ public sealed class ExecutionTests
         Assert.Equal(0, world.Main.ReservedLiquidCount);
         Assert.Equal(execution.Events.Count, execution.ObserverErrors.Count);
         Assert.All(execution.ObserverErrors, error => Assert.Equal("observer failure", error.Message));
+        Assert.Throws<System.NotSupportedException>(
+            () => ((System.Collections.Generic.IList<ExecutionEvent>)execution.Events).Clear());
+        var deliveredEvent = execution.Events.Single(e => e.Kind == ExecutionEventKind.Delivered);
+        Assert.Throws<System.NotSupportedException>(
+            () => ((System.Collections.Generic.IList<Jar>)deliveredEvent.Jars!).Clear());
     }
 
     [Fact]
