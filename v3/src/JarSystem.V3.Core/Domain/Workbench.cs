@@ -222,7 +222,7 @@ public sealed class Workbench
         }
     }
 
-    internal bool TryAddLiquid(LiquidMark type, int count)
+    internal bool TryAddLiquid(LiquidMark type, int count, bool notify = true)
     {
         if (type == LiquidMark.Empty || count <= 0) return false;
         if (!_acceptedLiquids.Contains(type)) return false;
@@ -230,16 +230,16 @@ public sealed class Workbench
         if (_storedLiquidCount + count > LiquidCapacity) return false;
 
         _storedLiquidCount += count;
-        Changed?.Invoke();
+        if (notify) Changed?.Invoke();
         return true;
     }
 
-    internal int RemoveLiquid(int count)
+    internal int RemoveLiquid(int count, bool notify = true)
     {
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
         if (count > _storedLiquidCount) throw new InvalidOperationException("存量液不足。");
         _storedLiquidCount -= count;
-        if (count > 0) Changed?.Invoke();
+        if (count > 0 && notify) Changed?.Invoke();
         return count;
     }
 
