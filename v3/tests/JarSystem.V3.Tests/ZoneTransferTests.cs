@@ -132,6 +132,31 @@ public sealed class ZoneTransferTests
     }
 
     [Fact]
+    public void DeliveryBatchRejectsWithoutRemovingAnyJarWhenOwnershipIsMixed()
+    {
+        var order = new Zone("订单区");
+        var first = TestData.Jar("圆");
+        var second = TestData.Jar("方");
+        first.ExecutionId = 7;
+        second.ExecutionId = 8;
+        order.AddJar(first);
+        order.AddJar(second);
+
+        Assert.False(order.TryDeliverJars(new[] { first, second }, executionId: 7));
+        Assert.Equal(2, order.Jars.Count);
+        Assert.Contains(first, order.Jars);
+        Assert.Contains(second, order.Jars);
+        Assert.Equal(7, first.ExecutionId);
+        Assert.Equal(8, second.ExecutionId);
+
+        second.ExecutionId = 7;
+        Assert.True(order.TryDeliverJars(new[] { first, second }, executionId: 7));
+        Assert.Empty(order.Jars);
+        Assert.Null(first.ExecutionId);
+        Assert.Null(second.ExecutionId);
+    }
+
+    [Fact]
     public void ReservedLiquidCannotBeTransferredByAnotherCaller()
     {
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
