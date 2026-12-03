@@ -288,6 +288,7 @@ public sealed class Execution
         }
 
         var before = result.Before!.Value;
+        ConsumeLiquidReservation(zone, zone.Workbench.RequiredLiquidFor(source, operation));
         _operated.Add(source);
         Emit(new ExecutionEvent(
             ExecutionEventKind.OperationApplied,
@@ -586,6 +587,34 @@ public sealed class Execution
         }
     }
 
+    private void ConsumeLiquidReservation(Zone zone, int count)
+    {
+        for (var index = _liquidReservations.Count - 1; index >= 0 && count > 0; index--)
+        {
+            var reservation = _liquidReservations[index];
+            if (!ReferenceEquals(reservation.Zone, zone))
+            {
+                continue;
+            }
+
+            var consumed = Math.Min(count, reservation.Count);
+            count -= consumed;
+            if (reservation.Count == consumed)
+            {
+                _liquidReservations.RemoveAt(index);
+            }
+            else
+            {
+                _liquidReservations[index] = (reservation.Zone, reservation.Type, reservation.Count - consumed);
+            }
+        }
+
+        if (count > 0)
+        {
+            throw new InvalidOperationException($"执行的本地预留账本与区 {zone.Name} 的已消费预留不一致。");
+        }
+    }
+
     private void ReleaseLiquidReservations()
     {
         foreach (var reservation in _liquidReservations)
@@ -787,6 +816,7 @@ public sealed class Execution
         }
 
         _operated.Add(_pendingSource!);
+        ConsumeLiquidReservation(pendingZone, _pendingOperation.LiquidCost);
         if (!_map.TryGetValue(_pendingOperation.Target, out var targets))
         {
             targets = new List<Jar>();
