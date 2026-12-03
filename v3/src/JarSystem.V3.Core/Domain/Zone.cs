@@ -12,7 +12,7 @@ public sealed class Zone
     private readonly List<Jar> _jars = [];
     private LiquidMark _storedLiquidType = LiquidMark.Empty;
     private int _storedLiquidCount;
-    private int _reservedLiquidCount;
+    private readonly Dictionary<int, int> _liquidReservations = [];
     private readonly int _jarCapacity;
     private readonly int _liquidCapacity;
     private readonly HashSet<LiquidMark> _acceptedLiquids;
@@ -68,31 +68,73 @@ public sealed class Zone
     public int StoredLiquidCount => Workbench?.StoredLiquidCount ?? _storedLiquidCount;
 
     /// <summary>已被执行实例预留、其它执行不可用的散装液数量。</summary>
-    public int ReservedLiquidCount => _reservedLiquidCount;
+    public int ReservedLiquidCount => _liquidReservations.Values.Sum();
 
     /// <summary>当前可供新执行预留/阀门移动的散装液数量。</summary>
     public int AvailableLiquidCount => Math.Max(0, StoredLiquidCount - _reservedLiquidCount);
 
     /// <summary>预留散装液；只检查剩余可用量，不移动液体。</summary>
-    internal bool TryReserveLiquid(LiquidMark type, int count)
+    internal bool TryReserveLiquid(LiquidMark type, int count, int executionId)
     {
-        if (type == LiquidMark.Empty || count <= 0) return count == 0;
+        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
+        if (type == LiquidMark.Empty || count <= 0) return false;
         if (StoredLiquidCount == 0 || StoredLiquidType != type) return false;
         if (AvailableLiquidCount < count) return false;
 
-        _reservedLiquidCount += count;
+        _liquidReservations[executionId] = _liquidReservations.GetValueOrDefault(executionId) + count;
         Changed?.Invoke();
         return true;
     }
 
-    /// <summary>释放预留；不会超过已预留量。</summary>
-    internal int ReleaseLiquid(int count)
+    /// <summary>释放指定执行实例自己的预留；不会触碰其它执行的资源份额。</summary>
+    internal int ReleaseLiquid(int executionId, int count)
     {
+        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
-        var released = Math.Min(count, _reservedLiquidCount);
-        _reservedLiquidCount -= released;
-        if (released > 0) Changed?.Invoke();
+
+        var reserved = _liquidReservations.GetValueOrDefault(executionId);
+        var released = Math.Min(count, reserved);
+        if (released == 0) return 0;
+
+        if (released == reserved) _liquidReservations.Remove(executionId);
+        else _liquidReservations[executionId] = reserved - released;
+        Changed?.Invoke();
         return released;
+    }
+
+    /// <summary>
+    /// 在同一个基本转移中复核执行归属、执行工作台操作并消费该执行自己的液体预留。
+    /// 失败不改变 Jar、总量或任何执行的预留；成功只发布一次 Changed。
+    /// </summary>
+    internal WorkbenchHeadResult TryApplyWorkbenchOperation(WorkbenchQueueEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (Workbench is null)
+            return WorkbenchHeadResult.Rejected(entry, $"区 {Name} 没有工作台。");
+        if (entry.Jar.ExecutionId != entry.ExecutionId)
+            return WorkbenchHeadResult.Rejected(entry, $"jar {entry.Jar.Type} 不属执行 #{entry.ExecutionId}。");
+        if (!Workbench.Contains(entry.Jar))
+            return WorkbenchHeadResult.Rejected(entry, $"jar {entry.Jar.Type} 不在工作台。");
+
+        var required = Workbench.RequiredLiquidFor(entry.Jar, entry.Operation);
+        var ownedReservation = _liquidReservations.GetValueOrDefault(entry.ExecutionId);
+        if (ownedReservation < required)
+            return WorkbenchHeadResult.Rejected(entry,
+                $"执行 #{entry.ExecutionId} 的液体预留不足：需要 {required}，拥有 {ownedReservation}。");
+
+        var before = entry.Jar.Type;
+        if (!Workbench.TryApply(entry.Jar, entry.Operation, out var error, notify: false))
+            return WorkbenchHeadResult.Rejected(entry, error ?? "工作台操作失败。");
+
+        if (required > 0)
+        {
+            var remaining = ownedReservation - required;
+            if (remaining == 0) _liquidReservations.Remove(entry.ExecutionId);
+            else _liquidReservations[entry.ExecutionId] = remaining;
+        }
+
+        Changed?.Invoke();
+        return WorkbenchHeadResult.Applied(entry, before, entry.Jar.Type);
     }
 
     internal void AddJar(Jar jar)
