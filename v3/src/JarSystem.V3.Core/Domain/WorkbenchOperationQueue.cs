@@ -56,6 +56,9 @@ public sealed class WorkbenchOperationQueue
 
     public WorkbenchQueueEntry? Head => _entries.Count == 0 ? null : _entries[0];
 
+    internal bool HasPendingResultForExecution(int executionId) =>
+        _results.Keys.Any(key => key.ExecutionId == executionId);
+
     /// <summary>追加到队尾；入队本身不占用工作台、不改变 jar/液体。</summary>
     internal int Enqueue(int executionId, WorkbenchOperation operation, Jar jar)
     {

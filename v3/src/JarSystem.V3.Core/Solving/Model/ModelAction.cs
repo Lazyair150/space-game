@@ -11,7 +11,7 @@ public abstract record ModelAction(int Cost)
 
 /// <summary>
 /// 一次放闸：订单领域的一次过程事件。它把源区的一组 jar 与散装液交给目的区；
-/// 执行器内部逐只/逐份调用区转移，但观察上仍是一个事件。代价=载荷件数（jar + 散装液份）。
+/// 执行器内部逐只/逐份调用区转移，但观察上仍是一个事件。代价=载荷件数（Jar 数 + 散装液份数）。
 /// 空放闸代价 0；部分放闸的代价按实际成功件数由执行器记录。
 /// </summary>
 public sealed record GateAction : ModelAction
@@ -23,7 +23,7 @@ public sealed record GateAction : ModelAction
         IReadOnlyDictionary<ModelJar, int> jars,
         LiquidMark liquidType,
         int liquidCount)
-        : base((jars ?? throw new ArgumentNullException(nameof(jars))).Values.Sum() + (liquidCount > 0 ? 1 : 0))
+        : base((jars ?? throw new ArgumentNullException(nameof(jars))).Values.Sum() + liquidCount)
     {
         GateIndex = gateIndex;
         From = from;
@@ -50,7 +50,7 @@ public sealed record GateAction : ModelAction
                 .ThenBy(static pair => pair.Key.Operated)
                 .Select(static pair => $"{pair.Key}×{pair.Value}"));
         var liquidText = LiquidCount == 0 ? string.Empty : $"；液体 {LiquidType}×{LiquidCount}";
-        return $"闸门{GateIndex + 1} {From}→{To}：{jarText}{liquidText}（耗时 {Cost}）";
+        return $"闸门{GateIndex + 1} {From}→{To}：{jarText}{liquidText}（代价 {Cost}）";
     }
 }
 

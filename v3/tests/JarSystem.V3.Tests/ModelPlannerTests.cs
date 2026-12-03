@@ -8,7 +8,21 @@ namespace JarSystem.V3.Tests;
 public sealed class ModelPlannerTests
 {
     [Fact]
-    public void UserExampleTakesFiveTimeUnits()
+    public void GateActionCostCountsEveryLiquidUnit()
+    {
+        var action = new GateAction(
+            0,
+            "source",
+            "target",
+            new Dictionary<ModelJar, int>(),
+            LiquidMark.Yang,
+            liquidCount: 3);
+
+        Assert.Equal(3, action.Cost);
+    }
+
+    [Fact]
+    public void UserExampleLogicalCostIsFive()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
         world.Main.AddJar(TestData.Jar("方"));
@@ -28,7 +42,7 @@ public sealed class ModelPlannerTests
     }
 
     [Fact]
-    public void AOrderTakesTwoTimeUnits()
+    public void AOrderLogicalCostIsTwo()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
         world.Main.AddJar(TestData.Jar("方"));
@@ -65,7 +79,7 @@ public sealed class ModelPlannerTests
     }
 
     [Fact]
-    public void SharedStoredAndBulkLiquidTakeSevenTimeUnits()
+    public void SharedStoredAndBulkLiquidLogicalCostIsSeven()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
         world.Resource.AddJar(TestData.Jar("圆"));

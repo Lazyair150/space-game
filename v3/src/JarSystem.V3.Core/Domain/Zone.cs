@@ -80,6 +80,26 @@ public sealed class Zone
     /// <summary>已被执行实例预留、其它执行不可用的散装液数量。</summary>
     public int ReservedLiquidCount => _liquidReservations.Values.Sum();
 
+    /// <summary>读取指定执行实例在本区持有的预留数量；Zone 是预留数量的唯一权威账本。</summary>
+    internal int ReservedLiquidCountFor(int executionId)
+    {
+        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
+        return _liquidReservations.GetValueOrDefault(executionId);
+    }
+
+    /// <summary>返回预留归属的只读快照，供世界不变式检查使用。</summary>
+    internal IReadOnlyDictionary<int, int> LiquidReservationSnapshot() =>
+        new Dictionary<int, int>(_liquidReservations);
+
+    /// <summary>释放指定执行实例在本区的全部预留；终态清理不依赖执行器镜像数量。</summary>
+    internal int ReleaseAllLiquidReservations(int executionId)
+    {
+        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
+        if (!_liquidReservations.Remove(executionId, out var released)) return 0;
+        Changed?.Invoke();
+        return released;
+    }
+
     /// <summary>当前可供新执行预留/阀门移动的散装液数量。</summary>
     public int AvailableLiquidCount => Math.Max(0, StoredLiquidCount - ReservedLiquidCount);
 

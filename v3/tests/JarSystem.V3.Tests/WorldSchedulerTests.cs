@@ -167,6 +167,48 @@ public sealed class WorldSchedulerTests
         Assert.Equal(RunOnce(), RunOnce());
     }
 
+
+    [Fact]
+    public void BlockedDetectsWaitingExecutionWhoseQueueEntryWasLost()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        var jar = TestData.Jar("长");
+        world.Main.AddJar(jar);
+        var scheduler = new WorldScheduler(world);
+        var demand = Demand(OrderType.A, ("长", LiquidMark.Yang, 1));
+
+        Assert.True(scheduler.TryStart(demand, out var execution));
+        for (var attempt = 0; attempt < 10 && execution!.State != ExecutionState.WaitingBench; attempt++)
+            execution.Step();
+        Assert.Equal(ExecutionState.WaitingBench, execution!.State);
+
+        var queue = world.Main.Workbench!.OperationQueue;
+        queue.CancelExecution(execution.ExecutionId!.Value);
+
+        var tick = scheduler.Tick();
+
+        Assert.True(tick.Blocked);
+        Assert.Contains(tick.BlockReasons, reason => reason.Contains("队列项缺失"));
+        Assert.Contains(tick.BlockReasons, reason => reason.Contains("不在当前活跃执行集合"));
+    }
+
+    [Fact]
+    public void TickCountsExecutionsThatEnterWorkbenchWaitThisRound()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.Main.AddJar(TestData.Jar("长"));
+        var scheduler = new WorldScheduler(world);
+        Assert.True(scheduler.TryStart(Demand(OrderType.A, ("长", LiquidMark.Yang, 1)), out var execution));
+
+        SchedulerTick? waitingTick = null;
+        for (var attempt = 0; attempt < 10 && execution!.State != ExecutionState.WaitingBench; attempt++)
+            waitingTick = scheduler.Tick();
+
+        Assert.Equal(ExecutionState.WaitingBench, execution!.State);
+        Assert.NotNull(waitingTick);
+        Assert.Equal(1, waitingTick!.Waiting);
+    }
+
     [Fact]
     public void InfeasibleOrderIsNotStarted()
     {

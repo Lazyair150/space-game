@@ -94,6 +94,39 @@ public sealed class ExecutionStepTests
     }
 
     [Fact]
+    public void PartialGateEventRecordsRequestedMovedAndRemainingJarCounts()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var first = TestData.Jar("方");
+        var second = TestData.Jar("方");
+        world.Resource.AddJar(first);
+        world.Resource.AddJar(second);
+        var demand = Demand(OrderType.A, ("方", LiquidMark.Empty, 2));
+        var execution = Execution.Create(world, demand);
+
+        var originalChanged = world.Resource.Changed;
+        var injected = false;
+        world.Resource.Changed = () =>
+        {
+            originalChanged?.Invoke();
+            if (injected || !world.Resource.Jars.Contains(second)) return;
+            injected = true;
+            world.Resource.RemoveJar(second, execution.ExecutionId);
+        };
+
+        Assert.False(execution.Step());
+        Assert.Equal(ExecutionState.Aborted, execution.State);
+        var partial = Assert.Single(execution.Events, e =>
+            e.Kind == ExecutionEventKind.GateOpened && e.JarTransfer is { Remaining: > 0 });
+        Assert.Equal(2, partial.JarTransfer!.Requested);
+        Assert.Equal(1, partial.JarTransfer.Moved);
+        Assert.Equal(1, partial.JarTransfer.Remaining);
+        Assert.Single(partial.JarMoves!);
+        Assert.Equal(1, partial.JarCount);
+        Assert.Equal(2, partial.SchemaVersion);
+    }
+
+    [Fact]
     public void RunEqualsSteppingToCompletion()
     {
         var steppedWorld = UserExampleWorld();

@@ -37,6 +37,9 @@ public sealed record JarChange(Jar Jar, string Zone, int SlotIndex, JarType Befo
 /// <summary>散装液在一次放闸中的变化。</summary>
 public sealed record LiquidMove(LiquidMark Type, int Moved, int Remaining);
 
+/// <summary>一次路径事件中 Jar 载荷的请求、成功移动与剩余数量。</summary>
+public sealed record JarTransferSummary(int Requested, int Moved, int Remaining);
+
 /// <summary>一条执行事件；描述是给人看的，数值是给断言用的。</summary>
 public sealed record ExecutionEvent(
     ExecutionEventKind Kind,
@@ -53,7 +56,8 @@ public sealed record ExecutionEvent(
     int Sequence = 0,
     int SchemaVersion = 0,
     int? ExecutionId = null,
-    int StageIndex = 0);
+    int StageIndex = 0,
+    JarTransferSummary? JarTransfer = null);
 
 /// <summary>
 /// 订单实现**过程**：直接用模型计划里的动作驱动世界。
@@ -71,7 +75,7 @@ public sealed class Execution
     private readonly ReadOnlyCollection<Jar> _lockedView;
     private readonly Dictionary<ModelJar, List<Jar>> _map;
     private readonly HashSet<Jar> _operated;
-    private readonly List<(Zone Zone, LiquidMark Type, int Count)> _liquidReservations = [];
+    // 预留数量只由 Zone 按 ExecutionId 记账；Execution 不复制数量，避免双账本漂移。
     private readonly IReadOnlyList<ModelStage> _stages;
     private int _stageIndex;
     private bool _stageOk = true;
@@ -139,6 +143,9 @@ public sealed class Execution
 
     public int? ExecutionId => _executionId;
 
+    internal Zone? PendingWorkbenchZone =>
+        _pendingOperation is null ? null : ZoneByIndex(_pendingOperation.Zone);
+
     public int DeliveredJars => _delivered;
 
     public int TotalJars => _order.TotalJars;
@@ -201,8 +208,10 @@ public sealed class Execution
     }
 
     /// <summary>
-    /// 推进一个原子事件。放闸/工作台操作/交付各算一个事件；
-    /// 计划里的 PhaseAdvance 不产生世界事件，跳过。
+    /// 推进一次执行动作或处理一次待完成操作。一次调用可能登记工作台等待、
+    /// 消费队列结果、执行一个可含多个基本转移的 Partial 路径事件，或完成交付；
+    /// 因此 Step 不等同于 Primitive Transition，也不保证每次调用都产生观察事件。
+    /// PhaseAdvance 不产生世界事件，直接跳过。
     /// </summary>
     public bool Step()
     {
@@ -299,7 +308,6 @@ public sealed class Execution
         }
 
         var before = result.Before!.Value;
-        ConsumeLiquidReservation(zone, result.ReservedLiquidConsumed);
         _operated.Add(source);
         Emit(new ExecutionEvent(
             ExecutionEventKind.OperationApplied,
@@ -405,9 +413,7 @@ public sealed class Execution
             }
             else
             {
-                var own = _liquidReservations
-                    .Where(reservation => ReferenceEquals(reservation.Zone, zone) && reservation.Type == requirement.LiquidType)
-                    .Sum(static reservation => reservation.Count);
+                var own = _executionId is { } id ? zone.ReservedLiquidCountFor(id) : 0;
                 if (zone.StoredLiquidType != requirement.LiquidType ||
                     zone.StoredLiquidCount < requirement.LiquidCount ||
                     zone.AvailableLiquidCount + own < requirement.LiquidCount)
@@ -549,7 +555,6 @@ public sealed class Execution
                     $"执行需要预留 {amount} 份 {gate.LiquidType}（{source.Name}），可用量不足。");
             }
 
-            _liquidReservations.Add((source, gate.LiquidType, amount));
         }
 
         foreach (var group in _plan.Actions
@@ -570,87 +575,18 @@ public sealed class Execution
                     $"执行需要预留 {amount} 份工作台存量液（{zone.Name}），可用量不足。");
             }
 
-            _liquidReservations.Add((zone, zone.StoredLiquidType, amount));
-        }
-    }
-
-    private void ReleaseLiquidReservation(Zone zone, int count)
-    {
-        for (var index = _liquidReservations.Count - 1; index >= 0 && count > 0; index--)
-        {
-            var reservation = _liquidReservations[index];
-            if (!ReferenceEquals(reservation.Zone, zone))
-            {
-                continue;
-            }
-
-            var release = Math.Min(count, reservation.Count);
-            zone.ReleaseLiquid(_executionId ?? throw new InvalidOperationException("执行实例没有 id。"), release);
-            count -= release;
-            if (reservation.Count == release)
-            {
-                _liquidReservations.RemoveAt(index);
-            }
-            else
-            {
-                _liquidReservations[index] = (reservation.Zone, reservation.Type, reservation.Count - release);
-            }
-        }
-    }
-
-    private void ConsumeLiquidReservation(Zone zone, int count)
-    {
-        for (var index = _liquidReservations.Count - 1; index >= 0 && count > 0; index--)
-        {
-            var reservation = _liquidReservations[index];
-            if (!ReferenceEquals(reservation.Zone, zone))
-            {
-                continue;
-            }
-
-            var consumed = Math.Min(count, reservation.Count);
-            count -= consumed;
-            if (reservation.Count == consumed)
-            {
-                _liquidReservations.RemoveAt(index);
-            }
-            else
-            {
-                _liquidReservations[index] = (reservation.Zone, reservation.Type, reservation.Count - consumed);
-            }
-        }
-
-        if (count > 0)
-        {
-            throw new InvalidOperationException($"执行的本地预留账本与区 {zone.Name} 的已消费预留不一致。");
-        }
-    }
-
-    private void TrackLiquidReservation(Zone zone, LiquidMark type, int count)
-    {
-        if (count <= 0) return;
-
-        var index = _liquidReservations.FindIndex(reservation =>
-            ReferenceEquals(reservation.Zone, zone) && reservation.Type == type);
-        if (index < 0)
-        {
-            _liquidReservations.Add((zone, type, count));
-        }
-        else
-        {
-            var reservation = _liquidReservations[index];
-            _liquidReservations[index] = (reservation.Zone, reservation.Type, reservation.Count + count);
         }
     }
 
     private void ReleaseLiquidReservations()
     {
-        foreach (var reservation in _liquidReservations)
-        {
-            reservation.Zone.ReleaseLiquid(_executionId ?? throw new InvalidOperationException("执行实例没有 id。"), reservation.Count);
-        }
+        if (_executionId is not { } id) return;
 
-        _liquidReservations.Clear();
+        // Zone 是唯一账本；按执行 ID 在所有世界区域释放，不维护数量镜像。
+        foreach (var zone in new[] { _world.Resource, _world.Main, _world.Secondary, _world.Order })
+        {
+            zone.ReleaseAllLiquidReservations(id);
+        }
     }
 
     private void LinkOperationTargets()
@@ -741,7 +677,7 @@ public sealed class Execution
             var before = source.Jars.ToList().IndexOf(jar);
             if (!source.TryTransferJarTo(target, jar, _executionId))
             {
-                EmitGate(gate, moves, 0, partial: true);
+                EmitGate(gate, payload.Count, moves, 0, partial: true);
                 return Fail($"闸门 {gate.From}→{gate.To} 转移 {jar.Type} 失败。");
             }
 
@@ -756,39 +692,41 @@ public sealed class Execution
                     target,
                     gate.LiquidType,
                     _executionId ?? throw new InvalidOperationException("执行实例没有 id。"),
-                    out var sourceReservationConsumed))
+                    out _))
             {
-                EmitGate(gate, moves, liquidMoved, partial: true);
+                EmitGate(gate, payload.Count, moves, liquidMoved, partial: true);
                 return Fail($"闸门 {gate.From}→{gate.To} 转移散装液 {gate.LiquidType} 失败。");
             }
 
-            if (sourceReservationConsumed)
-            {
-                ConsumeLiquidReservation(source, 1);
-            }
-
-            TrackLiquidReservation(target, gate.LiquidType, 1);
             liquidMoved++;
         }
 
-        EmitGate(gate, moves, liquidMoved);
+        EmitGate(gate, payload.Count, moves, liquidMoved);
         return true;
     }
 
-    private void EmitGate(GateAction gate, List<JarMove> moves, int liquidMoved, bool partial = false)
+    private void EmitGate(
+        GateAction gate,
+        int requestedJarCount,
+        List<JarMove> moves,
+        int liquidMoved,
+        bool partial = false)
     {
         var prefix = partial ? "部分放闸" : "闸门";
         var remainingLiquid = partial ? gate.LiquidCount - liquidMoved : 0;
+        var remainingJars = requestedJarCount - moves.Count;
         Emit(new ExecutionEvent(
             ExecutionEventKind.GateOpened,
-            $"{prefix} {gate.From}→{gate.To}：{moves.Count} 只 jar，{liquidMoved} 份散装液（耗时 {moves.Count + liquidMoved}）",
+            $"{prefix} {gate.From}→{gate.To}：请求 {requestedJarCount} 只 jar，移动 {moves.Count} 只；" +
+            $"{liquidMoved} 份散装液（代价 {moves.Count + liquidMoved}）",
             moves.Count,
             liquidMoved,
             gate.From,
             gate.To,
             JarMoves: moves,
             Liquid: new LiquidMove(gate.LiquidType, liquidMoved, remainingLiquid),
-            Cost: moves.Count + liquidMoved));
+            Cost: moves.Count + liquidMoved,
+            JarTransfer: new JarTransferSummary(requestedJarCount, moves.Count, remainingJars)));
     }
 
     private bool StepOperation(WorkbenchAction operation)
@@ -842,7 +780,6 @@ public sealed class Execution
         }
 
         _operated.Add(_pendingSource!);
-        ConsumeLiquidReservation(pendingZone, result.ReservedLiquidConsumed);
         if (!_map.TryGetValue(_pendingOperation.Target, out var targets))
         {
             targets = new List<Jar>();
@@ -985,7 +922,7 @@ public sealed class Execution
         var enriched = executionEvent with
         {
             Sequence = _events.Count + 1,
-            SchemaVersion = 1,
+            SchemaVersion = 2,
             ExecutionId = _executionId,
             StageIndex = _stageIndex,
             Jars = executionEvent.Jars is null ? null : Array.AsReadOnly(executionEvent.Jars.ToArray()),

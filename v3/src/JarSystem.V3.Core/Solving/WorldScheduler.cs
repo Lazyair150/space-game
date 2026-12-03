@@ -11,7 +11,11 @@ public sealed record SchedulerStep(
     int EventCount,
     string? Description);
 
-public sealed record SchedulerTick(int Events, int Waiting, int Pumped, bool Blocked);
+public sealed record SchedulerTick(int Events, int Waiting, int Pumped, bool Blocked)
+{
+    /// <summary>本轮没有推进时的可诊断阻塞原因；Pumped 仍表示尝试泵队首次数。</summary>
+    public IReadOnlyList<string> BlockReasons { get; init; } = Array.Empty<string>();
+}
 
 public sealed record SchedulerRun(int Ticks, int Events, bool Blocked);
 
@@ -60,12 +64,13 @@ public sealed class WorldScheduler
 
     /// <summary>
     /// 一轮：每个活跃执行实例各走一步。返回本轮真正发生的事件数、
-    /// 正在等待工作台的实例数，以及是否卡住（有活跃实例但没有任何事件）。
+    /// 正在等待工作台的实例数，以及是否卡住（有活跃实例但本轮没有任何可观察进展）。
     /// </summary>
     public SchedulerTick Tick()
     {
         var events = 0;
         var waiting = 0;
+        var progressed = false;
 
         // 每个工作台先获得一次执行机会；FIFO 由工作台队列自己保证。
         // 调度器不判断操作是否允许，只把队首交给工作台模块。
@@ -78,8 +83,13 @@ public sealed class WorldScheduler
                 continue;
             }
 
-            queue.TryExecuteHead();
+            var beforeCount = queue.Count;
+            var result = queue.TryExecuteHead();
             pumped++;
+            if (result.Executed || queue.Count != beforeCount)
+            {
+                progressed = true;
+            }
         }
 
         foreach (var execution in _executions.ToArray())
@@ -98,8 +108,13 @@ public sealed class WorldScheduler
             if (emitted > 0)
             {
                 events += emitted;
+                progressed = true;
             }
-            else if (after == ExecutionState.WaitingBench)
+            if (after != before || advanced)
+            {
+                progressed = true;
+            }
+            if (after == ExecutionState.WaitingBench)
             {
                 waiting++;
             }
@@ -116,8 +131,58 @@ public sealed class WorldScheduler
         var stillActive = _executions.Any(e => !IsTerminal(e.State));
         var queued = (_world.Main.Workbench?.OperationQueue.Count ?? 0)
             + (_world.Secondary.Workbench?.OperationQueue.Count ?? 0);
-        var blocked = stillActive && events == 0 && pumped == 0 && queued == 0;
-        return new SchedulerTick(events, waiting, pumped, blocked);
+        var blocked = stillActive && !progressed;
+        var blockReasons = blocked ? DescribeBlockedExecutions() : Array.Empty<string>();
+        return new SchedulerTick(events, waiting, pumped, blocked)
+        {
+            BlockReasons = Array.AsReadOnly(blockReasons.ToArray()),
+        };
+    }
+
+    private IReadOnlyList<string> DescribeBlockedExecutions()
+    {
+        var reasons = new List<string>();
+        foreach (var execution in _executions.Where(e => !IsTerminal(e.State)))
+        {
+            var id = execution.ExecutionId ?? 0;
+            if (execution.State == ExecutionState.WaitingBench)
+            {
+                var zone = execution.PendingWorkbenchZone;
+                var queue = zone?.Workbench?.OperationQueue;
+                if (queue is null)
+                {
+                    reasons.Add($"执行 #{id} 等待工作台，但目标区或工作台不存在。");
+                    continue;
+                }
+
+                if (queue.HasPendingResultForExecution(id))
+                {
+                    reasons.Add($"执行 #{id} 的工作台结果已产生，但本轮未被消费。");
+                    continue;
+                }
+
+                if (queue.Head is { } head)
+                {
+                    if (!_executions.Any(candidate => candidate.ExecutionId == head.ExecutionId &&
+                        !IsTerminal(candidate.State)))
+                    {
+                        reasons.Add($"执行 #{id} 的队列项缺失；当前队首引用的执行 #{head.ExecutionId} 不在当前活跃执行集合中。");
+                    }
+                    else
+                    {
+                        reasons.Add($"执行 #{id} 等待 FIFO 队列；当前队首属于执行 #{head.ExecutionId}。");
+                    }
+                    continue;
+                }
+
+                reasons.Add($"执行 #{id} 处于 WaitingBench，但队列中没有它的待处理项或结果。");
+                continue;
+            }
+
+            reasons.Add($"执行 #{id} 处于 {execution.State}，本轮未产生状态变化；需检查其当前阶段前置条件。");
+        }
+
+        return reasons;
     }
 
     public SchedulerRun RunUntilIdle(int maxTicks = 10_000)
