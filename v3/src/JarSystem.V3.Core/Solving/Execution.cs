@@ -74,6 +74,7 @@ public sealed class Execution
     private int _stageIndex;
     private bool _stageOk = true;
     private readonly List<ExecutionEvent> _events;
+    private readonly List<Exception> _observerErrors = [];
     private readonly Action<ExecutionEvent>? _onEvent;
     private ExecutionState _state;
     private int? _executionId;
@@ -123,6 +124,9 @@ public sealed class Execution
     public ModelPlan Plan => _plan;
 
     public IReadOnlyList<ExecutionEvent> Events => _events;
+
+    /// <summary>观察回调抛出的异常；记录异常但不允许观察者中断领域清理。</summary>
+    public IReadOnlyList<Exception> ObserverErrors => _observerErrors;
 
     public IReadOnlyList<Jar> LockedJars => _locked;
 
@@ -958,7 +962,14 @@ public sealed class Execution
             StageIndex = _stageIndex,
         };
         _events.Add(enriched);
-        _onEvent?.Invoke(enriched);
+        try
+        {
+            _onEvent?.Invoke(enriched);
+        }
+        catch (Exception exception)
+        {
+            _observerErrors.Add(exception);
+        }
     }
 
     private Zone ZoneByIndex(int index) => index switch
