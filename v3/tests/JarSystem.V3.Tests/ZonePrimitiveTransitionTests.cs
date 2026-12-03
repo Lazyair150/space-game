@@ -88,7 +88,9 @@ public sealed class ZonePrimitiveTransitionTests
         var target = new Zone("目标区", jarCapacity: 1, liquidCapacity: 1,
             acceptedLiquids: new[] { LiquidMark.Yin });
         var jar = TestData.Jar("圆");
+        var existingTargetJar = TestData.Jar("圆");
         source.AddJar(jar);
+        target.AddJar(existingTargetJar);
         Assert.True(source.TryAddLiquid(LiquidMark.Yang, 1));
 
         var notifications = 0;
@@ -98,7 +100,7 @@ public sealed class ZonePrimitiveTransitionTests
         Assert.False(source.TryTransferJarTo(target, jar));
         Assert.False(source.TryTransferLiquidTo(target, LiquidMark.Yang));
         Assert.Contains(jar, source.Jars);
-        Assert.Empty(target.Jars);
+        Assert.Same(existingTargetJar, Assert.Single(target.Jars));
         Assert.Equal(1, source.StoredLiquidCount);
         Assert.Equal(0, target.StoredLiquidCount);
         Assert.Equal(0, notifications);

@@ -371,9 +371,8 @@ public sealed class GameSession
                 orders.Add(new OrderDto(
                     i,
                     order.Type.ToString(),
-                    order.Counts
-                        .Select(pair => new DemandDto(pair.Key.Shape.Value, Liquid(pair.Key.Liquid), pair.Value))
-                        .ToArray(),
+                    ReadOnly(order.Counts
+                        .Select(pair => new DemandDto(pair.Key.Shape.Value, Liquid(pair.Key.Liquid), pair.Value))),
                     order.TotalJars,
                     readout.Feasible,
                     readout.Stage,
