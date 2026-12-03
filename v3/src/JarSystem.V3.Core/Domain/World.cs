@@ -127,8 +127,8 @@ public sealed class World
     /// </summary>
     public IReadOnlyList<Zone> RouteFor(OrderType type) => type switch
     {
-        OrderType.A => _routeA,
-        OrderType.B => _routeB,
+        OrderType.A => _routeAView,
+        OrderType.B => _routeBView,
         _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 
