@@ -30,6 +30,50 @@ public sealed record PresetInfoDto(string Name);
 /// <summary>场景配置和领域对象之间的翻译。所有输入校验集中在这里。</summary>
 public static class ScenarioBuilder
 {
+    public static WorldConfigDto Clone(WorldConfigDto config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return new WorldConfigDto(
+            Clone(config.Main),
+            Clone(config.Secondary),
+            Array.AsReadOnly(config.Jars.Select(jar => new InitialJarDto(jar.Zone, jar.Shape, jar.Liquid)).ToArray()));
+    }
+
+    public static WorkbenchConfigDto Clone(WorkbenchConfigDto config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return new WorkbenchConfigDto(
+            Array.AsReadOnly(config.MainShapes.ToArray()),
+            Array.AsReadOnly(config.ExtraShapes.ToArray()),
+            Array.AsReadOnly(config.AcceptedLiquids.ToArray()),
+            config.StoredLiquidType,
+            config.StoredLiquidCount,
+            config.JarCapacity,
+            config.LiquidCapacity);
+    }
+
+    public static OrderConfigDto Clone(OrderConfigDto config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return new OrderConfigDto(
+            config.Type,
+            Array.AsReadOnly(config.Demand
+                .Select(demand => new DemandConfigDto(demand.Shape, demand.Liquid, demand.Count))
+                .ToArray()));
+    }
+
+    public static IReadOnlyList<OrderConfigDto> CloneOrders(IEnumerable<OrderConfigDto> orders)
+    {
+        ArgumentNullException.ThrowIfNull(orders);
+        return Array.AsReadOnly(orders.Select(Clone).ToArray());
+    }
+
+    public static ScenarioDto Clone(ScenarioDto scenario)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        return new ScenarioDto(scenario.Name, Clone(scenario.World), CloneOrders(scenario.Orders));
+    }
+
     public static (World World, IReadOnlyList<OrderDemand> Orders) Build(
         WorldConfigDto worldConfig,
         IReadOnlyList<OrderConfigDto> orderConfigs)
