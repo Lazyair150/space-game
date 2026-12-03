@@ -886,17 +886,27 @@ public sealed class Execution
 
     private ExecutionState Deliver()
     {
+        var executionId = _executionId ?? throw new InvalidOperationException("执行实例没有 id。");
         var delivered = _locked
-            .Where(jar => jar.ExecutionId == _executionId && _world.Order.Jars.Contains(jar))
+            .Where(jar => jar.ExecutionId == executionId && _world.Order.Jars.Contains(jar))
             .ToList();
 
-        _delivered = delivered.Count;
-        foreach (var jar in delivered)
+        if (delivered.Count != _order.TotalJars)
         {
-            _world.Order.RemoveJar(jar, _executionId);
-            _locked.Remove(jar);
-            jar.ExecutionId = null;
+            return Fail($"交付数量不完整：订单需要 {_order.TotalJars} 只，订单区中属于本执行的只有 {delivered.Count} 只。")
+                ? _state
+                : _state;
         }
+
+        if (!_world.Order.TryDeliverJars(delivered, executionId))
+        {
+            return Fail("交付批次复核失败：订单区中的 Jar 归属或位置已变化。")
+                ? _state
+                : _state;
+        }
+
+        _delivered = delivered.Count;
+        _locked.RemoveAll(jar => delivered.Contains(jar));
 
         CancelQueuedOperations();
         ReleaseLocked();
@@ -922,16 +932,25 @@ public sealed class Execution
         }
 
         TouchLockedZones();
+        ReleaseLiquidReservations();
         _locked.Clear();
         _map.Clear();
-        ReleaseLiquidReservations();
     }
 
     private void TouchLockedZones()
     {
+        var touched = new HashSet<Zone>();
         foreach (var jar in _locked)
         {
-            _world.Touch(_world.ZoneOf(jar));
+            if (_world.Resource.Jars.Contains(jar)) touched.Add(_world.Resource);
+            else if (_world.Main.Jars.Contains(jar)) touched.Add(_world.Main);
+            else if (_world.Secondary.Jars.Contains(jar)) touched.Add(_world.Secondary);
+            else if (_world.Order.Jars.Contains(jar)) touched.Add(_world.Order);
+        }
+
+        foreach (var zone in touched)
+        {
+            _world.Touch(zone);
         }
     }
 
