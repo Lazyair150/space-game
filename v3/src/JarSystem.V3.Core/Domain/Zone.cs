@@ -339,6 +339,40 @@ public sealed class Zone
         if (removed) Changed?.Invoke();
         return removed;
     }
+    /// <summary>批量交付：全部 Jar 归属验证通过后一次性移除并解除占用。</summary>
+    internal bool TryDeliverJars(IReadOnlyList<Jar> jars, int executionId)
+    {
+        ArgumentNullException.ThrowIfNull(jars);
+        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
+        if (jars.Count == 0) return true;
+
+        var unique = new HashSet<Jar>(ReferenceEqualityComparer.Instance);
+        foreach (var jar in jars)
+        {
+            if (jar is null ||
+                !unique.Add(jar) ||
+                jar.ExecutionId != executionId ||
+                !Jars.Contains(jar))
+            {
+                return false;
+            }
+        }
+
+        var removed = Workbench is not null
+            ? Workbench.RemoveJars(unique)
+            : _jars.RemoveAll(unique.Contains);
+        if (removed != jars.Count)
+            throw new InvalidOperationException("交付批次在预检后发生变化，无法完成一致提交。");
+
+        foreach (var jar in jars)
+        {
+            jar.ExecutionId = null;
+        }
+
+        Changed?.Invoke();
+        return true;
+    }
+
 
     internal bool TryAddLiquid(LiquidMark type, int count)
     {
