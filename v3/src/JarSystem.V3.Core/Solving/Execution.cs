@@ -280,12 +280,14 @@ public sealed class Execution
         }
 
         _state = ExecutionState.Operating;
-        var before = source.Type;
-        if (!zone.Workbench.TryApply(source, operation, out var error))
+        var executionId = _executionId ?? throw new InvalidOperationException("执行实例没有 id。");
+        var result = zone.TryApplyWorkbenchOperation(new WorkbenchQueueEntry(executionId, operation, source));
+        if (!result.Executed)
         {
-            return Fail(error ?? "工作台操作失败。");
+            return Fail(result.FailureReason ?? "工作台操作失败。");
         }
 
+        var before = result.Before!.Value;
         _operated.Add(source);
         Emit(new ExecutionEvent(
             ExecutionEventKind.OperationApplied,
@@ -529,7 +531,7 @@ public sealed class Execution
                 continue;
             }
 
-            if (!source.TryReserveLiquid(gate.LiquidType, amount))
+            if (!source.TryReserveLiquid(gate.LiquidType, amount, _executionId ?? throw new InvalidOperationException("执行实例没有 id。")))
             {
                 throw new InvalidOperationException(
                     $"执行需要预留 {amount} 份 {gate.LiquidType}（{source.Name}），可用量不足。");
@@ -550,7 +552,7 @@ public sealed class Execution
                 continue;
             }
 
-            if (!zone.TryReserveLiquid(zone.StoredLiquidType, amount))
+            if (!zone.TryReserveLiquid(zone.StoredLiquidType, amount, _executionId ?? throw new InvalidOperationException("执行实例没有 id。")))
             {
                 throw new InvalidOperationException(
                     $"执行需要预留 {amount} 份工作台存量液（{zone.Name}），可用量不足。");
@@ -571,7 +573,7 @@ public sealed class Execution
             }
 
             var release = Math.Min(count, reservation.Count);
-            zone.ReleaseLiquid(release);
+            zone.ReleaseLiquid(_executionId ?? throw new InvalidOperationException("执行实例没有 id。"), release);
             count -= release;
             if (reservation.Count == release)
             {
@@ -588,7 +590,7 @@ public sealed class Execution
     {
         foreach (var reservation in _liquidReservations)
         {
-            reservation.Zone.ReleaseLiquid(reservation.Count);
+            reservation.Zone.ReleaseLiquid(_executionId ?? throw new InvalidOperationException("执行实例没有 id。"), reservation.Count);
         }
 
         _liquidReservations.Clear();
@@ -703,7 +705,7 @@ public sealed class Execution
             liquidMoved++;
         }
 
-        if (liquidMoved > 0 && !target.TryReserveLiquid(gate.LiquidType, liquidMoved))
+        if (liquidMoved > 0 && !target.TryReserveLiquid(gate.LiquidType, liquidMoved, _executionId ?? throw new InvalidOperationException("执行实例没有 id。")))
         {
             EmitGate(gate, moves, liquidMoved, partial: true);
             return Fail($"闸门 {gate.From}→{gate.To} 到达后无法预留 {liquidMoved} 份 {gate.LiquidType}。");
@@ -785,7 +787,6 @@ public sealed class Execution
         }
 
         _operated.Add(_pendingSource!);
-        ReleaseLiquidReservation(pendingZone, _pendingOperation.LiquidCost);
         if (!_map.TryGetValue(_pendingOperation.Target, out var targets))
         {
             targets = new List<Jar>();
