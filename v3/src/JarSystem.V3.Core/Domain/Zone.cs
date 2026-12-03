@@ -19,7 +19,7 @@ public sealed class Zone
     private readonly int _jarCapacity;
     private readonly int _liquidCapacity;
     private readonly HashSet<LiquidMark> _acceptedLiquids;
-    private ReadOnlySet<LiquidMark> _acceptedLiquidsView = null!;
+    private readonly ReadOnlySet<LiquidMark> _acceptedLiquidsView;
 
     public Zone(
         string name,
