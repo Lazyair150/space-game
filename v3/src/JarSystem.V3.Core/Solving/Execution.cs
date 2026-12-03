@@ -893,16 +893,18 @@ public sealed class Execution
 
         if (delivered.Count != _order.TotalJars)
         {
-            return Fail($"交付数量不完整：订单需要 {_order.TotalJars} 只，订单区中属于本执行的只有 {delivered.Count} 只。")
-                ? _state
-                : _state;
+            {
+                Fail($"交付数量不完整：订单需要 {_order.TotalJars} 只，订单区中属于本执行的只有 {delivered.Count} 只。");
+                return _state;
+            }
         }
 
         if (!_world.Order.TryDeliverJars(delivered, executionId))
         {
-            return Fail("交付批次复核失败：订单区中的 Jar 归属或位置已变化。")
-                ? _state
-                : _state;
+            {
+                Fail("交付批次复核失败：订单区中的 Jar 归属或位置已变化。");
+                return _state;
+            }
         }
 
         _delivered = delivered.Count;
