@@ -8,6 +8,8 @@ public sealed class Workbench
 {
     internal Action? Changed;
 
+    internal Zone? OwnerZone { get; set; }
+
     private readonly List<Jar> _jars = [];
     private readonly List<ShapeId> _mainShapes;
     private readonly List<ShapeId> _extraShapes;
@@ -164,7 +166,14 @@ public sealed class Workbench
         return ops;
     }
 
-    internal bool TryApply(Jar jar, WorkbenchOperation operation, out string? error)
+    internal int RequiredLiquidFor(Jar jar, WorkbenchOperation operation) => operation.Kind switch
+    {
+        WorkbenchOperationKind.Fill => 1,
+        WorkbenchOperationKind.Reshape when jar.Type.IsEmpty => 1,
+        _ => 0,
+    };
+
+    internal bool TryApply(Jar jar, WorkbenchOperation operation, out string? error, bool notify = true)
     {
         ArgumentNullException.ThrowIfNull(jar);
 
@@ -179,14 +188,14 @@ public sealed class Workbench
             case WorkbenchOperationKind.Fill:
                 jar.Type = jar.Type with { Liquid = _storedLiquidType };
                 _storedLiquidCount--;
-                Changed?.Invoke();
+                if (notify) Changed?.Invoke();
                 error = null;
                 return true;
 
             case WorkbenchOperationKind.Drain:
                 jar.Type = jar.Type with { Liquid = LiquidMark.Empty };
                 _storedLiquidCount++;
-                Changed?.Invoke();
+                if (notify) Changed?.Invoke();
                 error = null;
                 return true;
 
@@ -203,7 +212,7 @@ public sealed class Workbench
                 }
 
                 jar.Type = new JarType(target, LiquidMark.Empty);
-                Changed?.Invoke();
+                if (notify) Changed?.Invoke();
                 error = null;
                 return true;
 
