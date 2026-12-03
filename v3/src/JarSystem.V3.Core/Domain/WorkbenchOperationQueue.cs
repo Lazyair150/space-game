@@ -92,16 +92,33 @@ public sealed class WorkbenchOperationQueue
             return rejected;
         }
 
-        var before = entry.Jar.Type;
-        if (!_workbench.TryApply(entry.Jar, entry.Operation, out var error))
+        WorkbenchHeadResult applied;
+        if (_workbench.OwnerZone is { } ownerZone)
         {
-            var rejected = WorkbenchHeadResult.Rejected(entry, error ?? "工作台操作失败。");
-            _results[(entry.ExecutionId, entry.Jar)] = rejected;
-            return rejected;
+            // 正式世界中的工作台必须经所属 Zone 提交：Jar、Total 与执行自己的
+            // Reserved 在同一个 Primitive Transition 中完成。
+            applied = ownerZone.TryApplyWorkbenchOperation(entry);
+            if (!applied.Executed)
+            {
+                _results[(entry.ExecutionId, entry.Jar)] = applied;
+                return applied;
+            }
+        }
+        else
+        {
+            // 独立 Workbench 单元测试/构造场景没有 World 预留账本。
+            var before = entry.Jar.Type;
+            if (!_workbench.TryApply(entry.Jar, entry.Operation, out var error))
+            {
+                var rejected = WorkbenchHeadResult.Rejected(entry, error ?? "工作台操作失败。");
+                _results[(entry.ExecutionId, entry.Jar)] = rejected;
+                return rejected;
+            }
+
+            applied = WorkbenchHeadResult.Applied(entry, before, entry.Jar.Type);
         }
 
         _entries.RemoveAt(0);
-        var applied = WorkbenchHeadResult.Applied(entry, before, entry.Jar.Type);
         _results[(entry.ExecutionId, entry.Jar)] = applied;
         return applied;
     }
