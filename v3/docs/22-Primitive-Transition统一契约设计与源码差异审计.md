@@ -1,9 +1,9 @@
 # 22 - Primitive Transition 统一契约设计与源码差异审计
 
-- 版本：v1.1（Stage 1–4 已实施）
+- 版本：v1.2（Stage 1–5 + Lock 提交边界收敛）
 - 日期：2026-12-04
-- 基线：`v3/event-model-contract`，审计起点 HEAD `17a8cbfc65b8c71d19c37107919cea8c01932715`
-- 状态：**Stage 1–4 已实施；Stage 5 核心契约测试与文档封版完成；159 tests / 0 warning**
+- 基线：`v3/event-model-contract`，当前 HEAD `2e82c2165b8e564e6ce52ea278db3aabe50a95ac`；审计起点为 `17a8cbf`
+- 状态：**Stage 1–5 已实施；E2-I 补齐 `Execution.Lock` 提交边界与 PT-02/19/20 契约测试；162 tests / 0 warning**
 - 范围：World / Zone / Workbench / WorkbenchOperationQueue / Execution / WorldScheduler / WorldMonitor
 - 关联：`14-事件模型规范.md`、`15-事件模型实现审计.md`、`16-世界状态权威与修改事务设计.md`、`17-领域事件与执行生命周期设计.md`、`19-事件观察与故障边界设计.md`、`20-V3事件模型实施与验收计划.md`、`21-事件模型事实基线与差异表.md`
 
@@ -11,7 +11,7 @@
 
 ## 0. 结论先行
 
-V3 已经完成了“外部命令进入 World”的第一轮收敛，但审计时（`17a8cbf`）**还没有把一次逻辑状态变化做成一个可命名、可验证、可计数的提交单元**。本轮已按本文 Stage 1–4 落地薄提交边界，审计时的结构如下，保留作差异对照。
+V3 已经完成了“外部命令进入 World”的第一轮收敛，但审计时（`17a8cbf`）**还没有把一次逻辑状态变化做成一个可命名、可验证、可计数的提交单元**。本轮已按本文 Stage 1–5 落地薄提交边界，并进一步把 `Execution.Lock` 的编号分配/资源锁定/预留收进同一提交范围；审计时的结构如下，保留作差异对照。
 
 审计时的实际结构是：
 
@@ -40,16 +40,16 @@ Execution / World 公共命令
 
 这样保持现有职责划分，同时让“一次逻辑变化 = 一次提交 = 每区一次通知”成为可测试的契约。
 
-### 0.1 实施结果（v1.1，2026-12-04）
+### 0.1 实施结果（v1.2，2026-12-04）
 
 - 新增 `Domain/WorldTransitionScope.cs`：`TransitionKind` 与薄 `WorldTransitionScope`（changed zones、Commit、提交后禁止 MarkChanged）。
 - `World` 新增 `RunTransition` 与固定顺序 `Publish`；`Seal` 走 transition；`ValidateForSeal` 增加零预留与队列结果缓存检查；`NextExecutionId` 收为 `internal`。
 - `Zone` 的 primitive 接受可选 `scope`，只 `MarkChanged` 不直接通知；`TryAddLiquid/RemoveLiquid` 修掉工作台分支双重通知。
-- `Execution.Lock/Abort/Deliver/GateTransfer` 各包在单个 transition 内；`Lock` 先预检 jar 再分配 id；`GateTransfer` 每区只发布一次。
+- `Execution.Lock/Abort/Deliver/GateTransfer` 各包在单个 transition 内；`Lock` 先预检 jar、操作关联与液体预留计划，再在 transition 内分配执行编号并登记到 scope；写入期异常在未提交 scope 内清理，不发布半提交状态。`GateTransfer` 每区只发布一次。
 - `WorkbenchOperationQueue.TryExecuteHead` 接受 scope；`WorldScheduler.Tick` 的泵队首包在 `QueueExecute` transition 中。
 - `WorldMonitor.TryStart` 已删除；Monitor 恢复只读，生产与测试都通过 Execution/Scheduler 启动。
-- 新增/调整测试：`WorldAuthorityTests` 的 Seal 孤儿预留、拒绝锁不推进 id、Lock/Gate 每区一次通知；`ExecutionStepTests` 改为验证“通知只见已提交状态”；`WorldMonitorTests` 改为测试侧显式编排。
-- 全量：**159 tests / 0 failed / 0 skipped**；Release Build 0 warning。
+- 新增/调整测试：`WorldAuthorityTests` 的 Seal 孤儿预留、拒绝锁不推进 id/版本、Lock/Gate 每区一次通知、Commit 后禁改、拒绝路径登记变更即程序错误、未取队列结果阻止 Seal；`ExecutionStepTests` 改为验证“通知只见已提交状态”；`WorldMonitorTests` 改为测试侧显式编排。
+- 全量：**162 tests / 0 failed / 0 skipped**；Release Build 0 warning。
 
 ---
 
@@ -66,10 +66,10 @@ Execution / World 公共命令
 ### 1.2 基线事实
 
 - Release Build：0 warning / 0 error。
-- 测试：159 Total / 0 Failed / 0 Skipped（xUnit v3 Exe）；审计起点为 155，Stage 1–4 新增 4 个行为测试。
+- 测试：162 Total / 0 Failed / 0 Skipped（xUnit v3 Exe）；审计起点为 155，Stage 1–4 新增 4 个行为测试，E2-I 新增 3 个契约测试（PT-02/19/20）。
 - 订单库 M21 已合入；本文不重复审计订单分类与模板校验。
 - `space/` 是独立 JavaScript 工程，不在本文范围。
-- 最新提交 `17a8cbf` 已通过 PR CI；本文不把“PR CI 绿”表述为 Push/PR 双工作流都通过。Stage 1–4 的源码变更当前为未提交工作树。
+- 当前 HEAD `2e82c216` 已通过 PR #1 CI（run `47175013054`）；本文不把“PR CI 绿”表述为 Push/PR 双工作流都通过。Stage 1–4 已包含在该提交中；E2-I 的源码与文档变更为当前未提交工作树。
 
 ---
 
@@ -175,9 +175,9 @@ WorkbenchQueue 为空
 2. 可选地，在 `WorldInvariants` 中增加“每个预留 ExecutionId 都能在传入的执行列表中找到”的检查；`Seal` 时执行列表为空，因此等价于零预留。
 3. 增加测试 `SealRejectsOrphanLiquidReservation`。
 
-### 3.2 P0：`NextExecutionId()` 是绕过命令边界的公开写入口
+### 3.2 P0（已修复）：`NextExecutionId()` 的分配位置
 
-证据：
+审计时证据：
 
 - `World.cs:426`：`public int NextExecutionId() => ++_executionCounter;`
 - 唯一生产调用点：`Execution.cs:457`。
@@ -195,6 +195,8 @@ WorkbenchQueue 为空
 2. 在 `Execution.Lock()` 的 `World.RunTransition` 内部调用，使分配与锁资源属于同一个提交单元。
 3. 若未来需要只读预览，另加 `PeekNextExecutionId()`，不修改状态。
 4. 现有测试没有直接调用它；`NextExecutionId` 只出现在 `docs/21` 的事实表，可同步更新。
+
+E2-I 结果：`NextExecutionId` 已收为 `internal`，并且不再在 `Lock` 开头调用。`Execution.Lock` 先完成 `PlanLockInitialJars`、`LinkOperationTargets`、`PlanLiquidReservations` 三项预检，再在 `World.RunTransition(ExecutionLock)` 内分配编号、登记到 `scope`、写 jar 锁、应用预留；写入阶段异常在未提交 scope 内清理，不发布。预检失败时编号不消耗、版本不递增。
 
 ### 3.3 P1：Primitive Transition 没有统一类型与阶段
 
@@ -725,19 +727,19 @@ Execution.StepGate()
 
 - 新增本文档。
 - 在 docs/15 增加“E2-H 设计审计”链接。
-- 审计轮保留 155 tests 基线；实施后本文档与 docs/21 的事实一致（159 tests）。
+- 审计轮保留 155 tests 基线；实施后本文档与 docs/21 的事实一致（162 tests）。
 
 ### Stage 1：安全边界小修（已完成）
 
 1. `ValidateForSeal` 增加 `ReservedLiquidCount != 0` 拒绝。
 2. `ValidateForSeal` 增加队列结果缓存检查（若无公开读取，至少加内部 `HasPendingResults`）。
-3. `NextExecutionId` 改 `internal AllocateExecutionId(TransitionScope)`；`Execution.Lock` 在 transition 内调用。
+3. `NextExecutionId` 改 `internal`；`Execution.Lock` 在 transition 内、全部预检后分配。
 4. `World.TryTransferJar` / `TryTransferLiquid` 返回更精确的拒绝原因（区分 NotOwner/Capacity/InvalidState）。
 5. 测试：`SealRejectsOrphanLiquidReservation`、`SealRejectsPendingQueueResult`、`TransferReportsNotOwner`、`TransferReportsCapacity`。
 
-实施结果：`ValidateForSeal` 已要求零预留并检查 `HasPendingResults`；`NextExecutionId` 已收为 `internal`，`Execution.Lock` 在预检后分配；测试新增 `SealRejectsWorldWithAnOrphanLiquidReservation`、`RejectedLockDoesNotAdvanceExecutionId`。`TryTransferJar/TryTransferLiquid` 的粗粒度拒绝原因仍未细分（保留差异）。
+实施结果：`ValidateForSeal` 已要求零预留并检查 `HasPendingResults`；`NextExecutionId` 已收为 `internal`，`Execution.Lock` 在预检后、transition 内分配；测试新增 `SealRejectsWorldWithAnOrphanLiquidReservation`、`RejectedLockDoesNotAdvanceExecutionId`、`SealRejectsUnconsumedQueueResultEvenWhenQueueIsEmpty`。`TryTransferJar/TryTransferLiquid` 的粗粒度拒绝原因仍未细分（保留差异）。
 
-验收：159 tests 全绿；无公开 API 破坏（`NextExecutionId` 仅 Core 使用）。
+验收：162 tests 全绿；无公开 API 破坏（`NextExecutionId` 仅 Core 使用）。
 
 ### Stage 2：引入 TransitionScope 与 World.RunTransition（已完成）
 
@@ -749,7 +751,7 @@ Execution.StepGate()
 
 实施结果：新增 `WorldTransitionScope`/`TransitionKind`/`RunTransition`/`Publish`；Zone primitive 接受可选 scope 并只 `MarkChanged`；单区 World 命令仍走 `Execute`（它们只写一个区，已满足“每区一次”），跨对象批量路径走 `RunTransition`。`World.Version` 在一次 Gate/Lock 中对同一区只递增一次。
 
-验收：159 tests 全绿；新增 transition 测试通过；`World.Version` 增量符合“每区一次”。
+验收：162 tests 全绿；新增 transition 测试通过；`World.Version` 增量符合“每区一次”。
 
 ### Stage 3：Execution 生命周期批量化（已完成）
 
@@ -759,9 +761,9 @@ Execution.StepGate()
 4. `GateTransfer`：逐件移动但只标记 zone → 一次 transition → EmitGate。
 5. 测试：Locked/Aborted/Delivered/GateOpened 各只产生一次/区通知；Partial 明细不变；拒绝零副作用。
 
-实施结果：`Lock/Abort/Deliver/GateTransfer` 已各自包在单个 transition；`Lock` 先 `PlanLockInitialJars` 预检再分配 id；`GateTransfer` 的 Partial 路径仍保留（已移动部分提交后转失败）。测试新增 `LockPublishesOneChangeForTheResourceZone`、`GatePublishesOneChangeForTheResourceZone`，`ExecutionStepTests` 的 Partial 注入测试改为“通知只见已提交状态”。
+实施结果：`Lock/Abort/Deliver/GateTransfer` 已各自包在单个 transition；`Lock` 先完成 jar、操作关联、液体预留三项预检，再在 transition 内分配 id 并应用写入；`GateTransfer` 的 Partial 路径仍保留（已移动部分提交后转失败）。测试新增 `LockPublishesOneChangeForTheResourceZone`、`GatePublishesOneChangeForTheResourceZone`，`ExecutionStepTests` 的 Partial 注入测试改为“通知只见已提交状态”。
 
-验收：159 tests 全绿；新增通知计数测试；`World.Version` 增量稳定。
+验收：162 tests 全绿；新增通知计数测试；`World.Version` 增量稳定。
 
 ### Stage 4：Scheduler/Queue/Monitor 收口（已完成）
 
@@ -776,16 +778,38 @@ Execution.StepGate()
 
 ### Stage 5：核心契约测试与文档封版（已完成）
 
-1. 在 `WorldAuthorityTests` 中补契约断言：拒绝零通知、一次提交/区、观察者重入、异常隔离、Seal 边界、NextExecutionId 不可公开调用（编译期）。
+1. 在 `WorldAuthorityTests` 中补契约断言：拒绝零通知、一次提交/区、观察者重入、异常隔离、Seal 边界、NextExecutionId 仅在 transition 内分配。
 2. 更新 docs/14/15/16/17/19/20/21：
    - 统一 Atomic Step / Primitive Transition 术语；
-   - 标记 E2-H 实施状态；
+   - 标记 E2-H/E2-I 实施状态；
    - 记录未实施项（TransitionCount/WorldSequence/全局日志）。
 3. 最终验证：Release 0 warning、全量 tests、Web 冒烟、`git diff --check`。
 
-实施结果：契约断言没有另建文件，集中在 `WorldAuthorityTests`（Seal 孤儿预留、拒绝锁不推进 id、Lock/Gate 每区一次通知、观察者重入、计数）；文档同步到 14/15/20/21/00/03/README。保留差异：`World` 单区命令仍走 `Execute` 而非 `RunTransition`、拒绝原因细分未做、Partial 只保留防御性代码路径。
+实施结果：契约断言集中在 `WorldAuthorityTests`（Seal 孤儿预留、拒绝锁不推进 id/版本、Lock/Gate 每区一次通知、观察者重入、计数、PT-02 未取队列结果、PT-19 Commit 后禁改、PT-20 拒绝路径已登记变更即程序错误）；文档同步到 14/15/20/21/00/03/README。保留差异：`World` 单区命令仍走 `Execute` 而非 `RunTransition`、拒绝原因细分未做、Partial 只保留防御性代码路径。
 
 验收：所有阶段证据可追溯；不再有“CI 试错代替设计”的记录。
+
+### 7.6 E2-I：Lock 提交边界收敛（2026-12-04）
+
+基线问题（对应 §3.2 与用户复核）：
+
+- `Execution.Lock` 在进入 `RunTransition` 之前就调用 `NextExecutionId()`，失败锁会消耗编号；
+- `LinkOperationTargets()` 在 `ApplyLockedJars()` 之后才执行，异常时已写 jar 锁；
+- `ReservePlanLiquid()` 在循环中边计算边写入，失败路径依赖 scope 外的 `ReleaseLocked()` 补偿，可能产生额外区版本/通知。
+
+本批修改：
+
+1. `Execution.Lock` 的顺序改为 `PlanLockInitialJars()` → `LinkOperationTargets()` → `PlanLiquidReservations()` → `RunTransition(ExecutionLock)`。
+2. `PlanLiquidReservations()` 只读计算每个区/类型的预留份额，验证类型与可用量；不写 Zone、不分配编号。
+3. 编号在 transition body 内、首次写入前分配；`WorldTransitionScope.AssignExecutionId(id)` 把它登记到本次提交。
+4. `ApplyLockedJars(scope)` 写 jar 锁并 `MarkLockedZones(scope)`；`ApplyPlannedReservations(scope)` 应用预检过的份额。
+5. 写入阶段异常在 body 内 `ReleaseLocked(scope)` 清理，`RunTransition` 不 Commit/Publish；外部看不到半提交。
+6. 预检失败不消耗编号、不递增 `World.Version`、不通知；`RejectedLockDoesNotAdvanceExecutionId` 同时断言版本不变。
+7. PT-02/19/20 补独立测试：未取队列结果阻止 Seal；Commit 后 `MarkChanged` 抛；拒绝路径已 `MarkChanged` 触发零副作用程序错误。
+
+保留边界：`WorldTransitionScope` 仍不是回滚机制；它依赖“可失败条件在写入前预检”的调用契约。`GateTransfer` 的 Partial 路径仍允许已移动部分提交，异常风险由“逐件转移 + 失败转失败路线”约束，后续如需更强保证应另立设计。
+
+验收：Release Build 0 warning；162 tests / 0 failed；`docs/21` 与本节同步。
 
 ---
 

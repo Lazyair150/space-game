@@ -75,6 +75,7 @@ public sealed class Execution
     private readonly ReadOnlyCollection<Jar> _lockedView;
     private readonly Dictionary<ModelJar, List<Jar>> _map;
     private readonly HashSet<Jar> _operated;
+    private readonly List<(Zone Zone, LiquidMark Type, int Count)> _plannedReservations = [];
     // 预留数量只由 Zone 按 ExecutionId 记账；Execution 不复制数量，避免双账本漂移。
     private readonly IReadOnlyList<ModelStage> _stages;
     private int _stageIndex;
@@ -467,21 +468,37 @@ public sealed class Execution
 
     private void Lock()
     {
-        // 先只选择要锁定的真实 jar，不写 ExecutionId；预检失败时编号不推进、状态不改变。
+        // 所有可能失败的选择与预检都在写入世界之前完成：失败时不消耗执行编号，
+        // 也不产生任何区版本变化或通知。
         PlanLockInitialJars();
-        _executionId = _world.NextExecutionId();
+        LinkOperationTargets();
+        PlanLiquidReservations();
 
         try
         {
             var result = _world.RunTransition(
                 TransitionKind.ExecutionLock,
-                _executionId,
+                executionId: null,
                 scope =>
                 {
-                    ApplyLockedJars(scope);
-                    LinkOperationTargets();
-                    ReservePlanLiquid(scope);
-                    return WorldCommandResult.Success();
+                    try
+                    {
+                        // 编号在预检之后、首次写入之前分配，并纳入同一提交范围。
+                        var executionId = _world.NextExecutionId();
+                        _executionId = executionId;
+                        scope.AssignExecutionId(executionId);
+                        ApplyLockedJars(scope);
+                        ApplyPlannedReservations(scope);
+                        return WorldCommandResult.Success();
+                    }
+                    catch
+                    {
+                        // 写入阶段若发生程序异常，在未提交的 scope 内恢复已写状态；
+                        // RunTransition 不会发布任何变更，外部观察不到半提交。
+                        ReleaseLocked(scope);
+                        _executionId = null;
+                        throw;
+                    }
                 });
 
             if (!result.Accepted)
@@ -496,6 +513,7 @@ public sealed class Execution
             throw;
         }
 
+        _plannedReservations.Clear();
         var lockedTypes = string.Join("、", _locked.Select(jar => jar.Type.ToString()));
         _state = ExecutionState.Locked;
         Emit(new ExecutionEvent(
@@ -595,8 +613,20 @@ public sealed class Execution
         }
     }
 
-    private void ReservePlanLiquid(WorldTransitionScope scope)
+    /// <summary>
+    /// 只读预检：按提交时的同一顺序计算每个区需要预留的液体份额，并验证类型
+    /// 与可用量。此时不写世界、不分配执行编号；任何失败都发生在首次写入之前。
+    /// </summary>
+    private void PlanLiquidReservations()
     {
+        _plannedReservations.Clear();
+        var remaining = new Dictionary<Zone, int>(ReferenceEqualityComparer.Instance);
+
+        int Available(Zone zone) =>
+            remaining.TryGetValue(zone, out var value) ? value : zone.AvailableLiquidCount;
+
+        void Take(Zone zone, int amount) => remaining[zone] = Available(zone) - amount;
+
         // 预留所有闸门在源区已经可用的散装液；后续闸门依赖前面闸门搬来的液体，
         // 在 GateTransfer 成功到达目的区后再补预留（预留跟随液体跨区）。
         foreach (var gate in _plan.Actions
@@ -604,22 +634,21 @@ public sealed class Execution
                      .Where(gate => gate.LiquidCount > 0))
         {
             var source = ZoneByIndex(_model.Route[gate.GateIndex].FromZone);
-            var amount = Math.Min(gate.LiquidCount, source.AvailableLiquidCount);
+            var amount = Math.Min(gate.LiquidCount, Available(source));
             if (amount <= 0)
             {
                 continue;
             }
 
-            if (!source.TryReserveLiquid(
-                    gate.LiquidType,
-                    amount,
-                    _executionId ?? throw new InvalidOperationException("执行实例没有 id。"),
-                    scope))
+            if (source.StoredLiquidType != gate.LiquidType)
             {
                 throw new InvalidOperationException(
-                    $"执行需要预留 {amount} 份 {gate.LiquidType}（{source.Name}），可用量不足。");
+                    $"执行需要预留 {amount} 份 {gate.LiquidType}（{source.Name}），" +
+                    $"该区存量液类型为 {source.StoredLiquidType}。");
             }
 
+            _plannedReservations.Add((source, gate.LiquidType, amount));
+            Take(source, amount);
         }
 
         foreach (var group in _plan.Actions
@@ -628,22 +657,34 @@ public sealed class Execution
                      .GroupBy(operation => operation.Zone))
         {
             var zone = ZoneByIndex(group.Key);
-            var amount = Math.Min(group.Sum(operation => operation.LiquidCost), zone.AvailableLiquidCount);
+            var amount = Math.Min(group.Sum(operation => operation.LiquidCost), Available(zone));
             if (amount <= 0)
             {
                 continue;
             }
 
-            if (!zone.TryReserveLiquid(
-                    zone.StoredLiquidType,
-                    amount,
-                    _executionId ?? throw new InvalidOperationException("执行实例没有 id。"),
-                    scope))
+            if (zone.StoredLiquidType == LiquidMark.Empty)
             {
                 throw new InvalidOperationException(
-                    $"执行需要预留 {amount} 份工作台存量液（{zone.Name}），可用量不足。");
+                    $"执行需要预留 {amount} 份工作台存量液（{zone.Name}），但该区没有存量液。");
             }
 
+            _plannedReservations.Add((zone, zone.StoredLiquidType, amount));
+            Take(zone, amount);
+        }
+    }
+
+    /// <summary>把预检过的预留计划写入 Zone 账本；只登记 changed，不发布通知。</summary>
+    private void ApplyPlannedReservations(WorldTransitionScope scope)
+    {
+        var executionId = _executionId ?? throw new InvalidOperationException("执行实例没有 id。");
+        foreach (var (zone, type, count) in _plannedReservations)
+        {
+            if (!zone.TryReserveLiquid(type, count, executionId, scope))
+            {
+                throw new InvalidOperationException(
+                    $"执行需要预留 {count} 份 {type}（{zone.Name}），可用量不足。");
+            }
         }
     }
 

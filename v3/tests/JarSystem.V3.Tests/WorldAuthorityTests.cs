@@ -83,9 +83,11 @@ public sealed class WorldAuthorityTests
     {
         var world = CreateWorld();
         world.Resource.AddJar(TestData.Jar("圆"));
+        var versionBefore = world.Version;
 
         Assert.Throws<InvalidOperationException>(
             () => Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 2))));
+        Assert.Equal(versionBefore, world.Version);
 
         var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
 
@@ -187,5 +189,57 @@ public sealed class WorldAuthorityTests
         Assert.True(execution.StepCount > 0);
         Assert.Equal(execution.Events.Count, execution.EventCount);
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Delivered);
+    }
+
+    [Fact]
+    public void CommittedTransitionScopeRejectsFurtherChanges()
+    {
+        var world = CreateWorld();
+        var scope = new WorldTransitionScope(TransitionKind.Seal, executionId: null);
+        scope.MarkChanged(world.Main);
+        scope.Commit();
+
+        var error = Assert.Throws<InvalidOperationException>(() => scope.MarkChanged(world.Secondary));
+        Assert.Contains("提交后", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RejectedTransitionWithRegisteredChangeIsAProgramError()
+    {
+        var world = CreateWorld();
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            world.RunTransition(TransitionKind.Seal, executionId: null, scope =>
+            {
+                scope.MarkChanged(world.Main);
+                return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "拒绝");
+            }));
+
+        Assert.Contains("零副作用", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SealRejectsUnconsumedQueueResultEvenWhenQueueIsEmpty()
+    {
+        var world = CreateWorld();
+        var jar = TestData.Jar("圆");
+        jar.ExecutionId = 7;
+        world.Main.AddJar(jar);
+
+        var queue = world.Main.Workbench!.OperationQueue;
+        queue.Enqueue(7, WorkbenchOperation.Fill(), jar);
+        var applied = queue.TryExecuteHead();
+        Assert.True(applied.Executed);
+        Assert.Empty(queue.Entries);
+        Assert.True(queue.HasPendingResults);
+
+        // 队列项已执行完，但结果还没被所属执行取走；此时封存仍应拒绝。
+        jar.ExecutionId = null;
+
+        var result = world.Seal();
+
+        Assert.False(result);
+        Assert.Equal(WorldCommandRejection.InvariantViolation, result.Rejection);
+        Assert.Contains("结果缓存", result.Message, StringComparison.Ordinal);
     }
 }

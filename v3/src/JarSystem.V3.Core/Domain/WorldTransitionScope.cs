@@ -32,19 +32,30 @@ internal sealed class WorldTransitionScope
 {
     private readonly HashSet<Zone> _changed = new(ReferenceEqualityComparer.Instance);
 
+    private int? _executionId;
+
     public WorldTransitionScope(TransitionKind kind, int? executionId)
     {
         Kind = kind;
-        ExecutionId = executionId;
+        _executionId = executionId;
     }
 
     public TransitionKind Kind { get; }
 
-    public int? ExecutionId { get; }
+    public int? ExecutionId => _executionId;
 
     public bool IsCommitted { get; private set; }
 
     public IReadOnlyCollection<Zone> ChangedZones => _changed;
+
+    /// <summary>在提交前登记本次转移分配到的执行编号；编号只能登记一次。</summary>
+    public void AssignExecutionId(int executionId)
+    {
+        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
+        if (IsCommitted) throw new InvalidOperationException("转移提交后不能再登记执行编号。");
+        if (_executionId is not null) throw new InvalidOperationException("本次转移已经登记过执行编号。");
+        _executionId = executionId;
+    }
 
     public void MarkChanged(Zone zone)
     {
