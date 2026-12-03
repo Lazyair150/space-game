@@ -190,15 +190,15 @@ public sealed class WorldMutationBoundaryTests
             toIsWorkbench: true);
         Assert.False(boundary.AcceptedLiquids is HashSet<LiquidMark>);
 
-        var monitor = new Monitor(world, new[] { order });
+        var monitor = new JarSystem.V3.Core.Solving.Monitor(world, new[] { order });
         Assert.Throws<NotSupportedException>(
-            () => ((IList<OrderDemand>)monitor.Orders).Clear());
+            (Action)(() => ((IList<OrderDemand>)monitor.Orders).Clear()));
         Assert.Throws<NotSupportedException>(
-            () => ((IList<OrderReadout>)monitor.Readouts).Clear());
+            (Action)(() => ((IList<OrderReadout>)monitor.Readouts).Clear()));
         Assert.Throws<NotSupportedException>(
-            () => ((IList<string>)monitor.Readouts[0].Missing).Clear());
+            (Action)(() => ((IList<string>)monitor.Readouts[0].Missing).Clear()));
         Assert.Throws<NotSupportedException>(
-            () => ((IList<string>)monitor.Readouts[0].Sources).Clear());
+            (Action)(() => ((IList<string>)monitor.Readouts[0].Sources).Clear()));
     }
 
     [Fact]
