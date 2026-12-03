@@ -130,7 +130,7 @@ public sealed class WorkbenchQueueTests
     [Fact]
     public void WorldQueueCannotConsumeAnotherExecutionsReservation()
     {
-        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
         var jar = TestData.Jar("圆");
         jar.ExecutionId = 7;
         world.Main.AddJar(jar);
