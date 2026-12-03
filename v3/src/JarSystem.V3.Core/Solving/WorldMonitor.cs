@@ -22,7 +22,7 @@ public sealed class WorldMonitor
         _monitor = new Monitor(world, orders);
     }
 
-    public Monitor Monitor => _monitor;
+    internal Monitor Monitor => _monitor;
 
     public IReadOnlyList<OrderDemand> Orders => _monitor.Orders;
 
