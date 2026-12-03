@@ -28,8 +28,8 @@ public sealed class GameSession
     public GameSession(PresetStore presets)
     {
         _presets = presets;
-        _baselineConfig = Demo.DefaultWorld;
-        _orderConfigs = Demo.DefaultOrders;
+        _baselineConfig = ScenarioBuilder.Clone(Demo.DefaultWorld);
+        _orderConfigs = ScenarioBuilder.CloneOrders(Demo.DefaultOrders);
         Reset();
     }
 
@@ -66,8 +66,9 @@ public sealed class GameSession
     {
         lock (_sync)
         {
-            var (world, orders) = ScenarioBuilder.Build(config, _orderConfigs);
-            _baselineConfig = config;
+            var baseline = ScenarioBuilder.Clone(config);
+            var (world, orders) = ScenarioBuilder.Build(baseline, _orderConfigs);
+            _baselineConfig = baseline;
             _world = world;
             _orders = orders;
             _monitor = new WorldMonitor(_world, _orders);
@@ -90,9 +91,10 @@ public sealed class GameSession
         {
             var preset = SandboxCatalog.Scenarios.FirstOrDefault(s => s.Id == id)
                 ?? throw new ArgumentException($"未知场景：{id}");
-            var (world, orders) = ScenarioBuilder.Build(preset.World, preset.Orders);
-            _baselineConfig = preset.World;
-            _orderConfigs = preset.Orders.ToList();
+            var scenario = ScenarioBuilder.Clone(preset);
+            var (world, orders) = ScenarioBuilder.Build(scenario.World, scenario.Orders);
+            _baselineConfig = scenario.World;
+            _orderConfigs = scenario.Orders;
             _world = world;
             _orders = orders;
             _monitor = new WorldMonitor(_world, _orders);
@@ -114,9 +116,10 @@ public sealed class GameSession
         lock (_sync)
         {
             // 先校验，再落列表；避免坏订单进入场景。
-            _ = ScenarioBuilder.ToOrder(config);
+            var orderConfig = ScenarioBuilder.Clone(config);
+            _ = ScenarioBuilder.ToOrder(orderConfig);
             var configs = _orderConfigs.ToList();
-            configs.Add(config);
+            configs.Add(orderConfig);
             _orderConfigs = configs;
             RebuildOrders();
             return State();
@@ -265,8 +268,8 @@ public sealed class GameSession
 
             var scenario = new ScenarioDto(
                 name.Trim(),
-                ScenarioBuilder.Capture(_world),
-                _orderConfigs.ToList());
+                ScenarioBuilder.Clone(ScenarioBuilder.Capture(_world)),
+                ScenarioBuilder.CloneOrders(_orderConfigs));
             _presets.Save(name, scenario);
             return State();
         }
@@ -276,9 +279,9 @@ public sealed class GameSession
     {
         lock (_sync)
         {
-            var scenario = _presets.Load(name);
+            var scenario = ScenarioBuilder.Clone(_presets.Load(name));
             _baselineConfig = scenario.World;
-            _orderConfigs = scenario.Orders.ToList();
+            _orderConfigs = scenario.Orders;
             Reset();
             return State();
         }
