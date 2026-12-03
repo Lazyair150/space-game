@@ -1,14 +1,18 @@
 namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
-/// 世界机制：资源区、主工作台区、从工作台区、订单区。它只搭结构、持有区/资源；
-/// 不持有求解器/执行器/监视器，不硬编码求解/执行/监视。见 09-求解器与执行器。
+/// 世界机制：资源区、主工作台区、从工作台区、订单区。
+/// 它是运行期状态的唯一公开命令入口：外部调用方只能通过本类修改区/工作台，
+/// 拒绝以结构化结果返回，回调期间的写命令会被识别为重入。
 /// 区之间没有阀门对象：路线只是订单领域使用的区序列，转移由区自己完成。
 /// </summary>
 public sealed class World
 {
     private int _executionCounter;
     private int _changeCounter;
+    private int _commandDepth;
+    private int _observerDepth;
+    private bool _sealed;
     private readonly Dictionary<Zone, int> _zoneVersions = [];
     private readonly Zone[] _routeA;
     private readonly Zone[] _routeB;
@@ -44,72 +48,323 @@ public sealed class World
 
     public Zone Order { get; }
 
+    /// <summary>世界是否已经完成装配并封存；封存后只能走运行期命令。</summary>
+    public bool IsSealed => _sealed;
+
+    /// <summary>最近一次世界命令的结果；只用于诊断，不参与状态判断。</summary>
+    public WorldCommandResult LastCommand { get; private set; }
+
+    /// <summary>
+    /// 封存世界：装配阶段结束，之后不再允许 Bootstrap 写入口。
+    /// 封存前验证容量、液体、预留、jar 唯一归属、执行锁与工作台队列均为空。
+    /// </summary>
+    public WorldCommandResult Seal() => Execute(() =>
+    {
+        if (_sealed)
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "世界已经封存。");
+        }
+
+        var problems = ValidateForSeal();
+        if (problems.Count > 0)
+        {
+            return WorldCommandResult.Reject(
+                WorldCommandRejection.InvariantViolation,
+                string.Join("；", problems));
+        }
+
+        _sealed = true;
+        return WorldCommandResult.Success();
+    });
+
+    /// <summary>只有装配阶段可以使用的添加 jar 入口；封存后明确拒绝。</summary>
+    public WorldCommandResult BootstrapAddJar(Zone zone, Jar jar)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(jar);
+        return Execute(() => AddJar(zone, jar, bootstrap: true));
+    }
+
+    /// <summary>只有装配阶段可以使用的添加液体入口；封存后明确拒绝。</summary>
+    public WorldCommandResult BootstrapAddLiquid(Zone zone, LiquidMark type, int count)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        return Execute(() => AddLiquid(zone, type, count, bootstrap: true));
+    }
+
     /// <summary>
     /// 运行时状态命令入口。外部调用方不得直接修改 Zone/Workbench 的内部集合。
     /// 初始化场景与运行时操作共用此边界，以确保初始状态同样满足世界不变量。
     /// </summary>
-    public bool TryAddJar(Zone zone, Jar jar)
+    public WorldCommandResult TryAddJar(Zone zone, Jar jar)
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(jar);
-        if (!Owns(zone) || jar.ExecutionId is not null ||
-            new[] { Resource, Main, Secondary, Order }.Any(candidate => candidate.Jars.Contains(jar)) ||
-            !zone.CanAcceptJar(jar))
+        return Execute(() => AddJar(zone, jar, bootstrap: false));
+    }
+
+    public WorldCommandResult TryRemoveJar(Zone zone, Jar jar)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(jar);
+        return Execute(() =>
         {
-            return false;
+            if (!Owns(zone))
+            {
+                return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "目标区不属于该世界。");
+            }
+
+            if (jar.ExecutionId is not null)
+            {
+                return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "运行中的 jar 不能直接移除。");
+            }
+
+            return zone.RemoveJar(jar)
+                ? WorldCommandResult.Success()
+                : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "jar 不在目标区。");
+        });
+    }
+
+    public WorldCommandResult TryAddLiquid(Zone zone, LiquidMark type, int count)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        return Execute(() => AddLiquid(zone, type, count, bootstrap: false));
+    }
+
+    public WorldCommandResult TryRemoveLiquid(Zone zone, int count)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        return Execute(() =>
+        {
+            if (!Owns(zone))
+            {
+                return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "目标区不属于该世界。");
+            }
+
+            if (count <= 0)
+            {
+                return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "移除数量必须为正。");
+            }
+
+            if (count > zone.AvailableLiquidCount)
+            {
+                return WorldCommandResult.Reject(WorldCommandRejection.Capacity, "只能移除未被预留的液体。");
+            }
+
+            return zone.RemoveLiquid(count) == count
+                ? WorldCommandResult.Success()
+                : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体移除失败。");
+        });
+    }
+
+    public WorldCommandResult TryTransferJar(Zone source, Zone target, Jar jar)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(jar);
+        return Execute(() =>
+        {
+            if (!Owns(source) || !Owns(target))
+            {
+                return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "转移涉及不属于该世界的区。");
+            }
+
+            if (jar.ExecutionId is not null)
+            {
+                return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "运行中的 jar 不能通过外部命令转移。");
+            }
+
+            return source.TryTransferJarTo(target, jar)
+                ? WorldCommandResult.Success()
+                : WorldCommandResult.Reject(WorldCommandRejection.Capacity, "源区没有该 jar，或目标区容量不足。");
+        });
+    }
+
+    public WorldCommandResult TryTransferLiquid(Zone source, Zone target, LiquidMark type)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        return Execute(() =>
+        {
+            if (!Owns(source) || !Owns(target))
+            {
+                return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "转移涉及不属于该世界的区。");
+            }
+
+            return source.TryTransferLiquidTo(target, type)
+                ? WorldCommandResult.Success()
+                : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体转移失败。");
+        });
+    }
+
+    /// <summary>执行发布事件时进入观察者上下文；此期间的世界写命令会被拒绝。</summary>
+    internal void EnterObserver() => _observerDepth++;
+
+    internal void ExitObserver()
+    {
+        if (_observerDepth > 0)
+        {
+            _observerDepth--;
+        }
+    }
+
+    private WorldCommandResult AddJar(Zone zone, Jar jar, bool bootstrap)
+    {
+        if (bootstrap && _sealed)
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.WorldSealed, "世界已封存，装配入口不再可用。");
+        }
+
+        if (!Owns(zone))
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "目标区不属于该世界。");
+        }
+
+        if (jar.ExecutionId is not null)
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "运行中的 jar 不能重新放入世界。");
+        }
+
+        if (AnyZoneContains(jar))
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "jar 已经属于某个区。");
+        }
+
+        if (!zone.CanAcceptJar(jar))
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.Capacity, "目标区不接受该 jar（容量或形状约束）。");
         }
 
         zone.AddJar(jar);
-        return true;
+        return WorldCommandResult.Success();
     }
 
-    public bool TryRemoveJar(Zone zone, Jar jar)
+    private WorldCommandResult AddLiquid(Zone zone, LiquidMark type, int count, bool bootstrap)
     {
-        ArgumentNullException.ThrowIfNull(zone);
-        ArgumentNullException.ThrowIfNull(jar);
-        return Owns(zone) && jar.ExecutionId is null && zone.RemoveJar(jar);
-    }
-
-    public bool TryAddLiquid(Zone zone, LiquidMark type, int count)
-    {
-        ArgumentNullException.ThrowIfNull(zone);
-        if (!Owns(zone) || count <= 0 || type == LiquidMark.Empty ||
-            !zone.AcceptedLiquids.Contains(type) ||
-            count > zone.LiquidCapacity - zone.StoredLiquidCount ||
-            !zone.CanAcceptLiquid(type))
+        if (bootstrap && _sealed)
         {
-            return false;
+            return WorldCommandResult.Reject(WorldCommandRejection.WorldSealed, "世界已封存，装配入口不再可用。");
         }
 
-        return zone.TryAddLiquid(type, count);
-    }
-
-    public bool TryRemoveLiquid(Zone zone, int count)
-    {
-        ArgumentNullException.ThrowIfNull(zone);
-        if (!Owns(zone) || count <= 0 || count > zone.AvailableLiquidCount)
+        if (!Owns(zone))
         {
-            return false;
+            return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "目标区不属于该世界。");
         }
 
-        return zone.RemoveLiquid(count) == count;
+        if (count <= 0)
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "添加数量必须为正。");
+        }
+
+        if (type == LiquidMark.Empty)
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "不能添加空液性。");
+        }
+
+        if (!zone.AcceptedLiquids.Contains(type))
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "目标区不接受该液性。");
+        }
+
+        if (count > zone.LiquidCapacity - zone.StoredLiquidCount || !zone.CanAcceptLiquid(type))
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.Capacity, "目标区液体容量不足。");
+        }
+
+        return zone.TryAddLiquid(type, count)
+            ? WorldCommandResult.Success()
+            : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体添加失败。");
     }
 
-    public bool TryTransferJar(Zone source, Zone target, Jar jar)
+    private WorldCommandResult Execute(Func<WorldCommandResult> command)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(target);
-        ArgumentNullException.ThrowIfNull(jar);
-        return Owns(source) && Owns(target) && jar.ExecutionId is null &&
-            source.TryTransferJarTo(target, jar);
+        if (_observerDepth > 0)
+        {
+            return Record(WorldCommandResult.Reject(
+                WorldCommandRejection.ReentrantMutation,
+                "观察回调中不能重入世界写命令。"));
+        }
+
+        if (_commandDepth > 0)
+        {
+            return Record(WorldCommandResult.Reject(
+                WorldCommandRejection.ReentrantMutation,
+                "世界写命令不能重入。"));
+        }
+
+        _commandDepth++;
+        try
+        {
+            return Record(command());
+        }
+        finally
+        {
+            _commandDepth--;
+        }
     }
 
-    public bool TryTransferLiquid(Zone source, Zone target, LiquidMark type)
+    private WorldCommandResult Record(WorldCommandResult result)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(target);
-        return Owns(source) && Owns(target) && source.TryTransferLiquidTo(target, type);
+        LastCommand = result;
+        return result;
     }
+
+    private List<string> ValidateForSeal()
+    {
+        var problems = new List<string>();
+        var zones = new[] { Resource, Main, Secondary, Order };
+        var seen = new HashSet<Jar>();
+
+        foreach (var zone in zones)
+        {
+            if (zone.Jars.Count > zone.JarCapacity)
+            {
+                problems.Add($"{zone.Name} 的 jar 数量超过容量。");
+            }
+
+            if (zone.StoredLiquidCount < 0 || zone.StoredLiquidCount > zone.LiquidCapacity)
+            {
+                problems.Add($"{zone.Name} 的液体存量越界。");
+            }
+
+            if (zone.ReservedLiquidCount < 0 || zone.ReservedLiquidCount > zone.StoredLiquidCount)
+            {
+                problems.Add($"{zone.Name} 的液体预留越界。");
+            }
+
+            if (zone.StoredLiquidCount > 0 && !zone.AcceptedLiquids.Contains(zone.StoredLiquidType))
+            {
+                problems.Add($"{zone.Name} 的存量液性不在接受集合内。");
+            }
+
+            foreach (var jar in zone.Jars)
+            {
+                if (!seen.Add(jar))
+                {
+                    problems.Add($"jar {jar.Type} 同时属于多个区。");
+                }
+
+                if (jar.ExecutionId is not null)
+                {
+                    problems.Add($"jar {jar.Type} 仍被运行中的执行占用。");
+                }
+            }
+        }
+
+        foreach (var zone in zones)
+        {
+            if (zone.Workbench is { OperationQueue.Count: > 0 } workbench)
+            {
+                problems.Add($"{zone.Name} 的工作台 {workbench.OperationQueue.Count} 个队列项尚未清空。");
+            }
+        }
+
+        return problems;
+    }
+
+    private bool AnyZoneContains(Jar jar) =>
+        Resource.Jars.Contains(jar) || Main.Jars.Contains(jar) ||
+        Secondary.Jars.Contains(jar) || Order.Jars.Contains(jar);
 
     private bool Owns(Zone zone) =>
         ReferenceEquals(zone, Resource) || ReferenceEquals(zone, Main) ||

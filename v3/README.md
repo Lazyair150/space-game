@@ -14,6 +14,20 @@
 - [世界基底](docs/06-世界基底.md)：状态、事件、时间、外部世界、位置、液体、事件记录。
 - [订单接踵执行](docs/07-订单接踵执行.md)：工作台占用、FIFO 队列、失败路线、执行实例状态机。
 - [区域转移接口](docs/08-区域转移接口.md)：区自己接收/传递，一次一件；订单“闸门”是路径上多次单件转移的一个事件。
+- [求解器与执行器](docs/09-求解器与执行器.md)：求解器=纯关系、执行器=过程、事件=调用组合。
+- [阶段监视器](docs/10-阶段监视器.md)：每步动作前的最小资源要求；检测而非预留。
+- [概念原型](docs/11-概念原型.md)：与 Petri 网/规划/运行时验证/MES 的对照。
+- [原型本地化](docs/12-原型本地化.md)：原型能改什么、不能改什么。
+- [设计回顾](docs/13-设计回顾.md)：初期设计到当前实现的落地/替代/抛弃对照。
+- [订单库](docs/14-订单库.md)：订单模板模型、三分法/形状归属/八条入库校验与六张示例；M21 实现映射。
+- [事件模型规范](docs/14-事件模型规范.md)：规范词汇、基本转移/领域事件、原子性、Cost/Step/调度轮次、不变量。
+- [事件模型实现审计](docs/15-事件模型实现审计.md)：对照代码与测试的 E1/E2 审计、缺口与修复记录。
+- [世界状态权威与修改事务设计](docs/16-世界状态权威与修改事务设计.md)：World 命令入口、Primitive Transition、Seal 与重入。
+- [领域事件与执行生命周期设计](docs/17-领域事件与执行生命周期设计.md)：三层语义、计数、生命周期与终态清理。
+- [世界调度与外部变更设计](docs/18-世界调度与外部变更设计.md)：调度只协调、阻塞诊断、确定性 Trace。
+- [事件观察与故障边界设计](docs/19-事件观察与故障边界设计.md)：局部事件记录、DTO 深复制、观察者隔离。
+- [V3事件模型实施与验收计划](docs/20-V3事件模型实施与验收计划.md)：Phase A–G 的顺序、证据与验收口径。
+- [事件模型事实基线与差异表](docs/21-事件模型事实基线与差异表.md)：Phase A 状态所有权、入口分类、生产调用点与 WSA 验收映射。
 
 ## 目录
 
@@ -33,12 +47,12 @@ v3/
 
 ```bat
 dotnet build v3\JarSystem.V3.slnx -c Release
-dotnet run --project v3\tests\JarSystem.V3.Tests\JarSystem.V3.Tests.csproj -c Release
+dotnet run --project v3\tests\JarSystem.V3.Tests\JarSystem.V3.Tests.csproj -c Release --no-build
 ```
 
 xUnit v3 的测试项目本身就是可执行程序；`dotnet run` 是这里的标准测试入口。
 
-Web 检视台：`dotnet run --project v3\\src\\JarSystem.V3.Web\\JarSystem.V3.Web.csproj -c Release`，打开 <http://127.0.0.1:5080>；它直接运行 Core，不是 JS 重写。根目录 `run.bat` 会构建、启动并打开浏览器。
+Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.csproj -c Release`，打开 <http://127.0.0.1:5080>；它直接运行 Core，不是 JS 重写。根目录 `run.bat` 会构建、启动并打开浏览器。
 
 ## 独立性
 
@@ -48,6 +62,9 @@ Web 检视台：`dotnet run --project v3\\src\\JarSystem.V3.Web\\JarSystem.V3.We
 
 ## 当前状态
 
-- M0–M14 完成；66 个 xUnit v3 facts 全过；Release 构建 0 warning。
-- 执行领域直接消费 `ModelPlan`（配方层已删除）；工作台 FIFO 队列（M9）、`Execution.Step()`（M10）、`WorldScheduler` 多执行接踵（M11）、逐 jar/液体事件记录与散装液预留（M12）、区单件转移替代阀门（M14）已实现；M13 监视器缓存未做。
+- M0–M22 完成；155 个 xUnit v3 facts 全过；Release 构建 0 warning。
+- 执行领域直接消费 `ModelPlan`（配方层已删除）；工作台 FIFO 队列（M9）、`Execution.Step()`（M10）、`WorldScheduler` 多执行接踵（M11）、逐 jar/液体事件记录与散装液预留（M12）、监视器计划缓存（M13）、区单件转移替代阀门（M14）、阶段检查器（M15）、事件身份/不变式（M16）、按区版本与路径依赖（M17）、增量状态流（M18）、订单生命周期（M19）、后续闸门液体跨区预留（M20）已实现。
+- 订单库（M21）：`OrderLibrary` 提供三分法、充液罐优先定形状、并列顺序优先、1–3/4–6/7–9 等级与八条入库校验；`/api/catalog` 与页面“订单模板”页签可查看/填入 6 张模板。
+- 事件模型 E2-A..G 已落地：World 是唯一运行期命令入口，`WorldCommandResult` 提供结构化拒绝；`Seal()`/Bootstrap 入口分离；观察回调中的 World 命令与 Execution 写操作被拒绝；`Execution.StepCount/EventCount` 只做局部计数。
+- 保留差异：Primitive Transition 尚未提取统一类型，`WorldMonitor.TryStart` 仍是 legacy 入口；见 `21`。
 - Web 检视台可直接运行：见上。

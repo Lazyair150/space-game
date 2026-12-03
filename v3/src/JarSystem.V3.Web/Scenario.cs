@@ -85,10 +85,17 @@ public static class ScenarioBuilder
         foreach (var jar in worldConfig.Jars)
         {
             var zone = ResolveZone(world, jar.Zone);
-            if (!world.TryAddJar(zone, new Jar(new JarType(Shape(jar.Shape), ParseLiquid(jar.Liquid)))))
+            var added = world.BootstrapAddJar(zone, new Jar(new JarType(Shape(jar.Shape), ParseLiquid(jar.Liquid))));
+            if (!added.Accepted)
             {
-                throw new InvalidOperationException($"初始场景无法向 {zone.Name} 放置 jar（容量或归属约束不满足）。");
+                throw new InvalidOperationException($"初始场景无法向 {zone.Name} 放置 jar：{added.Message}");
             }
+        }
+
+        var sealedResult = world.Seal();
+        if (!sealedResult.Accepted)
+        {
+            throw new InvalidOperationException($"初始场景无法封存世界：{sealedResult.Message}");
         }
 
         return (world, orderConfigs.Select(ToOrder).ToList());

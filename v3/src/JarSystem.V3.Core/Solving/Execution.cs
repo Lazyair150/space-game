@@ -87,6 +87,8 @@ public sealed class Execution
     private ExecutionState _state;
     private int? _executionId;
     private int _delivered;
+    private int _stepCount;
+    private bool _notifying;
     private int _nextAction;
     private WorkbenchAction? _pendingOperation;
     private Jar? _pendingSource;
@@ -139,6 +141,12 @@ public sealed class Execution
     /// <summary>观察回调抛出的异常；记录异常但不允许观察者中断领域清理。</summary>
     public IReadOnlyList<Exception> ObserverErrors => _observerErrorsView;
 
+    /// <summary>成功推进的计划步数；失败/阻塞的 Step 不计数。</summary>
+    public int StepCount => _stepCount;
+
+    /// <summary>本执行已经记录的局部事件数；不是世界全局事件序号。</summary>
+    public int EventCount => _events.Count;
+
     public IReadOnlyList<Jar> LockedJars => _lockedView;
 
     public int? ExecutionId => _executionId;
@@ -161,6 +169,7 @@ public sealed class Execution
 
     public ExecutionState Run()
     {
+        EnsureNotObserving();
         while (!IsTerminal)
         {
             if (Step())
@@ -220,12 +229,19 @@ public sealed class Execution
             return false;
         }
 
+        EnsureNotObserving();
+
         if (_pendingOperation is not null)
         {
             var completed = StepOperation(_pendingOperation);
             if (completed && !IsTerminal)
             {
                 _stageIndex++;
+            }
+
+            if (completed)
+            {
+                _stepCount++;
             }
 
             return completed;
@@ -260,6 +276,11 @@ public sealed class Execution
             _stageIndex++;
         }
 
+        if (advanced)
+        {
+            _stepCount++;
+        }
+
         return advanced;
     }
 
@@ -286,6 +307,7 @@ public sealed class Execution
     /// </summary>
     public bool Apply(Jar source, WorkbenchOperation operation, JarType target)
     {
+        EnsureNotObserving();
         EnsureRunning();
 
         if (_operated.Contains(source))
@@ -327,6 +349,8 @@ public sealed class Execution
 
     public ExecutionState Abort(string reason)
     {
+        EnsureNotObserving();
+
         if (IsTerminal)
         {
             return _state;
@@ -930,6 +954,8 @@ public sealed class Execution
             JarChanges = executionEvent.JarChanges is null ? null : Array.AsReadOnly(executionEvent.JarChanges.ToArray()),
         };
         _events.Add(enriched);
+        _notifying = true;
+        _world.EnterObserver();
         try
         {
             _onEvent?.Invoke(enriched);
@@ -937,6 +963,19 @@ public sealed class Execution
         catch (Exception exception)
         {
             _observerErrors.Add(exception);
+        }
+        finally
+        {
+            _world.ExitObserver();
+            _notifying = false;
+        }
+    }
+
+    private void EnsureNotObserving()
+    {
+        if (_notifying)
+        {
+            throw new InvalidOperationException("观察回调中不能重入执行写操作。");
         }
     }
 

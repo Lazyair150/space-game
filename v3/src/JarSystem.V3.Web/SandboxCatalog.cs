@@ -1,7 +1,9 @@
+using JarSystem.V3.Core.Solving;
+
 namespace JarSystem.V3.Web;
 
 /// <summary>
-/// 内置测试组件库：工作台、订单、可更换配件、整场景。
+/// 内置测试组件库：工作台、订单、订单模板、可更换配件、整场景。
 /// 只提供配置，不直接改世界；页面把它们填入编辑器，或一键载入整场景。
 /// </summary>
 public static class SandboxCatalog
@@ -9,6 +11,7 @@ public static class SandboxCatalog
     public static CatalogDto Catalog => new(
         Workbenches,
         Orders,
+        OrderTemplates,
         Accessories,
         Scenarios);
 
@@ -67,6 +70,10 @@ public static class SandboxCatalog
 
     public static IReadOnlyList<OrderPresetDto> Orders =>
         Array.AsReadOnly(OrderPresets.Select(Clone).ToArray());
+
+    /// <summary>订单模板库：需求 + 派生的等级/形状/液性/极性，只读快照。</summary>
+    public static IReadOnlyList<OrderTemplateDto> OrderTemplates =>
+        Array.AsReadOnly(OrderLibrary.Templates.Select(Clone).ToArray());
 
     private static readonly IReadOnlyList<AccessoryDto> AccessoryPresets =
     [
@@ -150,6 +157,20 @@ public static class SandboxCatalog
         Values = Array.AsReadOnly(preset.Values.ToArray()),
     };
 
+    private static OrderTemplateDto Clone(OrderTemplate template) => new(
+        template.Id,
+        template.Name,
+        template.Intent,
+        template.Tier.ToString().ToLowerInvariant(),
+        template.Total,
+        template.Shape.Value,
+        ScenarioBuilder.LiquidName(template.Liquid),
+        template.Polarity.ToString().ToLowerInvariant(),
+        Array.AsReadOnly(template.Demand
+            .Select(line => new DemandConfigDto(line.Shape.Value, ScenarioBuilder.LiquidName(line.Liquid), line.Count))
+            .ToArray()),
+        Array.AsReadOnly(template.Tags.ToArray()));
+
     private static ScenarioPresetDto Clone(ScenarioPresetDto preset) => preset with
     {
         World = ScenarioBuilder.Clone(preset.World),
@@ -207,8 +228,21 @@ public sealed record ScenarioPresetDto(
     WorldConfigDto World,
     IReadOnlyList<OrderConfigDto> Orders);
 
+public sealed record OrderTemplateDto(
+    string Id,
+    string Name,
+    string Description,
+    string Tier,
+    int Total,
+    string Shape,
+    string Liquid,
+    string Polarity,
+    IReadOnlyList<DemandConfigDto> Demand,
+    IReadOnlyList<string> Tags);
+
 public sealed record CatalogDto(
     IReadOnlyList<WorkbenchPresetDto> Workbenches,
     IReadOnlyList<OrderPresetDto> Orders,
+    IReadOnlyList<OrderTemplateDto> OrderTemplates,
     IReadOnlyList<AccessoryDto> Accessories,
     IReadOnlyList<ScenarioPresetDto> Scenarios);

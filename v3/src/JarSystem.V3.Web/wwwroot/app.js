@@ -355,6 +355,17 @@ const LIB_KIND = {
   jarBundle: "资源组",
 };
 
+const LIB_TAB_LABEL = {
+  workbenches: "工作台",
+  orders: "订单",
+  orderTemplates: "订单模板",
+  accessories: "配件",
+  scenarios: "场景",
+};
+
+const TIER_LABEL = { low: "低级", mid: "中级", high: "高级" };
+const POLARITY_LABEL = { neutral: "中性", positive: "阳性", negative: "阴性" };
+
 async function loadCatalog() {
   catalog = await api("/api/catalog");
   const quick = $("quickScenario");
@@ -409,6 +420,9 @@ function libraryCard(item) {
   } else if (libTab === "orders") {
     meta = `${esc(item.config.type)} · ${item.config.demand.map((d) => `${esc(d.shape)}${d.liquid !== "空" ? "." + esc(d.liquid) : ""}×${d.count}`).join(" + ")}`;
     actions = `<button type="button" class="primary small" data-order-preset="${esc(item.id)}">填入订单</button>`;
+  } else if (libTab === "orderTemplates") {
+    meta = `${esc(TIER_LABEL[item.tier] ?? item.tier)} · 总数 ${item.total} · 主形 ${esc(item.shape)} · 液性 ${esc(item.liquid)} · ${esc(POLARITY_LABEL[item.polarity] ?? item.polarity)}<br>${item.demand.map((d) => `${esc(d.shape)}${d.liquid !== "空" ? "." + esc(d.liquid) : ""}×${d.count}`).join(" + ")}`;
+    actions = `<button type="button" class="primary small" data-order-template="${esc(item.id)}">填入需求</button>`;
   } else if (libTab === "accessories") {
     meta = `${esc(LIB_KIND[item.kind] ?? item.kind)} · ${esc(item.values.join(" / "))}`;
     actions = `<button type="button" class="primary small" data-accessory="${esc(item.id)}">使用</button>`;
@@ -417,7 +431,7 @@ function libraryCard(item) {
     actions = `<button type="button" class="primary small" data-scenario="${esc(item.id)}">一键载入</button>`;
   }
   return `<article class="libCard">
-    <div class="libCardHead"><h4>${esc(item.name)}</h4><span class="libKind">${esc(libTab === "workbenches" ? "工作台" : libTab === "orders" ? "订单" : libTab === "accessories" ? "配件" : "场景")}</span></div>
+    <div class="libCardHead"><h4>${esc(item.name)}</h4><span class="libKind">${esc(LIB_TAB_LABEL[libTab] ?? libTab)}</span></div>
     <p>${esc(item.description)}</p>
     <div class="libMeta">${meta}</div>
     <div class="libTags">${tags}</div>
@@ -452,6 +466,19 @@ function applyOrderPreset(id) {
   }
   closeLibrary();
   showToast("订单需求已填入，点“创建订单”。");
+}
+
+function applyOrderTemplate(id) {
+  const template = catalog?.orderTemplates.find((item) => item.id === id);
+  if (!template) {
+    return;
+  }
+  $("demandRows").innerHTML = "";
+  for (const demand of template.demand) {
+    addDemandRow(demand.shape, demand.liquid, demand.count);
+  }
+  closeLibrary();
+  showToast(`订单模板 ${template.id} 已填入，选择 A/B 路线后点“创建订单”。`);
 }
 
 async function applyAccessory(id) {
@@ -885,6 +912,11 @@ function init() {
     const order = event.target.closest("[data-order-preset]");
     if (order) {
       applyOrderPreset(order.dataset.orderPreset);
+      return;
+    }
+    const template = event.target.closest("[data-order-template]");
+    if (template) {
+      applyOrderTemplate(template.dataset.orderTemplate);
       return;
     }
     const accessory = event.target.closest("[data-accessory]");
