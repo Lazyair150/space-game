@@ -203,6 +203,60 @@ public sealed class ExecutionTests
     }
 
     [Fact]
+    public void DeliveryDoesNotPartiallyDeliverWhenOneJarLosesOwnership()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var first = TestData.Jar("方");
+        var second = TestData.Jar("方");
+        world.Resource.AddJar(first);
+        world.Resource.AddJar(second);
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("方", LiquidMark.Empty, 2)));
+        for (var attempt = 0; attempt < 4 && world.Order.Jars.Count < 2; attempt++)
+        {
+            Assert.True(execution.Step());
+        }
+
+        Assert.Equal(2, world.Order.Jars.Count);
+        var stolen = world.Order.Jars[0];
+        stolen.ExecutionId = 999;
+
+        Assert.False(execution.Step());
+        Assert.Equal(ExecutionState.Aborted, execution.State);
+        Assert.Equal(0, execution.DeliveredJars);
+        Assert.Equal(2, world.Order.Jars.Count);
+        Assert.Contains(stolen, world.Order.Jars);
+        Assert.Equal(999, stolen.ExecutionId);
+        Assert.All(world.Order.Jars.Where(jar => !ReferenceEquals(jar, stolen)),
+            jar => Assert.Null(jar.ExecutionId));
+    }
+
+    [Fact]
+    public void AbortReleasesReservationsEvenWhenLockedJarIsMissingFromEveryZone()
+    {
+        var main = new Workbench(
+            7,
+            7,
+            new[] { TestData.Shape("长") },
+            Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang },
+            LiquidMark.Yang,
+            1);
+        var world = new World(main, TestData.Secondary());
+        var jar = TestData.Jar("长");
+        world.Main.AddJar(jar);
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("长", LiquidMark.Yang, 1)));
+        Assert.Equal(1, world.Main.ReservedLiquidCount);
+        Assert.True(world.Main.RemoveJar(jar, execution.ExecutionId));
+
+        Assert.Equal(ExecutionState.Aborted, execution.Abort("测试：锁定 Jar 已从世界移除。"));
+        Assert.Null(jar.ExecutionId);
+        Assert.Empty(execution.LockedJars);
+        Assert.Equal(0, world.Main.ReservedLiquidCount);
+    }
+
+    [Fact]
     public void ARouteDeliversPassJar()
     {
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
