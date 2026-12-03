@@ -288,7 +288,7 @@ public sealed class Execution
         }
 
         var before = result.Before!.Value;
-        ConsumeLiquidReservation(zone, zone.Workbench.RequiredLiquidFor(source, operation));
+        ConsumeLiquidReservation(zone, result.ReservedLiquidConsumed);
         _operated.Add(source);
         Emit(new ExecutionEvent(
             ExecutionEventKind.OperationApplied,
@@ -816,7 +816,7 @@ public sealed class Execution
         }
 
         _operated.Add(_pendingSource!);
-        ConsumeLiquidReservation(pendingZone, _pendingOperation.LiquidCost);
+        ConsumeLiquidReservation(pendingZone, result.ReservedLiquidConsumed);
         if (!_map.TryGetValue(_pendingOperation.Target, out var targets))
         {
             targets = new List<Jar>();
