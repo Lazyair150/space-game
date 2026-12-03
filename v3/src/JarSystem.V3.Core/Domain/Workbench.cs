@@ -21,7 +21,7 @@ public sealed class Workbench
     private readonly HashSet<ShapeId> _mainSet;
     private readonly HashSet<ShapeId> _extraSet;
     private readonly HashSet<LiquidMark> _acceptedLiquids;
-    private ReadOnlySet<LiquidMark> _acceptedLiquidsView = null!;
+    private readonly ReadOnlySet<LiquidMark> _acceptedLiquidsView;
     private LiquidMark _storedLiquidType;
     private int _storedLiquidCount;
 
