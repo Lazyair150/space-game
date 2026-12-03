@@ -63,7 +63,7 @@ public sealed class World
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(jar);
-        return Owns(zone) && zone.RemoveJar(jar);
+        return Owns(zone) && jar.ExecutionId is null && zone.RemoveJar(jar);
     }
 
     public bool TryAddLiquid(Zone zone, LiquidMark type, int count)
