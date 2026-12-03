@@ -48,7 +48,7 @@ public sealed class WorkbenchOperationQueue
     public WorkbenchQueueEntry? Head => _entries.Count == 0 ? null : _entries[0];
 
     /// <summary>追加到队尾；入队本身不占用工作台、不改变 jar/液体。</summary>
-    public int Enqueue(int executionId, WorkbenchOperation operation, Jar jar)
+    internal int Enqueue(int executionId, WorkbenchOperation operation, Jar jar)
     {
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
         ArgumentNullException.ThrowIfNull(jar);
@@ -58,7 +58,7 @@ public sealed class WorkbenchOperationQueue
     }
 
     /// <summary>复核并执行队首；失败时队首保留，由执行实例决定取消范围。</summary>
-    public WorkbenchHeadResult TryExecuteHead()
+    internal WorkbenchHeadResult TryExecuteHead()
     {
         if (_entries.Count == 0)
         {
@@ -110,7 +110,7 @@ public sealed class WorkbenchOperationQueue
     /// 取走某个执行实例队首操作的结果；执行实例在自己的 Step 里读取，
     /// 成功则提交事件，失败则进入失败路线。取走即删除。
     /// </summary>
-    public bool TryTakeResult(int executionId, Jar jar, out WorkbenchHeadResult? result)
+    internal bool TryTakeResult(int executionId, Jar jar, out WorkbenchHeadResult? result)
     {
         ArgumentNullException.ThrowIfNull(jar);
 
@@ -125,7 +125,7 @@ public sealed class WorkbenchOperationQueue
     }
 
     /// <summary>取消该执行的全部未执行项；保持其余项的相对顺序，位置自然压缩。</summary>
-    public IReadOnlyList<WorkbenchQueueEntry> CancelExecution(int executionId)
+    internal IReadOnlyList<WorkbenchQueueEntry> CancelExecution(int executionId)
     {
         var canceled = _entries.Where(entry => entry.ExecutionId == executionId).ToList();
         _entries.RemoveAll(entry => entry.ExecutionId == executionId);
@@ -138,7 +138,7 @@ public sealed class WorkbenchOperationQueue
         return canceled;
     }
 
-    public IReadOnlyList<WorkbenchQueueEntry> CancelAll()
+    internal IReadOnlyList<WorkbenchQueueEntry> CancelAll()
     {
         var all = _entries.ToList();
         _entries.Clear();
