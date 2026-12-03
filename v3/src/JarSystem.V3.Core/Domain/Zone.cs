@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
@@ -10,12 +12,14 @@ public sealed class Zone
     internal Action? Changed;
 
     private readonly List<Jar> _jars = [];
+    private readonly ReadOnlyCollection<Jar> _jarsView = _jars.AsReadOnly();
     private LiquidMark _storedLiquidType = LiquidMark.Empty;
     private int _storedLiquidCount;
     private readonly Dictionary<int, int> _liquidReservations = [];
     private readonly int _jarCapacity;
     private readonly int _liquidCapacity;
     private readonly HashSet<LiquidMark> _acceptedLiquids;
+    private ReadOnlySet<LiquidMark> _acceptedLiquidsView = null!;
 
     public Zone(
         string name,
@@ -51,20 +55,22 @@ public sealed class Zone
         {
             throw new ArgumentException("接受液性不能包含空。", nameof(acceptedLiquids));
         }
+
+        _acceptedLiquidsView = new ReadOnlySet<LiquidMark>(_acceptedLiquids);
     }
 
     public string Name { get; }
 
     public Workbench? Workbench { get; }
 
-    public IReadOnlyList<Jar> Jars => Workbench?.Jars ?? _jars;
+    public IReadOnlyList<Jar> Jars => Workbench?.Jars ?? _jarsView;
 
     public int JarCapacity => Workbench?.JarCapacity ?? _jarCapacity;
 
     public int LiquidCapacity => Workbench?.LiquidCapacity ?? _liquidCapacity;
 
     public IReadOnlySet<LiquidMark> AcceptedLiquids =>
-        Workbench?.AcceptedLiquids ?? _acceptedLiquids;
+        Workbench?.AcceptedLiquids ?? _acceptedLiquidsView;
 
     public LiquidMark StoredLiquidType => Workbench?.StoredLiquidType ?? _storedLiquidType;
 
