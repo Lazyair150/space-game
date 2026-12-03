@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving.Model;
 
@@ -67,6 +68,7 @@ public sealed class Execution
     private readonly ModelWorld _model;
     private readonly ModelPlan _plan;
     private readonly List<Jar> _locked;
+    private readonly ReadOnlyCollection<Jar> _lockedView;
     private readonly Dictionary<ModelJar, List<Jar>> _map;
     private readonly HashSet<Jar> _operated;
     private readonly List<(Zone Zone, LiquidMark Type, int Count)> _liquidReservations = [];
@@ -74,7 +76,9 @@ public sealed class Execution
     private int _stageIndex;
     private bool _stageOk = true;
     private readonly List<ExecutionEvent> _events;
+    private readonly ReadOnlyCollection<ExecutionEvent> _eventsView;
     private readonly List<Exception> _observerErrors = [];
+    private readonly ReadOnlyCollection<Exception> _observerErrorsView;
     private readonly Action<ExecutionEvent>? _onEvent;
     private ExecutionState _state;
     private int? _executionId;
@@ -96,10 +100,13 @@ public sealed class Execution
         _model = model;
         _plan = plan;
         _locked = new List<Jar>();
+        _lockedView = _locked.AsReadOnly();
         _map = new Dictionary<ModelJar, List<Jar>>();
         _operated = new HashSet<Jar>(ReferenceEqualityComparer.Instance);
         _stages = ModelStages.Build(model, plan.Actions);
         _events = new List<ExecutionEvent>();
+        _eventsView = _events.AsReadOnly();
+        _observerErrorsView = _observerErrors.AsReadOnly();
         _onEvent = onEvent;
         _state = ExecutionState.Created;
     }
@@ -123,12 +130,12 @@ public sealed class Execution
 
     public ModelPlan Plan => _plan;
 
-    public IReadOnlyList<ExecutionEvent> Events => _events;
+    public IReadOnlyList<ExecutionEvent> Events => _eventsView;
 
     /// <summary>观察回调抛出的异常；记录异常但不允许观察者中断领域清理。</summary>
-    public IReadOnlyList<Exception> ObserverErrors => _observerErrors;
+    public IReadOnlyList<Exception> ObserverErrors => _observerErrorsView;
 
-    public IReadOnlyList<Jar> LockedJars => _locked;
+    public IReadOnlyList<Jar> LockedJars => _lockedView;
 
     public int? ExecutionId => _executionId;
 
@@ -981,6 +988,9 @@ public sealed class Execution
             SchemaVersion = 1,
             ExecutionId = _executionId,
             StageIndex = _stageIndex,
+            Jars = executionEvent.Jars is null ? null : Array.AsReadOnly(executionEvent.Jars.ToArray()),
+            JarMoves = executionEvent.JarMoves is null ? null : Array.AsReadOnly(executionEvent.JarMoves.ToArray()),
+            JarChanges = executionEvent.JarChanges is null ? null : Array.AsReadOnly(executionEvent.JarChanges.ToArray()),
         };
         _events.Add(enriched);
         try
