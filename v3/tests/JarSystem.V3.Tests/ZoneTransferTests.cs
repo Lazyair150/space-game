@@ -106,11 +106,11 @@ public sealed class ZoneTransferTests
     {
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
         Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
-        Assert.True(world.Resource.TryReserveLiquid(LiquidMark.Yang, 1));
+        Assert.True(world.Resource.TryReserveLiquid(LiquidMark.Yang, 1, executionId: 7));
 
         Assert.False(world.Resource.TryTransferLiquidTo(world.Main, LiquidMark.Yang));
 
-        world.Resource.ReleaseLiquid(1);
+        world.Resource.ReleaseLiquid(executionId: 7, count: 1);
         Assert.True(world.Resource.TryTransferLiquidTo(world.Main, LiquidMark.Yang));
     }
 }
