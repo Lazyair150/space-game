@@ -250,6 +250,83 @@ public sealed class Zone
         return target.TryAcceptLiquid(type, 1);
     }
 
+    internal bool TryTransferReservedLiquidTo(
+        Zone target,
+        LiquidMark type,
+        int executionId,
+        out bool sourceReservationConsumed)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
+        sourceReservationConsumed = false;
+
+        if (ReferenceEquals(this, target) ||
+            type == LiquidMark.Empty ||
+            StoredLiquidCount == 0 ||
+            StoredLiquidType != type ||
+            !target.CanAcceptLiquid(type))
+        {
+            return false;
+        }
+
+        var ownedReservation = _liquidReservations.GetValueOrDefault(executionId);
+        sourceReservationConsumed = ownedReservation > 0;
+        if (!sourceReservationConsumed && AvailableLiquidCount < 1)
+        {
+            return false;
+        }
+
+        // 两侧容量/液性和源资源均已预检；静默修改后统一发布两个 Zone 的 Changed。
+        if (RemoveLiquidCore(1) != 1)
+        {
+            return false;
+        }
+
+        if (!target.TryAddLiquidCore(type, 1))
+        {
+            TryAddLiquidCore(type, 1);
+            return false;
+        }
+
+        if (sourceReservationConsumed)
+        {
+            if (ownedReservation == 1) _liquidReservations.Remove(executionId);
+            else _liquidReservations[executionId] = ownedReservation - 1;
+        }
+
+        target._liquidReservations[executionId] =
+            target._liquidReservations.GetValueOrDefault(executionId) + 1;
+
+        Changed?.Invoke();
+        target.Changed?.Invoke();
+        return true;
+    }
+
+    private bool TryAddLiquidCore(LiquidMark type, int count)
+    {
+        if (Workbench is not null)
+            return Workbench.TryAddLiquid(type, count, notify: false);
+
+        if (type == LiquidMark.Empty || count <= 0 ||
+            (_storedLiquidCount > 0 && _storedLiquidType != type))
+            return false;
+
+        if (_storedLiquidCount == 0) _storedLiquidType = type;
+        _storedLiquidCount += count;
+        return true;
+    }
+
+    private int RemoveLiquidCore(int count)
+    {
+        if (Workbench is not null)
+            return Workbench.RemoveLiquid(count, notify: false);
+
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        if (count > _storedLiquidCount) return 0;
+        _storedLiquidCount -= count;
+        return count;
+    }
+
     internal bool RemoveJar(Jar jar, int? executionId = null)
     {
         ArgumentNullException.ThrowIfNull(jar);
