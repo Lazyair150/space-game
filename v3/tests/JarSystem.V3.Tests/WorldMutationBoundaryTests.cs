@@ -200,6 +200,14 @@ public sealed class WorldMutationBoundaryTests
             (Action)(() => ((IList<string>)monitor.Readouts[0].Missing).Clear()));
         Assert.Throws<NotSupportedException>(
             (Action)(() => ((IList<string>)monitor.Readouts[0].Sources).Clear()));
+        var monitorSnapshot = monitor.Snapshot();
+        Assert.Throws<NotSupportedException>(() => ((IList<MonitorEvent>)monitorSnapshot.Events).Clear());
+        Assert.Throws<NotSupportedException>(() => ((IList<OrderReadout>)monitorSnapshot.Readouts).Clear());
+        Assert.Throws<NotSupportedException>(() => ((IList<OrderDemand>)monitorSnapshot.FeasibleOrders).Clear());
+
+        var captured = ScenarioBuilder.Capture(world);
+        Assert.Throws<NotSupportedException>(() => ((IList<InitialJarDto>)captured.Jars).Clear());
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)captured.Main.MainShapes).Clear());
     }
 
     [Fact]

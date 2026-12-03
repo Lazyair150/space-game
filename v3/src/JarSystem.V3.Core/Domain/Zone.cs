@@ -273,7 +273,8 @@ public sealed class Zone
     internal bool TryTransferLiquidTo(Zone target, LiquidMark type)
     {
         ArgumentNullException.ThrowIfNull(target);
-        if (type == LiquidMark.Empty || StoredLiquidCount == 0 || StoredLiquidType != type)
+        if (ReferenceEquals(this, target) ||
+            type == LiquidMark.Empty || StoredLiquidCount == 0 || StoredLiquidType != type)
         {
             return false;
         }

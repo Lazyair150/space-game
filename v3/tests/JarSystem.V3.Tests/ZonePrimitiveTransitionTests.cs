@@ -68,6 +68,20 @@ public sealed class ZonePrimitiveTransitionTests
     }
 
     [Fact]
+    public void SameZoneLiquidTransferIsRejectedWithoutNotification()
+    {
+        var zone = new Zone("同一区", liquidCapacity: 3);
+        Assert.True(zone.TryAddLiquid(LiquidMark.Yang, 1));
+        var notifications = 0;
+        zone.Changed = () => notifications++;
+
+        Assert.False(zone.TryTransferLiquidTo(zone, LiquidMark.Yang));
+        Assert.Equal(1, zone.StoredLiquidCount);
+        Assert.Equal(LiquidMark.Yang, zone.StoredLiquidType);
+        Assert.Equal(0, notifications);
+    }
+
+    [Fact]
     public void RejectedTransfersDoNotPublishOrChangeEitherZone()
     {
         var source = new Zone("源区", jarCapacity: 2, liquidCapacity: 2);

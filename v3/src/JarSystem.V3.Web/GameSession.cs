@@ -324,7 +324,7 @@ public sealed class GameSession
             var changedAny = changed.Count > 0 || signature != _lastOrderSignature;
             RememberZones(world);
             _lastOrderSignature = signature;
-            DeltaDto? delta = changedAny ? new DeltaDto(++_sequence, changed) : null;
+            DeltaDto? delta = changedAny ? new DeltaDto(++_sequence, ReadOnly(changed)) : null;
             return state with { Delta = delta, Sequence = _sequence };
         }
     }
@@ -366,19 +366,19 @@ public sealed class GameSession
                         execution.StageName,
                         execution.StageIndex,
                         execution.StageOk,
-                        execution.Events.Select(ToEventDto).ToList());
+                        ReadOnly(execution.Events.Select(ToEventDto)));
 
                 orders.Add(new OrderDto(
                     i,
                     order.Type.ToString(),
                     order.Counts
                         .Select(pair => new DemandDto(pair.Key.Shape.Value, Liquid(pair.Key.Liquid), pair.Value))
-                        .ToList(),
+                        .ToArray(),
                     order.TotalJars,
                     readout.Feasible,
                     readout.Stage,
-                    readout.Missing,
-                    readout.Sources,
+                    ReadOnly(readout.Missing),
+                    ReadOnly(readout.Sources),
                     readout.CanFitAtEnd,
                     status.ToString(),
                     OrderStatusMapper.Text(status),
@@ -413,13 +413,13 @@ public sealed class GameSession
                 snapshot.Tick,
                 world,
                 ScenarioBuilder.Capture(_world),
-                orders,
-                feasible,
-                events,
+                ReadOnly(orders),
+                ReadOnly(feasible),
+                ReadOnly(events),
                 null,
-                _presets.List().Select(n => new PresetInfoDto(n)).ToList(),
+                ReadOnly(_presets.List().Select(n => new PresetInfoDto(n))),
                 counters,
-                history,
+                ReadOnly(history),
                 delta,
                 _sequence);
         }
@@ -549,7 +549,7 @@ public sealed class GameSession
             ToZoneDto("secondary", _world.Secondary),
             ToZoneDto("order", _world.Order),
         };
-        return new WorldDto(zones);
+        return new WorldDto(ReadOnly(zones));
     }
 
     private static ZoneDto ToZoneDto(string id, Zone zone)
@@ -558,9 +558,9 @@ public sealed class GameSession
         var workbenchDto = workbench is null
             ? null
             : new WorkbenchDto(
-                workbench.MainShapes.Select(s => s.Value).ToList(),
-                workbench.ExtraShapes.Select(s => s.Value).ToList(),
-                workbench.AcceptedLiquids.Select(Liquid).ToList(),
+                ReadOnly(workbench.MainShapes.Select(s => s.Value)),
+                ReadOnly(workbench.ExtraShapes.Select(s => s.Value)),
+                ReadOnly(workbench.AcceptedLiquids.Select(Liquid)),
                 Liquid(workbench.StoredLiquidType),
                 workbench.StoredLiquidCount,
                 workbench.JarCapacity,
@@ -568,7 +568,7 @@ public sealed class GameSession
         return new ZoneDto(
             id,
             zone.Name,
-            zone.Jars.Select(j => new JarDto(j.Type.Shape.Value, Liquid(j.Type.Liquid), j.ExecutionId)).ToList(),
+            ReadOnly(zone.Jars.Select(j => new JarDto(j.Type.Shape.Value, Liquid(j.Type.Liquid), j.ExecutionId))),
             workbenchDto,
             Liquid(zone.StoredLiquidType),
             zone.StoredLiquidCount);
@@ -586,6 +586,9 @@ public sealed class GameSession
         e.SchemaVersion,
         e.ExecutionId,
         e.StageIndex);
+
+    private static IReadOnlyList<T> ReadOnly<T>(IEnumerable<T> values) =>
+        Array.AsReadOnly(values.ToArray());
 
     private static string Liquid(LiquidMark mark) => mark switch
     {

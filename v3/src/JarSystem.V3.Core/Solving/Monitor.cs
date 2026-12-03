@@ -78,7 +78,7 @@ public sealed class Monitor
 
     public IReadOnlyList<OrderReadout> Readouts => _readoutsView;
 
-    public IReadOnlyList<OrderDemand> FeasibleOrders => _feasible.ToList();
+    public IReadOnlyList<OrderDemand> FeasibleOrders => Array.AsReadOnly(_feasible.ToArray());
 
     public int Tick => _tick;
 
@@ -87,9 +87,9 @@ public sealed class Monitor
 
     public MonitorSnapshot Snapshot() => new(
         _tick,
-        _events.ToList(),
-        _readouts.ToList(),
-        _feasible.ToList());
+        Array.AsReadOnly(_events.ToArray()),
+        Array.AsReadOnly(_readouts.ToArray()),
+        Array.AsReadOnly(_feasible.ToArray()));
 
     public OrderReadout Readout(OrderDemand order) => _readouts[IndexOf(order)];
 

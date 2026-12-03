@@ -102,7 +102,7 @@ public static class ScenarioBuilder
         AddJars("resource", world.Resource, jars);
         AddJars("main", world.Main, jars);
         AddJars("secondary", world.Secondary, jars);
-        return new WorldConfigDto(CaptureWorkbench(main), CaptureWorkbench(secondary), jars);
+        return new WorldConfigDto(CaptureWorkbench(main), CaptureWorkbench(secondary), Array.AsReadOnly(jars.ToArray()));
     }
 
     public static Workbench ToWorkbench(WorkbenchConfigDto config)
@@ -164,9 +164,9 @@ public static class ScenarioBuilder
     };
 
     private static WorkbenchConfigDto CaptureWorkbench(Workbench workbench) => new(
-        workbench.MainShapes.Select(s => s.Value).ToList(),
-        workbench.ExtraShapes.Select(s => s.Value).ToList(),
-        workbench.AcceptedLiquids.Select(LiquidName).ToList(),
+        Array.AsReadOnly(workbench.MainShapes.Select(s => s.Value).ToArray()),
+        Array.AsReadOnly(workbench.ExtraShapes.Select(s => s.Value).ToArray()),
+        Array.AsReadOnly(workbench.AcceptedLiquids.Select(LiquidName).ToArray()),
         LiquidName(workbench.StoredLiquidType),
         workbench.StoredLiquidCount,
         workbench.JarCapacity,
