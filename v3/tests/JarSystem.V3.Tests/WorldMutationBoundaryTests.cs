@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Core.Solving;
 using Xunit;
 
 namespace JarSystem.V3.Tests;
@@ -94,6 +96,43 @@ public sealed class WorldMutationBoundaryTests
         Assert.False(world.TryRemoveLiquid(world.Resource, 1));
         Assert.Equal(2, world.Resource.StoredLiquidCount);
         Assert.Equal(2, world.Resource.ReservedLiquidCount);
+    }
+
+    [Fact]
+    public void PublicCollectionViewsCannotMutateWorldBackingCollections()
+    {
+        var world = CreateWorld();
+        var jar = TestData.Jar("圆");
+        Assert.True(world.TryAddJar(world.Resource, jar));
+
+        var resourceJars = Assert.IsAssignableFrom<IList<Jar>>(world.Resource.Jars);
+        Assert.True(resourceJars.IsReadOnly);
+        Assert.Throws<NotSupportedException>(() => resourceJars.Clear());
+        Assert.Same(jar, Assert.Single(world.Resource.Jars));
+
+        var workbench = world.Main.Workbench!;
+        var benchJars = Assert.IsAssignableFrom<IList<Jar>>(workbench.Jars);
+        Assert.True(benchJars.IsReadOnly);
+        Assert.Throws<NotSupportedException>(() => benchJars.Clear());
+
+        var mainShapes = Assert.IsAssignableFrom<IList<ShapeId>>(workbench.MainShapes);
+        Assert.True(mainShapes.IsReadOnly);
+        Assert.Throws<NotSupportedException>(() => mainShapes.Clear());
+        Assert.False(workbench.AcceptedLiquids is HashSet<LiquidMark>);
+
+        var route = Assert.IsAssignableFrom<IList<Zone>>(world.RouteA);
+        Assert.True(route.IsReadOnly);
+        Assert.Throws<NotSupportedException>(() => route[0] = world.Secondary);
+
+        var queueEntries = Assert.IsAssignableFrom<IList<WorkbenchQueueEntry>>(workbench.OperationQueue.Entries);
+        Assert.True(queueEntries.IsReadOnly);
+        Assert.Throws<NotSupportedException>(() => queueEntries.Clear());
+
+        var scheduler = new WorldScheduler(world);
+        var executions = Assert.IsAssignableFrom<IList<Execution>>(scheduler.Executions);
+        var trace = Assert.IsAssignableFrom<IList<SchedulerStep>>(scheduler.Trace);
+        Assert.Throws<NotSupportedException>(() => executions.Clear());
+        Assert.Throws<NotSupportedException>(() => trace.Clear());
     }
 
     [Fact]
