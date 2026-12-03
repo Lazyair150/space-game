@@ -13,7 +13,7 @@ public sealed class Workbench
     internal Zone? OwnerZone { get; set; }
 
     private readonly List<Jar> _jars = [];
-    private readonly ReadOnlyCollection<Jar> _jarsView = _jars.AsReadOnly();
+    private readonly ReadOnlyCollection<Jar> _jarsView;
     private readonly List<ShapeId> _mainShapes;
     private readonly ReadOnlyCollection<ShapeId> _mainShapesView;
     private readonly List<ShapeId> _extraShapes;
@@ -41,6 +41,7 @@ public sealed class Workbench
         if (jarCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(jarCapacity));
         if (liquidCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(liquidCapacity));
 
+        _jarsView = _jars.AsReadOnly();
         _mainShapes = [.. mainShapes];
         _mainShapesView = _mainShapes.AsReadOnly();
         if (_mainShapes.Count is < 1 or > 2)
