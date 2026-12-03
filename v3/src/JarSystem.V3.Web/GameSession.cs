@@ -167,7 +167,10 @@ public sealed class GameSession
             var type = new JarType(ScenarioBuilder.Shape(shape), ScenarioBuilder.ParseLiquid(liquid));
             for (var i = 0; i < count; i++)
             {
-                zone.AddJar(new Jar(type));
+                if (!_world.TryAddJar(zone, new Jar(type)))
+                {
+                    throw new InvalidOperationException($"{zone.Name} 无法放置更多 jar（容量或归属约束不满足）。");
+                }
             }
 
             _monitor.TickOnce();
@@ -187,7 +190,7 @@ public sealed class GameSession
 
             var jar = zone.Jars[index];
             // 占用检查由核心的 Zone.RemoveJar 负责；这里只做序号/存在性边界。
-            zone.RemoveJar(jar);
+            _world.TryRemoveJar(zone, jar);
             _monitor.TickOnce();
             return State();
         }
