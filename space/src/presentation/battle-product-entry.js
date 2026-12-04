@@ -376,7 +376,9 @@ function combatLogText(event) {
     case 'projectile.lock-lost': return '制导弹体失去目标锁定：' + (event.reason ?? '目标不可追踪');
     case 'projectile.missed': return event.reason === 'target-moved'
       ? '弹体未命中：目标已离开发射时锁定位置'
-      : '弹体未命中：目标已失效';
+      : event.reason === 'projectile-shortfall'
+        ? '制导弹体未命中：飞行截止时仍未抵达目标'
+        : '弹体未命中：目标已失效';
     case 'projectile.blocked': return '弹体被地形阻挡：('
       + (event.blockedAt?.x ?? '?') + ', ' + (event.blockedAt?.y ?? '?') + ')';
     case 'projectile.struck-ship': return '弹体撞击飞船：('
