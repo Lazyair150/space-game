@@ -35,8 +35,10 @@ function projectUnit(ship, metadata, { player = false } = {}) {
       charge: resources.charge ?? 0,
       heat: resources.heat ?? 0,
     },
-    mov: ship.movementAllowance ?? ship.movement ?? metadata?.movement ?? 0,
-    vision: ship.vision ?? metadata?.vision ?? 0,
+    ...(player ? {
+      mov: ship.movementAllowance ?? ship.movement ?? metadata?.movement ?? 0,
+      vision: ship.vision ?? metadata?.vision ?? 0,
+    } : {}),
     mode: ship.mode ?? metadata?.form ?? 'ship',
     guarding: tacticalState.guarding === true,
     stunned: tacticalState.stunned === true,
@@ -46,11 +48,7 @@ function projectUnit(ship, metadata, { player = false } = {}) {
     alive: ship.status === 'operational',
     intent: null,
   };
-  if (player) {
-    unit.loadout = resolveSkills(skills);
-  } else {
-    unit.skills = [...skills];
-  }
+  if (player) unit.loadout = resolveSkills(skills);
   const telegraph = tacticalState.telegraph;
   if (telegraph) {
     unit.intent = {
