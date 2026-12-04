@@ -62,3 +62,28 @@ test('Canvas renders skill coverage overlays from the read model projection', ()
   }, { tileSize: 10, previewSkillTiles: [{ x: 1, y: 0 }] });
   assert.equal(calls.filter((call) => call[0] === 'strokeRect').length, 3);
 });
+
+
+test('Canvas masks unexplored cells and draws last-known enemy contacts as ghosts', () => {
+  const calls = [];
+  const ctx = new Proxy({}, {
+    set(target, key, value) { target[key] = value; return true; },
+    get(target, key) { return key in target ? target[key] : (...args) => calls.push([key, ...args]); },
+  });
+  renderBattleCanvas(ctx, {
+    battle: {
+      board: { width: 2, height: 1, cells: [[
+        { kind: 'deck', blocksLineOfSight: false },
+        { kind: 'unknown', blocksLineOfSight: false },
+      ]] },
+      ships: [{ id: 'player', team: 'A', position: { x: 0, y: 0 } }],
+      intel: {
+        visibleCells: [[true, false]],
+        exploredCells: [[true, false]],
+        ghosts: [{ id: 'enemy', position: { x: 1, y: 0 }, ghostTurns: 2 }],
+      },
+    },
+  }, { tileSize: 20 });
+  assert.ok(calls.some(([name, text]) => name === 'fillText' && text === '?'));
+  assert.ok(calls.filter(([name]) => name === 'fillRect').length >= 3);
+});
