@@ -197,7 +197,7 @@ test('invalid assembly is rejected before the battle starts', () => {
 test('V3 adapter decisions are pre-resolved and consumed by the sync port', async () => {
   const adapter = {
     async submit(request) {
-      return { status: 'accepted', payload: { skillId: 'overload', targetId: 'B-1', requestId: request.requestId } };
+      return { status: 'accepted', payload: { worldId: 'world:A-1', readyOrders: [{ orderRef: 'order:overload', state: 'Ready' }], requestId: request.requestId } };
     },
   };
   const port = createV3AdapterPort(adapter);
@@ -205,7 +205,7 @@ test('V3 adapter decisions are pre-resolved and consumed by the sync port', asyn
   await port.resolve({ requestId: 'r1' });
   const decision = port.submit({ requestId: 'r1' });
   assert.equal(decision.status, 'accepted');
-  assert.equal(decision.payload.targetId, 'B-1');
+  assert.equal(decision.payload.readyOrders[0].orderRef, 'order:overload');
   assert.equal(port.pending(), 0);
 });
 
