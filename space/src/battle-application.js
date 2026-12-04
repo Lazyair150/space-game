@@ -211,6 +211,10 @@ export class BattleApplication {
     return this.#runtime.hasPendingTelegraphs();
   }
 
+  hasPendingMelee() {
+    return this.#runtime.hasPendingMelee();
+  }
+
   hasPendingMovement() {
     return !this.#closed && this.#runtime.hasPendingMovement();
   }
