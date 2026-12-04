@@ -714,3 +714,13 @@ Mission Objective projection has an initial low-coupling vertical slice implemen
 - Space CI Run #47378566743 completed successfully on commit `879589e3f65ef64eb35548fa8476f7de5bb5bac3`. That tree includes the Mission Outcome evaluator, Runtime policy transport, Legacy DTO/adapter preservation, team-scoped Application projection, formal HUD status, and pure/Application/DTO/Presentation regression tests.
 - The actual player-loss Application regression was added afterward in commit `90167d9ee17cfe2990a8111f0eaae2035d9c77bb`; workflow Run #47378754634 was still in progress at the latest check. Do not treat that additional test as passed until its run completes.
 - The formal product scenario now explicitly succeeds when `clear-hostiles` completes and fails when `protect-player` completes. The generic Legacy DTO does not invent this policy.
+
+
+### 2026-12-05 — Mission Reward manifest projection
+
+- Added a pure reward-manifest projector for successful Mission Outcomes. It supports explicit `currency`, `unlock`, and `capacity` claim definitions; unsupported kinds or malformed tables fail atomically.
+- Claim IDs are deterministic (`missionId:rewardId`) so a future persistent grant service can enforce exactly-once settlement. Failure yields no claims; active/unsupported outcomes cannot prepare rewards.
+- Runtime, Legacy Scenario DTO/adapter, and BattleApplication transport and project authored reward definitions without exposing raw definitions in the team Battle snapshot.
+- Formal victory UI labels projected claims as “奖励待结算”; it does not claim to have granted inventory.
+- No inventory, profile, persistence, or V3 side effect is implemented. This slice defines a safe settlement boundary only.
+- Added pure reducer, DTO, adapter, Application, and Presentation tests. Tests are authored; latest CI verification is pending.
