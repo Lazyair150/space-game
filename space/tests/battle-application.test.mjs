@@ -56,7 +56,7 @@ test('team combat log reports incoming damage without disclosing a hidden attack
     ships: [
       { id: 'A-1', team: 'A', hull: 30, position: { x: 0, y: 0 } },
       { id: 'B-1', team: 'B', hull: 30, position: { x: 2, y: 0 },
-        weapon: { id: 'secret-weapon-b', damage: 7, range: 5, projectileBTU: 1 } },
+        weapon: { id: 'secret-weapon-b', damage: 7, shieldDamage: 0, range: 5, projectileBTU: 1 } },
     ],
     pulseTimes: [19],
     kMax: 0,
