@@ -65,6 +65,7 @@ export function createLegacyRuntimeOptions(scenario, {
     objectives: structuredClone(scenario.objectives ?? []),
     missionOutcomePolicy: scenario.missionOutcomePolicy == null ? null : structuredClone(scenario.missionOutcomePolicy),
     missionRewards: structuredClone(scenario.missionRewards ?? []),
+    missionOwnerTeam: scenario.missionOwnerTeam ?? 'A',
     scenarioMetadata: {
       scenarioId: scenario.scenarioId,
       missionId: scenario.missionId ?? scenario.scenarioId,
