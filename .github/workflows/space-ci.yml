@@ -12,6 +12,9 @@ on:
       - 'tools/**'
       - '.github/workflows/space-ci.yml'
 
+permissions:
+  contents: write
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -23,6 +26,19 @@ jobs:
       - name: Install dependencies
         working-directory: space
         run: npm install --no-audit --no-fund
+      - name: Regenerate browser bundle
+        working-directory: space
+        run: npm run build
+      - name: Commit generated browser bundle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/space-battle-integration'
+        run: |
+          if ! git diff --quiet -- space/src/bundle.js; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add space/src/bundle.js
+            git commit -m "build(space): sync generated browser bundle"
+            git push origin HEAD:feature/space-battle-integration
+          fi
       - name: Unit and content tests
         working-directory: space
         run: |
