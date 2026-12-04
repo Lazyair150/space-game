@@ -373,7 +373,7 @@ export class BattleRuntime {
       const attackOrigin = projectedPosition === enemy.position
         ? enemy : { ...enemy, position: { ...projectedPosition } };
       const rawPlan = planLegacyEnemyAttack({ enemy: attackOrigin, player, grid: this.grid });
-      const visibleToTeams = this._teamsSeeingPosition(projectedPosition, enemy.team);
+      const visibleToTeams = this._teamsSeeingPosition(enemy.position, enemy.team);
       const plan = rawPlan ? deepFreeze({
         ...rawPlan,
         lockedOriginPosition: { ...projectedPosition },
@@ -388,7 +388,7 @@ export class BattleRuntime {
         this.sim._log('enemy.telegraph.locked', {
           enemyId: enemy.id,
           enemyTeam: enemy.team,
-          enemyPosition: { ...projectedPosition },
+          enemyPosition: { ...enemy.position },
           visibleToTeams,
           skillId: plan.skillId,
           targetId: plan.targetId,
