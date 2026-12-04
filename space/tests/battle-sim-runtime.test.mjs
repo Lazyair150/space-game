@@ -194,6 +194,8 @@ test('projectile strikes the first live hostile ship that enters its BTU path', 
   // The interceptor moves into the next live projectile segment after Launch.
   battle.getShip('C').position = { x: 3, y: 0 };
   battle.step();
+  assert.equal(battle.projectiles.size, 1);
+  battle.step();
   assert.equal(battle.projectiles.size, 0);
   assert.equal(battle.getShip('C').hull, 20);
   assert.equal(battle.getShip('B').hull, 30);
@@ -216,6 +218,8 @@ test('projectile passes through friendly ships and still reaches its locked host
   });
   battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
   battle.step();
+  battle.step();
+  assert.equal(battle.projectiles.size, 1);
   battle.step();
   assert.equal(battle.projectiles.size, 1);
   battle.step();
