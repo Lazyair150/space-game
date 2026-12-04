@@ -628,19 +628,19 @@ export class BattleRuntime {
 
   scheduleMove({ shipId, destination, waypoints, segmentBTU = 2, blocked = () => false } = {}) {
     const ship = this.sim.getShip(shipId);
+    if ([...this._movementPlans.values()].some((entry) => entry.shipId === shipId)) {
+      const error = new Error(`飞船已有进行中的移动计划：${shipId}`);
+      error.code = 'MOVEMENT_ALREADY_SCHEDULED';
+      throw error;
+    }
     const actionState = this._roundActionState.get(shipId);
     if (actionState?.hasMoved || actionState?.hasActed) {
       const error = new Error('本回合已移动或已行动，不能再次提交移动。');
       error.code = 'ROUND_ACTION_SPENT';
       throw error;
     }
-    if ([...this._movementPlans.values()].some((entry) => entry.shipId === shipId)) {
-      const error = new Error(`飞船已有进行中的移动计划：${shipId}`);
-      error.code = 'MOVEMENT_ALREADY_SCHEDULED';
-      throw error;
-    }
     const route = createRoute({
-      id: `${this.sim.battleId}:move:${shipId}:${this.btu}`,
+      id: this.sim._nextId('move'),
       actorId: shipId,
       waypoints: waypoints ?? [ship.position, destination],
     });
