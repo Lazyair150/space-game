@@ -433,7 +433,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 ### Next implementation order
 
 1. Extend weapon feedback with impact animation/effects and improve deterministic browser interaction coverage. Target selection, range/LOS preview, LaunchWeapon, starter Railgun content, Runtime LOS revalidation, BTU projectile flight, team-safe Canvas rendering, and miss narration are implemented and pass Space CI Run #802. Manual desktop GUI acceptance and en-route collision remain open.
-2. Complete active defense/interception and remaining action-slot constraints without bypassing Application commands.
+2. Implement the active projectile-defense window (T-018/T-019): threat selection, interception capacity arbitration, and provider-failure behavior. GuardShip now consumes the action slot and applies its 30% mitigation for the round; active projectile interception remains separate.
 3. Finish remaining enemy AI, guided projectile targeting/interception, en-route collision and dynamic obstruction, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
 4. Evolve return-to-loadout into the intended full hangar/ship-selection experience; keep pause as Presentation-only and never advance BTU from wall-clock time.
 5. Implement the V3 RequestId/idempotency/reconciliation/durable-session contract only after the V3 API owner approves it. Gate E is currently BLOCKED; do not modify `v3/` in this Space branch.
@@ -612,3 +612,10 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Projectile miss events now carry the firing ship identity internally so the team CombatLog can narrate friendly misses without forwarding projectile IDs or hidden target IDs.
 - Hostile launch narration now includes a target identity only when launch-time target visibility evidence authorizes disclosure to the observing team.
 - The formal combat log distinguishes a target that moved from a target that was destroyed/invalidated. This remains a factual combat event, not a hit-confirmation effect.
+
+### 2026-12-04 — GuardShip mitigation is now effective
+
+- GuardShip's existing `guarding` tactical state now reduces each incoming shield/hull damage channel by 30%, rounding damage upward so mitigation never exceeds the stated ratio.
+- Charged passive defense is applied after GuardShip mitigation; GuardShip still consumes the ship's action and is cleared at RoundStart.
+- Impact facts carry `guardUsed`; the friendly damage projection exposes only the guarded boolean, and the product CombatLog labels the reduction.
+- Regression tests cover combat math and Runtime activation. Active projectile interception windows, multiple-threat arbitration, and provider failure remain open.
