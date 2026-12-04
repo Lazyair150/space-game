@@ -14,40 +14,82 @@ function createApp() {
   });
 }
 
-test('application exposes immutable read models and routes movement through Runtime', () => {
+test('application exposes deeply immutable read models and routes movement through Runtime', () => {
   const app = createApp();
   const result = app.dispatch({
+    commandId: 'move-1',
     type: BATTLE_COMMAND.MOVE_SHIP,
     shipId: 'A-1',
     destination: { x: 1, y: 0 },
     segmentBTU: 1,
   });
   assert.equal(result.status, 'accepted');
-  assert.deepEqual(app.read().battle.ships[0].position, { x: 0, y: 0 });
-  app.dispatch({ type: BATTLE_COMMAND.ADVANCE });
+  const initial = app.read();
+  assert.deepEqual(initial.battle.ships[0].position, { x: 0, y: 0 });
+  assert.equal(Object.isFrozen(initial), true);
+  assert.equal(Object.isFrozen(initial.battle.ships[0].position), true);
+  assert.throws(() => { initial.battle.ships[0].position.x = 99; }, TypeError);
+  app.dispatch({ commandId: 'step-1', type: BATTLE_COMMAND.ADVANCE });
   assert.deepEqual(app.read().battle.ships[0].position, { x: 1, y: 0 });
-  assert.equal(Object.isFrozen(app.read()), true);
-  assert.equal(Object.isFrozen(app.read().battle.ships), true);
 });
 
-test('application schedules weapon launch and returns Runtime event facts', () => {
+test('same CommandId and payload is idempotent; a different payload is rejected', () => {
+  const app = createApp();
+  const command = {
+    commandId: 'move-idempotent',
+    type: BATTLE_COMMAND.MOVE_SHIP,
+    shipId: 'A-1',
+    destination: { x: 1, y: 0 },
+    segmentBTU: 1,
+  };
+  const first = app.dispatch(command);
+  const duplicate = app.dispatch(command);
+  assert.equal(duplicate, first);
+  assert.equal(app.read().battle.movement.length, 1);
+  const conflict = app.dispatch({ ...command, destination: { x: 2, y: 0 } });
+  assert.equal(conflict.code, 'COMMAND_ID_REUSED');
+  assert.equal(app.read().battle.movement.length, 1);
+});
+
+test('application publishes committed revisions and prevents reentrant commands', () => {
+  const app = createApp();
+  const revisions = [];
+  let reentrant;
+  app.subscribe((view) => {
+    revisions.push(view.revision);
+    reentrant = app.dispatch({ type: BATTLE_COMMAND.ADVANCE });
+  });
+  app.dispatch({
+    commandId: 'move-publish',
+    type: BATTLE_COMMAND.MOVE_SHIP,
+    shipId: 'A-1',
+    destination: { x: 1, y: 0 },
+    segmentBTU: 1,
+  });
+  assert.deepEqual(revisions, [1]);
+  assert.equal(reentrant.code, 'REENTRANT_COMMAND');
+});
+
+test('weapon scheduling is validated by Runtime boundary and produces event facts', () => {
   const app = createApp();
   const result = app.dispatch({
+    commandId: 'fire-1',
     type: BATTLE_COMMAND.LAUNCH_WEAPON,
     attackerId: 'A-1',
     targetId: 'B-1',
   });
   assert.equal(result.status, 'accepted');
   assert.equal(result.data.scheduledBTU, 1);
-  app.dispatch({ type: BATTLE_COMMAND.ADVANCE });
-  app.dispatch({ type: BATTLE_COMMAND.ADVANCE });
+  app.dispatch({ commandId: 'step-a', type: BATTLE_COMMAND.ADVANCE });
+  app.dispatch({ commandId: 'step-b', type: BATTLE_COMMAND.ADVANCE });
   assert.equal(app.read().events.some((event) => event.kind === 'projectile.launched'), true);
 });
 
-test('application rejects invalid commands and commands after close', () => {
+test('invalid commands and commands after close are rejected', () => {
   const app = createApp();
   assert.equal(app.dispatch({ type: 'NoSuchCommand' }).code, 'UNKNOWN_COMMAND');
   assert.equal(app.close(), true);
   assert.equal(app.dispatch({ type: BATTLE_COMMAND.ADVANCE }).code, 'SESSION_CLOSED');
+  assert.throws(() => app.subscribe(() => {}), /closed/);
   assert.equal(app.close(), false);
 });
