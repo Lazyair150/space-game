@@ -151,7 +151,8 @@ test('projectile uses launch-time target position and misses if target moves dur
   assert.equal(battle.getShip('B').hull, 30);
   assert.equal(battle.projectiles.size, 0);
   assert.equal(
-    battle.trace.some((event) => event.kind === 'projectile.missed' && event.reason === 'target-moved'),
+    battle.trace.some((event) => event.kind === 'projectile.missed'
+      && event.reason === 'target-moved' && event.ownerId === 'A'),
     true,
   );
 });
