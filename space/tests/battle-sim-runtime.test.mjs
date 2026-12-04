@@ -232,3 +232,27 @@ test('projectile flight rechecks dynamic terrain obstruction on every BTU segmen
     true,
   );
 });
+
+
+test('projectile supercover collision detects terrain touched at a diagonal corner', () => {
+  const blocked = new Set(['1,0']);
+  const battle = new BattleSim({
+    battleId: 'projectile-diagonal-corner',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    projectileBlockedAt: ({ position }) => blocked.has(`${position.x},${position.y}`),
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'w', damage: 10, shieldDamage: 0, range: 8, projectileBTU: 2 }) },
+      { id: 'B', team: 'B', position: { x: 2, y: 2 }, hull: 30, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
+  battle.step();
+  battle.step();
+  assert.equal(battle.projectiles.size, 0);
+  assert.deepEqual(
+    battle.trace.find((event) => event.kind === 'projectile.blocked')?.blockedAt,
+    { x: 1, y: 0 },
+  );
+  assert.equal(battle.getShip('B').hull, 30);
+});
