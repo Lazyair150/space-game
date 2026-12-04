@@ -35,6 +35,17 @@ export function renderBattleCanvas(ctx, readModel, {
   }
 
   for (const ship of battle.ships ?? []) {
+    const tiles = ship.tacticalState?.telegraph?.coveredTiles ?? [];
+    for (const tile of tiles) {
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
+      ctx.fillRect(tile.x * tileSize, tile.y * tileSize, tileSize, tileSize);
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(tile.x * tileSize + 2, tile.y * tileSize + 2, tileSize - 4, tileSize - 4);
+    }
+  }
+
+  for (const ship of battle.ships ?? []) {
     const x = (ship.position.x + 0.5) * tileSize;
     const y = (ship.position.y + 0.5) * tileSize;
     const player = ship.team === 'A';
@@ -50,17 +61,6 @@ export function renderBattleCanvas(ctx, readModel, {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(ship.id, x, y);
-  }
-
-  for (const ship of battle.ships ?? []) {
-    const tiles = ship.tacticalState?.telegraph?.coveredTiles ?? [];
-    for (const tile of tiles) {
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
-      ctx.fillRect(tile.x * tileSize, tile.y * tileSize, tileSize, tileSize);
-      ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(tile.x * tileSize + 2, tile.y * tileSize + 2, tileSize - 4, tileSize - 4);
-    }
   }
 
   if (previewPath.length > 1) {
