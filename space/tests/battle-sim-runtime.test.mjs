@@ -225,6 +225,90 @@ test('projectile passes through friendly ships and still reaches its locked host
   assert.equal(battle.trace.some((event) => event.kind === 'projectile.struck-ship'), false);
 });
 
+test('active defense opens no response window and spends no charge without an eligible threat', () => {
+  const battle = new BattleSim({
+    battleId: 'interception-no-threat',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    interceptionProviders: [{
+      providerId: 'pd-a', shipId: 'A', radius: 1, responseBTU: 1,
+      charges: 2, capacityPerWindow: 1,
+    }],
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0 },
+      { id: 'B', team: 'B', position: { x: 6, y: 3 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'w', damage: 10, shieldDamage: 0, range: 8, projectileBTU: 3 }) },
+      { id: 'C', team: 'A', position: { x: 0, y: 3 }, hull: 30, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'B', targetId: 'C', btu: 0 });
+  battle.step();
+  battle.step();
+  battle.step();
+  assert.equal(battle.interceptionProviders.get('pd-a').charges, 2);
+  assert.equal(battle.trace.some((event) => event.kind === 'interception.window-opened'), false);
+  assert.equal(battle.trace.some((event) => event.kind === 'projectile.intercepted'), false);
+});
+
+test('active defense batches same-window threats and applies deterministic capacity priority', () => {
+  const battle = new BattleSim({
+    battleId: 'interception-multi-threat',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    interceptionProviders: [{
+      providerId: 'pd-a', shipId: 'A', radius: 5, responseBTU: 1,
+      charges: 2, capacityPerWindow: 1,
+    }],
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 50, shield: 0 },
+      { id: 'B-weak', team: 'B', position: { x: 8, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'weak', damage: 5, shieldDamage: 2, range: 10, projectileBTU: 4 }) },
+      { id: 'B-strong', team: 'B', position: { x: 8, y: 1 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'strong', damage: 12, shieldDamage: 4, range: 10, projectileBTU: 4 }) },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'B-weak', targetId: 'A', btu: 0 });
+  battle.scheduleWeapon({ attackerId: 'B-strong', targetId: 'A', btu: 0 });
+  battle.step();
+  battle.step();
+  battle.step();
+  const opened = battle.trace.filter((event) => event.kind === 'interception.window-opened');
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].projectileIds.length, 2);
+  battle.step();
+  const intercepted = battle.trace.filter((event) => event.kind === 'projectile.intercepted');
+  assert.equal(intercepted.length, 1);
+  assert.equal(intercepted[0].ownerId, 'B-strong');
+  assert.equal(battle.interceptionProviders.get('pd-a').charges, 1);
+  assert.equal(battle.projectiles.size, 1);
+});
+
+test('active defense fails closed when its provider ship is destroyed before response completion', () => {
+  const battle = new BattleSim({
+    battleId: 'interception-provider-failure',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    interceptionProviders: [{
+      providerId: 'pd-a', shipId: 'A', radius: 5, responseBTU: 1,
+      charges: 2, capacityPerWindow: 1,
+    }],
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0 },
+      { id: 'B', team: 'B', position: { x: 8, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'w', damage: 10, shieldDamage: 0, range: 10, projectileBTU: 4 }) },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'B', targetId: 'A', btu: 0 });
+  battle.step();
+  battle.step();
+  battle.step();
+  assert.equal(battle.trace.some((event) => event.kind === 'interception.window-opened'), true);
+  battle.getShip('A').status = 'destroyed';
+  battle.step();
+  assert.equal(battle.interceptionProviders.get('pd-a').charges, 2);
+  assert.equal(battle.trace.some((event) => event.kind === 'interception.unavailable'
+    && event.reason === 'provider-ship-unavailable'), true);
+  assert.equal(battle.trace.some((event) => event.kind === 'projectile.intercepted'), false);
+  assert.equal(battle.projectiles.size, 1);
+});
+
 test('projectile is destroyed when its BTU segment crosses blocking terrain', () => {
   const blocked = new Set(['1,0']);
   const battle = new BattleSim({
