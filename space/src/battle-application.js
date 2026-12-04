@@ -45,6 +45,66 @@ function commandFingerprint(command) {
   return JSON.stringify(stableValue(command));
 }
 
+const TEAM_LOG_KINDS = new Set([
+  'ship.transformed', 'ship.guarding', 'movement.cancelled', 'ship.dashed',
+  'ship.dash.blocked', 'legacy.player-skill.released', 'legacy.player-skill.cancelled',
+  'skill.released', 'weapon.cancelled', 'weapon.outOfRange', 'projectile.launched',
+  'ship.stunned-turn-skipped', 'legacy.overheat', 'terrain.resource-regenerated',
+]);
+
+function projectCombatLog(trace, battle, team) {
+  const friendlyIds = new Set(battle.ships.filter((ship) => ship.team === team).map((ship) => ship.id));
+  const entries = [];
+  const append = (kind, event, fields = {}) => entries.push({ kind, btu: event.btu, ...fields });
+  for (const event of trace) {
+    if (event.kind === 'round.plan-locked' || event.kind === 'round.started') {
+      append(event.kind, event, { roundIndex: event.roundIndex });
+      continue;
+    }
+    if (event.kind === 'damage.applied') {
+      if (friendlyIds.has(event.targetId)) append('damage.received', event, {
+        targetId: event.targetId, damage: event.damage, shieldDamage: event.shieldDamage ?? 0,
+      });
+      else if (friendlyIds.has(event.sourceId)) append('damage.dealt', event, {
+        sourceId: event.sourceId, damage: event.damage, shieldDamage: event.shieldDamage ?? 0,
+      });
+      continue;
+    }
+    if (event.kind === 'system.damage.applied') {
+      if (friendlyIds.has(event.targetId)) append('damage.received', event, {
+        targetId: event.targetId, damage: event.damage, reason: event.reason,
+      });
+      continue;
+    }
+    if (event.kind === 'ship.destroyed') {
+      const ids = (event.ids ?? []).filter((id) => friendlyIds.has(id));
+      if (ids.length) append('ship.destroyed', event, { ids });
+      continue;
+    }
+    if (!TEAM_LOG_KINDS.has(event.kind)) continue;
+    const actorId = event.shipId ?? event.attackerId ?? event.ownerId;
+    if (!friendlyIds.has(actorId)) continue;
+    switch (event.kind) {
+      case 'ship.transformed': append(event.kind, event, { shipId: actorId, mode: event.mode }); break;
+      case 'ship.guarding': append(event.kind, event, { shipId: actorId, stability: event.stability }); break;
+      case 'movement.cancelled': append(event.kind, event, { shipId: actorId, committedSegments: event.committedSegments }); break;
+      case 'ship.dashed': append(event.kind, event, { shipId: actorId, from: event.from, to: event.to }); break;
+      case 'ship.dash.blocked': append(event.kind, event, { shipId: actorId, skillId: event.skillId }); break;
+      case 'legacy.player-skill.released': append('skill.released', event, { shipId: actorId, skillId: event.skillId, resourceAfter: event.resourceAfter }); break;
+      case 'legacy.player-skill.cancelled': append('skill.cancelled', event, { shipId: actorId, skillId: event.skillId, reason: event.reason }); break;
+      case 'skill.released': append(event.kind, event, { shipId: actorId, skillId: event.skillId }); break;
+      case 'weapon.cancelled':
+      case 'weapon.outOfRange': append(event.kind, event, { shipId: actorId }); break;
+      case 'projectile.launched': append('weapon.launched', event, { shipId: actorId, impactBTU: event.impactBTU }); break;
+      case 'ship.stunned-turn-skipped': append(event.kind, event, { shipId: actorId }); break;
+      case 'legacy.overheat': append(event.kind, event, { shipId: actorId, damage: event.damage }); break;
+      case 'terrain.resource-regenerated': append('resource.regenerated', event, { shipId: actorId, charge: event.charge, heat: event.heat }); break;
+      default: break;
+    }
+  }
+  return cloneAndFreeze(entries.slice(-100));
+}
+
 /**
  * One application boundary for one battle session.
  * UI sends commands and consumes immutable read models; it never receives
@@ -237,9 +297,11 @@ export class BattleApplication {
 
   readForTeam(team) {
     if (this.#closed) return rejected('SESSION_CLOSED', 'Battle session is closed.');
+    const battle = this.#runtime.snapshotForTeam(team);
     return Object.freeze({
       revision: this.#revision,
-      battle: this.#runtime.snapshotForTeam(team),
+      battle,
+      combatLog: projectCombatLog(this.#runtime.trace, battle, team),
     });
   }
 
