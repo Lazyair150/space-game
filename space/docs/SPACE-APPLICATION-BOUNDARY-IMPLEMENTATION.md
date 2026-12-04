@@ -281,3 +281,6 @@ Movement Grid 现提供 `hasLineOfSight(from, to)`，并在配置 TerrainBoard �
 - 同刻目的格争抢继续由共同占用快照统一仲裁；敌方与玩家共用同一个 Movement Grid。
 - 集成测试从 Legacy Scenario DTO 创建 Application，发出敌方巡逻计划，推进 Timeline，再从 Read Model 验证敌方位置变化。
 - 当前只接入移动意图。攻击选择、Telegraph、技能、警戒触发/反应和完整敌方回合策略仍未迁移；旧 AI 也尚未从正式入口移除。
+
+
+Enemy Planning 准入补充：Runtime 在生成敌方移动计划前校验正整数 segmentBTU，并检查敌方单位没有尚未完成的移动计划；避免重复调用造成计划重叠或批次部分提交。集成测试验证同一敌方计划未完成时第二次 PlanEnemyMoves 被拒绝。
