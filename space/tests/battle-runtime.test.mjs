@@ -667,3 +667,33 @@ test('hidden enemy can lock a Telegraph using its own vision without leaking its
   assert.equal(runtime.sim.getShip('player').hull, 90);
   runtime.pulse.close();
 });
+
+
+test('visible enemy moving into fog does not disclose its planned Telegraph', () => {
+  const runtime = new BattleRuntime({
+    battleId: 'telegraph-origin-fog',
+    ships: [
+      { id: 'player', team: 'A', hull: 100, shield: 0, position: { x: 0, y: 0 }, vision: 1 },
+      { id: 'enemy', team: 'B', hull: 60, shield: 0, position: { x: 1, y: 0 }, vision: 5,
+        movement: 3, stability: 3, skillIds: ['laser'], resources: { charge: 1, heat: 0 } },
+    ],
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 0,
+  });
+  runtime.scheduleMove({
+    shipId: 'enemy',
+    waypoints: [{ x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }],
+    segmentBTU: 1,
+  });
+  assert.ok(runtime.snapshotForTeam('A').ships.some((ship) => ship.id === 'enemy'));
+  const plans = runtime.lockEnemyTelegraphs({ playerId: 'player' });
+  assert.equal(plans.length, 1);
+  const visibleEnemy = runtime.snapshotForTeam('A').ships.find((ship) => ship.id === 'enemy');
+  assert.equal(visibleEnemy.tacticalState.telegraph, undefined);
+  runtime.commitRound();
+  runtime.resolveEnemyTelegraphs();
+  runtime.step();
+  runtime.step();
+  runtime.step();
+  assert.equal(runtime.sim.getShip('player').hull, 90);
+  runtime.pulse.close();
+});
