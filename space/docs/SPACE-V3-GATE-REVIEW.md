@@ -1700,3 +1700,8 @@ The current adapter is a contract prototype and unit-tested state machine. The o
 - An existing RequestId may be replayed only with the same request kind and semantically identical payload; object key order does not change the fingerprint.
 - Reusing an ID for a different World, BTU, or payload is rejected as `DUPLICATE_REQUEST` before another transport call.
 
+### Multi-World capability is enforced, not assumed
+
+- World-scoped Tick concurrency is enabled only when the transport explicitly advertises `multiWorld: true`.
+- Without that capability, even requests carrying different `worldId` values share one conservative Tick barrier. The capability-gated World Pulse Port rejects such a host before use.
+
