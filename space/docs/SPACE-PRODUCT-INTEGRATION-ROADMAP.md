@@ -425,7 +425,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 ### Explicitly not complete
 
 - This cutover intentionally removes the old `main.js` / bundle gameplay loop from the formal page. Do not re-enable it alongside BattleApplication: that would create two writers.
-- The direct BattleSim/Runtime weapon→projectile→Impact path exists, including event-time launch visibility and damage-source attribution. The versioned scenario DTO and Legacy Runtime adapter now preserve explicitly authored weapon definitions without inventing defaults. Weapon scheduling consumes the ship's action slot and is ordered after its planned movement. The formal product UI still lacks weapon target selection/range preview/fire control, and the default legacy scenario does not yet author a primary weapon; full weapon/projectile parity is not complete.
+- The direct BattleSim/Runtime weapon→projectile→Impact path exists, including event-time launch visibility and damage-source attribution. The versioned scenario DTO and Legacy Runtime adapter preserve explicitly authored weapon definitions without inventing defaults. Weapon scheduling consumes the ship's action slot and is ordered after its planned movement. The formal product HUD now has visible-target selection, projected-position range overlay, and explicit fire confirmation; the default legacy scenario still does not author a primary weapon, and full weapon/projectile parity is not complete.
 - The team-scoped CombatLog Read Model now projects round events, friendly actions/movement, resource deltas, sanitized damage, and enemy Telegraphs only when event-time visibility evidence permits. Full legacy log parity remains incomplete.
 - Pause/resume and return-to-loadout are implemented and browser-smoked. A full hangar scene/ship selection, robust crash recovery, responsive/manual GUI acceptance, complete original feature parity, and true V3 World/Order/Ready/Inbox integration remain open.
 - CI now runs headless Chromium smoke against the formal product entry, preserved classic legacy entry, and battle-app diagnostic entry. This is a deterministic smoke suite, not full manual desktop/mobile or accessibility acceptance.
@@ -565,3 +565,13 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - The change closes a bypass where weapons could be queued repeatedly or launched before the actor's planned movement completed.
 - Regression tests were added for action-slot exclusivity and a weapon that becomes in-range only after planned movement. They are authored but have not been executed in this work session.
 - This does not yet implement weapon definitions in the formal Legacy Runtime adapter, spatial projectile trajectories/guidance, target-loss policy, ammunition, recovery phases, or projectile interception.
+
+
+### 2026-12-04 — Formal HUD primary-weapon targeting slice
+
+- Added a primary-weapon control to the formal product HUD. It enters target-selection mode, renders the Manhattan range cells from the player's planned post-movement position, and marks the selected visible enemy.
+- The player can select only an operational hostile ship present in the team-scoped Read Model. Intel ghosts and hidden enemies cannot be used as weapon targets.
+- A second explicit confirmation submits the existing `LaunchWeapon` Application command. The HUD does not write Runtime state or call BattleSim directly.
+- Range preview accounts for the actor's final planned movement segment; Runtime remains authoritative and repeats projected-position admission plus Launch-time live range validation.
+- Added a source-level product-entry contract test. It has been authored but not executed in this work session; the default scenario still has no authored primary weapon, so end-to-end browser interaction requires a scenario fixture with explicit weapon data.
+- Remaining: line-of-sight/obstruction policy for primary weapons, spatial projectile travel/guidance, target loss, ammo/recovery, and interception.
