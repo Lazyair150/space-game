@@ -558,7 +558,7 @@ npm run start:debug
 - Changed `space/tests/battle-sim-runtime.test.mjs`: added coverage for intermediate BTU positions, target movement causing a miss, and owner destruction not cancelling an in-flight projectile.
 - Changed `space/docs/SPACE-BATTLE-RUNTIME-CONTRACT.md`, `SPACE-BATTLE-IMPLEMENTATION-GUIDE.md`, and `SPACE-PRODUCT-INTEGRATION-ROADMAP.md` to record the new contract and remaining work.
 - Tests have been authored but not executed. No CI run was started or awaited.
-- Remaining: projectile visual projection, guided/retargeting behavior, en-route collision and dynamic obstruction, ammunition/recovery, active defense/interception.
+- Remaining: impact/miss effect feedback, guided/retargeting behavior, en-route collision and dynamic obstruction, ammunition/recovery, active defense/interception.
 
 
 ### Follow-up — team-safe projectile presentation
