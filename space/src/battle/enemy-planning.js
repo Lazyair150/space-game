@@ -98,7 +98,8 @@ export function planLegacyEnemyMovement({ enemy, player, grid, otherUnits = [] }
   const fullPath = findGridPath(grid, enemy.position, goal, { occupied });
   const path = fullPath && allowance > 0
     ? fullPath.slice(0, allowance + 1).filter((point, index, points) =>
-      index === 0 || !occupied.some((cell) => cell.x === point.x && cell.y === point.y))
+      index === 0 || (!occupied.some((cell) => cell.x === point.x && cell.y === point.y)
+        && !(seesPlayer && point.x === player.position.x && point.y === player.position.y)))
     : [];
   return Object.freeze({
     intent,
