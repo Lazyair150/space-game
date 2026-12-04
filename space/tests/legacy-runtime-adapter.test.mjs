@@ -301,6 +301,6 @@ test('team Read Model hides enemies outside vision and strips enemy AI internals
   const visibleEnemy = visibleApp.readForTeam('A').battle.ships.find((ship) => ship.id === 'visible');
   assert.equal(visibleEnemy.skillIds, undefined);
   assert.equal(visibleEnemy.tacticalState?.patrol, undefined);
-  assert.equal(visibleEnemy.tacticalState?.telegraph, null);
+  assert.equal(visibleEnemy.tacticalState?.telegraph, undefined);
   visibleApp.close();
 });
