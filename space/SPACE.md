@@ -2,9 +2,15 @@
 
 > 舱内回合制战术原型。以 `Space 母舰成长试玩版 v7` 的题材、形态切换、维稳与巡逻为骨架，移植 `PokeTactics` 的双资源、地砖回复、8 选 4 技能库与「预览占用 = 实际占用」的几何结算。
 >
+> **融合设计入口：** [Space × JarSystem V3 融合设计方案](docs/SPACE-V3-INTEGRATION-DESIGN.md)。该文档记录战棋生命周期、V3 Tick 时间模型、飞船资源转化、技能订单、构筑、博弈与对抗设计；当前为持续讨论稿，已确认决策与候选方案分开标记。
+>
 > **直接双击 `space/index.html` 即可游玩**（`src/bundle.js` 是经典脚本，file:// 下不需要服务器）。改源码后运行 `node build.mjs`。
 >
 > 架构审计与迁移约束见 [`docs/ARCHITECTURE-AUDIT-01.md`](docs/ARCHITECTURE-AUDIT-01.md)：只审计，不改玩法。
+>
+> **文档导航：** [Space 文档导航](docs/README.md) 说明旧原型文档、融合基线、设计决策记录与当前 Gate Review 的职责和阅读顺序。
+>
+> **V3 融合设计状态说明（2026-12-04）：** 本文件主要描述旧版 JavaScript 原型的玩法与实现结构，不代表 Space × JarSystem V3 融合已经实现。V3 目标架构与当前设计状态请参阅 [融合设计方案](docs/SPACE-V3-INTEGRATION-DESIGN.md)、[融合基线与回归设计](docs/SPACE-V3-INTEGRATION-BASELINE.md) 和 [整体评审与五道门槛推演](docs/SPACE-V3-GATE-REVIEW.md)。旧原型中的回合、资源和技能直接结算规则不得自动视为新融合架构规则。
 
 ---
 
