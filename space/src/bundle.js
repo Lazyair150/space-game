@@ -35,6 +35,7 @@ __defs["src/state.js"] = function () {
     selectedSkill: null,
     aim: null,
     coveredTiles: new Map(),
+    applicationSkillPreview: null,
     reachable: [],
     intents: [],
   
@@ -2720,6 +2721,15 @@ __defs["src/ui/hints.js"] = function () {
     if (!skill || !p || state.phase !== 'SKILL_PHASE') return;
     if (!state.aim) {
       setHint(`${skill.name}：把鼠标移到要打的方向 · Esc 取消`);
+      return;
+    }
+    if (state.applicationSkillPreview) {
+      const effects = state.applicationSkillPreview.targetEffects ?? [];
+      const damage = effects.reduce((total, effect) => total + (effect.damage ?? 0), 0);
+      const detail = effects.length
+        ? `可命中 ${effects.length} 个可见目标 · 预计造成 ${damage} 点伤害`
+        : `空放（消耗 ${costLabel(skill)}）`;
+      setHint(`${skill.name}：${detail} · 左键施放 · Esc 取消`);
       return;
     }
     const targets = previewTargets(p, skill, state.coveredTiles);
