@@ -344,7 +344,8 @@ export class BattleRuntime {
     if (!request || request.status !== 'unknown') {
       throw new BattlePulseError('UNKNOWN_REQUEST', `请求 ${requestId} 不存在或不是 Unknown 状态。`);
     }
-    const result = await this.port.resolve(request, this);
+    await this.port.resolve(request, this);
+    const result = this.port.submit(request, this);
     if (!result || !['accepted', 'rejected', 'unknown'].includes(result.status)) {
       throw new BattlePulseError('INVALID_REQUEST_RESULT', 'V3 对账端口返回了无效状态。');
     }
