@@ -31,7 +31,7 @@ test('formal combat log renders event-time hostile movement observations', () =>
 test('formal combat log attributes damage only to visible sources', () => {
   assert.match(entry, /case 'damage\.received':/);
   assert.match(entry, /event\.visibleSources/);
-  assert.match(entry, /可见攻击者/);
+  assert.match(entry, /可见攻击源位置/);
 });
 
 test('formal combat log renders visible hostile weapon launches', () => {
