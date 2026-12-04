@@ -87,7 +87,7 @@ public sealed class WorldScheduler
             WorkbenchHeadResult? result = null;
             var transition = _world.RunTransition(
                 TransitionKind.QueueExecute,
-                executionId: queue.Head!.ExecutionId,
+                executionId: null,
                 scope =>
                 {
                     result = queue.TryExecuteHead(scope);
