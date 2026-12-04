@@ -720,7 +720,7 @@ test('Unknown V3 Tick is reconciled with the original RequestId and committed to
       };
     },
   };
-  const port = createV3AdapterPort(adapter, { isEligible: () => true });
+  const port = createV3AdapterPort(adapter, { isEligible: (shipId) => shipId === 'A-1' });
   const runtime = new BattleRuntime({
     battleId: 'unknown-tick-reconcile',
     ships: [
