@@ -274,9 +274,13 @@ export class BattleSim {
           ship.resources.heat = Math.max(0, ship.resources.heat - event.payload.heatRelief);
         }
         const effectIds = [];
+        const missedTargets = [];
         for (const targetEffect of targetEffects) {
           const target = this.ships.find((entry) => entry.id === targetEffect.targetId);
           if (!target || target.status !== 'operational') continue;
+          const remainsCovered = (event.payload.coveredTiles ?? []).some((tile) =>
+            tile.x === target.position.x && tile.y === target.position.y);
+          if (!remainsCovered) { missedTargets.push(target.id); continue; }
           const effect = createEffect({
             id: this._nextId('legacy-skill-effect'),
             sourceId: ship.id,
@@ -290,7 +294,7 @@ export class BattleSim {
           effects.push(effect);
           effectIds.push(effect.id);
         }
-        legacySkills.push({ event, effectIds, resourceAfter: ship.resources[element] });
+        legacySkills.push({ event, effectIds, missedTargets, resourceAfter: ship.resources[element] });
       } else if (event.type === 'skill.release') {
         const ship = this.getShip(event.payload.shipId);
         const target = this.getShip(event.payload.targetId);
@@ -335,6 +339,7 @@ export class BattleSim {
         shipId: skill.event.payload.shipId,
         skillId: skill.event.payload.skillId,
         effectIds: skill.effectIds,
+        missedTargets: skill.missedTargets,
         resourceAfter: skill.resourceAfter,
       });
     }
