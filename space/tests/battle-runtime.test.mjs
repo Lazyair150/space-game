@@ -172,8 +172,8 @@ test('same-BTU contested destinations block every mover using one occupancy snap
   const runtime = new BattleRuntime({
     battleId: 'contested',
     ships: [
-      { id: 'A-1', team: 'A', position: { x: 0, y: 0 } },
-      { id: 'B-1', team: 'B', position: { x: 2, y: 0 } },
+      { id: 'A-1', team: 'A', hull: 30, shield: 0, position: { x: 0, y: 0 } },
+      { id: 'B-1', team: 'B', hull: 30, shield: 0, position: { x: 2, y: 0 } },
     ],
     pulseTimes: [10],
     grid: undefined,
@@ -194,8 +194,8 @@ test('runtime uses TerrainBoard for movement and rejects ships spawned in blocke
   const runtime = new BattleRuntime({
     battleId: 'terrain-runtime',
     ships: [
-      { id: 'A-1', team: 'A', position: { x: 0, y: 0 } },
-      { id: 'B-1', team: 'B', position: { x: 2, y: 0 } },
+      { id: 'A-1', team: 'A', hull: 30, shield: 0, position: { x: 0, y: 0 } },
+      { id: 'B-1', team: 'B', hull: 30, shield: 0, position: { x: 2, y: 0 } },
     ],
     terrainBoard,
     pulseTimes: [10],
@@ -208,8 +208,8 @@ test('runtime uses TerrainBoard for movement and rejects ships spawned in blocke
   assert.throws(() => new BattleRuntime({
     battleId: 'bad-spawn',
     ships: [
-      { id: 'A-1', team: 'A', position: { x: 1, y: 0 } },
-      { id: 'B-1', team: 'B', position: { x: 2, y: 0 } },
+      { id: 'A-1', team: 'A', hull: 30, shield: 0, position: { x: 1, y: 0 } },
+      { id: 'B-1', team: 'B', hull: 30, shield: 0, position: { x: 2, y: 0 } },
     ],
     terrainBoard,
   }), /初始位置无效/);
