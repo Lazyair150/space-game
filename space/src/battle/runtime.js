@@ -582,7 +582,10 @@ export class BattleRuntime {
         });
       }
 
-      const knockbacks = (payload.targetEffects ?? []).filter((effect) => effect.knockback > 0);
+      const release = [...this.sim.trace].reverse().find((entry) => entry.kind === 'legacy.player-skill.released'
+        && entry.btu === batch.btu && entry.shipId === payload.shipId && entry.skillId === payload.skillId);
+      const missed = new Set(release?.missedTargets ?? []);
+      const knockbacks = (payload.targetEffects ?? []).filter((effect) => effect.knockback > 0 && !missed.has(effect.targetId));
       const planned = knockbacks.map((effect) => {
         const target = this.sim.ships.find((ship) => ship.id === effect.targetId);
         if (!target || target.status !== 'operational') return null;
