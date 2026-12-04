@@ -77,6 +77,39 @@ test('team combat log records friendly movement segments without exposing enemy 
   app.close();
 });
 
+test('enemy Telegraph narration uses visibility captured when the Telegraph is locked', () => {
+  const makeIntelApp = (playerVision) => createBattleApplication({
+    battleId: `telegraph-visibility-${playerVision}`,
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, position: { x: 0, y: 0 }, vision: playerVision },
+      { id: 'B-1', team: 'B', hull: 30, position: { x: 2, y: 0 }, vision: 5,
+        skillIds: ['laser'], resources: { charge: 1 } },
+    ],
+    pulseTimes: [19],
+    kMax: 0,
+  });
+  const visibleApp = makeIntelApp(5);
+  assert.equal(visibleApp.dispatch({
+    commandId: 'visible-telegraph-lock', type: BATTLE_COMMAND.LOCK_ENEMY_TELEGRAPHS, playerId: 'A-1',
+  }).status, 'accepted');
+  const visibleLog = visibleApp.readForTeam('A').combatLog;
+  const spotted = visibleLog.find((entry) => entry.kind === 'enemy.telegraph.spotted');
+  assert.ok(spotted);
+  assert.equal(spotted.enemyId, 'B-1');
+  assert.equal(spotted.skillId, 'laser');
+  assert.deepEqual(spotted.enemyPosition, { x: 2, y: 0 });
+  assert.equal(JSON.stringify(visibleLog).includes('visibleToTeams'), false);
+  visibleApp.close();
+
+  const hiddenApp = makeIntelApp(0);
+  assert.equal(hiddenApp.dispatch({
+    commandId: 'hidden-telegraph-lock', type: BATTLE_COMMAND.LOCK_ENEMY_TELEGRAPHS, playerId: 'A-1',
+  }).status, 'accepted');
+  const hiddenLog = hiddenApp.readForTeam('A').combatLog;
+  assert.equal(hiddenLog.some((entry) => entry.kind === 'enemy.telegraph.spotted'), false);
+  hiddenApp.close();
+});
+
 test('team combat log reports incoming damage without disclosing a hidden attacker', () => {
   const app = createBattleApplication({
     battleId: 'combat-log-redaction',
