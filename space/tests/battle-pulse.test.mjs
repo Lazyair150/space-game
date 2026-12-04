@@ -171,6 +171,33 @@ test('Unknown 不当作拒绝；对账 Accepted 后按原 RequestId 扣 K 且不
   assert.equal(driver.pendingRequestIds.length, 0);
 });
 
+test('Unknown Tick exposes an immutable request snapshot for explicit reconciliation', () => {
+  const { driver } = makeDriver({
+    kMax: 1,
+    eligible: shipId => shipId === 'A',
+    requestTick: () => ({
+      status: 'unknown',
+      payload: { reason: 'response-lost', evidence: { transportAttempt: 1 } },
+    }),
+  });
+  const pulse = driver.runPulse();
+  const original = pulse.requests[0];
+  const snapshot = driver.getRequest(original.requestId);
+
+  assert.ok(snapshot);
+  assert.notStrictEqual(snapshot, original);
+  assert.deepEqual(snapshot, original);
+  assert.equal(Object.isFrozen(snapshot), true);
+  assert.equal(Object.isFrozen(snapshot.payload), true);
+  assert.equal(Object.isFrozen(snapshot.payload.evidence), true);
+  assert.throws(() => {
+    snapshot.payload.evidence.transportAttempt = 2;
+  }, TypeError);
+  assert.equal(driver.getRequest('missing-request'), undefined);
+  assert.deepEqual(driver.unknownRequestIds, [original.requestId]);
+});
+
+
 test('Unknown 对账为 Rejected 时不扣 K 且解除屏障', () => {
   const { driver } = makeDriver({
     kMax: 1,
