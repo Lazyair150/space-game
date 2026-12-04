@@ -171,6 +171,9 @@ export class BattleRuntime {
       config: createSimConfig({ roundLength }),
       visibilityAt: ({ ship, position }) => this._teamsSeeingPosition(position, ship.team),
       lineOfSightAt: ({ from, to }) => this.grid?.hasLineOfSight(from, to) ?? true,
+      projectileBlockedAt: ({ position }) => !this.grid
+        || !this.grid.isInside(position)
+        || this.grid.isBlocked(position),
     });
     this.skills = new Map(skills.map((skill) => [skill.id, createSkill(skill)]));
     this.port = port;
