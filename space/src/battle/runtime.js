@@ -518,6 +518,52 @@ export class BattleRuntime {
     return this.result;
   }
 
+  snapshotForTeam(team) {
+    if (!['A', 'B'].includes(team)) throw new TypeError('Viewer team must be A or B.');
+    const full = this.snapshot();
+    const viewer = full.ships.find((ship) => ship.team === team);
+    const visibleEnemies = viewer
+      ? full.ships.filter((ship) => ship.team !== team
+        && Math.max(
+          Math.abs(viewer.position.x - ship.position.x),
+          Math.abs(viewer.position.y - ship.position.y),
+        ) <= (viewer.vision ?? 0)
+        && this.grid.hasLineOfSight(viewer.position, ship.position))
+      : [];
+    const visibleIds = new Set([
+      ...full.ships.filter((ship) => ship.team === team).map((ship) => ship.id),
+      ...visibleEnemies.map((ship) => ship.id),
+    ]);
+    const friendly = full.ships.filter((ship) => ship.team === team);
+    const projectedEnemies = visibleEnemies.map((ship) => ({
+      id: ship.id,
+      team: ship.team,
+      hull: ship.hull,
+      maxHull: ship.maxHull,
+      shield: ship.shield,
+      maxShield: ship.maxShield,
+      position: ship.position,
+      status: ship.status,
+      mode: ship.mode,
+      tacticalState: ship.tacticalState?.telegraph ? {
+        telegraph: {
+          skillId: ship.tacticalState.telegraph.skillId,
+          skillName: ship.tacticalState.telegraph.skillName,
+          coveredTiles: ship.tacticalState.telegraph.coveredTiles,
+        },
+      } : null,
+    }));
+    return deepFreeze({
+      ...full,
+      ships: [...friendly, ...projectedEnemies],
+      movement: full.movement.filter((entry) => visibleIds.has(entry.shipId)),
+      actions: undefined,
+      resources: undefined,
+      pendingEvents: undefined,
+      intel: { visibleEnemyIds: visibleEnemies.map((ship) => ship.id) },
+    });
+  }
+
   snapshot() {
     return Object.freeze({
       battleId: this.sim.battleId,
