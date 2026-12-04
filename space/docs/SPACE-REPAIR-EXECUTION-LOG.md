@@ -620,3 +620,13 @@ npm run start:debug
 - Added two BattleSim regression tests: a hostile unit moving into the next live projectile segment is hit instead of the locked target; a friendly unit does not block the projectile. Added product-log narration coverage and acceptance cases T-035/T-036.
 - BattleApplication projects the collision only to the firing team and omits the struck ship identity, exposing only the collision position.
 - Tests have been authored but not executed here. No CI was started or awaited. No files under v3/ were changed.
+
+
+## 2026-12-05 — Provider-owned active projectile interception
+
+- Added validated, explicit InterceptionProvider definitions and passed them through BattleRuntime into BattleSim. No default provider is synthesized and GuardShip remains a separate mitigation action.
+- Projectile advances are batched before interception collection. Eligible hostile threats open a delayed response at currentBTU + responseBTU; responses that complete at/after Impact deadline fail without charge consumption.
+- Revalidation at response completion checks provider activation, provider ship status, projectile existence, hostile ownership, deadline, radius and optional LOS. Successful interception removes the projectile and then consumes one charge.
+- Multi-provider threats are reserved by provider priority and stable provider ID. A failed provider reservation is not silently substituted to a lower-priority provider. Same-provider threat ranking is deterministic; reaction resolution does not recursively open another response.
+- Added regression coverage for no-threat/no-cost, multi-threat capacity, insertion-order invariance, provider failure/no substitution, late response and team-safe log projection. HUD narration and runtime/ADR/roadmap/acceptance docs were updated; acceptance cases T-037 through T-039 cover the new rules.
+- Tests are authored but not executed. No CI was started or awaited. No files under v3/ were changed.
