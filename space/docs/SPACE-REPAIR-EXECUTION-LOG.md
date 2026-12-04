@@ -305,3 +305,13 @@ npm run start:debug
 - The latest unit-test run now passes the complete test suite; architecture and content checks also pass.
 - The next blocker was stale `space/src/bundle.js` (24 generated modules versus the current source graph). Space CI now regenerates the bundle before validation and, on pushes to `feature/space-battle-integration`, commits the generated bundle when it differs.
 - CI must verify the generated bundle is committed and that the browser smoke stages execute. The current formal `index.html` still uses the legacy runtime; `battle-app.html` remains a migration prototype, not a completed formal UI integration.
+
+## 2026-12-04 — Formal index Application cutover
+
+- Replaced the formal `index.html` legacy bundle boot with `src/presentation/battle-product-entry.js`; the debug `battle-app.html` remains a separate diagnostic page.
+- Added a product Presentation that creates a Legacy Scenario DTO and one BattleApplication session, renders the existing Space canvas/HUD shell from team Read Models, and sends movement, skill, transform, melee, guard, and round-resolution commands through the Application boundary.
+- Restored the existing 8-skill / 4-slot loadout interaction and Codex display within the formal page. Skill preview and release use Application preview/command APIs; movement uses Application preview/command APIs.
+- Added `tests/product-entry.test.mjs` and included it in `npm test` to guard the formal entry path and prevent imports of legacy gameplay mutation handlers.
+- Deterministic scenario seed is available through `?seed=<integer>`; absent a seed, a session seed is generated and recorded in the Scenario DTO.
+- This is an initial product-entry vertical integration, not a completed migration: original weapon/projectile behavior, full event-log semantics, advanced enemy presentation, pause/session lifecycle, and real V3 World/Ready/Inbox delivery remain incomplete. Runtime weapon is currently null in the Legacy adapter; do not claim weapon combat has migrated.
+- No CI result was awaited as a condition for this implementation. Automated checks remain available for later verification; GUI behavior still requires a browser acceptance pass.
