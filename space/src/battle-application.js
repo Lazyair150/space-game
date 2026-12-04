@@ -71,6 +71,10 @@ export class BattleApplication {
       }
     }
 
+    if (command.expectedRevision !== undefined && command.expectedRevision !== this.#revision) {
+      return rejected('STALE_REVISION', `Expected revision ${command.expectedRevision}, current revision is ${this.#revision}.`);
+    }
+
     let result;
     try {
       switch (command.type) {
