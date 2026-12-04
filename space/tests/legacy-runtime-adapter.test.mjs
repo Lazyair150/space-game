@@ -7,6 +7,7 @@ import { BattleRuntime } from '../src/battle/runtime.js';
 
 function scenario({ playerWeapon = null, missionOutcomePolicy = null } = {}) {
   return createLegacyScenarioDto({
+    missionId,
     map: [[{ type: 'deck' }, { type: 'crate' }, { type: 'coolant' }], [{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }]],
     player: {
       id: 'player', kind: 'player', r: 0, c: 0, hp: 120, maxHp: 150,
@@ -28,6 +29,12 @@ test('legacy adapter creates Space entities and terrain without inventing weapon
   });
   assert.deepEqual(options.ships.find((ship) => ship.id === 'player').resources, { charge: 4, heat: 2 });
   const runtime = new BattleRuntime(options);
+  assert.equal(options.scenarioMetadata.missionId, 'legacy-fixture');
+  assert.equal(runtime.getMissionId(), 'legacy-fixture');
+  const explicitOptions = createLegacyRuntimeOptions(scenario({ missionId: 'campaign-mission-07' }), {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
+  });
+  assert.equal(explicitOptions.scenarioMetadata.missionId, 'campaign-mission-07');
   const view = runtime.snapshot();
   const player = view.ships.find((ship) => ship.id === 'player');
   assert.equal(player.team, 'A');
