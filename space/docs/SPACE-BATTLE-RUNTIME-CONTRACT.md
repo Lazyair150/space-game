@@ -1,0 +1,68 @@
+# Space Battle Runtime 集成契约
+
+状态：Runtime 总线已接通；不是完整 P6/P7/P8/P10 产品。
+
+## 已接入
+
+`src/battle/runtime.js` 是单一协调者，把八项能力接到同一条 BTU 时间线：
+
+```text
+BattleTimeline（BTU / 因果阶段 / 批次）
+  ├─ BattlePulseDriver（K / RequestId / Inbox 屏障）
+  ├─ BattleSim（技能 / 弹体 / EffectBatch / 终局）
+  ├─ BattleAction（Planned→Locked→Admitted→Executing→Completed）
+  ├─ ResourceBook（energy 容量预留 / commit）
+  ├─ ShipAssembly（组件能力 → hull / shield / energy / weapon）
+  ├─ MovementPlan（按 segment BTU 提交位置）
+  └─ V3 adapter port（pre-resolved 决策队列）
+```
+
+## 规则
+
+1. 只有 `BattleTimeline` 推进 BTU；Runtime 不维护第二套时钟。
+2. `Pulse` 批次触发一次 `runPulse()`；资格来自该脉冲快照。
+3. `accepted` 立即写入 Inbox，并在 `btu + 1` 的 `Impact` 阶段排程技能事件。
+4. K 只由 `BattlePulseDriver` 扣减；Runtime 不直接改 K。
+5. Accepted 请求创建 `BattleAction`，并在 `energy:<ship>` 池预留 1；Impact 后 complete + commit。
+6. `rejected` 不消耗 K；`unknown` 保持屏障，由 adapter 决策队列补齐。
+7. 技能释放走 `BattleSim` 的射程复检、Ready 消耗和 `resolveEffectBatch`。
+8. 装配船的 hull / shield / energy / weapon 来自组件 capability；缺省能力使用显式默认值。
+9. `Movement` 事件在对应 segment 结束的 BTU 提交；被占用时进入 blocked，不移动。
+10. 多段路线按 `segmentBTU` 逐段结束提交。
+
+## Adapter 边界
+
+`createV3AdapterPort(adapter)` 把异步 adapter 的决策预处理成同步队列：
+
+```js
+const port = createV3AdapterPort(adapter);
+await port.resolve(request);      // 真实 adapter.submit
+port.submit(request);             // Runtime 同步消费已解析决策
+```
+
+Runtime **不会**在 tick 中 `await`。未预解析的请求返回 `unknown` 并保持屏障，这是安全行为，不是静默接受。
+
+## 验收
+
+`tests/battle-runtime.test.mjs` 9 facts：
+
+- Pulse 接受后 K 归零并排程技能；
+- 拒绝不扣 K；
+- Pulse 与战斗共享同一 BTU；
+- assembly 派生 hull=40 / shield=14 / energy=3 / weapon=6；
+- connected port 参与决策；
+- 单段移动在 segment BTU 提交；
+- 多段移动逐段提交；
+- 非法 assembly 拒绝；
+- V3 adapter 决策可预解析、被消费且不重复。
+
+全量 `npm test` 为 159 unit tests。
+
+## 明确边界
+
+- 防御组件、持续效果、武器多目标、弹体拦截仍未接入。
+- V3 adapter 的 `unknown` 跨进程恢复仍依赖外部对账端点；Runtime 只保证不跳过屏障。
+- `battle.html` 仍是战斗垂直切片演示，不是完整游戏 UI。
+- Movement 只处理位置与占用，不处理地形伤害/视野。
+
+**结论**：八项能力已进入同一 Runtime 总线，P1–P8 的代码边界不再各自为政；不等于 P6/P7/P9/P10 完成。

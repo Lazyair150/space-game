@@ -1,0 +1,44 @@
+name: Space CI
+
+on:
+  push:
+    paths:
+      - 'space/**'
+      - 'tools/**'
+      - '.github/workflows/space-ci.yml'
+  pull_request:
+    paths:
+      - 'space/**'
+      - 'tools/**'
+      - '.github/workflows/space-ci.yml'
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        working-directory: space
+        run: npm install --no-audit --no-fund
+      - name: Unit and content tests
+        working-directory: space
+        run: |
+          npm test
+          npm run arch
+          npm run content
+          npm run build:check
+      - name: Setup Chrome for smoke
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
+      - name: Browser smoke
+        working-directory: space
+        env:
+          EDGE_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          npm run smoke
+          npm run smoke:battle

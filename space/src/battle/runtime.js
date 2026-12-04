@@ -1,0 +1,337 @@
+/**
+ * BattleRuntime is the single coordinator for one battle:
+ * timeline, pulse/K, combat, action lifecycle, resources, ship assembly and
+ * movement. It does not own the external V3 server; a synchronous port can be
+ * attached when a caller has already obtained a tick decision.
+ */
+import {
+  BattlePulseDriver,
+  createPulseConfig,
+} from './pulse.js';
+import {
+  BattleSim,
+  createSimConfig,
+  createSkill,
+} from './battle-sim.js';
+import { createShip, distance } from './combat.js';
+import { createScheduledEvent } from './timeline.js';
+import { BattleActionRegistry } from './action.js';
+import { ResourceBook, createResourcePool } from './resources.js';
+import { assembleShip } from './ship-assembly.js';
+import { createGrid, createRoute, MovementPlan } from './movement.js';
+
+const DEFAULT_WEAPON = Object.freeze({ damage: 6, shieldDamage: 6, range: 3, projectileBTU: 1 });
+
+function firstProvider(assembly, capability) {
+  return assembly.capability(capability)?.providers?.[0]?.parameters ?? null;
+}
+
+function numberOr(value, fallback) {
+  return Number.isFinite(value) ? value : fallback;
+}
+
+export function createAssembledShip({ assembly, team = 'A', id, position = { x: 0, y: 0 } } = {}) {
+  if (!assembly) throw new Error('createAssembledShip 需要 assembly。');
+  const hull = numberOr(firstProvider(assembly, 'hull')?.maxHp ?? firstProvider(assembly, 'hull')?.hp, 30);
+  const shield = numberOr(firstProvider(assembly, 'shield')?.maxShield, 0);
+  const energy = numberOr(firstProvider(assembly, 'energy')?.capacity, 3);
+  const weaponParams = firstProvider(assembly, 'weapon');
+  const weapon = weaponParams
+    ? {
+        id: `${assembly.blueprint.id}:weapon`,
+        damage: numberOr(weaponParams.damage, DEFAULT_WEAPON.damage),
+        shieldDamage: numberOr(weaponParams.shieldDamage, numberOr(weaponParams.damage, DEFAULT_WEAPON.shieldDamage)),
+        range: numberOr(weaponParams.range, DEFAULT_WEAPON.range),
+        projectileBTU: numberOr(weaponParams.projectileBTU, DEFAULT_WEAPON.projectileBTU),
+      }
+    : null;
+  return {
+    ship: createShip({
+      id: id ?? `${assembly.blueprint.id}-1`,
+      team,
+      hull,
+      shield,
+      position,
+      weapon,
+    }),
+    energyCapacity: energy,
+    blueprintId: assembly.blueprint.id,
+  };
+}
+
+function buildShips(ships, assembly) {
+  if (Array.isArray(ships) && ships.length > 0) {
+    return { ships, energyCapacities: new Map() };
+  }
+  const entries = Array.isArray(assembly) ? assembly : assembly ? [assembly] : [];
+  if (entries.length < 2) {
+    throw new Error('BattleRuntime 需要至少两艘飞船或两份 assembly。');
+  }
+  const built = entries.map((entry, index) => {
+    const resolved = entry.assembly ?? assembleShip(entry);
+    return createAssembledShip({
+      assembly: resolved,
+      team: entry.team ?? (index === 0 ? 'A' : 'B'),
+      id: entry.id ?? `${resolved.blueprint.id}-${index + 1}`,
+      position: entry.position ?? { x: index === 0 ? 1 : 6, y: 1 },
+    });
+  });
+  return {
+    ships: built.map((entry) => entry.ship),
+    energyCapacities: new Map(built.map((entry) => [entry.ship.id, entry.energyCapacity])),
+    assemblies: built.map((entry) => ({ id: entry.ship.id, blueprintId: entry.blueprintId })),
+  };
+}
+
+export function createV3AdapterPort(adapter, { decisions = [], defaultDecision = null } = {}) {
+  if (!adapter || typeof adapter.submit !== 'function') {
+    throw new Error('createV3AdapterPort 需要带 submit 的 adapter。');
+  }
+  const resolved = new Map();
+  for (const decision of decisions) {
+    if (!decision?.requestId) throw new Error('decision 需要 requestId。');
+    resolved.set(decision.requestId, decision);
+  }
+  return {
+    submit(request) {
+      if (resolved.has(request.requestId)) {
+        const decision = resolved.get(request.requestId);
+        resolved.delete(request.requestId);
+        return decision;
+      }
+      if (defaultDecision) return defaultDecision;
+      return { status: 'unknown', payload: { reason: 'awaiting-v3-decision', requestId: request.requestId } };
+    },
+    async resolve(request) {
+      const result = await adapter.submit(request);
+      resolved.set(request.requestId, result);
+      return result;
+    },
+    pending() {
+      return resolved.size;
+    },
+  };
+}
+
+export class BattleRuntime {
+  constructor({
+    battleId = 'runtime',
+    ships = null,
+    assembly = null,
+    roundLength = 20,
+    pulseTimes = [1, 6, 11, 16],
+    kMax = 1,
+    skills = [],
+    port = null,
+    grid = null,
+  } = {}) {
+    const built = buildShips(ships, assembly);
+    this.sim = new BattleSim({
+      battleId,
+      ships: built.ships,
+      config: createSimConfig({ roundLength }),
+    });
+    this.skills = new Map(skills.map((skill) => [skill.id, createSkill(skill)]));
+    this.port = port;
+    this.grid = grid ?? createGrid({ id: `${battleId}:grid`, width: 8, height: 5 });
+    this.energyCapacities = built.energyCapacities;
+    this.resources = new ResourceBook(
+      this.sim.ships.map((ship) =>
+        createResourcePool({
+          id: `energy:${ship.id}`,
+          kind: 'capacity',
+          capacity: this.energyCapacities.get(ship.id) ?? 3,
+          unit: 'energy',
+        }),
+      ),
+    );
+    this.actions = new BattleActionRegistry();
+    this._activeActions = new Map();
+    this._movementPlans = new Map();
+    this.roundLength = roundLength;
+    this.pulse = new BattlePulseDriver(
+      createPulseConfig({ roundLength, pulseTimes, kMax }),
+      {
+        ships: this.sim.ships,
+        isEligible: (shipId) => this._isEligible(shipId),
+        requestTick: (request) => (this.port ? this.port.submit(request, this) : this._requestTick(request)),
+      },
+    );
+    this._schedulePulses(1);
+  }
+
+  get timeline() { return this.sim.timeline; }
+  get trace() { return this.sim.trace; }
+  get result() { return this.sim.result; }
+  get btu() { return this.timeline.currentBTU; }
+
+  _readyKey(shipId, skillId) { return `${shipId}:${skillId}`; }
+
+  _isEligible(shipId) {
+    const ship = this.sim.getShip(shipId);
+    if (ship.status !== 'operational') return false;
+    return [...this.sim.readySkills].some((key) => key.startsWith(`${shipId}:`));
+  }
+
+  _requestTick(request) {
+    const ship = this.sim.getShip(request.shipId);
+    const skillKey = [...this.sim.readySkills].find((key) => key.startsWith(`${request.shipId}:`));
+    if (!skillKey) return 'rejected';
+    const skillId = skillKey.slice(request.shipId.length + 1);
+    const skill = this.skills.get(skillId);
+    if (!skill) return { status: 'rejected', payload: { reason: 'unknown-skill' } };
+    const target = this.sim.ships.find(
+      (other) => other.id !== ship.id && other.status === 'operational' && distance(ship.position, other.position) <= skill.range,
+    );
+    if (!target) return { status: 'rejected', payload: { reason: 'no-target' } };
+    return { status: 'accepted', payload: { skillId, targetId: target.id } };
+  }
+
+  _schedulePulses(rounds) {
+    for (let round = 0; round < rounds; round += 1) {
+      for (const time of this.pulse.config.pulseTimes) {
+        const btu = round * this.roundLength + time;
+        this.timeline.schedule(createScheduledEvent({
+          id: `${this.sim.battleId}:pulse:${btu}`,
+          btu,
+          phase: 'Pulse',
+          type: 'pulse.tick',
+          stableKey: `pulse:${btu}`,
+          payload: { btu },
+        }));
+      }
+    }
+  }
+
+  _resolvePulse() {
+    const pulse = this.pulse.runPulse();
+    for (const request of pulse.requests) {
+      if (request.status !== 'accepted') continue;
+      this.pulse.commitInbox(request.requestId, request.payload);
+      const { skillId, targetId } = request.payload ?? {};
+      const skill = this.skills.get(skillId);
+      if (!skill) continue;
+      const actionId = `action:${request.requestId}`;
+      const reservationId = `resource:${request.requestId}`;
+      this.resources.reserve({
+        id: reservationId,
+        poolId: `energy:${request.shipId}`,
+        amount: 1,
+        actionId,
+        fromBTU: request.btu,
+        untilBTU: request.btu + 1,
+      });
+      const action = this.actions.create({
+        id: actionId,
+        ownerId: request.shipId,
+        type: 'skill',
+        phases: [{ name: 'resolve', payload: { skillId, targetId } }],
+      });
+      action.lock().admit().begin();
+      this._activeActions.set(actionId, { action, reservationId, resolveBTU: request.btu + 1 });
+      this.sim.scheduleSkill({ shipId: request.shipId, targetId, skill, btu: request.btu + 1 });
+    }
+    return pulse;
+  }
+
+  scheduleMove({ shipId, destination, waypoints, segmentBTU = 2, blocked = () => false } = {}) {
+    const ship = this.sim.getShip(shipId);
+    const route = createRoute({
+      id: `${this.sim.battleId}:move:${shipId}:${this.btu}`,
+      actorId: shipId,
+      waypoints: waypoints ?? [ship.position, destination],
+    });
+    const plan = new MovementPlan({
+      route,
+      grid: this.grid,
+      segmentBTU,
+      startBTU: this.btu,
+    });
+    this._movementPlans.set(route.id, { plan, shipId, blocked });
+    for (const [index, segment] of plan.segments.entries()) {
+      this.timeline.schedule(createScheduledEvent({
+        id: `${route.id}:segment:${index}`,
+        btu: segment.endBTU,
+        phase: 'Movement',
+        type: 'movement.segment',
+        stableKey: `move:${route.id}:${index}`,
+        payload: { planId: route.id, segmentIndex: index, to: segment.to },
+      }));
+    }
+    return plan.snapshot();
+  }
+
+  _resolveMovement(batch) {
+    for (const event of batch.events) {
+      const entry = this._movementPlans.get(event.payload.planId);
+      if (!entry) continue;
+      const ship = this.sim.getShip(entry.shipId);
+      const occupied = this.sim.ships.some(
+        (other) => other.id !== ship.id && other.position.x === event.payload.to.x && other.position.y === event.payload.to.y,
+      );
+      try {
+        const result = entry.plan.attemptNext({
+          btu: batch.btu,
+          blocked: entry.blocked(event.payload),
+          occupied,
+        });
+        ship.position = { ...result.position };
+        if (result.state === 'completed') this._movementPlans.delete(event.payload.planId);
+      } catch (error) {
+        this.sim._log('movement.error', { planId: event.payload.planId, message: error.message });
+      }
+    }
+  }
+
+  step() {
+    const batch = this.sim.step();
+    if (!batch) return null;
+    if (batch.phase === 'Movement') this._resolveMovement(batch);
+    if (batch.phase === 'Pulse') this._resolvePulse();
+    if (batch.phase === 'Impact') this._settleActions(batch.btu);
+    return batch;
+  }
+
+  _settleActions(btu) {
+    for (const [actionId, entry] of this._activeActions) {
+      if (entry.resolveBTU > btu) continue;
+      entry.action.completePhase();
+      entry.action.complete();
+      this.resources.commit(entry.reservationId);
+      this._activeActions.delete(actionId);
+    }
+  }
+
+  runUntilIdle(limit = 200) {
+    let count = 0;
+    while (!this.result && count < limit) {
+      this.step();
+      count += 1;
+    }
+    if (count >= limit && !this.result) throw new Error('BattleRuntime 未在限制内结束。');
+    return this.result;
+  }
+
+  snapshot() {
+    return Object.freeze({
+      battleId: this.sim.battleId,
+      btu: this.btu,
+      result: this.result,
+      portConnected: Boolean(this.port),
+      ships: this.sim.ships.map((ship) => Object.freeze({
+        id: ship.id,
+        team: ship.team,
+        hull: ship.hull,
+        maxHull: ship.maxHull,
+        shield: ship.shield,
+        maxShield: ship.maxShield,
+        position: Object.freeze({ ...ship.position }),
+        status: ship.status,
+        weapon: ship.weapon,
+      })),
+      movement: Object.freeze([...this._movementPlans.values()].map((entry) => entry.plan.snapshot())),
+      actions: this.actions.snapshot(),
+      resources: this.resources.snapshot(),
+    });
+  }
+}

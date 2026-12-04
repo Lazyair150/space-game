@@ -54,10 +54,10 @@ export function createPulseConfig(input) {
 
   let previous = -1;
   for (const btu of pulseTimes) {
-    if (!Number.isInteger(btu) || btu < 0 || btu >= roundLength) {
+    if (!Number.isInteger(btu) || btu <= 0 || btu >= roundLength) {
       throw new BattlePulseError(
         'INVALID_CONFIG',
-        `脉冲 BTU 必须是 [0, ${roundLength}) 内的整数：${btu}`
+        `脉冲 BTU 必须是 (0, ${roundLength}) 内的整数，不能与 RoundStart 重叠：${btu}`
       );
     }
     if (btu <= previous) {
@@ -201,6 +201,7 @@ export class BattlePulseDriver {
     this._inbox = new Map();
     this._pendingRequests = new Set();
     this._unknownRequests = new Set();
+    this._awaitingRoundAdvance = false;
     this._closed = false;
 
     this._lockRoundK();
@@ -256,6 +257,12 @@ export class BattlePulseDriver {
         'PULSE_BARRIER',
         '仍有 Tick 请求未完成/未对账，不能推进到下一脉冲。'
       );
+    }
+    if (this._awaitingRoundAdvance) {
+      this._awaitingRoundAdvance = false;
+      this._roundIndex += 1;
+      this._pulseIndex = 0;
+      this._lockRoundK();
     }
 
     const btu = this.currentBTU;
@@ -355,7 +362,9 @@ export class BattlePulseDriver {
       payload: payload === null ? null : freezeValue(cloneValue(payload))
     });
     this._requests.set(requestId, resolved);
-    this._unknownRequests.delete(requestId);
+    if (status !== 'unknown') {
+      this._unknownRequests.delete(requestId);
+    }
 
     if (status === 'accepted') {
       const remaining = this._kRemaining.get(request.shipId);
@@ -409,6 +418,7 @@ export class BattlePulseDriver {
     return freezeValue({
       btu: this.currentBTU,
       roundIndex: this._roundIndex,
+      awaitingRoundAdvance: this._awaitingRoundAdvance,
       pulseIndex: this._pulseIndex,
       closed: this._closed,
       kRemaining: cloneValue(Object.fromEntries(this._kRemaining)),
@@ -432,12 +442,12 @@ export class BattlePulseDriver {
   }
 
   _advancePulse() {
-    this._pulseIndex += 1;
-    if (this._pulseIndex >= this._pulseTimes.length) {
-      this._pulseIndex = 0;
-      this._roundIndex += 1;
-      this._lockRoundK();
+    if (this._pulseIndex + 1 < this._pulseTimes.length) {
+      this._pulseIndex += 1;
+      return;
     }
+    // 最后一脉冲不能立即切回合：必须等 Accepted 结果进入 Inbox、Unknown 对账完成。
+    this._awaitingRoundAdvance = true;
   }
 
   _requireShip(shipId) {

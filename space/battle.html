@@ -3,66 +3,260 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Space × V3 战斗垂直切片</title>
+  <title>SPACE TACTICS · B-7 封锁线</title>
   <style>
-    :root { color-scheme: dark; --bg:#0b1018; --panel:#121a26; --line:#243246; --text:#d8e2ef; --muted:#8292a8; --a:#58c7ff; --b:#ff8a6a; --ok:#6ee7a8; }
+    :root {
+      color-scheme: dark;
+      --bg:#070b11; --panel:#0e1621; --panel2:#101b28; --line:#1d2d40;
+      --text:#d7e4f2; --muted:#7d90a8; --dim:#51647c;
+      --a:#56c8ff; --b:#ff8b68; --ok:#6ee7a8; --warn:#ffd166;
+      --glow:0 0 24px rgba(86,200,255,.16);
+    }
     * { box-sizing: border-box; }
-    body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 "Segoe UI",system-ui,sans-serif; }
-    header { display:flex; align-items:center; justify-content:space-between; padding:16px 22px; border-bottom:1px solid var(--line); }
-    h1 { font-size:18px; margin:0; letter-spacing:.04em; }
-    .hint { color:var(--muted); font-size:12px; }
-    main { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:16px; padding:16px 22px 28px; }
-    .board { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; }
-    canvas { width:100%; height:auto; display:block; border-radius:8px; background:#0a0f17; }
-    .bar { display:flex; gap:10px; align-items:center; margin-top:12px; flex-wrap:wrap; }
-    button { background:#1b2a3d; color:var(--text); border:1px solid #2d425d; border-radius:7px; padding:8px 14px; cursor:pointer; }
-    button.primary { background:#1f6f9f; border-color:#2c8fc9; }
-    button:disabled { opacity:.45; cursor:not-allowed; }
-    aside { display:flex; flex-direction:column; gap:12px; }
-    .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; }
-    .card h2 { margin:0 0 8px; font-size:13px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.08em; }
-    .ship { display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px dashed #1f2a3a; }
-    .ship:last-child { border-bottom:0; }
-    .ship b { font-size:13px; }
-    .meter { height:5px; background:#1b2636; border-radius:3px; overflow:hidden; margin-top:4px; }
-    .meter > i { display:block; height:100%; }
-    #log { margin:0; padding:0; list-style:none; max-height:430px; overflow:auto; font:12px/1.5 ui-monospace,Consolas,monospace; }
-    #log li { padding:4px 0; border-bottom:1px solid #182231; color:#b9c7d9; }
-    #log li b { color:var(--a); font-weight:600; }
+    html, body { margin:0; height:100%; }
+    body {
+      background:
+        radial-gradient(1200px 600px at 20% -10%, rgba(38,92,140,.22), transparent 60%),
+        radial-gradient(900px 500px at 90% 10%, rgba(120,60,40,.14), transparent 55%),
+        var(--bg);
+      color:var(--text);
+      font:14px/1.5 "Segoe UI", system-ui, sans-serif;
+    }
+    a { color:var(--a); text-decoration:none; }
+    header {
+      height:64px; display:flex; align-items:center; justify-content:space-between;
+      padding:0 22px; border-bottom:1px solid var(--line);
+      background:linear-gradient(180deg, rgba(14,24,36,.95), rgba(8,13,20,.85));
+    }
+    .brand { display:flex; align-items:baseline; gap:10px; }
+    .brand b { font-size:18px; letter-spacing:.12em; color:#eaf5ff; }
+    .brand span { font:11px/1 ui-monospace, Consolas, monospace; color:var(--muted); letter-spacing:.08em; }
+    .topMeta { display:flex; align-items:center; gap:18px; font:12px/1.2 ui-monospace, Consolas, monospace; color:var(--muted); }
+    .topMeta b { color:var(--text); font-weight:600; }
+    .status { color:var(--ok); }
+    main {
+      display:grid; grid-template-columns:300px minmax(0,1fr) 352px;
+      gap:14px; padding:14px 18px 20px; height:calc(100% - 64px);
+    }
+    .col { display:flex; flex-direction:column; gap:14px; min-height:0; }
+    .card {
+      background:linear-gradient(180deg, rgba(17,28,42,.96), rgba(11,19,29,.96));
+      border:1px solid var(--line); border-radius:10px; box-shadow:var(--glow);
+      padding:12px 14px; min-height:0;
+    }
+    .card h2 {
+      margin:0 0 10px; font:11px/1.2 ui-monospace, Consolas, monospace;
+      color:var(--muted); letter-spacing:.12em; text-transform:uppercase;
+      display:flex; justify-content:space-between; align-items:center;
+    }
+    .card h2 em { font-style:normal; color:var(--dim); letter-spacing:0; text-transform:none; }
+    .mission { border-color:#2a4764; }
+    .mission .title { font-size:16px; font-weight:700; color:#eaf5ff; letter-spacing:.02em; }
+    .mission .desc { color:var(--muted); font-size:12px; margin:6px 0 10px; }
+    .progress { display:flex; gap:6px; margin-top:8px; }
+    .progress i { height:4px; flex:1; background:#1b2a3b; border-radius:2px; overflow:hidden; }
+    .progress i.on { background:var(--a); box-shadow:0 0 8px rgba(86,200,255,.5); }
+    .fleet { display:flex; flex-direction:column; gap:6px; overflow:auto; padding-right:2px; min-height:0; }
+    .ship {
+      width:100%; text-align:left; color:inherit; font:inherit;
+      border:1px solid var(--line); border-radius:8px; padding:7px 9px;
+      background:rgba(10,17,26,.75); cursor:pointer; transition:border-color .15s, transform .15s;
+    }
+    .fleetGroup {
+      display:flex; align-items:center; gap:7px; margin:6px 0 2px;
+      font:11px/1.2 ui-monospace, Consolas, monospace; color:var(--muted);
+      letter-spacing:.04em;
+    }
+    .fleetGroup em { margin-left:auto; color:var(--dim); font-style:normal; }
+    .shipTop .state { margin-left:auto; font:10px/1.2 ui-monospace, Consolas, monospace; }
+    .shipTop .state.ok { color:var(--ok); }
+    .shipTop .state.bad { color:#ff8b8b; }
+    .statLine { display:flex; justify-content:space-between; font:10px/1.35 ui-monospace, Consolas, monospace; color:var(--muted); margin-top:2px; }
+    .statLine b { color:#cfdceb; font-weight:600; }
+    .weaponLine { margin-top:3px; font:10px/1.3 ui-monospace, Consolas, monospace; color:var(--dim); }
+    .ship:hover { border-color:#315578; transform:translateX(2px); }
+    .ship.selected { border-color:var(--a); box-shadow:inset 0 0 0 1px rgba(86,200,255,.25); }
+    .ship.dead { opacity:.42; filter:grayscale(.6); }
+    .shipTop { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+    .shipTop b { font:13px/1.2 ui-monospace, Consolas, monospace; color:#e7f3ff; }
+    .shipTop .role { color:var(--dim); font-size:11px; margin-left:auto; }
+    .dot { width:8px; height:8px; border-radius:50%; display:inline-block; }
+    .dot.a { background:var(--a); box-shadow:0 0 8px var(--a); }
+    .dot.b { background:var(--b); box-shadow:0 0 8px var(--b); }
+    .bar { height:5px; background:#172435; border-radius:3px; overflow:hidden; margin:2px 0; }
+    .bar i { display:block; height:100%; border-radius:3px; }
+    .bar.hull i { background:linear-gradient(90deg,#3fd68a,#6ee7a8); }
+    .bar.shield i { background:linear-gradient(90deg,#2a9fd6,#58c7ff); }
+    .rowMeta { display:flex; justify-content:space-between; font:11px/1.4 ui-monospace, Consolas, monospace; color:var(--muted); }
+    .detailHero { display:flex; align-items:center; gap:9px; padding-bottom:8px; border-bottom:1px solid var(--line); margin-bottom:6px; }
+    .detailHero > div { display:flex; flex-direction:column; line-height:1.15; }
+    .detailHero b { font:15px/1.2 ui-monospace, Consolas, monospace; color:#eaf5ff; }
+    .detailHero span { font-size:11px; color:var(--muted); }
+    .detailHero em { margin-left:auto; font-style:normal; font:11px/1.2 ui-monospace, Consolas, monospace; }
+    .bigStats { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0 4px; }
+    .bigStats > div { background:rgba(8,14,22,.7); border:1px solid var(--line); border-radius:7px; padding:7px 9px; }
+    .bigStats span { display:block; font:10px/1.2 ui-monospace, Consolas, monospace; color:var(--muted); }
+    .bigStats b { font:22px/1.1 ui-monospace, Consolas, monospace; color:#eaf5ff; }
+    .bigStats i { font:11px/1.1 ui-monospace, Consolas, monospace; color:var(--dim); font-style:normal; }
+    .board { flex:1; display:flex; flex-direction:column; padding:0; overflow:hidden; }
+    .boardHead {
+      display:flex; align-items:center; justify-content:space-between;
+      padding:10px 14px; border-bottom:1px solid var(--line);
+      font:11px/1.2 ui-monospace, Consolas, monospace; color:var(--muted); letter-spacing:.08em;
+    }
+    .boardHead b { color:var(--text); }
+    .canvasWrap { position:relative; flex:1; min-height:260px; padding:10px; }
+    canvas { width:100%; height:100%; display:block; border-radius:8px; background:#070d14; }
+    .legend {
+      position:absolute; right:20px; top:18px; display:flex; gap:14px;
+      font:10px/1.2 ui-monospace, Consolas, monospace; color:var(--dim); pointer-events:none;
+    }
+    .legend i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:5px; }
+    .command {
+      display:flex; align-items:center; gap:10px; padding:12px 14px;
+      border-top:1px solid var(--line); background:rgba(9,15,23,.7); flex-wrap:wrap;
+    }
+    .selectedInfo { margin-right:auto; font:11px/1.5 ui-monospace, Consolas, monospace; color:var(--muted); }
+    .selectedInfo b { color:var(--text); }
+    button {
+      background:#17293c; color:var(--text); border:1px solid #2c4762;
+      border-radius:7px; padding:8px 14px; cursor:pointer; font:12px/1 inherit;
+      transition:background .15s, border-color .15s;
+    }
+    button:hover { background:#1d354c; border-color:#3f6488; }
+    button.primary { background:linear-gradient(180deg,#1e7da9,#175f83); border-color:#3aa5d8; color:#f2fbff; }
+    button:disabled { opacity:.4; cursor:not-allowed; }
+    .detail .line { display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px dashed #18283a; font:12px/1.4 ui-monospace, Consolas, monospace; }
+    .detail .line:last-child { border-bottom:0; }
+    .detail .line span { color:var(--muted); }
+    #log { list-style:none; margin:0; padding:0; overflow:auto; max-height:300px; font:11px/1.55 ui-monospace, Consolas, monospace; }
+    #log li { padding:4px 0; border-bottom:1px solid #142132; color:#aebdd0; }
+    #log li b, #log li .tag { color:var(--a); font-weight:600; }
+    #log li .tag { color:var(--dim); margin-right:5px; }
+    .abilities { display:flex; flex-direction:column; gap:8px; }
+    .ability {
+      border:1px solid var(--line); border-radius:8px; padding:8px 10px;
+      background:rgba(10,17,26,.75);
+    }
+    .abilityTop { display:flex; justify-content:space-between; gap:8px; }
+    .abilityTop b { font-size:13px; color:#e7f3ff; }
+    .abilityTop em { font-style:normal; font:10px/1.2 ui-monospace, Consolas, monospace; color:var(--warn); }
+    .ability .desc { color:var(--muted); font-size:12px; margin-top:3px; }
+    .ability .stats { display:flex; gap:10px; margin-top:5px; font:11px/1.2 ui-monospace, Consolas, monospace; color:var(--dim); }
+    .ability.ready { border-color:#2b6a8e; box-shadow:inset 0 0 0 1px rgba(86,200,255,.12); }
+    .ability.spent { opacity:.65; }
+    .winnerText { color:var(--ok) !important; font-weight:700; }
     .winner { color:var(--ok); font-weight:700; }
-    @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+    .bootError {
+      margin:14px 18px; padding:12px 14px; border:1px solid #7a3b3b;
+      background:#2a1717; color:#ffb4b4; border-radius:8px; line-height:1.7;
+    }
+    code { color:#ffd9a8; font-family:ui-monospace, Consolas, monospace; }
+    @media (max-width: 1100px) {
+      main { grid-template-columns:1fr; height:auto; }
+      .col.left, .col.right { display:grid; grid-template-columns:1fr 1fr; }
+      .board { min-height:480px; }
+    }
+    @media (max-width: 720px) {
+      header { height:auto; padding:12px 14px; align-items:flex-start; gap:8px; flex-direction:column; }
+      main { padding:10px; }
+      .col.left, .col.right { grid-template-columns:1fr; }
+    }
   </style>
 </head>
 <body>
   <header>
-    <div>
-      <h1>SPACE × V3 · 战斗垂直切片</h1>
-      <div class="hint">逻辑时间 BTU · 同批伤害快照 · 技能需 Ready · 不含墙钟</div>
+    <div class="brand">
+      <b>SPACE TACTICS</b>
+      <span>// B-7 封锁线 · 战术指挥</span>
     </div>
-    <div class="hint" id="status">准备</div>
+    <div class="topMeta">
+      <span>回合 <b id="round">1</b></span>
+      <span>BTU <b id="btu">0</b></span>
+      <span>事件 <b id="pending">0</b></span>
+      <span id="status" class="status">准备</span>
+    </div>
   </header>
+
+  <div id="bootError" class="bootError" hidden>
+    <b>不能直接用 file:// 打开战斗页。</b><br />
+    请双击 <code>run.bat</code>，或在本目录执行 <code>node server.mjs</code>，再打开
+    <code>http://127.0.0.1:5180/battle.html</code>。ES module 在 file:// 下会被浏览器拦截。
+  </div>
+
   <main>
-    <section class="board">
-      <canvas id="board" width="960" height="520"></canvas>
-      <div class="bar">
+    <div class="col left">
+      <section class="card mission">
+        <h2>任务 <em>B-7</em></h2>
+        <div class="title">击穿封锁舰队</div>
+        <div class="desc">护送突击群进入 B-7 货舱，摧毁拦截编队。</div>
+        <div class="rowMeta"><span>歼灭敌方</span><span id="missionProgress">0 / 3</span></div>
+        <div class="progress"><i></i><i></i><i></i></div>
+      </section>
+
+      <section class="card" style="flex:1; min-height:0;">
+        <h2>舰队 <em id="fleetCount">6 艘</em></h2>
+        <div class="fleet" id="fleet"></div>
+      </section>
+    </div>
+
+    <section class="card board">
+      <div class="boardHead">
+        <span>战术态势 / <b>A 区</b></span>
+        <span id="boardMeta">BTU 0 · 无接触</span>
+      </div>
+      <div class="canvasWrap">
+        <canvas id="board" width="1040" height="620"></canvas>
+        <div class="legend">
+          <span><i style="background:#2b5a78"></i>星云</span>
+          <span><i style="background:#6b5634"></i>残骸</span>
+          <span><i style="background:#58c7ff"></i>友军</span>
+          <span><i style="background:#ff8b68"></i>敌军</span>
+        </div>
+      </div>
+      <div class="command">
+        <div class="selectedInfo" id="selectedInfo">点击舰船查看详情</div>
         <button class="primary" id="step">推进一个批次</button>
         <button id="auto">自动战斗</button>
         <button id="reset">重置</button>
       </div>
     </section>
-    <aside>
-      <div class="card"><h2>飞船</h2><div id="ships"></div></div>
-      <div class="card"><h2>战斗记录</h2><ul id="log"></ul></div>
-    </aside>
+
+    <div class="col right">
+      <section class="card detail">
+        <h2>舰船详情 <em id="detailId">A-1</em></h2>
+        <div id="detail"></div>
+      </section>
+
+      <section class="card" style="flex:1; min-height:0;">
+        <h2>战斗记录 <em>实时</em></h2>
+        <ul id="log"></ul>
+      </section>
+
+      <section class="card">
+        <h2>技能 <em>已装填</em></h2>
+        <div class="abilities" id="abilities"></div>
+      </section>
+    </div>
   </main>
+
   <script>
+  if (location.protocol === 'file:') {
+    document.getElementById('bootError').hidden = false;
+    document.getElementById('status').textContent = '需要 run.bat';
+  }
+  setTimeout(() => {
+    if (!window.__battleBooted && location.protocol !== 'file:') {
+      document.getElementById('status').textContent = '战斗脚本没有启动；请查看控制台错误';
+    }
+  }, 2000);
   window.addEventListener('error', (event) => {
     document.getElementById('status').textContent = `JS 错误：${event.message}`;
   });
   window.addEventListener('unhandledrejection', (event) => {
     document.getElementById('status').textContent = `Promise 错误：${event.reason}`;
   });
-</script>
+  </script>
   <script type="module" src="./src/battle/demo-ui.js"></script>
 </body>
 </html>

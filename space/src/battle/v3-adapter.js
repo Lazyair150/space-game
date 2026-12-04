@@ -127,6 +127,7 @@ export class V3Adapter {
       payload: request.payload,
       state: V3_REQUEST_STATE.PENDING,
       orderRef: undefined,
+      body: undefined,
       error: undefined,
       submittedAt: this._requests.size,
     };
@@ -158,6 +159,7 @@ export class V3Adapter {
     if (response.status === 'accepted') {
       record.state = V3_REQUEST_STATE.ACCEPTED;
       record.orderRef = response.orderRef;
+      record.body = response.body;
       record.error = undefined;
       return;
     }
@@ -251,6 +253,7 @@ export class V3Adapter {
       payload: clone(record.payload),
       state: record.state,
       orderRef: record.orderRef,
+      body: clone(record.body),
       error: record.error,
     });
   }
@@ -305,10 +308,10 @@ export function createV3HttpTransport({ baseUrl, fetchImpl = globalThis.fetch, h
     throw new V3AdapterError(V3_ADAPTER_REASON.invalidRequest, 'fetchImpl 必须是函数。');
   }
 
-  const request = async (path, init) => {
+  const request = async (path, init, requestId) => {
     const response = await fetchImpl(`${root}${path}`, {
       ...init,
-      headers: { Accept: 'application/json', ...headers, ...(init?.headers ?? {}) },
+      headers: { Accept: 'application/json', ...(requestId ? { 'X-Request-Id': requestId } : {}), ...headers, ...(init?.headers ?? {}) },
     });
     const text = await response.text();
     let body;
@@ -320,9 +323,9 @@ export function createV3HttpTransport({ baseUrl, fetchImpl = globalThis.fetch, h
     return { response, body };
   };
 
-  const submit = async ({ kind, payload = {} }) => {
+  const submit = async ({ requestId, kind, payload = {} }) => {
     if (kind === V3_REQUEST_KIND.STATE_READ) {
-      const { response, body } = await request('/api/state', { method: 'GET' });
+      const { response, body } = await request('/api/state', { method: 'GET' }, requestId);
       if (!response.ok) throw new V3HttpError('读取 V3 状态失败。', { status: response.status, body });
       return { status: 'accepted', body };
     }
@@ -331,7 +334,7 @@ export function createV3HttpTransport({ baseUrl, fetchImpl = globalThis.fetch, h
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload.config),
-      });
+      }, requestId);
       if (response.ok) return { status: 'accepted', body };
       if (response.status === 400) return { status: 'rejected', reason: body?.error ?? 'BAD_REQUEST' };
       throw new V3HttpError('提交 V3 订单失败。', { status: response.status, body });
@@ -341,13 +344,13 @@ export function createV3HttpTransport({ baseUrl, fetchImpl = globalThis.fetch, h
       if (!Number.isInteger(index) || index < 0) {
         throw new V3AdapterError(V3_ADAPTER_REASON.invalidRequest, 'order.select 需要非负整数 index。');
       }
-      const { response, body } = await request(`/api/select/${index}`, { method: 'POST' });
+      const { response, body } = await request(`/api/select/${index}`, { method: 'POST' }, requestId);
       if (response.ok) return { status: 'accepted', body };
       if (response.status === 400) return { status: 'rejected', reason: body?.error ?? 'BAD_REQUEST' };
       throw new V3HttpError('选择 V3 订单失败。', { status: response.status, body });
     }
     if (kind === V3_REQUEST_KIND.BATTLE_TICK) {
-      const { response, body } = await request('/api/tick', { method: 'POST' });
+      const { response, body } = await request('/api/tick', { method: 'POST' }, requestId);
       if (response.ok) return { status: 'accepted', body };
       if (response.status === 400) return { status: 'rejected', reason: body?.error ?? 'BAD_REQUEST' };
       throw new V3HttpError('推进 V3 Tick 失败。', { status: response.status, body });

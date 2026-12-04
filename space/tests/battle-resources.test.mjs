@@ -89,9 +89,12 @@ test('容量型允许不重叠区间，拒绝重叠超容量', () => {
   book.reserve({ id: 'r2', poolId: 'launcher', amount: 1, fromBTU: 10, untilBTU: 20 });
   assert.equal(book.available('launcher', 0, 10), 1);
   assert.equal(book.available('launcher', 10, 20), 1);
-  assert.equal(book.available('launcher', 0, 20), 0);
+  assert.equal(book.available('launcher', 0, 20), 1);
+  const r3 = book.reserve({ id: 'r3', poolId: 'launcher', amount: 1, fromBTU: 5, untilBTU: 15 });
+  assert.equal(r3.amount, 1);
+  assert.equal(book.available('launcher', 5, 15), 0);
   assertCode(
-    () => book.reserve({ id: 'r3', poolId: 'launcher', amount: 1, fromBTU: 5, untilBTU: 15 }),
+    () => book.reserve({ id: 'r4', poolId: 'launcher', amount: 1, fromBTU: 5, untilBTU: 15 }),
     RESOURCE_REASON.InsufficientCapacity
   );
 });

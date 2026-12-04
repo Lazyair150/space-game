@@ -217,6 +217,29 @@ test('事件工厂拒绝负数 BTU 和空 id', () => {
   assert.throws(() => createScheduledEvent(event('one', -1, 'effect')), /非负整数/);
 });
 
+
+test('同一 BTU 已提交的因果阶段不能倒退', () => {
+  const timeline = new BattleTimeline(config);
+  timeline.schedule(event('move-1', 1, 'move'));
+  timeline.nextBatch();
+  timeline.schedule(event('effect-1', 1, 'effect'));
+  timeline.nextBatch();
+  assert.throws(
+    () => timeline.schedule(event('late-move', 1, 'move')),
+    (error) => error instanceof BattleTimelineError && error.code === 'PHASE_IN_PAST',
+  );
+});
+
+test('runNextBatch 处理器失败时批次保留，可重试提交', () => {
+  const timeline = new BattleTimeline(config);
+  timeline.schedule(event('one', 1, 'move'));
+  assert.throws(() => timeline.runNextBatch(() => { throw new Error('boom'); }), /boom/);
+  assert.equal(timeline.pendingCount, 1);
+  const batch = timeline.runNextBatch(() => {});
+  assert.equal(batch.events.length, 1);
+  assert.equal(timeline.pendingCount, 0);
+});
+
 for (const item of tests) {
   try {
     await item.fn();

@@ -123,7 +123,7 @@ test('没有武器不能排程发射', () => {
 test('战斗配置必须显式阶段，回合长度只来自参数', () => {
   const config = createSimConfig({ roundLength: 12 });
   assert.equal(config.roundLength, 12);
-  assert.deepEqual(config.causalPhases, ['Movement', 'Launch', 'Impact', 'Terminal']);
+  assert.deepEqual(config.causalPhases, ['Pulse', 'Movement', 'Launch', 'Impact', 'Terminal']);
 });
 
 test('防御定义参数校验', () => {

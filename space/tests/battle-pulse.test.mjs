@@ -14,7 +14,7 @@ function test(name, fn) {
 function config(kMax = 2) {
   return createPulseConfig({
     roundLength: 20,
-    pulseTimes: [0, 5, 10, 15],
+    pulseTimes: [1, 5, 10, 15],
     kMax
   });
 }
@@ -41,16 +41,16 @@ function acceptAndCommit(driver, pulse, shipId = 'A') {
 }
 
 test('脉冲配置必须显式给出回合长度、递增脉冲和 K 上限', () => {
-  assert.throws(() => createPulseConfig({ roundLength: 0, pulseTimes: [0], kMax: 1 }), /roundLength/);
+  assert.throws(() => createPulseConfig({ roundLength: 0, pulseTimes: [1], kMax: 1 }), /roundLength/);
   assert.throws(() => createPulseConfig({ roundLength: 10, pulseTimes: [], kMax: 1 }), /pulseTimes/);
   assert.throws(() => createPulseConfig({ roundLength: 10, pulseTimes: [5, 5], kMax: 1 }), /严格递增/);
   assert.throws(() => createPulseConfig({ roundLength: 10, pulseTimes: [5, 4], kMax: 1 }), /严格递增/);
   assert.throws(() => createPulseConfig({ roundLength: 10, pulseTimes: [10], kMax: 1 }), /内的整数/);
-  assert.throws(() => createPulseConfig({ roundLength: 10, pulseTimes: [0], kMax: -1 }), /kMax/);
+  assert.throws(() => createPulseConfig({ roundLength: 10, pulseTimes: [1], kMax: -1 }), /kMax/);
 
   const value = config(3);
   assert.equal(value.roundLength, 20);
-  assert.deepEqual([...value.pulseTimes], [0, 5, 10, 15]);
+  assert.deepEqual([...value.pulseTimes], [1, 5, 10, 15]);
   assert.equal(value.kMax, 3);
 });
 
@@ -189,8 +189,8 @@ test('Unknown 对账为 Rejected 时不扣 K 且解除屏障', () => {
 test('脉冲请求 ID 稳定且与飞船/时刻绑定', () => {
   const { driver } = makeDriver({ kMax: 1 });
   const first = driver.runPulse();
-  assert.equal(first.requests[0].requestId, 'pulse:0:A');
-  assert.equal(first.requests[1].requestId, 'pulse:0:B');
+  assert.equal(first.requests[0].requestId, 'pulse:1:A');
+  assert.equal(first.requests[1].requestId, 'pulse:1:B');
   acceptAndCommit(driver, first, 'A');
   acceptAndCommit(driver, first, 'B');
 });
@@ -209,6 +209,7 @@ test('每回合重新锁定 K，上一回合剩余额度不结转', () => {
   }
   assert.deepEqual(lengths, [1, 1, 0, 0]);
 
+  driver.runPulse();
   const nextRound = driver.runPulse();
   assert.equal(nextRound.roundIndex, 1);
   assert.equal(nextRound.requests.length, 0);
@@ -230,6 +231,7 @@ test('kForRound 可以按回合显式变化', () => {
       acceptAndCommit(driver, pulse, 'A');
     }
   }
+  driver.runPulse();
   assert.equal(driver.roundIndex, 1);
   assert.equal(driver.kRemaining('A'), 0);
 });
@@ -296,6 +298,32 @@ test('batch 结果在返回后不可修改', () => {
   assert.throws(() => {
     pulse.requests[0].status = 'rejected';
   }, TypeError);
+});
+
+
+test('Unknown 再次对账为 Unknown 时仍保持屏障', () => {
+  const { driver } = makeDriver({
+    kMax: 1,
+    requestTick: () => ({ status: 'unknown' })
+  });
+  const pulse = driver.runPulse();
+  const request = pulse.requests[0];
+  driver.resolveRequest(request.requestId, 'unknown');
+  assert.equal(driver.unknownRequestIds.length, 2);
+  assert.throws(() => driver.runPulse(), error => error.code === 'PULSE_BARRIER');
+});
+
+test('最后一脉冲提交完成前不进入下一回合', () => {
+  const { driver } = makeDriver({ kMax: 4, eligible: shipId => shipId === 'A' });
+  for (let i = 0; i < 4; i += 1) {
+    const pulse = driver.runPulse();
+    if (pulse.requests.length > 0) acceptAndCommit(driver, pulse, 'A');
+  }
+  assert.equal(driver.roundIndex, 0);
+  assert.equal(driver.snapshot().awaitingRoundAdvance, true);
+  const next = driver.runPulse();
+  assert.equal(next.roundIndex, 1);
+  assert.equal(next.btu, 21);
 });
 
 for (const { name, fn } of tests) {

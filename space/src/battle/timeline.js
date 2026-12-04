@@ -136,6 +136,7 @@ export class BattleTimeline {
     this.config = config;
     this._phaseIndex = new Map(config.causalPhases.map((phase, index) => [phase, index]));
     this._btu = 0;
+    this._lastPhaseIndex = -1;
     this._sequence = 0;
     this._events = [];
     this._ids = new Set();
@@ -211,6 +212,13 @@ export class BattleTimeline {
           `事件 ${event.id} 的 BTU ${event.btu} 早于当前 BTU ${this._btu}。`
         );
       }
+      const phaseIndex = this._phaseIndex.get(event.phase);
+      if (event.btu === this._btu && phaseIndex <= this._lastPhaseIndex) {
+        throw new BattleTimelineError(
+          'PHASE_IN_PAST',
+          `事件 ${event.id} 的因果阶段 ${event.phase} 已早于或等于当前阶段。`
+        );
+      }
       if (this._ids.has(event.id) || newIds.has(event.id)) {
         throw new BattleTimelineError('DUPLICATE_EVENT_ID', `事件 id 重复：${event.id}`);
       }
@@ -235,10 +243,10 @@ export class BattleTimeline {
   }
 
   /**
-   * 取出下一个 ResolutionBatch（同一 BTU + 同一 CausalPhase）。
+   * 预览下一个 ResolutionBatch（同一 BTU + 同一 CausalPhase），不消费。
    * 没有事件时返回 null。
    */
-  nextBatch() {
+  peekBatch() {
     if (this._events.length === 0) return null;
 
     this._events.sort(compareEvents(this._phaseIndex));
@@ -256,12 +264,7 @@ export class BattleTimeline {
     }
 
     const roundBefore = this.roundIndex;
-    this._btu = btu;
-    const roundAfter = this.roundIndex;
-
-    this._events = this._events.filter(event => !batch.includes(event));
-    for (const event of batch) this._pendingKeys.delete(event.stableKey);
-
+    const roundAfter = Math.floor(btu / this.config.roundLength);
     return Object.freeze({
       batchId: `${btu}:${phase}`,
       btu,
@@ -273,17 +276,37 @@ export class BattleTimeline {
   }
 
   /**
-   * 取出并交给消费者。消费者抛出异常时，批次已经被消费；调用方必须在
-   * 抛出前把批次持久化为“已接受”，否则会丢失。P1 只提供最小语义。
+   * 取出下一个批次并提交消费。仅在消费者已准备好处理时调用。
+   */
+  nextBatch() {
+    const batch = this.peekBatch();
+    if (batch === null) return null;
+    this._commitBatch(batch);
+    return batch;
+  }
+
+  /**
+   * 运行一个批次；处理器抛异常时批次仍留在队列中，允许重试或上层记录。
+   * 这是与 nextBatch 的关键区别。
    */
   runNextBatch(handler) {
     if (typeof handler !== 'function') {
       throw new BattleTimelineError('INVALID_HANDLER', 'runNextBatch 需要处理函数。');
     }
-    const batch = this.nextBatch();
+    const batch = this.peekBatch();
     if (batch === null) return null;
     handler(batch);
+    this._commitBatch(batch);
     return batch;
+  }
+
+  _commitBatch(batch) {
+    const phaseIndex = this._phaseIndex.get(batch.phase);
+    this._btu = batch.btu;
+    this._lastPhaseIndex = phaseIndex;
+    const ids = new Set(batch.events.map((event) => event.id));
+    this._events = this._events.filter((event) => !ids.has(event.id));
+    for (const event of batch.events) this._pendingKeys.delete(event.stableKey);
   }
 
   /**

@@ -59,33 +59,49 @@
 - 技能定义内容库、战术效果、目标选择 UI；
 - 主动防御窗口、拦截弹体、护盾类型；
 - 与真实 V3 World 的自动 Tick/Ready 回执闭环；
-- 移动接入 `BattleSim`（P5 移动模块已有，但切片固定站位）；
+- 移动已接入 `BattleRuntime`（按 segment BTU 提交、占用阻挡），但演示 UI 仍固定站位；
 - 敌方 AI 规划；
 - 存档/回放；
 - 现有 Space 主游戏 UI 的接入。
 
+## 3.1 2026-12-04 整改记录
+
+针对代码审计发现的确定性、同刻结算和门禁问题，已完成第一批修复：
+
+- Timeline 拒绝同 BTU 已提交因果阶段倒退，并新增 `peekBatch` / `runNextBatch` 保留失败批次。
+- Impact 批次内的弹体与技能统一进入 `resolveEffectBatch`，共享同一战前快照。
+- 技能射程写入事件 payload 并在释放时复检；技能 Ready 在排程成功后消耗，不能重复释放。
+- Pulse 的 Unknown→Unknown 保持屏障；最后一脉冲结果未入 Inbox 前不推进回合；脉冲不得落在 RoundStart。
+- 区间容量仲裁改为峰值并发扫描，不再把不重叠区间相加。
+- Adapter 保存响应正文，并把 RequestId 作为 `X-Request-Id` 传给 HTTP transport。
+- 恢复 `tools/arch-check.mjs`、`tools/content-check.mjs`、`build.mjs --check`、Space CI；smoke 改为仓库相对路径，并新增 `battle-smoke`。
+
+当前门禁：`npm run check`（159 unit + arch + content + build:check + 两个浏览器 smoke）。
+
+**Runtime 总线已接通**：`src/battle/runtime.js` 把 Timeline、Pulse/K、Combat、Action、Resources、ShipAssembly、Movement、V3 adapter port 接到同一 BTU 时钟（9 facts）。真实 V3 的 Ready/Inbox 恢复仍需外部对账端点，见 [Runtime 契约](./SPACE-BATTLE-RUNTIME-CONTRACT.md)。
+
 ## 4. 运行与测试
+
+```bat
+space\run.bat
+```
+
+`run.bat` 会构建、启动 5180、等待就绪后打开 `battle.html`；也支持 `--no-build`、`--no-open`、`--help`。
+
+直接双击 `battle.html` 会因为浏览器禁止 `file://` 加载 ES module 而无法启动，页面会显示明确提示；请用 `run.bat` 或 `node server.mjs`。
 
 ```bash
 cd space
-npm start
-# 打开 http://127.0.0.1:5180/battle.html
-
-node tests/battle-combat.test.mjs
 npm test
 ```
 
 当前全量：
 
 ```text
-20 旧自测 + 16 time + 17 pulse + 18 action + 20 resources
-+ 13 movement + 11 adapter + 9 ship + 7 mapping + 10 combat = 141 / 0
+20 旧自测 + 18 time + 19 pulse + 18 action + 20 resources
++ 13 movement + 13 adapter + 9 ship + 7 mapping + 10 combat + 3 runtime-integration + 9 runtime = 159 / 0
 ```
 
-## 5. 下一步顺序
+## 5. 后续内容
 
-1. 把 `BattleSim` 接入真实 V3 Adapter：技能订单创建 → Tick → Ready → Inbox；
-2. 把移动模块接入战场位置与占用；
-3. 补主动防御/拦截和技能内容库；
-4. 做战前装配页面：槽位、组件、驱动介质、技能选择；
-5. 再把切片接回现有 Space 主游戏或独立战斗入口。
+Runtime 总线已接通；后续是内容与表现层：主动防御/拦截、技能内容库、战前装配页面、把切片接回现有 Space 主游戏。

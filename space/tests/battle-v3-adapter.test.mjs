@@ -144,3 +144,23 @@ test('HTTP transport 拒绝非法 select index', async () => {
     /非负整数/,
   );
 });
+
+test('accepted 请求保存响应正文', async () => {
+  const transport = fakeTransport(async () => ({ status: 'accepted', body: { orders: [1, 2] } }));
+  const adapter = createV3Adapter({ battleId: 'b1', transport });
+  const request = await adapter.submit({ requestId: 'r-body', kind: V3_REQUEST_KIND.STATE_READ });
+  assert.deepEqual(request.body, { orders: [1, 2] });
+});
+
+test('HTTP transport 把 RequestId 放进请求头', async () => {
+  const calls = [];
+  const transport = createV3HttpTransport({
+    baseUrl: 'http://example.test',
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    },
+  });
+  await transport.submit({ requestId: 'req-1', kind: V3_REQUEST_KIND.STATE_READ });
+  assert.equal(calls[0].init.headers['X-Request-Id'], 'req-1');
+});

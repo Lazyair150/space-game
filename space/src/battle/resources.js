@@ -68,6 +68,24 @@ function normalizeInterval(fromBTU, untilBTU, required) {
   return { fromBTU, untilBTU };
 }
 
+function peakUsage(reservations, interval) {
+  const points = [];
+  for (const item of reservations) {
+    const from = Math.max(interval.fromBTU, item.fromBTU);
+    const until = Math.min(interval.untilBTU, item.untilBTU);
+    if (from >= until) continue;
+    points.push([from, item.amount], [until, -item.amount]);
+  }
+  points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let used = 0;
+  let peak = 0;
+  for (const [, delta] of points) {
+    used += delta;
+    if (used > peak) peak = used;
+  }
+  return peak;
+}
+
 function overlaps(left, right) {
   return left.fromBTU < right.untilBTU && right.fromBTU < left.untilBTU;
 }
@@ -143,9 +161,7 @@ export class ResourceBook {
       return Math.max(0, pool.total - pool.committed);
     }
     const interval = normalizeInterval(fromBTU, untilBTU, true);
-    const used = reservations
-      .filter((item) => overlaps(item, interval))
-      .reduce((sum, item) => sum + item.amount, 0);
+    const used = peakUsage(reservations, interval);
     return Math.max(0, pool.capacity - used);
   }
 
@@ -295,9 +311,7 @@ export class ResourceBook {
         throw new ResourceError(RESOURCE_REASON.ExclusiveConflict, `独占资源 ${poolId} 已被占用。`, { poolId });
       }
     } else {
-      const used = active
-        .filter((item) => overlaps(item, interval))
-        .reduce((sum, item) => sum + item.amount, 0);
+      const used = peakUsage(active, interval);
       if (used + amount > pool.capacity) {
         throw new ResourceError(RESOURCE_REASON.InsufficientCapacity, `资源池 ${poolId} 在区间内容量不足。`, {
           poolId,

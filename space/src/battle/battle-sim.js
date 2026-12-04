@@ -19,7 +19,7 @@ import {
   resolveEffectBatch,
 } from './combat.js';
 
-export const SIM_PHASES = Object.freeze(['Movement', 'Launch', 'Impact', 'Terminal']);
+export const SIM_PHASES = Object.freeze(['Pulse', 'Movement', 'Launch', 'Impact', 'Terminal']);
 
 export function createSimConfig({ roundLength = 20 } = {}) {
   return createBattleConfig({ roundLength, causalPhases: SIM_PHASES });
@@ -117,9 +117,10 @@ export class BattleSim {
         phase: 'Impact',
         type: 'skill.release',
         stableKey: `${shipId}:${skill.id}:${btu}`,
-        payload: { shipId, targetId, skillId: skill.id, damage: skill.damage, shieldDamage: skill.shieldDamage },
+        payload: { shipId, targetId, skillId: skill.id, damage: skill.damage, shieldDamage: skill.shieldDamage, range: skill.range },
       }),
     );
+    this.readySkills.delete(`${shipId}:${skill.id}`);
     return this;
   }
 
@@ -169,60 +170,63 @@ export class BattleSim {
 
   _impactBatch(events) {
     const effects = [];
+    const skills = [];
     for (const event of events) {
-      if (event.type !== 'projectile.impact') continue;
-      const projectile = this.projectiles.get(event.payload.projectileId);
-      if (!projectile) continue;
-      this.projectiles.delete(projectile.id);
-      effects.push(
-        createEffect({
-          id: projectile.id,
-          sourceId: projectile.ownerId,
-          targetId: projectile.targetId,
-          damage: projectile.damage,
-          shieldDamage: projectile.shieldDamage,
+      if (event.type === 'projectile.impact') {
+        const projectile = this.projectiles.get(event.payload.projectileId);
+        if (!projectile) continue;
+        this.projectiles.delete(projectile.id);
+        effects.push(
+          createEffect({
+            id: projectile.id,
+            sourceId: projectile.ownerId,
+            targetId: projectile.targetId,
+            damage: projectile.damage,
+            shieldDamage: projectile.shieldDamage,
+            btu: this.timeline.currentBTU,
+            tags: ['projectile'],
+          }),
+        );
+      } else if (event.type === 'skill.release') {
+        const ship = this.getShip(event.payload.shipId);
+        const target = this.getShip(event.payload.targetId);
+        if (ship.status !== 'operational' || target.status !== 'operational') {
+          this._log('skill.cancelled', { shipId: ship.id, targetId: target.id, skillId: event.payload.skillId });
+          continue;
+        }
+        if (distance(ship.position, target.position) > event.payload.range) {
+          this._log('skill.outOfRange', { shipId: ship.id, targetId: target.id, skillId: event.payload.skillId });
+          continue;
+        }
+        const effect = createEffect({
+          id: this._nextId('skill-effect'),
+          sourceId: ship.id,
+          targetId: target.id,
+          damage: event.payload.damage,
+          shieldDamage: event.payload.shieldDamage,
           btu: this.timeline.currentBTU,
-          tags: ['projectile'],
-        }),
-      );
+          tags: ['skill', event.payload.skillId],
+        });
+        effects.push(effect);
+        skills.push({ event, effectId: effect.id });
+      }
     }
     if (effects.length === 0) return;
     const resolution = resolveEffectBatch({ ships: this.ships, effects });
     for (const entry of resolution.applied) {
       this._log('damage.applied', entry);
     }
+    for (const skill of skills) {
+      this._log('skill.released', {
+        shipId: skill.event.payload.shipId,
+        targetId: skill.event.payload.targetId,
+        skillId: skill.event.payload.skillId,
+        effectId: skill.effectId,
+      });
+    }
     if (resolution.destroyed.length > 0) {
       this._log('ship.destroyed', { ids: resolution.destroyed });
     }
-  }
-
-  _releaseSkill(event) {
-    const ship = this.getShip(event.payload.shipId);
-    const target = this.getShip(event.payload.targetId);
-    if (ship.status !== 'operational' || target.status !== 'operational') {
-      this._log('skill.cancelled', { shipId: ship.id, targetId: target.id });
-      return;
-    }
-    if (distance(ship.position, target.position) > 999) {
-      this._log('skill.outOfRange', { shipId: ship.id, targetId: target.id });
-      return;
-    }
-    const effect = createEffect({
-      id: this._nextId('skill-effect'),
-      sourceId: ship.id,
-      targetId: target.id,
-      damage: event.payload.damage,
-      shieldDamage: event.payload.shieldDamage,
-      btu: this.timeline.currentBTU,
-      tags: ['skill', event.payload.skillId],
-    });
-    const resolution = resolveEffectBatch({ ships: this.ships, effects: [effect] });
-    this._log('skill.released', {
-      shipId: ship.id,
-      targetId: target.id,
-      skillId: event.payload.skillId,
-      applied: resolution.applied,
-    });
   }
 
   step() {
@@ -239,9 +243,6 @@ export class BattleSim {
       }
     } else if (batch.phase === 'Impact') {
       this._impactBatch(batch.events);
-      for (const event of batch.events) {
-        if (event.type === 'skill.release') this._releaseSkill(event);
-      }
       const terminal = checkTerminal(this.ships);
       if (terminal.over) this._terminal = terminal;
     }
@@ -311,6 +312,36 @@ export function createVerticalSliceSim() {
   sim.scheduleWeapon({ attackerId: 'A-1', targetId: 'B-1', btu: 2 });
   sim.scheduleWeapon({ attackerId: 'B-1', targetId: 'A-1', btu: 4 });
   sim.scheduleSkill({ shipId: 'A-1', targetId: 'B-1', skill, btu: 8 });
+  return sim;
+}
+
+
+export function createFleetDemoSim() {
+  const sim = new BattleSim({
+    battleId: 'fleet-demo',
+    config: createSimConfig({ roundLength: 20 }),
+    ships: [
+      { id: 'A-1', team: 'A', hull: 34, shield: 12, position: { x: 1, y: 1 }, weapon: { id: 'railgun', damage: 12, shieldDamage: 8, range: 6, projectileBTU: 2 }, defense: { reduction: 2, charges: 1 } },
+      { id: 'A-2', team: 'A', hull: 22, shield: 8, position: { x: 1, y: 2 }, weapon: { id: 'laser', damage: 8, shieldDamage: 6, range: 5, projectileBTU: 1 }, defense: { reduction: 1, charges: 1 } },
+      { id: 'A-3', team: 'A', hull: 18, shield: 5, position: { x: 2, y: 3 }, weapon: { id: 'autocannon', damage: 6, shieldDamage: 4, range: 4, projectileBTU: 1 }, defense: { reduction: 0, charges: 0 } },
+      { id: 'B-1', team: 'B', hull: 28, shield: 9, position: { x: 6, y: 1 }, weapon: { id: 'missile', damage: 11, shieldDamage: 9, range: 7, projectileBTU: 3 }, defense: { reduction: 1, charges: 1 } },
+      { id: 'B-2', team: 'B', hull: 20, shield: 6, position: { x: 6, y: 2 }, weapon: { id: 'laser', damage: 8, shieldDamage: 6, range: 5, projectileBTU: 1 }, defense: { reduction: 1, charges: 0 } },
+      { id: 'B-3', team: 'B', hull: 16, shield: 4, position: { x: 5, y: 3 }, weapon: { id: 'autocannon', damage: 6, shieldDamage: 4, range: 4, projectileBTU: 1 }, defense: { reduction: 0, charges: 0 } },
+    ],
+  });
+  const overload = createSkill({ id: 'overload', name: '过载齐射', damage: 16, shieldDamage: 12, range: 6 });
+  const lance = createSkill({ id: 'lance', name: '贯穿 lance', damage: 12, shieldDamage: 18, range: 7 });
+  sim.markSkillReady('A-1', overload);
+  sim.markSkillReady('A-2', lance);
+  const schedule = [
+    ['A-1', 'B-1', 2], ['A-2', 'B-2', 3], ['A-3', 'B-3', 3],
+    ['B-1', 'A-1', 4], ['B-2', 'A-2', 5], ['B-3', 'A-3', 5],
+    ['A-1', 'B-2', 6], ['A-2', 'B-3', 7], ['B-1', 'A-2', 8],
+    ['A-3', 'B-3', 9], ['B-3', 'A-3', 10], ['A-1', 'B-3', 11],
+  ];
+  for (const [attackerId, targetId, btu] of schedule) sim.scheduleWeapon({ attackerId, targetId, btu });
+  sim.scheduleSkill({ shipId: 'A-1', targetId: 'B-1', skill: overload, btu: 9 });
+  sim.scheduleSkill({ shipId: 'A-2', targetId: 'B-2', skill: lance, btu: 10 });
   return sim;
 }
 

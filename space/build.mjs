@@ -3,7 +3,8 @@
    目的：index.html 双击（file://）即可游玩，不受 ES Module 的 CORS 限制。
    零依赖，仅用 Node 内置模块。
 
-   用法：node build.mjs
+   用法：node build.mjs [--check]
+   --check 只校验 bundle 是否与源码一致，不写文件。
    ========================================================================== */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -27,7 +28,7 @@ function resolveId(importerId, spec) {
 }
 
 function load(id) {
-  return readFileSync(join(root, id), 'utf8');
+  return readFileSync(join(root, id), 'utf8').replace(/\r\n?/g, '\n');
 }
 
 /** 深度优先收集模块，返回依赖在前的顺序（图无环） */
@@ -85,7 +86,7 @@ function transform(id) {
   );
 }
 
-function build() {
+function renderBundle() {
   const seen = new Set();
   const order = [];
   collect(ENTRY, seen, order);
@@ -112,9 +113,26 @@ ${modules}
 })();
 `;
 
-  writeFileSync(join(root, OUT), bundle, 'utf8');
-  const kb = (Buffer.byteLength(bundle, 'utf8') / 1024).toFixed(1);
-  console.log(`✓ ${OUT}（${order.length} 个模块，${kb} KB）`);
+  return { bundle, count: order.length };
 }
 
-build();
+function main() {
+  const check = process.argv.includes('--check');
+  const { bundle, count } = renderBundle();
+  const path = join(root, OUT);
+  const kb = (Buffer.byteLength(bundle, 'utf8') / 1024).toFixed(1);
+  if (check) {
+    const current = readFileSync(path, 'utf8').replace(/\r\n?/g, '\n');
+    if (current !== bundle) {
+      console.error(`✗ ${OUT} 与源码不一致（${count} 个模块，应为 ${kb} KB）`);
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`✓ ${OUT} 与源码一致（${count} 个模块，${kb} KB）`);
+    return;
+  }
+  writeFileSync(path, bundle, 'utf8');
+  console.log(`✓ ${OUT}（${count} 个模块，${kb} KB）`);
+}
+
+main();

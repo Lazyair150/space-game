@@ -2,12 +2,16 @@
 import { spawn } from 'node:child_process';
 import { mkdtemp, writeFile, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const EDGE = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SPACE = dirname(HERE);
+const EDGE = process.env.EDGE_PATH || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/usr/bin/microsoft-edge', '/usr/bin/google-chrome'].find((p) => existsSync(p));
 const PORT = Number(process.env.CDP_PORT || 9334);
-const APP = process.env.APP_URL || 'file:///D:/godot/programs/jar-system-dotnet/poketactics/space/index.html';
-const OUT = 'tests/artifacts';
+const APP = process.env.APP_URL || pathToFileURL(join(SPACE, 'index.html')).href;
+const OUT = join(HERE, 'artifacts');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -149,6 +153,7 @@ const userDataDir = await mkdtemp(join(tmpdir(), 'space-smoke-'));
 let edge;
 
 try {
+  if (!EDGE) throw new Error('未找到 Edge/Chrome，请设置 EDGE_PATH。');
   await mkdir(OUT, { recursive: true });
   edge = spawn(EDGE, [
     '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${userDataDir}`,

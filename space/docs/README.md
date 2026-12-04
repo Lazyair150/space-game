@@ -19,6 +19,8 @@
 | [SPACE-BATTLE-P8-V3-ADAPTER.md](./SPACE-BATTLE-P8-V3-ADAPTER.md) | P8 V3 Adapter 请求状态、Inbox 去重、HTTP 映射 | 边界骨架；未接入战斗技能释放与 V3 Ready 结果 |
 | [SPACE-BATTLE-SEMANTIC-MAPPING.md](./SPACE-BATTLE-SEMANTIC-MAPPING.md) | 战前船舶装配、能力 Profile 与 V3 形状/液性语义映射 | 骨架；未接入战斗环境与 UI |
 | [SPACE-BATTLE-VERTICAL-SLICE.md](./SPACE-BATTLE-VERTICAL-SLICE.md) | 可运行的战斗垂直切片：船舶/武器/弹体/技能/终局 | 可运行垂直切片；未完整 |
+| [SPACE-BATTLE-AUDIT-REMEDIATION.md](./SPACE-BATTLE-AUDIT-REMEDIATION.md) | 审计缺陷整改：因果阶段、同刻结算、技能射程、容量仲裁、门禁 | 第一批已修复；Runtime 部分集成 |
+| [SPACE-BATTLE-RUNTIME-CONTRACT.md](./SPACE-BATTLE-RUNTIME-CONTRACT.md) | 最小 Runtime：Timeline + Pulse + K + Combat 的接入边界 | 部分接入；Action/Resources/Movement/Assembly/Adapter 未接入 |
 | [SPACE-BATTLE-ACCEPTANCE-PLAN.md](./SPACE-BATTLE-ACCEPTANCE-PLAN.md) | L0–L6 测试分层、核心不变量、故障注入和验收门槛 | 未来自动化测试与交付验收依据 |
 | [../SPACE.md](../SPACE.md) | 旧 JavaScript 原型的玩法说明、运行入口和代码结构 | 作为旧原型说明，不作为当前 V3 融合架构规范 |
 
@@ -38,6 +40,8 @@
 12. 查看 V3 Adapter 的请求状态与 HTTP 边界，读 [P8 V3 Adapter](./SPACE-BATTLE-P8-V3-ADAPTER.md)。
 13. 查看战前船舶装配与 V3 语义映射，读 [船舶装配与语义映射](./SPACE-BATTLE-SEMANTIC-MAPPING.md)。
 14. 查看可运行垂直切片与浏览器入口，读 [战斗垂直切片](./SPACE-BATTLE-VERTICAL-SLICE.md)。
+15. 查看本轮审计整改与未完成边界，读 [审计整改记录](./SPACE-BATTLE-AUDIT-REMEDIATION.md)。
+16. 查看最小 Runtime 已接与未接边界，读 [Runtime 契约](./SPACE-BATTLE-RUNTIME-CONTRACT.md)。
 
 ## 文档治理规则
 
@@ -66,3 +70,7 @@
 - 新增验收与测试计划，定义 L0–L6 测试分层、核心不变量、故障注入和 Gate 验收。
 - 三份文件均为未来实施指导与测试设计，不代表功能已经实现。
 - 首版建议对影响战斗逻辑的 V3 Tick 采用逻辑时间屏障：等待结果对账期间墙钟可等待，但 BTU 不前进；该建议只约束 Space Runtime，不修改 V3。
+
+## 本地启动
+
+双击 `space\run.bat`，会启动本地服务器并打开 `battle.html`。

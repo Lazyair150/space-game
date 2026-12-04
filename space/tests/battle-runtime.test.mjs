@@ -1,0 +1,167 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BattleRuntime, createV3AdapterPort } from '../src/battle/runtime.js';
+import { createShipBlueprint, createComponentDefinition, assembleShip } from '../src/battle/ship-assembly.js';
+
+const skill = { id: 'overload', name: '过载', damage: 10, shieldDamage: 2, range: 5 };
+
+function makeRuntime({ withReady = true } = {}) {
+  const runtime = new BattleRuntime({
+    battleId: 'r1',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, shield: 5, position: { x: 0, y: 0 } },
+      { id: 'B-1', team: 'B', hull: 30, shield: 5, position: { x: 2, y: 0 } },
+    ],
+    roundLength: 20,
+    pulseTimes: [1],
+    kMax: 1,
+    skills: [skill],
+  });
+  if (withReady) runtime.sim.markSkillReady('A-1', skill);
+  return runtime;
+}
+
+test('pulse accepted consumes K and schedules a skill on the same timeline', () => {
+  const runtime = makeRuntime();
+  const batch = runtime.step();
+  assert.equal(batch.phase, 'Pulse');
+  assert.equal(runtime.pulse.kRemaining('A-1'), 0);
+  assert.equal(runtime.pulse.pendingRequestIds.length, 0);
+  assert.equal(runtime.sim.readySkills.size, 0);
+  assert.equal(runtime.actions.size, 1);
+  assert.equal(runtime.resources.available('energy:A-1'), 2);
+  runtime.step();
+  const damage = runtime.trace.filter((entry) => entry.kind === 'damage.applied');
+  assert.equal(damage.length, 1);
+  assert.equal(damage[0].targetId, 'B-1');
+  assert.equal(runtime.actions.snapshot()[0].state, 'Completed');
+  assert.equal(runtime._activeActions.size, 0);
+});
+
+test('rejected pulse does not consume K and does not schedule a skill', () => {
+  const runtime = makeRuntime({ withReady: false });
+  runtime.step();
+  assert.equal(runtime.pulse.kRemaining('A-1'), 1);
+  assert.equal(runtime.sim.timeline.pendingCount, 0);
+});
+
+test('runtime exposes one clock for pulse and combat', () => {
+  const runtime = makeRuntime();
+  runtime.step();
+  assert.equal(runtime.timeline.currentBTU, 1);
+  runtime.step();
+  assert.equal(runtime.timeline.currentBTU, 2);
+});
+
+function makeAssembly({ id, team, position }) {
+  const blueprint = createShipBlueprint({
+    id,
+    driverLiquid: 'yang',
+    slots: [{ slotId: 'core', kind: 'utility' }],
+    baseCapabilities: [],
+  });
+  const core = createComponentDefinition({
+    id: `${id}:core`,
+    slotKind: 'utility',
+    capabilities: [
+      { capability: 'hull', parameters: { maxHp: 40 } },
+      { capability: 'shield', parameters: { maxShield: 14 } },
+      { capability: 'energy', parameters: { capacity: 3 } },
+      { capability: 'weapon', parameters: { damage: 6, range: 4, projectileBTU: 1 } },
+    ],
+  });
+  return assembleShip({
+    blueprint,
+    definitions: [core],
+    installations: [{ instanceId: `${id}:core:1`, definitionId: `${id}:core`, slotId: 'core' }],
+  });
+}
+
+test('assembled ships derive hull, shield, energy and weapon from capabilities', () => {
+  const runtime = new BattleRuntime({
+    battleId: 'assembly',
+    assembly: [
+      { assembly: makeAssembly({ id: 'A', team: 'A' }), team: 'A', position: { x: 1, y: 1 } },
+      { assembly: makeAssembly({ id: 'B', team: 'B' }), team: 'B', position: { x: 6, y: 1 } },
+    ],
+    roundLength: 20,
+    pulseTimes: [1],
+    kMax: 1,
+  });
+  const a = runtime.sim.getShip('A-1');
+  assert.equal(a.maxHull, 40);
+  assert.equal(a.maxShield, 14);
+  assert.equal(a.weapon.damage, 6);
+  assert.equal(runtime.resources.available('energy:A-1'), 3);
+  assert.equal(runtime.snapshot().portConnected, false);
+});
+
+test('a connected port participates in the pulse decision before K is consumed', () => {
+  const runtime = makeRuntime({ withReady: true });
+  runtime.port = {
+    submit(request) {
+      return { status: 'accepted', payload: { skillId: 'overload', targetId: 'B-1', requestId: request.requestId } };
+    },
+  };
+  runtime.step();
+  assert.equal(runtime.pulse.kRemaining('A-1'), 0);
+  assert.equal(runtime.actions.size, 1);
+  assert.equal(runtime.snapshot().portConnected, true);
+});
+
+test('movement commits at its scheduled BTU and updates the ship position', () => {
+  const runtime = makeRuntime({ withReady: false });
+  const plan = runtime.scheduleMove({
+    shipId: 'A-1',
+    destination: { x: 1, y: 0 },
+    segmentBTU: 2,
+  });
+  assert.equal(plan.state, 'ready');
+  assert.deepEqual(runtime.sim.getShip('A-1').position, { x: 0, y: 0 });
+  runtime.step();
+  assert.deepEqual(runtime.sim.getShip('A-1').position, { x: 0, y: 0 });
+  runtime.step();
+  assert.deepEqual(runtime.sim.getShip('A-1').position, { x: 1, y: 0 });
+  assert.equal(runtime.snapshot().movement.length, 0);
+});
+
+test('invalid assembly is rejected before the battle starts', () => {
+  assert.throws(
+    () => new BattleRuntime({
+      battleId: 'bad',
+      assembly: [{ nope: true }, { nope: true }],
+    }),
+    /assembly/i,
+  );
+});
+
+test('V3 adapter decisions are pre-resolved and consumed by the sync port', async () => {
+  const adapter = {
+    async submit(request) {
+      return { status: 'accepted', payload: { skillId: 'overload', targetId: 'B-1', requestId: request.requestId } };
+    },
+  };
+  const port = createV3AdapterPort(adapter);
+  assert.equal(port.submit({ requestId: 'r1' }).status, 'unknown');
+  await port.resolve({ requestId: 'r1' });
+  const decision = port.submit({ requestId: 'r1' });
+  assert.equal(decision.status, 'accepted');
+  assert.equal(decision.payload.targetId, 'B-1');
+  assert.equal(port.pending(), 0);
+});
+
+
+test('a multi-segment route commits one segment per segment BTU', () => {
+  const runtime = makeRuntime({ withReady: false });
+  const plan = runtime.scheduleMove({
+    shipId: 'A-1',
+    waypoints: [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 0, y: 2 }],
+    segmentBTU: 2,
+  });
+  assert.equal(plan.totalSegments, 2);
+  runtime.step();
+  runtime.step();
+  assert.deepEqual(runtime.sim.getShip('A-1').position, { x: 0, y: 1 });
+  runtime.step();
+  assert.deepEqual(runtime.sim.getShip('A-1').position, { x: 0, y: 2 });
+});
