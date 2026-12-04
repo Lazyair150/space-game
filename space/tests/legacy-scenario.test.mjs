@@ -118,3 +118,19 @@ test('scenario DTO keeps mission outcome policy absent when not authored', () =>
   const dto = createLegacyScenarioDto(fixture());
   assert.equal(dto.missionOutcomePolicy, null);
 });
+
+
+test('scenario DTO preserves explicitly authored mission reward definitions immutably', () => {
+  const source = fixture();
+  source.missionRewards = [{ id: 'credit-cache', kind: 'currency', targetId: 'credits', quantity: 100 }];
+  const dto = createLegacyScenarioDto(source);
+  assert.deepEqual(dto.missionRewards, source.missionRewards);
+  assert.equal(Object.isFrozen(dto.missionRewards), true);
+  assert.equal(Object.isFrozen(dto.missionRewards[0]), true);
+  source.missionRewards[0].quantity = 999;
+  assert.equal(dto.missionRewards[0].quantity, 100);
+});
+
+test('scenario DTO defaults to an empty mission reward table', () => {
+  assert.deepEqual(createLegacyScenarioDto(fixture()).missionRewards, []);
+});
