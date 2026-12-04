@@ -73,13 +73,15 @@ export class BattleApplication {
   }
 
   read() {
-    const runtime = this.#runtime.snapshot();
-    const events = Object.freeze(this.#runtime.trace.map((event) => Object.freeze({ ...event })));
-    return Object.freeze({
-      sessionId: this.sessionId,
-      battle: runtime,
-      events,
+    const raw = this.#runtime.snapshot();
+    const battle = Object.freeze({
+      ...raw,
+      ships: Object.freeze([...raw.ships]),
+      movement: Object.freeze([...raw.movement]),
+      actions: Object.freeze([...raw.actions]),
     });
+    const events = Object.freeze(this.#runtime.trace.map((event) => Object.freeze({ ...event })));
+    return Object.freeze({ sessionId: this.sessionId, battle, events });
   }
 
   close() {
