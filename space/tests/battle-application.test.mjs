@@ -101,7 +101,7 @@ test('enemy Telegraph narration uses visibility captured when the Telegraph is l
   assert.equal(JSON.stringify(visibleLog).includes('visibleToTeams'), false);
   visibleApp.close();
 
-  const hiddenApp = makeIntelApp(0);
+  const hiddenApp = makeIntelApp(1);
   assert.equal(hiddenApp.dispatch({
     commandId: 'hidden-telegraph-lock', type: BATTLE_COMMAND.LOCK_ENEMY_TELEGRAPHS, playerId: 'A-1',
   }).status, 'accepted');
