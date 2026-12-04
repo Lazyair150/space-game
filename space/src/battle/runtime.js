@@ -1276,6 +1276,24 @@ export class BattleRuntime {
       ...full,
       board: { ...full.board, cells },
       ships: [...friendly, ...projectedEnemies],
+      projectiles: full.projectiles
+        .filter((projectile) => projectile.visibleToTeams.includes(team) || friendlyIds.has(projectile.targetId))
+        .map((projectile) => {
+          const sourceVisible = projectile.visibleToTeams.includes(team);
+          const targetVisible = projectile.targetVisibleToTeams.includes(team) || friendlyIds.has(projectile.targetId);
+          return {
+            id: projectile.id,
+            position: projectile.position,
+            launchBTU: projectile.launchBTU,
+            impactBTU: projectile.impactBTU,
+            flightProgressBTU: projectile.flightProgressBTU,
+            flightDurationBTU: projectile.flightDurationBTU,
+            incoming: friendlyIds.has(projectile.targetId),
+            ...(sourceVisible ? { ownerId: projectile.ownerId } : {}),
+            ...(targetVisible ? { targetId: projectile.targetId } : {}),
+            ...(targetVisible && projectile.targetPosition ? { targetPosition: projectile.targetPosition } : {}),
+          };
+        }),
       movement: full.movement.filter((entry) => visibleIds.has(entry.actorId)),
       actions: undefined,
       resources: undefined,
@@ -1365,6 +1383,20 @@ export class BattleRuntime {
         tacticalState: ship.tacticalState ? deepFreeze(structuredClone(ship.tacticalState)) : null,
         actionState: deepFreeze({ ...(this._roundActionState.get(ship.id) ?? {}) }),
       })),
+      projectiles: Object.freeze([...this.sim.projectiles.values()].map((projectile) => deepFreeze({
+        id: projectile.id,
+        ownerId: projectile.ownerId,
+        targetId: projectile.targetId,
+        position: projectile.position ? { ...projectile.position } : null,
+        originPosition: projectile.originPosition ? { ...projectile.originPosition } : null,
+        targetPosition: projectile.targetPosition ? { ...projectile.targetPosition } : null,
+        launchBTU: projectile.launchBTU,
+        impactBTU: projectile.impactBTU,
+        flightProgressBTU: projectile.flightProgressBTU,
+        flightDurationBTU: projectile.flightDurationBTU,
+        visibleToTeams: [...(projectile.visibleToTeams ?? [])],
+        targetVisibleToTeams: [...(projectile.targetVisibleToTeams ?? [])],
+      }))),
       movement: Object.freeze([...this._movementPlans.values()].map((entry) => entry.plan.snapshot())),
       actions: this.actions.snapshot(),
       resources: this.resources.snapshot(),
