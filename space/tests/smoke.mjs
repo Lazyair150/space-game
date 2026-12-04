@@ -54,7 +54,7 @@ try {
   if (!devtoolsReady) throw new Error('Chrome DevTools endpoint did not become ready.');
 
   const targetResponse = await fetch(
-    `http://127.0.0.1:${CDP_PORT}/json/new?${encodeURIComponent(APP)}`,
+    `http://127.0.0.1:${CDP_PORT}/json/new?about:blank`,
     { method: 'PUT' },
   );
   const target = await targetResponse.json();
@@ -67,8 +67,17 @@ try {
   let sequence = 0;
   const pending = new Map();
   const errors = [];
+  const networkFailures = [];
   socket.addEventListener('message', (event) => {
     const message = JSON.parse(event.data);
+    if (message.method === 'Network.loadingFailed') {
+      networkFailures.push({ requestId: message.params.requestId, error: message.params.errorText });
+      return;
+    }
+    if (message.method === 'Network.responseReceived' && message.params.response.status >= 400) {
+      networkFailures.push({ url: message.params.response.url, status: message.params.response.status });
+      return;
+    }
     if (message.method === 'Runtime.exceptionThrown') {
       errors.push(message.params.exceptionDetails.exception?.description
         || message.params.exceptionDetails.text);
@@ -110,6 +119,9 @@ try {
 
   await send('Runtime.enable');
   await send('Log.enable');
+  await send('Page.enable');
+  await send('Network.enable');
+  await send('Page.navigate', { url: APP });
   const initialized = await waitFor(`(() => {
     const canvas = document.querySelector('#game');
     return document.title.includes('SPACE TACTICS')
@@ -117,7 +129,7 @@ try {
       && document.querySelectorAll('#skillbar .skill-card').length === 4
       && (document.querySelector('#hint')?.textContent || '').includes('战斗系统已接管');
   })()`);
-  if (!initialized) throw new Error('Formal index entry did not initialize through BattleApplication.');
+  if (!initialized) throw new Error(`Formal index entry did not initialize through BattleApplication. Runtime errors: ${errors.join(' | ')}; network: ${JSON.stringify(networkFailures)}`);
 
   const initial = await evaluate(`JSON.stringify({
     title: document.title,
