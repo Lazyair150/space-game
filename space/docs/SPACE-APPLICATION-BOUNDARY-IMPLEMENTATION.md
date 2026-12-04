@@ -338,3 +338,14 @@ Telegraph 资源结算边界：锁定与排程阶段不扣技能资源；进入 
 
 
 玩家技能预览已通过 Runtime/Application 暴露为只读查询：调用方传入 playerId、skillId 与目标格，返回可用计划或 unavailable；不会扣 charge/heat，不增加 Revision，不发布战斗事件。集成测试验证 coolant 电弧伤害预估与资源不变。
+
+
+### Presentation Layer 首个 Read Model Canvas
+
+新增 `src/presentation/battle-canvas.js`：
+- 只消费 Battle Read Model，不读取 Runtime、BattleSim 或旧 `state`。
+- 绘制 TerrainBoard、舰船标记、锁定 Telegraph 覆盖格和只读移动路径预览。
+- 表现层不执行路径、攻击、伤害或资源规则；只把 Application 提供的事实投影到 Canvas。
+- 测试使用 Canvas Context Stub 验证绘制调用和缺少 Read Model 时的输入拒绝。
+
+边界：此 Canvas Presenter 尚未连接正式 `index.html`，没有鼠标/键盘输入控制器，也未实现 HUD、技能按钮、回合控制、迷雾/Intel Projection 和动画。
