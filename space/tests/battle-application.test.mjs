@@ -559,5 +559,6 @@ test('team Read Model projects anonymous hostile destruction facts for replayabl
   assert.deepEqual(view.objectives.map(({ id, progress, remaining, state }) => ({ id, progress, remaining, state })), [
     { id: 'clear-hostiles', progress: 1, remaining: 0, state: 'completed' },
   ]);
+  assert.deepEqual(view.battle.objectives, view.objectives, 'team battle snapshot must not retain Runtime recount progress');
   app.close();
 });
