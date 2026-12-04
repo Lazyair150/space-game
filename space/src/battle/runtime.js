@@ -414,6 +414,10 @@ export class BattleRuntime {
     return planLegacyPlayerSkill({ player, skillId, targetCell, enemies, grid: this.grid });
   }
 
+  hasPendingMovement() {
+    return this._movementPlans.size > 0;
+  }
+
   previewMove({ shipId, destination, maxSteps = Infinity } = {}) {
     const ship = this.sim.getShip(shipId);
     const occupied = this.sim.ships
