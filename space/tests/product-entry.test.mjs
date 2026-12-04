@@ -11,6 +11,7 @@ test('formal index entry is owned by the BattleApplication product presentation'
   assert.match(entry, /createLegacyBattleApplication/);
   assert.match(entry, /readForTeam\('A'\)/);
   assert.match(entry, /dispatch\(/);
+  assert.equal(entry.includes('app.read()'), false, 'player Presentation must not read unscoped battle trace');
 });
 
 test('formal presentation does not import legacy gameplay mutation handlers', () => {
