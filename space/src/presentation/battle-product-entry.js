@@ -378,6 +378,8 @@ function combatLogText(event) {
       : '弹体未命中：目标已失效';
     case 'projectile.blocked': return '弹体被地形阻挡：('
       + (event.blockedAt?.x ?? '?') + ', ' + (event.blockedAt?.y ?? '?') + ')';
+    case 'projectile.struck-ship': return '弹体撞击飞船：('
+      + (event.position?.x ?? '?') + ', ' + (event.position?.y ?? '?') + ')';
     case 'movement.cancelled': return '移动计划已取消';
     case 'ship.dashed': return '完成战术位移';
     case 'ship.dash.blocked': return '战术位移受到阻挡';
