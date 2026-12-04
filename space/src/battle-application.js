@@ -393,17 +393,19 @@ export class BattleApplication {
 
   readForTeam(team) {
     if (this.#closed) return rejected('SESSION_CLOSED', 'Battle session is closed.');
-    const battle = this.#runtime.snapshotForTeam(team);
+    const teamBattle = this.#runtime.snapshotForTeam(team);
     const roster = this.#runtime.snapshot().ships.map(({ id, team: shipTeam }) => ({ id, team: shipTeam }));
-    const combatLog = projectCombatLog(this.#runtime.trace, battle, team, roster);
+    const combatLog = projectCombatLog(this.#runtime.trace, teamBattle, team, roster);
+    const objectives = projectObjectives(
+      teamBattle.objectives ?? [],
+      projectObjectiveFacts(this.#runtime.trace, roster, team),
+    );
+    const battle = Object.freeze({ ...teamBattle, objectives });
     return Object.freeze({
       revision: this.#revision,
       battle,
       combatLog,
-      objectives: projectObjectives(
-        battle.objectives ?? [],
-        projectObjectiveFacts(this.#runtime.trace, roster, team),
-      ),
+      objectives,
     });
   }
 
