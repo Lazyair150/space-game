@@ -204,7 +204,7 @@ test('runtime uses TerrainBoard for movement and rejects ships spawned in blocke
     shipId: 'A-1',
     waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }],
     segmentBTU: 1,
-  }), /阻挡格/);
+  }), /不可通行格/);
   assert.throws(() => new BattleRuntime({
     battleId: 'bad-spawn',
     ships: [
