@@ -26,10 +26,10 @@
 - space/battle.html 保留为独立诊断/Runtime 验证页面，不是正式产品入口；不得让它或旧 bundle 与 BattleApplication 同时写入战斗状态。
 - 当前文档记录第一批确定性缺陷已经修复：同 BTU 因果阶段倒退、批次异常丢失、同刻效果快照、技能射程复检、Ready 重复释放、Unknown 屏障、末脉冲回合边界、区间容量峰值仲裁、Adapter RequestId/响应正文、构建与 Smoke 门禁。
 - BattleRuntime 已把 Timeline、Pulse/K、Combat、Action、Resources、ShipAssembly、Movement、Intel 与 V3 adapter port 接到同一 BTU 时钟；BattleApplication 提供命令入口与阵营范围 Read Model。
-- 当前仍未完成的关键产品缺口：完整技能内容迁移、敌方计划/攻击的完整事件时点可见性、主动防御的手动响应 UI 与资源成本配置、暂停/返回机库/完整会话生命周期、真实 V3 Ready/Inbox 闭环、持久化恢复和正式入口 GUI 验收仍有缺口。弹体基础飞行/地形碰撞/移动单位碰撞/制导与主动拦截，以及 Mission Objective sequence / Mission Outcome 的首个确定性切片已进入实现；分支提交 `fe3e79fd41c70881efa766c7daa38f01098fac3d` 已通过 Space CI Run #985（单元/架构/内容/构建检查与 headless Chromium smoke）。
+- 当前仍未完成的关键产品缺口：完整技能内容迁移、敌方计划/攻击的完整事件时点可见性、主动防御的手动响应 UI 与资源成本配置、暂停/返回机库/完整会话生命周期、真实 V3 Ready/Inbox 闭环、奖励实际结算与持久化恢复、正式入口 GUI 验收仍有缺口。弹体飞行/碰撞/制导/主动拦截、事件时点可见性与画布结果标记、Mission Objective sequence、Mission Outcome 和 mission reward manifest 已形成首个确定性切片；分支提交 `141440784cbc4faa4e18b57424f8f3ea79f8cebd` 已通过 Space CI Run #1043（单元/架构/内容/构建检查与 headless Chromium smoke）。
 - 真实 V3 跨进程幂等恢复存在外部契约限制：当前 V3 没有可证明请求已接受/已完成的 RequestId 查询端点。不得在 Space 侧假装已经解决，也不得擅自改变 V3。必须制定仅使用既有公开契约的可恢复策略；若契约无法提供证明，则明确将其列为发布阻断条件或要求用户另行批准未来 V3 契约变更，不得自行实施。
 
-最新自动化证据：Space CI Run #985 对提交 `fe3e79fd41c70881efa766c7daa38f01098fac3d` 全部通过，覆盖 `npm test`、架构检查、内容检查、构建校验，以及正式产品入口、经典入口和 Battle Application 的 headless Chromium smoke。该证据不替代手动桌面/移动 GUI 验收，也不关闭 V3 Gate E。以上状态必须在每次路线更新时以代码、测试和 CI 证据重新核验。文档记录不等于功能通过。
+最新自动化证据：Space CI Run #1043 对提交 `141440784cbc4faa4e18b57424f8f3ea79f8cebd` 全部通过，覆盖 `npm test`（含 mission reward manifest）、架构检查、内容检查、构建校验，以及正式产品入口、经典入口和 Battle Application 的 headless Chromium smoke。该证据不替代手动桌面/移动 GUI 验收，也不关闭 V3 Gate E。以上状态必须在每次路线更新时以代码、测试和 CI 证据重新核验。文档记录不等于功能通过。
 
 ## 2. 产品与架构原则
 
