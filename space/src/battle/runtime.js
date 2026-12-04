@@ -608,6 +608,10 @@ export class BattleRuntime {
     return this._pendingTelegraphEventIds.size > 0;
   }
 
+  hasPendingMelee() {
+    return this.timeline.snapshot().events.some((event) => event.type === 'legacy.player-melee.impact');
+  }
+
   hasPendingMovement() {
     return this._movementPlans.size > 0;
   }
