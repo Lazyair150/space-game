@@ -6,7 +6,7 @@ import { BattleRuntime } from '../src/battle/runtime.js';
 
 function scenario() {
   return createLegacyScenarioDto({
-    map: [[{ type: 'deck' }, { type: 'crate' }, { type: 'coolant' }]],
+    map: [[{ type: 'deck' }, { type: 'crate' }, { type: 'coolant' }], [{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }]],
     player: {
       id: 'player', kind: 'player', r: 0, c: 0, hp: 120, maxHp: 150,
       stab: 2, maxStab: 3, energy: { charge: 4, heat: 2 }, mov: 3, vision: 7,
