@@ -138,6 +138,14 @@ export function createProjectile(input) {
       throw new CombatError(COMBAT_REASON.INVALID_PROJECTILE, `projectile.${name} 必须包含有限坐标。`);
     }
   }
+  const normalizeTeams = (teams, field) => {
+    if (!Array.isArray(teams) || teams.some((team) => !['A', 'B'].includes(team))) {
+      throw new CombatError(COMBAT_REASON.INVALID_PROJECTILE, `projectile.${field} 必须是 A/B 阵营数组。`);
+    }
+    return Object.freeze([...new Set(teams)].sort());
+  };
+  const visibleToTeams = normalizeTeams(input.visibleToTeams ?? [], 'visibleToTeams');
+  const targetVisibleToTeams = normalizeTeams(input.targetVisibleToTeams ?? [], 'targetVisibleToTeams');
   const durationBTU = input.impactBTU - input.launchBTU;
   return Object.freeze({
     id: input.id,
@@ -151,6 +159,8 @@ export function createProjectile(input) {
     targetPosition: targetPosition ? Object.freeze(targetPosition) : null,
     position: originPosition ? Object.freeze(durationBTU === 0 && targetPosition
       ? { ...targetPosition } : { ...originPosition }) : null,
+    visibleToTeams,
+    targetVisibleToTeams,
     flightDurationBTU: durationBTU,
     flightProgressBTU: 0,
   });
