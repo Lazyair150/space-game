@@ -75,6 +75,8 @@ try {
       expression: `JSON.stringify({
         status: document.querySelector('#status')?.textContent,
         objectives: document.querySelector('#objectives')?.textContent,
+        playerHud: document.querySelector('#player-hud')?.textContent,
+        enemyHud: document.querySelector('#enemy-hud')?.textContent,
         width: document.querySelector('#battle-board')?.width,
         height: document.querySelector('#battle-board')?.height,
         title: document.title
@@ -86,7 +88,8 @@ try {
     await sleep(150);
   }
   if (!snapshot || snapshot.width <= 0 || !/已装载/.test(snapshot.status || '')
-    || !/清除敌方单位/.test(snapshot.objectives || '')) {
+    || !/清除敌方单位/.test(snapshot.objectives || '')
+    || !/船体/.test(snapshot.playerHud || '') || !(snapshot.enemyHud || '').length) {
     throw new Error(`Application prototype failed to initialize: ${JSON.stringify(snapshot)}`);
   }
   await send('Runtime.evaluate', {
