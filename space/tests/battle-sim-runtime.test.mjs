@@ -178,6 +178,53 @@ test('launched projectile continues after its firing ship is destroyed', () => {
 });
 
 
+test('projectile strikes the first live hostile ship that enters its BTU path', () => {
+  const battle = new BattleSim({
+    battleId: 'projectile-moving-ship-collision',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'w', damage: 10, shieldDamage: 0, range: 8, projectileBTU: 3 }) },
+      { id: 'B', team: 'B', position: { x: 6, y: 0 }, hull: 30, shield: 0 },
+      { id: 'C', team: 'B', position: { x: 7, y: 2 }, hull: 30, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
+  battle.step();
+  // The interceptor moves into the next live projectile segment after Launch.
+  battle.getShip('C').position = { x: 3, y: 0 };
+  battle.step();
+  assert.equal(battle.projectiles.size, 0);
+  assert.equal(battle.getShip('C').hull, 20);
+  assert.equal(battle.getShip('B').hull, 30);
+  const collision = battle.trace.find((event) => event.kind === 'projectile.struck-ship');
+  assert.ok(collision);
+  assert.equal(collision.targetId, 'C');
+  assert.deepEqual(collision.position, { x: 3, y: 0 });
+});
+
+test('projectile passes through friendly ships and still reaches its locked hostile target', () => {
+  const battle = new BattleSim({
+    battleId: 'projectile-friendly-transparent',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'w', damage: 10, shieldDamage: 0, range: 8, projectileBTU: 3 }) },
+      { id: 'B', team: 'B', position: { x: 6, y: 0 }, hull: 30, shield: 0 },
+      { id: 'C', team: 'A', position: { x: 3, y: 0 }, hull: 30, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
+  battle.step();
+  battle.step();
+  assert.equal(battle.projectiles.size, 1);
+  battle.step();
+  assert.equal(battle.projectiles.size, 0);
+  assert.equal(battle.getShip('C').hull, 30);
+  assert.equal(battle.getShip('B').hull, 20);
+  assert.equal(battle.trace.some((event) => event.kind === 'projectile.struck-ship'), false);
+});
+
 test('projectile is destroyed when its BTU segment crosses blocking terrain', () => {
   const blocked = new Set(['1,0']);
   const battle = new BattleSim({
