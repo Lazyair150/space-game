@@ -635,3 +635,9 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - A blocked projectile is removed immediately and produces a team-safe blocked-shot narration with the blocked cell but no opposing target identity.
 - Space CI Run #837 passed unit/content tests, bundle verification, and Browser smoke. Manual GUI and visual polish remain open.
 
+### 2026-12-04 — Active interception contract drafted
+
+- Added `SPACE-ACTIVE-DEFENSE-INTERCEPTION-ADR.md` to separate GuardShip mitigation from true projectile interception.
+- The proposed model uses provider-owned interception windows, explicit positive responseBTU cost, no cost without an eligible threat, same-window deterministic multi-threat arbitration, fail-closed provider behavior, and non-recursive reaction chains.
+- No interception code is claimed yet; this ADR defines the next implementation slice without changing `v3/`.
+
