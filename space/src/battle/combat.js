@@ -154,6 +154,7 @@ export function createEffect(input) {
   id(input.targetId, 'effect.targetId');
   numeric(input.damage, 'effect.damage', { min: 0 });
   numeric(input.shieldDamage ?? input.damage, 'effect.shieldDamage', { min: 0 });
+  numeric(input.stabilityLoss ?? 0, 'effect.stabilityLoss', { min: 0 });
   numeric(input.btu ?? 0, 'effect.btu', { min: 0 });
   if (input.kind && typeof input.kind !== 'string') {
     throw new CombatError(COMBAT_REASON.INVALID_EFFECT, 'effect.kind 必须是字符串。');
@@ -165,6 +166,7 @@ export function createEffect(input) {
     targetId: input.targetId,
     damage: input.damage,
     shieldDamage: input.shieldDamage ?? input.damage,
+    stabilityLoss: input.stabilityLoss ?? 0,
     btu: input.btu ?? 0,
     tags: Object.freeze([...(input.tags ?? [])]),
   });
@@ -209,10 +211,12 @@ export function resolveEffectBatch({ ships, effects }) {
     const aggregate = pending.get(effect.targetId) ?? {
       shieldDamage: 0,
       hullDamage: 0,
+      stabilityLoss: 0,
       effects: [],
     };
     aggregate.shieldDamage += effect.shieldDamage;
     aggregate.hullDamage += effect.damage;
+    aggregate.stabilityLoss += effect.stabilityLoss ?? 0;
     aggregate.effects.push(effect.id);
     pending.set(effect.targetId, aggregate);
   }
@@ -224,6 +228,7 @@ export function resolveEffectBatch({ ships, effects }) {
       shield: target.shield,
       hull: target.hull,
       status: target.status,
+      stability: target.stability,
     };
     let { shieldDamage, hullDamage } = aggregate;
     const defense = consumeDefense(target, shieldDamage, hullDamage);
@@ -235,6 +240,12 @@ export function resolveEffectBatch({ ships, effects }) {
     const overflow = Math.max(0, shieldDamage - absorbed);
     const wound = hullDamage + overflow;
     target.hull = Math.max(0, target.hull - wound);
+    if (aggregate.stabilityLoss > 0 && Number.isFinite(target.stability)) {
+      target.stability = Math.max(0, target.stability - aggregate.stabilityLoss);
+      if (target.stability === 0) {
+        target.tacticalState = { ...(target.tacticalState ?? {}), stunned: true };
+      }
+    }
     if (target.hull === 0) {
       target.status = SHIP_STATUS.Destroyed;
     }
@@ -246,7 +257,9 @@ export function resolveEffectBatch({ ships, effects }) {
         shield: target.shield,
         hull: target.hull,
         status: target.status,
+        stability: target.stability,
       },
+      stabilityLoss: aggregate.stabilityLoss,
       defenseUsed: defense.used,
       damage: wound,
     });
