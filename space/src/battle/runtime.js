@@ -305,6 +305,35 @@ export class BattleRuntime {
     return Object.freeze(locked);
   }
 
+  resolveEnemyTelegraphs() {
+    const pending = [];
+    for (const enemy of this.sim.ships.filter((ship) => ship.status === 'operational')) {
+      const plan = enemy.tacticalState?.telegraph;
+      if (!plan) continue;
+      const resource = plan.element;
+      const available = enemy.resources?.[resource] ?? 0;
+      enemy.tacticalState = { ...enemy.tacticalState, telegraph: null };
+      if (available < plan.cost) {
+        this.sim._log('enemy.telegraph.cancelled', {
+          enemyId: enemy.id, skillId: plan.skillId, reason: 'resource-unavailable',
+        });
+        continue;
+      }
+      enemy.resources[resource] = available - plan.cost;
+      const eventId = this.sim._nextId('enemy-telegraph');
+      this.timeline.schedule(createScheduledEvent({
+        id: eventId,
+        btu: this.btu + 1,
+        phase: 'Impact',
+        type: 'enemy.telegraph.impact',
+        stableKey: eventId,
+        payload: { plan },
+      }));
+      pending.push(Object.freeze({ eventId, enemyId: enemy.id, skillId: plan.skillId, impactBTU: this.btu + 1 }));
+    }
+    return Object.freeze(pending);
+  }
+
   planEnemyMoves({ playerId, segmentBTU = 2 } = {}) {
     if (!Number.isInteger(segmentBTU) || segmentBTU <= 0) {
       const error = new Error('Enemy movement segmentBTU must be a positive integer.');
