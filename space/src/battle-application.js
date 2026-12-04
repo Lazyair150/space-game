@@ -273,7 +273,7 @@ export class BattleApplication {
           const scheduled = this.#runtime.scheduleWeapon({
             attackerId: command.attackerId,
             targetId: command.targetId,
-            btu: command.btu ?? this.#runtime.btu + 1,
+            btu: command.btu ?? null,
           });
           result = accepted(scheduled);
           break;
