@@ -703,3 +703,43 @@ test('visible enemy moving into fog does not disclose its planned Telegraph', ()
   assert.equal(runtime.sim.getShip('player').hull, 90);
   runtime.pulse.close();
 });
+
+
+test('Unknown V3 Tick is reconciled with the original RequestId and committed to Inbox', async () => {
+  const calls = [];
+  const adapter = {
+    async submit(request) {
+      calls.push(request.requestId);
+      return {
+        status: 'accepted',
+        payload: {
+          worldId: 'world:A-1',
+          worldVersion: 3,
+          readyOrders: [{ orderRef: 'order:overload', executionId: 'exec:7', state: 'Ready' }],
+        },
+      };
+    },
+  };
+  const port = createV3AdapterPort(adapter, { isEligible: () => true });
+  const runtime = new BattleRuntime({
+    battleId: 'unknown-tick-reconcile',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, shield: 0, position: { x: 0, y: 0 } },
+      { id: 'B-1', team: 'B', hull: 30, shield: 0, position: { x: 2, y: 0 } },
+    ],
+    roundLength: 20, pulseTimes: [1], kMax: 1, port,
+  });
+  const pulse = runtime.step();
+  const request = pulse.requests[0];
+  assert.equal(request.status, 'unknown');
+  assert.deepEqual(runtime.pulse.unknownRequestIds, [request.requestId]);
+  await runtime.resolveUnknownTick(request.requestId);
+  assert.deepEqual(calls, [request.requestId]);
+  assert.equal(runtime.pulse.unknownRequestIds.length, 0);
+  assert.equal(runtime.pulse.pendingRequestIds.length, 0);
+  assert.equal(runtime.pulse.kRemaining('A-1'), 0);
+  assert.equal(runtime.snapshot().v3.inbox[0].worldVersion, 3);
+  assert.equal(runtime.actions.size, 0);
+  runtime.step();
+  runtime.pulse.close();
+});
