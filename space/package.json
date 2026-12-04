@@ -17,6 +17,7 @@
     "test:v3": "node tests/v3-adapter.integration.test.mjs",
     "build:check": "node build.mjs --check",
     "smoke:battle": "node tests/battle-smoke.mjs",
-    "start:debug": "node run.mjs --debug"
+    "start:debug": "node run.mjs --debug",
+    "start:app": "node run.mjs --app"
   }
 }
