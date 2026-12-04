@@ -15,7 +15,6 @@ import { elemColor, estimateDamage, endPlayerTurn, previewTargets } from './comb
 import {
   meleeTargets, movePlayerTo, setMode, executeSkill, meleeAttack, guardPlayer
 } from './actions.js';
-import { hoverInfo } from './intent.js';
 import { CODEX, CODEX_CATEGORIES, MISSION, missionProgress } from './codex.js';
 import { el, handlers } from './ui/shared.js';
 import {
@@ -161,7 +160,7 @@ function renderEnemies() {
     }
     const visible = state.visible[e.r] && state.visible[e.r][e.c];
     const known = visible || e.ghostTimer > 0;
-    const canFire = visible && !!hoverInfo(e).canFire;
+    const canFire = visible && !!e.intent;
     const status = e.stunned ? '停机'
       : visible ? (e.intent ? `将开火 · ${e.intent.skill.name}` : (canFire ? '已锁定 · 可开火' : '已锁定 · 追踪中'))
       : (e.ghostTimer > 0 ? `信号丢失 · 残影 ${e.ghostTimer}` : '信号丢失');
