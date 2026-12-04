@@ -363,6 +363,29 @@ npm run start:debug
 - Added a regression with both teams moving in the same BTU: team A sees A-1's committed segment and cannot discover B-1's identity or movement through its log.
 - This records actual committed movement, not planned movement. Blocked/cancelled plans do not fabricate movement facts.
 
+
+
+## 2026-12-04 — Event-time visibility for hostile movement
+
+### Implemented (tests added; execution not yet verified)
+
+- Movement resolution now collects all committed normal-movement and dash transitions, applies the entire same-BTU movement batch, then evaluates sight from the post-movement observer positions. This avoids logging a partial, iteration-order-dependent view of simultaneous movement.
+- Runtime keeps the normal authoritative `ship.moved` / `ship.dashed` facts. It additionally records an internal `enemy.movement.observed` fact with separate teams that saw the origin and destination.
+- Team projection derives only safe forms:
+  - saw origin and destination: `enemy.moved.spotted` with both positions;
+  - saw origin only: `enemy.moved.lost` with the last visible position, never the hidden destination;
+  - saw destination only: `enemy.entered.vision` with the newly visible position, never the hidden origin;
+  - saw neither: no hostile movement narration.
+- The formal HUD renders each safe form. Friendly movement projection remains unchanged.
+- Regression coverage includes entering vision, leaving vision, remaining visible throughout, and moving entirely outside vision.
+
+### Boundaries
+
+- These facts describe committed movement only; planned paths remain private.
+- The movement event-time visibility uses current post-batch observer positions and the same vision-radius/line-of-sight rule as Intel.
+- Enemy AI plans, paths, weapon launches, and impacts still require separate event-time visibility and redaction rules.
+- Tests have been added but not executed in this work session.
+
 ## 2026-12-04 — Event-time visibility for enemy Telegraphs
 
 ### Implemented (tests added; execution not yet verified)
@@ -375,7 +398,7 @@ npm run start:debug
 
 ### Boundaries
 
-- This slice covers enemy Telegraph lock events only. It does not yet make `enemy.plan`, enemy movement, enemy launches, or other hostile actions narratable.
+- The current slice covers enemy Telegraph lock events and committed hostile movement. It does not yet make `enemy.plan`, hidden movement paths, enemy launches, or other hostile actions narratable.
 - Visibility is evaluated at the Telegraph lock event and planned attack origin, not inferred from current Intel at read time.
 - The event stores no generic full Intel snapshot; it stores the minimum team visibility decision and a bounded set of Telegraph facts.
 - Test code has been updated but no local test command or browser GUI run has been executed in this work session. Status remains IMPLEMENTED, not UNIT_VERIFIED or GUI_VERIFIED.
