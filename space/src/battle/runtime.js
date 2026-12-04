@@ -148,6 +148,7 @@ export class BattleRuntime {
     });
     this.skills = new Map(skills.map((skill) => [skill.id, createSkill(skill)]));
     this.port = port;
+    this._v3Inbox = new Map();
     this.terrainBoard = terrainBoard;
     this.objectives = deepFreeze(structuredClone(objectives));
     this.scenarioMetadata = scenarioMetadata ? deepFreeze(structuredClone(scenarioMetadata)) : null;
@@ -201,7 +202,7 @@ export class BattleRuntime {
       {
         ships: this.sim.ships,
         isEligible: (shipId) => this._isEligible(shipId),
-        requestTick: (request) => (this.port ? this.port.submit(request, this) : this._requestTick(request)),
+        requestTick: (request) => (this.port ? this.port.submit(request, this) : 'rejected'),
       },
     );
     this._schedulePulses(0);
@@ -217,22 +218,9 @@ export class BattleRuntime {
 
   _isEligible(shipId) {
     const ship = this.sim.getShip(shipId);
-    if (ship.status !== 'operational') return false;
-    return [...this.sim.readySkills].some((key) => key.startsWith(`${shipId}:`));
-  }
-
-  _requestTick(request) {
-    const ship = this.sim.getShip(request.shipId);
-    const skillKey = [...this.sim.readySkills].find((key) => key.startsWith(`${request.shipId}:`));
-    if (!skillKey) return 'rejected';
-    const skillId = skillKey.slice(request.shipId.length + 1);
-    const skill = this.skills.get(skillId);
-    if (!skill) return { status: 'rejected', payload: { reason: 'unknown-skill' } };
-    const target = this.sim.ships.find(
-      (other) => other.id !== ship.id && other.status === 'operational' && distance(ship.position, other.position) <= skill.range,
-    );
-    if (!target) return { status: 'rejected', payload: { reason: 'no-target' } };
-    return { status: 'accepted', payload: { skillId, targetId: target.id } };
+    if (ship.status !== 'operational' || !this.port) return false;
+    return typeof this.port.isEligible === 'function'
+      && this.port.isEligible(shipId, this) === true;
   }
 
   _schedulePulses(roundIndex) {
@@ -299,33 +287,52 @@ export class BattleRuntime {
     }
   }
 
+  _commitV3Inbox(request) {
+    const committed = this.pulse.commitInbox(request.requestId, request.payload);
+    const record = deepFreeze({
+      requestId: committed.requestId,
+      shipId: request.shipId,
+      btu: request.btu,
+      pulseId: request.pulseId,
+      roundIndex: request.roundIndex,
+      pulseIndex: request.pulseIndex,
+      inboxSequence: committed.inboxSequence,
+      payload: structuredClone(committed.payload),
+    });
+    this._v3Inbox.set(record.requestId, record);
+    this.sim._log('v3.tick.inbox-committed', {
+      requestId: record.requestId,
+      shipId: record.shipId,
+      btu: record.btu,
+      inboxSequence: record.inboxSequence,
+      readyOrderCount: Array.isArray(record.payload?.readyOrders) ? record.payload.readyOrders.length : 0,
+      worldVersion: record.payload?.worldVersion ?? null,
+    });
+    return record;
+  }
+
+  async resolveUnknownTick(requestId) {
+    if (!this.port || typeof this.port.resolve !== 'function') {
+      throw new BattlePulseError('V3_RECONCILIATION_UNAVAILABLE', '当前没有可用的 V3 请求对账端口。');
+    }
+    const request = this.pulse.getRequest(requestId);
+    if (!request || request.status !== 'unknown') {
+      throw new BattlePulseError('UNKNOWN_REQUEST', `请求 ${requestId} 不存在或不是 Unknown 状态。`);
+    }
+    const result = await this.port.resolve(request, this);
+    if (!result || !['accepted', 'rejected', 'unknown'].includes(result.status)) {
+      throw new BattlePulseError('INVALID_REQUEST_RESULT', 'V3 对账端口返回了无效状态。');
+    }
+    const resolved = this.pulse.resolveRequest(requestId, result.status, result.payload ?? null);
+    if (resolved.status === 'accepted') this._commitV3Inbox(resolved);
+    return resolved;
+  }
+
   _resolvePulse() {
     const pulse = this.pulse.runPulse();
     for (const request of pulse.requests) {
       if (request.status !== 'accepted') continue;
-      this.pulse.commitInbox(request.requestId, request.payload);
-      const { skillId, targetId } = request.payload ?? {};
-      const skill = this.skills.get(skillId);
-      if (!skill) continue;
-      const actionId = `action:${request.requestId}`;
-      const reservationId = `resource:${request.requestId}`;
-      this.resources.reserve({
-        id: reservationId,
-        poolId: `energy:${request.shipId}`,
-        amount: 1,
-        actionId,
-        fromBTU: request.btu,
-        untilBTU: request.btu + 1,
-      });
-      const action = this.actions.create({
-        id: actionId,
-        ownerId: request.shipId,
-        type: 'skill',
-        phases: [{ name: 'resolve', payload: { skillId, targetId } }],
-      });
-      action.lock().admit().begin();
-      this._activeActions.set(actionId, { action, reservationId, resolveBTU: request.btu + 1 });
-      this.sim.scheduleSkill({ shipId: request.shipId, targetId, skill, btu: request.btu + 1 });
+      this._commitV3Inbox(request);
     }
     if (pulse.pulseIndex === this.pulse.config.pulseTimes.length - 1) {
       this._scheduleRoundStart(pulse.roundIndex + 1);
@@ -1273,6 +1280,20 @@ export class BattleRuntime {
         };
       }),
       portConnected: Boolean(this.port),
+      v3: deepFreeze({
+        configured: Boolean(this.port),
+        pendingRequestIds: [...this.pulse.pendingRequestIds],
+        unknownRequestIds: [...this.pulse.unknownRequestIds],
+        inbox: [...this._v3Inbox.values()].map((entry) => ({
+          requestId: entry.requestId,
+          shipId: entry.shipId,
+          btu: entry.btu,
+          roundIndex: entry.roundIndex,
+          inboxSequence: entry.inboxSequence,
+          readyOrderCount: Array.isArray(entry.payload?.readyOrders) ? entry.payload.readyOrders.length : 0,
+          worldVersion: entry.payload?.worldVersion ?? null,
+        })),
+      }),
       ships: this.sim.ships.map((ship) => Object.freeze({
         id: ship.id,
         team: ship.team,
