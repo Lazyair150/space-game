@@ -541,7 +541,7 @@ The first formal entry is an incremental migration seam. Keep the original visua
 - Incoming damage entries deliberately omit attacker ID and enemy skill ID. Hidden-at-lock Telegraphs remain absent even if the enemy is discovered later; visible-at-lock Telegraphs remain valid historical facts even if the enemy later leaves vision.
 - The formal product HUD renders only `view.combatLog`; it does not call unscoped `BattleApplication.read()` or inspect Runtime trace.
 - Regression tests cover friendly Guard/movement, both-team spotted visibility, hidden-then-discovered redaction, and incoming damage without attacker identity.
-- This remains a safe subset, not complete legacy log parity. Enemy movement, weapon launches/impacts, richer effect text, localization, and event grouping still require their own event-time evidence and allowlist projection.
+- This remains a safe subset, not complete legacy log parity. Committed hostile movement is now projected through separate event-time observations (fully spotted, leaving vision, entering vision); enemy plans/paths, weapon launches/impacts, richer effect text, localization, and event grouping still require their own evidence and allowlist projection.
 
 ## 22. Planned movement origin and skill Impact validation
 
