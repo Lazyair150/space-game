@@ -284,8 +284,8 @@ export function resolveEffectBatch({ ships, effects }) {
     let { shieldDamage, hullDamage } = aggregate;
     const guardUsed = target.tacticalState?.guarding === true && (shieldDamage > 0 || hullDamage > 0);
     if (guardUsed) {
-      shieldDamage = Math.floor(shieldDamage * 0.7);
-      hullDamage = Math.floor(hullDamage * 0.7);
+      shieldDamage = Math.ceil(shieldDamage * 0.7);
+      hullDamage = Math.ceil(hullDamage * 0.7);
     }
     const defense = consumeDefense(target, shieldDamage, hullDamage);
     shieldDamage = defense.shieldDamage;
