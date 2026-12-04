@@ -383,12 +383,17 @@ export class BattleRuntime {
       if (plan) {
         const actionState = this._roundActionState.get(enemy.id);
         if (actionState) actionState.hasActed = true;
+        const visibleToTeams = ['A', 'B'].filter((team) => team !== enemy.team
+          && Boolean(this._intelByTeam.get(team)?.visible[enemy.position.y]?.[enemy.position.x]));
         this.sim._log('enemy.telegraph.locked', {
           enemyId: enemy.id,
+          enemyTeam: enemy.team,
+          enemyPosition: { ...enemy.position },
+          visibleToTeams,
           skillId: plan.skillId,
           targetId: plan.targetId,
-          lockedTargetPosition: plan.lockedTargetPosition,
-          coveredTiles: plan.coveredTiles,
+          lockedTargetPosition: { ...plan.lockedTargetPosition },
+          coveredTiles: plan.coveredTiles.map((tile) => ({ ...tile })),
         });
         locked.push(plan);
       }
