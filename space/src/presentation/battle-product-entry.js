@@ -299,20 +299,20 @@ function combatLogText(event) {
     case 'round.plan-locked': return '双方行动计划已锁定';
     case 'round.started': return `第 ${(event.roundIndex ?? 0) + 1} 回合开始`;
     case 'damage.received': {
-      const sources = (event.visibleSources ?? []).map((source) => source.id).join('、');
+      const sources = (event.visibleSources ?? []).map((source) => `(${source.position?.x ?? '?'}, ${source.position?.y ?? '?'})`).join('、');
       return sources
-        ? `己方受到 ${event.damage ?? 0} 点伤害（可见攻击者：${sources}）`
-        : `己方受到 ${event.damage ?? 0} 点伤害`;
+        ? `己方受到 ${event.damage ?? 0} 点伤害（可见攻击源位置：${sources}）`
+        : `己方受到 ${event.damage ?? 0} 点伤害（来源未确认）`;
     }
     case 'damage.dealt': return `造成 ${event.damage ?? 0} 点伤害`;
     case 'ship.transformed': return `形态切换为${event.mode === 'mecha' ? '机甲' : '母舰'}`;
     case 'ship.guarding': return '进入戒备状态';
     case 'ship.moved': return `移动至 (${event.to?.x ?? '?'}, ${event.to?.y ?? '?'})`;
-    case 'enemy.moved.spotted': return `发现敌方 ${event.enemyId} 移动至 (${event.to?.x ?? '?'}, ${event.to?.y ?? '?'})`;
-    case 'enemy.moved.lost': return `敌方 ${event.enemyId} 从视野中消失，最后位置 (${event.lastVisiblePosition?.x ?? '?'}, ${event.lastVisiblePosition?.y ?? '?'})`;
-    case 'enemy.entered.vision': return `发现敌方 ${event.enemyId} 出现在 (${event.position?.x ?? '?'}, ${event.position?.y ?? '?'})`;
-    case 'enemy.weapon.launched': return `发现敌方 ${event.enemyId} 从 (${event.position?.x ?? '?'}, ${event.position?.y ?? '?'}) 发射武器`;
-    case 'enemy.telegraph.spotted': return `发现敌方 ${event.enemyId} 正在准备攻击（${skillName}）`;
+    case 'enemy.moved.spotted': return `发现敌方单位移动至 (${event.to?.x ?? '?'}, ${event.to?.y ?? '?'})`;
+    case 'enemy.moved.lost': return `敌方单位从视野中消失，最后位置 (${event.lastVisiblePosition?.x ?? '?'}, ${event.lastVisiblePosition?.y ?? '?'})`;
+    case 'enemy.entered.vision': return `发现敌方单位出现在 (${event.position?.x ?? '?'}, ${event.position?.y ?? '?'})`;
+    case 'enemy.weapon.launched': return `发现敌方单位从 (${event.position?.x ?? '?'}, ${event.position?.y ?? '?'}) 发射武器`;
+    case 'enemy.telegraph.spotted': return `发现敌方单位正在准备攻击（${skillName}）`;
     case 'skill.released': return `释放技能：${skillName}`;
     case 'skill.cancelled': return `技能未能释放：${skillName}`;
     case 'weapon.launched': return '武器已发射';
