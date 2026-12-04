@@ -432,9 +432,9 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 ### Next implementation order
 
-1. Extend weapon feedback with impact/miss animation/effects and improve deterministic browser interaction coverage. Target selection, range/LOS preview, LaunchWeapon, starter Railgun content, Runtime LOS revalidation, BTU projectile flight, terrain-path collision, team-safe Canvas rendering, and miss narration are implemented. Earlier weapon/projectile slices passed Space CI Run #802; this terrain-collision follow-up has authored tests but has not been executed. Manual desktop GUI acceptance remains open.
-2. Implement the active projectile-defense window (T-018/T-019): threat selection, interception capacity arbitration, and provider-failure behavior. GuardShip now consumes the action slot and applies its 30% mitigation for the round; active projectile interception remains separate.
-3. Finish remaining enemy AI, guided projectile targeting/interception, projectile collision against moving units, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
+1. Implement the active projectile-defense window (T-018/T-019) from SPACE-ACTIVE-DEFENSE-INTERCEPTION-ADR.md: explicit provider, positive responseBTU, threat batching, deterministic capacity arbitration, completion-time revalidation, and fail-closed provider behavior. GuardShip remains round-long mitigation, not interception.
+2. Extend weapon feedback with impact/miss animation/effects and improve deterministic browser interaction coverage. Target selection, range/LOS preview, LaunchWeapon, starter Railgun content, Runtime LOS revalidation, BTU projectile flight, terrain-path collision, live hostile-ship collision, team-safe Canvas rendering, and miss narration are implemented in source with authored regression tests; this latest collision slice has not been executed. Manual desktop GUI acceptance remains open.
+3. Finish guided projectile targeting/lock-loss, ammunition/recovery, remaining enemy AI, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
 4. Evolve return-to-loadout into the intended full hangar/ship-selection experience; keep pause as Presentation-only and never advance BTU from wall-clock time.
 5. Implement the V3 RequestId/idempotency/reconciliation/durable-session contract only after the V3 API owner approves it. Gate E is currently BLOCKED; do not modify `v3/` in this Space branch.
 6. Complete manual responsive/accessibility GUI acceptance and release packaging.
@@ -646,3 +646,13 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Runtime tests now cover action-slot consumption, Impact mitigation, and automatic expiry at RoundStart.
 - Space CI Run #848 passed the complete unit/content suite, generated browser bundle verification, and Browser smoke.
 
+
+
+### 2026-12-05 — Live hostile-ship collision during projectile flight
+
+- BattleSim now checks the live ship positions intersected by each BTU projectile segment after terrain supercover validation. The first operational hostile ship along the segment receives the projectile's normal damage channels; the projectile is removed and its already-scheduled original Impact becomes a no-op.
+- Same-team ships are transparent. The current Weapon definition has no friendly-fire capability, so no friendly damage is inferred or enabled.
+- The intended target at its locked endpoint remains handled by the ordinary Impact event. Collision damage joins the current BTU EffectBatch, preserving simultaneous-effect resolution.
+- Added BattleSim regressions for a hostile ship moving into the next live segment and a friendly ship transparent to the projectile; added formal HUD narration source coverage and acceptance cases T-035/T-036.
+- Application CombatLog projects the collision only to the firing team and exposes the collision position, not the struck ship ID.
+- Tests were authored but not executed in this work session. No CI was started or awaited. The next implementation priority is the ADR-defined active interception provider/window; no files under v3/ are changed.
