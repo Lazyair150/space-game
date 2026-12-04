@@ -373,6 +373,7 @@ function combatLogText(event) {
     case 'weapon.launched': return '武器已发射';
     case 'weapon.cancelled': return '武器发射已取消';
     case 'weapon.outOfRange': return '武器目标超出射程';
+    case 'projectile.lock-lost': return '制导弹体失去目标锁定：' + (event.reason ?? '目标不可追踪');
     case 'projectile.missed': return event.reason === 'target-moved'
       ? '弹体未命中：目标已离开发射时锁定位置'
       : '弹体未命中：目标已失效';
