@@ -316,6 +316,8 @@ export class BattleSim {
       impactBTU,
       originPosition: { ...attacker.position },
       targetPosition: { ...target.position },
+      guidanceMode: attacker.weapon.guidanceMode,
+      guidanceRange: attacker.weapon.guidanceRange,
       visibleToTeams,
       targetVisibleToTeams,
     });
@@ -354,7 +356,40 @@ export class BattleSim {
   _advanceProjectile(projectileId) {
     const projectile = this.projectiles.get(projectileId);
     if (!projectile) return null;
-    const advanced = advanceProjectile(projectile, this.timeline.currentBTU);
+    let trackingTargetPosition = null;
+    let currentProjectile = projectile;
+    if (projectile.guidanceMode === 'homing' && projectile.guidanceState === 'locked') {
+      const target = this.ships.find((ship) => ship.id === projectile.targetId);
+      let lockLossReason = null;
+      if (!target || target.status !== 'operational') {
+        lockLossReason = 'target-destroyed';
+      } else if (distance(projectile.position, target.position) > projectile.guidanceRange) {
+        lockLossReason = 'guidance-range-exceeded';
+      } else if (this.lineOfSightAt && !this.lineOfSightAt({
+        from: { ...projectile.position },
+        to: { ...target.position },
+        projectile,
+        target,
+      })) {
+        lockLossReason = 'line-of-sight-lost';
+      }
+      if (lockLossReason) {
+        currentProjectile = Object.freeze({ ...projectile, guidanceState: 'lost' });
+        this._log('projectile.lock-lost', {
+          projectileId,
+          ownerId: projectile.ownerId,
+          targetId: projectile.targetId,
+          reason: lockLossReason,
+          lastKnownTargetPosition: { ...projectile.targetPosition },
+          btu: this.timeline.currentBTU,
+        });
+      } else {
+        trackingTargetPosition = { ...target.position };
+      }
+    }
+    const advanced = advanceProjectile(currentProjectile, this.timeline.currentBTU, {
+      targetPosition: trackingTargetPosition,
+    });
     const path = projectilePathCells(projectile.position, advanced.position);
     const blockedCell = path.find((position) => this.projectileBlockedAt?.({ position, projectile }) === true);
     if (blockedCell) {
@@ -576,6 +611,18 @@ export class BattleSim {
             reason: 'target-moved',
             aimedPosition: { ...projectile.targetPosition },
             actualPosition: { ...target.position },
+          });
+          continue;
+        }
+        if (projectile.guidanceMode === 'homing'
+          && Math.hypot(target.position.x - projectile.position.x, target.position.y - projectile.position.y) > 0.001) {
+          this._log('projectile.missed', {
+            projectileId: projectile.id,
+            ownerId: projectile.ownerId,
+            targetId: projectile.targetId,
+            reason: 'projectile-shortfall',
+            projectilePosition: { ...projectile.position },
+            targetPosition: { ...target.position },
           });
           continue;
         }
