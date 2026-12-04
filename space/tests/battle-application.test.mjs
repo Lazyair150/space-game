@@ -635,6 +635,7 @@ test('team Read Model evaluates mission success from projected objective facts',
   assert.equal(Object.hasOwn(view.battle, 'missionOutcomePolicy'), false, 'raw policy must not be copied into team Read Model');
   assert.deepEqual(view.missionOutcome.objectiveIds, ['clear-hostiles']);
   assert.equal(view.missionRewards.state, 'ready');
+  assert.equal(Object.hasOwn(view.battle, 'missionRewards'), false, 'raw reward definitions must stay outside the team Battle snapshot');
   assert.deepEqual(view.missionRewards.claims.map((claim) => claim.claimId), [
     'mission-07:credit-cache', 'mission-07:unlock-arc',
   ]);
