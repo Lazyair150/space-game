@@ -67,6 +67,14 @@ function freezeSnapshot(value) {
   return value;
 }
 
+function stableSerialize(value) {
+  if (value === undefined) return 'undefined';
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableSerialize).join(',')}]`;
+  return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableSerialize(value[key])}`).join(',')}}`;
+}
+
+
 export function createAdapterRequest({ requestId, kind, payload = {} } = {}) {
   requireRequestId(requestId);
   if (!KINDS.has(kind)) {
@@ -126,6 +134,13 @@ export class V3Adapter {
     const request = createAdapterRequest({ requestId, kind, payload });
     const existing = this._requests.get(request.requestId);
     if (existing) {
+      if (existing.kind !== request.kind
+        || stableSerialize(existing.payload) !== stableSerialize(request.payload)) {
+        throw new V3AdapterError(
+          V3_ADAPTER_REASON.duplicateRequest,
+          `RequestId ${request.requestId} 已绑定不同的请求类型或 payload，拒绝复用。`,
+        );
+      }
       return this._copyRequest(existing);
     }
 
