@@ -236,7 +236,6 @@ releaseSkillButton.addEventListener('click', () => {
     playerId,
     skillId: skillSelect.value,
     targetCell: previewTargetCell,
-    btu: app.readForTeam('A').battle.btu + 1,
   });
   if (result.status === 'accepted') status(`技能 ${skillSelect.value} 已加入本轮计划，等待统一结算。`);
   previewSkillPlan = null;
