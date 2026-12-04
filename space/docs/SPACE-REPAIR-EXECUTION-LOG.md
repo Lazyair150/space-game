@@ -537,3 +537,14 @@ npm run start:debug
 - Confirmation dispatches `LaunchWeapon` through BattleApplication. Runtime remains authoritative for action-slot, movement ordering, projected range and Launch-time range checks.
 - Added source-level product-entry assertions. Not executed here; no CI run was started or awaited. Browser-level acceptance still needs a fixture with an explicitly authored player weapon because the default product scenario does not supply one.
 - Open design: primary-weapon line-of-sight/obstruction, projectile trajectory/guidance, target-loss behavior, ammunition/recovery, and interception.
+
+
+## 2026-12-04 — Branch progress reconciliation and weapon terrain LOS
+
+- Reconciled remote branch history after prior checkpoint `c1ddc560`: the branch already contained two follow-up commits, `bb917052` (explicit starter Railgun on the formal product player unit) and `3664cb58` (expose equipped weapon range as presentation metadata). The previous roadmap/log statements that the default product scenario had no weapon were stale and have now been corrected.
+- Changed `space/src/battle/runtime.js`: weapon admission now rejects targets blocked by `this.grid.hasLineOfSight`; BattleSim receives a deferred LOS callback so the final Launch check uses the initialized current grid.
+- Changed `space/src/battle/battle-sim.js`: optional `lineOfSightAt` callback is validated and used at Launch; blocked launches log `weapon.obstructed` and do not create projectiles.
+- Changed `space/src/presentation/battle-product-entry.js`: range overlay now filters cells using the shared Bresenham `hasTerrainLineOfSight` helper; target selection rejects targets behind walls/crates.
+- Changed tests: `battle-runtime.test.mjs`, `battle-sim-runtime.test.mjs`, and `product-entry.test.mjs` now cover planning-time obstruction, Launch-time revalidation, and HUD LOS behavior.
+- All three test files were authored/updated but not executed. No CI was started or awaited.
+- Remaining: projectile travel/guidance and target-loss semantics; visible projectile/impact feedback; ammo/recovery; interception and defensive reaction windows.
