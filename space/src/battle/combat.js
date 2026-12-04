@@ -125,6 +125,17 @@ export function createProjectile(input) {
   numeric(input.shieldDamage, 'projectile.shieldDamage', { min: 0 });
   numeric(input.launchBTU, 'projectile.launchBTU', { min: 0 });
   numeric(input.impactBTU, 'projectile.impactBTU', { min: input.launchBTU });
+  if (!Number.isInteger(input.launchBTU) || !Number.isInteger(input.impactBTU)) {
+    throw new CombatError(COMBAT_REASON.INVALID_PROJECTILE, '弹体 BTU 必须是整数。');
+  }
+  const originPosition = input.originPosition ? { ...input.originPosition } : null;
+  const targetPosition = input.targetPosition ? { ...input.targetPosition } : null;
+  for (const [name, position] of [['originPosition', originPosition], ['targetPosition', targetPosition]]) {
+    if (position && (!Number.isFinite(position.x) || !Number.isFinite(position.y))) {
+      throw new CombatError(COMBAT_REASON.INVALID_PROJECTILE, `projectile.${name} 必须包含有限坐标。`);
+    }
+  }
+  const durationBTU = input.impactBTU - input.launchBTU;
   return Object.freeze({
     id: input.id,
     ownerId: input.ownerId,
@@ -133,6 +144,32 @@ export function createProjectile(input) {
     shieldDamage: input.shieldDamage,
     launchBTU: input.launchBTU,
     impactBTU: input.impactBTU,
+    originPosition: originPosition ? Object.freeze(originPosition) : null,
+    targetPosition: targetPosition ? Object.freeze(targetPosition) : null,
+    position: originPosition ? Object.freeze({ ...originPosition }) : null,
+    flightDurationBTU: durationBTU,
+    flightProgressBTU: 0,
+  });
+}
+
+export function advanceProjectile(projectile, btu) {
+  if (!projectile || !Number.isInteger(btu) || btu < projectile.launchBTU || btu > projectile.impactBTU) {
+    throw new CombatError(COMBAT_REASON.INVALID_PROJECTILE, '弹体推进 BTU 无效。');
+  }
+  if (!projectile.originPosition || !projectile.targetPosition) {
+    throw new CombatError(COMBAT_REASON.INVALID_PROJECTILE, '弹体缺少空间轨迹端点。');
+  }
+  const duration = projectile.flightDurationBTU;
+  const progress = Math.min(duration, Math.max(0, btu - projectile.launchBTU));
+  const ratio = duration === 0 ? 1 : progress / duration;
+  const position = {
+    x: projectile.originPosition.x + (projectile.targetPosition.x - projectile.originPosition.x) * ratio,
+    y: projectile.originPosition.y + (projectile.targetPosition.y - projectile.originPosition.y) * ratio,
+  };
+  return Object.freeze({
+    ...projectile,
+    position: Object.freeze(position),
+    flightProgressBTU: progress,
   });
 }
 
