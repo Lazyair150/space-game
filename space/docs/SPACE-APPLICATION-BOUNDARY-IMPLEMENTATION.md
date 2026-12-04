@@ -455,3 +455,13 @@ Scenario 身份补充：Legacy Runtime Adapter 现在把 scenarioId、seed 与 p
 - Read Model 返回 progress、remaining、active/completed；Presentation 只负责展示。
 - Application 原型 HUD 显示任务目标及进度；Browser Smoke 检查目标文本存在。
 - 已有测试覆盖初始目标状态和战斗摧毁后完成状态。任务目标种类、阶段式任务、交互目标、撤离/保护/占领等仍待从原版规则逐项迁移。
+
+
+## 15. RoundStart 环境回复与过热
+
+- Legacy Scenario DTO/Adapter 现在保留原版战斗统计；Runtime Read Model 暴露统计快照。
+- RoundStart 按当前 TerrainCell 回复 charge/heat；玩家与敌方都执行地砖回复。
+- 玩家热量在地形回复后达到 `MAX_RESOURCE` 时，按原版规则承受 6 点直接船体伤害（绕过护盾/防御），并累计 overheat 统计。
+- 环境伤害由 BattleSim 的显式 system-damage 入口提交；若摧毁主体，写入终局事实并由 Terminal Barrier 阻止后续 BTU。
+- 初始场景资源/统计已包含原版开局 StartPlayerTurn 的结果，因此 Runtime 构造不再重复执行 RoundStart。
+- 测试覆盖首个后续 RoundStart 的资源回复、过热伤害、统计增量与日志。
