@@ -1,3 +1,4 @@
+import { createBattleApplication } from '../battle-application.js';
 import { LEGACY_SCENARIO_SCHEMA } from './legacy-scenario.js';
 import { createTerrainBoard } from './terrain-domain.js';
 
@@ -60,4 +61,10 @@ export function createLegacyRuntimeOptions(scenario, {
     throw new TypeError('Legacy battle requires at least one living player unit and one living enemy unit.');
   }
   return { battleId, ships, terrainBoard, roundLength, pulseTimes: [...pulseTimes], kMax };
+}
+
+
+/** Creates the single Application session for a migrated legacy scenario. */
+export function createLegacyBattleApplication(scenario, runtimeConfig = {}) {
+  return createBattleApplication(createLegacyRuntimeOptions(scenario, runtimeConfig));
 }
