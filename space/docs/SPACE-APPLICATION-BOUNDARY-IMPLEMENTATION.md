@@ -230,3 +230,10 @@ GitHub Actions：
 - Runtime 拒绝路线起点与当前权威位置不一致的移动请求（`INVALID_ROUTE_ORIGIN`）。
 - 同一单位在已有活动移动计划时不能再次排程（`MOVEMENT_ALREADY_SCHEDULED`），避免一个实体出现多个并行位置写入计划。
 - 两项约束均有 Runtime 测试覆盖；不涉及 V3 语义。
+
+
+### Terrain Line-of-Sight Query
+
+- Terrain Domain 新增 `hasTerrainLineOfSight(board, from, to)`，采用 Bresenham 栅格遍历，路径中间的 crate/wall 阻挡视线，起点/终点自身不作为遮挡物；越界输入返回 false。
+- 测试覆盖阻挡、无遮挡、终点阻挡格和越界坐标。
+- 该查询目前是 Domain 服务，尚未替换原版 `vision.js`，也未接入正式玩家 Intel Projection。
