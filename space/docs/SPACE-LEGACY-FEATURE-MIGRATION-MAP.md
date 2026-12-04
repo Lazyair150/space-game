@@ -40,8 +40,8 @@
 | MOV-003 | 视线与射程 | Geometry / Targeting | 预览和实际一致 | Terrain LOS、Beam/Circle 覆盖几何已供敌方/玩家技能规划复用；武器与机甲近战待迁移 |
 | MOV-004 | 路线裁剪与绕障 | Movement Domain | 显示合法路径/阻挡原因 | Terrain-aware BFS 预览与 Runtime 路线提交已接入；完整 UI 阻挡原因/路线编辑待迁移 |
 | VIS-001 | 玩家视野半径 | Vision Domain | 可见区域正确 | Team Read Model 按玩家 vision + LOS 过滤敌人；可见性边界/地图可见格投影待完成 |
-| VIS-002 | 已探索区域与迷雾 | Vision / Presentation | 暗区/未探索轮廓保留 | 观察状态与战场状态分离 |
-| VIS-003 | 敌机残影 | Knowledge / Intel | 失去视野后保留有限信息 | 残影期限正确 |
+| VIS-002 | 已探索区域与迷雾 | Vision / Presentation | 暗区/未探索轮廓保留 | Runtime Intel 独立记录 visible/explored/terrain；玩家 Read Model 隐藏未探索地形；Prototype Canvas 已绘制 unknown |
+| VIS-003 | 敌机残影 | Knowledge / Intel | 失去视野后保留有限信息 | Intel contacts 记录 last-known position/BTU；ghostTurns 按 RoundStart 递减，离开视野后投影残影 |
 | VIS-004 | 敌方独立视野 | AI / Vision | 敌人不共享未授权信息 | Enemy Planner 与 Telegraph 按敌方自身 vision + LOS 决定追击/攻击；正式感知记忆待完善 |
 | AI-001 | 巡逻/搜索/最后已知位置 | Enemy Planning | 敌方行为可预测且有记录 | 巡逻/追击/搜索移动已接 Application→Runtime→Timeline；旧 AI 仍未从正式入口移除 |
 | AI-002 | 开火警觉 | Combat Events / AI | 开火可触发警戒 | 由事件驱动 |
