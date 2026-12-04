@@ -373,11 +373,12 @@ export class BattleRuntime {
     return pulse;
   }
 
-  scheduleWeapon({ attackerId, targetId, btu = this.btu + 1 } = {}) {
+  scheduleWeapon({ attackerId, targetId, btu = null } = {}) {
     this._assertPlanningPhase();
     const attacker = this.sim.getShip(attackerId);
     const target = this.sim.getShip(targetId);
-    if (attacker.status !== 'operational') {
+    const actionState = this._roundActionState.get(attackerId);
+    if (attacker.status !== 'operational' || attacker.tacticalState?.stunned) {
       const error = new Error(`攻击舰不可用：${attackerId}`);
       error.code = 'ACTOR_UNAVAILABLE';
       throw error;
@@ -392,13 +393,22 @@ export class BattleRuntime {
       error.code = 'WEAPON_UNAVAILABLE';
       throw error;
     }
-    if (!Number.isInteger(btu) || btu <= this.btu) {
-      const error = new Error('武器发射时间必须晚于当前 BTU。');
-      error.code = 'INVALID_SCHEDULE_TIME';
+    if (actionState?.hasActed) {
+      const error = new Error('本回合已经执行行动。');
+      error.code = 'ROUND_ACTION_SPENT';
       throw error;
     }
-    this.sim.scheduleWeapon({ attackerId, targetId, btu });
-    return Object.freeze({ attackerId, targetId, scheduledBTU: btu });
+    const scheduledBTU = this._resolvePostMovementBTU(attackerId, btu, '武器发射');
+    const origin = this._plannedPosition(attackerId);
+    const targetPosition = this._plannedPosition(targetId);
+    if (distance(origin, targetPosition) > attacker.weapon.range) {
+      const error = new Error('武器目标超出计划发射位置的射程。');
+      error.code = 'WEAPON_OUT_OF_RANGE';
+      throw error;
+    }
+    this.sim.scheduleWeapon({ attackerId, targetId, btu: scheduledBTU });
+    if (actionState) actionState.hasActed = true;
+    return Object.freeze({ attackerId, targetId, scheduledBTU });
   }
 
   lockEnemyTelegraphs({ playerId } = {}) {
