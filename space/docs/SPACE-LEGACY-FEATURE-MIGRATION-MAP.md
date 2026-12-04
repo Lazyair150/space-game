@@ -24,10 +24,10 @@
 | APP-002 | 装载/开局流程 | BattleApplication / Scenario Loader | 保留装载简报与开始流程 | 配置、地图、船舶初始化一致 |
 | MAP-001 | 蜿蜒主脊地图生成 | Map Domain / Scenario | 地图结构与路线语义保留 | 种子可复现、连通性测试 |
 | MAP-002 | 转角房间与侧翼支路 | Map Generator | 保留绕行与战术空间 | 路线可达、无封死 |
-| MAP-003 | 货箱、舱壁、障碍 | Terrain Domain | 阻挡与视觉一致 | 移动、视线、攻击共用阻挡规则 |
-| TER-001 | 格栅资源回复 | Terrain Effects | 显示并按规则回复 | 不由 UI 直接加资源 |
-| TER-002 | 冷却液地砖 | Terrain Effects | 扫描信息、导电/资源效果 | 预览与实际一致 |
-| TER-003 | 熔痕/燃烧地砖 | Persistent Effects | 地形改造与后续回合效果 | 区间/回合结算不重复 |
+| MAP-003 | 货箱、舱壁、障碍 | Terrain Domain | 阻挡与视觉一致 | 移动/视线已接 TerrainBoard；攻击光束阻挡待迁移 |
+| TER-001 | 格栅资源回复 | Terrain Effects | 显示并按规则回复 | 地表资源语义已进入 TerrainBoard；回合结算待迁移 |
+| TER-002 | 冷却液地砖 | Terrain Effects | 扫描信息、导电/资源效果 | TerrainBoard 保留资源/导电标签；实际导电效果待迁移 |
+| TER-003 | 熔痕/燃烧地砖 | Persistent Effects | 地形改造与后续回合效果 | TerrainBoard 保留熔痕/火焰标签；动态地形与持续结算待迁移 |
 | MAP-004 | 地图元数据与出生锚点 | Scenario Domain | 单位/资源站按元数据生成 | 不硬编码 UI 坐标 |
 | SHIP-001 | 母舰单位 | Ship Domain / Assembly | 船体、护盾、资源和能力面板 | 状态来源单一 |
 | SHIP-002 | 巡逻机 | Ship Domain / AI | 敌方单位卡与战场表现 | AI 只生成计划 |
@@ -36,7 +36,7 @@
 | SHIP-005 | 飞船船体、护盾、维稳 | Ship Combat State | HUD 展示真实状态 | 伤害与状态变化统一结算 |
 | SHIP-006 | 失能、停机、摧毁 | Ship Lifecycle | 状态和提示明确 | 与 Battle Terminal 分离 |
 | MOV-001 | BFS 四向移动与步数 | Movement Domain | 保留点击移动/路径反馈 | 运行时提交位置 |
-| MOV-002 | 其他单位占格 | Spatial Reservation | 预览与实际阻挡一致 | 同刻冲突有明确仲裁 |
+| MOV-002 | 其他单位占格 | Spatial Reservation | 预览与实际阻挡一致 | Runtime 有同刻快照与目标格争抢拒绝；完整多单位路径/互换/连锁待迁移 |
 | MOV-003 | 视线与射程 | Geometry / Targeting | 预览和实际一致 | 统一几何服务 |
 | MOV-004 | 路线裁剪与绕障 | Movement Domain | 显示合法路径/阻挡原因 | 不直接改位置 |
 | VIS-001 | 玩家视野半径 | Vision Domain | 可见区域正确 | UI 不泄漏隐藏信息 |
