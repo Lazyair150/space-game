@@ -33,6 +33,42 @@ test('application exposes deeply immutable read models and routes movement throu
   assert.deepEqual(app.read().battle.ships[0].position, { x: 1, y: 0 });
 });
 
+test('team Read Model reports active interception without exposing hostile projectile identity', () => {
+  const app = createBattleApplication({
+    battleId: 'active-interception-team-log',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, position: { x: 0, y: 0 } },
+      { id: 'B-1', team: 'B', hull: 30, position: { x: 6, y: 0 },
+        weapon: { id: 'weapon-b', damage: 10, shieldDamage: 0, range: 8, projectileBTU: 4 } },
+    ],
+    interceptionProviders: [{
+      providerId: 'pd-a', shipId: 'A-1', radius: 5, responseBTU: 1,
+      charges: 1, capacityPerWindow: 1,
+    }],
+    pulseTimes: [19],
+    kMax: 0,
+  });
+  assert.equal(app.dispatch({
+    type: BATTLE_COMMAND.LAUNCH_WEAPON,
+    commandId: 'incoming-shot',
+    attackerId: 'B-1',
+    targetId: 'A-1',
+    btu: 0,
+  }).status, 'accepted');
+  for (const commandId of ['launch', 'advance-1', 'advance-2']) {
+    app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId });
+  }
+  const friendlyLog = app.readForTeam('A').combatLog;
+  const intercepted = friendlyLog.find((entry) => entry.kind === 'projectile.intercepted');
+  assert.ok(intercepted);
+  assert.equal(intercepted.shipId, 'A-1');
+  assert.equal(Object.hasOwn(intercepted, 'projectileId'), false);
+  assert.equal(JSON.stringify(friendlyLog).includes('B-1'), false);
+  const hostileLog = app.readForTeam('B').combatLog;
+  assert.equal(hostileLog.some((entry) => entry.kind === 'projectile.intercepted'), false);
+  app.close();
+});
+
 test('team Read Model exposes a sanitized immutable combat log for friendly actions', () => {
   const app = createApp();
   const guarded = app.dispatch({
