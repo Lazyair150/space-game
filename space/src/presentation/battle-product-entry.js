@@ -40,6 +40,7 @@ let commandSequence = 0;
 let loadout = [];
 let ended = false;
 let paused = false;
+let resolving = false;
 const LOADOUT_STORAGE_KEY = 'spacetactics.loadout.v1';
 
 function status(message) { nodes.hint.textContent = message; }
@@ -62,6 +63,7 @@ function playerFrom(battle) { return battle.ships.find((ship) => ship.id === pla
 function startSession() {
   app?.close();
   paused = false;
+  resolving = false;
   nodes.pauseModal.classList.add('hidden');
   nodes.loadout.classList.add('hidden');
   nodes.victory.classList.add('hidden');
@@ -467,6 +469,7 @@ function returnToHangar() {
   app?.close();
   app = null;
   paused = false;
+  resolving = false;
   ended = false;
   previewPath = null;
   previewSkill = null;
