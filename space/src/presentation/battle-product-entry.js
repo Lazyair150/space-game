@@ -298,7 +298,12 @@ function combatLogText(event) {
   switch (event.kind) {
     case 'round.plan-locked': return '双方行动计划已锁定';
     case 'round.started': return `第 ${(event.roundIndex ?? 0) + 1} 回合开始`;
-    case 'damage.received': return `己方受到 ${event.damage ?? 0} 点伤害`;
+    case 'damage.received': {
+      const sources = (event.visibleSources ?? []).map((source) => source.id).join('、');
+      return sources
+        ? `己方受到 ${event.damage ?? 0} 点伤害（可见攻击者：${sources}）`
+        : `己方受到 ${event.damage ?? 0} 点伤害`;
+    }
     case 'damage.dealt': return `造成 ${event.damage ?? 0} 点伤害`;
     case 'ship.transformed': return `形态切换为${event.mode === 'mecha' ? '机甲' : '母舰'}`;
     case 'ship.guarding': return '进入戒备状态';
