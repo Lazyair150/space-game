@@ -29,7 +29,7 @@ test('formal combat log renders event-time hostile movement observations', () =>
 });
 
 test('formal combat log renders visible hostile weapon launches', () => {
-  assert.match(entry, /case 'enemy\\.weapon\\.launched'/);
+  assert.match(entry, /case 'enemy\.weapon\.launched'/);
   assert.match(entry, /发射武器/);
 });
 
