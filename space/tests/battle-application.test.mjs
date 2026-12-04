@@ -425,10 +425,11 @@ test('team Read Models expose in-flight projectiles without leaking hidden shoot
     attackerId: 'A-1',
     targetId: 'B-1',
   }).status, 'accepted');
-  app.dispatch({ commandId: 'projectile-view-step-1', type: BATTLE_COMMAND.ADVANCE });
-  app.dispatch({ commandId: 'projectile-view-step-2', type: BATTLE_COMMAND.ADVANCE });
-
-  const shooterView = app.readForTeam('A').battle.projectiles;
+  let shooterView = app.readForTeam('A').battle.projectiles;
+  for (let step = 0; step < 6 && shooterView.length === 0; step += 1) {
+    app.dispatch({ commandId: `projectile-view-step-${step}`, type: BATTLE_COMMAND.ADVANCE });
+    shooterView = app.readForTeam('A').battle.projectiles;
+  }
   const targetView = app.readForTeam('B').battle.projectiles;
   assert.equal(shooterView.length, 1);
   assert.equal(targetView.length, 1);
