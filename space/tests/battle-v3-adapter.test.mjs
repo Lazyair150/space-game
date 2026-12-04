@@ -310,6 +310,7 @@ test('Unknown Tick reconciles through the same RequestId before Inbox commit', a
     durableRequestIdempotency: true,
     requestReconciliation: true,
     persistentInbox: true,
+    worldCheckpoint: true,
   };
   transport.reconcile = async (requestIds) => requestIds.map((requestId) => ({
     requestId,
