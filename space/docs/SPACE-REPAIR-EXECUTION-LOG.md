@@ -113,3 +113,12 @@ npm run start:debug
 - 不以独立 Demo、假 Ready、本地内存 Map 或空对账实现冒充正式融合。
 - 每个修复提交都应带自动化测试；涉及玩家流程的修复必须有 GUI 验收。
 - 没有测试证据的状态不得标记为通过。
+
+
+## 2.3 APP-02：Terrain Domain 第一批
+
+- 新增 `space/src/battle/terrain-domain.js`：Space 六类地形定义、TerrainBoard、移动/视线阻挡和资源/效果语义查询。
+- 扩展 `space/src/battle/legacy-scenario.js`：DTO 保留原版地形名称、每回合 charge/heat 变化和已声明效果标签；未知地形拒绝。
+- 新增 `space/tests/terrain-domain.test.mjs`，并纳入 `npm test`；扩展 Legacy DTO 测试。
+- 语义依据为原版 `space/src/terrain.js`；不将 charge/heat 转换为 V3 Liquid。
+- 目前仅完成 Domain 与 DTO 层，尚未接入 Runtime Movement Grid 或正式 Canvas；不标记为 Runtime/GUI 验证通过。
