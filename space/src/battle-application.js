@@ -129,6 +129,18 @@ export class BattleApplication {
     return result;
   }
 
+  previewMove({ shipId, destination, maxSteps = Infinity } = {}) {
+    if (this.#closed) return rejected('SESSION_CLOSED', 'Battle session is closed.');
+    try {
+      const path = this.#runtime.previewMove({ shipId, destination, maxSteps });
+      return path
+        ? Object.freeze({ status: 'available', path })
+        : Object.freeze({ status: 'unreachable', path: null });
+    } catch (error) {
+      return rejected(error.code ?? 'PREVIEW_FAILED', error.message);
+    }
+  }
+
   read() {
     return cloneAndFreeze({
       sessionId: this.sessionId,
