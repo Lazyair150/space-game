@@ -206,3 +206,34 @@ test('locked enemy Telegraph hits the original tile when the player does not mov
   assert.equal(view.battle.ships.find((ship) => ship.id === 'enemy').resources.charge, 0);
   app.close();
 });
+
+
+test('player skill preview is available through Application without consuming resources or revision', () => {
+  const scenarioDto = createLegacyScenarioDto({
+    map: [[{ type: 'deck' }, { type: 'deck' }, { type: 'coolant' }],
+      [{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }]],
+    player: {
+      id: 'player', kind: 'player', r: 0, c: 0, hp: 100, maxHp: 100,
+      stab: 3, maxStab: 3, energy: { charge: 2, heat: 0 }, mov: 4, vision: 7,
+      alive: true, mode: 'ship', loadout: [{ id: 'arc' }],
+    },
+    enemies: [{
+      id: 'enemy', kind: 'drone', r: 0, c: 2, hp: 50, maxHp: 50,
+      stab: 3, maxStab: 3, energy: { charge: 1, heat: 0 }, mov: 2, vision: 5,
+      alive: true, skills: ['laser'],
+    }],
+  });
+  const app = createLegacyBattleApplication(scenarioDto, {
+    roundLength: 20, pulseTimes: [10, 15], kMax: 1,
+  });
+  const before = app.read();
+  const preview = app.previewPlayerSkill({
+    playerId: 'player', skillId: 'arc', targetCell: { x: 2, y: 0 },
+  });
+  assert.equal(preview.status, 'available');
+  assert.equal(preview.plan.targetEffects[0].damage, 36);
+  const after = app.read();
+  assert.equal(after.revision, before.revision);
+  assert.equal(after.battle.ships.find((ship) => ship.id === 'player').resources.charge, 2);
+  app.close();
+});
