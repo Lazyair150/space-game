@@ -6,6 +6,7 @@ const COMMAND = Object.freeze({
   CANCEL_MOVE: 'CancelMove',
   PLAN_ENEMY_MOVES: 'PlanEnemyMoves',
   LOCK_ENEMY_TELEGRAPHS: 'LockEnemyTelegraphs',
+  RESOLVE_ENEMY_TELEGRAPHS: 'ResolveEnemyTelegraphs',
   LAUNCH_WEAPON: 'LaunchWeapon',
   ADVANCE: 'AdvanceBattle',
 });
@@ -89,6 +90,11 @@ export class BattleApplication {
             segmentBTU: command.segmentBTU,
           });
           result = accepted({ plan });
+          break;
+        }
+        case COMMAND.RESOLVE_ENEMY_TELEGRAPHS: {
+          const scheduled = this.#runtime.resolveEnemyTelegraphs();
+          result = accepted({ scheduled });
           break;
         }
         case COMMAND.LOCK_ENEMY_TELEGRAPHS: {
