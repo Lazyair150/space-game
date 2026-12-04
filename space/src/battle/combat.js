@@ -100,7 +100,15 @@ export function createShip(input) {
     position: { x: position.x, y: position.y },
     weapon: input.weapon ? createWeapon(input.weapon) : null,
     defense: createDefense(input.defense),
-    status: SHIP_STATUS.Operational,
+    stability: input.stability ?? null,
+    maxStability: input.maxStability ?? null,
+    resources: input.resources ? { ...input.resources } : null,
+    movement: input.movement ?? null,
+    vision: input.vision ?? null,
+    legacyKind: input.legacyKind ?? null,
+    mode: input.mode ?? null,
+    skillIds: Object.freeze([...(input.skillIds ?? [])]),
+    status: input.status ?? SHIP_STATUS.Operational,
     actions: [],
   };
 }
