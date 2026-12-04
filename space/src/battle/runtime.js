@@ -179,6 +179,11 @@ export class BattleRuntime {
     this.actions = new BattleActionRegistry();
     this._activeActions = new Map();
     this._movementPlans = new Map();
+    this._roundActionState = new Map(this.sim.ships.map((ship) => [ship.id, {
+      hasMoved: false,
+      hasActed: false,
+      hasModeSwitched: false,
+    }]));
     this._scheduledPlayerSkillCosts = new Map();
     this._scheduledPlayerSkillSlots = new Set();
     this._pendingTelegraphEventIds = new Set();
