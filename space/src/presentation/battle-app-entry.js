@@ -72,7 +72,7 @@ function render() {
     selectedShipId: playerId,
   });
   resolveButton.disabled = !(app.hasPendingMovement() || app.hasPendingPlayerSkills() || app.hasPendingMelee()
-    || view.battle.ships.some((ship) => ship.tacticalState?.telegraph));
+    || app.hasLockedEnemyTelegraphs());
   const player = view.battle.ships.find((ship) => ship.id === playerId);
   const actionState = player?.actionState ?? {};
   transformModeButton.disabled = Boolean(actionState.hasModeSwitched || actionState.hasActed);
