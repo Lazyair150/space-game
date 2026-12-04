@@ -1088,6 +1088,7 @@ export class BattleRuntime {
           telegraph: {
             skillId: ship.tacticalState.telegraph.skillId,
             skillName: ship.tacticalState.telegraph.skillName,
+            damage: ship.tacticalState.telegraph.damage,
             coveredTiles: ship.tacticalState.telegraph.coveredTiles,
           },
         } : {}),
