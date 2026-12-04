@@ -3,8 +3,8 @@ import { createTerrainBoard } from './terrain-domain.js';
 
 /**
  * Adapts validated legacy scenario content to the current Space battle entity
- * shape. It intentionally does not invent weapons or translate charge/heat to
- * V3 liquids. Weapon/skill execution remains a later migration step.
+ * shape. It only maps explicitly authored weapon definitions; it does not
+ * invent defaults or translate charge/heat to V3 liquids.
  */
 export function createLegacyRuntimeOptions(scenario, {
   battleId = scenario?.scenarioId ?? 'legacy-battle',
@@ -45,7 +45,7 @@ export function createLegacyRuntimeOptions(scenario, {
       shield: 0,
       maxShield: 0,
       position: { ...unit.position },
-      weapon: null,
+      weapon: unit.weapon ? { ...unit.weapon } : null,
       stability: unit.stability,
       maxStability: unit.maxStability,
       resources: { ...unit.resources },
