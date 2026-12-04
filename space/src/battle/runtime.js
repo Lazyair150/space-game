@@ -170,6 +170,7 @@ export class BattleRuntime {
       ships: built.ships,
       config: createSimConfig({ roundLength }),
       visibilityAt: ({ ship, position }) => this._teamsSeeingPosition(position, ship.team),
+      lineOfSightAt: ({ from, to }) => this.grid?.hasLineOfSight(from, to) ?? true,
     });
     this.skills = new Map(skills.map((skill) => [skill.id, createSkill(skill)]));
     this.port = port;
@@ -404,6 +405,11 @@ export class BattleRuntime {
     if (distance(origin, targetPosition) > attacker.weapon.range) {
       const error = new Error('武器目标超出计划发射位置的射程。');
       error.code = 'WEAPON_OUT_OF_RANGE';
+      throw error;
+    }
+    if (!this.grid.hasLineOfSight(origin, targetPosition)) {
+      const error = new Error('武器射线被地形遮挡。');
+      error.code = 'WEAPON_BLOCKED';
       throw error;
     }
     this.sim.scheduleWeapon({ attackerId, targetId, btu: scheduledBTU });
