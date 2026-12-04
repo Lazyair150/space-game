@@ -57,3 +57,12 @@ test('objective projection validates inputs and returns immutable output', () =>
   assert.equal(Object.isFrozen(result[0]), true);
   assert.equal(definition.progress, undefined);
 });
+
+
+test('unsupported faction semantics remain explicit', () => {
+  const result = projectObjectives([{
+    id: 'unknown-faction', kind: 'eliminate-faction', faction: 'neutral', requiredCount: 1,
+  }], [{ kind: 'enemy.destroyed', count: 1 }]);
+  assert.equal(result[0].state, 'unsupported');
+  assert.equal(result[0].progress, 0);
+});
