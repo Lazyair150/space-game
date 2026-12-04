@@ -74,4 +74,6 @@ test('formal product HUD exposes weapon targeting only through visible team Read
   assert.match(entry, /command\('LaunchWeapon'/);
   assert.match(entry, /迷雾残影不能作为武器目标/);
   assert.match(entry, /plannedShipPosition/);
+  assert.match(entry, /ship\.position\.x === x/);
+  assert.match(entry, /const targetPosition = target\.position/);
 });
