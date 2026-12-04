@@ -649,6 +649,40 @@ test('team Read Model evaluates mission success from projected objective facts',
   app.close();
 });
 
+test('explicit mission owner team B receives its own mission outcome and reward claims', () => {
+  const app = createBattleApplication({
+    battleId: 'mission-owner-b-attempt',
+    missionOwnerTeam: 'B',
+    scenarioMetadata: { missionId: 'mission-owner-b' },
+    ships: [
+      { id: 'A-1', team: 'A', hull: 8, position: { x: 0, y: 0 } },
+      { id: 'B-1', team: 'B', hull: 30, position: { x: 3, y: 0 },
+        weapon: { id: 'weapon-b', damage: 8, shieldDamage: 0, range: 5, projectileBTU: 1 } },
+    ],
+    objectives: [{ id: 'clear-hostiles', kind: 'eliminate-faction', faction: 'enemy', requiredCount: 1, title: '清除敌方单位' }],
+    missionOutcomePolicy: { success: { mode: 'all', objectiveIds: ['clear-hostiles'] } },
+    missionRewards: [{ id: 'credit-cache', kind: 'currency', targetId: 'credits', quantity: 25 }],
+    pulseTimes: [19],
+    kMax: 0,
+  });
+  assert.equal(app.dispatch({
+    type: BATTLE_COMMAND.LAUNCH_WEAPON,
+    commandId: 'owner-b-shot',
+    attackerId: 'B-1',
+    targetId: 'A-1',
+  }).status, 'accepted');
+  for (let step = 0; step < 8 && app.read().battle.ships.find((ship) => ship.id === 'A-1')?.status !== 'destroyed'; step += 1) {
+    app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: `owner-b-step-${step}` });
+  }
+  const ownerView = app.readForTeam('B');
+  assert.equal(ownerView.missionOutcome.state, 'success');
+  assert.equal(ownerView.missionRewards.claims[0].claimId, 'mission-owner-b:credit-cache');
+  const opposingView = app.readForTeam('A');
+  assert.equal(opposingView.missionOutcome.reason, 'not-mission-owner');
+  assert.deepEqual(opposingView.missionRewards.claims, []);
+  app.close();
+});
+
 test('team Read Model keeps mission outcome unsupported when no policy is authored', () => {
   const app = createApp();
   const outcome = app.readForTeam('A').missionOutcome;
