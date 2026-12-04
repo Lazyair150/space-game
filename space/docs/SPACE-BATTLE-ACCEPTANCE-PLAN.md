@@ -293,3 +293,18 @@ Current objective conditions support only `eliminate-faction` (including player-
 Policy contract:
 `{ success: { mode: 'all' | 'any', objectiveIds: string[] }, failure?: { objectiveIds: string[] } }`.
 Failure uses any-match semantics and wins ties against success. Current objective definitions can express player-loss failure by referencing an authored `eliminate-faction` objective with `faction: 'player'`; richer escort/hold/timeout conditions remain unsupported.
+
+
+## 12. Mission Reward manifest
+
+- MR-001: Active mission outcome produces `pending`; no reward claims are prepared.
+- MR-002: Unsupported mission outcome produces explicit `unsupported`.
+- MR-003: Failed mission produces no reward claims, even if reward definitions exist.
+- MR-004: Successful mission with no authored rewards produces explicit `none`.
+- MR-005: Successful mission with valid authored rewards produces deterministic claim IDs derived from mission ID and reward ID.
+- MR-006: Supported reward kinds are `currency`, `unlock`, and `capacity`; unsupported kinds fail closed.
+- MR-007: Currency/capacity quantities must be positive integers; unlock claims do not carry a quantity.
+- MR-008: Duplicate reward IDs and malformed reward tables fail atomically; no partial claim list is returned.
+- MR-009: Claim manifests and nested claims are immutable.
+- MR-010: Preparing claims does not grant inventory, persist claims, transition missions, or call V3.
+- MR-011: Formal victory UI labels claims as pending settlement, never as granted inventory.
