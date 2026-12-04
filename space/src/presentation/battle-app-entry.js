@@ -14,6 +14,7 @@ const context = canvas.getContext('2d');
 const statusNode = document.querySelector('#status');
 const objectiveNode = document.querySelector('#objective');
 const revisionNode = document.querySelector('#revision');
+const objectivesNode = document.querySelector('#objectives');
 const commitMoveButton = document.querySelector('#commit-move');
 const enemyTurnButton = document.querySelector('#enemy-turn');
 const resolveButton = document.querySelector('#resolve-telegraph');
@@ -54,6 +55,9 @@ function render() {
   if (!app) return;
   const view = app.readForTeam('A');
   revisionNode.textContent = `Revision ${view.revision} · BTU ${view.battle.btu}`;
+  objectivesNode.textContent = (view.battle.objectives ?? []).map((objective) =>
+    `${objective.title}: ${objective.progress}/${objective.requiredCount} · ${objective.state === 'completed' ? '完成' : '进行中'}`,
+  ).join('；');
   objectiveNode.textContent = (view.battle.objectives ?? []).map((objective) =>
     `${objective.title}: ${objective.destroyed}/${objective.total} · ${objective.status}`,
   ).join(' · ') || '无任务目标';
