@@ -28,7 +28,8 @@
 - `space/server.mjs` 新增 `GET /health`，返回应用标识与健康状态。
 - `space/package.json` 的 `start`、`dev` 共用启动器，新增 `start:debug`。
 - 新增 `space/tests/server.test.mjs`：验证健康端点、根路径正式入口和调试入口。
-- `npm test` 纳入服务器入口测试。首次 CI 运行确实捕获到健康端点实现缺失（测试失败），已修复 `server.mjs` 路由插入；必须以修复后的最新 CI 结果为准。
+- `npm test` 纳入服务器入口测试和 BattleApplication 命令边界测试。首次 CI 运行确实捕获到健康端点实现缺失（测试失败），已修复 `server.mjs` 路由插入；必须以修复后的最新 CI 结果为准。
+- 新增 `space/src/battle-application.js`：建立首个 Application 命令边界，当前支持移动排程、武器发射排程、单批次推进和只读快照；这只是集成基础，不代表原版 UI 已接入。
 
 启动用法：
 
@@ -95,6 +96,7 @@ npm run start:debug
 | 正式入口默认 index.html | 已提交，待 GUI 验证 |
 | Debug 参数入口 | 已提交，待 GUI 验证 |
 | Edge Profile 清理 | 已提交，待仓库复核 |
+| BattleApplication 命令边界与单元测试 | 已提交，待 CI |
 | 正式 UI 接入 Runtime | 未完成 |
 | 原版功能完整迁移 | 未完成 |
 | 真实 V3 World/Order/Ready 闭环 | 未完成 |
