@@ -212,7 +212,7 @@ test('locked enemy Telegraph hits the original tile when the player does not mov
   const enemyChargeBefore = app.read().battle.ships.find((ship) => ship.id === 'enemy').resources.charge;
   app.dispatch({ type: 'LockEnemyTelegraphs', commandId: 'hit-lock', playerId: 'player' });
   const scheduled = app.dispatch({ type: 'ResolveEnemyTelegraphs', commandId: 'hit-resolve' });
-  assert.equal(scheduled.data.scheduled.length, 1);
+  assert.equal(scheduled.data.scheduled, true);
   app.dispatch({ type: 'AdvanceBattle', commandId: 'hit-impact' });
   const view = app.read();
   assert.equal(view.battle.ships.find((ship) => ship.id === 'player').hull, 90);
