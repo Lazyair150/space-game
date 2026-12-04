@@ -342,3 +342,12 @@ npm run start:debug
 - Read-only audit of `v3/src/JarSystem.V3.Web/Program.cs`, `GameSession.cs`, and `WorldCommitObservation.cs` confirms the current API has no RequestId lookup/idempotency, no durable request ledger, and no durable active-session recovery. The Space transport's `X-Request-Id` header is not consumed by current endpoint handlers.
 - `WorldCommitInfo` is an internal post-commit observation, explicitly not a historical event stream; WorldVersion cannot reconcile a particular HTTP request.
 - Gate E is therefore BLOCKED for production Tick integration. The Adapter guard is process-local safety, not crash-safe exactly-once delivery. The `v3/` tree remains unmodified.
+
+
+## 2026-12-04 — CombatLog redaction regression and resource facts
+
+- Extended the team-scoped combat-log regression to exercise a real enemy projectile impact: the receiving team sees damage and its own target, but not the hidden attacker's identity or weapon ID.
+- The attacking team's damage entry exposes its own source ship but omits the opposing target identity. Projectile launch entries remain reduced to friendly ship + impact BTU.
+- Corrected terrain resource regeneration projection to preserve only the declared `charge`/`heat` before/delta/after values from the Runtime event's `changes` payload; the previous projection read nonexistent top-level fields and silently discarded the actual resource facts.
+- This is a focused read-model correctness/security slice. It does not implement event-time visibility for enemy actions, complete combat-log parity, or V3 integration.
+- CI was not used as a gate for continuing implementation; the added regression is committed for the next local/automated test pass.
