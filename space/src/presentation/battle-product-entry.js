@@ -187,18 +187,45 @@ function renderEnemies(battle) {
 }
 function renderSkills(player) {
   nodes.skillbar.replaceChildren();
-  for (const skillId of loadout) {
+  for (const [index, skillId] of loadout.entries()) {
     const skill = PLAYER_SKILLS.find((item) => item.id === skillId);
     if (!skill) continue;
+    const enough = skill.element === 'charge'
+      ? (player?.resources?.charge ?? 0) >= skill.cost
+      : (player?.resources?.heat ?? 0) >= skill.cost;
+    const unavailable = ended || !player || player.mode === 'mecha'
+      || player.actionState?.hasActed === true || !enough;
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = `skill-card${selectedSkillId === skill.id ? ' selected' : ''}`;
+    button.className = `skill-card ${selectedSkillId === skill.id ? 'selected' : ''} ${unavailable ? 'disabled' : ''}`;
     button.dataset.id = skill.id;
-    button.textContent = `${skill.name} · ${costLabel(skill)}`;
-    button.disabled = ended || !player || player.mode === 'mecha' || player.actionState?.hasActed === true
-      || (skill.element === 'charge'
-        ? (player.resources?.charge ?? 0) < skill.cost
-        : (player.resources?.heat ?? 0) < skill.cost);
+    button.style.setProperty('--accent', skill.element === 'charge' ? '#38bdf8' : '#fb923c');
+    button.disabled = unavailable;
+
+    const top = document.createElement('div');
+    top.className = 'skill-top';
+    appendText(top, 'skill-name', skill.name);
+    appendText(top, `skill-el ${skill.element}`, skill.element === 'charge' ? '⚡' : '🔥');
+    const cost = document.createElement('span');
+    cost.className = 'skill-cost';
+    for (let pipIndex = 0; pipIndex < Math.max(1, skill.cost); pipIndex += 1) {
+      const pip = document.createElement('i');
+      pip.className = `dot ${pipIndex < (player?.resources?.[skill.element] ?? 0) ? skill.element : 'off'}`;
+      cost.appendChild(pip);
+    }
+    top.appendChild(cost);
+    button.appendChild(top);
+    appendText(button, 'skill-desc', skill.desc);
+    const tags = document.createElement('div');
+    tags.className = 'skill-tags';
+    appendText(tags, 'tag', skill.rangeTag);
+    appendText(tags, 'tag', skill.areaTag);
+    if (!enough) appendText(tags, 'tag low', '资源不足');
+    else if (player?.mode === 'mecha') appendText(tags, 'tag low', '机甲形态不可释放');
+    else if (player?.actionState?.hasActed) appendText(tags, 'tag low', '本回合已行动');
+    button.appendChild(tags);
+    appendText(button, 'skill-key', String(index + 1));
+
     button.addEventListener('click', () => {
       if (selectedSkillId === skill.id && previewSkill) {
         const result = command('ReleasePlayerSkill', {
