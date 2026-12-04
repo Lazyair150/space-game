@@ -39,10 +39,10 @@
 | MOV-002 | 其他单位占格 | Spatial Reservation | 预览与实际阻挡一致 | 玩家/敌方共用 Runtime 位置权威；同刻移动/闪现共用占用快照，目标格争抢阻止；互换/连锁规则仍需补齐 |
 | MOV-003 | 视线与射程 | Geometry / Targeting | 预览和实际一致 | Terrain LOS、Beam/Circle 覆盖几何已供敌方/玩家技能规划复用；武器与机甲近战待迁移 |
 | MOV-004 | 路线裁剪与绕障 | Movement Domain | 显示合法路径/阻挡原因 | Terrain-aware BFS 预览与 Runtime 路线提交已接入；完整 UI 阻挡原因/路线编辑待迁移 |
-| VIS-001 | 玩家视野半径 | Vision Domain | 可见区域正确 | UI 不泄漏隐藏信息 |
+| VIS-001 | 玩家视野半径 | Vision Domain | 可见区域正确 | Team Read Model 按玩家 vision + LOS 过滤敌人；可见性边界/地图可见格投影待完成 |
 | VIS-002 | 已探索区域与迷雾 | Vision / Presentation | 暗区/未探索轮廓保留 | 观察状态与战场状态分离 |
 | VIS-003 | 敌机残影 | Knowledge / Intel | 失去视野后保留有限信息 | 残影期限正确 |
-| VIS-004 | 敌方独立视野 | AI / Vision | 敌人不共享未授权信息 | AI 输入受视野限制 |
+| VIS-004 | 敌方独立视野 | AI / Vision | 敌人不共享未授权信息 | Enemy Planner 与 Telegraph 按敌方自身 vision + LOS 决定追击/攻击；正式感知记忆待完善 |
 | AI-001 | 巡逻/搜索/最后已知位置 | Enemy Planning | 敌方行为可预测且有记录 | 巡逻/追击/搜索移动已接 Application→Runtime→Timeline；旧 AI 仍未从正式入口移除 |
 | AI-002 | 开火警觉 | Combat Events / AI | 开火可触发警戒 | 由事件驱动 |
 | AI-003 | 敌方攻击意图锁定 | Intent / Telegraph | 红格预告与攻击坐标一致 | Telegraph 锁定覆盖格、可见性投影、Impact 命中/打空与资源扣除已接入；HUD 红格正式表现待迁移 |
@@ -61,18 +61,18 @@
 | SKL-012 | 技能费用/资源提示 | Read Model | 显示费用、禁用原因 | Application 预览/命令准入检查资源并预留费用；完整 HUD 费用提示待迁移 |
 | DEF-001 | 戒备/防御姿态 | Reaction / Defense | 保留防御状态与反馈 | 反应预算和触发窗口 |
 | DEF-002 | 主动防御/拦截 | Defense / Projectile | 拦截威胁可观察 | 多威胁仲裁 |
-| TASK-001 | 清空敌方目标任务 | Objective Domain | 任务目标与进度显示 | 由领域事件更新 |
-| TASK-002 | 任务计数 0/3 等 | Objective Read Model | 保留进度提示 | 可从事件重建 |
+| TASK-001 | 清空敌方目标任务 | Objective Domain | 任务目标与进度显示 | Scenario DTO 保留 clear-hostiles；Runtime 从 Ship Lifecycle 推导目标完成度 |
+| TASK-002 | 任务计数 0/3 等 | Objective Read Model | 保留进度提示 | Read Model 已提供 total/destroyed/remaining/status，Prototype 显示进度；正式 HUD 待迁移 |
 | CODEX-001 | 图鉴 20 条内容 | Content / Codex | C 键打开分类图鉴 | 内容 ID 稳定 |
 | CODEX-002 | 任务简报 | Scenario / Presentation | 说明目标、原因与失败条件 | 与任务规则同源 |
 | CODEX-003 | 地砖扫描 | Terrain Query / UI | 悬浮显示地砖说明 | 只读查询 |
 | HUD-001 | 左侧玩家飞船面板 | Presentation | 状态、资源、能力、形态 | Read Model 驱动 |
 | HUD-002 | 敌方单位面板 | Presentation / Intel | 可见状态与未知信息 | 服从迷雾规则 |
-| HUD-003 | 右侧任务面板 | Presentation | 目标、计数、说明 | Objective Read Model |
+| HUD-003 | 右侧任务面板 | Presentation | 目标、计数、说明 | Application Prototype 已显示 Objective Read Model；正式布局/简报待迁移 |
 | HUD-004 | 战斗记录 | Event Log Projection | 事件、命中、结算日志 | 由事实/事件投影 |
 | HUD-005 | 地形图例 | Content Read Model | 颜色、资源与说明 | 内容表同源 |
-| HUD-006 | 底部技能栏 | Presentation | 卡片、费用、选择、预览 | 命令式输入 |
-| HUD-007 | 顶部回合/阶段控件 | Battle State Projection | 回合、计划/结算阶段 | Runtime 状态驱动 |
+| HUD-006 | 底部技能栏 | Presentation | 卡片、费用、选择、预览 | Application Prototype 已有技能预览/释放验证控件；8选4构筑与正式 HUD 待迁移 |
+| HUD-007 | 顶部回合/阶段控件 | Battle State Projection | 回合、计划/结算阶段 | Read Model 提供 BTU/Revision；RoundStart/Pulse 已实现，正式回合/阶段 HUD 待迁移 |
 | UI-001 | 键盘快捷键 | Input Adapter | F/G/R/C/空格等按键 | 统一映射与冲突检查 |
 | UI-002 | 暂停/恢复 | Presentation / Session Policy | 不残留遮罩或事件 | 逻辑时间规则明确 |
 | UI-003 | 返回菜单/重新开局 | Session Lifecycle | 清理旧 Session 和订阅 | 重进战斗状态干净 |
