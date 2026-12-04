@@ -63,18 +63,8 @@ export function updateTileScan() {
     el['tile-scan'].textContent = '地砖扫描：把鼠标移到地砖上';
     return;
   }
-  const visible = state.visible?.[t.r]?.[t.c] === true;
-  const explored = state.explored?.[t.r]?.[t.c] === true;
-  if (!visible && !explored) {
-    el['tile-scan'].textContent = '地砖扫描：未知区域';
-    return;
-  }
   const type = state.map[t.r][t.c].type;
   const meta = TERRAIN_META[type];
-  if (!meta) {
-    el['tile-scan'].textContent = '地砖扫描：未知地形';
-    return;
-  }
   const c = getResourceRegen(type, 'charge');
   const h = getResourceRegen(type, 'heat');
   el['tile-scan'].innerHTML = `<b>${meta.name}</b> · ⚡${c >= 0 ? '+' : ''}${c} / 🔥${h >= 0 ? '+' : ''}${h}<br><em>${meta.desc}</em>`;
