@@ -14,6 +14,14 @@ test('formal index entry is owned by the BattleApplication product presentation'
   assert.equal(entry.includes('app.read()'), false, 'player Presentation must not read unscoped battle trace');
 });
 
+test('formal combat log renders projected resource deltas instead of discarding them', () => {
+  assert.match(entry, /case 'resource\.regenerated':/);
+  assert.match(entry, /event\.changes \?\? \{\}/);
+  assert.match(entry, /change\.delta/);
+  assert.match(entry, /电荷/);
+  assert.match(entry, /热量/);
+});
+
 test('formal presentation does not import legacy gameplay mutation handlers', () => {
   for (const forbidden of [
     "from '../combat.js'",
