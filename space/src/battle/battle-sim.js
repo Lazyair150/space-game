@@ -124,7 +124,7 @@ export class BattleSim {
     return this;
   }
 
-  scheduleLegacyMelee({ shipId, targetId, damage, stabilityLoss = 1, btu }) {
+  scheduleLegacyMelee({ shipId, targetId, damage, stabilityLoss = 1, lockedOriginPosition = null, btu }) {
     this.getShip(shipId);
     this.getShip(targetId);
     this.timeline.schedule(createScheduledEvent({
@@ -133,7 +133,7 @@ export class BattleSim {
       phase: 'Impact',
       type: 'legacy.player-melee.impact',
       stableKey: `${shipId}:melee:${targetId}:${btu}`,
-      payload: { shipId, targetId, damage, stabilityLoss },
+      payload: { shipId, targetId, damage, stabilityLoss, lockedOriginPosition },
     }));
     return this;
   }
@@ -292,10 +292,16 @@ export class BattleSim {
         effects.push(effect);
         telegraphs.push({ plan, effectId: effect.id, resourceAfter: source.resources[plan.element] });
       } else if (event.type === 'legacy.player-melee.impact') {
-        const { shipId, targetId, damage, stabilityLoss } = event.payload;
+        const { shipId, targetId, damage, stabilityLoss, lockedOriginPosition } = event.payload;
         const attacker = this.ships.find((ship) => ship.id === shipId);
         const target = this.ships.find((ship) => ship.id === targetId);
         if (!attacker || attacker.status !== 'operational' || !target || target.status !== 'operational') continue;
+        if (lockedOriginPosition
+          && (attacker.position.x !== lockedOriginPosition.x
+            || attacker.position.y !== lockedOriginPosition.y)) {
+          meleeMisses.push({ shipId, targetId, skillId: 'blade', reason: 'source-displaced' });
+          continue;
+        }
         const adjacent = Math.max(
           Math.abs(attacker.position.x - target.position.x),
           Math.abs(attacker.position.y - target.position.y),
