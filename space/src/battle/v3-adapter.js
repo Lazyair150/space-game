@@ -130,8 +130,11 @@ export class V3Adapter {
     }
 
     if (request.kind === V3_REQUEST_KIND.BATTLE_TICK) {
+      const worldId = request.payload?.worldId ?? null;
       const unresolvedTick = Array.from(this._requests.values()).find((candidate) => {
-        if (candidate.kind !== V3_REQUEST_KIND.BATTLE_TICK || candidate.state === V3_REQUEST_STATE.REJECTED) {
+        if (candidate.kind !== V3_REQUEST_KIND.BATTLE_TICK
+          || candidate.state === V3_REQUEST_STATE.REJECTED
+          || (candidate.payload?.worldId ?? null) !== worldId) {
           return false;
         }
         const result = Array.from(this._results.values()).find((entry) => entry.requestId === candidate.requestId);
@@ -140,7 +143,7 @@ export class V3Adapter {
       if (unresolvedTick) {
         throw new V3AdapterError(
           V3_ADAPTER_REASON.unknownRequest,
-          `上一 Tick 请求 ${unresolvedTick.requestId} 尚未完成结果 Inbox 提交，禁止创建新的 Tick 请求。`,
+          `World ${worldId ?? '(unbound)'} 的上一 Tick 请求 ${unresolvedTick.requestId} 尚未完成结果 Inbox 提交，禁止创建新的 Tick 请求。`,
         );
       }
     }
