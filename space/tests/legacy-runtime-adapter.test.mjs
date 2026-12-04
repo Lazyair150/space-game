@@ -16,7 +16,7 @@ function scenario() {
     enemies: [{
       id: 'enemy-1', kind: 'drone', r: 0, c: 2, hp: 50, maxHp: 60,
       stab: 1, maxStab: 2, energy: { charge: 1, heat: 3 }, mov: 2, vision: 5,
-      alive: true, skills: ['laser'],
+      alive: true, skills: ['laser'], patrol: [{ r: 0, c: 2 }], patrolIdx: 0, role: 'patrol', anchor: { r: 0, c: 2 },
     }],
   }, { scenarioId: 'legacy-fixture' });
 }
@@ -35,6 +35,9 @@ test('legacy adapter creates Space entities and terrain without inventing weapon
   assert.equal(player.weapon, null);
   assert.deepEqual(player.skillIds, ['arc']);
   assert.equal(runtime.grid.isBlocked({ x: 1, y: 0 }), true);
+  const enemy = view.ships.find((ship) => ship.id === 'enemy-1');
+  assert.equal(enemy.tacticalState.role, 'patrol');
+  assert.deepEqual(enemy.tacticalState.patrol, [{ r: 0, c: 2 }]);
   assert.equal(runtime.grid.terrainAt({ x: 2, y: 0 }).resourceEffects.heat, -1);
 });
 
