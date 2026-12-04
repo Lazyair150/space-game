@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createLegacyScenarioDto } from '../src/battle/legacy-scenario.js';
+import { createLegacyBattleApplication } from '../src/battle-application.js';
+
+function createScenario({ charge = 2 } = {}) {
+  return createLegacyScenarioDto({
+    map: Array.from({ length: 2 }, () => Array.from({ length: 5 }, () => ({ type: 'deck' }))),
+    player: {
+      id: 'player', kind: 'player', r: 0, c: 0, hp: 100, maxHp: 100,
+      stab: 3, maxStab: 3, energy: { charge, heat: 0 }, mov: 4, vision: 7,
+      alive: true, mode: 'ship', loadout: [{ id: 'arc' }],
+    },
+    enemies: [{
+      id: 'enemy', kind: 'drone', r: 0, c: 3, hp: 50, maxHp: 50,
+      stab: 3, maxStab: 3, energy: { charge: 1, heat: 0 }, mov: 2, vision: 5,
+      alive: true, skills: ['laser'],
+    }],
+  }, { scenarioId: 'player-skill-execution' });
+}
+
+test('ReleasePlayerSkill commits legacy skill effects and resource cost through Application and Impact batch', () => {
+  const app = createLegacyBattleApplication(createScenario(), {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
+  });
+  const scheduled = app.dispatch({
+    type: 'ReleasePlayerSkill',
+    commandId: 'release-arc-1',
+    playerId: 'player',
+    skillId: 'arc',
+    targetCell: { x: 3, y: 0 },
+    btu: 1,
+  });
+  assert.equal(scheduled.status, 'accepted');
+  assert.equal(scheduled.data.targetCount, 1);
+  const duplicate = app.dispatch({
+    type: 'ReleasePlayerSkill',
+    commandId: 'release-arc-1',
+    playerId: 'player',
+    skillId: 'arc',
+    targetCell: { x: 3, y: 0 },
+    btu: 1,
+  });
+  assert.equal(duplicate, scheduled);
+
+  const advanced = app.dispatch({ type: 'AdvanceBattle', commandId: 'advance-arc-impact' });
+  assert.equal(advanced.status, 'accepted');
+  const view = app.read();
+  assert.equal(view.battle.ships.find((ship) => ship.id === 'enemy').hull, 26);
+  assert.equal(view.battle.ships.find((ship) => ship.id === 'player').resources.charge, 1);
+  assert.equal(view.events.some((event) => event.kind === 'legacy.player-skill.released'
+    && event.skillId === 'arc' && event.effectIds.length === 1), true);
+  app.close();
+});
+
+test('ReleasePlayerSkill rejects unavailable skills without scheduling or spending resources', () => {
+  const app = createLegacyBattleApplication(createScenario({ charge: 0 }), {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
+  });
+  const result = app.dispatch({
+    type: 'ReleasePlayerSkill',
+    commandId: 'release-arc-no-charge',
+    playerId: 'player',
+    skillId: 'arc',
+    targetCell: { x: 3, y: 0 },
+    btu: 1,
+  });
+  assert.equal(result.status, 'rejected');
+  assert.equal(result.code, 'SKILL_UNAVAILABLE');
+  assert.equal(app.read().battle.ships.find((ship) => ship.id === 'player').resources.charge, 0);
+  assert.equal(app.read().battle.pendingEvents, 3);
+  app.close();
+});
