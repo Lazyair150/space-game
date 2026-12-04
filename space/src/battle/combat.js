@@ -55,6 +55,9 @@ export function createWeapon(input) {
   numeric(input.shieldDamage ?? input.damage, 'weapon.shieldDamage', { min: 0 });
   numeric(input.range, 'weapon.range', { min: 0 });
   numeric(input.projectileBTU ?? 1, 'weapon.projectileBTU', { min: 0 });
+  if (!Number.isInteger(input.projectileBTU ?? 1)) {
+    throw new CombatError(COMBAT_REASON.INVALID_WEAPON, 'weapon.projectileBTU 必须是整数 BTU。');
+  }
   return Object.freeze({
     id: input.id,
     damage: input.damage,
@@ -146,7 +149,8 @@ export function createProjectile(input) {
     impactBTU: input.impactBTU,
     originPosition: originPosition ? Object.freeze(originPosition) : null,
     targetPosition: targetPosition ? Object.freeze(targetPosition) : null,
-    position: originPosition ? Object.freeze({ ...originPosition }) : null,
+    position: originPosition ? Object.freeze(durationBTU === 0 && targetPosition
+      ? { ...targetPosition } : { ...originPosition }) : null,
     flightDurationBTU: durationBTU,
     flightProgressBTU: 0,
   });
