@@ -369,10 +369,21 @@ export class BattleSim {
 
   step() {
     if (this.result) return null;
-    const nextEvent = this.timeline.peek();
-    if (this._terminal && (!nextEvent || nextEvent.btu > this._terminalBTU)) {
-      this._finish(this._terminal);
-      return null;
+    if (this._terminal) {
+      const terminalWork = new Set([
+        'projectile.impact',
+        'enemy.telegraph.impact',
+        'legacy.player-skill.release',
+      ]);
+      while (this.timeline.pendingCount > 0) {
+        const nextEvent = this.timeline.peek();
+        if (terminalWork.has(nextEvent.type)) break;
+        this.timeline.cancel(nextEvent.id);
+      }
+      if (this.timeline.pendingCount === 0) {
+        this._finish(this._terminal);
+        return null;
+      }
     }
     if (this.timeline.pendingCount === 0) {
       this._finish();
