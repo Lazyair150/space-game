@@ -425,3 +425,15 @@ npm run start:debug
 - CombatLog now includes event-time filtered enemy Telegraphs and committed hostile movement observations; hidden enemy plans/paths remain excluded.
 - V3Adapter's unresolved-Tick guard and related state-machine tests are included in the passing unit/content suite. Production V3 integration remains BLOCKED by the missing V3 RequestId/idempotency/lookup and durable session contract documented in `SPACE-V3-GATE-REVIEW.md`.
 - This checkpoint verifies the current vertical slice only; weapon/projectile parity, active defense/interception, full hangar/ship selection, manual GUI/L6 acceptance, and real V3 integration remain open.
+
+## 2026-12-04 — Event-time visibility for hostile launches and impact attribution
+
+### Implemented and verified
+
+- BattleSim accepts an optional Runtime-supplied visibility callback; standalone BattleSim users remain compatible when no callback is provided.
+- A projectile launch records the launcher's position and the opposing teams that could see that position at launch time.
+- Team CombatLog projection emits `enemy.weapon.launched` only to teams that saw the hostile launcher at launch. It omits projectile IDs, weapon IDs, and the internal visibility array.
+- Damage resolution records source visibility at Impact time. A friendly `damage.received` entry includes only the opposing sources visible to that team at impact, with their positions. Hidden sources remain anonymous; the raw source list is not forwarded.
+- Regression tests cover visible hostile launch, visible attacker attribution at impact, and the hidden-attacker case.
+- Space CI run #617 passed the full Unit and content tests and Browser smoke at head `99bbe16f6240c2870b9a8fb41d8e1d32f08efb9e`. This is a browser smoke, not full manual GUI acceptance.
+
