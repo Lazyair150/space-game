@@ -78,6 +78,25 @@ public sealed class WorldCommitObservationTests
     }
 
     [Fact]
+    public void ObserverReceivesExecutionIdAssignedInsideTransition()
+    {
+        var world = CreateWorld();
+        var observer = new ProbeObserver(wantsSnapshot: false);
+        world.RegisterCommitObserver(observer);
+
+        var result = world.RunTransition(TransitionKind.ExecutionLock, null, scope =>
+        {
+            scope.AssignExecutionId(1);
+            return WorldCommandResult.Success();
+        });
+
+        Assert.True(result);
+        Assert.NotNull(observer.LastCommit);
+        Assert.Equal(TransitionKind.ExecutionLock, observer.LastCommit!.Kind);
+        Assert.Equal(1, observer.LastCommit.ExecutionId);
+    }
+
+    [Fact]
     public void RejectedTransitionDoesNotNotifyObservers()
     {
         var world = CreateWorld();

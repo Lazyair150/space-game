@@ -570,7 +570,7 @@ public sealed class World
 
             scope.Commit();
             Publish(scope);
-            NotifyCommitted(kind, executionId, scope);
+            NotifyCommitted(kind, scope.ExecutionId ?? executionId, scope);
             return Record(result);
         }
         finally
