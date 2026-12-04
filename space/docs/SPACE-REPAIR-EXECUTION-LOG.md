@@ -284,7 +284,7 @@ npm run start:debug
 ## 2026-12-04 — Team-scoped enemy Read Model contract
 
 - Explicitly redact enemy `skillIds` from team-scoped ship projections; tactical capability internals must not leak through the player-facing Read Model.
-- Preserve the distinction between an absent Telegraph (property omitted) and an actual Telegraph payload; do not normalize absence to `null` because current consumers/test contract expects omission.
+- Preserve the distinction between an absent Telegraph (`null`) and an actual Telegraph payload; the team Read Model intentionally normalizes absence to `null` for its current consumer contract.
 - Regression coverage: `team Read Model hides enemies outside vision and strips enemy AI internals`.
 - GitHub Actions Run `47353060539` on commit `60058e4f8a662ac1220994fa9ac313a2d91972da`: Unit/content tests, architecture/content/build checks, and browser smoke all passed.
 - This validates the current Application prototype projection only. The formal `index.html` still uses the legacy bundle and remains the next product-level integration blocker.
