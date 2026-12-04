@@ -150,6 +150,11 @@ export class BattleRuntime {
     this.terrainBoard = terrainBoard;
     this.objectives = deepFreeze(structuredClone(objectives));
     this.scenarioMetadata = scenarioMetadata ? deepFreeze(structuredClone(scenarioMetadata)) : null;
+    this.stats = {
+      shots: 0, hits: 0, emptyShots: 0, damageDealt: 0, damageTaken: 0,
+      kills: 0, guards: 0, overheat: 0,
+      ...(scenarioMetadata?.stats ?? {}),
+    };
     this.grid = grid ?? createGrid({
       id: `${battleId}:grid`,
       width: terrainBoard?.width ?? 8,
@@ -272,6 +277,21 @@ export class BattleRuntime {
           shipId: ship.id,
           terrain: terrain?.kind ?? 'unknown',
           changes,
+        });
+      }
+      if (ship.legacyKind === 'player' && (ship.resources.heat ?? 0) >= MAX_RESOURCE) {
+        this.stats.overheat += 1;
+        const applied = this.sim.applySystemDamage({
+          targetId: ship.id,
+          damage: 6,
+          reason: 'overheat',
+          btu: this.btu,
+        });
+        this.sim._log('legacy.overheat', {
+          shipId: ship.id,
+          heat: ship.resources.heat,
+          damage: applied?.damage ?? 0,
+          overheatCount: this.stats.overheat,
         });
       }
     }
@@ -962,6 +982,7 @@ export class BattleRuntime {
       }),
       result: this.result,
       scenario: this.scenarioMetadata,
+      stats: { ...this.stats },
       objectives: this.objectives.map((objective) => {
         const targetTeam = objective.faction === 'enemy' ? 'B'
           : objective.faction === 'player' ? 'A' : objective.faction;
