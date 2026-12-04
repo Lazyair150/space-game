@@ -26,6 +26,12 @@ const MIME = {
 
 const server = createServer(async (req, res) => {
   try {
+    const requestPath = new URL(req.url, 'http://localhost').pathname;
+    if (requestPath === '/health') {
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ app: 'space-tactics', status: 'ok' }));
+      return;
+    }
     const urlPath = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
     let pathname = urlPath === '/' ? '/index.html' : urlPath;
     const filePath = normalize(join(ROOT, pathname));
