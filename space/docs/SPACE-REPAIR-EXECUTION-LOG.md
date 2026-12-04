@@ -678,3 +678,11 @@ npm run start:debug
 - During verification, corrected test fixtures to respect BTU flight duration and the Runtime's requirement that scheduled actions occur after the current BTU. No production combat rule was weakened.
 - This verifies automated CI only. Manual desktop/mobile GUI acceptance, full mission/reward progression, persistence/recovery, and the V3 Gate E contract remain open.
 - No files under `v3/` were changed.
+
+
+
+## 2026-12-05 — Mission Outcome CI verification boundary
+
+- Space CI Run #47378566743 passed on commit `879589e3f65ef64eb35548fa8476f7de5bb5bac3`, including the evaluator, policy transport, DTO/adapter, team Read Model, formal HUD, and tests present in that commit.
+- Added a real player-loss Application regression afterward in commit `90167d9ee17cfe2990a8111f0eaae2035d9c77bb`; its workflow Run #47378754634 was in progress at last check. This newest test remains unverified until CI completes.
+- The formal product scenario authors `clear-hostiles` as success and `protect-player` as failure. Generic scenarios remain policy-neutral unless they explicitly author a policy.
