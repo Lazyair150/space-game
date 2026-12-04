@@ -603,5 +603,5 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Runtime snapshots now include the in-flight projectile facts needed by presentation: current position, launch/impact BTU, flight progress/duration, and launch/target visibility evidence.
 - Team Read Models expose a projectile when the viewer's team was authorized by launch-time source/target visibility evidence or the projectile is incoming to a friendly ship. Owner identity and origin are omitted when the launcher was not visible; target identity/aim position are omitted unless target visibility is established.
 - The formal Canvas renders the current projectile position and draws an origin trail only when the origin is disclosed by the team Read Model.
-- Added Application Read Model coverage for hidden shooter identity redaction and Canvas coverage for incoming/friendly projectile rendering. Tests were authored but not executed.
+- Added Runtime team Read Model coverage for hidden shooter/target identity redaction and Canvas coverage for projectile trail/marker rendering. Tests were authored but not executed.
 - Remaining: guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammunition/recovery, and active defense/interception.
