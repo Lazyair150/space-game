@@ -119,7 +119,7 @@ canvas.addEventListener('click', (event) => {
     return;
   }
   const player = app.readForTeam('A').battle.ships.find((ship) => ship.id === playerId);
-  const result = app.previewMove({ shipId: playerId, destination: { x, y }, maxSteps: player?.movement ?? 4 });
+  const result = app.previewMove({ shipId: playerId, destination: { x, y }, maxSteps: player?.movementAllowance ?? player?.movement ?? 4 });
   if (result.status !== 'available') {
     previewPath = null;
     status('该目标格不可达或被地形/单位阻挡。');
