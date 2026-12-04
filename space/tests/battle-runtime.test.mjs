@@ -214,3 +214,23 @@ test('runtime uses TerrainBoard for movement and rejects ships spawned in blocke
     terrainBoard,
   }), /初始位置无效/);
 });
+
+
+test('runtime rejects movement routes with stale origins and duplicate active plans', () => {
+  const runtime = makeRuntime({ withReady: false });
+  assert.throws(() => runtime.scheduleMove({
+    shipId: 'A-1',
+    waypoints: [{ x: 1, y: 0 }, { x: 2, y: 0 }],
+    segmentBTU: 1,
+  }), { code: 'INVALID_ROUTE_ORIGIN' });
+  runtime.scheduleMove({
+    shipId: 'A-1',
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }],
+    segmentBTU: 2,
+  });
+  assert.throws(() => runtime.scheduleMove({
+    shipId: 'A-1',
+    waypoints: [{ x: 0, y: 0 }, { x: 0, y: 1 }],
+    segmentBTU: 2,
+  }), { code: 'MOVEMENT_ALREADY_SCHEDULED' });
+});
