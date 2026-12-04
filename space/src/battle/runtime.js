@@ -975,6 +975,14 @@ export class BattleRuntime {
           contacts.set(enemy.id, {
             id: enemy.id,
             position: { ...enemy.position },
+            hull: enemy.hull,
+            maxHull: enemy.maxHull,
+            stability: enemy.stability,
+            maxStability: enemy.maxStability,
+            resources: enemy.resources ? { ...enemy.resources } : null,
+            legacyKind: enemy.legacyKind,
+            status: enemy.status,
+            alerted: enemy.tacticalState?.alerted === true,
             ghostTurns: 3,
             lastSeenBTU: this.btu,
           });
@@ -1052,6 +1060,14 @@ export class BattleRuntime {
       .map((contact) => ({
         id: contact.id,
         position: { ...contact.position },
+        hull: contact.hull,
+        maxHull: contact.maxHull,
+        stability: contact.stability,
+        maxStability: contact.maxStability,
+        resources: contact.resources ? { ...contact.resources } : null,
+        legacyKind: contact.legacyKind,
+        status: contact.status,
+        alerted: contact.alerted,
         ghostTurns: contact.ghostTurns,
         lastSeenBTU: contact.lastSeenBTU,
       }));
