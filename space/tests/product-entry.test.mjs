@@ -100,3 +100,8 @@ test('formal combat log explains when an in-flight projectile is blocked by terr
   assert.ok(entry.includes("case 'projectile.blocked'"));
   assert.ok(entry.includes('弹体被地形阻挡'));
 });
+
+test('formal combat log explains when a projectile strikes an intervening ship', () => {
+  assert.ok(entry.includes("case 'projectile.struck-ship'"));
+  assert.ok(entry.includes('弹体撞击飞船'));
+});
