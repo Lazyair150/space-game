@@ -622,6 +622,10 @@ export class BattleRuntime {
     return this._pendingTelegraphEventIds.size > 0;
   }
 
+  hasLockedEnemyTelegraphs() {
+    return this.sim.ships.some((ship) => ship.tacticalState?.telegraph);
+  }
+
   hasPendingMelee() {
     return this.timeline.snapshot().events.some((event) => event.type === 'legacy.player-melee.impact');
   }
