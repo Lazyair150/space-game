@@ -2,6 +2,7 @@ import { state } from '../state.js';
 import { resetGame } from '../battle.js';
 import { createLegacyScenarioDto } from '../battle/legacy-scenario.js';
 import { createLegacyBattleApplication } from '../battle-application.js';
+import { DEFAULT_LOADOUT, normalizeLoadout } from '../skills.js';
 import { renderBattleCanvas } from './battle-canvas.js';
 
 const DEV_RUNTIME_CONFIG = Object.freeze({
@@ -39,6 +40,10 @@ function status(message) { statusNode.textContent = message; }
 function createSession() {
   const seedParam = Number(new URLSearchParams(location.search).get('seed'));
   const seed = Number.isInteger(seedParam) && seedParam >= 0 ? seedParam : (Date.now() % 100000);
+  state.playerSkillIds = normalizeLoadout(
+    Array.isArray(state.playerSkillIds) && state.playerSkillIds.length > 0
+      ? state.playerSkillIds : DEFAULT_LOADOUT,
+  );
   resetGame(seed);
   scenario = createLegacyScenarioDto(state, { seed, scenarioId: `legacy-${seed}` });
   playerId = scenario.units.find((unit) => unit.faction === 'player')?.id ?? 'player';
