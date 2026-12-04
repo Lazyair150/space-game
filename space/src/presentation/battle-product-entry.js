@@ -298,7 +298,13 @@ function combatLogText(event) {
     case 'ship.destroyed': return '己方单位已被摧毁';
     case 'ship.stunned-turn-skipped': return '失稳导致本回合无法行动';
     case 'legacy.overheat': return '飞船过热并受到损伤';
-    case 'resource.regenerated': return '飞船资源已回复';
+    case 'resource.regenerated': {
+      const labels = { charge: '电荷', heat: '热量' };
+      const changes = Object.entries(event.changes ?? {})
+        .filter(([key, change]) => labels[key] && Number.isFinite(change?.delta) && change.delta !== 0)
+        .map(([key, change]) => `${labels[key]} ${change.delta > 0 ? '+' : ''}${change.delta}`);
+      return changes.length ? `资源变化：${changes.join(' · ')}` : '飞船资源已更新';
+    }
     default: return '战斗状态已更新';
   }
 }
