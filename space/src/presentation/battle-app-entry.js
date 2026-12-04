@@ -13,7 +13,6 @@ const DEV_RUNTIME_CONFIG = Object.freeze({
 const canvas = document.querySelector('#battle-board');
 const context = canvas.getContext('2d');
 const statusNode = document.querySelector('#status');
-const objectiveNode = document.querySelector('#objective');
 const revisionNode = document.querySelector('#revision');
 const objectivesNode = document.querySelector('#objectives');
 const commitMoveButton = document.querySelector('#commit-move');
@@ -66,17 +65,19 @@ function render() {
   objectivesNode.textContent = (view.battle.objectives ?? []).map((objective) =>
     `${objective.title}: ${objective.progress}/${objective.requiredCount} · ${objective.state === 'completed' ? '完成' : '进行中'}`,
   ).join('；');
-  objectiveNode.textContent = (view.battle.objectives ?? []).map((objective) =>
-    `${objective.title}: ${objective.destroyed}/${objective.total} · ${objective.status}`,
-  ).join(' · ') || '无任务目标';
   renderBattleCanvas(context, view, {
     tileSize: 32,
     previewPath: previewPath ?? [],
     previewSkillTiles: previewSkillPlan?.coveredTiles ?? [],
     selectedShipId: playerId,
   });
-  resolveButton.disabled = !(app.hasPendingMovement() || app.hasPendingPlayerSkills()
+  resolveButton.disabled = !(app.hasPendingMovement() || app.hasPendingPlayerSkills() || app.hasPendingMelee()
     || view.battle.ships.some((ship) => ship.tacticalState?.telegraph));
+  const player = view.battle.ships.find((ship) => ship.id === playerId);
+  const actionState = player?.actionState ?? {};
+  transformModeButton.disabled = Boolean(actionState.hasModeSwitched || actionState.hasActed);
+  meleeAttackButton.disabled = player?.mode !== 'mecha' || Boolean(actionState.hasActed);
+  guardActionButton.disabled = Boolean(actionState.hasActed);
   releaseSkillButton.disabled = aimMode !== 'skill' || !previewSkillPlan;
   skillModeButton.textContent = aimMode === 'skill' ? '退出技能瞄准' : '进入技能瞄准';
   commitMoveButton.disabled = aimMode !== 'move' || !previewPath || previewPath.length < 2;
@@ -171,10 +172,7 @@ transformModeButton.addEventListener('click', () => {
 
 meleeAttackButton.addEventListener('click', () => {
   const result = dispatch({ type: 'MeleeAttack', playerId });
-  if (result.status === 'accepted') {
-    advanceUntil((battle) => battle.pendingEvents > 3);
-    status('机甲激光刀已提交并结算。');
-  }
+  if (result.status === 'accepted') status('机甲激光刀已加入本轮计划，等待统一结算。');
   render();
 });
 
@@ -197,7 +195,7 @@ resolveButton.addEventListener('click', () => {
   const result = dispatch({ type: 'ResolveEnemyTelegraphs' });
   if (result.status === 'accepted') {
     let steps = 0;
-    while ((app.hasPendingMovement() || app.hasPendingPlayerSkills() || app.hasPendingTelegraphs()) && steps < 200) {
+    while ((app.hasPendingMovement() || app.hasPendingPlayerSkills() || app.hasPendingMelee() || app.hasPendingTelegraphs()) && steps < 200) {
       const advanced = dispatch({ type: 'AdvanceBattle' });
       if (advanced.status !== 'accepted') break;
       steps += 1;
