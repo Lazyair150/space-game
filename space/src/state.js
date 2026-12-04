@@ -13,6 +13,7 @@ export const state = {
   map: [],
   player: null,
   enemies: [],
+  objectives: [],
   playerSkillIds: [],
 
   selectedSkill: null,
