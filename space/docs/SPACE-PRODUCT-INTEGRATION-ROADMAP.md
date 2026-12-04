@@ -432,9 +432,11 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 ### Next implementation order
 
-1. Implement the active projectile-defense window (T-018/T-019) from SPACE-ACTIVE-DEFENSE-INTERCEPTION-ADR.md: explicit provider, positive responseBTU, threat batching, deterministic capacity arbitration, completion-time revalidation, and fail-closed provider behavior. GuardShip remains round-long mitigation, not interception.
-2. Extend weapon feedback with impact/miss animation/effects and improve deterministic browser interaction coverage. Target selection, range/LOS preview, LaunchWeapon, starter Railgun content, Runtime LOS revalidation, BTU projectile flight, terrain-path collision, live hostile-ship collision, team-safe Canvas rendering, and miss narration are implemented in source with authored regression tests; this latest collision slice has not been executed. Manual desktop GUI acceptance remains open.
-3. Finish guided projectile targeting/lock-loss, ammunition/recovery, remaining enemy AI, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
+1. Extend weapon feedback with impact/miss/interception animation and improve deterministic browser interaction coverage. Target selection, range/LOS preview, LaunchWeapon, starter Railgun content, Runtime LOS revalidation, BTU projectile flight, terrain-path collision, live hostile-ship collision, and the first provider-owned active-interception lifecycle are implemented in source with authored regression tests; this latest interception slice has not been executed. Manual desktop GUI acceptance remains open.
+2. Finish guided projectile targeting/lock-loss, ammunition/recovery, remaining enemy AI, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
+3. Evolve return-to-loadout into the intended full hangar/ship-selection experience; keep pause as Presentation-only and never advance BTU from wall-clock time.
+4. Implement the V3 RequestId/idempotency/reconciliation/durable-session contract only after the V3 API owner approves it. Gate E is currently BLOCKED; do not modify v3/ in this Space branch.
+5. Complete manual responsive/accessibility GUI acceptance and release packaging.
 4. Evolve return-to-loadout into the intended full hangar/ship-selection experience; keep pause as Presentation-only and never advance BTU from wall-clock time.
 5. Implement the V3 RequestId/idempotency/reconciliation/durable-session contract only after the V3 API owner approves it. Gate E is currently BLOCKED; do not modify `v3/` in this Space branch.
 6. Complete manual responsive/accessibility GUI acceptance and release packaging.
@@ -656,3 +658,13 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Added BattleSim regressions for a hostile ship moving into the next live segment and a friendly ship transparent to the projectile; added formal HUD narration source coverage and acceptance cases T-035/T-036.
 - Application CombatLog projects the collision only to the firing team and exposes the collision position, not the struck ship ID.
 - Tests were authored but not executed in this work session. No CI was started or awaited. The next implementation priority is the ADR-defined active interception provider/window; no files under v3/ are changed.
+
+
+### 2026-12-05 — Provider-owned active projectile interception
+
+- Added explicit InterceptionProvider validation and Runtime forwarding. Providers are opt-in; no ship or GuardShip receives an implicit interception capability.
+- BattleSim collects hostile projectiles after same-BTU advances and schedules a delayed Impact-phase response at currentBTU + responseBTU. The response must complete strictly before the projectile Impact deadline.
+- Completion revalidates provider activation, provider ship operational state, projectile existence, hostile ownership, remaining time, radius and optional LOS. Charges are consumed only after successful interception; no threat means no window or charge use.
+- Multi-provider allocation follows priority descending/providerId ascending and reserves threats without silent fallback when a selected provider fails. Within a provider, threat order is earliest Impact, highest damage+shieldDamage, then stable projectile ID. A provider has at most one pending window.
+- Added team-safe interception facts and formal HUD narration. Regression tests now cover no-threat/no-cost, multi-threat capacity, same-BTU insertion-order invariance, provider failure/no substitution, late response, and team-log identity redaction.
+- Test sources were authored but not executed; no CI was started or awaited. No files under v3/ were changed.
