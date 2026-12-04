@@ -533,7 +533,7 @@ npm run start:debug
 
 - Added `weapon-btn` to the formal product entry. The button toggles aiming, confirms a selected target, or cancels targeting.
 - The weapon range overlay is computed from the player's planned post-movement position and the authored weapon range. The selected hostile target is highlighted.
-- Target admission in Presentation is limited to operational hostiles in `readForTeam('A')`; Intel ghosts and hidden units cannot be selected.
+- Target admission in Presentation is limited to operational hostiles in `readForTeam('A')` at their currently observed positions; Intel ghosts, hidden units, and hidden future movement endpoints cannot be selected or used for range preview.
 - Confirmation dispatches `LaunchWeapon` through BattleApplication. Runtime remains authoritative for action-slot, movement ordering, projected range and Launch-time range checks.
 - Added source-level product-entry assertions. Not executed here; no CI run was started or awaited. Browser-level acceptance still needs a fixture with an explicitly authored player weapon because the default product scenario does not supply one.
 - Open design: primary-weapon line-of-sight/obstruction, projectile trajectory/guidance, target-loss behavior, ammunition/recovery, and interception.
