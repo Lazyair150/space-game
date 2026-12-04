@@ -276,3 +276,20 @@ T-018 through T-020 are governed by `SPACE-ACTIVE-DEFENSE-INTERCEPTION-ADR.md`. 
 - MO-009: Existing flat objectives remain compatible when no sequence definition is authored.
 
 Current implementation supports only ordered `eliminate-faction` stages. Escort, hold, collect, timed, branching, and failure-condition objectives remain unsupported and must not be silently treated as completed.
+
+
+## 11. Mission Outcome evaluation
+
+- MO-010: Missing outcome policy returns explicit `unsupported`; it must not infer victory from BattleRuntime's winner.
+- MO-011: Success policy supports `all` and `any` objective completion rules.
+- MO-012: Failure policy triggers when any configured failure objective completes.
+- MO-013: Failure takes precedence if success and failure conditions become true in the same projection.
+- MO-014: Unknown objective references and unsupported referenced objectives fail closed.
+- MO-015: A previously terminal success/failure outcome remains terminal if supplied as the prior result.
+- MO-016: Team Read Model derives outcomes from its team-safe objective projection and does not expose hostile unit identifiers.
+- MO-017: Mission outcome is distinct from BattleRuntime's combat winner/result; no implicit coupling is permitted.
+- MO-018: No reward grant, mission transition, persistence write, or V3 command is performed by the outcome evaluator.
+
+Policy contract:
+`{ success: { mode: 'all' | 'any', objectiveIds: string[] }, failure?: { objectiveIds: string[] } }`.
+Failure uses any-match semantics and wins ties against success. Current objective definitions can express player-loss failure by referencing an authored `eliminate-faction` objective with `faction: 'player'`; richer escort/hold/timeout conditions remain unsupported.
