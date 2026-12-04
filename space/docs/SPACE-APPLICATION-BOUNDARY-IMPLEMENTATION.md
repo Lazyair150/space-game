@@ -536,11 +536,12 @@ The first formal entry is an incremental migration seam. Keep the original visua
 ## 21. Team-scoped CombatLog Read Model
 
 - `BattleApplication.readForTeam(team)` now returns both the team-scoped Battle Read Model and a separate immutable `combatLog` projection.
-- The projection is allowlist-based. It includes round lifecycle facts, friendly-origin actions, friendly damage dealt, and sanitized damage received by friendly ships.
-- Incoming damage entries deliberately omit attacker ID, enemy skill ID, hidden target coordinates, and other enemy planning details. Enemy plan/Telegraph internals are never copied into the player CombatLog.
+- The projection is allowlist-based. It includes round lifecycle facts, friendly-origin actions, friendly damage dealt, sanitized damage received, and `enemy.telegraph.spotted` only when the Runtime recorded that the reader's team saw the enemy at lock time.
+- The spotted-Telegraph record carries the locked target/coverage facts only for teams present in the immutable `visibleToTeams` snapshot. The projection never consults current Intel to retroactively reveal a historical event.
+- Incoming damage entries deliberately omit attacker ID and enemy skill ID. Hidden-at-lock Telegraphs remain absent even if the enemy is discovered later; visible-at-lock Telegraphs remain valid historical facts even if the enemy later leaves vision.
 - The formal product HUD renders only `view.combatLog`; it does not call unscoped `BattleApplication.read()` or inspect Runtime trace.
-- Regression tests cover friendly Guard events, hidden enemy Telegraph redaction, and incoming damage without attacker identity.
-- This is a safe initial CombatLog projection, not complete legacy log parity. Enemy-origin narrative events, visible Telegraph callouts, richer effect text, localization, and event grouping remain to be migrated.
+- Regression tests cover friendly Guard/movement, both-team spotted visibility, hidden-then-discovered redaction, and incoming damage without attacker identity.
+- This remains a safe subset, not complete legacy log parity. Enemy movement, weapon launches/impacts, richer effect text, localization, and event grouping still require their own event-time evidence and allowlist projection.
 
 ## 22. Planned movement origin and skill Impact validation
 
