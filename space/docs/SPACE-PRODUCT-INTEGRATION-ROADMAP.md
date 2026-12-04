@@ -450,7 +450,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 ### 2026-12-04 follow-up — CombatLog correctness
 
 - Keep the player-facing log as an allowlist projection; never forward raw Runtime trace objects.
-- Damage received is attributed to the friendly target only; damage dealt is attributed to the friendly source only. Neither projection exposes the opposing ship ID.
+- Damage received is attributed to the friendly target; an opposing source is named only when that source was visible at impact time. Damage dealt is attributed to the friendly source only and never exposes the opposing target ID.
 - Friendly terrain regeneration entries carry the actual per-resource before/delta/after facts, not guessed top-level fields.
 - Regression coverage now includes a real enemy projectile impact and verifies both team perspectives redact the opposing identity.
 - Remaining design boundary: each hostile event type needs its own event-time visibility evidence. Never infer historical visibility from the current Intel snapshot.
@@ -500,4 +500,11 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Team Read Models distinguish fully observed movement, leaving vision, and entering vision. Hidden endpoints are omitted; movement outside both visible endpoints is not narrated.
 - The formal HUD renders each safe form. Enemy AI plans and paths remain excluded.
 - Regression tests cover visible, entering, leaving, and fully hidden movement; they passed in CI run `47358750409`.
+
+### 2026-12-04 — Event-time visibility for hostile launches and impact attribution
+
+- Projectile launches now capture which opposing teams could see the launcher at launch time; only those teams receive a hostile launch narration.
+- Damage facts capture source visibility at impact time. A team sees an attacker identity only if the attacker is visible at that moment; otherwise incoming damage remains anonymous.
+- The projection omits projectile IDs, weapon IDs, raw source IDs, and internal visibility metadata unless a source is explicitly visible in the event-time evidence.
+- Visible/hidden launch and damage attribution tests passed in Space CI run #617 at head `99bbe16f6240c2870b9a8fb41d8e1d32f08efb9e`; Browser smoke passed. Full manual GUI acceptance remains open.
 
