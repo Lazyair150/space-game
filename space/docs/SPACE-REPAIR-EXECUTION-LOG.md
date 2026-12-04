@@ -313,7 +313,7 @@ npm run start:debug
 - Restored the existing 8-skill / 4-slot loadout interaction and Codex display within the formal page. Skill preview and release use Application preview/command APIs; movement uses Application preview/command APIs.
 - Added `tests/product-entry.test.mjs` and included it in `npm test` to guard the formal entry path and prevent imports of legacy gameplay mutation handlers.
 - Deterministic scenario seed is available through `?seed=<integer>`; absent a seed, a session seed is generated and recorded in the Scenario DTO.
-- This is an initial product-entry vertical integration, not a completed migration: original weapon/projectile behavior, full event-log semantics, advanced enemy presentation, pause/session lifecycle, and real V3 World/Ready/Inbox delivery remain incomplete. Runtime weapon is currently null in the Legacy adapter; do not claim weapon combat has migrated.
+- This is an initial product-entry vertical integration, not a completed migration: original weapon/projectile behavior, full event-log semantics, advanced enemy presentation, pause/session lifecycle, and real V3 World/Ready/Inbox delivery remain incomplete. The Legacy adapter preserves explicitly authored weapon definitions and leaves absent weapons null; it never invents defaults. The formal product scenario separately equips an explicit starter railgun as scenario content.
 - No CI result was awaited as a condition for this implementation. Automated checks remain available for later verification; GUI behavior still requires a browser acceptance pass.
 
 
