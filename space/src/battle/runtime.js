@@ -300,10 +300,13 @@ export class BattleRuntime {
       segmentBTU,
       startBTU: this.btu,
     });
-    this._movementPlans.set(route.id, { plan, shipId, blocked });
+    const eventIds = [];
+    this._movementPlans.set(route.id, { plan, shipId, blocked, eventIds });
     for (const [index, segment] of plan.segments.entries()) {
+      const eventId = `${route.id}:segment:${index}`;
+      eventIds.push(eventId);
       this.timeline.schedule(createScheduledEvent({
-        id: `${route.id}:segment:${index}`,
+        id: eventId,
         btu: segment.endBTU,
         phase: 'Movement',
         type: 'movement.segment',
@@ -312,6 +315,16 @@ export class BattleRuntime {
       }));
     }
     return plan.snapshot();
+  }
+
+  cancelMove({ shipId } = {}) {
+    const entry = [...this._movementPlans.entries()].find(([, value]) => value.shipId === shipId);
+    if (!entry) return false;
+    const [planId, value] = entry;
+    for (const eventId of value.eventIds) this.timeline.cancel(eventId);
+    this._movementPlans.delete(planId);
+    this.sim._log('movement.cancelled', { planId, shipId, committedSegments: value.plan.committedSegments });
+    return true;
   }
 
   _resolveMovement(batch) {
