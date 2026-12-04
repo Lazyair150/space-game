@@ -445,3 +445,12 @@ npm run start:debug
 - The formal HUD presents visible source positions rather than internal ship identifiers.
 - Regression coverage includes visible/hidden hostile launches and visible/hidden incoming damage attribution. GitHub Actions Run #617 (47359897404, head 99bbe16f6240c2870b9a8fb41d8e1d32f08efb9e) passed unit/content tests, generated-bundle verification, formal product browser smoke, legacy browser smoke, and BattleApplication prototype smoke.
 - Manual Windows GUI/L6 acceptance, active defense/interception, full weapon/projectile parity, and real V3 Ready/Inbox integration remain open.
+
+
+## 2026-12-04 — Remove local fake V3 pulse behavior
+
+- Runtime 不再在无 V3 port 时通过 `readySkills` 伪造 Tick 资格。
+- 删除 Pulse Accepted 自动排程战术技能的错误耦合；Accepted 只提交 V3 Inbox，Ready 不自动释放技能。
+- 增加原 RequestId 的 Unknown reconciliation 入口，明确区分 Accepted、Rejected、Unknown。
+- 正式 HUD 显示 V3 World 连接状态；当前无合格多 World Host 时明确标记战术离线演练。
+- V3 Web Demo 仍不满足正式 Host 契约，不将其伪装成每船独立 World；`v3/` 目录保持未修改。
