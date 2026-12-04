@@ -53,6 +53,7 @@ function projectUnit(ship, metadata, { player = false } = {}) {
   if (telegraph) {
     unit.intent = {
       skill: { id: telegraph.skillId, name: telegraph.skillName },
+      damage: telegraph.damage,
       coveredTiles: (telegraph.coveredTiles ?? []).map(coordinate),
     };
   }
