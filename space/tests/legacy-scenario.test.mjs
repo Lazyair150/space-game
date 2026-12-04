@@ -56,6 +56,28 @@ test('legacy scenario DTO preserves original board, terrain semantics and unit d
   assert.equal(dto.seed, 42);
 });
 
+test('scenario DTO preserves only explicitly authored weapon data with normalized defaults', () => {
+  const source = fixture();
+  source.player.weapon = { id: 'starter-railgun', damage: 12, range: 6 };
+  const dto = createLegacyScenarioDto(source);
+  assert.deepEqual(dto.units[0].weapon, {
+    id: 'starter-railgun',
+    damage: 12,
+    shieldDamage: 12,
+    range: 6,
+    projectileBTU: 1,
+  });
+  assert.equal(dto.units[1].weapon, null);
+  assert.throws(() => createLegacyScenarioDto({
+    ...fixture(),
+    player: { ...fixture().player, weapon: { id: '', damage: 12, range: 6 } },
+  }), /weapon.id/);
+  assert.throws(() => createLegacyScenarioDto({
+    ...fixture(),
+    player: { ...fixture().player, weapon: { id: 'bad', damage: 0, range: 6 } },
+  }), /weapon 参数无效/);
+});
+
 test('DTO is deeply immutable and does not alias mutable legacy state', () => {
   const source = fixture();
   const dto = createLegacyScenarioDto(source);
