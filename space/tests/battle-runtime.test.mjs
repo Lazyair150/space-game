@@ -309,8 +309,8 @@ test('runtime commits RoundStart, reapplies terrain regeneration and schedules r
     kMax: 0,
   });
 
-  assert.deepEqual(runtime.sim.getShip('A-1').resources, { charge: 4, heat: 2 });
-  assert.deepEqual(runtime.sim.getShip('B-1').resources, { charge: 5, heat: 5 });
+  assert.deepEqual(runtime.sim.getShip('A-1').resources, { charge: 3, heat: 3 });
+  assert.deepEqual(runtime.sim.getShip('B-1').resources, { charge: 4, heat: 4 });
   runtime.step();
   runtime.step();
   runtime.step();
