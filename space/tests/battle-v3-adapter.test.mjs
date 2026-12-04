@@ -59,6 +59,39 @@ test('传输异常进入 unknown，不伪造 accepted', async () => {
   assert.match(request.error, /network down/);
 });
 
+test('未完成/状态未知的 Tick 阻止新 RequestId，避免盲目重复推进 V3', async () => {
+  const transport = fakeTransport(async () => {
+    throw new Error('response lost after request may have committed');
+  });
+  const adapter = createV3Adapter({ battleId: 'b1', transport });
+  const first = await adapter.submit({ requestId: 'tick-1', kind: V3_REQUEST_KIND.BATTLE_TICK });
+  assert.equal(first.state, V3_REQUEST_STATE.UNKNOWN);
+  assertCode(
+    () => adapter.submit({ requestId: 'tick-2', kind: V3_REQUEST_KIND.BATTLE_TICK }),
+    V3_ADAPTER_REASON.unknownRequest,
+  );
+  assert.equal(transport.calls.length, 1);
+  assert.equal((await adapter.submit({
+    requestId: 'tick-1', kind: V3_REQUEST_KIND.BATTLE_TICK,
+  })).state, V3_REQUEST_STATE.UNKNOWN);
+  assert.equal(transport.calls.length, 1);
+});
+
+test('Tick 只有在结果提交到 Inbox 后才允许创建下一请求', async () => {
+  const transport = fakeTransport(async () => ({ status: 'accepted' }));
+  const adapter = createV3Adapter({ battleId: 'b1', transport });
+  await adapter.submit({ requestId: 'tick-1', kind: V3_REQUEST_KIND.BATTLE_TICK });
+  assertCode(
+    () => adapter.submit({ requestId: 'tick-2', kind: V3_REQUEST_KIND.BATTLE_TICK }),
+    V3_ADAPTER_REASON.unknownRequest,
+  );
+  adapter.ingest({ requestId: 'tick-1', resultId: 'result-1', payload: { worldVersion: 2 } });
+  adapter.commitInbox('result-1');
+  const next = await adapter.submit({ requestId: 'tick-2', kind: V3_REQUEST_KIND.BATTLE_TICK });
+  assert.equal(next.state, V3_REQUEST_STATE.ACCEPTED);
+  assert.equal(transport.calls.length, 2);
+});
+
 test('重复 submit 同一 RequestId 不二次调用 transport', async () => {
   const transport = fakeTransport(async () => ({ status: 'accepted' }));
   const adapter = createV3Adapter({ battleId: 'b1', transport });
