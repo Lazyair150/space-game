@@ -327,3 +327,52 @@ test('runtime commits RoundStart, reapplies terrain regeneration and schedules r
   assert.equal(runtime.timeline.currentBTU, 25);
   runtime.pulse.close();
 });
+
+
+test('team read model hides unexplored terrain and keeps expiring last-known enemy ghosts', () => {
+  const runtime = new BattleRuntime({
+    battleId: 'intel-projection',
+    ships: [
+      { id: 'player', team: 'A', hull: 30, shield: 0, position: { x: 0, y: 0 }, vision: 2 },
+      { id: 'enemy', team: 'B', hull: 30, shield: 0, position: { x: 4, y: 0 }, vision: 2 },
+    ],
+    roundLength: 20,
+    pulseTimes: [5, 10, 15],
+    kMax: 0,
+    grid: undefined,
+  });
+  let view = runtime.snapshotForTeam('A');
+  assert.equal(view.ships.some((ship) => ship.id === 'enemy'), false);
+  assert.equal(view.board.cells[0][4].kind, 'unknown');
+  assert.equal(view.intel.visibleCells[0][0], true);
+  assert.equal(view.intel.visibleCells[0][4], false);
+
+  runtime.scheduleMove({
+    shipId: 'enemy',
+    waypoints: [{ x: 4, y: 0 }, { x: 3, y: 0 }, { x: 2, y: 0 }],
+    segmentBTU: 1,
+  });
+  while (runtime.hasPendingMovement()) runtime.step();
+  view = runtime.snapshotForTeam('A');
+  assert.equal(view.ships.some((ship) => ship.id === 'enemy'), true);
+
+  runtime.scheduleMove({
+    shipId: 'enemy',
+    waypoints: [{ x: 2, y: 0 }, { x: 3, y: 0 }, { x: 4, y: 0 }],
+    segmentBTU: 1,
+  });
+  while (runtime.hasPendingMovement()) runtime.step();
+  view = runtime.snapshotForTeam('A');
+  assert.equal(view.ships.some((ship) => ship.id === 'enemy'), false);
+  assert.deepEqual(view.intel.ghosts[0].position, { x: 2, y: 0 });
+  assert.equal(view.intel.ghosts[0].ghostTurns, 3);
+
+  runtime.step();
+  runtime.step();
+  runtime.step();
+  const roundStart = runtime.step();
+  assert.equal(roundStart.phase, 'RoundStart');
+  view = runtime.snapshotForTeam('A');
+  assert.equal(view.intel.ghosts[0].ghostTurns, 2);
+  runtime.close?.();
+});
