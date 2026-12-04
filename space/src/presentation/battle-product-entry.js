@@ -483,7 +483,11 @@ function showResult(result) {
   nodes.victoryDesc.textContent = result.winner === 'A'
     ? '敌方威胁已清除，曙光号继续深入。'
     : '战斗失败。可以重新构筑后再次进入任务。';
-  nodes.victoryStats.textContent = `最终 BTU：${currentView().battle.btu} · Revision：${currentView().revision}`;
+  const view = currentView();
+  const rewardPreview = view.missionRewards?.state === 'ready'
+    ? `奖励待结算：${view.missionRewards.claims.map((claim) => claim.targetId).join('、')}` : '';
+  nodes.victoryDesc.textContent = [nodes.victoryDesc.textContent, rewardPreview].filter(Boolean).join(' · ');
+  nodes.victoryStats.textContent = `最终 BTU：${view.battle.btu} · Revision：${view.revision}`;
   nodes.victory.classList.remove('hidden');
 }
 function commitAndResolve() {
