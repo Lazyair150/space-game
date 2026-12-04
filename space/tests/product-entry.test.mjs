@@ -141,3 +141,11 @@ test('formal HUD displays authored mission outcome without conflating battle ter
   assert.match(entry, /view\.missionOutcome\?\.state === 'failure' \? '任务失败'/);
   assert.match(entry, /battle\.result\?\.over \? '战斗结束'/);
 });
+
+
+test('formal product scenario authors independent success and player-loss failure conditions', () => {
+  assert.match(entry, /id: 'protect-player'/);
+  assert.match(entry, /faction: 'player'/);
+  assert.match(entry, /success: Object\.freeze\(\{ mode: 'all', objectiveIds: Object\.freeze\(\['clear-hostiles'\]\) \}\)/);
+  assert.match(entry, /failure: Object\.freeze\(\{ objectiveIds: Object\.freeze\(\['protect-player'\]\) \}\)/);
+});
