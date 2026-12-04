@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BattleRuntime, createV3AdapterPort } from '../src/battle/runtime.js';
+import { createTerrainBoard } from '../src/battle/terrain-domain.js';
 import { createShipBlueprint, createComponentDefinition, assembleShip } from '../src/battle/ship-assembly.js';
 
 const skill = { id: 'overload', name: '过载', damage: 10, shieldDamage: 2, range: 5 };
@@ -164,4 +165,52 @@ test('a multi-segment route commits one segment per segment BTU', () => {
   assert.deepEqual(runtime.sim.getShip('A-1').position, { x: 0, y: 1 });
   runtime.step();
   assert.deepEqual(runtime.sim.getShip('A-1').position, { x: 0, y: 2 });
+});
+
+
+test('same-BTU contested destinations block every mover using one occupancy snapshot', () => {
+  const runtime = new BattleRuntime({
+    battleId: 'contested',
+    ships: [
+      { id: 'A-1', team: 'A', position: { x: 0, y: 0 } },
+      { id: 'B-1', team: 'B', position: { x: 2, y: 0 } },
+    ],
+    pulseTimes: [10],
+    grid: undefined,
+  });
+  runtime.scheduleMove({ shipId: 'A-1', waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }], segmentBTU: 1 });
+  runtime.scheduleMove({ shipId: 'B-1', waypoints: [{ x: 2, y: 0 }, { x: 1, y: 0 }], segmentBTU: 1 });
+  runtime.step();
+  assert.deepEqual(runtime.sim.getShip('A-1').position, { x: 0, y: 0 });
+  assert.deepEqual(runtime.sim.getShip('B-1').position, { x: 2, y: 0 });
+  assert.equal(runtime.snapshot().movement.length, 0);
+});
+
+test('runtime uses TerrainBoard for movement and rejects ships spawned in blocked cells', () => {
+  const terrainBoard = createTerrainBoard({
+    id: 'map',
+    cells: [[{ kind: 'deck' }, { kind: 'crate' }, { kind: 'deck' }]],
+  });
+  const runtime = new BattleRuntime({
+    battleId: 'terrain-runtime',
+    ships: [
+      { id: 'A-1', team: 'A', position: { x: 0, y: 0 } },
+      { id: 'B-1', team: 'B', position: { x: 2, y: 0 } },
+    ],
+    terrainBoard,
+    pulseTimes: [10],
+  });
+  assert.throws(() => runtime.scheduleMove({
+    shipId: 'A-1',
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }],
+    segmentBTU: 1,
+  }), /阻挡格/);
+  assert.throws(() => new BattleRuntime({
+    battleId: 'bad-spawn',
+    ships: [
+      { id: 'A-1', team: 'A', position: { x: 1, y: 0 } },
+      { id: 'B-1', team: 'B', position: { x: 2, y: 0 } },
+    ],
+    terrainBoard,
+  }), /初始位置无效/);
 });
