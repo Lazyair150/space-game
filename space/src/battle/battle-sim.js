@@ -261,6 +261,12 @@ export class BattleSim {
           cancelledTelegraphs.push({ enemyId: plan.enemyId, targetId: plan.targetId, skillId: plan.skillId, reason: 'source-destroyed' });
           continue;
         }
+        if (plan.lockedOriginPosition
+          && (source.position.x !== plan.lockedOriginPosition.x
+            || source.position.y !== plan.lockedOriginPosition.y)) {
+          cancelledTelegraphs.push({ enemyId: plan.enemyId, targetId: plan.targetId, skillId: plan.skillId, reason: 'source-displaced' });
+          continue;
+        }
         const available = source.resources?.[plan.element] ?? 0;
         if (available < plan.cost) {
           cancelledTelegraphs.push({ enemyId: plan.enemyId, targetId: plan.targetId, skillId: plan.skillId, reason: 'resource-unavailable' });
