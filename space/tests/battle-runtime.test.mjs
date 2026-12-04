@@ -8,7 +8,14 @@ import { MAX_RESOURCE } from '../src/config.js';
 const skill = { id: 'overload', name: '过载', damage: 10, shieldDamage: 2, range: 5 };
 
 function makeRuntime({ withReady = true } = {}) {
-  const runtime = new BattleRuntime({
+  const port = withReady ? {
+    isEligible: (shipId) => shipId === 'A-1',
+    submit: (request) => ({
+      status: 'accepted',
+      payload: { skillId: 'overload', targetId: 'B-1', requestId: request.requestId },
+    }),
+  } : null;
+  return new BattleRuntime({
     battleId: 'r1',
     ships: [
       { id: 'A-1', team: 'A', hull: 30, shield: 5, position: { x: 0, y: 0 } },
@@ -18,9 +25,8 @@ function makeRuntime({ withReady = true } = {}) {
     pulseTimes: [1],
     kMax: 1,
     skills: [skill],
+    port,
   });
-  if (withReady) runtime.sim.markSkillReady('A-1', skill);
-  return runtime;
 }
 
 test('pulse accepted consumes K and schedules a skill on the same timeline', () => {
@@ -100,11 +106,6 @@ test('assembled ships derive hull, shield, energy and weapon from capabilities',
 
 test('a connected port participates in the pulse decision before K is consumed', () => {
   const runtime = makeRuntime({ withReady: true });
-  runtime.port = {
-    submit(request) {
-      return { status: 'accepted', payload: { skillId: 'overload', targetId: 'B-1', requestId: request.requestId } };
-    },
-  };
   runtime.step();
   assert.equal(runtime.pulse.kRemaining('A-1'), 0);
   assert.equal(runtime.actions.size, 1);
