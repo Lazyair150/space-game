@@ -743,3 +743,32 @@ test('Unknown V3 Tick is reconciled with the original RequestId and committed to
   runtime.step();
   runtime.pulse.close();
 });
+
+
+test('mecha can plan movement and melee from its projected destination in one round', () => {
+  const runtime = new BattleRuntime({
+    battleId: 'mecha-move-melee',
+    ships: [
+      { id: 'player', team: 'A', mode: 'mecha', hull: 30, shield: 0, stability: 3,
+        position: { x: 0, y: 0 }, movement: 3 },
+      { id: 'enemy', team: 'B', hull: 50, shield: 0, position: { x: 3, y: 0 }, movement: 2 },
+    ],
+    roundLength: 20, pulseTimes: [1], kMax: 0,
+  });
+  runtime.scheduleMove({
+    shipId: 'player',
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }],
+    segmentBTU: 1,
+  });
+  const melee = runtime.scheduleMeleeAttack({ playerId: 'player' });
+  assert.equal(melee.targetId, 'enemy');
+  assert.equal(melee.scheduledBTU, 2);
+  runtime.step(); // Pulse
+  runtime.step(); // Movement segment 1
+  runtime.step(); // Movement segment 2
+  runtime.step(); // Melee Impact
+  assert.deepEqual(runtime.sim.getShip('player').position, { x: 2, y: 0 });
+  assert.ok(runtime.sim.getShip('enemy').hull < 50);
+  assert.equal(runtime.trace.some((entry) => entry.kind === 'legacy.player-melee.hit'), true);
+  runtime.pulse.close();
+});
