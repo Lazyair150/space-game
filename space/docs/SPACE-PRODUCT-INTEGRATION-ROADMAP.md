@@ -723,4 +723,9 @@ Mission Objective projection has an initial low-coupling vertical slice implemen
 - Runtime, Legacy Scenario DTO/adapter, and BattleApplication transport and project authored reward definitions without exposing raw definitions in the team Battle snapshot.
 - Formal victory UI labels projected claims as “奖励待结算”; it does not claim to have granted inventory.
 - No inventory, profile, persistence, or V3 side effect is implemented. This slice defines a safe settlement boundary only.
-- Pure reward reducer, DTO, Application, and Presentation tests passed Space CI Run #47379700020 on commit `2f7be59b`. A later adapter-propagation regression initially exposed a fixture missing the authored mission identity; the fixture was corrected in commit `08922ca6`, whose CI Run #47379822030 was still in progress at the latest check.
+- Pure reward reducer, DTO, adapter, Application, and Presentation tests, stable mission identity, and owner-team scoping passed Space CI Run #47380139384 on commit `14144078`. The run includes the non-default Team B owner regression; the reward claim projection is withheld from the opposing team.
+
+
+### Mission Reward verification update
+
+Space CI Run #47380139384 completed successfully on commit `141440784cbc4faa4e18b57424f8f3ea79f8cebd`. This validates the reward manifest tests, authored mission identity transport, owner-team-only outcome/claim projection, and the non-default Team B owner integration case. Inventory granting and persistent exactly-once claim storage remain intentionally unimplemented.
