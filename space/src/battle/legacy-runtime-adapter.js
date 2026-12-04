@@ -67,6 +67,7 @@ export function createLegacyRuntimeOptions(scenario, {
       scenarioId: scenario.scenarioId,
       seed: scenario.seed,
       provenance: structuredClone(scenario.provenance ?? null),
+      stats: structuredClone(scenario.stats ?? {}),
     },
   };
 }
