@@ -80,3 +80,24 @@ test('terminal barrier finishes after same-BTU closure and never processes later
     type: 'round.start', stableKey: 'round-start:after', payload: {},
   }), { code: 'BATTLE_CLOSED' });
 });
+
+
+test('weapon launch rechecks line of sight and cancels if terrain becomes obstructed', () => {
+  let blocked = false;
+  const battle = new BattleSim({
+    battleId: 'weapon-los-recheck',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    lineOfSightAt: () => !blocked,
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'w', damage: 12, shieldDamage: 0, range: 5, projectileBTU: 1 }) },
+      { id: 'B', team: 'B', position: { x: 2, y: 0 }, hull: 40, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
+  blocked = true;
+  assert.equal(battle.step().phase, 'Launch');
+  assert.equal(battle.projectiles.size, 0);
+  assert.equal(battle.trace.some((event) => event.kind === 'weapon.obstructed'), true);
+  assert.equal(battle.trace.some((event) => event.kind === 'projectile.launched'), false);
+});
