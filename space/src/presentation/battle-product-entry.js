@@ -5,6 +5,7 @@ import { createLegacyBattleApplication } from '../battle-application.js';
 import { PLAYER_SKILLS, DEFAULT_LOADOUT, normalizeLoadout, costLabel } from '../skills.js';
 import { CODEX, CODEX_CATEGORIES, MISSION } from '../codex.js';
 import { renderBattleCanvas } from './battle-canvas.js';
+import { TERRAIN_META, getResourceRegen } from '../terrain.js';
 
 const RUNTIME_CONFIG = Object.freeze({ roundLength: 20, pulseTimes: [5, 10, 15], kMax: 2 });
 const TILE_SIZE = 32;
@@ -12,7 +13,8 @@ const $ = (selector) => document.querySelector(selector);
 const canvas = $('#game');
 const context = canvas.getContext('2d');
 const nodes = {
-  turn: $('#turn-num'), phase: $('#phase-text'), objective: $('#objective-text'),
+  turn: $('#turn-num'), phase: $('#phase-text'), objective: $('#objective-text'), missionProgress: $('#mission-progress'),
+  legend: $('#legend'), tileScan: $('#tile-scan'),
   playerName: $('#player-name'), playerMode: $('#player-mode'), playerHp: $('#player-hp-text'),
   playerHpFill: $('#player-hp-fill'), charge: $('#player-charge-pips'), heat: $('#player-heat-pips'),
   stability: $('#player-stab'), terrain: $('#player-terrain'), enemies: $('#enemy-list'),
@@ -82,6 +84,53 @@ function renderPips(parent, value, kind, maximum = 5) {
     pip.className = `pip ${kind}${index < (value ?? 0) ? ' on' : ''}`;
     parent.appendChild(pip);
   }
+}
+function renderLegend() {
+  const rows = [
+    ['deck', '甲板'], ['grate', '格栅'], ['coolant', '冷却液'],
+    ['scorched', '熔痕'], ['crate', '货箱'], ['wall', '舱壁'],
+  ];
+  nodes.legend.replaceChildren();
+  for (const [kind, label] of rows) {
+    const meta = TERRAIN_META[kind];
+    const item = document.createElement('li');
+    const swatch = document.createElement('span');
+    swatch.className = 'swatch';
+    swatch.style.background = meta.fill;
+    swatch.style.borderColor = meta.line;
+    const name = document.createElement('b');
+    name.textContent = label;
+    const note = document.createElement('span');
+    note.className = 'regen';
+    note.textContent = kind === 'crate' || kind === 'wall'
+      ? '阻挡移动 / 视线'
+      : `⚡ ${getResourceRegen(kind, 'charge') >= 0 ? '+' : ''}${getResourceRegen(kind, 'charge')} · 🔥 ${getResourceRegen(kind, 'heat') >= 0 ? '+' : ''}${getResourceRegen(kind, 'heat')}`;
+    item.append(swatch, name, note);
+    nodes.legend.appendChild(item);
+  }
+}
+function scanTileAt(clientX, clientY) {
+  if (!app) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.floor((clientX - rect.left) / rect.width * canvas.width / TILE_SIZE);
+  const y = Math.floor((clientY - rect.top) / rect.height * canvas.height / TILE_SIZE);
+  const battle = currentView().battle;
+  if (x < 0 || y < 0 || x >= battle.board.width || y >= battle.board.height) return;
+  const visible = battle.intel?.visibleCells?.[y]?.[x] === true;
+  const explored = battle.intel?.exploredCells?.[y]?.[x] === true;
+  if (!visible && !explored) {
+    nodes.tileScan.textContent = '地砖扫描：未知区域';
+    return;
+  }
+  const cell = battle.board.cells[y][x];
+  const meta = TERRAIN_META[cell.kind];
+  if (!meta) {
+    nodes.tileScan.textContent = '地砖扫描：未知地形';
+    return;
+  }
+  const charge = getResourceRegen(cell.kind, 'charge');
+  const heat = getResourceRegen(cell.kind, 'heat');
+  nodes.tileScan.textContent = `${meta.name} · ⚡${charge >= 0 ? '+' : ''}${charge} / 🔥${heat >= 0 ? '+' : ''}${heat} · ${meta.desc}`;
 }
 function renderPlayer(player) {
   if (!player) return;
@@ -197,10 +246,13 @@ function render() {
   nodes.objective.textContent = objective
     ? `${objective.title} · ${objective.progress}/${objective.requiredCount}`
     : MISSION.title;
+  if (nodes.missionProgress) nodes.missionProgress.textContent = objective
+    ? `${objective.progress} / ${objective.requiredCount}` : '—';
   renderPlayer(player);
   renderEnemies(battle);
   renderSkills(player);
   renderLog();
+  renderLegend();
   renderBattleCanvas(context, view, {
     tileSize: TILE_SIZE, previewPath: previewPath ?? [],
     previewSkillTiles: previewSkill?.coveredTiles ?? [], selectedShipId: playerId,
@@ -243,6 +295,8 @@ function commitAndResolve() {
   render();
 }
 
+canvas.addEventListener('mousemove', (event) => scanTileAt(event.clientX, event.clientY));
+canvas.addEventListener('mouseleave', () => { nodes.tileScan.textContent = '地砖扫描：把鼠标移到地砖上'; });
 canvas.addEventListener('click', (event) => {
   if (!app || ended) return;
   const rect = canvas.getBoundingClientRect();
