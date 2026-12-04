@@ -158,3 +158,17 @@ GitHub Actions：
 3. 设计多单位位置占用与同刻移动仲裁；Runtime 当前移动 API 的单船路径不能直接代表原版单位移动。
 4. 设计 Application 的 PreviewMove/PlanMove/CancelMove 命令，ExpectedRevision 与移动计划状态需要明确。
 5. 再迁移玩家与敌方移动为同一位置权威；旧 AI 在该切片切换前不得继续与 Runtime 双写。
+
+
+## 9. APP-02：Terrain Domain 第一批实现
+
+新增 `src/battle/terrain-domain.js` 与 `tests/terrain-domain.test.mjs`，并扩展 `legacy-scenario.js`：
+
+- 以原版 `src/terrain.js` 为语义来源，明确六种地形：deck、grate、coolant、scorched、crate、wall。
+- 保留移动阻挡、视线阻挡、每回合 charge/heat 效果，以及 coolant 导电、scorched 与火焰技能、crate 光束阻挡/击退碰撞附加伤害等已在原版内容定义中声明的效果标签。
+- 未知地形类型显式拒绝，不再静默映射成 deck。
+- 新 TerrainBoard 提供只读格子查询、边界查询、移动/视线阻挡查询；定义与格子均深层冻结。
+- charge/heat 仍是 Space 原版资源语义；本实现不创建 V3 Liquid 映射。
+- 新测试纳入 `npm test`，覆盖六种地形、资源效果、阻挡、未知类型、矩形约束和不可变性。
+
+边界：TerrainBoard 当前尚未替换 BattleRuntime 的 Movement Grid，也未执行地表回复、导电链、熔痕创建或动态破坏。此批是 Domain 语义建模，不代表原版地图已在正式 Runtime 中可玩。下一步必须让 Movement 使用 TerrainBoard 的阻挡查询，并建立统一 Board Occupancy/多单位移动仲裁，再迁移旧 AI 的位置写入。
