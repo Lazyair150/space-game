@@ -6,8 +6,8 @@
   "description": "SPACE TACTICS：曙光号 —— 回合制舱内战术，电荷 / 热量 / 地砖 / 视野",
   "scripts": {
     "build": "node build.mjs",
-    "dev": "node build.mjs && node server.mjs",
-    "start": "node build.mjs && node server.mjs",
+    "dev": "node run.mjs",
+    "start": "node run.mjs",
     "test": "node tests/selftest.mjs && node tests/battle-time.test.mjs && node tests/battle-pulse.test.mjs && node tests/battle-action.test.mjs && node tests/battle-resources.test.mjs && node tests/battle-movement.test.mjs && node tests/battle-v3-adapter.test.mjs && node tests/battle-ship-assembly.test.mjs && node tests/battle-v3-mapping.test.mjs && node tests/battle-combat.test.mjs && node tests/battle-sim-runtime.test.mjs && node tests/battle-runtime.test.mjs",
     "test:battle": "node tests/battle-time.test.mjs && node tests/battle-pulse.test.mjs && node tests/battle-action.test.mjs && node tests/battle-resources.test.mjs && node tests/battle-movement.test.mjs && node tests/battle-v3-adapter.test.mjs && node tests/battle-ship-assembly.test.mjs && node tests/battle-v3-mapping.test.mjs && node tests/battle-combat.test.mjs && node tests/battle-sim-runtime.test.mjs && node tests/battle-runtime.test.mjs",
     "smoke": "node tests/smoke.mjs",
@@ -16,6 +16,7 @@
     "check": "npm test && npm run arch && npm run content && npm run build:check && npm run smoke && npm run smoke:battle",
     "test:v3": "node tests/v3-adapter.integration.test.mjs",
     "build:check": "node build.mjs --check",
-    "smoke:battle": "node tests/battle-smoke.mjs"
+    "smoke:battle": "node tests/battle-smoke.mjs",
+    "start:debug": "node run.mjs --debug"
   }
 }
