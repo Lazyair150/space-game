@@ -25,6 +25,7 @@ test('legacy adapter creates Space entities and terrain without inventing weapon
   const options = createLegacyRuntimeOptions(scenario(), {
     roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
   });
+  assert.deepEqual(options.ships.find((ship) => ship.id === 'player').resources, { charge: 4, heat: 2 });
   const runtime = new BattleRuntime(options);
   const view = runtime.snapshot();
   const player = view.ships.find((ship) => ship.id === 'player');
@@ -196,6 +197,7 @@ test('locked enemy Telegraph hits the original tile when the player does not mov
   const app = createLegacyBattleApplication(scenarioDto, {
     roundLength: 20, pulseTimes: [10, 15], kMax: 1,
   });
+  const enemyChargeBefore = app.read().battle.ships.find((ship) => ship.id === 'enemy').resources.charge;
   app.dispatch({ type: 'LockEnemyTelegraphs', commandId: 'hit-lock', playerId: 'player' });
   const scheduled = app.dispatch({ type: 'ResolveEnemyTelegraphs', commandId: 'hit-resolve' });
   assert.equal(scheduled.data.scheduled.length, 1);
@@ -204,7 +206,7 @@ test('locked enemy Telegraph hits the original tile when the player does not mov
   assert.equal(view.battle.ships.find((ship) => ship.id === 'player').hull, 90);
   const hit = view.events.find((event) => event.kind === 'enemy.telegraph.hit');
   assert.equal(hit.resourceAfter, 0);
-  assert.equal(view.battle.ships.find((ship) => ship.id === 'enemy').resources.charge, 0);
+  assert.equal(view.battle.ships.find((ship) => ship.id === 'enemy').resources.charge, enemyChargeBefore - 1);
   app.close();
 });
 
@@ -228,6 +230,7 @@ test('player skill preview is available through Application without consuming re
     roundLength: 20, pulseTimes: [10, 15], kMax: 1,
   });
   const before = app.read();
+  const initialCharge = before.battle.ships.find((ship) => ship.id === 'player').resources.charge;
   const preview = app.previewPlayerSkill({
     playerId: 'player', skillId: 'arc', targetCell: { x: 2, y: 0 },
   });
@@ -235,7 +238,7 @@ test('player skill preview is available through Application without consuming re
   assert.equal(preview.plan.targetEffects[0].damage, 36);
   const after = app.read();
   assert.equal(after.revision, before.revision);
-  assert.equal(after.battle.ships.find((ship) => ship.id === 'player').resources.charge, 2);
+  assert.equal(after.battle.ships.find((ship) => ship.id === 'player').resources.charge, initialCharge);
   app.close();
 });
 
