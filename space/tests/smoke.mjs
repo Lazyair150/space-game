@@ -156,7 +156,7 @@ try {
   if (!EDGE) throw new Error('未找到 Edge/Chrome，请设置 EDGE_PATH。');
   await mkdir(OUT, { recursive: true });
   edge = spawn(EDGE, [
-    '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${userDataDir}`,
+    '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', `--remote-debugging-port=${PORT}`, `--user-data-dir=${userDataDir}`,
     '--window-size=1440,900', '--hide-scrollbars', '--no-first-run', APP
   ], { stdio: 'ignore' });
 
