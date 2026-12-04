@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { BattleRuntime, createV3AdapterPort } from '../src/battle/runtime.js';
 import { createTerrainBoard } from '../src/battle/terrain-domain.js';
 import { createShipBlueprint, createComponentDefinition, assembleShip } from '../src/battle/ship-assembly.js';
+import { MAX_RESOURCE } from '../src/config.js';
 
 const skill = { id: 'overload', name: '过载', damage: 10, shieldDamage: 2, range: 5 };
 
@@ -450,5 +451,35 @@ test('objective progress is derived from authoritative ship destruction state', 
   assert.equal(objective.progress, 1);
   assert.equal(objective.remaining, 0);
   assert.equal(objective.state, 'completed');
+  runtime.pulse.close();
+});
+
+
+test('legacy player overheat damages hull after terrain regeneration at RoundStart', () => {
+  const terrainBoard = createTerrainBoard({
+    id: 'overheat-deck',
+    cells: [[{ kind: 'deck' }, { kind: 'deck' }]],
+  });
+  const runtime = new BattleRuntime({
+    battleId: 'overheat-round-start',
+    ships: [
+      { id: 'player', team: 'A', legacyKind: 'player', hull: 30, shield: 0,
+        position: { x: 0, y: 0 }, resources: { charge: 2, heat: MAX_RESOURCE - 1 } },
+      { id: 'enemy', team: 'B', hull: 30, shield: 0, position: { x: 1, y: 0 } },
+    ],
+    terrainBoard,
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 0,
+  });
+  assert.equal(runtime.sim.getShip('player').hull, 30);
+  runtime.step();
+  runtime.step();
+  runtime.step();
+  const boundary = runtime.step();
+  assert.equal(boundary.phase, 'RoundStart');
+  const player = runtime.sim.getShip('player');
+  assert.equal(player.resources.heat, MAX_RESOURCE);
+  assert.equal(player.hull, 24);
+  assert.equal(runtime.snapshot().stats.overheat, 1);
+  assert.equal(runtime.trace.some((entry) => entry.kind === 'legacy.overheat'), true);
   runtime.pulse.close();
 });
