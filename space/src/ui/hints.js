@@ -60,6 +60,15 @@ export function updateAimHint() {
     setHint(`${skill.name}：把鼠标移到要打的方向 · Esc 取消`);
     return;
   }
+  if (state.applicationSkillPreview) {
+    const effects = state.applicationSkillPreview.targetEffects ?? [];
+    const damage = effects.reduce((total, effect) => total + (effect.damage ?? 0), 0);
+    const detail = effects.length
+      ? `可命中 ${effects.length} 个可见目标 · 预计造成 ${damage} 点伤害`
+      : `空放（消耗 ${costLabel(skill)}）`;
+    setHint(`${skill.name}：${detail} · 左键施放 · Esc 取消`);
+    return;
+  }
   const targets = previewTargets(p, skill, state.coveredTiles);
   if (!targets.length) {
     setHint(`${skill.name}：空放（消耗 ${costLabel(skill)}）· 左键施放 · Esc 取消`);
