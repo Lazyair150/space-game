@@ -4,6 +4,7 @@ import { BattleRuntime } from './battle/runtime.js';
 const COMMAND = Object.freeze({
   MOVE_SHIP: 'MoveShip',
   CANCEL_MOVE: 'CancelMove',
+  PLAN_ENEMY_MOVES: 'PlanEnemyMoves',
   LAUNCH_WEAPON: 'LaunchWeapon',
   ADVANCE: 'AdvanceBattle',
 });
@@ -87,6 +88,14 @@ export class BattleApplication {
             segmentBTU: command.segmentBTU,
           });
           result = accepted({ plan });
+          break;
+        }
+        case COMMAND.PLAN_ENEMY_MOVES: {
+          const plans = this.#runtime.planEnemyMoves({
+            playerId: command.playerId,
+            segmentBTU: command.segmentBTU,
+          });
+          result = accepted({ plans });
           break;
         }
         case COMMAND.CANCEL_MOVE: {
