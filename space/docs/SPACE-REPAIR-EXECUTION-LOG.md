@@ -497,3 +497,9 @@ npm run start:debug
 - The test asserts one Tick per World, both K budgets consumed exactly once, and no Pending/Unknown barrier remains after both commits.
 - This verifies the Space-side multi-World vertical slice against a contract fake; it does not verify a real V3 Host implementation.
 
+## 2026-12-04 — Immutable ship-to-World binding
+
+- V3 World Pulse Port now pins each ship to the first valid World ID observed during its Battle session.
+- A later resolver change for that ship is rejected with `WORLD_BINDING_CHANGED` before any V3 transport call, preventing an in-flight Battle from silently switching authoritative Worlds.
+- Regression coverage confirms the mapping is stable across eligibility and Tick resolution.
+
