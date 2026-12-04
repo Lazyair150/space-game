@@ -28,7 +28,7 @@
 - `space/server.mjs` 新增 `GET /health`，返回应用标识与健康状态。
 - `space/package.json` 的 `start`、`dev` 共用启动器，新增 `start:debug`。
 - 新增 `space/tests/server.test.mjs`：验证健康端点、根路径正式入口和调试入口。
-- `npm test` 纳入服务器入口测试。
+- `npm test` 纳入服务器入口测试。首次 CI 运行确实捕获到健康端点实现缺失（测试失败），已修复 `server.mjs` 路由插入；必须以修复后的最新 CI 结果为准。
 
 启动用法：
 
@@ -91,7 +91,7 @@ npm run start:debug
 |---|---|
 | ASCII BAT 启动入口已提交 | 已提交，待 Windows 实机验证 |
 | 自动端口选择/复用 | 已提交，待自动化验证 |
-| 服务健康端点 | 已提交，待 CI |
+| 服务健康端点 | 已提交；首次 CI 暴露 handler 未实际插入，已修正实现并等待最新 CI 复验 |
 | 正式入口默认 index.html | 已提交，待 GUI 验证 |
 | Debug 参数入口 | 已提交，待 GUI 验证 |
 | Edge Profile 清理 | 已提交，待仓库复核 |
