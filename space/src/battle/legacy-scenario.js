@@ -38,6 +38,29 @@ function coordinate(unit, label) {
   return Object.freeze({ x: unit.c, y: unit.r });
 }
 
+function weaponDto(weapon, unitId) {
+  if (weapon == null) return null;
+  if (!weapon || typeof weapon !== 'object' || Array.isArray(weapon)) {
+    throw new TypeError(`单位 ${unitId} 的 weapon 必须是对象。`);
+  }
+  if (typeof weapon.id !== 'string' || weapon.id.trim() === '') {
+    throw new TypeError(`单位 ${unitId} 的 weapon.id 必须是非空字符串。`);
+  }
+  if (!Number.isFinite(weapon.damage) || weapon.damage < 1
+    || !Number.isFinite(weapon.shieldDamage ?? weapon.damage) || (weapon.shieldDamage ?? weapon.damage) < 0
+    || !Number.isFinite(weapon.range) || weapon.range < 0
+    || !Number.isFinite(weapon.projectileBTU ?? 1) || (weapon.projectileBTU ?? 1) < 0) {
+    throw new TypeError(`单位 ${unitId} 的 weapon 参数无效。`);
+  }
+  return {
+    id: weapon.id,
+    damage: weapon.damage,
+    shieldDamage: weapon.shieldDamage ?? weapon.damage,
+    range: weapon.range,
+    projectileBTU: weapon.projectileBTU ?? 1,
+  };
+}
+
 function unitDto(unit, faction, fallbackId) {
   if (!unit || typeof unit !== 'object') throw new TypeError('单位数据不能为空。');
   const id = unit.id ?? fallbackId;
@@ -58,6 +81,7 @@ function unitDto(unit, faction, fallbackId) {
     },
     movement: Number.isFinite(unit.mov) ? unit.mov : null,
     vision: Number.isFinite(unit.vision) ? unit.vision : null,
+    weapon: weaponDto(unit.weapon, id),
     alive: unit.alive !== false,
     stunned: unit.stunned === true,
     form: unit.mode ?? null,
