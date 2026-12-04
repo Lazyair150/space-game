@@ -76,7 +76,7 @@ export function planLegacyEnemyMovement({ enemy, player, grid, otherUnits = [] }
   }
 
   if (!goal || !position(goal) || !grid.isInside(goal)) {
-    return Object.freeze({ intent, path: Object.freeze([]), tacticalState: Object.freeze(nextState) });
+    return Object.freeze({ intent, path: Object.freeze([]), tacticalState: freeze(nextState) });
   }
 
   if (chebyshev(enemy.position, goal) === 0) {
@@ -88,7 +88,7 @@ export function planLegacyEnemyMovement({ enemy, player, grid, otherUnits = [] }
       const index = Number.isInteger(nextState.patrolIndex) ? nextState.patrolIndex : 0;
       nextState.patrolIndex = (index + 1) % nextState.patrol.length;
     }
-    return Object.freeze({ intent: 'scan', path: Object.freeze([]), tacticalState: Object.freeze(nextState) });
+    return Object.freeze({ intent: 'scan', path: Object.freeze([]), tacticalState: freeze(nextState) });
   }
 
   const occupiedUnits = otherUnits.filter((unit) => unit.id !== enemy.id
@@ -104,6 +104,6 @@ export function planLegacyEnemyMovement({ enemy, player, grid, otherUnits = [] }
   return Object.freeze({
     intent,
     path: Object.freeze(path.map((point) => Object.freeze({ ...point }))),
-    tacticalState: Object.freeze(nextState),
+    tacticalState: freeze(nextState),
   });
 }
