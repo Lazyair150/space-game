@@ -86,6 +86,28 @@ export function renderBattleCanvas(ctx, readModel, {
     ctx.stroke();
   }
 
+  for (const projectile of battle.projectiles ?? []) {
+    if (!projectile.position) continue;
+    const x = (projectile.position.x + 0.5) * tileSize;
+    const y = (projectile.position.y + 0.5) * tileSize;
+    const color = projectile.incoming ? '#fb7185' : '#67e8f9';
+    if (projectile.originPosition) {
+      ctx.beginPath();
+      ctx.strokeStyle = projectile.incoming ? 'rgba(251, 113, 133, 0.55)' : 'rgba(103, 232, 249, 0.55)';
+      ctx.lineWidth = Math.max(1.5, tileSize * 0.045);
+      ctx.moveTo((projectile.originPosition.x + 0.5) * tileSize, (projectile.originPosition.y + 0.5) * tileSize);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.fillStyle = color;
+    ctx.arc(x, y, tileSize * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
   for (const ship of battle.ships ?? []) {
     const tiles = ship.tacticalState?.telegraph?.coveredTiles ?? [];
     for (const tile of tiles) {
