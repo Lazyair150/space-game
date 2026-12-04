@@ -187,6 +187,7 @@ export class BattleRuntime {
         requestTick: (request) => (this.port ? this.port.submit(request, this) : this._requestTick(request)),
       },
     );
+    this._applyRoundStartResources();
     this._schedulePulses(0);
   }
 
@@ -666,6 +667,11 @@ export class BattleRuntime {
   }
 
   step() {
+    if (this.pulse.unknownRequestIds.length > 0 || this.pulse.pendingRequestIds.length > 0) {
+      const error = new Error('V3 Tick 请求尚未对账/提交 Inbox，战斗逻辑时间保持屏障。');
+      error.code = 'PULSE_BARRIER';
+      throw error;
+    }
     const batch = this.sim.step();
     if (!batch) return null;
     if (batch.phase === 'Impact') {
