@@ -395,6 +395,7 @@ function render() {
     canvas.dataset.playerY = String(player.position.y);
     canvas.dataset.boardWidth = String(battle.board.width);
     canvas.dataset.boardHeight = String(battle.board.height);
+    canvas.dataset.weaponRange = String(player.weapon?.range ?? 0);
   }
   nodes.turn.textContent = String((battle.roundIndex ?? 0) + 1);
   nodes.phase.textContent = battle.result?.over ? '战斗结束' : `BTU ${battle.btu} · ${view.revision}`;
