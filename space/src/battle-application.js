@@ -212,6 +212,10 @@ export class BattleApplication {
   }
 
   hasPendingMelee() {
+    return !this.#closed && this.#runtime.hasPendingMelee();
+  }
+
+  hasPendingMelee() {
     return this.#runtime.hasPendingMelee();
   }
 
