@@ -246,6 +246,7 @@ export class BattleSim {
       ownerId: attackerId,
       ownerPosition: { ...attacker.position },
       visibleToTeams,
+      targetVisibleToTeams,
       targetId,
       impactBTU,
     });
