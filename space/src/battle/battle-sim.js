@@ -372,10 +372,10 @@ export class BattleSim {
     if (!Number.isFinite(damage) || damage < 0 || typeof reason !== 'string' || !reason) {
       throw new CombatError(COMBAT_REASON.INVALID_EFFECT, 'System damage requires a target, non-negative damage and reason.');
     }
-    if (target.status !== SHIP_STATUS.Operational || damage === 0) return null;
+    if (target.status !== 'operational' || damage === 0) return null;
     const before = { hull: target.hull, status: target.status };
     target.hull = Math.max(0, target.hull - damage);
-    if (target.hull === 0) target.status = SHIP_STATUS.Destroyed;
+    if (target.hull === 0) target.status = 'destroyed';
     const applied = Object.freeze({
       targetId,
       sourceId: 'system',
@@ -388,7 +388,7 @@ export class BattleSim {
       btu,
     });
     this._log('system.damage.applied', applied);
-    if (target.status === SHIP_STATUS.Destroyed) {
+    if (target.status === 'destroyed') {
       this._log('ship.destroyed', { ids: [targetId], reason });
     }
     const terminal = checkTerminal(this.ships);
