@@ -19,6 +19,7 @@
     "smoke:battle": "node tests/battle-smoke.mjs",
     "start:debug": "node run.mjs --debug",
     "start:app": "node run.mjs --app",
-    "smoke:app": "node tests/battle-app-smoke.mjs"
+    "smoke:app": "node tests/battle-app-smoke.mjs",
+    "smoke:legacy": "node tests/smoke.mjs"
   }
 }
