@@ -107,13 +107,25 @@ test('assembled ships derive hull, shield, energy and weapon from capabilities',
   assert.equal(runtime.snapshot().portConnected, false);
 });
 
-test('a connected port participates in the pulse decision before K is consumed', () => {
+test('a connected port participates in the pulse decision without scheduling a skill', () => {
   const runtime = makeRuntime({ withV3Port: false });
+  runtime.port = {
+    isEligible: () => true,
+    submit: (request) => ({
+      status: 'accepted',
+      payload: {
+        worldId: 'world:A-1', worldVersion: 1,
+        readyOrders: [{ orderRef: 'order:overload', state: 'Ready' }],
+        requestId: request.requestId,
+      },
+    }),
+  };
   runtime.step();
   assert.equal(runtime.pulse.kRemaining('A-1'), 0);
   assert.equal(runtime.actions.size, 0);
   assert.equal(runtime.snapshot().portConnected, true);
   assert.equal(runtime.snapshot().v3.inbox[0].readyOrderCount, 1);
+  runtime.pulse.close();
 });
 
 test('movement commits at its scheduled BTU and updates the ship position', () => {
