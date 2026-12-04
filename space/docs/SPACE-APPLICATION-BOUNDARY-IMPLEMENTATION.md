@@ -380,3 +380,6 @@ Telegraph 资源结算边界：锁定与排程阶段不扣技能资源；进入 
 - 隐藏敌方移动计划不会出现在玩家 Movement Projection；完整 `read()` 仅供开发/调试和内部测试，不得被正式玩家 UI 使用。
 - 玩家技能预览只对当前可见敌方展示目标效果，避免通过预览泄漏隐藏单位位置。
 - Application Prototype 已切换为 `readForTeam('A')`；新增测试覆盖隐藏敌方剔除与可见敌方敏感字段剥离。
+
+
+玩家 UI 需要等待隐藏敌方移动完成，但不能读取其路径。Application 因此提供 `hasPendingMovement()` 布尔查询：只报告是否仍有移动计划，不暴露单位 ID、目的地或路线；原型入口据此推进 Timeline。
