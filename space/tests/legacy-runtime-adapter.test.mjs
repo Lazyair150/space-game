@@ -142,7 +142,6 @@ test('Application locks enemy Telegraph target/coverage as a stable fact before 
   app.dispatch({ type: 'AdvanceBattle', commandId: 'telegraph-move-phase' });
   app.dispatch({ type: 'AdvanceBattle', commandId: 'telegraph-impact-phase' });
   const enemy = app.read().battle.ships.find((ship) => ship.id === 'enemy');
-  assert.deepEqual(enemy.tacticalState.telegraph.lockedTargetPosition, { x: 0, y: 0 });
   assert.equal(enemy.tacticalState.telegraph, null);
   assert.equal(app.read().events.some((event) => event.kind === 'enemy.telegraph.missed'), true);
   assert.equal(app.read().battle.ships.find((ship) => ship.id === 'player').hull, 100);
