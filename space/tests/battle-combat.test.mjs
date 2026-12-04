@@ -130,3 +130,21 @@ test('防御定义参数校验', () => {
   assertCode(() => createDefense({ reduction: -1 }), COMBAT_REASON.INVALID_SHIP);
   assert.deepEqual(createDefense({ reduction: 1, charges: 2 }), { reduction: 1, charges: 2 });
 });
+
+
+test('同批效果累积维稳损失，归零时标记停机', () => {
+  const target = createShip({
+    id: 'stability-target', team: 'A', hull: 20, maxHull: 20,
+    position: { x: 0, y: 0 }, stability: 2, maxStability: 3,
+  });
+  const result = resolveEffectBatch({
+    ships: [target],
+    effects: [
+      createEffect({ id: 'stab-1', sourceId: 'b', targetId: target.id, damage: 0, shieldDamage: 0, stabilityLoss: 1 }),
+      createEffect({ id: 'stab-2', sourceId: 'c', targetId: target.id, damage: 0, shieldDamage: 0, stabilityLoss: 1 }),
+    ],
+  });
+  assert.equal(target.stability, 0);
+  assert.equal(target.tacticalState.stunned, true);
+  assert.equal(result.applied[0].stabilityLoss, 2);
+});
