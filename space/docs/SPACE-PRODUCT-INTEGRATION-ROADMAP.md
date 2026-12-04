@@ -537,3 +537,9 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Mismatched or malformed checkpoint metadata remains Unknown and is not committed to Inbox.
 - This protects the Space boundary against cross-World result attribution; it does not itself provide durable checkpoint storage.
 
+### 2026-12-04 — BattleRuntime multi-World vertical slice
+
+- Two eligible ships bound to distinct Worlds now have an integration regression proving that one shared pulse can issue and reconcile both Tick requests independently.
+- Each response must match its own World identity and checkpoint version before Inbox commit; each K budget is consumed once.
+- This is a contract-fake integration test, not evidence that the current V3 HTTP demo is a compatible production Host.
+
