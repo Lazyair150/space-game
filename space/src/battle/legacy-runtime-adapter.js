@@ -60,5 +60,8 @@ export function createLegacyRuntimeOptions(scenario, {
   if (ships.length < 2 || !ships.some((ship) => ship.team === 'A') || !ships.some((ship) => ship.team === 'B')) {
     throw new TypeError('Legacy battle requires at least one living player unit and one living enemy unit.');
   }
-  return { battleId, ships, terrainBoard, roundLength, pulseTimes: [...pulseTimes], kMax };
+  return {
+    battleId, ships, terrainBoard, roundLength, pulseTimes: [...pulseTimes], kMax,
+    objectives: structuredClone(scenario.objectives ?? []),
+  };
 }
