@@ -98,7 +98,19 @@ function projectCombatLog(trace, battle, team) {
       case 'projectile.launched': append('weapon.launched', event, { shipId: actorId, impactBTU: event.impactBTU }); break;
       case 'ship.stunned-turn-skipped': append(event.kind, event, { shipId: actorId }); break;
       case 'legacy.overheat': append(event.kind, event, { shipId: actorId, damage: event.damage }); break;
-      case 'terrain.resource-regenerated': append('resource.regenerated', event, { shipId: actorId, charge: event.charge, heat: event.heat }); break;
+      case 'terrain.resource-regenerated': {
+        const changes = {};
+        for (const key of ['charge', 'heat']) {
+          const change = event.changes?.[key];
+          if (change) changes[key] = {
+            before: change.before,
+            delta: change.delta,
+            after: change.after,
+          };
+        }
+        append('resource.regenerated', event, { shipId: actorId, changes });
+        break;
+      }
       default: break;
     }
   }
