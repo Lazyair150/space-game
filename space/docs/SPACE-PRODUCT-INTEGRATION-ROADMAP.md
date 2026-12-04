@@ -526,3 +526,8 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - RequestId replay now requires the same request kind and canonical payload. Object key order is ignored; array order and values remain significant.
 - Cross-World or altered-payload reuse is rejected before transport, protecting the durable idempotency contract from accidental identity collisions.
 
+### 2026-12-04 — Enforce multi-World capability
+
+- Independent per-World Tick barriers are enabled only for transports explicitly declaring `multiWorld: true`; otherwise the adapter retains a global barrier.
+- This prevents a singleton or unverified host from gaining concurrent World behavior merely because callers attach different World IDs.
+
