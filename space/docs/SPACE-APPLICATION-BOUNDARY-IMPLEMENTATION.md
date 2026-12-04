@@ -359,3 +359,14 @@ Telegraph 资源结算边界：锁定与排程阶段不扣技能资源；进入 
 - 新增 `battle-app-smoke.mjs`，由真实 Edge/Chrome Headless 验证静态服务器、页面初始化与 Canvas 尺寸；纳入 `npm run check`。
 
 边界：这是迁移验证页面，不是完整游戏入口。当前缺少玩家技能执行、移动/行动回合限制、完整 BTU/K 结算、Intel 迷雾、任务/胜负 HUD 和 V3 World 集成；正式入口切换仍被禁止。
+
+
+## 10. APP-04：玩家技能从预览进入 Application 命令与 Impact 结算
+
+- 新增 `ReleasePlayerSkill` Application 命令；UI/调用方提交玩家 ID、技能 ID、目标格和未来 BTU，不接触 Runtime 或 BattleSim。
+- Runtime 在提交时调用既有 Legacy Skill Planner 重新验证技能拥有权、资源、目标与覆盖范围；不可用技能不会进入 Timeline。
+- BattleSim 将技能作为独立的 `legacy.player-skill.release` Impact 事件，与同 BTU 的其他 Impact 进入同一效果批次。
+- 资源费用在 Impact 结算时扣除；目标效果使用批次结算，支持多目标伤害与维稳损失；施放者在结算前被摧毁或资源不足时取消。
+- CommandId 幂等仍由 Application 统一保证；重复提交同一命令不会重复扣费或重复排程。
+- 新增 `player-skill-execution.test.mjs`，覆盖命令提交、幂等、Impact 伤害、资源扣除和资源不足拒绝。
+- 当前此切片不代表完整技能集迁移：地形灼烧、闪现位移、击退、技能冷却/回合权限、正式 HUD 与 V3 Ready/Order 联动仍未完成。
