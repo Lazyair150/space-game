@@ -22,7 +22,7 @@ if (!EDGE) {
 const userDataDir = await mkdtemp(join(tmpdir(), 'pt-battle-smoke-'));
 const server = spawn(process.execPath, ['server.mjs', String(SERVER_PORT)], { cwd: SPACE, stdio: 'ignore' });
 const edge = spawn(EDGE, [
-  '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+  '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
   `--remote-debugging-port=${PORT}`, `--user-data-dir=${userDataDir}`, 'about:blank'
 ]);
 edge.on('error', () => {});
