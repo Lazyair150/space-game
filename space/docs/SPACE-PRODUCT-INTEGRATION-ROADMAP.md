@@ -26,7 +26,7 @@
 - space/battle.html 保留为独立诊断/Runtime 验证页面，不是正式产品入口；不得让它或旧 bundle 与 BattleApplication 同时写入战斗状态。
 - 当前文档记录第一批确定性缺陷已经修复：同 BTU 因果阶段倒退、批次异常丢失、同刻效果快照、技能射程复检、Ready 重复释放、Unknown 屏障、末脉冲回合边界、区间容量峰值仲裁、Adapter RequestId/响应正文、构建与 Smoke 门禁。
 - BattleRuntime 已把 Timeline、Pulse/K、Combat、Action、Resources、ShipAssembly、Movement、Intel 与 V3 adapter port 接到同一 BTU 时钟；BattleApplication 提供命令入口与阵营范围 Read Model。
-- 当前仍未完成的关键产品缺口：完整武器/弹体和技能内容迁移、敌方计划/攻击的完整事件时点可见性、主动防御/拦截、暂停/返回机库/完整会话生命周期、真实 V3 Ready/Inbox 闭环、持久化恢复和正式入口 GUI 验收仍有缺口。
+- 当前仍未完成的关键产品缺口：完整技能内容迁移、敌方计划/攻击的完整事件时点可见性、主动防御的手动响应 UI 与资源成本配置、暂停/返回机库/完整会话生命周期、真实 V3 Ready/Inbox 闭环、持久化恢复和正式入口 GUI 验收仍有缺口。弹体基础飞行/地形碰撞/移动单位碰撞/制导与主动拦截的首个确定性 Runtime 切片已进入实现，但本分支最新测试仍需执行验证。
 - 真实 V3 跨进程幂等恢复存在外部契约限制：当前 V3 没有可证明请求已接受/已完成的 RequestId 查询端点。不得在 Space 侧假装已经解决，也不得擅自改变 V3。必须制定仅使用既有公开契约的可恢复策略；若契约无法提供证明，则明确将其列为发布阻断条件或要求用户另行批准未来 V3 契约变更，不得自行实施。
 
 以上状态必须在每次路线更新时以代码、测试和 CI 证据重新核验。文档记录不等于功能通过。
@@ -683,3 +683,8 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Destroyed, out-of-range, or LOS-obscured targets cause one terminal `projectile.lock-lost` fact. The projectile keeps its last heading/speed and continues without automatic reacquisition; if it does not reach the last locked position by its fixed Impact deadline, it misses.
 - Team combat log projection exposes only the firing ship and lock-loss reason to the firing team; it omits target identity. Formal HUD narration and acceptance cases T-040 through T-044 were added.
 - Domain, application privacy, and HUD tests were authored but not executed. No CI was started or awaited.
+
+
+### Parallel implementation note — Mission Objective projection
+
+Mission Objective projection is being implemented as a low-coupling parallel module. Its progress is rebuilt from the full internal destruction-event history after converting it to team-safe aggregate facts; it must not depend on the HUD CombatLog's bounded display window. The formal UI receives only the resulting immutable objective Read Model.
