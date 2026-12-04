@@ -278,8 +278,19 @@ export class BattleRuntime {
   }
 
   planEnemyMoves({ playerId, segmentBTU = 2 } = {}) {
+    if (!Number.isInteger(segmentBTU) || segmentBTU <= 0) {
+      const error = new Error('Enemy movement segmentBTU must be a positive integer.');
+      error.code = 'INVALID_SEGMENT_BTU';
+      throw error;
+    }
     const player = this.sim.getShip(playerId);
     const enemies = this.sim.ships.filter((ship) => ship.team !== player.team && ship.status === 'operational');
+    const busy = enemies.find((enemy) => [...this._movementPlans.values()].some((entry) => entry.shipId === enemy.id));
+    if (busy) {
+      const error = new Error(`Enemy already has an active movement plan: ${busy.id}`);
+      error.code = 'MOVEMENT_ALREADY_SCHEDULED';
+      throw error;
+    }
     const planned = enemies.map((enemy) => ({
       enemy,
       result: planLegacyEnemyMovement({
