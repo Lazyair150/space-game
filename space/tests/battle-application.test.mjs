@@ -95,6 +95,16 @@ test('invalid commands and commands after close are rejected', () => {
 });
 
 
+test('closed application reports no pending battle work', () => {
+  const app = createApp();
+  app.close();
+  assert.equal(app.hasPendingMovement(), false);
+  assert.equal(app.hasPendingPlayerSkills(), false);
+  assert.equal(app.hasPendingTelegraphs(), false);
+  assert.equal(app.hasPendingMelee(), false);
+});
+
+
 test('commands with stale ExpectedRevision are rejected without changing the session', () => {
   const app = createApp();
   const first = app.dispatch({
