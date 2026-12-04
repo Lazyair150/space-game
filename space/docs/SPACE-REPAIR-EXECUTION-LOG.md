@@ -565,5 +565,5 @@ npm run start:debug
 
 - Reconciled concurrent branch commits that added launch-time source/target visibility evidence and exposed projectiles through team-scoped Runtime Read Models. Preserved those changes and removed a duplicate visibility-field declaration introduced while both work streams were advancing.
 - Updated `space/src/presentation/battle-canvas.js` to draw visible in-flight projectiles and draw an origin trail only when the Read Model supplies a disclosed origin.
-- Added Canvas rendering and Application Read Model regression tests. Hidden hostile launcher identity remains omitted while the friendly target can still see an incoming projectile.
+- Added Canvas rendering and Runtime team Read Model regression tests. Hidden hostile launcher identity remains omitted while the friendly target can still see an incoming projectile.
 - Updated the Runtime contract, implementation guide, and roadmap. Tests have not been executed; no CI was started or awaited.
