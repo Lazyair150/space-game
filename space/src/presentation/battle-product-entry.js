@@ -422,7 +422,9 @@ function render() {
     canvas.dataset.weaponRange = String(player.weapon?.range ?? 0);
   }
   nodes.turn.textContent = String((battle.roundIndex ?? 0) + 1);
-  nodes.phase.textContent = battle.result?.over ? '战斗结束' : `BTU ${battle.btu} · ${view.revision}`;
+  nodes.phase.textContent = view.missionOutcome?.state === 'success' ? '任务完成'
+    : view.missionOutcome?.state === 'failure' ? '任务失败'
+      : battle.result?.over ? '战斗结束' : `BTU ${battle.btu} · ${view.revision}`;
   const v3 = battle.v3 ?? { configured: false, pendingRequestIds: [], unknownRequestIds: [], inbox: [] };
   nodes.v3Status.textContent = !v3.configured
     ? 'V3 World 未连接 · 战术离线演练'
