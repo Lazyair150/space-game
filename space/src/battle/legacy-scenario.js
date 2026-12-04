@@ -127,7 +127,13 @@ export function createLegacyScenarioDto(state, { seed = null, scenarioId = 'lega
       unitDto(state.player, 'player', 'player'),
       ...enemies,
     ],
-    objectives: [],
+    objectives: [{
+      id: 'clear-hostiles',
+      kind: 'eliminate-faction',
+      faction: 'enemy',
+      requiredCount: enemies.filter((unit) => unit.alive).length,
+      title: '清除敌方单位',
+    }],
     provenance: {
       layout: state.map.spawns?.layout ?? null,
       metrics: clone(state.map.metrics ?? state.map.spawns?.metrics ?? null),
