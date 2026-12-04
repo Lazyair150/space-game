@@ -90,7 +90,8 @@ test('弹体在发射者被摧毁后仍会命中', () => {
   });
   sim.scheduleWeapon({ attackerId: 'a', targetId: 'b', btu: 1 });
   // 另一发更早命中 A，摧毁发射者；A 的弹体已经发射。
-  sim.ships.push(createShip({ id: 'b2', team: 'B', hull: 10, shield: 0, position: { x: 1, y: 0 }, weapon: { id: 'w2', damage: 10, range: 9, projectileBTU: 1 } }));
+  // Keep the second attacker outside A's projectile corridor so this test isolates owner-independent flight.
+  sim.ships.push(createShip({ id: 'b2', team: 'B', hull: 10, shield: 0, position: { x: 0, y: 1 }, weapon: { id: 'w2', damage: 10, range: 9, projectileBTU: 1 } }));
   sim.scheduleWeapon({ attackerId: 'b2', targetId: 'a', btu: 1 });
   const result = sim.run();
   assert.equal(result.over, true);
