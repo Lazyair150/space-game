@@ -28,6 +28,7 @@ import { BattleActionRegistry } from './action.js';
 import { ResourceBook, createResourcePool } from './resources.js';
 import { assembleShip } from './ship-assembly.js';
 import { createGrid, createRoute, findGridPath, MovementPlan } from './movement.js';
+import { replaceTerrainCells } from './terrain-domain.js';
 
 const DEFAULT_WEAPON = Object.freeze({ damage: 6, shieldDamage: 6, range: 3, projectileBTU: 1 });
 
@@ -143,6 +144,7 @@ export class BattleRuntime {
     });
     this.skills = new Map(skills.map((skill) => [skill.id, createSkill(skill)]));
     this.port = port;
+    this.terrainBoard = terrainBoard;
     this.grid = grid ?? createGrid({
       id: `${battleId}:grid`,
       width: terrainBoard?.width ?? 8,
@@ -538,6 +540,74 @@ export class BattleRuntime {
     }
   }
 
+  _applyLegacySkillWorldEffects(batch) {
+    for (const event of batch.events) {
+      if (event.type !== 'legacy.player-skill.release') continue;
+      const payload = event.payload;
+      if (this.terrainBoard && payload.scorchTiles?.length) {
+        this.terrainBoard = replaceTerrainCells(this.terrainBoard, payload.scorchTiles, 'scorched', {
+          onlyKinds: ['deck', 'grate', 'coolant'],
+        });
+        this.grid = createGrid({
+          id: this.grid.id,
+          width: this.grid.width,
+          height: this.grid.height,
+          terrainBoard: this.terrainBoard,
+        });
+        this.sim._log('terrain.scorched', {
+          sourceId: payload.shipId,
+          skillId: payload.skillId,
+          cells: payload.scorchTiles.filter((cell) => this.terrainBoard.cellAt(cell)?.kind === 'scorched'),
+        });
+      }
+
+      const actor = this.sim.getShip(payload.shipId);
+      if (actor.status !== 'operational') continue;
+      if (payload.dashLanding) {
+        const landing = payload.dashLanding;
+        const occupied = this.sim.ships.some((ship) => ship.id !== actor.id
+          && ship.status === 'operational'
+          && ship.position.x === landing.x && ship.position.y === landing.y);
+        if (this.grid.isInside(landing) && !this.grid.isBlocked(landing) && !occupied) {
+          const from = { ...actor.position };
+          actor.position = { ...landing };
+          this.sim._log('ship.dashed', { shipId: actor.id, from, to: { ...landing }, skillId: payload.skillId });
+        }
+      }
+
+      const knockbacks = (payload.targetEffects ?? []).filter((effect) => effect.knockback > 0);
+      const planned = knockbacks.map((effect) => {
+        const target = this.sim.ships.find((ship) => ship.id === effect.targetId);
+        if (!target || target.status !== 'operational') return null;
+        const dx = Math.sign(target.position.x - actor.position.x);
+        const dy = Math.sign(target.position.y - actor.position.y);
+        if (dx === 0 && dy === 0) return null;
+        let position = { ...target.position };
+        for (let step = 0; step < effect.knockback; step += 1) {
+          const next = { x: position.x + dx, y: position.y + dy };
+          const occupied = this.sim.ships.some((ship) => ship.id !== target.id
+            && ship.status === 'operational'
+            && ship.position.x === next.x && ship.position.y === next.y);
+          if (!this.grid.isInside(next) || this.grid.isBlocked(next) || occupied) break;
+          position = next;
+        }
+        return { target, from: { ...target.position }, to: position, skillId: payload.skillId };
+      }).filter((entry) => entry && (entry.from.x !== entry.to.x || entry.from.y !== entry.to.y));
+      const destinations = new Map();
+      for (const entry of planned) {
+        const key = `${entry.to.x},${entry.to.y}`;
+        destinations.set(key, (destinations.get(key) ?? 0) + 1);
+      }
+      for (const entry of planned) {
+        if (destinations.get(`${entry.to.x},${entry.to.y}`) > 1) continue;
+        entry.target.position = { ...entry.to };
+        this.sim._log('ship.knockback', {
+          shipId: entry.target.id, from: entry.from, to: entry.to, skillId: entry.skillId,
+        });
+      }
+    }
+  }
+
   step() {
     const batch = this.sim.step();
     if (!batch) return null;
@@ -554,6 +624,7 @@ export class BattleRuntime {
     }
     if (batch.phase === 'Movement') this._resolveMovement(batch);
     if (batch.phase === 'Pulse') this._resolvePulse();
+    if (batch.phase === 'Impact') this._applyLegacySkillWorldEffects(batch);
     if (batch.phase === 'Impact') this._settleActions(batch.btu);
     return batch;
   }
