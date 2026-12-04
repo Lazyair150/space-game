@@ -96,7 +96,7 @@ test('invalid commands and commands after close are rejected', () => {
 
 
 test('commands with stale ExpectedRevision are rejected without changing the session', () => {
-  const app = new BattleApplication(options());
+  const app = createApp();
   const first = app.dispatch({
     type: 'MoveShip', commandId: 'rev-move-1', shipId: 'A-1',
     waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }], segmentBTU: 2, expectedRevision: 0,
