@@ -172,6 +172,8 @@ export class BattleRuntime {
     this.actions = new BattleActionRegistry();
     this._activeActions = new Map();
     this._movementPlans = new Map();
+    this._scheduledPlayerSkillCosts = new Map();
+    this._scheduledPlayerSkillSlots = new Set();
     this.roundLength = roundLength;
     this.pulse = new BattlePulseDriver(
       createPulseConfig({ roundLength, pulseTimes, kMax }),
@@ -399,7 +401,23 @@ export class BattleRuntime {
       error.code = 'INVALID_SCHEDULE_TIME';
       throw error;
     }
+    const slotKey = `${playerId}:${btu}`;
+    if (this._scheduledPlayerSkillSlots.has(slotKey)) {
+      const error = new Error('同一艘飞船在同一 BTU 只能提交一个玩家技能。');
+      error.code = 'SKILL_SLOT_RESERVED';
+      throw error;
+    }
+    const resourceKey = `${playerId}:${plan.element}`;
+    const reserved = this._scheduledPlayerSkillCosts.get(resourceKey) ?? 0;
+    const available = player.resources?.[plan.element] ?? 0;
+    if (available - reserved < plan.cost) {
+      const error = new Error('技能资源已被其他待结算技能预留。');
+      error.code = 'SKILL_RESOURCE_RESERVED';
+      throw error;
+    }
     this.sim.scheduleLegacySkill({ shipId: playerId, plan, btu });
+    this._scheduledPlayerSkillSlots.add(slotKey);
+    this._scheduledPlayerSkillCosts.set(resourceKey, reserved + plan.cost);
     return Object.freeze({ playerId, skillId, scheduledBTU: btu, targetCount: plan.targetEffects.length });
   }
 
@@ -523,6 +541,17 @@ export class BattleRuntime {
   step() {
     const batch = this.sim.step();
     if (!batch) return null;
+    if (batch.phase === 'Impact') {
+      for (const event of batch.events) {
+        if (event.type !== 'legacy.player-skill.release') continue;
+        const { shipId, element, cost } = event.payload;
+        this._scheduledPlayerSkillSlots.delete(`${shipId}:${batch.btu}`);
+        const resourceKey = `${shipId}:${element}`;
+        const remaining = Math.max(0, (this._scheduledPlayerSkillCosts.get(resourceKey) ?? 0) - cost);
+        if (remaining === 0) this._scheduledPlayerSkillCosts.delete(resourceKey);
+        else this._scheduledPlayerSkillCosts.set(resourceKey, remaining);
+      }
+    }
     if (batch.phase === 'Movement') this._resolveMovement(batch);
     if (batch.phase === 'Pulse') this._resolvePulse();
     if (batch.phase === 'Impact') this._settleActions(batch.btu);
