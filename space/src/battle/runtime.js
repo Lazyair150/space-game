@@ -94,27 +94,51 @@ function buildShips(ships, assembly) {
   };
 }
 
-export function createV3AdapterPort(adapter, { decisions = [], defaultDecision = null } = {}) {
+function normalizeV3PortResult(result) {
+  if (result && ['accepted', 'rejected', 'unknown'].includes(result.status)) {
+    return {
+      status: result.status,
+      payload: result.payload === undefined ? null : structuredClone(result.payload),
+    };
+  }
+  if (result?.state === 'accepted') {
+    return { status: 'accepted', payload: structuredClone(result.body ?? result.payload ?? {}) };
+  }
+  if (result?.state === 'rejected') {
+    return { status: 'rejected', payload: { reason: result.error ?? 'V3_REJECTED' } };
+  }
+  return { status: 'unknown', payload: { reason: result?.error ?? 'V3_RESULT_UNKNOWN' } };
+}
+
+export function createV3AdapterPort(adapter, {
+  decisions = [],
+  defaultDecision = null,
+  isEligible = () => true,
+} = {}) {
   if (!adapter || typeof adapter.submit !== 'function') {
     throw new Error('createV3AdapterPort 需要带 submit 的 adapter。');
   }
+  if (typeof isEligible !== 'function') throw new Error('isEligible 必须是函数。');
   const resolved = new Map();
   for (const decision of decisions) {
     if (!decision?.requestId) throw new Error('decision 需要 requestId。');
-    resolved.set(decision.requestId, decision);
+    resolved.set(decision.requestId, normalizeV3PortResult(decision));
   }
   return {
+    isEligible(shipId, runtime) {
+      return isEligible(shipId, runtime) === true;
+    },
     submit(request) {
       if (resolved.has(request.requestId)) {
         const decision = resolved.get(request.requestId);
         resolved.delete(request.requestId);
         return decision;
       }
-      if (defaultDecision) return defaultDecision;
+      if (defaultDecision) return normalizeV3PortResult(defaultDecision);
       return { status: 'unknown', payload: { reason: 'awaiting-v3-decision', requestId: request.requestId } };
     },
-    async resolve(request) {
-      const result = await adapter.submit(request);
+    async resolve(request, runtime) {
+      const result = normalizeV3PortResult(await adapter.submit(request, runtime));
       resolved.set(request.requestId, result);
       return result;
     },
