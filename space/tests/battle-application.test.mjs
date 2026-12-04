@@ -33,6 +33,23 @@ test('application exposes deeply immutable read models and routes movement throu
   assert.deepEqual(app.read().battle.ships[0].position, { x: 1, y: 0 });
 });
 
+test('team Read Model exposes a sanitized immutable combat log for friendly actions', () => {
+  const app = createApp();
+  const guarded = app.dispatch({
+    type: BATTLE_COMMAND.GUARD_SHIP,
+    commandId: 'guard-log',
+    shipId: 'A-1',
+  });
+  assert.equal(guarded.status, 'accepted');
+  const view = app.readForTeam('A');
+  assert.equal(view.combatLog.some((entry) => entry.kind === 'ship.guarding' && entry.shipId === 'A-1'), true);
+  assert.equal(Object.isFrozen(view.combatLog), true);
+  assert.equal(view.combatLog.every((entry) => !Object.hasOwn(entry, 'targetId')), true);
+  assert.equal(JSON.stringify(view.combatLog).includes('B-1'), false);
+  app.close();
+});
+
+
 test('same CommandId and payload is idempotent; a different payload is rejected', () => {
   const app = createApp();
   const command = {
