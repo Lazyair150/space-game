@@ -157,3 +157,29 @@ test('movement preview is a read-only application query', () => {
   assert.equal(unreachable.status, 'unreachable');
   app.close();
 });
+
+
+test('round lock rejects new actions and resolves through RoundStart', () => {
+  const app = createLegacyBattleApplication(createScenario(), {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 0,
+  });
+  const locked = app.dispatch({ type: 'CommitRound', commandId: 'lock-round-1' });
+  assert.equal(locked.status, 'accepted');
+  assert.equal(app.hasPendingRoundResolution(), true);
+  const lateMove = app.dispatch({
+    type: 'MoveShip', commandId: 'late-move', shipId: 'player',
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }], segmentBTU: 1,
+  });
+  assert.equal(lateMove.status, 'rejected');
+  assert.equal(lateMove.code, 'ROUND_NOT_PLANNING');
+
+  let steps = 0;
+  while (app.hasPendingRoundResolution() && steps < 20) {
+    assert.equal(app.dispatch({ type: 'AdvanceBattle', commandId: `round-step-${steps}` }).status, 'accepted');
+    steps += 1;
+  }
+  assert.equal(app.hasPendingRoundResolution(), false);
+  assert.equal(app.readForTeam('A').battle.roundIndex, 1);
+  assert.equal(app.readForTeam('A').battle.roundPhase, 'Planning');
+  app.close();
+});
