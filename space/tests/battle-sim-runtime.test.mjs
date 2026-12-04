@@ -101,3 +101,77 @@ test('weapon launch rechecks line of sight and cancels if terrain becomes obstru
   assert.equal(battle.trace.some((event) => event.kind === 'weapon.obstructed'), true);
   assert.equal(battle.trace.some((event) => event.kind === 'projectile.launched'), false);
 });
+
+
+test('projectiles advance through deterministic intermediate BTU positions before impact', () => {
+  const battle = new BattleSim({
+    battleId: 'projectile-flight',
+    config: createSimConfig({ roundLength: 20 }),
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'w', damage: 10, shieldDamage: 0, range: 8, projectileBTU: 3 }) },
+      { id: 'B', team: 'B', position: { x: 6, y: 0 }, hull: 30, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
+  assert.equal(battle.step().phase, 'Launch');
+  const projectile = [...battle.projectiles.values()][0];
+  assert.deepEqual(projectile.position, { x: 0, y: 0 });
+  assert.equal(projectile.impactBTU, 3);
+
+  assert.equal(battle.step().phase, 'Impact');
+  assert.deepEqual(battle.projectiles.get(projectile.id).position, { x: 2, y: 0 });
+  assert.equal(battle.getShip('B').hull, 30);
+
+  assert.equal(battle.step().phase, 'Impact');
+  assert.deepEqual(battle.projectiles.get(projectile.id).position, { x: 4, y: 0 });
+  assert.equal(battle.getShip('B').hull, 30);
+
+  assert.equal(battle.step().phase, 'Impact');
+  assert.equal(battle.projectiles.has(projectile.id), false);
+  assert.equal(battle.getShip('B').hull, 20);
+  assert.equal(battle.trace.filter((event) => event.kind === 'projectile.advanced').length, 3);
+});
+
+test('projectile uses launch-time target position and misses if target moves during flight', () => {
+  const battle = new BattleSim({
+    battleId: 'projectile-target-moves',
+    config: createSimConfig({ roundLength: 20 }),
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'w', damage: 10, shieldDamage: 0, range: 8, projectileBTU: 2 }) },
+      { id: 'B', team: 'B', position: { x: 4, y: 0 }, hull: 30, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
+  battle.step();
+  battle.getShip('B').position = { x: 4, y: 1 };
+  battle.step();
+  battle.step();
+  assert.equal(battle.getShip('B').hull, 30);
+  assert.equal(battle.projectiles.size, 0);
+  assert.equal(
+    battle.trace.some((event) => event.kind === 'projectile.missed' && event.reason === 'target-moved'),
+    true,
+  );
+});
+
+test('launched projectile continues after its firing ship is destroyed', () => {
+  const battle = new BattleSim({
+    battleId: 'projectile-owner-destroyed',
+    config: createSimConfig({ roundLength: 20 }),
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'w', damage: 10, shieldDamage: 0, range: 8, projectileBTU: 2 }) },
+      { id: 'B', team: 'B', position: { x: 4, y: 0 }, hull: 30, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
+  battle.step();
+  battle.getShip('A').status = 'destroyed';
+  battle.step();
+  assert.equal(battle.projectiles.size, 1);
+  battle.step();
+  assert.equal(battle.getShip('B').hull, 20);
+  assert.equal(battle.projectiles.size, 0);
+});
