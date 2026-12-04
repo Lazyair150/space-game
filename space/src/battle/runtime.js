@@ -365,15 +365,11 @@ export class BattleRuntime {
       && !ship.tacticalState?.stunned);
     const locked = [];
     for (const enemy of enemies) {
-      const playerVisible = Math.max(
-        Math.abs(player.position.x - enemy.position.x),
-        Math.abs(player.position.y - enemy.position.y),
-      ) <= (player.vision ?? 0) && this.grid.hasLineOfSight(player.position, enemy.position);
       const movement = [...this._movementPlans.values()].find((entry) => entry.shipId === enemy.id);
       const projectedPosition = movement?.plan.route.waypoints.at(-1) ?? enemy.position;
       const attackOrigin = projectedPosition === enemy.position
         ? enemy : { ...enemy, position: { ...projectedPosition } };
-      const rawPlan = playerVisible ? planLegacyEnemyAttack({ enemy: attackOrigin, player, grid: this.grid }) : null;
+      const rawPlan = planLegacyEnemyAttack({ enemy: attackOrigin, player, grid: this.grid });
       const plan = rawPlan ? deepFreeze({
         ...rawPlan,
         lockedOriginPosition: { ...projectedPosition },
