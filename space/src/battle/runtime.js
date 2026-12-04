@@ -1290,7 +1290,10 @@ export class BattleRuntime {
             flightProgressBTU: projectile.flightProgressBTU,
             flightDurationBTU: projectile.flightDurationBTU,
             incoming: friendlyIds.has(projectile.targetId),
-            ...(sourceVisible ? { ownerId: projectile.ownerId } : {}),
+            ...(sourceVisible ? {
+              ownerId: projectile.ownerId,
+              ...(projectile.originPosition ? { originPosition: projectile.originPosition } : {}),
+            } : {}),
             ...(targetVisible ? { targetId: projectile.targetId } : {}),
             ...(targetVisible && projectile.targetPosition ? { targetPosition: projectile.targetPosition } : {}),
           };
