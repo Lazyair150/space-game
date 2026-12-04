@@ -23,6 +23,11 @@
     .legend { display:flex; gap:12px; flex-wrap:wrap; margin-top:12px; color:#94a3b8; font-size:12px; }
     .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; }
     .warning { color:#fbbf24; font-size:12px; line-height:1.5; margin-top:12px; }
+    .hud-section { margin-top:14px; padding-top:12px; border-top:1px solid #263449; }
+    .hud-title { color:#94a3b8; font-size:11px; letter-spacing:.08em; margin-bottom:7px; }
+    .hud-card { background:#0b1423; border:1px solid #263449; border-radius:8px; padding:9px; margin-top:7px; font-size:12px; line-height:1.6; }
+    .hud-card.ghost { opacity:.68; border-style:dashed; }
+    .hud-card strong { color:#e2e8f0; display:block; margin-bottom:3px; }
     @media(max-width:850px) { main { grid-template-columns:1fr; } }
   </style>
 </head>
@@ -69,6 +74,8 @@
         <button id="refresh">重新生成场景</button>
       </div>
       <p id="objectives" aria-live="polite">任务目标加载中…</p>
+      <section class="hud-section"><div class="hud-title">己方单位</div><div id="player-hud"></div></section>
+      <section class="hud-section"><div class="hud-title">敌方情报</div><div id="enemy-hud"></div></section>
       <p id="status">正在创建战斗 Session…</p>
       <div class="warning">开发验证入口：玩家与敌方先锁定行动计划，再由同一 BTU Timeline 按 Movement → Launch → Impact 因果阶段统一结算。该入口仍是迁移验证页，正式 HUD、完整原版机制与真实 V3 World 闭环尚未完成。</div>
     </aside>
