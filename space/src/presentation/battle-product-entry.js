@@ -12,7 +12,7 @@ const STARTER_WEAPON = Object.freeze({
   id: 'railgun',
   damage: 12,
   shieldDamage: 8,
-  range: 6,
+  range: 7,
   projectileBTU: 2,
 });
 const TILE_SIZE = 32;
