@@ -283,7 +283,11 @@ export class BattleRuntime {
     const enemies = this.sim.ships.filter((ship) => ship.team !== player.team && ship.status === 'operational');
     const locked = [];
     for (const enemy of enemies) {
-      const plan = planLegacyEnemyAttack({ enemy, player, grid: this.grid });
+      const playerVisible = Math.max(
+        Math.abs(player.position.x - enemy.position.x),
+        Math.abs(player.position.y - enemy.position.y),
+      ) <= (player.vision ?? 0) && this.grid.hasLineOfSight(player.position, enemy.position);
+      const plan = playerVisible ? planLegacyEnemyAttack({ enemy, player, grid: this.grid }) : null;
       const tacticalState = structuredClone(enemy.tacticalState ?? {});
       tacticalState.telegraph = plan;
       enemy.tacticalState = tacticalState;
