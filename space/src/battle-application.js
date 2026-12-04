@@ -125,7 +125,7 @@ export class BattleApplication {
         case COMMAND.MELEE_ATTACK: {
           result = accepted(this.#runtime.scheduleMeleeAttack({
             playerId: command.playerId,
-            btu: command.btu ?? this.#runtime.btu + 1,
+            btu: command.btu,
           }));
           break;
         }
@@ -142,7 +142,7 @@ export class BattleApplication {
             playerId: command.playerId,
             skillId: command.skillId,
             targetCell: command.targetCell ?? null,
-            btu: command.btu ?? this.#runtime.btu + 1,
+            btu: command.btu,
           });
           result = accepted(scheduled);
           break;
