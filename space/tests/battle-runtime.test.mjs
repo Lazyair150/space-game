@@ -4,6 +4,7 @@ import { BattleRuntime, createV3AdapterPort } from '../src/battle/runtime.js';
 import { createTerrainBoard } from '../src/battle/terrain-domain.js';
 import { createShipBlueprint, createComponentDefinition, assembleShip } from '../src/battle/ship-assembly.js';
 import { MAX_RESOURCE } from '../src/config.js';
+import { createV3Adapter, createV3WorldPulsePort } from '../src/battle/v3-adapter.js';
 
 const skill = { id: 'overload', name: '过载', damage: 10, shieldDamage: 2, range: 5 };
 
@@ -784,7 +785,6 @@ test('concurrent Runtime reconciliation calls for one Unknown Tick share one Inb
 });
 
 test('BattleRuntime reconciles independent per-World Tick requests in one shared pulse', async () => {
-  const { createV3Adapter, createV3WorldPulsePort } = await import('../src/battle/v3-adapter.js');
   const transport = {
     capabilities: {
       multiWorld: true,
