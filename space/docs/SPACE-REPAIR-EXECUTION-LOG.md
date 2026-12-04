@@ -503,3 +503,10 @@ npm run start:debug
 - A later resolver change for that ship is rejected with `WORLD_BINDING_CHANGED` before any V3 transport call, preventing an in-flight Battle from silently switching authoritative Worlds.
 - Regression coverage confirms the mapping is stable across eligibility and Tick resolution.
 
+## 2026-12-04 — Authored weapon data migration slice
+
+- Legacy Scenario DTO now validates and preserves an optional weapon definition with explicit ID, damage, shield damage, range, and projectile BTU.
+- Legacy Runtime Adapter forwards only the authored weapon data. A missing weapon remains `null`; no arbitrary default weapon is injected.
+- Regression tests cover schema normalization/rejection, DTO immutability, adapter propagation into Ship Domain, and BattleApplication `LaunchWeapon` scheduling through projectile Impact damage.
+- The existing Runtime projectile pipeline remains the sole execution authority. The formal product entry still needs target selection, range/LOS preview, launch controls, and browser smoke coverage.
+
