@@ -3,6 +3,8 @@
 > 舱内回合制战术原型。以 `Space 母舰成长试玩版 v7` 的题材、形态切换、维稳与巡逻为骨架，移植 `PokeTactics` 的双资源、地砖回复、8 选 4 技能库与「预览占用 = 实际占用」的几何结算。
 >
 > **直接双击 `space/index.html` 即可游玩**（`src/bundle.js` 是经典脚本，file:// 下不需要服务器）。改源码后运行 `node build.mjs`。
+>
+> 架构审计与迁移约束见 [`docs/ARCHITECTURE-AUDIT-01.md`](docs/ARCHITECTURE-AUDIT-01.md)：只审计，不改玩法。
 
 ---
 
