@@ -483,3 +483,10 @@ npm run start:debug
 - Hosts that do not advertise multi-World support retain the original global unresolved-Tick barrier even when callers supply different World IDs.
 - Added regression coverage proving a singleton/non-capable host cannot concurrently advance World A and World B.
 
+## 2026-12-04 — Validate V3 World checkpoint identity before Inbox commit
+
+- The World Pulse Port now validates the Tick result against the World requested for that ship.
+- A result must contain the exact expected `worldId` and a non-negative integer `worldVersion`; wrong-World, missing-version, and malformed-version results remain Unknown.
+- Invalid results are not ingested or committed to the Space Inbox, so a malformed host response cannot release the Tick barrier or be attributed to another World.
+- Added regression tests for World identity mismatch and invalid checkpoint version. Durable checkpoint persistence/recovery remains a host-side requirement.
+
