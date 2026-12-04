@@ -150,6 +150,18 @@ export class BattleApplication {
     return result;
   }
 
+  previewPlayerSkill({ playerId, skillId, targetCell = null } = {}) {
+    if (this.#closed) return rejected('SESSION_CLOSED', 'Battle session is closed.');
+    try {
+      const plan = this.#runtime.previewPlayerSkill({ playerId, skillId, targetCell });
+      return plan
+        ? Object.freeze({ status: 'available', plan })
+        : Object.freeze({ status: 'unavailable', plan: null });
+    } catch (error) {
+      return rejected(error.code ?? 'SKILL_PREVIEW_FAILED', error.message);
+    }
+  }
+
   previewMove({ shipId, destination, maxSteps = Infinity } = {}) {
     if (this.#closed) return rejected('SESSION_CLOSED', 'Battle session is closed.');
     try {
