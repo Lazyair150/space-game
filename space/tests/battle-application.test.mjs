@@ -494,3 +494,33 @@ test('round lock rejects new actions and resolves through RoundStart', () => {
 });
 
 
+
+
+test('team Read Model projects anonymous hostile destruction facts for replayable objectives', () => {
+  const app = createBattleApplication({
+    battleId: 'objective-projection',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, position: { x: 0, y: 0 },
+        weapon: { id: 'weapon-a', damage: 8, shieldDamage: 0, range: 5, projectileBTU: 1 } },
+      { id: 'B-1', team: 'B', hull: 8, position: { x: 3, y: 0 } },
+    ],
+    objectives: [{ id: 'clear-hostiles', kind: 'eliminate-faction', faction: 'enemy', requiredCount: 1, title: '清除敌方单位' }],
+    pulseTimes: [19],
+    kMax: 0,
+  });
+  assert.equal(app.dispatch({
+    type: BATTLE_COMMAND.LAUNCH_WEAPON, commandId: 'objective-shot',
+    attackerId: 'A-1', targetId: 'B-1',
+  }).status, 'accepted');
+  app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: 'objective-step-1' });
+  app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: 'objective-step-2' });
+  const view = app.readForTeam('A');
+  const fact = view.combatLog.find((entry) => entry.kind === 'enemy.destroyed');
+  assert.deepEqual(fact && { kind: fact.kind, count: fact.count }, { kind: 'enemy.destroyed', count: 1 });
+  assert.equal(Object.hasOwn(fact, 'ids'), false);
+  assert.equal(JSON.stringify(view.combatLog).includes('B-1'), false);
+  assert.deepEqual(view.objectives.map(({ id, progress, remaining, state }) => ({ id, progress, remaining, state })), [
+    { id: 'clear-hostiles', progress: 1, remaining: 0, state: 'completed' },
+  ]);
+  app.close();
+});
