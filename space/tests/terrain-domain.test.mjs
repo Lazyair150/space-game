@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTerrainBoard, getTerrainDefinition, TERRAIN_KINDS } from '../src/battle/terrain-domain.js';
+import { createTerrainBoard, getTerrainDefinition, TERRAIN_KINDS, hasTerrainLineOfSight } from '../src/battle/terrain-domain.js';
 
 test('Space terrain catalog preserves six original terrain identities and effects', () => {
   assert.deepEqual(TERRAIN_KINDS, ['deck', 'grate', 'coolant', 'scorched', 'crate', 'wall']);
@@ -29,4 +29,19 @@ test('TerrainBoard provides immutable per-cell movement, sight and resource sema
   assert.equal(Object.isFrozen(board.cells[0][1]), true);
   assert.throws(() => { board.cells[0][0].kind = 'wall'; }, TypeError);
   assert.throws(() => createTerrainBoard({ id: 'bad', cells: [[{ kind: 'deck' }], []] }), /rectangular/);
+});
+
+
+test('terrain line of sight uses wall/crate blockers but ignores endpoint cells', () => {
+  const board = createTerrainBoard({
+    id: 'los',
+    cells: [
+      [{ kind: 'deck' }, { kind: 'wall' }, { kind: 'deck' }],
+      [{ kind: 'deck' }, { kind: 'deck' }, { kind: 'deck' }],
+    ],
+  });
+  assert.equal(hasTerrainLineOfSight(board, { x: 0, y: 0 }, { x: 2, y: 0 }), false);
+  assert.equal(hasTerrainLineOfSight(board, { x: 0, y: 1 }, { x: 2, y: 1 }), true);
+  assert.equal(hasTerrainLineOfSight(board, { x: 0, y: 0 }, { x: 1, y: 0 }), true);
+  assert.equal(hasTerrainLineOfSight(board, { x: -1, y: 0 }, { x: 2, y: 0 }), false);
 });
