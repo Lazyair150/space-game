@@ -432,7 +432,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 ### Next implementation order
 
-1. Complete the authored weapon vertical slice with visible projectile/impact feedback and browser-level acceptance. Target selection, range/LOS preview, LaunchWeapon command, explicit starter Railgun content, and Runtime LOS revalidation are implemented; these changes have not been executed in this work session.
+1. Complete the authored weapon vertical slice with impact/miss effect feedback and browser-level acceptance. Target selection, range/LOS preview, LaunchWeapon command, explicit starter Railgun content, and Runtime LOS revalidation are implemented; these changes have not been executed in this work session.
 2. Complete active defense/interception and remaining action-slot constraints without bypassing Application commands.
 3. Finish remaining enemy AI, projectile flight/targeting/interception, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
 4. Evolve return-to-loadout into the intended full hangar/ship-selection experience; keep pause as Presentation-only and never advance BTU from wall-clock time.
@@ -595,7 +595,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Impact now checks that the target is still operational and remains at the locked launch-time position. A destroyed or displaced target produces `projectile.missed` and no damage. This is a deliberately simple unguided, fixed-aim policy; it does not silently track the target.
 - Zero-BTU weapons preserve their existing immediate-impact behavior. A launched projectile remains independent of its owner and continues after the firing ship is destroyed; terminal draining now also preserves projectile-advance events.
 - Added tests for intermediate positions, fixed-aim target evasion, and projectile continuation after owner destruction. Tests were authored but not executed; no CI was started or awaited.
-- Remaining: visible projectile/impact feedback, guided/retargeting behavior, en-route collision and dynamic obstruction, ammo/recovery, active defense/interception.
+- Remaining: impact/miss effect feedback, guided/retargeting behavior, en-route collision and dynamic obstruction, ammo/recovery, active defense/interception.
 
 
 ### 2026-12-04 — Team-safe in-flight projectile projection and Canvas rendering
