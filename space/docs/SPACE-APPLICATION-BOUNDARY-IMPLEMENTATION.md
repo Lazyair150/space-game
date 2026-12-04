@@ -215,3 +215,11 @@ GitHub Actions：
 - `dispatch` 支持可选 `expectedRevision`；与当前 Read Model Revision 不一致时返回 `STALE_REVISION`，不进入 Runtime、不增加 Revision、不发布状态。
 - CommandId 幂等重放优先于 Revision 检查：已处理命令的完全相同重试仍返回首次结果；新命令必须针对当前 Revision。
 - 自动化测试覆盖成功命令后旧 Revision 命令被拒绝，且 Session Revision 不变化。
+
+
+### Legacy Scenario 信息保真补充
+
+- DTO 现在保留原版地图生成器的资源站、分支房间、敌方出生配置及布局指标。
+- 单位 DTO 保留戒备状态、巡逻路径/索引、敌方角色、锚点、警觉状态、最后已知位置和残影计时；这些字段属于内部迁移/AI 输入，不应直接暴露给玩家 Read Model。
+- Runtime Entity 暂存这些战术元数据，Read Model 当前仅作为调试/内部视图；正式玩家视野仍需 Intel Projection。
+- 本次补齐的目的是避免 Scenario 转换丢失旧 AI/关卡生成事实，不表示 AI 已由 Runtime 执行。
