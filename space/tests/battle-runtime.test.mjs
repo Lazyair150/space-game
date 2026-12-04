@@ -913,3 +913,25 @@ test('weapon launch waits for planned movement and validates range from the proj
   assert.equal(runtime.step().phase, 'Launch');
   assert.equal(runtime.trace.some((event) => event.kind === 'projectile.launched'), true);
 });
+
+
+test('weapon scheduling rejects a target behind blocking terrain', () => {
+  const terrainBoard = createTerrainBoard({
+    id: 'weapon-los',
+    cells: [[{ kind: 'deck' }, { kind: 'crate' }, { kind: 'deck' }]],
+  });
+  const runtime = new BattleRuntime({
+    battleId: 'weapon-los-runtime',
+    terrainBoard,
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, position: { x: 0, y: 0 },
+        weapon: { id: 'railgun', damage: 8, range: 3, projectileBTU: 1 } },
+      { id: 'B-1', team: 'B', hull: 30, position: { x: 2, y: 0 } },
+    ],
+    pulseTimes: [10],
+  });
+  assert.throws(
+    () => runtime.scheduleWeapon({ attackerId: 'A-1', targetId: 'B-1' }),
+    (error) => error.code === 'WEAPON_BLOCKED',
+  );
+});
