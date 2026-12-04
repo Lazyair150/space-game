@@ -432,9 +432,9 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 ### Next implementation order
 
-1. Extend weapon feedback with impact animation/effects and improve deterministic browser interaction coverage. Target selection, range/LOS preview, LaunchWeapon, starter Railgun content, Runtime LOS revalidation, BTU projectile flight, team-safe Canvas rendering, and miss narration are implemented and pass Space CI Run #802. Manual desktop GUI acceptance and en-route collision remain open.
+1. Extend weapon feedback with impact/miss animation/effects and improve deterministic browser interaction coverage. Target selection, range/LOS preview, LaunchWeapon, starter Railgun content, Runtime LOS revalidation, BTU projectile flight, terrain-path collision, team-safe Canvas rendering, and miss narration are implemented. Earlier weapon/projectile slices passed Space CI Run #802; this terrain-collision follow-up has authored tests but has not been executed. Manual desktop GUI acceptance remains open.
 2. Implement the active projectile-defense window (T-018/T-019): threat selection, interception capacity arbitration, and provider-failure behavior. GuardShip now consumes the action slot and applies its 30% mitigation for the round; active projectile interception remains separate.
-3. Finish remaining enemy AI, guided projectile targeting/interception, en-route collision and dynamic obstruction, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
+3. Finish remaining enemy AI, guided projectile targeting/interception, projectile collision against moving units, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
 4. Evolve return-to-loadout into the intended full hangar/ship-selection experience; keep pause as Presentation-only and never advance BTU from wall-clock time.
 5. Implement the V3 RequestId/idempotency/reconciliation/durable-session contract only after the V3 API owner approves it. Gate E is currently BLOCKED; do not modify `v3/` in this Space branch.
 6. Complete manual responsive/accessibility GUI acceptance and release packaging.
@@ -574,7 +574,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - A second explicit confirmation submits the existing `LaunchWeapon` Application command. The HUD does not write Runtime state or call BattleSim directly.
 - Range preview accounts for the actor's final planned movement segment; Runtime remains authoritative and repeats projected-position admission plus Launch-time live range validation.
 - Added a source-level product-entry contract test. The formal product scenario now equips an explicit starter Railgun; generic Legacy DTOs still do not invent weapons. Space CI Run #802 passed product-entry tests and the headless Chromium weapon aim-control smoke.
-- Remaining: guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammo/recovery, and interception.
+- At this checkpoint, guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammo/recovery, and interception remained open; the later terrain-collision entry below closes the basic terrain-blocking slice.
 
 
 ### 2026-12-04 — Weapon terrain line-of-sight closure and product scenario correction
@@ -585,7 +585,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - BattleSim rechecks line of sight at Launch through a Runtime-provided callback. If the ray becomes obstructed after planning, no projectile is created and `weapon.obstructed` is recorded.
 - The HUD range overlay now excludes cells blocked by terrain LOS; selecting an obstructed target is rejected with an explicit message. Range remains Manhattan distance, matching the authoritative combat rule.
 - Added regression tests for Runtime obstruction rejection, Launch-time LOS revalidation, and the product presentation LOS boundary. Space CI Run #802 passed the complete unit/content suite, generated-bundle verification, and Browser smoke; manual GUI/accessibility acceptance remains open.
-- Remaining: guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammunition/recovery semantics, and active defense/interception.
+- At this checkpoint, guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammunition/recovery semantics, and active defense/interception remained open; the later terrain-collision entry below closes the basic terrain-blocking slice.
 
 
 ### 2026-12-04 — Deterministic BTU projectile flight
@@ -595,7 +595,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Impact now checks that the target is still operational and remains at the locked launch-time position. A destroyed or displaced target produces `projectile.missed` and no damage. This is a deliberately simple unguided, fixed-aim policy; it does not silently track the target.
 - Zero-BTU weapons preserve their existing immediate-impact behavior. A launched projectile remains independent of its owner and continues after the firing ship is destroyed; terminal draining now also preserves projectile-advance events.
 - Added tests for intermediate positions, fixed-aim target evasion, and projectile continuation after owner destruction. Space CI Run #802 passed the complete unit/content suite and Browser smoke.
-- Remaining: impact/miss effect feedback, guided/retargeting behavior, en-route collision and dynamic obstruction, ammo/recovery, active defense/interception.
+- At this checkpoint, impact/miss effect feedback, guided/retargeting behavior, en-route collision and dynamic obstruction, ammo/recovery, and active defense/interception remained open; later entries record the terrain-collision implementation.
 
 
 ### 2026-12-04 — Team-safe in-flight projectile projection and Canvas rendering
@@ -604,7 +604,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Team Read Models expose a projectile when the viewer's team was authorized by launch-time source/target visibility evidence or the projectile is incoming to a friendly ship. Owner identity and origin are omitted when the launcher was not visible; target identity/aim position are omitted unless target visibility is established.
 - The formal Canvas renders the current projectile position and draws an origin trail only when the origin is disclosed by the team Read Model.
 - Added Runtime team Read Model coverage for hidden shooter/target identity redaction and Canvas coverage for projectile trail/marker rendering. Space CI Run #802 passed the complete unit/content suite and Browser smoke.
-- Remaining: guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammunition/recovery, and active defense/interception.
+- At this checkpoint, guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammunition/recovery, and active defense/interception remained open; see the subsequent terrain-collision entry.
 
 
 ### Follow-up — Projectile miss facts and team-safe combat narration
@@ -619,3 +619,12 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Charged passive defense is applied after GuardShip mitigation; GuardShip still consumes the ship's action and is cleared at RoundStart.
 - Impact facts carry `guardUsed`; the friendly damage projection exposes only the guarded boolean, and the product CombatLog labels the reduction.
 - Regression tests cover combat math and Runtime activation. Active projectile interception windows, multiple-threat arbitration, and provider failure remain open.
+
+
+### 2026-12-04 — Projectile terrain-path collision and dynamic obstruction
+
+- BattleSim now traces every grid cell crossed by each BTU projectile segment. The segment begins at the projectile's previous position and ends at its proposed next position; each entered cell is checked in deterministic order.
+- A projectile entering an out-of-bounds or movement-blocking cell is removed immediately and emits an internal `projectile.blocked` fact with the collision cell, BTU, and source attribution. Its already-scheduled Impact event becomes a no-op, so no damage is applied through terrain.
+- BattleRuntime supplies the collision predicate from the current Grid, not a launch-time terrain snapshot. A wall/crate introduced while a projectile is in flight therefore blocks it at the next BTU advance.
+- Added BattleSim tests for a projectile crossing a static blocker and for a dynamic blocker introduced between BTU advances. Tests were authored but not executed in this work session; no CI was started or awaited.
+- Remaining: moving-unit interception/collision, guided/retargeting behavior, impact/miss effects, ammunition/recovery, and active defense/interception.
