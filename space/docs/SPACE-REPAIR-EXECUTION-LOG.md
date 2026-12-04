@@ -288,3 +288,12 @@ npm run start:debug
 - Regression coverage: `team Read Model hides enemies outside vision and strips enemy AI internals`.
 - GitHub Actions Run `47353060539` on commit `60058e4f8a662ac1220994fa9ac313a2d91972da`: Unit/content tests, architecture/content/build checks, and browser smoke all passed.
 - This validates the current Application prototype projection only. The formal `index.html` still uses the legacy bundle and remains the next product-level integration blocker.
+
+
+## 2026-12-04 — Round lock return contract and Telegraph regression
+
+- Latest Space CI run `47353786950` exposed three Runtime tests that failed at Telegraph scheduling with `ROUND_NOT_LOCKED`, despite calling `commitRound()`.
+- Make the round-lock operation return a minimal immutable lock receipt rather than building a full Runtime snapshot at the state-transition boundary.
+- Strengthen the movement-plus-Telegraph regression test to assert the returned `Locked` phase and pending-resolution state before scheduling impacts.
+- This is a diagnostic/correctness patch; it does not weaken the explicit round lock requirement or alter V3.
+- Re-run the complete Space CI before treating the change as verified.
