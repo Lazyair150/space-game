@@ -102,7 +102,7 @@ public interface IWorldCommitObserver
   `WorkbenchQueueEntrySnapshot`；
 - `RunTransition` 成功路径在 `Publish` 之后通知；拒绝/写入异常零观察；
 - 观察者异常隔离，重入写命令返回 `ReentrantMutation`；
-- 新增 9 个观察测试，全量 179 tests / 0 warning。
+- 新增 10 个观察测试，全量 180 tests / 0 warning。
 
 原型边界：只覆盖 `RunTransition`；单区 `World.Try*` 仍走 `Execute`，不触发提交观察；不发布公开 API；Jar 仍无稳定身份。
 
@@ -205,7 +205,7 @@ public interface IWorldCommitObserver
 ## 迁移计划
 
 1. 写 design note：明确观察点、快照字段、`WorldCommitKind`、异常/重入规则、测试矩阵。**已完成。**
-2. 在 Core 内部实现 opt-in observer + snapshot，不公开 API；用测试消费者验证。**Stage 1 已完成（9 个观察测试）。**
+2. 在 Core 内部实现 opt-in observer + snapshot，不公开 API；用测试消费者验证。**Stage 1 已完成（10 个观察测试）。**
 3. 测量 Gate/Operation/Deliver 场景的快照成本；若不可接受，退回“只暴露变更摘要 + 按需 Capture”。**待做。**
 4. 通过后再公开 API，并更新 docs/16、17、19、22、23。**待做。**
 5. 如果消费者不存在或成本不可接受，标记为“已评估，暂不实现”，保留 ADR。**当前仍未公开 API。**
@@ -215,7 +215,7 @@ public interface IWorldCommitObserver
 - 一次成功转移产生且仅产生一次提交观察；拒绝/异常转移不产生观察。
 - 观察到的快照与提交后立即读取的 World 一致（版本、区、Jar、液体、预留）。
 - 观察者无法通过快照修改世界；重入写命令被拒绝；观察者异常不影响提交。
-- 未注册观察者时，既有 179 tests 与版本/通知行为不变。
+- 未注册观察者时，既有 180 tests 与版本/通知行为不变。
 - 快照不暴露 `World`/`Zone`/`Jar` 的可变引用；嵌套集合不可变。
 - 不新增全局事件序号、历史存储或跨执行全序 API。
 

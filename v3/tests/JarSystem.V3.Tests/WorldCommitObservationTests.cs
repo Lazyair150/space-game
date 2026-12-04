@@ -135,6 +135,21 @@ public sealed class WorldCommitObservationTests
 
             var zones = Assert.IsAssignableFrom<IList<ZoneResourceSnapshot>>(snapshot!.Zones);
             Assert.Throws<NotSupportedException>(() => zones.Clear());
+
+            var resource = snapshot.Zones[0];
+            Assert.Throws<NotSupportedException>(
+                () => Assert.IsAssignableFrom<IList<JarResourceSnapshot>>(resource.Jars).Clear());
+            Assert.Throws<NotSupportedException>(
+                () => Assert.IsAssignableFrom<IList<LiquidReservationSnapshot>>(resource.LiquidReservations).Clear());
+            Assert.Throws<NotSupportedException>(
+                () => Assert.IsAssignableFrom<IList<LiquidMark>>(resource.AcceptedLiquids).Clear());
+
+            var main = snapshot.Zones[1];
+            var workbench = Assert.IsType<WorkbenchResourceSnapshot>(main.Workbench);
+            Assert.Throws<NotSupportedException>(
+                () => Assert.IsAssignableFrom<IList<ShapeId>>(workbench.MainShapes).Clear());
+            Assert.Throws<NotSupportedException>(
+                () => Assert.IsAssignableFrom<IList<WorkbenchQueueEntrySnapshot>>(workbench.Queue).Clear());
         });
         world.RegisterCommitObserver(observer);
 
@@ -143,6 +158,38 @@ public sealed class WorldCommitObservationTests
         Assert.True(result);
         Assert.Single(world.Resource.Jars);
         Assert.Empty(world.Main.Jars);
+    }
+
+    [Fact]
+    public void ObserverCannotUseInternalVersionOrExecutionIdMutators()
+    {
+        var world = CreateWorld();
+        var failures = new List<string>();
+        world.RegisterCommitObserver(new ProbeObserver(onCommitted: (_, _) =>
+        {
+            try
+            {
+                world.Touch(world.Main);
+            }
+            catch (InvalidOperationException exception)
+            {
+                failures.Add(exception.Message);
+            }
+
+            try
+            {
+                world.CommitExecutionId(1);
+            }
+            catch (InvalidOperationException exception)
+            {
+                failures.Add(exception.Message);
+            }
+        }));
+
+        Assert.True(AddToResource(world, TestData.Jar("圆")));
+        Assert.Contains(failures, message => message.Contains("修改世界版本", StringComparison.Ordinal));
+        Assert.Contains(failures, message => message.Contains("提交执行编号", StringComparison.Ordinal));
+        Assert.Equal(1, world.Version);
     }
 
     [Fact]

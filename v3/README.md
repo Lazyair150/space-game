@@ -66,7 +66,7 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 
 ## 当前状态
 
-- M0–M23（含 M23.1）完成；179 个 xUnit v3 facts 全过；Release 构建 0 warning。
+- M0–M23（含 M23.1）完成；180 个 xUnit v3 facts 全过；Release 构建 0 warning。
 - 执行领域直接消费 `ModelPlan`（配方层已删除）；工作台 FIFO 队列（M9）、`Execution.Step()`（M10）、`WorldScheduler` 多执行接踵（M11）、逐 jar/液体事件记录与散装液预留（M12）、监视器计划缓存（M13）、区单件转移替代阀门（M14）、阶段检查器（M15）、事件身份/不变式（M16）、按区版本与路径依赖（M17）、增量状态流（M18）、订单生命周期（M19）、后续闸门液体跨区预留（M20）已实现。
 - 订单库（M21）：`OrderLibrary` 提供三分法、充液罐优先定形状、并列顺序优先、1–3/4–6/7–9 等级与八条入库校验；`/api/catalog` 与页面“订单模板”页签可查看/填入 6 张模板。
 - 事件模型 E2-A..J 已落地：World 是唯一运行期命令入口，`WorldCommandResult` 提供结构化拒绝；`Seal()`/Bootstrap 入口分离并拒绝孤儿预留/未取结果；观察回调中的 World 命令与 Execution 写操作被拒绝；`Execution.StepCount/EventCount` 只做局部计数；`WorldTransitionScope`/`RunTransition` 让 Lock/Abort/Deliver/Gate 对每个 changed zone 只通知一次；`NextExecutionId` 拆为只读 `PeekNextExecutionId` 与提交时 `CommitExecutionId`，在 `Execution.Lock` 预检后取候选值、成功提交才推进（预检失败/写入异常不消耗编号、不写世界）；`WorldMonitor.TryStart` 已删除。

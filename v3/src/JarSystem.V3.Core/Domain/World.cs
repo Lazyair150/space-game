@@ -15,6 +15,7 @@ public sealed class World
     private bool _sealed;
     private IWorldCommitObserver[] _commitObservers = [];
     private readonly List<string> _commitObserverErrors = [];
+    private readonly List<string> _commitSnapshotErrors = [];
     private readonly Dictionary<Zone, int> _zoneVersions = [];
     private readonly Zone[] _routeA;
     private readonly Zone[] _routeB;
@@ -249,6 +250,13 @@ public sealed class World
         Array.AsReadOnly(_commitObserverErrors.ToArray());
 
     /// <summary>
+    /// 快照捕获失败记录。它与观察者异常分开：捕获失败是观察投影自身的问题，
+    /// 不应被当作某个观察者的异常吞掉。
+    /// </summary>
+    internal IReadOnlyList<string> CommitSnapshotErrors =>
+        Array.AsReadOnly(_commitSnapshotErrors.ToArray());
+
+    /// <summary>
     /// 捕获提交后的资源世界快照。调用方必须确保版本已经发布，且当前不在观察回调中。
     /// 该方法只读取状态，不修改任何 Zone/Workbench。
     /// </summary>
@@ -361,6 +369,7 @@ public sealed class World
         }
 
         WorldResourceSnapshot? snapshot = null;
+        var snapshotCaptureFailed = false;
         if (anySnapshot)
         {
             try
@@ -369,8 +378,14 @@ public sealed class World
             }
             catch (Exception exception)
             {
-                _commitObserverErrors.Add($"快照捕获失败：{exception.Message}");
+                snapshotCaptureFailed = true;
+                _commitSnapshotErrors.Add($"快照捕获失败：{exception.Message}");
             }
+        }
+
+        if (snapshotCaptureFailed)
+        {
+            commit = commit with { SnapshotCaptureFailed = true };
         }
 
         for (var index = 0; index < observers.Length; index++)
@@ -394,6 +409,14 @@ public sealed class World
             {
                 ExitObserver();
             }
+        }
+    }
+
+    private void GuardNotObserving(string operation)
+    {
+        if (_observerDepth > 0)
+        {
+            throw new InvalidOperationException($"观察回调中不能{operation}。");
         }
     }
 
@@ -689,7 +712,11 @@ public sealed class World
     }
 
     /// <summary>执行直接改 jar 占用/释放时，通知相应区版本变化。</summary>
-    internal void Touch(Zone zone) => Bump(zone);
+    internal void Touch(Zone zone)
+    {
+        GuardNotObserving("修改世界版本");
+        Bump(zone);
+    }
 
     private void Wire(Zone zone) => zone.Changed = () => Bump(zone);
 
@@ -705,6 +732,7 @@ public sealed class World
     /// <summary>转移成功提交时推进执行编号；调用方必须先通过 PeekNextExecutionId 取号。</summary>
     internal void CommitExecutionId(int executionId)
     {
+        GuardNotObserving("提交执行编号");
         if (executionId != _executionCounter + 1)
         {
             throw new InvalidOperationException(
