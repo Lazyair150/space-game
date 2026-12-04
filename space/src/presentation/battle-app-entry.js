@@ -36,7 +36,7 @@ function createSession() {
   playerId = scenario.units.find((unit) => unit.faction === 'player')?.id ?? 'player';
   app = createLegacyBattleApplication(scenario, DEV_RUNTIME_CONFIG);
   previewPath = null;
-  const view = app.read();
+  const view = app.readForTeam('A');
   canvas.width = view.battle.board.width * 32;
   canvas.height = view.battle.board.height * 32;
   render();
@@ -45,7 +45,7 @@ function createSession() {
 
 function render() {
   if (!app) return;
-  const view = app.read();
+  const view = app.readForTeam('A');
   revisionNode.textContent = `Revision ${view.revision} · BTU ${view.battle.btu}`;
   renderBattleCanvas(context, view, {
     tileSize: 32,
@@ -64,7 +64,7 @@ function dispatch(command) {
 
 function advanceUntil(predicate, limit = 100) {
   let steps = 0;
-  while (predicate(app.read().battle) && steps < limit) {
+  while (predicate(app.readForTeam('A').battle) && steps < limit) {
     const result = dispatch({ type: 'AdvanceBattle' });
     if (result.status !== 'accepted') break;
     steps += 1;
@@ -111,7 +111,7 @@ enemyTurnButton.addEventListener('click', () => {
   if (result.status === 'accepted') {
     advanceUntil((battle) => battle.movement.length > 0);
     const locked = dispatch({ type: 'LockEnemyTelegraphs', playerId });
-    status(`敌方移动计划 ${result.data.plans.length} 个；锁定 Telegraph ${locked.data?.telegraphs?.length ?? 0} 个。`);
+    status(`敌方移动已完成；锁定可见敌方 Telegraph ${locked.data?.telegraphs?.length ?? 0} 个。`);
   }
   render();
 });
@@ -120,9 +120,7 @@ resolveButton.addEventListener('click', () => {
   const result = dispatch({ type: 'ResolveEnemyTelegraphs' });
   if (result.status === 'accepted') {
     advanceUntil((battle) => battle.pendingEvents > 0);
-    const hits = app.read().events.filter((event) => event.kind === 'enemy.telegraph.hit').length;
-    const misses = app.read().events.filter((event) => event.kind === 'enemy.telegraph.missed').length;
-    status(`Telegraph 事件结算完成。累计命中 ${hits}，打空 ${misses}。`);
+    status('已锁定的敌方 Telegraph 结算完成。');
   }
   render();
 });
