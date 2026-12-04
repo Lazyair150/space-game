@@ -245,3 +245,12 @@ npm run start:debug
 - RoundStart 执行地砖 charge/heat 回复；玩家热量回复后达到上限时承受 6 点绕过护盾/防御的船体伤害。
 - BattleSim 新增显式 system damage 入口；系统伤害可触发 Destroyed/Terminal Barrier。
 - 增加测试覆盖地砖回复后的过热伤害与统计增量。
+
+
+## 2026-12-04 — Per-round action slots and mecha melee
+
+- Runtime 为每艘船维护移动/行动/形态切换槽，并在 RoundStart 重置。
+- 移动取消可在未提交移动段时回滚槽位；MovementPlan ID 使用稳定唯一生成器。
+- 机甲近战、形态切换和戒备均经 BattleApplication 命令提交。
+- 近战改为统一 WEGO Impact 结算，不再由 UI 点击后立即推进。
+- Application 暴露 pending melee 状态；统一结算按钮覆盖移动、技能、近战与敌方 Telegraph。
