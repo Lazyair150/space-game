@@ -12,6 +12,9 @@ import {
 const assertCode = (fn, code) => {
   assert.throws(fn, (error) => error instanceof V3AdapterError && error.code === code);
 };
+const assertAsyncCode = async (fn, code) => {
+  await assert.rejects(fn, (error) => error instanceof V3AdapterError && error.code === code);
+};
 
 function fakeTransport(handler) {
   const calls = [];
@@ -66,7 +69,7 @@ test('未完成/状态未知的 Tick 阻止新 RequestId，避免盲目重复推
   const adapter = createV3Adapter({ battleId: 'b1', transport });
   const first = await adapter.submit({ requestId: 'tick-1', kind: V3_REQUEST_KIND.BATTLE_TICK });
   assert.equal(first.state, V3_REQUEST_STATE.UNKNOWN);
-  assertCode(
+  await assertAsyncCode(
     () => adapter.submit({ requestId: 'tick-2', kind: V3_REQUEST_KIND.BATTLE_TICK }),
     V3_ADAPTER_REASON.unknownRequest,
   );
@@ -81,7 +84,7 @@ test('Tick 只有在结果提交到 Inbox 后才允许创建下一请求', async
   const transport = fakeTransport(async () => ({ status: 'accepted' }));
   const adapter = createV3Adapter({ battleId: 'b1', transport });
   await adapter.submit({ requestId: 'tick-1', kind: V3_REQUEST_KIND.BATTLE_TICK });
-  assertCode(
+  await assertAsyncCode(
     () => adapter.submit({ requestId: 'tick-2', kind: V3_REQUEST_KIND.BATTLE_TICK }),
     V3_ADAPTER_REASON.unknownRequest,
   );
