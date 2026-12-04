@@ -175,7 +175,6 @@ test('per-round action state initializes, rolls back uncommitted movement, and r
     waypoints: [{ x: 1, y: 0 }, { x: 2, y: 0 }],
     segmentBTU: 1,
   });
-  runtime.close?.();
 });
 
 
@@ -408,6 +407,10 @@ test('team read model hides unexplored terrain and keeps expiring last-known ene
   while (runtime.hasPendingMovement()) runtime.step();
   view = runtime.snapshotForTeam('A');
   assert.equal(view.ships.some((ship) => ship.id === 'enemy'), true);
+
+  // The same ship may move again only after the next authoritative RoundStart.
+  while (runtime.timeline.currentBTU < 20) runtime.step();
+  assert.equal(runtime.snapshot().ships.find((ship) => ship.id === 'enemy').actionState.hasMoved, false);
 
   runtime.scheduleMove({
     shipId: 'enemy',
