@@ -709,3 +709,9 @@ npm run start:debug
 - Added a Team B owner integration case proving the opposing Team A cannot receive Team B mission claims.
 - Space CI Run #47380139384 passed on commit `141440784cbc4faa4e18b57424f8f3ea79f8cebd`, including the reward manifest suite, owner-team projection, adapter transport, and non-default owner regression.
 - Reward claims remain a deterministic preview only. No inventory grant, profile mutation, persistent claim ledger, or V3 call exists in this slice.
+
+### Combat impact visibility and canvas feedback
+
+- Captured target visibility at damage Impact time. The team-safe combat log includes the impact position only for teams that could see the target at that exact event; it never adds the hostile target ID.
+- Battle Canvas draws recent, deterministic markers for visible damage impact, projectile strike/block, interception, miss, lock loss, unavailable interception, and friendly damage. Event markers expire after one BTU and do not depend on wall-clock timing.
+- Added Application privacy and Canvas regression tests. Space CI Run #47380139384 passed on commit `141440784cbc4faa4e18b57424f8f3ea79f8cebd`; no V3 files were changed.
