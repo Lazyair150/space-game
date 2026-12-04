@@ -403,17 +403,20 @@ export class BattleRuntime {
       const plan = enemy.tacticalState?.telegraph;
       if (!plan) continue;
       enemy.tacticalState = { ...enemy.tacticalState, telegraph: null };
+      const movement = [...this._movementPlans.values()].find((entry) => entry.shipId === enemy.id);
+      const finalMovementSegment = movement?.plan.segments.at(-1) ?? null;
+      const impactBTU = finalMovementSegment?.endBTU ?? this.btu + 1;
       const eventId = this.sim._nextId('enemy-telegraph');
       this.timeline.schedule(createScheduledEvent({
         id: eventId,
-        btu: this.btu + 1,
+        btu: impactBTU,
         phase: 'Impact',
         type: 'enemy.telegraph.impact',
         stableKey: eventId,
         payload: { plan },
       }));
       this._pendingTelegraphEventIds.add(eventId);
-      pending.push(Object.freeze({ eventId, enemyId: enemy.id, skillId: plan.skillId, impactBTU: this.btu + 1 }));
+      pending.push(Object.freeze({ eventId, enemyId: enemy.id, skillId: plan.skillId, impactBTU }));
     }
     return Object.freeze(pending);
   }
