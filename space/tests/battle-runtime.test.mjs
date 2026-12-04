@@ -23,7 +23,7 @@ function makeRuntime({ withV3Port = false } = {}) {
   return new BattleRuntime({
     battleId: 'r1',
     ships: [
-      { id: 'A-1', team: 'A', hull: 30, shield: 5, position: { x: 0, y: 0 } },
+      { id: 'A-1', team: 'A', hull: 30, shield: 5, position: { x: 0, y: 0 }, weapon: { id: 'test-weapon', damage: 1, range: 5, projectileBTU: 1 } },
       { id: 'B-1', team: 'B', hull: 30, shield: 5, position: { x: 2, y: 0 } },
     ],
     roundLength: 20,
@@ -41,7 +41,7 @@ test('accepted V3 Tick commits its Inbox result without auto-releasing a tactica
   assert.equal(runtime.pulse.kRemaining('A-1'), 0);
   assert.equal(runtime.pulse.pendingRequestIds.length, 0);
   assert.equal(runtime.actions.size, 0);
-  assert.equal(runtime.sim.projectiles.length, 0);
+  assert.equal(runtime.sim.projectiles.size, 0);
   assert.equal(runtime.snapshot().v3.inbox.length, 1);
   assert.equal(runtime.snapshot().v3.inbox[0].readyOrderCount, 1);
   assert.equal(runtime.trace.some((entry) => entry.kind === 'v3.tick.inbox-committed'), true);
@@ -108,18 +108,7 @@ test('assembled ships derive hull, shield, energy and weapon from capabilities',
 });
 
 test('a connected port participates in the pulse decision without scheduling a skill', () => {
-  const runtime = makeRuntime({ withV3Port: false });
-  runtime.port = {
-    isEligible: () => true,
-    submit: (request) => ({
-      status: 'accepted',
-      payload: {
-        worldId: 'world:A-1', worldVersion: 1,
-        readyOrders: [{ orderRef: 'order:overload', state: 'Ready' }],
-        requestId: request.requestId,
-      },
-    }),
-  };
+  const runtime = makeRuntime({ withV3Port: true });
   runtime.step();
   assert.equal(runtime.pulse.kRemaining('A-1'), 0);
   assert.equal(runtime.actions.size, 0);
