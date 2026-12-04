@@ -68,10 +68,18 @@ test('未完成/状态未知的 Tick 阻止新 RequestId，避免盲目重复推
     throw new Error('response lost after request may have committed');
   });
   const adapter = createV3Adapter({ battleId: 'b1', transport });
-  const first = await adapter.submit({ requestId: 'tick-1', kind: V3_REQUEST_KIND.BATTLE_TICK });
+  const first = await adapter.submit({
+    requestId: 'tick-1',
+    kind: V3_REQUEST_KIND.BATTLE_TICK,
+    payload: { worldId: 'world:A' },
+  });
   assert.equal(first.state, V3_REQUEST_STATE.UNKNOWN);
   await assertAsyncCode(
-    () => adapter.submit({ requestId: 'tick-2', kind: V3_REQUEST_KIND.BATTLE_TICK }),
+    () => adapter.submit({
+      requestId: 'tick-2',
+      kind: V3_REQUEST_KIND.BATTLE_TICK,
+      payload: { worldId: 'world:B' },
+    }),
     V3_ADAPTER_REASON.unknownRequest,
   );
   assert.equal(transport.calls.length, 1);
