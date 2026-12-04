@@ -66,32 +66,10 @@ function render() {
   commitMoveButton.disabled = aimMode !== 'move' || !previewPath || previewPath.length < 2;
 }
 
-function advanceMovementUntilIdle(limit = 100) {
-  let steps = 0;
-  while (app.hasPendingMovement() && steps < limit) {
-    const result = dispatch({ type: 'AdvanceBattle' });
-    if (result.status !== 'accepted') break;
-    steps += 1;
-  }
-  if (steps >= limit) throw new Error('移动事件超过单次推进上限。');
-  return steps;
-}
-
 function dispatch(command) {
   const result = app.dispatch({ ...command, commandId: command.commandId ?? commandId(command.type) });
   if (result.status === 'rejected') status(`命令拒绝：${result.code} · ${result.message}`);
   return result;
-}
-
-function advanceUntil(predicate, limit = 100) {
-  let steps = 0;
-  while (predicate(app.readForTeam('A').battle) && steps < limit) {
-    const result = dispatch({ type: 'AdvanceBattle' });
-    if (result.status !== 'accepted') break;
-    steps += 1;
-  }
-  if (steps >= limit) throw new Error('战斗事件超过单次推进上限。');
-  return steps;
 }
 
 canvas.addEventListener('click', (event) => {
