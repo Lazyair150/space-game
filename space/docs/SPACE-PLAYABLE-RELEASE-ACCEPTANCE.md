@@ -4,10 +4,13 @@
 
 ## A. 启动与产品入口
 - [ ] 从干净 checkout 执行 space/run.bat，默认打开 index.html。
-- [ ] npm start 与 run.bat 行为一致。
+- [ ] npm start 与 run.bat 共用 run.mjs 启动逻辑。
+- [ ] 启动器能识别并复用已运行的 Space 服务。
+- [ ] 非 Space 进程占用默认端口时，启动器自动选择后续空闲端口，不结束用户进程。
+- [ ] 启动器等待 /health 成功后才打开浏览器。
 - [ ] 不依赖开发者机器绝对路径。
 - [ ] 构建失败明确退出，不打开陈旧 bundle。
-- [ ] battle.html 只能通过明确 Debug 入口打开。
+- [ ] battle.html 只能通过明确 Debug 入口打开（run.bat --debug / npm run start:debug）。
 - [ ] 正式页面保留原版视觉布局与主要信息区。
 
 ## B. 原版功能连续性
@@ -79,7 +82,7 @@
 - [ ] L6 GUI 完整流程通过。
 - [ ] 截图/录屏覆盖关键流程。
 - [ ] 本次变更不包含 v3/ 路径。
-- [ ] 删除误提交的浏览器 Profile/Cache/Crashpad 等本机运行数据（当前发现 space/.edge-profile8/ 被跟踪），并补充 .gitignore。
+- [ ] 已从当前分支移除误提交的 space/.edge-profile8/ 与 space/.edge-profile9/（647 个文件），并补充根 .gitignore 忽略 space/.edge-profile*/。
 - [ ] 仓库不包含本地绝对路径、用户配置、缓存、临时日志和非必要生成文件。
 - [ ] 未解决 P0/P1 缺陷为零，剩余限制已披露。
 
