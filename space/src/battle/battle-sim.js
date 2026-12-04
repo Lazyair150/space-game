@@ -311,10 +311,10 @@ export class BattleSim {
 
   _advanceProjectile(projectileId) {
     const projectile = this.projectiles.get(projectileId);
-    if (!projectile) return;
+    if (!projectile) return null;
     const advanced = advanceProjectile(projectile, this.timeline.currentBTU);
-    const blockedCell = projectilePathCells(projectile.position, advanced.position)
-      .find((position) => this.projectileBlockedAt?.({ position, projectile }) === true);
+    const path = projectilePathCells(projectile.position, advanced.position);
+    const blockedCell = path.find((position) => this.projectileBlockedAt?.({ position, projectile }) === true);
     if (blockedCell) {
       this.projectiles.delete(projectileId);
       this._log('projectile.blocked', {
@@ -326,8 +326,44 @@ export class BattleSim {
         blockedAt: blockedCell,
         btu: this.timeline.currentBTU,
       });
-      return;
+      return null;
     }
+
+    // Basic direct-fire rounds strike the first operational hostile ship on
+    // their live BTU segment. Friendly ships are transparent unless a future
+    // weapon contract explicitly introduces friendly-fire semantics.
+    const owner = this.ships.find((ship) => ship.id === projectile.ownerId);
+    const struckShip = path
+      .map((position) => this.ships.find((ship) => ship.status === 'operational'
+        && ship.team !== owner?.team
+        && ship.position.x === position.x
+        && ship.position.y === position.y
+        // The intended target at its locked endpoint is resolved by the
+        // ordinary projectile.impact event in this same BTU batch.
+        && !(ship.id === projectile.targetId
+          && projectile.targetPosition?.x === position.x
+          && projectile.targetPosition?.y === position.y)))
+      .find(Boolean);
+    if (struckShip) {
+      this.projectiles.delete(projectileId);
+      this._log('projectile.struck-ship', {
+        projectileId,
+        ownerId: projectile.ownerId,
+        targetId: struckShip.id,
+        position: { ...struckShip.position },
+        btu: this.timeline.currentBTU,
+      });
+      return createEffect({
+        id: projectile.id,
+        sourceId: projectile.ownerId,
+        targetId: struckShip.id,
+        damage: projectile.damage,
+        shieldDamage: projectile.shieldDamage,
+        btu: this.timeline.currentBTU,
+        tags: ['projectile', 'ship-collision'],
+      });
+    }
+
     this.projectiles.set(projectileId, advanced);
     this._log('projectile.advanced', {
       projectileId,
@@ -346,13 +382,17 @@ export class BattleSim {
         payload: { projectileId },
       }));
     }
+    return null;
   }
 
   _impactBatch(events) {
-    for (const event of events) {
-      if (event.type === 'projectile.advance') this._advanceProjectile(event.payload.projectileId);
-    }
     const effects = [];
+    for (const event of events) {
+      if (event.type === 'projectile.advance') {
+        const collisionEffect = this._advanceProjectile(event.payload.projectileId);
+        if (collisionEffect) effects.push(collisionEffect);
+      }
+    }
     const skills = [];
     const legacySkills = [];
     const legacyMelee = [];
