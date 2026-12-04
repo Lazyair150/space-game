@@ -11,6 +11,7 @@ const TERRAIN_COLORS = Object.freeze({
 export function renderBattleCanvas(ctx, readModel, {
   tileSize = 48,
   previewPath = [],
+  previewSkillTiles = [],
   selectedShipId = null,
 } = {}) {
   const battle = readModel?.battle ?? readModel;
@@ -32,6 +33,14 @@ export function renderBattleCanvas(ctx, readModel, {
         ctx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
       }
     }
+  }
+
+  for (const tile of previewSkillTiles) {
+    ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
+    ctx.fillRect(tile.x * tileSize, tile.y * tileSize, tileSize, tileSize);
+    ctx.strokeStyle = '#22d3ee';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(tile.x * tileSize + 3, tile.y * tileSize + 3, tileSize - 6, tileSize - 6);
   }
 
   for (const ship of battle.ships ?? []) {
