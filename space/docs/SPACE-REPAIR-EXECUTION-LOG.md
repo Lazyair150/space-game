@@ -161,3 +161,13 @@ npm run start:debug
 - 新增 `SPACE-V3-WEB-CONTRACT-AUDIT.md`，记录当前缺少稳定 WorldId/OrderId/RequestId、幂等 Tick 提交和 RequestId 结果对账接口的事实。
 - 结论：当前 Web Host 可供演示和状态观察，但不足以证明可靠 V3 Tick 屏障与崩溃恢复。Space 侧不得自动重试 Unknown Tick，也不得伪造 Ready。
 - 本审计没有修改 `v3/`；真实 V3 生产闭环保持发布阻断。
+
+
+## 2.9 Enemy Telegraph 攻击结算切片
+
+- 新增纯敌方技能选招/覆盖格 Planner，接入 Runtime Telegraph 锁定与 Application 命令。
+- Telegraph 在后续 Impact 批次按锁定覆盖格命中/打空；同刻移动先于 Impact 结算。
+- 技能资源在 Impact 时由仍存活的攻击者支付；目标已离开仍支付，攻击者提前摧毁则取消且不扣费。
+- 战斗效果模型支持稳定值损失，归零时设置 stunned 战术状态。
+- 集成测试覆盖激光命中、玩家移动打空、迷雾可见性门槛、资源扣除；Combat 测试覆盖同批维稳损失。
+- 仍未迁移正式 HUD、完整敌方回合、范围技能多目标和玩家技能全套结算。
