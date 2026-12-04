@@ -67,3 +67,15 @@ Runtime **不会**在 tick 中 `await`。未预解析的请求返回 `unknown` �
 - Movement 只处理位置与占用，不处理地形伤害/视野。
 
 **结论**：八项能力已进入同一 Runtime 总线，P1–P8 的代码边界不再各自为政；不等于 P6/P7/P9/P10 完成。
+
+
+## 主动弹体防御（首版已接入）
+
+- Runtime 仅接收显式 `interceptionProviders` 配置并转交 BattleSim；不从飞船或 GuardShip 自动合成 Provider。
+- Provider 必须声明稳定身份、宿主飞船、范围、正整数 responseBTU、charge 和每窗口容量；可声明是否要求 LOS 与优先级。
+- 同一 Impact 批次的弹体推进完成后才收集威胁。合格威胁必须是敌方、仍在飞行、未到 Impact deadline，并处于 Provider 半径/LOS 包络内。
+- 反应作为独立 `interception.resolve` 事件排程。完成时重新验证 Provider 激活状态、宿主飞船状态、弹体存活、敌对关系、deadline、范围与 LOS。只有成功移除弹体时才扣 charge；完成时间等于或晚于 Impact BTU 时不拦截。
+- 多 Provider 按 priority 降序、providerId 升序预留不同威胁；Provider 响应失败不会将其预留威胁静默转交低优先级 Provider。单 Provider 内按 impactBTU 升序、damage+shieldDamage 降序、projectileId 升序仲裁；每 Provider 同时最多一个待处理窗口。
+- `projectile.intercepted` 与 `interception.unavailable` 只投影给 Provider 所属团队，Read Model 不包含 hostile ownerId 或 projectileId。该反应是终端叶节点，不会递归触发新的反应。
+- 已添加无威胁不扣费、多威胁容量、同刻输入顺序不变、Provider 失效不替补、响应超时和阵营日志脱敏测试；尚未执行。
+- 当前限制：不支持手动暂停/选择，不声明隐式能量或弹药成本，不包含随机拦截率。
