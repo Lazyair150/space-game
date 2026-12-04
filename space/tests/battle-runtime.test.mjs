@@ -574,7 +574,9 @@ test('enemy movement plan may still lock a Telegraph before unified Movement and
   assert.deepEqual(plans[0].lockedOriginPosition, { x: 4, y: 0 });
   assert.equal(runtime.snapshot().ships.find((ship) => ship.id === 'enemy').actionState.hasMoved, true);
   assert.equal(runtime.snapshot().ships.find((ship) => ship.id === 'enemy').actionState.hasActed, true);
-  runtime.commitRound();
+  const lockedRound = runtime.commitRound();
+  assert.equal(lockedRound.roundPhase, 'Locked');
+  assert.equal(runtime.hasPendingRoundResolution(), true);
   const pending = runtime.resolveEnemyTelegraphs();
   assert.equal(pending[0].impactBTU, 2);
   runtime.step(); // First movement segment; the Telegraph must not fire early.
