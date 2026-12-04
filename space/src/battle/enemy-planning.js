@@ -4,6 +4,12 @@ function position(value) {
   return Number.isInteger(value?.x) && Number.isInteger(value?.y);
 }
 
+function normalizeLegacyPosition(value) {
+  if (position(value)) return { x: value.x, y: value.y };
+  if (Number.isInteger(value?.r) && Number.isInteger(value?.c)) return { x: value.c, y: value.r };
+  return null;
+}
+
 function chebyshev(a, b) {
   return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 }
@@ -28,6 +34,8 @@ export function planLegacyEnemyMovement({ enemy, player, grid, otherUnits = [] }
   }
   const state = enemy.tacticalState ?? {};
   const nextState = structuredClone(state);
+  nextState.anchor = normalizeLegacyPosition(nextState.anchor);
+  nextState.lastKnown = normalizeLegacyPosition(nextState.lastKnown);
   const seesPlayer = Boolean(player && position(player.position)
     && chebyshev(enemy.position, player.position) <= (enemy.vision ?? 0)
     && grid.hasLineOfSight(enemy.position, player.position));
