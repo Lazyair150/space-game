@@ -196,7 +196,7 @@ guardActionButton.addEventListener('click', () => {
 enemyTurnButton.addEventListener('click', () => {
   const result = dispatch({ type: 'PlanEnemyMoves', playerId, segmentBTU: 1 });
   if (result.status === 'accepted') {
-    const locked = dispatch({ type: 'LockEnemyTelegraphs', playerId });
+    dispatch({ type: 'LockEnemyTelegraphs', playerId });
     const visibleTelegraphs = app.readForTeam('A').battle.ships.filter((ship) => ship.tacticalState?.telegraph).length;
     status(`双方行动已锁定；当前可见 Telegraph ${visibleTelegraphs} 个，其他敌方行动将在统一结算中处理。`);
   }
