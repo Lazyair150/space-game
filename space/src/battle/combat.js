@@ -108,6 +108,7 @@ export function createShip(input) {
     legacyKind: input.legacyKind ?? null,
     mode: input.mode ?? null,
     skillIds: Object.freeze([...(input.skillIds ?? [])]),
+    tacticalState: input.tacticalState ? structuredClone(input.tacticalState) : null,
     status: input.status ?? SHIP_STATUS.Operational,
     actions: [],
   };
@@ -276,6 +277,7 @@ export function cloneShip(ship) {
     defense: { ...ship.defense },
     resources: ship.resources ? { ...ship.resources } : null,
     skillIds: [...(ship.skillIds ?? [])],
+    tacticalState: ship.tacticalState ? structuredClone(ship.tacticalState) : null,
     actions: [...ship.actions],
   };
 }
