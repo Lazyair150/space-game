@@ -9,6 +9,8 @@
 
 
 
+> **文档导航：** [Space 文档导航](docs/README.md) 说明旧原型文档、融合基线、设计决策记录与当前 Gate Review 的职责和阅读顺序。
+
 > **V3 融合设计状态说明（2026-12-04）：** 本文件主要描述旧版 JavaScript 原型的玩法与实现结构，不代表 Space × JarSystem V3 融合已经实现。V3 目标架构与当前设计状态请参阅 [融合设计方案](docs/SPACE-V3-INTEGRATION-DESIGN.md)、[融合基线与回归设计](docs/SPACE-V3-INTEGRATION-BASELINE.md) 和 [整体评审与五道门槛推演](docs/SPACE-V3-GATE-REVIEW.md)。旧原型中的回合、资源和技能直接结算规则不得自动视为新融合架构规则。
 
 ## 1. 一句话玩法
