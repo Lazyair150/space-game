@@ -164,6 +164,7 @@ export class BattleRuntime {
     grid = null,
     terrainBoard = null,
     objectives = [],
+    missionOutcomePolicy = null,
     scenarioMetadata = null,
     interceptionProviders = [],
   } = {}) {
@@ -185,6 +186,7 @@ export class BattleRuntime {
     this._resolvingV3Ticks = new Map();
     this.terrainBoard = terrainBoard;
     this.objectives = deepFreeze(structuredClone(objectives));
+    this.missionOutcomePolicy = missionOutcomePolicy == null ? null : deepFreeze(structuredClone(missionOutcomePolicy));
     this.scenarioMetadata = scenarioMetadata ? deepFreeze(structuredClone(scenarioMetadata)) : null;
     this.roundPhase = 'Planning';
     this.stats = {
@@ -1345,6 +1347,7 @@ export class BattleRuntime {
       result: this.result,
       scenario: this.scenarioMetadata,
       stats: { ...this.stats },
+      missionOutcomePolicy: this.missionOutcomePolicy,
       objectives: this.objectives.map((objective) => {
         const targetTeam = objective.faction === 'enemy' ? 'B'
           : objective.faction === 'player' ? 'A' : objective.faction;
