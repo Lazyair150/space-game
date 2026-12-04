@@ -140,3 +140,6 @@ MAP、TER、VIS、AI Telegraph、SKL、TASK、形态切换、戒备和胜负。
 | 最后目击残影 | 3 个 RoundStart 后过期；再次发现刷新 | 原版 Ghost 计时与跨回合边界需继续对照 GUI 验收 |
 
 | DEF-001 | GuardShip 戒备减伤 | Battle Runtime / Combat | 规划阶段选择戒备后本回合承受伤害降低 30%；消耗行动槽；RoundStart 清除 | 已实现：Impact 对护盾/船体伤害通道分别按 30% 减伤并向上取整；被动充能防御在其后结算；队伍安全日志显示戒备减伤。主动弹体拦截窗口仍待实现 |
+
+- **Projectile terrain collision (2026-12-04):** Runtime checks each BTU segment against live terrain using supercover traversal, stops at the first blocking cell, and projects a sanitized blocked-shot fact to the firing team. CI Run #837 passed unit/content, bundle, and Browser smoke.
+
