@@ -1141,7 +1141,7 @@ export class BattleRuntime {
         alerted: ship.tacticalState.alerted === true,
         stunned: ship.tacticalState.stunned === true,
         guarding: ship.tacticalState.guarding === true,
-        ...(ship.tacticalState.telegraph ? {
+        ...(ship.tacticalState.telegraph?.visibleToTeams?.includes(team) ? {
           telegraph: {
             skillId: ship.tacticalState.telegraph.skillId,
             skillName: ship.tacticalState.telegraph.skillName,
