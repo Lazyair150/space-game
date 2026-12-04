@@ -257,3 +257,6 @@ Movement Grid 现提供 `hasLineOfSight(from, to)`，并在配置 TerrainBoard �
 - Application 暴露只读 `previewMove` 查询，返回 available/unreachable；不增加 Revision、不发布状态。
 - 测试覆盖绕过 crate、占用阻挡、步数限制、不可达目标和 Application 查询无副作用。
 - 路径预览与计划提交仍需在提交时再次校验；预览结果不是位置预留。
+
+
+兼容性补充：未配置 TerrainBoard 的旧 Movement Grid 也会将 `blocked` 格视为视线遮挡，避免仅迁移到新 Grid API 后丢失旧阻挡语义；测试已覆盖该回退路径。
