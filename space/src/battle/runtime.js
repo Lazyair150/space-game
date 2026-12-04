@@ -322,7 +322,7 @@ export class BattleRuntime {
       roundIndex: request.roundIndex,
       pulseIndex: request.pulseIndex,
       inboxSequence: committed.inboxSequence,
-      payload: structuredClone(committed.payload),
+      payload: structuredClone(committed.result),
     });
     this._v3Inbox.set(record.requestId, record);
     this.sim._log('v3.tick.inbox-committed', {
