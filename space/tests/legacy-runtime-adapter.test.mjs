@@ -34,6 +34,11 @@ test('legacy adapter creates Space entities and terrain without inventing weapon
   assert.equal(player.stability, 2);
   assert.deepEqual(player.resources, { charge: 4, heat: 2 });
   assert.equal(player.weapon, null);
+  assert.equal(view.scenario.scenarioId, 'legacy-fixture');
+  assert.equal(view.objectives[0].id, 'clear-hostiles');
+  assert.equal(view.objectives[0].state, 'active');
+  assert.equal(view.objectives[0].progress, 0);
+  assert.equal(view.objectives[0].remaining, 1);
   assert.deepEqual(player.skillIds, ['arc']);
   assert.equal(runtime.grid.isBlocked({ x: 1, y: 0 }), true);
   const enemy = view.ships.find((ship) => ship.id === 'enemy-1');
