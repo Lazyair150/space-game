@@ -583,7 +583,8 @@ export class BattleRuntime {
       throw error;
     }
     const origin = this._plannedPosition(playerId);
-    const plan = deepFreeze({ ...preview, lockedOriginPosition: { ...origin } });
+    const lockedOriginPosition = preview.dashLanding ?? origin;
+    const plan = deepFreeze({ ...preview, lockedOriginPosition: { ...lockedOriginPosition } });
     if (plan.dashLanding && [...this._movementPlans.values()].some((entry) => entry.shipId === playerId)) {
       const error = new Error('Blink 不能与同一飞船的移动计划并行。');
       error.code = 'MOVEMENT_ALREADY_SCHEDULED';
