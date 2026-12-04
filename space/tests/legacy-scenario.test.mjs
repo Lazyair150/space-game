@@ -98,3 +98,23 @@ test('invalid or non-rectangular legacy maps are rejected', () => {
   assert.throws(() => createLegacyScenarioDto({ map: [[{}]], player: null }), /玩家/);
   assert.throws(() => createLegacyScenarioDto({ map: [[{ type: 'lava' }]], player: { r: 0, c: 0 } }), /未知 Legacy 地形类型/);
 });
+
+
+test('scenario DTO preserves an explicitly authored mission outcome policy immutably', () => {
+  const source = fixture();
+  source.missionOutcomePolicy = {
+    success: { mode: 'all', objectiveIds: ['clear-hostiles'] },
+    failure: { objectiveIds: ['protect-player'] },
+  };
+  const dto = createLegacyScenarioDto(source);
+  assert.deepEqual(dto.missionOutcomePolicy, source.missionOutcomePolicy);
+  assert.equal(Object.isFrozen(dto.missionOutcomePolicy), true);
+  assert.equal(Object.isFrozen(dto.missionOutcomePolicy.success.objectiveIds), true);
+  source.missionOutcomePolicy.success.objectiveIds.push('late-edit');
+  assert.deepEqual(dto.missionOutcomePolicy.success.objectiveIds, ['clear-hostiles']);
+});
+
+test('scenario DTO keeps mission outcome policy absent when not authored', () => {
+  const dto = createLegacyScenarioDto(fixture());
+  assert.equal(dto.missionOutcomePolicy, null);
+});
