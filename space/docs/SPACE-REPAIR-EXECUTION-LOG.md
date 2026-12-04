@@ -684,5 +684,14 @@ npm run start:debug
 ## 2026-12-05 — Mission Outcome CI verification boundary
 
 - Space CI Run #47378566743 passed on commit `879589e3f65ef64eb35548fa8476f7de5bb5bac3`, including the evaluator, policy transport, DTO/adapter, team Read Model, formal HUD, and tests present in that commit.
-- Added a real player-loss Application regression afterward in commit `90167d9ee17cfe2990a8111f0eaae2035d9c77bb`; its workflow Run #47378754634 was in progress at last check. This newest test remains unverified until CI completes.
+- Added a real player-loss Application regression afterward in commit `90167d9ee17cfe2990a8111f0eaae2035d9c77bb`; Space CI Run #47378754634 completed successfully.
 - The formal product scenario authors `clear-hostiles` as success and `protect-player` as failure. Generic scenarios remain policy-neutral unless they explicitly author a policy.
+
+
+## 2026-12-05 — Mission Reward manifest projection
+
+- Added `space/src/battle/mission-rewards.js`, a pure projection from terminal Mission Outcome plus authored reward definitions into deterministic claims.
+- Supported claim kinds are `currency`, `unlock`, and `capacity`; quantity validation applies to currency/capacity. Unknown kinds, duplicate IDs, invalid targets, or malformed quantities return `unsupported` with no partial claims.
+- Claims use stable `missionId:rewardId` identifiers. Failure outcomes create no claims; active outcomes remain pending; unsupported outcomes remain unsupported; successful outcomes without authored rewards return explicit none.
+- Runtime and Legacy DTO/adapter preserve authored reward definitions; BattleApplication emits the team-scoped manifest; victory UI calls claims “pending settlement”.
+- This module does not grant inventory, persist claims, or call V3. Pure reducer, DTO, adapter, Application, and Presentation tests have been authored; the newest reward-manifest suite has not yet been verified by CI.
