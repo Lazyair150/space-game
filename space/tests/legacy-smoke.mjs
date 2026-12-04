@@ -59,7 +59,7 @@ async function waitDevtools() {
 }
 
 async function openPage() {
-  const res = await fetch(`http://127.0.0.1:${PORT}/json/new?${encodeURIComponent(APP)}`, { method: 'PUT' });
+  const res = await fetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: 'PUT' });
   const target = await res.json();
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
@@ -70,6 +70,7 @@ async function openPage() {
   await cdp.send('Runtime.enable');
   await cdp.send('Page.enable');
   await cdp.send('Log.enable');
+  await cdp.send('Page.navigate', { url: APP });
   return cdp;
 }
 
@@ -156,8 +157,9 @@ try {
   if (!EDGE) throw new Error('未找到 Edge/Chrome，请设置 EDGE_PATH。');
   await mkdir(OUT, { recursive: true });
   edge = spawn(EDGE, [
-    '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', `--remote-debugging-port=${PORT}`, `--user-data-dir=${userDataDir}`,
-    '--window-size=1440,900', '--hide-scrollbars', '--no-first-run', APP
+    '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--allow-file-access-from-files',
+    `--remote-debugging-port=${PORT}`, `--user-data-dir=${userDataDir}`,
+    '--window-size=1440,900', '--hide-scrollbars', '--no-first-run', 'about:blank'
   ], { stdio: 'ignore' });
 
   await waitDevtools();
