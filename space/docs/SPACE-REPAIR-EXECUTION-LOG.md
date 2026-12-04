@@ -208,3 +208,12 @@ npm run start:debug
 - Terminal Resolution Barrier 阻止终局后继续推进更晚 BTU 的 RoundStart/资源回复，并关闭 Timeline 的新事件入口。
 - 场景初始资源保持 DTO 原值；地形资源回复仅在后续 RoundStart 边界发生。
 - 上述实现仍是 WEGO 的首个切片，尚未构成完整计划状态机、完整行动权限、V3 Tick/Ready/Inbox 可靠闭环或完整原版玩法。
+
+
+## 2026-12-04 — Team Intel Projection
+
+- Runtime 新增 A/B 双阵营可见格、探索格和最后观察地形快照。
+- Team Read Model 隐藏当前不可见敌方的实时状态；未知格不泄漏真实 TerrainKind/阻挡信息。
+- 新增 3 个 RoundStart 的敌方 Ghost 生命周期；重新进入视野刷新最后目击状态。
+- Canvas 增加未知/探索遮罩与 Ghost 标记。
+- 新增 Runtime 与 Canvas 测试；CI 结果以最新 GitHub Actions Run 为准。
