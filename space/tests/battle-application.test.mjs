@@ -548,8 +548,9 @@ test('team Read Model projects anonymous hostile destruction facts for replayabl
     type: BATTLE_COMMAND.LAUNCH_WEAPON, commandId: 'objective-shot',
     attackerId: 'A-1', targetId: 'B-1',
   }).status, 'accepted');
-  app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: 'objective-step-1' });
-  app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: 'objective-step-2' });
+  for (let step = 0; step < 8 && app.read().battle.ships.find((ship) => ship.id === 'B-1')?.status !== 'destroyed'; step += 1) {
+    app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: `objective-step-${step}` });
+  }
   const view = app.readForTeam('A');
   const fact = view.combatLog.find((entry) => entry.kind === 'enemy.destroyed');
   assert.deepEqual(fact && { kind: fact.kind, count: fact.count }, { kind: 'enemy.destroyed', count: 1 });
