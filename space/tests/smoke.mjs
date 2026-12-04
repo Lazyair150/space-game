@@ -131,6 +131,16 @@ try {
   })()`);
   if (!initialized) throw new Error(`Formal index entry did not initialize through BattleApplication. Runtime errors: ${errors.join(' | ')}; network: ${JSON.stringify(networkFailures)}`);
 
+  const started = await evaluate(`(() => {
+    const confirm = document.querySelector('#loadout-confirm');
+    if (!confirm || confirm.disabled) return false;
+    confirm.click();
+    return document.querySelector('#loadout-modal')?.classList.contains('hidden') === true;
+  })()`);
+  if (!started) throw new Error('Initial loadout confirmation did not enter the first battle session.');
+  const activeBattle = await waitFor(`document.querySelector('#loadout-modal')?.classList.contains('hidden')`);
+  if (!activeBattle) throw new Error('Loadout modal remained open after starting the battle.');
+
   const initial = await evaluate(`JSON.stringify({
     title: document.title,
     turn: document.querySelector('#turn-num')?.textContent,
