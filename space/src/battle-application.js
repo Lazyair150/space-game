@@ -9,6 +9,8 @@ const COMMAND = Object.freeze({
   RESOLVE_ENEMY_TELEGRAPHS: 'ResolveEnemyTelegraphs',
   LAUNCH_WEAPON: 'LaunchWeapon',
   RELEASE_PLAYER_SKILL: 'ReleasePlayerSkill',
+  TRANSFORM_SHIP: 'TransformShip',
+  GUARD_SHIP: 'GuardShip',
   ADVANCE: 'AdvanceBattle',
 });
 
@@ -115,6 +117,14 @@ export class BattleApplication {
           const cancelled = this.#runtime.cancelMove({ shipId: command.shipId });
           result = cancelled ? accepted({ shipId: command.shipId })
             : rejected('NO_ACTIVE_MOVE', `No active movement plan for ${command.shipId}.`);
+          break;
+        }
+        case COMMAND.TRANSFORM_SHIP: {
+          result = accepted(this.#runtime.transformShip({ shipId: command.shipId, mode: command.mode }));
+          break;
+        }
+        case COMMAND.GUARD_SHIP: {
+          result = accepted(this.#runtime.guardShip({ shipId: command.shipId }));
           break;
         }
         case COMMAND.RELEASE_PLAYER_SKILL: {
