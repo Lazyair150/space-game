@@ -94,6 +94,7 @@ export class V3Adapter {
       durableRequestIdempotency: transport.capabilities?.durableRequestIdempotency === true,
       requestReconciliation: transport.capabilities?.requestReconciliation === true,
       persistentInbox: transport.capabilities?.persistentInbox === true,
+      worldCheckpoint: transport.capabilities?.worldCheckpoint === true,
     });
     this._requests = new Map();
     this._results = new Map();
@@ -332,7 +333,7 @@ export function createV3WorldPulsePort(adapter, {
   if (typeof worldIdForShip !== 'function' || typeof isEligible !== 'function') {
     throw new V3AdapterError(V3_ADAPTER_REASON.invalidRequest, '必须提供 worldIdForShip 与 isEligible。');
   }
-  const required = ['multiWorld', 'durableRequestIdempotency', 'requestReconciliation', 'persistentInbox'];
+  const required = ['multiWorld', 'durableRequestIdempotency', 'requestReconciliation', 'persistentInbox', 'worldCheckpoint'];
   const missing = required.filter((key) => adapter.capabilities?.[key] !== true);
   if (missing.length > 0) {
     throw new V3AdapterError(
@@ -493,6 +494,7 @@ export function createV3HttpTransport({ baseUrl, fetchImpl = globalThis.fetch, h
       durableRequestIdempotency: false,
       requestReconciliation: false,
       persistentInbox: false,
+      worldCheckpoint: false,
     }),
     submit,
     reconcile,
