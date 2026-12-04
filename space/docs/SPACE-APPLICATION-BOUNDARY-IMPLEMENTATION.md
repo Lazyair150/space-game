@@ -570,3 +570,13 @@ The first formal entry is an incremental migration seam. Keep the original visua
 - RoundStart 完成旧回合事件后重置行动槽、处理 stunned 停机回合、地形资源回复和过热，再开放下一回合 Planning。
 - 没有玩家行动或敌方 Telegraph 的回合仍可完整推进到 RoundStart；不能再依赖“存在 pending action”判断是否可以结束回合。
 - Application 的 Resolve/Advance 兼容旧测试调用：若尚未显式 CommitRound，会先锁定计划；正式 UI 始终显式 CommitRound。
+
+
+## 25. 禁止本地伪造 V3 Tick / Ready
+
+- 移除 Runtime 无 V3 端口时的本地 `_requestTick` fallback；无端口时不申请 V3 Tick，也不根据本地 `readySkills` 伪造 V3 运行资格。
+- 删除 Pulse Accepted → 自动 `scheduleSkill` 的映射。Accepted 只扣 K 并提交 V3 Tick 结果到 Space Inbox；Ready 事实只作为数据记录，不自动释放战术技能。
+- Runtime 的 V3 Tick eligibility 必须由显式 port 的 `isEligible(shipId)` 决定；未配置端口时所有 V3 脉冲均跳过。
+- `resolveUnknownTick(requestId)` 使用原 RequestId 对账；只有 Accepted/Rejected 明确结果才能解除 Unknown 屏障，Accepted 进入 Inbox 后才允许继续逻辑时间。
+- 正式 HUD 明确显示 `V3 World 未连接 · 战术离线演练`；不把当前 Space-only 战术演练伪装成 V3 已连接。
+- 现有 V3 Web Demo 单例 API 不满足每船独立 World、RequestId 持久幂等、Inbox/恢复和 HostBinding 契约，因此禁止把它接入正式战斗作为替代品。
