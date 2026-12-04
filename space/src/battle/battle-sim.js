@@ -369,6 +369,11 @@ export class BattleSim {
 
   step() {
     if (this.result) return null;
+    const nextEvent = this.timeline.peek();
+    if (this._terminal && (!nextEvent || nextEvent.btu > this._terminalBTU)) {
+      this._finish(this._terminal);
+      return null;
+    }
     if (this.timeline.pendingCount === 0) {
       this._finish();
       return null;
@@ -382,7 +387,10 @@ export class BattleSim {
     } else if (batch.phase === 'Impact') {
       this._impactBatch(batch.events);
       const terminal = checkTerminal(this.ships);
-      if (terminal.over) this._terminal = terminal;
+      if (terminal.over) {
+        this._terminal = terminal;
+        this._terminalBTU = this.timeline.currentBTU;
+      }
     }
     this._log('batch.end', { batchId: batch.batchId, phase: batch.phase });
     return batch;
@@ -390,6 +398,7 @@ export class BattleSim {
 
   _finish(terminal = this._terminal ?? checkTerminal(this.ships)) {
     if (this.result) return this.result;
+    this.timeline.close();
     this.result = Object.freeze({
       over: terminal.over,
       winner: terminal.winner,
