@@ -432,7 +432,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 ### Next implementation order
 
-1. Complete the authored weapon vertical slice in the formal product entry: target selection, range/LOS preview, LaunchWeapon command, and visible projectile/impact feedback. Runtime projectile scheduling and impact already exist; the Legacy adapter now carries only explicitly authored weapon definitions and does not invent defaults.
+1. Complete the authored weapon vertical slice with visible projectile/impact feedback and browser-level acceptance. Target selection, range/LOS preview, LaunchWeapon command, explicit starter Railgun content, and Runtime LOS revalidation are implemented; these changes have not been executed in this work session.
 2. Complete active defense/interception and remaining action-slot constraints without bypassing Application commands.
 3. Finish remaining enemy AI, projectile flight/targeting/interception, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
 4. Evolve return-to-loadout into the intended full hangar/ship-selection experience; keep pause as Presentation-only and never advance BTU from wall-clock time.
@@ -569,9 +569,20 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 ### 2026-12-04 — Formal HUD primary-weapon targeting slice
 
-- Added a primary-weapon control to the formal product HUD. It enters target-selection mode, renders the Manhattan range cells from the player's planned post-movement position, and marks the selected visible enemy.
+- Added a primary-weapon control to the formal product HUD. It enters target-selection mode, renders Manhattan range cells from the player's planned post-movement position only where the terrain LOS ray is clear, and marks the selected visible enemy.
 - The player can select only an operational hostile ship present in the team-scoped Read Model, at its currently observed position. Intel ghosts, hidden enemies, and hidden future movement endpoints cannot be used as weapon targets.
 - A second explicit confirmation submits the existing `LaunchWeapon` Application command. The HUD does not write Runtime state or call BattleSim directly.
 - Range preview accounts for the actor's final planned movement segment; Runtime remains authoritative and repeats projected-position admission plus Launch-time live range validation.
 - Added a source-level product-entry contract test. It has been authored but not executed in this work session; the default scenario still has no authored primary weapon, so end-to-end browser interaction requires a scenario fixture with explicit weapon data.
-- Remaining: line-of-sight/obstruction policy for primary weapons, spatial projectile travel/guidance, target loss, ammo/recovery, and interception.
+- Remaining: visible projectile/impact feedback, spatial projectile travel/guidance, target loss, ammo/recovery, and interception.
+
+
+### 2026-12-04 — Weapon terrain line-of-sight closure and product scenario correction
+
+- Reconciled the branch after the previous recorded HEAD: a later commit explicitly equipped the formal product player's ship with a Railgun (damage 12, shield damage 8, range 6, projectile BTU 2), while keeping the generic Legacy adapter free of invented defaults. A subsequent commit exposed the equipped weapon range as presentation metadata.
+- Corrected the roadmap's stale statements: the formal product scenario now authors a starter weapon; weapon target selection and fire confirmation are already present.
+- Runtime admission now rejects a weapon target when the current planned firing origin has no terrain line of sight, using the shared TerrainBoard/grid Bresenham LOS rule.
+- BattleSim rechecks line of sight at Launch through a Runtime-provided callback. If the ray becomes obstructed after planning, no projectile is created and `weapon.obstructed` is recorded.
+- The HUD range overlay now excludes cells blocked by terrain LOS; selecting an obstructed target is rejected with an explicit message. Range remains Manhattan distance, matching the authoritative combat rule.
+- Added regression tests for Runtime obstruction rejection, Launch-time LOS revalidation, and the product presentation LOS boundary. These tests were authored but not executed; no CI run was started or awaited.
+- Remaining: visible projectile/impact feedback, spatial projectile movement/guidance, target-loss policy, ammunition/recovery semantics, and active defense/interception.
