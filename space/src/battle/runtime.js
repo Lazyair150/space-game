@@ -166,9 +166,13 @@ export class BattleRuntime {
     objectives = [],
     missionOutcomePolicy = null,
     missionRewards = [],
+    missionOwnerTeam = 'A',
     scenarioMetadata = null,
     interceptionProviders = [],
   } = {}) {
+    if (!['A', 'B'].includes(missionOwnerTeam)) {
+      throw new TypeError('Mission owner team must be A or B.');
+    }
     const built = buildShips(ships, assembly);
     this.sim = new BattleSim({
       battleId,
@@ -189,6 +193,7 @@ export class BattleRuntime {
     this.objectives = deepFreeze(structuredClone(objectives));
     this.missionOutcomePolicy = missionOutcomePolicy == null ? null : deepFreeze(structuredClone(missionOutcomePolicy));
     this.missionRewards = deepFreeze(structuredClone(missionRewards));
+    this.missionOwnerTeam = missionOwnerTeam;
     this.scenarioMetadata = scenarioMetadata ? deepFreeze(structuredClone(scenarioMetadata)) : null;
     this.roundPhase = 'Planning';
     this.stats = {
@@ -254,6 +259,7 @@ export class BattleRuntime {
   getMissionOutcomePolicy() { return this.missionOutcomePolicy; }
   getMissionId() { return this.scenarioMetadata?.missionId ?? this.scenarioMetadata?.scenarioId ?? this.sim.battleId; }
   getMissionRewardDefinitions() { return this.missionRewards; }
+  getMissionOwnerTeam() { return this.missionOwnerTeam; }
 
   _readyKey(shipId, skillId) { return `${shipId}:${skillId}`; }
 
