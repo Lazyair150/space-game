@@ -1,3 +1,4 @@
+import { hasTerrainLineOfSight } from './terrain-domain.js';
 const MOVEMENT_STATE = Object.freeze({
   Ready: 'ready',
   Active: 'active',
@@ -68,6 +69,7 @@ export function createGrid({ id, width, height, blocked = [], terrainBoard = nul
     isInside: (position) => Number.isInteger(position?.x) && Number.isInteger(position?.y) && position.x >= 0 && position.x < width && position.y >= 0 && position.y < height,
     isBlocked: (position) => blockedKeys.has(keyOf(position)) || Boolean(terrainBoard?.blocksMovement(position)),
     blocksLineOfSight: (position) => terrainBoard ? terrainBoard.blocksLineOfSight(position) : blockedKeys.has(keyOf(position)),
+    hasLineOfSight: (from, to) => terrainBoard ? hasTerrainLineOfSight(terrainBoard, from, to) : true,
     terrainAt: (position) => terrainBoard?.cellAt(position) ?? null
   });
 }
