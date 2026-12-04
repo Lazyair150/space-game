@@ -688,3 +688,12 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 ### Parallel implementation note — Mission Objective projection
 
 Mission Objective projection has an initial low-coupling vertical slice implemented. Its progress is rebuilt from the full internal destruction-event history after converting it to team-safe aggregate facts; it must not depend on the HUD CombatLog's bounded display window. The formal UI receives only the resulting immutable objective Read Model.
+
+
+### 2026-12-05 — Ordered Mission Objective sequences
+
+- Extended the pure objective projection with a `sequence` contract containing ordered `eliminate-faction` stages.
+- Stage progress is consumed in event order: facts that occurred before a stage unlocks cannot satisfy that later stage. A batched anonymous destruction fact can be partially consumed across adjacent stages without exposing hostile identities.
+- Sequence output reports aggregate progress, remaining count, completed/active/locked stage states, and the active stage. Invalid, duplicate, or unsupported stages fail closed.
+- The formal HUD now displays the active stage title alongside overall mission progress. Existing flat `eliminate-faction` objectives retain their prior output contract.
+- Added pure tests for stage unlocking, historical-fact isolation, batch allocation, and invalid definitions. Tests are authored but not executed in this work session.
