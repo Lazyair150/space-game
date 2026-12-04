@@ -69,6 +69,42 @@ test('team Read Model reports active interception without exposing hostile proje
   app.close();
 });
 
+test('team Read Model exposes homing lock loss only to the firing team without target identity', () => {
+  const app = createBattleApplication({
+    battleId: 'homing-lock-loss-team-projection',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, position: { x: 0, y: 0 },
+        weapon: { id: 'homing', damage: 10, shieldDamage: 0, range: 10,
+          projectileBTU: 3, guidanceMode: 'homing', guidanceRange: 10 } },
+      { id: 'A-2', team: 'A', hull: 30, position: { x: 0, y: 1 },
+        weapon: { id: 'finisher', damage: 30, shieldDamage: 0, range: 10, projectileBTU: 0 } },
+      { id: 'B-1', team: 'B', hull: 30, position: { x: 6, y: 0 } },
+    ],
+    pulseTimes: [19],
+    kMax: 0,
+  });
+  for (const [commandId, attackerId] of [['homing-shot', 'A-1'], ['finishing-shot', 'A-2']]) {
+    assert.equal(app.dispatch({
+      type: BATTLE_COMMAND.LAUNCH_WEAPON,
+      commandId,
+      attackerId,
+      targetId: 'B-1',
+      btu: 0,
+    }).status, 'accepted');
+  }
+  app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: 'launch-batch' });
+  app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: 'homing-advance' });
+  const friendlyLog = app.readForTeam('A').combatLog;
+  const lockLoss = friendlyLog.find((entry) => entry.kind === 'projectile.lock-lost');
+  assert.ok(lockLoss);
+  assert.equal(lockLoss.shipId, 'A-1');
+  assert.equal(lockLoss.reason, 'target-destroyed');
+  assert.equal(Object.hasOwn(lockLoss, 'targetId'), false);
+  const hostileLog = app.readForTeam('B').combatLog;
+  assert.equal(hostileLog.some((entry) => entry.kind === 'projectile.lock-lost'), false);
+  app.close();
+});
+
 test('team Read Model exposes a sanitized immutable combat log for friendly actions', () => {
   const app = createApp();
   const guarded = app.dispatch({
