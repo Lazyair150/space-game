@@ -1705,3 +1705,9 @@ The current adapter is a contract prototype and unit-tested state machine. The o
 - World-scoped Tick concurrency is enabled only when the transport explicitly advertises `multiWorld: true`.
 - Without that capability, even requests carrying different `worldId` values share one conservative Tick barrier. The capability-gated World Pulse Port rejects such a host before use.
 
+### World checkpoint result validation
+
+- An Accepted Tick response is not sufficient to release the Space pulse barrier. The result must identify the exact requested `worldId` and carry a non-negative integer `worldVersion`.
+- A mismatched World identity or invalid/missing version remains Unknown; the adapter does not ingest or commit that result to Inbox.
+- This is a fail-closed protocol check, not a substitute for durable checkpoint storage or crash recovery.
+
