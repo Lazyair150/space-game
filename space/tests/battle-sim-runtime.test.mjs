@@ -78,5 +78,5 @@ test('terminal barrier finishes after same-BTU closure and never processes later
   assert.throws(() => battle.timeline.schedule({
     id: 'after-terminal', btu: 21, phase: 'RoundStart',
     type: 'round.start', stableKey: 'round-start:after', payload: {},
-  }), /closed/i);
+  }), { code: 'BATTLE_CLOSED' });
 });
