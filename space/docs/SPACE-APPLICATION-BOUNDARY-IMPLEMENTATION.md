@@ -208,3 +208,10 @@ GitHub Actions：
 
 
 架构依赖修正：`createLegacyRuntimeOptions` 只属于 Battle Domain/Runtime 适配层；`createLegacyBattleApplication` 组合工厂位于 `battle-application.js` 的 Application 层。禁止 Core/Domain 反向依赖 Application。此调整由架构检查门禁捕获并修正。
+
+
+### Application 并发写入保护
+
+- `dispatch` 支持可选 `expectedRevision`；与当前 Read Model Revision 不一致时返回 `STALE_REVISION`，不进入 Runtime、不增加 Revision、不发布状态。
+- CommandId 幂等重放优先于 Revision 检查：已处理命令的完全相同重试仍返回首次结果；新命令必须针对当前 Revision。
+- 自动化测试覆盖成功命令后旧 Revision 命令被拒绝，且 Session Revision 不变化。
