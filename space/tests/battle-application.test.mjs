@@ -50,6 +50,44 @@ test('team Read Model exposes a sanitized immutable combat log for friendly acti
 });
 
 
+test('team combat log reports incoming damage without disclosing a hidden attacker', () => {
+  const app = createBattleApplication({
+    battleId: 'combat-log-redaction',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, position: { x: 0, y: 0 } },
+      { id: 'B-1', team: 'B', hull: 30, position: { x: 2, y: 0 },
+        weapon: { id: 'secret-weapon-b', damage: 7, range: 5, projectileBTU: 1 } },
+    ],
+    pulseTimes: [19],
+    kMax: 0,
+  });
+  assert.equal(app.dispatch({
+    type: BATTLE_COMMAND.LAUNCH_WEAPON,
+    commandId: 'hidden-enemy-fire',
+    attackerId: 'B-1',
+    targetId: 'A-1',
+  }).status, 'accepted');
+  app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: 'launch-step' });
+  app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: 'impact-step' });
+
+  const playerLog = app.readForTeam('A').combatLog;
+  const received = playerLog.find((entry) => entry.kind === 'damage.received');
+  assert.ok(received);
+  assert.equal(received.targetId, 'A-1');
+  assert.equal(received.damage, 7);
+  assert.equal(Object.hasOwn(received, 'sourceId'), false);
+  assert.equal(JSON.stringify(playerLog).includes('B-1'), false);
+  assert.equal(JSON.stringify(playerLog).includes('secret-weapon-b'), false);
+
+  const enemyLog = app.readForTeam('B').combatLog;
+  const dealt = enemyLog.find((entry) => entry.kind === 'damage.dealt');
+  assert.ok(dealt);
+  assert.equal(dealt.sourceId, 'B-1');
+  assert.equal(Object.hasOwn(dealt, 'targetId'), false);
+  assert.equal(JSON.stringify(enemyLog).includes('A-1'), false);
+  app.close();
+});
+
 test('same CommandId and payload is idempotent; a different payload is rejected', () => {
   const app = createApp();
   const command = {
