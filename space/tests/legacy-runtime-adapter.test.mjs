@@ -134,11 +134,6 @@ test('Application locks enemy Telegraph target/coverage as a stable fact before 
   const visibleEnemy = app.readForTeam('A').battle.ships.find((ship) => ship.id === 'enemy');
   assert.ok(visibleEnemy.tacticalState.telegraph);
   assert.ok(visibleEnemy.tacticalState.telegraph.coveredTiles.some((tile) => tile.x === 0 && tile.y === 0));
-  const resolution = app.dispatch({
-    type: 'ResolveEnemyTelegraphs', commandId: 'telegraph-resolve-1',
-  });
-  assert.equal(resolution.status, 'accepted');
-  assert.equal(resolution.data.scheduled, true);
   const scheduled = app.dispatch({
     type: 'MoveShip',
     commandId: 'player-react-move',
@@ -147,6 +142,11 @@ test('Application locks enemy Telegraph target/coverage as a stable fact before 
     segmentBTU: 1,
   });
   assert.equal(scheduled.status, 'accepted');
+  const resolution = app.dispatch({
+    type: 'ResolveEnemyTelegraphs', commandId: 'telegraph-resolve-1',
+  });
+  assert.equal(resolution.status, 'accepted');
+  assert.equal(resolution.data.scheduled, true);
   app.dispatch({ type: 'AdvanceBattle', commandId: 'telegraph-move-phase' });
   app.dispatch({ type: 'AdvanceBattle', commandId: 'telegraph-impact-phase' });
   const enemy = app.read().battle.ships.find((ship) => ship.id === 'enemy');
