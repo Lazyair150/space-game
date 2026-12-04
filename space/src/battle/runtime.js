@@ -431,6 +431,47 @@ export class BattleRuntime {
     return Object.freeze(output);
   }
 
+  transformShip({ shipId, mode } = {}) {
+    const ship = this.sim.getShip(shipId);
+    const actionState = this._roundActionState.get(shipId);
+    if (ship.team !== 'A' || ship.status !== 'operational') {
+      const error = new Error('只有己方可用飞船能够切换形态。');
+      error.code = 'TRANSFORM_UNAVAILABLE';
+      throw error;
+    }
+    if (!['ship', 'mecha'].includes(mode)) {
+      const error = new Error('未知飞船形态。');
+      error.code = 'INVALID_SHIP_MODE';
+      throw error;
+    }
+    if (ship.mode === mode) return Object.freeze({ shipId, mode, changed: false });
+    if (actionState?.hasModeSwitched || actionState?.hasActed) {
+      const error = new Error('本回合已切换形态或已行动。');
+      error.code = 'ROUND_ACTION_SPENT';
+      throw error;
+    }
+    ship.mode = mode;
+    ship.movement = mode === 'mecha' ? 3 : 4;
+    if (actionState) actionState.hasModeSwitched = true;
+    this.sim._log('ship.transformed', { shipId, mode, movement: ship.movement });
+    return Object.freeze({ shipId, mode, changed: true, movement: ship.movement });
+  }
+
+  guardShip({ shipId } = {}) {
+    const ship = this.sim.getShip(shipId);
+    const actionState = this._roundActionState.get(shipId);
+    if (ship.team !== 'A' || ship.status !== 'operational' || actionState?.hasActed) {
+      const error = new Error('当前飞船不能进入戒备。');
+      error.code = 'ROUND_ACTION_SPENT';
+      throw error;
+    }
+    ship.stability = Math.min(ship.maxStability ?? 3, (ship.stability ?? 0) + 1);
+    ship.tacticalState = { ...(ship.tacticalState ?? {}), guarding: true };
+    if (actionState) actionState.hasActed = true;
+    this.sim._log('ship.guarding', { shipId, stability: ship.stability, damageReduction: 0.3 });
+    return Object.freeze({ shipId, stability: ship.stability, guarding: true });
+  }
+
   schedulePlayerSkill({ playerId, skillId, targetCell = null, btu = this.btu + 1 } = {}) {
     const player = this.sim.getShip(playerId);
     const actionState = this._roundActionState.get(playerId);
