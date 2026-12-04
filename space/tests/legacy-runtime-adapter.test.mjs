@@ -191,10 +191,13 @@ test('enemy AI uses its own vision while hidden Telegraphs stay out of the playe
   assert.equal(app.hasLockedEnemyTelegraphs(), true);
   assert.equal(app.read().battle.ships.find((ship) => ship.id === 'enemy').tacticalState.telegraph.skillId, 'laser');
 
-  const playerView = app.readForTeam('A').battle;
+  const playerRead = app.readForTeam('A');
+  const playerView = playerRead.battle;
   assert.equal(playerView.ships.some((ship) => ship.id === 'enemy'), false);
   assert.equal(playerView.intel.visibleEnemyIds.includes('enemy'), false);
   assert.equal(JSON.stringify(playerView).includes('enemy.telegraph'), false);
+  assert.equal(JSON.stringify(playerRead.combatLog).includes('enemy'), false);
+  assert.equal(JSON.stringify(playerRead.combatLog).includes('laser'), false);
   app.close();
 });
 
@@ -224,6 +227,11 @@ test('locked enemy Telegraph hits the original tile when the player does not mov
   app.dispatch({ type: 'AdvanceBattle', commandId: 'hit-impact' });
   const view = app.read();
   assert.equal(view.battle.ships.find((ship) => ship.id === 'player').hull, 90);
+  const playerRead = app.readForTeam('A');
+  const incoming = playerRead.combatLog.find((event) => event.kind === 'damage.received');
+  assert.equal(incoming.targetId, 'player');
+  assert.equal(incoming.damage, 10);
+  assert.equal(JSON.stringify(incoming).includes('enemy'), false);
   const hit = view.events.find((event) => event.kind === 'enemy.telegraph.hit');
   assert.equal(hit.resourceAfter, enemyChargeBefore - 1);
   assert.equal(view.battle.ships.find((ship) => ship.id === 'enemy').resources.charge, enemyChargeBefore - 1);
