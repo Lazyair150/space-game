@@ -333,6 +333,7 @@ export class BattleRuntime {
   }
 
   scheduleWeapon({ attackerId, targetId, btu = this.btu + 1 } = {}) {
+    this._assertPlanningPhase();
     const attacker = this.sim.getShip(attackerId);
     const target = this.sim.getShip(targetId);
     if (attacker.status !== 'operational') {
