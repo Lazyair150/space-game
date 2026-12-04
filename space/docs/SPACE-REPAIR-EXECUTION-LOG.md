@@ -122,3 +122,12 @@ npm run start:debug
 - 新增 `space/tests/terrain-domain.test.mjs`，并纳入 `npm test`；扩展 Legacy DTO 测试。
 - 语义依据为原版 `space/src/terrain.js`；不将 charge/heat 转换为 V3 Liquid。
 - 目前仅完成 Domain 与 DTO 层，尚未接入 Runtime Movement Grid 或正式 Canvas；不标记为 Runtime/GUI 验证通过。
+
+
+## 2.4 APP-02 / APP-03：地形接入移动与同刻占位
+
+- `createGrid` 接入 TerrainBoard，分别提供移动阻挡、视线阻挡和地形单元查询。
+- `BattleRuntime` 支持 TerrainBoard 尺寸，并验证初始飞船位置不越界、不落在阻挡格、不重复占格。
+- 同一 Movement 批次按共同占用快照仲裁；争抢同一目的格的移动全部失败，不使用数组顺序决定赢家。
+- 新增/扩展移动与 Runtime 测试覆盖地形格、阻挡出生点和同刻争抢。
+- 该实现尚未让原版 AI 生成 Runtime 移动计划，旧 AI 仍是独立写状态路径；不能据此宣称多单位原版移动迁移完成。
