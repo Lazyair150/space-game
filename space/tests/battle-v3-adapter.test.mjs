@@ -335,10 +335,71 @@ test('compatible per-World host commits the same Tick result to adapter Inbox', 
   assert.equal(adapter.listResults()[0].inboxCommitted, true);
 });
 
+test('a Tick result for the wrong World remains Unknown and is not committed', async () => {
+  const transport = fakeTransport(async () => ({
+    status: 'accepted',
+    body: { worldId: 'world:other', worldVersion: 3, readyOrders: [] },
+  }));
+  transport.capabilities = {
+    multiWorld: true,
+    durableRequestIdempotency: true,
+    requestReconciliation: true,
+    persistentInbox: true,
+    worldCheckpoint: true,
+  };
+  const adapter = createV3Adapter({ battleId: 'wrong-world-result', transport });
+  const port = createV3WorldPulsePort(adapter, { worldIdForShip: () => 'world:expected' });
+  const request = {
+    requestId: 'tick:wrong-world',
+    shipId: 'A',
+    btu: 5,
+    pulseId: 'pulse:5',
+    roundIndex: 0,
+    pulseIndex: 1,
+  };
+
+  await port.resolve(request);
+  const decision = port.submit(request);
+  assert.equal(decision.status, 'unknown');
+  assert.equal(decision.payload.reason, 'WORLD_CHECKPOINT_IDENTITY_MISMATCH');
+  assert.equal(adapter.listResults().length, 0);
+  assert.equal(adapter.getRequest(request.requestId).state, V3_REQUEST_STATE.ACCEPTED);
+});
+
+test('a Tick result without a valid World checkpoint version remains Unknown', async () => {
+  const transport = fakeTransport(async () => ({
+    status: 'accepted',
+    body: { worldId: 'world:A', worldVersion: '4', readyOrders: [] },
+  }));
+  transport.capabilities = {
+    multiWorld: true,
+    durableRequestIdempotency: true,
+    requestReconciliation: true,
+    persistentInbox: true,
+    worldCheckpoint: true,
+  };
+  const adapter = createV3Adapter({ battleId: 'invalid-world-version', transport });
+  const port = createV3WorldPulsePort(adapter, { worldIdForShip: () => 'world:A' });
+  const request = {
+    requestId: 'tick:invalid-version',
+    shipId: 'A',
+    btu: 5,
+    pulseId: 'pulse:5',
+    roundIndex: 0,
+    pulseIndex: 1,
+  };
+
+  await port.resolve(request);
+  const decision = port.submit(request);
+  assert.equal(decision.status, 'unknown');
+  assert.equal(decision.payload.reason, 'WORLD_CHECKPOINT_VERSION_INVALID');
+  assert.equal(adapter.listResults().length, 0);
+});
+
 test('concurrent reconciliation calls for one RequestId share one submission and Inbox commit', async () => {
   const transport = fakeTransport(async () => ({
     status: 'accepted',
-    body: { worldVersion: 12, readyOrders: [] },
+    body: { worldId: 'world:A', worldVersion: 12, readyOrders: [] },
   }));
   transport.capabilities = {
     multiWorld: true,
@@ -385,7 +446,7 @@ test('Unknown Tick reconciles through the same RequestId before Inbox commit', a
   transport.reconcile = async (requestIds) => requestIds.map((requestId) => ({
     requestId,
     status: 'accepted',
-    body: { worldVersion: 9, readyOrders: [{ orderRef: 'order:vent', state: 'Ready' }] },
+    body: { worldId: 'world:A', worldVersion: 9, readyOrders: [{ orderRef: 'order:vent', state: 'Ready' }] },
   }));
   const adapter = createV3Adapter({ battleId: 'space-battle', transport });
   const port = createV3WorldPulsePort(adapter, {
