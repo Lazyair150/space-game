@@ -237,3 +237,51 @@ test('player skill preview is available through Application without consuming re
   assert.equal(after.battle.ships.find((ship) => ship.id === 'player').resources.charge, 2);
   app.close();
 });
+
+
+test('team Read Model hides enemies outside vision and strips enemy AI internals', () => {
+  const scenarioDto = createLegacyScenarioDto({
+    map: [[{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }],
+      [{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }]],
+    player: {
+      id: 'player', kind: 'player', r: 0, c: 0, hp: 100, maxHp: 100,
+      stab: 3, maxStab: 3, energy: { charge: 2, heat: 0 }, mov: 4, vision: 1,
+      alive: true, mode: 'ship', loadout: [],
+    },
+    enemies: [{
+      id: 'hidden', kind: 'drone', r: 0, c: 4, hp: 50, maxHp: 50,
+      stab: 3, maxStab: 3, energy: { charge: 1, heat: 0 }, mov: 2, vision: 5,
+      alive: true, skills: ['laser'], patrol: [{ r: 1, c: 4 }], role: 'patrol',
+    }],
+  });
+  const app = createLegacyBattleApplication(scenarioDto, {
+    roundLength: 20, pulseTimes: [10], kMax: 1,
+  });
+  const playerView = app.readForTeam('A');
+  assert.equal(playerView.battle.ships.some((ship) => ship.id === 'hidden'), false);
+  assert.deepEqual(playerView.battle.intel.visibleEnemyIds, []);
+  assert.equal(app.read().battle.ships.some((ship) => ship.id === 'hidden'), true);
+  app.close();
+
+  const visibleDto = createLegacyScenarioDto({
+    map: [[{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }]],
+    player: {
+      id: 'player', kind: 'player', r: 0, c: 0, hp: 100, maxHp: 100,
+      stab: 3, maxStab: 3, energy: { charge: 2, heat: 0 }, mov: 4, vision: 5,
+      alive: true, mode: 'ship', loadout: [],
+    },
+    enemies: [{
+      id: 'visible', kind: 'drone', r: 0, c: 2, hp: 50, maxHp: 50,
+      stab: 3, maxStab: 3, energy: { charge: 1, heat: 0 }, mov: 2, vision: 5,
+      alive: true, skills: ['laser'], patrol: [{ r: 0, c: 1 }], role: 'patrol',
+    }],
+  });
+  const visibleApp = createLegacyBattleApplication(visibleDto, {
+    roundLength: 20, pulseTimes: [10], kMax: 1,
+  });
+  const visibleEnemy = visibleApp.readForTeam('A').battle.ships.find((ship) => ship.id === 'visible');
+  assert.equal(visibleEnemy.skillIds, undefined);
+  assert.equal(visibleEnemy.tacticalState.patrol, undefined);
+  assert.equal(visibleEnemy.tacticalState.telegraph, undefined);
+  visibleApp.close();
+});
