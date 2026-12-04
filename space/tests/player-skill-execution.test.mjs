@@ -72,18 +72,22 @@ test('player skill plans and resolves after a multi-segment movement plan', () =
   const app = createLegacyBattleApplication(scenario, {
     roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
   });
-  assert.equal(app.previewPlayerSkill({
+  const beforeMovePreview = app.previewPlayerSkill({
     playerId: 'player', skillId: 'arc', targetCell: { x: 7, y: 0 },
-  }).status, 'unavailable');
+  });
+  assert.equal(beforeMovePreview.status, 'available');
+  assert.equal(beforeMovePreview.plan.targetEffects.length, 0);
 
   assert.equal(app.dispatch({
     type: 'MoveShip', commandId: 'plan-three-cell-move', shipId: 'player',
     waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }],
     segmentBTU: 1,
   }).status, 'accepted');
-  assert.equal(app.previewPlayerSkill({
+  const afterMovePreview = app.previewPlayerSkill({
     playerId: 'player', skillId: 'arc', targetCell: { x: 7, y: 0 },
-  }).status, 'available');
+  });
+  assert.equal(afterMovePreview.status, 'available');
+  assert.equal(afterMovePreview.plan.targetEffects.length, 1);
 
   const tooEarly = app.dispatch({
     type: 'ReleasePlayerSkill', commandId: 'skill-before-move-completes',
