@@ -261,3 +261,18 @@
 
 T-018 through T-020 are governed by `SPACE-ACTIVE-DEFENSE-INTERCEPTION-ADR.md`. GuardShip mitigation (T-030) is a separate defensive action and does not satisfy active projectile interception acceptance.
 
+
+
+## 10. Mission Objective sequence projection
+
+- MO-001: A flat `eliminate-faction` objective preserves the existing progress contract.
+- MO-002: A sequence exposes only the first incomplete stage as active; later stages remain locked.
+- MO-003: A stage cannot consume destruction facts that occurred before its predecessor completed.
+- MO-004: A single anonymous aggregate destruction fact may be partially consumed across adjacent stages of the same faction.
+- MO-005: Facts from one faction cannot be reinterpreted as progress for another faction.
+- MO-006: Duplicate stage IDs, empty stage lists, unsupported stage kinds/factions, and invalid counts fail closed.
+- MO-007: The player-facing objective Read Model and HUD contain no hostile unit identifiers.
+- MO-008: Sequence progress is rebuilt from the full event history and is independent of the bounded HUD CombatLog window.
+- MO-009: Existing flat objectives remain compatible when no sequence definition is authored.
+
+Current implementation supports only ordered `eliminate-faction` stages. Escort, hold, collect, timed, branching, and failure-condition objectives remain unsupported and must not be silently treated as completed.
