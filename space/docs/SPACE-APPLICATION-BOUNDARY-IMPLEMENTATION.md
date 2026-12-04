@@ -445,3 +445,13 @@ Blink 因果阶段修正：Blink 位移不再在 Impact 后直接改写位置，
 
 
 Scenario 身份补充：Legacy Runtime Adapter 现在把 scenarioId、seed 与 provenance 作为 `scenarioMetadata` 传入 Runtime；Read Model 可追溯场景来源，避免只保留地图/单位而丢失生成身份。
+
+
+## 14. Objective Read Model
+
+- Legacy Scenario DTO 中的目标定义随 Adapter 进入 Runtime，不再丢弃。
+- Runtime 根据权威 Ship 状态投影目标进度；首个支持目标类型为 `eliminate-faction`。
+- `enemy` / `player` faction 分别映射到 Space 战斗阵营 B/A；进度来自已摧毁单位数量，不由 HUD 自行推算。
+- Read Model 返回 progress、remaining、active/completed；Presentation 只负责展示。
+- Application 原型 HUD 显示任务目标及进度；Browser Smoke 检查目标文本存在。
+- 已有测试覆盖初始目标状态和战斗摧毁后完成状态。任务目标种类、阶段式任务、交互目标、撤离/保护/占领等仍待从原版规则逐项迁移。
