@@ -297,3 +297,11 @@ Enemy Planning 准入补充：Runtime 在生成敌方移动计划前校验正整
 - 测试覆盖可支付技能、墙体遮挡、视野、锁定格、伤害修正和深层冻结。
 
 边界：此 Planner 尚未被 Runtime 调用；真正的 Telegraph 锁定/跨回合保留、玩家移动后的打空、执行阶段扣费/伤害批次与 HUD 红格投影仍未实现。不能将规划结果误当成已提交攻击。
+
+
+### APP-03：Telegraph 锁定事实
+
+- Runtime 新增 `lockEnemyTelegraphs({playerId})`，调用纯攻击 Planner，将敌方技能、锁定目标位置、覆盖格和伤害预测保存为该敌方实体的战术状态。
+- Application 暴露 `LockEnemyTelegraphs` 命令；玩家后续移动不会重算已锁定目标位置，Read Model 可观察该锁定事实。
+- 测试覆盖从 Scenario 创建 Application、锁定敌方激光攻击、提交玩家移动计划后锁定位置仍保持不变。
+- 当前仅完成锁定与观察；敌方回合执行时消费 Telegraph、在锁定格寻找命中目标、打空/命中、资源扣除、伤害与维稳损失批次仍未实现。Telegraph 尚未接正式 HUD 红格。
