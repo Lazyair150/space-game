@@ -134,3 +134,10 @@ test('formal mission HUD displays the active sequence stage without changing fla
   assert.match(entry, /objective\.progress/);
   assert.match(entry, /objective\.requiredCount/);
 });
+
+
+test('formal HUD displays authored mission outcome without conflating battle termination', () => {
+  assert.match(entry, /view\.missionOutcome\?\.state === 'success' \? '任务完成'/);
+  assert.match(entry, /view\.missionOutcome\?\.state === 'failure' \? '任务失败'/);
+  assert.match(entry, /battle\.result\?\.over \? '战斗结束'/);
+});
