@@ -174,6 +174,14 @@ export class BattleApplication {
     }
   }
 
+  readForTeam(team) {
+    if (this.#closed) return rejected('SESSION_CLOSED', 'Battle session is closed.');
+    return Object.freeze({
+      revision: this.#revision,
+      battle: this.#runtime.snapshotForTeam(team),
+    });
+  }
+
   read() {
     return cloneAndFreeze({
       sessionId: this.sessionId,
