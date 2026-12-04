@@ -1,3 +1,4 @@
+import { planLegacyPlayerSkill } from './player-skill-planning.js';
 function deepFreeze(value) {
   if (Array.isArray(value)) { value.forEach(deepFreeze); return Object.freeze(value); }
   if (value && typeof value === 'object') { Object.values(value).forEach(deepFreeze); return Object.freeze(value); }
@@ -378,6 +379,12 @@ export class BattleRuntime {
       }));
     }
     return Object.freeze(output);
+  }
+
+  previewPlayerSkill({ playerId, skillId, targetCell = null } = {}) {
+    const player = this.sim.getShip(playerId);
+    const enemies = this.sim.ships.filter((ship) => ship.team !== player.team);
+    return planLegacyPlayerSkill({ player, skillId, targetCell, enemies, grid: this.grid });
   }
 
   previewMove({ shipId, destination, maxSteps = Infinity } = {}) {
