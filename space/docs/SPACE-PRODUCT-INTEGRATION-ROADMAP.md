@@ -434,7 +434,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 1. Complete the authored weapon vertical slice with impact/miss effect feedback and browser-level acceptance. Target selection, range/LOS preview, LaunchWeapon command, explicit starter Railgun content, and Runtime LOS revalidation are implemented; these changes have not been executed in this work session.
 2. Complete active defense/interception and remaining action-slot constraints without bypassing Application commands.
-3. Finish remaining enemy AI, projectile flight/targeting/interception, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
+3. Finish remaining enemy AI, guided projectile targeting/interception, en-route collision and dynamic obstruction, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
 4. Evolve return-to-loadout into the intended full hangar/ship-selection experience; keep pause as Presentation-only and never advance BTU from wall-clock time.
 5. Implement the V3 RequestId/idempotency/reconciliation/durable-session contract only after the V3 API owner approves it. Gate E is currently BLOCKED; do not modify `v3/` in this Space branch.
 6. Complete manual responsive/accessibility GUI acceptance and release packaging.
@@ -553,7 +553,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Legacy Scenario DTO now preserves an optional, validated weapon definition (ID, damage, shield damage, range, projectile BTU); absent weapons remain `null`.
 - Legacy Runtime Adapter maps only that explicit data into Ship Domain. It does not synthesize starter weapons or infer V3 capabilities.
 - Added contract tests for DTO validation, immutable copying, Runtime propagation, and Application `LaunchWeapon` → projectile launch → Impact damage.
-- Remaining gap: the formal product entry still has no weapon target-selection/range preview/fire control; the next slice should wire the existing Application command through a readable UI and verify it in Browser smoke.
+- At this checkpoint, the formal product entry still lacked weapon target-selection/range preview/fire control; the later Formal HUD entry below records that UI integration.
 
 
 
@@ -564,7 +564,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - A weapon schedule consumes the actor's per-round action slot. A second weapon/skill/guard/melee action for that ship is rejected with `ROUND_ACTION_SPENT`.
 - The change closes a bypass where weapons could be queued repeatedly or launched before the actor's planned movement completed.
 - Regression tests were added for action-slot exclusivity and a weapon that becomes in-range only after planned movement. They are authored but have not been executed in this work session.
-- This does not yet implement weapon definitions in the formal Legacy Runtime adapter, spatial projectile trajectories/guidance, target-loss policy, ammunition, recovery phases, or projectile interception.
+- At this checkpoint, formal Legacy Runtime weapon mapping, spatial projectile flight/guidance, target-loss policy, ammunition, recovery phases, and projectile interception were still open; later entries below record the adapter and basic BTU flight slices.
 
 
 ### 2026-12-04 — Formal HUD primary-weapon targeting slice
