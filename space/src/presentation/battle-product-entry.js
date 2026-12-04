@@ -372,6 +372,9 @@ function combatLogText(event) {
     case 'weapon.launched': return '武器已发射';
     case 'weapon.cancelled': return '武器发射已取消';
     case 'weapon.outOfRange': return '武器目标超出射程';
+    case 'projectile.missed': return event.reason === 'target-moved'
+      ? '弹体未命中：目标已离开发射时锁定位置'
+      : '弹体未命中：目标已失效';
     case 'movement.cancelled': return '移动计划已取消';
     case 'ship.dashed': return '完成战术位移';
     case 'ship.dash.blocked': return '战术位移受到阻挡';
