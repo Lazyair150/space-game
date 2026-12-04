@@ -130,14 +130,15 @@ test('Application locks enemy Telegraph target/coverage as a stable fact before 
     playerId: 'player',
   });
   assert.equal(locked.status, 'accepted');
-  assert.equal(locked.data.telegraphs.length, 1);
-  const original = locked.data.telegraphs[0].lockedTargetPosition;
-  assert.deepEqual(original, { x: 0, y: 0 });
+  assert.equal(locked.data.locked, true);
+  const visibleEnemy = app.readForTeam('A').battle.ships.find((ship) => ship.id === 'enemy');
+  assert.ok(visibleEnemy.tacticalState.telegraph);
+  assert.ok(visibleEnemy.tacticalState.telegraph.coveredTiles.some((tile) => tile.x === 0 && tile.y === 0));
   const resolution = app.dispatch({
     type: 'ResolveEnemyTelegraphs', commandId: 'telegraph-resolve-1',
   });
   assert.equal(resolution.status, 'accepted');
-  assert.equal(resolution.data.scheduled.length, 1);
+  assert.equal(resolution.data.scheduled, true);
   const scheduled = app.dispatch({
     type: 'MoveShip',
     commandId: 'player-react-move',
@@ -178,7 +179,7 @@ test('enemy AI uses its own vision while hidden Telegraphs stay out of the playe
     type: 'LockEnemyTelegraphs', commandId: 'hidden-telegraph', playerId: 'player',
   });
   assert.equal(result.status, 'accepted');
-  assert.equal(result.data.telegraphs.length, 1);
+  assert.equal(result.data.locked, true);
   assert.equal(app.hasLockedEnemyTelegraphs(), true);
   assert.equal(app.read().battle.ships.find((ship) => ship.id === 'enemy').tacticalState.telegraph.skillId, 'laser');
 
