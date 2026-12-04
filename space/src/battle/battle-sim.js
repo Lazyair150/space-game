@@ -139,8 +139,9 @@ export class BattleSim {
       }
       this.interceptionProviders.set(provider.providerId, provider);
     }
-    this._pendingInterceptionWindows = new Set();
-    this._pendingInterceptionThreats = new Set();
+    this._pendingInterceptionProviders = new Set();
+    this._reservedInterceptionProjectiles = new Map();
+    this._failedInterceptionProjectiles = new Set();
     this.timeline = new BattleTimeline(config);
     this.projectiles = new Map();
     this.readySkills = new Set();
@@ -434,30 +435,33 @@ export class BattleSim {
       .filter((provider) => provider.active && provider.charges > 0)
       .sort((left, right) => right.priority - left.priority || left.providerId.localeCompare(right.providerId));
     for (const provider of providers) {
+      if (this._pendingInterceptionProviders.has(provider.providerId)) continue;
       const ship = this.ships.find((entry) => entry.id === provider.shipId);
       if (!ship || ship.status !== 'operational') continue;
-      const projectileIds = advances
+      const candidates = advances
         .filter((projectile) => {
           const owner = this.ships.find((entry) => entry.id === projectile.ownerId);
           if (!owner || owner.team === ship.team || projectile.impactBTU <= this.timeline.currentBTU
-            || this._pendingInterceptionThreats.has(`${provider.providerId}:${projectile.id}`)) return false;
+            || this._reservedInterceptionProjectiles.has(projectile.id)
+            || this._failedInterceptionProjectiles.has(projectile.id)) return false;
           if (Math.hypot(projectile.position.x - ship.position.x, projectile.position.y - ship.position.y) > provider.radius) return false;
           return !provider.requiresLineOfSight || !this.lineOfSightAt
             || this.lineOfSightAt({ from: { ...ship.position }, to: { ...projectile.position }, provider, projectile });
         })
-        .map((projectile) => projectile.id)
-        .sort();
+        .sort((left, right) => left.impactBTU - right.impactBTU
+          || (right.damage + right.shieldDamage) - (left.damage + left.shieldDamage)
+          || left.id.localeCompare(right.id));
+      const allocationCount = Math.min(provider.capacityPerWindow, provider.charges);
+      const projectileIds = candidates.slice(0, allocationCount).map((projectile) => projectile.id);
       if (projectileIds.length === 0) continue;
-      const windowKey = `${provider.providerId}:${this.timeline.currentBTU}`;
-      if (this._pendingInterceptionWindows.has(windowKey)) continue;
-      this._pendingInterceptionWindows.add(windowKey);
-      for (const projectileId of projectileIds) this._pendingInterceptionThreats.add(`${provider.providerId}:${projectileId}`);
+      this._pendingInterceptionProviders.add(provider.providerId);
+      for (const projectileId of projectileIds) this._reservedInterceptionProjectiles.set(projectileId, provider.providerId);
       this.timeline.schedule(createScheduledEvent({
         id: this._nextId('interception-response'),
         btu: this.timeline.currentBTU + provider.responseBTU,
         phase: 'Impact',
         type: 'interception.resolve',
-        stableKey: windowKey,
+        stableKey: `${provider.providerId}:${this.timeline.currentBTU}`,
         payload: { providerId: provider.providerId, projectileIds, triggerBTU: this.timeline.currentBTU },
       }));
       this._log('interception.window-opened', {
@@ -473,10 +477,15 @@ export class BattleSim {
   _resolveInterceptionWindow(event) {
     const { providerId, projectileIds, triggerBTU } = event.payload;
     const provider = this.interceptionProviders.get(providerId);
-    this._pendingInterceptionWindows.delete(`${providerId}:${triggerBTU}`);
-    for (const projectileId of projectileIds) this._pendingInterceptionThreats.delete(`${providerId}:${projectileId}`);
+    this._pendingInterceptionProviders.delete(providerId);
+    for (const projectileId of projectileIds) {
+      if (this._reservedInterceptionProjectiles.get(projectileId) === providerId) {
+        this._reservedInterceptionProjectiles.delete(projectileId);
+      }
+    }
     const ship = provider && this.ships.find((entry) => entry.id === provider.shipId);
     if (!provider || !provider.active || provider.charges <= 0 || !ship || ship.status !== 'operational') {
+      for (const projectileId of projectileIds) this._failedInterceptionProjectiles.add(projectileId);
       this._log('interception.unavailable', {
         providerId,
         shipId: provider?.shipId ?? null,
