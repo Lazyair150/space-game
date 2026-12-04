@@ -605,3 +605,8 @@ npm run start:debug
 - Recommended interception semantics include explicit responseBTU cost, no cost without a valid threat, deterministic same-window capacity arbitration, fail-closed provider failure, and non-recursive reactions.
 - This is a design contract only; active interception remains unimplemented and no V3 files were changed.
 
+## 2026-12-04 — GuardShip lifecycle verified
+
+- Added Runtime regression coverage proving GuardShip consumes the ship's action slot, its 30% Impact mitigation is active during the committed round, and the guarding flag clears at RoundStart.
+- Space CI Run #848 passed unit/content tests, generated browser bundle verification, and headless Chromium Browser smoke.
+
