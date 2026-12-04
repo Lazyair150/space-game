@@ -5,7 +5,7 @@ import { createLegacyBattleApplication } from '../src/battle-application.js';
 import { createLegacyScenarioDto } from '../src/battle/legacy-scenario.js';
 import { BattleRuntime } from '../src/battle/runtime.js';
 
-function scenario({ playerWeapon = null, missionOutcomePolicy = null } = {}) {
+function scenario({ playerWeapon = null, missionOutcomePolicy = null, missionId = undefined } = {}) {
   return createLegacyScenarioDto({
     missionId,
     map: [[{ type: 'deck' }, { type: 'crate' }, { type: 'coolant' }], [{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }]],
