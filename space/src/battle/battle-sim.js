@@ -179,6 +179,7 @@ export class BattleSim {
         scorchTiles: plan.scorchTiles ?? [],
         dashLanding: plan.dashLanding ?? null,
         heatRelief: plan.heatRelief ?? 0,
+        lockedOriginPosition: plan.lockedOriginPosition ?? null,
       },
     }));
     return this;
@@ -320,6 +321,11 @@ export class BattleSim {
         const { skillId, element, cost, targetEffects } = event.payload;
         if (ship.status !== 'operational') {
           this._log('legacy.player-skill.cancelled', { shipId: ship.id, skillId, reason: 'source-destroyed' });
+          continue;
+        }
+        const lockedOrigin = event.payload.lockedOriginPosition;
+        if (lockedOrigin && (ship.position.x !== lockedOrigin.x || ship.position.y !== lockedOrigin.y)) {
+          this._log('legacy.player-skill.cancelled', { shipId: ship.id, skillId, reason: 'source-displaced' });
           continue;
         }
         const available = ship.resources?.[element] ?? 0;
