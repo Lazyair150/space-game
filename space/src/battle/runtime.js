@@ -456,6 +456,47 @@ export class BattleRuntime {
     return Object.freeze(output);
   }
 
+  scheduleMeleeAttack({ playerId, btu = this.btu + 1 } = {}) {
+    const player = this.sim.getShip(playerId);
+    const actionState = this._roundActionState.get(playerId);
+    if (player.team !== 'A' || player.status !== 'operational' || player.mode !== 'mecha') {
+      const error = new Error('激光刀仅可由机甲形态的己方飞船使用。');
+      error.code = 'MELEE_MODE_UNAVAILABLE';
+      throw error;
+    }
+    if (actionState?.hasActed) {
+      const error = new Error('本回合已执行行动。');
+      error.code = 'ROUND_ACTION_SPENT';
+      throw error;
+    }
+    if (!Number.isInteger(btu) || btu <= this.btu) {
+      const error = new Error('近战结算时间必须晚于当前 BTU。');
+      error.code = 'INVALID_SCHEDULE_TIME';
+      throw error;
+    }
+    const target = this.sim.ships.find((ship) => ship.team !== player.team
+      && ship.status === 'operational'
+      && Math.max(
+        Math.abs(player.position.x - ship.position.x),
+        Math.abs(player.position.y - ship.position.y),
+      ) <= 1);
+    if (!target) {
+      const error = new Error('没有相邻的可攻击敌方单位。');
+      error.code = 'MELEE_NO_TARGET';
+      throw error;
+    }
+    const damage = Math.max(1, Math.round(30 * (player.stability === 2 ? 0.7 : 1)));
+    this.sim.scheduleLegacyMelee({
+      shipId: playerId,
+      targetId: target.id,
+      damage,
+      stabilityLoss: 1,
+      btu,
+    });
+    if (actionState) actionState.hasActed = true;
+    return Object.freeze({ shipId: playerId, targetId: target.id, damage, btu });
+  }
+
   transformShip({ shipId, mode } = {}) {
     const ship = this.sim.getShip(shipId);
     const actionState = this._roundActionState.get(shipId);
