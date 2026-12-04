@@ -16,12 +16,28 @@ const circleRectOverlap = (cx, cy, radius, x, y) => {
   const ny = Math.max(y, Math.min(cy, y + 1));
   return (cx - nx) ** 2 + (cy - ny) ** 2 <= radius ** 2;
 };
+const segmentsIntersect = (a, b, c, d) => {
+  const denominator = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
+  if (Math.abs(denominator) < 1e-9) return false;
+  const t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / denominator;
+  const u = ((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / denominator;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+};
+const segmentSegmentDistance = (a, b, c, d) => {
+  if (segmentsIntersect(a, b, c, d)) return 0;
+  return Math.min(
+    pointSegmentDistance(a, c, d), pointSegmentDistance(b, c, d),
+    pointSegmentDistance(c, a, b), pointSegmentDistance(d, a, b),
+  );
+};
 const capsuleRectOverlap = (a, b, radius, x, y) => {
   const corners = [{ x, y }, { x: x + 1, y }, { x: x + 1, y: y + 1 }, { x, y: y + 1 }];
   const inside = (p) => p.x >= x && p.x <= x + 1 && p.y >= y && p.y <= y + 1;
   if (inside(a) || inside(b)) return true;
-  return corners.some((corner) => pointSegmentDistance(corner, a, b) <= radius)
-    || pointSegmentDistance({ x: x + 0.5, y: y + 0.5 }, a, b) <= radius + Math.SQRT1_2;
+  for (let index = 0; index < 4; index++) {
+    if (segmentSegmentDistance(a, b, corners[index], corners[(index + 1) % 4]) <= radius) return true;
+  }
+  return false;
 };
 
 function computeAim(enemy, player, skill, grid) {
