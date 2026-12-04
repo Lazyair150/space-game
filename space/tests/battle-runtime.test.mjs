@@ -812,7 +812,7 @@ test('BattleRuntime reconciles independent per-World Tick requests in one shared
   const adapter = createV3Adapter({ battleId: 'multi-world-runtime', transport });
   const port = createV3WorldPulsePort(adapter, {
     worldIdForShip: (shipId) => `world:${shipId}`,
-    isEligible: () => true,
+    isEligible: (shipId) => shipId === 'A-1' || shipId === 'A-2',
   });
   const runtime = new BattleRuntime({
     battleId: 'multi-world-runtime',
