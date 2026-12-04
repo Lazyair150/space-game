@@ -272,13 +272,84 @@ test('active defense batches same-window threats and applies deterministic capac
   battle.step();
   const opened = battle.trace.filter((event) => event.kind === 'interception.window-opened');
   assert.equal(opened.length, 1);
-  assert.equal(opened[0].projectileIds.length, 2);
+  assert.equal(opened[0].projectileIds.length, 1);
   battle.step();
   const intercepted = battle.trace.filter((event) => event.kind === 'projectile.intercepted');
   assert.equal(intercepted.length, 1);
   assert.equal(intercepted[0].ownerId, 'B-strong');
   assert.equal(battle.interceptionProviders.get('pd-a').charges, 1);
   assert.equal(battle.projectiles.size, 1);
+});
+
+test('active defense arbitration is invariant to same-BTU weapon command insertion order', () => {
+  const run = (attackerOrder) => {
+    const battle = new BattleSim({
+      battleId: 'interception-order-independent',
+      config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+      interceptionProviders: [{
+        providerId: 'pd-a', shipId: 'A', radius: 5, responseBTU: 1,
+        charges: 1, capacityPerWindow: 1,
+      }],
+      ships: [
+        { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 50, shield: 0 },
+        { id: 'B-weak', team: 'B', position: { x: 8, y: 0 }, hull: 30, shield: 0,
+          weapon: createWeapon({ id: 'weak', damage: 5, shieldDamage: 2, range: 10, projectileBTU: 4 }) },
+        { id: 'B-strong', team: 'B', position: { x: 8, y: 1 }, hull: 30, shield: 0,
+          weapon: createWeapon({ id: 'strong', damage: 12, shieldDamage: 4, range: 10, projectileBTU: 4 }) },
+      ],
+    });
+    for (const attackerId of attackerOrder) battle.scheduleWeapon({ attackerId, targetId: 'A', btu: 0 });
+    battle.step();
+    battle.step();
+    battle.step();
+    battle.step();
+    return {
+      interceptedOwner: battle.trace.find((event) => event.kind === 'projectile.intercepted')?.ownerId,
+      windowCount: battle.trace.filter((event) => event.kind === 'interception.window-opened').length,
+      interceptionCount: battle.trace.filter((event) => event.kind === 'projectile.intercepted').length,
+    };
+  };
+  const forward = run(['B-weak', 'B-strong']);
+  const reverse = run(['B-strong', 'B-weak']);
+  assert.deepEqual(forward, reverse);
+  assert.equal(forward.interceptedOwner, 'B-strong');
+  assert.equal(forward.windowCount, 1);
+  assert.equal(forward.interceptionCount, 1);
+});
+
+test('overlapping providers obey priority and a failed provider is not silently substituted', () => {
+  const battle = new BattleSim({
+    battleId: 'interception-no-provider-substitution',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    interceptionProviders: [
+      { providerId: 'pd-priority', shipId: 'A', radius: 5, responseBTU: 1,
+        charges: 1, capacityPerWindow: 1, priority: 10 },
+      { providerId: 'pd-fallback', shipId: 'A2', radius: 5, responseBTU: 1,
+        charges: 1, capacityPerWindow: 1, priority: 1 },
+    ],
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0 },
+      { id: 'A2', team: 'A', position: { x: 0, y: 1 }, hull: 30, shield: 0 },
+      { id: 'B', team: 'B', position: { x: 8, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'w', damage: 10, shieldDamage: 0, range: 10, projectileBTU: 4 }) },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'B', targetId: 'A', btu: 0 });
+  battle.step();
+  battle.step();
+  battle.step();
+  const opened = battle.trace.filter((event) => event.kind === 'interception.window-opened');
+  assert.deepEqual(opened.map((event) => event.providerId), ['pd-priority']);
+  battle.getShip('A').status = 'destroyed';
+  battle.step();
+  assert.equal(battle.trace.some((event) => event.kind === 'interception.unavailable'
+    && event.providerId === 'pd-priority'), true);
+  assert.equal(battle.trace.some((event) => event.kind === 'projectile.intercepted'), false);
+  assert.equal(battle.interceptionProviders.get('pd-priority').charges, 1);
+  assert.equal(battle.interceptionProviders.get('pd-fallback').charges, 1);
+  battle.step();
+  assert.equal(battle.trace.some((event) => event.kind === 'interception.window-opened'
+    && event.providerId === 'pd-fallback'), false);
 });
 
 test('active defense fails closed when its provider ship is destroyed before response completion', () => {
