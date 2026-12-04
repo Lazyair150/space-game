@@ -367,7 +367,7 @@ export function createV3WorldPulsePort(adapter, {
 
   const resolved = new Map();
   const resolving = new Map();
-  const normalize = (requestId) => {
+  const normalize = (requestId, expectedWorldId) => {
     const record = adapter.getRequest(requestId);
     if (!record) return { status: 'unknown', payload: { reason: 'REQUEST_NOT_FOUND', requestId } };
     if (record.state === V3_REQUEST_STATE.REJECTED) {
@@ -379,8 +379,26 @@ export function createV3WorldPulsePort(adapter, {
 
     const resultId = `${requestId}:inbox`;
     let result = adapter.listResults().find((entry) => entry.resultId === resultId);
+    const checkpoint = result?.payload ?? record.body ?? {};
+    if (checkpoint.worldId !== expectedWorldId) {
+      return {
+        status: 'unknown',
+        payload: {
+          reason: 'WORLD_CHECKPOINT_IDENTITY_MISMATCH',
+          requestId,
+          expectedWorldId,
+          actualWorldId: checkpoint.worldId ?? null,
+        },
+      };
+    }
+    if (!Number.isInteger(checkpoint.worldVersion) || checkpoint.worldVersion < 0) {
+      return {
+        status: 'unknown',
+        payload: { reason: 'WORLD_CHECKPOINT_VERSION_INVALID', requestId },
+      };
+    }
     if (!result) {
-      adapter.ingest({ requestId, resultId, payload: record.body ?? {} });
+      adapter.ingest({ requestId, resultId, payload: checkpoint });
       result = adapter.listResults().find((entry) => entry.resultId === resultId);
     }
     if (result && !result.inboxCommitted) adapter.commitInbox(resultId);
@@ -430,7 +448,7 @@ export function createV3WorldPulsePort(adapter, {
           || adapterRequest.state === V3_REQUEST_STATE.PENDING) {
           await adapter.reconcile();
         }
-        const result = normalize(request.requestId);
+        const result = normalize(request.requestId, worldId);
         resolved.set(request.requestId, result);
         return result;
       })();
