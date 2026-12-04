@@ -5,7 +5,7 @@ import { createLegacyBattleApplication } from '../src/battle-application.js';
 import { createLegacyScenarioDto } from '../src/battle/legacy-scenario.js';
 import { BattleRuntime } from '../src/battle/runtime.js';
 
-function scenario({ playerWeapon = null } = {}) {
+function scenario({ playerWeapon = null, missionOutcomePolicy = null } = {}) {
   return createLegacyScenarioDto({
     map: [[{ type: 'deck' }, { type: 'crate' }, { type: 'coolant' }], [{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }]],
     player: {
@@ -13,6 +13,7 @@ function scenario({ playerWeapon = null } = {}) {
       stab: 2, maxStab: 3, energy: { charge: 4, heat: 2 }, mov: 3, vision: 7,
       alive: true, mode: 'ship', loadout: [{ id: 'arc' }], weapon: playerWeapon,
     },
+    missionOutcomePolicy,
     enemies: [{
       id: 'enemy-1', kind: 'drone', r: 0, c: 2, hp: 50, maxHp: 60,
       stab: 3, maxStab: 3, energy: { charge: 1, heat: 3 }, mov: 2, vision: 5,
@@ -416,4 +417,20 @@ test('team Read Model hides enemies outside vision and strips enemy AI internals
   assert.equal(visibleEnemy.tacticalState?.patrol, undefined);
   assert.equal(visibleEnemy.tacticalState?.telegraph, undefined);
   visibleApp.close();
+});
+
+
+test('legacy adapter carries authored mission outcome policy into an immutable Runtime contract', () => {
+  const policy = {
+    success: { mode: 'all', objectiveIds: ['clear-hostiles'] },
+    failure: { objectiveIds: ['protect-player'] },
+  };
+  const options = createLegacyRuntimeOptions(scenario({ missionOutcomePolicy: policy }), {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
+  });
+  assert.deepEqual(options.missionOutcomePolicy, policy);
+  const runtime = new BattleRuntime(options);
+  assert.deepEqual(runtime.getMissionOutcomePolicy(), policy);
+  assert.equal(Object.isFrozen(runtime.getMissionOutcomePolicy()), true);
+  assert.equal(Object.hasOwn(runtime.snapshot(), 'missionOutcomePolicy'), false);
 });
