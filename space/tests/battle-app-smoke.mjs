@@ -121,21 +121,39 @@ try {
     expression: `document.querySelector('#release-skill').click()`,
     returnByValue: true,
   });
-  let skillRelease = null;
+  let skillPlan = null;
   for (let i = 0; i < 40; i += 1) {
     const result = await send('Runtime.evaluate', {
       expression: `document.querySelector('#status')?.textContent ?? ''`,
       returnByValue: true,
     });
-    skillRelease = result.result.value;
-    if (skillRelease.includes('技能 vent 已完成')) break;
+    skillPlan = result.result.value;
+    if (skillPlan.includes('已加入本轮计划')) break;
     await sleep(100);
   }
-  if (!skillRelease?.includes('技能 vent 已完成')) {
-    throw new Error(`Player skill release failed: ${skillRelease}`);
+  if (!skillPlan?.includes('已加入本轮计划')) {
+    throw new Error(`Player skill planning failed: ${skillPlan}`);
+  }
+  await send('Runtime.evaluate', {
+    expression: `document.querySelector('#enemy-turn').click(); document.querySelector('#resolve-telegraph').click();`,
+    returnByValue: true,
+  });
+  let roundResolution = null;
+  for (let i = 0; i < 60; i += 1) {
+    const result = await send('Runtime.evaluate', {
+      expression: `document.querySelector('#status')?.textContent ?? ''`,
+      returnByValue: true,
+    });
+    roundResolution = result.result.value;
+    if (roundResolution.includes('本轮双方移动、技能与 Telegraph')) break;
+    await sleep(100);
+  }
+  if (!roundResolution?.includes('本轮双方移动、技能与 Telegraph')) {
+    throw new Error(`WEGO round resolution failed: ${roundResolution}`);
   }
   snapshot.skillPreview = skillPreview.status;
-  snapshot.skillRelease = skillRelease;
+  snapshot.skillPlan = skillPlan;
+  snapshot.roundResolution = roundResolution;
   console.log(JSON.stringify({ ok: true, ...snapshot }));
 } catch (error) {
   console.error(JSON.stringify({ ok: false, error: error.message }));
