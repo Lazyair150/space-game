@@ -462,3 +462,13 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - The team projection includes this fact only when the moving ship belongs to the reader's team, and the formal HUD renders the destination.
 - Regression coverage includes simultaneous friendly/enemy movement and asserts the friendly log contains no opposing ship identity.
 - This does not solve event-time visibility for enemy Telegraphs or other hostile actions. Keep those excluded until the Runtime records explicit visibility evidence at the moment the event is created.
+
+### 2026-12-04 — Event-time visibility evidence for enemy Telegraphs
+
+- Implemented the first narrow event-time visibility slice: when an enemy Telegraph is locked, Runtime records which opposing team currently sees the enemy's actual position.
+- Team Read Models may narrate `enemy.telegraph.spotted` only from that immutable historical visibility evidence; they do not consult the current Intel snapshot to decide whether a past event should become visible.
+- Hidden-at-lock Telegraphs remain absent even if the enemy is discovered later. Visible-at-lock Telegraphs can be safely narrated using an allowlisted subset of the locked facts.
+- The formal combat log now renders the spotted Telegraph.
+- Tests cover visible, hidden, and later-discovered cases. They are implemented but have not been executed in this work session.
+- Scope deliberately excludes enemy plan paths, movement, weapon launches, and impacts. Each needs its own event-time evidence and redaction rules before entering a team log.
+
