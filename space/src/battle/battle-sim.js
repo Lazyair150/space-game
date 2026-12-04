@@ -124,6 +124,39 @@ export class BattleSim {
     return this;
   }
 
+  scheduleLegacySkill({ shipId, plan, btu }) {
+    const ship = this.getShip(shipId);
+    if (ship.status !== 'operational') {
+      throw new CombatError(COMBAT_REASON.INVALID_SHIP, `技能施放者不可用：${shipId}`);
+    }
+    if (!plan || typeof plan.skillId !== 'string' || !Array.isArray(plan.targetEffects)
+      || typeof plan.element !== 'string' || !Number.isFinite(plan.cost) || plan.cost < 0) {
+      throw new CombatError(COMBAT_REASON.INVALID_EFFECT, 'Legacy skill plan is invalid.');
+    }
+    if (!Number.isInteger(btu) || btu <= this.timeline.currentBTU) {
+      throw new CombatError(COMBAT_REASON.INVALID_EFFECT, '技能结算时间必须晚于当前 BTU。');
+    }
+    if ((ship.resources?.[plan.element] ?? 0) < plan.cost) {
+      throw new CombatError(COMBAT_REASON.INVALID_EFFECT, '技能资源不足。');
+    }
+    this.timeline.schedule(createScheduledEvent({
+      id: this._nextId('legacy-skill'),
+      btu,
+      phase: 'Impact',
+      type: 'legacy.player-skill.release',
+      stableKey: `${shipId}:${plan.skillId}:${btu}`,
+      payload: {
+        shipId,
+        skillId: plan.skillId,
+        element: plan.element,
+        cost: plan.cost,
+        targetEffects: plan.targetEffects,
+        heatRelief: plan.heatRelief ?? 0,
+      },
+    }));
+    return this;
+  }
+
   _log(kind, data) {
     this.trace.push(Object.freeze({ kind, btu: this.timeline.currentBTU, ...data }));
   }
@@ -171,6 +204,7 @@ export class BattleSim {
   _impactBatch(events) {
     const effects = [];
     const skills = [];
+    const legacySkills = [];
     const telegraphs = [];
     const misses = [];
     const cancelledTelegraphs = [];
@@ -221,6 +255,40 @@ export class BattleSim {
         });
         effects.push(effect);
         telegraphs.push({ plan, effectId: effect.id, resourceAfter: source.resources[plan.element] });
+      } else if (event.type === 'legacy.player-skill.release') {
+        const ship = this.getShip(event.payload.shipId);
+        const { skillId, element, cost, targetEffects } = event.payload;
+        if (ship.status !== 'operational') {
+          this._log('legacy.player-skill.cancelled', { shipId: ship.id, skillId, reason: 'source-destroyed' });
+          continue;
+        }
+        const available = ship.resources?.[element] ?? 0;
+        if (available < cost) {
+          this._log('legacy.player-skill.cancelled', { shipId: ship.id, skillId, reason: 'resource-unavailable' });
+          continue;
+        }
+        ship.resources[element] = available - cost;
+        if (Number.isFinite(ship.resources.heat) && event.payload.heatRelief > 0) {
+          ship.resources.heat = Math.max(0, ship.resources.heat - event.payload.heatRelief);
+        }
+        const effectIds = [];
+        for (const targetEffect of targetEffects) {
+          const target = this.ships.find((entry) => entry.id === targetEffect.targetId);
+          if (!target || target.status !== 'operational') continue;
+          const effect = createEffect({
+            id: this._nextId('legacy-skill-effect'),
+            sourceId: ship.id,
+            targetId: target.id,
+            damage: targetEffect.damage,
+            shieldDamage: targetEffect.damage,
+            stabilityLoss: targetEffect.stabilityLoss ?? 0,
+            btu: this.timeline.currentBTU,
+            tags: ['legacy-player-skill', skillId],
+          });
+          effects.push(effect);
+          effectIds.push(effect.id);
+        }
+        legacySkills.push({ event, effectIds, resourceAfter: ship.resources[element] });
       } else if (event.type === 'skill.release') {
         const ship = this.getShip(event.payload.shipId);
         const target = this.getShip(event.payload.targetId);
@@ -247,8 +315,7 @@ export class BattleSim {
     }
     for (const miss of misses) this._log('enemy.telegraph.missed', miss);
     for (const cancelled of cancelledTelegraphs) this._log('enemy.telegraph.cancelled', cancelled);
-    if (effects.length === 0) return;
-    const resolution = resolveEffectBatch({ ships: this.ships, effects });
+    const resolution = effects.length > 0 ? resolveEffectBatch({ ships: this.ships, effects }) : { applied: [], destroyed: [] };
     for (const entry of resolution.applied) {
       this._log('damage.applied', entry);
     }
@@ -259,6 +326,14 @@ export class BattleSim {
         skillId: attack.plan.skillId,
         effectId: attack.effectId,
         resourceAfter: attack.resourceAfter,
+      });
+    }
+    for (const skill of legacySkills) {
+      this._log('legacy.player-skill.released', {
+        shipId: skill.event.payload.shipId,
+        skillId: skill.event.payload.skillId,
+        effectIds: skill.effectIds,
+        resourceAfter: skill.resourceAfter,
       });
     }
     for (const skill of skills) {
