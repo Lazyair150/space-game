@@ -34,6 +34,11 @@ test('formal combat log attributes damage only to visible sources', () => {
   assert.match(entry, /可见攻击源位置/);
 });
 
+test('formal combat log explains a friendly projectile miss without target identity', () => {
+  assert.match(entry, /case 'projectile\\.missed'/);
+  assert.match(entry, /目标已离开发射时锁定位置/);
+});
+
 test('formal combat log renders visible hostile weapon launches', () => {
   assert.match(entry, /case 'enemy\.weapon\.launched'/);
   assert.match(entry, /发射武器/);
