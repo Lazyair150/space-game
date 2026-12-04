@@ -30,7 +30,7 @@ function fixture() {
       id: 'drone-1', kind: 'drone', name: '巡逻机', r: 0, c: 1, hp: 60,
       maxHp: 60, stab: 3, maxStab: 3, energy: { charge: 1, heat: 1 },
       mov: 3, vision: 6, alive: true, skills: ['laser'],
-      patrol: [{ r: 0, c: 1 }], intent: { skill: 'laser', aim: { r: 1, c: 1 } },
+      patrol: [{ r: 0, c: 1 }], role: 'patrol', anchor: { r: 0, c: 1 }, intent: { skill: 'laser', aim: { r: 1, c: 1 } },
     }],
   };
 }
