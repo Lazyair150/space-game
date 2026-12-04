@@ -43,7 +43,7 @@
 | VIS-002 | 已探索区域与迷雾 | Vision / Presentation | 暗区/未探索轮廓保留 | 观察状态与战场状态分离 |
 | VIS-003 | 敌机残影 | Knowledge / Intel | 失去视野后保留有限信息 | 残影期限正确 |
 | VIS-004 | 敌方独立视野 | AI / Vision | 敌人不共享未授权信息 | AI 输入受视野限制 |
-| AI-001 | 巡逻/搜索/最后已知位置 | Enemy Planning | 敌方行为可预测且有记录 | AI 只提交计划 |
+| AI-001 | 巡逻/搜索/最后已知位置 | Enemy Planning | 敌方行为可预测且有记录 | 纯移动 Planner 已实现/单测；尚未接 Runtime，旧 AI 仍在正式入口运行 |
 | AI-002 | 开火警觉 | Combat Events / AI | 开火可触发警戒 | 由事件驱动 |
 | AI-003 | 敌方攻击意图锁定 | Intent / Telegraph | 红格预告与攻击坐标一致 | 锁定快照/失效规则 |
 | AI-004 | 玩家反应窗口 | WEGO / Reaction | 保留走出预告区域的反制体验 | 攻击结算等待合法窗口 |
