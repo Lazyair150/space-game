@@ -660,3 +660,12 @@ npm run start:debug
 - The Read Model exposes aggregate mission progress, remaining work, per-stage completed/active/locked state, and active stage. HUD renders the active stage title.
 - Invalid stage arrays, duplicate IDs, unsupported kinds/factions, and invalid counts fail closed. Existing flat objectives remain compatible.
 - Added tests for sequence progression, unlock timing, aggregate batch allocation, and malformed definitions. No local test command or CI result was available during this change; do not mark the tests as passing.
+
+
+## 2026-12-05 — Mission Outcome evaluation slice
+
+- Added `space/src/battle/mission-outcome.js`, a pure evaluator over objective projection results. It is independent of BattleRuntime's winner/result and has no Runtime, DOM, persistence, reward, or V3 dependencies.
+- Policy contract: success requires an `all` or `any` objective ID rule; optional failure objective IDs use any-match semantics. Failure wins simultaneous ties. Missing policy, invalid modes/IDs, unknown references, and referenced unsupported objectives return explicit `unsupported`.
+- The evaluator preserves a prior terminal outcome when supplied, preventing a terminal state from being reversed by later inputs.
+- Runtime transports optional authored policy through the team snapshot; Legacy Scenario DTO and adapter preserve it; BattleApplication evaluates it from team-safe objectives; HUD distinguishes mission success/failure from combat result.
+- Added pure reducer, DTO, Application integration, and Presentation source tests. Not run in this session; no passing result is claimed.
