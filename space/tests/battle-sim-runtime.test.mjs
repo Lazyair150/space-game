@@ -518,6 +518,10 @@ test('homing projectile loses lock when line of sight is broken and does not rea
   visible = true;
   battle.step();
   assert.equal([...battle.projectiles.values()][0].guidanceState, 'lost');
+  battle.step();
+  assert.equal(battle.projectiles.size, 0);
+  assert.equal(battle.getShip('B').hull, 20);
+  assert.equal(battle.trace.filter((event) => event.kind === 'projectile.lock-lost').length, 1);
 });
 
 test('homing projectile loses lock when its target is destroyed but remains in flight', () => {
