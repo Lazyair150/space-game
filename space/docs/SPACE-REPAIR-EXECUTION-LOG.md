@@ -29,7 +29,8 @@
 - `space/package.json` 的 `start`、`dev` 共用启动器，新增 `start:debug`。
 - 新增 `space/tests/server.test.mjs`：验证健康端点、根路径正式入口和调试入口。
 - `npm test` 纳入服务器入口测试和 BattleApplication 命令边界测试。首次 CI 运行确实捕获到健康端点实现缺失（测试失败），已修复 `server.mjs` 路由插入；后续 CI 的 `npm test`、架构/内容/build 检查及两条浏览器 Smoke 均通过。
-- 新增 `space/src/battle-application.js`：建立 Application 命令边界，支持移动/武器排程/推进、CommandId 幂等、Revision、订阅、重入保护和深层不可变 Read Model；Runtime 新增受控武器排程 API。测试覆盖后 GitHub CI 通过。详细实施记录见 `SPACE-APPLICATION-BOUNDARY-IMPLEMENTATION.md`；这仍不代表原版 UI 已接入。
+- 新增 `space/src/battle-application.js`：建立 Application 命令边界，支持移动/武器排程/推进、CommandId 幂等、Revision、订阅、重入保护和深层不可变 Read Model；Runtime 新增受控武器排程 API。测试覆盖后 GitHub CI 通过。
+- 新增 `space/src/battle/legacy-scenario.js`：把原版地图、地形、玩家/敌方单位与资源转换为版本化、深层不可变的 Legacy Scenario DTO；补充测试并纳入 `npm test`。该 DTO 是内容迁移边界，不是 Runtime 已支持原版玩法的证明。
 
 启动用法：
 
@@ -97,6 +98,7 @@ npm run start:debug
 | Debug 参数入口 | 已提交，待 GUI 验证 |
 | Edge Profile 清理 | 已提交；GitHub 分支对比确认不再跟踪 Profile 文件 |
 | BattleApplication 命令边界与单元测试 | 已提交；GitHub CI 通过 |
+| Legacy Scenario DTO 与映射测试 | 已提交；单元测试步骤通过，整条最新 CI 待完成 |
 | 正式 UI 接入 Runtime | 未完成 |
 | 原版功能完整迁移 | 未完成 |
 | 真实 V3 World/Order/Ready 闭环 | 未完成 |
