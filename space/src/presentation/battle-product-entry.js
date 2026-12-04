@@ -13,7 +13,7 @@ const $ = (selector) => document.querySelector(selector);
 const canvas = $('#game');
 const context = canvas.getContext('2d');
 const nodes = {
-  turn: $('#turn-num'), phase: $('#phase-text'), objective: $('#objective-text'), missionProgress: $('#mission-progress'),
+  turn: $('#turn-num'), phase: $('#phase-text'), v3Status: $('#v3-status'), objective: $('#objective-text'), missionProgress: $('#mission-progress'),
   legend: $('#legend'), tileScan: $('#tile-scan'),
   playerName: $('#player-name'), playerMode: $('#player-mode'), playerHp: $('#player-hp-text'),
   playerHpFill: $('#player-hp-fill'), charge: $('#player-charge-pips'), heat: $('#player-heat-pips'),
@@ -355,6 +355,14 @@ function render() {
   }
   nodes.turn.textContent = String((battle.roundIndex ?? 0) + 1);
   nodes.phase.textContent = battle.result?.over ? '战斗结束' : `BTU ${battle.btu} · ${view.revision}`;
+  const v3 = battle.v3 ?? { configured: false, pendingRequestIds: [], unknownRequestIds: [], inbox: [] };
+  nodes.v3Status.textContent = !v3.configured
+    ? 'V3 World 未连接 · 战术离线演练'
+    : v3.unknownRequestIds.length > 0
+      ? `V3 请求待对账 ${v3.unknownRequestIds.length}`
+      : v3.pendingRequestIds.length > 0
+        ? `V3 Inbox 待提交 ${v3.pendingRequestIds.length}`
+        : `V3 World 已连接 · Inbox ${v3.inbox.length}`;
   const objective = battle.objectives?.[0];
   nodes.objective.textContent = objective
     ? `${objective.title} · ${objective.progress}/${objective.requiredCount}`
