@@ -7,6 +7,7 @@ import {
   createGrid,
   createRoute
 } from '../src/battle/movement.js';
+import { createTerrainBoard } from '../src/battle/terrain-domain.js';
 
 const tests = [];
 let failed = 0;
@@ -168,3 +169,17 @@ console.log(`\n${passed} 通过 / ${failed} 失败`);
 if (failed > 0) {
   process.exitCode = 1;
 }
+
+
+test('Movement Grid delegates movement and sight semantics to TerrainBoard', () => {
+  const terrainBoard = createTerrainBoard({
+    id: 'legacy-map',
+    cells: [[{ kind: 'deck' }, { kind: 'crate' }], [{ kind: 'coolant' }, { kind: 'wall' }]],
+  });
+  const g = createGrid({ id: 'terrain-grid', width: 2, height: 2, terrainBoard });
+  assert.equal(g.isBlocked({ x: 1, y: 0 }), true);
+  assert.equal(g.blocksLineOfSight({ x: 1, y: 0 }), true);
+  assert.equal(g.isBlocked({ x: 0, y: 1 }), false);
+  assert.equal(g.terrainAt({ x: 0, y: 1 }).kind, 'coolant');
+  assert.throws(() => createGrid({ id: 'wrong-size', width: 3, height: 2, terrainBoard }), /dimensions/);
+});
