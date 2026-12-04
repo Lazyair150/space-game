@@ -1681,3 +1681,11 @@ This section records the public API as it exists in the repository. The `v3/` tr
 <badge color="danger">BLOCKED — real V3 Tick integration</badge>
 
 The current adapter is a contract prototype and unit-tested state machine. The optional `V3_BASE_URL` integration test is not part of default `npm test`/CI and was not run against a live V3 service in this work. No fake Ready event, local substitute World ledger, or blind retry is permitted. The next V3 work requires an explicit API-contract decision and owner approval; this Space branch must continue to leave `v3/` unchanged.
+
+## 2026-12-04 — Per-World Tick concurrency boundary
+
+- The Space V3Adapter now scopes the unresolved-Tick / Inbox-commit barrier by `payload.worldId`.
+- A pending or Unknown Tick for World A no longer blocks an independent Tick for World B on a Host that explicitly advertises multi-World support.
+- A second Tick for the same World remains blocked until the previous result is committed to Inbox. Requests without a World binding retain the conservative shared barrier.
+- This is only the Space-side concurrency boundary. The production Host still must provide and truthfully advertise durable RequestId idempotency, reconciliation, persistent Inbox, multi-World isolation, and World checkpoint semantics; the current HTTP demo transport advertises none of them.
+
