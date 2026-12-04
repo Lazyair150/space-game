@@ -641,6 +641,11 @@ test('team Read Model evaluates mission success from projected objective facts',
   ]);
   assert.notEqual(app.sessionId, 'mission-07', 'claim identity must not depend on a battle-session identifier');
   assert.equal(JSON.stringify(view.missionOutcome).includes('B-1'), false);
+  const opposingView = app.readForTeam('B');
+  assert.equal(opposingView.missionOutcome.state, 'unsupported');
+  assert.equal(opposingView.missionOutcome.reason, 'not-mission-owner');
+  assert.equal(opposingView.missionRewards.state, 'unsupported');
+  assert.deepEqual(opposingView.missionRewards.claims, []);
   app.close();
 });
 
