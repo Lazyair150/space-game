@@ -177,6 +177,7 @@ export class BattleRuntime {
     this._movementPlans = new Map();
     this._scheduledPlayerSkillCosts = new Map();
     this._scheduledPlayerSkillSlots = new Set();
+    this._pendingTelegraphEventIds = new Set();
     this.roundLength = roundLength;
     this.pulse = new BattlePulseDriver(
       createPulseConfig({ roundLength, pulseTimes, kMax }),
@@ -368,6 +369,7 @@ export class BattleRuntime {
         stableKey: eventId,
         payload: { plan },
       }));
+      this._pendingTelegraphEventIds.add(eventId);
       pending.push(Object.freeze({ eventId, enemyId: enemy.id, skillId: plan.skillId, impactBTU: this.btu + 1 }));
     }
     return Object.freeze(pending);
@@ -474,6 +476,14 @@ export class BattleRuntime {
       ) <= (player.vision ?? 0)
       && this.grid.hasLineOfSight(player.position, ship.position));
     return planLegacyPlayerSkill({ player, skillId, targetCell, enemies, grid: this.grid });
+  }
+
+  hasPendingPlayerSkills() {
+    return this._scheduledPlayerSkillSlots.size > 0;
+  }
+
+  hasPendingTelegraphs() {
+    return this._pendingTelegraphEventIds.size > 0;
   }
 
   hasPendingMovement() {
@@ -660,6 +670,7 @@ export class BattleRuntime {
     if (!batch) return null;
     if (batch.phase === 'Impact') {
       for (const event of batch.events) {
+        if (event.type === 'enemy.telegraph.impact') this._pendingTelegraphEventIds.delete(event.id);
         if (event.type !== 'legacy.player-skill.release') continue;
         const { shipId, element, cost } = event.payload;
         this._scheduledPlayerSkillSlots.delete(`${shipId}:${batch.btu}`);
