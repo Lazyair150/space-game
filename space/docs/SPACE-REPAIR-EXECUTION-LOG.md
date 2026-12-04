@@ -574,3 +574,10 @@ npm run start:debug
 - Added the firing ship ID to internal projectile miss facts so `BattleApplication` can project only friendly misses into that team's CombatLog.
 - Hostile weapon-launch narration now gates target identity on launch-time target visibility evidence; source visibility alone no longer authorizes target disclosure.
 - The formal product combat log distinguishes target movement from target destruction/invalidity. No projectile ID, hidden target ID, or visibility metadata is exposed.
+
+## 2026-12-04 — GuardShip mitigation now participates in Impact
+
+- Fixed a behavior gap: GuardShip previously set `tacticalState.guarding` and logged a 30% reduction but the damage resolver ignored that state.
+- Impact resolution now applies a deterministic 30% reduction to shield and hull damage channels, rounding the remaining damage upward to avoid exceeding the advertised mitigation.
+- The mitigation runs before charged passive defense; GuardShip remains active until RoundStart clears it and consumes the ship's action slot.
+- Added combat math and Runtime action regression tests, plus a team-safe `guarded` damage fact and UI narration. Active projectile interception remains a separate future gate.
