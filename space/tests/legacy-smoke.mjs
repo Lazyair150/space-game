@@ -202,9 +202,12 @@ try {
     }));
     if (!cell) return null;
     window.__pt.centerCameraOn(cell.r, cell.c);
+    const cam = window.__pt.camera;
+    const sx = (cell.c * 48 + 24 - cam.x) * cam.zoom;
+    const sy = (cell.r * 48 + 24 - cam.y) * cam.zoom;
     canvas.dispatchEvent(new PointerEvent('pointermove', {
-      clientX: rect.left + rect.width / 2,
-      clientY: rect.top + rect.height / 2,
+      clientX: rect.left + sx,
+      clientY: rect.top + sy,
       bubbles: true
     }));
     const note = document.getElementById('tile-scan').textContent;
