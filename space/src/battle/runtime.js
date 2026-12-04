@@ -383,8 +383,7 @@ export class BattleRuntime {
       if (plan) {
         const actionState = this._roundActionState.get(enemy.id);
         if (actionState) actionState.hasActed = true;
-        const visibleToTeams = ['A', 'B'].filter((team) => team !== enemy.team
-          && Boolean(this._intelByTeam.get(team)?.visible[enemy.position.y]?.[enemy.position.x]));
+        const visibleToTeams = this._teamsSeeingPosition(enemy.position, enemy.team);
         this.sim._log('enemy.telegraph.locked', {
           enemyId: enemy.id,
           enemyTeam: enemy.team,
@@ -1034,6 +1033,19 @@ export class BattleRuntime {
     }
     if (count >= limit && !this.result) throw new Error('BattleRuntime 未在限制内结束。');
     return this.result;
+  }
+
+  _teamsSeeingPosition(position, subjectTeam) {
+    return ['A', 'B'].filter((team) => team !== subjectTeam
+      && this.sim.ships.some((observer) => {
+        if (observer.team !== team || observer.status !== 'operational') return false;
+        const radius = Math.max(0, observer.vision ?? 0);
+        const distance = Math.max(
+          Math.abs(observer.position.x - position.x),
+          Math.abs(observer.position.y - position.y),
+        );
+        return distance <= radius && this.grid.hasLineOfSight(observer.position, position);
+      }));
   }
 
   _refreshIntel({ roundBoundary = false } = {}) {
