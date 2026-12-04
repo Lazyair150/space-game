@@ -46,7 +46,9 @@ test('MeleeAttack deals adjacent laser-blade damage, stability loss and alarms n
   const attack = app.dispatch({ type: 'MeleeAttack', commandId: 'blade', playerId: 'player', btu: 1 });
   assert.equal(attack.status, 'accepted');
   assert.equal(attack.data.targetId, 'adjacent');
+  assert.equal(app.hasPendingMelee(), true);
   app.dispatch({ type: 'AdvanceBattle', commandId: 'blade-impact' });
+  assert.equal(app.hasPendingMelee(), false);
   const view = app.read();
   const target = view.battle.ships.find((ship) => ship.id === 'adjacent');
   const nearby = view.battle.ships.find((ship) => ship.id === 'nearby');
