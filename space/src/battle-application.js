@@ -1,6 +1,7 @@
 import { createLegacyRuntimeOptions } from './battle/legacy-runtime-adapter.js';
 import { BattleRuntime } from './battle/runtime.js';
 import { projectObjectiveFacts, projectObjectives } from './battle/objectives.js';
+import { evaluateMissionOutcome } from './battle/mission-outcome.js';
 
 const COMMAND = Object.freeze({
   MOVE_SHIP: 'MoveShip',
@@ -401,11 +402,16 @@ export class BattleApplication {
       projectObjectiveFacts(this.#runtime.trace, roster, team),
     );
     const battle = Object.freeze({ ...teamBattle, objectives });
+    const missionOutcome = evaluateMissionOutcome(
+      teamBattle.missionOutcomePolicy,
+      objectives,
+    );
     return Object.freeze({
       revision: this.#revision,
       battle,
       combatLog,
       objectives,
+      missionOutcome,
     });
   }
 
