@@ -123,16 +123,6 @@ export function projectLegacyPresentationState({
     });
 
   const map = battle.board.cells.map((row) => row.map((cell) => ({ type: cell.kind ?? 'unknown' })));
-  map.spawns = {
-    layout: scenario.provenance?.layout ?? null,
-    metrics: scenario.provenance?.metrics ?? null,
-    player: scenario.provenance?.playerSpawn ?? null,
-    reactor: scenario.provenance?.reactor ?? null,
-    stations: scenario.provenance?.stations ?? [],
-    branchRooms: scenario.provenance?.branchRooms ?? [],
-    enemies: scenario.provenance?.enemySpawns ?? [],
-  };
-
   const player = projectUnit(playerShip, playerDefinition, { player: true });
   const intents = enemyViews
     .filter((enemy) => enemy.intent)
