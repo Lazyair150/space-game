@@ -102,8 +102,8 @@ export class BattleApplication {
           break;
         }
         case COMMAND.LOCK_ENEMY_TELEGRAPHS: {
-          const telegraphs = this.#runtime.lockEnemyTelegraphs({ playerId: command.playerId });
-          result = accepted({ telegraphs });
+          this.#runtime.lockEnemyTelegraphs({ playerId: command.playerId });
+          result = accepted({ locked: true });
           break;
         }
         case COMMAND.PLAN_ENEMY_MOVES: {
