@@ -38,7 +38,7 @@
 | MOV-001 | BFS 四向移动与步数 | Movement Domain | 保留点击移动/路径反馈 | 运行时提交位置 |
 | MOV-002 | 其他单位占格 | Spatial Reservation | 预览与实际阻挡一致 | 玩家/敌方共用 Runtime 位置权威；同刻移动/闪现共用占用快照，目标格争抢阻止；互换/连锁规则仍需补齐 |
 | MOV-003 | 视线与射程 | Geometry / Targeting | 预览和实际一致 | Terrain LOS、Beam/Circle 覆盖几何已供敌方/玩家技能规划复用；主武器已接曼哈顿射程与 Terrain LOS 预览、Runtime 准入和 Launch 复检；机甲近战与技能/武器几何统一仍待迁移 |
-| WPN-001 | 基础武器与弹体 | Weapon Domain / Battle Runtime | 明确配置、发射、飞行、命中反馈 | BattleSim / Runtime / LaunchWeapon 已实现 BTU 直线飞行、固定发射时瞄准点、移动/摧毁目标脱靶与独立弹体生命周期；每个 BTU 检查路径格子，阻挡地形/越界会终止弹体，动态阻挡在后续推进中生效；Runtime Read Model 按阵营披露弹体，Canvas 绘制弹体和已知轨迹；Runtime 准入与 Launch 均复检曼哈顿射程和 Terrain LOS；正式产品场景提供 starter railgun，通用 Legacy 场景仍不自动赋武器；制导、命中特效、弹药恢复和拦截待完成 |
+| WPN-001 | 基础武器与弹体 | Weapon Domain / Battle Runtime | 明确配置、发射、飞行、命中反馈 | BattleSim / Runtime / LaunchWeapon 已实现 BTU 直线飞行、固定发射时瞄准点、移动/摧毁目标脱靶与独立弹体生命周期；每个 BTU 以 supercover 路径检查经过/触及的格子，阻挡地形/越界会终止弹体，动态阻挡在后续推进中生效；Runtime Read Model 按阵营披露弹体，Canvas 绘制弹体和已知轨迹；Runtime 准入与 Launch 均复检曼哈顿射程和 Terrain LOS；正式产品场景提供 starter railgun，通用 Legacy 场景仍不自动赋武器；制导、命中特效、弹药恢复和拦截待完成 |
 | MOV-004 | 路线裁剪与绕障 | Movement Domain | 显示合法路径/阻挡原因 | Terrain-aware BFS 预览与 Runtime 路线提交已接入；完整 UI 阻挡原因/路线编辑待迁移 |
 | VIS-001 | 玩家视野半径 | Vision Domain | 可见区域正确 | Team Read Model 按玩家 vision + LOS 过滤敌人；可见性边界/地图可见格投影待完成 |
 | VIS-002 | 已探索区域与迷雾 | Vision / Presentation | 暗区/未探索轮廓保留 | Runtime Intel 独立记录 visible/explored/terrain；玩家 Read Model 隐藏未探索地形；Prototype Canvas 已绘制 unknown |
