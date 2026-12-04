@@ -17,7 +17,7 @@ function frozenResult(state, reason, claims = []) {
 }
 
 function nonEmpty(value) {
-  return typeof value === 'string' && value.trim().length > 0;
+  return typeof value === 'string' && value.trim().length > 0 && value === value.trim();
 }
 
 function validReward(reward, seenIds) {
