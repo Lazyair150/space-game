@@ -895,6 +895,10 @@ test('weapon launch waits for planned movement and validates range from the proj
     kMax: 0,
   });
   runtime.scheduleMove({ shipId: 'A-1', destination: { x: 2, y: 0 }, segmentBTU: 2 });
+  assert.throws(
+    () => runtime.scheduleWeapon({ attackerId: 'A-1', targetId: 'B-1', btu: 1 }),
+    (error) => error.code === 'ACTION_BEFORE_MOVEMENT',
+  );
   const scheduled = runtime.scheduleWeapon({ attackerId: 'A-1', targetId: 'B-1' });
   assert.equal(scheduled.scheduledBTU, 2);
   runtime.commitRound();
