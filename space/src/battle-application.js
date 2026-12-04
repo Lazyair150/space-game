@@ -2,6 +2,7 @@ import { createLegacyRuntimeOptions } from './battle/legacy-runtime-adapter.js';
 import { BattleRuntime } from './battle/runtime.js';
 import { projectObjectiveFacts, projectObjectives } from './battle/objectives.js';
 import { evaluateMissionOutcome } from './battle/mission-outcome.js';
+import { projectMissionRewards } from './battle/mission-rewards.js';
 
 const COMMAND = Object.freeze({
   MOVE_SHIP: 'MoveShip',
@@ -411,12 +412,18 @@ export class BattleApplication {
       this.#runtime.getMissionOutcomePolicy(),
       objectives,
     );
+    const missionRewards = projectMissionRewards(
+      this.sessionId,
+      missionOutcome,
+      this.#runtime.getMissionRewardDefinitions(),
+    );
     return Object.freeze({
       revision: this.#revision,
       battle,
       combatLog,
       objectives,
       missionOutcome,
+      missionRewards,
     });
   }
 
