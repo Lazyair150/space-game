@@ -211,6 +211,10 @@ export class BattleApplication {
     }
   }
 
+  hasPendingRoundResolution() {
+    return !this.#closed && this.#runtime.hasPendingRoundResolution();
+  }
+
   hasPendingPlayerSkills() {
     return !this.#closed && this.#runtime.hasPendingPlayerSkills();
   }
