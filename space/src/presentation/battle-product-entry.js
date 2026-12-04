@@ -380,6 +380,8 @@ function combatLogText(event) {
       + (event.blockedAt?.x ?? '?') + ', ' + (event.blockedAt?.y ?? '?') + ')';
     case 'projectile.struck-ship': return '弹体撞击飞船：('
       + (event.position?.x ?? '?') + ', ' + (event.position?.y ?? '?') + ')';
+    case 'projectile.intercepted': return '主动防御成功拦截来袭弹体';
+    case 'interception.unavailable': return '主动防御未能完成：' + (event.reason ?? '防御组件不可用');
     case 'movement.cancelled': return '移动计划已取消';
     case 'ship.dashed': return '完成战术位移';
     case 'ship.dash.blocked': return '战术位移受到阻挡';
