@@ -522,6 +522,7 @@ export class BattleRuntime {
     return Object.freeze({
       battleId: this.sim.battleId,
       btu: this.btu,
+      pendingEvents: this.timeline.pendingCount,
       board: Object.freeze({
         width: this.grid.width,
         height: this.grid.height,
