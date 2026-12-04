@@ -37,8 +37,8 @@
 | SHIP-006 | 失能、停机、摧毁 | Ship Lifecycle | 状态和提示明确 | 与 Battle Terminal 分离 |
 | MOV-001 | BFS 四向移动与步数 | Movement Domain | 保留点击移动/路径反馈 | 运行时提交位置 |
 | MOV-002 | 其他单位占格 | Spatial Reservation | 预览与实际阻挡一致 | 玩家/敌方共用 Runtime 位置权威；同刻移动/闪现共用占用快照，目标格争抢阻止；互换/连锁规则仍需补齐 |
-| MOV-003 | 视线与射程 | Geometry / Targeting | 预览和实际一致 | Terrain LOS、Beam/Circle 覆盖几何已供敌方/玩家技能规划复用；武器与机甲近战待迁移 |
-| WPN-001 | 基础武器与弹体 | Weapon Domain / Battle Runtime | 明确配置、发射、飞行、命中反馈 | BattleSim / Runtime / LaunchWeapon 命令已有发射与弹体 Impact；Legacy Scenario DTO 只传递显式 weapon；正式产品场景提供 starter railgun，HUD 已接可见目标选择、计划位置射程预览与确认发射；通用 Legacy 场景仍不自动赋武器，弹体视觉/拦截/完整目标策略待完成 |
+| MOV-003 | 视线与射程 | Geometry / Targeting | 预览和实际一致 | Terrain LOS、Beam/Circle 覆盖几何已供敌方/玩家技能规划复用；主武器已接曼哈顿射程与 Terrain LOS 预览、Runtime 准入和 Launch 复检；机甲近战与技能/武器几何统一仍待迁移 |
+| WPN-001 | 基础武器与弹体 | Weapon Domain / Battle Runtime | 明确配置、发射、飞行、命中反馈 | BattleSim / Runtime / LaunchWeapon 命令已有发射与 BTU Impact；Runtime 准入与 Launch 均复检曼哈顿射程和 Terrain LOS；正式产品场景提供 starter railgun，HUD 已接可见目标选择、计划位置射程/LOS 预览与确认发射；通用 Legacy 场景仍不自动赋武器，空间弹体轨迹/视觉、失锁策略、拦截与完整目标策略待完成 |
 | MOV-004 | 路线裁剪与绕障 | Movement Domain | 显示合法路径/阻挡原因 | Terrain-aware BFS 预览与 Runtime 路线提交已接入；完整 UI 阻挡原因/路线编辑待迁移 |
 | VIS-001 | 玩家视野半径 | Vision Domain | 可见区域正确 | Team Read Model 按玩家 vision + LOS 过滤敌人；可见性边界/地图可见格投影待完成 |
 | VIS-002 | 已探索区域与迷雾 | Vision / Presentation | 暗区/未探索轮廓保留 | Runtime Intel 独立记录 visible/explored/terrain；玩家 Read Model 隐藏未探索地形；Prototype Canvas 已绘制 unknown |
