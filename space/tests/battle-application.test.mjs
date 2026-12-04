@@ -185,6 +185,39 @@ test('hostile movement narration reveals only the portions visible at movement t
   assert.equal(JSON.stringify(hidden).includes('B-1'), false);
 });
 
+test('visible hostile weapon launches are narrated only to teams that saw the shooter at launch', () => {
+  const app = createBattleApplication({
+    battleId: 'visible-hostile-launch',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, position: { x: 0, y: 0 }, vision: 5 },
+      { id: 'B-1', team: 'B', hull: 30, position: { x: 2, y: 0 }, vision: 5,
+        weapon: { id: 'hidden-weapon-name', damage: 7, shieldDamage: 0, range: 5, projectileBTU: 1 } },
+    ],
+    pulseTimes: [19],
+    kMax: 0,
+  });
+  assert.equal(app.dispatch({
+    commandId: 'visible-enemy-launch',
+    type: BATTLE_COMMAND.LAUNCH_WEAPON,
+    attackerId: 'B-1',
+    targetId: 'A-1',
+  }).status, 'accepted');
+  app.dispatch({ commandId: 'visible-enemy-launch-step', type: BATTLE_COMMAND.ADVANCE });
+  const playerLog = app.readForTeam('A').combatLog;
+  const launched = playerLog.find((entry) => entry.kind === 'enemy.weapon.launched');
+  assert.ok(launched);
+  assert.equal(launched.enemyId, 'B-1');
+  assert.deepEqual(launched.position, { x: 2, y: 0 });
+  assert.equal(launched.targetId, 'A-1');
+  assert.equal(Object.hasOwn(launched, 'projectileId'), false);
+  assert.equal(JSON.stringify(playerLog).includes('visibleToTeams'), false);
+  assert.equal(JSON.stringify(playerLog).includes('hidden-weapon-name'), false);
+
+  const shooterLog = app.readForTeam('B').combatLog;
+  assert.equal(shooterLog.some((entry) => entry.kind === 'weapon.launched' && entry.shipId === 'B-1'), true);
+  app.close();
+});
+
 test('team combat log reports incoming damage without disclosing a hidden attacker', () => {
   const app = createBattleApplication({
     battleId: 'combat-log-redaction',
@@ -206,6 +239,7 @@ test('team combat log reports incoming damage without disclosing a hidden attack
   app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: 'impact-step' });
 
   const playerLog = app.readForTeam('A').combatLog;
+  assert.equal(playerLog.some((entry) => entry.kind === 'enemy.weapon.launched'), false);
   const received = playerLog.find((entry) => entry.kind === 'damage.received');
   assert.ok(received);
   assert.equal(received.targetId, 'A-1');
