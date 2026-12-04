@@ -75,7 +75,8 @@ test('player skill plans and resolves after a multi-segment movement plan', () =
   const beforeMovePreview = app.previewPlayerSkill({
     playerId: 'player', skillId: 'arc', targetCell: { x: 9, y: 0 },
   });
-  assert.equal(beforeMovePreview.status, 'unavailable');
+  assert.equal(beforeMovePreview.status, 'available');
+  assert.equal(beforeMovePreview.plan.targetEffects.length, 0);
 
   assert.equal(app.dispatch({
     type: 'MoveShip', commandId: 'plan-four-cell-move', shipId: 'player',
