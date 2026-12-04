@@ -669,3 +669,12 @@ npm run start:debug
 - The evaluator preserves a prior terminal outcome when supplied, preventing a terminal state from being reversed by later inputs.
 - Runtime transports optional authored policy through the team snapshot; Legacy Scenario DTO and adapter preserve it; BattleApplication evaluates it from team-safe objectives; HUD distinguishes mission success/failure from combat result.
 - Added pure reducer, DTO, Application integration, and Presentation source tests. Not run in this session; no passing result is claimed.
+
+## 2026-12-05 — Integration verification of projectile and mission outcome slices
+
+- Verified branch commit `fe3e79fd41c70881efa766c7daa38f01098fac3d` with Space CI Run #985: [workflow evidence](https://github.com/Lazyair150/space-game/actions/runs/47378361138).
+- The full CI job passed dependency installation, browser bundle generation/check, unit tests, architecture checks, content checks, build verification, Chrome setup, and headless browser smoke for the formal product, legacy entry, and battle application.
+- The run includes the ordered Mission Objective projection, Mission Outcome evaluator, projectile persistence/collision, homing lock-loss, and active interception regression suites.
+- During verification, corrected test fixtures to respect BTU flight duration and the Runtime's requirement that scheduled actions occur after the current BTU. No production combat rule was weakened.
+- This verifies automated CI only. Manual desktop/mobile GUI acceptance, full mission/reward progression, persistence/recovery, and the V3 Gate E contract remain open.
+- No files under `v3/` were changed.
