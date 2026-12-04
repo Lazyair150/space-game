@@ -63,7 +63,7 @@ test('team combat log records friendly movement segments without exposing enemy 
     type: BATTLE_COMMAND.MOVE_SHIP,
     commandId: 'enemy-move-log',
     shipId: 'B-1',
-    destination: { x: 2, y: 1 },
+    destination: { x: 3, y: 1 },
     segmentBTU: 1,
   }).status, 'accepted');
   app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: 'movement-log-step' });
