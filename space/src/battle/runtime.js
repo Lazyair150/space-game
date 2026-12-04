@@ -1033,12 +1033,7 @@ export class BattleRuntime {
       stability: ship.stability,
       maxStability: ship.maxStability,
       resources: ship.resources,
-      movement: ship.movement,
-      movementAllowance: legacyMovementAllowance(ship),
-      vision: ship.vision,
       legacyKind: ship.legacyKind,
-      // Enemy capabilities are intentionally not part of a team-scoped read model.
-      skillIds: undefined,
       tacticalState: ship.tacticalState ? {
         alerted: ship.tacticalState.alerted === true,
         stunned: ship.tacticalState.stunned === true,
