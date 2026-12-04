@@ -254,3 +254,12 @@ npm run start:debug
 - 机甲近战、形态切换和戒备均经 BattleApplication 命令提交。
 - 近战改为统一 WEGO Impact 结算，不再由 UI 点击后立即推进。
 - Application 暴露 pending melee 状态；统一结算按钮覆盖移动、技能、近战与敌方 Telegraph。
+
+
+## 2026-12-04 — 行动力、维稳停机与敌方计划槽
+
+- Runtime 准入/Read Model 增加稳定性调整后的 movementAllowance；玩家、机甲、敌方基础行动力分别按原版规则计算。
+- 未声明 legacy movement/stability 的通用 Runtime 单位保留无上限移动能力，不被 legacy 规则误伤。
+- RoundStart 执行 stunned 停机回合，清除 stunned 并锁定该回合行动槽。
+- Enemy 已提交移动仍可锁定 Telegraph；敌方移动与攻击分别占用槽位，避免重复规划。
+- 增加行动力、停机与敌方 Telegraph 测试。
