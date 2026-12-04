@@ -19,7 +19,7 @@ import {
   resolveEffectBatch,
 } from './combat.js';
 
-export const SIM_PHASES = Object.freeze(['Pulse', 'Movement', 'Launch', 'Impact', 'Terminal']);
+export const SIM_PHASES = Object.freeze(['Pulse', 'Movement', 'Launch', 'Impact', 'RoundStart', 'Terminal']);
 
 export function createSimConfig({ roundLength = 20 } = {}) {
   return createBattleConfig({ roundLength, causalPhases: SIM_PHASES });
