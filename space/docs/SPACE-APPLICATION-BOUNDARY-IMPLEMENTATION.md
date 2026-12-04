@@ -465,3 +465,13 @@ Scenario 身份补充：Legacy Runtime Adapter 现在把 scenarioId、seed 与 p
 - 环境伤害由 BattleSim 的显式 system-damage 入口提交；若摧毁主体，写入终局事实并由 Terminal Barrier 阻止后续 BTU。
 - 初始场景资源/统计已包含原版开局 StartPlayerTurn 的结果，因此 Runtime 构造不再重复执行 RoundStart。
 - 测试覆盖首个后续 RoundStart 的资源回复、过热伤害、统计增量与日志。
+
+
+### Mecha / Guard / Per-round action slots
+
+- Runtime 为每艘飞船维护 `hasMoved`、`hasActed`、`hasModeSwitched`，在 RoundStart 统一重置；普通移动、技能/近战/戒备按每回合额度约束。
+- 未提交任何移动段的取消会释放 `hasMoved`；已提交/部分执行的移动不能通过取消重新获得额度。
+- `TransformShip` 在母舰/机甲间切换，每回合一次，更新移动额度；机甲不能释放母舰远程技能。
+- `MeleeAttack` 只允许机甲对相邻敌方单位发起，Impact 时重验相邻关系，造成伤害与维稳损失；成功近战会对 9 格内敌方单位传播警戒与玩家最后已知位置。
+- `GuardShip` 恢复 1 维稳并设置 guarding，当前回合敌方攻击预测应用减伤；Guard 作为本回合行动消耗。
+- Application Prototype 提供形态切换、激光刀与戒备控件；对应测试覆盖状态额度、近战命中/警戒、戒备减伤准入和取消移动额度。
