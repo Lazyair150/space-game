@@ -343,7 +343,7 @@ async function castSelected() {
 
 async function requestEndTurn() {
   if (state.phase !== 'MOVE_PHASE' && state.phase !== 'SKILL_PHASE') return;
-  const idle = !state.hasActed;
+  const idle = !state.hasActed && !state.hasMoved;
   if (state.phase === 'SKILL_PHASE') {
     state.selectedSkill = null;
     state.aim = null;
