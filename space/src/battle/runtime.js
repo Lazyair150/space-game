@@ -1,3 +1,9 @@
+function deepFreeze(value) {
+  if (Array.isArray(value)) { value.forEach(deepFreeze); return Object.freeze(value); }
+  if (value && typeof value === 'object') { Object.values(value).forEach(deepFreeze); return Object.freeze(value); }
+  return value;
+}
+
 import { planLegacyEnemyAttack } from './enemy-attack-planning.js';
 import { planLegacyEnemyMovement } from './enemy-planning.js';
 /**
@@ -538,7 +544,7 @@ export class BattleRuntime {
         legacyKind: ship.legacyKind,
         mode: ship.mode,
         skillIds: ship.skillIds,
-        tacticalState: ship.tacticalState ? Object.freeze(structuredClone(ship.tacticalState)) : null,
+        tacticalState: ship.tacticalState ? deepFreeze(structuredClone(ship.tacticalState)) : null,
       })),
       movement: Object.freeze([...this._movementPlans.values()].map((entry) => entry.plan.snapshot())),
       actions: this.actions.snapshot(),
