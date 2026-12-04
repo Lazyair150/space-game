@@ -81,7 +81,7 @@ test('team combat log reports incoming damage without disclosing a hidden attack
 
   const enemyLog = app.readForTeam('B').combatLog;
   const dealt = enemyLog.find((entry) => entry.kind === 'damage.dealt');
-  assert.ok(dealt);
+  assert.ok(dealt, JSON.stringify(app.read().events));
   assert.equal(dealt.sourceId, 'B-1');
   assert.equal(Object.hasOwn(dealt, 'targetId'), false);
   assert.equal(JSON.stringify(enemyLog).includes('A-1'), false);
