@@ -60,6 +60,7 @@ export function render(time, dt) {
   worldTransform();
   drawTiles();
   drawReachable();
+  drawPlannedPath();
   drawIntents();
   drawPreview();
   drawHover();
@@ -195,6 +196,30 @@ function drawReachable() {
     ctx.lineWidth = 1;
     ctx.stroke();
   }
+}
+
+function drawPlannedPath() {
+  const path = state.plannedPath;
+  if (!Array.isArray(path) || path.length < 2) return;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(56,189,248,0.92)';
+  ctx.fillStyle = 'rgba(56,189,248,0.92)';
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([7, 5]);
+  ctx.beginPath();
+  path.forEach((point, index) => {
+    const x = (point.x + 0.5) * TILE;
+    const y = (point.y + 0.5) * TILE;
+    if (index === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const destination = path[path.length - 1];
+  ctx.beginPath();
+  ctx.arc((destination.x + 0.5) * TILE, (destination.y + 0.5) * TILE, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawIntents() {
