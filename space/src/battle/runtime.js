@@ -174,6 +174,7 @@ export class BattleRuntime {
     this.skills = new Map(skills.map((skill) => [skill.id, createSkill(skill)]));
     this.port = port;
     this._v3Inbox = new Map();
+    this._resolvingV3Ticks = new Map();
     this.terrainBoard = terrainBoard;
     this.objectives = deepFreeze(structuredClone(objectives));
     this.scenarioMetadata = scenarioMetadata ? deepFreeze(structuredClone(scenarioMetadata)) : null;
@@ -336,22 +337,28 @@ export class BattleRuntime {
     return record;
   }
 
-  async resolveUnknownTick(requestId) {
-    if (!this.port || typeof this.port.resolve !== 'function') {
-      throw new BattlePulseError('V3_RECONCILIATION_UNAVAILABLE', '当前没有可用的 V3 请求对账端口。');
-    }
-    const request = this.pulse.getRequest(requestId);
-    if (!request || request.status !== 'unknown') {
-      throw new BattlePulseError('UNKNOWN_REQUEST', `请求 ${requestId} 不存在或不是 Unknown 状态。`);
-    }
-    await this.port.resolve(request, this);
-    const result = this.port.submit(request, this);
-    if (!result || !['accepted', 'rejected', 'unknown'].includes(result.status)) {
-      throw new BattlePulseError('INVALID_REQUEST_RESULT', 'V3 对账端口返回了无效状态。');
-    }
-    const resolved = this.pulse.resolveRequest(requestId, result.status, result.payload ?? null);
-    if (resolved.status === 'accepted') this._commitV3Inbox(resolved);
-    return resolved;
+  resolveUnknownTick(requestId) {
+    const existing = this._resolvingV3Ticks.get(requestId);
+    if (existing) return existing;
+    const task = (async () => {
+      if (!this.port || typeof this.port.resolve !== 'function') {
+        throw new BattlePulseError('V3_RECONCILIATION_UNAVAILABLE', '当前没有可用的 V3 请求对账端口。');
+      }
+      const request = this.pulse.getRequest(requestId);
+      if (!request || request.status !== 'unknown') {
+        throw new BattlePulseError('UNKNOWN_REQUEST', `请求 ${requestId} 不存在或不是 Unknown 状态。`);
+      }
+      await this.port.resolve(request, this);
+      const result = this.port.submit(request, this);
+      if (!result || !['accepted', 'rejected', 'unknown'].includes(result.status)) {
+        throw new BattlePulseError('INVALID_REQUEST_RESULT', 'V3 对账端口返回了无效状态。');
+      }
+      const resolved = this.pulse.resolveRequest(requestId, result.status, result.payload ?? null);
+      if (resolved.status === 'accepted') this._commitV3Inbox(resolved);
+      return resolved;
+    })();
+    this._resolvingV3Ticks.set(requestId, task);
+    return task.finally(() => this._resolvingV3Ticks.delete(requestId));
   }
 
   _resolvePulse() {
