@@ -22,11 +22,11 @@
 
 以本分支当前代码和文档为准，不沿用过时审计结论：
 
-- 原版产品入口为 space/index.html，加载旧原型 bundle；已有完整度较高的战场、地形、单位、技能、任务、图鉴、敌方意图和战斗流程。
-- 新战斗垂直切片入口为 space/battle.html，使用独立 demo-ui.js 与 battle-sim.js；它是技术验证页面，不是原版完整产品。
+- 正式产品入口 space/index.html 已切换为 src/presentation/battle-product-entry.js，由 BattleApplication 创建唯一战斗会话；旧场景生成器只提供场景 DTO，不再启动旧 bundle 战斗循环。
+- space/battle.html 保留为独立诊断/Runtime 验证页面，不是正式产品入口；不得让它或旧 bundle 与 BattleApplication 同时写入战斗状态。
 - 当前文档记录第一批确定性缺陷已经修复：同 BTU 因果阶段倒退、批次异常丢失、同刻效果快照、技能射程复检、Ready 重复释放、Unknown 屏障、末脉冲回合边界、区间容量峰值仲裁、Adapter RequestId/响应正文、构建与 Smoke 门禁。
-- 当前文档记录 BattleRuntime 已把 Timeline、Pulse/K、Combat、Action、Resources、ShipAssembly、Movement、V3 adapter port 接到同一 BTU 时钟。
-- 当前仍未完成的关键产品缺口：Battle Runtime 尚未接入原版 index.html 的完整战斗流程；原版功能尚未逐项迁移到新权威状态；战前装配 UI、完整技能/目标 UI、敌方 AI、主动防御/拦截、地形/视野集成、真实 V3 Ready 闭环、持久化恢复和完整 GUI 验收仍有缺口。
+- BattleRuntime 已把 Timeline、Pulse/K、Combat、Action、Resources、ShipAssembly、Movement、Intel 与 V3 adapter port 接到同一 BTU 时钟；BattleApplication 提供命令入口与阵营范围 Read Model。
+- 当前仍未完成的关键产品缺口：完整武器/弹体和技能内容迁移、敌方计划/攻击的完整事件时点可见性、主动防御/拦截、暂停/返回机库/完整会话生命周期、真实 V3 Ready/Inbox 闭环、持久化恢复和正式入口 GUI 验收仍有缺口。
 - 真实 V3 跨进程幂等恢复存在外部契约限制：当前 V3 没有可证明请求已接受/已完成的 RequestId 查询端点。不得在 Space 侧假装已经解决，也不得擅自改变 V3。必须制定仅使用既有公开契约的可恢复策略；若契约无法提供证明，则明确将其列为发布阻断条件或要求用户另行批准未来 V3 契约变更，不得自行实施。
 
 以上状态必须在每次路线更新时以代码、测试和 CI 证据重新核验。文档记录不等于功能通过。
