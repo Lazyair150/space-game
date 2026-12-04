@@ -54,6 +54,7 @@ export function createLegacyRuntimeOptions(scenario, {
       legacyKind: unit.legacyKind,
       mode: unit.form,
       skillIds: [...unit.skillIds],
+      tacticalState: structuredClone(unit.tacticalState),
     };
   });
   if (ships.length < 2 || !ships.some((ship) => ship.team === 'A') || !ships.some((ship) => ship.team === 'B')) {
