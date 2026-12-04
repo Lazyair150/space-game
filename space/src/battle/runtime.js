@@ -32,7 +32,7 @@ import { createGrid, createRoute, findGridPath, MovementPlan } from './movement.
 import { replaceTerrainCells } from './terrain-domain.js';
 import { MAX_RESOURCE } from '../config.js';
 
-const DEFAULT_WEAPON = Object.freeze({ damage: 6, shieldDamage: 6, range: 3, projectileBTU: 1 });
+const DEFAULT_WEAPON = Object.freeze({ damage: 6, shieldDamage: 6, range: 3, projectileBTU: 1, guidanceMode: 'direct' });
 
 function firstProvider(assembly, capability) {
   return assembly.capability(capability)?.providers?.[0]?.parameters ?? null;
@@ -55,6 +55,8 @@ export function createAssembledShip({ assembly, team = 'A', id, position = { x: 
         shieldDamage: numberOr(weaponParams.shieldDamage, numberOr(weaponParams.damage, DEFAULT_WEAPON.shieldDamage)),
         range: numberOr(weaponParams.range, DEFAULT_WEAPON.range),
         projectileBTU: numberOr(weaponParams.projectileBTU, DEFAULT_WEAPON.projectileBTU),
+        guidanceMode: weaponParams.guidanceMode ?? DEFAULT_WEAPON.guidanceMode,
+        guidanceRange: numberOr(weaponParams.guidanceRange, numberOr(weaponParams.range, DEFAULT_WEAPON.range)),
       }
     : null;
   return {
@@ -1403,6 +1405,8 @@ export class BattleRuntime {
         impactBTU: projectile.impactBTU,
         flightProgressBTU: projectile.flightProgressBTU,
         flightDurationBTU: projectile.flightDurationBTU,
+        guidanceMode: projectile.guidanceMode,
+        guidanceState: projectile.guidanceState,
         visibleToTeams: [...(projectile.visibleToTeams ?? [])],
         targetVisibleToTeams: [...(projectile.targetVisibleToTeams ?? [])],
       }))),
