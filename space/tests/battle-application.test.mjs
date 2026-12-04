@@ -415,3 +415,27 @@ test('round lock rejects new actions and resolves through RoundStart', () => {
   assert.equal(app.read().battle.roundPhase, 'Planning');
   app.close();
 });
+
+
+test('team Read Models expose in-flight projectiles without leaking hidden shooter identity', () => {
+  const app = createApp();
+  assert.equal(app.dispatch({
+    commandId: 'projectile-view-fire',
+    type: BATTLE_COMMAND.LAUNCH_WEAPON,
+    attackerId: 'A-1',
+    targetId: 'B-1',
+  }).status, 'accepted');
+  app.dispatch({ commandId: 'projectile-view-step-1', type: BATTLE_COMMAND.ADVANCE });
+  app.dispatch({ commandId: 'projectile-view-step-2', type: BATTLE_COMMAND.ADVANCE });
+
+  const shooterView = app.readForTeam('A').battle.projectiles;
+  const targetView = app.readForTeam('B').battle.projectiles;
+  assert.equal(shooterView.length, 1);
+  assert.equal(targetView.length, 1);
+  assert.equal(shooterView[0].ownerId, 'A-1');
+  assert.equal(targetView[0].incoming, true);
+  assert.equal(targetView[0].targetId, 'B-1');
+  assert.equal(Object.hasOwn(targetView[0], 'ownerId'), false);
+  assert.equal(JSON.stringify(targetView).includes('A-1'), false);
+  app.close();
+});
