@@ -414,3 +414,11 @@ Blink 因果阶段修正：Blink 位移不再在 Impact 后直接改写位置，
 - 该切片证明一个回合内的计划与结算入口，不等于完整 WEGO 规则：当前没有正式 RoundPlan/PlanLock 状态机、双方计划撤销/修改窗口、完整行动时间/占用仲裁或回合 UI。
 - Terminal Resolution Barrier：Impact 检测终局后，允许同 BTU 剩余因果阶段闭包；遇到更晚 BTU 事件前完成终局并关闭 Timeline，不能继续触发下一回合 RoundStart 或地形回复。
 - 初始 Scenario 资源是权威起始状态；不在 Runtime 构造时预先回复地形资源。第一次地形回复发生在第一回合结束后的 RoundStart 边界，避免首回合开局重复回复。
+
+
+### Objective Read Model
+
+- Legacy Scenario DTO 保留 `clear-hostiles` 消灭敌方目标定义。
+- Runtime 从权威 Ship Lifecycle 推导 total/destroyed/remaining/status，不复制维护第二份敌方存活计数。
+- Application Prototype 从 Read Model 展示目标进度；目标 UI 不读取 BattleSim 或旧 state。
+- 当前只迁移“清除敌方”目标；关卡目标链、撤离点、回合限制、奖励结算和任务脚本仍待迁移。
