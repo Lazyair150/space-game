@@ -437,9 +437,6 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 3. Evolve return-to-loadout into the intended full hangar/ship-selection experience; keep pause as Presentation-only and never advance BTU from wall-clock time.
 4. Implement the V3 RequestId/idempotency/reconciliation/durable-session contract only after the V3 API owner approves it. Gate E is currently BLOCKED; do not modify v3/ in this Space branch.
 5. Complete manual responsive/accessibility GUI acceptance and release packaging.
-4. Evolve return-to-loadout into the intended full hangar/ship-selection experience; keep pause as Presentation-only and never advance BTU from wall-clock time.
-5. Implement the V3 RequestId/idempotency/reconciliation/durable-session contract only after the V3 API owner approves it. Gate E is currently BLOCKED; do not modify `v3/` in this Space branch.
-6. Complete manual responsive/accessibility GUI acceptance and release packaging.
 
 
 ### Presentation refinements after the cutover
