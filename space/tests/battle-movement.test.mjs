@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  findGridPath,
   MOVEMENT_REASON,
   MOVEMENT_STATE,
   MovementError,
@@ -184,4 +185,23 @@ test('Movement Grid delegates movement and sight semantics to TerrainBoard', () 
   assert.equal(g.isBlocked({ x: 0, y: 1 }), false);
   assert.equal(g.terrainAt({ x: 0, y: 1 }).kind, 'coolant');
   assert.throws(() => createGrid({ id: 'wrong-size', width: 4, height: 2, terrainBoard }), /dimensions/);
+});
+
+
+test('grid pathfinding finds deterministic shortest routes around terrain and respects occupancy', () => {
+  const terrainBoard = createTerrainBoard({
+    id: 'path-board',
+    cells: [
+      [{ kind: 'deck' }, { kind: 'crate' }, { kind: 'deck' }],
+      [{ kind: 'deck' }, { kind: 'deck' }, { kind: 'deck' }],
+    ],
+  });
+  const g = createGrid({ id: 'path-grid', width: 3, height: 2, terrainBoard });
+  const path = findGridPath(g, { x: 0, y: 0 }, { x: 2, y: 0 });
+  assert.deepEqual(path, [
+    { x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }, { x: 2, y: 0 },
+  ]);
+  assert.equal(findGridPath(g, { x: 0, y: 0 }, { x: 2, y: 0 }, { maxSteps: 3 }), null);
+  assert.equal(findGridPath(g, { x: 0, y: 0 }, { x: 2, y: 0 }, { occupied: [{ x: 1, y: 1 }] }), null);
+  assert.equal(findGridPath(g, { x: 0, y: 0 }, { x: 1, y: 0 }), null);
 });
