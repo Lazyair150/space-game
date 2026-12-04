@@ -425,7 +425,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 ### Explicitly not complete
 
 - This cutover intentionally removes the old `main.js` / bundle gameplay loop from the formal page. Do not re-enable it alongside BattleApplication: that would create two writers.
-- The Legacy Runtime adapter currently maps `weapon: null`; original projectile/weapon behavior is not migrated. The first Application path is therefore a movement/skill/action/AI/terminal slice, not yet the complete old game.
+- The direct BattleSim/Runtime weapon→projectile→Impact path exists, including event-time launch visibility and damage-source attribution. Weapon scheduling now consumes the ship's action slot and is ordered after its planned movement. However, the formal Legacy Runtime adapter still maps `weapon: null`, so the original product scenario has no migrated primary weapon configuration; full weapon/projectile parity is not complete.
 - The team-scoped CombatLog Read Model now projects round events, friendly actions/movement, resource deltas, sanitized damage, and enemy Telegraphs only when event-time visibility evidence permits. Full legacy log parity remains incomplete.
 - Pause/resume and return-to-loadout are implemented and browser-smoked. A full hangar scene/ship selection, robust crash recovery, responsive/manual GUI acceptance, complete original feature parity, and true V3 World/Order/Ready/Inbox integration remain open.
 - CI now runs headless Chromium smoke against the formal product entry, preserved classic legacy entry, and battle-app diagnostic entry. This is a deterministic smoke suite, not full manual desktop/mobile or accessibility acceptance.
@@ -434,7 +434,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 1. Complete the authored weapon vertical slice in the formal product entry: target selection, range/LOS preview, LaunchWeapon command, and visible projectile/impact feedback. Runtime projectile scheduling and impact already exist; the Legacy adapter now carries only explicitly authored weapon definitions and does not invent defaults.
 2. Complete active defense/interception and remaining action-slot constraints without bypassing Application commands.
-3. Finish remaining enemy AI, movement/weapon event visibility, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
+3. Finish remaining enemy AI, projectile flight/targeting/interception, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
 4. Evolve return-to-loadout into the intended full hangar/ship-selection experience; keep pause as Presentation-only and never advance BTU from wall-clock time.
 5. Implement the V3 RequestId/idempotency/reconciliation/durable-session contract only after the V3 API owner approves it. Gate E is currently BLOCKED; do not modify `v3/` in this Space branch.
 6. Complete manual responsive/accessibility GUI acceptance and release packaging.
@@ -555,3 +555,13 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Added contract tests for DTO validation, immutable copying, Runtime propagation, and Application `LaunchWeapon` → projectile launch → Impact damage.
 - Remaining gap: the formal product entry still has no weapon target-selection/range preview/fire control; the next slice should wire the existing Application command through a readable UI and verify it in Browser smoke.
 
+
+
+### 2026-12-04 — Weapon action admission and movement ordering
+
+- `BattleRuntime.scheduleWeapon` now uses the same post-movement BTU rule as other post-movement actions. An explicitly earlier Launch is rejected with `ACTION_BEFORE_MOVEMENT`.
+- Weapon range admission uses the actor's and target's planned positions; the Launch phase still rechecks range against committed live positions in BattleSim.
+- A weapon schedule consumes the actor's per-round action slot. A second weapon/skill/guard/melee action for that ship is rejected with `ROUND_ACTION_SPENT`.
+- The change closes a bypass where weapons could be queued repeatedly or launched before the actor's planned movement completed.
+- Regression tests were added for action-slot exclusivity and a weapon that becomes in-range only after planned movement. They are authored but have not been executed in this work session.
+- This does not yet implement weapon definitions in the formal Legacy Runtime adapter, spatial projectile trajectories/guidance, target-loss policy, ammunition, recovery phases, or projectile interception.
