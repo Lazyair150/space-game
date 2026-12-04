@@ -153,6 +153,7 @@ export function createLegacyScenarioDto(state, { seed = null, scenarioId = 'lega
     ],
     stats: clone(state.stats ?? {}),
     missionOutcomePolicy: state.missionOutcomePolicy == null ? null : clone(state.missionOutcomePolicy),
+    missionRewards: state.missionRewards == null ? [] : clone(state.missionRewards),
     objectives: [{
       id: 'clear-hostiles',
       kind: 'eliminate-faction',
