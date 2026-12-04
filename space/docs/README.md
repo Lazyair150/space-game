@@ -82,10 +82,6 @@
 - 三份文件均为未来实施指导与测试设计，不代表功能已经实现。
 - 首版建议对影响战斗逻辑的 V3 Tick 采用逻辑时间屏障：等待结果对账期间墙钟可等待，但 BTU 不前进；该建议只约束 Space Runtime，不修改 V3。
 
-## 本地启动
-
-双击 `space\run.bat`，会启动本地服务器并打开 `battle.html`。
-
 
 ## 产品级融合交付文档（2026-12-04）
 
@@ -94,3 +90,10 @@
 - 新增 Application 集成契约，规定 index.html 为正式入口、battle.html 为调试入口，UI 通过命令和只读 Read Model 与 Runtime 协作。
 - 新增正式可玩版本验收清单，要求真实 V3 闭环、恢复能力、原版功能连续性和 GUI 端到端证据。
 - 这些文件是完整实施指导与发布门槛，不代表代码已完成；当前最大的产品缺口仍是把 Runtime 接回原版正式入口。
+
+
+### APP-02 地形模型
+
+- [Terrain Domain 实施记录](./SPACE-APPLICATION-BOUNDARY-IMPLEMENTATION.md#9-app-02terrain-domain-第一批实现)：记录六种原版地形语义、TerrainBoard 和 DTO 映射边界。
+
+本地启动：双击 `space\\run.bat`，默认进入正式入口 `index.html`；使用 `space\\run.bat --debug` 打开 `battle.html` 调试入口。
