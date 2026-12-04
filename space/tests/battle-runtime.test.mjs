@@ -80,7 +80,7 @@ function makeAssembly({ id, team, position }) {
       { capability: 'hull', parameters: { maxHp: 40 } },
       { capability: 'shield', parameters: { maxShield: 14 } },
       { capability: 'energy', parameters: { capacity: 3 } },
-      { capability: 'weapon', parameters: { damage: 6, range: 4, projectileBTU: 1 } },
+      { capability: 'weapon', parameters: { damage: 6, range: 4, projectileBTU: 1, guidanceMode: 'homing', guidanceRange: 6 } },
     ],
   });
   return assembleShip({
@@ -105,6 +105,8 @@ test('assembled ships derive hull, shield, energy and weapon from capabilities',
   assert.equal(a.maxHull, 40);
   assert.equal(a.maxShield, 14);
   assert.equal(a.weapon.damage, 6);
+  assert.equal(a.weapon.guidanceMode, 'homing');
+  assert.equal(a.weapon.guidanceRange, 6);
   assert.equal(runtime.resources.available('energy:A-1'), 3);
   assert.equal(runtime.snapshot().portConnected, false);
 });
