@@ -84,6 +84,7 @@ test('objective facts are complete beyond the HUD log window and deduplicate des
     { kind: 'ship.destroyed', ids: ['A-1'], btu: 128 },
   ]);
   assert.equal(JSON.stringify(facts).includes('B-1'), false);
+  assert.equal(Object.isFrozen(facts[1].ids), true);
 });
 
 
