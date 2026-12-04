@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { renderBattleCanvas } from '../src/presentation/battle-canvas.js';
+
+test('canvas presentation renders terrain, ships, Telegraph cells and preview path from read model', () => {
+  const calls = [];
+  const ctx = new Proxy({}, {
+    set(target, key, value) { target[key] = value; return true; },
+    get(target, key) {
+      if (key in target) return target[key];
+      return (...args) => calls.push([key, ...args]);
+    },
+  });
+  const view = {
+    battle: {
+      board: {
+        width: 2, height: 1,
+        cells: [[
+          { kind: 'deck', blocksMovement: false, blocksLineOfSight: false },
+          { kind: 'wall', blocksMovement: true, blocksLineOfSight: true },
+        ]],
+      },
+      ships: [
+        { id: 'player', team: 'A', position: { x: 0, y: 0 }, tacticalState: null },
+        { id: 'enemy', team: 'B', position: { x: 1, y: 0 }, tacticalState: {
+          telegraph: { coveredTiles: [{ x: 0, y: 0 }] },
+        } },
+      ],
+    },
+  };
+  const size = renderBattleCanvas(ctx, view, {
+    tileSize: 32,
+    previewPath: [{ x: 0, y: 0 }, { x: 1, y: 0 }],
+    selectedShipId: 'player',
+  });
+  assert.deepEqual(size, { width: 64, height: 32 });
+  assert.ok(calls.some(([name]) => name === 'clearRect'));
+  assert.ok(calls.some(([name]) => name === 'fillText'));
+  assert.ok(calls.some(([name]) => name === 'setLineDash'));
+  assert.ok(calls.filter(([name]) => name === 'fillRect').length >= 3);
+});
+
+test('canvas presentation rejects missing read model', () => {
+  assert.throws(() => renderBattleCanvas({}, null), /Read Model/);
+});
