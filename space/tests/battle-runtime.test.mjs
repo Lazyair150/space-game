@@ -894,7 +894,11 @@ test('weapon launch waits for planned movement and validates range from the proj
     pulseTimes: [19],
     kMax: 0,
   });
-  runtime.scheduleMove({ shipId: 'A-1', destination: { x: 2, y: 0 }, segmentBTU: 2 });
+  runtime.scheduleMove({
+    shipId: 'A-1',
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }],
+    segmentBTU: 2,
+  });
   assert.throws(
     () => runtime.scheduleWeapon({ attackerId: 'A-1', targetId: 'B-1', btu: 1 }),
     (error) => error.code === 'ACTION_BEFORE_MOVEMENT',
