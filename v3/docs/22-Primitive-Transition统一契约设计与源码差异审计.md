@@ -2,8 +2,8 @@
 
 - 版本：v1.3（Stage 1–5 + Lock 提交边界 + 编号提交语义收敛）
 - 日期：2026-12-04
-- 基线：`v3/event-model-contract`，当前 HEAD `98ee8f77b95783c0b9f034a9a12ad36a94e23563`；审计起点为 `17a8cbf`
-- 状态：**Stage 1–5 已实施；E2-I 补齐 `Execution.Lock` 提交边界与 PT-02/19/20 契约测试；E2-J 把执行编号推进推迟到 transition 成功提交；165 tests / 0 warning**
+- 基线：`v3/event-model-contract`，E2-I 合入 `98ee8f77b95783c0b9f034a9a12ad36a94e23563`，E2-J 合入 `9410d4bc`；审计起点为 `17a8cbf`
+- 状态：**Stage 1–5 已实施；E2-I 补齐 `Execution.Lock` 提交边界与 PT-02/19/20 契约测试；E2-J 把执行编号推进推迟到 transition 成功提交；168 tests / 0 warning**
 - 范围：World / Zone / Workbench / WorkbenchOperationQueue / Execution / WorldScheduler / WorldMonitor
 - 关联：`14-事件模型规范.md`、`15-事件模型实现审计.md`、`16-世界状态权威与修改事务设计.md`、`17-领域事件与执行生命周期设计.md`、`19-事件观察与故障边界设计.md`、`20-V3事件模型实施与验收计划.md`、`21-事件模型事实基线与差异表.md`
 
@@ -50,7 +50,7 @@ Execution / World 公共命令
 - `WorldMonitor.TryStart` 已删除；Monitor 恢复只读，生产与测试都通过 Execution/Scheduler 启动。
 - 新增/调整测试：`WorldAuthorityTests` 的 Seal 孤儿预留、拒绝锁不推进 id/版本、Lock/Gate 每区一次通知、Commit 后禁改、拒绝路径登记变更即程序错误、未取队列结果阻止 Seal；`ExecutionStepTests` 改为验证“通知只见已提交状态”；`WorldMonitorTests` 改为测试侧显式编排。
 - E2-J：`PeekNextExecutionId` 只读取号，`RunTransition` 在 body 成功且 scope 登记编号后才 `CommitExecutionId` 推进计数器；预检失败、写入异常均不消耗编号。新增 PT-21/22/23 三个独立契约测试（`WorldAuthorityTests` 16 facts）。
-- 全量：**165 tests / 0 failed / 0 skipped**；Release Build 0 warning。
+- 全量：**168 tests / 0 failed / 0 skipped**；Release Build 0 warning。
 
 ---
 
@@ -67,10 +67,10 @@ Execution / World 公共命令
 ### 1.2 基线事实
 
 - Release Build：0 warning / 0 error。
-- 测试：165 Total / 0 Failed / 0 Skipped（xUnit v3 Exe）；审计起点为 155，Stage 1–4 新增 4 个行为测试，E2-I 新增 3 个（PT-02/19/20），E2-J 新增 3 个（PT-21/22/23）。
+- 测试：168 Total / 0 Failed / 0 Skipped（xUnit v3 Exe）；审计起点为 155；Stage 1–4 新增 4 个行为测试，E2-I 新增 3 个（PT-02/19/20），E2-J 新增 3 个（PT-21/22/23），M23 新增 3 个 Web 投影测试，合计 168。
 - 订单库 M21 已合入；本文不重复审计订单分类与模板校验。
 - `space/` 是独立 JavaScript 工程，不在本文范围。
-- 当前 HEAD `98ee8f77` 已通过 PR #1 CI（run `47179581272`）；本文不把“PR CI 绿”表述为 Push/PR 双工作流都通过。Stage 1–4 与 E2-I 已包含在该提交中；E2-J 的编号提交语义为当前工作树变更。
+- E2-I 提交 `98ee8f77` 已通过 PR #1 CI（run `47179581272`）；E2-J 提交 `9410d4bc`；M23 Web 语义可视化是当前工作树变更。本文不把“PR CI 绿”表述为 Push/PR 双工作流都通过。
 
 ---
 
@@ -730,7 +730,7 @@ Execution.StepGate()
 
 - 新增本文档。
 - 在 docs/15 增加“E2-H 设计审计”链接。
-- 审计轮保留 155 tests 基线；实施后本文档与 docs/21 的事实一致（165 tests）。
+- 审计轮保留 155 tests 基线；实施后本文档与 docs/21 的事实一致（168 tests）。
 
 ### Stage 1：安全边界小修（已完成）
 
@@ -742,7 +742,7 @@ Execution.StepGate()
 
 实施结果：`ValidateForSeal` 已要求零预留并检查 `HasPendingResults`；`NextExecutionId` 已收为 `internal`，`Execution.Lock` 在预检后、transition 内取候选编号，成功提交时由 `World.CommitExecutionId` 推进；测试新增 `SealRejectsWorldWithAnOrphanLiquidReservation`、`RejectedLockDoesNotAdvanceExecutionId`、`SealRejectsUnconsumedQueueResultEvenWhenQueueIsEmpty`、`PeekDoesNotAdvanceExecutionId`、`FailedTransitionDoesNotCommitPeekedExecutionId`、`SuccessfulTransitionCommitsAssignedExecutionId`。`TryTransferJar/TryTransferLiquid` 的粗粒度拒绝原因仍未细分（保留差异）。
 
-验收：165 tests 全绿；无公开 API 破坏（`PeekNextExecutionId`/`CommitExecutionId` 仅 Core 使用）。
+验收：168 tests 全绿；无公开 API 破坏（`PeekNextExecutionId`/`CommitExecutionId` 仅 Core 使用）。
 
 ### Stage 2：引入 TransitionScope 与 World.RunTransition（已完成）
 
@@ -754,7 +754,7 @@ Execution.StepGate()
 
 实施结果：新增 `WorldTransitionScope`/`TransitionKind`/`RunTransition`/`Publish`；Zone primitive 接受可选 scope 并只 `MarkChanged`；单区 World 命令仍走 `Execute`（它们只写一个区，已满足“每区一次”），跨对象批量路径走 `RunTransition`。`World.Version` 在一次 Gate/Lock 中对同一区只递增一次。
 
-验收：165 tests 全绿；新增 transition 测试通过；`World.Version` 增量符合“每区一次”。
+验收：168 tests 全绿；新增 transition 测试通过；`World.Version` 增量符合“每区一次”。
 
 ### Stage 3：Execution 生命周期批量化（已完成）
 
@@ -766,7 +766,7 @@ Execution.StepGate()
 
 实施结果：`Lock/Abort/Deliver/GateTransfer` 已各自包在单个 transition；`Lock` 先完成 jar、操作关联、液体预留三项预检，再在 transition 内分配 id 并应用写入；`GateTransfer` 的 Partial 路径仍保留（已移动部分提交后转失败）。测试新增 `LockPublishesOneChangeForTheResourceZone`、`GatePublishesOneChangeForTheResourceZone`，`ExecutionStepTests` 的 Partial 注入测试改为“通知只见已提交状态”。
 
-验收：165 tests 全绿；新增通知计数测试；`World.Version` 增量稳定。
+验收：168 tests 全绿；新增通知计数测试；`World.Version` 增量稳定。
 
 ### Stage 4：Scheduler/Queue/Monitor 收口（已完成）
 
@@ -813,7 +813,7 @@ Execution.StepGate()
 
 保留边界：`WorldTransitionScope` 仍不是回滚机制；它依赖“可失败条件在写入前预检”的调用契约。`GateTransfer` 的 Partial 路径仍允许已移动部分提交，异常风险由“逐件转移 + 失败转失败路线”约束，后续如需更强保证应另立设计。
 
-验收：Release Build 0 warning；165 tests / 0 failed；`docs/21` 与本节同步。写入阶段异常路径仍属防御性保证：单线程正常业务路径在预检后不再产生业务拒绝，测试覆盖的是“异常不提交编号/不发布”的 scope 契约，不是逐资源补偿的注入验证。
+验收：Release Build 0 warning；168 tests / 0 failed；`docs/21` 与本节同步。写入阶段异常路径仍属防御性保证：单线程正常业务路径在预检后不再产生业务拒绝，测试覆盖的是“异常不提交编号/不发布”的 scope 契约，不是逐资源补偿的注入验证。
 
 ### 7.7 E2-J：执行编号提交语义收敛（2026-12-04）
 
@@ -837,7 +837,7 @@ Execution.StepGate()
 - `scope` 仍不是回滚机制；写入阶段异常的资源恢复来自 `Execution.Lock` 的 `ReleaseLocked(scope)`，编号回滚来自“未提交即不 CommitExecutionId”。
 - 如果 `Publish` 在提交后抛异常，编号已提交；这是“已提交状态 + 观察失败”的边界，不属于编号回滚范围。
 
-验收：165 tests / 0 failed；零 warning；`WorldAuthorityTests` 16 facts；PT-21/22/23 独立通过。
+验收：168 tests / 0 failed；零 warning；`WorldAuthorityTests` 16 facts；PT-21/22/23 独立通过。
 
 ---
 
