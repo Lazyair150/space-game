@@ -40,12 +40,15 @@ function keyOf(position) {
   return `${position.x},${position.y}`;
 }
 
-export function createGrid({ id, width, height, blocked = [] }) {
+export function createGrid({ id, width, height, blocked = [], terrainBoard = null }) {
   nonEmpty(id, 'id');
   positiveInteger(width, 'width');
   positiveInteger(height, 'height');
   if (!Array.isArray(blocked)) {
     throw new MovementError(MOVEMENT_REASON.InvalidGrid, 'blocked 必须是坐标数组。');
+  }
+  if (terrainBoard && (terrainBoard.width !== width || terrainBoard.height !== height)) {
+    throw new MovementError(MOVEMENT_REASON.InvalidGrid, 'TerrainBoard dimensions must match the movement grid.');
   }
   const blockedKeys = new Set();
   for (const cell of blocked) {
@@ -63,7 +66,9 @@ export function createGrid({ id, width, height, blocked = [] }) {
     height,
     blocked: Object.freeze([...blockedKeys]),
     isInside: (position) => Number.isInteger(position?.x) && Number.isInteger(position?.y) && position.x >= 0 && position.x < width && position.y >= 0 && position.y < height,
-    isBlocked: (position) => blockedKeys.has(keyOf(position))
+    isBlocked: (position) => blockedKeys.has(keyOf(position)) || Boolean(terrainBoard?.blocksMovement(position)),
+    blocksLineOfSight: (position) => terrainBoard ? terrainBoard.blocksLineOfSight(position) : blockedKeys.has(keyOf(position)),
+    terrainAt: (position) => terrainBoard?.cellAt(position) ?? null
   });
 }
 
