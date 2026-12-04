@@ -453,7 +453,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Damage received is attributed to the friendly target only; damage dealt is attributed to the friendly source only. Neither projection exposes the opposing ship ID.
 - Friendly terrain regeneration entries carry the actual per-resource before/delta/after facts, not guessed top-level fields.
 - Regression coverage now includes a real enemy projectile impact and verifies both team perspectives redact the opposing identity.
-- Remaining design boundary: enemy action narration requires event-time visibility evidence. Do not infer historical visibility from the current Intel snapshot.
+- Remaining design boundary: each hostile event type needs its own event-time visibility evidence. Never infer historical visibility from the current Intel snapshot.
 
 
 ### 2026-12-04 — Committed movement facts in CombatLog
@@ -461,7 +461,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Runtime emits `ship.moved` only after a movement segment has actually committed; blocked or merely planned movement is not narrated as completed.
 - The team projection includes this fact only when the moving ship belongs to the reader's team, and the formal HUD renders the destination.
 - Regression coverage includes simultaneous friendly/enemy movement and asserts the friendly log contains no opposing ship identity.
-- This does not solve event-time visibility for enemy Telegraphs or other hostile actions. Keep those excluded until the Runtime records explicit visibility evidence at the moment the event is created.
+- This does not solve event-time visibility for hostile actions generally. Telegraphs and committed hostile movement now have narrow projections; plans, weapon launches, and impacts remain excluded until their own event-time evidence exists.
 
 
 ### 2026-12-04 follow-up — Pause, return-to-loadout, and session re-entry
@@ -492,5 +492,12 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Hidden-at-lock Telegraphs remain absent even if the enemy is discovered later. Visible-at-lock Telegraphs can be safely narrated using an allowlisted subset of the locked facts.
 - The formal combat log now renders the spotted Telegraph.
 - Tests cover visible, hidden, and later-discovered cases; they passed in the current CI unit/content stage.
-- Scope deliberately excludes enemy plan paths, movement, weapon launches, and impacts. Each needs its own event-time evidence and redaction rules before entering a team log.
+- Scope deliberately excludes enemy plan paths, weapon launches, and impacts. Each needs its own event-time evidence and redaction rules before entering a team log.
+
+### 2026-12-04 — Event-time visibility for hostile movement
+
+- Runtime evaluates hostile movement visibility after all same-BTU movement and dash transitions have committed, using one post-batch observer-position snapshot.
+- Team Read Models distinguish fully observed movement, leaving vision, and entering vision. Hidden endpoints are omitted; movement outside both visible endpoints is not narrated.
+- The formal HUD renders each safe form. Enemy AI plans and paths remain excluded.
+- Regression tests cover visible, entering, leaving, and fully hidden movement. They are implemented but not yet executed.
 
