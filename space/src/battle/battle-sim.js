@@ -334,15 +334,17 @@ export class BattleSim {
     // weapon contract explicitly introduces friendly-fire semantics.
     const owner = this.ships.find((ship) => ship.id === projectile.ownerId);
     const struckShip = path
-      .map((position) => this.ships.find((ship) => ship.status === 'operational'
-        && ship.team !== owner?.team
-        && ship.position.x === position.x
-        && ship.position.y === position.y
-        // The intended target at its locked endpoint is resolved by the
-        // ordinary projectile.impact event in this same BTU batch.
-        && !(ship.id === projectile.targetId
-          && projectile.targetPosition?.x === position.x
-          && projectile.targetPosition?.y === position.y)))
+      .map((position) => this.ships
+        .filter((ship) => ship.status === 'operational'
+          && ship.team !== owner?.team
+          && ship.position.x === position.x
+          && ship.position.y === position.y
+          // The intended target at its locked endpoint is resolved by the
+          // ordinary projectile.impact event in this same BTU batch.
+          && !(ship.id === projectile.targetId
+            && projectile.targetPosition?.x === position.x
+            && projectile.targetPosition?.y === position.y))
+        .sort((left, right) => left.id.localeCompare(right.id))[0])
       .find(Boolean);
     if (struckShip) {
       this.projectiles.delete(projectileId);
