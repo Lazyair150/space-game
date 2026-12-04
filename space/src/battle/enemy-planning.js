@@ -91,11 +91,15 @@ export function planLegacyEnemyMovement({ enemy, player, grid, otherUnits = [] }
     return Object.freeze({ intent: 'scan', path: Object.freeze([]), tacticalState: Object.freeze(nextState) });
   }
 
-  const occupied = otherUnits.filter((unit) => unit.id !== enemy.id && unit.status !== 'destroyed')
-    .map((unit) => unit.position).filter(position);
+  const occupiedUnits = otherUnits.filter((unit) => unit.id !== enemy.id
+    && unit.id !== player?.id && unit.status !== 'destroyed');
+  const occupied = occupiedUnits.map((unit) => unit.position).filter(position);
   const allowance = legacyMovementAllowance(enemy);
   const fullPath = findGridPath(grid, enemy.position, goal, { occupied });
-  const path = fullPath && allowance > 0 ? fullPath.slice(0, allowance + 1) : [];
+  const path = fullPath && allowance > 0
+    ? fullPath.slice(0, allowance + 1).filter((point, index, points) =>
+      index === 0 || !occupied.some((cell) => cell.x === point.x && cell.y === point.y))
+    : [];
   return Object.freeze({
     intent,
     path: Object.freeze(path.map((point) => Object.freeze({ ...point }))),
