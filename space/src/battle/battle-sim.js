@@ -233,6 +233,7 @@ export class BattleSim {
     const skills = [];
     const legacySkills = [];
     const legacyMelee = [];
+    const meleeMisses = [];
     const telegraphs = [];
     const misses = [];
     const cancelledTelegraphs = [];
@@ -293,7 +294,7 @@ export class BattleSim {
           Math.abs(attacker.position.y - target.position.y),
         ) <= 1;
         if (!adjacent) {
-          misses.push({ shipId, targetId, skillId: 'blade' });
+          meleeMisses.push({ shipId, targetId, skillId: 'blade' });
           continue;
         }
         const effect = createEffect({
@@ -371,6 +372,7 @@ export class BattleSim {
       }
     }
     for (const miss of misses) this._log('enemy.telegraph.missed', miss);
+    for (const miss of meleeMisses) this._log('legacy.player-melee.missed', miss);
     for (const cancelled of cancelledTelegraphs) this._log('enemy.telegraph.cancelled', cancelled);
     const resolution = effects.length > 0 ? resolveEffectBatch({ ships: this.ships, effects }) : { applied: [], destroyed: [] };
     for (const entry of resolution.applied) {
