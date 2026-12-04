@@ -197,17 +197,23 @@ try {
     const canvas = document.getElementById('game');
     const rect = canvas.getBoundingClientRect();
     let cell = null;
-    map.forEach((row, r) => row.forEach((tile, c) => {
-      if (!cell && tile.type === 'coolant') cell = { r, c };
-    }));
-    if (!cell) return null;
-    window.__pt.centerCameraOn(cell.r, cell.c);
-    const cam = window.__pt.camera;
-    const sx = (cell.c * 48 + 24 - cam.x) * cam.zoom;
-    const sy = (cell.r * 48 + 24 - cam.y) * cam.zoom;
+    let point = null;
+    for (let r = 0; r < map.length && !cell; r += 1) {
+      for (let c = 0; c < map[r].length && !cell; c += 1) {
+        if (map[r][c].type !== 'coolant') continue;
+        window.__pt.centerCameraOn(r, c);
+        const cam = window.__pt.camera;
+        const sx = (c * 48 + 24 - cam.x) * cam.zoom;
+        const sy = (r * 48 + 24 - cam.y) * cam.zoom;
+        if (sx < 0 || sy < 0 || sx >= rect.width || sy >= rect.height) continue;
+        cell = { r, c };
+        point = { x: sx, y: sy };
+      }
+    }
+    if (!cell || !point) return null;
     canvas.dispatchEvent(new PointerEvent('pointermove', {
-      clientX: rect.left + sx,
-      clientY: rect.top + sy,
+      clientX: rect.left + point.x,
+      clientY: rect.top + point.y,
       bubbles: true
     }));
     const note = document.getElementById('tile-scan').textContent;
