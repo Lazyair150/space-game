@@ -2,26 +2,110 @@
  * Pure mission-objective projection.
  *
  * Objective definitions are immutable scenario content. Progress is rebuilt
- * from team-safe facts so the Presentation never inspects hidden hostile state.
- * This module deliberately has no Runtime, DOM, V3, or persistence dependency.
+ * from team-safe facts; this module has no Runtime, DOM, V3, or persistence dependency.
  */
 
 const SUPPORTED_KINDS = new Set(['eliminate-faction']);
 
-function validCount(value, fallback = 1) {
-  return Number.isInteger(value) && value > 0 ? value : fallback;
+function validCount(value) {
+  return Number.isInteger(value) && value > 0;
 }
 
-function destroyedCountForFaction(faction, facts) {
-  if (faction === 'enemy') {
-    return facts.reduce((total, fact) => total
-      + (fact?.kind === 'enemy.destroyed' && Number.isInteger(fact.count) && fact.count > 0 ? fact.count : 0), 0);
-  }
-  if (faction === 'player') {
-    return facts.reduce((total, fact) => total
-      + (fact?.kind === 'ship.destroyed' && Array.isArray(fact.ids) ? fact.ids.length : 0), 0);
+function countForFact(faction, fact) {
+  if (faction === 'enemy' && fact?.kind === 'enemy.destroyed'
+    && Number.isInteger(fact.count) && fact.count > 0) return fact.count;
+  if (faction === 'player' && fact?.kind === 'ship.destroyed' && Array.isArray(fact.ids)) {
+    return fact.ids.length;
   }
   return 0;
+}
+
+function validateLeaf(definition) {
+  return Boolean(definition && SUPPORTED_KINDS.has(definition.kind)
+    && ['enemy', 'player'].includes(definition.faction) && validCount(definition.requiredCount));
+}
+
+function projectLeaf(definition, facts) {
+  const requiredCount = validCount(definition.requiredCount) ? definition.requiredCount : 1;
+  if (!validateLeaf(definition)) {
+    return Object.freeze({
+      ...definition, requiredCount, progress: 0, remaining: requiredCount, state: 'unsupported',
+    });
+  }
+  const progress = Math.min(requiredCount, facts.reduce(
+    (total, fact) => total + countForFact(definition.faction, fact), 0,
+  ));
+  return Object.freeze({
+    ...definition,
+    requiredCount,
+    progress,
+    remaining: Math.max(0, requiredCount - progress),
+    state: progress >= requiredCount ? 'completed' : 'active',
+  });
+}
+
+/**
+ * A sequence consumes facts in order. A later stage cannot use facts that
+ * occurred before its predecessor completed. Aggregate destruction facts can
+ * be partially consumed, allowing one simultaneous destruction batch to
+ * satisfy adjacent stages without exposing individual hostile identities.
+ */
+function projectSequence(definition, facts) {
+  if (!Array.isArray(definition.stages) || definition.stages.length === 0) {
+    return Object.freeze({ ...definition, progress: 0, requiredCount: 0, remaining: 0, state: 'unsupported', stages: Object.freeze([]) });
+  }
+  const ids = new Set();
+  const validStages = definition.stages.every((stage) => {
+    if (!stage || typeof stage.id !== 'string' || !stage.id.trim() || ids.has(stage.id) || !validateLeaf(stage)) return false;
+    ids.add(stage.id);
+    return true;
+  });
+  const totalRequired = definition.stages.reduce((sum, stage) => sum + (validCount(stage?.requiredCount) ? stage.requiredCount : 0), 0);
+  if (!validStages) {
+    return Object.freeze({
+      ...definition, progress: 0, requiredCount: totalRequired, remaining: totalRequired,
+      state: 'unsupported', stages: Object.freeze([]), activeStage: null,
+    });
+  }
+
+  let factIndex = 0;
+  let factRemainder = countForFact(definition.stages[0].faction, facts[0]);
+  let totalProgress = 0;
+  let activeStage = null;
+  const stages = definition.stages.map((stage) => {
+    let progress = 0;
+    while (factIndex < facts.length && progress < stage.requiredCount) {
+      const available = factRemainder || countForFact(stage.faction, facts[factIndex]);
+      if (available <= 0) {
+        factIndex += 1;
+        factRemainder = 0;
+        continue;
+      }
+      const consumed = Math.min(available, stage.requiredCount - progress);
+      progress += consumed;
+      factRemainder = available - consumed;
+      if (factRemainder === 0) factIndex += 1;
+    }
+    const state = progress >= stage.requiredCount ? 'completed'
+      : activeStage === null ? 'active' : 'locked';
+    const projected = Object.freeze({
+      ...stage, progress, remaining: stage.requiredCount - progress, state,
+    });
+    totalProgress += progress;
+    if (state === 'active') activeStage = projected;
+    return projected;
+  });
+  const completed = stages.every((stage) => stage.state === 'completed');
+  return Object.freeze({
+    ...definition,
+    progress: totalProgress,
+    requiredCount: totalRequired,
+    remaining: Math.max(0, totalRequired - totalProgress),
+    state: completed ? 'completed' : 'active',
+    stages: Object.freeze(stages),
+    activeStage,
+    activeStageIndex: stages.findIndex((stage) => stage.state === 'active'),
+  });
 }
 
 export function projectObjectives(definitions = [], facts = []) {
@@ -31,24 +115,9 @@ export function projectObjectives(definitions = [], facts = []) {
     if (!definition || typeof definition.id !== 'string' || !definition.id.trim()) {
       throw new TypeError('Every objective requires a stable non-empty id.');
     }
-    const requiredCount = validCount(definition.requiredCount);
-    if (!SUPPORTED_KINDS.has(definition.kind) || !['enemy', 'player'].includes(definition.faction)) {
-      return Object.freeze({
-        ...definition,
-        requiredCount,
-        progress: 0,
-        remaining: requiredCount,
-        state: 'unsupported',
-      });
-    }
-    const progress = Math.min(requiredCount, destroyedCountForFaction(definition.faction, facts));
-    return Object.freeze({
-      ...definition,
-      requiredCount,
-      progress,
-      remaining: Math.max(0, requiredCount - progress),
-      state: progress >= requiredCount ? 'completed' : 'active',
-    });
+    return definition.kind === 'sequence'
+      ? projectSequence(definition, facts)
+      : projectLeaf(definition, facts);
   }));
 }
 
