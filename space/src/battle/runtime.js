@@ -405,7 +405,12 @@ export class BattleRuntime {
 
   previewPlayerSkill({ playerId, skillId, targetCell = null } = {}) {
     const player = this.sim.getShip(playerId);
-    const enemies = this.sim.ships.filter((ship) => ship.team !== player.team);
+    const enemies = this.sim.ships.filter((ship) => ship.team !== player.team
+      && Math.max(
+        Math.abs(player.position.x - ship.position.x),
+        Math.abs(player.position.y - ship.position.y),
+      ) <= (player.vision ?? 0)
+      && this.grid.hasLineOfSight(player.position, ship.position));
     return planLegacyPlayerSkill({ player, skillId, targetCell, enemies, grid: this.grid });
   }
 
