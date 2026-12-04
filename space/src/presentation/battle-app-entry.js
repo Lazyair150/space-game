@@ -59,7 +59,6 @@ function render() {
     previewSkillTiles: previewSkillPlan?.coveredTiles ?? [],
     selectedShipId: playerId,
   });
-  commitMoveButton.disabled = !previewPath || previewPath.length < 2;
   resolveButton.disabled = !view.battle.ships.some((ship) => ship.tacticalState?.telegraph);
   releaseSkillButton.disabled = aimMode !== 'skill' || !previewSkillPlan;
   skillModeButton.textContent = aimMode === 'skill' ? '退出技能瞄准' : '进入技能瞄准';
@@ -88,6 +87,19 @@ canvas.addEventListener('click', (event) => {
   const rect = canvas.getBoundingClientRect();
   const x = Math.floor((event.clientX - rect.left) / rect.width * canvas.width / 32);
   const y = Math.floor((event.clientY - rect.top) / rect.height * canvas.height / 32);
+  if (aimMode === 'skill') {
+    previewTargetCell = { x, y };
+    const skillPreview = app.previewPlayerSkill({
+      playerId, skillId: skillSelect.value, targetCell: previewTargetCell,
+    });
+    previewSkillPlan = skillPreview.status === 'available' ? skillPreview.plan : null;
+    previewPath = null;
+    status(previewSkillPlan
+      ? `技能预览：覆盖 ${previewSkillPlan.coveredTiles.length} 格，命中 ${previewSkillPlan.targetEffects.length} 个可见目标。`
+      : '技能不可用：检查构筑、资源、目标格与射程。');
+    render();
+    return;
+  }
   const player = app.readForTeam('A').battle.ships.find((ship) => ship.id === playerId);
   const result = app.previewMove({ shipId: playerId, destination: { x, y }, maxSteps: player?.movement ?? 4 });
   if (result.status !== 'available') {
