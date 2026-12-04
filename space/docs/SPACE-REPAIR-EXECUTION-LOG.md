@@ -153,3 +153,11 @@ npm run start:debug
 - Scenario DTO 扩充保存资源站、分支房间、敌方生成配置及巡逻/守卫 AI 元数据。
 - Runtime Entity 适配保留敌方角色、巡逻、锚点、警觉/残影等字段，供后续 AI Planning 迁移使用。
 - 测试覆盖 DTO 与 Runtime 适配的信息保真；AI 仍未迁移为 Runtime 计划，玩家视野投影仍未完成。
+
+
+## 2.8 V3 Web Host 契约审计
+
+- 只读核验 `v3/src/JarSystem.V3.Web/Program.cs` 与 `GameSession.cs` 的公开 HTTP 路由、Singleton 会话、Tick/Select/Reset 行为。
+- 新增 `SPACE-V3-WEB-CONTRACT-AUDIT.md`，记录当前缺少稳定 WorldId/OrderId/RequestId、幂等 Tick 提交和 RequestId 结果对账接口的事实。
+- 结论：当前 Web Host 可供演示和状态观察，但不足以证明可靠 V3 Tick 屏障与崩溃恢复。Space 侧不得自动重试 Unknown Tick，也不得伪造 Ready。
+- 本审计没有修改 `v3/`；真实 V3 生产闭环保持发布阻断。
