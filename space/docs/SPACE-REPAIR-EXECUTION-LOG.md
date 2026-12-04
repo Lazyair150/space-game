@@ -228,3 +228,12 @@ npm run start:debug
 - Legacy Scenario 保留场景 ID、seed、provenance 和 clear-hostiles 目标；Runtime 根据 Ship Lifecycle 推导目标进度，Prototype 显示目标状态。
 - Terminal Barrier 在终局后清理普通未来事件，但继续排空已接受 projectile/Telegraph/Player Skill Impact；确保发射者被摧毁不撤销已发射弹体。
 - CI Run `47348853890`：Unit and content tests、Chrome browser smoke 均成功。
+
+
+## 2026-12-04 — Objective Read Model
+
+- Legacy objective definitions and scenario provenance now flow through the Runtime adapter.
+- Runtime derives `eliminate-faction` progress from authoritative destroyed Ship states.
+- Battle Application prototype HUD displays objective progress; browser smoke checks the objective text.
+- Added tests for initial and completed objective state.
+- Other objective types remain in migration backlog.
