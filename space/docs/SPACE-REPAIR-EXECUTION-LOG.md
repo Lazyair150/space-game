@@ -377,7 +377,7 @@ npm run start:debug
   - saw destination only: `enemy.entered.vision` with the newly visible position, never the hidden origin;
   - saw neither: no hostile movement narration.
 - The formal HUD renders each safe form. Friendly movement projection remains unchanged.
-- Regression coverage includes entering vision, leaving vision, remaining visible throughout, and moving entirely outside vision.
+- Regression coverage includes entering vision, leaving vision, remaining visible throughout, and moving entirely outside vision. These tests passed in Space CI run #599 (head `bbe28e9ad30f30d871a885b7a472c0ea86418ef7`); the formal-entry browser smoke passed, but full manual GUI acceptance remains open.
 
 ### Boundaries
 
