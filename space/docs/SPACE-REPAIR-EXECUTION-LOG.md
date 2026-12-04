@@ -651,3 +651,12 @@ npm run start:debug
 
 
 - Verification note: these tests were added to the branch but have not been executed in this work session. Do not treat the module as test-passing until the local test suite or CI reports a successful run.
+
+
+## 2026-12-05 — Ordered Mission Objective sequence module
+
+- Added `kind: sequence` as a pure projection contract with ordered child stages. The first version supports `eliminate-faction` stages only; escort, hold, collect, timed, and branching stages remain explicitly unsupported.
+- Each stage consumes only the remaining ordered event facts after its predecessor completes. A fact with an aggregate count may be partially consumed, allowing one multi-destruction event to complete one stage and advance the next without leaking enemy identities.
+- The Read Model exposes aggregate mission progress, remaining work, per-stage completed/active/locked state, and active stage. HUD renders the active stage title.
+- Invalid stage arrays, duplicate IDs, unsupported kinds/factions, and invalid counts fail closed. Existing flat objectives remain compatible.
+- Added tests for sequence progression, unlock timing, aggregate batch allocation, and malformed definitions. No local test command or CI result was available during this change; do not mark the tests as passing.
