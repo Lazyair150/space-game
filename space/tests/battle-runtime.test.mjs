@@ -729,8 +729,8 @@ test('Unknown V3 Tick is reconciled with the original RequestId and committed to
     ],
     roundLength: 20, pulseTimes: [1], kMax: 1, port,
   });
-  const pulse = runtime.step();
-  const request = pulse.requests[0];
+  runtime.step();
+  const request = runtime.pulse.snapshot().requests[0];
   assert.equal(request.status, 'unknown');
   assert.deepEqual(runtime.pulse.unknownRequestIds, [request.requestId]);
   await runtime.resolveUnknownTick(request.requestId);
