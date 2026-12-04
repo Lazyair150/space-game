@@ -278,11 +278,22 @@ export class BattleRuntime {
 
   scheduleMove({ shipId, destination, waypoints, segmentBTU = 2, blocked = () => false } = {}) {
     const ship = this.sim.getShip(shipId);
+    if ([...this._movementPlans.values()].some((entry) => entry.shipId === shipId)) {
+      const error = new Error(`飞船已有进行中的移动计划：${shipId}`);
+      error.code = 'MOVEMENT_ALREADY_SCHEDULED';
+      throw error;
+    }
     const route = createRoute({
       id: `${this.sim.battleId}:move:${shipId}:${this.btu}`,
       actorId: shipId,
       waypoints: waypoints ?? [ship.position, destination],
     });
+    const origin = route.waypoints[0];
+    if (origin.x !== ship.position.x || origin.y !== ship.position.y) {
+      const error = new Error('移动路线起点必须与飞船当前权威位置一致。');
+      error.code = 'INVALID_ROUTE_ORIGIN';
+      throw error;
+    }
     const plan = new MovementPlan({
       route,
       grid: this.grid,
