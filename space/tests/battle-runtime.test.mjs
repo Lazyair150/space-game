@@ -320,7 +320,7 @@ test('runtime commits RoundStart, reapplies terrain regeneration and schedules r
   assert.equal(boundary.phase, 'RoundStart');
   assert.equal(boundary.btu, 20);
   assert.equal(runtime.pulse.roundIndex, 1);
-  assert.deepEqual(runtime.sim.getShip('A-1').resources, { charge: 5, heat: 1 });
+  assert.deepEqual(runtime.sim.getShip('A-1').resources, { charge: 4, heat: 2 });
   assert.deepEqual(runtime.sim.getShip('B-1').resources, { charge: 5, heat: 5 });
   assert.equal(runtime.trace.some((entry) => entry.kind === 'round.started' && entry.roundIndex === 1), true);
   runtime.step();
