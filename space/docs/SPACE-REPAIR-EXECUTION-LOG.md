@@ -351,3 +351,6 @@ npm run start:debug
 - Corrected terrain resource regeneration projection to preserve only the declared `charge`/`heat` before/delta/after values from the Runtime event's `changes` payload; the previous projection read nonexistent top-level fields and silently discarded the actual resource facts.
 - This is a focused read-model correctness/security slice. It does not implement event-time visibility for enemy actions, complete combat-log parity, or V3 integration.
 - CI was not used as a gate for continuing implementation; the added regression is committed for the next local/automated test pass.
+
+
+- Follow-up UI slice: the formal product combat log now renders the projected charge/heat deltas (including negative changes) instead of a generic regeneration line. A source-level product-entry regression guards the projection-to-text mapping.
