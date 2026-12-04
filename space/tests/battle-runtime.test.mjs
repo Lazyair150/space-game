@@ -377,3 +377,26 @@ test('team read model hides unexplored terrain and keeps expiring last-known ene
   assert.equal(view.intel.ghosts[0].ghostTurns, 2);
   runtime.pulse.close();
 });
+
+
+test('objective progress is derived from authoritative ship destruction state', () => {
+  const runtime = new BattleRuntime({
+    battleId: 'objective-progress',
+    ships: [
+      { id: 'player', team: 'A', hull: 30, shield: 0, position: { x: 0, y: 0 },
+        weapon: { id: 'finisher', damage: 10, shieldDamage: 0, range: 5, projectileBTU: 0 } },
+      { id: 'enemy', team: 'B', hull: 5, shield: 0, position: { x: 1, y: 0 } },
+    ],
+    roundLength: 20, pulseTimes: [5], kMax: 0,
+    objectives: [{ id: 'clear-hostiles', kind: 'eliminate-faction', faction: 'enemy', requiredCount: 1, title: '清除敌方单位' }],
+  });
+  assert.equal(runtime.snapshot().objectives[0].state, 'active');
+  runtime.scheduleWeapon({ attackerId: 'player', targetId: 'enemy', btu: 1 });
+  runtime.step();
+  runtime.step();
+  const objective = runtime.snapshot().objectives[0];
+  assert.equal(objective.progress, 1);
+  assert.equal(objective.remaining, 0);
+  assert.equal(objective.state, 'completed');
+  runtime.pulse.close();
+});
