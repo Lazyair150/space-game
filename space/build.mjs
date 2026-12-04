@@ -18,6 +18,7 @@ const OUT = 'src/bundle.js';
 const IMPORT_RE = /import\s*\{([\s\S]*?)\}\s*from\s*['"]([^'"]+)['"]\s*;?/g;
 const EXPORT_FN_RE = /\bexport\s+(async\s+)?function\s+([A-Za-z_$][\w$]*)/g;
 const EXPORT_VAR_RE = /\bexport\s+(const|let|var)\s+([A-Za-z_$][\w$]*)/g;
+const EXPORT_CLASS_RE = /\bexport\s+class\s+([A-Za-z_$][\w$]*)/g;
 const EXPORT_LIST_RE = /\bexport\s*\{([^}]*)\}\s*;?/g;
 
 function resolveId(importerId, spec) {
