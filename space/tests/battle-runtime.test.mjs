@@ -638,3 +638,25 @@ test('enemy Telegraph is cancelled when its planned movement fails to reach its 
     && entry.reason === 'source-displaced'), true);
   runtime.pulse.close();
 });
+
+
+test('hidden enemy can lock a Telegraph using its own vision without leaking its live ship view', () => {
+  const runtime = new BattleRuntime({
+    battleId: 'hidden-enemy-telegraph',
+    ships: [
+      { id: 'player', team: 'A', hull: 100, shield: 0, position: { x: 0, y: 0 }, vision: 1 },
+      { id: 'enemy', team: 'B', hull: 60, shield: 0, position: { x: 3, y: 0 }, vision: 5,
+        movement: 2, stability: 3, skillIds: ['laser'], resources: { charge: 1, heat: 0 } },
+    ],
+    roundLength: 20, pulseTimes: [5], kMax: 0,
+  });
+  assert.equal(runtime.snapshotForTeam('A').ships.some((ship) => ship.id === 'enemy'), false);
+  const plans = runtime.lockEnemyTelegraphs({ playerId: 'player' });
+  assert.equal(plans.length, 1);
+  assert.equal(runtime.hasLockedEnemyTelegraphs(), true);
+  assert.equal(runtime.snapshotForTeam('A').ships.some((ship) => ship.id === 'enemy'), false);
+  runtime.resolveEnemyTelegraphs();
+  runtime.step();
+  assert.equal(runtime.sim.getShip('player').hull, 90);
+  runtime.pulse.close();
+});
