@@ -54,7 +54,8 @@ function startSession() {
   previewTarget = null;
   selectedSkillId = null;
   aiming = false;
-  const seed = Math.floor(Math.random() * 100000);
+  const requestedSeed = Number(new URLSearchParams(location.search).get('seed'));
+  const seed = Number.isInteger(requestedSeed) && requestedSeed >= 0 ? requestedSeed : (Date.now() % 100000);
   state.playerSkillIds = normalizeLoadout(loadout.length ? loadout : DEFAULT_LOADOUT);
   resetGame(seed);
   scenario = createLegacyScenarioDto(state, { seed, scenarioId: `space-${seed}` });
@@ -105,7 +106,7 @@ function renderEnemies(battle) {
     const stateText = enemy.status === 'destroyed' ? '已摧毁'
       : enemy.tacticalState?.stunned ? '停机'
         : enemy.tacticalState?.telegraph ? '已锁定攻击' : '活动';
-    const statusNode = appendText(card, 'enemy-status', stateText);
+    head.appendChild(Object.assign(document.createElement('span'), { className: 'enemy-status', textContent: stateText }));
     card.appendChild(head);
     const barRow = document.createElement('div');
     barRow.className = 'bar-row';
@@ -148,7 +149,14 @@ function renderSkills(player) {
         previewSkill = null;
         previewTarget = null;
         previewPath = null;
-        status(`选择了 ${skill.name}：点击地图目标格预览，再次点击技能卡提交。`);
+        if (skill.id === 'vent') {
+          const result = app.previewPlayerSkill({ playerId, skillId: skill.id, targetCell: null });
+          previewSkill = result.status === 'available' ? result.plan : null;
+          if (previewSkill) status('泄压预览已就绪：再次点击技能卡提交。');
+          else status('当前无法泄压：检查行动状态。');
+        } else {
+          status(`选择了 ${skill.name}：点击地图目标格预览，再次点击技能卡提交。`);
+        }
       }
       render();
     });
@@ -174,9 +182,12 @@ function renderLog(battle) {
   nodes.log.replaceChildren();
   for (const event of events.slice(-30)) {
     const line = document.createElement('div');
-    line.className = 'log-entry';
+    line.className = 'tone-system';
     line.textContent = event.message ?? event.type ?? '战斗事件';
-    nodes.log.appendChild(line);
+    const paragraph = document.createElement('p');
+    paragraph.className = line.className;
+    paragraph.textContent = line.textContent;
+    nodes.log.appendChild(paragraph);
   }
   nodes.logCount.textContent = String(events.length);
 }
