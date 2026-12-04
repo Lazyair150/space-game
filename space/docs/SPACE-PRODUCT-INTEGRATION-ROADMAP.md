@@ -414,7 +414,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 ## 10. 2026-12-04 — Formal index entry cutover
 
-### Implemented (not yet verified)
+### Implemented (CI unit/content checks; browser smoke covers the current slice)
 
 - `index.html` now loads `src/presentation/battle-product-entry.js` as its sole gameplay bootstrap instead of `src/bundle.js`.
 - The new product Presentation composes the original deterministic scenario generator through `createLegacyScenarioDto`, then creates one `BattleApplication` session.
@@ -426,24 +426,24 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 - This cutover intentionally removes the old `main.js` / bundle gameplay loop from the formal page. Do not re-enable it alongside BattleApplication: that would create two writers.
 - The Legacy Runtime adapter currently maps `weapon: null`; original projectile/weapon behavior is not migrated. The first Application path is therefore a movement/skill/action/AI/terminal slice, not yet the complete old game.
-- Legacy log events are not yet projected into the old semantic combat log; current presentation displays a minimal trace view.
-- Pause/resume, return-to-hangar, robust session lifecycle, full responsive UI verification, complete original feature parity, and true V3 World/Order/Ready/Inbox integration remain open.
-- The product-entry test is a static boundary test only. It is not a browser GUI or gameplay acceptance result.
+- The team-scoped CombatLog Read Model now projects round events, friendly actions/movement, resource deltas, sanitized damage, and enemy Telegraphs only when event-time visibility evidence permits. Full legacy log parity remains incomplete.
+- Pause/resume and return-to-loadout are implemented and browser-smoked. A full hangar scene/ship selection, robust crash recovery, responsive/manual GUI acceptance, complete original feature parity, and true V3 World/Order/Ready/Inbox integration remain open.
+- CI now runs headless Chromium smoke against the formal product entry, preserved classic legacy entry, and battle-app diagnostic entry. This is a deterministic smoke suite, not full manual desktop/mobile or accessibility acceptance.
 
 ### Next implementation order
 
-1. Implement a typed BattleView/CombatLog projection and map Runtime trace facts into stable player-facing log entries.
-2. Migrate weapon/projectile capabilities into Space Domain + Runtime without reintroducing legacy mutation handlers.
-3. Complete player planning/locking and enemy response semantics around the agreed BTU/WEGO design.
-4. Add explicit presentation lifecycle commands/policies for pause, return-to-hangar, restart, and disposal; no wall-clock timer may advance BTU.
-5. Migrate remaining terrain/vision/task/codex presentation and verify each Feature ID against the migration matrix.
-6. Continue the V3 public-contract feasibility work separately; no fake Ready, local substitute ledger, or edits under `v3/`.
+1. Migrate original weapon/projectile behavior into Space Domain + Runtime; the Legacy Runtime adapter still does not provide full weapon parity.
+2. Complete active defense/interception and remaining action-slot constraints without bypassing Application commands.
+3. Finish remaining enemy AI, movement/weapon event visibility, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
+4. Evolve return-to-loadout into the intended full hangar/ship-selection experience; keep pause as Presentation-only and never advance BTU from wall-clock time.
+5. Implement the V3 RequestId/idempotency/reconciliation/durable-session contract only after the V3 API owner approves it. Gate E is currently BLOCKED; do not modify `v3/` in this Space branch.
+6. Complete manual responsive/accessibility GUI acceptance and release packaging.
 
 
 ### Presentation refinements after the cutover
 
 - Restored structured skill cards, saved 4-of-8 loadout selection, Codex content, terrain legend, tile scan, mission progress, and Intel ghost cards in the formal Application-driven HUD.
-- The player Presentation deliberately does not call the unscoped `BattleApplication.read()`: Runtime trace includes hidden enemy planning facts. Until a team-scoped CombatLog Read Model exists, the combat-log panel shows a migration notice instead of leaking those facts.
+- The player Presentation deliberately does not call the unscoped `BattleApplication.read()`: Runtime trace includes hidden enemy planning facts. The combat-log panel consumes only `readForTeam('A').combatLog`, an allowlist projection with event-time visibility evidence for spotted enemy Telegraphs.
 - These refinements are implemented but remain unverified by browser GUI acceptance in this work session.
 
 
@@ -463,12 +463,34 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Regression coverage includes simultaneous friendly/enemy movement and asserts the friendly log contains no opposing ship identity.
 - This does not solve event-time visibility for enemy Telegraphs or other hostile actions. Keep those excluded until the Runtime records explicit visibility evidence at the moment the event is created.
 
+
+### 2026-12-04 follow-up — Pause, return-to-loadout, and session re-entry
+
+- Added a pause control and modal to the formal product entry. Pause is a Presentation policy: it disables action controls and ignores gameplay hotkeys; it does not mutate BTU, the Runtime timeline, or battle state.
+- Resume closes the pause modal and restores input.
+- Return-to-loadout closes the active BattleApplication, clears targeting/preview and pause/victory overlays, and opens the existing loadout modal. Confirming the loadout creates a fresh BattleApplication session.
+- Product browser smoke now covers initial loadout confirmation, movement, Vent preview/release, enemy response and round resolution, pause with no BTU advancement, resume, return-to-loadout, and clean re-entry at Round 1 / BTU 0 with no stale overlays.
+- This is a verified return-to-loadout lifecycle, not yet a separate hangar scene or ship-selection screen.
+
+### 2026-12-04 follow-up — Multi-entry build and smoke boundary
+
+- Formal `index.html` is the ES Module product entry and must be served over HTTP.
+- `legacy.html` preserves the classic bundle entry for file-based compatibility; `battle-app.html` remains the diagnostic prototype.
+- CI separately smoke-tests the product entry, legacy entry, and diagnostic entry. The bundle builder now transforms exported classes as well as functions/variables so the classic fallback remains buildable.
+- The generated legacy bundle is synchronized by CI on branch pushes. It is not loaded by the formal product entry.
+
+### 2026-12-04 follow-up — V3 integration gate
+
+- Space-side V3Adapter blocks a new Tick RequestId while a previous Tick is unresolved or not committed to Inbox.
+- The current V3 HTTP surface still lacks RequestId idempotency/lookup and durable active-session recovery. The transport cannot reconcile an Unknown response.
+- Gate E is BLOCKED for production integration; see `SPACE-V3-GATE-REVIEW.md`. The `v3/` tree remains unchanged.
+
 ### 2026-12-04 — Event-time visibility evidence for enemy Telegraphs
 
 - Implemented the first narrow event-time visibility slice: when an enemy Telegraph is locked, Runtime records which opposing team currently sees the enemy's actual position.
 - Team Read Models may narrate `enemy.telegraph.spotted` only from that immutable historical visibility evidence; they do not consult the current Intel snapshot to decide whether a past event should become visible.
 - Hidden-at-lock Telegraphs remain absent even if the enemy is discovered later. Visible-at-lock Telegraphs can be safely narrated using an allowlisted subset of the locked facts.
 - The formal combat log now renders the spotted Telegraph.
-- Tests cover visible, hidden, and later-discovered cases. They are implemented but have not been executed in this work session.
+- Tests cover visible, hidden, and later-discovered cases; they passed in the current CI unit/content stage.
 - Scope deliberately excludes enemy plan paths, movement, weapon launches, and impacts. Each needs its own event-time evidence and redaction rules before entering a team log.
 
