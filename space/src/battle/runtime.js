@@ -638,6 +638,17 @@ export class BattleRuntime {
       const release = [...this.sim.trace].reverse().find((entry) => entry.kind === 'legacy.player-skill.released'
         && entry.btu === batch.btu && entry.shipId === payload.shipId && entry.skillId === payload.skillId);
       const missed = new Set(release?.missedTargets ?? []);
+      for (const targetEffect of payload.targetEffects ?? []) {
+        if (missed.has(targetEffect.targetId)) continue;
+        const target = this.sim.ships.find((ship) => ship.id === targetEffect.targetId);
+        if (!target || target.status !== 'operational' || target.team === actor.team) continue;
+        target.tacticalState = {
+          ...(target.tacticalState ?? {}),
+          alerted: true,
+          lastKnown: { ...actor.position },
+        };
+        this.sim._log('enemy.alerted', { enemyId: target.id, sourceId: actor.id, lastKnown: { ...actor.position } });
+      }
       const knockbacks = (payload.targetEffects ?? []).filter((effect) => effect.knockback > 0 && !missed.has(effect.targetId));
       const planned = knockbacks.map((effect) => {
         const target = this.sim.ships.find((ship) => ship.id === effect.targetId);
