@@ -149,3 +149,10 @@ test('formal product scenario authors independent success and player-loss failur
   assert.match(entry, /success: Object\.freeze\(\{ mode: 'all', objectiveIds: Object\.freeze\(\['clear-hostiles'\]\) \}\)/);
   assert.match(entry, /failure: Object\.freeze\(\{ objectiveIds: Object\.freeze\(\['protect-player'\]\) \}\)/);
 });
+
+
+test('victory result presents reward claims as pending settlement, never as granted inventory', () => {
+  assert.match(entry, /view\.missionRewards\?\.state === 'ready'/);
+  assert.match(entry, /奖励待结算/);
+  assert.match(entry, /view\.missionRewards\.claims\.map/);
+});
