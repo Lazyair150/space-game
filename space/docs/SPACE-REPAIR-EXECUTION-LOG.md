@@ -237,3 +237,11 @@ npm run start:debug
 - Battle Application prototype HUD displays objective progress; browser smoke checks the objective text.
 - Added tests for initial and completed objective state.
 - Other objective types remain in migration backlog.
+
+
+## 2026-12-04 — RoundStart 回复与过热
+
+- Scenario DTO/Adapter 保留原版统计字段；Runtime Read Model 输出统计快照。
+- RoundStart 执行地砖 charge/heat 回复；玩家热量回复后达到上限时承受 6 点绕过护盾/防御的船体伤害。
+- BattleSim 新增显式 system damage 入口；系统伤害可触发 Destroyed/Terminal Barrier。
+- 增加测试覆盖地砖回复后的过热伤害与统计增量。
