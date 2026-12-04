@@ -57,6 +57,20 @@ function projectCombatLog(trace, battle, team) {
   const entries = [];
   const append = (kind, event, fields = {}) => entries.push({ kind, btu: event.btu, ...fields });
   for (const event of trace) {
+    if (event.kind === 'enemy.movement.observed') {
+      const sawOrigin = (event.visibleFromTeams ?? []).includes(team);
+      const sawDestination = (event.visibleToTeams ?? []).includes(team);
+      if (sawOrigin && sawDestination) append('enemy.moved.spotted', event, {
+        enemyId: event.enemyId, from: event.from, to: event.to, dashed: event.dashed === true,
+      });
+      else if (sawOrigin) append('enemy.moved.lost', event, {
+        enemyId: event.enemyId, lastVisiblePosition: event.from,
+      });
+      else if (sawDestination) append('enemy.entered.vision', event, {
+        enemyId: event.enemyId, position: event.to,
+      });
+      continue;
+    }
     if (event.kind === 'enemy.telegraph.locked') {
       if ((event.visibleToTeams ?? []).includes(team)) append('enemy.telegraph.spotted', event, {
         enemyId: event.enemyId,
