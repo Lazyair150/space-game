@@ -782,12 +782,21 @@ export class BattleRuntime {
       const occupant = occupancy.get(targetKey);
       const occupied = (occupant !== undefined && occupant !== ship.id) || contested.has(targetKey);
       try {
+        const from = { ...ship.position };
         const result = entry.plan.attemptNext({
           btu: batch.btu,
           blocked: entry.blocked(event.payload) || this.grid.isBlocked(event.payload.to),
           occupied,
         });
         ship.position = { ...result.position };
+        if (from.x !== ship.position.x || from.y !== ship.position.y) {
+          this.sim._log('ship.moved', {
+            shipId: ship.id,
+            from,
+            to: { ...ship.position },
+            segment: result.committedSegments,
+          });
+        }
         if (result.state === 'completed' || result.state === 'blocked') {
           this._movementPlans.delete(event.payload.planId);
         }
