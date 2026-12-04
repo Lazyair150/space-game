@@ -574,7 +574,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - A second explicit confirmation submits the existing `LaunchWeapon` Application command. The HUD does not write Runtime state or call BattleSim directly.
 - Range preview accounts for the actor's final planned movement segment; Runtime remains authoritative and repeats projected-position admission plus Launch-time live range validation.
 - Added a source-level product-entry contract test. It has been authored but not executed in this work session; the default scenario still has no authored primary weapon, so end-to-end browser interaction requires a scenario fixture with explicit weapon data.
-- Remaining: visible projectile/impact feedback, spatial projectile travel/guidance, target loss, ammo/recovery, and interception.
+- Remaining: visible projectile/impact feedback, guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammo/recovery, and interception.
 
 
 ### 2026-12-04 — Weapon terrain line-of-sight closure and product scenario correction
@@ -585,4 +585,14 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - BattleSim rechecks line of sight at Launch through a Runtime-provided callback. If the ray becomes obstructed after planning, no projectile is created and `weapon.obstructed` is recorded.
 - The HUD range overlay now excludes cells blocked by terrain LOS; selecting an obstructed target is rejected with an explicit message. Range remains Manhattan distance, matching the authoritative combat rule.
 - Added regression tests for Runtime obstruction rejection, Launch-time LOS revalidation, and the product presentation LOS boundary. These tests were authored but not executed; no CI run was started or awaited.
-- Remaining: visible projectile/impact feedback, spatial projectile movement/guidance, target-loss policy, ammunition/recovery semantics, and active defense/interception.
+- Remaining: visible projectile/impact feedback, guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammunition/recovery semantics, and active defense/interception.
+
+
+### 2026-12-04 — Deterministic BTU projectile flight
+
+- Replaced the previous launch-to-impact wait with a spatial projectile lifecycle. A projectile now stores launch origin, locked target position, current position, flight duration, and progress.
+- Positive `projectileBTU` is an integer duration. Each BTU schedules a deterministic `projectile.advance` event in the Impact phase and linearly interpolates the projectile position toward its launch-time target position. The existing Impact event remains the sole damage-resolution event.
+- Impact now checks that the target is still operational and remains at the locked launch-time position. A destroyed or displaced target produces `projectile.missed` and no damage. This is a deliberately simple unguided, fixed-aim policy; it does not silently track the target.
+- Zero-BTU weapons preserve their existing immediate-impact behavior. A launched projectile remains independent of its owner and continues after the firing ship is destroyed; terminal draining now also preserves projectile-advance events.
+- Added tests for intermediate positions, fixed-aim target evasion, and projectile continuation after owner destruction. Tests were authored but not executed; no CI was started or awaited.
+- Remaining: visible projectile/impact feedback, guided/retargeting behavior, en-route collision and dynamic obstruction, ammo/recovery, active defense/interception.
