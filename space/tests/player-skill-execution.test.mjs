@@ -116,7 +116,7 @@ test('Flame skill commits scorch terrain as a new board snapshot at Impact', () 
   app.close();
 });
 
-test('Blink commits its landing position through Runtime after the Impact batch', () => {
+test('Blink displacement commits in Movement phase before skill Impact', () => {
   const app = createLegacyBattleApplication(createScenario({ charge: 1, loadout: ['blink'] }), {
     roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
   });
@@ -124,10 +124,14 @@ test('Blink commits its landing position through Runtime after the Impact batch'
     type: 'ReleasePlayerSkill', commandId: 'release-blink', playerId: 'player',
     skillId: 'blink', targetCell: { x: 3, y: 0 }, btu: 1,
   });
-  app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-blink' });
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-blink-movement' });
+  const afterMovement = app.read();
+  assert.deepEqual(afterMovement.battle.ships.find((ship) => ship.id === 'player').position, { x: 2, y: 0 });
+  assert.equal(afterMovement.battle.ships.find((ship) => ship.id === 'enemy').hull, 50);
+  assert.equal(afterMovement.events.some((event) => event.kind === 'ship.dashed'), true);
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-blink-impact' });
   const view = app.read();
-  assert.deepEqual(view.battle.ships.find((ship) => ship.id === 'player').position, { x: 2, y: 0 });
-  assert.equal(view.events.some((event) => event.kind === 'ship.dashed'), true);
+  assert.equal(view.battle.ships.find((ship) => ship.id === 'enemy').hull, 32);
   app.close();
 });
 
