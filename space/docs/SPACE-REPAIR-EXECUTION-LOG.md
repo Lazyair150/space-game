@@ -188,3 +188,14 @@ npm run start:debug
 - 新增 `ReleasePlayerSkill`，并在 Runtime/BattleSim 中实现计划校验、未来事件排程、资源费用结算、批次伤害/维稳效果与失败取消。
 - 新增执行测试，验证 Arc 命中、资源扣除、CommandId 重放幂等和资源不足拒绝。
 - 尚未接入正式或迁移验证页面 HUD；Scorch/Dash/Knockback 与 V3 Ready 联动仍是独立后续任务。
+
+
+## 2026-12-04 — APP-04 玩家技能执行与浏览器操作切片
+
+- 增加 `ReleasePlayerSkill` 命令，并在 Impact 批次执行原版技能伤害、维稳损失、资源费用和 Vent 热量回落。
+- 增加技能提交时覆盖格锁定、Impact 时位置复核；同刻 Movement 先于 Impact，目标离开覆盖格则记为 Miss。
+- 增加技能 BTU 槽和未来资源预留，阻止同一艘船同一 BTU 重复提交技能，以及未来技能资源超额预留。
+- 增加 Flame/Incendiary 动态地形熔痕、Blink 位移、Core 击退的 Runtime 效果；TerrainBoard 采用不可变快照替换。
+- Application 原型页增加技能选择、瞄准预览和释放操作；渲染覆盖格。浏览器 Smoke 实际点击技能瞄准并释放 Vent，验证页面与 Application/Runtime 命令闭环。
+- 最新验证提交 `6e730f29a6eba7a39f82965fdb4489b63537f256` 的 Space CI 完整成功。
+- Core 击退撞障碍的额外伤害/维稳损失、地形回合回复/过热、完整玩家行动权限与真实 V3 闭环继续保持未完成，不以当前切片宣称可玩融合版。
