@@ -1711,3 +1711,8 @@ The current adapter is a contract prototype and unit-tested state machine. The o
 - A mismatched World identity or invalid/missing version remains Unknown; the adapter does not ingest or commit that result to Inbox.
 - This is a fail-closed protocol check, not a substitute for durable checkpoint storage or crash recovery.
 
+### Stable ship-to-World binding
+
+- Once a ship's World binding is observed for a Battle session, the mapping is immutable for that session.
+- If the resolver later returns a different World ID, the Port fails closed with `WORLD_BINDING_CHANGED` before transport submission.
+
