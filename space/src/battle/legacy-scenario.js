@@ -141,6 +141,7 @@ export function createLegacyScenarioDto(state, { seed = null, scenarioId = 'lega
     schema: LEGACY_SCENARIO_SCHEMA,
     scenarioId,
     missionId: state.missionId ?? scenarioId,
+    missionOwnerTeam: state.missionOwnerTeam ?? 'A',
     seed,
     source: 'legacy-space-tactics',
     dimensions: { width, height },
