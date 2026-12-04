@@ -49,7 +49,7 @@ test('legacy adapter creates Space entities and terrain without inventing weapon
 
 test('legacy adapter maps authored weapon definitions without inventing defaults', () => {
   const dto = scenario({
-    playerWeapon: { id: 'starter-railgun', damage: 12, shieldDamage: 8, range: 6, projectileBTU: 2 },
+    playerWeapon: { id: 'starter-railgun', damage: 12, shieldDamage: 0, range: 6, projectileBTU: 2 },
   });
   const options = createLegacyRuntimeOptions(dto, {
     roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
