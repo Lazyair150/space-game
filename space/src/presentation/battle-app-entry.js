@@ -78,7 +78,7 @@ canvas.addEventListener('click', (event) => {
   const rect = canvas.getBoundingClientRect();
   const x = Math.floor((event.clientX - rect.left) / rect.width * canvas.width / 32);
   const y = Math.floor((event.clientY - rect.top) / rect.height * canvas.height / 32);
-  const player = app.read().battle.ships.find((ship) => ship.id === playerId);
+  const player = app.readForTeam('A').battle.ships.find((ship) => ship.id === playerId);
   const result = app.previewMove({ shipId: playerId, destination: { x, y }, maxSteps: player?.movement ?? 4 });
   if (result.status !== 'available') {
     previewPath = null;
