@@ -57,6 +57,17 @@ function projectCombatLog(trace, battle, team) {
   const entries = [];
   const append = (kind, event, fields = {}) => entries.push({ kind, btu: event.btu, ...fields });
   for (const event of trace) {
+    if (event.kind === 'enemy.telegraph.locked') {
+      if ((event.visibleToTeams ?? []).includes(team)) append('enemy.telegraph.spotted', event, {
+        enemyId: event.enemyId,
+        enemyPosition: event.enemyPosition,
+        skillId: event.skillId,
+        targetId: event.targetId,
+        lockedTargetPosition: event.lockedTargetPosition,
+        coveredTiles: event.coveredTiles,
+      });
+      continue;
+    }
     if (event.kind === 'round.plan-locked' || event.kind === 'round.started') {
       append(event.kind, event, { roundIndex: event.roundIndex });
       continue;
