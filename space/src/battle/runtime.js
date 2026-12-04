@@ -813,9 +813,9 @@ export class BattleRuntime {
         },
       } : null,
     }));
+    const visibleEnemyIds = new Set(visibleEnemies.map((ship) => ship.id));
     const ghosts = [...(intel?.contacts ?? new Map()).values()]
-      .filter((contact) => !intel.visible[contact.position.y]?.[contact.position.x]
-        && contact.ghostTurns > 0)
+      .filter((contact) => !visibleEnemyIds.has(contact.id) && contact.ghostTurns > 0)
       .map((contact) => ({
         id: contact.id,
         position: { ...contact.position },
