@@ -304,7 +304,7 @@ npm run start:debug
 - Fixed the Telegraph scheduling regression without weakening the explicit WEGO round lock. `commitRound()` now returns a minimal immutable lock receipt; the movement-plus-Telegraph regression asserts both the returned `Locked` phase and pending resolution state.
 - The latest unit-test run now passes the complete test suite; architecture and content checks also pass.
 - The next blocker was stale `space/src/bundle.js` (24 generated modules versus the current source graph). Space CI now regenerates the bundle before validation and, on pushes to `feature/space-battle-integration`, commits the generated bundle when it differs.
-- CI must verify the generated bundle is committed and that the browser smoke stages execute. The current formal `index.html` still uses the legacy runtime; `battle-app.html` remains a migration prototype, not a completed formal UI integration.
+- CI must verify the generated bundle is committed and that the browser smoke stages execute. At the time of this record, the formal `index.html` still used the legacy runtime; the formal entry was subsequently cut over in the section below.
 
 ## 2026-12-04 — Formal index Application cutover
 
