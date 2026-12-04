@@ -1,6 +1,6 @@
 # Active Defense / Projectile Interception ADR
 
-- Status: Proposed for the next implementation slice
+- Status: First deterministic domain/runtime slice implemented; manual response UI and optional provider resource costs remain deferred
 - Scope: Space Domain / Battle Runtime only; do not modify `v3/`
 - Related acceptance cases: T-018, T-019, T-020
 - Related constraints: discrete BTU time, explicit response cost, non-recursive responses
@@ -11,7 +11,7 @@ The current combat stack has three different defensive concepts which must not b
 
 1. **Passive charged defense** (`ship.defense`): a flat reduction applied during Impact while charges remain.
 2. **GuardShip** (`tacticalState.guarding`): a player-planned action which consumes the ship's action slot, restores stability, and reduces each incoming damage channel by 30% for the current round. It expires at RoundStart.
-3. **Active projectile interception**: not implemented yet. This must remove or deflect a projectile before its Impact, rather than merely reducing the damage after the hit.
+3. **Active projectile interception**: implemented as a deterministic provider-owned delayed reaction. It removes a selected projectile before Impact when the response completes in time; it is distinct from damage mitigation.
 
 GuardShip is now mechanically effective and covered by Runtime/Combat tests. It is not a substitute for a point-defense or interception provider.
 
@@ -87,4 +87,14 @@ If multiple providers overlap, resolve providers by declared priority descending
 
 ## 6. Acceptance boundary
 
-This ADR does not claim active interception is implemented. It freezes the recommended semantics for implementation planning. The first implementation must remain deterministic under same-BTU event-order permutation and must preserve the existing rule that reaction chains do not recurse.
+This ADR does not claim active interception is implemented. It freezes the recommended semantics for implementation planning. The first implementation remains deterministic under same-BTU command insertion-order permutation and preserves the existing rule that reaction chains do not recurse. Provider candidates are allocated in priority order; a projectile reserved by a provider that later fails is marked failed for this response attempt and is not silently reassigned to a lower-priority provider. Each provider may have one outstanding response window; additional threats can be collected in a later window. Only explicitly declared charges are consumed after completion-time revalidation; this slice declares no implicit energy/ammunition cost.
+
+
+## 7. Implementation record — 2026-12-05
+
+- Added `createInterceptionProvider` validation and the `BattleSim` `interceptionProviders` constructor option; `BattleRuntime` forwards explicit provider definitions. No ship receives a provider by default.
+- After all same-BTU projectile advances, eligible hostile threats are collected using provider radius and optional line of sight. A distinct `interception.resolve` event is scheduled at `currentBTU + responseBTU`.
+- Completion revalidates provider activation, owning ship operational state, remaining charges, projectile existence, hostile ownership, deadline, radius, and line of sight. Invalid providers fail closed and do not consume charges.
+- Multi-provider allocation is priority-descending then provider ID; each provider reserves up to its per-window capacity/charges. A failed reservation is not silently substituted onto a lower-priority provider. Within a provider, candidates are ordered by earliest impact, descending total damage, then stable projectile ID.
+- Team Read Models expose successful/failed interception only to the provider's owning team and omit hostile owner/projectile identities. Formal HUD narration is wired.
+- No manual UI pause, random chance, or implicit resource cost was introduced. Domain and integration regression tests are authored; they have not yet been executed.
