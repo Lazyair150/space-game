@@ -563,3 +563,41 @@ test('team Read Model projects anonymous hostile destruction facts for replayabl
   assert.deepEqual(view.battle.objectives, view.objectives, 'team battle snapshot must not retain Runtime recount progress');
   app.close();
 });
+
+
+test('team Read Model evaluates mission success from projected objective facts', () => {
+  const app = createBattleApplication({
+    battleId: 'mission-outcome-success',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, position: { x: 0, y: 0 },
+        weapon: { id: 'weapon-a', damage: 8, shieldDamage: 0, range: 5, projectileBTU: 1 } },
+      { id: 'B-1', team: 'B', hull: 8, position: { x: 3, y: 0 } },
+    ],
+    objectives: [{ id: 'clear-hostiles', kind: 'eliminate-faction', faction: 'enemy', requiredCount: 1, title: '清除敌方单位' }],
+    missionOutcomePolicy: {
+      success: { mode: 'all', objectiveIds: ['clear-hostiles'] },
+    },
+    pulseTimes: [19],
+    kMax: 0,
+  });
+  assert.equal(app.dispatch({
+    type: BATTLE_COMMAND.LAUNCH_WEAPON, commandId: 'mission-outcome-shot',
+    attackerId: 'A-1', targetId: 'B-1',
+  }).status, 'accepted');
+  for (let step = 0; step < 8 && app.read().battle.ships.find((ship) => ship.id === 'B-1')?.status !== 'destroyed'; step += 1) {
+    app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: `mission-outcome-step-${step}` });
+  }
+  const view = app.readForTeam('A');
+  assert.equal(view.missionOutcome.state, 'success');
+  assert.deepEqual(view.missionOutcome.objectiveIds, ['clear-hostiles']);
+  assert.equal(JSON.stringify(view.missionOutcome).includes('B-1'), false);
+  app.close();
+});
+
+test('team Read Model keeps mission outcome unsupported when no policy is authored', () => {
+  const app = createApp();
+  const outcome = app.readForTeam('A').missionOutcome;
+  assert.equal(outcome.state, 'unsupported');
+  assert.equal(outcome.reason, 'policy-missing');
+  app.close();
+});
