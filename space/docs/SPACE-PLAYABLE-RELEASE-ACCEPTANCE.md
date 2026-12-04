@@ -2,6 +2,13 @@
 
 > 这是发布阻断清单，不是测试结果。每项只有附上实际测试/GUI 证据后才能标记 PASS。
 
+### 当前入口状态（不代表发布验收通过）
+
+- 正式 `index.html` 已切换为 BattleApplication 产品入口。
+- `legacy.html` 保留旧版 bundle 页面作为回退/对照；`battle-app.html` 保留 Application 原型验证。
+- CI Browser Smoke 分别验证正式入口、Legacy 回退和原型页。Smoke 通过不能替代干净 Windows checkout、真实 GUI、完整黄金流程或 V3 World/Tick/Inbox/恢复验收。
+- 以下 A–H 复选项仍按证据逐项验收，不因入口切换或单次 CI 通过自动勾选。
+
 ## A. 启动与产品入口
 - [ ] 从干净 checkout 执行 space/run.bat，默认打开 index.html。
 - [ ] npm start 与 run.bat 共用 run.mjs 启动逻辑。
