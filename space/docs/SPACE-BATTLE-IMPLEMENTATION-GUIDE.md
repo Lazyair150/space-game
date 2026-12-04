@@ -383,6 +383,8 @@ K 的扣减节点、请求接受边界必须服从既有 V3 契约；Space 不�
 
 不要在结算中暂停等待玩家输入；使用计划阶段预授权条件反应。
 
+当前首版已实现 provider-owned delayed reaction：通过显式 `interceptionProviders` 配置注册 Provider（providerId、shipId、active、radius、requiresLineOfSight、正整数 responseBTU、charges、capacityPerWindow、priority）；无配置时不会自动生成防御。弹体推进批次结束后，按 Provider 优先级和稳定 ID 收集进入包络的敌方弹体，并排程 `interception.resolve`。响应在 `currentBTU + responseBTU` 完成，只有严格早于 Impact deadline 才能拦截。完成时重新检查 Provider、宿主飞船、弹体存活、敌对关系、范围和 LOS；成功才移除弹体并扣除 charge。多 Provider 按优先级预留威胁，Provider 失败时不将其已预留威胁静默转交低优先级 Provider；每个 Provider 同时只允许一个待处理窗口。威胁排序为最早 Impact、总伤害降序、稳定 ProjectileId。成功/失败事实只向 Provider 所属阵营投影，隐藏敌方弹体身份。当前不收取隐式能量/弹药费用，也不暂停 UI 等待玩家选择。
+
 ### 6.4 技能释放
 
 技能释放由 Space 管理：
