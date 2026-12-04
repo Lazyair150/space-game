@@ -543,3 +543,8 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Each response must match its own World identity and checkpoint version before Inbox commit; each K budget is consumed once.
 - This is a contract-fake integration test, not evidence that the current V3 HTTP demo is a compatible production Host.
 
+### 2026-12-04 — Immutable ship-to-World binding
+
+- The Port pins a ship to its first valid World ID for the Battle session and rejects later remapping before transport.
+- This prevents accidental cross-World state substitution during a live Battle.
+
