@@ -272,3 +272,12 @@ Movement Grid 现提供 `hasLineOfSight(from, to)`，并在配置 TerrainBoard �
 - 测试覆盖移动力、追击、巡逻、守卫返回、最后已知位置搜索、维稳停机、无状态写入与深层冻结。
 
 边界：敌方攻击选择、技能/Telegraph、反应窗口、计划锁定，以及把 Planner 输出提交为 Runtime MoveShip 仍未实现。旧 `ai.js` 仍服务旧正式入口；此 Planner 尚未接管原版敌方 AI。
+
+
+### APP-03：敌方移动计划进入 Runtime
+
+- Runtime 新增 `planEnemyMoves({playerId, segmentBTU})`，读取统一单位集合和位置快照，调用纯 Enemy Planner 生成意图，再通过同一 `scheduleMove` 提交移动计划。
+- Application 新增 `PlanEnemyMoves` 命令；敌方位置只会在 Timeline 的 Movement 批次中提交，不由 Planner 直接写入。
+- 同刻目的格争抢继续由共同占用快照统一仲裁；敌方与玩家共用同一个 Movement Grid。
+- 集成测试从 Legacy Scenario DTO 创建 Application，发出敌方巡逻计划，推进 Timeline，再从 Read Model 验证敌方位置变化。
+- 当前只接入移动意图。攻击选择、Telegraph、技能、警戒触发/反应和完整敌方回合策略仍未迁移；旧 AI 也尚未从正式入口移除。
