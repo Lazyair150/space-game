@@ -497,3 +497,13 @@ Scenario 身份补充：Legacy Runtime Adapter 现在把 scenarioId、seed 与 p
 - Enemy Movement 计划与 Telegraph 攻击计划占用不同槽：移动后仍可锁定攻击；Telegraph 锁定后标记 enemy hasActed，避免同回合重复攻击。
 - 重复 PlanEnemyMoves 在仍有活动路线时返回 MOVEMENT_ALREADY_SCHEDULED；已使用移动槽的敌人不会再次规划。
 - 测试覆盖玩家稳定性行动力、通用单位兼容、敌方移动后 Telegraph、停机回合跳过。
+
+
+## 18. 敌方视野与隐藏 Telegraph 信息边界
+
+- Enemy attack eligibility 由敌方自身 vision + LOS 决定，不再错误地要求敌人同时处于玩家视野。
+- Telegraph 计划可在玩家尚未发现敌人的情况下存在；玩家 Read Model 不暴露该敌人的 Ship、Telegraph、位置或技能信息。
+- Runtime/Application 提供只返回布尔状态的 `hasLockedEnemyTelegraphs()`，使 UI 能启用统一结算而不读取隐藏计划。
+- Application 的 `LockEnemyTelegraphs` / `ResolveEnemyTelegraphs` 命令结果不再携带计划详情、敌人 ID、技能 ID 或事件 ID；Presentation 只收到锁定/排程确认。
+- 可见 Telegraph 只从 team Read Model 投影；状态栏只统计当前可见 Telegraph，不能泄漏隐藏计划数量。
+- Telegraph 以敌方计划移动终点作为锁定攻击原点；Impact 时若移动被占位仲裁阻止、未到达锁定原点，则取消攻击并释放其未消耗资源。
