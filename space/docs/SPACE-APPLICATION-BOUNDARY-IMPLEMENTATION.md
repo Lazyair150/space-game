@@ -442,3 +442,6 @@ Blink 因果阶段修正：Blink 位移不再在 Impact 后直接改写位置，
 - Intel 在 Runtime 构造后初始化，并在每个已提交批次后刷新；RoundStart 在资源回复后刷新并衰减 Ghost。
 - 测试覆盖未知地形隐藏、进入视野、离开视野、最后目击位置保持、回合衰减和 Canvas 遮罩/残影绘制。
 - 这是原版视野/残影的首个迁移切片；尚未恢复完整敌方意图遮蔽、多个友方/机甲观察规则差异、可见性对目标选择/技能预览/Telegraph UI 的所有旧约束。
+
+
+Scenario 身份补充：Legacy Runtime Adapter 现在把 scenarioId、seed 与 provenance 作为 `scenarioMetadata` 传入 Runtime；Read Model 可追溯场景来源，避免只保留地图/单位而丢失生成身份。
