@@ -85,3 +85,15 @@ test('objective facts are complete beyond the HUD log window and deduplicate des
   ]);
   assert.equal(JSON.stringify(facts).includes('B-1'), false);
 });
+
+
+test('objective facts are symmetric for the opposing team perspective', async () => {
+  const { projectObjectiveFacts } = await import('../src/battle/objectives.js');
+  const facts = projectObjectiveFacts([
+    { kind: 'ship.destroyed', ids: ['A-1', 'B-1', 'B-1'], btu: 9 },
+  ], [{ id: 'A-1', team: 'A' }, { id: 'B-1', team: 'B' }], 'B');
+  assert.deepEqual(facts, [
+    { kind: 'ship.destroyed', ids: ['B-1'], btu: 9 },
+    { kind: 'enemy.destroyed', count: 1, btu: 9 },
+  ]);
+});
