@@ -209,7 +209,9 @@ export function advanceProjectile(projectile, btu, { targetPosition = null } = {
       ? { x: dx / remaining * projectile.speedPerBTU, y: dy / remaining * projectile.speedPerBTU }
       : projectile.velocity;
     const stepLength = Math.hypot(velocity.x, velocity.y);
-    const position = remaining <= stepLength && targetPosition
+    const lastKnownPointIsAhead = projectile.guidanceState === 'lost'
+      && dx * velocity.x + dy * velocity.y > 0;
+    const position = remaining <= stepLength && (targetPosition || lastKnownPointIsAhead)
       ? { ...destination }
       : {
         x: projectile.position.x + velocity.x,
