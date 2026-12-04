@@ -17,6 +17,7 @@ import { computeIntents, clearIntents } from './intent.js';
 import { centerCameraOn, fitCamera } from './camera.js';
 import { updatePlayerVisibility, syncEnemyGhosts } from './vision.js';
 import { DEFAULT_LOADOUT } from './skills.js';
+import { bootApplication } from './main-application.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -184,4 +185,8 @@ window.__pt = {
   computeIntents
 };
 
-boot();
+if (new URLSearchParams(window.location.search).get('runtime') === '1') {
+  bootApplication();
+} else {
+  boot();
+}
