@@ -219,6 +219,14 @@ export class BattleSim {
       return;
     }
     const impactBTU = this.timeline.currentBTU + attacker.weapon.projectileBTU;
+    const visibleToTeams = [...new Set([
+      attacker.team,
+      ...(this.visibilityAt?.({ ship: attacker, position: { ...attacker.position } }) ?? []),
+    ])].sort();
+    const targetVisibleToTeams = [...new Set([
+      target.team,
+      ...(this.visibilityAt?.({ ship: target, position: { ...target.position } }) ?? []),
+    ])].sort();
     const projectile = createProjectile({
       id: this._nextId('projectile'),
       ownerId: attackerId,
@@ -229,16 +237,15 @@ export class BattleSim {
       impactBTU,
       originPosition: { ...attacker.position },
       targetPosition: { ...target.position },
+      visibleToTeams,
+      targetVisibleToTeams,
     });
     this.projectiles.set(projectile.id, projectile);
     this._log('projectile.launched', {
       projectileId: projectile.id,
       ownerId: attackerId,
       ownerPosition: { ...attacker.position },
-      visibleToTeams: this.visibilityAt?.({
-        ship: attacker,
-        position: { ...attacker.position },
-      }) ?? [],
+      visibleToTeams,
       targetId,
       impactBTU,
     });
