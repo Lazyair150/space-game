@@ -136,6 +136,55 @@ test('enemy Telegraph narration uses visibility captured when the Telegraph is l
   hiddenApp.close();
 });
 
+test('hostile movement narration reveals only the portions visible at movement time', () => {
+  const observeMove = ({ vision, fromX, toX }) => {
+    const app = createBattleApplication({
+      battleId: `enemy-move-${vision}-${fromX}-${toX}`,
+      ships: [
+        { id: 'A-1', team: 'A', hull: 30, position: { x: 0, y: 0 }, vision },
+        { id: 'B-1', team: 'B', hull: 30, position: { x: fromX, y: 0 }, vision: 0 },
+      ],
+      pulseTimes: [19],
+      kMax: 0,
+    });
+    assert.equal(app.dispatch({
+      commandId: 'enemy-visible-move',
+      type: BATTLE_COMMAND.MOVE_SHIP,
+      shipId: 'B-1',
+      destination: { x: toX, y: 0 },
+      segmentBTU: 1,
+    }).status, 'accepted');
+    app.dispatch({ commandId: 'lock-enemy-move-round', type: BATTLE_COMMAND.COMMIT_ROUND });
+    app.dispatch({ commandId: 'resolve-enemy-move', type: BATTLE_COMMAND.ADVANCE });
+    const log = app.readForTeam('A').combatLog;
+    app.close();
+    return log;
+  };
+
+  const entered = observeMove({ vision: 1, fromX: 2, toX: 1 });
+  const enteredFact = entered.find((entry) => entry.kind === 'enemy.entered.vision');
+  assert.ok(enteredFact);
+  assert.equal(enteredFact.enemyId, 'B-1');
+  assert.deepEqual(enteredFact.position, { x: 1, y: 0 });
+  assert.equal(Object.hasOwn(enteredFact, 'from'), false);
+
+  const lost = observeMove({ vision: 1, fromX: 1, toX: 2 });
+  const lostFact = lost.find((entry) => entry.kind === 'enemy.moved.lost');
+  assert.ok(lostFact);
+  assert.deepEqual(lostFact.lastVisiblePosition, { x: 1, y: 0 });
+  assert.equal(Object.hasOwn(lostFact, 'to'), false);
+
+  const tracked = observeMove({ vision: 5, fromX: 2, toX: 3 });
+  const trackedFact = tracked.find((entry) => entry.kind === 'enemy.moved.spotted');
+  assert.ok(trackedFact);
+  assert.deepEqual(trackedFact.from, { x: 2, y: 0 });
+  assert.deepEqual(trackedFact.to, { x: 3, y: 0 });
+
+  const hidden = observeMove({ vision: 1, fromX: 3, toX: 4 });
+  assert.equal(hidden.some((entry) => entry.kind.startsWith('enemy.')), false);
+  assert.equal(JSON.stringify(hidden).includes('B-1'), false);
+});
+
 test('team combat log reports incoming damage without disclosing a hidden attacker', () => {
   const app = createBattleApplication({
     battleId: 'combat-log-redaction',
