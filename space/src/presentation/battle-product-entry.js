@@ -190,7 +190,6 @@ function renderSkills(player) {
       if (selectedSkillId === skill.id && previewSkill) {
         const result = command('ReleasePlayerSkill', {
           playerId, skillId: skill.id, targetCell: previewTarget,
-          btu: currentView().battle.btu + 1,
         });
         if (result.status === 'accepted') status(`${skill.name} 已加入本轮计划；结束计划后统一结算。`);
         previewSkill = null;
