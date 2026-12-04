@@ -61,6 +61,46 @@ test('MeleeAttack deals adjacent laser-blade damage, stability loss and alarms n
   app.close();
 });
 
+test('melee may follow planned movement and resolves from the projected adjacent position', () => {
+  const scenarioDto = createLegacyScenarioDto({
+    map: Array.from({ length: 3 }, () => Array.from({ length: 6 }, () => ({ type: 'deck' }))),
+    player: {
+      id: 'player', kind: 'player', r: 1, c: 0, hp: 100, maxHp: 100,
+      stab: 3, maxStab: 3, energy: { charge: 2, heat: 0 }, mov: 4, vision: 5,
+      alive: true, mode: 'mecha', loadout: [],
+    },
+    enemies: [{
+      id: 'target', kind: 'drone', r: 1, c: 4, hp: 50, maxHp: 50,
+      stab: 3, maxStab: 3, energy: { charge: 1, heat: 0 }, mov: 2, vision: 4,
+      alive: true, skills: ['laser'],
+    }],
+  });
+  const app = createLegacyBattleApplication(scenarioDto, {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
+  });
+  assert.equal(app.dispatch({
+    type: 'MoveShip', commandId: 'mecha-move', shipId: 'player',
+    waypoints: [{ x: 0, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }, { x: 3, y: 1 }],
+    segmentBTU: 1,
+  }).status, 'accepted');
+
+  const attack = app.dispatch({
+    type: 'MeleeAttack', commandId: 'mecha-melee-after-move', playerId: 'player',
+  });
+  assert.equal(attack.status, 'accepted');
+  assert.equal(attack.data.targetId, 'target');
+  assert.equal(attack.data.btu, 3);
+  app.dispatch({ type: 'CommitRound', commandId: 'commit-mecha-move-melee' });
+  for (let i = 0; i < 4; i += 1) {
+    assert.equal(app.dispatch({ type: 'AdvanceBattle', commandId: `advance-mecha-melee-${i}` }).status, 'accepted');
+  }
+  const view = app.read();
+  assert.deepEqual(view.battle.ships.find((ship) => ship.id === 'player').position, { x: 3, y: 1 });
+  assert.equal(view.battle.ships.find((ship) => ship.id === 'target').hull, 20);
+  app.close();
+});
+
+
 test('GuardShip restores one stability and reduces incoming attack damage for this round', () => {
   const app = appFor({ stability: 2 });
   const result = app.dispatch({ type: 'GuardShip', commandId: 'guard', shipId: 'player' });
