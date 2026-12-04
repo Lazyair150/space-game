@@ -437,3 +437,11 @@ npm run start:debug
 - Regression tests cover visible hostile launch, visible attacker attribution at impact, and the hidden-attacker case.
 - Space CI run #617 passed the full Unit and content tests and Browser smoke at head `99bbe16f6240c2870b9a8fb41d8e1d32f08efb9e`. This is a browser smoke, not full manual GUI acceptance.
 
+## 2026-12-04 — Event-time visibility for hostile launches and impact attribution
+
+- Projectile launch facts now capture which opposing teams could see the launcher at launch time; only those teams receive hostile launch narration.
+- Damage facts capture source visibility at impact time. A team sees an attacker identity only when that attacker is visible at the moment damage is applied; otherwise incoming damage remains anonymous.
+- The team CombatLog projection allowlists visible source position/identity and omits projectile IDs, weapon IDs, raw source IDs, and internal visibility metadata for hidden attackers.
+- The formal HUD presents visible source positions rather than internal ship identifiers.
+- Regression coverage includes visible/hidden hostile launches and visible/hidden incoming damage attribution. GitHub Actions Run #617 (47359897404, head 99bbe16f6240c2870b9a8fb41d8e1d32f08efb9e) passed unit/content tests, generated-bundle verification, formal product browser smoke, legacy browser smoke, and BattleApplication prototype smoke.
+- Manual Windows GUI/L6 acceptance, active defense/interception, full weapon/projectile parity, and real V3 Ready/Inbox integration remain open.
