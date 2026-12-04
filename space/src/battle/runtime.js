@@ -581,7 +581,6 @@ export class BattleRuntime {
       movement: full.movement.filter((entry) => visibleIds.has(entry.actorId)),
       actions: undefined,
       resources: undefined,
-      pendingEvents: undefined,
       intel: { visibleEnemyIds: visibleEnemies.map((ship) => ship.id) },
     });
   }
