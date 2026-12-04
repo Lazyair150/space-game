@@ -40,6 +40,33 @@ test('canvas presentation renders terrain, ships, Telegraph cells and preview pa
   assert.ok(calls.filter(([name]) => name === 'fillRect').length >= 3);
 });
 
+test('Canvas renders a team-projected projectile trail and impact marker', () => {
+  const calls = [];
+  const ctx = new Proxy({}, {
+    set(target, key, value) { target[key] = value; return true; },
+    get(target, key) { return key in target ? target[key] : (...args) => calls.push([key, ...args]); },
+  });
+  renderBattleCanvas(ctx, {
+    battle: {
+      board: { width: 3, height: 1, cells: [[
+        { kind: 'deck', blocksLineOfSight: false },
+        { kind: 'deck', blocksLineOfSight: false },
+        { kind: 'deck', blocksLineOfSight: false },
+      ]] },
+      ships: [],
+      projectiles: [{
+        id: 'p1',
+        incoming: false,
+        originPosition: { x: 0, y: 0 },
+        position: { x: 1, y: 0 },
+      }],
+    },
+  }, { tileSize: 20 });
+  assert.ok(calls.some(([name]) => name === 'lineTo'));
+  assert.ok(calls.some(([name]) => name === 'arc'));
+  assert.ok(calls.some(([name]) => name === 'fill'));
+});
+
 test('canvas presentation rejects missing read model', () => {
   assert.throws(() => renderBattleCanvas({}, null), /Read Model/);
 });
