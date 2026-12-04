@@ -139,6 +139,43 @@ export function renderBattleCanvas(ctx, readModel, {
     ctx.stroke();
   }
 
+  const recentEvents = (readModel?.combatLog ?? []).filter((event) => (
+    Number.isInteger(battle.btu) && Number.isInteger(event.btu)
+      && battle.btu - event.btu >= 0 && battle.btu - event.btu <= 1
+  ));
+  const shipAt = (shipId) => battle.ships?.find((ship) => ship.id === shipId)?.position ?? null;
+  const markers = [];
+  for (const event of recentEvents) {
+    if (event.kind === 'projectile.blocked' && event.blockedAt) {
+      markers.push({ position: event.blockedAt, color: '#f59e0b', glyph: '×' });
+    } else if (event.kind === 'projectile.struck-ship' && event.position) {
+      markers.push({ position: event.position, color: '#ef4444', glyph: '×' });
+    } else if (event.kind === 'projectile.intercepted') {
+      const position = shipAt(event.shipId);
+      if (position) markers.push({ position, color: '#22c55e', glyph: '✓' });
+    } else if (['projectile.missed', 'projectile.lock-lost', 'interception.unavailable'].includes(event.kind)) {
+      const position = shipAt(event.shipId);
+      if (position) markers.push({ position, color: '#f59e0b', glyph: '!' });
+    } else if (event.kind === 'damage.received') {
+      const position = shipAt(event.targetId);
+      if (position) markers.push({ position, color: '#fb7185', glyph: '!' });
+    }
+  }
+  for (const marker of markers) {
+    const x = (marker.position.x + 0.5) * tileSize;
+    const y = (marker.position.y + 0.5) * tileSize;
+    ctx.beginPath();
+    ctx.strokeStyle = marker.color;
+    ctx.lineWidth = Math.max(2, tileSize * 0.07);
+    ctx.arc(x, y, tileSize * 0.43, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = marker.color;
+    ctx.font = `bold ${Math.max(10, tileSize * 0.26)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(marker.glyph, x + tileSize * 0.3, y - tileSize * 0.3);
+  }
+
   if (previewPath.length > 1) {
     ctx.beginPath();
     ctx.strokeStyle = '#facc15';
