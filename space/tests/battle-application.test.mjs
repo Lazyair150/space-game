@@ -615,6 +615,10 @@ test('team Read Model evaluates mission success from projected objective facts',
     missionOutcomePolicy: {
       success: { mode: 'all', objectiveIds: ['clear-hostiles'] },
     },
+    missionRewards: [
+      { id: 'credit-cache', kind: 'currency', targetId: 'credits', quantity: 120 },
+      { id: 'unlock-arc', kind: 'unlock', targetId: 'skill:arc' },
+    ],
     pulseTimes: [19],
     kMax: 0,
   });
@@ -629,6 +633,10 @@ test('team Read Model evaluates mission success from projected objective facts',
   assert.equal(view.missionOutcome.state, 'success');
   assert.equal(Object.hasOwn(view.battle, 'missionOutcomePolicy'), false, 'raw policy must not be copied into team Read Model');
   assert.deepEqual(view.missionOutcome.objectiveIds, ['clear-hostiles']);
+  assert.equal(view.missionRewards.state, 'ready');
+  assert.deepEqual(view.missionRewards.claims.map((claim) => claim.claimId), [
+    `${app.sessionId}:credit-cache`, `${app.sessionId}:unlock-arc`,
+  ]);
   assert.equal(JSON.stringify(view.missionOutcome).includes('B-1'), false);
   app.close();
 });
@@ -655,6 +663,7 @@ test('team Read Model evaluates player-loss failure from friendly destruction fa
       success: { mode: 'all', objectiveIds: ['protect-player'] },
       failure: { objectiveIds: ['protect-player'] },
     },
+    missionRewards: [{ id: 'failure-cache', kind: 'currency', targetId: 'credits', quantity: 999 }],
     pulseTimes: [19],
     kMax: 0,
   });
@@ -669,6 +678,8 @@ test('team Read Model evaluates player-loss failure from friendly destruction fa
   assert.equal(view.objectives[0].state, 'completed');
   assert.equal(view.missionOutcome.state, 'failure', 'failure wins even if the same objective is also in the success rule');
   assert.deepEqual(view.missionOutcome.objectiveIds, ['protect-player']);
+  assert.equal(view.missionRewards.state, 'none');
+  assert.equal(view.missionRewards.reason, 'mission-failed');
   assert.equal(JSON.stringify(view.missionOutcome).includes('A-1'), false);
   app.close();
 });
