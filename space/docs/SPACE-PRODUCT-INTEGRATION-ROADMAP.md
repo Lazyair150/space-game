@@ -641,3 +641,8 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - The proposed model uses provider-owned interception windows, explicit positive responseBTU cost, no cost without an eligible threat, same-window deterministic multi-threat arbitration, fail-closed provider behavior, and non-recursive reaction chains.
 - No interception code is claimed yet; this ADR defines the next implementation slice without changing `v3/`.
 
+### 2026-12-04 — GuardShip lifecycle verification
+
+- Runtime tests now cover action-slot consumption, Impact mitigation, and automatic expiry at RoundStart.
+- Space CI Run #848 passed the complete unit/content suite, generated browser bundle verification, and Browser smoke.
+
