@@ -701,3 +701,11 @@ npm run start:debug
 
 - Reward projector, stable mission identity, scenario DTO and Application/HUD integration passed Space CI Run #47379700020 on commit `2f7be59b`.
 - The later adapter identity-propagation test initially failed because its fixture did not pass `missionId` into the DTO. The fixture was corrected in commit `08922ca6`; workflow Run #47379822030 was still in progress at the latest check. Treat that additional adapter test as pending until its run completes.
+
+
+### Mission Reward owner-team verification
+
+- Added explicit `missionOwnerTeam` (default A) to Runtime and Legacy Scenario DTO/adapter. Mission Outcome and Reward claims are evaluated only for that team; the opposing team receives `not-mission-owner` with an empty claim list.
+- Added a Team B owner integration case proving the opposing Team A cannot receive Team B mission claims.
+- Space CI Run #47380139384 passed on commit `141440784cbc4faa4e18b57424f8f3ea79f8cebd`, including the reward manifest suite, owner-team projection, adapter transport, and non-default owner regression.
+- Reward claims remain a deterministic preview only. No inventory grant, profile mutation, persistent claim ledger, or V3 call exists in this slice.
