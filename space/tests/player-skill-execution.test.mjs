@@ -90,7 +90,7 @@ test('pending player skill reserves the round action and commits its resource co
 
   const sameSlot = app.dispatch(command('reserve-arc-same-slot', 1));
   assert.equal(sameSlot.status, 'rejected');
-  assert.equal(sameSlot.code, 'ROUND_ACTION_SPENT');
+  assert.equal(sameSlot.code, 'SKILL_SLOT_RESERVED');
   const laterSlot = app.dispatch(command('reserve-arc-later-slot', 2));
   assert.equal(laterSlot.status, 'rejected');
   assert.equal(laterSlot.code, 'ROUND_ACTION_SPENT');
