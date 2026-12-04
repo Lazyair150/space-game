@@ -192,23 +192,24 @@ try {
   report.steps.objectiveStart = await evaluate(cdp, `document.getElementById('objective-text').textContent`);
   if (!/0\s*\/\s*3/.test(report.steps.objectiveStart)) throw new Error('顶部任务条没有显示 0 / 3');
   report.steps.tileScan = await evaluate(cdp, `(() => {
-    const map = window.__pt.state.map, cam = window.__pt.camera;
+    const map = window.__pt.state.map;
+    const player = window.__pt.state.player;
     const canvas = document.getElementById('game');
     const rect = canvas.getBoundingClientRect();
     let cell = null;
     map.forEach((row, r) => row.forEach((tile, c) => {
-      if (cell || tile.type !== 'coolant') return;
-      const x = (c * 48 + 24 - cam.x) * cam.zoom;
-      const y = (r * 48 + 24 - cam.y) * cam.zoom;
-      if (x >= 0 && x <= rect.width && y >= 0 && y <= rect.height) cell = { x, y };
+      if (!cell && tile.type === 'coolant') cell = { r, c };
     }));
     if (!cell) return null;
+    window.__pt.centerCameraOn(cell.r, cell.c);
     canvas.dispatchEvent(new PointerEvent('pointermove', {
-      clientX: rect.left + cell.x,
-      clientY: rect.top + cell.y,
+      clientX: rect.left + rect.width / 2,
+      clientY: rect.top + rect.height / 2,
       bubbles: true
     }));
-    return document.getElementById('tile-scan').textContent;
+    const note = document.getElementById('tile-scan').textContent;
+    window.__pt.centerCameraOn(player.r, player.c);
+    return note;
   })()`);
   if (!/冷却液/.test(report.steps.tileScan || '')) throw new Error('地砖扫描没有显示冷却液说明');
   await shot(cdp, '03-board.png');
