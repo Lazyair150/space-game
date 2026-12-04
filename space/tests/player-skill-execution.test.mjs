@@ -55,6 +55,61 @@ test('ReleasePlayerSkill commits legacy skill effects and resource cost through 
   app.close();
 });
 
+test('player skill plans and resolves after a multi-segment movement plan', () => {
+  const scenario = createLegacyScenarioDto({
+    map: [Array.from({ length: 8 }, () => ({ type: 'deck' }))],
+    player: {
+      id: 'player', kind: 'player', r: 0, c: 0, hp: 100, maxHp: 100,
+      stab: 3, maxStab: 3, energy: { charge: 2, heat: 0 }, mov: 4, vision: 8,
+      alive: true, mode: 'ship', loadout: [{ id: 'arc' }],
+    },
+    enemies: [{
+      id: 'enemy', kind: 'drone', r: 0, c: 7, hp: 50, maxHp: 50,
+      stab: 3, maxStab: 3, energy: { charge: 1, heat: 0 }, mov: 2, vision: 5,
+      alive: true, skills: ['laser'],
+    }],
+  });
+  const app = createLegacyBattleApplication(scenario, {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
+  });
+  assert.equal(app.previewPlayerSkill({
+    playerId: 'player', skillId: 'arc', targetCell: { x: 7, y: 0 },
+  }).status, 'unavailable');
+
+  assert.equal(app.dispatch({
+    type: 'MoveShip', commandId: 'plan-three-cell-move', shipId: 'player',
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }],
+    segmentBTU: 1,
+  }).status, 'accepted');
+  assert.equal(app.previewPlayerSkill({
+    playerId: 'player', skillId: 'arc', targetCell: { x: 7, y: 0 },
+  }).status, 'available');
+
+  const tooEarly = app.dispatch({
+    type: 'ReleasePlayerSkill', commandId: 'skill-before-move-completes',
+    playerId: 'player', skillId: 'arc', targetCell: { x: 7, y: 0 }, btu: 1,
+  });
+  assert.equal(tooEarly.status, 'rejected');
+  assert.equal(tooEarly.code, 'ACTION_BEFORE_MOVEMENT');
+
+  const scheduled = app.dispatch({
+    type: 'ReleasePlayerSkill', commandId: 'skill-after-move',
+    playerId: 'player', skillId: 'arc', targetCell: { x: 7, y: 0 },
+  });
+  assert.equal(scheduled.status, 'accepted');
+  assert.equal(scheduled.data.scheduledBTU, 3);
+  app.dispatch({ type: 'CommitRound', commandId: 'commit-move-and-skill' });
+  for (let i = 0; i < 4; i += 1) {
+    assert.equal(app.dispatch({ type: 'AdvanceBattle', commandId: `advance-move-skill-${i}` }).status, 'accepted');
+  }
+  const view = app.read();
+  assert.deepEqual(view.battle.ships.find((ship) => ship.id === 'player').position, { x: 3, y: 0 });
+  assert.equal(view.battle.ships.find((ship) => ship.id === 'enemy').hull, 26);
+  assert.equal(view.battle.ships.find((ship) => ship.id === 'player').resources.charge, 1);
+  app.close();
+});
+
+
 test('ReleasePlayerSkill rejects unavailable skills without scheduling or spending resources', () => {
   const app = createLegacyBattleApplication(createScenario({ charge: 0 }), {
     roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
