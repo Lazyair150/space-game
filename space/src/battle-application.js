@@ -185,6 +185,14 @@ export class BattleApplication {
     }
   }
 
+  hasPendingPlayerSkills() {
+    return this.#runtime.hasPendingPlayerSkills();
+  }
+
+  hasPendingTelegraphs() {
+    return this.#runtime.hasPendingTelegraphs();
+  }
+
   hasPendingMovement() {
     return !this.#closed && this.#runtime.hasPendingMovement();
   }
