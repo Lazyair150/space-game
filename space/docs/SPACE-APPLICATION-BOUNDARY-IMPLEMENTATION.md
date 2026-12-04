@@ -422,3 +422,11 @@ Blink 因果阶段修正：Blink 位移不再在 Impact 后直接改写位置，
 - Runtime 从权威 Ship Lifecycle 推导 total/destroyed/remaining/status，不复制维护第二份敌方存活计数。
 - Application Prototype 从 Read Model 展示目标进度；目标 UI 不读取 BattleSim 或旧 state。
 - 当前只迁移“清除敌方”目标；关卡目标链、撤离点、回合限制、奖励结算和任务脚本仍待迁移。
+
+
+### Terminal Resolution Barrier 与已接受攻击
+
+- 终局判定后不再推进普通 Pulse、移动或新行动事件；Timeline 会清理这些非终局工作。
+- 已接受且已发射的 projectile.impact、已锁定 enemy.telegraph.impact、已提交 legacy.player-skill.release 仍会完成因果闭包。
+- 因而发射者在发射后被摧毁，不会撤销已发射弹体；已提交攻击不会被终局屏障错误吞掉。
+- 回归测试覆盖发射者先被摧毁、其弹体仍在终局屏障后命中目标。
