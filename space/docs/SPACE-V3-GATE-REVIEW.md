@@ -1634,3 +1634,50 @@ Capability Availability 不代表每个行动都能取得同一个 Provision。�
 每项应在正式实施前形成有依据的首版决策，或明确标注首版不支持。
 
 **边界再次确认：本轮及未来实施指导只涉及 Space。不得修改 V3 的代码、规则、接口、数据模型、World/Order/Tick 语义或文档。**
+
+
+## 32. 2026-12-04 — V3 HTTP contract audit (read-only; Gate E status: BLOCKED)
+
+This section records the public API as it exists in the repository. The `v3/` tree is reference-only for this Space branch and was not modified.
+
+### Observed HTTP surface
+
+| Endpoint | Current behavior | Gate E limitation |
+|---|---|---|
+| `GET /api/state` | Returns the current singleton session state | No RequestId lookup or historical request result |
+| `POST /api/orders` | Creates an order from the request body | No idempotency key or duplicate-request ledger |
+| `POST /api/select/{index}` | Selects by mutable list index and returns a boolean + state delta | No stable OrderId/RequestId association |
+| `POST /api/tick` | Calls `GameSession.Tick()` once and returns a state delta | Repeated POST can advance another Tick; no replay protection |
+| `GET /api/history` | Returns order execution history | Not a command/request ledger and cannot reconcile an uncertain Tick |
+
+### Verified implementation facts
+
+- `Program.cs` endpoint handlers do not bind a RequestId from the body or headers. Space currently sends `X-Request-Id`, but the V3 endpoints do not consume it.
+- `GameSession` is registered as a singleton. Its active World, scheduler, execution map, sequence and recent frames are in-memory session fields.
+- `GameSession.Tick()` synchronously invokes `_scheduler.Tick()`, advances the monitor and builds a state delta. It does not check a request identity before advancing.
+- `GameSession.Reset()` rebuilds the World and clears execution/scheduler state. Preset persistence is not active-session/request-ledger persistence.
+- `WorldCommitInfo` / `WorldResourceSnapshot` are internal post-commit observation types. Their own contract explicitly says they are not an event stream; WorldVersion is not a global event sequence and cannot identify a particular HTTP request.
+- Current state exposes order/execution status, so polling can observe a current Ready/Delivered-like state. It cannot prove which RequestId caused the transition, nor recover a lost Tick response by request identity.
+- The Space HTTP transport's `reconcile()` intentionally returns no fabricated result. With the current V3 API, an uncertain request remains Unknown.
+
+### Space-side safety correction
+
+- `V3Adapter.submit(BATTLE_TICK)` now refuses to create another Tick RequestId while an earlier Tick is Pending, Unknown, Accepted, or Completed-but-not-InboxCommitted.
+- Replaying the same RequestId returns its existing record and does not call transport again.
+- A subsequent Tick is allowed only after the prior result has been ingested and committed to Space Inbox.
+- This is fail-closed protection inside one Adapter instance. It is not durable across page reload/process restart because the request journal is still in-memory. It must not be described as exactly-once or crash-safe.
+
+### Required contract before production integration
+
+1. V3 must accept a stable RequestId and payload hash for every mutating operation; same ID + same payload returns the original receipt, while same ID + different payload is rejected.
+2. Provide `GET /api/requests/{requestId}` (or equivalent) to recover Pending/Accepted/Rejected/Completed state and the original result after timeout/restart.
+3. A Tick receipt must bind `RequestId`, `WorldId`, `PulseId`, logical BTU, and committed WorldVersion/ResultId.
+4. Provide durable result retrieval or an outbox/stream for order Ready and other completion facts; Inbox ingestion must deduplicate by stable ResultId.
+5. Define durable active-session identity and restore semantics. A process restart must not silently rebuild a different World while Space believes it is continuing the previous battle.
+6. Space must persist its outbox/inbox journal before allowing a production battle to advance across the V3 barrier.
+
+### Gate decision
+
+<badge color="danger">BLOCKED — real V3 Tick integration</badge>
+
+The current adapter is a contract prototype and unit-tested state machine. The optional `V3_BASE_URL` integration test is not part of default `npm test`/CI and was not run against a live V3 service in this work. No fake Ready event, local substitute World ledger, or blind retry is permitted. The next V3 work requires an explicit API-contract decision and owner approval; this Space branch must continue to leave `v3/` unchanged.
