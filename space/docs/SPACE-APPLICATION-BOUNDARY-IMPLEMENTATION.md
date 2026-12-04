@@ -205,3 +205,6 @@ GitHub Actions：
 - 自动化测试从 DTO 构造真实 Runtime，提交 `MoveShip` 命令，再通过 `AdvanceBattle` 推进移动事件，并只从 `read()` Read Model 断言位置。
 - 此测试不通过直接写 Runtime/Ship 状态完成；应用边界负责命令准入和状态投影。
 - 当前切片只覆盖基础移动命令。正式 Canvas 尚未接入；旧 `main.js`/AI 仍运行旧 state，尚未切换正式入口。
+
+
+架构依赖修正：`createLegacyRuntimeOptions` 只属于 Battle Domain/Runtime 适配层；`createLegacyBattleApplication` 组合工厂位于 `battle-application.js` 的 Application 层。禁止 Core/Domain 反向依赖 Application。此调整由架构检查门禁捕获并修正。
