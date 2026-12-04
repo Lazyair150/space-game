@@ -854,7 +854,7 @@ test('team Read Model exposes in-flight projectiles without leaking hidden launc
       { id: 'B-1', team: 'B', hull: 30, shield: 0, position: { x: 3, y: 0 }, vision: 0 },
     ],
     roundLength: 20,
-    pulseTimes: [],
+    pulseTimes: [19],
     kMax: 0,
     visibilityAt: () => [],
   });
