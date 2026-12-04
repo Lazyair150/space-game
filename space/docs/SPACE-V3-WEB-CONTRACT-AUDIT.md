@@ -60,3 +60,18 @@
 - 进程重启后的请求对账证据。
 
 本审计是对当前源码的事实描述，不是要求修改 V3 的设计提案。
+
+
+## Space Pulse Port 的强制 Host 能力门禁
+
+Space 侧新增 `createV3WorldPulsePort`，但它不会把当前 Web Demo 当成正式 Host。创建端口前，V3Adapter 的 transport 必须显式声明并通过以下能力：
+
+- `multiWorld)：按独立 WorldId 操作，不依赖全局单例 Session。
+- `durableRequestIdempotency)：RequestId 幂等记录在 Host 进程重启后仍有效。
+- `requestReconciliation)：Unknown 可按原 RequestId 查询最终状态。
+- `persistentInbox)：Accepted 结果可持久化提交/消费，不依赖 Space 进程内存。
+- `worldCheckpoint)：World 状态可检查点化并在恢复前完成请求对账。
+
+当前 `createV3HttpTransport` 明确将这些能力标记为 false，因此 `createV3WorldPulsePort` 会拒绝使用它。Integration Smoke 仍可验证 Web Demo 的单例 API，但不代表其满足正式 Space 战斗 Host 契约。
+
+这项门禁是故意的：不允许把 HTTP 200、单例 Tick 或进程内 Map 伪装成多 World、持久幂等和可靠恢复。
