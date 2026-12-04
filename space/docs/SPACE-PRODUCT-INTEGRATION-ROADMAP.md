@@ -628,3 +628,10 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - BattleRuntime supplies the collision predicate from the current Grid, not a launch-time terrain snapshot. A wall/crate introduced while a projectile is in flight therefore blocks it at the next BTU advance.
 - Added BattleSim tests for a projectile crossing a static blocker and for a dynamic blocker introduced between BTU advances. Tests were authored but not executed in this work session; no CI was started or awaited.
 - Remaining: moving-unit interception/collision, guided/retargeting behavior, impact/miss effects, ammunition/recovery, and active defense/interception.
+
+### 2026-12-04 — Supercover projectile collision verified
+
+- Projectile collision checks the full supercover cell set for each BTU movement segment, including both side cells at diagonal corner crossings.
+- A blocked projectile is removed immediately and produces a team-safe blocked-shot narration with the blocked cell but no opposing target identity.
+- Space CI Run #837 passed unit/content tests, bundle verification, and Browser smoke. Manual GUI and visual polish remain open.
+
