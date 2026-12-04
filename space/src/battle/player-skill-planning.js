@@ -19,6 +19,7 @@ const freeze = (value) => {
 
 export function planLegacyPlayerSkill({ player, skillId, targetCell = null, enemies = [], grid } = {}) {
   if (!player || !grid || !Array.isArray(enemies)) throw new TypeError('Player skill planner requires player, enemies and grid.');
+  if (player.mode === 'mecha') return null;
   const skill = LEGACY_PLAYER_SKILLS.find((entry) => entry.id === skillId);
   if (!skill || !(player.skillIds ?? []).includes(skillId)) return null;
   if ((player.resources?.[skill.element] ?? 0) < skill.cost) return null;
