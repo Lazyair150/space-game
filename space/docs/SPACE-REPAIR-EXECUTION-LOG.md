@@ -463,3 +463,10 @@ npm run start:debug
 - Added regression coverage for concurrent independent World progression, same-World blocking, and release after Inbox commit.
 - The existing singleton demo host remains explicitly incompatible; no files under `v3/` were changed.
 
+## 2026-12-04 — Single-flight Unknown Tick reconciliation
+
+- V3 World Pulse Port now coalesces concurrent `resolve(request)` calls for the same RequestId into one in-flight operation. This prevents duplicate reconciliation, duplicate ResultId ingestion, and competing Inbox commits.
+- BattleRuntime applies the same single-flight rule at its public `resolveUnknownTick(requestId)` boundary. Concurrent callers share one result and cannot race to consume the port's resolved decision twice.
+- Regression tests exercise both the Port and Runtime boundaries with concurrent calls and assert one transport submission / one Inbox commit.
+- This does not change the Unknown policy: no new Tick is admitted for that World until the original request is reconciled and its result is committed.
+
