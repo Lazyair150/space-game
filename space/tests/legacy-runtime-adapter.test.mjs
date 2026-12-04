@@ -156,7 +156,7 @@ test('Application locks enemy Telegraph target/coverage as a stable fact before 
 });
 
 
-test('enemy Telegraphs are not exposed when the enemy is outside player vision', () => {
+test('enemy AI uses its own vision while hidden Telegraphs stay out of the player read model', () => {
   const scenarioDto = createLegacyScenarioDto({
     map: [[{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }],
       [{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }]],
@@ -178,8 +178,14 @@ test('enemy Telegraphs are not exposed when the enemy is outside player vision',
     type: 'LockEnemyTelegraphs', commandId: 'hidden-telegraph', playerId: 'player',
   });
   assert.equal(result.status, 'accepted');
-  assert.equal(result.data.telegraphs.length, 0);
-  assert.equal(app.read().battle.ships.find((ship) => ship.id === 'enemy').tacticalState.telegraph, null);
+  assert.equal(result.data.telegraphs.length, 1);
+  assert.equal(app.hasLockedEnemyTelegraphs(), true);
+  assert.equal(app.read().battle.ships.find((ship) => ship.id === 'enemy').tacticalState.telegraph.skillId, 'laser');
+
+  const playerView = app.readForTeam('A').battle;
+  assert.equal(playerView.ships.some((ship) => ship.id === 'enemy'), false);
+  assert.equal(playerView.intel.visibleEnemyIds.includes('enemy'), false);
+  assert.equal(JSON.stringify(playerView).includes('enemy.telegraph'), false);
   app.close();
 });
 
