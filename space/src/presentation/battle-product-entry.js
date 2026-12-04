@@ -429,7 +429,7 @@ function render() {
       : v3.pendingRequestIds.length > 0
         ? `V3 Inbox 待提交 ${v3.pendingRequestIds.length}`
         : `V3 World 已连接 · Inbox ${v3.inbox.length}`;
-  const objective = battle.objectives?.[0];
+  const objective = view.objectives?.[0];
   nodes.objective.textContent = objective
     ? `${objective.title} · ${objective.progress}/${objective.requiredCount}`
     : MISSION.title;
