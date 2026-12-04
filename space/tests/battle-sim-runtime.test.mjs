@@ -471,6 +471,30 @@ test('homing projectile loses lock outside guidance range and continues on its l
   assert.equal(projectile.guidanceState, 'lost');
 });
 
+test('homing projectile misses at its fixed Impact deadline when it cannot catch a moving target', () => {
+  const battle = new BattleSim({
+    battleId: 'homing-projectile-shortfall',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'homing', damage: 10, shieldDamage: 0, range: 10,
+          projectileBTU: 3, guidanceMode: 'homing', guidanceRange: 10 }) },
+      { id: 'B', team: 'B', position: { x: 6, y: 0 }, hull: 30, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
+  battle.step();
+  battle.getShip('B').position = { x: 6, y: 1 };
+  battle.step();
+  battle.getShip('B').position = { x: 6, y: 2 };
+  battle.step();
+  battle.step();
+  assert.equal(battle.projectiles.size, 0);
+  assert.equal(battle.getShip('B').hull, 30);
+  assert.equal(battle.trace.some((event) => event.kind === 'projectile.missed'
+    && event.reason === 'projectile-shortfall'), true);
+});
+
 test('homing projectile loses lock when line of sight is broken and does not reacquire', () => {
   let visible = true;
   const battle = new BattleSim({
