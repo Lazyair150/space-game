@@ -140,6 +140,9 @@
 | T-042 | 制导弹 LOS 失锁 | 飞行途中目标与弹体之间 LOS 被遮断 | 记录 line-of-sight-lost，之后不自动重获锁定，弹体继续按最后方向飞行 |
 | T-043 | 制导目标被摧毁 | 目标在弹体飞行期间被摧毁 | 记录 target-destroyed，弹体独立继续飞行，不对已摧毁目标结算 |
 | T-044 | 制导弹未抵达截止位置 | 目标移动导致弹体在固定 Impact BTU 时仍未抵达目标位置 | 记录 projectile-shortfall 并脱靶，不延长飞行时间 |
+| T-045 | 命中位置的事件时可见性 | 分别让目标在 Impact 时处于可见/不可见状态 | Team Read Model 仅在 Impact 时可见时提供目标位置；始终不提供敌方目标 ID |
+| T-046 | 战斗画布结果标记 | 覆盖命中、阻挡、拦截、脱靶、失锁、受击和不可用反应 | 画布只消费 team-safe CombatLog；标记仅保留当前及前一 BTU，过期事件不再绘制 |
+| T-047 | 任务归属与奖励隔离 | 分别设置 missionOwnerTeam=A/B，读取双方 Read Model | 只有任务归属队伍得到 Mission Outcome 与奖励 claims；对方为 not-mission-owner 且 claims 为空 |
 
 ## 4. 故障注入矩阵
 
@@ -289,6 +292,7 @@ Current objective conditions support only `eliminate-faction` (including player-
 - MO-016: Team Read Model derives outcomes from its team-safe objective projection and does not expose hostile unit identifiers.
 - MO-017: Mission outcome is distinct from BattleRuntime's combat winner/result; no implicit coupling is permitted.
 - MO-018: No reward grant, mission transition, persistence write, or V3 command is performed by the outcome evaluator.
+- MO-019: Mission Outcome is evaluated only for the authored `missionOwnerTeam`; non-owner teams receive explicit `not-mission-owner` and cannot receive reward claims.
 
 Policy contract:
 `{ success: { mode: 'all' | 'any', objectiveIds: string[] }, failure?: { objectiveIds: string[] } }`.
@@ -308,3 +312,5 @@ Failure uses any-match semantics and wins ties against success. Current objectiv
 - MR-009: Claim manifests and nested claims are immutable.
 - MR-010: Preparing claims does not grant inventory, persist claims, transition missions, or call V3.
 - MR-011: Formal victory UI labels claims as pending settlement, never as granted inventory.
+- MR-012: Claim identity uses the authored stable mission ID, not the battle-session ID or scenario-variant ID.
+- MR-013: Only `missionOwnerTeam` receives the projected claim manifest; opposing team Read Models contain no claims.
