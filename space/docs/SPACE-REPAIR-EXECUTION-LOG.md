@@ -29,7 +29,7 @@
 - `space/package.json` 的 `start`、`dev` 共用启动器，新增 `start:debug`。
 - 新增 `space/tests/server.test.mjs`：验证健康端点、根路径正式入口和调试入口。
 - `npm test` 纳入服务器入口测试和 BattleApplication 命令边界测试。首次 CI 运行确实捕获到健康端点实现缺失（测试失败），已修复 `server.mjs` 路由插入；后续 CI 的 `npm test`、架构/内容/build 检查及两条浏览器 Smoke 均通过。
-- 新增 `space/src/battle-application.js`：建立首个 Application 命令边界，当前支持移动排程、武器发射排程、单批次推进和只读快照；这只是集成基础，不代表原版 UI 已接入。
+- 新增 `space/src/battle-application.js`：建立 Application 命令边界，支持移动/武器排程/推进、CommandId 幂等、Revision、订阅、重入保护和深层不可变 Read Model；Runtime 新增受控武器排程 API。测试覆盖后 GitHub CI 通过。详细实施记录见 `SPACE-APPLICATION-BOUNDARY-IMPLEMENTATION.md`；这仍不代表原版 UI 已接入。
 
 启动用法：
 
