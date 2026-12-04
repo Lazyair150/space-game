@@ -92,16 +92,20 @@ test('Canvas renders recent team-safe projectile outcomes and ignores stale even
       { kind: 'projectile.blocked', blockedAt: { x: 1, y: 0 }, btu: 8 },
       { kind: 'projectile.struck-ship', position: { x: 2, y: 0 }, btu: 7 },
       { kind: 'damage.received', targetId: 'A-1', btu: 8 },
+      { kind: 'projectile.missed', shipId: 'A-1', btu: 8 },
+      { kind: 'projectile.lock-lost', shipId: 'A-1', btu: 8 },
+      { kind: 'interception.unavailable', shipId: 'A-1', btu: 8 },
       { kind: 'projectile.lock-lost', shipId: 'A-1', btu: 6 },
     ],
   }, { tileSize: 20 });
   const glyphs = calls.filter(([name]) => name === 'fillText').map(([, value]) => value);
   assert.ok(glyphs.includes('✓'), 'successful interception gets a positive marker');
   assert.equal(glyphs.filter((value) => value === '×').length, 2, 'blocked and struck projectiles get impact markers');
-  assert.ok(glyphs.includes('!'), 'friendly damage receives a warning marker');
+  assert.equal(glyphs.filter((value) => value === '!').length, 4,
+    'damage, miss, lock loss and unavailable interception receive warning markers');
   assert.equal(glyphs.includes('A-1') && glyphs.includes('B-1'), true);
-  assert.equal(calls.filter(([name]) => name === 'arc').length, 6,
-    'two ship markers plus four recent event rings are drawn; stale lock loss is omitted');
+  assert.equal(calls.filter(([name]) => name === 'arc').length, 9,
+    'two ship markers plus seven recent event rings are drawn; stale lock loss is omitted');
 });
 
 test('canvas presentation rejects missing read model', () => {
