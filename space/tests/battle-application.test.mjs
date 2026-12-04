@@ -101,6 +101,25 @@ test('enemy Telegraph narration uses visibility captured when the Telegraph is l
   assert.equal(JSON.stringify(visibleLog).includes('visibleToTeams'), false);
   visibleApp.close();
 
+  const reverseApp = createBattleApplication({
+    battleId: 'telegraph-visibility-reverse',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, position: { x: 0, y: 0 }, vision: 5,
+        skillIds: ['laser'], resources: { charge: 1 } },
+      { id: 'B-1', team: 'B', hull: 30, position: { x: 2, y: 0 }, vision: 5 },
+    ],
+    pulseTimes: [19],
+    kMax: 0,
+  });
+  assert.equal(reverseApp.dispatch({
+    commandId: 'reverse-telegraph-lock', type: BATTLE_COMMAND.LOCK_ENEMY_TELEGRAPHS, playerId: 'B-1',
+  }).status, 'accepted');
+  assert.equal(reverseApp.readForTeam('B').combatLog.some((entry) =>
+    entry.kind === 'enemy.telegraph.spotted' && entry.enemyId === 'A-1'), true);
+  assert.equal(reverseApp.readForTeam('A').combatLog.some((entry) =>
+    entry.kind === 'enemy.telegraph.spotted'), false);
+  reverseApp.close();
+
   const hiddenApp = makeIntelApp(1);
   assert.equal(hiddenApp.dispatch({
     commandId: 'hidden-telegraph-lock', type: BATTLE_COMMAND.LOCK_ENEMY_TELEGRAPHS, playerId: 'A-1',
