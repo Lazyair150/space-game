@@ -171,3 +171,12 @@ npm run start:debug
 - 战斗效果模型支持稳定值损失，归零时设置 stunned 战术状态。
 - 集成测试覆盖激光命中、玩家移动打空、迷雾可见性门槛、资源扣除；Combat 测试覆盖同批维稳损失。
 - 仍未迁移正式 HUD、完整敌方回合、范围技能多目标和玩家技能全套结算。
+
+
+## 2.10 Application/Runtime 浏览器验证页
+
+- 新增 `battle-app.html` 与 `battle-app-entry.js`，以原版随机 Scenario 构造 Application Session。
+- Canvas 消费 Read Model；验证玩家移动预览/提交、敌方移动规划、Telegraph 锁定与结算的交互入口。
+- 新增 `run.bat --app` / `npm run start:app`，不改变默认正式入口。
+- 新增 `battle-app-smoke.mjs` 并纳入 `npm run check`；CI 已验证真实 Headless 浏览器加载与初始化。
+- 该页面仍是迁移验证原型，不代表正式 UI 切换或完整玩法完成。
