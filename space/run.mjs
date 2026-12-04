@@ -22,8 +22,8 @@ const help = args.includes('--help') || args.includes('-h');
 if (help) {
   console.log('SPACE TACTICS launcher');
   console.log('  run.bat                 Build and open the game');
-  console.log('  run.bat --debug         Open the battle debug page');
-  console.log('  run.bat --app           Open the Application/Runtime prototype');
+  console.log('  run.bat --debug         Open the BattleApplication debug view');
+  console.log('  run.bat --app           Alias for the Application/Runtime debug view');
   console.log('  run.bat --no-build      Skip bundle generation');
   console.log('  run.bat --no-open       Start or reuse the server without opening a browser');
   console.log('  run.bat --port 5180     Select the first available port from this value');
@@ -132,8 +132,8 @@ try {
     await startServer(selected.port);
     console.log(`[SPACE] Server ready on port ${selected.port}.`);
   }
-  const page = appPrototype ? 'battle-app.html' : debug ? 'battle.html' : 'index.html';
-  const label = appPrototype ? 'Application prototype' : debug ? 'debug battle' : 'game';
+  const page = appPrototype || debug ? 'battle-app.html' : 'index.html';
+  const label = appPrototype || debug ? 'BattleApplication debug view' : 'game';
   const url = `http://127.0.0.1:${selected.port}/${page}`;
   console.log(`[SPACE] Opening ${label}: ${url}`);
   if (!noOpen) await openBrowser(url);
