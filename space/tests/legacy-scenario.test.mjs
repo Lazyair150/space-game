@@ -114,6 +114,17 @@ test('scenario DTO preserves an explicitly authored mission outcome policy immut
   assert.deepEqual(dto.missionOutcomePolicy.success.objectiveIds, ['clear-hostiles']);
 });
 
+test('scenario DTO preserves a stable authored mission identity separate from scenario variant', () => {
+  const source = fixture();
+  source.missionId = 'campaign-mission-07';
+  const authored = createLegacyScenarioDto(source, { scenarioId: 'mission-07-variant-b' });
+  assert.equal(authored.scenarioId, 'mission-07-variant-b');
+  assert.equal(authored.missionId, 'campaign-mission-07');
+
+  const fallback = createLegacyScenarioDto(fixture(), { scenarioId: 'mission-08' });
+  assert.equal(fallback.missionId, 'mission-08');
+});
+
 test('scenario DTO keeps mission outcome policy absent when not authored', () => {
   const dto = createLegacyScenarioDto(fixture());
   assert.equal(dto.missionOutcomePolicy, null);
