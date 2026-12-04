@@ -381,6 +381,28 @@ export class BattleRuntime {
     return Object.freeze(output);
   }
 
+  schedulePlayerSkill({ playerId, skillId, targetCell = null, btu = this.btu + 1 } = {}) {
+    const player = this.sim.getShip(playerId);
+    if (player.status !== 'operational') {
+      const error = new Error(`技能施放者不可用：${playerId}`);
+      error.code = 'ACTOR_UNAVAILABLE';
+      throw error;
+    }
+    const plan = this.previewPlayerSkill({ playerId, skillId, targetCell });
+    if (!plan) {
+      const error = new Error(`技能不可用或目标无效：${skillId}`);
+      error.code = 'SKILL_UNAVAILABLE';
+      throw error;
+    }
+    if (!Number.isInteger(btu) || btu <= this.btu) {
+      const error = new Error('技能结算时间必须晚于当前 BTU。');
+      error.code = 'INVALID_SCHEDULE_TIME';
+      throw error;
+    }
+    this.sim.scheduleLegacySkill({ shipId: playerId, plan, btu });
+    return Object.freeze({ playerId, skillId, scheduledBTU: btu, targetCount: plan.targetEffects.length });
+  }
+
   previewPlayerSkill({ playerId, skillId, targetCell = null } = {}) {
     const player = this.sim.getShip(playerId);
     const enemies = this.sim.ships.filter((ship) => ship.team !== player.team);
