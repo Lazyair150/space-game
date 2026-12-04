@@ -395,8 +395,17 @@ export class BattleSim {
     for (const miss of meleeMisses) this._log('legacy.player-melee.missed', miss);
     for (const cancelled of cancelledTelegraphs) this._log('enemy.telegraph.cancelled', cancelled);
     const resolution = effects.length > 0 ? resolveEffectBatch({ ships: this.ships, effects }) : { applied: [], destroyed: [] };
+    const sourcesByTarget = new Map();
+    for (const effect of effects) {
+      const sources = sourcesByTarget.get(effect.targetId) ?? new Set();
+      sources.add(effect.sourceId);
+      sourcesByTarget.set(effect.targetId, sources);
+    }
     for (const entry of resolution.applied) {
-      this._log('damage.applied', entry);
+      this._log('damage.applied', {
+        ...entry,
+        sourceIds: [...(sourcesByTarget.get(entry.targetId) ?? [])].sort(),
+      });
     }
     for (const melee of legacyMelee) {
       this._log('legacy.player-melee.hit', melee);
