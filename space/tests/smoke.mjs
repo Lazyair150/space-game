@@ -138,12 +138,39 @@ try {
     objective: document.querySelector('#objective-text')?.textContent,
     player: document.querySelector('#player-name')?.textContent,
     skills: [...document.querySelectorAll('#skillbar .skill-card')].map((node) => node.textContent),
-    canvas: { width: document.querySelector('#game').width, height: document.querySelector('#game').height }
+    canvas: { width: document.querySelector('#game').width, height: document.querySelector('#game').height },
+    playerPosition: { x: document.querySelector('#game').dataset.playerX, y: document.querySelector('#game').dataset.playerY }
   })`);
   const initialState = JSON.parse(initial);
   if (initialState.turn !== '1' || !initialState.player || initialState.skills.length !== 4) {
     throw new Error(`Unexpected formal entry state: ${initial}`);
   }
+
+  const move = await evaluate(`(() => {
+    const canvas = document.querySelector('#game');
+    const rect = canvas.getBoundingClientRect();
+    const width = Number(canvas.dataset.boardWidth);
+    const height = Number(canvas.dataset.boardHeight);
+    const origin = { x: Number(canvas.dataset.playerX), y: Number(canvas.dataset.playerY) };
+    const offsets = [
+      [1, 0], [0, 1], [1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1], [-1, 1],
+    ];
+    for (const [dx, dy] of offsets) {
+      const x = origin.x + dx, y = origin.y + dy;
+      if (x < 0 || y < 0 || x >= width || y >= height) continue;
+      canvas.dispatchEvent(new MouseEvent('click', {
+        clientX: rect.left + (x + 0.5) * rect.width / width,
+        clientY: rect.top + (y + 0.5) * rect.height / height,
+        bubbles: true,
+      }));
+      const hint = document.querySelector('#hint')?.textContent || '';
+      if (hint.includes('移动计划已提交')) return { x, y, hint };
+    }
+    return null;
+  })()`);
+  if (!move) throw new Error('No adjacent valid movement cell was accepted by the product UI.');
+  const movePlanned = await waitFor(`(document.querySelector('#hint')?.textContent || '').includes('移动计划已提交')`);
+  if (!movePlanned) throw new Error('Movement plan did not persist in the product UI.');
 
   const vent = await evaluate(`(() => {
     const button = [...document.querySelectorAll('#skillbar .skill-card')]
@@ -188,7 +215,7 @@ try {
     logCount: document.querySelector('#log-count')?.textContent,
     endEnabled: !document.querySelector('#end-turn-btn')?.disabled
   })`);
-  console.log(JSON.stringify({ ok: true, url: APP, initial: initialState, final: JSON.parse(finalState), errors }));
+  console.log(JSON.stringify({ ok: true, url: APP, initial: initialState, movement: move, final: JSON.parse(finalState), errors }));
 } catch (error) {
   console.error(JSON.stringify({ ok: false, url: APP, error: error.message }));
   process.exitCode = 1;
