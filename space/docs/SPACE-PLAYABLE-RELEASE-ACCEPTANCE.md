@@ -17,7 +17,7 @@
 - [ ] 启动器等待 /health 成功后才打开浏览器。
 - [ ] 不依赖开发者机器绝对路径。
 - [ ] 构建失败明确退出，不打开陈旧 bundle。
-- [ ] battle.html 只能通过明确 Debug 入口打开（run.bat --debug / npm run start:debug）。
+- [ ] battle-app.html 只能通过明确 Debug 入口打开（run.bat --debug / --app / npm run start:debug）；battle.html 仅保留为旧 Demo，不作为正式或 Debug 权威。
 - [ ] 正式页面保留原版视觉布局与主要信息区。
 
 ## B. 原版功能连续性
