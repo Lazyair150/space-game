@@ -706,3 +706,11 @@ Mission Objective projection has an initial low-coupling vertical slice implemen
 - Terminal success/failure is sticky when passed back as the previous outcome. The evaluator does not grant rewards, transition missions, persist state, or issue V3 commands.
 - Runtime transports optional policy as authored scenario data; Legacy Scenario DTO and adapter preserve it; BattleApplication computes the team-scoped result; HUD distinguishes mission success/failure from combat termination.
 - Added evaluator, DTO, Application, and Presentation coverage. Tests are authored but not executed in this work session.
+
+
+
+### 2026-12-05 — Mission Outcome CI verification boundary
+
+- Space CI Run #47378566743 completed successfully on commit `879589e3f65ef64eb35548fa8476f7de5bb5bac3`. That tree includes the Mission Outcome evaluator, Runtime policy transport, Legacy DTO/adapter preservation, team-scoped Application projection, formal HUD status, and pure/Application/DTO/Presentation regression tests.
+- The actual player-loss Application regression was added afterward in commit `90167d9ee17cfe2990a8111f0eaae2035d9c77bb`; workflow Run #47378754634 was still in progress at the latest check. Do not treat that additional test as passed until its run completes.
+- The formal product scenario now explicitly succeeds when `clear-hostiles` completes and fails when `protect-player` completes. The generic Legacy DTO does not invent this policy.
