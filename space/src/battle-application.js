@@ -104,6 +104,7 @@ function projectCombatLog(trace, battle, team) {
           targetId: event.targetId,
           damage: event.damage,
           shieldDamage: event.shieldDamage ?? 0,
+          guarded: event.guardUsed === true,
           ...(visibleSources.length > 0 ? { visibleSources } : {}),
         });
       }
