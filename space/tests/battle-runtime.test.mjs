@@ -8,11 +8,16 @@ import { MAX_RESOURCE } from '../src/config.js';
 const skill = { id: 'overload', name: '过载', damage: 10, shieldDamage: 2, range: 5 };
 
 function makeRuntime({ withV3Port = false } = {}) {
-  const port = withReady ? {
+  const port = withV3Port ? {
     isEligible: (shipId) => shipId === 'A-1',
     submit: (request) => ({
       status: 'accepted',
-      payload: { skillId: 'overload', targetId: 'B-1', requestId: request.requestId },
+      payload: {
+        worldId: 'world:A-1',
+        worldVersion: 2,
+        readyOrders: [{ orderRef: 'order:overload', executionId: 'exec:1', state: 'Ready' }],
+        requestId: request.requestId,
+      },
     }),
   } : null;
   return new BattleRuntime({
