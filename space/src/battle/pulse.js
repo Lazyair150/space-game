@@ -333,6 +333,31 @@ export class BattlePulseDriver {
   }
 
   /**
+   * Commit the next round boundary after the final pulse has drained.
+   * K is re-locked from kForRound for the new round; unused K never carries.
+   */
+  advanceRound() {
+    if (this._closed) {
+      throw new BattlePulseError('BATTLE_CLOSED', '战斗终局屏障已关闭，不能进入下一回合。');
+    }
+    if (!this._awaitingRoundAdvance) {
+      throw new BattlePulseError('ROUND_NOT_READY', '当前回合的最后脉冲尚未完成。');
+    }
+    if (this._pendingRequests.size > 0 || this._unknownRequests.size > 0) {
+      throw new BattlePulseError('PULSE_BARRIER', 'Tick 请求尚未完成/对账，不能进入下一回合。');
+    }
+    this._roundIndex += 1;
+    this._pulseIndex = 0;
+    this._awaitingRoundAdvance = false;
+    this._lockRoundK();
+    return Object.freeze({
+      roundIndex: this._roundIndex,
+      btu: this.currentBTU,
+      kRemaining: freezeValue(cloneValue(Object.fromEntries(this._kRemaining))),
+    });
+  }
+
+  /**
    * 对账 Unknown 请求。adapter 之后确认 Accepted/Rejected 时使用；
    * 已经确定的请求不能被改写成另一种状态。
    */
