@@ -32,6 +32,7 @@ export const V3_ADAPTER_REASON = Object.freeze({
   resultAlreadyCommitted: 'RESULT_ALREADY_COMMITTED',
   invalidTransportResult: 'INVALID_TRANSPORT_RESULT',
   unsupportedHostContract: 'UNSUPPORTED_HOST_CONTRACT',
+  worldBindingChanged: 'WORLD_BINDING_CHANGED',
 });
 
 export class V3AdapterError extends Error {
@@ -367,6 +368,20 @@ export function createV3WorldPulsePort(adapter, {
 
   const resolved = new Map();
   const resolving = new Map();
+  const worldBindings = new Map();
+  const resolveWorldId = (shipId) => {
+    const worldId = worldIdForShip(shipId);
+    if (typeof worldId !== 'string' || worldId.trim() === '') return null;
+    const previous = worldBindings.get(shipId);
+    if (previous !== undefined && previous !== worldId) {
+      throw new V3AdapterError(
+        V3_ADAPTER_REASON.worldBindingChanged,
+        `飞船 ${shipId} 的 World 绑定在 Battle 会话期间发生变化。`,
+      );
+    }
+    worldBindings.set(shipId, worldId);
+    return worldId;
+  };
   const normalize = (requestId, expectedWorldId) => {
     const record = adapter.getRequest(requestId);
     if (!record) return { status: 'unknown', payload: { reason: 'REQUEST_NOT_FOUND', requestId } };
@@ -411,8 +426,8 @@ export function createV3WorldPulsePort(adapter, {
 
   return Object.freeze({
     isEligible(shipId, runtime) {
-      const worldId = worldIdForShip(shipId);
-      return typeof worldId === 'string' && worldId.length > 0 && isEligible(shipId, worldId, runtime) === true;
+      const worldId = resolveWorldId(shipId);
+      return worldId !== null && isEligible(shipId, worldId, runtime) === true;
     },
     submit(request) {
       if (resolved.has(request.requestId)) {
@@ -426,8 +441,8 @@ export function createV3WorldPulsePort(adapter, {
       const existing = resolving.get(request.requestId);
       if (existing) return existing;
       const task = (async () => {
-        const worldId = worldIdForShip(request.shipId);
-        if (typeof worldId !== 'string' || worldId.length === 0) {
+        const worldId = resolveWorldId(request.shipId);
+        if (worldId === null) {
           const rejected = { status: 'rejected', payload: { reason: 'WORLD_BINDING_MISSING' } };
           resolved.set(request.requestId, rejected);
           return rejected;
