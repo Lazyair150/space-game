@@ -384,7 +384,7 @@ npm run start:debug
 - These facts describe committed movement only; planned paths remain private.
 - The movement event-time visibility uses current post-batch observer positions and the same vision-radius/line-of-sight rule as Intel.
 - Enemy AI plans, paths, weapon launches, and impacts still require separate event-time visibility and redaction rules.
-- Tests have been added but not executed in this work session.
+- Tests passed in CI run `47358750409`.
 
 ## 2026-12-04 — Event-time visibility for enemy Telegraphs
 
@@ -401,7 +401,7 @@ npm run start:debug
 - The current slice covers enemy Telegraph lock events and committed hostile movement. It does not yet make `enemy.plan`, hidden movement paths, enemy launches, or other hostile actions narratable.
 - Visibility is evaluated at the Telegraph lock event and planned attack origin, not inferred from current Intel at read time.
 - The event stores no generic full Intel snapshot; it stores the minimum team visibility decision and a bounded set of Telegraph facts.
-- Test code has been updated but no local test command or browser GUI run has been executed in this work session. Status remains IMPLEMENTED, not UNIT_VERIFIED or GUI_VERIFIED.
+- Unit/content tests and all three headless Chromium browser smoke entries passed in CI run `47358750409`. This is CI verification, not manual Windows GUI/L6 or real V3 integration acceptance.
 
 
 
@@ -414,3 +414,14 @@ npm run start:debug
 - 正式 Browser Smoke 增加真实 Canvas 移动计划后释放 Vent 技能，再结束回合推进到下一 RoundStart。
 - Legacy Smoke 与 Application Prototype Smoke 分开执行；CI 生成 bundle 并对并发推送进行重试。
 - 尚未通过完整 Windows GUI/L6 和真实 V3 World/Tick/Ready/Inbox/持久化恢复验收。
+
+
+## 2026-12-04 — Integrated green verification checkpoint
+
+- Branch `feature/space-battle-integration` code tree at `bbe28e9ad30f30d871a885b7a472c0ea86418ef7` passed GitHub Actions Run `47358750409`; current branch head `466c1d469a73efc5df740f8aaf62be1dc28c65c2` is an empty follow-up commit with no file changes.
+- Bundle regeneration, unit/content tests, formal product browser smoke, classic legacy browser smoke, and BattleApplication prototype smoke all completed successfully.
+- Product smoke covers loadout start, movement, Vent preview/release, enemy response, round advancement, pause without BTU advancement, resume, return-to-loadout, and clean new-session re-entry.
+- Legacy smoke covers the classic entry and deterministic coolant tile scan. The formal product entry remains separate from the generated legacy bundle.
+- CombatLog now includes event-time filtered enemy Telegraphs and committed hostile movement observations; hidden enemy plans/paths remain excluded.
+- V3Adapter's unresolved-Tick guard and related state-machine tests are included in the passing unit/content suite. Production V3 integration remains BLOCKED by the missing V3 RequestId/idempotency/lookup and durable session contract documented in `SPACE-V3-GATE-REVIEW.md`.
+- This checkpoint verifies the current vertical slice only; weapon/projectile parity, active defense/interception, full hangar/ship selection, manual GUI/L6 acceptance, and real V3 integration remain open.
