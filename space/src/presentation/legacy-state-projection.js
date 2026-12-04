@@ -152,6 +152,7 @@ export function projectLegacyPresentationState({
     coveredTiles: ui.coveredTiles instanceof Map ? new Map(ui.coveredTiles) : new Map(),
     applicationSkillPreview: ui.applicationSkillPreview ?? null,
     reachable: Array.isArray(ui.reachable) ? [...ui.reachable] : [],
+    plannedPath: Array.isArray(ui.plannedPath) ? ui.plannedPath.map((point) => ({ ...point })) : [],
     intents,
     visible: copyGrid(battle.intel?.visibleCells),
     explored: copyGrid(battle.intel?.exploredCells),
