@@ -486,3 +486,26 @@ test('legacy player overheat damages hull after terrain regeneration at RoundSta
   assert.equal(runtime.trace.some((entry) => entry.kind === 'legacy.overheat'), true);
   runtime.pulse.close();
 });
+
+
+test('mecha melee is a pending Impact action and revalidates adjacency at resolution', () => {
+  const runtime = new BattleRuntime({
+    battleId: 'melee-pending',
+    ships: [
+      { id: 'player', team: 'A', mode: 'mecha', hull: 30, shield: 0, stability: 3,
+        position: { x: 0, y: 0 } },
+      { id: 'enemy', team: 'B', hull: 50, shield: 0, stability: 3,
+        position: { x: 1, y: 0 } },
+    ],
+    roundLength: 20, pulseTimes: [5], kMax: 0,
+  });
+  const planned = runtime.scheduleMeleeAttack({ playerId: 'player', btu: 1 });
+  assert.equal(planned.targetId, 'enemy');
+  assert.equal(runtime.hasPendingMelee(), true);
+  runtime.step();
+  assert.equal(runtime.hasPendingMelee(), false);
+  assert.equal(runtime.sim.getShip('enemy').hull, 20);
+  assert.equal(runtime.sim.getShip('enemy').stability, 2);
+  assert.equal(runtime.trace.some((entry) => entry.kind === 'legacy.player-melee.hit'), true);
+  runtime.pulse.close();
+});
