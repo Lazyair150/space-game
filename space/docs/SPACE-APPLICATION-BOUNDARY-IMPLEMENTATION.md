@@ -430,3 +430,15 @@ Blink 因果阶段修正：Blink 位移不再在 Impact 后直接改写位置，
 - 已接受且已发射的 projectile.impact、已锁定 enemy.telegraph.impact、已提交 legacy.player-skill.release 仍会完成因果闭包。
 - 因而发射者在发射后被摧毁，不会撤销已发射弹体；已提交攻击不会被终局屏障错误吞掉。
 - 回归测试覆盖发射者先被摧毁、其弹体仍在终局屏障后命中目标。
+
+
+## 13. Team Intel Projection：视野、探索地图与残影
+
+- Runtime 为 A/B 阵营分别维护 Intel 状态；多个 Operational 友方观察者的视野取并集，范围按 Chebyshev 距离并使用 TerrainBoard LOS。
+- Read Model 只向观察方暴露当前可见敌方单位；不可见敌方不再以实时 Ship 坐标/生命/Telegraph 出现在敌方列表。
+- 地图投影分为当前可见、曾探索、未知三态。未知格在 Read Model 中以 `unknown` 替代地形类型/阻挡信息；已探索格保留最后观察到的地形快照。
+- 敌方离开视野后生成最后目击位置 Ghost；Ghost 不携带实时生命、资源或 Telegraph 信息。每个后续 RoundStart 在仍不可见时衰减一次，归零移除；重新可见时刷新为 3 回合。
+- Canvas 根据 visible/explored 投影遮罩地图，并以无身份详情的半透明问号显示 Ghost。
+- Intel 在 Runtime 构造后初始化，并在每个已提交批次后刷新；RoundStart 在资源回复后刷新并衰减 Ghost。
+- 测试覆盖未知地形隐藏、进入视野、离开视野、最后目击位置保持、回合衰减和 Canvas 遮罩/残影绘制。
+- 这是原版视野/残影的首个迁移切片；尚未恢复完整敌方意图遮蔽、多个友方/机甲观察规则差异、可见性对目标选择/技能预览/Telegraph UI 的所有旧约束。
