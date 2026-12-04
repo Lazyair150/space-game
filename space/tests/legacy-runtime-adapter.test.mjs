@@ -65,9 +65,21 @@ test('legacy adapter maps authored weapon definitions without inventing defaults
 });
 
 test('Application launches an explicitly authored weapon and commits its projectile impact', () => {
-  const app = createLegacyBattleApplication(scenario({
-    playerWeapon: { id: 'starter-railgun', damage: 12, shieldDamage: 0, range: 6, projectileBTU: 2 },
-  }), {
+  const dto = createLegacyScenarioDto({
+    map: [[{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }]],
+    player: {
+      id: 'player', kind: 'player', r: 0, c: 0, hp: 120, maxHp: 150,
+      stab: 3, maxStab: 3, energy: { charge: 2, heat: 0 }, mov: 3, vision: 7,
+      alive: true, mode: 'ship',
+      weapon: { id: 'starter-railgun', damage: 12, shieldDamage: 0, range: 6, projectileBTU: 2 },
+    },
+    enemies: [{
+      id: 'enemy-1', kind: 'drone', r: 0, c: 2, hp: 50, maxHp: 60,
+      stab: 3, maxStab: 3, energy: { charge: 1, heat: 0 }, mov: 2, vision: 5,
+      alive: true, skills: [], patrol: [], role: 'guard',
+    }],
+  });
+  const app = createLegacyBattleApplication(dto, {
     roundLength: 20, pulseTimes: [10, 15], kMax: 1,
   });
   const launch = app.dispatch({
