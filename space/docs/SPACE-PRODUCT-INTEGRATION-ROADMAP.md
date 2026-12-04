@@ -697,3 +697,12 @@ Mission Objective projection has an initial low-coupling vertical slice implemen
 - Sequence output reports aggregate progress, remaining count, completed/active/locked stage states, and the active stage. Invalid, duplicate, or unsupported stages fail closed.
 - The formal HUD now displays the active stage title alongside overall mission progress. Existing flat `eliminate-faction` objectives retain their prior output contract.
 - Added pure tests for stage unlocking, historical-fact isolation, batch allocation, and invalid definitions. Tests are authored but not executed in this work session.
+
+
+### 2026-12-05 — Mission Outcome evaluator
+
+- Added a pure Mission Outcome evaluator, independent of BattleRuntime's combat winner. It evaluates authored success/failure objective references against the team-safe objective Read Model.
+- Success supports all/any semantics; failure uses any-match semantics and takes precedence on a simultaneous success/failure projection. Missing policy, missing references, invalid policy, and unsupported referenced objectives return explicit unsupported states.
+- Terminal success/failure is sticky when passed back as the previous outcome. The evaluator does not grant rewards, transition missions, persist state, or issue V3 commands.
+- Runtime transports optional policy as authored scenario data; Legacy Scenario DTO and adapter preserve it; BattleApplication computes the team-scoped result; HUD distinguishes mission success/failure from combat termination.
+- Added evaluator, DTO, Application, and Presentation coverage. Tests are authored but not executed in this work session.
