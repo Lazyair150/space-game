@@ -75,12 +75,11 @@ test('player skill plans and resolves after a multi-segment movement plan', () =
   const beforeMovePreview = app.previewPlayerSkill({
     playerId: 'player', skillId: 'arc', targetCell: { x: 9, y: 0 },
   });
-  assert.equal(beforeMovePreview.status, 'available');
-  assert.equal(beforeMovePreview.plan.targetEffects.length, 0);
+  assert.equal(beforeMovePreview.status, 'unavailable');
 
   assert.equal(app.dispatch({
     type: 'MoveShip', commandId: 'plan-three-cell-move', shipId: 'player',
-    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }],
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }, { x: 4, y: 0 }],
     segmentBTU: 1,
   }).status, 'accepted');
   const afterMovePreview = app.previewPlayerSkill({
@@ -101,13 +100,13 @@ test('player skill plans and resolves after a multi-segment movement plan', () =
     playerId: 'player', skillId: 'arc', targetCell: { x: 7, y: 0 },
   });
   assert.equal(scheduled.status, 'accepted');
-  assert.equal(scheduled.data.scheduledBTU, 3);
+  assert.equal(scheduled.data.scheduledBTU, 4);
   app.dispatch({ type: 'CommitRound', commandId: 'commit-move-and-skill' });
-  for (let i = 0; i < 4; i += 1) {
+  for (let i = 0; i < 5; i += 1) {
     assert.equal(app.dispatch({ type: 'AdvanceBattle', commandId: `advance-move-skill-${i}` }).status, 'accepted');
   }
   const view = app.read();
-  assert.deepEqual(view.battle.ships.find((ship) => ship.id === 'player').position, { x: 3, y: 0 });
+  assert.deepEqual(view.battle.ships.find((ship) => ship.id === 'player').position, { x: 4, y: 0 });
   assert.equal(view.battle.ships.find((ship) => ship.id === 'enemy').hull, 26);
   assert.equal(view.battle.ships.find((ship) => ship.id === 'player').resources.charge, 1);
   app.close();
