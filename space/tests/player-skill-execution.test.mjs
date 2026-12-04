@@ -48,6 +48,8 @@ test('ReleasePlayerSkill commits legacy skill effects and resource cost through 
   const view = app.read();
   assert.equal(view.battle.ships.find((ship) => ship.id === 'enemy').hull, 26);
   assert.equal(view.battle.ships.find((ship) => ship.id === 'player').resources.charge, 1);
+  assert.equal(view.battle.ships.find((ship) => ship.id === 'enemy').tacticalState.alerted, true);
+  assert.deepEqual(view.battle.ships.find((ship) => ship.id === 'enemy').tacticalState.lastKnown, { x: 0, y: 0 });
   assert.equal(view.events.some((event) => event.kind === 'legacy.player-skill.released'
     && event.skillId === 'arc' && event.effectIds.length === 1), true);
   app.close();
