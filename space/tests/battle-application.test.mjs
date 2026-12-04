@@ -132,3 +132,18 @@ test('CancelMove is an application command and publishes the cancellation fact',
   assert.equal(app.read().events.some((event) => event.kind === 'movement.cancelled'), true);
   app.close();
 });
+
+
+test('movement preview is a read-only application query', () => {
+  const app = createApp();
+  const before = app.read().revision;
+  const preview = app.previewMove({ shipId: 'A-1', destination: { x: 1, y: 1 } });
+  assert.equal(preview.status, 'available');
+  assert.deepEqual(preview.path[0], { x: 0, y: 0 });
+  assert.deepEqual(preview.path.at(-1), { x: 1, y: 1 });
+  assert.equal(Object.isFrozen(preview.path), true);
+  assert.equal(app.read().revision, before);
+  const unreachable = app.previewMove({ shipId: 'A-1', destination: { x: 99, y: 99 } });
+  assert.equal(unreachable.status, 'unreachable');
+  app.close();
+});
