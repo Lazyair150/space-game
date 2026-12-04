@@ -53,13 +53,29 @@ function projectilePathCells(from, to) {
   const dx = Math.abs(endX - x), dy = Math.abs(endY - y);
   const sx = x < endX ? 1 : -1;
   const sy = y < endY ? 1 : -1;
-  let error = dx - dy;
+  let ix = 0, iy = 0;
   const cells = [];
-  while (x !== endX || y !== endY) {
-    const twice = 2 * error;
-    if (twice > -dy) { error -= dy; x += sx; }
-    if (twice < dx) { error += dx; y += sy; }
-    cells.push({ x, y });
+  const add = (cell) => {
+    if (!cells.some((entry) => entry.x === cell.x && entry.y === cell.y)) cells.push(cell);
+  };
+  while (ix < dx || iy < dy) {
+    const xCross = (1 + 2 * ix) * dy;
+    const yCross = (1 + 2 * iy) * dx;
+    if (xCross === yCross) {
+      if (ix < dx) add({ x: x + sx, y });
+      if (iy < dy) add({ x, y: y + sy });
+      if (ix < dx) { x += sx; ix += 1; }
+      if (iy < dy) { y += sy; iy += 1; }
+      add({ x, y });
+    } else if (xCross < yCross) {
+      x += sx;
+      ix += 1;
+      add({ x, y });
+    } else {
+      y += sy;
+      iy += 1;
+      add({ x, y });
+    }
   }
   return cells;
 }
