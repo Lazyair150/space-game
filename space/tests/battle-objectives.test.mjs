@@ -66,3 +66,22 @@ test('unsupported faction semantics remain explicit', () => {
   assert.equal(result[0].state, 'unsupported');
   assert.equal(result[0].progress, 0);
 });
+
+
+test('objective facts are complete beyond the HUD log window and deduplicate destroyed identities', async () => {
+  const { projectObjectiveFacts } = await import('../src/battle/objectives.js');
+  const trace = Array.from({ length: 125 }, (_, index) => ({ kind: 'round.started', btu: index }));
+  trace.push(
+    { kind: 'ship.destroyed', ids: ['B-1'], btu: 126 },
+    { kind: 'ship.destroyed', ids: ['B-1'], btu: 127 },
+    { kind: 'ship.destroyed', ids: ['A-1'], btu: 128 },
+  );
+  const facts = projectObjectiveFacts(trace, [
+    { id: 'A-1', team: 'A' }, { id: 'B-1', team: 'B' },
+  ], 'A');
+  assert.deepEqual(facts, [
+    { kind: 'enemy.destroyed', count: 1, btu: 126 },
+    { kind: 'ship.destroyed', ids: ['A-1'], btu: 128 },
+  ]);
+  assert.equal(JSON.stringify(facts).includes('B-1'), false);
+});
