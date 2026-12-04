@@ -171,3 +171,19 @@ test('malformed or duplicate sequence stages fail closed', async () => {
   assert.equal(result.progress, 0);
   assert.equal(result.activeStage, null);
 });
+
+
+test('sequence stages cannot reinterpret an earlier faction fact as another faction', async () => {
+  const { projectObjectives } = await import('../src/battle/objectives.js');
+  const result = projectObjectives([{
+    id: 'mixed-chain', kind: 'sequence', stages: [
+      { id: 'enemy-stage', kind: 'eliminate-faction', faction: 'enemy', requiredCount: 1 },
+      { id: 'player-stage', kind: 'eliminate-faction', faction: 'player', requiredCount: 1 },
+    ],
+  }], [
+    { kind: 'enemy.destroyed', count: 3, btu: 1 },
+  ])[0];
+  assert.equal(result.stages[0].state, 'completed');
+  assert.equal(result.stages[1].state, 'active');
+  assert.equal(result.stages[1].progress, 0);
+});
