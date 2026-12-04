@@ -139,3 +139,10 @@ npm run start:debug
 - 适配器要求显式时间配置，不生成虚构武器，不映射 V3 Liquid；保留旧单位的 Space 战术属性。
 - 测试实际创建 BattleRuntime 并检查双方单位、资源属性、技能 ID 与地形语义。
 - 当前仍是基础装载切片，不代表旧 AI/技能/视野/任务/UI/V3 闭环已迁移。
+
+
+## 2.6 Application Revision 并发保护
+
+- Application 命令增加可选 `expectedRevision` 乐观并发检查；旧 Revision 命令返回 `STALE_REVISION`，不修改 Runtime 状态。
+- 幂等 CommandId 重放仍优先返回首次结果，避免重试被后续 Revision 变化误拒绝。
+- 对应测试已纳入 `npm test`。
