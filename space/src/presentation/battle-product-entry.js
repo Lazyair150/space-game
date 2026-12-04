@@ -315,6 +315,12 @@ function render() {
   const view = currentView();
   const battle = view.battle;
   const player = playerFrom(battle);
+  if (player) {
+    canvas.dataset.playerX = String(player.position.x);
+    canvas.dataset.playerY = String(player.position.y);
+    canvas.dataset.boardWidth = String(battle.board.width);
+    canvas.dataset.boardHeight = String(battle.board.height);
+  }
   nodes.turn.textContent = String((battle.roundIndex ?? 0) + 1);
   nodes.phase.textContent = battle.result?.over ? '战斗结束' : `BTU ${battle.btu} · ${view.revision}`;
   const objective = battle.objectives?.[0];
