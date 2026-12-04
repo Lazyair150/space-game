@@ -335,7 +335,8 @@ export class BattleRuntime {
 
   lockEnemyTelegraphs({ playerId } = {}) {
     const player = this.sim.getShip(playerId);
-    const enemies = this.sim.ships.filter((ship) => ship.team !== player.team && ship.status === 'operational');
+    const enemies = this.sim.ships.filter((ship) => ship.team !== player.team && ship.status === 'operational'
+      && !this._roundActionState.get(ship.id)?.hasMoved);
     const locked = [];
     for (const enemy of enemies) {
       const playerVisible = Math.max(
@@ -432,6 +433,17 @@ export class BattleRuntime {
 
   schedulePlayerSkill({ playerId, skillId, targetCell = null, btu = this.btu + 1 } = {}) {
     const player = this.sim.getShip(playerId);
+    const actionState = this._roundActionState.get(playerId);
+    if (actionState?.hasActed) {
+      const error = new Error('本回合已执行行动。');
+      error.code = 'ROUND_ACTION_SPENT';
+      throw error;
+    }
+    if (player.mode === 'mecha') {
+      const error = new Error('机甲形态不能释放母舰技能。');
+      error.code = 'SKILL_MODE_UNAVAILABLE';
+      throw error;
+    }
     if (player.status !== 'operational') {
       const error = new Error(`技能施放者不可用：${playerId}`);
       error.code = 'ACTOR_UNAVAILABLE';
@@ -470,6 +482,8 @@ export class BattleRuntime {
     this.sim.scheduleLegacySkill({ shipId: playerId, plan, btu });
     this._scheduledPlayerSkillSlots.add(slotKey);
     this._scheduledPlayerSkillCosts.set(resourceKey, reserved + plan.cost);
+    if (actionState) actionState.hasActed = true;
+    if (plan.dashLanding && actionState) actionState.hasMoved = true;
     return Object.freeze({ playerId, skillId, scheduledBTU: btu, targetCount: plan.targetEffects.length });
   }
 
@@ -507,6 +521,12 @@ export class BattleRuntime {
 
   scheduleMove({ shipId, destination, waypoints, segmentBTU = 2, blocked = () => false } = {}) {
     const ship = this.sim.getShip(shipId);
+    const actionState = this._roundActionState.get(shipId);
+    if (actionState?.hasMoved || actionState?.hasActed) {
+      const error = new Error('本回合已移动或已行动，不能再次提交移动。');
+      error.code = 'ROUND_ACTION_SPENT';
+      throw error;
+    }
     if ([...this._movementPlans.values()].some((entry) => entry.shipId === shipId)) {
       const error = new Error(`飞船已有进行中的移动计划：${shipId}`);
       error.code = 'MOVEMENT_ALREADY_SCHEDULED';
@@ -531,6 +551,7 @@ export class BattleRuntime {
     });
     const eventIds = [];
     this._movementPlans.set(route.id, { plan, shipId, blocked, eventIds });
+    if (actionState) actionState.hasMoved = true;
     for (const [index, segment] of plan.segments.entries()) {
       const eventId = `${route.id}:segment:${index}`;
       eventIds.push(eventId);
@@ -552,6 +573,10 @@ export class BattleRuntime {
     const [planId, value] = entry;
     for (const eventId of value.eventIds) this.timeline.cancel(eventId);
     this._movementPlans.delete(planId);
+    if (value.plan.committedSegments === 0) {
+      const actionState = this._roundActionState.get(shipId);
+      if (actionState) actionState.hasMoved = false;
+    }
     this.sim._log('movement.cancelled', { planId, shipId, committedSegments: value.plan.committedSegments });
     return true;
   }
@@ -707,6 +732,14 @@ export class BattleRuntime {
     if (batch.phase === 'Impact') this._applyLegacySkillWorldEffects(batch);
     if (batch.phase === 'RoundStart') {
       this.pulse.advanceRound();
+      for (const actionState of this._roundActionState.values()) {
+        actionState.hasMoved = false;
+        actionState.hasActed = false;
+        actionState.hasModeSwitched = false;
+      }
+      for (const ship of this.sim.ships) {
+        ship.tacticalState = { ...(ship.tacticalState ?? {}), guarding: false };
+      }
       this._applyRoundStartResources();
       this._refreshIntel({ roundBoundary: true });
       this.sim._log('round.started', {
@@ -915,6 +948,7 @@ export class BattleRuntime {
         mode: ship.mode,
         skillIds: ship.skillIds,
         tacticalState: ship.tacticalState ? deepFreeze(structuredClone(ship.tacticalState)) : null,
+        actionState: deepFreeze({ ...(this._roundActionState.get(ship.id) ?? {}) }),
       })),
       movement: Object.freeze([...this._movementPlans.values()].map((entry) => entry.plan.snapshot())),
       actions: this.actions.snapshot(),
