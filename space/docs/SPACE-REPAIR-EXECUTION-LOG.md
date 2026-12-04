@@ -548,3 +548,14 @@ npm run start:debug
 - Changed tests: `battle-runtime.test.mjs`, `battle-sim-runtime.test.mjs`, and `product-entry.test.mjs` now cover planning-time obstruction, Launch-time revalidation, and HUD LOS behavior.
 - All three test files were authored/updated but not executed. No CI was started or awaited.
 - Remaining: projectile travel/guidance and target-loss semantics; visible projectile/impact feedback; ammo/recovery; interception and defensive reaction windows.
+
+
+## 2026-12-04 — Deterministic BTU projectile flight
+
+- Changed `space/src/battle/combat.js`: Projectile now captures immutable launch origin and target aim position, current position, flight duration and BTU progress. Weapon projectile duration is validated as an integer BTU. Added pure `advanceProjectile` interpolation.
+- Changed `space/src/battle/battle-sim.js`: positive-duration projectiles schedule `projectile.advance` events once per BTU in the Impact phase; those events update spatial position without applying damage. The existing `projectile.impact` remains the only damage event.
+- Impact uses fixed launch-time aim: if the target is destroyed or has moved from its locked position, the projectile is removed and logs `projectile.missed`; no damage is applied. Zero-BTU weapons retain immediate impact. Projectiles are independent of their owner and continue through terminal draining even after the firing ship is destroyed.
+- Changed `space/tests/battle-sim-runtime.test.mjs`: added coverage for intermediate BTU positions, target movement causing a miss, and owner destruction not cancelling an in-flight projectile.
+- Changed `space/docs/SPACE-BATTLE-RUNTIME-CONTRACT.md`, `SPACE-BATTLE-IMPLEMENTATION-GUIDE.md`, and `SPACE-PRODUCT-INTEGRATION-ROADMAP.md` to record the new contract and remaining work.
+- Tests have been authored but not executed. No CI run was started or awaited.
+- Remaining: projectile visual projection, guided/retargeting behavior, en-route collision and dynamic obstruction, ammunition/recovery, active defense/interception.
