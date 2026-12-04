@@ -5,13 +5,13 @@ import { createLegacyBattleApplication } from '../src/battle-application.js';
 import { createLegacyScenarioDto } from '../src/battle/legacy-scenario.js';
 import { BattleRuntime } from '../src/battle/runtime.js';
 
-function scenario() {
+function scenario({ playerWeapon = null } = {}) {
   return createLegacyScenarioDto({
     map: [[{ type: 'deck' }, { type: 'crate' }, { type: 'coolant' }], [{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }]],
     player: {
       id: 'player', kind: 'player', r: 0, c: 0, hp: 120, maxHp: 150,
       stab: 2, maxStab: 3, energy: { charge: 4, heat: 2 }, mov: 3, vision: 7,
-      alive: true, mode: 'ship', loadout: [{ id: 'arc' }],
+      alive: true, mode: 'ship', loadout: [{ id: 'arc' }], weapon: playerWeapon,
     },
     enemies: [{
       id: 'enemy-1', kind: 'drone', r: 0, c: 2, hp: 50, maxHp: 60,
@@ -45,6 +45,23 @@ test('legacy adapter creates Space entities and terrain without inventing weapon
   assert.equal(enemy.tacticalState.role, 'patrol');
   assert.deepEqual(enemy.tacticalState.patrol, [{ r: 1, c: 2 }]);
   assert.equal(runtime.grid.terrainAt({ x: 2, y: 0 }).resourceEffects.heat, -1);
+});
+
+test('legacy adapter maps authored weapon definitions without inventing defaults', () => {
+  const dto = scenario({
+    playerWeapon: { id: 'starter-railgun', damage: 12, shieldDamage: 8, range: 6, projectileBTU: 2 },
+  });
+  const options = createLegacyRuntimeOptions(dto, {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
+  });
+  assert.deepEqual(options.ships.find((ship) => ship.id === 'player').weapon, {
+    id: 'starter-railgun', damage: 12, shieldDamage: 8, range: 6, projectileBTU: 2,
+  });
+  assert.equal(options.ships.find((ship) => ship.id === 'enemy-1').weapon, null);
+  const runtime = new BattleRuntime(options);
+  assert.deepEqual(runtime.snapshot().ships.find((ship) => ship.id === 'player').weapon, {
+    id: 'starter-railgun', damage: 12, shieldDamage: 8, range: 6, projectileBTU: 2,
+  });
 });
 
 test('legacy adapter requires explicit time policy and both living factions', () => {
