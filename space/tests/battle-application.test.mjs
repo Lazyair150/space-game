@@ -9,7 +9,7 @@ function createApp() {
       { id: 'A-1', team: 'A', hull: 30, position: { x: 0, y: 0 }, weapon: { damage: 8, range: 5, projectileBTU: 1 } },
       { id: 'B-1', team: 'B', hull: 30, position: { x: 3, y: 0 } },
     ],
-    pulseTimes: [],
+    pulseTimes: [19],
     kMax: 0,
   });
 }
