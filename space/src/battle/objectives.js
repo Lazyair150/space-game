@@ -69,8 +69,9 @@ export function projectObjectiveFacts(trace = [], roster = [], team) {
   const facts = [];
   for (const event of trace) {
     if (event?.kind !== 'ship.destroyed' || !Array.isArray(event.ids)) continue;
-    const friendly = event.ids.filter((id) => friendlyIds.has(id) && !seenFriendly.has(id));
-    const hostile = event.ids.filter((id) => hostileIds.has(id) && !seenHostile.has(id));
+    const destroyedIds = [...new Set(event.ids)];
+    const friendly = destroyedIds.filter((id) => friendlyIds.has(id) && !seenFriendly.has(id));
+    const hostile = destroyedIds.filter((id) => hostileIds.has(id) && !seenHostile.has(id));
     friendly.forEach((id) => seenFriendly.add(id));
     hostile.forEach((id) => seenHostile.add(id));
     if (friendly.length > 0) facts.push({ kind: 'ship.destroyed', ids: friendly, btu: event.btu });
