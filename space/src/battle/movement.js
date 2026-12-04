@@ -232,3 +232,50 @@ export class MovementPlan {
 }
 
 export { MOVEMENT_STATE, MOVEMENT_REASON, MovementError };
+
+
+/**
+ * Deterministic four-way shortest path over the authoritative movement grid.
+ * Returned path includes the start cell and is empty only when start == goal.
+ */
+export function findGridPath(grid, start, goal, { occupied = [], maxSteps = Infinity } = {}) {
+  if (!grid?.isInside?.(start) || !grid.isInside(goal)
+    || grid.isBlocked(start) || grid.isBlocked(goal)
+    || !Number.isInteger(maxSteps) && maxSteps !== Infinity || maxSteps < 0) return null;
+  const occupiedKeys = new Set(occupied.map(keyOf));
+  const startKey = keyOf(start), goalKey = keyOf(goal);
+  if (startKey === goalKey) return Object.freeze([Object.freeze({ ...start })]);
+  if (occupiedKeys.has(goalKey)) return null;
+  const directions = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  const queue = [{ x: start.x, y: start.y }];
+  const previous = new Map([[startKey, null]]);
+  let head = 0;
+  while (head < queue.length) {
+    const current = queue[head++];
+    const currentKey = keyOf(current);
+    const currentDistance = (() => {
+      let count = 0, cursor = currentKey;
+      while (previous.get(cursor) !== null) { cursor = keyOf(previous.get(cursor)); count++; }
+      return count;
+    })();
+    if (currentDistance >= maxSteps) continue;
+    for (const [dx, dy] of directions) {
+      const next = { x: current.x + dx, y: current.y + dy };
+      if (!grid.isInside(next) || grid.isBlocked(next)) continue;
+      const nextKey = keyOf(next);
+      if (previous.has(nextKey) || occupiedKeys.has(nextKey)) continue;
+      previous.set(nextKey, current);
+      if (nextKey === goalKey) {
+        const path = [next];
+        let cursor = current;
+        while (cursor) {
+          path.push(cursor);
+          cursor = previous.get(keyOf(cursor));
+        }
+        return Object.freeze(path.reverse().map((point) => Object.freeze(point)));
+      }
+      queue.push(next);
+    }
+  }
+  return null;
+}
