@@ -28,6 +28,11 @@ test('formal combat log renders event-time hostile movement observations', () =>
   assert.match(entry, /case 'enemy\.entered\.vision'/);
 });
 
+test('formal combat log renders visible hostile weapon launches', () => {
+  assert.match(entry, /case 'enemy\\.weapon\\.launched'/);
+  assert.match(entry, /发射武器/);
+});
+
 test('formal combat log renders spotted enemy Telegraphs', () => {
   const source = entry;
   assert.match(source, /case 'enemy\.telegraph\.spotted'/);
