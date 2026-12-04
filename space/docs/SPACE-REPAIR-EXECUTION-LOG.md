@@ -639,3 +639,12 @@ npm run start:debug
 - The formal HUD reads the Application's objective projection. Runtime's internal objective recount remains available for diagnostics and is not the formal HUD source.
 - Added reducer tests for replay, clamping, unsupported kinds, and immutability, plus an Application integration test proving a real kill completes the objective without leaking the hostile ID.
 - This is a first independent module slice. Ordered/multi-stage objectives, escort/hold/collect conditions, mission failure conditions, and persistence remain future work.
+
+
+## 2026-12-05 — Homing projectile and terminal lock-loss slice
+
+- Extended `createWeapon` with validated `guidanceMode` (`direct` default, `homing`) and `guidanceRange`; extended immutable Projectile state with guidance state, fixed speed, and last velocity.
+- Homing launch computes speed from the initial endpoint and fixed projectileBTU. Every Impact advance updates the lock to the target's current committed position and steers toward it while the target is operational, in guidance range, and visible by LOS.
+- Target destruction, guidance-range exit, and LOS loss transition once to terminal `lost` state and append `projectile.lock-lost`. The projectile continues with its last velocity; no automatic reacquisition or deadline extension occurs. At Impact, a homing projectile that has not reached its locked target position records `projectile-shortfall` and misses.
+- Team Read Model exposes lock-loss reason only to the firing team and omits target ID; formal HUD narration is connected.
+- Added authored tests for direct default/invalid guidance config, moving-target tracking, range/LOS/target-destroyed lock loss, post-loss continued flight, application team privacy, and HUD narration. Tests have not been executed; no CI was started or awaited.
