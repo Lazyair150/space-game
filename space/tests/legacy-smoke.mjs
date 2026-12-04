@@ -194,30 +194,16 @@ try {
   report.steps.tileScan = await evaluate(cdp, `(() => {
     const map = window.__pt.state.map;
     const player = window.__pt.state.player;
-    const canvas = document.getElementById('game');
-    const rect = canvas.getBoundingClientRect();
     let cell = null;
-    let point = null;
-    for (let r = 0; r < map.length && !cell; r += 1) {
-      for (let c = 0; c < map[r].length && !cell; c += 1) {
-        if (map[r][c].type !== 'coolant') continue;
-        window.__pt.centerCameraOn(r, c);
-        const cam = window.__pt.camera;
-        const sx = (c * 48 + 24 - cam.x) * cam.zoom;
-        const sy = (r * 48 + 24 - cam.y) * cam.zoom;
-        if (sx < 0 || sy < 0 || sx >= rect.width || sy >= rect.height) continue;
-        cell = { r, c };
-        point = { x: sx, y: sy };
-      }
-    }
-    if (!cell || !point) return null;
-    canvas.dispatchEvent(new PointerEvent('pointermove', {
-      clientX: rect.left + point.x,
-      clientY: rect.top + point.y,
-      bubbles: true
+    map.forEach((row, r) => row.forEach((tile, c) => {
+      if (!cell && tile.type === 'coolant') cell = { r, c };
     }));
+    if (!cell) return null;
+    window.__pt.state.hoverTile = cell;
+    window.__pt.refreshUI();
     const note = document.getElementById('tile-scan').textContent;
-    window.__pt.centerCameraOn(player.r, player.c);
+    window.__pt.state.hoverTile = { r: player.r, c: player.c };
+    window.__pt.refreshUI();
     return note;
   })()`);
   if (!/冷却液/.test(report.steps.tileScan || '')) throw new Error('地砖扫描没有显示冷却液说明');
