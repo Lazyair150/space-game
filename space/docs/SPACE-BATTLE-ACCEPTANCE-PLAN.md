@@ -248,3 +248,6 @@
 - 必须有测试证明系统正确拒绝，而不是错误执行。
 
 本计划的目标是让未来实施可以逐阶段证明正确，而不是提前宣称系统已经完成。
+
+T-018 through T-020 are governed by `SPACE-ACTIVE-DEFENSE-INTERCEPTION-ADR.md`. GuardShip mitigation (T-030) is a separate defensive action and does not satisfy active projectile interception acceptance.
+
