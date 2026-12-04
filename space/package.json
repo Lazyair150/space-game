@@ -8,7 +8,7 @@
     "build": "node build.mjs",
     "dev": "node run.mjs",
     "start": "node run.mjs",
-    "test": "node tests/selftest.mjs && node tests/battle-time.test.mjs && node tests/battle-pulse.test.mjs && node tests/battle-action.test.mjs && node tests/battle-resources.test.mjs && node tests/battle-movement.test.mjs && node tests/battle-v3-adapter.test.mjs && node tests/battle-ship-assembly.test.mjs && node tests/battle-v3-mapping.test.mjs && node tests/battle-combat.test.mjs && node tests/battle-sim-runtime.test.mjs && node tests/battle-runtime.test.mjs && node tests/server.test.mjs",
+    "test": "node tests/selftest.mjs && node tests/battle-time.test.mjs && node tests/battle-pulse.test.mjs && node tests/battle-action.test.mjs && node tests/battle-resources.test.mjs && node tests/battle-movement.test.mjs && node tests/battle-v3-adapter.test.mjs && node tests/battle-ship-assembly.test.mjs && node tests/battle-v3-mapping.test.mjs && node tests/battle-combat.test.mjs && node tests/battle-sim-runtime.test.mjs && node tests/battle-runtime.test.mjs && node tests/server.test.mjs && node tests/battle-application.test.mjs",
     "test:battle": "node tests/battle-time.test.mjs && node tests/battle-pulse.test.mjs && node tests/battle-action.test.mjs && node tests/battle-resources.test.mjs && node tests/battle-movement.test.mjs && node tests/battle-v3-adapter.test.mjs && node tests/battle-ship-assembly.test.mjs && node tests/battle-v3-mapping.test.mjs && node tests/battle-combat.test.mjs && node tests/battle-sim-runtime.test.mjs && node tests/battle-runtime.test.mjs",
     "smoke": "node tests/smoke.mjs",
     "arch": "node ../tools/arch-check.mjs",
