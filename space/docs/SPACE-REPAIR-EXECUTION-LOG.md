@@ -131,3 +131,11 @@ npm run start:debug
 - 同一 Movement 批次按共同占用快照仲裁；争抢同一目的格的移动全部失败，不使用数组顺序决定赢家。
 - 新增/扩展移动与 Runtime 测试覆盖地形格、阻挡出生点和同刻争抢。
 - 该实现尚未让原版 AI 生成 Runtime 移动计划，旧 AI 仍是独立写状态路径；不能据此宣称多单位原版移动迁移完成。
+
+
+## 2.5 APP-01 / APP-02：Legacy Scenario 装载切片
+
+- 新增 `legacy-runtime-adapter.js` 与 `legacy-runtime-adapter.test.mjs`，从版本化 DTO 创建 Runtime 基础舰船实体和 TerrainBoard。
+- 适配器要求显式时间配置，不生成虚构武器，不映射 V3 Liquid；保留旧单位的 Space 战术属性。
+- 测试实际创建 BattleRuntime 并检查双方单位、资源属性、技能 ID 与地形语义。
+- 当前仍是基础装载切片，不代表旧 AI/技能/视野/任务/UI/V3 闭环已迁移。
