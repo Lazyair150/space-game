@@ -149,6 +149,32 @@ test('重复 submit 同一 RequestId 不二次调用 transport', async () => {
   assert.equal(transport.calls.length, 1);
 });
 
+test('同一 RequestId 不能被复用于不同 World 或不同 payload', async () => {
+  const transport = fakeTransport(async () => ({ status: 'accepted', body: { ok: true } }));
+  const adapter = createV3Adapter({ battleId: 'request-fingerprint', transport });
+  await adapter.submit({
+    requestId: 'tick:stable',
+    kind: V3_REQUEST_KIND.BATTLE_TICK,
+    payload: { worldId: 'world:A', btu: 5 },
+  });
+
+  const reorderedEquivalent = await adapter.submit({
+    requestId: 'tick:stable',
+    kind: V3_REQUEST_KIND.BATTLE_TICK,
+    payload: { btu: 5, worldId: 'world:A' },
+  });
+  assert.equal(reorderedEquivalent.state, V3_REQUEST_STATE.ACCEPTED);
+  await assertAsyncCode(
+    () => adapter.submit({
+      requestId: 'tick:stable',
+      kind: V3_REQUEST_KIND.BATTLE_TICK,
+      payload: { worldId: 'world:B', btu: 5 },
+    }),
+    V3_ADAPTER_REASON.duplicateRequest,
+  );
+  assert.equal(transport.calls.length, 1);
+});
+
 test('重复 ResultId 被拒绝，避免重复结算', async () => {
   const transport = fakeTransport(async () => ({ status: 'accepted' }));
   const adapter = createV3Adapter({ battleId: 'b1', transport });
