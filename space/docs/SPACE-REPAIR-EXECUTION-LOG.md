@@ -272,3 +272,11 @@ npm run start:debug
 - 玩家 Read Model 只暴露可见敌方及其 Telegraph；状态栏只计可见 Telegraph。
 - Telegraph 锁定敌方计划移动终点；移动未达到该终点时 Impact 取消。
 - 增加隐藏敌方攻击、可见投影、移动后攻击和移动失败取消测试。
+
+
+## 2026-12-04 — 玩家状态与敌方情报 HUD
+
+- Team Read Model 投影可见敌方战斗数据；Ghost 保留最后目击的旧数值快照。
+- Battle Application 页面增加玩家 HUD、可见敌方情报卡和敌方残影卡。
+- HUD 只用当前 Team Read Model 与 Intel Ghost，不读取 Runtime 私有状态。
+- Browser Smoke 增加玩家/敌方 HUD 文本存在性检查。
