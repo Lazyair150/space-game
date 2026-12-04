@@ -13,6 +13,8 @@ public sealed class World
     private int _commandDepth;
     private int _observerDepth;
     private bool _sealed;
+    private IWorldCommitObserver[] _commitObservers = [];
+    private readonly List<string> _commitObserverErrors = [];
     private readonly Dictionary<Zone, int> _zoneVersions = [];
     private readonly Zone[] _routeA;
     private readonly Zone[] _routeB;
@@ -208,6 +210,198 @@ public sealed class World
         }
     }
 
+    /// <summary>
+    /// 注册提交后观察者。原型阶段只供 Core 内部与测试使用，不公开为宿主 API。
+    /// 注册/注销使用写时复制，正在通知的一批观察者不会被中途改变。
+    /// </summary>
+    internal void RegisterCommitObserver(IWorldCommitObserver observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        if (Array.IndexOf(_commitObservers, observer) >= 0)
+        {
+            return;
+        }
+
+        var next = new IWorldCommitObserver[_commitObservers.Length + 1];
+        Array.Copy(_commitObservers, next, _commitObservers.Length);
+        next[^1] = observer;
+        _commitObservers = next;
+    }
+
+    internal bool UnregisterCommitObserver(IWorldCommitObserver observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        var index = Array.IndexOf(_commitObservers, observer);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        var next = new IWorldCommitObserver[_commitObservers.Length - 1];
+        Array.Copy(_commitObservers, 0, next, 0, index);
+        Array.Copy(_commitObservers, index + 1, next, index, _commitObservers.Length - index - 1);
+        _commitObservers = next;
+        return true;
+    }
+
+    /// <summary>观察者异常记录；只用于诊断，不参与提交结果。</summary>
+    internal IReadOnlyList<string> CommitObserverErrors =>
+        Array.AsReadOnly(_commitObserverErrors.ToArray());
+
+    /// <summary>
+    /// 捕获提交后的资源世界快照。调用方必须确保版本已经发布，且当前不在观察回调中。
+    /// 该方法只读取状态，不修改任何 Zone/Workbench。
+    /// </summary>
+    internal WorldResourceSnapshot CaptureResourceSnapshot()
+    {
+        var zones = new[] { Resource, Main, Secondary, Order };
+        var snapshots = new ZoneResourceSnapshot[zones.Length];
+
+        for (var index = 0; index < zones.Length; index++)
+        {
+            var zone = zones[index];
+            var jars = new List<JarResourceSnapshot>(zone.Jars.Count);
+            for (var position = 0; position < zone.Jars.Count; position++)
+            {
+                var jar = zone.Jars[position];
+                jars.Add(new JarResourceSnapshot(
+                    index,
+                    position,
+                    jar.Type.Shape,
+                    jar.Type.Liquid,
+                    jar.ExecutionId));
+            }
+
+            var reservations = zone.LiquidReservationSnapshot()
+                .OrderBy(pair => pair.Key)
+                .Select(pair => new LiquidReservationSnapshot(pair.Key, pair.Value))
+                .ToArray();
+
+            WorkbenchResourceSnapshot? workbench = null;
+            if (zone.Workbench is { } source)
+            {
+                var queue = source.OperationQueue.Entries
+                    .Select(entry => new WorkbenchQueueEntrySnapshot(
+                        entry.ExecutionId,
+                        entry.Operation.ToString(),
+                        entry.Jar.Type.Shape,
+                        entry.Jar.Type.Liquid,
+                        entry.Jar.ExecutionId))
+                    .ToArray();
+
+                workbench = new WorkbenchResourceSnapshot(
+                    source.JarCapacity,
+                    source.LiquidCapacity,
+                    Array.AsReadOnly(source.MainShapes.ToArray()),
+                    Array.AsReadOnly(source.ExtraShapes.ToArray()),
+                    Array.AsReadOnly(source.AcceptedLiquids.OrderBy(value => value).ToArray()),
+                    source.StoredLiquidType,
+                    source.StoredLiquidCount,
+                    Array.AsReadOnly(queue),
+                    source.OperationQueue.PendingResultCount);
+            }
+
+            snapshots[index] = new ZoneResourceSnapshot(
+                index,
+                zone.Name,
+                zone.JarCapacity,
+                zone.LiquidCapacity,
+                Array.AsReadOnly(zone.AcceptedLiquids.OrderBy(value => value).ToArray()),
+                zone.StoredLiquidType,
+                zone.StoredLiquidCount,
+                zone.ReservedLiquidCount,
+                zone.AvailableLiquidCount,
+                Array.AsReadOnly(reservations),
+                Array.AsReadOnly(jars.ToArray()),
+                workbench,
+                ZoneVersion(zone));
+        }
+
+        return new WorldResourceSnapshot(Version, Array.AsReadOnly(snapshots));
+    }
+
+    private void NotifyCommitted(TransitionKind kind, int? executionId, WorldTransitionScope scope)
+    {
+        var observers = _commitObservers;
+        if (observers.Length == 0)
+        {
+            return;
+        }
+
+        var changed = new List<ZoneCommitInfo>();
+        foreach (var zone in new[] { Resource, Main, Secondary, Order })
+        {
+            if (scope.ChangedZones.Contains(zone))
+            {
+                changed.Add(new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone)));
+            }
+        }
+
+        var commit = new WorldCommitInfo(
+            kind,
+            executionId,
+            Version,
+            Array.AsReadOnly(changed.ToArray()));
+
+        var wantsSnapshot = new bool[observers.Length];
+        var skip = new bool[observers.Length];
+        var anySnapshot = false;
+        for (var index = 0; index < observers.Length; index++)
+        {
+            try
+            {
+                wantsSnapshot[index] = observers[index].WantsSnapshot;
+                anySnapshot |= wantsSnapshot[index];
+            }
+            catch (Exception exception)
+            {
+                skip[index] = true;
+                _commitObserverErrors.Add($"{observers[index].GetType().Name}：{exception.Message}");
+            }
+        }
+
+        WorldResourceSnapshot? snapshot = null;
+        if (anySnapshot)
+        {
+            try
+            {
+                snapshot = CaptureResourceSnapshot();
+            }
+            catch (Exception exception)
+            {
+                _commitObserverErrors.Add($"快照捕获失败：{exception.Message}");
+            }
+        }
+
+        for (var index = 0; index < observers.Length; index++)
+        {
+            if (skip[index])
+            {
+                continue;
+            }
+
+            var observer = observers[index];
+            EnterObserver();
+            try
+            {
+                observer.OnCommitted(commit, wantsSnapshot[index] ? snapshot : null);
+            }
+            catch (Exception exception)
+            {
+                _commitObserverErrors.Add($"{observer.GetType().Name}：{exception.Message}");
+            }
+            finally
+            {
+                ExitObserver();
+            }
+        }
+    }
+
+    private int ZoneIndexOf(Zone zone) =>
+        ReferenceEquals(zone, Resource) ? 0 :
+        ReferenceEquals(zone, Main) ? 1 :
+        ReferenceEquals(zone, Secondary) ? 2 : 3;
+
     private WorldCommandResult AddJar(Zone zone, Jar jar, bool bootstrap)
     {
         if (bootstrap && _sealed)
@@ -353,6 +547,7 @@ public sealed class World
 
             scope.Commit();
             Publish(scope);
+            NotifyCommitted(kind, executionId, scope);
             return Record(result);
         }
         finally

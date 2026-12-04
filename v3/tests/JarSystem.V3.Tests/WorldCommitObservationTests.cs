@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using JarSystem.V3.Core.Domain;
+using Xunit;
+
+namespace JarSystem.V3.Tests;
+
+public sealed class WorldCommitObservationTests
+{
+    private sealed class ProbeObserver : IWorldCommitObserver
+    {
+        private readonly bool _wantsSnapshot;
+        private readonly Action<WorldCommitInfo, WorldResourceSnapshot?>? _onCommitted;
+
+        public ProbeObserver(
+            bool wantsSnapshot = true,
+            Action<WorldCommitInfo, WorldResourceSnapshot?>? onCommitted = null)
+        {
+            _wantsSnapshot = wantsSnapshot;
+            _onCommitted = onCommitted;
+        }
+
+        public int Calls { get; private set; }
+
+        public WorldCommitInfo? LastCommit { get; private set; }
+
+        public WorldResourceSnapshot? LastSnapshot { get; private set; }
+
+        public bool WantsSnapshot => _wantsSnapshot;
+
+        public void OnCommitted(WorldCommitInfo commit, WorldResourceSnapshot? snapshot)
+        {
+            Calls++;
+            LastCommit = commit;
+            LastSnapshot = snapshot;
+            _onCommitted?.Invoke(commit, snapshot);
+        }
+    }
+
+    private sealed class ThrowingWantsSnapshotObserver : IWorldCommitObserver
+    {
+        public int Calls { get; private set; }
+
+        public bool WantsSnapshot => throw new InvalidOperationException("wants");
+
+        public void OnCommitted(WorldCommitInfo commit, WorldResourceSnapshot? snapshot) => Calls++;
+    }
+
+    private static World CreateWorld() => new(TestData.MainWorkbench(), TestData.Secondary());
+
+    private static WorldCommandResult AddToResource(World world, Jar jar) =>
+        world.RunTransition(TransitionKind.JarAdd, null, scope =>
+        {
+            world.Resource.AddJar(jar, scope);
+            return WorldCommandResult.Success();
+        });
+
+    [Fact]
+    public void ObserverSeesCommittedVersionAndChangedZonesAfterPublish()
+    {
+        var world = CreateWorld();
+        var observer = new ProbeObserver();
+        world.RegisterCommitObserver(observer);
+
+        var result = AddToResource(world, TestData.Jar("圆"));
+
+        Assert.True(result);
+        Assert.Equal(1, observer.Calls);
+        Assert.NotNull(observer.LastCommit);
+        Assert.Equal(TransitionKind.JarAdd, observer.LastCommit!.Kind);
+        Assert.Equal(world.Version, observer.LastCommit.WorldVersion);
+        Assert.Equal(0, Assert.Single(observer.LastCommit.ChangedZones).ZoneIndex);
+        Assert.Equal(world.ZoneVersion(world.Resource), observer.LastCommit.ChangedZones[0].ZoneVersion);
+        Assert.NotNull(observer.LastSnapshot);
+        Assert.Equal(world.Version, observer.LastSnapshot!.WorldVersion);
+        Assert.Equal(world.ZoneVersion(world.Resource), observer.LastSnapshot.Zones[0].ZoneVersion);
+        Assert.Single(observer.LastSnapshot.Zones[0].Jars);
+    }
+
+    [Fact]
+    public void RejectedTransitionDoesNotNotifyObservers()
+    {
+        var world = CreateWorld();
+        var observer = new ProbeObserver();
+        world.RegisterCommitObserver(observer);
+
+        var result = world.RunTransition(TransitionKind.JarAdd, null, _ =>
+            WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "拒绝"));
+
+        Assert.False(result);
+        Assert.Equal(0, observer.Calls);
+        Assert.Equal(0, world.Version);
+    }
+
+    [Fact]
+    public void ObserverExceptionIsIsolatedAndLaterObserversStillRun()
+    {
+        var world = CreateWorld();
+        var throwing = new ProbeObserver(onCommitted: (_, _) => throw new InvalidOperationException("boom"));
+        var after = new ProbeObserver();
+        world.RegisterCommitObserver(throwing);
+        world.RegisterCommitObserver(after);
+
+        var result = AddToResource(world, TestData.Jar("圆"));
+
+        Assert.True(result);
+        Assert.Equal(1, throwing.Calls);
+        Assert.Equal(1, after.Calls);
+        Assert.Contains(world.CommitObserverErrors, error => error.Contains("boom", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ObserverWhoseWantsSnapshotThrowsIsSkippedAndRecorded()
+    {
+        var world = CreateWorld();
+        var observer = new ThrowingWantsSnapshotObserver();
+        world.RegisterCommitObserver(observer);
+
+        Assert.True(AddToResource(world, TestData.Jar("圆")));
+
+        Assert.Equal(0, observer.Calls);
+        Assert.Contains(world.CommitObserverErrors, error => error.Contains("wants", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ObserverCannotReenterWorldOrMutateSnapshot()
+    {
+        var world = CreateWorld();
+        ProbeObserver? observer = null;
+        observer = new ProbeObserver(onCommitted: (_, snapshot) =>
+        {
+            var reentrant = world.TryAddJar(world.Main, TestData.Jar("方"));
+            Assert.False(reentrant);
+            Assert.Equal(WorldCommandRejection.ReentrantMutation, reentrant.Rejection);
+
+            var zones = Assert.IsAssignableFrom<IList<ZoneResourceSnapshot>>(snapshot!.Zones);
+            Assert.Throws<NotSupportedException>(() => zones.Clear());
+        });
+        world.RegisterCommitObserver(observer);
+
+        var result = AddToResource(world, TestData.Jar("圆"));
+
+        Assert.True(result);
+        Assert.Single(world.Resource.Jars);
+        Assert.Empty(world.Main.Jars);
+    }
+
+    [Fact]
+    public void ObserverCanOptOutOfSnapshot()
+    {
+        var world = CreateWorld();
+        var observer = new ProbeObserver(wantsSnapshot: false);
+        world.RegisterCommitObserver(observer);
+
+        Assert.True(AddToResource(world, TestData.Jar("圆")));
+
+        Assert.Equal(1, observer.Calls);
+        Assert.Null(observer.LastSnapshot);
+    }
+
+    [Fact]
+    public void ObserverRegisteredDuringNotificationStartsNextCommit()
+    {
+        var world = CreateWorld();
+        var late = new ProbeObserver();
+        var first = new ProbeObserver(onCommitted: (_, _) => world.RegisterCommitObserver(late));
+        world.RegisterCommitObserver(first);
+
+        Assert.True(AddToResource(world, TestData.Jar("圆")));
+        Assert.Equal(1, first.Calls);
+        Assert.Equal(0, late.Calls);
+
+        Assert.True(AddToResource(world, TestData.Jar("方")));
+        Assert.Equal(2, first.Calls);
+        Assert.Equal(1, late.Calls);
+    }
+
+    [Fact]
+    public void UnregisterStopsNotifications()
+    {
+        var world = CreateWorld();
+        var observer = new ProbeObserver();
+        world.RegisterCommitObserver(observer);
+        Assert.True(world.UnregisterCommitObserver(observer));
+
+        Assert.True(AddToResource(world, TestData.Jar("圆")));
+
+        Assert.Equal(0, observer.Calls);
+    }
+
+    [Fact]
+    public void SnapshotIncludesWorkbenchQueueAndReservationLedger()
+    {
+        var world = CreateWorld();
+        var jar = TestData.Jar("圆");
+        Assert.True(world.BootstrapAddJar(world.Main, jar));
+        Assert.True(world.Main.TryReserveLiquid(LiquidMark.Yang, 1, executionId: 7));
+        world.Main.Workbench!.OperationQueue.Enqueue(7, WorkbenchOperation.Fill(), jar);
+
+        var snapshot = world.CaptureResourceSnapshot();
+
+        var main = snapshot.Zones[1];
+        Assert.NotNull(main.Workbench);
+        Assert.Equal(1, main.ReservedLiquidCount);
+        Assert.Equal(1, main.AvailableLiquidCount);
+        Assert.Equal(7, Assert.Single(main.LiquidReservations).ExecutionId);
+        Assert.Equal(1, Assert.Single(main.LiquidReservations).Count);
+        Assert.Single(main.Workbench!.Queue);
+        Assert.Equal(0, main.Workbench.PendingResultCount);
+    }
+}
