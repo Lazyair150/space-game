@@ -7888,12 +7888,17 @@ __defs["src/battle/runtime.js"] = function () {
         if (plan) {
           const actionState = this._roundActionState.get(enemy.id);
           if (actionState) actionState.hasActed = true;
+          const visibleToTeams = ['A', 'B'].filter((team) => team !== enemy.team
+            && Boolean(this._intelByTeam.get(team)?.visible[enemy.position.y]?.[enemy.position.x]));
           this.sim._log('enemy.telegraph.locked', {
             enemyId: enemy.id,
+            enemyTeam: enemy.team,
+            enemyPosition: { ...enemy.position },
+            visibleToTeams,
             skillId: plan.skillId,
             targetId: plan.targetId,
-            lockedTargetPosition: plan.lockedTargetPosition,
-            coveredTiles: plan.coveredTiles,
+            lockedTargetPosition: { ...plan.lockedTargetPosition },
+            coveredTiles: plan.coveredTiles.map((tile) => ({ ...tile })),
           });
           locked.push(plan);
         }
@@ -8813,6 +8818,17 @@ __defs["src/battle-application.js"] = function () {
     const entries = [];
     const append = (kind, event, fields = {}) => entries.push({ kind, btu: event.btu, ...fields });
     for (const event of trace) {
+      if (event.kind === 'enemy.telegraph.locked') {
+        if ((event.visibleToTeams ?? []).includes(team)) append('enemy.telegraph.spotted', event, {
+          enemyId: event.enemyId,
+          enemyPosition: event.enemyPosition,
+          skillId: event.skillId,
+          targetId: event.targetId,
+          lockedTargetPosition: event.lockedTargetPosition,
+          coveredTiles: event.coveredTiles,
+        });
+        continue;
+      }
       if (event.kind === 'round.plan-locked' || event.kind === 'round.started') {
         append(event.kind, event, { roundIndex: event.roundIndex });
         continue;
