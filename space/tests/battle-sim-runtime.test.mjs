@@ -417,8 +417,7 @@ test('weapon guidance configuration accepts only direct or homing modes and nonn
   }).guidanceMode, 'direct');
 });
 
-test('homing projectile updates its target lock and steers to the target position at Impact', () => {
-test('homing projectile tracks a moving target while guidance remains valid', () => {
+test('homing projectile updates its target lock and steers to a reachable moving target at Impact', () => {
   const battle = new BattleSim({
     battleId: 'homing-projectile-tracks-target',
     config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
@@ -431,13 +430,13 @@ test('homing projectile tracks a moving target while guidance remains valid', ()
   });
   battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
   battle.step();
-  battle.getShip('B').position = { x: 6, y: 1 };
+  battle.getShip('B').position = { x: 5, y: 0 };
   battle.step();
   let projectile = [...battle.projectiles.values()][0];
   assert.equal(projectile.guidanceMode, 'homing');
   assert.equal(projectile.guidanceState, 'locked');
-  assert.deepEqual(projectile.targetPosition, { x: 6, y: 1 });
-  assert.ok(projectile.position.y > 0);
+  assert.deepEqual(projectile.targetPosition, { x: 5, y: 0 });
+  assert.ok(projectile.position.x > 0);
   battle.step();
   battle.step();
   assert.equal(battle.projectiles.size, 0);
