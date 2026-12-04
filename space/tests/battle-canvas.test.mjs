@@ -46,7 +46,11 @@ test('canvas presentation rejects missing read model', () => {
 
 
 test('Canvas renders skill coverage overlays from the read model projection', () => {
-  const ctx = createContext();
+  const calls = [];
+  const ctx = new Proxy({}, {
+    set(target, key, value) { target[key] = value; return true; },
+    get(target, key) { return key in target ? target[key] : (...args) => calls.push([key, ...args]); },
+  });
   renderBattleCanvas(ctx, {
     battle: {
       board: { width: 2, height: 1, cells: [[
@@ -56,5 +60,5 @@ test('Canvas renders skill coverage overlays from the read model projection', ()
       ships: [],
     },
   }, { tileSize: 10, previewSkillTiles: [{ x: 1, y: 0 }] });
-  assert.equal(ctx.calls.filter((call) => call[0] === 'strokeRect').length, 3);
+  assert.equal(calls.filter((call) => call[0] === 'strokeRect').length, 3);
 });
