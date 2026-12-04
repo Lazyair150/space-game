@@ -105,3 +105,10 @@ test('formal combat log explains when a projectile strikes an intervening ship',
   assert.ok(entry.includes("case 'projectile.struck-ship'"));
   assert.ok(entry.includes('弹体撞击飞船'));
 });
+
+
+test('formal combat log narrates successful interception and provider failure', () => {
+  assert.ok(entry.includes("case 'projectile.intercepted'"));
+  assert.ok(entry.includes('主动防御成功拦截来袭弹体'));
+  assert.ok(entry.includes("case 'interception.unavailable'"));
+});
