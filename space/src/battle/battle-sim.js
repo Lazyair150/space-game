@@ -151,6 +151,8 @@ export class BattleSim {
         element: plan.element,
         cost: plan.cost,
         targetEffects: plan.targetEffects,
+        scorchTiles: plan.scorchTiles ?? [],
+        dashLanding: plan.dashLanding ?? null,
         heatRelief: plan.heatRelief ?? 0,
       },
     }));
