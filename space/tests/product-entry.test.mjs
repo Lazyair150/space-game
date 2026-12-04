@@ -22,6 +22,12 @@ test('formal combat log renders projected resource deltas instead of discarding 
   assert.match(entry, /热量/);
 });
 
+test('formal combat log renders committed movement facts', () => {
+  assert.match(entry, /case 'ship\.moved':/);
+  assert.match(entry, /event\.to\?\.x/);
+  assert.match(entry, /event\.to\?\.y/);
+});
+
 test('formal presentation does not import legacy gameplay mutation handlers', () => {
   for (const forbidden of [
     "from '../combat.js'",
