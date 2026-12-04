@@ -16,10 +16,16 @@ const revisionNode = document.querySelector('#revision');
 const commitMoveButton = document.querySelector('#commit-move');
 const enemyTurnButton = document.querySelector('#enemy-turn');
 const resolveButton = document.querySelector('#resolve-telegraph');
+const skillSelect = document.querySelector('#skill-select');
+const skillModeButton = document.querySelector('#skill-mode');
+const releaseSkillButton = document.querySelector('#release-skill');
 let app = null;
 let scenario = null;
 let playerId = 'player';
 let previewPath = null;
+let aimMode = 'move';
+let previewSkillPlan = null;
+let previewTargetCell = null;
 let commandSequence = 0;
 
 function commandId(prefix) {
@@ -50,10 +56,14 @@ function render() {
   renderBattleCanvas(context, view, {
     tileSize: 32,
     previewPath: previewPath ?? [],
+    previewSkillTiles: previewSkillPlan?.coveredTiles ?? [],
     selectedShipId: playerId,
   });
   commitMoveButton.disabled = !previewPath || previewPath.length < 2;
   resolveButton.disabled = !view.battle.ships.some((ship) => ship.tacticalState?.telegraph);
+  releaseSkillButton.disabled = aimMode !== 'skill' || !previewSkillPlan;
+  skillModeButton.textContent = aimMode === 'skill' ? '退出技能瞄准' : '进入技能瞄准';
+  commitMoveButton.disabled = aimMode !== 'move' || !previewPath || previewPath.length < 2;
 }
 
 function dispatch(command) {
@@ -106,6 +116,39 @@ commitMoveButton.addEventListener('click', () => {
   render();
 });
 
+skillModeButton.addEventListener('click', () => {
+  aimMode = aimMode === 'skill' ? 'move' : 'skill';
+  previewPath = null;
+  previewSkillPlan = null;
+  previewTargetCell = null;
+  status(aimMode === 'skill' ? '技能瞄准：点击目标格预览覆盖范围。' : '移动规划：点击目标格预览路径。');
+  render();
+});
+
+skillSelect.addEventListener('change', () => {
+  previewSkillPlan = null;
+  previewTargetCell = null;
+  render();
+});
+
+releaseSkillButton.addEventListener('click', () => {
+  if (!previewSkillPlan || !previewTargetCell) return;
+  const result = dispatch({
+    type: 'ReleasePlayerSkill',
+    playerId,
+    skillId: skillSelect.value,
+    targetCell: previewTargetCell,
+    btu: app.readForTeam('A').battle.btu + 1,
+  });
+  if (result.status === 'accepted') {
+    advanceUntil((battle) => battle.pendingEvents > 3);
+    status(`技能 ${skillSelect.value} 已完成 Impact 结算。`);
+  }
+  previewSkillPlan = null;
+  previewTargetCell = null;
+  render();
+});
+
 enemyTurnButton.addEventListener('click', () => {
   const result = dispatch({ type: 'PlanEnemyMoves', playerId, segmentBTU: 1 });
   if (result.status === 'accepted') {
@@ -127,6 +170,9 @@ resolveButton.addEventListener('click', () => {
 
 document.querySelector('#refresh').addEventListener('click', () => {
   app?.close();
+  aimMode = 'move';
+  previewSkillPlan = null;
+  previewTargetCell = null;
   createSession();
 });
 
