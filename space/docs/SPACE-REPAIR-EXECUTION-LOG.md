@@ -180,3 +180,11 @@ npm run start:debug
 - 新增 `run.bat --app` / `npm run start:app`，不改变默认正式入口。
 - 新增 `battle-app-smoke.mjs` 并纳入 `npm run check`；CI 已验证真实 Headless 浏览器加载与初始化。
 - 该页面仍是迁移验证原型，不代表正式 UI 切换或完整玩法完成。
+
+
+## 2026-12-04 — APP-04 玩家技能执行切片
+
+- 将 Legacy Player Skill 从只读预览推进到 Application 命令与 Timeline Impact 结算。
+- 新增 `ReleasePlayerSkill`，并在 Runtime/BattleSim 中实现计划校验、未来事件排程、资源费用结算、批次伤害/维稳效果与失败取消。
+- 新增执行测试，验证 Arc 命中、资源扣除、CommandId 重放幂等和资源不足拒绝。
+- 尚未接入正式或迁移验证页面 HUD；Scorch/Dash/Knockback 与 V3 Ready 联动仍是独立后续任务。
