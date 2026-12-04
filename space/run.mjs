@@ -15,6 +15,7 @@ function option(name) {
   return index >= 0 ? args[index + 1] : undefined;
 }
 const debug = args.includes('--debug');
+const appPrototype = args.includes('--app');
 const noOpen = args.includes('--no-open');
 const noBuild = args.includes('--no-build');
 const help = args.includes('--help') || args.includes('-h');
@@ -22,6 +23,7 @@ if (help) {
   console.log('SPACE TACTICS launcher');
   console.log('  run.bat                 Build and open the game');
   console.log('  run.bat --debug         Open the battle debug page');
+  console.log('  run.bat --app           Open the Application/Runtime prototype');
   console.log('  run.bat --no-build      Skip bundle generation');
   console.log('  run.bat --no-open       Start or reuse the server without opening a browser');
   console.log('  run.bat --port 5180     Select the first available port from this value');
@@ -33,7 +35,7 @@ if (!Number.isInteger(requestedPort) || requestedPort < 1 || requestedPort > 655
   process.exit(2);
 }
 const unknown = args.filter((arg, index) =>
-  !['--debug', '--no-open', '--no-build', '--port'].includes(arg) &&
+  !['--debug', '--app', '--no-open', '--no-build', '--port'].includes(arg) &&
   !(args[index - 1] === '--port')
 );
 if (unknown.length) {
@@ -130,9 +132,10 @@ try {
     await startServer(selected.port);
     console.log(`[SPACE] Server ready on port ${selected.port}.`);
   }
-  const page = debug ? 'battle.html' : 'index.html';
+  const page = appPrototype ? 'battle-app.html' : debug ? 'battle.html' : 'index.html';
+  const label = appPrototype ? 'Application prototype' : debug ? 'debug battle' : 'game';
   const url = `http://127.0.0.1:${selected.port}/${page}`;
-  console.log(`[SPACE] Opening ${debug ? 'debug battle' : 'game'}: ${url}`);
+  console.log(`[SPACE] Opening ${label}: ${url}`);
   if (!noOpen) await openBrowser(url);
 } catch (error) {
   console.error(`[SPACE] Startup failed: ${error.message}`);
