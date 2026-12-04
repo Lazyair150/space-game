@@ -146,6 +146,10 @@ export function createProjectile(input) {
   };
   const visibleToTeams = normalizeTeams(input.visibleToTeams ?? [], 'visibleToTeams');
   const targetVisibleToTeams = normalizeTeams(input.targetVisibleToTeams ?? [], 'targetVisibleToTeams');
+  const visibleToTeams = [...(input.visibleToTeams ?? [])];
+  if (visibleToTeams.some((team) => !['A', 'B'].includes(team))) {
+    throw new CombatError(COMBAT_REASON.INVALID_PROJECTILE, 'projectile.visibleToTeams 只能包含 A/B。');
+  }
   const durationBTU = input.impactBTU - input.launchBTU;
   return Object.freeze({
     id: input.id,
@@ -163,6 +167,7 @@ export function createProjectile(input) {
     targetVisibleToTeams,
     flightDurationBTU: durationBTU,
     flightProgressBTU: 0,
+    visibleToTeams: Object.freeze([...new Set(visibleToTeams)]),
   });
 }
 
