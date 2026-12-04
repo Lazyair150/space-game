@@ -886,6 +886,10 @@ test('GuardShip action activates the damage reduction used by Impact resolution'
   const runtime = makeRuntime();
   runtime.guardShip({ shipId: 'A-1' });
   assert.equal(runtime.sim.getShip('A-1').tacticalState.guarding, true);
+  assert.throws(
+    () => runtime.scheduleWeapon({ attackerId: 'A-1', targetId: 'B-1' }),
+    (error) => error.code === 'ROUND_ACTION_SPENT',
+  );
   const result = resolveEffectBatch({
     ships: runtime.sim.ships,
     effects: [createEffect({
@@ -898,6 +902,14 @@ test('GuardShip action activates the damage reduction used by Impact resolution'
   });
   assert.equal(runtime.sim.getShip('A-1').hull, 23);
   assert.equal(result.applied[0].guardUsed, true);
+  runtime.commitRound();
+  let roundStart = null;
+  for (let index = 0; index < 20 && !roundStart; index += 1) {
+    const batch = runtime.step();
+    if (batch.phase === 'RoundStart') roundStart = batch;
+  }
+  assert.ok(roundStart);
+  assert.equal(runtime.sim.getShip('A-1').tacticalState.guarding, false);
   runtime.pulse.close();
 });
 
