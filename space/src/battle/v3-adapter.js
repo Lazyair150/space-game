@@ -31,6 +31,7 @@ export const V3_ADAPTER_REASON = Object.freeze({
   unknownResult: 'UNKNOWN_RESULT',
   resultAlreadyCommitted: 'RESULT_ALREADY_COMMITTED',
   invalidTransportResult: 'INVALID_TRANSPORT_RESULT',
+  unsupportedHostContract: 'UNSUPPORTED_HOST_CONTRACT',
 });
 
 export class V3AdapterError extends Error {
@@ -88,6 +89,12 @@ export class V3Adapter {
     }
     this.battleId = battleId;
     this.transport = transport;
+    this.capabilities = Object.freeze({
+      multiWorld: transport.capabilities?.multiWorld === true,
+      durableRequestIdempotency: transport.capabilities?.durableRequestIdempotency === true,
+      requestReconciliation: transport.capabilities?.requestReconciliation === true,
+      persistentInbox: transport.capabilities?.persistentInbox === true,
+    });
     this._requests = new Map();
     this._results = new Map();
     this._inboxSequence = 0;
@@ -305,6 +312,106 @@ function normalizeBaseUrl(baseUrl) {
   return baseUrl.replace(/\/+$/, '');
 }
 
+/**
+ * Adapt a capability-verified per-World V3Adapter to the synchronous
+ * BattlePulseDriver port. submit() returns Unknown until resolve() completes;
+ * no async HTTP operation is mistaken for Accepted.
+ */
+export function createV3WorldPulsePort(adapter, {
+  worldIdForShip,
+  isEligible = () => true,
+} = {}) {
+  if (!adapter || typeof adapter.submit !== 'function'
+    || typeof adapter.getRequest !== 'function'
+    || typeof adapter.reconcile !== 'function'
+    || typeof adapter.ingest !== 'function'
+    || typeof adapter.commitInbox !== 'function'
+    || typeof adapter.listResults !== 'function') {
+    throw new V3AdapterError(V3_ADAPTER_REASON.invalidRequest, 'V3 World Pulse Port 需要完整的 V3Adapter。');
+  }
+  if (typeof worldIdForShip !== 'function' || typeof isEligible !== 'function') {
+    throw new V3AdapterError(V3_ADAPTER_REASON.invalidRequest, '必须提供 worldIdForShip 与 isEligible。');
+  }
+  const required = ['multiWorld', 'durableRequestIdempotency', 'requestReconciliation', 'persistentInbox'];
+  const missing = required.filter((key) => adapter.capabilities?.[key] !== true);
+  if (missing.length > 0) {
+    throw new V3AdapterError(
+      V3_ADAPTER_REASON.unsupportedHostContract,
+      `V3 Host 不满足 Space 正式运行契约，缺少：${missing.join(', ')}。`,
+    );
+  }
+
+  const resolved = new Map();
+  const normalize = (requestId) => {
+    const record = adapter.getRequest(requestId);
+    if (!record) return { status: 'unknown', payload: { reason: 'REQUEST_NOT_FOUND', requestId } };
+    if (record.state === V3_REQUEST_STATE.REJECTED) {
+      return { status: 'rejected', payload: { reason: record.error ?? 'V3_REJECTED' } };
+    }
+    if (![V3_REQUEST_STATE.ACCEPTED, V3_REQUEST_STATE.COMPLETED].includes(record.state)) {
+      return { status: 'unknown', payload: { reason: record.error ?? 'V3_RESULT_UNKNOWN', requestId } };
+    }
+
+    const resultId = `${requestId}:inbox`;
+    let result = adapter.listResults().find((entry) => entry.resultId === resultId);
+    if (!result) {
+      adapter.ingest({ requestId, resultId, payload: record.body ?? {} });
+      result = adapter.listResults().find((entry) => entry.resultId === resultId);
+    }
+    if (result && !result.inboxCommitted) adapter.commitInbox(resultId);
+    result = adapter.listResults().find((entry) => entry.resultId === resultId);
+    if (!result?.inboxCommitted) {
+      return { status: 'unknown', payload: { reason: 'INBOX_NOT_COMMITTED', requestId } };
+    }
+    return { status: 'accepted', payload: result.payload };
+  };
+
+  return Object.freeze({
+    isEligible(shipId, runtime) {
+      const worldId = worldIdForShip(shipId);
+      return typeof worldId === 'string' && worldId.length > 0 && isEligible(shipId, worldId, runtime) === true;
+    },
+    submit(request) {
+      if (resolved.has(request.requestId)) {
+        const result = resolved.get(request.requestId);
+        resolved.delete(request.requestId);
+        return result;
+      }
+      return { status: 'unknown', payload: { reason: 'ASYNC_V3_REQUEST_PENDING', requestId: request.requestId } };
+    },
+    async resolve(request) {
+      const worldId = worldIdForShip(request.shipId);
+      if (typeof worldId !== 'string' || worldId.length === 0) {
+        const rejected = { status: 'rejected', payload: { reason: 'WORLD_BINDING_MISSING' } };
+        resolved.set(request.requestId, rejected);
+        return rejected;
+      }
+      const adapterRequest = await adapter.submit({
+        requestId: request.requestId,
+        kind: V3_REQUEST_KIND.BATTLE_TICK,
+        payload: {
+          worldId,
+          shipId: request.shipId,
+          btu: request.btu,
+          pulseId: request.pulseId,
+          roundIndex: request.roundIndex,
+          pulseIndex: request.pulseIndex,
+        },
+      });
+      if (adapterRequest.state === V3_REQUEST_STATE.UNKNOWN
+        || adapterRequest.state === V3_REQUEST_STATE.PENDING) {
+        await adapter.reconcile();
+      }
+      const result = normalize(request.requestId);
+      resolved.set(request.requestId, result);
+      return result;
+    },
+    pending() {
+      return resolved.size;
+    },
+  });
+}
+
 export class V3HttpError extends Error {
   constructor(message, { status, body } = {}) {
     super(message);
@@ -379,5 +486,15 @@ export function createV3HttpTransport({ baseUrl, fetchImpl = globalThis.fetch, h
   // request result.
   const reconcile = async () => [];
 
-  return Object.freeze({ baseUrl: root, submit, reconcile });
+  return Object.freeze({
+    baseUrl: root,
+    capabilities: Object.freeze({
+      multiWorld: false,
+      durableRequestIdempotency: false,
+      requestReconciliation: false,
+      persistentInbox: false,
+    }),
+    submit,
+    reconcile,
+  });
 }
