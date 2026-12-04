@@ -258,12 +258,7 @@ export class BattlePulseDriver {
         '仍有 Tick 请求未完成/未对账，不能推进到下一脉冲。'
       );
     }
-    if (this._awaitingRoundAdvance) {
-      this._awaitingRoundAdvance = false;
-      this._roundIndex += 1;
-      this._pulseIndex = 0;
-      this._lockRoundK();
-    }
+    if (this._awaitingRoundAdvance) this.advanceRound();
 
     const btu = this.currentBTU;
     const pulseId = `${btu}:pulse`;
