@@ -322,3 +322,13 @@ npm run start:debug
 - The first product entry draft read `app.read().events` to populate the combat log. That snapshot is unscoped and can contain hidden enemy planning facts; using it in the player HUD would violate the established Intel boundary.
 - Removed the unscoped trace read. Until a team-scoped `CombatLogView` is implemented, the log panel displays an explicit migration placeholder rather than leaking global events.
 - Extended the product-entry boundary test to forbid `app.read()` in the player Presentation.
+
+
+## 2026-12-04 — Team-scoped CombatLog and post-movement action validation
+
+- Added an immutable team-scoped `combatLog` projection to `BattleApplication.readForTeam`; the player HUD now consumes this projection instead of the unscoped Runtime trace.
+- The projection is allowlist-based and sanitizes incoming damage so hidden enemy identity, skill selection, and plan details are not exposed. Tests cover friendly Guard, hidden Telegraph redaction, and incoming damage.
+- Player skill preview now validates target range using grid Chebyshev distance. Planned movement determines the action origin; skill Impact is scheduled after the final movement segment and revalidates the locked origin.
+- Blink's locked origin is its committed dash landing cell, preserving the intended Movement-before-Impact order.
+- GitHub Actions Run `47355818091` on `884947be04c3a775ba377c48eac8eddc1e972c51`: Unit/content tests, architecture/content/build checks, and formal + battle browser smoke completed successfully.
+- CombatLog remains a safe subset, not full original combat-log parity. The real V3 Ready/Inbox loop and persistence are still not complete.
