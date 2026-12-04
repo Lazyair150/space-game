@@ -38,6 +38,7 @@ let aiming = false;
 let commandSequence = 0;
 let loadout = [];
 let ended = false;
+const LOADOUT_STORAGE_KEY = 'spacetactics.loadout.v1';
 
 function status(message) { nodes.hint.textContent = message; }
 function command(type, payload = {}) {
@@ -181,9 +182,10 @@ function renderSkills(player) {
     button.className = `skill-card${selectedSkillId === skill.id ? ' selected' : ''}`;
     button.dataset.id = skill.id;
     button.textContent = `${skill.name} · ${costLabel(skill)}`;
-    button.disabled = ended || !player || (skill.element === 'charge'
-      ? (player.resources?.charge ?? 0) < skill.cost
-      : (player.resources?.heat ?? 0) < skill.cost);
+    button.disabled = ended || !player || player.mode === 'mecha' || player.actionState?.hasActed === true
+      || (skill.element === 'charge'
+        ? (player.resources?.charge ?? 0) < skill.cost
+        : (player.resources?.heat ?? 0) < skill.cost);
     button.addEventListener('click', () => {
       if (selectedSkillId === skill.id && previewSkill) {
         const result = command('ReleasePlayerSkill', {
@@ -346,6 +348,7 @@ nodes.rebuild.addEventListener('click', () => {
 });
 nodes.loadoutConfirm.addEventListener('click', () => {
   if (loadout.length !== 4) return;
+  try { localStorage.setItem(LOADOUT_STORAGE_KEY, JSON.stringify(loadout)); } catch { /* Storage may be unavailable in private contexts. */ }
   nodes.loadout.classList.add('hidden');
   startSession();
 });
@@ -371,6 +374,15 @@ function renderLoadout() {
     nodes.loadoutGrid.appendChild(card);
   }
   nodes.loadoutCount.textContent = `${loadout.length} / 4`;
+  nodes.loadoutConfirm.disabled = loadout.length !== 4;
+}
+function loadSavedLoadout() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LOADOUT_STORAGE_KEY) ?? 'null');
+    return Array.isArray(parsed) && parsed.length === 4
+      && parsed.every((id) => PLAYER_SKILLS.some((skill) => skill.id === id))
+      ? normalizeLoadout(parsed) : null;
+  } catch { return null; }
 }
 window.addEventListener('keydown', (event) => {
   if (event.repeat || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
@@ -386,6 +398,8 @@ window.addEventListener('keydown', (event) => {
 });
 window.addEventListener('beforeunload', () => app?.close());
 
-loadout = normalizeLoadout(DEFAULT_LOADOUT);
+const savedLoadout = loadSavedLoadout();
+loadout = savedLoadout ?? normalizeLoadout(DEFAULT_LOADOUT);
 renderLoadout();
 startSession();
+if (!savedLoadout) nodes.loadout.classList.remove('hidden');
