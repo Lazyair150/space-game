@@ -107,3 +107,11 @@ Application/Runtime 独立验证入口（不替换正式旧入口）：
 - 在项目目录执行 `run.bat --app`，或 `npm run start:app`。
 - 页面为 `battle-app.html`，验证 Legacy Scenario → BattleApplication → Runtime → Read Model → Canvas 的移动、敌方移动与 Telegraph 切片。
 - 这是迁移验证页面，不是最终完整游戏；正式入口仍为 `index.html`，在所有旧玩法迁移和验收完成前不切换。
+
+
+### 最新实施状态（2026-12-04）
+
+- BattleApplication 原型已具备玩家移动/技能、敌方移动/Telegraph 的先计划后统一结算切片。
+- Timeline 具有终局屏障；地形回复只在后续 RoundStart 边界执行。
+- 浏览器 Smoke 对 WEGO 计划/统一结算流程进行验证。
+- 正式可玩版本仍以 `SPACE-PLAYABLE-RELEASE-ACCEPTANCE.md` 为准；不能把原型入口或 CI 通过等同于完整 V3 融合可玩。
