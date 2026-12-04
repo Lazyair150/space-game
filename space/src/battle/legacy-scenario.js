@@ -140,6 +140,7 @@ export function createLegacyScenarioDto(state, { seed = null, scenarioId = 'lega
   const dto = {
     schema: LEGACY_SCENARIO_SCHEMA,
     scenarioId,
+    missionId: state.missionId ?? scenarioId,
     seed,
     source: 'legacy-space-tactics',
     dimensions: { width, height },
