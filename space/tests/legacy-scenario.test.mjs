@@ -39,6 +39,9 @@ test('legacy scenario DTO preserves original board, terrain semantics and unit d
   assert.deepEqual(dto.dimensions, { width: 3, height: 2 });
   assert.equal(dto.terrain[0][2].blocksMovement, true);
   assert.equal(dto.terrain[1][0].kind, 'grate');
+  assert.deepEqual(dto.terrain[1][0].resourceEffects, { chargePerTurn: 2, heatPerTurn: 0 });
+  assert.deepEqual(dto.terrain[1][1].resourceEffects, { chargePerTurn: 1, heatPerTurn: -1 });
+  assert.deepEqual(dto.terrain[1][2].effects, ['fire-skill-may-create-scorch']);
   assert.deepEqual(dto.units[0].position, { x: 0, y: 1 });
   assert.equal(dto.units[0].resources.charge, 2);
   assert.deepEqual(dto.units[1].skillIds, ['laser']);
@@ -64,4 +67,5 @@ test('invalid or non-rectangular legacy maps are rejected', () => {
   assert.throws(() => createLegacyScenarioDto({ map: [], player: {} }), /地图/);
   assert.throws(() => createLegacyScenarioDto({ map: [[{}], [{}, {}]], player: {} }), /矩形/);
   assert.throws(() => createLegacyScenarioDto({ map: [[{}]], player: null }), /玩家/);
+  assert.throws(() => createLegacyScenarioDto({ map: [[{ type: 'lava' }]], player: { r: 0, c: 0 } }), /未知 Legacy 地形类型/);
 });
