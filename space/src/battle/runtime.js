@@ -1037,12 +1037,10 @@ export class BattleRuntime {
       movementAllowance: legacyMovementAllowance(ship),
       vision: ship.vision,
       legacyKind: ship.legacyKind,
-      skillIds: ship.skillIds,
       tacticalState: ship.tacticalState ? {
         alerted: ship.tacticalState.alerted === true,
         stunned: ship.tacticalState.stunned === true,
         guarding: ship.tacticalState.guarding === true,
-        lastKnown: ship.tacticalState.lastKnown ? { ...ship.tacticalState.lastKnown } : null,
         telegraph: ship.tacticalState.telegraph ? {
           skillId: ship.tacticalState.telegraph.skillId,
           skillName: ship.tacticalState.telegraph.skillName,
