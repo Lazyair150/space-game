@@ -559,3 +559,11 @@ npm run start:debug
 - Changed `space/docs/SPACE-BATTLE-RUNTIME-CONTRACT.md`, `SPACE-BATTLE-IMPLEMENTATION-GUIDE.md`, and `SPACE-PRODUCT-INTEGRATION-ROADMAP.md` to record the new contract and remaining work.
 - Tests have been authored but not executed. No CI run was started or awaited.
 - Remaining: projectile visual projection, guided/retargeting behavior, en-route collision and dynamic obstruction, ammunition/recovery, active defense/interception.
+
+
+### Follow-up — team-safe projectile presentation
+
+- Reconciled concurrent branch commits that added launch-time source/target visibility evidence and exposed projectiles through team-scoped Runtime Read Models. Preserved those changes and removed a duplicate visibility-field declaration introduced while both work streams were advancing.
+- Updated `space/src/presentation/battle-canvas.js` to draw visible in-flight projectiles and draw an origin trail only when the Read Model supplies a disclosed origin.
+- Added Canvas rendering and Application Read Model regression tests. Hidden hostile launcher identity remains omitted while the friendly target can still see an incoming projectile.
+- Updated the Runtime contract, implementation guide, and roadmap. Tests have not been executed; no CI was started or awaited.
