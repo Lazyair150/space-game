@@ -433,7 +433,7 @@ function render() {
         : `V3 World 已连接 · Inbox ${v3.inbox.length}`;
   const objective = view.objectives?.[0];
   nodes.objective.textContent = objective
-    ? `${objective.title} · ${objective.progress}/${objective.requiredCount}`
+    ? `${objective.title}${objective.activeStage?.title ? ` · ${objective.activeStage.title}` : ''} · ${objective.progress}/${objective.requiredCount}`
     : MISSION.title;
   if (nodes.missionProgress) nodes.missionProgress.textContent = objective
     ? `${objective.progress} / ${objective.requiredCount}` : '—';
