@@ -57,14 +57,14 @@ test('ReleasePlayerSkill commits legacy skill effects and resource cost through 
 
 test('player skill plans and resolves after a multi-segment movement plan', () => {
   const scenario = createLegacyScenarioDto({
-    map: [Array.from({ length: 8 }, () => ({ type: 'deck' }))],
+    map: [Array.from({ length: 10 }, () => ({ type: 'deck' }))],
     player: {
       id: 'player', kind: 'player', r: 0, c: 0, hp: 100, maxHp: 100,
-      stab: 3, maxStab: 3, energy: { charge: 2, heat: 0 }, mov: 4, vision: 8,
+      stab: 3, maxStab: 3, energy: { charge: 2, heat: 0 }, mov: 4, vision: 10,
       alive: true, mode: 'ship', loadout: [{ id: 'arc' }],
     },
     enemies: [{
-      id: 'enemy', kind: 'drone', r: 0, c: 7, hp: 50, maxHp: 50,
+      id: 'enemy', kind: 'drone', r: 0, c: 9, hp: 50, maxHp: 50,
       stab: 3, maxStab: 3, energy: { charge: 1, heat: 0 }, mov: 2, vision: 5,
       alive: true, skills: ['laser'],
     }],
@@ -73,7 +73,7 @@ test('player skill plans and resolves after a multi-segment movement plan', () =
     roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
   });
   const beforeMovePreview = app.previewPlayerSkill({
-    playerId: 'player', skillId: 'arc', targetCell: { x: 7, y: 0 },
+    playerId: 'player', skillId: 'arc', targetCell: { x: 9, y: 0 },
   });
   assert.equal(beforeMovePreview.status, 'available');
   assert.equal(beforeMovePreview.plan.targetEffects.length, 0);
