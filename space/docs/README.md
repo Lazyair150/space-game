@@ -9,6 +9,9 @@
 | [SPACE-V3-INTEGRATION-BASELINE.md](./SPACE-V3-INTEGRATION-BASELINE.md) | 当前融合架构基线、职责边界、不变量、回归设计和验收门槛 | 维护经过整理的阶段性基线；候选和已确认内容必须分开 |
 | [SPACE-V3-GATE-REVIEW.md](./SPACE-V3-GATE-REVIEW.md) | 当前持续推演工作区，记录 Gate A–E 及其跨门协调的详细分析 | 新的设计推演优先追加/修订此文档；及时修正过期状态 |
 | [SPACE-V3-INTEGRATION-DESIGN.md](./SPACE-V3-INTEGRATION-DESIGN.md) | 融合设计的源头、领域概念、DEC 决策和历史演进 | 保留决策来源与设计演化；避免重复复制 Gate Review 的详细推演 |
+| [SPACE-BATTLE-SCENARIO-WALKTHROUGH.md](./SPACE-BATTLE-SCENARIO-WALKTHROUGH.md) | 双舰完整战斗样例、联合时间线、异常分支和测试提取 | 架构讨论与端到端行为的共同参考场景 |
+| [SPACE-BATTLE-IMPLEMENTATION-GUIDE.md](./SPACE-BATTLE-IMPLEMENTATION-GUIDE.md) | 模块职责、数据模型、实现顺序、开发循环和代码审查指导 | 未来实施主指导书；实现时按阶段推进 |
+| [SPACE-BATTLE-ACCEPTANCE-PLAN.md](./SPACE-BATTLE-ACCEPTANCE-PLAN.md) | L0–L6 测试分层、核心不变量、故障注入和验收门槛 | 未来自动化测试与交付验收依据 |
 | [../SPACE.md](../SPACE.md) | 旧 JavaScript 原型的玩法说明、运行入口和代码结构 | 作为旧原型说明，不作为当前 V3 融合架构规范 |
 
 ## 阅读顺序
@@ -17,6 +20,8 @@
 2. 理解当前融合目标时，先看 [融合基线](./SPACE-V3-INTEGRATION-BASELINE.md)。
 3. 需要追溯概念来源和用户决策时，看 [融合设计方案](./SPACE-V3-INTEGRATION-DESIGN.md)。
 4. 需要继续当前设计推演时，看 [Gate Review](./SPACE-V3-GATE-REVIEW.md)。
+5. 需要理解完整战斗如何运行时，看 [双舰战斗样例](./SPACE-BATTLE-SCENARIO-WALKTHROUGH.md)。
+6. 未来开始编码时，以 [实施指导书](./SPACE-BATTLE-IMPLEMENTATION-GUIDE.md) 为主，并用 [验收与测试计划](./SPACE-BATTLE-ACCEPTANCE-PLAN.md) 检查每个阶段。
 
 ## 文档治理规则
 
@@ -27,9 +32,21 @@
 - 旧原型中的资源、技能、回合和结算行为，不自动成为当前融合设计规则。
 - 文档中的“已确认”“推荐”“候选”“待验证”“已实现”必须严格区分；没有代码和测试证据，不得写成已实现。
 - 任何 Space 文档不得要求 V3 认识 Space 的战场、行动、BTU、组件能力或技能语义，也不得借融合便利修改 V3 的内部契约。
+- 实施指导书描述的是未来工程路线；除非有代码与测试证据，不得把规划内容写成已实现。
+- 战斗样例是架构验证输入，不是最终玩法数值和规则冻结文件。
+- 测试计划中的 Pass 只能由实际测试报告证明，不能因文档写完而宣称通过。
 
 ## 清理记录（2026-12-04）
 
 - 移除了独立的 P0-02 BTU 临时讨论文件。它的 DEC-012 决策来源保留在融合设计文档中；当前 BTU、固定回合、系统脉冲、K 和因果调度基线以 Baseline 与 Gate Review 为准。
 - 移除该文件是清除已被后续文档覆盖且包含过时 Tick 窗口候选的重复入口，不是删除 DEC-012 决策历史。
 - 保留 SPACE.md，因为它仍承担旧 JavaScript 原型的运行和实现说明，并明确标注不代表当前融合架构。
+
+
+## 战斗系统指导文档（2026-12-04）
+
+- 新增双舰完整战斗样例，作为 Gate A–C 与四类行动的联合验证场景。
+- 新增战斗系统实施指导书，定义模块职责、关键数据、实施阶段、开发循环和代码审查要求。
+- 新增验收与测试计划，定义 L0–L6 测试分层、核心不变量、故障注入和 Gate 验收。
+- 三份文件均为未来实施指导与测试设计，不代表功能已经实现。
+- 首版建议对影响战斗逻辑的 V3 Tick 采用逻辑时间屏障：等待结果对账期间墙钟可等待，但 BTU 不前进；该建议只约束 Space Runtime，不修改 V3。
