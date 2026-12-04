@@ -51,6 +51,35 @@ test('防御减少同批伤害并消耗次数', () => {
   assert.equal(target.hull, 14);
 });
 
+test('戒备状态按 30% 比例降低每批护盾与船体伤害', () => {
+  const guarded = createShip({
+    id: 'guarded',
+    team: 'A',
+    hull: 20,
+    shield: 0,
+    position: { x: 0, y: 0 },
+    tacticalState: { guarding: true },
+  });
+  const unguarded = createShip({
+    id: 'unguarded',
+    team: 'A',
+    hull: 20,
+    shield: 0,
+    position: { x: 1, y: 0 },
+  });
+  const result = resolveEffectBatch({
+    ships: [guarded, unguarded],
+    effects: [
+      createEffect({ id: 'guarded-hit', sourceId: 'enemy', targetId: 'guarded', damage: 10, shieldDamage: 0 }),
+      createEffect({ id: 'unguarded-hit', sourceId: 'enemy', targetId: 'unguarded', damage: 10, shieldDamage: 0 }),
+    ],
+  });
+  assert.equal(guarded.hull, 13);
+  assert.equal(unguarded.hull, 10);
+  assert.equal(result.applied.find((entry) => entry.targetId === 'guarded').guardUsed, true);
+  assert.equal(result.applied.find((entry) => entry.targetId === 'unguarded').guardUsed, false);
+});
+
 test('弹体在发射者被摧毁后仍会命中', () => {
   const sim = new BattleSim({
     battleId: 'persist',
