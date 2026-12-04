@@ -380,3 +380,14 @@ npm run start:debug
 - The event stores no generic full Intel snapshot; it stores the minimum team visibility decision and a bounded set of Telegraph facts.
 - Test code has been updated but no local test command or browser GUI run has been executed in this work session. Status remains IMPLEMENTED, not UNIT_VERIFIED or GUI_VERIFIED.
 
+
+
+## 2026-12-04 — Formal product entry / WEGO round lifecycle
+
+- `index.html` 切换到 BattleApplication 产品入口；`legacy.html` 保留旧 bundle 回退；`battle-app.html` 作为同一 Application 的调试视图。
+- `run.bat --debug` / `--app` 统一打开 `battle-app.html`，不再把旧 `battle.html` Demo 当作 Debug 权威。
+- Runtime 增加 Planning/Locked/Resolving/Terminal 回合阶段、CommitRound 和完整推进至 RoundStart 的语义。
+- 回合锁定后拒绝新行动；Resolve 按 Movement/Launch/Impact/Pulse 推进，RoundStart 后重置行动槽、处理停机、回复与过热。
+- 正式 Browser Smoke 增加真实 Canvas 移动计划后释放 Vent 技能，再结束回合推进到下一 RoundStart。
+- Legacy Smoke 与 Application Prototype Smoke 分开执行；CI 生成 bundle 并对并发推送进行重试。
+- 尚未通过完整 Windows GUI/L6 和真实 V3 World/Tick/Ready/Inbox/持久化恢复验收。
