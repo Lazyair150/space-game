@@ -97,3 +97,45 @@ test('Application plans legacy enemy patrol movement and Runtime commits its pos
   assert.deepEqual(app.read().battle.ships.find((ship) => ship.id === 'enemy-1').position, { x: 2, y: 1 });
   app.close();
 });
+
+
+test('Application locks enemy Telegraph target/coverage as a stable fact before player reaction', () => {
+  const scenarioDto = createLegacyScenarioDto({
+    map: [[{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }],
+      [{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }]],
+    player: {
+      id: 'player', kind: 'player', r: 0, c: 0, hp: 100, maxHp: 100,
+      stab: 3, maxStab: 3, energy: { charge: 2, heat: 0 }, mov: 4, vision: 7,
+      alive: true, mode: 'ship', loadout: [],
+    },
+    enemies: [{
+      id: 'enemy', kind: 'drone', r: 0, c: 4, hp: 50, maxHp: 50,
+      stab: 3, maxStab: 3, energy: { charge: 1, heat: 0 }, mov: 2, vision: 5,
+      alive: true, skills: ['laser'], patrol: [], role: 'guard',
+    }],
+  }, { scenarioId: 'telegraph-fixture' });
+  const app = createLegacyBattleApplication(scenarioDto, {
+    roundLength: 20, pulseTimes: [10, 15], kMax: 1,
+  });
+  const locked = app.dispatch({
+    type: 'LockEnemyTelegraphs',
+    commandId: 'telegraph-lock-1',
+    playerId: 'player',
+  });
+  assert.equal(locked.status, 'accepted');
+  assert.equal(locked.data.telegraphs.length, 1);
+  const original = locked.data.telegraphs[0].lockedTargetPosition;
+  assert.deepEqual(original, { x: 0, y: 0 });
+  const scheduled = app.dispatch({
+    type: 'MoveShip',
+    commandId: 'player-react-move',
+    shipId: 'player',
+    waypoints: [{ x: 0, y: 0 }, { x: 0, y: 1 }],
+    segmentBTU: 1,
+  });
+  assert.equal(scheduled.status, 'accepted');
+  const enemy = app.read().battle.ships.find((ship) => ship.id === 'enemy');
+  assert.deepEqual(enemy.tacticalState.telegraph.lockedTargetPosition, { x: 0, y: 0 });
+  assert.equal(Object.isFrozen(enemy.tacticalState.telegraph.coveredTiles), true);
+  app.close();
+});
