@@ -585,8 +585,8 @@ npm run start:debug
 
 ### 2026-12-04 — Projectile terrain-path collision and dynamic obstruction
 
-- Added a deterministic grid-cell traversal for each BTU projectile segment in `space/src/battle/battle-sim.js`. The projectile is removed at the first blocking cell and emits `projectile.blocked`; the scheduled Impact event then safely becomes a no-op.
+- Added a deterministic supercover grid traversal for each BTU projectile segment in `space/src/battle/battle-sim.js`, including side cells touched at diagonal corners. The projectile is removed at the first blocking cell and emits `projectile.blocked`; the scheduled Impact event then safely becomes a no-op.
 - Added the `projectileBlockedAt` callback to BattleSim and bound it in `space/src/battle/runtime.js` to the current Grid's bounds and `isBlocked` state. This avoids relying on the terrain snapshot captured at launch and makes blockers introduced during flight effective on the next BTU advance.
-- Added two focused tests in `space/tests/battle-sim-runtime.test.mjs`: static terrain collision along a multi-cell BTU segment, and a dynamic blocker appearing between projectile advances.
+- Added three focused tests in `space/tests/battle-sim-runtime.test.mjs`: static terrain collision along a multi-cell BTU segment, a dynamic blocker appearing between projectile advances, and diagonal corner-touch collision. `space/src/battle-application.js` now projects friendly blocked-shot facts without target identity, and `space/src/presentation/battle-product-entry.js` renders a terrain-blocked message; `space/tests/product-entry.test.mjs` covers that presentation.
 - Updated the Runtime contract, implementation guide, migration map, product roadmap, and acceptance plan. Tests have not been executed in this work session; no CI was started or awaited.
 - Remaining: moving-unit interception/collision, guided/retargeting behavior, impact/miss effects, ammunition/recovery, and active defense/interception.
