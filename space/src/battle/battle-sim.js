@@ -315,7 +315,7 @@ export class BattleSim {
         this.projectiles.delete(projectile.id);
         const target = this.ships.find((ship) => ship.id === projectile.targetId);
         if (!target || target.status !== 'operational') {
-          this._log('projectile.missed', { projectileId: projectile.id, targetId: projectile.targetId, reason: 'target-destroyed' });
+          this._log('projectile.missed', { projectileId: projectile.id, ownerId: projectile.ownerId, targetId: projectile.targetId, reason: 'target-destroyed' });
           continue;
         }
         if (projectile.targetPosition
@@ -323,6 +323,7 @@ export class BattleSim {
             || target.position.y !== projectile.targetPosition.y)) {
           this._log('projectile.missed', {
             projectileId: projectile.id,
+            ownerId: projectile.ownerId,
             targetId: projectile.targetId,
             reason: 'target-moved',
             aimedPosition: { ...projectile.targetPosition },
