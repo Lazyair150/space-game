@@ -93,6 +93,7 @@ test('team Read Model exposes homing lock loss only to the firing team without t
     }).status, 'accepted');
   }
   app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: 'launch-batch' });
+  app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: 'instant-impact' });
   app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: 'homing-advance' });
   const friendlyLog = app.readForTeam('A').combatLog;
   const lockLoss = friendlyLog.find((entry) => entry.kind === 'projectile.lock-lost');
