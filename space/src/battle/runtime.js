@@ -316,16 +316,7 @@ export class BattleRuntime {
     for (const enemy of this.sim.ships.filter((ship) => ship.status === 'operational')) {
       const plan = enemy.tacticalState?.telegraph;
       if (!plan) continue;
-      const resource = plan.element;
-      const available = enemy.resources?.[resource] ?? 0;
       enemy.tacticalState = { ...enemy.tacticalState, telegraph: null };
-      if (available < plan.cost) {
-        this.sim._log('enemy.telegraph.cancelled', {
-          enemyId: enemy.id, skillId: plan.skillId, reason: 'resource-unavailable',
-        });
-        continue;
-      }
-      enemy.resources[resource] = available - plan.cost;
       const eventId = this.sim._nextId('enemy-telegraph');
       this.timeline.schedule(createScheduledEvent({
         id: eventId,
