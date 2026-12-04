@@ -1,0 +1,119 @@
+/**
+ * Pure adapter from the original Space tactical scenario into a versioned DTO.
+ *
+ * This is a migration boundary only: it does not execute old rules, mutate the
+ * source state, or pretend that the current ship-combat Runtime can represent
+ * all original mechanics. Coordinates are normalized to x=column, y=row.
+ */
+export const LEGACY_SCENARIO_SCHEMA = 'space.legacy-scenario.v1';
+
+const BLOCKING = new Set(['crate', 'wall']);
+
+function clone(value) {
+  if (Array.isArray(value)) return value.map(clone);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clone(item)]));
+  }
+  return value;
+}
+
+function freeze(value) {
+  if (Array.isArray(value)) {
+    value.forEach(freeze);
+    return Object.freeze(value);
+  }
+  if (value && typeof value === 'object') {
+    Object.values(value).forEach(freeze);
+    return Object.freeze(value);
+  }
+  return value;
+}
+
+function coordinate(unit, label) {
+  if (!Number.isInteger(unit?.r) || !Number.isInteger(unit?.c)) {
+    throw new TypeError(`${label} 必须具有整数 r/c 坐标。`);
+  }
+  return Object.freeze({ x: unit.c, y: unit.r });
+}
+
+function unitDto(unit, faction, fallbackId) {
+  if (!unit || typeof unit !== 'object') throw new TypeError('单位数据不能为空。');
+  const id = unit.id ?? fallbackId;
+  if (typeof id !== 'string' || id.length === 0) throw new TypeError('单位必须具有稳定 ID。');
+  return {
+    id,
+    faction,
+    legacyKind: unit.kind,
+    name: unit.name ?? id,
+    position: coordinate(unit, id),
+    hull: Number.isFinite(unit.hp) ? unit.hp : null,
+    maxHull: Number.isFinite(unit.maxHp) ? unit.maxHp : null,
+    stability: Number.isFinite(unit.stab) ? unit.stab : null,
+    maxStability: Number.isFinite(unit.maxStab) ? unit.maxStab : null,
+    resources: {
+      charge: Number.isFinite(unit.energy?.charge) ? unit.energy.charge : null,
+      heat: Number.isFinite(unit.energy?.heat) ? unit.energy.heat : null,
+    },
+    movement: Number.isFinite(unit.mov) ? unit.mov : null,
+    vision: Number.isFinite(unit.vision) ? unit.vision : null,
+    alive: unit.alive !== false,
+    stunned: unit.stunned === true,
+    form: unit.mode ?? null,
+    skillIds: Array.isArray(unit.loadout)
+      ? unit.loadout.map((skill) => skill.id).filter(Boolean)
+      : Array.isArray(unit.skills) ? [...unit.skills] : [],
+    legacyIntent: unit.intent ? clone(unit.intent) : null,
+  };
+}
+
+export function createLegacyScenarioDto(state, { seed = null, scenarioId = 'legacy-generated' } = {}) {
+  if (!state || !Array.isArray(state.map) || state.map.length === 0) {
+    throw new TypeError('Legacy state 必须包含非空地图。');
+  }
+  const height = state.map.length;
+  const width = state.map[0]?.length ?? 0;
+  if (!width || state.map.some((row) => !Array.isArray(row) || row.length !== width)) {
+    throw new TypeError('Legacy 地图必须是规则矩形。');
+  }
+  if (!state.player) throw new TypeError('Legacy state 缺少玩家单位。');
+
+  const terrain = state.map.map((row, y) => row.map((tile, x) => {
+    const kind = tile?.type ?? 'deck';
+    return {
+      id: `tile:${x}:${y}`,
+      position: { x, y },
+      kind,
+      blocksMovement: BLOCKING.has(kind),
+      blocksLineOfSight: BLOCKING.has(kind),
+    };
+  }));
+
+  const enemies = (state.enemies ?? []).map((unit, index) =>
+    unitDto(unit, 'enemy', unit.id ?? `enemy-${index + 1}`),
+  );
+
+  const dto = {
+    schema: LEGACY_SCENARIO_SCHEMA,
+    scenarioId,
+    seed,
+    source: 'legacy-space-tactics',
+    dimensions: { width, height },
+    turn: Number.isInteger(state.turn) ? state.turn : 0,
+    legacyPhase: state.phase ?? null,
+    mode: state.mode ?? state.player.mode ?? 'ship',
+    terrain,
+    units: [
+      unitDto(state.player, 'player', 'player'),
+      ...enemies,
+    ],
+    objectives: [],
+    provenance: {
+      layout: state.map.spawns?.layout ?? null,
+      metrics: clone(state.map.metrics ?? state.map.spawns?.metrics ?? null),
+      playerSpawn: clone(state.map.spawns?.player ?? null),
+      reactor: clone(state.map.spawns?.reactor ?? null),
+    },
+  };
+
+  return freeze(dto);
+}
