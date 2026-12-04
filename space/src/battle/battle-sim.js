@@ -220,7 +220,7 @@ export class BattleSim {
           tags: ['enemy-telegraph', plan.skillId],
         });
         effects.push(effect);
-        telegraphs.push({ plan, effectId: effect.id });
+        telegraphs.push({ plan, effectId: effect.id, resourceAfter: source.resources[plan.element] });
       } else if (event.type === 'skill.release') {
         const ship = this.getShip(event.payload.shipId);
         const target = this.getShip(event.payload.targetId);
@@ -258,6 +258,7 @@ export class BattleSim {
         targetId: attack.plan.targetId,
         skillId: attack.plan.skillId,
         effectId: attack.effectId,
+        resourceAfter: attack.resourceAfter,
       });
     }
     for (const skill of skills) {
