@@ -51,6 +51,7 @@ function playerFrom(battle) { return battle.ships.find((ship) => ship.id === pla
 
 function startSession() {
   app?.close();
+  nodes.victory.classList.add('hidden');
   ended = false;
   previewPath = null;
   previewSkill = null;
@@ -170,7 +171,19 @@ function renderEnemies(battle) {
     card.appendChild(barRow);
     nodes.enemies.appendChild(card);
   }
-  if (!enemies.length) appendText(nodes.enemies, 'enemy-card', '区域内没有可见敌方单位。');
+  for (const ghost of battle.intel?.ghosts ?? []) {
+    const card = document.createElement('div');
+    card.className = 'enemy-card ghost';
+    const head = document.createElement('div');
+    head.className = 'enemy-head';
+    head.textContent = `${ghost.legacyKind ?? ghost.id} · 信号丢失`;
+    card.appendChild(head);
+    appendText(card, 'enemy-status', `最后位置 (${ghost.position.x}, ${ghost.position.y}) · 残影 ${ghost.ghostTurns} 回合`);
+    nodes.enemies.appendChild(card);
+  }
+  if (!enemies.length && !(battle.intel?.ghosts?.length)) {
+    appendText(nodes.enemies, 'enemy-card', '当前没有可见敌方单位或有效残影。');
+  }
 }
 function renderSkills(player) {
   nodes.skillbar.replaceChildren();
