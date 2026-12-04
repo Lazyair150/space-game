@@ -74,7 +74,7 @@ export function projectObjectiveFacts(trace = [], roster = [], team) {
     const hostile = destroyedIds.filter((id) => hostileIds.has(id) && !seenHostile.has(id));
     friendly.forEach((id) => seenFriendly.add(id));
     hostile.forEach((id) => seenHostile.add(id));
-    if (friendly.length > 0) facts.push({ kind: 'ship.destroyed', ids: friendly, btu: event.btu });
+    if (friendly.length > 0) facts.push({ kind: 'ship.destroyed', ids: Object.freeze(friendly), btu: event.btu });
     if (hostile.length > 0) facts.push({ kind: 'enemy.destroyed', count: hostile.length, btu: event.btu });
   }
   return Object.freeze(facts.map((fact) => Object.freeze(fact)));
