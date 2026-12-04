@@ -386,3 +386,16 @@ Telegraph 资源结算边界：锁定与排程阶段不扣技能资源；进入 
 
 
 玩家技能结算锁定语义补充：技能计划在提交时锁定覆盖格；Impact 批次按目标当时的位置再次检查覆盖格，已离开范围的目标记录 missed，不会仅凭旧 targetId 穿墙/追踪命中。技能仍按 Impact 时有效的发射者与资源门槛结算。测试覆盖同 BTU Movement 先于 Impact 导致目标移出覆盖范围。
+
+
+## 11. APP-04：玩家技能 Impact 与战场效果
+
+- Application 新增 `ReleasePlayerSkill` 命令；预览与提交都经过 Runtime 统一入口，UI 只提交技能 ID/目标格并消费 Read Model。
+- 技能在提交时锁定覆盖格；Impact 时根据目标当前坐标重新验证覆盖格。目标在同 BTU Movement 阶段离开覆盖区域时记为 Miss，不会按旧 TargetId 追踪命中。
+- 每艘飞船同一 BTU 只能预留一个玩家技能槽；未来技能费用按资源类型累计预留，避免多条未来技能在当前库存快照上重复超额承诺。事件结算/取消后释放预留。
+- Impact 批次应用伤害与维稳损失；技能资源在 Impact 时扣除。Arc 冷却液伤害加成仍由 Planner 基于命中目标地形计算。
+- Flame/Incendiary 将覆盖范围内可燃地表（deck/grate/coolant）替换为 scorched；替换产生新的不可变 TerrainBoard 快照，历史 Read Model 不被修改。
+- Blink 的合法落点由 Runtime 统一检查并提交；Core 击退只移动仍存活目标，且不得进入越界、阻挡或已占用格。
+- Vent 热量回落在 Impact 结算；所有资源仍属于 Space 战术资源，不映射为 V3 Liquid。
+- 测试覆盖 Arc 伤害与费用、重复 CommandId、资源不足、BTU 技能槽/费用预留、目标移出锁定覆盖、地形熔痕、闪现落点、击退合法格与浏览器技能预览/释放。
+- 仍未完成：Core 击退撞障碍的原版额外伤害/维稳损失、每回合地形资源回复与过热、完整 WEGO 行动权限/冷却、技能特效/提示、正式 HUD 接入和真实 V3 Ready→Inbox 闭环。
