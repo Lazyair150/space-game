@@ -17,7 +17,7 @@ const nodes = {
   legend: $('#legend'), tileScan: $('#tile-scan'),
   playerName: $('#player-name'), playerMode: $('#player-mode'), playerHp: $('#player-hp-text'),
   playerHpFill: $('#player-hp-fill'), charge: $('#player-charge-pips'), heat: $('#player-heat-pips'),
-  stability: $('#player-stab'), terrain: $('#player-terrain'), enemies: $('#enemy-list'),
+  stability: $('#player-stab'), terrain: $('#player-terrain'), playerAction: $('#player-action-state'), enemies: $('#enemy-list'),
   log: $('#log'), logCount: $('#log-count'), skillbar: $('#skillbar'), hint: $('#hint'),
   end: $('#end-turn-btn'), melee: $('#melee-btn'), mode: $('#mode-btn'), guard: $('#guard-btn'),
   restart: $('#restart-btn'), rebuild: $('#rebuild-btn'), codex: $('#codex-btn'),
@@ -144,6 +144,13 @@ function renderPlayer(player) {
   renderPips(nodes.heat, player.resources?.heat, 'heat');
   nodes.stability.textContent = `维稳 ${'●'.repeat(Math.max(0, player.stability ?? 0))}${'○'.repeat(Math.max(0, (player.maxStability ?? 0) - (player.stability ?? 0)))}`;
   nodes.terrain.textContent = player.tacticalState?.guarding ? '戒备中' : 'BTU 战术系统';
+  const action = player.actionState ?? {};
+  nodes.playerAction.textContent = [
+    action.hasMoved ? '移动槽已用' : '可移动',
+    action.hasActed ? '行动槽已用' : '可行动',
+    action.hasModeSwitched ? '形态已切换' : '',
+    player.tacticalState?.stunned ? '停机' : '',
+  ].filter(Boolean).join(' · ');
 }
 function renderEnemies(battle) {
   nodes.enemies.replaceChildren();
