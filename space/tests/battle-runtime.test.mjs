@@ -374,5 +374,5 @@ test('team read model hides unexplored terrain and keeps expiring last-known ene
   assert.equal(roundStart.phase, 'RoundStart');
   view = runtime.snapshotForTeam('A');
   assert.equal(view.intel.ghosts[0].ghostTurns, 2);
-  runtime.close?.();
+  runtime.pulse.close();
 });
