@@ -65,9 +65,16 @@ function projectCombatLog(trace, battle, team) {
       if (friendlyIds.has(event.targetId)) append('damage.received', event, {
         targetId: event.targetId, damage: event.damage, shieldDamage: event.shieldDamage ?? 0,
       });
-      else if (friendlyIds.has(event.sourceId)) append('damage.dealt', event, {
-        sourceId: event.sourceId, damage: event.damage, shieldDamage: event.shieldDamage ?? 0,
-      });
+      else {
+        const sourceIds = (event.sourceIds ?? (event.sourceId ? [event.sourceId] : []))
+          .filter((id) => friendlyIds.has(id));
+        if (sourceIds.length === 1) append('damage.dealt', event, {
+          sourceId: sourceIds[0], damage: event.damage, shieldDamage: event.shieldDamage ?? 0,
+        });
+        else if (sourceIds.length > 1) append('damage.dealt', event, {
+          sourceIds, damage: event.damage, shieldDamage: event.shieldDamage ?? 0,
+        });
+      }
       continue;
     }
     if (event.kind === 'system.damage.applied') {
