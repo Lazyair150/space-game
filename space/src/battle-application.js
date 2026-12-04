@@ -23,8 +23,16 @@ function cloneAndFreeze(value) {
   return value;
 }
 
+function stableValue(value) {
+  if (Array.isArray(value)) return value.map(stableValue);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, stableValue(value[key])]));
+  }
+  return value;
+}
+
 function commandFingerprint(command) {
-  return JSON.stringify(command, Object.keys(command).sort());
+  return JSON.stringify(stableValue(command));
 }
 
 /**
