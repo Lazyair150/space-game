@@ -8,6 +8,7 @@ const COMMAND = Object.freeze({
   LOCK_ENEMY_TELEGRAPHS: 'LockEnemyTelegraphs',
   RESOLVE_ENEMY_TELEGRAPHS: 'ResolveEnemyTelegraphs',
   LAUNCH_WEAPON: 'LaunchWeapon',
+  RELEASE_PLAYER_SKILL: 'ReleasePlayerSkill',
   ADVANCE: 'AdvanceBattle',
 });
 
@@ -114,6 +115,16 @@ export class BattleApplication {
           const cancelled = this.#runtime.cancelMove({ shipId: command.shipId });
           result = cancelled ? accepted({ shipId: command.shipId })
             : rejected('NO_ACTIVE_MOVE', `No active movement plan for ${command.shipId}.`);
+          break;
+        }
+        case COMMAND.RELEASE_PLAYER_SKILL: {
+          const scheduled = this.#runtime.schedulePlayerSkill({
+            playerId: command.playerId,
+            skillId: command.skillId,
+            targetCell: command.targetCell ?? null,
+            btu: command.btu ?? this.#runtime.btu + 1,
+          });
+          result = accepted(scheduled);
           break;
         }
         case COMMAND.LAUNCH_WEAPON: {
