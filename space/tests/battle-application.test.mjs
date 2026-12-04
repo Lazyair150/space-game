@@ -107,6 +107,13 @@ test('enemy Telegraph narration uses visibility captured when the Telegraph is l
   }).status, 'accepted');
   const hiddenLog = hiddenApp.readForTeam('A').combatLog;
   assert.equal(hiddenLog.some((entry) => entry.kind === 'enemy.telegraph.spotted'), false);
+  assert.equal(hiddenApp.dispatch({
+    commandId: 'reveal-after-telegraph', type: BATTLE_COMMAND.MOVE_SHIP,
+    shipId: 'A-1', destination: { x: 1, y: 0 }, segmentBTU: 1,
+  }).status, 'accepted');
+  hiddenApp.dispatch({ commandId: 'advance-after-reveal', type: BATTLE_COMMAND.ADVANCE });
+  assert.equal(hiddenApp.readForTeam('A').battle.intel.visibleEnemyIds.includes('B-1'), true);
+  assert.equal(hiddenApp.readForTeam('A').combatLog.some((entry) => entry.kind === 'enemy.telegraph.spotted'), false);
   hiddenApp.close();
 });
 
