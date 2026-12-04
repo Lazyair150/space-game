@@ -856,7 +856,6 @@ test('team Read Model exposes in-flight projectiles without leaking hidden launc
     roundLength: 20,
     pulseTimes: [19],
     kMax: 0,
-    visibilityAt: () => [],
   });
   runtime.scheduleWeapon({ attackerId: 'A-1', targetId: 'B-1', btu: 1 });
   runtime.commitRound();
