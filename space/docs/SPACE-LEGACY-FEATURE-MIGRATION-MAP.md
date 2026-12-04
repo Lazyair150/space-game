@@ -21,13 +21,13 @@
 | Feature ID | 原版功能/内容 | 新架构归属 | UI/玩家体验要求 | 验收要点 |
 |---|---|---|---|---|
 | APP-001 | 正式启动与主入口 | Application / Presentation | run.bat 默认进入 index.html | 从干净 checkout 启动 |
-| APP-002 | 装载/开局流程 | BattleApplication / Scenario Loader | 保留装载简报与开始流程 | 配置、地图、船舶初始化一致 |
+| APP-002 | 装载/开局流程 | BattleApplication / Scenario Loader | 保留装载简报与开始流程 | Legacy Scenario DTO→Runtime→Application 已有验证页；正式开局流程/HUD 未迁移 |
 | MAP-001 | 蜿蜒主脊地图生成 | Map Domain / Scenario | 地图结构与路线语义保留 | 种子可复现、连通性测试 |
 | MAP-002 | 转角房间与侧翼支路 | Map Generator | 保留绕行与战术空间 | 路线可达、无封死 |
 | MAP-003 | 货箱、舱壁、障碍 | Terrain Domain | 阻挡与视觉一致 | 移动/视线已接 TerrainBoard；攻击光束阻挡待迁移 |
-| TER-001 | 格栅资源回复 | Terrain Effects | 显示并按规则回复 | 地表资源语义已进入 TerrainBoard；回合结算待迁移 |
+| TER-001 | 格栅资源回复 | Terrain Effects | 显示并按规则回复 | TerrainBoard 与 RoundStart 已结算 charge/heat 地表回复；正式 HUD 提示待迁移 |
 | TER-002 | 冷却液地砖 | Terrain Effects | 扫描信息、导电/资源效果 | TerrainBoard 保留资源/导电标签；实际导电效果待迁移 |
-| TER-003 | 熔痕/燃烧地砖 | Persistent Effects | 地形改造与后续回合效果 | TerrainBoard 保留熔痕/火焰标签；动态地形与持续结算待迁移 |
+| TER-003 | 熔痕/燃烧地砖 | Persistent Effects | 地形改造与后续回合效果 | Flame/Incendiary 可将覆盖地表替换为不可变 scorched TerrainBoard；持续火焰/每回合效果待迁移 |
 | MAP-004 | 地图元数据与出生锚点 | Scenario Domain | 单位/资源站按元数据生成 | 不硬编码 UI 坐标 |
 | SHIP-001 | 母舰单位 | Ship Domain / Assembly | 船体、护盾、资源和能力面板 | 状态来源单一 |
 | SHIP-002 | 巡逻机 | Ship Domain / AI | 敌方单位卡与战场表现 | AI 只生成计划 |
@@ -36,29 +36,29 @@
 | SHIP-005 | 飞船船体、护盾、维稳 | Ship Combat State | HUD 展示真实状态 | 伤害与状态变化统一结算 |
 | SHIP-006 | 失能、停机、摧毁 | Ship Lifecycle | 状态和提示明确 | 与 Battle Terminal 分离 |
 | MOV-001 | BFS 四向移动与步数 | Movement Domain | 保留点击移动/路径反馈 | 运行时提交位置 |
-| MOV-002 | 其他单位占格 | Spatial Reservation | 预览与实际阻挡一致 | Runtime 有同刻快照与目标格争抢拒绝；完整多单位路径/互换/连锁待迁移 |
-| MOV-003 | 视线与射程 | Geometry / Targeting | 预览和实际一致 | 统一几何服务 |
-| MOV-004 | 路线裁剪与绕障 | Movement Domain | 显示合法路径/阻挡原因 | 不直接改位置 |
+| MOV-002 | 其他单位占格 | Spatial Reservation | 预览与实际阻挡一致 | 玩家/敌方共用 Runtime 位置权威；同刻移动/闪现共用占用快照，目标格争抢阻止；互换/连锁规则仍需补齐 |
+| MOV-003 | 视线与射程 | Geometry / Targeting | 预览和实际一致 | Terrain LOS、Beam/Circle 覆盖几何已供敌方/玩家技能规划复用；武器与机甲近战待迁移 |
+| MOV-004 | 路线裁剪与绕障 | Movement Domain | 显示合法路径/阻挡原因 | Terrain-aware BFS 预览与 Runtime 路线提交已接入；完整 UI 阻挡原因/路线编辑待迁移 |
 | VIS-001 | 玩家视野半径 | Vision Domain | 可见区域正确 | UI 不泄漏隐藏信息 |
 | VIS-002 | 已探索区域与迷雾 | Vision / Presentation | 暗区/未探索轮廓保留 | 观察状态与战场状态分离 |
 | VIS-003 | 敌机残影 | Knowledge / Intel | 失去视野后保留有限信息 | 残影期限正确 |
 | VIS-004 | 敌方独立视野 | AI / Vision | 敌人不共享未授权信息 | AI 输入受视野限制 |
-| AI-001 | 巡逻/搜索/最后已知位置 | Enemy Planning | 敌方行为可预测且有记录 | 巡逻/追击/搜索移动已接 Application→Runtime→Timeline；攻击/Telegraph 与正式入口切换待迁移 |
+| AI-001 | 巡逻/搜索/最后已知位置 | Enemy Planning | 敌方行为可预测且有记录 | 巡逻/追击/搜索移动已接 Application→Runtime→Timeline；旧 AI 仍未从正式入口移除 |
 | AI-002 | 开火警觉 | Combat Events / AI | 开火可触发警戒 | 由事件驱动 |
-| AI-003 | 敌方攻击意图锁定 | Intent / Telegraph | 红格预告与攻击坐标一致 | 锁定快照/失效规则 |
-| AI-004 | 玩家反应窗口 | WEGO / Reaction | 保留走出预告区域的反制体验 | 攻击结算等待合法窗口 |
-| SKL-001 | 技能构筑 8 选 4 | Skill Content / Loadout | 保留选择与装载 UI | 配置可保存/验证 |
-| SKL-002 | 电弧 | Skill System | 范围预览、伤害、地形联动 | 预览/结算同源 |
-| SKL-003 | 火焰喷射 | Skill System / Terrain | 光束与熔痕效果 | 阻挡、覆盖、持续效果一致 |
-| SKL-004 | 电磁脉冲 | Skill System / Status | 范围效果与状态变化 | 同刻结算与目标重验 |
-| SKL-005 | 雷暴 | Skill System | 范围攻击 | 多目标效果批次 |
-| SKL-006 | 位移技能 | Movement / Skill | 位移与路径伤害 | 与移动空间规则统一 |
-| SKL-007 | 燃烧弹 | Skill / Persistent Effect | 地形区域改造 | 效果生命周期正确 |
-| SKL-008 | 熔核炮 | Skill / Combat | 爆发、击退和地形效果 | 击退后位置合法 |
-| SKL-009 | 泄压 | Resource / Skill | 热量/资源转换体验 | 资源权威明确 |
+| AI-003 | 敌方攻击意图锁定 | Intent / Telegraph | 红格预告与攻击坐标一致 | Telegraph 锁定覆盖格、可见性投影、Impact 命中/打空与资源扣除已接入；HUD 红格正式表现待迁移 |
+| AI-004 | 玩家反应窗口 | WEGO / Reaction | 保留走出预告区域的反制体验 | 同 BTU Movement 先于 Impact，离开锁定覆盖格可打空；完整玩家计划锁定/反应权限尚未实现 |
+| SKL-001 | 技能构筑 8 选 4 | Skill Content / Loadout | 保留选择与装载 UI | 旧技能 ID 可迁移并执行；8 选 4 构筑/保存/装载 UI 尚未迁移 |
+| SKL-002 | 电弧 | Skill System | 范围预览、伤害、地形联动 | Application 预览/Impact 执行已接入；coolant 倍率与锁定覆盖测试通过 |
+| SKL-003 | 火焰喷射 | Skill System / Terrain | 光束与熔痕效果 | Beam 覆盖与 scorched 地形替换已接入；正式表现/持续火焰效果待迁移 |
+| SKL-004 | 电磁脉冲 | Skill System / Status | 范围效果与状态变化 | 范围伤害与 stabilityLoss/停机状态已进入 EffectBatch；正式 HUD 提示待迁移 |
+| SKL-005 | 雷暴 | Skill System | 范围攻击 | 范围覆盖与多目标 EffectBatch 已接入；完整视觉反馈/平衡验收待迁移 |
+| SKL-006 | 位移技能 | Movement / Skill | 位移与路径伤害 | Blink 作为同 BTU Movement 事件与普通移动共用占用仲裁；路径伤害与正式 UI 待迁移 |
+| SKL-007 | 燃烧弹 | Skill / Persistent Effect | 地形区域改造 | 覆盖地表 scorched 替换已接入；持续火焰/后续地形效果待迁移 |
+| SKL-008 | 熔核炮 | Skill / Combat | 爆发、击退和地形效果 | 爆发伤害与合法格击退已接入；撞障碍额外伤害/维稳损失待迁移 |
+| SKL-009 | 泄压 | Resource / Skill | 热量/资源转换体验 | Impact 结算热量回落已接入；正式资源 HUD 与冷却规则待迁移 |
 | SKL-010 | 机甲激光刀 | Action / Melee | R 键/近战反馈 | 距离、占用、同刻批次 |
-| SKL-011 | 技能预览 | Targeting / Read Model | 预览格即真实覆盖格 | 无预览/结算分叉 |
-| SKL-012 | 技能费用/资源提示 | Read Model | 显示费用、禁用原因 | 不本地扣除权威资源 |
+| SKL-011 | 技能预览 | Targeting / Read Model | 预览格即真实覆盖格 | Application 只读预览与 Impact 锁定覆盖格同源；目标移动后按 Impact 位置重验 |
+| SKL-012 | 技能费用/资源提示 | Read Model | 显示费用、禁用原因 | Application 预览/命令准入检查资源并预留费用；完整 HUD 费用提示待迁移 |
 | DEF-001 | 戒备/防御姿态 | Reaction / Defense | 保留防御状态与反馈 | 反应预算和触发窗口 |
 | DEF-002 | 主动防御/拦截 | Defense / Projectile | 拦截威胁可观察 | 多威胁仲裁 |
 | TASK-001 | 清空敌方目标任务 | Objective Domain | 任务目标与进度显示 | 由领域事件更新 |
