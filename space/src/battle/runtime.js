@@ -838,17 +838,14 @@ export class BattleRuntime {
     // Resolve sight after every same-BTU movement has committed, so observers
     // are evaluated from one consistent post-movement position snapshot.
     for (const movement of committedMoves) {
-      if (movement.team === 'A' || movement.team === 'B') {
-        if (movement.dashed) {
-          this.sim._log('ship.dashed', {
-            shipId: movement.shipId, from: movement.from, to: movement.to, skillId: movement.skillId,
-          });
-        } else {
-          this.sim._log('ship.moved', {
-            shipId: movement.shipId, from: movement.from, to: movement.to, segment: movement.segment,
-          });
-        }
-        continue;
+      if (movement.dashed) {
+        this.sim._log('ship.dashed', {
+          shipId: movement.shipId, from: movement.from, to: movement.to, skillId: movement.skillId,
+        });
+      } else {
+        this.sim._log('ship.moved', {
+          shipId: movement.shipId, from: movement.from, to: movement.to, segment: movement.segment,
+        });
       }
       const visibleFromTeams = this._teamsSeeingPosition(movement.from, movement.team);
       const visibleToTeams = this._teamsSeeingPosition(movement.to, movement.team);
