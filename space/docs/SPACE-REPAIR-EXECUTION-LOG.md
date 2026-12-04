@@ -332,3 +332,13 @@ npm run start:debug
 - Blink's locked origin is its committed dash landing cell, preserving the intended Movement-before-Impact order.
 - GitHub Actions Run `47355818091` on `884947be04c3a775ba377c48eac8eddc1e972c51`: Unit/content tests, architecture/content/build checks, and formal + battle browser smoke completed successfully.
 - CombatLog remains a safe subset, not full original combat-log parity. The real V3 Ready/Inbox loop and persistence are still not complete.
+
+
+## 2026-12-04 — V3 Tick fail-closed guard and HTTP contract audit
+
+- Space V3Adapter now blocks a new `BATTLE_TICK` RequestId while a previous Tick is Pending, Unknown, Accepted, or Completed without Inbox commit.
+- Replaying the same RequestId returns its existing record; no second transport call is made. A new Tick is permitted only after ResultId ingestion and Inbox commit.
+- Tests cover lost response → Unknown → blocked new Tick, same-ID replay, and next-Tick admission after Inbox commit.
+- Read-only audit of `v3/src/JarSystem.V3.Web/Program.cs`, `GameSession.cs`, and `WorldCommitObservation.cs` confirms the current API has no RequestId lookup/idempotency, no durable request ledger, and no durable active-session recovery. The Space transport's `X-Request-Id` header is not consumed by current endpoint handlers.
+- `WorldCommitInfo` is an internal post-commit observation, explicitly not a historical event stream; WorldVersion cannot reconcile a particular HTTP request.
+- Gate E is therefore BLOCKED for production Tick integration. The Adapter guard is process-local safety, not crash-safe exactly-once delivery. The `v3/` tree remains unmodified.
