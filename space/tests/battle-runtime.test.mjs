@@ -251,3 +251,38 @@ test('runtime cancels all uncommitted movement segments without changing positio
   assert.deepEqual(runtime.sim.getShip('A-1').position, { x: 0, y: 0 });
   assert.equal(runtime.snapshot().movement.length, 0);
 });
+
+
+test('player skill resolves locked coverage after same-BTU enemy movement', () => {
+  const terrainBoard = createTerrainBoard({
+    id: 'skill-lock',
+    cells: [
+      [{ kind: 'deck' }, { kind: 'deck' }, { kind: 'deck' }, { kind: 'deck' }],
+      [{ kind: 'deck' }, { kind: 'deck' }, { kind: 'deck' }, { kind: 'deck' }],
+    ],
+  });
+  const runtime = new BattleRuntime({
+    battleId: 'skill-lock',
+    ships: [
+      {
+        id: 'player', team: 'A', hull: 100, shield: 0, position: { x: 0, y: 0 },
+        vision: 5, stability: 3, skillIds: ['arc'], resources: { charge: 2, heat: 0 },
+      },
+      { id: 'enemy', team: 'B', hull: 50, shield: 0, position: { x: 2, y: 0 }, movement: 2, vision: 5 },
+    ],
+    terrainBoard,
+    pulseTimes: [10],
+  });
+  runtime.schedulePlayerSkill({ playerId: 'player', skillId: 'arc', targetCell: { x: 2, y: 0 }, btu: 1 });
+  runtime.scheduleMove({
+    shipId: 'enemy',
+    waypoints: [{ x: 2, y: 0 }, { x: 2, y: 1 }],
+    segmentBTU: 1,
+  });
+  runtime.step();
+  assert.deepEqual(runtime.sim.getShip('enemy').position, { x: 2, y: 1 });
+  runtime.step();
+  assert.equal(runtime.sim.getShip('enemy').hull, 50);
+  assert.equal(runtime.sim.getShip('player').resources.charge, 1);
+  assert.equal(runtime.trace.some((event) => event.kind === 'legacy.player-skill.released' && event.missedTargets.includes('enemy')), true);
+});
