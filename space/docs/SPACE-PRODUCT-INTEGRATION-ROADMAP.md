@@ -508,3 +508,10 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - The projection omits projectile IDs, weapon IDs, raw source IDs, and internal visibility metadata unless a source is explicitly visible in the event-time evidence.
 - Visible/hidden launch and damage attribution tests passed in Space CI run #617 at head `99bbe16f6240c2870b9a8fb41d8e1d32f08efb9e`; Browser smoke passed. Full manual GUI acceptance remains open.
 
+### 2026-12-04 — World-scoped V3 Tick barriers
+
+- The unresolved Tick barrier is now scoped to the request's `worldId`, allowing distinct World sessions to progress independently.
+- Same-World progression remains serialized until Inbox commit; unbound requests retain a conservative shared barrier.
+- Regression coverage validates both cross-World independence and same-World serialization.
+- This does not lift Gate E: the current V3 HTTP demo still lacks the required durable host capabilities.
+
