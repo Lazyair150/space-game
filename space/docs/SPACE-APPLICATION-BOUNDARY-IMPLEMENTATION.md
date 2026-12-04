@@ -305,3 +305,6 @@ Enemy Planning 准入补充：Runtime 在生成敌方移动计划前校验正整
 - Application 暴露 `LockEnemyTelegraphs` 命令；玩家后续移动不会重算已锁定目标位置，Read Model 可观察该锁定事实。
 - 测试覆盖从 Scenario 创建 Application、锁定敌方激光攻击、提交玩家移动计划后锁定位置仍保持不变。
 - 当前仅完成锁定与观察；敌方回合执行时消费 Telegraph、在锁定格寻找命中目标、打空/命中、资源扣除、伤害与维稳损失批次仍未实现。Telegraph 尚未接正式 HUD 红格。
+
+
+Telegraph 可见性约束补充：Runtime 先按玩家自身视野半径与 LOS 判断敌方单位是否可见，只有玩家可见且敌方自身能够攻击玩家时才生成 Telegraph，避免 Read Model 泄漏迷雾中的敌方攻击计划；已增加隐藏敌方不产生 Telegraph 的集成测试。
