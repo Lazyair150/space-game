@@ -29,6 +29,7 @@ __defs["src/state.js"] = function () {
     map: [],
     player: null,
     enemies: [],
+    objectives: [],
     playerSkillIds: [],
   
     selectedSkill: null,
@@ -2394,159 +2395,6 @@ __defs["src/actions.js"] = function () {
   return { movePlayerTo, setMode, meleeTargets, executeSkill, meleeAttack, guardPlayer };
 };
 
-__defs["src/ai.js"] = function () {
-  /* ==========================================================================
-     敌方 AI：巡逻 → 发现 → 追击 → 开火；丢失目标后去最后已知位置搜索。
-     与玩家使用同一套视野与技能结算，不看剧本。
-     ========================================================================== */
-  
-  const { MAP_W } = __req("src/config.js");
-  const { state } = __req("src/state.js");
-  const { isUnitInVision } = __req("src/vision.js");
-  const { findPath, tileDistance, isTileFree } = __req("src/pathfinding.js");
-  const { computeAim, getCoveredTiles, tileCenter } = __req("src/geometry.js");
-  const { ENEMY_ABILITIES } = __req("src/skills.js");
-  const { getMovement } = __req("src/battle.js");
-  
-  function affordable(enemy) {
-    return enemy.skills
-      .map((id) => ENEMY_ABILITIES[id])
-      .filter((s) => s && (enemy.energy[s.element] || 0) >= s.cost);
-  }
-  
-  /** 从当前位置是否能命中玩家（用覆盖地砖判定，和玩家技能同一套） */
-  function pickEnemyAttack(enemy) {
-    const player = state.player;
-    if (!player || enemy.alive === false) return null;
-    if (!isUnitInVision(enemy, player)) return null;
-    const options = affordable(enemy).sort((a, b) => b.power - a.power);
-    for (const skill of options) {
-      const aim = computeAim(enemy, skill, tileCenter(player.r, player.c));
-      if (!aim) continue;
-      const covered = getCoveredTiles(aim);
-      if (covered.has(player.r * MAP_W + player.c)) {
-        return { skill, aim, covered };
-      }
-    }
-    return null;
-  }
-  
-  /** 决策：这一回合往哪走。返回路径（不含起点）与意图文本 */
-  function planEnemyMove(enemy) {
-    const player = state.player;
-    const sees = isUnitInVision(enemy, player);
-    if (sees) {
-      enemy.alerted = true;
-      enemy.lastKnown = { r: player.r, c: player.c };
-    }
-  
-    // 能打就先打；打不到则靠近到能打的位置
-    const attack = sees ? pickEnemyAttack(enemy) : null;
-    if (attack) {
-      return { path: [], intent: 'fire' };
-    }
-  
-    let goal = null;
-    if (sees) goal = { r: player.r, c: player.c };
-    else if (enemy.alerted && enemy.lastKnown) goal = enemy.lastKnown;
-    else if (enemy.role === 'guard' && enemy.anchor) {
-      // 守卫机守隔间：没警觉就回锚点，不追出房间。
-      if (tileDistance(enemy, enemy.anchor) > 0) goal = enemy.anchor;
-      else return { path: [], intent: 'guard' };
-    } else goal = enemy.patrol[enemy.patrolIdx] || null;
-  
-    if (!goal) return { path: [], intent: 'idle' };
-  
-    if (tileDistance(enemy, goal) === 0) {
-      if (enemy.alerted) {
-        enemy.lastKnown = null;
-        enemy.alerted = false;
-      }
-      if (enemy.patrol.length) enemy.patrolIdx = (enemy.patrolIdx + 1) % enemy.patrol.length;
-      return { path: [], intent: 'scan' };
-    }
-  
-    const path = findPath(enemy, goal);
-    const maxSteps = getMovement(enemy);
-    const steps = path.slice(0, maxSteps);
-  
-    // 不踩玩家/友军；若最后一步是玩家所在格，停在它前面
-    const walk = [];
-    for (const step of steps) {
-      if (!isTileFree(step.r, step.c, enemy)) break;
-      walk.push(step);
-    }
-    return { path: walk, intent: sees ? 'hunt' : (enemy.alerted ? 'search' : 'patrol') };
-  }
-  
-  return { pickEnemyAttack, planEnemyMove };
-};
-
-__defs["src/intent.js"] = function () {
-  /* ==========================================================================
-     敌方意图：Into the Breach 式「提交式攻击」
-     —— 玩家回合开始时，可见敌机把下回合的火力锁在具体地砖上。
-     玩家走开，它就真的打空；不重算、不追着人打。
-     ========================================================================== */
-  
-  const { state } = __req("src/state.js");
-  const { pickEnemyAttack } = __req("src/ai.js");
-  const { estimateDamage } = __req("src/combat.js");
-  const { isUnitVisible } = __req("src/vision.js");
-  
-  function computeIntents() {
-    state.intents = [];
-  
-    for (const e of state.enemies) {
-      if (!e) continue;
-      e.intent = null;
-      if (e.alive === false) continue;
-      if (e.stunned) continue;
-      if (!isUnitVisible(e)) continue;
-  
-      const hit = pickEnemyAttack(e);
-      if (!hit) continue;
-  
-      const tiles = [...hit.covered.values()].map((t) => ({ r: t.r, c: t.c }));
-      e.intent = { skill: hit.skill, aim: hit.aim, tiles };
-      state.intents.push({
-        enemy: e,
-        name: e.name,
-        skill: hit.skill,
-        skillName: hit.skill.name,
-        tiles
-      });
-    }
-  
-    state.uiDirty = true;
-  }
-  
-  function clearIntents() {
-    state.intents = [];
-    for (const e of state.enemies) if (e) e.intent = null;
-  }
-  
-  
-  /**
-   * 规则层查询门面：给表现层「这台敌机能不能开火、会打多少」，
-   * 不让 view 直接 import ai 的内部选招函数。
-   */
-  function hoverInfo(enemy) {
-    if (!enemy || enemy.alive === false) return { enemy, canFire: false };
-    const hit = pickEnemyAttack(enemy);
-    if (!hit) return { enemy, canFire: false };
-    return {
-      enemy,
-      canFire: true,
-      skill: hit.skill,
-      skillName: hit.skill.name,
-      damage: estimateDamage(enemy, hit.skill, state.player),
-    };
-  }
-  
-  return { computeIntents, clearIntents, hoverInfo };
-};
-
 __defs["src/codex.js"] = function () {
   /* ==========================================================================
      游戏内图鉴：docs/WORLD.md 的投影。
@@ -2900,8 +2748,9 @@ __defs["src/ui/hints.js"] = function () {
       setHint(`${enemy.name}：本回合没有攻击意图。`);
       return;
     }
-    const dmg = estimateDamage(enemy, it.skill, p);
-    setHint(`${enemy.name} · 下回合「${it.skill.name}」预计 ${dmg} 伤害 · 红色地砖 = 锁定范围`);
+    const dmg = Number.isFinite(it.damage) ? it.damage : estimateDamage(enemy, it.skill, p);
+    const damageText = Number.isFinite(dmg) ? `预计 ${dmg} 伤害` : '已锁定攻击范围';
+    setHint(`${enemy.name} · 下回合「${it.skill.name}」${damageText} · 红色地砖 = 锁定范围`);
   }
   
   function setHintText(text) { setHint(text); }
@@ -2975,8 +2824,18 @@ __defs["src/ui/panels.js"] = function () {
       el['tile-scan'].textContent = '地砖扫描：把鼠标移到地砖上';
       return;
     }
+    const visible = state.visible?.[t.r]?.[t.c] === true;
+    const explored = state.explored?.[t.r]?.[t.c] === true;
+    if (!visible && !explored) {
+      el['tile-scan'].textContent = '地砖扫描：未知区域';
+      return;
+    }
     const type = state.map[t.r][t.c].type;
     const meta = TERRAIN_META[type];
+    if (!meta) {
+      el['tile-scan'].textContent = '地砖扫描：未知地形';
+      return;
+    }
     const c = getResourceRegen(type, 'charge');
     const h = getResourceRegen(type, 'heat');
     el['tile-scan'].innerHTML = `<b>${meta.name}</b> · ⚡${c >= 0 ? '+' : ''}${c} / 🔥${h >= 0 ? '+' : ''}${h}<br><em>${meta.desc}</em>`;
@@ -3086,7 +2945,6 @@ __defs["src/ui.js"] = function () {
   const { getReachableFor } = __req("src/battle.js");
   const { elemColor, estimateDamage, endPlayerTurn, previewTargets } = __req("src/combat.js");
   const { meleeTargets, movePlayerTo, setMode, executeSkill, meleeAttack, guardPlayer } = __req("src/actions.js");
-  const { hoverInfo } = __req("src/intent.js");
   const { CODEX, CODEX_CATEGORIES, MISSION, missionProgress } = __req("src/codex.js");
   const { el, handlers } = __req("src/ui/shared.js");
   const { setDefaultHint, flashHint, resetHint, clearHintFlash, updateAimHint, updateHoverHint } = __req("src/ui/hints.js");
@@ -3169,9 +3027,15 @@ __defs["src/ui.js"] = function () {
   }
   
   function renderMission() {
-    const prog = missionProgress(state.enemies || []);
+    const objective = (state.objectives ?? []).find((entry) => entry.kind === 'eliminate-faction');
+    const prog = objective
+      ? { killed: objective.progress, total: objective.requiredCount }
+      : missionProgress(state.enemies || []);
     el['mission-progress'].textContent = `${prog.killed} / ${prog.total}`;
-    if (el['objective-text']) el['objective-text'].textContent = `清空 B-7 货舱 · ${prog.killed} / ${prog.total}`;
+    if (el['objective-text']) {
+      const title = objective?.title ?? '清空 B-7 货舱';
+      el['objective-text'].textContent = `${title} · ${prog.killed} / ${prog.total}`;
+    }
     el['mission-progress'].classList.toggle('done', prog.total > 0 && prog.killed === prog.total);
   }
   
@@ -3222,7 +3086,7 @@ __defs["src/ui.js"] = function () {
       }
       const visible = state.visible[e.r] && state.visible[e.r][e.c];
       const known = visible || e.ghostTimer > 0;
-      const canFire = visible && !!hoverInfo(e).canFire;
+      const canFire = visible && !!e.intent;
       const status = e.stunned ? '停机'
         : visible ? (e.intent ? `将开火 · ${e.intent.skill.name}` : (canFire ? '已锁定 · 可开火' : '已锁定 · 追踪中'))
         : (e.ghostTimer > 0 ? `信号丢失 · 残影 ${e.ghostTimer}` : '信号丢失');
@@ -3353,7 +3217,9 @@ __defs["src/ui.js"] = function () {
       flashHint('没有可用的瞄准点：把鼠标移到目标区域。', true);
       return;
     }
-    const result = executeSkill(p, skill, state.aim);
+    const result = handlers.application?.releaseSkill
+      ? handlers.application.releaseSkill({ skill, aim: state.aim, targetCell: state.hoverTile })
+      : executeSkill(p, skill, state.aim);
     if (!result.ok) {
       flashHint(result.reason, true);
       return;
@@ -3376,13 +3242,25 @@ __defs["src/ui.js"] = function () {
       state.aim = null;
       state.coveredTiles = new Map();
     }
+    if (handlers.application?.endTurn) {
+      const result = handlers.application.endTurn({ idle });
+      if (!result?.ok) {
+        flashHint(result?.reason ?? '无法结束当前回合。', true);
+        return;
+      }
+      flashHint(result.message ?? (idle ? '回合结束：本回合行动未使用，敌方开始行动。' : '回合结束，敌方开始行动。'));
+      state.uiDirty = true;
+      return;
+    }
     endPlayerTurn();
     flashHint(idle ? '回合结束：本回合行动未使用，敌方开始行动。' : '回合结束，敌方开始行动。');
     state.uiDirty = true;
   }
   
   function doMelee() {
-    const result = meleeAttack();
+    const result = handlers.application?.melee
+      ? handlers.application.melee()
+      : meleeAttack();
     if (!result.ok) {
       flashHint(result.reason, true);
       return;
@@ -3392,7 +3270,9 @@ __defs["src/ui.js"] = function () {
   }
   
   function doGuard() {
-    const result = guardPlayer();
+    const result = handlers.application?.guard
+      ? handlers.application.guard()
+      : guardPlayer();
     if (!result.ok) {
       flashHint(result.reason, true);
       return;
@@ -3402,12 +3282,22 @@ __defs["src/ui.js"] = function () {
   }
   
   function toggleMode() {
-    const result = setMode(state.player.mode === 'mecha' ? 'ship' : 'mecha');
-    if (!result.ok) {
-      flashHint(result.reason, true);
+    const mode = state.player.mode === 'mecha' ? 'ship' : 'mecha';
+    if (handlers.application?.transform) {
+      const result = handlers.application.transform({ mode });
+      if (!result?.ok) {
+        flashHint(result?.reason ?? '当前无法切换形态。', true);
+        return;
+      }
+      flashHint(mode === 'mecha' ? '已切换为机甲：移动 3、受伤 −20%，可近战。' : '已切回母舰：移动 4、远程火力。');
+      state.uiDirty = true;
       return;
     }
-    flashHint(result.mode === 'mecha' ? '已切换为机甲：移动 3、受伤 −20%，可近战。' : '已切回母舰：移动 4、远程火力。');
+    if (!setMode(mode)) {
+      flashHint('当前无法切换形态。', true);
+      return;
+    }
+    flashHint(mode === 'mecha' ? '已切换为机甲：移动 3、受伤 −20%，可近战。' : '已切回母舰：移动 4、远程火力。');
     state.uiDirty = true;
   }
   
@@ -3524,6 +3414,159 @@ __defs["src/ui.js"] = function () {
     });
   }
   return { initUI, resetUIState, refreshUI, selectSkillById };
+};
+
+__defs["src/ai.js"] = function () {
+  /* ==========================================================================
+     敌方 AI：巡逻 → 发现 → 追击 → 开火；丢失目标后去最后已知位置搜索。
+     与玩家使用同一套视野与技能结算，不看剧本。
+     ========================================================================== */
+  
+  const { MAP_W } = __req("src/config.js");
+  const { state } = __req("src/state.js");
+  const { isUnitInVision } = __req("src/vision.js");
+  const { findPath, tileDistance, isTileFree } = __req("src/pathfinding.js");
+  const { computeAim, getCoveredTiles, tileCenter } = __req("src/geometry.js");
+  const { ENEMY_ABILITIES } = __req("src/skills.js");
+  const { getMovement } = __req("src/battle.js");
+  
+  function affordable(enemy) {
+    return enemy.skills
+      .map((id) => ENEMY_ABILITIES[id])
+      .filter((s) => s && (enemy.energy[s.element] || 0) >= s.cost);
+  }
+  
+  /** 从当前位置是否能命中玩家（用覆盖地砖判定，和玩家技能同一套） */
+  function pickEnemyAttack(enemy) {
+    const player = state.player;
+    if (!player || enemy.alive === false) return null;
+    if (!isUnitInVision(enemy, player)) return null;
+    const options = affordable(enemy).sort((a, b) => b.power - a.power);
+    for (const skill of options) {
+      const aim = computeAim(enemy, skill, tileCenter(player.r, player.c));
+      if (!aim) continue;
+      const covered = getCoveredTiles(aim);
+      if (covered.has(player.r * MAP_W + player.c)) {
+        return { skill, aim, covered };
+      }
+    }
+    return null;
+  }
+  
+  /** 决策：这一回合往哪走。返回路径（不含起点）与意图文本 */
+  function planEnemyMove(enemy) {
+    const player = state.player;
+    const sees = isUnitInVision(enemy, player);
+    if (sees) {
+      enemy.alerted = true;
+      enemy.lastKnown = { r: player.r, c: player.c };
+    }
+  
+    // 能打就先打；打不到则靠近到能打的位置
+    const attack = sees ? pickEnemyAttack(enemy) : null;
+    if (attack) {
+      return { path: [], intent: 'fire' };
+    }
+  
+    let goal = null;
+    if (sees) goal = { r: player.r, c: player.c };
+    else if (enemy.alerted && enemy.lastKnown) goal = enemy.lastKnown;
+    else if (enemy.role === 'guard' && enemy.anchor) {
+      // 守卫机守隔间：没警觉就回锚点，不追出房间。
+      if (tileDistance(enemy, enemy.anchor) > 0) goal = enemy.anchor;
+      else return { path: [], intent: 'guard' };
+    } else goal = enemy.patrol[enemy.patrolIdx] || null;
+  
+    if (!goal) return { path: [], intent: 'idle' };
+  
+    if (tileDistance(enemy, goal) === 0) {
+      if (enemy.alerted) {
+        enemy.lastKnown = null;
+        enemy.alerted = false;
+      }
+      if (enemy.patrol.length) enemy.patrolIdx = (enemy.patrolIdx + 1) % enemy.patrol.length;
+      return { path: [], intent: 'scan' };
+    }
+  
+    const path = findPath(enemy, goal);
+    const maxSteps = getMovement(enemy);
+    const steps = path.slice(0, maxSteps);
+  
+    // 不踩玩家/友军；若最后一步是玩家所在格，停在它前面
+    const walk = [];
+    for (const step of steps) {
+      if (!isTileFree(step.r, step.c, enemy)) break;
+      walk.push(step);
+    }
+    return { path: walk, intent: sees ? 'hunt' : (enemy.alerted ? 'search' : 'patrol') };
+  }
+  
+  return { pickEnemyAttack, planEnemyMove };
+};
+
+__defs["src/intent.js"] = function () {
+  /* ==========================================================================
+     敌方意图：Into the Breach 式「提交式攻击」
+     —— 玩家回合开始时，可见敌机把下回合的火力锁在具体地砖上。
+     玩家走开，它就真的打空；不重算、不追着人打。
+     ========================================================================== */
+  
+  const { state } = __req("src/state.js");
+  const { pickEnemyAttack } = __req("src/ai.js");
+  const { estimateDamage } = __req("src/combat.js");
+  const { isUnitVisible } = __req("src/vision.js");
+  
+  function computeIntents() {
+    state.intents = [];
+  
+    for (const e of state.enemies) {
+      if (!e) continue;
+      e.intent = null;
+      if (e.alive === false) continue;
+      if (e.stunned) continue;
+      if (!isUnitVisible(e)) continue;
+  
+      const hit = pickEnemyAttack(e);
+      if (!hit) continue;
+  
+      const tiles = [...hit.covered.values()].map((t) => ({ r: t.r, c: t.c }));
+      e.intent = { skill: hit.skill, aim: hit.aim, tiles };
+      state.intents.push({
+        enemy: e,
+        name: e.name,
+        skill: hit.skill,
+        skillName: hit.skill.name,
+        tiles
+      });
+    }
+  
+    state.uiDirty = true;
+  }
+  
+  function clearIntents() {
+    state.intents = [];
+    for (const e of state.enemies) if (e) e.intent = null;
+  }
+  
+  
+  /**
+   * 规则层查询门面：给表现层「这台敌机能不能开火、会打多少」，
+   * 不让 view 直接 import ai 的内部选招函数。
+   */
+  function hoverInfo(enemy) {
+    if (!enemy || enemy.alive === false) return { enemy, canFire: false };
+    const hit = pickEnemyAttack(enemy);
+    if (!hit) return { enemy, canFire: false };
+    return {
+      enemy,
+      canFire: true,
+      skill: hit.skill,
+      skillName: hit.skill.name,
+      damage: estimateDamage(enemy, hit.skill, state.player),
+    };
+  }
+  
+  return { computeIntents, clearIntents, hoverInfo };
 };
 
 __defs["src/main.js"] = function () {
