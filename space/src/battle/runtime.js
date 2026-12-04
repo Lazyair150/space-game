@@ -556,7 +556,7 @@ export class BattleRuntime {
     return deepFreeze({
       ...full,
       ships: [...friendly, ...projectedEnemies],
-      movement: full.movement.filter((entry) => visibleIds.has(entry.shipId)),
+      movement: full.movement.filter((entry) => visibleIds.has(entry.actorId)),
       actions: undefined,
       resources: undefined,
       pendingEvents: undefined,
