@@ -124,6 +124,20 @@ export class BattleSim {
     return this;
   }
 
+  scheduleLegacyMelee({ shipId, targetId, damage, stabilityLoss = 1, btu }) {
+    this.getShip(shipId);
+    this.getShip(targetId);
+    this.timeline.schedule(createScheduledEvent({
+      id: this._nextId('legacy-melee'),
+      btu,
+      phase: 'Impact',
+      type: 'legacy.player-melee.impact',
+      stableKey: `${shipId}:melee:${targetId}:${btu}`,
+      payload: { shipId, targetId, damage, stabilityLoss },
+    }));
+    return this;
+  }
+
   scheduleLegacySkill({ shipId, plan, btu }) {
     const ship = this.getShip(shipId);
     if (ship.status !== 'operational') {
@@ -218,6 +232,7 @@ export class BattleSim {
     const effects = [];
     const skills = [];
     const legacySkills = [];
+    const legacyMelee = [];
     const telegraphs = [];
     const misses = [];
     const cancelledTelegraphs = [];
@@ -268,6 +283,31 @@ export class BattleSim {
         });
         effects.push(effect);
         telegraphs.push({ plan, effectId: effect.id, resourceAfter: source.resources[plan.element] });
+      } else if (event.type === 'legacy.player-melee.impact') {
+        const { shipId, targetId, damage, stabilityLoss } = event.payload;
+        const attacker = this.ships.find((ship) => ship.id === shipId);
+        const target = this.ships.find((ship) => ship.id === targetId);
+        if (!attacker || attacker.status !== 'operational' || !target || target.status !== 'operational') continue;
+        const adjacent = Math.max(
+          Math.abs(attacker.position.x - target.position.x),
+          Math.abs(attacker.position.y - target.position.y),
+        ) <= 1;
+        if (!adjacent) {
+          misses.push({ shipId, targetId, skillId: 'blade' });
+          continue;
+        }
+        const effect = createEffect({
+          id: this._nextId('melee-effect'),
+          sourceId: shipId,
+          targetId,
+          damage,
+          shieldDamage: 0,
+          stabilityLoss,
+          btu: this.timeline.currentBTU,
+          tags: ['legacy-melee', 'blade'],
+        });
+        effects.push(effect);
+        legacyMelee.push({ shipId, targetId, effectId: effect.id });
       } else if (event.type === 'legacy.player-skill.release') {
         const ship = this.getShip(event.payload.shipId);
         const { skillId, element, cost, targetEffects } = event.payload;
@@ -335,6 +375,9 @@ export class BattleSim {
     const resolution = effects.length > 0 ? resolveEffectBatch({ ships: this.ships, effects }) : { applied: [], destroyed: [] };
     for (const entry of resolution.applied) {
       this._log('damage.applied', entry);
+    }
+    for (const melee of legacyMelee) {
+      this._log('legacy.player-melee.hit', melee);
     }
     for (const attack of telegraphs) {
       this._log('enemy.telegraph.hit', {
@@ -406,6 +449,7 @@ export class BattleSim {
         'projectile.impact',
         'enemy.telegraph.impact',
         'legacy.player-skill.release',
+        'legacy.player-melee.impact',
       ]);
       while (this.timeline.pendingCount > 0) {
         const nextEvent = this.timeline.peek();
