@@ -47,7 +47,7 @@ export function createSkill(input) {
 }
 
 export class BattleSim {
-  constructor({ battleId = 'sim', ships, config = createSimConfig(), visibilityAt = null }) {
+  constructor({ battleId = 'sim', ships, config = createSimConfig(), visibilityAt = null, lineOfSightAt = null }) {
     if (!Array.isArray(ships) || ships.length < 2) {
       throw new CombatError(COMBAT_REASON.INVALID_SHIP, '至少需要两艘飞船。');
     }
@@ -57,6 +57,10 @@ export class BattleSim {
       throw new TypeError('visibilityAt 必须是函数或 null。');
     }
     this.visibilityAt = visibilityAt;
+    if (lineOfSightAt !== null && typeof lineOfSightAt !== 'function') {
+      throw new TypeError('lineOfSightAt 必须是函数或 null。');
+    }
+    this.lineOfSightAt = lineOfSightAt;
     this.ships = ships.map((ship) => createShip(ship));
     this.timeline = new BattleTimeline(config);
     this.projectiles = new Map();
@@ -202,6 +206,15 @@ export class BattleSim {
     }
     if (!inWeaponRange(attacker, target)) {
       this._log('weapon.outOfRange', { attackerId, targetId });
+      return;
+    }
+    if (this.lineOfSightAt && !this.lineOfSightAt({
+      attacker,
+      target,
+      from: { ...attacker.position },
+      to: { ...target.position },
+    })) {
+      this._log('weapon.obstructed', { attackerId, targetId });
       return;
     }
     const impactBTU = this.timeline.currentBTU + attacker.weapon.projectileBTU;
