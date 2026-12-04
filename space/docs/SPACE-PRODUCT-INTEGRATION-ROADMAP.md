@@ -665,3 +665,12 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Multi-provider allocation follows priority descending/providerId ascending and reserves threats without silent fallback when a selected provider fails. Within a provider, threat order is earliest Impact, highest damage+shieldDamage, then stable projectile ID. A provider has at most one pending window.
 - Added team-safe interception facts and formal HUD narration. Regression tests now cover no-threat/no-cost, multi-threat capacity, same-BTU insertion-order invariance, provider failure/no substitution, late response, and team-log identity redaction.
 - Test sources were authored but not executed; no CI was started or awaited. No files under v3/ were changed.
+
+
+## 2026-12-05 — Parallel module: team-safe mission objective projection
+
+- Selected the Mission Objective projection as a low-coupling parallel workstream. It depends on immutable battle objective definitions and team-safe event facts, not on projectile timing, interception providers, resource reservations, or V3 execution.
+- Added a pure objective projection module for the existing `eliminate-faction` contract. It rebuilds progress from combat-log facts, clamps progress to the requirement, and reports active/completed/unsupported states.
+- BattleApplication now emits an aggregate `enemy.destroyed` fact for the viewing team. It exposes only a count, never hostile IDs; the internal roster is used only to classify the destroyed IDs.
+- Formal HUD progress now consumes `view.objectives`, not the Runtime's live destroyed-ship recount. This creates a team-scoped event projection boundary while leaving Runtime authority and V3 untouched.
+- The slice is covered by a real Application weapon-impact test plus pure reducer tests. It is not yet a full mission graph, objective sequencing, reward system, or persistent objective checkpoint.
