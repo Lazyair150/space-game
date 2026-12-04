@@ -563,7 +563,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Weapon range admission uses the actor's and target's planned positions; the Launch phase still rechecks range against committed live positions in BattleSim.
 - A weapon schedule consumes the actor's per-round action slot. A second weapon/skill/guard/melee action for that ship is rejected with `ROUND_ACTION_SPENT`.
 - The change closes a bypass where weapons could be queued repeatedly or launched before the actor's planned movement completed.
-- Regression tests were added for action-slot exclusivity and a weapon that becomes in-range only after planned movement. They are authored but have not been executed in this work session.
+- Regression tests cover action-slot exclusivity and weapon launch timing after planned movement. Space CI Run #802 passed the complete unit/content suite and Browser smoke.
 - At this checkpoint, formal Legacy Runtime weapon mapping, spatial projectile flight/guidance, target-loss policy, ammunition, recovery phases, and projectile interception were still open; later entries below record the adapter and basic BTU flight slices.
 
 
@@ -573,7 +573,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - The player can select only an operational hostile ship present in the team-scoped Read Model, at its currently observed position. Intel ghosts, hidden enemies, and hidden future movement endpoints cannot be used as weapon targets.
 - A second explicit confirmation submits the existing `LaunchWeapon` Application command. The HUD does not write Runtime state or call BattleSim directly.
 - Range preview accounts for the actor's final planned movement segment; Runtime remains authoritative and repeats projected-position admission plus Launch-time live range validation.
-- Added a source-level product-entry contract test. It has been authored but not executed in this work session; the default scenario still has no authored primary weapon, so end-to-end browser interaction requires a scenario fixture with explicit weapon data.
+- Added a source-level product-entry contract test. The formal product scenario now equips an explicit starter Railgun; generic Legacy DTOs still do not invent weapons. Space CI Run #802 passed product-entry tests and the headless Chromium weapon aim-control smoke.
 - Remaining: guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammo/recovery, and interception.
 
 
