@@ -602,3 +602,35 @@ test('team Read Model keeps mission outcome unsupported when no policy is author
   assert.equal(outcome.reason, 'policy-missing');
   app.close();
 });
+
+
+test('team Read Model evaluates player-loss failure from friendly destruction facts', () => {
+  const app = createBattleApplication({
+    battleId: 'mission-outcome-failure',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 8, position: { x: 0, y: 0 } },
+      { id: 'B-1', team: 'B', hull: 30, position: { x: 3, y: 0 },
+        weapon: { id: 'weapon-b', damage: 8, shieldDamage: 0, range: 5, projectileBTU: 1 } },
+    ],
+    objectives: [{ id: 'protect-player', kind: 'eliminate-faction', faction: 'player', requiredCount: 1, title: '保护曙光号' }],
+    missionOutcomePolicy: {
+      success: { mode: 'all', objectiveIds: ['protect-player'] },
+      failure: { objectiveIds: ['protect-player'] },
+    },
+    pulseTimes: [19],
+    kMax: 0,
+  });
+  assert.equal(app.dispatch({
+    type: BATTLE_COMMAND.LAUNCH_WEAPON, commandId: 'mission-outcome-failure-shot',
+    attackerId: 'B-1', targetId: 'A-1',
+  }).status, 'accepted');
+  for (let step = 0; step < 8 && app.read().battle.ships.find((ship) => ship.id === 'A-1')?.status !== 'destroyed'; step += 1) {
+    app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: `mission-outcome-failure-step-${step}` });
+  }
+  const view = app.readForTeam('A');
+  assert.equal(view.objectives[0].state, 'completed');
+  assert.equal(view.missionOutcome.state, 'failure', 'failure wins even if the same objective is also in the success rule');
+  assert.deepEqual(view.missionOutcome.objectiveIds, ['protect-player']);
+  assert.equal(JSON.stringify(view.missionOutcome).includes('A-1'), false);
+  app.close();
+});
