@@ -17,6 +17,9 @@ const objectiveNode = document.querySelector('#objective');
 const revisionNode = document.querySelector('#revision');
 const objectivesNode = document.querySelector('#objectives');
 const commitMoveButton = document.querySelector('#commit-move');
+const transformModeButton = document.querySelector('#transform-mode');
+const meleeAttackButton = document.querySelector('#melee-attack');
+const guardActionButton = document.querySelector('#guard-action');
 const enemyTurnButton = document.querySelector('#enemy-turn');
 const resolveButton = document.querySelector('#resolve-telegraph');
 const skillSelect = document.querySelector('#skill-select');
@@ -155,6 +158,29 @@ releaseSkillButton.addEventListener('click', () => {
   if (result.status === 'accepted') status(`技能 ${skillSelect.value} 已加入本轮计划，等待统一结算。`);
   previewSkillPlan = null;
   previewTargetCell = null;
+  render();
+});
+
+transformModeButton.addEventListener('click', () => {
+  const player = app.readForTeam('A').battle.ships.find((ship) => ship.id === playerId);
+  const mode = player?.mode === 'mecha' ? 'ship' : 'mecha';
+  const result = dispatch({ type: 'TransformShip', shipId: playerId, mode });
+  if (result.status === 'accepted') status(`形态切换为 ${mode}。`);
+  render();
+});
+
+meleeAttackButton.addEventListener('click', () => {
+  const result = dispatch({ type: 'MeleeAttack', playerId });
+  if (result.status === 'accepted') {
+    advanceUntil((battle) => battle.pendingEvents > 3);
+    status('机甲激光刀已提交并结算。');
+  }
+  render();
+});
+
+guardActionButton.addEventListener('click', () => {
+  const result = dispatch({ type: 'GuardShip', shipId: playerId });
+  if (result.status === 'accepted') status('已进入戒备：维稳恢复，受到的攻击伤害降低。');
   render();
 });
 
