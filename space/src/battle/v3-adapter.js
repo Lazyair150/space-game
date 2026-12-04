@@ -121,6 +121,22 @@ export class V3Adapter {
       return this._copyRequest(existing);
     }
 
+    if (request.kind === V3_REQUEST_KIND.BATTLE_TICK) {
+      const unresolvedTick = Array.from(this._requests.values()).find((candidate) => {
+        if (candidate.kind !== V3_REQUEST_KIND.BATTLE_TICK || candidate.state === V3_REQUEST_STATE.REJECTED) {
+          return false;
+        }
+        const result = Array.from(this._results.values()).find((entry) => entry.requestId === candidate.requestId);
+        return candidate.state !== V3_REQUEST_STATE.COMPLETED || !result?.inboxCommitted;
+      });
+      if (unresolvedTick) {
+        throw new V3AdapterError(
+          V3_ADAPTER_REASON.unknownRequest,
+          `上一 Tick 请求 ${unresolvedTick.requestId} 尚未完成结果 Inbox 提交，禁止创建新的 Tick 请求。`,
+        );
+      }
+    }
+
     const record = {
       requestId: request.requestId,
       kind: request.kind,
