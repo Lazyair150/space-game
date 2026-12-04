@@ -499,5 +499,5 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Runtime evaluates hostile movement visibility after all same-BTU movement and dash transitions have committed, using one post-batch observer-position snapshot.
 - Team Read Models distinguish fully observed movement, leaving vision, and entering vision. Hidden endpoints are omitted; movement outside both visible endpoints is not narrated.
 - The formal HUD renders each safe form. Enemy AI plans and paths remain excluded.
-- Regression tests cover visible, entering, leaving, and fully hidden movement. They are implemented but not yet executed.
+- Regression tests cover visible, entering, leaving, and fully hidden movement; they passed in CI run `47358750409`.
 
