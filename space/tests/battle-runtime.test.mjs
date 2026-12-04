@@ -872,3 +872,34 @@ test('mecha can plan movement and melee from its projected destination in one ro
   assert.equal(runtime.trace.some((entry) => entry.kind === 'legacy.player-melee.hit'), true);
   runtime.pulse.close();
 });
+
+test('weapon action consumes the ship action slot and cannot be scheduled twice', () => {
+  const runtime = makeRuntime();
+  runtime.scheduleWeapon({ attackerId: 'A-1', targetId: 'B-1' });
+  assert.throws(
+    () => runtime.scheduleWeapon({ attackerId: 'A-1', targetId: 'B-1' }),
+    (error) => error.code === 'ROUND_ACTION_SPENT',
+  );
+});
+
+test('weapon launch waits for planned movement and validates range from the projected positions', () => {
+  const runtime = new BattleRuntime({
+    battleId: 'weapon-after-movement',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, position: { x: 0, y: 0 },
+        weapon: { id: 'short-range', damage: 5, shieldDamage: 0, range: 2, projectileBTU: 1 } },
+      { id: 'B-1', team: 'B', hull: 30, position: { x: 4, y: 0 } },
+    ],
+    roundLength: 20,
+    pulseTimes: [19],
+    kMax: 0,
+  });
+  runtime.scheduleMove({ shipId: 'A-1', destination: { x: 2, y: 0 }, segmentBTU: 2 });
+  const scheduled = runtime.scheduleWeapon({ attackerId: 'A-1', targetId: 'B-1' });
+  assert.equal(scheduled.scheduledBTU, 2);
+  runtime.commitRound();
+  assert.equal(runtime.step().phase, 'Movement');
+  assert.deepEqual(runtime.sim.getShip('A-1').position, { x: 2, y: 0 });
+  assert.equal(runtime.step().phase, 'Launch');
+  assert.equal(runtime.trace.some((event) => event.kind === 'projectile.launched'), true);
+});
