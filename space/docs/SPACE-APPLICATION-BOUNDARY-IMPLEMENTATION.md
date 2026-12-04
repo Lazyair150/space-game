@@ -516,3 +516,18 @@ Scenario 身份补充：Legacy Runtime Adapter 现在把 scenarioId、seed 与 p
 - Presentation 通过 textContent/DOM 节点构建玩家状态卡、可见敌方卡和残影卡，不把敌方隐藏计划或未观察到的实时数值暴露给 UI。
 - 玩家 HUD 显示船体、护盾、维稳、电荷/热量、行动力和本回合行动槽。
 - Browser Smoke 检查目标、玩家 HUD、敌方情报 HUD 与 WEGO 计划/结算流程。
+
+
+
+## 20. Formal product entry adapter
+
+The formal `index.html` now boots `presentation/battle-product-entry.js`. This module is a Presentation adapter, not a second domain implementation.
+
+- Session composition: legacy map/scenario generator → immutable Legacy Scenario DTO → `createLegacyBattleApplication` → BattleApplication.
+- State reads: team-scoped immutable Read Model only.
+- State writes: `dispatch(command)` only. Movement and skill previews use the Application's read-only preview methods.
+- The legacy `main.js` gameplay loop and bundle must not be loaded in parallel with this entry. The old modules remain migration references until their behavior is reimplemented against Application commands.
+- The separate `battle-app.html` remains a developer diagnostic surface; it must not become the formal launch page.
+- Current supported player actions are limited to the commands implemented by the existing Runtime. This adapter does not imply that legacy weapons/projectiles or V3 Ready delivery are complete.
+
+The first formal entry is an incremental migration seam. Keep the original visual shell, but replace each old state writer one capability at a time. Do not mirror old mutable state into the new Runtime.
