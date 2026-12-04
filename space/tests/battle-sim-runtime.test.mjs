@@ -352,6 +352,31 @@ test('overlapping providers obey priority and a failed provider is not silently 
     && event.providerId === 'pd-fallback'), false);
 });
 
+test('active defense does not intercept or spend a charge when response completes at the impact deadline', () => {
+  const battle = new BattleSim({
+    battleId: 'interception-late-response',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    interceptionProviders: [{
+      providerId: 'pd-a', shipId: 'A', radius: 5, responseBTU: 2,
+      charges: 1, capacityPerWindow: 1,
+    }],
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0 },
+      { id: 'B', team: 'B', position: { x: 6, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'w', damage: 10, shieldDamage: 0, range: 8, projectileBTU: 3 }) },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'B', targetId: 'A', btu: 0 });
+  battle.step();
+  battle.step();
+  assert.equal(battle.trace.some((event) => event.kind === 'interception.window-opened'), true);
+  battle.step();
+  battle.step();
+  assert.equal(battle.interceptionProviders.get('pd-a').charges, 1);
+  assert.equal(battle.trace.some((event) => event.kind === 'projectile.intercepted'), false);
+  assert.equal(battle.getShip('A').hull, 20);
+});
+
 test('active defense fails closed when its provider ship is destroyed before response completion', () => {
   const battle = new BattleSim({
     battleId: 'interception-provider-failure',
