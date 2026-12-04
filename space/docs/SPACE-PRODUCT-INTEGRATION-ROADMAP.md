@@ -432,8 +432,8 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 ### Next implementation order
 
-1. Extend weapon feedback with impact/miss/interception animation and improve deterministic browser interaction coverage. Target selection, range/LOS preview, LaunchWeapon, starter Railgun content, Runtime LOS revalidation, BTU projectile flight, terrain-path collision, live hostile-ship collision, and the first provider-owned active-interception lifecycle are implemented in source with authored regression tests; this latest interception slice has not been executed. Manual desktop GUI acceptance remains open.
-2. Finish guided projectile targeting/lock-loss, ammunition/recovery, remaining enemy AI, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
+1. Finish weapon impact/miss/lock-loss/interception presentation, deterministic browser interaction coverage, and manual desktop GUI acceptance. Target selection, range/LOS preview, LaunchWeapon, starter Railgun, Runtime LOS revalidation, BTU projectile flight, terrain-path collision, live hostile-ship collision, provider-owned active interception, and first homing/lock-loss lifecycle are implemented in source with authored regression tests; the latest homing slice has not been executed.
+2. Add projectile recovery/ammunition semantics, guided reacquisition or alternate guidance profiles only if supported by explicit design requirements, remaining enemy AI, terrain/vision/task/codex parity, and validate each Feature ID against the migration matrix.
 3. Evolve return-to-loadout into the intended full hangar/ship-selection experience; keep pause as Presentation-only and never advance BTU from wall-clock time.
 4. Implement the V3 RequestId/idempotency/reconciliation/durable-session contract only after the V3 API owner approves it. Gate E is currently BLOCKED; do not modify v3/ in this Space branch.
 5. Complete manual responsive/accessibility GUI acceptance and release packaging.
@@ -674,3 +674,12 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - BattleApplication now emits an aggregate `enemy.destroyed` fact for the viewing team. It exposes only a count, never hostile IDs; the internal roster is used only to classify the destroyed IDs.
 - Formal HUD progress now consumes `view.objectives`, not the Runtime's live destroyed-ship recount. This creates a team-scoped event projection boundary while leaving Runtime authority and V3 untouched.
 - The slice is covered by a real Application weapon-impact test plus pure reducer tests. It is not yet a full mission graph, objective sequencing, reward system, or persistent objective checkpoint.
+
+
+### 2026-12-05 — Homing projectile and terminal lock-loss slice
+
+- Weapon definitions now accept `guidanceMode: direct|homing` and optional nonnegative `guidanceRange`; direct remains the default and preserves the fixed endpoint flight model.
+- Homing projectiles derive a fixed per-BTU speed and fixed Impact deadline at launch. Each Impact advance reads the target's committed position from the current simulation state and steers toward it while target remains operational, within guidance range, and visible by LOS.
+- Destroyed, out-of-range, or LOS-obscured targets cause one terminal `projectile.lock-lost` fact. The projectile keeps its last heading/speed and continues without automatic reacquisition; if it does not reach the last locked position by its fixed Impact deadline, it misses.
+- Team combat log projection exposes only the firing ship and lock-loss reason to the firing team; it omits target identity. Formal HUD narration and acceptance cases T-040 through T-044 were added.
+- Domain, application privacy, and HUD tests were authored but not executed. No CI was started or awaited.
