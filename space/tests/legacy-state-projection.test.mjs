@@ -49,6 +49,9 @@ test('legacy HUD projection consumes only the team Read Model and preserves auth
   assert.equal(projected.enemies[0].name, '可见巡逻机');
   assert.equal(projected.enemies[0].stab, 2);
   assert.equal(projected.enemies[0].energy.charge, 1);
+  assert.equal(Object.hasOwn(projected.enemies[0], 'mov'), false);
+  assert.equal(Object.hasOwn(projected.enemies[0], 'vision'), false);
+  assert.equal(Object.hasOwn(projected.enemies[0], 'skills'), false);
   assert.equal(projected.map[0][5].type, 'unknown');
   assert.equal(JSON.stringify(projected).includes('hidden-enemy'), false);
   assert.equal(JSON.stringify(projected).includes('隐藏守卫机'), false);
