@@ -570,7 +570,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 ### 2026-12-04 — Formal HUD primary-weapon targeting slice
 
 - Added a primary-weapon control to the formal product HUD. It enters target-selection mode, renders the Manhattan range cells from the player's planned post-movement position, and marks the selected visible enemy.
-- The player can select only an operational hostile ship present in the team-scoped Read Model. Intel ghosts and hidden enemies cannot be used as weapon targets.
+- The player can select only an operational hostile ship present in the team-scoped Read Model, at its currently observed position. Intel ghosts, hidden enemies, and hidden future movement endpoints cannot be used as weapon targets.
 - A second explicit confirmation submits the existing `LaunchWeapon` Application command. The HUD does not write Runtime state or call BattleSim directly.
 - Range preview accounts for the actor's final planned movement segment; Runtime remains authoritative and repeats projected-position admission plus Launch-time live range validation.
 - Added a source-level product-entry contract test. It has been authored but not executed in this work session; the default scenario still has no authored primary weapon, so end-to-end browser interaction requires a scenario fixture with explicit weapon data.
