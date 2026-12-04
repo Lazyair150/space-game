@@ -150,10 +150,10 @@ try {
       returnByValue: true,
     });
     roundResolution = result.result.value;
-    if (roundResolution.includes('本轮双方移动、技能与 Telegraph')) break;
+    if (roundResolution.includes('本轮双方移动、技能、近战与 Telegraph')) break;
     await sleep(100);
   }
-  if (!roundResolution?.includes('本轮双方移动、技能与 Telegraph')) {
+  if (!roundResolution?.includes('本轮双方移动、技能、近战与 Telegraph')) {
     throw new Error(`WEGO round resolution failed: ${roundResolution}`);
   }
   await send('Runtime.evaluate', {
