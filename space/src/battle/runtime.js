@@ -814,6 +814,36 @@ export class BattleRuntime {
     }
   }
 
+  _applyLegacyMeleeWorldEffects(batch) {
+    for (const event of batch.events) {
+      if (event.type !== 'legacy.player-melee.impact') continue;
+      const hit = [...this.sim.trace].reverse().find((entry) => entry.kind === 'legacy.player-melee.hit'
+        && entry.btu === batch.btu && entry.shipId === event.payload.shipId
+        && entry.targetId === event.payload.targetId);
+      if (!hit) continue;
+      const player = this.sim.getShip(event.payload.shipId);
+      for (const enemy of this.sim.ships) {
+        if (enemy.team === player.team || enemy.status !== 'operational') continue;
+        const distance = Math.max(
+          Math.abs(player.position.x - enemy.position.x),
+          Math.abs(player.position.y - enemy.position.y),
+        );
+        if (distance > 9) continue;
+        enemy.tacticalState = {
+          ...(enemy.tacticalState ?? {}),
+          alerted: true,
+          lastKnown: { ...player.position },
+        };
+        this.sim._log('enemy.alerted', {
+          enemyId: enemy.id,
+          sourceId: player.id,
+          reason: 'melee-alarm',
+          lastKnown: { ...player.position },
+        });
+      }
+    }
+  }
+
   step() {
     if (this.pulse.unknownRequestIds.length > 0 || this.pulse.pendingRequestIds.length > 0) {
       const error = new Error('V3 Tick 请求尚未对账/提交 Inbox，战斗逻辑时间保持屏障。');
@@ -836,7 +866,10 @@ export class BattleRuntime {
     }
     if (batch.phase === 'Movement') this._resolveMovement(batch);
     if (batch.phase === 'Pulse') this._resolvePulse();
-    if (batch.phase === 'Impact') this._applyLegacySkillWorldEffects(batch);
+    if (batch.phase === 'Impact') {
+      this._applyLegacySkillWorldEffects(batch);
+      this._applyLegacyMeleeWorldEffects(batch);
+    }
     if (batch.phase === 'RoundStart') {
       this.pulse.advanceRound();
       for (const actionState of this._roundActionState.values()) {
