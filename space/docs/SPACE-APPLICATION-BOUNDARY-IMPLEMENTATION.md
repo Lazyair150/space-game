@@ -240,3 +240,11 @@ GitHub Actions：
 
 
 Movement Grid 现提供 `hasLineOfSight(from, to)`，并在配置 TerrainBoard 时委托 Terrain Domain 的 Bresenham 查询；没有 TerrainBoard 的旧测试网格保持无阻挡视线兼容。该接口为后续武器/技能/Intel 共用几何服务提供基础，尚未接入攻击准入。
+
+
+### CancelMove 命令与事件撤销
+
+- Timeline 新增 `cancel(eventId)`，仅移除仍在队列中的待处理事件，并释放其 pending stableKey；已消费事件不可撤销，事件 ID 在 Timeline 生命周期内仍保留，不能复用。
+- Runtime 为每个移动计划登记未来段事件 ID；`cancelMove` 移除该计划所有尚未提交段事件并保留已提交位置。
+- Application 暴露 `CancelMove` 命令；取消事实写入战斗 Trace/Read Model。
+- 测试覆盖取消后 pendingCount 恢复、位置不变、重复取消返回 false，以及 Application 命令发布。
