@@ -619,6 +619,7 @@ test('team Read Model evaluates mission success from projected objective facts',
       { id: 'credit-cache', kind: 'currency', targetId: 'credits', quantity: 120 },
       { id: 'unlock-arc', kind: 'unlock', targetId: 'skill:arc' },
     ],
+    scenarioMetadata: { missionId: 'mission-07', scenarioId: 'scenario-variant-a' },
     pulseTimes: [19],
     kMax: 0,
   });
@@ -635,8 +636,9 @@ test('team Read Model evaluates mission success from projected objective facts',
   assert.deepEqual(view.missionOutcome.objectiveIds, ['clear-hostiles']);
   assert.equal(view.missionRewards.state, 'ready');
   assert.deepEqual(view.missionRewards.claims.map((claim) => claim.claimId), [
-    `${app.sessionId}:credit-cache`, `${app.sessionId}:unlock-arc`,
+    'mission-07:credit-cache', 'mission-07:unlock-arc',
   ]);
+  assert.notEqual(app.sessionId, 'mission-07', 'claim identity must not depend on a battle-session identifier');
   assert.equal(JSON.stringify(view.missionOutcome).includes('B-1'), false);
   app.close();
 });
