@@ -598,3 +598,10 @@ npm run start:debug
 - The owning team's CombatLog receives a sanitized `projectile.blocked` fact with the blocked cell and no opposing target ID; the product HUD explains the terrain block.
 - Space CI Run #837 passed the complete unit/content suite, generated browser bundle verification, and headless Chromium Browser smoke.
 
+## 2026-12-04 — Active projectile interception ADR
+
+- Drafted `SPACE-ACTIVE-DEFENSE-INTERCEPTION-ADR.md` after GuardShip mitigation was made effective.
+- The ADR separates passive charged defense, round-long GuardShip mitigation, and provider-owned projectile interception.
+- Recommended interception semantics include explicit responseBTU cost, no cost without a valid threat, deterministic same-window capacity arbitration, fail-closed provider failure, and non-recursive reactions.
+- This is a design contract only; active interception remains unimplemented and no V3 files were changed.
+
