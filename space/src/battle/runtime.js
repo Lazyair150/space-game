@@ -417,16 +417,16 @@ export class BattleRuntime {
       throw error;
     }
     const player = this.sim.getShip(playerId);
-    const enemies = this.sim.ships.filter((ship) => ship.team !== player.team && ship.status === 'operational'
-      && !this._roundActionState.get(ship.id)?.hasMoved
-      && !this._roundActionState.get(ship.id)?.hasActed
-      && !ship.tacticalState?.stunned);
-    const busy = enemies.find((enemy) => [...this._movementPlans.values()].some((entry) => entry.shipId === enemy.id));
+    const operationalEnemies = this.sim.ships.filter((ship) => ship.team !== player.team && ship.status === 'operational');
+    const busy = operationalEnemies.find((enemy) => [...this._movementPlans.values()].some((entry) => entry.shipId === enemy.id));
     if (busy) {
       const error = new Error(`Enemy already has an active movement plan: ${busy.id}`);
       error.code = 'MOVEMENT_ALREADY_SCHEDULED';
       throw error;
     }
+    const enemies = operationalEnemies.filter((ship) => !this._roundActionState.get(ship.id)?.hasMoved
+      && !this._roundActionState.get(ship.id)?.hasActed
+      && !ship.tacticalState?.stunned);
     const planned = enemies.map((enemy) => ({
       enemy,
       result: planLegacyEnemyMovement({
