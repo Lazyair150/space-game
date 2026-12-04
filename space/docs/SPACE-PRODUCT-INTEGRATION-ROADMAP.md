@@ -454,3 +454,11 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Friendly terrain regeneration entries carry the actual per-resource before/delta/after facts, not guessed top-level fields.
 - Regression coverage now includes a real enemy projectile impact and verifies both team perspectives redact the opposing identity.
 - Remaining design boundary: enemy action narration requires event-time visibility evidence. Do not infer historical visibility from the current Intel snapshot.
+
+
+### 2026-12-04 — Committed movement facts in CombatLog
+
+- Runtime emits `ship.moved` only after a movement segment has actually committed; blocked or merely planned movement is not narrated as completed.
+- The team projection includes this fact only when the moving ship belongs to the reader's team, and the formal HUD renders the destination.
+- Regression coverage includes simultaneous friendly/enemy movement and asserts the friendly log contains no opposing ship identity.
+- This does not solve event-time visibility for enemy Telegraphs or other hostile actions. Keep those excluded until the Runtime records explicit visibility evidence at the moment the event is created.
