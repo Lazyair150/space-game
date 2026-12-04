@@ -3,6 +3,7 @@ import { BattleRuntime } from './battle/runtime.js';
 
 const COMMAND = Object.freeze({
   MOVE_SHIP: 'MoveShip',
+  CANCEL_MOVE: 'CancelMove',
   LAUNCH_WEAPON: 'LaunchWeapon',
   ADVANCE: 'AdvanceBattle',
 });
@@ -86,6 +87,12 @@ export class BattleApplication {
             segmentBTU: command.segmentBTU,
           });
           result = accepted({ plan });
+          break;
+        }
+        case COMMAND.CANCEL_MOVE: {
+          const cancelled = this.#runtime.cancelMove({ shipId: command.shipId });
+          result = cancelled ? accepted({ shipId: command.shipId })
+            : rejected('NO_ACTIVE_MOVE', `No active movement plan for ${command.shipId}.`);
           break;
         }
         case COMMAND.LAUNCH_WEAPON: {
