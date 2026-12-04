@@ -199,3 +199,12 @@ npm run start:debug
 - Application 原型页增加技能选择、瞄准预览和释放操作；渲染覆盖格。浏览器 Smoke 实际点击技能瞄准并释放 Vent，验证页面与 Application/Runtime 命令闭环。
 - 最新验证提交 `6e730f29a6eba7a39f82965fdb4489b63537f256` 的 Space CI 完整成功。
 - Core 击退撞障碍的额外伤害/维稳损失、地形回合回复/过热、完整玩家行动权限与真实 V3 闭环继续保持未完成，不以当前切片宣称可玩融合版。
+
+
+## 2026-12-04 — WEGO 计划/统一结算与终局屏障
+
+- Application 原型改为玩家移动/技能与敌方移动/Telegraph 先计划，再统一推进 Movement→Launch→Impact。
+- Smoke 改为浏览器真实点击技能计划、敌方行动锁定与统一结算；覆盖了 UI→Application→Runtime→Canvas 的命令路径。
+- Terminal Resolution Barrier 阻止终局后继续推进更晚 BTU 的 RoundStart/资源回复，并关闭 Timeline 的新事件入口。
+- 场景初始资源保持 DTO 原值；地形资源回复仅在后续 RoundStart 边界发生。
+- 上述实现仍是 WEGO 的首个切片，尚未构成完整计划状态机、完整行动权限、V3 Tick/Ready/Inbox 可靠闭环或完整原版玩法。
