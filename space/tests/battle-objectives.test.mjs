@@ -98,3 +98,76 @@ test('objective facts are symmetric for the opposing team perspective', async ()
     { kind: 'enemy.destroyed', count: 1, btu: 9 },
   ]);
 });
+
+
+test('sequence objectives unlock stages in order and preserve aggregate progress', async () => {
+  const { projectObjectives } = await import('../src/battle/objectives.js');
+  const sequence = {
+    id: 'mission-chain',
+    kind: 'sequence',
+    title: '夺回空间站',
+    stages: [
+      { id: 'outer-defense', kind: 'eliminate-faction', faction: 'enemy', requiredCount: 2, title: '清除外围守卫' },
+      { id: 'station-guard', kind: 'eliminate-faction', faction: 'enemy', requiredCount: 1, title: '击败站内守卫' },
+    ],
+  };
+  const first = projectObjectives([sequence], [
+    { kind: 'enemy.destroyed', count: 1, btu: 2 },
+  ])[0];
+  assert.equal(first.state, 'active');
+  assert.equal(first.progress, 1);
+  assert.equal(first.activeStage.id, 'outer-defense');
+  assert.equal(first.stages[1].state, 'locked');
+
+  const complete = projectObjectives([sequence], [
+    { kind: 'enemy.destroyed', count: 2, btu: 2 },
+    { kind: 'enemy.destroyed', count: 1, btu: 7 },
+  ])[0];
+  assert.equal(complete.state, 'completed');
+  assert.equal(complete.progress, 3);
+  assert.equal(complete.remaining, 0);
+  assert.equal(complete.activeStage, null);
+  assert.deepEqual(complete.stages.map((stage) => stage.state), ['completed', 'completed']);
+});
+
+test('sequence stages cannot consume destruction facts from before they unlock', async () => {
+  const { projectObjectives } = await import('../src/battle/objectives.js');
+  const sequence = {
+    id: 'timed-chain', kind: 'sequence', stages: [
+      { id: 'a', kind: 'eliminate-faction', faction: 'enemy', requiredCount: 1 },
+      { id: 'b', kind: 'eliminate-faction', faction: 'enemy', requiredCount: 1 },
+    ],
+  };
+  const result = projectObjectives([sequence], [
+    { kind: 'enemy.destroyed', count: 1, btu: 1 },
+  ])[0];
+  assert.equal(result.stages[0].state, 'completed');
+  assert.equal(result.stages[1].state, 'active');
+  assert.equal(result.stages[1].progress, 0);
+  assert.equal(result.activeStage.id, 'b');
+});
+
+test('one anonymous destruction batch can be consumed across adjacent stages', async () => {
+  const { projectObjectives } = await import('../src/battle/objectives.js');
+  const result = projectObjectives([{
+    id: 'batch-chain', kind: 'sequence', stages: [
+      { id: 'a', kind: 'eliminate-faction', faction: 'enemy', requiredCount: 1 },
+      { id: 'b', kind: 'eliminate-faction', faction: 'enemy', requiredCount: 2 },
+    ],
+  }], [{ kind: 'enemy.destroyed', count: 3, btu: 4 }])[0];
+  assert.equal(result.state, 'completed');
+  assert.deepEqual(result.stages.map((stage) => stage.progress), [1, 2]);
+});
+
+test('malformed or duplicate sequence stages fail closed', async () => {
+  const { projectObjectives } = await import('../src/battle/objectives.js');
+  const result = projectObjectives([{
+    id: 'invalid-chain', kind: 'sequence', stages: [
+      { id: 'same', kind: 'eliminate-faction', faction: 'enemy', requiredCount: 1 },
+      { id: 'same', kind: 'collect', faction: 'enemy', requiredCount: 1 },
+    ],
+  }], [{ kind: 'enemy.destroyed', count: 5 }])[0];
+  assert.equal(result.state, 'unsupported');
+  assert.equal(result.progress, 0);
+  assert.equal(result.activeStage, null);
+});
