@@ -53,7 +53,7 @@ test('team Read Model reports active interception without exposing hostile proje
     commandId: 'incoming-shot',
     attackerId: 'B-1',
     targetId: 'A-1',
-    btu: 0,
+    btu: 1,
   }).status, 'accepted');
   for (const commandId of ['launch', 'advance-1', 'advance-2']) {
     app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId });
@@ -89,7 +89,7 @@ test('team Read Model exposes homing lock loss only to the firing team without t
       commandId,
       attackerId,
       targetId: 'B-1',
-      btu: 0,
+      btu: 1,
     }).status, 'accepted');
   }
   app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: 'launch-batch' });
