@@ -249,15 +249,12 @@ export function findGridPath(grid, start, goal, { occupied = [], maxSteps = Infi
   const directions = [[0, -1], [1, 0], [0, 1], [-1, 0]];
   const queue = [{ x: start.x, y: start.y }];
   const previous = new Map([[startKey, null]]);
+  const distances = new Map([[startKey, 0]]);
   let head = 0;
   while (head < queue.length) {
     const current = queue[head++];
     const currentKey = keyOf(current);
-    const currentDistance = (() => {
-      let count = 0, cursor = currentKey;
-      while (previous.get(cursor) !== null) { cursor = keyOf(previous.get(cursor)); count++; }
-      return count;
-    })();
+    const currentDistance = distances.get(currentKey);
     if (currentDistance >= maxSteps) continue;
     for (const [dx, dy] of directions) {
       const next = { x: current.x + dx, y: current.y + dy };
@@ -265,6 +262,7 @@ export function findGridPath(grid, start, goal, { occupied = [], maxSteps = Infi
       const nextKey = keyOf(next);
       if (previous.has(nextKey) || occupiedKeys.has(nextKey)) continue;
       previous.set(nextKey, current);
+      distances.set(nextKey, currentDistance + 1);
       if (nextKey === goalKey) {
         const path = [next];
         let cursor = current;
