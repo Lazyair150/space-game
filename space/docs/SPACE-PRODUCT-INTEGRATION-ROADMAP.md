@@ -623,7 +623,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 ### 2026-12-04 — Projectile terrain-path collision and dynamic obstruction
 
-- BattleSim now traces every grid cell crossed by each BTU projectile segment. The segment begins at the projectile's previous position and ends at its proposed next position; each entered cell is checked in deterministic order.
+- BattleSim now uses supercover grid traversal for every BTU projectile segment. The segment begins at the projectile's previous position and ends at its proposed next position; every crossed or corner-touched cell is checked in deterministic order.
 - A projectile entering an out-of-bounds or movement-blocking cell is removed immediately and emits an internal `projectile.blocked` fact with the collision cell, BTU, and source attribution. Its already-scheduled Impact event becomes a no-op, so no damage is applied through terrain.
 - BattleRuntime supplies the collision predicate from the current Grid, not a launch-time terrain snapshot. A wall/crate introduced while a projectile is in flight therefore blocks it at the next BTU advance.
 - Added BattleSim tests for a projectile crossing a static blocker and for a dynamic blocker introduced between BTU advances. Tests were authored but not executed in this work session; no CI was started or awaited.
