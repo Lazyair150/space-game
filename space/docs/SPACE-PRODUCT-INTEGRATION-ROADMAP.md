@@ -521,3 +521,8 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - This closes a race where concurrent callers could both reconcile/ingest the same result or one caller could consume the resolved decision before another.
 - Tests assert one submission and one Inbox commit for concurrent calls.
 
+### 2026-12-04 — RequestId payload binding
+
+- RequestId replay now requires the same request kind and canonical payload. Object key order is ignored; array order and values remain significant.
+- Cross-World or altered-payload reuse is rejected before transport, protecting the durable idempotency contract from accidental identity collisions.
+
