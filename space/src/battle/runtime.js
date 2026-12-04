@@ -150,6 +150,7 @@ export class BattleRuntime {
     this.terrainBoard = terrainBoard;
     this.objectives = deepFreeze(structuredClone(objectives));
     this.scenarioMetadata = scenarioMetadata ? deepFreeze(structuredClone(scenarioMetadata)) : null;
+    this.roundPhase = 'Planning';
     this.stats = {
       shots: 0, hits: 0, emptyShots: 0, damageDealt: 0, damageTaken: 0,
       kills: 0, guards: 0, overheat: 0,
@@ -866,14 +867,36 @@ export class BattleRuntime {
     }
   }
 
+  commitRound() {
+    if (this.roundPhase !== 'Planning') {
+      const error = new Error('当前回合已经锁定或正在结算。');
+      error.code = 'ROUND_NOT_PLANNING';
+      throw error;
+    }
+    this.roundPhase = 'Locked';
+    this.sim._log('round.plan-locked', {
+      roundIndex: this.pulse.roundIndex,
+      btu: this.btu,
+    });
+    return this.snapshot();
+  }
+
+  hasPendingRoundResolution() {
+    return this.roundPhase === 'Locked' || this.roundPhase === 'Resolving';
+  }
+
   step() {
+    if (this.roundPhase === 'Locked') this.roundPhase = 'Resolving';
     if (this.pulse.unknownRequestIds.length > 0 || this.pulse.pendingRequestIds.length > 0) {
       const error = new Error('V3 Tick 请求尚未对账/提交 Inbox，战斗逻辑时间保持屏障。');
       error.code = 'PULSE_BARRIER';
       throw error;
     }
     const batch = this.sim.step();
-    if (!batch) return null;
+    if (!batch) {
+      if (this.sim.result) this.roundPhase = 'Terminal';
+      return null;
+    }
     if (batch.phase === 'Impact') {
       for (const event of batch.events) {
         if (event.type === 'enemy.telegraph.impact') this._pendingTelegraphEventIds.delete(event.id);
@@ -915,6 +938,7 @@ export class BattleRuntime {
       }
       this._applyRoundStartResources();
       this._refreshIntel({ roundBoundary: true });
+      this.roundPhase = 'Planning';
       this.sim._log('round.started', {
         roundIndex: this.pulse.roundIndex,
         btu: batch.btu,
@@ -1096,6 +1120,7 @@ export class BattleRuntime {
       battleId: this.sim.battleId,
       btu: this.btu,
       roundIndex: this.pulse.roundIndex,
+      roundPhase: this.roundPhase,
       pendingEvents: this.timeline.pendingCount,
       board: Object.freeze({
         width: this.grid.width,
