@@ -315,3 +315,10 @@ npm run start:debug
 - Deterministic scenario seed is available through `?seed=<integer>`; absent a seed, a session seed is generated and recorded in the Scenario DTO.
 - This is an initial product-entry vertical integration, not a completed migration: original weapon/projectile behavior, full event-log semantics, advanced enemy presentation, pause/session lifecycle, and real V3 World/Ready/Inbox delivery remain incomplete. Runtime weapon is currently null in the Legacy adapter; do not claim weapon combat has migrated.
 - No CI result was awaited as a condition for this implementation. Automated checks remain available for later verification; GUI behavior still requires a browser acceptance pass.
+
+
+### Follow-up security correction — team-scoped event visibility
+
+- The first product entry draft read `app.read().events` to populate the combat log. That snapshot is unscoped and can contain hidden enemy planning facts; using it in the player HUD would violate the established Intel boundary.
+- Removed the unscoped trace read. Until a team-scoped `CombatLogView` is implemented, the log panel displays an explicit migration placeholder rather than leaking global events.
+- Extended the product-entry boundary test to forbid `app.read()` in the player Presentation.
