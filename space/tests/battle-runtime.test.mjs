@@ -574,6 +574,7 @@ test('enemy movement plan may still lock a Telegraph before unified Movement and
   assert.deepEqual(plans[0].lockedOriginPosition, { x: 4, y: 0 });
   assert.equal(runtime.snapshot().ships.find((ship) => ship.id === 'enemy').actionState.hasMoved, true);
   assert.equal(runtime.snapshot().ships.find((ship) => ship.id === 'enemy').actionState.hasActed, true);
+  runtime.commitRound();
   const pending = runtime.resolveEnemyTelegraphs();
   assert.equal(pending[0].impactBTU, 2);
   runtime.step(); // First movement segment; the Telegraph must not fire early.
@@ -630,6 +631,7 @@ test('enemy Telegraph is cancelled when its planned movement fails to reach its 
   });
   const plans = runtime.lockEnemyTelegraphs({ playerId: 'player' });
   assert.equal(plans.length, 1);
+  runtime.commitRound();
   runtime.resolveEnemyTelegraphs();
   runtime.step();
   assert.deepEqual(runtime.sim.getShip('enemy').position, { x: 2, y: 0 });
@@ -657,6 +659,7 @@ test('hidden enemy can lock a Telegraph using its own vision without leaking its
   assert.equal(plans.length, 1);
   assert.equal(runtime.hasLockedEnemyTelegraphs(), true);
   assert.equal(runtime.snapshotForTeam('A').ships.some((ship) => ship.id === 'enemy'), false);
+  runtime.commitRound();
   runtime.resolveEnemyTelegraphs();
   runtime.step();
   assert.equal(runtime.sim.getShip('player').hull, 90);
