@@ -179,7 +179,7 @@ test('launched projectile continues after its firing ship is destroyed', () => {
 
 
 test('projectile is destroyed when its BTU segment crosses blocking terrain', () => {
-  const blocked = new Set(['3,0']);
+  const blocked = new Set(['1,0']);
   const battle = new BattleSim({
     battleId: 'projectile-terrain-collision',
     config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
@@ -198,7 +198,7 @@ test('projectile is destroyed when its BTU segment crosses blocking terrain', ()
   assert.equal(battle.getShip('B').hull, 30);
   const collision = battle.trace.find((event) => event.kind === 'projectile.blocked');
   assert.ok(collision);
-  assert.deepEqual(collision.blockedAt, { x: 3, y: 0 });
+  assert.deepEqual(collision.blockedAt, { x: 1, y: 0 });
   assert.equal(collision.ownerId, 'A');
   battle.step();
   battle.step();
