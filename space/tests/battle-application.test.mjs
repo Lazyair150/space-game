@@ -111,3 +111,24 @@ test('commands with stale ExpectedRevision are rejected without changing the ses
   assert.equal(app.read().revision, 1);
   app.close();
 });
+
+
+test('CancelMove is an application command and publishes the cancellation fact', () => {
+  const app = createApp();
+  assert.equal(app.dispatch({
+    type: BATTLE_COMMAND.MOVE_SHIP,
+    commandId: 'cancel-move-plan',
+    shipId: 'A-1',
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }],
+    segmentBTU: 2,
+  }).status, 'accepted');
+  const result = app.dispatch({
+    type: BATTLE_COMMAND.CANCEL_MOVE,
+    commandId: 'cancel-move-command',
+    shipId: 'A-1',
+  });
+  assert.equal(result.status, 'accepted');
+  assert.equal(app.read().battle.movement.length, 0);
+  assert.equal(app.read().events.some((event) => event.kind === 'movement.cancelled'), true);
+  app.close();
+});
