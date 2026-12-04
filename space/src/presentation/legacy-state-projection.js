@@ -1,7 +1,14 @@
 import { resolveSkills } from '../skills.js';
 
 function coordinate(position) {
-  return position ? { r: position.y, c: position.x } : null;
+  if (!position) return null;
+  if (Number.isInteger(position.x) && Number.isInteger(position.y)) {
+    return { r: position.y, c: position.x };
+  }
+  if (Number.isInteger(position.r) && Number.isInteger(position.c)) {
+    return { r: position.r, c: position.c };
+  }
+  return null;
 }
 
 function copyGrid(grid) {
