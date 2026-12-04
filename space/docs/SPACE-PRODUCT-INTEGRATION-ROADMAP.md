@@ -574,7 +574,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - A second explicit confirmation submits the existing `LaunchWeapon` Application command. The HUD does not write Runtime state or call BattleSim directly.
 - Range preview accounts for the actor's final planned movement segment; Runtime remains authoritative and repeats projected-position admission plus Launch-time live range validation.
 - Added a source-level product-entry contract test. It has been authored but not executed in this work session; the default scenario still has no authored primary weapon, so end-to-end browser interaction requires a scenario fixture with explicit weapon data.
-- Remaining: visible projectile/impact feedback, guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammo/recovery, and interception.
+- Remaining: guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammo/recovery, and interception.
 
 
 ### 2026-12-04 — Weapon terrain line-of-sight closure and product scenario correction
@@ -585,7 +585,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - BattleSim rechecks line of sight at Launch through a Runtime-provided callback. If the ray becomes obstructed after planning, no projectile is created and `weapon.obstructed` is recorded.
 - The HUD range overlay now excludes cells blocked by terrain LOS; selecting an obstructed target is rejected with an explicit message. Range remains Manhattan distance, matching the authoritative combat rule.
 - Added regression tests for Runtime obstruction rejection, Launch-time LOS revalidation, and the product presentation LOS boundary. These tests were authored but not executed; no CI run was started or awaited.
-- Remaining: visible projectile/impact feedback, guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammunition/recovery semantics, and active defense/interception.
+- Remaining: guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammunition/recovery semantics, and active defense/interception.
 
 
 ### 2026-12-04 — Deterministic BTU projectile flight
@@ -596,3 +596,12 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Zero-BTU weapons preserve their existing immediate-impact behavior. A launched projectile remains independent of its owner and continues after the firing ship is destroyed; terminal draining now also preserves projectile-advance events.
 - Added tests for intermediate positions, fixed-aim target evasion, and projectile continuation after owner destruction. Tests were authored but not executed; no CI was started or awaited.
 - Remaining: visible projectile/impact feedback, guided/retargeting behavior, en-route collision and dynamic obstruction, ammo/recovery, active defense/interception.
+
+
+### 2026-12-04 — Team-safe in-flight projectile projection and Canvas rendering
+
+- Runtime snapshots now include the in-flight projectile facts needed by presentation: current position, launch/impact BTU, flight progress/duration, and launch/target visibility evidence.
+- Team Read Models expose a projectile when the viewer's team was authorized by launch-time source/target visibility evidence or the projectile is incoming to a friendly ship. Owner identity and origin are omitted when the launcher was not visible; target identity/aim position are omitted unless target visibility is established.
+- The formal Canvas renders the current projectile position and draws an origin trail only when the origin is disclosed by the team Read Model.
+- Added Application Read Model coverage for hidden shooter identity redaction and Canvas coverage for incoming/friendly projectile rendering. Tests were authored but not executed.
+- Remaining: guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammunition/recovery, and active defense/interception.
