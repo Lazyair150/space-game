@@ -104,11 +104,11 @@ export class BattleApplication {
           break;
         }
         case COMMAND.PLAN_ENEMY_MOVES: {
-          const plans = this.#runtime.planEnemyMoves({
+          this.#runtime.planEnemyMoves({
             playerId: command.playerId,
             segmentBTU: command.segmentBTU,
           });
-          result = accepted({ plans });
+          result = accepted();
           break;
         }
         case COMMAND.CANCEL_MOVE: {
