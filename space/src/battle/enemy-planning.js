@@ -23,10 +23,10 @@ function chebyshev(a, b) {
 export function legacyMovementAllowance(unit) {
   const base = unit?.mode === 'mecha' ? 3
     : unit?.legacyKind === 'player' ? 4
-      : Number.isFinite(unit?.movement) ? unit.movement : 0;
+      : Number.isFinite(unit?.movement) ? unit.movement : Number.POSITIVE_INFINITY;
   if (unit?.stability <= 1) return 0;
   if (unit?.stability === 2) return Math.max(0, base - 1);
-  return Math.max(0, base);
+  return Number.isFinite(base) ? Math.max(0, base) : base;
 }
 
 /**
