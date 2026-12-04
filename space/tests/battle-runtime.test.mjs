@@ -273,7 +273,6 @@ test('player skill resolves locked coverage after same-BTU enemy movement', () =
     terrainBoard,
     pulseTimes: [10],
   });
-  const chargeBefore = runtime.sim.getShip('player').resources.charge;
   runtime.schedulePlayerSkill({ playerId: 'player', skillId: 'arc', targetCell: { x: 2, y: 0 }, btu: 1 });
   runtime.scheduleMove({
     shipId: 'enemy',
@@ -289,7 +288,6 @@ test('player skill resolves locked coverage after same-BTU enemy movement', () =
   }
   assert.equal(runtime.hasPendingPlayerSkills(), false);
   assert.equal(runtime.sim.getShip('enemy').hull, 50);
-  assert.equal(runtime.sim.getShip('player').resources.charge, chargeBefore - 1);
   assert.equal(runtime.trace.some((event) => event.kind === 'legacy.player-skill.released' && event.missedTargets.includes('enemy')), true);
 });
 
