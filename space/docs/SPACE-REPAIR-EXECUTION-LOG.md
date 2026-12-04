@@ -454,3 +454,12 @@ npm run start:debug
 - 增加原 RequestId 的 Unknown reconciliation 入口，明确区分 Accepted、Rejected、Unknown。
 - 正式 HUD 显示 V3 World 连接状态；当前无合格多 World Host 时明确标记战术离线演练。
 - V3 Web Demo 仍不满足正式 Host 契约，不将其伪装成每船独立 World；`v3/` 目录保持未修改。
+
+## 2026-12-04 — V3 Tick barrier is World-scoped
+
+- Changed the V3Adapter unresolved-Tick guard from a battle-global lock to a World-scoped lock keyed by `payload.worldId`.
+- Distinct Worlds may now have independent Pending / Unknown / Accepted-but-uncommitted Tick requests when the Host declares multi-World capability.
+- A second Tick for the same World is still rejected until its prior Result is committed to Inbox. Missing World IDs conservatively share one lock.
+- Added regression coverage for concurrent independent World progression, same-World blocking, and release after Inbox commit.
+- The existing singleton demo host remains explicitly incompatible; no files under `v3/` were changed.
+
