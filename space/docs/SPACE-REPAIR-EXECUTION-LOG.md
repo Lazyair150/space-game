@@ -490,3 +490,10 @@ npm run start:debug
 - Invalid results are not ingested or committed to the Space Inbox, so a malformed host response cannot release the Tick barrier or be attributed to another World.
 - Added regression tests for World identity mismatch and invalid checkpoint version. Durable checkpoint persistence/recovery remains a host-side requirement.
 
+## 2026-12-04 — BattleRuntime multi-World Tick vertical integration
+
+- Added an integration regression using two eligible ships bound to separate V3 Worlds and one shared Space BattleRuntime pulse.
+- Both requests are created from the same BTU pulse, independently resolved through the capability-gated World Pulse Port, validated against their own World checkpoint identity/version, and committed to the shared Space Inbox.
+- The test asserts one Tick per World, both K budgets consumed exactly once, and no Pending/Unknown barrier remains after both commits.
+- This verifies the Space-side multi-World vertical slice against a contract fake; it does not verify a real V3 Host implementation.
+
