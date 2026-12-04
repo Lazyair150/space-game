@@ -114,11 +114,16 @@ function projectCombatLog(trace, battle, team, roster = battle.ships) {
       else {
         const sourceIds = (event.sourceIds ?? (event.sourceId ? [event.sourceId] : []))
           .filter((id) => friendlyIds.has(id));
+        const visibleImpact = event.targetVisibility?.visibleToTeams?.includes(team)
+          ? { position: event.targetVisibility.position }
+          : {};
         if (sourceIds.length === 1) append('damage.dealt', event, {
           sourceId: sourceIds[0], damage: event.damage, shieldDamage: event.shieldDamage ?? 0,
+          ...visibleImpact,
         });
         else if (sourceIds.length > 1) append('damage.dealt', event, {
           sourceIds, damage: event.damage, shieldDamage: event.shieldDamage ?? 0,
+          ...visibleImpact,
         });
       }
       continue;
