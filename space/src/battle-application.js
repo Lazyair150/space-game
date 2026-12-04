@@ -13,14 +13,32 @@ function rejected(code, message) {
   return Object.freeze({ status: 'rejected', code, message });
 }
 
+function cloneAndFreeze(value) {
+  if (Array.isArray(value)) return Object.freeze(value.map(cloneAndFreeze));
+  if (value && typeof value === 'object') {
+    const copy = {};
+    for (const [key, entry] of Object.entries(value)) copy[key] = cloneAndFreeze(entry);
+    return Object.freeze(copy);
+  }
+  return value;
+}
+
+function commandFingerprint(command) {
+  return JSON.stringify(command, Object.keys(command).sort());
+}
+
 /**
- * Application boundary for one Space battle session.
- * Presentation code sends commands and consumes immutable read models; it
- * must not mutate BattleRuntime/BattleSim state directly.
+ * One application boundary for one battle session.
+ * UI sends commands and consumes immutable read models; it never receives
+ * Runtime, BattleSim, or mutable domain objects.
  */
 export class BattleApplication {
   #runtime;
   #closed = false;
+  #revision = 0;
+  #listeners = new Set();
+  #commands = new Map();
+  #notifying = false;
 
   constructor(options = {}) {
     this.#runtime = new BattleRuntime(options);
@@ -29,10 +47,22 @@ export class BattleApplication {
 
   dispatch(command) {
     if (this.#closed) return rejected('SESSION_CLOSED', 'Battle session is closed.');
-    if (!command || typeof command.type !== 'string') {
+    if (this.#notifying) return rejected('REENTRANT_COMMAND', 'A command cannot be dispatched from a state notification.');
+    if (!command || typeof command.type !== 'string' || command.type.trim() === '') {
       return rejected('INVALID_COMMAND', 'A command type is required.');
     }
 
+    if (command.commandId) {
+      const fingerprint = commandFingerprint(command);
+      const previous = this.#commands.get(command.commandId);
+      if (previous) {
+        return previous.fingerprint === fingerprint
+          ? previous.result
+          : rejected('COMMAND_ID_REUSED', 'This CommandId was already used with a different payload.');
+      }
+    }
+
+    let result;
     try {
       switch (command.type) {
         case COMMAND.MOVE_SHIP: {
@@ -42,52 +72,77 @@ export class BattleApplication {
             waypoints: command.waypoints,
             segmentBTU: command.segmentBTU,
           });
-          return accepted({ plan });
+          result = accepted({ plan });
+          break;
         }
         case COMMAND.LAUNCH_WEAPON: {
-          const attacker = this.#runtime.sim.getShip(command.attackerId);
-          const target = this.#runtime.sim.getShip(command.targetId);
-          if (attacker.status !== 'operational') {
-            return rejected('ACTOR_UNAVAILABLE', 'The attacking ship is not operational.');
-          }
-          if (target.status !== 'operational') {
-            return rejected('TARGET_UNAVAILABLE', 'The target ship is not operational.');
-          }
-          if (!attacker.weapon) {
-            return rejected('WEAPON_UNAVAILABLE', 'The attacking ship has no weapon.');
-          }
-          const btu = Math.max(1, this.#runtime.btu + 1);
-          this.#runtime.sim.scheduleWeapon({ attackerId: attacker.id, targetId: target.id, btu });
-          return accepted({ scheduledBTU: btu });
+          const scheduled = this.#runtime.scheduleWeapon({
+            attackerId: command.attackerId,
+            targetId: command.targetId,
+            btu: command.btu ?? this.#runtime.btu + 1,
+          });
+          result = accepted(scheduled);
+          break;
         }
         case COMMAND.ADVANCE: {
           const batch = this.#runtime.step();
-          return batch ? accepted({ batch }) : rejected('NO_PENDING_EVENT', 'There is no pending battle event.');
+          result = batch ? accepted({ batch }) : rejected('NO_PENDING_EVENT', 'There is no pending battle event.');
+          break;
         }
         default:
-          return rejected('UNKNOWN_COMMAND', `Unsupported command: ${command.type}`);
+          result = rejected('UNKNOWN_COMMAND', `Unsupported command: ${command.type}`);
       }
     } catch (error) {
-      return rejected(error.code ?? 'COMMAND_FAILED', error.message);
+      result = rejected(error.code ?? 'COMMAND_FAILED', error.message);
     }
+
+    if (command.commandId) {
+      this.#commands.set(command.commandId, {
+        fingerprint: commandFingerprint(command),
+        result,
+      });
+    }
+    if (result.status === 'accepted') {
+      this.#revision += 1;
+      this.#publish();
+    }
+    return result;
   }
 
   read() {
-    const raw = this.#runtime.snapshot();
-    const battle = Object.freeze({
-      ...raw,
-      ships: Object.freeze([...raw.ships]),
-      movement: Object.freeze([...raw.movement]),
-      actions: Object.freeze([...raw.actions]),
+    return cloneAndFreeze({
+      sessionId: this.sessionId,
+      revision: this.#revision,
+      closed: this.#closed,
+      battle: this.#runtime.snapshot(),
+      events: this.#runtime.trace,
     });
-    const events = Object.freeze(this.#runtime.trace.map((event) => Object.freeze({ ...event })));
-    return Object.freeze({ sessionId: this.sessionId, battle, events });
+  }
+
+  subscribe(listener) {
+    if (this.#closed) throw new Error('Battle session is closed.');
+    if (typeof listener !== 'function') throw new TypeError('listener 必须是函数。');
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  #publish() {
+    const view = this.read();
+    this.#notifying = true;
+    try {
+      for (const listener of [...this.#listeners]) {
+        try { listener(view); } catch { /* presentation observers cannot roll back domain commits */ }
+      }
+    } finally {
+      this.#notifying = false;
+    }
   }
 
   close() {
     if (this.#closed) return false;
     this.#closed = true;
     this.#runtime.pulse.close();
+    this.#listeners.clear();
     return true;
   }
 
