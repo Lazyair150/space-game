@@ -432,7 +432,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 ### Next implementation order
 
-1. Complete the authored weapon vertical slice with impact/miss effect feedback and browser-level acceptance. Target selection, range/LOS preview, LaunchWeapon command, explicit starter Railgun content, and Runtime LOS revalidation are implemented; these changes have not been executed in this work session.
+1. Extend weapon feedback with impact animation/effects and improve deterministic browser interaction coverage. Target selection, range/LOS preview, LaunchWeapon, starter Railgun content, Runtime LOS revalidation, BTU projectile flight, team-safe Canvas rendering, and miss narration are implemented and pass Space CI Run #802. Manual desktop GUI acceptance and en-route collision remain open.
 2. Complete active defense/interception and remaining action-slot constraints without bypassing Application commands.
 3. Finish remaining enemy AI, guided projectile targeting/interception, en-route collision and dynamic obstruction, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
 4. Evolve return-to-loadout into the intended full hangar/ship-selection experience; keep pause as Presentation-only and never advance BTU from wall-clock time.
@@ -444,7 +444,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 - Restored structured skill cards, saved 4-of-8 loadout selection, Codex content, terrain legend, tile scan, mission progress, and Intel ghost cards in the formal Application-driven HUD.
 - The player Presentation deliberately does not call the unscoped `BattleApplication.read()`: Runtime trace includes hidden enemy planning facts. The combat-log panel consumes only `readForTeam('A').combatLog`, an allowlist projection with event-time visibility evidence for spotted enemy Telegraphs.
-- These refinements are implemented but remain unverified by browser GUI acceptance in this work session.
+- The formal product entry, classic legacy entry, and BattleApplication diagnostic page pass the headless Chromium smoke suite. Manual Windows GUI, mobile responsiveness, accessibility, and long-session acceptance remain open.
 
 
 ### 2026-12-04 follow-up — CombatLog correctness
@@ -584,7 +584,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Runtime admission now rejects a weapon target when the current planned firing origin has no terrain line of sight, using the shared TerrainBoard/grid Bresenham LOS rule.
 - BattleSim rechecks line of sight at Launch through a Runtime-provided callback. If the ray becomes obstructed after planning, no projectile is created and `weapon.obstructed` is recorded.
 - The HUD range overlay now excludes cells blocked by terrain LOS; selecting an obstructed target is rejected with an explicit message. Range remains Manhattan distance, matching the authoritative combat rule.
-- Added regression tests for Runtime obstruction rejection, Launch-time LOS revalidation, and the product presentation LOS boundary. These tests were authored but not executed; no CI run was started or awaited.
+- Added regression tests for Runtime obstruction rejection, Launch-time LOS revalidation, and the product presentation LOS boundary. Space CI Run #802 passed the complete unit/content suite, generated-bundle verification, and Browser smoke; manual GUI/accessibility acceptance remains open.
 - Remaining: guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammunition/recovery semantics, and active defense/interception.
 
 
@@ -594,7 +594,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Positive `projectileBTU` is an integer duration. Each BTU schedules a deterministic `projectile.advance` event in the Impact phase and linearly interpolates the projectile position toward its launch-time target position. The existing Impact event remains the sole damage-resolution event.
 - Impact now checks that the target is still operational and remains at the locked launch-time position. A destroyed or displaced target produces `projectile.missed` and no damage. This is a deliberately simple unguided, fixed-aim policy; it does not silently track the target.
 - Zero-BTU weapons preserve their existing immediate-impact behavior. A launched projectile remains independent of its owner and continues after the firing ship is destroyed; terminal draining now also preserves projectile-advance events.
-- Added tests for intermediate positions, fixed-aim target evasion, and projectile continuation after owner destruction. Tests were authored but not executed; no CI was started or awaited.
+- Added tests for intermediate positions, fixed-aim target evasion, and projectile continuation after owner destruction. Space CI Run #802 passed the complete unit/content suite and Browser smoke.
 - Remaining: impact/miss effect feedback, guided/retargeting behavior, en-route collision and dynamic obstruction, ammo/recovery, active defense/interception.
 
 
@@ -603,7 +603,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Runtime snapshots now include the in-flight projectile facts needed by presentation: current position, launch/impact BTU, flight progress/duration, and launch/target visibility evidence.
 - Team Read Models expose a projectile when the viewer's team was authorized by launch-time source/target visibility evidence or the projectile is incoming to a friendly ship. Owner identity and origin are omitted when the launcher was not visible; target identity/aim position are omitted unless target visibility is established.
 - The formal Canvas renders the current projectile position and draws an origin trail only when the origin is disclosed by the team Read Model.
-- Added Runtime team Read Model coverage for hidden shooter/target identity redaction and Canvas coverage for projectile trail/marker rendering. Tests were authored but not executed.
+- Added Runtime team Read Model coverage for hidden shooter/target identity redaction and Canvas coverage for projectile trail/marker rendering. Space CI Run #802 passed the complete unit/content suite and Browser smoke.
 - Remaining: guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammunition/recovery, and active defense/interception.
 
 
