@@ -401,7 +401,7 @@ function render() {
     tileSize: TILE_SIZE, previewPath: previewPath ?? [],
     previewSkillTiles: previewSkill?.coveredTiles ?? [],
     previewWeaponTiles: weaponAiming ? weaponRangeTiles(battle, player) : [],
-    previewWeaponTarget: weaponTargetId ? plannedShipPosition(battle, battle.ships.find((ship) => ship.id === weaponTargetId)?.id) : null,
+    previewWeaponTarget: weaponTargetId ? battle.ships.find((ship) => ship.id === weaponTargetId)?.position ?? null : null,
     selectedShipId: playerId,
   });
   const action = player?.actionState ?? {};
@@ -474,14 +474,14 @@ canvas.addEventListener('click', (event) => {
   if (weaponAiming) {
     const battle = currentView().battle;
     const target = battle.ships.find((ship) => ship.team !== 'A' && ship.status === 'operational'
-      && plannedShipPosition(battle, ship.id)?.x === x && plannedShipPosition(battle, ship.id)?.y === y);
+      && ship.position.x === x && ship.position.y === y);
     if (!target) {
       weaponTargetId = null;
       status('请选择当前可见且仍可行动的敌方单位；迷雾残影不能作为武器目标。');
     } else {
       const player = playerFrom(battle);
       const origin = plannedShipPosition(battle, playerId);
-      const targetPosition = plannedShipPosition(battle, target.id);
+      const targetPosition = target.position;
       const range = player?.weapon?.range ?? 0;
       if (!origin || !targetPosition || Math.abs(origin.x - targetPosition.x) + Math.abs(origin.y - targetPosition.y) > range) {
         weaponTargetId = null;
