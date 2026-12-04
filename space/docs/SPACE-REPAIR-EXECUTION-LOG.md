@@ -354,3 +354,11 @@ npm run start:debug
 
 
 - Follow-up UI slice: the formal product combat log now renders the projected charge/heat deltas (including negative changes) instead of a generic regeneration line. A source-level product-entry regression guards the projection-to-text mapping.
+
+
+## 2026-12-04 — Team-scoped movement narration
+
+- Runtime now records a `ship.moved` fact for each committed movement segment, with only that ship's before/after coordinates and committed segment number.
+- The team CombatLog projection allowlists this fact only for a ship belonging to the reading team. Enemy movement remains absent from the opposing team's log; no raw movement plan/path is forwarded.
+- Added a regression with both teams moving in the same BTU: team A sees A-1's committed segment and cannot discover B-1's identity or movement through its log.
+- This records actual committed movement, not planned movement. Blocked/cancelled plans do not fabricate movement facts.
