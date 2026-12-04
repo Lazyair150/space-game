@@ -234,6 +234,33 @@ export class BattleRuntime {
     return pulse;
   }
 
+  scheduleWeapon({ attackerId, targetId, btu = this.btu + 1 } = {}) {
+    const attacker = this.sim.getShip(attackerId);
+    const target = this.sim.getShip(targetId);
+    if (attacker.status !== 'operational') {
+      const error = new Error(`攻击舰不可用：${attackerId}`);
+      error.code = 'ACTOR_UNAVAILABLE';
+      throw error;
+    }
+    if (target.status !== 'operational') {
+      const error = new Error(`目标不可用：${targetId}`);
+      error.code = 'TARGET_UNAVAILABLE';
+      throw error;
+    }
+    if (!attacker.weapon) {
+      const error = new Error(`攻击舰没有可用武器：${attackerId}`);
+      error.code = 'WEAPON_UNAVAILABLE';
+      throw error;
+    }
+    if (!Number.isInteger(btu) || btu <= this.btu) {
+      const error = new Error('武器发射时间必须晚于当前 BTU。');
+      error.code = 'INVALID_SCHEDULE_TIME';
+      throw error;
+    }
+    this.sim.scheduleWeapon({ attackerId, targetId, btu });
+    return Object.freeze({ attackerId, targetId, scheduledBTU: btu });
+  }
+
   scheduleMove({ shipId, destination, waypoints, segmentBTU = 2, blocked = () => false } = {}) {
     const ship = this.sim.getShip(shipId);
     const route = createRoute({
