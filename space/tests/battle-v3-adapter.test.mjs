@@ -335,6 +335,37 @@ test('compatible per-World host commits the same Tick result to adapter Inbox', 
   assert.equal(adapter.listResults()[0].inboxCommitted, true);
 });
 
+test('a ship cannot change its bound World during one Battle session', async () => {
+  const transport = fakeTransport(async () => ({ status: 'accepted', body: {} }));
+  transport.capabilities = {
+    multiWorld: true,
+    durableRequestIdempotency: true,
+    requestReconciliation: true,
+    persistentInbox: true,
+    worldCheckpoint: true,
+  };
+  let boundWorld = 'world:A';
+  const adapter = createV3Adapter({ battleId: 'stable-world-binding', transport });
+  const port = createV3WorldPulsePort(adapter, {
+    worldIdForShip: () => boundWorld,
+    isEligible: () => true,
+  });
+  assert.equal(port.isEligible('A'), true);
+  boundWorld = 'world:B';
+  await assertAsyncCode(
+    () => port.resolve({
+      requestId: 'tick:binding-change',
+      shipId: 'A',
+      btu: 5,
+      pulseId: 'pulse:5',
+      roundIndex: 0,
+      pulseIndex: 1,
+    }),
+    V3_ADAPTER_REASON.worldBindingChanged,
+  );
+  assert.equal(transport.calls.length, 0);
+});
+
 test('a Tick result for the wrong World remains Unknown and is not committed', async () => {
   const transport = fakeTransport(async () => ({
     status: 'accepted',
