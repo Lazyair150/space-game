@@ -187,7 +187,6 @@ export class BattleRuntime {
         requestTick: (request) => (this.port ? this.port.submit(request, this) : this._requestTick(request)),
       },
     );
-    this._applyRoundStartResources();
     this._schedulePulses(0);
   }
 
