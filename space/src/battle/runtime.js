@@ -536,11 +536,6 @@ export class BattleRuntime {
   schedulePlayerSkill({ playerId, skillId, targetCell = null, btu = this.btu + 1 } = {}) {
     const player = this.sim.getShip(playerId);
     const actionState = this._roundActionState.get(playerId);
-    if (actionState?.hasActed) {
-      const error = new Error('本回合已执行行动。');
-      error.code = 'ROUND_ACTION_SPENT';
-      throw error;
-    }
     if (player.mode === 'mecha') {
       const error = new Error('机甲形态不能释放母舰技能。');
       error.code = 'SKILL_MODE_UNAVAILABLE';
