@@ -8,6 +8,13 @@ import { renderBattleCanvas } from './battle-canvas.js';
 import { TERRAIN_META, getResourceRegen } from '../terrain.js';
 
 const RUNTIME_CONFIG = Object.freeze({ roundLength: 20, pulseTimes: [5, 10, 15], kMax: 2 });
+const STARTER_WEAPON = Object.freeze({
+  id: 'railgun',
+  damage: 12,
+  shieldDamage: 8,
+  range: 6,
+  projectileBTU: 2,
+});
 const TILE_SIZE = 32;
 const $ = (selector) => document.querySelector(selector);
 const canvas = $('#game');
@@ -98,7 +105,17 @@ function startSession() {
   const seed = Number.isInteger(requestedSeed) && requestedSeed >= 0 ? requestedSeed : (Date.now() % 100000);
   state.playerSkillIds = normalizeLoadout(loadout.length ? loadout : DEFAULT_LOADOUT);
   resetGame(seed);
-  scenario = createLegacyScenarioDto(state, { seed, scenarioId: `space-${seed}` });
+  const legacyScenario = createLegacyScenarioDto(state, { seed, scenarioId: `space-${seed}` });
+  // The formal product scenario explicitly equips its player ship; the generic
+  // Legacy Runtime adapter still never invents weapons for arbitrary DTOs.
+  scenario = Object.freeze({
+    ...legacyScenario,
+    units: Object.freeze(legacyScenario.units.map((unit) => (
+      unit.faction === 'player' && !unit.weapon
+        ? Object.freeze({ ...unit, weapon: STARTER_WEAPON })
+        : unit
+    ))),
+  });
   playerId = scenario.units.find((unit) => unit.faction === 'player')?.id ?? 'player';
   app = createLegacyBattleApplication(scenario, RUNTIME_CONFIG);
   const board = currentView().battle.board;
@@ -194,6 +211,9 @@ function renderEnemies(battle) {
   for (const enemy of enemies) {
     const card = document.createElement('div');
     card.className = `enemy-card${enemy.status === 'destroyed' ? ' dead' : ''}`;
+    card.dataset.shipId = enemy.id;
+    card.dataset.x = String(enemy.position.x);
+    card.dataset.y = String(enemy.position.y);
     const head = document.createElement('div');
     head.className = 'enemy-head';
     head.textContent = enemy.legacyKind ?? enemy.id;
