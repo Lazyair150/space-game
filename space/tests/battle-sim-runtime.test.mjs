@@ -50,3 +50,33 @@ test('释放时重新检查射程，目标离开后取消', () => {
   assert.equal(battle.trace.some((entry) => entry.kind === 'skill.outOfRange'), true);
   assert.equal(battle.trace.some((entry) => entry.kind === 'skill.released'), false);
 });
+
+
+test('terminal barrier finishes after same-BTU closure and never processes later RoundStart', () => {
+  const battle = new BattleSim({
+    battleId: 'terminal-barrier',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact', 'RoundStart'] }),
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'finisher', damage: 10, shieldDamage: 0, range: 5, projectileBTU: 0 }) },
+      { id: 'B', team: 'B', position: { x: 1, y: 0 }, hull: 5, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
+  battle.timeline.schedule({
+    id: 'future-round-start', btu: 20, phase: 'RoundStart',
+    type: 'round.start', stableKey: 'round-start:1', payload: { roundIndex: 1 },
+  });
+  assert.equal(battle.step().phase, 'Launch');
+  assert.equal(battle.step().phase, 'Impact');
+  assert.equal(battle.result, null);
+  assert.equal(battle.step(), null);
+  assert.equal(battle.result.over, true);
+  assert.equal(battle.result.btu, 0);
+  assert.equal(battle.timeline.closed, true);
+  assert.equal(battle.trace.some((event) => event.kind === 'round.started'), false);
+  assert.throws(() => battle.timeline.schedule({
+    id: 'after-terminal', btu: 21, phase: 'RoundStart',
+    type: 'round.start', stableKey: 'round-start:after', payload: {},
+  }), /closed/i);
+});
