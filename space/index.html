@@ -155,8 +155,7 @@
     </div>
   </div>
 
-  <!-- 经典脚本 bundle：直接双击本文件即可游玩，无需服务器。
-       修改 src/ 下的源码后运行 `npm run build` 重新生成。 -->
-  <script src="src/bundle.js" defer></script>
+  <!-- 正式产品入口：Presentation 只通过 BattleApplication 读写战斗状态。 -->
+  <script type="module" src="src/presentation/battle-product-entry.js"></script>
 </body>
 </html>
