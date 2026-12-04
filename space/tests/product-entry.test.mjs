@@ -118,3 +118,10 @@ test('formal combat log narrates homing projectile lock loss', () => {
   assert.ok(entry.includes("case 'projectile.lock-lost'"));
   assert.ok(entry.includes('制导弹体失去目标锁定'));
 });
+
+
+test('formal mission HUD reads objective progress from the Application projection', () => {
+  assert.match(entry, /const objective = view\.objectives\?\.\[0\]/);
+  assert.match(entry, /objective\.progress/);
+  assert.doesNotMatch(entry, /const objective = battle\.objectives/);
+});
