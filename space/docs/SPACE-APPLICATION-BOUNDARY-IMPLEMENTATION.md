@@ -237,3 +237,6 @@ GitHub Actions：
 - Terrain Domain 新增 `hasTerrainLineOfSight(board, from, to)`，采用 Bresenham 栅格遍历，路径中间的 crate/wall 阻挡视线，起点/终点自身不作为遮挡物；越界输入返回 false。
 - 测试覆盖阻挡、无遮挡、终点阻挡格和越界坐标。
 - 该查询目前是 Domain 服务，尚未替换原版 `vision.js`，也未接入正式玩家 Intel Projection。
+
+
+Movement Grid 现提供 `hasLineOfSight(from, to)`，并在配置 TerrainBoard 时委托 Terrain Domain 的 Bresenham 查询；没有 TerrainBoard 的旧测试网格保持无阻挡视线兼容。该接口为后续武器/技能/Intel 共用几何服务提供基础，尚未接入攻击准入。
