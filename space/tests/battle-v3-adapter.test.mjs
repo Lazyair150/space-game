@@ -7,6 +7,7 @@ import {
   V3AdapterError,
   createV3Adapter,
   createV3HttpTransport,
+  createV3WorldPulsePort,
 } from '../src/battle/v3-adapter.js';
 
 const assertCode = (fn, code) => {
@@ -199,4 +200,91 @@ test('HTTP transport 把 RequestId 放进请求头', async () => {
   });
   await transport.submit({ requestId: 'req-1', kind: V3_REQUEST_KIND.STATE_READ });
   assert.equal(calls[0].init.headers['X-Request-Id'], 'req-1');
+});
+
+
+test('singleton V3 Web demo transport is explicitly not a compatible Space World host', () => {
+  const transport = createV3HttpTransport({
+    baseUrl: 'http://127.0.0.1:5180',
+    fetchImpl: async () => ({ ok: true, status: 200, text: async () => '{}' }),
+  });
+  const adapter = createV3Adapter({ battleId: 'space', transport });
+  assert.equal(adapter.capabilities.multiWorld, false);
+  assert.equal(adapter.capabilities.durableRequestIdempotency, false);
+  assert.throws(
+    () => createV3WorldPulsePort(adapter, { worldIdForShip: (shipId) => `world:${shipId}` }),
+    (error) => error instanceof V3AdapterError
+      && error.code === V3_ADAPTER_REASON.unsupportedHostContract,
+  );
+});
+
+test('compatible per-World host commits the same Tick result to adapter Inbox', async () => {
+  const transport = fakeTransport(async (request) => ({
+    status: 'accepted',
+    body: {
+      worldId: request.payload.worldId,
+      worldVersion: 7,
+      readyOrders: [{ orderRef: 'order:arc', executionId: 'exec:7', state: 'Ready' }],
+    },
+  }));
+  transport.capabilities = {
+    multiWorld: true,
+    durableRequestIdempotency: true,
+    requestReconciliation: true,
+    persistentInbox: true,
+  };
+  const adapter = createV3Adapter({ battleId: 'space-battle', transport });
+  const port = createV3WorldPulsePort(adapter, {
+    worldIdForShip: (shipId) => `world:${shipId}`,
+    isEligible: () => true,
+  });
+  const request = {
+    requestId: 'tick:A:1', shipId: 'A', btu: 1,
+    pulseId: 'pulse:1', roundIndex: 0, pulseIndex: 0,
+  };
+  assert.equal(port.submit(request).status, 'unknown');
+  await port.resolve(request);
+  const decision = port.submit(request);
+  assert.equal(decision.status, 'accepted');
+  assert.equal(decision.payload.worldVersion, 7);
+  assert.equal(decision.payload.readyOrders[0].orderRef, 'order:arc');
+  assert.equal(transport.calls.length, 1);
+  assert.equal(transport.calls[0].payload.worldId, 'world:A');
+  assert.equal(transport.calls[0].kind, V3_REQUEST_KIND.BATTLE_TICK);
+  assert.equal(adapter.listResults()[0].inboxCommitted, true);
+});
+
+test('Unknown Tick reconciles through the same RequestId before Inbox commit', async () => {
+  const calls = [];
+  const transport = fakeTransport(async (request) => {
+    calls.push(request.requestId);
+    throw new Error('response lost');
+  });
+  transport.capabilities = {
+    multiWorld: true,
+    durableRequestIdempotency: true,
+    requestReconciliation: true,
+    persistentInbox: true,
+  };
+  transport.reconcile = async (requestIds) => requestIds.map((requestId) => ({
+    requestId,
+    status: 'accepted',
+    body: { worldVersion: 9, readyOrders: [{ orderRef: 'order:vent', state: 'Ready' }] },
+  }));
+  const adapter = createV3Adapter({ battleId: 'space-battle', transport });
+  const port = createV3WorldPulsePort(adapter, {
+    worldIdForShip: (shipId) => `world:${shipId}`,
+    isEligible: () => true,
+  });
+  const request = {
+    requestId: 'tick:A:unknown', shipId: 'A', btu: 5,
+    pulseId: 'pulse:5', roundIndex: 0, pulseIndex: 1,
+  };
+  await port.resolve(request);
+  const decision = port.submit(request);
+  assert.equal(decision.status, 'accepted');
+  assert.equal(decision.payload.worldVersion, 9);
+  assert.deepEqual(calls, ['tick:A:unknown']);
+  assert.equal(adapter.listRequests()[0].requestId, 'tick:A:unknown');
+  assert.equal(adapter.listResults()[0].inboxCommitted, true);
 });
