@@ -61,7 +61,7 @@ function projectCombatLog(trace, battle, team) {
       if ((event.visibleToTeams ?? []).includes(team)) append('enemy.weapon.launched', event, {
         enemyId: event.ownerId,
         position: event.ownerPosition,
-        ...(event.targetVisibleToTeams ?? []).includes(team) ? { targetId: event.targetId } : {},
+        ...((event.targetVisibleToTeams ?? []).includes(team) ? { targetId: event.targetId } : {}),
         impactBTU: event.impactBTU,
       });
       continue;
