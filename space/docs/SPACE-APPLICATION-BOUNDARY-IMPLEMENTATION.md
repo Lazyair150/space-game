@@ -197,3 +197,11 @@ GitHub Actions：
 - 新测试通过实际 BattleRuntime 装载适配结果，验证位置、资源、技能身份和 TerrainBoard 语义。
 
 该切片证明 Scenario DTO 能装载为 Runtime 的基础实体与地形，但不代表原版完整战斗可玩：旧 AI、技能、视野、任务、HUD 和 V3 World 仍未接入。
+
+
+### Legacy Scenario → BattleApplication 移动垂直切片
+
+- `createLegacyBattleApplication` 以 Legacy Scenario DTO 创建唯一 BattleApplication Session。
+- 自动化测试从 DTO 构造真实 Runtime，提交 `MoveShip` 命令，再通过 `AdvanceBattle` 推进移动事件，并只从 `read()` Read Model 断言位置。
+- 此测试不通过直接写 Runtime/Ship 状态完成；应用边界负责命令准入和状态投影。
+- 当前切片只覆盖基础移动命令。正式 Canvas 尚未接入；旧 `main.js`/AI 仍运行旧 state，尚未切换正式入口。
