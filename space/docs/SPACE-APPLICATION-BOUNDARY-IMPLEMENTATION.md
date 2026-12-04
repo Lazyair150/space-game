@@ -550,3 +550,23 @@ The first formal entry is an incremental migration seam. Keep the original visua
 - The skill plan locks its expected origin. Blink locks the committed dash landing cell; ordinary skills lock the planned movement endpoint. BattleSim revalidates that locked origin at Impact.
 - Tactical skill target admission uses grid Chebyshev distance against the skill's declared range; the same plan is used for preview and scheduled execution.
 - Regression coverage includes out-of-range preview before movement, a valid target from the planned endpoint, resource settlement at Impact, and Blink Movement-before-Impact ordering.
+
+
+## 23. 正式入口切换与旧版回退隔离
+
+- `index.html` 已由正式 `battle-product-entry.js` 创建 BattleApplication，所有战斗输入走 Facade，HUD 使用 team-scoped Read Model。
+- `legacy.html` 保留旧版 `bundle.js` 入口，仅作为回退/对照；正式页面不再加载旧 bundle。
+- `battle-app.html` 是 Application 调试/原型视图；`run.bat --debug` 与 `--app` 均打开该页面，避免旧 `battle.html` Demo 成为调试权威。
+- CI 分别运行 product、legacy、Application prototype 三种 Browser Smoke。它们不替代 Windows GUI/L6 或 V3 真实闭环验收。
+- 正式 HUD 显示玩家行动槽、可见敌方状态和最后目击残影；Ghost 数值只来自最后目击快照，不跟随隐藏敌方实时变化。
+
+## 24. WEGO 回合锁定与完整回合推进
+
+- Runtime 增加 `Planning / Locked / Resolving / Terminal` 回合阶段。
+- 玩家/敌方移动、技能、近战、戒备、形态切换与 Telegraph 锁定只允许在 Planning 阶段提交。
+- `CommitRound` 锁定双方计划；锁定后不接受新的计划或取消。
+- Application 公开 `hasPendingRoundResolution()`；正式 UI 只有锁定后才启用统一结算。
+- Resolve 阶段处理移动、Launch、Impact、固定 Pulse；最后一个 Pulse 后排程 RoundStart。
+- RoundStart 完成旧回合事件后重置行动槽、处理 stunned 停机回合、地形资源回复和过热，再开放下一回合 Planning。
+- 没有玩家行动或敌方 Telegraph 的回合仍可完整推进到 RoundStart；不能再依赖“存在 pending action”判断是否可以结束回合。
+- Application 的 Resolve/Advance 兼容旧测试调用：若尚未显式 CommitRound，会先锁定计划；正式 UI 始终显式 CommitRound。
