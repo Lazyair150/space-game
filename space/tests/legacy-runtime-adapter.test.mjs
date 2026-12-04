@@ -5,9 +5,10 @@ import { createLegacyBattleApplication } from '../src/battle-application.js';
 import { createLegacyScenarioDto } from '../src/battle/legacy-scenario.js';
 import { BattleRuntime } from '../src/battle/runtime.js';
 
-function scenario({ playerWeapon = null, missionOutcomePolicy = null, missionId = undefined } = {}) {
+function scenario({ playerWeapon = null, missionOutcomePolicy = null, missionId = undefined, missionOwnerTeam = 'A' } = {}) {
   return createLegacyScenarioDto({
     missionId,
+    missionOwnerTeam,
     map: [[{ type: 'deck' }, { type: 'crate' }, { type: 'coolant' }], [{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }]],
     player: {
       id: 'player', kind: 'player', r: 0, c: 0, hp: 120, maxHp: 150,
@@ -31,10 +32,15 @@ test('legacy adapter creates Space entities and terrain without inventing weapon
   const runtime = new BattleRuntime(options);
   assert.equal(options.scenarioMetadata.missionId, 'legacy-fixture');
   assert.equal(runtime.getMissionId(), 'legacy-fixture');
-  const explicitOptions = createLegacyRuntimeOptions(scenario({ missionId: 'campaign-mission-07' }), {
+  assert.equal(options.missionOwnerTeam, 'A');
+  assert.equal(runtime.getMissionOwnerTeam(), 'A');
+  const explicitOptions = createLegacyRuntimeOptions(scenario({
+    missionId: 'campaign-mission-07', missionOwnerTeam: 'B',
+  }), {
     roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
   });
   assert.equal(explicitOptions.scenarioMetadata.missionId, 'campaign-mission-07');
+  assert.equal(explicitOptions.missionOwnerTeam, 'B');
   const view = runtime.snapshot();
   const player = view.ships.find((ship) => ship.id === 'player');
   assert.equal(player.team, 'A');
