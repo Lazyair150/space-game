@@ -204,19 +204,15 @@ export class BattleApplication {
   }
 
   hasPendingPlayerSkills() {
-    return this.#runtime.hasPendingPlayerSkills();
+    return !this.#closed && this.#runtime.hasPendingPlayerSkills();
   }
 
   hasPendingTelegraphs() {
-    return this.#runtime.hasPendingTelegraphs();
+    return !this.#closed && this.#runtime.hasPendingTelegraphs();
   }
 
   hasPendingMelee() {
     return !this.#closed && this.#runtime.hasPendingMelee();
-  }
-
-  hasPendingMelee() {
-    return this.#runtime.hasPendingMelee();
   }
 
   hasPendingMovement() {
