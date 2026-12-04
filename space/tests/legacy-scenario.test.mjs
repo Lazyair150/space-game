@@ -15,6 +15,9 @@ function fixture() {
         layout: '测试舱段',
         player: { r: 1, c: 0 },
         reactor: { r: 1, c: 2 },
+        stations: [{ r: 0, c: 1, type: 'grate' }],
+        branchRooms: [{ r: 1, c: 1, size: 3 }],
+        enemies: [{ id: 'drone-1', r: 0, c: 1, patrol: [{ r: 0, c: 1 }], role: 'patrol' }],
       },
       metrics: { grate: 1, coolant: 1 },
     }),
@@ -46,6 +49,10 @@ test('legacy scenario DTO preserves original board, terrain semantics and unit d
   assert.equal(dto.units[0].resources.charge, 2);
   assert.deepEqual(dto.units[1].skillIds, ['laser']);
   assert.equal(dto.provenance.layout, '测试舱段');
+  assert.deepEqual(dto.provenance.stations, [{ r: 0, c: 1, type: 'grate' }]);
+  assert.deepEqual(dto.provenance.branchRooms, [{ r: 1, c: 1, size: 3 }]);
+  assert.equal(dto.units[1].tacticalState.role, 'patrol');
+  assert.deepEqual(dto.units[1].tacticalState.patrol, [{ r: 0, c: 1 }]);
   assert.equal(dto.seed, 42);
 });
 
