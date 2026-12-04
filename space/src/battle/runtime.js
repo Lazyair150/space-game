@@ -840,6 +840,10 @@ export class BattleRuntime {
       resources: undefined,
       intel: {
         visibleEnemyIds: visibleEnemies.map((ship) => ship.id),
+        knownContacts: [...(intel?.contacts ?? new Map()).values()].map((contact) => ({
+          id: contact.id, position: { ...contact.position }, ghostTurns: contact.ghostTurns,
+          lastSeenBTU: contact.lastSeenBTU,
+        })),
         visibleCells: intel.visible,
         exploredCells: intel.explored,
         ghosts,
