@@ -360,6 +360,7 @@ export class BattleRuntime {
   }
 
   lockEnemyTelegraphs({ playerId } = {}) {
+    this._assertPlanningPhase();
     const player = this.sim.getShip(playerId);
     const enemies = this.sim.ships.filter((ship) => ship.team !== player.team && ship.status === 'operational'
       && !this._roundActionState.get(ship.id)?.hasActed
@@ -395,6 +396,11 @@ export class BattleRuntime {
   }
 
   resolveEnemyTelegraphs() {
+    if (!this.hasPendingRoundResolution()) {
+      const error = new Error('必须先锁定本回合计划，才能排程敌方 Telegraph。');
+      error.code = 'ROUND_NOT_LOCKED';
+      throw error;
+    }
     const pending = [];
     for (const enemy of this.sim.ships.filter((ship) => ship.status === 'operational')) {
       const plan = enemy.tacticalState?.telegraph;
@@ -419,6 +425,7 @@ export class BattleRuntime {
   }
 
   planEnemyMoves({ playerId, segmentBTU = 2 } = {}) {
+    this._assertPlanningPhase();
     if (!Number.isInteger(segmentBTU) || segmentBTU <= 0) {
       const error = new Error('Enemy movement segmentBTU must be a positive integer.');
       error.code = 'INVALID_SEGMENT_BTU';
@@ -471,6 +478,7 @@ export class BattleRuntime {
   }
 
   scheduleMeleeAttack({ playerId, btu = this.btu + 1 } = {}) {
+    this._assertPlanningPhase();
     const player = this.sim.getShip(playerId);
     const actionState = this._roundActionState.get(playerId);
     if (player.team !== 'A' || player.status !== 'operational' || player.mode !== 'mecha') {
@@ -507,6 +515,7 @@ export class BattleRuntime {
   }
 
   transformShip({ shipId, mode } = {}) {
+    this._assertPlanningPhase();
     const ship = this.sim.getShip(shipId);
     const actionState = this._roundActionState.get(shipId);
     if (ship.team !== 'A' || ship.status !== 'operational') {
@@ -533,6 +542,7 @@ export class BattleRuntime {
   }
 
   guardShip({ shipId } = {}) {
+    this._assertPlanningPhase();
     const ship = this.sim.getShip(shipId);
     const actionState = this._roundActionState.get(shipId);
     if (ship.team !== 'A' || ship.status !== 'operational' || actionState?.hasActed) {
@@ -548,6 +558,7 @@ export class BattleRuntime {
   }
 
   schedulePlayerSkill({ playerId, skillId, targetCell = null, btu = this.btu + 1 } = {}) {
+    this._assertPlanningPhase();
     const player = this.sim.getShip(playerId);
     const actionState = this._roundActionState.get(playerId);
     if (player.mode === 'mecha') {
@@ -644,6 +655,7 @@ export class BattleRuntime {
   }
 
   scheduleMove({ shipId, destination, waypoints, segmentBTU = 2, blocked = () => false } = {}) {
+    this._assertPlanningPhase();
     const ship = this.sim.getShip(shipId);
     if ([...this._movementPlans.values()].some((entry) => entry.shipId === shipId)) {
       const error = new Error(`飞船已有进行中的移动计划：${shipId}`);
@@ -698,6 +710,7 @@ export class BattleRuntime {
   }
 
   cancelMove({ shipId } = {}) {
+    this._assertPlanningPhase();
     const entry = [...this._movementPlans.entries()].find(([, value]) => value.shipId === shipId);
     if (!entry) return false;
     const [planId, value] = entry;
@@ -867,6 +880,14 @@ export class BattleRuntime {
     }
   }
 
+  _assertPlanningPhase() {
+    if (this.roundPhase !== 'Planning') {
+      const error = new Error('本回合计划已经锁定，不能再提交或修改行动。');
+      error.code = 'ROUND_NOT_PLANNING';
+      throw error;
+    }
+  }
+
   commitRound() {
     if (this.roundPhase !== 'Planning') {
       const error = new Error('当前回合已经锁定或正在结算。');
@@ -939,6 +960,7 @@ export class BattleRuntime {
       this._applyRoundStartResources();
       this._refreshIntel({ roundBoundary: true });
       this.roundPhase = 'Planning';
+      if (!this.sim._terminal) this.roundPhase = 'Planning';
       this.sim._log('round.started', {
         roundIndex: this.pulse.roundIndex,
         btu: batch.btu,
