@@ -1,3 +1,4 @@
+import { planLegacyEnemyAttack } from './enemy-attack-planning.js';
 import { planLegacyEnemyMovement } from './enemy-planning.js';
 /**
  * BattleRuntime is the single coordinator for one battle:
@@ -275,6 +276,29 @@ export class BattleRuntime {
     }
     this.sim.scheduleWeapon({ attackerId, targetId, btu });
     return Object.freeze({ attackerId, targetId, scheduledBTU: btu });
+  }
+
+  lockEnemyTelegraphs({ playerId } = {}) {
+    const player = this.sim.getShip(playerId);
+    const enemies = this.sim.ships.filter((ship) => ship.team !== player.team && ship.status === 'operational');
+    const locked = [];
+    for (const enemy of enemies) {
+      const plan = planLegacyEnemyAttack({ enemy, player, grid: this.grid });
+      const tacticalState = structuredClone(enemy.tacticalState ?? {});
+      tacticalState.telegraph = plan;
+      enemy.tacticalState = tacticalState;
+      if (plan) {
+        this.sim._log('enemy.telegraph.locked', {
+          enemyId: enemy.id,
+          skillId: plan.skillId,
+          targetId: plan.targetId,
+          lockedTargetPosition: plan.lockedTargetPosition,
+          coveredTiles: plan.coveredTiles,
+        });
+        locked.push(plan);
+      }
+    }
+    return Object.freeze(locked);
   }
 
   planEnemyMoves({ playerId, segmentBTU = 2 } = {}) {
