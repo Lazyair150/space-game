@@ -687,4 +687,4 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 ### Parallel implementation note — Mission Objective projection
 
-Mission Objective projection is being implemented as a low-coupling parallel module. Its progress is rebuilt from the full internal destruction-event history after converting it to team-safe aggregate facts; it must not depend on the HUD CombatLog's bounded display window. The formal UI receives only the resulting immutable objective Read Model.
+Mission Objective projection has an initial low-coupling vertical slice implemented. Its progress is rebuilt from the full internal destruction-event history after converting it to team-safe aggregate facts; it must not depend on the HUD CombatLog's bounded display window. The formal UI receives only the resulting immutable objective Read Model.
