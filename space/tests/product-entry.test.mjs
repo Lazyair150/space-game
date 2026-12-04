@@ -114,9 +114,11 @@ test('formal combat log narrates successful interception and provider failure', 
 });
 
 
-test('formal combat log narrates homing projectile lock loss', () => {
+test('formal combat log narrates homing projectile lock loss and deadline misses', () => {
   assert.ok(entry.includes("case 'projectile.lock-lost'"));
   assert.ok(entry.includes('制导弹体失去目标锁定'));
+  assert.ok(entry.includes("event.reason === 'projectile-shortfall'"));
+  assert.ok(entry.includes('飞行截止时仍未抵达目标'));
 });
 
 
