@@ -41,6 +41,7 @@ test('网格必须显式声明尺寸且阻挡格在界内', () => {
   assert.equal(g.isInside({ x: 0, y: 0 }), true);
   assert.equal(g.isInside({ x: 5, y: 0 }), false);
   assert.equal(g.isBlocked({ x: 3, y: 3 }), true);
+  assert.equal(g.hasLineOfSight({ x: 0, y: 3 }, { x: 4, y: 3 }), false);
 });
 
 test('路线至少两个 waypoint 且必须正交相邻', () => {
