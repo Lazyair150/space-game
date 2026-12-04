@@ -32,7 +32,7 @@
 | SHIP-001 | 母舰单位 | Ship Domain / Assembly | 船体、护盾、资源和能力面板 | 状态来源单一 |
 | SHIP-002 | 巡逻机 | Ship Domain / AI | 敌方单位卡与战场表现 | AI 只生成计划 |
 | SHIP-003 | 守卫机 | Ship Domain / AI | 敌方单位卡与战场表现 | 行为与武器配置可测试 |
-| SHIP-004 | 母舰/机甲形态切换 | Action / Capability | 保留 F 键/按钮与状态反馈 | 能力资格与占用正确 |
+| SHIP-004 | 母舰/机甲形态切换 | Action / Capability | 保留 F 键/按钮与状态反馈 | TransformShip 已接入 Application；每回合一次、影响移动额度并限制技能形态；正式 UI/能力契约待迁移 |
 | SHIP-005 | 飞船船体、护盾、维稳 | Ship Combat State | HUD 展示真实状态 | 伤害与状态变化统一结算 |
 | SHIP-006 | 失能、停机、摧毁 | Ship Lifecycle | 状态和提示明确 | 与 Battle Terminal 分离 |
 | MOV-001 | BFS 四向移动与步数 | Movement Domain | 保留点击移动/路径反馈 | 运行时提交位置 |
@@ -56,10 +56,10 @@
 | SKL-007 | 燃烧弹 | Skill / Persistent Effect | 地形区域改造 | 覆盖地表 scorched 替换已接入；持续火焰/后续地形效果待迁移 |
 | SKL-008 | 熔核炮 | Skill / Combat | 爆发、击退和地形效果 | 爆发伤害与合法格击退已接入；撞障碍额外伤害/维稳损失待迁移 |
 | SKL-009 | 泄压 | Resource / Skill | 热量/资源转换体验 | Impact 结算热量回落已接入；正式资源 HUD 与冷却规则待迁移 |
-| SKL-010 | 机甲激光刀 | Action / Melee | R 键/近战反馈 | 距离、占用、同刻批次 |
+| SKL-010 | 机甲激光刀 | Action / Melee | R 键/近战反馈 | MeleeAttack 已接 Impact 批次；相邻目标重验、维稳损失与 9 格警戒传播已实现；正式 UI 待迁移 |
 | SKL-011 | 技能预览 | Targeting / Read Model | 预览格即真实覆盖格 | Application 只读预览与 Impact 锁定覆盖格同源；目标移动后按 Impact 位置重验 |
 | SKL-012 | 技能费用/资源提示 | Read Model | 显示费用、禁用原因 | Application 预览/命令准入检查资源并预留费用；完整 HUD 费用提示待迁移 |
-| DEF-001 | 戒备/防御姿态 | Reaction / Defense | 保留防御状态与反馈 | 反应预算和触发窗口 |
+| DEF-001 | 戒备/防御姿态 | Reaction / Defense | 保留防御状态与反馈 | GuardShip 恢复 1 维稳并为本回合提供减伤；正式反应预算/触发窗口待迁移 |
 | DEF-002 | 主动防御/拦截 | Defense / Projectile | 拦截威胁可观察 | 多威胁仲裁 |
 | TASK-001 | 清空敌方目标任务 | Objective Domain | 任务目标与进度显示 | Scenario DTO 保留 clear-hostiles；Runtime 从 Ship Lifecycle 推导目标完成度 |
 | TASK-002 | 任务计数 0/3 等 | Objective Read Model | 保留进度提示 | Read Model 已提供 total/destroyed/remaining/status，Prototype 显示进度；正式 HUD 待迁移 |
