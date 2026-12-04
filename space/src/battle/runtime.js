@@ -180,6 +180,7 @@ export class BattleRuntime {
     this._scheduledPlayerSkillCosts = new Map();
     this._scheduledPlayerSkillSlots = new Set();
     this._pendingTelegraphEventIds = new Set();
+    this._intelByTeam = new Map();
     this.roundLength = roundLength;
     this.pulse = new BattlePulseDriver(
       createPulseConfig({ roundLength, pulseTimes, kMax }),
@@ -190,6 +191,7 @@ export class BattleRuntime {
       },
     );
     this._schedulePulses(0);
+    this._refreshIntel();
   }
 
   get timeline() { return this.sim.timeline; }
@@ -693,6 +695,7 @@ export class BattleRuntime {
     if (batch.phase === 'RoundStart') {
       this.pulse.advanceRound();
       this._applyRoundStartResources();
+      this._refreshIntel({ roundBoundary: true });
       this.sim._log('round.started', {
         roundIndex: this.pulse.roundIndex,
         btu: batch.btu,
@@ -700,6 +703,7 @@ export class BattleRuntime {
       });
     }
     if (batch.phase === 'Impact') this._settleActions(batch.btu);
+    this._refreshIntel();
     return batch;
   }
 
@@ -723,18 +727,67 @@ export class BattleRuntime {
     return this.result;
   }
 
+  _refreshIntel({ roundBoundary = false } = {}) {
+    for (const team of ['A', 'B']) {
+      const previous = this._intelByTeam.get(team);
+      const visible = Array.from({ length: this.grid.height }, () => Array(this.grid.width).fill(false));
+      const explored = previous?.explored
+        ? previous.explored.map((row) => [...row])
+        : Array.from({ length: this.grid.height }, () => Array(this.grid.width).fill(false));
+      const rememberedTerrain = previous?.terrain
+        ? previous.terrain.map((row) => row.map((cell) => cell ? { ...cell } : null))
+        : Array.from({ length: this.grid.height }, () => Array(this.grid.width).fill(null));
+      const contacts = new Map(previous?.contacts ?? []);
+      const observers = this.sim.ships.filter((ship) => ship.team === team && ship.status === 'operational');
+      for (const observer of observers) {
+        const radius = Math.max(0, observer.vision ?? 0);
+        for (let y = 0; y < this.grid.height; y += 1) {
+          for (let x = 0; x < this.grid.width; x += 1) {
+            const target = { x, y };
+            const distance = Math.max(Math.abs(observer.position.x - x), Math.abs(observer.position.y - y));
+            if (distance <= radius && this.grid.hasLineOfSight(observer.position, target)) visible[y][x] = true;
+          }
+        }
+      }
+      const enemies = this.sim.ships.filter((ship) => ship.team !== team);
+      for (const enemy of enemies) {
+        const isVisible = Boolean(visible[enemy.position.y]?.[enemy.position.x]);
+        if (isVisible) {
+          contacts.set(enemy.id, {
+            id: enemy.id,
+            position: { ...enemy.position },
+            ghostTurns: 3,
+            lastSeenBTU: this.btu,
+          });
+        } else if (roundBoundary && contacts.has(enemy.id)) {
+          const contact = contacts.get(enemy.id);
+          const ghostTurns = contact.ghostTurns - 1;
+          if (ghostTurns <= 0) contacts.delete(enemy.id);
+          else contacts.set(enemy.id, { ...contact, ghostTurns });
+        }
+      }
+      for (let y = 0; y < this.grid.height; y += 1) {
+        for (let x = 0; x < this.grid.width; x += 1) {
+          if (!visible[y][x]) continue;
+          explored[y][x] = true;
+          const terrain = this.grid.terrainAt({ x, y });
+          rememberedTerrain[y][x] = {
+            kind: terrain?.kind ?? (this.grid.isBlocked({ x, y }) ? 'blocked' : 'deck'),
+            blocksMovement: this.grid.isBlocked({ x, y }),
+            blocksLineOfSight: this.grid.blocksLineOfSight({ x, y }),
+          };
+        }
+      }
+      this._intelByTeam.set(team, { visible, explored, terrain: rememberedTerrain, contacts });
+    }
+  }
+
   snapshotForTeam(team) {
     if (!['A', 'B'].includes(team)) throw new TypeError('Viewer team must be A or B.');
     const full = this.snapshot();
-    const viewer = full.ships.find((ship) => ship.team === team);
-    const visibleEnemies = viewer
-      ? full.ships.filter((ship) => ship.team !== team
-        && Math.max(
-          Math.abs(viewer.position.x - ship.position.x),
-          Math.abs(viewer.position.y - ship.position.y),
-        ) <= (viewer.vision ?? 0)
-        && this.grid.hasLineOfSight(viewer.position, ship.position))
-      : [];
+    const intel = this._intelByTeam.get(team);
+    const visibleEnemies = full.ships.filter((ship) => ship.team !== team
+      && Boolean(intel?.visible[ship.position.y]?.[ship.position.x]));
     const visibleIds = new Set([
       ...full.ships.filter((ship) => ship.team === team).map((ship) => ship.id),
       ...visibleEnemies.map((ship) => ship.id),
@@ -758,13 +811,33 @@ export class BattleRuntime {
         },
       } : null,
     }));
+    const ghosts = [...(intel?.contacts ?? new Map()).values()]
+      .filter((contact) => !intel.visible[contact.position.y]?.[contact.position.x]
+        && contact.ghostTurns > 0)
+      .map((contact) => ({
+        id: contact.id,
+        position: { ...contact.position },
+        ghostTurns: contact.ghostTurns,
+        lastSeenBTU: contact.lastSeenBTU,
+      }));
+    const cells = full.board.cells.map((row, y) => row.map((cell, x) => {
+      if (intel.visible[y][x]) return cell;
+      if (intel.explored[y][x] && intel.terrain[y][x]) return intel.terrain[y][x];
+      return { kind: 'unknown', blocksMovement: false, blocksLineOfSight: false };
+    }));
     return deepFreeze({
       ...full,
+      board: { ...full.board, cells },
       ships: [...friendly, ...projectedEnemies],
       movement: full.movement.filter((entry) => visibleIds.has(entry.actorId)),
       actions: undefined,
       resources: undefined,
-      intel: { visibleEnemyIds: visibleEnemies.map((ship) => ship.id) },
+      intel: {
+        visibleEnemyIds: visibleEnemies.map((ship) => ship.id),
+        visibleCells: intel.visible,
+        exploredCells: intel.explored,
+        ghosts,
+      },
     });
   }
 
