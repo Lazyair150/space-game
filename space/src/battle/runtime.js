@@ -1,3 +1,4 @@
+import { planLegacyEnemyMovement } from './enemy-planning.js';
 /**
  * BattleRuntime is the single coordinator for one battle:
  * timeline, pulse/K, combat, action lifecycle, resources, ship assembly and
@@ -274,6 +275,44 @@ export class BattleRuntime {
     }
     this.sim.scheduleWeapon({ attackerId, targetId, btu });
     return Object.freeze({ attackerId, targetId, scheduledBTU: btu });
+  }
+
+  planEnemyMoves({ playerId, segmentBTU = 2 } = {}) {
+    const player = this.sim.getShip(playerId);
+    const enemies = this.sim.ships.filter((ship) => ship.team !== player.team && ship.status === 'operational');
+    const planned = enemies.map((enemy) => ({
+      enemy,
+      result: planLegacyEnemyMovement({
+        enemy,
+        player,
+        grid: this.grid,
+        otherUnits: this.sim.ships,
+      }),
+    }));
+    const output = [];
+    for (const { enemy, result } of planned) {
+      enemy.tacticalState = structuredClone(result.tacticalState);
+      let movement = null;
+      if (result.path.length > 1) {
+        movement = this.scheduleMove({
+          shipId: enemy.id,
+          waypoints: result.path,
+          segmentBTU,
+        });
+      }
+      this.sim._log('enemy.plan', {
+        enemyId: enemy.id,
+        intent: result.intent,
+        path: result.path,
+      });
+      output.push(Object.freeze({
+        enemyId: enemy.id,
+        intent: result.intent,
+        path: result.path,
+        movement,
+      }));
+    }
+    return Object.freeze(output);
   }
 
   previewMove({ shipId, destination, maxSteps = Infinity } = {}) {
