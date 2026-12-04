@@ -1038,13 +1038,11 @@ export class BattleRuntime {
         alerted: ship.tacticalState.alerted === true,
         stunned: ship.tacticalState.stunned === true,
         guarding: ship.tacticalState.guarding === true,
-        ...(ship.tacticalState.telegraph ? {
-          telegraph: {
-            skillId: ship.tacticalState.telegraph.skillId,
-            skillName: ship.tacticalState.telegraph.skillName,
-            coveredTiles: ship.tacticalState.telegraph.coveredTiles,
-          },
-        } : {}),
+        telegraph: ship.tacticalState.telegraph ? {
+          skillId: ship.tacticalState.telegraph.skillId,
+          skillName: ship.tacticalState.telegraph.skillName,
+          coveredTiles: ship.tacticalState.telegraph.coveredTiles,
+        } : null,
       } : null,
     }));
     const ghosts = [...(intel?.contacts ?? new Map()).values()]
