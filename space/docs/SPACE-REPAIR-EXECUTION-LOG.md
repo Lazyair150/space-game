@@ -635,7 +635,7 @@ npm run start:debug
 ## 2026-12-05 — Mission Objective projection vertical slice
 
 - Added `space/src/battle/objectives.js` as a pure projection module. Current supported objective contract: `eliminate-faction` for player/enemy factions; unsupported objective kinds are surfaced explicitly rather than guessed.
-- Team Read Models now derive objective progress from their own sanitized CombatLog. Opponent destruction is represented by anonymous aggregate counts; no opposing unit ID is included in the player-facing fact.
+- Team Read Models derive objective progress from the full internal destruction-event history after projecting it into anonymous, team-scoped aggregate facts. The objective stream is not truncated with the HUD's last-100 CombatLog entries; no opposing unit ID is included in the player-facing facts.
 - The formal HUD reads the Application's objective projection. Runtime's internal objective recount remains available for diagnostics and is not the formal HUD source.
 - Added reducer tests for replay, clamping, unsupported kinds, immutability, complete-history projection beyond the HUD log window, and identity de-duplication, plus an Application integration test proving a real kill completes the objective without leaking the hostile ID.
 - This is a first independent module slice. Ordered/multi-stage objectives, escort/hold/collect conditions, mission failure conditions, and persistence remain future work.
