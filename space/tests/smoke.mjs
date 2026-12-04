@@ -207,6 +207,48 @@ try {
     })`);
     throw new Error(`WEGO round did not return to Planning: ${state}`);
   }
+  const paused = await evaluate(`(() => {
+    document.querySelector('#pause-btn')?.click();
+    return !document.querySelector('#pause-modal')?.classList.contains('hidden');
+  })()`);
+  if (!paused) throw new Error('Pause action did not open the pause modal.');
+  const pausedPhase = await evaluate(`document.querySelector('#phase-text')?.textContent || ''`);
+  await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true }));`);
+  await sleep(200);
+  const stillPaused = await evaluate(`JSON.stringify({
+    phase: document.querySelector('#phase-text')?.textContent,
+    endDisabled: document.querySelector('#end-turn-btn')?.disabled,
+    modalVisible: !document.querySelector('#pause-modal')?.classList.contains('hidden')
+  })`);
+  const pauseState = JSON.parse(stillPaused);
+  if (pauseState.phase !== pausedPhase || !pauseState.endDisabled || !pauseState.modalVisible) {
+    throw new Error(`Paused battle accepted input or advanced BTU: ${stillPaused}`);
+  }
+
+  await evaluate(`document.querySelector('#pause-resume-btn')?.click()`);
+  const resumed = await waitFor(`document.querySelector('#pause-modal')?.classList.contains('hidden')`);
+  if (!resumed) throw new Error('Resume action did not close the pause modal.');
+  await evaluate(`document.querySelector('#pause-btn')?.click()`);
+  await evaluate(`document.querySelector('#pause-return-btn')?.click()`);
+  const atHangar = await waitFor(`(() => {
+    return !document.querySelector('#loadout-modal')?.classList.contains('hidden')
+      && document.querySelector('#pause-modal')?.classList.contains('hidden')
+      && (document.querySelector('#hint')?.textContent || '').includes('已返回装配舱');
+  })()`);
+  if (!atHangar) throw new Error('Return-to-hangar did not dispose the battle and reopen loadout.');
+
+  await evaluate(`document.querySelector('#loadout-confirm')?.click()`);
+  const reentered = await waitFor(`(() => {
+    const turn = document.querySelector('#turn-num')?.textContent;
+    const phase = document.querySelector('#phase-text')?.textContent || '';
+    return turn === '1' && phase.includes('BTU 0')
+      && document.querySelector('#loadout-modal')?.classList.contains('hidden')
+      && document.querySelector('#pause-modal')?.classList.contains('hidden')
+      && document.querySelector('#victory-modal')?.classList.contains('hidden')
+      && (document.querySelector('#hint')?.textContent || '').includes('战斗系统已接管');
+  })()`);
+  if (!reentered) throw new Error('New battle session did not re-enter cleanly from the hangar.');
+
   if (errors.length) throw new Error(`Browser reported errors: ${errors.join(' | ')}`);
 
   const finalState = await evaluate(`JSON.stringify({
@@ -214,7 +256,9 @@ try {
     phase: document.querySelector('#phase-text')?.textContent,
     hint: document.querySelector('#hint')?.textContent,
     logCount: document.querySelector('#log-count')?.textContent,
-    endEnabled: !document.querySelector('#end-turn-btn')?.disabled
+    endEnabled: !document.querySelector('#end-turn-btn')?.disabled,
+    pauseHidden: document.querySelector('#pause-modal')?.classList.contains('hidden'),
+    loadoutHidden: document.querySelector('#loadout-modal')?.classList.contains('hidden')
   })`);
   console.log(JSON.stringify({ ok: true, url: APP, initial: initialState, movement: move, final: JSON.parse(finalState), errors }));
 } catch (error) {
