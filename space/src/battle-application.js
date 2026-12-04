@@ -97,8 +97,8 @@ export class BattleApplication {
           break;
         }
         case COMMAND.RESOLVE_ENEMY_TELEGRAPHS: {
-          const scheduled = this.#runtime.resolveEnemyTelegraphs();
-          result = accepted({ scheduled });
+          this.#runtime.resolveEnemyTelegraphs();
+          result = accepted({ scheduled: true });
           break;
         }
         case COMMAND.LOCK_ENEMY_TELEGRAPHS: {
