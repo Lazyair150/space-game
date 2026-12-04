@@ -510,3 +510,13 @@ npm run start:debug
 - Regression tests cover schema normalization/rejection, DTO immutability, adapter propagation into Ship Domain, and BattleApplication `LaunchWeapon` scheduling through projectile Impact damage.
 - The existing Runtime projectile pipeline remains the sole execution authority. The formal product entry still needs target selection, range/LOS preview, launch controls, and browser smoke coverage.
 
+
+
+## 2026-12-04 — Weapon action slot and post-movement Launch admission
+
+- `BattleRuntime.scheduleWeapon` no longer defaults directly to `currentBTU + 1`; it resolves the earliest legal Launch BTU after the actor's final planned movement segment.
+- Admission checks projected actor/target positions against weapon range. BattleSim retains the final live-position range check when the Launch event executes.
+- Weapon scheduling now consumes the actor's per-round action slot, preventing a second weapon/skill/guard/melee action from being committed by the same ship in one round.
+- Added Runtime regressions for duplicate weapon scheduling and firing only after a movement segment brings the target into range.
+- Test source was added; tests were not run here. No CI run was started or awaited. The implementation remains on `feature/space-battle-integration`.
+- Remaining weapon work: migrate weapon definitions into the formal Legacy adapter; model projectile trajectory/guidance and target-loss policy; define ammo and recovery semantics from explicit content contracts; add active defense/interception as a separate reaction system.
