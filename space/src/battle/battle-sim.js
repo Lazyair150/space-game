@@ -47,8 +47,25 @@ export function createSkill(input) {
   });
 }
 
+function projectilePathCells(from, to) {
+  let x = Math.round(from.x), y = Math.round(from.y);
+  const endX = Math.round(to.x), endY = Math.round(to.y);
+  const dx = Math.abs(endX - x), dy = Math.abs(endY - y);
+  const sx = x < endX ? 1 : -1;
+  const sy = y < endY ? 1 : -1;
+  let error = dx - dy;
+  const cells = [];
+  while (x !== endX || y !== endY) {
+    const twice = 2 * error;
+    if (twice > -dy) { error -= dy; x += sx; }
+    if (twice < dx) { error += dx; y += sy; }
+    cells.push({ x, y });
+  }
+  return cells;
+}
+
 export class BattleSim {
-  constructor({ battleId = 'sim', ships, config = createSimConfig(), visibilityAt = null, lineOfSightAt = null }) {
+  constructor({ battleId = 'sim', ships, config = createSimConfig(), visibilityAt = null, lineOfSightAt = null, projectileBlockedAt = null }) {
     if (!Array.isArray(ships) || ships.length < 2) {
       throw new CombatError(COMBAT_REASON.INVALID_SHIP, '至少需要两艘飞船。');
     }
@@ -62,6 +79,10 @@ export class BattleSim {
       throw new TypeError('lineOfSightAt 必须是函数或 null。');
     }
     this.lineOfSightAt = lineOfSightAt;
+    if (projectileBlockedAt !== null && typeof projectileBlockedAt !== 'function') {
+      throw new TypeError('projectileBlockedAt 必须是函数或 null。');
+    }
+    this.projectileBlockedAt = projectileBlockedAt;
     this.ships = ships.map((ship) => createShip(ship));
     this.timeline = new BattleTimeline(config);
     this.projectiles = new Map();
@@ -276,6 +297,21 @@ export class BattleSim {
     const projectile = this.projectiles.get(projectileId);
     if (!projectile) return;
     const advanced = advanceProjectile(projectile, this.timeline.currentBTU);
+    const blockedCell = projectilePathCells(projectile.position, advanced.position)
+      .find((position) => this.projectileBlockedAt?.({ position, projectile }) === true);
+    if (blockedCell) {
+      this.projectiles.delete(projectileId);
+      this._log('projectile.blocked', {
+        projectileId,
+        ownerId: projectile.ownerId,
+        targetId: projectile.targetId,
+        from: { ...projectile.position },
+        attemptedTo: { ...advanced.position },
+        blockedAt: blockedCell,
+        btu: this.timeline.currentBTU,
+      });
+      return;
+    }
     this.projectiles.set(projectileId, advanced);
     this._log('projectile.advanced', {
       projectileId,
