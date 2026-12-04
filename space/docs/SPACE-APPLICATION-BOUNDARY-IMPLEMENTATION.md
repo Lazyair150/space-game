@@ -308,3 +308,15 @@ Enemy Planning 准入补充：Runtime 在生成敌方移动计划前校验正整
 
 
 Telegraph 可见性约束补充：Runtime 先按玩家自身视野半径与 LOS 判断敌方单位是否可见，只有玩家可见且敌方自身能够攻击玩家时才生成 Telegraph，避免 Read Model 泄漏迷雾中的敌方攻击计划；已增加隐藏敌方不产生 Telegraph 的集成测试。
+
+
+### APP-03：Telegraph 结算与反应窗口
+
+- Application 新增 `ResolveEnemyTelegraphs`；Runtime 消费已锁定计划，按技能元素扣除敌方资源，并在下一 BTU 的 Impact 阶段提交不可变 Telegraph 事件。
+- BattleSim 在 Impact 批次检查目标单位的当前格是否仍落在锁定覆盖格内：离开即记录 `enemy.telegraph.missed`；仍在覆盖内则生成伤害/维稳效果，统一进入同刻 EffectBatch。
+- Telegraph 使用锁定时的覆盖格，不会因玩家移动而重算；移动阶段因果顺序早于同刻 Impact，因此可在命中前离开红格。
+- 效果支持 stabilityLoss；维稳归零时记录 stunned 战术状态。
+- 集成测试覆盖玩家移动成功打空、未移动时命中、敌方资源扣除与事件事实。
+- Runtime Read Model 对嵌套 tacticalState 深层冻结，避免 Telegraph 数组从投影泄漏可变引用。
+
+边界：当前只验证激光 Telegraph 的单目标命中/打空；导弹/等离子范围伤害的多目标、护盾/防御语义、敌方回合完整调度、正式 HUD 红格和动画仍待完成。
