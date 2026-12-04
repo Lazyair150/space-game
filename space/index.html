@@ -23,6 +23,7 @@
         <span id="phase-text">你的回合</span>
       </div>
       <div class="topbar-actions">
+        <button id="pause-btn" class="btn ghost" type="button">暂停</button>
         <button id="codex-btn" class="btn ghost" type="button">图鉴 <kbd>C</kbd></button>
         <button id="rebuild-btn" class="btn ghost" type="button">重新构筑</button>
         <button id="restart-btn" class="btn primary" type="button">重开本局</button>
@@ -128,6 +129,17 @@
       <div class="modal-foot">
         <p class="modal-note">提示：泄压是 0 费基础件；电弧 1 费，但打冷却液上的目标伤害 ×1.5。</p>
         <button id="loadout-confirm" class="btn primary" type="button">开始任务</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="pause-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+    <div class="modal-card result-card">
+      <h2 id="pause-title">战斗暂停</h2>
+      <p>当前 BTU 与事件队列保持不变。恢复后继续提交行动。</p>
+      <div class="modal-foot center">
+        <button id="pause-resume-btn" class="btn primary" type="button">继续战斗</button>
+        <button id="pause-return-btn" class="btn ghost" type="button">返回装配舱</button>
       </div>
     </div>
   </div>
