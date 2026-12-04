@@ -19,6 +19,7 @@ export const state = {
   selectedSkill: null,
   aim: null,
   coveredTiles: new Map(),
+  applicationSkillPreview: null,
   reachable: [],
   intents: [],
 
