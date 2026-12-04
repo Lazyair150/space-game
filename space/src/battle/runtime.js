@@ -249,6 +249,7 @@ export class BattleRuntime {
   get trace() { return this.sim.trace; }
   get result() { return this.sim.result; }
   get btu() { return this.timeline.currentBTU; }
+  getMissionOutcomePolicy() { return this.missionOutcomePolicy; }
 
   _readyKey(shipId, skillId) { return `${shipId}:${skillId}`; }
 
@@ -1347,7 +1348,6 @@ export class BattleRuntime {
       result: this.result,
       scenario: this.scenarioMetadata,
       stats: { ...this.stats },
-      missionOutcomePolicy: this.missionOutcomePolicy,
       objectives: this.objectives.map((objective) => {
         const targetTeam = objective.faction === 'enemy' ? 'B'
           : objective.faction === 'player' ? 'A' : objective.faction;
