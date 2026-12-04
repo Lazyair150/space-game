@@ -605,3 +605,10 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - The formal Canvas renders the current projectile position and draws an origin trail only when the origin is disclosed by the team Read Model.
 - Added Runtime team Read Model coverage for hidden shooter/target identity redaction and Canvas coverage for projectile trail/marker rendering. Tests were authored but not executed.
 - Remaining: guidance/dynamic target tracking, en-route collision and dynamic obstruction, ammunition/recovery, and active defense/interception.
+
+
+### Follow-up — Projectile miss facts and team-safe combat narration
+
+- Projectile miss events now carry the firing ship identity internally so the team CombatLog can narrate friendly misses without forwarding projectile IDs or hidden target IDs.
+- Hostile launch narration now includes a target identity only when launch-time target visibility evidence authorizes disclosure to the observing team.
+- The formal combat log distinguishes a target that moved from a target that was destroyed/invalidated. This remains a factual combat event, not a hit-confirmation effect.
