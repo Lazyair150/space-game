@@ -156,6 +156,8 @@ export function renderBattleCanvas(ctx, readModel, {
     } else if (['projectile.missed', 'projectile.lock-lost', 'interception.unavailable'].includes(event.kind)) {
       const position = shipAt(event.shipId);
       if (position) markers.push({ position, color: '#f59e0b', glyph: '!' });
+    } else if (event.kind === 'damage.dealt' && event.position) {
+      markers.push({ position: event.position, color: '#38bdf8', glyph: '✓' });
     } else if (event.kind === 'damage.received') {
       const position = shipAt(event.targetId);
       if (position) markers.push({ position, color: '#fb7185', glyph: '!' });
