@@ -172,3 +172,15 @@ GitHub Actions：
 - 新测试纳入 `npm test`，覆盖六种地形、资源效果、阻挡、未知类型、矩形约束和不可变性。
 
 边界：TerrainBoard 当前尚未替换 BattleRuntime 的 Movement Grid，也未执行地表回复、导电链、熔痕创建或动态破坏。此批是 Domain 语义建模，不代表原版地图已在正式 Runtime 中可玩。下一步必须让 Movement 使用 TerrainBoard 的阻挡查询，并建立统一 Board Occupancy/多单位移动仲裁，再迁移旧 AI 的位置写入。
+
+
+### APP-02 / APP-03：TerrainBoard 接入 Movement 与批次占位
+
+后续补充：
+- `createGrid` 可接收 Space `TerrainBoard`，移动阻挡、视线阻挡与地形查询分别委托给 TerrainBoard；维持旧 `blocked` 输入兼容。
+- `BattleRuntime` 可接收 TerrainBoard，并在开战时拒绝越界、地形阻挡或重复占格的初始飞船位置。
+- 同一 Movement 批次先取得统一占用快照；相同目标格的所有竞争者均阻塞，不按事件迭代顺序选赢家。当前保守规则也会阻止移动者进入同批次其他单位原先占据的格子，后续再通过明确的连锁移动/互换规则扩展。
+- 阻塞的移动计划结束，不保留一个已无法按原时间段自动恢复的活动计划。
+- 测试增加 TerrainBoard → Grid、Runtime 地形阻挡、非法出生位置和同刻争抢目标格。
+
+仍未解决：原版 20×14 Scenario 的玩家/敌方实体尚未全部装入 Runtime；原版 AI 仍直接写旧 state；本阶段尚未迁移视野、任务、技能或正式 Canvas。当前批次仲裁是保守的同刻快照规则，不代表最终 WEGO 全套移动规则。
