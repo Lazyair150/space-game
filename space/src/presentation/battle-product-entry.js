@@ -176,6 +176,7 @@ function renderEnemies(battle) {
     bar.appendChild(fill);
     barRow.append(bar, Object.assign(document.createElement('span'), { className: 'bar-num', textContent: `${Math.max(0, enemy.hull)} / ${enemy.maxHull}` }));
     card.appendChild(barRow);
+    appendText(card, 'enemy-meta', `维稳 ${enemy.stability ?? '未知'} · 电荷 / 热量 ${enemy.resources?.charge ?? '未知'} / ${enemy.resources?.heat ?? '未知'}`);
     nodes.enemies.appendChild(card);
   }
   for (const ghost of battle.intel?.ghosts ?? []) {
@@ -186,6 +187,8 @@ function renderEnemies(battle) {
     head.textContent = `${ghost.legacyKind ?? ghost.id} · 信号丢失`;
     card.appendChild(head);
     appendText(card, 'enemy-status', `最后位置 (${ghost.position.x}, ${ghost.position.y}) · 残影 ${ghost.ghostTurns} 回合`);
+    appendText(card, 'enemy-meta', ghost.hull == null ? '最后船体未知' : `最后船体 ${ghost.hull}/${ghost.maxHull}`);
+    appendText(card, 'enemy-meta', `最后维稳 ${ghost.stability ?? '未知'} · 电荷 / 热量 ${ghost.resources?.charge ?? '未知'} / ${ghost.resources?.heat ?? '未知'}`);
     nodes.enemies.appendChild(card);
   }
   if (!enemies.length && !(battle.intel?.ghosts?.length)) {
