@@ -346,6 +346,7 @@ export function createV3WorldPulsePort(adapter, {
   }
 
   const resolved = new Map();
+  const resolving = new Map();
   const normalize = (requestId) => {
     const record = adapter.getRequest(requestId);
     if (!record) return { status: 'unknown', payload: { reason: 'REQUEST_NOT_FOUND', requestId } };
@@ -383,32 +384,38 @@ export function createV3WorldPulsePort(adapter, {
       }
       return { status: 'unknown', payload: { reason: 'ASYNC_V3_REQUEST_PENDING', requestId: request.requestId } };
     },
-    async resolve(request) {
-      const worldId = worldIdForShip(request.shipId);
-      if (typeof worldId !== 'string' || worldId.length === 0) {
-        const rejected = { status: 'rejected', payload: { reason: 'WORLD_BINDING_MISSING' } };
-        resolved.set(request.requestId, rejected);
-        return rejected;
-      }
-      const adapterRequest = await adapter.submit({
-        requestId: request.requestId,
-        kind: V3_REQUEST_KIND.BATTLE_TICK,
-        payload: {
-          worldId,
-          shipId: request.shipId,
-          btu: request.btu,
-          pulseId: request.pulseId,
-          roundIndex: request.roundIndex,
-          pulseIndex: request.pulseIndex,
-        },
-      });
-      if (adapterRequest.state === V3_REQUEST_STATE.UNKNOWN
-        || adapterRequest.state === V3_REQUEST_STATE.PENDING) {
-        await adapter.reconcile();
-      }
-      const result = normalize(request.requestId);
-      resolved.set(request.requestId, result);
-      return result;
+    resolve(request) {
+      const existing = resolving.get(request.requestId);
+      if (existing) return existing;
+      const task = (async () => {
+        const worldId = worldIdForShip(request.shipId);
+        if (typeof worldId !== 'string' || worldId.length === 0) {
+          const rejected = { status: 'rejected', payload: { reason: 'WORLD_BINDING_MISSING' } };
+          resolved.set(request.requestId, rejected);
+          return rejected;
+        }
+        const adapterRequest = await adapter.submit({
+          requestId: request.requestId,
+          kind: V3_REQUEST_KIND.BATTLE_TICK,
+          payload: {
+            worldId,
+            shipId: request.shipId,
+            btu: request.btu,
+            pulseId: request.pulseId,
+            roundIndex: request.roundIndex,
+            pulseIndex: request.pulseIndex,
+          },
+        });
+        if (adapterRequest.state === V3_REQUEST_STATE.UNKNOWN
+          || adapterRequest.state === V3_REQUEST_STATE.PENDING) {
+          await adapter.reconcile();
+        }
+        const result = normalize(request.requestId);
+        resolved.set(request.requestId, result);
+        return result;
+      })();
+      resolving.set(request.requestId, task);
+      return task.finally(() => resolving.delete(request.requestId));
     },
     pending() {
       return resolved.size;
