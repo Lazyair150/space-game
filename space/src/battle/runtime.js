@@ -478,7 +478,7 @@ export class BattleRuntime {
     return Object.freeze(output);
   }
 
-  scheduleMeleeAttack({ playerId, btu = this.btu + 1 } = {}) {
+  scheduleMeleeAttack({ playerId, btu = null } = {}) {
     this._assertPlanningPhase();
     const player = this.sim.getShip(playerId);
     const actionState = this._roundActionState.get(playerId);
@@ -487,32 +487,34 @@ export class BattleRuntime {
       error.code = 'MELEE_MODE_UNAVAILABLE';
       throw error;
     }
-    if (!Number.isInteger(btu) || btu <= this.btu) {
-      const error = new Error('近战结算时间必须晚于当前 BTU。');
-      error.code = 'INVALID_SCHEDULE_TIME';
+    if (actionState?.hasActed) {
+      const error = new Error('本回合已经执行行动。');
+      error.code = 'ROUND_ACTION_SPENT';
       throw error;
     }
+    const origin = this._plannedPosition(playerId);
     const target = this.sim.ships.find((ship) => ship.team !== player.team
       && ship.status === 'operational'
       && Math.max(
-        Math.abs(player.position.x - ship.position.x),
-        Math.abs(player.position.y - ship.position.y),
+        Math.abs(origin.x - ship.position.x),
+        Math.abs(origin.y - ship.position.y),
       ) <= 1);
     if (!target) {
       const error = new Error('没有相邻的可攻击敌方单位。');
       error.code = 'MELEE_NO_TARGET';
       throw error;
     }
+    const scheduledBTU = this._resolvePostMovementBTU(playerId, btu, '近战');
     const damage = Math.max(1, Math.round(30 * (player.stability === 2 ? 0.7 : 1)));
     this.sim.scheduleLegacyMelee({
       shipId: playerId,
       targetId: target.id,
       damage,
       stabilityLoss: 1,
-      btu,
+      btu: scheduledBTU,
     });
     if (actionState) actionState.hasActed = true;
-    return Object.freeze({ shipId: playerId, targetId: target.id, damage, btu });
+    return Object.freeze({ shipId: playerId, targetId: target.id, damage, btu: scheduledBTU });
   }
 
   transformShip({ shipId, mode } = {}) {
@@ -558,7 +560,7 @@ export class BattleRuntime {
     return Object.freeze({ shipId, stability: ship.stability, guarding: true });
   }
 
-  schedulePlayerSkill({ playerId, skillId, targetCell = null, btu = this.btu + 1 } = {}) {
+  schedulePlayerSkill({ playerId, skillId, targetCell = null, btu = null } = {}) {
     this._assertPlanningPhase();
     const player = this.sim.getShip(playerId);
     const actionState = this._roundActionState.get(playerId);
@@ -572,15 +574,11 @@ export class BattleRuntime {
       error.code = 'ACTOR_UNAVAILABLE';
       throw error;
     }
+    const scheduledBTU = this._resolvePostMovementBTU(playerId, btu, '技能');
     const plan = this.previewPlayerSkill({ playerId, skillId, targetCell });
     if (!plan) {
       const error = new Error(`技能不可用或目标无效：${skillId}`);
       error.code = 'SKILL_UNAVAILABLE';
-      throw error;
-    }
-    if (!Number.isInteger(btu) || btu <= this.btu) {
-      const error = new Error('技能结算时间必须晚于当前 BTU。');
-      error.code = 'INVALID_SCHEDULE_TIME';
       throw error;
     }
     if (plan.dashLanding && [...this._movementPlans.values()].some((entry) => entry.shipId === playerId)) {
@@ -588,7 +586,7 @@ export class BattleRuntime {
       error.code = 'MOVEMENT_ALREADY_SCHEDULED';
       throw error;
     }
-    const slotKey = `${playerId}:${btu}`;
+    const slotKey = `${playerId}:${scheduledBTU}`;
     if (this._scheduledPlayerSkillSlots.has(slotKey)) {
       const error = new Error('同一艘飞船在同一 BTU 只能提交一个玩家技能。');
       error.code = 'SKILL_SLOT_RESERVED';
@@ -607,23 +605,52 @@ export class BattleRuntime {
       error.code = 'SKILL_RESOURCE_RESERVED';
       throw error;
     }
-    this.sim.scheduleLegacySkill({ shipId: playerId, plan, btu });
+    this.sim.scheduleLegacySkill({ shipId: playerId, plan, btu: scheduledBTU });
     this._scheduledPlayerSkillSlots.add(slotKey);
     this._scheduledPlayerSkillCosts.set(resourceKey, reserved + plan.cost);
     if (actionState) actionState.hasActed = true;
     if (plan.dashLanding && actionState) actionState.hasMoved = true;
-    return Object.freeze({ playerId, skillId, scheduledBTU: btu, targetCount: plan.targetEffects.length });
+    return Object.freeze({ playerId, skillId, scheduledBTU, targetCount: plan.targetEffects.length });
   }
 
   previewPlayerSkill({ playerId, skillId, targetCell = null } = {}) {
     const player = this.sim.getShip(playerId);
+    const origin = this._plannedPosition(playerId);
+    const planningPlayer = origin.x === player.position.x && origin.y === player.position.y
+      ? player
+      : { ...player, position: origin };
     const enemies = this.sim.ships.filter((ship) => ship.team !== player.team
       && Math.max(
-        Math.abs(player.position.x - ship.position.x),
-        Math.abs(player.position.y - ship.position.y),
-      ) <= (player.vision ?? 0)
-      && this.grid.hasLineOfSight(player.position, ship.position));
-    return planLegacyPlayerSkill({ player, skillId, targetCell, enemies, grid: this.grid });
+        Math.abs(origin.x - ship.position.x),
+        Math.abs(origin.y - ship.position.y),
+      ) <= (planningPlayer.vision ?? 0)
+      && this.grid.hasLineOfSight(origin, ship.position));
+    return planLegacyPlayerSkill({
+      player: planningPlayer, skillId, targetCell, enemies, grid: this.grid,
+    });
+  }
+
+  _plannedPosition(shipId) {
+    const movement = [...this._movementPlans.values()].find((entry) => entry.shipId === shipId);
+    return movement?.plan.route.waypoints.at(-1) ?? this.sim.getShip(shipId).position;
+  }
+
+  _resolvePostMovementBTU(shipId, requestedBTU, actionName) {
+    const movement = [...this._movementPlans.values()].find((entry) => entry.shipId === shipId);
+    const finalSegmentBTU = movement?.plan.segments.at(-1)?.endBTU ?? null;
+    const earliestBTU = Math.max(this.btu + 1, finalSegmentBTU ?? this.btu + 1);
+    const scheduledBTU = requestedBTU ?? earliestBTU;
+    if (!Number.isInteger(scheduledBTU) || scheduledBTU <= this.btu) {
+      const error = new Error(`${actionName}结算时间必须晚于当前 BTU。`);
+      error.code = 'INVALID_SCHEDULE_TIME';
+      throw error;
+    }
+    if (scheduledBTU < earliestBTU) {
+      const error = new Error(`${actionName}必须等待本回合移动计划完成后才能结算。`);
+      error.code = 'ACTION_BEFORE_MOVEMENT';
+      throw error;
+    }
+    return scheduledBTU;
   }
 
   hasPendingPlayerSkills() {
