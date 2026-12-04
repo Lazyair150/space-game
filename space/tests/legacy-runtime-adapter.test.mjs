@@ -231,7 +231,7 @@ test('locked enemy Telegraph hits the original tile when the player does not mov
   const incoming = playerRead.combatLog.find((event) => event.kind === 'damage.received');
   assert.equal(incoming.targetId, 'player');
   assert.equal(incoming.damage, 10);
-  assert.equal(JSON.stringify(incoming).includes('enemy'), false);
+  assert.deepEqual(incoming.visibleSources, [{ id: 'enemy', position: { x: 4, y: 0 } }]);
   const hit = view.events.find((event) => event.kind === 'enemy.telegraph.hit');
   assert.equal(hit.resourceAfter, enemyChargeBefore - 1);
   assert.equal(view.battle.ships.find((ship) => ship.id === 'enemy').resources.charge, enemyChargeBefore - 1);
