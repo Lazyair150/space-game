@@ -368,7 +368,7 @@ npm run start:debug
 ### Implemented (tests added; execution not yet verified)
 
 - At the moment `enemy.telegraph.locked` is emitted, Runtime snapshots which opposing team(s) currently see the enemy's actual position using the same observer radius and line-of-sight rules as team Intel, evaluated directly at the event point.
-- The raw internal event retains `visibleToTeams`, the enemy team/position, and a copy of the locked Telegraph facts. This is historical evidence; later Intel refreshes do not rewrite it.
+- The raw internal event retains `visibleToTeams`, the enemy team/planned origin, and a copy of the locked Telegraph facts. This is historical evidence; later Intel refreshes do not rewrite it.
 - `BattleApplication.readForTeam(team)` now projects `enemy.telegraph.spotted` only when that team appears in the event-time visibility snapshot. The public projection uses an explicit field allowlist and does not expose the visibility metadata.
 - The formal combat log renders a spotted Telegraph as an enemy preparing an attack.
 - Regression coverage checks visible-at-lock disclosure, hidden-at-lock suppression, and that revealing the enemy later does not retroactively add the historical Telegraph to the player's log.
@@ -376,7 +376,7 @@ npm run start:debug
 ### Boundaries
 
 - This slice covers enemy Telegraph lock events only. It does not yet make `enemy.plan`, enemy movement, enemy launches, or other hostile actions narratable.
-- Visibility is evaluated at the Telegraph lock event, not inferred from current Intel at read time.
+- Visibility is evaluated at the Telegraph lock event and planned attack origin, not inferred from current Intel at read time.
 - The event stores no generic full Intel snapshot; it stores the minimum team visibility decision and a bounded set of Telegraph facts.
 - Test code has been updated but no local test command or browser GUI run has been executed in this work session. Status remains IMPLEMENTED, not UNIT_VERIFIED or GUI_VERIFIED.
 
