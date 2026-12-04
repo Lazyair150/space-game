@@ -144,8 +144,7 @@ function render() {
     previewSkillTiles: previewSkillPlan?.coveredTiles ?? [],
     selectedShipId: playerId,
   });
-  resolveButton.disabled = !(app.hasPendingMovement() || app.hasPendingPlayerSkills() || app.hasPendingMelee()
-    || app.hasLockedEnemyTelegraphs());
+  resolveButton.disabled = !app.hasPendingRoundResolution();
   const actionState = player?.actionState ?? {};
   transformModeButton.disabled = Boolean(actionState.hasModeSwitched || actionState.hasActed);
   meleeAttackButton.disabled = player?.mode !== 'mecha' || Boolean(actionState.hasActed);
@@ -269,8 +268,9 @@ enemyTurnButton.addEventListener('click', () => {
   const result = dispatch({ type: 'PlanEnemyMoves', playerId, segmentBTU: 1 });
   if (result.status === 'accepted') {
     dispatch({ type: 'LockEnemyTelegraphs', playerId });
+    dispatch({ type: 'CommitRound' });
     const visibleTelegraphs = app.readForTeam('A').battle.ships.filter((ship) => ship.tacticalState?.telegraph).length;
-    status(`双方行动已锁定；当前可见 Telegraph ${visibleTelegraphs} 个，其他敌方行动将在统一结算中处理。`);
+    status(`第 ${(app.readForTeam('A').battle.roundIndex ?? 0) + 1} 回合计划已锁定；当前可见 Telegraph ${visibleTelegraphs} 个，其他敌方行动将在统一结算中处理。`);
   }
   render();
 });
@@ -279,7 +279,7 @@ resolveButton.addEventListener('click', () => {
   const result = dispatch({ type: 'ResolveEnemyTelegraphs' });
   if (result.status === 'accepted') {
     let steps = 0;
-    while ((app.hasPendingMovement() || app.hasPendingPlayerSkills() || app.hasPendingMelee() || app.hasPendingTelegraphs()) && steps < 200) {
+    while (app.hasPendingRoundResolution() && steps < 200) {
       const advanced = dispatch({ type: 'AdvanceBattle' });
       if (advanced.status !== 'accepted') break;
       steps += 1;
