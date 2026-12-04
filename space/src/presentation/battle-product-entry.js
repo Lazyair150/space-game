@@ -1,0 +1,331 @@
+import { state } from '../state.js';
+import { resetGame } from '../battle.js';
+import { createLegacyScenarioDto } from '../battle/legacy-scenario.js';
+import { createLegacyBattleApplication } from '../battle-application.js';
+import { PLAYER_SKILLS, DEFAULT_LOADOUT, normalizeLoadout, costLabel } from '../skills.js';
+import { CODEX, CODEX_CATEGORIES, MISSION } from '../codex.js';
+import { renderBattleCanvas } from './battle-canvas.js';
+
+const RUNTIME_CONFIG = Object.freeze({ roundLength: 20, pulseTimes: [5, 10, 15], kMax: 2 });
+const TILE_SIZE = 32;
+const $ = (selector) => document.querySelector(selector);
+const canvas = $('#game');
+const context = canvas.getContext('2d');
+const nodes = {
+  turn: $('#turn-num'), phase: $('#phase-text'), objective: $('#objective-text'),
+  playerName: $('#player-name'), playerMode: $('#player-mode'), playerHp: $('#player-hp-text'),
+  playerHpFill: $('#player-hp-fill'), charge: $('#player-charge-pips'), heat: $('#player-heat-pips'),
+  stability: $('#player-stab'), terrain: $('#player-terrain'), enemies: $('#enemy-list'),
+  log: $('#log'), logCount: $('#log-count'), skillbar: $('#skillbar'), hint: $('#hint'),
+  end: $('#end-turn-btn'), melee: $('#melee-btn'), mode: $('#mode-btn'), guard: $('#guard-btn'),
+  restart: $('#restart-btn'), rebuild: $('#rebuild-btn'), codex: $('#codex-btn'),
+  codexModal: $('#codex-modal'), codexList: $('#codex-list'), codexClose: $('#codex-close'),
+  victory: $('#victory-modal'), victoryTitle: $('#victory-title'), victoryDesc: $('#victory-desc'),
+  victoryStats: $('#victory-stats'), victoryRestart: $('#victory-restart'),
+  loadout: $('#loadout-modal'), loadoutGrid: $('#loadout-grid'), loadoutCount: $('#loadout-count'),
+  loadoutConfirm: $('#loadout-confirm'),
+};
+let app = null;
+let scenario = null;
+let playerId = 'player';
+let previewPath = null;
+let previewSkill = null;
+let previewTarget = null;
+let selectedSkillId = null;
+let aiming = false;
+let commandSequence = 0;
+let loadout = [];
+let ended = false;
+
+function status(message) { nodes.hint.textContent = message; }
+function command(type, payload = {}) {
+  const result = app.dispatch({ type, ...payload, commandId: `product-${++commandSequence}` });
+  if (result.status === 'rejected') status(`行动未能提交：${result.code} · ${result.message}`);
+  return result;
+}
+function currentView() { return app.readForTeam('A'); }
+function playerFrom(battle) { return battle.ships.find((ship) => ship.id === playerId); }
+
+function startSession() {
+  app?.close();
+  ended = false;
+  previewPath = null;
+  previewSkill = null;
+  previewTarget = null;
+  selectedSkillId = null;
+  aiming = false;
+  const seed = Math.floor(Math.random() * 100000);
+  state.playerSkillIds = normalizeLoadout(loadout.length ? loadout : DEFAULT_LOADOUT);
+  resetGame(seed);
+  scenario = createLegacyScenarioDto(state, { seed, scenarioId: `space-${seed}` });
+  playerId = scenario.units.find((unit) => unit.faction === 'player')?.id ?? 'player';
+  app = createLegacyBattleApplication(scenario, RUNTIME_CONFIG);
+  const board = currentView().battle.board;
+  canvas.width = board.width * TILE_SIZE;
+  canvas.height = board.height * TILE_SIZE;
+  render();
+  status('战斗系统已接管：点击地砖提交移动计划；选择战技后点击目标格预览并释放。');
+}
+
+function appendText(parent, className, value) {
+  const node = document.createElement('div');
+  if (className) node.className = className;
+  node.textContent = value;
+  parent.appendChild(node);
+  return node;
+}
+function renderPips(parent, value, kind, maximum = 5) {
+  parent.replaceChildren();
+  for (let index = 0; index < maximum; index += 1) {
+    const pip = document.createElement('span');
+    pip.className = `pip ${kind}${index < (value ?? 0) ? ' on' : ''}`;
+    parent.appendChild(pip);
+  }
+}
+function renderPlayer(player) {
+  if (!player) return;
+  nodes.playerName.textContent = scenario.units.find((unit) => unit.id === player.id)?.name ?? '曙光号';
+  nodes.playerMode.textContent = player.mode === 'mecha' ? '机甲' : '母舰';
+  nodes.playerHp.textContent = `${Math.max(0, player.hull)} / ${player.maxHull}`;
+  nodes.playerHpFill.style.width = `${Math.max(0, player.hull / player.maxHull * 100)}%`;
+  renderPips(nodes.charge, player.resources?.charge, 'charge');
+  renderPips(nodes.heat, player.resources?.heat, 'heat');
+  nodes.stability.textContent = `维稳 ${'●'.repeat(Math.max(0, player.stability ?? 0))}${'○'.repeat(Math.max(0, (player.maxStability ?? 0) - (player.stability ?? 0)))}`;
+  nodes.terrain.textContent = player.tacticalState?.guarding ? '戒备中' : 'BTU 战术系统';
+}
+function renderEnemies(battle) {
+  nodes.enemies.replaceChildren();
+  const enemies = battle.ships.filter((ship) => ship.team !== 'A');
+  for (const enemy of enemies) {
+    const card = document.createElement('div');
+    card.className = `enemy-card${enemy.status === 'destroyed' ? ' dead' : ''}`;
+    const head = document.createElement('div');
+    head.className = 'enemy-head';
+    head.textContent = enemy.legacyKind ?? enemy.id;
+    const stateText = enemy.status === 'destroyed' ? '已摧毁'
+      : enemy.tacticalState?.stunned ? '停机'
+        : enemy.tacticalState?.telegraph ? '已锁定攻击' : '活动';
+    const statusNode = appendText(card, 'enemy-status', stateText);
+    card.appendChild(head);
+    const barRow = document.createElement('div');
+    barRow.className = 'bar-row';
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    const fill = document.createElement('i');
+    fill.className = 'bar-fill hp';
+    fill.style.width = `${Math.max(0, enemy.hull / enemy.maxHull * 100)}%`;
+    bar.appendChild(fill);
+    barRow.append(bar, Object.assign(document.createElement('span'), { className: 'bar-num', textContent: `${Math.max(0, enemy.hull)} / ${enemy.maxHull}` }));
+    card.appendChild(barRow);
+    nodes.enemies.appendChild(card);
+  }
+  if (!enemies.length) appendText(nodes.enemies, 'enemy-card', '区域内没有可见敌方单位。');
+}
+function renderSkills(player) {
+  nodes.skillbar.replaceChildren();
+  for (const skillId of loadout) {
+    const skill = PLAYER_SKILLS.find((item) => item.id === skillId);
+    if (!skill) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `skill-card${selectedSkillId === skill.id ? ' selected' : ''}`;
+    button.textContent = `${skill.name} · ${costLabel(skill)}`;
+    button.disabled = ended || !player || (skill.element === 'charge'
+      ? (player.resources?.charge ?? 0) < skill.cost
+      : (player.resources?.heat ?? 0) < skill.cost);
+    button.addEventListener('click', () => {
+      if (selectedSkillId === skill.id && previewSkill) {
+        const result = command('ReleasePlayerSkill', {
+          playerId, skillId: skill.id, targetCell: previewTarget,
+          btu: currentView().battle.btu + 1,
+        });
+        if (result.status === 'accepted') status(`${skill.name} 已加入本轮计划；结束计划后统一结算。`);
+        previewSkill = null;
+        previewTarget = null;
+      } else {
+        selectedSkillId = skill.id;
+        aiming = true;
+        previewSkill = null;
+        previewTarget = null;
+        previewPath = null;
+        status(`选择了 ${skill.name}：点击地图目标格预览，再次点击技能卡提交。`);
+      }
+      render();
+    });
+    nodes.skillbar.appendChild(button);
+  }
+}
+function renderCodex() {
+  nodes.codexList.replaceChildren();
+  for (const category of CODEX_CATEGORIES) {
+    appendText(nodes.codexList, 'codex-group', category);
+    for (const entry of CODEX.filter((item) => item.category === category)) {
+      const article = document.createElement('article');
+      article.className = 'codex-entry';
+      appendText(article, 'codex-name', entry.name);
+      appendText(article, 'codex-tag', entry.tagline);
+      appendText(article, 'codex-body', entry.body);
+      nodes.codexList.appendChild(article);
+    }
+  }
+}
+function renderLog(battle) {
+  const events = app.read().events ?? [];
+  nodes.log.replaceChildren();
+  for (const event of events.slice(-30)) {
+    const line = document.createElement('div');
+    line.className = 'log-entry';
+    line.textContent = event.message ?? event.type ?? '战斗事件';
+    nodes.log.appendChild(line);
+  }
+  nodes.logCount.textContent = String(events.length);
+}
+function render() {
+  if (!app) return;
+  const view = currentView();
+  const battle = view.battle;
+  const player = playerFrom(battle);
+  nodes.turn.textContent = String((battle.roundIndex ?? 0) + 1);
+  nodes.phase.textContent = battle.result?.over ? '战斗结束' : `BTU ${battle.btu} · ${view.revision}`;
+  const objective = battle.objectives?.[0];
+  nodes.objective.textContent = objective
+    ? `${objective.title} · ${objective.progress}/${objective.requiredCount}`
+    : MISSION.title;
+  renderPlayer(player);
+  renderEnemies(battle);
+  renderSkills(player);
+  renderLog(battle);
+  renderBattleCanvas(context, view, {
+    tileSize: TILE_SIZE, previewPath: previewPath ?? [],
+    previewSkillTiles: previewSkill?.coveredTiles ?? [], selectedShipId: playerId,
+  });
+  const action = player?.actionState ?? {};
+  nodes.mode.disabled = ended || Boolean(action.hasModeSwitched || action.hasActed);
+  nodes.melee.disabled = ended || player?.mode !== 'mecha' || Boolean(action.hasActed);
+  nodes.guard.disabled = ended || Boolean(action.hasActed);
+  nodes.end.disabled = ended || app.hasPendingRoundResolution();
+  if (battle.result?.over && !ended) showResult(battle.result);
+}
+function showResult(result) {
+  ended = true;
+  nodes.victoryTitle.textContent = result.winner === 'A' ? '区域肃清' : '曙光号失联';
+  nodes.victoryDesc.textContent = result.winner === 'A'
+    ? '敌方威胁已清除，曙光号继续深入。'
+    : '战斗失败。可以重新构筑后再次进入任务。';
+  nodes.victoryStats.textContent = `最终 BTU：${currentView().battle.btu} · Revision：${currentView().revision}`;
+  nodes.victory.classList.remove('hidden');
+}
+function commitAndResolve() {
+  if (ended) return;
+  const plan = command('PlanEnemyMoves', { playerId, segmentBTU: 1 });
+  if (plan.status !== 'accepted') return;
+  command('LockEnemyTelegraphs', { playerId });
+  command('CommitRound');
+  command('ResolveEnemyTelegraphs');
+  let steps = 0;
+  while (app.hasPendingRoundResolution() && steps < 500) {
+    const result = command('AdvanceBattle');
+    if (result.status !== 'accepted') break;
+    steps += 1;
+  }
+  if (steps >= 500) status('本轮事件数量超过保护上限；检查待处理事件屏障。');
+  else if (app.hasPendingRoundResolution()) status('结算暂停：仍有待确认事件或 V3 屏障。');
+  else status('本轮计划已按 BTU 因果顺序结算。');
+  previewPath = null;
+  previewSkill = null;
+  previewTarget = null;
+  render();
+}
+
+canvas.addEventListener('click', (event) => {
+  if (!app || ended) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.floor((event.clientX - rect.left) / rect.width * canvas.width / TILE_SIZE);
+  const y = Math.floor((event.clientY - rect.top) / rect.height * canvas.height / TILE_SIZE);
+  if (aiming && selectedSkillId) {
+    previewTarget = { x, y };
+    const result = app.previewPlayerSkill({ playerId, skillId: selectedSkillId, targetCell: previewTarget });
+    previewSkill = result.status === 'available' ? result.plan : null;
+    previewPath = null;
+    status(previewSkill
+      ? `技能预览：覆盖 ${previewSkill.coveredTiles.length} 格，影响 ${previewSkill.targetEffects.length} 个目标；再次点击技能卡释放。`
+      : '该技能在此位置不可用：检查射程、目标和资源。');
+  } else {
+    const player = playerFrom(currentView().battle);
+    const result = app.previewMove({
+      shipId: playerId, destination: { x, y },
+      maxSteps: player?.movementAllowance ?? player?.movement ?? 4,
+    });
+    if (result.status !== 'available' || result.path.length < 2) {
+      previewPath = null;
+      status('目标格不可达，或没有形成有效移动。');
+    } else {
+      previewPath = result.path;
+      const submitted = command('MoveShip', { shipId: playerId, waypoints: result.path, segmentBTU: 1 });
+      if (submitted.status === 'accepted') status(`移动计划已提交：${result.path.length - 1} 格；结束计划后统一执行。`);
+    }
+  }
+  render();
+});
+nodes.end.addEventListener('click', commitAndResolve);
+nodes.mode.addEventListener('click', () => {
+  const player = playerFrom(currentView().battle);
+  command('TransformShip', { shipId: playerId, mode: player?.mode === 'mecha' ? 'ship' : 'mecha' });
+  render();
+});
+nodes.melee.addEventListener('click', () => { command('MeleeAttack', { playerId }); render(); });
+nodes.guard.addEventListener('click', () => { command('GuardShip', { shipId: playerId }); render(); });
+nodes.restart.addEventListener('click', startSession);
+nodes.victoryRestart.addEventListener('click', () => {
+  nodes.victory.classList.add('hidden');
+  startSession();
+});
+nodes.rebuild.addEventListener('click', () => {
+  nodes.loadout.classList.remove('hidden');
+  renderLoadout();
+});
+nodes.loadoutConfirm.addEventListener('click', () => {
+  if (loadout.length !== 4) return;
+  nodes.loadout.classList.add('hidden');
+  startSession();
+});
+nodes.codex.addEventListener('click', () => {
+  renderCodex();
+  nodes.codexModal.classList.remove('hidden');
+});
+nodes.codexClose.addEventListener('click', () => nodes.codexModal.classList.add('hidden'));
+function renderLoadout() {
+  nodes.loadoutGrid.replaceChildren();
+  for (const skill of PLAYER_SKILLS) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `loadout-card${loadout.includes(skill.id) ? ' picked' : ''}`;
+    card.textContent = `${skill.name} · ${costLabel(skill)} · ${skill.desc}`;
+    card.addEventListener('click', () => {
+      loadout = loadout.includes(skill.id)
+        ? loadout.filter((id) => id !== skill.id)
+        : loadout.length < 4 ? [...loadout, skill.id] : loadout;
+      nodes.loadoutCount.textContent = `${loadout.length} / 4`;
+      renderLoadout();
+    });
+    nodes.loadoutGrid.appendChild(card);
+  }
+  nodes.loadoutCount.textContent = `${loadout.length} / 4`;
+}
+window.addEventListener('keydown', (event) => {
+  if (event.repeat || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+  if (event.code === 'Space') { event.preventDefault(); commitAndResolve(); }
+  else if (event.key.toLowerCase() === 'f' && !nodes.mode.disabled) nodes.mode.click();
+  else if (event.key.toLowerCase() === 'g' && !nodes.guard.disabled) nodes.guard.click();
+  else if (event.key.toLowerCase() === 'r' && !nodes.melee.disabled) nodes.melee.click();
+  else if (event.key.toLowerCase() === 'c') nodes.codex.click();
+  else if (event.key === 'Escape') {
+    nodes.codexModal.classList.add('hidden');
+    nodes.loadout.classList.add('hidden');
+  }
+});
+window.addEventListener('beforeunload', () => app?.close());
+
+loadout = normalizeLoadout(DEFAULT_LOADOUT);
+renderLoadout();
+startSession();
