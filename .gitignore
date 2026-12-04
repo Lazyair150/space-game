@@ -114,3 +114,6 @@ venv/
 .local/
 .local-data/
 *.local.json
+
+# Browser profiles must never be committed (cookies, history, tokens, caches).
+space/.edge-profile*/
