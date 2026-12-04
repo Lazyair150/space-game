@@ -78,26 +78,26 @@ test('player skill plans and resolves after a multi-segment movement plan', () =
   assert.equal(beforeMovePreview.status, 'unavailable');
 
   assert.equal(app.dispatch({
-    type: 'MoveShip', commandId: 'plan-three-cell-move', shipId: 'player',
+    type: 'MoveShip', commandId: 'plan-four-cell-move', shipId: 'player',
     waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }, { x: 4, y: 0 }],
     segmentBTU: 1,
   }).status, 'accepted');
   const afterMovePreview = app.previewPlayerSkill({
-    playerId: 'player', skillId: 'arc', targetCell: { x: 7, y: 0 },
+    playerId: 'player', skillId: 'arc', targetCell: { x: 9, y: 0 },
   });
   assert.equal(afterMovePreview.status, 'available');
   assert.equal(afterMovePreview.plan.targetEffects.length, 1);
 
   const tooEarly = app.dispatch({
     type: 'ReleasePlayerSkill', commandId: 'skill-before-move-completes',
-    playerId: 'player', skillId: 'arc', targetCell: { x: 7, y: 0 }, btu: 1,
+    playerId: 'player', skillId: 'arc', targetCell: { x: 9, y: 0 }, btu: 1,
   });
   assert.equal(tooEarly.status, 'rejected');
   assert.equal(tooEarly.code, 'ACTION_BEFORE_MOVEMENT');
 
   const scheduled = app.dispatch({
     type: 'ReleasePlayerSkill', commandId: 'skill-after-move',
-    playerId: 'player', skillId: 'arc', targetCell: { x: 7, y: 0 },
+    playerId: 'player', skillId: 'arc', targetCell: { x: 9, y: 0 },
   });
   assert.equal(scheduled.status, 'accepted');
   assert.equal(scheduled.data.scheduledBTU, 4);
