@@ -123,6 +123,44 @@ test('team Read Model exposes a sanitized immutable combat log for friendly acti
 });
 
 
+test('damage impact position is projected only with event-time target visibility', () => {
+  const resolveShot = (vision, battleId) => {
+    const app = createBattleApplication({
+      battleId,
+      ships: [
+        { id: 'A-1', team: 'A', hull: 30, vision, position: { x: 0, y: 0 },
+          weapon: { id: 'weapon-a', damage: 10, shieldDamage: 0, range: 6, projectileBTU: 1 } },
+        { id: 'B-1', team: 'B', hull: 8, vision: 0, position: { x: 3, y: 0 } },
+      ],
+      pulseTimes: [19],
+      kMax: 0,
+    });
+    assert.equal(app.dispatch({
+      type: BATTLE_COMMAND.LAUNCH_WEAPON,
+      commandId: `${battleId}-launch`,
+      attackerId: 'A-1',
+      targetId: 'B-1',
+      btu: 1,
+    }).status, 'accepted');
+    app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: `${battleId}-launch-step` });
+    app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: `${battleId}-impact-step` });
+    const log = app.readForTeam('A').combatLog;
+    const dealt = log.find((entry) => entry.kind === 'damage.dealt');
+    app.close();
+    return { dealt, log };
+  };
+
+  const visible = resolveShot(4, 'impact-visible-target');
+  assert.deepEqual(visible.dealt.position, { x: 3, y: 0 });
+  assert.equal(Object.hasOwn(visible.dealt, 'targetId'), false);
+  assert.equal(JSON.stringify(visible.log).includes('B-1'), false);
+
+  const hidden = resolveShot(0, 'impact-hidden-target');
+  assert.equal(Object.hasOwn(hidden.dealt, 'position'), false);
+  assert.equal(Object.hasOwn(hidden.dealt, 'targetId'), false);
+  assert.equal(JSON.stringify(hidden.log).includes('B-1'), false);
+});
+
 test('team combat log records friendly movement segments without exposing enemy movement', () => {
   const app = createApp();
   assert.equal(app.dispatch({
