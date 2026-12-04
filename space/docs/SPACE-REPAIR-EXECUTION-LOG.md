@@ -263,3 +263,12 @@ npm run start:debug
 - RoundStart 执行 stunned 停机回合，清除 stunned 并锁定该回合行动槽。
 - Enemy 已提交移动仍可锁定 Telegraph；敌方移动与攻击分别占用槽位，避免重复规划。
 - 增加行动力、停机与敌方 Telegraph 测试。
+
+
+## 2026-12-04 — Enemy vision / hidden Telegraph boundary
+
+- 敌方攻击计划使用敌方自身 vision/LOS，不再错误地依赖玩家 vision。
+- Application Lock/Resolve Telegraph 命令不再返回隐藏计划详情；Runtime 提供仅布尔的锁定状态供 UI 决定是否启用统一结算。
+- 玩家 Read Model 只暴露可见敌方及其 Telegraph；状态栏只计可见 Telegraph。
+- Telegraph 锁定敌方计划移动终点；移动未达到该终点时 Impact 取消。
+- 增加隐藏敌方攻击、可见投影、移动后攻击和移动失败取消测试。
