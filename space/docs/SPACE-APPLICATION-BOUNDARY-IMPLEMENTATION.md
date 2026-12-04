@@ -531,3 +531,21 @@ The formal `index.html` now boots `presentation/battle-product-entry.js`. This m
 - Current supported player actions are limited to the commands implemented by the existing Runtime. This adapter does not imply that legacy weapons/projectiles or V3 Ready delivery are complete.
 
 The first formal entry is an incremental migration seam. Keep the original visual shell, but replace each old state writer one capability at a time. Do not mirror old mutable state into the new Runtime.
+
+
+## 21. Team-scoped CombatLog Read Model
+
+- `BattleApplication.readForTeam(team)` now returns both the team-scoped Battle Read Model and a separate immutable `combatLog` projection.
+- The projection is allowlist-based. It includes round lifecycle facts, friendly-origin actions, friendly damage dealt, and sanitized damage received by friendly ships.
+- Incoming damage entries deliberately omit attacker ID, enemy skill ID, hidden target coordinates, and other enemy planning details. Enemy plan/Telegraph internals are never copied into the player CombatLog.
+- The formal product HUD renders only `view.combatLog`; it does not call unscoped `BattleApplication.read()` or inspect Runtime trace.
+- Regression tests cover friendly Guard events, hidden enemy Telegraph redaction, and incoming damage without attacker identity.
+- This is a safe initial CombatLog projection, not complete legacy log parity. Enemy-origin narrative events, visible Telegraph callouts, richer effect text, localization, and event grouping remain to be migrated.
+
+## 22. Planned movement origin and skill Impact validation
+
+- Player movement is planned before a later skill action; preview uses the planned movement endpoint rather than the current pre-movement position.
+- `_resolvePostMovementBTU` schedules the skill no earlier than the final movement segment. An explicitly earlier BTU is rejected with `ACTION_BEFORE_MOVEMENT`.
+- The skill plan locks its expected origin. Blink locks the committed dash landing cell; ordinary skills lock the planned movement endpoint. BattleSim revalidates that locked origin at Impact.
+- Tactical skill target admission uses grid Chebyshev distance against the skill's declared range; the same plan is used for preview and scheduled execution.
+- Regression coverage includes out-of-range preview before movement, a valid target from the planned endpoint, resource settlement at Impact, and Blink Movement-before-Impact ordering.
