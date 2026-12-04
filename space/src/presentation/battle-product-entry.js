@@ -20,6 +20,7 @@ const nodes = {
   stability: $('#player-stab'), terrain: $('#player-terrain'), playerAction: $('#player-action-state'), enemies: $('#enemy-list'),
   log: $('#log'), logCount: $('#log-count'), skillbar: $('#skillbar'), hint: $('#hint'),
   end: $('#end-turn-btn'), melee: $('#melee-btn'), mode: $('#mode-btn'), guard: $('#guard-btn'),
+  pause: $('#pause-btn'), pauseModal: $('#pause-modal'), pauseResume: $('#pause-resume-btn'), pauseReturn: $('#pause-return-btn'),
   restart: $('#restart-btn'), rebuild: $('#rebuild-btn'), codex: $('#codex-btn'),
   codexModal: $('#codex-modal'), codexList: $('#codex-list'), codexClose: $('#codex-close'),
   victory: $('#victory-modal'), victoryTitle: $('#victory-title'), victoryDesc: $('#victory-desc'),
@@ -38,10 +39,19 @@ let aiming = false;
 let commandSequence = 0;
 let loadout = [];
 let ended = false;
+let paused = false;
 const LOADOUT_STORAGE_KEY = 'spacetactics.loadout.v1';
 
 function status(message) { nodes.hint.textContent = message; }
 function command(type, payload = {}) {
+  if (!app) {
+    status('当前没有活动战斗会话。');
+    return { status: 'rejected', code: 'SESSION_NOT_ACTIVE' };
+  }
+  if (paused) {
+    status('战斗已暂停；恢复后才能提交行动。');
+    return { status: 'rejected', code: 'PRESENTATION_PAUSED' };
+  }
   const result = app.dispatch({ type, ...payload, commandId: `product-${++commandSequence}` });
   if (result.status === 'rejected') status(`行动未能提交：${result.code} · ${result.message}`);
   return result;
@@ -51,6 +61,9 @@ function playerFrom(battle) { return battle.ships.find((ship) => ship.id === pla
 
 function startSession() {
   app?.close();
+  paused = false;
+  nodes.pauseModal.classList.add('hidden');
+  nodes.loadout.classList.add('hidden');
   nodes.victory.classList.add('hidden');
   ended = false;
   previewPath = null;
@@ -203,7 +216,7 @@ function renderSkills(player) {
     const enough = skill.element === 'charge'
       ? (player?.resources?.charge ?? 0) >= skill.cost
       : (player?.resources?.heat ?? 0) >= skill.cost;
-    const unavailable = ended || !player || player.mode === 'mecha'
+    const unavailable = paused || ended || !player || player.mode === 'mecha'
       || player.actionState?.hasActed === true || !enough;
     const button = document.createElement('button');
     button.type = 'button';
@@ -345,10 +358,12 @@ function render() {
     previewSkillTiles: previewSkill?.coveredTiles ?? [], selectedShipId: playerId,
   });
   const action = player?.actionState ?? {};
-  nodes.mode.disabled = ended || Boolean(action.hasModeSwitched || action.hasActed);
-  nodes.melee.disabled = ended || player?.mode !== 'mecha' || Boolean(action.hasActed);
-  nodes.guard.disabled = ended || Boolean(action.hasActed);
-  nodes.end.disabled = ended || app.hasPendingRoundResolution();
+  nodes.pause.disabled = ended;
+  nodes.pause.textContent = paused ? '已暂停' : '暂停';
+  nodes.mode.disabled = paused || ended || Boolean(action.hasModeSwitched || action.hasActed);
+  nodes.melee.disabled = paused || ended || player?.mode !== 'mecha' || Boolean(action.hasActed);
+  nodes.guard.disabled = paused || ended || Boolean(action.hasActed);
+  nodes.end.disabled = paused || ended || app.hasPendingRoundResolution();
   if (battle.result?.over && !ended) showResult(battle.result);
 }
 function showResult(result) {
@@ -361,7 +376,7 @@ function showResult(result) {
   nodes.victory.classList.remove('hidden');
 }
 function commitAndResolve() {
-  if (ended) return;
+  if (!app || ended || paused) return;
   const plan = command('PlanEnemyMoves', { playerId, segmentBTU: 1 });
   if (plan.status !== 'accepted') return;
   command('LockEnemyTelegraphs', { playerId });
@@ -385,7 +400,7 @@ function commitAndResolve() {
 canvas.addEventListener('mousemove', (event) => scanTileAt(event.clientX, event.clientY));
 canvas.addEventListener('mouseleave', () => { nodes.tileScan.textContent = '地砖扫描：把鼠标移到地砖上'; });
 canvas.addEventListener('click', (event) => {
-  if (!app || ended) return;
+  if (!app || ended || paused) return;
   const rect = canvas.getBoundingClientRect();
   const x = Math.floor((event.clientX - rect.left) / rect.width * canvas.width / TILE_SIZE);
   const y = Math.floor((event.clientY - rect.top) / rect.height * canvas.height / TILE_SIZE);
@@ -414,6 +429,40 @@ canvas.addEventListener('click', (event) => {
   }
   render();
 });
+function pauseBattle() {
+  if (!app || ended || paused) return;
+  paused = true;
+  render();
+  nodes.pauseModal.classList.remove('hidden');
+  status('战斗已暂停；BTU 与事件队列均未推进。');
+}
+function resumeBattle() {
+  if (!app || !paused) return;
+  paused = false;
+  nodes.pauseModal.classList.add('hidden');
+  render();
+  status('战斗已恢复。');
+}
+function returnToHangar() {
+  app?.close();
+  app = null;
+  paused = false;
+  ended = false;
+  previewPath = null;
+  previewSkill = null;
+  previewTarget = null;
+  selectedSkillId = null;
+  aiming = false;
+  nodes.pauseModal.classList.add('hidden');
+  nodes.victory.classList.add('hidden');
+  nodes.loadout.classList.remove('hidden');
+  renderLoadout();
+  status('已返回装配舱。调整战技后开始新战斗。');
+}
+
+nodes.pause.addEventListener('click', pauseBattle);
+nodes.pauseResume.addEventListener('click', resumeBattle);
+nodes.pauseReturn.addEventListener('click', returnToHangar);
 nodes.end.addEventListener('click', commitAndResolve);
 nodes.mode.addEventListener('click', () => {
   const player = playerFrom(currentView().battle);
@@ -471,6 +520,10 @@ function loadSavedLoadout() {
 }
 window.addEventListener('keydown', (event) => {
   if (event.repeat || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+  if (paused) {
+    if (event.key === 'Escape') resumeBattle();
+    return;
+  }
   if (event.code === 'Space') { event.preventDefault(); commitAndResolve(); }
   else if (event.key.toLowerCase() === 'f' && !nodes.mode.disabled) nodes.mode.click();
   else if (event.key.toLowerCase() === 'g' && !nodes.guard.disabled) nodes.guard.click();
