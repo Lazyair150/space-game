@@ -15,6 +15,8 @@ const context = canvas.getContext('2d');
 const statusNode = document.querySelector('#status');
 const revisionNode = document.querySelector('#revision');
 const objectivesNode = document.querySelector('#objectives');
+const playerHudNode = document.querySelector('#player-hud');
+const enemyHudNode = document.querySelector('#enemy-hud');
 const commitMoveButton = document.querySelector('#commit-move');
 const transformModeButton = document.querySelector('#transform-mode');
 const meleeAttackButton = document.querySelector('#melee-attack');
@@ -58,6 +60,74 @@ function createSession() {
   status(`场景 ${scenario.scenarioId} 已装载。点击地图格预览移动路线。`);
 }
 
+function appendHudLine(card, label, value) {
+  const line = document.createElement('div');
+  line.textContent = `${label}：${value}`;
+  card.appendChild(line);
+}
+
+function renderPlayerHud(player) {
+  playerHudNode.replaceChildren();
+  if (!player) return;
+  const card = document.createElement('div');
+  card.className = 'hud-card';
+  card.textContent = player.mode === 'mecha' ? '机甲形态' : '舰船形态';
+  appendHudLine(card, '船体', `${player.hull}/${player.maxHull}`);
+  appendHudLine(card, '护盾', `${player.shield}/${player.maxShield}`);
+  appendHudLine(card, '维稳', `${player.stability}/${player.maxStability}`);
+  appendHudLine(card, '电荷 / 热量', `${player.resources?.charge ?? 0} / ${player.resources?.heat ?? 0}`);
+  appendHudLine(card, '行动力', player.movementAllowance ?? player.movement ?? '—');
+  const action = player.actionState ?? {};
+  appendHudLine(card, '本回合', [
+    action.hasMoved ? '已移动' : '可移动',
+    action.hasActed ? '已行动' : '可行动',
+    action.hasModeSwitched ? '已切换形态' : '可切换形态',
+    player.tacticalState?.stunned ? '停机' : '',
+  ].filter(Boolean).join(' · '));
+  playerHudNode.appendChild(card);
+}
+
+function renderEnemyHud(battle) {
+  enemyHudNode.replaceChildren();
+  const visibleEnemies = battle.ships.filter((ship) => ship.team !== 'A');
+  for (const enemy of visibleEnemies) {
+    const card = document.createElement('div');
+    card.className = 'hud-card';
+    const title = document.createElement('strong');
+    title.textContent = enemy.legacyKind ?? enemy.id;
+    card.appendChild(title);
+    appendHudLine(card, '状态', enemy.status === 'destroyed' ? '已摧毁'
+      : enemy.tacticalState?.stunned ? '停机'
+        : enemy.tacticalState?.telegraph ? `即将攻击 · ${enemy.tacticalState.telegraph.skillName}`
+          : enemy.tacticalState?.alerted ? '已警觉' : '待机');
+    appendHudLine(card, '船体', `${enemy.hull}/${enemy.maxHull}`);
+    appendHudLine(card, '维稳', `${enemy.stability ?? '未知'}/${enemy.maxStability ?? '未知'}`);
+    appendHudLine(card, '电荷 / 热量', enemy.resources
+      ? `${enemy.resources.charge ?? 0} / ${enemy.resources.heat ?? 0}` : '未知');
+    enemyHudNode.appendChild(card);
+  }
+  for (const ghost of battle.intel?.ghosts ?? []) {
+    const card = document.createElement('div');
+    card.className = 'hud-card ghost';
+    const title = document.createElement('strong');
+    title.textContent = `${ghost.legacyKind ?? ghost.id} · 信号丢失`;
+    card.appendChild(title);
+    appendHudLine(card, '最后位置', `(${ghost.position.x}, ${ghost.position.y})`);
+    appendHudLine(card, '残影', `${ghost.ghostTurns} 回合`);
+    appendHudLine(card, '最后船体', ghost.hull == null ? '未知' : `${ghost.hull}/${ghost.maxHull}`);
+    appendHudLine(card, '最后维稳', ghost.stability == null ? '未知' : `${ghost.stability}/${ghost.maxStability}`);
+    appendHudLine(card, '最后电荷 / 热量', ghost.resources
+      ? `${ghost.resources.charge ?? 0} / ${ghost.resources.heat ?? 0}` : '未知');
+    enemyHudNode.appendChild(card);
+  }
+  if (visibleEnemies.length === 0 && (battle.intel?.ghosts?.length ?? 0) === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'hud-card';
+    empty.textContent = '当前没有可见敌方单位或有效残影。';
+    enemyHudNode.appendChild(empty);
+  }
+}
+
 function render() {
   if (!app) return;
   const view = app.readForTeam('A');
@@ -65,6 +135,9 @@ function render() {
   objectivesNode.textContent = (view.battle.objectives ?? []).map((objective) =>
     `${objective.title}: ${objective.progress}/${objective.requiredCount} · ${objective.state === 'completed' ? '完成' : '进行中'}`,
   ).join('；');
+  const player = view.battle.ships.find((ship) => ship.id === playerId);
+  renderPlayerHud(player);
+  renderEnemyHud(view.battle);
   renderBattleCanvas(context, view, {
     tileSize: 32,
     previewPath: previewPath ?? [],
@@ -73,7 +146,6 @@ function render() {
   });
   resolveButton.disabled = !(app.hasPendingMovement() || app.hasPendingPlayerSkills() || app.hasPendingMelee()
     || app.hasLockedEnemyTelegraphs());
-  const player = view.battle.ships.find((ship) => ship.id === playerId);
   const actionState = player?.actionState ?? {};
   transformModeButton.disabled = Boolean(actionState.hasModeSwitched || actionState.hasActed);
   meleeAttackButton.disabled = player?.mode !== 'mecha' || Boolean(actionState.hasActed);
