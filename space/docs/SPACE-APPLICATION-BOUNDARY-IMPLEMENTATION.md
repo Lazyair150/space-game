@@ -349,3 +349,13 @@ Telegraph 资源结算边界：锁定与排程阶段不扣技能资源；进入 
 - 测试使用 Canvas Context Stub 验证绘制调用和缺少 Read Model 时的输入拒绝。
 
 边界：此 Canvas Presenter 尚未连接正式 `index.html`，没有鼠标/键盘输入控制器，也未实现 HUD、技能按钮、回合控制、迷雾/Intel Projection 和动画。
+
+
+### Application Prototype 独立浏览器入口
+
+- 新增 `battle-app.html` 与 `src/presentation/battle-app-entry.js`，从原版 `resetGame(seed)` 生成真实 Legacy Scenario DTO，再创建 BattleApplication Session。
+- Canvas 仅消费 Read Model；鼠标点击调用只读 `previewMove`，提交按钮发 `MoveShip`；敌方按钮发 `PlanEnemyMoves`、推进 Timeline 并锁定 Telegraph；结算按钮消费 Telegraph 并推进 Impact。
+- `run.bat --app` / `npm run start:app` 打开该验证入口，不更改默认 `index.html`。
+- 新增 `battle-app-smoke.mjs`，由真实 Edge/Chrome Headless 验证静态服务器、页面初始化与 Canvas 尺寸；纳入 `npm run check`。
+
+边界：这是迁移验证页面，不是完整游戏入口。当前缺少玩家技能执行、移动/行动回合限制、完整 BTU/K 结算、Intel 迷雾、任务/胜负 HUD 和 V3 World 集成；正式入口切换仍被禁止。
