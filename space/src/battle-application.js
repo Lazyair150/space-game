@@ -5,6 +5,7 @@ const COMMAND = Object.freeze({
   MOVE_SHIP: 'MoveShip',
   CANCEL_MOVE: 'CancelMove',
   PLAN_ENEMY_MOVES: 'PlanEnemyMoves',
+  LOCK_ENEMY_TELEGRAPHS: 'LockEnemyTelegraphs',
   LAUNCH_WEAPON: 'LaunchWeapon',
   ADVANCE: 'AdvanceBattle',
 });
@@ -88,6 +89,11 @@ export class BattleApplication {
             segmentBTU: command.segmentBTU,
           });
           result = accepted({ plan });
+          break;
+        }
+        case COMMAND.LOCK_ENEMY_TELEGRAPHS: {
+          const telegraphs = this.#runtime.lockEnemyTelegraphs({ playerId: command.playerId });
+          result = accepted({ telegraphs });
           break;
         }
         case COMMAND.PLAN_ENEMY_MOVES: {
