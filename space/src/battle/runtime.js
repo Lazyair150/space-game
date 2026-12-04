@@ -502,23 +502,22 @@ export class BattleRuntime {
     const candidates = batch.events
       .map((event) => ({ event, entry: this._movementPlans.get(event.payload.planId) }))
       .filter((item) => item.entry);
-    // All moves in one BTU/phase observe the same occupancy snapshot.
-    // A contested destination blocks every contender; no iteration-order winner.
+    const dashCandidates = batch.events
+      .filter((event) => event.type === 'legacy.player-skill.dash')
+      .map((event) => ({ event, ship: this.sim.getShip(event.payload.shipId) }));
+
+    // Movement plans and Blink share one same-BTU occupancy snapshot.
     const occupancy = new Map();
     for (const ship of this.sim.ships) {
-      const key = `${ship.position.x},${ship.position.y}`;
-      occupancy.set(key, ship.id);
+      occupancy.set(`${ship.position.x},${ship.position.y}`, ship.id);
     }
     const destinations = new Map();
-    for (const item of candidates) {
-      const key = `${item.event.payload.to.x},${item.event.payload.to.y}`;
-      const ids = destinations.get(key) ?? [];
-      ids.push(item);
-      destinations.set(key, ids);
-    }
-    const contested = new Set(
-      [...destinations.entries()].filter(([, items]) => items.length > 1).map(([key]) => key),
-    );
+    const addDestination = (key) => destinations.set(key, (destinations.get(key) ?? 0) + 1);
+    for (const item of candidates) addDestination(`${item.event.payload.to.x},${item.event.payload.to.y}`);
+    for (const item of dashCandidates) addDestination(`${item.event.payload.landing.x},${item.event.payload.landing.y}`);
+    const contested = new Set([...destinations.entries()]
+      .filter(([, count]) => count > 1).map(([key]) => key));
+
     for (const { event, entry } of candidates) {
       const ship = this.sim.getShip(entry.shipId);
       const targetKey = `${event.payload.to.x},${event.payload.to.y}`;
@@ -537,6 +536,21 @@ export class BattleRuntime {
       } catch (error) {
         this.sim._log('movement.error', { planId: event.payload.planId, message: error.message });
       }
+    }
+
+    for (const { event, ship } of dashCandidates) {
+      const landing = event.payload.landing;
+      const key = `${landing.x},${landing.y}`;
+      const occupant = occupancy.get(key);
+      if (ship.status !== 'operational' || !this.grid.isInside(landing)
+        || this.grid.isBlocked(landing) || (occupant !== undefined && occupant !== ship.id)
+        || contested.has(key)) {
+        this.sim._log('ship.dash.blocked', { shipId: ship.id, landing, skillId: event.payload.skillId });
+        continue;
+      }
+      const from = { ...ship.position };
+      ship.position = { ...landing };
+      this.sim._log('ship.dashed', { shipId: ship.id, from, to: { ...landing }, skillId: event.payload.skillId });
     }
   }
 
