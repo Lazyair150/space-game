@@ -281,8 +281,12 @@ test('player skill resolves locked coverage after same-BTU enemy movement', () =
   });
   runtime.step();
   assert.deepEqual(runtime.sim.getShip('enemy').position, { x: 2, y: 1 });
-  runtime.step(); // same-BTU Pulse phase precedes Impact
-  runtime.step();
+  let resolutionSteps = 0;
+  while (runtime.hasPendingPlayerSkills() && resolutionSteps < 20) {
+    runtime.step();
+    resolutionSteps += 1;
+  }
+  assert.equal(runtime.hasPendingPlayerSkills(), false);
   assert.equal(runtime.sim.getShip('enemy').hull, 50);
   assert.equal(runtime.sim.getShip('player').resources.charge, 1);
   assert.equal(runtime.trace.some((event) => event.kind === 'legacy.player-skill.released' && event.missedTargets.includes('enemy')), true);
