@@ -300,6 +300,7 @@ function combatLogText(event) {
     case 'damage.dealt': return `造成 ${event.damage ?? 0} 点伤害`;
     case 'ship.transformed': return `形态切换为${event.mode === 'mecha' ? '机甲' : '母舰'}`;
     case 'ship.guarding': return '进入戒备状态';
+    case 'ship.moved': return `移动至 (${event.to?.x ?? '?'}, ${event.to?.y ?? '?'})`;
     case 'skill.released': return `释放技能：${skillName}`;
     case 'skill.cancelled': return `技能未能释放：${skillName}`;
     case 'weapon.launched': return '武器已发射';
