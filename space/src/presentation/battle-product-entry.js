@@ -6,6 +6,7 @@ import { PLAYER_SKILLS, DEFAULT_LOADOUT, normalizeLoadout, costLabel } from '../
 import { CODEX, CODEX_CATEGORIES, MISSION } from '../codex.js';
 import { renderBattleCanvas } from './battle-canvas.js';
 import { TERRAIN_META, getResourceRegen } from '../terrain.js';
+import { hasTerrainLineOfSight } from '../battle/terrain-domain.js';
 
 const RUNTIME_CONFIG = Object.freeze({ roundLength: 20, pulseTimes: [5, 10, 15], kMax: 2 });
 const STARTER_WEAPON = Object.freeze({
@@ -73,6 +74,14 @@ function plannedShipPosition(battle, shipId) {
   const movement = battle.movement?.find((entry) => entry.actorId === shipId);
   return movement?.segments?.at(-1)?.to ?? battle.ships.find((ship) => ship.id === shipId)?.position ?? null;
 }
+function weaponHasLineOfSight(battle, from, to) {
+  const { width, height, cells } = battle.board;
+  return hasTerrainLineOfSight({
+    contains: (position) => Number.isInteger(position?.x) && Number.isInteger(position?.y)
+      && position.x >= 0 && position.x < width && position.y >= 0 && position.y < height,
+    blocksLineOfSight: (position) => cells?.[position.y]?.[position.x]?.blocksLineOfSight ?? true,
+  }, from, to);
+}
 function weaponRangeTiles(battle, player) {
   if (!player?.weapon) return [];
   const origin = plannedShipPosition(battle, player.id);
@@ -80,7 +89,9 @@ function weaponRangeTiles(battle, player) {
   const tiles = [];
   for (let y = 0; y < battle.board.height; y += 1) {
     for (let x = 0; x < battle.board.width; x += 1) {
-      if (Math.abs(origin.x - x) + Math.abs(origin.y - y) <= player.weapon.range) tiles.push({ x, y });
+      const target = { x, y };
+      if (Math.abs(origin.x - x) + Math.abs(origin.y - y) <= player.weapon.range
+        && weaponHasLineOfSight(battle, origin, target)) tiles.push(target);
     }
   }
   return tiles;
@@ -507,6 +518,9 @@ canvas.addEventListener('click', (event) => {
       if (!origin || !targetPosition || Math.abs(origin.x - targetPosition.x) + Math.abs(origin.y - targetPosition.y) > range) {
         weaponTargetId = null;
         status(`目标超出主武器射程 ${range}；蓝色区域表示当前计划位置的射程。`);
+      } else if (!weaponHasLineOfSight(battle, origin, targetPosition)) {
+        weaponTargetId = null;
+        status('目标被墙壁或货箱遮挡，当前主武器无法建立射线。');
       } else {
         weaponTargetId = target.id;
         status(`已选定 ${target.legacyKind ?? target.id}；再次点击“确认发射”提交武器行动。`);
