@@ -47,7 +47,7 @@ test('legacy adapter creates Space entities and terrain without inventing weapon
   assert.equal(runtime.grid.terrainAt({ x: 2, y: 0 }).resourceEffects.heat, -1);
 });
 
-test('legacy adapter maps authored weapon definitions without inventing defaults', () => {
+test('legacy adapter preserves authored weapon fields while Runtime applies guidance defaults', () => {
   const dto = scenario({
     playerWeapon: { id: 'starter-railgun', damage: 12, shieldDamage: 8, range: 6, projectileBTU: 2 },
   });
@@ -61,6 +61,7 @@ test('legacy adapter maps authored weapon definitions without inventing defaults
   const runtime = new BattleRuntime(options);
   assert.deepEqual(runtime.snapshot().ships.find((ship) => ship.id === 'player').weapon, {
     id: 'starter-railgun', damage: 12, shieldDamage: 8, range: 6, projectileBTU: 2,
+    guidanceMode: 'direct', guidanceRange: 6,
   });
 });
 
