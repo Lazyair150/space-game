@@ -590,3 +590,11 @@ npm run start:debug
 - Added three focused tests in `space/tests/battle-sim-runtime.test.mjs`: static terrain collision along a multi-cell BTU segment, a dynamic blocker appearing between projectile advances, and diagonal corner-touch collision. `space/src/battle-application.js` now projects friendly blocked-shot facts without target identity, and `space/src/presentation/battle-product-entry.js` renders a terrain-blocked message; `space/tests/product-entry.test.mjs` covers that presentation.
 - Updated the Runtime contract, implementation guide, migration map, product roadmap, and acceptance plan. Tests have not been executed in this work session; no CI was started or awaited.
 - Remaining: moving-unit interception/collision, guided/retargeting behavior, impact/miss effects, ammunition/recovery, and active defense/interception.
+
+## 2026-12-04 — Projectile terrain collision and blocked-shot feedback verified
+
+- Projectile flight now checks every BTU segment against the live battle grid and terminates at the first blocking terrain cell.
+- Supercover traversal includes cells touched at exact diagonal corners, preventing shots from slipping through a wall corner.
+- The owning team's CombatLog receives a sanitized `projectile.blocked` fact with the blocked cell and no opposing target ID; the product HUD explains the terrain block.
+- Space CI Run #837 passed the complete unit/content suite, generated browser bundle verification, and headless Chromium Browser smoke.
+
