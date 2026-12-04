@@ -7,23 +7,26 @@
 ## 1. 入口职责
 
 ### index.html — 正式产品
-- 保留原版布局和玩家交互。
-- 只通过 Application Facade 发出命令。
-- 只订阅 Read Model / View State。
-- 不直接导入 Runtime 内部对象，不写入领域状态。
-- 不能以本地临时变量作为权威 HP、位置、资源、Ready、任务进度。
+- 通过 `battle-product-entry.js` 创建 BattleApplication，并以 team-scoped Read Model 驱动 HUD。
+- 所有玩家命令（移动、技能、近战、戒备、形态切换、回合锁定/结算）经 Application Facade。
+- 不导入旧版 `actions.js` / `combat.js` / `ai.js` 写路径，不以本地临时变量作为 HP、位置、资源、任务或 Ready 权威。
 
-### battle.html — 开发调试
-- 使用同一 BattleApplication / BattleSession / BattleRuntime。
-- 展示调试数据：BTU、回合、事件、因果阶段、批次、K、脉冲、RequestId、Inbox、Action、Reservation、Projectile。
-- 可以提供推进批次、注入故障、重置测试场景等开发操作，但这些操作必须调用受控 Debug Command。
-- 不创建第二套独立战斗规则或独立状态。
+### battle-app.html — Application 调试/原型视图
+- 与正式入口使用相同 BattleApplication / Runtime 命令和 Read Model 契约。
+- 用于观察技能预览、移动、Telegraph 与统一结算；不创建第二套战斗规则。
+- `run.bat --debug` / `npm run start:debug` 应打开此页面。
+
+### legacy.html / battle.html — 旧版回退与对照
+- `legacy.html` 保留旧版 `bundle.js` 入口，仅用于旧玩法回退、行为对照和迁移回归。
+- `battle.html` 是旧 Demo 页面，不作为正式入口或当前 Application Debug 入口。
+- 不得让 Legacy 与正式 Runtime 同时写入同一战斗状态。
 
 ### run.bat / npm start
-- 默认打开 index.html。
-- 明确参数才打开 battle.html，例如 --debug。
-- 构建失败、端口冲突、服务未就绪必须给出可读错误，不可静默打开旧 bundle。
+- 默认打开 `index.html`。
+- `--debug` / `--app` 打开 `battle-app.html`。
+- 构建失败、端口冲突、服务未就绪必须给出可读错误，不可静默打开陈旧 bundle。
 - 启动脚本不写绝对机器路径。
+
 
 ## 2. Application Facade
 
