@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { createLegacyScenarioDto } from '../src/battle/legacy-scenario.js';
 import { createLegacyBattleApplication } from '../src/battle-application.js';
 
-function createScenario({ charge = 2 } = {}) {
+function createScenario({ charge = 2, heat = 0, loadout = ['arc'] } = {}) {
   return createLegacyScenarioDto({
     map: Array.from({ length: 2 }, () => Array.from({ length: 5 }, () => ({ type: 'deck' }))),
     player: {
       id: 'player', kind: 'player', r: 0, c: 0, hp: 100, maxHp: 100,
-      stab: 3, maxStab: 3, energy: { charge, heat: 0 }, mov: 4, vision: 7,
-      alive: true, mode: 'ship', loadout: [{ id: 'arc' }],
+      stab: 3, maxStab: 3, energy: { charge, heat }, mov: 4, vision: 7,
+      alive: true, mode: 'ship', loadout: loadout.map((id) => ({ id })),
     },
     enemies: [{
       id: 'enemy', kind: 'drone', r: 0, c: 3, hp: 50, maxHp: 50,
@@ -94,5 +94,54 @@ test('pending player skills reserve one BTU slot and their resource cost before 
   assert.equal(app.read().battle.ships.find((ship) => ship.id === 'player').resources.charge, 1);
   app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-reserved-arc-2' });
   assert.equal(app.read().battle.ships.find((ship) => ship.id === 'player').resources.charge, 0);
+  app.close();
+});
+
+
+test('Flame skill commits scorch terrain as a new board snapshot at Impact', () => {
+  const app = createLegacyBattleApplication(createScenario({ heat: 1, loadout: ['flame'] }), {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
+  });
+  const result = app.dispatch({
+    type: 'ReleasePlayerSkill', commandId: 'release-flame', playerId: 'player',
+    skillId: 'flame', targetCell: { x: 3, y: 0 }, btu: 1,
+  });
+  assert.equal(result.status, 'accepted');
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-flame' });
+  const view = app.read();
+  assert.equal(view.battle.board.cells[0][1].kind, 'scorched');
+  assert.equal(view.battle.board.cells[0][1].blocksMovement, false);
+  assert.equal(view.battle.ships.find((ship) => ship.id === 'player').resources.heat, 0);
+  assert.equal(view.events.some((event) => event.kind === 'terrain.scorched'), true);
+  app.close();
+});
+
+test('Blink commits its landing position through Runtime after the Impact batch', () => {
+  const app = createLegacyBattleApplication(createScenario({ charge: 1, loadout: ['blink'] }), {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
+  });
+  app.dispatch({
+    type: 'ReleasePlayerSkill', commandId: 'release-blink', playerId: 'player',
+    skillId: 'blink', targetCell: { x: 3, y: 0 }, btu: 1,
+  });
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-blink' });
+  const view = app.read();
+  assert.deepEqual(view.battle.ships.find((ship) => ship.id === 'player').position, { x: 2, y: 0 });
+  assert.equal(view.events.some((event) => event.kind === 'ship.dashed'), true);
+  app.close();
+});
+
+test('Core skill knockback commits only legal destination cells', () => {
+  const app = createLegacyBattleApplication(createScenario({ heat: 4, loadout: ['core'] }), {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
+  });
+  app.dispatch({
+    type: 'ReleasePlayerSkill', commandId: 'release-core', playerId: 'player',
+    skillId: 'core', targetCell: { x: 3, y: 0 }, btu: 1,
+  });
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-core' });
+  const view = app.read();
+  assert.deepEqual(view.battle.ships.find((ship) => ship.id === 'enemy').position, { x: 4, y: 0 });
+  assert.equal(view.events.some((event) => event.kind === 'ship.knockback'), true);
   app.close();
 });
