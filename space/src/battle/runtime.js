@@ -1022,12 +1022,24 @@ export class BattleRuntime {
       position: ship.position,
       status: ship.status,
       mode: ship.mode,
-      tacticalState: ship.tacticalState?.telegraph ? {
-        telegraph: {
+      stability: ship.stability,
+      maxStability: ship.maxStability,
+      resources: ship.resources,
+      movement: ship.movement,
+      movementAllowance: legacyMovementAllowance(ship),
+      vision: ship.vision,
+      legacyKind: ship.legacyKind,
+      skillIds: ship.skillIds,
+      tacticalState: ship.tacticalState ? {
+        alerted: ship.tacticalState.alerted === true,
+        stunned: ship.tacticalState.stunned === true,
+        guarding: ship.tacticalState.guarding === true,
+        lastKnown: ship.tacticalState.lastKnown ? { ...ship.tacticalState.lastKnown } : null,
+        telegraph: ship.tacticalState.telegraph ? {
           skillId: ship.tacticalState.telegraph.skillId,
           skillName: ship.tacticalState.telegraph.skillName,
           coveredTiles: ship.tacticalState.telegraph.coveredTiles,
-        },
+        } : null,
       } : null,
     }));
     const ghosts = [...(intel?.contacts ?? new Map()).values()]
@@ -1072,6 +1084,7 @@ export class BattleRuntime {
     return Object.freeze({
       battleId: this.sim.battleId,
       btu: this.btu,
+      roundIndex: this.pulse.roundIndex,
       pendingEvents: this.timeline.pendingCount,
       board: Object.freeze({
         width: this.grid.width,
