@@ -248,3 +248,12 @@ Movement Grid 现提供 `hasLineOfSight(from, to)`，并在配置 TerrainBoard �
 - Runtime 为每个移动计划登记未来段事件 ID；`cancelMove` 移除该计划所有尚未提交段事件并保留已提交位置。
 - Application 暴露 `CancelMove` 命令；取消事实写入战斗 Trace/Read Model。
 - 测试覆盖取消后 pendingCount 恢复、位置不变、重复取消返回 false，以及 Application 命令发布。
+
+
+### PreviewMove 只读查询
+
+- Movement Domain 新增 `findGridPath`：基于 TerrainBoard 的四向 BFS，支持占用格与最大步数限制，输出确定性最短路径。
+- Runtime `previewMove` 使用当前飞船权威位置和其他存活单位的占用快照，不修改计划、Timeline 或位置。
+- Application 暴露只读 `previewMove` 查询，返回 available/unreachable；不增加 Revision、不发布状态。
+- 测试覆盖绕过 crate、占用阻挡、步数限制、不可达目标和 Application 查询无副作用。
+- 路径预览与计划提交仍需在提交时再次校验；预览结果不是位置预留。
