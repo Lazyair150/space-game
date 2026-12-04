@@ -7,7 +7,9 @@
  */
 export const LEGACY_SCENARIO_SCHEMA = 'space.legacy-scenario.v1';
 
-const BLOCKING = new Set(['crate', 'wall']);
+import { isBlockingTile, getResourceRegen, tileName } from '../terrain.js';
+
+const TERRAIN_KINDS = new Set(['deck', 'grate', 'coolant', 'scorched', 'crate', 'wall']);
 
 function clone(value) {
   if (Array.isArray(value)) return value.map(clone);
@@ -79,12 +81,21 @@ export function createLegacyScenarioDto(state, { seed = null, scenarioId = 'lega
 
   const terrain = state.map.map((row, y) => row.map((tile, x) => {
     const kind = tile?.type ?? 'deck';
+    if (!TERRAIN_KINDS.has(kind)) throw new TypeError(`未知 Legacy 地形类型：${kind}`);
     return {
       id: `tile:${x}:${y}`,
       position: { x, y },
       kind,
-      blocksMovement: BLOCKING.has(kind),
-      blocksLineOfSight: BLOCKING.has(kind),
+      name: tileName(kind),
+      blocksMovement: isBlockingTile(kind),
+      blocksLineOfSight: isBlockingTile(kind),
+      resourceEffects: {
+        chargePerTurn: getResourceRegen(kind, 'charge'),
+        heatPerTurn: getResourceRegen(kind, 'heat'),
+      },
+      effects: kind === 'coolant' ? ['conductive-on-electric-hit']
+        : kind === 'scorched' ? ['fire-skill-may-create-scorch']
+          : kind === 'crate' ? ['beam-blocker', 'knockback-impact-extra-damage'] : [],
     };
   }));
 
