@@ -1,5 +1,11 @@
 import { findGridPath } from './movement.js';
 
+function freeze(value) {
+  if (Array.isArray(value)) { value.forEach(freeze); return Object.freeze(value); }
+  if (value && typeof value === 'object') { Object.values(value).forEach(freeze); return Object.freeze(value); }
+  return value;
+}
+
 function position(value) {
   return Number.isInteger(value?.x) && Number.isInteger(value?.y);
 }
@@ -58,7 +64,7 @@ export function planLegacyEnemyMovement({ enemy, player, grid, otherUnits = [] }
       goal = nextState.anchor;
       intent = 'guard-return';
     } else {
-      return Object.freeze({ intent: 'guard', path: Object.freeze([]), tacticalState: Object.freeze(nextState) });
+      return Object.freeze({ intent: 'guard', path: Object.freeze([]), tacticalState: freeze(nextState) });
     }
   } else if (Array.isArray(nextState.patrol) && nextState.patrol.length > 0) {
     const patrolIndex = Number.isInteger(nextState.patrolIndex) ? nextState.patrolIndex : 0;
