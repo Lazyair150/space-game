@@ -64,6 +64,7 @@ export function createLegacyRuntimeOptions(scenario, {
     battleId, ships, terrainBoard, roundLength, pulseTimes: [...pulseTimes], kMax,
     objectives: structuredClone(scenario.objectives ?? []),
     missionOutcomePolicy: scenario.missionOutcomePolicy == null ? null : structuredClone(scenario.missionOutcomePolicy),
+    missionRewards: structuredClone(scenario.missionRewards ?? []),
     scenarioMetadata: {
       scenarioId: scenario.scenarioId,
       seed: scenario.seed,
