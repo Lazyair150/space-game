@@ -6,6 +6,7 @@ const TERRAIN_COLORS = Object.freeze({
   crate: '#92400e',
   wall: '#64748b',
   blocked: '#64748b',
+  unknown: '#05080d',
 });
 
 export function renderBattleCanvas(ctx, readModel, {
@@ -32,7 +33,30 @@ export function renderBattleCanvas(ctx, readModel, {
         ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
         ctx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
       }
+      const visible = battle.intel?.visibleCells?.[y]?.[x] ?? true;
+      const explored = battle.intel?.exploredCells?.[y]?.[x] ?? true;
+      if (!visible) {
+        ctx.fillStyle = explored ? 'rgba(2, 6, 23, 0.62)' : '#05080d';
+        ctx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
+      }
     }
+  }
+
+  for (const ghost of battle.intel?.ghosts ?? []) {
+    const x = (ghost.position.x + 0.5) * tileSize;
+    const y = (ghost.position.y + 0.5) * tileSize;
+    ctx.beginPath();
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.arc(x, y, tileSize * 0.27, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(203, 213, 225, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.7)';
+    ctx.font = `bold ${Math.max(10, tileSize * 0.22)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', x, y);
   }
 
   for (const tile of previewSkillTiles) {
