@@ -126,6 +126,11 @@ test('Application locks enemy Telegraph target/coverage as a stable fact before 
   assert.equal(locked.data.telegraphs.length, 1);
   const original = locked.data.telegraphs[0].lockedTargetPosition;
   assert.deepEqual(original, { x: 0, y: 0 });
+  const resolution = app.dispatch({
+    type: 'ResolveEnemyTelegraphs', commandId: 'telegraph-resolve-1',
+  });
+  assert.equal(resolution.status, 'accepted');
+  assert.equal(resolution.data.scheduled.length, 1);
   const scheduled = app.dispatch({
     type: 'MoveShip',
     commandId: 'player-react-move',
@@ -134,9 +139,13 @@ test('Application locks enemy Telegraph target/coverage as a stable fact before 
     segmentBTU: 1,
   });
   assert.equal(scheduled.status, 'accepted');
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'telegraph-move-phase' });
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'telegraph-impact-phase' });
   const enemy = app.read().battle.ships.find((ship) => ship.id === 'enemy');
   assert.deepEqual(enemy.tacticalState.telegraph.lockedTargetPosition, { x: 0, y: 0 });
-  assert.equal(Object.isFrozen(enemy.tacticalState.telegraph.coveredTiles), true);
+  assert.equal(enemy.tacticalState.telegraph, null);
+  assert.equal(app.read().events.some((event) => event.kind === 'enemy.telegraph.missed'), true);
+  assert.equal(app.read().battle.ships.find((ship) => ship.id === 'player').hull, 100);
   app.close();
 });
 
@@ -165,5 +174,35 @@ test('enemy Telegraphs are not exposed when the enemy is outside player vision',
   assert.equal(result.status, 'accepted');
   assert.equal(result.data.telegraphs.length, 0);
   assert.equal(app.read().battle.ships.find((ship) => ship.id === 'enemy').tacticalState.telegraph, null);
+  app.close();
+});
+
+
+test('locked enemy Telegraph hits the original tile when the player does not move', () => {
+  const scenarioDto = createLegacyScenarioDto({
+    map: [[{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }],
+      [{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }]],
+    player: {
+      id: 'player', kind: 'player', r: 0, c: 0, hp: 100, maxHp: 100,
+      stab: 3, maxStab: 3, energy: { charge: 2, heat: 0 }, mov: 4, vision: 7,
+      alive: true, mode: 'ship', loadout: [],
+    },
+    enemies: [{
+      id: 'enemy', kind: 'drone', r: 0, c: 4, hp: 50, maxHp: 50,
+      stab: 3, maxStab: 3, energy: { charge: 1, heat: 0 }, mov: 2, vision: 5,
+      alive: true, skills: ['laser'], patrol: [], role: 'guard',
+    }],
+  });
+  const app = createLegacyBattleApplication(scenarioDto, {
+    roundLength: 20, pulseTimes: [10, 15], kMax: 1,
+  });
+  app.dispatch({ type: 'LockEnemyTelegraphs', commandId: 'hit-lock', playerId: 'player' });
+  const scheduled = app.dispatch({ type: 'ResolveEnemyTelegraphs', commandId: 'hit-resolve' });
+  assert.equal(scheduled.data.scheduled.length, 1);
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'hit-impact' });
+  const view = app.read();
+  assert.equal(view.battle.ships.find((ship) => ship.id === 'player').hull, 90);
+  assert.equal(view.events.some((event) => event.kind === 'enemy.telegraph.hit'), true);
+  assert.equal(view.battle.ships.find((ship) => ship.id === 'enemy').resources.charge, 0);
   app.close();
 });
