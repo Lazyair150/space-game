@@ -511,6 +511,7 @@ export class BattleRuntime {
       targetId: target.id,
       damage,
       stabilityLoss: 1,
+      lockedOriginPosition: { ...origin },
       btu: scheduledBTU,
     });
     if (actionState) actionState.hasActed = true;
@@ -575,12 +576,14 @@ export class BattleRuntime {
       throw error;
     }
     const scheduledBTU = this._resolvePostMovementBTU(playerId, btu, '技能');
-    const plan = this.previewPlayerSkill({ playerId, skillId, targetCell });
-    if (!plan) {
+    const preview = this.previewPlayerSkill({ playerId, skillId, targetCell });
+    if (!preview) {
       const error = new Error(`技能不可用或目标无效：${skillId}`);
       error.code = 'SKILL_UNAVAILABLE';
       throw error;
     }
+    const origin = this._plannedPosition(playerId);
+    const plan = deepFreeze({ ...preview, lockedOriginPosition: { ...origin } });
     if (plan.dashLanding && [...this._movementPlans.values()].some((entry) => entry.shipId === playerId)) {
       const error = new Error('Blink 不能与同一飞船的移动计划并行。');
       error.code = 'MOVEMENT_ALREADY_SCHEDULED';
