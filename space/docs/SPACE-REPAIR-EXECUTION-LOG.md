@@ -567,3 +567,10 @@ npm run start:debug
 - Updated `space/src/presentation/battle-canvas.js` to draw visible in-flight projectiles and draw an origin trail only when the Read Model supplies a disclosed origin.
 - Added Canvas rendering and Runtime team Read Model regression tests. Hidden hostile launcher identity remains omitted while the friendly target can still see an incoming projectile.
 - Updated the Runtime contract, implementation guide, and roadmap. Tests have not been executed; no CI was started or awaited.
+
+
+### Follow-up — Safe projectile miss narration
+
+- Added the firing ship ID to internal projectile miss facts so `BattleApplication` can project only friendly misses into that team's CombatLog.
+- Hostile weapon-launch narration now gates target identity on launch-time target visibility evidence; source visibility alone no longer authorizes target disclosure.
+- The formal product combat log distinguishes target movement from target destruction/invalidity. No projectile ID, hidden target ID, or visibility metadata is exposed.
