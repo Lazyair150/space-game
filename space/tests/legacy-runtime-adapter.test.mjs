@@ -90,6 +90,45 @@ test('Application launches an explicitly authored weapon and commits its project
   app.close();
 });
 
+test('Application defers default weapon launch until after the planned movement segment', () => {
+  const dto = createLegacyScenarioDto({
+    map: [[{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }]],
+    player: {
+      id: 'player', kind: 'player', r: 0, c: 0, hp: 100, maxHp: 100,
+      stab: 3, maxStab: 3, energy: { charge: 2, heat: 0 }, mov: 3, vision: 7,
+      alive: true, mode: 'ship',
+      weapon: { id: 'short-rail', damage: 8, shieldDamage: 4, range: 3, projectileBTU: 1 },
+    },
+    enemies: [{
+      id: 'enemy', kind: 'drone', r: 0, c: 2, hp: 40, maxHp: 40,
+      stab: 3, maxStab: 3, energy: { charge: 1, heat: 0 }, mov: 2, vision: 5,
+      alive: true, skills: [], patrol: [], role: 'guard',
+    }],
+  });
+  const app = createLegacyBattleApplication(dto, {
+    roundLength: 20, pulseTimes: [10, 15], kMax: 0,
+  });
+  app.dispatch({
+    type: 'MoveShip',
+    commandId: 'weapon-after-move-plan',
+    shipId: 'player',
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }],
+    segmentBTU: 2,
+  });
+  const launch = app.dispatch({
+    type: 'LaunchWeapon',
+    commandId: 'weapon-after-move-plan-fire',
+    attackerId: 'player',
+    targetId: 'enemy',
+  });
+  assert.equal(launch.status, 'accepted');
+  assert.equal(launch.data.scheduledBTU, 2);
+  app.dispatch({ type: 'CommitRound', commandId: 'weapon-after-move-commit' });
+  assert.equal(app.dispatch({ type: 'AdvanceBattle', commandId: 'weapon-after-move-step' }).status, 'accepted');
+  assert.deepEqual(app.read().battle.ships.find((ship) => ship.id === 'player').position, { x: 1, y: 0 });
+  app.close();
+});
+
 test('legacy adapter requires explicit time policy and both living factions', () => {
   assert.throws(() => createLegacyRuntimeOptions(scenario()), /explicit/);
   const oneSide = createLegacyScenarioDto({
