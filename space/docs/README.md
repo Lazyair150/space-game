@@ -27,6 +27,7 @@
 | [SPACE-APPLICATION-INTEGRATION-CONTRACT.md](./SPACE-APPLICATION-INTEGRATION-CONTRACT.md) | index.html、Application Facade、Battle Runtime、battle.html 的职责与命令/Read Model 契约 | 正式 UI 与 Runtime 集成约束 |
 | [SPACE-PLAYABLE-RELEASE-ACCEPTANCE.md](./SPACE-PLAYABLE-RELEASE-ACCEPTANCE.md) | 正式入口、原版功能、Runtime、V3、恢复和 GUI 发布阻断清单 | 交付验收清单；未验证不得打勾 |
 | [SPACE-REPAIR-EXECUTION-LOG.md](./SPACE-REPAIR-EXECUTION-LOG.md) | 产品缺陷、已提交修复、真实阻断项与下一批代码修复顺序 | 当前工程修复状态事实记录 |
+| [SPACE-APPLICATION-BOUNDARY-IMPLEMENTATION.md](./SPACE-APPLICATION-BOUNDARY-IMPLEMENTATION.md) | Application 命令边界、幂等、订阅、Read Model 与正式 UI 接入状态 | APP 集成实施记录 |
 | [../SPACE.md](../SPACE.md) | 旧 JavaScript 原型的玩法说明、运行入口和代码结构 | 作为旧原型说明，不作为当前 V3 融合架构规范 |
 
 ## 阅读顺序
