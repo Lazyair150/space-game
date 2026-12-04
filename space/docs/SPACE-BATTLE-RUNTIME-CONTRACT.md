@@ -60,7 +60,7 @@ Runtime **不会**在 tick 中 `await`。未预解析的请求返回 `unknown` �
 
 ## 明确边界
 
-- 武器当前已有直接 BattleSim/Runtime 的时间到 Impact 垂直切片；场景 DTO 与 Legacy Runtime adapter 只传递显式配置的武器，不合成默认武器。正式 HUD 已接入可见目标选择、计划移动终点射程覆盖预览和二次确认 LaunchWeapon 命令。空间轨迹/制导、目标丢失策略、武器遮挡规则、弹药/恢复阶段、多目标武器和弹体拦截仍未接入。
+- 武器当前已有直接 BattleSim/Runtime 的时间到 Impact 垂直切片；场景 DTO 与 Legacy Runtime adapter 只传递显式配置的武器，不合成默认武器。正式 HUD 已接入可见目标选择（仅使用当前观察位置）、计划移动终点射程覆盖预览和二次确认 LaunchWeapon 命令；不会读取敌方未来移动终点。空间轨迹/制导、目标丢失策略、武器遮挡规则、弹药/恢复阶段、多目标武器和弹体拦截仍未接入。
 - 武器行动槽与移动后发射约束已接入 Runtime；新增测试已编写，尚未执行。
 - V3 adapter 的 `unknown` 跨进程恢复仍依赖外部对账端点；Runtime 只保证不跳过屏障。
 - `battle.html` 仍是战斗垂直切片演示，不是完整游戏 UI。
