@@ -164,7 +164,7 @@ releaseSkillButton.addEventListener('click', () => {
     btu: app.readForTeam('A').battle.btu + 1,
   });
   if (result.status === 'accepted') {
-    advanceUntil((battle) => battle.pendingEvents > 3);
+    advanceUntil(() => app.hasPendingPlayerSkills());
     status(`技能 ${skillSelect.value} 已完成 Impact 结算。`);
   }
   previewSkillPlan = null;
@@ -185,7 +185,7 @@ enemyTurnButton.addEventListener('click', () => {
 resolveButton.addEventListener('click', () => {
   const result = dispatch({ type: 'ResolveEnemyTelegraphs' });
   if (result.status === 'accepted') {
-    advanceUntil((battle) => battle.pendingEvents > 0);
+    advanceUntil(() => app.hasPendingTelegraphs());
     status('已锁定的敌方 Telegraph 结算完成。');
   }
   render();
