@@ -515,3 +515,9 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Regression coverage validates both cross-World independence and same-World serialization.
 - This does not lift Gate E: the current V3 HTTP demo still lacks the required durable host capabilities.
 
+### 2026-12-04 — Single-flight V3 reconciliation
+
+- Concurrent resolution calls for one RequestId are now coalesced both in the V3 World Pulse Port and at BattleRuntime's `resolveUnknownTick` API.
+- This closes a race where concurrent callers could both reconcile/ingest the same result or one caller could consume the resolved decision before another.
+- Tests assert one submission and one Inbox commit for concurrent calls.
+
