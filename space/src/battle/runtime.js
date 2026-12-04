@@ -896,11 +896,10 @@ export class BattleRuntime {
       throw error;
     }
     this.roundPhase = 'Locked';
-    this.sim._log('round.plan-locked', {
-      roundIndex: this.pulse.roundIndex,
-      btu: this.btu,
-    });
-    return this.snapshot();
+    const roundIndex = this.pulse.roundIndex;
+    const btu = this.btu;
+    this.sim._log('round.plan-locked', { roundIndex, btu });
+    return Object.freeze({ roundIndex, btu, roundPhase: this.roundPhase });
   }
 
   hasPendingRoundResolution() {
