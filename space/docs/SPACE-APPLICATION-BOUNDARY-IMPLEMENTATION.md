@@ -128,3 +128,33 @@ GitHub Actions：
 - Debug 页面观察同一 Application Session；
 - V3 相关状态严格按 V3 契约对账。
 
+
+## 7. APP-01：Legacy Scenario DTO（第一版）
+
+新增：
+- `src/battle/legacy-scenario.js`
+- `tests/legacy-scenario.test.mjs`
+
+实现内容：
+- 将原版 `state.map` 转换为有版本号的 `space.legacy-scenario.v1` DTO。
+- 保留地图宽高、逐格地形、阻挡移动/视线语义、原版布局/指标/出生点/反应堆来源信息。
+- 将玩家和敌方单位转换为稳定 ID、阵营、坐标、船体、维稳、电荷/热量、移动/视野、形态及技能 ID。
+- 坐标统一为 Runtime 约定的 `x=column, y=row`，原版状态不被改写。
+- DTO 进行深拷贝和递归冻结，不持有原版 Map/Unit/Patrol/Intent 对象引用。
+- 输入地图必须是非空矩形，玩家必须存在，坐标必须是整数。
+- 将新测试纳入 `npm test`。
+
+重要边界：这只是内容/Scenario 迁移适配器，不代表 Runtime 已能执行原版地图。当前 Runtime 的 Movement Grid 只支持静态阻挡格，尚未承载原版地形效果、视野、技能几何、资源回合回复和敌方 Telegraph。该 DTO 也不应直接作为对玩家可见的 ShipView；迷雾投影仍须由 Intel Projection 单独负责。
+
+### APP-01 验收结果
+
+- 测试覆盖地图/地形/坐标/单位资源映射、深层不可变与无别名、无效地图拒绝。
+- GitHub Actions Run：`47335117348` / `47335123442`；运行状态需以 Actions 最终结果为准，不能将测试步骤通过误写为整条 CI 通过。
+
+## 8. 下一步：APP-02 / APP-03
+
+1. 定义 Legacy Scenario 到 Space Domain 的显式能力缺口表，不把 charge/heat 映射成 V3 Liquid。
+2. 为 Grid 增加 Terrain Cell DTO/查询端口，让移动阻挡、视线阻挡和地表效果分别表达；不得把所有非 deck 地形都压成 blocked。
+3. 设计多单位位置占用与同刻移动仲裁；Runtime 当前移动 API 的单船路径不能直接代表原版单位移动。
+4. 设计 Application 的 PreviewMove/PlanMove/CancelMove 命令，ExpectedRevision 与移动计划状态需要明确。
+5. 再迁移玩家与敌方移动为同一位置权威；旧 AI 在该切片切换前不得继续与 Runtime 双写。
