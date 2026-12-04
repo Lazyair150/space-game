@@ -329,7 +329,9 @@ export class BattleSim {
           this._log('legacy.player-skill.cancelled', { shipId: ship.id, skillId, reason: 'source-destroyed' });
           continue;
         }
-        const lockedOrigin = event.payload.lockedOriginPosition;
+        // Blink intentionally relocates the actor in the Movement phase.
+        // Validate its landing cell; ordinary skills validate their planned origin.
+        const lockedOrigin = event.payload.dashLanding ?? event.payload.lockedOriginPosition;
         if (lockedOrigin && (ship.position.x !== lockedOrigin.x || ship.position.y !== lockedOrigin.y)) {
           this._log('legacy.player-skill.cancelled', { shipId: ship.id, skillId, reason: 'source-displaced' });
           continue;
