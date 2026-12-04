@@ -637,7 +637,7 @@ npm run start:debug
 - Added `space/src/battle/objectives.js` as a pure projection module. Current supported objective contract: `eliminate-faction` for player/enemy factions; unsupported objective kinds are surfaced explicitly rather than guessed.
 - Team Read Models now derive objective progress from their own sanitized CombatLog. Opponent destruction is represented by anonymous aggregate counts; no opposing unit ID is included in the player-facing fact.
 - The formal HUD reads the Application's objective projection. Runtime's internal objective recount remains available for diagnostics and is not the formal HUD source.
-- Added reducer tests for replay, clamping, unsupported kinds, and immutability, plus an Application integration test proving a real kill completes the objective without leaking the hostile ID.
+- Added reducer tests for replay, clamping, unsupported kinds, immutability, complete-history projection beyond the HUD log window, and identity de-duplication, plus an Application integration test proving a real kill completes the objective without leaking the hostile ID.
 - This is a first independent module slice. Ordered/multi-stage objectives, escort/hold/collect conditions, mission failure conditions, and persistence remain future work.
 
 
@@ -648,3 +648,6 @@ npm run start:debug
 - Target destruction, guidance-range exit, and LOS loss transition once to terminal `lost` state and append `projectile.lock-lost`. The projectile continues with its last velocity; no automatic reacquisition or deadline extension occurs. At Impact, a homing projectile that has not reached its locked target position records `projectile-shortfall` and misses.
 - Team Read Model exposes lock-loss reason only to the firing team and omits target ID; formal HUD narration is connected.
 - Added authored tests for direct default/invalid guidance config, moving-target tracking, range/LOS/target-destroyed lock loss, post-loss continued flight, application team privacy, and HUD narration. Tests have not been executed; no CI was started or awaited.
+
+
+- Verification note: these tests were added to the branch but have not been executed in this work session. Do not treat the module as test-passing until the local test suite or CI reports a successful run.
