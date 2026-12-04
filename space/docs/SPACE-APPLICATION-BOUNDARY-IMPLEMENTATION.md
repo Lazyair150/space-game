@@ -507,3 +507,12 @@ Scenario 身份补充：Legacy Runtime Adapter 现在把 scenarioId、seed 与 p
 - Application 的 `LockEnemyTelegraphs` / `ResolveEnemyTelegraphs` 命令结果不再携带计划详情、敌人 ID、技能 ID 或事件 ID；Presentation 只收到锁定/排程确认。
 - 可见 Telegraph 只从 team Read Model 投影；状态栏只统计当前可见 Telegraph，不能泄漏隐藏计划数量。
 - Telegraph 以敌方计划移动终点作为锁定攻击原点；Impact 时若移动被占位仲裁阻止、未到达锁定原点，则取消攻击并释放其未消耗资源。
+
+
+## 19. 战场状态 HUD 与敌方情报卡
+
+- Team Read Model 为当前可见敌方投影 hull/shield/stability/resources/movement/vision/legacyKind/alerted/stunned/guarding/Telegraph；不可见敌方不进入 live ships 列表。
+- Ghost 保存最后目击时的 hull、stability、resources、legacyKind、alerted、位置和 BTU；隐藏期间这些数值保持旧快照，不随真实敌方状态变化。
+- Presentation 通过 textContent/DOM 节点构建玩家状态卡、可见敌方卡和残影卡，不把敌方隐藏计划或未观察到的实时数值暴露给 UI。
+- 玩家 HUD 显示船体、护盾、维稳、电荷/热量、行动力和本回合行动槽。
+- Browser Smoke 检查目标、玩家 HUD、敌方情报 HUD 与 WEGO 计划/结算流程。
