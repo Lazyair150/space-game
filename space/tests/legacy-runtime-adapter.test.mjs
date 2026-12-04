@@ -86,6 +86,7 @@ test('Application plans legacy enemy patrol movement and Runtime commits its pos
     segmentBTU: 1,
   });
   assert.equal(planned.status, 'accepted');
+  assert.equal(app.hasPendingMovement(), true);
   assert.equal(app.read().battle.movement.some((plan) => plan.actorId === 'enemy-1'), true);
   const duplicatePlan = app.dispatch({
     type: 'PlanEnemyMoves', commandId: 'enemy-plan-2', playerId: 'player', segmentBTU: 1,
@@ -94,6 +95,7 @@ test('Application plans legacy enemy patrol movement and Runtime commits its pos
   assert.equal(duplicatePlan.code, 'MOVEMENT_ALREADY_SCHEDULED');
   app.dispatch({ type: 'AdvanceBattle', commandId: 'enemy-move-1' });
   assert.deepEqual(app.read().battle.ships.find((ship) => ship.id === 'enemy-1').position, { x: 2, y: 1 });
+  assert.equal(app.hasPendingMovement(), false);
   app.close();
 });
 
