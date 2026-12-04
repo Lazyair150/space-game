@@ -405,6 +405,106 @@ test('active defense fails closed when its provider ship is destroyed before res
   assert.equal(battle.projectiles.size, 1);
 });
 
+test('homing projectile updates its target lock and steers to the target position at Impact', () => {
+  const battle = new BattleSim({
+    battleId: 'homing-projectile-tracks-target',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'homing', damage: 10, shieldDamage: 0, range: 10,
+          projectileBTU: 3, guidanceMode: 'homing', guidanceRange: 10 }) },
+      { id: 'B', team: 'B', position: { x: 6, y: 0 }, hull: 30, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
+  battle.step();
+  battle.getShip('B').position = { x: 6, y: 1 };
+  battle.step();
+  let projectile = [...battle.projectiles.values()][0];
+  assert.equal(projectile.guidanceMode, 'homing');
+  assert.equal(projectile.guidanceState, 'locked');
+  assert.deepEqual(projectile.targetPosition, { x: 6, y: 1 });
+  assert.ok(projectile.position.y > 0);
+  battle.step();
+  battle.step();
+  assert.equal(battle.projectiles.size, 0);
+  assert.equal(battle.getShip('B').hull, 20);
+  assert.equal(battle.trace.some((event) => event.kind === 'projectile.lock-lost'), false);
+});
+
+test('homing projectile loses lock outside guidance range and continues on its last heading', () => {
+  const battle = new BattleSim({
+    battleId: 'homing-projectile-range-lock-loss',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'homing', damage: 10, shieldDamage: 0, range: 15,
+          projectileBTU: 3, guidanceMode: 'homing', guidanceRange: 8 }) },
+      { id: 'B', team: 'B', position: { x: 6, y: 0 }, hull: 30, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
+  battle.step();
+  battle.getShip('B').position = { x: 12, y: 0 };
+  battle.step();
+  let projectile = [...battle.projectiles.values()][0];
+  assert.equal(projectile.guidanceState, 'lost');
+  assert.deepEqual(projectile.position, { x: 2, y: 0 });
+  assert.deepEqual(projectile.targetPosition, { x: 6, y: 0 });
+  assert.equal(battle.trace.find((event) => event.kind === 'projectile.lock-lost')?.reason,
+    'guidance-range-exceeded');
+  battle.step();
+  projectile = [...battle.projectiles.values()][0];
+  assert.deepEqual(projectile.position, { x: 4, y: 0 });
+  assert.equal(projectile.guidanceState, 'lost');
+});
+
+test('homing projectile loses lock when line of sight is broken and does not reacquire', () => {
+  let visible = true;
+  const battle = new BattleSim({
+    battleId: 'homing-projectile-los-lock-loss',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    lineOfSightAt: () => visible,
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'homing', damage: 10, shieldDamage: 0, range: 10,
+          projectileBTU: 3, guidanceMode: 'homing', guidanceRange: 10 }) },
+      { id: 'B', team: 'B', position: { x: 6, y: 0 }, hull: 30, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
+  battle.step();
+  visible = false;
+  battle.step();
+  assert.equal([...battle.projectiles.values()][0].guidanceState, 'lost');
+  assert.equal(battle.trace.find((event) => event.kind === 'projectile.lock-lost')?.reason,
+    'line-of-sight-lost');
+  visible = true;
+  battle.step();
+  assert.equal([...battle.projectiles.values()][0].guidanceState, 'lost');
+});
+
+test('homing projectile loses lock when its target is destroyed but remains in flight', () => {
+  const battle = new BattleSim({
+    battleId: 'homing-projectile-target-destroyed',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'homing', damage: 10, shieldDamage: 0, range: 10,
+          projectileBTU: 3, guidanceMode: 'homing', guidanceRange: 10 }) },
+      { id: 'B', team: 'B', position: { x: 6, y: 0 }, hull: 30, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
+  battle.step();
+  battle.getShip('B').status = 'destroyed';
+  battle.step();
+  assert.equal([...battle.projectiles.values()][0].guidanceState, 'lost');
+  assert.equal(battle.trace.find((event) => event.kind === 'projectile.lock-lost')?.reason,
+    'target-destroyed');
+  assert.equal(battle.projectiles.size, 1);
+});
+
 test('projectile is destroyed when its BTU segment crosses blocking terrain', () => {
   const blocked = new Set(['1,0']);
   const battle = new BattleSim({
