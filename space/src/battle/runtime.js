@@ -813,9 +813,13 @@ export class BattleRuntime {
         },
       } : null,
     }));
-    const visibleEnemyIds = new Set(visibleEnemies.map((ship) => ship.id));
     const ghosts = [...(intel?.contacts ?? new Map()).values()]
-      .filter((contact) => !visibleEnemyIds.has(contact.id) && contact.ghostTurns > 0)
+      .filter((contact) => {
+        const liveEnemy = full.ships.find((ship) => ship.id === contact.id);
+        const currentlyVisible = liveEnemy
+          && Boolean(intel?.visible[liveEnemy.position.y]?.[liveEnemy.position.x]);
+        return !currentlyVisible && contact.ghostTurns > 0;
+      })
       .map((contact) => ({
         id: contact.id,
         position: { ...contact.position },
