@@ -280,3 +280,11 @@ npm run start:debug
 - Battle Application 页面增加玩家 HUD、可见敌方情报卡和敌方残影卡。
 - HUD 只用当前 Team Read Model 与 Intel Ghost，不读取 Runtime 私有状态。
 - Browser Smoke 增加玩家/敌方 HUD 文本存在性检查。
+
+## 2026-12-04 — Team-scoped enemy Read Model contract
+
+- Explicitly redact enemy `skillIds` from team-scoped ship projections; tactical capability internals must not leak through the player-facing Read Model.
+- Preserve the distinction between an absent Telegraph (property omitted) and an actual Telegraph payload; do not normalize absence to `null` because current consumers/test contract expects omission.
+- Regression coverage: `team Read Model hides enemies outside vision and strips enemy AI internals`.
+- GitHub Actions Run `47353060539` on commit `60058e4f8a662ac1220994fa9ac313a2d91972da`: Unit/content tests, architecture/content/build checks, and browser smoke all passed.
+- This validates the current Application prototype projection only. The formal `index.html` still uses the legacy bundle and remains the next product-level integration blocker.
