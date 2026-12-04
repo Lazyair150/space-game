@@ -475,3 +475,14 @@ Scenario 身份补充：Legacy Runtime Adapter 现在把 scenarioId、seed 与 p
 - `MeleeAttack` 只允许机甲对相邻敌方单位发起，Impact 时重验相邻关系，造成伤害与维稳损失；成功近战会对 9 格内敌方单位传播警戒与玩家最后已知位置。
 - `GuardShip` 恢复 1 维稳并设置 guarding，当前回合敌方攻击预测应用减伤；Guard 作为本回合行动消耗。
 - Application Prototype 提供形态切换、激光刀与戒备控件；对应测试覆盖状态额度、近战命中/警戒、戒备减伤准入和取消移动额度。
+
+
+## 16. 每回合行动槽与机甲近战
+
+- Runtime 为每艘飞船维护独立 `hasMoved / hasActed / hasModeSwitched` 回合行动状态，并在 RoundStart 原子重置。
+- 移动计划提交即预留本回合移动槽；未提交任何移动段前取消可回滚该槽；已提交移动不可撤回。
+- 玩家技能、机甲近战、戒备占用行动槽；形态切换占用形态切换槽，且与已行动互斥。
+- 同一艘船已有活动移动计划时返回 `MOVEMENT_ALREADY_SCHEDULED`；本回合已使用移动/行动槽返回 `ROUND_ACTION_SPENT`。
+- 机甲近战事件在 Impact 阶段重新验证攻击者、目标存活与相邻距离；目标移动离开相邻范围则 Miss。
+- BattleApplication 暴露 pending melee 查询；Presentation 不再在玩家点击近战后立即推进，而是加入 WEGO 计划并等待统一结算。
+- 机甲变形、近战、戒备已有 Application 命令入口；正式 HUD 仍需把行动槽状态、射程提示、命中预览和冷却/维稳变化完整展示。
