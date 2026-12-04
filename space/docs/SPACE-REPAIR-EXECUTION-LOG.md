@@ -535,8 +535,8 @@ npm run start:debug
 - The weapon range overlay is computed from the player's planned post-movement position and the authored weapon range. The selected hostile target is highlighted.
 - Target admission in Presentation is limited to operational hostiles in `readForTeam('A')` at their currently observed positions; Intel ghosts, hidden units, and hidden future movement endpoints cannot be selected or used for range preview.
 - Confirmation dispatches `LaunchWeapon` through BattleApplication. Runtime remains authoritative for action-slot, movement ordering, projected range and Launch-time range checks.
-- Added source-level product-entry assertions. Not executed here; no CI run was started or awaited. Browser-level acceptance still needs a fixture with an explicitly authored player weapon because the default product scenario does not supply one.
-- Open design: primary-weapon line-of-sight/obstruction, projectile trajectory/guidance, target-loss behavior, ammunition/recovery, and interception.
+- Added source-level product-entry assertions. Not executed here; no CI run was started or awaited. The formal product scenario now supplies an explicit starter Railgun; generic Legacy DTOs still do not invent weapons. Headless Chromium smoke verifies the weapon control enters/cancels aim mode; actual launch/impact is covered by Application and Runtime tests.
+- Open design: guided/retargeting weapon types, en-route collision/dynamic obstruction, ammunition/recovery, and interception. Direct Railgun LOS, fixed-aim trajectory and target-loss behavior are implemented.
 
 
 ## 2026-12-04 — Branch progress reconciliation and weapon terrain LOS
@@ -546,7 +546,7 @@ npm run start:debug
 - Changed `space/src/battle/battle-sim.js`: optional `lineOfSightAt` callback is validated and used at Launch; blocked launches log `weapon.obstructed` and do not create projectiles.
 - Changed `space/src/presentation/battle-product-entry.js`: range overlay now filters cells using the shared Bresenham `hasTerrainLineOfSight` helper; target selection rejects targets behind walls/crates.
 - Changed tests: `battle-runtime.test.mjs`, `battle-sim-runtime.test.mjs`, and `product-entry.test.mjs` now cover planning-time obstruction, Launch-time revalidation, and HUD LOS behavior.
-- All three test files were authored/updated but not executed. No CI was started or awaited.
+- Space CI Run #802 passed the complete unit/content suite, generated-bundle verification, and Browser smoke. Manual GUI acceptance remains open.
 - Remaining: projectile travel/guidance and target-loss semantics; visible projectile/impact feedback; ammo/recovery; interception and defensive reaction windows.
 
 
@@ -557,7 +557,7 @@ npm run start:debug
 - Impact uses fixed launch-time aim: if the target is destroyed or has moved from its locked position, the projectile is removed and logs `projectile.missed`; no damage is applied. Zero-BTU weapons retain immediate impact. Projectiles are independent of their owner and continue through terminal draining even after the firing ship is destroyed.
 - Changed `space/tests/battle-sim-runtime.test.mjs`: added coverage for intermediate BTU positions, target movement causing a miss, and owner destruction not cancelling an in-flight projectile.
 - Changed `space/docs/SPACE-BATTLE-RUNTIME-CONTRACT.md`, `SPACE-BATTLE-IMPLEMENTATION-GUIDE.md`, and `SPACE-PRODUCT-INTEGRATION-ROADMAP.md` to record the new contract and remaining work.
-- Tests have been authored but not executed. No CI run was started or awaited.
+- Space CI Run #802 passed the projectile flight regression suite, complete unit/content tests, generated-bundle verification, and Browser smoke.
 - Remaining: impact/miss effect feedback, guided/retargeting behavior, en-route collision and dynamic obstruction, ammunition/recovery, active defense/interception.
 
 
@@ -566,7 +566,7 @@ npm run start:debug
 - Reconciled concurrent branch commits that added launch-time source/target visibility evidence and exposed projectiles through team-scoped Runtime Read Models. Preserved those changes and removed a duplicate visibility-field declaration introduced while both work streams were advancing.
 - Updated `space/src/presentation/battle-canvas.js` to draw visible in-flight projectiles and draw an origin trail only when the Read Model supplies a disclosed origin.
 - Added Canvas rendering and Runtime team Read Model regression tests. Hidden hostile launcher identity remains omitted while the friendly target can still see an incoming projectile.
-- Updated the Runtime contract, implementation guide, and roadmap. Tests have not been executed; no CI was started or awaited.
+- Updated the Runtime contract, implementation guide, and roadmap. Space CI Run #802 passed the complete unit/content suite and Browser smoke; manual GUI acceptance remains open.
 
 
 ### Follow-up — Safe projectile miss narration
