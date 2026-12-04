@@ -432,7 +432,7 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 ### Next implementation order
 
-1. Migrate original weapon/projectile behavior into Space Domain + Runtime; the Legacy Runtime adapter still does not provide full weapon parity.
+1. Complete the authored weapon vertical slice in the formal product entry: target selection, range/LOS preview, LaunchWeapon command, and visible projectile/impact feedback. Runtime projectile scheduling and impact already exist; the Legacy adapter now carries only explicitly authored weapon definitions and does not invent defaults.
 2. Complete active defense/interception and remaining action-slot constraints without bypassing Application commands.
 3. Finish remaining enemy AI, movement/weapon event visibility, terrain/vision/task/codex parity and validate each Feature ID against the migration matrix.
 4. Evolve return-to-loadout into the intended full hangar/ship-selection experience; keep pause as Presentation-only and never advance BTU from wall-clock time.
@@ -547,4 +547,11 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 
 - The Port pins a ship to its first valid World ID for the Battle session and rejects later remapping before transport.
 - This prevents accidental cross-World state substitution during a live Battle.
+
+### 2026-12-04 follow-up — Authored weapon data reaches Battle Runtime
+
+- Legacy Scenario DTO now preserves an optional, validated weapon definition (ID, damage, shield damage, range, projectile BTU); absent weapons remain `null`.
+- Legacy Runtime Adapter maps only that explicit data into Ship Domain. It does not synthesize starter weapons or infer V3 capabilities.
+- Added contract tests for DTO validation, immutable copying, Runtime propagation, and Application `LaunchWeapon` → projectile launch → Impact damage.
+- Remaining gap: the formal product entry still has no weapon target-selection/range preview/fire control; the next slice should wire the existing Application command through a readable UI and verify it in Browser smoke.
 
