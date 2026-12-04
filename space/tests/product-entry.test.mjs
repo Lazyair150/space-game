@@ -24,7 +24,7 @@ test('formal combat log renders projected resource deltas instead of discarding 
 
 test('formal combat log renders spotted enemy Telegraphs', () => {
   const source = entry;
-  assert.match(source, /case 'enemy\\.telegraph\\.spotted'/);
+  assert.match(source, /case 'enemy\.telegraph\.spotted'/);
   assert.match(source, /正在准备攻击/);
 });
 
