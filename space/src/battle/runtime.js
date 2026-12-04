@@ -18,7 +18,7 @@ import { createScheduledEvent } from './timeline.js';
 import { BattleActionRegistry } from './action.js';
 import { ResourceBook, createResourcePool } from './resources.js';
 import { assembleShip } from './ship-assembly.js';
-import { createGrid, createRoute, MovementPlan } from './movement.js';
+import { createGrid, createRoute, findGridPath, MovementPlan } from './movement.js';
 
 const DEFAULT_WEAPON = Object.freeze({ damage: 6, shieldDamage: 6, range: 3, projectileBTU: 1 });
 
@@ -274,6 +274,15 @@ export class BattleRuntime {
     }
     this.sim.scheduleWeapon({ attackerId, targetId, btu });
     return Object.freeze({ attackerId, targetId, scheduledBTU: btu });
+  }
+
+  previewMove({ shipId, destination, maxSteps = Infinity } = {}) {
+    const ship = this.sim.getShip(shipId);
+    const occupied = this.sim.ships
+      .filter((other) => other.id !== shipId && other.status === 'operational')
+      .map((other) => other.position);
+    const path = findGridPath(this.grid, ship.position, destination, { occupied, maxSteps });
+    return path ? Object.freeze(path.map((point) => Object.freeze({ ...point }))) : null;
   }
 
   scheduleMove({ shipId, destination, waypoints, segmentBTU = 2, blocked = () => false } = {}) {
