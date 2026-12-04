@@ -119,3 +119,6 @@ export function planLegacyEnemyAttack({ enemy, player, grid } = {}) {
 }
 
 export { ENEMY_ABILITIES };
+
+
+export { computeAim as computeLegacySkillAim, coveredCells as getCoveredGridCells };
