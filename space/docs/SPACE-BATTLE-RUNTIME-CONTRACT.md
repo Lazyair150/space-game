@@ -60,7 +60,8 @@ Runtime **不会**在 tick 中 `await`。未预解析的请求返回 `unknown` �
 
 ## 明确边界
 
-- 防御组件、持续效果、武器多目标、弹体拦截仍未接入。
+- 武器当前仅有直接 BattleSim/Runtime 的时间到 Impact 垂直切片；Legacy Runtime adapter 仍将 weapon 映射为 null。空间轨迹/制导、目标丢失策略、弹药/恢复阶段、多目标武器和弹体拦截仍未接入。
+- 武器行动槽与移动后发射约束已接入 Runtime；新增测试已编写，尚未执行。
 - V3 adapter 的 `unknown` 跨进程恢复仍依赖外部对账端点；Runtime 只保证不跳过屏障。
 - `battle.html` 仍是战斗垂直切片演示，不是完整游戏 UI。
 - Movement 只处理位置与占用，不处理地形伤害/视野。
