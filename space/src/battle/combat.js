@@ -274,6 +274,8 @@ export function cloneShip(ship) {
     ...ship,
     position: { ...ship.position },
     defense: { ...ship.defense },
+    resources: ship.resources ? { ...ship.resources } : null,
+    skillIds: [...(ship.skillIds ?? [])],
     actions: [...ship.actions],
   };
 }
