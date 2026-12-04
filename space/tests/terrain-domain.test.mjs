@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createTerrainBoard, getTerrainDefinition, TERRAIN_KINDS } from '../src/battle/terrain-domain.js';
+
+test('Space terrain catalog preserves six original terrain identities and effects', () => {
+  assert.deepEqual(TERRAIN_KINDS, ['deck', 'grate', 'coolant', 'scorched', 'crate', 'wall']);
+  assert.deepEqual(getTerrainDefinition('deck').regen, { charge: 1, heat: 1 });
+  assert.deepEqual(getTerrainDefinition('grate').regen, { charge: 2, heat: 0 });
+  assert.deepEqual(getTerrainDefinition('coolant').regen, { charge: 1, heat: -1 });
+  assert.deepEqual(getTerrainDefinition('scorched').regen, { charge: 0, heat: 2 });
+  assert.equal(getTerrainDefinition('crate').blocksLineOfSight, true);
+  assert.equal(getTerrainDefinition('wall').blocksMovement, true);
+  assert.throws(() => getTerrainDefinition('unknown'), { code: 'UNKNOWN_TERRAIN_KIND' });
+});
+
+test('TerrainBoard provides immutable per-cell movement, sight and resource semantics', () => {
+  const board = createTerrainBoard({
+    id: 'scenario-board',
+    cells: [[{ kind: 'deck' }, { kind: 'crate' }], [{ kind: 'coolant' }, { kind: 'scorched' }]],
+  });
+  assert.equal(board.width, 2);
+  assert.equal(board.height, 2);
+  assert.equal(board.blocksMovement({ x: 1, y: 0 }), true);
+  assert.equal(board.blocksLineOfSight({ x: 1, y: 0 }), true);
+  assert.equal(board.blocksMovement({ x: 0, y: 1 }), false);
+  assert.deepEqual(board.cellAt({ x: 0, y: 1 }).resourceEffects, { charge: 1, heat: -1 });
+  assert.equal(board.cellAt({ x: 1, y: 1 }).effects.includes('fire-skill-may-create-scorch'), true);
+  assert.equal(board.cellAt({ x: 8, y: 8 }), null);
+  assert.equal(Object.isFrozen(board.cells[0][1]), true);
+  assert.throws(() => { board.cells[0][0].kind = 'wall'; }, TypeError);
+  assert.throws(() => createTerrainBoard({ id: 'bad', cells: [[{ kind: 'deck' }], []] }), /rectangular/);
+});
