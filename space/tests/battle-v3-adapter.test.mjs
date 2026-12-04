@@ -81,6 +81,50 @@ test('未完成/状态未知的 Tick 阻止新 RequestId，避免盲目重复推
   assert.equal(transport.calls.length, 1);
 });
 
+test('多 World Host 允许不同 World 独立推进 Tick，但同一 World 仍受 Inbox 屏障约束', async () => {
+  const transport = fakeTransport(async (request) => ({
+    status: 'accepted',
+    body: { worldId: request.payload.worldId, worldVersion: 1 },
+  }));
+  transport.capabilities = { multiWorld: true };
+  const adapter = createV3Adapter({ battleId: 'multi-world', transport });
+
+  const alpha = await adapter.submit({
+    requestId: 'tick:alpha:1',
+    kind: V3_REQUEST_KIND.BATTLE_TICK,
+    payload: { worldId: 'world:alpha' },
+  });
+  assert.equal(alpha.state, V3_REQUEST_STATE.ACCEPTED);
+
+  const beta = await adapter.submit({
+    requestId: 'tick:beta:1',
+    kind: V3_REQUEST_KIND.BATTLE_TICK,
+    payload: { worldId: 'world:beta' },
+  });
+  assert.equal(beta.state, V3_REQUEST_STATE.ACCEPTED);
+  assert.equal(transport.calls.length, 2);
+
+  await assertAsyncCode(
+    () => adapter.submit({
+      requestId: 'tick:alpha:2',
+      kind: V3_REQUEST_KIND.BATTLE_TICK,
+      payload: { worldId: 'world:alpha' },
+    }),
+    V3_ADAPTER_REASON.unknownRequest,
+  );
+  assert.equal(transport.calls.length, 2);
+
+  adapter.ingest({ requestId: 'tick:alpha:1', resultId: 'result:alpha:1', payload: { worldVersion: 2 } });
+  adapter.commitInbox('result:alpha:1');
+  const nextAlpha = await adapter.submit({
+    requestId: 'tick:alpha:2',
+    kind: V3_REQUEST_KIND.BATTLE_TICK,
+    payload: { worldId: 'world:alpha' },
+  });
+  assert.equal(nextAlpha.state, V3_REQUEST_STATE.ACCEPTED);
+  assert.equal(transport.calls.length, 3);
+});
+
 test('Tick 只有在结果提交到 Inbox 后才允许创建下一请求', async () => {
   const transport = fakeTransport(async () => ({ status: 'accepted' }));
   const adapter = createV3Adapter({ battleId: 'b1', transport });
