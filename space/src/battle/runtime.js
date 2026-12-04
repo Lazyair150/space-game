@@ -522,6 +522,20 @@ export class BattleRuntime {
     return Object.freeze({
       battleId: this.sim.battleId,
       btu: this.btu,
+      board: Object.freeze({
+        width: this.grid.width,
+        height: this.grid.height,
+        cells: Object.freeze(Array.from({ length: this.grid.height }, (_, y) => Object.freeze(
+          Array.from({ length: this.grid.width }, (_, x) => {
+            const terrain = this.grid.terrainAt({ x, y });
+            return Object.freeze({
+              kind: terrain?.kind ?? (this.grid.isBlocked({ x, y }) ? 'blocked' : 'deck'),
+              blocksMovement: this.grid.isBlocked({ x, y }),
+              blocksLineOfSight: this.grid.blocksLineOfSight({ x, y }),
+            });
+          }),
+        ))),
+      }),
       result: this.result,
       portConnected: Boolean(this.port),
       ships: this.sim.ships.map((ship) => Object.freeze({
