@@ -32,7 +32,7 @@ export function projectObjectives(definitions = [], facts = []) {
       throw new TypeError('Every objective requires a stable non-empty id.');
     }
     const requiredCount = validCount(definition.requiredCount);
-    if (!SUPPORTED_KINDS.has(definition.kind)) {
+    if (!SUPPORTED_KINDS.has(definition.kind) || !['enemy', 'player'].includes(definition.faction)) {
       return Object.freeze({
         ...definition,
         requiredCount,
