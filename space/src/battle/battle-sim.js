@@ -173,6 +173,7 @@ export class BattleSim {
     const skills = [];
     const telegraphs = [];
     const misses = [];
+    const cancelledTelegraphs = [];
     for (const event of events) {
       if (event.type === 'projectile.impact') {
         const projectile = this.projectiles.get(event.payload.projectileId);
@@ -191,7 +192,18 @@ export class BattleSim {
         );
       } else if (event.type === 'enemy.telegraph.impact') {
         const plan = event.payload.plan;
+        const source = this.ships.find((ship) => ship.id === plan.enemyId);
         const target = this.ships.find((ship) => ship.id === plan.targetId);
+        if (!source || source.status !== 'operational') {
+          cancelledTelegraphs.push({ enemyId: plan.enemyId, targetId: plan.targetId, skillId: plan.skillId, reason: 'source-destroyed' });
+          continue;
+        }
+        const available = source.resources?.[plan.element] ?? 0;
+        if (available < plan.cost) {
+          cancelledTelegraphs.push({ enemyId: plan.enemyId, targetId: plan.targetId, skillId: plan.skillId, reason: 'resource-unavailable' });
+          continue;
+        }
+        source.resources[plan.element] = available - plan.cost;
         const covered = plan.coveredTiles.some((tile) => tile.x === target?.position.x && tile.y === target?.position.y);
         if (!target || target.status !== 'operational' || !covered) {
           misses.push({ enemyId: plan.enemyId, targetId: plan.targetId, skillId: plan.skillId });
@@ -234,6 +246,7 @@ export class BattleSim {
       }
     }
     for (const miss of misses) this._log('enemy.telegraph.missed', miss);
+    for (const cancelled of cancelledTelegraphs) this._log('enemy.telegraph.cancelled', cancelled);
     if (effects.length === 0) return;
     const resolution = resolveEffectBatch({ ships: this.ships, effects });
     for (const entry of resolution.applied) {
