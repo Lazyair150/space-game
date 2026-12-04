@@ -77,6 +77,47 @@ test('team combat log records friendly movement segments without exposing enemy 
   app.close();
 });
 
+test('friendly projectile miss is narrated without revealing the opposing target ID', () => {
+  const app = createBattleApplication({
+    battleId: 'projectile-miss-log',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, position: { x: 0, y: 0 },
+        weapon: { id: 'slow-rail', damage: 8, shieldDamage: 0, range: 6, projectileBTU: 3 } },
+      { id: 'A-2', team: 'A', hull: 30, position: { x: 0, y: 1 },
+        weapon: { id: 'fast-rail', damage: 10, shieldDamage: 0, range: 6, projectileBTU: 1 } },
+      { id: 'B-1', team: 'B', hull: 5, position: { x: 3, y: 0 } },
+    ],
+    pulseTimes: [19],
+    kMax: 0,
+  });
+  assert.equal(app.dispatch({
+    type: BATTLE_COMMAND.LAUNCH_WEAPON,
+    commandId: 'slow-rail-launch',
+    attackerId: 'A-1',
+    targetId: 'B-1',
+  }).status, 'accepted');
+  assert.equal(app.dispatch({
+    type: BATTLE_COMMAND.LAUNCH_WEAPON,
+    commandId: 'fast-rail-launch',
+    attackerId: 'A-2',
+    targetId: 'B-1',
+  }).status, 'accepted');
+  app.dispatch({ type: BATTLE_COMMAND.COMMIT_ROUND, commandId: 'projectile-miss-commit' });
+  let steps = 0;
+  while (app.hasPendingRoundResolution() && steps < 30) {
+    app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: `projectile-miss-step-${steps}` });
+    steps += 1;
+  }
+  const log = app.readForTeam('A').combatLog;
+  const missed = log.find((entry) => entry.kind === 'projectile.missed');
+  assert.ok(missed);
+  assert.equal(missed.shipId, 'A-1');
+  assert.equal(missed.reason, 'target-destroyed');
+  assert.equal(Object.hasOwn(missed, 'targetId'), false);
+  assert.equal(JSON.stringify(log).includes('B-1'), false);
+  app.close();
+});
+
 test('enemy Telegraph narration uses visibility captured when the Telegraph is locked', () => {
   const makeIntelApp = (playerVision) => createBattleApplication({
     battleId: `telegraph-visibility-${playerVision}`,
