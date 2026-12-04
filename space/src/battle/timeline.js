@@ -243,6 +243,18 @@ export class BattleTimeline {
   }
 
   /**
+   * Cancel one pending event. Event identity remains reserved for the lifetime
+   * of the timeline, preventing a cancelled id from being reused.
+   */
+  cancel(eventId) {
+    const index = this._events.findIndex((event) => event.id === eventId);
+    if (index < 0) return false;
+    const [event] = this._events.splice(index, 1);
+    this._pendingKeys.delete(event.stableKey);
+    return true;
+  }
+
+  /**
    * 预览下一个 ResolutionBatch（同一 BTU + 同一 CausalPhase），不消费。
    * 没有事件时返回 null。
    */
