@@ -605,3 +605,33 @@ test('stunned units skip the next round and cannot plan movement or attacks', ()
   assert.deepEqual(runtime.lockEnemyTelegraphs({ playerId: 'player' }), []);
   runtime.pulse.close();
 });
+
+
+test('enemy Telegraph is cancelled when its planned movement fails to reach its locked origin', () => {
+  const runtime = new BattleRuntime({
+    battleId: 'enemy-telegraph-source-displaced',
+    ships: [
+      { id: 'player', team: 'A', hull: 100, shield: 0, position: { x: 0, y: 0 }, vision: 7 },
+      { id: 'ally', team: 'A', hull: 100, shield: 0, position: { x: 3, y: 0 }, vision: 7 },
+      { id: 'enemy', team: 'B', hull: 60, shield: 0, position: { x: 2, y: 0 }, vision: 5,
+        movement: 3, stability: 3, skillIds: ['laser'], resources: { charge: 1, heat: 0 } },
+    ],
+    roundLength: 20, pulseTimes: [5], kMax: 0,
+  });
+  runtime.scheduleMove({
+    shipId: 'enemy',
+    waypoints: [{ x: 2, y: 0 }, { x: 3, y: 0 }],
+    segmentBTU: 1,
+  });
+  const plans = runtime.lockEnemyTelegraphs({ playerId: 'player' });
+  assert.equal(plans.length, 1);
+  runtime.resolveEnemyTelegraphs();
+  runtime.step();
+  assert.deepEqual(runtime.sim.getShip('enemy').position, { x: 2, y: 0 });
+  runtime.step();
+  assert.equal(runtime.sim.getShip('player').hull, 100);
+  assert.equal(runtime.sim.getShip('enemy').resources.charge, 1);
+  assert.equal(runtime.trace.some((entry) => entry.kind === 'enemy.telegraph.cancelled'
+    && entry.reason === 'source-displaced'), true);
+  runtime.pulse.close();
+});
