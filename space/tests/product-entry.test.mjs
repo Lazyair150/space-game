@@ -79,3 +79,11 @@ test('formal product HUD exposes weapon targeting only through visible team Read
   assert.match(entry, /ship\.position\.x === x/);
   assert.match(entry, /const targetPosition = target\.position/);
 });
+
+
+test('formal weapon range preview excludes cells blocked by terrain line of sight', () => {
+  assert.match(entry, /import \{ hasTerrainLineOfSight \} from '\.\.\/battle\/terrain-domain\.js'/);
+  assert.match(entry, /function weaponHasLineOfSight\(battle, from, to\)/);
+  assert.match(entry, /weaponHasLineOfSight\(battle, origin, target\)/);
+  assert.match(entry, /目标被墙壁或货箱遮挡/);
+});
