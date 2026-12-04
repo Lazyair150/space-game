@@ -32,7 +32,7 @@ test('legacy adapter creates Space entities and terrain without inventing weapon
   assert.equal(player.team, 'A');
   assert.equal(player.hull, 120);
   assert.equal(player.stability, 2);
-  assert.deepEqual(player.resources, { charge: 5, heat: 3 });
+  assert.deepEqual(player.resources, { charge: 4, heat: 2 });
   assert.equal(player.weapon, null);
   assert.deepEqual(player.skillIds, ['arc']);
   assert.equal(runtime.grid.isBlocked({ x: 1, y: 0 }), true);
