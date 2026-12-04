@@ -762,7 +762,7 @@ test('mecha can plan movement and melee from its projected destination in one ro
   });
   const melee = runtime.scheduleMeleeAttack({ playerId: 'player' });
   assert.equal(melee.targetId, 'enemy');
-  assert.equal(melee.scheduledBTU, 2);
+  assert.equal(melee.btu, 2);
   runtime.step(); // Pulse
   runtime.step(); // Movement segment 1
   runtime.step(); // Movement segment 2
