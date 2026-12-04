@@ -434,3 +434,18 @@ test('legacy adapter carries authored mission outcome policy into an immutable R
   assert.equal(Object.isFrozen(runtime.getMissionOutcomePolicy()), true);
   assert.equal(Object.hasOwn(runtime.snapshot(), 'missionOutcomePolicy'), false);
 });
+
+
+test('legacy adapter preserves authored mission reward definitions without granting them', () => {
+  const source = scenario();
+  const authored = [{ id: 'credit-cache', kind: 'currency', targetId: 'credits', quantity: 100 }];
+  const dto = Object.freeze({ ...source, missionRewards: authored });
+  const options = createLegacyRuntimeOptions(dto, {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
+  });
+  assert.deepEqual(options.missionRewards, authored);
+  const runtime = new BattleRuntime(options);
+  assert.deepEqual(runtime.getMissionRewardDefinitions(), authored);
+  assert.equal(Object.isFrozen(runtime.getMissionRewardDefinitions()), true);
+  assert.equal(Object.hasOwn(runtime.snapshot(), 'missionRewards'), false);
+});
