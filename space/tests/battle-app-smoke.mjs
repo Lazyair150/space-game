@@ -37,6 +37,15 @@ try {
     await sleep(250);
   }
   if (!ready) throw new Error('DevTools 端口未就绪。');
+  let serverReady = false;
+  for (let i = 0; i < 80; i += 1) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${SERVER_PORT}/health`);
+      if (response.ok) { serverReady = true; break; }
+    } catch {}
+    await sleep(150);
+  }
+  if (!serverReady) throw new Error('Space 静态服务器未就绪。');
   const targetResponse = await fetch(`http://127.0.0.1:${PORT}/json/new?${encodeURIComponent(APP)}`, { method: 'PUT' });
   const target = await targetResponse.json();
   socket = new WebSocket(target.webSocketDebuggerUrl);
