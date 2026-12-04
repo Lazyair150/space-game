@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createLegacyScenarioDto } from '../src/battle/legacy-scenario.js';
 import { createLegacyBattleApplication } from '../src/battle-application.js';
 
-function createScenario({ charge = 2, heat = 0, loadout = ['arc'] } = {}) {
+function createScenario({ charge = 2, heat = 0, loadout = ['arc'], enemyHull = 50 } = {}) {
   return createLegacyScenarioDto({
     map: Array.from({ length: 2 }, () => Array.from({ length: 5 }, () => ({ type: 'deck' }))),
     player: {
@@ -12,7 +12,7 @@ function createScenario({ charge = 2, heat = 0, loadout = ['arc'] } = {}) {
       alive: true, mode: 'ship', loadout: loadout.map((id) => ({ id })),
     },
     enemies: [{
-      id: 'enemy', kind: 'drone', r: 0, c: 3, hp: 50, maxHp: 50,
+      id: 'enemy', kind: 'drone', r: 0, c: 3, hp: enemyHull, maxHp: enemyHull,
       stab: 3, maxStab: 3, energy: { charge: 1, heat: 0 }, mov: 2, vision: 5,
       alive: true, skills: ['laser'],
     }],
@@ -132,7 +132,7 @@ test('Blink commits its landing position through Runtime after the Impact batch'
 });
 
 test('Core skill knockback commits only legal destination cells', () => {
-  const app = createLegacyBattleApplication(createScenario({ heat: 4, loadout: ['core'] }), {
+  const app = createLegacyBattleApplication(createScenario({ heat: 4, loadout: ['core'], enemyHull: 100 }), {
     roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
   });
   app.dispatch({
