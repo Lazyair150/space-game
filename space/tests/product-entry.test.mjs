@@ -64,3 +64,14 @@ test('formal presentation keeps deterministic scenario selection available', () 
   assert.match(entry, /searchParams\.get\('seed'\)/);
   assert.match(entry, /scenarioId: `space-\$\{seed\}`/);
 });
+
+test('formal product HUD exposes weapon targeting only through visible team Read Model and Application command', () => {
+  assert.match(html, /id="weapon-btn"/);
+  assert.match(entry, /weaponAiming/);
+  assert.match(entry, /weaponRangeTiles/);
+  assert.match(entry, /previewWeaponTiles/);
+  assert.match(entry, /team !== 'A'/);
+  assert.match(entry, /command\('LaunchWeapon'/);
+  assert.match(entry, /迷雾残影不能作为武器目标/);
+  assert.match(entry, /plannedShipPosition/);
+});
