@@ -403,6 +403,18 @@ export class BattleSim {
     for (const miss of misses) this._log('enemy.telegraph.missed', miss);
     for (const miss of meleeMisses) this._log('legacy.player-melee.missed', miss);
     for (const cancelled of cancelledTelegraphs) this._log('enemy.telegraph.cancelled', cancelled);
+    const sourceVisibility = new Map();
+    for (const effect of effects) {
+      if (sourceVisibility.has(effect.sourceId)) continue;
+      const source = this.ships.find((ship) => ship.id === effect.sourceId);
+      if (!source) continue;
+      const position = { ...source.position };
+      sourceVisibility.set(effect.sourceId, {
+        sourceId: source.id,
+        position,
+        visibleToTeams: this.visibilityAt?.({ ship: source, position }) ?? [],
+      });
+    }
     const resolution = effects.length > 0 ? resolveEffectBatch({ ships: this.ships, effects }) : { applied: [], destroyed: [] };
     const sourcesByTarget = new Map();
     for (const effect of effects) {
@@ -411,9 +423,11 @@ export class BattleSim {
       sourcesByTarget.set(effect.targetId, sources);
     }
     for (const entry of resolution.applied) {
+      const sourceIds = [...(sourcesByTarget.get(entry.targetId) ?? [])].sort();
       this._log('damage.applied', {
         ...entry,
-        sourceIds: [...(sourcesByTarget.get(entry.targetId) ?? [])].sort(),
+        sourceIds,
+        sourceVisibility: sourceIds.map((sourceId) => sourceVisibility.get(sourceId)).filter(Boolean),
       });
     }
     for (const melee of legacyMelee) {
