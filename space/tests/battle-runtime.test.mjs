@@ -904,8 +904,10 @@ test('weapon launch waits for planned movement and validates range from the proj
     (error) => error.code === 'ACTION_BEFORE_MOVEMENT',
   );
   const scheduled = runtime.scheduleWeapon({ attackerId: 'A-1', targetId: 'B-1' });
-  assert.equal(scheduled.scheduledBTU, 2);
+  assert.equal(scheduled.scheduledBTU, 4);
   runtime.commitRound();
+  assert.equal(runtime.step().phase, 'Movement');
+  assert.deepEqual(runtime.sim.getShip('A-1').position, { x: 1, y: 0 });
   assert.equal(runtime.step().phase, 'Movement');
   assert.deepEqual(runtime.sim.getShip('A-1').position, { x: 2, y: 0 });
   assert.equal(runtime.step().phase, 'Launch');
