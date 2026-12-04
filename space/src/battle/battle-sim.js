@@ -367,6 +367,38 @@ export class BattleSim {
     }
   }
 
+  applySystemDamage({ targetId, damage, reason, btu = this.timeline.currentBTU } = {}) {
+    const target = this.getShip(targetId);
+    if (!Number.isFinite(damage) || damage < 0 || typeof reason !== 'string' || !reason) {
+      throw new CombatError(COMBAT_REASON.INVALID_EFFECT, 'System damage requires a target, non-negative damage and reason.');
+    }
+    if (target.status !== SHIP_STATUS.Operational || damage === 0) return null;
+    const before = { hull: target.hull, status: target.status };
+    target.hull = Math.max(0, target.hull - damage);
+    if (target.hull === 0) target.status = SHIP_STATUS.Destroyed;
+    const applied = Object.freeze({
+      targetId,
+      sourceId: 'system',
+      reason,
+      damage: before.hull - target.hull,
+      before,
+      after: { hull: target.hull, status: target.status },
+      bypassedShield: true,
+      bypassedDefense: true,
+      btu,
+    });
+    this._log('system.damage.applied', applied);
+    if (target.status === SHIP_STATUS.Destroyed) {
+      this._log('ship.destroyed', { ids: [targetId], reason });
+    }
+    const terminal = checkTerminal(this.ships);
+    if (terminal.over) {
+      this._terminal = terminal;
+      this._terminalBTU = this.timeline.currentBTU;
+    }
+    return applied;
+  }
+
   step() {
     if (this.result) return null;
     if (this._terminal) {
