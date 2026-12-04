@@ -30,7 +30,7 @@ export function planLegacyPlayerSkill({ player, skillId, targetCell = null, enem
     ? player.position
     : { x: targetCell.x, y: targetCell.y };
   if (skill.id !== 'vent'
-    && Math.hypot(aimTarget.x - player.position.x, aimTarget.y - player.position.y) > skill.range) return null;
+    && Math.max(Math.abs(aimTarget.x - player.position.x), Math.abs(aimTarget.y - player.position.y)) > skill.range) return null;
   const aim = computeLegacySkillAim(player, { position: aimTarget }, skill, grid);
   if (!aim) return null;
   const coveredTiles = getCoveredGridCells(aim, grid);
