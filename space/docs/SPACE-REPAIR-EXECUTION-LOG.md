@@ -695,3 +695,9 @@ npm run start:debug
 - Claims use stable `missionId:rewardId` identifiers. Failure outcomes create no claims; active outcomes remain pending; unsupported outcomes remain unsupported; successful outcomes without authored rewards return explicit none.
 - Runtime and Legacy DTO/adapter preserve authored reward definitions; BattleApplication emits the team-scoped manifest; victory UI calls claims “pending settlement”.
 - This module does not grant inventory, persist claims, or call V3. Pure reducer, DTO, adapter, Application, and Presentation tests have been authored; the newest reward-manifest suite has not yet been verified by CI.
+
+
+### Mission Reward CI evidence
+
+- Reward projector, stable mission identity, scenario DTO and Application/HUD integration passed Space CI Run #47379700020 on commit `2f7be59b`.
+- The later adapter identity-propagation test initially failed because its fixture did not pass `missionId` into the DTO. The fixture was corrected in commit `08922ca6`; workflow Run #47379822030 was still in progress at the latest check. Treat that additional adapter test as pending until its run completes.
