@@ -370,3 +370,13 @@ Telegraph 资源结算边界：锁定与排程阶段不扣技能资源；进入 
 - CommandId 幂等仍由 Application 统一保证；重复提交同一命令不会重复扣费或重复排程。
 - 新增 `player-skill-execution.test.mjs`，覆盖命令提交、幂等、Impact 伤害、资源扣除和资源不足拒绝。
 - 当前此切片不代表完整技能集迁移：地形灼烧、闪现位移、击退、技能冷却/回合权限、正式 HUD 与 V3 Ready/Order 联动仍未完成。
+
+
+### Intel Projection 与迷雾隔离
+
+- Runtime 新增 `snapshotForTeam(team)`，Application 新增 `readForTeam(team)`。
+- 玩家 Read Model 始终保留己方单位；敌方单位必须同时满足玩家视野距离与 LOS 才会出现。
+- 可见敌方投影只包含玩家可观察的身份/阵营/位置/船体/护盾/状态/形态及 Telegraph 覆盖格，不包含技能负载、资源、巡逻、锚点、敌方视野或完整 AI 战术状态。
+- 隐藏敌方移动计划不会出现在玩家 Movement Projection；完整 `read()` 仅供开发/调试和内部测试，不得被正式玩家 UI 使用。
+- 玩家技能预览只对当前可见敌方展示目标效果，避免通过预览泄漏隐藏单位位置。
+- Application Prototype 已切换为 `readForTeam('A')`；新增测试覆盖隐藏敌方剔除与可见敌方敏感字段剥离。
