@@ -6,7 +6,7 @@ function deepFreeze(value) {
 }
 
 import { planLegacyEnemyAttack } from './enemy-attack-planning.js';
-import { planLegacyEnemyMovement } from './enemy-planning.js';
+import { legacyMovementAllowance, planLegacyEnemyMovement } from './enemy-planning.js';
 /**
  * BattleRuntime is the single coordinator for one battle:
  * timeline, pulse/K, combat, action lifecycle, resources, ship assembly and
@@ -649,6 +649,12 @@ export class BattleRuntime {
       error.code = 'INVALID_ROUTE_ORIGIN';
       throw error;
     }
+    const movementAllowance = legacyMovementAllowance(ship);
+    if (Number.isFinite(movementAllowance) && route.waypoints.length - 1 > movementAllowance) {
+      const error = new Error(`移动路线超过当前行动力：${route.waypoints.length - 1}/${movementAllowance}。`);
+      error.code = 'MOVEMENT_LIMIT_EXCEEDED';
+      throw error;
+    }
     const plan = new MovementPlan({
       route,
       grid: this.grid,
@@ -1083,6 +1089,7 @@ export class BattleRuntime {
         maxStability: ship.maxStability,
         resources: ship.resources ? Object.freeze({ ...ship.resources }) : null,
         movement: ship.movement,
+        movementAllowance: legacyMovementAllowance(ship),
         vision: ship.vision,
         legacyKind: ship.legacyKind,
         mode: ship.mode,
