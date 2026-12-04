@@ -362,3 +362,21 @@ npm run start:debug
 - The team CombatLog projection allowlists this fact only for a ship belonging to the reading team. Enemy movement remains absent from the opposing team's log; no raw movement plan/path is forwarded.
 - Added a regression with both teams moving in the same BTU: team A sees A-1's committed segment and cannot discover B-1's identity or movement through its log.
 - This records actual committed movement, not planned movement. Blocked/cancelled plans do not fabricate movement facts.
+
+## 2026-12-04 — Event-time visibility for enemy Telegraphs
+
+### Implemented (tests added; execution not yet verified)
+
+- At the moment `enemy.telegraph.locked` is emitted, Runtime snapshots which opposing team(s) currently see the enemy's actual position using the already-refreshed team Intel grid.
+- The raw internal event retains `visibleToTeams`, the enemy team/position, and a copy of the locked Telegraph facts. This is historical evidence; later Intel refreshes do not rewrite it.
+- `BattleApplication.readForTeam(team)` now projects `enemy.telegraph.spotted` only when that team appears in the event-time visibility snapshot. The public projection uses an explicit field allowlist and does not expose the visibility metadata.
+- The formal combat log renders a spotted Telegraph as an enemy preparing an attack.
+- Regression coverage checks visible-at-lock disclosure, hidden-at-lock suppression, and that revealing the enemy later does not retroactively add the historical Telegraph to the player's log.
+
+### Boundaries
+
+- This slice covers enemy Telegraph lock events only. It does not yet make `enemy.plan`, enemy movement, enemy launches, or other hostile actions narratable.
+- Visibility is evaluated at the Telegraph lock event, not inferred from current Intel at read time.
+- The event stores no generic full Intel snapshot; it stores the minimum team visibility decision and a bounded set of Telegraph facts.
+- Test code has been updated but no local test command or browser GUI run has been executed in this work session. Status remains IMPLEMENTED, not UNIT_VERIFIED or GUI_VERIFIED.
+
