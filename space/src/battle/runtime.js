@@ -124,6 +124,7 @@ export class BattleRuntime {
     skills = [],
     port = null,
     grid = null,
+    terrainBoard = null,
   } = {}) {
     const built = buildShips(ships, assembly);
     this.sim = new BattleSim({
@@ -133,7 +134,21 @@ export class BattleRuntime {
     });
     this.skills = new Map(skills.map((skill) => [skill.id, createSkill(skill)]));
     this.port = port;
-    this.grid = grid ?? createGrid({ id: `${battleId}:grid`, width: 8, height: 5 });
+    this.grid = grid ?? createGrid({
+      id: `${battleId}:grid`,
+      width: terrainBoard?.width ?? 8,
+      height: terrainBoard?.height ?? 5,
+      terrainBoard,
+    });
+    const occupiedAtStart = new Set();
+    for (const ship of this.sim.ships) {
+      if (!this.grid.isInside(ship.position) || this.grid.isBlocked(ship.position)) {
+        throw new Error(`飞船 ${ship.id} 的初始位置无效或被地形阻挡。`);
+      }
+      const key = `${ship.position.x},${ship.position.y}`;
+      if (occupiedAtStart.has(key)) throw new Error(`多艘飞船不能占据同一格：${key}`);
+      occupiedAtStart.add(key);
+    }
     this.energyCapacities = built.energyCapacities;
     this.resources = new ResourceBook(
       this.sim.ships.map((ship) =>
@@ -289,21 +304,41 @@ export class BattleRuntime {
   }
 
   _resolveMovement(batch) {
-    for (const event of batch.events) {
-      const entry = this._movementPlans.get(event.payload.planId);
-      if (!entry) continue;
+    const candidates = batch.events
+      .map((event) => ({ event, entry: this._movementPlans.get(event.payload.planId) }))
+      .filter((item) => item.entry);
+    // All moves in one BTU/phase observe the same occupancy snapshot.
+    // A contested destination blocks every contender; no iteration-order winner.
+    const occupancy = new Map();
+    for (const ship of this.sim.ships) {
+      const key = `${ship.position.x},${ship.position.y}`;
+      occupancy.set(key, ship.id);
+    }
+    const destinations = new Map();
+    for (const item of candidates) {
+      const key = `${item.event.payload.to.x},${item.event.payload.to.y}`;
+      const ids = destinations.get(key) ?? [];
+      ids.push(item);
+      destinations.set(key, ids);
+    }
+    const contested = new Set(
+      [...destinations.entries()].filter(([, items]) => items.length > 1).map(([key]) => key),
+    );
+    for (const { event, entry } of candidates) {
       const ship = this.sim.getShip(entry.shipId);
-      const occupied = this.sim.ships.some(
-        (other) => other.id !== ship.id && other.position.x === event.payload.to.x && other.position.y === event.payload.to.y,
-      );
+      const targetKey = `${event.payload.to.x},${event.payload.to.y}`;
+      const occupant = occupancy.get(targetKey);
+      const occupied = (occupant !== undefined && occupant !== ship.id) || contested.has(targetKey);
       try {
         const result = entry.plan.attemptNext({
           btu: batch.btu,
-          blocked: entry.blocked(event.payload),
+          blocked: entry.blocked(event.payload) || this.grid.isBlocked(event.payload.to),
           occupied,
         });
         ship.position = { ...result.position };
-        if (result.state === 'completed') this._movementPlans.delete(event.payload.planId);
+        if (result.state === 'completed' || result.state === 'blocked') {
+          this._movementPlans.delete(event.payload.planId);
+        }
       } catch (error) {
         this.sim._log('movement.error', { planId: event.payload.planId, message: error.message });
       }
