@@ -566,18 +566,21 @@ test('enemy movement plan may still lock a Telegraph before unified Movement and
   });
   runtime.scheduleMove({
     shipId: 'enemy',
-    waypoints: [{ x: 2, y: 0 }, { x: 3, y: 0 }],
+    waypoints: [{ x: 2, y: 0 }, { x: 3, y: 0 }, { x: 4, y: 0 }],
     segmentBTU: 1,
   });
   const plans = runtime.lockEnemyTelegraphs({ playerId: 'player' });
   assert.equal(plans.length, 1);
-  assert.deepEqual(plans[0].lockedOriginPosition, { x: 3, y: 0 });
+  assert.deepEqual(plans[0].lockedOriginPosition, { x: 4, y: 0 });
   assert.equal(runtime.snapshot().ships.find((ship) => ship.id === 'enemy').actionState.hasMoved, true);
   assert.equal(runtime.snapshot().ships.find((ship) => ship.id === 'enemy').actionState.hasActed, true);
-  runtime.resolveEnemyTelegraphs();
-  runtime.step(); // Movement commits before Impact at the same BTU.
+  const pending = runtime.resolveEnemyTelegraphs();
+  assert.equal(pending[0].impactBTU, 2);
+  runtime.step(); // First movement segment; the Telegraph must not fire early.
   assert.deepEqual(runtime.sim.getShip('enemy').position, { x: 3, y: 0 });
-  runtime.step();
+  assert.equal(runtime.sim.getShip('player').hull, 100);
+  runtime.step(); // Final Movement segment commits before the same-BTU Impact.
+  assert.deepEqual(runtime.sim.getShip('enemy').position, { x: 4, y: 0 });
   assert.equal(runtime.sim.getShip('player').hull, 90);
   runtime.pulse.close();
 });
