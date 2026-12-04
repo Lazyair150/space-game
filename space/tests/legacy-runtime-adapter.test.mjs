@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLegacyRuntimeOptions } from '../src/battle/legacy-runtime-adapter.js';
+import { createLegacyRuntimeOptions, createLegacyBattleApplication } from '../src/battle/legacy-runtime-adapter.js';
 import { createLegacyScenarioDto } from '../src/battle/legacy-scenario.js';
 import { BattleRuntime } from '../src/battle/runtime.js';
 
@@ -47,4 +47,25 @@ test('legacy adapter requires explicit time policy and both living factions', ()
   assert.throws(() => createLegacyRuntimeOptions(oneSide, {
     roundLength: 20, pulseTimes: [5], kMax: 1,
   }), /living player unit and one living enemy/);
+});
+
+
+test('legacy scenario movement is dispatched through BattleApplication and read-only projection', () => {
+  const app = createLegacyBattleApplication(scenario(), {
+    roundLength: 20, pulseTimes: [10, 15], kMax: 1,
+  });
+  const accepted = app.dispatch({
+    type: 'MoveShip',
+    commandId: 'legacy-move-1',
+    shipId: 'player',
+    waypoints: [{ x: 0, y: 0 }, { x: 0, y: 1 }],
+    segmentBTU: 1,
+  });
+  assert.equal(accepted.status, 'accepted');
+  const advanced = app.dispatch({ type: 'AdvanceBattle', commandId: 'advance-1' });
+  assert.equal(advanced.status, 'accepted');
+  const view = app.read();
+  assert.deepEqual(view.battle.ships.find((ship) => ship.id === 'player').position, { x: 0, y: 1 });
+  assert.equal(Object.isFrozen(view.battle.ships[0].position), true);
+  app.close();
 });
