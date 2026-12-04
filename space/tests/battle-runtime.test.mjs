@@ -43,7 +43,7 @@ test('rejected pulse does not consume K and does not schedule a skill', () => {
   const runtime = makeRuntime({ withReady: false });
   runtime.step();
   assert.equal(runtime.pulse.kRemaining('A-1'), 1);
-  assert.equal(runtime.sim.timeline.pendingCount, 0);
+  assert.equal(runtime.sim.timeline.pendingCount, 2);
 });
 
 test('runtime exposes one clock for pulse and combat', () => {
@@ -285,4 +285,41 @@ test('player skill resolves locked coverage after same-BTU enemy movement', () =
   assert.equal(runtime.sim.getShip('enemy').hull, 50);
   assert.equal(runtime.sim.getShip('player').resources.charge, 1);
   assert.equal(runtime.trace.some((event) => event.kind === 'legacy.player-skill.released' && event.missedTargets.includes('enemy')), true);
+});
+
+
+test('runtime commits RoundStart, reapplies terrain regeneration and schedules recurring pulses', () => {
+  const terrainBoard = createTerrainBoard({
+    id: 'round-regeneration',
+    cells: [[{ kind: 'coolant' }, { kind: 'deck' }]],
+  });
+  const runtime = new BattleRuntime({
+    battleId: 'round-regeneration',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, shield: 0, position: { x: 0, y: 0 }, resources: { charge: 3, heat: 3 } },
+      { id: 'B-1', team: 'B', hull: 30, shield: 0, position: { x: 1, y: 0 }, resources: { charge: 4, heat: 4 } },
+    ],
+    terrainBoard,
+    roundLength: 20,
+    pulseTimes: [5, 10, 15],
+    kMax: 0,
+  });
+
+  assert.deepEqual(runtime.sim.getShip('A-1').resources, { charge: 4, heat: 2 });
+  assert.deepEqual(runtime.sim.getShip('B-1').resources, { charge: 5, heat: 5 });
+  runtime.step();
+  runtime.step();
+  runtime.step();
+  assert.equal(runtime.timeline.currentBTU, 15);
+  assert.equal(runtime.timeline.pendingCount, 4);
+  const boundary = runtime.step();
+  assert.equal(boundary.phase, 'RoundStart');
+  assert.equal(boundary.btu, 20);
+  assert.equal(runtime.pulse.roundIndex, 1);
+  assert.deepEqual(runtime.sim.getShip('A-1').resources, { charge: 5, heat: 1 });
+  assert.deepEqual(runtime.sim.getShip('B-1').resources, { charge: 5, heat: 5 });
+  assert.equal(runtime.trace.some((entry) => entry.kind === 'round.started' && entry.roundIndex === 1), true);
+  runtime.step();
+  assert.equal(runtime.timeline.currentBTU, 25);
+  runtime.pulse.close();
 });
