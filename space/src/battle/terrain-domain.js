@@ -88,3 +88,36 @@ export function hasTerrainLineOfSight(board, from, to) {
   }
   return true;
 }
+
+
+/**
+ * Return a new immutable TerrainBoard with selected cells changed to a
+ * different terrain kind. Dynamic terrain changes replace the board snapshot;
+ * previously published read models remain immutable.
+ */
+export function replaceTerrainCells(board, positions, nextKind, { onlyKinds = [] } = {}) {
+  if (!board || !Array.isArray(board.cells) || !Array.isArray(positions)) {
+    throw new TypeError('replaceTerrainCells requires a TerrainBoard and position array.');
+  }
+  const definition = getTerrainDefinition(nextKind);
+  const selected = new Set(positions.map((position) => {
+    if (!Number.isInteger(position?.x) || !Number.isInteger(position?.y)
+      || !board.contains(position)) throw new TypeError('Terrain change position is outside the board.');
+    return `${position.x},${position.y}`;
+  }));
+  const cells = board.cells.map((row) => row.map((cell) => {
+    const key = `${cell.position.x},${cell.position.y}`;
+    if (!selected.has(key) || (onlyKinds.length > 0 && !onlyKinds.includes(cell.kind))) {
+      return {
+        id: cell.id,
+        kind: cell.kind,
+        blocksMovement: cell.blocksMovement,
+        blocksLineOfSight: cell.blocksLineOfSight,
+        resourceEffects: { ...cell.resourceEffects },
+        effects: [...cell.effects],
+      };
+    }
+    return { id: cell.id, kind: definition.kind };
+  }));
+  return createTerrainBoard({ id: board.id, cells });
+}
