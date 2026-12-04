@@ -51,3 +51,30 @@ export function projectObjectives(definitions = [], facts = []) {
     });
   }));
 }
+
+
+/**
+ * Build the durable, team-safe objective fact stream from the full internal
+ * event history. Unlike the HUD CombatLog, this stream is not window-truncated.
+ */
+export function projectObjectiveFacts(trace = [], roster = [], team) {
+  if (!Array.isArray(trace) || !Array.isArray(roster)) {
+    throw new TypeError('Objective trace and roster must be arrays.');
+  }
+  if (!['A', 'B'].includes(team)) throw new TypeError('Objective viewer team must be A or B.');
+  const friendlyIds = new Set(roster.filter((ship) => ship.team === team).map((ship) => ship.id));
+  const hostileIds = new Set(roster.filter((ship) => ship.team !== team).map((ship) => ship.id));
+  const seenFriendly = new Set();
+  const seenHostile = new Set();
+  const facts = [];
+  for (const event of trace) {
+    if (event?.kind !== 'ship.destroyed' || !Array.isArray(event.ids)) continue;
+    const friendly = event.ids.filter((id) => friendlyIds.has(id) && !seenFriendly.has(id));
+    const hostile = event.ids.filter((id) => hostileIds.has(id) && !seenHostile.has(id));
+    friendly.forEach((id) => seenFriendly.add(id));
+    hostile.forEach((id) => seenHostile.add(id));
+    if (friendly.length > 0) facts.push({ kind: 'ship.destroyed', ids: friendly, btu: event.btu });
+    if (hostile.length > 0) facts.push({ kind: 'enemy.destroyed', count: hostile.length, btu: event.btu });
+  }
+  return Object.freeze(facts.map((fact) => Object.freeze(fact)));
+}
