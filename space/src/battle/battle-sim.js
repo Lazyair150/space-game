@@ -280,7 +280,7 @@ export class BattleSim {
             sourceId: ship.id,
             targetId: target.id,
             damage: targetEffect.damage,
-            shieldDamage: targetEffect.damage,
+            shieldDamage: 0,
             stabilityLoss: targetEffect.stabilityLoss ?? 0,
             btu: this.timeline.currentBTU,
             tags: ['legacy-player-skill', skillId],
