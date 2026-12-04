@@ -174,14 +174,14 @@ if (failed > 0) {
 test('Movement Grid delegates movement and sight semantics to TerrainBoard', () => {
   const terrainBoard = createTerrainBoard({
     id: 'legacy-map',
-    cells: [[{ kind: 'deck' }, { kind: 'crate' }], [{ kind: 'coolant' }, { kind: 'wall' }]],
+    cells: [[{ kind: 'deck' }, { kind: 'crate' }, { kind: 'deck' }], [{ kind: 'coolant' }, { kind: 'wall' }, { kind: 'deck' }]],
   });
-  const g = createGrid({ id: 'terrain-grid', width: 2, height: 2, terrainBoard });
+  const g = createGrid({ id: 'terrain-grid', width: 3, height: 2, terrainBoard });
   assert.equal(g.isBlocked({ x: 1, y: 0 }), true);
   assert.equal(g.blocksLineOfSight({ x: 1, y: 0 }), true);
   assert.equal(g.hasLineOfSight({ x: 0, y: 0 }, { x: 1, y: 0 }), true);
-  assert.equal(g.hasLineOfSight({ x: 0, y: 0 }, { x: 1, y: 1 }), false);
+  assert.equal(g.hasLineOfSight({ x: 0, y: 0 }, { x: 2, y: 0 }), false);
   assert.equal(g.isBlocked({ x: 0, y: 1 }), false);
   assert.equal(g.terrainAt({ x: 0, y: 1 }).kind, 'coolant');
-  assert.throws(() => createGrid({ id: 'wrong-size', width: 3, height: 2, terrainBoard }), /dimensions/);
+  assert.throws(() => createGrid({ id: 'wrong-size', width: 4, height: 2, terrainBoard }), /dimensions/);
 });
