@@ -361,7 +361,8 @@ export class BattleRuntime {
   lockEnemyTelegraphs({ playerId } = {}) {
     const player = this.sim.getShip(playerId);
     const enemies = this.sim.ships.filter((ship) => ship.team !== player.team && ship.status === 'operational'
-      && !this._roundActionState.get(ship.id)?.hasMoved);
+      && !this._roundActionState.get(ship.id)?.hasActed
+      && !ship.tacticalState?.stunned);
     const locked = [];
     for (const enemy of enemies) {
       const playerVisible = Math.max(
@@ -373,6 +374,8 @@ export class BattleRuntime {
       tacticalState.telegraph = plan;
       enemy.tacticalState = tacticalState;
       if (plan) {
+        const actionState = this._roundActionState.get(enemy.id);
+        if (actionState) actionState.hasActed = true;
         this.sim._log('enemy.telegraph.locked', {
           enemyId: enemy.id,
           skillId: plan.skillId,
@@ -414,7 +417,10 @@ export class BattleRuntime {
       throw error;
     }
     const player = this.sim.getShip(playerId);
-    const enemies = this.sim.ships.filter((ship) => ship.team !== player.team && ship.status === 'operational');
+    const enemies = this.sim.ships.filter((ship) => ship.team !== player.team && ship.status === 'operational'
+      && !this._roundActionState.get(ship.id)?.hasMoved
+      && !this._roundActionState.get(ship.id)?.hasActed
+      && !ship.tacticalState?.stunned);
     const busy = enemies.find((enemy) => [...this._movementPlans.values()].some((entry) => entry.shipId === enemy.id));
     if (busy) {
       const error = new Error(`Enemy already has an active movement plan: ${busy.id}`);
@@ -883,7 +889,18 @@ export class BattleRuntime {
         actionState.hasModeSwitched = false;
       }
       for (const ship of this.sim.ships) {
-        ship.tacticalState = { ...(ship.tacticalState ?? {}), guarding: false };
+        const tacticalState = { ...(ship.tacticalState ?? {}), guarding: false };
+        if (tacticalState.stunned) {
+          tacticalState.stunned = false;
+          ship.stability = 1;
+          const actionState = this._roundActionState.get(ship.id);
+          if (actionState) {
+            actionState.hasMoved = true;
+            actionState.hasActed = true;
+          }
+          this.sim._log('ship.stunned-turn-skipped', { shipId: ship.id, stability: ship.stability });
+        }
+        ship.tacticalState = tacticalState;
       }
       this._applyRoundStartResources();
       this._refreshIntel({ roundBoundary: true });
