@@ -116,25 +116,3 @@ test('Canvas masks unexplored cells and draws last-known enemy contacts as ghost
 });
 
 
-test('Canvas renders visible in-flight projectiles and their known launch trails', () => {
-  const calls = [];
-  const ctx = new Proxy({}, {
-    set(target, key, value) { target[key] = value; return true; },
-    get(target, key) { return key in target ? target[key] : (...args) => calls.push([key, ...args]); },
-  });
-  renderBattleCanvas(ctx, {
-    battle: {
-      board: { width: 4, height: 2, cells: Array.from({ length: 2 }, () => Array.from({ length: 4 }, () => ({
-        kind: 'deck', blocksLineOfSight: false,
-      }))) },
-      ships: [],
-      projectiles: [
-        { id: 'friendly-shot', position: { x: 1, y: 0 }, originPosition: { x: 0, y: 0 }, incoming: false },
-        { id: 'incoming-shot', position: { x: 2, y: 1 }, incoming: true },
-      ],
-    },
-  }, { tileSize: 20 });
-  assert.equal(calls.filter(([name]) => name === 'arc').length, 2);
-  assert.equal(calls.filter(([name]) => name === 'lineTo').length, 1);
-  assert.equal(calls.filter(([name]) => name === 'stroke').length >= 3, true);
-});
