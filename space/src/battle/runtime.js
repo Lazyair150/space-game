@@ -29,6 +29,7 @@ import { ResourceBook, createResourcePool } from './resources.js';
 import { assembleShip } from './ship-assembly.js';
 import { createGrid, createRoute, findGridPath, MovementPlan } from './movement.js';
 import { replaceTerrainCells } from './terrain-domain.js';
+import { MAX_RESOURCE } from '../config.js';
 
 const DEFAULT_WEAPON = Object.freeze({ damage: 6, shieldDamage: 6, range: 3, projectileBTU: 1 });
 
@@ -185,7 +186,7 @@ export class BattleRuntime {
         requestTick: (request) => (this.port ? this.port.submit(request, this) : this._requestTick(request)),
       },
     );
-    this._schedulePulses(1);
+    this._schedulePulses(0);
   }
 
   get timeline() { return this.sim.timeline; }
@@ -215,18 +216,51 @@ export class BattleRuntime {
     return { status: 'accepted', payload: { skillId, targetId: target.id } };
   }
 
-  _schedulePulses(rounds) {
-    for (let round = 0; round < rounds; round += 1) {
-      for (const time of this.pulse.config.pulseTimes) {
-        const btu = round * this.roundLength + time;
-        this.timeline.schedule(createScheduledEvent({
-          id: `${this.sim.battleId}:pulse:${btu}`,
-          btu,
-          phase: 'Pulse',
-          type: 'pulse.tick',
-          stableKey: `pulse:${btu}`,
-          payload: { btu },
-        }));
+  _schedulePulses(roundIndex) {
+    for (const time of this.pulse.config.pulseTimes) {
+      const btu = roundIndex * this.roundLength + time;
+      this.timeline.schedule(createScheduledEvent({
+        id: `${this.sim.battleId}:pulse:${btu}`,
+        btu,
+        phase: 'Pulse',
+        type: 'pulse.tick',
+        stableKey: `pulse:${btu}`,
+        payload: { btu, roundIndex },
+      }));
+    }
+  }
+
+  _scheduleRoundStart(roundIndex) {
+    const btu = roundIndex * this.roundLength;
+    this.timeline.schedule(createScheduledEvent({
+      id: `${this.sim.battleId}:round-start:${roundIndex}`,
+      btu,
+      phase: 'RoundStart',
+      type: 'round.start',
+      stableKey: `round-start:${roundIndex}`,
+      payload: { roundIndex },
+    }));
+    this._schedulePulses(roundIndex);
+  }
+
+  _applyRoundStartResources() {
+    for (const ship of this.sim.ships) {
+      if (ship.status !== 'operational' || !ship.resources) continue;
+      const terrain = this.grid.terrainAt(ship.position);
+      const changes = {};
+      for (const key of ['charge', 'heat']) {
+        const before = ship.resources[key] ?? 0;
+        const delta = terrain?.resourceEffects?.[key] ?? 0;
+        const after = Math.min(MAX_RESOURCE, Math.max(0, before + delta));
+        ship.resources[key] = after;
+        if (after !== before) changes[key] = { before, delta, after };
+      }
+      if (Object.keys(changes).length > 0) {
+        this.sim._log('terrain.resource-regenerated', {
+          shipId: ship.id,
+          terrain: terrain?.kind ?? 'unknown',
+          changes,
+        });
       }
     }
   }
@@ -258,6 +292,9 @@ export class BattleRuntime {
       action.lock().admit().begin();
       this._activeActions.set(actionId, { action, reservationId, resolveBTU: request.btu + 1 });
       this.sim.scheduleSkill({ shipId: request.shipId, targetId, skill, btu: request.btu + 1 });
+    }
+    if (pulse.pulseIndex === this.pulse.config.pulseTimes.length - 1) {
+      this._scheduleRoundStart(pulse.roundIndex + 1);
     }
     return pulse;
   }
@@ -635,6 +672,15 @@ export class BattleRuntime {
     if (batch.phase === 'Movement') this._resolveMovement(batch);
     if (batch.phase === 'Pulse') this._resolvePulse();
     if (batch.phase === 'Impact') this._applyLegacySkillWorldEffects(batch);
+    if (batch.phase === 'RoundStart') {
+      this.pulse.advanceRound();
+      this._applyRoundStartResources();
+      this.sim._log('round.started', {
+        roundIndex: this.pulse.roundIndex,
+        btu: batch.btu,
+        kRemaining: this.pulse.snapshot().kRemaining,
+      });
+    }
     if (batch.phase === 'Impact') this._settleActions(batch.btu);
     return batch;
   }
