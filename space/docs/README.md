@@ -26,7 +26,7 @@
 | [SPACE-LEGACY-FEATURE-MIGRATION-MAP.md](./SPACE-LEGACY-FEATURE-MIGRATION-MAP.md) | 原版地图、单位、技能、AI、任务、HUD、图鉴和流程迁移矩阵 | 产品连续性清单，逐项补证据与状态 |
 | [SPACE-APPLICATION-INTEGRATION-CONTRACT.md](./SPACE-APPLICATION-INTEGRATION-CONTRACT.md) | index.html、Application Facade、Battle Runtime、battle.html 的职责与命令/Read Model 契约 | 正式 UI 与 Runtime 集成约束 |
 | [SPACE-PLAYABLE-RELEASE-ACCEPTANCE.md](./SPACE-PLAYABLE-RELEASE-ACCEPTANCE.md) | 正式入口、原版功能、Runtime、V3、恢复和 GUI 发布阻断清单 | 交付验收清单；未验证不得打勾 |
-| [SPACE-REPAIR-EXECUTION-LOG.md](./SPACE-REPAIR-EXECUTION-LOG.md) | 产品缺陷、已提交修复、真实阻断项与下一批代码修复顺序 | 当前工程修复状态事实记录 |
+| [SPACE-REPAIR-EXECUTION-LOG.md](./SPACE-REPAIR-EXECUTION-LOG.md) | 产品缺陷、已提交修复、真实阻断项与下一批代码修复顺序 | 当前工程修复状态事实记录 |\n| [SPACE-V3-WEB-CONTRACT-AUDIT.md](./SPACE-V3-WEB-CONTRACT-AUDIT.md) | V3 Web 当前公开 HTTP 路由、GameSession 权威和可靠 Tick 对账缺口 | 只读契约审计；V3 生产适配发布门禁 |
 | [SPACE-APPLICATION-BOUNDARY-IMPLEMENTATION.md](./SPACE-APPLICATION-BOUNDARY-IMPLEMENTATION.md) | Application 命令边界、幂等、订阅、Read Model 与正式 UI 接入状态 | APP 集成实施记录 |
 | [../SPACE.md](../SPACE.md) | 旧 JavaScript 原型的玩法说明、运行入口和代码结构 | 作为旧原型说明，不作为当前 V3 融合架构规范 |
 
@@ -97,3 +97,6 @@
 - [Terrain Domain 实施记录](./SPACE-APPLICATION-BOUNDARY-IMPLEMENTATION.md#9-app-02terrain-domain-第一批实现)：记录六种原版地形语义、TerrainBoard 和 DTO 映射边界。
 
 本地启动：双击 `space\\run.bat`，默认进入正式入口 `index.html`；使用 `space\\run.bat --debug` 打开 `battle.html` 调试入口。
+
+
+V3 Web 公开接口审计：参阅 [SPACE-V3-WEB-CONTRACT-AUDIT.md](./SPACE-V3-WEB-CONTRACT-AUDIT.md)。该文档只记录 Space 侧依赖与阻断，不修改 `v3/`。
