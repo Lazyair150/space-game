@@ -59,7 +59,8 @@ function render() {
     previewSkillTiles: previewSkillPlan?.coveredTiles ?? [],
     selectedShipId: playerId,
   });
-  resolveButton.disabled = !view.battle.ships.some((ship) => ship.tacticalState?.telegraph);
+  resolveButton.disabled = !(app.hasPendingMovement() || app.hasPendingPlayerSkills()
+    || view.battle.ships.some((ship) => ship.tacticalState?.telegraph));
   releaseSkillButton.disabled = aimMode !== 'skill' || !previewSkillPlan;
   skillModeButton.textContent = aimMode === 'skill' ? '退出技能瞄准' : '进入技能瞄准';
   commitMoveButton.disabled = aimMode !== 'move' || !previewPath || previewPath.length < 2;
@@ -131,10 +132,7 @@ commitMoveButton.addEventListener('click', () => {
     waypoints: previewPath,
     segmentBTU: 1,
   });
-  if (result.status === 'accepted') {
-    advanceMovementUntilIdle();
-    status('玩家移动已由 Timeline 提交。可以规划敌方行动。');
-  }
+  if (result.status === 'accepted') status('玩家移动已加入本轮计划；敌方行动锁定后统一结算。');
   previewPath = null;
   render();
 });
@@ -163,10 +161,7 @@ releaseSkillButton.addEventListener('click', () => {
     targetCell: previewTargetCell,
     btu: app.readForTeam('A').battle.btu + 1,
   });
-  if (result.status === 'accepted') {
-    advanceUntil(() => app.hasPendingPlayerSkills());
-    status(`技能 ${skillSelect.value} 已完成 Impact 结算。`);
-  }
+  if (result.status === 'accepted') status(`技能 ${skillSelect.value} 已加入本轮计划，等待统一结算。`);
   previewSkillPlan = null;
   previewTargetCell = null;
   render();
@@ -175,9 +170,8 @@ releaseSkillButton.addEventListener('click', () => {
 enemyTurnButton.addEventListener('click', () => {
   const result = dispatch({ type: 'PlanEnemyMoves', playerId, segmentBTU: 1 });
   if (result.status === 'accepted') {
-    advanceUntil((battle) => battle.movement.length > 0);
     const locked = dispatch({ type: 'LockEnemyTelegraphs', playerId });
-    status(`敌方移动已完成；锁定可见敌方 Telegraph ${locked.data?.telegraphs?.length ?? 0} 个。`);
+    status(`双方行动已锁定；敌方移动与 ${locked.data?.telegraphs?.length ?? 0} 个 Telegraph 将在同一轮结算。`);
   }
   render();
 });
@@ -185,8 +179,14 @@ enemyTurnButton.addEventListener('click', () => {
 resolveButton.addEventListener('click', () => {
   const result = dispatch({ type: 'ResolveEnemyTelegraphs' });
   if (result.status === 'accepted') {
-    advanceUntil(() => app.hasPendingTelegraphs());
-    status('已锁定的敌方 Telegraph 结算完成。');
+    let steps = 0;
+    while ((app.hasPendingMovement() || app.hasPendingPlayerSkills() || app.hasPendingTelegraphs()) && steps < 200) {
+      const advanced = dispatch({ type: 'AdvanceBattle' });
+      if (advanced.status !== 'accepted') break;
+      steps += 1;
+    }
+    if (steps >= 200) throw new Error('本轮结算超过事件上限。');
+    status('本轮双方移动、技能与 Telegraph 已按 BTU 因果阶段统一结算。');
   }
   render();
 });
