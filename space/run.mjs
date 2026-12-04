@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { mkdir, appendFile } from 'node:fs/promises';
+import { openSync, closeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
@@ -16,6 +17,16 @@ function option(name) {
 const debug = args.includes('--debug');
 const noOpen = args.includes('--no-open');
 const noBuild = args.includes('--no-build');
+const help = args.includes('--help') || args.includes('-h');
+if (help) {
+  console.log('SPACE TACTICS launcher');
+  console.log('  run.bat                 Build and open the game');
+  console.log('  run.bat --debug         Open the battle debug page');
+  console.log('  run.bat --no-build      Skip bundle generation');
+  console.log('  run.bat --no-open       Start or reuse the server without opening a browser');
+  console.log('  run.bat --port 5180     Select the first available port from this value');
+  process.exit(0);
+}
 const requestedPort = Number(option('--port') || process.env.PORT || DEFAULT_PORT);
 if (!Number.isInteger(requestedPort) || requestedPort < 1 || requestedPort > 65535) {
   console.error('[SPACE] Invalid port.');
@@ -90,14 +101,18 @@ async function startServer(port) {
   await mkdir(localDir, { recursive: true });
   const logPath = join(localDir, 'server.log');
   await appendFile(logPath, `\n[SPACE] Starting server on port ${port}\n`);
-  const log = await import('node:fs');
-  const output = log.createWriteStream(logPath, { flags: 'a' });
-  const child = spawn(process.execPath, ['server.mjs', String(port)], {
-    cwd: ROOT,
-    detached: true,
-    stdio: ['ignore', output, output],
-    windowsHide: true,
-  });
+  const outputFd = openSync(logPath, 'a');
+  let child;
+  try {
+    child = spawn(process.execPath, ['server.mjs', String(port)], {
+      cwd: ROOT,
+      detached: true,
+      stdio: ['ignore', outputFd, outputFd],
+      windowsHide: true,
+    });
+  } finally {
+    closeSync(outputFd);
+  }
   child.unref();
   for (let attempt = 0; attempt < 40; attempt += 1) {
     if (await isSpaceServer(port)) return;
