@@ -28,7 +28,7 @@ export function planLegacyPlayerSkill({ player, skillId, targetCell = null, enem
   const aimTarget = skill.id === 'vent'
     ? player.position
     : { x: targetCell.x, y: targetCell.y };
-  const aim = computeLegacySkillAim(player, aimTarget, skill, grid);
+  const aim = computeLegacySkillAim(player, { position: aimTarget }, skill, grid);
   if (!aim) return null;
   const coveredTiles = getCoveredGridCells(aim, grid);
   const targets = skill.id === 'vent'
