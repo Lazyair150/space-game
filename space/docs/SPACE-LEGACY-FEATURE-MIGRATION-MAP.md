@@ -38,6 +38,7 @@
 | MOV-001 | BFS 四向移动与步数 | Movement Domain | 保留点击移动/路径反馈 | 运行时提交位置 |
 | MOV-002 | 其他单位占格 | Spatial Reservation | 预览与实际阻挡一致 | 玩家/敌方共用 Runtime 位置权威；同刻移动/闪现共用占用快照，目标格争抢阻止；互换/连锁规则仍需补齐 |
 | MOV-003 | 视线与射程 | Geometry / Targeting | 预览和实际一致 | Terrain LOS、Beam/Circle 覆盖几何已供敌方/玩家技能规划复用；武器与机甲近战待迁移 |
+| WPN-001 | 基础武器与弹体 | Weapon Domain / Battle Runtime | 明确配置、发射、飞行、命中反馈 | BattleSim / Runtime / LaunchWeapon 命令已有发射与弹体 Impact；Legacy Scenario DTO 现在只传递显式配置的 weapon；默认武器和正式入口瞄准/发射 UI 尚未提供 |
 | MOV-004 | 路线裁剪与绕障 | Movement Domain | 显示合法路径/阻挡原因 | Terrain-aware BFS 预览与 Runtime 路线提交已接入；完整 UI 阻挡原因/路线编辑待迁移 |
 | VIS-001 | 玩家视野半径 | Vision Domain | 可见区域正确 | Team Read Model 按玩家 vision + LOS 过滤敌人；可见性边界/地图可见格投影待完成 |
 | VIS-002 | 已探索区域与迷雾 | Vision / Presentation | 暗区/未探索轮廓保留 | Runtime Intel 独立记录 visible/explored/terrain；玩家 Read Model 隐藏未探索地形；Prototype Canvas 已绘制 unknown |
@@ -115,6 +116,8 @@
 
 ### P0 — 正式产品接回
 APP-001、APP-002、BattleApplication、Read Model、HUD-001/003/004/006/007、MOV-001、基础武器、EffectBatch、终局与日志。
+
+**WPN-001 状态补充（2026-12-04）：** 显式武器数据已通过 Legacy Scenario DTO → Legacy Runtime Adapter → Ship Domain；BattleApplication 的 `LaunchWeapon` 命令可调度 Runtime 弹体并按 BTU 结算。该能力仍未接入正式产品入口的目标选择、射程预览和发射控件；未配置 weapon 的单位继续保持无武器，不会被 Adapter 擅自赋予默认武器。
 
 ### P1 — 原版核心战术体验
 MAP、TER、VIS、AI Telegraph、SKL、TASK、形态切换、戒备和胜负。
