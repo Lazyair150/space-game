@@ -65,6 +65,16 @@ function unitDto(unit, faction, fallbackId) {
       ? unit.loadout.map((skill) => skill.id).filter(Boolean)
       : Array.isArray(unit.skills) ? [...unit.skills] : [],
     legacyIntent: unit.intent ? clone(unit.intent) : null,
+    tacticalState: {
+      guarding: unit.guarding === true,
+      patrol: Array.isArray(unit.patrol) ? clone(unit.patrol) : [],
+      patrolIndex: Number.isInteger(unit.patrolIdx) ? unit.patrolIdx : 0,
+      role: unit.role ?? null,
+      anchor: unit.anchor ? clone(unit.anchor) : null,
+      alerted: unit.alerted === true,
+      lastKnown: unit.lastKnown ? clone(unit.lastKnown) : null,
+      ghostTimer: Number.isFinite(unit.ghostTimer) ? unit.ghostTimer : 0,
+    },
   };
 }
 
@@ -123,6 +133,9 @@ export function createLegacyScenarioDto(state, { seed = null, scenarioId = 'lega
       metrics: clone(state.map.metrics ?? state.map.spawns?.metrics ?? null),
       playerSpawn: clone(state.map.spawns?.player ?? null),
       reactor: clone(state.map.spawns?.reactor ?? null),
+      stations: clone(state.map.spawns?.stations ?? []),
+      branchRooms: clone(state.map.spawns?.branchRooms ?? []),
+      enemySpawns: clone(state.map.spawns?.enemies ?? []),
     },
   };
 
