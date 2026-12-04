@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTerrainBoard, getTerrainDefinition, TERRAIN_KINDS, hasTerrainLineOfSight } from '../src/battle/terrain-domain.js';
+import { createTerrainBoard, getTerrainDefinition, TERRAIN_KINDS, hasTerrainLineOfSight, replaceTerrainCells } from '../src/battle/terrain-domain.js';
 
 test('Space terrain catalog preserves six original terrain identities and effects', () => {
   assert.deepEqual(TERRAIN_KINDS, ['deck', 'grate', 'coolant', 'scorched', 'crate', 'wall']);
@@ -44,4 +44,22 @@ test('terrain line of sight uses wall/crate blockers but ignores endpoint cells'
   assert.equal(hasTerrainLineOfSight(board, { x: 0, y: 1 }, { x: 2, y: 1 }), true);
   assert.equal(hasTerrainLineOfSight(board, { x: 0, y: 0 }, { x: 1, y: 0 }), true);
   assert.equal(hasTerrainLineOfSight(board, { x: -1, y: 0 }, { x: 2, y: 0 }), false);
+});
+
+
+test('dynamic terrain replacement publishes a new immutable board and preserves unchanged cells', () => {
+  const board = createTerrainBoard({
+    id: 'dynamic',
+    cells: [[{ kind: 'deck' }, { kind: 'grate' }, { kind: 'crate' }]],
+  });
+  const scorched = replaceTerrainCells(board, [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }], 'scorched', {
+    onlyKinds: ['deck', 'grate', 'coolant'],
+  });
+  assert.equal(board.cellAt({ x: 0, y: 0 }).kind, 'deck');
+  assert.equal(scorched.cellAt({ x: 0, y: 0 }).kind, 'scorched');
+  assert.deepEqual(scorched.cellAt({ x: 0, y: 0 }).resourceEffects, { charge: 0, heat: 2 });
+  assert.equal(scorched.cellAt({ x: 1, y: 0 }).kind, 'scorched');
+  assert.equal(scorched.cellAt({ x: 2, y: 0 }).kind, 'crate');
+  assert.equal(Object.isFrozen(scorched.cells[0][0]), true);
+  assert.notEqual(scorched, board);
 });
