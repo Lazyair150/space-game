@@ -48,7 +48,7 @@ function commandFingerprint(command) {
 const TEAM_LOG_KINDS = new Set([
   'ship.transformed', 'ship.guarding', 'ship.moved', 'movement.cancelled', 'ship.dashed',
   'ship.dash.blocked', 'legacy.player-skill.released', 'legacy.player-skill.cancelled',
-  'skill.released', 'weapon.cancelled', 'weapon.outOfRange', 'projectile.launched', 'projectile.missed', 'projectile.blocked', 'projectile.struck-ship',
+  'skill.released', 'weapon.cancelled', 'weapon.outOfRange', 'projectile.launched', 'projectile.missed', 'projectile.blocked', 'projectile.struck-ship', 'projectile.intercepted', 'interception.unavailable',
   'ship.stunned-turn-skipped', 'legacy.overheat', 'terrain.resource-regenerated',
 ]);
 
@@ -155,6 +155,15 @@ function projectCombatLog(trace, battle, team) {
       case 'projectile.struck-ship': append(event.kind, event, {
         shipId: actorId,
         position: event.position,
+      }); break;
+      case 'projectile.intercepted': append(event.kind, event, {
+        shipId: actorId,
+        chargesRemaining: event.chargesRemaining,
+        responseBTU: event.responseBTU,
+      }); break;
+      case 'interception.unavailable': append(event.kind, event, {
+        shipId: actorId,
+        reason: event.reason,
       }); break;
       case 'ship.stunned-turn-skipped': append(event.kind, event, { shipId: actorId }); break;
       case 'legacy.overheat': append(event.kind, event, { shipId: actorId, damage: event.damage }); break;
