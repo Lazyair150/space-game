@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLegacyRuntimeOptions, createLegacyBattleApplication } from '../src/battle/legacy-runtime-adapter.js';
+import { createLegacyRuntimeOptions } from '../src/battle/legacy-runtime-adapter.js';
+import { createLegacyBattleApplication } from '../src/battle-application.js';
 import { createLegacyScenarioDto } from '../src/battle/legacy-scenario.js';
 import { BattleRuntime } from '../src/battle/runtime.js';
 
