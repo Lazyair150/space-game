@@ -1,6 +1,6 @@
 /* ==========================================================================
    build.mjs —— 把 src/ 的 ES Modules 打成单文件经典脚本 src/bundle.js
-   目的：index.html 双击（file://）即可游玩，不受 ES Module 的 CORS 限制。
+   目的：legacy.html 双击（file://）仍可运行经典入口；正式 index.html 使用 HTTP ES Module。
    零依赖，仅用 Node 内置模块。
 
    用法：node build.mjs [--check]
@@ -63,6 +63,11 @@ function transform(id) {
   body = body.replace(EXPORT_VAR_RE, (whole, kw, name) => {
     exported.add(name);
     return `${kw} ${name}`;
+  });
+
+  body = body.replace(EXPORT_CLASS_RE, (whole, name) => {
+    exported.add(name);
+    return `class ${name}`;
   });
 
   body = body.replace(EXPORT_LIST_RE, (whole, names) => {
