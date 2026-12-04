@@ -139,6 +139,16 @@ export class BattleSim {
     if ((ship.resources?.[plan.element] ?? 0) < plan.cost) {
       throw new CombatError(COMBAT_REASON.INVALID_EFFECT, '技能资源不足。');
     }
+    if (plan.dashLanding) {
+      this.timeline.schedule(createScheduledEvent({
+        id: this._nextId('legacy-skill-dash'),
+        btu,
+        phase: 'Movement',
+        type: 'legacy.player-skill.dash',
+        stableKey: shipId + ':dash:' + plan.skillId + ':' + btu,
+        payload: { shipId, landing: plan.dashLanding, skillId: plan.skillId },
+      }));
+    }
     this.timeline.schedule(createScheduledEvent({
       id: this._nextId('legacy-skill'),
       btu,
