@@ -558,6 +558,8 @@ export class BattleRuntime {
     for (const event of batch.events) {
       if (event.type !== 'legacy.player-skill.release') continue;
       const payload = event.payload;
+      const actor = this.sim.getShip(payload.shipId);
+      if (actor.status !== 'operational') continue;
       if (this.terrainBoard && payload.scorchTiles?.length) {
         this.terrainBoard = replaceTerrainCells(this.terrainBoard, payload.scorchTiles, 'scorched', {
           onlyKinds: ['deck', 'grate', 'coolant'],
@@ -573,20 +575,6 @@ export class BattleRuntime {
           skillId: payload.skillId,
           cells: payload.scorchTiles.filter((cell) => this.terrainBoard.cellAt(cell)?.kind === 'scorched'),
         });
-      }
-
-      const actor = this.sim.getShip(payload.shipId);
-      if (actor.status !== 'operational') continue;
-      if (payload.dashLanding) {
-        const landing = payload.dashLanding;
-        const occupied = this.sim.ships.some((ship) => ship.id !== actor.id
-          && ship.status === 'operational'
-          && ship.position.x === landing.x && ship.position.y === landing.y);
-        if (this.grid.isInside(landing) && !this.grid.isBlocked(landing) && !occupied) {
-          const from = { ...actor.position };
-          actor.position = { ...landing };
-          this.sim._log('ship.dashed', { shipId: actor.id, from, to: { ...landing }, skillId: payload.skillId });
-        }
       }
 
       const knockbacks = (payload.targetEffects ?? []).filter((effect) => effect.knockback > 0);
