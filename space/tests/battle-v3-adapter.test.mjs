@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  V3_ADAPTER_REASON,
+  V3_REQUEST_KIND,
+  V3_REQUEST_STATE,
+  V3AdapterError,
+  createV3Adapter,
+  createV3HttpTransport,
+} from '../src/battle/v3-adapter.js';
+
+const assertCode = (fn, code) => {
+  assert.throws(fn, (error) => error instanceof V3AdapterError && error.code === code);
+};
+
+function fakeTransport(handler) {
+  const calls = [];
+  return {
+    calls,
+    async submit(request) {
+      calls.push(request);
+      return handler(request);
+    },
+    async reconcile(ids) {
+      return ids.map((requestId) => ({ requestId, status: 'unknown', error: 'NO_RESULT' }));
+    },
+  };
+}
+
+test('accepted 请求进入 accepted 并保留 orderRef', async () => {
+  const transport = fakeTransport(async () => ({ status: 'accepted', orderRef: 'v3-order-1' }));
+  const adapter = createV3Adapter({ battleId: 'b1', transport });
+  const request = await adapter.submit({
+    requestId: 'r1',
+    kind: V3_REQUEST_KIND.ORDER_CREATE,
+    payload: { config: { type: 'A', demand: [] } },
+  });
+  assert.equal(request.state, V3_REQUEST_STATE.ACCEPTED);
+  assert.equal(request.orderRef, 'v3-order-1');
+  assert.equal(transport.calls.length, 1);
+});
+
+test('rejected 请求保留原因且不生成 Inbox 结果', async () => {
+  const transport = fakeTransport(async () => ({ status: 'rejected', reason: 'INVALID_ORDER' }));
+  const adapter = createV3Adapter({ battleId: 'b1', transport });
+  const request = await adapter.submit({ requestId: 'r1', kind: V3_REQUEST_KIND.ORDER_CREATE });
+  assert.equal(request.state, V3_REQUEST_STATE.REJECTED);
+  assert.match(request.error, /INVALID_ORDER/);
+  assert.equal(adapter.listResults().length, 0);
+});
+
+test('传输异常进入 unknown，不伪造 accepted', async () => {
+  const transport = fakeTransport(async () => {
+    throw new Error('network down');
+  });
+  const adapter = createV3Adapter({ battleId: 'b1', transport });
+  const request = await adapter.submit({ requestId: 'r1', kind: V3_REQUEST_KIND.BATTLE_TICK });
+  assert.equal(request.state, V3_REQUEST_STATE.UNKNOWN);
+  assert.match(request.error, /network down/);
+});
+
+test('重复 submit 同一 RequestId 不二次调用 transport', async () => {
+  const transport = fakeTransport(async () => ({ status: 'accepted' }));
+  const adapter = createV3Adapter({ battleId: 'b1', transport });
+  await adapter.submit({ requestId: 'r1', kind: V3_REQUEST_KIND.BATTLE_TICK });
+  const again = await adapter.submit({ requestId: 'r1', kind: V3_REQUEST_KIND.BATTLE_TICK });
+  assert.equal(again.state, V3_REQUEST_STATE.ACCEPTED);
+  assert.equal(transport.calls.length, 1);
+});
+
+test('重复 ResultId 被拒绝，避免重复结算', async () => {
+  const transport = fakeTransport(async () => ({ status: 'accepted' }));
+  const adapter = createV3Adapter({ battleId: 'b1', transport });
+  await adapter.submit({ requestId: 'r1', kind: V3_REQUEST_KIND.ORDER_SELECT });
+  adapter.ingest({ requestId: 'r1', resultId: 'res1', payload: { hit: true } });
+  assertCode(
+    () => adapter.ingest({ requestId: 'r1', resultId: 'res1', payload: { hit: false } }),
+    V3_ADAPTER_REASON.duplicateResult,
+  );
+});
+
+test('未 Accepted 的请求不能接收结果', async () => {
+  const transport = fakeTransport(async () => ({ status: 'rejected', reason: 'NO' }));
+  const adapter = createV3Adapter({ battleId: 'b1', transport });
+  await adapter.submit({ requestId: 'r1', kind: V3_REQUEST_KIND.ORDER_CREATE });
+  assertCode(
+    () => adapter.ingest({ requestId: 'r1', resultId: 'res1' }),
+    V3_ADAPTER_REASON.invalidRequestState,
+  );
+});
+
+test('Inbox 结果只能提交一次', async () => {
+  const transport = fakeTransport(async () => ({ status: 'accepted' }));
+  const adapter = createV3Adapter({ battleId: 'b1', transport });
+  await adapter.submit({ requestId: 'r1', kind: V3_REQUEST_KIND.ORDER_SELECT });
+  adapter.ingest({ requestId: 'r1', resultId: 'res1' });
+  assert.equal(adapter.commitInbox('res1').inboxCommitted, true);
+  assertCode(() => adapter.commitInbox('res1'), V3_ADAPTER_REASON.resultAlreadyCommitted);
+});
+
+test('reconcile 用同一 RequestId 对账，不创建新请求', async () => {
+  const transport = fakeTransport(async () => ({ status: 'unknown' }));
+  const adapter = createV3Adapter({ battleId: 'b1', transport });
+  await adapter.submit({ requestId: 'r1', kind: V3_REQUEST_KIND.ORDER_CREATE });
+  await adapter.reconcile();
+  assert.equal(transport.calls.length, 1);
+  assert.equal(adapter.getRequest('r1').state, V3_REQUEST_STATE.UNKNOWN);
+});
+
+test('快照不可变且不暴露可写内部集合', async () => {
+  const transport = fakeTransport(async () => ({ status: 'accepted' }));
+  const adapter = createV3Adapter({ battleId: 'b1', transport });
+  await adapter.submit({ requestId: 'r1', kind: V3_REQUEST_KIND.ORDER_SELECT });
+  const snapshot = adapter.snapshot();
+  assert.equal(Object.isFrozen(snapshot), true);
+  assert.equal(Object.isFrozen(snapshot.requests), true);
+  assert.throws(() => snapshot.requests.push({}), TypeError);
+});
+
+test('HTTP transport 把订单提交映射到 /api/orders，并把 400 映射为 rejected', async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    seen.push({ url, init });
+    return new Response(JSON.stringify({ error: '订单非法' }), { status: 400 });
+  };
+  const transport = createV3HttpTransport({ baseUrl: 'http://127.0.0.1:5080/', fetchImpl });
+  const result = await transport.submit({
+    kind: V3_REQUEST_KIND.ORDER_CREATE,
+    payload: { config: { type: 'A', demand: [{ shape: '圆', liquid: '空', count: 1 }] } },
+  });
+  assert.equal(result.status, 'rejected');
+  assert.equal(result.reason, '订单非法');
+  assert.equal(seen[0].url, 'http://127.0.0.1:5080/api/orders');
+  assert.equal(JSON.parse(seen[0].init.body).type, 'A');
+});
+
+test('HTTP transport 拒绝非法 select index', async () => {
+  const transport = createV3HttpTransport({
+    baseUrl: 'http://127.0.0.1:5080',
+    fetchImpl: async () => new Response('{}', { status: 200 }),
+  });
+  await assert.rejects(
+    () => transport.submit({ kind: V3_REQUEST_KIND.ORDER_SELECT, payload: { index: -1 } }),
+    /非负整数/,
+  );
+});

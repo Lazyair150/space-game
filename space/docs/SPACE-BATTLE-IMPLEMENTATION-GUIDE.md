@@ -264,6 +264,8 @@ Preview 不修改权威状态，不提交资源，不消耗 K，不创建弹体�
 
 ### 5.1 逻辑时间内核
 
+> 实现状态（2026-12-04）：最小骨架已落地在 `space/src/battle/timeline.js`，覆盖 BTU、回合边界标记、确定性事件队列、CausalPhase、ResolutionBatch 和终局屏障；16 个单元测试通过。它不包含回合边界事件、行动、脉冲、K、V3 Tick 或 UI，且没有默认时间参数。详见 [P1 时间内核骨架](./SPACE-BATTLE-P1-TIME-CORE.md)。这不代表 P1 完成。
+
 先实现：
 - 单调递增整数 BTU；
 - 固定长度回合；
@@ -297,6 +299,8 @@ Preview 不修改权威状态，不提交资源，不消耗 K，不创建弹体�
 
 K 的扣减节点、请求接受边界必须服从既有 V3 契约；Space 不得自行假定 V3 已接受请求。
 
+> 实现状态（2026-12-04）：已实现固定脉冲、K 前段集中、资格快照、RequestId、Accepted/Rejected/Unknown 与 Inbox 屏障的同步骨架，见 `SPACE-BATTLE-P2-PULSE-K.md`。这只是 P2 的一部分；真实 V3 Adapter、异步恢复、同刻攻击联合批次和完整 Tick 生命周期尚未实现。
+
 ### 5.3 行动内核
 
 实现共同 Action 生命周期和类型化 ActionPhase：
@@ -309,7 +313,11 @@ K 的扣减节点、请求接受边界必须服从既有 V3 契约；Space 不�
 
 每个阶段可安排一个或多个 ScheduledEvent。Action 不拥有全局时间，只向 Runtime 注册事件。
 
+> 实现状态（2026-12-04）：已实现行动状态机、类型化阶段、阶段完成/推进分离、终态与阶段事件描述骨架，见 `SPACE-BATTLE-P3-ACTION-CORE.md`。具体行动类型、阶段时长、一阶段多事件与 P4 资源占用尚未实现。
+
 ### 5.4 Reservation / Resource
+
+> 实现状态（2026-12-04）：已实现资源池、预留生命周期、区间容量仲裁、批量原子性与能力 provision 状态解析，见 `SPACE-BATTLE-P4-RESOURCES.md`。容量下降重算、过期续租、行动准入绑定与真实 V3 适配器仍未实现。
 
 按资源类型实现不同策略：
 - 库存型：预留、提交、释放；
@@ -323,6 +331,8 @@ K 的扣减节点、请求接受边界必须服从既有 V3 契约；Space 不�
 ## 6. 四类行动实施指导
 
 ### 6.1 移动
+
+> 实现状态（2026-12-04）：已实现网格、路线 waypoint 校验、段 BTU、到达提交与 blocked 原因，见 `SPACE-BATTLE-P5-MOVEMENT.md`。多单位占用仲裁、寻路、击退、任务化到达提交与跨回合移动仍未实现。
 
 推荐阶段：
 1. Route Validation；
@@ -385,6 +395,8 @@ K 的扣减节点、请求接受边界必须服从既有 V3 契约；Space 不�
 Ready 不自动释放。Space 不复制 V3 Order 内部状态，不自行修改 V3 资源。技能效果可创建伤害、持续效果、区域实体、投射物或召唤物；它们分别拥有明确生命周期。
 
 ## 7. V3 Adapter 实施指导
+
+> 实现状态（2026-12-04）：HTTP transport 与请求/Inbox 状态机已实现，见 `SPACE-BATTLE-P8-V3-ADAPTER.md`。未接入战斗技能释放、V3 Ready 结果转换、恢复对账和 UI。
 
 Adapter 是唯一跨系统协调边界，职责限定为：
 - 将 Space 请求映射到 V3 已公开契约；

@@ -11,6 +11,14 @@
 | [SPACE-V3-INTEGRATION-DESIGN.md](./SPACE-V3-INTEGRATION-DESIGN.md) | 融合设计的源头、领域概念、DEC 决策和历史演进 | 保留决策来源与设计演化；避免重复复制 Gate Review 的详细推演 |
 | [SPACE-BATTLE-SCENARIO-WALKTHROUGH.md](./SPACE-BATTLE-SCENARIO-WALKTHROUGH.md) | 双舰完整战斗样例、联合时间线、异常分支和测试提取 | 架构讨论与端到端行为的共同参考场景 |
 | [SPACE-BATTLE-IMPLEMENTATION-GUIDE.md](./SPACE-BATTLE-IMPLEMENTATION-GUIDE.md) | 模块职责、数据模型、实现顺序、开发循环和代码审查指导 | 未来实施主指导书；实现时按阶段推进 |
+| [SPACE-BATTLE-P1-TIME-CORE.md](./SPACE-BATTLE-P1-TIME-CORE.md) | P1 逻辑时间内核骨架的实现范围、契约、测试与未覆盖项 | 实现记录；只记录已有代码与测试证据，不宣称 P1/Gate 完成 |
+| [SPACE-BATTLE-P2-PULSE-K.md](./SPACE-BATTLE-P2-PULSE-K.md) | P2 固定脉冲、K、Tick 请求与 Inbox 逻辑屏障骨架 | 实现记录；只记录已有代码与测试证据，不宣称 P2/Gate 完成 |
+| [SPACE-BATTLE-P3-ACTION-CORE.md](./SPACE-BATTLE-P3-ACTION-CORE.md) | P3 行动生命周期、阶段状态机与阶段事件描述 | 实现记录；只记录已有代码与测试证据，不宣称 P3/Gate 完成 |
+| [SPACE-BATTLE-P4-RESOURCES.md](./SPACE-BATTLE-P4-RESOURCES.md) | P4 能力、占用、资源预留与冲突原因 | 实现记录；只记录已有代码与测试证据，不宣称 P4/Gate 完成 |
+| [SPACE-BATTLE-P5-MOVEMENT.md](./SPACE-BATTLE-P5-MOVEMENT.md) | P5 移动路线、段提交与阻塞原因 | 实现记录；只记录已有代码与测试证据，不宣称 P5/Gate 完成 |
+| [SPACE-BATTLE-P8-V3-ADAPTER.md](./SPACE-BATTLE-P8-V3-ADAPTER.md) | P8 V3 Adapter 请求状态、Inbox 去重、HTTP 映射 | 边界骨架；未接入战斗技能释放与 V3 Ready 结果 |
+| [SPACE-BATTLE-SEMANTIC-MAPPING.md](./SPACE-BATTLE-SEMANTIC-MAPPING.md) | 战前船舶装配、能力 Profile 与 V3 形状/液性语义映射 | 骨架；未接入战斗环境与 UI |
+| [SPACE-BATTLE-VERTICAL-SLICE.md](./SPACE-BATTLE-VERTICAL-SLICE.md) | 可运行的战斗垂直切片：船舶/武器/弹体/技能/终局 | 可运行垂直切片；未完整 |
 | [SPACE-BATTLE-ACCEPTANCE-PLAN.md](./SPACE-BATTLE-ACCEPTANCE-PLAN.md) | L0–L6 测试分层、核心不变量、故障注入和验收门槛 | 未来自动化测试与交付验收依据 |
 | [../SPACE.md](../SPACE.md) | 旧 JavaScript 原型的玩法说明、运行入口和代码结构 | 作为旧原型说明，不作为当前 V3 融合架构规范 |
 
@@ -22,6 +30,14 @@
 4. 需要继续当前设计推演时，看 [Gate Review](./SPACE-V3-GATE-REVIEW.md)。
 5. 需要理解完整战斗如何运行时，看 [双舰战斗样例](./SPACE-BATTLE-SCENARIO-WALKTHROUGH.md)。
 6. 未来开始编码时，以 [实施指导书](./SPACE-BATTLE-IMPLEMENTATION-GUIDE.md) 为主，并用 [验收与测试计划](./SPACE-BATTLE-ACCEPTANCE-PLAN.md) 检查每个阶段。
+7. 查看 P1 时间内核已实现的范围、契约和未覆盖项，读 [P1 时间内核骨架](./SPACE-BATTLE-P1-TIME-CORE.md)。
+8. 查看 P2 固定脉冲/K/Inbox 屏障的骨架边界，读 [P2 脉冲与 K](./SPACE-BATTLE-P2-PULSE-K.md)。
+9. 查看 P3 行动生命周期与阶段状态机，读 [P3 行动内核](./SPACE-BATTLE-P3-ACTION-CORE.md)。
+10. 查看 P4 能力/资源预留与冲突原因，读 [P4 资源与能力](./SPACE-BATTLE-P4-RESOURCES.md)。
+11. 查看 P5 移动路线与段提交的骨架，读 [P5 移动](./SPACE-BATTLE-P5-MOVEMENT.md)。
+12. 查看 V3 Adapter 的请求状态与 HTTP 边界，读 [P8 V3 Adapter](./SPACE-BATTLE-P8-V3-ADAPTER.md)。
+13. 查看战前船舶装配与 V3 语义映射，读 [船舶装配与语义映射](./SPACE-BATTLE-SEMANTIC-MAPPING.md)。
+14. 查看可运行垂直切片与浏览器入口，读 [战斗垂直切片](./SPACE-BATTLE-VERTICAL-SLICE.md)。
 
 ## 文档治理规则
 

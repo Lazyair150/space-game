@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Space × V3 战斗垂直切片</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0b1018; --panel:#121a26; --line:#243246; --text:#d8e2ef; --muted:#8292a8; --a:#58c7ff; --b:#ff8a6a; --ok:#6ee7a8; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 "Segoe UI",system-ui,sans-serif; }
+    header { display:flex; align-items:center; justify-content:space-between; padding:16px 22px; border-bottom:1px solid var(--line); }
+    h1 { font-size:18px; margin:0; letter-spacing:.04em; }
+    .hint { color:var(--muted); font-size:12px; }
+    main { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:16px; padding:16px 22px 28px; }
+    .board { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; }
+    canvas { width:100%; height:auto; display:block; border-radius:8px; background:#0a0f17; }
+    .bar { display:flex; gap:10px; align-items:center; margin-top:12px; flex-wrap:wrap; }
+    button { background:#1b2a3d; color:var(--text); border:1px solid #2d425d; border-radius:7px; padding:8px 14px; cursor:pointer; }
+    button.primary { background:#1f6f9f; border-color:#2c8fc9; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    aside { display:flex; flex-direction:column; gap:12px; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; }
+    .card h2 { margin:0 0 8px; font-size:13px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.08em; }
+    .ship { display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px dashed #1f2a3a; }
+    .ship:last-child { border-bottom:0; }
+    .ship b { font-size:13px; }
+    .meter { height:5px; background:#1b2636; border-radius:3px; overflow:hidden; margin-top:4px; }
+    .meter > i { display:block; height:100%; }
+    #log { margin:0; padding:0; list-style:none; max-height:430px; overflow:auto; font:12px/1.5 ui-monospace,Consolas,monospace; }
+    #log li { padding:4px 0; border-bottom:1px solid #182231; color:#b9c7d9; }
+    #log li b { color:var(--a); font-weight:600; }
+    .winner { color:var(--ok); font-weight:700; }
+    @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>SPACE × V3 · 战斗垂直切片</h1>
+      <div class="hint">逻辑时间 BTU · 同批伤害快照 · 技能需 Ready · 不含墙钟</div>
+    </div>
+    <div class="hint" id="status">准备</div>
+  </header>
+  <main>
+    <section class="board">
+      <canvas id="board" width="960" height="520"></canvas>
+      <div class="bar">
+        <button class="primary" id="step">推进一个批次</button>
+        <button id="auto">自动战斗</button>
+        <button id="reset">重置</button>
+      </div>
+    </section>
+    <aside>
+      <div class="card"><h2>飞船</h2><div id="ships"></div></div>
+      <div class="card"><h2>战斗记录</h2><ul id="log"></ul></div>
+    </aside>
+  </main>
+  <script>
+  window.addEventListener('error', (event) => {
+    document.getElementById('status').textContent = `JS 错误：${event.message}`;
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    document.getElementById('status').textContent = `Promise 错误：${event.reason}`;
+  });
+</script>
+  <script type="module" src="./src/battle/demo-ui.js"></script>
+</body>
+</html>

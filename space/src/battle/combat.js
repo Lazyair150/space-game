@@ -1,0 +1,273 @@
+/**
+ * Deterministic combat resolution for the Space battle vertical slice.
+ *
+ * This module owns hull/shield state, projectile facts and simultaneous effect
+ * batches. It does not own time (use BattleTimeline), V3 orders, or rendering.
+ */
+
+export const COMBAT_REASON = Object.freeze({
+  INVALID_SHIP: 'INVALID_SHIP',
+  INVALID_WEAPON: 'INVALID_WEAPON',
+  INVALID_PROJECTILE: 'INVALID_PROJECTILE',
+  INVALID_EFFECT: 'INVALID_EFFECT',
+  UNKNOWN_TARGET: 'UNKNOWN_TARGET',
+  TARGET_DESTROYED: 'TARGET_DESTROYED',
+  OUT_OF_RANGE: 'OUT_OF_RANGE',
+});
+
+export class CombatError extends Error {
+  constructor(code, message, details = {}) {
+    super(message);
+    this.name = 'CombatError';
+    this.code = code;
+    this.details = details;
+  }
+}
+
+const SHIP_STATUS = Object.freeze({
+  Operational: 'operational',
+  Destroyed: 'destroyed',
+});
+
+const numeric = (value, name, { min = 0 } = {}) => {
+  if (!Number.isFinite(value) || value < min) {
+    throw new CombatError(COMBAT_REASON.INVALID_SHIP, `${name} 必须是不小于 ${min} 的有限数字。`, {
+      field: name,
+    });
+  }
+};
+
+const id = (value, name) => {
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new CombatError(COMBAT_REASON.INVALID_SHIP, `${name} 必须是非空字符串。`, {
+      field: name,
+    });
+  }
+  return value;
+};
+
+export function createWeapon(input) {
+  if (!input || typeof input !== 'object') {
+    throw new CombatError(COMBAT_REASON.INVALID_WEAPON, '武器定义必须是对象。');
+  }
+  id(input.id, 'weapon.id');
+  numeric(input.damage, 'weapon.damage', { min: 1 });
+  numeric(input.shieldDamage ?? input.damage, 'weapon.shieldDamage', { min: 0 });
+  numeric(input.range, 'weapon.range', { min: 0 });
+  numeric(input.projectileBTU ?? 1, 'weapon.projectileBTU', { min: 0 });
+  return Object.freeze({
+    id: input.id,
+    damage: input.damage,
+    shieldDamage: input.shieldDamage ?? input.damage,
+    range: input.range,
+    projectileBTU: input.projectileBTU ?? 1,
+  });
+}
+
+export function createDefense(input = {}) {
+  numeric(input.reduction ?? 0, 'defense.reduction', { min: 0 });
+  numeric(input.charges ?? 0, 'defense.charges', { min: 0 });
+  return Object.freeze({
+    reduction: input.reduction ?? 0,
+    charges: input.charges ?? 0,
+  });
+}
+
+export function createShip(input) {
+  if (!input || typeof input !== 'object') {
+    throw new CombatError(COMBAT_REASON.INVALID_SHIP, '飞船定义必须是对象。');
+  }
+  id(input.id, 'ship.id');
+  if (!['A', 'B'].includes(input.team)) {
+    throw new CombatError(COMBAT_REASON.INVALID_SHIP, 'ship.team 必须是 A 或 B。', {
+      field: 'ship.team',
+    });
+  }
+  numeric(input.hull, 'ship.hull', { min: 1 });
+  numeric(input.maxHull ?? input.hull, 'ship.maxHull', { min: 1 });
+  numeric(input.shield ?? 0, 'ship.shield', { min: 0 });
+  numeric(input.maxShield ?? input.shield ?? 0, 'ship.maxShield', { min: 0 });
+  const position = input.position ?? { x: 0, y: 0 };
+  numeric(position.x, 'ship.position.x', { min: 0 });
+  numeric(position.y, 'ship.position.y', { min: 0 });
+  return {
+    id: input.id,
+    team: input.team,
+    hull: Math.min(input.hull, input.maxHull ?? input.hull),
+    maxHull: input.maxHull ?? input.hull,
+    shield: Math.min(input.shield ?? 0, input.maxShield ?? input.shield ?? 0),
+    maxShield: input.maxShield ?? input.shield ?? 0,
+    position: { x: position.x, y: position.y },
+    weapon: input.weapon ? createWeapon(input.weapon) : null,
+    defense: createDefense(input.defense),
+    status: SHIP_STATUS.Operational,
+    actions: [],
+  };
+}
+
+export function createProjectile(input) {
+  if (!input || typeof input !== 'object') {
+    throw new CombatError(COMBAT_REASON.INVALID_PROJECTILE, '弹体定义必须是对象。');
+  }
+  id(input.id, 'projectile.id');
+  id(input.ownerId, 'projectile.ownerId');
+  id(input.targetId, 'projectile.targetId');
+  numeric(input.damage, 'projectile.damage', { min: 1 });
+  numeric(input.shieldDamage, 'projectile.shieldDamage', { min: 0 });
+  numeric(input.launchBTU, 'projectile.launchBTU', { min: 0 });
+  numeric(input.impactBTU, 'projectile.impactBTU', { min: input.launchBTU });
+  return Object.freeze({
+    id: input.id,
+    ownerId: input.ownerId,
+    targetId: input.targetId,
+    damage: input.damage,
+    shieldDamage: input.shieldDamage,
+    launchBTU: input.launchBTU,
+    impactBTU: input.impactBTU,
+  });
+}
+
+export function distance(a, b) {
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+}
+
+export function inWeaponRange(attacker, target) {
+  if (!attacker.weapon) return false;
+  return distance(attacker.position, target.position) <= attacker.weapon.range;
+}
+
+export function createEffect(input) {
+  if (!input || typeof input !== 'object') {
+    throw new CombatError(COMBAT_REASON.INVALID_EFFECT, '效果定义必须是对象。');
+  }
+  id(input.id, 'effect.id');
+  id(input.sourceId, 'effect.sourceId');
+  id(input.targetId, 'effect.targetId');
+  numeric(input.damage, 'effect.damage', { min: 0 });
+  numeric(input.shieldDamage ?? input.damage, 'effect.shieldDamage', { min: 0 });
+  numeric(input.btu ?? 0, 'effect.btu', { min: 0 });
+  if (input.kind && typeof input.kind !== 'string') {
+    throw new CombatError(COMBAT_REASON.INVALID_EFFECT, 'effect.kind 必须是字符串。');
+  }
+  return Object.freeze({
+    id: input.id,
+    kind: input.kind ?? 'damage',
+    sourceId: input.sourceId,
+    targetId: input.targetId,
+    damage: input.damage,
+    shieldDamage: input.shieldDamage ?? input.damage,
+    btu: input.btu ?? 0,
+    tags: Object.freeze([...(input.tags ?? [])]),
+  });
+}
+
+function consumeDefense(ship, shieldDamage, hullDamage) {
+  if (!ship.defense || ship.defense.charges <= 0) {
+    return { shieldDamage, hullDamage, used: false };
+  }
+  const reduction = ship.defense.reduction;
+  ship.defense = Object.freeze({
+    ...ship.defense,
+    charges: ship.defense.charges - 1,
+  });
+  return {
+    shieldDamage: Math.max(0, shieldDamage - reduction),
+    hullDamage: Math.max(0, hullDamage - Math.max(0, reduction - shieldDamage)),
+    used: true,
+  };
+}
+
+/**
+ * Resolve a batch from one shared pre-effect snapshot.
+ * Every effect is computed before any effect mutates the ships, so two lethal
+ * hits in the same batch both land.
+ */
+export function resolveEffectBatch({ ships, effects }) {
+  const byId = new Map(ships.map((ship) => [ship.id, ship]));
+  const pending = new Map();
+  for (const effect of effects) {
+    const target = byId.get(effect.targetId);
+    if (!target) {
+      throw new CombatError(COMBAT_REASON.UNKNOWN_TARGET, `未知目标：${effect.targetId}`, {
+        targetId: effect.targetId,
+      });
+    }
+    if (target.status === SHIP_STATUS.Destroyed) {
+      throw new CombatError(COMBAT_REASON.TARGET_DESTROYED, `目标已被摧毁：${effect.targetId}`, {
+        targetId: effect.targetId,
+      });
+    }
+    const aggregate = pending.get(effect.targetId) ?? {
+      shieldDamage: 0,
+      hullDamage: 0,
+      effects: [],
+    };
+    aggregate.shieldDamage += effect.shieldDamage;
+    aggregate.hullDamage += effect.damage;
+    aggregate.effects.push(effect.id);
+    pending.set(effect.targetId, aggregate);
+  }
+
+  const applied = [];
+  for (const [targetId, aggregate] of pending) {
+    const target = byId.get(targetId);
+    const before = {
+      shield: target.shield,
+      hull: target.hull,
+      status: target.status,
+    };
+    let { shieldDamage, hullDamage } = aggregate;
+    const defense = consumeDefense(target, shieldDamage, hullDamage);
+    shieldDamage = defense.shieldDamage;
+    hullDamage = defense.hullDamage;
+
+    const absorbed = Math.min(target.shield, shieldDamage);
+    target.shield -= absorbed;
+    const overflow = Math.max(0, shieldDamage - absorbed);
+    const wound = hullDamage + overflow;
+    target.hull = Math.max(0, target.hull - wound);
+    if (target.hull === 0) {
+      target.status = SHIP_STATUS.Destroyed;
+    }
+    applied.push({
+      targetId,
+      effects: Object.freeze([...aggregate.effects]),
+      before,
+      after: {
+        shield: target.shield,
+        hull: target.hull,
+        status: target.status,
+      },
+      defenseUsed: defense.used,
+      damage: wound,
+    });
+  }
+
+  return {
+    ships,
+    applied: Object.freeze(applied),
+    destroyed: Object.freeze(
+      applied.filter((entry) => entry.after.status === SHIP_STATUS.Destroyed).map((entry) => entry.targetId),
+    ),
+  };
+}
+
+export function checkTerminal(ships) {
+  const aliveA = ships.filter((ship) => ship.team === 'A' && ship.status === SHIP_STATUS.Operational);
+  const aliveB = ships.filter((ship) => ship.team === 'B' && ship.status === SHIP_STATUS.Operational);
+  if (aliveA.length === 0 && aliveB.length === 0) return { over: true, winner: 'draw' };
+  if (aliveA.length === 0) return { over: true, winner: 'B' };
+  if (aliveB.length === 0) return { over: true, winner: 'A' };
+  return { over: false, winner: null };
+}
+
+export function cloneShip(ship) {
+  return {
+    ...ship,
+    position: { ...ship.position },
+    defense: { ...ship.defense },
+    actions: [...ship.actions],
+  };
+}
+
+export { SHIP_STATUS };

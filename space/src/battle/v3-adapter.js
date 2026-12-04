@@ -1,0 +1,364 @@
+/**
+ * V3 Adapter boundary.
+ *
+ * This module does not understand V3 Order internals. It owns only the
+ * delivery state of a Space request: Pending → Accepted/Rejected/Unknown →
+ * Completed → InboxCommitted. A RequestId is local coordination identity and
+ * is never presented as a V3 OrderId.
+ */
+
+export const V3_REQUEST_KIND = Object.freeze({
+  ORDER_CREATE: 'order.create',
+  ORDER_SELECT: 'order.select',
+  BATTLE_TICK: 'battle.tick',
+  STATE_READ: 'state.read',
+});
+
+export const V3_REQUEST_STATE = Object.freeze({
+  PENDING: 'pending',
+  ACCEPTED: 'accepted',
+  REJECTED: 'rejected',
+  UNKNOWN: 'unknown',
+  COMPLETED: 'completed',
+});
+
+export const V3_ADAPTER_REASON = Object.freeze({
+  invalidRequest: 'INVALID_REQUEST',
+  duplicateRequest: 'DUPLICATE_REQUEST',
+  unknownRequest: 'UNKNOWN_REQUEST',
+  invalidRequestState: 'INVALID_REQUEST_STATE',
+  duplicateResult: 'DUPLICATE_RESULT',
+  unknownResult: 'UNKNOWN_RESULT',
+  resultAlreadyCommitted: 'RESULT_ALREADY_COMMITTED',
+  invalidTransportResult: 'INVALID_TRANSPORT_RESULT',
+});
+
+export class V3AdapterError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'V3AdapterError';
+    this.code = code;
+  }
+}
+
+const KINDS = new Set(Object.values(V3_REQUEST_KIND));
+
+function requireRequestId(requestId) {
+  if (typeof requestId !== 'string' || requestId.trim() === '') {
+    throw new V3AdapterError(V3_ADAPTER_REASON.invalidRequest, 'RequestId 必须是非空字符串。');
+  }
+  return requestId;
+}
+
+function clone(value) {
+  return value === undefined ? undefined : structuredClone(value);
+}
+
+function freezeSnapshot(value) {
+  if (Array.isArray(value)) {
+    for (const item of value) freezeSnapshot(item);
+    return Object.freeze(value);
+  }
+  if (value && typeof value === 'object') {
+    for (const key of Object.keys(value)) freezeSnapshot(value[key]);
+    return Object.freeze(value);
+  }
+  return value;
+}
+
+export function createAdapterRequest({ requestId, kind, payload = {} } = {}) {
+  requireRequestId(requestId);
+  if (!KINDS.has(kind)) {
+    throw new V3AdapterError(V3_ADAPTER_REASON.invalidRequest, `未知的请求类型：${String(kind)}`);
+  }
+  return Object.freeze({
+    requestId,
+    kind,
+    payload: freezeSnapshot(clone(payload)),
+  });
+}
+
+export class V3Adapter {
+  constructor({ battleId, transport }) {
+    if (typeof battleId !== 'string' || battleId.trim() === '') {
+      throw new V3AdapterError(V3_ADAPTER_REASON.invalidRequest, 'battleId 必须是非空字符串。');
+    }
+    if (!transport || typeof transport.submit !== 'function') {
+      throw new V3AdapterError(V3_ADAPTER_REASON.invalidRequest, 'transport.submit 必须是函数。');
+    }
+    this.battleId = battleId;
+    this.transport = transport;
+    this._requests = new Map();
+    this._results = new Map();
+    this._inboxSequence = 0;
+  }
+
+  get size() {
+    return this._requests.size;
+  }
+
+  has(requestId) {
+    return this._requests.has(requestId);
+  }
+
+  getRequest(requestId) {
+    const request = this._requests.get(requestId);
+    return request ? this._copyRequest(request) : undefined;
+  }
+
+  listRequests() {
+    return Object.freeze(Array.from(this._requests.values(), (request) => this._copyRequest(request)));
+  }
+
+  listResults() {
+    return Object.freeze(Array.from(this._results.values(), (result) => this._copyResult(result)));
+  }
+
+  async submit({ requestId, kind, payload = {} } = {}) {
+    const request = createAdapterRequest({ requestId, kind, payload });
+    const existing = this._requests.get(request.requestId);
+    if (existing) {
+      return this._copyRequest(existing);
+    }
+
+    const record = {
+      requestId: request.requestId,
+      kind: request.kind,
+      payload: request.payload,
+      state: V3_REQUEST_STATE.PENDING,
+      orderRef: undefined,
+      error: undefined,
+      submittedAt: this._requests.size,
+    };
+    this._requests.set(request.requestId, record);
+
+    let response;
+    try {
+      response = await this.transport.submit({
+        requestId: record.requestId,
+        kind: record.kind,
+        payload: clone(record.payload),
+      });
+    } catch (error) {
+      record.state = V3_REQUEST_STATE.UNKNOWN;
+      record.error = error instanceof Error ? error.message : String(error);
+      return this._copyRequest(record);
+    }
+
+    this._applyTransportResult(record, response);
+    return this._copyRequest(record);
+  }
+
+  _applyTransportResult(record, response) {
+    if (!response || typeof response !== 'object') {
+      record.state = V3_REQUEST_STATE.UNKNOWN;
+      record.error = V3_ADAPTER_REASON.invalidTransportResult;
+      return;
+    }
+    if (response.status === 'accepted') {
+      record.state = V3_REQUEST_STATE.ACCEPTED;
+      record.orderRef = response.orderRef;
+      record.error = undefined;
+      return;
+    }
+    if (response.status === 'rejected') {
+      record.state = V3_REQUEST_STATE.REJECTED;
+      record.error = `V3_REJECTED:${response.reason ?? 'UNSPECIFIED'}`;
+      return;
+    }
+    record.state = V3_REQUEST_STATE.UNKNOWN;
+    record.error = response.error ?? V3_ADAPTER_REASON.invalidTransportResult;
+  }
+
+  ingest({ requestId, resultId, orderRef, payload = {} } = {}) {
+    requireRequestId(requestId);
+    requireRequestId(resultId);
+    const request = this._requests.get(requestId);
+    if (!request) {
+      throw new V3AdapterError(V3_ADAPTER_REASON.unknownRequest, `未知 RequestId：${requestId}`);
+    }
+    if (this._results.has(resultId)) {
+      throw new V3AdapterError(V3_ADAPTER_REASON.duplicateResult, `重复 ResultId：${resultId}`);
+    }
+    if (request.state !== V3_REQUEST_STATE.ACCEPTED) {
+      throw new V3AdapterError(
+        V3_ADAPTER_REASON.invalidRequestState,
+        `RequestId ${requestId} 当前状态 ${request.state}，不能接收结果。`,
+      );
+    }
+
+    const result = {
+      resultId,
+      requestId,
+      orderRef: orderRef ?? request.orderRef,
+      payload: freezeSnapshot(clone(payload)),
+      inboxSequence: ++this._inboxSequence,
+      inboxCommitted: false,
+    };
+    this._results.set(resultId, result);
+    request.state = V3_REQUEST_STATE.COMPLETED;
+    return this._copyResult(result);
+  }
+
+  commitInbox(resultId) {
+    const result = this._results.get(resultId);
+    if (!result) {
+      throw new V3AdapterError(V3_ADAPTER_REASON.unknownResult, `未知 ResultId：${resultId}`);
+    }
+    if (result.inboxCommitted) {
+      throw new V3AdapterError(
+        V3_ADAPTER_REASON.resultAlreadyCommitted,
+        `ResultId ${resultId} 已经被 Space Inbox 提交。`,
+      );
+    }
+    result.inboxCommitted = true;
+    return this._copyResult(result);
+  }
+
+  async reconcile() {
+    const open = Array.from(this._requests.values()).filter((request) =>
+      request.state === V3_REQUEST_STATE.PENDING || request.state === V3_REQUEST_STATE.UNKNOWN,
+    );
+    if (open.length === 0) {
+      return Object.freeze([]);
+    }
+    if (typeof this.transport.reconcile !== 'function') {
+      return Object.freeze(open.map((request) => this._copyRequest(request)));
+    }
+
+    let reconciled;
+    try {
+      reconciled = await this.transport.reconcile(open.map((request) => request.requestId));
+    } catch {
+      return Object.freeze(open.map((request) => this._copyRequest(request)));
+    }
+    if (!Array.isArray(reconciled)) {
+      return Object.freeze(open.map((request) => this._copyRequest(request)));
+    }
+
+    for (const update of reconciled) {
+      const request = this._requests.get(update?.requestId);
+      if (!request) continue;
+      this._applyTransportResult(request, update);
+    }
+    return Object.freeze(open.map((request) => this._copyRequest(request)));
+  }
+
+  _copyRequest(record) {
+    return freezeSnapshot({
+      requestId: record.requestId,
+      kind: record.kind,
+      payload: clone(record.payload),
+      state: record.state,
+      orderRef: record.orderRef,
+      error: record.error,
+    });
+  }
+
+  _copyResult(record) {
+    return freezeSnapshot({
+      resultId: record.resultId,
+      requestId: record.requestId,
+      orderRef: record.orderRef,
+      payload: clone(record.payload),
+      inboxSequence: record.inboxSequence,
+      inboxCommitted: record.inboxCommitted,
+    });
+  }
+
+  snapshot() {
+    return freezeSnapshot({
+      battleId: this.battleId,
+      requests: Array.from(this._requests.values(), (request) => this._copyRequest(request)),
+      results: Array.from(this._results.values(), (result) => this._copyResult(result)),
+    });
+  }
+}
+
+export function createV3Adapter({ battleId, transport }) {
+  return new V3Adapter({ battleId, transport });
+}
+
+function normalizeBaseUrl(baseUrl) {
+  if (typeof baseUrl !== 'string' || baseUrl.trim() === '') {
+    throw new V3AdapterError(V3_ADAPTER_REASON.invalidRequest, 'V3 baseUrl 必须是非空字符串。');
+  }
+  return baseUrl.replace(/\/+$/, '');
+}
+
+export class V3HttpError extends Error {
+  constructor(message, { status, body } = {}) {
+    super(message);
+    this.name = 'V3HttpError';
+    this.status = status;
+    this.body = body;
+  }
+}
+
+/**
+ * HTTP transport for V3's public Web API. This is the only place that knows
+ * V3 endpoint paths. It does not cache V3 balances or infer Order lifecycles.
+ */
+export function createV3HttpTransport({ baseUrl, fetchImpl = globalThis.fetch, headers = {} } = {}) {
+  const root = normalizeBaseUrl(baseUrl);
+  if (typeof fetchImpl !== 'function') {
+    throw new V3AdapterError(V3_ADAPTER_REASON.invalidRequest, 'fetchImpl 必须是函数。');
+  }
+
+  const request = async (path, init) => {
+    const response = await fetchImpl(`${root}${path}`, {
+      ...init,
+      headers: { Accept: 'application/json', ...headers, ...(init?.headers ?? {}) },
+    });
+    const text = await response.text();
+    let body;
+    try {
+      body = text === '' ? undefined : JSON.parse(text);
+    } catch {
+      body = text;
+    }
+    return { response, body };
+  };
+
+  const submit = async ({ kind, payload = {} }) => {
+    if (kind === V3_REQUEST_KIND.STATE_READ) {
+      const { response, body } = await request('/api/state', { method: 'GET' });
+      if (!response.ok) throw new V3HttpError('读取 V3 状态失败。', { status: response.status, body });
+      return { status: 'accepted', body };
+    }
+    if (kind === V3_REQUEST_KIND.ORDER_CREATE) {
+      const { response, body } = await request('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload.config),
+      });
+      if (response.ok) return { status: 'accepted', body };
+      if (response.status === 400) return { status: 'rejected', reason: body?.error ?? 'BAD_REQUEST' };
+      throw new V3HttpError('提交 V3 订单失败。', { status: response.status, body });
+    }
+    if (kind === V3_REQUEST_KIND.ORDER_SELECT) {
+      const index = payload.index;
+      if (!Number.isInteger(index) || index < 0) {
+        throw new V3AdapterError(V3_ADAPTER_REASON.invalidRequest, 'order.select 需要非负整数 index。');
+      }
+      const { response, body } = await request(`/api/select/${index}`, { method: 'POST' });
+      if (response.ok) return { status: 'accepted', body };
+      if (response.status === 400) return { status: 'rejected', reason: body?.error ?? 'BAD_REQUEST' };
+      throw new V3HttpError('选择 V3 订单失败。', { status: response.status, body });
+    }
+    if (kind === V3_REQUEST_KIND.BATTLE_TICK) {
+      const { response, body } = await request('/api/tick', { method: 'POST' });
+      if (response.ok) return { status: 'accepted', body };
+      if (response.status === 400) return { status: 'rejected', reason: body?.error ?? 'BAD_REQUEST' };
+      throw new V3HttpError('推进 V3 Tick 失败。', { status: response.status, body });
+    }
+    throw new V3AdapterError(V3_ADAPTER_REASON.invalidRequest, `不支持的请求类型：${String(kind)}`);
+  };
+
+  // V3 currently exposes no request-id lookup endpoint. Reconciliation must be
+  // performed from /api/state by the caller; the transport never invents a
+  // request result.
+  const reconcile = async () => [];
+
+  return Object.freeze({ baseUrl: root, submit, reconcile });
+}

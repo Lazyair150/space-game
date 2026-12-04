@@ -8,10 +8,12 @@
     "build": "node build.mjs",
     "dev": "node build.mjs && node server.mjs",
     "start": "node build.mjs && node server.mjs",
-    "test": "node tests/selftest.mjs",
+    "test": "node tests/selftest.mjs && node tests/battle-time.test.mjs && node tests/battle-pulse.test.mjs && node tests/battle-action.test.mjs && node tests/battle-resources.test.mjs && node tests/battle-movement.test.mjs && node tests/battle-v3-adapter.test.mjs && node tests/battle-ship-assembly.test.mjs && node tests/battle-v3-mapping.test.mjs && node tests/battle-combat.test.mjs",
+    "test:battle": "node tests/battle-time.test.mjs && node tests/battle-pulse.test.mjs && node tests/battle-action.test.mjs && node tests/battle-resources.test.mjs && node tests/battle-movement.test.mjs && node tests/battle-v3-adapter.test.mjs && node tests/battle-ship-assembly.test.mjs && node tests/battle-v3-mapping.test.mjs && node tests/battle-combat.test.mjs",
     "smoke": "node tests/smoke.mjs",
     "arch": "node ../tools/arch-check.mjs",
     "content": "node ../tools/content-check.mjs",
-    "check": "npm run arch && npm run content"
+    "check": "npm run arch && npm run content",
+    "test:v3": "node tests/v3-adapter.integration.test.mjs"
   }
 }
