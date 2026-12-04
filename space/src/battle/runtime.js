@@ -1218,6 +1218,7 @@ export class BattleRuntime {
       ...visibleEnemies.map((ship) => ship.id),
     ]);
     const friendly = full.ships.filter((ship) => ship.team === team);
+    const friendlyIds = new Set(friendly.map((ship) => ship.id));
     const projectedEnemies = visibleEnemies.map((ship) => ({
       id: ship.id,
       team: ship.team,
