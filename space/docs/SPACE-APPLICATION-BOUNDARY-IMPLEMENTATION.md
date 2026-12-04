@@ -184,3 +184,16 @@ GitHub Actions：
 - 测试增加 TerrainBoard → Grid、Runtime 地形阻挡、非法出生位置和同刻争抢目标格。
 
 仍未解决：原版 20×14 Scenario 的玩家/敌方实体尚未全部装入 Runtime；原版 AI 仍直接写旧 state；本阶段尚未迁移视野、任务、技能或正式 Canvas。当前批次仲裁是保守的同刻快照规则，不代表最终 WEGO 全套移动规则。
+
+
+### APP-01 → APP-02：Legacy Scenario Runtime Adapter（首个装载切片）
+
+新增 `src/battle/legacy-runtime-adapter.js`：
+- 校验 DTO schema 与显式 `roundLength/pulseTimes/kMax`，不擅自决定用户尚未冻结的战斗时间参数。
+- 将存活的玩家/敌方单位映射为 Runtime Ship Entity，保留稳定 ID、阵营、船体、维稳、电荷/热量、移动/视野、形态和技能 ID。
+- 将 DTO 地形映射为 TerrainBoard，保留移动/视线阻挡与 charge/heat 地表数据。
+- 不为旧单位虚构新武器；不把 charge/heat 映射为 V3 Liquid。武器/技能效果执行仍是后续迁移工作。
+- 适配器要求双方至少各有一名存活单位；死亡实体暂不进入当前 BattleSim 活动实体集合，原始 DTO 仍完整保留。
+- 新测试通过实际 BattleRuntime 装载适配结果，验证位置、资源、技能身份和 TerrainBoard 语义。
+
+该切片证明 Scenario DTO 能装载为 Runtime 的基础实体与地形，但不代表原版完整战斗可玩：旧 AI、技能、视野、任务、HUD 和 V3 World 仍未接入。
