@@ -408,15 +408,25 @@ export class BattleApplication {
       projectObjectiveFacts(this.#runtime.trace, roster, team),
     );
     const battle = Object.freeze({ ...teamBattle, objectives });
-    const missionOutcome = evaluateMissionOutcome(
-      this.#runtime.getMissionOutcomePolicy(),
-      objectives,
-    );
-    const missionRewards = projectMissionRewards(
-      this.#runtime.getMissionId(),
-      missionOutcome,
-      this.#runtime.getMissionRewardDefinitions(),
-    );
+    const isMissionOwner = team === this.#runtime.getMissionOwnerTeam();
+    const missionOutcome = isMissionOwner
+      ? evaluateMissionOutcome(this.#runtime.getMissionOutcomePolicy(), objectives)
+      : Object.freeze({
+        state: 'unsupported',
+        reason: 'not-mission-owner',
+        objectiveIds: Object.freeze([]),
+      });
+    const missionRewards = isMissionOwner
+      ? projectMissionRewards(
+        this.#runtime.getMissionId(),
+        missionOutcome,
+        this.#runtime.getMissionRewardDefinitions(),
+      )
+      : Object.freeze({
+        state: 'unsupported',
+        reason: 'not-mission-owner',
+        claims: Object.freeze([]),
+      });
     return Object.freeze({
       revision: this.#revision,
       battle,
