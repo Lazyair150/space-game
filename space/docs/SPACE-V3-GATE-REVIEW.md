@@ -1695,3 +1695,8 @@ The current adapter is a contract prototype and unit-tested state machine. The o
 - Concurrent callers join the same promise; they do not submit a second transport request, ingest a duplicate result, or race the Inbox commit.
 - This protects the local process boundary. Durable host-side idempotency and recovery remain independently required.
 
+### RequestId payload binding
+
+- An existing RequestId may be replayed only with the same request kind and semantically identical payload; object key order does not change the fingerprint.
+- Reusing an ID for a different World, BTU, or payload is rejected as `DUPLICATE_REQUEST` before another transport call.
+
