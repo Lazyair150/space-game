@@ -589,6 +589,7 @@ test('team Read Model evaluates mission success from projected objective facts',
   }
   const view = app.readForTeam('A');
   assert.equal(view.missionOutcome.state, 'success');
+  assert.equal(Object.hasOwn(view.battle, 'missionOutcomePolicy'), false, 'raw policy must not be copied into team Read Model');
   assert.deepEqual(view.missionOutcome.objectiveIds, ['clear-hostiles']);
   assert.equal(JSON.stringify(view.missionOutcome).includes('B-1'), false);
   app.close();
