@@ -1,0 +1,128 @@
+# 原版 Space 功能盘点与新架构迁移矩阵
+
+> 文档性质：产品连续性清单 / 迁移工作底稿。  
+> 目标：确保新 Battle Runtime 接回原版 Space 时，不因重写内部架构而丢失原版玩法、内容或玩家信息。  
+> 盘点依据：当前分支 space/index.html、style.css、src/、docs/WORLD.md、SPACE.md 中的原型说明。  
+> 状态说明：本表是初始盘点，必须在逐项阅读源码和运行原版后补齐准确的 Feature ID、现有测试与具体代码位置。
+
+## 1. 迁移规则
+
+- 保留玩家体验与游戏语义，不要求保留旧代码结构。
+- 旧原型状态只能在迁移前作为行为参考；同一功能切换到新 Runtime 后，旧代码不得继续写入权威状态。
+- 迁移期间允许影子对比，但旧侧只读，不得双写。
+- 每项功能必须经过单元、集成和正式入口 GUI 验证。
+- 若某项旧功能决定删除/替换，必须写明原因、替代体验和批准状态。
+- 任何未迁移功能在正式 UI 中应标注暂不可用或保留旧入口，不得静默消失。
+
+## 2. 功能域矩阵
+
+状态初始统一为 DISCOVERY；完成源码核验后逐项更新。不得根据“文件存在”标记为完成。
+
+| Feature ID | 原版功能/内容 | 新架构归属 | UI/玩家体验要求 | 验收要点 |
+|---|---|---|---|---|
+| APP-001 | 正式启动与主入口 | Application / Presentation | run.bat 默认进入 index.html | 从干净 checkout 启动 |
+| APP-002 | 装载/开局流程 | BattleApplication / Scenario Loader | 保留装载简报与开始流程 | 配置、地图、船舶初始化一致 |
+| MAP-001 | 蜿蜒主脊地图生成 | Map Domain / Scenario | 地图结构与路线语义保留 | 种子可复现、连通性测试 |
+| MAP-002 | 转角房间与侧翼支路 | Map Generator | 保留绕行与战术空间 | 路线可达、无封死 |
+| MAP-003 | 货箱、舱壁、障碍 | Terrain Domain | 阻挡与视觉一致 | 移动、视线、攻击共用阻挡规则 |
+| TER-001 | 格栅资源回复 | Terrain Effects | 显示并按规则回复 | 不由 UI 直接加资源 |
+| TER-002 | 冷却液地砖 | Terrain Effects | 扫描信息、导电/资源效果 | 预览与实际一致 |
+| TER-003 | 熔痕/燃烧地砖 | Persistent Effects | 地形改造与后续回合效果 | 区间/回合结算不重复 |
+| MAP-004 | 地图元数据与出生锚点 | Scenario Domain | 单位/资源站按元数据生成 | 不硬编码 UI 坐标 |
+| SHIP-001 | 母舰单位 | Ship Domain / Assembly | 船体、护盾、资源和能力面板 | 状态来源单一 |
+| SHIP-002 | 巡逻机 | Ship Domain / AI | 敌方单位卡与战场表现 | AI 只生成计划 |
+| SHIP-003 | 守卫机 | Ship Domain / AI | 敌方单位卡与战场表现 | 行为与武器配置可测试 |
+| SHIP-004 | 母舰/机甲形态切换 | Action / Capability | 保留 F 键/按钮与状态反馈 | 能力资格与占用正确 |
+| SHIP-005 | 飞船船体、护盾、维稳 | Ship Combat State | HUD 展示真实状态 | 伤害与状态变化统一结算 |
+| SHIP-006 | 失能、停机、摧毁 | Ship Lifecycle | 状态和提示明确 | 与 Battle Terminal 分离 |
+| MOV-001 | BFS 四向移动与步数 | Movement Domain | 保留点击移动/路径反馈 | 运行时提交位置 |
+| MOV-002 | 其他单位占格 | Spatial Reservation | 预览与实际阻挡一致 | 同刻冲突有明确仲裁 |
+| MOV-003 | 视线与射程 | Geometry / Targeting | 预览和实际一致 | 统一几何服务 |
+| MOV-004 | 路线裁剪与绕障 | Movement Domain | 显示合法路径/阻挡原因 | 不直接改位置 |
+| VIS-001 | 玩家视野半径 | Vision Domain | 可见区域正确 | UI 不泄漏隐藏信息 |
+| VIS-002 | 已探索区域与迷雾 | Vision / Presentation | 暗区/未探索轮廓保留 | 观察状态与战场状态分离 |
+| VIS-003 | 敌机残影 | Knowledge / Intel | 失去视野后保留有限信息 | 残影期限正确 |
+| VIS-004 | 敌方独立视野 | AI / Vision | 敌人不共享未授权信息 | AI 输入受视野限制 |
+| AI-001 | 巡逻/搜索/最后已知位置 | Enemy Planning | 敌方行为可预测且有记录 | AI 只提交计划 |
+| AI-002 | 开火警觉 | Combat Events / AI | 开火可触发警戒 | 由事件驱动 |
+| AI-003 | 敌方攻击意图锁定 | Intent / Telegraph | 红格预告与攻击坐标一致 | 锁定快照/失效规则 |
+| AI-004 | 玩家反应窗口 | WEGO / Reaction | 保留走出预告区域的反制体验 | 攻击结算等待合法窗口 |
+| SKL-001 | 技能构筑 8 选 4 | Skill Content / Loadout | 保留选择与装载 UI | 配置可保存/验证 |
+| SKL-002 | 电弧 | Skill System | 范围预览、伤害、地形联动 | 预览/结算同源 |
+| SKL-003 | 火焰喷射 | Skill System / Terrain | 光束与熔痕效果 | 阻挡、覆盖、持续效果一致 |
+| SKL-004 | 电磁脉冲 | Skill System / Status | 范围效果与状态变化 | 同刻结算与目标重验 |
+| SKL-005 | 雷暴 | Skill System | 范围攻击 | 多目标效果批次 |
+| SKL-006 | 位移技能 | Movement / Skill | 位移与路径伤害 | 与移动空间规则统一 |
+| SKL-007 | 燃烧弹 | Skill / Persistent Effect | 地形区域改造 | 效果生命周期正确 |
+| SKL-008 | 熔核炮 | Skill / Combat | 爆发、击退和地形效果 | 击退后位置合法 |
+| SKL-009 | 泄压 | Resource / Skill | 热量/资源转换体验 | 资源权威明确 |
+| SKL-010 | 机甲激光刀 | Action / Melee | R 键/近战反馈 | 距离、占用、同刻批次 |
+| SKL-011 | 技能预览 | Targeting / Read Model | 预览格即真实覆盖格 | 无预览/结算分叉 |
+| SKL-012 | 技能费用/资源提示 | Read Model | 显示费用、禁用原因 | 不本地扣除权威资源 |
+| DEF-001 | 戒备/防御姿态 | Reaction / Defense | 保留防御状态与反馈 | 反应预算和触发窗口 |
+| DEF-002 | 主动防御/拦截 | Defense / Projectile | 拦截威胁可观察 | 多威胁仲裁 |
+| TASK-001 | 清空敌方目标任务 | Objective Domain | 任务目标与进度显示 | 由领域事件更新 |
+| TASK-002 | 任务计数 0/3 等 | Objective Read Model | 保留进度提示 | 可从事件重建 |
+| CODEX-001 | 图鉴 20 条内容 | Content / Codex | C 键打开分类图鉴 | 内容 ID 稳定 |
+| CODEX-002 | 任务简报 | Scenario / Presentation | 说明目标、原因与失败条件 | 与任务规则同源 |
+| CODEX-003 | 地砖扫描 | Terrain Query / UI | 悬浮显示地砖说明 | 只读查询 |
+| HUD-001 | 左侧玩家飞船面板 | Presentation | 状态、资源、能力、形态 | Read Model 驱动 |
+| HUD-002 | 敌方单位面板 | Presentation / Intel | 可见状态与未知信息 | 服从迷雾规则 |
+| HUD-003 | 右侧任务面板 | Presentation | 目标、计数、说明 | Objective Read Model |
+| HUD-004 | 战斗记录 | Event Log Projection | 事件、命中、结算日志 | 由事实/事件投影 |
+| HUD-005 | 地形图例 | Content Read Model | 颜色、资源与说明 | 内容表同源 |
+| HUD-006 | 底部技能栏 | Presentation | 卡片、费用、选择、预览 | 命令式输入 |
+| HUD-007 | 顶部回合/阶段控件 | Battle State Projection | 回合、计划/结算阶段 | Runtime 状态驱动 |
+| UI-001 | 键盘快捷键 | Input Adapter | F/G/R/C/空格等按键 | 统一映射与冲突检查 |
+| UI-002 | 暂停/恢复 | Presentation / Session Policy | 不残留遮罩或事件 | 逻辑时间规则明确 |
+| UI-003 | 返回菜单/重新开局 | Session Lifecycle | 清理旧 Session 和订阅 | 重进战斗状态干净 |
+| UI-004 | 胜利/失败弹窗 | Terminal Presentation | 展示结果与任务状态 | Terminal Resolution 驱动 |
+| LOG-001 | 事件/战报 | Event Journal | 可追溯行动和结果 | 同一事实源 |
+| SAVE-001 | Space 战斗检查点 | Persistence | 中断后继续 | 幂等恢复 |
+| SAVE-002 | V3 World 恢复关联 | V3 Adapter / Persistence | 保留 World/Order/Request 关联 | 先对账再推进 |
+
+## 3. 内容与语义特别核对
+
+1. 原版电荷/热量与 V3 液体/资源不能因名称相似就直接等同。必须明确各资源的权威归属。
+2. 原版“维稳”状态、机甲减伤、地形倍率等战斗规则属于 Space，不能塞进 V3。
+3. V3 Ready 只提供可释放资格；技能目标、射程、行动窗口、战术效果由 Space 决定。
+4. 原版敌方 Telegraph 是战术信息规则，不应仅作为视觉特效。
+5. 地形预览、技能覆盖、实际命中必须调用同一 Geometry/Targeting 逻辑。
+6. 旧版玩家回合与敌方回合不能直接等同 WEGO；保留玩家体验时应明确转换为计划、锁定、响应和结算阶段。
+7. 旧地图生成和固定关卡数据必须保留可复现种子，避免测试随机漂移。
+
+## 4. 每个 Feature 的状态记录模板
+
+新增/维护 Feature 时按此格式记录：
+
+- Feature ID：
+- 原版源码位置：
+- 原版玩家行为：
+- 原版规则/数据：
+- 新架构责任模块：
+- 新权威状态：
+- Application Command：
+- Read Model：
+- 需要的 V3 契约（若有）：
+- 单元测试：
+- 集成测试：
+- GUI 验收步骤：
+- 状态：
+- 未决问题/阻断项：
+- 完成提交 SHA：
+
+## 5. 初始优先级
+
+### P0 — 正式产品接回
+APP-001、APP-002、BattleApplication、Read Model、HUD-001/003/004/006/007、MOV-001、基础武器、EffectBatch、终局与日志。
+
+### P1 — 原版核心战术体验
+MAP、TER、VIS、AI Telegraph、SKL、TASK、形态切换、戒备和胜负。
+
+### P2 — V3 与装配完整闭环
+战前装配、Capability Profile、V3 World、Order/Ready、Request/Inbox 对账、持久化恢复。
+
+### P3 — 完整战术深度与发布品质
+主动防御/拦截、多目标冲突、跨回合行动、图鉴、平衡、动画、可访问性和长时回归。
+
+初始优先级是交付顺序建议，不代表玩法设计冻结。
