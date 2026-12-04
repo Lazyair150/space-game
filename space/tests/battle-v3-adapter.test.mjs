@@ -232,6 +232,7 @@ test('compatible per-World host commits the same Tick result to adapter Inbox', 
     durableRequestIdempotency: true,
     requestReconciliation: true,
     persistentInbox: true,
+    worldCheckpoint: true,
   };
   const adapter = createV3Adapter({ battleId: 'space-battle', transport });
   const port = createV3WorldPulsePort(adapter, {
