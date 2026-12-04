@@ -477,3 +477,9 @@ npm run start:debug
 - Reusing a Tick RequestId for another World or different BTU/payload is rejected with `DUPLICATE_REQUEST`; transport is not called again.
 - Regression coverage confirms key-order equivalence and rejects cross-World payload substitution.
 
+## 2026-12-04 — Fail-closed multi-World Tick capability
+
+- Per-World Tick concurrency is now conditional on `transport.capabilities.multiWorld === true`.
+- Hosts that do not advertise multi-World support retain the original global unresolved-Tick barrier even when callers supply different World IDs.
+- Added regression coverage proving a singleton/non-capable host cannot concurrently advance World A and World B.
+
