@@ -185,6 +185,10 @@ export class BattleApplication {
     }
   }
 
+  hasPendingMovement() {
+    return !this.#closed && this.#runtime.hasPendingMovement();
+  }
+
   readForTeam(team) {
     if (this.#closed) return rejected('SESSION_CLOSED', 'Battle session is closed.');
     return Object.freeze({
