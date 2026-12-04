@@ -211,6 +211,10 @@ export class BattleApplication {
     return !this.#closed && this.#runtime.hasPendingTelegraphs();
   }
 
+  hasLockedEnemyTelegraphs() {
+    return !this.#closed && this.#runtime.hasLockedEnemyTelegraphs();
+  }
+
   hasPendingMelee() {
     return !this.#closed && this.#runtime.hasPendingMelee();
   }
