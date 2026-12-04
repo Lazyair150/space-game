@@ -148,12 +148,13 @@ try {
     objective: document.querySelector('#objective-text')?.textContent,
     player: document.querySelector('#player-name')?.textContent,
     playerActions: document.querySelector('#player-action-state')?.textContent,
+    v3Status: document.querySelector('#v3-status')?.textContent,
     skills: [...document.querySelectorAll('#skillbar .skill-card')].map((node) => node.textContent),
     canvas: { width: document.querySelector('#game').width, height: document.querySelector('#game').height },
     playerPosition: { x: document.querySelector('#game').dataset.playerX, y: document.querySelector('#game').dataset.playerY }
   })`);
   const initialState = JSON.parse(initial);
-  if (initialState.turn !== '1' || !initialState.player || !initialState.playerActions?.includes('可移动') || initialState.skills.length !== 4) {
+  if (initialState.turn !== '1' || !initialState.player || !initialState.playerActions?.includes('可移动') || !initialState.v3Status?.includes('未连接') || initialState.skills.length !== 4) {
     throw new Error(`Unexpected formal entry state: ${initial}`);
   }
 
