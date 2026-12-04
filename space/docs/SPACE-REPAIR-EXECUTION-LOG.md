@@ -1,0 +1,111 @@
+# Space 产品修复执行记录
+
+最后更新：2026-12-04  
+工作分支：`feature/space-battle-integration`
+
+> 本记录只登记已提交代码和可核验结果。GitHub 写入成功不等于本地执行测试通过；没有 CI/运行证据的项目保持“待验证”。
+
+## 1. 当前已确认的产品问题
+
+| ID | 问题 | 当前事实 | 状态 |
+|---|---|---|---|
+| FIX-BOOT-01 | Windows 启动脚本编码/批处理解析不稳定 | 用户报告中文乱码，且 `[SPACE]` 被 CMD 当成命令 | 已替换为 ASCII BAT + Node 启动器，待 Windows 实机验收 |
+| FIX-BOOT-02 | 默认启动错误入口 | 旧 `run.bat` 默认打开 `battle.html` | 已改为默认 `index.html`；`--debug` 打开 `battle.html` |
+| FIX-BOOT-03 | 固定端口冲突导致启动失败 | 旧脚本检测 5180 后直接退出 | 新启动器从指定端口开始寻找空闲端口；若已占用端口是 Space 服务则复用 |
+| FIX-BOOT-04 | 无服务健康检查 | 旧脚本只用 curl 检测页面 | 新增 `/health` JSON 健康端点，启动器等待健康检查 |
+| FIX-BOOT-05 | npm 与 BAT 启动行为不一致 | npm start 直接执行 build + server | `npm start` / `npm run dev` 改为共用 `run.mjs` |
+| FIX-REPO-01 | 浏览器用户配置误入版本库 | 曾跟踪 `space/.edge-profile8/` 与 `space/.edge-profile9/` 共 647 个文件，含 Cookies、History、扩展和缓存 | 已从当前分支 Git Tree 移除，并加入根 `.gitignore` |
+| FIX-APP-01 | 正式 UI 未接入新 Runtime | `index.html` 仍加载旧 `src/bundle.js` / `src/main.js`；Runtime 仅在独立模块/演示页中 | 未修复，最高优先级产品集成工作 |
+| FIX-V3-01 | V3 Adapter 不是完整真实交付闭环 | 当前 Runtime 的 port 可以接入 adapter，但默认 Runtime 仍使用本地演示决策；恢复对账能力受 V3 公开契约限制 | 未修复，不得宣称真实 V3 可玩闭环 |
+| FIX-UI-01 | 调试页与正式游戏体验断裂 | `battle.html` 是独立 BattleSim 演示 UI；与原版 HUD/关卡不是同一 Application Session | 未修复，随 Application Facade 一并整改 |
+
+## 2. 本轮已提交代码
+
+### 2.1 启动链
+
+- 新增 `space/run.mjs`：统一启动流程、构建、端口探测、Space 服务复用、健康等待、正式/调试入口选择。
+- 重写 `space/run.bat`：只保留 ASCII 命令，避免 CMD 代码页与批处理解析问题。
+- `space/server.mjs` 新增 `GET /health`，返回应用标识与健康状态。
+- `space/package.json` 的 `start`、`dev` 共用启动器，新增 `start:debug`。
+- 新增 `space/tests/server.test.mjs`：验证健康端点、根路径正式入口和调试入口。
+- `npm test` 纳入服务器入口测试。
+
+启动用法：
+
+```powershell
+cd space
+.\run.bat
+.\run.bat --debug
+.\run.bat --no-open
+.\run.bat --port 5200
+npm start
+npm run start:debug
+```
+
+端口策略：默认从 5180 开始；若端口已由本 Space 服务占用则复用；若是其他程序占用则继续尝试后续端口。不会擅自结束用户进程。
+
+### 2.2 仓库隐私与卫生
+
+- 根 `.gitignore` 忽略 `space/.edge-profile*/`。
+- 当前分支 Git Tree 已移除两个 Edge Profile 目录下 647 个跟踪文件。
+- 这项清理只移除浏览器配置/缓存，不删除游戏源码、关卡、文档或 V3 文件。
+
+## 3. 尚未完成的真正项目修复
+
+### P0 — 正式入口接入 BattleApplication
+
+当前事实：正式入口加载旧版 `src/bundle.js`，旧 `src/main.js` 仍直接驱动旧 `state`、旧回合、旧 AI；新 `BattleRuntime` 在 `src/battle/runtime.js`，`battle.html` 由独立 `demo-ui.js` 驱动 `createFleetDemoSim`。这三条路径没有形成单一战斗会话。
+
+必须按顺序完成：
+
+1. 建立 `BattleApplication` / `BattleSession`，拥有唯一 Runtime 实例和明确的 session 生命周期。
+2. 定义命令结果与只读 View Model；UI 不得写 Runtime/Domain 内部状态。
+3. 将原版关卡地图、单位、任务内容转换为正式 Space Domain 初始化数据；不把 demo 固定 A/B 编队作为正式关卡。
+4. 把原版地图 Canvas、HUD、技能栏接到 Read Model。
+5. 先完成一条可验证移动闭环，再接武器准备/发射/弹体/命中/摧毁/终局。
+6. 让敌方 AI 只生成计划/意图，由 Runtime 排程与结算；不得旧 AI 和新 Runtime 双写。
+7. 把 `battle.html` 改成同一 BattleApplication 的 Debug Presentation，而非独立模拟器。
+8. 以自动化测试证明正式 UI 与 Debug UI 观察的是同一 Session。
+
+完成标准：正式 `index.html` 中至少一条原版真实关卡流程由新 Runtime 单一驱动；旧逻辑不再写入已迁移实体。
+
+### P1 — 原版功能迁移
+
+按迁移矩阵逐项处理地图/地形/视野/任务、技能、机甲形态、近战、戒备、图鉴、战报、胜负与重开。每项都要有内容定义、命令映射、Read Model、测试和 GUI 验收。不得以删除旧功能来降低接入难度。
+
+### P1 — 真实 V3 交付闭环
+
+1. 核对 V3 Web 当前公开 HTTP 契约与实际响应。
+2. 完成 World 初始化/读取、Order 创建/选择/推进、Ready 结果读取与 Inbox 提交。
+3. Ready 只进入 Inbox，不自动释放技能。
+4. Unknown 必须阻塞逻辑时间；同 RequestId 对账。
+5. 若 V3 当前公开接口不能证明某个已接受请求的最终状态，则把它作为明确发布阻断，不伪造恢复成功，也不修改 `v3/`。
+
+### P2 — 发布级可靠性
+
+存档、恢复、重放、WEGO/BTU 参数冻结、同刻批次、反应、跨回合行动、摧毁生命周期、GUI 黄金流程和 CI 发布证据。
+
+## 4. 当前验收状态
+
+| 验收项 | 状态 |
+|---|---|
+| ASCII BAT 启动入口已提交 | 已提交，待 Windows 实机验证 |
+| 自动端口选择/复用 | 已提交，待自动化验证 |
+| 服务健康端点 | 已提交，待 CI |
+| 正式入口默认 index.html | 已提交，待 GUI 验证 |
+| Debug 参数入口 | 已提交，待 GUI 验证 |
+| Edge Profile 清理 | 已提交，待仓库复核 |
+| 正式 UI 接入 Runtime | 未完成 |
+| 原版功能完整迁移 | 未完成 |
+| 真实 V3 World/Order/Ready 闭环 | 未完成 |
+| 崩溃恢复与存档 | 未完成 |
+| 完整可玩融合版 | 未完成 |
+
+## 5. 不可违反的工程约束
+
+- 所有本轮及后续 Space 修改仅限 `space/`、必要的仓库级 `.gitignore` 与 Space CI 文件。
+- `v3/` 下任何文件、接口、规则、数据模型和文档均不修改。
+- 不删除原版玩法或内容来伪造迁移完成。
+- 不以独立 Demo、假 Ready、本地内存 Map 或空对账实现冒充正式融合。
+- 每个修复提交都应带自动化测试；涉及玩家流程的修复必须有 GUI 验收。
+- 没有测试证据的状态不得标记为通过。
