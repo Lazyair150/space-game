@@ -413,7 +413,7 @@ export class BattleApplication {
       objectives,
     );
     const missionRewards = projectMissionRewards(
-      this.sessionId,
+      this.#runtime.getMissionId(),
       missionOutcome,
       this.#runtime.getMissionRewardDefinitions(),
     );
