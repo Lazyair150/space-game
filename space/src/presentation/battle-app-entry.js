@@ -131,7 +131,7 @@ function renderEnemyHud(battle) {
 function render() {
   if (!app) return;
   const view = app.readForTeam('A');
-  revisionNode.textContent = `Revision ${view.revision} · BTU ${view.battle.btu}`;
+  revisionNode.textContent = `第 ${(view.battle.roundIndex ?? 0) + 1} 回合 · BTU ${view.battle.btu} · Revision ${view.revision}`;
   objectivesNode.textContent = (view.battle.objectives ?? []).map((objective) =>
     `${objective.title}: ${objective.progress}/${objective.requiredCount} · ${objective.state === 'completed' ? '完成' : '进行中'}`,
   ).join('；');
