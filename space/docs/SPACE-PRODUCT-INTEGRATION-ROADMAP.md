@@ -409,3 +409,32 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - 下一阶段唯一优先事项。
 
 本路线图定义的是“把 Space 做成可启动、可玩的 V3 融合产品”所需的完整工程工作，不代表当前已完成。
+
+
+
+## 10. 2026-12-04 — Formal index entry cutover
+
+### Implemented (not yet verified)
+
+- `index.html` now loads `src/presentation/battle-product-entry.js` as its sole gameplay bootstrap instead of `src/bundle.js`.
+- The new product Presentation composes the original deterministic scenario generator through `createLegacyScenarioDto`, then creates one `BattleApplication` session.
+- Existing product canvas, topbar, left/right HUD, skillbar, loadout modal, Codex modal, and victory modal are reused. Read-only battle state comes from `readForTeam('A')`; player actions are dispatched through Application commands.
+- Initial supported command paths: movement preview/submission, skill preview/release, form transform, melee, guard, enemy planning, Telegraph lock, round commit, and BTU resolution.
+- Added a static boundary regression test to ensure the formal page does not return to the legacy bundle bootstrap or import legacy gameplay mutation modules.
+
+### Explicitly not complete
+
+- This cutover intentionally removes the old `main.js` / bundle gameplay loop from the formal page. Do not re-enable it alongside BattleApplication: that would create two writers.
+- The Legacy Runtime adapter currently maps `weapon: null`; original projectile/weapon behavior is not migrated. The first Application path is therefore a movement/skill/action/AI/terminal slice, not yet the complete old game.
+- Legacy log events are not yet projected into the old semantic combat log; current presentation displays a minimal trace view.
+- Pause/resume, return-to-hangar, robust session lifecycle, full responsive UI verification, complete original feature parity, and true V3 World/Order/Ready/Inbox integration remain open.
+- The product-entry test is a static boundary test only. It is not a browser GUI or gameplay acceptance result.
+
+### Next implementation order
+
+1. Implement a typed BattleView/CombatLog projection and map Runtime trace facts into stable player-facing log entries.
+2. Migrate weapon/projectile capabilities into Space Domain + Runtime without reintroducing legacy mutation handlers.
+3. Complete player planning/locking and enemy response semantics around the agreed BTU/WEGO design.
+4. Add explicit presentation lifecycle commands/policies for pause, return-to-hangar, restart, and disposal; no wall-clock timer may advance BTU.
+5. Migrate remaining terrain/vision/task/codex presentation and verify each Feature ID against the migration matrix.
+6. Continue the V3 public-contract feasibility work separately; no fake Ready, local substitute ledger, or edits under `v3/`.
