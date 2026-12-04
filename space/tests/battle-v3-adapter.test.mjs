@@ -84,7 +84,9 @@ test('未完成/状态未知的 Tick 阻止新 RequestId，避免盲目重复推
   );
   assert.equal(transport.calls.length, 1);
   assert.equal((await adapter.submit({
-    requestId: 'tick-1', kind: V3_REQUEST_KIND.BATTLE_TICK,
+    requestId: 'tick-1',
+    kind: V3_REQUEST_KIND.BATTLE_TICK,
+    payload: { worldId: 'world:A' },
   })).state, V3_REQUEST_STATE.UNKNOWN);
   assert.equal(transport.calls.length, 1);
 });
