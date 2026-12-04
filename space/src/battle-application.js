@@ -1,3 +1,4 @@
+import { createLegacyRuntimeOptions } from './battle/legacy-runtime-adapter.js';
 import { BattleRuntime } from './battle/runtime.js';
 
 const COMMAND = Object.freeze({
@@ -162,3 +163,9 @@ export function createBattleApplication(options) {
 }
 
 export { COMMAND as BATTLE_COMMAND };
+
+
+/** Application-layer composition for a migrated legacy scenario. */
+export function createLegacyBattleApplication(scenario, runtimeConfig = {}) {
+  return createBattleApplication(createLegacyRuntimeOptions(scenario, runtimeConfig));
+}
