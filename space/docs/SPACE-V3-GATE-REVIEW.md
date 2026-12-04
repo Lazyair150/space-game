@@ -1689,3 +1689,9 @@ The current adapter is a contract prototype and unit-tested state machine. The o
 - A second Tick for the same World remains blocked until the previous result is committed to Inbox. Requests without a World binding retain the conservative shared barrier.
 - This is only the Space-side concurrency boundary. The production Host still must provide and truthfully advertise durable RequestId idempotency, reconciliation, persistent Inbox, multi-World isolation, and World checkpoint semantics; the current HTTP demo transport advertises none of them.
 
+### Single-flight reconciliation invariant
+
+- Each RequestId has at most one in-flight reconciliation operation in the Space Port and Runtime layers.
+- Concurrent callers join the same promise; they do not submit a second transport request, ingest a duplicate result, or race the Inbox commit.
+- This protects the local process boundary. Durable host-side idempotency and recovery remain independently required.
+
