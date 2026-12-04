@@ -464,11 +464,6 @@ export class BattleRuntime {
       error.code = 'MELEE_MODE_UNAVAILABLE';
       throw error;
     }
-    if (actionState?.hasActed) {
-      const error = new Error('本回合已执行行动。');
-      error.code = 'ROUND_ACTION_SPENT';
-      throw error;
-    }
     if (!Number.isInteger(btu) || btu <= this.btu) {
       const error = new Error('近战结算时间必须晚于当前 BTU。');
       error.code = 'INVALID_SCHEDULE_TIME';
@@ -576,6 +571,11 @@ export class BattleRuntime {
     if (this._scheduledPlayerSkillSlots.has(slotKey)) {
       const error = new Error('同一艘飞船在同一 BTU 只能提交一个玩家技能。');
       error.code = 'SKILL_SLOT_RESERVED';
+      throw error;
+    }
+    if (actionState?.hasActed) {
+      const error = new Error('本回合已执行行动。');
+      error.code = 'ROUND_ACTION_SPENT';
       throw error;
     }
     const resourceKey = `${playerId}:${plan.element}`;
