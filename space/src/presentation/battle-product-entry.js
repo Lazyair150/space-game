@@ -241,13 +241,37 @@ function renderCodex() {
     }
   }
 }
-function renderLog() {
-  // Never read the unscoped Application snapshot here: its trace contains
-  // hidden enemy planning facts. A team-scoped CombatLog projection is still
-  // required before battle events can be shown in the player HUD.
+function combatLogText(event) {
+  const skillName = PLAYER_SKILLS.find((skill) => skill.id === event.skillId)?.name ?? event.skillId;
+  switch (event.kind) {
+    case 'round.plan-locked': return '双方行动计划已锁定';
+    case 'round.started': return `第 ${(event.roundIndex ?? 0) + 1} 回合开始`;
+    case 'damage.received': return `己方受到 ${event.damage ?? 0} 点伤害`;
+    case 'damage.dealt': return `造成 ${event.damage ?? 0} 点伤害`;
+    case 'ship.transformed': return `形态切换为${event.mode === 'mecha' ? '机甲' : '母舰'}`;
+    case 'ship.guarding': return '进入戒备状态';
+    case 'skill.released': return `释放技能：${skillName}`;
+    case 'skill.cancelled': return `技能未能释放：${skillName}`;
+    case 'weapon.launched': return '武器已发射';
+    case 'weapon.cancelled': return '武器发射已取消';
+    case 'weapon.outOfRange': return '武器目标超出射程';
+    case 'movement.cancelled': return '移动计划已取消';
+    case 'ship.dashed': return '完成战术位移';
+    case 'ship.dash.blocked': return '战术位移受到阻挡';
+    case 'ship.destroyed': return '己方单位已被摧毁';
+    case 'ship.stunned-turn-skipped': return '失稳导致本回合无法行动';
+    case 'legacy.overheat': return '飞船过热并受到损伤';
+    case 'resource.regenerated': return '飞船资源已回复';
+    default: return '战斗状态已更新';
+  }
+}
+function renderLog(combatLog = []) {
   nodes.log.replaceChildren();
-  appendText(nodes.log, 'tone-system', '战斗事件记录正在迁移到阵营安全的 CombatLog Read Model。');
-  nodes.logCount.textContent = '—';
+  for (const event of combatLog.slice(-30)) {
+    appendText(nodes.log, 'tone-system', combatLogText(event));
+  }
+  if (combatLog.length === 0) appendText(nodes.log, 'tone-system', '尚无公开战斗事件。');
+  nodes.logCount.textContent = String(combatLog.length);
 }
 function render() {
   if (!app) return;
@@ -265,7 +289,7 @@ function render() {
   renderPlayer(player);
   renderEnemies(battle);
   renderSkills(player);
-  renderLog();
+  renderLog(view.combatLog);
   renderLegend();
   renderBattleCanvas(context, view, {
     tileSize: TILE_SIZE, previewPath: previewPath ?? [],
