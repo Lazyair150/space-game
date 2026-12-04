@@ -163,6 +163,7 @@ export class BattleRuntime {
     terrainBoard = null,
     objectives = [],
     scenarioMetadata = null,
+    interceptionProviders = [],
   } = {}) {
     const built = buildShips(ships, assembly);
     this.sim = new BattleSim({
@@ -174,6 +175,7 @@ export class BattleRuntime {
       projectileBlockedAt: ({ position }) => !this.grid
         || !this.grid.isInside(position)
         || this.grid.isBlocked(position),
+      interceptionProviders,
     });
     this.skills = new Map(skills.map((skill) => [skill.id, createSkill(skill)]));
     this.port = port;
