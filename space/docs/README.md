@@ -100,3 +100,10 @@
 
 
 V3 Web 公开接口审计：参阅 [SPACE-V3-WEB-CONTRACT-AUDIT.md](./SPACE-V3-WEB-CONTRACT-AUDIT.md)。该文档只记录 Space 侧依赖与阻断，不修改 `v3/`。
+
+
+Application/Runtime 独立验证入口（不替换正式旧入口）：
+
+- 在项目目录执行 `run.bat --app`，或 `npm run start:app`。
+- 页面为 `battle-app.html`，验证 Legacy Scenario → BattleApplication → Runtime → Read Model → Canvas 的移动、敌方移动与 Telegraph 切片。
+- 这是迁移验证页面，不是最终完整游戏；正式入口仍为 `index.html`，在所有旧玩法迁移和验收完成前不切换。
