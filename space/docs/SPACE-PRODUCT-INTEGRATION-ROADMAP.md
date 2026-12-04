@@ -445,3 +445,12 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Restored structured skill cards, saved 4-of-8 loadout selection, Codex content, terrain legend, tile scan, mission progress, and Intel ghost cards in the formal Application-driven HUD.
 - The player Presentation deliberately does not call the unscoped `BattleApplication.read()`: Runtime trace includes hidden enemy planning facts. Until a team-scoped CombatLog Read Model exists, the combat-log panel shows a migration notice instead of leaking those facts.
 - These refinements are implemented but remain unverified by browser GUI acceptance in this work session.
+
+
+### 2026-12-04 follow-up — CombatLog correctness
+
+- Keep the player-facing log as an allowlist projection; never forward raw Runtime trace objects.
+- Damage received is attributed to the friendly target only; damage dealt is attributed to the friendly source only. Neither projection exposes the opposing ship ID.
+- Friendly terrain regeneration entries carry the actual per-resource before/delta/after facts, not guessed top-level fields.
+- Regression coverage now includes a real enemy projectile impact and verifies both team perspectives redact the opposing identity.
+- Remaining design boundary: enemy action narration requires event-time visibility evidence. Do not infer historical visibility from the current Intel snapshot.
