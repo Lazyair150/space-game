@@ -176,3 +176,59 @@ test('launched projectile continues after its firing ship is destroyed', () => {
   assert.equal(battle.getShip('B').hull, 20);
   assert.equal(battle.projectiles.size, 0);
 });
+
+
+test('projectile is destroyed when its BTU segment crosses blocking terrain', () => {
+  const blocked = new Set(['3,0']);
+  const battle = new BattleSim({
+    battleId: 'projectile-terrain-collision',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    projectileBlockedAt: ({ position }) => blocked.has(`${position.x},${position.y}`),
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'w', damage: 10, shieldDamage: 0, range: 8, projectileBTU: 3 }) },
+      { id: 'B', team: 'B', position: { x: 6, y: 0 }, hull: 30, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
+  battle.step();
+  assert.equal(battle.projectiles.size, 1);
+  battle.step();
+  assert.equal(battle.projectiles.size, 0);
+  assert.equal(battle.getShip('B').hull, 30);
+  const collision = battle.trace.find((event) => event.kind === 'projectile.blocked');
+  assert.ok(collision);
+  assert.deepEqual(collision.blockedAt, { x: 3, y: 0 });
+  assert.equal(collision.ownerId, 'A');
+  battle.step();
+  battle.step();
+  assert.equal(battle.getShip('B').hull, 30);
+});
+
+test('projectile flight rechecks dynamic terrain obstruction on every BTU segment', () => {
+  const blocked = new Set();
+  const battle = new BattleSim({
+    battleId: 'projectile-dynamic-obstruction',
+    config: createSimConfig({ roundLength: 20, phases: ['Launch', 'Impact'] }),
+    projectileBlockedAt: ({ position }) => blocked.has(`${position.x},${position.y}`),
+    ships: [
+      { id: 'A', team: 'A', position: { x: 0, y: 0 }, hull: 30, shield: 0,
+        weapon: createWeapon({ id: 'w', damage: 10, shieldDamage: 0, range: 8, projectileBTU: 3 }) },
+      { id: 'B', team: 'B', position: { x: 6, y: 0 }, hull: 30, shield: 0 },
+    ],
+  });
+  battle.scheduleWeapon({ attackerId: 'A', targetId: 'B', btu: 0 });
+  battle.step();
+  battle.step();
+  const projectile = [...battle.projectiles.values()][0];
+  assert.deepEqual(projectile.position, { x: 2, y: 0 });
+  blocked.add('3,0');
+  battle.step();
+  assert.equal(battle.projectiles.size, 0);
+  assert.equal(battle.getShip('B').hull, 30);
+  assert.equal(
+    battle.trace.some((event) => event.kind === 'projectile.blocked'
+      && event.blockedAt.x === 3 && event.btu === 2),
+    true,
+  );
+});
