@@ -299,6 +299,40 @@ test('compatible per-World host commits the same Tick result to adapter Inbox', 
   assert.equal(adapter.listResults()[0].inboxCommitted, true);
 });
 
+test('concurrent reconciliation calls for one RequestId share one submission and Inbox commit', async () => {
+  const transport = fakeTransport(async () => ({
+    status: 'accepted',
+    body: { worldVersion: 12, readyOrders: [] },
+  }));
+  transport.capabilities = {
+    multiWorld: true,
+    durableRequestIdempotency: true,
+    requestReconciliation: true,
+    persistentInbox: true,
+    worldCheckpoint: true,
+  };
+  const adapter = createV3Adapter({ battleId: 'single-flight', transport });
+  const port = createV3WorldPulsePort(adapter, {
+    worldIdForShip: (shipId) => `world:${shipId}`,
+  });
+  const request = {
+    requestId: 'tick:single-flight',
+    shipId: 'A',
+    btu: 10,
+    pulseId: 'pulse:10',
+    roundIndex: 0,
+    pulseIndex: 2,
+  };
+
+  const results = await Promise.all([port.resolve(request), port.resolve(request)]);
+  assert.deepEqual(results[0], results[1]);
+  assert.equal(results[0].status, 'accepted');
+  assert.equal(transport.calls.length, 1);
+  assert.equal(adapter.listResults().length, 1);
+  assert.equal(adapter.listResults()[0].inboxCommitted, true);
+  assert.equal(port.submit(request).status, 'accepted');
+});
+
 test('Unknown Tick reconciles through the same RequestId before Inbox commit', async () => {
   const calls = [];
   const transport = fakeTransport(async (request) => {
