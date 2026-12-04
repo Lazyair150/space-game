@@ -102,9 +102,15 @@ function phaseLabel() {
 }
 
 function renderMission() {
-  const prog = missionProgress(state.enemies || []);
+  const objective = (state.objectives ?? []).find((entry) => entry.kind === 'eliminate-faction');
+  const prog = objective
+    ? { killed: objective.progress, total: objective.requiredCount }
+    : missionProgress(state.enemies || []);
   el['mission-progress'].textContent = `${prog.killed} / ${prog.total}`;
-  if (el['objective-text']) el['objective-text'].textContent = `清空 B-7 货舱 · ${prog.killed} / ${prog.total}`;
+  if (el['objective-text']) {
+    const title = objective?.title ?? '清空 B-7 货舱';
+    el['objective-text'].textContent = `${title} · ${prog.killed} / ${prog.total}`;
+  }
   el['mission-progress'].classList.toggle('done', prog.total > 0 && prog.killed === prog.total);
 }
 
@@ -286,7 +292,9 @@ function castSelected() {
     flashHint('没有可用的瞄准点：把鼠标移到目标区域。', true);
     return;
   }
-  const result = executeSkill(p, skill, state.aim);
+  const result = handlers.application?.releaseSkill
+    ? handlers.application.releaseSkill({ skill, aim: state.aim, targetCell: state.hoverTile })
+    : executeSkill(p, skill, state.aim);
   if (!result.ok) {
     flashHint(result.reason, true);
     return;
@@ -309,13 +317,25 @@ function requestEndTurn() {
     state.aim = null;
     state.coveredTiles = new Map();
   }
+  if (handlers.application?.endTurn) {
+    const result = handlers.application.endTurn({ idle });
+    if (!result?.ok) {
+      flashHint(result?.reason ?? '无法结束当前回合。', true);
+      return;
+    }
+    flashHint(result.message ?? (idle ? '回合结束：本回合行动未使用，敌方开始行动。' : '回合结束，敌方开始行动。'));
+    state.uiDirty = true;
+    return;
+  }
   endPlayerTurn();
   flashHint(idle ? '回合结束：本回合行动未使用，敌方开始行动。' : '回合结束，敌方开始行动。');
   state.uiDirty = true;
 }
 
 function doMelee() {
-  const result = meleeAttack();
+  const result = handlers.application?.melee
+    ? handlers.application.melee()
+    : meleeAttack();
   if (!result.ok) {
     flashHint(result.reason, true);
     return;
@@ -325,7 +345,9 @@ function doMelee() {
 }
 
 function doGuard() {
-  const result = guardPlayer();
+  const result = handlers.application?.guard
+    ? handlers.application.guard()
+    : guardPlayer();
   if (!result.ok) {
     flashHint(result.reason, true);
     return;
@@ -335,12 +357,22 @@ function doGuard() {
 }
 
 function toggleMode() {
-  const result = setMode(state.player.mode === 'mecha' ? 'ship' : 'mecha');
-  if (!result.ok) {
-    flashHint(result.reason, true);
+  const mode = state.player.mode === 'mecha' ? 'ship' : 'mecha';
+  if (handlers.application?.transform) {
+    const result = handlers.application.transform({ mode });
+    if (!result?.ok) {
+      flashHint(result?.reason ?? '当前无法切换形态。', true);
+      return;
+    }
+    flashHint(mode === 'mecha' ? '已切换为机甲：移动 3、受伤 −20%，可近战。' : '已切回母舰：移动 4、远程火力。');
+    state.uiDirty = true;
     return;
   }
-  flashHint(result.mode === 'mecha' ? '已切换为机甲：移动 3、受伤 −20%，可近战。' : '已切回母舰：移动 4、远程火力。');
+  if (!setMode(mode)) {
+    flashHint('当前无法切换形态。', true);
+    return;
+  }
+  flashHint(mode === 'mecha' ? '已切换为机甲：移动 3、受伤 −20%，可近战。' : '已切回母舰：移动 4、远程火力。');
   state.uiDirty = true;
 }
 
