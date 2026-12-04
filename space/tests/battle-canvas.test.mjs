@@ -67,6 +67,43 @@ test('Canvas renders a team-projected projectile trail and impact marker', () =>
   assert.ok(calls.some(([name]) => name === 'fill'));
 });
 
+test('Canvas renders recent team-safe projectile outcomes and ignores stale events', () => {
+  const calls = [];
+  const ctx = new Proxy({}, {
+    set(target, key, value) { target[key] = value; return true; },
+    get(target, key) { return key in target ? target[key] : (...args) => calls.push([key, ...args]); },
+  });
+  renderBattleCanvas(ctx, {
+    battle: {
+      btu: 8,
+      board: { width: 3, height: 1, cells: [[
+        { kind: 'deck', blocksLineOfSight: false },
+        { kind: 'deck', blocksLineOfSight: false },
+        { kind: 'deck', blocksLineOfSight: false },
+      ]] },
+      ships: [
+        { id: 'A-1', team: 'A', position: { x: 0, y: 0 } },
+        { id: 'B-1', team: 'B', position: { x: 2, y: 0 } },
+      ],
+      projectiles: [],
+    },
+    combatLog: [
+      { kind: 'projectile.intercepted', shipId: 'A-1', btu: 8 },
+      { kind: 'projectile.blocked', blockedAt: { x: 1, y: 0 }, btu: 8 },
+      { kind: 'projectile.struck-ship', position: { x: 2, y: 0 }, btu: 7 },
+      { kind: 'damage.received', targetId: 'A-1', btu: 8 },
+      { kind: 'projectile.lock-lost', shipId: 'A-1', btu: 6 },
+    ],
+  }, { tileSize: 20 });
+  const glyphs = calls.filter(([name]) => name === 'fillText').map(([, value]) => value);
+  assert.ok(glyphs.includes('✓'), 'successful interception gets a positive marker');
+  assert.equal(glyphs.filter((value) => value === '×').length, 2, 'blocked and struck projectiles get impact markers');
+  assert.ok(glyphs.includes('!'), 'friendly damage receives a warning marker');
+  assert.equal(glyphs.includes('A-1') && glyphs.includes('B-1'), true);
+  assert.equal(calls.filter(([name]) => name === 'arc').length, 6,
+    'two ship markers plus four recent event rings are drawn; stale lock loss is omitted');
+});
+
 test('canvas presentation rejects missing read model', () => {
   assert.throws(() => renderBattleCanvas({}, null), /Read Model/);
 });
