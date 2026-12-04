@@ -333,6 +333,15 @@ export class BattleApplication {
     }
   }
 
+  hasUnknownV3Requests() {
+    return !this.#closed && this.#runtime.pulse.unknownRequestIds.length > 0;
+  }
+
+  async resolveUnknownV3Request(requestId) {
+    if (this.#closed) throw new Error('BattleApplication is closed.');
+    return this.#runtime.resolveUnknownTick(requestId);
+  }
+
   hasPendingRoundResolution() {
     return !this.#closed && this.#runtime.hasPendingRoundResolution();
   }
