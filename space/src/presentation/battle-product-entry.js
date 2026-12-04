@@ -178,19 +178,13 @@ function renderCodex() {
     }
   }
 }
-function renderLog(battle) {
-  const events = app.read().events ?? [];
+function renderLog() {
+  // Never read the unscoped Application snapshot here: its trace contains
+  // hidden enemy planning facts. A team-scoped CombatLog projection is still
+  // required before battle events can be shown in the player HUD.
   nodes.log.replaceChildren();
-  for (const event of events.slice(-30)) {
-    const line = document.createElement('div');
-    line.className = 'tone-system';
-    line.textContent = event.message ?? event.type ?? '战斗事件';
-    const paragraph = document.createElement('p');
-    paragraph.className = line.className;
-    paragraph.textContent = line.textContent;
-    nodes.log.appendChild(paragraph);
-  }
-  nodes.logCount.textContent = String(events.length);
+  appendText(nodes.log, 'tone-system', '战斗事件记录正在迁移到阵营安全的 CombatLog Read Model。');
+  nodes.logCount.textContent = '—';
 }
 function render() {
   if (!app) return;
@@ -206,7 +200,7 @@ function render() {
   renderPlayer(player);
   renderEnemies(battle);
   renderSkills(player);
-  renderLog(battle);
+  renderLog();
   renderBattleCanvas(context, view, {
     tileSize: TILE_SIZE, previewPath: previewPath ?? [],
     previewSkillTiles: previewSkill?.coveredTiles ?? [], selectedShipId: playerId,
