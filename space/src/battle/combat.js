@@ -282,6 +282,11 @@ export function resolveEffectBatch({ ships, effects }) {
       stability: target.stability,
     };
     let { shieldDamage, hullDamage } = aggregate;
+    const guardUsed = target.tacticalState?.guarding === true && (shieldDamage > 0 || hullDamage > 0);
+    if (guardUsed) {
+      shieldDamage = Math.floor(shieldDamage * 0.7);
+      hullDamage = Math.floor(hullDamage * 0.7);
+    }
     const defense = consumeDefense(target, shieldDamage, hullDamage);
     shieldDamage = defense.shieldDamage;
     hullDamage = defense.hullDamage;
@@ -312,6 +317,7 @@ export function resolveEffectBatch({ ships, effects }) {
       },
       stabilityLoss: aggregate.stabilityLoss,
       defenseUsed: defense.used,
+      guardUsed,
       damage: wound,
     });
   }
