@@ -103,6 +103,40 @@ public sealed class WebProjectionTests
         Assert.True(seenTransfer, "闸门事件应保留请求/移动/剩余载荷。");
     }
 
+    [Fact]
+    public void IdleTickStillExposesSchedulerAndFramesWithoutADelta()
+    {
+        using var fixture = new SessionFixture();
+        _ = fixture.Session.State();
+        fixture.Session.Tick();
+
+        var delta = fixture.Session.StateDelta();
+        Assert.Null(delta.Delta);
+        Assert.NotNull(delta.Scheduler);
+        Assert.True(delta.Frames.Count >= 2);
+        Assert.Equal("TickStart", delta.Frames[0].Kind);
+        Assert.Equal("TickEnd", delta.Frames[^1].Kind);
+    }
+
+    [Fact]
+    public void ExecutionProjectionPreservesEventJarSnapshots()
+    {
+        using var fixture = new SessionFixture();
+        var initial = fixture.Session.State();
+        var orderIndex = initial.Feasible.First();
+        Assert.True(fixture.Session.Select(orderIndex));
+
+        fixture.Session.Tick();
+        var execution = fixture.Session.State().Orders[orderIndex].Execution;
+        Assert.NotNull(execution);
+
+        var locked = execution!.Events.First(e => e.Kind == "Locked");
+        Assert.NotNull(locked.Jars);
+        Assert.NotEmpty(locked.Jars!);
+        Assert.Equal(execution.LockedJars.Count, locked.Jars!.Count);
+        Assert.All(locked.Jars, jar => Assert.Equal(execution.ExecutionId, jar.ExecutionId));
+    }
+
     private sealed class SessionFixture : IDisposable
     {
         private readonly string _directory =

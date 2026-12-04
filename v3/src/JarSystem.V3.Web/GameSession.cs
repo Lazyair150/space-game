@@ -657,6 +657,12 @@ public sealed class GameSession
         e.SchemaVersion,
         e.ExecutionId,
         e.StageIndex,
+        e.Jars is null
+            ? null
+            : ReadOnly(e.Jars.Select(jar => new JarDto(
+                jar.Type.Shape.Value,
+                Liquid(jar.Type.Liquid),
+                jar.ExecutionId))),
         e.JarMoves is null
             ? null
             : ReadOnly(e.JarMoves.Select(move => new JarMoveDto(
@@ -797,7 +803,7 @@ public sealed record ExecutionDto(
 public sealed record ExecutionEventDto(
     string Kind,
     string Description,
-    int Jars,
+    int JarCount,
     int Liquid,
     string? From,
     string? To,
@@ -806,6 +812,7 @@ public sealed record ExecutionEventDto(
     int SchemaVersion,
     int? ExecutionId,
     int StageIndex,
+    IReadOnlyList<JarDto>? Jars,
     IReadOnlyList<JarMoveDto>? JarMoves,
     IReadOnlyList<JarChangeDto>? JarChanges,
     LiquidMoveDto? LiquidMove,

@@ -64,10 +64,10 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 
 ## 当前状态
 
-- M0–M23 完成；168 个 xUnit v3 facts 全过；Release 构建 0 warning。
+- M0–M23（含 M23.1）完成；170 个 xUnit v3 facts 全过；Release 构建 0 warning。
 - 执行领域直接消费 `ModelPlan`（配方层已删除）；工作台 FIFO 队列（M9）、`Execution.Step()`（M10）、`WorldScheduler` 多执行接踵（M11）、逐 jar/液体事件记录与散装液预留（M12）、监视器计划缓存（M13）、区单件转移替代阀门（M14）、阶段检查器（M15）、事件身份/不变式（M16）、按区版本与路径依赖（M17）、增量状态流（M18）、订单生命周期（M19）、后续闸门液体跨区预留（M20）已实现。
 - 订单库（M21）：`OrderLibrary` 提供三分法、充液罐优先定形状、并列顺序优先、1–3/4–6/7–9 等级与八条入库校验；`/api/catalog` 与页面“订单模板”页签可查看/填入 6 张模板。
 - 事件模型 E2-A..J 已落地：World 是唯一运行期命令入口，`WorldCommandResult` 提供结构化拒绝；`Seal()`/Bootstrap 入口分离并拒绝孤儿预留/未取结果；观察回调中的 World 命令与 Execution 写操作被拒绝；`Execution.StepCount/EventCount` 只做局部计数；`WorldTransitionScope`/`RunTransition` 让 Lock/Abort/Deliver/Gate 对每个 changed zone 只通知一次；`NextExecutionId` 拆为只读 `PeekNextExecutionId` 与提交时 `CommitExecutionId`，在 `Execution.Lock` 预检后取候选值、成功提交才推进（预检失败/写入异常不消耗编号、不写世界）；`WorldMonitor.TryStart` 已删除。
 - 保留差异：单区 `World.Try*` 仍走 `Execute`（已满足每区一次通知），转移拒绝原因尚未细分。设计与审计见 `22`。
-- Web 语义可视化（M23）：`/api/state` 追加世界/区域版本、调度器本轮结果、执行编号/步数/事件数/锁定资源、完整事件载荷与 tick 帧；页面提供事件检查器、调度观察、事件筛选和“回放本刻度”。事件帧的 world 是 tick 结束快照，逐事件中间世界需要 Core 观察钩子，当前未做；边界见 `23`。
+- Web 语义可视化（M23/M23.1）：`/api/state` 追加世界/区域版本、调度器本轮结果、执行编号/步数/事件数/锁定资源、完整事件载荷（含 `Jars` 快照）与 tick 帧；页面提供调度观察、事件检查器/筛选、多执行切换和“回放本刻度”。无领域 delta 的 Tick 仍刷新调度器/帧；`Pumped` 显示为“泵送尝试”，`SchedulerStep.EventCount` 显示为“累计事件”。事件帧的 world 是 tick 结束快照，逐事件中间世界需要 Core 观察钩子，当前未做；边界见 `23`。
 - Web 检视台可直接运行：见上。

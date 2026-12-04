@@ -1,6 +1,6 @@
-# V3 Web 语义运行可视化（M23）
+# V3 Web 语义运行可视化（M23 / M23.1）
 
-状态：已实现（2026-12-04）
+状态：已实现（M23 2026-12-04；M23.1 修订 2026-12-04）
 范围：`v3/src/JarSystem.V3.Web`、`tests/JarSystem.V3.Tests/WebProjectionTests.cs`、本文档。
 不改 Core 领域语义，不重设计 Scheduler，不重实现事件系统，不让 Web 成为新的状态权威。
 
@@ -45,13 +45,15 @@ IReadOnlyList<string> ObserverErrors
 `ExecutionEventDto` 追加：
 
 ```text
+JarCount: int
+Jars: IReadOnlyList<JarDto>?                  // Locked / Delivered 等事件的 jar 快照
 JarMoves: IReadOnlyList<JarMoveDto(Shape, Liquid, SourceIndex, TargetIndex)>
 JarChanges: IReadOnlyList<JarChangeDto(Zone, SlotIndex, BeforeShape, BeforeLiquid, AfterShape, AfterLiquid)>
 LiquidMove: LiquidMoveDto(Type, Moved, Remaining)
 JarTransfer: JarTransferDto(Requested, Moved, Remaining)
 ```
 
-事件行是可展开的 `<details>`；展开后显示上述载荷和 `ExecutionId/StageIndex/Cost/Sequence/SchemaVersion`。
+`Jars` 与 `JarMoves` 不互相替代：前者是事件发生时的 jar 快照（例如锁定集合、交付集合），后者是闸门移动的源/目标槽位。事件行是可展开的 `<details>`；展开后显示上述载荷和 `ExecutionId/StageIndex/Cost/Sequence/SchemaVersion`。
 
 ### Scheduler
 
@@ -62,9 +64,11 @@ SchedulerStepDto(ExecutionId, Before, After, Advanced, EventCount, Description)
 
 直接来自 `WorldScheduler.Tick()` 的 `SchedulerTick` 和 `Trace` 的本轮切片。页面显示：
 
-- 事件/等待/泵送/Blocked；
-- 每个执行的 Before→After、是否推进、事件数、说明；
+- 事件/等待/泵送尝试/Blocked；`Pumped` 是尝试泵送队首的次数，不显示为成功执行次数；
+- 每个执行的 Before→After、是否推进、累计事件数、说明；
 - BlockReasons 原文，不由前端推测。
+
+每次 Tick 的 `Scheduler` 和 `Frames` 独立于领域 delta 返回；即使 `delta == null`（世界资源没有变化），前端也必须刷新观察面板。
 
 ### 时间与版本
 
@@ -84,7 +88,8 @@ SchedulerStepDto(ExecutionId, Before, After, Advanced, EventCount, Description)
 - 订单区：订单状态、执行状态、事件列表；事件可按 kind 筛选。
 - 调度器：本轮统计和每执行轨迹。
 - 执行明细：`E#id`、StepCount/EventCount、锁定 jar 数、观察错误；“回放本刻度”按钮。
-- 事件检查器：展开事件看 JarMoves/JarChanges/LiquidMove/JarTransfer。
+- 多执行：多个 `ExecutionId` 时显示“E#id · 订单 #n”选择器，可切换查看各自事件历史；切换时清空 kind 筛选。
+- 事件检查器：展开事件看 Jars/JarMoves/JarChanges/LiquidMove/JarTransfer。
 
 ## 4. 回放的语义边界
 
@@ -112,21 +117,24 @@ TickEnd(afterWorld)
 
 ## 5. 测试
 
-新增 `tests/JarSystem.V3.Tests/WebProjectionTests.cs`（3 facts）：
+新增 `tests/JarSystem.V3.Tests/WebProjectionTests.cs`（M23 3 facts + M23.1 2 facts = 5 facts）：
 
 1. `StateExposesWorldAndZoneVersionsWithoutHidingReservations`：World/Zone 版本与可用量。
 2. `TickProjectsSchedulerResultAndFramesFromTheRealScheduler`：Scheduler DTO、Frames 首尾、WorldVersion 不回退。
 3. `ExecutionProjectionPreservesJarMovesAndTransferSummary`：`JarMoves`、`JarTransfer.Requested/Moved/Remaining`、`LiquidMove` 载荷。
+4. `IdleTickStillExposesSchedulerAndFramesWithoutADelta`：无领域 delta 的 Tick 仍投影 Scheduler 与 Frames。
+5. `ExecutionProjectionPreservesEventJarSnapshots`：`Locked` 事件的 `Jars` 快照与 `LockedJars` 一致。
 
 测试用 `new PresetStore(临时目录)` 构造独立 `GameSession`，不共享服务端单例。
 
 ## 6. 验证
 
 - Release build：0 warning / 0 error。
-- 全量测试：168 / 0 failed / 0 skipped。
+- 全量测试：170 / 0 failed / 0 skipped。
 - `node --check src/JarSystem.V3.Web/wwwroot/app.js`：通过。
 - Web 冒烟：`/`、`/api/catalog`、`/api/state` 200；catalog 数量 10/11/6/16/5。
-- 浏览器（Edge headless）：顶栏显示“世界版本 11”；调度器、执行明细、可展开事件行正常渲染。
+- 浏览器（Edge headless）：顶栏显示“世界版本 11”；调度器显示“泵送尝试 0 / 累计事件 3”；两个活跃执行时可切换 `E#1 · 订单 #0 / E#2 · 订单 #1`；`Locked` 事件 API 返回 2 个 `jars`。
+- 无 delta Tick 的刷新路径由 `IdleTickStillExposesSchedulerAndFramesWithoutADelta` 覆盖；前端 `applyResponse` 不再因 `delta == null` 提前返回。
 
 ## 7. 非目标
 

@@ -20,6 +20,7 @@ let state = null;
 let lastSequence = -1;
 let playback = null;
 let eventKindFilter = "";
+let selectedExecutionId = null;
 let workbenchTab = "main";
 let workbenchDraft = null;
 let toastTimer = 0;
@@ -279,7 +280,7 @@ function renderScheduler() {
     <div class="schedStats">
       <span>事件 <strong>${tick.events}</strong></span>
       <span>等待 <strong>${tick.waiting}</strong></span>
-      <span>泵送 <strong>${tick.pumped}</strong></span>
+      <span title="Pumped 表示本轮尝试泵送工作台队首的次数，不是成功执行次数">泵送尝试 <strong>${tick.pumped}</strong></span>
       <span class="${tick.blocked ? "bad" : "ok"}">${tick.blocked ? "Blocked" : "Progressed"}</span>
     </div>
     ${blocked}
@@ -287,18 +288,24 @@ function renderScheduler() {
       `<div class="schedStep">
         <span class="orderRef">E#${step.executionId}</span>
         <span>${esc(step.before)} → ${esc(step.after)}</span>
-        <span class="schedEventCount">${step.advanced ? "推进" : "未推进"} · 事件 ${step.eventCount}</span>
+        <span class="schedEventCount" title="EventCount 是该执行实例的累计事件数，不是本轮新增事件数">${step.advanced ? "推进" : "未推进"} · 累计事件 ${step.eventCount}</span>
         <span class="desc">${esc(step.description ?? "")}</span>
       </div>`
     )).join("") : '<span class="empty">本轮没有活跃执行。</span>'}</div>`;
 }
 
 function eventDetail(event) {
+  const jars = event.jars ?? [];
   const moves = event.jarMoves ?? [];
   const changes = event.jarChanges ?? [];
   const liquid = event.liquidMove;
   const transfer = event.jarTransfer;
   const blocks = [];
+  if (jars.length) {
+    blocks.push(`<div class="detailGroup"><b>事件 jar 快照</b>${jars.map((jar) => (
+      `<div class="detailLine">${esc(jar.shape)}${jar.liquid !== "空" ? `·${esc(jar.liquid)}` : ""}${jar.executionId !== null ? ` · e${jar.executionId}` : ""}</div>`
+    )).join("")}</div>`);
+  }
   if (moves.length) {
     blocks.push(`<div class="detailGroup"><b>Jar 移动</b>${moves.map((move) => (
       `<div class="detailLine">${esc(move.shape)}${move.liquid !== "空" ? `·${esc(move.liquid)}` : ""} · #${move.sourceIndex} → #${move.targetIndex}</div>`
@@ -384,21 +391,37 @@ function renderEvents() {
 }
 
 function renderExecution() {
-  const active = state.orders.find((order) => order.execution &&
-    order.status !== "Delivery" && order.status !== "Aborted");
-  const any = active ?? state.orders.find((order) => order.execution);
-  if (!any?.execution) {
+  const withExecution = state.orders.filter((order) => order.execution);
+  if (!withExecution.length) {
     $("execution").innerHTML = '<p class="empty">还没有执行。订单执行后，当前步骤与事件会在这里逐条出现。</p>';
     return;
   }
+  const selected = withExecution.find((order) =>
+    order.execution.executionId !== null && order.execution.executionId === selectedExecutionId);
+  const active = withExecution.find((order) =>
+    order.status !== "Delivery" && order.status !== "Aborted");
+  const any = selected ?? active ?? withExecution[withExecution.length - 1];
   const execution = any.execution;
+  if (execution.executionId !== null) {
+    selectedExecutionId = execution.executionId;
+  }
+  const switcher = withExecution.length > 1
+    ? `<select class="quickSelect executionPick" onchange="setExecutionSelection(this.value)" title="切换执行实例">
+        ${withExecution.map((order) => {
+          const exec = order.execution;
+          const value = exec.executionId ?? `order-${order.index}`;
+          return `<option value="${value}" ${exec === execution ? "selected" : ""}>E#${exec.executionId ?? "?"} · 订单 #${order.index}</option>`;
+        }).join("")}
+      </select>`
+    : "";
   const kinds = [...new Set(execution.events.map((event) => event.kind))];
   const filter = `<select class="quickSelect eventFilter" onchange="setEventFilter(this.value)" title="事件筛选">
       <option value="">全部事件</option>
       ${kinds.map((kind) => `<option value="${esc(kind)}" ${eventKindFilter === kind ? "selected" : ""}>${esc(EXEC_KIND[kind] || kind)}</option>`).join("")}
     </select>`;
   const head = `<div class="executionHead"><span>订单 #${any.index} · ${esc(execution.statusText)} · E#${execution.executionId ?? "?"}</span><span class="badge ${execution.state === "Delivered" ? "ok" : execution.state === "Aborted" ? "bad" : ""}">${esc(execution.stageName)}（S${execution.stageIndex}）</span></div>
-    <div class="executionMeta">${execution.stepCount} 步 · ${execution.eventCount} 事件 · 锁定 ${execution.lockedJars.length} jar · 观察错误 ${execution.observerErrors.length}
+    <div class="executionMeta">${execution.stepCount} 步 · ${execution.eventCount} 累计事件 · 锁定 ${execution.lockedJars.length} jar · 观察错误 ${execution.observerErrors.length}
+      ${switcher}
       ${filter}
       <button type="button" class="ghost small" onclick="startTickPlayback()" title="事件帧的 world 是本刻度结束快照；逐事件中间世界尚未实现">回放本刻度</button></div>`;
   const visible = eventKindFilter
@@ -416,6 +439,12 @@ function renderExecution() {
 
 function setEventFilter(kind) {
   eventKindFilter = kind;
+  renderExecution();
+}
+
+function setExecutionSelection(value) {
+  selectedExecutionId = value.startsWith("order-") ? null : Number(value);
+  eventKindFilter = "";
   renderExecution();
 }
 
@@ -917,9 +946,7 @@ async function applyResponse(next) {
   if (state.world) {
     state.world.version = next.worldVersion ?? state.world.version;
   }
-  if (!next.delta) {
-    return;
-  }
+  // 调度器、帧和世界版本可能在 delta 为空时仍然变化；观察面板必须刷新。
   renderLive();
 }
 
