@@ -47,7 +47,7 @@
     </section>
     <aside class="panel">
       <div class="controls">
-        <button id="commit-move">提交预览移动</button>
+        <button id="commit-move">提交移动计划</button>
         <label for="skill-select">战术技能</label>
         <select id="skill-select">
           <option value="arc">电弧 · 1 电荷</option>
@@ -61,12 +61,12 @@
         </select>
         <button id="skill-mode">进入技能瞄准</button>
         <button id="release-skill" disabled>提交技能释放</button>
-        <button id="enemy-turn">规划敌方移动并锁定 Telegraph</button>
-        <button id="resolve-telegraph">结算已锁定攻击</button>
+        <button id="enemy-turn">锁定敌方行动与 Telegraph</button>
+        <button id="resolve-telegraph">统一结算本轮行动</button>
         <button id="refresh">重新生成场景</button>
       </div>
       <p id="status">正在创建战斗 Session…</p>
-      <div class="warning">开发验证入口：当前用于验证统一 Session、移动、技能命令、敌方移动与 Telegraph。完整技能效果、正式 HUD、WEGO/K 回合调度与 V3 World 闭环仍在迁移。</div>
+      <div class="warning">开发验证入口：玩家与敌方先锁定行动计划，再由同一 BTU Timeline 按 Movement → Launch → Impact 因果阶段统一结算。该入口仍是迁移验证页，正式 HUD、完整原版机制与真实 V3 World 闭环尚未完成。</div>
     </aside>
   </main>
   <script type="module" src="./src/presentation/battle-app-entry.js"></script>
