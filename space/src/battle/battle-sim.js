@@ -13,6 +13,7 @@ import {
   checkTerminal,
   createEffect,
   createProjectile,
+  advanceProjectile,
   createShip,
   distance,
   inWeaponRange,
@@ -226,6 +227,8 @@ export class BattleSim {
       shieldDamage: attacker.weapon.shieldDamage,
       launchBTU: this.timeline.currentBTU,
       impactBTU,
+      originPosition: { ...attacker.position },
+      targetPosition: { ...target.position },
     });
     this.projectiles.set(projectile.id, projectile);
     this._log('projectile.launched', {
@@ -239,19 +242,56 @@ export class BattleSim {
       targetId,
       impactBTU,
     });
+    if (impactBTU > this.timeline.currentBTU) {
+      this.timeline.schedule(createScheduledEvent({
+        id: this._nextId('projectile-advance'),
+        btu: this.timeline.currentBTU + 1,
+        phase: 'Impact',
+        type: 'projectile.advance',
+        stableKey: `${projectile.id}:advance:1`,
+        payload: { projectileId: projectile.id },
+      }));
+    }
     this.timeline.schedule(
       createScheduledEvent({
         id: this._nextId('impact'),
         btu: impactBTU,
         phase: 'Impact',
         type: 'projectile.impact',
-        stableKey: projectile.id,
+        stableKey: `${projectile.id}:impact`,
         payload: { projectileId: projectile.id },
       }),
     );
   }
 
+  _advanceProjectile(projectileId) {
+    const projectile = this.projectiles.get(projectileId);
+    if (!projectile) return;
+    const advanced = advanceProjectile(projectile, this.timeline.currentBTU);
+    this.projectiles.set(projectileId, advanced);
+    this._log('projectile.advanced', {
+      projectileId,
+      position: { ...advanced.position },
+      progressBTU: advanced.flightProgressBTU,
+      durationBTU: advanced.flightDurationBTU,
+    });
+    if (this.timeline.currentBTU < advanced.impactBTU) {
+      const nextProgress = advanced.flightProgressBTU + 1;
+      this.timeline.schedule(createScheduledEvent({
+        id: this._nextId('projectile-advance'),
+        btu: this.timeline.currentBTU + 1,
+        phase: 'Impact',
+        type: 'projectile.advance',
+        stableKey: `${projectileId}:advance:${nextProgress}`,
+        payload: { projectileId },
+      }));
+    }
+  }
+
   _impactBatch(events) {
+    for (const event of events) {
+      if (event.type === 'projectile.advance') this._advanceProjectile(event.payload.projectileId);
+    }
     const effects = [];
     const skills = [];
     const legacySkills = [];
@@ -261,10 +301,28 @@ export class BattleSim {
     const misses = [];
     const cancelledTelegraphs = [];
     for (const event of events) {
+      if (event.type === 'projectile.advance') continue;
       if (event.type === 'projectile.impact') {
         const projectile = this.projectiles.get(event.payload.projectileId);
         if (!projectile) continue;
         this.projectiles.delete(projectile.id);
+        const target = this.ships.find((ship) => ship.id === projectile.targetId);
+        if (!target || target.status !== 'operational') {
+          this._log('projectile.missed', { projectileId: projectile.id, targetId: projectile.targetId, reason: 'target-destroyed' });
+          continue;
+        }
+        if (projectile.targetPosition
+          && (target.position.x !== projectile.targetPosition.x
+            || target.position.y !== projectile.targetPosition.y)) {
+          this._log('projectile.missed', {
+            projectileId: projectile.id,
+            targetId: projectile.targetId,
+            reason: 'target-moved',
+            aimedPosition: { ...projectile.targetPosition },
+            actualPosition: { ...target.position },
+          });
+          continue;
+        }
         effects.push(
           createEffect({
             id: projectile.id,
@@ -513,6 +571,7 @@ export class BattleSim {
     if (this.result) return null;
     if (this._terminal) {
       const terminalWork = new Set([
+        'projectile.advance',
         'projectile.impact',
         'enemy.telegraph.impact',
         'legacy.player-skill.release',
