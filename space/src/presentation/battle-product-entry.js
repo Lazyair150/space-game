@@ -130,6 +130,7 @@ function renderSkills(player) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = `skill-card${selectedSkillId === skill.id ? ' selected' : ''}`;
+    button.dataset.id = skill.id;
     button.textContent = `${skill.name} · ${costLabel(skill)}`;
     button.disabled = ended || !player || (skill.element === 'charge'
       ? (player.resources?.charge ?? 0) < skill.cost
