@@ -352,7 +352,7 @@ K 的扣减节点、请求接受边界必须服从既有 V3 契约；Space 不�
 
 ### 6.2 武器与弹体
 
-> 当前实现状态（2026-12-04）：BattleSim 已有 Weapon → Launch → 独立 Projectile → Impact 的最小时间到达链路；BattleRuntime 已接入每回合行动槽、计划移动后的最早发射 BTU、计划位置射程准入，以及 Launch 时真实位置复检。场景 DTO 与 Legacy Runtime adapter 已支持显式武器定义的传递，但默认旧场景尚未配置主武器，正式产品 HUD 已接入可见目标选择、计划移动终点射程覆盖预览、地形 LOS 过滤和发射确认；正式产品场景显式配置 starter Railgun。Runtime 在计划准入与 Launch 阶段复检 LOS。当前 Projectile 仅保存 owner/target 身份、伤害和 launch/impact BTU，不代表已实现空间轨迹、制导、失锁、拦截或恢复阶段。
+> 当前实现状态（2026-12-04）：BattleSim 已有 Weapon → Launch → 独立 Projectile → BTU Flight → Impact 链路。正飞行时间的弹体保存发射点、锁定目标位置、当前位置和飞行进度，每个 BTU 在 Impact 阶段沿直线插值推进；到达锁定位置时，目标仍在原位置且存活才命中，否则记录脱靶。零 BTU 仍为即时命中；发射者摧毁不会删除已发射弹体。BattleRuntime 已接入每回合行动槽、计划移动后的最早发射 BTU、计划位置射程准入，以及 Launch 时真实位置复检。场景 DTO 与 Legacy Runtime adapter 传递显式武器定义；正式产品 HUD 接入可见目标选择、计划移动终点射程覆盖预览、地形 LOS 过滤和发射确认；正式产品场景显式配置 starter Railgun。Runtime 在计划准入与 Launch 阶段复检 LOS。尚未实现制导、动态目标追踪、途中碰撞/遮挡、弹体可视化、拦截或恢复阶段。
 
 推荐阶段：
 1. Target Acquisition；
