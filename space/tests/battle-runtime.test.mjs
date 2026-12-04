@@ -126,6 +126,58 @@ test('movement commits at its scheduled BTU and updates the ship position', () =
   assert.equal(runtime.snapshot().movement.length, 0);
 });
 
+test('per-round action state initializes, rolls back uncommitted movement, and resets at RoundStart', () => {
+  const runtime = new BattleRuntime({
+    battleId: 'round-action-state',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, shield: 0, position: { x: 0, y: 0 } },
+      { id: 'B-1', team: 'B', hull: 30, shield: 0, position: { x: 4, y: 0 } },
+    ],
+    roundLength: 20,
+    pulseTimes: [1],
+    kMax: 0,
+  });
+
+  const initial = runtime.snapshot().ships.find((ship) => ship.id === 'A-1').actionState;
+  assert.deepEqual(initial, { hasMoved: false, hasActed: false, hasModeSwitched: false });
+
+  runtime.scheduleMove({
+    shipId: 'A-1',
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }],
+    segmentBTU: 2,
+  });
+  assert.equal(runtime.snapshot().ships.find((ship) => ship.id === 'A-1').actionState.hasMoved, true);
+  assert.equal(runtime.cancelMove({ shipId: 'A-1' }), true);
+  assert.equal(runtime.snapshot().ships.find((ship) => ship.id === 'A-1').actionState.hasMoved, false);
+
+  runtime.scheduleMove({
+    shipId: 'A-1',
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }],
+    segmentBTU: 2,
+  });
+  runtime.step(); // Pulse at BTU 1 schedules the next RoundStart.
+  runtime.step(); // Movement commits at BTU 2.
+  assert.equal(runtime.snapshot().ships.find((ship) => ship.id === 'A-1').actionState.hasMoved, true);
+  assert.throws(() => runtime.scheduleMove({
+    shipId: 'A-1',
+    waypoints: [{ x: 1, y: 0 }, { x: 2, y: 0 }],
+    segmentBTU: 1,
+  }), { code: 'ROUND_ACTION_SPENT' });
+
+  runtime.step(); // RoundStart at BTU 20 resets per-round slots.
+  assert.deepEqual(
+    runtime.snapshot().ships.find((ship) => ship.id === 'A-1').actionState,
+    { hasMoved: false, hasActed: false, hasModeSwitched: false },
+  );
+  runtime.scheduleMove({
+    shipId: 'A-1',
+    waypoints: [{ x: 1, y: 0 }, { x: 2, y: 0 }],
+    segmentBTU: 1,
+  });
+  runtime.close?.();
+});
+
+
 test('invalid assembly is rejected before the battle starts', () => {
   assert.throws(
     () => new BattleRuntime({
