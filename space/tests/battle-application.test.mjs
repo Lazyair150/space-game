@@ -203,6 +203,7 @@ test('visible hostile weapon launches are narrated only to teams that saw the sh
     targetId: 'A-1',
   }).status, 'accepted');
   app.dispatch({ commandId: 'visible-enemy-launch-step', type: BATTLE_COMMAND.ADVANCE });
+  app.dispatch({ commandId: 'visible-enemy-impact-step', type: BATTLE_COMMAND.ADVANCE });
   const playerLog = app.readForTeam('A').combatLog;
   const launched = playerLog.find((entry) => entry.kind === 'enemy.weapon.launched');
   assert.ok(launched);
@@ -210,6 +211,9 @@ test('visible hostile weapon launches are narrated only to teams that saw the sh
   assert.deepEqual(launched.position, { x: 2, y: 0 });
   assert.equal(launched.targetId, 'A-1');
   assert.equal(Object.hasOwn(launched, 'projectileId'), false);
+  const received = playerLog.find((entry) => entry.kind === 'damage.received');
+  assert.ok(received);
+  assert.deepEqual(received.visibleSources, [{ id: 'B-1', position: { x: 2, y: 0 } }]);
   assert.equal(JSON.stringify(playerLog).includes('visibleToTeams'), false);
   assert.equal(JSON.stringify(playerLog).includes('hidden-weapon-name'), false);
 
@@ -245,6 +249,7 @@ test('team combat log reports incoming damage without disclosing a hidden attack
   assert.equal(received.targetId, 'A-1');
   assert.equal(received.damage, 7);
   assert.equal(Object.hasOwn(received, 'sourceId'), false);
+  assert.equal(Object.hasOwn(received, 'visibleSources'), false);
   assert.equal(JSON.stringify(playerLog).includes('B-1'), false);
   assert.equal(JSON.stringify(playerLog).includes('secret-weapon-b'), false);
 
