@@ -1,5 +1,6 @@
 import { createLegacyRuntimeOptions } from './battle/legacy-runtime-adapter.js';
 import { BattleRuntime } from './battle/runtime.js';
+import { projectObjectives } from './battle/objectives.js';
 
 const COMMAND = Object.freeze({
   MOVE_SHIP: 'MoveShip',
@@ -52,8 +53,9 @@ const TEAM_LOG_KINDS = new Set([
   'ship.stunned-turn-skipped', 'legacy.overheat', 'terrain.resource-regenerated',
 ]);
 
-function projectCombatLog(trace, battle, team) {
+function projectCombatLog(trace, battle, team, roster = battle.ships) {
   const friendlyIds = new Set(battle.ships.filter((ship) => ship.team === team).map((ship) => ship.id));
+  const hostileIds = new Set(roster.filter((ship) => ship.team !== team).map((ship) => ship.id));
   const entries = [];
   const append = (kind, event, fields = {}) => entries.push({ kind, btu: event.btu, ...fields });
   for (const event of trace) {
@@ -128,7 +130,10 @@ function projectCombatLog(trace, battle, team) {
     }
     if (event.kind === 'ship.destroyed') {
       const ids = (event.ids ?? []).filter((id) => friendlyIds.has(id));
+      const hostileCount = (event.ids ?? []).filter((id) => hostileIds.has(id)).length;
       if (ids.length) append('ship.destroyed', event, { ids });
+      // Mission progress is safe to disclose as an aggregate; hostile identities are never copied.
+      if (hostileCount > 0) append('enemy.destroyed', event, { count: hostileCount });
       continue;
     }
     if (!TEAM_LOG_KINDS.has(event.kind)) continue;
@@ -389,10 +394,13 @@ export class BattleApplication {
   readForTeam(team) {
     if (this.#closed) return rejected('SESSION_CLOSED', 'Battle session is closed.');
     const battle = this.#runtime.snapshotForTeam(team);
+    const roster = this.#runtime.snapshot().ships.map(({ id, team: shipTeam }) => ({ id, team: shipTeam }));
+    const combatLog = projectCombatLog(this.#runtime.trace, battle, team, roster);
     return Object.freeze({
       revision: this.#revision,
       battle,
-      combatLog: projectCombatLog(this.#runtime.trace, battle, team),
+      combatLog,
+      objectives: projectObjectives(battle.objectives ?? [], combatLog),
     });
   }
 
