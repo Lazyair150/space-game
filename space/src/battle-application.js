@@ -11,6 +11,7 @@ const COMMAND = Object.freeze({
   RELEASE_PLAYER_SKILL: 'ReleasePlayerSkill',
   TRANSFORM_SHIP: 'TransformShip',
   GUARD_SHIP: 'GuardShip',
+  MELEE_ATTACK: 'MeleeAttack',
   ADVANCE: 'AdvanceBattle',
 });
 
@@ -117,6 +118,13 @@ export class BattleApplication {
           const cancelled = this.#runtime.cancelMove({ shipId: command.shipId });
           result = cancelled ? accepted({ shipId: command.shipId })
             : rejected('NO_ACTIVE_MOVE', `No active movement plan for ${command.shipId}.`);
+          break;
+        }
+        case COMMAND.MELEE_ATTACK: {
+          result = accepted(this.#runtime.scheduleMeleeAttack({
+            playerId: command.playerId,
+            btu: command.btu ?? this.#runtime.btu + 1,
+          }));
           break;
         }
         case COMMAND.TRANSFORM_SHIP: {
