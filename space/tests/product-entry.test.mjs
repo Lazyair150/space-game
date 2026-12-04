@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const entry = await readFile(new URL('../src/presentation/battle-product-entry.js', import.meta.url), 'utf8');
+
+test('formal index entry is owned by the BattleApplication product presentation', () => {
+  assert.match(html, /src\/presentation\/battle-product-entry\.js/);
+  assert.doesNotMatch(html, /src\/bundle\.js/);
+  assert.match(entry, /createLegacyBattleApplication/);
+  assert.match(entry, /readForTeam\('A'\)/);
+  assert.match(entry, /dispatch\(/);
+});
+
+test('formal presentation does not import legacy gameplay mutation handlers', () => {
+  for (const forbidden of [
+    "from '../combat.js'",
+    "from '../actions.js'",
+    "from '../ai.js'",
+    "from '../intent.js'",
+  ]) assert.equal(entry.includes(forbidden), false, `unexpected legacy write dependency: ${forbidden}`);
+});
+
+test('formal presentation keeps deterministic scenario selection available', () => {
+  assert.match(entry, /searchParams\.get\('seed'\)/);
+  assert.match(entry, /scenarioId: `space-\$\{seed\}`/);
+});
