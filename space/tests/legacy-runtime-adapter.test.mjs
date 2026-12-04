@@ -15,7 +15,7 @@ function scenario() {
     },
     enemies: [{
       id: 'enemy-1', kind: 'drone', r: 0, c: 2, hp: 50, maxHp: 60,
-      stab: 1, maxStab: 2, energy: { charge: 1, heat: 3 }, mov: 2, vision: 5,
+      stab: 3, maxStab: 3, energy: { charge: 1, heat: 3 }, mov: 2, vision: 5,
       alive: true, skills: ['laser'], patrol: [{ r: 1, c: 2 }], patrolIdx: 0, role: 'patrol', anchor: { r: 0, c: 2 },
     }],
   }, { scenarioId: 'legacy-fixture' });
