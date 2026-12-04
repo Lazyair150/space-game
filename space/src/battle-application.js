@@ -403,7 +403,7 @@ export class BattleApplication {
     );
     const battle = Object.freeze({ ...teamBattle, objectives });
     const missionOutcome = evaluateMissionOutcome(
-      teamBattle.missionOutcomePolicy,
+      this.#runtime.getMissionOutcomePolicy(),
       objectives,
     );
     return Object.freeze({
