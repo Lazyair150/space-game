@@ -260,3 +260,15 @@ Movement Grid 现提供 `hasLineOfSight(from, to)`，并在配置 TerrainBoard �
 
 
 兼容性补充：未配置 TerrainBoard 的旧 Movement Grid 也会将 `blocked` 格视为视线遮挡，避免仅迁移到新 Grid API 后丢失旧阻挡语义；测试已覆盖该回退路径。
+
+
+### APP-03：Legacy Enemy Movement Planner（纯计划阶段）
+
+新增 `src/battle/enemy-planning.js`：
+- 纯函数消费敌方实体、玩家位置、Movement Grid 与其他单位占用，不修改任何单位位置。
+- 保留原版移动力规则：玩家母舰 4、机甲 3、敌方使用自身 mov；维稳 2 减 1，维稳 ≤1 禁止移动。
+- 生成 hunt/search/guard-return/patrol/scan/idle 意图，并将旧 `{r,c}` 巡逻点、锚点、lastKnown 转换为 Runtime `{x,y}` 坐标。
+- 使用统一 Grid Pathfinding 和视线查询；路线只表示计划，不直接提交位置。
+- 测试覆盖移动力、追击、巡逻、守卫返回、最后已知位置搜索、维稳停机、无状态写入与深层冻结。
+
+边界：敌方攻击选择、技能/Telegraph、反应窗口、计划锁定，以及把 Planner 输出提交为 Runtime MoveShip 仍未实现。旧 `ai.js` 仍服务旧正式入口；此 Planner 尚未接管原版敌方 AI。
