@@ -21,6 +21,7 @@ const nodes = {
   log: $('#log'), logCount: $('#log-count'), skillbar: $('#skillbar'), hint: $('#hint'),
   end: $('#end-turn-btn'), melee: $('#melee-btn'), mode: $('#mode-btn'), guard: $('#guard-btn'),
   pause: $('#pause-btn'), pauseModal: $('#pause-modal'), pauseResume: $('#pause-resume-btn'), pauseReturn: $('#pause-return-btn'),
+  weapon: $('#weapon-btn'),
   restart: $('#restart-btn'), rebuild: $('#rebuild-btn'), codex: $('#codex-btn'),
   codexModal: $('#codex-modal'), codexList: $('#codex-list'), codexClose: $('#codex-close'),
   victory: $('#victory-modal'), victoryTitle: $('#victory-title'), victoryDesc: $('#victory-desc'),
@@ -36,6 +37,8 @@ let previewSkill = null;
 let previewTarget = null;
 let selectedSkillId = null;
 let aiming = false;
+let weaponAiming = false;
+let weaponTargetId = null;
 let commandSequence = 0;
 let loadout = [];
 let ended = false;
@@ -59,6 +62,22 @@ function command(type, payload = {}) {
 }
 function currentView() { return app.readForTeam('A'); }
 function playerFrom(battle) { return battle.ships.find((ship) => ship.id === playerId); }
+function plannedShipPosition(battle, shipId) {
+  const movement = battle.movement?.find((entry) => entry.actorId === shipId);
+  return movement?.segments?.at(-1)?.to ?? battle.ships.find((ship) => ship.id === shipId)?.position ?? null;
+}
+function weaponRangeTiles(battle, player) {
+  if (!player?.weapon) return [];
+  const origin = plannedShipPosition(battle, player.id);
+  if (!origin) return [];
+  const tiles = [];
+  for (let y = 0; y < battle.board.height; y += 1) {
+    for (let x = 0; x < battle.board.width; x += 1) {
+      if (Math.abs(origin.x - x) + Math.abs(origin.y - y) <= player.weapon.range) tiles.push({ x, y });
+    }
+  }
+  return tiles;
+}
 
 function startSession() {
   app?.close();
@@ -73,6 +92,8 @@ function startSession() {
   previewTarget = null;
   selectedSkillId = null;
   aiming = false;
+  weaponAiming = false;
+  weaponTargetId = null;
   const requestedSeed = Number(new URL(location.href).searchParams.get('seed'));
   const seed = Number.isInteger(requestedSeed) && requestedSeed >= 0 ? requestedSeed : (Date.now() % 100000);
   state.playerSkillIds = normalizeLoadout(loadout.length ? loadout : DEFAULT_LOADOUT);
@@ -261,6 +282,8 @@ function renderSkills(player) {
         previewTarget = null;
       } else {
         selectedSkillId = skill.id;
+        weaponAiming = false;
+        weaponTargetId = null;
         aiming = true;
         previewSkill = null;
         previewTarget = null;
@@ -376,13 +399,18 @@ function render() {
   renderLegend();
   renderBattleCanvas(context, view, {
     tileSize: TILE_SIZE, previewPath: previewPath ?? [],
-    previewSkillTiles: previewSkill?.coveredTiles ?? [], selectedShipId: playerId,
+    previewSkillTiles: previewSkill?.coveredTiles ?? [],
+    previewWeaponTiles: weaponAiming ? weaponRangeTiles(battle, player) : [],
+    previewWeaponTarget: weaponTargetId ? plannedShipPosition(battle, battle.ships.find((ship) => ship.id === weaponTargetId)?.id) : null,
+    selectedShipId: playerId,
   });
   const action = player?.actionState ?? {};
   nodes.pause.disabled = ended;
   nodes.pause.textContent = paused ? '已暂停' : '暂停';
   nodes.mode.disabled = paused || ended || Boolean(action.hasModeSwitched || action.hasActed);
   nodes.melee.disabled = paused || ended || player?.mode !== 'mecha' || Boolean(action.hasActed);
+  nodes.weapon.disabled = paused || ended || !player?.weapon || Boolean(action.hasActed);
+  nodes.weapon.textContent = weaponAiming ? (weaponTargetId ? '确认发射' : '取消瞄准') : '主武器';
   nodes.guard.disabled = paused || ended || Boolean(action.hasActed);
   nodes.end.disabled = paused || ended || resolving;
   nodes.end.textContent = app.hasPendingRoundResolution() ? '继续结算' : '结束回合';
@@ -443,7 +471,28 @@ canvas.addEventListener('click', (event) => {
   const rect = canvas.getBoundingClientRect();
   const x = Math.floor((event.clientX - rect.left) / rect.width * canvas.width / TILE_SIZE);
   const y = Math.floor((event.clientY - rect.top) / rect.height * canvas.height / TILE_SIZE);
-  if (aiming && selectedSkillId) {
+  if (weaponAiming) {
+    const battle = currentView().battle;
+    const target = battle.ships.find((ship) => ship.team !== 'A' && ship.status === 'operational'
+      && plannedShipPosition(battle, ship.id)?.x === x && plannedShipPosition(battle, ship.id)?.y === y);
+    if (!target) {
+      weaponTargetId = null;
+      status('请选择当前可见且仍可行动的敌方单位；迷雾残影不能作为武器目标。');
+    } else {
+      const player = playerFrom(battle);
+      const origin = plannedShipPosition(battle, playerId);
+      const targetPosition = plannedShipPosition(battle, target.id);
+      const range = player?.weapon?.range ?? 0;
+      if (!origin || !targetPosition || Math.abs(origin.x - targetPosition.x) + Math.abs(origin.y - targetPosition.y) > range) {
+        weaponTargetId = null;
+        status(`目标超出主武器射程 ${range}；蓝色区域表示当前计划位置的射程。`);
+      } else {
+        weaponTargetId = target.id;
+        status(`已选定 ${target.legacyKind ?? target.id}；再次点击“确认发射”提交武器行动。`);
+      }
+    }
+    previewPath = null;
+  } else if (aiming && selectedSkillId) {
     previewTarget = { x, y };
     const result = app.previewPlayerSkill({ playerId, skillId: selectedSkillId, targetCell: previewTarget });
     previewSkill = result.status === 'available' ? result.plan : null;
@@ -493,6 +542,8 @@ function returnToHangar() {
   previewTarget = null;
   selectedSkillId = null;
   aiming = false;
+  weaponAiming = false;
+  weaponTargetId = null;
   nodes.pauseModal.classList.add('hidden');
   nodes.victory.classList.add('hidden');
   nodes.loadout.classList.remove('hidden');
@@ -510,6 +561,29 @@ nodes.mode.addEventListener('click', () => {
   render();
 });
 nodes.melee.addEventListener('click', () => { command('MeleeAttack', { playerId }); render(); });
+nodes.weapon.addEventListener('click', () => {
+  if (!app || ended || paused) return;
+  if (weaponAiming && weaponTargetId) {
+    const result = command('LaunchWeapon', { attackerId: playerId, targetId: weaponTargetId });
+    if (result.status === 'accepted') status('主武器已提交；发射与弹体 Impact 将按 BTU 统一结算。');
+    weaponAiming = false;
+    weaponTargetId = null;
+  } else if (weaponAiming) {
+    weaponAiming = false;
+    weaponTargetId = null;
+    status('已取消武器瞄准。');
+  } else {
+    weaponAiming = true;
+    aiming = false;
+    selectedSkillId = null;
+    previewSkill = null;
+    previewTarget = null;
+    previewPath = null;
+    weaponTargetId = null;
+    status('选择当前可见敌方单位；蓝色区域表示按计划移动终点计算的武器射程。');
+  }
+  render();
+});
 nodes.guard.addEventListener('click', () => { command('GuardShip', { shipId: playerId }); render(); });
 nodes.restart.addEventListener('click', startSession);
 nodes.victoryRestart.addEventListener('click', () => {
@@ -568,6 +642,7 @@ window.addEventListener('keydown', (event) => {
   else if (event.key.toLowerCase() === 'f' && !nodes.mode.disabled) nodes.mode.click();
   else if (event.key.toLowerCase() === 'g' && !nodes.guard.disabled) nodes.guard.click();
   else if (event.key.toLowerCase() === 'r' && !nodes.melee.disabled) nodes.melee.click();
+  else if (event.key.toLowerCase() === 't' && !nodes.weapon.disabled) nodes.weapon.click();
   else if (event.key.toLowerCase() === 'c') nodes.codex.click();
   else if (event.key === 'Escape') {
     nodes.codexModal.classList.add('hidden');
