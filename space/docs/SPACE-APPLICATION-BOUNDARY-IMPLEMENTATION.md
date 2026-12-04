@@ -486,3 +486,14 @@ Scenario 身份补充：Legacy Runtime Adapter 现在把 scenarioId、seed 与 p
 - 机甲近战事件在 Impact 阶段重新验证攻击者、目标存活与相邻距离；目标移动离开相邻范围则 Miss。
 - BattleApplication 暴露 pending melee 查询；Presentation 不再在玩家点击近战后立即推进，而是加入 WEGO 计划并等待统一结算。
 - 机甲变形、近战、戒备已有 Application 命令入口；正式 HUD 仍需把行动槽状态、射程提示、命中预览和冷却/维稳变化完整展示。
+
+
+## 17. 行动力、维稳崩溃与敌方行动槽
+
+- Runtime 移动准入使用稳定性调整后的行动力：玩家舰船基础 4、机甲基础 3、敌方单位使用其自身 movement；stability=2 时减 1，stability≤1 时为 0。
+- Preview 与 Commit 使用同一行动力规则；Runtime 在 scheduleMove 再次校验，防止绕过 UI 提交超长路线。
+- 未声明 legacy movement/stability 的通用 Runtime 单位不受原版行动力限制，避免把迁移规则泄漏给通用战斗单元测试/未来非 legacy host。
+- RoundStart 对上一回合稳定性归零而 stunned 的单位执行停机回合：stunned 清除、stability 置 1，本回合移动/行动槽标记已用。
+- Enemy Movement 计划与 Telegraph 攻击计划占用不同槽：移动后仍可锁定攻击；Telegraph 锁定后标记 enemy hasActed，避免同回合重复攻击。
+- 重复 PlanEnemyMoves 在仍有活动路线时返回 MOVEMENT_ALREADY_SCHEDULED；已使用移动槽的敌人不会再次规划。
+- 测试覆盖玩家稳定性行动力、通用单位兼容、敌方移动后 Telegraph、停机回合跳过。
