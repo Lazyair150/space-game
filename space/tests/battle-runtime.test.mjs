@@ -783,6 +783,68 @@ test('concurrent Runtime reconciliation calls for one Unknown Tick share one Inb
   runtime.pulse.close();
 });
 
+test('BattleRuntime reconciles independent per-World Tick requests in one shared pulse', async () => {
+  const { createV3Adapter, createV3WorldPulsePort } = await import('../src/battle/v3-adapter.js');
+  const transport = {
+    capabilities: {
+      multiWorld: true,
+      durableRequestIdempotency: true,
+      requestReconciliation: true,
+      persistentInbox: true,
+      worldCheckpoint: true,
+    },
+    calls: [],
+    async submit(request) {
+      this.calls.push(request);
+      return {
+        status: 'accepted',
+        body: {
+          worldId: request.payload.worldId,
+          worldVersion: 1,
+          readyOrders: [],
+        },
+      };
+    },
+    async reconcile(requestIds) {
+      return requestIds.map((requestId) => ({ requestId, status: 'unknown' }));
+    },
+  };
+  const adapter = createV3Adapter({ battleId: 'multi-world-runtime', transport });
+  const port = createV3WorldPulsePort(adapter, {
+    worldIdForShip: (shipId) => `world:${shipId}`,
+    isEligible: () => true,
+  });
+  const runtime = new BattleRuntime({
+    battleId: 'multi-world-runtime',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, shield: 0, position: { x: 0, y: 0 } },
+      { id: 'A-2', team: 'A', hull: 30, shield: 0, position: { x: 1, y: 0 } },
+      { id: 'B-1', team: 'B', hull: 30, shield: 0, position: { x: 4, y: 0 } },
+    ],
+    roundLength: 20,
+    pulseTimes: [1],
+    kMax: 1,
+    port,
+  });
+
+  runtime.step();
+  const requestIds = [...runtime.pulse.unknownRequestIds];
+  assert.equal(requestIds.length, 2);
+  const results = await Promise.all(requestIds.map((requestId) => runtime.resolveUnknownTick(requestId)));
+  assert.equal(results.every((result) => result.status === 'accepted'), true);
+  assert.equal(transport.calls.length, 2);
+  assert.deepEqual(
+    transport.calls.map((call) => call.payload.worldId).sort(),
+    ['world:A-1', 'world:A-2'],
+  );
+  assert.equal(runtime.snapshot().v3.inbox.length, 2);
+  assert.equal(runtime.pulse.unknownRequestIds.length, 0);
+  assert.equal(runtime.pulse.pendingRequestIds.length, 0);
+  assert.equal(runtime.pulse.kRemaining('A-1'), 0);
+  assert.equal(runtime.pulse.kRemaining('A-2'), 0);
+  runtime.pulse.close();
+});
+
 test('mecha can plan movement and melee from its projected destination in one round', () => {
   const runtime = new BattleRuntime({
     battleId: 'mecha-move-melee',
