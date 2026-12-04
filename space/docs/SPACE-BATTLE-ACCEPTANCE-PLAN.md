@@ -278,7 +278,7 @@ T-018 through T-020 are governed by `SPACE-ACTIVE-DEFENSE-INTERCEPTION-ADR.md`. 
 - MO-008: Sequence progress is rebuilt from the full event history and is independent of the bounded HUD CombatLog window.
 - MO-009: Existing flat objectives remain compatible when no sequence definition is authored.
 
-Current objective conditions support only `eliminate-faction` (including player-loss protection when referenced by a failure policy) and ordered sequences of those conditions. Escort, hold, collect, timed, branching, and other event-driven conditions remain unsupported and must not be silently treated as completed.
+Current objective conditions support only `eliminate-faction` (including player-loss protection when referenced by a failure policy) and ordered sequences of those conditions. Mission Outcome and Reward projections are evaluated only for the authored mission owner team; non-owner teams receive explicit `not-mission-owner` unsupported projections and no claims. Escort, hold, collect, timed, branching, and other event-driven conditions remain unsupported and must not be silently treated as completed.
 
 
 ## 11. Mission Outcome evaluation
