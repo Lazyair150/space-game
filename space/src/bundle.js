@@ -3168,6 +3168,29 @@ __defs["src/ui.js"] = function () {
   
   /* ---------------- 技能选择 ---------------- */
   
+  function updateApplicationSkillPreview() {
+    if (!handlers.application?.previewSkill || state.phase !== 'SKILL_PHASE' || !state.selectedSkill) return;
+    if (!state.hoverTile) {
+      state.applicationSkillPreview = null;
+      state.coveredTiles = new Map();
+      state.aim = null;
+      return;
+    }
+    const preview = handlers.application.previewSkill({
+      skill: state.selectedSkill,
+      targetCell: state.hoverTile,
+    });
+    if (!preview?.ok) {
+      state.applicationSkillPreview = null;
+      state.coveredTiles = new Map();
+      state.aim = null;
+      return;
+    }
+    state.applicationSkillPreview = preview.plan ?? null;
+    state.coveredTiles = preview.coveredTiles ?? new Map();
+    state.aim = preview.aim ?? state.aim;
+  }
+  
   function toggleSkill(skill) {
     if (state.phase === 'SKILL_PHASE' && state.selectedSkill && state.selectedSkill.id === skill.id) {
       cancelSkill();
@@ -3183,6 +3206,7 @@ __defs["src/ui.js"] = function () {
     state.selectedSkill = skill;
     state.reachable = [];
     refreshAim();
+    updateApplicationSkillPreview();
     setDefaultHint();
     state.uiDirty = true;
   }
@@ -3196,6 +3220,7 @@ __defs["src/ui.js"] = function () {
     state.selectedSkill = null;
     state.aim = null;
     state.coveredTiles = new Map();
+    state.applicationSkillPreview = null;
     if (state.phase === 'SKILL_PHASE') {
       state.phase = 'MOVE_PHASE';
       state.reachable = getReachableFor(state.player);
@@ -3204,7 +3229,7 @@ __defs["src/ui.js"] = function () {
     state.uiDirty = true;
   }
   
-  function castSelected() {
+  async function castSelected() {
     const skill = state.selectedSkill;
     const p = state.player;
     if (!skill) return;
@@ -3213,13 +3238,20 @@ __defs["src/ui.js"] = function () {
       return;
     }
     refreshAim();
+    updateApplicationSkillPreview();
     if (!state.aim) {
       flashHint('没有可用的瞄准点：把鼠标移到目标区域。', true);
       return;
     }
-    const result = handlers.application?.releaseSkill
-      ? handlers.application.releaseSkill({ skill, aim: state.aim, targetCell: state.hoverTile })
-      : executeSkill(p, skill, state.aim);
+    let result;
+    try {
+      result = handlers.application?.releaseSkill
+        ? await handlers.application.releaseSkill({ skill, aim: state.aim, targetCell: state.hoverTile })
+        : executeSkill(p, skill, state.aim);
+    } catch (error) {
+      flashHint(error?.message ?? '技能提交失败。', true);
+      return;
+    }
     if (!result.ok) {
       flashHint(result.reason, true);
       return;
@@ -3227,6 +3259,7 @@ __defs["src/ui.js"] = function () {
     state.selectedSkill = null;
     state.aim = null;
     state.coveredTiles = new Map();
+    state.applicationSkillPreview = null;
     state.reachable = [];
     flashHint(`${skill.name} 已施放${result.hits ? '' : '（未命中）'}。`);
     state.uiDirty = true;
@@ -3234,7 +3267,7 @@ __defs["src/ui.js"] = function () {
   
   /* ---------------- 动作 ---------------- */
   
-  function requestEndTurn() {
+  async function requestEndTurn() {
     if (state.phase !== 'MOVE_PHASE' && state.phase !== 'SKILL_PHASE') return;
     const idle = !state.hasActed;
     if (state.phase === 'SKILL_PHASE') {
@@ -3243,7 +3276,13 @@ __defs["src/ui.js"] = function () {
       state.coveredTiles = new Map();
     }
     if (handlers.application?.endTurn) {
-      const result = handlers.application.endTurn({ idle });
+      let result;
+      try {
+        result = await handlers.application.endTurn({ idle });
+      } catch (error) {
+        flashHint(error?.message ?? '无法结束当前回合。', true);
+        return;
+      }
       if (!result?.ok) {
         flashHint(result?.reason ?? '无法结束当前回合。', true);
         return;
@@ -3257,10 +3296,16 @@ __defs["src/ui.js"] = function () {
     state.uiDirty = true;
   }
   
-  function doMelee() {
-    const result = handlers.application?.melee
-      ? handlers.application.melee()
-      : meleeAttack();
+  async function doMelee() {
+    let result;
+    try {
+      result = handlers.application?.melee
+        ? await handlers.application.melee()
+        : meleeAttack();
+    } catch (error) {
+      flashHint(error?.message ?? '近战提交失败。', true);
+      return;
+    }
     if (!result.ok) {
       flashHint(result.reason, true);
       return;
@@ -3269,10 +3314,16 @@ __defs["src/ui.js"] = function () {
     state.uiDirty = true;
   }
   
-  function doGuard() {
-    const result = handlers.application?.guard
-      ? handlers.application.guard()
-      : guardPlayer();
+  async function doGuard() {
+    let result;
+    try {
+      result = handlers.application?.guard
+        ? await handlers.application.guard()
+        : guardPlayer();
+    } catch (error) {
+      flashHint(error?.message ?? '戒备提交失败。', true);
+      return;
+    }
     if (!result.ok) {
       flashHint(result.reason, true);
       return;
@@ -3325,6 +3376,7 @@ __defs["src/ui.js"] = function () {
       updateTileScan();
       if (state.phase === 'SKILL_PHASE') {
         refreshAim();
+        updateApplicationSkillPreview();
         updateAimHint();
       } else {
         updateHoverHint();
@@ -3369,13 +3421,25 @@ __defs["src/ui.js"] = function () {
   
     if (state.phase === 'SKILL_PHASE') {
       state.mouseWorld = world;
-      castSelected();
+      state.hoverTile = worldToTile(world.x, world.y);
+      updateApplicationSkillPreview();
+      void castSelected();
       return;
     }
   
     const tile = worldToTile(world.x, world.y);
     if (!tile) return;
-    if (state.hasActed) return;
+    if (state.hasActed || state.hasMoved) return;
+    if (handlers.application?.move) {
+      const result = handlers.application.move({ r: tile.r, c: tile.c, world });
+      if (!result?.ok) {
+        flashHint(result?.reason ?? '该位置不可达。', true);
+        return;
+      }
+      flashHint(result.message ?? '移动计划已提交，结束回合后统一结算。');
+      state.uiDirty = true;
+      return;
+    }
     const result = movePlayerTo(tile.r, tile.c);
     if (!result.ok) {
       if (result.reason) flashHint(result.reason, true);
