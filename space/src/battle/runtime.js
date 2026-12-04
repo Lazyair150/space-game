@@ -780,6 +780,7 @@ export class BattleRuntime {
     for (const item of dashCandidates) addDestination(`${item.event.payload.landing.x},${item.event.payload.landing.y}`);
     const contested = new Set([...destinations.entries()]
       .filter(([, count]) => count > 1).map(([key]) => key));
+    const committedMoves = [];
 
     for (const { event, entry } of candidates) {
       const ship = this.sim.getShip(entry.shipId);
@@ -795,8 +796,9 @@ export class BattleRuntime {
         });
         ship.position = { ...result.position };
         if (from.x !== ship.position.x || from.y !== ship.position.y) {
-          this.sim._log('ship.moved', {
+          committedMoves.push({
             shipId: ship.id,
+            team: ship.team,
             from,
             to: { ...ship.position },
             segment: result.committedSegments,
@@ -822,7 +824,44 @@ export class BattleRuntime {
       }
       const from = { ...ship.position };
       ship.position = { ...landing };
-      this.sim._log('ship.dashed', { shipId: ship.id, from, to: { ...landing }, skillId: event.payload.skillId });
+      committedMoves.push({
+        shipId: ship.id,
+        team: ship.team,
+        from,
+        to: { ...landing },
+        segment: null,
+        skillId: event.payload.skillId,
+        dashed: true,
+      });
+    }
+
+    // Resolve sight after every same-BTU movement has committed, so observers
+    // are evaluated from one consistent post-movement position snapshot.
+    for (const movement of committedMoves) {
+      if (movement.team === 'A' || movement.team === 'B') {
+        if (movement.dashed) {
+          this.sim._log('ship.dashed', {
+            shipId: movement.shipId, from: movement.from, to: movement.to, skillId: movement.skillId,
+          });
+        } else {
+          this.sim._log('ship.moved', {
+            shipId: movement.shipId, from: movement.from, to: movement.to, segment: movement.segment,
+          });
+        }
+        continue;
+      }
+      const visibleFromTeams = this._teamsSeeingPosition(movement.from, movement.team);
+      const visibleToTeams = this._teamsSeeingPosition(movement.to, movement.team);
+      if (visibleFromTeams.length === 0 && visibleToTeams.length === 0) continue;
+      this.sim._log('enemy.movement.observed', {
+        enemyId: movement.shipId,
+        visibleFromTeams,
+        visibleToTeams,
+        from: movement.from,
+        to: movement.to,
+        segment: movement.segment,
+        dashed: movement.dashed === true,
+      });
     }
   }
 
