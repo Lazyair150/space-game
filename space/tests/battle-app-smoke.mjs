@@ -153,9 +153,79 @@ try {
   if (!roundResolution?.includes('本轮双方移动、技能与 Telegraph')) {
     throw new Error(`WEGO round resolution failed: ${roundResolution}`);
   }
+  await send('Runtime.evaluate', {
+    expression: `document.querySelector('#refresh').click()`,
+    returnByValue: true,
+  });
+  let transformStatus = '';
+  for (let i = 0; i < 60; i += 1) {
+    const result = await send('Runtime.evaluate', {
+      expression: `document.querySelector('#status')?.textContent ?? ''`,
+      returnByValue: true,
+    });
+    transformStatus = result.result.value;
+    if (transformStatus.includes('已装载')) break;
+    await sleep(100);
+  }
+  if (!transformStatus.includes('已装载')) {
+    throw new Error(`Application session refresh failed before transform: ${transformStatus}`);
+  }
+  await send('Runtime.evaluate', {
+    expression: `document.querySelector('#transform-mode').click()`,
+    returnByValue: true,
+  });
+  for (let i = 0; i < 40; i += 1) {
+    const result = await send('Runtime.evaluate', {
+      expression: `document.querySelector('#status')?.textContent ?? ''`,
+      returnByValue: true,
+    });
+    transformStatus = result.result.value;
+    if (transformStatus.includes('形态切换为 mecha')) break;
+    await sleep(100);
+  }
+  if (!transformStatus.includes('形态切换为 mecha')) {
+    throw new Error(`Mecha transform command failed: ${transformStatus}`);
+  }
+
+  await send('Runtime.evaluate', {
+    expression: `document.querySelector('#refresh').click()`,
+    returnByValue: true,
+  });
+  let guardStatus = '';
+  for (let i = 0; i < 60; i += 1) {
+    const result = await send('Runtime.evaluate', {
+      expression: `document.querySelector('#status')?.textContent ?? ''`,
+      returnByValue: true,
+    });
+    guardStatus = result.result.value;
+    if (guardStatus.includes('已装载')) break;
+    await sleep(100);
+  }
+  if (!guardStatus.includes('已装载')) {
+    throw new Error(`Application session refresh failed before guard: ${guardStatus}`);
+  }
+  await send('Runtime.evaluate', {
+    expression: `document.querySelector('#guard-action').click()`,
+    returnByValue: true,
+  });
+  for (let i = 0; i < 40; i += 1) {
+    const result = await send('Runtime.evaluate', {
+      expression: `document.querySelector('#status')?.textContent ?? ''`,
+      returnByValue: true,
+    });
+    guardStatus = result.result.value;
+    if (guardStatus.includes('已进入戒备')) break;
+    await sleep(100);
+  }
+  if (!guardStatus.includes('已进入戒备')) {
+    throw new Error(`Guard command failed: ${guardStatus}`);
+  }
+
   snapshot.skillPreview = skillPreview.status;
   snapshot.skillPlan = skillPlan;
   snapshot.roundResolution = roundResolution;
+  snapshot.transform = transformStatus;
+  snapshot.guard = guardStatus;
   console.log(JSON.stringify({ ok: true, ...snapshot }));
 } catch (error) {
   console.error(JSON.stringify({ ok: false, error: error.message }));
