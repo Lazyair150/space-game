@@ -403,6 +403,11 @@ export class BattleRuntime {
       error.code = 'INVALID_SCHEDULE_TIME';
       throw error;
     }
+    if (plan.dashLanding && [...this._movementPlans.values()].some((entry) => entry.shipId === playerId)) {
+      const error = new Error('Blink 不能与同一飞船的移动计划并行。');
+      error.code = 'MOVEMENT_ALREADY_SCHEDULED';
+      throw error;
+    }
     const slotKey = `${playerId}:${btu}`;
     if (this._scheduledPlayerSkillSlots.has(slotKey)) {
       const error = new Error('同一艘飞船在同一 BTU 只能提交一个玩家技能。');
