@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { createLegacyScenarioDto } from '../src/battle/legacy-scenario.js';
 import { createLegacyBattleApplication } from '../src/battle-application.js';
 
-function createScenario({ charge = 2, heat = 0, loadout = ['arc'], enemyHull = 50 } = {}) {
+function createScenario({ charge = 2, heat = 0, loadout = ['arc'], enemyHull = 50, enemyTerrain = 'deck' } = {}) {
+  const map = Array.from({ length: 2 }, () => Array.from({ length: 5 }, () => ({ type: 'deck' })));
+  map[0][3] = { type: enemyTerrain };
   return createLegacyScenarioDto({
-    map: Array.from({ length: 2 }, () => Array.from({ length: 5 }, () => ({ type: 'deck' }))),
+    map,
     player: {
       id: 'player', kind: 'player', r: 0, c: 0, hp: 100, maxHp: 100,
       stab: 3, maxStab: 3, energy: { charge, heat }, mov: 4, vision: 7,
@@ -253,5 +255,75 @@ test('player skill is cancelled when its planned movement origin does not commit
   assert.equal(view.battle.ships.find((ship) => ship.id === 'player').resources.charge, 2);
   assert.equal(view.events.some((event) => event.kind === 'legacy.player-skill.cancelled'
     && event.reason === 'source-displaced'), true);
+  app.close();
+});
+
+
+test('Arc receives its coolant terrain damage bonus', () => {
+  const app = createLegacyBattleApplication(createScenario({ enemyTerrain: 'coolant' }), {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 0,
+  });
+  app.dispatch({
+    type: 'ReleasePlayerSkill', commandId: 'arc-coolant-bonus',
+    playerId: 'player', skillId: 'arc', targetCell: { x: 3, y: 0 },
+  });
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-arc-coolant' });
+  assert.equal(app.read().battle.ships.find((ship) => ship.id === 'enemy').hull, 14);
+  app.close();
+});
+
+test('EMP applies area damage and stability loss', () => {
+  const app = createLegacyBattleApplication(createScenario({ charge: 2, loadout: ['emp'] }), {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 0,
+  });
+  app.dispatch({
+    type: 'ReleasePlayerSkill', commandId: 'release-emp',
+    playerId: 'player', skillId: 'emp', targetCell: { x: 3, y: 0 },
+  });
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-emp' });
+  const enemy = app.read().battle.ships.find((ship) => ship.id === 'enemy');
+  assert.equal(enemy.hull, 36);
+  assert.equal(enemy.stability, 2);
+  app.close();
+});
+
+test('Storm applies its high-cost area damage', () => {
+  const app = createLegacyBattleApplication(createScenario({ charge: 3, loadout: ['storm'] }), {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 0,
+  });
+  app.dispatch({
+    type: 'ReleasePlayerSkill', commandId: 'release-storm',
+    playerId: 'player', skillId: 'storm', targetCell: { x: 3, y: 0 },
+  });
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-storm' });
+  assert.equal(app.read().battle.ships.find((ship) => ship.id === 'enemy').hull, 6);
+  app.close();
+});
+
+test('Incendiary applies area damage and scorches covered terrain', () => {
+  const app = createLegacyBattleApplication(createScenario({ heat: 2, loadout: ['incendiary'] }), {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 0,
+  });
+  app.dispatch({
+    type: 'ReleasePlayerSkill', commandId: 'release-incendiary',
+    playerId: 'player', skillId: 'incendiary', targetCell: { x: 3, y: 0 },
+  });
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-incendiary' });
+  const view = app.read().battle;
+  assert.equal(view.ships.find((ship) => ship.id === 'enemy').hull, 26);
+  assert.equal(view.board.cells[0][3].kind, 'scorched');
+  app.close();
+});
+
+test('Vent reduces heat without requiring a target cell', () => {
+  const app = createLegacyBattleApplication(createScenario({ heat: 3, loadout: ['vent'] }), {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 0,
+  });
+  app.dispatch({
+    type: 'ReleasePlayerSkill', commandId: 'release-vent',
+    playerId: 'player', skillId: 'vent',
+  });
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-vent' });
+  assert.equal(app.read().battle.ships.find((ship) => ship.id === 'player').resources.heat, 1);
   app.close();
 });
