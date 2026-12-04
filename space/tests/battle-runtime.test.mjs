@@ -745,6 +745,44 @@ test('Unknown V3 Tick is reconciled with the original RequestId and committed to
 });
 
 
+test('concurrent Runtime reconciliation calls for one Unknown Tick share one Inbox commit', async () => {
+  const calls = [];
+  let complete;
+  const adapter = {
+    submit(request) {
+      calls.push(request.requestId);
+      return new Promise((resolve) => {
+        complete = () => resolve({
+          status: 'accepted',
+          payload: { worldId: 'world:A-1', worldVersion: 4, readyOrders: [] },
+        });
+      });
+    },
+  };
+  const port = createV3AdapterPort(adapter, { isEligible: (shipId) => shipId === 'A-1' });
+  const runtime = new BattleRuntime({
+    battleId: 'concurrent-unknown-tick',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, shield: 0, position: { x: 0, y: 0 } },
+      { id: 'B-1', team: 'B', hull: 30, shield: 0, position: { x: 2, y: 0 } },
+    ],
+    roundLength: 20, pulseTimes: [1], kMax: 1, port,
+  });
+  runtime.step();
+  const request = runtime.pulse.snapshot().requests[0];
+  const first = runtime.resolveUnknownTick(request.requestId);
+  const second = runtime.resolveUnknownTick(request.requestId);
+  await Promise.resolve();
+  complete();
+  const [a, b] = await Promise.all([first, second]);
+  assert.deepEqual(a, b);
+  assert.equal(a.status, 'accepted');
+  assert.deepEqual(calls, [request.requestId]);
+  assert.equal(runtime.snapshot().v3.inbox.length, 1);
+  assert.equal(runtime.pulse.pendingRequestIds.length, 0);
+  runtime.pulse.close();
+});
+
 test('mecha can plan movement and melee from its projected destination in one round', () => {
   const runtime = new BattleRuntime({
     battleId: 'mecha-move-melee',
