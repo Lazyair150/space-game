@@ -234,3 +234,20 @@ test('runtime rejects movement routes with stale origins and duplicate active pl
     segmentBTU: 2,
   }), { code: 'MOVEMENT_ALREADY_SCHEDULED' });
 });
+
+
+test('runtime cancels all uncommitted movement segments without changing position', () => {
+  const runtime = makeRuntime({ withReady: false });
+  const before = runtime.timeline.pendingCount;
+  runtime.scheduleMove({
+    shipId: 'A-1',
+    waypoints: [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 0, y: 2 }],
+    segmentBTU: 2,
+  });
+  assert.equal(runtime.timeline.pendingCount, before + 2);
+  assert.equal(runtime.cancelMove({ shipId: 'A-1' }), true);
+  assert.equal(runtime.timeline.pendingCount, before);
+  assert.equal(runtime.cancelMove({ shipId: 'A-1' }), false);
+  assert.deepEqual(runtime.sim.getShip('A-1').position, { x: 0, y: 0 });
+  assert.equal(runtime.snapshot().movement.length, 0);
+});
