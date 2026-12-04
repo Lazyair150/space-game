@@ -367,7 +367,7 @@ npm run start:debug
 
 ### Implemented (tests added; execution not yet verified)
 
-- At the moment `enemy.telegraph.locked` is emitted, Runtime snapshots which opposing team(s) currently see the enemy's actual position using the already-refreshed team Intel grid.
+- At the moment `enemy.telegraph.locked` is emitted, Runtime snapshots which opposing team(s) currently see the enemy's actual position using the same observer radius and line-of-sight rules as team Intel, evaluated directly at the event point.
 - The raw internal event retains `visibleToTeams`, the enemy team/position, and a copy of the locked Telegraph facts. This is historical evidence; later Intel refreshes do not rewrite it.
 - `BattleApplication.readForTeam(team)` now projects `enemy.telegraph.spotted` only when that team appears in the event-time visibility snapshot. The public projection uses an explicit field allowlist and does not expose the visibility metadata.
 - The formal combat log renders a spotted Telegraph as an enemy preparing an attack.
