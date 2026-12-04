@@ -69,22 +69,26 @@ function projectSequence(definition, facts) {
   }
 
   let factIndex = 0;
-  let factRemainder = countForFact(definition.stages[0].faction, facts[0]);
+  let factConsumed = 0;
   let totalProgress = 0;
   let activeStage = null;
   const stages = definition.stages.map((stage) => {
     let progress = 0;
     while (factIndex < facts.length && progress < stage.requiredCount) {
-      const available = factRemainder || countForFact(stage.faction, facts[factIndex]);
+      const factCount = countForFact(stage.faction, facts[factIndex]);
+      const available = Math.max(0, factCount - factConsumed);
       if (available <= 0) {
         factIndex += 1;
-        factRemainder = 0;
+        factConsumed = 0;
         continue;
       }
       const consumed = Math.min(available, stage.requiredCount - progress);
       progress += consumed;
-      factRemainder = available - consumed;
-      if (factRemainder === 0) factIndex += 1;
+      factConsumed += consumed;
+      if (factConsumed >= factCount) {
+        factIndex += 1;
+        factConsumed = 0;
+      }
     }
     const state = progress >= stage.requiredCount ? 'completed'
       : activeStage === null ? 'active' : 'locked';
