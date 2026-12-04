@@ -70,4 +70,5 @@ jobs:
           EDGE_PATH: ${{ steps.chrome.outputs.chrome-path }}
         run: |
           npm run smoke
+          npm run smoke:legacy
           npm run smoke:battle
