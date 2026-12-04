@@ -630,3 +630,12 @@ npm run start:debug
 - Multi-provider threats are reserved by provider priority and stable provider ID. A failed provider reservation is not silently substituted to a lower-priority provider. Same-provider threat ranking is deterministic; reaction resolution does not recursively open another response.
 - Added regression coverage for no-threat/no-cost, multi-threat capacity, insertion-order invariance, provider failure/no substitution, late response and team-safe log projection. HUD narration and runtime/ADR/roadmap/acceptance docs were updated; acceptance cases T-037 through T-039 cover the new rules.
 - Tests are authored but not executed. No CI was started or awaited. No files under v3/ were changed.
+
+
+## 2026-12-05 — Mission Objective projection vertical slice
+
+- Added `space/src/battle/objectives.js` as a pure projection module. Current supported objective contract: `eliminate-faction` for player/enemy factions; unsupported objective kinds are surfaced explicitly rather than guessed.
+- Team Read Models now derive objective progress from their own sanitized CombatLog. Opponent destruction is represented by anonymous aggregate counts; no opposing unit ID is included in the player-facing fact.
+- The formal HUD reads the Application's objective projection. Runtime's internal objective recount remains available for diagnostics and is not the formal HUD source.
+- Added reducer tests for replay, clamping, unsupported kinds, and immutability, plus an Application integration test proving a real kill completes the objective without leaking the hostile ID.
+- This is a first independent module slice. Ordered/multi-stage objectives, escort/hold/collect conditions, mission failure conditions, and persistence remain future work.
