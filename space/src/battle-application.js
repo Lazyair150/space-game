@@ -12,6 +12,7 @@ const COMMAND = Object.freeze({
   TRANSFORM_SHIP: 'TransformShip',
   GUARD_SHIP: 'GuardShip',
   MELEE_ATTACK: 'MeleeAttack',
+  COMMIT_ROUND: 'CommitRound',
   ADVANCE: 'AdvanceBattle',
 });
 
@@ -97,6 +98,7 @@ export class BattleApplication {
           break;
         }
         case COMMAND.RESOLVE_ENEMY_TELEGRAPHS: {
+          if (!this.#runtime.hasPendingRoundResolution()) this.#runtime.commitRound();
           this.#runtime.resolveEnemyTelegraphs();
           result = accepted({ scheduled: true });
           break;
@@ -154,7 +156,13 @@ export class BattleApplication {
           result = accepted(scheduled);
           break;
         }
+        case COMMAND.COMMIT_ROUND: {
+          const round = this.#runtime.commitRound();
+          result = accepted({ roundIndex: round.roundIndex, roundPhase: round.roundPhase });
+          break;
+        }
         case COMMAND.ADVANCE: {
+          if (!this.#runtime.hasPendingRoundResolution()) this.#runtime.commitRound();
           const batch = this.#runtime.step();
           result = batch ? accepted({ batch }) : rejected('NO_PENDING_EVENT', 'There is no pending battle event.');
           break;
