@@ -146,3 +146,10 @@ npm run start:debug
 - Application 命令增加可选 `expectedRevision` 乐观并发检查；旧 Revision 命令返回 `STALE_REVISION`，不修改 Runtime 状态。
 - 幂等 CommandId 重放仍优先返回首次结果，避免重试被后续 Revision 变化误拒绝。
 - 对应测试已纳入 `npm test`。
+
+
+## 2.7 Legacy Scenario 信息保真补齐
+
+- Scenario DTO 扩充保存资源站、分支房间、敌方生成配置及巡逻/守卫 AI 元数据。
+- Runtime Entity 适配保留敌方角色、巡逻、锚点、警觉/残影等字段，供后续 AI Planning 迁移使用。
+- 测试覆盖 DTO 与 Runtime 适配的信息保真；AI 仍未迁移为 Runtime 计划，玩家视野投影仍未完成。
