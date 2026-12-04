@@ -32,13 +32,26 @@ jobs:
       - name: Commit generated browser bundle
         if: github.event_name == 'push' && github.ref == 'refs/heads/feature/space-battle-integration'
         run: |
-          if ! git diff --quiet -- space/src/bundle.js; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch origin feature/space-battle-integration
+            git reset --hard origin/feature/space-battle-integration
+            (cd space && npm run build)
+            if git diff --quiet -- space/src/bundle.js; then
+              echo "Browser bundle is already current."
+              exit 0
+            fi
             git add space/src/bundle.js
-            git commit -m "build(space): sync generated browser bundle"
-            git push origin HEAD:feature/space-battle-integration
-          fi
+            git commit -m "build(space): sync generated browser bundle [skip ci]"
+            if git push origin HEAD:feature/space-battle-integration; then
+              exit 0
+            fi
+            echo "Bundle push raced with another branch update; retrying from latest HEAD (attempt $attempt)."
+          done
+          echo "Unable to publish generated browser bundle after three retries." >&2
+          exit 1
       - name: Unit and content tests
         working-directory: space
         run: |
