@@ -135,22 +135,6 @@ public sealed class Zone
         return true;
     }
 
-    /// <summary>释放指定执行实例自己的预留；不会触碰其它执行的资源份额。</summary>
-    internal int ReleaseLiquid(int executionId, int count, WorldTransitionScope? scope = null)
-    {
-        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
-        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
-
-        var reserved = _liquidReservations.GetValueOrDefault(executionId);
-        var released = Math.Min(count, reserved);
-        if (released == 0) return 0;
-
-        if (released == reserved) _liquidReservations.Remove(executionId);
-        else _liquidReservations[executionId] = reserved - released;
-        Publish(scope);
-        return released;
-    }
-
     /// <summary>
     /// 在同一个基本转移中复核执行归属、执行工作台操作并消费该执行自己的液体预留。
     /// 失败不改变 Jar、总量或任何执行的预留；成功只发布一次 Changed。
@@ -213,19 +197,6 @@ public sealed class Zone
         return !Jars.Contains(jar) && Jars.Count < JarCapacity;
     }
 
-    /// <summary>接受一只 jar；不接受返回 false。</summary>
-    internal bool TryAcceptJar(Jar jar, WorldTransitionScope? scope = null)
-    {
-        ArgumentNullException.ThrowIfNull(jar);
-        if (!CanAcceptJar(jar))
-        {
-            return false;
-        }
-
-        AddJar(jar, scope);
-        return true;
-    }
-
     /// <summary>目标区是否还能接受一份该液性的散装液。</summary>
     public bool CanAcceptLiquid(LiquidMark type)
     {
@@ -244,17 +215,6 @@ public sealed class Zone
         return Workbench is not null
             ? StoredLiquidType == type
             : StoredLiquidCount == 0 || StoredLiquidType == type;
-    }
-
-    /// <summary>接受一份散装液；不接受返回 false。</summary>
-    internal bool TryAcceptLiquid(LiquidMark type, int count = 1, WorldTransitionScope? scope = null)
-    {
-        if (count <= 0 || !CanAcceptLiquid(type))
-        {
-            return false;
-        }
-
-        return TryAddLiquid(type, count, scope);
     }
 
     /// <summary>把一只 jar 单件转移到目标区；目标不接受返回 false，源区不变。</summary>

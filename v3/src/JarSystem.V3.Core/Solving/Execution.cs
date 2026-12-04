@@ -213,8 +213,15 @@ public sealed class Execution
             return false;
         }
 
-        queue.TryExecuteHead();
-        return true;
+        var transition = _world.RunTransition(
+            TransitionKind.QueueExecute,
+            _executionId,
+            scope =>
+            {
+                _world.ExecuteWorkbenchQueueHead(zone, scope);
+                return WorldCommandResult.Success();
+            });
+        return transition.Accepted;
     }
 
     /// <summary>
@@ -322,12 +329,42 @@ public sealed class Execution
             return Fail("源 jar 不在工作台区。");
         }
 
+        var stateBefore = _state;
         _state = ExecutionState.Operating;
         var executionId = _executionId ?? throw new InvalidOperationException("执行实例没有 id。");
-        var result = zone.TryApplyWorkbenchOperation(new WorkbenchQueueEntry(executionId, operation, source));
-        if (!result.Executed)
+        WorkbenchHeadResult? result = null;
+        var transition = _world.RunTransition(
+            TransitionKind.WorkbenchOperation,
+            executionId,
+            scope =>
+            {
+                var applied = _world.ApplyWorkbenchOperation(
+                    zone,
+                    new WorkbenchQueueEntry(executionId, operation, source),
+                    scope);
+                result = applied;
+                return applied.Executed
+                    ? WorldCommandResult.Success()
+                    : WorldCommandResult.Reject(
+                        WorldCommandRejection.InvalidState,
+                        applied.FailureReason ?? "工作台操作失败。");
+            });
+
+        if (!transition.Accepted)
         {
-            return Fail(result.FailureReason ?? "工作台操作失败。");
+            _state = stateBefore;
+            if (transition.Rejection == WorldCommandRejection.ReentrantMutation)
+            {
+                return false;
+            }
+
+            return Fail(transition.Message ?? result?.FailureReason ?? "工作台操作失败。");
+        }
+
+        if (result is null)
+        {
+            _state = stateBefore;
+            return Fail("工作台操作没有返回结果。");
         }
 
         var before = result.Before!.Value;

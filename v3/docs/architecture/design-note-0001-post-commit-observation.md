@@ -250,7 +250,7 @@ v1 原型只保证快照内定位（区 + 槽位 + 类型 + 占用），不承�
   或增加明确的错误保留策略。
 - 新增 `tests/JarSystem.V3.Tests/WorldCommitObservationTests.cs` 10 个事实：
   版本/ChangedZones、拒绝不通知、异常隔离、重入与快照只读、opt-out、
-  通知中注册下一轮生效、注销、工作台队列/预留账本快照。全量 180 tests。
+  通知中注册下一轮生效、注销、工作台队列/预留账本快照。全量 185 tests。
 - 全部类型与注册入口保持 `internal`；Web/宿主不能直接使用，公开 API
   仍由 Stage 2/3 的真实消费者、成本与契约评审决定。
 

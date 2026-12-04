@@ -579,6 +579,28 @@ public sealed class World
         }
     }
 
+    /// <summary>
+    /// 在调用方建立的转移中执行一次工作台原子操作。Execution 不直接触达 Zone，
+    /// 由 World 统一保持“提交协调者”的位置。
+    /// </summary>
+    internal WorkbenchHeadResult ApplyWorkbenchOperation(
+        Zone zone,
+        WorkbenchQueueEntry entry,
+        WorldTransitionScope scope)
+    {
+        if (!Owns(zone)) throw new ArgumentException("执行工作台操作的目标区不属于该世界。", nameof(zone));
+        if (zone.Workbench is null) throw new InvalidOperationException("该区域没有工作台。");
+        return zone.TryApplyWorkbenchOperation(entry, scope);
+    }
+
+    /// <summary>在调用方建立的转移中执行一次工作台队首；执行归属仍由队列复核。</summary>
+    internal WorkbenchHeadResult ExecuteWorkbenchQueueHead(Zone zone, WorldTransitionScope scope)
+    {
+        if (!Owns(zone)) throw new ArgumentException("执行工作台队首的目标区不属于该世界。", nameof(zone));
+        if (zone.Workbench is null) throw new InvalidOperationException("该区域没有工作台。");
+        return zone.Workbench.OperationQueue.TryExecuteHead(scope);
+    }
+
     private void Publish(WorldTransitionScope scope)
     {
         // 固定区序让多个区的观察者看到同样的发布顺序，不依赖 HashSet 枚举顺序。

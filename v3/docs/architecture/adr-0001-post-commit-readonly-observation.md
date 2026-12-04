@@ -102,7 +102,7 @@ public interface IWorldCommitObserver
   `WorkbenchQueueEntrySnapshot`；
 - `RunTransition` 成功路径在 `Publish` 之后通知；拒绝/写入异常零观察；
 - 观察者异常隔离，重入写命令返回 `ReentrantMutation`；
-- 新增 10 个观察测试，全量 180 tests / 0 warning。
+- 新增 10 个观察测试，全量 185 tests / 0 warning。
 
 原型边界：只覆盖 `RunTransition`；单区 `World.Try*` 仍走 `Execute`，不触发提交观察；不发布公开 API；Jar 仍无稳定身份。
 
@@ -215,7 +215,7 @@ public interface IWorldCommitObserver
 - 一次成功转移产生且仅产生一次提交观察；拒绝/异常转移不产生观察。
 - 观察到的快照与提交后立即读取的 World 一致（版本、区、Jar、液体、预留）。
 - 观察者无法通过快照修改世界；重入写命令被拒绝；观察者异常不影响提交。
-- 未注册观察者时，既有 180 tests 与版本/通知行为不变。
+- 未注册观察者时，既有 185 tests 与版本/通知行为不变。
 - 快照不暴露 `World`/`Zone`/`Jar` 的可变引用；嵌套集合不可变。
 - 不新增全局事件序号、历史存储或跨执行全序 API。
 

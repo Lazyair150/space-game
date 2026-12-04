@@ -171,11 +171,5 @@ public sealed class WorkbenchOperationQueue
         return canceled;
     }
 
-    internal IReadOnlyList<WorkbenchQueueEntry> CancelAll()
-    {
-        var all = _entries.ToList();
-        _entries.Clear();
-        _results.Clear();
-        return all;
-    }
+
 }

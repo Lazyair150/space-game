@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving;
 using Xunit;
@@ -283,5 +284,180 @@ public sealed class WorldAuthorityTests
         Assert.False(result);
         Assert.Equal(WorldCommandRejection.InvariantViolation, result.Rejection);
         Assert.Contains("结果缓存", result.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WorkbenchOperationPublishesOneChangeForTheWorkbenchZone()
+    {
+        var main = new Workbench(
+            7,
+            7,
+            new[] { TestData.Shape("长") },
+            Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang },
+            LiquidMark.Yang,
+            1);
+        var world = new World(main, TestData.Secondary());
+        var source = TestData.Jar("长");
+        world.Main.AddJar(source);
+        var execution = Execution.Create(world, Demand(OrderType.A, ("长", LiquidMark.Yang, 1)));
+
+        var changes = 0;
+        world.Main.Changed += () => changes++;
+        var target = new JarType(TestData.Shape("长"), LiquidMark.Yang);
+
+        Assert.True(execution.Apply(source, WorkbenchOperation.Fill(), target));
+        Assert.Equal(1, changes);
+        Assert.Equal(target, source.Type);
+    }
+
+    [Fact]
+    public void ObserverCannotReenterExecutionApply()
+    {
+        var main = new Workbench(
+            7,
+            7,
+            new[] { TestData.Shape("长") },
+            Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang },
+            LiquidMark.Yang,
+            1);
+        var world = new World(main, TestData.Secondary());
+        var source = TestData.Jar("长");
+        world.Main.AddJar(source);
+        var execution = Execution.Create(world, Demand(OrderType.A, ("长", LiquidMark.Yang, 1)));
+        var target = new JarType(TestData.Shape("长"), LiquidMark.Yang);
+        var mainVersion = world.ZoneVersion(world.Main);
+        bool? reenteredResult = null;
+
+        var observer = new ActionCommitObserver((_, _) =>
+        {
+            reenteredResult = execution.Apply(source, WorkbenchOperation.Fill(), target);
+        });
+        world.RegisterCommitObserver(observer);
+
+        var commit = world.RunTransition(TransitionKind.BootstrapJarAdd, executionId: null, scope =>
+        {
+            world.Resource.AddJar(TestData.Jar("圆"), scope);
+            scope.MarkChanged(world.Resource);
+            return WorldCommandResult.Success();
+        });
+        Assert.True(commit);
+        world.UnregisterCommitObserver(observer);
+
+        Assert.False(reenteredResult);
+        Assert.Equal(new JarType(TestData.Shape("长"), LiquidMark.Empty), source.Type);
+        Assert.Equal(mainVersion, world.ZoneVersion(world.Main));
+        Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.OperationApplied);
+    }
+
+    [Fact]
+    public void ObserverCannotReenterExecutionRunQueuePump()
+    {
+        var main = new Workbench(
+            7,
+            7,
+            new[] { TestData.Shape("长") },
+            Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang },
+            LiquidMark.Yang,
+            1);
+        var world = new World(main, TestData.Secondary());
+        var source = TestData.Jar("长");
+        world.Main.AddJar(source);
+        var execution = Execution.Create(world, Demand(OrderType.A, ("长", LiquidMark.Yang, 1)));
+
+        while (execution.State is not (ExecutionState.WaitingBench or ExecutionState.Delivered or ExecutionState.Aborted))
+        {
+            execution.Step();
+        }
+
+        Assert.Equal(ExecutionState.WaitingBench, execution.State);
+        var queue = world.Main.Workbench!.OperationQueue;
+        Assert.Single(queue.Entries);
+        var mainVersion = world.ZoneVersion(world.Main);
+        ExecutionState? reenteredState = null;
+
+        var observer = new ActionCommitObserver((_, _) => reenteredState = execution.Run());
+        world.RegisterCommitObserver(observer);
+
+        var commit = world.RunTransition(TransitionKind.BootstrapJarAdd, executionId: null, scope =>
+        {
+            world.Resource.AddJar(TestData.Jar("圆"), scope);
+            scope.MarkChanged(world.Resource);
+            return WorldCommandResult.Success();
+        });
+        Assert.True(commit);
+        world.UnregisterCommitObserver(observer);
+
+        Assert.Equal(ExecutionState.WaitingBench, reenteredState);
+        Assert.Single(queue.Entries);
+        Assert.Equal(mainVersion, world.ZoneVersion(world.Main));
+        Assert.Equal(new JarType(TestData.Shape("长"), LiquidMark.Empty), source.Type);
+
+        Assert.Equal(ExecutionState.Delivered, execution.Run());
+    }
+
+    [Fact]
+    public void CoreStateWriteSurfacesRemainInternal()
+    {
+        string[] zoneWrites =
+        [
+            "AddJar", "RemoveJar", "TryTransferJarTo", "TryTransferLiquidTo",
+            "TryTransferReservedLiquidTo", "TryDeliverJars", "TryAddLiquid",
+            "RemoveLiquid", "TryReserveLiquid", "ReleaseAllLiquidReservations",
+            "TryApplyWorkbenchOperation", "NotifyChanged",
+        ];
+        foreach (var name in zoneWrites)
+        {
+            var method = typeof(Zone).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.NotNull(method);
+            Assert.True(method!.IsAssembly, $"Zone.{name} 必须是 internal。");
+        }
+
+        string[] workbenchWrites =
+        [
+            "AddJar", "RemoveJar", "RemoveJars", "TryApply", "TryAddLiquid", "RemoveLiquid",
+        ];
+        foreach (var name in workbenchWrites)
+        {
+            var method = typeof(Workbench).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.NotNull(method);
+            Assert.True(method!.IsAssembly, $"Workbench.{name} 必须是 internal。");
+        }
+
+        string[] queueWrites = ["Enqueue", "TryExecuteHead", "TryTakeResult", "CancelExecution"];
+        foreach (var name in queueWrites)
+        {
+            var method = typeof(WorkbenchOperationQueue).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.NotNull(method);
+            Assert.True(method!.IsAssembly, $"WorkbenchOperationQueue.{name} 必须是 internal。");
+        }
+
+        var setter = typeof(Jar).GetProperty(nameof(Jar.ExecutionId))!.GetSetMethod(nonPublic: true);
+        Assert.NotNull(setter);
+        Assert.True(setter!.IsAssembly, "Jar.ExecutionId setter 必须是 internal。");
+
+        Assert.Equal(
+            typeof(WorldCommandResult),
+            typeof(World).GetMethod(nameof(World.TryAddJar))!.ReturnType);
+        Assert.Null(typeof(WorldMonitor).GetMethod("TryStart"));
+    }
+
+    [Fact]
+    public void RemovedWriteSurfacesStayRemoved()
+    {
+        Assert.Null(typeof(Zone).GetMethod("TryAcceptJar", BindingFlags.Instance | BindingFlags.NonPublic));
+        Assert.Null(typeof(Zone).GetMethod("TryAcceptLiquid", BindingFlags.Instance | BindingFlags.NonPublic));
+        Assert.Null(typeof(Zone).GetMethod("ReleaseLiquid", BindingFlags.Instance | BindingFlags.NonPublic));
+        Assert.Null(typeof(WorkbenchOperationQueue).GetMethod("CancelAll", BindingFlags.Instance | BindingFlags.NonPublic));
+    }
+
+    private sealed class ActionCommitObserver(Action<WorldCommitInfo, WorldResourceSnapshot?> action)
+        : IWorldCommitObserver
+    {
+        public bool WantsSnapshot => false;
+
+        public void OnCommitted(WorldCommitInfo info, WorldResourceSnapshot? snapshot) => action(info, snapshot);
     }
 }

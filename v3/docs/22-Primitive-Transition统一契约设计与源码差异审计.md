@@ -3,7 +3,7 @@
 - 版本：v1.3（Stage 1–5 + Lock 提交边界 + 编号提交语义收敛）
 - 日期：2026-12-04
 - 基线：`v3/event-model-contract`，E2-I 合入 `98ee8f77b95783c0b9f034a9a12ad36a94e23563`，E2-J 合入 `9410d4bc`；审计起点为 `17a8cbf`
-- 状态：**Stage 1–5 已实施；E2-I 补齐 `Execution.Lock` 提交边界与 PT-02/19/20 契约测试；E2-J 把执行编号推进推迟到 transition 成功提交；M23.1 后 170 tests / 0 warning**
+- 状态：**Stage 1–5 已实施；E2-I 补齐 `Execution.Lock` 提交边界与 PT-02/19/20 契约测试；E2-J 把执行编号推进推迟到 transition 成功提交；M23.1 后 170 tests，观察原型与 P0 边界测试后 185 tests / 0 warning**
 - 范围：World / Zone / Workbench / WorkbenchOperationQueue / Execution / WorldScheduler / WorldMonitor
 - 关联：`14-事件模型规范.md`、`15-事件模型实现审计.md`、`16-世界状态权威与修改事务设计.md`、`17-领域事件与执行生命周期设计.md`、`19-事件观察与故障边界设计.md`、`20-V3事件模型实施与验收计划.md`、`21-事件模型事实基线与差异表.md`
 
@@ -50,7 +50,7 @@ Execution / World 公共命令
 - `WorldMonitor.TryStart` 已删除；Monitor 恢复只读，生产与测试都通过 Execution/Scheduler 启动。
 - 新增/调整测试：`WorldAuthorityTests` 的 Seal 孤儿预留、拒绝锁不推进 id/版本、Lock/Gate 每区一次通知、Commit 后禁改、拒绝路径登记变更即程序错误、未取队列结果阻止 Seal；`ExecutionStepTests` 改为验证“通知只见已提交状态”；`WorldMonitorTests` 改为测试侧显式编排。
 - E2-J：`PeekNextExecutionId` 只读取号，`RunTransition` 在 body 成功且 scope 登记编号后才 `CommitExecutionId` 推进计数器；预检失败、写入异常均不消耗编号。新增 PT-21/22/23 三个独立契约测试（`WorldAuthorityTests` 16 facts）。
-- 全量：**170 tests / 0 failed / 0 skipped**（E2-J 时 168；M23.1 加 2 个 Web 投影测试）；Release Build 0 warning。
+- 全量：**185 tests / 0 failed / 0 skipped**（E2-J 时 168；M23.1 加 2 个 Web 投影测试；Stage 1 观察 10 个；P0/P1/P2 边界 5 个）；Release Build 0 warning。
 
 ---
 
@@ -732,7 +732,7 @@ Execution.StepGate()
 
 - 新增本文档。
 - 在 docs/15 增加“E2-H 设计审计”链接。
-- 审计轮保留 155 tests 基线；实施后本文档与 docs/21 的事实一致（M23.1 后 170 tests）。
+- 审计轮保留 155 tests 基线；实施后本文档与 docs/21 的事实一致（M23.1 后 170 tests；观察原型与 P0 边界测试后当前 185 tests）。
 
 ### Stage 1：安全边界小修（已完成）
 
@@ -839,7 +839,7 @@ Execution.StepGate()
 - `scope` 仍不是回滚机制；写入阶段异常的资源恢复来自 `Execution.Lock` 的 `ReleaseLocked(scope)`，编号回滚来自“未提交即不 CommitExecutionId”。
 - 如果 `Publish` 在提交后抛异常，编号已提交；这是“已提交状态 + 观察失败”的边界，不属于编号回滚范围。
 
-验收：170 tests / 0 failed；零 warning；`WorldAuthorityTests` 16 facts；PT-21/22/23 独立通过。
+验收：当前 185 tests / 0 failed；零 warning；`WorldAuthorityTests` 21 facts（含 P0/P1/P2 5 个）；PT-21/22/23 独立通过。
 
 ---
 

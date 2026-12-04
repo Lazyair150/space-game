@@ -165,7 +165,7 @@ public sealed class ZoneTransferTests
 
         Assert.False(world.Resource.TryTransferLiquidTo(world.Main, LiquidMark.Yang));
 
-        world.Resource.ReleaseLiquid(executionId: 7, count: 1);
+        world.Resource.ReleaseAllLiquidReservations(7);
         Assert.True(world.Resource.TryTransferLiquidTo(world.Main, LiquidMark.Yang));
     }
 }
