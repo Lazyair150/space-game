@@ -223,3 +223,10 @@ GitHub Actions：
 - 单位 DTO 保留戒备状态、巡逻路径/索引、敌方角色、锚点、警觉状态、最后已知位置和残影计时；这些字段属于内部迁移/AI 输入，不应直接暴露给玩家 Read Model。
 - Runtime Entity 暂存这些战术元数据，Read Model 当前仅作为调试/内部视图；正式玩家视野仍需 Intel Projection。
 - 本次补齐的目的是避免 Scenario 转换丢失旧 AI/关卡生成事实，不表示 AI 已由 Runtime 执行。
+
+
+### Movement Admission 不变量补强
+
+- Runtime 拒绝路线起点与当前权威位置不一致的移动请求（`INVALID_ROUTE_ORIGIN`）。
+- 同一单位在已有活动移动计划时不能再次排程（`MOVEMENT_ALREADY_SCHEDULED`），避免一个实体出现多个并行位置写入计划。
+- 两项约束均有 Runtime 测试覆盖；不涉及 V3 语义。
