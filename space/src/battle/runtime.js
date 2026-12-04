@@ -137,6 +137,7 @@ export class BattleRuntime {
     grid = null,
     terrainBoard = null,
     objectives = [],
+    scenarioMetadata = null,
   } = {}) {
     const built = buildShips(ships, assembly);
     this.sim = new BattleSim({
@@ -147,7 +148,8 @@ export class BattleRuntime {
     this.skills = new Map(skills.map((skill) => [skill.id, createSkill(skill)]));
     this.port = port;
     this.terrainBoard = terrainBoard;
-    this.objectives = Object.freeze(structuredClone(objectives));
+    this.objectives = deepFreeze(structuredClone(objectives));
+    this.scenarioMetadata = scenarioMetadata ? deepFreeze(structuredClone(scenarioMetadata)) : null;
     this.grid = grid ?? createGrid({
       id: `${battleId}:grid`,
       width: terrainBoard?.width ?? 8,
@@ -861,6 +863,19 @@ export class BattleRuntime {
         ))),
       }),
       result: this.result,
+      scenario: this.scenarioMetadata,
+      objectives: this.objectives.map((objective) => {
+        const targetTeam = objective.faction === 'enemy' ? 'B'
+          : objective.faction === 'player' ? 'A' : objective.faction;
+        const destroyed = this.sim.ships.filter((ship) => ship.team === targetTeam && ship.status === 'destroyed').length;
+        const requiredCount = objective.requiredCount ?? 1;
+        return {
+          ...objective,
+          progress: Math.min(requiredCount, destroyed),
+          remaining: Math.max(0, requiredCount - destroyed),
+          state: destroyed >= requiredCount ? 'completed' : 'active',
+        };
+      }),
       portConnected: Boolean(this.port),
       ships: this.sim.ships.map((ship) => Object.freeze({
         id: ship.id,
