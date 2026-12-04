@@ -531,3 +531,9 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 - Independent per-World Tick barriers are enabled only for transports explicitly declaring `multiWorld: true`; otherwise the adapter retains a global barrier.
 - This prevents a singleton or unverified host from gaining concurrent World behavior merely because callers attach different World IDs.
 
+### 2026-12-04 — Validate World checkpoint identity and version
+
+- World Pulse Port accepts a Tick result only when its `worldId` matches the requested World and its `worldVersion` is a non-negative integer.
+- Mismatched or malformed checkpoint metadata remains Unknown and is not committed to Inbox.
+- This protects the Space boundary against cross-World result attribution; it does not itself provide durable checkpoint storage.
+
