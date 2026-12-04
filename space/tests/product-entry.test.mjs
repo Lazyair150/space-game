@@ -22,6 +22,12 @@ test('formal combat log renders projected resource deltas instead of discarding 
   assert.match(entry, /热量/);
 });
 
+test('formal combat log renders spotted enemy Telegraphs', () => {
+  const source = readFileSync(entryPath, 'utf8');
+  assert.match(source, /case 'enemy\\.telegraph\\.spotted'/);
+  assert.match(source, /正在准备攻击/);
+});
+
 test('formal combat log renders committed movement facts', () => {
   assert.match(entry, /case 'ship\.moved':/);
   assert.match(entry, /event\.to\?\.x/);
