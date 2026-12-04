@@ -50,6 +50,33 @@ test('team Read Model exposes a sanitized immutable combat log for friendly acti
 });
 
 
+test('team combat log records friendly movement segments without exposing enemy movement', () => {
+  const app = createApp();
+  assert.equal(app.dispatch({
+    type: BATTLE_COMMAND.MOVE_SHIP,
+    commandId: 'friendly-move-log',
+    shipId: 'A-1',
+    destination: { x: 1, y: 0 },
+    segmentBTU: 1,
+  }).status, 'accepted');
+  assert.equal(app.dispatch({
+    type: BATTLE_COMMAND.MOVE_SHIP,
+    commandId: 'enemy-move-log',
+    shipId: 'B-1',
+    destination: { x: 2, y: 1 },
+    segmentBTU: 1,
+  }).status, 'accepted');
+  app.dispatch({ type: BATTLE_COMMAND.ADVANCE, commandId: 'movement-log-step' });
+  const log = app.readForTeam('A').combatLog;
+  const moved = log.find((entry) => entry.kind === 'ship.moved');
+  assert.ok(moved);
+  assert.equal(moved.shipId, 'A-1');
+  assert.deepEqual(moved.from, { x: 0, y: 0 });
+  assert.deepEqual(moved.to, { x: 1, y: 0 });
+  assert.equal(JSON.stringify(log).includes('B-1'), false);
+  app.close();
+});
+
 test('team combat log reports incoming damage without disclosing a hidden attacker', () => {
   const app = createBattleApplication({
     battleId: 'combat-log-redaction',
