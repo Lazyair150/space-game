@@ -112,3 +112,9 @@ test('formal combat log narrates successful interception and provider failure', 
   assert.ok(entry.includes('主动防御成功拦截来袭弹体'));
   assert.ok(entry.includes("case 'interception.unavailable'"));
 });
+
+
+test('formal combat log narrates homing projectile lock loss', () => {
+  assert.ok(entry.includes("case 'projectile.lock-lost'"));
+  assert.ok(entry.includes('制导弹体失去目标锁定'));
+});
