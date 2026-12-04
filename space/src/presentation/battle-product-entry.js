@@ -54,7 +54,7 @@ function startSession() {
   previewTarget = null;
   selectedSkillId = null;
   aiming = false;
-  const requestedSeed = Number(new URLSearchParams(location.search).get('seed'));
+  const requestedSeed = Number(new URL(location.href).searchParams.get('seed'));
   const seed = Number.isInteger(requestedSeed) && requestedSeed >= 0 ? requestedSeed : (Date.now() % 100000);
   state.playerSkillIds = normalizeLoadout(loadout.length ? loadout : DEFAULT_LOADOUT);
   resetGame(seed);
