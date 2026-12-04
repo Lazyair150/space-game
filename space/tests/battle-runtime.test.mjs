@@ -364,6 +364,7 @@ test('team read model hides unexplored terrain and keeps expiring last-known ene
   while (runtime.hasPendingMovement()) runtime.step();
   view = runtime.snapshotForTeam('A');
   assert.equal(view.ships.some((ship) => ship.id === 'enemy'), false);
+  assert.equal(view.intel.knownContacts.length, 1);
   assert.deepEqual(view.intel.ghosts[0].position, { x: 2, y: 0 });
   assert.equal(view.intel.ghosts[0].ghostTurns, 3);
 
