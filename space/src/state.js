@@ -21,6 +21,7 @@ export const state = {
   coveredTiles: new Map(),
   applicationSkillPreview: null,
   reachable: [],
+  plannedPath: [],
   intents: [],
 
   mouseWorld: { x: 0, y: 0 },
