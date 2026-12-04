@@ -193,14 +193,19 @@ try {
   if (!/0\s*\/\s*3/.test(report.steps.objectiveStart)) throw new Error('顶部任务条没有显示 0 / 3');
   report.steps.tileScan = await evaluate(cdp, `(() => {
     const map = window.__pt.state.map, cam = window.__pt.camera;
-    let cell = null;
-    map.forEach((row, r) => row.forEach((t, c) => { if (!cell && t.type === 'coolant') cell = { r, c }; }));
-    if (!cell) return null;
     const canvas = document.getElementById('game');
     const rect = canvas.getBoundingClientRect();
+    let cell = null;
+    map.forEach((row, r) => row.forEach((tile, c) => {
+      if (cell || tile.type !== 'coolant') return;
+      const x = (c * 48 + 24 - cam.x) * cam.zoom;
+      const y = (r * 48 + 24 - cam.y) * cam.zoom;
+      if (x >= 0 && x <= rect.width && y >= 0 && y <= rect.height) cell = { x, y };
+    }));
+    if (!cell) return null;
     canvas.dispatchEvent(new PointerEvent('pointermove', {
-      clientX: rect.left + (cell.c * 48 + 24 - cam.x) * cam.zoom,
-      clientY: rect.top + (cell.r * 48 + 24 - cam.y) * cam.zoom,
+      clientX: rect.left + cell.x,
+      clientY: rect.top + cell.y,
       bubbles: true
     }));
     return document.getElementById('tile-scan').textContent;
