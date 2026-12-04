@@ -217,3 +217,14 @@ npm run start:debug
 - 新增 3 个 RoundStart 的敌方 Ghost 生命周期；重新进入视野刷新最后目击状态。
 - Canvas 增加未知/探索遮罩与 Ghost 标记。
 - 新增 Runtime 与 Canvas 测试；CI 结果以最新 GitHub Actions Run 为准。
+
+
+## 2.11 Legacy Skill / Objective / Intel 纵向集成
+
+- 玩家八项旧技能已接入 Application 预览与 Release 命令，按 Runtime 资源预留、Timeline Movement/Impact、EffectBatch、TerrainBoard 替换和击退规则结算。
+- Blink 在 Movement 阶段提交位移，先于同 BTU Impact；玩家技能锁定覆盖格，目标移动离开后打空。
+- Runtime 新增 RoundStart：等待前一回合事件闭包后推进 PulseDriver、重锁 K，并结算地表 charge/heat 回复。
+- Intel 现在区分 visible/explored/remembered terrain 与 last-known enemy contacts；ghostTurns 按 RoundStart 递减，玩家 Read Model 不暴露隐藏单位/AI 内部状态。
+- Legacy Scenario 保留场景 ID、seed、provenance 和 clear-hostiles 目标；Runtime 根据 Ship Lifecycle 推导目标进度，Prototype 显示目标状态。
+- Terminal Barrier 在终局后清理普通未来事件，但继续排空已接受 projectile/Telegraph/Player Skill Impact；确保发射者被摧毁不撤销已发射弹体。
+- CI Run `47348853890`：Unit and content tests、Chrome browser smoke 均成功。
