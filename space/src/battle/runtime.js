@@ -15,6 +15,7 @@ import { legacyMovementAllowance, planLegacyEnemyMovement } from './enemy-planni
  */
 import {
   BattlePulseDriver,
+  BattlePulseError,
   createPulseConfig,
 } from './pulse.js';
 import {
