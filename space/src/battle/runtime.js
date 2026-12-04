@@ -136,6 +136,7 @@ export class BattleRuntime {
     port = null,
     grid = null,
     terrainBoard = null,
+    objectives = [],
   } = {}) {
     const built = buildShips(ships, assembly);
     this.sim = new BattleSim({
@@ -146,6 +147,7 @@ export class BattleRuntime {
     this.skills = new Map(skills.map((skill) => [skill.id, createSkill(skill)]));
     this.port = port;
     this.terrainBoard = terrainBoard;
+    this.objectives = Object.freeze(structuredClone(objectives));
     this.grid = grid ?? createGrid({
       id: `${battleId}:grid`,
       width: terrainBoard?.width ?? 8,
