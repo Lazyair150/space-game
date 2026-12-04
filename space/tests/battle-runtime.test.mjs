@@ -5,6 +5,7 @@ import { createTerrainBoard } from '../src/battle/terrain-domain.js';
 import { createShipBlueprint, createComponentDefinition, assembleShip } from '../src/battle/ship-assembly.js';
 import { MAX_RESOURCE } from '../src/config.js';
 import { createV3Adapter, createV3WorldPulsePort } from '../src/battle/v3-adapter.js';
+import { createEffect, resolveEffectBatch } from '../src/battle/combat.js';
 
 const skill = { id: 'overload', name: '过载', damage: 10, shieldDamage: 2, range: 5 };
 
@@ -878,6 +879,25 @@ test('team Read Model exposes in-flight projectiles without leaking hidden launc
   assert.equal(JSON.stringify(viewA.projectiles).includes('visibleToTeams'), false);
   assert.equal(JSON.stringify(viewB.projectiles).includes('visibleToTeams'), false);
   assert.equal(JSON.stringify(viewB.projectiles).includes('A-1'), false);
+  runtime.pulse.close();
+});
+
+test('GuardShip action activates the damage reduction used by Impact resolution', () => {
+  const runtime = makeRuntime();
+  runtime.guardShip({ shipId: 'A-1' });
+  assert.equal(runtime.sim.getShip('A-1').tacticalState.guarding, true);
+  const result = resolveEffectBatch({
+    ships: runtime.sim.ships,
+    effects: [createEffect({
+      id: 'guarded-impact',
+      sourceId: 'B-1',
+      targetId: 'A-1',
+      damage: 10,
+      shieldDamage: 0,
+    })],
+  });
+  assert.equal(runtime.sim.getShip('A-1').hull, 23);
+  assert.equal(result.applied[0].guardUsed, true);
   runtime.pulse.close();
 });
 
