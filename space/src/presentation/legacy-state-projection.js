@@ -150,6 +150,7 @@ export function projectLegacyPresentationState({
     selectedSkill: ui.selectedSkill ?? null,
     aim: ui.aim ?? null,
     coveredTiles: ui.coveredTiles instanceof Map ? new Map(ui.coveredTiles) : new Map(),
+    applicationSkillPreview: ui.applicationSkillPreview ?? null,
     reachable: Array.isArray(ui.reachable) ? [...ui.reachable] : [],
     intents,
     visible: copyGrid(battle.intel?.visibleCells),
