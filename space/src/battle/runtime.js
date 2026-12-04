@@ -252,6 +252,7 @@ export class BattleRuntime {
   get result() { return this.sim.result; }
   get btu() { return this.timeline.currentBTU; }
   getMissionOutcomePolicy() { return this.missionOutcomePolicy; }
+  getMissionId() { return this.scenarioMetadata?.missionId ?? this.scenarioMetadata?.scenarioId ?? this.sim.battleId; }
   getMissionRewardDefinitions() { return this.missionRewards; }
 
   _readyKey(shipId, skillId) { return `${shipId}:${skillId}`; }
