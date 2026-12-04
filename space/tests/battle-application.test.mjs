@@ -93,3 +93,21 @@ test('invalid commands and commands after close are rejected', () => {
   assert.throws(() => app.subscribe(() => {}), /closed/);
   assert.equal(app.close(), false);
 });
+
+
+test('commands with stale ExpectedRevision are rejected without changing the session', () => {
+  const app = new BattleApplication(options());
+  const first = app.dispatch({
+    type: 'MoveShip', commandId: 'rev-move-1', shipId: 'A-1',
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }], segmentBTU: 2, expectedRevision: 0,
+  });
+  assert.equal(first.status, 'accepted');
+  const stale = app.dispatch({
+    type: 'MoveShip', commandId: 'rev-move-2', shipId: 'B-1',
+    waypoints: [{ x: 2, y: 0 }, { x: 3, y: 0 }], segmentBTU: 2, expectedRevision: 0,
+  });
+  assert.equal(stale.status, 'rejected');
+  assert.equal(stale.code, 'STALE_REVISION');
+  assert.equal(app.read().revision, 1);
+  app.close();
+});
