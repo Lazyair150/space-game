@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createLegacyRuntimeOptions } from '../src/battle/legacy-runtime-adapter.js';
+import { createLegacyScenarioDto } from '../src/battle/legacy-scenario.js';
+import { BattleRuntime } from '../src/battle/runtime.js';
+
+function scenario() {
+  return createLegacyScenarioDto({
+    map: [[{ type: 'deck' }, { type: 'crate' }, { type: 'coolant' }]],
+    player: {
+      id: 'player', kind: 'player', r: 0, c: 0, hp: 120, maxHp: 150,
+      stab: 2, maxStab: 3, energy: { charge: 4, heat: 2 }, mov: 3, vision: 7,
+      alive: true, mode: 'ship', loadout: [{ id: 'arc' }],
+    },
+    enemies: [{
+      id: 'enemy-1', kind: 'drone', r: 0, c: 2, hp: 50, maxHp: 60,
+      stab: 1, maxStab: 2, energy: { charge: 1, heat: 3 }, mov: 2, vision: 5,
+      alive: true, skills: ['laser'],
+    }],
+  }, { scenarioId: 'legacy-fixture' });
+}
+
+test('legacy adapter creates Space entities and terrain without inventing weapons or V3 liquid mappings', () => {
+  const options = createLegacyRuntimeOptions(scenario(), {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
+  });
+  const runtime = new BattleRuntime(options);
+  const view = runtime.snapshot();
+  const player = view.ships.find((ship) => ship.id === 'player');
+  assert.equal(player.team, 'A');
+  assert.equal(player.hull, 120);
+  assert.equal(player.stability, 2);
+  assert.deepEqual(player.resources, { charge: 4, heat: 2 });
+  assert.equal(player.weapon, null);
+  assert.deepEqual(player.skillIds, ['arc']);
+  assert.equal(runtime.grid.isBlocked({ x: 1, y: 0 }), true);
+  assert.equal(runtime.grid.terrainAt({ x: 2, y: 0 }).resourceEffects.heat, -1);
+});
+
+test('legacy adapter requires explicit time policy and both living factions', () => {
+  assert.throws(() => createLegacyRuntimeOptions(scenario()), /explicit/);
+  const oneSide = createLegacyScenarioDto({
+    map: [[{ type: 'deck' }, { type: 'deck' }]],
+    player: { id: 'p', kind: 'player', r: 0, c: 0, hp: 10, maxHp: 10, alive: true },
+    enemies: [],
+  });
+  assert.throws(() => createLegacyRuntimeOptions(oneSide, {
+    roundLength: 20, pulseTimes: [5], kMax: 1,
+  }), /living player unit and one living enemy/);
+});
