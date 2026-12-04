@@ -20,8 +20,12 @@
 | [SPACE-BATTLE-SEMANTIC-MAPPING.md](./SPACE-BATTLE-SEMANTIC-MAPPING.md) | 战前船舶装配、能力 Profile 与 V3 形状/液性语义映射 | 骨架；未接入战斗环境与 UI |
 | [SPACE-BATTLE-VERTICAL-SLICE.md](./SPACE-BATTLE-VERTICAL-SLICE.md) | 可运行的战斗垂直切片：船舶/武器/弹体/技能/终局 | 可运行垂直切片；未完整 |
 | [SPACE-BATTLE-AUDIT-REMEDIATION.md](./SPACE-BATTLE-AUDIT-REMEDIATION.md) | 审计缺陷整改：因果阶段、同刻结算、技能射程、容量仲裁、门禁 | 第一批已修复；Runtime 部分集成 |
-| [SPACE-BATTLE-RUNTIME-CONTRACT.md](./SPACE-BATTLE-RUNTIME-CONTRACT.md) | 最小 Runtime：Timeline + Pulse + K + Combat 的接入边界 | 部分接入；Action/Resources/Movement/Assembly/Adapter 未接入 |
-| [SPACE-BATTLE-ACCEPTANCE-PLAN.md](./SPACE-BATTLE-ACCEPTANCE-PLAN.md) | L0–L6 测试分层、核心不变量、故障注入和验收门槛 | 未来自动化测试与交付验收依据 |
+| [SPACE-BATTLE-RUNTIME-CONTRACT.md](./SPACE-BATTLE-RUNTIME-CONTRACT.md) | Timeline、Pulse/K、Combat、Action、Resources、Assembly、Movement、V3 Adapter Port 的 Runtime 集成契约 | Runtime 总线已接通；不是完整产品 |
+| [SPACE-BATTLE-ACCEPTANCE-PLAN.md](./SPACE-BATTLE-ACCEPTANCE-PLAN.md) | L0–L6 测试分层、核心不变量、故障注入和验收门槛 | Runtime 与战斗系统测试计划 |
+| [SPACE-PRODUCT-INTEGRATION-ROADMAP.md](./SPACE-PRODUCT-INTEGRATION-ROADMAP.md) | 从当前代码到“启动后可玩到 V3 融合版”的完整产品交付路线 | 当前产品集成主路线，按 Phase 执行 |
+| [SPACE-LEGACY-FEATURE-MIGRATION-MAP.md](./SPACE-LEGACY-FEATURE-MIGRATION-MAP.md) | 原版地图、单位、技能、AI、任务、HUD、图鉴和流程迁移矩阵 | 产品连续性清单，逐项补证据与状态 |
+| [SPACE-APPLICATION-INTEGRATION-CONTRACT.md](./SPACE-APPLICATION-INTEGRATION-CONTRACT.md) | index.html、Application Facade、Battle Runtime、battle.html 的职责与命令/Read Model 契约 | 正式 UI 与 Runtime 集成约束 |
+| [SPACE-PLAYABLE-RELEASE-ACCEPTANCE.md](./SPACE-PLAYABLE-RELEASE-ACCEPTANCE.md) | 正式入口、原版功能、Runtime、V3、恢复和 GUI 发布阻断清单 | 交付验收清单；未验证不得打勾 |
 | [../SPACE.md](../SPACE.md) | 旧 JavaScript 原型的玩法说明、运行入口和代码结构 | 作为旧原型说明，不作为当前 V3 融合架构规范 |
 
 ## 阅读顺序
@@ -41,7 +45,11 @@
 13. 查看战前船舶装配与 V3 语义映射，读 [船舶装配与语义映射](./SPACE-BATTLE-SEMANTIC-MAPPING.md)。
 14. 查看可运行垂直切片与浏览器入口，读 [战斗垂直切片](./SPACE-BATTLE-VERTICAL-SLICE.md)。
 15. 查看本轮审计整改与未完成边界，读 [审计整改记录](./SPACE-BATTLE-AUDIT-REMEDIATION.md)。
-16. 查看最小 Runtime 已接与未接边界，读 [Runtime 契约](./SPACE-BATTLE-RUNTIME-CONTRACT.md)。
+16. 查看 Runtime 已接与未接边界，读 [Runtime 契约](./SPACE-BATTLE-RUNTIME-CONTRACT.md)。
+17. 以 [产品集成路线图](./SPACE-PRODUCT-INTEGRATION-ROADMAP.md) 作为从当前状态走到正式可玩版本的主执行顺序。
+18. 以 [原版功能迁移矩阵](./SPACE-LEGACY-FEATURE-MIGRATION-MAP.md) 防止旧玩法、内容和 UI 信息丢失。
+19. 以 [Application 集成契约](./SPACE-APPLICATION-INTEGRATION-CONTRACT.md) 约束正式 UI 与 Runtime 的关系。
+20. 以 [正式可玩版本验收清单](./SPACE-PLAYABLE-RELEASE-ACCEPTANCE.md) 判断能否交付。
 
 ## 文档治理规则
 
@@ -74,3 +82,12 @@
 ## 本地启动
 
 双击 `space\run.bat`，会启动本地服务器并打开 `battle.html`。
+
+
+## 产品级融合交付文档（2026-12-04）
+
+- 新增产品集成路线图，明确从现有 Runtime 总线到正式可玩 V3 融合产品的 Phase 0–9 工作。
+- 新增原版功能迁移矩阵，防止地图、单位、技能、AI、任务、图鉴、HUD 和玩家流程在重构中丢失。
+- 新增 Application 集成契约，规定 index.html 为正式入口、battle.html 为调试入口，UI 通过命令和只读 Read Model 与 Runtime 协作。
+- 新增正式可玩版本验收清单，要求真实 V3 闭环、恢复能力、原版功能连续性和 GUI 端到端证据。
+- 这些文件是完整实施指导与发布门槛，不代表代码已完成；当前最大的产品缺口仍是把 Runtime 接回原版正式入口。
