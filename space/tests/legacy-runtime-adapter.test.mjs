@@ -93,6 +93,8 @@ test('Application launches an explicitly authored weapon and commits its project
   app.dispatch({ type: 'CommitRound', commandId: 'authored-weapon-commit' });
   app.dispatch({ type: 'AdvanceBattle', commandId: 'authored-weapon-launch-step' });
   assert.equal(app.read().battle.ships.find((ship) => ship.id === 'enemy-1').hull, 50);
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'authored-weapon-flight-step' });
+  assert.equal(app.read().battle.ships.find((ship) => ship.id === 'enemy-1').hull, 50);
   app.dispatch({ type: 'AdvanceBattle', commandId: 'authored-weapon-impact-step' });
   assert.equal(app.read().battle.ships.find((ship) => ship.id === 'enemy-1').hull, 38);
   const combatLog = app.readForTeam('A').combatLog;
