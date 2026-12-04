@@ -86,7 +86,7 @@ test('Application plans legacy enemy patrol movement and Runtime commits its pos
     segmentBTU: 1,
   });
   assert.equal(planned.status, 'accepted');
-  assert.equal(app.readForTeam('A').battle.movement.some((plan) => plan.actorId === 'enemy-1'), true);
+  assert.equal(app.read().battle.movement.some((plan) => plan.actorId === 'enemy-1'), true);
   const duplicatePlan = app.dispatch({
     type: 'PlanEnemyMoves', commandId: 'enemy-plan-2', playerId: 'player', segmentBTU: 1,
   });
