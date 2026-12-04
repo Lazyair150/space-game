@@ -306,6 +306,7 @@ function combatLogText(event) {
     case 'enemy.moved.spotted': return `发现敌方 ${event.enemyId} 移动至 (${event.to?.x ?? '?'}, ${event.to?.y ?? '?'})`;
     case 'enemy.moved.lost': return `敌方 ${event.enemyId} 从视野中消失，最后位置 (${event.lastVisiblePosition?.x ?? '?'}, ${event.lastVisiblePosition?.y ?? '?'})`;
     case 'enemy.entered.vision': return `发现敌方 ${event.enemyId} 出现在 (${event.position?.x ?? '?'}, ${event.position?.y ?? '?'})`;
+    case 'enemy.weapon.launched': return `发现敌方 ${event.enemyId} 从 (${event.position?.x ?? '?'}, ${event.position?.y ?? '?'}) 发射武器`;
     case 'enemy.telegraph.spotted': return `发现敌方 ${event.enemyId} 正在准备攻击（${skillName}）`;
     case 'skill.released': return `释放技能：${skillName}`;
     case 'skill.cancelled': return `技能未能释放：${skillName}`;
