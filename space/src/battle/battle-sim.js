@@ -171,6 +171,8 @@ export class BattleSim {
   _impactBatch(events) {
     const effects = [];
     const skills = [];
+    const telegraphs = [];
+    const misses = [];
     for (const event of events) {
       if (event.type === 'projectile.impact') {
         const projectile = this.projectiles.get(event.payload.projectileId);
@@ -187,6 +189,26 @@ export class BattleSim {
             tags: ['projectile'],
           }),
         );
+      } else if (event.type === 'enemy.telegraph.impact') {
+        const plan = event.payload.plan;
+        const target = this.ships.find((ship) => ship.id === plan.targetId);
+        const covered = plan.coveredTiles.some((tile) => tile.x === target?.position.x && tile.y === target?.position.y);
+        if (!target || target.status !== 'operational' || !covered) {
+          misses.push({ enemyId: plan.enemyId, targetId: plan.targetId, skillId: plan.skillId });
+          continue;
+        }
+        const effect = createEffect({
+          id: this._nextId('telegraph-effect'),
+          sourceId: plan.enemyId,
+          targetId: plan.targetId,
+          damage: plan.damage,
+          shieldDamage: 0,
+          stabilityLoss: plan.stabilityLoss,
+          btu: this.timeline.currentBTU,
+          tags: ['enemy-telegraph', plan.skillId],
+        });
+        effects.push(effect);
+        telegraphs.push({ plan, effectId: effect.id });
       } else if (event.type === 'skill.release') {
         const ship = this.getShip(event.payload.shipId);
         const target = this.getShip(event.payload.targetId);
@@ -211,10 +233,19 @@ export class BattleSim {
         skills.push({ event, effectId: effect.id });
       }
     }
+    for (const miss of misses) this._log('enemy.telegraph.missed', miss);
     if (effects.length === 0) return;
     const resolution = resolveEffectBatch({ ships: this.ships, effects });
     for (const entry of resolution.applied) {
       this._log('damage.applied', entry);
+    }
+    for (const attack of telegraphs) {
+      this._log('enemy.telegraph.hit', {
+        enemyId: attack.plan.enemyId,
+        targetId: attack.plan.targetId,
+        skillId: attack.plan.skillId,
+        effectId: attack.effectId,
+      });
     }
     for (const skill of skills) {
       this._log('skill.released', {
