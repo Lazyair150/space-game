@@ -165,6 +165,7 @@ export class BattleRuntime {
     terrainBoard = null,
     objectives = [],
     missionOutcomePolicy = null,
+    missionRewards = [],
     scenarioMetadata = null,
     interceptionProviders = [],
   } = {}) {
@@ -187,6 +188,7 @@ export class BattleRuntime {
     this.terrainBoard = terrainBoard;
     this.objectives = deepFreeze(structuredClone(objectives));
     this.missionOutcomePolicy = missionOutcomePolicy == null ? null : deepFreeze(structuredClone(missionOutcomePolicy));
+    this.missionRewards = deepFreeze(structuredClone(missionRewards));
     this.scenarioMetadata = scenarioMetadata ? deepFreeze(structuredClone(scenarioMetadata)) : null;
     this.roundPhase = 'Planning';
     this.stats = {
@@ -250,6 +252,7 @@ export class BattleRuntime {
   get result() { return this.sim.result; }
   get btu() { return this.timeline.currentBTU; }
   getMissionOutcomePolicy() { return this.missionOutcomePolicy; }
+  getMissionRewardDefinitions() { return this.missionRewards; }
 
   _readyKey(shipId, skillId) { return `${shipId}:${skillId}`; }
 
