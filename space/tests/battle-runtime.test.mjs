@@ -509,3 +509,46 @@ test('mecha melee is a pending Impact action and revalidates adjacency at resolu
   assert.equal(runtime.trace.some((entry) => entry.kind === 'legacy.player-melee.hit'), true);
   runtime.pulse.close();
 });
+
+
+test('movement admission enforces legacy stability-adjusted allowance', () => {
+  const runtime = new BattleRuntime({
+    battleId: 'movement-stability-limit',
+    ships: [
+      { id: 'player', team: 'A', legacyKind: 'player', movement: 4, stability: 2,
+        hull: 30, shield: 0, position: { x: 0, y: 0 } },
+      { id: 'enemy', team: 'B', movement: 2, stability: 3,
+        hull: 30, shield: 0, position: { x: 7, y: 4 } },
+    ],
+    pulseTimes: [10], kMax: 0,
+  });
+  const allowed = runtime.scheduleMove({
+    shipId: 'player',
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }],
+    segmentBTU: 1,
+  });
+  assert.equal(allowed.totalSegments, 3);
+  runtime.cancelMove({ shipId: 'player' });
+  assert.throws(() => runtime.scheduleMove({
+    shipId: 'player',
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }, { x: 4, y: 0 }],
+    segmentBTU: 1,
+  }), { code: 'MOVEMENT_LIMIT_EXCEEDED' });
+  runtime.pulse.close();
+
+  const disabled = new BattleRuntime({
+    battleId: 'movement-stability-disabled',
+    ships: [
+      { id: 'player', team: 'A', legacyKind: 'player', movement: 4, stability: 1,
+        hull: 30, shield: 0, position: { x: 0, y: 0 } },
+      { id: 'enemy', team: 'B', hull: 30, shield: 0, position: { x: 7, y: 4 } },
+    ],
+    pulseTimes: [10], kMax: 0,
+  });
+  assert.throws(() => disabled.scheduleMove({
+    shipId: 'player',
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }],
+    segmentBTU: 1,
+  }), { code: 'MOVEMENT_LIMIT_EXCEEDED' });
+  disabled.pulse.close();
+});
