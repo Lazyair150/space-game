@@ -470,3 +470,10 @@ npm run start:debug
 - Regression tests exercise both the Port and Runtime boundaries with concurrent calls and assert one transport submission / one Inbox commit.
 - This does not change the Unknown policy: no new Tick is admitted for that World until the original request is reconciled and its result is committed.
 
+## 2026-12-04 — Immutable RequestId payload binding
+
+- V3Adapter now treats RequestId as an immutable idempotency key: a replay must preserve both request kind and canonical payload.
+- Canonical comparison sorts object keys while preserving array order, so equivalent JSON objects are accepted even if their key insertion order differs.
+- Reusing a Tick RequestId for another World or different BTU/payload is rejected with `DUPLICATE_REQUEST`; transport is not called again.
+- Regression coverage confirms key-order equivalence and rejects cross-World payload substitution.
+
