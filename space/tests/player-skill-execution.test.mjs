@@ -71,3 +71,28 @@ test('ReleasePlayerSkill rejects unavailable skills without scheduling or spendi
   assert.equal(app.read().battle.pendingEvents, 3);
   app.close();
 });
+
+
+test('pending player skills reserve one BTU slot and their resource cost before Impact', () => {
+  const app = createLegacyBattleApplication(createScenario({ charge: 2 }), {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 1,
+  });
+  const command = (commandId, btu) => ({
+    type: 'ReleasePlayerSkill', commandId, playerId: 'player',
+    skillId: 'arc', targetCell: { x: 3, y: 0 }, btu,
+  });
+  assert.equal(app.dispatch(command('reserve-arc-1', 1)).status, 'accepted');
+  const sameSlot = app.dispatch(command('reserve-arc-same-slot', 1));
+  assert.equal(sameSlot.status, 'rejected');
+  assert.equal(sameSlot.code, 'SKILL_SLOT_RESERVED');
+  assert.equal(app.dispatch(command('reserve-arc-2', 2)).status, 'accepted');
+  const overbooked = app.dispatch(command('reserve-arc-3', 3));
+  assert.equal(overbooked.status, 'rejected');
+  assert.equal(overbooked.code, 'SKILL_RESOURCE_RESERVED');
+
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-reserved-arc-1' });
+  assert.equal(app.read().battle.ships.find((ship) => ship.id === 'player').resources.charge, 1);
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-reserved-arc-2' });
+  assert.equal(app.read().battle.ships.find((ship) => ship.id === 'player').resources.charge, 0);
+  app.close();
+});
