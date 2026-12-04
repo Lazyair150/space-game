@@ -7,7 +7,7 @@ import { MAX_RESOURCE } from '../src/config.js';
 
 const skill = { id: 'overload', name: '过载', damage: 10, shieldDamage: 2, range: 5 };
 
-function makeRuntime({ withReady = true } = {}) {
+function makeRuntime({ withV3Port = false } = {}) {
   const port = withReady ? {
     isEligible: (shipId) => shipId === 'A-1',
     submit: (request) => ({
@@ -29,32 +29,30 @@ function makeRuntime({ withReady = true } = {}) {
   });
 }
 
-test('pulse accepted consumes K and schedules a skill on the same timeline', () => {
-  const runtime = makeRuntime();
+test('accepted V3 Tick commits its Inbox result without auto-releasing a tactical skill', () => {
+  const runtime = makeRuntime({ withV3Port: true });
   const batch = runtime.step();
   assert.equal(batch.phase, 'Pulse');
   assert.equal(runtime.pulse.kRemaining('A-1'), 0);
   assert.equal(runtime.pulse.pendingRequestIds.length, 0);
-  assert.equal(runtime.sim.readySkills.size, 0);
-  assert.equal(runtime.actions.size, 1);
-  assert.equal(runtime.resources.available('energy:A-1'), 2);
-  runtime.step();
-  const damage = runtime.trace.filter((entry) => entry.kind === 'damage.applied');
-  assert.equal(damage.length, 1);
-  assert.equal(damage[0].targetId, 'B-1');
-  assert.equal(runtime.actions.snapshot()[0].state, 'Completed');
-  assert.equal(runtime._activeActions.size, 0);
+  assert.equal(runtime.actions.size, 0);
+  assert.equal(runtime.sim.projectiles.length, 0);
+  assert.equal(runtime.snapshot().v3.inbox.length, 1);
+  assert.equal(runtime.snapshot().v3.inbox[0].readyOrderCount, 1);
+  assert.equal(runtime.trace.some((entry) => entry.kind === 'v3.tick.inbox-committed'), true);
+  runtime.pulse.close();
 });
 
 test('rejected pulse does not consume K and does not schedule a skill', () => {
-  const runtime = makeRuntime({ withReady: false });
+  const runtime = makeRuntime({ withV3Port: false });
   runtime.step();
   assert.equal(runtime.pulse.kRemaining('A-1'), 1);
   assert.equal(runtime.sim.timeline.pendingCount, 2);
 });
 
 test('runtime exposes one clock for pulse and combat', () => {
-  const runtime = makeRuntime();
+  const runtime = makeRuntime({ withV3Port: true });
+  runtime.scheduleWeapon({ attackerId: 'A-1', targetId: 'B-1', btu: 2 });
   runtime.step();
   assert.equal(runtime.timeline.currentBTU, 1);
   runtime.step();
@@ -105,15 +103,16 @@ test('assembled ships derive hull, shield, energy and weapon from capabilities',
 });
 
 test('a connected port participates in the pulse decision before K is consumed', () => {
-  const runtime = makeRuntime({ withReady: true });
+  const runtime = makeRuntime({ withV3Port: false });
   runtime.step();
   assert.equal(runtime.pulse.kRemaining('A-1'), 0);
-  assert.equal(runtime.actions.size, 1);
+  assert.equal(runtime.actions.size, 0);
   assert.equal(runtime.snapshot().portConnected, true);
+  assert.equal(runtime.snapshot().v3.inbox[0].readyOrderCount, 1);
 });
 
 test('movement commits at its scheduled BTU and updates the ship position', () => {
-  const runtime = makeRuntime({ withReady: false });
+  const runtime = makeRuntime({ withV3Port: false });
   const plan = runtime.scheduleMove({
     shipId: 'A-1',
     destination: { x: 1, y: 0 },
@@ -206,7 +205,7 @@ test('V3 adapter decisions are pre-resolved and consumed by the sync port', asyn
 
 
 test('a multi-segment route commits one segment per segment BTU', () => {
-  const runtime = makeRuntime({ withReady: false });
+  const runtime = makeRuntime({ withV3Port: false });
   const plan = runtime.scheduleMove({
     shipId: 'A-1',
     waypoints: [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 0, y: 2 }],
@@ -270,7 +269,7 @@ test('runtime uses TerrainBoard for movement and rejects ships spawned in blocke
 
 
 test('runtime rejects movement routes with stale origins and duplicate active plans', () => {
-  const runtime = makeRuntime({ withReady: false });
+  const runtime = makeRuntime({ withV3Port: false });
   assert.throws(() => runtime.scheduleMove({
     shipId: 'A-1',
     waypoints: [{ x: 1, y: 0 }, { x: 2, y: 0 }],
@@ -290,7 +289,7 @@ test('runtime rejects movement routes with stale origins and duplicate active pl
 
 
 test('runtime cancels all uncommitted movement segments without changing position', () => {
-  const runtime = makeRuntime({ withReady: false });
+  const runtime = makeRuntime({ withV3Port: false });
   const before = runtime.timeline.pendingCount;
   runtime.scheduleMove({
     shipId: 'A-1',
