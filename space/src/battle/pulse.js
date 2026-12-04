@@ -223,6 +223,11 @@ export class BattlePulseDriver {
     return this._closed;
   }
 
+  getRequest(requestId) {
+    const request = this._requests.get(requestId);
+    return request ? freezeValue(cloneValue(request)) : undefined;
+  }
+
   get pendingRequestIds() {
     return Object.freeze([...this._pendingRequests]);
   }
