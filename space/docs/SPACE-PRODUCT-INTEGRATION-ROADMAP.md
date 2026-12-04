@@ -438,3 +438,10 @@ Phase 7 的 V3 契约可行性必须在 Phase 1 期间做早期 Spike，避免 U
 4. Add explicit presentation lifecycle commands/policies for pause, return-to-hangar, restart, and disposal; no wall-clock timer may advance BTU.
 5. Migrate remaining terrain/vision/task/codex presentation and verify each Feature ID against the migration matrix.
 6. Continue the V3 public-contract feasibility work separately; no fake Ready, local substitute ledger, or edits under `v3/`.
+
+
+### Presentation refinements after the cutover
+
+- Restored structured skill cards, saved 4-of-8 loadout selection, Codex content, terrain legend, tile scan, mission progress, and Intel ghost cards in the formal Application-driven HUD.
+- The player Presentation deliberately does not call the unscoped `BattleApplication.read()`: Runtime trace includes hidden enemy planning facts. Until a team-scoped CombatLog Read Model exists, the combat-log panel shows a migration notice instead of leaking those facts.
+- These refinements are implemented but remain unverified by browser GUI acceptance in this work session.
