@@ -354,9 +354,10 @@ function combatLogText(event) {
     case 'round.started': return `第 ${(event.roundIndex ?? 0) + 1} 回合开始`;
     case 'damage.received': {
       const sources = (event.visibleSources ?? []).map((source) => `(${source.position?.x ?? '?'}, ${source.position?.y ?? '?'})`).join('、');
+      const guardNote = event.guarded ? '（戒备减伤）' : '';
       return sources
-        ? `己方受到 ${event.damage ?? 0} 点伤害（可见攻击源位置：${sources}）`
-        : `己方受到 ${event.damage ?? 0} 点伤害（来源未确认）`;
+        ? `己方受到 ${event.damage ?? 0} 点伤害${guardNote}（可见攻击源位置：${sources}）`
+        : `己方受到 ${event.damage ?? 0} 点伤害${guardNote}（来源未确认）`;
     }
     case 'damage.dealt': return `造成 ${event.damage ?? 0} 点伤害`;
     case 'ship.transformed': return `形态切换为${event.mode === 'mecha' ? '机甲' : '母舰'}`;
