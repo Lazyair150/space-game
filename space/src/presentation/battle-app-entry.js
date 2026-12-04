@@ -89,6 +89,17 @@ function dispatch(command) {
   return result;
 }
 
+function advancePendingMelee() {
+  let steps = 0;
+  while (app.hasPendingMelee() && steps < 200) {
+    const advanced = dispatch({ type: 'AdvanceBattle' });
+    if (advanced.status !== 'accepted') break;
+    steps += 1;
+  }
+  if (app.hasPendingMelee()) throw new Error('近战结算超过事件上限。');
+  return steps;
+}
+
 canvas.addEventListener('click', (event) => {
   if (!app) return;
   const rect = canvas.getBoundingClientRect();
