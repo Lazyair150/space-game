@@ -402,3 +402,15 @@ Telegraph 资源结算边界：锁定与排程阶段不扣技能资源；进入 
 
 
 Blink 因果阶段修正：Blink 位移不再在 Impact 后直接改写位置，而是与普通移动一起作为同 BTU Movement 事件，使用共同位置快照仲裁；同 BTU 的技能伤害随后在 Impact 阶段结算。测试明确验证位移先发生、随后技能 Impact。
+
+
+## 12. WEGO 首个可执行切片：计划与统一结算
+
+- 正式的 BattleApplication 原型入口不再在玩家提交移动/技能后立即推进 Timeline。
+- 玩家移动计划、玩家技能计划先进入同一个 BattleRuntime；敌方移动计划与 Telegraph 锁定随后进入同一 Session。
+- Telegraph 在双方位置计划结算前锁定目标位置/覆盖格；Resolve 阶段先处理同 BTU Movement，再处理 Launch/Impact，因此移动离开锁定区域会产生 Miss，而不会追踪目标当前位置。
+- “统一结算本轮行动”只在存在待处理移动、玩家技能或 Telegraph 时推进事件；同一 BTU、同一因果阶段仍由 Timeline 批次规则处理。
+- 浏览器 Smoke 已改为验证：技能预览→技能计划→敌方计划/Telegraph 锁定→统一结算。此流程不再通过 UI 先结算玩家、再结算敌人。
+- 该切片证明一个回合内的计划与结算入口，不等于完整 WEGO 规则：当前没有正式 RoundPlan/PlanLock 状态机、双方计划撤销/修改窗口、完整行动时间/占用仲裁或回合 UI。
+- Terminal Resolution Barrier：Impact 检测终局后，允许同 BTU 剩余因果阶段闭包；遇到更晚 BTU 事件前完成终局并关闭 Timeline，不能继续触发下一回合 RoundStart 或地形回复。
+- 初始 Scenario 资源是权威起始状态；不在 Runtime 构造时预先回复地形资源。第一次地形回复发生在第一回合结束后的 RoundStart 边界，避免首回合开局重复回复。
