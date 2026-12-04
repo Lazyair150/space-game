@@ -212,3 +212,46 @@ test('Core skill knockback commits only legal destination cells', () => {
   assert.equal(view.events.some((event) => event.kind === 'ship.knockback'), true);
   app.close();
 });
+
+
+test('player skill is cancelled when its planned movement origin does not commit', () => {
+  const scenario = createLegacyScenarioDto({
+    map: [Array.from({ length: 5 }, () => ({ type: 'deck' }))],
+    player: {
+      id: 'player', kind: 'player', r: 0, c: 0, hp: 100, maxHp: 100,
+      stab: 3, maxStab: 3, energy: { charge: 2, heat: 0 }, mov: 4, vision: 5,
+      alive: true, mode: 'ship', loadout: [{ id: 'arc' }],
+    },
+    enemies: [
+      { id: 'blocker', kind: 'drone', r: 0, c: 1, hp: 50, maxHp: 50,
+        stab: 3, maxStab: 3, energy: { charge: 1, heat: 0 }, mov: 2, vision: 5,
+        alive: true, skills: ['laser'] },
+      { id: 'target', kind: 'drone', r: 0, c: 3, hp: 50, maxHp: 50,
+        stab: 3, maxStab: 3, energy: { charge: 1, heat: 0 }, mov: 2, vision: 5,
+        alive: true, skills: ['laser'] },
+    ],
+  });
+  const app = createLegacyBattleApplication(scenario, {
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 0,
+  });
+  assert.equal(app.dispatch({
+    type: 'MoveShip', commandId: 'blocked-player-move', shipId: 'player',
+    waypoints: [{ x: 0, y: 0 }, { x: 1, y: 0 }], segmentBTU: 1,
+  }).status, 'accepted');
+  const skill = app.dispatch({
+    type: 'ReleasePlayerSkill', commandId: 'skill-after-blocked-move',
+    playerId: 'player', skillId: 'arc', targetCell: { x: 3, y: 0 },
+  });
+  assert.equal(skill.status, 'accepted');
+  app.dispatch({ type: 'CommitRound', commandId: 'commit-blocked-origin' });
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-blocked-movement' });
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'resolve-displaced-skill' });
+  const view = app.read();
+  assert.deepEqual(view.battle.ships.find((ship) => ship.id === 'player').position, { x: 0, y: 0 });
+  assert.equal(view.battle.ships.find((ship) => ship.id === 'blocker').hull, 50);
+  assert.equal(view.battle.ships.find((ship) => ship.id === 'target').hull, 50);
+  assert.equal(view.battle.ships.find((ship) => ship.id === 'player').resources.charge, 2);
+  assert.equal(view.events.some((event) => event.kind === 'legacy.player-skill.cancelled'
+    && event.reason === 'source-displaced'), true);
+  app.close();
+});
