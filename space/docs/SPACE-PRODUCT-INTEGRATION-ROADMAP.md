@@ -723,4 +723,4 @@ Mission Objective projection has an initial low-coupling vertical slice implemen
 - Runtime, Legacy Scenario DTO/adapter, and BattleApplication transport and project authored reward definitions without exposing raw definitions in the team Battle snapshot.
 - Formal victory UI labels projected claims as “奖励待结算”; it does not claim to have granted inventory.
 - No inventory, profile, persistence, or V3 side effect is implemented. This slice defines a safe settlement boundary only.
-- Added pure reducer, DTO, adapter, Application, and Presentation tests. Tests are authored; latest CI verification is pending.
+- Pure reward reducer, DTO, Application, and Presentation tests passed Space CI Run #47379700020 on commit `2f7be59b`. A later adapter-propagation regression initially exposed a fixture missing the authored mission identity; the fixture was corrected in commit `08922ca6`, whose CI Run #47379822030 was still in progress at the latest check.
