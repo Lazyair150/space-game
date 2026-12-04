@@ -127,3 +127,10 @@ test('formal mission HUD reads objective progress from the Application projectio
   assert.match(entry, /objective\.progress/);
   assert.doesNotMatch(entry, /const objective = battle\.objectives/);
 });
+
+
+test('formal mission HUD displays the active sequence stage without changing flat objectives', () => {
+  assert.match(entry, /objective\.activeStage\?\.title/);
+  assert.match(entry, /objective\.progress/);
+  assert.match(entry, /objective\.requiredCount/);
+});
