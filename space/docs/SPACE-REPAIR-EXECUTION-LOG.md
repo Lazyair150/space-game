@@ -520,3 +520,10 @@ npm run start:debug
 - Added Runtime regressions for duplicate weapon scheduling and firing only after a movement segment brings the target into range.
 - Test source was added; tests were not run here. No CI run was started or awaited. The implementation remains on `feature/space-battle-integration`.
 - Remaining weapon work: migrate weapon definitions into the formal Legacy adapter; model projectile trajectory/guidance and target-loss policy; define ammo and recovery semantics from explicit content contracts; add active defense/interception as a separate reaction system.
+
+
+## 2026-12-04 — Weapon migration boundary clarification
+
+- The versioned Legacy Scenario DTO validates and preserves explicitly authored weapon data; the Legacy Runtime adapter maps that data into Space Ship Domain without synthesizing a starter weapon.
+- The default product scenario still needs an authored primary-weapon content decision, and the formal product UI still needs target selection, range preview, and fire control.
+- The current Runtime action-admission change builds on the existing authored-weapon vertical slice; it does not replace or regress that DTO mapping.
