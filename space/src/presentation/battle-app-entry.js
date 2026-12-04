@@ -285,7 +285,13 @@ resolveButton.addEventListener('click', () => {
       steps += 1;
     }
     if (steps >= 200) throw new Error('本轮结算超过事件上限。');
-    status('本轮双方移动、技能与 Telegraph 已按 BTU 因果阶段统一结算。');
+    if (app.hasPendingRoundResolution()) {
+      status('结算已暂停：V3 Tick/Inbox 屏障或待处理事件尚未完成；逻辑时间未跨过未确认结果。');
+    } else if (app.readForTeam('A').battle.result?.over) {
+      status('战斗已结束；终局屏障已阻止后续回合推进。');
+    } else {
+      status('本轮双方移动、技能、近战与 Telegraph 已按 BTU 因果阶段统一结算。');
+    }
   }
   render();
 });
