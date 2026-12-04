@@ -86,8 +86,9 @@ export function updateHoverHint() {
     setHint(`${enemy.name}：本回合没有攻击意图。`);
     return;
   }
-  const dmg = estimateDamage(enemy, it.skill, p);
-  setHint(`${enemy.name} · 下回合「${it.skill.name}」预计 ${dmg} 伤害 · 红色地砖 = 锁定范围`);
+  const dmg = Number.isFinite(it.damage) ? it.damage : estimateDamage(enemy, it.skill, p);
+  const damageText = Number.isFinite(dmg) ? `预计 ${dmg} 伤害` : '已锁定攻击范围';
+  setHint(`${enemy.name} · 下回合「${it.skill.name}」${damageText} · 红色地砖 = 锁定范围`);
 }
 
 export function setHintText(text) { setHint(text); }
