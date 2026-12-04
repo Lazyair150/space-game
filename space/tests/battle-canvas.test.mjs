@@ -43,3 +43,18 @@ test('canvas presentation renders terrain, ships, Telegraph cells and preview pa
 test('canvas presentation rejects missing read model', () => {
   assert.throws(() => renderBattleCanvas({}, null), /Read Model/);
 });
+
+
+test('Canvas renders skill coverage overlays from the read model projection', () => {
+  const ctx = createContext();
+  renderBattleCanvas(ctx, {
+    battle: {
+      board: { width: 2, height: 1, cells: [[
+        { kind: 'deck', blocksLineOfSight: false },
+        { kind: 'deck', blocksLineOfSight: false },
+      ]] },
+      ships: [],
+    },
+  }, { tileSize: 10, previewSkillTiles: [{ x: 1, y: 0 }] });
+  assert.equal(ctx.calls.filter((call) => call[0] === 'strokeRect').length, 3);
+});
