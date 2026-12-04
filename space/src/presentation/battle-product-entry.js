@@ -365,7 +365,8 @@ function render() {
   nodes.mode.disabled = paused || ended || Boolean(action.hasModeSwitched || action.hasActed);
   nodes.melee.disabled = paused || ended || player?.mode !== 'mecha' || Boolean(action.hasActed);
   nodes.guard.disabled = paused || ended || Boolean(action.hasActed);
-  nodes.end.disabled = paused || ended || app.hasPendingRoundResolution();
+  nodes.end.disabled = paused || ended || resolving;
+  nodes.end.textContent = app.hasPendingRoundResolution() ? '继续结算' : '结束回合';
   if (battle.result?.over && !ended) showResult(battle.result);
 }
 function showResult(result) {
@@ -378,25 +379,42 @@ function showResult(result) {
   nodes.victory.classList.remove('hidden');
 }
 function commitAndResolve() {
-  if (!app || ended || paused) return;
-  const plan = command('PlanEnemyMoves', { playerId, segmentBTU: 1 });
-  if (plan.status !== 'accepted') return;
-  command('LockEnemyTelegraphs', { playerId });
-  command('CommitRound');
-  command('ResolveEnemyTelegraphs');
-  let steps = 0;
-  while (app.hasPendingRoundResolution() && steps < 500) {
-    const result = command('AdvanceBattle');
-    if (result.status !== 'accepted') break;
-    steps += 1;
+  if (!app || ended || paused || resolving) return;
+  resolving = true;
+  try {
+    let roundPhase = currentView().battle.roundPhase;
+    if (!app.hasPendingRoundResolution()) {
+      const plan = command('PlanEnemyMoves', { playerId, segmentBTU: 1 });
+      if (plan.status !== 'accepted') return;
+      const locked = command('LockEnemyTelegraphs', { playerId });
+      if (locked.status !== 'accepted') return;
+      const committed = command('CommitRound');
+      if (committed.status !== 'accepted') return;
+      roundPhase = currentView().battle.roundPhase;
+    }
+    if (roundPhase === 'Locked') {
+      const resolved = command('ResolveEnemyTelegraphs');
+      if (resolved.status !== 'accepted') return;
+    }
+
+    let steps = 0;
+    while (app.hasPendingRoundResolution() && steps < 500) {
+      const result = command('AdvanceBattle');
+      if (result.status !== 'accepted') break;
+      steps += 1;
+      if (currentView().battle.result?.over) break;
+    }
+    if (steps >= 500) status('本轮事件数量超过保护上限；可再次点击“继续结算”。');
+    else if (app.hasPendingRoundResolution()) status('结算暂停：仍有待确认事件或 V3 屏障；条件解除后可继续。');
+    else status('本轮计划已按 BTU 因果顺序结算。');
+    previewPath = null;
+    previewSkill = null;
+    previewTarget = null;
+    render();
+  } finally {
+    resolving = false;
+    render();
   }
-  if (steps >= 500) status('本轮事件数量超过保护上限；检查待处理事件屏障。');
-  else if (app.hasPendingRoundResolution()) status('结算暂停：仍有待确认事件或 V3 屏障。');
-  else status('本轮计划已按 BTU 因果顺序结算。');
-  previewPath = null;
-  previewSkill = null;
-  previewTarget = null;
-  render();
 }
 
 canvas.addEventListener('mousemove', (event) => scanTileAt(event.clientX, event.clientY));
