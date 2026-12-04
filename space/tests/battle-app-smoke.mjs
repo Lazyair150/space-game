@@ -87,6 +87,55 @@ try {
   if (!snapshot || snapshot.width <= 0 || !/已装载/.test(snapshot.status || '')) {
     throw new Error(`Application prototype failed to initialize: ${JSON.stringify(snapshot)}`);
   }
+  await send('Runtime.evaluate', {
+    expression: `
+      const select = document.querySelector('#skill-select');
+      select.value = 'vent';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('#skill-mode').click();
+      const canvas = document.querySelector('#battle-board');
+      const rect = canvas.getBoundingClientRect();
+      canvas.dispatchEvent(new MouseEvent('click', {
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2,
+        bubbles: true
+      }));
+    `,
+    returnByValue: true,
+  });
+  let skillPreview = null;
+  for (let i = 0; i < 40; i += 1) {
+    const result = await send('Runtime.evaluate', {
+      expression: `JSON.stringify({
+        enabled: !document.querySelector('#release-skill')?.disabled,
+        status: document.querySelector('#status')?.textContent
+      })`,
+      returnByValue: true,
+    });
+    skillPreview = JSON.parse(result.result.value);
+    if (skillPreview.enabled) break;
+    await sleep(100);
+  }
+  if (!skillPreview?.enabled) throw new Error(`Player skill preview failed: ${JSON.stringify(skillPreview)}`);
+  await send('Runtime.evaluate', {
+    expression: `document.querySelector('#release-skill').click()`,
+    returnByValue: true,
+  });
+  let skillRelease = null;
+  for (let i = 0; i < 40; i += 1) {
+    const result = await send('Runtime.evaluate', {
+      expression: `document.querySelector('#status')?.textContent ?? ''`,
+      returnByValue: true,
+    });
+    skillRelease = result.result.value;
+    if (skillRelease.includes('技能 vent 已完成')) break;
+    await sleep(100);
+  }
+  if (!skillRelease?.includes('技能 vent 已完成')) {
+    throw new Error(`Player skill release failed: ${skillRelease}`);
+  }
+  snapshot.skillPreview = skillPreview.status;
+  snapshot.skillRelease = skillRelease;
   console.log(JSON.stringify({ ok: true, ...snapshot }));
 } catch (error) {
   console.error(JSON.stringify({ ok: false, error: error.message }));
