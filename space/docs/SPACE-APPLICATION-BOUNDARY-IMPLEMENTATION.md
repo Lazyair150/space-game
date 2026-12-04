@@ -335,3 +335,6 @@ Telegraph 资源结算边界：锁定与排程阶段不扣技能资源；进入 
 - 测试覆盖技能负载/资源门槛、八项技能的主要几何/效果和无副作用。
 
 边界：玩家技能 Planner 尚未接入 Runtime/Application 命令，技能消耗/效果/击退/熔痕的批次执行与 UI 预览仍未完成；不能将规划器存在视为玩家技能已可用。
+
+
+玩家技能预览已通过 Runtime/Application 暴露为只读查询：调用方传入 playerId、skillId 与目标格，返回可用计划或 unavailable；不会扣 charge/heat，不增加 Revision，不发布战斗事件。集成测试验证 coolant 电弧伤害预估与资源不变。
