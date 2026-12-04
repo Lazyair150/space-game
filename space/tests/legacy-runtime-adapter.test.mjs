@@ -88,6 +88,11 @@ test('Application plans legacy enemy patrol movement and Runtime commits its pos
   assert.equal(planned.status, 'accepted');
   assert.equal(planned.data.plans[0].intent, 'patrol');
   assert.deepEqual(planned.data.plans[0].path.at(-1), { x: 2, y: 1 });
+  const duplicatePlan = app.dispatch({
+    type: 'PlanEnemyMoves', commandId: 'enemy-plan-2', playerId: 'player', segmentBTU: 1,
+  });
+  assert.equal(duplicatePlan.status, 'rejected');
+  assert.equal(duplicatePlan.code, 'MOVEMENT_ALREADY_SCHEDULED');
   app.dispatch({ type: 'AdvanceBattle', commandId: 'enemy-move-1' });
   assert.deepEqual(app.read().battle.ships.find((ship) => ship.id === 'enemy-1').position, { x: 2, y: 1 });
   app.close();
