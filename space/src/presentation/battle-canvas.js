@@ -13,6 +13,8 @@ export function renderBattleCanvas(ctx, readModel, {
   tileSize = 48,
   previewPath = [],
   previewSkillTiles = [],
+  previewWeaponTiles = [],
+  previewWeaponTarget = null,
   selectedShipId = null,
 } = {}) {
   const battle = readModel?.battle ?? readModel;
@@ -65,6 +67,23 @@ export function renderBattleCanvas(ctx, readModel, {
     ctx.strokeStyle = '#22d3ee';
     ctx.lineWidth = 2;
     ctx.strokeRect(tile.x * tileSize + 3, tile.y * tileSize + 3, tileSize - 6, tileSize - 6);
+  }
+
+  for (const tile of previewWeaponTiles) {
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+    ctx.fillRect(tile.x * tileSize, tile.y * tileSize, tileSize, tileSize);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(tile.x * tileSize + 4, tile.y * tileSize + 4, tileSize - 8, tileSize - 8);
+  }
+  if (previewWeaponTarget) {
+    const x = (previewWeaponTarget.x + 0.5) * tileSize;
+    const y = (previewWeaponTarget.y + 0.5) * tileSize;
+    ctx.beginPath();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.arc(x, y, tileSize * 0.42, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   for (const ship of battle.ships ?? []) {
