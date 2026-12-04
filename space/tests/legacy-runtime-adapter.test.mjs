@@ -245,7 +245,7 @@ test('team Read Model hides enemies outside vision and strips enemy AI internals
     player: {
       id: 'player', kind: 'player', r: 0, c: 0, hp: 100, maxHp: 100,
       stab: 3, maxStab: 3, energy: { charge: 2, heat: 0 }, mov: 4, vision: 1,
-      alive: true, mode: 'ship', loadout: [],
+      alive: true, mode: 'ship', loadout: [{ id: 'arc' }],
     },
     enemies: [{
       id: 'hidden', kind: 'drone', r: 0, c: 4, hp: 50, maxHp: 50,
@@ -260,6 +260,9 @@ test('team Read Model hides enemies outside vision and strips enemy AI internals
   assert.equal(playerView.battle.ships.some((ship) => ship.id === 'hidden'), false);
   assert.deepEqual(playerView.battle.intel.visibleEnemyIds, []);
   assert.equal(app.read().battle.ships.some((ship) => ship.id === 'hidden'), true);
+  const hiddenPreview = app.previewPlayerSkill({ playerId: 'player', skillId: 'arc', targetCell: { x: 4, y: 0 } });
+  assert.equal(hiddenPreview.status, 'available');
+  assert.equal(hiddenPreview.plan.targetEffects.length, 0);
   app.close();
 
   const visibleDto = createLegacyScenarioDto({
