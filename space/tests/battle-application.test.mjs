@@ -43,7 +43,7 @@ test('team Read Model reports active interception without exposing hostile proje
     ],
     interceptionProviders: [{
       providerId: 'pd-a', shipId: 'A-1', radius: 5, responseBTU: 1,
-      charges: 1, capacityPerWindow: 1,
+      requiresLineOfSight: false, charges: 1, capacityPerWindow: 1,
     }],
     pulseTimes: [19],
     kMax: 0,
