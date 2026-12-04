@@ -64,6 +64,33 @@ test('legacy adapter maps authored weapon definitions without inventing defaults
   });
 });
 
+test('Application launches an explicitly authored weapon and commits its projectile impact', () => {
+  const app = createLegacyBattleApplication(scenario({
+    playerWeapon: { id: 'starter-railgun', damage: 12, shieldDamage: 8, range: 6, projectileBTU: 2 },
+  }), {
+    roundLength: 20, pulseTimes: [10, 15], kMax: 1,
+  });
+  const launch = app.dispatch({
+    type: 'LaunchWeapon',
+    commandId: 'authored-weapon-launch',
+    attackerId: 'player',
+    targetId: 'enemy-1',
+    btu: 1,
+  });
+  assert.equal(launch.status, 'accepted');
+  app.dispatch({ type: 'CommitRound', commandId: 'authored-weapon-commit' });
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'authored-weapon-launch-step' });
+  assert.equal(app.read().battle.ships.find((ship) => ship.id === 'enemy-1').hull, 50);
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'authored-weapon-flight-step' });
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'authored-weapon-impact-step' });
+  assert.equal(app.read().battle.ships.find((ship) => ship.id === 'enemy-1').hull, 38);
+  const combatLog = app.readForTeam('A').combatLog;
+  assert.equal(combatLog.some((event) => event.kind === 'weapon.launched' && event.impactBTU === 3), true);
+  assert.equal(combatLog.some((event) => event.kind === 'damage.dealt' && event.damage === 12), true);
+  assert.equal(JSON.stringify(combatLog).includes('enemy-1'), false);
+  app.close();
+});
+
 test('legacy adapter requires explicit time policy and both living factions', () => {
   assert.throws(() => createLegacyRuntimeOptions(scenario()), /explicit/);
   const oneSide = createLegacyScenarioDto({
