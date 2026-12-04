@@ -145,11 +145,16 @@ export class V3Adapter {
     }
 
     if (request.kind === V3_REQUEST_KIND.BATTLE_TICK) {
-      const worldId = request.payload?.worldId ?? null;
+      const worldId = this.capabilities.multiWorld === true
+        ? request.payload?.worldId ?? null
+        : null;
       const unresolvedTick = Array.from(this._requests.values()).find((candidate) => {
+        const candidateWorldId = this.capabilities.multiWorld === true
+          ? candidate.payload?.worldId ?? null
+          : null;
         if (candidate.kind !== V3_REQUEST_KIND.BATTLE_TICK
           || candidate.state === V3_REQUEST_STATE.REJECTED
-          || (candidate.payload?.worldId ?? null) !== worldId) {
+          || candidateWorldId !== worldId) {
           return false;
         }
         const result = Array.from(this._results.values()).find((entry) => entry.requestId === candidate.requestId);
