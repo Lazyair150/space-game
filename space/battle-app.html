@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Space Battle · Application Prototype</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, "Microsoft YaHei", sans-serif; background: #0b1220; color: #e2e8f0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; padding: 20px; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin:0 auto 16px; max-width:1100px; }
+    h1 { margin:0; font-size:20px; letter-spacing:.04em; }
+    .sub { color:#94a3b8; font-size:12px; margin-top:5px; }
+    main { max-width:1100px; margin:auto; display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:16px; }
+    .panel { background:#111c2e; border:1px solid #263449; border-radius:12px; padding:14px; }
+    .board { overflow:auto; text-align:center; }
+    canvas { display:block; margin:auto; max-width:100%; height:auto; image-rendering:pixelated; cursor:crosshair; }
+    .controls { display:grid; gap:8px; }
+    button { border:1px solid #3b4d66; border-radius:8px; padding:10px 12px; background:#1e293b; color:#e2e8f0; cursor:pointer; text-align:left; }
+    button:hover { background:#29384d; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    #status { min-height:72px; white-space:pre-wrap; color:#cbd5e1; font-size:13px; line-height:1.5; }
+    .legend { display:flex; gap:12px; flex-wrap:wrap; margin-top:12px; color:#94a3b8; font-size:12px; }
+    .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; }
+    .warning { color:#fbbf24; font-size:12px; line-height:1.5; margin-top:12px; }
+    @media(max-width:850px) { main { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>SPACE BATTLE / APPLICATION</h1>
+      <div class="sub">Legacy Scenario → BattleApplication → Runtime → Read Model → Canvas</div>
+    </div>
+    <div class="sub" id="revision">Revision —</div>
+  </header>
+  <main>
+    <section class="panel board">
+      <canvas id="battle-board" width="640" height="448" aria-label="战场"></canvas>
+      <div class="legend">
+        <span><i class="dot" style="background:#38bdf8"></i>玩家</span>
+        <span><i class="dot" style="background:#fb7185"></i>敌方</span>
+        <span><i class="dot" style="background:#ef4444"></i>敌方 Telegraph</span>
+        <span><i class="dot" style="background:#facc15"></i>移动预览</span>
+      </div>
+    </section>
+    <aside class="panel">
+      <div class="controls">
+        <button id="commit-move">提交预览移动</button>
+        <button id="enemy-turn">规划敌方移动并锁定 Telegraph</button>
+        <button id="resolve-telegraph">结算已锁定攻击</button>
+        <button id="refresh">重新生成场景</button>
+      </div>
+      <p id="status">正在创建战斗 Session…</p>
+      <div class="warning">开发验证入口：当前只验证统一位置、地形、敌方移动与 Telegraph。玩家技能仍处于只读预览阶段，正式 HUD、完整回合/K 调度与 V3 World 闭环尚未接入。</div>
+    </aside>
+  </main>
+  <script type="module" src="./src/presentation/battle-app-entry.js"></script>
+</body>
+</html>
