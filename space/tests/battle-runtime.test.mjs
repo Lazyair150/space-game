@@ -5,7 +5,7 @@ import { createTerrainBoard } from '../src/battle/terrain-domain.js';
 import { createShipBlueprint, createComponentDefinition, assembleShip } from '../src/battle/ship-assembly.js';
 import { MAX_RESOURCE } from '../src/config.js';
 import { createV3Adapter, createV3WorldPulsePort } from '../src/battle/v3-adapter.js';
-import { createEffect, resolveEffectBatch } from '../src/battle/combat.js';
+import { createEffect, resolveEffectBatch, createWeapon } from '../src/battle/combat.js';
 
 const skill = { id: 'overload', name: '过载', damage: 10, shieldDamage: 2, range: 5 };
 
@@ -109,6 +109,20 @@ test('assembled ships derive hull, shield, energy and weapon from capabilities',
   assert.equal(a.weapon.guidanceRange, 6);
   assert.equal(runtime.resources.available('energy:A-1'), 3);
   assert.equal(runtime.snapshot().portConnected, false);
+});
+
+test('runtime projectile snapshot preserves homing mode and current lock state', () => {
+  const runtime = makeRuntime();
+  runtime.sim.getShip('A-1').weapon = createWeapon({
+    id: 'homing-snapshot', damage: 5, range: 5, projectileBTU: 3,
+    guidanceMode: 'homing', guidanceRange: 4,
+  });
+  runtime.sim.scheduleWeapon({ attackerId: 'A-1', targetId: 'B-1', btu: 0 });
+  runtime.sim.step();
+  const projectile = runtime.snapshot().projectiles[0];
+  assert.equal(projectile.guidanceMode, 'homing');
+  assert.equal(projectile.guidanceState, 'locked');
+  runtime.pulse.close();
 });
 
 test('a connected port participates in the pulse decision without scheduling a skill', () => {
