@@ -106,7 +106,7 @@ test('Application plans legacy enemy patrol movement and Runtime commits its pos
 });
 
 
-test('Application locks enemy Telegraph target/coverage as a stable fact before player reaction', () => {
+test('Application locks enemy Telegraph against the planned player origin before same-round movement', () => {
   const scenarioDto = createLegacyScenarioDto({
     map: [[{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }],
       [{ type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }, { type: 'deck' }]],
@@ -124,6 +124,17 @@ test('Application locks enemy Telegraph target/coverage as a stable fact before 
   const app = createLegacyBattleApplication(scenarioDto, {
     roundLength: 20, pulseTimes: [10, 15], kMax: 1,
   });
+
+  // Player and enemy plans are both submitted before the round is committed.
+  const scheduled = app.dispatch({
+    type: 'MoveShip',
+    commandId: 'player-plan-move',
+    shipId: 'player',
+    waypoints: [{ x: 0, y: 0 }, { x: 0, y: 1 }],
+    segmentBTU: 1,
+  });
+  assert.equal(scheduled.status, 'accepted');
+
   const locked = app.dispatch({
     type: 'LockEnemyTelegraphs',
     commandId: 'telegraph-lock-1',
@@ -134,19 +145,15 @@ test('Application locks enemy Telegraph target/coverage as a stable fact before 
   const visibleEnemy = app.readForTeam('A').battle.ships.find((ship) => ship.id === 'enemy');
   assert.ok(visibleEnemy.tacticalState.telegraph);
   assert.ok(visibleEnemy.tacticalState.telegraph.coveredTiles.some((tile) => tile.x === 0 && tile.y === 0));
-  const scheduled = app.dispatch({
-    type: 'MoveShip',
-    commandId: 'player-react-move',
-    shipId: 'player',
-    waypoints: [{ x: 0, y: 0 }, { x: 0, y: 1 }],
-    segmentBTU: 1,
-  });
-  assert.equal(scheduled.status, 'accepted');
+
+  const committed = app.dispatch({ type: 'CommitRound', commandId: 'commit-telegraph-round' });
+  assert.equal(committed.status, 'accepted');
   const resolution = app.dispatch({
     type: 'ResolveEnemyTelegraphs', commandId: 'telegraph-resolve-1',
   });
   assert.equal(resolution.status, 'accepted');
   assert.equal(resolution.data.scheduled, true);
+
   app.dispatch({ type: 'AdvanceBattle', commandId: 'telegraph-move-phase' });
   app.dispatch({ type: 'AdvanceBattle', commandId: 'telegraph-impact-phase' });
   const enemy = app.read().battle.ships.find((ship) => ship.id === 'enemy');
@@ -155,6 +162,7 @@ test('Application locks enemy Telegraph target/coverage as a stable fact before 
   assert.equal(app.read().battle.ships.find((ship) => ship.id === 'player').hull, 100);
   app.close();
 });
+
 
 
 test('enemy AI uses its own vision while hidden Telegraphs stay out of the player read model', () => {
