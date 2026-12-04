@@ -115,6 +115,30 @@ export function renderBattleCanvas(ctx, readModel, {
     ctx.fillText(ship.id, x, y);
   }
 
+  for (const projectile of battle.projectiles ?? []) {
+    if (!projectile.position) continue;
+    const x = (projectile.position.x + 0.5) * tileSize;
+    const y = (projectile.position.y + 0.5) * tileSize;
+    const color = projectile.incoming ? '#fb7185' : '#facc15';
+    if (projectile.originPosition) {
+      ctx.beginPath();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(2, tileSize * 0.06);
+      ctx.globalAlpha = 0.72;
+      ctx.moveTo((projectile.originPosition.x + 0.5) * tileSize, (projectile.originPosition.y + 0.5) * tileSize);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.beginPath();
+    ctx.fillStyle = color;
+    ctx.arc(x, y, tileSize * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
   if (previewPath.length > 1) {
     ctx.beginPath();
     ctx.strokeStyle = '#facc15';
