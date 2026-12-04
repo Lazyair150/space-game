@@ -789,6 +789,17 @@ export class BattleSim {
         visibleToTeams: this.visibilityAt?.({ ship: source, position }) ?? [],
       });
     }
+    const targetVisibility = new Map();
+    for (const effect of effects) {
+      if (targetVisibility.has(effect.targetId)) continue;
+      const target = this.ships.find((ship) => ship.id === effect.targetId);
+      if (!target) continue;
+      const position = { ...target.position };
+      targetVisibility.set(effect.targetId, {
+        position,
+        visibleToTeams: [...(this.visibilityAt?.({ ship: target, position }) ?? [])].sort(),
+      });
+    }
     const resolution = effects.length > 0 ? resolveEffectBatch({ ships: this.ships, effects }) : { applied: [], destroyed: [] };
     const sourcesByTarget = new Map();
     for (const effect of effects) {
@@ -802,6 +813,7 @@ export class BattleSim {
         ...entry,
         sourceIds,
         sourceVisibility: sourceIds.map((sourceId) => sourceVisibility.get(sourceId)).filter(Boolean),
+        targetVisibility: targetVisibility.get(entry.targetId) ?? null,
       });
     }
     for (const melee of legacyMelee) {
