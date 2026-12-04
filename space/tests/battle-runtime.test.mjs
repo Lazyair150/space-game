@@ -552,3 +552,50 @@ test('movement admission enforces legacy stability-adjusted allowance', () => {
   }), { code: 'MOVEMENT_LIMIT_EXCEEDED' });
   disabled.pulse.close();
 });
+
+
+test('enemy movement plan may still lock a Telegraph before unified Movement and Impact resolution', () => {
+  const runtime = new BattleRuntime({
+    battleId: 'enemy-move-and-attack',
+    ships: [
+      { id: 'player', team: 'A', hull: 100, shield: 0, position: { x: 0, y: 0 }, vision: 7 },
+      { id: 'enemy', team: 'B', hull: 60, shield: 0, position: { x: 2, y: 0 }, vision: 5,
+        movement: 3, stability: 3, skillIds: ['laser'], resources: { charge: 1, heat: 0 } },
+    ],
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 0,
+  });
+  runtime.scheduleMove({
+    shipId: 'enemy',
+    waypoints: [{ x: 2, y: 0 }, { x: 3, y: 0 }],
+    segmentBTU: 1,
+  });
+  const plans = runtime.lockEnemyTelegraphs({ playerId: 'player' });
+  assert.equal(plans.length, 1);
+  assert.equal(runtime.snapshot().ships.find((ship) => ship.id === 'enemy').actionState.hasMoved, true);
+  assert.equal(runtime.snapshot().ships.find((ship) => ship.id === 'enemy').actionState.hasActed, true);
+  runtime.pulse.close();
+});
+
+test('stunned units skip the next round and cannot plan movement or attacks', () => {
+  const runtime = new BattleRuntime({
+    battleId: 'stunned-round',
+    ships: [
+      { id: 'player', team: 'A', hull: 100, shield: 0, position: { x: 0, y: 0 }, vision: 7 },
+      { id: 'enemy', team: 'B', hull: 60, shield: 0, position: { x: 2, y: 0 }, vision: 5,
+        movement: 3, stability: 3, skillIds: ['laser'], resources: { charge: 1, heat: 0 },
+        tacticalState: { stunned: true } },
+    ],
+    roundLength: 20, pulseTimes: [5, 10, 15], kMax: 0,
+  });
+  runtime.step();
+  runtime.step();
+  runtime.step();
+  assert.equal(runtime.step().phase, 'RoundStart');
+  const enemy = runtime.snapshot().ships.find((ship) => ship.id === 'enemy');
+  assert.equal(enemy.stability, 1);
+  assert.equal(enemy.tacticalState.stunned, false);
+  assert.deepEqual(enemy.actionState, { hasMoved: true, hasActed: true, hasModeSwitched: false });
+  assert.deepEqual(runtime.planEnemyMoves({ playerId: 'player' }), []);
+  assert.deepEqual(runtime.lockEnemyTelegraphs({ playerId: 'player' }), []);
+  runtime.pulse.close();
+});
