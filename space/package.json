@@ -13,11 +13,12 @@
     "smoke": "node tests/smoke.mjs",
     "arch": "node ../tools/arch-check.mjs",
     "content": "node ../tools/content-check.mjs",
-    "check": "npm test && npm run arch && npm run content && npm run build:check && npm run smoke && npm run smoke:battle",
+    "check": "npm test && npm run arch && npm run content && npm run build:check && npm run smoke && npm run smoke:battle && npm run smoke:app",
     "test:v3": "node tests/v3-adapter.integration.test.mjs",
     "build:check": "node build.mjs --check",
     "smoke:battle": "node tests/battle-smoke.mjs",
     "start:debug": "node run.mjs --debug",
-    "start:app": "node run.mjs --app"
+    "start:app": "node run.mjs --app",
+    "smoke:app": "node tests/battle-app-smoke.mjs"
   }
 }
