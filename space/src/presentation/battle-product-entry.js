@@ -121,6 +121,20 @@ function startSession() {
   // Legacy Runtime adapter still never invents weapons for arbitrary DTOs.
   scenario = Object.freeze({
     ...legacyScenario,
+    objectives: Object.freeze([
+      ...legacyScenario.objectives,
+      Object.freeze({
+        id: 'protect-player',
+        kind: 'eliminate-faction',
+        faction: 'player',
+        requiredCount: 1,
+        title: '保护曙光号',
+      }),
+    ]),
+    missionOutcomePolicy: Object.freeze({
+      success: Object.freeze({ mode: 'all', objectiveIds: Object.freeze(['clear-hostiles']) }),
+      failure: Object.freeze({ objectiveIds: Object.freeze(['protect-player']) }),
+    }),
     units: Object.freeze(legacyScenario.units.map((unit) => (
       unit.faction === 'player' && !unit.weapon
         ? Object.freeze({ ...unit, weapon: STARTER_WEAPON })
