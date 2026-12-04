@@ -959,7 +959,6 @@ export class BattleRuntime {
       }
       this._applyRoundStartResources();
       this._refreshIntel({ roundBoundary: true });
-      this.roundPhase = 'Planning';
       if (!this.sim._terminal) this.roundPhase = 'Planning';
       this.sim._log('round.started', {
         roundIndex: this.pulse.roundIndex,
