@@ -16,7 +16,7 @@ function scenario() {
     enemies: [{
       id: 'enemy-1', kind: 'drone', r: 0, c: 2, hp: 50, maxHp: 60,
       stab: 1, maxStab: 2, energy: { charge: 1, heat: 3 }, mov: 2, vision: 5,
-      alive: true, skills: ['laser'], patrol: [{ r: 0, c: 2 }], patrolIdx: 0, role: 'patrol', anchor: { r: 0, c: 2 },
+      alive: true, skills: ['laser'], patrol: [{ r: 1, c: 2 }], patrolIdx: 0, role: 'patrol', anchor: { r: 0, c: 2 },
     }],
   }, { scenarioId: 'legacy-fixture' });
 }
@@ -37,7 +37,7 @@ test('legacy adapter creates Space entities and terrain without inventing weapon
   assert.equal(runtime.grid.isBlocked({ x: 1, y: 0 }), true);
   const enemy = view.ships.find((ship) => ship.id === 'enemy-1');
   assert.equal(enemy.tacticalState.role, 'patrol');
-  assert.deepEqual(enemy.tacticalState.patrol, [{ r: 0, c: 2 }]);
+  assert.deepEqual(enemy.tacticalState.patrol, [{ r: 1, c: 2 }]);
   assert.equal(runtime.grid.terrainAt({ x: 2, y: 0 }).resourceEffects.heat, -1);
 });
 
@@ -71,5 +71,24 @@ test('legacy scenario movement is dispatched through BattleApplication and read-
   const view = app.read();
   assert.deepEqual(view.battle.ships.find((ship) => ship.id === 'player').position, { x: 0, y: 1 });
   assert.equal(Object.isFrozen(view.battle.ships[0].position), true);
+  app.close();
+});
+
+
+test('Application plans legacy enemy patrol movement and Runtime commits its position', () => {
+  const app = createLegacyBattleApplication(scenario(), {
+    roundLength: 20, pulseTimes: [10, 15], kMax: 1,
+  });
+  const planned = app.dispatch({
+    type: 'PlanEnemyMoves',
+    commandId: 'enemy-plan-1',
+    playerId: 'player',
+    segmentBTU: 1,
+  });
+  assert.equal(planned.status, 'accepted');
+  assert.equal(planned.data.plans[0].intent, 'patrol');
+  assert.deepEqual(planned.data.plans[0].path.at(-1), { x: 2, y: 1 });
+  app.dispatch({ type: 'AdvanceBattle', commandId: 'enemy-move-1' });
+  assert.deepEqual(app.read().battle.ships.find((ship) => ship.id === 'enemy-1').position, { x: 2, y: 1 });
   app.close();
 });
