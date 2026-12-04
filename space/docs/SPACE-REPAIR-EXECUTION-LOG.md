@@ -610,3 +610,13 @@ npm run start:debug
 - Added Runtime regression coverage proving GuardShip consumes the ship's action slot, its 30% Impact mitigation is active during the committed round, and the guarding flag clears at RoundStart.
 - Space CI Run #848 passed unit/content tests, generated browser bundle verification, and headless Chromium Browser smoke.
 
+
+
+## 2026-12-05 — Projectile collision with moving hostile ships
+
+- BattleSim evaluates each projectile's current BTU segment against live operational ship positions after terrain supercover checks. The first hostile ship touched along the segment receives the projectile damage channels; the projectile is removed, so its scheduled original-target Impact becomes a no-op.
+- Friendly ships are transparent. Friendly fire remains disabled because the current Weapon contract has no explicit friendly-fire capability.
+- Collision damage joins the same BTU EffectBatch. The original target at its locked endpoint remains handled by the existing Impact event.
+- Added two BattleSim regression tests: a hostile unit moving into the next live projectile segment is hit instead of the locked target; a friendly unit does not block the projectile. Added product-log narration coverage and acceptance cases T-035/T-036.
+- BattleApplication projects the collision only to the firing team and omits the struck ship identity, exposing only the collision position.
+- Tests have been authored but not executed here. No CI was started or awaited. No files under v3/ were changed.
