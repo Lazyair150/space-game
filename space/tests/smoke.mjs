@@ -151,10 +151,12 @@ try {
     v3Status: document.querySelector('#v3-status')?.textContent,
     skills: [...document.querySelectorAll('#skillbar .skill-card')].map((node) => node.textContent),
     canvas: { width: document.querySelector('#game').width, height: document.querySelector('#game').height },
-    playerPosition: { x: document.querySelector('#game').dataset.playerX, y: document.querySelector('#game').dataset.playerY }
+    playerPosition: { x: document.querySelector('#game').dataset.playerX, y: document.querySelector('#game').dataset.playerY },
+    weaponEnabled: !document.querySelector('#weapon-btn')?.disabled,
+    weaponRange: document.querySelector('#game').dataset.weaponRange
   })`);
   const initialState = JSON.parse(initial);
-  if (initialState.turn !== '1' || !initialState.player || !initialState.playerActions?.includes('可移动') || !initialState.v3Status?.includes('未连接') || initialState.skills.length !== 4) {
+  if (initialState.turn !== '1' || !initialState.player || !initialState.playerActions?.includes('可移动') || !initialState.v3Status?.includes('未连接') || initialState.skills.length !== 4 || !initialState.weaponEnabled || Number(initialState.weaponRange) <= 0) {
     throw new Error(`Unexpected formal entry state: ${initial}`);
   }
 
@@ -260,6 +262,11 @@ try {
   })()`);
   if (!reentered) throw new Error('New battle session did not re-enter cleanly from the hangar.');
 
+  const weaponFire = await evaluate("(() => {\n  const button = document.querySelector('#weapon-btn');\n  const canvas = document.querySelector('#game');\n  if (!button || button.disabled || !canvas) return { error: 'starter weapon unavailable' };\n  const player = { x: Number(canvas.dataset.playerX), y: Number(canvas.dataset.playerY) };\n  const range = Number(canvas.dataset.weaponRange);\n  const target = [...document.querySelectorAll('.enemy-card:not(.dead):not(.ghost)')]\n    .map((card) => ({ card, x: Number(card.dataset.x), y: Number(card.dataset.y) }))\n    .filter((entry) => Number.isFinite(entry.x) && Number.isFinite(entry.y))\n    .filter((entry) => Math.abs(entry.x - player.x) + Math.abs(entry.y - player.y) <= range)\n    .sort((a, b) => (Math.abs(a.x - player.x) + Math.abs(a.y - player.y)) - (Math.abs(b.x - player.x) + Math.abs(b.y - player.y)))[0];\n  if (!target) return { error: 'no visible enemy within starter weapon range', player, range };\n  button.click();\n  const rect = canvas.getBoundingClientRect();\n  const width = Number(canvas.dataset.boardWidth);\n  const height = Number(canvas.dataset.boardHeight);\n  canvas.dispatchEvent(new MouseEvent('click', {\n    clientX: rect.left + (target.x + 0.5) * rect.width / width,\n    clientY: rect.top + (target.y + 0.5) * rect.height / height,\n    bubbles: true,\n  }));\n  const selected = document.querySelector('#hint')?.textContent || '';\n  if (!selected.includes('已选定')) return { error: 'weapon target selection failed', selected, target: { x: target.x, y: target.y } };\n  button.click();\n  const submitted = document.querySelector('#hint')?.textContent || '';\n  return { submitted, disabled: button.disabled, target: { x: target.x, y: target.y } };\n})()");
+  if (weaponFire.error || !weaponFire.submitted?.includes('主武器已提交') || !weaponFire.disabled) {
+    throw new Error('Formal weapon targeting/fire control failed: ' + JSON.stringify(weaponFire));
+  }
+
   if (errors.length) throw new Error(`Browser reported errors: ${errors.join(' | ')}`);
 
   const finalState = await evaluate(`JSON.stringify({
@@ -269,9 +276,10 @@ try {
     logCount: document.querySelector('#log-count')?.textContent,
     endEnabled: !document.querySelector('#end-turn-btn')?.disabled,
     pauseHidden: document.querySelector('#pause-modal')?.classList.contains('hidden'),
-    loadoutHidden: document.querySelector('#loadout-modal')?.classList.contains('hidden')
+    loadoutHidden: document.querySelector('#loadout-modal')?.classList.contains('hidden'),
+    weaponEnabled: !document.querySelector('#weapon-btn')?.disabled
   })`);
-  console.log(JSON.stringify({ ok: true, url: APP, initial: initialState, movement: move, final: JSON.parse(finalState), errors }));
+  console.log(JSON.stringify({ ok: true, url: APP, initial: initialState, movement: move, weapon: weaponFire, final: JSON.parse(finalState), errors }));
 } catch (error) {
   console.error(JSON.stringify({ ok: false, url: APP, error: error.message }));
   process.exitCode = 1;
