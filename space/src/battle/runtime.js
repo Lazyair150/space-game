@@ -398,6 +398,7 @@ export class BattleRuntime {
         legacyKind: ship.legacyKind,
         mode: ship.mode,
         skillIds: ship.skillIds,
+        tacticalState: ship.tacticalState ? Object.freeze(structuredClone(ship.tacticalState)) : null,
       })),
       movement: Object.freeze([...this._movementPlans.values()].map((entry) => entry.plan.snapshot())),
       actions: this.actions.snapshot(),
