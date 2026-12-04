@@ -1,0 +1,91 @@
+/* Browser smoke for the Application/Runtime prototype page. */
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
+
+const SPACE = dirname(dirname(fileURLToPath(import.meta.url)));
+const EDGE = process.env.EDGE_PATH || [
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  '/usr/bin/microsoft-edge',
+  '/usr/bin/google-chrome',
+].find((path) => existsSync(path));
+const PORT = Number(process.env.APP_CDP_PORT || 9346);
+const SERVER_PORT = 5182;
+const APP = process.env.APP_URL || `http://127.0.0.1:${SERVER_PORT}/battle-app.html?seed=12345`;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+if (!EDGE) throw new Error('未找到 Edge/Chrome，请设置 EDGE_PATH。');
+
+const userDataDir = await mkdtemp(join(tmpdir(), 'space-app-smoke-'));
+const server = spawn(process.execPath, ['server.mjs', String(SERVER_PORT)], { cwd: SPACE, stdio: 'ignore' });
+const edge = spawn(EDGE, [
+  '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-first-run',
+  `--remote-debugging-port=${PORT}`, `--user-data-dir=${userDataDir}`, 'about:blank',
+]);
+let socket;
+try {
+  let ready = false;
+  for (let i = 0; i < 80; i += 1) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${PORT}/json/version`);
+      if (response.ok) { ready = true; break; }
+    } catch {}
+    await sleep(250);
+  }
+  if (!ready) throw new Error('DevTools 端口未就绪。');
+  const targetResponse = await fetch(`http://127.0.0.1:${PORT}/json/new?${encodeURIComponent(APP)}`, { method: 'PUT' });
+  const target = await targetResponse.json();
+  socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener('open', resolve, { once: true });
+    socket.addEventListener('error', reject, { once: true });
+  });
+  let sequence = 0;
+  const pending = new Map();
+  socket.addEventListener('message', (event) => {
+    const message = JSON.parse(event.data);
+    if (!message.id || !pending.has(message.id)) return;
+    const task = pending.get(message.id);
+    pending.delete(message.id);
+    if (message.error) task.reject(new Error(message.error.message));
+    else task.resolve(message.result);
+  });
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    const id = ++sequence;
+    pending.set(id, { resolve, reject });
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+  await send('Runtime.enable');
+  let snapshot = null;
+  for (let i = 0; i < 80; i += 1) {
+    const result = await send('Runtime.evaluate', {
+      expression: `JSON.stringify({
+        status: document.querySelector('#status')?.textContent,
+        width: document.querySelector('#battle-board')?.width,
+        height: document.querySelector('#battle-board')?.height,
+        title: document.title
+      })`,
+      returnByValue: true,
+    });
+    snapshot = JSON.parse(result.result.value);
+    if (snapshot.width > 0 && /已装载/.test(snapshot.status || '')) break;
+    await sleep(150);
+  }
+  if (!snapshot || snapshot.width <= 0 || !/已装载/.test(snapshot.status || '')) {
+    throw new Error(`Application prototype failed to initialize: ${JSON.stringify(snapshot)}`);
+  }
+  console.log(JSON.stringify({ ok: true, ...snapshot }));
+} catch (error) {
+  console.error(JSON.stringify({ ok: false, error: error.message }));
+  process.exitCode = 1;
+} finally {
+  socket?.close();
+  edge.kill();
+  server.kill();
+  await sleep(300);
+  await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+}
