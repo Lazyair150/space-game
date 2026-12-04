@@ -201,7 +201,8 @@ test('locked enemy Telegraph hits the original tile when the player does not mov
   app.dispatch({ type: 'AdvanceBattle', commandId: 'hit-impact' });
   const view = app.read();
   assert.equal(view.battle.ships.find((ship) => ship.id === 'player').hull, 90);
-  assert.equal(view.events.some((event) => event.kind === 'enemy.telegraph.hit'), true);
+  const hit = view.events.find((event) => event.kind === 'enemy.telegraph.hit');
+  assert.equal(hit.resourceAfter, 0);
   assert.equal(view.battle.ships.find((ship) => ship.id === 'enemy').resources.charge, 0);
   app.close();
 });
