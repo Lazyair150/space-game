@@ -2,6 +2,14 @@
 
 > 本目录只维护 Space / Battle Runtime 侧的设计与实现文档。V3 的权威规则、接口、模型和文档不由本目录修改。
 
+## 当前运行入口
+
+- `space/index.html`：正式产品入口，直接使用 BattleApplication + BattleRuntime。
+- `space/legacy.html`：保留旧版 `bundle.js` 入口，作为旧玩法回退与行为对照，不是正式默认入口。
+- `space/battle-app.html`：Application 原型/Debug 验证页。
+- `space/run.bat`：默认启动正式 `index.html`；Debug 参数仍使用单独调试入口。
+- Browser CI 分别覆盖正式产品、Legacy 回退与 Application 原型入口；这些 Smoke 不等于完整 GUI/L6 或 V3 恢复验收。
+
 ## 当前文档职责
 
 | 文档 | 职责 | 维护方式 |
