@@ -58,12 +58,19 @@ export function createWeapon(input) {
   if (!Number.isInteger(input.projectileBTU ?? 1)) {
     throw new CombatError(COMBAT_REASON.INVALID_WEAPON, 'weapon.projectileBTU 必须是整数 BTU。');
   }
+  const guidanceMode = input.guidanceMode ?? 'direct';
+  if (!['direct', 'homing'].includes(guidanceMode)) {
+    throw new CombatError(COMBAT_REASON.INVALID_WEAPON, 'weapon.guidanceMode 必须是 direct 或 homing。');
+  }
+  numeric(input.guidanceRange ?? input.range, 'weapon.guidanceRange', { min: 0 });
   return Object.freeze({
     id: input.id,
     damage: input.damage,
     shieldDamage: input.shieldDamage ?? input.damage,
     range: input.range,
     projectileBTU: input.projectileBTU ?? 1,
+    guidanceMode,
+    guidanceRange: input.guidanceRange ?? input.range,
   });
 }
 
@@ -147,6 +154,19 @@ export function createProjectile(input) {
   const visibleToTeams = normalizeTeams(input.visibleToTeams ?? [], 'visibleToTeams');
   const targetVisibleToTeams = normalizeTeams(input.targetVisibleToTeams ?? [], 'targetVisibleToTeams');
   const durationBTU = input.impactBTU - input.launchBTU;
+  const guidanceMode = input.guidanceMode ?? 'direct';
+  if (!['direct', 'homing'].includes(guidanceMode)) {
+    throw new CombatError(COMBAT_REASON.INVALID_PROJECTILE, 'projectile.guidanceMode 必须是 direct 或 homing。');
+  }
+  numeric(input.guidanceRange ?? Number.MAX_SAFE_INTEGER, 'projectile.guidanceRange', { min: 0 });
+  const guidanceRange = input.guidanceRange ?? Number.MAX_SAFE_INTEGER;
+  const dx = (targetPosition?.x ?? originPosition?.x ?? 0) - (originPosition?.x ?? 0);
+  const dy = (targetPosition?.y ?? originPosition?.y ?? 0) - (originPosition?.y ?? 0);
+  const initialDistance = Math.hypot(dx, dy);
+  const speedPerBTU = durationBTU > 0 ? initialDistance / durationBTU : 0;
+  const velocity = initialDistance > 0 && speedPerBTU > 0
+    ? { x: dx / initialDistance * speedPerBTU, y: dy / initialDistance * speedPerBTU }
+    : { x: 0, y: 0 };
   return Object.freeze({
     id: input.id,
     ownerId: input.ownerId,
@@ -163,10 +183,15 @@ export function createProjectile(input) {
     targetVisibleToTeams,
     flightDurationBTU: durationBTU,
     flightProgressBTU: 0,
+    guidanceMode,
+    guidanceRange,
+    guidanceState: guidanceMode === 'homing' ? 'locked' : 'none',
+    speedPerBTU,
+    velocity: Object.freeze(velocity),
   });
 }
 
-export function advanceProjectile(projectile, btu) {
+export function advanceProjectile(projectile, btu, { targetPosition = null } = {}) {
   if (!projectile || !Number.isInteger(btu) || btu < projectile.launchBTU || btu > projectile.impactBTU) {
     throw new CombatError(COMBAT_REASON.INVALID_PROJECTILE, '弹体推进 BTU 无效。');
   }
@@ -175,6 +200,29 @@ export function advanceProjectile(projectile, btu) {
   }
   const duration = projectile.flightDurationBTU;
   const progress = Math.min(duration, Math.max(0, btu - projectile.launchBTU));
+  if (projectile.guidanceMode === 'homing') {
+    const destination = targetPosition ?? projectile.targetPosition;
+    const dx = destination.x - projectile.position.x;
+    const dy = destination.y - projectile.position.y;
+    const remaining = Math.hypot(dx, dy);
+    const velocity = targetPosition && remaining > 0
+      ? { x: dx / remaining * projectile.speedPerBTU, y: dy / remaining * projectile.speedPerBTU }
+      : projectile.velocity;
+    const stepLength = Math.hypot(velocity.x, velocity.y);
+    const position = remaining <= stepLength && targetPosition
+      ? { ...destination }
+      : {
+        x: projectile.position.x + velocity.x,
+        y: projectile.position.y + velocity.y,
+      };
+    return Object.freeze({
+      ...projectile,
+      position: Object.freeze(position),
+      targetPosition: targetPosition ? Object.freeze({ ...targetPosition }) : projectile.targetPosition,
+      velocity: Object.freeze(velocity),
+      flightProgressBTU: progress,
+    });
+  }
   const ratio = duration === 0 ? 1 : progress / duration;
   const position = {
     x: projectile.originPosition.x + (projectile.targetPosition.x - projectile.originPosition.x) * ratio,
