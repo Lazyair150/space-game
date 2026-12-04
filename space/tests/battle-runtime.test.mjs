@@ -845,6 +845,43 @@ test('BattleRuntime reconciles independent per-World Tick requests in one shared
   runtime.pulse.close();
 });
 
+test('team Read Model exposes in-flight projectiles without leaking hidden launch or target identity', () => {
+  const runtime = new BattleRuntime({
+    battleId: 'projectile-team-projection',
+    ships: [
+      { id: 'A-1', team: 'A', hull: 30, shield: 0, position: { x: 0, y: 0 }, vision: 0,
+        weapon: { id: 'railgun', damage: 8, shieldDamage: 0, range: 5, projectileBTU: 2 } },
+      { id: 'B-1', team: 'B', hull: 30, shield: 0, position: { x: 3, y: 0 }, vision: 0 },
+    ],
+    roundLength: 20,
+    pulseTimes: [],
+    kMax: 0,
+    visibilityAt: () => [],
+  });
+  runtime.scheduleWeapon({ attackerId: 'A-1', targetId: 'B-1', btu: 1 });
+  runtime.commitRound();
+  runtime.step(); // Launch at BTU 1.
+  runtime.step(); // Advance projectile at BTU 2.
+
+  const viewA = runtime.snapshotForTeam('A');
+  const viewB = runtime.snapshotForTeam('B');
+  assert.equal(viewA.projectiles.length, 1);
+  assert.equal(viewB.projectiles.length, 1);
+  assert.equal(viewA.projectiles[0].ownerId, 'A-1');
+  assert.equal(Object.hasOwn(viewA.projectiles[0], 'targetId'), false);
+  assert.deepEqual(viewA.projectiles[0].originPosition, { x: 0, y: 0 });
+  assert.equal(Object.hasOwn(viewA.projectiles[0], 'targetPosition'), false);
+  assert.equal(viewB.projectiles[0].incoming, true);
+  assert.equal(viewB.projectiles[0].targetId, 'B-1');
+  assert.equal(Object.hasOwn(viewB.projectiles[0], 'ownerId'), false);
+  assert.equal(Object.hasOwn(viewB.projectiles[0], 'originPosition'), false);
+  assert.deepEqual(viewB.projectiles[0].targetPosition, { x: 3, y: 0 });
+  assert.equal(JSON.stringify(viewA.projectiles).includes('visibleToTeams'), false);
+  assert.equal(JSON.stringify(viewB.projectiles).includes('visibleToTeams'), false);
+  assert.equal(JSON.stringify(viewB.projectiles).includes('A-1'), false);
+  runtime.pulse.close();
+});
+
 test('mecha can plan movement and melee from its projected destination in one round', () => {
   const runtime = new BattleRuntime({
     battleId: 'mecha-move-melee',
