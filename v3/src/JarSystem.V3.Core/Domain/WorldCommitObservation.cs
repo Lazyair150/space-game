@@ -76,6 +76,10 @@ internal sealed record LiquidReservationSnapshot(
     int ExecutionId,
     int Count);
 
+/// <summary>
+/// 工作台资源快照。<see cref="QueueVersion"/> 是快照捕获时点的队列版本，
+/// 不是提交时点版本；判断某次提交改了哪个队列应看 <see cref="CommitInfo.ChangedQueues"/>。
+/// </summary>
 internal sealed record WorkbenchResourceSnapshot(
     int JarCapacity,
     int LiquidCapacity,

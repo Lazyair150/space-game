@@ -64,6 +64,12 @@ internal sealed class IntentLedger
 
     public long? FaultRecordId { get; private set; }
 
+    /// <summary>计划执行的 Primitive 总数（所有展开结果之和）。</summary>
+    public int PlannedPrimitives => _expansions.Sum(expansion => expansion.Ops.Count);
+
+    /// <summary>已成功执行的 Primitive 数；故障记录据此给出 Apply 进度。</summary>
+    public int AppliedPrimitives { get; private set; }
+
     /// <summary>登记业务意图；冻结之后追加属于契约违反。</summary>
     public void Register(BusinessIntent intent)
     {
@@ -102,6 +108,13 @@ internal sealed class IntentLedger
     public void MarkChecked() => Advance(LedgerPhase.Frozen, LedgerPhase.Checked);
 
     public void MarkApplying() => Advance(LedgerPhase.Checked, LedgerPhase.Applying);
+
+    /// <summary>登记一个已成功执行的 Primitive；进度只能在 Apply 阶段推进。</summary>
+    public void MarkPrimitiveApplied()
+    {
+        RequirePhase(LedgerPhase.Applying, "Primitive 进度只能在 Apply 阶段推进。");
+        AppliedPrimitives++;
+    }
 
     /// <summary>登记事实草稿；只有 Apply 阶段才允许。</summary>
     public void AddFactDraft(FactDraft draft)

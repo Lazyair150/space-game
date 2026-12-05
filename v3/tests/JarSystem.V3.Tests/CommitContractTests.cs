@@ -538,6 +538,81 @@ public sealed class CommitContractTests
         Assert.True(property!.GetMethod!.IsAssembly, "World.IncarnationId 必须是 internal。");
     }
 
+    [Fact]
+    public void FaultRecordCarriesPrimitiveProgress()
+    {
+        var world = CreateWorld();
+
+        var result = world.RunTransition(
+            TransitionKind.WorkbenchOperation,
+            null,
+            scope =>
+            {
+                world.Resource.AddJar(TestData.Jar("圆"), scope);
+
+                var ledger = scope.Ledger;
+                ledger.Register(new BusinessIntent(
+                    BusinessIntentKind.ExecutionLock, "锁", [nameof(ExecutionBoundFact)]));
+                ledger.Freeze();
+                ledger.AddExpansion(new ExpansionResult(
+                    [new AssignExecutionIdOp(1), new ExecutionStampOp(TestData.Jar("圆"), 1)],
+                    [],
+                    Partial: false,
+                    StopReason.None,
+                    []));
+                ledger.MarkChecked();
+                ledger.MarkApplying();
+                ledger.MarkPrimitiveApplied();
+                throw new InvalidOperationException("模拟 Apply 中途失败。");
+            });
+
+        Assert.Equal(WorldCommandRejection.CommitFaulted, result.Rejection);
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(1, fault.IntentCount);
+        Assert.Equal(2, fault.PlannedPrimitives);
+        Assert.Equal(1, fault.AppliedPrimitives);
+        Assert.Equal(0, fault.FactDraftCount);
+    }
+
+    [Fact]
+    public void GateExpansionRecordsReadDependencies()
+    {
+        var source = new Zone(
+            "资源区",
+            jarCapacity: 4,
+            liquidCapacity: 4,
+            acceptedLiquids: [LiquidMark.Yang]);
+        var target = new Zone(
+            "主工作台区",
+            jarCapacity: 2,
+            liquidCapacity: 2,
+            acceptedLiquids: [LiquidMark.Yang]);
+        var jar = TestData.Jar("圆");
+        source.AddJar(jar);
+
+        var outcome = CommitExpanders.ExpandGate(
+            "资源区",
+            "主工作台区",
+            source,
+            target,
+            jarCapacity: 2,
+            liquidCapacity: 2,
+            acceptedLiquids: new HashSet<LiquidMark> { LiquidMark.Yang },
+            requested: [jar],
+            liquidType: LiquidMark.Yang,
+            liquidCount: 1,
+            executionId: 3,
+            availableLiquid: 1);
+
+        var expansion = Assert.IsType<ExpansionResult>(outcome.Result);
+        Assert.Contains(
+            expansion.ReadDependencies,
+            dependency => dependency.Kind == DependencyKind.ZoneJarCount && dependency.Key == "主工作台区");
+        Assert.Contains(
+            expansion.ReadDependencies,
+            dependency => dependency.Kind == DependencyKind.ZoneLiquidCount && dependency.Key == "资源区");
+    }
+
     private sealed class ProbeObserver(bool wantsSnapshot) : IWorldCommitObserver
     {
         public CommitInfo? Commit { get; private set; }

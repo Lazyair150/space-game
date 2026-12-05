@@ -199,4 +199,49 @@ public sealed class WorkbenchQueueTests
         Assert.Empty(queue.Entries);
         Assert.Equal(ExecutionState.Aborted, execution.State);
     }
+
+    [Fact]
+    public void TakingResultRemovesCachedResult()
+    {
+        var bench = TestData.MainWorkbench();
+        var jar = TestData.Jar("圆");
+        jar.ExecutionId = 7;
+        bench.AddJar(jar);
+        var queue = bench.OperationQueue;
+        queue.Enqueue(7, WorkbenchOperation.Fill(), jar);
+
+        var head = queue.TryExecuteHead();
+        Assert.True(head.Executed);
+        Assert.Equal(1, queue.PendingResultCount);
+
+        Assert.True(queue.TryTakeResult(7, jar, out var result));
+        Assert.Equal(0, queue.PendingResultCount);
+        Assert.True(result!.Executed);
+    }
+
+    [Fact]
+    public void CancelingExecutionDropsEntriesAndCachedResults()
+    {
+        var bench = TestData.MainWorkbench();
+        var jar = TestData.Jar("圆");
+        var waiting = TestData.Jar("方");
+        jar.ExecutionId = 7;
+        waiting.ExecutionId = 7;
+        bench.AddJar(jar);
+        bench.AddJar(waiting);
+        var queue = bench.OperationQueue;
+        queue.Enqueue(7, WorkbenchOperation.Fill(), jar);
+        queue.Enqueue(7, WorkbenchOperation.Fill(), waiting);
+
+        var head = queue.TryExecuteHead();
+        Assert.True(head.Executed);
+        Assert.Equal(1, queue.PendingResultCount);
+        Assert.Single(queue.Entries);
+
+        var cancelled = queue.CancelExecution(7);
+
+        Assert.Single(cancelled);
+        Assert.Empty(queue.Entries);
+        Assert.Equal(0, queue.PendingResultCount);
+    }
 }

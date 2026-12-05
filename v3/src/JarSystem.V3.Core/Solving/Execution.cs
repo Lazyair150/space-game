@@ -567,6 +567,8 @@ public sealed class Execution
                                 throw new InvalidOperationException(
                                     $"锁定执行包含未知的 PrimitiveOp：{op.Kind}。");
                         }
+
+                        ledger.MarkPrimitiveApplied();
                     }
 
                     MarkLockedZones(scope);
@@ -957,6 +959,8 @@ public sealed class Execution
                             throw new InvalidOperationException(
                                 $"闸门转移包含未知的 PrimitiveOp：{op.Kind}。");
                     }
+
+                    ledger.MarkPrimitiveApplied();
                 }
 
                 partial = expansion.Partial;
@@ -1221,6 +1225,7 @@ public sealed class Execution
                     }
 
                     deliverOp.Zone.ApplyDeliverJars(deliverOp.Jars, deliverOp.ExecutionId, scope);
+                    ledger.MarkPrimitiveApplied();
                 }
 
                 _delivered = delivered.Count;

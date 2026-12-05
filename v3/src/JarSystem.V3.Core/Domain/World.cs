@@ -846,7 +846,11 @@ public sealed class World
             exception.Message,
             scope.ChangedZones.Select(zone => zone.Name).ToList(),
             scope.Facts.Select(fact => fact.Kind).ToList(),
-            appliedParticipants));
+            appliedParticipants,
+            scope.Ledger.Intents.Count,
+            scope.Ledger.PlannedPrimitives,
+            scope.Ledger.AppliedPrimitives,
+            scope.Ledger.FactDrafts.Count));
         scope.Ledger.TryFault(_commitFaults.Count);
 
         return WorldCommandResult.Reject(

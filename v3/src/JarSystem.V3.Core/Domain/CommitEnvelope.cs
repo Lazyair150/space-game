@@ -177,8 +177,8 @@ internal sealed class CommitEnvelope
 }
 
 /// <summary>
-/// 一次故障提交的记录。它只回答三个问题：哪个 World 实例、哪个提交编号、
-/// 在哪一阶段以什么异常失败；不承诺重放，也不等同于恢复方案。
+/// 一次故障提交的记录。它回答：哪个 World 实例、哪个提交编号、在哪一阶段以什么异常失败，
+/// 以及故障发生时意图/Primitive/事实/参与者的进度；不承诺重放，也不等同于恢复方案。
 /// </summary>
 internal sealed record CommitFaultRecord(
     WorldIncarnationId IncarnationId,
@@ -190,7 +190,11 @@ internal sealed record CommitFaultRecord(
     string Message,
     IReadOnlyList<string> ChangedZones,
     IReadOnlyList<string>? FactKinds = null,
-    IReadOnlyList<string>? AppliedParticipants = null)
+    IReadOnlyList<string>? AppliedParticipants = null,
+    int IntentCount = 0,
+    int PlannedPrimitives = 0,
+    int AppliedPrimitives = 0,
+    int FactDraftCount = 0)
 {
     /// <summary>故障世界需要单独恢复流程；不承诺自动回滚。</summary>
     public bool RequiresRecovery => true;
