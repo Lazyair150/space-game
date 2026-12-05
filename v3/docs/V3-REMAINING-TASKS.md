@@ -2,7 +2,7 @@
 
 > 基线：`v3/event-model-contract` @ `9c40a67`
 > 依据：`V3-DESIGN-CODE-AUDIT.md`（A01–A31）
-> 状态：阶段 1 完成；阶段 2 第一批（R-01..R-04）已完成（2026-12-05）
+> 状态：阶段 1、2 完成；阶段 3 R-05 已完成（2026-12-05）
 > 原则：只修审计确认的缺口；不改已冻结语义；不新增架构能力。
 
 ## 1. 依赖图
@@ -61,7 +61,7 @@ R-08 最终 CI 与封版（SC-12，需推送授权）
 - 允许修改：`WorldCommitObservation.cs` 字段注释、`docs/architecture/c-phase-implementation-log.md`。
 - 验收：字段注释与文档一致；不改行为。
 
-### R-05 跨模块集成测试（SC-09）
+### R-05 跨模块集成测试（SC-09） — 完成（2026-12-05）
 
 - 设计条款：收尾指导书阶段 3；`review-0002` 场景要求。
 - 场景（新建 `tests/JarSystem.V3.Tests/IntegrationScenarioTests.cs`）：

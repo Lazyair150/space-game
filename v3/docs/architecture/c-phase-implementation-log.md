@@ -75,7 +75,7 @@
 | C1-20 三事实同提交 | 通过 | `DeliverPublishesThreeFactsInOneCommit` |
 | C1-21/22 载荷数量/批次幂等 | 通过 | `EmitGate` 计数与 `_operated` 保持 |
 | C1-23 观察不可重入 | 通过（既有） | `WorldAuthorityTests` 观察重入用例 |
-| C1-24 既有回归 | 通过 | 185 旧用例全过（合计 222） |
+| C1-24 既有回归 | 通过 | 185 旧用例全过（合计 230） |
 | C1-25 公共 API 冻结 | 通过 | `CommitContractTests.CommitContractTypesStayInternal` 反射断言全部提交对象类型（20 个）均为 internal；`WorldCommandRejection` 仅追加枚举值 |
 | C1-26 非宣称审查 | 通过（见 §6） | 本节列出 Phase 1 明确不声称的 8 项 |
 | C1-27 SingleAttempt 三事实同 CommitId | 通过 | `DeliverPublishesThreeFactsInOneCommit`（三者 CommitId 相同、WorldVersion 相同） |
@@ -83,7 +83,7 @@
 ## 4. 验证证据
 
 - `dotnet build v3\JarSystem.V3.slnx -c Release`：0 warning / 0 error。
-- 测试：`total: 222, failed: 0, skipped: 0`（185 既有 + 37 新增提交契约/账本/队列/Zone 拆分/参与者/收尾证据用例）。
+- 测试：`total: 230, failed: 0, skipped: 0`（185 既有 + 37 新增提交契约/账本/队列/Zone 拆分/参与者/收尾证据用例）。
 - 测试运行注意：本机要求把 `TMP`/`TEMP`/`TMPDIR` 指到工作区内可写目录（如 `v3\.tmp-tests`），否则 `WebProjectionTests` 的 `PresetStore` 无法在系统临时目录创建目录（环境 ACL 问题，与代码无关）。
 
 ## 6. C1-26 非宣称审查
@@ -136,6 +136,6 @@ Phase 1 明确**不**声称以下能力（文档与报告不得越界表述）�
 
 ## 9. 验收结论
 
-- 27 项 C1-01..27：全部通过（证据见 §3 对照表与 §4 测试清单）；222/222 测试通过、0 warning。
+- 27 项 C1-01..27：全部通过（证据见 §3 对照表与 §4 测试清单）；230/230 测试通过、0 warning。
 - 明确边界：故障恢复协议、崩溃恢复、跨域业务域参与者、逐提交快照回放——不在本阶段承诺，列于 §6 非宣称清单与 §7 剩余项。
 - 下一阶段若继续：订单生命周期接入 Core（AttemptOpened/AttemptFailed/Succeeded 的落地）、故障恢复流程、Web 暴露提交信封与诊断。
