@@ -1,0 +1,39 @@
+name: FPS World V3 Integration
+
+on:
+  push:
+    paths:
+      - "fps-world/**"
+      - ".github/workflows/fps-world-ci.yml"
+  pull_request:
+    paths:
+      - "fps-world/**"
+      - ".github/workflows/fps-world-ci.yml"
+
+concurrency:
+  group: fps-world-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore fps-world/FpsWorld.csproj
+
+      - name: Build
+        run: dotnet build fps-world/FpsWorld.csproj --configuration Release --no-restore
+
+      - name: V3 integration smoke test
+        run: dotnet run --project fps-world/FpsWorld.csproj --configuration Release --no-build -- --self-test
