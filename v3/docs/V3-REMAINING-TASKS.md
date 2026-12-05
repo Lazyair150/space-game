@@ -2,7 +2,7 @@
 
 > 基线：`v3/event-model-contract` @ `9c40a67`
 > 依据：`V3-DESIGN-CODE-AUDIT.md`（A01–A31）
-> 状态：阶段 1、2 完成；阶段 3 R-05、R-06 已完成（2026-12-05）
+> 状态：阶段 1–3、阶段 5 完成；R-08（CI/推送）待授权（2026-12-05）
 > 原则：只修审计确认的缺口；不改已冻结语义；不新增架构能力。
 
 ## 1. 依赖图
@@ -83,7 +83,7 @@ R-08 最终 CI 与封版（SC-12，需推送授权）
 - 允许修改：无（如需修正脚本，写到 `.tmp-tests/`）。
 - 验收：记录到 `c-phase-implementation-log.md` §8（命令、SHA、结果）；DTO 与 Core 隔离由 `WebProjectionTests` 承担。
 
-### R-07 文档封版（SC-11）
+### R-07 文档封版（SC-11） — 完成（2026-12-05）
 
 - 文件：`README.md`、`docs/00-开工指导.md`、`docs/03-工程化推进.md`、`docs/15-事件模型实现审计.md`、`docs/20`（A–G 状态）、`docs/21`（差异表）、`docs/22`（结论）、`docs/architecture/*`。
 - 新增：`docs/V3-Final-Acceptance-Report.md`（分支/SHA、范围、完成项、测试覆盖、构建/CI、保留差异、非目标、风险、验收结论）。

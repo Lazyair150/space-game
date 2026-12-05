@@ -1,6 +1,6 @@
 # V3 收尾范围闭口（V3 Scope Closure）
 
-> 状态：**阶段 0、1、2 完成；阶段 3（R-05/R-06）完成**（2026-12-05）
+> 状态：**阶段 0–3 完成；阶段 4 构建/测试/Web 完成、CI 待授权；阶段 5 文档封版完成**（2026-12-05）
 > 本文件是本次 V3 收尾工作的唯一边界与任务索引。它不是新的架构设计文档。
 > 配套文件：`V3-DESIGN-CODE-AUDIT.md`（差异审计）、`V3-REMAINING-TASKS.md`（修复顺序与任务卡）。
 
@@ -82,8 +82,8 @@
 | SC-08 | Observer / DTO | SC-01 | 已审计-通过（A26–A28，R-04 补快照语义） |
 | SC-09 | 跨模块集成测试 | SC-02–08 | **完成**（`IntegrationScenarioTests` 8 条场景） |
 | SC-10 | Web 验收 | SC-09 | **完成**（静态资源 + reset/select/tick/state + preset 往返） |
-| SC-11 | 文档同步 | SC-09、10 | 待执行 |
-| SC-12 | 最终 CI 与封版 | SC-11 | 待执行 |
+| SC-11 | 文档同步 | SC-09、10 | **完成**（`V3-Final-Acceptance-Report.md` + 各文档状态/计数同步） |
+| SC-12 | 最终 CI 与封版 | SC-11 | **待授权**（需推送 `v3/event-model-contract` 记录 Actions SHA/Run） |
 
 SC-02–08 是审计工作包，不等于都缺陷；审计确认完成的条目直接关闭。
 
