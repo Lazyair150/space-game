@@ -132,10 +132,13 @@ Phase 1 明确**不**声称以下能力（文档与报告不得越界表述）�
 - 启动：`dotnet run --project src/JarSystem.V3.Web/JarSystem.V3.Web.csproj -c Release --no-build`，监听 `http://127.0.0.1:5080`（run.bat 的 build 段与启动段等价）。
 - 接口冒烟：`GET /api/state` 200；`GET /api/catalog` 200；`GET /` 200（index 8370 字节）；`GET /app.js` 200。
 - 玩法闭环（自动化脚本逐项调用）：`POST /api/reset` → 5 张默认订单、feasible=[1,2,4] → `POST /api/select/0` 返回 `{"ok":true}`、执行 #1 锁定 → 连续 `POST /api/tick` 6 次 → `GET /api/state`：`history[0].statusText = "已交付"`、执行状态 `Delivered`、stage 4「交付」、6 个事件、0 观察错误。
+- 静态资源（R-06 补充）：`GET /` 200（8370 字节，含 `app.js` 引用）；`GET /app.js` 200（38381 字节）；`GET /styles.css` 200（18673 字节）；`GET /api/catalog` 5 个场景。
+- 玩法闭环（R-06 复核，脚本 `web_acceptance.py`）：reset → feasible=[0,1,2,4] → select/0 `ok=true` → select/3（不可行）`ok=false` → tick 6 次 → `Delivered`，stage「完成」；事件序列 Locked → GateOpened(资源区→主台，0 只) → GateOpened(主台→从台，1 只+1 液) → OperationApplied(Reshape→长) → GateOpened(从台→订单区，2 只) → Delivered(2 只)，`executionId=1`、`schemaVersion=2`。最终 `worldVersion=11`、`scheduler.blocked=false`、history 状态 `Delivery`。
+- preset 往返：`POST /api/presets`（acceptance-probe）200 → `POST /api/presets/acceptance-probe/load` 200（5 张订单）→ `DELETE` 200。
 - 结论：核心提交契约改造没有破坏 Web 手动玩法；run.bat 流程（构建→端口检查→启动→等待 /api/state→打开界面）可用。
 
 ## 9. 验收结论
 
 - 27 项 C1-01..27：全部通过（证据见 §3 对照表与 §4 测试清单）；230/230 测试通过、0 warning。
 - 明确边界：故障恢复协议、崩溃恢复、跨域业务域参与者、逐提交快照回放——不在本阶段承诺，列于 §6 非宣称清单与 §7 剩余项。
-- 下一阶段若继续：订单生命周期接入 Core（AttemptOpened/AttemptFailed/Succeeded 的落地）、故障恢复流程、Web 暴露提交信封与诊断。
+- 若继续（Deferred）：订单生命周期接入 Core（AttemptOpened/AttemptFailed/Succeeded 的落地）、故障恢复流程、Web 暴露提交信封与诊断。
