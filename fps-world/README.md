@@ -12,7 +12,7 @@ Windows：双击本目录的 `run.bat`。
 dotnet run --project fps-world/FpsWorld.csproj -c Release
 ```
 
-浏览器打开 <http://127.0.0.1:5090>。需要 .NET 10 SDK。
+浏览器打开 <http://127.0.0.1:5090>。需要 .NET 10 SDK。启动脚本会在当前目录运行宿主服务；关闭命令窗口即可停止。
 
 ## 体验流程
 
