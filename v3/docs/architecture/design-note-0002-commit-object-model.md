@@ -1,6 +1,6 @@
 # Design Note 0002: 提交对象模型与 Intent Ledger（C 阶段设计基线）
 
-- 状态：设计基线（C 阶段冻结，2026-12-05）；只读设计稿——不含实现改动，未修改 `src/`，未写入 GitHub
+- 状态：设计基线（C 阶段冻结，2026-12-05）；Phase 1 已按本稿实现（见 `docs/architecture/c-phase-implementation-log.md`）——实现细节与差异以实现记录为准，本文保持设计基线不改写
 - 日期：2026-12-05
 - 范围：IntentLedger、CommitEnvelope、CommitContext、CommitInfo 的职责、生命周期、字段、可变性与失败语义；Intent Ledger v1 语义（BusinessIntent / ExpansionResult / PrimitiveOp / Shadow / 状态机）；Apply 十条契约
 - 非范围：实现与代码修改、Fault Ledger 字段、崩溃恢复协议、`FactTypeId`/`Fact` 类型体系、事件流图、Web 端改造

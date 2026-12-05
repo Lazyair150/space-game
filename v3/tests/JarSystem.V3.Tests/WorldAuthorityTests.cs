@@ -110,14 +110,16 @@ public sealed class WorldAuthorityTests
     {
         var world = CreateWorld();
 
-        Assert.Throws<InvalidOperationException>(() =>
-            world.RunTransition(TransitionKind.ExecutionLock, executionId: null, scope =>
-            {
-                scope.AssignExecutionId(world.PeekNextExecutionId());
-                scope.MarkChanged(world.Main);
-                throw new InvalidOperationException("注入写入阶段故障。");
-            }));
+        var result = world.RunTransition(TransitionKind.ExecutionLock, executionId: null, scope =>
+        {
+            scope.AssignExecutionId(world.PeekNextExecutionId());
+            scope.MarkChanged(world.Main);
+            throw new InvalidOperationException("注入写入阶段故障。");
+        });
 
+        Assert.Equal(WorldCommandRejection.CommitFaulted, result.Rejection);
+        Assert.True(world.IsCommitFaulted);
+        Assert.Single(world.CommitFaults);
         Assert.Equal(1, world.PeekNextExecutionId());
         Assert.Empty(world.Main.Jars);
         Assert.Equal(0, world.ZoneVersion(world.Main));
@@ -238,7 +240,10 @@ public sealed class WorldAuthorityTests
     public void CommittedTransitionScopeRejectsFurtherChanges()
     {
         var world = CreateWorld();
-        var scope = new WorldTransitionScope(TransitionKind.Seal, executionId: null);
+        var scope = new WorldTransitionScope(
+            TransitionKind.Seal,
+            executionId: null,
+            new IntentLedger(world.IncarnationId, TransitionKind.Seal, "test"));
         scope.MarkChanged(world.Main);
         scope.Commit();
 
@@ -453,11 +458,11 @@ public sealed class WorldAuthorityTests
         Assert.Null(typeof(WorkbenchOperationQueue).GetMethod("CancelAll", BindingFlags.Instance | BindingFlags.NonPublic));
     }
 
-    private sealed class ActionCommitObserver(Action<WorldCommitInfo, WorldResourceSnapshot?> action)
+    private sealed class ActionCommitObserver(Action<CommitInfo, WorldResourceSnapshot?> action)
         : IWorldCommitObserver
     {
         public bool WantsSnapshot => false;
 
-        public void OnCommitted(WorldCommitInfo info, WorldResourceSnapshot? snapshot) => action(info, snapshot);
+        public void OnCommitted(CommitInfo info, WorldResourceSnapshot? snapshot) => action(info, snapshot);
     }
 }

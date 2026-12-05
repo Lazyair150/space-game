@@ -13,9 +13,20 @@ public sealed class World
     private int _commandDepth;
     private int _observerDepth;
     private bool _sealed;
+    private bool _commitFaulted;
+    private WorldTransitionScope? _activeScope;
+    private long _commitCounter;
+    private CommitEnvelope? _lastCommit;
+    private readonly List<CommitEnvelope> _commitEnvelopes = [];
+    private readonly List<CommitFaultRecord> _commitFaults = [];
     private IWorldCommitObserver[] _commitObservers = [];
+    private readonly List<ICommitParticipant> _commitParticipants = [];
+    private const int CommitErrorLogLimit = 16;
     private readonly List<string> _commitObserverErrors = [];
     private readonly List<string> _commitSnapshotErrors = [];
+    private int _commitObserverErrorCount;
+    private int _commitSnapshotErrorCount;
+    private int _commitSkippedObserverCount;
     private readonly Dictionary<Zone, int> _zoneVersions = [];
     private readonly Zone[] _routeA;
     private readonly Zone[] _routeB;
@@ -27,6 +38,7 @@ public sealed class World
         ArgumentNullException.ThrowIfNull(main);
         ArgumentNullException.ThrowIfNull(secondary);
 
+        IncarnationId = WorldIncarnationId.New();
         Resource = new Zone("资源区");
         Main = new Zone("主工作台区", main);
         Secondary = new Zone("从工作台区", secondary);
@@ -41,7 +53,22 @@ public sealed class World
         Wire(Main);
         Wire(Secondary);
         Wire(Order);
+        WireQueue(main.OperationQueue);
+        WireQueue(secondary.OperationQueue);
     }
+
+    private void WireQueue(WorkbenchOperationQueue queue) => queue.Changed = () => OnQueueChanged(queue);
+
+    private void OnQueueChanged(WorkbenchOperationQueue queue)
+    {
+        // 队列在转移内变化时登记，由提交统一发布；转移外变化不进提交（Phase 2 前没有这种路径）。
+        _activeScope?.MarkQueueChanged(queue);
+    }
+
+    private string QueueName(WorkbenchOperationQueue queue) =>
+        queue == Main.Workbench?.OperationQueue
+            ? "Main"
+            : queue == Secondary.Workbench?.OperationQueue ? "Secondary" : "Unknown";
 
     public Zone Resource { get; }
 
@@ -51,8 +78,22 @@ public sealed class World
 
     public Zone Order { get; }
 
+    /// <summary>本 World 实例的身份；世界被替换后旧身份不再沿用。</summary>
+    internal WorldIncarnationId IncarnationId { get; }
+
     /// <summary>世界是否已经完成装配并封存；封存后只能走运行期命令。</summary>
     public bool IsSealed => _sealed;
+
+    /// <summary>最近一次成功提交的信封；没有成功提交时为 null。</summary>
+    internal CommitEnvelope? LastCommit => _lastCommit;
+
+    /// <summary>最近成功提交的信封序列（有界保留），供内部诊断与测试读取。</summary>
+    internal IReadOnlyList<CommitEnvelope> CommitEnvelopes => _commitEnvelopes;
+
+    /// <summary>提交故障记录；进入故障后世界不再接受普通写命令。</summary>
+    internal IReadOnlyList<CommitFaultRecord> CommitFaults => _commitFaults;
+
+    internal bool IsCommitFaulted => _commitFaulted;
 
     /// <summary>最近一次世界命令的结果；只用于诊断，不参与状态判断。</summary>
     public WorldCommandResult LastCommand { get; private set; }
@@ -229,6 +270,31 @@ public sealed class World
         _commitObservers = next;
     }
 
+    internal IReadOnlyList<ICommitParticipant> CommitParticipants => _commitParticipants.ToArray();
+
+    /// <summary>
+    /// 注册提交参与者。参与者必须在世界产生第一次提交之前注册；同一事实种类只能有一个应用者。
+    /// </summary>
+    internal void RegisterCommitParticipant(ICommitParticipant participant)
+    {
+        ArgumentNullException.ThrowIfNull(participant);
+        if (_commitCounter > 0)
+        {
+            throw new InvalidOperationException("提交参与者必须在世界产生第一次提交之前注册。");
+        }
+
+        foreach (var existing in _commitParticipants)
+        {
+            var duplicate = existing.FactKinds.FirstOrDefault(kind => participant.FactKinds.Contains(kind));
+            if (duplicate is not null)
+            {
+                throw new InvalidOperationException($"事实种类 {duplicate} 已经由另一个参与者应用。");
+            }
+        }
+
+        _commitParticipants.Add(participant);
+    }
+
     internal bool UnregisterCommitObserver(IWorldCommitObserver observer)
     {
         ArgumentNullException.ThrowIfNull(observer);
@@ -248,6 +314,24 @@ public sealed class World
     /// <summary>观察者异常记录；只用于诊断，不参与提交结果。</summary>
     internal IReadOnlyList<string> CommitObserverErrors =>
         Array.AsReadOnly(_commitObserverErrors.ToArray());
+
+    /// <summary>
+    /// 有限对外诊断：计数与最近若干条错误，不携带观察者对象引用，也不进入 CommitContext。
+    /// </summary>
+    internal CommitObservationDiagnostics CreateCommitObservationDiagnostics() => new(
+        _commitObserverErrorCount,
+        _commitSnapshotErrorCount,
+        _commitSkippedObserverCount,
+        Array.AsReadOnly(_commitObserverErrors.ToArray()));
+
+    private static void AddBoundedError(List<string> errors, string message)
+    {
+        errors.Add(message);
+        if (errors.Count > CommitErrorLogLimit)
+        {
+            errors.RemoveAt(0);
+        }
+    }
 
     /// <summary>
     /// 快照捕获失败记录。它与观察者异常分开：捕获失败是观察投影自身的问题，
@@ -306,7 +390,8 @@ public sealed class World
                     source.StoredLiquidType,
                     source.StoredLiquidCount,
                     Array.AsReadOnly(queue),
-                    source.OperationQueue.PendingResultCount);
+                    source.OperationQueue.PendingResultCount,
+                    source.OperationQueue.Version);
             }
 
             snapshots[index] = new ZoneResourceSnapshot(
@@ -328,7 +413,13 @@ public sealed class World
         return new WorldResourceSnapshot(Version, Array.AsReadOnly(snapshots));
     }
 
-    private void NotifyCommitted(TransitionKind kind, int? executionId, WorldTransitionScope scope)
+    private void NotifyCommitted(
+        TransitionKind kind,
+        int? executionId,
+        WorldTransitionScope scope,
+        CommitIdentity identity,
+        IReadOnlyList<ICommitFact> facts,
+        IReadOnlyList<QueueVersionInfo> changedQueues)
     {
         var observers = _commitObservers;
         if (observers.Length == 0)
@@ -345,11 +436,20 @@ public sealed class World
             }
         }
 
-        var commit = new WorldCommitInfo(
+        var commit = new CommitInfo(
             kind,
             executionId,
             Version,
-            Array.AsReadOnly(changed.ToArray()));
+            Array.AsReadOnly(changed.ToArray()),
+            Identity: identity,
+            Facts: facts,
+            ChangedQueues: changedQueues,
+            Context: new CommitContext(
+                identity.IncarnationId,
+                identity.CommitId,
+                kind,
+                executionId,
+                CommitPhase.Notify));
 
         var wantsSnapshot = new bool[observers.Length];
         var skip = new bool[observers.Length];
@@ -364,7 +464,9 @@ public sealed class World
             catch (Exception exception)
             {
                 skip[index] = true;
-                _commitObserverErrors.Add($"{observers[index].GetType().Name}：{exception.Message}");
+                _commitSkippedObserverCount++;
+                _commitObserverErrorCount++;
+                AddBoundedError(_commitObserverErrors, $"{observers[index].GetType().Name}：{exception.Message}");
             }
         }
 
@@ -379,7 +481,8 @@ public sealed class World
             catch (Exception exception)
             {
                 snapshotCaptureFailed = true;
-                _commitSnapshotErrors.Add($"快照捕获失败：{exception.Message}");
+                _commitSnapshotErrorCount++;
+                AddBoundedError(_commitSnapshotErrors, $"快照捕获失败：{exception.Message}");
             }
         }
 
@@ -387,6 +490,10 @@ public sealed class World
         {
             commit = commit with { SnapshotCaptureFailed = true };
         }
+
+        // 诊断是独立对象：计数到本提交派发之前为止，当前提交观察者抛出的异常
+        // 会在下一次提交的诊断中体现，并立即可通过 CommitObserverErrors 查看。
+        commit = commit with { Diagnostics = CreateCommitObservationDiagnostics() };
 
         for (var index = 0; index < observers.Length; index++)
         {
@@ -403,7 +510,8 @@ public sealed class World
             }
             catch (Exception exception)
             {
-                _commitObserverErrors.Add($"{observer.GetType().Name}：{exception.Message}");
+                _commitObserverErrorCount++;
+                AddBoundedError(_commitObserverErrors, $"{observer.GetType().Name}：{exception.Message}");
             }
             finally
             {
@@ -509,6 +617,13 @@ public sealed class World
                 "世界写命令不能重入。"));
         }
 
+        if (_commitFaulted)
+        {
+            return Record(WorldCommandResult.Reject(
+                WorldCommandRejection.InvalidState,
+                "世界已进入提交故障状态，拒绝新的普通写命令。"));
+        }
+
         _commandDepth++;
         try
         {
@@ -527,7 +642,8 @@ public sealed class World
     internal WorldCommandResult RunTransition(
         TransitionKind kind,
         int? executionId,
-        Func<WorldTransitionScope, WorldCommandResult> body)
+        Func<WorldTransitionScope, WorldCommandResult> body,
+        string? logicalActionId = null)
     {
         ArgumentNullException.ThrowIfNull(body);
 
@@ -545,15 +661,37 @@ public sealed class World
                 "世界写命令不能重入。"));
         }
 
+        if (_commitFaulted)
+        {
+            return Record(WorldCommandResult.Reject(
+                WorldCommandRejection.InvalidState,
+                "世界已进入提交故障状态，拒绝新的普通提交。"));
+        }
+
         _commandDepth++;
         try
         {
-            var scope = new WorldTransitionScope(kind, executionId);
-            var result = body(scope);
+            var scope = new WorldTransitionScope(
+                kind,
+                executionId,
+                new IntentLedger(IncarnationId, kind, logicalActionId ?? DefaultLogicalActionId(kind)));
+            _activeScope = scope;
+            WorldCommandResult result;
+            try
+            {
+                result = body(scope);
+            }
+            catch (Exception exception) when (scope.ChangedZones.Count > 0 || scope.QueueChanges.Count > 0)
+            {
+                // 修改阶段发生程序异常：已经开始的提交不能当作普通拒绝回滚，
+                // 也不应被记录为成功提交。世界进入故障状态，等待恢复方案。
+                return Record(RecordFault(
+                    scope, kind, executionId, null, exception, CommitPhase.ResourceMutation));
+            }
 
             if (!result.Accepted)
             {
-                if (scope.ChangedZones.Count > 0)
+                if (scope.ChangedZones.Count > 0 || scope.QueueChanges.Count > 0)
                 {
                     throw new InvalidOperationException(
                         $"被拒绝的 {kind} 转移仍修改了状态，违反零副作用契约。");
@@ -562,21 +700,158 @@ public sealed class World
                 return Record(result);
             }
 
-            if (scope.HasAssignedExecutionId)
+            var identity = new CommitIdentity(
+                IncarnationId,
+                new CommitId(++_commitCounter),
+                logicalActionId ?? DefaultLogicalActionId(kind));
+
+            var participants = _commitParticipants
+                .Where(participant => participant.FactKinds.Any(kind => scope.Facts.Any(fact => fact.Kind == kind)))
+                .ToList();
+            // 参与者上下文携带预发布区/队列版本：CommitInfo 携带发布后版本，两者语义不同。
+            var participantChangedZones = scope.ChangedZones
+                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone)))
+                .OrderBy(info => info.ZoneIndex)
+                .ToList();
+            var participantChangedQueues = scope.QueueChanges
+                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version))
+                .ToList();
+            var participantContext = new CommitContext(
+                identity.IncarnationId,
+                identity.CommitId,
+                kind,
+                scope.HasAssignedExecutionId ? scope.ExecutionId : executionId,
+                CommitPhase.Validate,
+                participantChangedZones,
+                participantChangedQueues);
+
+            foreach (var participant in participants)
             {
-                // 编号只在转移成功提交时推进；写入阶段抛异常不会消耗编号。
-                CommitExecutionId(scope.ExecutionId!.Value);
+                WorldCommandResult validation;
+                try
+                {
+                    validation = participant.Validate(participantContext, scope.Facts);
+                }
+                catch (Exception exception)
+                {
+                    return Record(RecordFault(
+                        scope, kind, executionId, identity, exception, CommitPhase.Validate));
+                }
+
+                if (validation.Accepted)
+                {
+                    continue;
+                }
+
+                if (scope.ChangedZones.Count > 0 || scope.QueueChanges.Count > 0)
+                {
+                    // 参与者只能在尚未产生修改时拒绝；修改之后再拒绝属于契约违反。
+                    return Record(RecordFault(
+                        scope, kind, executionId, identity,
+                        new InvalidOperationException(
+                            $"参与者 {participant.GetType().Name} 在已修改状态的提交中拒绝了 {kind}。"),
+                        CommitPhase.Validate));
+                }
+
+                return Record(validation);
+            }
+
+            try
+            {
+                if (scope.HasAssignedExecutionId)
+                {
+                    // 编号只在转移成功提交时推进；提交期冲突属于故障，不是普通拒绝。
+                    CommitExecutionId(scope.ExecutionId!.Value);
+                }
+            }
+            catch (Exception exception)
+            {
+                return Record(RecordFault(
+                    scope, kind, executionId, identity, exception, CommitPhase.Identity));
+            }
+
+            if (participants.Count > 0)
+            {
+                var applyContext = participantContext with { Phase = CommitPhase.Apply };
+                var appliedParticipants = new List<string>();
+                foreach (var participant in participants)
+                {
+                    try
+                    {
+                        participant.Apply(applyContext, scope.Facts);
+                        appliedParticipants.Add(participant.GetType().Name);
+                    }
+                    catch (Exception exception)
+                    {
+                        return Record(RecordFault(
+                            scope, kind, executionId, identity, exception, CommitPhase.Apply,
+                            appliedParticipants));
+                    }
+                }
             }
 
             scope.Commit();
             Publish(scope);
-            NotifyCommitted(kind, executionId, scope);
+
+            var changed = scope.ChangedZones
+                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone)))
+                .OrderBy(info => info.ZoneIndex)
+                .ToList();
+
+            // Lock 这类“提交时才分配编号”的转移，信封与观察者都应看到已提交的执行编号，
+            // 而不是调用方传入的 null。
+            var effectiveExecutionId = scope.HasAssignedExecutionId ? scope.ExecutionId : executionId;
+            var changedQueues = scope.QueueChanges
+                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version))
+                .ToList();
+            var envelope = CommitEnvelope.Create(
+                identity, kind, effectiveExecutionId, scope.Facts, changed, changedQueues);
+            _lastCommit = envelope;
+            _commitEnvelopes.Add(envelope);
+            if (_commitEnvelopes.Count > 256)
+            {
+                _commitEnvelopes.RemoveAt(0);
+            }
+
+            NotifyCommitted(kind, effectiveExecutionId, scope, identity, envelope.Facts, changedQueues);
             return Record(result);
         }
         finally
         {
+            _activeScope = null;
             _commandDepth--;
         }
+    }
+
+    private static string DefaultLogicalActionId(TransitionKind kind) =>
+        kind.ToString().ToLowerInvariant();
+
+    private WorldCommandResult RecordFault(
+        WorldTransitionScope scope,
+        TransitionKind kind,
+        int? executionId,
+        CommitIdentity? identity,
+        Exception exception,
+        CommitPhase phase,
+        IReadOnlyList<string>? appliedParticipants = null)
+    {
+        _commitFaulted = true;
+        _commitFaults.Add(new CommitFaultRecord(
+            IncarnationId,
+            identity?.CommitId,
+            kind,
+            executionId,
+            phase,
+            new FaultSite(kind, phase, $"{kind}.{phase}"),
+            exception.Message,
+            scope.ChangedZones.Select(zone => zone.Name).ToList(),
+            scope.Facts.Select(fact => fact.Kind).ToList(),
+            appliedParticipants));
+        scope.Ledger.TryFault(_commitFaults.Count);
+
+        return WorldCommandResult.Reject(
+            WorldCommandRejection.CommitFaulted,
+            $"提交在 {kind}.{phase} 阶段进入故障状态：{exception.Message}");
     }
 
     /// <summary>

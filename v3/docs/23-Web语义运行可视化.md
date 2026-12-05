@@ -1,5 +1,7 @@
 # V3 Web 语义运行可视化（M23 / M23.1）
 
+> 测试数说明（2026-12-05）：本文的 170 是 M23.1 时点数字；当前全量以 README/docs/00 为准。
+
 状态：已实现（M23 2026-12-04；M23.1 修订 2026-12-04）
 范围：`v3/src/JarSystem.V3.Web`、`tests/JarSystem.V3.Tests/WebProjectionTests.cs`、本文档。
 不改 Core 领域语义，不重设计 Scheduler，不重实现事件系统，不让 Web 成为新的状态权威。

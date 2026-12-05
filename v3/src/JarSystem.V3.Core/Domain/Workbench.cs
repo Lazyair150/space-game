@@ -238,6 +238,14 @@ public sealed class Workbench
         }
     }
 
+    /// <summary>纯判定：能否加入指定液性与数量的散装液。</summary>
+    internal bool CanAcceptLiquid(LiquidMark type, int count) =>
+        type != LiquidMark.Empty &&
+        count > 0 &&
+        _acceptedLiquids.Contains(type) &&
+        _storedLiquidType == type &&
+        _storedLiquidCount + count <= LiquidCapacity;
+
     internal bool TryAddLiquid(LiquidMark type, int count, bool notify = true)
     {
         if (type == LiquidMark.Empty || count <= 0) return false;

@@ -1,17 +1,35 @@
 namespace JarSystem.V3.Core.Domain;
 
+/// <summary>工作台队列的已发布版本；队列与世界资源版本独立编号。</summary>
+internal sealed record QueueVersionInfo(string Name, long Version);
+
 /// <summary>
 /// 一次成功 Primitive Transition 提交后的只读观察。它不是事务阶段：
 /// 提交已经完成，观察不能回滚、不能改变命令结果，也不能作为历史事件流使用。
 /// <see cref="WorldVersion"/> 是快照捕获时已发布的 World 版本，不是全局事件序号，
 /// 也不保证能据此推导不同执行之间的业务因果顺序。
 /// </summary>
-internal sealed record WorldCommitInfo(
+internal sealed record CommitInfo(
     TransitionKind Kind,
     int? ExecutionId,
     int WorldVersion,
     IReadOnlyList<ZoneCommitInfo> ChangedZones,
-    bool SnapshotCaptureFailed = false);
+    bool SnapshotCaptureFailed = false,
+    CommitIdentity? Identity = null,
+    IReadOnlyList<ICommitFact>? Facts = null,
+    CommitObservationDiagnostics? Diagnostics = null,
+    CommitContext? Context = null,
+    IReadOnlyList<QueueVersionInfo>? ChangedQueues = null);
+
+/// <summary>
+/// 有界的观察诊断：计数不受上限影响，最近错误只保留有限条。
+/// 它是独立对象，不进入提交上下文，也不能被观察者改写提交结果。
+/// </summary>
+internal sealed record CommitObservationDiagnostics(
+    int ObserverErrorCount,
+    int SnapshotErrorCount,
+    int SkippedObserverCount,
+    IReadOnlyList<string> RecentErrors);
 
 /// <summary>本次提交涉及的区及其提交后的版本。顺序固定为资源、主、从、订单。</summary>
 internal sealed record ZoneCommitInfo(
@@ -67,7 +85,8 @@ internal sealed record WorkbenchResourceSnapshot(
     LiquidMark StoredLiquidType,
     int StoredLiquidCount,
     IReadOnlyList<WorkbenchQueueEntrySnapshot> Queue,
-    int PendingResultCount);
+    int PendingResultCount,
+    long QueueVersion = 0);
 
 internal sealed record WorkbenchQueueEntrySnapshot(
     int ExecutionId,
@@ -84,5 +103,5 @@ internal interface IWorldCommitObserver
 {
     bool WantsSnapshot { get; }
 
-    void OnCommitted(WorldCommitInfo commit, WorldResourceSnapshot? snapshot);
+    void OnCommitted(CommitInfo commit, WorldResourceSnapshot? snapshot);
 }

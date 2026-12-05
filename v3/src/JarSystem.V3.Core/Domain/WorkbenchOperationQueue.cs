@@ -32,6 +32,22 @@ public sealed record WorkbenchHeadResult(
 }
 
 /// <summary>
+/// 队首 Check 的只读结果：是否接受，以及 Apply 阶段应消费的执行自有预留数。
+/// 它不携带任何世界变更，也不驻留在队列里。
+/// </summary>
+internal readonly record struct WorkbenchOperationCheck(
+    bool Accepted,
+    string? Reason,
+    int ReservedLiquidConsumed)
+{
+    public static WorkbenchOperationCheck Rejected(string reason) =>
+        new(false, reason, 0);
+
+    public static WorkbenchOperationCheck Ok(int reservedLiquidConsumed) =>
+        new(true, null, reservedLiquidConsumed);
+}
+
+/// <summary>
 /// 一个工作台的原子操作队列。严格 FIFO；入队不占用工作台；只有队首被
 /// <see cref="TryExecuteHead"/> 复核并执行；失败只报告，由所属执行实例进入
 /// 失败路线并调用 <see cref="CancelExecution"/> 取消它的全部未执行项。
@@ -42,6 +58,19 @@ public sealed class WorkbenchOperationQueue
     private readonly List<WorkbenchQueueEntry> _entries = [];
     private readonly ReadOnlyCollection<WorkbenchQueueEntry> _entriesView;
     private readonly Dictionary<(int ExecutionId, Jar Jar), WorkbenchHeadResult> _results = new();
+    private long _version;
+
+    /// <summary>队列自身的版本：每次队列状态变化（入队、产出结果、取走结果、取消）递增，独立于 World.Version。</summary>
+    internal long Version => _version;
+
+    /// <summary>队列变化通知（由所属 World 接线，用于把队列变化纳入提交观察）。</summary>
+    internal Action? Changed { get; set; }
+
+    private void Bump()
+    {
+        _version++;
+        Changed?.Invoke();
+    }
 
     public WorkbenchOperationQueue(Workbench workbench)
     {
@@ -70,6 +99,7 @@ public sealed class WorkbenchOperationQueue
         ArgumentNullException.ThrowIfNull(jar);
 
         _entries.Add(new WorkbenchQueueEntry(executionId, operation, jar));
+        Bump();
         return _entries.Count - 1;
     }
 
@@ -82,47 +112,54 @@ public sealed class WorkbenchOperationQueue
         }
 
         var entry = _entries[0];
-
-        if (entry.Jar.ExecutionId != entry.ExecutionId)
-        {
-            var rejected = WorkbenchHeadResult.Rejected(
-                entry,
-                $"jar {entry.Jar.Type} 不属执行 #{entry.ExecutionId}（可能已释放）。");
-            _results[(entry.ExecutionId, entry.Jar)] = rejected;
-            return rejected;
-        }
-
-        if (!_workbench.Contains(entry.Jar))
-        {
-            var rejected = WorkbenchHeadResult.Rejected(entry, $"jar {entry.Jar.Type} 不在工作台。");
-            _results[(entry.ExecutionId, entry.Jar)] = rejected;
-            return rejected;
-        }
-
-        if (!_workbench.EnabledOps(entry.Jar).Contains(entry.Operation))
-        {
-            var rejected = WorkbenchHeadResult.Rejected(
-                entry,
-                $"操作 {entry.Operation} 对 {entry.Jar.Type} 不可用。");
-            _results[(entry.ExecutionId, entry.Jar)] = rejected;
-            return rejected;
-        }
-
         WorkbenchHeadResult applied;
+
         if (_workbench.OwnerZone is { } ownerZone)
         {
-            // 正式世界中的工作台必须经所属 Zone 提交：Jar、Total 与执行自己的
-            // Reserved 在同一个 Primitive Transition 中完成。
-            applied = ownerZone.TryApplyWorkbenchOperation(entry, scope);
-            if (!applied.Executed)
+            // 正式世界中的工作台必须经所属 Zone 提交：Check 只读复核，
+            // Apply 消费冻结结果，Jar、总量与执行自己的 Reserved 在同一转移中完成。
+            var check = ownerZone.CheckWorkbenchOperation(entry);
+            if (!check.Accepted)
             {
-                _results[(entry.ExecutionId, entry.Jar)] = applied;
-                return applied;
+                var rejected = WorkbenchHeadResult.Rejected(entry, check.Reason ?? "工作台操作不可执行。");
+                _results[(entry.ExecutionId, entry.Jar)] = rejected;
+                Bump();
+                return rejected;
             }
+
+            applied = ownerZone.ApplyCheckedWorkbenchOperation(entry, check.ReservedLiquidConsumed, scope);
         }
         else
         {
             // 独立 Workbench 单元测试/构造场景没有 World 预留账本。
+            if (entry.Jar.ExecutionId != entry.ExecutionId)
+            {
+                var rejected = WorkbenchHeadResult.Rejected(
+                    entry,
+                    $"jar {entry.Jar.Type} 不属执行 #{entry.ExecutionId}（可能已释放）。");
+                _results[(entry.ExecutionId, entry.Jar)] = rejected;
+                Bump();
+                return rejected;
+            }
+
+            if (!_workbench.Contains(entry.Jar))
+            {
+                var rejected = WorkbenchHeadResult.Rejected(entry, $"jar {entry.Jar.Type} 不在工作台。");
+                _results[(entry.ExecutionId, entry.Jar)] = rejected;
+                Bump();
+                return rejected;
+            }
+
+            if (!_workbench.EnabledOps(entry.Jar).Contains(entry.Operation))
+            {
+                var rejected = WorkbenchHeadResult.Rejected(
+                    entry,
+                    $"操作 {entry.Operation} 对 {entry.Jar.Type} 不可用。");
+                _results[(entry.ExecutionId, entry.Jar)] = rejected;
+                Bump();
+                return rejected;
+            }
+
             var before = entry.Jar.Type;
             if (!_workbench.TryApply(entry.Jar, entry.Operation, out var error))
             {
@@ -136,6 +173,7 @@ public sealed class WorkbenchOperationQueue
 
         _entries.RemoveAt(0);
         _results[(entry.ExecutionId, entry.Jar)] = applied;
+        Bump();
         return applied;
     }
 
@@ -150,6 +188,7 @@ public sealed class WorkbenchOperationQueue
         if (_results.TryGetValue((executionId, jar), out result))
         {
             _results.Remove((executionId, jar));
+            Bump();
             return true;
         }
 
@@ -163,9 +202,15 @@ public sealed class WorkbenchOperationQueue
         var canceled = _entries.Where(entry => entry.ExecutionId == executionId).ToList();
         _entries.RemoveAll(entry => entry.ExecutionId == executionId);
 
+        var removedResults = false;
         foreach (var key in _results.Keys.Where(key => key.ExecutionId == executionId).ToList())
         {
-            _results.Remove(key);
+            removedResults |= _results.Remove(key);
+        }
+
+        if (canceled.Count > 0 || removedResults)
+        {
+            Bump();
         }
 
         return canceled;

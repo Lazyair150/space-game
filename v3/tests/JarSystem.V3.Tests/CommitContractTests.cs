@@ -1,0 +1,555 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Core.Solving;
+using Xunit;
+
+namespace JarSystem.V3.Tests;
+
+/// <summary>
+/// C 阶段 Phase 1 提交契约：提交身份、提交信封、事实集合、故障门与 Gate 截断语义。
+/// </summary>
+public sealed class CommitContractTests
+{
+    private static World CreateWorld() => new(TestData.MainWorkbench(), TestData.Secondary());
+
+    private static OrderDemand Demand(OrderType type, params (string Shape, LiquidMark Liquid, int Count)[] items)
+    {
+        var counts = new Dictionary<JarType, int>();
+        foreach (var item in items)
+        {
+            counts[new JarType(TestData.Shape(item.Shape), item.Liquid)] = item.Count;
+        }
+
+        return new OrderDemand(type, counts);
+    }
+
+    [Fact]
+    public void EnvelopeIdentifiesCommittedTransition()
+    {
+        var world = CreateWorld();
+        world.Resource.AddJar(TestData.Jar("圆"));
+        var demand = Demand(OrderType.A, ("圆", LiquidMark.Empty, 1));
+
+        var execution = Execution.Create(world, demand);
+
+        var envelope = Assert.IsType<CommitEnvelope>(world.LastCommit);
+        Assert.Equal(TransitionKind.ExecutionLock, envelope.Kind);
+        Assert.Equal(execution.ExecutionId, envelope.ExecutionId);
+        Assert.Equal(world.IncarnationId, envelope.Identity.IncarnationId);
+        Assert.Equal(1, envelope.Identity.CommitId.Value);
+        Assert.Equal("execution:lock", envelope.Identity.LogicalActionId);
+        Assert.Contains(envelope.Facts, fact => fact is ExecutionBoundFact bound && bound.ExecutionId == execution.ExecutionId);
+        var changed = Assert.Single(envelope.ChangedZones);
+        Assert.Equal(world.ZoneVersion(world.Resource), changed.ZoneVersion);
+    }
+
+    [Fact]
+    public void RejectedTransitionDoesNotProduceCommitIdentity()
+    {
+        var world = CreateWorld();
+        var jar = TestData.Jar("圆");
+        world.Resource.AddJar(jar);
+
+        var duplicate = world.TryAddJar(world.Main, jar);
+
+        Assert.False(duplicate);
+        Assert.Null(world.LastCommit);
+        Assert.Empty(world.CommitEnvelopes);
+
+        // 单区命令走 Execute，不产生提交信封；成功提交由转移产生。
+        var sealedWorld = world.Seal();
+
+        Assert.True(sealedWorld);
+        Assert.Equal(1, world.LastCommit!.Identity.CommitId.Value);
+    }
+
+    [Fact]
+    public void ObserverSeesCommitIdentityAndFacts()
+    {
+        var world = CreateWorld();
+        world.Resource.AddJar(TestData.Jar("圆"));
+        var observer = new ProbeObserver(wantsSnapshot: false);
+        world.RegisterCommitObserver(observer);
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
+
+        Assert.NotNull(observer.Commit);
+        Assert.NotNull(observer.Commit!.Identity);
+        Assert.Equal(observer.Commit.Identity!.Value.IncarnationId, world.IncarnationId);
+        Assert.NotNull(observer.Commit.Context);
+        Assert.Equal(CommitPhase.Notify, observer.Commit.Context!.Phase);
+        Assert.Equal(observer.Commit.Identity!.Value.CommitId, observer.Commit.Context.CommitId);
+        Assert.Contains(observer.Commit.Facts!, fact => fact is ExecutionBoundFact bound && bound.ExecutionId == execution.ExecutionId);
+        Assert.Null(observer.Snapshot);
+    }
+
+    [Fact]
+    public void FaultedTransitionRejectsLaterOrdinaryCommands()
+    {
+        var world = CreateWorld();
+
+        var faulted = world.RunTransition(
+            TransitionKind.JarAdd,
+            null,
+            scope =>
+            {
+                world.Resource.AddJar(TestData.Jar("圆"), scope);
+                throw new InvalidOperationException("boom");
+            });
+
+        Assert.Equal(WorldCommandRejection.CommitFaulted, faulted.Rejection);
+        Assert.True(world.IsCommitFaulted);
+        Assert.Single(world.CommitFaults);
+
+        var later = world.TryAddJar(world.Main, TestData.Jar("方"));
+        Assert.Equal(WorldCommandRejection.InvalidState, later.Rejection);
+
+        var scheduler = new WorldScheduler(world);
+        Assert.False(scheduler.TryStart(Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)), out _));
+    }
+
+    [Fact]
+    public void FaultRecordIdentifiesFailedPhase()
+    {
+        var world = CreateWorld();
+
+        var result = world.RunTransition(
+            TransitionKind.JarAdd,
+            null,
+            scope =>
+            {
+                world.Resource.AddJar(TestData.Jar("圆"), scope);
+                throw new InvalidOperationException("boom");
+            });
+
+        Assert.Equal(WorldCommandRejection.CommitFaulted, result.Rejection);
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(CommitPhase.ResourceMutation, fault.Phase);
+        Assert.Equal(TransitionKind.JarAdd, fault.FaultSite.Kind);
+        Assert.Equal(CommitPhase.ResourceMutation, fault.FaultSite.Phase);
+        Assert.Equal("JarAdd.ResourceMutation", fault.FaultSite.Site);
+        Assert.Equal("boom", fault.Message);
+        Assert.Contains("资源区", fault.ChangedZones);
+    }
+
+    [Fact]
+    public void DeliverPublishesThreeFactsInOneCommit()
+    {
+        var world = CreateWorld();
+        world.Resource.AddJar(TestData.Jar("圆"));
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
+
+        Assert.Equal(ExecutionState.Delivered, execution.Run());
+
+        var envelope = Assert.IsType<CommitEnvelope>(world.LastCommit);
+        Assert.Equal(TransitionKind.ExecutionDeliver, envelope.Kind);
+        Assert.Equal(execution.ExecutionId, envelope.ExecutionId);
+        Assert.Contains(envelope.Facts, fact => fact is ExecutionDeliveredFact delivered && delivered.ExecutionId == execution.ExecutionId);
+        Assert.Contains(envelope.Facts, fact => fact is AttemptSucceededFact succeeded && succeeded.ExecutionId == execution.ExecutionId);
+        Assert.Contains(envelope.Facts, fact => fact is OrderFulfilledFact fulfilled && fulfilled.ExecutionId == execution.ExecutionId);
+        Assert.Equal(3, envelope.Facts.Count);
+    }
+
+    [Theory]
+    [InlineData(2, 1, 1)]
+    [InlineData(3, 2, 1)]
+    public void GateCapacityTruncatesToFreeSlots(int capacity, int blockers, int expectedMoved)
+    {
+        var world = new World(TestData.MainWorkbench(jarCapacity: capacity), TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("圆"));
+        world.Resource.AddJar(TestData.Jar("圆"));
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 2)));
+        for (var index = 0; index < blockers; index++)
+        {
+            world.Main.AddJar(TestData.Jar("方"));
+        }
+
+        Assert.Equal(ExecutionState.Aborted, execution.Run());
+
+        Assert.Equal(blockers + expectedMoved, world.Main.Jars.Count);
+        Assert.Equal(2 - expectedMoved, world.Resource.Jars.Count);
+        var gate = Assert.Single(execution.Events, e => e.Kind == ExecutionEventKind.GateOpened);
+        Assert.Contains("部分放闸", gate.Description);
+        Assert.Contains("停止原因：capacity", gate.Description);
+        Assert.Equal(expectedMoved, gate.JarCount);
+    }
+
+    [Fact]
+    public void GateRejectsLiquidOverCapacity()
+    {
+        var world = new World(TestData.MainWorkbench(liquidCapacity: 1, storedLiquidCount: 0), TestData.Secondary());
+        Assert.True(world.BootstrapAddLiquid(world.Resource, LiquidMark.Yang, 2));
+        world.Resource.AddJar(TestData.Jar("圆"));
+        var execution = Execution.Create(
+            world,
+            Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        Assert.True(world.TryAddLiquid(world.Main, LiquidMark.Yang, 1));
+
+        Assert.Equal(ExecutionState.Aborted, execution.Run());
+
+        Assert.Empty(world.Main.Jars);
+        Assert.Single(world.Resource.Jars);
+        Assert.Equal(1, world.Main.StoredLiquidCount);
+        Assert.Equal(2, world.Resource.StoredLiquidCount);
+        Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.GateOpened);
+        Assert.Contains(
+            execution.Events,
+            e => e.Kind == ExecutionEventKind.Failed && e.Description.Contains("散装液放不下"));
+    }
+
+    [Fact]
+    public void LedgerFreezesAndRejectsFurtherIntents()
+    {
+        var world = CreateWorld();
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            world.RunTransition(TransitionKind.JarAdd, null, scope =>
+            {
+                var ledger = scope.Ledger;
+                ledger.Register(new BusinessIntent(
+                    BusinessIntentKind.GateTransfer, "first", [nameof(GateOpenedFact)]));
+                ledger.Freeze();
+                ledger.Register(new BusinessIntent(
+                    BusinessIntentKind.Deliver, "second", [nameof(OrderFulfilledFact)]));
+                return WorldCommandResult.Success();
+            }));
+
+        Assert.Contains("账本已冻结", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LedgerRejectsAfterApplied()
+    {
+        var world = CreateWorld();
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            world.RunTransition(TransitionKind.JarAdd, null, scope =>
+            {
+                var ledger = scope.Ledger;
+                ledger.Register(new BusinessIntent(
+                    BusinessIntentKind.Deliver, "deliver", [nameof(OrderFulfilledFact)]));
+                ledger.Freeze();
+                ledger.MarkChecked();
+                ledger.MarkApplying();
+                ledger.MarkApplied();
+                ledger.Reject(WorldCommandResult.Reject(
+                    WorldCommandRejection.InvalidState, "late rejection"));
+                return WorldCommandResult.Success();
+            }));
+
+        Assert.Contains("账本处于", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GateOpenedFactCarriesAcceptedPrefixAndStopReason()
+    {
+        var world = new World(TestData.MainWorkbench(jarCapacity: 2), TestData.Secondary());
+        var observer = new RecordingObserver();
+        world.RegisterCommitObserver(observer);
+        world.Resource.AddJar(TestData.Jar("圆"));
+        world.Resource.AddJar(TestData.Jar("圆"));
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 2)));
+        world.Main.AddJar(TestData.Jar("方"));
+
+        Assert.Equal(ExecutionState.Aborted, execution.Run());
+
+        var gateCommit = Assert.Single(observer.Commits, commit =>
+            commit.Facts is not null && commit.Facts.Any(fact => fact is GateOpenedFact));
+        var gateFact = Assert.Single(gateCommit.Facts!, fact => fact is GateOpenedFact) as GateOpenedFact;
+        Assert.Equal(1, gateFact!.AcceptedJarCount);
+        Assert.Equal(2, gateFact.RequestedJarCount);
+        Assert.True(gateFact.Partial);
+        Assert.Equal("TargetJarCapacityReached", gateFact.StopReason);
+    }
+
+    [Fact]
+    public void CommitDiagnosticsStayBounded()
+    {
+        var world = CreateWorld();
+        for (var index = 0; index < 20; index++)
+        {
+            world.RegisterCommitObserver(new ThrowingObserver());
+        }
+
+        var recorder = new RecordingObserver();
+        world.RegisterCommitObserver(recorder);
+
+        world.RunTransition(TransitionKind.JarAdd, null, scope =>
+        {
+            world.Resource.AddJar(TestData.Jar("圆"), scope);
+            return WorldCommandResult.Success();
+        });
+        world.RunTransition(TransitionKind.JarAdd, null, scope =>
+        {
+            world.Resource.AddJar(TestData.Jar("方"), scope);
+            return WorldCommandResult.Success();
+        });
+
+        Assert.Equal(16, world.CommitObserverErrors.Count);
+        Assert.Equal(2, recorder.Commits.Count);
+        Assert.Equal(0, recorder.Commits[0].Diagnostics!.ObserverErrorCount);
+        Assert.Equal(20, recorder.Commits[1].Diagnostics!.ObserverErrorCount);
+        Assert.Equal(20, recorder.Commits[1].Diagnostics!.RecentErrors.Count + 4);
+    }
+
+    private sealed class RecordingObserver : IWorldCommitObserver
+    {
+        public List<CommitInfo> Commits { get; } = [];
+
+        public bool WantsSnapshot => false;
+
+        public void OnCommitted(CommitInfo commit, WorldResourceSnapshot? snapshot) => Commits.Add(commit);
+    }
+
+    private sealed class ThrowingObserver : IWorldCommitObserver
+    {
+        public bool WantsSnapshot => false;
+
+        public void OnCommitted(CommitInfo commit, WorldResourceSnapshot? snapshot) =>
+            throw new InvalidOperationException("observer boom");
+    }
+
+    [Fact]
+    public void QueueHeadCheckIsReadOnlyAndApplyConsumesFrozenResult()
+    {
+        var world = CreateWorld();
+        var jar = new Jar(new JarType(TestData.Shape("方"), LiquidMark.Empty)) { ExecutionId = 7 };
+        world.Main.AddJar(jar);
+        var entry = new WorkbenchQueueEntry(7, WorkbenchOperation.Fill(), jar);
+
+        var versionBefore = world.ZoneVersion(world.Main);
+        var check = world.Main.CheckWorkbenchOperation(entry);
+
+        Assert.True(check.Accepted);
+        Assert.Equal(0, check.ReservedLiquidConsumed);
+        Assert.True(jar.Type.IsEmpty);
+        Assert.Equal(versionBefore, world.ZoneVersion(world.Main));
+
+        var applied = world.Main.ApplyCheckedWorkbenchOperation(entry, check.ReservedLiquidConsumed);
+
+        Assert.True(applied.Executed);
+        Assert.False(jar.Type.IsEmpty);
+        Assert.Equal(versionBefore + 1, world.ZoneVersion(world.Main));
+    }
+
+    [Fact]
+    public void QueueHeadCheckRejectsForeignJarWithoutSideEffects()
+    {
+        var world = CreateWorld();
+        var jar = new Jar(new JarType(TestData.Shape("方"), LiquidMark.Empty));
+        world.Main.AddJar(jar);
+        var versionBefore = world.ZoneVersion(world.Main);
+
+        var check = world.Main.CheckWorkbenchOperation(
+            new WorkbenchQueueEntry(1, WorkbenchOperation.Fill(), jar));
+
+        Assert.False(check.Accepted);
+        Assert.Contains("不属执行 #1", check.Reason);
+        Assert.True(jar.Type.IsEmpty);
+        Assert.Equal(versionBefore, world.ZoneVersion(world.Main));
+    }
+
+    [Fact]
+    public void TransferCheckRejectsFullTargetWithoutSideEffects()
+    {
+        var source = new Zone("源", jarCapacity: 4);
+        var target = new Zone("目标", jarCapacity: 1);
+        target.AddJar(TestData.Jar("方"));
+        var jar = TestData.Jar("方");
+        source.AddJar(jar);
+
+        var check = source.CheckTransferJarTo(target, jar);
+
+        Assert.False(check.Accepted);
+        Assert.Contains("容量不足", check.Reason);
+        Assert.Same(jar, Assert.Single(source.Jars));
+        Assert.Single(target.Jars);
+        Assert.DoesNotContain(jar, target.Jars);
+    }
+
+    [Fact]
+    public void ReservedLiquidCheckRejectsWhenAllAvailableIsReserved()
+    {
+        var source = new Zone("源", liquidCapacity: 4);
+        var target = new Zone("目标", liquidCapacity: 4);
+        Assert.True(source.TryAddLiquid(LiquidMark.Yang, 1));
+        Assert.True(source.TryReserveLiquid(LiquidMark.Yang, 1, executionId: 5));
+
+        var check = source.CheckTransferReservedLiquidTo(target, LiquidMark.Yang, executionId: 7);
+
+        Assert.False(check.Accepted);
+        Assert.Contains("已被预留", check.Reason);
+        Assert.Equal(1, source.StoredLiquidCount);
+        Assert.Equal(1, source.ReservedLiquidCount);
+    }
+
+    [Fact]
+    public void DeliverCheckRejectsForeignOwnershipWithoutRemoving()
+    {
+        var zone = new Zone("订单区", jarCapacity: 4);
+        var jar = TestData.Jar("方");
+        jar.ExecutionId = 3;
+        zone.AddJar(jar);
+
+        var check = zone.CheckDeliverJars(new[] { jar }, executionId: 4);
+
+        Assert.False(check.Accepted);
+        Assert.Contains("不属于本执行", check.Reason);
+        Assert.Same(jar, Assert.Single(zone.Jars));
+        Assert.Equal(3, jar.ExecutionId);
+    }
+
+    [Fact]
+    public void AddJarCheckRejectsFullZoneWithoutSideEffects()
+    {
+        var zone = new Zone("区", jarCapacity: 1);
+        zone.AddJar(TestData.Jar("方"));
+        var extra = TestData.Jar("方");
+
+        var check = zone.CheckAddJar(extra);
+
+        Assert.False(check.Accepted);
+        Assert.Contains("不接受该 jar", check.Reason);
+        Assert.Single(zone.Jars);
+        Assert.Null(extra.ExecutionId);
+    }
+
+    [Fact]
+    public void RemoveLiquidCheckRejectsReservedWithoutSideEffects()
+    {
+        var zone = new Zone("区", liquidCapacity: 4);
+        Assert.True(zone.TryAddLiquid(LiquidMark.Yang, 2));
+        Assert.True(zone.TryReserveLiquid(LiquidMark.Yang, 2, executionId: 9));
+
+        var check = zone.CheckRemoveLiquid(1);
+
+        Assert.False(check.Accepted);
+        Assert.Contains("未被预留", check.Reason);
+        Assert.Equal(2, zone.StoredLiquidCount);
+        Assert.Equal(2, zone.ReservedLiquidCount);
+    }
+
+    [Fact]
+    public void QueueVersionMovesIndependentlyFromWorldVersion()
+    {
+        var world = CreateWorld();
+        var queue = world.Main.Workbench!.OperationQueue;
+        var worldVersion = world.Version;
+        var jar = TestData.Jar("方");
+
+        queue.Enqueue(1, WorkbenchOperation.Fill(), jar);
+
+        Assert.Equal(1, queue.Version);
+        Assert.Equal(worldVersion, world.Version);
+        Assert.Null(world.LastCommit);
+    }
+
+    [Fact]
+    public void QueueChangesAreCommittedWithOwnVersionAndFacts()
+    {
+        var world = CreateWorld();
+        var observer = new RecordingObserver();
+        world.RegisterCommitObserver(observer);
+        var queue = world.Main.Workbench!.OperationQueue;
+        var jar = TestData.Jar("方");
+
+        var result = world.RunTransition(
+            TransitionKind.QueueEnqueue,
+            null,
+            scope =>
+            {
+                queue.Enqueue(1, WorkbenchOperation.Fill(), jar);
+                scope.AddFact(new QueueEnqueuedFact(1, 0));
+                return WorldCommandResult.Success();
+            });
+
+        Assert.True(result.Accepted);
+        var info = Assert.Single(observer.Commits);
+        var queueVersion = Assert.Single(info.ChangedQueues!);
+        Assert.Equal("Main", queueVersion.Name);
+        Assert.Equal(1, queueVersion.Version);
+        Assert.Contains(info.Facts!, fact => fact.Kind == "QueueEnqueued");
+        Assert.Equal(1, world.Main.Workbench!.OperationQueue.Version);
+    }
+
+    [Fact]
+    public void AbortRecordsPerQueueCancellation()
+    {
+        var world = CreateWorld();
+        world.Resource.AddJar(TestData.Jar("方"));
+        var demand = new OrderDemand(
+            OrderType.A,
+            new Dictionary<JarType, int> { [new JarType(TestData.Shape("方"), LiquidMark.Empty)] = 1 });
+        var execution = Execution.Create(world, demand);
+        var id = execution.ExecutionId!.Value;
+
+        var queued = TestData.Jar("圆");
+        queued.ExecutionId = id;
+        world.Main.AddJar(queued);
+        world.Main.Workbench!.OperationQueue.Enqueue(id, WorkbenchOperation.Fill(), queued);
+
+        execution.Abort("测试中止。");
+
+        var fact = Assert.IsType<QueueCancelledFact>(
+            Assert.Single(world.LastCommit!.Facts, item => item is QueueCancelledFact));
+        Assert.Equal(id, fact.ExecutionId);
+        Assert.Equal(id, fact.ExecutionId);
+        Assert.Single(fact.Queues);
+        Assert.Equal(world.Main.Name, fact.Queues[0].Queue);
+        Assert.Equal(1, fact.Queues[0].Count);
+        Assert.Empty(world.Main.Workbench.OperationQueue.Entries);
+    }
+
+    [Fact]
+    public void CommitContractTypesStayInternal()
+    {
+        var types = new[]
+        {
+            typeof(WorldIncarnationId),
+            typeof(CommitId),
+            typeof(CommitIdentity),
+            typeof(CommitStatus),
+            typeof(CommitPhase),
+            typeof(ICommitFact),
+            typeof(ExecutionBoundFact),
+            typeof(ExecutionDeliveredFact),
+            typeof(AttemptSucceededFact),
+            typeof(OrderFulfilledFact),
+            typeof(CommitEnvelope),
+            typeof(CommitFaultRecord),
+            typeof(CommitContext),
+            typeof(IntentLedger),
+            typeof(BusinessIntent),
+            typeof(ExpansionResult),
+            typeof(PrimitiveOp),
+            typeof(FaultSite),
+            typeof(CommitObservationDiagnostics),
+            typeof(CommitInfo),
+        };
+
+        Assert.All(types, type => Assert.False(type.IsPublic, $"{type.Name} 必须是 internal。"));
+
+        var property = typeof(World).GetProperty(
+            "IncarnationId",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(property);
+        Assert.True(property!.GetMethod!.IsAssembly, "World.IncarnationId 必须是 internal。");
+    }
+
+    private sealed class ProbeObserver(bool wantsSnapshot) : IWorldCommitObserver
+    {
+        public CommitInfo? Commit { get; private set; }
+
+        public WorldResourceSnapshot? Snapshot { get; private set; }
+
+        public bool WantsSnapshot => wantsSnapshot;
+
+        public void OnCommitted(CommitInfo commit, WorldResourceSnapshot? snapshot)
+        {
+            Commit = commit;
+            Snapshot = snapshot;
+        }
+    }
+}

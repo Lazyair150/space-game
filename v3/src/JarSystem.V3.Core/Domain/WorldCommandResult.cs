@@ -11,6 +11,8 @@ public enum WorldCommandRejection
     ReentrantMutation,
     Capacity,
     InvariantViolation,
+    /// <summary>提交在修改/身份/应用阶段遇到程序异常；World 进入故障状态，不能再接受普通提交。</summary>
+    CommitFaulted,
 }
 
 /// <summary>

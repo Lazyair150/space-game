@@ -22,6 +22,8 @@ internal enum TransitionKind
     ExecutionDeliver,
     GateOpened,
     QueueExecute,
+    QueueEnqueue,
+    QueueResultConsume,
 }
 
 /// <summary>
@@ -31,17 +33,23 @@ internal enum TransitionKind
 internal sealed class WorldTransitionScope
 {
     private readonly HashSet<Zone> _changed = new(ReferenceEqualityComparer.Instance);
+    private readonly List<ICommitFact> _facts = [];
+    private readonly List<WorkbenchOperationQueue> _queueChanges = [];
 
     private int? _executionId;
     private bool _executionIdAssigned;
 
-    public WorldTransitionScope(TransitionKind kind, int? executionId)
+    public WorldTransitionScope(TransitionKind kind, int? executionId, IntentLedger ledger)
     {
         Kind = kind;
         _executionId = executionId;
+        Ledger = ledger ?? throw new ArgumentNullException(nameof(ledger));
     }
 
     public TransitionKind Kind { get; }
+
+    /// <summary>本次转移的意图账本；业务意图、展开结果与事实草稿都登记在这里。</summary>
+    public IntentLedger Ledger { get; }
 
     public int? ExecutionId => _executionId;
 
@@ -51,6 +59,34 @@ internal sealed class WorldTransitionScope
     public bool IsCommitted { get; private set; }
 
     public IReadOnlyCollection<Zone> ChangedZones => _changed;
+
+    /// <summary>本次转移中发生变化的工作台队列（去重，保持首次登记顺序）。</summary>
+    public IReadOnlyList<WorkbenchOperationQueue> QueueChanges => _queueChanges;
+
+    /// <summary>本次提交登记的业务事实；只在提交提交前登记，提交后只读。</summary>
+    public IReadOnlyList<ICommitFact> Facts => _facts;
+
+    /// <summary>登记一条业务事实；提交后不能再登记。</summary>
+    public void MarkQueueChanged(WorkbenchOperationQueue queue)
+    {
+        ArgumentNullException.ThrowIfNull(queue);
+        if (IsCommitted)
+        {
+            throw new InvalidOperationException("转移提交后不能再登记队列变更。");
+        }
+
+        if (!_queueChanges.Contains(queue))
+        {
+            _queueChanges.Add(queue);
+        }
+    }
+
+    public void AddFact(ICommitFact fact)
+    {
+        ArgumentNullException.ThrowIfNull(fact);
+        if (IsCommitted) throw new InvalidOperationException("转移提交后不能再登记业务事实。");
+        _facts.Add(fact);
+    }
 
     /// <summary>在提交前登记本次转移分配到的执行编号；编号只能登记一次。</summary>
     public void AssignExecutionId(int executionId)

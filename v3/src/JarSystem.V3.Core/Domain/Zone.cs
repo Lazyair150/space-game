@@ -2,6 +2,26 @@ using System.Collections.ObjectModel;
 
 namespace JarSystem.V3.Core.Domain;
 
+/// <summary>只读复核结果；不携带世界变更。</summary>
+internal readonly record struct ZoneCheck(bool Accepted, string? Reason)
+{
+    public static ZoneCheck Accept() => new(true, null);
+
+    public static ZoneCheck Reject(string reason) => new(false, reason);
+}
+
+/// <summary>预留液体转移的只读复核结果；ConsumesReservation 是 Apply 应消费的冻结决定。</summary>
+internal readonly record struct ReservedLiquidCheck(
+    bool Accepted,
+    string? Reason,
+    bool ConsumesReservation)
+{
+    public static ReservedLiquidCheck Accept(bool consumesReservation) =>
+        new(true, null, consumesReservation);
+
+    public static ReservedLiquidCheck Reject(string reason) => new(false, reason, false);
+}
+
 /// <summary>
 /// 世界中的一个区。工作台区把 jar 槽与液体存量委托给工作台；普通区自己持有。
 /// 区自己回答“还能不能接受一只 jar / 一份散装液”，并负责把一只 jar 或一份液体
@@ -136,49 +156,104 @@ public sealed class Zone
     }
 
     /// <summary>
-    /// 在同一个基本转移中复核执行归属、执行工作台操作并消费该执行自己的液体预留。
-    /// 失败不改变 Jar、总量或任何执行的预留；成功只发布一次 Changed。
+    /// Check：只读复核队首工作台操作。不修改 Jar、总量、预留或版本；
+    /// 接受时给出 Apply 阶段应当消费的执行自有预留数。
+    /// </summary>
+    internal WorkbenchOperationCheck CheckWorkbenchOperation(WorkbenchQueueEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (Workbench is null)
+            return WorkbenchOperationCheck.Rejected($"区 {Name} 没有工作台。");
+        if (entry.Jar.ExecutionId != entry.ExecutionId)
+            return WorkbenchOperationCheck.Rejected(
+                $"jar {entry.Jar.Type} 不属执行 #{entry.ExecutionId}（可能已释放）。");
+        if (!Workbench.Contains(entry.Jar))
+            return WorkbenchOperationCheck.Rejected($"jar {entry.Jar.Type} 不在工作台。");
+        if (!Workbench.EnabledOps(entry.Jar).Contains(entry.Operation))
+            return WorkbenchOperationCheck.Rejected($"操作 {entry.Operation} 对 {entry.Jar.Type} 不可用。");
+
+        var required = Workbench.RequiredLiquidFor(entry.Jar, entry.Operation);
+        var ownedReservation = _liquidReservations.GetValueOrDefault(entry.ExecutionId);
+        var reservedConsumed = Math.Min(required, ownedReservation);
+        if (AvailableLiquidCount < required - reservedConsumed)
+            return WorkbenchOperationCheck.Rejected(
+                $"液体可用量不足：需要 {required}，执行自有预留 {reservedConsumed}，未预留可用量 {AvailableLiquidCount}。");
+
+        return WorkbenchOperationCheck.Ok(reservedConsumed);
+    }
+
+    /// <summary>
+    /// Apply：消费 Check 的冻结结果，不再复核，也不再返回业务拒绝。
+    /// 状态在预检后发生变化属于契约违反，抛异常交给提交故障门。
+    /// </summary>
+    internal WorkbenchHeadResult ApplyCheckedWorkbenchOperation(
+        WorkbenchQueueEntry entry,
+        int reservedLiquidConsumed,
+        WorldTransitionScope? scope = null)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentOutOfRangeException.ThrowIfNegative(reservedLiquidConsumed);
+        if (Workbench is null || !Workbench.Contains(entry.Jar) ||
+            entry.Jar.ExecutionId != entry.ExecutionId)
+        {
+            throw new InvalidOperationException(
+                $"工作台操作在预检后状态发生变化：{entry}。");
+        }
+
+        var before = entry.Jar.Type;
+        if (!Workbench.TryApply(entry.Jar, entry.Operation, out var error, notify: false))
+            throw new InvalidOperationException($"工作台操作在预检后失败：{error}");
+
+        if (reservedLiquidConsumed > 0)
+        {
+            var ownedReservation = _liquidReservations.GetValueOrDefault(entry.ExecutionId);
+            var remaining = ownedReservation - reservedLiquidConsumed;
+            if (remaining <= 0) _liquidReservations.Remove(entry.ExecutionId);
+            else _liquidReservations[entry.ExecutionId] = remaining;
+        }
+
+        Publish(scope);
+        return WorkbenchHeadResult.Applied(entry, before, entry.Jar.Type, reservedLiquidConsumed);
+    }
+
+    /// <summary>
+    /// 同一转移内复核并执行工作台操作；失败不改变 Jar、总量或任何执行的预留。
+    /// 保留给只关心“一次调用完成”的既有调用方，内部即 Check + Apply。
     /// </summary>
     internal WorkbenchHeadResult TryApplyWorkbenchOperation(
         WorkbenchQueueEntry entry,
         WorldTransitionScope? scope = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        if (Workbench is null)
-            return WorkbenchHeadResult.Rejected(entry, $"区 {Name} 没有工作台。");
-        if (entry.Jar.ExecutionId != entry.ExecutionId)
-            return WorkbenchHeadResult.Rejected(entry, $"jar {entry.Jar.Type} 不属执行 #{entry.ExecutionId}。");
-        if (!Workbench.Contains(entry.Jar))
-            return WorkbenchHeadResult.Rejected(entry, $"jar {entry.Jar.Type} 不在工作台。");
+        var check = CheckWorkbenchOperation(entry);
+        if (!check.Accepted)
+            return WorkbenchHeadResult.Rejected(entry, check.Reason ?? "工作台操作不可执行。");
+        return ApplyCheckedWorkbenchOperation(entry, check.ReservedLiquidConsumed, scope);
+    }
 
-        var required = Workbench.RequiredLiquidFor(entry.Jar, entry.Operation);
-        var ownedReservation = _liquidReservations.GetValueOrDefault(entry.ExecutionId);
-        var reservedConsumed = Math.Min(required, ownedReservation);
-        var unreservedRequired = required - reservedConsumed;
-        if (AvailableLiquidCount < unreservedRequired)
-            return WorkbenchHeadResult.Rejected(entry,
-                $"液体可用量不足：需要 {required}，执行自有预留 {reservedConsumed}，未预留可用量 {AvailableLiquidCount}。");
+    /// <summary>Check：只读复核能否把 jar 加入本区；不改动任何 Jar。</summary>
+    internal ZoneCheck CheckAddJar(Jar jar)
+    {
+        ArgumentNullException.ThrowIfNull(jar);
+        return CanAcceptJar(jar)
+            ? ZoneCheck.Accept()
+            : ZoneCheck.Reject($"目标区 {Name} 不接受该 jar（容量或重复）。");
+    }
 
-        var before = entry.Jar.Type;
-        if (!Workbench.TryApply(entry.Jar, entry.Operation, out var error, notify: false))
-            return WorkbenchHeadResult.Rejected(entry, error ?? "工作台操作失败。");
-
-        if (reservedConsumed > 0)
-        {
-            var remaining = ownedReservation - reservedConsumed;
-            if (remaining == 0) _liquidReservations.Remove(entry.ExecutionId);
-            else _liquidReservations[entry.ExecutionId] = remaining;
-        }
-
+    /// <summary>Apply：消费 Check 结果写入；状态在预检后变化属于程序错误。</summary>
+    internal void ApplyAddJar(Jar jar, WorldTransitionScope? scope = null)
+    {
+        ArgumentNullException.ThrowIfNull(jar);
+        if (!CanAcceptJar(jar)) throw new InvalidOperationException($"jar 在预检后无法加入区 {Name}。");
+        AddJarCore(jar);
         Publish(scope);
-        return WorkbenchHeadResult.Applied(entry, before, entry.Jar.Type, reservedConsumed);
     }
 
     internal void AddJar(Jar jar, WorldTransitionScope? scope = null)
     {
-        ArgumentNullException.ThrowIfNull(jar);
-        AddJarCore(jar);
-        Publish(scope);
+        var check = CheckAddJar(jar);
+        if (!check.Accepted) throw new InvalidOperationException(check.Reason);
+        ApplyAddJar(jar, scope);
     }
 
     private void AddJarCore(Jar jar)
@@ -217,6 +292,39 @@ public sealed class Zone
             : StoredLiquidCount == 0 || StoredLiquidType == type;
     }
 
+    /// <summary>
+    /// Check：只读复核单件 jar 转移；不改动任何区。归属冲突与旧行为一致抛异常。
+    /// </summary>
+    internal ZoneCheck CheckTransferJarTo(Zone target, Jar jar, int? executionId = null)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(jar);
+        if (!Jars.Contains(jar))
+            return ZoneCheck.Reject("源区不含该 jar。");
+        if (jar.ExecutionId is not null && jar.ExecutionId != executionId)
+            throw new InvalidOperationException($"jar {jar.ExecutionId} 正被占用，只有属主事务可以移动它。");
+        if (!target.CanAcceptJar(jar))
+            return ZoneCheck.Reject($"目标区 {target.Name} 容量不足，放不下该 jar。");
+        return ZoneCheck.Accept();
+    }
+
+    /// <summary>Apply：消费 Check 结果，不再复核；两侧静默提交后统一发布。</summary>
+    internal bool ApplyTransferJarTo(Zone target, Jar jar, WorldTransitionScope? scope = null)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(jar);
+        target.AddJarCore(jar);
+        if (!RemoveJarCore(jar))
+        {
+            target.RemoveJarCore(jar);
+            throw new InvalidOperationException("jar 转移在预检后失败：源区已不含该 jar。");
+        }
+
+        Publish(scope);
+        target.Publish(scope);
+        return true;
+    }
+
     /// <summary>把一只 jar 单件转移到目标区；目标不接受返回 false，源区不变。</summary>
     internal bool TryTransferJarTo(
         Zone target,
@@ -224,29 +332,42 @@ public sealed class Zone
         int? executionId = null,
         WorldTransitionScope? scope = null)
     {
+        var check = CheckTransferJarTo(target, jar, executionId);
+        return check.Accepted && ApplyTransferJarTo(target, jar, scope);
+    }
+
+    /// <summary>Check：只读复核一份散装液的单件转移。</summary>
+    internal ZoneCheck CheckTransferLiquidTo(Zone target, LiquidMark type)
+    {
         ArgumentNullException.ThrowIfNull(target);
-        ArgumentNullException.ThrowIfNull(jar);
-        if (!Jars.Contains(jar))
+        if (ReferenceEquals(this, target) ||
+            type == LiquidMark.Empty ||
+            StoredLiquidCount == 0 ||
+            StoredLiquidType != type)
         {
-            return false;
+            return ZoneCheck.Reject($"源区不提供 {type} 散装液。");
         }
 
-        if (jar.ExecutionId is not null && jar.ExecutionId != executionId)
-        {
-            throw new InvalidOperationException($"jar {jar.ExecutionId} 正被占用，只有属主事务可以移动它。");
-        }
+        if (AvailableLiquidCount < 1)
+            return ZoneCheck.Reject($"源区 {Name} 的散装液都已被预留。");
+        if (!target.CanAcceptLiquid(type))
+            return ZoneCheck.Reject($"目标区 {target.Name} 不接受 {type} 散装液或容量不足。");
+        return ZoneCheck.Accept();
+    }
 
-        if (!target.CanAcceptJar(jar))
+    /// <summary>Apply：消费 Check 结果，不再复核。</summary>
+    internal bool ApplyTransferLiquidTo(
+        Zone target,
+        LiquidMark type,
+        WorldTransitionScope? scope = null)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (!target.TryAddLiquidCore(type, 1))
+            throw new InvalidOperationException($"液体转移在预检后失败：目标区 {target.Name} 不接受 {type}。");
+        if (RemoveLiquidCore(1) != 1)
         {
-            return false;
-        }
-
-        // 两侧先静默提交，最后才通知观察者，避免回调读到半转移状态。
-        target.AddJarCore(jar);
-        if (!RemoveJarCore(jar))
-        {
-            target.RemoveJarCore(jar);
-            return false;
+            target.RemoveLiquidCore(1);
+            throw new InvalidOperationException("液体转移在预检后失败：源区已不足一份。");
         }
 
         Publish(scope);
@@ -260,29 +381,62 @@ public sealed class Zone
         LiquidMark type,
         WorldTransitionScope? scope = null)
     {
+        var check = CheckTransferLiquidTo(target, type);
+        return check.Accepted && ApplyTransferLiquidTo(target, type, scope);
+    }
+
+    /// <summary>Check：只读复核预留散装液转移，并冻结是否消费源执行预留。</summary>
+    internal ReservedLiquidCheck CheckTransferReservedLiquidTo(
+        Zone target,
+        LiquidMark type,
+        int executionId)
+    {
         ArgumentNullException.ThrowIfNull(target);
+        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
         if (ReferenceEquals(this, target) ||
-            type == LiquidMark.Empty || StoredLiquidCount == 0 || StoredLiquidType != type)
+            type == LiquidMark.Empty ||
+            StoredLiquidCount == 0 ||
+            StoredLiquidType != type ||
+            !target.CanAcceptLiquid(type))
         {
-            return false;
+            return ReservedLiquidCheck.Reject($"源区不提供 {type} 散装液，或目标区不接受/容量不足。");
         }
 
-        if (AvailableLiquidCount < 1 || !target.CanAcceptLiquid(type))
-        {
-            return false;
-        }
+        var ownedReservation = _liquidReservations.GetValueOrDefault(executionId);
+        var consumesReservation = ownedReservation > 0;
+        if (!consumesReservation && AvailableLiquidCount < 1)
+            return ReservedLiquidCheck.Reject($"源区 {Name} 的散装液都已被预留。");
+        return ReservedLiquidCheck.Accept(consumesReservation);
+    }
 
-        // 两侧先静默提交，最后才通知观察者，避免回调读到半转移状态。
-        if (!target.TryAddLiquidCore(type, 1))
-        {
-            return false;
-        }
+    /// <summary>Apply：消费 Check 的冻结结果，不再复核。</summary>
+    internal bool ApplyTransferReservedLiquidTo(
+        Zone target,
+        LiquidMark type,
+        int executionId,
+        bool consumesReservation,
+        WorldTransitionScope? scope = null)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
+        var ownedReservation = _liquidReservations.GetValueOrDefault(executionId);
 
         if (RemoveLiquidCore(1) != 1)
+            throw new InvalidOperationException("液体转移在预检后失败：源区已不足一份。");
+        if (!target.TryAddLiquidCore(type, 1))
         {
-            target.RemoveLiquidCore(1);
-            return false;
+            TryAddLiquidCore(type, 1);
+            throw new InvalidOperationException($"液体转移在预检后失败：目标区 {target.Name} 不接受 {type}。");
         }
+
+        if (consumesReservation)
+        {
+            if (ownedReservation == 1) _liquidReservations.Remove(executionId);
+            else _liquidReservations[executionId] = ownedReservation - 1;
+        }
+
+        target._liquidReservations[executionId] =
+            target._liquidReservations.GetValueOrDefault(executionId) + 1;
 
         Publish(scope);
         target.Publish(scope);
@@ -296,50 +450,10 @@ public sealed class Zone
         out bool sourceReservationConsumed,
         WorldTransitionScope? scope = null)
     {
-        ArgumentNullException.ThrowIfNull(target);
-        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
-        sourceReservationConsumed = false;
-
-        if (ReferenceEquals(this, target) ||
-            type == LiquidMark.Empty ||
-            StoredLiquidCount == 0 ||
-            StoredLiquidType != type ||
-            !target.CanAcceptLiquid(type))
-        {
-            return false;
-        }
-
-        var ownedReservation = _liquidReservations.GetValueOrDefault(executionId);
-        sourceReservationConsumed = ownedReservation > 0;
-        if (!sourceReservationConsumed && AvailableLiquidCount < 1)
-        {
-            return false;
-        }
-
-        // 两侧容量/液性和源资源均已预检；静默修改后统一发布两个 Zone 的 Changed。
-        if (RemoveLiquidCore(1) != 1)
-        {
-            return false;
-        }
-
-        if (!target.TryAddLiquidCore(type, 1))
-        {
-            TryAddLiquidCore(type, 1);
-            return false;
-        }
-
-        if (sourceReservationConsumed)
-        {
-            if (ownedReservation == 1) _liquidReservations.Remove(executionId);
-            else _liquidReservations[executionId] = ownedReservation - 1;
-        }
-
-        target._liquidReservations[executionId] =
-            target._liquidReservations.GetValueOrDefault(executionId) + 1;
-
-        Publish(scope);
-        target.Publish(scope);
-        return true;
+        var check = CheckTransferReservedLiquidTo(target, type, executionId);
+        sourceReservationConsumed = check.ConsumesReservation;
+        return check.Accepted &&
+               ApplyTransferReservedLiquidTo(target, type, executionId, check.ConsumesReservation, scope);
     }
 
     private bool TryAddLiquidCore(LiquidMark type, int count)
@@ -367,28 +481,49 @@ public sealed class Zone
         return count;
     }
 
-    internal bool RemoveJar(Jar jar, int? executionId = null, WorldTransitionScope? scope = null)
+    /// <summary>Check：只读复核能否从本区移除 jar；不改动任何状态。</summary>
+    internal ZoneCheck CheckRemoveJar(Jar jar, int? executionId = null)
     {
         ArgumentNullException.ThrowIfNull(jar);
         if (jar.ExecutionId is not null && jar.ExecutionId != executionId)
         {
-            throw new InvalidOperationException($"jar {jar.ExecutionId} 正被占用，只有属主事务可以移动它。");
+            return ZoneCheck.Reject($"jar {jar.ExecutionId} 正被占用，只有属主事务可以移动它。");
         }
 
-        var removed = RemoveJarCore(jar);
-        if (removed) Publish(scope);
-        return removed;
+        return Jars.Contains(jar)
+            ? ZoneCheck.Accept()
+            : ZoneCheck.Reject($"区 {Name} 中不含该 jar。");
     }
-    /// <summary>批量交付：全部 Jar 归属验证通过后一次性移除并解除占用。</summary>
-    internal bool TryDeliverJars(
-        IReadOnlyList<Jar> jars,
-        int executionId,
-        WorldTransitionScope? scope = null)
+
+    /// <summary>Apply：消费 Check 结果移除；状态在预检后变化属于程序错误。</summary>
+    internal void ApplyRemoveJar(Jar jar, WorldTransitionScope? scope = null)
+    {
+        ArgumentNullException.ThrowIfNull(jar);
+        if (!RemoveJarCore(jar)) throw new InvalidOperationException($"jar 在预检后已不在区 {Name} 中。");
+        Publish(scope);
+    }
+
+    internal bool RemoveJar(Jar jar, int? executionId = null, WorldTransitionScope? scope = null)
+    {
+        var check = CheckRemoveJar(jar, executionId);
+        if (!check.Accepted)
+        {
+            if (check.Reason is { } reason && reason.Contains("占用", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(reason);
+            }
+
+            return false;
+        }
+
+        ApplyRemoveJar(jar, scope);
+        return true;
+    }
+    /// <summary>Check：只读复核批量交付的归属与位置；不改动任何 Jar。</summary>
+    internal ZoneCheck CheckDeliverJars(IReadOnlyList<Jar> jars, int executionId)
     {
         ArgumentNullException.ThrowIfNull(jars);
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
-        if (jars.Count == 0) return true;
-
         var unique = new HashSet<Jar>(ReferenceEqualityComparer.Instance);
         foreach (var jar in jars)
         {
@@ -397,10 +532,22 @@ public sealed class Zone
                 jar.ExecutionId != executionId ||
                 Jars.Count(existing => ReferenceEquals(existing, jar)) != 1)
             {
-                return false;
+                return ZoneCheck.Reject("交付批次包含不属于本执行的 Jar 或位置已变化。");
             }
         }
 
+        return ZoneCheck.Accept();
+    }
+
+    /// <summary>Apply：消费 Check 结果，一次性移除并解除占用；失败属于契约违反。</summary>
+    internal bool ApplyDeliverJars(
+        IReadOnlyList<Jar> jars,
+        int executionId,
+        WorldTransitionScope? scope = null)
+    {
+        ArgumentNullException.ThrowIfNull(jars);
+        if (jars.Count == 0) return true;
+        var unique = new HashSet<Jar>(jars, ReferenceEqualityComparer.Instance);
         var removed = Workbench is not null
             ? Workbench.RemoveJars(unique)
             : _jars.RemoveAll(unique.Contains);
@@ -416,27 +563,94 @@ public sealed class Zone
         return true;
     }
 
+    /// <summary>批量交付：全部 Jar 归属验证通过后一次性移除并解除占用。</summary>
+    internal bool TryDeliverJars(
+        IReadOnlyList<Jar> jars,
+        int executionId,
+        WorldTransitionScope? scope = null)
+    {
+        var check = CheckDeliverJars(jars, executionId);
+        return check.Accepted && ApplyDeliverJars(jars, executionId, scope);
+    }
+
+    /// <summary>Check：只读复核能否加入散装液；不改动任何状态。</summary>
+    internal ZoneCheck CheckAddLiquid(LiquidMark type, int count)
+    {
+        if (type == LiquidMark.Empty || count <= 0)
+        {
+            return ZoneCheck.Reject("液体参数不合法。");
+        }
+
+        if (Workbench is not null)
+        {
+            return Workbench.CanAcceptLiquid(type, count)
+                ? ZoneCheck.Accept()
+                : ZoneCheck.Reject($"工作台不接受 {count} 份 {type} 液体，或容量不足。");
+        }
+
+        if (!AcceptedLiquids.Contains(type))
+        {
+            return ZoneCheck.Reject($"区 {Name} 不接受 {type} 散装液。");
+        }
+
+        if (_storedLiquidCount > 0 && _storedLiquidType != type)
+        {
+            return ZoneCheck.Reject($"区 {Name} 已有 {_storedLiquidType} 散装液，不能再加入 {type}。");
+        }
+
+        if (count > LiquidCapacity - _storedLiquidCount)
+        {
+            return ZoneCheck.Reject($"区 {Name} 液体容量不足。");
+        }
+
+        return ZoneCheck.Accept();
+    }
+
+    /// <summary>Apply：消费 Check 结果写入；状态在预检后变化属于程序错误。</summary>
+    internal void ApplyAddLiquid(LiquidMark type, int count, WorldTransitionScope? scope = null)
+    {
+        var check = CheckAddLiquid(type, count);
+        if (!check.Accepted) throw new InvalidOperationException(check.Reason);
+
+        if (Workbench is not null)
+        {
+            if (!Workbench.TryAddLiquid(type, count, notify: false))
+            {
+                throw new InvalidOperationException($"液体在预检后无法加入工作台 {Name}。");
+            }
+        }
+        else
+        {
+            if (_storedLiquidCount == 0) _storedLiquidType = type;
+            _storedLiquidCount += count;
+        }
+
+        Publish(scope);
+    }
 
     internal bool TryAddLiquid(LiquidMark type, int count, WorldTransitionScope? scope = null)
     {
-        if (Workbench is not null)
-        {
-            var added = Workbench.TryAddLiquid(type, count, notify: false);
-            if (added) Publish(scope);
-            return added;
-        }
-
-        if (type == LiquidMark.Empty || count <= 0) return false;
-        if (_storedLiquidCount > 0 && _storedLiquidType != type) return false;
-        if (_storedLiquidCount == 0) _storedLiquidType = type;
-
-        _storedLiquidCount += count;
-        Publish(scope);
+        var check = CheckAddLiquid(type, count);
+        if (!check.Accepted) return false;
+        ApplyAddLiquid(type, count, scope);
         return true;
     }
 
-    internal int RemoveLiquid(int count, WorldTransitionScope? scope = null)
+    /// <summary>Check：只读复核能否移除未被预留的散装液；不改动任何状态。</summary>
+    internal ZoneCheck CheckRemoveLiquid(int count)
     {
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        return count <= StoredLiquidCount - ReservedLiquidCount
+            ? ZoneCheck.Accept()
+            : ZoneCheck.Reject($"区 {Name} 只能移除未被预留的液体。");
+    }
+
+    /// <summary>Apply：消费 Check 结果移除；状态在预检后变化属于程序错误。</summary>
+    internal int ApplyRemoveLiquid(int count, WorldTransitionScope? scope = null)
+    {
+        var check = CheckRemoveLiquid(count);
+        if (!check.Accepted) throw new InvalidOperationException(check.Reason);
+
         if (Workbench is not null)
         {
             var removed = Workbench.RemoveLiquid(count, notify: false);
@@ -444,10 +658,11 @@ public sealed class Zone
             return removed;
         }
 
-        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
-        if (count > _storedLiquidCount) throw new InvalidOperationException("存量液不足。");
         _storedLiquidCount -= count;
         if (count > 0) Publish(scope);
         return count;
     }
+
+    internal int RemoveLiquid(int count, WorldTransitionScope? scope = null) =>
+        ApplyRemoveLiquid(count, scope);
 }

@@ -10,11 +10,11 @@ public sealed class WorldCommitObservationTests
     private sealed class ProbeObserver : IWorldCommitObserver
     {
         private readonly bool _wantsSnapshot;
-        private readonly Action<WorldCommitInfo, WorldResourceSnapshot?>? _onCommitted;
+        private readonly Action<CommitInfo, WorldResourceSnapshot?>? _onCommitted;
 
         public ProbeObserver(
             bool wantsSnapshot = true,
-            Action<WorldCommitInfo, WorldResourceSnapshot?>? onCommitted = null)
+            Action<CommitInfo, WorldResourceSnapshot?>? onCommitted = null)
         {
             _wantsSnapshot = wantsSnapshot;
             _onCommitted = onCommitted;
@@ -22,13 +22,13 @@ public sealed class WorldCommitObservationTests
 
         public int Calls { get; private set; }
 
-        public WorldCommitInfo? LastCommit { get; private set; }
+        public CommitInfo? LastCommit { get; private set; }
 
         public WorldResourceSnapshot? LastSnapshot { get; private set; }
 
         public bool WantsSnapshot => _wantsSnapshot;
 
-        public void OnCommitted(WorldCommitInfo commit, WorldResourceSnapshot? snapshot)
+        public void OnCommitted(CommitInfo commit, WorldResourceSnapshot? snapshot)
         {
             Calls++;
             LastCommit = commit;
@@ -43,7 +43,7 @@ public sealed class WorldCommitObservationTests
 
         public bool WantsSnapshot => throw new InvalidOperationException("wants");
 
-        public void OnCommitted(WorldCommitInfo commit, WorldResourceSnapshot? snapshot) => Calls++;
+        public void OnCommitted(CommitInfo commit, WorldResourceSnapshot? snapshot) => Calls++;
     }
 
     private static World CreateWorld() => new(TestData.MainWorkbench(), TestData.Secondary());
