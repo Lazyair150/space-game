@@ -34,6 +34,7 @@
 - [Design Note 0001](docs/architecture/design-note-0001-post-commit-observation.md)：提交后只读观察的契约、快照完整性、异常/重入边界、Stage 1 实现与验证。
 - [Audit 0002](docs/architecture/audit-0002-state-write-boundaries.md)：V3 状态写入边界清单；World 门面、Execution 公开入口、Zone/Workbench/Queue internal 写面与 P0 旁路。
 - [V3 最终验收报告](docs/V3-Final-Acceptance-Report.md)：收尾范围、A01–A31 审计、R-01..R-08 任务、230/230 测试与 Web 闭环证据、差异与风险、阶段门结论。
+- [工作台个体与区域装配演进设计](docs/24-工作台个体与区域装配演进设计.md)：Workbench 个体身份、规格属性、Main/Secondary 区域职能、装配/卸载与变化通知的设计研究（当前仅为讨论稿）。
 
 ## 目录
 
