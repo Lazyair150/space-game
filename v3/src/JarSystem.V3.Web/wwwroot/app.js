@@ -19,6 +19,8 @@ const EXEC_KIND = {
 let state = null;
 let lastSequence = -1;
 let playback = null;
+let eventKindFilter = "";
+let selectedExecutionId = null;
 let workbenchTab = "main";
 let workbenchDraft = null;
 let toastTimer = 0;
@@ -163,7 +165,9 @@ function render() {
     return;
   }
   const counters = state.counters;
+  const frame = playback?.frames[playback.index] ?? null;
   $("tick").textContent = state.tick;
+  $("worldVersion").textContent = frame?.world?.version ?? state.world?.version ?? 0;
   $("counters").innerHTML = [
     `有效 <strong>${counters.valid}</strong>`,
     `归档 <strong>${counters.archived}</strong>`,
@@ -171,7 +175,8 @@ function render() {
     `待执行 <strong>${counters.pending}</strong>`,
   ].join(" · ");
   $("orderSummary").textContent = `${state.orders.length} 张订单 · 可行 ${state.feasible.length}`;
-  renderFlow(state.world, null);
+  renderFlow(frame?.world ?? state.world, frame);
+  renderScheduler();
   renderOrders();
   renderEvents();
   renderExecution();
@@ -185,7 +190,9 @@ function renderLive() {
     return;
   }
   const counters = state.counters;
+  const frame = playback?.frames[playback.index] ?? null;
   $("tick").textContent = state.tick;
+  $("worldVersion").textContent = frame?.world?.version ?? state.world?.version ?? 0;
   $("counters").innerHTML = [
     `有效 <strong>${counters.valid}</strong>`,
     `归档 <strong>${counters.archived}</strong>`,
@@ -193,11 +200,13 @@ function renderLive() {
     `待执行 <strong>${counters.pending}</strong>`,
   ].join(" · ");
   $("orderSummary").textContent = `${state.orders.length} 张订单 · 可行 ${state.feasible.length}`;
-  renderFlow(state.world, null);
+  renderFlow(frame?.world ?? state.world, frame);
+  renderScheduler();
   renderOrders();
   renderEvents();
   renderExecution();
   renderHistory();
+  renderPlaybackBar();
 }
 
 function renderFlow(world, frame) {
@@ -232,8 +241,11 @@ function zoneCard(zone, event) {
   const liquid = zone.liquidCount > 0
     ? `<span class="liquidBadge">${esc(zone.liquidType)} × ${zone.liquidCount}</span>`
     : "";
+  const reserved = zone.reservedLiquidCount > 0
+    ? `<span class="liquidBadge reserved">预留 ${zone.reservedLiquidCount}</span>`
+    : "";
   return `<article class="zone${pulse}">
-    <header class="zoneHead"><span class="zoneName">${esc(zone.name)}</span>${liquid}<span class="zoneMeta">${zone.jars.length} jar</span></header>
+    <header class="zoneHead"><span class="zoneName">${esc(zone.name)}</span>${liquid}${reserved}<span class="zoneMeta">v${zone.version} · ${zone.jars.length} jar</span></header>
     <div class="jars">${jars}</div>
     ${zone.workbench ? workbenchSummary(zone.workbench) : ""}
   </article>`;
@@ -252,6 +264,79 @@ function workbenchSummary(wb) {
     <div>可接 ${esc(wb.acceptedLiquids.join(" / "))} · 存量 ${esc(wb.storedLiquidType)} × ${wb.storedLiquidCount}</div>
     <div>容量 jar ${wb.jarCapacity} · 液 ${wb.liquidCapacity}</div>
   </div>`;
+}
+
+function renderScheduler() {
+  const tick = state.scheduler;
+  if (!tick) {
+    $("scheduler").innerHTML = '<p class="empty">推进一个刻度后，这里显示 Scheduler 的真实结果。</p>';
+    return;
+  }
+  const steps = tick.steps ?? [];
+  const blocked = tick.blocked
+    ? `<div class="schedBlocked">阻塞：${esc((tick.blockReasons ?? []).join("；") || "无原因")}</div>`
+    : '<div class="schedOk">本轮无阻塞</div>';
+  $("scheduler").innerHTML = `
+    <div class="schedStats">
+      <span>事件 <strong>${tick.events}</strong></span>
+      <span>等待 <strong>${tick.waiting}</strong></span>
+      <span title="Pumped 表示本轮尝试泵送工作台队首的次数，不是成功执行次数">泵送尝试 <strong>${tick.pumped}</strong></span>
+      <span class="${tick.blocked ? "bad" : "ok"}">${tick.blocked ? "Blocked" : "Progressed"}</span>
+    </div>
+    ${blocked}
+    <div class="schedSteps">${steps.length ? steps.map((step) => (
+      `<div class="schedStep">
+        <span class="orderRef">E#${step.executionId}</span>
+        <span>${esc(step.before)} → ${esc(step.after)}</span>
+        <span class="schedEventCount" title="EventCount 是该执行实例的累计事件数，不是本轮新增事件数">${step.advanced ? "推进" : "未推进"} · 累计事件 ${step.eventCount}</span>
+        <span class="desc">${esc(step.description ?? "")}</span>
+      </div>`
+    )).join("") : '<span class="empty">本轮没有活跃执行。</span>'}</div>`;
+}
+
+function eventDetail(event) {
+  const jars = event.jars ?? [];
+  const moves = event.jarMoves ?? [];
+  const changes = event.jarChanges ?? [];
+  const liquid = event.liquidMove;
+  const transfer = event.jarTransfer;
+  const blocks = [];
+  if (jars.length) {
+    blocks.push(`<div class="detailGroup"><b>事件 jar 快照</b>${jars.map((jar) => (
+      `<div class="detailLine">${esc(jar.shape)}${jar.liquid !== "空" ? `·${esc(jar.liquid)}` : ""}${jar.executionId !== null ? ` · e${jar.executionId}` : ""}</div>`
+    )).join("")}</div>`);
+  }
+  if (moves.length) {
+    blocks.push(`<div class="detailGroup"><b>Jar 移动</b>${moves.map((move) => (
+      `<div class="detailLine">${esc(move.shape)}${move.liquid !== "空" ? `·${esc(move.liquid)}` : ""} · #${move.sourceIndex} → #${move.targetIndex}</div>`
+    )).join("")}</div>`);
+  }
+  if (changes.length) {
+    blocks.push(`<div class="detailGroup"><b>Jar 改写</b>${changes.map((change) => (
+      `<div class="detailLine">${esc(change.zone)} · 槽 ${change.slotIndex}：${esc(change.beforeShape)}${change.beforeLiquid !== "空" ? `·${esc(change.beforeLiquid)}` : ""} → ${esc(change.afterShape)}${change.afterLiquid !== "空" ? `·${esc(change.afterLiquid)}` : ""}</div>`
+    )).join("")}</div>`);
+  }
+  if (liquid) {
+    blocks.push(`<div class="detailGroup"><b>液体</b><div class="detailLine">${esc(liquid.type)} · 移动 ${liquid.moved} · 剩余 ${liquid.remaining}</div></div>`);
+  }
+  if (transfer) {
+    blocks.push(`<div class="detailGroup"><b>路径载荷</b><div class="detailLine">请求 ${transfer.requested} · 移动 ${transfer.moved} · 剩余 ${transfer.remaining}</div></div>`);
+  }
+  if (!blocks.length) {
+    blocks.push('<div class="detailLine empty">该事件没有载荷明细。</div>');
+  }
+  return `<div class="eventDetailBody">
+    <div class="eventMeta">执行 #${event.executionId ?? "?"} · 阶段 S${event.stageIndex} · 代价 ${event.cost} · 记录 #${event.sequence} · schema v${event.schemaVersion}</div>
+    ${blocks.join("")}
+  </div>`;
+}
+
+function startTickPlayback() {
+  if (!state?.frames?.length) {
+    showToast("先推进一个刻度，才有可回放的帧。");
+    return;
+  }
+  startPlayback(state.frames);
 }
 
 function renderOrders() {
@@ -306,20 +391,61 @@ function renderEvents() {
 }
 
 function renderExecution() {
-  const active = state.orders.find((order) => order.execution &&
-    order.status !== "Delivery" && order.status !== "Aborted");
-  const any = active ?? state.orders.find((order) => order.execution);
-  if (!any?.execution) {
+  const withExecution = state.orders.filter((order) => order.execution);
+  if (!withExecution.length) {
     $("execution").innerHTML = '<p class="empty">还没有执行。订单执行后，当前步骤与事件会在这里逐条出现。</p>';
     return;
   }
+  const selected = withExecution.find((order) =>
+    order.execution.executionId !== null && order.execution.executionId === selectedExecutionId);
+  const active = withExecution.find((order) =>
+    order.status !== "Delivery" && order.status !== "Aborted");
+  const any = selected ?? active ?? withExecution[withExecution.length - 1];
   const execution = any.execution;
-  const head = `<div class="executionHead"><span>订单 #${any.index} · ${esc(execution.statusText)}</span><span class="badge ${execution.state === "Delivered" ? "ok" : execution.state === "Aborted" ? "bad" : ""}">${esc(execution.stageName)}（S${execution.stageIndex}）</span></div>`;
-  const rows = execution.events.map((event) => {
+  if (execution.executionId !== null) {
+    selectedExecutionId = execution.executionId;
+  }
+  const switcher = withExecution.length > 1
+    ? `<select class="quickSelect executionPick" onchange="setExecutionSelection(this.value)" title="切换执行实例">
+        ${withExecution.map((order) => {
+          const exec = order.execution;
+          const value = exec.executionId ?? `order-${order.index}`;
+          return `<option value="${value}" ${exec === execution ? "selected" : ""}>E#${exec.executionId ?? "?"} · 订单 #${order.index}</option>`;
+        }).join("")}
+      </select>`
+    : "";
+  const kinds = [...new Set(execution.events.map((event) => event.kind))];
+  const filter = `<select class="quickSelect eventFilter" onchange="setEventFilter(this.value)" title="事件筛选">
+      <option value="">全部事件</option>
+      ${kinds.map((kind) => `<option value="${esc(kind)}" ${eventKindFilter === kind ? "selected" : ""}>${esc(EXEC_KIND[kind] || kind)}</option>`).join("")}
+    </select>`;
+  const head = `<div class="executionHead"><span>订单 #${any.index} · ${esc(execution.statusText)} · E#${execution.executionId ?? "?"}</span><span class="badge ${execution.state === "Delivered" ? "ok" : execution.state === "Aborted" ? "bad" : ""}">${esc(execution.stageName)}（S${execution.stageIndex}）</span></div>
+    <div class="executionMeta">${execution.stepCount} 步 · ${execution.eventCount} 累计事件 · 锁定 ${execution.lockedJars.length} jar · 观察错误 ${execution.observerErrors.length}
+      ${switcher}
+      ${filter}
+      <button type="button" class="ghost small" onclick="startTickPlayback()" title="事件帧的 world 是本刻度结束快照；逐事件中间世界尚未实现">回放本刻度</button></div>`;
+  const visible = eventKindFilter
+    ? execution.events.filter((event) => event.kind === eventKindFilter)
+    : execution.events;
+  const rows = visible.map((event) => {
     const move = event.from ? `<span class="move">${esc(event.from)} → ${esc(event.to ?? "")}</span>` : "";
-    return `<div class="eventRow"><span class="tick">#${event.sequence}</span><span class="stage">S${event.stageIndex}</span><span class="kind">${esc(EXEC_KIND[event.kind] || event.kind)}</span><span class="desc">${esc(event.description)}</span>${move}</div>`;
+    return `<details class="eventRow">
+      <summary><span class="tick">#${event.sequence}</span><span class="stage">S${event.stageIndex}</span><span class="kind">${esc(EXEC_KIND[event.kind] || event.kind)}</span><span class="desc">${esc(event.description)}</span>${move}</summary>
+      ${eventDetail(event)}
+    </details>`;
   }).join("");
-  $("execution").innerHTML = head + `<div class="eventLog">${rows || '<span class="empty">已锁定资源，点“推进刻度”开始执行。</span>'}</div>`;
+  $("execution").innerHTML = head + `<div class="eventLog">${rows || '<span class="empty">该筛选下没有事件。</span>'}</div>`;
+}
+
+function setEventFilter(kind) {
+  eventKindFilter = kind;
+  renderExecution();
+}
+
+function setExecutionSelection(value) {
+  selectedExecutionId = value.startsWith("order-") ? null : Number(value);
+  eventKindFilter = "";
+  renderExecution();
 }
 
 function renderPlaybackBar() {
@@ -354,6 +480,17 @@ const LIB_KIND = {
   capacity: "容量",
   jarBundle: "资源组",
 };
+
+const LIB_TAB_LABEL = {
+  workbenches: "工作台",
+  orders: "订单",
+  orderTemplates: "订单模板",
+  accessories: "配件",
+  scenarios: "场景",
+};
+
+const TIER_LABEL = { low: "低级", mid: "中级", high: "高级" };
+const POLARITY_LABEL = { neutral: "中性", positive: "阳性", negative: "阴性" };
 
 async function loadCatalog() {
   catalog = await api("/api/catalog");
@@ -409,6 +546,9 @@ function libraryCard(item) {
   } else if (libTab === "orders") {
     meta = `${esc(item.config.type)} · ${item.config.demand.map((d) => `${esc(d.shape)}${d.liquid !== "空" ? "." + esc(d.liquid) : ""}×${d.count}`).join(" + ")}`;
     actions = `<button type="button" class="primary small" data-order-preset="${esc(item.id)}">填入订单</button>`;
+  } else if (libTab === "orderTemplates") {
+    meta = `${esc(TIER_LABEL[item.tier] ?? item.tier)} · 总数 ${item.total} · 主形 ${esc(item.shape)} · 液性 ${esc(item.liquid)} · ${esc(POLARITY_LABEL[item.polarity] ?? item.polarity)}<br>${item.demand.map((d) => `${esc(d.shape)}${d.liquid !== "空" ? "." + esc(d.liquid) : ""}×${d.count}`).join(" + ")}`;
+    actions = `<button type="button" class="primary small" data-order-template="${esc(item.id)}">填入需求</button>`;
   } else if (libTab === "accessories") {
     meta = `${esc(LIB_KIND[item.kind] ?? item.kind)} · ${esc(item.values.join(" / "))}`;
     actions = `<button type="button" class="primary small" data-accessory="${esc(item.id)}">使用</button>`;
@@ -417,7 +557,7 @@ function libraryCard(item) {
     actions = `<button type="button" class="primary small" data-scenario="${esc(item.id)}">一键载入</button>`;
   }
   return `<article class="libCard">
-    <div class="libCardHead"><h4>${esc(item.name)}</h4><span class="libKind">${esc(libTab === "workbenches" ? "工作台" : libTab === "orders" ? "订单" : libTab === "accessories" ? "配件" : "场景")}</span></div>
+    <div class="libCardHead"><h4>${esc(item.name)}</h4><span class="libKind">${esc(LIB_TAB_LABEL[libTab] ?? libTab)}</span></div>
     <p>${esc(item.description)}</p>
     <div class="libMeta">${meta}</div>
     <div class="libTags">${tags}</div>
@@ -452,6 +592,19 @@ function applyOrderPreset(id) {
   }
   closeLibrary();
   showToast("订单需求已填入，点“创建订单”。");
+}
+
+function applyOrderTemplate(id) {
+  const template = catalog?.orderTemplates.find((item) => item.id === id);
+  if (!template) {
+    return;
+  }
+  $("demandRows").innerHTML = "";
+  for (const demand of template.demand) {
+    addDemandRow(demand.shape, demand.liquid, demand.count);
+  }
+  closeLibrary();
+  showToast(`订单模板 ${template.id} 已填入，选择 A/B 路线后点“创建订单”。`);
 }
 
 async function applyAccessory(id) {
@@ -780,16 +933,20 @@ async function applyResponse(next) {
   }
   lastSequence = next.sequence;
   state.tick = next.tick;
+  state.worldVersion = next.worldVersion ?? state.worldVersion;
   state.orders = next.orders;
   state.feasible = next.feasible;
   state.events = next.events;
   state.counters = next.counters;
   state.history = next.history;
   state.lastExecution = next.lastExecution;
+  state.scheduler = next.scheduler ?? state.scheduler;
+  state.frames = next.frames ?? state.frames;
   state.worldConfig = next.worldConfig ?? state.worldConfig;
-  if (!next.delta) {
-    return;
+  if (state.world) {
+    state.world.version = next.worldVersion ?? state.world.version;
   }
+  // 调度器、帧和世界版本可能在 delta 为空时仍然变化；观察面板必须刷新。
   renderLive();
 }
 
@@ -885,6 +1042,11 @@ function init() {
     const order = event.target.closest("[data-order-preset]");
     if (order) {
       applyOrderPreset(order.dataset.orderPreset);
+      return;
+    }
+    const template = event.target.closest("[data-order-template]");
+    if (template) {
+      applyOrderTemplate(template.dataset.orderTemplate);
       return;
     }
     const accessory = event.target.closest("[data-accessory]");

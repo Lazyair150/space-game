@@ -22,14 +22,16 @@ public sealed class GameSession
     private readonly List<HistoryEntry> _history = new();
     private readonly HashSet<(int OrderIndex, int StartedTick)> _suppressedHistory = new();
     private Dictionary<string, ZoneDto>? _lastZones;
+    private SchedulerTickDto? _lastScheduler;
+    private IReadOnlyList<FrameDto> _lastFrames = Array.Empty<FrameDto>();
     private int _sequence;
     private string? _lastOrderSignature;
 
     public GameSession(PresetStore presets)
     {
         _presets = presets;
-        _baselineConfig = Demo.DefaultWorld;
-        _orderConfigs = Demo.DefaultOrders;
+        _baselineConfig = ScenarioBuilder.Clone(Demo.DefaultWorld);
+        _orderConfigs = ScenarioBuilder.CloneOrders(Demo.DefaultOrders);
         Reset();
     }
 
@@ -47,6 +49,8 @@ public sealed class GameSession
             _history.Clear();
             _suppressedHistory.Clear();
             _lastZones = null;
+            _lastScheduler = null;
+            _lastFrames = Array.Empty<FrameDto>();
             _sequence = 0;
             _lastOrderSignature = null;
         }
@@ -56,8 +60,15 @@ public sealed class GameSession
     {
         lock (_sync)
         {
-            _scheduler.Tick();
+            var beforeWorld = WorldDto();
+            var beforeEvents = _executions.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value.Events.Count);
+            var traceBefore = _scheduler.Trace.Count;
+            var tick = _scheduler.Tick();
             _monitor.TickOnce();
+            _lastScheduler = ToSchedulerDto(tick, _scheduler.Trace.Skip(traceBefore));
+            _lastFrames = BuildFrames(beforeWorld, beforeEvents);
             CaptureHistory();
         }
     }
@@ -66,8 +77,9 @@ public sealed class GameSession
     {
         lock (_sync)
         {
-            var (world, orders) = ScenarioBuilder.Build(config, _orderConfigs);
-            _baselineConfig = config;
+            var baseline = ScenarioBuilder.Clone(config);
+            var (world, orders) = ScenarioBuilder.Build(baseline, _orderConfigs);
+            _baselineConfig = baseline;
             _world = world;
             _orders = orders;
             _monitor = new WorldMonitor(_world, _orders);
@@ -77,6 +89,8 @@ public sealed class GameSession
             _startedAt.Clear();
             _suppressedHistory.Clear();
             _lastZones = null;
+            _lastScheduler = null;
+            _lastFrames = Array.Empty<FrameDto>();
             _sequence = 0;
             _lastOrderSignature = null;
             return State();
@@ -90,9 +104,15 @@ public sealed class GameSession
         {
             var preset = SandboxCatalog.Scenarios.FirstOrDefault(s => s.Id == id)
                 ?? throw new ArgumentException($"未知场景：{id}");
-            var (world, orders) = ScenarioBuilder.Build(preset.World, preset.Orders);
-            _baselineConfig = preset.World;
-            _orderConfigs = preset.Orders.ToList();
+            // Catalog presets and saved scenarios are different DTOs; copy the
+            // runtime configuration explicitly instead of conflating their contracts.
+            var scenario = new ScenarioDto(
+                preset.Name,
+                ScenarioBuilder.Clone(preset.World),
+                ScenarioBuilder.CloneOrders(preset.Orders));
+            var (world, orders) = ScenarioBuilder.Build(scenario.World, scenario.Orders);
+            _baselineConfig = scenario.World;
+            _orderConfigs = scenario.Orders;
             _world = world;
             _orders = orders;
             _monitor = new WorldMonitor(_world, _orders);
@@ -103,6 +123,8 @@ public sealed class GameSession
             _history.Clear();
             _suppressedHistory.Clear();
             _lastZones = null;
+            _lastScheduler = null;
+            _lastFrames = Array.Empty<FrameDto>();
             _sequence = 0;
             _lastOrderSignature = null;
             return State();
@@ -114,9 +136,10 @@ public sealed class GameSession
         lock (_sync)
         {
             // 先校验，再落列表；避免坏订单进入场景。
-            _ = ScenarioBuilder.ToOrder(config);
+            var orderConfig = ScenarioBuilder.Clone(config);
+            _ = ScenarioBuilder.ToOrder(orderConfig);
             var configs = _orderConfigs.ToList();
-            configs.Add(config);
+            configs.Add(orderConfig);
             _orderConfigs = configs;
             RebuildOrders();
             return State();
@@ -167,7 +190,10 @@ public sealed class GameSession
             var type = new JarType(ScenarioBuilder.Shape(shape), ScenarioBuilder.ParseLiquid(liquid));
             for (var i = 0; i < count; i++)
             {
-                zone.AddJar(new Jar(type));
+                if (!_world.TryAddJar(zone, new Jar(type)))
+                {
+                    throw new InvalidOperationException($"{zone.Name} 无法放置更多 jar（容量或归属约束不满足）。");
+                }
             }
 
             _monitor.TickOnce();
@@ -187,7 +213,7 @@ public sealed class GameSession
 
             var jar = zone.Jars[index];
             // 占用检查由核心的 Zone.RemoveJar 负责；这里只做序号/存在性边界。
-            zone.RemoveJar(jar);
+            _world.TryRemoveJar(zone, jar);
             _monitor.TickOnce();
             return State();
         }
@@ -262,8 +288,8 @@ public sealed class GameSession
 
             var scenario = new ScenarioDto(
                 name.Trim(),
-                ScenarioBuilder.Capture(_world),
-                _orderConfigs.ToList());
+                ScenarioBuilder.Clone(ScenarioBuilder.Capture(_world)),
+                ScenarioBuilder.CloneOrders(_orderConfigs));
             _presets.Save(name, scenario);
             return State();
         }
@@ -273,9 +299,9 @@ public sealed class GameSession
     {
         lock (_sync)
         {
-            var scenario = _presets.Load(name);
+            var scenario = ScenarioBuilder.Clone(_presets.Load(name));
             _baselineConfig = scenario.World;
-            _orderConfigs = scenario.Orders.ToList();
+            _orderConfigs = scenario.Orders;
             Reset();
             return State();
         }
@@ -313,7 +339,7 @@ public sealed class GameSession
             var changedAny = changed.Count > 0 || signature != _lastOrderSignature;
             RememberZones(world);
             _lastOrderSignature = signature;
-            DeltaDto? delta = changedAny ? new DeltaDto(++_sequence, changed) : null;
+            DeltaDto? delta = changedAny ? new DeltaDto(++_sequence, ReadOnly(changed)) : null;
             return state with { Delta = delta, Sequence = _sequence };
         }
     }
@@ -355,19 +381,24 @@ public sealed class GameSession
                         execution.StageName,
                         execution.StageIndex,
                         execution.StageOk,
-                        execution.Events.Select(ToEventDto).ToList());
+                        ReadOnly(execution.Events.Select(ToEventDto)),
+                        execution.ExecutionId,
+                        execution.StepCount,
+                        execution.EventCount,
+                        ReadOnly(execution.LockedJars
+                            .Select(jar => new JarDto(jar.Type.Shape.Value, Liquid(jar.Type.Liquid), jar.ExecutionId))),
+                        ReadOnly(execution.ObserverErrors.Select(error => error.Message)));
 
                 orders.Add(new OrderDto(
                     i,
                     order.Type.ToString(),
-                    order.Counts
-                        .Select(pair => new DemandDto(pair.Key.Shape.Value, Liquid(pair.Key.Liquid), pair.Value))
-                        .ToList(),
+                    ReadOnly(order.Counts
+                        .Select(pair => new DemandDto(pair.Key.Shape.Value, Liquid(pair.Key.Liquid), pair.Value))),
                     order.TotalJars,
                     readout.Feasible,
                     readout.Stage,
-                    readout.Missing,
-                    readout.Sources,
+                    ReadOnly(readout.Missing),
+                    ReadOnly(readout.Sources),
                     readout.CanFitAtEnd,
                     status.ToString(),
                     OrderStatusMapper.Text(status),
@@ -402,15 +433,18 @@ public sealed class GameSession
                 snapshot.Tick,
                 world,
                 ScenarioBuilder.Capture(_world),
-                orders,
-                feasible,
-                events,
+                ReadOnly(orders),
+                ReadOnly(feasible),
+                ReadOnly(events),
                 null,
-                _presets.List().Select(n => new PresetInfoDto(n)).ToList(),
+                ReadOnly(_presets.List().Select(n => new PresetInfoDto(n))),
                 counters,
-                history,
+                ReadOnly(history),
                 delta,
-                _sequence);
+                _sequence,
+                _world.Version,
+                _lastScheduler,
+                _lastFrames);
         }
     }
 
@@ -506,7 +540,9 @@ public sealed class GameSession
 
     private static bool SameZone(ZoneDto a, ZoneDto b)
     {
-        if (a.Name != b.Name || a.LiquidType != b.LiquidType || a.LiquidCount != b.LiquidCount || a.Jars.Count != b.Jars.Count)
+        if (a.Name != b.Name || a.LiquidType != b.LiquidType || a.LiquidCount != b.LiquidCount ||
+            a.Jars.Count != b.Jars.Count || a.Version != b.Version ||
+            a.ReservedLiquidCount != b.ReservedLiquidCount || a.AvailableLiquidCount != b.AvailableLiquidCount)
         {
             return false;
         }
@@ -538,18 +574,18 @@ public sealed class GameSession
             ToZoneDto("secondary", _world.Secondary),
             ToZoneDto("order", _world.Order),
         };
-        return new WorldDto(zones);
+        return new WorldDto(_world.Version, ReadOnly(zones));
     }
 
-    private static ZoneDto ToZoneDto(string id, Zone zone)
+    private ZoneDto ToZoneDto(string id, Zone zone)
     {
         var workbench = zone.Workbench;
         var workbenchDto = workbench is null
             ? null
             : new WorkbenchDto(
-                workbench.MainShapes.Select(s => s.Value).ToList(),
-                workbench.ExtraShapes.Select(s => s.Value).ToList(),
-                workbench.AcceptedLiquids.Select(Liquid).ToList(),
+                ReadOnly(workbench.MainShapes.Select(s => s.Value)),
+                ReadOnly(workbench.ExtraShapes.Select(s => s.Value)),
+                ReadOnly(workbench.AcceptedLiquids.Select(Liquid)),
                 Liquid(workbench.StoredLiquidType),
                 workbench.StoredLiquidCount,
                 workbench.JarCapacity,
@@ -557,11 +593,57 @@ public sealed class GameSession
         return new ZoneDto(
             id,
             zone.Name,
-            zone.Jars.Select(j => new JarDto(j.Type.Shape.Value, Liquid(j.Type.Liquid), j.ExecutionId)).ToList(),
+            ReadOnly(zone.Jars.Select(j => new JarDto(j.Type.Shape.Value, Liquid(j.Type.Liquid), j.ExecutionId))),
             workbenchDto,
             Liquid(zone.StoredLiquidType),
-            zone.StoredLiquidCount);
+            zone.StoredLiquidCount,
+            _world.ZoneVersion(zone),
+            zone.ReservedLiquidCount,
+            zone.AvailableLiquidCount);
     }
+
+    private IReadOnlyList<FrameDto> BuildFrames(
+        WorldDto before,
+        IReadOnlyDictionary<int, int> beforeEvents)
+    {
+        var after = WorldDto();
+        var tick = _monitor.Snapshot().Tick;
+        var frames = new List<FrameDto>
+        {
+            new(0, $"t{tick} 开始", "TickStart", before, null),
+        };
+        foreach (var (orderIndex, execution) in _executions.OrderBy(pair => pair.Key))
+        {
+            var seen = beforeEvents.GetValueOrDefault(orderIndex, 0);
+            foreach (var e in execution.Events.Skip(seen))
+            {
+                frames.Add(new FrameDto(
+                    frames.Count,
+                    $"t{tick} · 执行 #{execution.ExecutionId?.ToString() ?? "?"} · {e.Kind}",
+                    e.Kind.ToString(),
+                    after,
+                    ToEventDto(e)));
+            }
+        }
+
+        frames.Add(new FrameDto(frames.Count, $"t{tick} 结束", "TickEnd", after, null));
+        return ReadOnly(frames);
+    }
+
+    private static SchedulerTickDto ToSchedulerDto(SchedulerTick tick, IEnumerable<SchedulerStep> steps) =>
+        new(
+            tick.Events,
+            tick.Waiting,
+            tick.Pumped,
+            tick.Blocked,
+            ReadOnly(tick.BlockReasons),
+            ReadOnly(steps.Select(step => new SchedulerStepDto(
+                step.ExecutionId,
+                step.Before.ToString(),
+                step.After.ToString(),
+                step.Advanced,
+                step.EventCount,
+                step.Description))));
 
     private static ExecutionEventDto ToEventDto(ExecutionEvent e) => new(
         e.Kind.ToString(),
@@ -574,7 +656,38 @@ public sealed class GameSession
         e.Sequence,
         e.SchemaVersion,
         e.ExecutionId,
-        e.StageIndex);
+        e.StageIndex,
+        e.Jars is null
+            ? null
+            : ReadOnly(e.Jars.Select(jar => new JarDto(
+                jar.Type.Shape.Value,
+                Liquid(jar.Type.Liquid),
+                jar.ExecutionId))),
+        e.JarMoves is null
+            ? null
+            : ReadOnly(e.JarMoves.Select(move => new JarMoveDto(
+                move.Type.Shape.Value,
+                Liquid(move.Type.Liquid),
+                move.SourceIndex,
+                move.TargetIndex))),
+        e.JarChanges is null
+            ? null
+            : ReadOnly(e.JarChanges.Select(change => new JarChangeDto(
+                change.Zone,
+                change.SlotIndex,
+                change.Before.Shape.Value,
+                Liquid(change.Before.Liquid),
+                change.After.Shape.Value,
+                Liquid(change.After.Liquid)))),
+        e.Liquid is null
+            ? null
+            : new LiquidMoveDto(Liquid(e.Liquid.Type), e.Liquid.Moved, e.Liquid.Remaining),
+        e.JarTransfer is null
+            ? null
+            : new JarTransferDto(e.JarTransfer.Requested, e.JarTransfer.Moved, e.JarTransfer.Remaining));
+
+    private static IReadOnlyList<T> ReadOnly<T>(IEnumerable<T> values) =>
+        Array.AsReadOnly(values.ToArray());
 
     private static string Liquid(LiquidMark mark) => mark switch
     {
@@ -609,7 +722,10 @@ public sealed record StateDto(
     CountersDto Counters,
     IReadOnlyList<HistoryDto> History,
     DeltaDto? Delta,
-    int Sequence);
+    int Sequence,
+    int WorldVersion,
+    SchedulerTickDto? Scheduler,
+    IReadOnlyList<FrameDto> Frames);
 
 public sealed record DeltaDto(int Sequence, IReadOnlyList<ZoneDto> Zones);
 
@@ -627,7 +743,7 @@ public sealed record HistoryDto(
     string StageName,
     IReadOnlyList<ExecutionEventDto> Events);
 
-public sealed record WorldDto(IReadOnlyList<ZoneDto> Zones);
+public sealed record WorldDto(int Version, IReadOnlyList<ZoneDto> Zones);
 
 public sealed record ZoneDto(
     string Id,
@@ -635,7 +751,10 @@ public sealed record ZoneDto(
     IReadOnlyList<JarDto> Jars,
     WorkbenchDto? Workbench,
     string LiquidType,
-    int LiquidCount);
+    int LiquidCount,
+    int Version,
+    int ReservedLiquidCount,
+    int AvailableLiquidCount);
 
 public sealed record JarDto(string Shape, string Liquid, int? ExecutionId);
 
@@ -674,12 +793,17 @@ public sealed record ExecutionDto(
     string StageName,
     int StageIndex,
     bool StageOk,
-    IReadOnlyList<ExecutionEventDto> Events);
+    IReadOnlyList<ExecutionEventDto> Events,
+    int? ExecutionId,
+    int StepCount,
+    int EventCount,
+    IReadOnlyList<JarDto> LockedJars,
+    IReadOnlyList<string> ObserverErrors);
 
 public sealed record ExecutionEventDto(
     string Kind,
     string Description,
-    int Jars,
+    int JarCount,
     int Liquid,
     string? From,
     string? To,
@@ -687,7 +811,42 @@ public sealed record ExecutionEventDto(
     int Sequence,
     int SchemaVersion,
     int? ExecutionId,
-    int StageIndex);
+    int StageIndex,
+    IReadOnlyList<JarDto>? Jars,
+    IReadOnlyList<JarMoveDto>? JarMoves,
+    IReadOnlyList<JarChangeDto>? JarChanges,
+    LiquidMoveDto? LiquidMove,
+    JarTransferDto? JarTransfer);
+
+public sealed record JarMoveDto(string Shape, string Liquid, int SourceIndex, int TargetIndex);
+
+public sealed record JarChangeDto(
+    string Zone,
+    int SlotIndex,
+    string BeforeShape,
+    string BeforeLiquid,
+    string AfterShape,
+    string AfterLiquid);
+
+public sealed record LiquidMoveDto(string Type, int Moved, int Remaining);
+
+public sealed record JarTransferDto(int Requested, int Moved, int Remaining);
+
+public sealed record SchedulerTickDto(
+    int Events,
+    int Waiting,
+    int Pumped,
+    bool Blocked,
+    IReadOnlyList<string> BlockReasons,
+    IReadOnlyList<SchedulerStepDto> Steps);
+
+public sealed record SchedulerStepDto(
+    int ExecutionId,
+    string Before,
+    string After,
+    bool Advanced,
+    int EventCount,
+    string? Description);
 
 public sealed record FrameDto(
     int Index,

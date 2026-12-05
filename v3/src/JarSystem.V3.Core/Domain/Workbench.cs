@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
@@ -8,12 +10,18 @@ public sealed class Workbench
 {
     internal Action? Changed;
 
+    internal Zone? OwnerZone { get; set; }
+
     private readonly List<Jar> _jars = [];
+    private readonly ReadOnlyCollection<Jar> _jarsView;
     private readonly List<ShapeId> _mainShapes;
+    private readonly ReadOnlyCollection<ShapeId> _mainShapesView;
     private readonly List<ShapeId> _extraShapes;
+    private readonly ReadOnlyCollection<ShapeId> _extraShapesView;
     private readonly HashSet<ShapeId> _mainSet;
     private readonly HashSet<ShapeId> _extraSet;
     private readonly HashSet<LiquidMark> _acceptedLiquids;
+    private readonly ReadOnlySet<LiquidMark> _acceptedLiquidsView;
     private LiquidMark _storedLiquidType;
     private int _storedLiquidCount;
 
@@ -33,7 +41,9 @@ public sealed class Workbench
         if (jarCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(jarCapacity));
         if (liquidCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(liquidCapacity));
 
+        _jarsView = _jars.AsReadOnly();
         _mainShapes = [.. mainShapes];
+        _mainShapesView = _mainShapes.AsReadOnly();
         if (_mainShapes.Count is < 1 or > 2)
         {
             throw new ArgumentException("主形状必须是 1 到 2 个。", nameof(mainShapes));
@@ -46,6 +56,7 @@ public sealed class Workbench
         }
 
         _extraShapes = [.. extraShapes];
+        _extraShapesView = _extraShapes.AsReadOnly();
         _extraSet = new HashSet<ShapeId>(_extraShapes);
         if (_extraSet.Count != _extraShapes.Count)
         {
@@ -67,6 +78,8 @@ public sealed class Workbench
         {
             throw new ArgumentException("液性集不能包含空。", nameof(acceptedLiquids));
         }
+
+        _acceptedLiquidsView = new ReadOnlySet<LiquidMark>(_acceptedLiquids);
 
         if (storedLiquidType == LiquidMark.Empty)
         {
@@ -97,19 +110,19 @@ public sealed class Workbench
     /// <summary>该工作台的原子操作队列；严格 FIFO，入队不占用工作台。</summary>
     public WorkbenchOperationQueue OperationQueue { get; }
 
-    public IReadOnlyList<Jar> Jars => _jars;
+    public IReadOnlyList<Jar> Jars => _jarsView;
 
-    public IReadOnlyList<ShapeId> MainShapes => _mainShapes;
+    public IReadOnlyList<ShapeId> MainShapes => _mainShapesView;
 
-    public IReadOnlyList<ShapeId> ExtraShapes => _extraShapes;
+    public IReadOnlyList<ShapeId> ExtraShapes => _extraShapesView;
 
-    public IReadOnlySet<LiquidMark> AcceptedLiquids => _acceptedLiquids;
+    public IReadOnlySet<LiquidMark> AcceptedLiquids => _acceptedLiquidsView;
 
     public LiquidMark StoredLiquidType => _storedLiquidType;
 
     public int StoredLiquidCount => _storedLiquidCount;
 
-    public void AddJar(Jar jar)
+    internal void AddJar(Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
         if (_jars.Count >= JarCapacity)
@@ -120,10 +133,15 @@ public sealed class Workbench
         _jars.Add(jar);
     }
 
-    public bool RemoveJar(Jar jar)
+    internal bool RemoveJar(Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
         return _jars.Remove(jar);
+    }
+    internal int RemoveJars(IReadOnlySet<Jar> jars)
+    {
+        ArgumentNullException.ThrowIfNull(jars);
+        return _jars.RemoveAll(jars.Contains);
     }
 
     public bool Contains(Jar jar)
@@ -164,7 +182,14 @@ public sealed class Workbench
         return ops;
     }
 
-    public bool TryApply(Jar jar, WorkbenchOperation operation, out string? error)
+    internal int RequiredLiquidFor(Jar jar, WorkbenchOperation operation) => operation.Kind switch
+    {
+        WorkbenchOperationKind.Fill => 1,
+        WorkbenchOperationKind.Reshape when jar.Type.IsEmpty => 1,
+        _ => 0,
+    };
+
+    internal bool TryApply(Jar jar, WorkbenchOperation operation, out string? error, bool notify = true)
     {
         ArgumentNullException.ThrowIfNull(jar);
 
@@ -179,14 +204,14 @@ public sealed class Workbench
             case WorkbenchOperationKind.Fill:
                 jar.Type = jar.Type with { Liquid = _storedLiquidType };
                 _storedLiquidCount--;
-                Changed?.Invoke();
+                if (notify) Changed?.Invoke();
                 error = null;
                 return true;
 
             case WorkbenchOperationKind.Drain:
                 jar.Type = jar.Type with { Liquid = LiquidMark.Empty };
                 _storedLiquidCount++;
-                Changed?.Invoke();
+                if (notify) Changed?.Invoke();
                 error = null;
                 return true;
 
@@ -203,7 +228,7 @@ public sealed class Workbench
                 }
 
                 jar.Type = new JarType(target, LiquidMark.Empty);
-                Changed?.Invoke();
+                if (notify) Changed?.Invoke();
                 error = null;
                 return true;
 
@@ -213,7 +238,15 @@ public sealed class Workbench
         }
     }
 
-    public bool TryAddLiquid(LiquidMark type, int count)
+    /// <summary>纯判定：能否加入指定液性与数量的散装液。</summary>
+    internal bool CanAcceptLiquid(LiquidMark type, int count) =>
+        type != LiquidMark.Empty &&
+        count > 0 &&
+        _acceptedLiquids.Contains(type) &&
+        _storedLiquidType == type &&
+        _storedLiquidCount + count <= LiquidCapacity;
+
+    internal bool TryAddLiquid(LiquidMark type, int count, bool notify = true)
     {
         if (type == LiquidMark.Empty || count <= 0) return false;
         if (!_acceptedLiquids.Contains(type)) return false;
@@ -221,16 +254,16 @@ public sealed class Workbench
         if (_storedLiquidCount + count > LiquidCapacity) return false;
 
         _storedLiquidCount += count;
-        Changed?.Invoke();
+        if (notify) Changed?.Invoke();
         return true;
     }
 
-    public int RemoveLiquid(int count)
+    internal int RemoveLiquid(int count, bool notify = true)
     {
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
         if (count > _storedLiquidCount) throw new InvalidOperationException("存量液不足。");
         _storedLiquidCount -= count;
-        if (count > 0) Changed?.Invoke();
+        if (count > 0 && notify) Changed?.Invoke();
         return count;
     }
 

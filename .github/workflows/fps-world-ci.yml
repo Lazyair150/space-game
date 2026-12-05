@@ -1,0 +1,57 @@
+name: FPS World V3 Integration
+
+on:
+  push:
+    paths:
+      - "fps-world/**"
+      - ".github/workflows/fps-world-ci.yml"
+  pull_request:
+    paths:
+      - "fps-world/**"
+      - ".github/workflows/fps-world-ci.yml"
+
+concurrency:
+  group: fps-world-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore fps-world/FpsWorld.csproj
+
+      - name: Build
+        run: dotnet build fps-world/FpsWorld.csproj --configuration Release --no-restore
+
+      - name: V3 integration smoke test
+        run: dotnet run --project fps-world/FpsWorld.csproj --configuration Release --no-build -- --self-test
+
+      - name: JavaScript syntax
+        run: node --check fps-world/wwwroot/game.js
+
+      - name: HTTP host smoke test
+        run: |
+          dotnet run --project fps-world/FpsWorld.csproj --configuration Release --no-build > /tmp/fps-world.log 2>&1 &
+          server_pid=$!
+          trap 'kill $server_pid 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:5090/api/state -o /tmp/fps-world-state.json; then
+              break
+            fi
+            sleep 1
+          done
+          test -s /tmp/fps-world-state.json
+          curl --fail --silent http://127.0.0.1:5090/ | grep -q "FRONTIER"
+          grep -q '"tick":0' /tmp/fps-world-state.json

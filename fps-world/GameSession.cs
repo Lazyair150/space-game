@@ -1,0 +1,390 @@
+using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Core.Solving;
+using V3Monitor = JarSystem.V3.Core.Solving.Monitor;
+
+namespace FpsWorld;
+
+/// <summary>
+/// FPS 宿主世界。这里拥有实时世界时钟、资源生成与技能语义；
+/// V3 只负责订单可行性、资源锁定、订单执行和交付。
+/// </summary>
+public sealed class GameSession
+{
+    private const int ResourcePeriodTicks = 20; // 外部世界 10 Hz；每 2 秒生成一组资源。
+    private readonly object _sync = new();
+    private readonly Dictionary<string, SkillRuntime> _skills = new(StringComparer.Ordinal);
+    private readonly List<GameEventDto> _events = new();
+    private readonly List<string> _log = new();
+    private World _world = null!;
+    private WorldScheduler _scheduler = null!;
+    private int _tick;
+    private long _eventId;
+    private SchedulerStateDto? _lastScheduler;
+
+    public GameSession() => Reset();
+
+    public void Reset()
+    {
+        lock (_sync)
+        {
+            var main = new Workbench(
+                jarCapacity: 8,
+                liquidCapacity: 8,
+                mainShapes: new[] { new ShapeId("圆"), new ShapeId("方") },
+                extraShapes: new[] { new ShapeId("三角") },
+                acceptedLiquids: new[] { LiquidMark.Yang },
+                storedLiquidType: LiquidMark.Yang,
+                storedLiquidCount: 0);
+
+            var secondary = new Workbench(
+                jarCapacity: 8,
+                liquidCapacity: 8,
+                mainShapes: new[] { new ShapeId("长") },
+                extraShapes: new[] { new ShapeId("三角") },
+                acceptedLiquids: new[] { LiquidMark.Yang },
+                storedLiquidType: LiquidMark.Yang,
+                storedLiquidCount: 0);
+
+            _world = new World(main, secondary);
+            var sealedWorld = _world.Seal();
+            if (!sealedWorld.Accepted)
+            {
+                throw new InvalidOperationException($"FPS 世界初始化失败：{sealedWorld.Message}");
+            }
+
+            _scheduler = new WorldScheduler(_world);
+            _tick = 0;
+            _eventId = 0;
+            _events.Clear();
+            _log.Clear();
+            _lastScheduler = null;
+            _skills.Clear();
+            _skills.Add("pulse", CreateSkill(
+                "pulse", "脉冲爆发", "圆罐经主工作台改为方罐；消耗 1 Jar + 1 阳液",
+                "方", 170, 0, 0, 72));
+            _skills.Add("beam", CreateSkill(
+                "beam", "定向光束", "圆罐经主工作台改为三角罐；消耗 1 Jar + 1 阳液",
+                "三角", 0, 58, 760, 105));
+            AddLog("战斗世界已启动。世界时钟持续推进，资源将由外部世界周期生成。");
+            AddLog("V3 订单求解器正在观察两项技能订单；当前资源为空。");
+        }
+    }
+
+    public GameStateDto Tick()
+    {
+        lock (_sync)
+        {
+            _tick++;
+
+            if (_tick % ResourcePeriodTicks == 0)
+            {
+                GenerateResources();
+            }
+
+            var schedulerTick = _scheduler.Tick();
+            _lastScheduler = new SchedulerStateDto(
+                schedulerTick.Events,
+                schedulerTick.Waiting,
+                schedulerTick.Pumped,
+                schedulerTick.Blocked,
+                schedulerTick.BlockReasons.ToArray());
+
+            foreach (var slot in _skills.Values)
+            {
+                ObserveExecution(slot);
+                slot.Monitor.RunTick();
+            }
+
+            return StateUnsafe();
+        }
+    }
+
+    public StartSkillResult StartSkill(string skillId, double x, double y)
+    {
+        lock (_sync)
+        {
+            if (!_skills.TryGetValue(skillId, out var slot))
+            {
+                return new StartSkillResult(false, "不存在这项技能订单。", StateUnsafe());
+            }
+
+            if (!double.IsFinite(x) || !double.IsFinite(y) || Math.Abs(x) > 10000 || Math.Abs(y) > 10000)
+            {
+                return new StartSkillResult(false, "技能目标坐标无效。", StateUnsafe());
+            }
+
+            if (slot.Execution is not null &&
+                slot.Execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted))
+            {
+                return new StartSkillResult(false, "该技能订单正在执行。", StateUnsafe());
+            }
+
+            // Monitor 的可行读出用于 UI；TryStart 会基于当前 World 再次求解并锁定资源。
+            slot.Monitor.RunTick();
+            if (!slot.Monitor.Readout(slot.Order).Feasible)
+            {
+                return new StartSkillResult(false, "订单当前不可行：资源不足或工作台无法完成该订单。", StateUnsafe());
+            }
+
+            if (!_scheduler.TryStart(slot.Order, out var execution) || execution is null)
+            {
+                slot.Monitor.RunTick();
+                return new StartSkillResult(false, "订单启动时重新求解失败；世界状态可能已经变化。", StateUnsafe());
+            }
+
+            slot.Execution = execution;
+            slot.ObservedEventCount = execution.Events.Count;
+            slot.TargetX = x;
+            slot.TargetY = y;
+            AddLog($"玩家启动技能订单「{slot.Name}」；V3 已创建执行并锁定所需资源。");
+            slot.Monitor.RunTick();
+            return new StartSkillResult(true, "订单已启动；技能将在 V3 交付完成后释放。", StateUnsafe());
+        }
+    }
+
+    public GameStateDto State()
+    {
+        lock (_sync)
+        {
+            return StateUnsafe();
+        }
+    }
+
+    private void GenerateResources()
+    {
+        var generatedJar = false;
+        var generatedLiquid = false;
+
+        if (_world.Resource.Jars.Count < 6)
+        {
+            var jar = new Jar(new JarType(new ShapeId("圆"), LiquidMark.Empty));
+            generatedJar = _world.TryAddJar(_world.Resource, jar).Accepted;
+        }
+
+        if (_world.Main.StoredLiquidCount < 6)
+        {
+            generatedLiquid = _world.TryAddLiquid(_world.Main, LiquidMark.Yang, 1).Accepted;
+        }
+
+        if (generatedJar || generatedLiquid)
+        {
+            var parts = new List<string>();
+            if (generatedJar) parts.Add("1 个圆形空 Jar");
+            if (generatedLiquid) parts.Add("1 份阳液");
+            AddEvent("ResourceGenerated", "world", $"外部世界生成：{string.Join(" + ", parts)}");
+        }
+    }
+
+    private void ObserveExecution(SkillRuntime slot)
+    {
+        var execution = slot.Execution;
+        if (execution is null)
+        {
+            return;
+        }
+
+        while (slot.ObservedEventCount < execution.Events.Count)
+        {
+            var item = execution.Events[slot.ObservedEventCount++];
+            AddEvent("V3:" + item.Kind, slot.Id, item.Description);
+        }
+
+        if (execution.State == ExecutionState.Delivered)
+        {
+            // 只有 V3 的 Delivered 终态才会产生外部技能释放事件。
+            slot.Monitor.Fulfill(slot.Order);
+            AddEvent(
+                "SkillReleased",
+                slot.Id,
+                $"V3 订单交付完成，释放「{slot.Name}」。",
+                slot.TargetX,
+                slot.TargetY,
+                slot.Radius,
+                slot.Width,
+                slot.Length,
+                slot.Damage);
+            AddLog($"技能「{slot.Name}」已由订单交付事件触发。");
+            slot.Execution = null;
+            ReplaceOrder(slot);
+        }
+        else if (execution.State == ExecutionState.Aborted)
+        {
+            slot.Monitor.Abort(slot.Order);
+            AddEvent("OrderAborted", slot.Id, $"「{slot.Name}」订单中止；不会释放技能。");
+            slot.Execution = null;
+            ReplaceOrder(slot);
+        }
+    }
+
+    private void ReplaceOrder(SkillRuntime slot)
+    {
+        slot.Order = BuildOrder(slot.OutputShape);
+        slot.Monitor = new V3Monitor(_world, new[] { slot.Order });
+        slot.Monitor.RunTick();
+        slot.ObservedEventCount = 0;
+    }
+
+    private SkillRuntime CreateSkill(
+        string id,
+        string name,
+        string description,
+        string outputShape,
+        int radius,
+        int width,
+        int length,
+        int damage)
+    {
+        var order = BuildOrder(outputShape);
+        var monitor = new V3Monitor(_world, new[] { order });
+        monitor.RunTick();
+        return new SkillRuntime(
+            id, name, description, outputShape, radius, width, length, damage, order, monitor);
+    }
+
+    private static OrderDemand BuildOrder(string outputShape) =>
+        new(
+            OrderType.A,
+            new Dictionary<JarType, int>
+            {
+                [new JarType(new ShapeId(outputShape), LiquidMark.Empty)] = 1,
+            });
+
+    private GameStateDto StateUnsafe()
+    {
+        var skills = _skills.Values.Select(slot =>
+        {
+            var readout = slot.Monitor.Readout(slot.Order);
+            var execution = slot.Execution;
+            var running = execution is not null &&
+                execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted);
+            return new SkillStateDto(
+                slot.Id,
+                slot.Name,
+                slot.Description,
+                readout.Feasible && !running,
+                running,
+                execution?.State.ToString(),
+                execution?.StepCount ?? 0,
+                execution?.EventCount ?? 0,
+                readout.Missing,
+                slot.Radius,
+                slot.Width,
+                slot.Length,
+                slot.Damage);
+        }).ToArray();
+
+        return new GameStateDto(
+            _tick,
+            _world.Version,
+            _world.Resource.Jars.Count(jar => !jar.IsOccupied),
+            _world.Resource.Jars.Count(jar => jar.IsOccupied),
+            _world.Main.StoredLiquidCount,
+            _world.Main.AvailableLiquidCount,
+            skills,
+            _events.ToArray(),
+            _log.TakeLast(18).ToArray(),
+            _lastScheduler);
+    }
+
+    private void AddLog(string message)
+    {
+        _log.Add($"T{_tick:0000} · {message}");
+        if (_log.Count > 60) _log.RemoveAt(0);
+    }
+
+    private void AddEvent(
+        string kind,
+        string skillId,
+        string label,
+        double x = 0,
+        double y = 0,
+        int radius = 0,
+        int width = 0,
+        int length = 0,
+        int damage = 0)
+    {
+        _events.Add(new GameEventDto(
+            ++_eventId, _tick, kind, skillId, label, x, y, radius, width, length, damage));
+        if (_events.Count > 40) _events.RemoveAt(0);
+        AddLog(label);
+    }
+
+    private sealed class SkillRuntime(
+        string id,
+        string name,
+        string description,
+        string outputShape,
+        int radius,
+        int width,
+        int length,
+        int damage,
+        OrderDemand order,
+        V3Monitor monitor)
+    {
+        public string Id { get; } = id;
+        public string Name { get; } = name;
+        public string Description { get; } = description;
+        public string OutputShape { get; } = outputShape;
+        public int Radius { get; } = radius;
+        public int Width { get; } = width;
+        public int Length { get; } = length;
+        public int Damage { get; } = damage;
+        public OrderDemand Order { get; set; } = order;
+        public V3Monitor Monitor { get; set; } = monitor;
+        public Execution? Execution { get; set; }
+        public int ObservedEventCount { get; set; }
+        public double TargetX { get; set; }
+        public double TargetY { get; set; }
+    }
+}
+
+public sealed record SkillTargetDto(double X, double Y);
+
+public sealed record StartSkillResult(bool Started, string Message, GameStateDto State);
+
+public sealed record SkillStateDto(
+    string Id,
+    string Name,
+    string Description,
+    bool Feasible,
+    bool Running,
+    string? ExecutionState,
+    int StepCount,
+    int EventCount,
+    IReadOnlyList<string> Missing,
+    int Radius,
+    int Width,
+    int Length,
+    int Damage);
+
+public sealed record GameEventDto(
+    long Id,
+    int Tick,
+    string Kind,
+    string SkillId,
+    string Label,
+    double X,
+    double Y,
+    int Radius,
+    int Width,
+    int Length,
+    int Damage);
+
+public sealed record SchedulerStateDto(
+    int Events,
+    int Waiting,
+    int Pumped,
+    bool Blocked,
+    IReadOnlyList<string> BlockReasons);
+
+public sealed record GameStateDto(
+    int Tick,
+    int WorldVersion,
+    int FreeJars,
+    int ReservedJars,
+    int StoredLiquid,
+    int AvailableLiquid,
+    IReadOnlyList<SkillStateDto> Skills,
+    IReadOnlyList<GameEventDto> Events,
+    IReadOnlyList<string> Log,
+    SchedulerStateDto? Scheduler);

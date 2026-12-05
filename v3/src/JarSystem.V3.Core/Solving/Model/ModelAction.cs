@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using JarSystem.V3.Core.Domain;
 
 namespace JarSystem.V3.Core.Solving.Model;
@@ -10,17 +11,35 @@ public abstract record ModelAction(int Cost)
 
 /// <summary>
 /// 一次放闸：订单领域的一次过程事件。它把源区的一组 jar 与散装液交给目的区；
-/// 执行器内部逐只/逐份调用区转移，但观察上仍是一个事件。代价=载荷件数（jar + 散装液份）。
+/// 执行器内部逐只/逐份调用区转移，但观察上仍是一个事件。代价=载荷件数（Jar 数 + 散装液份数）。
 /// 空放闸代价 0；部分放闸的代价按实际成功件数由执行器记录。
 /// </summary>
-public sealed record GateAction(
-    int GateIndex,
-    string From,
-    string To,
-    IReadOnlyDictionary<ModelJar, int> Jars,
-    LiquidMark LiquidType,
-    int LiquidCount) : ModelAction(Jars.Values.Sum() + (LiquidCount > 0 ? 1 : 0))
+public sealed record GateAction : ModelAction
 {
+    public GateAction(
+        int gateIndex,
+        string from,
+        string to,
+        IReadOnlyDictionary<ModelJar, int> jars,
+        LiquidMark liquidType,
+        int liquidCount)
+        : base((jars ?? throw new ArgumentNullException(nameof(jars))).Values.Sum() + liquidCount)
+    {
+        GateIndex = gateIndex;
+        From = from;
+        To = to;
+        Jars = new ReadOnlyDictionary<ModelJar, int>(new Dictionary<ModelJar, int>(jars));
+        LiquidType = liquidType;
+        LiquidCount = liquidCount;
+    }
+
+    public int GateIndex { get; }
+    public string From { get; }
+    public string To { get; }
+    public IReadOnlyDictionary<ModelJar, int> Jars { get; }
+    public LiquidMark LiquidType { get; }
+    public int LiquidCount { get; }
+
     public override string Describe()
     {
         var jarText = Jars.Count == 0
@@ -31,7 +50,7 @@ public sealed record GateAction(
                 .ThenBy(static pair => pair.Key.Operated)
                 .Select(static pair => $"{pair.Key}×{pair.Value}"));
         var liquidText = LiquidCount == 0 ? string.Empty : $"；液体 {LiquidType}×{LiquidCount}";
-        return $"闸门{GateIndex + 1} {From}→{To}：{jarText}{liquidText}（耗时 {Cost}）";
+        return $"闸门{GateIndex + 1} {From}→{To}：{jarText}{liquidText}（代价 {Cost}）";
     }
 }
 
@@ -59,7 +78,7 @@ public sealed class ModelPlan
     public ModelPlan(IReadOnlyList<ModelAction> actions, int cost)
     {
         ArgumentNullException.ThrowIfNull(actions);
-        Actions = actions;
+        Actions = Array.AsReadOnly(actions.ToArray());
         Cost = cost;
     }
 

@@ -1,0 +1,477 @@
+const canvas = document.querySelector("#arena");
+const ctx = canvas.getContext("2d");
+const $ = (selector) => document.querySelector(selector);
+const world = { width: 2800, height: 1900 };
+const game = {
+  player: { x: 1400, y: 950, hp: 100, fireCooldown: 0, hurtCooldown: 0 },
+  enemies: [], bullets: [], effects: [], particles: [],
+  keys: new Set(), mouse: { x: 0, y: 0, worldX: 1400, worldY: 950 },
+  selectedSkill: "pulse", spawnTimer: 1, elapsed: 0, cameraShake: 0
+};
+let state = null;
+let lastEventId = 0;
+let lastFrame = performance.now();
+let tickAccumulator = 0;
+let apiBusy = false;
+let toastTimer = 0;
+let viewWidth = 0;
+let viewHeight = 0;
+const colors = { cyan: "#65d9e7", red: "#ff7780", amber: "#e9bd76", purple: "#c49aff" };
+
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  viewWidth = rect.width;
+  viewHeight = rect.height;
+  canvas.width = Math.round(rect.width * ratio);
+  canvas.height = Math.round(rect.height * ratio);
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+}
+window.addEventListener("resize", resize);
+resize();
+
+function screenToWorld(x, y) {
+  return {
+    x: game.player.x + x - viewWidth / 2,
+    y: game.player.y + y - viewHeight / 2
+  };
+}
+function updateMouse(event) {
+  const rect = canvas.getBoundingClientRect();
+  game.mouse.x = event.clientX - rect.left;
+  game.mouse.y = event.clientY - rect.top;
+  const point = screenToWorld(game.mouse.x, game.mouse.y);
+  game.mouse.worldX = point.x;
+  game.mouse.worldY = point.y;
+}
+canvas.addEventListener("pointermove", updateMouse);
+canvas.addEventListener("pointerdown", (event) => {
+  updateMouse(event);
+  if (event.button === 0) fireBullet();
+});
+window.addEventListener("keydown", (event) => {
+  if (["KeyW","KeyA","KeyS","KeyD","Space"].includes(event.code)) event.preventDefault();
+  game.keys.add(event.code);
+  if (event.code === "Space") fireBullet();
+});
+window.addEventListener("keyup", (event) => game.keys.delete(event.code));
+window.addEventListener("blur", () => game.keys.clear());
+
+function fireBullet() {
+  if (game.player.fireCooldown > 0) return;
+  const angle = Math.atan2(game.mouse.worldY - game.player.y, game.mouse.worldX - game.player.x);
+  game.bullets.push({
+    x: game.player.x + Math.cos(angle) * 20,
+    y: game.player.y + Math.sin(angle) * 20,
+    vx: Math.cos(angle) * 720,
+    vy: Math.sin(angle) * 720,
+    life: 1.2,
+    damage: 18
+  });
+  game.player.fireCooldown = 0.16;
+  for (let i = 0; i < 3; i++) game.particles.push({
+    x: game.player.x + Math.cos(angle) * 20,
+    y: game.player.y + Math.sin(angle) * 20,
+    vx: (Math.random() - .5) * 90,
+    vy: (Math.random() - .5) * 90,
+    life: .16
+  });
+}
+
+function spawnEnemy() {
+  if (game.enemies.length >= 14) return;
+  const angle = Math.random() * Math.PI * 2;
+  const distance = 520 + Math.random() * 190;
+  const x = Math.max(35, Math.min(world.width - 35, game.player.x + Math.cos(angle) * distance));
+  const y = Math.max(35, Math.min(world.height - 35, game.player.y + Math.sin(angle) * distance));
+  game.enemies.push({
+    x, y, hp: 42 + Math.random() * 18, maxHp: 60,
+    radius: 15 + Math.random() * 4,
+    speed: 58 + Math.random() * 24,
+    attackCooldown: 0,
+    phase: Math.random() * Math.PI * 2
+  });
+}
+
+function update(dt) {
+  game.elapsed += dt;
+  const p = game.player;
+  const dx = (game.keys.has("KeyD") ? 1 : 0) - (game.keys.has("KeyA") ? 1 : 0);
+  const dy = (game.keys.has("KeyS") ? 1 : 0) - (game.keys.has("KeyW") ? 1 : 0);
+  const magnitude = Math.hypot(dx, dy) || 1;
+  p.x = Math.max(24, Math.min(world.width - 24, p.x + dx / magnitude * 245 * dt));
+  p.y = Math.max(24, Math.min(world.height - 24, p.y + dy / magnitude * 245 * dt));
+  p.fireCooldown = Math.max(0, p.fireCooldown - dt);
+  p.hurtCooldown = Math.max(0, p.hurtCooldown - dt);
+  game.spawnTimer -= dt;
+  if (game.spawnTimer <= 0) {
+    spawnEnemy();
+    game.spawnTimer = Math.max(.8, 2.15 - game.elapsed / 100);
+  }
+
+  for (const enemy of game.enemies) {
+    const angle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
+    enemy.x += Math.cos(angle) * enemy.speed * dt;
+    enemy.y += Math.sin(angle) * enemy.speed * dt;
+    enemy.phase += dt * 4;
+    enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
+    if (Math.hypot(p.x - enemy.x, p.y - enemy.y) < enemy.radius + 16 && enemy.attackCooldown <= 0) {
+      if (p.hurtCooldown <= 0) {
+        p.hp = Math.max(0, p.hp - 9);
+        p.hurtCooldown = .55;
+        game.cameraShake = 7;
+        if (p.hp <= 0) {
+          p.hp = 100;
+          game.enemies = game.enemies.filter(item => Math.hypot(item.x - p.x, item.y - p.y) > 130);
+          showToast("装甲重启 · 战斗继续");
+        }
+      }
+      enemy.attackCooldown = .7;
+    }
+  }
+
+  for (const bullet of game.bullets) {
+    bullet.x += bullet.vx * dt;
+    bullet.y += bullet.vy * dt;
+    bullet.life -= dt;
+    for (const enemy of game.enemies) {
+      if (enemy.hp > 0 && Math.hypot(enemy.x - bullet.x, enemy.y - bullet.y) < enemy.radius + 5) {
+        enemy.hp -= bullet.damage;
+        bullet.life = 0;
+        burst(bullet.x, bullet.y, colors.amber, 5);
+        break;
+      }
+    }
+  }
+  game.bullets = game.bullets.filter(b => b.life > 0 && b.x > 0 && b.y > 0 && b.x < world.width && b.y < world.height);
+  game.enemies = game.enemies.filter(enemy => {
+    if (enemy.hp <= 0) { burst(enemy.x, enemy.y, colors.red, 12); return false; }
+    return true;
+  });
+  for (const particle of game.particles) {
+    particle.x += particle.vx * dt; particle.y += particle.vy * dt; particle.life -= dt;
+  }
+  game.particles = game.particles.filter(particle => particle.life > 0);
+  for (const effect of game.effects) effect.age += dt;
+  game.effects = game.effects.filter(effect => effect.age < effect.duration);
+  game.cameraShake = Math.max(0, game.cameraShake - dt * 25);
+  tickAccumulator += dt;
+  if (tickAccumulator >= .1) {
+    tickAccumulator -= .1;
+    hostTick();
+  }
+  updateHud();
+}
+
+function burst(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 35 + Math.random() * 150;
+    game.particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: .25 + Math.random() * .3, color });
+  }
+}
+
+function applySkillEffect(event) {
+  if (event.kind !== "SkillReleased") return;
+  if (event.skillId === "pulse") {
+    game.effects.push({ type: "pulse", x: event.x, y: event.y, age: 0, duration: .65, radius: event.radius });
+    for (const enemy of game.enemies) {
+      if (Math.hypot(enemy.x - event.x, enemy.y - event.y) <= event.radius) enemy.hp -= event.damage;
+    }
+    burst(event.x, event.y, colors.cyan, 32);
+    game.cameraShake = 4;
+    showToast("V3 订单交付 · 脉冲爆发已释放");
+  } else if (event.skillId === "beam") {
+    const dx = event.x - game.player.x, dy = event.y - game.player.y;
+    const distance = Math.hypot(dx, dy) || 1;
+    const length = Math.min(distance, event.length);
+    const ux = dx / distance, uy = dy / distance;
+    const endX = game.player.x + ux * length, endY = game.player.y + uy * length;
+    game.effects.push({ type: "beam", x1: game.player.x, y1: game.player.y, x2: endX, y2: endY, age: 0, duration: .42, width: event.width });
+    for (const enemy of game.enemies) {
+      const ex = enemy.x - game.player.x, ey = enemy.y - game.player.y;
+      const projection = Math.max(0, Math.min(length, ex * ux + ey * uy));
+      const nearestX = game.player.x + ux * projection, nearestY = game.player.y + uy * projection;
+      if (Math.hypot(enemy.x - nearestX, enemy.y - nearestY) <= event.width / 2 + enemy.radius) enemy.hp -= event.damage;
+    }
+    burst(endX, endY, colors.purple, 24);
+    game.cameraShake = 5;
+    showToast("V3 订单交付 · 定向光束已释放");
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, viewWidth, viewHeight);
+  ctx.fillStyle = "#08121c";
+  ctx.fillRect(0, 0, viewWidth, viewHeight);
+  const shakeX = game.cameraShake ? (Math.random() - .5) * game.cameraShake : 0;
+  const shakeY = game.cameraShake ? (Math.random() - .5) * game.cameraShake : 0;
+  ctx.save();
+  ctx.translate(viewWidth / 2 - game.player.x + shakeX, viewHeight / 2 - game.player.y + shakeY);
+  drawWorld();
+  drawEffects();
+  drawEnemies();
+  drawBullets();
+  drawPlayer();
+  drawParticles();
+  drawPreview();
+  ctx.restore();
+  drawCrosshair();
+}
+
+function drawWorld() {
+  ctx.fillStyle = "#0a1722";
+  ctx.fillRect(0, 0, world.width, world.height);
+  ctx.strokeStyle = "#183044";
+  ctx.lineWidth = 1;
+  const step = 80;
+  const left = Math.max(0, Math.floor((game.player.x - viewWidth / 2) / step) * step);
+  const right = Math.min(world.width, game.player.x + viewWidth / 2 + step);
+  const top = Math.max(0, Math.floor((game.player.y - viewHeight / 2) / step) * step);
+  const bottom = Math.min(world.height, game.player.y + viewHeight / 2 + step);
+  ctx.beginPath();
+  for (let x = left; x <= right; x += step) { ctx.moveTo(x, top); ctx.lineTo(x, bottom); }
+  for (let y = top; y <= bottom; y += step) { ctx.moveTo(left, y); ctx.lineTo(right, y); }
+  ctx.stroke();
+  ctx.strokeStyle = "#29475b";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(12, 12, world.width - 24, world.height - 24);
+  for (let i = 0; i < 18; i++) {
+    const x = 180 + (i * 317) % (world.width - 360);
+    const y = 140 + (i * 193) % (world.height - 280);
+    if (Math.hypot(x - game.player.x, y - game.player.y) < 220) continue;
+    ctx.fillStyle = "#132534";
+    ctx.strokeStyle = "#284153";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x - 24, y - 18, 48, 36, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#35556a";
+    ctx.fillRect(x - 12, y - 2, 24, 3);
+  }
+  for (let i = 0; i < 6; i++) {
+    const x = 240 + i * 420;
+    ctx.fillStyle = "#c5a16a22";
+    ctx.beginPath(); ctx.arc(x, 90, 5, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawPlayer() {
+  const p = game.player;
+  const angle = Math.atan2(game.mouse.worldY - p.y, game.mouse.worldX - p.x);
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(angle);
+  ctx.fillStyle = "#153d4b";
+  ctx.strokeStyle = "#78e3ec";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#b8f7f5";
+  ctx.fillRect(3, -5, 23, 10);
+  ctx.fillStyle = "#65d9e7";
+  ctx.beginPath(); ctx.arc(-3, 0, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  if (p.hurtCooldown > 0) {
+    ctx.strokeStyle = "#ff7b7b88"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 26, 0, Math.PI * 2); ctx.stroke();
+  }
+}
+
+function drawEnemies() {
+  for (const enemy of game.enemies) {
+    ctx.save(); ctx.translate(enemy.x, enemy.y);
+    ctx.fillStyle = "#411e2b"; ctx.strokeStyle = "#ff7780"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#ffc0a5";
+    ctx.beginPath(); ctx.arc(4, -3, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#273441"; ctx.fillRect(-17, -enemy.radius - 10, 34, 4);
+    ctx.fillStyle = "#ff777f"; ctx.fillRect(-17, -enemy.radius - 10, 34 * Math.max(0, enemy.hp / enemy.maxHp), 4);
+    ctx.restore();
+  }
+}
+
+function drawBullets() {
+  ctx.fillStyle = "#f5d39a";
+  for (const bullet of game.bullets) {
+    ctx.beginPath(); ctx.arc(bullet.x, bullet.y, 4, 0, Math.PI * 2); ctx.fill();
+  }
+}
+function drawParticles() {
+  for (const particle of game.particles) {
+    ctx.globalAlpha = Math.max(0, particle.life * 2.2);
+    ctx.fillStyle = particle.color || "#d8e8ef";
+    ctx.beginPath(); ctx.arc(particle.x, particle.y, 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawEffects() {
+  for (const effect of game.effects) {
+    const progress = effect.age / effect.duration;
+    if (effect.type === "pulse") {
+      const radius = effect.radius * (.35 + progress * .65);
+      ctx.fillStyle = "#63d9e722"; ctx.strokeStyle = "#8cecf2";
+      ctx.lineWidth = 5 * (1 - progress) + 1;
+      ctx.beginPath(); ctx.arc(effect.x, effect.y, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else {
+      ctx.globalAlpha = 1 - progress;
+      ctx.strokeStyle = "#c8a6ff"; ctx.lineWidth = effect.width;
+      ctx.lineCap = "round"; ctx.shadowBlur = 24; ctx.shadowColor = "#a779ff";
+      ctx.beginPath(); ctx.moveTo(effect.x1, effect.y1); ctx.lineTo(effect.x2, effect.y2); ctx.stroke();
+      ctx.shadowBlur = 0; ctx.lineWidth = 3; ctx.strokeStyle = "#f0e8ff";
+      ctx.beginPath(); ctx.moveTo(effect.x1, effect.y1); ctx.lineTo(effect.x2, effect.y2); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+function drawPreview() {
+  const skill = state?.skills?.find(item => item.id === game.selectedSkill);
+  if (!skill) return;
+  const target = screenToWorld(game.mouse.x, game.mouse.y);
+  if (skill.id === "pulse") {
+    ctx.fillStyle = "#61d8e817"; ctx.strokeStyle = "#76e5efaa"; ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.arc(target.x, target.y, skill.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#a5edf0"; ctx.font = "12px 'DM Mono'"; ctx.fillText("R " + skill.radius, target.x + skill.radius + 9, target.y - 5);
+  } else {
+    const dx = target.x - game.player.x, dy = target.y - game.player.y;
+    const distance = Math.hypot(dx, dy) || 1;
+    const length = Math.min(distance, skill.length);
+    const endX = game.player.x + dx / distance * length, endY = game.player.y + dy / distance * length;
+    ctx.strokeStyle = "#c49aff22"; ctx.lineWidth = skill.width; ctx.lineCap = "butt";
+    ctx.beginPath(); ctx.moveTo(game.player.x, game.player.y); ctx.lineTo(endX, endY); ctx.stroke();
+    ctx.strokeStyle = "#d2b5ffbb"; ctx.lineWidth = 2; ctx.setLineDash([7, 5]);
+    ctx.beginPath(); ctx.moveTo(game.player.x, game.player.y); ctx.lineTo(endX, endY); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#d9c5ff"; ctx.font = "12px 'DM Mono'";
+    ctx.fillText("W " + skill.width + " / L " + skill.length, endX + 9, endY - 8);
+  }
+}
+function drawCrosshair() {
+  const x = game.mouse.x, y = game.mouse.y;
+  ctx.strokeStyle = "#d7f7f5cc"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x - 8, y); ctx.lineTo(x - 3, y); ctx.moveTo(x + 3, y); ctx.lineTo(x + 8, y);
+  ctx.moveTo(x, y - 8); ctx.lineTo(x, y - 3); ctx.moveTo(x, y + 3); ctx.lineTo(x, y + 8); ctx.stroke();
+}
+
+function updateHud() {
+  $("#health-fill").style.width = game.player.hp + "%";
+  $("#health-value").textContent = Math.round(game.player.hp) + " / 100";
+  $("#enemy-count").textContent = game.enemies.length;
+  $("#local-time").textContent = new Date(game.elapsed * 1000).toISOString().slice(14, 19);
+}
+
+function renderState(next) {
+  if (state && next.tick < state.tick) lastEventId = 0;
+  state = next;
+  $("#world-clock").textContent = "T" + String(state.tick).padStart(4, "0");
+  $("#free-jars").textContent = state.freeJars;
+  $("#reserved-jars").textContent = state.reservedJars;
+  $("#liquid-count").textContent = state.storedLiquid;
+  $("#available-liquid").textContent = state.availableLiquid;
+  $("#world-version").textContent = state.worldVersion;
+  $("#scheduler-events").textContent = state.scheduler?.events ?? 0;
+  $("#scheduler-waiting").textContent = state.scheduler?.waiting ?? 0;
+  $("#scheduler-state").textContent = state.scheduler?.blocked ? "BLOCKED" : state.scheduler?.events ? "ADVANCING" : "IDLE";
+
+  for (const skill of state.skills) {
+    const card = document.querySelector('[data-skill="' + skill.id + '"]');
+    if (!card) continue;
+    card.classList.toggle("ready", skill.feasible);
+    card.classList.toggle("running", skill.running);
+    card.disabled = !skill.feasible && !skill.running;
+    card.querySelector(".skill-status").textContent = skill.running ? "执行中" : skill.feasible ? "可运行" : "等待资源";
+    card.querySelector(".skill-progress").textContent = skill.running
+      ? "STEP " + skill.stepCount + " · EVT " + skill.eventCount
+      : skill.feasible ? "READY" : "SOLVING";
+  }
+  const selected = state.skills.find(skill => skill.id === game.selectedSkill);
+  if (selected) {
+    $("#preview-description").textContent = selected.id === "pulse"
+      ? "脉冲覆盖圆：半径 " + selected.radius + "；点击可运行订单后等待交付。"
+      : "光束覆盖带：宽度 " + selected.width + "、最大长度 " + selected.length + "；点击可运行订单后等待交付。";
+  }
+  const log = $("#event-log");
+  log.innerHTML = state.log.length
+    ? state.log.slice().reverse().map(line => {
+        const parts = line.match(/^(T\d+) · (.*)$/);
+        return '<p><span class="event-time">' + (parts?.[1] || "") + '</span>' + escapeHtml(parts?.[2] || line) + '</p>';
+      }).join("")
+    : '<p class="empty-log">等待世界事件…</p>';
+
+  for (const event of state.events.slice().sort((a, b) => a.id - b.id)) {
+    if (event.id <= lastEventId) continue;
+    lastEventId = Math.max(lastEventId, event.id);
+    if (event.kind === "SkillReleased") applySkillEffect(event);
+  }
+}
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+}
+function showToast(message) {
+  const toast = $("#toast");
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 1900);
+}
+
+async function hostTick() {
+  if (apiBusy) return;
+  apiBusy = true;
+  try {
+    const response = await fetch("/api/tick", { method: "POST" });
+    if (!response.ok) throw new Error("世界时钟连接失败");
+    renderState(await response.json());
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    apiBusy = false;
+  }
+}
+
+async function startSkill(id) {
+  game.selectedSkill = id;
+  const target = screenToWorld(game.mouse.x, game.mouse.y);
+  try {
+    const response = await fetch("/api/skills/" + id + "/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ x: target.x, y: target.y })
+    });
+    const payload = await response.json();
+    if (payload.state) renderState(payload.state);
+    if (!response.ok) showToast(payload.error || "订单启动失败");
+    else showToast("订单已启动 · 等待 V3 交付");
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+document.querySelectorAll(".skill-card").forEach(card => {
+  card.addEventListener("mouseenter", () => { game.selectedSkill = card.dataset.skill; });
+  card.addEventListener("focus", () => { game.selectedSkill = card.dataset.skill; });
+  card.addEventListener("click", () => startSkill(card.dataset.skill));
+});
+$("#reset-world").addEventListener("click", async () => {
+  try {
+    const response = await fetch("/api/reset", { method: "POST" });
+    renderState(await response.json());
+    game.enemies = []; game.bullets = []; game.effects = []; game.particles = [];
+    game.elapsed = 0; game.player.hp = 100;
+    showToast("战斗世界已重置");
+  } catch (error) { showToast(error.message); }
+});
+
+async function initialize() {
+  try {
+    const response = await fetch("/api/state");
+    renderState(await response.json());
+  } catch (error) {
+    showToast("无法连接 V3 宿主：" + error.message);
+  }
+}
+function frame(now) {
+  const dt = Math.min(.04, Math.max(0, (now - lastFrame) / 1000));
+  lastFrame = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+initialize();
+requestAnimationFrame(frame);

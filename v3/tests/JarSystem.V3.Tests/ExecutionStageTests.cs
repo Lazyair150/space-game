@@ -44,7 +44,7 @@ public sealed class ExecutionStageTests
         Assert.Equal(
             Enumerable.Range(1, execution.Events.Count),
             execution.Events.Select(static e => e.Sequence));
-        Assert.All(execution.Events, e => Assert.Equal(1, e.SchemaVersion));
+        Assert.All(execution.Events, e => Assert.Equal(2, e.SchemaVersion));
         Assert.All(execution.Events, e => Assert.Equal(execution.ExecutionId, e.ExecutionId));
         Assert.Equal(execution.StageIndex, execution.Events.Last().StageIndex);
     }

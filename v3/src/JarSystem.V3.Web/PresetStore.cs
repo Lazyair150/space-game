@@ -14,8 +14,13 @@ public sealed class PresetStore
     private readonly string _directory;
 
     public PresetStore(IWebHostEnvironment environment)
+        : this(Path.Combine(environment.ContentRootPath, "presets"))
     {
-        _directory = Path.Combine(environment.ContentRootPath, "presets");
+    }
+
+    public PresetStore(string directory)
+    {
+        _directory = directory;
         Directory.CreateDirectory(_directory);
     }
 

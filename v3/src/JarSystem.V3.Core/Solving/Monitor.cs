@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -49,8 +50,10 @@ public sealed class Monitor
 {
     private readonly World _world;
     private readonly List<OrderDemand> _orders = new();
+    private readonly ReadOnlyCollection<OrderDemand> _ordersView;
     private readonly List<OrderOutcome> _outcomes = new();
     private readonly List<OrderReadout> _readouts = new();
+    private readonly ReadOnlyCollection<OrderReadout> _readoutsView;
     private readonly HashSet<OrderDemand> _feasible = new();
     private readonly List<MonitorEvent> _events = new();
     private readonly Dictionary<OrderDemand, (int Version, ModelPlan? Plan)> _plans = new();
@@ -61,6 +64,8 @@ public sealed class Monitor
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(orders);
         _world = world;
+        _ordersView = _orders.AsReadOnly();
+        _readoutsView = _readouts.AsReadOnly();
         foreach (var order in orders)
         {
             _orders.Add(order);
@@ -69,11 +74,11 @@ public sealed class Monitor
         }
     }
 
-    public IReadOnlyList<OrderDemand> Orders => _orders;
+    public IReadOnlyList<OrderDemand> Orders => _ordersView;
 
-    public IReadOnlyList<OrderReadout> Readouts => _readouts;
+    public IReadOnlyList<OrderReadout> Readouts => _readoutsView;
 
-    public IReadOnlyList<OrderDemand> FeasibleOrders => _feasible.ToList();
+    public IReadOnlyList<OrderDemand> FeasibleOrders => Array.AsReadOnly(_feasible.ToArray());
 
     public int Tick => _tick;
 
@@ -82,9 +87,9 @@ public sealed class Monitor
 
     public MonitorSnapshot Snapshot() => new(
         _tick,
-        _events.ToList(),
-        _readouts.ToList(),
-        _feasible.ToList());
+        Array.AsReadOnly(_events.ToArray()),
+        Array.AsReadOnly(_readouts.ToArray()),
+        Array.AsReadOnly(_feasible.ToArray()));
 
     public OrderReadout Readout(OrderDemand order) => _readouts[IndexOf(order)];
 
@@ -197,8 +202,8 @@ public sealed class Monitor
             outcome,
             feasible,
             stage,
-            missing,
-            sources,
+            Array.AsReadOnly(missing.ToArray()),
+            Array.AsReadOnly(sources.ToArray()),
             canFit);
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -25,7 +26,7 @@ public sealed class OrderDemand
         }
 
         Type = type;
-        Counts = copy;
+        Counts = new ReadOnlyDictionary<JarType, int>(copy);
         TotalJars = copy.Values.Sum();
     }
 

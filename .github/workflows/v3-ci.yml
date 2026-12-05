@@ -1,0 +1,45 @@
+name: V3 Core CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "v3/**"
+      - ".github/workflows/v3-ci.yml"
+  pull_request:
+    paths:
+      - "v3/**"
+      - ".github/workflows/v3-ci.yml"
+
+concurrency:
+  group: v3-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: v3
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore JarSystem.V3.slnx
+
+      - name: Build
+        run: dotnet build JarSystem.V3.slnx --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test JarSystem.V3.slnx --configuration Release --no-build --no-restore

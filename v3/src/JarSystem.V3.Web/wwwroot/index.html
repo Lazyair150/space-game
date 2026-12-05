@@ -10,7 +10,7 @@
   <header class="topbar">
     <div class="brand">罐子系统 <span>沙盒</span></div>
     <div id="counters" class="counters"></div>
-    <div class="meta">刻度 <span id="tick">0</span></div>
+    <div class="meta">刻度 <span id="tick">0</span> · 世界版本 <span id="worldVersion">0</span></div>
     <div class="actions">
       <select id="quickScenario" class="quickSelect" title="快速载入整场景">
         <option value="">快速场景…</option>
@@ -60,6 +60,10 @@
     </section>
 
     <section class="panel sidePanel">
+      <div class="sideBlock">
+        <h2>调度器</h2>
+        <div id="scheduler" class="scheduler"></div>
+      </div>
       <div class="sideBlock">
         <h2>监视事件</h2>
         <div id="events" class="eventList"></div>
@@ -169,6 +173,7 @@
         <div class="tabs" id="libTabs">
           <button type="button" data-lib="workbenches" class="active">工作台</button>
           <button type="button" data-lib="orders">订单</button>
+          <button type="button" data-lib="orderTemplates">订单模板</button>
           <button type="button" data-lib="accessories">配件</button>
           <button type="button" data-lib="scenarios">场景</button>
         </div>

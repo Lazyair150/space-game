@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Text;
 using JarSystem.V3.Core.Domain;
 
@@ -16,12 +17,14 @@ public sealed class ModelState
     public const int ZoneCount = 4;
 
     private readonly Dictionary<ModelJar, int>[] _jars;
+    private readonly ReadOnlyDictionary<ModelJar, int>[] _jarsViews;
     private readonly LiquidMark[] _liquidTypes;
     private readonly int[] _liquidCounts;
 
     public ModelState()
     {
         _jars = [new(), new(), new(), new()];
+        _jarsViews = _jars.Select(static zone => new ReadOnlyDictionary<ModelJar, int>(zone)).ToArray();
         _liquidTypes = [LiquidMark.Empty, LiquidMark.Empty, LiquidMark.Empty, LiquidMark.Empty];
         _liquidCounts = [0, 0, 0, 0];
     }
@@ -29,6 +32,7 @@ public sealed class ModelState
     private ModelState(ModelState other)
     {
         _jars = other._jars.Select(static zone => new Dictionary<ModelJar, int>(zone)).ToArray();
+        _jarsViews = _jars.Select(static zone => new ReadOnlyDictionary<ModelJar, int>(zone)).ToArray();
         _liquidTypes = [.. other._liquidTypes];
         _liquidCounts = [.. other._liquidCounts];
         Phase = other.Phase;
@@ -38,7 +42,7 @@ public sealed class ModelState
 
     public ModelState Clone() => new(this);
 
-    public IReadOnlyDictionary<ModelJar, int> JarsOf(int zone) => _jars[zone];
+    public IReadOnlyDictionary<ModelJar, int> JarsOf(int zone) => _jarsViews[zone];
 
     public int CountOf(int zone, ModelJar jar) =>
         _jars[zone].TryGetValue(jar, out var count) ? count : 0;
