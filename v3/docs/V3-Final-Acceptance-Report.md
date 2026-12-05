@@ -4,13 +4,14 @@
 - 分支：`v3/event-model-contract`
 - 审计基线：`9c40a67`（"docs: update V3 architecture design"）
 - 收尾提交：`0f4abf3`（R-01..R-04）→ `ed22c65`（R-05）→ `a53f7ad`（R-06）→ 本报告所在提交（R-07）
-- 工作区：提交后干净；未推送 GitHub（R-08 待授权）
+- 远端：`origin/v3/event-model-contract` 已推送至 `8e97d7b`（PR #1 Draft → main）
+- 工作区：提交后干净
 
 ## 1. 结论摘要
 
-**V3 在本轮定义的范围内可以交付**：设计文档描述的运行时提交契约、三个执行入口（Lock/Gate/Deliver）的 Check/Apply 分离、队列独立版本与提交边界、提交参与者、观察者事实与有界诊断，均已有代码与测试证据。跨模块正常闭环与失败路径已通过集成测试与 Web 手动闭环验证。
+**V3 在本轮定义的范围内可以交付**：设计文档描述的运行时提交契约、三个执行入口（Lock/Gate/Deliver）的 Check/Apply 分离、队列独立版本与提交边界、提交参与者、观察者事实与有界诊断，均已有代码与测试证据。跨模块正常闭环与失败路径已通过集成测试与 Web 手动闭环验证，并已在 GitHub Actions 上通过（SC-12）。
 
-唯一未执行的验收项是 **GitHub Actions CI（SC-12/R-08）**，因为它需要推送分支；这不是代码缺口，而是授权缺口。因此本报告结论为 **"可交付，CI 待授权后封版"**。
+结论：**可在 `v3/event-model-contract` 分支封版**。
 
 ## 2. 范围
 
@@ -63,6 +64,7 @@ TMP/TEMP/TMPDIR=D:/game/space-game/v3/.tmp-tests \
 - `dotnet run --project src/JarSystem.V3.Web/JarSystem.V3.Web.csproj -c Release --no-build` → `http://127.0.0.1:5080`。
 - `GET /` 200（8370 B）、`/app.js` 200（38381 B）、`/styles.css` 200（18673 B）、`/api/catalog` 5 场景。
 - `reset`（5 单，feasible `[0,1,2,4]`）→ `select/0` `ok=true` → `select/3`（不可行）`ok=false` → `tick`×6 → `Delivered`（stage「完成」）。
+- CI（R-08）：push `9c40a67..8e97d7b` 后 PR #1 synchronize 触发 run 47495784344，`build-and-test` job success（Checkout/Setup .NET 10/Restore/Build/Test 全 success）。零测试运行会以非成功退出码结束，Test 步骤 success 说明用例实际执行。
 - 事件链：Locked → GateOpened(资源区→主台 0 只) → GateOpened(主台→从台 1 只+1 液) → OperationApplied(Reshape→长) → GateOpened(从台→订单区 2 只) → Delivered(2 只)；`executionId=1`、`schemaVersion=2`。
 - preset：保存/载入/删除均 200。
 
@@ -102,12 +104,12 @@ TMP/TEMP/TMPDIR=D:/game/space-game/v3/.tmp-tests \
 | 阶段 1 只读审计 | 完成（`V3-DESIGN-CODE-AUDIT.md`，A01–A31） |
 | 阶段 2 修缺口 | 完成（R-01..R-04；0 Mismatch、0 Blocked） |
 | 阶段 3 集成验收 | 完成（R-05 集成测试 + R-06 Web 闭环） |
-| 阶段 4 工程验证 | 构建/全量测试/Web 完成；GitHub Actions 未执行（R-08 待授权） |
+| 阶段 4 工程验证 | 完成：构建、全量测试、Web 闭环、GitHub Actions run 47495784344（`8e97d7b`）success |
 | 阶段 5 文档封版 | 完成（本报告） |
 
 ## 7. 后续（非本报告承诺）
 
-- R-08：推送 `v3/event-model-contract` 并记录 GitHub Actions 的 SHA 与 Run 结论；通过后 SC-12 关闭、封版。
+- R-08（已完成）：推送 `v3/event-model-contract` 至 `8e97d7b`；GitHub Actions run 47495784344 的 `build-and-test` job success（Test 步骤 success）。GitHub 日志接口对匿名访问返回 403，故 CI 内测试数量的直接日志未导出；230 用例数由本地同命令验证。
 - Deferred 项按 `V3-REMAINING-TASKS.md` 的「明确推迟」处理，不纳入封版承诺。
 
 ## 8. 可复现命令清单

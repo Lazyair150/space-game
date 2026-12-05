@@ -141,5 +141,5 @@ Phase 1 明确**不**声称以下能力（文档与报告不得越界表述）�
 
 - 27 项 C1-01..27：全部通过（证据见 §3 对照表与 §4 测试清单）；230/230 测试通过、0 warning。
 - 明确边界：故障恢复协议、崩溃恢复、跨域业务域参与者、逐提交快照回放——不在本阶段承诺，列于 §6 非宣称清单与 §7 剩余项。
-- 收尾验收报告：`docs/V3-Final-Acceptance-Report.md`（230/230、0 warning、Web 闭环；CI 待推送授权）。
+- 收尾验收报告：`docs/V3-Final-Acceptance-Report.md`（230/230、0 warning、Web 闭环；GitHub Actions run 47495784344 @ 8e97d7b success）。
 - 若继续（Deferred）：订单生命周期接入 Core（AttemptOpened/AttemptFailed/Succeeded 的落地）、故障恢复流程、Web 暴露提交信封与诊断。
