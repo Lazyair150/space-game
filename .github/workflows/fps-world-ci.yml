@@ -37,3 +37,21 @@ jobs:
 
       - name: V3 integration smoke test
         run: dotnet run --project fps-world/FpsWorld.csproj --configuration Release --no-build -- --self-test
+
+      - name: JavaScript syntax
+        run: node --check fps-world/wwwroot/game.js
+
+      - name: HTTP host smoke test
+        run: |
+          dotnet run --project fps-world/FpsWorld.csproj --configuration Release --no-build > /tmp/fps-world.log 2>&1 &
+          server_pid=$!
+          trap 'kill $server_pid 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:5090/api/state -o /tmp/fps-world-state.json; then
+              break
+            fi
+            sleep 1
+          done
+          test -s /tmp/fps-world-state.json
+          curl --fail --silent http://127.0.0.1:5090/ | grep -q "FRONTIER"
+          grep -q '"tick":0' /tmp/fps-world-state.json
