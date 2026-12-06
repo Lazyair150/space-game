@@ -111,6 +111,17 @@ public sealed class World
             ? "Main"
             : queue == Secondary.Workbench?.OperationQueue ? "Secondary" : "Unknown";
 
+    private WorkbenchId? QueueWorkbenchId(WorkbenchOperationQueue queue)
+    {
+        foreach (var workbench in _knownWorkbenches.Values)
+        {
+            if (ReferenceEquals(workbench.OperationQueue, queue))
+                return workbench.Id;
+        }
+
+        return null;
+    }
+
     public Zone Resource { get; }
 
     public Zone Main { get; }
@@ -665,6 +676,7 @@ public sealed class World
                     .ToArray();
 
                 workbench = new WorkbenchResourceSnapshot(
+                    source.Id,
                     source.JarCapacity,
                     source.LiquidCapacity,
                     Array.AsReadOnly(source.MainShapes.ToArray()),
@@ -715,7 +727,7 @@ public sealed class World
         {
             if (scope.ChangedZones.Contains(zone))
             {
-                changed.Add(new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone)));
+                changed.Add(new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation));
             }
         }
 
@@ -1159,7 +1171,7 @@ public sealed class World
                 .OrderBy(info => info.ZoneIndex)
                 .ToList();
             var participantChangedQueues = scope.QueueChanges
-                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version))
+                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version, QueueWorkbenchId(queue)))
                 .ToList();
             var participantContext = new CommitContext(
                 identity.IncarnationId,

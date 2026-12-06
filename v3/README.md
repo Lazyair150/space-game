@@ -102,3 +102,6 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 - 已新增 Contracts / Runtime 项目与 `V3WorldSession`，提供 Session 生命周期、稳定句柄、资源命令、订单启动、显式 Scheduler 推进、快照和状态变化通知。
 - 已新增只直接引用 Runtime 的独立宿主示例；CI run 47636263742 已实际运行成功，Release Build 0 warnings / 0 errors，347/347 tests；HostSample 完成资源转移、订单执行、状态查询（Delivered=1/1），公开 API 边界扫描、AbortExecution 和 SessionRevision 测试通过。
 - 仍未完成：完整规则调用路径审计、WorkBench 观察身份收敛、API 兼容性与版本治理、Godot 宿主适配、持久化范围决策和最终验收。
+
+
+- [Design Note 0004：V3 当前交付范围保留固定四位置模型](docs/architecture/design-note-0004-fixed-four-zone-model.md)

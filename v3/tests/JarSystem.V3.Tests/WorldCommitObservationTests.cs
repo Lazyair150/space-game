@@ -78,6 +78,51 @@ public sealed class WorldCommitObservationTests
     }
 
     [Fact]
+    public void SnapshotAndChangedZoneCarryWorkbenchIdentityAndGeneration()
+    {
+        var main = TestData.MainWorkbench(storedLiquidCount: 0);
+        var world = new World(main, TestData.Secondary());
+        var jar = TestData.Jar("圆");
+        Assert.True(world.BootstrapAddJar(world.Resource, jar).Accepted);
+        Assert.True(world.Seal().Accepted);
+        var observer = new ProbeObserver();
+        world.RegisterCommitObserver(observer);
+
+        var result = world.TryTransferJar(
+            ResourceRef.FromZone(world.Resource),
+            ResourceRef.FromWorkbench(main.Id),
+            jar);
+
+        Assert.True(result.Accepted);
+        var changedMain = Assert.Single(observer.LastCommit!.ChangedZones, zone => zone.ZoneIndex == 1);
+        Assert.Equal(main.Id, changedMain.WorkbenchId);
+        Assert.Equal(world.Main.Generation, changedMain.SlotGeneration);
+        Assert.Equal(main.Id, observer.LastSnapshot!.Zones[1].Workbench!.WorkbenchId);
+    }
+
+    [Fact]
+    public void DetachedZoneObservationReportsEmptySlotWhileFactRetainsDetachedIdentity()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 0), TestData.Secondary());
+        Assert.True(world.Seal().Accepted);
+        var main = world.Main.Workbench!;
+        var observer = new ProbeObserver();
+        world.RegisterCommitObserver(observer);
+
+        var result = world.TryDetachWorkbench(world.Main);
+
+        Assert.True(result.Accepted);
+        var changed = Assert.Single(observer.LastCommit!.ChangedZones);
+        Assert.Equal(1, changed.ZoneIndex);
+        Assert.Null(changed.WorkbenchId);
+        Assert.Equal(world.Main.Generation, changed.SlotGeneration);
+        var fact = Assert.IsType<WorkbenchDetachedFact>(
+            Assert.Single(observer.LastCommit.Facts!, item => item is WorkbenchDetachedFact));
+        Assert.Equal(main.Id, fact.WorkbenchId);
+        Assert.Null(observer.LastSnapshot!.Zones[1].Workbench);
+    }
+
+    [Fact]
     public void RejectedTransitionDoesNotNotifyObservers()
     {
         var world = CreateWorld();
@@ -248,6 +293,7 @@ public sealed class WorldCommitObservationTests
 
         var main = snapshot.Zones[1];
         Assert.NotNull(main.Workbench);
+        Assert.Equal(world.Main.WorkbenchId, main.Workbench.WorkbenchId);
         Assert.Equal(1, main.ReservedLiquidCount);
         Assert.Equal(1, main.AvailableLiquidCount);
         Assert.Equal(7, Assert.Single(main.LiquidReservations).ExecutionId);
