@@ -16,7 +16,7 @@
 | 游戏概念 | V3 / Host 对应 | 当前边界 |
 |---|---|---|
 | 角色内功世界 | GameSession 持有的 V3 World | 当前一名玩家角色一个 World |
-| 先天阴阳 | Host 角色固有属性 + `LiquidMark.Yin/Yang` | 阴阳禀赋决定可生产阴液/阳液；两种液体是独立 V3 资源，各自有生产率 |
+| 先天阴阳 | 角色定义 + 唯一激活的 `LiquidMark.Yin` 或 `LiquidMark.Yang` | 角色禀赋决定液体槽可激活的液种；单个角色槽位不能并存两种液体。V3 Core 的多液种库存能力保留在通用层 |
 | 元素属性 | Host 角色配置 → V3 `ShapeId` 映射 | 火/电/冰分别映射圆/方/长 ShapeId；元素名称只存在于 Host 映射，不进入 Core JarType |
 | 内生资源 | `World.Resource` | 阴液、阳液与元素 Jar 均进入角色内层 V3 Resource 区 |
 | 功法 | Workbench 实例 | 提供形状处理、液性、容量与操作能力 |
