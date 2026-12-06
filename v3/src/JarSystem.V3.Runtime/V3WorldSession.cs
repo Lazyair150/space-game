@@ -541,7 +541,7 @@ public sealed class V3WorldSession : IDisposable
             .OrderBy(group => group.Key.Zone)
             .ThenBy(group => group.Key.Type.Shape)
             .ThenBy(group => group.Key.Type.Liquid)
-            .Select(group => new V3OrderJarRequirement(group.Key.Zone, group.Key.Type, group.Count()))
+            .Select(group => new V3OrderJarRequirement(group.Key.Zone, ToApi(group.Key.Type), group.Count()))
             .ToArray();
 
         var liquidRequirements = prepared.PreviewLiquidReservations
