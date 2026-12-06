@@ -4,7 +4,7 @@ const $ = (selector) => document.querySelector(selector);
 const world = { width: 2800, height: 1900 };
 const game = {
   player: { x: 1400, y: 950, hp: 100, fireCooldown: 0, hurtCooldown: 0, invulnerability: 0 },
-  enemies: [], bullets: [], enemyShots: [], effects: [], particles: [],
+  enemies: [], bullets: [], enemyShots: [], effects: [], particles: [], jarMarbles: [],
   lives: 3, gameOver: false,
   keys: new Set(), mouse: { x: 0, y: 0, worldX: 1400, worldY: 950 },
   selectedSkill: "pulse", spawnTimer: 1, elapsed: 0, cameraShake: 0,
@@ -193,6 +193,13 @@ function update(dt) {
   p.fireCooldown = Math.max(0, p.fireCooldown - dt);
   p.hurtCooldown = Math.max(0, p.hurtCooldown - dt);
   p.invulnerability = Math.max(0, p.invulnerability - dt);
+  for (const marble of game.jarMarbles) {
+    marble.age += dt;
+    marble.x += marble.vx * dt;
+    marble.y += marble.vy * dt;
+    marble.vy += 180 * dt;
+  }
+  game.jarMarbles = game.jarMarbles.filter(marble => marble.age < marble.duration);
   updateEncounterDirector(dt);
 
   for (const enemy of game.enemies) {
@@ -394,6 +401,7 @@ function draw() {
   drawEnemyShots();
   drawPlayer();
   drawParticles();
+  drawJarMarbles();
   drawPreview();
   ctx.restore();
   drawCrosshair();
@@ -542,6 +550,22 @@ function drawEffects() {
     }
   }
 }
+function drawJarMarbles() {
+  for (const marble of game.jarMarbles) {
+    const progress = Math.min(1, marble.age / marble.duration);
+    const x = marble.x, y = marble.y;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - progress * .25);
+    ctx.shadowBlur = 18; ctx.shadowColor = marble.color;
+    ctx.fillStyle = marble.color;
+    ctx.beginPath(); ctx.arc(x, y, 8 + Math.sin(marble.age * 18) * 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0; ctx.strokeStyle = "#e8fbff"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = "#ffffffaa"; ctx.beginPath(); ctx.arc(x - 2.5, y - 3, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
 function drawPreview() {
   const skill = state?.skills?.find(item => item.id === game.selectedSkill);
   if (!skill) return;
@@ -649,6 +673,7 @@ function renderState(next) {
     if (event.id <= lastEventId) continue;
     lastEventId = Math.max(lastEventId, event.id);
     if (event.kind === "SkillReleased") applySkillEffect(event);
+    if (event.kind === "JarProduced") game.jarMarbles.push({ x: game.player.x - 24, y: game.player.y + 30, vx: 95 + Math.random() * 25, vy: -150, age: 0, duration: 1.25, color: event.element === "冰" ? "#8dd9ff" : event.element === "电" ? "#e7c5ff" : "#ffcf79" });
     if (event.kind === "SkillStoneUnlocked") showToast("任务完成 · 获得定向光束技能石与第二技能槽");
   }
   syncActiveEffects(state.activeEffects);
@@ -964,7 +989,7 @@ $("#reset-world").addEventListener("click", async () => {
   try {
     const response = await fetch("/api/reset", { method: "POST" });
     renderState(await response.json());
-    game.enemies = []; game.bullets = []; game.enemyShots = []; game.effects = []; game.particles = []; game.pendingKills = 0;
+    game.enemies = []; game.bullets = []; game.enemyShots = []; game.effects = []; game.particles = []; game.jarMarbles = []; game.pendingKills = 0;
     game.elapsed = 0; game.player.hp = 100; game.player.invulnerability = 0;
     game.lives = 3; game.gameOver = false; game.spawnTimer = 1; game.player.x = 1400; game.player.y = 950;
     game.wave = { number: 1, phase: "briefing", phaseTimer: 2.5, spawnTimer: 0, spawnQueue: [], initialized: false };
