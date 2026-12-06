@@ -512,6 +512,18 @@ public sealed class World
     }
 
     /// <summary>
+    /// 订阅成功提交后的只读观察。回调在提交发布后同步执行，收到的是该次提交之后的资源快照；
+    /// 回调期间禁止向此 World 发起写命令。订阅者异常不会改变已经提交的结果。
+    /// </summary>
+    public IDisposable ObserveCommits(Action<WorldCommitRecord> observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        var adapter = new PublicCommitObserver(observer);
+        RegisterCommitObserver(adapter);
+        return new PublicCommitSubscription(this, adapter);
+    }
+
+    /// <summary>
     /// 注册提交后观察者。原型阶段只供 Core 内部与测试使用，不公开为宿主 API。
     /// 注册/注销使用写时复制，正在通知的一批观察者不会被中途改变。
     /// </summary>
@@ -776,6 +788,46 @@ public sealed class World
             {
                 ExitObserver();
             }
+        }
+    }
+
+    private sealed class PublicCommitObserver(Action<WorldCommitRecord> callback) : IWorldCommitObserver
+    {
+        public bool WantsSnapshot => true;
+
+        public void OnCommitted(CommitInfo commit, WorldResourceSnapshot? snapshot)
+        {
+            var identity = commit.Identity
+                ?? throw new InvalidOperationException("已提交的观察记录缺少提交身份。");
+            var changedZones = Array.AsReadOnly(commit.ChangedZones
+                .Select(zone => new WorldChangedZone(zone.ZoneIndex, zone.ZoneName, zone.ZoneVersion))
+                .ToArray());
+            var facts = Array.AsReadOnly((commit.Facts ?? Array.Empty<ICommitFact>())
+                .Select(fact => fact.Kind)
+                .ToArray());
+
+            callback(new WorldCommitRecord(
+                identity.IncarnationId.ToString(),
+                identity.CommitId.Value,
+                identity.LogicalActionId,
+                commit.Kind.ToString(),
+                commit.ExecutionId,
+                commit.WorldVersion,
+                changedZones,
+                facts,
+                commit.SnapshotCaptureFailed,
+                snapshot));
+        }
+    }
+
+    private sealed class PublicCommitSubscription(World world, IWorldCommitObserver observer) : IDisposable
+    {
+        private World? _world = world;
+
+        public void Dispose()
+        {
+            var current = Interlocked.Exchange(ref _world, null);
+            current?.UnregisterCommitObserver(observer);
         }
     }
 

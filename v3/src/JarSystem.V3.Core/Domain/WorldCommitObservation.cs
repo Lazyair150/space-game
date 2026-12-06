@@ -42,11 +42,11 @@ internal sealed record ZoneCommitInfo(
 /// 不包含执行生命周期状态；<see cref="JarResourceSnapshot.ExecutionId"/> 只表示占用。
 /// 该类型不提供按事件序号检索历史快照的能力。
 /// </summary>
-internal sealed record WorldResourceSnapshot(
+public sealed record WorldResourceSnapshot(
     int WorldVersion,
     IReadOnlyList<ZoneResourceSnapshot> Zones);
 
-internal sealed record ZoneResourceSnapshot(
+public sealed record ZoneResourceSnapshot(
     int ZoneIndex,
     string Name,
     int JarCapacity,
@@ -65,14 +65,14 @@ internal sealed record ZoneResourceSnapshot(
 /// 一只 Jar 的资源状态。当前 Jar 没有稳定业务身份，因此本记录不提供 JarId，
 /// 只提供所在区、槽位与占用编号；同一形状/液性的 Jar 在快照中不可区分。
 /// </summary>
-internal sealed record JarResourceSnapshot(
+public sealed record JarResourceSnapshot(
     int ZoneIndex,
     int Position,
     ShapeId Shape,
     LiquidMark Liquid,
     int? ExecutionId);
 
-internal sealed record LiquidReservationSnapshot(
+public sealed record LiquidReservationSnapshot(
     int ExecutionId,
     int Count);
 
@@ -80,7 +80,7 @@ internal sealed record LiquidReservationSnapshot(
 /// 工作台资源快照。<see cref="QueueVersion"/> 是快照捕获时点的队列版本，
 /// 不是提交时点版本；判断某次提交改了哪个队列应看 <see cref="CommitInfo.ChangedQueues"/>。
 /// </summary>
-internal sealed record WorkbenchResourceSnapshot(
+public sealed record WorkbenchResourceSnapshot(
     int JarCapacity,
     int LiquidCapacity,
     IReadOnlyList<ShapeId> MainShapes,
@@ -92,7 +92,7 @@ internal sealed record WorkbenchResourceSnapshot(
     int PendingResultCount,
     long QueueVersion = 0);
 
-internal sealed record WorkbenchQueueEntrySnapshot(
+public sealed record WorkbenchQueueEntrySnapshot(
     int ExecutionId,
     string Operation,
     ShapeId JarShape,
