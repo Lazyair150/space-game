@@ -19,7 +19,7 @@
 - [概念原型](docs/11-概念原型.md)：与 Petri 网/规划/运行时验证/MES 的对照。
 - [原型本地化](docs/12-原型本地化.md)：原型能改什么、不能改什么。
 - [设计回顾](docs/13-设计回顾.md)：初期设计到当前实现的落地/替代/抛弃对照。
-- [订单库](docs/14-订单库.md)：订单模板模型、三分法/形状归属/八条入库校验与六张示例；M21 实现映射。
+- [订单库](docs/14-订单库.md)：订单模板模型、三分法/形状归属/八条入库校验与九张示例；M21 实现映射。
 - [事件模型规范](docs/14-事件模型规范.md)：规范词汇、基本转移/领域事件、原子性、Cost/Step/调度轮次、不变量。
 - [事件模型实现审计](docs/15-事件模型实现审计.md)：对照代码与测试的 E1/E2 审计、缺口与修复记录。
 - [世界状态权威与修改事务设计](docs/16-世界状态权威与修改事务设计.md)：World 命令入口、Primitive Transition、Seal 与重入。
@@ -73,7 +73,7 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 - M0–M23.2 已落地；当前分支最近一次 V3 Core CI 与 FPS World V3 Integration 均通过。测试数量以当前 CI 报告为准，不沿用历史快照数字。
 - C 阶段 Phase 1（提交契约：CommitIdentity/CommitEnvelope/Fact、Gate/Lock/Deliver 的 Check→Apply 拆分、故障门）已实现，见 `docs/architecture/c-phase-implementation-log.md`；设计基线见 `design-note-0002` 与 `review-0002-c-phase-acceptance-baseline.md`。
 - 执行领域直接消费 `ModelPlan`（配方层已删除）；工作台 FIFO 队列（M9）、`Execution.Step()`（M10）、`WorldScheduler` 多执行接踵（M11）、逐 jar/液体事件记录与散装液预留（M12）、监视器计划缓存（M13）、区单件转移替代阀门（M14）、阶段检查器（M15）、事件身份/不变式（M16）、按区版本与路径依赖（M17）、增量状态流（M18）、订单生命周期（M19）、后续闸门液体跨区预留（M20）已实现。
-- 订单库（M21）：`OrderLibrary` 提供三分法、充液罐优先定形状、并列顺序优先、1–3/4–6/7–9 等级与八条入库校验；`/api/catalog` 与页面“订单模板”页签可查看/填入 6 张模板。
+- 订单库（M21）：`OrderLibrary` 提供三分法、充液罐优先定形状、并列顺序优先、1–3/4–6/7–9 等级与八条入库校验；`/api/catalog` 与页面“订单模板”页签可查看/填入 9 张模板。
 - 事件模型 E2-A..J 已落地：World 是唯一运行期命令入口，`WorldCommandResult` 提供结构化拒绝；`Seal()`/Bootstrap 入口分离并拒绝孤儿预留/未取结果；观察回调中的 World 命令与 Execution 写操作被拒绝；`Execution.StepCount/EventCount` 只做局部计数；`WorldTransitionScope`/`RunTransition` 让 Lock/Abort/Deliver/Gate 对每个 changed zone 只通知一次；`NextExecutionId` 拆为只读 `PeekNextExecutionId` 与提交时 `CommitExecutionId`，在 `Execution.Lock` 预检后取候选值、成功提交才推进（预检失败/写入异常不消耗编号、不写世界）；`WorldMonitor.TryStart` 已删除。
 - 当前资源命令（Jar/Liquid Add/Remove/Transfer，包括 Workbench 身份寻址入口）统一经过 `World.RunTransition`，每次成功提交都有 CommitId 与提交后快照；旧的单区 `Execute` 写路径已移除。普通 Resource Zone 已支持多液种库存与按液种预留/转移/移除，容量按液体总量共享。拒绝原因细分仍有改进空间。
 - 多液种规划仍未完成：`ModelState` / `ModelPlanner` 仍是每个模型区单液种；当前订单求解只投影路线工作台所需液种，不能让 Yin / Yang 同时参与同一订单路径竞争。
