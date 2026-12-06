@@ -66,3 +66,15 @@ button{font:inherit}
 .flow-event>span{font:9px 'DM Mono';color:#55b7c8}
 .flow-event>b{font-size:9px;color:#c5e1eb}
 .flow-event>small{font-size:9px;color:#8196a9;line-height:1.4}
+
+.flow-path{display:flex;align-items:stretch;gap:4px;margin:10px 0 7px;overflow-x:auto;padding-bottom:3px}
+.flow-node{flex:1;min-width:78px;padding:8px 6px;background:#142333;border:1px solid #315064;border-radius:6px;display:flex;flex-direction:column;gap:5px}
+.flow-node small,.flow-branch-node small{font:8px 'DM Mono';letter-spacing:.5px;color:#6fa9b8}
+.flow-node b{font:9px 'DM Mono';color:#d5e7ef;overflow-wrap:anywhere}
+.flow-node em{font:8px 'DM Mono';color:#d9b77d;font-style:normal}
+.flow-arrow{align-self:center;color:#65c7d5;font:14px 'DM Mono';flex:0 0 auto}
+.skill-node{border-color:#6a538f;background:#201b30}
+.skill-node small{color:#b49ad8}
+.flow-branch-node{padding:7px 9px;border:1px dashed #3a5267;border-radius:5px;display:flex;justify-content:space-between;gap:8px;color:#a9bdca;font-size:9px}
+.flow-branch-node b{font:9px 'DM Mono';font-weight:400}
+@media(max-width:480px){.flow-path{gap:3px}.flow-node{min-width:68px;padding:6px 4px}.flow-node b{font-size:8px}.flow-arrow{font-size:11px}}

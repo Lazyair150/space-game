@@ -486,6 +486,16 @@ function renderFlowTimeline() {
   detail.innerHTML = `
     <div class="flow-selected-heading"><span>T${String(frame.tick).padStart(4,"0")} · ${escapeHtml(flowKindLabel(frame.kind))}</span><b>WORLD v${frame.worldVersion}</b></div>
     <p>${escapeHtml(frame.label)}</p>
+    <div class="flow-path">
+      <div class="flow-node"><small>RESOURCE ZONE</small><b>Jar × ${frame.resourceJarCount}</b><b>${escapeHtml(frame.resourceLiquidType)} × ${frame.resourceLiquidCount}</b></div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node"><small>MAIN WORKBENCH</small><b>Jar × ${frame.mainJarCount}</b><b>液体 × ${frame.mainStoredLiquid}</b><em>预留 ${frame.mainReservedLiquid}</em></div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node"><small>ORDER / EXECUTION</small><b>队列 × ${frame.mainQueueCount}</b><b>${escapeHtml(frame.executionState || "未启动")}</b></div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node skill-node"><small>SKILL</small><b>${frame.kind === "SkillReleased" ? "已交付 / 已释放" : "等待 Delivered"}</b></div>
+    </div>
+    <div class="flow-branch-node"><small>SECONDARY WORKBENCH</small><b>Jar × ${frame.secondaryJarCount} · 液体 × ${frame.secondaryStoredLiquid}</b></div>
     <div class="flow-snapshot-grid">
       <div><small>资源区 Jar</small><b>${frame.resourceJarCount}</b></div>
       <div><small>资源区散装液</small><b>${escapeHtml(frame.resourceLiquidType)} × ${frame.resourceLiquidCount}</b></div>
