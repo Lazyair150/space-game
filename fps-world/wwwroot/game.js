@@ -125,7 +125,7 @@ function beginEncounterWave(number) {
   game.wave.spawnTimer = 0;
   game.wave.spawnQueue = (encounterPlans[number] || []).slice();
   game.wave.initialized = true;
-  showToast("遭遇阶段 " + number + " / 3 · " + (number === 1 ? "接敌训练" : number === 2 ? "混合压制" : "精英收束"));
+  showToast("遭遇阶段 " + number + " / 3 · " + (number === 1 ? "接敌训练" : number === 2 ? "混合压制" : "重型收束"));
 }
 
 function updateEncounterDirector(dt) {
@@ -655,7 +655,7 @@ function renderMission(mission) {
   if (!mission) return;
   $("#mission-title").textContent = mission.title;
   $("#mission-description").textContent = mission.description;
-  $("#mission-wave").textContent = "第 " + game.wave.number + " 波 / " + mission.waveCount;
+  $("#mission-wave").textContent = "第 " + game.wave.number + " 波 / " + mission.waveCount + " · " + mission.waveKills + " / " + mission.waveKillGoal;
   const phaseLabels = {
     briefing: "接敌准备", spawning: "敌人入场", combat: "清除敌人",
     awaiting_confirmation: "等待战果确认", intermission: "波间整备", complete: "遭遇完成"
