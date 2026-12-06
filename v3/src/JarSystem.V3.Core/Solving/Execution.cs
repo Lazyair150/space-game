@@ -131,7 +131,7 @@ public sealed class Execution
     /// 本方法只修改候选 Execution 的局部映射/预留计划，不写入 World。
     /// Runtime 可用它生成只读预览；正式启动必须在预检后调用 Lock。
     /// </summary>
-    public static Execution PrepareForStart(
+    internal static Execution PrepareForStart(
         World world,
         OrderDemand order,
         Action<ExecutionEvent>? onEvent = null)
@@ -173,14 +173,14 @@ public sealed class Execution
     public ModelPlan Plan => _plan;
 
     /// <summary>只读预览使用的模型路线；模型不持有宿主可变对象。</summary>
-    public ModelWorld PreviewModel => _model;
+    internal ModelWorld PreviewModel => _model;
 
     /// <summary>只读预检选中的初始 Jar；不会给 Jar 写入 ExecutionId。</summary>
-    public IReadOnlyList<(Zone Zone, JarType Type)> PreviewLockedJars =>
+    internal IReadOnlyList<(Zone Zone, JarType Type)> PreviewLockedJars =>
         Array.AsReadOnly(_locked.Select(jar => (Zone: _world.ZoneOf(jar), Type: jar.Type)).ToArray());
 
     /// <summary>只读预检计算出的启动时液体预留需求；尚未真正预留。</summary>
-    public IReadOnlyList<(Zone Zone, LiquidMark Type, int Count)> PreviewLiquidReservations =>
+    internal IReadOnlyList<(Zone Zone, LiquidMark Type, int Count)> PreviewLiquidReservations =>
         Array.AsReadOnly(_plannedReservations.ToArray());
 
     public IReadOnlyList<ExecutionEvent> Events => _eventsView;
