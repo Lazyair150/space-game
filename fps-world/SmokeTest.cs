@@ -12,11 +12,20 @@ internal static class SmokeTest
             ElementJarMapping.DisplayNameFor(new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Square)) != "电")
             throw new InvalidOperationException("火/电/冰必须通过 V3 ShapeId 映射，不能依赖 Jar 的固定 InnateElement 标签。");
 
+        var pulseDefinition = SkillCatalog.StartingSkills.Single(skill => skill.Id == "pulse");
+        var beamDefinition = SkillCatalog.StartingSkills.Single(skill => skill.Id == "beam");
         if (SkillCatalog.StartingSkills.Count != 2 ||
             SkillCatalog.StartingSkills.Select(skill => skill.Id).Distinct(StringComparer.Ordinal).Count() != 2 ||
-            SkillCatalog.StartingSkills.Single(skill => skill.Id == "pulse").OutputShape != "方" ||
-            SkillCatalog.StartingSkills.Single(skill => skill.Id == "beam").OrderType != JarSystem.V3.Core.Domain.OrderType.B)
-            throw new InvalidOperationException("初始技能必须由稳定 SkillCatalog 定义，并保留现有 Pulse / Beam 订单语义。");
+            pulseDefinition.Profile.Tier != OrderTier.Low ||
+            pulseDefinition.Profile.Polarity != OrderPolarity.Neutral ||
+            pulseDefinition.Profile.Shape.Value != "方" ||
+            pulseDefinition.DemandLines.Count != 1 ||
+            pulseDefinition.ToOrderDemand().TotalJars != 1 ||
+            beamDefinition.Profile.Tier != OrderTier.Low ||
+            beamDefinition.Profile.Polarity != OrderPolarity.Neutral ||
+            beamDefinition.Profile.Shape.Value != "长" ||
+            beamDefinition.OrderType != JarSystem.V3.Core.Domain.OrderType.B)
+            throw new InvalidOperationException("初始技能必须通过有序需求行生成 V3 订单，并保留 Pulse / Beam 的低级中性需求语义。");
 
         var catalogInstances = WorkbenchCatalog.Presets.Select(preset => preset.CreateInstance()).ToArray();
         if (WorkbenchCatalog.Presets.Select(preset => preset.Id).Distinct(StringComparer.Ordinal).Count() != WorkbenchCatalog.Presets.Count ||
