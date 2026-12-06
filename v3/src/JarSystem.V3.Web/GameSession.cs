@@ -570,7 +570,8 @@ public sealed class GameSession
         // A Resource Zone may contain multiple liquid types with an unchanged total count.
         // Compare the per-type inventory as part of delta identity.
         return aw.StoredLiquidType == bw.StoredLiquidType && aw.StoredLiquidCount == bw.StoredLiquidCount
-            && a.LiquidStocks.OrderBy(pair => pair.Key).SequenceEqual(b.LiquidStocks.OrderBy(pair => pair.Key));
+            && (a.LiquidStocks ?? Array.Empty<LiquidStockDto>()).OrderBy(stock => stock.Type).SequenceEqual(
+                (b.LiquidStocks ?? Array.Empty<LiquidStockDto>()).OrderBy(stock => stock.Type));
     }
 
     private WorldDto WorldDto()
