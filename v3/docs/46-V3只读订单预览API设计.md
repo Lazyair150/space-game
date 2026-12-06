@@ -71,7 +71,7 @@ DTO 不得包含 `ModelPlan`、`ModelAction`、`Jar`、`Zone`、`Workbench` 等 
    - 关联工作台操作的源/目标 Jar；
    - 计算并验证液体预留；
    - 验证初始阶段条件。
-6. 输出一个内部不可变的 PreparedOrder / PreparationResult。
+6. 形成仅供本次调用使用的内部候选 Execution。它只承载计划、锁定 Jar 的选择映射和液体预留计划；不得加入 Scheduler，不得分配 ExecutionId，也不得写入 World。候选对象不对宿主公开。
 
 `PreviewOrder` 只消费准备结果并投影为 Contracts DTO，然后返回。
 
