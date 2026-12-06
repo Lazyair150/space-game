@@ -1059,7 +1059,7 @@ $("#loadout-character").addEventListener("change", () => {
   $("#loadout-character-info").textContent = description;
   $("#loadout-liquid-preview").textContent = liquid + " · 单一液种";
   const yin = characterId !== "ranger-01";
-  $("#loadout-main").value = yin ? "yin-main" : "starter-main";
+  $("#loadout-main").value = characterId === "frost-03" ? "yin-wide-main" : yin ? "yin-main" : "starter-main";
   $("#loadout-secondary").value = yin ? "yin-secondary" : "starter-secondary";
 });
 $("#launch-mission").addEventListener("click", async () => {
