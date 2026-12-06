@@ -263,11 +263,16 @@ internal static class SmokeTest
             !secondRun.Skills.Single(skill => skill.Id == "beam").Unlocked)
             throw new InvalidOperationException("已获得技能石与第二技能槽后，战前快捷栏必须允许装备并调整技能顺序。");
         session.Reset();
-        var sparseHotbarRun = session.Launch(new LoadoutRequest("ranger-01", "starter-main", "starter-secondary", new[] { "", "beam" }));
-        if (!sparseHotbarRun.SkillSlotAssignments!.SequenceEqual(new[] { "", "beam" }))
-            throw new InvalidOperationException("快捷栏必须保留空槽位置；第二格技能不能被压缩到第一格。");
-        mainWorkbenchId = sparseHotbarRun.Workbenches.Single(item => item.SlotId == "main").Id;
-        secondaryWorkbenchId = sparseHotbarRun.Workbenches.Single(item => item.SlotId == "secondary").Id;
+        var sparseHotbarRun = session.Launch(new LoadoutRequest("ranger-01", "starter-main", "starter-secondary", new[] { "", "pulse" }));
+        if (!sparseHotbarRun.SkillSlotAssignments!.SequenceEqual(new[] { "", "pulse" }))
+            throw new InvalidOperationException("快捷栏必须保留空槽位置；第二格 Pulse 不能被压缩到第一格。");
+        session.Reset();
+        var beamRun = session.Launch(new LoadoutRequest("ranger-01", "starter-main", "starter-secondary", new[] { "beam", "pulse" }));
+        if (!beamRun.SkillSlotAssignments!.SequenceEqual(new[] { "beam", "pulse" }) ||
+            !beamRun.Skills.Single(skill => skill.Id == "beam").Unlocked)
+            throw new InvalidOperationException("已获得技能石与第二技能槽后，战前快捷栏必须允许装备并调整技能顺序。");
+        mainWorkbenchId = beamRun.Workbenches.Single(item => item.SlotId == "main").Id;
+        secondaryWorkbenchId = beamRun.Workbenches.Single(item => item.SlotId == "secondary").Id;
         for (var i = 0; i < 60 && session.State().ResourceJars.Count == 0; i++) session.Tick();
         var beamResources = session.State();
         if (beamResources.ResourceJars.Count == 0 || beamResources.ResourceLiquidCount == 0)
