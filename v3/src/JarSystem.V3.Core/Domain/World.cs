@@ -1167,7 +1167,7 @@ public sealed class World
                 .ToList();
             // 参与者上下文携带预发布区/队列版本：CommitInfo 携带发布后版本，两者语义不同。
             var participantChangedZones = scope.ChangedZones
-                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone)))
+                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation))
                 .OrderBy(info => info.ZoneIndex)
                 .ToList();
             var participantChangedQueues = scope.QueueChanges
@@ -1257,7 +1257,7 @@ public sealed class World
             Publish(scope);
 
             var changed = scope.ChangedZones
-                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone)))
+                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation))
                 .OrderBy(info => info.ZoneIndex)
                 .ToList();
 
@@ -1265,7 +1265,7 @@ public sealed class World
             // 而不是调用方传入的 null。
             var effectiveExecutionId = scope.HasAssignedExecutionId ? scope.ExecutionId : executionId;
             var changedQueues = scope.QueueChanges
-                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version))
+                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version, QueueWorkbenchId(queue)))
                 .ToList();
             var envelope = CommitEnvelope.Create(
                 identity, kind, effectiveExecutionId, scope.Facts, changed, changedQueues);
