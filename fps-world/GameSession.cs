@@ -206,7 +206,7 @@ public sealed class GameSession
             if (result.Accepted)
             {
                 RefreshMonitors();
-                AddLog($"已从「{slot.Name}」卸载工作台；实例资源仍由原工作台持有。");
+                AddLog($"已从「{slot.Name}」卸载功法实例；实例资源仍由原 Workbench 持有。");
             }
 
             return new WorkbenchChangeResult(result.Accepted, result.Message ?? "工作台卸载被 V3 拒绝。", StateUnsafe());

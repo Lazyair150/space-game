@@ -422,6 +422,10 @@ function renderState(next) {
   if (state && next.tick < state.tick) lastEventId = 0;
   state = next;
   $("#world-clock").textContent = "T" + String(state.tick).padStart(4, "0");
+  const activeEffects = state.activeEffects ?? [];
+  $("#active-effects").textContent = activeEffects.length
+    ? activeEffects.map(effect => (effect.skillId === "pulse" ? "脉冲领域" : "定向光束") + " · 剩余 " + effect.remainingTicks + " Tick").join(" / ")
+    : "当前没有持续效果";
   const affinities = (state.innateAttributes ?? []).map(value => value === "Yin" ? "阴" : value === "Yang" ? "阳" : value);
   $("#innate-attributes").textContent = affinities.join(" / ") || "未定义";
   $("#free-jars").textContent = state.freeJars;
@@ -526,10 +530,10 @@ function renderFlowTimeline() {
     <div class="flow-snapshot-grid">
       <div><small>资源区 Jar</small><b>${frame.resourceJarCount}</b></div>
       <div><small>资源区散装液</small><b>${escapeHtml(frame.resourceLiquidType)} × ${frame.resourceLiquidCount}</b></div>
-      <div><small>主工作台 Jar</small><b>${frame.mainJarCount}（占用 ${frame.mainOccupiedJarCount}）</b></div>
-      <div><small>主工作台液体</small><b>${frame.mainStoredLiquid}（预留 ${frame.mainReservedLiquid} / 可用 ${frame.mainAvailableLiquid}）</b></div>
-      <div><small>主工作台队列</small><b>${frame.mainQueueCount}</b></div>
-      <div><small>从工作台库存</small><b>Jar ${frame.secondaryJarCount} · 液 ${frame.secondaryStoredLiquid}</b></div>
+      <div><small>主功法区 Jar</small><b>${frame.mainJarCount}（占用 ${frame.mainOccupiedJarCount}）</b></div>
+      <div><small>主功法区内元</small><b>${frame.mainStoredLiquid}（预留 ${frame.mainReservedLiquid} / 可用 ${frame.mainAvailableLiquid}）</b></div>
+      <div><small>主功法队列</small><b>${frame.mainQueueCount}</b></div>
+      <div><small>次级功法区库存</small><b>Jar ${frame.secondaryJarCount} · 液 ${frame.secondaryStoredLiquid}</b></div>
     </div>
     ${frame.commitId ? `<div class="flow-commit-detail">
       <header><b>V3 Commit #${frame.commitId}</b><span>${escapeHtml(frame.transition || "")} · World v${frame.worldVersion}</span></header>
@@ -613,7 +617,8 @@ function renderWorkbenchInteraction(current, slotId) {
   const slot = current.workbenchSlots.find(item => item.id === slotId);
   if (!slot) return;
   const wb = slot.workbenchId ? current.workbenches.find(item => item.id === slot.workbenchId) : null;
-  $("#interaction-title").textContent = "功法 · " + slot.name + (wb ? " · 已装配" : " · 空槽");
+  const slotLabel = slotId === "main" ? "主功法槽" : "次级功法槽";
+  $("#interaction-title").textContent = "功法 · " + slotLabel + (wb ? " · 已装配" : " · 空槽");
   const detached = current.workbenches.filter(item => !item.slotId);
   $("#interaction-content").innerHTML = wb
     ? `<div class="interaction-instance"><div class="interaction-instance-id">实例 ID <b>${escapeHtml(wb.id)}</b></div>
