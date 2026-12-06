@@ -112,3 +112,20 @@ V3 不依赖宿主的角色、装备、技能、场景、节点、帧循环或 U
 6. 是否要求非 .NET 宿主直接接入？若要求，需要另行定义稳定线协议或 C ABI。
 
 以上问题应通过实际游戏接入需求和最小宿主原型回答，而不是凭空扩大 API。
+
+
+## 11. V1 设计决策
+
+宿主 Runtime 边界已由 `architecture/design-note-0003-host-runtime-api-boundary.md` 定案：
+
+- 第一交付形态：.NET 进程内 API，优先服务 Godot .NET / C# 宿主。
+- 一个 `V3WorldSession` 对应一个 Core World + WorldScheduler；多个 Session 相互隔离。
+- Session 创建线程是唯一写入线程；不启动后台线程，由宿主显式调用 `AdvanceTick(s)`。
+- 命令同步执行并返回结构化结果；查询返回不可变 DTO。
+- Contracts 与 Runtime 分程序集；公开签名不包含 Core 类型。
+- Workbench/Jar/Order/Execution 使用公开 GUID 句柄；Zone 使用当前固定拓扑语义枚举。
+- Runtime 维护 Core 对象与公开句柄的映射；Jar 暂不修改 Core 领域身份。
+- V1 不承诺存档恢复、并发写入、网络协议或跨语言绑定。
+- V1 的状态变化通知由 Runtime 包装公开 API 命令和 Scheduler 推进产生；不能直接把 Core 当前只覆盖 RunTransition 的内部观察器宣称为完整事件流。
+
+这些决策作为首版实现边界；如实际游戏接入证明需要改变，必须新增 ADR。
