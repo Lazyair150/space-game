@@ -95,6 +95,7 @@ public sealed class GameSession
             {
                 ObserveExecution(slot);
                 slot.Monitor.RunTick();
+                ObserveFeasibility(slot);
             }
 
             return StateUnsafe();
@@ -142,6 +143,7 @@ public sealed class GameSession
             slot.OriginY = originY;
             AddEvent("OrderStarted", slot.Id, $"玩家启动技能订单「{slot.Name}」；V3 已创建执行。");
             slot.Monitor.RunTick();
+            slot.LastFeasible = false;
             return new StartSkillResult(true, "订单已启动；技能将在 V3 交付完成后释放。", StateUnsafe());
         }
     }
@@ -159,7 +161,7 @@ public sealed class GameSession
             var result = _world.TryDetachWorkbench(slot);
             if (result.Accepted)
             {
-                foreach (var skill in _skills.Values) skill.Monitor.RunTick();
+                RefreshMonitors();
                 AddLog($"已从「{slot.Name}」卸载工作台；实例资源仍由原工作台持有。");
             }
 
@@ -185,7 +187,7 @@ public sealed class GameSession
             var result = _world.TryTransferJar(_world.Resource, target, jar);
             if (result.Accepted)
             {
-                foreach (var skill in _skills.Values) skill.Monitor.RunTick();
+                RefreshMonitors();
                 AddEvent("ResourceTransferred", "world", $"资源转移：{actualType} 从资源区进入{target.Name}。");
             }
             return new ResourceTransferResult(result.Accepted, result.Message ?? (result.Accepted ? "Jar 已转移。" : "V3 拒绝转移。"), StateUnsafe());
@@ -205,7 +207,7 @@ public sealed class GameSession
             var result = _world.TryTransferLiquid(_world.Resource, target, type);
             if (result.Accepted)
             {
-                foreach (var skill in _skills.Values) skill.Monitor.RunTick();
+                RefreshMonitors();
                 AddEvent("ResourceTransferred", "world", $"资源转移：1 份{type}液从资源区进入{target.Name}。");
             }
             return new ResourceTransferResult(result.Accepted, result.Message ?? (result.Accepted ? "液体已转移。" : "V3 拒绝转移。"), StateUnsafe());
@@ -232,7 +234,7 @@ public sealed class GameSession
             var result = _world.TryAttachWorkbench(slot, workbench);
             if (result.Accepted)
             {
-                foreach (var skill in _skills.Values) skill.Monitor.RunTick();
+                RefreshMonitors();
                 AddLog($"工作台 {workbench.Id} 已装配到「{slot.Name}」。");
             }
 
@@ -329,6 +331,33 @@ public sealed class GameSession
         slot.Monitor = new V3Monitor(_world, new[] { slot.Order });
         slot.Monitor.RunTick();
         slot.ObservedEventCount = 0;
+        slot.LastFeasible = false;
+    }
+
+    private void RefreshMonitors()
+    {
+        foreach (var slot in _skills.Values)
+        {
+            slot.Monitor.RunTick();
+            ObserveFeasibility(slot);
+        }
+    }
+
+    private void ObserveFeasibility(SkillRuntime slot)
+    {
+        if (slot.Execution is not null &&
+            slot.Execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted))
+            return;
+
+        var feasible = slot.Monitor.Readout(slot.Order).Feasible;
+        if (feasible == slot.LastFeasible) return;
+        slot.LastFeasible = feasible;
+        AddEvent(
+            feasible ? "OrderBecameFeasible" : "OrderBecameInfeasible",
+            slot.Id,
+            feasible
+                ? $"Monitor 观察：「{slot.Name}」订单现在可行。"
+                : $"Monitor 观察：「{slot.Name}」订单现在不可行。");
     }
 
     private SkillRuntime CreateSkill(
@@ -471,7 +500,8 @@ public sealed class GameSession
             _world.Main.Workbench?.OperationQueue.Count ?? 0,
             _world.Secondary.Jars.Count,
             _world.Secondary.StoredLiquidCount,
-            _skills.TryGetValue(skillId, out var skill) ? skill.Execution?.State.ToString() : null));
+            _skills.TryGetValue(skillId, out var skill) ? skill.Execution?.State.ToString() : null,
+            _skills.TryGetValue(skillId, out var monitorSkill) && monitorSkill.Monitor.Readout(monitorSkill.Order).Feasible));
         if (_flowFrames.Count > 160) _flowFrames.RemoveAt(0);
         AddLog(label);
     }
@@ -500,7 +530,8 @@ public sealed class GameSession
         public V3Monitor Monitor { get; set; } = monitor;
         public Execution? Execution { get; set; }
         public int ObservedEventCount { get; set; }
-        public double TargetX { get; set; }
+        public bool LastFeasible { get; set; }
+        public double TargetX { get; set;}
         public double TargetY { get; set; }
         public double OriginX { get; set; }
         public double OriginY { get; set; }
@@ -545,7 +576,8 @@ public sealed record FlowFrameDto(
     int MainQueueCount,
     int SecondaryJarCount,
     int SecondaryStoredLiquid,
-    string? ExecutionState);
+    string? ExecutionState,
+    bool MonitorFeasible);
 
 public sealed record GameEventDto(
     long Id,
