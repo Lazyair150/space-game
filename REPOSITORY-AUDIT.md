@@ -37,6 +37,8 @@
 6. Removed SPACE TACTICS npm scripts that pointed to absent tools/arch-check.mjs and tools/content-check.mjs.
 7. Changed SPACE TACTICS browser smoke default URL to resolve index.html relative to the test file, rather than a developer-specific D: drive path.
 8. Updated SPACE.md to identify missing planned documents and scripts as absent, not as current build/test dependencies.
+9. Fixed SPACE TACTICS mode-toggle return-contract bug and added skill/melee phase gates with three new tests.
+10. Normalized source line endings in the SPACE bundle builder, removed blank-line trailing whitespace from the committed bundle, and made CI assert the bundle is reproducible.
 9. Upgraded checkout/setup-dotnet/setup-node actions to major versions v7/v6/v7 with Node 24 support; all three workflows passed on the same validation baseline.
 
 Historical reports and old audit notes are retained as evidence; they are not current status sources.
@@ -47,5 +49,6 @@ Historical reports and old audit notes are retained as evidence; they are not cu
 - Decide whether fps-world remains an intentional direct-Core prototype or should migrate to Contracts/Runtime.
 - Implement GODOT-001 in the actual Godot .NET game repository before claiming game-host integration.
 - Complete CORE-AUDIT-001: this round reviewed critical World/Zone/Workbench/Execution/Scheduler/Model/Monitor/OrderDemand paths, but did not claim every Core write entry/callsite has been exhaustively audited.
+- SPACE TACTICS still has architecture debt: AI planning side effects, UI/render writes into shared state and writable window.__pt exposure remain; see space/docs/ARCHITECTURE-AUDIT-01.md §13.
 - Implement WEB-001 only when P2 projection work is scheduled.
 - Do not delete historical branches or reports while their purpose and PR dependencies remain unresolved.
