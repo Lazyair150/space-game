@@ -62,6 +62,8 @@ public sealed class V3WorldSession : IDisposable
         _scheduler = new V3Solving.WorldScheduler(_world);
     }
 
+    public static string ApiVersion => V3ApiVersion.Version;
+
     public V3WorldId Id { get; }
 
     public bool IsDisposed => _disposed;
