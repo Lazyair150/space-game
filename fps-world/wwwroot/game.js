@@ -625,9 +625,10 @@ function renderState(next) {
   renderWorkbenchPanel(state);
   if (game.interactingWorkbenchSlotId) renderWorkbenchInteraction(state, game.interactingWorkbenchSlotId);
   if (game.innerWorldOpen) renderInnerWorldResources(state);
-  const resourceLiquids = state.resourceLiquids ?? [];
-  $("#yin-liquid-count").textContent = resourceLiquids.find(item => item.type === "Yin")?.count ?? 0;
-  $("#yang-liquid-count").textContent = resourceLiquids.find(item => item.type === "Yang")?.count ?? 0;
+  const resourceLiquids = (state.resourceLiquids ?? []).filter(item => item.count > 0);
+  const activeLiquid = resourceLiquids[0] ?? null;
+  $("#liquid-count").textContent = activeLiquid?.count ?? 0;
+  $("#liquid-type").textContent = "液体槽 · " + (activeLiquid?.type === "Yin" ? "阴液" : activeLiquid?.type === "Yang" ? "阳液" : "空");
   $("#available-liquid").textContent = state.availableResourceLiquid ?? 0;
   const selected = state.skills.find(skill => skill.id === game.selectedSkill);
   if (selected) {
