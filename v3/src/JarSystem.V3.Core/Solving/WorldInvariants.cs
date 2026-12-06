@@ -34,6 +34,14 @@ public static class WorldInvariants
             if (zone.StoredLiquidCount > 0 && !zone.AcceptedLiquids.Contains(zone.StoredLiquidType))
                 problems.Add($"{zone.Name} 存有不接受的液性 {zone.StoredLiquidType}");
 
+            if (zone.IsWorkbenchSlot && zone.Workbench is null)
+            {
+                if (zone.Jars.Count > 0)
+                    problems.Add($"{zone.Name} 是空槽位但仍有 {zone.Jars.Count} 只 jar");
+                if (zone.StoredLiquidCount > 0)
+                    problems.Add($"{zone.Name} 是空槽位但仍有 {zone.StoredLiquidCount} 份散装液");
+            }
+
             foreach (var (executionId, count) in zone.LiquidReservationSnapshot())
             {
                 if (executionId <= 0 || count <= 0)
