@@ -618,7 +618,22 @@ function renderState(next) {
   if (state && next.tick < state.tick) lastEventId = 0;
   state = next;
   document.body.classList.toggle("precombat", !state.isLaunched);
-  if (!state.isLaunched) { $("#loadout-validation").textContent = "选择角色、功法和技能后确认出战。"; }
+  const beamUnlocked = !!state.skills.find(skill => skill.id === "beam")?.unlocked;
+  for (const select of [$("#loadout-skill-1"), $("#loadout-skill-2")]) {
+    const beamOption = select.querySelector('option[value="beam"]');
+    if (beamOption) {
+      beamOption.disabled = !beamUnlocked;
+      beamOption.textContent = beamUnlocked ? "定向光束 · 已拥有" : "定向光束 · 尚未获得技能石";
+    }
+  }
+  if (!state.isLaunched) {
+    const assignments = state.skillSlotAssignments ?? ["pulse"];
+    $("#loadout-skill-1").value = assignments[0] ?? "";
+    $("#loadout-skill-2").value = assignments[1] ?? "";
+    $("#loadout-validation").textContent = beamUnlocked
+      ? "已拥有两个技能槽与 Beam 技能石，可自由装卸和调整顺序。"
+      : "当前拥有一个技能槽；完成任务可获得 Beam 技能石与第二技能槽。";
+  }
   $("#world-clock").textContent = "T" + String(state.tick).padStart(4, "0");
   const activeEffects = state.activeEffects ?? [];
   $("#active-effects").textContent = activeEffects.length
