@@ -1,6 +1,6 @@
 using JarSystem.V3.Contracts;
 using V3Domain = global::JarSystem.V3.Core.Domain;
-using V3Solving = global::JarSystem.V3.V3Domain.Solving;
+using V3Solving = global::JarSystem.V3.Core.Solving;
 
 namespace JarSystem.V3.Runtime;
 
