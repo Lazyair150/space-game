@@ -31,14 +31,15 @@
         <section id="workbench-interaction" class="workbench-interaction" hidden aria-live="polite">
           <div class="interaction-heading"><div><span class="eyebrow">WORLD FACILITY / INTERACTION</span><h2 id="interaction-title">工作台</h2></div><button id="close-workbench-interaction" class="interaction-close" aria-label="关闭工作台面板">×</button></div>
           <div id="interaction-content"></div>
-          <p class="interaction-footnote">工作台操作由 V3 World 验证；世界和战斗不会暂停。</p>
+          <p class="interaction-footnote">资源转移与工作台操作均由 V3 World 验证；世界和战斗不会暂停。</p>
         </section>
       </div>
       <div class="arena-footer">
         <span><i class="legend-dot player-dot"></i>玩家</span>
         <span><i class="legend-dot enemy-dot"></i>敌对单位</span>
         <span><i class="legend-dot resource-dot"></i>V3 订单资源</span>
-        <span class="footer-note">战斗世界持续运行；订单执行不会暂停玩家与敌人。</span>
+        <span><i class="legend-dot resource-dot"></i>资源补给站（E）</span>
+        <span class="footer-note">资源区 → 工作台 → 订单执行 → 技能交付；每一步由 V3 状态驱动。</span>
       </div>
     </section>
 
@@ -50,7 +51,7 @@
           <div class="resource-cell"><span class="resource-icon liquid-icon">◈</span><div><b id="liquid-count">0</b><small>阳液存量</small></div></div>
         </div>
         <div class="resource-foot"><span>锁定 Jar <b id="reserved-jars">0</b></span><span>可用阳液 <b id="available-liquid">0</b></span></div>
-        <p class="micro-copy">外部世界每 2 秒生成资源；生成结果通过 World 命令写入 V3。</p>
+        <p class="micro-copy">外部世界每 2 秒向资源区补充 Jar 与阳液。靠近地图中的资源补给站按 E，将资源转入已装配的工作台。</p>
       </section>
 
       <section class="panel skill-panel">
@@ -85,6 +86,18 @@
         <div class="event-log" id="event-log"><p class="empty-log">等待世界事件…</p></div>
       </section>
 
+      <section class="panel flow-panel" id="flow-panel">
+        <div class="panel-heading"><div><span class="eyebrow">V3 RESOURCE TRACE</span><h2>资源流动回放</h2></div><span class="solver-tag" id="flow-position">LIVE</span></div>
+        <p class="panel-intro">按事件记录资源区、工作台库存与执行状态快照。可逐步查看生成、转移、锁定、操作和交付。</p>
+        <div class="flow-playback-controls">
+          <button class="workbench-action" data-flow-action="prev">上一步</button>
+          <button class="workbench-action" data-flow-action="play" id="flow-play">自动播放</button>
+          <button class="workbench-action" data-flow-action="next">下一步</button>
+          <button class="workbench-action" data-flow-action="live">实时</button>
+        </div>
+        <div id="flow-detail" class="flow-detail"><p class="empty-log">等待资源与订单事件…</p></div>
+        <div id="flow-timeline" class="flow-timeline"><p class="empty-log">等待资源与订单事件…</p></div>
+      </section>
       <div class="side-foot"><span class="connection-dot"></span><span>V3 CORE CONNECTED</span><span class="build-label">HOST CLOCK 10 Hz</span></div>
     </aside>
   </main>
