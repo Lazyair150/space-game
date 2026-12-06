@@ -53,6 +53,23 @@ public sealed class SlotFactTests
     }
 
     [Fact]
+    public void ReplacementRunsAsTwoIndependentCommits()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 0), TestData.Secondary());
+        world.Seal();
+
+        var detach = world.TryDetachWorkbench(world.Main);
+        var detachCommit = world.LastCommit!;
+        var attach = world.TryAttachWorkbench(world.Main, TestData.Secondary());
+        var attachCommit = world.LastCommit!;
+
+        Assert.True(detach.Accepted, detach.Message);
+        Assert.True(attach.Accepted, attach.Message);
+        Assert.NotEqual(detachCommit.Identity.CommitId, attachCommit.Identity.CommitId);
+        Assert.Equal(1, attachCommit.Identity.CommitId.Value - detachCommit.Identity.CommitId.Value);
+    }
+
+    [Fact]
     public void RejectedAttachProducesNoFactOrVersionChange()
     {
         var world = DetachedMain();

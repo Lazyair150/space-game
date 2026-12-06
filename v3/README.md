@@ -69,7 +69,7 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 
 ## 当前状态
 
-- M0–M23（含 M23.1）完成；278 个 xUnit v3 facts 全过；Release 构建 0 warning。
+- M0–M23（含 M23.1）完成；279 个 xUnit v3 facts 全过；Release 构建 0 warning。
 - C 阶段 Phase 1（提交契约：CommitIdentity/CommitEnvelope/Fact、Gate/Lock/Deliver 的 Check→Apply 拆分、故障门）已实现，见 `docs/architecture/c-phase-implementation-log.md`；设计基线见 `design-note-0002` 与 `review-0002-c-phase-acceptance-baseline.md`。
 - 执行领域直接消费 `ModelPlan`（配方层已删除）；工作台 FIFO 队列（M9）、`Execution.Step()`（M10）、`WorldScheduler` 多执行接踵（M11）、逐 jar/液体事件记录与散装液预留（M12）、监视器计划缓存（M13）、区单件转移替代阀门（M14）、阶段检查器（M15）、事件身份/不变式（M16）、按区版本与路径依赖（M17）、增量状态流（M18）、订单生命周期（M19）、后续闸门液体跨区预留（M20）已实现。
 - 订单库（M21）：`OrderLibrary` 提供三分法、充液罐优先定形状、并列顺序优先、1–3/4–6/7–9 等级与八条入库校验；`/api/catalog` 与页面“订单模板”页签可查看/填入 6 张模板。
