@@ -505,10 +505,10 @@ Space 不需要变成 V3。它需要的是一个**小到能守住、又硬到能
 - SP-A01 工程入口：移除 package.json 中指向不存在工具的 `arch`、`content`、`check` scripts；保留实际存在的 test/build/smoke 命令。
 - SP-A01 smoke 路径：默认 APP_URL 改为相对当前测试文件定位 `../index.html`，不再依赖开发机 D: 盘路径。
 - SP-A02 bundle 构建：build.mjs 在读取源文件时统一 CRLF/CR 为 LF；只缩进非空源码行，避免空行尾随空格；bundle.js 已清理旧的空白行尾随空格。
-- SP-A02 CI：space-ci workflow 在构建后执行 `git diff --exit-code -- src/bundle.js`，要求提交的 bundle 与构建输出一致。
+- SP-A02 CI：space-ci workflow 在构建后执行 `git diff --exit-code -- src/bundle.js`；run 47642079080 已验证构建后无差异，24 modules / 131.2 KB，bundle 语法检查通过。
 - 缺陷 A：修复 toggleMode 把 setMode 布尔返回值当作对象读取的问题；UI 现在根据目标形态显示提示。
 - 缺陷 B：executeSkill 对玩家施法要求 SKILL_PHASE、对敌方施法要求 ENEMY_TURN，并拒绝 GAME_OVER；meleeAttack 只允许 MOVE_PHASE。
-- 新增三项规则自测：形态切换返回契约、玩家/敌方技能阶段门、近战阶段门；当前预期自测数由 20 增至 23，等待 CI 复核。
+- 新增三项规则自测：形态切换返回契约、玩家/敌方技能阶段门、近战阶段门；SPACE CI run 47642079080 已验证 23/23 通过。
 
 ### 仍未处理
 
