@@ -390,7 +390,7 @@ public sealed class GameSession
             if (_world.TryAddJar(_world.Resource, jar).Accepted)
             {
                 parts.Add($"1 个{ElementJarMapping.DisplayName(_innateElementKind)}元素 Jar（{ElementJarMapping.ShapeFor(_innateElementKind)}形）");
-                AddEvent("JarProduced", "resource", $"Jar 生产提交成功：{ElementJarMapping.DisplayName(_innateElementKind)}元素 · {jar.Type.Shape.Value}形 · {jar.Type.Liquid}。", captureFlowFrame: false);
+                AddEvent("JarProduced", "resource", $"Jar 生产提交成功：{ElementJarMapping.DisplayName(_innateElementKind)}元素 · {jar.Type.Shape.Value}形 · {jar.Type.Liquid}。", captureFlowFrame: false, element: ElementJarMapping.DisplayName(_innateElementKind));
             }
         }
 
@@ -587,7 +587,7 @@ public sealed class GameSession
 
         return new GameStateDto(
             _tick,
-            new[] { ActiveLiquidSlotType.ToString(), ElementJarMapping.DisplayName(InnateElementKind) },
+            new[] { _activeLiquidSlotType.ToString(), ElementJarMapping.DisplayName(_innateElementKind) },
             _world.Version,
             _world.Resource.Jars.Count(jar => !jar.IsOccupied),
             _world.Resource.Jars.Count(jar => jar.IsOccupied),
