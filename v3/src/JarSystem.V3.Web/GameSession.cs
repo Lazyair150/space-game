@@ -567,10 +567,10 @@ public sealed class GameSession
             return aw is null && bw is null;
         }
 
-        return aw.StoredLiquidType == bw.StoredLiquidType && aw.StoredLiquidCount == bw.StoredLiquidCount;
         // A Resource Zone may contain multiple liquid types with an unchanged total count.
         // Compare the per-type inventory as part of delta identity.
-        && a.LiquidStocks.OrderBy(pair => pair.Key).SequenceEqual(b.LiquidStocks.OrderBy(pair => pair.Key));
+        return aw.StoredLiquidType == bw.StoredLiquidType && aw.StoredLiquidCount == bw.StoredLiquidCount
+            && a.LiquidStocks.OrderBy(pair => pair.Key).SequenceEqual(b.LiquidStocks.OrderBy(pair => pair.Key));
     }
 
     private WorldDto WorldDto()
