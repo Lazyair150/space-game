@@ -11,9 +11,10 @@ public enum SlotState
 }
 
 /// <summary>槽位装配/卸载的结构化拒绝原因；不引入外部身份。</summary>
-internal enum SlotRejectionCode
+public enum SlotRejectionCode
 {
     None,
+    SlotNotSlot,
     SlotOccupied,
     SlotEmpty,
     WorkbenchAlreadyOwned,
@@ -21,6 +22,9 @@ internal enum SlotRejectionCode
     PendingResults,
     Reservations,
     LockedJars,
+    ActiveExecution,
+    WorldNotSealed,
+    WorldFaulted,
     InvalidArgument,
 }
 

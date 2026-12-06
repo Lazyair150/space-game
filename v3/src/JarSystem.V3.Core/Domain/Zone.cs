@@ -61,7 +61,8 @@ public sealed class Zone
         Workbench? workbench = null,
         int jarCapacity = int.MaxValue,
         int liquidCapacity = int.MaxValue,
-        IEnumerable<LiquidMark>? acceptedLiquids = null)
+        IEnumerable<LiquidMark>? acceptedLiquids = null,
+        bool isWorkbenchSlot = false)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -72,6 +73,7 @@ public sealed class Zone
         if (liquidCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(liquidCapacity));
 
         Name = name;
+        IsWorkbenchSlot = isWorkbenchSlot || workbench is not null;
         _jarsView = _jars.AsReadOnly();
         if (workbench is not null)
         {
@@ -99,17 +101,23 @@ public sealed class Zone
 
     public string Name { get; }
 
+    /// <summary>本区是否是 Main/Secondary 工作台槽位；槽位身份不随装配状态改变。</summary>
+    public bool IsWorkbenchSlot { get; }
+
     public Workbench? Workbench { get; private set; }
 
     /// <summary>槽位装配代次；每次成功装配或解绑递增。只用于区分同一槽位的装配轮次。</summary>
     public int Generation { get; private set; }
 
-    /// <summary>槽位当前状态：Empty 或 Occupied。</summary>
-    public SlotState Slot => Workbench is null ? SlotState.Empty : SlotState.Occupied;
+    /// <summary>槽位当前状态：Empty 或 Occupied；非槽位的区按 Occupied（普通资源区）处理。</summary>
+    public SlotState Slot =>
+        IsWorkbenchSlot && Workbench is null ? SlotState.Empty : SlotState.Occupied;
 
     /// <summary>只读复核装配；不修改任何状态。</summary>
     internal SlotCheck CheckAttach(Workbench? workbench)
     {
+        if (!IsWorkbenchSlot)
+            return SlotCheck.Reject(SlotRejectionCode.SlotNotSlot, $"区 {Name} 不是工作台槽位。");
         if (workbench is null)
             return SlotCheck.Reject(SlotRejectionCode.InvalidArgument, "装配参数不能为空。");
         if (Workbench is not null)
@@ -137,6 +145,8 @@ public sealed class Zone
     /// <summary>只读复核卸载（策略 B）：允许保留未锁定 Jar 与未预留存量液。</summary>
     internal SlotCheck CheckDetach()
     {
+        if (!IsWorkbenchSlot)
+            return SlotCheck.Reject(SlotRejectionCode.SlotNotSlot, $"区 {Name} 不是工作台槽位。");
         var workbench = Workbench;
         if (workbench is null)
             return SlotCheck.Reject(SlotRejectionCode.SlotEmpty, $"区 {Name} 没有工作台。");
@@ -314,6 +324,8 @@ public sealed class Zone
     internal ZoneCheck CheckAddJar(Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
+        if (IsWorkbenchSlot && Workbench is null)
+            return ZoneCheck.Reject($"空槽位 {Name} 不能接收 jar。");
         return CanAcceptJar(jar)
             ? ZoneCheck.Accept()
             : ZoneCheck.Reject($"目标区 {Name} 不接受该 jar（容量或重复）。");
@@ -337,23 +349,38 @@ public sealed class Zone
 
     private void AddJarCore(Jar jar)
     {
+        if (IsWorkbenchSlot && Workbench is null)
+            throw new InvalidOperationException($"空槽位 {Name} 不能接收 jar。");
         if (Workbench is not null) Workbench.AddJar(jar);
         else _jars.Add(jar);
     }
 
     private bool RemoveJarCore(Jar jar) =>
-        Workbench is not null ? Workbench.RemoveJar(jar) : _jars.Remove(jar);
+        IsWorkbenchSlot && Workbench is null
+            ? false
+            : Workbench is not null ? Workbench.RemoveJar(jar) : _jars.Remove(jar);
 
     /// <summary>目标区是否还能接受这一只 jar（容量；不判断占用）。</summary>
     public bool CanAcceptJar(Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
+        if (IsWorkbenchSlot && Workbench is null)
+        {
+            // 空槽位关闭：不能进入、离开或经过。
+            return false;
+        }
+
         return !Jars.Contains(jar) && Jars.Count < JarCapacity;
     }
 
     /// <summary>目标区是否还能接受一份该液性的散装液。</summary>
     public bool CanAcceptLiquid(LiquidMark type)
     {
+        if (IsWorkbenchSlot && Workbench is null)
+        {
+            return false;
+        }
+
         if (type == LiquidMark.Empty || !AcceptedLiquids.Contains(type))
         {
             return false;
@@ -378,6 +405,10 @@ public sealed class Zone
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(jar);
+        if (IsWorkbenchSlot && Workbench is null)
+            return ZoneCheck.Reject($"源区 {Name} 是空槽位，不能移出 jar。");
+        if (target.IsWorkbenchSlot && target.Workbench is null)
+            return ZoneCheck.Reject($"目标区 {target.Name} 是空槽位，不能接收 jar。");
         if (!Jars.Contains(jar))
             return ZoneCheck.Reject("源区不含该 jar。");
         if (jar.ExecutionId is not null && jar.ExecutionId != executionId)
@@ -419,6 +450,10 @@ public sealed class Zone
     internal ZoneCheck CheckTransferLiquidTo(Zone target, LiquidMark type)
     {
         ArgumentNullException.ThrowIfNull(target);
+        if (IsWorkbenchSlot && Workbench is null)
+            return ZoneCheck.Reject($"源区 {Name} 是空槽位，不能移出散装液。");
+        if (target.IsWorkbenchSlot && target.Workbench is null)
+            return ZoneCheck.Reject($"目标区 {target.Name} 是空槽位，不能接收散装液。");
         if (ReferenceEquals(this, target) ||
             type == LiquidMark.Empty ||
             StoredLiquidCount == 0 ||
@@ -472,6 +507,10 @@ public sealed class Zone
     {
         ArgumentNullException.ThrowIfNull(target);
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
+        if (IsWorkbenchSlot && Workbench is null)
+            return ReservedLiquidCheck.Reject($"源区 {Name} 是空槽位，不能移出散装液。");
+        if (target.IsWorkbenchSlot && target.Workbench is null)
+            return ReservedLiquidCheck.Reject($"目标区 {target.Name} 是空槽位，不能接收散装液。");
         if (ReferenceEquals(this, target) ||
             type == LiquidMark.Empty ||
             StoredLiquidCount == 0 ||
@@ -537,6 +576,9 @@ public sealed class Zone
 
     private bool TryAddLiquidCore(LiquidMark type, int count)
     {
+        if (IsWorkbenchSlot && Workbench is null)
+            return false;
+
         if (Workbench is not null)
             return Workbench.TryAddLiquid(type, count, notify: false);
 
@@ -551,6 +593,9 @@ public sealed class Zone
 
     private int RemoveLiquidCore(int count)
     {
+        if (IsWorkbenchSlot && Workbench is null)
+            return 0;
+
         if (Workbench is not null)
             return Workbench.RemoveLiquid(count, notify: false);
 

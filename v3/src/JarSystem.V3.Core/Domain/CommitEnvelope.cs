@@ -79,6 +79,18 @@ internal sealed record OrderFulfilledFact(int ExecutionId) : ICommitFact
     public string Kind => "OrderFulfilled";
 }
 
+/// <summary>工作台已装配进槽位（AttachWorkbench 提交产生）。</summary>
+internal sealed record WorkbenchAttachedFact(string SlotName, int Generation, int JarCapacity, int LiquidCapacity) : ICommitFact
+{
+    public string Kind => "WorkbenchAttached";
+}
+
+/// <summary>工作台已从槽位卸载（DetachWorkbench 提交产生）。</summary>
+internal sealed record WorkbenchDetachedFact(string SlotName, int Generation) : ICommitFact
+{
+    public string Kind => "WorkbenchDetached";
+}
+
 /// <summary>
 /// 一次放闸提交的结果事实：Accepted Prefix、Partial 与停止原因。
 /// Partial 只由目标 Jar 容量触发；液体条件失败在预检阶段拒绝，不进入本事实。

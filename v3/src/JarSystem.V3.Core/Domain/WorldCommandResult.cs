@@ -22,20 +22,24 @@ public enum WorldCommandRejection
 public readonly record struct WorldCommandResult(
     bool Accepted,
     WorldCommandRejection Rejection,
-    string? Message)
+    string? Message,
+    SlotRejectionCode? SlotCode = null)
 {
     public bool Rejected => !Accepted;
 
     public static WorldCommandResult Success() => new(true, WorldCommandRejection.None, null);
 
-    public static WorldCommandResult Reject(WorldCommandRejection rejection, string message)
+    public static WorldCommandResult Reject(
+        WorldCommandRejection rejection,
+        string message,
+        SlotRejectionCode? slotCode = null)
     {
         if (rejection == WorldCommandRejection.None)
         {
             throw new ArgumentOutOfRangeException(nameof(rejection), "拒绝原因不能是 None。");
         }
 
-        return new WorldCommandResult(false, rejection, message);
+        return new WorldCommandResult(false, rejection, message, slotCode);
     }
 
     public static implicit operator bool(WorldCommandResult result) => result.Accepted;

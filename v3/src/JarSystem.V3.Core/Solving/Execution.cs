@@ -123,6 +123,16 @@ public sealed class Execution
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(order);
 
+        if (world.Main.Workbench is null)
+        {
+            throw new InvalidOperationException("订单不可行：主工作台槽位为空，A/B 路线都不可行。");
+        }
+
+        if (order.Type == OrderType.B && world.Secondary.Workbench is null)
+        {
+            throw new InvalidOperationException("订单不可行：从工作台槽位为空，B 路线不可行。");
+        }
+
         var model = ModelWorld.From(world, order);
         var plan = ModelPlanner.Solve(model)
             ?? throw new InvalidOperationException("订单不可行：模型找不到计划。");
@@ -418,6 +428,11 @@ public sealed class Execution
             throw new InvalidOperationException(result.Message ?? "终止执行失败。");
         }
 
+        if (_executionId is { } abortedId)
+        {
+            _world.UnregisterExecutionDependency(abortedId);
+        }
+
         Emit(new ExecutionEvent(ExecutionEventKind.Aborted, reason, 0, 0, Cost: 0));
         return _state;
     }
@@ -594,6 +609,10 @@ public sealed class Execution
         }
 
         _plannedReservations.Clear();
+        _world.RegisterExecutionDependency(
+            _executionId!.Value,
+            _world.RouteFor(_order.Type).Where(zone =>
+                ReferenceEquals(zone, _world.Main) || ReferenceEquals(zone, _world.Secondary)));
         var lockedTypes = string.Join("、", _locked.Select(jar => jar.Type.ToString()));
         _state = ExecutionState.Locked;
         Emit(new ExecutionEvent(
@@ -1267,6 +1286,7 @@ public sealed class Execution
             return _state;
         }
 
+        _world.UnregisterExecutionDependency(executionId);
         Emit(new ExecutionEvent(
             ExecutionEventKind.Delivered,
             $"交付 {_delivered} 只 jar；其余锁定 jar 留在原区并释放。",
@@ -1304,6 +1324,11 @@ public sealed class Execution
 
     private bool FailAfterFault(string reason)
     {
+        if (_executionId is { } faultedId)
+        {
+            _world.UnregisterExecutionDependency(faultedId);
+        }
+
         Emit(new ExecutionEvent(ExecutionEventKind.Failed, reason, 0, 0, Cost: 0));
         _state = ExecutionState.Aborted;
         return false;

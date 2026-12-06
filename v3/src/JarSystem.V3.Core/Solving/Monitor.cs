@@ -175,10 +175,10 @@ public sealed class Monitor
     {
         var plan = PlanFor(order);
         var feasible = plan is not null;
-        var last = order.Type == OrderType.A
-            ? _world.Main.Workbench!
-            : _world.Secondary.Workbench!;
-        var canFit = order.TotalJars <= last.JarCapacity;
+        var lastWorkbench = order.Type == OrderType.A
+            ? _world.Main.Workbench
+            : _world.Secondary.Workbench;
+        var canFit = lastWorkbench is not null && order.TotalJars <= lastWorkbench.JarCapacity;
         var stage = outcome == OrderOutcome.Fulfilled
             ? "已交付"
             : outcome == OrderOutcome.Aborted
@@ -196,7 +196,7 @@ public sealed class Monitor
                 .ToList();
         var missing = feasible
             ? new List<string>()
-            : new List<string> { "模型找不到计划。" };
+            : new List<string> { MissingReason(order) };
         return new OrderReadout(
             order,
             outcome,
@@ -205,5 +205,20 @@ public sealed class Monitor
             Array.AsReadOnly(missing.ToArray()),
             Array.AsReadOnly(sources.ToArray()),
             canFit);
+    }
+
+    private string MissingReason(OrderDemand order)
+    {
+        if (_world.Main.Workbench is null)
+        {
+            return "主工作台槽位为空，A/B 路线都不可行。";
+        }
+
+        if (order.Type == OrderType.B && _world.Secondary.Workbench is null)
+        {
+            return "从工作台槽位为空，B 路线不可行。";
+        }
+
+        return "模型找不到计划。";
     }
 }

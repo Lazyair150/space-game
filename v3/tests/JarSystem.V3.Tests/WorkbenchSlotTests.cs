@@ -6,7 +6,8 @@ namespace JarSystem.V3.Tests;
 /// <summary>WB-01：槽位状态、绑定/解绑、无半连接与零副作用拒绝。</summary>
 public sealed class WorkbenchSlotTests
 {
-    private static Zone EmptySlot() => new("主工作台区", jarCapacity: 7, liquidCapacity: 7);
+    private static Zone EmptySlot() =>
+        new("主工作台区", jarCapacity: 7, liquidCapacity: 7, isWorkbenchSlot: true);
 
     [Fact]
     public void AttachToEmptySlotBindsWorkbenchAndWiresChanged()

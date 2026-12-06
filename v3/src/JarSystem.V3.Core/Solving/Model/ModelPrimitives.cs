@@ -50,9 +50,9 @@ public sealed class ModelWorkbench
 
     public IReadOnlySet<LiquidMark> AcceptedLiquids => _acceptedView;
 
-    public static ModelWorkbench From(Workbench workbench)
+    public static ModelWorkbench? From(Workbench? workbench)
     {
-        ArgumentNullException.ThrowIfNull(workbench);
+        if (workbench is null) return null;
         return new ModelWorkbench(
             workbench.JarCapacity,
             workbench.LiquidCapacity,
