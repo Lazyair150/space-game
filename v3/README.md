@@ -100,7 +100,7 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 - 最终交付工作流以 `docs/32` 至 `docs/38` 为入口；任务状态以 `docs/33`、验收证据以 `docs/35`、实际变更以 `docs/36` 为准。
 - 首轮规则收敛已修复跨区域资源转移提交边界、普通拒绝消耗 CommitId、运行期订单阴阳混装三项问题。
 - 已新增 Contracts / Runtime 项目与 `V3WorldSession`，提供 Session 生命周期、稳定句柄、资源命令、订单启动、显式 Scheduler 推进、快照和状态变化通知。
-- 已新增只直接引用 Runtime 的独立宿主示例及 HostIdentityRegistry；最新 CI run 47641036933（验证提交 1b99ad0ed488f31767e2bd34ac203e718c1add90）Release Build 为 0 warnings / 0 errors，368/368 tests，HostSample 实际运行成功（Delivered=1/1）并输出宿主业务键映射。Windows 本地运行记录 350/350 是较早的一次独立记录，详见 docs/36。
+- 已新增只直接引用 Runtime 的独立宿主示例及 HostIdentityRegistry；最新 CI run 47641403797（验证提交 14f531768036408a5dd72eb526b67947110044c3）Release Build 为 0 warnings / 0 errors，368/368 tests，HostSample 实际运行成功（Delivered=1/1）并输出宿主业务键映射。Windows 本地运行记录 350/350 是较早的一次独立记录，详见 docs/36。
 - 仍未完成：GODOT-001 Godot 宿主适配器（P1）、Web 公开 API 迁移（P2）、宿主侧命令日志重放示例和正式 1.0.0 发布审查。ReplayDeterminismTests 已验证固定命令脚本重建后的规则状态等价，但不等于已提供生产存档系统。持久化边界、tick 时间、API 版本治理与固定四位置模型由 docs/39–44 决策；当前 API 版本为 1.0.0-preview.2。Web 仍直接引用 Core。
 
 
