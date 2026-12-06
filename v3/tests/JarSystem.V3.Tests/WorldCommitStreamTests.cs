@@ -20,8 +20,8 @@ public sealed class WorldCommitStreamTests
         Assert.True(records[0].CommitId < records[1].CommitId);
         Assert.Equal("JarAdd", records[0].Transition);
         Assert.Equal(world.Version, records[1].WorldVersion);
-        Assert.Equal(1, records[0].Snapshot!.Zones[0].Jars.Count);
-        Assert.Equal(2, records[1].Snapshot!.Zones[0].Jars.Count);
+        Assert.Collection(records[0].Snapshot!.Zones[0].Jars, _ => { });
+        Assert.Collection(records[1].Snapshot!.Zones[0].Jars, _ => { }, _ => { });
         Assert.Equal(0, Assert.Single(records[0].ChangedZones).ZoneIndex);
         Assert.Throws<NotSupportedException>(() =>
             ((IList<JarResourceSnapshot>)records[1].Snapshot!.Zones[0].Jars).Clear());

@@ -66,8 +66,8 @@ public sealed class WebProjectionTests
 
         Assert.Equal(2, commitFrames.Length);
         Assert.True(commitFrames[0].CommitId < commitFrames[1].CommitId);
-        Assert.Equal(1, commitFrames[0].World.Zones[0].Jars.Count);
-        Assert.Equal(2, commitFrames[1].World.Zones[0].Jars.Count);
+        Assert.Collection(commitFrames[0].World.Zones[0].Jars, _ => { });
+        Assert.Collection(commitFrames[1].World.Zones[0].Jars, _ => { }, _ => { });
         Assert.All(commitFrames, frame => Assert.False(frame.SnapshotCaptureFailed));
     }
 
