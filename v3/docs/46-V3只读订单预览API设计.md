@@ -1,6 +1,6 @@
 # 46 — V3 只读订单预览 API 设计
 
-> 状态：实现已提交（自动化验收待触发）
+> 状态：实现已提交并通过自动化验收（API-009；V3 Core CI 384/384，FPS Integration Smoke PASS，2026-12-07）
 > 适用范围：V3 Contracts / Runtime / Core，以及 Godot 等游戏宿主
 > 目标：在不创建 Execution、不锁定 Jar、不预留液体、不改变 World 的前提下，回答某个订单需求在当前世界中是否可启动，并给出可解释的计划摘要。
 
@@ -134,3 +134,8 @@ DTO 不得包含 `ModelPlan`、`ModelAction`、`Jar`、`Zone`、`Workbench` 等 
 Godot 技能系统负责 SkillId、技能描述、冷却、伤害/控制效果、目标选择和 UI。技能定义携带有序需求行并映射为 `V3OrderRequest`。玩家选择技能或瞄准时，宿主调用 PreviewOrder 展示当前资源条件和路线；确认释放时调用 StartOrder。只有 Execution 达到 Delivered 后，游戏层才应用技能效果并开始冷却。
 
 该 API 只回答“当前 V3 世界能否按这份需求启动执行，以及执行计划摘要是什么”，不负责技能释放规则或战斗效果。
+
+
+## 10. 当前验收记录（2026-12-07）
+
+API-009 已纳入 `V3WorldSession.PreviewOrder`，与 `StartOrder` 共用 Core Prepare 路径。V3 Core CI run 47689311881：Release 构建 0 warning / 0 error、384/384 tests、HostSample Delivered；FPS World V3 Integration run 47689312000：Release build、V3 integration SmokeTest、JavaScript syntax 与 HTTP Host Smoke 全部通过。公开契约版本为 `1.0.0-preview.3`。正式 1.0.0 发布仍受 GODOT-001 等发布门槛约束，API-009 通过不等于整个 V3 正式发布。
