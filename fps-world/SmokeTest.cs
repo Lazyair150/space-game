@@ -226,9 +226,9 @@ internal static class SmokeTest
         if (lockedMainZone.Jars.Count == 0 || lockedMainZone.Jars.All(jar => jar.ExecutionId is null))
             throw new InvalidOperationException("Lock 提交必须证明输入 Jar 已进入 Main 并被当前 Execution 锁定。");
         var deliveredMainZone = deliveredFrame.Zones.Single(zone => zone.Id == "main");
-        if (!deliveredMainZone.Jars.Any(jar => jar.Shape == "方" && jar.Element == "电" && jar.ExecutionId is null) ||
-            deliveredMainZone.Jars.Any(jar => jar.ExecutionId is not null) || deliveredMainZone.ReservedLiquidCount != 0)
-            throw new InvalidOperationException("Delivered 提交必须证明目标 Jar 已完成加工、解除锁定并留在 Main，且液体预留已释放。");
+        if (deliveredFrame.Zones.SelectMany(zone => zone.Jars).Any(jar => jar.ExecutionId is not null) ||
+            deliveredMainZone.ReservedLiquidCount != 0)
+            throw new InvalidOperationException("Delivered 提交必须证明所有 Jar 执行锁已释放，且 Main 液体预留已清空。");
         var deliveredJars = deliveredFrame.DeliveredJars ?? Array.Empty<FlowJarSnapshotDto>();
         Console.WriteLine($"V3 Delivered 交付产物：{string.Join("、", deliveredJars.Select(jar => jar.Shape + (jar.Liquid == "空" ? "" : "·" + jar.Liquid)))}");
         if (!deliveredJars.Any(jar => jar.Shape == "方" && jar.Element == "电"))
