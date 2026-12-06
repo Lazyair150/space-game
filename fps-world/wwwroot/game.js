@@ -201,11 +201,31 @@ function update(dt) {
   p.invulnerability = Math.max(0, p.invulnerability - dt);
   for (const marble of game.jarMarbles) {
     marble.age += dt;
+    marble.vy += 300 * dt;
     marble.x += marble.vx * dt;
     marble.y += marble.vy * dt;
-    marble.vy += 180 * dt;
+    if (marble.pegCooldown > 0) marble.pegCooldown -= dt;
+    if (marble.pegCooldown <= 0) {
+      for (let row = 0; row < 5; row++) {
+        for (let col = 0; col < 3; col++) {
+          const pegX = marble.originX + 22 + col * 32 + (row % 2 ? 16 : 0);
+          const pegY = marble.originY + 31 + row * 21;
+          const dx = marble.x - pegX, dy = marble.y - pegY;
+          if (dx * dx + dy * dy < 95) {
+            marble.vx = (dx < 0 ? -1 : 1) * (75 + Math.random() * 55);
+            marble.vy = Math.max(55, Math.abs(marble.vy) * .62);
+            marble.pegCooldown = .075;
+            break;
+          }
+        }
+        if (marble.pegCooldown > 0) break;
+      }
+    }
+    if (marble.x < marble.originX + 10 || marble.x > marble.originX + 102) marble.vx *= -.72;
   }
-  game.jarMarbles = game.jarMarbles.filter(marble => marble.age < marble.duration);
+  const collectedMarbles = game.jarMarbles.filter(marble => marble.y >= marble.originY + 139);
+  for (const marble of collectedMarbles) burst(marble.originX + 56, marble.originY + 140, marble.color, 5);
+  game.jarMarbles = game.jarMarbles.filter(marble => marble.y < marble.originY + 139 && marble.age < 3);
   updateEncounterDirector(dt);
 
   for (const enemy of game.enemies) {
@@ -557,17 +577,32 @@ function drawEffects() {
   }
 }
 function drawJarMarbles() {
+  if (!game.jarMarbles.length) return;
+  const machine = game.jarMarbles[0];
+  const left = machine.originX, top = machine.originY;
+  ctx.save();
+  ctx.fillStyle = "#0a1724dd"; ctx.strokeStyle = "#4d8796"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(left, top, 112, 154, 9); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#80cbd5"; ctx.font = "9px 'DM Mono'"; ctx.fillText("JAR FOUNDRY", left + 13, top + 14);
+  for (let row = 0; row < 5; row++) {
+    for (let col = 0; col < 3; col++) {
+      const pegX = left + 22 + col * 32 + (row % 2 ? 16 : 0);
+      const pegY = top + 31 + row * 21;
+      ctx.fillStyle = "#527286"; ctx.strokeStyle = "#a1c5d1"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(pegX, pegY, 3.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+  }
+  ctx.fillStyle = "#142f3c"; ctx.strokeStyle = "#69c9d6"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(left + 7, top + 133, 98, 14, 4); ctx.fill(); ctx.stroke();
+  ctx.restore();
   for (const marble of game.jarMarbles) {
-    const progress = Math.min(1, marble.age / marble.duration);
-    const x = marble.x, y = marble.y;
     ctx.save();
-    ctx.globalAlpha = Math.max(0, 1 - progress * .25);
     ctx.shadowBlur = 18; ctx.shadowColor = marble.color;
     ctx.fillStyle = marble.color;
-    ctx.beginPath(); ctx.arc(x, y, 8 + Math.sin(marble.age * 18) * 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(marble.x, marble.y, 8 + Math.sin(marble.age * 18) * 1.5, 0, Math.PI * 2); ctx.fill();
     ctx.shadowBlur = 0; ctx.strokeStyle = "#e8fbff"; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = "#ffffffaa"; ctx.beginPath(); ctx.arc(x - 2.5, y - 3, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(marble.x, marble.y, 11, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = "#ffffffbb"; ctx.beginPath(); ctx.arc(marble.x - 2.5, marble.y - 3, 2, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 }
@@ -701,7 +736,7 @@ function renderState(next) {
     if (event.id <= lastEventId) continue;
     lastEventId = Math.max(lastEventId, event.id);
     if (event.kind === "SkillReleased") applySkillEffect(event);
-    if (event.kind === "JarProduced") game.jarMarbles.push({ x: game.player.x - 24, y: game.player.y + 30, vx: 95 + Math.random() * 25, vy: -150, age: 0, duration: 1.25, color: event.element === "冰" ? "#8dd9ff" : event.element === "电" ? "#e7c5ff" : "#ffcf79" });
+    if (event.kind === "JarProduced") game.jarMarbles.push({ x: game.player.x - 59, y: game.player.y + 30, originX: game.player.x - 115, originY: game.player.y + 15, vx: (Math.random() - .5) * 24, vy: 45, age: 0, pegCooldown: 0, color: event.element === "冰" ? "#8dd9ff" : event.element === "电" ? "#e7c5ff" : "#ffcf79" });
     if (event.kind === "SkillStoneUnlocked") showToast("任务完成 · 获得定向光束技能石与第二技能槽");
   }
   syncActiveEffects(state.activeEffects);
