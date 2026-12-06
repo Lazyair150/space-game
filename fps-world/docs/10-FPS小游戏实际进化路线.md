@@ -114,3 +114,16 @@
 - 任务结算仍由 Host `GameSession` 管理：12 次战斗击杀 + 至少一次真实 Pulse `Delivered`，才解锁 Beam 技能石与第二技能槽。浏览器遭遇导演只负责敌人编排，不伪造 V3 交付事实。
 
 设计原则：波次变化应增加玩家需要处理的威胁维度，而不是简单堆叠敌人生命和伤害；波间整备让玩家有时间观察角色内部 V3 资源、转移 Jar / 液体并决定是否启动技能。CI 验证 Host 的三阶段进度与奖励门槛；敌人入场节奏、闪避压力和实际手感仍需浏览器人工验收。
+
+
+### 设计参考与取舍
+
+- Valve / Michael Booth，《The AI Systems of Left 4 Dead》：把遭遇导演的目标定义为戏剧性节奏；避免持续高压，也避免长时间无事。当前采用固定波次和整备窗口，先把节奏做得可读、可测试，再考虑自适应压力。
+- Kim Swift 关于《Left 4 Dead 2》的访谈：提到小型高潮、关卡节奏，以及安静时刻积累紧张后再释放压力。当前三波之间的整备阶段就是这一原则的简化版本。
+- 《DOOM Eternal》遭遇设计访谈：战斗场地与遭遇之间的移动空间都应有趣。当前版本暂时不增加新地图设施，但后续关卡不能只由连续战斗房间组成。
+- 开源实现参考：[Stellar Drift（Godot 4.6）](https://github.com/carlomigueldy/stellar-drift) 的波次递进与敌人类型解锁；[BrotatoLike（Godot 4）](https://github.com/SarutobiSasuke8/BrotatoLike) 的波次结束后提供购买/成长窗口。这里只借鉴循环结构，不复制代码、数值或美术资源。
+
+参考资料：
+- [Valve：The AI Systems of Left 4 Dead（GDC 演讲 PDF）](https://cdn.cloudflare.steamstatic.com/apps/valve/2009/ai_systems_of_l4d_mike_booth.pdf)
+- [GameDeveloper：Q&A with Kim Swift on Left 4 Dead 2](https://www.gamedeveloper.com/game-platforms/q-a-valve-s-swift-on-left-4-dead-2-s-production-ai-boost)
+- [GameDeveloper：Evolving the combat design of DOOM Eternal](https://www.gamedeveloper.com/design/q-a-evolving-the-combat-design-of-id-software-s-doom-eternal-i-)
