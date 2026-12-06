@@ -44,3 +44,8 @@ jobs:
       - name: Check generated bundle syntax
         working-directory: space
         run: node --check src/bundle.js
+
+      - name: Show bundle drift on failure
+        if: failure()
+        working-directory: space
+        run: git diff -- src/bundle.js | sed -n '1,180p'
