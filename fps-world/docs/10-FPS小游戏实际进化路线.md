@@ -83,5 +83,5 @@
 - 新增 WorkbenchCatalog，当前提供 6 种配置。每种配置都创建同一个 Core Workbench 类型；配置差异仅为主形状/附加形状、接受液性、存量液性与容量。
 - GameSession 现在持有所有功法实例；其中基础主功法和延展功法初始装配，其余实例留在角色功法库，UI 可查看并装配到空槽。实例身份是 WorkbenchId，配置身份是 CatalogId，两者不能混淆。
 - 目前所有配置在新会话开始时都已拥有；学习/解锁/修炼成本尚未接入成长任务。
-- 技能库仍只有两项实际可运行技能。V3 OrderLibrary 已提供低/中/高级 × 中性/阳性/阴性的九种模板；FPS 尚未将其全部映射为可玩技能，不得把尚未实现的技能显示为可运行。
-- 验证结果：PR #4 最新 V3 Core CI run 47679279920 的 384/384 测试通过；FPS World V3 Integration run 47679279912 的 Build 与 Smoke Test 通过。SmokeTest 已覆盖功法配置替换后 Yin/Yang 液体接受差异与 Monitor 可行性变化。\n- 下一步：将九种 V3 OrderLibrary 模板映射为游戏技能蓝图，设计并逐项实现战斗效果 archetype；随后加入技能石获得、技能槽装备/替换和成长解锁。
+- 技能库当前只有两项实际可运行技能（Pulse / Beam）；九种 V3 OrderLibrary 模板已映射到 SkillBlueprintCatalog 的九项游戏技能蓝图，但效果 archetype 尚未实现，不能显示为可运行技能。
+- 验证结果：PR #4 最新 V3 Core CI run 47679279920 的 384/384 测试通过；FPS World V3 Integration run 47679279912 的 Build 与 Smoke Test 通过。SmokeTest 已覆盖功法配置替换后 Yin/Yang 液体接受差异与 Monitor 可行性变化。\n- 下一步：逐项实现九项蓝图的效果 archetype、目标参数、冷却和战斗验收；再接入技能石获得、技能槽装备/替换与成长解锁。
