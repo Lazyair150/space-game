@@ -126,6 +126,7 @@ V3 不依赖宿主的角色、装备、技能、场景、节点、帧循环或 U
 - Workbench/Jar/Order/Execution 使用公开 GUID 句柄；Zone 使用当前固定拓扑语义枚举。
 - Runtime 维护 Core 对象与公开句柄的映射；Jar 暂不修改 Core 领域身份。
 - V1 公开 AbortExecution(handle, reason)，复用 Core Execution.Abort；终态执行拒绝重复终止，Session 负责将失败映射为结构化错误。
+- V1 公开 SessionRevision：区分 Core World 变化计数器与 Runtime 注册表等 API 可见状态变化；快照和 StateChanged 使用同一单调修订号。
 - V1 不承诺存档恢复、并发写入、网络协议或跨语言绑定。
 - V1 的状态变化通知由 Runtime 包装公开 API 命令和 Scheduler 推进产生；不能直接把 Core 当前只覆盖 RunTransition 的内部观察器宣称为完整事件流。
 
