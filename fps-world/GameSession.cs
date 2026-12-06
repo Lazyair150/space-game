@@ -136,6 +136,18 @@ public sealed class GameSession
         if (request.SkillSlotAssignments.Contains("beam", StringComparer.Ordinal) &&
             !secondaryPreset.AcceptedLiquids.Contains(character.LiquidSlotType))
             throw new ArgumentException($"角色液体槽激活{character.LiquidSlotType}，Beam 所需的 Secondary 功法不接受该液性。");
+        var characterJarShape = ElementJarMapping.ShapeFor(character.Element).Value;
+        if (!mainPreset.MainShapes.Contains(characterJarShape, StringComparer.Ordinal) &&
+            !mainPreset.ExtraShapes.Contains(characterJarShape, StringComparer.Ordinal))
+            throw new ArgumentException($"角色生成的{characterJarShape}形 Jar 不在 Main 功法可处理形状中。");
+        foreach (var skillId in request.SkillSlotAssignments.Where(id => !string.IsNullOrWhiteSpace(id)))
+        {
+            var skillDefinition = SkillCatalog.StartingSkills.Single(item => item.Id == skillId);
+            var targetPreset = skillId == "beam" ? secondaryPreset : mainPreset;
+            var targetShapes = targetPreset.MainShapes.Concat(targetPreset.ExtraShapes).ToHashSet(StringComparer.Ordinal);
+            if (skillDefinition.DemandLines.Any(line => !targetShapes.Contains(line.Shape.Value)))
+                throw new ArgumentException($"{targetPreset.Name} 不包含技能「{skillDefinition.Name}」所需的 Jar 形状。");
+        }
 
         lock (_sync)
         {
