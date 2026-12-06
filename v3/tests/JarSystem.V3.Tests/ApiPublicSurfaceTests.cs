@@ -107,7 +107,7 @@ public sealed class ApiPublicSurfaceTests
         foreach (var (typeName, expected) in expectedProperties)
         {
             var type = contracts.GetType($"JarSystem.V3.Contracts.{typeName}", throwOnError: true)!;
-            Assert.Equal(expected, PublicPropertySignatures(type));
+            Assert.Equal(expected.OrderBy(signature => signature, StringComparer.Ordinal), PublicPropertySignatures(type));
         }
 
         Assert.Equal(
