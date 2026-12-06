@@ -62,6 +62,25 @@ internal static class SmokeTest
             throw new InvalidOperationException("脉冲技能交付后，Jar 与阳液资源应已被 V3 消耗。");
         }
 
+        var pulseFlowKinds = afterPulse.FlowFrames.Select(frame => frame.Kind).ToHashSet(StringComparer.Ordinal);
+        foreach (var expected in new[]
+        {
+            "ResourceGenerated", "ResourceTransferred", "OrderStarted",
+            "V3:Locked", "V3:OperationApplied", "V3:Delivered", "SkillReleased"
+        })
+        {
+            if (!pulseFlowKinds.Contains(expected))
+                throw new InvalidOperationException($"资源流动回放缺少关键阶段：{expected}。");
+        }
+
+        var lockedFrame = afterPulse.FlowFrames.Last(frame => frame.Kind == "V3:Locked");
+        if (lockedFrame.MainOccupiedJarCount == 0 || lockedFrame.MainReservedLiquid == 0)
+            throw new InvalidOperationException("锁定事件快照没有显示 Jar 占用和液体预留。");
+
+        var deliveredFrame = afterPulse.FlowFrames.Last(frame => frame.Kind == "V3:Delivered");
+        if (deliveredFrame.MainStoredLiquid != 0 || deliveredFrame.MainQueueCount != 0)
+            throw new InvalidOperationException("交付事件快照没有反映工作台液体消耗和队列完成。");
+
         for (var i = 0; i < 25 && session.State().ResourceJars.Count == 0; i++)
         {
             session.Tick();
