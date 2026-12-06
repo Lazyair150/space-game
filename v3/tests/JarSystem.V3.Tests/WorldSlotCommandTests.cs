@@ -171,6 +171,58 @@ public sealed class WorldSlotCommandTests
     }
 
     [Fact]
+    public void DetachWithQueuedOperationIsRejectedByWorldCommandWithoutSideEffects()
+    {
+        var world = SealedWorld();
+        var workbench = world.Main.Workbench!;
+        var jar = TestData.Jar("圆");
+        workbench.AddJar(jar);
+        jar.ExecutionId = 7;
+        workbench.OperationQueue.Enqueue(7, WorkbenchOperation.Fill(), jar);
+        var version = world.Version;
+        var generation = world.Main.Generation;
+        var lastCommit = world.LastCommit;
+
+        var result = world.TryDetachWorkbench(world.Main);
+
+        Assert.False(result.Accepted);
+        Assert.Equal(SlotRejectionCode.QueueNotEmpty, result.SlotCode);
+        Assert.Equal(version, world.Version);
+        Assert.Equal(generation, world.Main.Generation);
+        Assert.Same(lastCommit, world.LastCommit);
+        Assert.Same(workbench, world.Main.Workbench);
+        Assert.Single(workbench.OperationQueue.Entries);
+    }
+
+    [Fact]
+    public void DetachWithPendingQueueResultIsRejectedByWorldCommandWithoutSideEffects()
+    {
+        var world = SealedWorld();
+        var workbench = world.Main.Workbench!;
+        var jar = TestData.Jar("圆");
+        jar.ExecutionId = 7;
+        workbench.AddJar(jar);
+        Assert.True(world.Main.TryReserveLiquid(LiquidMark.Yang, 1, executionId: 7));
+        workbench.OperationQueue.Enqueue(7, WorkbenchOperation.Fill(), jar);
+        var applied = workbench.OperationQueue.TryExecuteHead();
+        Assert.True(applied.Executed);
+        Assert.Equal(1, workbench.OperationQueue.PendingResultCount);
+        var version = world.Version;
+        var generation = world.Main.Generation;
+        var lastCommit = world.LastCommit;
+
+        var result = world.TryDetachWorkbench(world.Main);
+
+        Assert.False(result.Accepted);
+        Assert.Equal(SlotRejectionCode.PendingResults, result.SlotCode);
+        Assert.Equal(version, world.Version);
+        Assert.Equal(generation, world.Main.Generation);
+        Assert.Same(lastCommit, world.LastCommit);
+        Assert.Same(workbench, world.Main.Workbench);
+        Assert.Equal(1, workbench.OperationQueue.PendingResultCount);
+    }
+
+    [Fact]
     public void DetachWithLockedJarIsRejectedWithoutSideEffects()
     {
         var world = SealedWorld();

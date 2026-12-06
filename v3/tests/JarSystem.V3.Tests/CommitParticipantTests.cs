@@ -133,6 +133,42 @@ public sealed class CommitParticipantTests
     }
 
     [Fact]
+    public void ParticipantRejectionBeforeMutationDoesNotConsumeCommitId()
+    {
+        var world = CreateWorld();
+        var participant = new RecordingParticipant("ExecutionBound")
+        {
+            ValidationResult = WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "参与者拒绝。"),
+        };
+        world.RegisterCommitParticipant(participant);
+
+        var rejected = world.RunTransition(
+            TransitionKind.ExecutionDeliver,
+            null,
+            scope =>
+            {
+                scope.AddFact(new ExecutionBoundFact(1, 1));
+                return WorldCommandResult.Success();
+            });
+
+        Assert.Equal(WorldCommandRejection.InvalidState, rejected.Rejection);
+        Assert.Null(world.LastCommit);
+
+        participant.ValidationResult = WorldCommandResult.Success();
+        var accepted = world.RunTransition(
+            TransitionKind.ExecutionDeliver,
+            null,
+            scope =>
+            {
+                scope.AddFact(new ExecutionBoundFact(1, 1));
+                return WorldCommandResult.Success();
+            });
+
+        Assert.True(accepted.Accepted);
+        Assert.Equal(1, world.LastCommit!.Identity.CommitId.Value);
+    }
+
+    [Fact]
     public void ParticipantRejectionAfterMutationEntersCommitFault()
     {
         var world = CreateWorld();

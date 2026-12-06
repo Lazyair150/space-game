@@ -111,6 +111,17 @@ public sealed class World
             ? "Main"
             : queue == Secondary.Workbench?.OperationQueue ? "Secondary" : "Unknown";
 
+    private WorkbenchId? QueueWorkbenchId(WorkbenchOperationQueue queue)
+    {
+        foreach (var workbench in _knownWorkbenches.Values)
+        {
+            if (ReferenceEquals(workbench.OperationQueue, queue))
+                return workbench.Id;
+        }
+
+        return null;
+    }
+
     public Zone Resource { get; }
 
     public Zone Main { get; }
@@ -352,9 +363,14 @@ public sealed class World
             return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "运行中的 jar 不能通过外部命令转移。");
         }
 
-        return source.TryTransferJarTo(target, jar, scope: scope)
-            ? WorldCommandResult.Success()
-            : WorldCommandResult.Reject(WorldCommandRejection.Capacity, "源区没有该 jar，或目标区容量不足。");
+        var check = source.CheckTransferJarTo(target, jar);
+        if (!check.Accepted)
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.Capacity, check.Reason ?? "Jar 转移条件不满足。");
+        }
+
+        source.ApplyTransferJarTo(target, jar, scope);
+        return WorldCommandResult.Success();
     }
 
     public WorldCommandResult TryTransferLiquid(Zone source, Zone target, LiquidMark type)
@@ -381,9 +397,14 @@ public sealed class World
             return closedLiquidTarget;
         }
 
-        return source.TryTransferLiquidTo(target, type, scope)
-            ? WorldCommandResult.Success()
-            : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体转移失败。");
+        var check = source.CheckTransferLiquidTo(target, type);
+        if (!check.Accepted)
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, check.Reason ?? "液体转移条件不满足。");
+        }
+
+        source.ApplyTransferLiquidTo(target, type, scope);
+        return WorldCommandResult.Success();
     }
 
     /// <summary>按身份在区域与 Workbench、两个 Workbench 之间转移 jar。</summary>
@@ -682,6 +703,7 @@ public sealed class World
                     .ToArray();
 
                 workbench = new WorkbenchResourceSnapshot(
+                    source.Id,
                     source.JarCapacity,
                     source.LiquidCapacity,
                     Array.AsReadOnly(source.MainShapes.ToArray()),
@@ -734,7 +756,7 @@ public sealed class World
         {
             if (scope.ChangedZones.Contains(zone))
             {
-                changed.Add(new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone)));
+                changed.Add(new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation));
             }
         }
 
@@ -1168,9 +1190,11 @@ public sealed class World
                 return Record(result);
             }
 
+            // 先提供候选身份供只读 Validate 使用；普通拒绝不消耗正式 CommitId。
+            // Validate 若抛异常，或在已修改状态后拒绝，则形成故障提交并消耗该编号。
             var identity = new CommitIdentity(
                 IncarnationId,
-                new CommitId(++_commitCounter),
+                new CommitId(_commitCounter + 1),
                 logicalActionId ?? DefaultLogicalActionId(kind));
 
             var participants = _commitParticipants
@@ -1178,11 +1202,11 @@ public sealed class World
                 .ToList();
             // 参与者上下文携带预发布区/队列版本：CommitInfo 携带发布后版本，两者语义不同。
             var participantChangedZones = scope.ChangedZones
-                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone)))
+                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation))
                 .OrderBy(info => info.ZoneIndex)
                 .ToList();
             var participantChangedQueues = scope.QueueChanges
-                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version))
+                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version, QueueWorkbenchId(queue)))
                 .ToList();
             var participantContext = new CommitContext(
                 identity.IncarnationId,
@@ -1202,6 +1226,7 @@ public sealed class World
                 }
                 catch (Exception exception)
                 {
+                    _commitCounter++;
                     return Record(RecordFault(
                         scope, kind, executionId, identity, exception, CommitPhase.Validate));
                 }
@@ -1214,6 +1239,7 @@ public sealed class World
                 if (scope.ChangedZones.Count > 0 || scope.QueueChanges.Count > 0)
                 {
                     // 参与者只能在尚未产生修改时拒绝；修改之后再拒绝属于契约违反。
+                    _commitCounter++;
                     return Record(RecordFault(
                         scope, kind, executionId, identity,
                         new InvalidOperationException(
@@ -1234,6 +1260,7 @@ public sealed class World
             }
             catch (Exception exception)
             {
+                _commitCounter++;
                 return Record(RecordFault(
                     scope, kind, executionId, identity, exception, CommitPhase.Identity));
             }
@@ -1251,6 +1278,7 @@ public sealed class World
                     }
                     catch (Exception exception)
                     {
+                        _commitCounter++;
                         return Record(RecordFault(
                             scope, kind, executionId, identity, exception, CommitPhase.Apply,
                             appliedParticipants));
@@ -1258,11 +1286,13 @@ public sealed class World
                 }
             }
 
+            // Validate 全部通过后才正式消耗提交编号；此前的普通拒绝不推进序列。
+            _commitCounter++;
             scope.Commit();
             Publish(scope);
 
             var changed = scope.ChangedZones
-                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone)))
+                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation))
                 .OrderBy(info => info.ZoneIndex)
                 .ToList();
 
@@ -1270,7 +1300,7 @@ public sealed class World
             // 而不是调用方传入的 null。
             var effectiveExecutionId = scope.HasAssignedExecutionId ? scope.ExecutionId : executionId;
             var changedQueues = scope.QueueChanges
-                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version))
+                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version, QueueWorkbenchId(queue)))
                 .ToList();
             var envelope = CommitEnvelope.Create(
                 identity, kind, effectiveExecutionId, scope.Facts, changed, changedQueues);

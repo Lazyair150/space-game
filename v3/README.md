@@ -80,3 +80,22 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 - 提交后观察（M23.2）：`World.ObserveCommits(Action<WorldCommitRecord>)` 是公开只读 API，发布 WorldId、CommitId、Transition、ExecutionId、ChangedZones、Facts 与提交后资源快照；回调同步、异常隔离、回调期间拒绝重入写命令。它不持久化、不提供恢复/回滚，也不是 Event Sourcing。
 - Web 语义可视化（M23.2）：每次成功 World Commit 都生成独立帧，World 快照取自该次提交完成后的真实状态；QueueExecute 携带对应 ExecutionId，Delivered 事件保留实际交付 Jar 类型。上一步/下一步/自动播放只移动只读观察游标，不改变 World，不倒退世界时间。边界见 `23`。
 - Web 检视台可直接运行：见上。
+
+
+## V3 最终交付与公开宿主 API
+
+最终交付实现从 `v3/final-delivery` 合入当前事件模型分支；其实现边界与验收状态以新增的 32–45 号文档为依据。
+
+- [32 最终交付总计划](docs/32-V3最终交付总计划.md)
+- [33 未完成工作总清单](docs/33-V3未完成工作总清单.md)
+- [34 宿主接入与 API 设计](docs/34-V3宿主接入与API设计.md)
+- [35 最终验收矩阵](docs/35-V3最终验收矩阵.md)
+- [36 实施日志](docs/36-V3实施日志.md)
+- [37 后续开发交接指南](docs/37-V3后续开发交接指南.md)
+- [38 公开 API 使用手册](docs/38-V3公开API使用手册.md)
+- [39–45 ADR、设计说明与最终交付验收报告]
+- `src/JarSystem.V3.Contracts/`：稳定 ID、命令结果、DTO 与 API 版本。
+- `src/JarSystem.V3.Runtime/`：`V3WorldSession` 会话门面、命令、快照、推进和状态通知。
+- `samples/JarSystem.V3.HostSample/`：只引用 Runtime 的独立宿主示例。
+
+注意：Godot Host Adapter 尚未实现；HostSample 证明的是 .NET Runtime 宿主接入闭环，不等于 Godot 已完成接入。Web 仍直接引用 Core，公开 API 迁移仍属于后续 P2。

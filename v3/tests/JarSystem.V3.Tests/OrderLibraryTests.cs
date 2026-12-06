@@ -134,6 +134,21 @@ public sealed class OrderLibraryTests
     }
 
     [Fact]
+    public void RuntimeOrderDemandRejectsMixedYinAndYang()
+    {
+        var error = Assert.Throws<ArgumentException>(() =>
+            new OrderDemand(
+                OrderType.A,
+                new Dictionary<JarType, int>
+                {
+                    [new JarType(new ShapeId("圆"), LiquidMark.Yang)] = 1,
+                    [new JarType(new ShapeId("方"), LiquidMark.Yin)] = 1,
+                }));
+
+        Assert.Contains("阴阳混装", error.Message);
+    }
+
+    [Fact]
     public void UnknownShapeNameCannotBecomeAShapeId()
     {
         var error = Assert.Throws<ArgumentException>(() => new ShapeId("六边"));

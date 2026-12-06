@@ -470,6 +470,7 @@ public sealed class CommitContractTests
         var queueVersion = Assert.Single(info.ChangedQueues!);
         Assert.Equal("Main", queueVersion.Name);
         Assert.Equal(1, queueVersion.Version);
+        Assert.Equal(world.Main.WorkbenchId, queueVersion.WorkbenchId);
         Assert.Contains(info.Facts!, fact => fact.Kind == "QueueEnqueued");
         Assert.Equal(1, world.Main.Workbench!.OperationQueue.Version);
     }
