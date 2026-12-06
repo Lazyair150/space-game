@@ -576,10 +576,7 @@ function drawEffects() {
     }
   }
 }
-function drawJarMarbles() {
-  if (!game.jarMarbles.length) return;
-  const machine = game.jarMarbles[0];
-  const left = machine.originX, top = machine.originY;
+function drawJarMachine(left, top) {
   ctx.save();
   ctx.fillStyle = "#0a1724dd"; ctx.strokeStyle = "#4d8796"; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.roundRect(left, top, 112, 154, 9); ctx.fill(); ctx.stroke();
@@ -595,6 +592,18 @@ function drawJarMarbles() {
   ctx.fillStyle = "#142f3c"; ctx.strokeStyle = "#69c9d6"; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.roundRect(left + 7, top + 133, 98, 14, 4); ctx.fill(); ctx.stroke();
   ctx.restore();
+}
+
+function drawJarMarbles() {
+  if (!game.jarMarbles.length) return;
+  const drawnMachines = new Set();
+  for (const marble of game.jarMarbles) {
+    const key = marble.originX + ":" + marble.originY;
+    if (!drawnMachines.has(key)) {
+      drawnMachines.add(key);
+      drawJarMachine(marble.originX, marble.originY);
+    }
+  }
   for (const marble of game.jarMarbles) {
     ctx.save();
     ctx.shadowBlur = 18; ctx.shadowColor = marble.color;
