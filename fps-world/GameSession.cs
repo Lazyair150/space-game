@@ -20,7 +20,6 @@ public sealed class GameSession
     private long _flowFrameId;
     private readonly List<string> _log = new();
     private readonly List<ActiveSkillEffectDto> _activeEffects = new();
-    private LiquidMark _nextInnateLiquid = LiquidMark.Yang;
     private long _activeEffectId = 0;
     private World _world = null!;
     private WorldScheduler _scheduler = null!;
@@ -44,7 +43,7 @@ public sealed class GameSession
                 liquidCapacity: 8,
                 mainShapes: new[] { new ShapeId("圆"), new ShapeId("方") },
                 extraShapes: new[] { new ShapeId("三角") },
-                acceptedLiquids: new[] { LiquidMark.Yin, LiquidMark.Yang },
+                acceptedLiquids: new[] { LiquidMark.Yang },
                 storedLiquidType: LiquidMark.Yang,
                 storedLiquidCount: 0);
 
@@ -53,7 +52,7 @@ public sealed class GameSession
                 liquidCapacity: 8,
                 mainShapes: new[] { new ShapeId("长") },
                 extraShapes: new[] { new ShapeId("三角") },
-                acceptedLiquids: new[] { LiquidMark.Yin, LiquidMark.Yang },
+                acceptedLiquids: new[] { LiquidMark.Yang },
                 storedLiquidType: LiquidMark.Yang,
                 storedLiquidCount: 0);
 
@@ -67,7 +66,6 @@ public sealed class GameSession
 
             _scheduler = new WorldScheduler(_world);
             _tick = 0;
-            _nextInnateLiquid = LiquidMark.Yang;
             _activeEffectId = 0;
             _activeEffects.Clear();
             _eventId = 0;
@@ -83,13 +81,13 @@ public sealed class GameSession
             _lastScheduler = null;
             _skills.Clear();
             _skills.Add("pulse", CreateSkill(
-                "pulse", "脉冲爆发", "圆罐经主工作台改为方罐；消耗 1 Jar + 1 阳液",
+                "pulse", "脉冲爆发", "圆形元素 Jar 经主功法转为方形；消耗 1 Jar + 1 阳性内元",
                 "方", 170, 0, 0, 72));
             _skills.Add("beam", CreateSkill(
-                "beam", "定向光束", "圆罐经 Secondary 工作台改为长罐；消耗 1 Jar + 1 阳液",
+                "beam", "定向光束", "圆形元素 Jar 经次级功法转为长形；消耗 1 Jar + 1 阳性内元",
                 "长", 0, 58, 760, 105, unlocked: false, orderType: OrderType.B));
             _commitSubscription = _world.ObserveCommits(OnWorldCommitted);
-            AddLog("战斗世界已启动。世界时钟持续推进，资源将由外部世界周期生成。");
+            AddLog("角色内功世界已启动。内层 World Tick 持续推进，元素 Jar 与阳性内元由角色自身生产。");
             AddLog("V3 订单求解器正在观察两项技能订单；当前资源为空。");
         }
     }
@@ -314,11 +312,9 @@ public sealed class GameSession
             generatedJar = _world.TryAddJar(_world.Resource, jar).Accepted;
         }
 
-        if (_world.Resource.StoredLiquidCount == 0)
+        if (_world.Resource.StoredLiquidCount < 6)
         {
-            generatedLiquid = _world.TryAddLiquid(_world.Resource, _nextInnateLiquid, 1).Accepted;
-            if (generatedLiquid)
-                _nextInnateLiquid = _nextInnateLiquid == LiquidMark.Yang ? LiquidMark.Yin : LiquidMark.Yang;
+            generatedLiquid = _world.TryAddLiquid(_world.Resource, LiquidMark.Yang, 1).Accepted;
         }
 
         if (generatedJar || generatedLiquid)
