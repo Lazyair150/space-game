@@ -51,7 +51,7 @@ Order 是技能需求；Execution 是实际运行；Delivered 是外层技能效
 角色 Host Tick 向前推进，并调用 V3 Scheduler.Tick 与 Monitor.TickOnce；V3 Web 沙盒中的 state.tick 来自 Monitor Snapshot Tick。历史观察只移动快照游标，不改变 World、资源、Execution 或效果剩余 Tick。
 
 不要混淆：
-- Host / World Tick；
+- FPS Host-owned Character Tick / V3 Monitor Tick；
 - WorldVersion；
 - CommitId；
 - ExecutionId；
