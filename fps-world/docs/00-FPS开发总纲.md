@@ -49,7 +49,7 @@ FPS World 是 V3 的临时真实宿主与语义实验场，不是一个独立商
 
 ## 4. 当前架构缺口
 
-当前 FPS 直接引用 Core，不经过独立公开宿主 API。该做法适合当前实验阶段，但不是目标宿主边界。当前分支中不得假设已经存在 V3 Contracts / Runtime facade；若要引入，必须先在 V3 内完成 API 设计、契约测试、示例和版本策略。
+V3 Contracts / Runtime 已形成公开宿主边界，当前契约版本为 `1.0.0-preview.3`，包含稳定 ID、不可变快照、结构化命令结果、PreviewOrder、StartOrder、显式 Tick 和状态通知。FPS 当前仍直接 ProjectReference 到 V3 Core，尚未迁移到 Contracts / Runtime；该迁移是独立宿主集成任务，不得误称已完成。
 
 当前 FPS 的敌人、伤害、玩家位置和技能覆盖是宿主逻辑。V3 当前不理解玩家、敌人、伤害或技能。是否要把其中哪些概念抽象成 V3 语义，是本轮语义设计要回答的问题，不预先把它们全部留在宿主，也不预先把所有游戏对象塞进 Core。
 
