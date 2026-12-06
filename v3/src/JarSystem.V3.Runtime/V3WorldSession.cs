@@ -1,6 +1,6 @@
 using JarSystem.V3.Contracts;
-using Core = JarSystem.V3.Core.Domain;
-using Solving = JarSystem.V3.Core.Solving;
+using V3Domain = global::JarSystem.V3.Core.Domain;
+using V3Solving = global::JarSystem.V3.V3Domain.Solving;
 
 namespace JarSystem.V3.Runtime;
 
@@ -10,14 +10,14 @@ namespace JarSystem.V3.Runtime;
 /// </summary>
 public sealed class V3WorldSession : IDisposable
 {
-    private readonly Core.World _world;
-    private readonly Solving.WorldScheduler _scheduler;
+    private readonly V3Domain.World _world;
+    private readonly V3Solving.WorldScheduler _scheduler;
     private readonly int _ownerThreadId;
-    private readonly Dictionary<V3WorkbenchId, Core.Workbench> _workbenches = [];
-    private readonly Dictionary<V3JarId, Core.Jar> _jars = [];
-    private readonly Dictionary<Core.Jar, V3JarId> _jarIds = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<V3ExecutionHandle, Solving.Execution> _executions = [];
-    private readonly Dictionary<Solving.Execution, V3ExecutionHandle> _executionHandles =
+    private readonly Dictionary<V3WorkbenchId, V3Domain.Workbench> _workbenches = [];
+    private readonly Dictionary<V3JarId, V3Domain.Jar> _jars = [];
+    private readonly Dictionary<V3Domain.Jar, V3JarId> _jarIds = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<V3ExecutionHandle, V3Solving.Execution> _executions = [];
+    private readonly Dictionary<V3Solving.Execution, V3ExecutionHandle> _executionHandles =
         new(ReferenceEqualityComparer.Instance);
     private readonly List<string> _observerErrors = [];
     private bool _disposed;
@@ -33,7 +33,7 @@ public sealed class V3WorldSession : IDisposable
 
         var main = options.MainWorkbench is null ? null : CreateCoreWorkbench(options.MainWorkbench);
         var secondary = options.SecondaryWorkbench is null ? null : CreateCoreWorkbench(options.SecondaryWorkbench);
-        _world = new Core.World(main, secondary);
+        _world = new V3Domain.World(main, secondary);
 
         if (main is not null) RegisterWorkbench(main);
         if (secondary is not null) RegisterWorkbench(secondary);
@@ -43,7 +43,7 @@ public sealed class V3WorldSession : IDisposable
         if (options.InitialResourceLiquidCount > 0)
         {
             var liquid = ToCore(options.InitialResourceLiquidType);
-            if (liquid == Core.LiquidMark.Empty)
+            if (liquid == V3Domain.LiquidMark.Empty)
                 throw new ArgumentException("初始资源区液体数量大于零时必须指定阴液或阳液。", nameof(options));
             EnsureBootstrap(_world.BootstrapAddLiquid(_world.Resource, liquid, options.InitialResourceLiquidCount));
         }
@@ -53,13 +53,13 @@ public sealed class V3WorldSession : IDisposable
             var zone = GetCoreZone(seed.Zone);
             if (zone.IsWorkbenchSlot && zone.Workbench is null)
                 throw new ArgumentException($"初始 Jar 不能放入空工作台槽位：{seed.Zone}。", nameof(options));
-            var jar = new Core.Jar(ToCore(seed.Type));
+            var jar = new V3Domain.Jar(ToCore(seed.Type));
             EnsureBootstrap(_world.BootstrapAddJar(zone, jar));
             RegisterJar(jar);
         }
 
         EnsureBootstrap(_world.Seal());
-        _scheduler = new Solving.WorldScheduler(_world);
+        _scheduler = new V3Solving.WorldScheduler(_world);
     }
 
     public V3WorldId Id { get; }
@@ -135,7 +135,7 @@ public sealed class V3WorldSession : IDisposable
         if (guard is { } rejected) return rejected;
         if (!TryResolveAddress(target, out var zone, out var addressError)) return addressError;
 
-        var jar = new Core.Jar(ToCore(type));
+        var jar = new V3Domain.Jar(ToCore(type));
         var result = _world.TryAddJar(zone, jar);
         TrackFault(result);
         if (!result.Accepted) return Map(result);
@@ -231,17 +231,17 @@ public sealed class V3WorldSession : IDisposable
         if (request.Type is not (V3OrderType.A or V3OrderType.B))
             return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "未知订单类型。");
 
-        Solving.OrderDemand demand;
+        V3Solving.OrderDemand demand;
         try
         {
-            var counts = new Dictionary<Core.JarType, int>();
+            var counts = new Dictionary<V3Domain.JarType, int>();
             foreach (var pair in request.Counts)
                 counts.Add(ToCore(pair.Key), pair.Value);
-            demand = new Solving.OrderDemand(
+            demand = new V3Solving.OrderDemand(
                 request.Type switch
                 {
-                    V3OrderType.A => Core.OrderType.A,
-                    V3OrderType.B => Core.OrderType.B,
+                    V3OrderType.A => V3Domain.OrderType.A,
+                    V3OrderType.B => V3Domain.OrderType.B,
                     _ => throw new ArgumentOutOfRangeException(nameof(request)),
                 },
                 counts);
@@ -288,7 +288,7 @@ public sealed class V3WorldSession : IDisposable
         if (maxTicks <= 0) throw new ArgumentOutOfRangeException(nameof(maxTicks));
         var run = _scheduler.RunUntilIdle(maxTicks);
         _schedulerTick += run.Ticks;
-        if (_world.LastCommand.Rejection == Core.WorldCommandRejection.CommitFaulted)
+        if (_world.LastCommand.Rejection == V3Domain.WorldCommandRejection.CommitFaulted)
             _faulted = true;
         NotifyStateChanged("scheduler-run");
         return new V3SchedulerRun(run.Ticks, run.Events, run.Blocked);
@@ -352,7 +352,7 @@ public sealed class V3WorldSession : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private V3ZoneSnapshot CaptureZone(V3Zone id, Core.Zone zone)
+    private V3ZoneSnapshot CaptureZone(V3Zone id, V3Domain.Zone zone)
     {
         var jars = zone.Jars.Select(jar => new V3JarSnapshot(
             GetJarId(jar),
@@ -373,7 +373,7 @@ public sealed class V3WorldSession : IDisposable
             Array.AsReadOnly(jars));
     }
 
-    private V3WorkbenchSnapshot CaptureWorkbench(V3WorkbenchId id, Core.Workbench workbench)
+    private V3WorkbenchSnapshot CaptureWorkbench(V3WorkbenchId id, V3Domain.Workbench workbench)
     {
         V3Zone? installedAt = null;
         var generation = 0;
@@ -399,7 +399,7 @@ public sealed class V3WorldSession : IDisposable
             workbench.OperationQueue.Count);
     }
 
-    private V3ExecutionSnapshot CaptureExecution(Solving.Execution execution) =>
+    private V3ExecutionSnapshot CaptureExecution(V3Solving.Execution execution) =>
         new(
             _executionHandles[execution],
             Enum.Parse<V3ExecutionState>(execution.State.ToString()),
@@ -418,7 +418,7 @@ public sealed class V3WorldSession : IDisposable
         return execution is null ? null : _executionHandles[execution];
     }
 
-    private V3JarId RegisterJar(Core.Jar jar)
+    private V3JarId RegisterJar(V3Domain.Jar jar)
     {
         if (_jarIds.TryGetValue(jar, out var existing)) return existing;
         var id = V3JarId.New();
@@ -427,9 +427,9 @@ public sealed class V3WorldSession : IDisposable
         return id;
     }
 
-    private V3JarId GetJarId(Core.Jar jar) => RegisterJar(jar);
+    private V3JarId GetJarId(V3Domain.Jar jar) => RegisterJar(jar);
 
-    private void RegisterWorkbench(Core.Workbench workbench)
+    private void RegisterWorkbench(V3Domain.Workbench workbench)
     {
         var id = ToApi(workbench.Id);
         if (_workbenches.TryGetValue(id, out var existing) && !ReferenceEquals(existing, workbench))
@@ -437,7 +437,7 @@ public sealed class V3WorldSession : IDisposable
         _workbenches[id] = workbench;
     }
 
-    private static Core.Workbench CreateCoreWorkbench(V3WorkbenchDefinition definition)
+    private static V3Domain.Workbench CreateCoreWorkbench(V3WorkbenchDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(definition.MainShapes);
@@ -447,20 +447,20 @@ public sealed class V3WorldSession : IDisposable
             throw new ArgumentException("Workbench Identity 不能是空 GUID。", nameof(definition));
 
         var identity = definition.Identity is { } value
-            ? new Core.WorkbenchId(value)
-            : Core.WorkbenchId.New();
-        return new Core.Workbench(
+            ? new V3Domain.WorkbenchId(value)
+            : V3Domain.WorkbenchId.New();
+        return new V3Domain.Workbench(
             definition.JarCapacity,
             definition.LiquidCapacity,
-            definition.MainShapes.Select(shape => new Core.ShapeId(shape)),
-            definition.ExtraShapes.Select(shape => new Core.ShapeId(shape)),
+            definition.MainShapes.Select(shape => new V3Domain.ShapeId(shape)),
+            definition.ExtraShapes.Select(shape => new V3Domain.ShapeId(shape)),
             definition.AcceptedLiquids.Select(ToCore),
             ToCore(definition.StoredLiquidType),
             definition.StoredLiquidCount,
             identity);
     }
 
-    private bool TryResolveAddress(V3ResourceAddress address, out Core.Zone zone, out V3CommandResult error)
+    private bool TryResolveAddress(V3ResourceAddress address, out V3Domain.Zone zone, out V3CommandResult error)
     {
         if (!address.IsValid)
         {
@@ -511,7 +511,7 @@ public sealed class V3WorldSession : IDisposable
 
     private bool TryResolveCoreAddress(
         V3ResourceAddress address,
-        out Core.ResourceRef resourceRef,
+        out V3Domain.ResourceRef resourceRef,
         out V3CommandResult error)
     {
         if (!address.IsValid)
@@ -532,7 +532,7 @@ public sealed class V3WorldSession : IDisposable
                     error = V3CommandResult.Reject(V3ErrorCode.NotInstalled, $"工作台槽位 {zoneId} 当前为空。");
                     return false;
                 }
-                resourceRef = Core.ResourceRef.FromZone(zone);
+                resourceRef = V3Domain.ResourceRef.FromZone(zone);
                 error = default;
                 return true;
             }
@@ -557,12 +557,12 @@ public sealed class V3WorldSession : IDisposable
             error = V3CommandResult.Reject(V3ErrorCode.NotInstalled, $"Workbench {id} 当前未装配。");
             return false;
         }
-        resourceRef = Core.ResourceRef.FromWorkbench(workbench.Id);
+        resourceRef = V3Domain.ResourceRef.FromWorkbench(workbench.Id);
         error = default;
         return true;
     }
 
-    private Core.Zone GetCoreZone(V3Zone zone) => zone switch
+    private V3Domain.Zone GetCoreZone(V3Zone zone) => zone switch
     {
         V3Zone.Resource => _world.Resource,
         V3Zone.Main => _world.Main,
@@ -601,9 +601,9 @@ public sealed class V3WorldSession : IDisposable
             throw new InvalidOperationException("V3 Session 只能由创建线程访问。");
     }
 
-    private void TrackFault(Core.WorldCommandResult result)
+    private void TrackFault(V3Domain.WorldCommandResult result)
     {
-        if (result.Rejection == Core.WorldCommandRejection.CommitFaulted) _faulted = true;
+        if (result.Rejection == V3Domain.WorldCommandRejection.CommitFaulted) _faulted = true;
     }
 
     private void NotifyStateChanged(string reason)
@@ -631,54 +631,54 @@ public sealed class V3WorldSession : IDisposable
         }
     }
 
-    private static void EnsureBootstrap(Core.WorldCommandResult result)
+    private static void EnsureBootstrap(V3Domain.WorldCommandResult result)
     {
         if (!result.Accepted)
             throw new ArgumentException(result.Message ?? result.Rejection.ToString());
     }
 
-    private static V3CommandResult Map(Core.WorldCommandResult result)
+    private static V3CommandResult Map(V3Domain.WorldCommandResult result)
     {
         if (result.Accepted) return V3CommandResult.Success();
         var error = result.Rejection switch
         {
-            Core.WorldCommandRejection.InvalidArgument => V3ErrorCode.InvalidArgument,
-            Core.WorldCommandRejection.NotOwner => V3ErrorCode.NotFound,
-            Core.WorldCommandRejection.Capacity => V3ErrorCode.Capacity,
-            Core.WorldCommandRejection.WorldSealed => V3ErrorCode.WorldSealed,
-            Core.WorldCommandRejection.ReentrantMutation => V3ErrorCode.ReentrantMutation,
-            Core.WorldCommandRejection.CommitFaulted => V3ErrorCode.WorldFaulted,
-            Core.WorldCommandRejection.InvalidState or Core.WorldCommandRejection.InvariantViolation => V3ErrorCode.RuleRejected,
+            V3Domain.WorldCommandRejection.InvalidArgument => V3ErrorCode.InvalidArgument,
+            V3Domain.WorldCommandRejection.NotOwner => V3ErrorCode.NotFound,
+            V3Domain.WorldCommandRejection.Capacity => V3ErrorCode.Capacity,
+            V3Domain.WorldCommandRejection.WorldSealed => V3ErrorCode.WorldSealed,
+            V3Domain.WorldCommandRejection.ReentrantMutation => V3ErrorCode.ReentrantMutation,
+            V3Domain.WorldCommandRejection.CommitFaulted => V3ErrorCode.WorldFaulted,
+            V3Domain.WorldCommandRejection.InvalidState or V3Domain.WorldCommandRejection.InvariantViolation => V3ErrorCode.RuleRejected,
             _ => V3ErrorCode.InternalError,
         };
         return V3CommandResult.Reject(error, result.Message ?? result.Rejection.ToString(), result.SlotCode?.ToString());
     }
 
-    private static Core.JarType ToCore(V3JarType type) =>
-        new(new Core.ShapeId(type.Shape), ToCore(type.Liquid));
+    private static V3Domain.JarType ToCore(V3JarType type) =>
+        new(new V3Domain.ShapeId(type.Shape), ToCore(type.Liquid));
 
-    private static Core.LiquidMark ToCore(V3Liquid liquid) => liquid switch
+    private static V3Domain.LiquidMark ToCore(V3Liquid liquid) => liquid switch
     {
-        V3Liquid.Empty => Core.LiquidMark.Empty,
-        V3Liquid.Yin => Core.LiquidMark.Yin,
-        V3Liquid.Yang => Core.LiquidMark.Yang,
+        V3Liquid.Empty => V3Domain.LiquidMark.Empty,
+        V3Liquid.Yin => V3Domain.LiquidMark.Yin,
+        V3Liquid.Yang => V3Domain.LiquidMark.Yang,
         _ => throw new ArgumentOutOfRangeException(nameof(liquid)),
     };
 
-    private static V3JarType ToApi(Core.JarType type) =>
+    private static V3JarType ToApi(V3Domain.JarType type) =>
         new(type.Shape.Value, ToApi(type.Liquid));
 
-    private static V3Liquid ToApi(Core.LiquidMark liquid) => liquid switch
+    private static V3Liquid ToApi(V3Domain.LiquidMark liquid) => liquid switch
     {
-        Core.LiquidMark.Empty => V3Liquid.Empty,
-        Core.LiquidMark.Yin => V3Liquid.Yin,
-        Core.LiquidMark.Yang => V3Liquid.Yang,
+        V3Domain.LiquidMark.Empty => V3Liquid.Empty,
+        V3Domain.LiquidMark.Yin => V3Liquid.Yin,
+        V3Domain.LiquidMark.Yang => V3Liquid.Yang,
         _ => throw new ArgumentOutOfRangeException(nameof(liquid)),
     };
 
-    private static V3WorkbenchId ToApi(Core.WorkbenchId id) => new(id.Value);
+    private static V3WorkbenchId ToApi(V3Domain.WorkbenchId id) => new(id.Value);
 
-    private V3Zone ToApi(Core.Zone zone)
+    private V3Zone ToApi(V3Domain.Zone zone)
     {
         if (ReferenceEquals(zone, _world.Resource)) return V3Zone.Resource;
         if (ReferenceEquals(zone, _world.Main)) return V3Zone.Main;
