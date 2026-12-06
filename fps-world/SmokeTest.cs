@@ -6,10 +6,10 @@ internal static class SmokeTest
     {
         var session = new GameSession();
         var initial = session.State();
-        if (ElementJarMapping.ShapeFor(ElementKind.Fire) != new JarSystem.V3.Core.Domain.ShapeId("圆") ||
-            ElementJarMapping.ShapeFor(ElementKind.Lightning) != new JarSystem.V3.Core.Domain.ShapeId("方") ||
-            ElementJarMapping.ShapeFor(ElementKind.Ice) != new JarSystem.V3.Core.Domain.ShapeId("长") ||
-            ElementJarMapping.DisplayNameFor(new JarSystem.V3.Core.Domain.ShapeId("方")) != "电")
+        if (ElementJarMapping.ShapeFor(ElementKind.Fire) != new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Circle) ||
+            ElementJarMapping.ShapeFor(ElementKind.Lightning) != new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Square) ||
+            ElementJarMapping.ShapeFor(ElementKind.Ice) != new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Long) ||
+            ElementJarMapping.DisplayNameFor(new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Square)) != "电")
             throw new InvalidOperationException("火/电/冰必须通过 V3 ShapeId 映射，不能依赖 Jar 的固定 InnateElement 标签。");
 
         if (initial.ActiveEffects.Count != 0)

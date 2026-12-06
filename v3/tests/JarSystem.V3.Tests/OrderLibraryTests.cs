@@ -270,6 +270,19 @@ public sealed class OrderLibraryTests
         Assert.Throws<ArgumentOutOfRangeException>(() => OrderLibrary.TierFor(total));
     }
 
+
+    [Fact]
+    public void BuiltInShapeNamesNormalizeToDistinctEnumIdentities()
+    {
+        Assert.Equal(new ShapeId(JarShapeKind.Circle), new ShapeId("圆"));
+        Assert.Equal(new ShapeId(JarShapeKind.Square), new ShapeId("方"));
+        Assert.NotEqual(new ShapeId(JarShapeKind.Circle), new ShapeId(JarShapeKind.Square));
+        Assert.Equal(1, (int)new ShapeId("圆").Kind);
+        Assert.Equal(2, (int)new ShapeId("方").Kind);
+        Assert.Equal(3, (int)new ShapeId("长").Kind);
+        Assert.Equal(4, (int)new ShapeId("三角").Kind);
+    }
+
     [Fact]
     public void ShapeNamesAreTheFourEnumeration()
     {

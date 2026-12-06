@@ -18,9 +18,9 @@ internal static class ElementJarMapping
     private static readonly IReadOnlyDictionary<ElementKind, ShapeId> ElementShapes =
         new Dictionary<ElementKind, ShapeId>
         {
-            [ElementKind.Fire] = new("圆"),
-            [ElementKind.Lightning] = new("方"),
-            [ElementKind.Ice] = new("长"),
+            [ElementKind.Fire] = new(JarShapeKind.Circle),
+            [ElementKind.Lightning] = new(JarShapeKind.Square),
+            [ElementKind.Ice] = new(JarShapeKind.Long),
         };
 
     private static readonly IReadOnlyDictionary<ShapeId, string> ShapeElements =
