@@ -188,6 +188,7 @@ public sealed record V3SchedulerRun(
 public sealed record V3WorldSnapshot(
     V3WorldId Id,
     int Version,
+    long SessionRevision,
     bool IsSealed,
     bool IsFaulted,
     int SchedulerTick,
@@ -198,11 +199,13 @@ public sealed record V3WorldSnapshot(
 public sealed class V3StateChangedEventArgs(
     V3WorldId worldId,
     int worldVersion,
+    long sessionRevision,
     int schedulerTick,
     string reason) : EventArgs
 {
     public V3WorldId WorldId { get; } = worldId;
     public int WorldVersion { get; } = worldVersion;
+    public long SessionRevision { get; } = sessionRevision;
     public int SchedulerTick { get; } = schedulerTick;
     public string Reason { get; } = reason;
 }

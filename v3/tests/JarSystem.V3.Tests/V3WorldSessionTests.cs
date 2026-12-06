@@ -226,6 +226,42 @@ public sealed class V3WorldSessionTests
     }
 
     [Fact]
+    public void RuntimeOnlyWorkbenchCreationAdvancesSessionRevisionWithoutWorldCommit()
+    {
+        using var session = V3WorldSession.Create();
+        var before = session.CaptureSnapshot();
+
+        var id = session.CreateWorkbench(Workbench());
+        var after = session.CaptureSnapshot();
+
+        Assert.NotEqual(Guid.Empty, id.Value);
+        Assert.Equal(before.Version, after.Version);
+        Assert.Equal(before.SessionRevision + 1, after.SessionRevision);
+        Assert.Single(after.Workbenches);
+    }
+
+    [Fact]
+    public void StateChangedCarriesMonotonicSessionRevision()
+    {
+        using var session = V3WorldSession.Create();
+        var observed = new List<V3StateChangedEventArgs>();
+        session.StateChanged += (_, args) => observed.Add(args);
+
+        var add = session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            new V3JarType("圆", V3Liquid.Empty),
+            out _);
+        Assert.True(add.Accepted, add.Message);
+        session.AdvanceTick();
+
+        Assert.Equal(2, observed.Count);
+        Assert.Equal(1, observed[0].SessionRevision);
+        Assert.Equal(2, observed[1].SessionRevision);
+        Assert.Equal(session.CaptureSnapshot().SessionRevision, observed[^1].SessionRevision);
+        Assert.Equal(observed[0].WorldId, observed[1].WorldId);
+    }
+
+    [Fact]
     public void DisposedSessionRejectsFurtherCommands()
     {
         var session = V3WorldSession.Create();

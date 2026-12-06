@@ -24,6 +24,7 @@ public sealed class V3WorldSession : IDisposable
     private bool _notifying;
     private bool _faulted;
     private int _schedulerTick;
+    private long _sessionRevision;
 
     private V3WorldSession(V3WorldOptions options)
     {
@@ -361,6 +362,7 @@ public sealed class V3WorldSession : IDisposable
         return new V3WorldSnapshot(
             Id,
             _world.Version,
+            _sessionRevision,
             _world.IsSealed,
             _faulted || _world.IsCommitFaulted,
             _schedulerTick,
@@ -640,13 +642,14 @@ public sealed class V3WorldSession : IDisposable
 
     private void NotifyStateChanged(string reason)
     {
+        _sessionRevision++;
         var handlers = StateChanged;
         if (handlers is null) return;
 
         _notifying = true;
         try
         {
-            var args = new V3StateChangedEventArgs(Id, _world.Version, _schedulerTick, reason);
+            var args = new V3StateChangedEventArgs(Id, _world.Version, _sessionRevision, _schedulerTick, reason);
             foreach (var handler in handlers.GetInvocationList().Cast<EventHandler<V3StateChangedEventArgs>>())
             {
                 try { handler(this, args); }

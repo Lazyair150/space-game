@@ -81,9 +81,11 @@ Workbench ID 对应 Core Workbench 的稳定身份。Jar 当前在 Core 中仍�
 
 ## 6. 状态查询和通知
 
-`CaptureSnapshot()` 返回世界版本、四区快照、Workbench 列表和 Execution 列表。集合为只读快照，不暴露 Core 内部集合。
+`CaptureSnapshot()` 返回世界版本、SessionRevision、四区快照、Workbench 列表和 Execution 列表。集合为只读快照，不暴露 Core 内部集合。
 
-`StateChanged` 在成功的 Runtime 命令、Workbench Runtime 注册和 Scheduler 推进后触发。事件参数包含 WorldId、WorldVersion、SchedulerTick 和原因标记。观察者异常会被隔离，最近错误可通过 `ObserverErrors` 查询。
+`WorldVersion` 只表示 Core World 已发布的提交版本；`SessionRevision` 则在每次 API 可见状态变化时递增，包括尚未装配的 Workbench 注册。宿主应使用 SessionRevision 判断 Runtime 快照新旧，不能只依赖 WorldVersion。
+
+`StateChanged` 在成功的 Runtime 命令、Workbench Runtime 注册和 Scheduler 推进后触发。事件参数包含 WorldId、WorldVersion、SessionRevision、SchedulerTick 和原因标记。SessionRevision 与 CaptureSnapshot().SessionRevision 对齐。观察者异常会被隔离，最近错误可通过 `ObserverErrors` 查询。
 
 通知回调中允许读取快照；禁止重入写命令。观察者异常不会撤销已经完成的命令。
 
