@@ -213,14 +213,14 @@ public sealed class World
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() => AddJar(zone, jar, bootstrap: true));
+        return RunTransition(TransitionKind.BootstrapJarAdd, null, scope => AddJar(zone, jar, bootstrap: true, scope: scope));
     }
 
     /// <summary>只有装配阶段可以使用的添加液体入口；封存后明确拒绝。</summary>
     public WorldCommandResult BootstrapAddLiquid(Zone zone, LiquidMark type, int count)
     {
         ArgumentNullException.ThrowIfNull(zone);
-        return Execute(() => AddLiquid(zone, type, count, bootstrap: true));
+        return RunTransition(TransitionKind.BootstrapLiquidAdd, null, scope => AddLiquid(zone, type, count, bootstrap: true, scope: scope));
     }
 
     /// <summary>
@@ -231,17 +231,17 @@ public sealed class World
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() => AddJar(zone, jar, bootstrap: false));
+        return RunTransition(TransitionKind.JarAdd, null, scope => AddJar(zone, jar, bootstrap: false, scope: scope));
     }
 
     public WorldCommandResult TryRemoveJar(Zone zone, Jar jar)
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() => RemoveJar(zone, jar));
+        return RunTransition(TransitionKind.JarRemove, null, scope => RemoveJar(zone, jar, scope));
     }
 
-    private WorldCommandResult RemoveJar(Zone zone, Jar jar)
+    private WorldCommandResult RemoveJar(Zone zone, Jar jar, WorldTransitionScope? scope = null)
     {
         if (!Owns(zone))
         {
@@ -258,7 +258,7 @@ public sealed class World
             return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "运行中的 jar 不能直接移除。");
         }
 
-        return zone.RemoveJar(jar)
+        return zone.RemoveJar(jar, scope: scope)
             ? WorldCommandResult.Success()
             : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "jar 不在目标区。");
     }
@@ -266,16 +266,16 @@ public sealed class World
     public WorldCommandResult TryAddLiquid(Zone zone, LiquidMark type, int count)
     {
         ArgumentNullException.ThrowIfNull(zone);
-        return Execute(() => AddLiquid(zone, type, count, bootstrap: false));
+        return RunTransition(TransitionKind.LiquidAdd, null, scope => AddLiquid(zone, type, count, bootstrap: false, scope: scope));
     }
 
     public WorldCommandResult TryRemoveLiquid(Zone zone, int count)
     {
         ArgumentNullException.ThrowIfNull(zone);
-        return Execute(() => RemoveLiquid(zone, count));
+        return RunTransition(TransitionKind.LiquidRemove, null, scope => RemoveLiquid(zone, count, scope));
     }
 
-    private WorldCommandResult RemoveLiquid(Zone zone, int count)
+    private WorldCommandResult RemoveLiquid(Zone zone, int count, WorldTransitionScope? scope = null)
     {
         if (!Owns(zone))
         {
@@ -297,7 +297,7 @@ public sealed class World
             return WorldCommandResult.Reject(WorldCommandRejection.Capacity, "只能移除未被预留的液体。");
         }
 
-        return zone.RemoveLiquid(count) == count
+        return zone.RemoveLiquid(count, scope) == count
             ? WorldCommandResult.Success()
             : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体移除失败。");
     }
@@ -307,10 +307,10 @@ public sealed class World
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() => TransferJar(source, target, jar));
+        return RunTransition(TransitionKind.JarTransfer, null, scope => TransferJar(source, target, jar, scope));
     }
 
-    private WorldCommandResult TransferJar(Zone source, Zone target, Jar jar)
+    private WorldCommandResult TransferJar(Zone source, Zone target, Jar jar, WorldTransitionScope? scope = null)
     {
         if (!Owns(source) || !Owns(target))
         {
@@ -332,7 +332,7 @@ public sealed class World
             return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "运行中的 jar 不能通过外部命令转移。");
         }
 
-        return source.TryTransferJarTo(target, jar)
+        return source.TryTransferJarTo(target, jar, scope: scope)
             ? WorldCommandResult.Success()
             : WorldCommandResult.Reject(WorldCommandRejection.Capacity, "源区没有该 jar，或目标区容量不足。");
     }
@@ -341,10 +341,10 @@ public sealed class World
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        return Execute(() => TransferLiquid(source, target, type));
+        return RunTransition(TransitionKind.LiquidTransfer, null, scope => TransferLiquid(source, target, type, scope));
     }
 
-    private WorldCommandResult TransferLiquid(Zone source, Zone target, LiquidMark type)
+    private WorldCommandResult TransferLiquid(Zone source, Zone target, LiquidMark type, WorldTransitionScope? scope = null)
     {
         if (!Owns(source) || !Owns(target))
         {
@@ -361,7 +361,7 @@ public sealed class World
             return closedLiquidTarget;
         }
 
-        return source.TryTransferLiquidTo(target, type)
+        return source.TryTransferLiquidTo(target, type, scope)
             ? WorldCommandResult.Success()
             : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体转移失败。");
     }
@@ -370,7 +370,7 @@ public sealed class World
     public WorldCommandResult TryTransferJar(ResourceRef source, ResourceRef target, Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() =>
+        return RunTransition(TransitionKind.JarTransfer, null, scope =>
         {
             if (!TryResolveResourceRef(source, out var sourceZone, out var sourceError))
             {
@@ -382,13 +382,13 @@ public sealed class World
                 return targetError;
             }
 
-            return TransferJar(sourceZone, targetZone, jar);
+            return TransferJar(sourceZone, targetZone, jar, scope);
         });
     }
 
     /// <summary>按身份在区域与 Workbench、两个 Workbench 之间转移散装液。</summary>
     public WorldCommandResult TryTransferLiquid(ResourceRef source, ResourceRef target, LiquidMark type) =>
-        Execute(() =>
+        RunTransition(TransitionKind.LiquidTransfer, null, scope =>
         {
             if (!TryResolveResourceRef(source, out var sourceZone, out var sourceError))
             {
@@ -400,15 +400,15 @@ public sealed class World
                 return targetError;
             }
 
-            return TransferLiquid(sourceZone, targetZone, type);
+            return TransferLiquid(sourceZone, targetZone, type, scope);
         });
 
     /// <summary>按 Workbench 身份加入 jar。</summary>
     public WorldCommandResult TryAddJarToWorkbench(WorkbenchId id, Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
-            ? AddJar(zone, jar, bootstrap: false)
+        return RunTransition(TransitionKind.JarAdd, null, scope => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
+            ? AddJar(zone, jar, bootstrap: false, scope: scope)
             : error);
     }
 
@@ -416,21 +416,21 @@ public sealed class World
     public WorldCommandResult TryRemoveJarFromWorkbench(WorkbenchId id, Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
-            ? RemoveJar(zone, jar)
+        return RunTransition(TransitionKind.JarRemove, null, scope => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
+            ? RemoveJar(zone, jar, scope)
             : error);
     }
 
     /// <summary>按 Workbench 身份加入散装液。</summary>
     public WorldCommandResult TryAddLiquidToWorkbench(WorkbenchId id, LiquidMark type, int count) =>
-        Execute(() => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
-            ? AddLiquid(zone, type, count, bootstrap: false)
+        RunTransition(TransitionKind.LiquidAdd, null, scope => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
+            ? AddLiquid(zone, type, count, bootstrap: false, scope: scope)
             : error);
 
     /// <summary>按 Workbench 身份移除散装液。</summary>
     public WorldCommandResult TryRemoveLiquidFromWorkbench(WorkbenchId id, int count) =>
-        Execute(() => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
-            ? RemoveLiquid(zone, count)
+        RunTransition(TransitionKind.LiquidRemove, null, scope => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
+            ? RemoveLiquid(zone, count, scope)
             : error);
 
     private bool TryResolveResourceRef(ResourceRef reference, out Zone zone, out WorldCommandResult error)
@@ -852,7 +852,7 @@ public sealed class World
                 SlotRejectionCode.SlotEmpty)
             : null;
 
-    private WorldCommandResult AddJar(Zone zone, Jar jar, bool bootstrap)
+    private WorldCommandResult AddJar(Zone zone, Jar jar, bool bootstrap, WorldTransitionScope? scope = null)
     {
         if (bootstrap && _sealed)
         {
@@ -884,11 +884,11 @@ public sealed class World
             return WorldCommandResult.Reject(WorldCommandRejection.Capacity, "目标区不接受该 jar（容量或形状约束）。");
         }
 
-        zone.AddJar(jar);
+        zone.AddJar(jar, scope);
         return WorldCommandResult.Success();
     }
 
-    private WorldCommandResult AddLiquid(Zone zone, LiquidMark type, int count, bool bootstrap)
+    private WorldCommandResult AddLiquid(Zone zone, LiquidMark type, int count, bool bootstrap, WorldTransitionScope? scope = null)
     {
         if (bootstrap && _sealed)
         {
@@ -925,7 +925,7 @@ public sealed class World
             return WorldCommandResult.Reject(WorldCommandRejection.Capacity, "目标区液体容量不足。");
         }
 
-        return zone.TryAddLiquid(type, count)
+        return zone.TryAddLiquid(type, count, scope)
             ? WorldCommandResult.Success()
             : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体添加失败。");
     }

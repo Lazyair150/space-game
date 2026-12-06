@@ -84,10 +84,11 @@ public sealed class WorldScheduler
             }
 
             var beforeCount = queue.Count;
+            var queueExecutionId = queue.Head?.ExecutionId;
             WorkbenchHeadResult? result = null;
             var transition = _world.RunTransition(
                 TransitionKind.QueueExecute,
-                executionId: null,
+                executionId: queueExecutionId,
                 scope =>
                 {
                     result = queue.TryExecuteHead(scope);
