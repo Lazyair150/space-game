@@ -21,7 +21,7 @@
 | 内生资源 | `World.Resource` | 阴液、阳液与元素 Jar 均进入角色内层 V3 Resource 区 |
 | 功法 | Workbench 实例 | 提供形状处理、液性、容量与操作能力 |
 | 功法槽 | Main / Secondary Zone | 角色内层 World 拓扑，不是地图位置 |
-| 学习功法 | 获得可选 Workbench 实例 | 当前原型启动时预置两种实例，成长解锁尚未实现 |
+| 学习功法 | 获得可选 Workbench 实例 | 当前 WorkbenchCatalog 提供 6 个实例配置；2 个初始装配、4 个未装配但已拥有。学习/解锁成本尚未实现 |
 | 技能 | OrderDemand | 当前表达 JarType 与数量 |
 | 技能执行 | Execution / Scheduler | 锁定、预留、路径推进、工作台操作与交付 |
 | 持续技能 | Delivered 后的 ActiveSkillEffect | Host Tick 生命周期；FPS 负责伤害表现 |
