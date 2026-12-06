@@ -85,6 +85,18 @@
         <div class="event-log" id="event-log"><p class="empty-log">等待世界事件…</p></div>
       </section>
 
+      <section class="panel flow-panel" id="flow-panel">
+        <div class="panel-heading"><div><span class="eyebrow">V3 RESOURCE TRACE</span><h2>资源流动回放</h2></div><span class="solver-tag" id="flow-position">LIVE</span></div>
+        <p class="panel-intro">按事件记录资源区、工作台库存与执行状态快照。可逐步查看生成、转移、锁定、操作和交付。</p>
+        <div class="flow-playback-controls">
+          <button class="workbench-action" data-flow-action="prev">上一步</button>
+          <button class="workbench-action" data-flow-action="play" id="flow-play">自动播放</button>
+          <button class="workbench-action" data-flow-action="next">下一步</button>
+          <button class="workbench-action" data-flow-action="live">实时</button>
+        </div>
+        <div id="flow-detail" class="flow-detail"><p class="empty-log">等待资源与订单事件…</p></div>
+        <div id="flow-timeline" class="flow-timeline"><p class="empty-log">等待资源与订单事件…</p></div>
+      </section>
       <div class="side-foot"><span class="connection-dot"></span><span>V3 CORE CONNECTED</span><span class="build-label">HOST CLOCK 10 Hz</span></div>
     </aside>
   </main>
