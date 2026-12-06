@@ -18,6 +18,106 @@ public sealed class ApiPublicSurfaceTests
             .ToArray();
     }
 
+
+    private static string TypeName(Type type)
+    {
+        if (type.IsByRef)
+            type = type.GetElementType()!;
+
+        if (!type.IsGenericType)
+            return type.Name;
+
+        var genericName = type.GetGenericTypeDefinition().Name.Split('`')[0];
+        return $"{genericName}<{string.Join(",", type.GetGenericArguments().Select(TypeName))}>";
+    }
+
+    private static string[] PublicMethodSignatures(Type type) =>
+        type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Where(method => !method.IsSpecialName)
+            .Select(method =>
+                $"{method.Name}({string.Join(",", method.GetParameters().Select(parameter => $"{(parameter.IsOut ? "out " : "")}{TypeName(parameter.ParameterType)}"))}):{TypeName(method.ReturnType)}")
+            .OrderBy(signature => signature, StringComparer.Ordinal)
+            .ToArray();
+
+    private static string[] PublicPropertySignatures(Type type) =>
+        type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Select(property => $"{property.Name}:{TypeName(property.PropertyType)}")
+            .OrderBy(signature => signature, StringComparer.Ordinal)
+            .ToArray();
+
+    [Fact]
+    public void RuntimePublicMembersAreStable()
+    {
+        var runtime = Assembly.Load("JarSystem.V3.Runtime")
+            .GetType("JarSystem.V3.Runtime.V3WorldSession", throwOnError: true)!;
+
+        Assert.Equal(
+            new[]
+            {
+                "AbortExecution(V3ExecutionHandle,String):V3CommandResult",
+                "AddJar(V3ResourceAddress,V3JarType,out V3JarId):V3CommandResult",
+                "AddLiquid(V3ResourceAddress,V3Liquid,Int32):V3CommandResult",
+                "AdvanceTick():V3SchedulerTick",
+                "AdvanceTicks(Int32):IReadOnlyList<V3SchedulerTick>",
+                "AttachWorkbench(V3Zone,V3WorkbenchId):V3CommandResult",
+                "CaptureSnapshot():V3WorldSnapshot",
+                "Create(V3WorldOptions):V3WorldSession",
+                "CreateWorkbench(V3WorkbenchDefinition):V3WorkbenchId",
+                "DetachWorkbench(V3Zone):V3CommandResult",
+                "Dispose():Void",
+                "RemoveJar(V3ResourceAddress,V3JarId):V3CommandResult",
+                "RemoveLiquid(V3ResourceAddress,Int32):V3CommandResult",
+                "RunUntilIdle(Int32):V3SchedulerRun",
+                "StartOrder(V3OrderRequest,out V3ExecutionHandle):V3CommandResult",
+                "TransferJar(V3ResourceAddress,V3ResourceAddress,V3JarId):V3CommandResult",
+                "TransferLiquid(V3ResourceAddress,V3ResourceAddress,V3Liquid):V3CommandResult",
+                "TryGetExecution(V3ExecutionHandle,out V3ExecutionSnapshot):Boolean",
+            },
+            PublicMethodSignatures(runtime));
+
+        Assert.Equal(
+            new[]
+            {
+                "ApiVersion:String",
+                "Id:V3WorldId",
+                "IsDisposed:Boolean",
+                "ObserverErrors:IReadOnlyList<String>",
+            },
+            PublicPropertySignatures(runtime));
+    }
+
+    [Fact]
+    public void CoreContractDtoPropertiesAndEnumValuesAreStable()
+    {
+        var contracts = Assembly.Load("JarSystem.V3.Contracts");
+        var expectedProperties = new Dictionary<string, string[]>
+        {
+            ["V3CommandResult"] = ["Accepted:Boolean", "DetailCode:String", "EntityId:Nullable<Guid>", "ErrorCode:V3ErrorCode", "Message:String"],
+            ["V3ExecutionSnapshot"] = ["DeliveredJars:Int32", "EventCount:Int32", "Handle:V3ExecutionHandle", "StageIndex:Int32", "StageName:String", "StageOk:Boolean", "State:V3ExecutionState", "StepCount:Int32", "TotalJars:Int32"],
+            ["V3JarSnapshot"] = ["Id:V3JarId", "IsLocked:Boolean", "LockedBy:Nullable<V3ExecutionHandle>", "Type:V3JarType"],
+            ["V3ResourceAddress"] = ["IsValid:Boolean", "Workbench:Nullable<V3WorkbenchId>", "Zone:Nullable<V3Zone>"],
+            ["V3SchedulerRun"] = ["Blocked:Boolean", "Events:Int32", "Ticks:Int32"],
+            ["V3SchedulerTick"] = ["Blocked:Boolean", "BlockReasons:IReadOnlyList<String>", "Events:Int32", "Pumped:Int32", "Waiting:Int32"],
+            ["V3StateChangedEventArgs"] = ["Reason:String", "SchedulerTick:Int32", "SessionRevision:Int64", "WorldId:V3WorldId", "WorldVersion:Int32"],
+            ["V3WorkbenchSnapshot"] = ["AcceptedLiquids:IReadOnlyList<V3Liquid>", "AvailableLiquidCount:Int32", "ExtraShapes:IReadOnlyList<String>", "Generation:Int32", "Id:V3WorkbenchId", "InstalledAt:Nullable<V3Zone>", "JarCapacity:Int32", "LiquidCapacity:Int32", "MainShapes:IReadOnlyList<String>", "QueueCount:Int32", "ReservedLiquidCount:Int32", "StoredLiquidCount:Int32", "StoredLiquidType:V3Liquid"],
+            ["V3WorldSnapshot"] = ["Executions:IReadOnlyList<V3ExecutionSnapshot>", "Id:V3WorldId", "IsFaulted:Boolean", "IsSealed:Boolean", "SchedulerTick:Int32", "SessionRevision:Int64", "Version:Int32", "Workbenches:IReadOnlyList<V3WorkbenchSnapshot>", "Zones:IReadOnlyList<V3ZoneSnapshot>"],
+            ["V3ZoneSnapshot"] = ["AvailableLiquidCount:Int32", "JarCapacity:Int32", "Jars:IReadOnlyList<V3JarSnapshot>", "LiquidCapacity:Int32", "ReservedLiquidCount:Int32", "SlotGeneration:Int32", "StoredLiquidCount:Int32", "StoredLiquidType:V3Liquid", "Version:Int32", "WorkbenchId:Nullable<V3WorkbenchId>", "Zone:V3Zone"],
+        };
+
+        foreach (var (typeName, expected) in expectedProperties)
+        {
+            var type = contracts.GetType($"JarSystem.V3.Contracts.{typeName}", throwOnError: true)!;
+            Assert.Equal(expected, PublicPropertySignatures(type));
+        }
+
+        Assert.Equal(
+            new[] { "None", "InvalidArgument", "NotFound", "NotInstalled", "NotFeasible", "RuleRejected", "Capacity", "WorldSealed", "ReentrantMutation", "WrongThread", "Disposed", "WorldFaulted", "InternalError" },
+            Enum.GetNames(contracts.GetType("JarSystem.V3.Contracts.V3ErrorCode", throwOnError: true)!));
+        Assert.Equal("1.0.0-preview.2",
+            contracts.GetType("JarSystem.V3.Contracts.V3ApiVersion", throwOnError: true)!
+                .GetField("Version", BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue());
+    }
+
     [Fact]
     public void ContractsPublicSurfaceIsStable()
     {
