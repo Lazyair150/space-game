@@ -38,7 +38,7 @@ FPS World 是浏览器运行的俯视角实时战斗原型。外层有玩家移�
 ## 4. 内层角色 World
 
 - 每个 GameSession 为当前玩家角色创建一个 V3 World；当前游戏原型只有一个玩家角色。
-- 角色资源区在游戏层只有 Jar 槽与单液体槽；当前默认 Ranger 构筑激活阳液（20 Host Tick）与火属性圆形空 Jar（60 Host Tick），Storm 构筑激活阴液。所有库存变更通过 V3 World 命令提交。
+- 角色资源区在游戏层只有 Jar 槽与单液体槽；当前默认 Ranger 构筑激活阳液（20 Host Tick）与火属性圆形空 Jar（20 Host Tick），Storm 构筑激活阴液。所有库存变更通过 V3 World 命令提交。
 - V3 普通 Resource Zone 已支持 Yin / Yang 同区并存、按液种库存/可用量/预留量、按液种转移与移除、提交后快照。Workbench 仍按单液种规格。
 - ModelState / ModelPlanner 已支持逐液种 Resource 库存与路线液种选择；测试覆盖 Yin 订单转入 Yin Main Workbench，Yang 保留在 Resource。Route B 的同订单双液流分配仍未实现。
 - 角色阴阳/元素属性与生产周期仍由 FPS Host 提供；当前 Core `JarType` 只表达 Shape + Liquid，元素身份尚未成为独立领域字段。
