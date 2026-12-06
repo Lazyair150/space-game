@@ -117,10 +117,9 @@ public sealed class GameSession
             string.IsNullOrWhiteSpace(request.SecondaryWorkbenchPresetId) ||
             string.Equals(request.MainWorkbenchPresetId, request.SecondaryWorkbenchPresetId, StringComparison.Ordinal))
             throw new ArgumentException("Main 与 Secondary 必须选择两个不同的功法配置。");
-        if (request.SkillSlotAssignments is null || request.SkillSlotAssignments.Count == 0 ||
-            request.SkillSlotAssignments.Count > 1 ||
+        if (request.SkillSlotAssignments is null || request.SkillSlotAssignments.Count > 1 ||
             request.SkillSlotAssignments.Distinct(StringComparer.Ordinal).Count() != request.SkillSlotAssignments.Count)
-            throw new ArgumentException("当前角色拥有一个技能槽；请装配一个不重复的技能。");
+            throw new ArgumentException("当前角色拥有一个技能槽；技能装配数量不能超过槽位数。");
         if (request.SkillSlotAssignments.Any(id => id != "pulse"))
             throw new ArgumentException("当前新任务仅拥有已解锁的脉冲技能石；其他技能尚未解锁或未实现。");
         var mainPreset = WorkbenchCatalog.Presets.SingleOrDefault(item => item.Id == request.MainWorkbenchPresetId)
