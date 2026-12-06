@@ -1067,7 +1067,12 @@ public sealed record GameStateDto(
     IReadOnlyList<WorkbenchStateDto> Workbenches,
     IReadOnlyList<ActiveSkillEffectDto> ActiveEffects,
     MissionStateDto Mission,
-    IReadOnlyList<ResourceLiquidStateDto>? ResourceLiquids = null);
+    IReadOnlyList<ResourceLiquidStateDto>? ResourceLiquids = null,
+    bool IsLaunched = false,
+    string CharacterId = "ranger-01",
+    string ActiveLiquidType = "Yang",
+    IReadOnlyList<string>? SkillSlotAssignments = null,
+    string? LoadoutFingerprint = null);
 
 public sealed record MissionStateDto(
     string Id,
