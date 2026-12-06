@@ -619,6 +619,7 @@ function renderState(next) {
   state = next;
   document.body.classList.toggle("precombat", !state.isLaunched);
   const beamUnlocked = !!state.skills.find(skill => skill.id === "beam")?.unlocked;
+  $("#loadout-skill-2").disabled = !beamUnlocked;
   for (const select of [$("#loadout-skill-1"), $("#loadout-skill-2")]) {
     const beamOption = select.querySelector('option[value="beam"]');
     if (beamOption) {
