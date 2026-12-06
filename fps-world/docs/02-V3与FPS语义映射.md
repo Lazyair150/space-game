@@ -1,6 +1,6 @@
 # V3 与 FPS 语义映射
 
-状态：设计基线 v1.1（2026-12-06）
+状态：语义基线 v2.0（2026-12-06）；旧地图设施映射已废止
 本文件是 V3 创新与 FPS 验证之间的总映射。表中“待设计”不等于已承诺实现。
 
 ## 1. 映射原则
@@ -16,24 +16,28 @@
 
 ## 2. 已有语义映射
 
+> **重要修订：** 玩家角色自身就是独立 V3 World。旧版本将地图资源补给站映射为 Resource Zone、将地图 Main/Secondary 设施映射为 Workbench 的解释已经废止。当前正确模型见 [角色内功世界与持续技能模型](12-角色内功世界与持续技能模型.md)。
+
 | V3 事实/概念 | FPS 当前表现 | 当前边界 |
 |---|---|---|
 | World | 持续运行的战斗世界 | 由 GameSession 创建；Host Tick、WorldVersion、CommitId 分别观察 |
-| Resource Zone | 地图资源补给站与资源区库存 | 周期生成 Jar/阳液；玩家按 E 转移到工作台 |
-| Workbench | Main/Secondary 两座地图设施 | 可 attach/detach；Main 支撑 OrderType.A，Secondary 支撑 OrderType.B |
+| Resource Zone | 角色内层 World 的内部资源区 | 角色自身生产、持有资源；不对应地图物件 |
+| Workbench | 角色内部功法实例 | 学习获得可选实例；装配到内层槽位后提供形状/液体处理能力 |
 | Jar / JarType | Jar 形状、液性、占用和交付产物 | 资源观察帧展示每次提交后的精确状态 |
 | 散装液 | 资源区与工作台液体库存、预留和可用量 | 转移和消耗通过 Core World 命令 |
 | OrderDemand | Pulse(A/方形/Main)、Beam(B/长形/Secondary) | 固定技能模板，非自由编辑 |
 | Monitor | 技能卡片可行性与缺少资源 | 只读预测，不是资源承诺；工作台装配变化会影响结果 |
 | Execution | 技能订单的锁定、步骤、事件和终态 | 由 Core 创建和推进 |
 | WorldScheduler | 每个 Host Tick 的调度推进 | 宿主显式调用，世界时间向前 |
-| Delivered | SkillReleased 的唯一触发条件 | 交付产物由 ExecutionEvent 保留，效果由 FPS 表现 |
+| Delivered | 持续技能效果实例的唯一创建授权 | Host 以 Delivered 为依据创建有 Tick 生命周期的外层效果；效果到期由 Host Tick 推进 |
 | WorldCommitRecord | 每次成功 World Commit 的提交后快照 | 只读观察；不持久化、不回滚、不倒带 |
 | Mission / SkillStone | 任务进度与技能槽/技能石奖励 | FPS Host 状态；不伪装成 V3 Core 资源 |
 
 ## 3. 需要创新的语义主题
 
 ### 3.1 玩家、角色与工作区
+
+当前已确定：角色自身是一个独立运行的 V3 World。玩家控制外层 FPS 身体，同时管理其内层资源、功法槽、技能订单和执行时机。地图设施不得替代角色内部 Workbench。
 
 需要明确“角色”在 V3 中究竟是工作区、执行主体、资源持有者还是多个概念的组合。不能直接把玩家类塞进 Core，也不能把玩家的所有能力都当成普通数值。
 

@@ -16,6 +16,8 @@ dotnet run --project fps-world/FpsWorld.csproj -c Release
 
 ## 体验流程
 
+> 当前体验模型已修订：角色自身就是一个独立 V3 World。地图不再承载资源补给站或工作台；按 I 打开角色内功界面，管理内生资源并装配功法。
+
 1. WASD 移动，鼠标瞄准，鼠标左键发射基础弹丸。
 2. 外部世界时钟以 10 Hz 向前推进；每 2 秒由 V3 World Commit 生成一个圆形空 Jar 和一份阳液进入资源区。
 3. 玩家靠近地图中央资源补给站按 E，选择 Jar/液体并转入 Main 或 Secondary 工作台；每次转移都是独立 V3 Commit。
@@ -51,4 +53,5 @@ dotnet run --project fps-world/FpsWorld.csproj -c Release -- --self-test
 
 ## 设计基线
 
-- [玩法设计范式与模块语义](docs/11-玩法设计范式与模块语义.md)：当前循环、各模块权威边界、模块设计检查与后续探索方向。
+- [玩法设计范式与模块语义](docs/11-玩法设计范式与模块语义.md)：角色内功世界与 FPS 外层世界的玩法基线。
+- [角色内功世界与持续技能模型](docs/12-角色内功世界与持续技能模型.md)：阴阳、元素 Jar、功法 Workbench、技能 Order、Execution、Delivered 与持续效果的完整映射。
