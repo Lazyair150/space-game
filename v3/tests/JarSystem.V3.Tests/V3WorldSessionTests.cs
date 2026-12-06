@@ -136,6 +136,36 @@ public sealed class V3WorldSessionTests
         Assert.Equal(0, session.CaptureSnapshot().Zones.Single(zone => zone.Zone == V3Zone.Resource).StoredLiquidCount);
     }
 
+
+    [Fact]
+    public void ExistingWorkbenchOwnershipConflictMapsToRuleRejected()
+    {
+        using var session = V3WorldSession.Create();
+        var workbenchId = session.CreateWorkbench(Workbench());
+
+        Assert.True(session.AttachWorkbench(V3Zone.Main, workbenchId).Accepted);
+
+        var result = session.AttachWorkbench(V3Zone.Secondary, workbenchId);
+
+        Assert.False(result.Accepted);
+        Assert.Equal(V3ErrorCode.RuleRejected, result.ErrorCode);
+        Assert.Equal("WorkbenchAlreadyOwned", result.DetailCode);
+        var snapshot = session.CaptureSnapshot();
+        Assert.Equal(workbenchId, snapshot.Zones.Single(zone => zone.Zone == V3Zone.Main).WorkbenchId);
+        Assert.Null(snapshot.Zones.Single(zone => zone.Zone == V3Zone.Secondary).WorkbenchId);
+    }
+
+    [Fact]
+    public void UnknownWorkbenchHandleMapsToNotFound()
+    {
+        using var session = V3WorldSession.Create();
+
+        var result = session.AttachWorkbench(V3Zone.Main, V3WorkbenchId.New());
+
+        Assert.False(result.Accepted);
+        Assert.Equal(V3ErrorCode.NotFound, result.ErrorCode);
+    }
+
     [Fact]
     public void DisposedSessionRejectsFurtherCommands()
     {

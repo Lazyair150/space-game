@@ -644,7 +644,7 @@ public sealed class V3WorldSession : IDisposable
         var error = result.Rejection switch
         {
             V3Domain.WorldCommandRejection.InvalidArgument => V3ErrorCode.InvalidArgument,
-            V3Domain.WorldCommandRejection.NotOwner => V3ErrorCode.NotFound,
+            V3Domain.WorldCommandRejection.NotOwner => V3ErrorCode.RuleRejected,
             V3Domain.WorldCommandRejection.Capacity => V3ErrorCode.Capacity,
             V3Domain.WorldCommandRejection.WorldSealed => V3ErrorCode.WorldSealed,
             V3Domain.WorldCommandRejection.ReentrantMutation => V3ErrorCode.ReentrantMutation,
