@@ -16,7 +16,7 @@
 - WASD 移动、鼠标瞄准、基础射击；
 - 三种敌人行为原型与接触伤害；
 - 每个 GameSession 创建独立 V3 World；
-- 角色内部 Resource 区按 Host Tick 周期生产圆形空 Jar 和 Yang 内元；
+- 战前构筑选择角色；Resource 区独立生产角色元素 Jar 与唯一激活液种，Jar 槽和单液体槽分别按 20 Host Tick 生成；
 - I 键/界面按钮打开内功资源面板，资源转移调用 V3 Core；
 - Main / Secondary Workbench 作为角色内部功法槽，支持 Attach / Detach；
 - Pulse / Beam 两项 OrderDemand；
