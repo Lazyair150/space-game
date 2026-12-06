@@ -568,6 +568,9 @@ public sealed class GameSession
         }
 
         return aw.StoredLiquidType == bw.StoredLiquidType && aw.StoredLiquidCount == bw.StoredLiquidCount;
+        // A Resource Zone may contain multiple liquid types with an unchanged total count.
+        // Compare the per-type inventory as part of delta identity.
+        && a.LiquidStocks.OrderBy(pair => pair.Key).SequenceEqual(b.LiquidStocks.OrderBy(pair => pair.Key));
     }
 
     private WorldDto WorldDto()
@@ -604,7 +607,9 @@ public sealed class GameSession
             zone.StoredLiquidCount,
             _world.ZoneVersion(zone),
             zone.ReservedLiquidCount,
-            zone.AvailableLiquidCount);
+            zone.AvailableLiquidCount,
+            ReadOnly(zone.LiquidStocks.Select(pair => new LiquidStockDto(
+                Liquid(pair.Key), pair.Value, zone.ReservedLiquidCountForType(pair.Key), zone.AvailableLiquidCountFor(pair.Key)))));
     }
 
     private void AttachCommitObserver()
@@ -717,7 +722,9 @@ public sealed class GameSession
                 zone.StoredLiquidCount,
                 zone.ZoneVersion,
                 zone.ReservedLiquidCount,
-                zone.AvailableLiquidCount);
+                zone.AvailableLiquidCount,
+                ReadOnly((zone.LiquidStocks ?? Array.Empty<LiquidStockSnapshot>()).Select(stock => new LiquidStockDto(
+                    Liquid(stock.Type), stock.Count, stock.ReservedCount, stock.AvailableCount))));
         })));
     }
 
@@ -845,7 +852,10 @@ public sealed record ZoneDto(
     int LiquidCount,
     int Version,
     int ReservedLiquidCount,
-    int AvailableLiquidCount);
+    int AvailableLiquidCount,
+    IReadOnlyList<LiquidStockDto>? LiquidStocks = null);
+
+public sealed record LiquidStockDto(string Type, int Count, int ReservedCount, int AvailableCount);
 
 public sealed record JarDto(string Shape, string Liquid, int? ExecutionId);
 
