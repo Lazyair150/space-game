@@ -65,8 +65,8 @@ internal static class SmokeTest
         var pulseFlowKinds = afterPulse.FlowFrames.Select(frame => frame.Kind).ToHashSet(StringComparer.Ordinal);
         foreach (var expected in new[]
         {
-            "ResourceGenerated", "ResourceTransferred", "OrderStarted",
-            "V3:Locked", "V3:OperationApplied", "V3:Delivered", "SkillReleased"
+            "ResourceGenerated", "ResourceTransferred", "OrderBecameFeasible", "OrderStarted",
+            "V3:Locked", "V3:GateOpened", "V3:OperationApplied", "V3:Delivered", "SkillReleased"
         })
         {
             if (!pulseFlowKinds.Contains(expected))

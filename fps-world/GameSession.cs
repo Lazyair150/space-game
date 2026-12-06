@@ -187,8 +187,8 @@ public sealed class GameSession
             var result = _world.TryTransferJar(_world.Resource, target, jar);
             if (result.Accepted)
             {
-                RefreshMonitors();
                 AddEvent("ResourceTransferred", "world", $"资源转移：{actualType} 从资源区进入{target.Name}。");
+                RefreshMonitors();
             }
             return new ResourceTransferResult(result.Accepted, result.Message ?? (result.Accepted ? "Jar 已转移。" : "V3 拒绝转移。"), StateUnsafe());
         }
@@ -207,8 +207,8 @@ public sealed class GameSession
             var result = _world.TryTransferLiquid(_world.Resource, target, type);
             if (result.Accepted)
             {
-                RefreshMonitors();
                 AddEvent("ResourceTransferred", "world", $"资源转移：1 份{type}液从资源区进入{target.Name}。");
+                RefreshMonitors();
             }
             return new ResourceTransferResult(result.Accepted, result.Message ?? (result.Accepted ? "液体已转移。" : "V3 拒绝转移。"), StateUnsafe());
         }

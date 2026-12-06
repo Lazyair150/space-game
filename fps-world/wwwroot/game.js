@@ -464,7 +464,7 @@ function renderState(next) {
   }
 }
 function flowKindLabel(kind) {
-  const labels = { ResourceGenerated:"资源生成", ResourceTransferred:"资源转移", OrderStarted:"订单启动", "V3:Locked":"资源锁定", "V3:GateOpened":"路线放行", "V3:OperationApplied":"工作台操作", "V3:Delivered":"订单交付", SkillReleased:"技能释放", OrderAborted:"订单中止" };
+  const labels = { ResourceGenerated:"资源生成", ResourceTransferred:"资源转移", OrderBecameFeasible:"Monitor：订单可行", OrderBecameInfeasible:"Monitor：订单不可行", OrderStarted:"订单启动", "V3:Locked":"资源锁定", "V3:GateOpened":"路线放行", "V3:OperationApplied":"工作台操作", "V3:Delivered":"订单交付", SkillReleased:"技能释放", OrderAborted:"订单中止" };
   return labels[kind] || kind;
 }
 function renderFlowTimeline() {
@@ -491,7 +491,7 @@ function renderFlowTimeline() {
       <span class="flow-arrow">→</span>
       <div class="flow-node"><small>MAIN WORKBENCH</small><b>Jar × ${frame.mainJarCount}</b><b>液体 × ${frame.mainStoredLiquid}</b><em>预留 ${frame.mainReservedLiquid}</em></div>
       <span class="flow-arrow">→</span>
-      <div class="flow-node"><small>ORDER / EXECUTION</small><b>队列 × ${frame.mainQueueCount}</b><b>${escapeHtml(frame.executionState || "未启动")}</b></div>
+      <div class="flow-node"><small>MONITOR / EXECUTION</small><b>可行性：${frame.monitorFeasible ? "可行" : "不可行"}</b><b>队列 × ${frame.mainQueueCount}</b><b>${escapeHtml(frame.executionState || "未启动")}</b></div>
       <span class="flow-arrow">→</span>
       <div class="flow-node skill-node"><small>SKILL</small><b>${frame.kind === "SkillReleased" ? "已交付 / 已释放" : "等待 Delivered"}</b></div>
     </div>
