@@ -100,7 +100,7 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 - 最终交付工作流以 `docs/32` 至 `docs/38` 为入口；任务状态以 `docs/33`、验收证据以 `docs/35`、实际变更以 `docs/36` 为准。
 - 首轮规则收敛已修复跨区域资源转移提交边界、普通拒绝消耗 CommitId、运行期订单阴阳混装三项问题。
 - 已新增 Contracts / Runtime 项目与 `V3WorldSession`，提供 Session 生命周期、稳定句柄、资源命令、订单启动、显式 Scheduler 推进、快照和状态变化通知。
-- 已新增只直接引用 Runtime 的独立宿主示例；CI run 47636263742 已实际运行成功，Release Build 0 warnings / 0 errors，347/347 tests；HostSample 完成资源转移、订单执行、状态查询（Delivered=1/1），公开 API 边界扫描、AbortExecution 和 SessionRevision 测试通过。
+- 已新增只直接引用 Runtime 的独立宿主示例；CI run 47636861997 已实际运行成功，Release Build 0 warnings / 0 errors，349/349 tests；HostSample 完成资源转移、订单执行、状态查询（Delivered=1/1），公开 API 边界扫描、AbortExecution、SessionRevision 和 Workbench Observation 身份测试通过。
 - 仍未完成：完整规则调用路径审计、WorkBench 观察身份收敛、API 兼容性与版本治理、Godot 宿主适配、持久化范围决策和最终验收。
 
 
