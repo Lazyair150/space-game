@@ -206,3 +206,12 @@ public sealed class V3StateChangedEventArgs(
     public int SchedulerTick { get; } = schedulerTick;
     public string Reason { get; } = reason;
 }
+
+/// <summary>公开宿主契约版本；Preview 阶段不承诺跨预发布版本兼容。</summary>
+public static class V3ApiVersion
+{
+    public const int Major = 1;
+    public const int Minor = 0;
+    public const int Patch = 0;
+    public const string Version = "1.0.0-preview.1";
+}
