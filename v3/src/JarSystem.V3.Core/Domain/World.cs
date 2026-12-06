@@ -738,6 +738,7 @@ public sealed class World
 
         WireQueue(workbench.OperationQueue);
         scope.AddFact(new WorkbenchAttachedFact(
+            workbench.Id,
             slot.Name,
             slot.Generation,
             workbench.JarCapacity,
@@ -799,7 +800,7 @@ public sealed class World
                 detached.Code);
         }
 
-        scope.AddFact(new WorkbenchDetachedFact(slot.Name, slot.Generation));
+        scope.AddFact(new WorkbenchDetachedFact(workbench.Id, slot.Name, slot.Generation));
         return WorldCommandResult.Success();
     }
 

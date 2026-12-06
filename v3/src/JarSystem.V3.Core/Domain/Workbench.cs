@@ -32,11 +32,14 @@ public sealed class Workbench
         IEnumerable<ShapeId> extraShapes,
         IEnumerable<LiquidMark> acceptedLiquids,
         LiquidMark storedLiquidType,
-        int storedLiquidCount)
+        int storedLiquidCount,
+        WorkbenchId? identity = null)
     {
         ArgumentNullException.ThrowIfNull(mainShapes);
         ArgumentNullException.ThrowIfNull(extraShapes);
         ArgumentNullException.ThrowIfNull(acceptedLiquids);
+
+        Id = identity ?? WorkbenchId.New();
 
         if (jarCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(jarCapacity));
         if (liquidCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(liquidCapacity));
@@ -102,6 +105,9 @@ public sealed class Workbench
         _storedLiquidCount = storedLiquidCount;
         OperationQueue = new WorkbenchOperationQueue(this);
     }
+
+    /// <summary>工作台实例的稳定身份；构造后不可变，装配/卸载与槽位变化都不影响它。</summary>
+    public WorkbenchId Id { get; }
 
     public int JarCapacity { get; }
 

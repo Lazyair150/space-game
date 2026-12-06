@@ -26,6 +26,7 @@ public sealed class SlotFactTests
         Assert.True(result.Accepted, result.Message);
         var commit = world.LastCommit!;
         var fact = Assert.IsType<WorkbenchAttachedFact>(Assert.Single(commit.Facts!, fact => fact.Kind == "WorkbenchAttached"));
+        Assert.Equal(workbench.Id, fact.WorkbenchId);
         Assert.Equal(world.Main.Name, fact.SlotName);
         Assert.Equal(world.Main.Generation, fact.Generation);
         Assert.Equal(workbench.JarCapacity, fact.JarCapacity);
@@ -38,7 +39,8 @@ public sealed class SlotFactTests
     [Fact]
     public void DetachCommitCarriesDetachedFactAndChangedZone()
     {
-        var world = new World(TestData.MainWorkbench(storedLiquidCount: 0), TestData.Secondary());
+        var main = TestData.MainWorkbench(storedLiquidCount: 0);
+        var world = new World(main, TestData.Secondary());
         world.Seal();
         var zoneVersion = world.ZoneVersion(world.Main);
 
@@ -47,6 +49,7 @@ public sealed class SlotFactTests
         Assert.True(result.Accepted, result.Message);
         var commit = world.LastCommit!;
         var fact = Assert.IsType<WorkbenchDetachedFact>(Assert.Single(commit.Facts!, fact => fact.Kind == "WorkbenchDetached"));
+        Assert.Equal(main.Id, fact.WorkbenchId);
         Assert.Equal(world.Main.Name, fact.SlotName);
         Assert.Equal(zoneVersion + 1, world.ZoneVersion(world.Main));
         Assert.Null(world.Main.Workbench);

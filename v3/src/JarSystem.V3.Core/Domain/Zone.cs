@@ -106,6 +106,12 @@ public sealed class Zone
 
     public Workbench? Workbench { get; private set; }
 
+    /// <summary>
+    /// 当前装配的工作台身份；空槽或普通区返回 null。身份由 Workbench 实例自身持有，
+    /// 不随槽位 Generation 变化。
+    /// </summary>
+    public WorkbenchId? WorkbenchId => Workbench?.Id;
+
     /// <summary>槽位装配代次；每次成功装配或解绑递增。只用于区分同一槽位的装配轮次。</summary>
     public int Generation { get; private set; }
 

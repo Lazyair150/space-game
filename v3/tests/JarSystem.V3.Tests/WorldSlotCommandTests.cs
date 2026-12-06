@@ -38,6 +38,8 @@ public sealed class WorldSlotCommandTests
         Assert.Equal(TransitionKind.AttachWorkbench, commit.Kind);
         var fact = Assert.Single(commit.Facts!);
         var attached = Assert.IsType<WorkbenchAttachedFact>(fact);
+        Assert.Equal(workbench.Id, attached.WorkbenchId);
+        Assert.Equal(world.Secondary.WorkbenchId, attached.WorkbenchId);
         Assert.Equal("从工作台区", attached.SlotName);
         Assert.Equal(3, attached.Generation);
     }
@@ -108,6 +110,7 @@ public sealed class WorldSlotCommandTests
         var commit = Assert.IsType<CommitEnvelope>(world.LastCommit);
         Assert.Equal(TransitionKind.DetachWorkbench, commit.Kind);
         var detached = Assert.IsType<WorkbenchDetachedFact>(Assert.Single(commit.Facts!));
+        Assert.Equal(workbench.Id, detached.WorkbenchId);
         Assert.Equal("主工作台区", detached.SlotName);
         Assert.Equal(2, detached.Generation);
     }
