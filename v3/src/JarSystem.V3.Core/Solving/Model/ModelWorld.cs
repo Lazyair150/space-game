@@ -9,8 +9,8 @@ public sealed class ModelWorld
 {
     private readonly ModelState _initial;
     private ModelWorld(
-        ModelWorkbench main,
-        ModelWorkbench secondary,
+        ModelWorkbench? main,
+        ModelWorkbench? secondary,
         IReadOnlyList<ModelBoundary> route,
         IReadOnlyDictionary<JarType, int> demand,
         ModelState initial)
@@ -22,9 +22,9 @@ public sealed class ModelWorld
         _initial = initial.Clone();
     }
 
-    public ModelWorkbench Main { get; }
+    public ModelWorkbench? Main { get; }
 
-    public ModelWorkbench Secondary { get; }
+    public ModelWorkbench? Secondary { get; }
 
     public IReadOnlyList<ModelBoundary> Route { get; }
 
@@ -56,12 +56,17 @@ public sealed class ModelWorld
 
             // 订单区没有工作台。到订单区的最后一段受“最后一台工作台”的 jar 容量限制，
             // 这是订单实现路径的规则，不是订单区自己的容量。散装液不进入订单区。
+            // 空槽位不允许 jar/散装液进入、离开或经过，模型里用零容量边界表达。
             var toOrder = ReferenceEquals(to, world.Order);
+            var toEmptySlot = to.IsWorkbenchSlot && to.Workbench is null;
+            var fromEmptySlot = from.IsWorkbenchSlot && from.Workbench is null;
             var jarCapacity = toOrder
-                ? from.Workbench?.JarCapacity ?? int.MaxValue
-                : to.JarCapacity;
-            var liquidCapacity = toOrder ? 0 : to.LiquidCapacity;
-            var accepted = toOrder ? (IReadOnlySet<LiquidMark>)new HashSet<LiquidMark>() : to.AcceptedLiquids;
+                ? fromEmptySlot ? 0 : from.Workbench?.JarCapacity ?? int.MaxValue
+                : toEmptySlot ? 0 : to.JarCapacity;
+            var liquidCapacity = toOrder || toEmptySlot || fromEmptySlot ? 0 : to.LiquidCapacity;
+            var accepted = toOrder || toEmptySlot || fromEmptySlot
+                ? (IReadOnlySet<LiquidMark>)new HashSet<LiquidMark>()
+                : to.AcceptedLiquids;
 
             route.Add(new ModelBoundary(
                 zoneIndex[from],
@@ -71,7 +76,9 @@ public sealed class ModelWorld
                 jarCapacity,
                 liquidCapacity,
                 accepted,
-                to.Workbench is not null));
+                to.IsWorkbenchSlot && to.Workbench is not null,
+                from.Workbench?.Id,
+                to.Workbench?.Id));
         }
 
         var initial = new ModelState();
@@ -81,8 +88,8 @@ public sealed class ModelWorld
         CopyZone(initial, ModelState.Order, world.Order);
 
         return new ModelWorld(
-            ModelWorkbench.From(world.Main.Workbench!),
-            ModelWorkbench.From(world.Secondary.Workbench!),
+            ModelWorkbench.From(world.Main.Workbench),
+            ModelWorkbench.From(world.Secondary.Workbench),
             route,
             new Dictionary<JarType, int>(order.Counts),
             initial);

@@ -34,6 +34,7 @@
 - [Design Note 0001](docs/architecture/design-note-0001-post-commit-observation.md)：提交后只读观察的契约、快照完整性、异常/重入边界、Stage 1 实现与验证。
 - [Audit 0002](docs/architecture/audit-0002-state-write-boundaries.md)：V3 状态写入边界清单；World 门面、Execution 公开入口、Zone/Workbench/Queue internal 写面与 P0 旁路。
 - [V3 最终验收报告](docs/V3-Final-Acceptance-Report.md)：收尾范围、A01–A31 审计、R-01..R-08 任务、230/230 测试与 Web 闭环证据、差异与风险、阶段门结论。
+- [工作台个体与区域装配演进设计](docs/24-工作台个体与区域装配演进设计.md)：Workbench 个体身份、规格属性、Main/Secondary 区域职能、装配/卸载与变化通知的设计研究（当前仅为讨论稿）。
 
 ## 目录
 
@@ -68,7 +69,7 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 
 ## 当前状态
 
-- M0–M23（含 M23.1）完成；230 个 xUnit v3 facts 全过；Release 构建 0 warning。
+- M0–M23（含 M23.1）完成；315 个 xUnit v3 facts、327 个用例全过；Release 构建 0 warning。
 - C 阶段 Phase 1（提交契约：CommitIdentity/CommitEnvelope/Fact、Gate/Lock/Deliver 的 Check→Apply 拆分、故障门）已实现，见 `docs/architecture/c-phase-implementation-log.md`；设计基线见 `design-note-0002` 与 `review-0002-c-phase-acceptance-baseline.md`。
 - 执行领域直接消费 `ModelPlan`（配方层已删除）；工作台 FIFO 队列（M9）、`Execution.Step()`（M10）、`WorldScheduler` 多执行接踵（M11）、逐 jar/液体事件记录与散装液预留（M12）、监视器计划缓存（M13）、区单件转移替代阀门（M14）、阶段检查器（M15）、事件身份/不变式（M16）、按区版本与路径依赖（M17）、增量状态流（M18）、订单生命周期（M19）、后续闸门液体跨区预留（M20）已实现。
 - 订单库（M21）：`OrderLibrary` 提供三分法、充液罐优先定形状、并列顺序优先、1–3/4–6/7–9 等级与八条入库校验；`/api/catalog` 与页面“订单模板”页签可查看/填入 6 张模板。

@@ -24,6 +24,8 @@ internal enum TransitionKind
     QueueExecute,
     QueueEnqueue,
     QueueResultConsume,
+    AttachWorkbench,
+    DetachWorkbench,
 }
 
 /// <summary>

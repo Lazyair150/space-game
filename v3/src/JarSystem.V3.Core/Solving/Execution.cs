@@ -123,6 +123,16 @@ public sealed class Execution
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(order);
 
+        if (world.Main.Workbench is null)
+        {
+            throw new InvalidOperationException("订单不可行：主工作台槽位为空，A/B 路线都不可行。");
+        }
+
+        if (order.Type == OrderType.B && world.Secondary.Workbench is null)
+        {
+            throw new InvalidOperationException("订单不可行：从工作台槽位为空，B 路线不可行。");
+        }
+
         var model = ModelWorld.From(world, order);
         var plan = ModelPlanner.Solve(model)
             ?? throw new InvalidOperationException("订单不可行：模型找不到计划。");
@@ -418,6 +428,11 @@ public sealed class Execution
             throw new InvalidOperationException(result.Message ?? "终止执行失败。");
         }
 
+        if (_executionId is { } abortedId)
+        {
+            _world.UnregisterExecutionDependency(abortedId);
+        }
+
         Emit(new ExecutionEvent(ExecutionEventKind.Aborted, reason, 0, 0, Cost: 0));
         return _state;
     }
@@ -594,6 +609,10 @@ public sealed class Execution
         }
 
         _plannedReservations.Clear();
+        _world.RegisterExecutionDependency(
+            _executionId!.Value,
+            _world.RouteFor(_order.Type).Where(zone =>
+                ReferenceEquals(zone, _world.Main) || ReferenceEquals(zone, _world.Secondary)));
         var lockedTypes = string.Join("、", _locked.Select(jar => jar.Type.ToString()));
         _state = ExecutionState.Locked;
         Emit(new ExecutionEvent(
@@ -805,8 +824,15 @@ public sealed class Execution
     private bool GateTransfer(GateAction gate)
     {
         var boundary = _model.Route[gate.GateIndex];
-        var source = ZoneByIndex(boundary.FromZone);
-        var target = ZoneByIndex(boundary.ToZone);
+        if (!TryResolveBoundaryZone(boundary.FromWorkbenchId, boundary.FromZone, out var source, out var sourceFailure))
+        {
+            return Fail(sourceFailure!);
+        }
+
+        if (!TryResolveBoundaryZone(boundary.ToWorkbenchId, boundary.ToZone, out var target, out var targetFailure))
+        {
+            return Fail(targetFailure!);
+        }
         var executionId = _executionId ?? throw new InvalidOperationException("执行实例没有 id。");
 
         // 候选校验（只读）：载荷中缺少本执行锁定的 jar 时，放闸整体拒绝。
@@ -1081,7 +1107,11 @@ public sealed class Execution
         }
 
         var pendingZone = ZoneByIndex(_pendingOperation.Zone);
-        var pendingQueue = pendingZone.Workbench!.OperationQueue;
+        var pendingQueue = pendingZone.Workbench?.OperationQueue;
+        if (pendingQueue is null)
+        {
+            return Fail($"区 {pendingZone.Name} 没有工作台，无法等待工作台结果。");
+        }
         var takeExecutionId = _executionId ??
                               throw new InvalidOperationException("执行实例没有 id。");
         WorkbenchHeadResult? result = null;
@@ -1267,6 +1297,7 @@ public sealed class Execution
             return _state;
         }
 
+        _world.UnregisterExecutionDependency(executionId);
         Emit(new ExecutionEvent(
             ExecutionEventKind.Delivered,
             $"交付 {_delivered} 只 jar；其余锁定 jar 留在原区并释放。",
@@ -1304,6 +1335,11 @@ public sealed class Execution
 
     private bool FailAfterFault(string reason)
     {
+        if (_executionId is { } faultedId)
+        {
+            _world.UnregisterExecutionDependency(faultedId);
+        }
+
         Emit(new ExecutionEvent(ExecutionEventKind.Failed, reason, 0, 0, Cost: 0));
         _state = ExecutionState.Aborted;
         return false;
@@ -1412,4 +1448,31 @@ public sealed class Execution
         ModelState.Order => _world.Order,
         _ => throw new InvalidOperationException($"未知的区索引 {index}。"),
     };
+
+    /// <summary>
+    /// 把模型边界解析成真实区。带 WorkbenchId 的边界必须仍装配在模型期望的位置；
+    /// 工作台被卸载或替换后，计划不再可执行，也不能把旧计划落到新工作台上。
+    /// </summary>
+    private bool TryResolveBoundaryZone(
+        WorkbenchId? workbenchId,
+        int modelZone,
+        out Zone zone,
+        out string? failure)
+    {
+        zone = ZoneByIndex(modelZone);
+        failure = null;
+        if (workbenchId is not { } id)
+        {
+            return true;
+        }
+
+        if (_world.TryGetWorkbenchZone(id, out var installed)
+            && ReferenceEquals(installed, zone))
+        {
+            return true;
+        }
+
+        failure = $"工作台 {id} 已不再装配在模型路线期望的位置，闸门无法推进。";
+        return false;
+    }
 }

@@ -166,7 +166,7 @@ public sealed class WorldMutationBoundaryTests
         Assert.Throws<NotSupportedException>(
             () => ((IDictionary<ModelJar, int>)modelState.JarsOf(ModelState.Resource)).Clear());
 
-        var modelWorkbench = ModelWorkbench.From(world.Main.Workbench!);
+        var modelWorkbench = ModelWorkbench.From(world.Main.Workbench)!;
         Assert.False(modelWorkbench.MainShapes is HashSet<ShapeId>);
         Assert.False(modelWorkbench.ExtraShapes is HashSet<ShapeId>);
         Assert.False(modelWorkbench.AcceptedLiquids is HashSet<LiquidMark>);

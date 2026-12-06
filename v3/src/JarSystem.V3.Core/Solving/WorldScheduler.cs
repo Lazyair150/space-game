@@ -72,13 +72,13 @@ public sealed class WorldScheduler
         var waiting = 0;
         var progressed = false;
 
-        // 每个工作台先获得一次执行机会；FIFO 由工作台队列自己保证。
-        // 调度器不判断操作是否允许，只把队首交给工作台模块。
+        // 每个已装配工作台先获得一次执行机会；FIFO 由工作台队列自己保证。
+        // 调度器按 Workbench 身份遍历，不依赖固定槽位或 Zone 引用。
         var pumped = 0;
-        foreach (var zone in new[] { _world.Main, _world.Secondary })
+        foreach (var workbench in _world.InstalledWorkbenches)
         {
-            var queue = zone.Workbench?.OperationQueue;
-            if (queue is null || queue.Count == 0)
+            var queue = workbench.OperationQueue;
+            if (queue.Count == 0)
             {
                 continue;
             }
@@ -143,8 +143,7 @@ public sealed class WorldScheduler
         }
 
         var stillActive = _executions.Any(e => !IsTerminal(e.State));
-        var queued = (_world.Main.Workbench?.OperationQueue.Count ?? 0)
-            + (_world.Secondary.Workbench?.OperationQueue.Count ?? 0);
+        var queued = _world.InstalledWorkbenches.Sum(workbench => workbench.OperationQueue.Count);
         var blocked = stillActive && !progressed;
         var blockReasons = blocked ? DescribeBlockedExecutions() : Array.Empty<string>();
         return new SchedulerTick(events, waiting, pumped, blocked)

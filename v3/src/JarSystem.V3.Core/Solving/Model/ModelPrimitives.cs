@@ -50,9 +50,9 @@ public sealed class ModelWorkbench
 
     public IReadOnlySet<LiquidMark> AcceptedLiquids => _acceptedView;
 
-    public static ModelWorkbench From(Workbench workbench)
+    public static ModelWorkbench? From(Workbench? workbench)
     {
-        ArgumentNullException.ThrowIfNull(workbench);
+        if (workbench is null) return null;
         return new ModelWorkbench(
             workbench.JarCapacity,
             workbench.LiquidCapacity,
@@ -88,7 +88,9 @@ public sealed record ModelBoundary
         int jarCapacity,
         int liquidCapacity,
         IReadOnlySet<LiquidMark> acceptedLiquids,
-        bool toIsWorkbench)
+        bool toIsWorkbench,
+        WorkbenchId? fromWorkbenchId = null,
+        WorkbenchId? toWorkbenchId = null)
     {
         FromZone = fromZone;
         ToZone = toZone;
@@ -98,6 +100,8 @@ public sealed record ModelBoundary
         LiquidCapacity = liquidCapacity;
         AcceptedLiquids = new ReadOnlySet<LiquidMark>(new HashSet<LiquidMark>(acceptedLiquids));
         ToIsWorkbench = toIsWorkbench;
+        FromWorkbenchId = fromWorkbenchId;
+        ToWorkbenchId = toWorkbenchId;
     }
 
     public int FromZone { get; }
@@ -108,4 +112,10 @@ public sealed record ModelBoundary
     public int LiquidCapacity { get; }
     public IReadOnlySet<LiquidMark> AcceptedLiquids { get; }
     public bool ToIsWorkbench { get; }
+
+    /// <summary>源端的工作台身份；源端不是工作台时为 null。</summary>
+    public WorkbenchId? FromWorkbenchId { get; }
+
+    /// <summary>目的端的工作台身份；目的端不是工作台时为 null。</summary>
+    public WorkbenchId? ToWorkbenchId { get; }
 }

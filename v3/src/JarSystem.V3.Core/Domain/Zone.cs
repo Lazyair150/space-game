@@ -61,7 +61,8 @@ public sealed class Zone
         Workbench? workbench = null,
         int jarCapacity = int.MaxValue,
         int liquidCapacity = int.MaxValue,
-        IEnumerable<LiquidMark>? acceptedLiquids = null)
+        IEnumerable<LiquidMark>? acceptedLiquids = null,
+        bool isWorkbenchSlot = false)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -72,15 +73,18 @@ public sealed class Zone
         if (liquidCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(liquidCapacity));
 
         Name = name;
+        IsWorkbenchSlot = isWorkbenchSlot || workbench is not null;
         _jarsView = _jars.AsReadOnly();
-        Workbench = workbench;
         if (workbench is not null)
         {
             // 工作台是区的内部槽；预留账本与工作台操作由所属 Zone 统一提交。
             if (workbench.OwnerZone is not null)
                 throw new InvalidOperationException("一个工作台不能同时属于多个 Zone。");
-            workbench.OwnerZone = this;
-            workbench.Changed = () => Changed?.Invoke();
+            if (workbench.OperationQueue.Count > 0)
+                throw new InvalidOperationException("工作台队列还有待执行操作，不能装配。");
+            if (workbench.OperationQueue.PendingResultCount > 0)
+                throw new InvalidOperationException("工作台还有未消费的执行结果，不能装配。");
+            Bind(workbench);
         }
 
         _jarCapacity = jarCapacity;
@@ -97,7 +101,103 @@ public sealed class Zone
 
     public string Name { get; }
 
-    public Workbench? Workbench { get; }
+    /// <summary>本区是否是 Main/Secondary 工作台槽位；槽位身份不随装配状态改变。</summary>
+    public bool IsWorkbenchSlot { get; }
+
+    public Workbench? Workbench { get; private set; }
+
+    /// <summary>
+    /// 当前装配的工作台身份；空槽或普通区返回 null。身份由 Workbench 实例自身持有，
+    /// 不随槽位 Generation 变化。
+    /// </summary>
+    public WorkbenchId? WorkbenchId => Workbench?.Id;
+
+    /// <summary>槽位装配代次；每次成功装配或解绑递增。只用于区分同一槽位的装配轮次。</summary>
+    public int Generation { get; private set; }
+
+    /// <summary>
+    /// 槽位当前状态：普通区为 NotWorkbenchSlot；Main/Secondary 在无 Workbench 时为 Empty，
+    /// 有 Workbench 时为 Occupied。槽位身份不随装配状态改变。
+    /// </summary>
+    public SlotState Slot =>
+        !IsWorkbenchSlot ? SlotState.NotWorkbenchSlot
+        : Workbench is null ? SlotState.Empty
+        : SlotState.Occupied;
+
+    /// <summary>只读复核装配；不修改任何状态。</summary>
+    internal SlotCheck CheckAttach(Workbench? workbench)
+    {
+        if (!IsWorkbenchSlot)
+            return SlotCheck.Reject(SlotRejectionCode.SlotNotSlot, $"区 {Name} 不是工作台槽位。");
+        if (workbench is null)
+            return SlotCheck.Reject(SlotRejectionCode.InvalidArgument, "装配参数不能为空。");
+        if (Workbench is not null)
+            return SlotCheck.Reject(SlotRejectionCode.SlotOccupied, $"区 {Name} 已经装有工作台。");
+        if (workbench.OwnerZone is not null)
+            return SlotCheck.Reject(
+                SlotRejectionCode.WorkbenchAlreadyOwned, "该工作台已经属于另一个区。");
+        if (workbench.OperationQueue.Count > 0)
+            return SlotCheck.Reject(SlotRejectionCode.QueueNotEmpty, "工作台队列还有待执行操作。");
+        if (workbench.OperationQueue.PendingResultCount > 0)
+            return SlotCheck.Reject(SlotRejectionCode.PendingResults, "工作台还有未消费的执行结果。");
+        return SlotCheck.Accept();
+    }
+
+    /// <summary>装配工作台：校验通过后建立唯一归属并接线；拒绝零副作用。</summary>
+    internal SlotCheck AttachWorkbench(Workbench workbench, WorldTransitionScope? scope = null)
+    {
+        var check = CheckAttach(workbench);
+        if (!check.Accepted) return check;
+        Bind(workbench);
+        Publish(scope);
+        return check;
+    }
+
+    /// <summary>只读复核卸载（策略 B）：允许保留未锁定 Jar 与未预留存量液。</summary>
+    internal SlotCheck CheckDetach()
+    {
+        if (!IsWorkbenchSlot)
+            return SlotCheck.Reject(SlotRejectionCode.SlotNotSlot, $"区 {Name} 不是工作台槽位。");
+        var workbench = Workbench;
+        if (workbench is null)
+            return SlotCheck.Reject(SlotRejectionCode.SlotEmpty, $"区 {Name} 没有工作台。");
+        if (workbench.OperationQueue.Count > 0)
+            return SlotCheck.Reject(SlotRejectionCode.QueueNotEmpty, "工作台队列还有待执行操作。");
+        if (workbench.OperationQueue.PendingResultCount > 0)
+            return SlotCheck.Reject(SlotRejectionCode.PendingResults, "工作台还有未消费的执行结果。");
+        if (ReservedLiquidCount > 0)
+            return SlotCheck.Reject(SlotRejectionCode.Reservations, "区里还有未释放的执行液体预留。");
+        if (workbench.Jars.Any(jar => jar.ExecutionId is not null))
+            return SlotCheck.Reject(SlotRejectionCode.LockedJars, "工作台还有被执行锁定的 Jar。");
+        return SlotCheck.Accept();
+    }
+
+    /// <summary>卸载工作台：解除归属与 Changed 接线；实例资源保留在实例内。</summary>
+    internal SlotCheck DetachWorkbench(WorldTransitionScope? scope = null)
+    {
+        var check = CheckDetach();
+        if (!check.Accepted) return check;
+        Unbind();
+        Publish(scope);
+        return check;
+    }
+
+    private void Bind(Workbench workbench)
+    {
+        Workbench = workbench;
+        workbench.OwnerZone = this;
+        workbench.Changed = () => Changed?.Invoke();
+        Generation++;
+    }
+
+    private void Unbind()
+    {
+        var workbench = Workbench!;
+        workbench.Changed = null;
+        workbench.OwnerZone = null;
+        Workbench = null;
+        Generation++;
+    }
 
     public IReadOnlyList<Jar> Jars => Workbench?.Jars ?? _jarsView;
 
@@ -112,33 +212,47 @@ public sealed class Zone
 
     public int StoredLiquidCount => Workbench?.StoredLiquidCount ?? _storedLiquidCount;
 
-    /// <summary>已被执行实例预留、其它执行不可用的散装液数量。</summary>
-    public int ReservedLiquidCount => _liquidReservations.Values.Sum();
+    /// <summary>已被执行实例预留、其它执行不可用的散装液数量；有工作台时账本跟随工作台（R1）。</summary>
+    public int ReservedLiquidCount => Workbench?.ReservedLiquidCount ?? _liquidReservations.Values.Sum();
 
-    /// <summary>读取指定执行实例在本区持有的预留数量；Zone 是预留数量的唯一权威账本。</summary>
+    /// <summary>读取指定执行实例持有的预留数量；有工作台时由工作台账本回答。</summary>
     internal int ReservedLiquidCountFor(int executionId)
     {
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
-        return _liquidReservations.GetValueOrDefault(executionId);
+        return Workbench?.ReservedLiquidCountFor(executionId)
+            ?? _liquidReservations.GetValueOrDefault(executionId);
     }
 
     /// <summary>返回预留归属的只读快照，供世界不变式检查使用。</summary>
     internal IReadOnlyDictionary<int, int> LiquidReservationSnapshot() =>
-        new Dictionary<int, int>(_liquidReservations);
+        Workbench?.LiquidReservationSnapshot() ?? new Dictionary<int, int>(_liquidReservations);
 
-    /// <summary>释放指定执行实例在本区的全部预留；终态清理不依赖执行器镜像数量。</summary>
+    /// <summary>释放指定执行实例的全部预留；终态清理不依赖执行器镜像数量。</summary>
     internal int ReleaseAllLiquidReservations(int executionId, WorldTransitionScope? scope = null)
     {
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
-        if (!_liquidReservations.Remove(executionId, out var released)) return 0;
-        Publish(scope);
+        int released;
+        if (Workbench is not null)
+        {
+            released = Workbench.ReleaseAllLiquidReservations(executionId);
+        }
+        else if (!_liquidReservations.Remove(executionId, out released))
+        {
+            return 0;
+        }
+
+        if (released > 0)
+        {
+            Publish(scope);
+        }
+
         return released;
     }
 
     /// <summary>当前可供新执行预留/阀门移动的散装液数量。</summary>
     public int AvailableLiquidCount => Math.Max(0, StoredLiquidCount - ReservedLiquidCount);
 
-    /// <summary>预留散装液；只检查剩余可用量，不移动液体。</summary>
+    /// <summary>预留散装液；只检查剩余可用量，不移动液体。有工作台时写入工作台账本。</summary>
     internal bool TryReserveLiquid(
         LiquidMark type,
         int count,
@@ -150,9 +264,46 @@ public sealed class Zone
         if (StoredLiquidCount == 0 || StoredLiquidType != type) return false;
         if (AvailableLiquidCount < count) return false;
 
-        _liquidReservations[executionId] = _liquidReservations.GetValueOrDefault(executionId) + count;
+        if (Workbench is not null)
+        {
+            if (!Workbench.TryReserveLiquid(type, count, executionId))
+            {
+                return false;
+            }
+        }
+        else
+        {
+            _liquidReservations[executionId] = _liquidReservations.GetValueOrDefault(executionId) + count;
+        }
+
         Publish(scope);
         return true;
+    }
+
+    internal void ConsumeReservedLiquid(int executionId, int count)
+    {
+        if (count <= 0) return;
+        if (Workbench is not null)
+        {
+            Workbench.ConsumeReservedLiquid(executionId, count);
+            return;
+        }
+
+        var remaining = _liquidReservations.GetValueOrDefault(executionId) - count;
+        if (remaining <= 0) _liquidReservations.Remove(executionId);
+        else _liquidReservations[executionId] = remaining;
+    }
+
+    internal void AddReservedLiquid(int executionId, int count)
+    {
+        if (count <= 0) return;
+        if (Workbench is not null)
+        {
+            Workbench.AddReservedLiquid(executionId, count);
+            return;
+        }
+
+        _liquidReservations[executionId] = _liquidReservations.GetValueOrDefault(executionId) + count;
     }
 
     /// <summary>
@@ -173,7 +324,7 @@ public sealed class Zone
             return WorkbenchOperationCheck.Rejected($"操作 {entry.Operation} 对 {entry.Jar.Type} 不可用。");
 
         var required = Workbench.RequiredLiquidFor(entry.Jar, entry.Operation);
-        var ownedReservation = _liquidReservations.GetValueOrDefault(entry.ExecutionId);
+        var ownedReservation = ReservedLiquidCountFor(entry.ExecutionId);
         var reservedConsumed = Math.Min(required, ownedReservation);
         if (AvailableLiquidCount < required - reservedConsumed)
             return WorkbenchOperationCheck.Rejected(
@@ -206,10 +357,7 @@ public sealed class Zone
 
         if (reservedLiquidConsumed > 0)
         {
-            var ownedReservation = _liquidReservations.GetValueOrDefault(entry.ExecutionId);
-            var remaining = ownedReservation - reservedLiquidConsumed;
-            if (remaining <= 0) _liquidReservations.Remove(entry.ExecutionId);
-            else _liquidReservations[entry.ExecutionId] = remaining;
+            ConsumeReservedLiquid(entry.ExecutionId, reservedLiquidConsumed);
         }
 
         Publish(scope);
@@ -235,6 +383,8 @@ public sealed class Zone
     internal ZoneCheck CheckAddJar(Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
+        if (IsWorkbenchSlot && Workbench is null)
+            return ZoneCheck.Reject($"空槽位 {Name} 不能接收 jar。");
         return CanAcceptJar(jar)
             ? ZoneCheck.Accept()
             : ZoneCheck.Reject($"目标区 {Name} 不接受该 jar（容量或重复）。");
@@ -258,23 +408,38 @@ public sealed class Zone
 
     private void AddJarCore(Jar jar)
     {
+        if (IsWorkbenchSlot && Workbench is null)
+            throw new InvalidOperationException($"空槽位 {Name} 不能接收 jar。");
         if (Workbench is not null) Workbench.AddJar(jar);
         else _jars.Add(jar);
     }
 
     private bool RemoveJarCore(Jar jar) =>
-        Workbench is not null ? Workbench.RemoveJar(jar) : _jars.Remove(jar);
+        IsWorkbenchSlot && Workbench is null
+            ? false
+            : Workbench is not null ? Workbench.RemoveJar(jar) : _jars.Remove(jar);
 
     /// <summary>目标区是否还能接受这一只 jar（容量；不判断占用）。</summary>
     public bool CanAcceptJar(Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
+        if (IsWorkbenchSlot && Workbench is null)
+        {
+            // 空槽位关闭：不能进入、离开或经过。
+            return false;
+        }
+
         return !Jars.Contains(jar) && Jars.Count < JarCapacity;
     }
 
     /// <summary>目标区是否还能接受一份该液性的散装液。</summary>
     public bool CanAcceptLiquid(LiquidMark type)
     {
+        if (IsWorkbenchSlot && Workbench is null)
+        {
+            return false;
+        }
+
         if (type == LiquidMark.Empty || !AcceptedLiquids.Contains(type))
         {
             return false;
@@ -299,6 +464,10 @@ public sealed class Zone
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(jar);
+        if (IsWorkbenchSlot && Workbench is null)
+            return ZoneCheck.Reject($"源区 {Name} 是空槽位，不能移出 jar。");
+        if (target.IsWorkbenchSlot && target.Workbench is null)
+            return ZoneCheck.Reject($"目标区 {target.Name} 是空槽位，不能接收 jar。");
         if (!Jars.Contains(jar))
             return ZoneCheck.Reject("源区不含该 jar。");
         if (jar.ExecutionId is not null && jar.ExecutionId != executionId)
@@ -340,6 +509,10 @@ public sealed class Zone
     internal ZoneCheck CheckTransferLiquidTo(Zone target, LiquidMark type)
     {
         ArgumentNullException.ThrowIfNull(target);
+        if (IsWorkbenchSlot && Workbench is null)
+            return ZoneCheck.Reject($"源区 {Name} 是空槽位，不能移出散装液。");
+        if (target.IsWorkbenchSlot && target.Workbench is null)
+            return ZoneCheck.Reject($"目标区 {target.Name} 是空槽位，不能接收散装液。");
         if (ReferenceEquals(this, target) ||
             type == LiquidMark.Empty ||
             StoredLiquidCount == 0 ||
@@ -393,6 +566,10 @@ public sealed class Zone
     {
         ArgumentNullException.ThrowIfNull(target);
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
+        if (IsWorkbenchSlot && Workbench is null)
+            return ReservedLiquidCheck.Reject($"源区 {Name} 是空槽位，不能移出散装液。");
+        if (target.IsWorkbenchSlot && target.Workbench is null)
+            return ReservedLiquidCheck.Reject($"目标区 {target.Name} 是空槽位，不能接收散装液。");
         if (ReferenceEquals(this, target) ||
             type == LiquidMark.Empty ||
             StoredLiquidCount == 0 ||
@@ -402,7 +579,7 @@ public sealed class Zone
             return ReservedLiquidCheck.Reject($"源区不提供 {type} 散装液，或目标区不接受/容量不足。");
         }
 
-        var ownedReservation = _liquidReservations.GetValueOrDefault(executionId);
+        var ownedReservation = ReservedLiquidCountFor(executionId);
         var consumesReservation = ownedReservation > 0;
         if (!consumesReservation && AvailableLiquidCount < 1)
             return ReservedLiquidCheck.Reject($"源区 {Name} 的散装液都已被预留。");
@@ -419,7 +596,6 @@ public sealed class Zone
     {
         ArgumentNullException.ThrowIfNull(target);
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
-        var ownedReservation = _liquidReservations.GetValueOrDefault(executionId);
 
         if (RemoveLiquidCore(1) != 1)
             throw new InvalidOperationException("液体转移在预检后失败：源区已不足一份。");
@@ -431,12 +607,10 @@ public sealed class Zone
 
         if (consumesReservation)
         {
-            if (ownedReservation == 1) _liquidReservations.Remove(executionId);
-            else _liquidReservations[executionId] = ownedReservation - 1;
+            ConsumeReservedLiquid(executionId, 1);
         }
 
-        target._liquidReservations[executionId] =
-            target._liquidReservations.GetValueOrDefault(executionId) + 1;
+        target.AddReservedLiquid(executionId, 1);
 
         Publish(scope);
         target.Publish(scope);
@@ -458,6 +632,9 @@ public sealed class Zone
 
     private bool TryAddLiquidCore(LiquidMark type, int count)
     {
+        if (IsWorkbenchSlot && Workbench is null)
+            return false;
+
         if (Workbench is not null)
             return Workbench.TryAddLiquid(type, count, notify: false);
 
@@ -472,6 +649,9 @@ public sealed class Zone
 
     private int RemoveLiquidCore(int count)
     {
+        if (IsWorkbenchSlot && Workbench is null)
+            return 0;
+
         if (Workbench is not null)
             return Workbench.RemoveLiquid(count, notify: false);
 
