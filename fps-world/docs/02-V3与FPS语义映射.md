@@ -1,6 +1,6 @@
 # V3 与 FPS 语义映射
 
-状态：设计基线 v1.0（2026-12-06）
+状态：设计基线 v1.1（2026-12-06）
 本文件是 V3 创新与 FPS 验证之间的总映射。表中“待设计”不等于已承诺实现。
 
 ## 1. 映射原则
@@ -18,17 +18,18 @@
 
 | V3 事实/概念 | FPS 当前表现 | 当前边界 |
 |---|---|---|
-| World | 持续运行的战斗世界 | 当前由 GameSession 创建 Core World |
-| Resource Zone | HUD 可用 Jar 数量 | 尚非可拾取的空间资源实体 |
-| Workbench | Main/Secondary 配置存在于初始化代码 | 尚无完整场景交互和动态切换 |
-| Jar / JarType | 订单需求和资源计数 | 当前生成的是圆形空 Jar |
-| 散装液 | 阳液存量 HUD | 当前由外部时钟自动生成 |
-| OrderDemand | 脉冲/光束订单 | 订单不是玩家自由编辑 |
-| Monitor | 技能卡片的可行状态 | 只读预测，不是资源承诺 |
-| Execution | 技能运行状态 | 由 Core 创建和推进 |
-| WorldScheduler | 执行观察面板 | 当前每次宿主 Tick 调用 |
-| Delivered | SkillReleased 的触发条件 | 技能效果由宿主表现 |
-| ExecutionEvent | 日志行 | 当前 FPS DTO 是简化投影 |
+| World | 持续运行的战斗世界 | 由 GameSession 创建；Host Tick、WorldVersion、CommitId 分别观察 |
+| Resource Zone | 地图资源补给站与资源区库存 | 周期生成 Jar/阳液；玩家按 E 转移到工作台 |
+| Workbench | Main/Secondary 两座地图设施 | 可 attach/detach；Main 支撑 OrderType.A，Secondary 支撑 OrderType.B |
+| Jar / JarType | Jar 形状、液性、占用和交付产物 | 资源观察帧展示每次提交后的精确状态 |
+| 散装液 | 资源区与工作台液体库存、预留和可用量 | 转移和消耗通过 Core World 命令 |
+| OrderDemand | Pulse(A/方形/Main)、Beam(B/长形/Secondary) | 固定技能模板，非自由编辑 |
+| Monitor | 技能卡片可行性与缺少资源 | 只读预测，不是资源承诺；工作台装配变化会影响结果 |
+| Execution | 技能订单的锁定、步骤、事件和终态 | 由 Core 创建和推进 |
+| WorldScheduler | 每个 Host Tick 的调度推进 | 宿主显式调用，世界时间向前 |
+| Delivered | SkillReleased 的唯一触发条件 | 交付产物由 ExecutionEvent 保留，效果由 FPS 表现 |
+| WorldCommitRecord | 每次成功 World Commit 的提交后快照 | 只读观察；不持久化、不回滚、不倒带 |
+| Mission / SkillStone | 任务进度与技能槽/技能石奖励 | FPS Host 状态；不伪装成 V3 Core 资源 |
 
 ## 3. 需要创新的语义主题
 
@@ -85,16 +86,19 @@ V3 的逻辑代价、执行 Step、事件数和 Scheduler Tick 已有不同含�
 
 ### 3.5 工作台装配、卸载与切换
 
-V3 已有工作台配置与世界拓扑的设计基础，但本分支当前 FPS 尚无可用交互。需要以实际 Core 规则和测试确认 Attach/Detach 能力，不得仅凭目标设计宣称完成。
+当前 FPS 已有地图实体交互：靠近 Main/Secondary 按 E 可 attach/detach；Core 的 `World.TryAttachWorkbench` / `World.TryDetachWorkbench` 执行真实拓扑变更。卸载不销毁实例、不清空库存、不迁移资源；存在活动 Execution 依赖、锁定 Jar、液体预留或未完成队列时拒绝卸载。重新装配同一实例会恢复库存。
 
-待验证语义：
-- 工作台实例是否有稳定身份；
-- 槽位为空与工作台被销毁是否不同；
-- 卸载后未锁定资源、存量液、队列、执行依赖如何处理；
-- 哪些在途状态阻止卸载；
-- 同一工作台重新装配是否恢复其状态；
-- 工作台装配变化是否影响求解、Monitor、执行中的计划；
-- 拓扑变化如何被事件和快照观察。
+当前两个工作台具有不同的玩法职责：
+- Main 对应 `OrderType.A`，脉冲订单要求方形空 Jar；
+- Secondary 对应 `OrderType.B`，光束订单要求长形空 Jar；
+- 对应工作台卸载后，Monitor 必须判定相应订单不可行；重新装配同一实例后恢复可行性。
+
+仍需持续验证：
+- 工作台身份与槽位身份不能混为一谈；
+- 卸载后的资源所有权仍属于原 Workbench 实例；
+- 活动 Execution、锁定 Jar、液体预留、队列和未取结果的阻止条件；
+- 拓扑变化通过 World Commit 观察流和快照呈现；
+- 重新装配后 Planner 重新求解，而不是沿用旧的可行性缓存。
 
 ## 4. 语义问题归属
 
