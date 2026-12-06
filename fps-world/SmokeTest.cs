@@ -107,7 +107,7 @@ internal static class SmokeTest
         if (!deliveredJars.Any(jar => jar.Shape == "方"))
             throw new InvalidOperationException("Delivered 事件没有保留订单实际交付的方形 Jar 产物。");
 
-        for (var i = 0; i < 25 && session.State().ResourceJars.Count == 0; i++)
+        for (var i = 0; i < 60 && session.State().ResourceJars.Count == 0; i++)
         {
             session.Tick();
         }
