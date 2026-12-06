@@ -38,7 +38,7 @@ FPS World 是浏览器运行的俯视角实时战斗原型。外层有玩家移�
 ## 4. 内层角色 World
 
 - 每个 GameSession 为当前玩家角色创建一个 V3 World；当前游戏原型只有一个玩家角色。
-- 当前角色 Resource 区按独立周期生产：阴液 30 Host Tick、阳液 20 Host Tick、火属性映射的圆形空 Jar 60 Host Tick；所有库存变更通过 V3 World 命令提交。
+- 角色资源区在游戏层只有 Jar 槽与单液体槽；当前默认 Ranger 构筑激活阳液（20 Host Tick）与火属性圆形空 Jar（60 Host Tick），Storm 构筑激活阴液。所有库存变更通过 V3 World 命令提交。
 - V3 普通 Resource Zone 已支持 Yin / Yang 同区并存、按液种库存/可用量/预留量、按液种转移与移除、提交后快照。Workbench 仍按单液种规格。
 - ModelState / ModelPlanner 已支持逐液种 Resource 库存与路线液种选择；测试覆盖 Yin 订单转入 Yin Main Workbench，Yang 保留在 Resource。Route B 的同订单双液流分配仍未实现。
 - 角色阴阳/元素属性与生产周期仍由 FPS Host 提供；当前 Core `JarType` 只表达 Shape + Liquid，元素身份尚未成为独立领域字段。
@@ -71,6 +71,12 @@ FPS World 是浏览器运行的俯视角实时战斗原型。外层有玩家移�
 - JavaScript `node --check` 成功。
 - HTTP Host Smoke Test 成功。
 - Smoke Test 覆盖 Delivered 持续效果创建与 30 Tick 到期，以及现有资源/功法装配与执行链。
+
+### 本轮已实现（等待 CI 与 GUI 验收）
+- 新会话默认停留在战前构筑阶段，Host Tick 不推进；`POST /api/launch` 接收角色、Main/Secondary 配置和技能快捷栏，并按选择重新初始化 V3 World。
+- 已加入三个角色配置，角色选择改变元素 Jar 形状与唯一激活液种。
+- 角色液体生产改为单一激活液种；HUD 不再将阴液/阳液显示成两个并行库存。
+- V3 成功新增 Jar 后发出 `JarProduced` 事实，浏览器据此绘制弹珠生成表现。
 
 ### 尚未验收
 - 真实桌面浏览器 GUI 全流程，包括 I 内功界面、资源转移、功法装配、技能预览、持续效果和战斗同时运行。
