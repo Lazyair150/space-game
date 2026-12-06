@@ -14,7 +14,6 @@ public sealed class GameSession
 {
     // 10 Hz Host Tick；角色只有一个液体槽，当前战前默认激活阳液。
     private const int LiquidSlotPeriodTicks = 20;
-    private const LiquidMark ActiveLiquidSlotType = LiquidMark.Yang;
     private const int ElementJarPeriodTicks = 60;
     private const int ResourceTypeStockLimit = 6;
     private ElementKind _innateElementKind = ElementKind.Fire;
@@ -104,7 +103,7 @@ public sealed class GameSession
                 _skills.Add(definition.Id, CreateSkill(definition));
             }
             _commitSubscription = _world.ObserveCommits(OnWorldCommitted);
-            AddLog("角色内功世界已启动。角色资源区只有 Jar 槽与单液体槽；当前液体槽激活阳液，所有生产经 V3 Resource 入账。");
+            AddLog("角色 V3 World 已准备；等待玩家完成战前构筑并确认出战。");
             AddLog("V3 订单求解器正在观察两项技能订单；当前资源为空。");
         }
     }
@@ -390,8 +389,8 @@ public sealed class GameSession
             var jar = new Jar(new JarType(ElementJarMapping.ShapeFor(_innateElementKind), LiquidMark.Empty));
             if (_world.TryAddJar(_world.Resource, jar).Accepted)
             {
-                parts.Add($"1 个{ElementJarMapping.DisplayName(_innateElementKind)}元素 Jar（{ElementJarMapping.ShapeFor(InnateElementKind)}形）");
-                AddEvent("JarProduced", "resource", $"Jar 生产提交成功：{ElementJarMapping.DisplayName(InnateElementKind)}元素 · {jar.Type.Shape.Value}形 · {jar.Type.Liquid}。", captureFlowFrame: false);
+                parts.Add($"1 个{ElementJarMapping.DisplayName(_innateElementKind)}元素 Jar（{ElementJarMapping.ShapeFor(_innateElementKind)}形）");
+                AddEvent("JarProduced", "resource", $"Jar 生产提交成功：{ElementJarMapping.DisplayName(_innateElementKind)}元素 · {jar.Type.Shape.Value}形 · {jar.Type.Liquid}。", captureFlowFrame: false);
             }
         }
 
