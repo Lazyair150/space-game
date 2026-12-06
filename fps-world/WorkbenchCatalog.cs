@@ -63,11 +63,17 @@ internal static class WorkbenchCatalog
                 Array.AsReadOnly(new[] { LiquidMark.Yang }),
                 LiquidMark.Yang, 0, 10, 10),
             new WorkbenchPresetDefinition(
-                "dual-liquid", "双液接受配置", "圆/方主形，三角/长附加，可接受阴阳，当前存量为阳，容量 8。",
-                Array.AsReadOnly(new[] { "圆", "方" }),
-                Array.AsReadOnly(new[] { "三角", "长" }),
-                Array.AsReadOnly(new[] { LiquidMark.Yin, LiquidMark.Yang }),
-                LiquidMark.Yang, 0, 8, 8),
+                "yin-secondary", "阴性延展配置", "长形主形，三角附加，阴性内元，容量 8。",
+                Array.AsReadOnly(new[] { "长" }),
+                Array.AsReadOnly(new[] { "三角" }),
+                Array.AsReadOnly(new[] { LiquidMark.Yin }),
+                LiquidMark.Yin, 0, 8, 8),
+            new WorkbenchPresetDefinition(
+                "compact-main", "紧凑功法配置", "圆形主形，方形/三角附加，阳性内元，容量 4。",
+                Array.AsReadOnly(new[] { "圆" }),
+                Array.AsReadOnly(new[] { "方", "三角" }),
+                Array.AsReadOnly(new[] { LiquidMark.Yang }),
+                LiquidMark.Yang, 0, 4, 4),
         });
 
     public static IReadOnlyList<WorkbenchPresetDefinition> Presets => PresetDefinitions;
