@@ -32,7 +32,7 @@
 - 角色先天阴阳是 Host 角色属性；当前 Core 尚无正式角色属性模型。
 - 当前技能消耗阳性内元；Core 单个 Zone / Workbench 不支持 Yin/Yang 同时并存。
 - Jar 形状代表元素类型；订单当前表达目标 JarType 与数量。SkillDefinition 已通过有序 DemandLines 派生等级、极性、主形和总 Jar 数量。
-- Workbench 实例代表可用功法；当前 WorkbenchCatalog 提供 6 个配置实例，其中 2 个初始装配、4 个未装配但已拥有；学习/解锁功法的成长系统尚未实现。
+- Workbench 实例代表可用功法；WorkbenchCatalog 提供 7 个配置实例，战前 Snapshot 选择两个不同实例装配到 Main / Secondary；学习/解锁功法的成长系统尚未实现。
 - 技能目标、伤害、持续时间和周期效果由 FPS Host 配置，不是 V3 OrderDemand 原生字段。
 - 持续效果生命周期由 Host Tick 管理；敌人位置与生命仍在浏览器端模拟，当前不是服务器权威战斗。
 - 当前没有存档、多玩家或跨会话恢复。
