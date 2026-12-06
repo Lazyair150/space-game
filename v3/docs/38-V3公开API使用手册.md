@@ -1,0 +1,146 @@
+# V3 公开宿主 API 使用手册
+
+> 契约版本：`1.0.0-preview.2`
+> 程序集：`JarSystem.V3.Contracts`、`JarSystem.V3.Runtime`
+> 目标：Godot .NET / C# 游戏宿主及其它 .NET 应用
+
+## 1. 引用方式
+
+宿主项目引用 `JarSystem.V3.Runtime`。Runtime 会传递 Contracts 依赖。宿主代码只使用：
+
+- `JarSystem.V3.Contracts`
+- `JarSystem.V3.Runtime`
+
+不要在游戏业务层引用 `JarSystem.V3.Core`，不要持有 Core 的 World/Zone/Workbench/Jar/Execution 对象。
+
+当前独立示例位于 `v3/samples/JarSystem.V3.HostSample`。
+
+## 2. 创建世界
+
+`V3WorldSession.Create(V3WorldOptions)` 创建独立 Session，并在构造过程中完成初始装配与 Seal。
+
+`V3WorldOptions` 可指定：
+- 初始 MainWorkbench / SecondaryWorkbench；
+- 初始 Jar 列表（Resource/Main/Secondary/Order）；
+- 初始 Resource 区散装液性和数量。
+
+未提供的 Main/Secondary 保持空槽。初始 Jar 指向空工作台槽位会导致创建失败。初始液体数量大于零时必须指定 Yin 或 Yang。
+
+Workbench 定义包含 Jar/Liquid 容量、主形状、附加形状、接受液性和初始存量液。Core 当前要求 Workbench 的存量液性为 Yin/Yang，即使数量为零也要指定。
+
+## 3. 生命周期
+
+- 一个 Session 对应一个独立 World 和 WorldScheduler。
+- 多个 Session 可在同一进程中独立创建。
+- 创建线程是 Session 的唯一访问线程。
+- Runtime 不启动后台线程；宿主显式推进。
+- `Dispose()` 关闭 Session 并释放 Runtime 的映射和事件订阅。
+- V1 不支持从 Dispose 后的快照恢复，也不提供存档格式。
+
+## 4. 稳定身份
+
+所有宿主对象通过公开 GUID 句柄识别：
+
+- `V3WorldId`
+- `V3WorkbenchId`
+- `V3JarId`
+- `V3ExecutionHandle`
+
+Workbench ID 对应 Core Workbench 的稳定身份。Jar 当前在 Core 中仍以对象引用识别，Runtime 在 Session 生命周期内维护 JarId ↔ Jar 映射。Session 结束后不承诺句柄跨进程有效。
+
+`V3Zone` 是当前固定四位置的语义枚举：Resource、Main、Secondary、Order；不是任意动态区域 ID。
+
+## 5. 资源地址和命令
+
+`V3ResourceAddress.InZone(zone)` 或 `V3ResourceAddress.InWorkbench(workbenchId)` 指定资源地址。必须且只能指定一种地址。
+
+主要命令：
+
+| API | 作用 |
+|---|---|
+| `CreateWorkbench(definition)` | 创建未装配 Workbench，返回 ID |
+| `AttachWorkbench(slot, id)` | 装配到 Main/Secondary |
+| `DetachWorkbench(slot)` | 按 Core 卸载规则卸载 |
+| `AddJar(address, type, out id)` | 创建并放入 Jar，返回 JarId |
+| `RemoveJar(address, jarId)` | 从指定区域移除 Jar |
+| `TransferJar(source, target, jarId)` | 转移 Jar |
+| `AddLiquid(address, type, count)` | 加入散装液 |
+| `RemoveLiquid(address, count)` | 移除未预留散装液 |
+| `TransferLiquid(source, target, type)` | 转移一份散装液 |
+| `StartOrder(request, out handle)` | 创建并登记一个执行实例 |
+| `AbortExecution(handle, reason)` | 终止活动执行，释放锁定资源和预留 |
+| `AdvanceTick()` | 推进一次 Scheduler Tick |
+| `AdvanceTicks(count)` | 显式推进指定次数 |
+| `RunUntilIdle(maxTicks)` | 推进到空闲、阻塞或达到上限 |
+| `TryGetExecution(handle, out snapshot)` | 查询执行状态 |
+| `CaptureSnapshot()` | 捕获不可变世界快照 |
+
+所有普通命令返回 `V3CommandResult`，通过 `Accepted`、`ErrorCode`、`Message` 和可选 `DetailCode` 判断结果。不能只依赖人类可读 Message 做程序分支。
+
+`AbortExecution` 只接受尚未进入 Delivered / Aborted 终态的执行。未知句柄返回 `NotFound`，终态重复终止返回 `RuleRejected` / `ExecutionTerminal`。成功终止会复用 Core 的 Abort 清理路径，释放执行锁、液体预留、队列项和工作台依赖，并发出 `StateChanged`。
+
+## 6. 状态查询和通知
+
+`CaptureSnapshot()` 返回世界版本、SessionRevision、四区快照、Workbench 列表和 Execution 列表。集合为只读快照，不暴露 Core 内部集合。
+
+`WorldVersion` 是 Core World 的变化计数器，由区域状态变化递增；它不是 CommitId，也不等于一次命令的提交次数；`SessionRevision` 则在每次 API 可见状态变化时递增，包括尚未装配的 Workbench 注册。宿主应使用 SessionRevision 判断 Runtime 快照新旧，不能只依赖 WorldVersion。
+
+`StateChanged` 在成功的 Runtime 命令、Workbench Runtime 注册和 Scheduler 推进后触发。事件参数包含 WorldId、WorldVersion、SessionRevision、SchedulerTick 和原因标记。SessionRevision 与 CaptureSnapshot().SessionRevision 对齐。观察者异常会被隔离，最近错误可通过 `ObserverErrors` 查询。
+
+通知回调中允许读取快照；禁止重入写命令。观察者异常不会撤销已经完成的命令。
+
+## 7. 推进模型
+
+`AdvanceTick` 调用一次现有 `WorldScheduler.Tick()`。它不是“一个游戏帧”，也不是自动等同于游戏回合。宿主必须自行定义游戏帧/回合与 V3 Scheduler Tick 的映射。
+
+V1 不支持并发写入。跨线程命令返回 `WrongThread`；需要从其它线程调用时，宿主应把命令排队并在 Session 创建线程执行。推进、查询和 Dispose 也必须在创建线程进行。
+
+## 8. 错误处理
+
+主要错误码：
+- `InvalidArgument`：参数或请求结构非法；
+- `NotFound`：稳定句柄不存在；
+- `NotInstalled`：Workbench 未装配；
+- `NotFeasible`：当前世界无法启动该订单；
+- `RuleRejected`：领域规则拒绝；
+- `Capacity`：容量/可用资源不足；
+- `ReentrantMutation`：观察回调重入写入；
+- `WrongThread`：跨线程访问；
+- `Disposed`：Session 已关闭；
+- `WorldFaulted`：Core 提交故障，世界不能继续普通写入。
+
+配置构造错误（例如非法 WorkbenchDefinition）会在创建阶段抛出参数异常；领域命令拒绝使用结构化结果返回。
+
+## 9. 最小接入示例
+
+完整可运行示例见 `v3/samples/JarSystem.V3.HostSample/Program.cs`。核心模式：
+
+```csharp
+using JarSystem.V3.Contracts;
+using JarSystem.V3.Runtime;
+
+using var session = V3WorldSession.Create(new V3WorldOptions(
+    MainWorkbench: workbenchDefinition));
+
+var add = session.AddJar(
+    V3ResourceAddress.InZone(V3Zone.Resource),
+    new V3JarType("圆", V3Liquid.Empty),
+    out var jarId);
+
+if (!add.Accepted)
+    throw new InvalidOperationException(add.Message);
+
+var snapshot = session.CaptureSnapshot();
+```
+
+## 10. V1 非目标
+
+- 存档、快照恢复、跨版本存档迁移；
+- 多线程并发写入和后台自动推进；
+- 网络 RPC、分布式事务、C ABI、非 .NET 语言绑定；
+- 任意动态 Zone 拓扑；
+- 自动迁移或自动重规划；
+- 游戏角色、技能、装备、场景与 UI 领域对象；
+- 完整 Event Sourcing 或历史重放。
+
+这些能力需要独立需求、设计决策和验收，不得因 API 已经存在就推断已支持。

@@ -1,3 +1,5 @@
+> **历史材料（2026-12-05）**：基线为 `v3/event-model-contract @ 9c40a67`，测试数和状态仅适用于该历史快照。当前状态请以 `docs/33`、`docs/35`、`docs/36` 和 `docs/45` 为准。
+
 # V3 设计与代码差异审计（V3-DESIGN-CODE-AUDIT）
 
 > 基线：`v3/event-model-contract` @ `9c40a67`（远程一致，工作区干净）

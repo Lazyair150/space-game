@@ -11,7 +11,7 @@ import { hasLineOfSight, updatePlayerVisibility } from './vision.js';
 import { getCoveredTiles, computeAim, tileCenter } from './geometry.js';
 import { getMovement, makePlayer, makeEnemy, startPlayerTurn } from './battle.js';
 import { estimateDamage, previewTargets, checkGameOver } from './combat.js';
-import { executeSkill, meleeTargets, guardPlayer } from './actions.js';
+import { executeSkill, meleeTargets, meleeAttack, guardPlayer, setMode } from './actions.js';
 import { computeIntents, clearIntents } from './intent.js';
 import { CODEX, CODEX_CATEGORIES, CODEX_TILE_IDS, CODEX_ENEMY_IDS, MISSION } from './codex.js';
 import { blankMap } from './selftest-harness.js';
@@ -53,7 +53,7 @@ export const cases = [
     state.player.hasActed = false;
     const drone = makeEnemy('drone', 5, 8);
     state.enemies = [drone];
-    state.phase = 'MOVE_PHASE';
+    state.phase = 'SKILL_PHASE';
     let detail = '';
     try {
       const skill = getSkillById('arc');
@@ -131,7 +131,7 @@ export const cases = [
     const drone = makeEnemy('drone', 5, 6);
     drone.energy.charge = 1;
     state.enemies = [drone];
-    state.phase = 'MOVE_PHASE';
+    state.phase = 'ENEMY_TURN';
     try {
       const skill = ENEMY_ABILITIES.laser;
       const aim = computeAim(drone, skill, tileCenter(state.player.r, state.player.c));
@@ -256,7 +256,7 @@ export const cases = [
     const oldMap = state.map, oldPlayer = state.player, oldEnemies = state.enemies;
     const oldPhase = state.phase, oldActed = state.hasActed, oldLog = state.log.length;
     state.map = map;
-    state.phase = 'MOVE_PHASE';
+    state.phase = 'SKILL_PHASE';
     state.hasActed = false;
     state.player = makePlayer(DEFAULT_LOADOUT, { r: 5, c: 5 });
     const elite = makeEnemy('elite', 5, 4);
@@ -354,6 +354,128 @@ export const cases = [
     assert(p.energy.charge === 2 && p.energy.heat === 2, '开局资源不是 2/2');
     return '5 / 2·2';
   
+    }
+  },
+
+  {
+    name: '形态切换：UI 命令返回契约与单回合限制',
+    run(assert) {
+      const old = {
+        map: state.map, player: state.player, mode: state.mode, phase: state.phase,
+        hasActed: state.hasActed, hasModeSwitched: state.hasModeSwitched,
+        reachable: state.reachable, uiDirty: state.uiDirty, log: state.log,
+      };
+      state.map = blankMap();
+      state.player = makePlayer(DEFAULT_LOADOUT, { r: 5, c: 5 });
+      state.mode = 'ship';
+      state.player.mode = 'ship';
+      state.phase = 'MOVE_PHASE';
+      state.hasActed = false;
+      state.hasModeSwitched = false;
+      state.log = [];
+      try {
+        assert(setMode('mecha') === true, '成功切换必须返回 true');
+        assert(state.mode === 'mecha' && state.player.mode === 'mecha', '形态状态未同步');
+        assert(setMode('ship') === false, '同一回合第二次切换必须拒绝');
+        return 'ship → mecha · second switch rejected';
+      } finally {
+        state.map = old.map;
+        state.player = old.player;
+        state.mode = old.mode;
+        state.phase = old.phase;
+        state.hasActed = old.hasActed;
+        state.hasModeSwitched = old.hasModeSwitched;
+        state.reachable = old.reachable;
+        state.uiDirty = old.uiDirty;
+        state.log = old.log;
+      }
+    }
+  },
+  {
+    name: '技能命令：玩家与敌方技能必须处于各自合法阶段',
+    run(assert) {
+      const old = {
+        map: state.map, player: state.player, enemies: state.enemies,
+        phase: state.phase, fx: state.fx, stats: state.stats,
+      };
+      state.map = blankMap();
+      state.player = makePlayer(DEFAULT_LOADOUT, { r: 5, c: 5 });
+      state.player.energy.charge = 2;
+      const drone = makeEnemy('drone', 5, 8);
+      drone.energy.charge = 1;
+      state.enemies = [drone];
+      state.fx = [];
+      state.stats = { ...state.stats };
+      const playerSkill = getSkillById('arc');
+      const playerAim = computeAim(state.player, playerSkill, tileCenter(drone.r, drone.c));
+      const enemyAim = computeAim(drone, ENEMY_ABILITIES.laser, tileCenter(state.player.r, state.player.c));
+      try {
+        state.phase = 'MOVE_PHASE';
+        const playerEnergy = state.player.energy.charge;
+        const playerResult = executeSkill(state.player, playerSkill, playerAim);
+        assert(!playerResult.ok && playerResult.reason === 'phase', '玩家不能在 MOVE_PHASE 直接施法');
+        assert(state.player.energy.charge === playerEnergy && state.fx.length === 0, '阶段拒绝产生了副作用');
+
+        state.phase = 'GAME_OVER';
+        const gameOverResult = executeSkill(state.player, playerSkill, playerAim);
+        assert(!gameOverResult.ok && gameOverResult.reason === 'game-over', 'GAME_OVER 必须拒绝施法');
+        assert(state.player.energy.charge === playerEnergy, 'GAME_OVER 拒绝仍扣除了资源');
+
+        state.phase = 'MOVE_PHASE';
+        const enemyEnergy = drone.energy.charge;
+        const enemyResult = executeSkill(drone, ENEMY_ABILITIES.laser, enemyAim);
+        assert(!enemyResult.ok && enemyResult.reason === 'phase', '敌方不能在玩家回合施法');
+        assert(drone.energy.charge === enemyEnergy && state.player.hp === 150, '敌方阶段拒绝产生了副作用');
+        return 'MOVE/GAME_OVER reject · enemy phase gate';
+      } finally {
+        state.map = old.map;
+        state.player = old.player;
+        state.enemies = old.enemies;
+        state.phase = old.phase;
+        state.fx = old.fx;
+        state.stats = old.stats;
+      }
+    }
+  },
+  {
+    name: '近战命令：只允许在玩家行动阶段执行',
+    run(assert) {
+      const old = {
+        map: state.map, player: state.player, enemies: state.enemies, mode: state.mode,
+        phase: state.phase, hasActed: state.hasActed, fx: state.fx, stats: state.stats, log: state.log,
+      };
+      state.map = blankMap();
+      state.player = makePlayer(DEFAULT_LOADOUT, { r: 5, c: 5 });
+      state.player.mode = 'mecha';
+      state.mode = 'mecha';
+      state.enemies = [makeEnemy('drone', 5, 6)];
+      state.phase = 'SKILL_PHASE';
+      state.hasActed = false;
+      state.fx = [];
+      state.stats = { ...state.stats };
+      state.log = [];
+      const before = state.enemies[0].hp;
+      try {
+        const rejected = meleeAttack();
+        assert(!rejected.ok && rejected.reason === 'phase', '瞄准阶段必须拒绝近战');
+        assert(state.enemies[0].hp === before && !state.hasActed, '阶段拒绝改变了战斗状态');
+
+        state.phase = 'MOVE_PHASE';
+        const accepted = meleeAttack();
+        assert(accepted.ok, '合法玩家阶段的近战应成功');
+        assert(state.enemies[0].hp < before && state.phase === 'ENEMY_TURN', '近战没有造成伤害并结束回合');
+        return 'SKILL_PHASE reject · MOVE_PHASE accepted';
+      } finally {
+        state.map = old.map;
+        state.player = old.player;
+        state.enemies = old.enemies;
+        state.mode = old.mode;
+        state.phase = old.phase;
+        state.hasActed = old.hasActed;
+        state.fx = old.fx;
+        state.stats = old.stats;
+        state.log = old.log;
+      }
     }
   },
 ];

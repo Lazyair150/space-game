@@ -9,9 +9,6 @@
     "dev": "node build.mjs && node server.mjs",
     "start": "node build.mjs && node server.mjs",
     "test": "node tests/selftest.mjs",
-    "smoke": "node tests/smoke.mjs",
-    "arch": "node ../tools/arch-check.mjs",
-    "content": "node ../tools/content-check.mjs",
-    "check": "npm run arch && npm run content"
+    "smoke": "node tests/smoke.mjs"
   }
 }

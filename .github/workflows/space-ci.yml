@@ -1,0 +1,51 @@
+name: SPACE TACTICS CI
+
+on:
+  push:
+    paths:
+      - "space/**"
+      - ".github/workflows/space-ci.yml"
+  pull_request:
+    paths:
+      - "space/**"
+      - ".github/workflows/space-ci.yml"
+
+concurrency:
+  group: space-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Run rule self-tests
+        working-directory: space
+        run: npm test
+
+      - name: Build browser bundle
+        working-directory: space
+        run: npm run build
+
+      - name: Verify committed bundle is reproducible
+        working-directory: space
+        run: git diff --exit-code -- src/bundle.js
+
+      - name: Check generated bundle syntax
+        working-directory: space
+        run: node --check src/bundle.js
+
+      - name: Show bundle drift on failure
+        if: failure()
+        working-directory: space
+        run: git diff -- src/bundle.js | sed -n '1,180p'

@@ -1,0 +1,387 @@
+using JarSystem.V3.Contracts;
+using JarSystem.V3.Runtime;
+using Xunit;
+
+namespace JarSystem.V3.Tests;
+
+public sealed class V3WorldSessionTests
+{
+    private static V3WorkbenchDefinition Workbench() => new(
+        JarCapacity: 8,
+        LiquidCapacity: 8,
+        MainShapes: ["圆"],
+        ExtraShapes: [],
+        AcceptedLiquids: [V3Liquid.Yin, V3Liquid.Yang],
+        StoredLiquidType: V3Liquid.Yin,
+        StoredLiquidCount: 0);
+
+    [Fact]
+    public void SessionCreatesSealedWorldAndStableFourZoneSnapshot()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(MainWorkbench: Workbench()));
+
+        var snapshot = session.CaptureSnapshot();
+
+        Assert.True(snapshot.IsSealed);
+        Assert.Equal(4, snapshot.Zones.Count);
+        Assert.Equal(V3Zone.Resource, snapshot.Zones[0].Zone);
+        Assert.Equal(V3Zone.Main, snapshot.Zones[1].Zone);
+        Assert.NotNull(snapshot.Zones[1].WorkbenchId);
+        Assert.Empty(snapshot.Zones[2].Jars);
+    }
+
+    [Fact]
+    public void HostCanAddAndTransferJarByStableIds()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(MainWorkbench: Workbench()));
+        var workbenchId = Assert.Single(session.CaptureSnapshot().Workbenches).Id;
+
+        var add = session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            new V3JarType("圆", V3Liquid.Empty),
+            out var jarId);
+
+        Assert.True(add.Accepted, add.Message);
+        Assert.NotEqual(Guid.Empty, jarId.Value);
+
+        var transfer = session.TransferJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            V3ResourceAddress.InWorkbench(workbenchId),
+            jarId);
+
+        Assert.True(transfer.Accepted, transfer.Message);
+        var snapshot = session.CaptureSnapshot();
+        Assert.Empty(snapshot.Zones.Single(zone => zone.Zone == V3Zone.Resource).Jars);
+        Assert.Equal(jarId, Assert.Single(snapshot.Zones.Single(zone => zone.Zone == V3Zone.Main).Jars).Id);
+    }
+
+    [Fact]
+    public void DetachedWorkbenchKeepsIdentityAndCanBeReattached()
+    {
+        using var session = V3WorldSession.Create();
+        var workbenchId = session.CreateWorkbench(Workbench());
+
+        Assert.True(session.AttachWorkbench(V3Zone.Main, workbenchId).Accepted);
+        Assert.Equal(workbenchId, session.CaptureSnapshot().Zones.Single(zone => zone.Zone == V3Zone.Main).WorkbenchId);
+
+        Assert.True(session.DetachWorkbench(V3Zone.Main).Accepted);
+        var detached = Assert.Single(session.CaptureSnapshot().Workbenches);
+        Assert.Equal(workbenchId, detached.Id);
+        Assert.Null(detached.InstalledAt);
+
+        Assert.True(session.AttachWorkbench(V3Zone.Secondary, workbenchId).Accepted);
+        Assert.Equal(workbenchId, session.CaptureSnapshot().Zones.Single(zone => zone.Zone == V3Zone.Secondary).WorkbenchId);
+    }
+
+    [Fact]
+    public void StateChangedObserverCannotReenterAndCannotBreakCommittedCommand()
+    {
+        using var session = V3WorldSession.Create();
+        V3CommandResult nested = default;
+        session.StateChanged += (_, _) =>
+        {
+            nested = session.AddLiquid(
+                V3ResourceAddress.InZone(V3Zone.Resource),
+                V3Liquid.Yang,
+                1);
+            throw new InvalidOperationException("observer failure");
+        };
+
+        var result = session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            new V3JarType("圆", V3Liquid.Empty),
+            out _);
+
+        Assert.True(result.Accepted, result.Message);
+        Assert.Equal(V3ErrorCode.ReentrantMutation, nested.ErrorCode);
+        Assert.Single(session.CaptureSnapshot().Zones.Single(zone => zone.Zone == V3Zone.Resource).Jars);
+        Assert.Single(session.ObserverErrors);
+    }
+
+    [Fact]
+    public void SessionCanStartAndAdvanceAnOrderWithoutExposingCoreObjects()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: Workbench(),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+
+        var started = session.StartOrder(
+            new V3OrderRequest(
+                V3OrderType.A,
+                new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Empty)] = 1 }),
+            out var handle);
+
+        Assert.True(started.Accepted, started.Message);
+        var run = session.RunUntilIdle(32);
+        Assert.True(run.Ticks > 0);
+        Assert.True(session.TryGetExecution(handle, out var execution));
+        Assert.NotNull(execution);
+        Assert.Equal(V3ExecutionState.Delivered, execution!.State);
+        Assert.Equal(1, execution.DeliveredJars);
+    }
+
+    [Fact]
+    public void SessionRejectsCallsFromNonOwnerThread()
+    {
+        using var session = V3WorldSession.Create();
+        var result = default(V3CommandResult);
+        var thread = new Thread(() => result = session.AddLiquid(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            V3Liquid.Yin,
+            1));
+        thread.Start();
+        thread.Join();
+
+        Assert.Equal(V3ErrorCode.WrongThread, result.ErrorCode);
+        Assert.Equal(0, session.CaptureSnapshot().Zones.Single(zone => zone.Zone == V3Zone.Resource).StoredLiquidCount);
+    }
+
+
+    [Fact]
+    public void ExistingWorkbenchOwnershipConflictMapsToRuleRejected()
+    {
+        using var session = V3WorldSession.Create();
+        var workbenchId = session.CreateWorkbench(Workbench());
+
+        Assert.True(session.AttachWorkbench(V3Zone.Main, workbenchId).Accepted);
+
+        var result = session.AttachWorkbench(V3Zone.Secondary, workbenchId);
+
+        Assert.False(result.Accepted);
+        Assert.Equal(V3ErrorCode.RuleRejected, result.ErrorCode);
+        Assert.Equal("WorkbenchAlreadyOwned", result.DetailCode);
+        var snapshot = session.CaptureSnapshot();
+        Assert.Equal(workbenchId, snapshot.Zones.Single(zone => zone.Zone == V3Zone.Main).WorkbenchId);
+        Assert.Null(snapshot.Zones.Single(zone => zone.Zone == V3Zone.Secondary).WorkbenchId);
+    }
+
+    [Fact]
+    public void UnknownWorkbenchHandleMapsToNotFound()
+    {
+        using var session = V3WorldSession.Create();
+
+        var result = session.AttachWorkbench(V3Zone.Main, V3WorkbenchId.New());
+
+        Assert.False(result.Accepted);
+        Assert.Equal(V3ErrorCode.NotFound, result.ErrorCode);
+    }
+
+    [Fact]
+    public void HostCanAbortExecutionAndReleaseWorkbenchForDetach()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: Workbench(),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+
+        var started = session.StartOrder(
+            new V3OrderRequest(
+                V3OrderType.A,
+                new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Empty)] = 1 }),
+            out var handle);
+        Assert.True(started.Accepted, started.Message);
+
+        var aborted = session.AbortExecution(handle, "host cancelled");
+
+        Assert.True(aborted.Accepted, aborted.Message);
+        Assert.True(session.TryGetExecution(handle, out var execution));
+        Assert.Equal(V3ExecutionState.Aborted, execution!.State);
+        Assert.True(session.DetachWorkbench(V3Zone.Main).Accepted);
+    }
+
+    [Fact]
+    public void AbortRejectsUnknownAndTerminalExecutionHandles()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: Workbench(),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+
+        var missing = session.AbortExecution(V3ExecutionHandle.New(), "cancel");
+        Assert.Equal(V3ErrorCode.NotFound, missing.ErrorCode);
+
+        var started = session.StartOrder(
+            new V3OrderRequest(
+                V3OrderType.A,
+                new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Empty)] = 1 }),
+            out var handle);
+        Assert.True(started.Accepted, started.Message);
+        session.RunUntilIdle(32);
+
+        var terminal = session.AbortExecution(handle, "too late");
+
+        Assert.False(terminal.Accepted);
+        Assert.Equal(V3ErrorCode.RuleRejected, terminal.ErrorCode);
+        Assert.Equal("ExecutionTerminal", terminal.DetailCode);
+        Assert.True(session.TryGetExecution(handle, out var execution));
+        Assert.Equal(V3ExecutionState.Delivered, execution!.State);
+    }
+
+    [Fact]
+    public void AbortRejectsBlankReason()
+    {
+        using var session = V3WorldSession.Create();
+
+        var result = session.AbortExecution(V3ExecutionHandle.New(), " ");
+
+        Assert.Equal(V3ErrorCode.InvalidArgument, result.ErrorCode);
+    }
+
+    [Fact]
+    public void RuntimeOnlyWorkbenchCreationAdvancesSessionRevisionWithoutWorldCommit()
+    {
+        using var session = V3WorldSession.Create();
+        var before = session.CaptureSnapshot();
+
+        var id = session.CreateWorkbench(Workbench());
+        var after = session.CaptureSnapshot();
+
+        Assert.NotEqual(Guid.Empty, id.Value);
+        Assert.Equal(before.Version, after.Version);
+        Assert.Equal(before.SessionRevision + 1, after.SessionRevision);
+        Assert.Single(after.Workbenches);
+    }
+
+    [Fact]
+    public void StateChangedCarriesMonotonicSessionRevision()
+    {
+        using var session = V3WorldSession.Create();
+        var observed = new List<V3StateChangedEventArgs>();
+        session.StateChanged += (_, args) => observed.Add(args);
+
+        var add = session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            new V3JarType("圆", V3Liquid.Empty),
+            out _);
+        Assert.True(add.Accepted, add.Message);
+        session.AdvanceTick();
+
+        Assert.Equal(2, observed.Count);
+        Assert.Equal(1, observed[0].SessionRevision);
+        Assert.Equal(2, observed[1].SessionRevision);
+        Assert.Equal(session.CaptureSnapshot().SessionRevision, observed[^1].SessionRevision);
+        Assert.Equal(observed[0].WorldId, observed[1].WorldId);
+    }
+
+    [Fact]
+    public void StateChangedCoversSuccessfulHostMutationsAndSkipsRejectedCommands()
+    {
+        using var session = V3WorldSession.Create();
+        var observed = new List<V3StateChangedEventArgs>();
+        session.StateChanged += (_, args) => observed.Add(args);
+
+        var workbenchId = session.CreateWorkbench(Workbench());
+        Assert.True(session.AttachWorkbench(V3Zone.Main, workbenchId).Accepted);
+
+        var add = session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            new V3JarType("圆", V3Liquid.Empty),
+            out var jarId);
+        Assert.True(add.Accepted, add.Message);
+        Assert.True(session.TransferJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            V3ResourceAddress.InWorkbench(workbenchId),
+            jarId).Accepted);
+
+        Assert.True(session.AddLiquid(V3ResourceAddress.InZone(V3Zone.Resource), V3Liquid.Yin, 1).Accepted);
+        Assert.True(session.TransferLiquid(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            V3ResourceAddress.InWorkbench(workbenchId),
+            V3Liquid.Yin).Accepted);
+        Assert.True(session.RemoveLiquid(V3ResourceAddress.InWorkbench(workbenchId), 1).Accepted);
+
+        Assert.True(session.TransferJar(
+            V3ResourceAddress.InWorkbench(workbenchId),
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            jarId).Accepted);
+        Assert.True(session.RemoveJar(V3ResourceAddress.InZone(V3Zone.Resource), jarId).Accepted);
+
+        Assert.True(session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            new V3JarType("圆", V3Liquid.Empty),
+            out _).Accepted);
+        var started = session.StartOrder(
+            new V3OrderRequest(
+                V3OrderType.A,
+                new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Empty)] = 1 }),
+            out var executionHandle);
+        Assert.True(started.Accepted, started.Message);
+        Assert.True(session.AbortExecution(executionHandle, "host cancelled").Accepted);
+        Assert.True(session.DetachWorkbench(V3Zone.Main).Accepted);
+
+        session.AdvanceTick();
+        session.AdvanceTicks(2);
+        session.RunUntilIdle(32);
+
+        var countBeforeRejectedCommands = observed.Count;
+        Assert.Equal(V3ErrorCode.NotFound,
+            session.RemoveJar(V3ResourceAddress.InZone(V3Zone.Resource), new V3JarId(Guid.NewGuid())).ErrorCode);
+        Assert.Equal(V3ErrorCode.InvalidArgument,
+            session.AddLiquid(V3ResourceAddress.InZone(V3Zone.Resource), V3Liquid.Empty, 1).ErrorCode);
+        Assert.Equal(countBeforeRejectedCommands, observed.Count);
+
+        var expectedReasons = new[]
+        {
+            "workbench-created",
+            "workbench-attached",
+            "jar-added",
+            "jar-transferred",
+            "liquid-added",
+            "liquid-transferred",
+            "liquid-removed",
+            "jar-transferred",
+            "jar-removed",
+            "jar-added",
+            "order-started",
+            "execution-aborted",
+            "workbench-detached",
+            "scheduler-tick",
+            "scheduler-tick",
+            "scheduler-tick",
+            "scheduler-run",
+        };
+        Assert.Equal(expectedReasons, observed.Select(item => item.Reason));
+        Assert.Equal(
+            Enumerable.Range(1, expectedReasons.Length).Select(value => (long)value),
+            observed.Select(item => item.SessionRevision));
+        Assert.Equal(session.CaptureSnapshot().SessionRevision, observed[^1].SessionRevision);
+    }
+
+    [Fact]
+    public void RemovingJarInvalidatesItsSessionHandle()
+    {
+        using var session = V3WorldSession.Create();
+
+        var added = session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            new V3JarType("圆", V3Liquid.Empty),
+            out var removedId);
+        Assert.True(added.Accepted, added.Message);
+
+        var removed = session.RemoveJar(V3ResourceAddress.InZone(V3Zone.Resource), removedId);
+        Assert.True(removed.Accepted, removed.Message);
+        Assert.Empty(session.CaptureSnapshot().Zones.Single(zone => zone.Zone == V3Zone.Resource).Jars);
+
+        var repeatedRemove = session.RemoveJar(V3ResourceAddress.InZone(V3Zone.Resource), removedId);
+        Assert.Equal(V3ErrorCode.NotFound, repeatedRemove.ErrorCode);
+
+        var addedAgain = session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            new V3JarType("圆", V3Liquid.Empty),
+            out var newId);
+        Assert.True(addedAgain.Accepted, addedAgain.Message);
+        Assert.NotEqual(removedId, newId);
+    }
+
+    [Fact]
+    public void DisposedSessionRejectsFurtherCommands()
+    {
+        var session = V3WorldSession.Create();
+        session.Dispose();
+
+        var result = session.AddLiquid(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            V3Liquid.Yin,
+            1);
+
+        Assert.Equal(V3ErrorCode.Disposed, result.ErrorCode);
+    }
+}

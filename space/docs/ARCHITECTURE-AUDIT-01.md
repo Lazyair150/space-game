@@ -492,3 +492,31 @@ Space 不需要变成 V3。它需要的是一个**小到能守住、又硬到能
 - 宿主只负责输入与表现。
 
 在不重写玩法、不改数值、不重做 AI 的前提下，这份审计可以直接作为 P0–P4 迁移的工程依据。
+
+
+---
+
+## 13. 2026-12-06 实施跟进（当前仓库状态）
+
+本节是对 2026-12-04 历史审计的状态更新；前文记录的是当时基线，不应被当作当前事实。
+
+### 已处理
+
+- SP-A01 工程入口：移除 package.json 中指向不存在工具的 `arch`、`content`、`check` scripts；保留实际存在的 test/build/smoke 命令。
+- SP-A01 smoke 路径：默认 APP_URL 改为相对当前测试文件定位 `../index.html`，不再依赖开发机 D: 盘路径。
+- SP-A02 bundle 构建：build.mjs 在读取源文件时统一 CRLF/CR 为 LF；只缩进非空源码行，避免空行尾随空格；bundle.js 已清理旧的空白行尾随空格。
+- SP-A02 CI：space-ci workflow 在构建后执行 `git diff --exit-code -- src/bundle.js`；run 47642079080 已验证构建后无差异，24 modules / 131.2 KB，bundle 语法检查通过。
+- 缺陷 A：修复 toggleMode 把 setMode 布尔返回值当作对象读取的问题；UI 现在根据目标形态显示提示。
+- 缺陷 B：executeSkill 对玩家施法要求 SKILL_PHASE、对敌方施法要求 ENEMY_TURN，并拒绝 GAME_OVER；meleeAttack 只允许 MOVE_PHASE。
+- 新增三项规则自测：形态切换返回契约、玩家/敌方技能阶段门、近战阶段门；SPACE CI run 47642255703 已验证 23/23 通过。
+
+### 仍未处理
+
+- 缺陷 C：`planEnemyMove` 仍会在规划阶段更新警觉/巡逻状态，尚未拆成纯规划结果与提交命令。
+- 缺陷 D：UI/geometry/render 仍直接写入部分世界、视图或表现状态；尚未建立完整命令边界。
+- 缺陷 E：已改为仅在 URL 含 `?debug` 时暴露可写调试对象；正常玩家页面不再暴露实时 state。debug 模式仍有意提供写能力，仅供本地测试与开发。
+- P1 状态拆分、统一 CommandResult、结构化事件、不变式和确定性重放仍未实施；不应宣称 Space 架构迁移完成。
+
+### 验收边界
+
+本次只修复已确认的 UI 契约与阶段门缺陷，并修复工程构建门禁；没有重写世界状态、AI、事件模型或战斗系统。最终状态以本节后的最新 CI 运行和当前源代码为准。

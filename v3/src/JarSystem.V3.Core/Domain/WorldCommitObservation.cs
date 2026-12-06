@@ -1,7 +1,7 @@
 namespace JarSystem.V3.Core.Domain;
 
 /// <summary>工作台队列的已发布版本；队列与世界资源版本独立编号。</summary>
-internal sealed record QueueVersionInfo(string Name, long Version);
+internal sealed record QueueVersionInfo(string Name, long Version, WorkbenchId? WorkbenchId = null);
 
 /// <summary>
 /// 一次成功 Primitive Transition 提交后的只读观察。它不是事务阶段：
@@ -35,7 +35,9 @@ internal sealed record CommitObservationDiagnostics(
 internal sealed record ZoneCommitInfo(
     int ZoneIndex,
     string ZoneName,
-    int ZoneVersion);
+    int ZoneVersion,
+    WorkbenchId? WorkbenchId = null,
+    int SlotGeneration = 0);
 
 /// <summary>
 /// 提交后的资源世界快照。包含四区的 Jar、液体、预留、工作台槽位与队列，
@@ -81,6 +83,7 @@ internal sealed record LiquidReservationSnapshot(
 /// 不是提交时点版本；判断某次提交改了哪个队列应看 <see cref="CommitInfo.ChangedQueues"/>。
 /// </summary>
 internal sealed record WorkbenchResourceSnapshot(
+    WorkbenchId WorkbenchId,
     int JarCapacity,
     int LiquidCapacity,
     IReadOnlyList<ShapeId> MainShapes,

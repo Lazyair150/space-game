@@ -88,7 +88,7 @@
 「这个世界想让我知道什么」不再散落在 UI 里：
 
 - **任务简报**：装载弹窗顶部与右上任务面板（`0 / 3` → `3 / 3`）回答「我在做什么、为什么现在、失败会怎样」。
-- **图鉴（C）**：20 条，分任务 / 世界 / 舰船 / 资源 / 地砖 / 敌人 / 战术七类。每条都有「一句话 / 世界原因（为什么）/ 战术功能（玩家为什么在意）/ 识别特征」，与 `docs/WORLD.md` 同源。
+- **图鉴（C）**：20 条，分任务 / 世界 / 舰船 / 资源 / 地砖 / 敌人 / 战术七类。每条都有「一句话 / 世界原因（为什么）/ 战术功能（玩家为什么在意）/ 识别特征」；当前事实源是 `src/codex.js`，规则说明以本文件为准，旧版 `docs/WORLD.md` 当前未包含在仓库。
 - **地砖扫描**：鼠标悬浮地砖时，右栏实时显示该砖的 ⚡/🔥 回复和一句话说明——玩家不需要背表。
 
 ## 6. 视野与迷雾
@@ -163,7 +163,7 @@ space/
 ├── server.mjs          可选静态服务器（npm start）
 ├── package.json        build / dev / start / test / smoke
 ├── tests/
-│   ├── selftest.mjs    20 项规则自测（Node）
+│   ├── selftest.mjs    23 项规则自测（Node）
 │   ├── smoke.mjs       Edge headless + CDP 全流程冒烟 + 截图
 │   └── artifacts/      冒烟截图（git 忽略）
 └── src/
@@ -171,7 +171,7 @@ space/
     ├── state.js        全局对局状态 + 相机 + 视口
     ├── terrain.js          地砖事实源：恢复表、阻挡、名称
     ├── terrain/generate.js 蜿蜒主脊生成 + 语义校验 + 连通性
-    ├── codex.js            图鉴 20 条、任务简报、任务计数（与 docs/WORLD.md 同源）
+    ├── codex.js            图鉴 20 条、任务简报、任务计数（当前内容事实源）
     ├── skills.js           8 个玩家战技、3 个敌方武器、构筑归一化
     ├── vision.js           视线、视野、残影
     ├── pathfinding.js      可达格、寻路、占格
@@ -197,18 +197,18 @@ space/
     └── selftest-rules.js   11 项规则用例（维稳、结算、预览、敌火、近战、意图、戒备、击退、过热、胜负）
 ```
 
-分层：`core（config/state/terrain/util/skills/codex）→ rules（combat/actions/battle/ai/intent/vision/pathfinding/geometry）→ view（render/ui/camera）→ app（main）`；`node tools/arch-check.mjs` 校验无环与分层，`tools/content-check.mjs` 校验内容/ID 契约。数据流：`input → ui → actions 改 state → render 每帧读 state`；AI 在 `main` 的 `runEnemyTurn` 里串行执行。
+分层：`core（config/state/terrain/util/skills/codex）→ rules（combat/actions/battle/ai/intent/vision/pathfinding/geometry）→ view（render/ui/camera）→ app（main）`。当前仓库没有 `tools/arch-check.mjs` 与 `tools/content-check.mjs`，因此不提供 arch/content/check 命令；当前自动验证入口为 Node 自测和可选浏览器冒烟。数据流：`input → ui → actions 改 state → render 每帧读 state`；AI 在 `main` 的 `runEnemyTurn` 里串行执行。
 
 ## 12. 运行与测试
 
 ```bash
 cd space
 node build.mjs          # 重新生成 src/bundle.js
-node tests/selftest.mjs # 20 项规则自测
-node ../tools/arch-check.mjs   # 依赖/分层体检
-node ../tools/content-check.mjs # 图鉴/技能/DOM/地图契约
-node tests/smoke.mjs    # Edge headless 全流程 + 截图到 tests/artifacts/
+node tests/selftest.mjs # 23 项规则自测
+node tests/smoke.mjs    # 可选：Edge headless 全流程 + 截图到 tests/artifacts/
 npm start               # 可选：http://127.0.0.1:5180
+
+注意：Edge 冒烟默认通过 `import.meta.url` 定位本目录的 `index.html?debug=1`，以启用仅供测试的 `window.__pt` 调试接口；自定义 `APP_URL` 也需保留 `?debug=1`。
 ```
 
 冒烟覆盖：装载 8 选 4 → 开局（任务计数 `0 / 3`、悬浮冷却液读到地砖说明）→ **不移动直接空放**（验证空放提示、1 电荷结算与「未命中」反馈）→ 敌方回合 → 把玩家挪到敌机旁：**悬停敌机**读到「下回合 · 激光炮 · 预计伤害」（截图 07a-hover-intent.png）→ 选电弧移入覆盖：**逐目标伤害徽标**与「可命中 N 个」（截图 07b-aim-badge.png）→ 取消后切机甲 → 近战命中（30 伤害）→ intent 红格与「将开火」状态 → **戒备** → 击杀最后敌人 → 胜利弹窗（任务计数 `3 / 3`）→ **图鉴（20 条、含任务条目）**；全程断言无 console 错误。
@@ -229,7 +229,7 @@ npm start               # 可选：http://127.0.0.1:5180
 - 敌人没有「呼叫增援」；开火的警报只影响半径 9 格（且不做视线检查，按「声音传播」处理）。
 - 没有音效与打击停顿；命中只有飘字和光束。
 - 蜿蜒主脊与转角房间可能重叠出「过宽的空地」，侧翼支路偶尔比主脊更短——需要更多对局样本调 `carveRoom` 与支路长度；目前只做连通性与数量校验，没做「路线长度」指标。
-- 图鉴与规则表尚未做「文档漂移检查」：`docs/WORLD.md`、`codex.js`、`SPACE.md` 三处靠人工同步，下一步应让 selftest 直接解析 WORLD.md 的表格比对。
+- 图鉴与规则表尚未做「文档漂移检查」：旧计划中的 `docs/WORLD.md` 当前不存在；目前由 `src/codex.js`、本文件与 selftest 共同表达内容，尚无自动文档漂移检查。
 
 ## 14. 第二轮自审修订（用户反馈「很多设计都不合理」后）
 
@@ -254,21 +254,21 @@ npm start               # 可选：http://127.0.0.1:5180
 
 ## 16. 第四轮：文档驱动开发与「任务/世界/地图」补课（用户反馈「设计大师论文 + 文档模式 + 问题自查」后）
 
-这一轮先补「为什么做」，再改「做成什么样」。文档都在根目录 `docs/`，本文件只保留玩法与实现摘要。
+这一轮先补「为什么做」，再改「做成什么样」。当时计划建立的完整文档集没有随当前仓库版本一同提交；当前可用的设计与实现摘要见本文件及 `docs/ARCHITECTURE-AUDIT-01.md`。
 
 ### 文档六件套
 
 | 文档 | 回答的问题 |
 | --- | --- |
-| `docs/README.md` | 先读哪份、当前状态、文档与代码的契约 |
-| `docs/METHOD.md` | 研究 → 一页意图 → 规则表 → 图鉴 → 验收矩阵 → 实现 → 试玩回写的七段循环；何时必须停 |
-| `docs/RESEARCH.md` | 15 条设计文献/谏言：借什么、不借什么、落在本作哪一处、怎么验证 |
-| `docs/WORLD.md` | 世界观、任务五问、20 条图鉴（世界原因 + 战术功能 + 识别特征） |
-| `docs/LEVELS.md` | 蜿蜒主脊算法、语义长砖、敌人角色与巡逻、节拍表 |
-| `docs/COMBAT_AI.md` | 承诺式意图、敌角色 AI、验收矩阵 |
-| `docs/DECISIONS.md` | 六条架构决策记录（ADR） |
+| `docs/README.md` | 计划中的文档索引；当前未提交 |
+| `docs/METHOD.md` | 计划中的设计工作流说明；当前未提交 |
+| `docs/RESEARCH.md` | 计划中的设计研究记录；当前未提交 |
+| `docs/WORLD.md` | 计划中的世界观与图鉴说明；当前未提交，内容事实源为 `src/codex.js` |
+| `docs/LEVELS.md` | 计划中的地图生成说明；当前未提交，生成实现见 `src/terrain/generate.js` |
+| `docs/COMBAT_AI.md` | 计划中的战斗与 AI 说明；当前未提交，实现见 `src/ai.js`、`src/intent.js` |
+| `docs/DECISIONS.md` | 计划中的架构决策汇总；当前未提交，已有审计见 `docs/ARCHITECTURE-AUDIT-01.md` |
 
-代码侧的契约：`space/src/codex.js` 的条目与 `docs/WORLD.md` 表格同源；`terrain.js` 的生成规则受 `docs/LEVELS.md` 约束；`selftest.js` 的「图鉴 ≥18 条 / 地砖与敌人全覆盖 / 七类齐全」就是文档要求的自动检查。
+代码侧的当前契约：`src/codex.js` 是图鉴条目的内容事实源；`src/terrain/generate.js` 是地图生成规则的实现事实源；`tests/selftest-world.js` 检查图鉴数量、地砖/敌人覆盖和分类。上述测试不是对缺失 Markdown 文档的漂移检查。
 
 ### 这一轮实际改了什么
 
@@ -289,7 +289,7 @@ npm start               # 可选：http://127.0.0.1:5180
 
 ## 17. 第五轮：可读性优化（用户反馈「开始对项目进行优化设计」后）
 
-依据 `docs/CONCEPT_LEGIBILITY.md` 的 A–C 三条，把「AI 已经知道的信息」在正确的时间用同一份数据交给玩家：
+依据此前的可读性设计记录（该独立文档当前未包含在仓库）A–C 三条，把「AI 已经知道的信息」在正确的时间用同一份数据交给玩家：
 
 1. **覆盖伤害徽标（A）**：瞄准时，覆盖格内每个**可见**敌机的脚下画出 `−24`（致命时 `−24 击杀`）。数据来自新增的 `battle.previewTargets()`，内部只用 `estimateDamage()`，与 `executeSkill` 的结算公式同源；隐藏敌机不画，避免用伤害数字泄漏迷雾位置。
 2. **悬停意图卡（B）**：移动阶段把鼠标放在可见敌机上，提示栏显示「巡逻机 · 下回合『激光炮』预计 10 伤害 · 红色地砖 = 锁定范围」，同时该敌机的红格加亮、标签变「锁定中」；没有攻击意图则明说「本回合没有攻击意图」。
@@ -305,9 +305,9 @@ npm start               # 可选：http://127.0.0.1:5180
 用户「全给做完」后，把可读性待办 D/E/F 与自测拆分一起收口：
 
 1. **结算复盘（D）**：新增 `state.stats`（出手/命中/空放/造成/承受/击杀/戒备/过热），由 `combat.damageUnit`、`actions.executeSkill/meleeAttack/guardPlayer`、`battle.startPlayerTurn` 记账，`resetGame` 归零；结算弹窗显示「本局 N 回合 · 出手 · 命中率 · 击杀」「造成 / 承受 / 戒备 / 过热」，有空放时追加一句提醒。
-2. **图鉴为什么在这里（E）**：6 块地砖的图鉴条目新增 `where` 字段（例如格栅「沿主脊每 4 格出现一段」），弹窗渲染「为什么在这里」；`tools/content-check.mjs` 对每块地砖强制校验该字段。
+2. **图鉴为什么在这里（E）**：6 块地砖的图鉴条目新增 `where` 字段（例如格栅「沿主脊每 4 格出现一段」），弹窗渲染「为什么在这里」；当时记录的 `tools/content-check.mjs` 检查曾包含该字段；该脚本当前不在仓库中，不能作为现行门禁。
 3. **三读重排（F）**：顶部新增 `#objective-strip`「任务：清空 B-7 货舱 · 0/3 · 三台维护机 · 反应堆守卫在舱底」，让第一眼先看到目标与威胁；第二眼是左 HUD 的资源/维稳；第三眼是底栏数字。任务面板与顶部任务条同源更新。
 4. **敌人开局距离**：巡逻机锚点从主脊 35%/62% 移到 45%/72%，避免第二台巡逻机在开局视野内，让「先看见红格、再学会躲」的节奏成立。
-5. **自测拆分**：`selftest.js` 496 行拆为 `selftest-harness.js` + `selftest-world.js`（9 项）+ `selftest-rules.js`（11 项），门面保持 `runSelfTests()/formatSelfTests()`，20 项顺序不变；`arch-check` 新增三个 test 层模块，无环无违规。
+5. **自测拆分**：`selftest.js` 496 行拆为 `selftest-harness.js` + `selftest-world.js`（9 项）+ `selftest-rules.js`（11 项），门面保持 `runSelfTests()/formatSelfTests()`，20 项顺序不变；当时记录的 `arch-check` 曾检查 test 层模块；该脚本当前不在仓库中，不能作为现行门禁。
 
-验证：`node build.mjs` 24 模块 131.4 KB；`node tests/selftest.mjs` 20 / 0；`node tests/smoke.mjs` ok、errors:[]（新增顶部任务条与结算复盘断言）；`npm run check` 通过（28 模块 3839 行）。
+历史验证记录：当时记录 `node build.mjs`、20 项 selftest、Edge smoke 与 `npm run check` 通过。当前仓库已不包含 arch/content 检查脚本；现行可复现入口以 §12 为准，不能把历史 `npm run check` 结果当作当前门禁。
