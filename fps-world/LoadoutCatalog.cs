@@ -30,8 +30,15 @@ public sealed record LoadoutRequest(
 public sealed record LoadoutSnapshot(
     int SchemaVersion,
     string CharacterId,
+    string MainWorkbenchInstanceId,
     string MainWorkbenchPresetId,
+    string SecondaryWorkbenchInstanceId,
     string SecondaryWorkbenchPresetId,
     string ActiveLiquidType,
+    string ElementType,
+    string JarShape,
+    int JarProductionPeriodTicks,
+    int LiquidProductionPeriodTicks,
+    int SkillSlotCount,
     IReadOnlyList<string> SkillSlotAssignments,
     string Fingerprint);
