@@ -25,7 +25,7 @@ dotnet run --project fps-world/FpsWorld.csproj -c Release
 
 1. WASD 移动，鼠标瞄准，鼠标左键或 Space 发射基础弹丸。
 2. 按 **I** 或点击“打开内功世界”管理角色内部资源；界面打开时战斗与 World Tick 不暂停。
-3. Resource 区每 20 个角色 Host Tick 生产一个圆形空 Jar 和一份阳性内元（当前原型的可消耗液性）。
+3. 角色资源按三条独立速率通道生产：阴液每 30 个 Host Tick 一份、阳液每 20 个 Host Tick 一份、火元素圆形空 Jar 每 60 个 Host Tick 一个。生产通过 V3 World 命令进入唯一库存。
 4. 在内功资源面板把 Jar / 内元转入 Main 或 Secondary 功法工作区。每次转移都由 V3 World 验证并提交。
 5. 点击功法面板中的“管理功法”查看、卸载或装配 Workbench 实例。功法实例身份与库存由 V3 保留。
 6. 技能卡片显示 Monitor 的订单可行性。点击技能后，Host 调用 Scheduler 对当前 World 重新求解并启动 Execution。
@@ -35,8 +35,8 @@ dotnet run --project fps-world/FpsWorld.csproj -c Release
 
 ## 当前两项技能
 
-- **脉冲爆发**：订单要求方形元素 Jar；圆形空 Jar 经 Main 功法处理，消耗一份阳性内元；Delivered 后创建持续 30 Tick 的圆形领域。
-- **定向光束**：订单要求长形元素 Jar；订单路线经过 Main 与 Secondary 功法，消耗一份阳性内元；Delivered 后创建持续 20 Tick 的定向覆盖带。
+- **脉冲爆发**：订单要求方形元素 Jar；火元素圆形空 Jar 经 Main 功法处理，消耗一份阳液；Delivered 后创建持续 30 Tick 的圆形领域。
+- **定向光束**：订单要求长形元素 Jar；订单路线经过 Main 与 Secondary 功法，消耗一份阳液；Delivered 后创建持续 20 Tick 的定向覆盖带。
 
 Jar 形状是元素类型；订单需求决定要消耗的 Jar 数量。液体按 V3 现有路径和 Workbench 规则参与加工与消耗。伤害、目标坐标、范围和持续效果配置目前属于 FPS Host，不属于 V3 Core 的 OrderDemand。
 

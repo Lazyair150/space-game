@@ -1,6 +1,6 @@
 # Design Note 0003: 角色内层 World 的多液种资源库存
 
-- 状态：设计基线，待 Core 实施与测试
+- 状态：Core 普通 Zone 多液种库存已实施；逐液种快照、按类型预留/转移/移除与基础测试已实施。ModelState / ModelPlanner 多液种求解仍待实施
 - 日期：2026-12-06
 - 范围：普通 Zone 的 Yin/Yang 并存、液体容量、按类型查询/移除/转移/预留、提交后快照
 - 非范围：Workbench 同时持有多液种、液体混合/相克、角色属性持久化、技能效果逻辑
@@ -84,4 +84,4 @@ Core 多液种库存只解决“角色可同时拥有两类内元”。技能仍
 
 ## 8. 完成标准
 
-本设计只有在 Core API、逐液种提交快照、WorldInvariants、Core 测试、FPS 生产速率输入与 HUD 全部接通后才算实现。文档存在、DTO 有字段或 UI 显示两个数字，都不构成完成。
+普通 Zone 的多液种库存、按液种命令与提交快照、WorldInvariants、基础 Core 测试、FPS 双液生产速率与 HUD 已接通。**尚未完成的关键部分是 ModelState / ModelPlanner 的多液种规划，以及让 Yin 订单参与 Main / Secondary 路线求解。** 文档存在、DTO 有字段或 UI 显示两个数字，都不构成完成。

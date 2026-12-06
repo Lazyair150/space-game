@@ -31,8 +31,9 @@
 
 - 先天阴阳属于角色固有属性，决定角色能够生产阴液、阳液的种类与生产率；先天属性本身不作为一次性消耗资源。
 - Yin / Yang 液体都是 V3 可流动资源，分别生产、计量、转移、预留和消耗。
-- 当前 Core 的普通 Zone / Workbench 只能持有一种 LiquidMark；普通 Resource 区尚不能同时储存 Yin 与 Yang，这是必须扩展的 Core 缺口。
-- 当前原型只生产 Yang；双液种生产、库存、独立预留与技能路线尚未实现。
+- V3 普通 Resource Zone 已支持 Yin / Yang 多液种同区库存、按液种独立预留/转移/移除与提交快照；容量按液体总量共享。Workbench 仍是单液种规格。
+- 当前 FPS 原型按独立周期生产 Yin（30 Host Tick）、Yang（20 Host Tick）和火元素圆形 Jar（60 Host Tick），生产经 V3 World 命令入账。
+- 当前 ModelState / ModelPlanner 仍按每个模型区一种液体求解；目前只投影订单路线 Workbench 所需的 Yang，Yin 库存虽真实存在但尚未参与 Monitor 可行性规划。
 - 元素属性决定 JarType.Shape 的生产类型。技能订单要求特定形状与数量，Jar 数量就是技能消耗的重要组成。
 
 ## 4. 功法与技能

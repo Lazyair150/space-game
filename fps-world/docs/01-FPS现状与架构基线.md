@@ -38,9 +38,9 @@ FPS World 是浏览器运行的俯视角实时战斗原型。外层有玩家移�
 ## 4. 内层角色 World
 
 - 每个 GameSession 为当前玩家角色创建一个 V3 World；当前游戏原型只有一个玩家角色。
-- 当前 Resource 区每 20 个 Host Tick 生成圆形空 Jar 与阳性内元；这是临时原型配置，不是目标生产模型。
-- 目标模型由角色阴阳禀赋分别驱动阴液、阳液两条独立速率通道，由元素属性驱动对应 Jar 的生产通道；三者均经 V3 World 资源命令入账。
-- 当前 Core 的一个 Zone / Workbench 库存只能保存一种 LiquidMark，普通 Resource 区尚不能同时储存 Yin 与 Yang；这是多液种库存扩展的首要 Core 缺口。角色属性当前由 Host 角色状态提供生产输入。
+- 当前角色 Resource 区按独立周期生产：阴液 30 Host Tick、阳液 20 Host Tick、火元素圆形空 Jar 60 Host Tick；所有库存变更通过 V3 World 命令提交。
+- V3 普通 Resource Zone 已支持 Yin / Yang 同区并存、按液种库存/可用量/预留量、按液种转移与移除、提交后快照。Workbench 仍按单液种规格。
+- 当前 ModelState / ModelPlanner 仍按每个模型区单液种求解，当前技能路线只投影 Yang；阴液还未参与 Monitor 可行性求解。角色阴阳/元素属性与生产周期仍由 FPS Host 提供。
 - Workbench 实例代表角色可用的功法能力；Main / Secondary 是内层槽位，不是地图建筑。
 - 当前两个 Workbench 实例在启动时预置；“学习/解锁新功法”的成长流程尚未实现，当前只有实例装配/卸载。
 - OrderDemand 目前表达目标 JarType 与数量；目标坐标、范围、伤害和持续时间属于 Host 上下文。

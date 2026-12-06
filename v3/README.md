@@ -75,7 +75,8 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 - 执行领域直接消费 `ModelPlan`（配方层已删除）；工作台 FIFO 队列（M9）、`Execution.Step()`（M10）、`WorldScheduler` 多执行接踵（M11）、逐 jar/液体事件记录与散装液预留（M12）、监视器计划缓存（M13）、区单件转移替代阀门（M14）、阶段检查器（M15）、事件身份/不变式（M16）、按区版本与路径依赖（M17）、增量状态流（M18）、订单生命周期（M19）、后续闸门液体跨区预留（M20）已实现。
 - 订单库（M21）：`OrderLibrary` 提供三分法、充液罐优先定形状、并列顺序优先、1–3/4–6/7–9 等级与八条入库校验；`/api/catalog` 与页面“订单模板”页签可查看/填入 6 张模板。
 - 事件模型 E2-A..J 已落地：World 是唯一运行期命令入口，`WorldCommandResult` 提供结构化拒绝；`Seal()`/Bootstrap 入口分离并拒绝孤儿预留/未取结果；观察回调中的 World 命令与 Execution 写操作被拒绝；`Execution.StepCount/EventCount` 只做局部计数；`WorldTransitionScope`/`RunTransition` 让 Lock/Abort/Deliver/Gate 对每个 changed zone 只通知一次；`NextExecutionId` 拆为只读 `PeekNextExecutionId` 与提交时 `CommitExecutionId`，在 `Execution.Lock` 预检后取候选值、成功提交才推进（预检失败/写入异常不消耗编号、不写世界）；`WorldMonitor.TryStart` 已删除。
-- 当前资源命令（Jar/Liquid Add/Remove/Transfer，包括 Workbench 身份寻址入口）统一经过 `World.RunTransition`，每次成功提交都有 CommitId 与提交后快照；旧的单区 `Execute` 写路径已移除。拒绝原因细分仍有改进空间。
+- 当前资源命令（Jar/Liquid Add/Remove/Transfer，包括 Workbench 身份寻址入口）统一经过 `World.RunTransition`，每次成功提交都有 CommitId 与提交后快照；旧的单区 `Execute` 写路径已移除。普通 Resource Zone 已支持多液种库存与按液种预留/转移/移除，容量按液体总量共享。拒绝原因细分仍有改进空间。
+- 多液种规划仍未完成：`ModelState` / `ModelPlanner` 仍是每个模型区单液种；当前订单求解只投影路线工作台所需液种，不能让 Yin / Yang 同时参与同一订单路径竞争。
 - 提交后观察（M23.2）：`World.ObserveCommits(Action<WorldCommitRecord>)` 是公开只读 API，发布 WorldId、CommitId、Transition、ExecutionId、ChangedZones、Facts 与提交后资源快照；回调同步、异常隔离、回调期间拒绝重入写命令。它不持久化、不提供恢复/回滚，也不是 Event Sourcing。
 - Web 语义可视化（M23.2）：每次成功 World Commit 都生成独立帧，World 快照取自该次提交完成后的真实状态；QueueExecute 携带对应 ExecutionId，Delivered 事件保留实际交付 Jar 类型。上一步/下一步/自动播放只移动只读观察游标，不改变 World，不倒退世界时间。边界见 `23`。
 - Web 检视台可直接运行：见上。
