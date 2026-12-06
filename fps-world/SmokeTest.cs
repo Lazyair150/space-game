@@ -6,6 +6,8 @@ internal static class SmokeTest
     {
         var session = new GameSession();
         var initial = session.State();
+        if (initial.ActiveEffects.Count != 0)
+            throw new InvalidOperationException("初始角色内功世界不应存在已释放的持续效果。");
         if (!initial.InnateAttributes.SequenceEqual(new[] { "Yin", "Yang" }))
             throw new InvalidOperationException("角色先天阴阳属性必须作为角色状态明确投影。");
         if (initial.Skills.Any(skill => skill.Feasible))
@@ -112,6 +114,8 @@ internal static class SmokeTest
         var lockedBeam = session.StartSkill("beam", 1500, 950, 1400, 950);
         if (lockedBeam.Started || !lockedBeam.Message.Contains("技能石", StringComparison.Ordinal))
             throw new InvalidOperationException("未解锁的 beam 技能不能启动 V3 Execution。");
+        if (session.State().ActiveEffects.Any(effect => effect.SkillId == "beam"))
+            throw new InvalidOperationException("未解锁或未 Delivered 的技能不能创建持续效果。");
         var missionState = session.Tick(combatKills: 5).Mission;
         var afterMissionReward = session.State();
         if (!missionState.Completed || missionState.Kills != 5 || missionState.PulseDeliveries != 1 ||
@@ -167,6 +171,12 @@ internal static class SmokeTest
         if (beamDeliveredFrame.DeliveredJars is null ||
             !beamDeliveredFrame.DeliveredJars.Any(jar => jar.Shape == "长"))
             throw new InvalidOperationException("Secondary 工作台没有交付长形 Jar 产物的精确快照。");
+        var beamEffect = session.State().ActiveEffects.SingleOrDefault(effect => effect.SkillId == "beam");
+        if (beamEffect is null || beamEffect.DurationTicks != 20 || beamEffect.RemainingTicks != 20)
+            throw new InvalidOperationException("Beam Delivered 后应创建 20 Tick 的持续光束效果。");
+        for (var i = 0; i < 20; i++) session.Tick();
+        if (session.State().ActiveEffects.Any(effect => effect.SkillId == "beam"))
+            throw new InvalidOperationException("光束持续效果必须在 20 个角色 World Tick 后自然结束。");
 
         var mainBeforeMove = session.State().Workbenches.Single(item => item.Id == mainWorkbenchId);
         var occupiedAttach = session.AttachWorkbench("secondary", mainWorkbenchId);
