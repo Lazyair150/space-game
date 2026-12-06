@@ -638,13 +638,14 @@ function renderWorkbenchInteraction(current, slotId) {
   $("#interaction-title").textContent = "功法 · " + slotLabel + (wb ? " · 已装配" : " · 空槽");
   const detached = current.workbenches.filter(item => !item.slotId);
   $("#interaction-content").innerHTML = wb
-    ? `<div class="interaction-instance"><div class="interaction-instance-id">实例 ID <b>${escapeHtml(wb.id)}</b></div>
+    ? `<div class="interaction-instance"><div class="interaction-instance-id"><b>${escapeHtml(wb.name)}</b> · 实例 ID <b>${escapeHtml(wb.id.slice(0, 12))}</b></div>
+      <p class="micro-copy">${escapeHtml(wb.description)}</p>
       <div class="interaction-stats"><span>主形：${escapeHtml(wb.mainShapes.join(" / "))}</span><span>附加形：${escapeHtml(wb.extraShapes.join(" / ") || "无")}</span>
       <span>Jar：${wb.jarCount} / ${wb.jarCapacity}</span><span>液体：${wb.storedLiquidCount} / ${wb.liquidCapacity}</span>
       <span>预留液体：${wb.reservedLiquidCount}</span><span>运行队列：${wb.queueCount}</span></div>
       <button class="workbench-action danger interaction-action" data-workbench-action="detach" data-slot-id="${slotId}">卸载功法</button></div>`
     : `<div class="interaction-empty"><p>该槽位当前为空。空槽不会接收资源，也不会参与订单处理。</p>
-      ${detached.length ? detached.map(item => `<button class="workbench-action interaction-action" data-workbench-action="attach" data-slot-id="${slotId}" data-workbench-id="${item.id}">装配 ${escapeHtml(item.mainShapes.join("/"))} 功法 · ${escapeHtml(item.id.slice(0,8))}</button>`).join("") : "<small>当前没有可装配的卸载实例。</small>"}</div>`;
+      ${detached.length ? detached.map(item => `<button class="workbench-action interaction-action" data-workbench-action="attach" data-slot-id="${slotId}" data-workbench-id="${item.id}">装配「${escapeHtml(item.name)}」· ${escapeHtml(item.mainShapes.join("/"))} · ${escapeHtml(item.id.slice(0,8))}</button>`).join("") : "<small>当前没有可装配的卸载实例。</small>"}</div>`;
 }
 function renderWorkbenchPanel(current) {
   const host = $("#workbench-list");
@@ -655,7 +656,8 @@ function renderWorkbenchPanel(current) {
     const stateLabel = slot.state === "Occupied" ? "已装配" : "空槽";
     const workbenchInfo = workbench
       ? `<div class="workbench-instance">
-          <div class="workbench-identity"><span>实例</span><b>${escapeHtml(workbench.id.slice(0, 12))}</b></div>
+          <div class="workbench-identity"><b>${escapeHtml(workbench.name)}</b><span>实例 ${escapeHtml(workbench.id.slice(0, 12))}</span></div>
+           <p class="micro-copy">${escapeHtml(workbench.description)}</p>
           <div class="workbench-stats">
             <span>Jar ${workbench.jarCount}/${workbench.jarCapacity}</span>
             <span>液体 ${workbench.storedLiquidCount}/${workbench.liquidCapacity}</span>
