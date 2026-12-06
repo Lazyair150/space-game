@@ -655,7 +655,7 @@ function renderMission(mission) {
   if (!mission) return;
   $("#mission-title").textContent = mission.title;
   $("#mission-description").textContent = mission.description;
-  $("#mission-wave").textContent = "第 " + game.wave.number + " 波 / " + mission.waveCount + " · " + mission.waveKills + " / " + mission.waveKillGoal;
+  $("#mission-wave").textContent = "第 " + mission.wave + " 波 / " + mission.waveCount + " · " + mission.waveKills + " / " + mission.waveKillGoal;
   const phaseLabels = {
     briefing: "接敌准备", spawning: "敌人入场", combat: "清除敌人",
     awaiting_confirmation: "等待战果确认", intermission: "波间整备", complete: "遭遇完成"
