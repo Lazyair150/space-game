@@ -65,7 +65,9 @@ public sealed record ZoneResourceSnapshot(
     IReadOnlyList<LiquidReservationSnapshot> LiquidReservations,
     IReadOnlyList<JarResourceSnapshot> Jars,
     WorkbenchResourceSnapshot? Workbench,
-    int ZoneVersion);
+    int ZoneVersion,
+    IReadOnlyList<LiquidStockSnapshot>? LiquidStocks = null,
+    IReadOnlyList<LiquidReservationDetailSnapshot>? LiquidReservationDetails = null);
 
 /// <summary>
 /// 一只 Jar 的资源状态。当前 Jar 没有稳定业务身份，因此本记录不提供 JarId，
