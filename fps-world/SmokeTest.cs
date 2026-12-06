@@ -71,6 +71,7 @@ internal static class SmokeTest
         var starterMain = yinConfigState.Workbenches.Single(item => item.CatalogId == "starter-main");
         var yinMain = yinConfigState.Workbenches.Single(item => item.CatalogId == "yin-main");
         if (yinConfigState.CharacterId != "storm-02" || yinConfigState.ActiveLiquidType != "Yin" ||
+            yinConfigState.LoadoutFingerprint == initial.LoadoutFingerprint ||
             yinConfigState.WorkbenchSlots.Single(item => item.Id == "main").WorkbenchId != yinMain.Id)
             throw new InvalidOperationException("战前角色与功法选择必须决定本局 V3 初始化状态。");
         for (var i = 0; i < 60; i++) yinConfigSession.Tick();
@@ -234,8 +235,12 @@ internal static class SmokeTest
         if (!secondRun.SkillSlotAssignments!.SequenceEqual(new[] { "beam", "pulse" }) ||
             !secondRun.Skills.Single(skill => skill.Id == "beam").Unlocked)
             throw new InvalidOperationException("已获得技能石与第二技能槽后，战前快捷栏必须允许装备并调整技能顺序。");
-        mainWorkbenchId = secondRun.Workbenches.Single(item => item.SlotId == "main").Id;
-        secondaryWorkbenchId = secondRun.Workbenches.Single(item => item.SlotId == "secondary").Id;
+        session.Reset();
+        var sparseHotbarRun = session.Launch(new LoadoutRequest("ranger-01", "starter-main", "starter-secondary", new[] { "", "beam" }));
+        if (!sparseHotbarRun.SkillSlotAssignments!.SequenceEqual(new[] { "", "beam" }))
+            throw new InvalidOperationException("快捷栏必须保留空槽位置；第二格技能不能被压缩到第一格。");
+        mainWorkbenchId = sparseHotbarRun.Workbenches.Single(item => item.SlotId == "main").Id;
+        secondaryWorkbenchId = sparseHotbarRun.Workbenches.Single(item => item.SlotId == "secondary").Id;
         for (var i = 0; i < 60 && session.State().ResourceJars.Count == 0; i++) session.Tick();
         var beamResources = session.State();
         if (beamResources.ResourceJars.Count == 0 || beamResources.ResourceLiquidCount == 0)
