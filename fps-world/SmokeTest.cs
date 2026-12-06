@@ -217,6 +217,14 @@ internal static class SmokeTest
             !afterMissionReward.Events.Any(item => item.Kind == "SkillStoneUnlocked"))
             throw new InvalidOperationException("三阶段击杀目标与脉冲交付完成后，任务奖励没有解锁光束技能石和第二技能槽。");
 
+        session.Reset();
+        var secondRun = session.Launch(new LoadoutRequest("ranger-01", "starter-main", "starter-secondary", new[] { "beam", "pulse" }));
+        if (!secondRun.SkillSlotAssignments!.SequenceEqual(new[] { "beam", "pulse" }) ||
+            !secondRun.Skills.Single(skill => skill.Id == "beam").Unlocked)
+            throw new InvalidOperationException("已获得技能石与第二技能槽后，战前快捷栏必须允许装备并调整技能顺序。");
+        mainWorkbenchId = secondRun.Workbenches.Single(item => item.SlotId == "main").Id;
+        secondaryWorkbenchId = secondRun.Workbenches.Single(item => item.SlotId == "secondary").Id;
+        for (var i = 0; i < 60 && session.State().ResourceJars.Count == 0; i++) session.Tick();
         var beamResources = session.State();
         if (beamResources.ResourceJars.Count == 0 || beamResources.ResourceLiquidCount == 0)
             throw new InvalidOperationException("第二轮技能所需资源没有进入资源区。");
