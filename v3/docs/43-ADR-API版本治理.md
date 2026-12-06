@@ -1,0 +1,37 @@
+# 43 — ADR：API 版本治理（API-003）
+
+- 状态：已决策
+- 日期：2026-12-06
+- 关联：docs/32 目标 2、docs/34 §版本、docs/33 API-003、tests/V3ContractBoundaryTests 与 ApiPublicSurfaceTests
+
+## 背景
+
+`JarSystem.V3.Contracts` 已发布契约版本 `1.0.0-preview.3`（`V3ApiContracts.V3ApiVersion`），并有程序集边界测试（Contracts 不引用 Core、公开签名不泄漏 Core 类型）。缺少的是正式的版本治理规则：何时算破坏性变更、如何演进、宿主如何判断兼容。
+
+## 决策
+
+1. **语义化版本**：`Major.Minor.Patch`，以 `V3ApiVersion` 常量为契约事实来源。
+   - **Major+1**：删除/重命名公开类型或成员；改变枚举成员含义；改变错误码语义；改变命令的可观察副作用顺序；破坏重放确定性。
+   - **Minor+1**：新增成员、新增枚举值、新增可选参数、新增命令（旧宿主不受影响）。
+   - Preview 阶段新增预览 DTO 与 `V3WorldSession.PreviewOrder`，契约版本推进到 `1.0.0-preview.3`。
+   - **Patch+1**：修复实现 bug 且不改契约语义。
+2. **Preview 期承诺**：`1.0.0-preview.N` 内不承诺跨预发布版本兼容；`1.0.0` 正式发布后按语义化版本执行。升级为正式版的条件：docs/33 中 P0/P1 任务全部关闭、游戏宿主接入示例（HostSample）稳定运行、重放恢复策略（docs/41）验证通过。
+3. **破坏性变更流程**：先写 ADR 说明动机与迁移路径 → 在 Minor 版本中并行提供新旧成员（旧成员标 `[Obsolete]`）→ Major 版本删除。禁止无 ADR 的静默破坏。
+4. **版本测试**：新增契约快照测试，锁定公开类型清单、Runtime 命令签名、关键 DTO 属性和错误码枚举，破坏性变更使测试失败，强制开发者面对 ADR 流程。Core 类型泄漏进 Contracts/Runtime 公开面同样由现有边界测试拦截。
+5. **宿主判断兼容**：宿主只依赖 `V3ApiVersion` 常量做 Major 比对；Minor/Patch 差异视为兼容。
+
+## 理由
+
+- Runtime/Core 的内部演进自由（如 P2 节点化）必须与宿主稳定性解耦——Contracts 是唯一的稳定面。
+- 语义化版本+快照测试是最小可行治理，不需要引入额外工具链。
+
+## 后果
+
+- 正面：宿主可以安全升级 V3 而不重写逻辑；破坏性变更被流程强制可见。
+- 负面：新增公开成员前需要多想一步（这是有意的摩擦）。
+- 验收：新增公开面快照测试（ApiPublicSurfaceTests 锁定类型/成员/DTO 属性/错误码；V3ContractBoundaryTests 覆盖行为契约）；docs/35 API-003 行更新为"已实施"。
+
+## 待办（进入 1.0.0 正式版时）
+
+- 发布 `1.0.0` 常量与 CHANGELOG；
+- 宿主侧 Major 比对示例写入 docs/34。

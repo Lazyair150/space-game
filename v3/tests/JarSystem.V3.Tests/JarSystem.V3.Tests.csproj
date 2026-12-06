@@ -10,6 +10,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\JarSystem.V3.Core\JarSystem.V3.Core.csproj" />
+    <ProjectReference Include="..\..\src\JarSystem.V3.Contracts\JarSystem.V3.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\JarSystem.V3.Runtime\JarSystem.V3.Runtime.csproj" />
+    <ProjectReference Include="..\..\src\JarSystem.V3.Web\JarSystem.V3.Web.csproj" />
   </ItemGroup>
 
   <ItemGroup>

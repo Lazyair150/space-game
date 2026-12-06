@@ -105,6 +105,72 @@ public sealed class WorkbenchQueueTests
     }
 
     [Fact]
+    public void WorldQueueConsumesOnlyTheExecutingOwnersReservationAtomically()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var jar = TestData.Jar("圆");
+        jar.ExecutionId = 7;
+        world.Main.AddJar(jar);
+        Assert.True(world.Main.TryReserveLiquid(LiquidMark.Yang, 1, executionId: 7));
+
+        var queue = world.Main.Workbench!.OperationQueue;
+        queue.Enqueue(7, WorkbenchOperation.Fill(), jar);
+        var beforeVersion = world.Version;
+
+        var result = queue.TryExecuteHead();
+
+        Assert.True(result.Executed);
+        Assert.Equal(LiquidMark.Yang, jar.Type.Liquid);
+        Assert.Equal(1, world.Main.StoredLiquidCount);
+        Assert.Equal(0, world.Main.ReservedLiquidCount);
+        Assert.Equal(beforeVersion + 1, world.Version);
+        Assert.Empty(queue.Entries);
+    }
+
+    [Fact]
+    public void WorldQueueCanConsumeAvailableLiquidWithoutTouchingForeignReservation()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 2), TestData.Secondary());
+        var jar = TestData.Jar("圆");
+        jar.ExecutionId = 7;
+        world.Main.AddJar(jar);
+        Assert.True(world.Main.TryReserveLiquid(LiquidMark.Yang, 1, executionId: 8));
+
+        var queue = world.Main.Workbench!.OperationQueue;
+        queue.Enqueue(7, WorkbenchOperation.Fill(), jar);
+
+        var result = queue.TryExecuteHead();
+
+        Assert.True(result.Executed);
+        Assert.Equal(LiquidMark.Yang, jar.Type.Liquid);
+        Assert.Equal(1, world.Main.StoredLiquidCount);
+        Assert.Equal(1, world.Main.ReservedLiquidCount);
+        Assert.Equal(0, world.Main.AvailableLiquidCount);
+    }
+
+    [Fact]
+    public void WorldQueueCannotConsumeAnotherExecutionsReservation()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        var jar = TestData.Jar("圆");
+        jar.ExecutionId = 7;
+        world.Main.AddJar(jar);
+        Assert.True(world.Main.TryReserveLiquid(LiquidMark.Yang, 1, executionId: 8));
+
+        var queue = world.Main.Workbench!.OperationQueue;
+        queue.Enqueue(7, WorkbenchOperation.Fill(), jar);
+
+        var result = queue.TryExecuteHead();
+
+        Assert.False(result.Executed);
+        Assert.Contains("可用量不足", result.FailureReason);
+        Assert.Equal(LiquidMark.Empty, jar.Type.Liquid);
+        Assert.Equal(1, world.Main.StoredLiquidCount);
+        Assert.Equal(1, world.Main.ReservedLiquidCount);
+        Assert.Equal(1, queue.Count);
+    }
+
+    [Fact]
     public void ExecutionAbortCancelsItsQueuedEntries()
     {
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
@@ -132,5 +198,50 @@ public sealed class WorkbenchQueueTests
 
         Assert.Empty(queue.Entries);
         Assert.Equal(ExecutionState.Aborted, execution.State);
+    }
+
+    [Fact]
+    public void TakingResultRemovesCachedResult()
+    {
+        var bench = TestData.MainWorkbench();
+        var jar = TestData.Jar("圆");
+        jar.ExecutionId = 7;
+        bench.AddJar(jar);
+        var queue = bench.OperationQueue;
+        queue.Enqueue(7, WorkbenchOperation.Fill(), jar);
+
+        var head = queue.TryExecuteHead();
+        Assert.True(head.Executed);
+        Assert.Equal(1, queue.PendingResultCount);
+
+        Assert.True(queue.TryTakeResult(7, jar, out var result));
+        Assert.Equal(0, queue.PendingResultCount);
+        Assert.True(result!.Executed);
+    }
+
+    [Fact]
+    public void CancelingExecutionDropsEntriesAndCachedResults()
+    {
+        var bench = TestData.MainWorkbench();
+        var jar = TestData.Jar("圆");
+        var waiting = TestData.Jar("方");
+        jar.ExecutionId = 7;
+        waiting.ExecutionId = 7;
+        bench.AddJar(jar);
+        bench.AddJar(waiting);
+        var queue = bench.OperationQueue;
+        queue.Enqueue(7, WorkbenchOperation.Fill(), jar);
+        queue.Enqueue(7, WorkbenchOperation.Fill(), waiting);
+
+        var head = queue.TryExecuteHead();
+        Assert.True(head.Executed);
+        Assert.Equal(1, queue.PendingResultCount);
+        Assert.Single(queue.Entries);
+
+        var cancelled = queue.CancelExecution(7);
+
+        Assert.Single(cancelled);
+        Assert.Empty(queue.Entries);
+        Assert.Equal(0, queue.PendingResultCount);
     }
 }

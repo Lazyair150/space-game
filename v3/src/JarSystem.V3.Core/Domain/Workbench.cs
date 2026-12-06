@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
@@ -8,12 +10,18 @@ public sealed class Workbench
 {
     internal Action? Changed;
 
+    internal Zone? OwnerZone { get; set; }
+
     private readonly List<Jar> _jars = [];
+    private readonly ReadOnlyCollection<Jar> _jarsView;
     private readonly List<ShapeId> _mainShapes;
+    private readonly ReadOnlyCollection<ShapeId> _mainShapesView;
     private readonly List<ShapeId> _extraShapes;
+    private readonly ReadOnlyCollection<ShapeId> _extraShapesView;
     private readonly HashSet<ShapeId> _mainSet;
     private readonly HashSet<ShapeId> _extraSet;
     private readonly HashSet<LiquidMark> _acceptedLiquids;
+    private readonly ReadOnlySet<LiquidMark> _acceptedLiquidsView;
     private LiquidMark _storedLiquidType;
     private int _storedLiquidCount;
 
@@ -24,16 +32,21 @@ public sealed class Workbench
         IEnumerable<ShapeId> extraShapes,
         IEnumerable<LiquidMark> acceptedLiquids,
         LiquidMark storedLiquidType,
-        int storedLiquidCount)
+        int storedLiquidCount,
+        WorkbenchId? identity = null)
     {
         ArgumentNullException.ThrowIfNull(mainShapes);
         ArgumentNullException.ThrowIfNull(extraShapes);
         ArgumentNullException.ThrowIfNull(acceptedLiquids);
 
+        Id = identity ?? WorkbenchId.New();
+
         if (jarCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(jarCapacity));
         if (liquidCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(liquidCapacity));
 
+        _jarsView = _jars.AsReadOnly();
         _mainShapes = [.. mainShapes];
+        _mainShapesView = _mainShapes.AsReadOnly();
         if (_mainShapes.Count is < 1 or > 2)
         {
             throw new ArgumentException("主形状必须是 1 到 2 个。", nameof(mainShapes));
@@ -46,6 +59,7 @@ public sealed class Workbench
         }
 
         _extraShapes = [.. extraShapes];
+        _extraShapesView = _extraShapes.AsReadOnly();
         _extraSet = new HashSet<ShapeId>(_extraShapes);
         if (_extraSet.Count != _extraShapes.Count)
         {
@@ -67,6 +81,8 @@ public sealed class Workbench
         {
             throw new ArgumentException("液性集不能包含空。", nameof(acceptedLiquids));
         }
+
+        _acceptedLiquidsView = new ReadOnlySet<LiquidMark>(_acceptedLiquids);
 
         if (storedLiquidType == LiquidMark.Empty)
         {
@@ -90,6 +106,9 @@ public sealed class Workbench
         OperationQueue = new WorkbenchOperationQueue(this);
     }
 
+    /// <summary>工作台实例的稳定身份；构造后不可变，装配/卸载与槽位变化都不影响它。</summary>
+    public WorkbenchId Id { get; }
+
     public int JarCapacity { get; }
 
     public int LiquidCapacity { get; }
@@ -97,19 +116,19 @@ public sealed class Workbench
     /// <summary>该工作台的原子操作队列；严格 FIFO，入队不占用工作台。</summary>
     public WorkbenchOperationQueue OperationQueue { get; }
 
-    public IReadOnlyList<Jar> Jars => _jars;
+    public IReadOnlyList<Jar> Jars => _jarsView;
 
-    public IReadOnlyList<ShapeId> MainShapes => _mainShapes;
+    public IReadOnlyList<ShapeId> MainShapes => _mainShapesView;
 
-    public IReadOnlyList<ShapeId> ExtraShapes => _extraShapes;
+    public IReadOnlyList<ShapeId> ExtraShapes => _extraShapesView;
 
-    public IReadOnlySet<LiquidMark> AcceptedLiquids => _acceptedLiquids;
+    public IReadOnlySet<LiquidMark> AcceptedLiquids => _acceptedLiquidsView;
 
     public LiquidMark StoredLiquidType => _storedLiquidType;
 
     public int StoredLiquidCount => _storedLiquidCount;
 
-    public void AddJar(Jar jar)
+    internal void AddJar(Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
         if (_jars.Count >= JarCapacity)
@@ -120,10 +139,15 @@ public sealed class Workbench
         _jars.Add(jar);
     }
 
-    public bool RemoveJar(Jar jar)
+    internal bool RemoveJar(Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
         return _jars.Remove(jar);
+    }
+    internal int RemoveJars(IReadOnlySet<Jar> jars)
+    {
+        ArgumentNullException.ThrowIfNull(jars);
+        return _jars.RemoveAll(jars.Contains);
     }
 
     public bool Contains(Jar jar)
@@ -164,7 +188,14 @@ public sealed class Workbench
         return ops;
     }
 
-    public bool TryApply(Jar jar, WorkbenchOperation operation, out string? error)
+    internal int RequiredLiquidFor(Jar jar, WorkbenchOperation operation) => operation.Kind switch
+    {
+        WorkbenchOperationKind.Fill => 1,
+        WorkbenchOperationKind.Reshape when jar.Type.IsEmpty => 1,
+        _ => 0,
+    };
+
+    internal bool TryApply(Jar jar, WorkbenchOperation operation, out string? error, bool notify = true)
     {
         ArgumentNullException.ThrowIfNull(jar);
 
@@ -179,14 +210,14 @@ public sealed class Workbench
             case WorkbenchOperationKind.Fill:
                 jar.Type = jar.Type with { Liquid = _storedLiquidType };
                 _storedLiquidCount--;
-                Changed?.Invoke();
+                if (notify) Changed?.Invoke();
                 error = null;
                 return true;
 
             case WorkbenchOperationKind.Drain:
                 jar.Type = jar.Type with { Liquid = LiquidMark.Empty };
                 _storedLiquidCount++;
-                Changed?.Invoke();
+                if (notify) Changed?.Invoke();
                 error = null;
                 return true;
 
@@ -203,7 +234,7 @@ public sealed class Workbench
                 }
 
                 jar.Type = new JarType(target, LiquidMark.Empty);
-                Changed?.Invoke();
+                if (notify) Changed?.Invoke();
                 error = null;
                 return true;
 
@@ -213,7 +244,15 @@ public sealed class Workbench
         }
     }
 
-    public bool TryAddLiquid(LiquidMark type, int count)
+    /// <summary>纯判定：能否加入指定液性与数量的散装液。</summary>
+    internal bool CanAcceptLiquid(LiquidMark type, int count) =>
+        type != LiquidMark.Empty &&
+        count > 0 &&
+        _acceptedLiquids.Contains(type) &&
+        _storedLiquidType == type &&
+        _storedLiquidCount + count <= LiquidCapacity;
+
+    internal bool TryAddLiquid(LiquidMark type, int count, bool notify = true)
     {
         if (type == LiquidMark.Empty || count <= 0) return false;
         if (!_acceptedLiquids.Contains(type)) return false;
@@ -221,16 +260,16 @@ public sealed class Workbench
         if (_storedLiquidCount + count > LiquidCapacity) return false;
 
         _storedLiquidCount += count;
-        Changed?.Invoke();
+        if (notify) Changed?.Invoke();
         return true;
     }
 
-    public int RemoveLiquid(int count)
+    internal int RemoveLiquid(int count, bool notify = true)
     {
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
         if (count > _storedLiquidCount) throw new InvalidOperationException("存量液不足。");
         _storedLiquidCount -= count;
-        if (count > 0) Changed?.Invoke();
+        if (count > 0 && notify) Changed?.Invoke();
         return count;
     }
 
@@ -299,5 +338,54 @@ public sealed class Workbench
 
         targets = allowed;
         return allowed.Count > 0;
+    }
+
+    // ---- R1：预留账本跟随资源持有者（P1b） ----
+
+    private readonly Dictionary<int, int> _liquidReservations = [];
+
+    /// <summary>本工作台已被执行预留、其它执行不可用的散装液数量。</summary>
+    public int ReservedLiquidCount => _liquidReservations.Values.Sum();
+
+    /// <summary>本工作台当前未被预留的散装液数量。</summary>
+    public int AvailableLiquidCount => Math.Max(0, StoredLiquidCount - ReservedLiquidCount);
+
+    internal int ReservedLiquidCountFor(int executionId)
+    {
+        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
+        return _liquidReservations.GetValueOrDefault(executionId);
+    }
+
+    internal IReadOnlyDictionary<int, int> LiquidReservationSnapshot() =>
+        new Dictionary<int, int>(_liquidReservations);
+
+    internal int ReleaseAllLiquidReservations(int executionId)
+    {
+        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
+        return _liquidReservations.Remove(executionId, out var released) ? released : 0;
+    }
+
+    internal bool TryReserveLiquid(LiquidMark type, int count, int executionId)
+    {
+        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
+        if (type == LiquidMark.Empty || count <= 0) return false;
+        if (StoredLiquidCount == 0 || StoredLiquidType != type) return false;
+        if (AvailableLiquidCount < count) return false;
+        _liquidReservations[executionId] = _liquidReservations.GetValueOrDefault(executionId) + count;
+        return true;
+    }
+
+    internal void ConsumeReservedLiquid(int executionId, int count)
+    {
+        if (count <= 0) return;
+        var owned = _liquidReservations.GetValueOrDefault(executionId);
+        var remaining = owned - count;
+        if (remaining <= 0) _liquidReservations.Remove(executionId);
+        else _liquidReservations[executionId] = remaining;
+    }
+
+    internal void AddReservedLiquid(int executionId, int count)
+    {
+        _liquidReservations[executionId] = _liquidReservations.GetValueOrDefault(executionId) + count;
     }
 }

@@ -5,6 +5,8 @@
 > **融合设计入口：** [Space × JarSystem V3 融合设计方案](docs/SPACE-V3-INTEGRATION-DESIGN.md)。该文档记录战棋生命周期、V3 Tick 时间模型、飞船资源转化、技能订单、构筑、博弈与对抗设计；当前为持续讨论稿，已确认决策与候选方案分开标记。
 >
 > **直接双击 `space/index.html` 即可游玩**（`src/bundle.js` 是经典脚本，file:// 下不需要服务器）。改源码后运行 `node build.mjs`。
+>
+> 架构审计与迁移约束见 [`docs/ARCHITECTURE-AUDIT-01.md`](docs/ARCHITECTURE-AUDIT-01.md)：只审计，不改玩法。
 
 
 
