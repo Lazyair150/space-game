@@ -469,7 +469,11 @@ public sealed class GameSession
                 slot.Width,
                 slot.Length,
                 slot.Damage,
-                slot.Unlocked);
+                slot.Unlocked,
+                slot.Definition.Profile.Tier.ToString(),
+                slot.Definition.Profile.Polarity.ToString(),
+                slot.Definition.Profile.Shape.Value,
+                slot.Definition.Profile.Total);
         }).ToArray();
 
         var workbenchSlots = new[]
@@ -819,7 +823,11 @@ public sealed record SkillStateDto(
     int Width,
     int Length,
     int Damage,
-    bool Unlocked = true);
+    bool Unlocked = true,
+    string Tier = "Low",
+    string Polarity = "Neutral",
+    string PrimaryShape = "",
+    int TotalJars = 0);
 
 public sealed record FlowFrameDto(
     long Id,
