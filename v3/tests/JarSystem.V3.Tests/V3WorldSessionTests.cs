@@ -99,6 +99,106 @@ public sealed class V3WorldSessionTests
     }
 
     [Fact]
+    public void PreviewOrderIsReadOnlyAndMatchesTheSubsequentStart()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: Workbench(),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+        var notifications = 0;
+        session.StateChanged += (_, _) => notifications++;
+        var before = session.CaptureSnapshot();
+        var request = new V3OrderRequest(
+            V3OrderType.A,
+            new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Empty)] = 1 });
+
+        var preview = session.PreviewOrder(request);
+        var after = session.CaptureSnapshot();
+
+        Assert.True(preview.Feasible, preview.Message);
+        Assert.Equal(V3ErrorCode.None, preview.ErrorCode);
+        Assert.Equal(new[] { V3Zone.Resource, V3Zone.Main, V3Zone.Order }, preview.Route);
+        Assert.Equal(1, preview.TotalJars);
+        Assert.Equal(2, preview.Actions.Count(action => action.Kind == V3OrderActionKind.Gate));
+        Assert.Equal(before.Version, after.Version);
+        Assert.Equal(before.SessionRevision, after.SessionRevision);
+        Assert.Equal(before.SchedulerTick, after.SchedulerTick);
+        Assert.Empty(after.Executions);
+        Assert.Equal(
+            before.Zones.SelectMany(zone => zone.Jars).Select(jar => (jar.Id, jar.Type, jar.IsLocked, jar.LockedBy)),
+            after.Zones.SelectMany(zone => zone.Jars).Select(jar => (jar.Id, jar.Type, jar.IsLocked, jar.LockedBy)));
+        Assert.Equal(
+            before.Zones.Select(zone => (zone.Zone, zone.ReservedLiquidCount, zone.AvailableLiquidCount, zone.Version)),
+            after.Zones.Select(zone => (zone.Zone, zone.ReservedLiquidCount, zone.AvailableLiquidCount, zone.Version)));
+        Assert.Equal(0, notifications);
+
+        var started = session.StartOrder(request, out var handle);
+        Assert.True(started.Accepted, started.Message);
+        Assert.Equal(1, notifications);
+        Assert.True(session.TryGetExecution(handle, out var execution));
+        Assert.NotNull(execution);
+    }
+
+    [Fact]
+    public void InfeasiblePreviewDoesNotMutateWorldAndMatchesStartRejection()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(MainWorkbench: Workbench()));
+        var notifications = 0;
+        session.StateChanged += (_, _) => notifications++;
+        var before = session.CaptureSnapshot();
+        var request = new V3OrderRequest(
+            V3OrderType.B,
+            new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Empty)] = 1 });
+
+        var preview = session.PreviewOrder(request);
+        var afterPreview = session.CaptureSnapshot();
+
+        Assert.False(preview.Feasible);
+        Assert.Equal(V3ErrorCode.NotFeasible, preview.ErrorCode);
+        Assert.Equal(before.Version, afterPreview.Version);
+        Assert.Equal(before.SessionRevision, afterPreview.SessionRevision);
+        Assert.Empty(afterPreview.Executions);
+        Assert.Equal(0, notifications);
+
+        var started = session.StartOrder(request, out _);
+        Assert.False(started.Accepted);
+        Assert.Equal(preview.ErrorCode, started.ErrorCode);
+        Assert.Equal(before.Version, session.CaptureSnapshot().Version);
+        Assert.Equal(before.SessionRevision, session.CaptureSnapshot().SessionRevision);
+        Assert.Equal(0, notifications);
+    }
+
+    [Fact]
+    public void PreviewRejectsInsufficientLiquidWithoutReservingAnything()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: new V3WorkbenchDefinition(
+                JarCapacity: 8,
+                LiquidCapacity: 8,
+                MainShapes: ["圆"],
+                ExtraShapes: ["方"],
+                AcceptedLiquids: [V3Liquid.Yin],
+                StoredLiquidType: V3Liquid.Yin,
+                StoredLiquidCount: 0),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+        var request = new V3OrderRequest(
+            V3OrderType.A,
+            new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Yin)] = 1 });
+        var before = session.CaptureSnapshot();
+
+        var preview = session.PreviewOrder(request);
+        var after = session.CaptureSnapshot();
+
+        Assert.False(preview.Feasible);
+        Assert.Equal(V3ErrorCode.NotFeasible, preview.ErrorCode);
+        Assert.Equal(before.Version, after.Version);
+        Assert.Equal(before.SessionRevision, after.SessionRevision);
+        Assert.Equal(
+            before.Zones.Select(zone => zone.ReservedLiquidCount),
+            after.Zones.Select(zone => zone.ReservedLiquidCount));
+        Assert.Empty(after.Executions);
+    }
+
+    [Fact]
     public void SessionCanStartAndAdvanceAnOrderWithoutExposingCoreObjects()
     {
         using var session = V3WorldSession.Create(new V3WorldOptions(

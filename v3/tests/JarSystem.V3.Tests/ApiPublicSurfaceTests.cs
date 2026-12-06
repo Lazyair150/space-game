@@ -96,6 +96,10 @@ public sealed class ApiPublicSurfaceTests
             ["V3CommandResult"] = ["Accepted:Boolean", "DetailCode:String", "EntityId:Nullable<Guid>", "ErrorCode:V3ErrorCode", "Message:String"],
             ["V3ExecutionSnapshot"] = ["DeliveredJars:Int32", "EventCount:Int32", "Handle:V3ExecutionHandle", "StageIndex:Int32", "StageName:String", "StageOk:Boolean", "State:V3ExecutionState", "StepCount:Int32", "TotalJars:Int32"],
             ["V3JarSnapshot"] = ["Id:V3JarId", "IsLocked:Boolean", "LockedBy:Nullable<V3ExecutionHandle>", "Type:V3JarType"],
+            ["V3OrderActionPreview"] = ["Description:String", "FromPhase:Int32", "FromZone:Nullable<V3Zone>", "JarPayload:IReadOnlyList<V3OrderJarRequirement>", "Kind:V3OrderActionKind", "LiquidCost:Int32", "LiquidCount:Int32", "LiquidType:V3Liquid", "Operation:String", "PlannerCost:Int32", "SourceJar:Nullable<V3JarType>", "TargetJar:Nullable<V3JarType>", "ToPhase:Int32", "ToZone:Nullable<V3Zone>", "WorkbenchZone:Nullable<V3Zone>"],
+            ["V3OrderJarRequirement"] = ["Count:Int32", "Operated:Boolean", "Type:V3JarType", "Zone:V3Zone"],
+            ["V3OrderLiquidRequirement"] = ["Count:Int32", "Type:V3Liquid", "Zone:V3Zone"],
+            ["V3OrderPreview"] = ["Actions:IReadOnlyList<V3OrderActionPreview>", "DetailCode:String", "ErrorCode:V3ErrorCode", "Feasible:Boolean", "JarRequirements:IReadOnlyList<V3OrderJarRequirement>", "LiquidConsumed:Int32", "LiquidRecovered:Int32", "LiquidRequirements:IReadOnlyList<V3OrderLiquidRequirement>", "LiquidTransferred:Int32", "Message:String", "PlannerCost:Int32", "Route:IReadOnlyList<V3Zone>", "SessionRevision:Int64", "TotalJars:Int32", "WorldVersion:Int32"],
             ["V3ResourceAddress"] = ["IsValid:Boolean", "Workbench:Nullable<V3WorkbenchId>", "Zone:Nullable<V3Zone>"],
             ["V3SchedulerRun"] = ["Blocked:Boolean", "Events:Int32", "Ticks:Int32"],
             ["V3SchedulerTick"] = ["Blocked:Boolean", "BlockReasons:IReadOnlyList<String>", "Events:Int32", "Pumped:Int32", "Waiting:Int32"],
@@ -114,6 +118,9 @@ public sealed class ApiPublicSurfaceTests
         Assert.Equal(
             new[] { "None", "InvalidArgument", "NotFound", "NotInstalled", "NotFeasible", "RuleRejected", "Capacity", "WorldSealed", "ReentrantMutation", "WrongThread", "Disposed", "WorldFaulted", "InternalError" },
             Enum.GetNames(contracts.GetType("JarSystem.V3.Contracts.V3ErrorCode", throwOnError: true)!));
+        Assert.Equal(
+            new[] { "Gate", "WorkbenchOperation", "PhaseAdvance" },
+            Enum.GetNames(contracts.GetType("JarSystem.V3.Contracts.V3OrderActionKind", throwOnError: true)!));
         Assert.Equal("1.0.0-preview.3",
             contracts.GetType("JarSystem.V3.Contracts.V3ApiVersion", throwOnError: true)!
                 .GetField("Version", BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue());
