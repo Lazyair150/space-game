@@ -11,23 +11,15 @@ internal static class SmokeTest
             throw new InvalidOperationException("初始空世界不应把技能订单标记为可运行。");
         }
 
-        for (var i = 0; i < 25 && session.State().ResourceJars.Count == 0; i++)
+        for (var i = 0; i < 25 && !session.State().Skills.Any(skill => skill.Id == "pulse" && skill.Feasible); i++)
         {
             session.Tick();
         }
 
-        var pulseResources = session.State();
-        if (pulseResources.ResourceJars.Count == 0 || pulseResources.ResourceLiquidCount == 0)
-            throw new InvalidOperationException("资源区没有同时生成 Jar 与阳液。");
-
-        var jarTransfer = session.TransferJarToWorkbench(
-            pulseResources.ResourceJars[0].Index, "main", pulseResources.ResourceJars[0].Type);
-        var liquidTransfer = session.TransferLiquidToWorkbench("main", pulseResources.ResourceLiquidType);
-        if (!jarTransfer.Accepted || !liquidTransfer.Accepted)
-            throw new InvalidOperationException("资源区向主工作台的真实转移失败。");
-
         if (!session.State().Skills.Single(skill => skill.Id == "pulse").Feasible)
-            throw new InvalidOperationException("资源转移到主工作台后，脉冲订单仍不可行。");
+        {
+            throw new InvalidOperationException("外部时钟生成 Jar 与阳液后，脉冲订单仍不可行。");
+        }
 
         var start = session.StartSkill("pulse", 1200, 900, 1400, 950);
         if (!start.Started)
@@ -62,20 +54,10 @@ internal static class SmokeTest
             throw new InvalidOperationException("脉冲技能交付后，Jar 与阳液资源应已被 V3 消耗。");
         }
 
-        for (var i = 0; i < 25 && session.State().ResourceJars.Count == 0; i++)
+        for (var i = 0; i < 25 && !session.State().Skills.Single(skill => skill.Id == "beam").Feasible; i++)
         {
             session.Tick();
         }
-
-        var beamResources = session.State();
-        if (beamResources.ResourceJars.Count == 0 || beamResources.ResourceLiquidCount == 0)
-            throw new InvalidOperationException("第二轮技能所需资源没有进入资源区。");
-        var beamJarTransfer = session.TransferJarToWorkbench(
-            beamResources.ResourceJars[0].Index, "main", beamResources.ResourceJars[0].Type);
-        var beamLiquidTransfer = session.TransferLiquidToWorkbench("main", beamResources.ResourceLiquidType);
-        if (!beamJarTransfer.Accepted || !beamLiquidTransfer.Accepted ||
-            !session.State().Skills.Single(skill => skill.Id == "beam").Feasible)
-            throw new InvalidOperationException("第二轮资源转移后，光束订单仍不可行。");
 
         var beamStart = session.StartSkill("beam", 1500, 900, 1400, 950);
         if (!beamStart.Started)

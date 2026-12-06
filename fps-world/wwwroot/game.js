@@ -7,13 +7,15 @@ const game = {
   enemies: [], bullets: [], effects: [], particles: [],
   keys: new Set(), mouse: { x: 0, y: 0, worldX: 1400, worldY: 950 },
   selectedSkill: "pulse", spawnTimer: 1, elapsed: 0, cameraShake: 0,
-  nearWorkbenchSlotId: null, interactingWorkbenchSlotId: null
+  nearWorkbenchSlotId: null, interactingWorkbenchSlotId: null,
+  nearResourceStation: false, interactingResourceStation: false
 };
 const workbenchStations = [
   { slotId: "main", x: 1240, y: 950 },
   { slotId: "secondary", x: 1560, y: 950 }
 ];
 const workbenchInteractRadius = 82;
+const resourceStation = { x: 1400, y: 1220 };
 let state = null;
 let lastEventId = 0;
 let lastFrame = performance.now();
@@ -56,11 +58,14 @@ canvas.addEventListener("pointerdown", (event) => {
   if (event.button === 0) fireBullet();
 });
 window.addEventListener("keydown", (event) => {
-  if (event.code === "Escape" && game.interactingWorkbenchSlotId) { closeWorkbenchInteraction(); return; }
-  if (event.code === "KeyE" && !game.interactingWorkbenchSlotId && game.nearWorkbenchSlotId) {
+  if (event.code === "Escape" && (game.interactingWorkbenchSlotId || game.interactingResourceStation)) { closeWorkbenchInteraction(); return; }
+  if (event.code === "KeyE" && !game.interactingWorkbenchSlotId && !game.interactingResourceStation && game.nearResourceStation) {
+    event.preventDefault(); openResourceInteraction(); return;
+  }
+  if (event.code === "KeyE" && !game.interactingWorkbenchSlotId && !game.interactingResourceStation && game.nearWorkbenchSlotId) {
     event.preventDefault(); openWorkbenchInteraction(game.nearWorkbenchSlotId); return;
   }
-  if (game.interactingWorkbenchSlotId && ["KeyW","KeyA","KeyS","KeyD","Space"].includes(event.code)) {
+  if ((game.interactingWorkbenchSlotId || game.interactingResourceStation) && ["KeyW","KeyA","KeyS","KeyD","Space"].includes(event.code)) {
     event.preventDefault(); return;
   }
   if (["KeyW","KeyA","KeyS","KeyD","Space"].includes(event.code)) event.preventDefault();
@@ -262,11 +267,28 @@ function drawWorld() {
     ctx.fillRect(x - 12, y - 2, 24, 3);
   }
   drawWorkbenchStations();
+  drawResourceStation();
   for (let i = 0; i < 6; i++) {
     const x = 240 + i * 420;
     ctx.fillStyle = "#c5a16a22";
     ctx.beginPath(); ctx.arc(x, 90, 5, 0, Math.PI * 2); ctx.fill();
   }
+}
+
+function drawResourceStation() {
+  const nearby = game.nearResourceStation;
+  ctx.save(); ctx.translate(resourceStation.x, resourceStation.y);
+  ctx.fillStyle = nearby ? "#3a3020" : "#29251c";
+  ctx.strokeStyle = nearby ? "#f0c77b" : "#9c8050"; ctx.lineWidth = nearby ? 3 : 2;
+  ctx.beginPath(); ctx.roundRect(-48, -34, 96, 68, 10); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = "#e4bd78"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = "#e4bd78"; ctx.font = "10px 'DM Mono'"; ctx.textAlign = "center";
+  ctx.fillText("RESOURCE", 0, -43);
+  ctx.fillStyle = "#b7a17c"; ctx.font = "8px 'DM Mono'";
+  ctx.fillText("JAR / LIQUID", 0, 48);
+  if (nearby) { ctx.strokeStyle = "#e8c47b88"; ctx.setLineDash([5,5]); ctx.beginPath(); ctx.arc(0,0,workbenchInteractRadius,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]); }
+  ctx.restore();
 }
 
 function drawWorkbenchStations() {
@@ -415,6 +437,9 @@ function renderState(next) {
   }
   renderWorkbenchPanel(state);
   if (game.interactingWorkbenchSlotId) renderWorkbenchInteraction(state, game.interactingWorkbenchSlotId);
+  if (game.interactingResourceStation) renderResourceInteraction(state);
+  $("#liquid-count").textContent = state.resourceLiquidCount ?? 0;
+  $("#available-liquid").textContent = state.availableResourceLiquid ?? 0;
   const selected = state.skills.find(skill => skill.id === game.selectedSkill);
   if (selected) {
     $("#preview-description").textContent = selected.id === "pulse"
@@ -436,15 +461,22 @@ function renderState(next) {
   }
 }
 function updateWorkbenchProximity() {
-  if (game.interactingWorkbenchSlotId) { game.nearWorkbenchSlotId = game.interactingWorkbenchSlotId; $("#workbench-prompt").hidden = true; return; }
+  if (game.interactingWorkbenchSlotId || game.interactingResourceStation) {
+    game.nearWorkbenchSlotId = game.interactingWorkbenchSlotId;
+    game.nearResourceStation = game.interactingResourceStation;
+    $("#workbench-prompt").hidden = true; return;
+  }
   let nearest = null, nearestDistance = workbenchInteractRadius;
   for (const station of workbenchStations) {
     const distance = Math.hypot(game.player.x - station.x, game.player.y - station.y);
     if (distance <= nearestDistance) { nearest = station; nearestDistance = distance; }
   }
   game.nearWorkbenchSlotId = nearest?.slotId ?? null;
-  $("#workbench-prompt").hidden = !nearest;
-  if (nearest) {
+  game.nearResourceStation = Math.hypot(game.player.x - resourceStation.x, game.player.y - resourceStation.y) <= workbenchInteractRadius;
+  $("#workbench-prompt").hidden = !nearest && !game.nearResourceStation;
+  if (game.nearResourceStation && (!nearest || Math.hypot(game.player.x-resourceStation.x,game.player.y-resourceStation.y) < nearestDistance)) {
+    $("#workbench-prompt-text").textContent = "管理资源补给站";
+  } else if (nearest) {
     const slot = state?.workbenchSlots?.find(item => item.id === nearest.slotId);
     const wb = slot?.workbenchId ? state?.workbenches?.find(item => item.id === slot.workbenchId) : null;
     $("#workbench-prompt-text").textContent = (wb ? "管理" : "装配") + "「" + (slot?.name ?? nearest.slotId) + "」";
@@ -452,11 +484,42 @@ function updateWorkbenchProximity() {
 }
 function openWorkbenchInteraction(slotId) {
   if (!state) return;
-  game.interactingWorkbenchSlotId = slotId; game.keys.clear(); $("#workbench-prompt").hidden = true;
+  game.interactingWorkbenchSlotId = slotId; game.interactingResourceStation = false;
+  game.keys.clear(); $("#workbench-prompt").hidden = true;
   renderWorkbenchInteraction(state, slotId); $("#workbench-interaction").hidden = false;
 }
+function openResourceInteraction() {
+  if (!state) return;
+  game.interactingResourceStation = true; game.interactingWorkbenchSlotId = null;
+  game.keys.clear(); $("#workbench-prompt").hidden = true;
+  renderResourceInteraction(state); $("#workbench-interaction").hidden = false;
+}
 function closeWorkbenchInteraction() {
-  game.interactingWorkbenchSlotId = null; $("#workbench-interaction").hidden = true; updateWorkbenchProximity();
+  game.interactingWorkbenchSlotId = null; game.interactingResourceStation = false;
+  $("#workbench-interaction").hidden = true; updateWorkbenchProximity();
+}
+
+function renderResourceInteraction(current) {
+  $("#interaction-title").textContent = "资源补给站";
+  const jarRows = (current.resourceJars ?? []).map(jar =>
+    `<div class="resource-transfer-row"><span>Jar ${jar.index + 1} · ${escapeHtml(jar.type)}</span>
+      <div><button class="workbench-action" data-resource-transfer="jar" data-index="${jar.index}" data-type="${escapeHtml(jar.type)}" data-slot="main">转入主工作台</button>
+      <button class="workbench-action" data-resource-transfer="jar" data-index="${jar.index}" data-type="${escapeHtml(jar.type)}" data-slot="secondary">转入从工作台</button></div></div>`).join("");
+  const liquidCount = current.resourceLiquidCount ?? 0;
+  const liquidType = current.resourceLiquidType ?? "Empty";
+  $("#interaction-content").innerHTML = `
+    <div class="resource-station-summary">
+      <div>资源区 Jar：<b>${current.resourceJars?.length ?? 0}</b></div>
+      <div>散装液：<b>${escapeHtml(liquidType)} × ${liquidCount}</b></div>
+      <div>可用散装液：<b>${current.availableResourceLiquid ?? 0}</b></div>
+    </div>
+    <h3 class="resource-section-title">转移 Jar</h3>
+    ${jarRows || '<p class="interaction-empty">资源区当前没有可转移的 Jar。</p>'}
+    <h3 class="resource-section-title">转移散装液</h3>
+    ${liquidCount > 0 ? `<div class="resource-transfer-row"><span>${escapeHtml(liquidType)} × ${liquidCount}</span>
+      <div><button class="workbench-action" data-resource-transfer="liquid" data-type="${escapeHtml(liquidType)}" data-slot="main">向主工作台转入 1 份</button>
+      <button class="workbench-action" data-resource-transfer="liquid" data-type="${escapeHtml(liquidType)}" data-slot="secondary">向从工作台转入 1 份</button></div></div>` : '<p class="interaction-empty">资源区当前没有散装液。</p>'}
+    <p class="interaction-footnote">Jar 位置编号只对应当前资源快照，不是 Jar 的永久身份。每次转移由 V3 World 检查源区、目标区、占用状态与容量。</p>`;
 }
 function renderWorkbenchInteraction(current, slotId) {
   const slot = current.workbenchSlots.find(item => item.id === slotId);
@@ -563,9 +626,30 @@ async function performWorkbenchAction(button) {
 }
 $("#workbench-interaction").addEventListener("click", async event => {
   if (event.target.id === "close-workbench-interaction") { closeWorkbenchInteraction(); return; }
+  const transfer = event.target.closest("[data-resource-transfer]");
+  if (transfer && !transfer.disabled) { await performResourceTransfer(transfer); return; }
   const button = event.target.closest("[data-workbench-action]");
   if (button && !button.disabled) await performWorkbenchAction(button);
 });
+
+async function performResourceTransfer(button) {
+  button.disabled = true;
+  const kind = button.dataset.resourceTransfer;
+  const slotId = button.dataset.slot;
+  const payload = kind === "jar"
+    ? { resourceIndex: Number(button.dataset.index), expectedType: button.dataset.type, slotId }
+    : { liquidType: button.dataset.type, slotId };
+  try {
+    const response = await fetch(kind === "jar" ? "/api/resources/jars/transfer" : "/api/resources/liquid/transfer", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (data.state) renderState(data.state);
+    if (!response.ok) showToast(data.error || "V3 拒绝资源转移");
+    else showToast("资源已由 V3 转入" + (slotId === "main" ? "主" : "从") + "工作台");
+  } catch (error) { showToast(error.message); }
+  finally { button.disabled = false; }
+}
 $("#close-workbench-interaction").addEventListener("click", closeWorkbenchInteraction);
 
 document.querySelectorAll(".skill-card").forEach(card => {
