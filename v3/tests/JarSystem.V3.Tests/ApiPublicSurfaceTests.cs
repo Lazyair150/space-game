@@ -68,6 +68,7 @@ public sealed class ApiPublicSurfaceTests
                 "RemoveJar(V3ResourceAddress,V3JarId):V3CommandResult",
                 "RemoveLiquid(V3ResourceAddress,Int32):V3CommandResult",
                 "RunUntilIdle(Int32):V3SchedulerRun",
+                "PreviewOrder(V3OrderRequest):V3OrderPreview",
                 "StartOrder(V3OrderRequest,out V3ExecutionHandle):V3CommandResult",
                 "TransferJar(V3ResourceAddress,V3ResourceAddress,V3JarId):V3CommandResult",
                 "TransferLiquid(V3ResourceAddress,V3ResourceAddress,V3Liquid):V3CommandResult",
@@ -113,7 +114,7 @@ public sealed class ApiPublicSurfaceTests
         Assert.Equal(
             new[] { "None", "InvalidArgument", "NotFound", "NotInstalled", "NotFeasible", "RuleRejected", "Capacity", "WorldSealed", "ReentrantMutation", "WrongThread", "Disposed", "WorldFaulted", "InternalError" },
             Enum.GetNames(contracts.GetType("JarSystem.V3.Contracts.V3ErrorCode", throwOnError: true)!));
-        Assert.Equal("1.0.0-preview.2",
+        Assert.Equal("1.0.0-preview.3",
             contracts.GetType("JarSystem.V3.Contracts.V3ApiVersion", throwOnError: true)!
                 .GetField("Version", BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue());
     }
@@ -135,6 +136,11 @@ public sealed class ApiPublicSurfaceTests
                 "JarSystem.V3.Contracts.V3JarSnapshot",
                 "JarSystem.V3.Contracts.V3JarType",
                 "JarSystem.V3.Contracts.V3Liquid",
+                "JarSystem.V3.Contracts.V3OrderActionKind",
+                "JarSystem.V3.Contracts.V3OrderActionPreview",
+                "JarSystem.V3.Contracts.V3OrderJarRequirement",
+                "JarSystem.V3.Contracts.V3OrderLiquidRequirement",
+                "JarSystem.V3.Contracts.V3OrderPreview",
                 "JarSystem.V3.Contracts.V3OrderRequest",
                 "JarSystem.V3.Contracts.V3OrderType",
                 "JarSystem.V3.Contracts.V3ResourceAddress",

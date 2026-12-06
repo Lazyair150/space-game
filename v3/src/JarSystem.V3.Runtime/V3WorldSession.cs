@@ -560,9 +560,9 @@ public sealed class V3WorldSession : IDisposable
                     ToApiZone(model.Route[gate.GateIndex].ToZone),
                     null, null, null, null,
                     ToApi(gate.LiquidType), gate.LiquidCount, 0, gate.Cost, 0, 0,
-                    gate.Jars.Select(pair => new V3OrderJarRequirement(
+                    Array.AsReadOnly(gate.Jars.Select(pair => new V3OrderJarRequirement(
                         ToApiZone(model.Route[gate.GateIndex].FromZone),
-                        ToApi(pair.Key.Type), pair.Value, pair.Key.Operated)).ToArray(),
+                        ToApi(pair.Key.Type), pair.Value, pair.Key.Operated)).ToArray()),
                     gate.Describe()),
             V3Model.WorkbenchAction operation =>
                 new V3OrderActionPreview(

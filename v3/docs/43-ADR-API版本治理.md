@@ -6,13 +6,14 @@
 
 ## 背景
 
-`JarSystem.V3.Contracts` 已发布契约版本 `1.0.0-preview.2`（`V3ApiContracts.V3ApiVersion`），并有程序集边界测试（Contracts 不引用 Core、公开签名不泄漏 Core 类型）。缺少的是正式的版本治理规则：何时算破坏性变更、如何演进、宿主如何判断兼容。
+`JarSystem.V3.Contracts` 已发布契约版本 `1.0.0-preview.3`（`V3ApiContracts.V3ApiVersion`），并有程序集边界测试（Contracts 不引用 Core、公开签名不泄漏 Core 类型）。缺少的是正式的版本治理规则：何时算破坏性变更、如何演进、宿主如何判断兼容。
 
 ## 决策
 
 1. **语义化版本**：`Major.Minor.Patch`，以 `V3ApiVersion` 常量为契约事实来源。
    - **Major+1**：删除/重命名公开类型或成员；改变枚举成员含义；改变错误码语义；改变命令的可观察副作用顺序；破坏重放确定性。
    - **Minor+1**：新增成员、新增枚举值、新增可选参数、新增命令（旧宿主不受影响）。
+   - Preview 阶段新增预览 DTO 与 `V3WorldSession.PreviewOrder`，契约版本推进到 `1.0.0-preview.3`。
    - **Patch+1**：修复实现 bug 且不改契约语义。
 2. **Preview 期承诺**：`1.0.0-preview.N` 内不承诺跨预发布版本兼容；`1.0.0` 正式发布后按语义化版本执行。升级为正式版的条件：docs/33 中 P0/P1 任务全部关闭、游戏宿主接入示例（HostSample）稳定运行、重放恢复策略（docs/41）验证通过。
 3. **破坏性变更流程**：先写 ADR 说明动机与迁移路径 → 在 Minor 版本中并行提供新旧成员（旧成员标 `[Obsolete]`）→ Major 版本删除。禁止无 ADR 的静默破坏。

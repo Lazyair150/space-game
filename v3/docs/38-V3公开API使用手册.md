@@ -1,6 +1,6 @@
 # V3 公开宿主 API 使用手册
 
-> 契约版本：`1.0.0-preview.2`
+> 契约版本：`1.0.0-preview.3`
 > 程序集：`JarSystem.V3.Contracts`、`JarSystem.V3.Runtime`
 > 目标：Godot .NET / C# 游戏宿主及其它 .NET 应用
 
@@ -67,7 +67,8 @@ Workbench ID 对应 Core Workbench 的稳定身份。Jar 当前在 Core 中仍�
 | `AddLiquid(address, type, count)` | 加入散装液 |
 | `RemoveLiquid(address, count)` | 移除未预留散装液 |
 | `TransferLiquid(source, target, type)` | 转移一份散装液 |
-| `StartOrder(request, out handle)` | 创建并登记一个执行实例 |
+| `PreviewOrder(request)` | 只读检查当前世界能否启动订单，并返回路线、计划动作和资源摘要；不创建执行、不锁定/预留资源 |
+| `StartOrder(request, out handle)` | 创建并登记一个执行实例；启动时重新执行预检 |
 | `AbortExecution(handle, reason)` | 终止活动执行，释放锁定资源和预留 |
 | `AdvanceTick()` | 推进一次 Scheduler Tick |
 | `AdvanceTicks(count)` | 显式推进指定次数 |
@@ -76,6 +77,8 @@ Workbench ID 对应 Core Workbench 的稳定身份。Jar 当前在 Core 中仍�
 | `CaptureSnapshot()` | 捕获不可变世界快照 |
 
 所有普通命令返回 `V3CommandResult`，通过 `Accepted`、`ErrorCode`、`Message` 和可选 `DetailCode` 判断结果。不能只依赖人类可读 Message 做程序分支。
+
+`PreviewOrder` 返回 `V3OrderPreview`，以 `Feasible` / `ErrorCode` 表示结果，并提供 `Route`、`Actions`、`JarRequirements` 与 `LiquidRequirements`。`PlannerCost` 是模型逻辑成本，不是液体消耗；`LiquidTransferred`、`LiquidConsumed` 和 `LiquidRecovered` 分别表示跨区转移、工作台加工消耗和 Drain 回收。预览不改变 WorldVersion / SessionRevision，不触发 StateChanged；世界状态变化后必须重新预览。`StartOrder` 不接受旧预览作为令牌，而是重新执行同一套启动前预检。
 
 `AbortExecution` 只接受尚未进入 Delivered / Aborted 终态的执行。未知句柄返回 `NotFound`，终态重复终止返回 `RuleRejected` / `ExecutionTerminal`。成功终止会复用 Core 的 Abort 清理路径，释放执行锁、液体预留、队列项和工作台依赖，并发出 `StateChanged`。
 
