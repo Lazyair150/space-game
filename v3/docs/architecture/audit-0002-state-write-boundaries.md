@@ -182,3 +182,8 @@
 - `Zone`：`Publish`、`TryApplyWorkbenchOperation`、`TryTransfer*`、`TryDeliverJars`
 - `Queue`：`Enqueue`、`TryExecuteHead`、`TryTakeResult`、`CancelExecution`
 - 测试：`tests/JarSystem.V3.Tests/WorldAuthorityTests.cs`、`WorldCommitObservationTests.cs`、`ZoneTransferTests.cs`
+
+
+## 当前分支补充（2026-12-06）
+
+本审计的 P3“单区命令观察缺口/公开 API 前待办”属于旧基线。当前分支已将 World Jar/Liquid Add、Remove、Transfer 及 Workbench 身份寻址命令统一接入 `RunTransition`，删除旧 `World.Execute` 写路径，并公开 `World.ObserveCommits`。观察 API 的边界见 `docs/19`、`docs/23`；不因此宣称持久化日志或 Event Sourcing。

@@ -143,3 +143,8 @@ Phase 1 明确**不**声称以下能力（文档与报告不得越界表述）�
 - 明确边界：故障恢复协议、崩溃恢复、跨域业务域参与者、逐提交快照回放——不在本阶段承诺，列于 §6 非宣称清单与 §7 剩余项。
 - 收尾验收报告：`docs/V3-Final-Acceptance-Report.md`（230/230、0 warning、Web 闭环；GitHub Actions run 47495784344 @ 8e97d7b success）。
 - 若继续（Deferred）：订单生命周期接入 Core（AttemptOpened/AttemptFailed/Succeeded 的落地）、故障恢复流程、Web 暴露提交信封与诊断。
+
+
+## 当前分支实现补充（M23.2，2026-12-06）
+
+本记录的 Phase 1 验收范围保留为历史基线。当前 `v3/event-model-contract` 已追加 M23.2：公开 World Commit Observer、资源命令统一 RunTransition、每次成功提交后的资源快照、QueueExecute 的 ExecutionId 关联，以及 Web 逐提交只读观察。该扩展不改变 C 阶段原有提交/故障语义，也不引入持久化事件日志。

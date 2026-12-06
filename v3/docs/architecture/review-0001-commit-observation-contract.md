@@ -77,3 +77,8 @@ Stage 1 的核心契约成立，可以作为内部原型保留。审查中发现
 - [ADR-0001](adr-0001-post-commit-readonly-observation.md)
 - [Design Note 0001](design-note-0001-post-commit-observation.md)
 - [22-Primitive Transition 统一契约设计与源码差异审计](../22-Primitive-Transition统一契约设计与源码差异审计.md)
+
+
+## 当前分支决策更新（2026-12-06）
+
+本 Review 的结论“仍未公开 API”属于 Stage 1 审查时点。当前分支已发布公开只读 `World.ObserveCommits`，并由 Web/FPS 消费；原有异常隔离、重入拒绝和提交后快照边界保持不变。当前使用证据见 `docs/19`、`docs/23` 与 `WorldCommitStreamTests`。
