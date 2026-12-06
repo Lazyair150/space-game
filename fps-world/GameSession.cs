@@ -165,6 +165,51 @@ public sealed class GameSession
         }
     }
 
+    public ResourceTransferResult TransferJarToWorkbench(int resourceIndex, string slotId, string expectedType)
+    {
+        lock (_sync)
+        {
+            var target = ResolveWorkbenchSlot(slotId);
+            if (target is null || target.Workbench is null)
+                return new ResourceTransferResult(false, "目標工作台槽位为空。", StateUnsafe());
+            if (resourceIndex < 0 || resourceIndex >= _world.Resource.Jars.Count)
+                return new ResourceTransferResult(false, "资源区中的 Jar 已变化，请刷新后重试。", StateUnsafe());
+
+            var jar = _world.Resource.Jars[resourceIndex];
+            var actualType = jar.Type.ToString();
+            if (!string.Equals(actualType, expectedType, StringComparison.Ordinal))
+                return new ResourceTransferResult(false, "资源列表已变化；该位置不再是所选 Jar。", StateUnsafe());
+
+            var result = _world.TryTransferJar(_world.Resource, target, jar);
+            if (result.Accepted)
+            {
+                foreach (var skill in _skills.Values) skill.Monitor.RunTick();
+                AddEvent("ResourceTransferred", "world", $"资源转移：{actualType} 从资源区进入{target.Name}。");
+            }
+            return new ResourceTransferResult(result.Accepted, result.Message ?? (result.Accepted ? "Jar 已转移。" : "V3 拒绝转移。"), StateUnsafe());
+        }
+    }
+
+    public ResourceTransferResult TransferLiquidToWorkbench(string slotId, string liquidType)
+    {
+        lock (_sync)
+        {
+            var target = ResolveWorkbenchSlot(slotId);
+            if (target is null || target.Workbench is null)
+                return new ResourceTransferResult(false, "目标工作台槽位为空。", StateUnsafe());
+            if (!Enum.TryParse<LiquidMark>(liquidType, out var type) || type == LiquidMark.Empty)
+                return new ResourceTransferResult(false, "液体类型无效。", StateUnsafe());
+
+            var result = _world.TryTransferLiquid(_world.Resource, target, type);
+            if (result.Accepted)
+            {
+                foreach (var skill in _skills.Values) skill.Monitor.RunTick();
+                AddEvent("ResourceTransferred", "world", $"资源转移：1 份{type}液从资源区进入{target.Name}。");
+            }
+            return new ResourceTransferResult(result.Accepted, result.Message ?? (result.Accepted ? "液体已转移。" : "V3 拒绝转移。"), StateUnsafe());
+        }
+    }
+
     public WorkbenchChangeResult AttachWorkbench(string slotId, string workbenchId)
     {
         lock (_sync)
@@ -219,9 +264,9 @@ public sealed class GameSession
             generatedJar = _world.TryAddJar(_world.Resource, jar).Accepted;
         }
 
-        if (_world.Main.StoredLiquidCount < 6)
+        if (_world.Resource.StoredLiquidCount < 6)
         {
-            generatedLiquid = _world.TryAddLiquid(_world.Main, LiquidMark.Yang, 1).Accepted;
+            generatedLiquid = _world.TryAddLiquid(_world.Resource, LiquidMark.Yang, 1).Accepted;
         }
 
         if (generatedJar || generatedLiquid)
@@ -369,6 +414,11 @@ public sealed class GameSession
             _world.Resource.Jars.Count(jar => jar.IsOccupied),
             _world.Main.StoredLiquidCount,
             _world.Main.AvailableLiquidCount,
+            _world.Resource.StoredLiquidType.ToString(),
+            _world.Resource.StoredLiquidCount,
+            _world.Resource.AvailableLiquidCount,
+            _world.Resource.Jars.Select((jar, index) => new ResourceJarStateDto(
+                index, jar.Type.ToString(), jar.IsOccupied)).ToArray(),
             skills,
             _events.ToArray(),
             _log.TakeLast(18).ToArray(),
@@ -476,6 +526,10 @@ public sealed record SchedulerStateDto(
 
 public sealed record WorkbenchChangeResult(bool Accepted, string Message, GameStateDto State);
 
+public sealed record ResourceTransferResult(bool Accepted, string Message, GameStateDto State);
+
+public sealed record ResourceJarStateDto(int Index, string Type, bool Occupied);
+
 public sealed record WorkbenchSlotStateDto(
     string Id,
     string Name,
@@ -504,6 +558,10 @@ public sealed record GameStateDto(
     int ReservedJars,
     int StoredLiquid,
     int AvailableLiquid,
+    string ResourceLiquidType,
+    int ResourceLiquidCount,
+    int AvailableResourceLiquid,
+    IReadOnlyList<ResourceJarStateDto> ResourceJars,
     IReadOnlyList<SkillStateDto> Skills,
     IReadOnlyList<GameEventDto> Events,
     IReadOnlyList<string> Log,
