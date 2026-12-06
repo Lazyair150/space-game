@@ -530,7 +530,7 @@ public sealed class GameSession
             _world.Resource.StoredLiquidCount,
             _world.Resource.AvailableLiquidCount,
             _world.Resource.Jars.Select((jar, index) => new ResourceJarStateDto(
-                index, jar.Type.ToString(), jar.IsOccupied)).ToArray(),
+                index, jar.Type.ToString(), jar.IsOccupied, InnateElement)).ToArray(),
             skills,
             _events.ToArray(),
             _flowFrames.ToArray(),
@@ -938,7 +938,7 @@ public sealed record WorkbenchChangeResult(bool Accepted, string Message, GameSt
 
 public sealed record ResourceTransferResult(bool Accepted, string Message, GameStateDto State);
 
-public sealed record ResourceJarStateDto(int Index, string Type, bool Occupied);
+public sealed record ResourceJarStateDto(int Index, string Type, bool Occupied, string Element);
 public sealed record ResourceLiquidStateDto(string Type, int Count, int ReservedCount, int AvailableCount);
 
 public sealed record WorkbenchSlotStateDto(

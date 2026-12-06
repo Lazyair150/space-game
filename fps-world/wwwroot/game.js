@@ -434,7 +434,6 @@ function renderState(next) {
   $("#innate-attributes").textContent = affinities.join(" / ") || "未定义";
   $("#free-jars").textContent = state.freeJars;
   $("#reserved-jars").textContent = state.reservedJars;
-  $("#liquid-count").textContent = state.storedLiquid;
   $("#available-liquid").textContent = state.availableLiquid;
   $("#world-version").textContent = state.worldVersion;
   $("#scheduler-events").textContent = state.scheduler?.events ?? 0;
@@ -604,7 +603,7 @@ function closeWorkbenchInteraction() {
 function renderInnerWorldResources(current) {
   $("#interaction-title").textContent = "角色内功 · 内部资源区";
   const jarRows = (current.resourceJars ?? []).map(jar =>
-    `<div class="resource-transfer-row"><span>Jar ${jar.index + 1} · ${escapeHtml(jar.type)}</span>
+    `<div class="resource-transfer-row"><span>${escapeHtml(jar.element)}元素 Jar ${jar.index + 1} · ${escapeHtml(jar.type)}</span>
       <div><button class="workbench-action" data-resource-transfer="jar" data-index="${jar.index}" data-type="${escapeHtml(jar.type)}" data-slot="main">转入主功法槽</button>
       <button class="workbench-action" data-resource-transfer="jar" data-index="${jar.index}" data-type="${escapeHtml(jar.type)}" data-slot="secondary">转入次级功法槽</button></div></div>`).join("");
   const liquidStocks = (current.resourceLiquids ?? []).filter(item => item.count > 0);
