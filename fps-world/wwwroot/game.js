@@ -182,6 +182,7 @@ function updateEncounterDirector(dt) {
 }
 
 function update(dt) {
+  if (!state?.isLaunched) { updateHud(); return; }
   if (game.gameOver) { updateHud(); return; }
   game.elapsed += dt;
   const p = game.player;
@@ -611,6 +612,8 @@ function updateHud() {
 function renderState(next) {
   if (state && next.tick < state.tick) lastEventId = 0;
   state = next;
+  document.body.classList.toggle("precombat", !state.isLaunched);
+  if (!state.isLaunched) { $("#loadout-validation").textContent = "选择角色、功法和技能后确认出战。"; }
   $("#world-clock").textContent = "T" + String(state.tick).padStart(4, "0");
   const activeEffects = state.activeEffects ?? [];
   $("#active-effects").textContent = activeEffects.length
@@ -629,6 +632,7 @@ function renderState(next) {
   for (const skill of state.skills) {
     const card = document.querySelector('[data-skill="' + skill.id + '"]');
     if (!card) continue;
+    card.hidden = !(state.skillSlotAssignments ?? []).includes(skill.id);
     card.classList.toggle("ready", skill.feasible);
     card.classList.toggle("running", skill.running);
     card.classList.toggle("locked", !skill.unlocked);
@@ -984,6 +988,39 @@ document.querySelectorAll(".skill-card").forEach(card => {
   card.addEventListener("mouseenter", () => { game.selectedSkill = card.dataset.skill; });
   card.addEventListener("focus", () => { game.selectedSkill = card.dataset.skill; });
   card.addEventListener("click", () => startSkill(card.dataset.skill));
+});
+const characterDescriptions = {
+  "ranger-01": ["火元素 Jar 生产；液体槽激活阳液。", "阳液"],
+  "storm-02": ["电元素 Jar 生产；液体槽激活阴液。", "阴液"],
+  "frost-03": ["冰元素 Jar 生产；液体槽激活阴液。", "阴液"]
+};
+$("#loadout-character").addEventListener("change", () => {
+  const [description, liquid] = characterDescriptions[$("#loadout-character").value];
+  $("#loadout-character-info").textContent = description;
+  $("#loadout-liquid-preview").textContent = liquid + " · 单一液种";
+});
+$("#launch-mission").addEventListener("click", async () => {
+  const button = $("#launch-mission"); button.disabled = true;
+  const skillSlots = [$("#loadout-skill-1").value, $("#loadout-skill-2").value].filter(Boolean);
+  try {
+    const response = await fetch("/api/launch", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        characterId: $("#loadout-character").value,
+        mainWorkbenchPresetId: $("#loadout-main").value,
+        secondaryWorkbenchPresetId: $("#loadout-secondary").value,
+        skillSlotAssignments: skillSlots
+      })
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "战前构筑校验失败");
+    game.enemies = []; game.bullets = []; game.enemyShots = []; game.effects = []; game.particles = []; game.jarMarbles = [];
+    game.pendingKills = 0; game.elapsed = 0; game.player.hp = 100; game.player.invulnerability = 0;
+    game.lives = 3; game.gameOver = false; game.player.x = 1400; game.player.y = 950;
+    game.wave = { number: 1, phase: "briefing", phaseTimer: 2.5, spawnTimer: 0, spawnQueue: [], initialized: false };
+    renderState(payload); showToast("战前构筑已冻结 · V3 World 已初始化");
+  } catch (error) { showToast(error.message); }
+  finally { button.disabled = false; }
 });
 $("#reset-world").addEventListener("click", async () => {
   try {
