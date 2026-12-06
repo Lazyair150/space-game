@@ -1,4 +1,6 @@
 using JarSystem.V3.Core.Domain;
+using System.Security.Cryptography;
+using System.Text;
 using JarSystem.V3.Core.Solving;
 using V3Monitor = JarSystem.V3.Core.Solving.Monitor;
 
@@ -15,7 +17,12 @@ public sealed class GameSession
     private const LiquidMark ActiveLiquidSlotType = LiquidMark.Yang;
     private const int ElementJarPeriodTicks = 60;
     private const int ResourceTypeStockLimit = 6;
-    private const ElementKind InnateElementKind = ElementKind.Fire;
+    private ElementKind _innateElementKind = ElementKind.Fire;
+    private LiquidMark _activeLiquidSlotType = LiquidMark.Yang;
+    private string _characterId = "ranger-01";
+    private IReadOnlyList<string> _skillSlotAssignments = Array.AsReadOnly(new[] { "pulse" });
+    private LoadoutSnapshot? _loadoutSnapshot;
+    private bool _launched;
     private readonly object _sync = new();
     private readonly Dictionary<string, SkillRuntime> _skills = new(StringComparer.Ordinal);
     private readonly Dictionary<WorkbenchId, Workbench> _ownedWorkbenchInstances = [];
@@ -85,6 +92,12 @@ public sealed class GameSession
             _flowFrames.Clear();
             _log.Clear();
             _lastScheduler = null;
+            _innateElementKind = ElementKind.Fire;
+            _activeLiquidSlotType = LiquidMark.Yang;
+            _characterId = "ranger-01";
+            _skillSlotAssignments = Array.AsReadOnly(new[] { "pulse" });
+            _loadoutSnapshot = null;
+            _launched = false;
             _skills.Clear();
             foreach (var definition in SkillCatalog.StartingSkills)
             {
@@ -96,10 +109,67 @@ public sealed class GameSession
         }
     }
 
+
+    public GameStateDto Launch(LoadoutRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var character = CharacterDefinition.Resolve(request.CharacterId);
+        if (string.IsNullOrWhiteSpace(request.MainWorkbenchPresetId) ||
+            string.IsNullOrWhiteSpace(request.SecondaryWorkbenchPresetId) ||
+            string.Equals(request.MainWorkbenchPresetId, request.SecondaryWorkbenchPresetId, StringComparison.Ordinal))
+            throw new ArgumentException("Main 与 Secondary 必须选择两个不同的功法配置。");
+        if (request.SkillSlotAssignments is null || request.SkillSlotAssignments.Count == 0 ||
+            request.SkillSlotAssignments.Count > 1 ||
+            request.SkillSlotAssignments.Distinct(StringComparer.Ordinal).Count() != request.SkillSlotAssignments.Count)
+            throw new ArgumentException("当前角色拥有一个技能槽；请装配一个不重复的技能。");
+        if (request.SkillSlotAssignments.Any(id => id != "pulse"))
+            throw new ArgumentException("当前新任务仅拥有已解锁的脉冲技能石；其他技能尚未解锁或未实现。");
+        var mainPreset = WorkbenchCatalog.Presets.SingleOrDefault(item => item.Id == request.MainWorkbenchPresetId)
+            ?? throw new ArgumentException("Main 功法配置不存在。");
+        var secondaryPreset = WorkbenchCatalog.Presets.SingleOrDefault(item => item.Id == request.SecondaryWorkbenchPresetId)
+            ?? throw new ArgumentException("Secondary 功法配置不存在。");
+
+        lock (_sync)
+        {
+            Reset();
+            var mainSlot = _world.Main;
+            var secondarySlot = _world.Secondary;
+            var detachMain = _world.TryDetachWorkbench(mainSlot);
+            var detachSecondary = _world.TryDetachWorkbench(secondarySlot);
+            if (!detachMain.Accepted || !detachSecondary.Accepted)
+                throw new InvalidOperationException("初始化战前功法槽失败。");
+
+            var mainInstance = _ownedWorkbenchInstances.Values.Single(item =>
+                _workbenchPresetByInstance[item.Id].Id == mainPreset.Id);
+            var secondaryInstance = _ownedWorkbenchInstances.Values.Single(item =>
+                _workbenchPresetByInstance[item.Id].Id == secondaryPreset.Id);
+            var attachMain = _world.TryAttachWorkbench(mainSlot, mainInstance);
+            var attachSecondary = _world.TryAttachWorkbench(secondarySlot, secondaryInstance);
+            if (!attachMain.Accepted || !attachSecondary.Accepted)
+                throw new InvalidOperationException("根据战前构筑装配功法失败。");
+
+            _characterId = character.Id;
+            _innateElementKind = character.Element;
+            _activeLiquidSlotType = character.LiquidSlotType;
+            _skillSlotAssignments = Array.AsReadOnly(request.SkillSlotAssignments.ToArray());
+            var canonical = string.Join("|", 1, _characterId, mainPreset.Id, secondaryPreset.Id,
+                _activeLiquidSlotType, string.Join(",", _skillSlotAssignments));
+            var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+            _loadoutSnapshot = new LoadoutSnapshot(1, _characterId, mainPreset.Id, secondaryPreset.Id,
+                _activeLiquidSlotType.ToString(), _skillSlotAssignments, fingerprint);
+            _launched = true;
+            RefreshMonitors();
+            AddLog($"战前构筑已冻结：{character.Name}；Main={mainPreset.Name}；Secondary={secondaryPreset.Name}；快捷栏={string.Join(",", _skillSlotAssignments)}。");
+            AddEvent("LoadoutConfirmed", "loadout", $"构筑已确认并初始化 V3 World · {fingerprint[..12]}", captureFlowFrame: false);
+            return StateUnsafe();
+        }
+    }
+
     public GameStateDto Tick(int combatKills = 0)
     {
         lock (_sync)
         {
+            if (!_launched) return StateUnsafe();
             if (combatKills < 0 || combatKills > 100)
                 throw new ArgumentOutOfRangeException(nameof(combatKills), "单次 Tick 上报击杀数必须在 0 到 100 之间。");
             _tick++;
@@ -136,6 +206,9 @@ public sealed class GameSession
     {
         lock (_sync)
         {
+            if (!_launched) return new StartSkillResult(false, "尚未确认战前构筑。", StateUnsafe());
+            if (!_skillSlotAssignments.Contains(skillId, StringComparer.Ordinal))
+                return new StartSkillResult(false, "该技能未装配到快捷栏。", StateUnsafe());
             if (!_skills.TryGetValue(skillId, out var slot))
             {
                 return new StartSkillResult(false, "不存在这项技能订单。", StateUnsafe());
@@ -307,17 +380,17 @@ public sealed class GameSession
         var parts = new List<string>();
 
         if (_tick % LiquidSlotPeriodTicks == 0 &&
-            _world.Resource.LiquidStocks.Where(pair => pair.Value > 0).All(pair => pair.Key == ActiveLiquidSlotType) &&
-            _world.Resource.LiquidCount(ActiveLiquidSlotType) < ResourceTypeStockLimit &&
-            _world.TryAddLiquid(_world.Resource, ActiveLiquidSlotType, 1).Accepted)
-            parts.Add(ActiveLiquidSlotType == LiquidMark.Yin ? "1 份阴液" : "1 份阳液");
+            _world.Resource.LiquidStocks.Where(pair => pair.Value > 0).All(pair => pair.Key == _activeLiquidSlotType) &&
+            _world.Resource.LiquidCount(_activeLiquidSlotType) < ResourceTypeStockLimit &&
+            _world.TryAddLiquid(_world.Resource, _activeLiquidSlotType, 1).Accepted)
+            parts.Add(_activeLiquidSlotType == LiquidMark.Yin ? "1 份阴液" : "1 份阳液");
 
         if (_tick % ElementJarPeriodTicks == 0 && _world.Resource.Jars.Count < ResourceTypeStockLimit)
         {
-            var jar = new Jar(new JarType(ElementJarMapping.ShapeFor(InnateElementKind), LiquidMark.Empty));
+            var jar = new Jar(new JarType(ElementJarMapping.ShapeFor(_innateElementKind), LiquidMark.Empty));
             if (_world.TryAddJar(_world.Resource, jar).Accepted)
             {
-                parts.Add($"1 个{ElementJarMapping.DisplayName(InnateElementKind)}元素 Jar（{ElementJarMapping.ShapeFor(InnateElementKind)}形）");
+                parts.Add($"1 个{ElementJarMapping.DisplayName(_innateElementKind)}元素 Jar（{ElementJarMapping.ShapeFor(InnateElementKind)}形）");
                 AddEvent("JarProduced", "resource", $"Jar 生产提交成功：{ElementJarMapping.DisplayName(InnateElementKind)}元素 · {jar.Type.Shape.Value}形 · {jar.Type.Liquid}。", captureFlowFrame: false);
             }
         }
@@ -550,7 +623,12 @@ public sealed class GameSession
                 MissionWaveCount,
                 missionWaveKills,
                 KillsPerWave),
-            ResourceLiquidStates(_world.Resource));
+            ResourceLiquidStates(_world.Resource),
+            _launched,
+            _characterId,
+            _activeLiquidSlotType.ToString(),
+            _skillSlotAssignments,
+            _loadoutSnapshot?.Fingerprint);
     }
 
     private void AdvanceActiveEffects()
@@ -865,7 +943,12 @@ public sealed record FlowFrameDto(
     IReadOnlyList<FlowZoneSnapshotDto>? Zones = null,
     bool SnapshotCaptureFailed = false,
     IReadOnlyList<FlowJarSnapshotDto>? DeliveredJars = null,
-    IReadOnlyList<ResourceLiquidStateDto>? ResourceLiquids = null);
+    IReadOnlyList<ResourceLiquidStateDto>? ResourceLiquids = null,
+    bool IsLaunched = false,
+    string CharacterId = "ranger-01",
+    string ActiveLiquidType = "Yang",
+    IReadOnlyList<string>? SkillSlotAssignments = null,
+    string? LoadoutFingerprint = null);
 
 public sealed record FlowZoneSnapshotDto(
     string Id,
