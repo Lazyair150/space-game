@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const EDGE = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const PORT = Number(process.env.CDP_PORT || 9334);
-const APP = process.env.APP_URL || new URL('../index.html', import.meta.url).href;
+const APP = process.env.APP_URL || new URL('../index.html?debug=1', import.meta.url).href;
 const OUT = 'tests/artifacts';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
