@@ -1054,9 +1054,13 @@ const characterDescriptions = {
   "frost-03": ["冰元素 Jar 生产；液体槽激活阴液。", "阴液"]
 };
 $("#loadout-character").addEventListener("change", () => {
-  const [description, liquid] = characterDescriptions[$("#loadout-character").value];
+  const characterId = $("#loadout-character").value;
+  const [description, liquid] = characterDescriptions[characterId];
   $("#loadout-character-info").textContent = description;
   $("#loadout-liquid-preview").textContent = liquid + " · 单一液种";
+  const yin = characterId !== "ranger-01";
+  $("#loadout-main").value = yin ? "yin-main" : "starter-main";
+  $("#loadout-secondary").value = yin ? "yin-secondary" : "starter-secondary";
 });
 $("#launch-mission").addEventListener("click", async () => {
   const button = $("#launch-mission"); button.disabled = true;
