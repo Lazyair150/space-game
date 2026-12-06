@@ -1060,7 +1060,8 @@ $("#loadout-character").addEventListener("change", () => {
 });
 $("#launch-mission").addEventListener("click", async () => {
   const button = $("#launch-mission"); button.disabled = true;
-  const skillSlots = [$("#loadout-skill-1").value, $("#loadout-skill-2").value].filter(Boolean);
+  const skillSlots = [$("#loadout-skill-1").value];
+  if (!$("#loadout-skill-2").disabled) skillSlots.push($("#loadout-skill-2").value);
   try {
     const response = await fetch("/api/launch", {
       method: "POST", headers: { "Content-Type": "application/json" },
