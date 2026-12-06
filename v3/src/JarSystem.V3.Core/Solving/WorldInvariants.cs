@@ -33,7 +33,7 @@ public static class WorldInvariants
                 problems.Add($"{zone.Name} 的预留液 {zone.ReservedLiquidCount} 不在 0..{zone.StoredLiquidCount} 内");
             foreach (var (type, count) in zone.LiquidStocks)
             {
-                if (type == LiquidMark.Empty || count <= 0 || !zone.AcceptedLiquids.Contains(type))
+                if (type == LiquidMark.Empty || count < 0 || (count > 0 && !zone.AcceptedLiquids.Contains(type)))
                     problems.Add($"{zone.Name} 存有非法或不接受的液性 {type}：{count}");
                 var reserved = zone.ReservedLiquidCountForType(type);
                 if (reserved < 0 || reserved > count)

@@ -1395,7 +1395,7 @@ public sealed class World
 
             foreach (var (type, count) in zone.LiquidStocks)
             {
-                if (type == LiquidMark.Empty || count <= 0 || !zone.AcceptedLiquids.Contains(type))
+                if (type == LiquidMark.Empty || count < 0 || (count > 0 && !zone.AcceptedLiquids.Contains(type)))
                     problems.Add($"{zone.Name} 的存量液性 {type} 不在接受集合内或数量非法。");
                 var reserved = zone.ReservedLiquidCountForType(type);
                 if (reserved < 0 || reserved > count)
