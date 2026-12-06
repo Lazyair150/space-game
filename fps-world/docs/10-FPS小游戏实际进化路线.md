@@ -31,8 +31,8 @@
 
 - 角色先天阴阳是 Host 角色属性；当前 Core 尚无正式角色属性模型。
 - 当前技能消耗阳性内元；Core 单个 Zone / Workbench 不支持 Yin/Yang 同时并存。
-- Jar 形状代表元素类型；订单当前表达目标 JarType 与数量。
-- Workbench 实例代表可用功法；当前原型启动时预置两种实例，学习/解锁功法的成长系统尚未实现。
+- Jar 形状代表元素类型；订单当前表达目标 JarType 与数量。SkillDefinition 已通过有序 DemandLines 派生等级、极性、主形和总 Jar 数量。
+- Workbench 实例代表可用功法；当前 WorkbenchCatalog 提供 6 个配置实例，其中 2 个初始装配、4 个未装配但已拥有；学习/解锁功法的成长系统尚未实现。
 - 技能目标、伤害、持续时间和周期效果由 FPS Host 配置，不是 V3 OrderDemand 原生字段。
 - 持续效果生命周期由 Host Tick 管理；敌人位置与生命仍在浏览器端模拟，当前不是服务器权威战斗。
 - 当前没有存档、多玩家或跨会话恢复。
@@ -83,5 +83,5 @@
 - 新增 WorkbenchCatalog，当前提供 6 种配置。每种配置都创建同一个 Core Workbench 类型；配置差异仅为主形状/附加形状、接受液性、存量液性与容量。
 - GameSession 现在持有所有功法实例；其中基础主功法和延展功法初始装配，其余实例留在角色功法库，UI 可查看并装配到空槽。实例身份是 WorkbenchId，配置身份是 CatalogId，两者不能混淆。
 - 目前所有配置在新会话开始时都已拥有；学习/解锁/修炼成本尚未接入成长任务。
-- 技能库仍只有两项实际可运行技能。低/中/高级 × 中性/阳性/阴性的九格技能矩阵是后续内容扩展目标，不得把尚未实现的七项技能显示为可运行。
-- 验证结果：PR #4 最新 V3 Core CI run 47679279920 的 384/384 测试通过；FPS World V3 Integration run 47679279912 的 Build 与 Smoke Test 通过。SmokeTest 已覆盖功法配置替换后 Yin/Yang 液体接受差异与 Monitor 可行性变化。\n- 下一步：将 SkillDefinition 从单一 OutputShape 改为有序 DemandLines，并映射九种 V3 OrderLibrary 模板；再逐项实现新的战斗效果 archetype 和成长解锁。
+- 技能库仍只有两项实际可运行技能。V3 OrderLibrary 已提供低/中/高级 × 中性/阳性/阴性的九种模板；FPS 尚未将其全部映射为可玩技能，不得把尚未实现的技能显示为可运行。
+- 验证结果：PR #4 最新 V3 Core CI run 47679279920 的 384/384 测试通过；FPS World V3 Integration run 47679279912 的 Build 与 Smoke Test 通过。SmokeTest 已覆盖功法配置替换后 Yin/Yang 液体接受差异与 Monitor 可行性变化。\n- 下一步：将九种 V3 OrderLibrary 模板映射为游戏技能蓝图，设计并逐项实现战斗效果 archetype；随后加入技能石获得、技能槽装备/替换和成长解锁。
