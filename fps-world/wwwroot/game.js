@@ -3,8 +3,9 @@ const ctx = canvas.getContext("2d");
 const $ = (selector) => document.querySelector(selector);
 const world = { width: 2800, height: 1900 };
 const game = {
-  player: { x: 1400, y: 950, hp: 100, fireCooldown: 0, hurtCooldown: 0 },
-  enemies: [], bullets: [], effects: [], particles: [],
+  player: { x: 1400, y: 950, hp: 100, fireCooldown: 0, hurtCooldown: 0, invulnerability: 0 },
+  enemies: [], bullets: [], enemyShots: [], effects: [], particles: [],
+  lives: 3, gameOver: false,
   keys: new Set(), mouse: { x: 0, y: 0, worldX: 1400, worldY: 950 },
   selectedSkill: "pulse", spawnTimer: 1, elapsed: 0, cameraShake: 0,
   interactingWorkbenchSlotId: null, innerWorldOpen: false, pendingKills: 0
@@ -89,21 +90,24 @@ function fireBullet() {
 }
 
 function spawnEnemy() {
-  if (game.enemies.length >= 14) return;
+  if (game.gameOver || game.enemies.length >= 14) return;
   const angle = Math.random() * Math.PI * 2;
   const distance = 520 + Math.random() * 190;
   const x = Math.max(35, Math.min(world.width - 35, game.player.x + Math.cos(angle) * distance));
   const y = Math.max(35, Math.min(world.height - 35, game.player.y + Math.sin(angle) * distance));
   const roll = Math.random();
-  const kind = game.elapsed > 22 && roll < .18
-    ? "brute"
-    : game.elapsed > 8 && roll < .46
-      ? "runner"
-      : "stalker";
+  const kind = game.elapsed > 14 && roll < .22
+    ? "spitter"
+    : game.elapsed > 22 && roll < .38
+      ? "brute"
+      : game.elapsed > 8 && roll < .58
+        ? "runner"
+        : "stalker";
   const archetype = {
     stalker: { hp: 54, radius: 16, speed: 72, contactDamage: 9, cooldown: .7 },
     runner: { hp: 34, radius: 12, speed: 118, contactDamage: 6, cooldown: .52 },
-    brute: { hp: 126, radius: 23, speed: 43, contactDamage: 17, cooldown: .95 }
+    brute: { hp: 126, radius: 23, speed: 43, contactDamage: 17, cooldown: .95 },
+    spitter: { hp: 46, radius: 15, speed: 52, contactDamage: 5, cooldown: 1.65 }
   }[kind];
   game.enemies.push({
     kind, x, y, hp: archetype.hp, maxHp: archetype.hp,
@@ -115,6 +119,7 @@ function spawnEnemy() {
 }
 
 function update(dt) {
+  if (game.gameOver) { updateHud(); return; }
   game.elapsed += dt;
   const p = game.player;
   const dx = (game.keys.has("KeyD") ? 1 : 0) - (game.keys.has("KeyA") ? 1 : 0);
@@ -124,6 +129,7 @@ function update(dt) {
   p.y = Math.max(24, Math.min(world.height - 24, p.y + dy / magnitude * 245 * dt));
   p.fireCooldown = Math.max(0, p.fireCooldown - dt);
   p.hurtCooldown = Math.max(0, p.hurtCooldown - dt);
+  p.invulnerability = Math.max(0, p.invulnerability - dt);
   game.spawnTimer -= dt;
   if (game.spawnTimer <= 0) {
     spawnEnemy();
@@ -131,27 +137,47 @@ function update(dt) {
   }
 
   for (const enemy of game.enemies) {
-    const angle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
+    const dxToPlayer = p.x - enemy.x, dyToPlayer = p.y - enemy.y;
+    const distanceToPlayer = Math.hypot(dxToPlayer, dyToPlayer) || 1;
+    const angle = Math.atan2(dyToPlayer, dxToPlayer);
     enemy.phase += dt * (enemy.kind === "runner" ? 8 : 3);
-    const sway = enemy.kind === "runner" ? Math.sin(enemy.phase) * 32 : 0;
-    const side = angle + Math.PI / 2;
-    enemy.x += (Math.cos(angle) * enemy.speed + Math.cos(side) * sway) * dt;
-    enemy.y += (Math.sin(angle) * enemy.speed + Math.sin(side) * sway) * dt;
-    enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
-    if (Math.hypot(p.x - enemy.x, p.y - enemy.y) < enemy.radius + 16 && enemy.attackCooldown <= 0) {
-      if (p.hurtCooldown <= 0) {
-        p.hp = Math.max(0, p.hp - enemy.contactDamage);
-        p.hurtCooldown = .55;
-        game.cameraShake = enemy.kind === "brute" ? 10 : 7;
-        if (p.hp <= 0) {
-          p.hp = 100;
-          game.enemies = game.enemies.filter(item => Math.hypot(item.x - p.x, item.y - p.y) > 130);
-          showToast("装甲重启 · 战斗继续");
-        }
+    if (enemy.kind === "spitter") {
+      const direction = distanceToPlayer > 390 ? 1 : distanceToPlayer < 285 ? -1 : 0;
+      enemy.x += Math.cos(angle) * enemy.speed * direction * dt;
+      enemy.y += Math.sin(angle) * enemy.speed * direction * dt;
+      enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
+      if (distanceToPlayer < 680 && enemy.attackCooldown <= 0) {
+        const shotAngle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
+        game.enemyShots.push({
+          x: enemy.x, y: enemy.y,
+          vx: Math.cos(shotAngle) * 285, vy: Math.sin(shotAngle) * 285,
+          life: 2.6, damage: 11
+        });
+        enemy.attackCooldown = enemy.attackInterval;
       }
-      enemy.attackCooldown = enemy.attackInterval;
+    } else {
+      const sway = enemy.kind === "runner" ? Math.sin(enemy.phase) * 32 : 0;
+      const side = angle + Math.PI / 2;
+      enemy.x += (Math.cos(angle) * enemy.speed + Math.cos(side) * sway) * dt;
+      enemy.y += (Math.sin(angle) * enemy.speed + Math.sin(side) * sway) * dt;
+      enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
+      if (distanceToPlayer < enemy.radius + 16 && enemy.attackCooldown <= 0) {
+        damagePlayer(enemy.contactDamage, enemy.kind === "brute" ? 10 : 7);
+        enemy.attackCooldown = enemy.attackInterval;
+      }
     }
   }
+
+  for (const shot of game.enemyShots) {
+    shot.x += shot.vx * dt; shot.y += shot.vy * dt; shot.life -= dt;
+    if (shot.life > 0 && Math.hypot(shot.x - p.x, shot.y - p.y) < 19 && p.hurtCooldown <= 0) {
+      damagePlayer(shot.damage, 6);
+      shot.life = 0;
+      burst(shot.x, shot.y, colors.red, 6);
+    }
+  }
+  game.enemyShots = game.enemyShots.filter(shot =>
+    shot.life > 0 && shot.x > 0 && shot.y > 0 && shot.x < world.width && shot.y < world.height);
 
   for (const bullet of game.bullets) {
     bullet.x += bullet.vx * dt;
@@ -183,6 +209,28 @@ function update(dt) {
     hostTick();
   }
   updateHud();
+}
+
+function damagePlayer(damage, shake) {
+  const p = game.player;
+  if (p.invulnerability > 0 || game.gameOver) return;
+  p.hp = Math.max(0, p.hp - damage);
+  p.hurtCooldown = .55;
+  game.cameraShake = shake;
+  if (p.hp > 0) return;
+  game.lives = Math.max(0, game.lives - 1);
+  if (game.lives === 0) {
+    game.gameOver = true;
+    game.keys.clear();
+    showToast("任务失败 · 按右上角重置世界重新开始");
+    return;
+  }
+  p.hp = 100;
+  p.invulnerability = 2.4;
+  p.hurtCooldown = 1.2;
+  game.enemyShots = [];
+  game.enemies = game.enemies.filter(enemy => Math.hypot(enemy.x - p.x, enemy.y - p.y) > 220);
+  showToast("装甲重启 · 剩余生命 " + game.lives);
 }
 
 function burst(x, y, color, count) {
@@ -284,11 +332,13 @@ function draw() {
   drawEffects();
   drawEnemies();
   drawBullets();
+  drawEnemyShots();
   drawPlayer();
   drawParticles();
   drawPreview();
   ctx.restore();
   drawCrosshair();
+  if (game.gameOver) drawGameOver();
 }
 
 function drawWorld() {
@@ -329,6 +379,7 @@ function drawWorld() {
 function drawPlayer() {
   const p = game.player;
   const angle = Math.atan2(game.mouse.worldY - p.y, game.mouse.worldX - p.x);
+  if (p.invulnerability > 0 && Math.floor(p.invulnerability * 12) % 2 === 0) return;
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(angle);
@@ -349,11 +400,13 @@ function drawPlayer() {
 
 function drawEnemies() {
   for (const enemy of game.enemies) {
-    const style = enemy.kind === "runner"
-      ? { fill: "#49351c", stroke: "#f2c36f", eye: "#fff0b8" }
-      : enemy.kind === "brute"
-        ? { fill: "#332449", stroke: "#bd9bff", eye: "#e5d8ff" }
-        : { fill: "#411e2b", stroke: "#ff7780", eye: "#ffc0a5" };
+    const style = enemy.kind === "spitter"
+      ? { fill: "#183b43", stroke: "#72d8ce", eye: "#d2fff4" }
+      : enemy.kind === "runner"
+        ? { fill: "#49351c", stroke: "#f2c36f", eye: "#fff0b8" }
+        : enemy.kind === "brute"
+          ? { fill: "#332449", stroke: "#bd9bff", eye: "#e5d8ff" }
+          : { fill: "#411e2b", stroke: "#ff7780", eye: "#ffc0a5" };
     ctx.save(); ctx.translate(enemy.x, enemy.y);
     ctx.fillStyle = style.fill; ctx.strokeStyle = style.stroke; ctx.lineWidth = enemy.kind === "brute" ? 3 : 2;
     ctx.beginPath();
@@ -380,6 +433,24 @@ function drawBullets() {
   for (const bullet of game.bullets) {
     ctx.beginPath(); ctx.arc(bullet.x, bullet.y, 4, 0, Math.PI * 2); ctx.fill();
   }
+}
+function drawEnemyShots() {
+  for (const shot of game.enemyShots) {
+    ctx.fillStyle = "#ff7d78";
+    ctx.shadowBlur = 12; ctx.shadowColor = "#ff625f";
+    ctx.beginPath(); ctx.arc(shot.x, shot.y, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+}
+function drawGameOver() {
+  ctx.save();
+  ctx.fillStyle = "#050b12bb"; ctx.fillRect(0, 0, viewWidth, viewHeight);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ff9290"; ctx.font = "700 34px 'Barlow Condensed'";
+  ctx.fillText("RUN FAILED", viewWidth / 2, viewHeight / 2 - 12);
+  ctx.fillStyle = "#d2e1eb"; ctx.font = "12px 'DM Mono'";
+  ctx.fillText("点击右上角「重置世界」再次出击", viewWidth / 2, viewHeight / 2 + 20);
+  ctx.restore();
 }
 function drawParticles() {
   for (const particle of game.particles) {
@@ -449,6 +520,7 @@ function drawCrosshair() {
 function updateHud() {
   $("#health-fill").style.width = game.player.hp + "%";
   $("#health-value").textContent = Math.round(game.player.hp) + " / 100";
+  $("#life-count").textContent = game.lives;
   $("#enemy-count").textContent = game.enemies.length;
   $("#local-time").textContent = new Date(game.elapsed * 1000).toISOString().slice(14, 19);
 }
@@ -825,8 +897,9 @@ $("#reset-world").addEventListener("click", async () => {
   try {
     const response = await fetch("/api/reset", { method: "POST" });
     renderState(await response.json());
-    game.enemies = []; game.bullets = []; game.effects = []; game.particles = []; game.pendingKills = 0;
-    game.elapsed = 0; game.player.hp = 100;
+    game.enemies = []; game.bullets = []; game.enemyShots = []; game.effects = []; game.particles = []; game.pendingKills = 0;
+    game.elapsed = 0; game.player.hp = 100; game.player.invulnerability = 0;
+    game.lives = 3; game.gameOver = false; game.spawnTimer = 1; game.player.x = 1400; game.player.y = 950;
     showToast("战斗世界已重置");
   } catch (error) { showToast(error.message); }
 });
