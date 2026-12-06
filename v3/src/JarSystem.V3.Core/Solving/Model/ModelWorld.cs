@@ -82,10 +82,16 @@ public sealed class ModelWorld
         }
 
         var initial = new ModelState();
-        CopyZone(initial, ModelState.Resource, world.Resource);
-        CopyZone(initial, ModelState.Main, world.Main);
-        CopyZone(initial, ModelState.Secondary, world.Secondary);
-        CopyZone(initial, ModelState.Order, world.Order);
+        // The current planner state is single-liquid-per-zone. Project only the liquid
+        // required by the configured route; the authoritative World still retains all
+        // liquid types and the commit snapshot exposes them independently.
+        var resourceLiquidType = world.Main.Workbench?.StoredLiquidType
+            ?? world.Secondary.Workbench?.StoredLiquidType
+            ?? LiquidMark.Empty;
+        CopyZone(initial, ModelState.Resource, world.Resource, resourceLiquidType);
+        CopyZone(initial, ModelState.Main, world.Main, world.Main.Workbench?.StoredLiquidType ?? LiquidMark.Empty);
+        CopyZone(initial, ModelState.Secondary, world.Secondary, world.Secondary.Workbench?.StoredLiquidType ?? LiquidMark.Empty);
+        CopyZone(initial, ModelState.Order, world.Order, LiquidMark.Empty);
 
         return new ModelWorld(
             ModelWorkbench.From(world.Main.Workbench),
@@ -104,7 +110,7 @@ public sealed class ModelWorld
         _ => null,
     };
 
-    private static void CopyZone(ModelState state, int index, Zone zone)
+    private static void CopyZone(ModelState state, int index, Zone zone, LiquidMark planningLiquidType)
     {
         foreach (var jar in zone.Jars)
         {
@@ -112,6 +118,9 @@ public sealed class ModelWorld
             state.AddJar(index, new ModelJar(jar.Type, false), 1);
         }
 
-        state.SetLiquid(index, zone.StoredLiquidType, zone.AvailableLiquidCount);
+        var liquidCount = planningLiquidType == LiquidMark.Empty
+            ? 0
+            : zone.AvailableLiquidCountFor(planningLiquidType);
+        state.SetLiquid(index, planningLiquidType, liquidCount);
     }
 }
