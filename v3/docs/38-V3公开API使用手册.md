@@ -68,6 +68,7 @@ Workbench ID 对应 Core Workbench 的稳定身份。Jar 当前在 Core 中仍�
 | `RemoveLiquid(address, count)` | 移除未预留散装液 |
 | `TransferLiquid(source, target, type)` | 转移一份散装液 |
 | `StartOrder(request, out handle)` | 创建并登记一个执行实例 |
+| `AbortExecution(handle, reason)` | 终止活动执行，释放锁定资源和预留 |
 | `AdvanceTick()` | 推进一次 Scheduler Tick |
 | `AdvanceTicks(count)` | 显式推进指定次数 |
 | `RunUntilIdle(maxTicks)` | 推进到空闲、阻塞或达到上限 |
@@ -75,6 +76,8 @@ Workbench ID 对应 Core Workbench 的稳定身份。Jar 当前在 Core 中仍�
 | `CaptureSnapshot()` | 捕获不可变世界快照 |
 
 所有普通命令返回 `V3CommandResult`，通过 `Accepted`、`ErrorCode`、`Message` 和可选 `DetailCode` 判断结果。不能只依赖人类可读 Message 做程序分支。
+
+`AbortExecution` 只接受尚未进入 Delivered / Aborted 终态的执行。未知句柄返回 `NotFound`，终态重复终止返回 `RuleRejected` / `ExecutionTerminal`。成功终止会复用 Core 的 Abort 清理路径，释放执行锁、液体预留、队列项和工作台依赖，并发出 `StateChanged`。
 
 ## 6. 状态查询和通知
 

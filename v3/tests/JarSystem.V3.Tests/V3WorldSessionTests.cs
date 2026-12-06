@@ -167,6 +167,65 @@ public sealed class V3WorldSessionTests
     }
 
     [Fact]
+    public void HostCanAbortExecutionAndReleaseWorkbenchForDetach()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: Workbench(),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+
+        var started = session.StartOrder(
+            new V3OrderRequest(
+                V3OrderType.A,
+                new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Empty)] = 1 }),
+            out var handle);
+        Assert.True(started.Accepted, started.Message);
+
+        var aborted = session.AbortExecution(handle, "host cancelled");
+
+        Assert.True(aborted.Accepted, aborted.Message);
+        Assert.True(session.TryGetExecution(handle, out var execution));
+        Assert.Equal(V3ExecutionState.Aborted, execution!.State);
+        Assert.True(session.DetachWorkbench(V3Zone.Main).Accepted);
+    }
+
+    [Fact]
+    public void AbortRejectsUnknownAndTerminalExecutionHandles()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: Workbench(),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+
+        var missing = session.AbortExecution(V3ExecutionHandle.New(), "cancel");
+        Assert.Equal(V3ErrorCode.NotFound, missing.ErrorCode);
+
+        var started = session.StartOrder(
+            new V3OrderRequest(
+                V3OrderType.A,
+                new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Empty)] = 1 }),
+            out var handle);
+        Assert.True(started.Accepted, started.Message);
+        session.RunUntilIdle(32);
+
+        var terminal = session.AbortExecution(handle, "too late");
+
+        Assert.False(terminal.Accepted);
+        Assert.Equal(V3ErrorCode.RuleRejected, terminal.ErrorCode);
+        Assert.Equal("ExecutionTerminal", terminal.DetailCode);
+        Assert.True(session.TryGetExecution(handle, out var execution));
+        Assert.Equal(V3ExecutionState.Delivered, execution!.State);
+    }
+
+    [Fact]
+    public void AbortRejectsBlankReason()
+    {
+        using var session = V3WorldSession.Create();
+
+        var result = session.AbortExecution(V3ExecutionHandle.New(), " ");
+
+        Assert.Equal(V3ErrorCode.InvalidArgument, result.ErrorCode);
+    }
+
+    [Fact]
     public void DisposedSessionRejectsFurtherCommands()
     {
         var session = V3WorldSession.Create();

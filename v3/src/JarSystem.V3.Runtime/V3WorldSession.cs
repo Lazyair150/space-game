@@ -263,6 +263,37 @@ public sealed class V3WorldSession : IDisposable
         return V3CommandResult.Success(executionHandle.Value);
     }
 
+    /// <summary>按稳定句柄终止一个尚未结束的执行，并释放它持有的资源锁与预留。</summary>
+    public V3CommandResult AbortExecution(V3ExecutionHandle handle, string reason)
+    {
+        var guard = CheckWritable();
+        if (guard is { } rejected) return rejected;
+        if (string.IsNullOrWhiteSpace(reason))
+            return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "终止原因不能为空。");
+        if (!_executions.TryGetValue(handle, out var execution))
+            return V3CommandResult.Reject(V3ErrorCode.NotFound, $"找不到 Execution：{handle}。");
+        if (execution.State is V3Solving.ExecutionState.Delivered or V3Solving.ExecutionState.Aborted)
+            return V3CommandResult.Reject(V3ErrorCode.RuleRejected, "终态 Execution 不能再次终止。", "ExecutionTerminal");
+
+        try
+        {
+            execution.Abort(reason);
+        }
+        catch (InvalidOperationException exception)
+        {
+            if (_world.IsCommitFaulted)
+            {
+                _faulted = true;
+                return V3CommandResult.Reject(V3ErrorCode.WorldFaulted, exception.Message);
+            }
+
+            return V3CommandResult.Reject(V3ErrorCode.RuleRejected, exception.Message);
+        }
+
+        NotifyStateChanged("execution-aborted");
+        return V3CommandResult.Success(handle.Value);
+    }
+
     public V3SchedulerTick AdvanceTick()
     {
         EnsureWritable();
