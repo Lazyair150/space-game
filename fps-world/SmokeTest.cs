@@ -29,6 +29,14 @@ internal static class SmokeTest
             beamDefinition.OrderType != JarSystem.V3.Core.Domain.OrderType.B)
             throw new InvalidOperationException("初始技能必须通过有序需求行生成 V3 订单，并保留 Pulse / Beam 的低级中性需求语义。");
 
+        if (SkillBlueprintCatalog.Blueprints.Count != 9 ||
+            SkillBlueprintCatalog.Blueprints.Select(item => item.SkillId).Distinct(StringComparer.Ordinal).Count() != 9 ||
+            SkillBlueprintCatalog.Blueprints.Select(item => item.TemplateId).Distinct(StringComparer.Ordinal).Count() != 9 ||
+            !SkillBlueprintCatalog.Blueprints.Select(item => item.TemplateId).ToHashSet(StringComparer.Ordinal)
+                .SetEquals(OrderLibrary.Templates.Select(item => item.Id)) ||
+            SkillBlueprintCatalog.Blueprints.Any(item => item.EffectImplemented))
+            throw new InvalidOperationException("九种技能蓝图必须与 V3 九种模板一一映射；未实现的效果不能标记为可玩。");
+
         var catalogInstances = WorkbenchCatalog.Presets.Select(preset => preset.CreateInstance()).ToArray();
         if (WorkbenchCatalog.Presets.Select(preset => preset.Id).Distinct(StringComparer.Ordinal).Count() != WorkbenchCatalog.Presets.Count ||
             WorkbenchCatalog.Presets.Count < 5 ||
