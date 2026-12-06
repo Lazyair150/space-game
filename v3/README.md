@@ -36,13 +36,40 @@
 - [V3 最终验收报告](docs/V3-Final-Acceptance-Report.md)：收尾范围、A01–A31 审计、R-01..R-08 任务、230/230 测试与 Web 闭环证据、差异与风险、阶段门结论。
 - [工作台个体与区域装配演进设计](docs/24-工作台个体与区域装配演进设计.md)：Workbench 个体身份、规格属性、Main/Secondary 区域职能、装配/卸载与变化通知的设计研究（当前仅为讨论稿）。
 
+## 最终交付与宿主 API 工作流
+
+当前最终交付工作分支：`v3/final-delivery`，基线为 `v3/workbench-instance-evolution` 的 P1 提交。
+
+- [32 最终交付总计划](docs/32-V3最终交付总计划.md)
+- [33 未完成工作总清单](docs/33-V3未完成工作总清单.md)
+- [34 宿主接入与 API 设计](docs/34-V3宿主接入与API设计.md)
+- [35 最终验收矩阵](docs/35-V3最终验收矩阵.md)
+- [36 实施日志](docs/36-V3实施日志.md)
+- [37 后续开发交接指南](docs/37-V3后续开发交接指南.md)
+- [38 公开 API 使用手册](docs/38-V3公开API使用手册.md)
+- [Design Note 0003：宿主 Runtime 与公开 API 边界](docs/architecture/design-note-0003-host-runtime-api-boundary.md)
+
+新增项目：
+- `src/JarSystem.V3.Contracts/`：宿主稳定 ID、命令结果、DTO 和版本。
+- `src/JarSystem.V3.Runtime/`：`V3WorldSession` 生命周期、命令 Facade、快照与状态变化通知。
+- `samples/JarSystem.V3.HostSample/`：只引用 Runtime 的独立 .NET 宿主示例。
+
+独立宿主示例运行命令：
+
+```powershell
+dotnet run --project v3/samples/JarSystem.V3.HostSample/JarSystem.V3.HostSample.csproj -c Release
+```
+
 ## 目录
 
 ```text
 v3/
   docs/                         设计、思考、推进文档
-  src/JarSystem.V3.Core/        领域核心（无外部包、无引擎/UI/线程/时钟）
-  src/JarSystem.V3.Web/         演示前端（最小 API + wwwroot 单页）
+  src/JarSystem.V3.Core/        领域核心（无外部包、无引擎/UI）
+  src/JarSystem.V3.Contracts/   宿主公开契约、稳定 ID 与 DTO
+  src/JarSystem.V3.Runtime/     宿主运行时 Facade 与 Session 生命周期
+  src/JarSystem.V3.Web/         Web 演示宿主
+  samples/JarSystem.V3.HostSample/  独立 .NET 宿主示例
   tests/JarSystem.V3.Tests/     xUnit v3 测试（可执行）
   Directory.Build.props         隔离根目录构建属性
   JarSystem.V3.slnx             独立解决方案
@@ -69,12 +96,9 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 
 ## 当前状态
 
-- M0–M23（含 M23.1）完成；315 个 xUnit v3 facts、327 个用例全过；Release 构建 0 warning。
-- C 阶段 Phase 1（提交契约：CommitIdentity/CommitEnvelope/Fact、Gate/Lock/Deliver 的 Check→Apply 拆分、故障门）已实现，见 `docs/architecture/c-phase-implementation-log.md`；设计基线见 `design-note-0002` 与 `review-0002-c-phase-acceptance-baseline.md`。
-- 执行领域直接消费 `ModelPlan`（配方层已删除）；工作台 FIFO 队列（M9）、`Execution.Step()`（M10）、`WorldScheduler` 多执行接踵（M11）、逐 jar/液体事件记录与散装液预留（M12）、监视器计划缓存（M13）、区单件转移替代阀门（M14）、阶段检查器（M15）、事件身份/不变式（M16）、按区版本与路径依赖（M17）、增量状态流（M18）、订单生命周期（M19）、后续闸门液体跨区预留（M20）已实现。
-- 订单库（M21）：`OrderLibrary` 提供三分法、充液罐优先定形状、并列顺序优先、1–3/4–6/7–9 等级与八条入库校验；`/api/catalog` 与页面“订单模板”页签可查看/填入 6 张模板。
-- 事件模型 E2-A..J 已落地：World 是唯一运行期命令入口，`WorldCommandResult` 提供结构化拒绝；`Seal()`/Bootstrap 入口分离并拒绝孤儿预留/未取结果；观察回调中的 World 命令与 Execution 写操作被拒绝；`Execution.StepCount/EventCount` 只做局部计数；`WorldTransitionScope`/`RunTransition` 让 Lock/Abort/Deliver/Gate 对每个 changed zone 只通知一次；`NextExecutionId` 拆为只读 `PeekNextExecutionId` 与提交时 `CommitExecutionId`，在 `Execution.Lock` 预检后取候选值、成功提交才推进（预检失败/写入异常不消耗编号、不写世界）；`WorldMonitor.TryStart` 已删除。
-- 保留差异：单区 `World.Try*` 仍走 `Execute`（已满足每区一次通知），转移拒绝原因尚未细分。设计与审计见 `22`。
-- 提交后观察（Stage 1 内部原型）：`RunTransition` 提交并发布版本后，可选地向内部 `IWorldCommitObserver` 提供 `WorldResourceSnapshot`；快照不含执行状态、无全局事件序号，观察者异常不影响提交。公开 API 与逐事件中间世界仍待成本测量后再决定。见 `docs/architecture/`。
-- Web 语义可视化（M23/M23.1）：`/api/state` 追加世界/区域版本、调度器本轮结果、执行编号/步数/事件数/锁定资源、完整事件载荷（含 `Jars` 快照）与 tick 帧；页面提供调度观察、事件检查器/筛选、多执行切换和“回放本刻度”。无领域 delta 的 Tick 仍刷新调度器/帧；`Pumped` 显示为“泵送尝试”，`SchedulerStep.EventCount` 显示为“累计事件”。事件帧的 world 是 tick 结束快照，逐事件中间世界需要 Core 观察钩子，当前未做；边界见 `23`。
-- Web 检视台可直接运行：见上。
+- 原有 M0–M23、事件模型和 Workbench P1 是当前交付工作的领域基线；相关历史报告中的测试总数是当时的记录，不代表最终交付分支的最新测试总数。
+- 最终交付工作流以 `docs/32` 至 `docs/38` 为入口；任务状态以 `docs/33`、验收证据以 `docs/35`、实际变更以 `docs/36` 为准。
+- 首轮规则收敛已修复跨区域资源转移提交边界、普通拒绝消耗 CommitId、运行期订单阴阳混装三项问题。
+- 已新增 Contracts / Runtime 项目与 `V3WorldSession`，提供 Session 生命周期、稳定句柄、资源命令、订单启动、显式 Scheduler 推进、快照和状态变化通知。
+- 已新增只引用 Runtime 的独立宿主示例；CI 正在增加实际运行该示例的步骤。
+- 仍未完成：完整规则调用路径审计、WorkBench 观察身份收敛、API 兼容性与版本治理、Godot 宿主适配、持久化范围决策和最终验收。
