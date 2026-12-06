@@ -21,7 +21,7 @@ internal static class SmokeTest
             throw new InvalidOperationException("外部时钟生成 Jar 与阳液后，脉冲订单仍不可行。");
         }
 
-        var start = session.StartSkill("pulse", 1200, 900);
+        var start = session.StartSkill("pulse", 1200, 900, 1400, 950);
         if (!start.Started)
         {
             throw new InvalidOperationException($"可行订单启动失败：{start.Message}");
@@ -51,7 +51,7 @@ internal static class SmokeTest
             session.Tick();
         }
 
-        var beamStart = session.StartSkill("beam", 1500, 900);
+        var beamStart = session.StartSkill("beam", 1500, 900, 1400, 950);
         if (!beamStart.Started)
         {
             throw new InvalidOperationException($"光束订单启动失败：{beamStart.Message}");
@@ -63,10 +63,17 @@ internal static class SmokeTest
             session.Tick();
         }
 
-        if (!session.State().Events.Any(item =>
-                item.Kind == "SkillReleased" && item.SkillId == "beam"))
+        var beamEvent = session.State().Events.SingleOrDefault(item =>
+            item.Kind == "SkillReleased" && item.SkillId == "beam");
+        if (beamEvent is null)
         {
             throw new InvalidOperationException("光束订单没有完成交付。");
+        }
+
+        if (beamEvent.OriginX != 1400 || beamEvent.OriginY != 950 ||
+            beamEvent.X != 1500 || beamEvent.Y != 900)
+        {
+            throw new InvalidOperationException("光束交付事件没有保留启动时冻结的起点和目标点。");
         }
 
         Console.WriteLine("FPS World V3 integration smoke test: PASS");
