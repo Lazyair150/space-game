@@ -27,6 +27,14 @@ internal static class SmokeTest
             throw new InvalidOperationException($"可行订单启动失败：{start.Message}");
         }
 
+        var mainWorkbenchId = initial.Workbenches.Single(item => item.SlotId == "main").Id;
+        var secondaryWorkbenchId = initial.Workbenches.Single(item => item.SlotId == "secondary").Id;
+        var activeDetach = session.DetachWorkbench("main");
+        if (activeDetach.Accepted || activeDetach.State.WorkbenchSlots.Single(slot => slot.Id == "main").State != "Occupied")
+        {
+            throw new InvalidOperationException("活动执行依赖主工作台时，卸载必须被 V3 拒绝。");
+        }
+
         for (var i = 0; i < 20 && !session.State().Events.Any(item =>
                  item.Kind == "SkillReleased" && item.SkillId == "pulse"); i++)
         {
@@ -76,7 +84,41 @@ internal static class SmokeTest
             throw new InvalidOperationException("光束交付事件没有保留启动时冻结的起点和目标点。");
         }
 
+        var mainBeforeMove = session.State().Workbenches.Single(item => item.Id == mainWorkbenchId);
+        var occupiedAttach = session.AttachWorkbench("secondary", mainWorkbenchId);
+        if (occupiedAttach.Accepted)
+        {
+            throw new InvalidOperationException("不能把工作台装配到已占用的槽位。");
+        }
+
+        if (!session.DetachWorkbench("main").Accepted ||
+            !session.DetachWorkbench("secondary").Accepted)
+        {
+            throw new InvalidOperationException("空闲工作台应允许卸载。");
+        }
+
+        var move = session.AttachWorkbench("secondary", mainWorkbenchId);
+        if (!move.Accepted)
+        {
+            throw new InvalidOperationException($"卸载后的工作台无法装配到另一个槽位：{move.Message}");
+        }
+
+        var movedWorkbench = move.State.Workbenches.Single(item => item.Id == mainWorkbenchId);
+        if (movedWorkbench.SlotId != "secondary" ||
+            movedWorkbench.StoredLiquidCount != mainBeforeMove.StoredLiquidCount ||
+            movedWorkbench.JarCount != mainBeforeMove.JarCount)
+        {
+            throw new InvalidOperationException("工作台换位后，身份或实例资源没有保留。");
+        }
+
+        if (!session.DetachWorkbench("secondary").Accepted ||
+            !session.AttachWorkbench("main", mainWorkbenchId).Accepted ||
+            !session.AttachWorkbench("secondary", secondaryWorkbenchId).Accepted)
+        {
+            throw new InvalidOperationException("工作台应能重新装回原槽位。");
+        }
+
         Console.WriteLine("FPS World V3 integration smoke test: PASS");
-        Console.WriteLine("Verified: feasibility -> TryStart -> scheduler progression -> resource consumption -> skill release.");
+        Console.WriteLine("Verified: feasibility -> TryStart -> scheduler progression -> resource consumption -> skill release.\nVerified: active-execution detach rejection -> empty slots -> WorkbenchId move -> resource retention -> reattach.");
     }
 }

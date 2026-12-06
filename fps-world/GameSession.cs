@@ -144,6 +144,62 @@ public sealed class GameSession
         }
     }
 
+    public WorkbenchChangeResult DetachWorkbench(string slotId)
+    {
+        lock (_sync)
+        {
+            var slot = ResolveWorkbenchSlot(slotId);
+            if (slot is null)
+            {
+                return new WorkbenchChangeResult(false, "未知的工作台槽位。", StateUnsafe());
+            }
+
+            var result = _world.TryDetachWorkbench(slot);
+            if (result.Accepted)
+            {
+                foreach (var skill in _skills.Values) skill.Monitor.RunTick();
+                AddLog($"已从「{slot.Name}」卸载工作台；实例资源仍由原工作台持有。");
+            }
+
+            return new WorkbenchChangeResult(result.Accepted, result.Message ?? "工作台卸载被 V3 拒绝。", StateUnsafe());
+        }
+    }
+
+    public WorkbenchChangeResult AttachWorkbench(string slotId, string workbenchId)
+    {
+        lock (_sync)
+        {
+            var slot = ResolveWorkbenchSlot(slotId);
+            if (slot is null)
+            {
+                return new WorkbenchChangeResult(false, "未知的工作台槽位。", StateUnsafe());
+            }
+
+            var workbench = _world.KnownWorkbenches.FirstOrDefault(item =>
+                string.Equals(item.Id.ToString(), workbenchId, StringComparison.OrdinalIgnoreCase));
+            if (workbench is null)
+            {
+                return new WorkbenchChangeResult(false, "找不到这个工作台实例。", StateUnsafe());
+            }
+
+            var result = _world.TryAttachWorkbench(slot, workbench);
+            if (result.Accepted)
+            {
+                foreach (var skill in _skills.Values) skill.Monitor.RunTick();
+                AddLog($"工作台 {workbench.Id} 已装配到「{slot.Name}」。");
+            }
+
+            return new WorkbenchChangeResult(result.Accepted, result.Message ?? "工作台装配被 V3 拒绝。", StateUnsafe());
+        }
+    }
+
+    private Zone? ResolveWorkbenchSlot(string slotId) => slotId switch
+    {
+        "main" => _world.Main,
+        "secondary" => _world.Secondary,
+        _ => null,
+    };
+
     public GameStateDto State()
     {
         lock (_sync)
@@ -277,6 +333,36 @@ public sealed class GameSession
                 slot.Damage);
         }).ToArray();
 
+        var workbenchSlots = new[]
+        {
+            new WorkbenchSlotStateDto("main", _world.Main.Name, _world.Main.Slot.ToString(),
+                _world.Main.Generation, _world.Main.WorkbenchId?.ToString()),
+            new WorkbenchSlotStateDto("secondary", _world.Secondary.Name, _world.Secondary.Slot.ToString(),
+                _world.Secondary.Generation, _world.Secondary.WorkbenchId?.ToString())
+        };
+
+        var workbenches = _world.KnownWorkbenches.Select(workbench =>
+        {
+            _world.TryGetWorkbenchZone(workbench.Id, out var zone);
+            var slotId = ReferenceEquals(zone, _world.Main) ? "main"
+                : ReferenceEquals(zone, _world.Secondary) ? "secondary"
+                : null;
+            return new WorkbenchStateDto(
+                workbench.Id.ToString(),
+                slotId,
+                workbench.MainShapes.Select(shape => shape.Value).ToArray(),
+                workbench.ExtraShapes.Select(shape => shape.Value).ToArray(),
+                workbench.AcceptedLiquids.Select(liquid => liquid.ToString()).ToArray(),
+                workbench.JarCapacity,
+                workbench.LiquidCapacity,
+                workbench.StoredLiquidType.ToString(),
+                workbench.StoredLiquidCount,
+                workbench.ReservedLiquidCount,
+                workbench.Jars.Count,
+                workbench.OperationQueue.Count,
+                workbench.OperationQueue.PendingResultCount);
+        }).ToArray();
+
         return new GameStateDto(
             _tick,
             _world.Version,
@@ -287,7 +373,9 @@ public sealed class GameSession
             skills,
             _events.ToArray(),
             _log.TakeLast(18).ToArray(),
-            _lastScheduler);
+            _lastScheduler,
+            workbenchSlots,
+            workbenches);
     }
 
     private void AddLog(string message)
@@ -387,6 +475,30 @@ public sealed record SchedulerStateDto(
     bool Blocked,
     IReadOnlyList<string> BlockReasons);
 
+public sealed record WorkbenchChangeResult(bool Accepted, string Message, GameStateDto State);
+
+public sealed record WorkbenchSlotStateDto(
+    string Id,
+    string Name,
+    string State,
+    int Generation,
+    string? WorkbenchId);
+
+public sealed record WorkbenchStateDto(
+    string Id,
+    string? SlotId,
+    IReadOnlyList<string> MainShapes,
+    IReadOnlyList<string> ExtraShapes,
+    IReadOnlyList<string> AcceptedLiquids,
+    int JarCapacity,
+    int LiquidCapacity,
+    string StoredLiquidType,
+    int StoredLiquidCount,
+    int ReservedLiquidCount,
+    int JarCount,
+    int QueueCount,
+    int PendingResultCount);
+
 public sealed record GameStateDto(
     int Tick,
     int WorldVersion,
@@ -397,4 +509,6 @@ public sealed record GameStateDto(
     IReadOnlyList<SkillStateDto> Skills,
     IReadOnlyList<GameEventDto> Events,
     IReadOnlyList<string> Log,
-    SchedulerStateDto? Scheduler);
+    SchedulerStateDto? Scheduler,
+    IReadOnlyList<WorkbenchSlotStateDto> WorkbenchSlots,
+    IReadOnlyList<WorkbenchStateDto> Workbenches);

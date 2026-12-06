@@ -380,6 +380,7 @@ function renderState(next) {
       ? "STEP " + skill.stepCount + " · EVT " + skill.eventCount
       : skill.feasible ? "READY" : "SOLVING";
   }
+  renderWorkbenchPanel(state);
   const selected = state.skills.find(skill => skill.id === game.selectedSkill);
   if (selected) {
     $("#preview-description").textContent = selected.id === "pulse"
@@ -400,6 +401,39 @@ function renderState(next) {
     if (event.kind === "SkillReleased") applySkillEffect(event);
   }
 }
+function renderWorkbenchPanel(current) {
+  const host = $("#workbench-list");
+  if (!host) return;
+  const detached = current.workbenches.filter(workbench => !workbench.slotId);
+  host.innerHTML = current.workbenchSlots.map(slot => {
+    const workbench = current.workbenches.find(item => item.id === slot.workbenchId);
+    const stateLabel = slot.state === "Occupied" ? "已装配" : "空槽";
+    const workbenchInfo = workbench
+      ? `<div class="workbench-instance">
+          <div class="workbench-identity"><span>实例</span><b>${escapeHtml(workbench.id.slice(0, 12))}</b></div>
+          <div class="workbench-stats">
+            <span>Jar ${workbench.jarCount}/${workbench.jarCapacity}</span>
+            <span>液体 ${workbench.storedLiquidCount}/${workbench.liquidCapacity}</span>
+            <span>预留 ${workbench.reservedLiquidCount}</span>
+            <span>队列 ${workbench.queueCount}</span>
+          </div>
+          <div class="workbench-capabilities">主形状：${escapeHtml(workbench.mainShapes.join(" / "))} · 附加：${escapeHtml(workbench.extraShapes.join(" / ") || "无")}</div>
+          <button class="workbench-action danger" data-workbench-action="detach" data-slot-id="${slot.id}">卸载此工作台</button>
+        </div>`
+      : `<div class="workbench-empty">
+          <span>当前没有工作台；该槽位不接收资源，也不参与订单路线。</span>
+          ${detached.length
+            ? detached.map(item => `<button class="workbench-action" data-workbench-action="attach" data-slot-id="${slot.id}" data-workbench-id="${item.id}">装配 ${escapeHtml(item.mainShapes.join("/"))} 工作台 · ${escapeHtml(item.id.slice(0, 8))}</button>`).join("")
+            : '<small>没有可装配的已卸载实例</small>'}
+        </div>`;
+    return `<article class="workbench-slot">
+      <div class="workbench-slot-heading"><b>${escapeHtml(slot.name)}</b><span class="${workbench ? "occupied" : "empty"}">${stateLabel}</span></div>
+      <div class="workbench-generation">装配代次 ${slot.generation}</div>
+      ${workbenchInfo}
+    </article>`;
+  }).join("");
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 }
@@ -442,6 +476,28 @@ async function startSkill(id) {
     showToast(error.message);
   }
 }
+
+$("#workbench-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-workbench-action]");
+  if (!button || button.disabled) return;
+  const action = button.dataset.workbenchAction;
+  const slotId = button.dataset.slotId;
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/workbenches/" + slotId + "/" + action, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: action === "attach" ? JSON.stringify({ workbenchId: button.dataset.workbenchId }) : undefined
+    });
+    const payload = await response.json();
+    if (payload.state) renderState(payload.state);
+    else renderState(payload);
+    if (!response.ok) showToast(payload.error || "工作台操作被 V3 拒绝");
+    else showToast(action === "attach" ? "工作台已装配" : "工作台已卸载；实例资源保留");
+  } catch (error) {
+    showToast(error.message);
+  }
+});
 
 document.querySelectorAll(".skill-card").forEach(card => {
   card.addEventListener("mouseenter", () => { game.selectedSkill = card.dataset.skill; });

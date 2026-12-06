@@ -28,5 +28,21 @@ app.MapPost("/api/skills/{id}/start", (string id, SkillTargetDto target, GameSes
         ? Results.Ok(result.State)
         : Results.Conflict(new { error = result.Message, state = result.State });
 });
+app.MapPost("/api/workbenches/{slotId}/detach", (string slotId, GameSession session) =>
+{
+    var result = session.DetachWorkbench(slotId);
+    return result.Accepted
+        ? Results.Ok(result.State)
+        : Results.Conflict(new { error = result.Message, state = result.State });
+});
+app.MapPost("/api/workbenches/{slotId}/attach", (string slotId, WorkbenchAttachDto request, GameSession session) =>
+{
+    var result = session.AttachWorkbench(slotId, request.WorkbenchId);
+    return result.Accepted
+        ? Results.Ok(result.State)
+        : Results.Conflict(new { error = result.Message, state = result.State });
+});
 
 app.Run();
+
+public sealed record WorkbenchAttachDto(string WorkbenchId);
