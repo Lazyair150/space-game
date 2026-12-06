@@ -163,7 +163,7 @@ space/
 ├── server.mjs          可选静态服务器（npm start）
 ├── package.json        build / dev / start / test / smoke
 ├── tests/
-│   ├── selftest.mjs    20 项规则自测（Node）
+│   ├── selftest.mjs    23 项规则自测（Node）
 │   ├── smoke.mjs       Edge headless + CDP 全流程冒烟 + 截图
 │   └── artifacts/      冒烟截图（git 忽略）
 └── src/
@@ -204,7 +204,7 @@ space/
 ```bash
 cd space
 node build.mjs          # 重新生成 src/bundle.js
-node tests/selftest.mjs # 20 项规则自测
+node tests/selftest.mjs # 23 项规则自测
 node tests/smoke.mjs    # 可选：Edge headless 全流程 + 截图到 tests/artifacts/
 npm start               # 可选：http://127.0.0.1:5180
 
