@@ -336,12 +336,14 @@ public sealed class GameSession
             return;
         }
 
+        ShapeId? deliveredShape = null;
         while (slot.ObservedEventCount < execution.Events.Count)
         {
             var item = execution.Events[slot.ObservedEventCount++];
             if (item.Kind == ExecutionEventKind.Delivered && slot.Execution is { } deliveredExecution)
             {
                 AttachDeliveredArtifacts(deliveredExecution.ExecutionId, item.Jars);
+                if (item.Jars is { Count: > 0 }) deliveredShape = item.Jars[0].Type.Shape;
             }
             AddEvent("V3:" + item.Kind, slot.Id, item.Description, captureFlowFrame: false);
         }
@@ -351,8 +353,8 @@ public sealed class GameSession
             // 只有 V3 的 Delivered 终态才会产生外部技能释放事件。
             slot.Monitor.Fulfill(slot.Order);
             var durationTicks = slot.Id == "pulse" ? 30 : 20;
-            var deliveredElement = item.Jars is { Count: > 0 }
-                ? ElementJarMapping.DisplayNameFor(item.Jars[0].Type.Shape)
+            var deliveredElement = deliveredShape is { } shape
+                ? ElementJarMapping.DisplayNameFor(shape)
                 : ElementJarMapping.DisplayNameFor(new ShapeId(slot.OutputShape));
             var releaseEventId = AddEvent(
                 "SkillReleased",
