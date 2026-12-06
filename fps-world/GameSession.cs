@@ -316,7 +316,10 @@ public sealed class GameSession
         {
             var jar = new Jar(new JarType(ElementJarMapping.ShapeFor(InnateElementKind), LiquidMark.Empty));
             if (_world.TryAddJar(_world.Resource, jar).Accepted)
+            {
                 parts.Add($"1 个{ElementJarMapping.DisplayName(InnateElementKind)}元素 Jar（{ElementJarMapping.ShapeFor(InnateElementKind)}形）");
+                AddEvent("JarProduced", "resource", $"Jar 生产提交成功：{ElementJarMapping.DisplayName(InnateElementKind)}元素 · {jar.Type.Shape.Value}形 · {jar.Type.Liquid}。", captureFlowFrame: false);
+            }
         }
 
         if (parts.Count > 0)
