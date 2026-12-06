@@ -110,3 +110,5 @@ button{font:inherit}
 .skill-card.locked .skill-status { color:#d6b77f; }
 
 .life-counter{display:block;margin-top:6px;color:#91a5b7;font:10px 'DM Mono'}.life-counter b{display:inline;color:#ffb2a8;font-size:12px;margin-left:5px}
+
+.mission-wave-status{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 12px;padding:9px 10px;border:1px solid #315268;border-radius:6px;background:#102131;color:#8fa9bb;font:9px 'DM Mono';letter-spacing:.5px}.mission-wave-status b{color:#9fe2e8;font-size:11px}.mission-wave-status span{color:#d7bd8d}
