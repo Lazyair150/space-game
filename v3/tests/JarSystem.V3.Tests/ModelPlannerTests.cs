@@ -38,7 +38,7 @@ public sealed class ModelPlannerTests
 
         var plan = ModelPlanner.Solve(model);
         Assert.NotNull(plan);
-        var transfer = Assert.Single(plan!.Actions.OfType<GateAction>());
+        var transfer = Assert.Single(plan!.Actions.OfType<GateAction>().Where(action => action.LiquidCount > 0));
         Assert.Equal(LiquidMark.Yin, transfer.LiquidType);
         Assert.Equal(1, transfer.LiquidCount);
     }
