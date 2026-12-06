@@ -101,7 +101,7 @@ jobs:
             -o /tmp/fps-world-jar-transferred.json
           curl --fail --silent -X POST http://127.0.0.1:5090/api/resources/liquid/transfer \
             -H "Content-Type: application/json" \
-            -d "{\"liquidType\":\"$liquid_type\",\"slotId\":\"main\"}" \
+            -d "{\"liquidType\":\"Yang\",\"slotId\":\"main\"}" \
             -o /tmp/fps-world-liquid-transferred.json
           test "$(jq -r '.resourceJars | length' /tmp/fps-world-liquid-transferred.json)" = "0"
           test "$(jq -r '.resourceLiquidCount' /tmp/fps-world-liquid-transferred.json)" = "4"
