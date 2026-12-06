@@ -9,10 +9,13 @@ public sealed class OrderLibraryTests
     [Theory]
     [InlineData("L1-01", 1, "low", "圆", "空", "neutral", 1)]
     [InlineData("L1-02", 3, "low", "方", "阳", "positive", 3)]
+    [InlineData("L1-03", 3, "low", "长", "阴", "negative", 3)]
     [InlineData("M1-01", 4, "mid", "方", "阴", "negative", 3)]
     [InlineData("M1-02", 6, "mid", "方", "阳", "positive", 4)]
+    [InlineData("M1-03", 4, "mid", "圆", "空", "neutral", 2)]
     [InlineData("H1-01", 8, "high", "方", "阳", "positive", 4)]
     [InlineData("H1-02", 9, "high", "三角", "阴", "negative", 4)]
+    [InlineData("H1-03", 8, "high", "圆", "空", "neutral", 4)
     public void BuiltInTemplatesHaveExpectedProfile(
         string id,
         int total,
@@ -38,7 +41,32 @@ public sealed class OrderLibraryTests
     {
         var ids = OrderLibrary.Templates.Select(template => template.Id).ToArray();
         Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(6, ids.Length);
+        Assert.Equal(9, ids.Length);
+    }
+
+    [Fact]
+    public void BuiltInTemplatesCoverEveryTierAndPolarityCombination()
+    {
+        var expected = new[]
+        {
+            (OrderTier.Low, OrderPolarity.Neutral),
+            (OrderTier.Low, OrderPolarity.Positive),
+            (OrderTier.Low, OrderPolarity.Negative),
+            (OrderTier.Mid, OrderPolarity.Neutral),
+            (OrderTier.Mid, OrderPolarity.Positive),
+            (OrderTier.Mid, OrderPolarity.Negative),
+            (OrderTier.High, OrderPolarity.Neutral),
+            (OrderTier.High, OrderPolarity.Positive),
+            (OrderTier.High, OrderPolarity.Negative),
+        };
+
+        Assert.Equal(
+            expected.OrderBy(item => item.Item1).ThenBy(item => item.Item2),
+            OrderLibrary.Templates
+                .Select(item => (item.Tier, item.Polarity))
+                .Distinct()
+                .OrderBy(item => item.Tier)
+                .ThenBy(item => item.Polarity));
     }
 
     [Fact]
