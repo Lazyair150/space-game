@@ -99,7 +99,7 @@ public sealed class GameSession
         }
     }
 
-    public StartSkillResult StartSkill(string skillId, double x, double y)
+    public StartSkillResult StartSkill(string skillId, double x, double y, double originX, double originY)
     {
         lock (_sync)
         {
@@ -108,7 +108,7 @@ public sealed class GameSession
                 return new StartSkillResult(false, "不存在这项技能订单。", StateUnsafe());
             }
 
-            if (!double.IsFinite(x) || !double.IsFinite(y) || Math.Abs(x) > 10000 || Math.Abs(y) > 10000)
+            if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(originX) || !double.IsFinite(originY) || Math.Abs(x) > 10000 || Math.Abs(y) > 10000 || Math.Abs(originX) > 10000 || Math.Abs(originY) > 10000)
             {
                 return new StartSkillResult(false, "技能目标坐标无效。", StateUnsafe());
             }
@@ -136,6 +136,8 @@ public sealed class GameSession
             slot.ObservedEventCount = execution.Events.Count;
             slot.TargetX = x;
             slot.TargetY = y;
+            slot.OriginX = originX;
+            slot.OriginY = originY;
             AddLog($"玩家启动技能订单「{slot.Name}」；V3 已创建执行并锁定所需资源。");
             slot.Monitor.RunTick();
             return new StartSkillResult(true, "订单已启动；技能将在 V3 交付完成后释放。", StateUnsafe());
@@ -202,7 +204,9 @@ public sealed class GameSession
                 slot.Radius,
                 slot.Width,
                 slot.Length,
-                slot.Damage);
+                slot.Damage,
+                slot.OriginX,
+                slot.OriginY);
             AddLog($"技能「{slot.Name}」已由订单交付事件触发。");
             slot.Execution = null;
             ReplaceOrder(slot);
@@ -301,10 +305,12 @@ public sealed class GameSession
         int radius = 0,
         int width = 0,
         int length = 0,
-        int damage = 0)
+        int damage = 0,
+        double originX = 0,
+        double originY = 0)
     {
         _events.Add(new GameEventDto(
-            ++_eventId, _tick, kind, skillId, label, x, y, radius, width, length, damage));
+            ++_eventId, _tick, kind, skillId, label, x, y, radius, width, length, damage, originX, originY));
         if (_events.Count > 40) _events.RemoveAt(0);
         AddLog(label);
     }
@@ -335,10 +341,12 @@ public sealed class GameSession
         public int ObservedEventCount { get; set; }
         public double TargetX { get; set; }
         public double TargetY { get; set; }
+        public double OriginX { get; set; }
+        public double OriginY { get; set; }
     }
 }
 
-public sealed record SkillTargetDto(double X, double Y);
+public sealed record SkillTargetDto(double X, double Y, double OriginX, double OriginY);
 
 public sealed record StartSkillResult(bool Started, string Message, GameStateDto State);
 
@@ -368,7 +376,9 @@ public sealed record GameEventDto(
     int Radius,
     int Width,
     int Length,
-    int Damage);
+    int Damage,
+    double OriginX,
+    double OriginY);
 
 public sealed record SchedulerStateDto(
     int Events,
