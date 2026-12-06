@@ -6,10 +6,13 @@ const game = {
   player: { x: 1400, y: 950, hp: 100, fireCooldown: 0, hurtCooldown: 0 },
   enemies: [], bullets: [], effects: [], particles: [],
   keys: new Set(), mouse: { x: 0, y: 0, worldX: 1400, worldY: 950 },
-  selectedSkill: "pulse", spawnTimer: 1, elapsed: 0, cameraShake: 0
+  selectedSkill: "pulse", spawnTimer: 1, elapsed: 0, cameraShake: 0,
+  interactingWorkbenchSlotId: null, innerWorldOpen: false, pendingKills: 0
 };
 let state = null;
 let lastEventId = 0;
+let selectedFlowFrameId = null;
+let flowPlaybackTimer = null;
 let lastFrame = performance.now();
 let tickAccumulator = 0;
 let apiBusy = false;
@@ -50,6 +53,13 @@ canvas.addEventListener("pointerdown", (event) => {
   if (event.button === 0) fireBullet();
 });
 window.addEventListener("keydown", (event) => {
+  if (event.code === "Escape" && (game.interactingWorkbenchSlotId || game.innerWorldOpen)) { closeWorkbenchInteraction(); return; }
+  if (event.code === "KeyI" && !game.interactingWorkbenchSlotId && !game.innerWorldOpen) {
+    event.preventDefault(); openInnerWorldInteraction(); return;
+  }
+  if ((game.interactingWorkbenchSlotId || game.innerWorldOpen) && ["KeyW","KeyA","KeyS","KeyD","Space"].includes(event.code)) {
+    event.preventDefault(); return;
+  }
   if (["KeyW","KeyA","KeyS","KeyD","Space"].includes(event.code)) event.preventDefault();
   game.keys.add(event.code);
   if (event.code === "Space") fireBullet();
@@ -84,11 +94,22 @@ function spawnEnemy() {
   const distance = 520 + Math.random() * 190;
   const x = Math.max(35, Math.min(world.width - 35, game.player.x + Math.cos(angle) * distance));
   const y = Math.max(35, Math.min(world.height - 35, game.player.y + Math.sin(angle) * distance));
+  const roll = Math.random();
+  const kind = game.elapsed > 22 && roll < .18
+    ? "brute"
+    : game.elapsed > 8 && roll < .46
+      ? "runner"
+      : "stalker";
+  const archetype = {
+    stalker: { hp: 54, radius: 16, speed: 72, contactDamage: 9, cooldown: .7 },
+    runner: { hp: 34, radius: 12, speed: 118, contactDamage: 6, cooldown: .52 },
+    brute: { hp: 126, radius: 23, speed: 43, contactDamage: 17, cooldown: .95 }
+  }[kind];
   game.enemies.push({
-    x, y, hp: 42 + Math.random() * 18, maxHp: 60,
-    radius: 15 + Math.random() * 4,
-    speed: 58 + Math.random() * 24,
-    attackCooldown: 0,
+    kind, x, y, hp: archetype.hp, maxHp: archetype.hp,
+    radius: archetype.radius, speed: archetype.speed,
+    contactDamage: archetype.contactDamage,
+    attackCooldown: 0, attackInterval: archetype.cooldown,
     phase: Math.random() * Math.PI * 2
   });
 }
@@ -111,22 +132,24 @@ function update(dt) {
 
   for (const enemy of game.enemies) {
     const angle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
-    enemy.x += Math.cos(angle) * enemy.speed * dt;
-    enemy.y += Math.sin(angle) * enemy.speed * dt;
-    enemy.phase += dt * 4;
+    enemy.phase += dt * (enemy.kind === "runner" ? 8 : 3);
+    const sway = enemy.kind === "runner" ? Math.sin(enemy.phase) * 32 : 0;
+    const side = angle + Math.PI / 2;
+    enemy.x += (Math.cos(angle) * enemy.speed + Math.cos(side) * sway) * dt;
+    enemy.y += (Math.sin(angle) * enemy.speed + Math.sin(side) * sway) * dt;
     enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
     if (Math.hypot(p.x - enemy.x, p.y - enemy.y) < enemy.radius + 16 && enemy.attackCooldown <= 0) {
       if (p.hurtCooldown <= 0) {
-        p.hp = Math.max(0, p.hp - 9);
+        p.hp = Math.max(0, p.hp - enemy.contactDamage);
         p.hurtCooldown = .55;
-        game.cameraShake = 7;
+        game.cameraShake = enemy.kind === "brute" ? 10 : 7;
         if (p.hp <= 0) {
           p.hp = 100;
           game.enemies = game.enemies.filter(item => Math.hypot(item.x - p.x, item.y - p.y) > 130);
           showToast("装甲重启 · 战斗继续");
         }
       }
-      enemy.attackCooldown = .7;
+      enemy.attackCooldown = enemy.attackInterval;
     }
   }
 
@@ -145,15 +168,14 @@ function update(dt) {
   }
   game.bullets = game.bullets.filter(b => b.life > 0 && b.x > 0 && b.y > 0 && b.x < world.width && b.y < world.height);
   game.enemies = game.enemies.filter(enemy => {
-    if (enemy.hp <= 0) { burst(enemy.x, enemy.y, colors.red, 12); return false; }
+    if (enemy.hp <= 0) { burst(enemy.x, enemy.y, colors.red, 12); game.pendingKills++; return false; }
     return true;
   });
   for (const particle of game.particles) {
     particle.x += particle.vx * dt; particle.y += particle.vy * dt; particle.life -= dt;
   }
   game.particles = game.particles.filter(particle => particle.life > 0);
-  for (const effect of game.effects) effect.age += dt;
-  game.effects = game.effects.filter(effect => effect.age < effect.duration);
+  // Active skill effects are synchronized from the authoritative Host Tick state.
   game.cameraShake = Math.max(0, game.cameraShake - dt * 25);
   tickAccumulator += dt;
   if (tickAccumulator >= .1) {
@@ -171,33 +193,62 @@ function burst(x, y, color, count) {
   }
 }
 
+function elementColor(element) {
+  return element === "火" ? "#ff9b54" : element === "电" ? "#70d8ff" : element === "冰" ? "#b7eaff" : "#c8a6ff";
+}
+
 function applySkillEffect(event) {
   if (event.kind !== "SkillReleased") return;
-  if (event.skillId === "pulse") {
-    game.effects.push({ type: "pulse", x: event.x, y: event.y, age: 0, duration: .65, radius: event.radius });
+  burst(event.x, event.y, elementColor(event.element), 24);
+  game.cameraShake = event.skillId === "pulse" ? 4 : 5;
+  showToast("V3 Delivered · " + (event.element || "未知") + "元素「" + (event.skillId === "pulse" ? "脉冲领域" : "定向光束") + "」已启动");
+}
+
+function applyEffectDamage(effect) {
+  if (effect.type === "pulse") {
     for (const enemy of game.enemies) {
-      if (Math.hypot(enemy.x - event.x, enemy.y - event.y) <= event.radius) enemy.hp -= event.damage;
+      if (Math.hypot(enemy.x - effect.x, enemy.y - effect.y) <= effect.radius + enemy.radius)
+        enemy.hp -= effect.damagePerTick;
     }
-    burst(event.x, event.y, colors.cyan, 32);
-    game.cameraShake = 4;
-    showToast("V3 订单交付 · 脉冲爆发已释放");
-  } else if (event.skillId === "beam") {
-    const dx = event.x - game.player.x, dy = event.y - game.player.y;
-    const distance = Math.hypot(dx, dy) || 1;
-    const length = Math.min(distance, event.length);
-    const ux = dx / distance, uy = dy / distance;
-    const endX = game.player.x + ux * length, endY = game.player.y + uy * length;
-    game.effects.push({ type: "beam", x1: game.player.x, y1: game.player.y, x2: endX, y2: endY, age: 0, duration: .42, width: event.width });
-    for (const enemy of game.enemies) {
-      const ex = enemy.x - game.player.x, ey = enemy.y - game.player.y;
-      const projection = Math.max(0, Math.min(length, ex * ux + ey * uy));
-      const nearestX = game.player.x + ux * projection, nearestY = game.player.y + uy * projection;
-      if (Math.hypot(enemy.x - nearestX, enemy.y - nearestY) <= event.width / 2 + enemy.radius) enemy.hp -= event.damage;
-    }
-    burst(endX, endY, colors.purple, 24);
-    game.cameraShake = 5;
-    showToast("V3 订单交付 · 定向光束已释放");
+    burst(effect.x, effect.y, elementColor(effect.element), 3);
+    return;
   }
+  const dx = effect.x2 - effect.x1, dy = effect.y2 - effect.y1;
+  const length = Math.hypot(dx, dy) || 1, ux = dx / length, uy = dy / length;
+  for (const enemy of game.enemies) {
+    const ex = enemy.x - effect.x1, ey = enemy.y - effect.y1;
+    const projection = Math.max(0, Math.min(length, ex * ux + ey * uy));
+    const nearestX = effect.x1 + ux * projection, nearestY = effect.y1 + uy * projection;
+    if (Math.hypot(enemy.x - nearestX, enemy.y - nearestY) <= effect.width / 2 + enemy.radius)
+      enemy.hp -= effect.damagePerTick;
+  }
+  burst(effect.x2, effect.y2, elementColor(effect.element), 2);
+}
+
+function syncActiveEffects(activeEffects) {
+  const activeIds = new Set();
+  for (const item of activeEffects ?? []) {
+    activeIds.add(item.id);
+    let effect = game.effects.find(candidate => candidate.id === item.id);
+    if (!effect) {
+      const pulse = item.skillId === "pulse";
+      const dx = item.x - item.originX, dy = item.y - item.originY;
+      const distance = Math.hypot(dx, dy) || 1;
+      const length = Math.min(distance, item.length);
+      effect = pulse
+        ? { id: item.id, type: "pulse", element: item.element, x: item.x, y: item.y, radius: item.radius, age: 0, duration: item.durationTicks / 10, damageTicksApplied: 0, damagePerTick: item.damage / 6, tickInterval: 5 }
+        : { id: item.id, type: "beam", element: item.element, x1: item.originX, y1: item.originY, x2: item.originX + dx / distance * length, y2: item.originY + dy / distance * length, width: item.width, age: 0, duration: item.durationTicks / 10, damageTicksApplied: 0, damagePerTick: item.damage / 10, tickInterval: 2 };
+      game.effects.push(effect);
+    }
+    const elapsedTicks = item.durationTicks - item.remainingTicks;
+    effect.age = elapsedTicks / 10;
+    const dueDamageTicks = Math.min(effect.type === "pulse" ? 6 : 10, Math.ceil(elapsedTicks / effect.tickInterval));
+    while (effect.damageTicksApplied < dueDamageTicks) {
+      applyEffectDamage(effect);
+      effect.damageTicksApplied++;
+    }
+  }
+  game.effects = game.effects.filter(effect => activeIds.has(effect.id));
 }
 
 function draw() {
@@ -277,13 +328,28 @@ function drawPlayer() {
 
 function drawEnemies() {
   for (const enemy of game.enemies) {
+    const style = enemy.kind === "runner"
+      ? { fill: "#49351c", stroke: "#f2c36f", eye: "#fff0b8" }
+      : enemy.kind === "brute"
+        ? { fill: "#332449", stroke: "#bd9bff", eye: "#e5d8ff" }
+        : { fill: "#411e2b", stroke: "#ff7780", eye: "#ffc0a5" };
     ctx.save(); ctx.translate(enemy.x, enemy.y);
-    ctx.fillStyle = "#411e2b"; ctx.strokeStyle = "#ff7780"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#ffc0a5";
-    ctx.beginPath(); ctx.arc(4, -3, 3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#273441"; ctx.fillRect(-17, -enemy.radius - 10, 34, 4);
-    ctx.fillStyle = "#ff777f"; ctx.fillRect(-17, -enemy.radius - 10, 34 * Math.max(0, enemy.hp / enemy.maxHp), 4);
+    ctx.fillStyle = style.fill; ctx.strokeStyle = style.stroke; ctx.lineWidth = enemy.kind === "brute" ? 3 : 2;
+    ctx.beginPath();
+    if (enemy.kind === "runner") {
+      ctx.moveTo(0, -enemy.radius - 2); ctx.lineTo(enemy.radius + 2, 0);
+      ctx.lineTo(0, enemy.radius + 2); ctx.lineTo(-enemy.radius - 2, 0); ctx.closePath();
+    } else if (enemy.kind === "brute") {
+      ctx.roundRect(-enemy.radius, -enemy.radius, enemy.radius * 2, enemy.radius * 2, 6);
+    } else {
+      ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2);
+    }
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = style.eye;
+    ctx.beginPath(); ctx.arc(4, -3, enemy.kind === "brute" ? 4 : 3, 0, Math.PI * 2); ctx.fill();
+    const barWidth = enemy.radius * 2.4;
+    ctx.fillStyle = "#273441"; ctx.fillRect(-barWidth / 2, -enemy.radius - 10, barWidth, 4);
+    ctx.fillStyle = style.stroke; ctx.fillRect(-barWidth / 2, -enemy.radius - 10, barWidth * Math.max(0, enemy.hp / enemy.maxHp), 4);
     ctx.restore();
   }
 }
@@ -306,14 +372,18 @@ function drawEffects() {
   for (const effect of game.effects) {
     const progress = effect.age / effect.duration;
     if (effect.type === "pulse") {
-      const radius = effect.radius * (.35 + progress * .65);
-      ctx.fillStyle = "#63d9e722"; ctx.strokeStyle = "#8cecf2";
-      ctx.lineWidth = 5 * (1 - progress) + 1;
-      ctx.beginPath(); ctx.arc(effect.x, effect.y, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // The field edge is the actual damage radius; only opacity pulses over time.
+      ctx.globalAlpha = Math.max(.28, 1 - progress * .62);
+      ctx.fillStyle = elementColor(effect.element) + "22"; ctx.strokeStyle = elementColor(effect.element);
+      ctx.lineWidth = 3 + Math.sin(effect.age * 12) * 1.2;
+      ctx.beginPath(); ctx.arc(effect.x, effect.y, effect.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([7, 6]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(effect.x, effect.y, effect.radius * .94, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
     } else {
       ctx.globalAlpha = 1 - progress;
-      ctx.strokeStyle = "#c8a6ff"; ctx.lineWidth = effect.width;
-      ctx.lineCap = "round"; ctx.shadowBlur = 24; ctx.shadowColor = "#a779ff";
+      ctx.strokeStyle = elementColor(effect.element); ctx.lineWidth = effect.width;
+      ctx.lineCap = "round"; ctx.shadowBlur = 24; ctx.shadowColor = elementColor(effect.element);
       ctx.beginPath(); ctx.moveTo(effect.x1, effect.y1); ctx.lineTo(effect.x2, effect.y2); ctx.stroke();
       ctx.shadowBlur = 0; ctx.lineWidth = 3; ctx.strokeStyle = "#f0e8ff";
       ctx.beginPath(); ctx.moveTo(effect.x1, effect.y1); ctx.lineTo(effect.x2, effect.y2); ctx.stroke();
@@ -360,9 +430,14 @@ function renderState(next) {
   if (state && next.tick < state.tick) lastEventId = 0;
   state = next;
   $("#world-clock").textContent = "T" + String(state.tick).padStart(4, "0");
+  const activeEffects = state.activeEffects ?? [];
+  $("#active-effects").textContent = activeEffects.length
+    ? activeEffects.map(effect => (effect.skillId === "pulse" ? "脉冲领域" : "定向光束") + " · 剩余 " + effect.remainingTicks + " Tick").join(" / ")
+    : "当前没有持续效果";
+  const affinities = (state.innateAttributes ?? []).map(value => value === "Yin" ? "阴" : value === "Yang" ? "阳" : value);
+  $("#innate-attributes").textContent = affinities.join(" / ") || "未定义";
   $("#free-jars").textContent = state.freeJars;
   $("#reserved-jars").textContent = state.reservedJars;
-  $("#liquid-count").textContent = state.storedLiquid;
   $("#available-liquid").textContent = state.availableLiquid;
   $("#world-version").textContent = state.worldVersion;
   $("#scheduler-events").textContent = state.scheduler?.events ?? 0;
@@ -374,12 +449,22 @@ function renderState(next) {
     if (!card) continue;
     card.classList.toggle("ready", skill.feasible);
     card.classList.toggle("running", skill.running);
-    card.disabled = !skill.feasible && !skill.running;
-    card.querySelector(".skill-status").textContent = skill.running ? "执行中" : skill.feasible ? "可运行" : "等待资源";
-    card.querySelector(".skill-progress").textContent = skill.running
-      ? "STEP " + skill.stepCount + " · EVT " + skill.eventCount
+    card.classList.toggle("locked", !skill.unlocked);
+    card.disabled = !skill.unlocked || (!skill.feasible && !skill.running);
+    card.querySelector(".skill-status").textContent = !skill.unlocked ? "未解锁" : skill.running ? "执行中" : skill.feasible ? "可运行" : "等待资源";
+    card.querySelector(".skill-progress").textContent = !skill.unlocked
+      ? "完成任务获得技能石"
+      : skill.running ? "STEP " + skill.stepCount + " · EVT " + skill.eventCount
       : skill.feasible ? "READY" : "SOLVING";
   }
+  renderMission(state.mission);
+  renderWorkbenchPanel(state);
+  if (game.interactingWorkbenchSlotId) renderWorkbenchInteraction(state, game.interactingWorkbenchSlotId);
+  if (game.innerWorldOpen) renderInnerWorldResources(state);
+  const resourceLiquids = state.resourceLiquids ?? [];
+  $("#yin-liquid-count").textContent = resourceLiquids.find(item => item.type === "Yin")?.count ?? 0;
+  $("#yang-liquid-count").textContent = resourceLiquids.find(item => item.type === "Yang")?.count ?? 0;
+  $("#available-liquid").textContent = state.availableResourceLiquid ?? 0;
   const selected = state.skills.find(skill => skill.id === game.selectedSkill);
   if (selected) {
     $("#preview-description").textContent = selected.id === "pulse"
@@ -394,12 +479,204 @@ function renderState(next) {
       }).join("")
     : '<p class="empty-log">等待世界事件…</p>';
 
+  renderFlowTimeline();
   for (const event of state.events.slice().sort((a, b) => a.id - b.id)) {
     if (event.id <= lastEventId) continue;
     lastEventId = Math.max(lastEventId, event.id);
     if (event.kind === "SkillReleased") applySkillEffect(event);
   }
+  syncActiveEffects(state.activeEffects);
 }
+function renderMission(mission) {
+  if (!mission) return;
+  $("#mission-title").textContent = mission.title;
+  $("#mission-description").textContent = mission.description;
+  $("#mission-kills").textContent = mission.kills + " / " + mission.killGoal;
+  $("#mission-kills-fill").style.width = (mission.kills / Math.max(1, mission.killGoal) * 100) + "%";
+  $("#mission-pulse").textContent = mission.pulseDeliveries + " / " + mission.pulseGoal;
+  $("#mission-pulse-fill").style.width = (mission.pulseDeliveries / Math.max(1, mission.pulseGoal) * 100) + "%";
+  $("#mission-slots").textContent = mission.unlockedSkillSlots + " / 2";
+  $("#mission-reward-text").textContent = mission.rewardClaimed
+    ? "已获得：" + mission.reward + " · 第二技能槽已解锁"
+    : "奖励：" + mission.reward + " · 完成目标后解锁";
+  $("#mission-status").textContent = mission.completed ? "MISSION COMPLETE" : "ACTIVE OBJECTIVE";
+  $("#mission-panel").classList.toggle("completed", mission.completed);
+}
+
+function flowKindLabel(kind) {
+  const labels = { ResourceGenerated:"资源生成", ResourceTransferred:"资源转移", OrderBecameFeasible:"Monitor：订单可行", OrderBecameInfeasible:"Monitor：订单不可行", OrderStarted:"订单启动", "V3:Locked":"资源锁定", "V3:GateOpened":"路线放行", "V3:OperationApplied":"工作台操作", "V3:Delivered":"订单交付", "V3:Aborted":"执行中止", "V3:QueueEnqueued":"工作台队列入队", "V3:QueueResultConsumed":"工作台结果取走", "V3:WorkbenchAttached":"工作台装配", "V3:WorkbenchDetached":"工作台卸载", "V3Commit:JarAdd":"Jar 加入世界", "V3Commit:LiquidAdd":"液体加入世界", SkillReleased:"技能释放", OrderAborted:"订单中止" };
+  return labels[kind] || kind;
+}
+function renderLiquidStockSummary(stocks) {
+  if (!stocks?.length) return '<b>暂无液体</b>';
+  return stocks.map(item => '<b>' + escapeHtml(item.type === 'Yin' ? '阴液' : item.type === 'Yang' ? '阳液' : item.type) + ' × ' + Number(item.count || 0) + '</b>').join('');
+}
+function renderFlowTimeline() {
+  const frames = state?.flowFrames ?? [];
+  const host = $("#flow-timeline"), detail = $("#flow-detail");
+  if (!host || !detail) return;
+  if (!frames.length) {
+    host.innerHTML = '<p class="empty-log">等待资源与订单事件…</p>';
+    detail.innerHTML = '<p class="empty-log">发生事件后，这里会保存该时刻的资源快照。</p>';
+    return;
+  }
+  let index = frames.findIndex(frame => frame.id === selectedFlowFrameId);
+  if (index < 0) { index = frames.length - 1; selectedFlowFrameId = frames[index].id; }
+  const frame = frames[index];
+  host.innerHTML = frames.slice(-24).map(item =>
+    `<button class="flow-event ${item.id === frame.id ? "selected" : ""}" data-flow-id="${item.id}">
+      <span>T${String(item.tick).padStart(4,"0")}</span><b>${escapeHtml(flowKindLabel(item.kind))}</b><small>${escapeHtml(item.label)}</small>
+    </button>`).join("");
+  detail.innerHTML = `
+    <div class="flow-selected-heading"><span>T${String(frame.tick).padStart(4,"0")} · ${escapeHtml(flowKindLabel(frame.kind))}</span><b>WORLD v${frame.worldVersion}</b></div>
+    <p>${escapeHtml(frame.label)}</p>
+    <div class="flow-path">
+      <div class="flow-node"><small>RESOURCE ZONE</small><b>Jar × ${frame.resourceJarCount}</b>${renderLiquidStockSummary(frame.resourceLiquids)}</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node"><small>MAIN WORKBENCH</small><b>Jar × ${frame.mainJarCount}</b><b>液体 × ${frame.mainStoredLiquid}</b><em>预留 ${frame.mainReservedLiquid}</em></div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node"><small>MONITOR / EXECUTION</small><b>可行性：${frame.monitorFeasible === null ? "待 Monitor 更新" : frame.monitorFeasible ? "可行" : "不可行"}</b><b>队列 × ${frame.mainQueueCount}</b><b>${escapeHtml(frame.executionState || "未启动")}</b></div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node skill-node"><small>SKILL</small><b>${frame.kind === "V3:Delivered" || frame.kind === "SkillReleased" ? "已交付" : "等待 Delivered"}</b></div>
+    </div>
+    <div class="flow-branch-node"><small>SECONDARY WORKBENCH</small><b>Jar × ${frame.secondaryJarCount} · 液体 × ${frame.secondaryStoredLiquid}</b></div>
+    <div class="flow-snapshot-grid">
+      <div><small>资源区 Jar</small><b>${frame.resourceJarCount}</b></div>
+      <div><small>资源区阴/阳液</small><b>${renderLiquidStockSummary(frame.resourceLiquids)}</b></div>
+      <div><small>主功法区 Jar</small><b>${frame.mainJarCount}（占用 ${frame.mainOccupiedJarCount}）</b></div>
+      <div><small>主功法区内元</small><b>${frame.mainStoredLiquid}（预留 ${frame.mainReservedLiquid} / 可用 ${frame.mainAvailableLiquid}）</b></div>
+      <div><small>主功法队列</small><b>${frame.mainQueueCount}</b></div>
+      <div><small>次级功法区库存</small><b>Jar ${frame.secondaryJarCount} · 液 ${frame.secondaryStoredLiquid}</b></div>
+    </div>
+    ${frame.commitId ? `<div class="flow-commit-detail">
+      <header><b>V3 Commit #${frame.commitId}</b><span>${escapeHtml(frame.transition || "")} · World v${frame.worldVersion}</span></header>
+      <p>Execution：${frame.executionId ?? "—"} · Facts：${(frame.facts ?? []).map(escapeHtml).join("、") || "无"}</p>
+      ${frame.deliveredJars?.length ? `<p><b>交付产物（已从世界库存移出）：</b>${frame.deliveredJars.map(jar => `${escapeHtml(jar.element)}元素·${escapeHtml(jar.shape)}${jar.liquid !== "空" ? "·" + escapeHtml(jar.liquid) : ""}`).join("、")}</p>` : ""}
+      ${frame.snapshotCaptureFailed ? '<strong class="flow-snapshot-error">快照捕获失败；该帧不能用于资源状态验证</strong>' : (frame.zones ?? []).map(zone => `<section class="flow-zone-detail">
+        <b>${escapeHtml(zone.name)} · v${zone.zoneVersion}</b>
+        <span>Jar：${zone.jars.length ? zone.jars.map(jar => `${escapeHtml(jar.element)}元素·${escapeHtml(jar.shape)}${jar.liquid !== "空" ? "·" + escapeHtml(jar.liquid) : ""}${jar.executionId !== null ? " [锁定 E" + jar.executionId + "]" : ""}`).join("、") : "空"}</span>
+        <span>液体：${escapeHtml(zone.liquidType)} × ${zone.storedLiquidCount} · 预留 ${zone.reservedLiquidCount} · 可用 ${zone.availableLiquidCount}</span>
+        ${zone.workbench ? `<span>队列：${zone.workbench.queue.length ? zone.workbench.queue.map(item => `E${item.executionId} ${escapeHtml(item.operation)} · ${escapeHtml(item.jarShape)}`).join("；") : "空"} · 未取结果 ${zone.workbench.pendingResultCount}</span>` : ""}
+      </section>`).join("")}
+    </div>` : ""}
+    <div class="flow-step-footer">执行状态：${escapeHtml(frame.executionState || "无活动执行")} · 第 ${index + 1} / ${frames.length} 个事件快照</div>`;
+  $("#flow-position").textContent = frame.commitId ? `C${frame.commitId} · ${index + 1} / ${frames.length}` : `${index + 1} / ${frames.length}`;
+}
+function moveFlowPlayback(delta) {
+  const frames = state?.flowFrames ?? [];
+  if (!frames.length) return;
+  let index = frames.findIndex(frame => frame.id === selectedFlowFrameId);
+  if (index < 0) index = frames.length - 1;
+  index = Math.max(0, Math.min(frames.length - 1, index + delta));
+  selectedFlowFrameId = frames[index].id; renderFlowTimeline();
+}
+function stopFlowPlayback() {
+  if (flowPlaybackTimer) clearInterval(flowPlaybackTimer);
+  flowPlaybackTimer = null;
+}
+function toggleFlowPlayback() {
+  if (flowPlaybackTimer) { stopFlowPlayback(); $("#flow-play").textContent = "自动播放"; return; }
+  const frames = state?.flowFrames ?? [];
+  if (!frames.length) return;
+  const index = frames.findIndex(frame => frame.id === selectedFlowFrameId);
+  if (index >= frames.length - 1) selectedFlowFrameId = frames[0].id;
+  $("#flow-play").textContent = "暂停";
+  flowPlaybackTimer = setInterval(() => {
+    const currentIndex = frames.findIndex(frame => frame.id === selectedFlowFrameId);
+    if (currentIndex >= frames.length - 1) { stopFlowPlayback(); $("#flow-play").textContent = "自动播放"; return; }
+    moveFlowPlayback(1);
+  }, 1100);
+}
+
+function openWorkbenchInteraction(slotId) {
+  if (!state) return;
+  game.interactingWorkbenchSlotId = slotId; game.innerWorldOpen = false;
+  game.keys.clear();
+  renderWorkbenchInteraction(state, slotId); $("#workbench-interaction").hidden = false;
+}
+function openInnerWorldInteraction() {
+  if (!state) return;
+  game.innerWorldOpen = true; game.interactingWorkbenchSlotId = null;
+  game.keys.clear();
+  renderInnerWorldResources(state); $("#workbench-interaction").hidden = false;
+}
+function closeWorkbenchInteraction() {
+  game.interactingWorkbenchSlotId = null; game.innerWorldOpen = false;
+  $("#workbench-interaction").hidden = true;
+}
+function renderInnerWorldResources(current) {
+  $("#interaction-title").textContent = "角色内功 · 内部资源区";
+  const jarRows = (current.resourceJars ?? []).map(jar =>
+    `<div class="resource-transfer-row"><span>${escapeHtml(jar.element)}元素 Jar ${jar.index + 1} · ${escapeHtml(jar.type)}</span>
+      <div><button class="workbench-action" data-resource-transfer="jar" data-index="${jar.index}" data-type="${escapeHtml(jar.type)}" data-slot="main">转入主功法槽</button>
+      <button class="workbench-action" data-resource-transfer="jar" data-index="${jar.index}" data-type="${escapeHtml(jar.type)}" data-slot="secondary">转入次级功法槽</button></div></div>`).join("");
+  const liquidStocks = (current.resourceLiquids ?? []).filter(item => item.count > 0);
+  const liquidCount = current.resourceLiquidCount ?? 0;
+  const liquidRows = liquidStocks.map(item => {
+    const label = item.type === "Yin" ? "阴液" : item.type === "Yang" ? "阳液" : item.type;
+    return `<div class="resource-transfer-row"><span>${label} × ${item.count}</span>
+      <div><button class="workbench-action" data-resource-transfer="liquid" data-type="${escapeHtml(item.type)}" data-slot="main">向主功法槽转入 1 份</button>
+      <button class="workbench-action" data-resource-transfer="liquid" data-type="${escapeHtml(item.type)}" data-slot="secondary">向从功法槽转入 1 份</button></div></div>`;
+  }).join("");
+  $("#interaction-content").innerHTML = `
+    <div class="inner-resource-summary">
+      <div>内生元素 Jar：<b>${current.resourceJars?.length ?? 0}</b></div>
+      <div>阴/阳液总量：<b>${liquidCount}</b></div>
+      <div>资源区可用液体：<b>${current.availableResourceLiquid ?? 0}</b></div>
+    </div>
+    <h3 class="resource-section-title">转移 Jar</h3>
+    ${jarRows || '<p class="interaction-empty">资源区当前没有可转移的 Jar。</p>'}
+    <h3 class="resource-section-title">转移阴阳液</h3>
+    ${liquidRows || '<p class="interaction-empty">资源区当前没有散装液。</p>'}
+    <p class="interaction-footnote">阴液与阳液分别计量、按类型转移。资源由角色自身的 V3 World 生产和持有，不存在地图补给站；转移、预留、锁定和消耗均由 V3 World 执行。</p>`;
+}
+function renderWorkbenchInteraction(current, slotId) {
+  const slot = current.workbenchSlots.find(item => item.id === slotId);
+  if (!slot) return;
+  const wb = slot.workbenchId ? current.workbenches.find(item => item.id === slot.workbenchId) : null;
+  const slotLabel = slotId === "main" ? "主功法槽" : "次级功法槽";
+  $("#interaction-title").textContent = "功法 · " + slotLabel + (wb ? " · 已装配" : " · 空槽");
+  const detached = current.workbenches.filter(item => !item.slotId);
+  $("#interaction-content").innerHTML = wb
+    ? `<div class="interaction-instance"><div class="interaction-instance-id">实例 ID <b>${escapeHtml(wb.id)}</b></div>
+      <div class="interaction-stats"><span>主形：${escapeHtml(wb.mainShapes.join(" / "))}</span><span>附加形：${escapeHtml(wb.extraShapes.join(" / ") || "无")}</span>
+      <span>Jar：${wb.jarCount} / ${wb.jarCapacity}</span><span>液体：${wb.storedLiquidCount} / ${wb.liquidCapacity}</span>
+      <span>预留液体：${wb.reservedLiquidCount}</span><span>运行队列：${wb.queueCount}</span></div>
+      <button class="workbench-action danger interaction-action" data-workbench-action="detach" data-slot-id="${slotId}">卸载功法</button></div>`
+    : `<div class="interaction-empty"><p>该槽位当前为空。空槽不会接收资源，也不会参与订单处理。</p>
+      ${detached.length ? detached.map(item => `<button class="workbench-action interaction-action" data-workbench-action="attach" data-slot-id="${slotId}" data-workbench-id="${item.id}">装配 ${escapeHtml(item.mainShapes.join("/"))} 功法 · ${escapeHtml(item.id.slice(0,8))}</button>`).join("") : "<small>当前没有可装配的卸载实例。</small>"}</div>`;
+}
+function renderWorkbenchPanel(current) {
+  const host = $("#workbench-list");
+  if (!host) return;
+  const detached = current.workbenches.filter(workbench => !workbench.slotId);
+  host.innerHTML = current.workbenchSlots.map(slot => {
+    const workbench = current.workbenches.find(item => item.id === slot.workbenchId);
+    const stateLabel = slot.state === "Occupied" ? "已装配" : "空槽";
+    const workbenchInfo = workbench
+      ? `<div class="workbench-instance">
+          <div class="workbench-identity"><span>实例</span><b>${escapeHtml(workbench.id.slice(0, 12))}</b></div>
+          <div class="workbench-stats">
+            <span>Jar ${workbench.jarCount}/${workbench.jarCapacity}</span>
+            <span>液体 ${workbench.storedLiquidCount}/${workbench.liquidCapacity}</span>
+            <span>预留 ${workbench.reservedLiquidCount}</span>
+            <span>队列 ${workbench.queueCount}</span>
+          </div>
+          <div class="workbench-capabilities">主形状：${escapeHtml(workbench.mainShapes.join(" / "))} · 附加：${escapeHtml(workbench.extraShapes.join(" / ") || "无")}</div>
+        </div>`
+      : `<div class="workbench-empty">
+          <span>该功法槽当前为空。空槽不参与技能订单路线。</span>
+          ${detached.length ? '<small>在角色内功界面装配已学功法</small>' : '<small>尚无可装配的已学功法</small>'}
+        </div>`;
+    return `<article class="workbench-slot">
+      <div class="workbench-slot-heading"><b>${slot.id === "main" ? "主功法槽" : "次级功法槽"}</b><span class="${workbench ? "occupied" : "empty"}">${workbench ? "已装配" : "空槽"}</span></div>
+      <div class="workbench-generation">装配代次 ${slot.generation}</div>
+      ${workbenchInfo}
+      <button class="workbench-action" data-open-workbench="${slot.id}">管理功法</button>
+    </article>`;
+  }).join("");
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 }
@@ -414,9 +691,15 @@ function showToast(message) {
 async function hostTick() {
   if (apiBusy) return;
   apiBusy = true;
+  const reportedKills = game.pendingKills;
   try {
-    const response = await fetch("/api/tick", { method: "POST" });
+    const response = await fetch("/api/tick", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ combatKills: reportedKills })
+    });
     if (!response.ok) throw new Error("世界时钟连接失败");
+    game.pendingKills = Math.max(0, game.pendingKills - reportedKills);
     renderState(await response.json());
   } catch (error) {
     showToast(error.message);
@@ -432,7 +715,7 @@ async function startSkill(id) {
     const response = await fetch("/api/skills/" + id + "/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ x: target.x, y: target.y })
+      body: JSON.stringify({ x: target.x, y: target.y, originX: game.player.x, originY: game.player.y })
     });
     const payload = await response.json();
     if (payload.state) renderState(payload.state);
@@ -443,6 +726,61 @@ async function startSkill(id) {
   }
 }
 
+async function performWorkbenchAction(button) {
+  const action = button.dataset.workbenchAction, slotId = button.dataset.slotId;
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/workbenches/" + slotId + "/" + action, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: action === "attach" ? JSON.stringify({ workbenchId: button.dataset.workbenchId }) : undefined
+    });
+    const payload = await response.json();
+    if (payload.state) renderState(payload.state); else renderState(payload);
+    if (!response.ok) showToast(payload.error || "工作台操作被 V3 拒绝");
+    else showToast(action === "attach" ? "工作台已装配" : "工作台已卸载；实例资源保留");
+  } catch (error) { showToast(error.message); }
+  finally { button.disabled = false; }
+}
+$("#workbench-interaction").addEventListener("click", async event => {
+  if (event.target.id === "close-workbench-interaction") { closeWorkbenchInteraction(); return; }
+  const transfer = event.target.closest("[data-resource-transfer]");
+  if (transfer && !transfer.disabled) { await performResourceTransfer(transfer); return; }
+  const button = event.target.closest("[data-workbench-action]");
+  if (button && !button.disabled) await performWorkbenchAction(button);
+});
+async function performResourceTransfer(button) {
+  button.disabled = true;
+  const kind = button.dataset.resourceTransfer, slotId = button.dataset.slot;
+  const payload = kind === "jar"
+    ? { resourceIndex: Number(button.dataset.index), expectedType: button.dataset.type, slotId }
+    : { liquidType: button.dataset.type, slotId };
+  try {
+    const response = await fetch(kind === "jar" ? "/api/resources/jars/transfer" : "/api/resources/liquid/transfer", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (data.state) renderState(data.state);
+    if (!response.ok) showToast(data.error || "V3 拒绝资源转移");
+    else showToast("资源已由 V3 转入" + (slotId === "main" ? "主" : "从") + "工作台");
+  } catch (error) { showToast(error.message); }
+  finally { button.disabled = false; }
+}
+$("#close-workbench-interaction").addEventListener("click", closeWorkbenchInteraction);
+$("#open-inner-world").addEventListener("click", openInnerWorldInteraction);
+$("#workbench-list").addEventListener("click", event => {
+  const button = event.target.closest("[data-open-workbench]");
+  if (button) openWorkbenchInteraction(button.dataset.openWorkbench);
+});
+$("#flow-panel").addEventListener("click", event => {
+  const row = event.target.closest("[data-flow-id]");
+  if (row) { stopFlowPlayback(); $("#flow-play").textContent = "自动播放"; selectedFlowFrameId = Number(row.dataset.flowId); renderFlowTimeline(); return; }
+  const action = event.target.closest("[data-flow-action]")?.dataset.flowAction;
+  if (action === "prev") { stopFlowPlayback(); $("#flow-play").textContent = "自动播放"; moveFlowPlayback(-1); }
+  if (action === "next") { stopFlowPlayback(); $("#flow-play").textContent = "自动播放"; moveFlowPlayback(1); }
+  if (action === "live") { stopFlowPlayback(); $("#flow-play").textContent = "自动播放"; selectedFlowFrameId = state?.flowFrames?.at(-1)?.id ?? null; renderFlowTimeline(); }
+  if (action === "play") toggleFlowPlayback();
+});
+
 document.querySelectorAll(".skill-card").forEach(card => {
   card.addEventListener("mouseenter", () => { game.selectedSkill = card.dataset.skill; });
   card.addEventListener("focus", () => { game.selectedSkill = card.dataset.skill; });
@@ -452,7 +790,7 @@ $("#reset-world").addEventListener("click", async () => {
   try {
     const response = await fetch("/api/reset", { method: "POST" });
     renderState(await response.json());
-    game.enemies = []; game.bullets = []; game.effects = []; game.particles = [];
+    game.enemies = []; game.bullets = []; game.effects = []; game.particles = []; game.pendingKills = 0;
     game.elapsed = 0; game.player.hp = 100;
     showToast("战斗世界已重置");
   } catch (error) { showToast(error.message); }

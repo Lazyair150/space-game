@@ -6,25 +6,62 @@ internal static class SmokeTest
     {
         var session = new GameSession();
         var initial = session.State();
+        if (ElementJarMapping.ShapeFor(ElementKind.Fire) != new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Circle) ||
+            ElementJarMapping.ShapeFor(ElementKind.Lightning) != new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Square) ||
+            ElementJarMapping.ShapeFor(ElementKind.Ice) != new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Long) ||
+            ElementJarMapping.DisplayNameFor(new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Square)) != "电")
+            throw new InvalidOperationException("火/电/冰必须通过 V3 ShapeId 映射，不能依赖 Jar 的固定 InnateElement 标签。");
+
+        if (initial.ActiveEffects.Count != 0)
+            throw new InvalidOperationException("初始角色内功世界不应存在已释放的持续效果。");
+        if (!initial.InnateAttributes.SequenceEqual(new[] { "Yin", "Yang", "火" }))
+            throw new InvalidOperationException("角色先天阴阳属性必须作为角色状态明确投影。");
         if (initial.Skills.Any(skill => skill.Feasible))
         {
             throw new InvalidOperationException("初始空世界不应把技能订单标记为可运行。");
         }
 
-        for (var i = 0; i < 25 && !session.State().Skills.Any(skill => skill.Id == "pulse" && skill.Feasible); i++)
+        for (var i = 0; i < 30; i++) session.Tick();
+        if (session.State().ActiveEffects.Any(effect => effect.SkillId == "pulse"))
+            throw new InvalidOperationException("持续效果必须在 30 个角色 World Tick 后自然结束。");
+
+        for (var i = 0; i < 25 && session.State().ResourceJars.Count == 0; i++)
         {
             session.Tick();
         }
+        for (var i = 0; i < 10; i++) session.Tick();
+
+        var pulseResources = session.State();
+        if (pulseResources.ResourceLiquids is null ||
+            !pulseResources.ResourceLiquids.Any(item => item.Type == "Yin" && item.Count > 0) ||
+            !pulseResources.ResourceLiquids.Any(item => item.Type == "Yang" && item.Count > 0))
+            throw new InvalidOperationException("角色阴阳两条生产通道应能在同一 V3 Resource 区并存。");
+        if (pulseResources.ResourceJars.Count == 0 || pulseResources.ResourceLiquidCount == 0)
+            throw new InvalidOperationException("资源区没有同时生成元素 Jar 与阴液/阳液资源。");
+        if (pulseResources.ResourceJars.Any(jar => jar.Element != "火"))
+            throw new InvalidOperationException("火属性角色生产的圆形 V3 Jar 必须投影为火元素。");
+
+        var jarTransfer = session.TransferJarToWorkbench(
+            pulseResources.ResourceJars[0].Index, "main", pulseResources.ResourceJars[0].Type);
+        var liquidTransfer = session.TransferLiquidToWorkbench("main", "Yang");
+        if (!jarTransfer.Accepted || !liquidTransfer.Accepted)
+            throw new InvalidOperationException("资源区向主工作台的真实转移失败。");
 
         if (!session.State().Skills.Single(skill => skill.Id == "pulse").Feasible)
-        {
-            throw new InvalidOperationException("外部时钟生成 Jar 与阳液后，脉冲订单仍不可行。");
-        }
+            throw new InvalidOperationException("资源转移到主工作台后，脉冲订单仍不可行。");
 
-        var start = session.StartSkill("pulse", 1200, 900);
+        var start = session.StartSkill("pulse", 1200, 900, 1400, 950);
         if (!start.Started)
         {
             throw new InvalidOperationException($"可行订单启动失败：{start.Message}");
+        }
+
+        var mainWorkbenchId = initial.Workbenches.Single(item => item.SlotId == "main").Id;
+        var secondaryWorkbenchId = initial.Workbenches.Single(item => item.SlotId == "secondary").Id;
+        var activeDetach = session.DetachWorkbench("main");
+        if (activeDetach.Accepted || activeDetach.State.WorkbenchSlots.Single(slot => slot.Id == "main").State != "Occupied")
+        {
+            throw new InvalidOperationException("活动执行依赖主工作台时，卸载必须被 V3 拒绝。");
         }
 
         for (var i = 0; i < 20 && !session.State().Events.Any(item =>
@@ -41,17 +78,84 @@ internal static class SmokeTest
         }
 
         var afterPulse = session.State();
+        var pulseEffect = afterPulse.ActiveEffects.SingleOrDefault(effect => effect.SkillId == "pulse");
+        if (pulseEffect is null || pulseEffect.DurationTicks != 30 || pulseEffect.RemainingTicks != 30 || pulseEffect.Element != "电")
+            throw new InvalidOperationException("Delivered 后应创建由角色 World Tick 驱动的持续脉冲效果实例。");
         if (afterPulse.FreeJars != 0 || afterPulse.StoredLiquid != 0)
         {
-            throw new InvalidOperationException("脉冲技能交付后，Jar 与阳液资源应已被 V3 消耗。");
+            throw new InvalidOperationException("脉冲技能交付后，Jar 与对应阳液资源应已被 V3 消耗。");
         }
 
-        for (var i = 0; i < 25 && !session.State().Skills.Single(skill => skill.Id == "beam").Feasible; i++)
+        var pulseFlowKinds = afterPulse.FlowFrames.Select(frame => frame.Kind).ToHashSet(StringComparer.Ordinal);
+        foreach (var expected in new[]
+        {
+            "ResourceGenerated", "ResourceTransferred", "OrderBecameFeasible", "OrderStarted",
+            "V3:Locked", "V3:GateOpened", "V3:OperationApplied", "V3:Delivered", "SkillReleased"
+        })
+        {
+            if (!pulseFlowKinds.Contains(expected))
+                throw new InvalidOperationException($"资源流动回放缺少关键阶段：{expected}。");
+        }
+
+        var lockedFrame = afterPulse.FlowFrames.Last(frame => frame.Kind == "V3:Locked");
+        if (lockedFrame.MainOccupiedJarCount == 0 || lockedFrame.MainReservedLiquid == 0)
+            throw new InvalidOperationException("锁定事件快照没有显示 Jar 占用和液体预留。");
+
+        var deliveredFrame = afterPulse.FlowFrames.Last(frame => frame.Kind == "V3:Delivered");
+        if (deliveredFrame.MainStoredLiquid != 0 || deliveredFrame.MainQueueCount != 0)
+            throw new InvalidOperationException("交付事件快照没有反映工作台液体消耗和队列完成。");
+        if (lockedFrame.CommitId is null || lockedFrame.Zones is null ||
+            lockedFrame.Zones.Single(zone => zone.Id == "main").Jars.All(jar => jar.ExecutionId is null) ||
+            lockedFrame.Zones.Single(zone => zone.Id == "main").ReservedLiquidCount == 0)
+            throw new InvalidOperationException("锁定帧没有保留 V3 提交身份、Jar 占用和液体预留的真实快照。");
+        if (deliveredFrame.CommitId is null || deliveredFrame.Zones is null)
+            throw new InvalidOperationException("Delivered 提交快照缺少提交身份或区域快照。");
+        var deliveredJars = deliveredFrame.DeliveredJars ?? Array.Empty<FlowJarSnapshotDto>();
+        Console.WriteLine($"V3 Delivered 交付产物：{string.Join("、", deliveredJars.Select(jar => jar.Shape + (jar.Liquid == "空" ? "" : "·" + jar.Liquid)))}");
+        if (!deliveredJars.Any(jar => jar.Shape == "方" && jar.Element == "电"))
+            throw new InvalidOperationException("Delivered 事件必须把方形 V3 Jar 投影为电元素。");
+
+        for (var i = 0; i < 60 && session.State().ResourceJars.Count == 0; i++)
         {
             session.Tick();
         }
 
-        var beamStart = session.StartSkill("beam", 1500, 900);
+        var beforeMissionReward = session.State();
+        if (beforeMissionReward.Mission.Completed ||
+            beforeMissionReward.Skills.Single(skill => skill.Id == "beam").Unlocked)
+            throw new InvalidOperationException("未完成任务前不应解锁光束技能石。");
+        var lockedBeam = session.StartSkill("beam", 1500, 950, 1400, 950);
+        if (lockedBeam.Started || !lockedBeam.Message.Contains("技能石", StringComparison.Ordinal))
+            throw new InvalidOperationException("未解锁的 beam 技能不能启动 V3 Execution。");
+        if (session.State().ActiveEffects.Any(effect => effect.SkillId == "beam"))
+            throw new InvalidOperationException("未解锁或未 Delivered 的技能不能创建持续效果。");
+        var missionState = session.Tick(combatKills: 5).Mission;
+        var afterMissionReward = session.State();
+        if (!missionState.Completed || missionState.Kills != 5 || missionState.PulseDeliveries != 1 ||
+            missionState.UnlockedSkillSlots != 2 ||
+            !afterMissionReward.Skills.Single(skill => skill.Id == "beam").Unlocked ||
+            !afterMissionReward.Events.Any(item => item.Kind == "MissionCompleted") ||
+            !afterMissionReward.Events.Any(item => item.Kind == "SkillStoneUnlocked"))
+            throw new InvalidOperationException("击杀目标与脉冲交付完成后，任务奖励没有解锁光束技能石和第二技能槽。");
+
+        var beamResources = session.State();
+        if (beamResources.ResourceJars.Count == 0 || beamResources.ResourceLiquidCount == 0)
+            throw new InvalidOperationException("第二轮技能所需资源没有进入资源区。");
+        var beamJarTransfer = session.TransferJarToWorkbench(
+            beamResources.ResourceJars[0].Index, "main", beamResources.ResourceJars[0].Type);
+        var beamLiquidTransfer = session.TransferLiquidToWorkbench("main", "Yang");
+        if (!beamJarTransfer.Accepted || !beamLiquidTransfer.Accepted ||
+            !session.State().Skills.Single(skill => skill.Id == "beam").Feasible)
+            throw new InvalidOperationException("资源转入 Secondary 后，光束订单应变为可行。");
+
+        if (!session.DetachWorkbench("secondary").Accepted ||
+            session.State().Skills.Single(skill => skill.Id == "beam").Feasible)
+            throw new InvalidOperationException("卸载 Secondary 后，依赖它的光束订单必须变为不可行。");
+        if (!session.AttachWorkbench("secondary", secondaryWorkbenchId).Accepted ||
+            !session.State().Skills.Single(skill => skill.Id == "beam").Feasible)
+            throw new InvalidOperationException("重新装配同一 Secondary 实例后，光束订单应恢复可行。");
+
+        var beamStart = session.StartSkill("beam", 1500, 900, 1400, 950);
         if (!beamStart.Started)
         {
             throw new InvalidOperationException($"光束订单启动失败：{beamStart.Message}");
@@ -63,13 +167,65 @@ internal static class SmokeTest
             session.Tick();
         }
 
-        if (!session.State().Events.Any(item =>
-                item.Kind == "SkillReleased" && item.SkillId == "beam"))
+        var beamEvent = session.State().Events.SingleOrDefault(item =>
+            item.Kind == "SkillReleased" && item.SkillId == "beam");
+        if (beamEvent is null)
         {
             throw new InvalidOperationException("光束订单没有完成交付。");
         }
 
+        if (beamEvent.OriginX != 1400 || beamEvent.OriginY != 950 ||
+            beamEvent.X != 1500 || beamEvent.Y != 900)
+        {
+            throw new InvalidOperationException("光束交付事件没有保留启动时冻结的起点和目标点。");
+        }
+        var beamDeliveredFrame = session.State().FlowFrames.Last(frame =>
+            frame.Kind == "V3:Delivered" && frame.SkillId == "beam");
+        if (beamDeliveredFrame.DeliveredJars is null ||
+            !beamDeliveredFrame.DeliveredJars.Any(jar => jar.Shape == "长" && jar.Element == "冰"))
+            throw new InvalidOperationException("Secondary 工作台交付的长形 V3 Jar 必须投影为冰元素。");
+        var beamEffect = session.State().ActiveEffects.SingleOrDefault(effect => effect.SkillId == "beam");
+        if (beamEffect is null || beamEffect.DurationTicks != 20 || beamEffect.RemainingTicks != 20 || beamEffect.Element != "冰")
+            throw new InvalidOperationException("Beam Delivered 后应创建 20 Tick 的持续光束效果。");
+        for (var i = 0; i < 20; i++) session.Tick();
+        if (session.State().ActiveEffects.Any(effect => effect.SkillId == "beam"))
+            throw new InvalidOperationException("光束持续效果必须在 20 个角色 World Tick 后自然结束。");
+
+        var mainBeforeMove = session.State().Workbenches.Single(item => item.Id == mainWorkbenchId);
+        var occupiedAttach = session.AttachWorkbench("secondary", mainWorkbenchId);
+        if (occupiedAttach.Accepted)
+        {
+            throw new InvalidOperationException("不能把工作台装配到已占用的槽位。");
+        }
+
+        if (!session.DetachWorkbench("main").Accepted ||
+            !session.DetachWorkbench("secondary").Accepted)
+        {
+            throw new InvalidOperationException("空闲工作台应允许卸载。");
+        }
+
+        var move = session.AttachWorkbench("secondary", mainWorkbenchId);
+        if (!move.Accepted)
+        {
+            throw new InvalidOperationException($"卸载后的工作台无法装配到另一个槽位：{move.Message}");
+        }
+
+        var movedWorkbench = move.State.Workbenches.Single(item => item.Id == mainWorkbenchId);
+        if (movedWorkbench.SlotId != "secondary" ||
+            movedWorkbench.StoredLiquidCount != mainBeforeMove.StoredLiquidCount ||
+            movedWorkbench.JarCount != mainBeforeMove.JarCount)
+        {
+            throw new InvalidOperationException("工作台换位后，身份或实例资源没有保留。");
+        }
+
+        if (!session.DetachWorkbench("secondary").Accepted ||
+            !session.AttachWorkbench("main", mainWorkbenchId).Accepted ||
+            !session.AttachWorkbench("secondary", secondaryWorkbenchId).Accepted)
+        {
+            throw new InvalidOperationException("工作台应能重新装回原槽位。");
+        }
+
         Console.WriteLine("FPS World V3 integration smoke test: PASS");
-        Console.WriteLine("Verified: feasibility -> TryStart -> scheduler progression -> resource consumption -> skill release.");
+        Console.WriteLine("Verified: feasibility -> TryStart -> scheduler progression -> resource consumption -> skill release.\nVerified: active-execution detach rejection -> empty slots -> WorkbenchId move -> resource retention -> reattach.");
     }
 }

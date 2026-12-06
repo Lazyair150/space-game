@@ -111,6 +111,17 @@ public sealed class World
             ? "Main"
             : queue == Secondary.Workbench?.OperationQueue ? "Secondary" : "Unknown";
 
+    private WorkbenchId? QueueWorkbenchId(WorkbenchOperationQueue queue)
+    {
+        foreach (var workbench in _knownWorkbenches.Values)
+        {
+            if (ReferenceEquals(workbench.OperationQueue, queue))
+                return workbench.Id;
+        }
+
+        return null;
+    }
+
     public Zone Resource { get; }
 
     public Zone Main { get; }
@@ -213,35 +224,36 @@ public sealed class World
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() => AddJar(zone, jar, bootstrap: true));
+        return RunTransition(TransitionKind.BootstrapJarAdd, null, scope => AddJar(zone, jar, bootstrap: true, scope: scope));
     }
 
     /// <summary>只有装配阶段可以使用的添加液体入口；封存后明确拒绝。</summary>
     public WorldCommandResult BootstrapAddLiquid(Zone zone, LiquidMark type, int count)
     {
         ArgumentNullException.ThrowIfNull(zone);
-        return Execute(() => AddLiquid(zone, type, count, bootstrap: true));
+        return RunTransition(TransitionKind.BootstrapLiquidAdd, null, scope => AddLiquid(zone, type, count, bootstrap: true, scope: scope));
     }
 
     /// <summary>
     /// 运行时状态命令入口。外部调用方不得直接修改 Zone/Workbench 的内部集合。
+    /// 每条成功资源命令都是独立 World Commit，并在提交后向观察者发布资源快照。
     /// 初始化场景与运行时操作共用此边界，以确保初始状态同样满足世界不变量。
     /// </summary>
     public WorldCommandResult TryAddJar(Zone zone, Jar jar)
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() => AddJar(zone, jar, bootstrap: false));
+        return RunTransition(TransitionKind.JarAdd, null, scope => AddJar(zone, jar, bootstrap: false, scope: scope));
     }
 
     public WorldCommandResult TryRemoveJar(Zone zone, Jar jar)
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() => RemoveJar(zone, jar));
+        return RunTransition(TransitionKind.JarRemove, null, scope => RemoveJar(zone, jar, scope));
     }
 
-    private WorldCommandResult RemoveJar(Zone zone, Jar jar)
+    private WorldCommandResult RemoveJar(Zone zone, Jar jar, WorldTransitionScope? scope = null)
     {
         if (!Owns(zone))
         {
@@ -258,7 +270,7 @@ public sealed class World
             return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "运行中的 jar 不能直接移除。");
         }
 
-        return zone.RemoveJar(jar)
+        return zone.RemoveJar(jar, scope: scope)
             ? WorldCommandResult.Success()
             : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "jar 不在目标区。");
     }
@@ -266,16 +278,22 @@ public sealed class World
     public WorldCommandResult TryAddLiquid(Zone zone, LiquidMark type, int count)
     {
         ArgumentNullException.ThrowIfNull(zone);
-        return Execute(() => AddLiquid(zone, type, count, bootstrap: false));
+        return RunTransition(TransitionKind.LiquidAdd, null, scope => AddLiquid(zone, type, count, bootstrap: false, scope: scope));
     }
 
     public WorldCommandResult TryRemoveLiquid(Zone zone, int count)
     {
         ArgumentNullException.ThrowIfNull(zone);
-        return Execute(() => RemoveLiquid(zone, count));
+        return RunTransition(TransitionKind.LiquidRemove, null, scope => RemoveLiquid(zone, count, scope));
     }
 
-    private WorldCommandResult RemoveLiquid(Zone zone, int count)
+    public WorldCommandResult TryRemoveLiquid(Zone zone, LiquidMark type, int count)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        return RunTransition(TransitionKind.LiquidRemove, null, scope => RemoveLiquid(zone, type, count, scope));
+    }
+
+    private WorldCommandResult RemoveLiquid(Zone zone, int count, WorldTransitionScope? scope = null)
     {
         if (!Owns(zone))
         {
@@ -292,14 +310,27 @@ public sealed class World
             return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "移除数量必须为正。");
         }
 
+        if (zone.StoredLiquidType == LiquidMark.Empty && count > 0)
+            return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "库存含多种液体时必须指定 LiquidMark 移除。");
         if (count > zone.AvailableLiquidCount)
         {
             return WorldCommandResult.Reject(WorldCommandRejection.Capacity, "只能移除未被预留的液体。");
         }
 
-        return zone.RemoveLiquid(count) == count
+        return zone.RemoveLiquid(count, scope) == count
             ? WorldCommandResult.Success()
             : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体移除失败。");
+    }
+
+    private WorldCommandResult RemoveLiquid(Zone zone, LiquidMark type, int count, WorldTransitionScope? scope = null)
+    {
+        if (!Owns(zone)) return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "目标区不属于该世界。");
+        if (SlotClosed(zone) is { } closed) return closed;
+        if (count <= 0) return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "移除数量必须为正。");
+        if (type == LiquidMark.Empty) return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "移除液种不能为空。");
+        return zone.RemoveLiquidOfType(type, count, scope) == count
+            ? WorldCommandResult.Success()
+            : WorldCommandResult.Reject(WorldCommandRejection.Capacity, "指定液种不足或已被预留。");
     }
 
     public WorldCommandResult TryTransferJar(Zone source, Zone target, Jar jar)
@@ -307,10 +338,10 @@ public sealed class World
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() => TransferJar(source, target, jar));
+        return RunTransition(TransitionKind.JarTransfer, null, scope => TransferJar(source, target, jar, scope));
     }
 
-    private WorldCommandResult TransferJar(Zone source, Zone target, Jar jar)
+    private WorldCommandResult TransferJar(Zone source, Zone target, Jar jar, WorldTransitionScope? scope = null)
     {
         if (!Owns(source) || !Owns(target))
         {
@@ -332,19 +363,24 @@ public sealed class World
             return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "运行中的 jar 不能通过外部命令转移。");
         }
 
-        return source.TryTransferJarTo(target, jar)
-            ? WorldCommandResult.Success()
-            : WorldCommandResult.Reject(WorldCommandRejection.Capacity, "源区没有该 jar，或目标区容量不足。");
+        var check = source.CheckTransferJarTo(target, jar);
+        if (!check.Accepted)
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.Capacity, check.Reason ?? "Jar 转移条件不满足。");
+        }
+
+        source.ApplyTransferJarTo(target, jar, scope);
+        return WorldCommandResult.Success();
     }
 
     public WorldCommandResult TryTransferLiquid(Zone source, Zone target, LiquidMark type)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        return Execute(() => TransferLiquid(source, target, type));
+        return RunTransition(TransitionKind.LiquidTransfer, null, scope => TransferLiquid(source, target, type, scope));
     }
 
-    private WorldCommandResult TransferLiquid(Zone source, Zone target, LiquidMark type)
+    private WorldCommandResult TransferLiquid(Zone source, Zone target, LiquidMark type, WorldTransitionScope? scope = null)
     {
         if (!Owns(source) || !Owns(target))
         {
@@ -361,16 +397,21 @@ public sealed class World
             return closedLiquidTarget;
         }
 
-        return source.TryTransferLiquidTo(target, type)
-            ? WorldCommandResult.Success()
-            : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体转移失败。");
+        var check = source.CheckTransferLiquidTo(target, type);
+        if (!check.Accepted)
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, check.Reason ?? "液体转移条件不满足。");
+        }
+
+        source.ApplyTransferLiquidTo(target, type, scope);
+        return WorldCommandResult.Success();
     }
 
     /// <summary>按身份在区域与 Workbench、两个 Workbench 之间转移 jar。</summary>
     public WorldCommandResult TryTransferJar(ResourceRef source, ResourceRef target, Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() =>
+        return RunTransition(TransitionKind.JarTransfer, null, scope =>
         {
             if (!TryResolveResourceRef(source, out var sourceZone, out var sourceError))
             {
@@ -382,13 +423,13 @@ public sealed class World
                 return targetError;
             }
 
-            return TransferJar(sourceZone, targetZone, jar);
+            return TransferJar(sourceZone, targetZone, jar, scope);
         });
     }
 
     /// <summary>按身份在区域与 Workbench、两个 Workbench 之间转移散装液。</summary>
     public WorldCommandResult TryTransferLiquid(ResourceRef source, ResourceRef target, LiquidMark type) =>
-        Execute(() =>
+        RunTransition(TransitionKind.LiquidTransfer, null, scope =>
         {
             if (!TryResolveResourceRef(source, out var sourceZone, out var sourceError))
             {
@@ -400,15 +441,15 @@ public sealed class World
                 return targetError;
             }
 
-            return TransferLiquid(sourceZone, targetZone, type);
+            return TransferLiquid(sourceZone, targetZone, type, scope);
         });
 
     /// <summary>按 Workbench 身份加入 jar。</summary>
     public WorldCommandResult TryAddJarToWorkbench(WorkbenchId id, Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
-            ? AddJar(zone, jar, bootstrap: false)
+        return RunTransition(TransitionKind.JarAdd, null, scope => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
+            ? AddJar(zone, jar, bootstrap: false, scope: scope)
             : error);
     }
 
@@ -416,21 +457,21 @@ public sealed class World
     public WorldCommandResult TryRemoveJarFromWorkbench(WorkbenchId id, Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
-            ? RemoveJar(zone, jar)
+        return RunTransition(TransitionKind.JarRemove, null, scope => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
+            ? RemoveJar(zone, jar, scope)
             : error);
     }
 
     /// <summary>按 Workbench 身份加入散装液。</summary>
     public WorldCommandResult TryAddLiquidToWorkbench(WorkbenchId id, LiquidMark type, int count) =>
-        Execute(() => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
-            ? AddLiquid(zone, type, count, bootstrap: false)
+        RunTransition(TransitionKind.LiquidAdd, null, scope => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
+            ? AddLiquid(zone, type, count, bootstrap: false, scope: scope)
             : error);
 
     /// <summary>按 Workbench 身份移除散装液。</summary>
     public WorldCommandResult TryRemoveLiquidFromWorkbench(WorkbenchId id, int count) =>
-        Execute(() => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
-            ? RemoveLiquid(zone, count)
+        RunTransition(TransitionKind.LiquidRemove, null, scope => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
+            ? RemoveLiquid(zone, count, scope)
             : error);
 
     private bool TryResolveResourceRef(ResourceRef reference, out Zone zone, out WorldCommandResult error)
@@ -509,6 +550,18 @@ public sealed class World
         {
             _observerDepth--;
         }
+    }
+
+    /// <summary>
+    /// 订阅成功提交后的只读观察。回调在提交发布后同步执行，收到的是该次提交之后的资源快照；
+    /// 回调期间禁止向此 World 发起写命令。订阅者异常不会改变已经提交的结果。
+    /// </summary>
+    public IDisposable ObserveCommits(Action<WorldCommitRecord> observer)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        var adapter = new PublicCommitObserver(observer);
+        RegisterCommitObserver(adapter);
+        return new PublicCommitSubscription(this, adapter);
     }
 
     /// <summary>
@@ -627,6 +680,15 @@ public sealed class World
                 .OrderBy(pair => pair.Key)
                 .Select(pair => new LiquidReservationSnapshot(pair.Key, pair.Value))
                 .ToArray();
+            var liquidStocks = zone.LiquidStocks
+                .OrderBy(pair => pair.Key)
+                .Select(pair => new LiquidStockSnapshot(
+                    pair.Key, pair.Value, zone.ReservedLiquidCountForType(pair.Key), zone.AvailableLiquidCountFor(pair.Key)))
+                .ToArray();
+            var reservationDetails = zone.LiquidReservationDetailsSnapshot()
+                .OrderBy(pair => pair.Key.ExecutionId).ThenBy(pair => pair.Key.Type)
+                .Select(pair => new LiquidReservationDetailSnapshot(pair.Key.ExecutionId, pair.Key.Type, pair.Value))
+                .ToArray();
 
             WorkbenchResourceSnapshot? workbench = null;
             if (zone.Workbench is { } source)
@@ -641,6 +703,7 @@ public sealed class World
                     .ToArray();
 
                 workbench = new WorkbenchResourceSnapshot(
+                    source.Id,
                     source.JarCapacity,
                     source.LiquidCapacity,
                     Array.AsReadOnly(source.MainShapes.ToArray()),
@@ -666,7 +729,9 @@ public sealed class World
                 Array.AsReadOnly(reservations),
                 Array.AsReadOnly(jars.ToArray()),
                 workbench,
-                ZoneVersion(zone));
+                ZoneVersion(zone),
+                Array.AsReadOnly(liquidStocks),
+                Array.AsReadOnly(reservationDetails));
         }
 
         return new WorldResourceSnapshot(Version, Array.AsReadOnly(snapshots));
@@ -691,7 +756,7 @@ public sealed class World
         {
             if (scope.ChangedZones.Contains(zone))
             {
-                changed.Add(new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone)));
+                changed.Add(new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation));
             }
         }
 
@@ -779,6 +844,46 @@ public sealed class World
         }
     }
 
+    private sealed class PublicCommitObserver(Action<WorldCommitRecord> callback) : IWorldCommitObserver
+    {
+        public bool WantsSnapshot => true;
+
+        public void OnCommitted(CommitInfo commit, WorldResourceSnapshot? snapshot)
+        {
+            var identity = commit.Identity
+                ?? throw new InvalidOperationException("已提交的观察记录缺少提交身份。");
+            var changedZones = Array.AsReadOnly(commit.ChangedZones
+                .Select(zone => new WorldChangedZone(zone.ZoneIndex, zone.ZoneName, zone.ZoneVersion))
+                .ToArray());
+            var facts = Array.AsReadOnly((commit.Facts ?? Array.Empty<ICommitFact>())
+                .Select(fact => fact.Kind)
+                .ToArray());
+
+            callback(new WorldCommitRecord(
+                identity.IncarnationId.ToString(),
+                identity.CommitId.Value,
+                identity.LogicalActionId,
+                commit.Kind.ToString(),
+                commit.ExecutionId,
+                commit.WorldVersion,
+                changedZones,
+                facts,
+                commit.SnapshotCaptureFailed,
+                snapshot));
+        }
+    }
+
+    private sealed class PublicCommitSubscription(World world, IWorldCommitObserver observer) : IDisposable
+    {
+        private World? _world = world;
+
+        public void Dispose()
+        {
+            var current = Interlocked.Exchange(ref _world, null);
+            current?.UnregisterCommitObserver(observer);
+        }
+    }
+
     private void GuardNotObserving(string operation)
     {
         if (_observerDepth > 0)
@@ -800,7 +905,7 @@ public sealed class World
                 SlotRejectionCode.SlotEmpty)
             : null;
 
-    private WorldCommandResult AddJar(Zone zone, Jar jar, bool bootstrap)
+    private WorldCommandResult AddJar(Zone zone, Jar jar, bool bootstrap, WorldTransitionScope? scope = null)
     {
         if (bootstrap && _sealed)
         {
@@ -832,11 +937,11 @@ public sealed class World
             return WorldCommandResult.Reject(WorldCommandRejection.Capacity, "目标区不接受该 jar（容量或形状约束）。");
         }
 
-        zone.AddJar(jar);
+        zone.AddJar(jar, scope);
         return WorldCommandResult.Success();
     }
 
-    private WorldCommandResult AddLiquid(Zone zone, LiquidMark type, int count, bool bootstrap)
+    private WorldCommandResult AddLiquid(Zone zone, LiquidMark type, int count, bool bootstrap, WorldTransitionScope? scope = null)
     {
         if (bootstrap && _sealed)
         {
@@ -873,7 +978,7 @@ public sealed class World
             return WorldCommandResult.Reject(WorldCommandRejection.Capacity, "目标区液体容量不足。");
         }
 
-        return zone.TryAddLiquid(type, count)
+        return zone.TryAddLiquid(type, count, scope)
             ? WorldCommandResult.Success()
             : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体添加失败。");
     }
@@ -1020,40 +1125,6 @@ public sealed class World
     private bool HasActiveExecutionDependingOn(Zone slot) =>
         _executionDependencies.Values.Any(zones => zones.Contains(slot));
 
-    private WorldCommandResult Execute(Func<WorldCommandResult> command)
-    {
-        if (_observerDepth > 0)
-        {
-            return Record(WorldCommandResult.Reject(
-                WorldCommandRejection.ReentrantMutation,
-                "观察回调中不能重入世界写命令。"));
-        }
-
-        if (_commandDepth > 0)
-        {
-            return Record(WorldCommandResult.Reject(
-                WorldCommandRejection.ReentrantMutation,
-                "世界写命令不能重入。"));
-        }
-
-        if (_commitFaulted)
-        {
-            return Record(WorldCommandResult.Reject(
-                WorldCommandRejection.InvalidState,
-                "世界已进入提交故障状态，拒绝新的普通写命令。"));
-        }
-
-        _commandDepth++;
-        try
-        {
-            return Record(command());
-        }
-        finally
-        {
-            _commandDepth--;
-        }
-    }
-
     /// <summary>
     /// 执行一次世界级基本转移：先验证，再修改，最后按固定区序统一发布。
     /// 拒绝的转移不得留下任何已登记变更；调用方应把可失败条件放在修改之前。
@@ -1119,9 +1190,11 @@ public sealed class World
                 return Record(result);
             }
 
+            // 先提供候选身份供只读 Validate 使用；普通拒绝不消耗正式 CommitId。
+            // Validate 若抛异常，或在已修改状态后拒绝，则形成故障提交并消耗该编号。
             var identity = new CommitIdentity(
                 IncarnationId,
-                new CommitId(++_commitCounter),
+                new CommitId(_commitCounter + 1),
                 logicalActionId ?? DefaultLogicalActionId(kind));
 
             var participants = _commitParticipants
@@ -1129,11 +1202,11 @@ public sealed class World
                 .ToList();
             // 参与者上下文携带预发布区/队列版本：CommitInfo 携带发布后版本，两者语义不同。
             var participantChangedZones = scope.ChangedZones
-                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone)))
+                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation))
                 .OrderBy(info => info.ZoneIndex)
                 .ToList();
             var participantChangedQueues = scope.QueueChanges
-                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version))
+                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version, QueueWorkbenchId(queue)))
                 .ToList();
             var participantContext = new CommitContext(
                 identity.IncarnationId,
@@ -1153,6 +1226,7 @@ public sealed class World
                 }
                 catch (Exception exception)
                 {
+                    _commitCounter++;
                     return Record(RecordFault(
                         scope, kind, executionId, identity, exception, CommitPhase.Validate));
                 }
@@ -1165,6 +1239,7 @@ public sealed class World
                 if (scope.ChangedZones.Count > 0 || scope.QueueChanges.Count > 0)
                 {
                     // 参与者只能在尚未产生修改时拒绝；修改之后再拒绝属于契约违反。
+                    _commitCounter++;
                     return Record(RecordFault(
                         scope, kind, executionId, identity,
                         new InvalidOperationException(
@@ -1185,6 +1260,7 @@ public sealed class World
             }
             catch (Exception exception)
             {
+                _commitCounter++;
                 return Record(RecordFault(
                     scope, kind, executionId, identity, exception, CommitPhase.Identity));
             }
@@ -1202,6 +1278,7 @@ public sealed class World
                     }
                     catch (Exception exception)
                     {
+                        _commitCounter++;
                         return Record(RecordFault(
                             scope, kind, executionId, identity, exception, CommitPhase.Apply,
                             appliedParticipants));
@@ -1209,11 +1286,13 @@ public sealed class World
                 }
             }
 
+            // Validate 全部通过后才正式消耗提交编号；此前的普通拒绝不推进序列。
+            _commitCounter++;
             scope.Commit();
             Publish(scope);
 
             var changed = scope.ChangedZones
-                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone)))
+                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation))
                 .OrderBy(info => info.ZoneIndex)
                 .ToList();
 
@@ -1221,7 +1300,7 @@ public sealed class World
             // 而不是调用方传入的 null。
             var effectiveExecutionId = scope.HasAssignedExecutionId ? scope.ExecutionId : executionId;
             var changedQueues = scope.QueueChanges
-                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version))
+                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version, QueueWorkbenchId(queue)))
                 .ToList();
             var envelope = CommitEnvelope.Create(
                 identity, kind, effectiveExecutionId, scope.Facts, changed, changedQueues);
@@ -1344,9 +1423,13 @@ public sealed class World
                 problems.Add($"{zone.Name} 仍有 {zone.ReservedLiquidCount} 份液体预留未释放。");
             }
 
-            if (zone.StoredLiquidCount > 0 && !zone.AcceptedLiquids.Contains(zone.StoredLiquidType))
+            foreach (var (type, count) in zone.LiquidStocks)
             {
-                problems.Add($"{zone.Name} 的存量液性不在接受集合内。");
+                if (type == LiquidMark.Empty || count < 0 || (count > 0 && !zone.AcceptedLiquids.Contains(type)))
+                    problems.Add($"{zone.Name} 的存量液性 {type} 不在接受集合内或数量非法。");
+                var reserved = zone.ReservedLiquidCountForType(type);
+                if (reserved < 0 || reserved > count)
+                    problems.Add($"{zone.Name} 的 {type} 预留越界。");
             }
 
             foreach (var jar in zone.Jars)

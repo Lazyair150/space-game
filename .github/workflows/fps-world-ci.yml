@@ -55,3 +55,58 @@ jobs:
           test -s /tmp/fps-world-state.json
           curl --fail --silent http://127.0.0.1:5090/ | grep -q "FRONTIER"
           grep -q '"tick":0' /tmp/fps-world-state.json
+
+          main_id=$(jq -r '.workbenches[] | select(.slotId == "main") | .id' /tmp/fps-world-state.json)
+          secondary_id=$(jq -r '.workbenches[] | select(.slotId == "secondary") | .id' /tmp/fps-world-state.json)
+          test -n "$main_id"
+          test -n "$secondary_id"
+
+          curl --fail --silent -X POST http://127.0.0.1:5090/api/workbenches/main/detach -o /tmp/fps-world-main-detached.json
+          test "$(jq -r '.workbenchSlots[] | select(.id == "main") | .state' /tmp/fps-world-main-detached.json)" = "Empty"
+
+          occupied_status=$(curl --silent --output /tmp/fps-world-occupied.json --write-out '%{http_code}' \
+            -X POST http://127.0.0.1:5090/api/workbenches/secondary/attach \
+            -H "Content-Type: application/json" \
+            -d "{\"workbenchId\":\"$main_id\"}")
+          test "$occupied_status" = "409"
+
+          curl --fail --silent -X POST http://127.0.0.1:5090/api/workbenches/secondary/detach -o /tmp/fps-world-secondary-detached.json
+          curl --fail --silent -X POST http://127.0.0.1:5090/api/workbenches/secondary/attach \
+            -H "Content-Type: application/json" \
+            -d "{\"workbenchId\":\"$main_id\"}" -o /tmp/fps-world-moved.json
+          test "$(jq -r '.workbenchSlots[] | select(.id == "secondary") | .workbenchId' /tmp/fps-world-moved.json)" = "$main_id"
+
+          curl --fail --silent -X POST http://127.0.0.1:5090/api/workbenches/secondary/detach -o /tmp/fps-world-moved-detached.json
+          curl --fail --silent -X POST http://127.0.0.1:5090/api/workbenches/main/attach \
+            -H "Content-Type: application/json" \
+            -d "{\"workbenchId\":\"$main_id\"}" -o /tmp/fps-world-main-restored.json
+          curl --fail --silent -X POST http://127.0.0.1:5090/api/workbenches/secondary/attach \
+            -H "Content-Type: application/json" \
+            -d "{\"workbenchId\":\"$secondary_id\"}" -o /tmp/fps-world-restored.json
+          test "$(jq -r '.workbenchSlots[] | select(.id == "main") | .workbenchId' /tmp/fps-world-restored.json)" = "$main_id"
+          test "$(jq -r '.workbenchSlots[] | select(.id == "secondary") | .workbenchId' /tmp/fps-world-restored.json)" = "$secondary_id"
+
+          for attempt in $(seq 1 60); do
+            curl --fail --silent -X POST http://127.0.0.1:5090/api/tick -o /tmp/fps-world-tick.json
+          done
+          resource_type=$(jq -r '.resourceJars[0].type' /tmp/fps-world-tick.json)
+          test -n "$resource_type"
+          test "$(jq -r '.resourceLiquidType' /tmp/fps-world-tick.json)" = "Mixed"
+          test "$(jq -r '.resourceLiquids[] | select(.type == "Yin") | .count' /tmp/fps-world-tick.json)" = "2"
+          test "$(jq -r '.resourceLiquids[] | select(.type == "Yang") | .count' /tmp/fps-world-tick.json)" = "3"
+
+          curl --fail --silent -X POST http://127.0.0.1:5090/api/resources/jars/transfer \
+            -H "Content-Type: application/json" \
+            -d "{\"resourceIndex\":0,\"expectedType\":\"$resource_type\",\"slotId\":\"main\"}" \
+            -o /tmp/fps-world-jar-transferred.json
+          curl --fail --silent -X POST http://127.0.0.1:5090/api/resources/liquid/transfer \
+            -H "Content-Type: application/json" \
+            -d "{\"liquidType\":\"Yang\",\"slotId\":\"main\"}" \
+            -o /tmp/fps-world-liquid-transferred.json
+          test "$(jq -r '.resourceJars | length' /tmp/fps-world-liquid-transferred.json)" = "0"
+          test "$(jq -r '.resourceLiquidCount' /tmp/fps-world-liquid-transferred.json)" = "4"
+          test "$(jq -r '.resourceLiquids[] | select(.type == "Yin") | .count' /tmp/fps-world-liquid-transferred.json)" = "2"
+          test "$(jq -r '.resourceLiquids[] | select(.type == "Yang") | .count' /tmp/fps-world-liquid-transferred.json)" = "2"
+          test "$(jq -r '.workbenches[] | select(.slotId == "main") | .jarCount' /tmp/fps-world-liquid-transferred.json)" = "1"
+          test "$(jq -r '.workbenches[] | select(.slotId == "main") | .storedLiquidCount' /tmp/fps-world-liquid-transferred.json)" = "1"
+

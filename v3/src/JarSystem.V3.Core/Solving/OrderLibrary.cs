@@ -69,22 +69,27 @@ public sealed record OrderTemplate(
 /// </summary>
 public static class OrderLibrary
 {
-    private static readonly string[] ShapeOrder = ["圆", "方", "长", "三角"];
+    private static readonly JarShapeKind[] ShapeOrder =
+    [
+        JarShapeKind.Circle,
+        JarShapeKind.Square,
+        JarShapeKind.Long,
+        JarShapeKind.Triangle,
+    ];
 
-    private static readonly HashSet<string> AllowedShapes = new(ShapeOrder, StringComparer.Ordinal);
+    private static readonly HashSet<JarShapeKind> AllowedShapes = new(ShapeOrder);
 
     private static readonly IReadOnlyList<OrderTemplate> TemplatePresets = BuildTemplates();
 
     /// <summary>四枚举形状名。返回只读快照，调用方不能影响分类器。</summary>
     public static IReadOnlyList<string> ShapeNames { get; } =
-        Array.AsReadOnly(ShapeOrder.ToArray());
+        Array.AsReadOnly(ShapeOrder.Select(kind => new ShapeId(kind).Value).ToArray());
 
     /// <summary>六张内置示例模板：低/中/高各两张。</summary>
     public static IReadOnlyList<OrderTemplate> Templates => TemplatePresets;
 
     /// <summary>形状是否属于当前约定的四枚举。</summary>
-    public static bool IsKnownShape(ShapeId shape) =>
-        !string.IsNullOrWhiteSpace(shape.Value) && AllowedShapes.Contains(shape.Value);
+    public static bool IsKnownShape(ShapeId shape) => AllowedShapes.Contains(shape.Kind);
 
     /// <summary>总件数 1–3 低级、4–6 中级、7–9 高级；越界抛异常。</summary>
     public static OrderTier TierFor(int total) => total switch
@@ -203,7 +208,7 @@ public static class OrderLibrary
             errors.Add($"声明 polarity={PolarityName(template.Polarity)}，重算为 {PolarityName(profile.Polarity)}。");
         }
 
-        if (!string.Equals(template.Shape.Value, profile.Shape.Value, StringComparison.Ordinal))
+        if (template.Shape != profile.Shape)
         {
             errors.Add($"声明 shape={template.Shape.Value ?? "<空>"}，重算为 {profile.Shape.Value}。");
         }
@@ -335,7 +340,7 @@ public static class OrderLibrary
         return true;
     }
 
-    private static OrderDemandLine Line(string shape, LiquidMark liquid, int count) =>
+    private static OrderDemandLine Line(JarShapeKind shape, LiquidMark liquid, int count) =>
         new(new ShapeId(shape), liquid, count);
 
     private static IReadOnlyList<OrderTemplate> BuildTemplates()
@@ -344,54 +349,54 @@ public static class OrderLibrary
         {
             Create(
                 "L1-01",
-                [Line("圆", LiquidMark.Empty, 1)],
+                [Line(JarShapeKind.Circle, LiquidMark.Empty, 1)],
                 ["最小闭环", "单件", "中性"],
                 "一种类型、一只、空罐的最小闭环。"),
             Create(
                 "L1-02",
                 [
-                    Line("圆", LiquidMark.Empty, 1),
-                    Line("方", LiquidMark.Empty, 1),
-                    Line("方", LiquidMark.Yang, 1),
+                    Line(JarShapeKind.Circle, LiquidMark.Empty, 1),
+                    Line(JarShapeKind.Square, LiquidMark.Empty, 1),
+                    Line(JarShapeKind.Square, LiquidMark.Yang, 1),
                 ],
                 ["两种形状", "充液定形"],
                 "两种形状；空罐与充液罐共存，由充液罐决定主形状。"),
             Create(
                 "M1-01",
                 [
-                    Line("圆", LiquidMark.Empty, 1),
-                    Line("方", LiquidMark.Yin, 2),
-                    Line("长", LiquidMark.Empty, 1),
+                    Line(JarShapeKind.Circle, LiquidMark.Empty, 1),
+                    Line(JarShapeKind.Square, LiquidMark.Yin, 2),
+                    Line(JarShapeKind.Long, LiquidMark.Empty, 1),
                 ],
                 ["三形状", "批量二", "阴性"],
                 "三种形状；批量 2；充液罐在主形。"),
             Create(
                 "M1-02",
                 [
-                    Line("方", LiquidMark.Yang, 2),
-                    Line("圆", LiquidMark.Yang, 1),
-                    Line("长", LiquidMark.Empty, 2),
-                    Line("方", LiquidMark.Empty, 1),
+                    Line(JarShapeKind.Square, LiquidMark.Yang, 2),
+                    Line(JarShapeKind.Circle, LiquidMark.Yang, 1),
+                    Line(JarShapeKind.Long, LiquidMark.Empty, 2),
+                    Line(JarShapeKind.Square, LiquidMark.Empty, 1),
                 ],
                 ["同形异态", "阳性"],
                 "同一形状的阳罐与空罐并存，考验改形与换罐取舍。"),
             Create(
                 "H1-01",
                 [
-                    Line("圆", LiquidMark.Empty, 3),
-                    Line("方", LiquidMark.Empty, 2),
-                    Line("方", LiquidMark.Yang, 2),
-                    Line("圆", LiquidMark.Yang, 1),
+                    Line(JarShapeKind.Circle, LiquidMark.Empty, 3),
+                    Line(JarShapeKind.Square, LiquidMark.Empty, 2),
+                    Line(JarShapeKind.Square, LiquidMark.Yang, 2),
+                    Line(JarShapeKind.Circle, LiquidMark.Yang, 1),
                 ],
                 ["两形异态", "充液为主形", "阳性"],
                 "全量形状数平手，靠充液罐裁决为方形。"),
             Create(
                 "H1-02",
                 [
-                    Line("三角", LiquidMark.Yin, 3),
-                    Line("长", LiquidMark.Yin, 2),
-                    Line("圆", LiquidMark.Empty, 2),
-                    Line("方", LiquidMark.Empty, 2),
+                    Line(JarShapeKind.Triangle, LiquidMark.Yin, 3),
+                    Line(JarShapeKind.Long, LiquidMark.Yin, 2),
+                    Line(JarShapeKind.Circle, LiquidMark.Empty, 2),
+                    Line(JarShapeKind.Square, LiquidMark.Empty, 2),
                 ],
                 ["四形状", "批量三", "阴性"],
                 "三角数量最少但充液最多，主形状由充液罐决定。"),

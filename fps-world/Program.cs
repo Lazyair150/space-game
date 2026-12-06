@@ -15,7 +15,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.MapGet("/api/state", (GameSession session) => session.State());
-app.MapPost("/api/tick", (GameSession session) => session.Tick());
+app.MapPost("/api/tick", (TickRequest? request, GameSession session) => session.Tick(request?.CombatKills ?? 0));
 app.MapPost("/api/reset", (GameSession session) =>
 {
     session.Reset();
@@ -23,10 +23,44 @@ app.MapPost("/api/reset", (GameSession session) =>
 });
 app.MapPost("/api/skills/{id}/start", (string id, SkillTargetDto target, GameSession session) =>
 {
-    var result = session.StartSkill(id, target.X, target.Y);
+    var result = session.StartSkill(id, target.X, target.Y, target.OriginX, target.OriginY);
     return result.Started
+        ? Results.Ok(result.State)
+        : Results.Conflict(new { error = result.Message, state = result.State });
+});
+app.MapPost("/api/workbenches/{slotId}/detach", (string slotId, GameSession session) =>
+{
+    var result = session.DetachWorkbench(slotId);
+    return result.Accepted
+        ? Results.Ok(result.State)
+        : Results.Conflict(new { error = result.Message, state = result.State });
+});
+app.MapPost("/api/workbenches/{slotId}/attach", (string slotId, WorkbenchAttachDto request, GameSession session) =>
+{
+    var result = session.AttachWorkbench(slotId, request.WorkbenchId);
+    return result.Accepted
+        ? Results.Ok(result.State)
+        : Results.Conflict(new { error = result.Message, state = result.State });
+});
+
+app.MapPost("/api/resources/jars/transfer", (ResourceJarTransferDto request, GameSession session) =>
+{
+    var result = session.TransferJarToWorkbench(request.ResourceIndex, request.SlotId, request.ExpectedType);
+    return result.Accepted
+        ? Results.Ok(result.State)
+        : Results.Conflict(new { error = result.Message, state = result.State });
+});
+app.MapPost("/api/resources/liquid/transfer", (ResourceLiquidTransferDto request, GameSession session) =>
+{
+    var result = session.TransferLiquidToWorkbench(request.SlotId, request.LiquidType);
+    return result.Accepted
         ? Results.Ok(result.State)
         : Results.Conflict(new { error = result.Message, state = result.State });
 });
 
 app.Run();
+
+public sealed record TickRequest(int CombatKills = 0);
+public sealed record WorkbenchAttachDto(string WorkbenchId);
+public sealed record ResourceJarTransferDto(int ResourceIndex, string SlotId, string ExpectedType);
+public sealed record ResourceLiquidTransferDto(string SlotId, string LiquidType);

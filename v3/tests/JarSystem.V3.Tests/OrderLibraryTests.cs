@@ -134,11 +134,25 @@ public sealed class OrderLibraryTests
     }
 
     [Fact]
-    public void UnknownShapeIsRejected()
+    public void RuntimeOrderDemandRejectsMixedYinAndYang()
     {
         var error = Assert.Throws<ArgumentException>(() =>
-            OrderLibrary.Classify([Line("六边", LiquidMark.Empty, 1)]));
-        Assert.Contains("不在四枚举内", error.Message);
+            new OrderDemand(
+                OrderType.A,
+                new Dictionary<JarType, int>
+                {
+                    [new JarType(new ShapeId("圆"), LiquidMark.Yang)] = 1,
+                    [new JarType(new ShapeId("方"), LiquidMark.Yin)] = 1,
+                }));
+
+        Assert.Contains("阴阳混装", error.Message);
+    }
+
+    [Fact]
+    public void UnknownShapeNameCannotBecomeAShapeId()
+    {
+        var error = Assert.Throws<ArgumentException>(() => new ShapeId("六边"));
+        Assert.Contains("未知的 Jar 形状名称", error.Message);
     }
 
     [Fact]
@@ -181,7 +195,7 @@ public sealed class OrderLibraryTests
     [Fact]
     public void DeclaredShapeOutsideEnumIsRejected()
     {
-        var template = OrderLibrary.Templates.Single(item => item.Id == "H1-01") with { Shape = new ShapeId("菱形") };
+        var template = OrderLibrary.Templates.Single(item => item.Id == "H1-01") with { Shape = default };
         var errors = OrderLibrary.Validate(template);
         Assert.Contains(errors, error => error.Contains("不在四枚举内"));
     }
@@ -270,12 +284,25 @@ public sealed class OrderLibraryTests
         Assert.Throws<ArgumentOutOfRangeException>(() => OrderLibrary.TierFor(total));
     }
 
+
+    [Fact]
+    public void BuiltInShapeNamesNormalizeToDistinctEnumIdentities()
+    {
+        Assert.Equal(new ShapeId(JarShapeKind.Circle), new ShapeId("圆"));
+        Assert.Equal(new ShapeId(JarShapeKind.Square), new ShapeId("方"));
+        Assert.NotEqual(new ShapeId(JarShapeKind.Circle), new ShapeId(JarShapeKind.Square));
+        Assert.Equal(1, (int)new ShapeId("圆").Kind);
+        Assert.Equal(2, (int)new ShapeId("方").Kind);
+        Assert.Equal(3, (int)new ShapeId("长").Kind);
+        Assert.Equal(4, (int)new ShapeId("三角").Kind);
+    }
+
     [Fact]
     public void ShapeNamesAreTheFourEnumeration()
     {
         Assert.Equal(["圆", "方", "长", "三角"], OrderLibrary.ShapeNames);
         Assert.True(OrderLibrary.IsKnownShape(new ShapeId("方")));
-        Assert.False(OrderLibrary.IsKnownShape(new ShapeId("菱形")));
+        Assert.False(OrderLibrary.IsKnownShape(default));
     }
 
     private static IEnumerable<OrderDemandLine> SinglePass(IEnumerable<OrderDemandLine> lines)

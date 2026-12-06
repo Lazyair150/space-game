@@ -227,3 +227,8 @@ public interface IWorldCommitObserver
 - [22-Primitive Transition 统一契约设计与源码差异审计](../22-Primitive-Transition统一契约设计与源码差异审计.md)
 - [23-Web 语义运行可视化](../23-Web语义运行可视化.md)
 - [Design Note 0001：提交后只读观察](design-note-0001-post-commit-observation.md)
+
+
+## 当前分支实现补充（M23.2，2026-12-06）
+
+本 ADR 最初状态为“提议中，Stage 1 内部原型已实现”。当前 `v3/event-model-contract` 已发布 `World.ObserveCommits(Action<WorldCommitRecord>)` 公开只读观察 API，并由 V3 Web 与 FPS Host 使用。该实现只发布成功提交后的不可变快照，不提供持久化、全局事件存储、重放、恢复或倒带。当前接口与时间语义以 `docs/19`、`docs/23` 为准。

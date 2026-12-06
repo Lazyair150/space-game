@@ -126,3 +126,8 @@ TMPDIR=D:/game/space-game/v3/.tmp-tests \
 # Web 启动（等价 run.bat 的启动段）
 dotnet run --project src/JarSystem.V3.Web/JarSystem.V3.Web.csproj -c Release --no-build
 ```
+
+
+## 当前分支补充说明（2026-12-06）
+
+本报告保留 2026-12-05 的阶段验收结论。此后 `v3/event-model-contract` 增加 M23.2：公开 `World.ObserveCommits`、资源命令提交快照、QueueExecute 的 ExecutionId 关联、Web 逐提交只读观察，以及 FPS 对资源转移/Delivered 产物的展示。当前分支最近一次 Core CI 与 FPS World V3 Integration 均通过。此补充不把只读观察 API解释为持久化日志、Event Sourcing 或世界时间回滚。

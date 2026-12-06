@@ -24,6 +24,8 @@ public sealed class GameSession
     private Dictionary<string, ZoneDto>? _lastZones;
     private SchedulerTickDto? _lastScheduler;
     private IReadOnlyList<FrameDto> _lastFrames = Array.Empty<FrameDto>();
+    private readonly List<WorldCommitRecord> _commitsSinceTick = [];
+    private IDisposable? _commitSubscription;
     private int _sequence;
     private string? _lastOrderSignature;
 
@@ -44,6 +46,7 @@ public sealed class GameSession
             _monitor = new WorldMonitor(_world, _orders);
             _monitor.TickOnce();
             _scheduler = new WorldScheduler(_world);
+            AttachCommitObserver();
             _executions.Clear();
             _startedAt.Clear();
             _history.Clear();
@@ -82,6 +85,7 @@ public sealed class GameSession
             _baselineConfig = baseline;
             _world = world;
             _orders = orders;
+            AttachCommitObserver();
             _monitor = new WorldMonitor(_world, _orders);
             _monitor.TickOnce();
             _scheduler = new WorldScheduler(_world);
@@ -115,6 +119,7 @@ public sealed class GameSession
             _orderConfigs = scenario.Orders;
             _world = world;
             _orders = orders;
+            AttachCommitObserver();
             _monitor = new WorldMonitor(_world, _orders);
             _monitor.TickOnce();
             _scheduler = new WorldScheduler(_world);
@@ -562,7 +567,11 @@ public sealed class GameSession
             return aw is null && bw is null;
         }
 
-        return aw.StoredLiquidType == bw.StoredLiquidType && aw.StoredLiquidCount == bw.StoredLiquidCount;
+        // A Resource Zone may contain multiple liquid types with an unchanged total count.
+        // Compare the per-type inventory as part of delta identity.
+        return aw.StoredLiquidType == bw.StoredLiquidType && aw.StoredLiquidCount == bw.StoredLiquidCount
+            && (a.LiquidStocks ?? Array.Empty<LiquidStockDto>()).OrderBy(stock => stock.Type).SequenceEqual(
+                (b.LiquidStocks ?? Array.Empty<LiquidStockDto>()).OrderBy(stock => stock.Type));
     }
 
     private WorldDto WorldDto()
@@ -599,7 +608,16 @@ public sealed class GameSession
             zone.StoredLiquidCount,
             _world.ZoneVersion(zone),
             zone.ReservedLiquidCount,
-            zone.AvailableLiquidCount);
+            zone.AvailableLiquidCount,
+            ReadOnly(zone.LiquidStocks.Select(pair => new LiquidStockDto(
+                Liquid(pair.Key), pair.Value, zone.ReservedLiquidCountForType(pair.Key), zone.AvailableLiquidCountFor(pair.Key)))));
+    }
+
+    private void AttachCommitObserver()
+    {
+        _commitSubscription?.Dispose();
+        _commitsSinceTick.Clear();
+        _commitSubscription = _world.ObserveCommits(commit => _commitsSinceTick.Add(commit));
     }
 
     private IReadOnlyList<FrameDto> BuildFrames(
@@ -612,22 +630,103 @@ public sealed class GameSession
         {
             new(0, $"t{tick} 开始", "TickStart", before, null),
         };
-        foreach (var (orderIndex, execution) in _executions.OrderBy(pair => pair.Key))
+        var matchedEvents = new HashSet<(int ExecutionId, int Sequence)>();
+        foreach (var commit in _commitsSinceTick)
         {
-            var seen = beforeEvents.GetValueOrDefault(orderIndex, 0);
-            foreach (var e in execution.Events.Skip(seen))
-            {
-                frames.Add(new FrameDto(
-                    frames.Count,
-                    $"t{tick} · 执行 #{execution.ExecutionId?.ToString() ?? "?"} · {e.Kind}",
-                    e.Kind.ToString(),
-                    after,
-                    ToEventDto(e)));
-            }
+            var commitWorld = commit.Snapshot is null ? after : WorldDto(commit.Snapshot);
+            var eventDto = FindCommitEvent(commit, beforeEvents, matchedEvents);
+            frames.Add(new FrameDto(
+                frames.Count,
+                $"t{tick} · C{commit.CommitId} · {commit.Transition}",
+                commit.Transition,
+                commitWorld,
+                eventDto,
+                commit.CommitId,
+                commit.ExecutionId,
+                commit.Facts,
+                commit.SnapshotCaptureFailed,
+                commit.WorldVersion));
         }
 
         frames.Add(new FrameDto(frames.Count, $"t{tick} 结束", "TickEnd", after, null));
+        _commitsSinceTick.Clear();
         return ReadOnly(frames);
+    }
+
+    private ExecutionEventDto? FindCommitEvent(
+        WorldCommitRecord commit,
+        IReadOnlyDictionary<int, int> beforeEvents,
+        ISet<(int ExecutionId, int Sequence)> matched)
+    {
+        if (commit.ExecutionId is not { } executionId)
+        {
+            return null;
+        }
+
+        var expectedKind = commit.Transition switch
+        {
+            "ExecutionLock" => ExecutionEventKind.Locked,
+            "GateOpened" => ExecutionEventKind.GateOpened,
+            "QueueExecute" => ExecutionEventKind.OperationApplied,
+            "ExecutionDeliver" => ExecutionEventKind.Delivered,
+            "ExecutionAbort" => ExecutionEventKind.Aborted,
+            _ => (ExecutionEventKind?)null,
+        };
+        if (expectedKind is null)
+        {
+            return null;
+        }
+
+        foreach (var pair in _executions)
+        {
+            var execution = pair.Value;
+            if (execution.ExecutionId != executionId)
+            {
+                continue;
+            }
+
+            foreach (var item in execution.Events.Skip(beforeEvents.GetValueOrDefault(pair.Key, 0)))
+            {
+                if (item.Kind == expectedKind.Value && item.ExecutionId == executionId &&
+                    matched.Add((executionId, item.Sequence)))
+                {
+                    return ToEventDto(item);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private WorldDto WorldDto(WorldResourceSnapshot snapshot)
+    {
+        var ids = new[] { "resource", "main", "secondary", "order" };
+        return new WorldDto(snapshot.WorldVersion, ReadOnly(snapshot.Zones.Select(zone =>
+        {
+            var workbench = zone.Workbench;
+            var workbenchDto = workbench is null
+                ? null
+                : new WorkbenchDto(
+                    ReadOnly(workbench.MainShapes.Select(shape => shape.Value)),
+                    ReadOnly(workbench.ExtraShapes.Select(shape => shape.Value)),
+                    ReadOnly(workbench.AcceptedLiquids.Select(Liquid)),
+                    Liquid(workbench.StoredLiquidType),
+                    workbench.StoredLiquidCount,
+                    workbench.JarCapacity,
+                    workbench.LiquidCapacity);
+            return new ZoneDto(
+                ids[zone.ZoneIndex],
+                zone.Name,
+                ReadOnly(zone.Jars.Select(jar => new JarDto(jar.Shape.Value, Liquid(jar.Liquid), jar.ExecutionId))),
+                workbenchDto,
+                Liquid(zone.StoredLiquidType),
+                zone.StoredLiquidCount,
+                zone.ZoneVersion,
+                zone.ReservedLiquidCount,
+                zone.AvailableLiquidCount,
+                ReadOnly((zone.LiquidStocks ?? Array.Empty<LiquidStockSnapshot>()).Select(stock => new LiquidStockDto(
+                    Liquid(stock.Type), stock.Count, stock.ReservedCount, stock.AvailableCount))));
+        })));
     }
 
     private static SchedulerTickDto ToSchedulerDto(SchedulerTick tick, IEnumerable<SchedulerStep> steps) =>
@@ -754,7 +853,10 @@ public sealed record ZoneDto(
     int LiquidCount,
     int Version,
     int ReservedLiquidCount,
-    int AvailableLiquidCount);
+    int AvailableLiquidCount,
+    IReadOnlyList<LiquidStockDto>? LiquidStocks = null);
+
+public sealed record LiquidStockDto(string Type, int Count, int ReservedCount, int AvailableCount);
 
 public sealed record JarDto(string Shape, string Liquid, int? ExecutionId);
 
@@ -853,7 +955,12 @@ public sealed record FrameDto(
     string Label,
     string? Kind,
     WorldDto World,
-    ExecutionEventDto? Event);
+    ExecutionEventDto? Event,
+    long? CommitId = null,
+    int? ExecutionId = null,
+    IReadOnlyList<string>? Facts = null,
+    bool SnapshotCaptureFailed = false,
+    int? WorldVersion = null);
 
 public sealed record PlaceRequest(string Zone, string Shape, string Liquid, int Count);
 

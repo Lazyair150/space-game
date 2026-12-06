@@ -211,37 +211,51 @@ function renderLive() {
 
 function renderFlow(world, frame) {
   const event = frame?.event ?? null;
+  const readOnly = Boolean(frame);
   const byId = Object.fromEntries(world.zones.map((zone) => [zone.id, zone]));
+  const commitInfo = frame?.commitId
+    ? `<div class="commitObservation">
+        <b>World Commit #${frame.commitId}</b> · ${esc(frame.kind || "Transition")}
+        · V3 Tick ${frame.tick} · World v${frame.worldVersion ?? frame.world.version}
+        · Execution ${frame.executionId ?? "—"}
+        <div>事实：${(frame.facts ?? []).map(esc).join("、") || "无独立事实"}</div>
+        ${frame.snapshotCaptureFailed ? '<strong class="bad">快照捕获失败：此帧不能用于验证资源状态</strong>' : '<span>提交后快照 · 只读观察</span>'}
+      </div>`
+    : "";
   $("flow").innerHTML = `
+    ${commitInfo}
     <div class="flowTop">
-      ${zoneCard(byId.resource, event)}
+      ${zoneCard(byId.resource, event, readOnly)}
       <div class="flowArrow">→</div>
-      ${zoneCard(byId.main, event)}
+      ${zoneCard(byId.main, event, readOnly)}
     </div>
     <div class="flowBranch">
       <div class="branchB">
         <div class="flowArrow">→</div>
-        ${zoneCard(byId.secondary, event)}
+        ${zoneCard(byId.secondary, event, readOnly)}
       </div>
       <div class="branchA"><span class="routeLabel">A 直达</span></div>
       <div class="flowArrow">→</div>
-      ${zoneCard(byId.order, event)}
+      ${zoneCard(byId.order, event, readOnly)}
     </div>
-    <p class="flowHintLine">区自己接受/传递，一次一只 jar 或一份散装液；订单的“闸门”只是路径上一段多次单件转移的称呼。</p>`;
+    <p class="flowHintLine">${readOnly ? "历史提交快照仅供验证；世界时间与当前状态不会回退。" : "区自己接受/传递，一次一只 jar 或一份散装液；订单的“闸门”只是路径上一段多次单件转移的称呼。"}</p>`;
 }
 
-function zoneCard(zone, event) {
+function zoneCard(zone, event, readOnly = false) {
   if (!zone) {
     return "";
   }
   const pulse = event && (event.from === zone.name || event.to === zone.name) ? " pulse" : "";
   const jars = zone.jars.length
-    ? zone.jars.map((jar, index) => jarChip(zone, jar, index)).join("")
+    ? zone.jars.map((jar, index) => jarChip(zone, jar, index, readOnly)).join("")
     : '<span class="empty">空</span>';
-  const liquid = zone.liquidCount > 0
-    ? `<span class="liquidBadge">${esc(zone.liquidType)} × ${zone.liquidCount}</span>`
-    : "";
-  const reserved = zone.reservedLiquidCount > 0
+  const liquidStocks = (zone.liquidStocks ?? []).filter(stock => stock.count > 0 || stock.reservedCount > 0);
+  const liquid = liquidStocks.length
+    ? liquidStocks.map(stock => `<span class="liquidBadge" title="可用 ${stock.availableCount} · 预留 ${stock.reservedCount}">${esc(stock.type)} × ${stock.count}</span>`).join("")
+    : zone.liquidCount > 0
+      ? `<span class="liquidBadge">${esc(zone.liquidType)} × ${zone.liquidCount}</span>`
+      : "";
+  const reserved = liquidStocks.length === 0 && zone.reservedLiquidCount > 0
     ? `<span class="liquidBadge reserved">预留 ${zone.reservedLiquidCount}</span>`
     : "";
   return `<article class="zone${pulse}">
@@ -251,11 +265,14 @@ function zoneCard(zone, event) {
   </article>`;
 }
 
-function jarChip(zone, jar, index) {
+function jarChip(zone, jar, index, readOnly = false) {
   const occupied = jar.executionId !== null;
   const label = jar.shape + (jar.liquid !== "空" ? `·${jar.liquid}` : "");
-  const title = occupied ? `执行 #${jar.executionId} 占用` : "点击移除";
-  return `<button type="button" class="jar${occupied ? " occupied" : ""}" title="${esc(title)}" onclick="removeJar('${esc(zone.id)}', ${index})">${esc(label)}<span class="pos">#${index}</span>${occupied ? `<span class="occ">e${jar.executionId}</span>` : ""}</button>`;
+  const title = readOnly ? "历史快照，只读观察" : occupied ? `执行 #${jar.executionId} 占用` : "点击移除";
+  const content = `${esc(label)}<span class="pos">#${index}</span>${occupied ? `<span class="occ">e${jar.executionId}</span>` : ""}`;
+  return readOnly
+    ? `<span class="jar${occupied ? " occupied" : ""}" title="${esc(title)}">${content}</span>`
+    : `<button type="button" class="jar${occupied ? " occupied" : ""}" title="${esc(title)}" onclick="removeJar('${esc(zone.id)}', ${index})">${content}</button>`;
 }
 
 function workbenchSummary(wb) {
@@ -423,7 +440,7 @@ function renderExecution() {
     <div class="executionMeta">${execution.stepCount} 步 · ${execution.eventCount} 累计事件 · 锁定 ${execution.lockedJars.length} jar · 观察错误 ${execution.observerErrors.length}
       ${switcher}
       ${filter}
-      <button type="button" class="ghost small" onclick="startTickPlayback()" title="事件帧的 world 是本刻度结束快照；逐事件中间世界尚未实现">回放本刻度</button></div>`;
+      <button type="button" class="ghost small" onclick="startTickPlayback()" title="按提交顺序查看每次状态提交后的快照；只读观察，不会倒退世界时间">查看提交过程</button></div>`;
   const visible = eventKindFilter
     ? execution.events.filter((event) => event.kind === eventKindFilter)
     : execution.events;
@@ -452,13 +469,15 @@ function renderPlaybackBar() {
   const bar = $("playbackBar");
   if (!playback) {
     bar.classList.add("hidden");
-    $("flowHint").textContent = "实时";
+    $("flowHint").textContent = "当前世界";
     return;
   }
   bar.classList.remove("hidden");
   const frame = playback.frames[playback.index];
-  $("playbackStep").textContent = `第 ${frame.index}/${playback.frames.length - 1} 步 · ${frame.label}`;
-  $("flowHint").textContent = playback.playing ? "回放中" : "已暂停";
+  $("playbackStep").textContent = frame.commitId
+    ? `第 ${playback.index + 1}/${playback.frames.length} 条 · Commit #${frame.commitId} · V3 Tick ${frame.tick} · ${frame.kind} · World v${frame.worldVersion ?? frame.world.version}`
+    : `第 ${playback.index + 1}/${playback.frames.length} 条 · ${frame.label}`;
+  $("flowHint").textContent = "历史观察（只读）";
   bar.querySelector('[data-play="toggle"]').textContent = playback.playing ? "暂停" : "播放";
 }
 

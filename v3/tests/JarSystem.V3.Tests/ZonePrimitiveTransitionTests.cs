@@ -68,6 +68,52 @@ public sealed class ZonePrimitiveTransitionTests
     }
 
     [Fact]
+    public void OrdinaryZoneCanHoldYinAndYangTogetherWithSharedCapacity()
+    {
+        var zone = new Zone("角色资源区", liquidCapacity: 3);
+        Assert.True(zone.TryAddLiquid(LiquidMark.Yin, 1));
+        Assert.True(zone.TryAddLiquid(LiquidMark.Yang, 2));
+        Assert.Equal(3, zone.StoredLiquidCount);
+        Assert.Equal(1, zone.LiquidCount(LiquidMark.Yin));
+        Assert.Equal(2, zone.LiquidCount(LiquidMark.Yang));
+        Assert.Equal(LiquidMark.Empty, zone.StoredLiquidType);
+        Assert.False(zone.TryAddLiquid(LiquidMark.Yin, 1));
+        Assert.Equal(1, zone.LiquidCount(LiquidMark.Yin));
+        Assert.Equal(2, zone.LiquidCount(LiquidMark.Yang));
+    }
+
+    [Fact]
+    public void LiquidReservationsAreIsolatedByType()
+    {
+        var zone = new Zone("角色资源区", liquidCapacity: 4);
+        Assert.True(zone.TryAddLiquid(LiquidMark.Yin, 2));
+        Assert.True(zone.TryAddLiquid(LiquidMark.Yang, 2));
+        Assert.True(zone.TryReserveLiquid(LiquidMark.Yin, 2, executionId: 11));
+        Assert.Equal(0, zone.AvailableLiquidCountFor(LiquidMark.Yin));
+        Assert.Equal(2, zone.AvailableLiquidCountFor(LiquidMark.Yang));
+        Assert.False(zone.TryTransferLiquidTo(new Zone("阴工作台", liquidCapacity: 2,
+            acceptedLiquids: new[] { LiquidMark.Yin }), LiquidMark.Yin));
+        Assert.Equal(2, zone.LiquidCount(LiquidMark.Yin));
+        Assert.Equal(2, zone.LiquidCount(LiquidMark.Yang));
+        Assert.Equal(2, zone.ReleaseAllLiquidReservations(11));
+        Assert.Equal(2, zone.AvailableLiquidCountFor(LiquidMark.Yin));
+    }
+
+    [Fact]
+    public void MultiLiquidZoneRequiresExplicitTypeForRemoval()
+    {
+        var zone = new Zone("角色资源区", liquidCapacity: 4);
+        Assert.True(zone.TryAddLiquid(LiquidMark.Yin, 2));
+        Assert.True(zone.TryAddLiquid(LiquidMark.Yang, 2));
+        Assert.Throws<InvalidOperationException>(() => zone.RemoveLiquid(1));
+        Assert.Equal(2, zone.LiquidCount(LiquidMark.Yin));
+        Assert.Equal(2, zone.LiquidCount(LiquidMark.Yang));
+        Assert.Equal(1, zone.RemoveLiquidOfType(LiquidMark.Yin, 1));
+        Assert.Equal(1, zone.LiquidCount(LiquidMark.Yin));
+        Assert.Equal(2, zone.LiquidCount(LiquidMark.Yang));
+    }
+
+    [Fact]
     public void SameZoneLiquidTransferIsRejectedWithoutNotification()
     {
         var zone = new Zone("同一区", liquidCapacity: 3);

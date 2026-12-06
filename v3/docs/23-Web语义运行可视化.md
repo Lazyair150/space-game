@@ -1,10 +1,10 @@
-# V3 Web 语义运行可视化（M23 / M23.1）
+# V3 Web 语义运行可视化（M23 / M23.1 / M23.2）
 
-> 测试数说明（2026-12-05）：本文的 170 是 M23.1 时点数字；当前全量以 README/docs/00 为准。
+> 测试数说明：历史测试数量仅代表各阶段时点；当前以 CI 实际结果为准。
 
-状态：已实现（M23 2026-12-04；M23.1 修订 2026-12-04）
-范围：`v3/src/JarSystem.V3.Web`、`tests/JarSystem.V3.Tests/WebProjectionTests.cs`、本文档。
-不改 Core 领域语义，不重设计 Scheduler，不重实现事件系统，不让 Web 成为新的状态权威。
+状态：已实现第一版（M23.2 2026-12-06）
+范围：`v3/src/JarSystem.V3.Core/Domain/World.cs`、`WorldCommitRecord.cs`、`WorldCommitObservation.cs`、`v3/src/JarSystem.V3.Core/Solving/WorldScheduler.cs`、`v3/src/JarSystem.V3.Web`、相关测试与本文档。
+Web 仍是只读投影；Core 公开提交观察契约，不把 Web 变成新的状态权威。
 
 ## 1. 目标
 
@@ -89,33 +89,50 @@ SchedulerStepDto(ExecutionId, Before, After, Advanced, EventCount, Description)
 - 世界流程：资源区 → 主工作台区 → 从工作台区 / A 直达 → 订单区；区头显示版本和液体预留。
 - 订单区：订单状态、执行状态、事件列表；事件可按 kind 筛选。
 - 调度器：本轮统计和每执行轨迹。
-- 执行明细：`E#id`、StepCount/EventCount、锁定 jar 数、观察错误；“回放本刻度”按钮。
+- 执行明细：`E#id`、StepCount/EventCount、锁定 jar 数、观察错误；“查看提交过程”按钮。
 - 多执行：多个 `ExecutionId` 时显示“E#id · 订单 #n”选择器，可切换查看各自事件历史；切换时清空 kind 筛选。
 - 事件检查器：展开事件看 Jars/JarMoves/JarChanges/LiquidMove/JarTransfer。
 
-## 4. 回放的语义边界
+## 4. 提交观察与世界时间边界（M23.2）
 
-`Tick()` 保存：
+Core 提供公开只读入口：
 
-- `BeforeWorld`：本 tick 开始时的世界快照；
-- 本 tick 新事件（含真实载荷）；
-- `AfterWorld`：tick 结束快照。
+```csharp
+IDisposable World.ObserveCommits(Action<WorldCommitRecord> observer)
+```
 
-帧序列为：
+每次成功的 `World.RunTransition` 提交完成后，同步发布一条不可变 `WorldCommitRecord`：
+
+- `WorldId`：World 实例身份；
+- `CommitId`：同一 World 内成功提交的单调编号；
+- `LogicalActionId`、`Transition`、`ExecutionId`；
+- `ChangedZones`、`Facts`；
+- `Snapshot`：提交后的资源世界快照；
+- `SnapshotCaptureFailed`：快照捕获失败标记。
+
+资源加入、移除、转移以及按 Workbench 身份执行的资源命令也统一经过 `RunTransition`，因此不再出现“工作台执行有提交记录，但玩家补给和资源生成没有提交记录”的观察断层。Scheduler 执行队列项时传递该队首的 ExecutionId，使队列提交能与执行实例关联。
+
+每个 Tick 的帧序列为：
 
 ```text
 TickStart(beforeWorld)
-  Event #1(afterWorld + event)
-  Event #2(afterWorld + event)
+  Commit #n (snapshot immediately after this commit)
+  Commit #n+1 (snapshot immediately after the next commit)
   ...
 TickEnd(afterWorld)
 ```
 
-**事件帧的 `world` 当前是 tick 结束快照，不是逐事件中间世界。** 原因是 Web 层没有在 Execution 的 `Emit` 回调中捕获每个事件后的 WorldSnapshot；这需要 Core 暴露可选观察钩子，超出本阶段“只改 Web”的范围。
+**每个 Commit 帧的 World 都来自该次提交完成后的快照，不再复用 Tick 结束快照。** ExecutionEvent 载荷仍然独立保留；可关联的 Locked、GateOpened、OperationApplied、Delivered 等事件会附着到对应提交帧。
 
-因此当前回放表达的是“事件序列 + 每个事件的真实载荷 + 该刻度结束后的世界”，不是逐事件资源动画。事件高亮（源区/目标区 pulse）仍然来自真实 `FromZone/ToZone`。
+### 回访不等于世界倒流
 
-后续若需要严格逐事件中间世界，最小改动是让 `Execution.Create` 接受一个可选的 `Action<ExecutionEvent>` 观察器，由 Web 在回调中捕获 `WorldSnapshot`；在未做之前，不把 tick 结束快照说成逐事件状态。
+- 世界状态只有一份权威当前值；Core 不提供历史状态恢复、回滚或倒带。
+- V3 Web 的上一步、下一步、自动播放，只移动观察界面的帧游标，不调用 Scheduler、不提交命令、不改写 World。
+- 用户点击“推进刻度”时，世界仍按正常顺序向前推进；即使正在查看旧帧，也不会从旧快照继续运行。
+- 历史帧中的 Jar 不可点击移除；“返回当前世界”只是结束历史观察并显示当前状态，不是恢复一个旧状态。
+- CommitId、WorldVersion、业务 Tick 是不同概念；不能互相代替。更换 World 实例后以新的 WorldId 区分提交序列。
+
+Core 的观察回调同步执行、异常隔离；观察回调期间禁止重入写命令。观察 API 不持久化历史，也不是 Event Sourcing。Web 在 GameSession 生命周期内保留当前 Tick 的帧，供验证过程准确性。
 
 ## 5. 测试
 
@@ -126,6 +143,7 @@ TickEnd(afterWorld)
 3. `ExecutionProjectionPreservesJarMovesAndTransferSummary`：`JarMoves`、`JarTransfer.Requested/Moved/Remaining`、`LiquidMove` 载荷。
 4. `IdleTickStillExposesSchedulerAndFramesWithoutADelta`：无领域 delta 的 Tick 仍投影 Scheduler 与 Frames。
 5. `ExecutionProjectionPreservesEventJarSnapshots`：`Locked` 事件的 `Jars` 快照与 `LockedJars` 一致。
+6. `CommitFramesUseTheExactSnapshotCapturedAfterEachWorldCommit`：同一 Tick 内两次 JarAdd 的提交帧分别保留不同数量的 Jar 的真实中间快照。
 
 测试用 `new PresetStore(临时目录)` 构造独立 `GameSession`，不共享服务端单例。
 
@@ -144,3 +162,4 @@ TickEnd(afterWorld)
 - 不新增前端状态权威；所有数据只读投影。
 - 不做多线程、持久化、Event Sourcing、全局事件日志。
 - 不把 `Execution.Events` 说成世界重放日志。
+- 不提供 World 历史状态恢复、倒带或 Event Sourcing。

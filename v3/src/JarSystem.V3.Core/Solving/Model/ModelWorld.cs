@@ -82,7 +82,9 @@ public sealed class ModelWorld
         }
 
         var initial = new ModelState();
-        CopyZone(initial, ModelState.Resource, world.Resource);
+        // Resource is multi-liquid. Workbench zones remain single-liquid because each
+        // Workbench instance has one configured StoredLiquidType.
+        CopyZone(initial, ModelState.Resource, world.Resource, includeAllLiquids: true);
         CopyZone(initial, ModelState.Main, world.Main);
         CopyZone(initial, ModelState.Secondary, world.Secondary);
         CopyZone(initial, ModelState.Order, world.Order);
@@ -104,7 +106,7 @@ public sealed class ModelWorld
         _ => null,
     };
 
-    private static void CopyZone(ModelState state, int index, Zone zone)
+    private static void CopyZone(ModelState state, int index, Zone zone, bool includeAllLiquids = false)
     {
         foreach (var jar in zone.Jars)
         {
@@ -112,6 +114,14 @@ public sealed class ModelWorld
             state.AddJar(index, new ModelJar(jar.Type, false), 1);
         }
 
-        state.SetLiquid(index, zone.StoredLiquidType, zone.AvailableLiquidCount);
+        var stocks = zone.LiquidStocks
+            .Select(pair => new KeyValuePair<LiquidMark, int>(pair.Key, zone.AvailableLiquidCountFor(pair.Key)))
+            .Where(static pair => pair.Value > 0)
+            .ToDictionary(static pair => pair.Key, static pair => pair.Value);
+        if (!includeAllLiquids && stocks.Count > 1)
+            throw new InvalidOperationException($"工作台区 {zone.Name} 不能在模型中持有多种液体。");
+        state.SetLiquids(index, stocks);
+        if (zone.Workbench is { } workbench)
+            state.SetLiquidType(index, workbench.StoredLiquidType);
     }
 }

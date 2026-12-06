@@ -15,6 +15,8 @@ public sealed class OrderDemand
         if (counts.Count == 0) throw new ArgumentException("订单至少要一种 jar。", nameof(counts));
 
         var copy = new Dictionary<JarType, int>();
+        var hasYin = false;
+        var hasYang = false;
         foreach (var pair in counts)
         {
             if (pair.Value <= 0)
@@ -22,7 +24,14 @@ public sealed class OrderDemand
                 throw new ArgumentOutOfRangeException(nameof(counts), "订单数量必须为正。");
             }
 
+            hasYin |= pair.Key.Liquid == LiquidMark.Yin;
+            hasYang |= pair.Key.Liquid == LiquidMark.Yang;
             copy[pair.Key] = pair.Value;
+        }
+
+        if (hasYin && hasYang)
+        {
+            throw new ArgumentException("订单不可阴阳混装，必须拆成阳性与阴性两张订单。", nameof(counts));
         }
 
         Type = type;

@@ -22,6 +22,28 @@ public sealed class ModelPlannerTests
     }
 
     [Fact]
+    public void PlannerKeepsYinAndYangInResourceAndSelectsWorkbenchAcceptedLiquid()
+    {
+        var world = new World(
+            TestData.MainWorkbench(storedLiquidType: LiquidMark.Yin, storedLiquidCount: 0),
+            TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("圆"));
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yin, 1));
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 2));
+
+        var model = ModelWorld.From(world, Demand(OrderType.A, ("圆", LiquidMark.Yin, 1)));
+        var initial = model.Initial;
+        Assert.Equal(1, initial.LiquidCountOf(ModelState.Resource, LiquidMark.Yin));
+        Assert.Equal(2, initial.LiquidCountOf(ModelState.Resource, LiquidMark.Yang));
+
+        var plan = ModelPlanner.Solve(model);
+        Assert.NotNull(plan);
+        var transfer = Assert.Single(plan!.Actions.OfType<GateAction>(), action => action.LiquidCount > 0);
+        Assert.Equal(LiquidMark.Yin, transfer.LiquidType);
+        Assert.Equal(1, transfer.LiquidCount);
+    }
+
+    [Fact]
     public void UserExampleLogicalCostIsFive()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());

@@ -63,6 +63,27 @@ public sealed class WorkbenchResourceTests
     }
 
     [Fact]
+    public void CrossZoneJarTransferCreatesOneWorldCommit()
+    {
+        var main = TestData.MainWorkbench(storedLiquidCount: 0);
+        var world = new World(main, null);
+        var jar = TestData.Jar("圆");
+        Assert.True(world.BootstrapAddJar(world.Resource, jar).Accepted);
+        Assert.True(world.Seal().Accepted);
+        var version = world.Version;
+
+        var result = world.TryTransferJar(
+            ResourceRef.FromZone(world.Resource),
+            ResourceRef.FromWorkbench(main.Id),
+            jar);
+
+        Assert.True(result.Accepted);
+        Assert.Equal(version + 2, world.Version);
+        Assert.Equal(TransitionKind.JarTransfer, world.LastCommit!.Kind);
+        Assert.Equal(2, world.LastCommit.ChangedZones.Count);
+    }
+
+    [Fact]
     public void LiquidTransferUsesZoneAndWorkbenchAsAddresses()
     {
         var main = TestData.MainWorkbench(liquidCapacity: 4, storedLiquidCount: 1);
@@ -77,6 +98,26 @@ public sealed class WorkbenchResourceTests
 
         Assert.Equal(2, main.StoredLiquidCount);
         Assert.Equal(2, world.Resource.StoredLiquidCount);
+    }
+
+    [Fact]
+    public void CrossZoneLiquidTransferCreatesOneWorldCommit()
+    {
+        var main = TestData.MainWorkbench(liquidCapacity: 4, storedLiquidCount: 1);
+        var world = new World(main, null);
+        Assert.True(world.BootstrapAddLiquid(world.Resource, LiquidMark.Yang, 2).Accepted);
+        Assert.True(world.Seal().Accepted);
+        var version = world.Version;
+
+        var result = world.TryTransferLiquid(
+            ResourceRef.FromZone(world.Resource),
+            ResourceRef.FromWorkbench(main.Id),
+            LiquidMark.Yang);
+
+        Assert.True(result.Accepted);
+        Assert.Equal(version + 2, world.Version);
+        Assert.Equal(TransitionKind.LiquidTransfer, world.LastCommit!.Kind);
+        Assert.Equal(2, world.LastCommit.ChangedZones.Count);
     }
 
     [Fact]

@@ -53,6 +53,26 @@ public sealed class WebProjectionTests
     }
 
     [Fact]
+    public void CommitFramesUseTheExactSnapshotCapturedAfterEachWorldCommit()
+    {
+        using var fixture = new SessionFixture();
+        var initialResourceJarCount = fixture.Session.State().World!.Zones[0].Jars.Count;
+        fixture.Session.Place("resource", "圆", "空", 1);
+        fixture.Session.Place("resource", "方", "空", 1);
+        fixture.Session.Tick();
+
+        var commitFrames = fixture.Session.State().Frames
+            .Where(frame => frame.CommitId is not null)
+            .ToArray();
+
+        Assert.Equal(2, commitFrames.Length);
+        Assert.True(commitFrames[0].CommitId < commitFrames[1].CommitId);
+        Assert.Equal(initialResourceJarCount + 1, commitFrames[0].World.Zones[0].Jars.ToArray().Length);
+        Assert.Equal(initialResourceJarCount + 2, commitFrames[1].World.Zones[0].Jars.ToArray().Length);
+        Assert.All(commitFrames, frame => Assert.False(frame.SnapshotCaptureFailed));
+    }
+
+    [Fact]
     public void ExecutionProjectionPreservesJarMovesAndTransferSummary()
     {
         using var fixture = new SessionFixture();

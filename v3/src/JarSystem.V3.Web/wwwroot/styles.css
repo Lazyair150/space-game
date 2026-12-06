@@ -141,7 +141,7 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   0% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.5); }
   100% { box-shadow: 0 0 0 12px rgba(251, 191, 36, 0); }
 }
-.zoneHead { display: flex; align-items: center; gap: 6px; }
+.zoneHead { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .zoneName { font-weight: 600; font-size: 12.5px; }
 .zoneMeta { margin-left: auto; color: var(--faint); font-size: 10.5px; }
 .liquidBadge {
@@ -518,3 +518,16 @@ details.eventRow[open] { border-color: var(--line); background: rgba(92, 200, 25
 .detailGroup { font-size: 10px; color: var(--muted); display: grid; gap: 1px; }
 .detailGroup b { color: var(--faint); font-weight: 600; font-size: 9.5px; }
 .detailLine { font-size: 10px; color: var(--muted); }
+
+/* ---------- commit observation frames ---------- */
+.commitObservation {
+  margin: 12px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: rgba(92, 200, 255, 0.06);
+  color: var(--muted);
+  font-size: 11px;
+}
+.commitObservation b { color: var(--accent); }
+.commitObservation div { margin-top: 4px; }
