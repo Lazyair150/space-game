@@ -16,7 +16,7 @@
 | 游戏概念 | V3 / Host 对应 | 当前边界 |
 |---|---|---|
 | 角色内功世界 | GameSession 持有的 V3 World | 当前一名玩家角色一个 World |
-| 先天阴阳 | Host 角色固有属性 | 尚未成为 Core 属性；Yang 液体是当前可消耗内元 |
+| 先天阴阳 | Host 角色固有属性 | 通过 GameStateDto.InnateAttributes 暴露；尚未成为 Core 属性；Yang 液体是当前可消耗内元 |
 | 元素 | JarType.Shape | 圆、方、三角、长等形状表达元素类型 |
 | 内生资源 | World.Resource | Host Tick 驱动生产，资源只在角色内部 |
 | 功法 | Workbench 实例 | 提供形状处理、液性、容量与操作能力 |

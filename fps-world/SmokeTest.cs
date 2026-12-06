@@ -6,6 +6,8 @@ internal static class SmokeTest
     {
         var session = new GameSession();
         var initial = session.State();
+        if (!initial.InnateAttributes.SequenceEqual(new[] { "Yin", "Yang" }))
+            throw new InvalidOperationException("角色先天阴阳属性必须作为角色状态明确投影。");
         if (initial.Skills.Any(skill => skill.Feasible))
         {
             throw new InvalidOperationException("初始空世界不应把技能订单标记为可运行。");

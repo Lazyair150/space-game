@@ -39,7 +39,7 @@ FPS World 是浏览器运行的俯视角实时战斗原型。外层有玩家移�
 
 - 每个 GameSession 为当前玩家角色创建一个 V3 World；当前游戏原型只有一个玩家角色。
 - Resource 区每 20 个 Host Tick 生成圆形空 Jar 与阳性内元。
-- 当前 Core 的一个 Zone / Workbench 库存只能保存一种 LiquidMark；原型固定使用 Yang。角色先天阴阳属性是 Host 角色设定，尚未作为正式 Core 属性建模。
+- 当前 Core 的一个 Zone / Workbench 库存只能保存一种 LiquidMark；原型固定使用 Yang。角色先天阴阳属性通过 GameStateDto.InnateAttributes 作为 Host 角色状态明确投影，尚未作为正式 Core 属性建模。
 - Workbench 实例代表角色可用的功法能力；Main / Secondary 是内层槽位，不是地图建筑。
 - 当前两个 Workbench 实例在启动时预置；“学习/解锁新功法”的成长流程尚未实现，当前只有实例装配/卸载。
 - OrderDemand 目前表达目标 JarType 与数量；目标坐标、范围、伤害和持续时间属于 Host 上下文。

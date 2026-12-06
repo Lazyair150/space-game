@@ -422,6 +422,8 @@ function renderState(next) {
   if (state && next.tick < state.tick) lastEventId = 0;
   state = next;
   $("#world-clock").textContent = "T" + String(state.tick).padStart(4, "0");
+  const affinities = (state.innateAttributes ?? []).map(value => value === "Yin" ? "阴" : value === "Yang" ? "阳" : value);
+  $("#innate-attributes").textContent = affinities.join(" / ") || "未定义";
   $("#free-jars").textContent = state.freeJars;
   $("#reserved-jars").textContent = state.reservedJars;
   $("#liquid-count").textContent = state.storedLiquid;

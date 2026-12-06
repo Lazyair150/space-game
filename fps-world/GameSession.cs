@@ -517,6 +517,7 @@ public sealed class GameSession
 
         return new GameStateDto(
             _tick,
+            new[] { LiquidMark.Yin.ToString(), LiquidMark.Yang.ToString() },
             _world.Version,
             _world.Resource.Jars.Count(jar => !jar.IsOccupied),
             _world.Resource.Jars.Count(jar => jar.IsOccupied),
@@ -920,6 +921,7 @@ public sealed record WorkbenchStateDto(
 
 public sealed record GameStateDto(
     int Tick,
+    IReadOnlyList<string> InnateAttributes,
     int WorldVersion,
     int FreeJars,
     int ReservedJars,
