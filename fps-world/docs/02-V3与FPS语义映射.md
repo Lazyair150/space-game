@@ -17,7 +17,7 @@
 |---|---|---|
 | 角色内功世界 | GameSession 持有的 V3 World | 当前一名玩家角色一个 World |
 | 先天阴阳 | Host 角色固有属性 + `LiquidMark.Yin/Yang` | 阴阳禀赋决定可生产阴液/阳液；两种液体是独立 V3 资源，各自有生产率 |
-| 元素属性 | Host 角色配置 → Jar 生产输入 | 当前火属性映射圆形空 Jar；Core `JarType` 仅有 Shape + Liquid，尚无独立 Element 字段 |
+| 元素属性 | Host 角色配置 → V3 `ShapeId` 映射 | 火/电/冰分别映射圆/方/长 ShapeId；元素名称只存在于 Host 映射，不进入 Core JarType |
 | 内生资源 | `World.Resource` | 阴液、阳液与元素 Jar 均进入角色内层 V3 Resource 区 |
 | 功法 | Workbench 实例 | 提供形状处理、液性、容量与操作能力 |
 | 功法槽 | Main / Secondary Zone | 角色内层 World 拓扑，不是地图位置 |
@@ -32,7 +32,9 @@
 - 先天阴阳属于角色固有属性，决定角色能够生产阴液、阳液的种类与生产率；先天属性本身不作为一次性消耗资源。
 - Yin / Yang 液体都是 V3 可流动资源，分别生产、计量、转移、预留和消耗。
 - V3 普通 Resource Zone 已支持 Yin / Yang 多液种同区库存、按液种独立预留/转移/移除与提交快照；容量按液体总量共享。Workbench 仍是单液种规格。
-- 当前 FPS 原型按独立周期生产 Yin（30 Host Tick）、Yang（20 Host Tick）和火元素圆形 Jar（60 Host Tick），生产经 V3 World 命令入账。
+- 当前 FPS 原型按独立周期生产 Yin（30 Host Tick）、Yang（20 Host Tick）和角色先天元素对应的 Jar（60 Host Tick），生产经 V3 World 命令入账。
+- Host 元素映射表：火 → `ShapeId("圆")`，电 → `ShapeId("方")`，冰 → `ShapeId("长")`。当前角色配置为火，因此 Resource 区实际生产圆形空 Jar；当工作台将其改形为方/长时，Host 根据 Jar 当前 ShapeId 将其显示为电/冰。
+- Core 当前 `ShapeId` 实现是包装字符串的 `readonly record struct`，不是 C# enum；Core 的形状规则通过 ShapeId 值相等与 Workbench 配置集合运作。Host 不把元素字符串写入 Jar，也不在 Core 中增加 Element 字段。另需注意 `OrderLibrary` 目前有四形状模板白名单（圆/方/长/三角），这是模板分类库的限制，不等同于 Workbench/Execution 对 ShapeId 的全部通用规则。
 - `ModelState` / `ModelPlanner` 已支持逐液种库存；Monitor 可从多液种 Resource 中选择与路线 Workbench 兼容的液体。Core 测试覆盖 Main 配置 Yin 的 A 路线订单选择 Yin、并保留 Yang 库存。
 - Workbench 仍单液种；Route B 每个闸门每次只转移一种液体，尚不支持同一订单将 Yin/Yang 分别并行分配给 Main 与 Secondary。
 - 元素属性决定 JarType.Shape 的生产类型。技能订单要求特定形状与数量，Jar 数量就是技能消耗的重要组成。

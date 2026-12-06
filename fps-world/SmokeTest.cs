@@ -6,6 +6,12 @@ internal static class SmokeTest
     {
         var session = new GameSession();
         var initial = session.State();
+        if (ElementJarMapping.ShapeFor(ElementKind.Fire) != new JarSystem.V3.Core.Domain.ShapeId("圆") ||
+            ElementJarMapping.ShapeFor(ElementKind.Lightning) != new JarSystem.V3.Core.Domain.ShapeId("方") ||
+            ElementJarMapping.ShapeFor(ElementKind.Ice) != new JarSystem.V3.Core.Domain.ShapeId("长") ||
+            ElementJarMapping.DisplayNameFor(new JarSystem.V3.Core.Domain.ShapeId("方")) != "电")
+            throw new InvalidOperationException("火/电/冰必须通过 V3 ShapeId 映射，不能依赖 Jar 的固定 InnateElement 标签。");
+
         if (initial.ActiveEffects.Count != 0)
             throw new InvalidOperationException("初始角色内功世界不应存在已释放的持续效果。");
         if (!initial.InnateAttributes.SequenceEqual(new[] { "Yin", "Yang", "火" }))
@@ -32,6 +38,8 @@ internal static class SmokeTest
             throw new InvalidOperationException("角色阴阳两条生产通道应能在同一 V3 Resource 区并存。");
         if (pulseResources.ResourceJars.Count == 0 || pulseResources.ResourceLiquidCount == 0)
             throw new InvalidOperationException("资源区没有同时生成元素 Jar 与阴液/阳液资源。");
+        if (pulseResources.ResourceJars.Any(jar => jar.Element != "火"))
+            throw new InvalidOperationException("火属性角色生产的圆形 V3 Jar 必须投影为火元素。");
 
         var jarTransfer = session.TransferJarToWorkbench(
             pulseResources.ResourceJars[0].Index, "main", pulseResources.ResourceJars[0].Type);
@@ -104,8 +112,8 @@ internal static class SmokeTest
             throw new InvalidOperationException("Delivered 提交快照缺少提交身份或区域快照。");
         var deliveredJars = deliveredFrame.DeliveredJars ?? Array.Empty<FlowJarSnapshotDto>();
         Console.WriteLine($"V3 Delivered 交付产物：{string.Join("、", deliveredJars.Select(jar => jar.Shape + (jar.Liquid == "空" ? "" : "·" + jar.Liquid)))}");
-        if (!deliveredJars.Any(jar => jar.Shape == "方"))
-            throw new InvalidOperationException("Delivered 事件没有保留订单实际交付的方形 Jar 产物。");
+        if (!deliveredJars.Any(jar => jar.Shape == "方" && jar.Element == "电"))
+            throw new InvalidOperationException("Delivered 事件必须把方形 V3 Jar 投影为电元素。");
 
         for (var i = 0; i < 60 && session.State().ResourceJars.Count == 0; i++)
         {
@@ -174,8 +182,8 @@ internal static class SmokeTest
         var beamDeliveredFrame = session.State().FlowFrames.Last(frame =>
             frame.Kind == "V3:Delivered" && frame.SkillId == "beam");
         if (beamDeliveredFrame.DeliveredJars is null ||
-            !beamDeliveredFrame.DeliveredJars.Any(jar => jar.Shape == "长"))
-            throw new InvalidOperationException("Secondary 工作台没有交付长形 Jar 产物的精确快照。");
+            !beamDeliveredFrame.DeliveredJars.Any(jar => jar.Shape == "长" && jar.Element == "冰"))
+            throw new InvalidOperationException("Secondary 工作台交付的长形 V3 Jar 必须投影为冰元素。");
         var beamEffect = session.State().ActiveEffects.SingleOrDefault(effect => effect.SkillId == "beam");
         if (beamEffect is null || beamEffect.DurationTicks != 20 || beamEffect.RemainingTicks != 20)
             throw new InvalidOperationException("Beam Delivered 后应创建 20 Tick 的持续光束效果。");

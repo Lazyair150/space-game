@@ -15,8 +15,7 @@ public sealed class GameSession
     private const int YangLiquidPeriodTicks = 20;
     private const int ElementJarPeriodTicks = 60;
     private const int ResourceTypeStockLimit = 6;
-    private const string InnateElement = "火";
-    private static readonly ShapeId InnateElementJarShape = new("圆");
+    private const ElementKind InnateElementKind = ElementKind.Fire;
     private readonly object _sync = new();
     private readonly Dictionary<string, SkillRuntime> _skills = new(StringComparer.Ordinal);
     private readonly List<GameEventDto> _events = new();
@@ -320,9 +319,9 @@ public sealed class GameSession
 
         if (_tick % ElementJarPeriodTicks == 0 && _world.Resource.Jars.Count < ResourceTypeStockLimit)
         {
-            var jar = new Jar(new JarType(InnateElementJarShape, LiquidMark.Empty));
+            var jar = new Jar(new JarType(ElementJarMapping.ShapeFor(InnateElementKind), LiquidMark.Empty));
             if (_world.TryAddJar(_world.Resource, jar).Accepted)
-                parts.Add($"1 个{InnateElement}元素 Jar（{InnateElementJarShape}形）");
+                parts.Add($"1 个{ElementJarMapping.DisplayName(InnateElementKind)}元素 Jar（{ElementJarMapping.ShapeFor(InnateElementKind)}形）");
         }
 
         if (parts.Count > 0)
@@ -520,7 +519,7 @@ public sealed class GameSession
 
         return new GameStateDto(
             _tick,
-            new[] { LiquidMark.Yin.ToString(), LiquidMark.Yang.ToString(), InnateElement },
+            new[] { LiquidMark.Yin.ToString(), LiquidMark.Yang.ToString(), ElementJarMapping.DisplayName(InnateElementKind) },
             _world.Version,
             _world.Resource.Jars.Count(jar => !jar.IsOccupied),
             _world.Resource.Jars.Count(jar => jar.IsOccupied),
@@ -530,7 +529,7 @@ public sealed class GameSession
             _world.Resource.StoredLiquidCount,
             _world.Resource.AvailableLiquidCount,
             _world.Resource.Jars.Select((jar, index) => new ResourceJarStateDto(
-                index, jar.Type.ToString(), jar.IsOccupied, InnateElement)).ToArray(),
+                index, jar.Type.ToString(), jar.IsOccupied, ElementJarMapping.DisplayNameFor(jar.Type.Shape))).ToArray(),
             skills,
             _events.ToArray(),
             _flowFrames.ToArray(),
@@ -710,7 +709,8 @@ public sealed class GameSession
             zone.AvailableLiquidCount,
             zone.Jars.Count,
             zone.Jars.Select(jar => new FlowJarSnapshotDto(
-                jar.Position, jar.Shape.Value, LiquidLabel(jar.Liquid), jar.ExecutionId)).ToArray(),
+                jar.Position, jar.Shape.Value, LiquidLabel(jar.Liquid), jar.ExecutionId,
+                ElementJarMapping.DisplayNameFor(jar.Shape))).ToArray(),
             zone.LiquidReservations.Select(item => new FlowReservationSnapshotDto(item.ExecutionId, item.Count)).ToArray(),
             workbench,
             zone.ZoneVersion,
@@ -768,7 +768,8 @@ public sealed class GameSession
             position,
             jar.Type.Shape.Value,
             LiquidLabel(jar.Type.Liquid),
-            null)).ToArray();
+            null,
+            ElementJarMapping.DisplayNameFor(jar.Type.Shape))).ToArray();
         var current = _flowFrames[index];
         _flowFrames[index] = current with
         {
@@ -885,7 +886,7 @@ public sealed record FlowZoneSnapshotDto(
     int ZoneVersion,
     IReadOnlyList<ResourceLiquidStateDto>? LiquidStocks = null);
 
-public sealed record FlowJarSnapshotDto(int Position, string Shape, string Liquid, int? ExecutionId);
+public sealed record FlowJarSnapshotDto(int Position, string Shape, string Liquid, int? ExecutionId, string Element);
 public sealed record FlowReservationSnapshotDto(int ExecutionId, int Count);
 public sealed record FlowQueueEntrySnapshotDto(int ExecutionId, string Operation, string JarShape, string JarLiquid, int? JarExecutionId);
 public sealed record FlowWorkbenchSnapshotDto(
