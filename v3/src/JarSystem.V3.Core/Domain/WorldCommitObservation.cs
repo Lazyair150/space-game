@@ -35,7 +35,13 @@ internal sealed record CommitObservationDiagnostics(
 internal sealed record ZoneCommitInfo(
     int ZoneIndex,
     string ZoneName,
-    int ZoneVersion);
+    int ZoneVersion,
+    IReadOnlyList<LiquidStockSnapshot>? LiquidStocks = null,
+    IReadOnlyList<LiquidReservationDetailSnapshot>? LiquidReservationDetails = null);
+
+public sealed record LiquidStockSnapshot(LiquidMark Type, int Count, int ReservedCount, int AvailableCount);
+
+public sealed record LiquidReservationDetailSnapshot(int ExecutionId, LiquidMark Type, int Count);
 
 /// <summary>
 /// 提交后的资源世界快照。包含四区的 Jar、液体、预留、工作台槽位与队列，

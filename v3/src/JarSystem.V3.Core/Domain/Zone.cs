@@ -33,9 +33,8 @@ public sealed class Zone
 
     private readonly List<Jar> _jars = [];
     private readonly ReadOnlyCollection<Jar> _jarsView;
-    private LiquidMark _storedLiquidType = LiquidMark.Empty;
-    private int _storedLiquidCount;
-    private readonly Dictionary<int, int> _liquidReservations = [];
+    private readonly Dictionary<LiquidMark, int> _storedLiquids = [];
+    private readonly Dictionary<(int ExecutionId, LiquidMark Type), int> _liquidReservations = [];
     private readonly int _jarCapacity;
     private readonly int _liquidCapacity;
     private readonly HashSet<LiquidMark> _acceptedLiquids;
@@ -208,9 +207,39 @@ public sealed class Zone
     public IReadOnlySet<LiquidMark> AcceptedLiquids =>
         Workbench?.AcceptedLiquids ?? _acceptedLiquidsView;
 
-    public LiquidMark StoredLiquidType => Workbench?.StoredLiquidType ?? _storedLiquidType;
+    /// <summary>兼容单液种调用方；普通区含多种液体时返回 Empty，调用方应使用 LiquidStocks。</summary>
+    public LiquidMark StoredLiquidType => Workbench?.StoredLiquidType ??
+        (_storedLiquids.Count == 1 ? _storedLiquids.Keys.Single() : LiquidMark.Empty);
 
-    public int StoredLiquidCount => Workbench?.StoredLiquidCount ?? _storedLiquidCount;
+    /// <summary>液体总量；多液种区为所有类型之和。</summary>
+    public int StoredLiquidCount => Workbench?.StoredLiquidCount ?? _storedLiquids.Values.Sum();
+
+    /// <summary>按液种返回只读库存副本；Workbench 仍只持有其配置的单一液种。</summary>
+    public IReadOnlyDictionary<LiquidMark, int> LiquidStocks =>
+        Workbench is not null
+            ? new ReadOnlyDictionary<LiquidMark, int>(new Dictionary<LiquidMark, int>
+                { [Workbench.StoredLiquidType] = Workbench.StoredLiquidCount })
+            : new ReadOnlyDictionary<LiquidMark, int>(new Dictionary<LiquidMark, int>(_storedLiquids));
+
+    public int LiquidCount(LiquidMark type) => Workbench is not null
+        ? Workbench.StoredLiquidType == type ? Workbench.StoredLiquidCount : 0
+        : _storedLiquids.GetValueOrDefault(type);
+
+    public int ReservedLiquidCountForType(LiquidMark type) => Workbench is not null
+        ? Workbench.StoredLiquidType == type ? Workbench.ReservedLiquidCount : 0
+        : _liquidReservations.Where(pair => pair.Key.Type == type).Sum(pair => pair.Value);
+
+    public int ReservedLiquidCountFor(int executionId, LiquidMark type)
+    {
+        if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
+        return Workbench?.ReservedLiquidCountFor(executionId) ??
+            _liquidReservations.GetValueOrDefault((executionId, type));
+    }
+
+    public int AvailableLiquidCountFor(LiquidMark type) =>
+        Math.Max(0, LiquidCount(type) - (Workbench is not null
+            ? Workbench.ReservedLiquidCount
+            : _liquidReservations.Where(pair => pair.Key.Type == type).Sum(pair => pair.Value)));
 
     /// <summary>已被执行实例预留、其它执行不可用的散装液数量；有工作台时账本跟随工作台（R1）。</summary>
     public int ReservedLiquidCount => Workbench?.ReservedLiquidCount ?? _liquidReservations.Values.Sum();
@@ -220,12 +249,20 @@ public sealed class Zone
     {
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
         return Workbench?.ReservedLiquidCountFor(executionId)
-            ?? _liquidReservations.GetValueOrDefault(executionId);
+            ?? _liquidReservations.Where(pair => pair.Key.ExecutionId == executionId).Sum(pair => pair.Value);
     }
 
     /// <summary>返回预留归属的只读快照，供世界不变式检查使用。</summary>
     internal IReadOnlyDictionary<int, int> LiquidReservationSnapshot() =>
-        Workbench?.LiquidReservationSnapshot() ?? new Dictionary<int, int>(_liquidReservations);
+        Workbench?.LiquidReservationSnapshot() ?? _liquidReservations
+            .GroupBy(pair => pair.Key.ExecutionId)
+            .ToDictionary(group => group.Key, group => group.Sum(pair => pair.Value));
+
+    internal IReadOnlyDictionary<(int ExecutionId, LiquidMark Type), int> LiquidReservationDetailsSnapshot() =>
+        Workbench is not null
+            ? Workbench.LiquidReservationSnapshot().ToDictionary(
+                pair => (pair.Key, Workbench.StoredLiquidType), pair => pair.Value)
+            : new Dictionary<(int ExecutionId, LiquidMark Type), int>(_liquidReservations);
 
     /// <summary>释放指定执行实例的全部预留；终态清理不依赖执行器镜像数量。</summary>
     internal int ReleaseAllLiquidReservations(int executionId, WorldTransitionScope? scope = null)
@@ -236,9 +273,16 @@ public sealed class Zone
         {
             released = Workbench.ReleaseAllLiquidReservations(executionId);
         }
-        else if (!_liquidReservations.Remove(executionId, out released))
+        else
         {
-            return 0;
+            var keys = _liquidReservations.Keys.Where(key => key.ExecutionId == executionId).ToArray();
+            released = 0;
+            foreach (var key in keys)
+            {
+                released += _liquidReservations[key];
+                _liquidReservations.Remove(key);
+            }
+            if (released == 0) return 0;
         }
 
         if (released > 0)
@@ -261,8 +305,7 @@ public sealed class Zone
     {
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
         if (type == LiquidMark.Empty || count <= 0) return false;
-        if (StoredLiquidCount == 0 || StoredLiquidType != type) return false;
-        if (AvailableLiquidCount < count) return false;
+        if (LiquidCount(type) < count || AvailableLiquidCountFor(type) < count) return false;
 
         if (Workbench is not null)
         {
@@ -273,14 +316,18 @@ public sealed class Zone
         }
         else
         {
-            _liquidReservations[executionId] = _liquidReservations.GetValueOrDefault(executionId) + count;
+            var key = (executionId, type);
+            _liquidReservations[key] = _liquidReservations.GetValueOrDefault(key) + count;
         }
 
         Publish(scope);
         return true;
     }
 
-    internal void ConsumeReservedLiquid(int executionId, int count)
+    internal void ConsumeReservedLiquid(int executionId, int count) =>
+        ConsumeReservedLiquid(executionId, Workbench?.StoredLiquidType ?? LiquidMark.Empty, count);
+
+    internal void ConsumeReservedLiquid(int executionId, LiquidMark type, int count)
     {
         if (count <= 0) return;
         if (Workbench is not null)
@@ -288,13 +335,16 @@ public sealed class Zone
             Workbench.ConsumeReservedLiquid(executionId, count);
             return;
         }
-
-        var remaining = _liquidReservations.GetValueOrDefault(executionId) - count;
-        if (remaining <= 0) _liquidReservations.Remove(executionId);
-        else _liquidReservations[executionId] = remaining;
+        var key = (executionId, type);
+        var remaining = _liquidReservations.GetValueOrDefault(key) - count;
+        if (remaining <= 0) _liquidReservations.Remove(key);
+        else _liquidReservations[key] = remaining;
     }
 
-    internal void AddReservedLiquid(int executionId, int count)
+    internal void AddReservedLiquid(int executionId, int count) =>
+        AddReservedLiquid(executionId, Workbench?.StoredLiquidType ?? LiquidMark.Empty, count);
+
+    internal void AddReservedLiquid(int executionId, LiquidMark type, int count)
     {
         if (count <= 0) return;
         if (Workbench is not null)
@@ -302,8 +352,8 @@ public sealed class Zone
             Workbench.AddReservedLiquid(executionId, count);
             return;
         }
-
-        _liquidReservations[executionId] = _liquidReservations.GetValueOrDefault(executionId) + count;
+        var key = (executionId, type);
+        _liquidReservations[key] = _liquidReservations.GetValueOrDefault(key) + count;
     }
 
     /// <summary>
@@ -445,16 +495,8 @@ public sealed class Zone
             return false;
         }
 
-        if (StoredLiquidCount >= LiquidCapacity)
-        {
-            return false;
-        }
-
-        // 工作台区即使存量为 0 也保留声明的液性，作为接受基准；
-        // 普通区在 0 时可以换成被接受的另一种液性。
-        return Workbench is not null
-            ? StoredLiquidType == type
-            : StoredLiquidCount == 0 || StoredLiquidType == type;
+        if (StoredLiquidCount >= LiquidCapacity) return false;
+        return Workbench is not null ? Workbench.StoredLiquidType == type : true;
     }
 
     /// <summary>
@@ -515,14 +557,13 @@ public sealed class Zone
             return ZoneCheck.Reject($"目标区 {target.Name} 是空槽位，不能接收散装液。");
         if (ReferenceEquals(this, target) ||
             type == LiquidMark.Empty ||
-            StoredLiquidCount == 0 ||
-            StoredLiquidType != type)
+            LiquidCount(type) == 0)
         {
             return ZoneCheck.Reject($"源区不提供 {type} 散装液。");
         }
 
-        if (AvailableLiquidCount < 1)
-            return ZoneCheck.Reject($"源区 {Name} 的散装液都已被预留。");
+        if (AvailableLiquidCountFor(type) < 1)
+            return ZoneCheck.Reject($"源区 {Name} 的 {type} 散装液都已被预留。");
         if (!target.CanAcceptLiquid(type))
             return ZoneCheck.Reject($"目标区 {target.Name} 不接受 {type} 散装液或容量不足。");
         return ZoneCheck.Accept();
@@ -537,9 +578,9 @@ public sealed class Zone
         ArgumentNullException.ThrowIfNull(target);
         if (!target.TryAddLiquidCore(type, 1))
             throw new InvalidOperationException($"液体转移在预检后失败：目标区 {target.Name} 不接受 {type}。");
-        if (RemoveLiquidCore(1) != 1)
+        if (RemoveLiquidCore(type, 1) != 1)
         {
-            target.RemoveLiquidCore(1);
+            target.RemoveLiquidCore(type, 1);
             throw new InvalidOperationException("液体转移在预检后失败：源区已不足一份。");
         }
 
@@ -572,17 +613,16 @@ public sealed class Zone
             return ReservedLiquidCheck.Reject($"目标区 {target.Name} 是空槽位，不能接收散装液。");
         if (ReferenceEquals(this, target) ||
             type == LiquidMark.Empty ||
-            StoredLiquidCount == 0 ||
-            StoredLiquidType != type ||
+            LiquidCount(type) == 0 ||
             !target.CanAcceptLiquid(type))
         {
             return ReservedLiquidCheck.Reject($"源区不提供 {type} 散装液，或目标区不接受/容量不足。");
         }
 
-        var ownedReservation = ReservedLiquidCountFor(executionId);
+        var ownedReservation = ReservedLiquidCountFor(executionId, type);
         var consumesReservation = ownedReservation > 0;
-        if (!consumesReservation && AvailableLiquidCount < 1)
-            return ReservedLiquidCheck.Reject($"源区 {Name} 的散装液都已被预留。");
+        if (!consumesReservation && AvailableLiquidCountFor(type) < 1)
+            return ReservedLiquidCheck.Reject($"源区 {Name} 的 {type} 散装液都已被预留。");
         return ReservedLiquidCheck.Accept(consumesReservation);
     }
 
@@ -597,7 +637,7 @@ public sealed class Zone
         ArgumentNullException.ThrowIfNull(target);
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
 
-        if (RemoveLiquidCore(1) != 1)
+        if (RemoveLiquidCore(type, 1) != 1)
             throw new InvalidOperationException("液体转移在预检后失败：源区已不足一份。");
         if (!target.TryAddLiquidCore(type, 1))
         {
@@ -607,10 +647,10 @@ public sealed class Zone
 
         if (consumesReservation)
         {
-            ConsumeReservedLiquid(executionId, 1);
+            ConsumeReservedLiquid(executionId, type, 1);
         }
 
-        target.AddReservedLiquid(executionId, 1);
+        target.AddReservedLiquid(executionId, type, 1);
 
         Publish(scope);
         target.Publish(scope);
@@ -632,33 +672,32 @@ public sealed class Zone
 
     private bool TryAddLiquidCore(LiquidMark type, int count)
     {
-        if (IsWorkbenchSlot && Workbench is null)
-            return false;
-
-        if (Workbench is not null)
-            return Workbench.TryAddLiquid(type, count, notify: false);
-
-        if (type == LiquidMark.Empty || count <= 0 ||
-            (_storedLiquidCount > 0 && _storedLiquidType != type))
-            return false;
-
-        if (_storedLiquidCount == 0) _storedLiquidType = type;
-        _storedLiquidCount += count;
+        if (IsWorkbenchSlot && Workbench is null) return false;
+        if (Workbench is not null) return Workbench.TryAddLiquid(type, count, notify: false);
+        if (type == LiquidMark.Empty || count <= 0) return false;
+        _storedLiquids[type] = _storedLiquids.GetValueOrDefault(type) + count;
         return true;
+    }
+
+    private int RemoveLiquidCore(LiquidMark type, int count)
+    {
+        if (IsWorkbenchSlot && Workbench is null) return 0;
+        if (Workbench is not null)
+            return Workbench.StoredLiquidType == type ? Workbench.RemoveLiquid(count, notify: false) : 0;
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        var stored = _storedLiquids.GetValueOrDefault(type);
+        if (count > stored) return 0;
+        var remaining = stored - count;
+        if (remaining == 0) _storedLiquids.Remove(type);
+        else _storedLiquids[type] = remaining;
+        return count;
     }
 
     private int RemoveLiquidCore(int count)
     {
-        if (IsWorkbenchSlot && Workbench is null)
-            return 0;
-
-        if (Workbench is not null)
-            return Workbench.RemoveLiquid(count, notify: false);
-
-        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
-        if (count > _storedLiquidCount) return 0;
-        _storedLiquidCount -= count;
-        return count;
+        if (Workbench is not null) return Workbench.RemoveLiquid(count, notify: false);
+        var types = _storedLiquids.Where(pair => pair.Value > 0).Select(pair => pair.Key).ToArray();
+        return types.Length == 1 ? RemoveLiquidCore(types[0], count) : 0;
     }
 
     /// <summary>Check：只读复核能否从本区移除 jar；不改动任何状态。</summary>
@@ -773,12 +812,7 @@ public sealed class Zone
             return ZoneCheck.Reject($"区 {Name} 不接受 {type} 散装液。");
         }
 
-        if (_storedLiquidCount > 0 && _storedLiquidType != type)
-        {
-            return ZoneCheck.Reject($"区 {Name} 已有 {_storedLiquidType} 散装液，不能再加入 {type}。");
-        }
-
-        if (count > LiquidCapacity - _storedLiquidCount)
+        if (count > LiquidCapacity - StoredLiquidCount)
         {
             return ZoneCheck.Reject($"区 {Name} 液体容量不足。");
         }
@@ -801,8 +835,7 @@ public sealed class Zone
         }
         else
         {
-            if (_storedLiquidCount == 0) _storedLiquidType = type;
-            _storedLiquidCount += count;
+            _storedLiquids[type] = _storedLiquids.GetValueOrDefault(type) + count;
         }
 
         Publish(scope);
@@ -820,9 +853,19 @@ public sealed class Zone
     internal ZoneCheck CheckRemoveLiquid(int count)
     {
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
-        return count <= StoredLiquidCount - ReservedLiquidCount
+        if (Workbench is null && _storedLiquids.Count > 1 && count > 0)
+            return ZoneCheck.Reject($"区 {Name} 含多种液体，移除时必须指定 LiquidMark。");
+        var type = Workbench?.StoredLiquidType ?? _storedLiquids.Keys.FirstOrDefault();
+        return CheckRemoveLiquid(type, count);
+    }
+
+    internal ZoneCheck CheckRemoveLiquid(LiquidMark type, int count)
+    {
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        if (type == LiquidMark.Empty) return count == 0 ? ZoneCheck.Accept() : ZoneCheck.Reject("移除液种不能为空。");
+        return count <= AvailableLiquidCountFor(type)
             ? ZoneCheck.Accept()
-            : ZoneCheck.Reject($"区 {Name} 只能移除未被预留的液体。");
+            : ZoneCheck.Reject($"区 {Name} 的 {type} 只能移除未被预留的液体。");
     }
 
     /// <summary>Apply：消费 Check 结果移除；状态在预检后变化属于程序错误。</summary>
@@ -830,19 +873,20 @@ public sealed class Zone
     {
         var check = CheckRemoveLiquid(count);
         if (!check.Accepted) throw new InvalidOperationException(check.Reason);
-
-        if (Workbench is not null)
-        {
-            var removed = Workbench.RemoveLiquid(count, notify: false);
-            if (removed > 0) Publish(scope);
-            return removed;
-        }
-
-        _storedLiquidCount -= count;
-        if (count > 0) Publish(scope);
-        return count;
+        var type = Workbench?.StoredLiquidType ?? _storedLiquids.Keys.FirstOrDefault();
+        return ApplyRemoveLiquid(type, count, scope);
     }
 
-    internal int RemoveLiquid(int count, WorldTransitionScope? scope = null) =>
-        ApplyRemoveLiquid(count, scope);
+    internal int ApplyRemoveLiquid(LiquidMark type, int count, WorldTransitionScope? scope = null)
+    {
+        var check = CheckRemoveLiquid(type, count);
+        if (!check.Accepted) throw new InvalidOperationException(check.Reason);
+        var removed = RemoveLiquidCore(type, count);
+        if (removed > 0) Publish(scope);
+        return removed;
+    }
+
+    internal int RemoveLiquid(int count, WorldTransitionScope? scope = null) => ApplyRemoveLiquid(count, scope);
+
+    internal int RemoveLiquid(LiquidMark type, int count, WorldTransitionScope? scope = null) => ApplyRemoveLiquid(type, count, scope);
 }

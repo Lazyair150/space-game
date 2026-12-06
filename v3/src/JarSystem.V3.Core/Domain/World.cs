@@ -276,6 +276,12 @@ public sealed class World
         return RunTransition(TransitionKind.LiquidRemove, null, scope => RemoveLiquid(zone, count, scope));
     }
 
+    public WorldCommandResult TryRemoveLiquid(Zone zone, LiquidMark type, int count)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        return RunTransition(TransitionKind.LiquidRemove, null, scope => RemoveLiquid(zone, type, count, scope));
+    }
+
     private WorldCommandResult RemoveLiquid(Zone zone, int count, WorldTransitionScope? scope = null)
     {
         if (!Owns(zone))
@@ -293,6 +299,8 @@ public sealed class World
             return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "移除数量必须为正。");
         }
 
+        if (zone.StoredLiquidType == LiquidMark.Empty && count > 0)
+            return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "库存含多种液体时必须指定 LiquidMark 移除。");
         if (count > zone.AvailableLiquidCount)
         {
             return WorldCommandResult.Reject(WorldCommandRejection.Capacity, "只能移除未被预留的液体。");
@@ -301,6 +309,17 @@ public sealed class World
         return zone.RemoveLiquid(count, scope) == count
             ? WorldCommandResult.Success()
             : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体移除失败。");
+    }
+
+    private WorldCommandResult RemoveLiquid(Zone zone, LiquidMark type, int count, WorldTransitionScope? scope = null)
+    {
+        if (!Owns(zone)) return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "目标区不属于该世界。");
+        if (SlotClosed(zone) is { } closed) return closed;
+        if (count <= 0) return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "移除数量必须为正。");
+        if (type == LiquidMark.Empty) return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "移除液种不能为空。");
+        return zone.RemoveLiquid(type, count, scope) == count
+            ? WorldCommandResult.Success()
+            : WorldCommandResult.Reject(WorldCommandRejection.Capacity, "指定液种不足或已被预留。");
     }
 
     public WorldCommandResult TryTransferJar(Zone source, Zone target, Jar jar)
@@ -640,6 +659,15 @@ public sealed class World
                 .OrderBy(pair => pair.Key)
                 .Select(pair => new LiquidReservationSnapshot(pair.Key, pair.Value))
                 .ToArray();
+            var liquidStocks = zone.LiquidStocks
+                .OrderBy(pair => pair.Key)
+                .Select(pair => new LiquidStockSnapshot(
+                    pair.Key, pair.Value, zone.ReservedLiquidCountForType(pair.Key), zone.AvailableLiquidCountFor(pair.Key)))
+                .ToArray();
+            var reservationDetails = zone.LiquidReservationDetailsSnapshot()
+                .OrderBy(pair => pair.Key.ExecutionId).ThenBy(pair => pair.Key.Type)
+                .Select(pair => new LiquidReservationDetailSnapshot(pair.Key.ExecutionId, pair.Key.Type, pair.Value))
+                .ToArray();
 
             WorkbenchResourceSnapshot? workbench = null;
             if (zone.Workbench is { } source)
@@ -679,7 +707,9 @@ public sealed class World
                 Array.AsReadOnly(reservations),
                 Array.AsReadOnly(jars.ToArray()),
                 workbench,
-                ZoneVersion(zone));
+                ZoneVersion(zone),
+                Array.AsReadOnly(liquidStocks),
+                Array.AsReadOnly(reservationDetails));
         }
 
         return new WorldResourceSnapshot(Version, Array.AsReadOnly(snapshots));
