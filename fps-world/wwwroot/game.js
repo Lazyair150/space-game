@@ -648,6 +648,7 @@ function renderState(next) {
     if (event.id <= lastEventId) continue;
     lastEventId = Math.max(lastEventId, event.id);
     if (event.kind === "SkillReleased") applySkillEffect(event);
+    if (event.kind === "SkillStoneUnlocked") showToast("任务完成 · 获得定向光束技能石与第二技能槽");
   }
   syncActiveEffects(state.activeEffects);
 }
