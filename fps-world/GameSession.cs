@@ -175,15 +175,17 @@ public sealed class GameSession
             var mainInstanceId = mainInstance.Id.ToString();
             var secondaryInstanceId = secondaryInstance.Id.ToString();
             var jarShape = ElementJarMapping.ShapeFor(_innateElementKind).Value;
+            var ownedSkillIds = Array.AsReadOnly(_skills.Where(pair => pair.Value.Unlocked)
+                .Select(pair => pair.Key).OrderBy(id => id, StringComparer.Ordinal).ToArray());
             var canonical = string.Join("|", 1, _characterId, mainInstanceId, mainPreset.Id,
                 secondaryInstanceId, secondaryPreset.Id, _activeLiquidSlotType, _innateElementKind,
                 jarShape, ElementJarPeriodTicks, LiquidSlotPeriodTicks, _unlockedSkillSlots,
-                string.Join(",", _skillSlotAssignments));
+                string.Join(",", ownedSkillIds), string.Join(",", _skillSlotAssignments));
             var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
             _loadoutSnapshot = new LoadoutSnapshot(1, _characterId, mainInstanceId, mainPreset.Id,
                 secondaryInstanceId, secondaryPreset.Id, _activeLiquidSlotType.ToString(),
                 ElementJarMapping.DisplayName(_innateElementKind), jarShape, ElementJarPeriodTicks,
-                LiquidSlotPeriodTicks, _unlockedSkillSlots, _skillSlotAssignments, fingerprint);
+                LiquidSlotPeriodTicks, _unlockedSkillSlots, ownedSkillIds, _skillSlotAssignments, fingerprint);
             _launched = true;
             RefreshMonitors();
             AddLog($"战前构筑已冻结：{character.Name}；Main={mainPreset.Name}；Secondary={secondaryPreset.Name}；快捷栏={string.Join(",", _skillSlotAssignments)}。");
