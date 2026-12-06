@@ -1,6 +1,6 @@
 # 44 — 设计说明：Web 投影跟进身份模型（WEB-001）
 
-- 状态：已决策（P2，本轮不实施；Web 暂按"普通宿主"边界运行）
+- 状态：已决策（P2，本轮不实施；当前 Web 仍直接引用 Core，不代表已成为公开 API 宿主）
 - 日期：2026-12-06
 - 关联：docs/30/WB-10、docs/31（P2 待办）、docs/39（观察身份 ADR）、docs/33 WEB-001
 
@@ -16,7 +16,7 @@ Web 检视台（src/JarSystem.V3.Web）当前仍通过 Main/Secondary 字段编�
    - 编辑操作 = 公开命令（CreateWorkbench/AttachWorkbench/DetachWorkbench/TransferJar/...），不再直接操作 World；
    - 空槽与已装配身份在 DTO 中显式区分（`InstalledAt: null` = 已卸载）。
 3. **时机**：与 docs/39（观察契约身份化）合并到 P2 实施——两者都要求"身份进入投影层"，一次改造完成，避免两次破坏 Web DTO。
-4. **本轮完成的边界**：Web 在当前形态下继续可用（它只读快照 + 发命令，不破坏规则）；不实施部分记录于 docs/33 的 WEB-001 行。
+4. **本轮完成的边界**：Web 在当前形态下继续作为 Core 直连演示宿主运行；本轮不迁移项目引用、不宣称公开 API 接入。WEB-001 的公开 API 迁移仅为 P2 决策。
 
 ## 理由
 

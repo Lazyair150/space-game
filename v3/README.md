@@ -100,8 +100,18 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 - 最终交付工作流以 `docs/32` 至 `docs/38` 为入口；任务状态以 `docs/33`、验收证据以 `docs/35`、实际变更以 `docs/36` 为准。
 - 首轮规则收敛已修复跨区域资源转移提交边界、普通拒绝消耗 CommitId、运行期订单阴阳混装三项问题。
 - 已新增 Contracts / Runtime 项目与 `V3WorldSession`，提供 Session 生命周期、稳定句柄、资源命令、订单启动、显式 Scheduler 推进、快照和状态变化通知。
-- 已新增只直接引用 Runtime 的独立宿主示例；CI run 47636861997 已实际运行成功，Release Build 0 warnings / 0 errors，349/349 tests；HostSample 完成资源转移、订单执行、状态查询（Delivered=1/1），公开 API 边界扫描、AbortExecution、SessionRevision 和 Workbench Observation 身份测试通过。
-- 仍未完成：完整规则调用路径审计、WorkBench 观察身份收敛、API 兼容性与版本治理、Godot 宿主适配、持久化范围决策和最终验收。
+- 已新增只直接引用 Runtime 的独立宿主示例；CI run 47637818806 已实际运行成功，Release Build 0 warnings / 0 errors，363/363 tests；HostSample 完成资源转移、订单执行、状态查询（Delivered=1/1），公开 API 边界、句柄生命周期、通知、SessionRevision 和 Workbench Observation 身份测试通过。Windows 本地运行记录 350/350 通过，详见 docs/36。
+- 仍未完成：Godot 宿主适配器、Web 公开 API 迁移（P2）、宿主重放恢复示例、最终发布审查。持久化边界、tick 时间、API 版本治理与固定四位置模型已分别由 docs/39–44 决策；当前 API 版本为 1.0.0-preview.2。Web 仍直接引用 Core，不应描述为已迁移。
 
 
 - [Design Note 0004：V3 当前交付范围保留固定四位置模型](docs/architecture/design-note-0004-fixed-four-zone-model.md)
+
+
+## 当前决策记录（2026-12-06）
+
+- [39 Workbench 提交观察身份](docs/39-ADR-提交观察中的Workbench身份.md)
+- [40 固定四位置模型边界](docs/40-ADR-固定四位置模型边界.md)
+- [41 持久化范围决策](docs/41-ADR-持久化范围决策.md)
+- [42 游戏时间适配](docs/42-ADR-游戏时间适配.md)
+- [43 API 版本治理](docs/43-ADR-API版本治理.md)
+- [44 Web 投影跟进](docs/44-设计说明-Web投影跟进.md)

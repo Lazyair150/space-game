@@ -2,11 +2,11 @@
 
 - 状态：已决策
 - 日期：2026-12-06
-- 关联：docs/32 目标 2、docs/34 §版本、docs/33 API-003、tests/ApiContractBoundaryTests（契约边界测试）
+- 关联：docs/32 目标 2、docs/34 §版本、docs/33 API-003、tests/V3ContractBoundaryTests 与 ApiPublicSurfaceTests
 
 ## 背景
 
-`JarSystem.V3.Contracts` 已发布契约版本 `1.0.0-preview.1`（`V3ApiContracts.V3ApiVersion`），并有程序集边界测试（Contracts 不引用 Core、公开签名不泄漏 Core 类型）。缺少的是正式的版本治理规则：何时算破坏性变更、如何演进、宿主如何判断兼容。
+`JarSystem.V3.Contracts` 已发布契约版本 `1.0.0-preview.2`（`V3ApiContracts.V3ApiVersion`），并有程序集边界测试（Contracts 不引用 Core、公开签名不泄漏 Core 类型）。缺少的是正式的版本治理规则：何时算破坏性变更、如何演进、宿主如何判断兼容。
 
 ## 决策
 
@@ -28,7 +28,7 @@
 
 - 正面：宿主可以安全升级 V3 而不重写逻辑；破坏性变更被流程强制可见。
 - 负面：新增公开成员前需要多想一步（这是有意的摩擦）。
-- 验收：新增公开面快照测试（本轮已加 `ApiPublicSurfaceTests`）；docs/35 API-003 行更新为"已实施"。
+- 验收：新增公开面快照测试（本轮已加 `ApiPublicSurfaceTests`，并由 V3ContractBoundaryTests 覆盖行为契约）；docs/35 API-003 行更新为"已实施"。
 
 ## 待办（进入 1.0.0 正式版时）
 
