@@ -663,6 +663,8 @@ function renderState(next) {
   state = next;
   document.body.classList.toggle("precombat", !state.isLaunched);
   const beamUnlocked = !!state.skills.find(skill => skill.id === "beam")?.unlocked;
+  const characterLabels = { "ranger-01": "RANGER-01", "storm-02": "STORM-02", "frost-03": "FROST-03" };
+  $("#player-unit-name").textContent = characterLabels[state.characterId] || state.characterId.toUpperCase();
   $("#loadout-skill-2").disabled = !beamUnlocked;
   for (const select of [$("#loadout-skill-1"), $("#loadout-skill-2")]) {
     const beamOption = select.querySelector('option[value="beam"]');
