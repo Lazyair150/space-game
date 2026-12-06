@@ -368,10 +368,14 @@ function drawEffects() {
   for (const effect of game.effects) {
     const progress = effect.age / effect.duration;
     if (effect.type === "pulse") {
-      const radius = effect.radius * (.35 + progress * .65);
+      // The field edge is the actual damage radius; only opacity pulses over time.
+      ctx.globalAlpha = Math.max(.28, 1 - progress * .62);
       ctx.fillStyle = "#63d9e722"; ctx.strokeStyle = "#8cecf2";
-      ctx.lineWidth = 5 * (1 - progress) + 1;
-      ctx.beginPath(); ctx.arc(effect.x, effect.y, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 3 + Math.sin(effect.age * 12) * 1.2;
+      ctx.beginPath(); ctx.arc(effect.x, effect.y, effect.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([7, 6]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(effect.x, effect.y, effect.radius * .94, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
     } else {
       ctx.globalAlpha = 1 - progress;
       ctx.strokeStyle = "#c8a6ff"; ctx.lineWidth = effect.width;
