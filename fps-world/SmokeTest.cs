@@ -54,6 +54,18 @@ internal static class SmokeTest
             initial.Workbenches.Select(item => item.CatalogId).Distinct(StringComparer.Ordinal).Count() != WorkbenchCatalog.Presets.Count)
             throw new InvalidOperationException("角色功法库必须展示全部已拥有实例，且 CatalogId 唯一、装配槽位只占用两项。");
 
+        var invalidLoadoutRejected = false;
+        try
+        {
+            _ = new GameSession().Launch(new LoadoutRequest("ranger-01", "yin-main", "starter-secondary", new[] { "pulse" }));
+        }
+        catch (ArgumentException)
+        {
+            invalidLoadoutRejected = true;
+        }
+        if (!invalidLoadoutRejected)
+            throw new InvalidOperationException("角色液体槽与 Main 功法液性不兼容时，必须在出战前拒绝构筑。");
+
         var yinConfigSession = new GameSession();
         var yinConfigState = yinConfigSession.Launch(new LoadoutRequest("storm-02", "yin-main", "starter-secondary", new[] { "pulse" }));
         var starterMain = yinConfigState.Workbenches.Single(item => item.CatalogId == "starter-main");
