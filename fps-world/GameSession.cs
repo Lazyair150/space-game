@@ -205,8 +205,6 @@ public sealed class GameSession
         lock (_sync)
         {
             if (!_launched) return new StartSkillResult(false, "尚未确认战前构筑。", StateUnsafe());
-            if (!_skillSlotAssignments.Contains(skillId, StringComparer.Ordinal))
-                return new StartSkillResult(false, "该技能未装配到快捷栏。", StateUnsafe());
             if (!_skills.TryGetValue(skillId, out var slot))
             {
                 return new StartSkillResult(false, "不存在这项技能订单。", StateUnsafe());
@@ -215,6 +213,8 @@ public sealed class GameSession
             {
                 return new StartSkillResult(false, "技能石尚未解锁；先完成当前任务。", StateUnsafe());
             }
+            if (!_skillSlotAssignments.Contains(skillId, StringComparer.Ordinal))
+                return new StartSkillResult(false, "该技能未装配到快捷栏。", StateUnsafe());
 
             if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(originX) || !double.IsFinite(originY) || Math.Abs(x) > 10000 || Math.Abs(y) > 10000 || Math.Abs(originX) > 10000 || Math.Abs(originY) > 10000)
             {
