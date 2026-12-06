@@ -1393,9 +1393,13 @@ public sealed class World
                 problems.Add($"{zone.Name} 仍有 {zone.ReservedLiquidCount} 份液体预留未释放。");
             }
 
-            if (zone.StoredLiquidCount > 0 && !zone.AcceptedLiquids.Contains(zone.StoredLiquidType))
+            foreach (var (type, count) in zone.LiquidStocks)
             {
-                problems.Add($"{zone.Name} 的存量液性不在接受集合内。");
+                if (type == LiquidMark.Empty || count <= 0 || !zone.AcceptedLiquids.Contains(type))
+                    problems.Add($"{zone.Name} 的存量液性 {type} 不在接受集合内或数量非法。");
+                var reserved = zone.ReservedLiquidCountForType(type);
+                if (reserved < 0 || reserved > count)
+                    problems.Add($"{zone.Name} 的 {type} 预留越界。");
             }
 
             foreach (var jar in zone.Jars)

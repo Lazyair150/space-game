@@ -100,6 +100,20 @@ public sealed class ZonePrimitiveTransitionTests
     }
 
     [Fact]
+    public void MultiLiquidZoneRequiresExplicitTypeForRemoval()
+    {
+        var zone = new Zone("角色资源区", liquidCapacity: 4);
+        Assert.True(zone.TryAddLiquid(LiquidMark.Yin, 2));
+        Assert.True(zone.TryAddLiquid(LiquidMark.Yang, 2));
+        Assert.False(zone.RemoveLiquid(1));
+        Assert.Equal(2, zone.LiquidCount(LiquidMark.Yin));
+        Assert.Equal(2, zone.LiquidCount(LiquidMark.Yang));
+        Assert.Equal(1, zone.RemoveLiquid(LiquidMark.Yin, 1));
+        Assert.Equal(1, zone.LiquidCount(LiquidMark.Yin));
+        Assert.Equal(2, zone.LiquidCount(LiquidMark.Yang));
+    }
+
+    [Fact]
     public void SameZoneLiquidTransferIsRejectedWithoutNotification()
     {
         var zone = new Zone("同一区", liquidCapacity: 3);
