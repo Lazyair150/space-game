@@ -29,7 +29,7 @@ dotnet run --project fps-world/FpsWorld.csproj -c Release
 
 1. WASD 移动，鼠标瞄准，鼠标左键或 Space 发射基础弹丸。
 2. 按 **I** 或点击“打开内功世界”管理角色内部资源；界面打开时战斗与 World Tick 不暂停。
-3. 角色只有 Jar 槽与单液体槽。角色选择决定 Jar 元素形状和当前激活液种；液体槽不能同时存储 Yin / Yang。当前 Ranger 每 20 Host Tick 生产一份阳液、每 60 Host Tick 生产一个火元素圆形空 Jar。生产通过 V3 World 命令进入唯一库存。Jar 入账后浏览器显示弹珠生成反馈。
+3. 角色只有 Jar 槽与单液体槽。角色选择决定 Jar 元素形状和当前激活液种；液体槽不能同时存储 Yin / Yang。当前 Ranger 每 20 Host Tick 生产一份阳液、每 20 Host Tick 生产一个火元素圆形空 Jar。生产通过 V3 World 命令进入唯一库存。Jar 入账后浏览器显示弹珠生成反馈。
 4. 在内功资源面板把 Jar / 内元转入 Main 或 Secondary 功法工作区。每次转移都由 V3 World 验证并提交。
 5. 点击功法面板中的“管理功法”查看、卸载或装配 Workbench 实例。功法库提供多种形状/液性/容量配置；所有实例使用同一套 Workbench 操作能力，Main / Secondary 槽位决定路线职责。功法实例身份与库存由 V3 保留。
 6. 技能卡片显示 Monitor 的订单可行性。点击技能后，Host 调用 Scheduler 对当前 World 重新求解并启动 Execution。
