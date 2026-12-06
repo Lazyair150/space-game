@@ -16,9 +16,9 @@
 | 游戏概念 | V3 / Host 对应 | 当前边界 |
 |---|---|---|
 | 角色内功世界 | GameSession 持有的 V3 World | 当前一名玩家角色一个 World |
-| 先天阴阳 | Host 角色固有属性 | 通过 GameStateDto.InnateAttributes 暴露；尚未成为 Core 属性；Yang 液体是当前可消耗内元 |
-| 元素 | JarType.Shape | 圆、方、三角、长等形状表达元素类型 |
-| 内生资源 | World.Resource | Host Tick 驱动生产，资源只在角色内部 |
+| 先天阴阳 | Host 角色固有属性 + `LiquidMark.Yin/Yang` | 阴阳禀赋决定可生产阴液/阳液；两种液体是独立 V3 资源，各自有生产率 |
+| 元素属性 | `JarType.Shape` | 元素属性决定角色内生生产的 Jar 类型/形状 |
+| 内生资源 | `World.Resource` | 阴液、阳液与元素 Jar 均进入角色内层 V3 Resource 区 |
 | 功法 | Workbench 实例 | 提供形状处理、液性、容量与操作能力 |
 | 功法槽 | Main / Secondary Zone | 角色内层 World 拓扑，不是地图位置 |
 | 学习功法 | 获得可选 Workbench 实例 | 当前原型启动时预置两种实例，成长解锁尚未实现 |
@@ -29,11 +29,11 @@
 
 ## 3. 阴阳与元素的边界
 
-- 先天阴阳属于角色固有属性；不能把先天属性本身当作一次性消耗资源。
-- Yin / Yang 液体是 V3 的可流动资源类型。
-- 当前 Core 的单个 Zone / Workbench 库存只能持有一种 LiquidMark，不能同时储存 Yin 与 Yang。
-- 当前原型的技能路线使用 Yang 内元；阴性内元的生产、储存和技能用途仍是待设计能力。
-- 元素由 JarType.Shape 表达。技能订单要求特定形状与数量，Jar 数量就是技能消耗的重要组成。
+- 先天阴阳属于角色固有属性，决定角色能够生产阴液、阳液的种类与生产率；先天属性本身不作为一次性消耗资源。
+- Yin / Yang 液体都是 V3 可流动资源，分别生产、计量、转移、预留和消耗。
+- 当前 Core 的普通 Zone / Workbench 只能持有一种 LiquidMark；普通 Resource 区尚不能同时储存 Yin 与 Yang，这是必须扩展的 Core 缺口。
+- 当前原型只生产 Yang；双液种生产、库存、独立预留与技能路线尚未实现。
+- 元素属性决定 JarType.Shape 的生产类型。技能订单要求特定形状与数量，Jar 数量就是技能消耗的重要组成。
 
 ## 4. 功法与技能
 
