@@ -57,6 +57,12 @@ internal static class WorkbenchCatalog
                 Array.AsReadOnly(new[] { LiquidMark.Yin }),
                 LiquidMark.Yin, 0, 8, 8),
             new WorkbenchPresetDefinition(
+                "yin-wide-main", "阴性宽域配置", "圆/方主形，长/三角附加，阴性内元，容量 10.",
+                Array.AsReadOnly(new[] { "圆", "方" }),
+                Array.AsReadOnly(new[] { "长", "三角" }),
+                Array.AsReadOnly(new[] { LiquidMark.Yin }),
+                LiquidMark.Yin, 0, 10, 10),
+            new WorkbenchPresetDefinition(
                 "wide-main", "宽域配置", "圆/方主形，长/三角附加，阳性内元，容量 10。",
                 Array.AsReadOnly(new[] { "圆", "方" }),
                 Array.AsReadOnly(new[] { "长", "三角" }),
