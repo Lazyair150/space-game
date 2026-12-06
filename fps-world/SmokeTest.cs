@@ -25,6 +25,31 @@ internal static class SmokeTest
             !WorkbenchCatalog.CreateInstance("starter-main").MainShapes.Select(shape => shape.Value).SequenceEqual(new[] { "圆", "方" }))
             throw new InvalidOperationException("功法库配置必须有唯一 ID，并创建同一 Workbench 类型而非功能子类。");
 
+        if (initial.Workbenches.Count != WorkbenchCatalog.Presets.Count ||
+            initial.Workbenches.Count(item => item.SlotId is null) != WorkbenchCatalog.Presets.Count - 2 ||
+            initial.Workbenches.Select(item => item.CatalogId).Distinct(StringComparer.Ordinal).Count() != WorkbenchCatalog.Presets.Count)
+            throw new InvalidOperationException("角色功法库必须展示全部已拥有实例，且 CatalogId 唯一、装配槽位只占用两项。");
+
+        var yinConfigSession = new GameSession();
+        var yinConfigState = yinConfigSession.State();
+        var starterMain = yinConfigState.Workbenches.Single(item => item.CatalogId == "starter-main");
+        var yinMain = yinConfigState.Workbenches.Single(item => item.CatalogId == "yin-main");
+        if (!yinConfigSession.DetachWorkbench("main").Accepted ||
+            !yinConfigSession.AttachWorkbench("main", yinMain.Id).Accepted)
+            throw new InvalidOperationException("角色应能将已拥有的阴性功法配置装配到 Main 槽。");
+        for (var i = 0; i < 60; i++) yinConfigSession.Tick();
+        var yinResources = yinConfigSession.State();
+        if (yinResources.ResourceJars.Count == 0 ||
+            !yinConfigSession.TransferJarToWorkbench(
+                yinResources.ResourceJars[0].Index, "main", yinResources.ResourceJars[0].Type).Accepted)
+            throw new InvalidOperationException("阴性功法替换测试没有获得并转移所需 Jar。");
+        if (yinConfigSession.TransferLiquidToWorkbench("main", "Yang").Accepted ||
+            !yinConfigSession.TransferLiquidToWorkbench("main", "Yin").Accepted ||
+            !yinConfigSession.State().Skills.Single(skill => skill.Id == "pulse").Feasible)
+            throw new InvalidOperationException("替换为阴性配置后，Main 应拒绝阳液并能使用阴液完成相同基础订单。");
+        if (yinConfigSession.State().Workbenches.Single(item => item.Id == starterMain.Id).SlotId is not null)
+            throw new InvalidOperationException("卸载后的原功法实例必须保留在功法库中，而不是被销毁。");
+
         if (initial.ActiveEffects.Count != 0)
             throw new InvalidOperationException("初始角色内功世界不应存在已释放的持续效果。");
         if (!initial.InnateAttributes.SequenceEqual(new[] { "Yin", "Yang", "火" }))
