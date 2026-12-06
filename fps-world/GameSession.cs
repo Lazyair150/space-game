@@ -18,6 +18,8 @@ public sealed class GameSession
     private const ElementKind InnateElementKind = ElementKind.Fire;
     private readonly object _sync = new();
     private readonly Dictionary<string, SkillRuntime> _skills = new(StringComparer.Ordinal);
+    private readonly Dictionary<WorkbenchId, Workbench> _ownedWorkbenchInstances = [];
+    private readonly Dictionary<WorkbenchId, WorkbenchPresetDefinition> _workbenchPresetByInstance = [];
     private readonly List<GameEventDto> _events = new();
     private readonly List<FlowFrameDto> _flowFrames = new();
     private IDisposable? _commitSubscription;
@@ -43,10 +45,20 @@ public sealed class GameSession
     {
         lock (_sync)
         {
-            // 功法库只提供 Workbench 实例配置；所有实例仍是同一种 Workbench，
-            // Main / Secondary 槽位决定其在路线中的职责。
-            var main = WorkbenchCatalog.CreateInstance("starter-main");
-            var secondary = WorkbenchCatalog.CreateInstance("starter-secondary");
+            // 角色拥有功法库中的 Workbench 实例；Main / Secondary 只是装配槽位。
+            // 每个配置都创建独立实例身份，未装配实例仍留在角色功法库中。
+            _ownedWorkbenchInstances.Clear();
+            _workbenchPresetByInstance.Clear();
+            foreach (var preset in WorkbenchCatalog.Presets)
+            {
+                var instance = preset.CreateInstance();
+                _ownedWorkbenchInstances.Add(instance.Id, instance);
+                _workbenchPresetByInstance.Add(instance.Id, preset);
+            }
+            var main = _ownedWorkbenchInstances.Single(pair =>
+                _workbenchPresetByInstance[pair.Key].Id == "starter-main").Value;
+            var secondary = _ownedWorkbenchInstances.Single(pair =>
+                _workbenchPresetByInstance[pair.Key].Id == "starter-secondary").Value;
 
             _commitSubscription?.Dispose();
             _world = new World(main, secondary);
@@ -255,7 +267,7 @@ public sealed class GameSession
                 return new WorkbenchChangeResult(false, "未知的工作台槽位。", StateUnsafe());
             }
 
-            var workbench = _world.KnownWorkbenches.FirstOrDefault(item =>
+            var workbench = _ownedWorkbenchInstances.Values.FirstOrDefault(item =>
                 string.Equals(item.Id.ToString(), workbenchId, StringComparison.OrdinalIgnoreCase));
             if (workbench is null)
             {
@@ -337,7 +349,7 @@ public sealed class GameSession
         {
             // 只有 V3 的 Delivered 终态才会产生外部技能释放事件。
             slot.Monitor.Fulfill(slot.Order);
-            var durationTicks = slot.Id == "pulse" ? 30 : 20;
+            var durationTicks = slot.Definition.DurationTicks;
             var deliveredElement = deliveredShape is { } shape
                 ? ElementJarMapping.DisplayNameFor(shape)
                 : ElementJarMapping.DisplayNameFor(new ShapeId(slot.OutputShape));
@@ -468,14 +480,18 @@ public sealed class GameSession
                 _world.Secondary.Generation, _world.Secondary.WorkbenchId?.ToString())
         };
 
-        var workbenches = _world.KnownWorkbenches.Select(workbench =>
+        var workbenches = _ownedWorkbenchInstances.Values.Select(workbench =>
         {
             _world.TryGetWorkbenchZone(workbench.Id, out var zone);
             var slotId = ReferenceEquals(zone, _world.Main) ? "main"
                 : ReferenceEquals(zone, _world.Secondary) ? "secondary"
                 : null;
+            var preset = _workbenchPresetByInstance[workbench.Id];
             return new WorkbenchStateDto(
                 workbench.Id.ToString(),
+                preset.Id,
+                preset.Name,
+                preset.Description,
                 slotId,
                 workbench.MainShapes.Select(shape => shape.Value).ToArray(),
                 workbench.ExtraShapes.Select(shape => shape.Value).ToArray(),
@@ -918,6 +934,9 @@ public sealed record WorkbenchSlotStateDto(
 
 public sealed record WorkbenchStateDto(
     string Id,
+    string CatalogId,
+    string Name,
+    string Description,
     string? SlotId,
     IReadOnlyList<string> MainShapes,
     IReadOnlyList<string> ExtraShapes,
