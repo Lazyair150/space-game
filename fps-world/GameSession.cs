@@ -311,6 +311,10 @@ public sealed class GameSession
         while (slot.ObservedEventCount < execution.Events.Count)
         {
             var item = execution.Events[slot.ObservedEventCount++];
+            if (item.Kind == ExecutionEventKind.Delivered && slot.Execution is { } deliveredExecution)
+            {
+                AttachDeliveredArtifacts(deliveredExecution.ExecutionId, item.Jars);
+            }
             AddEvent("V3:" + item.Kind, slot.Id, item.Description, captureFlowFrame: false);
         }
 
@@ -623,6 +627,27 @@ public sealed class GameSession
         _ => "空"
     };
 
+    private void AttachDeliveredArtifacts(int executionId, IReadOnlyList<Jar>? jars)
+    {
+        if (jars is null) return;
+        var index = _flowFrames.FindLastIndex(frame =>
+            frame.Kind == "V3:Delivered" && frame.ExecutionId == executionId);
+        if (index < 0) return;
+
+        var delivered = jars.Select((jar, position) => new FlowJarSnapshotDto(
+            position,
+            jar.Type.Shape.Value,
+            LiquidLabel(jar.Type.Liquid),
+            null)).ToArray();
+        var current = _flowFrames[index];
+        _flowFrames[index] = current with
+        {
+            DeliveredJars = delivered,
+            Label = current.Label + " · 交付产物：" +
+                string.Join("、", delivered.Select(jar => jar.Shape + (jar.Liquid == "空" ? "" : "·" + jar.Liquid)))
+        };
+    }
+
     private void TrimFlowFrames()
     {
         if (_flowFrames.Count > 160) _flowFrames.RemoveAt(0);
@@ -705,7 +730,8 @@ public sealed record FlowFrameDto(
     int? ExecutionId = null,
     IReadOnlyList<string>? Facts = null,
     IReadOnlyList<FlowZoneSnapshotDto>? Zones = null,
-    bool SnapshotCaptureFailed = false);
+    bool SnapshotCaptureFailed = false,
+    IReadOnlyList<FlowJarSnapshotDto>? DeliveredJars = null);
 
 public sealed record FlowZoneSnapshotDto(
     string Id,

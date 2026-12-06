@@ -86,10 +86,10 @@ internal static class SmokeTest
             throw new InvalidOperationException("锁定帧没有保留 V3 提交身份、Jar 占用和液体预留的真实快照。");
         if (deliveredFrame.CommitId is null || deliveredFrame.Zones is null)
             throw new InvalidOperationException("Delivered 提交快照缺少提交身份或区域快照。");
-        var deliveredJars = deliveredFrame.Zones.Single(zone => zone.Id == "order").Jars;
-        Console.WriteLine($"V3 Delivered 输出 Jar：{string.Join("、", deliveredJars.Select(jar => jar.Shape + (jar.Liquid == "空" ? "" : "·" + jar.Liquid)))}");
-        if (deliveredJars.Count == 0)
-            throw new InvalidOperationException("Delivered 提交快照没有显示输出 Jar 进入订单区。");
+        var deliveredJars = deliveredFrame.DeliveredJars ?? Array.Empty<FlowJarSnapshotDto>();
+        Console.WriteLine($"V3 Delivered 交付产物：{string.Join("、", deliveredJars.Select(jar => jar.Shape + (jar.Liquid == "空" ? "" : "·" + jar.Liquid)))}");
+        if (!deliveredJars.Any(jar => jar.Shape == "方"))
+            throw new InvalidOperationException("Delivered 事件没有保留订单实际交付的方形 Jar 产物。");
 
         for (var i = 0; i < 25 && session.State().ResourceJars.Count == 0; i++)
         {

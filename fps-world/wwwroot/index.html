@@ -87,13 +87,13 @@
       </section>
 
       <section class="panel flow-panel" id="flow-panel">
-        <div class="panel-heading"><div><span class="eyebrow">V3 RESOURCE TRACE</span><h2>资源流动回放</h2></div><span class="solver-tag" id="flow-position">LIVE</span></div>
-        <p class="panel-intro">按事件记录资源区、工作台库存与执行状态快照。可逐步查看生成、转移、锁定、操作和交付。</p>
+        <div class="panel-heading"><div><span class="eyebrow">V3 RESOURCE TRACE</span><h2>资源流动观察</h2></div><span class="solver-tag" id="flow-position">LIVE</span></div>
+        <p class="panel-intro">按 V3 提交顺序查看真实提交后的快照。历史观察只移动界面游标，不回退世界时间；可检查 Jar 类型、占用、液体预留、队列与交付产物。</p>
         <div class="flow-playback-controls">
           <button class="workbench-action" data-flow-action="prev">上一步</button>
           <button class="workbench-action" data-flow-action="play" id="flow-play">自动播放</button>
           <button class="workbench-action" data-flow-action="next">下一步</button>
-          <button class="workbench-action" data-flow-action="live">实时</button>
+          <button class="workbench-action" data-flow-action="live">当前世界</button>
         </div>
         <div id="flow-detail" class="flow-detail"><p class="empty-log">等待资源与订单事件…</p></div>
         <div id="flow-timeline" class="flow-timeline"><p class="empty-log">等待资源与订单事件…</p></div>

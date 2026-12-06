@@ -493,7 +493,7 @@ function renderFlowTimeline() {
       <span class="flow-arrow">→</span>
       <div class="flow-node"><small>MONITOR / EXECUTION</small><b>可行性：${frame.monitorFeasible === null ? "待 Monitor 更新" : frame.monitorFeasible ? "可行" : "不可行"}</b><b>队列 × ${frame.mainQueueCount}</b><b>${escapeHtml(frame.executionState || "未启动")}</b></div>
       <span class="flow-arrow">→</span>
-      <div class="flow-node skill-node"><small>SKILL</small><b>${frame.kind === "SkillReleased" ? "已交付 / 已释放" : "等待 Delivered"}</b></div>
+      <div class="flow-node skill-node"><small>SKILL</small><b>${frame.kind === "V3:Delivered" || frame.kind === "SkillReleased" ? "已交付" : "等待 Delivered"}</b></div>
     </div>
     <div class="flow-branch-node"><small>SECONDARY WORKBENCH</small><b>Jar × ${frame.secondaryJarCount} · 液体 × ${frame.secondaryStoredLiquid}</b></div>
     <div class="flow-snapshot-grid">
@@ -507,6 +507,7 @@ function renderFlowTimeline() {
     ${frame.commitId ? `<div class="flow-commit-detail">
       <header><b>V3 Commit #${frame.commitId}</b><span>${escapeHtml(frame.transition || "")} · World v${frame.worldVersion}</span></header>
       <p>Execution：${frame.executionId ?? "—"} · Facts：${(frame.facts ?? []).map(escapeHtml).join("、") || "无"}</p>
+      ${frame.deliveredJars?.length ? `<p><b>交付产物（已从世界库存移出）：</b>${frame.deliveredJars.map(jar => `${escapeHtml(jar.shape)}${jar.liquid !== "空" ? "·" + escapeHtml(jar.liquid) : ""}`).join("、")}</p>` : ""}
       ${frame.snapshotCaptureFailed ? '<strong class="flow-snapshot-error">快照捕获失败；该帧不能用于资源状态验证</strong>' : (frame.zones ?? []).map(zone => `<section class="flow-zone-detail">
         <b>${escapeHtml(zone.name)} · v${zone.zoneVersion}</b>
         <span>Jar：${zone.jars.length ? zone.jars.map(jar => `${escapeHtml(jar.shape)}${jar.liquid !== "空" ? "·" + escapeHtml(jar.liquid) : ""}${jar.executionId !== null ? " [锁定 E" + jar.executionId + "]" : ""}`).join("、") : "空"}</span>
