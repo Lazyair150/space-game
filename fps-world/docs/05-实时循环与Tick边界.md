@@ -87,3 +87,16 @@ V3 Core 不启动线程、不读取墙钟、不主动运行。宿主决定何时
 - Delivered 之前不释放技能；
 - Abort/Failed 不释放技能；
 - 同一提交事实只映射一次表现效果。
+## 8. 世界时间与历史观察必须分离
+
+世界时间是向前的。FPS 的 Host Tick、V3 Scheduler Tick、World CommitId 和 WorldVersion 各自有自己的含义，不能用“回放上一帧”表达世界倒退。
+
+- Host Tick 由 FPS 主循环按既定顺序推进；不因打开时间线、选择旧记录或自动播放而减少。
+- 每次 V3 World Commit 的 CommitId 在同一个 WorldId 内单调递增；WorldVersion 表示提交后的世界版本，不是 Tick。
+- V3 的 `World.ObserveCommits` 在提交完成后发布只读事实与快照。FPS 可以保存这些快照用于验证过程准确性。
+- 时间线的上一步/下一步/自动播放只移动 UI 观察游标；不得调用 `World.Reset`、`Scheduler.Tick`、恢复资源快照或重建 Execution。
+- “返回当前状态”只结束历史观察并显示当前权威 World；它不是从历史快照恢复游戏。
+- 当玩家正在观察旧帧时，游戏世界仍按正常顺序向前推进；旧帧不得作为后续命令的写入基准。
+- World 被重置或新建时，WorldId 改变；旧 World 的 CommitId 不得与新 World 混排为同一连续序列。
+
+回访的用途是核对“每个提交发生后，世界究竟变成什么状态”，不是让玩家倒流时间。

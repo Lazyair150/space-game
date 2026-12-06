@@ -265,7 +265,7 @@ function zoneCard(zone, event, readOnly = false) {
 function jarChip(zone, jar, index, readOnly = false) {
   const occupied = jar.executionId !== null;
   const label = jar.shape + (jar.liquid !== "空" ? `·${jar.liquid}` : "");
-  const title = occupied ? `执行 #${jar.executionId} 占用` : "点击移除";
+  const title = readOnly ? "历史快照，只读观察" : occupied ? `执行 #${jar.executionId} 占用` : "点击移除";
   const content = `${esc(label)}<span class="pos">#${index}</span>${occupied ? `<span class="occ">e${jar.executionId}</span>` : ""}`;
   return readOnly
     ? `<span class="jar${occupied ? " occupied" : ""}" title="${esc(title)}">${content}</span>`

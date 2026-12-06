@@ -225,6 +225,7 @@ public sealed class World
 
     /// <summary>
     /// 运行时状态命令入口。外部调用方不得直接修改 Zone/Workbench 的内部集合。
+    /// 每条成功资源命令都是独立 World Commit，并在提交后向观察者发布资源快照。
     /// 初始化场景与运行时操作共用此边界，以确保初始状态同样满足世界不变量。
     /// </summary>
     public WorldCommandResult TryAddJar(Zone zone, Jar jar)
@@ -1071,40 +1072,6 @@ public sealed class World
 
     private bool HasActiveExecutionDependingOn(Zone slot) =>
         _executionDependencies.Values.Any(zones => zones.Contains(slot));
-
-    private WorldCommandResult Execute(Func<WorldCommandResult> command)
-    {
-        if (_observerDepth > 0)
-        {
-            return Record(WorldCommandResult.Reject(
-                WorldCommandRejection.ReentrantMutation,
-                "观察回调中不能重入世界写命令。"));
-        }
-
-        if (_commandDepth > 0)
-        {
-            return Record(WorldCommandResult.Reject(
-                WorldCommandRejection.ReentrantMutation,
-                "世界写命令不能重入。"));
-        }
-
-        if (_commitFaulted)
-        {
-            return Record(WorldCommandResult.Reject(
-                WorldCommandRejection.InvalidState,
-                "世界已进入提交故障状态，拒绝新的普通写命令。"));
-        }
-
-        _commandDepth++;
-        try
-        {
-            return Record(command());
-        }
-        finally
-        {
-            _commandDepth--;
-        }
-    }
 
     /// <summary>
     /// 执行一次世界级基本转移：先验证，再修改，最后按固定区序统一发布。

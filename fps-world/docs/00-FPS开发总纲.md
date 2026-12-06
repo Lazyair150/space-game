@@ -39,11 +39,11 @@ FPS World 是 V3 的临时真实宿主与语义实验场，不是一个独立商
 本分支当前 FPS 项目位于 fps-world/：
 
 - FpsWorld.csproj 目标为 net10.0，并直接 ProjectReference 到 v3/src/JarSystem.V3.Core。
-- GameSession.cs 直接创建 Core World、Workbench、WorldScheduler 和 Monitor。
+- GameSession.cs 直接创建 Core World、Workbench、WorldScheduler 和 Monitor；当前 Core 另提供 `World.ObserveCommits`，FPS 通过只读提交流获取每次成功提交后的资源快照。
 - 宿主每 0.1 秒请求一次 Tick；每 20 个宿主 Tick 生成一只圆形空 Jar 和一份阳液。
 - 当前两个技能订单分别需求方形空 Jar、三角形空 Jar；Monitor 提供可行读出，TryStart 启动执行，Scheduler 推进；只有 Delivered 才映射为 SkillReleased。
 - 浏览器端已有 WASD、鼠标瞄准、基础弹丸、敌人追击、脉冲圆形覆盖预览、光束宽度预览、资源/订单/调度状态面板。
-- SmokeTest 验证资源生成、可行性、启动、调度、资源消耗和技能释放。
+- SmokeTest 验证资源生成、资源转移、每次 World Commit 的快照、Monitor 可行性、执行锁定/放闸/工作台操作/交付和技能释放；仍不替代真实 GUI 验收。
 
 上述内容是当前分支的源码基线，不代表全部已通过真实 GUI 验收。每次推进前应重新检查目标分支的文件和 CI。
 

@@ -69,6 +69,8 @@ if errorlevel 1 (
 
 :start_web
 echo [JarSystem v3] 启动 Web：http://127.0.0.1:5080
+echo [JarSystem v3] 观察台：逐次 World Commit 的提交后资源快照。
+echo [JarSystem v3] 历史观察为只读视图，不回退或恢复世界状态。
 start "JarSystem V3 Web" /D "%~dp0" cmd /k dotnet run --project "%WEB_PROJECT%" -c Release --no-build
 
 if defined NO_OPEN (
