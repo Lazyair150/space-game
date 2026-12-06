@@ -227,7 +227,9 @@ public sealed class V3WorldSession : IDisposable
         var guard = CheckWritable();
         if (guard is { } rejected) return rejected;
         if (request is null || request.Counts is null || request.Counts.Count == 0)
-            return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "订单需求不能为空。");
+            return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "订单需求不能为空.");
+        if (request.Type is not (V3OrderType.A or V3OrderType.B))
+            return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "未知订单类型。");
 
         Solving.OrderDemand demand;
         try
@@ -236,7 +238,12 @@ public sealed class V3WorldSession : IDisposable
             foreach (var pair in request.Counts)
                 counts.Add(ToCore(pair.Key), pair.Value);
             demand = new Solving.OrderDemand(
-                request.Type == V3OrderType.A ? Core.OrderType.A : Core.OrderType.B,
+                request.Type switch
+                {
+                    V3OrderType.A => Core.OrderType.A,
+                    V3OrderType.B => Core.OrderType.B,
+                    _ => throw new ArgumentOutOfRangeException(nameof(request)),
+                },
                 counts);
         }
         catch (ArgumentException exception)
@@ -433,6 +440,9 @@ public sealed class V3WorldSession : IDisposable
     private static Core.Workbench CreateCoreWorkbench(V3WorkbenchDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(definition.MainShapes);
+        ArgumentNullException.ThrowIfNull(definition.ExtraShapes);
+        ArgumentNullException.ThrowIfNull(definition.AcceptedLiquids);
         if (definition.Identity == Guid.Empty)
             throw new ArgumentException("Workbench Identity 不能是空 GUID。", nameof(definition));
 
@@ -541,6 +551,12 @@ public sealed class V3WorldSession : IDisposable
             error = V3CommandResult.Reject(V3ErrorCode.NotFound, $"找不到 Workbench：{id}。");
             return false;
         }
+        if (!_world.TryGetWorkbenchZone(workbench.Id, out _))
+        {
+            resourceRef = default;
+            error = V3CommandResult.Reject(V3ErrorCode.NotInstalled, $"Workbench {id} 当前未装配。");
+            return false;
+        }
         resourceRef = Core.ResourceRef.FromWorkbench(workbench.Id);
         error = default;
         return true;
@@ -599,7 +615,7 @@ public sealed class V3WorldSession : IDisposable
         try
         {
             var args = new V3StateChangedEventArgs(Id, _world.Version, _schedulerTick, reason);
-            foreach (EventHandler<V3StateChangedEventArgs> handler in handlers.GetInvocationList())
+            foreach (var handler in handlers.GetInvocationList().Cast<EventHandler<V3StateChangedEventArgs>>())
             {
                 try { handler(this, args); }
                 catch (Exception exception)
