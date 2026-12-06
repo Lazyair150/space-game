@@ -288,7 +288,7 @@ public sealed class V3WorldSession : IDisposable
         if (maxTicks <= 0) throw new ArgumentOutOfRangeException(nameof(maxTicks));
         var run = _scheduler.RunUntilIdle(maxTicks);
         _schedulerTick += run.Ticks;
-        if (_world.LastCommand.Rejection == V3Domain.WorldCommandRejection.CommitFaulted)
+        if (_world.IsCommitFaulted)
             _faulted = true;
         NotifyStateChanged("scheduler-run");
         return new V3SchedulerRun(run.Ticks, run.Events, run.Blocked);
