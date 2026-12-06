@@ -133,8 +133,10 @@ public static class ModelPlanner
         if (gate.ToIsWorkbench)
         {
             var destinationTypes = state.LiquidsOf(gate.ToZone).Keys.ToArray();
-            return destinationTypes.Length == 0 ||
-                (destinationTypes.Length == 1 && destinationTypes.Contains(sourceType));
+            var configuredType = state.LiquidTypeOf(gate.ToZone);
+            return destinationTypes.Length == 0
+                ? configuredType == LiquidMark.Empty || configuredType == sourceType
+                : destinationTypes.Length == 1 && destinationTypes.Contains(sourceType);
         }
 
         return true;
