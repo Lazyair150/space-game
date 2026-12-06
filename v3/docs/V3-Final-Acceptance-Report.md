@@ -1,5 +1,7 @@
 # V3 最终验收报告（V3 Final Acceptance Report）
 
+> **历史材料（2026-12-05）**：本报告验收的是 `v3/event-model-contract` 分支的 230/230 测试快照，不是当前 `v3/final-delivery` 的验收报告。当前状态请以 `docs/33`、`docs/35`、`docs/36` 和 `docs/45` 为准。
+
 - 日期：2026-12-05
 - 分支：`v3/event-model-contract`
 - 审计基线：`9c40a67`（"docs: update V3 architecture design"）
