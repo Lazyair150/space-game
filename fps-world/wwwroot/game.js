@@ -675,9 +675,7 @@ function renderState(next) {
     const assignments = state.skillSlotAssignments ?? ["pulse"];
     $("#loadout-skill-1").value = assignments[0] ?? "";
     $("#loadout-skill-2").value = assignments[1] ?? "";
-    $("#loadout-validation").textContent = beamUnlocked
-      ? "已拥有两个技能槽与 Beam 技能石，可自由装卸和调整顺序。"
-      : "当前拥有一个技能槽；完成任务可获得 Beam 技能石与第二技能槽。";
+    updateLoadoutValidation(beamUnlocked);
   }
   $("#world-clock").textContent = "T" + String(state.tick).padStart(4, "0");
   const activeEffects = state.activeEffects ?? [];
@@ -1071,6 +1069,19 @@ $("#loadout-character").addEventListener("change", () => {
   $("#loadout-main").value = characterId === "frost-03" ? "yin-wide-main" : yin ? "yin-main" : "starter-main";
   $("#loadout-secondary").value = yin ? "yin-secondary" : "starter-secondary";
 });
+function updateLoadoutValidation(beamUnlocked = false) {
+  const slots = [$("#loadout-skill-1").value];
+  if (!$("#loadout-skill-2").disabled) slots.push($("#loadout-skill-2").value);
+  const valid = slots.includes("pulse");
+  $("#launch-mission").disabled = !valid;
+  $("#loadout-validation").textContent = !valid
+    ? "当前任务要求至少装配 Pulse；可将它放在任意快捷栏位置。"
+    : beamUnlocked
+      ? "已拥有两个技能槽与 Beam 技能石，可自由装卸和调整顺序。"
+      : "当前拥有一个技能槽；完成任务可获得 Beam 技能石与第二技能槽。";
+}
+$("#loadout-skill-1").addEventListener("change", () => updateLoadoutValidation(!!state?.skills.find(skill => skill.id === "beam")?.unlocked));
+$("#loadout-skill-2").addEventListener("change", () => updateLoadoutValidation(!!state?.skills.find(skill => skill.id === "beam")?.unlocked));
 $("#launch-mission").addEventListener("click", async () => {
   const button = $("#launch-mission"); button.disabled = true;
   const skillSlots = [$("#loadout-skill-1").value];
