@@ -67,16 +67,16 @@ internal static class SmokeTest
             throw new InvalidOperationException("角色液体槽与 Main 功法液性不兼容时，必须在出战前拒绝构筑。");
 
         var frostLoadout = new GameSession().Launch(new LoadoutRequest(
-            "frost-03", "yin-main", "yin-secondary", new[] { "pulse" }));
+            "frost-03", "yin-wide-main", "yin-secondary", new[] { "pulse" }));
         if (frostLoadout.CharacterId != "frost-03" ||
             frostLoadout.InnateAttributes[0] != "Yin" ||
-            frostLoadout.Workbenches.Single(item => item.SlotId == "main").CatalogId != "yin-main")
+            frostLoadout.Workbenches.Single(item => item.SlotId == "main").CatalogId != "yin-wide-main")
             throw new InvalidOperationException("寒境角色必须以冰/长形 Jar 与阴液单槽初始化，并使用能处理长形 Jar 的阴性 Main 功法。");
         var frostShapeRejected = false;
         try
         {
             _ = new GameSession().Launch(new LoadoutRequest(
-                "frost-03", "starter-main", "yin-secondary", new[] { "pulse" }));
+                "frost-03", "yin-main", "yin-secondary", new[] { "pulse" }));
         }
         catch (ArgumentException)
         {
