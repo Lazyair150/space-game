@@ -627,11 +627,11 @@ public sealed class GameSession
         _ => "空"
     };
 
-    private void AttachDeliveredArtifacts(int executionId, IReadOnlyList<Jar>? jars)
+    private void AttachDeliveredArtifacts(int? executionId, IReadOnlyList<Jar>? jars)
     {
-        if (jars is null) return;
+        if (executionId is not { } id || jars is null) return;
         var index = _flowFrames.FindLastIndex(frame =>
-            frame.Kind == "V3:Delivered" && frame.ExecutionId == executionId);
+            frame.Kind == "V3:Delivered" && frame.ExecutionId == id);
         if (index < 0) return;
 
         var delivered = jars.Select((jar, position) => new FlowJarSnapshotDto(
