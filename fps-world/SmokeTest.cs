@@ -1,3 +1,5 @@
+using JarSystem.V3.Core.Solving;
+
 namespace FpsWorld;
 
 internal static class SmokeTest
