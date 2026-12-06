@@ -14,6 +14,29 @@
     <button id="reset-world" class="quiet-button">重置世界</button>
   </header>
 
+  <section id="loadout-screen" class="loadout-screen">
+    <div class="loadout-shell">
+      <div class="loadout-heading"><span class="eyebrow">FRONTIER // DEPLOYMENT CONFIGURATION</span><h1>战前构筑</h1><p>选择角色、装配功法与技能。确认后，这份构筑将用于初始化本局角色 V3 World。</p></div>
+      <div class="loadout-grid">
+        <section class="loadout-card"><span class="eyebrow">01 / CHARACTER</span><h2>角色选择</h2>
+          <label for="loadout-character">角色</label><select id="loadout-character"><option value="ranger-01">Ranger-01 · 炉心游骑兵（火 / 阳液）</option><option value="storm-02">Storm-02 · 雷纹行者（电 / 阴液）</option><option value="frost-03">Frost-03 · 寒境守望者（冰 / 阴液）</option></select>
+          <p id="loadout-character-info">火元素 Jar 生产；液体槽激活阳液。</p>
+          <div class="loadout-resource-preview"><div><b>Jar 槽</b><span>持续生成角色元素弹珠</span></div><div><b>单液体槽</b><span id="loadout-liquid-preview">阳液 · 单一液种</span></div></div>
+        </section>
+        <section class="loadout-card"><span class="eyebrow">02 / WORKBENCHES</span><h2>功法装配</h2>
+          <label for="loadout-main">Main 功法槽</label><select id="loadout-main"><option value="starter-main">基础功法 · 圆/方主形 · 阳</option><option value="yin-main">阴性配置 · 圆/方主形 · 阴</option><option value="wide-main">宽域配置 · 圆/方主形 · 阳</option><option value="compact-main">紧凑功法配置 · 圆主形 · 阳</option></select>
+          <label for="loadout-secondary">Secondary 功法槽</label><select id="loadout-secondary"><option value="starter-secondary">延展功法 · 长主形 · 阳</option><option value="yin-secondary">阴性延展配置 · 长主形 · 阴</option></select>
+          <p>两个槽位必须使用不同 Workbench 实例。功法配置只改变形状、液性和容量，不改变 Fill / Drain / Reshape 基础操作。</p>
+        </section>
+        <section class="loadout-card"><span class="eyebrow">03 / SKILL BAR</span><h2>技能装配</h2>
+          <div class="loadout-skill-slot"><kbd>1</kbd><select id="loadout-skill-1"><option value="pulse">脉冲爆发 · 已拥有</option></select></div>
+          <div class="loadout-skill-slot"><kbd>2</kbd><select id="loadout-skill-2"><option value="">空槽（未解锁）</option><option value="beam" disabled>定向光束 · 尚未获得技能石</option></select></div>
+          <p>快捷键位置映射当前装配的 SkillId。未拥有或未实现的技能不能装配。</p>
+        </section>
+      </div>
+      <div class="loadout-footer"><div><b>初始化顺序</b><span>角色资源 → Main / Secondary → 技能 OrderDemand → V3 World</span><small id="loadout-validation">当前构筑：1 个技能槽已装配，等待确认。</small></div><button id="launch-mission" class="launch-button">确认构筑 · 进入战斗</button></div>
+    </div>
+  </section>
   <main class="layout">
     <section class="arena-column">
       <div class="arena-heading">
