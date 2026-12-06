@@ -3,9 +3,9 @@
 - Date: 2026-12-06
 - Audited branch: v3/final-delivery
 - Audit starting commit: bc0705a06fd9ec26e0c3fd555596cf368a454cfe
-- Latest verified V3 CI: run 47642255747 (368/368 tests, Release 0 warnings/errors, HostSample Delivered=1/1)
-- Latest verified SPACE TACTICS CI: run 47642255703 (23/23 self-tests, bundle rebuild produced no diff, 24 modules / 131.2 KB, syntax check passed)
-- Latest verified FPS World CI: run 47642255728 (Release build, integration self-test, JavaScript syntax and HTTP smoke test passed)
+- Latest verified V3 CI: run 47642419533 (368/368 tests, Release 0 warnings/errors, HostSample Delivered=1/1)
+- Latest verified SPACE TACTICS CI: run 47642419613 (23/23 self-tests, bundle rebuild produced no diff, 24 modules / 131.2 KB, syntax check passed)
+- Latest verified FPS World CI: run 47642419544 (Release build, integration self-test, JavaScript syntax and HTTP smoke test passed)
 - Scope: repository inventory and cross-project boundary review; deep review focused on V3 delivery, plus entrypoint/tooling checks for SPACE TACTICS and FPS World.
 
 ## Repository map
@@ -18,7 +18,7 @@
 
 ## Verified V3 state
 
-- Audit starting HEAD: bc0705a06fd9ec26e0c3fd555596cf368a454cfe. Latest fully verified validation baseline: 5edf8af07e32405d6cf70e581f5d1a9faca50fee.
+- Audit starting HEAD: bc0705a06fd9ec26e0c3fd555596cf368a454cfe. Latest fully verified validation baseline: da9c95b9837cfb891e391a6a8c8d1b2b385118a5.
 - PR #2 remains Draft/Open, targeting v3/workbench-instance-evolution.
 - Latest completed V3 CI at audit start: run 47639780581; its workflow checked out PR merge commit 9d5999a4a86e4d8917fdab12e5dc9f1f0aee50c6.
 - Release build succeeded with 0 warnings and 0 errors.
@@ -43,6 +43,14 @@
 10. Fixed SPACE TACTICS mode-switch UI return-contract handling, enforced skill/melee phase gates, restricted writable window.__pt to ?debug=1, normalized bundle build line endings, and made CI assert committed bundle reproducibility.
 
 Historical reports and old audit notes are retained as evidence; they are not current status sources.
+
+## Branch hygiene
+
+- PR #1 remains Draft/Open: `v3/event-model-contract` → `main`.
+- PR #2 remains Draft/Open: `v3/final-delivery` → `v3/workbench-instance-evolution`.
+- `discussion/v3-event-model` is 10 commits behind `v3/event-model-contract` and has no open PR; it is a stale-branch deletion candidate, but was not deleted.
+- `feature/space-battle-integration` is retained because its unique commit and ongoing use have not been fully resolved.
+- No remote branches were deleted in this cleanup.
 
 ## Remaining cleanup / verification
 
