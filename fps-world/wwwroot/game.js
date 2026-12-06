@@ -1049,9 +1049,9 @@ document.querySelectorAll(".skill-card").forEach(card => {
   card.addEventListener("click", () => startSkill(card.dataset.skill));
 });
 const characterDescriptions = {
-  "ranger-01": ["火元素 Jar 生产；液体槽激活阳液。", "阳液"],
-  "storm-02": ["电元素 Jar 生产；液体槽激活阴液。", "阴液"],
-  "frost-03": ["冰元素 Jar 生产；液体槽激活阴液。", "阴液"]
+  "ranger-01": ["火元素圆形 Jar 生产；液体槽激活阳液。", "阳液"],
+  "storm-02": ["电元素方形 Jar 生产；液体槽激活阴液。", "阴液"],
+  "frost-03": ["冰元素长形 Jar 生产；液体槽激活阴液。", "阴液"]
 };
 $("#loadout-character").addEventListener("change", () => {
   const characterId = $("#loadout-character").value;
