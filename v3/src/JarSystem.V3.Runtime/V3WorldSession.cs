@@ -266,7 +266,7 @@ public sealed class V3WorldSession : IDisposable
         EnsureWritable();
         var tick = _scheduler.Tick();
         _schedulerTick++;
-        if (_world.LastCommand.Rejection == Core.WorldCommandRejection.CommitFaulted)
+        if (_world.IsCommitFaulted)
             _faulted = true;
         NotifyStateChanged("scheduler-tick");
         return new V3SchedulerTick(tick.Events, tick.Waiting, tick.Pumped, tick.Blocked,
@@ -329,7 +329,7 @@ public sealed class V3WorldSession : IDisposable
             Id,
             _world.Version,
             _world.IsSealed,
-            _faulted || _world.LastCommand.Rejection == Core.WorldCommandRejection.CommitFaulted,
+            _faulted || _world.IsCommitFaulted,
             _schedulerTick,
             Array.AsReadOnly(zones),
             Array.AsReadOnly(workbenches),
@@ -577,7 +577,7 @@ public sealed class V3WorldSession : IDisposable
         if (Environment.CurrentManagedThreadId != _ownerThreadId)
             return V3CommandResult.Reject(V3ErrorCode.WrongThread, "V3 Session 只能由创建线程读写。");
         if (_notifying) return V3CommandResult.Reject(V3ErrorCode.ReentrantMutation, "状态变化通知中不能重入写命令。");
-        if (_faulted || _world.LastCommand.Rejection == Core.WorldCommandRejection.CommitFaulted)
+        if (_faulted || _world.IsCommitFaulted)
             return V3CommandResult.Reject(V3ErrorCode.WorldFaulted, "V3 World 已进入提交故障状态。");
         return default;
     }
