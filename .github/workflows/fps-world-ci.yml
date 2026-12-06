@@ -86,13 +86,14 @@ jobs:
           test "$(jq -r '.workbenchSlots[] | select(.id == "main") | .workbenchId' /tmp/fps-world-restored.json)" = "$main_id"
           test "$(jq -r '.workbenchSlots[] | select(.id == "secondary") | .workbenchId' /tmp/fps-world-restored.json)" = "$secondary_id"
 
-          for attempt in $(seq 1 20); do
+          for attempt in $(seq 1 60); do
             curl --fail --silent -X POST http://127.0.0.1:5090/api/tick -o /tmp/fps-world-tick.json
           done
           resource_type=$(jq -r '.resourceJars[0].type' /tmp/fps-world-tick.json)
-          liquid_type=$(jq -r '.resourceLiquidType' /tmp/fps-world-tick.json)
           test -n "$resource_type"
-          test "$liquid_type" = "Yang"
+          test "$(jq -r '.resourceLiquidType' /tmp/fps-world-tick.json)" = "Mixed"
+          test "$(jq -r '.resourceLiquids[] | select(.type == "Yin") | .count' /tmp/fps-world-tick.json)" = "2"
+          test "$(jq -r '.resourceLiquids[] | select(.type == "Yang") | .count' /tmp/fps-world-tick.json)" = "3"
 
           curl --fail --silent -X POST http://127.0.0.1:5090/api/resources/jars/transfer \
             -H "Content-Type: application/json" \
@@ -103,7 +104,9 @@ jobs:
             -d "{\"liquidType\":\"$liquid_type\",\"slotId\":\"main\"}" \
             -o /tmp/fps-world-liquid-transferred.json
           test "$(jq -r '.resourceJars | length' /tmp/fps-world-liquid-transferred.json)" = "0"
-          test "$(jq -r '.resourceLiquidCount' /tmp/fps-world-liquid-transferred.json)" = "0"
+          test "$(jq -r '.resourceLiquidCount' /tmp/fps-world-liquid-transferred.json)" = "4"
+          test "$(jq -r '.resourceLiquids[] | select(.type == "Yin") | .count' /tmp/fps-world-liquid-transferred.json)" = "2"
+          test "$(jq -r '.resourceLiquids[] | select(.type == "Yang") | .count' /tmp/fps-world-liquid-transferred.json)" = "2"
           test "$(jq -r '.workbenches[] | select(.slotId == "main") | .jarCount' /tmp/fps-world-liquid-transferred.json)" = "1"
           test "$(jq -r '.workbenches[] | select(.slotId == "main") | .storedLiquidCount' /tmp/fps-world-liquid-transferred.json)" = "1"
 
