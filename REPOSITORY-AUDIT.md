@@ -3,9 +3,9 @@
 - Date: 2026-12-06
 - Audited branch: v3/final-delivery
 - Audit starting commit: bc0705a06fd9ec26e0c3fd555596cf368a454cfe
-- Latest verified V3 CI: run 47641403797 (368/368 tests, Release 0 warnings/errors, HostSample Delivered=1/1)
-- Latest verified SPACE TACTICS CI: run 47641403818 (20/20 self-tests, browser bundle build and syntax check passed)
-- Latest verified FPS World CI: run 47641403903 (Release build, integration self-test, JavaScript syntax and HTTP smoke test passed)
+- Latest verified V3 CI: run 47642084733 (368/368 tests, Release 0 warnings/errors, HostSample Delivered=1/1)
+- Latest verified SPACE TACTICS CI: run 47642079080 (23/23 self-tests, bundle rebuild produced no diff, 24 modules / 131.2 KB, syntax check passed)
+- Latest verified FPS World CI: run 47642084625 (Release build, integration self-test, JavaScript syntax and HTTP smoke test passed)
 - Scope: repository inventory and cross-project boundary review; deep review focused on V3 delivery, plus entrypoint/tooling checks for SPACE TACTICS and FPS World.
 
 ## Repository map
@@ -18,7 +18,7 @@
 
 ## Verified V3 state
 
-- Audit starting HEAD: bc0705a06fd9ec26e0c3fd555596cf368a454cfe. Latest fully verified validation baseline: 14f531768036408a5dd72eb526b67947110044c3.
+- Audit starting HEAD: bc0705a06fd9ec26e0c3fd555596cf368a454cfe. Latest fully verified validation baseline: 6082b009b82e01b6debb7381fa6a4f63093082b7.
 - PR #2 remains Draft/Open, targeting v3/workbench-instance-evolution.
 - Latest completed V3 CI at audit start: run 47639780581; its workflow checked out PR merge commit 9d5999a4a86e4d8917fdab12e5dc9f1f0aee50c6.
 - Release build succeeded with 0 warnings and 0 errors.
@@ -40,15 +40,16 @@
 9. Fixed SPACE TACTICS mode-toggle return-contract bug and added skill/melee phase gates with three new tests.
 10. Normalized source line endings in the SPACE bundle builder, removed blank-line trailing whitespace from the committed bundle, and made CI assert the bundle is reproducible.
 9. Upgraded checkout/setup-dotnet/setup-node actions to major versions v7/v6/v7 with Node 24 support; all three workflows passed on the same validation baseline.
+10. Fixed SPACE TACTICS mode-switch UI return-contract handling, enforced skill/melee phase gates, restricted writable window.__pt to ?debug=1, normalized bundle build line endings, and made CI assert committed bundle reproducibility.
 
 Historical reports and old audit notes are retained as evidence; they are not current status sources.
 
 ## Remaining cleanup / verification
 
-- V3, SPACE TACTICS and FPS World workflows all passed on validation baseline 14f531768036408a5dd72eb526b67947110044c3 (runs 47641403797, 47641403818 and 47641403903). The Edge-based SPACE TACTICS end-to-end smoke test remains environment-specific and was not run in CI.
+- V3, SPACE TACTICS and FPS World workflows all passed on validation baseline 6082b009b82e01b6debb7381fa6a4f63093082b7 (runs 47642084733, 47642079080 and 47642084625). The Edge-based SPACE TACTICS end-to-end smoke test remains environment-specific and was not run in CI.
 - Decide whether fps-world remains an intentional direct-Core prototype or should migrate to Contracts/Runtime.
 - Implement GODOT-001 in the actual Godot .NET game repository before claiming game-host integration.
 - Complete CORE-AUDIT-001: this round reviewed critical World/Zone/Workbench/Execution/Scheduler/Model/Monitor/OrderDemand paths, but did not claim every Core write entry/callsite has been exhaustively audited.
-- SPACE TACTICS still has architecture debt: AI planning side effects, UI/render writes into shared state and writable window.__pt exposure remain; see space/docs/ARCHITECTURE-AUDIT-01.md §13.
+- SPACE TACTICS still has architecture debt: AI planning side effects and UI/render writes into shared state remain; writable window.__pt is now limited to explicit ?debug=1. See space/docs/ARCHITECTURE-AUDIT-01.md §13.
 - Implement WEB-001 only when P2 projection work is scheduled.
 - Do not delete historical branches or reports while their purpose and PR dependencies remain unresolved.
