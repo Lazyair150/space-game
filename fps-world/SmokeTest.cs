@@ -7,7 +7,8 @@ internal static class SmokeTest
     public static void Run()
     {
         var session = new GameSession();
-        var initial = session.State();
+        if (session.State().IsLaunched) throw new InvalidOperationException("新会话必须先进入战前构筑，不得自动启动战斗。");
+        var initial = session.Launch(new LoadoutRequest("ranger-01", "starter-main", "starter-secondary", new[] { "pulse" }));
         if (ElementJarMapping.ShapeFor(ElementKind.Fire) != new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Circle) ||
             ElementJarMapping.ShapeFor(ElementKind.Lightning) != new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Square) ||
             ElementJarMapping.ShapeFor(ElementKind.Ice) != new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Long) ||
@@ -44,18 +45,22 @@ internal static class SmokeTest
             !WorkbenchCatalog.CreateInstance("starter-main").MainShapes.Select(shape => shape.Value).SequenceEqual(new[] { "圆", "方" }))
             throw new InvalidOperationException("功法库配置必须有唯一 ID，并创建同一 Workbench 类型而非功能子类。");
 
+        if (!initial.IsLaunched || initial.SkillSlotAssignments is null || !initial.SkillSlotAssignments.SequenceEqual(new[] { "pulse" }) ||
+            string.IsNullOrWhiteSpace(initial.LoadoutFingerprint))
+            throw new InvalidOperationException("出战确认必须冻结包含角色、功法和技能快捷栏的 Loadout Snapshot。");
+
         if (initial.Workbenches.Count != WorkbenchCatalog.Presets.Count ||
             initial.Workbenches.Count(item => item.SlotId is null) != WorkbenchCatalog.Presets.Count - 2 ||
             initial.Workbenches.Select(item => item.CatalogId).Distinct(StringComparer.Ordinal).Count() != WorkbenchCatalog.Presets.Count)
             throw new InvalidOperationException("角色功法库必须展示全部已拥有实例，且 CatalogId 唯一、装配槽位只占用两项。");
 
         var yinConfigSession = new GameSession();
-        var yinConfigState = yinConfigSession.State();
+        var yinConfigState = yinConfigSession.Launch(new LoadoutRequest("storm-02", "yin-main", "starter-secondary", new[] { "pulse" }));
         var starterMain = yinConfigState.Workbenches.Single(item => item.CatalogId == "starter-main");
         var yinMain = yinConfigState.Workbenches.Single(item => item.CatalogId == "yin-main");
-        if (!yinConfigSession.DetachWorkbench("main").Accepted ||
-            !yinConfigSession.AttachWorkbench("main", yinMain.Id).Accepted)
-            throw new InvalidOperationException("角色应能将已拥有的阴性功法配置装配到 Main 槽。");
+        if (yinConfigState.CharacterId != "storm-02" || yinConfigState.ActiveLiquidType != "Yin" ||
+            yinConfigState.WorkbenchSlots.Single(item => item.Id == "main").WorkbenchId != yinMain.Id)
+            throw new InvalidOperationException("战前角色与功法选择必须决定本局 V3 初始化状态。");
         for (var i = 0; i < 60; i++) yinConfigSession.Tick();
         var yinResources = yinConfigSession.State();
         if (yinResources.ResourceJars.Count == 0 ||
@@ -63,9 +68,9 @@ internal static class SmokeTest
                 yinResources.ResourceJars[0].Index, "main", yinResources.ResourceJars[0].Type).Accepted)
             throw new InvalidOperationException("阴性功法替换测试没有获得并转移所需 Jar。");
         if (yinConfigSession.TransferLiquidToWorkbench("main", "Yang").Accepted ||
-            yinConfigSession.TransferLiquidToWorkbench("main", "Yin").Accepted ||
-            yinConfigSession.State().Skills.Single(skill => skill.Id == "pulse").Feasible)
-            throw new InvalidOperationException("角色当前只激活阳液单槽；阴性功法不能从角色液体槽取得未生产的阴液。");
+            !yinConfigSession.TransferLiquidToWorkbench("main", "Yin").Accepted ||
+            !yinConfigSession.State().Skills.Single(skill => skill.Id == "pulse").Feasible)
+            throw new InvalidOperationException("战前选择阴性角色与阴性 Main 后，应只生产并转移阴液。");
         if (yinConfigSession.State().Workbenches.Single(item => item.Id == starterMain.Id).SlotId is not null)
             throw new InvalidOperationException("卸载后的原功法实例必须保留在功法库中，而不是被销毁。");
 
