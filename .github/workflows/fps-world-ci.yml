@@ -85,3 +85,25 @@ jobs:
             -d "{\"workbenchId\":\"$secondary_id\"}" -o /tmp/fps-world-restored.json
           test "$(jq -r '.workbenchSlots[] | select(.id == "main") | .workbenchId' /tmp/fps-world-restored.json)" = "$main_id"
           test "$(jq -r '.workbenchSlots[] | select(.id == "secondary") | .workbenchId' /tmp/fps-world-restored.json)" = "$secondary_id"
+
+          for attempt in $(seq 1 20); do
+            curl --fail --silent -X POST http://127.0.0.1:5090/api/tick -o /tmp/fps-world-tick.json
+          done
+          resource_type=$(jq -r '.resourceJars[0].type' /tmp/fps-world-tick.json)
+          liquid_type=$(jq -r '.resourceLiquidType' /tmp/fps-world-tick.json)
+          test -n "$resource_type"
+          test "$liquid_type" = "Yang"
+
+          curl --fail --silent -X POST http://127.0.0.1:5090/api/resources/jars/transfer \
+            -H "Content-Type: application/json" \
+            -d "{\"resourceIndex\":0,\"expectedType\":\"$resource_type\",\"slotId\":\"main\"}" \
+            -o /tmp/fps-world-jar-transferred.json
+          curl --fail --silent -X POST http://127.0.0.1:5090/api/resources/liquid/transfer \
+            -H "Content-Type: application/json" \
+            -d "{\"liquidType\":\"$liquid_type\",\"slotId\":\"main\"}" \
+            -o /tmp/fps-world-liquid-transferred.json
+          test "$(jq -r '.resourceJars | length' /tmp/fps-world-liquid-transferred.json)" = "0"
+          test "$(jq -r '.resourceLiquidCount' /tmp/fps-world-liquid-transferred.json)" = "0"
+          test "$(jq -r '.workbenches[] | select(.slotId == "main") | .jarCount' /tmp/fps-world-liquid-transferred.json)" = "1"
+          test "$(jq -r '.workbenches[] | select(.slotId == "main") | .storedLiquidCount' /tmp/fps-world-liquid-transferred.json)" = "1"
+
