@@ -3,7 +3,8 @@
 - Date: 2026-12-06
 - Audited branch: v3/final-delivery
 - Audit starting commit: bc0705a06fd9ec26e0c3fd555596cf368a454cfe
-- Latest verified V3 CI at audit start: run 47639780581 (368/368 tests, Release 0 warnings/errors, HostSample Delivered=1/1)
+- Latest verified V3 CI: run 47641036933 (368/368 tests, Release 0 warnings/errors, HostSample Delivered=1/1)
+- Latest verified SPACE TACTICS CI: run 47641036920 (20/20 self-tests, browser bundle build and syntax check passed)
 - Scope: repository inventory and cross-project boundary review; deep review focused on V3 delivery, plus entrypoint/tooling checks for SPACE TACTICS and FPS World.
 
 ## Repository map
@@ -16,7 +17,7 @@
 
 ## Verified V3 state
 
-- Current branch HEAD at audit start: bc0705a06fd9ec26e0c3fd555596cf368a454cfe.
+- Audit starting HEAD: bc0705a06fd9ec26e0c3fd555596cf368a454cfe. Latest fully verified validation baseline: 1b99ad0ed488f31767e2bd34ac203e718c1add90.
 - PR #2 remains Draft/Open, targeting v3/workbench-instance-evolution.
 - Latest completed V3 CI at audit start: run 47639780581; its workflow checked out PR merge commit 9d5999a4a86e4d8917fdab12e5dc9f1f0aee50c6.
 - Release build succeeded with 0 warnings and 0 errors.
@@ -40,9 +41,9 @@ Historical reports and old audit notes are retained as evidence; they are not cu
 
 ## Remaining cleanup / verification
 
-- Wait for the CI run triggered by the cleanup commits; do not treat earlier 368/368 CI as validation of these later documentation and SPACE changes.
-- SPACE TACTICS CI workflow was added and its first run passed: Node self-tests, bundle build and syntax check. The Edge-based end-to-end smoke test remains environment-specific.
+- V3 cleanup baseline is verified by run 47641036933; SPACE TACTICS cleanup is verified by run 47641036920. The Edge-based end-to-end smoke test remains environment-specific and was not run in CI.
 - Decide whether fps-world remains an intentional direct-Core prototype or should migrate to Contracts/Runtime.
 - Implement GODOT-001 in the actual Godot .NET game repository before claiming game-host integration.
+- Complete CORE-AUDIT-001: this round reviewed critical World/Zone/Workbench/Execution/Scheduler/Model/Monitor/OrderDemand paths, but did not claim every Core write entry/callsite has been exhaustively audited.
 - Implement WEB-001 only when P2 projection work is scheduled.
 - Do not delete historical branches or reports while their purpose and PR dependencies remain unresolved.
