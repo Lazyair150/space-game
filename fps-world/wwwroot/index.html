@@ -29,9 +29,9 @@
           <p>两个槽位必须使用不同 Workbench 实例。功法配置只改变形状、液性和容量，不改变 Fill / Drain / Reshape 基础操作。</p>
         </section>
         <section class="loadout-card"><span class="eyebrow">03 / SKILL BAR</span><h2>技能装配</h2>
-          <div class="loadout-skill-slot"><kbd>1</kbd><select id="loadout-skill-1"><option value="pulse" selected>脉冲爆发 · 已拥有</option><option value="">卸下技能 · 空槽</option></select></div>
-          <div class="loadout-skill-slot"><kbd>2</kbd><select id="loadout-skill-2"><option value="">空槽（未解锁）</option><option value="beam" disabled>定向光束 · 尚未获得技能石</option></select></div>
-          <p>快捷键位置映射当前装配的 SkillId。未拥有或未实现的技能不能装配。</p>
+          <div class="loadout-skill-slot"><kbd>1</kbd><select id="loadout-skill-1"><option value="pulse" selected>脉冲爆发 · 已拥有</option><option value="">空槽 · 卸下技能</option><option value="beam" disabled>定向光束 · 尚未获得技能石</option></select></div>
+          <div class="loadout-skill-slot"><kbd>2</kbd><select id="loadout-skill-2"><option value="">空槽</option><option value="pulse">脉冲爆发 · 已拥有</option><option value="beam" disabled>定向光束 · 尚未获得技能石</option></select></div>
+          <p>快捷键位置映射当前装配的 SkillId。完成任务获得第二技能槽与 Beam 技能石后，可在两个位置间装卸和调换顺序；同一技能不能重复装配。</p>
         </section>
       </div>
       <div class="loadout-footer"><div><b>初始化顺序</b><span>角色资源 → Main / Secondary → 技能 OrderDemand → V3 World</span><small id="loadout-validation">当前构筑：1 个技能槽已装配，等待确认。</small></div><button id="launch-mission" class="launch-button">确认构筑 · 进入战斗</button></div>
