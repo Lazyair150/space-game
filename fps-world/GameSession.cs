@@ -10,9 +10,9 @@ namespace FpsWorld;
 /// </summary>
 public sealed class GameSession
 {
-    // 10 Hz Host Tick；三条生产通道独立计时，数值是当前原型配置。
-    private const int YinLiquidPeriodTicks = 30;
-    private const int YangLiquidPeriodTicks = 20;
+    // 10 Hz Host Tick；角色只有一个液体槽，当前战前默认激活阳液。
+    private const int LiquidSlotPeriodTicks = 20;
+    private const LiquidMark ActiveLiquidSlotType = LiquidMark.Yang;
     private const int ElementJarPeriodTicks = 60;
     private const int ResourceTypeStockLimit = 6;
     private const ElementKind InnateElementKind = ElementKind.Fire;
@@ -91,7 +91,7 @@ public sealed class GameSession
                 _skills.Add(definition.Id, CreateSkill(definition));
             }
             _commitSubscription = _world.ObserveCommits(OnWorldCommitted);
-            AddLog("角色内功世界已启动。角色 Host Tick 持续推进，阴液、阳液与元素 Jar 按各自速率生产并写入 V3 Resource。");
+            AddLog("角色内功世界已启动。角色资源区只有 Jar 槽与单液体槽；当前液体槽激活阳液，所有生产经 V3 Resource 入账。");
             AddLog("V3 订单求解器正在观察两项技能订单；当前资源为空。");
         }
     }
@@ -306,15 +306,11 @@ public sealed class GameSession
     {
         var parts = new List<string>();
 
-        if (_tick % YinLiquidPeriodTicks == 0 &&
-            _world.Resource.LiquidCount(LiquidMark.Yin) < ResourceTypeStockLimit &&
-            _world.TryAddLiquid(_world.Resource, LiquidMark.Yin, 1).Accepted)
-            parts.Add("1 份阴液");
-
-        if (_tick % YangLiquidPeriodTicks == 0 &&
-            _world.Resource.LiquidCount(LiquidMark.Yang) < ResourceTypeStockLimit &&
-            _world.TryAddLiquid(_world.Resource, LiquidMark.Yang, 1).Accepted)
-            parts.Add("1 份阳液");
+        if (_tick % LiquidSlotPeriodTicks == 0 &&
+            _world.Resource.LiquidStocks.Where(pair => pair.Value > 0).All(pair => pair.Key == ActiveLiquidSlotType) &&
+            _world.Resource.LiquidCount(ActiveLiquidSlotType) < ResourceTypeStockLimit &&
+            _world.TryAddLiquid(_world.Resource, ActiveLiquidSlotType, 1).Accepted)
+            parts.Add(ActiveLiquidSlotType == LiquidMark.Yin ? "1 份阴液" : "1 份阳液");
 
         if (_tick % ElementJarPeriodTicks == 0 && _world.Resource.Jars.Count < ResourceTypeStockLimit)
         {
@@ -516,7 +512,7 @@ public sealed class GameSession
 
         return new GameStateDto(
             _tick,
-            new[] { LiquidMark.Yin.ToString(), LiquidMark.Yang.ToString(), ElementJarMapping.DisplayName(InnateElementKind) },
+            new[] { ActiveLiquidSlotType.ToString(), ElementJarMapping.DisplayName(InnateElementKind) },
             _world.Version,
             _world.Resource.Jars.Count(jar => !jar.IsOccupied),
             _world.Resource.Jars.Count(jar => jar.IsOccupied),
