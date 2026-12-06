@@ -7,7 +7,7 @@ const game = {
   enemies: [], bullets: [], effects: [], particles: [],
   keys: new Set(), mouse: { x: 0, y: 0, worldX: 1400, worldY: 950 },
   selectedSkill: "pulse", spawnTimer: 1, elapsed: 0, cameraShake: 0,
-  interactingWorkbenchSlotId: null, interactingResourceStation: false, pendingKills: 0
+  interactingWorkbenchSlotId: null, innerWorldOpen: false, pendingKills: 0
 };
 let state = null;
 let lastEventId = 0;
@@ -53,11 +53,11 @@ canvas.addEventListener("pointerdown", (event) => {
   if (event.button === 0) fireBullet();
 });
 window.addEventListener("keydown", (event) => {
-  if (event.code === "Escape" && (game.interactingWorkbenchSlotId || game.interactingResourceStation)) { closeWorkbenchInteraction(); return; }
-  if (event.code === "KeyI" && !game.interactingWorkbenchSlotId && !game.interactingResourceStation) {
-    event.preventDefault(); openResourceInteraction(); return;
+  if (event.code === "Escape" && (game.interactingWorkbenchSlotId || game.innerWorldOpen)) { closeWorkbenchInteraction(); return; }
+  if (event.code === "KeyI" && !game.interactingWorkbenchSlotId && !game.innerWorldOpen) {
+    event.preventDefault(); openInnerWorldInteraction(); return;
   }
-  if ((game.interactingWorkbenchSlotId || game.interactingResourceStation) && ["KeyW","KeyA","KeyS","KeyD","Space"].includes(event.code)) {
+  if ((game.interactingWorkbenchSlotId || game.innerWorldOpen) && ["KeyW","KeyA","KeyS","KeyD","Space"].includes(event.code)) {
     event.preventDefault(); return;
   }
   if (["KeyW","KeyA","KeyS","KeyD","Space"].includes(event.code)) event.preventDefault();
@@ -449,7 +449,7 @@ function renderState(next) {
   renderMission(state.mission);
   renderWorkbenchPanel(state);
   if (game.interactingWorkbenchSlotId) renderWorkbenchInteraction(state, game.interactingWorkbenchSlotId);
-  if (game.interactingResourceStation) renderResourceInteraction(state);
+  if (game.innerWorldOpen) renderInnerWorldResources(state);
   $("#liquid-count").textContent = state.resourceLiquidCount ?? 0;
   $("#available-liquid").textContent = state.availableResourceLiquid ?? 0;
   const selected = state.skills.find(skill => skill.id === game.selectedSkill);
@@ -573,40 +573,40 @@ function toggleFlowPlayback() {
 
 function openWorkbenchInteraction(slotId) {
   if (!state) return;
-  game.interactingWorkbenchSlotId = slotId; game.interactingResourceStation = false;
+  game.interactingWorkbenchSlotId = slotId; game.innerWorldOpen = false;
   game.keys.clear();
   renderWorkbenchInteraction(state, slotId); $("#workbench-interaction").hidden = false;
 }
-function openResourceInteraction() {
+function openInnerWorldInteraction() {
   if (!state) return;
-  game.interactingResourceStation = true; game.interactingWorkbenchSlotId = null;
+  game.innerWorldOpen = true; game.interactingWorkbenchSlotId = null;
   game.keys.clear();
-  renderResourceInteraction(state); $("#workbench-interaction").hidden = false;
+  renderInnerWorldResources(state); $("#workbench-interaction").hidden = false;
 }
 function closeWorkbenchInteraction() {
-  game.interactingWorkbenchSlotId = null; game.interactingResourceStation = false;
+  game.interactingWorkbenchSlotId = null; game.innerWorldOpen = false;
   $("#workbench-interaction").hidden = true;
 }
-function renderResourceInteraction(current) {
+function renderInnerWorldResources(current) {
   $("#interaction-title").textContent = "角色内功 · 内部资源区";
   const jarRows = (current.resourceJars ?? []).map(jar =>
     `<div class="resource-transfer-row"><span>Jar ${jar.index + 1} · ${escapeHtml(jar.type)}</span>
-      <div><button class="workbench-action" data-resource-transfer="jar" data-index="${jar.index}" data-type="${escapeHtml(jar.type)}" data-slot="main">转入主工作台</button>
-      <button class="workbench-action" data-resource-transfer="jar" data-index="${jar.index}" data-type="${escapeHtml(jar.type)}" data-slot="secondary">转入从工作台</button></div></div>`).join("");
+      <div><button class="workbench-action" data-resource-transfer="jar" data-index="${jar.index}" data-type="${escapeHtml(jar.type)}" data-slot="main">转入主功法槽</button>
+      <button class="workbench-action" data-resource-transfer="jar" data-index="${jar.index}" data-type="${escapeHtml(jar.type)}" data-slot="secondary">转入次级功法槽</button></div></div>`).join("");
   const liquidCount = current.resourceLiquidCount ?? 0;
   const liquidType = current.resourceLiquidType ?? "Empty";
   $("#interaction-content").innerHTML = `
-    <div class="resource-station-summary">
+    <div class="inner-resource-summary">
       <div>内生元素 Jar：<b>${current.resourceJars?.length ?? 0}</b></div>
       <div>内元属性：<b>${escapeHtml(liquidType)} × ${liquidCount}</b></div>
       <div>可用内元：<b>${current.availableResourceLiquid ?? 0}</b></div>
     </div>
     <h3 class="resource-section-title">转移 Jar</h3>
     ${jarRows || '<p class="interaction-empty">资源区当前没有可转移的 Jar。</p>'}
-    <h3 class="resource-section-title">转移散装液</h3>
+    <h3 class="resource-section-title">转移内元</h3>
     ${liquidCount > 0 ? `<div class="resource-transfer-row"><span>${escapeHtml(liquidType)} × ${liquidCount}</span>
-      <div><button class="workbench-action" data-resource-transfer="liquid" data-type="${escapeHtml(liquidType)}" data-slot="main">向主工作台转入 1 份</button>
-      <button class="workbench-action" data-resource-transfer="liquid" data-type="${escapeHtml(liquidType)}" data-slot="secondary">向从工作台转入 1 份</button></div></div>` : '<p class="interaction-empty">资源区当前没有散装液。</p>'}
+      <div><button class="workbench-action" data-resource-transfer="liquid" data-type="${escapeHtml(liquidType)}" data-slot="main">向主功法槽转入 1 份</button>
+      <button class="workbench-action" data-resource-transfer="liquid" data-type="${escapeHtml(liquidType)}" data-slot="secondary">向次级功法槽转入 1 份</button></div></div>` : '<p class="interaction-empty">资源区当前没有散装液。</p>'}
     <p class="interaction-footnote">这些资源由角色自身的 V3 World 生产和持有，不存在地图补给站。Jar 的形状代表元素类型；转移、预留、锁定和消耗均由 V3 World 执行。</p>`;
 }
 function renderWorkbenchInteraction(current, slotId) {
@@ -620,9 +620,9 @@ function renderWorkbenchInteraction(current, slotId) {
       <div class="interaction-stats"><span>主形：${escapeHtml(wb.mainShapes.join(" / "))}</span><span>附加形：${escapeHtml(wb.extraShapes.join(" / ") || "无")}</span>
       <span>Jar：${wb.jarCount} / ${wb.jarCapacity}</span><span>液体：${wb.storedLiquidCount} / ${wb.liquidCapacity}</span>
       <span>预留液体：${wb.reservedLiquidCount}</span><span>运行队列：${wb.queueCount}</span></div>
-      <button class="workbench-action danger interaction-action" data-workbench-action="detach" data-slot-id="${slotId}">卸载工作台</button></div>`
+      <button class="workbench-action danger interaction-action" data-workbench-action="detach" data-slot-id="${slotId}">卸载功法</button></div>`
     : `<div class="interaction-empty"><p>该槽位当前为空。空槽不会接收资源，也不会参与订单处理。</p>
-      ${detached.length ? detached.map(item => `<button class="workbench-action interaction-action" data-workbench-action="attach" data-slot-id="${slotId}" data-workbench-id="${item.id}">装配 ${escapeHtml(item.mainShapes.join("/"))} 工作台 · ${escapeHtml(item.id.slice(0,8))}</button>`).join("") : "<small>当前没有可装配的卸载实例。</small>"}</div>`;
+      ${detached.length ? detached.map(item => `<button class="workbench-action interaction-action" data-workbench-action="attach" data-slot-id="${slotId}" data-workbench-id="${item.id}">装配 ${escapeHtml(item.mainShapes.join("/"))} 功法 · ${escapeHtml(item.id.slice(0,8))}</button>`).join("") : "<small>当前没有可装配的卸载实例。</small>"}</div>`;
 }
 function renderWorkbenchPanel(current) {
   const host = $("#workbench-list");
@@ -647,7 +647,7 @@ function renderWorkbenchPanel(current) {
           ${detached.length ? '<small>在角色内功界面装配已学功法</small>' : '<small>尚无可装配的已学功法</small>'}
         </div>`;
     return `<article class="workbench-slot">
-      <div class="workbench-slot-heading"><b>${escapeHtml(slot.name)}</b><span class="${workbench ? "occupied" : "empty"}">${stateLabel}</span></div>
+      <div class="workbench-slot-heading"><b>${slot.id === "main" ? "主功法槽" : "次级功法槽"}</b><span class="${workbench ? "occupied" : "empty"}">${workbench ? "已装配" : "空槽"}</span></div>
       <div class="workbench-generation">装配代次 ${slot.generation}</div>
       ${workbenchInfo}
       <button class="workbench-action" data-open-workbench="${slot.id}">管理功法</button>
@@ -744,7 +744,7 @@ async function performResourceTransfer(button) {
   finally { button.disabled = false; }
 }
 $("#close-workbench-interaction").addEventListener("click", closeWorkbenchInteraction);
-$("#open-inner-world").addEventListener("click", openResourceInteraction);
+$("#open-inner-world").addEventListener("click", openInnerWorldInteraction);
 $("#workbench-list").addEventListener("click", event => {
   const button = event.target.closest("[data-open-workbench]");
   if (button) openWorkbenchInteraction(button.dataset.openWorkbench);

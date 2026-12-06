@@ -5,12 +5,12 @@ using V3Monitor = JarSystem.V3.Core.Solving.Monitor;
 namespace FpsWorld;
 
 /// <summary>
-/// FPS 宿主世界。这里拥有实时世界时钟、资源生成与技能语义；
-/// V3 只负责订单可行性、资源锁定、订单执行和交付。
+/// FPS 宿主连接外层战斗与角色内层 V3 World；
+/// V3 Core 负责内层资源、功法工作区、订单可行性、执行和交付。
 /// </summary>
 public sealed class GameSession
 {
-    private const int ResourcePeriodTicks = 20; // 外部世界 10 Hz；每 2 秒生成一组资源。
+    private const int ResourcePeriodTicks = 20; // 角色内层 Host Tick 为 10 Hz；每 2 秒生产一组内生资源。
     private readonly object _sync = new();
     private readonly Dictionary<string, SkillRuntime> _skills = new(StringComparer.Ordinal);
     private readonly List<GameEventDto> _events = new();
