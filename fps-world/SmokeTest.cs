@@ -63,7 +63,7 @@ internal static class SmokeTest
             throw new InvalidOperationException("战前角色与功法选择必须决定本局 V3 初始化状态。");
         for (var i = 0; i < 60; i++) yinConfigSession.Tick();
         var yinResources = yinConfigSession.State();
-        if (yinResources.ResourceJars.Count == 0 ||
+        if (yinResources.ResourceJars.Count == 0 || yinResources.ResourceJars.Any(jar => jar.Element != "电") ||
             !yinConfigSession.TransferJarToWorkbench(
                 yinResources.ResourceJars[0].Index, "main", yinResources.ResourceJars[0].Type).Accepted)
             throw new InvalidOperationException("阴性功法替换测试没有获得并转移所需 Jar。");
@@ -74,6 +74,10 @@ internal static class SmokeTest
         if (yinConfigSession.State().Workbenches.Single(item => item.Id == starterMain.Id).SlotId is not null)
             throw new InvalidOperationException("卸载后的原功法实例必须保留在功法库中，而不是被销毁。");
 
+        if (!initial.Events.Any(item => item.Kind == "LoadoutConfirmed") ||
+            initial.LoadoutFingerprint is null || initial.SkillSlotAssignments is null ||
+            !initial.SkillSlotAssignments.SequenceEqual(new[] { "pulse" }))
+            throw new InvalidOperationException("战前构筑确认必须生成快照指纹并冻结快捷栏顺序。");
         if (initial.ActiveEffects.Count != 0)
             throw new InvalidOperationException("初始角色内功世界不应存在已释放的持续效果。");
         if (!initial.InnateAttributes.SequenceEqual(new[] { "Yang", "火" }))
@@ -102,6 +106,8 @@ internal static class SmokeTest
             throw new InvalidOperationException("资源区没有同时生成元素 Jar 与当前液体槽资源。");
         if (pulseResources.ResourceJars.Any(jar => jar.Element != "火"))
             throw new InvalidOperationException("火属性角色生产的圆形 V3 Jar 必须投影为火元素。");
+        if (!pulseResources.Events.Any(item => item.Kind == "JarProduced"))
+            throw new InvalidOperationException("Jar 入账后必须产生可供弹珠表现消费的 JarProduced 事实。");
 
         var jarTransfer = session.TransferJarToWorkbench(
             pulseResources.ResourceJars[0].Index, "main", pulseResources.ResourceJars[0].Type);
