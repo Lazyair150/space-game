@@ -40,7 +40,7 @@ FPS World 是 V3 的临时真实宿主与语义实验场，不是一个独立商
 
 - FpsWorld.csproj 目标为 net10.0，并直接 ProjectReference 到 v3/src/JarSystem.V3.Core。
 - GameSession.cs 直接创建 Core World、Workbench、WorldScheduler 和 Monitor；当前 Core 另提供 `World.ObserveCommits`，FPS 通过只读提交流获取每次成功提交后的资源快照。
-- 宿主每 0.1 秒请求一次 Tick；每 20 个宿主 Tick 生成一只圆形空 Jar 和一份阳液。
+- 战前构筑确认前 Host Tick 不推进；确认后宿主每 0.1 秒请求一次 Tick。角色资源区为 Jar 槽 + 单液体槽，当前角色配置决定唯一液种；Jar 按元素形状每 60 Host Tick 生成。
 - 当前两个技能订单分别需求方形空 Jar、三角形空 Jar；Monitor 提供可行读出，TryStart 启动执行，Scheduler 推进；只有 Delivered 才映射为 SkillReleased。第一条 Host 任务要求击败 5 个敌人并完成一次脉冲 Delivered，奖励 beam 技能石与第二技能槽（内存态，未持久化）。
 - 浏览器端已有 WASD、鼠标瞄准、基础弹丸、敌人追击、脉冲圆形覆盖预览、光束宽度预览、资源/订单/调度状态面板；SkillCatalog 当前数据化两项可玩技能，WorkbenchCatalog 提供 6 个同类 Workbench 配置实例，未装配实例可在 UI 中切换。
 - SmokeTest 验证资源生成、资源转移、每次 World Commit 的快照、Monitor 可行性、执行锁定/放闸/工作台操作/交付和技能释放；仍不替代真实 GUI 验收。
