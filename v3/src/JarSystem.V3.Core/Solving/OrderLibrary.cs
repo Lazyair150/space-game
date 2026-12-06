@@ -85,7 +85,7 @@ public static class OrderLibrary
     public static IReadOnlyList<string> ShapeNames { get; } =
         Array.AsReadOnly(ShapeOrder.Select(kind => new ShapeId(kind).Value).ToArray());
 
-    /// <summary>六张内置示例模板：低/中/高各两张。</summary>
+    /// <summary>九张内置示例模板：低/中/高 × 中性/阳性/阴性各一张。</summary>
     public static IReadOnlyList<OrderTemplate> Templates => TemplatePresets;
 
     /// <summary>形状是否属于当前约定的四枚举。</summary>
@@ -362,6 +362,15 @@ public static class OrderLibrary
                 ["两种形状", "充液定形"],
                 "两种形状；空罐与充液罐共存，由充液罐决定主形状。"),
             Create(
+                "L1-03",
+                [
+                    Line(JarShapeKind.Long, LiquidMark.Yin, 1),
+                    Line(JarShapeKind.Circle, LiquidMark.Empty, 1),
+                    Line(JarShapeKind.Square, LiquidMark.Empty, 1),
+                ],
+                ["低级阴性", "三形状"],
+                "低级阴性订单：一只阴性长形 Jar 与两只不同形状空 Jar。"),
+            Create(
                 "M1-01",
                 [
                     Line(JarShapeKind.Circle, LiquidMark.Empty, 1),
@@ -400,6 +409,24 @@ public static class OrderLibrary
                 ],
                 ["四形状", "批量三", "阴性"],
                 "三角数量最少但充液最多，主形状由充液罐决定。"),
+            Create(
+                "M1-03",
+                [
+                    Line(JarShapeKind.Circle, LiquidMark.Empty, 2),
+                    Line(JarShapeKind.Long, LiquidMark.Empty, 2),
+                ],
+                ["中级中性", "两形混合"],
+                "中级中性订单：圆与长两种空 Jar 各两只，平手由需求顺序确定主形。"),
+            Create(
+                "H1-03",
+                [
+                    Line(JarShapeKind.Circle, LiquidMark.Empty, 3),
+                    Line(JarShapeKind.Square, LiquidMark.Empty, 2),
+                    Line(JarShapeKind.Long, LiquidMark.Empty, 2),
+                    Line(JarShapeKind.Triangle, LiquidMark.Empty, 1),
+                ],
+                ["高级中性", "四形混合"],
+                "高级中性订单：四种形状空 Jar 混合，测试多形状吞吐。"),
         };
 
         return Array.AsReadOnly(templates);
