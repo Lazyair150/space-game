@@ -23,6 +23,11 @@ public sealed class GameSession
     private WorldScheduler _scheduler = null!;
     private int _tick;
     private long _eventId;
+    private const int MissionKillGoal = 5;
+    private int _missionKills;
+    private int _pulseDeliveries;
+    private bool _missionCompleted;
+    private int _unlockedSkillSlots = 1;
     private SchedulerStateDto? _lastScheduler;
 
     public GameSession() => Reset();
@@ -60,6 +65,10 @@ public sealed class GameSession
             _scheduler = new WorldScheduler(_world);
             _tick = 0;
             _eventId = 0;
+            _missionKills = 0;
+            _pulseDeliveries = 0;
+            _missionCompleted = false;
+            _unlockedSkillSlots = 1;
             _flowFrameId = 0;
             _startingSkillId = null;
             _events.Clear();
@@ -72,18 +81,26 @@ public sealed class GameSession
                 "方", 170, 0, 0, 72));
             _skills.Add("beam", CreateSkill(
                 "beam", "定向光束", "圆罐经主工作台改为三角罐；消耗 1 Jar + 1 阳液",
-                "三角", 0, 58, 760, 105));
+                "三角", 0, 58, 760, 105, unlocked: false));
             _commitSubscription = _world.ObserveCommits(OnWorldCommitted);
             AddLog("战斗世界已启动。世界时钟持续推进，资源将由外部世界周期生成。");
             AddLog("V3 订单求解器正在观察两项技能订单；当前资源为空。");
         }
     }
 
-    public GameStateDto Tick()
+    public GameStateDto Tick(int combatKills = 0)
     {
         lock (_sync)
         {
+            if (combatKills < 0 || combatKills > 100)
+                throw new ArgumentOutOfRangeException(nameof(combatKills), "单次 Tick 上报击杀数必须在 0 到 100 之间。");
             _tick++;
+            if (combatKills > 0)
+            {
+                _missionKills = Math.Min(MissionKillGoal, _missionKills + combatKills);
+                AddEvent("CombatKills", "combat", $"战斗确认击败 {combatKills} 个敌对单位。", captureFlowFrame: false);
+                TryCompleteMission();
+            }
 
             if (_tick % ResourcePeriodTicks == 0)
             {
@@ -116,6 +133,10 @@ public sealed class GameSession
             if (!_skills.TryGetValue(skillId, out var slot))
             {
                 return new StartSkillResult(false, "不存在这项技能订单。", StateUnsafe());
+            }
+            if (!slot.Unlocked)
+            {
+                return new StartSkillResult(false, "技能石尚未解锁；先完成当前任务。", StateUnsafe());
             }
 
             if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(originX) || !double.IsFinite(originY) || Math.Abs(x) > 10000 || Math.Abs(y) > 10000 || Math.Abs(originX) > 10000 || Math.Abs(originY) > 10000)
@@ -335,6 +356,11 @@ public sealed class GameSession
                 slot.OriginX,
                 slot.OriginY);
             AddLog($"技能「{slot.Name}」已由订单交付事件触发。");
+            if (slot.Id == "pulse")
+            {
+                _pulseDeliveries = Math.Min(1, _pulseDeliveries + 1);
+                TryCompleteMission();
+            }
             slot.Execution = null;
             ReplaceOrder(slot);
         }
@@ -382,6 +408,21 @@ public sealed class GameSession
                 : $"Monitor 观察：「{slot.Name}」订单现在不可行。");
     }
 
+    private void TryCompleteMission()
+    {
+        if (_missionCompleted || _missionKills < MissionKillGoal || _pulseDeliveries < 1)
+            return;
+
+        _missionCompleted = true;
+        _unlockedSkillSlots = 2;
+        if (_skills.TryGetValue("beam", out var beam))
+            beam.Unlocked = true;
+
+        AddEvent("MissionCompleted", "mission", "任务完成：补给线试炼。");
+        AddEvent("SkillStoneUnlocked", "beam", "获得技能石：定向光束；第二技能槽已解锁。");
+        AddLog("成长奖励已发放：定向光束技能石。你现在可以选择脉冲或光束两种订单策略。");
+    }
+
     private SkillRuntime CreateSkill(
         string id,
         string name,
@@ -390,13 +431,14 @@ public sealed class GameSession
         int radius,
         int width,
         int length,
-        int damage)
+        int damage,
+        bool unlocked = true)
     {
         var order = BuildOrder(outputShape);
         var monitor = new V3Monitor(_world, new[] { order });
         monitor.RunTick();
         return new SkillRuntime(
-            id, name, description, outputShape, radius, width, length, damage, order, monitor);
+            id, name, description, outputShape, radius, width, length, damage, order, monitor, unlocked);
     }
 
     private static OrderDemand BuildOrder(string outputShape) =>
@@ -419,7 +461,7 @@ public sealed class GameSession
                 slot.Id,
                 slot.Name,
                 slot.Description,
-                readout.Feasible && !running,
+                readout.Feasible && slot.Unlocked && !running,
                 running,
                 execution?.State.ToString(),
                 execution?.StepCount ?? 0,
@@ -428,7 +470,8 @@ public sealed class GameSession
                 slot.Radius,
                 slot.Width,
                 slot.Length,
-                slot.Damage);
+                slot.Damage,
+                slot.Unlocked);
         }).ToArray();
 
         var workbenchSlots = new[]
@@ -478,7 +521,19 @@ public sealed class GameSession
             _log.TakeLast(18).ToArray(),
             _lastScheduler,
             workbenchSlots,
-            workbenches);
+            workbenches,
+            new MissionStateDto(
+                "supply-line-trial",
+                "补给线试炼",
+                "击败 5 个敌对单位，并完成一次脉冲订单交付。",
+                _missionKills,
+                MissionKillGoal,
+                _pulseDeliveries,
+                1,
+                _missionCompleted,
+                _unlockedSkillSlots,
+                "定向光束技能石",
+                _missionCompleted));
     }
 
     private void AddLog(string message)
@@ -663,7 +718,8 @@ public sealed class GameSession
         int length,
         int damage,
         OrderDemand order,
-        V3Monitor monitor)
+        V3Monitor monitor,
+        bool unlocked)
     {
         public string Id { get; } = id;
         public string Name { get; } = name;
@@ -673,6 +729,7 @@ public sealed class GameSession
         public int Width { get; } = width;
         public int Length { get; } = length;
         public int Damage { get; } = damage;
+        public bool Unlocked { get; set; } = unlocked;
         public OrderDemand Order { get; set; } = order;
         public V3Monitor Monitor { get; set; } = monitor;
         public Execution? Execution { get; set; }
@@ -702,7 +759,8 @@ public sealed record SkillStateDto(
     int Radius,
     int Width,
     int Length,
-    int Damage);
+    int Damage,
+    bool Unlocked = true);
 
 public sealed record FlowFrameDto(
     long Id,
@@ -825,4 +883,18 @@ public sealed record GameStateDto(
     IReadOnlyList<string> Log,
     SchedulerStateDto? Scheduler,
     IReadOnlyList<WorkbenchSlotStateDto> WorkbenchSlots,
-    IReadOnlyList<WorkbenchStateDto> Workbenches);
+    IReadOnlyList<WorkbenchStateDto> Workbenches,
+    MissionStateDto Mission);
+
+public sealed record MissionStateDto(
+    string Id,
+    string Title,
+    string Description,
+    int Kills,
+    int KillGoal,
+    int PulseDeliveries,
+    int PulseGoal,
+    bool Completed,
+    int UnlockedSkillSlots,
+    string Reward,
+    bool RewardClaimed);

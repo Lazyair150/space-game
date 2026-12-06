@@ -23,7 +23,8 @@ dotnet run --project fps-world/FpsWorld.csproj -c Release
 5. 点击技能卡片会请求启动对应订单。宿主调用 `WorldScheduler.TryStart`，它会针对当前世界重新求解并锁定资源。
 6. 外部世界每个时钟步调用一次 `WorldScheduler.Tick()`。敌人、玩家和世界时间不会因订单执行而暂停。
 7. 只有 V3 执行进入 `Delivered` 终态，宿主才会把交付映射为技能释放事件。中止或失败不会释放技能。
-8. 资源流动面板逐条查看真实 World Commit 的提交后快照，包括 Jar 类型/占用、液体存量/预留、工作台队列与 Delivered 产物。历史查看只移动 UI 游标，不回退世界时间。
+8. 当前任务“补给线试炼”要求击败 5 个敌人并完成一次脉冲订单交付；完成后获得定向光束技能石并解锁第二技能槽。
+9. 资源流动面板逐条查看真实 World Commit 的提交后快照，包括 Jar 类型/占用、液体存量/预留、工作台队列与 Delivered 产物。历史查看只移动 UI 游标，不回退世界时间。
 
 ## 两项技能的世界语义
 
@@ -39,4 +40,4 @@ dotnet build fps-world/FpsWorld.csproj -c Release
 dotnet run --project fps-world/FpsWorld.csproj -c Release -- --self-test
 ```
 
-自检会真实调用 V3 求解器、执行器与调度器，验证两项技能均能完成资源生成、玩家转移、资源锁定、放闸、工作台操作、交付产物、资源消耗和技能释放。
+自检会真实调用 V3 求解器、执行器与调度器，验证资源生成、玩家转移、资源锁定、放闸、工作台操作、交付产物、资源消耗、技能释放，以及任务完成后解锁光束技能石。

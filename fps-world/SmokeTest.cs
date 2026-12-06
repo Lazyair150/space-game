@@ -96,6 +96,22 @@ internal static class SmokeTest
             session.Tick();
         }
 
+        var beforeMissionReward = session.State();
+        if (beforeMissionReward.Mission.Completed ||
+            beforeMissionReward.Skills.Single(skill => skill.Id == "beam").Unlocked)
+            throw new InvalidOperationException("未完成任务前不应解锁光束技能石。");
+        var lockedBeam = session.StartSkill("beam", 1500, 950, 1400, 950);
+        if (lockedBeam.Started || !lockedBeam.Message.Contains("技能石", StringComparison.Ordinal))
+            throw new InvalidOperationException("未解锁的 beam 技能不能启动 V3 Execution。");
+        var missionState = session.Tick(combatKills: 5).Mission;
+        var afterMissionReward = session.State();
+        if (!missionState.Completed || missionState.Kills != 5 || missionState.PulseDeliveries != 1 ||
+            missionState.UnlockedSkillSlots != 2 ||
+            !afterMissionReward.Skills.Single(skill => skill.Id == "beam").Unlocked ||
+            !afterMissionReward.Events.Any(item => item.Kind == "MissionCompleted") ||
+            !afterMissionReward.Events.Any(item => item.Kind == "SkillStoneUnlocked"))
+            throw new InvalidOperationException("击杀目标与脉冲交付完成后，任务奖励没有解锁光束技能石和第二技能槽。");
+
         var beamResources = session.State();
         if (beamResources.ResourceJars.Count == 0 || beamResources.ResourceLiquidCount == 0)
             throw new InvalidOperationException("第二轮技能所需资源没有进入资源区。");

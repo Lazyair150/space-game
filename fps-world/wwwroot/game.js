@@ -8,7 +8,7 @@ const game = {
   keys: new Set(), mouse: { x: 0, y: 0, worldX: 1400, worldY: 950 },
   selectedSkill: "pulse", spawnTimer: 1, elapsed: 0, cameraShake: 0,
   nearWorkbenchSlotId: null, interactingWorkbenchSlotId: null,
-  nearResourceStation: false, interactingResourceStation: false
+  nearResourceStation: false, interactingResourceStation: false, pendingKills: 0
 };
 const workbenchStations = [
   { slotId: "main", x: 1240, y: 950 },
@@ -166,7 +166,7 @@ function update(dt) {
   }
   game.bullets = game.bullets.filter(b => b.life > 0 && b.x > 0 && b.y > 0 && b.x < world.width && b.y < world.height);
   game.enemies = game.enemies.filter(enemy => {
-    if (enemy.hp <= 0) { burst(enemy.x, enemy.y, colors.red, 12); return false; }
+    if (enemy.hp <= 0) { burst(enemy.x, enemy.y, colors.red, 12); game.pendingKills++; return false; }
     return true;
   });
   for (const particle of game.particles) {
@@ -431,12 +431,15 @@ function renderState(next) {
     if (!card) continue;
     card.classList.toggle("ready", skill.feasible);
     card.classList.toggle("running", skill.running);
-    card.disabled = !skill.feasible && !skill.running;
-    card.querySelector(".skill-status").textContent = skill.running ? "执行中" : skill.feasible ? "可运行" : "等待资源";
-    card.querySelector(".skill-progress").textContent = skill.running
-      ? "STEP " + skill.stepCount + " · EVT " + skill.eventCount
+    card.classList.toggle("locked", !skill.unlocked);
+    card.disabled = !skill.unlocked || (!skill.feasible && !skill.running);
+    card.querySelector(".skill-status").textContent = !skill.unlocked ? "未解锁" : skill.running ? "执行中" : skill.feasible ? "可运行" : "等待资源";
+    card.querySelector(".skill-progress").textContent = !skill.unlocked
+      ? "完成任务获得技能石"
+      : skill.running ? "STEP " + skill.stepCount + " · EVT " + skill.eventCount
       : skill.feasible ? "READY" : "SOLVING";
   }
+  renderMission(state.mission);
   renderWorkbenchPanel(state);
   if (game.interactingWorkbenchSlotId) renderWorkbenchInteraction(state, game.interactingWorkbenchSlotId);
   if (game.interactingResourceStation) renderResourceInteraction(state);
@@ -463,6 +466,22 @@ function renderState(next) {
     if (event.kind === "SkillReleased") applySkillEffect(event);
   }
 }
+function renderMission(mission) {
+  if (!mission) return;
+  $("#mission-title").textContent = mission.title;
+  $("#mission-description").textContent = mission.description;
+  $("#mission-kills").textContent = mission.kills + " / " + mission.killGoal;
+  $("#mission-kills-fill").style.width = (mission.kills / Math.max(1, mission.killGoal) * 100) + "%";
+  $("#mission-pulse").textContent = mission.pulseDeliveries + " / " + mission.pulseGoal;
+  $("#mission-pulse-fill").style.width = (mission.pulseDeliveries / Math.max(1, mission.pulseGoal) * 100) + "%";
+  $("#mission-slots").textContent = mission.unlockedSkillSlots + " / 2";
+  $("#mission-reward-text").textContent = mission.rewardClaimed
+    ? "已获得：" + mission.reward + " · 第二技能槽已解锁"
+    : "奖励：" + mission.reward + " · 完成目标后解锁";
+  $("#mission-status").textContent = mission.completed ? "MISSION COMPLETE" : "ACTIVE OBJECTIVE";
+  $("#mission-panel").classList.toggle("completed", mission.completed);
+}
+
 function flowKindLabel(kind) {
   const labels = { ResourceGenerated:"资源生成", ResourceTransferred:"资源转移", OrderBecameFeasible:"Monitor：订单可行", OrderBecameInfeasible:"Monitor：订单不可行", OrderStarted:"订单启动", "V3:Locked":"资源锁定", "V3:GateOpened":"路线放行", "V3:OperationApplied":"工作台操作", "V3:Delivered":"订单交付", "V3:Aborted":"执行中止", "V3:QueueEnqueued":"工作台队列入队", "V3:QueueResultConsumed":"工作台结果取走", "V3:WorkbenchAttached":"工作台装配", "V3:WorkbenchDetached":"工作台卸载", "V3Commit:JarAdd":"Jar 加入世界", "V3Commit:LiquidAdd":"液体加入世界", SkillReleased:"技能释放", OrderAborted:"订单中止" };
   return labels[kind] || kind;
@@ -663,9 +682,15 @@ function showToast(message) {
 async function hostTick() {
   if (apiBusy) return;
   apiBusy = true;
+  const reportedKills = game.pendingKills;
   try {
-    const response = await fetch("/api/tick", { method: "POST" });
+    const response = await fetch("/api/tick", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ combatKills: reportedKills })
+    });
     if (!response.ok) throw new Error("世界时钟连接失败");
+    game.pendingKills = Math.max(0, game.pendingKills - reportedKills);
     renderState(await response.json());
   } catch (error) {
     showToast(error.message);
@@ -751,7 +776,7 @@ $("#reset-world").addEventListener("click", async () => {
   try {
     const response = await fetch("/api/reset", { method: "POST" });
     renderState(await response.json());
-    game.enemies = []; game.bullets = []; game.effects = []; game.particles = [];
+    game.enemies = []; game.bullets = []; game.effects = []; game.particles = []; game.pendingKills = 0;
     game.elapsed = 0; game.player.hp = 100;
     showToast("战斗世界已重置");
   } catch (error) { showToast(error.message); }

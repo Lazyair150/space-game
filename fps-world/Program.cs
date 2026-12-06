@@ -15,7 +15,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.MapGet("/api/state", (GameSession session) => session.State());
-app.MapPost("/api/tick", (GameSession session) => session.Tick());
+app.MapPost("/api/tick", (TickRequest? request, GameSession session) => session.Tick(request?.CombatKills ?? 0));
 app.MapPost("/api/reset", (GameSession session) =>
 {
     session.Reset();
@@ -60,6 +60,7 @@ app.MapPost("/api/resources/liquid/transfer", (ResourceLiquidTransferDto request
 
 app.Run();
 
+public sealed record TickRequest(int CombatKills = 0);
 public sealed record WorkbenchAttachDto(string WorkbenchId);
 public sealed record ResourceJarTransferDto(int ResourceIndex, string SlotId, string ExpectedType);
 public sealed record ResourceLiquidTransferDto(string SlotId, string LiquidType);

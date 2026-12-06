@@ -93,3 +93,18 @@ button{font:inherit}
   .flow-zone-detail { grid-template-columns: 1fr; }
   .flow-zone-detail b { grid-row: auto; }
 }
+
+/* ---------- mission loop and unlock feedback ---------- */
+.mission-panel { border-color: #315268; }
+.mission-panel.completed { border-color: #4f9674; box-shadow: inset 0 0 0 1px #4f967433; }
+.mission-objective { margin: 10px 0; }
+.mission-objective > div:first-child { display:flex; justify-content:space-between; gap:10px; color:#a8bdcc; font-size:10px; }
+.mission-objective b { color:#d8edf3; font:10px 'DM Mono'; }
+.mission-track { height:6px; margin-top:6px; overflow:hidden; border-radius:99px; background:#1b2c3b; }
+.mission-track i { display:block; width:0; height:100%; border-radius:99px; background:linear-gradient(90deg,#55b9c9,#8de0c1); transition:width .2s ease; }
+.mission-reward { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px; padding:9px; border:1px solid #2c4557; border-radius:6px; background:#0d1b28; color:#8298aa; font-size:9px; }
+.mission-reward b { color:#cce8ed; font:10px 'DM Mono'; }
+.mission-reward p { flex-basis:100%; margin:0; color:#a8c6d2; line-height:1.5; }
+.skill-card.locked { opacity:.72; border-style:dashed; border-color:#536071; background:#101923; }
+.skill-card.locked .skill-symbol { filter:grayscale(1); opacity:.55; }
+.skill-card.locked .skill-status { color:#d6b77f; }
