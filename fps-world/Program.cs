@@ -18,8 +18,8 @@ app.MapGet("/api/state", (GameSession session) => session.State());
 app.MapPost("/api/launch", (LoadoutRequest request, GameSession session) =>
 {
     try { return (IResult)Results.Ok(session.Launch(request)); }
-    catch (ArgumentException error) { return Results.BadRequest(new { error = error.Message, state = session.State() }); }
-    catch (InvalidOperationException error) { return Results.Conflict(new { error = error.Message, state = session.State() }); }
+    catch (ArgumentException error) { return (IResult)Results.BadRequest(new { error = error.Message, state = session.State() }); }
+    catch (InvalidOperationException error) { return (IResult)Results.Conflict(new { error = error.Message, state = session.State() }); }
 });
 app.MapPost("/api/tick", (TickRequest? request, GameSession session) => session.Tick(request?.CombatKills ?? 0));
 app.MapPost("/api/reset", (GameSession session) =>
