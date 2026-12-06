@@ -456,6 +456,12 @@ function renderState(next) {
       ? "完成任务获得技能石"
       : skill.running ? "STEP " + skill.stepCount + " · EVT " + skill.eventCount
       : skill.feasible ? "READY" : "SOLVING";
+    const tierNames = { Low: "低级", Mid: "中级", High: "高级" };
+    const polarityNames = { Neutral: "中性", Positive: "阳性", Negative: "阴性" };
+    card.querySelector(".skill-copy em").textContent =
+      (tierNames[skill.tier] || skill.tier) + " · " +
+      (polarityNames[skill.polarity] || skill.polarity) + " · 主形 " +
+      skill.primaryShape + " · 需求 " + skill.totalJars + " Jar";
   }
   renderMission(state.mission);
   renderWorkbenchPanel(state);
