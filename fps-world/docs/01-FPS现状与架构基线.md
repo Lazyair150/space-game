@@ -1,6 +1,6 @@
 # FPS 现状与架构基线
 
-状态：源码盘点基线 v2.0（2026-12-06）
+状态：源码盘点基线 v2.1（2026-12-07）
 分支：`v3/event-model-contract`
 本文件描述当前源码已实现的状态；计划、实验与未验收事项单独标注。
 
@@ -27,7 +27,8 @@ FPS World 是浏览器运行的俯视角实时战斗原型。外层有玩家移�
 
 - GET /api/state：返回 GameSession 投影状态，包括 V3 资源、功法槽、技能状态、事件、Commit 帧和 ActiveSkillEffects。
 - POST /api/tick：推进一个 Host Tick。
-- POST /api/reset：重置会话。
+- POST /api/reset：返回战前构筑状态；同一 Host 进程内已获得的技能石/技能槽成长状态保留。
+- POST /api/launch：提交角色、Main/Secondary 配置与有序快捷栏，冻结 Loadout Snapshot 并初始化本局 V3 World。
 - POST /api/skills/{id}/start：提交技能订单启动请求和冻结目标上下文。
 - POST /api/resources/jars/transfer：通过 V3 World 转移 Jar。
 - POST /api/resources/liquid/transfer：通过 V3 World 转移一份液体。
@@ -43,7 +44,7 @@ FPS World 是浏览器运行的俯视角实时战斗原型。外层有玩家移�
 - ModelState / ModelPlanner 已支持逐液种 Resource 库存与路线液种选择；测试覆盖 Yin 订单转入 Yin Main Workbench，Yang 保留在 Resource。Route B 的同订单双液流分配仍未实现。
 - 角色阴阳/元素属性与生产周期仍由 FPS Host 提供；当前 Core `JarType` 只表达 Shape + Liquid，元素身份尚未成为独立领域字段。
 - Workbench 实例代表角色可用的功法能力；Main / Secondary 是内层槽位，不是地图建筑。
-- 当前两个 Workbench 实例在启动时预置；“学习/解锁新功法”的成长流程尚未实现，当前只有实例装配/卸载。
+- WorkbenchCatalog 提供 7 个配置实例；新会话创建角色拥有的实例 registry，战前 Snapshot 选择两个不同实例装配到 Main / Secondary。学习/解锁新功法的成长成本尚未实现。
 - OrderDemand 目前表达目标 JarType 与数量；目标坐标、范围、伤害和持续时间属于 Host 上下文。
 
 ## 5. 持续技能效果
@@ -65,15 +66,17 @@ FPS World 是浏览器运行的俯视角实时战斗原型。外层有玩家移�
 
 ## 7. 当前已验证与未验证
 
-### CI 已验证（当前 `f7ce049`）
+### 自动化验证状态
+
+历史提交 `f7ce049` 不再作为当前基线。当前 CI 证据以本文件更新后最新分支 HEAD 的 FPS Integration / V3 Core CI 结果为准。
 - V3 Core CI：Build 与 Test 成功。
 - FPS Integration：Build 与 Smoke Test 成功。
 - JavaScript `node --check` 成功。
 - HTTP Host Smoke Test 成功。
 - Smoke Test 覆盖 Delivered 持续效果创建与 30 Tick 到期，以及现有资源/功法装配与执行链。
 
-### 本轮已实现（等待 CI 与 GUI 验收）
-- 新会话默认停留在战前构筑阶段，Host Tick 不推进；`POST /api/launch` 接收角色、Main/Secondary 配置和技能快捷栏，并按选择重新初始化 V3 World。
+### 战前构筑已实现（自动化集成覆盖；GUI 仍待验收）
+- 新会话默认停留在战前构筑阶段，Host Tick 不推进；`POST /api/launch` 接收角色、Main/Secondary 配置和有序技能快捷栏，冻结带指纹的 Loadout Snapshot，并按 Snapshot 重新初始化 V3 World。
 - 已加入三个角色配置，角色选择改变元素 Jar 形状与唯一激活液种。
 - 角色液体生产改为单一激活液种；HUD 不再将阴液/阳液显示成两个并行库存。
 - V3 成功新增 Jar 后发出 `JarProduced` 事实，浏览器据此绘制弹珠生成表现。
@@ -93,3 +96,14 @@ FPS World 是浏览器运行的俯视角实时战斗原型。外层有玩家移�
 - 持续效果的生命周期由 Host Tick 维护，浏览器只按 Host 返回的剩余 Tick 表现。
 - 不把 Host 的阴阳先天属性、伤害或持续效果冒充成 Core 已实现语义。
 - 新增机制先确认语义归属，再增加代码和测试。
+
+
+## 9. 战前构筑当前实现边界（2026-12-07）
+
+- 角色资源严格投影为 Jar 槽 + 单液体槽。Host 只生产 Snapshot 指定的单一液种；V3 Core Resource Zone 的通用 Yin/Yang 多液种能力保持不变。
+- Jar 生产成功后，Host 的 `JarProduced` 事实由 V3 资源提交触发；浏览器根据事实表现弹珠盘，客户端动画不写资源库存。
+- 技能拥有状态、SkillId、OrderDemand、Execution 和快捷栏槽位是不同身份。技能栏按有序数组映射数字键，空字符串代表保留的空槽，不得压缩。
+- 战前功法选择记录实际 WorkbenchInstanceId 与 CatalogId；Main / Secondary 不能选择同一实例。角色、液体、Jar 形状与技能需求的兼容性在出战前验证。
+- 当前仍未完成：真实浏览器 GUI 全流程验收、跨进程技能石/槽位持久化、FPS 从 Core 直连迁移至 V3 Contracts/Runtime，以及正式 V3 1.0.0 发布门槛。
+
+权威详细契约与逐项验收见 [14-战前构筑与V3初始化.md](14-战前构筑与V3初始化.md)。
