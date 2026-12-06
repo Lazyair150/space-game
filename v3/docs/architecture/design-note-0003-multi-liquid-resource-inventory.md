@@ -1,6 +1,6 @@
 # Design Note 0003: 角色内层 World 的多液种资源库存
 
-- 状态：Core 普通 Zone 多液种库存已实施；逐液种快照、按类型预留/转移/移除与基础测试已实施。ModelState / ModelPlanner 多液种求解仍待实施
+- 状态：Core 普通 Zone 多液种库存、逐液种快照/预留/转移/移除、ModelState / ModelPlanner 多液种 Resource 求解已实施并通过 Core CI；Route B 双液流分配仍待实施
 - 日期：2026-12-06
 - 范围：普通 Zone 的 Yin/Yang 并存、液体容量、按类型查询/移除/转移/预留、提交后快照
 - 非范围：Workbench 同时持有多液种、液体混合/相克、角色属性持久化、技能效果逻辑
@@ -9,7 +9,7 @@
 
 角色先天阴阳属性表示其内在生产禀赋：角色可以按各自速率持续生产阴液与阳液。阴液和阳液都是 V3 的 Liquid Resource，不是 Host 私有数值。两种液体必须能同时存在于角色的内层 Resource 区，否则一类资源的存在会阻止另一类资源进入库存，无法形成双资源排程。
 
-当前 Core 的普通 Zone 使用单个 `_storedLiquidType + _storedLiquidCount`；Workbench 也使用单一存量液种。普通 Zone 在存量非零时拒绝加入另一种液体。这与角色同时生产 Yin/Yang 的目标不兼容。
+当前 Core 普通 Zone 已使用 `LiquidMark -> count` 库存映射；同一区域可同时持有 Yin 与 Yang，容量按所有液体总量共享。Workbench 仍使用单一存量液种，这是有意保留的功法规格约束。
 
 ## 2. 领域决策
 
@@ -40,6 +40,7 @@
 
 - 普通 Zone 提供按 LiquidMark 查询的存量、预留量与可用量。
 - 普通 Zone 的 `CanAcceptLiquid` 与添加校验按共享总容量判断，并允许多个被接受的液种并存。
+- `ModelState` 为每个区保存逐液种库存；Resource 可多液种，Workbench 区仍保持单液种配置；`ModelPlanner` 枚举可由当前路线 Workbench 接受的液体载荷。
 - 新增带 LiquidMark 的移除命令；多液种状态下，旧无类型移除命令返回明确拒绝。
 - 液体单件转移必须按指定 LiquidMark 检查源库存、源可用量、目标接受集合与目标共享容量。
 - 预留账本的键包含 ExecutionId 与 LiquidMark；部分转移、取消、终态清理必须保留对应液种的归属。
@@ -67,6 +68,7 @@
 ## 6. 必须增加的测试
 
 1. 同一 Resource Zone 可同时加入 Yin 与 Yang，数量分别正确。
+10. ModelPlanner 从多液种 Resource 中选择路线 Workbench 可接受的液种；Main 配置 Yin 的 A 路线订单选择 Yin，Yang 保留在 Resource。
 2. 共享容量按所有液种总量计算；总量满时任意液种新增都被拒绝且零副作用。
 3. Yin 与 Yang 可分别转移到接受相应液种的 Workbench；目标 Workbench 不接受该液种时源库存不变。
 4. Yin 的预留不影响 Yang 的可用量，反向亦然。
@@ -84,4 +86,4 @@ Core 多液种库存只解决“角色可同时拥有两类内元”。技能仍
 
 ## 8. 完成标准
 
-普通 Zone 的多液种库存、按液种命令与提交快照、WorldInvariants、基础 Core 测试、FPS 双液生产速率与 HUD 已接通。**尚未完成的关键部分是 ModelState / ModelPlanner 的多液种规划，以及让 Yin 订单参与 Main / Secondary 路线求解。** 文档存在、DTO 有字段或 UI 显示两个数字，都不构成完成。
+普通 Zone 的多液种库存、按液种命令与提交快照、WorldInvariants、ModelState / ModelPlanner 的逐液种 Resource 求解、FPS 双液生产速率与 HUD 已接通。Core 测试覆盖 Yin A 路线选择。**尚未完成的关键部分是 Route B 双液流分配与不同液性 Main/Secondary 功法组合的完整验证。** 文档存在、DTO 有字段或 UI 显示两个数字，都不构成完成。

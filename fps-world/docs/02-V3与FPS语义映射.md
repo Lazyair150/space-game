@@ -33,7 +33,8 @@
 - Yin / Yang 液体都是 V3 可流动资源，分别生产、计量、转移、预留和消耗。
 - V3 普通 Resource Zone 已支持 Yin / Yang 多液种同区库存、按液种独立预留/转移/移除与提交快照；容量按液体总量共享。Workbench 仍是单液种规格。
 - 当前 FPS 原型按独立周期生产 Yin（30 Host Tick）、Yang（20 Host Tick）和火元素圆形 Jar（60 Host Tick），生产经 V3 World 命令入账。
-- 当前 ModelState / ModelPlanner 仍按每个模型区一种液体求解；目前只投影订单路线 Workbench 所需的 Yang，Yin 库存虽真实存在但尚未参与 Monitor 可行性规划。
+- `ModelState` / `ModelPlanner` 已支持逐液种库存；Monitor 可从多液种 Resource 中选择与路线 Workbench 兼容的液体。Core 测试覆盖 Main 配置 Yin 的 A 路线订单选择 Yin、并保留 Yang 库存。
+- Workbench 仍单液种；Route B 每个闸门每次只转移一种液体，尚不支持同一订单将 Yin/Yang 分别并行分配给 Main 与 Secondary。
 - 元素属性决定 JarType.Shape 的生产类型。技能订单要求特定形状与数量，Jar 数量就是技能消耗的重要组成。
 
 ## 4. 功法与技能
