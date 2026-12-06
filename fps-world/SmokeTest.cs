@@ -23,14 +23,19 @@ internal static class SmokeTest
         {
             session.Tick();
         }
+        for (var i = 0; i < 10; i++) session.Tick();
 
         var pulseResources = session.State();
+        if (pulseResources.ResourceLiquids is null ||
+            !pulseResources.ResourceLiquids.Any(item => item.Type == "Yin" && item.Count > 0) ||
+            !pulseResources.ResourceLiquids.Any(item => item.Type == "Yang" && item.Count > 0))
+            throw new InvalidOperationException("角色阴阳两条生产通道应能在同一 V3 Resource 区并存。");
         if (pulseResources.ResourceJars.Count == 0 || pulseResources.ResourceLiquidCount == 0)
             throw new InvalidOperationException("资源区没有同时生成 Jar 与阳液。");
 
         var jarTransfer = session.TransferJarToWorkbench(
             pulseResources.ResourceJars[0].Index, "main", pulseResources.ResourceJars[0].Type);
-        var liquidTransfer = session.TransferLiquidToWorkbench("main", pulseResources.ResourceLiquidType);
+        var liquidTransfer = session.TransferLiquidToWorkbench("main", "Yang");
         if (!jarTransfer.Accepted || !liquidTransfer.Accepted)
             throw new InvalidOperationException("资源区向主工作台的真实转移失败。");
 

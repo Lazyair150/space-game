@@ -607,7 +607,7 @@ public sealed class GameSession
                 label,
                 _world.Version,
                 _world.Resource.Jars.Count,
-                _world.Resource.StoredLiquidType.ToString(),
+                ResourceLiquidTypeSummary(),
                 _world.Resource.StoredLiquidCount,
                 _world.Resource.AvailableLiquidCount,
                 _world.Main.Jars.Count,
@@ -660,7 +660,7 @@ public sealed class GameSession
             $"V3 提交 C{commit.CommitId}：{commit.Transition} · {factText}",
             snapshot?.WorldVersion ?? commit.WorldVersion,
             resource?.Jars.Count ?? 0,
-            resource?.StoredLiquidType.ToString() ?? "Empty",
+            resource is null ? "Empty" : ResourceLiquidTypeSummary(resource),
             resource?.StoredLiquidCount ?? 0,
             resource?.AvailableLiquidCount ?? 0,
             main?.Jars.Count ?? 0,
@@ -716,6 +716,17 @@ public sealed class GameSession
             zone.ZoneVersion,
             zone.LiquidStocks?.Select(stock => new ResourceLiquidStateDto(
                 stock.Type.ToString(), stock.Count, stock.ReservedCount, stock.AvailableCount)).ToArray());
+    }
+
+    private static string ResourceLiquidTypeSummary(ZoneResourceSnapshot zone)
+    {
+        var stocks = zone.LiquidStocks ?? Array.Empty<LiquidStockSnapshot>();
+        return stocks.Count switch
+        {
+            0 => LiquidMark.Empty.ToString(),
+            1 => stocks[0].Type.ToString(),
+            _ => "Mixed"
+        };
     }
 
     private string ResourceLiquidTypeSummary()
