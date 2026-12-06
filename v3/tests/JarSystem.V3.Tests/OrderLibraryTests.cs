@@ -134,11 +134,10 @@ public sealed class OrderLibraryTests
     }
 
     [Fact]
-    public void UnknownShapeIsRejected()
+    public void UnknownShapeNameCannotBecomeAShapeId()
     {
-        var error = Assert.Throws<ArgumentException>(() =>
-            OrderLibrary.Classify([Line("六边", LiquidMark.Empty, 1)]));
-        Assert.Contains("不在四枚举内", error.Message);
+        var error = Assert.Throws<ArgumentException>(() => new ShapeId("六边"));
+        Assert.Contains("未知的 Jar 形状名称", error.Message);
     }
 
     [Fact]
@@ -181,7 +180,7 @@ public sealed class OrderLibraryTests
     [Fact]
     public void DeclaredShapeOutsideEnumIsRejected()
     {
-        var template = OrderLibrary.Templates.Single(item => item.Id == "H1-01") with { Shape = new ShapeId("菱形") };
+        var template = OrderLibrary.Templates.Single(item => item.Id == "H1-01") with { Shape = default };
         var errors = OrderLibrary.Validate(template);
         Assert.Contains(errors, error => error.Contains("不在四枚举内"));
     }
