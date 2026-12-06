@@ -108,7 +108,7 @@ public sealed class ZonePrimitiveTransitionTests
         Assert.Throws<InvalidOperationException>(() => zone.RemoveLiquid(1));
         Assert.Equal(2, zone.LiquidCount(LiquidMark.Yin));
         Assert.Equal(2, zone.LiquidCount(LiquidMark.Yang));
-        Assert.Equal(1, zone.RemoveLiquid(LiquidMark.Yin, 1));
+        Assert.Equal(1, zone.RemoveLiquidOfType(LiquidMark.Yin, 1));
         Assert.Equal(1, zone.LiquidCount(LiquidMark.Yin));
         Assert.Equal(2, zone.LiquidCount(LiquidMark.Yang));
     }

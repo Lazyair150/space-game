@@ -317,7 +317,7 @@ public sealed class World
         if (SlotClosed(zone) is { } closed) return closed;
         if (count <= 0) return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "移除数量必须为正。");
         if (type == LiquidMark.Empty) return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "移除液种不能为空。");
-        return zone.RemoveLiquid(type, count, scope) == count
+        return zone.RemoveLiquidOfType(type, count, scope) == count
             ? WorldCommandResult.Success()
             : WorldCommandResult.Reject(WorldCommandRejection.Capacity, "指定液种不足或已被预留。");
     }
