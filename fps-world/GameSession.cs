@@ -45,6 +45,8 @@ public sealed class GameSession
     private int _pulseDeliveries;
     private bool _missionCompleted;
     private int _unlockedSkillSlots = 1;
+    private int _permanentSkillSlots = 1;
+    private bool _ownsBeamSkillStone;
     private SchedulerStateDto? _lastScheduler;
 
     public GameSession() => Reset();
@@ -84,7 +86,7 @@ public sealed class GameSession
             _missionKills = 0;
             _pulseDeliveries = 0;
             _missionCompleted = false;
-            _unlockedSkillSlots = 1;
+            _unlockedSkillSlots = _permanentSkillSlots;
             _flowFrameId = 0;
             _startingSkillId = null;
             _events.Clear();
@@ -100,7 +102,9 @@ public sealed class GameSession
             _skills.Clear();
             foreach (var definition in SkillCatalog.StartingSkills)
             {
-                _skills.Add(definition.Id, CreateSkill(definition));
+                var skill = CreateSkill(definition);
+                if (definition.Id == "beam") skill.Unlocked = _ownsBeamSkillStone;
+                _skills.Add(definition.Id, skill);
             }
             _commitSubscription = _world.ObserveCommits(OnWorldCommitted);
             AddLog("角色 V3 World 已准备；等待玩家完成战前构筑并确认出战。");
@@ -117,11 +121,12 @@ public sealed class GameSession
             string.IsNullOrWhiteSpace(request.SecondaryWorkbenchPresetId) ||
             string.Equals(request.MainWorkbenchPresetId, request.SecondaryWorkbenchPresetId, StringComparison.Ordinal))
             throw new ArgumentException("Main 与 Secondary 必须选择两个不同的功法配置。");
-        if (request.SkillSlotAssignments is null || request.SkillSlotAssignments.Count > 1 ||
+        if (request.SkillSlotAssignments is null || request.SkillSlotAssignments.Count > _permanentSkillSlots ||
             request.SkillSlotAssignments.Distinct(StringComparer.Ordinal).Count() != request.SkillSlotAssignments.Count)
             throw new ArgumentException("当前角色拥有一个技能槽；技能装配数量不能超过槽位数。");
-        if (request.SkillSlotAssignments.Any(id => id != "pulse"))
-            throw new ArgumentException("当前新任务仅拥有已解锁的脉冲技能石；其他技能尚未解锁或未实现。");
+        if (request.SkillSlotAssignments.Any(id => id is not ("pulse" or "beam")) ||
+            request.SkillSlotAssignments.Contains("beam", StringComparer.Ordinal) && !_ownsBeamSkillStone)
+            throw new ArgumentException("快捷栏只能装配角色已拥有且已实现的技能石。");
         var mainPreset = WorkbenchCatalog.Presets.SingleOrDefault(item => item.Id == request.MainWorkbenchPresetId)
             ?? throw new ArgumentException("Main 功法配置不存在。");
         var secondaryPreset = WorkbenchCatalog.Presets.SingleOrDefault(item => item.Id == request.SecondaryWorkbenchPresetId)
@@ -502,7 +507,9 @@ public sealed class GameSession
             return;
 
         _missionCompleted = true;
-        _unlockedSkillSlots = 2;
+        _permanentSkillSlots = 2;
+        _ownsBeamSkillStone = true;
+        _unlockedSkillSlots = _permanentSkillSlots;
         if (_skills.TryGetValue("beam", out var beam))
             beam.Unlocked = true;
 
