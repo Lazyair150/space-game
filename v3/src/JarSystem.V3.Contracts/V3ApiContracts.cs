@@ -110,6 +110,58 @@ public sealed record V3OrderRequest(
     V3OrderType Type,
     IReadOnlyDictionary<V3JarType, int> Counts);
 
+public enum V3OrderActionKind
+{
+    Gate,
+    WorkbenchOperation,
+    PhaseAdvance,
+}
+
+public sealed record V3OrderJarRequirement(
+    V3Zone Zone,
+    V3JarType Type,
+    int Count,
+    bool Operated = false);
+
+public sealed record V3OrderLiquidRequirement(
+    V3Zone Zone,
+    V3Liquid Type,
+    int Count);
+
+public sealed record V3OrderActionPreview(
+    V3OrderActionKind Kind,
+    V3Zone? FromZone,
+    V3Zone? ToZone,
+    V3Zone? WorkbenchZone,
+    string? Operation,
+    V3JarType? SourceJar,
+    V3JarType? TargetJar,
+    V3Liquid LiquidType,
+    int LiquidCount,
+    int LiquidCost,
+    int PlannerCost,
+    int FromPhase,
+    int ToPhase,
+    IReadOnlyList<V3OrderJarRequirement> JarPayload,
+    string Description);
+
+public sealed record V3OrderPreview(
+    bool Feasible,
+    V3ErrorCode ErrorCode,
+    string? Message,
+    string? DetailCode,
+    int WorldVersion,
+    long SessionRevision,
+    int TotalJars,
+    int PlannerCost,
+    IReadOnlyList<V3Zone> Route,
+    IReadOnlyList<V3OrderActionPreview> Actions,
+    IReadOnlyList<V3OrderJarRequirement> JarRequirements,
+    IReadOnlyList<V3OrderLiquidRequirement> LiquidRequirements,
+    int LiquidConsumed,
+    int LiquidRecovered,
+    int LiquidTransferred);
+
 /// <summary>稳定的 API 命令结果；DetailCode 可携带槽位拒绝码等扩展分类。</summary>
 public readonly record struct V3CommandResult(
     bool Accepted,
@@ -216,5 +268,5 @@ public static class V3ApiVersion
     public const int Major = 1;
     public const int Minor = 0;
     public const int Patch = 0;
-    public const string Version = "1.0.0-preview.2";
+    public const string Version = "1.0.0-preview.3";
 }

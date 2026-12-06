@@ -1,6 +1,7 @@
 using JarSystem.V3.Contracts;
 using V3Domain = global::JarSystem.V3.Core.Domain;
 using V3Solving = global::JarSystem.V3.Core.Solving;
+using V3Model = global::JarSystem.V3.Core.Solving.Model;
 
 namespace JarSystem.V3.Runtime;
 
@@ -228,37 +229,37 @@ public sealed class V3WorldSession : IDisposable
         return apiResult;
     }
 
+    public V3OrderPreview PreviewOrder(V3OrderRequest request)
+    {
+        EnsureReadable();
+        if (_faulted || _world.IsCommitFaulted)
+            return RejectedPreview(V3ErrorCode.WorldFaulted, "V3 World 已进入提交故障状态。");
+
+        var validation = TryCreateOrderDemand(request, out var demand);
+        if (!validation.Accepted)
+            return RejectedPreview(validation.ErrorCode, validation.Message ?? "订单需求无效。", validation.DetailCode);
+
+        try
+        {
+            var prepared = V3Solving.Execution.PrepareForStart(_world, demand!);
+            return CaptureOrderPreview(prepared);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return RejectedPreview(V3ErrorCode.NotFeasible, exception.Message, "OrderNotFeasible", demand!.TotalJars);
+        }
+    }
+
     public V3CommandResult StartOrder(V3OrderRequest request, out V3ExecutionHandle executionHandle)
     {
         executionHandle = default;
         var guard = CheckWritable();
         if (guard is { } rejected) return rejected;
-        if (request is null || request.Counts is null || request.Counts.Count == 0)
-            return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "订单需求不能为空.");
-        if (request.Type is not (V3OrderType.A or V3OrderType.B))
-            return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "未知订单类型。");
 
-        V3Solving.OrderDemand demand;
-        try
-        {
-            var counts = new Dictionary<V3Domain.JarType, int>();
-            foreach (var pair in request.Counts)
-                counts.Add(ToCore(pair.Key), pair.Value);
-            demand = new V3Solving.OrderDemand(
-                request.Type switch
-                {
-                    V3OrderType.A => V3Domain.OrderType.A,
-                    V3OrderType.B => V3Domain.OrderType.B,
-                    _ => throw new ArgumentOutOfRangeException(nameof(request)),
-                },
-                counts);
-        }
-        catch (ArgumentException exception)
-        {
-            return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, exception.Message);
-        }
+        var validation = TryCreateOrderDemand(request, out var demand);
+        if (!validation.Accepted) return validation;
 
-        if (!_scheduler.TryStart(demand, out var execution) || execution is null)
+        if (!_scheduler.TryStart(demand!, out var execution) || execution is null)
             return V3CommandResult.Reject(V3ErrorCode.NotFeasible, "当前世界无法规划或启动该订单。");
 
         executionHandle = V3ExecutionHandle.New();
@@ -498,6 +499,134 @@ public sealed class V3WorldSession : IDisposable
             definition.StoredLiquidCount,
             identity);
     }
+
+    private static V3CommandResult TryCreateOrderDemand(
+        V3OrderRequest? request,
+        out V3Solving.OrderDemand? demand)
+    {
+        demand = null;
+        if (request is null || request.Counts is null || request.Counts.Count == 0)
+            return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "订单需求不能为空.");
+        if (request.Type is not (V3OrderType.A or V3OrderType.B))
+            return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "未知订单类型。");
+
+        try
+        {
+            var counts = new Dictionary<V3Domain.JarType, int>();
+            foreach (var pair in request.Counts)
+                counts.Add(ToCore(pair.Key), pair.Value);
+            demand = new V3Solving.OrderDemand(
+                request.Type == V3OrderType.A ? V3Domain.OrderType.A : V3Domain.OrderType.B,
+                counts);
+            return V3CommandResult.Success();
+        }
+        catch (ArgumentException exception)
+        {
+            return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, exception.Message);
+        }
+    }
+
+    private V3OrderPreview CaptureOrderPreview(V3Solving.Execution prepared)
+    {
+        var model = prepared.PreviewModel;
+        var route = new List<V3Zone>();
+        if (model.Route.Count > 0)
+        {
+            route.Add(ToApiZone(model.Route[0].FromZone));
+            route.AddRange(model.Route.Select(boundary => ToApiZone(boundary.ToZone)));
+        }
+
+        var jarRequirements = prepared.PreviewLockedJars
+            .GroupBy(item => new { Zone = ToApi(item.Zone), item.Type })
+            .OrderBy(group => group.Key.Zone)
+            .ThenBy(group => group.Key.Type.Shape, StringComparer.Ordinal)
+            .ThenBy(group => group.Key.Type.Liquid)
+            .Select(group => new V3OrderJarRequirement(group.Key.Zone, group.Key.Type, group.Count()))
+            .ToArray();
+
+        var liquidRequirements = prepared.PreviewLiquidReservations
+            .GroupBy(item => new { Zone = ToApi(item.Zone), Type = ToApi(item.Type) })
+            .OrderBy(group => group.Key.Zone)
+            .ThenBy(group => group.Key.Type)
+            .Select(group => new V3OrderLiquidRequirement(group.Key.Zone, group.Key.Type, group.Sum(item => item.Count)))
+            .ToArray();
+
+        var actions = prepared.Plan.Actions.Select(action => action switch
+        {
+            V3Model.GateAction gate =>
+                new V3OrderActionPreview(
+                    V3OrderActionKind.Gate,
+                    ToApiZone(model.Route[gate.GateIndex].FromZone),
+                    ToApiZone(model.Route[gate.GateIndex].ToZone),
+                    null, null, null, null,
+                    ToApi(gate.LiquidType), gate.LiquidCount, 0, gate.Cost, 0, 0,
+                    gate.Jars.Select(pair => new V3OrderJarRequirement(
+                        ToApiZone(model.Route[gate.GateIndex].FromZone),
+                        ToApi(pair.Key.Type), pair.Value, pair.Key.Operated)).ToArray(),
+                    gate.Describe()),
+            V3Model.WorkbenchAction operation =>
+                new V3OrderActionPreview(
+                    V3OrderActionKind.WorkbenchOperation,
+                    null, null, ToApiZone(operation.Zone),
+                    operation.Kind.ToString(),
+                    ToApi(operation.Source.Type), ToApi(operation.Target.Type),
+                    V3Liquid.Empty, 0, operation.LiquidCost, operation.Cost, 0, 0,
+                    Array.Empty<V3OrderJarRequirement>(),
+                    operation.Describe()),
+            V3Model.PhaseAdvanceAction phase =>
+                new V3OrderActionPreview(
+                    V3OrderActionKind.PhaseAdvance,
+                    null, null, null, null, null, null,
+                    V3Liquid.Empty, 0, 0, phase.Cost,
+                    phase.FromPhase, phase.ToPhase,
+                    Array.Empty<V3OrderJarRequirement>(),
+                    phase.Describe()),
+            _ => throw new InvalidOperationException($"未知模型动作：{action.GetType().Name}。"),
+        }).ToArray();
+
+        var liquidConsumed = prepared.Plan.Actions
+            .OfType<V3Model.WorkbenchAction>()
+            .Sum(action => action.LiquidCost);
+        var liquidRecovered = prepared.Plan.Actions
+            .OfType<V3Model.WorkbenchAction>()
+            .Count(action => action.Kind == V3Domain.WorkbenchOperationKind.Drain);
+        var liquidTransferred = prepared.Plan.Actions
+            .OfType<V3Model.GateAction>()
+            .Sum(action => action.LiquidCount);
+
+        return new V3OrderPreview(
+            true, V3ErrorCode.None, null, null,
+            _world.Version, _sessionRevision,
+            prepared.TotalJars, prepared.Plan.Cost,
+            Array.AsReadOnly(route.ToArray()),
+            Array.AsReadOnly(actions),
+            Array.AsReadOnly(jarRequirements),
+            Array.AsReadOnly(liquidRequirements),
+            liquidConsumed, liquidRecovered, liquidTransferred);
+    }
+
+    private V3OrderPreview RejectedPreview(
+        V3ErrorCode errorCode,
+        string message,
+        string? detailCode = null,
+        int totalJars = 0) =>
+        new(
+            false, errorCode, message, detailCode,
+            _world.Version, _sessionRevision, totalJars, 0,
+            Array.Empty<V3Zone>(),
+            Array.Empty<V3OrderActionPreview>(),
+            Array.Empty<V3OrderJarRequirement>(),
+            Array.Empty<V3OrderLiquidRequirement>(),
+            0, 0, 0);
+
+    private static V3Zone ToApiZone(int zone) => zone switch
+    {
+        V3Model.ModelState.Resource => V3Zone.Resource,
+        V3Model.ModelState.Main => V3Zone.Main,
+        V3Model.ModelState.Secondary => V3Zone.Secondary,
+        V3Model.ModelState.Order => V3Zone.Order,
+        _ => throw new ArgumentOutOfRangeException(nameof(zone)),
+    };
 
     private bool TryResolveAddress(V3ResourceAddress address, out V3Domain.Zone zone, out V3CommandResult error)
     {

@@ -120,6 +120,22 @@ public sealed class Execution
 
     public static Execution Create(World world, OrderDemand order, Action<ExecutionEvent>? onEvent = null)
     {
+        var execution = PrepareForStart(world, order, onEvent);
+        execution.Lock();
+        execution.CheckInitialStage();
+        return execution;
+    }
+
+    /// <summary>
+    /// 构造尚未锁定资源的执行候选，并完成与启动相同的只读预检。
+    /// 本方法只修改候选 Execution 的局部映射/预留计划，不写入 World。
+    /// Runtime 可用它生成只读预览；正式启动必须在预检后调用 Lock。
+    /// </summary>
+    public static Execution PrepareForStart(
+        World world,
+        OrderDemand order,
+        Action<ExecutionEvent>? onEvent = null)
+    {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(order);
 
@@ -138,14 +154,34 @@ public sealed class Execution
             ?? throw new InvalidOperationException("订单不可行：模型找不到计划。");
 
         var execution = new Execution(world, order, model, plan, onEvent);
-        execution.Lock();
-        execution.CheckInitialStage();
+        execution.PlanLockInitialJars();
+        execution.LinkOperationTargets();
+        execution.PlanLiquidReservations();
+
+        var initialStage = execution.EvaluateStage(0);
+        if (!initialStage.Satisfied)
+        {
+            throw new InvalidOperationException(
+                $"阶段 {initialStage.Index}「{initialStage.Name}」未达成：{string.Join("；", initialStage.Problems)}。");
+        }
+
         return execution;
     }
 
     public ExecutionState State => _state;
 
     public ModelPlan Plan => _plan;
+
+    /// <summary>只读预览使用的模型路线；模型不持有宿主可变对象。</summary>
+    public ModelWorld PreviewModel => _model;
+
+    /// <summary>只读预检选中的初始 Jar；不会给 Jar 写入 ExecutionId。</summary>
+    public IReadOnlyList<(Zone Zone, JarType Type)> PreviewLockedJars =>
+        Array.AsReadOnly(_locked.Select(jar => (Zone: _world.ZoneOf(jar), Type: jar.Type)).ToArray());
+
+    /// <summary>只读预检计算出的启动时液体预留需求；尚未真正预留。</summary>
+    public IReadOnlyList<(Zone Zone, LiquidMark Type, int Count)> PreviewLiquidReservations =>
+        Array.AsReadOnly(_plannedReservations.ToArray());
 
     public IReadOnlyList<ExecutionEvent> Events => _eventsView;
 
@@ -534,10 +570,7 @@ public sealed class Execution
     {
         // 所有可能失败的选择与预检都在写入世界之前完成：失败时不消耗执行编号，
         // 也不产生任何区版本变化或通知。
-        PlanLockInitialJars();
-        LinkOperationTargets();
-        PlanLiquidReservations();
-
+        // PrepareForStart 已完成全部只读预检；此处开始进入真实提交阶段。
         // 编号在预检之后、首次写入之前取候选值；只有转移成功提交才推进计数器。
         var executionId = _world.PeekNextExecutionId();
         WorldCommandResult result;
