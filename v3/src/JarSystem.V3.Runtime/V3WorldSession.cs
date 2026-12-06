@@ -239,7 +239,7 @@ public sealed class V3WorldSession : IDisposable
                 request.Type == V3OrderType.A ? Core.OrderType.A : Core.OrderType.B,
                 counts);
         }
-        catch (Exception exception) when (exception is ArgumentException or ArgumentOutOfRangeException)
+        catch (ArgumentException exception)
         {
             return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, exception.Message);
         }
@@ -662,13 +662,12 @@ public sealed class V3WorldSession : IDisposable
 
     private static V3WorkbenchId ToApi(Core.WorkbenchId id) => new(id.Value);
 
-    private static V3Zone ToApi(Core.Zone zone, Core.World? world = null)
+    private V3Zone ToApi(Core.Zone zone)
     {
-        if (world is null) throw new ArgumentNullException(nameof(world));
-        if (ReferenceEquals(zone, world.Resource)) return V3Zone.Resource;
-        if (ReferenceEquals(zone, world.Main)) return V3Zone.Main;
-        if (ReferenceEquals(zone, world.Secondary)) return V3Zone.Secondary;
-        if (ReferenceEquals(zone, world.Order)) return V3Zone.Order;
+        if (ReferenceEquals(zone, _world.Resource)) return V3Zone.Resource;
+        if (ReferenceEquals(zone, _world.Main)) return V3Zone.Main;
+        if (ReferenceEquals(zone, _world.Secondary)) return V3Zone.Secondary;
+        if (ReferenceEquals(zone, _world.Order)) return V3Zone.Order;
         throw new ArgumentException("Zone 不属于该 World。", nameof(zone));
     }
 }
