@@ -130,7 +130,7 @@ internal static class SmokeTest
             throw new InvalidOperationException("第二轮技能所需资源没有进入资源区。");
         var beamJarTransfer = session.TransferJarToWorkbench(
             beamResources.ResourceJars[0].Index, "main", beamResources.ResourceJars[0].Type);
-        var beamLiquidTransfer = session.TransferLiquidToWorkbench("main", beamResources.ResourceLiquidType);
+        var beamLiquidTransfer = session.TransferLiquidToWorkbench("main", "Yang");
         if (!beamJarTransfer.Accepted || !beamLiquidTransfer.Accepted ||
             !session.State().Skills.Single(skill => skill.Id == "beam").Feasible)
             throw new InvalidOperationException("资源转入 Secondary 后，光束订单应变为可行。");

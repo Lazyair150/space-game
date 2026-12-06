@@ -10,7 +10,13 @@ namespace FpsWorld;
 /// </summary>
 public sealed class GameSession
 {
-    private const int ResourcePeriodTicks = 20; // 角色内层 Host Tick 为 10 Hz；每 2 秒生产一组内生资源。
+    // 10 Hz Host Tick；三条生产通道独立计时，数值是当前原型配置。
+    private const int YinLiquidPeriodTicks = 30;
+    private const int YangLiquidPeriodTicks = 20;
+    private const int ElementJarPeriodTicks = 20;
+    private const int ResourceTypeStockLimit = 6;
+    private const string InnateElement = "火";
+    private static readonly ShapeId InnateElementJarShape = new("圆");
     private readonly object _sync = new();
     private readonly Dictionary<string, SkillRuntime> _skills = new(StringComparer.Ordinal);
     private readonly List<GameEventDto> _events = new();
@@ -107,10 +113,7 @@ public sealed class GameSession
                 TryCompleteMission();
             }
 
-            if (_tick % ResourcePeriodTicks == 0)
-            {
-                GenerateResources();
-            }
+            GenerateResources();
 
             var schedulerTick = _scheduler.Tick();
             _lastScheduler = new SchedulerStateDto(
@@ -303,27 +306,27 @@ public sealed class GameSession
 
     private void GenerateResources()
     {
-        var generatedJar = false;
-        var generatedLiquid = false;
+        var parts = new List<string>();
 
-        if (_world.Resource.Jars.Count < 6)
+        if (_tick % YinLiquidPeriodTicks == 0 &&
+            _world.Resource.LiquidCount(LiquidMark.Yin) < ResourceTypeStockLimit &&
+            _world.TryAddLiquid(_world.Resource, LiquidMark.Yin, 1).Accepted)
+            parts.Add("1 份阴液");
+
+        if (_tick % YangLiquidPeriodTicks == 0 &&
+            _world.Resource.LiquidCount(LiquidMark.Yang) < ResourceTypeStockLimit &&
+            _world.TryAddLiquid(_world.Resource, LiquidMark.Yang, 1).Accepted)
+            parts.Add("1 份阳液");
+
+        if (_tick % ElementJarPeriodTicks == 0 && _world.Resource.Jars.Count < ResourceTypeStockLimit)
         {
-            var jar = new Jar(new JarType(new ShapeId("圆"), LiquidMark.Empty));
-            generatedJar = _world.TryAddJar(_world.Resource, jar).Accepted;
+            var jar = new Jar(new JarType(InnateElementJarShape, LiquidMark.Empty));
+            if (_world.TryAddJar(_world.Resource, jar).Accepted)
+                parts.Add($"1 个{InnateElement}元素 Jar（{InnateElementJarShape}形）");
         }
 
-        if (_world.Resource.StoredLiquidCount < 6)
-        {
-            generatedLiquid = _world.TryAddLiquid(_world.Resource, LiquidMark.Yang, 1).Accepted;
-        }
-
-        if (generatedJar || generatedLiquid)
-        {
-            var parts = new List<string>();
-            if (generatedJar) parts.Add("1 个圆形空 Jar");
-            if (generatedLiquid) parts.Add($"1 份{_world.Resource.StoredLiquidType}内元");
-            AddEvent("ResourceGenerated", "world", $"角色内在生产：{string.Join(" + ", parts)}");
-        }
+        if (parts.Count > 0)
+            AddEvent("ResourceGenerated", "world", $"角色内生生产：{string.Join(" + ", parts)}");
     }
 
     private void ObserveExecution(SkillRuntime slot)
@@ -523,7 +526,7 @@ public sealed class GameSession
             _world.Resource.Jars.Count(jar => jar.IsOccupied),
             _world.Main.StoredLiquidCount,
             _world.Main.AvailableLiquidCount,
-            _world.Resource.StoredLiquidType.ToString(),
+            ResourceLiquidTypeSummary(),
             _world.Resource.StoredLiquidCount,
             _world.Resource.AvailableLiquidCount,
             _world.Resource.Jars.Select((jar, index) => new ResourceJarStateDto(
@@ -547,7 +550,8 @@ public sealed class GameSession
                 _missionCompleted,
                 _unlockedSkillSlots,
                 "定向光束技能石",
-                _missionCompleted));
+                _missionCompleted),
+            ResourceLiquidStates(_world.Resource));
     }
 
     private void AdvanceActiveEffects()
@@ -615,7 +619,8 @@ public sealed class GameSession
                 _world.Secondary.Jars.Count,
                 _world.Secondary.StoredLiquidCount,
                 _skills.TryGetValue(skillId, out var skill) ? skill.Execution?.State.ToString() : null,
-                _skills.TryGetValue(skillId, out var monitorSkill) && monitorSkill.Monitor.Readout(monitorSkill.Order).Feasible));
+                _skills.TryGetValue(skillId, out var monitorSkill) && monitorSkill.Monitor.Readout(monitorSkill.Order).Feasible,
+                ResourceLiquids: ResourceLiquidStates(_world.Resource)));
             TrimFlowFrames();
         }
         AddLog(label);
@@ -673,7 +678,8 @@ public sealed class GameSession
             commit.ExecutionId,
             commit.Facts,
             zones,
-            commit.SnapshotCaptureFailed));
+            commit.SnapshotCaptureFailed,
+            ResourceLiquids: resource is null ? null : ResourceLiquidStates(resource)));
         TrimFlowFrames();
     }
 
@@ -707,8 +713,31 @@ public sealed class GameSession
                 jar.Position, jar.Shape.Value, LiquidLabel(jar.Liquid), jar.ExecutionId)).ToArray(),
             zone.LiquidReservations.Select(item => new FlowReservationSnapshotDto(item.ExecutionId, item.Count)).ToArray(),
             workbench,
-            zone.ZoneVersion);
+            zone.ZoneVersion,
+            zone.LiquidStocks?.Select(stock => new ResourceLiquidStateDto(
+                stock.Type.ToString(), stock.Count, stock.ReservedCount, stock.AvailableCount)).ToArray());
     }
+
+    private string ResourceLiquidTypeSummary()
+    {
+        var stocks = _world.Resource.LiquidStocks.Where(pair => pair.Value > 0).ToArray();
+        return stocks.Length switch
+        {
+            0 => LiquidMark.Empty.ToString(),
+            1 => stocks[0].Key.ToString(),
+            _ => "Mixed"
+        };
+    }
+
+    private static IReadOnlyList<ResourceLiquidStateDto> ResourceLiquidStates(Zone zone) =>
+        zone.LiquidStocks.OrderBy(pair => pair.Key).Select(pair => new ResourceLiquidStateDto(
+            pair.Key.ToString(), pair.Value,
+            zone.ReservedLiquidCountForType(pair.Key),
+            zone.AvailableLiquidCountFor(pair.Key))).ToArray();
+
+    private static IReadOnlyList<ResourceLiquidStateDto> ResourceLiquidStates(ZoneResourceSnapshot zone) =>
+        (zone.LiquidStocks ?? Array.Empty<LiquidStockSnapshot>()).Select(stock => new ResourceLiquidStateDto(
+            stock.Type.ToString(), stock.Count, stock.ReservedCount, stock.AvailableCount)).ToArray();
 
     private static string LiquidLabel(LiquidMark liquid) => liquid switch
     {
@@ -826,7 +855,8 @@ public sealed record FlowFrameDto(
     IReadOnlyList<string>? Facts = null,
     IReadOnlyList<FlowZoneSnapshotDto>? Zones = null,
     bool SnapshotCaptureFailed = false,
-    IReadOnlyList<FlowJarSnapshotDto>? DeliveredJars = null);
+    IReadOnlyList<FlowJarSnapshotDto>? DeliveredJars = null,
+    IReadOnlyList<ResourceLiquidStateDto>? ResourceLiquids = null);
 
 public sealed record FlowZoneSnapshotDto(
     string Id,
@@ -841,7 +871,8 @@ public sealed record FlowZoneSnapshotDto(
     IReadOnlyList<FlowJarSnapshotDto> Jars,
     IReadOnlyList<FlowReservationSnapshotDto> LiquidReservations,
     FlowWorkbenchSnapshotDto? Workbench,
-    int ZoneVersion);
+    int ZoneVersion,
+    IReadOnlyList<ResourceLiquidStateDto>? LiquidStocks = null);
 
 public sealed record FlowJarSnapshotDto(int Position, string Shape, string Liquid, int? ExecutionId);
 public sealed record FlowReservationSnapshotDto(int ExecutionId, int Count);
@@ -897,6 +928,7 @@ public sealed record WorkbenchChangeResult(bool Accepted, string Message, GameSt
 public sealed record ResourceTransferResult(bool Accepted, string Message, GameStateDto State);
 
 public sealed record ResourceJarStateDto(int Index, string Type, bool Occupied);
+public sealed record ResourceLiquidStateDto(string Type, int Count, int ReservedCount, int AvailableCount);
 
 public sealed record WorkbenchSlotStateDto(
     string Id,
@@ -939,7 +971,8 @@ public sealed record GameStateDto(
     IReadOnlyList<WorkbenchSlotStateDto> WorkbenchSlots,
     IReadOnlyList<WorkbenchStateDto> Workbenches,
     IReadOnlyList<ActiveSkillEffectDto> ActiveEffects,
-    MissionStateDto Mission);
+    MissionStateDto Mission,
+    IReadOnlyList<ResourceLiquidStateDto>? ResourceLiquids = null);
 
 public sealed record MissionStateDto(
     string Id,
