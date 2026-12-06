@@ -464,7 +464,7 @@ function renderState(next) {
   }
 }
 function flowKindLabel(kind) {
-  const labels = { ResourceGenerated:"资源生成", ResourceTransferred:"资源转移", OrderBecameFeasible:"Monitor：订单可行", OrderBecameInfeasible:"Monitor：订单不可行", OrderStarted:"订单启动", "V3:Locked":"资源锁定", "V3:GateOpened":"路线放行", "V3:OperationApplied":"工作台操作", "V3:Delivered":"订单交付", SkillReleased:"技能释放", OrderAborted:"订单中止" };
+  const labels = { ResourceGenerated:"资源生成", ResourceTransferred:"资源转移", OrderBecameFeasible:"Monitor：订单可行", OrderBecameInfeasible:"Monitor：订单不可行", OrderStarted:"订单启动", "V3:Locked":"资源锁定", "V3:GateOpened":"路线放行", "V3:OperationApplied":"工作台操作", "V3:Delivered":"订单交付", "V3:Aborted":"执行中止", "V3:QueueEnqueued":"工作台队列入队", "V3:QueueResultConsumed":"工作台结果取走", "V3:WorkbenchAttached":"工作台装配", "V3:WorkbenchDetached":"工作台卸载", "V3Commit:JarAdd":"Jar 加入世界", "V3Commit:LiquidAdd":"液体加入世界", SkillReleased:"技能释放", OrderAborted:"订单中止" };
   return labels[kind] || kind;
 }
 function renderFlowTimeline() {
@@ -491,7 +491,7 @@ function renderFlowTimeline() {
       <span class="flow-arrow">→</span>
       <div class="flow-node"><small>MAIN WORKBENCH</small><b>Jar × ${frame.mainJarCount}</b><b>液体 × ${frame.mainStoredLiquid}</b><em>预留 ${frame.mainReservedLiquid}</em></div>
       <span class="flow-arrow">→</span>
-      <div class="flow-node"><small>MONITOR / EXECUTION</small><b>可行性：${frame.monitorFeasible ? "可行" : "不可行"}</b><b>队列 × ${frame.mainQueueCount}</b><b>${escapeHtml(frame.executionState || "未启动")}</b></div>
+      <div class="flow-node"><small>MONITOR / EXECUTION</small><b>可行性：${frame.monitorFeasible === null ? "待 Monitor 更新" : frame.monitorFeasible ? "可行" : "不可行"}</b><b>队列 × ${frame.mainQueueCount}</b><b>${escapeHtml(frame.executionState || "未启动")}</b></div>
       <span class="flow-arrow">→</span>
       <div class="flow-node skill-node"><small>SKILL</small><b>${frame.kind === "SkillReleased" ? "已交付 / 已释放" : "等待 Delivered"}</b></div>
     </div>
@@ -504,8 +504,18 @@ function renderFlowTimeline() {
       <div><small>主工作台队列</small><b>${frame.mainQueueCount}</b></div>
       <div><small>从工作台库存</small><b>Jar ${frame.secondaryJarCount} · 液 ${frame.secondaryStoredLiquid}</b></div>
     </div>
+    ${frame.commitId ? `<div class="flow-commit-detail">
+      <header><b>V3 Commit #${frame.commitId}</b><span>${escapeHtml(frame.transition || "")} · World v${frame.worldVersion}</span></header>
+      <p>Execution：${frame.executionId ?? "—"} · Facts：${(frame.facts ?? []).map(escapeHtml).join("、") || "无"}</p>
+      ${frame.snapshotCaptureFailed ? '<strong class="flow-snapshot-error">快照捕获失败；该帧不能用于资源状态验证</strong>' : (frame.zones ?? []).map(zone => `<section class="flow-zone-detail">
+        <b>${escapeHtml(zone.name)} · v${zone.zoneVersion}</b>
+        <span>Jar：${zone.jars.length ? zone.jars.map(jar => `${escapeHtml(jar.shape)}${jar.liquid !== "空" ? "·" + escapeHtml(jar.liquid) : ""}${jar.executionId !== null ? " [锁定 E" + jar.executionId + "]" : ""}`).join("、") : "空"}</span>
+        <span>液体：${escapeHtml(zone.liquidType)} × ${zone.storedLiquidCount} · 预留 ${zone.reservedLiquidCount} · 可用 ${zone.availableLiquidCount}</span>
+        ${zone.workbench ? `<span>队列：${zone.workbench.queue.length ? zone.workbench.queue.map(item => `E${item.executionId} ${escapeHtml(item.operation)} · ${escapeHtml(item.jarShape)}`).join("；") : "空"} · 未取结果 ${zone.workbench.pendingResultCount}</span>` : ""}
+      </section>`).join("")}
+    </div>` : ""}
     <div class="flow-step-footer">执行状态：${escapeHtml(frame.executionState || "无活动执行")} · 第 ${index + 1} / ${frames.length} 个事件快照</div>`;
-  $("#flow-position").textContent = `${index + 1} / ${frames.length}`;
+  $("#flow-position").textContent = frame.commitId ? `C${frame.commitId} · ${index + 1} / ${frames.length}` : `${index + 1} / ${frames.length}`;
 }
 function moveFlowPlayback(delta) {
   const frames = state?.flowFrames ?? [];

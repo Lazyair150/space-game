@@ -80,6 +80,13 @@ internal static class SmokeTest
         var deliveredFrame = afterPulse.FlowFrames.Last(frame => frame.Kind == "V3:Delivered");
         if (deliveredFrame.MainStoredLiquid != 0 || deliveredFrame.MainQueueCount != 0)
             throw new InvalidOperationException("交付事件快照没有反映工作台液体消耗和队列完成。");
+        if (lockedFrame.CommitId is null || lockedFrame.Zones is null ||
+            lockedFrame.Zones.Single(zone => zone.Id == "main").Jars.All(jar => jar.ExecutionId is null) ||
+            lockedFrame.Zones.Single(zone => zone.Id == "main").ReservedLiquidCount == 0)
+            throw new InvalidOperationException("锁定帧没有保留 V3 提交身份、Jar 占用和液体预留的真实快照。");
+        if (deliveredFrame.CommitId is null || deliveredFrame.Zones is null ||
+            !deliveredFrame.Zones.Single(zone => zone.Id == "order").Jars.Any(jar => jar.Shape == "方"))
+            throw new InvalidOperationException("Delivered 提交快照没有显示输出 Jar 进入订单区。");
 
         for (var i = 0; i < 25 && session.State().ResourceJars.Count == 0; i++)
         {

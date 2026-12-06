@@ -78,3 +78,18 @@ button{font:inherit}
 .flow-branch-node{padding:7px 9px;border:1px dashed #3a5267;border-radius:5px;display:flex;justify-content:space-between;gap:8px;color:#a9bdca;font-size:9px}
 .flow-branch-node b{font:9px 'DM Mono';font-weight:400}
 @media(max-width:480px){.flow-path{gap:3px}.flow-node{min-width:68px;padding:6px 4px}.flow-node b{font-size:8px}.flow-arrow{font-size:11px}}
+
+/* ---------- exact V3 commit snapshots ---------- */
+.flow-commit-detail { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding: 12px; border: 1px solid #31516a; border-radius: 10px; background: #0b1723; }
+.flow-commit-detail > header { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; color: #9fe5ed; }
+.flow-commit-detail > p { margin: 0; color: #8fa8b8; font-size: 11px; }
+.flow-zone-detail { display: grid; grid-template-columns: minmax(90px, .7fr) minmax(0, 2fr); gap: 4px 12px; padding-top: 7px; border-top: 1px solid #24394a; color: #b9cedb; font-size: 11px; }
+.flow-zone-detail b { grid-row: span 2; color: #d9e8f0; }
+.flow-snapshot-error { color: #ff9b9b; }
+.commitObservation { margin: 12px 12px 0; padding: 9px 11px; border-left: 3px solid #65d9e7; background: #10212b; color: #b6d5df; font-size: 11px; }
+.commitObservation b { color: #8de7ee; }
+.commitObservation div { margin-top: 3px; }
+@media (max-width: 720px) {
+  .flow-zone-detail { grid-template-columns: 1fr; }
+  .flow-zone-detail b { grid-row: auto; }
+}

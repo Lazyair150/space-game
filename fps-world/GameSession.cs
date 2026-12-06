@@ -15,6 +15,9 @@ public sealed class GameSession
     private readonly Dictionary<string, SkillRuntime> _skills = new(StringComparer.Ordinal);
     private readonly List<GameEventDto> _events = new();
     private readonly List<FlowFrameDto> _flowFrames = new();
+    private IDisposable? _commitSubscription;
+    private string? _startingSkillId;
+    private long _flowFrameId;
     private readonly List<string> _log = new();
     private World _world = null!;
     private WorldScheduler _scheduler = null!;
@@ -46,6 +49,7 @@ public sealed class GameSession
                 storedLiquidType: LiquidMark.Yang,
                 storedLiquidCount: 0);
 
+            _commitSubscription?.Dispose();
             _world = new World(main, secondary);
             var sealedWorld = _world.Seal();
             if (!sealedWorld.Accepted)
@@ -56,6 +60,8 @@ public sealed class GameSession
             _scheduler = new WorldScheduler(_world);
             _tick = 0;
             _eventId = 0;
+            _flowFrameId = 0;
+            _startingSkillId = null;
             _events.Clear();
             _flowFrames.Clear();
             _log.Clear();
@@ -67,6 +73,7 @@ public sealed class GameSession
             _skills.Add("beam", CreateSkill(
                 "beam", "定向光束", "圆罐经主工作台改为三角罐；消耗 1 Jar + 1 阳液",
                 "三角", 0, 58, 760, 105));
+            _commitSubscription = _world.ObserveCommits(OnWorldCommitted);
             AddLog("战斗世界已启动。世界时钟持续推进，资源将由外部世界周期生成。");
             AddLog("V3 订单求解器正在观察两项技能订单；当前资源为空。");
         }
@@ -129,7 +136,18 @@ public sealed class GameSession
                 return new StartSkillResult(false, "订单当前不可行：资源不足或工作台无法完成该订单。", StateUnsafe());
             }
 
-            if (!_scheduler.TryStart(slot.Order, out var execution) || execution is null)
+            _startingSkillId = slot.Id;
+            Execution? execution;
+            bool started;
+            try
+            {
+                started = _scheduler.TryStart(slot.Order, out execution);
+            }
+            finally
+            {
+                _startingSkillId = null;
+            }
+            if (!started || execution is null)
             {
                 slot.Monitor.RunTick();
                 return new StartSkillResult(false, "订单启动时重新求解失败；世界状态可能已经变化。", StateUnsafe());
@@ -187,7 +205,7 @@ public sealed class GameSession
             var result = _world.TryTransferJar(_world.Resource, target, jar);
             if (result.Accepted)
             {
-                AddEvent("ResourceTransferred", "world", $"资源转移：{actualType} 从资源区进入{target.Name}。");
+                AddEvent("ResourceTransferred", "world", $"资源转移：{actualType} 从资源区进入{target.Name}。", captureFlowFrame: false);
                 RefreshMonitors();
             }
             return new ResourceTransferResult(result.Accepted, result.Message ?? (result.Accepted ? "Jar 已转移。" : "V3 拒绝转移。"), StateUnsafe());
@@ -207,7 +225,7 @@ public sealed class GameSession
             var result = _world.TryTransferLiquid(_world.Resource, target, type);
             if (result.Accepted)
             {
-                AddEvent("ResourceTransferred", "world", $"资源转移：1 份{type}液从资源区进入{target.Name}。");
+                AddEvent("ResourceTransferred", "world", $"资源转移：1 份{type}液从资源区进入{target.Name}。", captureFlowFrame: false);
                 RefreshMonitors();
             }
             return new ResourceTransferResult(result.Accepted, result.Message ?? (result.Accepted ? "液体已转移。" : "V3 拒绝转移。"), StateUnsafe());
@@ -293,7 +311,7 @@ public sealed class GameSession
         while (slot.ObservedEventCount < execution.Events.Count)
         {
             var item = execution.Events[slot.ObservedEventCount++];
-            AddEvent("V3:" + item.Kind, slot.Id, item.Description);
+            AddEvent("V3:" + item.Kind, slot.Id, item.Description, captureFlowFrame: false);
         }
 
         if (execution.State == ExecutionState.Delivered)
@@ -476,34 +494,138 @@ public sealed class GameSession
         int length = 0,
         int damage = 0,
         double originX = 0,
-        double originY = 0)
+        double originY = 0,
+        bool captureFlowFrame = true)
     {
         _events.Add(new GameEventDto(
             ++_eventId, _tick, kind, skillId, label, x, y, radius, width, length, damage, originX, originY));
         if (_events.Count > 80) _events.RemoveAt(0);
+        if (captureFlowFrame)
+        {
+            _flowFrames.Add(new FlowFrameDto(
+                ++_flowFrameId,
+                _tick,
+                kind,
+                skillId,
+                label,
+                _world.Version,
+                _world.Resource.Jars.Count,
+                _world.Resource.StoredLiquidType.ToString(),
+                _world.Resource.StoredLiquidCount,
+                _world.Resource.AvailableLiquidCount,
+                _world.Main.Jars.Count,
+                _world.Main.Jars.Count(jar => jar.IsOccupied),
+                _world.Main.StoredLiquidCount,
+                _world.Main.AvailableLiquidCount,
+                _world.Main.ReservedLiquidCount,
+                _world.Main.Workbench?.OperationQueue.Count ?? 0,
+                _world.Secondary.Jars.Count,
+                _world.Secondary.StoredLiquidCount,
+                _skills.TryGetValue(skillId, out var skill) ? skill.Execution?.State.ToString() : null,
+                _skills.TryGetValue(skillId, out var monitorSkill) && monitorSkill.Monitor.Readout(monitorSkill.Order).Feasible));
+            TrimFlowFrames();
+        }
+        AddLog(label);
+    }
+
+    private void OnWorldCommitted(WorldCommitRecord commit)
+    {
+        var snapshot = commit.Snapshot;
+        var zones = snapshot?.Zones.Select(ToFlowZoneSnapshot).ToArray();
+        var resource = snapshot?.Zones.ElementAtOrDefault(0);
+        var main = snapshot?.Zones.ElementAtOrDefault(1);
+        var secondary = snapshot?.Zones.ElementAtOrDefault(2);
+        var skillId = _startingSkillId
+            ?? _skills.Values.FirstOrDefault(slot => slot.Execution?.ExecutionId == commit.ExecutionId)?.Id
+            ?? (commit.ExecutionId is null ? "world" : $"execution-{commit.ExecutionId}");
+        var kind = commit.Transition switch
+        {
+            "JarTransfer" or "LiquidTransfer" => "ResourceTransferred",
+            "ExecutionLock" => "V3:Locked",
+            "GateOpened" => "V3:GateOpened",
+            "QueueExecute" => "V3:OperationApplied",
+            "ExecutionDeliver" => "V3:Delivered",
+            "ExecutionAbort" => "V3:Aborted",
+            "QueueEnqueue" => "V3:QueueEnqueued",
+            "QueueResultConsume" => "V3:QueueResultConsumed",
+            "AttachWorkbench" => "V3:WorkbenchAttached",
+            "DetachWorkbench" => "V3:WorkbenchDetached",
+            _ => "V3Commit:" + commit.Transition
+        };
+        var factText = commit.Facts.Count == 0 ? "无额外事实" : string.Join("、", commit.Facts);
         _flowFrames.Add(new FlowFrameDto(
-            _eventId,
+            ++_flowFrameId,
             _tick,
             kind,
             skillId,
-            label,
-            _world.Version,
-            _world.Resource.Jars.Count,
-            _world.Resource.StoredLiquidType.ToString(),
-            _world.Resource.StoredLiquidCount,
-            _world.Resource.AvailableLiquidCount,
-            _world.Main.Jars.Count,
-            _world.Main.Jars.Count(jar => jar.IsOccupied),
-            _world.Main.StoredLiquidCount,
-            _world.Main.AvailableLiquidCount,
-            _world.Main.ReservedLiquidCount,
-            _world.Main.Workbench?.OperationQueue.Count ?? 0,
-            _world.Secondary.Jars.Count,
-            _world.Secondary.StoredLiquidCount,
-            _skills.TryGetValue(skillId, out var skill) ? skill.Execution?.State.ToString() : null,
-            _skills.TryGetValue(skillId, out var monitorSkill) && monitorSkill.Monitor.Readout(monitorSkill.Order).Feasible));
+            $"V3 提交 C{commit.CommitId}：{commit.Transition} · {factText}",
+            snapshot?.WorldVersion ?? commit.WorldVersion,
+            resource?.Jars.Count ?? 0,
+            resource?.StoredLiquidType.ToString() ?? "Empty",
+            resource?.StoredLiquidCount ?? 0,
+            resource?.AvailableLiquidCount ?? 0,
+            main?.Jars.Count ?? 0,
+            main?.Jars.Count(jar => jar.ExecutionId is not null) ?? 0,
+            main?.StoredLiquidCount ?? 0,
+            main?.AvailableLiquidCount ?? 0,
+            main?.ReservedLiquidCount ?? 0,
+            main?.Workbench?.Queue.Count ?? 0,
+            secondary?.Jars.Count ?? 0,
+            secondary?.StoredLiquidCount ?? 0,
+            commit.ExecutionId is null ? null : commit.Transition,
+            null,
+            commit.CommitId,
+            commit.Transition,
+            commit.ExecutionId,
+            commit.Facts,
+            zones,
+            commit.SnapshotCaptureFailed));
+        TrimFlowFrames();
+    }
+
+    private static FlowZoneSnapshotDto ToFlowZoneSnapshot(ZoneResourceSnapshot zone)
+    {
+        var workbench = zone.Workbench is null
+            ? null
+            : new FlowWorkbenchSnapshotDto(
+                zone.Workbench.MainShapes.Select(shape => shape.Value).ToArray(),
+                zone.Workbench.ExtraShapes.Select(shape => shape.Value).ToArray(),
+                zone.Workbench.AcceptedLiquids.Select(LiquidLabel).ToArray(),
+                zone.Workbench.Queue.Select(entry => new FlowQueueEntrySnapshotDto(
+                    entry.ExecutionId,
+                    entry.Operation,
+                    entry.JarShape.Value,
+                    LiquidLabel(entry.JarLiquid),
+                    entry.JarExecutionId)).ToArray(),
+                zone.Workbench.PendingResultCount,
+                zone.Workbench.QueueVersion);
+        return new FlowZoneSnapshotDto(
+            zone.ZoneIndex switch { 0 => "resource", 1 => "main", 2 => "secondary", _ => "order" },
+            zone.Name,
+            zone.JarCapacity,
+            zone.LiquidCapacity,
+            LiquidLabel(zone.StoredLiquidType),
+            zone.StoredLiquidCount,
+            zone.ReservedLiquidCount,
+            zone.AvailableLiquidCount,
+            zone.Jars.Count,
+            zone.Jars.Select(jar => new FlowJarSnapshotDto(
+                jar.Position, jar.Shape.Value, LiquidLabel(jar.Liquid), jar.ExecutionId)).ToArray(),
+            zone.LiquidReservations.Select(item => new FlowReservationSnapshotDto(item.ExecutionId, item.Count)).ToArray(),
+            workbench,
+            zone.ZoneVersion);
+    }
+
+    private static string LiquidLabel(LiquidMark liquid) => liquid switch
+    {
+        LiquidMark.Yang => "阳",
+        LiquidMark.Yin => "阴",
+        _ => "空"
+    };
+
+    private void TrimFlowFrames()
+    {
         if (_flowFrames.Count > 160) _flowFrames.RemoveAt(0);
-        AddLog(label);
     }
 
     private sealed class SkillRuntime(
@@ -577,7 +699,39 @@ public sealed record FlowFrameDto(
     int SecondaryJarCount,
     int SecondaryStoredLiquid,
     string? ExecutionState,
-    bool MonitorFeasible);
+    bool? MonitorFeasible,
+    long? CommitId = null,
+    string? Transition = null,
+    int? ExecutionId = null,
+    IReadOnlyList<string>? Facts = null,
+    IReadOnlyList<FlowZoneSnapshotDto>? Zones = null,
+    bool SnapshotCaptureFailed = false);
+
+public sealed record FlowZoneSnapshotDto(
+    string Id,
+    string Name,
+    int JarCapacity,
+    int LiquidCapacity,
+    string LiquidType,
+    int StoredLiquidCount,
+    int ReservedLiquidCount,
+    int AvailableLiquidCount,
+    int JarCount,
+    IReadOnlyList<FlowJarSnapshotDto> Jars,
+    IReadOnlyList<FlowReservationSnapshotDto> LiquidReservations,
+    FlowWorkbenchSnapshotDto? Workbench,
+    int ZoneVersion);
+
+public sealed record FlowJarSnapshotDto(int Position, string Shape, string Liquid, int? ExecutionId);
+public sealed record FlowReservationSnapshotDto(int ExecutionId, int Count);
+public sealed record FlowQueueEntrySnapshotDto(int ExecutionId, string Operation, string JarShape, string JarLiquid, int? JarExecutionId);
+public sealed record FlowWorkbenchSnapshotDto(
+    IReadOnlyList<string> MainShapes,
+    IReadOnlyList<string> ExtraShapes,
+    IReadOnlyList<string> AcceptedLiquids,
+    IReadOnlyList<FlowQueueEntrySnapshotDto> Queue,
+    int PendingResultCount,
+    long QueueVersion);
 
 public sealed record GameEventDto(
     long Id,
