@@ -27,31 +27,30 @@
         <div class="arena-overlay bottom-left"><span class="mini-label">VITALS</span><div class="health-track"><i id="health-fill"></i></div><b id="health-value">100 / 100</b></div>
         <div class="arena-overlay bottom-right"><span class="mini-label">THREAT COUNT</span><b id="enemy-count">0</b></div>
         <div id="toast" class="toast"></div>
-        <div id="workbench-prompt" class="workbench-prompt" hidden><span class="interaction-key">E</span><span id="workbench-prompt-text">管理工作台</span></div>
         <section id="workbench-interaction" class="workbench-interaction" hidden aria-live="polite">
-          <div class="interaction-heading"><div><span class="eyebrow">WORLD FACILITY / INTERACTION</span><h2 id="interaction-title">工作台</h2></div><button id="close-workbench-interaction" class="interaction-close" aria-label="关闭工作台面板">×</button></div>
+          <div class="interaction-heading"><div><span class="eyebrow">CHARACTER INNER WORLD / INTERACTION</span><h2 id="interaction-title">工作台</h2></div><button id="close-workbench-interaction" class="interaction-close" aria-label="关闭工作台面板">×</button></div>
           <div id="interaction-content"></div>
-          <p class="interaction-footnote">资源转移与工作台操作均由 V3 World 验证；世界和战斗不会暂停。</p>
+          <p class="interaction-footnote">这是角色自身的内功世界，不是地图设施。V3 Tick 持续向前；界面操作不会暂停或回退世界。</p>
         </section>
       </div>
       <div class="arena-footer">
         <span><i class="legend-dot player-dot"></i>玩家</span>
         <span><i class="legend-dot enemy-dot"></i>敌对单位</span>
         <span><i class="legend-dot resource-dot"></i>V3 订单资源</span>
-        <span><i class="legend-dot resource-dot"></i>资源补给站（E）</span>
-        <span class="footer-note">资源区 → 工作台 → 订单执行 → 技能交付；每一步由 V3 状态驱动。</span>
+        <span><i class="legend-dot resource-dot"></i>角色内功世界（I）</span>
+        <span class="footer-note">角色内生资源 → 功法工作区 → 技能订单 → Execution → Delivered → 持续效果。</span>
       </div>
     </section>
 
     <aside class="side-column">
       <section class="panel resource-panel">
-        <div class="panel-heading"><div><span class="eyebrow">WORLD RESOURCES</span><h2>资源区状态</h2></div><span class="pulse-indicator">LIVE</span></div>
+        <div class="panel-heading"><div><span class="eyebrow">INNER WORLD / QI</span><h2>角色内功资源</h2></div><span class="pulse-indicator">LIVE</span></div>
         <div class="resource-grid">
           <div class="resource-cell"><span class="resource-icon jar-icon">◉</span><div><b id="free-jars">0</b><small>可用 Jar</small></div></div>
-          <div class="resource-cell"><span class="resource-icon liquid-icon">◈</span><div><b id="liquid-count">0</b><small>阳液存量</small></div></div>
+          <div class="resource-cell"><span class="resource-icon liquid-icon">◈</span><div><b id="liquid-count">0</b><small>内元液存量</small></div></div>
         </div>
         <div class="resource-foot"><span>锁定 Jar <b id="reserved-jars">0</b></span><span>可用阳液 <b id="available-liquid">0</b></span></div>
-        <p class="micro-copy">外部世界每 2 秒向资源区补充 Jar 与阳液。靠近地图中的资源补给站按 E，将资源转入已装配的工作台。</p>
+        <p class="micro-copy">角色先天兼具阴、阳属性；角色内层 V3 World 持续生产内元与元素 Jar。Jar 形状代表元素属性，资源转入功法工作区后才可参与技能订单。</p><button id="open-inner-world" class="workbench-action">打开内功世界 · 管理资源（I）</button>
       </section>
 
       <section class="panel mission-panel" id="mission-panel">
@@ -63,24 +62,24 @@
       </section>
 
       <section class="panel skill-panel">
-        <div class="panel-heading"><div><span class="eyebrow">ORDER SKILLS</span><h2>技能订单</h2></div><span class="solver-tag">SOLVER READOUT</span></div>
+        <div class="panel-heading"><div><span class="eyebrow">INNER WORLD ORDERS</span><h2>技能功法订单</h2></div><span class="solver-tag">SOLVER READOUT</span></div>
         <p class="panel-intro">技能不是点击即发射。点击可运行订单后，V3 锁定资源并推进执行；交付完成才释放效果。</p>
         <button class="skill-card" id="skill-pulse" data-skill="pulse">
           <span class="skill-symbol pulse-symbol">◎</span>
-          <span class="skill-copy"><b>脉冲爆发</b><small>圆形范围 · 半径 170</small><em>方形 Jar / 1 Jar + 1 阳液</em></span>
+          <span class="skill-copy"><b>脉冲爆发</b><small>持续领域 · 半径 170 · 3 秒</small><em>方形元素 Jar / 消耗 1 Jar + 内元</em></span>
           <span class="skill-state"><b class="skill-status">等待资源</b><small class="skill-progress">—</small></span>
         </button>
         <button class="skill-card" id="skill-beam" data-skill="beam">
           <span class="skill-symbol beam-symbol">⌁</span>
-          <span class="skill-copy"><b>定向光束</b><small>线性范围 · 宽度 58 / 长度 760</small><em>长 Jar / Secondary 工作台 · 1 Jar + 1 阳液</em></span>
+          <span class="skill-copy"><b>定向光束</b><small>持续光束 · 宽度 58 / 长度 760 · 2 秒</small><em>长形元素 Jar / 次级功法 · 消耗 1 Jar + 内元</em></span>
           <span class="skill-state"><b class="skill-status">等待资源</b><small class="skill-progress">—</small></span>
         </button>
         <div class="preview-note"><span class="preview-mark">⌖</span><span id="preview-description">移动鼠标可查看脉冲爆发的实际覆盖圆；点击技能卡启动订单。</span></div>
       </section>
 
       <section class="panel">
-        <div class="panel-heading"><div><span class="eyebrow">WORKBENCH ASSEMBLY</span><h2>工作台装配</h2></div><span class="solver-tag">V3 SLOT STATE</span></div>
-        <p class="panel-intro">主区与从区是持续存在的世界槽位。工作台可以卸载、换位并重新装配；实例资源随工作台保留。技能订单依赖主工作台区。活动执行、队列、结果缓存、液体预留或 Jar 锁定会阻止卸载。</p>
+        <div class="panel-heading"><div><span class="eyebrow">CULTIVATION METHODS</span><h2>功法装配</h2></div><span class="solver-tag">V3 SLOT STATE</span></div>
+        <p class="panel-intro">功法就是角色内层 V3 World 的 Workbench 能力。学习意味着获得可选 Workbench 实例；装配到功法槽后，才提供形状转化与液体处理能力。技能订单依赖相应功法路线。</p>
         <div id="workbench-list" class="workbench-list"><p class="empty-log">读取工作台状态…</p></div>
       </section>
 
@@ -95,7 +94,7 @@
       </section>
 
       <section class="panel flow-panel" id="flow-panel">
-        <div class="panel-heading"><div><span class="eyebrow">V3 RESOURCE TRACE</span><h2>资源流动观察</h2></div><span class="solver-tag" id="flow-position">LIVE</span></div>
+        <div class="panel-heading"><div><span class="eyebrow">INNER WORLD COMMIT TRACE</span><h2>内功运转观察</h2></div><span class="solver-tag" id="flow-position">LIVE</span></div>
         <p class="panel-intro">按 V3 提交顺序查看真实提交后的快照。历史观察只移动界面游标，不回退世界时间；可检查 Jar 类型、占用、液体预留、队列与交付产物。</p>
         <div class="flow-playback-controls">
           <button class="workbench-action" data-flow-action="prev">上一步</button>

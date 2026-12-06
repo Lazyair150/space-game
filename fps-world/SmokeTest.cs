@@ -11,6 +11,10 @@ internal static class SmokeTest
             throw new InvalidOperationException("初始空世界不应把技能订单标记为可运行。");
         }
 
+        for (var i = 0; i < 30; i++) session.Tick();
+        if (session.State().ActiveEffects.Any(effect => effect.SkillId == "pulse"))
+            throw new InvalidOperationException("持续效果必须在 30 个角色 World Tick 后自然结束。");
+
         for (var i = 0; i < 25 && session.State().ResourceJars.Count == 0; i++)
         {
             session.Tick();
@@ -57,6 +61,9 @@ internal static class SmokeTest
         }
 
         var afterPulse = session.State();
+        var pulseEffect = afterPulse.ActiveEffects.SingleOrDefault(effect => effect.SkillId == "pulse");
+        if (pulseEffect is null || pulseEffect.DurationTicks != 30 || pulseEffect.RemainingTicks != 30)
+            throw new InvalidOperationException("Delivered 后应创建由角色 World Tick 驱动的持续脉冲效果实例。");
         if (afterPulse.FreeJars != 0 || afterPulse.StoredLiquid != 0)
         {
             throw new InvalidOperationException("脉冲技能交付后，Jar 与阳液资源应已被 V3 消耗。");

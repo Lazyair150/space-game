@@ -19,6 +19,9 @@ public sealed class GameSession
     private string? _startingSkillId;
     private long _flowFrameId;
     private readonly List<string> _log = new();
+    private readonly List<ActiveSkillEffectDto> _activeEffects = new();
+    private LiquidMark _nextInnateLiquid = LiquidMark.Yang;
+    private long _activeEffectId = 0;
     private World _world = null!;
     private WorldScheduler _scheduler = null!;
     private int _tick;
@@ -41,7 +44,7 @@ public sealed class GameSession
                 liquidCapacity: 8,
                 mainShapes: new[] { new ShapeId("圆"), new ShapeId("方") },
                 extraShapes: new[] { new ShapeId("三角") },
-                acceptedLiquids: new[] { LiquidMark.Yang },
+                acceptedLiquids: new[] { LiquidMark.Yin, LiquidMark.Yang },
                 storedLiquidType: LiquidMark.Yang,
                 storedLiquidCount: 0);
 
@@ -50,7 +53,7 @@ public sealed class GameSession
                 liquidCapacity: 8,
                 mainShapes: new[] { new ShapeId("长") },
                 extraShapes: new[] { new ShapeId("三角") },
-                acceptedLiquids: new[] { LiquidMark.Yang },
+                acceptedLiquids: new[] { LiquidMark.Yin, LiquidMark.Yang },
                 storedLiquidType: LiquidMark.Yang,
                 storedLiquidCount: 0);
 
@@ -64,6 +67,9 @@ public sealed class GameSession
 
             _scheduler = new WorldScheduler(_world);
             _tick = 0;
+            _nextInnateLiquid = LiquidMark.Yang;
+            _activeEffectId = 0;
+            _activeEffects.Clear();
             _eventId = 0;
             _missionKills = 0;
             _pulseDeliveries = 0;
@@ -95,6 +101,7 @@ public sealed class GameSession
             if (combatKills < 0 || combatKills > 100)
                 throw new ArgumentOutOfRangeException(nameof(combatKills), "单次 Tick 上报击杀数必须在 0 到 100 之间。");
             _tick++;
+            AdvanceActiveEffects();
             if (combatKills > 0)
             {
                 _missionKills = Math.Min(MissionKillGoal, _missionKills + combatKills);
@@ -307,17 +314,19 @@ public sealed class GameSession
             generatedJar = _world.TryAddJar(_world.Resource, jar).Accepted;
         }
 
-        if (_world.Resource.StoredLiquidCount < 6)
+        if (_world.Resource.StoredLiquidCount == 0)
         {
-            generatedLiquid = _world.TryAddLiquid(_world.Resource, LiquidMark.Yang, 1).Accepted;
+            generatedLiquid = _world.TryAddLiquid(_world.Resource, _nextInnateLiquid, 1).Accepted;
+            if (generatedLiquid)
+                _nextInnateLiquid = _nextInnateLiquid == LiquidMark.Yang ? LiquidMark.Yin : LiquidMark.Yang;
         }
 
         if (generatedJar || generatedLiquid)
         {
             var parts = new List<string>();
             if (generatedJar) parts.Add("1 个圆形空 Jar");
-            if (generatedLiquid) parts.Add("1 份阳液");
-            AddEvent("ResourceGenerated", "world", $"外部世界生成：{string.Join(" + ", parts)}");
+            if (generatedLiquid) parts.Add($"1 份{_world.Resource.StoredLiquidType}内元");
+            AddEvent("ResourceGenerated", "world", $"角色内在生产：{string.Join(" + ", parts)}");
         }
     }
 
@@ -343,10 +352,11 @@ public sealed class GameSession
         {
             // 只有 V3 的 Delivered 终态才会产生外部技能释放事件。
             slot.Monitor.Fulfill(slot.Order);
-            AddEvent(
+            var durationTicks = slot.Id == "pulse" ? 30 : 20;
+            var releaseEventId = AddEvent(
                 "SkillReleased",
                 slot.Id,
-                $"V3 订单交付完成，释放「{slot.Name}」。",
+                $"V3 订单交付完成，释放「{slot.Name}」；持续 {durationTicks / 10.0:0.0} 秒。",
                 slot.TargetX,
                 slot.TargetY,
                 slot.Radius,
@@ -354,7 +364,12 @@ public sealed class GameSession
                 slot.Length,
                 slot.Damage,
                 slot.OriginX,
-                slot.OriginY);
+                slot.OriginY,
+                durationTicks: durationTicks);
+            _activeEffects.Add(new ActiveSkillEffectDto(
+                ++_activeEffectId, releaseEventId, slot.Id, durationTicks, durationTicks,
+                slot.TargetX, slot.TargetY, slot.Radius, slot.Width, slot.Length,
+                slot.Damage, slot.OriginX, slot.OriginY));
             AddLog($"技能「{slot.Name}」已由订单交付事件触发。");
             if (slot.Id == "pulse")
             {
@@ -523,6 +538,7 @@ public sealed class GameSession
             _lastScheduler,
             workbenchSlots,
             workbenches,
+            _activeEffects.ToArray(),
             new MissionStateDto(
                 "supply-line-trial",
                 "补给线试炼",
@@ -537,13 +553,31 @@ public sealed class GameSession
                 _missionCompleted));
     }
 
+    private void AdvanceActiveEffects()
+    {
+        for (var index = _activeEffects.Count - 1; index >= 0; index--)
+        {
+            var effect = _activeEffects[index];
+            var remaining = effect.RemainingTicks - 1;
+            if (remaining <= 0)
+            {
+                _activeEffects.RemoveAt(index);
+                AddEvent("SkillEffectExpired", effect.SkillId, $"「{effect.SkillId}」持续效果结束。", captureFlowFrame: false);
+            }
+            else
+            {
+                _activeEffects[index] = effect with { RemainingTicks = remaining };
+            }
+        }
+    }
+
     private void AddLog(string message)
     {
         _log.Add($"T{_tick:0000} · {message}");
         if (_log.Count > 60) _log.RemoveAt(0);
     }
 
-    private void AddEvent(
+    private long AddEvent(
         string kind,
         string skillId,
         string label,
@@ -555,10 +589,12 @@ public sealed class GameSession
         int damage = 0,
         double originX = 0,
         double originY = 0,
-        bool captureFlowFrame = true)
+        bool captureFlowFrame = true,
+        int durationTicks = 0)
     {
+        var eventId = ++_eventId;
         _events.Add(new GameEventDto(
-            ++_eventId, _tick, kind, skillId, label, x, y, radius, width, length, damage, originX, originY));
+            eventId, _tick, kind, skillId, label, x, y, radius, width, length, damage, originX, originY, durationTicks));
         if (_events.Count > 80) _events.RemoveAt(0);
         if (captureFlowFrame)
         {
@@ -586,6 +622,7 @@ public sealed class GameSession
             TrimFlowFrames();
         }
         AddLog(label);
+        return eventId;
     }
 
     private void OnWorldCommitted(WorldCommitRecord commit)
@@ -833,6 +870,22 @@ public sealed record GameEventDto(
     int Length,
     int Damage,
     double OriginX,
+    double OriginY,
+    int DurationTicks = 0);
+
+public sealed record ActiveSkillEffectDto(
+    long Id,
+    long ReleaseEventId,
+    string SkillId,
+    int RemainingTicks,
+    int DurationTicks,
+    double X,
+    double Y,
+    int Radius,
+    int Width,
+    int Length,
+    int Damage,
+    double OriginX,
     double OriginY);
 
 public sealed record SchedulerStateDto(
@@ -887,6 +940,7 @@ public sealed record GameStateDto(
     SchedulerStateDto? Scheduler,
     IReadOnlyList<WorkbenchSlotStateDto> WorkbenchSlots,
     IReadOnlyList<WorkbenchStateDto> Workbenches,
+    IReadOnlyList<ActiveSkillEffectDto> ActiveEffects,
     MissionStateDto Mission);
 
 public sealed record MissionStateDto(
