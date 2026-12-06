@@ -346,6 +346,32 @@ public sealed class V3WorldSessionTests
     }
 
     [Fact]
+    public void RemovingJarInvalidatesItsSessionHandle()
+    {
+        using var session = V3WorldSession.Create();
+
+        var added = session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            new V3JarType("圆", V3Liquid.Empty),
+            out var removedId);
+        Assert.True(added.Accepted, added.Message);
+
+        var removed = session.RemoveJar(V3ResourceAddress.InZone(V3Zone.Resource), removedId);
+        Assert.True(removed.Accepted, removed.Message);
+        Assert.Empty(session.CaptureSnapshot().Zones.Single(zone => zone.Zone == V3Zone.Resource).Jars);
+
+        var repeatedRemove = session.RemoveJar(V3ResourceAddress.InZone(V3Zone.Resource), removedId);
+        Assert.Equal(V3ErrorCode.NotFound, repeatedRemove.ErrorCode);
+
+        var addedAgain = session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            new V3JarType("圆", V3Liquid.Empty),
+            out var newId);
+        Assert.True(addedAgain.Accepted, addedAgain.Message);
+        Assert.NotEqual(removedId, newId);
+    }
+
+    [Fact]
     public void DisposedSessionRejectsFurtherCommands()
     {
         var session = V3WorldSession.Create();

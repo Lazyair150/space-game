@@ -159,7 +159,11 @@ public sealed class V3WorldSession : IDisposable
         var result = _world.TryRemoveJar(zone, jar);
         TrackFault(result);
         var apiResult = Map(result);
-        if (apiResult.Accepted) NotifyStateChanged("jar-removed");
+        if (apiResult.Accepted)
+        {
+            _jars.Remove(jarId);
+            NotifyStateChanged("jar-removed");
+        }
         return apiResult;
     }
 
