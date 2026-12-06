@@ -204,22 +204,45 @@ function applySkillEffect(event) {
   showToast("V3 Delivered · " + (event.element || "未知") + "元素「" + (event.skillId === "pulse" ? "脉冲领域" : "定向光束") + "」已启动");
 }
 
+function beamSegment(originX, originY, targetX, targetY, maxLength) {
+  const dx = targetX - originX, dy = targetY - originY;
+  const distance = Math.hypot(dx, dy);
+  const safeDistance = distance || 1;
+  const length = Math.min(distance, maxLength);
+  const ux = dx / safeDistance, uy = dy / safeDistance;
+  return {
+    x1: originX, y1: originY,
+    x2: originX + ux * length, y2: originY + uy * length,
+    ux, uy, length, halfWidth: 0
+  };
+}
+
+function distanceToSegment(x, y, segment) {
+  const dx = segment.x2 - segment.x1, dy = segment.y2 - segment.y1;
+  const lengthSquared = dx * dx + dy * dy;
+  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1,
+    ((x - segment.x1) * dx + (y - segment.y1) * dy) / lengthSquared));
+  return Math.hypot(x - (segment.x1 + dx * t), y - (segment.y1 + dy * t));
+}
+
 function applyEffectDamage(effect) {
   if (effect.type === "pulse") {
+    // The preview circle and hit test share the same radius. Enemy sprite size
+    // does not silently enlarge the advertised skill coverage.
     for (const enemy of game.enemies) {
-      if (Math.hypot(enemy.x - effect.x, enemy.y - effect.y) <= effect.radius + enemy.radius)
+      if (Math.hypot(enemy.x - effect.x, enemy.y - effect.y) <= effect.radius)
         enemy.hp -= effect.damagePerTick;
     }
     burst(effect.x, effect.y, elementColor(effect.element), 3);
     return;
   }
-  const dx = effect.x2 - effect.x1, dy = effect.y2 - effect.y1;
-  const length = Math.hypot(dx, dy) || 1, ux = dx / length, uy = dy / length;
+  const segment = {
+    x1: effect.x1, y1: effect.y1, x2: effect.x2, y2: effect.y2
+  };
   for (const enemy of game.enemies) {
-    const ex = enemy.x - effect.x1, ey = enemy.y - effect.y1;
-    const projection = Math.max(0, Math.min(length, ex * ux + ey * uy));
-    const nearestX = effect.x1 + ux * projection, nearestY = effect.y1 + uy * projection;
-    if (Math.hypot(enemy.x - nearestX, enemy.y - nearestY) <= effect.width / 2 + enemy.radius)
+    // The visible beam width is the exact full hit width; use the same
+    // capsule distance for its rounded visual end caps and combat test.
+    if (distanceToSegment(enemy.x, enemy.y, segment) <= effect.width / 2)
       enemy.hp -= effect.damagePerTick;
   }
   burst(effect.x2, effect.y2, elementColor(effect.element), 2);
@@ -232,12 +255,10 @@ function syncActiveEffects(activeEffects) {
     let effect = game.effects.find(candidate => candidate.id === item.id);
     if (!effect) {
       const pulse = item.skillId === "pulse";
-      const dx = item.x - item.originX, dy = item.y - item.originY;
-      const distance = Math.hypot(dx, dy) || 1;
-      const length = Math.min(distance, item.length);
+      const segment = beamSegment(item.originX, item.originY, item.x, item.y, item.length);
       effect = pulse
         ? { id: item.id, type: "pulse", element: item.element, x: item.x, y: item.y, radius: item.radius, age: 0, duration: item.durationTicks / 10, damageTicksApplied: 0, damagePerTick: item.damage / 6, tickInterval: 5 }
-        : { id: item.id, type: "beam", element: item.element, x1: item.originX, y1: item.originY, x2: item.originX + dx / distance * length, y2: item.originY + dy / distance * length, width: item.width, age: 0, duration: item.durationTicks / 10, damageTicksApplied: 0, damagePerTick: item.damage / 10, tickInterval: 2 };
+        : { id: item.id, type: "beam", element: item.element, x1: segment.x1, y1: segment.y1, x2: segment.x2, y2: segment.y2, width: item.width, age: 0, duration: item.durationTicks / 10, damageTicksApplied: 0, damagePerTick: item.damage / 10, tickInterval: 2 };
       game.effects.push(effect);
     }
     const elapsedTicks = item.durationTicks - item.remainingTicks;
@@ -398,18 +419,26 @@ function drawPreview() {
   if (skill.id === "pulse") {
     ctx.fillStyle = "#61d8e817"; ctx.strokeStyle = "#76e5efaa"; ctx.lineWidth = 2;
     ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.arc(target.x, target.y, skill.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = "#a5edf0"; ctx.font = "12px 'DM Mono'"; ctx.fillText("R " + skill.radius, target.x + skill.radius + 9, target.y - 5);
+    ctx.strokeStyle = "#a5edf0aa"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(target.x, target.y); ctx.lineTo(target.x + skill.radius, target.y); ctx.stroke();
+    ctx.fillStyle = "#a5edf0"; ctx.font = "12px 'DM Mono'";
+    ctx.fillText("半径 R " + skill.radius, target.x + skill.radius + 9, target.y - 5);
   } else {
-    const dx = target.x - game.player.x, dy = target.y - game.player.y;
-    const distance = Math.hypot(dx, dy) || 1;
-    const length = Math.min(distance, skill.length);
-    const endX = game.player.x + dx / distance * length, endY = game.player.y + dy / distance * length;
-    ctx.strokeStyle = "#c49aff22"; ctx.lineWidth = skill.width; ctx.lineCap = "butt";
-    ctx.beginPath(); ctx.moveTo(game.player.x, game.player.y); ctx.lineTo(endX, endY); ctx.stroke();
-    ctx.strokeStyle = "#d2b5ffbb"; ctx.lineWidth = 2; ctx.setLineDash([7, 5]);
-    ctx.beginPath(); ctx.moveTo(game.player.x, game.player.y); ctx.lineTo(endX, endY); ctx.stroke(); ctx.setLineDash([]);
+    const segment = beamSegment(game.player.x, game.player.y, target.x, target.y, skill.length);
+    const nx = -segment.uy, ny = segment.ux;
+    ctx.strokeStyle = "#c49aff22"; ctx.lineWidth = skill.width; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(segment.x1, segment.y1); ctx.lineTo(segment.x2, segment.y2); ctx.stroke();
+    ctx.strokeStyle = "#d2b5ffbb"; ctx.lineWidth = 1.5; ctx.setLineDash([7, 5]); ctx.lineCap = "butt";
+    ctx.beginPath();
+    ctx.moveTo(segment.x1 + nx * skill.width / 2, segment.y1 + ny * skill.width / 2);
+    ctx.lineTo(segment.x2 + nx * skill.width / 2, segment.y2 + ny * skill.width / 2);
+    ctx.moveTo(segment.x1 - nx * skill.width / 2, segment.y1 - ny * skill.width / 2);
+    ctx.lineTo(segment.x2 - nx * skill.width / 2, segment.y2 - ny * skill.width / 2);
+    ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = "#f0e4ffbb"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(segment.x2, segment.y2, skill.width / 2, -Math.PI, Math.PI); ctx.stroke();
     ctx.fillStyle = "#d9c5ff"; ctx.font = "12px 'DM Mono'";
-    ctx.fillText("W " + skill.width + " / L " + skill.length, endX + 9, endY - 8);
+    ctx.fillText("全宽 W " + skill.width + " / 最大长度 L " + skill.length, segment.x2 + 9, segment.y2 - 8);
   }
 }
 function drawCrosshair() {
