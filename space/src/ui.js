@@ -335,12 +335,13 @@ function doGuard() {
 }
 
 function toggleMode() {
-  const result = setMode(state.player.mode === 'mecha' ? 'ship' : 'mecha');
-  if (!result.ok) {
-    flashHint(result.reason, true);
+  const nextMode = state.player.mode === 'mecha' ? 'ship' : 'mecha';
+  const changed = setMode(nextMode);
+  if (!changed) {
+    flashHint('当前阶段无法切换形态，或本回合已经行动/切换。', true);
     return;
   }
-  flashHint(result.mode === 'mecha' ? '已切换为机甲：移动 3、受伤 −20%，可近战。' : '已切回母舰：移动 4、远程火力。');
+  flashHint(nextMode === 'mecha' ? '已切换为机甲：移动 3、受伤 −20%，可近战。' : '已切回母舰：移动 4、远程火力。');
   state.uiDirty = true;
 }
 
