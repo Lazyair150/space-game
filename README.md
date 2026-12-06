@@ -47,7 +47,7 @@ See [REPOSITORY-AUDIT.md](REPOSITORY-AUDIT.md) for the current project map, veri
 - .github/workflows/fps-world-ci.yml: FPS World build, V3 integration self-test, JavaScript syntax and HTTP smoke test.
 - .github/workflows/space-ci.yml: SPACE TACTICS Node self-tests, bundle build and syntax check.
 
-SPACE TACTICS has Node self-tests and an optional Edge-based smoke test; no repository CI workflow is configured for it.
+SPACE TACTICS CI runs Node self-tests, builds the browser bundle and checks bundle syntax. The Edge-based end-to-end smoke test remains an optional local check.
 
 ## Boundaries
 
