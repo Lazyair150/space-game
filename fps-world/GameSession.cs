@@ -160,11 +160,18 @@ public sealed class GameSession
             _innateElementKind = character.Element;
             _activeLiquidSlotType = character.LiquidSlotType;
             _skillSlotAssignments = Array.AsReadOnly(request.SkillSlotAssignments.ToArray());
-            var canonical = string.Join("|", 1, _characterId, mainPreset.Id, secondaryPreset.Id,
-                _activeLiquidSlotType, string.Join(",", _skillSlotAssignments));
+            var mainInstanceId = mainInstance.Id.ToString();
+            var secondaryInstanceId = secondaryInstance.Id.ToString();
+            var jarShape = ElementJarMapping.ShapeFor(_innateElementKind).Value;
+            var canonical = string.Join("|", 1, _characterId, mainInstanceId, mainPreset.Id,
+                secondaryInstanceId, secondaryPreset.Id, _activeLiquidSlotType, _innateElementKind,
+                jarShape, ElementJarPeriodTicks, LiquidSlotPeriodTicks, _unlockedSkillSlots,
+                string.Join(",", _skillSlotAssignments));
             var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
-            _loadoutSnapshot = new LoadoutSnapshot(1, _characterId, mainPreset.Id, secondaryPreset.Id,
-                _activeLiquidSlotType.ToString(), _skillSlotAssignments, fingerprint);
+            _loadoutSnapshot = new LoadoutSnapshot(1, _characterId, mainInstanceId, mainPreset.Id,
+                secondaryInstanceId, secondaryPreset.Id, _activeLiquidSlotType.ToString(),
+                ElementJarMapping.DisplayName(_innateElementKind), jarShape, ElementJarPeriodTicks,
+                LiquidSlotPeriodTicks, _unlockedSkillSlots, _skillSlotAssignments, fingerprint);
             _launched = true;
             RefreshMonitors();
             AddLog($"战前构筑已冻结：{character.Name}；Main={mainPreset.Name}；Secondary={secondaryPreset.Name}；快捷栏={string.Join(",", _skillSlotAssignments)}。");
