@@ -14,7 +14,7 @@ public sealed class GameSession
 {
     // 10 Hz Host Tick；角色只有一个液体槽，当前战前默认激活阳液。
     private const int LiquidSlotPeriodTicks = 20;
-    private const int ElementJarPeriodTicks = 60;
+    private const int ElementJarPeriodTicks = 20;
     private const int ResourceTypeStockLimit = 6;
     private ElementKind _innateElementKind = ElementKind.Fire;
     private LiquidMark _activeLiquidSlotType = LiquidMark.Yang;
