@@ -458,6 +458,9 @@ function renderState(next) {
   renderWorkbenchPanel(state);
   if (game.interactingWorkbenchSlotId) renderWorkbenchInteraction(state, game.interactingWorkbenchSlotId);
   if (game.innerWorldOpen) renderInnerWorldResources(state);
+  const resourceLiquids = state.resourceLiquids ?? [];
+  $("#yin-liquid-count").textContent = resourceLiquids.find(item => item.type === "Yin")?.count ?? 0;
+  $("#yang-liquid-count").textContent = resourceLiquids.find(item => item.type === "Yang")?.count ?? 0;
   $("#liquid-count").textContent = state.resourceLiquidCount ?? 0;
   $("#available-liquid").textContent = state.availableResourceLiquid ?? 0;
   const selected = state.skills.find(skill => skill.id === game.selectedSkill);
@@ -502,6 +505,10 @@ function flowKindLabel(kind) {
   const labels = { ResourceGenerated:"资源生成", ResourceTransferred:"资源转移", OrderBecameFeasible:"Monitor：订单可行", OrderBecameInfeasible:"Monitor：订单不可行", OrderStarted:"订单启动", "V3:Locked":"资源锁定", "V3:GateOpened":"路线放行", "V3:OperationApplied":"工作台操作", "V3:Delivered":"订单交付", "V3:Aborted":"执行中止", "V3:QueueEnqueued":"工作台队列入队", "V3:QueueResultConsumed":"工作台结果取走", "V3:WorkbenchAttached":"工作台装配", "V3:WorkbenchDetached":"工作台卸载", "V3Commit:JarAdd":"Jar 加入世界", "V3Commit:LiquidAdd":"液体加入世界", SkillReleased:"技能释放", OrderAborted:"订单中止" };
   return labels[kind] || kind;
 }
+function renderLiquidStockSummary(stocks) {
+  if (!stocks?.length) return '<b>暂无液体</b>';
+  return stocks.map(item => '<b>' + escapeHtml(item.type === 'Yin' ? '阴液' : item.type === 'Yang' ? '阳液' : item.type) + ' × ' + Number(item.count || 0) + '</b>').join('');
+}
 function renderFlowTimeline() {
   const frames = state?.flowFrames ?? [];
   const host = $("#flow-timeline"), detail = $("#flow-detail");
@@ -522,7 +529,7 @@ function renderFlowTimeline() {
     <div class="flow-selected-heading"><span>T${String(frame.tick).padStart(4,"0")} · ${escapeHtml(flowKindLabel(frame.kind))}</span><b>WORLD v${frame.worldVersion}</b></div>
     <p>${escapeHtml(frame.label)}</p>
     <div class="flow-path">
-      <div class="flow-node"><small>RESOURCE ZONE</small><b>Jar × ${frame.resourceJarCount}</b><b>${escapeHtml(frame.resourceLiquidType)} × ${frame.resourceLiquidCount}</b></div>
+      <div class="flow-node"><small>RESOURCE ZONE</small><b>Jar × ${frame.resourceJarCount}</b>${renderLiquidStockSummary(frame.resourceLiquids)}</div>
       <span class="flow-arrow">→</span>
       <div class="flow-node"><small>MAIN WORKBENCH</small><b>Jar × ${frame.mainJarCount}</b><b>液体 × ${frame.mainStoredLiquid}</b><em>预留 ${frame.mainReservedLiquid}</em></div>
       <span class="flow-arrow">→</span>
@@ -533,7 +540,7 @@ function renderFlowTimeline() {
     <div class="flow-branch-node"><small>SECONDARY WORKBENCH</small><b>Jar × ${frame.secondaryJarCount} · 液体 × ${frame.secondaryStoredLiquid}</b></div>
     <div class="flow-snapshot-grid">
       <div><small>资源区 Jar</small><b>${frame.resourceJarCount}</b></div>
-      <div><small>资源区散装液</small><b>${escapeHtml(frame.resourceLiquidType)} × ${frame.resourceLiquidCount}</b></div>
+      <div><small>资源区阴/阳液</small><b>${renderLiquidStockSummary(frame.resourceLiquids)}</b></div>
       <div><small>主功法区 Jar</small><b>${frame.mainJarCount}（占用 ${frame.mainOccupiedJarCount}）</b></div>
       <div><small>主功法区内元</small><b>${frame.mainStoredLiquid}（预留 ${frame.mainReservedLiquid} / 可用 ${frame.mainAvailableLiquid}）</b></div>
       <div><small>主功法队列</small><b>${frame.mainQueueCount}</b></div>
