@@ -32,7 +32,7 @@
 - 先天阴阳属于角色固有属性，决定角色能够生产阴液、阳液的种类与生产率；先天属性本身不作为一次性消耗资源。
 - Yin / Yang 液体都是 V3 可流动资源，分别生产、计量、转移、预留和消耗。
 - V3 普通 Resource Zone 已支持 Yin / Yang 多液种同区库存、按液种独立预留/转移/移除与提交快照；容量按液体总量共享。Workbench 仍是单液种规格。
-- 当前 FPS 原型按独立周期生产 Yin（30 Host Tick）、Yang（20 Host Tick）和角色先天元素对应的 Jar（60 Host Tick），生产经 V3 World 命令入账。
+- 当前 FPS 角色由战前选择确定唯一激活液种与元素 Jar 形状；当前 Ranger 默认生产 Yang（20 Host Tick）和 Fire/Circle 空 Jar（60 Host Tick），Storm/Frost 角色使用 Yin 单槽。生产经 V3 World 命令入账。
 - Host 元素映射表：火 → `ShapeId("圆")`，电 → `ShapeId("方")`，冰 → `ShapeId("长")`。当前角色配置为火，因此 Resource 区实际生产圆形空 Jar；当工作台将其改形为方/长时，Host 根据 Jar 当前 ShapeId 将其显示为电/冰。
 - Core `ShapeId` 已使用 `JarShapeKind` 枚举编号作为内建形状身份；`Value` 仅是展示名称。旧 `ShapeId(string)` 构造仅接受四种内建名称并立即转为枚举，未知名称直接拒绝。Workbench 的形状规则通过枚举身份相等与实例配置集合运作。Host 不把元素字符串写入 Jar，也不在 Core 中增加 Element 字段。`OrderLibrary` 的模板分类器也按四个枚举编号校验，不再以形状名称字符串作为白名单键。
 - `ModelState` / `ModelPlanner` 已支持逐液种库存；Monitor 可从多液种 Resource 中选择与路线 Workbench 兼容的液体。Core 测试覆盖 Main 配置 Yin 的 A 路线订单选择 Yin、并保留 Yang 库存。
