@@ -1213,6 +1213,7 @@ public sealed class World
             }
             catch (Exception exception)
             {
+                _commitCounter++;
                 return Record(RecordFault(
                     scope, kind, executionId, identity, exception, CommitPhase.Identity));
             }
@@ -1230,6 +1231,7 @@ public sealed class World
                     }
                     catch (Exception exception)
                     {
+                        _commitCounter++;
                         return Record(RecordFault(
                             scope, kind, executionId, identity, exception, CommitPhase.Apply,
                             appliedParticipants));
