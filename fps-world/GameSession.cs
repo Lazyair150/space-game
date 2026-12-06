@@ -123,7 +123,7 @@ public sealed class GameSession
             throw new ArgumentException("Main 与 Secondary 必须选择两个不同的功法配置。");
         if (request.SkillSlotAssignments is null || request.SkillSlotAssignments.Count > _permanentSkillSlots ||
             request.SkillSlotAssignments.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).Count() != request.SkillSlotAssignments.Count(id => !string.IsNullOrWhiteSpace(id)))
-            throw new ArgumentException("当前角色拥有一个技能槽；技能装配数量不能超过槽位数。");
+            throw new ArgumentException($"当前角色拥有 {_permanentSkillSlots} 个技能槽；技能装配数量不能超过槽位数。");
         if (request.SkillSlotAssignments.Any(id => !string.IsNullOrWhiteSpace(id) && id is not ("pulse" or "beam")) ||
             request.SkillSlotAssignments.Contains("beam", StringComparer.Ordinal) && !_ownsBeamSkillStone)
             throw new ArgumentException("快捷栏只能装配角色已拥有且已实现的技能石。");
@@ -152,26 +152,15 @@ public sealed class GameSession
         lock (_sync)
         {
             Reset();
-            var mainSlot = _world.Main;
-            var secondarySlot = _world.Secondary;
-            var detachMain = _world.TryDetachWorkbench(mainSlot);
-            var detachSecondary = _world.TryDetachWorkbench(secondarySlot);
-            if (!detachMain.Accepted || !detachSecondary.Accepted)
-                throw new InvalidOperationException("初始化战前功法槽失败。");
+            _characterId = character.Id;
+            _innateElementKind = character.Element;
+            _activeLiquidSlotType = character.LiquidSlotType;
+            _skillSlotAssignments = Array.AsReadOnly(request.SkillSlotAssignments.ToArray());
 
             var mainInstance = _ownedWorkbenchInstances.Values.Single(item =>
                 _workbenchPresetByInstance[item.Id].Id == mainPreset.Id);
             var secondaryInstance = _ownedWorkbenchInstances.Values.Single(item =>
                 _workbenchPresetByInstance[item.Id].Id == secondaryPreset.Id);
-            var attachMain = _world.TryAttachWorkbench(mainSlot, mainInstance);
-            var attachSecondary = _world.TryAttachWorkbench(secondarySlot, secondaryInstance);
-            if (!attachMain.Accepted || !attachSecondary.Accepted)
-                throw new InvalidOperationException("根据战前构筑装配功法失败。");
-
-            _characterId = character.Id;
-            _innateElementKind = character.Element;
-            _activeLiquidSlotType = character.LiquidSlotType;
-            _skillSlotAssignments = Array.AsReadOnly(request.SkillSlotAssignments.ToArray());
             var mainInstanceId = mainInstance.Id.ToString();
             var secondaryInstanceId = secondaryInstance.Id.ToString();
             var jarShape = ElementJarMapping.ShapeFor(_innateElementKind).Value;
@@ -186,6 +175,23 @@ public sealed class GameSession
                 secondaryInstanceId, secondaryPreset.Id, _activeLiquidSlotType.ToString(),
                 ElementJarMapping.DisplayName(_innateElementKind), jarShape, ElementJarPeriodTicks,
                 LiquidSlotPeriodTicks, _unlockedSkillSlots, ownedSkillIds, _skillSlotAssignments, fingerprint);
+
+            // 初始化只读取已冻结的 Snapshot；快捷栏空位不压缩，Workbench 使用 Snapshot 中的实例身份。
+            var snapshotMainInstance = _ownedWorkbenchInstances.Values.Single(item =>
+                item.Id.ToString() == _loadoutSnapshot.MainWorkbenchInstanceId);
+            var snapshotSecondaryInstance = _ownedWorkbenchInstances.Values.Single(item =>
+                item.Id.ToString() == _loadoutSnapshot.SecondaryWorkbenchInstanceId);
+            var mainSlot = _world.Main;
+            var secondarySlot = _world.Secondary;
+            var detachMain = _world.TryDetachWorkbench(mainSlot);
+            var detachSecondary = _world.TryDetachWorkbench(secondarySlot);
+            if (!detachMain.Accepted || !detachSecondary.Accepted)
+                throw new InvalidOperationException("初始化战前功法槽失败。");
+            var attachMain = _world.TryAttachWorkbench(mainSlot, snapshotMainInstance);
+            var attachSecondary = _world.TryAttachWorkbench(secondarySlot, snapshotSecondaryInstance);
+            if (!attachMain.Accepted || !attachSecondary.Accepted)
+                throw new InvalidOperationException("根据 Loadout Snapshot 装配功法失败。");
+
             _launched = true;
             RefreshMonitors();
             AddLog($"战前构筑已冻结：{character.Name}；Main={mainPreset.Name}；Secondary={secondaryPreset.Name}；快捷栏={string.Join(",", _skillSlotAssignments)}。");
