@@ -47,3 +47,8 @@ dotnet run --project fps-world/FpsWorld.csproj -c Release -- --self-test
 - 脉冲订单：资源转入 Main，使用 Main 的形状能力产出方形 Jar。
 - 光束订单：完成“补给线试炼”解锁后，资源转入 Secondary，使用 Secondary 的形状能力产出长形 Jar。
 - 卸载相应工作台会使对应订单不可行；重新装配同一工作台实例后，库存仍保留，Monitor 重新判断。
+
+
+## 设计基线
+
+- [玩法设计范式与模块语义](docs/11-玩法设计范式与模块语义.md)：当前循环、各模块权威边界、模块设计检查与后续探索方向。
