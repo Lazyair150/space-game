@@ -32,7 +32,9 @@ public sealed class GameSession
     private WorldScheduler _scheduler = null!;
     private int _tick;
     private long _eventId;
-    private const int MissionKillGoal = 5;
+    private const int KillsPerWave = 4;
+    private const int MissionWaveCount = 3;
+    private const int MissionKillGoal = KillsPerWave * MissionWaveCount;
     private int _missionKills;
     private int _pulseDeliveries;
     private bool _missionCompleted;
@@ -434,9 +436,9 @@ public sealed class GameSession
         if (_skills.TryGetValue("beam", out var beam))
             beam.Unlocked = true;
 
-        AddEvent("MissionCompleted", "mission", "任务完成：补给线试炼。");
+        AddEvent("MissionCompleted", "mission", "任务完成：三阶段边境遭遇已清除，补给线恢复。");
         AddEvent("SkillStoneUnlocked", "beam", "获得技能石：定向光束；第二技能槽已解锁。");
-        AddLog("成长奖励已发放：定向光束技能石。你现在可以选择脉冲或光束两种订单策略。");
+        AddLog("成长奖励已发放：定向光束技能石与第二技能槽。三阶段遭遇完成；现在可以选择脉冲或光束两种订单策略。");
     }
 
     private SkillRuntime CreateSkill(SkillDefinition definition)
@@ -509,6 +511,9 @@ public sealed class GameSession
                 workbench.OperationQueue.Count);
         }).ToArray();
 
+        var missionWave = Math.Min(MissionWaveCount, _missionKills / KillsPerWave + 1);
+        var missionWaveKills = _missionKills >= MissionKillGoal ? KillsPerWave : _missionKills % KillsPerWave;
+
         return new GameStateDto(
             _tick,
             new[] { LiquidMark.Yin.ToString(), LiquidMark.Yang.ToString(), ElementJarMapping.DisplayName(InnateElementKind) },
@@ -533,7 +538,7 @@ public sealed class GameSession
             new MissionStateDto(
                 "supply-line-trial",
                 "补给线试炼",
-                "击败 5 个敌对单位，并完成一次脉冲订单交付。",
+                "清除三个阶段的敌人（共 12 个），并完成一次脉冲订单交付。",
                 _missionKills,
                 MissionKillGoal,
                 _pulseDeliveries,
@@ -541,7 +546,11 @@ public sealed class GameSession
                 _missionCompleted,
                 _unlockedSkillSlots,
                 "定向光束技能石",
-                _missionCompleted),
+                _missionCompleted,
+                missionWave,
+                MissionWaveCount,
+                missionWaveKills,
+                KillsPerWave),
             ResourceLiquidStates(_world.Resource));
     }
 
@@ -991,4 +1000,8 @@ public sealed record MissionStateDto(
     bool Completed,
     int UnlockedSkillSlots,
     string Reward,
-    bool RewardClaimed);
+    bool RewardClaimed,
+    int Wave,
+    int WaveCount,
+    int WaveKills,
+    int WaveKillGoal);
