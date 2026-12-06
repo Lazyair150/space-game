@@ -66,12 +66,20 @@ internal static class SmokeTest
         if (!invalidLoadoutRejected)
             throw new InvalidOperationException("角色液体槽与 Main 功法液性不兼容时，必须在出战前拒绝构筑。");
 
-        var frostLoadout = new GameSession().Launch(new LoadoutRequest(
+        var frostSession = new GameSession();
+        var frostLoadout = frostSession.Launch(new LoadoutRequest(
             "frost-03", "yin-wide-main", "yin-secondary", new[] { "pulse" }));
         if (frostLoadout.CharacterId != "frost-03" ||
             frostLoadout.InnateAttributes[0] != "Yin" ||
             frostLoadout.Workbenches.Single(item => item.SlotId == "main").CatalogId != "yin-wide-main")
             throw new InvalidOperationException("寒境角色必须以冰/长形 Jar 与阴液单槽初始化，并使用能处理长形 Jar 的阴性 Main 功法。");
+        for (var i = 0; i < 60; i++) frostSession.Tick();
+        var frostResources = frostSession.State();
+        if (frostResources.ResourceJars.Count == 0 || frostResources.ResourceJars[0].Element != "冰" ||
+            !frostSession.TransferJarToWorkbench(frostResources.ResourceJars[0].Index, "main", frostResources.ResourceJars[0].Type).Accepted ||
+            !frostSession.TransferLiquidToWorkbench("main", "Yin").Accepted ||
+            !frostSession.State().Skills.Single(skill => skill.Id == "pulse").Feasible)
+            throw new InvalidOperationException("阴性宽域 Main 必须能真实接收 Frost 生产的长形 Jar 与阴液，并使 Pulse 可行。");
         var frostShapeRejected = false;
         try
         {
