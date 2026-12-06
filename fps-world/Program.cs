@@ -23,7 +23,7 @@ app.MapPost("/api/reset", (GameSession session) =>
 });
 app.MapPost("/api/skills/{id}/start", (string id, SkillTargetDto target, GameSession session) =>
 {
-    var result = session.StartSkill(id, target.X, target.Y);
+    var result = session.StartSkill(id, target.X, target.Y, target.OriginX, target.OriginY);
     return result.Started
         ? Results.Ok(result.State)
         : Results.Conflict(new { error = result.Message, state = result.State });
