@@ -43,24 +43,6 @@ app.MapPost("/api/workbenches/{slotId}/attach", (string slotId, WorkbenchAttachD
         : Results.Conflict(new { error = result.Message, state = result.State });
 });
 
-app.MapPost("/api/resources/jars/transfer", (ResourceJarTransferDto request, GameSession session) =>
-{
-    var result = session.TransferJarToWorkbench(request.ResourceIndex, request.SlotId, request.ExpectedType);
-    return result.Accepted
-        ? Results.Ok(result.State)
-        : Results.Conflict(new { error = result.Message, state = result.State });
-});
-app.MapPost("/api/resources/liquid/transfer", (ResourceLiquidTransferDto request, GameSession session) =>
-{
-    var result = session.TransferLiquidToWorkbench(request.SlotId, request.LiquidType);
-    return result.Accepted
-        ? Results.Ok(result.State)
-        : Results.Conflict(new { error = result.Message, state = result.State });
-});
-
-public sealed record ResourceJarTransferDto(int ResourceIndex, string SlotId, string ExpectedType);
-public sealed record ResourceLiquidTransferDto(string SlotId, string LiquidType);
-
 app.Run();
 
 public sealed record WorkbenchAttachDto(string WorkbenchId);
