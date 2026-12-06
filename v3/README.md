@@ -33,9 +33,9 @@
 - [ADR-0001](docs/architecture/adr-0001-post-commit-readonly-observation.md)：提交后只读世界观察的独立设计；Stage 1 Core 内部原型已实现，公开 API 暂不发布。
 - [Design Note 0001](docs/architecture/design-note-0001-post-commit-observation.md)：提交后只读观察的契约、快照完整性、异常/重入边界、Stage 1 实现与验证。
 - [Audit 0002](docs/architecture/audit-0002-state-write-boundaries.md)：V3 状态写入边界清单；World 门面、Execution 公开入口、Zone/Workbench/Queue internal 写面与 P0 旁路。
-- [Design Note 0003](docs/architecture/design-note-0003-multi-liquid-resource-inventory.md)：角色内层 Resource Zone 的 Yin/Yang 并存库存、逐液种预留与提交快照契约；待 Core 实施。
+- [Design Note 0003](docs/architecture/design-note-0003-multi-liquid-resource-inventory.md)：Core 普通 Resource Zone 的 Yin/Yang 并存库存、逐液种预留与提交快照；Core 已实现，FPS 角色层另有单液体槽约束。
 - [V3 最终验收报告](docs/V3-Final-Acceptance-Report.md)：收尾范围、A01–A31 审计、R-01..R-08 任务、230/230 测试与 Web 闭环证据、差异与风险、阶段门结论。
-- [工作台个体与区域装配演进设计](docs/24-工作台个体与区域装配演进设计.md)：Workbench 个体身份、规格属性、Main/Secondary 区域职能、装配/卸载与变化通知的设计研究（当前仅为讨论稿）。
+- [工作台个体与区域装配演进设计](docs/24-工作台个体与区域装配演进设计.md)：Workbench 个体身份、规格属性、Main/Secondary 区域职能、装配/卸载与变化通知的设计研究；实施审计与最终约束见 25–31。
 
 ## 目录
 
@@ -76,7 +76,7 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 - 订单库（M21）：`OrderLibrary` 提供三分法、充液罐优先定形状、并列顺序优先、1–3/4–6/7–9 等级与八条入库校验；`/api/catalog` 与页面“订单模板”页签可查看/填入 9 张模板。
 - 事件模型 E2-A..J 已落地：World 是唯一运行期命令入口，`WorldCommandResult` 提供结构化拒绝；`Seal()`/Bootstrap 入口分离并拒绝孤儿预留/未取结果；观察回调中的 World 命令与 Execution 写操作被拒绝；`Execution.StepCount/EventCount` 只做局部计数；`WorldTransitionScope`/`RunTransition` 让 Lock/Abort/Deliver/Gate 对每个 changed zone 只通知一次；`NextExecutionId` 拆为只读 `PeekNextExecutionId` 与提交时 `CommitExecutionId`，在 `Execution.Lock` 预检后取候选值、成功提交才推进（预检失败/写入异常不消耗编号、不写世界）；`WorldMonitor.TryStart` 已删除。
 - 当前资源命令（Jar/Liquid Add/Remove/Transfer，包括 Workbench 身份寻址入口）统一经过 `World.RunTransition`，每次成功提交都有 CommitId 与提交后快照；旧的单区 `Execute` 写路径已移除。普通 Resource Zone 已支持多液种库存与按液种预留/转移/移除，容量按液体总量共享。拒绝原因细分仍有改进空间。
-- 多液种规划仍未完成：`ModelState` / `ModelPlanner` 仍是每个模型区单液种；当前订单求解只投影路线工作台所需液种，不能让 Yin / Yang 同时参与同一订单路径竞争。
+- 多液种 Resource 规则已进入 Core：普通 Resource Zone、`ModelState`、`ModelPlanner` 支持 Yin/Yang 分别计数、预留和规划；容量按液体总量共享。尚未完成的是 Route B 中不同液性 Main/Secondary 的双液流分配与组合验证，不得把这一差距描述为 Core 仍只有单液种库存。
 - 提交后观察（M23.2）：`World.ObserveCommits(Action<WorldCommitRecord>)` 是公开只读 API，发布 WorldId、CommitId、Transition、ExecutionId、ChangedZones、Facts 与提交后资源快照；回调同步、异常隔离、回调期间拒绝重入写命令。它不持久化、不提供恢复/回滚，也不是 Event Sourcing。
 - Web 语义可视化（M23.2）：每次成功 World Commit 都生成独立帧，World 快照取自该次提交完成后的真实状态；QueueExecute 携带对应 ExecutionId，Delivered 事件保留实际交付 Jar 类型。上一步/下一步/自动播放只移动只读观察游标，不改变 World，不倒退世界时间。边界见 `23`。
 - Web 检视台可直接运行：见上。
@@ -84,7 +84,7 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 
 ## V3 最终交付与公开宿主 API
 
-最终交付实现从 `v3/final-delivery` 合入当前事件模型分支；其实现边界与验收状态以新增的 32–45 号文档为依据。
+最终交付实现从 `v3/final-delivery` 合入当前事件模型分支；其实现边界与验收状态以 25–46 号文档及当前源代码/CI 为依据。
 
 - [32 最终交付总计划](docs/32-V3最终交付总计划.md)
 - [33 未完成工作总清单](docs/33-V3未完成工作总清单.md)
@@ -94,6 +94,7 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 - [37 后续开发交接指南](docs/37-V3后续开发交接指南.md)
 - [38 公开 API 使用手册](docs/38-V3公开API使用手册.md)
 - [39–45 ADR、设计说明与最终交付验收报告]
+- [25–31 V3 规则世界、动态 Workbench 装配、槽位合同与一等公民审计]
 - [46 只读订单预览 API 设计](docs/46-V3只读订单预览API设计.md)：Preview 与 Start 共用启动前只读预检；定义可行性、计划摘要、液体成本字段和无副作用验收。
 - `src/JarSystem.V3.Contracts/`：稳定 ID、命令结果、DTO 与 API 版本。
 - `src/JarSystem.V3.Runtime/`：`V3WorldSession` 会话门面、命令、快照、推进和状态通知。
