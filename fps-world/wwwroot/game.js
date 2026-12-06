@@ -435,8 +435,6 @@ function drawPreview() {
     ctx.moveTo(segment.x1 - nx * skill.width / 2, segment.y1 - ny * skill.width / 2);
     ctx.lineTo(segment.x2 - nx * skill.width / 2, segment.y2 - ny * skill.width / 2);
     ctx.stroke(); ctx.setLineDash([]);
-    ctx.strokeStyle = "#f0e4ffbb"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(segment.x2, segment.y2, skill.width / 2, -Math.PI, Math.PI); ctx.stroke();
     ctx.fillStyle = "#d9c5ff"; ctx.font = "12px 'DM Mono'";
     ctx.fillText("全宽 W " + skill.width + " / 最大长度 L " + skill.length, segment.x2 + 9, segment.y2 - 8);
   }
