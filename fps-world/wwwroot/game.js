@@ -461,7 +461,6 @@ function renderState(next) {
   const resourceLiquids = state.resourceLiquids ?? [];
   $("#yin-liquid-count").textContent = resourceLiquids.find(item => item.type === "Yin")?.count ?? 0;
   $("#yang-liquid-count").textContent = resourceLiquids.find(item => item.type === "Yang")?.count ?? 0;
-  $("#liquid-count").textContent = state.resourceLiquidCount ?? 0;
   $("#available-liquid").textContent = state.availableResourceLiquid ?? 0;
   const selected = state.skills.find(skill => skill.id === game.selectedSkill);
   if (selected) {
@@ -608,21 +607,25 @@ function renderInnerWorldResources(current) {
     `<div class="resource-transfer-row"><span>Jar ${jar.index + 1} · ${escapeHtml(jar.type)}</span>
       <div><button class="workbench-action" data-resource-transfer="jar" data-index="${jar.index}" data-type="${escapeHtml(jar.type)}" data-slot="main">转入主功法槽</button>
       <button class="workbench-action" data-resource-transfer="jar" data-index="${jar.index}" data-type="${escapeHtml(jar.type)}" data-slot="secondary">转入次级功法槽</button></div></div>`).join("");
+  const liquidStocks = (current.resourceLiquids ?? []).filter(item => item.count > 0);
   const liquidCount = current.resourceLiquidCount ?? 0;
-  const liquidType = current.resourceLiquidType ?? "Empty";
+  const liquidRows = liquidStocks.map(item => {
+    const label = item.type === "Yin" ? "阴液" : item.type === "Yang" ? "阳液" : item.type;
+    return `<div class="resource-transfer-row"><span>${label} × ${item.count}</span>
+      <div><button class="workbench-action" data-resource-transfer="liquid" data-type="${escapeHtml(item.type)}" data-slot="main">向主功法槽转入 1 份</button>
+      <button class="workbench-action" data-resource-transfer="liquid" data-type="${escapeHtml(item.type)}" data-slot="secondary">向从功法槽转入 1 份</button></div></div>`;
+  }).join("");
   $("#interaction-content").innerHTML = `
     <div class="inner-resource-summary">
       <div>内生元素 Jar：<b>${current.resourceJars?.length ?? 0}</b></div>
-      <div>内元属性：<b>${escapeHtml(liquidType)} × ${liquidCount}</b></div>
-      <div>可用内元：<b>${current.availableResourceLiquid ?? 0}</b></div>
+      <div>阴/阳液总量：<b>${liquidCount}</b></div>
+      <div>资源区可用液体：<b>${current.availableResourceLiquid ?? 0}</b></div>
     </div>
     <h3 class="resource-section-title">转移 Jar</h3>
     ${jarRows || '<p class="interaction-empty">资源区当前没有可转移的 Jar。</p>'}
-    <h3 class="resource-section-title">转移内元</h3>
-    ${liquidCount > 0 ? `<div class="resource-transfer-row"><span>${escapeHtml(liquidType)} × ${liquidCount}</span>
-      <div><button class="workbench-action" data-resource-transfer="liquid" data-type="${escapeHtml(liquidType)}" data-slot="main">向主功法槽转入 1 份</button>
-      <button class="workbench-action" data-resource-transfer="liquid" data-type="${escapeHtml(liquidType)}" data-slot="secondary">向次级功法槽转入 1 份</button></div></div>` : '<p class="interaction-empty">资源区当前没有散装液。</p>'}
-    <p class="interaction-footnote">这些资源由角色自身的 V3 World 生产和持有，不存在地图补给站。Jar 的形状代表元素类型；转移、预留、锁定和消耗均由 V3 World 执行。</p>`;
+    <h3 class="resource-section-title">转移阴阳液</h3>
+    ${liquidRows || '<p class="interaction-empty">资源区当前没有散装液。</p>'}
+    <p class="interaction-footnote">阴液与阳液分别计量、按类型转移。资源由角色自身的 V3 World 生产和持有，不存在地图补给站；转移、预留、锁定和消耗均由 V3 World 执行。</p>`;
 }
 function renderWorkbenchInteraction(current, slotId) {
   const slot = current.workbenchSlots.find(item => item.id === slotId);

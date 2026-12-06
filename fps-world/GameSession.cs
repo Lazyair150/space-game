@@ -520,7 +520,7 @@ public sealed class GameSession
 
         return new GameStateDto(
             _tick,
-            new[] { LiquidMark.Yin.ToString(), LiquidMark.Yang.ToString() },
+            new[] { LiquidMark.Yin.ToString(), LiquidMark.Yang.ToString(), InnateElement },
             _world.Version,
             _world.Resource.Jars.Count(jar => !jar.IsOccupied),
             _world.Resource.Jars.Count(jar => jar.IsOccupied),

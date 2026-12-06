@@ -8,7 +8,7 @@ internal static class SmokeTest
         var initial = session.State();
         if (initial.ActiveEffects.Count != 0)
             throw new InvalidOperationException("初始角色内功世界不应存在已释放的持续效果。");
-        if (!initial.InnateAttributes.SequenceEqual(new[] { "Yin", "Yang" }))
+        if (!initial.InnateAttributes.SequenceEqual(new[] { "Yin", "Yang", "火" }))
             throw new InvalidOperationException("角色先天阴阳属性必须作为角色状态明确投影。");
         if (initial.Skills.Any(skill => skill.Feasible))
         {
