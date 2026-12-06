@@ -16,6 +16,8 @@ const workbenchStations = [
 const workbenchInteractRadius = 82;
 let state = null;
 let lastEventId = 0;
+let selectedFlowFrameId = null;
+let flowPlaybackTimer = null;
 let lastFrame = performance.now();
 let tickAccumulator = 0;
 let apiBusy = false;
@@ -429,12 +431,73 @@ function renderState(next) {
       }).join("")
     : '<p class="empty-log">等待世界事件…</p>';
 
+  renderFlowTimeline();
   for (const event of state.events.slice().sort((a, b) => a.id - b.id)) {
     if (event.id <= lastEventId) continue;
     lastEventId = Math.max(lastEventId, event.id);
     if (event.kind === "SkillReleased") applySkillEffect(event);
   }
 }
+function flowKindLabel(kind) {
+  const labels = { ResourceGenerated:"资源生成", ResourceTransferred:"资源转移", OrderStarted:"订单启动", "V3:Locked":"资源锁定", "V3:GateOpened":"路线放行", "V3:OperationApplied":"工作台操作", "V3:Delivered":"订单交付", SkillReleased:"技能释放", OrderAborted:"订单中止" };
+  return labels[kind] || kind;
+}
+function renderFlowTimeline() {
+  const frames = state?.flowFrames ?? [];
+  const host = $("#flow-timeline"), detail = $("#flow-detail");
+  if (!host || !detail) return;
+  if (!frames.length) {
+    host.innerHTML = '<p class="empty-log">等待资源与订单事件…</p>';
+    detail.innerHTML = '<p class="empty-log">发生事件后，这里会保存该时刻的资源快照。</p>';
+    return;
+  }
+  let index = frames.findIndex(frame => frame.id === selectedFlowFrameId);
+  if (index < 0) { index = frames.length - 1; selectedFlowFrameId = frames[index].id; }
+  const frame = frames[index];
+  host.innerHTML = frames.slice(-24).map(item =>
+    `<button class="flow-event ${item.id === frame.id ? "selected" : ""}" data-flow-id="${item.id}">
+      <span>T${String(item.tick).padStart(4,"0")}</span><b>${escapeHtml(flowKindLabel(item.kind))}</b><small>${escapeHtml(item.label)}</small>
+    </button>`).join("");
+  detail.innerHTML = `
+    <div class="flow-selected-heading"><span>T${String(frame.tick).padStart(4,"0")} · ${escapeHtml(flowKindLabel(frame.kind))}</span><b>WORLD v${frame.worldVersion}</b></div>
+    <p>${escapeHtml(frame.label)}</p>
+    <div class="flow-snapshot-grid">
+      <div><small>资源区 Jar</small><b>${frame.resourceJarCount}</b></div>
+      <div><small>资源区散装液</small><b>${escapeHtml(frame.resourceLiquidType)} × ${frame.resourceLiquidCount}</b></div>
+      <div><small>主工作台 Jar</small><b>${frame.mainJarCount}（占用 ${frame.mainOccupiedJarCount}）</b></div>
+      <div><small>主工作台液体</small><b>${frame.mainStoredLiquid}（预留 ${frame.mainReservedLiquid} / 可用 ${frame.mainAvailableLiquid}）</b></div>
+      <div><small>主工作台队列</small><b>${frame.mainQueueCount}</b></div>
+      <div><small>从工作台库存</small><b>Jar ${frame.secondaryJarCount} · 液 ${frame.secondaryStoredLiquid}</b></div>
+    </div>
+    <div class="flow-step-footer">执行状态：${escapeHtml(frame.executionState || "无活动执行")} · 第 ${index + 1} / ${frames.length} 个事件快照</div>`;
+  $("#flow-position").textContent = `${index + 1} / ${frames.length}`;
+}
+function moveFlowPlayback(delta) {
+  const frames = state?.flowFrames ?? [];
+  if (!frames.length) return;
+  let index = frames.findIndex(frame => frame.id === selectedFlowFrameId);
+  if (index < 0) index = frames.length - 1;
+  index = Math.max(0, Math.min(frames.length - 1, index + delta));
+  selectedFlowFrameId = frames[index].id; renderFlowTimeline();
+}
+function stopFlowPlayback() {
+  if (flowPlaybackTimer) clearInterval(flowPlaybackTimer);
+  flowPlaybackTimer = null;
+}
+function toggleFlowPlayback() {
+  if (flowPlaybackTimer) { stopFlowPlayback(); $("#flow-play").textContent = "自动播放"; return; }
+  const frames = state?.flowFrames ?? [];
+  if (!frames.length) return;
+  const index = frames.findIndex(frame => frame.id === selectedFlowFrameId);
+  if (index >= frames.length - 1) selectedFlowFrameId = frames[0].id;
+  $("#flow-play").textContent = "暂停";
+  flowPlaybackTimer = setInterval(() => {
+    const currentIndex = frames.findIndex(frame => frame.id === selectedFlowFrameId);
+    if (currentIndex >= frames.length - 1) { stopFlowPlayback(); $("#flow-play").textContent = "自动播放"; return; }
+    moveFlowPlayback(1);
+  }, 1100);
+}
+
 function updateWorkbenchProximity() {
   if (game.interactingWorkbenchSlotId) { game.nearWorkbenchSlotId = game.interactingWorkbenchSlotId; $("#workbench-prompt").hidden = true; return; }
   let nearest = null, nearestDistance = workbenchInteractRadius;
@@ -567,6 +630,15 @@ $("#workbench-interaction").addEventListener("click", async event => {
   if (button && !button.disabled) await performWorkbenchAction(button);
 });
 $("#close-workbench-interaction").addEventListener("click", closeWorkbenchInteraction);
+$("#flow-panel").addEventListener("click", event => {
+  const row = event.target.closest("[data-flow-id]");
+  if (row) { stopFlowPlayback(); $("#flow-play").textContent = "自动播放"; selectedFlowFrameId = Number(row.dataset.flowId); renderFlowTimeline(); return; }
+  const action = event.target.closest("[data-flow-action]")?.dataset.flowAction;
+  if (action === "prev") { stopFlowPlayback(); $("#flow-play").textContent = "自动播放"; moveFlowPlayback(-1); }
+  if (action === "next") { stopFlowPlayback(); $("#flow-play").textContent = "自动播放"; moveFlowPlayback(1); }
+  if (action === "live") { stopFlowPlayback(); $("#flow-play").textContent = "自动播放"; selectedFlowFrameId = state?.flowFrames?.at(-1)?.id ?? null; renderFlowTimeline(); }
+  if (action === "play") toggleFlowPlayback();
+});
 
 document.querySelectorAll(".skill-card").forEach(card => {
   card.addEventListener("mouseenter", () => { game.selectedSkill = card.dataset.skill; });

@@ -14,7 +14,6 @@ public sealed class GameSession
     private readonly object _sync = new();
     private readonly Dictionary<string, SkillRuntime> _skills = new(StringComparer.Ordinal);
     private readonly List<GameEventDto> _events = new();
-    private readonly List<FlowFrameDto> _flowFrames = new();
     private readonly List<string> _log = new();
     private World _world = null!;
     private WorldScheduler _scheduler = null!;
@@ -57,7 +56,6 @@ public sealed class GameSession
             _tick = 0;
             _eventId = 0;
             _events.Clear();
-            _flowFrames.Clear();
             _log.Clear();
             _lastScheduler = null;
             _skills.Clear();
@@ -135,12 +133,12 @@ public sealed class GameSession
             }
 
             slot.Execution = execution;
-            slot.ObservedEventCount = 0;
+            slot.ObservedEventCount = execution.Events.Count;
             slot.TargetX = x;
             slot.TargetY = y;
             slot.OriginX = originX;
             slot.OriginY = originY;
-            AddEvent("OrderStarted", slot.Id, $"玩家启动技能订单「{slot.Name}」；V3 已创建执行。");
+            AddLog($"玩家启动技能订单「{slot.Name}」；V3 已创建执行并锁定所需资源。");
             slot.Monitor.RunTick();
             return new StartSkillResult(true, "订单已启动；技能将在 V3 交付完成后释放。", StateUnsafe());
         }
@@ -423,7 +421,6 @@ public sealed class GameSession
                 index, jar.Type.ToString(), jar.IsOccupied)).ToArray(),
             skills,
             _events.ToArray(),
-            _flowFrames.ToArray(),
             _log.TakeLast(18).ToArray(),
             _lastScheduler,
             workbenchSlots,
@@ -451,28 +448,7 @@ public sealed class GameSession
     {
         _events.Add(new GameEventDto(
             ++_eventId, _tick, kind, skillId, label, x, y, radius, width, length, damage, originX, originY));
-        if (_events.Count > 80) _events.RemoveAt(0);
-        _flowFrames.Add(new FlowFrameDto(
-            _eventId,
-            _tick,
-            kind,
-            skillId,
-            label,
-            _world.Version,
-            _world.Resource.Jars.Count,
-            _world.Resource.StoredLiquidType.ToString(),
-            _world.Resource.StoredLiquidCount,
-            _world.Resource.AvailableLiquidCount,
-            _world.Main.Jars.Count,
-            _world.Main.Jars.Count(jar => jar.IsOccupied),
-            _world.Main.StoredLiquidCount,
-            _world.Main.AvailableLiquidCount,
-            _world.Main.ReservedLiquidCount,
-            _world.Main.Workbench?.OperationQueue.Count ?? 0,
-            _world.Secondary.Jars.Count,
-            _world.Secondary.StoredLiquidCount,
-            _skills.TryGetValue(skillId, out var skill) ? skill.Execution?.State.ToString() : null));
-        if (_flowFrames.Count > 160) _flowFrames.RemoveAt(0);
+        if (_events.Count > 40) _events.RemoveAt(0);
         AddLog(label);
     }
 
@@ -525,27 +501,6 @@ public sealed record SkillStateDto(
     int Width,
     int Length,
     int Damage);
-
-public sealed record FlowFrameDto(
-    long Id,
-    int Tick,
-    string Kind,
-    string SkillId,
-    string Label,
-    int WorldVersion,
-    int ResourceJarCount,
-    string ResourceLiquidType,
-    int ResourceLiquidCount,
-    int AvailableResourceLiquid,
-    int MainJarCount,
-    int MainOccupiedJarCount,
-    int MainStoredLiquid,
-    int MainAvailableLiquid,
-    int MainReservedLiquid,
-    int MainQueueCount,
-    int SecondaryJarCount,
-    int SecondaryStoredLiquid,
-    string? ExecutionState);
 
 public sealed record GameEventDto(
     long Id,
@@ -609,7 +564,6 @@ public sealed record GameStateDto(
     IReadOnlyList<ResourceJarStateDto> ResourceJars,
     IReadOnlyList<SkillStateDto> Skills,
     IReadOnlyList<GameEventDto> Events,
-    IReadOnlyList<FlowFrameDto> FlowFrames,
     IReadOnlyList<string> Log,
     SchedulerStateDto? Scheduler,
     IReadOnlyList<WorkbenchSlotStateDto> WorkbenchSlots,
