@@ -27,6 +27,12 @@
         <div class="arena-overlay bottom-left"><span class="mini-label">VITALS</span><div class="health-track"><i id="health-fill"></i></div><b id="health-value">100 / 100</b></div>
         <div class="arena-overlay bottom-right"><span class="mini-label">THREAT COUNT</span><b id="enemy-count">0</b></div>
         <div id="toast" class="toast"></div>
+        <div id="workbench-prompt" class="workbench-prompt" hidden><span class="interaction-key">E</span><span id="workbench-prompt-text">管理工作台</span></div>
+        <section id="workbench-interaction" class="workbench-interaction" hidden aria-live="polite">
+          <div class="interaction-heading"><div><span class="eyebrow">WORLD FACILITY / INTERACTION</span><h2 id="interaction-title">工作台</h2></div><button id="close-workbench-interaction" class="interaction-close" aria-label="关闭工作台面板">×</button></div>
+          <div id="interaction-content"></div>
+          <p class="interaction-footnote">工作台操作由 V3 World 验证；世界和战斗不会暂停。</p>
+        </section>
       </div>
       <div class="arena-footer">
         <span><i class="legend-dot player-dot"></i>玩家</span>

@@ -6,8 +6,14 @@ const game = {
   player: { x: 1400, y: 950, hp: 100, fireCooldown: 0, hurtCooldown: 0 },
   enemies: [], bullets: [], effects: [], particles: [],
   keys: new Set(), mouse: { x: 0, y: 0, worldX: 1400, worldY: 950 },
-  selectedSkill: "pulse", spawnTimer: 1, elapsed: 0, cameraShake: 0
+  selectedSkill: "pulse", spawnTimer: 1, elapsed: 0, cameraShake: 0,
+  nearWorkbenchSlotId: null, interactingWorkbenchSlotId: null
 };
+const workbenchStations = [
+  { slotId: "main", x: 1240, y: 950 },
+  { slotId: "secondary", x: 1560, y: 950 }
+];
+const workbenchInteractRadius = 82;
 let state = null;
 let lastEventId = 0;
 let lastFrame = performance.now();
@@ -50,6 +56,13 @@ canvas.addEventListener("pointerdown", (event) => {
   if (event.button === 0) fireBullet();
 });
 window.addEventListener("keydown", (event) => {
+  if (event.code === "Escape" && game.interactingWorkbenchSlotId) { closeWorkbenchInteraction(); return; }
+  if (event.code === "KeyE" && !game.interactingWorkbenchSlotId && game.nearWorkbenchSlotId) {
+    event.preventDefault(); openWorkbenchInteraction(game.nearWorkbenchSlotId); return;
+  }
+  if (game.interactingWorkbenchSlotId && ["KeyW","KeyA","KeyS","KeyD","Space"].includes(event.code)) {
+    event.preventDefault(); return;
+  }
   if (["KeyW","KeyA","KeyS","KeyD","Space"].includes(event.code)) event.preventDefault();
   game.keys.add(event.code);
   if (event.code === "Space") fireBullet();
@@ -96,6 +109,7 @@ function spawnEnemy() {
 function update(dt) {
   game.elapsed += dt;
   const p = game.player;
+  updateWorkbenchProximity();
   const dx = (game.keys.has("KeyD") ? 1 : 0) - (game.keys.has("KeyA") ? 1 : 0);
   const dy = (game.keys.has("KeyS") ? 1 : 0) - (game.keys.has("KeyW") ? 1 : 0);
   const magnitude = Math.hypot(dx, dy) || 1;
@@ -236,6 +250,7 @@ function drawWorld() {
   ctx.strokeStyle = "#29475b";
   ctx.lineWidth = 4;
   ctx.strokeRect(12, 12, world.width - 24, world.height - 24);
+  drawWorkbenchStations();
   for (let i = 0; i < 18; i++) {
     const x = 180 + (i * 317) % (world.width - 360);
     const y = 140 + (i * 193) % (world.height - 280);
@@ -251,6 +266,24 @@ function drawWorld() {
     const x = 240 + i * 420;
     ctx.fillStyle = "#c5a16a22";
     ctx.beginPath(); ctx.arc(x, 90, 5, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawWorkbenchStations() {
+  for (const station of workbenchStations) {
+    const slot = state?.workbenchSlots?.find(item => item.id === station.slotId);
+    const workbench = slot?.workbenchId ? state?.workbenches?.find(item => item.id === slot.workbenchId) : null;
+    const nearby = game.nearWorkbenchSlotId === station.slotId;
+    ctx.save(); ctx.translate(station.x, station.y);
+    ctx.fillStyle = nearby ? "#183d49" : "#122735"; ctx.strokeStyle = nearby ? "#72e0e8" : "#426477"; ctx.lineWidth = nearby ? 3 : 2;
+    ctx.beginPath(); ctx.roundRect(-43, -31, 86, 62, 9); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#07121c"; ctx.beginPath(); ctx.roundRect(-30, -19, 60, 38, 5); ctx.fill();
+    ctx.strokeStyle = workbench ? "#77d9ba" : "#d4aa6b"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = workbench ? "#9be8c8" : "#d7b47c"; ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#b9d2df"; ctx.font = "10px 'DM Mono'"; ctx.textAlign = "center"; ctx.fillText(station.slotId === "main" ? "MAIN" : "SECONDARY", 0, -40);
+    ctx.fillStyle = workbench ? "#8fe0b7" : "#e6bd80"; ctx.font = "8px 'DM Mono'"; ctx.fillText(workbench ? workbench.mainShapes.join("/") : "EMPTY SLOT", 0, 45);
+    if (nearby) { ctx.strokeStyle = "#74dce877"; ctx.lineWidth = 1; ctx.setLineDash([5,5]); ctx.beginPath(); ctx.arc(0,0,workbenchInteractRadius,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]); }
+    ctx.restore();
   }
 }
 
@@ -381,6 +414,7 @@ function renderState(next) {
       : skill.feasible ? "READY" : "SOLVING";
   }
   renderWorkbenchPanel(state);
+  if (game.interactingWorkbenchSlotId) renderWorkbenchInteraction(state, game.interactingWorkbenchSlotId);
   const selected = state.skills.find(skill => skill.id === game.selectedSkill);
   if (selected) {
     $("#preview-description").textContent = selected.id === "pulse"
@@ -401,6 +435,44 @@ function renderState(next) {
     if (event.kind === "SkillReleased") applySkillEffect(event);
   }
 }
+function updateWorkbenchProximity() {
+  if (game.interactingWorkbenchSlotId) { game.nearWorkbenchSlotId = game.interactingWorkbenchSlotId; $("#workbench-prompt").hidden = true; return; }
+  let nearest = null, nearestDistance = workbenchInteractRadius;
+  for (const station of workbenchStations) {
+    const distance = Math.hypot(game.player.x - station.x, game.player.y - station.y);
+    if (distance <= nearestDistance) { nearest = station; nearestDistance = distance; }
+  }
+  game.nearWorkbenchSlotId = nearest?.slotId ?? null;
+  $("#workbench-prompt").hidden = !nearest;
+  if (nearest) {
+    const slot = state?.workbenchSlots?.find(item => item.id === nearest.slotId);
+    const wb = slot?.workbenchId ? state?.workbenches?.find(item => item.id === slot.workbenchId) : null;
+    $("#workbench-prompt-text").textContent = (wb ? "管理" : "装配") + "「" + (slot?.name ?? nearest.slotId) + "」";
+  }
+}
+function openWorkbenchInteraction(slotId) {
+  if (!state) return;
+  game.interactingWorkbenchSlotId = slotId; game.keys.clear(); $("#workbench-prompt").hidden = true;
+  renderWorkbenchInteraction(state, slotId); $("#workbench-interaction").hidden = false;
+}
+function closeWorkbenchInteraction() {
+  game.interactingWorkbenchSlotId = null; $("#workbench-interaction").hidden = true; updateWorkbenchProximity();
+}
+function renderWorkbenchInteraction(current, slotId) {
+  const slot = current.workbenchSlots.find(item => item.id === slotId);
+  if (!slot) return;
+  const wb = slot.workbenchId ? current.workbenches.find(item => item.id === slot.workbenchId) : null;
+  $("#interaction-title").textContent = slot.name + (wb ? " · 已装配" : " · 空槽");
+  const detached = current.workbenches.filter(item => !item.slotId);
+  $("#interaction-content").innerHTML = wb
+    ? `<div class="interaction-instance"><div class="interaction-instance-id">实例 ID <b>${escapeHtml(wb.id)}</b></div>
+      <div class="interaction-stats"><span>主形：${escapeHtml(wb.mainShapes.join(" / "))}</span><span>附加形：${escapeHtml(wb.extraShapes.join(" / ") || "无")}</span>
+      <span>Jar：${wb.jarCount} / ${wb.jarCapacity}</span><span>液体：${wb.storedLiquidCount} / ${wb.liquidCapacity}</span>
+      <span>预留液体：${wb.reservedLiquidCount}</span><span>运行队列：${wb.queueCount}</span></div>
+      <button class="workbench-action danger interaction-action" data-workbench-action="detach" data-slot-id="${slotId}">卸载工作台</button></div>`
+    : `<div class="interaction-empty"><p>该槽位当前为空。空槽不会接收资源，也不会参与订单处理。</p>
+      ${detached.length ? detached.map(item => `<button class="workbench-action interaction-action" data-workbench-action="attach" data-slot-id="${slotId}" data-workbench-id="${item.id}">装配 ${escapeHtml(item.mainShapes.join("/"))} 工作台 · ${escapeHtml(item.id.slice(0,8))}</button>`).join("") : "<small>当前没有可装配的卸载实例。</small>"}</div>`;
+}
 function renderWorkbenchPanel(current) {
   const host = $("#workbench-list");
   if (!host) return;
@@ -418,13 +490,10 @@ function renderWorkbenchPanel(current) {
             <span>队列 ${workbench.queueCount}</span>
           </div>
           <div class="workbench-capabilities">主形状：${escapeHtml(workbench.mainShapes.join(" / "))} · 附加：${escapeHtml(workbench.extraShapes.join(" / ") || "无")}</div>
-          <button class="workbench-action danger" data-workbench-action="detach" data-slot-id="${slot.id}">卸载此工作台</button>
         </div>`
       : `<div class="workbench-empty">
           <span>当前没有工作台；该槽位不接收资源，也不参与订单路线。</span>
-          ${detached.length
-            ? detached.map(item => `<button class="workbench-action" data-workbench-action="attach" data-slot-id="${slot.id}" data-workbench-id="${item.id}">装配 ${escapeHtml(item.mainShapes.join("/"))} 工作台 · ${escapeHtml(item.id.slice(0, 8))}</button>`).join("")
-            : '<small>没有可装配的已卸载实例</small>'}
+          ${detached.length ? '<small>靠近设施并按 E 进行装配</small>' : '<small>没有可装配的已卸载实例</small>'}
         </div>`;
     return `<article class="workbench-slot">
       <div class="workbench-slot-heading"><b>${escapeHtml(slot.name)}</b><span class="${workbench ? "occupied" : "empty"}">${stateLabel}</span></div>
@@ -477,27 +546,27 @@ async function startSkill(id) {
   }
 }
 
-$("#workbench-list").addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-workbench-action]");
-  if (!button || button.disabled) return;
-  const action = button.dataset.workbenchAction;
-  const slotId = button.dataset.slotId;
+async function performWorkbenchAction(button) {
+  const action = button.dataset.workbenchAction, slotId = button.dataset.slotId;
   button.disabled = true;
   try {
     const response = await fetch("/api/workbenches/" + slotId + "/" + action, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+      method: "POST", headers: { "Content-Type": "application/json" },
       body: action === "attach" ? JSON.stringify({ workbenchId: button.dataset.workbenchId }) : undefined
     });
     const payload = await response.json();
-    if (payload.state) renderState(payload.state);
-    else renderState(payload);
+    if (payload.state) renderState(payload.state); else renderState(payload);
     if (!response.ok) showToast(payload.error || "工作台操作被 V3 拒绝");
     else showToast(action === "attach" ? "工作台已装配" : "工作台已卸载；实例资源保留");
-  } catch (error) {
-    showToast(error.message);
-  }
+  } catch (error) { showToast(error.message); }
+  finally { button.disabled = false; }
+}
+$("#workbench-interaction").addEventListener("click", async event => {
+  if (event.target.id === "close-workbench-interaction") { closeWorkbenchInteraction(); return; }
+  const button = event.target.closest("[data-workbench-action]");
+  if (button && !button.disabled) await performWorkbenchAction(button);
 });
+$("#close-workbench-interaction").addEventListener("click", closeWorkbenchInteraction);
 
 document.querySelectorAll(".skill-card").forEach(card => {
   card.addEventListener("mouseenter", () => { game.selectedSkill = card.dataset.skill; });
