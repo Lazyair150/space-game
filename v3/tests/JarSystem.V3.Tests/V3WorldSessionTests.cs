@@ -121,14 +121,14 @@ public sealed class V3WorldSessionTests
     }
 
     [Fact]
-    public void SessionRejectsCallsFromNonOwnerThread()
+    public async Task SessionRejectsCallsFromNonOwnerThread()
     {
         using var session = V3WorldSession.Create();
 
-        var result = Task.Run(() => session.AddLiquid(
+        var result = await Task.Run(() => session.AddLiquid(
             V3ResourceAddress.InZone(V3Zone.Resource),
             V3Liquid.Yin,
-            1)).GetAwaiter().GetResult();
+            1));
 
         Assert.Equal(V3ErrorCode.WrongThread, result.ErrorCode);
         Assert.Equal(0, session.CaptureSnapshot().Zones.Single(zone => zone.Zone == V3Zone.Resource).StoredLiquidCount);
