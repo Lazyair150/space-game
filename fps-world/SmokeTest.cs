@@ -120,7 +120,14 @@ internal static class SmokeTest
         var beamLiquidTransfer = session.TransferLiquidToWorkbench("main", beamResources.ResourceLiquidType);
         if (!beamJarTransfer.Accepted || !beamLiquidTransfer.Accepted ||
             !session.State().Skills.Single(skill => skill.Id == "beam").Feasible)
-            throw new InvalidOperationException("第二轮资源转移后，光束订单仍不可行。");
+            throw new InvalidOperationException("资源转入 Secondary 后，光束订单应变为可行。");
+
+        if (!session.DetachWorkbench("secondary").Accepted ||
+            session.State().Skills.Single(skill => skill.Id == "beam").Feasible)
+            throw new InvalidOperationException("卸载 Secondary 后，依赖它的光束订单必须变为不可行。");
+        if (!session.AttachWorkbench("secondary", secondaryWorkbenchId).Accepted ||
+            !session.State().Skills.Single(skill => skill.Id == "beam").Feasible)
+            throw new InvalidOperationException("重新装配同一 Secondary 实例后，光束订单应恢复可行。");
 
         var beamStart = session.StartSkill("beam", 1500, 900, 1400, 950);
         if (!beamStart.Started)
@@ -146,6 +153,11 @@ internal static class SmokeTest
         {
             throw new InvalidOperationException("光束交付事件没有保留启动时冻结的起点和目标点。");
         }
+        var beamDeliveredFrame = session.State().FlowFrames.Last(frame =>
+            frame.Kind == "V3:Delivered" && frame.SkillId == "beam");
+        if (beamDeliveredFrame.DeliveredJars is null ||
+            !beamDeliveredFrame.DeliveredJars.Any(jar => jar.Shape == "长"))
+            throw new InvalidOperationException("Secondary 工作台没有交付长形 Jar 产物的精确快照。");
 
         var mainBeforeMove = session.State().Workbenches.Single(item => item.Id == mainWorkbenchId);
         var occupiedAttach = session.AttachWorkbench("secondary", mainWorkbenchId);

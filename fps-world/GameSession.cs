@@ -80,8 +80,8 @@ public sealed class GameSession
                 "pulse", "脉冲爆发", "圆罐经主工作台改为方罐；消耗 1 Jar + 1 阳液",
                 "方", 170, 0, 0, 72));
             _skills.Add("beam", CreateSkill(
-                "beam", "定向光束", "圆罐经主工作台改为三角罐；消耗 1 Jar + 1 阳液",
-                "三角", 0, 58, 760, 105, unlocked: false));
+                "beam", "定向光束", "圆罐经 Secondary 工作台改为长罐；消耗 1 Jar + 1 阳液",
+                "长", 0, 58, 760, 105, unlocked: false));
             _commitSubscription = _world.ObserveCommits(OnWorldCommitted);
             AddLog("战斗世界已启动。世界时钟持续推进，资源将由外部世界周期生成。");
             AddLog("V3 订单求解器正在观察两项技能订单；当前资源为空。");

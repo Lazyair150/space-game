@@ -104,11 +104,22 @@ function spawnEnemy() {
   const distance = 520 + Math.random() * 190;
   const x = Math.max(35, Math.min(world.width - 35, game.player.x + Math.cos(angle) * distance));
   const y = Math.max(35, Math.min(world.height - 35, game.player.y + Math.sin(angle) * distance));
+  const roll = Math.random();
+  const kind = game.elapsed > 22 && roll < .18
+    ? "brute"
+    : game.elapsed > 8 && roll < .46
+      ? "runner"
+      : "stalker";
+  const archetype = {
+    stalker: { hp: 54, radius: 16, speed: 72, contactDamage: 9, cooldown: .7 },
+    runner: { hp: 34, radius: 12, speed: 118, contactDamage: 6, cooldown: .52 },
+    brute: { hp: 126, radius: 23, speed: 43, contactDamage: 17, cooldown: .95 }
+  }[kind];
   game.enemies.push({
-    x, y, hp: 42 + Math.random() * 18, maxHp: 60,
-    radius: 15 + Math.random() * 4,
-    speed: 58 + Math.random() * 24,
-    attackCooldown: 0,
+    kind, x, y, hp: archetype.hp, maxHp: archetype.hp,
+    radius: archetype.radius, speed: archetype.speed,
+    contactDamage: archetype.contactDamage,
+    attackCooldown: 0, attackInterval: archetype.cooldown,
     phase: Math.random() * Math.PI * 2
   });
 }
@@ -132,22 +143,24 @@ function update(dt) {
 
   for (const enemy of game.enemies) {
     const angle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
-    enemy.x += Math.cos(angle) * enemy.speed * dt;
-    enemy.y += Math.sin(angle) * enemy.speed * dt;
-    enemy.phase += dt * 4;
+    enemy.phase += dt * (enemy.kind === "runner" ? 8 : 3);
+    const sway = enemy.kind === "runner" ? Math.sin(enemy.phase) * 32 : 0;
+    const side = angle + Math.PI / 2;
+    enemy.x += (Math.cos(angle) * enemy.speed + Math.cos(side) * sway) * dt;
+    enemy.y += (Math.sin(angle) * enemy.speed + Math.sin(side) * sway) * dt;
     enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
     if (Math.hypot(p.x - enemy.x, p.y - enemy.y) < enemy.radius + 16 && enemy.attackCooldown <= 0) {
       if (p.hurtCooldown <= 0) {
-        p.hp = Math.max(0, p.hp - 9);
+        p.hp = Math.max(0, p.hp - enemy.contactDamage);
         p.hurtCooldown = .55;
-        game.cameraShake = 7;
+        game.cameraShake = enemy.kind === "brute" ? 10 : 7;
         if (p.hp <= 0) {
           p.hp = 100;
           game.enemies = game.enemies.filter(item => Math.hypot(item.x - p.x, item.y - p.y) > 130);
           showToast("装甲重启 · 战斗继续");
         }
       }
-      enemy.attackCooldown = .7;
+      enemy.attackCooldown = enemy.attackInterval;
     }
   }
 
@@ -334,13 +347,28 @@ function drawPlayer() {
 
 function drawEnemies() {
   for (const enemy of game.enemies) {
+    const style = enemy.kind === "runner"
+      ? { fill: "#49351c", stroke: "#f2c36f", eye: "#fff0b8" }
+      : enemy.kind === "brute"
+        ? { fill: "#332449", stroke: "#bd9bff", eye: "#e5d8ff" }
+        : { fill: "#411e2b", stroke: "#ff7780", eye: "#ffc0a5" };
     ctx.save(); ctx.translate(enemy.x, enemy.y);
-    ctx.fillStyle = "#411e2b"; ctx.strokeStyle = "#ff7780"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#ffc0a5";
-    ctx.beginPath(); ctx.arc(4, -3, 3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#273441"; ctx.fillRect(-17, -enemy.radius - 10, 34, 4);
-    ctx.fillStyle = "#ff777f"; ctx.fillRect(-17, -enemy.radius - 10, 34 * Math.max(0, enemy.hp / enemy.maxHp), 4);
+    ctx.fillStyle = style.fill; ctx.strokeStyle = style.stroke; ctx.lineWidth = enemy.kind === "brute" ? 3 : 2;
+    ctx.beginPath();
+    if (enemy.kind === "runner") {
+      ctx.moveTo(0, -enemy.radius - 2); ctx.lineTo(enemy.radius + 2, 0);
+      ctx.lineTo(0, enemy.radius + 2); ctx.lineTo(-enemy.radius - 2, 0); ctx.closePath();
+    } else if (enemy.kind === "brute") {
+      ctx.roundRect(-enemy.radius, -enemy.radius, enemy.radius * 2, enemy.radius * 2, 6);
+    } else {
+      ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2);
+    }
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = style.eye;
+    ctx.beginPath(); ctx.arc(4, -3, enemy.kind === "brute" ? 4 : 3, 0, Math.PI * 2); ctx.fill();
+    const barWidth = enemy.radius * 2.4;
+    ctx.fillStyle = "#273441"; ctx.fillRect(-barWidth / 2, -enemy.radius - 10, barWidth, 4);
+    ctx.fillStyle = style.stroke; ctx.fillRect(-barWidth / 2, -enemy.radius - 10, barWidth * Math.max(0, enemy.hp / enemy.maxHp), 4);
     ctx.restore();
   }
 }
