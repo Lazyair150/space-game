@@ -40,5 +40,6 @@ public sealed record LoadoutSnapshot(
     int JarProductionPeriodTicks,
     int LiquidProductionPeriodTicks,
     int SkillSlotCount,
+    IReadOnlyList<string> OwnedSkillIds,
     IReadOnlyList<string> SkillSlotAssignments,
     string Fingerprint);
