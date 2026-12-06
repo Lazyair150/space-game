@@ -19,12 +19,14 @@ public sealed class ModelState
     private readonly Dictionary<ModelJar, int>[] _jars;
     private readonly ReadOnlyDictionary<ModelJar, int>[] _jarsViews;
     private readonly Dictionary<LiquidMark, int>[] _liquids;
+    private readonly LiquidMark[] _liquidTypes;
 
     public ModelState()
     {
         _jars = [new(), new(), new(), new()];
         _jarsViews = _jars.Select(static zone => new ReadOnlyDictionary<ModelJar, int>(zone)).ToArray();
         _liquids = [new(), new(), new(), new()];
+        _liquidTypes = [LiquidMark.Empty, LiquidMark.Empty, LiquidMark.Empty, LiquidMark.Empty];
     }
 
     private ModelState(ModelState other)
@@ -32,6 +34,7 @@ public sealed class ModelState
         _jars = other._jars.Select(static zone => new Dictionary<ModelJar, int>(zone)).ToArray();
         _jarsViews = _jars.Select(static zone => new ReadOnlyDictionary<ModelJar, int>(zone)).ToArray();
         _liquids = other._liquids.Select(static zone => new Dictionary<LiquidMark, int>(zone)).ToArray();
+        _liquidTypes = [.. other._liquidTypes];
         Phase = other.Phase;
     }
 
@@ -46,7 +49,19 @@ public sealed class ModelState
 
     public int JarCountOf(int zone) => _jars[zone].Values.Sum();
 
-    public LiquidMark LiquidTypeOf(int zone) => _liquids[zone].Count == 1 ? _liquids[zone].Keys.Single() : LiquidMark.Empty;
+    public LiquidMark LiquidTypeOf(int zone) => _liquids[zone].Count switch
+    {
+        0 => _liquidTypes[zone],
+        1 => _liquids[zone].Keys.Single(),
+        _ => LiquidMark.Empty
+    };
+
+    public void SetLiquidType(int zone, LiquidMark type)
+    {
+        if (type == LiquidMark.Empty && _liquids[zone].Count > 0)
+            throw new ArgumentException("有库存时不能把工作台液性设为空。", nameof(type));
+        _liquidTypes[zone] = type;
+    }
 
     public int LiquidCountOf(int zone) => _liquids[zone].Values.Sum();
 
@@ -89,6 +104,7 @@ public sealed class ModelState
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
         if (count > 0 && type == LiquidMark.Empty) throw new ArgumentException("非零液体不能是空。", nameof(type));
         _liquids[zone].Clear();
+        _liquidTypes[zone] = type;
         if (count > 0) _liquids[zone][type] = count;
     }
 
@@ -100,6 +116,7 @@ public sealed class ModelState
         _liquids[zone].Clear();
         foreach (var (type, count) in stocks.Where(static pair => pair.Value > 0))
             _liquids[zone][type] = count;
+        _liquidTypes[zone] = _liquids[zone].Count == 1 ? _liquids[zone].Keys.Single() : LiquidMark.Empty;
     }
 
     public void AddLiquid(int zone, LiquidMark type, int count)
@@ -136,6 +153,7 @@ public sealed class ModelState
                 builder.Append(pair.Key).Append('=').Append(pair.Value).Append(';');
             }
 
+            builder.Append('D').Append(_liquidTypes[zone]).Append(';');
             foreach (var liquid in _liquids[zone].OrderBy(static pair => pair.Key))
                 builder.Append('L').Append(liquid.Key).Append('=').Append(liquid.Value).Append(';');
         }

@@ -121,5 +121,7 @@ public sealed class ModelWorld
         if (!includeAllLiquids && stocks.Count > 1)
             throw new InvalidOperationException($"工作台区 {zone.Name} 不能在模型中持有多种液体。");
         state.SetLiquids(index, stocks);
+        if (zone.Workbench is { } workbench)
+            state.SetLiquidType(index, workbench.StoredLiquidType);
     }
 }
