@@ -131,6 +131,11 @@ public sealed class GameSession
             ?? throw new ArgumentException("Main 功法配置不存在。");
         var secondaryPreset = WorkbenchCatalog.Presets.SingleOrDefault(item => item.Id == request.SecondaryWorkbenchPresetId)
             ?? throw new ArgumentException("Secondary 功法配置不存在。");
+        if (!mainPreset.AcceptedLiquids.Contains(character.LiquidSlotType))
+            throw new ArgumentException($"角色液体槽激活{character.LiquidSlotType}，Main 功法不接受该液性。");
+        if (request.SkillSlotAssignments.Contains("beam", StringComparer.Ordinal) &&
+            !secondaryPreset.AcceptedLiquids.Contains(character.LiquidSlotType))
+            throw new ArgumentException($"角色液体槽激活{character.LiquidSlotType}，Beam 所需的 Secondary 功法不接受该液性。");
 
         lock (_sync)
         {
