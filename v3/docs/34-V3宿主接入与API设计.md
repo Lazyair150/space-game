@@ -132,3 +132,8 @@ V3 不依赖宿主的角色、装备、技能、场景、节点、帧循环或 U
 - V1 的状态变化通知由 Runtime 包装公开 API 命令和 Scheduler 推进产生；不能直接把 Core 当前只覆盖 RunTransition 的内部观察器宣称为完整事件流。
 
 这些决策作为首版实现边界；如实际游戏接入证明需要改变，必须新增 ADR。
+
+
+## 宿主身份映射
+
+宿主应维护自己的实体键到 V3 句柄的映射，例如 GameObjectId → V3WorkbenchId、InventoryItemId → V3JarId、MissionOrderId → V3ExecutionHandle。该映射属于宿主适配层，不得把 Godot Node、游戏实体 ID 或其他宿主对象引用加入 Core。HostSample 的 HostIdentityRegistry 是最小参考实现。

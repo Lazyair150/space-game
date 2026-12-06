@@ -18,3 +18,8 @@ dotnet run --project v3/samples/JarSystem.V3.HostSample/JarSystem.V3.HostSample.
 6. 捕获不可变世界快照。
 
 该示例用于验证 API 边界和基本生命周期，不代表 Godot 适配器或存档系统已经完成。
+
+
+## 外部身份映射
+
+示例通过 HostIdentityRegistry 将宿主自有业务键（例如 player-001/main-workbench、mission-001/staged-jar）映射为 V3WorkbenchId、V3JarId 和 V3ExecutionHandle。该映射只存在于宿主层；Core 不引用宿主实体 ID，也不保存游戏对象引用。若 Jar 被 V3 成功移除，宿主应同步 ForgetJar 并释放对应业务映射。
