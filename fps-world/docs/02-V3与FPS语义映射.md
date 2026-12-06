@@ -48,7 +48,7 @@ Order 是技能需求；Execution 是实际运行；Delivered 是外层技能效
 
 ## 5. 时间语义
 
-角色 World Tick 向前推进。每个 Host Tick 推进 V3 Scheduler 和持续技能效果生命周期。历史观察只移动快照游标，不改变 World、资源、Execution 或效果剩余 Tick。
+角色 Host Tick 向前推进，并调用 V3 Scheduler.Tick 与 Monitor.TickOnce；V3 Web 沙盒中的 state.tick 来自 Monitor Snapshot Tick。历史观察只移动快照游标，不改变 World、资源、Execution 或效果剩余 Tick。
 
 不要混淆：
 - Host / World Tick；

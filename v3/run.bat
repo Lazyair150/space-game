@@ -70,7 +70,7 @@ if errorlevel 1 (
 :start_web
 echo [JarSystem v3] 启动 Web：http://127.0.0.1:5080
 echo [JarSystem v3] 观察台：逐次 World Commit 的提交后资源快照。
-echo [JarSystem v3] 区分 World Tick、WorldVersion、CommitId、ExecutionId 与局部 StepCount。
+echo [JarSystem v3] 区分 V3 Monitor Tick / Scheduler Tick、WorldVersion、CommitId、ExecutionId 与局部 StepCount。
 echo [JarSystem v3] 展示 Jar / Yin-Yang 液体、Workbench 装配、Order / Monitor / Scheduler / Execution / Delivered。
 echo [JarSystem v3] 历史观察只移动只读游标；World Tick、执行与资源状态始终向前。
 start "JarSystem V3 Web" /D "%~dp0" cmd /k dotnet run --project "%WEB_PROJECT%" -c Release --no-build

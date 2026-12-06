@@ -216,7 +216,7 @@ function renderFlow(world, frame) {
   const commitInfo = frame?.commitId
     ? `<div class="commitObservation">
         <b>World Commit #${frame.commitId}</b> · ${esc(frame.kind || "Transition")}
-        · Commit Tick ${frame.tick} · World v${frame.worldVersion ?? frame.world.version}
+        · V3 Tick ${frame.tick} · World v${frame.worldVersion ?? frame.world.version}
         · Execution ${frame.executionId ?? "—"}
         <div>事实：${(frame.facts ?? []).map(esc).join("、") || "无独立事实"}</div>
         ${frame.snapshotCaptureFailed ? '<strong class="bad">快照捕获失败：此帧不能用于验证资源状态</strong>' : '<span>提交后快照 · 只读观察</span>'}
@@ -472,7 +472,7 @@ function renderPlaybackBar() {
   bar.classList.remove("hidden");
   const frame = playback.frames[playback.index];
   $("playbackStep").textContent = frame.commitId
-    ? `第 ${playback.index + 1}/${playback.frames.length} 条 · Commit #${frame.commitId} · Tick ${frame.tick} · ${frame.kind} · World v${frame.worldVersion ?? frame.world.version}`
+    ? `第 ${playback.index + 1}/${playback.frames.length} 条 · Commit #${frame.commitId} · V3 Tick ${frame.tick} · ${frame.kind} · World v${frame.worldVersion ?? frame.world.version}`
     : `第 ${playback.index + 1}/${playback.frames.length} 条 · ${frame.label}`;
   $("flowHint").textContent = "历史观察（只读）";
   bar.querySelector('[data-play="toggle"]').textContent = playback.playing ? "暂停" : "播放";
