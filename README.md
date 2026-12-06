@@ -37,10 +37,15 @@ npm run build
 
 Open space/index.html directly or use npm start to launch the local server.
 
+## Audit record
+
+See [REPOSITORY-AUDIT.md](REPOSITORY-AUDIT.md) for the current project map, verified V3 state, cleanup decisions and remaining cross-project work.
+
 ## CI
 
 - .github/workflows/v3-ci.yml: V3 solution build, tests and standalone HostSample execution.
 - .github/workflows/fps-world-ci.yml: FPS World build, V3 integration self-test, JavaScript syntax and HTTP smoke test.
+- .github/workflows/space-ci.yml: SPACE TACTICS Node self-tests, bundle build and syntax check.
 
 SPACE TACTICS has Node self-tests and an optional Edge-based smoke test; no repository CI workflow is configured for it.
 
