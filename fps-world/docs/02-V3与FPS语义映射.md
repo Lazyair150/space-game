@@ -17,7 +17,7 @@
 |---|---|---|
 | 角色内功世界 | GameSession 持有的 V3 World | 当前一名玩家角色一个 World |
 | 先天阴阳 | Host 角色固有属性 + `LiquidMark.Yin/Yang` | 阴阳禀赋决定可生产阴液/阳液；两种液体是独立 V3 资源，各自有生产率 |
-| 元素属性 | `JarType.Shape` | 元素属性决定角色内生生产的 Jar 类型/形状 |
+| 元素属性 | Host 角色配置 → Jar 生产输入 | 当前火属性映射圆形空 Jar；Core `JarType` 仅有 Shape + Liquid，尚无独立 Element 字段 |
 | 内生资源 | `World.Resource` | 阴液、阳液与元素 Jar 均进入角色内层 V3 Resource 区 |
 | 功法 | Workbench 实例 | 提供形状处理、液性、容量与操作能力 |
 | 功法槽 | Main / Secondary Zone | 角色内层 World 拓扑，不是地图位置 |

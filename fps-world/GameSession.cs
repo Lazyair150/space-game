@@ -87,13 +87,13 @@ public sealed class GameSession
             _lastScheduler = null;
             _skills.Clear();
             _skills.Add("pulse", CreateSkill(
-                "pulse", "脉冲爆发", "圆形元素 Jar 经主功法转为方形；消耗 1 Jar + 1 阳性内元",
+                "pulse", "脉冲爆发", "火属性产出的圆形空 Jar 经主功法转为方形；消耗 1 Jar + 1 阳液",
                 "方", 170, 0, 0, 72));
             _skills.Add("beam", CreateSkill(
-                "beam", "定向光束", "圆形元素 Jar 经次级功法转为长形；消耗 1 Jar + 1 阳性内元",
+                "beam", "定向光束", "火属性产出的圆形空 Jar 经 Main / Secondary 功法路线转为长形；消耗 1 Jar + 1 阳液",
                 "长", 0, 58, 760, 105, unlocked: false, orderType: OrderType.B));
             _commitSubscription = _world.ObserveCommits(OnWorldCommitted);
-            AddLog("角色内功世界已启动。内层 World Tick 持续推进，元素 Jar 与阳性内元由角色自身生产。");
+            AddLog("角色内功世界已启动。角色 Host Tick 持续推进，阴液、阳液与元素 Jar 按各自速率生产并写入 V3 Resource。");
             AddLog("V3 订单求解器正在观察两项技能订单；当前资源为空。");
         }
     }

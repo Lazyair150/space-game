@@ -38,7 +38,7 @@ dotnet run --project fps-world/FpsWorld.csproj -c Release
 - **脉冲爆发**：订单要求方形元素 Jar；火元素圆形空 Jar 经 Main 功法处理，消耗一份阳液；Delivered 后创建持续 30 Tick 的圆形领域。
 - **定向光束**：订单要求长形元素 Jar；订单路线经过 Main 与 Secondary 功法，消耗一份阳液；Delivered 后创建持续 20 Tick 的定向覆盖带。
 
-Jar 形状是元素类型；订单需求决定要消耗的 Jar 数量。液体按 V3 现有路径和 Workbench 规则参与加工与消耗。伤害、目标坐标、范围和持续效果配置目前属于 FPS Host，不属于 V3 Core 的 OrderDemand。
+当前原型将火属性映射为圆形空 Jar 产出（元素身份暂由 Host 角色配置标注；V3 `JarType` 目前只表达 Shape + Liquid，尚无独立 Element 字段）。订单需求决定要消耗的 Jar 数量。阴液/阳液按 V3 现有路径和 Workbench 规则参与加工与消耗。伤害、目标坐标、范围和持续效果配置目前属于 FPS Host，不属于 V3 Core 的 OrderDemand。
 
 ## 验证
 

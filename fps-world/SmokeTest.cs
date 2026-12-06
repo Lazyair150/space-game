@@ -31,7 +31,7 @@ internal static class SmokeTest
             !pulseResources.ResourceLiquids.Any(item => item.Type == "Yang" && item.Count > 0))
             throw new InvalidOperationException("角色阴阳两条生产通道应能在同一 V3 Resource 区并存。");
         if (pulseResources.ResourceJars.Count == 0 || pulseResources.ResourceLiquidCount == 0)
-            throw new InvalidOperationException("资源区没有同时生成 Jar 与阳液。");
+            throw new InvalidOperationException("资源区没有同时生成元素 Jar 与阴液/阳液资源。");
 
         var jarTransfer = session.TransferJarToWorkbench(
             pulseResources.ResourceJars[0].Index, "main", pulseResources.ResourceJars[0].Type);
@@ -75,7 +75,7 @@ internal static class SmokeTest
             throw new InvalidOperationException("Delivered 后应创建由角色 World Tick 驱动的持续脉冲效果实例。");
         if (afterPulse.FreeJars != 0 || afterPulse.StoredLiquid != 0)
         {
-            throw new InvalidOperationException("脉冲技能交付后，Jar 与阳液资源应已被 V3 消耗。");
+            throw new InvalidOperationException("脉冲技能交付后，Jar 与对应阳液资源应已被 V3 消耗。");
         }
 
         var pulseFlowKinds = afterPulse.FlowFrames.Select(frame => frame.Kind).ToHashSet(StringComparer.Ordinal);
