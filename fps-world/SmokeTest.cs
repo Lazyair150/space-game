@@ -12,6 +12,17 @@ internal static class SmokeTest
             ElementJarMapping.DisplayNameFor(new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Square)) != "电")
             throw new InvalidOperationException("火/电/冰必须通过 V3 ShapeId 映射，不能依赖 Jar 的固定 InnateElement 标签。");
 
+        if (SkillCatalog.StartingSkills.Count != 2 ||
+            SkillCatalog.StartingSkills.Select(skill => skill.Id).Distinct(StringComparer.Ordinal).Count() != 2 ||
+            SkillCatalog.StartingSkills.Single(skill => skill.Id == "pulse").OutputShape != "方" ||
+            SkillCatalog.StartingSkills.Single(skill => skill.Id == "beam").OrderType != JarSystem.V3.Core.Domain.OrderType.B)
+            throw new InvalidOperationException("初始技能必须由稳定 SkillCatalog 定义，并保留现有 Pulse / Beam 订单语义。");
+
+        if (WorkbenchCatalog.Presets.Select(preset => preset.Id).Distinct(StringComparer.Ordinal).Count() != WorkbenchCatalog.Presets.Count ||
+            WorkbenchCatalog.Presets.Count < 4 ||
+            !WorkbenchCatalog.CreateInstance("starter-main").MainShapes.Select(shape => shape.Value).SequenceEqual(new[] { "圆", "方" }))
+            throw new InvalidOperationException("功法配置库必须提供唯一配置 ID，并能创建标准 Workbench 实例。");
+
         if (initial.ActiveEffects.Count != 0)
             throw new InvalidOperationException("初始角色内功世界不应存在已释放的持续效果。");
         if (!initial.InnateAttributes.SequenceEqual(new[] { "Yin", "Yang", "火" }))

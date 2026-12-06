@@ -43,23 +43,10 @@ public sealed class GameSession
     {
         lock (_sync)
         {
-            var main = new Workbench(
-                jarCapacity: 8,
-                liquidCapacity: 8,
-                mainShapes: new[] { new ShapeId("圆"), new ShapeId("方") },
-                extraShapes: new[] { new ShapeId("三角") },
-                acceptedLiquids: new[] { LiquidMark.Yang },
-                storedLiquidType: LiquidMark.Yang,
-                storedLiquidCount: 0);
-
-            var secondary = new Workbench(
-                jarCapacity: 8,
-                liquidCapacity: 8,
-                mainShapes: new[] { new ShapeId("长") },
-                extraShapes: new[] { new ShapeId("三角") },
-                acceptedLiquids: new[] { LiquidMark.Yang },
-                storedLiquidType: LiquidMark.Yang,
-                storedLiquidCount: 0);
+            // 功法库只提供 Workbench 实例配置；所有实例仍是同一种 Workbench，
+            // Main / Secondary 槽位决定其在路线中的职责。
+            var main = WorkbenchCatalog.CreateInstance("starter-main");
+            var secondary = WorkbenchCatalog.CreateInstance("starter-secondary");
 
             _commitSubscription?.Dispose();
             _world = new World(main, secondary);
@@ -85,12 +72,10 @@ public sealed class GameSession
             _log.Clear();
             _lastScheduler = null;
             _skills.Clear();
-            _skills.Add("pulse", CreateSkill(
-                "pulse", "脉冲爆发", "火属性产出的圆形空 Jar 经主功法转为方形；消耗 1 Jar + 1 阳液",
-                "方", 170, 0, 0, 72));
-            _skills.Add("beam", CreateSkill(
-                "beam", "定向光束", "火属性产出的圆形空 Jar 经 Main / Secondary 功法路线转为长形；消耗 1 Jar + 1 阳液",
-                "长", 0, 58, 760, 105, unlocked: false, orderType: OrderType.B));
+            foreach (var definition in SkillCatalog.StartingSkills)
+            {
+                _skills.Add(definition.Id, CreateSkill(definition));
+            }
             _commitSubscription = _world.ObserveCommits(OnWorldCommitted);
             AddLog("角色内功世界已启动。角色 Host Tick 持续推进，阴液、阳液与元素 Jar 按各自速率生产并写入 V3 Resource。");
             AddLog("V3 订单求解器正在观察两项技能订单；当前资源为空。");
@@ -394,7 +379,7 @@ public sealed class GameSession
 
     private void ReplaceOrder(SkillRuntime slot)
     {
-        slot.Order = BuildOrder(slot.OutputShape, slot.OrderType);
+        slot.Order = slot.Definition.ToOrderDemand();
         slot.Monitor = new V3Monitor(_world, new[] { slot.Order });
         slot.Monitor.RunTick();
         slot.ObservedEventCount = 0;
@@ -442,32 +427,13 @@ public sealed class GameSession
         AddLog("成长奖励已发放：定向光束技能石。你现在可以选择脉冲或光束两种订单策略。");
     }
 
-    private SkillRuntime CreateSkill(
-        string id,
-        string name,
-        string description,
-        string outputShape,
-        int radius,
-        int width,
-        int length,
-        int damage,
-        bool unlocked = true,
-        OrderType orderType = OrderType.A)
+    private SkillRuntime CreateSkill(SkillDefinition definition)
     {
-        var order = BuildOrder(outputShape, orderType);
+        var order = definition.ToOrderDemand();
         var monitor = new V3Monitor(_world, new[] { order });
         monitor.RunTick();
-        return new SkillRuntime(
-            id, name, description, outputShape, radius, width, length, damage, orderType, order, monitor, unlocked);
+        return new SkillRuntime(definition, order, monitor);
     }
-
-    private static OrderDemand BuildOrder(string outputShape, OrderType orderType) =>
-        new(
-            orderType,
-            new Dictionary<JarType, int>
-            {
-                [new JarType(new ShapeId(outputShape), LiquidMark.Empty)] = 1,
-            });
 
     private GameStateDto StateUnsafe()
     {
@@ -792,29 +758,21 @@ public sealed class GameSession
     }
 
     private sealed class SkillRuntime(
-        string id,
-        string name,
-        string description,
-        string outputShape,
-        int radius,
-        int width,
-        int length,
-        int damage,
-        OrderType orderType,
+        SkillDefinition definition,
         OrderDemand order,
-        V3Monitor monitor,
-        bool unlocked)
+        V3Monitor monitor)
     {
-        public string Id { get; } = id;
-        public string Name { get; } = name;
-        public string Description { get; } = description;
-        public string OutputShape { get; } = outputShape;
-        public int Radius { get; } = radius;
-        public int Width { get; } = width;
-        public int Length { get; } = length;
-        public int Damage { get; } = damage;
-        public OrderType OrderType { get; } = orderType;
-        public bool Unlocked { get; set; } = unlocked;
+        public SkillDefinition Definition { get; } = definition;
+        public string Id { get; } = definition.Id;
+        public string Name { get; } = definition.Name;
+        public string Description { get; } = definition.Description;
+        public string OutputShape { get; } = definition.OutputShape;
+        public int Radius { get; } = definition.Radius;
+        public int Width { get; } = definition.Width;
+        public int Length { get; } = definition.Length;
+        public int Damage { get; } = definition.Damage;
+        public OrderType OrderType { get; } = definition.OrderType;
+        public bool Unlocked { get; set; } = definition.InitiallyUnlocked;
         public OrderDemand Order { get; set; } = order;
         public V3Monitor Monitor { get; set; } = monitor;
         public Execution? Execution { get; set; }
