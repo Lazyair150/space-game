@@ -18,10 +18,12 @@ internal static class SmokeTest
             SkillCatalog.StartingSkills.Single(skill => skill.Id == "beam").OrderType != JarSystem.V3.Core.Domain.OrderType.B)
             throw new InvalidOperationException("初始技能必须由稳定 SkillCatalog 定义，并保留现有 Pulse / Beam 订单语义。");
 
+        var catalogInstances = WorkbenchCatalog.Presets.Select(preset => preset.CreateInstance()).ToArray();
         if (WorkbenchCatalog.Presets.Select(preset => preset.Id).Distinct(StringComparer.Ordinal).Count() != WorkbenchCatalog.Presets.Count ||
-            WorkbenchCatalog.Presets.Count < 4 ||
+            WorkbenchCatalog.Presets.Count < 5 ||
+            catalogInstances.Any(instance => instance.GetType() != typeof(JarSystem.V3.Core.Domain.Workbench)) ||
             !WorkbenchCatalog.CreateInstance("starter-main").MainShapes.Select(shape => shape.Value).SequenceEqual(new[] { "圆", "方" }))
-            throw new InvalidOperationException("功法配置库必须提供唯一配置 ID，并能创建标准 Workbench 实例。");
+            throw new InvalidOperationException("功法库配置必须有唯一 ID，并创建同一 Workbench 类型而非功能子类。");
 
         if (initial.ActiveEffects.Count != 0)
             throw new InvalidOperationException("初始角色内功世界不应存在已释放的持续效果。");
