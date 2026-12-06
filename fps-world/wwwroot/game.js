@@ -69,7 +69,7 @@ window.addEventListener("keyup", (event) => game.keys.delete(event.code));
 window.addEventListener("blur", () => game.keys.clear());
 
 function fireBullet() {
-  if (game.player.fireCooldown > 0) return;
+  if (game.gameOver || game.player.fireCooldown > 0) return;
   const angle = Math.atan2(game.mouse.worldY - game.player.y, game.mouse.worldX - game.player.x);
   game.bullets.push({
     x: game.player.x + Math.cos(angle) * 20,
@@ -213,7 +213,7 @@ function update(dt) {
 
 function damagePlayer(damage, shake) {
   const p = game.player;
-  if (p.invulnerability > 0 || game.gameOver) return;
+  if (p.invulnerability > 0 || p.hurtCooldown > 0 || game.gameOver) return;
   p.hp = Math.max(0, p.hp - damage);
   p.hurtCooldown = .55;
   game.cameraShake = shake;
