@@ -37,7 +37,7 @@ dotnet run --project fps-world/FpsWorld.csproj -c Release
 8. 脉冲领域持续 30 Tick，定向光束持续 20 Tick；周期效果按 Host Tick 计时，不受浏览器帧率影响。
 9. 历史提交观察只移动 UI 游标，不回滚世界、资源或持续效果。
 
-## 当前功法库\n\n当前提供 6 种 Workbench 配置；基础主功法与延展功法初始装配，其余配置可在空槽中替换装配。配置只改变形状集合、液性和容量，不改变 Workbench 的 Fill / Drain / Reshape 基本操作。\n\n## 当前两项技能
+## 当前功法库\n\n当前提供 7 种 Workbench 配置；战前构筑选择两个不同实例装配到 Main / Secondary，其余实例保持拥有但未装配。配置只改变形状集合、液性和容量，不改变 Workbench 的 Fill / Drain / Reshape 基本操作。\n\n## 当前两项技能
 
 - **脉冲爆发**：订单要求方形元素 Jar；火元素圆形空 Jar 经 Main 功法处理，消耗一份阳液；Delivered 后创建持续 30 Tick 的圆形领域。
 - **定向光束**：订单要求长形元素 Jar；订单路线经过 Main 与 Secondary 功法，消耗一份阳液；Delivered 后创建持续 20 Tick 的定向覆盖带。
@@ -63,3 +63,10 @@ CI 还会执行 JavaScript 语法检查和 HTTP Host Smoke Test。构建和 Smok
 - [11 · 玩法设计范式与模块语义](docs/11-玩法设计范式与模块语义.md)
 - [12 · 角色内功世界与持续技能模型](docs/12-角色内功世界与持续技能模型.md)\n- [13 · 内容库模型与实例装配](docs/13-内容库模型与实例装配.md)
 - [14 · 战前构筑与 V3 初始化](docs/14-战前构筑与V3初始化.md)
+
+
+## 战前构筑
+
+新会话首先进入战前构筑：选择角色、Main/Secondary 功法配置、技能装配顺序后确认出战。角色资源区只有 Jar 槽与单一液体槽；Jar 弹珠表现由真实 JarProduced 事实驱动。技能快捷键按玩家装配位置映射，空槽位置保留。确认出战通过 POST /api/launch 冻结 Loadout Snapshot 并初始化本局 V3 World。
+
+完整规则、验收清单与未完成项见 [docs/14-战前构筑与V3初始化.md](docs/14-战前构筑与V3初始化.md)。自动化集成通过不代表 GUI 人工验收完成。
