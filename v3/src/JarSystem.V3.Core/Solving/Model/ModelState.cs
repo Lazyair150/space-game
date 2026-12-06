@@ -18,23 +18,20 @@ public sealed class ModelState
 
     private readonly Dictionary<ModelJar, int>[] _jars;
     private readonly ReadOnlyDictionary<ModelJar, int>[] _jarsViews;
-    private readonly LiquidMark[] _liquidTypes;
-    private readonly int[] _liquidCounts;
+    private readonly Dictionary<LiquidMark, int>[] _liquids;
 
     public ModelState()
     {
         _jars = [new(), new(), new(), new()];
         _jarsViews = _jars.Select(static zone => new ReadOnlyDictionary<ModelJar, int>(zone)).ToArray();
-        _liquidTypes = [LiquidMark.Empty, LiquidMark.Empty, LiquidMark.Empty, LiquidMark.Empty];
-        _liquidCounts = [0, 0, 0, 0];
+        _liquids = [new(), new(), new(), new()];
     }
 
     private ModelState(ModelState other)
     {
         _jars = other._jars.Select(static zone => new Dictionary<ModelJar, int>(zone)).ToArray();
         _jarsViews = _jars.Select(static zone => new ReadOnlyDictionary<ModelJar, int>(zone)).ToArray();
-        _liquidTypes = [.. other._liquidTypes];
-        _liquidCounts = [.. other._liquidCounts];
+        _liquids = other._liquids.Select(static zone => new Dictionary<LiquidMark, int>(zone)).ToArray();
         Phase = other.Phase;
     }
 
@@ -49,9 +46,14 @@ public sealed class ModelState
 
     public int JarCountOf(int zone) => _jars[zone].Values.Sum();
 
-    public LiquidMark LiquidTypeOf(int zone) => _liquidTypes[zone];
+    public LiquidMark LiquidTypeOf(int zone) => _liquids[zone].Count == 1 ? _liquids[zone].Keys.Single() : LiquidMark.Empty;
 
-    public int LiquidCountOf(int zone) => _liquidCounts[zone];
+    public int LiquidCountOf(int zone) => _liquids[zone].Values.Sum();
+
+    public int LiquidCountOf(int zone, LiquidMark type) => _liquids[zone].GetValueOrDefault(type);
+
+    public IReadOnlyDictionary<LiquidMark, int> LiquidsOf(int zone) =>
+        new ReadOnlyDictionary<LiquidMark, int>(new Dictionary<LiquidMark, int>(_liquids[zone]));
 
     public void SetPhase(int phase)
     {
@@ -86,30 +88,35 @@ public sealed class ModelState
     {
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
         if (count > 0 && type == LiquidMark.Empty) throw new ArgumentException("非零液体不能是空。", nameof(type));
+        _liquids[zone].Clear();
+        if (count > 0) _liquids[zone][type] = count;
+    }
 
-        _liquidTypes[zone] = type;
-        _liquidCounts[zone] = count;
+    public void SetLiquids(int zone, IReadOnlyDictionary<LiquidMark, int> stocks)
+    {
+        ArgumentNullException.ThrowIfNull(stocks);
+        if (stocks.Any(pair => pair.Key == LiquidMark.Empty || pair.Value < 0))
+            throw new ArgumentException("液体库存必须使用非空液性且数量不能为负。", nameof(stocks));
+        _liquids[zone].Clear();
+        foreach (var (type, count) in stocks.Where(static pair => pair.Value > 0))
+            _liquids[zone][type] = count;
     }
 
     public void AddLiquid(int zone, LiquidMark type, int count)
     {
         if (count <= 0) return;
-        if (_liquidCounts[zone] > 0 && _liquidTypes[zone] != type)
-        {
-            throw new InvalidOperationException("模型状态中液体类型冲突。");
-        }
-
-        if (_liquidCounts[zone] == 0) _liquidTypes[zone] = type;
-        _liquidCounts[zone] += count;
+        if (type == LiquidMark.Empty) throw new ArgumentException("非零液体不能是空。", nameof(type));
+        _liquids[zone][type] = _liquids[zone].GetValueOrDefault(type) + count;
     }
 
     public void RemoveLiquid(int zone, LiquidMark type, int count)
     {
         if (count <= 0) return;
-        if (_liquidTypes[zone] != type) throw new InvalidOperationException("模型状态中液体类型不符。");
-        if (_liquidCounts[zone] < count) throw new InvalidOperationException("模型状态中液体不足。");
-
-        _liquidCounts[zone] -= count;
+        var current = _liquids[zone].GetValueOrDefault(type);
+        if (current < count) throw new InvalidOperationException("模型状态中指定液体不足。");
+        var remaining = current - count;
+        if (remaining == 0) _liquids[zone].Remove(type);
+        else _liquids[zone][type] = remaining;
     }
 
     public string Key()
@@ -129,7 +136,8 @@ public sealed class ModelState
                 builder.Append(pair.Key).Append('=').Append(pair.Value).Append(';');
             }
 
-            builder.Append('L').Append(_liquidTypes[zone]).Append('=').Append(_liquidCounts[zone]);
+            foreach (var liquid in _liquids[zone].OrderBy(static pair => pair.Key))
+                builder.Append('L').Append(liquid.Key).Append('=').Append(liquid.Value).Append(';');
         }
 
         return builder.ToString();

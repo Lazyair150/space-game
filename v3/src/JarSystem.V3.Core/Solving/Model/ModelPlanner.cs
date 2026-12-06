@@ -95,14 +95,12 @@ public static class ModelPlanner
         ModelBoundary gate,
         int gateIndex)
     {
-        var liquidsAccepted = gate.AcceptedLiquids.Contains(state.LiquidTypeOf(gate.FromZone))
-            && state.LiquidCountOf(gate.FromZone) > 0
-            && LiquidDestinationAccepts(gate, state);
         var liquidSpace = Math.Max(0, gate.LiquidCapacity - state.LiquidCountOf(gate.ToZone));
-        var maxLiquid = liquidsAccepted
-            ? Math.Min(state.LiquidCountOf(gate.FromZone), liquidSpace)
-            : 0;
-        var liquidType = state.LiquidTypeOf(gate.FromZone);
+        var liquidOptions = state.LiquidsOf(gate.FromZone)
+            .Where(pair => pair.Value > 0 && gate.AcceptedLiquids.Contains(pair.Key)
+                && LiquidDestinationAccepts(gate, state, pair.Key))
+            .OrderBy(static pair => pair.Key)
+            .ToArray();
 
         var sourceTypes = state.JarsOf(gate.FromZone)
             .Where(static pair => pair.Value > 0)
@@ -120,22 +118,26 @@ public static class ModelPlanner
         var jarSpace = Math.Max(0, gate.JarCapacity - state.JarCountOf(gate.ToZone));
         foreach (var jars in Subsets(state, gate.FromZone, sourceTypes, jarSpace))
         {
-            for (var count = 0; count <= maxLiquid; count++)
+            yield return (jars, LiquidMark.Empty, 0);
+            foreach (var (type, available) in liquidOptions)
             {
-                yield return (jars, count > 0 ? liquidType : LiquidMark.Empty, count);
+                var maxLiquid = Math.Min(available, liquidSpace);
+                for (var count = 1; count <= maxLiquid; count++)
+                    yield return (jars, type, count);
             }
         }
     }
 
-    private static bool LiquidDestinationAccepts(ModelBoundary gate, ModelState state)
+    private static bool LiquidDestinationAccepts(ModelBoundary gate, ModelState state, LiquidMark sourceType)
     {
-        var sourceType = state.LiquidTypeOf(gate.FromZone);
         if (gate.ToIsWorkbench)
         {
-            return state.LiquidTypeOf(gate.ToZone) == sourceType;
+            var destinationTypes = state.LiquidsOf(gate.ToZone).Keys;
+            return destinationTypes.Count == 0 ||
+                (destinationTypes.Count == 1 && destinationTypes.Contains(sourceType));
         }
 
-        return state.LiquidCountOf(gate.ToZone) == 0 || state.LiquidTypeOf(gate.ToZone) == sourceType;
+        return true;
     }
 
     private static IEnumerable<IReadOnlyDictionary<ModelJar, int>> Subsets(
