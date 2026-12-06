@@ -182,16 +182,16 @@ function applySkillEffect(event) {
     game.cameraShake = 4;
     showToast("V3 订单交付 · 脉冲爆发已释放");
   } else if (event.skillId === "beam") {
-    const dx = event.x - game.player.x, dy = event.y - game.player.y;
+    const dx = event.x - event.originX, dy = event.y - event.originY;
     const distance = Math.hypot(dx, dy) || 1;
     const length = Math.min(distance, event.length);
     const ux = dx / distance, uy = dy / distance;
-    const endX = game.player.x + ux * length, endY = game.player.y + uy * length;
-    game.effects.push({ type: "beam", x1: game.player.x, y1: game.player.y, x2: endX, y2: endY, age: 0, duration: .42, width: event.width });
+    const endX = event.originX + ux * length, endY = event.originY + uy * length;
+    game.effects.push({ type: "beam", x1: event.originX, y1: event.originY, x2: endX, y2: endY, age: 0, duration: .42, width: event.width });
     for (const enemy of game.enemies) {
-      const ex = enemy.x - game.player.x, ey = enemy.y - game.player.y;
+      const ex = enemy.x - event.originX, ey = enemy.y - event.originY;
       const projection = Math.max(0, Math.min(length, ex * ux + ey * uy));
-      const nearestX = game.player.x + ux * projection, nearestY = game.player.y + uy * projection;
+      const nearestX = event.originX + ux * projection, nearestY = event.originY + uy * projection;
       if (Math.hypot(enemy.x - nearestX, enemy.y - nearestY) <= event.width / 2 + enemy.radius) enemy.hp -= event.damage;
     }
     burst(endX, endY, colors.purple, 24);
