@@ -113,7 +113,7 @@ jobs:
             -H "Content-Type: application/json" \
             -d "{\"liquidType\":\"Yang\",\"slotId\":\"main\"}" \
             -o /tmp/fps-world-liquid-transferred.json
-          test "$(jq -r '.resourceJars | length' /tmp/fps-world-liquid-transferred.json)" = "0"
+          test "$(jq -r '.resourceJars | length' /tmp/fps-world-liquid-transferred.json)" = "2"
           test "$(jq -r '.resourceLiquidCount' /tmp/fps-world-liquid-transferred.json)" = "2"
           test "$(jq -r '.resourceLiquids | length' /tmp/fps-world-liquid-transferred.json)" = "1"
           test "$(jq -r '.resourceLiquids[0].type' /tmp/fps-world-liquid-transferred.json)" = "Yang"
