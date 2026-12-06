@@ -30,7 +30,7 @@
 ## 三、当前明确边界
 
 - 角色先天阴阳是 Host 角色属性；当前 Core 尚无正式角色属性模型。
-- 当前技能消耗阳性内元；Core 单个 Zone / Workbench 不支持 Yin/Yang 同时并存。
+- 角色资源槽当前只激活一种液体；Ranger 使用 Yang，Storm/Frost 使用 Yin。V3 Core 普通 Resource Zone 通用支持 Yin/Yang 多液种库存；Workbench 仍为单液种规格。
 - Jar 形状代表元素类型；订单当前表达目标 JarType 与数量。SkillDefinition 已通过有序 DemandLines 派生等级、极性、主形和总 Jar 数量。
 - Workbench 实例代表可用功法；WorkbenchCatalog 提供 7 个配置实例，战前 Snapshot 选择两个不同实例装配到 Main / Secondary；学习/解锁功法的成长系统尚未实现。
 - 技能目标、伤害、持续时间和周期效果由 FPS Host 配置，不是 V3 OrderDemand 原生字段。
@@ -56,7 +56,7 @@
 - 新增不同形状 Jar 生产方式；
 - 让不同技能需求不同元素 Jar 数量与功法路径；
 - 研究 Yin 内元如何正式进入 V3 库存模型；
-- 如果需要阴阳同时储存，先扩展 Core 的多液种账本与不变量测试；
+- 角色层保持单液体槽；不要为了角色单槽规则削弱 Core 已实现的多液种账本与不变量；
 - 持续技能增加领域控制、周期防护、召唤等差异，而非只提高伤害。
 
 ### 4. 完善战斗与任务
@@ -80,11 +80,11 @@
 ## 2026-12-07 内容库实施进度
 
 - 新增 Host-owned SkillCatalog，当前两项可玩技能 Pulse / Beam 已改为数据定义；每次释放仍由定义生成新的 OrderDemand，再由 V3 创建独立 Execution。技能 ID、效果参数与持续 Tick 不传入 Core。
-- 新增 WorkbenchCatalog，当前提供 6 种配置。每种配置都创建同一个 Core Workbench 类型；配置差异仅为主形状/附加形状、接受液性、存量液性与容量。
+- 新增 WorkbenchCatalog，当前提供 7 种配置。每种配置都创建同一个 Core Workbench 类型；配置差异仅为主形状/附加形状、接受液性、存量液性与容量。
 - GameSession 现在持有所有功法实例；其中基础主功法和延展功法初始装配，其余实例留在角色功法库，UI 可查看并装配到空槽。实例身份是 WorkbenchId，配置身份是 CatalogId，两者不能混淆。
 - 目前所有配置在新会话开始时都已拥有；学习/解锁/修炼成本尚未接入成长任务。
 - 技能库当前只有两项实际可运行技能（Pulse / Beam）；九种 V3 OrderLibrary 模板已映射到 SkillBlueprintCatalog 的九项游戏技能蓝图，但效果 archetype 尚未实现，不能显示为可运行技能。
-- 验证结果：PR #4 最新 V3 Core CI run 47679279920 的 384/384 测试通过；FPS World V3 Integration run 47679279912 的 Build 与 Smoke Test 通过。SmokeTest 已覆盖功法配置替换后 Yin/Yang 液体接受差异与 Monitor 可行性变化。\n- 下一步：逐项实现九项蓝图的效果 archetype、目标参数、冷却和战斗验收；再接入技能石获得、技能槽装备/替换与成长解锁。
+- 当前内容库与战前构筑已经数据化；技能石拥有状态、技能装卸、快捷栏排序与第二槽奖励已接入 Host。九项蓝图仍是未实现的设计数据。\n- 下一步：先完成三角色 GUI 全流程验收、弹珠反馈与战斗节奏实测；之后再按实际玩法需求扩展技能 archetype 与功法成长，不提前批量实现未验收技能。
 
 ## 2026-12-07 基础战斗可玩性推进
 
