@@ -7,7 +7,7 @@
 
 ## 1. 背景与问题
 
-角色先天阴阳属性表示其内在生产禀赋：角色可以按各自速率持续生产阴液与阳液。阴液和阳液都是 V3 的 Liquid Resource，不是 Host 私有数值。两种液体必须能同时存在于角色的内层 Resource 区，否则一类资源的存在会阻止另一类资源进入库存，无法形成双资源排程。
+V3 Core 的普通 Resource Zone 需要支持 Yin/Yang 同区并存，以验证通用多液种资源排程。此 Core 能力不等于每个游戏角色必须同时生产、储存两种液体。当前 FPS 角色规则已明确为单液体槽：战前构筑选择一个激活液种，角色资源区同一时刻只能持有该液种。
 
 当前 Core 普通 Zone 已使用 `LiquidMark -> count` 库存映射；同一区域可同时持有 Yin 与 Yang，容量按所有液体总量共享。Workbench 仍使用单一存量液种，这是有意保留的功法规格约束。
 
@@ -86,4 +86,13 @@ Core 多液种库存只解决“角色可同时拥有两类内元”。技能仍
 
 ## 8. 完成标准
 
-普通 Zone 的多液种库存、按液种命令与提交快照、WorldInvariants、ModelState / ModelPlanner 的逐液种 Resource 求解、FPS 双液生产速率与 HUD 已接通。Core 测试覆盖 Yin A 路线选择。**尚未完成的关键部分是 Route B 双液流分配与不同液性 Main/Secondary 功法组合的完整验证。** 文档存在、DTO 有字段或 UI 显示两个数字，都不构成完成。
+普通 Zone 的多液种库存、按液种命令与提交快照、WorldInvariants、ModelState / ModelPlanner 的逐液种 Resource 求解、FPS 角色 Host 已切换为战前选择的单液体槽；旧双液生产设想不再作为当前角色规则。Core 测试覆盖 Yin A 路线选择。**尚未完成的关键部分是 Route B 双液流分配与不同液性 Main/Secondary 功法组合的完整验证。** 文档存在、DTO 有字段或 UI 显示两个数字，都不构成完成。
+
+
+## 9. FPS 角色单液体槽规则的后续修订（2026-12-07）
+
+本设计的 Core 领域决策保持不变：普通 Resource Zone 可以同时持有 Yin 与 Yang，容量共享、预留按液种隔离，ModelState / ModelPlanner 必须保留多液种能力。该能力服务于通用 V3 规则世界，不要求 FPS 角色照搬双液槽。
+
+当前 FPS 角色的资源区被定义为两个资源槽：Jar 槽与一个单液体槽。战前角色 Snapshot 选择唯一激活液种；本局 Host 只向 Resource Zone 添加该液种，若检测到其他液种非零库存则拒绝继续生产/切换。Jar 是独立的离散资源生产通道。由此，Core 多液种测试继续覆盖通用规则，FPS 集成测试覆盖单角色单液槽规则；二者不能互相替代。
+
+当前三种角色：Ranger-01 = 火形 Jar + Yang；Storm-02 = 电形 Jar + Yin；Frost-03 = 冰形 Jar + Yin。液体槽与元素 Jar 各自按 20 Host Tick 生产。该规则的实现和验收以 `fps-world/docs/14-战前构筑与V3初始化.md` 为准。
