@@ -208,7 +208,7 @@ node tests/selftest.mjs # 23 项规则自测
 node tests/smoke.mjs    # 可选：Edge headless 全流程 + 截图到 tests/artifacts/
 npm start               # 可选：http://127.0.0.1:5180
 
-注意：Edge 冒烟默认通过 `import.meta.url` 定位本目录的 `index.html`；如需覆盖页面，可设置 `APP_URL`。
+注意：Edge 冒烟默认通过 `import.meta.url` 定位本目录的 `index.html?debug=1`，以启用仅供测试的 `window.__pt` 调试接口；自定义 `APP_URL` 也需保留 `?debug=1`。
 ```
 
 冒烟覆盖：装载 8 选 4 → 开局（任务计数 `0 / 3`、悬浮冷却液读到地砖说明）→ **不移动直接空放**（验证空放提示、1 电荷结算与「未命中」反馈）→ 敌方回合 → 把玩家挪到敌机旁：**悬停敌机**读到「下回合 · 激光炮 · 预计伤害」（截图 07a-hover-intent.png）→ 选电弧移入覆盖：**逐目标伤害徽标**与「可命中 N 个」（截图 07b-aim-badge.png）→ 取消后切机甲 → 近战命中（30 伤害）→ intent 红格与「将开火」状态 → **戒备** → 击杀最后敌人 → 胜利弹窗（任务计数 `3 / 3`）→ **图鉴（20 条、含任务条目）**；全程断言无 console 错误。
