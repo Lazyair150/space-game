@@ -1,6 +1,6 @@
 # 实时循环与 Tick 边界
 
-状态：宿主设计规范 v1.0（2026-12-06）
+状态：宿主设计规范 v1.1（2026-12-07）
 
 ## 1. 时间概念必须分开
 
@@ -19,7 +19,7 @@
 
 ## 2. 当前实现事实
 
-当前 game.js 通过约 0.1 秒累积器调用 POST /api/tick；GameSession.Tick 每次调用一次 WorldScheduler.Tick；每 20 个 GameSession Tick 生成资源。渲染帧、玩家移动、敌人更新和 V3 推进目前处在同一个前端 update 流程中。
+当前 game.js 通过约 0.1 秒累积器调用 POST /api/tick；只有 `isLaunched=true` 时 GameSession.Tick 才推进 Host Tick 与 WorldScheduler。新会话处于战前 staging，Tick 请求不推进世界；确认出战后每个 Host Tick 推进一次 WorldScheduler，资源生产按 20 Host Tick 周期执行。渲染帧、玩家移动、敌人更新和 V3 推进目前处在同一个前端 update 流程中。
 
 这是一种原型实现。未来应拆分渲染与固定模拟更新，并避免 API 请求未完成时丢弃/重叠推进。
 
@@ -100,3 +100,11 @@ V3 Core 不启动线程、不读取墙钟、不主动运行。宿主决定何时
 - World 被重置或新建时，WorldId 改变；旧 World 的 CommitId 不得与新 World 混排为同一连续序列。
 
 回访的用途是核对“每个提交发生后，世界究竟变成什么状态”，不是让玩家倒流时间。
+
+
+## 7. 战前 staging 的推进边界（2026-12-07）
+
+- staging 阶段允许读取角色/功法/技能构筑数据，但不得推进 Host Tick、Scheduler Tick、资源生产或持续效果。
+- `POST /api/tick` 在未确认出战时返回当前状态，不得改变 tick、WorldVersion、Jar、液体、Execution 或效果剩余时间。
+- 只有 `POST /api/launch` 接受有效 Loadout 后，才把会话标记为已出战；随后每次 Host Tick 才推进 V3 Scheduler。
+- `POST /api/reset` 结束当前战斗并返回 staging；同一 Host 进程内的已获技能石/技能槽成长事实保留，但本局 World Tick 与任务进度重新开始。
