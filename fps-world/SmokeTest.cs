@@ -186,14 +186,25 @@ internal static class SmokeTest
             throw new InvalidOperationException("未解锁的 beam 技能不能启动 V3 Execution。");
         if (session.State().ActiveEffects.Any(effect => effect.SkillId == "beam"))
             throw new InvalidOperationException("未解锁或未 Delivered 的技能不能创建持续效果。");
-        var missionState = session.Tick(combatKills: 5).Mission;
+        var waveOneClear = session.Tick(combatKills: 4).Mission;
+        if (waveOneClear.Completed || waveOneClear.Kills != 4 || waveOneClear.Wave != 2 ||
+            waveOneClear.WaveCount != 3 || waveOneClear.WaveKills != 0 || waveOneClear.WaveKillGoal != 4)
+            throw new InvalidOperationException("第一阶段清除后应进入第二阶段，任务不能提前结算。");
+
+        var waveTwoClear = session.Tick(combatKills: 4).Mission;
+        if (waveTwoClear.Completed || waveTwoClear.Kills != 8 || waveTwoClear.Wave != 3 ||
+            waveTwoClear.WaveKills != 0)
+            throw new InvalidOperationException("第二阶段清除后应进入第三阶段，任务不能提前结算。");
+
+        var missionState = session.Tick(combatKills: 4).Mission;
         var afterMissionReward = session.State();
-        if (!missionState.Completed || missionState.Kills != 5 || missionState.PulseDeliveries != 1 ||
+        if (!missionState.Completed || missionState.Kills != 12 || missionState.Wave != 3 ||
+            missionState.WaveKills != 4 || missionState.PulseDeliveries != 1 ||
             missionState.UnlockedSkillSlots != 2 ||
             !afterMissionReward.Skills.Single(skill => skill.Id == "beam").Unlocked ||
             !afterMissionReward.Events.Any(item => item.Kind == "MissionCompleted") ||
             !afterMissionReward.Events.Any(item => item.Kind == "SkillStoneUnlocked"))
-            throw new InvalidOperationException("击杀目标与脉冲交付完成后，任务奖励没有解锁光束技能石和第二技能槽。");
+            throw new InvalidOperationException("三阶段击杀目标与脉冲交付完成后，任务奖励没有解锁光束技能石和第二技能槽。");
 
         var beamResources = session.State();
         if (beamResources.ResourceJars.Count == 0 || beamResources.ResourceLiquidCount == 0)
