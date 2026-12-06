@@ -27,13 +27,13 @@ dotnet run --project fps-world/FpsWorld.csproj -c Release
 2. 按 **I** 或点击“打开内功世界”管理角色内部资源；界面打开时战斗与 World Tick 不暂停。
 3. 角色资源按三条独立速率通道生产：阴液每 30 个 Host Tick 一份、阳液每 20 个 Host Tick 一份、火元素圆形空 Jar 每 60 个 Host Tick 一个。生产通过 V3 World 命令进入唯一库存。
 4. 在内功资源面板把 Jar / 内元转入 Main 或 Secondary 功法工作区。每次转移都由 V3 World 验证并提交。
-5. 点击功法面板中的“管理功法”查看、卸载或装配 Workbench 实例。功法实例身份与库存由 V3 保留。
+5. 点击功法面板中的“管理功法”查看、卸载或装配 Workbench 实例。功法库提供多种形状/液性/容量配置；所有实例使用同一套 Workbench 操作能力，Main / Secondary 槽位决定路线职责。功法实例身份与库存由 V3 保留。
 6. 技能卡片显示 Monitor 的订单可行性。点击技能后，Host 调用 Scheduler 对当前 World 重新求解并启动 Execution。
 7. Execution 推进资源锁定、预留、路径转移和 Workbench 操作；只有 Delivered 才创建外层技能效果。
 8. 脉冲领域持续 30 Tick，定向光束持续 20 Tick；周期效果按 Host Tick 计时，不受浏览器帧率影响。
 9. 历史提交观察只移动 UI 游标，不回滚世界、资源或持续效果。
 
-## 当前两项技能
+## 当前功法库\n\n当前提供 6 种 Workbench 配置；基础主功法与延展功法初始装配，其余配置可在空槽中替换装配。配置只改变形状集合、液性和容量，不改变 Workbench 的 Fill / Drain / Reshape 基本操作。\n\n## 当前两项技能
 
 - **脉冲爆发**：订单要求方形元素 Jar；火元素圆形空 Jar 经 Main 功法处理，消耗一份阳液；Delivered 后创建持续 30 Tick 的圆形领域。
 - **定向光束**：订单要求长形元素 Jar；订单路线经过 Main 与 Secondary 功法，消耗一份阳液；Delivered 后创建持续 20 Tick 的定向覆盖带。
@@ -57,4 +57,4 @@ CI 还会执行 JavaScript 语法检查和 HTTP Host Smoke Test。构建和 Smok
 - [06 · 战斗、技能与表现系统](docs/06-战斗技能与表现系统.md)
 - [10 · FPS 小游戏实际进化路线](docs/10-FPS小游戏实际进化路线.md)
 - [11 · 玩法设计范式与模块语义](docs/11-玩法设计范式与模块语义.md)
-- [12 · 角色内功世界与持续技能模型](docs/12-角色内功世界与持续技能模型.md)
+- [12 · 角色内功世界与持续技能模型](docs/12-角色内功世界与持续技能模型.md)\n- [13 · 内容库模型与实例装配](docs/13-内容库模型与实例装配.md)
