@@ -78,7 +78,7 @@ public sealed class ExecutionTests
             LiquidMark.Yang,
             0);
         var world = new World(main, TestData.Secondary());
-        var blocker = TestData.Jar("方蜜", LiquidMark.Yang);
+        var blocker = TestData.Jar("方", LiquidMark.Yang);
         var source = TestData.Jar("圆");
         world.Resource.AddJar(source);
 
@@ -106,7 +106,7 @@ public sealed class ExecutionTests
             LiquidMark.Yang,
             0);
         var world = new World(main, TestData.Secondary());
-        var blocker = TestData.Jar("方蜜", LiquidMark.Yang);
+        var blocker = TestData.Jar("方", LiquidMark.Yang);
         var source = TestData.Jar("圆");
         world.Resource.AddJar(source);
 

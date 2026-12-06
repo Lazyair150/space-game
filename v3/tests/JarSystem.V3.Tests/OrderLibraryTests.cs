@@ -287,7 +287,7 @@ public sealed class OrderLibraryTests
     {
         Assert.Equal(["圆", "方", "长", "三角"], OrderLibrary.ShapeNames);
         Assert.True(OrderLibrary.IsKnownShape(new ShapeId("方")));
-        Assert.False(OrderLibrary.IsKnownShape(new ShapeId("菱形")));
+        Assert.False(OrderLibrary.IsKnownShape(default));
     }
 
     private static IEnumerable<OrderDemandLine> SinglePass(IEnumerable<OrderDemandLine> lines)
