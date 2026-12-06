@@ -955,3 +955,16 @@ Execution.StepGate()
 | `Execution.Emit` | `src/JarSystem.V3.Core/Solving/Execution.cs:944-960` |
 | `WorldMonitor.TryStart` | `src/JarSystem.V3.Core/Solving/WorldMonitor.cs:46-77` |
 | `WorldScheduler.TryStart` | `src/JarSystem.V3.Core/Solving/WorldScheduler.cs:47-63` |
+
+
+## 12. 当前分支实现补充（2026-12-06）
+
+本文原审计结论“单区资源命令仍走 Execute”属于旧基线结论。当前 `v3/event-model-contract` 已完成以下收敛：
+
+1. World 的 Jar/Liquid Add、Remove、Transfer 及 Workbench 身份寻址命令统一经过 `RunTransition`。
+2. 私有 `World.Execute` helper 已删除；运行期资源命令只有统一提交边界。
+3. `World.ObserveCommits` 向外提供不可变 `WorldCommitRecord`，每个成功提交包含提交后资源快照。
+4. Scheduler 的 QueueExecute 提交带 ExecutionId。
+5. 观察帧是只读检查资料；它不意味着全局事件存储、Event Sourcing、历史恢复或时间回滚。
+
+对应测试见 `WorldCommitStreamTests.ResourceCommandsAndTransfersArePublishedAsOrderedWorldCommits`、`WebProjectionTests.CommitFramesUseTheExactSnapshotCapturedAfterEachWorldCommit`。本文的历史设计过程保留，当前状态以本节和 `docs/19`、`docs/23` 为准。

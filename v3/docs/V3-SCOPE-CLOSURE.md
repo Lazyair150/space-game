@@ -104,3 +104,8 @@ SC-02–08 是审计工作包，不等于都缺陷；审计确认完成的条目
 - `V3-REMAINING-TASKS.md`（依赖顺序与任务卡）。
 - 修复提交（代码 + 测试 + 文档）。
 - `docs/V3-Final-Acceptance-Report.md`（最终验收）。
+
+
+## 当前分支补充（2026-12-06）
+
+M23.2 的 `World.ObserveCommits` 是同步只读观察 API，不提供持久化、重放、Event Sourcing、崩溃恢复或历史状态恢复。因此它不改变本文件对全局 Mutation Log / Event Sourcing 的 Deferred 裁定，也不扩大本次 V3 收尾范围。
