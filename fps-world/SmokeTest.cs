@@ -222,6 +222,15 @@ internal static class SmokeTest
             throw new InvalidOperationException("锁定帧没有保留 V3 提交身份、Jar 占用和液体预留的真实快照。");
         if (deliveredFrame.CommitId is null || deliveredFrame.Zones is null)
             throw new InvalidOperationException("Delivered 提交快照缺少提交身份或区域快照。");
+        var lockedResourceZone = lockedFrame.Zones.Single(zone => zone.Id == "resource");
+        var lockedMainZone = lockedFrame.Zones.Single(zone => zone.Id == "main");
+        if (lockedResourceZone.Jars.Count != 0 || lockedMainZone.Jars.Count != 1 ||
+            lockedMainZone.Jars.All(jar => jar.ExecutionId is null))
+            throw new InvalidOperationException("Lock 提交必须证明 Resource Jar 已转入 Main 并被当前 Execution 锁定。");
+        var deliveredMainZone = deliveredFrame.Zones.Single(zone => zone.Id == "main");
+        if (deliveredMainZone.Jars.Count != 1 || deliveredMainZone.Jars.Any(jar => jar.ExecutionId is not null) ||
+            deliveredMainZone.Jars[0].Shape != "方" || deliveredMainZone.ReservedLiquidCount != 0)
+            throw new InvalidOperationException("Delivered 提交必须证明 Jar 已完成加工、解除锁定并留在 Main，且液体预留已释放。");
         var deliveredJars = deliveredFrame.DeliveredJars ?? Array.Empty<FlowJarSnapshotDto>();
         Console.WriteLine($"V3 Delivered 交付产物：{string.Join("、", deliveredJars.Select(jar => jar.Shape + (jar.Liquid == "空" ? "" : "·" + jar.Liquid)))}");
         if (!deliveredJars.Any(jar => jar.Shape == "方" && jar.Element == "电"))
