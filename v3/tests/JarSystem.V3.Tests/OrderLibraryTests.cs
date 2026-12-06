@@ -15,7 +15,7 @@ public sealed class OrderLibraryTests
     [InlineData("M1-03", 4, "mid", "圆", "空", "neutral", 2)]
     [InlineData("H1-01", 8, "high", "方", "阳", "positive", 4)]
     [InlineData("H1-02", 9, "high", "三角", "阴", "negative", 4)]
-    [InlineData("H1-03", 8, "high", "圆", "空", "neutral", 4)
+    [InlineData("H1-03", 8, "high", "圆", "空", "neutral", 4)]
     public void BuiltInTemplatesHaveExpectedProfile(
         string id,
         int total,
