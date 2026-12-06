@@ -23,7 +23,11 @@ public sealed record OrderReadout(
     string Stage,
     IReadOnlyList<string> Missing,
     IReadOnlyList<string> Sources,
-    bool CanFitAtEnd);
+    bool CanFitAtEnd)
+{
+    /// <summary>模型路线上按边界顺序记录的工作台身份；空槽端为 null。</summary>
+    public IReadOnlyList<WorkbenchId?> RouteWorkbenchIds { get; init; } = Array.Empty<WorkbenchId?>();
+}
 
 /// <summary>监视事件：可行集变化、订单完成/中止。</summary>
 public enum MonitorEventKind
@@ -56,7 +60,7 @@ public sealed class Monitor
     private readonly ReadOnlyCollection<OrderReadout> _readoutsView;
     private readonly HashSet<OrderDemand> _feasible = new();
     private readonly List<MonitorEvent> _events = new();
-    private readonly Dictionary<OrderDemand, (int Version, ModelPlan? Plan)> _plans = new();
+    private readonly Dictionary<OrderDemand, (int Version, ModelPlan? Plan, ModelWorld Model)> _plans = new();
     private int _tick;
 
     public Monitor(World world, IEnumerable<OrderDemand> orders)
@@ -166,8 +170,9 @@ public sealed class Monitor
         }
 
         PlanSolves++;
-        var plan = ModelPlanner.Solve(ModelWorld.From(_world, order));
-        _plans[order] = (version, plan);
+        var model = ModelWorld.From(_world, order);
+        var plan = ModelPlanner.Solve(model);
+        _plans[order] = (version, plan, model);
         return plan;
     }
 
@@ -197,6 +202,9 @@ public sealed class Monitor
         var missing = feasible
             ? new List<string>()
             : new List<string> { MissingReason(order) };
+        var routeIds = plan is null
+            ? Array.Empty<WorkbenchId?>()
+            : _plans[order].Model.Route.Select(boundary => boundary.ToWorkbenchId).ToArray();
         return new OrderReadout(
             order,
             outcome,
@@ -204,7 +212,10 @@ public sealed class Monitor
             stage,
             Array.AsReadOnly(missing.ToArray()),
             Array.AsReadOnly(sources.ToArray()),
-            canFit);
+            canFit)
+        {
+            RouteWorkbenchIds = routeIds,
+        };
     }
 
     private string MissingReason(OrderDemand order)

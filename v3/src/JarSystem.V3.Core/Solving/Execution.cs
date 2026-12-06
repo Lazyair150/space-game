@@ -824,8 +824,15 @@ public sealed class Execution
     private bool GateTransfer(GateAction gate)
     {
         var boundary = _model.Route[gate.GateIndex];
-        var source = ZoneByIndex(boundary.FromZone);
-        var target = ZoneByIndex(boundary.ToZone);
+        if (!TryResolveBoundaryZone(boundary.FromWorkbenchId, boundary.FromZone, out var source, out var sourceFailure))
+        {
+            return Fail(sourceFailure!);
+        }
+
+        if (!TryResolveBoundaryZone(boundary.ToWorkbenchId, boundary.ToZone, out var target, out var targetFailure))
+        {
+            return Fail(targetFailure!);
+        }
         var executionId = _executionId ?? throw new InvalidOperationException("执行实例没有 id。");
 
         // 候选校验（只读）：载荷中缺少本执行锁定的 jar 时，放闸整体拒绝。
@@ -1441,4 +1448,31 @@ public sealed class Execution
         ModelState.Order => _world.Order,
         _ => throw new InvalidOperationException($"未知的区索引 {index}。"),
     };
+
+    /// <summary>
+    /// 把模型边界解析成真实区。带 WorkbenchId 的边界必须仍装配在模型期望的位置；
+    /// 工作台被卸载或替换后，计划不再可执行，也不能把旧计划落到新工作台上。
+    /// </summary>
+    private bool TryResolveBoundaryZone(
+        WorkbenchId? workbenchId,
+        int modelZone,
+        out Zone zone,
+        out string? failure)
+    {
+        zone = ZoneByIndex(modelZone);
+        failure = null;
+        if (workbenchId is not { } id)
+        {
+            return true;
+        }
+
+        if (_world.TryGetWorkbenchZone(id, out var installed)
+            && ReferenceEquals(installed, zone))
+        {
+            return true;
+        }
+
+        failure = $"工作台 {id} 已不再装配在模型路线期望的位置，闸门无法推进。";
+        return false;
+    }
 }

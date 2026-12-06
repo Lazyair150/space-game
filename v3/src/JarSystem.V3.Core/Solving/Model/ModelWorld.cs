@@ -76,7 +76,9 @@ public sealed class ModelWorld
                 jarCapacity,
                 liquidCapacity,
                 accepted,
-                to.IsWorkbenchSlot && to.Workbench is not null));
+                to.IsWorkbenchSlot && to.Workbench is not null,
+                from.Workbench?.Id,
+                to.Workbench?.Id));
         }
 
         var initial = new ModelState();
