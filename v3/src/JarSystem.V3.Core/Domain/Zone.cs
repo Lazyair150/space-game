@@ -856,10 +856,10 @@ public sealed class Zone
         if (Workbench is null && _storedLiquids.Count > 1 && count > 0)
             return ZoneCheck.Reject($"区 {Name} 含多种液体，移除时必须指定 LiquidMark。");
         var type = Workbench?.StoredLiquidType ?? _storedLiquids.Keys.FirstOrDefault();
-        return CheckRemoveLiquid(type, count);
+        return CheckRemoveLiquidOfType(type, count);
     }
 
-    internal ZoneCheck CheckRemoveLiquid(LiquidMark type, int count)
+    internal ZoneCheck CheckRemoveLiquidOfType(LiquidMark type, int count)
     {
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
         if (type == LiquidMark.Empty) return count == 0 ? ZoneCheck.Accept() : ZoneCheck.Reject("移除液种不能为空。");
@@ -874,12 +874,12 @@ public sealed class Zone
         var check = CheckRemoveLiquid(count);
         if (!check.Accepted) throw new InvalidOperationException(check.Reason);
         var type = Workbench?.StoredLiquidType ?? _storedLiquids.Keys.FirstOrDefault();
-        return ApplyRemoveLiquid(type, count, scope);
+        return ApplyRemoveLiquidOfType(type, count, scope);
     }
 
-    internal int ApplyRemoveLiquid(LiquidMark type, int count, WorldTransitionScope? scope = null)
+    internal int ApplyRemoveLiquidOfType(LiquidMark type, int count, WorldTransitionScope? scope = null)
     {
-        var check = CheckRemoveLiquid(type, count);
+        var check = CheckRemoveLiquidOfType(type, count);
         if (!check.Accepted) throw new InvalidOperationException(check.Reason);
         var removed = RemoveLiquidCore(type, count);
         if (removed > 0) Publish(scope);
@@ -888,5 +888,5 @@ public sealed class Zone
 
     internal int RemoveLiquid(int count, WorldTransitionScope? scope = null) => ApplyRemoveLiquid(count, scope);
 
-    internal int RemoveLiquid(LiquidMark type, int count, WorldTransitionScope? scope = null) => ApplyRemoveLiquid(type, count, scope);
+    internal int RemoveLiquidOfType(LiquidMark type, int count, WorldTransitionScope? scope = null) => ApplyRemoveLiquidOfType(type, count, scope);
 }
