@@ -63,16 +63,16 @@ internal static class SmokeTest
                 yinResources.ResourceJars[0].Index, "main", yinResources.ResourceJars[0].Type).Accepted)
             throw new InvalidOperationException("阴性功法替换测试没有获得并转移所需 Jar。");
         if (yinConfigSession.TransferLiquidToWorkbench("main", "Yang").Accepted ||
-            !yinConfigSession.TransferLiquidToWorkbench("main", "Yin").Accepted ||
-            !yinConfigSession.State().Skills.Single(skill => skill.Id == "pulse").Feasible)
-            throw new InvalidOperationException("替换为阴性配置后，Main 应拒绝阳液并能使用阴液完成相同基础订单。");
+            yinConfigSession.TransferLiquidToWorkbench("main", "Yin").Accepted ||
+            yinConfigSession.State().Skills.Single(skill => skill.Id == "pulse").Feasible)
+            throw new InvalidOperationException("角色当前只激活阳液单槽；阴性功法不能从角色液体槽取得未生产的阴液。");
         if (yinConfigSession.State().Workbenches.Single(item => item.Id == starterMain.Id).SlotId is not null)
             throw new InvalidOperationException("卸载后的原功法实例必须保留在功法库中，而不是被销毁。");
 
         if (initial.ActiveEffects.Count != 0)
             throw new InvalidOperationException("初始角色内功世界不应存在已释放的持续效果。");
-        if (!initial.InnateAttributes.SequenceEqual(new[] { "Yin", "Yang", "火" }))
-            throw new InvalidOperationException("角色先天阴阳属性必须作为角色状态明确投影。");
+        if (!initial.InnateAttributes.SequenceEqual(new[] { "Yang", "火" }))
+            throw new InvalidOperationException("角色当前战前构筑应投影唯一激活液种与元素属性。");
         if (initial.Skills.Any(skill => skill.Feasible))
         {
             throw new InvalidOperationException("初始空世界不应把技能订单标记为可运行。");
@@ -90,11 +90,11 @@ internal static class SmokeTest
 
         var pulseResources = session.State();
         if (pulseResources.ResourceLiquids is null ||
-            !pulseResources.ResourceLiquids.Any(item => item.Type == "Yin" && item.Count > 0) ||
-            !pulseResources.ResourceLiquids.Any(item => item.Type == "Yang" && item.Count > 0))
-            throw new InvalidOperationException("角色阴阳两条生产通道应能在同一 V3 Resource 区并存。");
+            !pulseResources.ResourceLiquids.Any(item => item.Type == "Yang" && item.Count > 0) ||
+            pulseResources.ResourceLiquids.Any(item => item.Type == "Yin" && item.Count > 0))
+            throw new InvalidOperationException("角色 Resource 必须遵守单液体槽规则：当前只有阳液非零库存。");
         if (pulseResources.ResourceJars.Count == 0 || pulseResources.ResourceLiquidCount == 0)
-            throw new InvalidOperationException("资源区没有同时生成元素 Jar 与阴液/阳液资源。");
+            throw new InvalidOperationException("资源区没有同时生成元素 Jar 与当前液体槽资源。");
         if (pulseResources.ResourceJars.Any(jar => jar.Element != "火"))
             throw new InvalidOperationException("火属性角色生产的圆形 V3 Jar 必须投影为火元素。");
 
