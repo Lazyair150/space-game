@@ -124,6 +124,8 @@ public sealed class GameSession
         if (request.SkillSlotAssignments is null || request.SkillSlotAssignments.Count > _permanentSkillSlots ||
             request.SkillSlotAssignments.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).Count() != request.SkillSlotAssignments.Count(id => !string.IsNullOrWhiteSpace(id)))
             throw new ArgumentException($"当前角色拥有 {_permanentSkillSlots} 个技能槽；技能装配数量不能超过槽位数。");
+        if (!request.SkillSlotAssignments.Contains("pulse", StringComparer.Ordinal))
+            throw new ArgumentException("当前任务要求至少装配脉冲技能，以完成一次真实 Pulse Delivered。");
         if (request.SkillSlotAssignments.Any(id => !string.IsNullOrWhiteSpace(id) && id is not ("pulse" or "beam")) ||
             request.SkillSlotAssignments.Contains("beam", StringComparer.Ordinal) && !_ownsBeamSkillStone)
             throw new ArgumentException("快捷栏只能装配角色已拥有且已实现的技能石。");
