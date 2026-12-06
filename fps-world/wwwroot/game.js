@@ -432,7 +432,7 @@ async function startSkill(id) {
     const response = await fetch("/api/skills/" + id + "/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ x: target.x, y: target.y })
+      body: JSON.stringify({ x: target.x, y: target.y, originX: game.player.x, originY: game.player.y })
     });
     const payload = await response.json();
     if (payload.state) renderState(payload.state);
