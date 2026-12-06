@@ -55,6 +55,11 @@ canvas.addEventListener("pointerdown", (event) => {
   if (event.button === 0) fireBullet();
 });
 window.addEventListener("keydown", (event) => {
+  if (state?.isLaunched && /^Digit[1-9]$/.test(event.code)) {
+    const slotIndex = Number(event.code.slice(5)) - 1;
+    const skillId = state.skillSlotAssignments?.[slotIndex];
+    if (skillId) { event.preventDefault(); startSkill(skillId); return; }
+  }
   if (event.code === "Escape" && (game.interactingWorkbenchSlotId || game.innerWorldOpen)) { closeWorkbenchInteraction(); return; }
   if (event.code === "KeyI" && !game.interactingWorkbenchSlotId && !game.innerWorldOpen) {
     event.preventDefault(); openInnerWorldInteraction(); return;
@@ -632,7 +637,10 @@ function renderState(next) {
   for (const skill of state.skills) {
     const card = document.querySelector('[data-skill="' + skill.id + '"]');
     if (!card) continue;
-    card.hidden = !(state.skillSlotAssignments ?? []).includes(skill.id);
+    const hotkeyIndex = (state.skillSlotAssignments ?? []).indexOf(skill.id);
+    card.hidden = hotkeyIndex < 0;
+    const hotkey = card.querySelector(".skill-hotkey");
+    if (hotkey) hotkey.textContent = String(hotkeyIndex + 1);
     card.classList.toggle("ready", skill.feasible);
     card.classList.toggle("running", skill.running);
     card.classList.toggle("locked", !skill.unlocked);
