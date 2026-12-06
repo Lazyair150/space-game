@@ -351,10 +351,13 @@ public sealed class GameSession
             // 只有 V3 的 Delivered 终态才会产生外部技能释放事件。
             slot.Monitor.Fulfill(slot.Order);
             var durationTicks = slot.Id == "pulse" ? 30 : 20;
+            var deliveredElement = item.Jars is { Count: > 0 }
+                ? ElementJarMapping.DisplayNameFor(item.Jars[0].Type.Shape)
+                : ElementJarMapping.DisplayNameFor(new ShapeId(slot.OutputShape));
             var releaseEventId = AddEvent(
                 "SkillReleased",
                 slot.Id,
-                $"V3 订单交付完成，释放「{slot.Name}」；持续 {durationTicks / 10.0:0.0} 秒。",
+                $"V3 订单交付完成，释放「{slot.Name}」（{deliveredElement}元素）；持续 {durationTicks / 10.0:0.0} 秒。",
                 slot.TargetX,
                 slot.TargetY,
                 slot.Radius,
@@ -363,11 +366,12 @@ public sealed class GameSession
                 slot.Damage,
                 slot.OriginX,
                 slot.OriginY,
-                durationTicks: durationTicks);
+                durationTicks: durationTicks,
+                element: deliveredElement);
             _activeEffects.Add(new ActiveSkillEffectDto(
                 ++_activeEffectId, releaseEventId, slot.Id, durationTicks, durationTicks,
                 slot.TargetX, slot.TargetY, slot.Radius, slot.Width, slot.Length,
-                slot.Damage, slot.OriginX, slot.OriginY));
+                slot.Damage, slot.OriginX, slot.OriginY, deliveredElement));
             AddLog($"技能「{slot.Name}」已由订单交付事件触发。");
             if (slot.Id == "pulse")
             {
@@ -590,11 +594,12 @@ public sealed class GameSession
         double originX = 0,
         double originY = 0,
         bool captureFlowFrame = true,
-        int durationTicks = 0)
+        int durationTicks = 0,
+        string? element = null)
     {
         var eventId = ++_eventId;
         _events.Add(new GameEventDto(
-            eventId, _tick, kind, skillId, label, x, y, radius, width, length, damage, originX, originY, durationTicks));
+            eventId, _tick, kind, skillId, label, x, y, radius, width, length, damage, originX, originY, durationTicks, element));
         if (_events.Count > 80) _events.RemoveAt(0);
         if (captureFlowFrame)
         {
@@ -911,7 +916,8 @@ public sealed record GameEventDto(
     int Damage,
     double OriginX,
     double OriginY,
-    int DurationTicks = 0);
+    int DurationTicks = 0,
+    string? Element = null);
 
 public sealed record ActiveSkillEffectDto(
     long Id,
@@ -926,7 +932,8 @@ public sealed record ActiveSkillEffectDto(
     int Length,
     int Damage,
     double OriginX,
-    double OriginY);
+    double OriginY,
+    string Element);
 
 public sealed record SchedulerStateDto(
     int Events,

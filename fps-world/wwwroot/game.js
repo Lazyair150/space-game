@@ -193,11 +193,15 @@ function burst(x, y, color, count) {
   }
 }
 
+function elementColor(element) {
+  return element === "火" ? "#ff9b54" : element === "电" ? "#70d8ff" : element === "冰" ? "#b7eaff" : "#c8a6ff";
+}
+
 function applySkillEffect(event) {
   if (event.kind !== "SkillReleased") return;
-  burst(event.x, event.y, event.skillId === "pulse" ? colors.cyan : colors.purple, 24);
+  burst(event.x, event.y, elementColor(event.element), 24);
   game.cameraShake = event.skillId === "pulse" ? 4 : 5;
-  showToast("V3 Delivered · " + (event.skillId === "pulse" ? "脉冲领域" : "定向光束") + " 已启动");
+  showToast("V3 Delivered · " + (event.element || "未知") + "元素「" + (event.skillId === "pulse" ? "脉冲领域" : "定向光束") + "」已启动");
 }
 
 function applyEffectDamage(effect) {
@@ -206,7 +210,7 @@ function applyEffectDamage(effect) {
       if (Math.hypot(enemy.x - effect.x, enemy.y - effect.y) <= effect.radius + enemy.radius)
         enemy.hp -= effect.damagePerTick;
     }
-    burst(effect.x, effect.y, colors.cyan, 3);
+    burst(effect.x, effect.y, elementColor(effect.element), 3);
     return;
   }
   const dx = effect.x2 - effect.x1, dy = effect.y2 - effect.y1;
@@ -218,7 +222,7 @@ function applyEffectDamage(effect) {
     if (Math.hypot(enemy.x - nearestX, enemy.y - nearestY) <= effect.width / 2 + enemy.radius)
       enemy.hp -= effect.damagePerTick;
   }
-  burst(effect.x2, effect.y2, colors.purple, 2);
+  burst(effect.x2, effect.y2, elementColor(effect.element), 2);
 }
 
 function syncActiveEffects(activeEffects) {
@@ -232,8 +236,8 @@ function syncActiveEffects(activeEffects) {
       const distance = Math.hypot(dx, dy) || 1;
       const length = Math.min(distance, item.length);
       effect = pulse
-        ? { id: item.id, type: "pulse", x: item.x, y: item.y, radius: item.radius, age: 0, duration: item.durationTicks / 10, damageTicksApplied: 0, damagePerTick: item.damage / 6, tickInterval: 5 }
-        : { id: item.id, type: "beam", x1: item.originX, y1: item.originY, x2: item.originX + dx / distance * length, y2: item.originY + dy / distance * length, width: item.width, age: 0, duration: item.durationTicks / 10, damageTicksApplied: 0, damagePerTick: item.damage / 10, tickInterval: 2 };
+        ? { id: item.id, type: "pulse", element: item.element, x: item.x, y: item.y, radius: item.radius, age: 0, duration: item.durationTicks / 10, damageTicksApplied: 0, damagePerTick: item.damage / 6, tickInterval: 5 }
+        : { id: item.id, type: "beam", element: item.element, x1: item.originX, y1: item.originY, x2: item.originX + dx / distance * length, y2: item.originY + dy / distance * length, width: item.width, age: 0, duration: item.durationTicks / 10, damageTicksApplied: 0, damagePerTick: item.damage / 10, tickInterval: 2 };
       game.effects.push(effect);
     }
     const elapsedTicks = item.durationTicks - item.remainingTicks;
@@ -370,7 +374,7 @@ function drawEffects() {
     if (effect.type === "pulse") {
       // The field edge is the actual damage radius; only opacity pulses over time.
       ctx.globalAlpha = Math.max(.28, 1 - progress * .62);
-      ctx.fillStyle = "#63d9e722"; ctx.strokeStyle = "#8cecf2";
+      ctx.fillStyle = elementColor(effect.element) + "22"; ctx.strokeStyle = elementColor(effect.element);
       ctx.lineWidth = 3 + Math.sin(effect.age * 12) * 1.2;
       ctx.beginPath(); ctx.arc(effect.x, effect.y, effect.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.setLineDash([7, 6]); ctx.lineWidth = 1;
@@ -378,8 +382,8 @@ function drawEffects() {
       ctx.globalAlpha = 1;
     } else {
       ctx.globalAlpha = 1 - progress;
-      ctx.strokeStyle = "#c8a6ff"; ctx.lineWidth = effect.width;
-      ctx.lineCap = "round"; ctx.shadowBlur = 24; ctx.shadowColor = "#a779ff";
+      ctx.strokeStyle = elementColor(effect.element); ctx.lineWidth = effect.width;
+      ctx.lineCap = "round"; ctx.shadowBlur = 24; ctx.shadowColor = elementColor(effect.element);
       ctx.beginPath(); ctx.moveTo(effect.x1, effect.y1); ctx.lineTo(effect.x2, effect.y2); ctx.stroke();
       ctx.shadowBlur = 0; ctx.lineWidth = 3; ctx.strokeStyle = "#f0e8ff";
       ctx.beginPath(); ctx.moveTo(effect.x1, effect.y1); ctx.lineTo(effect.x2, effect.y2); ctx.stroke();

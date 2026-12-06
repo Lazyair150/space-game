@@ -79,7 +79,7 @@ internal static class SmokeTest
 
         var afterPulse = session.State();
         var pulseEffect = afterPulse.ActiveEffects.SingleOrDefault(effect => effect.SkillId == "pulse");
-        if (pulseEffect is null || pulseEffect.DurationTicks != 30 || pulseEffect.RemainingTicks != 30)
+        if (pulseEffect is null || pulseEffect.DurationTicks != 30 || pulseEffect.RemainingTicks != 30 || pulseEffect.Element != "电")
             throw new InvalidOperationException("Delivered 后应创建由角色 World Tick 驱动的持续脉冲效果实例。");
         if (afterPulse.FreeJars != 0 || afterPulse.StoredLiquid != 0)
         {
@@ -185,7 +185,7 @@ internal static class SmokeTest
             !beamDeliveredFrame.DeliveredJars.Any(jar => jar.Shape == "长" && jar.Element == "冰"))
             throw new InvalidOperationException("Secondary 工作台交付的长形 V3 Jar 必须投影为冰元素。");
         var beamEffect = session.State().ActiveEffects.SingleOrDefault(effect => effect.SkillId == "beam");
-        if (beamEffect is null || beamEffect.DurationTicks != 20 || beamEffect.RemainingTicks != 20)
+        if (beamEffect is null || beamEffect.DurationTicks != 20 || beamEffect.RemainingTicks != 20 || beamEffect.Element != "冰")
             throw new InvalidOperationException("Beam Delivered 后应创建 20 Tick 的持续光束效果。");
         for (var i = 0; i < 20; i++) session.Tick();
         if (session.State().ActiveEffects.Any(effect => effect.SkillId == "beam"))
