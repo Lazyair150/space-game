@@ -29,6 +29,7 @@ public sealed class World
     private int _commitSkippedObserverCount;
     private readonly Dictionary<Zone, int> _zoneVersions = [];
     private readonly Dictionary<int, HashSet<Zone>> _executionDependencies = [];
+    private readonly Dictionary<WorkbenchId, Workbench> _knownWorkbenches = [];
     private readonly Zone[] _routeA;
     private readonly Zone[] _routeB;
     private readonly IReadOnlyList<Zone> _routeAView;
@@ -58,6 +59,24 @@ public sealed class World
         Wire(Order);
         WireQueue(main?.OperationQueue);
         WireQueue(secondary?.OperationQueue);
+        RegisterKnownWorkbench(main);
+        RegisterKnownWorkbench(secondary);
+    }
+
+    private void RegisterKnownWorkbench(Workbench? workbench)
+    {
+        if (workbench is null)
+        {
+            return;
+        }
+
+        if (_knownWorkbenches.TryGetValue(workbench.Id, out var existing) &&
+            !ReferenceEquals(existing, workbench))
+        {
+            throw new InvalidOperationException("工作台身份重复：同一个 WorkbenchId 不能对应两个实例。");
+        }
+
+        _knownWorkbenches[workbench.Id] = workbench;
     }
 
     private void WireQueue(WorkbenchOperationQueue? queue)
@@ -105,6 +124,52 @@ public sealed class World
     internal IReadOnlyList<CommitFaultRecord> CommitFaults => _commitFaults;
 
     internal bool IsCommitFaulted => _commitFaulted;
+
+    /// <summary>已登记的 Workbench 实例（含已装配与已卸载）；返回副本。</summary>
+    public IReadOnlyList<Workbench> KnownWorkbenches => _knownWorkbenches.Values.ToArray();
+
+    /// <summary>当前装配在槽位上的 Workbench（按 Main、Secondary 顺序）。</summary>
+    public IReadOnlyList<Workbench> InstalledWorkbenches
+    {
+        get
+        {
+            var installed = new List<Workbench>(2);
+            if (Main.Workbench is not null)
+            {
+                installed.Add(Main.Workbench);
+            }
+
+            if (Secondary.Workbench is not null)
+            {
+                installed.Add(Secondary.Workbench);
+            }
+
+            return installed;
+        }
+    }
+
+    /// <summary>按身份查询 Workbench 实例；已卸载的实例仍然可以查询到。</summary>
+    public bool TryGetWorkbench(WorkbenchId id, out Workbench? workbench) =>
+        _knownWorkbenches.TryGetValue(id, out workbench);
+
+    /// <summary>按身份查询 Workbench 当前装配的槽位；未装配时返回 false。</summary>
+    public bool TryGetWorkbenchZone(WorkbenchId id, out Zone? zone)
+    {
+        zone = null;
+        if (Main.Workbench is not null && Main.Workbench.Id == id)
+        {
+            zone = Main;
+            return true;
+        }
+
+        if (Secondary.Workbench is not null && Secondary.Workbench.Id == id)
+        {
+            zone = Secondary;
+            return true;
+        }
+
+        return false;
+    }
 
     /// <summary>最近一次世界命令的结果；只用于诊断，不参与状态判断。</summary>
     public WorldCommandResult LastCommand { get; private set; }
@@ -727,6 +792,15 @@ public sealed class World
                 check.Code);
         }
 
+        if (_knownWorkbenches.TryGetValue(workbench.Id, out var known) &&
+            !ReferenceEquals(known, workbench))
+        {
+            return WorldCommandResult.Reject(
+                WorldCommandRejection.InvalidArgument,
+                "工作台身份重复：同一个 WorkbenchId 不能对应两个实例。",
+                SlotRejectionCode.DuplicateIdentity);
+        }
+
         var attached = slot.AttachWorkbench(workbench, scope);
         if (!attached.Accepted)
         {
@@ -736,6 +810,7 @@ public sealed class World
                 attached.Code);
         }
 
+        _knownWorkbenches[workbench.Id] = workbench;
         WireQueue(workbench.OperationQueue);
         scope.AddFact(new WorkbenchAttachedFact(
             workbench.Id,
@@ -809,6 +884,7 @@ public sealed class World
         SlotRejectionCode.SlotNotSlot => WorldCommandRejection.InvalidArgument,
         SlotRejectionCode.InvalidArgument => WorldCommandRejection.InvalidArgument,
         SlotRejectionCode.WorkbenchAlreadyOwned => WorldCommandRejection.NotOwner,
+        SlotRejectionCode.DuplicateIdentity => WorldCommandRejection.InvalidArgument,
         SlotRejectionCode.WorldNotSealed => WorldCommandRejection.WorldSealed,
         SlotRejectionCode.WorldFaulted => WorldCommandRejection.CommitFaulted,
         _ => WorldCommandRejection.InvalidState,

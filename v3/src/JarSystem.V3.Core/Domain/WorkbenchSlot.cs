@@ -21,6 +21,7 @@ public enum SlotRejectionCode
     SlotOccupied,
     SlotEmpty,
     WorkbenchAlreadyOwned,
+    DuplicateIdentity,
     QueueNotEmpty,
     PendingResults,
     Reservations,
