@@ -27,7 +27,8 @@ function resolveId(importerId, spec) {
 }
 
 function load(id) {
-  return readFileSync(join(root, id), 'utf8');
+  // Normalize source line endings before indentation; CRLF must not create whitespace between CR and LF.
+  return readFileSync(join(root, id), 'utf8').replace(/\r\n?/g, '\n');
 }
 
 /** 深度优先收集模块，返回依赖在前的顺序（图无环） */
@@ -80,7 +81,7 @@ function transform(id) {
   const list = [...exported];
   return (
     `__defs[${JSON.stringify(id)}] = function () {\n` +
-    body.replace(/^/gm, '  ') +
+    body.split('\n').map((line) => line.length === 0 ? '' : `  ${line}`).join('\n') +
     `\n  return { ${list.join(', ')} };\n};\n`
   );
 }
