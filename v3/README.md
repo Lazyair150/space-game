@@ -94,6 +94,7 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 - [37 后续开发交接指南](docs/37-V3后续开发交接指南.md)
 - [38 公开 API 使用手册](docs/38-V3公开API使用手册.md)
 - [39–45 ADR、设计说明与最终交付验收报告]
+- [46 只读订单预览 API 设计](docs/46-V3只读订单预览API设计.md)：Preview 与 Start 共用启动前只读预检；定义可行性、计划摘要、液体成本字段和无副作用验收。
 - `src/JarSystem.V3.Contracts/`：稳定 ID、命令结果、DTO 与 API 版本。
 - `src/JarSystem.V3.Runtime/`：`V3WorldSession` 会话门面、命令、快照、推进和状态通知。
 - `samples/JarSystem.V3.HostSample/`：只引用 Runtime 的独立宿主示例。
