@@ -37,6 +37,10 @@ jobs:
         working-directory: space
         run: npm run build
 
+      - name: Verify committed bundle is reproducible
+        working-directory: space
+        run: git diff --exit-code -- src/bundle.js
+
       - name: Check generated bundle syntax
         working-directory: space
         run: node --check src/bundle.js
