@@ -249,10 +249,13 @@ function zoneCard(zone, event, readOnly = false) {
   const jars = zone.jars.length
     ? zone.jars.map((jar, index) => jarChip(zone, jar, index, readOnly)).join("")
     : '<span class="empty">空</span>';
-  const liquid = zone.liquidCount > 0
-    ? `<span class="liquidBadge">${esc(zone.liquidType)} × ${zone.liquidCount}</span>`
-    : "";
-  const reserved = zone.reservedLiquidCount > 0
+  const liquidStocks = (zone.liquidStocks ?? []).filter(stock => stock.count > 0 || stock.reservedCount > 0);
+  const liquid = liquidStocks.length
+    ? liquidStocks.map(stock => `<span class="liquidBadge" title="可用 ${stock.availableCount} · 预留 ${stock.reservedCount}">${esc(stock.type)} × ${stock.count}</span>`).join("")
+    : zone.liquidCount > 0
+      ? `<span class="liquidBadge">${esc(zone.liquidType)} × ${zone.liquidCount}</span>`
+      : "";
+  const reserved = liquidStocks.length === 0 && zone.reservedLiquidCount > 0
     ? `<span class="liquidBadge reserved">预留 ${zone.reservedLiquidCount}</span>`
     : "";
   return `<article class="zone${pulse}">
