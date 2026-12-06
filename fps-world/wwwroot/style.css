@@ -120,3 +120,5 @@ button{font:inherit}
 body.precombat .layout{display:none}body:not(.precombat) .loadout-screen{display:none}
 .resource-grid-two{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:850px){.loadout-grid{grid-template-columns:1fr}.loadout-card{min-height:0}.loadout-footer{align-items:stretch;flex-direction:column}.launch-button{width:100%}.loadout-screen{padding:25px 14px}}
+
+.skill-hotkey{flex:0 0 23px;width:23px;height:23px;display:grid;place-items:center;border:1px solid #456276;border-radius:5px;color:#9bdfe7;font:10px "DM Mono";background:#132636}.skill-card[hidden]{display:none!important}
