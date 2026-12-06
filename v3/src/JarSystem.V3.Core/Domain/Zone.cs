@@ -73,14 +73,16 @@ public sealed class Zone
 
         Name = name;
         _jarsView = _jars.AsReadOnly();
-        Workbench = workbench;
         if (workbench is not null)
         {
             // 工作台是区的内部槽；预留账本与工作台操作由所属 Zone 统一提交。
             if (workbench.OwnerZone is not null)
                 throw new InvalidOperationException("一个工作台不能同时属于多个 Zone。");
-            workbench.OwnerZone = this;
-            workbench.Changed = () => Changed?.Invoke();
+            if (workbench.OperationQueue.Count > 0)
+                throw new InvalidOperationException("工作台队列还有待执行操作，不能装配。");
+            if (workbench.OperationQueue.PendingResultCount > 0)
+                throw new InvalidOperationException("工作台还有未消费的执行结果，不能装配。");
+            Bind(workbench);
         }
 
         _jarCapacity = jarCapacity;
@@ -97,7 +99,84 @@ public sealed class Zone
 
     public string Name { get; }
 
-    public Workbench? Workbench { get; }
+    public Workbench? Workbench { get; private set; }
+
+    /// <summary>槽位装配代次；每次成功装配或解绑递增。只用于区分同一槽位的装配轮次。</summary>
+    public int Generation { get; private set; }
+
+    /// <summary>槽位当前状态：Empty 或 Occupied。</summary>
+    public SlotState Slot => Workbench is null ? SlotState.Empty : SlotState.Occupied;
+
+    /// <summary>只读复核装配；不修改任何状态。</summary>
+    internal SlotCheck CheckAttach(Workbench? workbench)
+    {
+        if (workbench is null)
+            return SlotCheck.Reject(SlotRejectionCode.InvalidArgument, "装配参数不能为空。");
+        if (Workbench is not null)
+            return SlotCheck.Reject(SlotRejectionCode.SlotOccupied, $"区 {Name} 已经装有工作台。");
+        if (workbench.OwnerZone is not null)
+            return SlotCheck.Reject(
+                SlotRejectionCode.WorkbenchAlreadyOwned, "该工作台已经属于另一个区。");
+        if (workbench.OperationQueue.Count > 0)
+            return SlotCheck.Reject(SlotRejectionCode.QueueNotEmpty, "工作台队列还有待执行操作。");
+        if (workbench.OperationQueue.PendingResultCount > 0)
+            return SlotCheck.Reject(SlotRejectionCode.PendingResults, "工作台还有未消费的执行结果。");
+        return SlotCheck.Accept();
+    }
+
+    /// <summary>装配工作台：校验通过后建立唯一归属并接线；拒绝零副作用。</summary>
+    internal SlotCheck AttachWorkbench(Workbench workbench, WorldTransitionScope? scope = null)
+    {
+        var check = CheckAttach(workbench);
+        if (!check.Accepted) return check;
+        Bind(workbench);
+        Publish(scope);
+        return check;
+    }
+
+    /// <summary>只读复核卸载（策略 B）：允许保留未锁定 Jar 与未预留存量液。</summary>
+    internal SlotCheck CheckDetach()
+    {
+        var workbench = Workbench;
+        if (workbench is null)
+            return SlotCheck.Reject(SlotRejectionCode.SlotEmpty, $"区 {Name} 没有工作台。");
+        if (workbench.OperationQueue.Count > 0)
+            return SlotCheck.Reject(SlotRejectionCode.QueueNotEmpty, "工作台队列还有待执行操作。");
+        if (workbench.OperationQueue.PendingResultCount > 0)
+            return SlotCheck.Reject(SlotRejectionCode.PendingResults, "工作台还有未消费的执行结果。");
+        if (ReservedLiquidCount > 0)
+            return SlotCheck.Reject(SlotRejectionCode.Reservations, "区里还有未释放的执行液体预留。");
+        if (workbench.Jars.Any(jar => jar.ExecutionId is not null))
+            return SlotCheck.Reject(SlotRejectionCode.LockedJars, "工作台还有被执行锁定的 Jar。");
+        return SlotCheck.Accept();
+    }
+
+    /// <summary>卸载工作台：解除归属与 Changed 接线；实例资源保留在实例内。</summary>
+    internal SlotCheck DetachWorkbench(WorldTransitionScope? scope = null)
+    {
+        var check = CheckDetach();
+        if (!check.Accepted) return check;
+        Unbind();
+        Publish(scope);
+        return check;
+    }
+
+    private void Bind(Workbench workbench)
+    {
+        Workbench = workbench;
+        workbench.OwnerZone = this;
+        workbench.Changed = () => Changed?.Invoke();
+        Generation++;
+    }
+
+    private void Unbind()
+    {
+        var workbench = Workbench!;
+        workbench.Changed = null;
+        workbench.OwnerZone = null;
+        Workbench = null;
+        Generation++;
+    }
 
     public IReadOnlyList<Jar> Jars => Workbench?.Jars ?? _jarsView;
 
