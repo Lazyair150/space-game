@@ -109,9 +109,14 @@ public sealed class Zone
     /// <summary>槽位装配代次；每次成功装配或解绑递增。只用于区分同一槽位的装配轮次。</summary>
     public int Generation { get; private set; }
 
-    /// <summary>槽位当前状态：Empty 或 Occupied；非槽位的区按 Occupied（普通资源区）处理。</summary>
+    /// <summary>
+    /// 槽位当前状态：普通区为 NotWorkbenchSlot；Main/Secondary 在无 Workbench 时为 Empty，
+    /// 有 Workbench 时为 Occupied。槽位身份不随装配状态改变。
+    /// </summary>
     public SlotState Slot =>
-        IsWorkbenchSlot && Workbench is null ? SlotState.Empty : SlotState.Occupied;
+        !IsWorkbenchSlot ? SlotState.NotWorkbenchSlot
+        : Workbench is null ? SlotState.Empty
+        : SlotState.Occupied;
 
     /// <summary>只读复核装配；不修改任何状态。</summary>
     internal SlotCheck CheckAttach(Workbench? workbench)

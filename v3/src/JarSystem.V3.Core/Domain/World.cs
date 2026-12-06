@@ -34,15 +34,17 @@ public sealed class World
     private readonly IReadOnlyList<Zone> _routeAView;
     private readonly IReadOnlyList<Zone> _routeBView;
 
-    public World(Workbench main, Workbench secondary)
+    /// <summary>
+    /// 创建世界。Main/Secondary 是永久存在的工作台槽位，创建时可以是空槽（null）。
+    /// 空槽从创建开始即关闭：不接收资源、不参与路线；之后可通过 TryAttachWorkbench 装配。
+    /// Resource/Order 是普通区域，不接受 Workbench。
+    /// </summary>
+    public World(Workbench? main, Workbench? secondary)
     {
-        ArgumentNullException.ThrowIfNull(main);
-        ArgumentNullException.ThrowIfNull(secondary);
-
         IncarnationId = WorldIncarnationId.New();
         Resource = new Zone("资源区");
-        Main = new Zone("主工作台区", main);
-        Secondary = new Zone("从工作台区", secondary);
+        Main = new Zone("主工作台区", main, isWorkbenchSlot: true);
+        Secondary = new Zone("从工作台区", secondary, isWorkbenchSlot: true);
         Order = new Zone("订单区", acceptedLiquids: Array.Empty<LiquidMark>());
 
         _routeA = [Resource, Main, Order];
@@ -54,11 +56,19 @@ public sealed class World
         Wire(Main);
         Wire(Secondary);
         Wire(Order);
-        WireQueue(main.OperationQueue);
-        WireQueue(secondary.OperationQueue);
+        WireQueue(main?.OperationQueue);
+        WireQueue(secondary?.OperationQueue);
     }
 
-    private void WireQueue(WorkbenchOperationQueue queue) => queue.Changed = () => OnQueueChanged(queue);
+    private void WireQueue(WorkbenchOperationQueue? queue)
+    {
+        if (queue is null)
+        {
+            return;
+        }
+
+        queue.Changed = () => OnQueueChanged(queue);
+    }
 
     private void OnQueueChanged(WorkbenchOperationQueue queue)
     {

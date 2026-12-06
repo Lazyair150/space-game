@@ -1100,7 +1100,11 @@ public sealed class Execution
         }
 
         var pendingZone = ZoneByIndex(_pendingOperation.Zone);
-        var pendingQueue = pendingZone.Workbench!.OperationQueue;
+        var pendingQueue = pendingZone.Workbench?.OperationQueue;
+        if (pendingQueue is null)
+        {
+            return Fail($"区 {pendingZone.Name} 没有工作台，无法等待工作台结果。");
+        }
         var takeExecutionId = _executionId ??
                               throw new InvalidOperationException("执行实例没有 id。");
         WorkbenchHeadResult? result = null;

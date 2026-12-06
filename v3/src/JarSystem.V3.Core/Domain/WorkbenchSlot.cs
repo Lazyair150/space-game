@@ -8,6 +8,9 @@ public enum SlotState
 
     /// <summary>槽位持有一个 Workbench，归属与接线完整。</summary>
     Occupied,
+
+    /// <summary>该区不是工作台槽位（资源区/订单区等普通区域），不参与装配。</summary>
+    NotWorkbenchSlot,
 }
 
 /// <summary>槽位装配/卸载的结构化拒绝原因；不引入外部身份。</summary>
