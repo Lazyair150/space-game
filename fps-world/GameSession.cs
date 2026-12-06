@@ -13,7 +13,7 @@ public sealed class GameSession
     // 10 Hz Host Tick；三条生产通道独立计时，数值是当前原型配置。
     private const int YinLiquidPeriodTicks = 30;
     private const int YangLiquidPeriodTicks = 20;
-    private const int ElementJarPeriodTicks = 20;
+    private const int ElementJarPeriodTicks = 60;
     private const int ResourceTypeStockLimit = 6;
     private const string InnateElement = "火";
     private static readonly ShapeId InnateElementJarShape = new("圆");
