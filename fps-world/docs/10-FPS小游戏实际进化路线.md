@@ -84,4 +84,4 @@
 - GameSession 现在持有所有功法实例；其中基础主功法和延展功法初始装配，其余实例留在角色功法库，UI 可查看并装配到空槽。实例身份是 WorkbenchId，配置身份是 CatalogId，两者不能混淆。
 - 目前所有配置在新会话开始时都已拥有；学习/解锁/修炼成本尚未接入成长任务。
 - 技能库仍只有两项实际可运行技能。低/中/高级 × 中性/阳性/阴性的九格技能矩阵是后续内容扩展目标，不得把尚未实现的七项技能显示为可运行。
-- 下一步：完成本轮 CI；增加功法装配替换的 SmokeTest，验证装配不同配置确实改变 Monitor 可行性，并验证活动执行期间替换仍由 Core 拒绝；随后再扩展技能需求模板和效果类型。
+- 验证结果：PR #4 最新 V3 Core CI run 47679279920 的 384/384 测试通过；FPS World V3 Integration run 47679279912 的 Build 与 Smoke Test 通过。SmokeTest 已覆盖功法配置替换后 Yin/Yang 液体接受差异与 Monitor 可行性变化。\n- 下一步：将 SkillDefinition 从单一 OutputShape 改为有序 DemandLines，并映射九种 V3 OrderLibrary 模板；再逐项实现新的战斗效果 archetype 和成长解锁。
