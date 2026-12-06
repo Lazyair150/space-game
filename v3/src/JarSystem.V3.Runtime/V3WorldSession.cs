@@ -539,7 +539,7 @@ public sealed class V3WorldSession : IDisposable
         var jarRequirements = prepared.PreviewLockedJars
             .GroupBy(item => new { Zone = ToApi(item.Zone), item.Type })
             .OrderBy(group => group.Key.Zone)
-            .ThenBy(group => group.Key.Type.Shape, StringComparer.Ordinal)
+            .ThenBy(group => group.Key.Type.Shape)
             .ThenBy(group => group.Key.Type.Liquid)
             .Select(group => new V3OrderJarRequirement(group.Key.Zone, group.Key.Type, group.Count()))
             .ToArray();
