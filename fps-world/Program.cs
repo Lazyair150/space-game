@@ -17,7 +17,7 @@ app.UseStaticFiles();
 app.MapGet("/api/state", (GameSession session) => session.State());
 app.MapPost("/api/launch", (LoadoutRequest request, GameSession session) =>
 {
-    try { return Results.Ok(session.Launch(request)); }
+    try { return (IResult)Results.Ok(session.Launch(request)); }
     catch (ArgumentException error) { return Results.BadRequest(new { error = error.Message, state = session.State() }); }
     catch (InvalidOperationException error) { return Results.Conflict(new { error = error.Message, state = session.State() }); }
 });
