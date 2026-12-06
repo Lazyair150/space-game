@@ -3700,21 +3700,24 @@ __defs["src/main.js"] = function () {
     if (modal) modal.classList.add('hidden');
   }
 
-  window.__pt = {
-    state,
-    camera,
-    restartGame,
-    openLoadout,
-    openCodex,
-    refreshUI,
-    selectSkillById,
-    runEnemyTurn,
-    fitCamera,
-    centerCameraOn,
-    playerTileNote,
-    updateVisibility: updatePlayerVisibility,
-    computeIntents
-  };
+  // Writable debug surface is opt-in; normal players do not receive the live mutable state object.
+  if (new URLSearchParams(window.location.search).has('debug')) {
+    window.__pt = {
+      state,
+      camera,
+      restartGame,
+      openLoadout,
+      openCodex,
+      refreshUI,
+      selectSkillById,
+      runEnemyTurn,
+      fitCamera,
+      centerCameraOn,
+      playerTileNote,
+      updateVisibility: updatePlayerVisibility,
+      computeIntents
+    };
+  }
 
   boot();
 
