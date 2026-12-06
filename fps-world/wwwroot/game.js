@@ -250,7 +250,6 @@ function drawWorld() {
   ctx.strokeStyle = "#29475b";
   ctx.lineWidth = 4;
   ctx.strokeRect(12, 12, world.width - 24, world.height - 24);
-  drawWorkbenchStations();
   for (let i = 0; i < 18; i++) {
     const x = 180 + (i * 317) % (world.width - 360);
     const y = 140 + (i * 193) % (world.height - 280);
@@ -262,6 +261,7 @@ function drawWorld() {
     ctx.fillStyle = "#35556a";
     ctx.fillRect(x - 12, y - 2, 24, 3);
   }
+  drawWorkbenchStations();
   for (let i = 0; i < 6; i++) {
     const x = 240 + i * 420;
     ctx.fillStyle = "#c5a16a22";
