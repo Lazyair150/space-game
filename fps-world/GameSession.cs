@@ -359,8 +359,7 @@ public sealed class GameSession
                 workbench.StoredLiquidCount,
                 workbench.ReservedLiquidCount,
                 workbench.Jars.Count,
-                workbench.OperationQueue.Count,
-                workbench.OperationQueue.PendingResultCount);
+                workbench.OperationQueue.Count);
         }).ToArray();
 
         return new GameStateDto(
@@ -496,8 +495,7 @@ public sealed record WorkbenchStateDto(
     int StoredLiquidCount,
     int ReservedLiquidCount,
     int JarCount,
-    int QueueCount,
-    int PendingResultCount);
+    int QueueCount);
 
 public sealed record GameStateDto(
     int Tick,
