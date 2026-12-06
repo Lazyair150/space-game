@@ -41,8 +41,7 @@ Historical reports and old audit notes are retained as evidence; they are not cu
 ## Remaining cleanup / verification
 
 - Wait for the CI run triggered by the cleanup commits; do not treat earlier 368/368 CI as validation of these later documentation and SPACE changes.
-- Add or verify a lightweight SPACE TACTICS CI workflow for Node self-tests and build.
-- Run SPACE TACTICS self-tests and build on CI; the Edge-based smoke test remains environment-specific.
+- SPACE TACTICS CI workflow was added and its first run passed: Node self-tests, bundle build and syntax check. The Edge-based end-to-end smoke test remains environment-specific.
 - Decide whether fps-world remains an intentional direct-Core prototype or should migrate to Contracts/Runtime.
 - Implement GODOT-001 in the actual Godot .NET game repository before claiming game-host integration.
 - Implement WEB-001 only when P2 projection work is scheduled.
