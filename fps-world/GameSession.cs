@@ -81,7 +81,7 @@ public sealed class GameSession
                 "方", 170, 0, 0, 72));
             _skills.Add("beam", CreateSkill(
                 "beam", "定向光束", "圆罐经 Secondary 工作台改为长罐；消耗 1 Jar + 1 阳液",
-                "长", 0, 58, 760, 105, unlocked: false));
+                "长", 0, 58, 760, 105, unlocked: false, orderType: OrderType.B));
             _commitSubscription = _world.ObserveCommits(OnWorldCommitted);
             AddLog("战斗世界已启动。世界时钟持续推进，资源将由外部世界周期生成。");
             AddLog("V3 订单求解器正在观察两项技能订单；当前资源为空。");
@@ -375,7 +375,7 @@ public sealed class GameSession
 
     private void ReplaceOrder(SkillRuntime slot)
     {
-        slot.Order = BuildOrder(slot.OutputShape);
+        slot.Order = BuildOrder(slot.OutputShape, slot.OrderType);
         slot.Monitor = new V3Monitor(_world, new[] { slot.Order });
         slot.Monitor.RunTick();
         slot.ObservedEventCount = 0;
@@ -432,18 +432,19 @@ public sealed class GameSession
         int width,
         int length,
         int damage,
-        bool unlocked = true)
+        bool unlocked = true,
+        OrderType orderType = OrderType.A)
     {
-        var order = BuildOrder(outputShape);
+        var order = BuildOrder(outputShape, orderType);
         var monitor = new V3Monitor(_world, new[] { order });
         monitor.RunTick();
         return new SkillRuntime(
-            id, name, description, outputShape, radius, width, length, damage, order, monitor, unlocked);
+            id, name, description, outputShape, radius, width, length, damage, orderType, order, monitor, unlocked);
     }
 
-    private static OrderDemand BuildOrder(string outputShape) =>
+    private static OrderDemand BuildOrder(string outputShape, OrderType orderType) =>
         new(
-            OrderType.A,
+            orderType,
             new Dictionary<JarType, int>
             {
                 [new JarType(new ShapeId(outputShape), LiquidMark.Empty)] = 1,
@@ -717,6 +718,7 @@ public sealed class GameSession
         int width,
         int length,
         int damage,
+        OrderType orderType,
         OrderDemand order,
         V3Monitor monitor,
         bool unlocked)
@@ -729,6 +731,7 @@ public sealed class GameSession
         public int Width { get; } = width;
         public int Length { get; } = length;
         public int Damage { get; } = damage;
+        public OrderType OrderType { get; } = orderType;
         public bool Unlocked { get; set; } = unlocked;
         public OrderDemand Order { get; set; } = order;
         public V3Monitor Monitor { get; set; } = monitor;
