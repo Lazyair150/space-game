@@ -122,9 +122,9 @@ public sealed class GameSession
             string.Equals(request.MainWorkbenchPresetId, request.SecondaryWorkbenchPresetId, StringComparison.Ordinal))
             throw new ArgumentException("Main 与 Secondary 必须选择两个不同的功法配置。");
         if (request.SkillSlotAssignments is null || request.SkillSlotAssignments.Count > _permanentSkillSlots ||
-            request.SkillSlotAssignments.Distinct(StringComparer.Ordinal).Count() != request.SkillSlotAssignments.Count)
+            request.SkillSlotAssignments.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).Count() != request.SkillSlotAssignments.Count(id => !string.IsNullOrWhiteSpace(id)))
             throw new ArgumentException("当前角色拥有一个技能槽；技能装配数量不能超过槽位数。");
-        if (request.SkillSlotAssignments.Any(id => id is not ("pulse" or "beam")) ||
+        if (request.SkillSlotAssignments.Any(id => !string.IsNullOrWhiteSpace(id) && id is not ("pulse" or "beam")) ||
             request.SkillSlotAssignments.Contains("beam", StringComparer.Ordinal) && !_ownsBeamSkillStone)
             throw new ArgumentException("快捷栏只能装配角色已拥有且已实现的技能石。");
         var mainPreset = WorkbenchCatalog.Presets.SingleOrDefault(item => item.Id == request.MainWorkbenchPresetId)
