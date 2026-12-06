@@ -571,7 +571,7 @@ public sealed class V3WorldSession : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(zone)),
     };
 
-    private V3CommandResult CheckWritable()
+    private V3CommandResult? CheckWritable()
     {
         if (_disposed) return V3CommandResult.Reject(V3ErrorCode.Disposed, "V3 Session 已关闭。");
         if (Environment.CurrentManagedThreadId != _ownerThreadId)
@@ -579,14 +579,13 @@ public sealed class V3WorldSession : IDisposable
         if (_notifying) return V3CommandResult.Reject(V3ErrorCode.ReentrantMutation, "状态变化通知中不能重入写命令。");
         if (_faulted || _world.IsCommitFaulted)
             return V3CommandResult.Reject(V3ErrorCode.WorldFaulted, "V3 World 已进入提交故障状态。");
-        return default;
+        return null;
     }
 
     private void EnsureWritable()
     {
-        var result = CheckWritable();
-        if (result.ErrorCode != V3ErrorCode.None)
-            throw new InvalidOperationException(result.Message ?? result.ErrorCode.ToString());
+        if (CheckWritable() is { } rejected)
+            throw new InvalidOperationException(rejected.Message ?? rejected.ErrorCode.ToString());
     }
 
     private void EnsureReadable()
