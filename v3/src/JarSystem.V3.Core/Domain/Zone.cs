@@ -212,33 +212,47 @@ public sealed class Zone
 
     public int StoredLiquidCount => Workbench?.StoredLiquidCount ?? _storedLiquidCount;
 
-    /// <summary>已被执行实例预留、其它执行不可用的散装液数量。</summary>
-    public int ReservedLiquidCount => _liquidReservations.Values.Sum();
+    /// <summary>已被执行实例预留、其它执行不可用的散装液数量；有工作台时账本跟随工作台（R1）。</summary>
+    public int ReservedLiquidCount => Workbench?.ReservedLiquidCount ?? _liquidReservations.Values.Sum();
 
-    /// <summary>读取指定执行实例在本区持有的预留数量；Zone 是预留数量的唯一权威账本。</summary>
+    /// <summary>读取指定执行实例持有的预留数量；有工作台时由工作台账本回答。</summary>
     internal int ReservedLiquidCountFor(int executionId)
     {
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
-        return _liquidReservations.GetValueOrDefault(executionId);
+        return Workbench?.ReservedLiquidCountFor(executionId)
+            ?? _liquidReservations.GetValueOrDefault(executionId);
     }
 
     /// <summary>返回预留归属的只读快照，供世界不变式检查使用。</summary>
     internal IReadOnlyDictionary<int, int> LiquidReservationSnapshot() =>
-        new Dictionary<int, int>(_liquidReservations);
+        Workbench?.LiquidReservationSnapshot() ?? new Dictionary<int, int>(_liquidReservations);
 
-    /// <summary>释放指定执行实例在本区的全部预留；终态清理不依赖执行器镜像数量。</summary>
+    /// <summary>释放指定执行实例的全部预留；终态清理不依赖执行器镜像数量。</summary>
     internal int ReleaseAllLiquidReservations(int executionId, WorldTransitionScope? scope = null)
     {
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
-        if (!_liquidReservations.Remove(executionId, out var released)) return 0;
-        Publish(scope);
+        int released;
+        if (Workbench is not null)
+        {
+            released = Workbench.ReleaseAllLiquidReservations(executionId);
+        }
+        else if (!_liquidReservations.Remove(executionId, out released))
+        {
+            return 0;
+        }
+
+        if (released > 0)
+        {
+            Publish(scope);
+        }
+
         return released;
     }
 
     /// <summary>当前可供新执行预留/阀门移动的散装液数量。</summary>
     public int AvailableLiquidCount => Math.Max(0, StoredLiquidCount - ReservedLiquidCount);
 
-    /// <summary>预留散装液；只检查剩余可用量，不移动液体。</summary>
+    /// <summary>预留散装液；只检查剩余可用量，不移动液体。有工作台时写入工作台账本。</summary>
     internal bool TryReserveLiquid(
         LiquidMark type,
         int count,
@@ -250,9 +264,46 @@ public sealed class Zone
         if (StoredLiquidCount == 0 || StoredLiquidType != type) return false;
         if (AvailableLiquidCount < count) return false;
 
-        _liquidReservations[executionId] = _liquidReservations.GetValueOrDefault(executionId) + count;
+        if (Workbench is not null)
+        {
+            if (!Workbench.TryReserveLiquid(type, count, executionId))
+            {
+                return false;
+            }
+        }
+        else
+        {
+            _liquidReservations[executionId] = _liquidReservations.GetValueOrDefault(executionId) + count;
+        }
+
         Publish(scope);
         return true;
+    }
+
+    internal void ConsumeReservedLiquid(int executionId, int count)
+    {
+        if (count <= 0) return;
+        if (Workbench is not null)
+        {
+            Workbench.ConsumeReservedLiquid(executionId, count);
+            return;
+        }
+
+        var remaining = _liquidReservations.GetValueOrDefault(executionId) - count;
+        if (remaining <= 0) _liquidReservations.Remove(executionId);
+        else _liquidReservations[executionId] = remaining;
+    }
+
+    internal void AddReservedLiquid(int executionId, int count)
+    {
+        if (count <= 0) return;
+        if (Workbench is not null)
+        {
+            Workbench.AddReservedLiquid(executionId, count);
+            return;
+        }
+
+        _liquidReservations[executionId] = _liquidReservations.GetValueOrDefault(executionId) + count;
     }
 
     /// <summary>
@@ -273,7 +324,7 @@ public sealed class Zone
             return WorkbenchOperationCheck.Rejected($"操作 {entry.Operation} 对 {entry.Jar.Type} 不可用。");
 
         var required = Workbench.RequiredLiquidFor(entry.Jar, entry.Operation);
-        var ownedReservation = _liquidReservations.GetValueOrDefault(entry.ExecutionId);
+        var ownedReservation = ReservedLiquidCountFor(entry.ExecutionId);
         var reservedConsumed = Math.Min(required, ownedReservation);
         if (AvailableLiquidCount < required - reservedConsumed)
             return WorkbenchOperationCheck.Rejected(
@@ -306,10 +357,7 @@ public sealed class Zone
 
         if (reservedLiquidConsumed > 0)
         {
-            var ownedReservation = _liquidReservations.GetValueOrDefault(entry.ExecutionId);
-            var remaining = ownedReservation - reservedLiquidConsumed;
-            if (remaining <= 0) _liquidReservations.Remove(entry.ExecutionId);
-            else _liquidReservations[entry.ExecutionId] = remaining;
+            ConsumeReservedLiquid(entry.ExecutionId, reservedLiquidConsumed);
         }
 
         Publish(scope);
@@ -531,7 +579,7 @@ public sealed class Zone
             return ReservedLiquidCheck.Reject($"源区不提供 {type} 散装液，或目标区不接受/容量不足。");
         }
 
-        var ownedReservation = _liquidReservations.GetValueOrDefault(executionId);
+        var ownedReservation = ReservedLiquidCountFor(executionId);
         var consumesReservation = ownedReservation > 0;
         if (!consumesReservation && AvailableLiquidCount < 1)
             return ReservedLiquidCheck.Reject($"源区 {Name} 的散装液都已被预留。");
@@ -548,7 +596,6 @@ public sealed class Zone
     {
         ArgumentNullException.ThrowIfNull(target);
         if (executionId <= 0) throw new ArgumentOutOfRangeException(nameof(executionId));
-        var ownedReservation = _liquidReservations.GetValueOrDefault(executionId);
 
         if (RemoveLiquidCore(1) != 1)
             throw new InvalidOperationException("液体转移在预检后失败：源区已不足一份。");
@@ -560,12 +607,10 @@ public sealed class Zone
 
         if (consumesReservation)
         {
-            if (ownedReservation == 1) _liquidReservations.Remove(executionId);
-            else _liquidReservations[executionId] = ownedReservation - 1;
+            ConsumeReservedLiquid(executionId, 1);
         }
 
-        target._liquidReservations[executionId] =
-            target._liquidReservations.GetValueOrDefault(executionId) + 1;
+        target.AddReservedLiquid(executionId, 1);
 
         Publish(scope);
         target.Publish(scope);

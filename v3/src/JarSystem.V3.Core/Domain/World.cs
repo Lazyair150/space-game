@@ -1,6 +1,17 @@
 namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
+/// 资源引用：普通区域，或按身份寻址的 Workbench。
+/// P1b 起外部可以直接以 WorkbenchId 作为资源命令的地址；旧 Zone 入口保持兼容。
+/// </summary>
+public readonly record struct ResourceRef(Zone? ZoneRef, WorkbenchId? Workbench)
+{
+    public static ResourceRef FromZone(Zone zone) => new(zone, null);
+
+    public static ResourceRef FromWorkbench(WorkbenchId workbenchId) => new(null, workbenchId);
+}
+
+/// <summary>
 /// 世界机制：资源区、主工作台区、从工作台区、订单区。
 /// 它是运行期状态的唯一公开命令入口：外部调用方只能通过本类修改区/工作台，
 /// 拒绝以结构化结果返回，回调期间的写命令会被识别为重入。
@@ -227,27 +238,29 @@ public sealed class World
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() =>
+        return Execute(() => RemoveJar(zone, jar));
+    }
+
+    private WorldCommandResult RemoveJar(Zone zone, Jar jar)
+    {
+        if (!Owns(zone))
         {
-            if (!Owns(zone))
-            {
-                return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "目标区不属于该世界。");
-            }
+            return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "目标区不属于该世界。");
+        }
 
-            if (SlotClosed(zone) is { } closedRemoveJar)
-            {
-                return closedRemoveJar;
-            }
+        if (SlotClosed(zone) is { } closedRemoveJar)
+        {
+            return closedRemoveJar;
+        }
 
-            if (jar.ExecutionId is not null)
-            {
-                return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "运行中的 jar 不能直接移除。");
-            }
+        if (jar.ExecutionId is not null)
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "运行中的 jar 不能直接移除。");
+        }
 
-            return zone.RemoveJar(jar)
-                ? WorldCommandResult.Success()
-                : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "jar 不在目标区。");
-        });
+        return zone.RemoveJar(jar)
+            ? WorldCommandResult.Success()
+            : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "jar 不在目标区。");
     }
 
     public WorldCommandResult TryAddLiquid(Zone zone, LiquidMark type, int count)
@@ -259,32 +272,34 @@ public sealed class World
     public WorldCommandResult TryRemoveLiquid(Zone zone, int count)
     {
         ArgumentNullException.ThrowIfNull(zone);
-        return Execute(() =>
+        return Execute(() => RemoveLiquid(zone, count));
+    }
+
+    private WorldCommandResult RemoveLiquid(Zone zone, int count)
+    {
+        if (!Owns(zone))
         {
-            if (!Owns(zone))
-            {
-                return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "目标区不属于该世界。");
-            }
+            return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "目标区不属于该世界。");
+        }
 
-            if (SlotClosed(zone) is { } closedRemoveLiquid)
-            {
-                return closedRemoveLiquid;
-            }
+        if (SlotClosed(zone) is { } closedRemoveLiquid)
+        {
+            return closedRemoveLiquid;
+        }
 
-            if (count <= 0)
-            {
-                return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "移除数量必须为正。");
-            }
+        if (count <= 0)
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "移除数量必须为正。");
+        }
 
-            if (count > zone.AvailableLiquidCount)
-            {
-                return WorldCommandResult.Reject(WorldCommandRejection.Capacity, "只能移除未被预留的液体。");
-            }
+        if (count > zone.AvailableLiquidCount)
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.Capacity, "只能移除未被预留的液体。");
+        }
 
-            return zone.RemoveLiquid(count) == count
-                ? WorldCommandResult.Success()
-                : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体移除失败。");
-        });
+        return zone.RemoveLiquid(count) == count
+            ? WorldCommandResult.Success()
+            : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体移除失败。");
     }
 
     public WorldCommandResult TryTransferJar(Zone source, Zone target, Jar jar)
@@ -292,59 +307,160 @@ public sealed class World
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(jar);
-        return Execute(() =>
+        return Execute(() => TransferJar(source, target, jar));
+    }
+
+    private WorldCommandResult TransferJar(Zone source, Zone target, Jar jar)
+    {
+        if (!Owns(source) || !Owns(target))
         {
-            if (!Owns(source) || !Owns(target))
-            {
-                return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "转移涉及不属于该世界的区。");
-            }
+            return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "转移涉及不属于该世界的区。");
+        }
 
-            if (SlotClosed(source) is { } closedJarSource)
-            {
-                return closedJarSource;
-            }
+        if (SlotClosed(source) is { } closedJarSource)
+        {
+            return closedJarSource;
+        }
 
-            if (SlotClosed(target) is { } closedJarTarget)
-            {
-                return closedJarTarget;
-            }
+        if (SlotClosed(target) is { } closedJarTarget)
+        {
+            return closedJarTarget;
+        }
 
-            if (jar.ExecutionId is not null)
-            {
-                return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "运行中的 jar 不能通过外部命令转移。");
-            }
+        if (jar.ExecutionId is not null)
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "运行中的 jar 不能通过外部命令转移。");
+        }
 
-            return source.TryTransferJarTo(target, jar)
-                ? WorldCommandResult.Success()
-                : WorldCommandResult.Reject(WorldCommandRejection.Capacity, "源区没有该 jar，或目标区容量不足。");
-        });
+        return source.TryTransferJarTo(target, jar)
+            ? WorldCommandResult.Success()
+            : WorldCommandResult.Reject(WorldCommandRejection.Capacity, "源区没有该 jar，或目标区容量不足。");
     }
 
     public WorldCommandResult TryTransferLiquid(Zone source, Zone target, LiquidMark type)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
+        return Execute(() => TransferLiquid(source, target, type));
+    }
+
+    private WorldCommandResult TransferLiquid(Zone source, Zone target, LiquidMark type)
+    {
+        if (!Owns(source) || !Owns(target))
+        {
+            return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "转移涉及不属于该世界的区。");
+        }
+
+        if (SlotClosed(source) is { } closedLiquidSource)
+        {
+            return closedLiquidSource;
+        }
+
+        if (SlotClosed(target) is { } closedLiquidTarget)
+        {
+            return closedLiquidTarget;
+        }
+
+        return source.TryTransferLiquidTo(target, type)
+            ? WorldCommandResult.Success()
+            : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体转移失败。");
+    }
+
+    /// <summary>按身份在区域与 Workbench、两个 Workbench 之间转移 jar。</summary>
+    public WorldCommandResult TryTransferJar(ResourceRef source, ResourceRef target, Jar jar)
+    {
+        ArgumentNullException.ThrowIfNull(jar);
         return Execute(() =>
         {
-            if (!Owns(source) || !Owns(target))
+            if (!TryResolveResourceRef(source, out var sourceZone, out var sourceError))
             {
-                return WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "转移涉及不属于该世界的区。");
+                return sourceError;
             }
 
-            if (SlotClosed(source) is { } closedLiquidSource)
+            if (!TryResolveResourceRef(target, out var targetZone, out var targetError))
             {
-                return closedLiquidSource;
+                return targetError;
             }
 
-            if (SlotClosed(target) is { } closedLiquidTarget)
-            {
-                return closedLiquidTarget;
-            }
-
-            return source.TryTransferLiquidTo(target, type)
-                ? WorldCommandResult.Success()
-                : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体转移失败。");
+            return TransferJar(sourceZone, targetZone, jar);
         });
+    }
+
+    /// <summary>按身份在区域与 Workbench、两个 Workbench 之间转移散装液。</summary>
+    public WorldCommandResult TryTransferLiquid(ResourceRef source, ResourceRef target, LiquidMark type) =>
+        Execute(() =>
+        {
+            if (!TryResolveResourceRef(source, out var sourceZone, out var sourceError))
+            {
+                return sourceError;
+            }
+
+            if (!TryResolveResourceRef(target, out var targetZone, out var targetError))
+            {
+                return targetError;
+            }
+
+            return TransferLiquid(sourceZone, targetZone, type);
+        });
+
+    /// <summary>按 Workbench 身份加入 jar。</summary>
+    public WorldCommandResult TryAddJarToWorkbench(WorkbenchId id, Jar jar)
+    {
+        ArgumentNullException.ThrowIfNull(jar);
+        return Execute(() => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
+            ? AddJar(zone, jar, bootstrap: false)
+            : error);
+    }
+
+    /// <summary>按 Workbench 身份移除 jar。</summary>
+    public WorldCommandResult TryRemoveJarFromWorkbench(WorkbenchId id, Jar jar)
+    {
+        ArgumentNullException.ThrowIfNull(jar);
+        return Execute(() => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
+            ? RemoveJar(zone, jar)
+            : error);
+    }
+
+    /// <summary>按 Workbench 身份加入散装液。</summary>
+    public WorldCommandResult TryAddLiquidToWorkbench(WorkbenchId id, LiquidMark type, int count) =>
+        Execute(() => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
+            ? AddLiquid(zone, type, count, bootstrap: false)
+            : error);
+
+    /// <summary>按 Workbench 身份移除散装液。</summary>
+    public WorldCommandResult TryRemoveLiquidFromWorkbench(WorkbenchId id, int count) =>
+        Execute(() => TryResolveResourceRef(ResourceRef.FromWorkbench(id), out var zone, out var error)
+            ? RemoveLiquid(zone, count)
+            : error);
+
+    private bool TryResolveResourceRef(ResourceRef reference, out Zone zone, out WorldCommandResult error)
+    {
+        if (reference.Workbench is { } workbenchId)
+        {
+            if (TryGetWorkbenchZone(workbenchId, out var slot) && slot is not null)
+            {
+                zone = slot;
+                error = default;
+                return true;
+            }
+
+            zone = null!;
+            error = WorldCommandResult.Reject(
+                WorldCommandRejection.InvalidState,
+                $"工作台 {workbenchId} 尚未装配，不能作为资源地址。");
+            return false;
+        }
+
+        if (reference.ZoneRef is { } direct && Owns(direct))
+        {
+            zone = direct;
+            error = default;
+            return true;
+        }
+
+        zone = null!;
+        error = WorldCommandResult.Reject(WorldCommandRejection.NotOwner, "资源地址不属于该世界。");
+        return false;
     }
 
     /// <summary>
