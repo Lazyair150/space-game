@@ -16,7 +16,7 @@ public sealed class WorldCommitStreamTests
         Assert.True(world.TryAddJar(world.Resource, TestData.Jar("圆")));
         Assert.True(world.TryAddJar(world.Resource, TestData.Jar("方")));
 
-        Assert.Equal(2, records.Count);
+        Assert.Collection(records, _ => { }, _ => { });
         Assert.True(records[0].CommitId < records[1].CommitId);
         Assert.Equal("JarAdd", records[0].Transition);
         Assert.Equal(world.Version, records[1].WorldVersion);
