@@ -8,6 +8,7 @@ const game = {
   lives: 3, gameOver: false,
   keys: new Set(), mouse: { x: 0, y: 0, worldX: 1400, worldY: 950 },
   selectedSkill: "pulse", spawnTimer: 1, elapsed: 0, cameraShake: 0,
+  wave: { number: 1, phase: "briefing", phaseTimer: 2.5, spawnTimer: 0, spawnQueue: [], initialized: false },
   interactingWorkbenchSlotId: null, innerWorldOpen: false, pendingKills: 0
 };
 let state = null;
@@ -89,20 +90,12 @@ function fireBullet() {
   });
 }
 
-function spawnEnemy() {
-  if (game.gameOver || game.enemies.length >= 14) return;
+function spawnEnemy(kind = "stalker") {
+  if (game.gameOver || game.enemies.length >= 14) return false;
   const angle = Math.random() * Math.PI * 2;
   const distance = 520 + Math.random() * 190;
   const x = Math.max(35, Math.min(world.width - 35, game.player.x + Math.cos(angle) * distance));
   const y = Math.max(35, Math.min(world.height - 35, game.player.y + Math.sin(angle) * distance));
-  const roll = Math.random();
-  const kind = game.elapsed > 14 && roll < .22
-    ? "spitter"
-    : game.elapsed > 22 && roll < .38
-      ? "brute"
-      : game.elapsed > 8 && roll < .58
-        ? "runner"
-        : "stalker";
   const archetype = {
     stalker: { hp: 54, radius: 16, speed: 72, contactDamage: 9, cooldown: .7 },
     runner: { hp: 34, radius: 12, speed: 118, contactDamage: 6, cooldown: .52 },
@@ -116,6 +109,76 @@ function spawnEnemy() {
     attackCooldown: 0, attackInterval: archetype.cooldown,
     phase: Math.random() * Math.PI * 2
   });
+  return true;
+}
+
+const encounterPlans = {
+  1: ["stalker", "stalker", null, "stalker", "stalker"],
+  2: ["stalker", "runner", null, "spitter", "runner"],
+  3: ["runner", "spitter", null, "brute", "spitter"]
+};
+
+function beginEncounterWave(number) {
+  game.wave.number = number;
+  game.wave.phase = "briefing";
+  game.wave.phaseTimer = number === 1 ? 2.5 : 2.2;
+  game.wave.spawnTimer = 0;
+  game.wave.spawnQueue = (encounterPlans[number] || []).slice();
+  game.wave.initialized = true;
+  showToast("遭遇阶段 " + number + " / 3 · " + (number === 1 ? "接敌训练" : number === 2 ? "混合压制" : "精英收束"));
+}
+
+function updateEncounterDirector(dt) {
+  const mission = state?.mission;
+  if (!mission) return;
+  if (mission.completed) {
+    game.wave.phase = "complete";
+    game.wave.spawnQueue = [];
+    return;
+  }
+
+  const confirmedWave = mission.wave || 1;
+  if (!game.wave.initialized) beginEncounterWave(confirmedWave);
+
+  if (confirmedWave > game.wave.number) {
+    if (game.enemies.length > 0 || game.wave.spawnQueue.length > 0) return;
+    if (game.wave.phase !== "intermission") {
+      game.wave.phase = "intermission";
+      game.wave.phaseTimer = 4.5;
+      showToast("第 " + game.wave.number + " 波已清除 · 整备时间 4.5 秒");
+      return;
+    }
+    game.wave.phaseTimer -= dt;
+    if (game.wave.phaseTimer <= 0) beginEncounterWave(confirmedWave);
+    return;
+  }
+
+  if (game.wave.phase === "briefing") {
+    game.wave.phaseTimer -= dt;
+    if (game.wave.phaseTimer <= 0) game.wave.phase = "spawning";
+    return;
+  }
+
+  if (game.wave.phase === "spawning") {
+    game.wave.spawnTimer -= dt;
+    if (game.wave.spawnTimer <= 0 && game.wave.spawnQueue.length > 0) {
+      const next = game.wave.spawnQueue.shift();
+      if (next === null) {
+        game.wave.spawnTimer = 1.25;
+      } else if (spawnEnemy(next)) {
+        game.wave.spawnTimer = .62;
+      } else {
+        game.wave.spawnQueue.unshift(next);
+        game.wave.spawnTimer = .35;
+      }
+    }
+    if (game.wave.spawnQueue.length === 0) game.wave.phase = "combat";
+    return;
+  }
+
+  if (game.wave.phase === "combat" && game.enemies.length === 0) {
+    game.wave.phase = "awaiting_confirmation";
+  }
 }
 
 function update(dt) {
@@ -130,11 +193,7 @@ function update(dt) {
   p.fireCooldown = Math.max(0, p.fireCooldown - dt);
   p.hurtCooldown = Math.max(0, p.hurtCooldown - dt);
   p.invulnerability = Math.max(0, p.invulnerability - dt);
-  game.spawnTimer -= dt;
-  if (game.spawnTimer <= 0) {
-    spawnEnemy();
-    game.spawnTimer = Math.max(.8, 2.15 - game.elapsed / 100);
-  }
+  updateEncounterDirector(dt);
 
   for (const enemy of game.enemies) {
     const dxToPlayer = p.x - enemy.x, dyToPlayer = p.y - enemy.y;
@@ -596,6 +655,12 @@ function renderMission(mission) {
   if (!mission) return;
   $("#mission-title").textContent = mission.title;
   $("#mission-description").textContent = mission.description;
+  $("#mission-wave").textContent = "第 " + game.wave.number + " 波 / " + mission.waveCount;
+  const phaseLabels = {
+    briefing: "接敌准备", spawning: "敌人入场", combat: "清除敌人",
+    awaiting_confirmation: "等待战果确认", intermission: "波间整备", complete: "遭遇完成"
+  };
+  $("#mission-wave-phase").textContent = phaseLabels[game.wave.phase] || "准备中";
   $("#mission-kills").textContent = mission.kills + " / " + mission.killGoal;
   $("#mission-kills-fill").style.width = (mission.kills / Math.max(1, mission.killGoal) * 100) + "%";
   $("#mission-pulse").textContent = mission.pulseDeliveries + " / " + mission.pulseGoal;
@@ -900,6 +965,7 @@ $("#reset-world").addEventListener("click", async () => {
     game.enemies = []; game.bullets = []; game.enemyShots = []; game.effects = []; game.particles = []; game.pendingKills = 0;
     game.elapsed = 0; game.player.hp = 100; game.player.invulnerability = 0;
     game.lives = 3; game.gameOver = false; game.spawnTimer = 1; game.player.x = 1400; game.player.y = 950;
+    game.wave = { number: 1, phase: "briefing", phaseTimer: 2.5, spawnTimer: 0, spawnQueue: [], initialized: false };
     showToast("战斗世界已重置");
   } catch (error) { showToast(error.message); }
 });
