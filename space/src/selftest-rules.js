@@ -11,7 +11,7 @@ import { hasLineOfSight, updatePlayerVisibility } from './vision.js';
 import { getCoveredTiles, computeAim, tileCenter } from './geometry.js';
 import { getMovement, makePlayer, makeEnemy, startPlayerTurn } from './battle.js';
 import { estimateDamage, previewTargets, checkGameOver } from './combat.js';
-import { executeSkill, meleeTargets, guardPlayer } from './actions.js';
+import { executeSkill, meleeTargets, meleeAttack, guardPlayer, setMode } from './actions.js';
 import { computeIntents, clearIntents } from './intent.js';
 import { CODEX, CODEX_CATEGORIES, CODEX_TILE_IDS, CODEX_ENEMY_IDS, MISSION } from './codex.js';
 import { blankMap } from './selftest-harness.js';
@@ -53,7 +53,7 @@ export const cases = [
     state.player.hasActed = false;
     const drone = makeEnemy('drone', 5, 8);
     state.enemies = [drone];
-    state.phase = 'MOVE_PHASE';
+    state.phase = 'SKILL_PHASE';
     let detail = '';
     try {
       const skill = getSkillById('arc');
@@ -131,7 +131,7 @@ export const cases = [
     const drone = makeEnemy('drone', 5, 6);
     drone.energy.charge = 1;
     state.enemies = [drone];
-    state.phase = 'MOVE_PHASE';
+    state.phase = 'ENEMY_TURN';
     try {
       const skill = ENEMY_ABILITIES.laser;
       const aim = computeAim(drone, skill, tileCenter(state.player.r, state.player.c));
@@ -256,7 +256,7 @@ export const cases = [
     const oldMap = state.map, oldPlayer = state.player, oldEnemies = state.enemies;
     const oldPhase = state.phase, oldActed = state.hasActed, oldLog = state.log.length;
     state.map = map;
-    state.phase = 'MOVE_PHASE';
+    state.phase = 'SKILL_PHASE';
     state.hasActed = false;
     state.player = makePlayer(DEFAULT_LOADOUT, { r: 5, c: 5 });
     const elite = makeEnemy('elite', 5, 4);
