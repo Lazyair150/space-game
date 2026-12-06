@@ -1,5 +1,7 @@
 # V3 剩余任务清单（V3-REMAINING-TASKS）
 
+> **历史材料（2026-12-05）**：该任务清单针对 `v3/event-model-contract @ 9c40a67`，其中 R-01..R-08 是当时的收尾工作，不代表当前 `v3/final-delivery` 的未完成任务。当前状态请以 `docs/33`、`docs/35`、`docs/36` 和 `docs/45` 为准。
+
 > 基线：`v3/event-model-contract` @ `9c40a67`
 > 依据：`V3-DESIGN-CODE-AUDIT.md`（A01–A31）
 > 状态：阶段 1–3、阶段 5 完成；R-08 已推送并 CI 通过（run 47495784344 @ 8e97d7b，2026-12-05）
