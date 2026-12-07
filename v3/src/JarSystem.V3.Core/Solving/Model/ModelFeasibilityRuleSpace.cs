@@ -181,7 +181,7 @@ public sealed class ModelFeasibilityRuleSpace
     private static IEnumerable<ModelJarLineage> BuildDemandAlternatives(
         JarType target,
         IReadOnlyList<(int Zone, Workbench Bench)> benches,
-        IReadOnlyList<JarTypeId> knownTypes)
+        IReadOnlyList<ShapeId> knownTypes)
     {
         var finalZone = benches[^1].Zone;
         for (var sourceZone = ModelState.Resource; sourceZone <= finalZone; sourceZone++)
