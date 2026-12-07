@@ -29,9 +29,8 @@
           <p>两个槽位必须使用不同 Workbench 实例。功法配置只改变形状、液性和容量，不改变 Fill / Drain / Reshape 基础操作。</p>
         </section>
         <section class="loadout-card"><span class="eyebrow">03 / SKILL BAR</span><h2>技能装配</h2>
-          <div class="loadout-skill-slot"><kbd>1</kbd><select id="loadout-skill-1"><option value="pulse" selected>脉冲爆发 · 已拥有</option><option value="">空槽 · 卸下技能</option><option value="beam" disabled>定向光束 · 尚未获得技能石</option></select></div>
-          <div class="loadout-skill-slot"><kbd>2</kbd><select id="loadout-skill-2"><option value="">空槽</option><option value="pulse">脉冲爆发 · 已拥有</option><option value="beam" disabled>定向光束 · 尚未获得技能石</option></select></div>
-          <p>快捷键位置映射当前装配的 SkillId。完成任务获得第二技能槽与 Beam 技能石后，可在两个位置间装卸和调换顺序；同一技能不能重复装配。</p>
+          <div id="loadout-skill-slots"></div>
+          <p>快捷键位置映射当前装配的 SkillId。完成任务获得第二技能槽之前，只能装配一个技能；战斗 HUD 只显示已装配订单。同一技能不能重复装配。</p>
         </section>
       </div>
       <div class="loadout-footer"><div><b>初始化顺序</b><span>角色资源 → Main / Secondary → 技能 OrderDemand → V3 World</span><small id="loadout-validation">当前构筑：1 个技能槽已装配，等待确认。</small></div><button id="launch-mission" class="launch-button">确认构筑 · 进入战斗</button></div>
@@ -73,6 +72,7 @@
           <div class="resource-cell"><span class="resource-icon liquid-icon">◈</span><div><b id="liquid-count">0</b><small id="liquid-type">液体槽 · 空</small></div></div>
         </div>
         <div class="resource-foot"><span>锁定 Jar <b id="reserved-jars">0</b></span><span>资源区可用液体 <b id="available-liquid">0</b></span></div>
+        <div id="jar-inventory" class="jar-inventory" aria-live="polite"><span class="jar-inventory-label">当前 Jar</span><b>尚无</b></div>
         <p class="innate-affinity">先天属性 <b id="innate-attributes">阳 / 火</b> · 当前液体槽仅激活一种液性</p><p class="micro-copy">Jar 与液体是两个独立资源槽。Jar 按角色元素配置持续生成；液体槽一次只能储存阴液或阳液其中一种，切换前必须清空。</p><button id="open-inner-world" class="workbench-action">打开内功世界 · 管理资源（I）</button>
       </section>
 
@@ -88,16 +88,7 @@
       <section class="panel skill-panel">
         <div class="panel-heading"><div><span class="eyebrow">INNER WORLD ORDERS</span><h2>技能功法订单</h2></div><span class="solver-tag">SOLVER READOUT</span></div>
         <p class="panel-intro">技能不是点击即发射。点击可运行订单后，V3 锁定资源并推进执行；交付完成才释放效果。</p><p id="active-effects" class="active-effect-status">当前没有持续效果</p>
-        <button class="skill-card" id="skill-pulse" data-skill="pulse">
-          <span class="skill-hotkey">1</span><span class="skill-symbol pulse-symbol">◎</span>
-          <span class="skill-copy"><b>脉冲爆发</b><small>持续领域 · 半径 170 · 3 秒</small><em>方形元素 Jar / 消耗 1 Jar + 内元</em></span>
-          <span class="skill-state"><b class="skill-status">等待资源</b><small class="skill-progress">—</small></span>
-        </button>
-        <button class="skill-card" id="skill-beam" data-skill="beam">
-          <span class="skill-hotkey">2</span><span class="skill-symbol beam-symbol">⌁</span>
-          <span class="skill-copy"><b>定向光束</b><small>持续光束 · 宽度 58 / 长度 760 · 2 秒</small><em>长形元素 Jar / 次级功法 · 消耗 1 Jar + 内元</em></span>
-          <span class="skill-state"><b class="skill-status">等待资源</b><small class="skill-progress">—</small></span>
-        </button>
+        <div id="skill-list" class="skill-list"></div>
         <div class="preview-note"><span class="preview-mark">⌖</span><span id="preview-description">移动鼠标可查看脉冲爆发的实际覆盖圆；点击技能卡启动订单。</span></div>
       </section>
 

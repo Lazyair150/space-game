@@ -17,8 +17,8 @@ internal static class SmokeTest
 
         var pulseDefinition = SkillCatalog.StartingSkills.Single(skill => skill.Id == "pulse");
         var beamDefinition = SkillCatalog.StartingSkills.Single(skill => skill.Id == "beam");
-        if (SkillCatalog.StartingSkills.Count != 2 ||
-            SkillCatalog.StartingSkills.Select(skill => skill.Id).Distinct(StringComparer.Ordinal).Count() != 2 ||
+        if (SkillCatalog.StartingSkills.Count != 5 ||
+            SkillCatalog.StartingSkills.Select(skill => skill.Id).Distinct(StringComparer.Ordinal).Count() != 5 ||
             pulseDefinition.Profile.Tier != SkillTier.Low ||
             pulseDefinition.Profile.Polarity != SkillPolarity.Neutral ||
             pulseDefinition.Profile.Shape != "方" ||
@@ -30,17 +30,42 @@ internal static class SmokeTest
             beamDefinition.OrderType != V3OrderType.B)
             throw new InvalidOperationException("初始技能必须通过有序需求行生成 V3 订单，并保留 Pulse / Beam 的低级中性需求语义。");
 
+        // 中/高级订单：等级、极性、主形与总件数都必须由需求行算出，而不是写死在卡片上。
+        var chainDefinition = SkillCatalog.StartingSkills.Single(skill => skill.Id == "skill.chain-lightning");
+        var frostDefinition = SkillCatalog.StartingSkills.Single(skill => skill.Id == "skill.frost-field");
+        var barrageDefinition = SkillCatalog.StartingSkills.Single(skill => skill.Id == "skill.star-barrage");
+        if (chainDefinition.Profile.Tier != SkillTier.Mid || chainDefinition.Profile.Polarity != SkillPolarity.Positive ||
+            chainDefinition.Profile.Total != 6 || chainDefinition.EffectKind != SkillEffectKind.Chain ||
+            frostDefinition.Profile.Tier != SkillTier.Mid || frostDefinition.Profile.Polarity != SkillPolarity.Negative ||
+            frostDefinition.Profile.Total != 4 || frostDefinition.EffectKind != SkillEffectKind.Frost ||
+            barrageDefinition.Profile.Tier != SkillTier.High || barrageDefinition.Profile.Polarity != SkillPolarity.Neutral ||
+            barrageDefinition.Profile.Total != 8 || barrageDefinition.EffectKind != SkillEffectKind.Fan ||
+            barrageDefinition.FanCount < 2)
+            throw new InvalidOperationException("中/高级技能订单必须按需求行派生 1–9 Jar 阶级与极性，并声明各自的命中几何。");
+        if (chainDefinition.DemandLines.Any(line => line.Liquid != V3Liquid.Empty) == false ||
+            frostDefinition.DemandLines.Any(line => line.Liquid == V3Liquid.Yin) == false)
+            throw new InvalidOperationException("阳性/阴性订单的需求行必须显式写出需要充液的 Jar，不能在界面上只显示形状。");
+
         if (SkillBlueprintCatalog.Blueprints.Count != 9 ||
             SkillBlueprintCatalog.Blueprints.Select(item => item.SkillId).Distinct(StringComparer.Ordinal).Count() != 9 ||
             SkillBlueprintCatalog.Blueprints.Select(item => item.TemplateId).Distinct(StringComparer.Ordinal).Count() != 9 ||
             SkillBlueprintCatalog.Blueprints.Any(item => item.DemandLines.Count == 0) ||
-            SkillBlueprintCatalog.Blueprints.Any(item => item.EffectImplemented) ||
+            SkillBlueprintCatalog.Blueprints.Count(item => item.EffectImplemented) != 3 ||
             SkillBlueprintCatalog.Blueprints.Any(item =>
             {
                 try { _ = SkillCatalog.Classify(item.DemandLines); return false; }
                 catch (ArgumentException) { return true; }
             }))
-            throw new InvalidOperationException("九种技能蓝图必须各有唯一身份与可分类的需求行；未实现的效果不能标记为可玩。");
+            throw new InvalidOperationException("九种技能蓝图必须各有唯一身份与可分类的需求行；只有已实现效果的蓝图可以标记为可玩。");
+        // 蓝图转为可玩的条件：SkillCatalog 里有同身份、同需求行的实现；只改状态不写需求属于伪装。
+        foreach (var blueprint in SkillBlueprintCatalog.Blueprints.Where(item => item.EffectImplemented))
+        {
+            var implemented = SkillCatalog.StartingSkills.SingleOrDefault(skill => skill.Id == blueprint.SkillId);
+            if (implemented is null || implemented.DemandLines.Count != blueprint.DemandLines.Count ||
+                !implemented.DemandLines.Zip(blueprint.DemandLines).All(pair =>
+                    pair.First.Shape == pair.Second.Shape && pair.First.Liquid == pair.Second.Liquid && pair.First.Count == pair.Second.Count))
+                throw new InvalidOperationException($"蓝图「{blueprint.Name}」标记为已实现，但内容库中没有同身份同需求行的技能定义。");
+        }
 
         var catalogDefinitions = WorkbenchCatalog.Presets.Select(preset => preset.ToDefinition()).ToArray();
         if (WorkbenchCatalog.Presets.Select(preset => preset.Id).Distinct(StringComparer.Ordinal).Count() != WorkbenchCatalog.Presets.Count ||
@@ -283,11 +308,26 @@ internal static class SmokeTest
         var afterMissionReward = session.State();
         if (!missionState.Completed || missionState.Kills != 12 || missionState.Wave != 3 ||
             missionState.WaveKills != 4 || missionState.PulseDeliveries != 1 ||
-            missionState.UnlockedSkillSlots != 2 ||
+            missionState.UnlockedSkillSlots != 3 ||
             !afterMissionReward.Skills.Single(skill => skill.Id == "beam").Unlocked ||
             !afterMissionReward.Events.Any(item => item.Kind == "MissionCompleted") ||
             !afterMissionReward.Events.Any(item => item.Kind == "SkillStoneUnlocked"))
-            throw new InvalidOperationException("三阶段击杀目标与脉冲交付完成后，任务奖励没有解锁光束技能石和第二技能槽。");
+            throw new InvalidOperationException("三阶段击杀目标与脉冲交付完成后，任务奖励没有解锁光束技能石和第三技能槽。");
+
+        // 高级订单必须在战前就能直接选：拥有、可装配、需求行投影到卡片，未交付前不得有实际代价。
+        session.Reset();
+        var advancedRun = session.Launch(new LoadoutRequest("ranger-01", "starter-main", "starter-secondary",
+            new[] { "pulse", "skill.star-barrage" }));
+        var advancedSkill = advancedRun.Skills.Single(skill => skill.Id == "skill.star-barrage");
+        var pulseDemand = advancedRun.Skills.Single(skill => skill.Id == "pulse").Demand;
+        if (!advancedRun.SkillSlotAssignments!.SequenceEqual(new[] { "pulse", "skill.star-barrage" }) ||
+            !advancedSkill.Unlocked || advancedSkill.Demand is null || advancedSkill.Demand.Count != 4 ||
+            advancedSkill.Demand.Sum(line => line.Count) != 8 || advancedSkill.TotalJars != 8 ||
+            advancedSkill.EffectKind != "Fan" || advancedSkill.FanCount != 5 || advancedSkill.Tier != "High" ||
+            advancedSkill.ActualCost != 0 ||
+            pulseDemand is null || pulseDemand.Count != 1 || pulseDemand[0].Shape != "方" ||
+            pulseDemand[0].Liquid != "空" || pulseDemand[0].Count != 1)
+            throw new InvalidOperationException("高级订单必须能直接装配，并把完整需求行（形状/液性/件数）投影到界面。");
 
         session.Reset();
         var secondRun = session.Launch(new LoadoutRequest("ranger-01", "starter-main", "starter-secondary", new[] { "beam", "pulse" }));

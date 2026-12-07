@@ -43,8 +43,8 @@ public sealed class GameSession
     private int _missionKills;
     private int _pulseDeliveries;
     private bool _missionCompleted;
-    private int _unlockedSkillSlots = 1;
-    private int _permanentSkillSlots = 1;
+    private int _unlockedSkillSlots = 2;
+    private int _permanentSkillSlots = 2;
     private bool _ownsBeamSkillStone;
     private SchedulerStateDto? _lastScheduler;
 
@@ -156,7 +156,7 @@ public sealed class GameSession
             }
             DrainCommits();
             AddLog("角色 V3 World 已准备；等待玩家完成战前构筑并确认出战。");
-            AddLog("V3 订单服务正在观察两项技能订单；当前资源为空。");
+            AddLog($"V3 订单服务正在观察 {_skills.Count} 项技能订单；当前资源为空。");
         }
     }
 
@@ -181,29 +181,37 @@ public sealed class GameSession
             throw new ArgumentException($"当前角色拥有 {_permanentSkillSlots} 个技能槽；技能装配数量不能超过槽位数。");
         if (!request.SkillSlotAssignments.Contains("pulse", StringComparer.Ordinal))
             throw new ArgumentException("当前任务要求至少装配脉冲技能，以完成一次真实 Pulse Delivered。");
-        if (request.SkillSlotAssignments.Any(id => !string.IsNullOrWhiteSpace(id) && id is not ("pulse" or "beam")) ||
-            request.SkillSlotAssignments.Contains("beam", StringComparer.Ordinal) && !_ownsBeamSkillStone)
-            throw new ArgumentException("快捷栏只能装配角色已拥有且已实现的技能石。");
+        foreach (var skillId in request.SkillSlotAssignments.Where(id => !string.IsNullOrWhiteSpace(id)))
+        {
+            // 只能装配「已拥有且已实现效果」的技能：内容定义存在不等于角色拥有（docs/14 §5.2）。
+            if (!_skills.TryGetValue(skillId, out var owned) || !owned.Unlocked)
+                throw new ArgumentException($"技能「{skillId}」尚未拥有或尚未解锁，不能装配到快捷栏。");
+        }
         var mainPreset = WorkbenchCatalog.Presets.SingleOrDefault(item => item.Id == request.MainWorkbenchPresetId)
             ?? throw new ArgumentException("Main 功法配置不存在。");
         var secondaryPreset = WorkbenchCatalog.Presets.SingleOrDefault(item => item.Id == request.SecondaryWorkbenchPresetId)
             ?? throw new ArgumentException("Secondary 功法配置不存在。");
         if (!mainPreset.AcceptedLiquids.Contains(character.LiquidSlotType))
             throw new ArgumentException($"角色液体槽激活{character.LiquidSlotType}，Main 功法不接受该液性。");
-        if (request.SkillSlotAssignments.Contains("beam", StringComparer.Ordinal) &&
-            !secondaryPreset.AcceptedLiquids.Contains(character.LiquidSlotType))
-            throw new ArgumentException($"角色液体槽激活{character.LiquidSlotType}，Beam 所需的 Secondary 功法不接受该液性。");
         var characterJarShape = ElementJarMapping.ShapeFor(character.Element);
         if (!mainPreset.MainShapes.Contains(characterJarShape, StringComparer.Ordinal) &&
             !mainPreset.ExtraShapes.Contains(characterJarShape, StringComparer.Ordinal))
             throw new ArgumentException($"角色生成的{characterJarShape}形 Jar 不在 Main 功法可处理形状中。");
+        // 订单可能同时用到 Main / Secondary（例如 6–8 件、多形状的中高级订单），
+        // 因此按「两槽合起来的可处理形状与可接受液性」做战前校验；真实路线由 V3 Monitor 决定，
+        // 战前校验只拦截那些无论怎样装配都处理不了的构筑。
+        var availableShapes = mainPreset.MainShapes.Concat(mainPreset.ExtraShapes)
+            .Concat(secondaryPreset.MainShapes).Concat(secondaryPreset.ExtraShapes)
+            .ToHashSet(StringComparer.Ordinal);
+        var availableLiquids = mainPreset.AcceptedLiquids.Concat(secondaryPreset.AcceptedLiquids)
+            .ToHashSet();
         foreach (var skillId in request.SkillSlotAssignments.Where(id => !string.IsNullOrWhiteSpace(id)))
         {
             var skillDefinition = SkillCatalog.StartingSkills.Single(item => item.Id == skillId);
-            var targetPreset = skillId == "beam" ? secondaryPreset : mainPreset;
-            var targetShapes = targetPreset.MainShapes.Concat(targetPreset.ExtraShapes).ToHashSet(StringComparer.Ordinal);
-            if (skillDefinition.DemandLines.Any(line => !targetShapes.Contains(line.Shape)))
-                throw new ArgumentException($"{targetPreset.Name} 不包含技能「{skillDefinition.Name}」所需的 Jar 形状。");
+            if (skillDefinition.DemandLines.Any(line => !availableShapes.Contains(line.Shape)))
+                throw new ArgumentException($"已装配功法无法处理技能「{skillDefinition.Name}」所需的 Jar 形状。");
+            if (skillDefinition.DemandLines.Any(line => line.Liquid != V3Liquid.Empty && !availableLiquids.Contains(line.Liquid)))
+                throw new ArgumentException($"已装配功法不接受技能「{skillDefinition.Name}」所需的液性。");
         }
 
         lock (_sync)
@@ -627,15 +635,15 @@ public sealed class GameSession
             return;
 
         _missionCompleted = true;
-        _permanentSkillSlots = 2;
+        _permanentSkillSlots = 3;
         _ownsBeamSkillStone = true;
         _unlockedSkillSlots = _permanentSkillSlots;
         if (_skills.TryGetValue("beam", out var beam))
             beam.Unlocked = true;
 
         AddEvent("MissionCompleted", "mission", "任务完成：三阶段边境遭遇已清除，补给线恢复。");
-        AddEvent("SkillStoneUnlocked", "beam", "获得技能石：定向光束；第二技能槽已解锁。");
-        AddLog("成长奖励已发放：定向光束技能石与第二技能槽。三阶段遭遇完成；现在可以选择脉冲或光束两种订单策略。");
+        AddEvent("SkillStoneUnlocked", "beam", "获得技能石：定向光束；第三技能槽已解锁。");
+        AddLog("成长奖励已发放：定向光束技能石与第三技能槽。现在可以同时装配三种订单策略。");
     }
 
     private SkillRuntime CreateSkill(SkillDefinition definition) => new(definition);
@@ -674,7 +682,14 @@ public sealed class GameSession
                 slot.Definition.Profile.Shape,
                 slot.Definition.Profile.Total,
                 preview.PlannerCost,
-                execution?.ActualCost ?? 0);
+                execution?.ActualCost ?? 0,
+                slot.Definition.DemandLines
+                    .Select(line => new SkillDemandDto(line.Shape, LiquidLabel(line.Liquid), line.Count))
+                    .ToArray(),
+                slot.Definition.EffectKind.ToString(),
+                slot.Definition.FanCount,
+                slot.Definition.SlowPercent,
+                slot.Definition.DurationTicks);
         }).ToArray();
 
         var workbenchSlots = new[]
@@ -729,7 +744,8 @@ public sealed class GameSession
             resource.AvailableLiquidCount,
             resource.Jars.Select((jar, index) => new ResourceJarStateDto(
                 index, jar.Id.ToString(), TypeCode(jar.Type), jar.IsLocked,
-                ElementJarMapping.DisplayNameFor(jar.Type.Shape))).ToArray(),
+                ElementJarMapping.DisplayNameFor(jar.Type.Shape),
+                jar.Type.Shape, jar.Type.Liquid.ToString())).ToArray(),
             skills,
             _events.ToArray(),
             _flowFrames.ToArray(),
@@ -1069,6 +1085,9 @@ public sealed record SkillTargetDto(double X, double Y, double OriginX, double O
 
 public sealed record StartSkillResult(bool Started, string Message, GameStateDto State);
 
+/// <summary>一条订单需求：形状 × 液性 × 件数。液性用「空/阴/阳」，不是元素标签。</summary>
+public sealed record SkillDemandDto(string Shape, string Liquid, int Count);
+
 /// <summary>
 /// 战斗 HUD 的一张技能订单投影。<see cref="PredictedCost"/> 是预览给出的逻辑代价（预测，界面标「预计」）；
 /// <see cref="ActualCost"/> 是执行已发生事件的代价合计（事实，界面标「实际」）。两者是两套口径，
@@ -1094,7 +1113,12 @@ public sealed record SkillStateDto(
     string PrimaryShape = "",
     int TotalJars = 0,
     int PredictedCost = 0,
-    int ActualCost = 0);
+    int ActualCost = 0,
+    IReadOnlyList<SkillDemandDto>? Demand = null,
+    string EffectKind = "Circle",
+    int FanCount = 0,
+    int SlowPercent = 0,
+    int DurationTicks = 0);
 
 public sealed record FlowFrameDto(
     long Id,
@@ -1202,7 +1226,7 @@ public sealed record WorkbenchChangeResult(bool Accepted, string Message, GameSt
 
 public sealed record ResourceTransferResult(bool Accepted, string Message, GameStateDto State);
 
-public sealed record ResourceJarStateDto(int Index, string JarId, string Type, bool Occupied, string Element);
+public sealed record ResourceJarStateDto(int Index, string JarId, string Type, bool Occupied, string Element, string Shape = "", string Liquid = "Empty");
 public sealed record ResourceLiquidStateDto(string Type, int Count, int ReservedCount, int AvailableCount);
 
 public sealed record WorkbenchSlotStateDto(

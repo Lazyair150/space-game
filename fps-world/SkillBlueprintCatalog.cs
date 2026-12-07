@@ -28,7 +28,11 @@ internal sealed record SkillBlueprint(
     SkillEffectArchetype EffectArchetype,
     IReadOnlyList<SkillDemandLine> DemandLines)
 {
-    public bool EffectImplemented => false;
+    /// <summary>
+    /// 蓝图只有在 SkillCatalog 里存在同身份、同需求行、且效果几何已实现时才可标记为已实现；
+    /// 这条判定是单向的，不能由蓝图自己声明"我已经能玩了"（docs/13 §2.3）。
+    /// </summary>
+    public bool EffectImplemented => SkillBlueprintCatalog.IsImplemented(SkillId);
 }
 
 /// <summary>
@@ -94,4 +98,13 @@ internal static class SkillBlueprintCatalog
         });
 
     public static IReadOnlyList<SkillBlueprint> Blueprints => Items;
+
+    private static readonly HashSet<string> Implemented = new(StringComparer.Ordinal)
+    {
+        "skill.chain-lightning",
+        "skill.frost-field",
+        "skill.star-barrage",
+    };
+
+    public static bool IsImplemented(string skillId) => Implemented.Contains(skillId);
 }

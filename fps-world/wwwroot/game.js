@@ -247,10 +247,11 @@ function update(dt) {
     const distanceToPlayer = Math.hypot(dxToPlayer, dyToPlayer) || 1;
     const angle = Math.atan2(dyToPlayer, dxToPlayer);
     enemy.phase += dt * (enemy.kind === "runner" ? 8 : 3);
+    const speed = enemy.speed * slowFactorAt(enemy.x, enemy.y);
     if (enemy.kind === "spitter") {
       const direction = distanceToPlayer > 390 ? 1 : distanceToPlayer < 285 ? -1 : 0;
-      enemy.x += Math.cos(angle) * enemy.speed * direction * dt;
-      enemy.y += Math.sin(angle) * enemy.speed * direction * dt;
+      enemy.x += Math.cos(angle) * speed * direction * dt;
+      enemy.y += Math.sin(angle) * speed * direction * dt;
       enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
       if (distanceToPlayer < 680 && enemy.attackCooldown <= 0) {
         const shotAngle = Math.atan2(p.y - enemy.y, p.x - enemy.x);
@@ -264,8 +265,8 @@ function update(dt) {
     } else {
       const sway = enemy.kind === "runner" ? Math.sin(enemy.phase) * 32 : 0;
       const side = angle + Math.PI / 2;
-      enemy.x += (Math.cos(angle) * enemy.speed + Math.cos(side) * sway) * dt;
-      enemy.y += (Math.sin(angle) * enemy.speed + Math.sin(side) * sway) * dt;
+      enemy.x += (Math.cos(angle) * speed + Math.cos(side) * sway) * dt;
+      enemy.y += (Math.sin(angle) * speed + Math.sin(side) * sway) * dt;
       enemy.attackCooldown = Math.max(0, enemy.attackCooldown - dt);
       if (distanceToPlayer < enemy.radius + 16 && enemy.attackCooldown <= 0) {
         damagePlayer(enemy.contactDamage, enemy.kind === "brute" ? 10 : 7);
@@ -354,8 +355,9 @@ function elementColor(element) {
 function applySkillEffect(event) {
   if (event.kind !== "SkillReleased") return;
   burst(event.x, event.y, elementColor(event.element), 24);
-  game.cameraShake = event.skillId === "pulse" ? 4 : 5;
-  showToast("V3 Delivered · " + (event.element || "未知") + "元素「" + (event.skillId === "pulse" ? "脉冲领域" : "定向光束") + "」已启动");
+  game.cameraShake = event.skillId === "pulse" ? 4 : event.skillId === "skill.chain-lightning" ? 7 : 5;
+  const name = state?.skills?.find(skill => skill.id === event.skillId)?.name || event.skillId;
+  showToast("V3 Delivered · " + (event.element || "未知") + "元素「" + name + "」已启动");
 }
 
 function beamSegment(originX, originY, targetX, targetY, maxLength) {
@@ -379,8 +381,55 @@ function distanceToSegment(x, y, segment) {
   return Math.hypot(x - (segment.x1 + dx * t), y - (segment.y1 + dy * t));
 }
 
+// 扇形齐射：固定夹角，预览与命中都调用这一个函数，避免两套几何。
+const FAN_STEP_RAD = 0.16;
+function fanSegments(skill, originX, originY, targetX, targetY) {
+  const count = Math.max(1, skill.fanCount || 5);
+  const baseAngle = Math.atan2(targetY - originY, targetX - originX);
+  const segments = [];
+  for (let i = 0; i < count; i += 1) {
+    const angle = baseAngle + (i - (count - 1) / 2) * FAN_STEP_RAD;
+    const endX = originX + Math.cos(angle) * skill.length;
+    const endY = originY + Math.sin(angle) * skill.length;
+    const segment = beamSegment(originX, originY, endX, endY, skill.length);
+    segment.ux = Math.cos(angle); segment.uy = Math.sin(angle);
+    segments.push(segment);
+  }
+  return segments;
+}
+
+// 链式：从目标点开始逐跳找最近的未命中单位，最多 maxJumps 个。
+function chainTargets(x, y, radius, maxJumps) {
+  const remaining = [...game.enemies];
+  const hits = [];
+  let cursorX = x, cursorY = y;
+  while (hits.length < maxJumps && remaining.length) {
+    let best = null, bestDistance = Infinity;
+    for (const enemy of remaining) {
+      const distance = Math.hypot(enemy.x - cursorX, enemy.y - cursorY);
+      if (distance <= radius && distance < bestDistance) { best = enemy; bestDistance = distance; }
+    }
+    if (!best) break;
+    hits.push({ x: best.x, y: best.y, enemy: best });
+    remaining.splice(remaining.indexOf(best), 1);
+    cursorX = best.x; cursorY = best.y;
+  }
+  return hits;
+}
+
+// 减速只来自已交付的控制场；离开范围立即恢复，不写回任何领域状态。
+function slowFactorAt(x, y) {
+  let factor = 1;
+  for (const effect of game.effects) {
+    if (effect.type !== "frost" || !effect.slowPercent) continue;
+    if (Math.hypot(x - effect.x, y - effect.y) <= effect.radius)
+      factor = Math.min(factor, 1 - effect.slowPercent / 100);
+  }
+  return factor;
+}
+
 function applyEffectDamage(effect) {
-  if (effect.type === "pulse") {
+  if (effect.type === "pulse" || effect.type === "frost") {
     // The preview circle and hit test share the same radius. Enemy sprite size
     // does not silently enlarge the advertised skill coverage.
     for (const enemy of game.enemies) {
@@ -390,6 +439,17 @@ function applyEffectDamage(effect) {
     burst(effect.x, effect.y, elementColor(effect.element), 3);
     return;
   }
+  if (effect.type === "fan") {
+    for (const segment of effect.segments) {
+      for (const enemy of game.enemies) {
+        if (distanceToSegment(enemy.x, enemy.y, segment) <= effect.width / 2)
+          enemy.hp -= effect.damagePerTick;
+      }
+      burst(segment.x2, segment.y2, elementColor(effect.element), 1);
+    }
+    return;
+  }
+  if (effect.type === "chain") return; // 链式伤害在创建时一次性结算。
   const segment = {
     x1: effect.x1, y1: effect.y1, x2: effect.x2, y2: effect.y2
   };
@@ -402,22 +462,43 @@ function applyEffectDamage(effect) {
   burst(effect.x2, effect.y2, elementColor(effect.element), 2);
 }
 
+// 效果种类来自技能定义（Host 契约面），前端不按 SkillId 硬编码分支。
+function createEffect(item) {
+  const skill = state?.skills?.find(candidate => candidate.id === item.skillId) || {};
+  const kind = skill.effectKind || (item.skillId === "pulse" ? "Circle" : "Beam");
+  const seconds = (item.durationTicks ?? 0) / 10;
+  if (kind === "Chain") {
+    const hits = chainTargets(item.x, item.y, item.radius || skill.radius || 0, 3);
+    hits.forEach((hit, index) => { hit.enemy.hp -= Math.round(item.damage * Math.pow(0.85, index)); });
+    const points = [{ x: item.originX, y: item.originY }, { x: item.x, y: item.y }, ...hits.map(hit => ({ x: hit.x, y: hit.y }))];
+    for (const point of points) burst(point.x, point.y, elementColor(item.element), 4);
+    return { id: item.id, type: "chain", element: item.element, points, age: 0, duration: seconds, maxTicks: 0, damageTicksApplied: 0, damagePerTick: 0, tickInterval: 1 };
+  }
+  if (kind === "Fan") {
+    return { id: item.id, type: "fan", element: item.element, segments: fanSegments(skill, item.originX, item.originY, item.x, item.y), width: item.width, age: 0, duration: seconds, maxTicks: 8, damageTicksApplied: 0, damagePerTick: item.damage / 8, tickInterval: 2 };
+  }
+  if (kind === "Frost") {
+    return { id: item.id, type: "frost", element: item.element, x: item.x, y: item.y, radius: item.radius, slowPercent: skill.slowPercent || 0, age: 0, duration: seconds, maxTicks: 8, damageTicksApplied: 0, damagePerTick: item.damage / 8, tickInterval: Math.max(1, Math.floor((item.durationTicks || 40) / 8)) };
+  }
+  if (kind === "Beam") {
+    const segment = beamSegment(item.originX, item.originY, item.x, item.y, item.length);
+    return { id: item.id, type: "beam", element: item.element, x1: segment.x1, y1: segment.y1, x2: segment.x2, y2: segment.y2, width: item.width, age: 0, duration: seconds, maxTicks: 10, damageTicksApplied: 0, damagePerTick: item.damage / 10, tickInterval: 2 };
+  }
+  return { id: item.id, type: "pulse", element: item.element, x: item.x, y: item.y, radius: item.radius, age: 0, duration: seconds, maxTicks: 6, damageTicksApplied: 0, damagePerTick: item.damage / 6, tickInterval: 5 };
+}
+
 function syncActiveEffects(activeEffects) {
   const activeIds = new Set();
   for (const item of activeEffects ?? []) {
     activeIds.add(item.id);
     let effect = game.effects.find(candidate => candidate.id === item.id);
     if (!effect) {
-      const pulse = item.skillId === "pulse";
-      const segment = beamSegment(item.originX, item.originY, item.x, item.y, item.length);
-      effect = pulse
-        ? { id: item.id, type: "pulse", element: item.element, x: item.x, y: item.y, radius: item.radius, age: 0, duration: item.durationTicks / 10, damageTicksApplied: 0, damagePerTick: item.damage / 6, tickInterval: 5 }
-        : { id: item.id, type: "beam", element: item.element, x1: segment.x1, y1: segment.y1, x2: segment.x2, y2: segment.y2, width: item.width, age: 0, duration: item.durationTicks / 10, damageTicksApplied: 0, damagePerTick: item.damage / 10, tickInterval: 2 };
+      effect = createEffect(item);
       game.effects.push(effect);
     }
     const elapsedTicks = item.durationTicks - item.remainingTicks;
     effect.age = elapsedTicks / 10;
-    const dueDamageTicks = Math.min(effect.type === "pulse" ? 6 : 10, Math.ceil(elapsedTicks / effect.tickInterval));
+    const dueDamageTicks = Math.min(effect.maxTicks, Math.ceil(elapsedTicks / effect.tickInterval));
     while (effect.damageTicksApplied < dueDamageTicks) {
       applyEffectDamage(effect);
       effect.damageTicksApplied++;
@@ -570,7 +651,7 @@ function drawParticles() {
 function drawEffects() {
   for (const effect of game.effects) {
     const progress = effect.age / effect.duration;
-    if (effect.type === "pulse") {
+    if (effect.type === "pulse" || effect.type === "frost") {
       // The field edge is the actual damage radius; only opacity pulses over time.
       ctx.globalAlpha = Math.max(.28, 1 - progress * .62);
       ctx.fillStyle = elementColor(effect.element) + "22"; ctx.strokeStyle = elementColor(effect.element);
@@ -578,16 +659,43 @@ function drawEffects() {
       ctx.beginPath(); ctx.arc(effect.x, effect.y, effect.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.setLineDash([7, 6]); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(effect.x, effect.y, effect.radius * .94, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      if (effect.type === "frost") {
+        ctx.fillStyle = "#b7eaff"; ctx.font = "10px 'DM Mono'";
+        ctx.fillText("减速 " + effect.slowPercent + "%", effect.x - 26, effect.y - effect.radius - 8);
+      }
       ctx.globalAlpha = 1;
-    } else {
-      ctx.globalAlpha = 1 - progress;
-      ctx.strokeStyle = elementColor(effect.element); ctx.lineWidth = effect.width;
-      ctx.lineCap = "round"; ctx.shadowBlur = 24; ctx.shadowColor = elementColor(effect.element);
-      ctx.beginPath(); ctx.moveTo(effect.x1, effect.y1); ctx.lineTo(effect.x2, effect.y2); ctx.stroke();
-      ctx.shadowBlur = 0; ctx.lineWidth = 3; ctx.strokeStyle = "#f0e8ff";
-      ctx.beginPath(); ctx.moveTo(effect.x1, effect.y1); ctx.lineTo(effect.x2, effect.y2); ctx.stroke();
-      ctx.globalAlpha = 1;
+      continue;
     }
+    if (effect.type === "chain") {
+      ctx.globalAlpha = 1 - progress;
+      ctx.strokeStyle = elementColor(effect.element); ctx.lineWidth = 2.4;
+      ctx.shadowBlur = 18; ctx.shadowColor = elementColor(effect.element);
+      ctx.beginPath();
+      effect.points.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
+      ctx.stroke(); ctx.shadowBlur = 0;
+      ctx.fillStyle = "#fff2cf";
+      for (const point of effect.points) { ctx.beginPath(); ctx.arc(point.x, point.y, 4, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = 1;
+      continue;
+    }
+    if (effect.type === "fan") {
+      ctx.globalAlpha = 1 - progress;
+      ctx.strokeStyle = elementColor(effect.element); ctx.lineWidth = effect.width; ctx.lineCap = "round";
+      ctx.shadowBlur = 18; ctx.shadowColor = elementColor(effect.element);
+      for (const segment of effect.segments) {
+        ctx.beginPath(); ctx.moveTo(segment.x1, segment.y1); ctx.lineTo(segment.x2, segment.y2); ctx.stroke();
+      }
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 1;
+      continue;
+    }
+    ctx.globalAlpha = 1 - progress;
+    ctx.strokeStyle = elementColor(effect.element); ctx.lineWidth = effect.width;
+    ctx.lineCap = "round"; ctx.shadowBlur = 24; ctx.shadowColor = elementColor(effect.element);
+    ctx.beginPath(); ctx.moveTo(effect.x1, effect.y1); ctx.lineTo(effect.x2, effect.y2); ctx.stroke();
+    ctx.shadowBlur = 0; ctx.lineWidth = 3; ctx.strokeStyle = "#f0e8ff";
+    ctx.beginPath(); ctx.moveTo(effect.x1, effect.y1); ctx.lineTo(effect.x2, effect.y2); ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 }
 function marbleSlotTarget(marble) {
@@ -681,28 +789,48 @@ function drawPreview() {
   const skill = state?.skills?.find(item => item.id === game.selectedSkill);
   if (!skill) return;
   const target = screenToWorld(game.mouse.x, game.mouse.y);
-  if (skill.id === "pulse") {
+  const kind = skill.effectKind || "Circle";
+  if (kind === "Circle" || kind === "Frost") {
     ctx.fillStyle = "#61d8e817"; ctx.strokeStyle = "#76e5efaa"; ctx.lineWidth = 2;
     ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.arc(target.x, target.y, skill.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
     ctx.strokeStyle = "#a5edf0aa"; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(target.x, target.y); ctx.lineTo(target.x + skill.radius, target.y); ctx.stroke();
     ctx.fillStyle = "#a5edf0"; ctx.font = "12px 'DM Mono'";
-    ctx.fillText("半径 R " + skill.radius, target.x + skill.radius + 9, target.y - 5);
-  } else {
-    const segment = beamSegment(game.player.x, game.player.y, target.x, target.y, skill.length);
-    const nx = -segment.uy, ny = segment.ux;
-    ctx.strokeStyle = "#c49aff22"; ctx.lineWidth = skill.width; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(segment.x1, segment.y1); ctx.lineTo(segment.x2, segment.y2); ctx.stroke();
-    ctx.strokeStyle = "#d2b5ffbb"; ctx.lineWidth = 1.5; ctx.setLineDash([7, 5]); ctx.lineCap = "butt";
-    ctx.beginPath();
-    ctx.moveTo(segment.x1 + nx * skill.width / 2, segment.y1 + ny * skill.width / 2);
-    ctx.lineTo(segment.x2 + nx * skill.width / 2, segment.y2 + ny * skill.width / 2);
-    ctx.moveTo(segment.x1 - nx * skill.width / 2, segment.y1 - ny * skill.width / 2);
-    ctx.lineTo(segment.x2 - nx * skill.width / 2, segment.y2 - ny * skill.width / 2);
-    ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = "#d9c5ff"; ctx.font = "12px 'DM Mono'";
-    ctx.fillText("全宽 W " + skill.width + " / 最大长度 L " + skill.length, segment.x2 + 9, segment.y2 - 8);
+    ctx.fillText((kind === "Frost" ? "减速场 R " : "半径 R ") + skill.radius, target.x + skill.radius + 9, target.y - 5);
+    return;
   }
+  if (kind === "Chain") {
+    ctx.strokeStyle = "#e9bd76aa"; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.arc(target.x, target.y, skill.radius, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#e9bd76"; ctx.font = "12px 'DM Mono'";
+    ctx.fillText("首跳搜索 R " + skill.radius + " · 共 3 跳", target.x + skill.radius + 9, target.y - 5);
+    return;
+  }
+  if (kind === "Fan") {
+    const segments = fanSegments(skill, game.player.x, game.player.y, target.x, target.y);
+    for (const segment of segments) {
+      ctx.strokeStyle = "#c49aff1f"; ctx.lineWidth = skill.width; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(segment.x1, segment.y1); ctx.lineTo(segment.x2, segment.y2); ctx.stroke();
+      ctx.strokeStyle = "#d2b5ff88"; ctx.lineWidth = 1.2; ctx.setLineDash([6, 5]);
+      ctx.beginPath(); ctx.moveTo(segment.x1, segment.y1); ctx.lineTo(segment.x2, segment.y2); ctx.stroke(); ctx.setLineDash([]);
+    }
+    ctx.fillStyle = "#d9c5ff"; ctx.font = "12px 'DM Mono'";
+    ctx.fillText("扇形 " + (skill.fanCount || 5) + " 向 · 单条 W" + skill.width + " / L" + skill.length, target.x + 9, target.y - 5);
+    return;
+  }
+  const segment = beamSegment(game.player.x, game.player.y, target.x, target.y, skill.length);
+  const nx = -segment.uy, ny = segment.ux;
+  ctx.strokeStyle = "#c49aff22"; ctx.lineWidth = skill.width; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(segment.x1, segment.y1); ctx.lineTo(segment.x2, segment.y2); ctx.stroke();
+  ctx.strokeStyle = "#d2b5ffbb"; ctx.lineWidth = 1.5; ctx.setLineDash([7, 5]); ctx.lineCap = "butt";
+  ctx.beginPath();
+  ctx.moveTo(segment.x1 + nx * skill.width / 2, segment.y1 + ny * skill.width / 2);
+  ctx.lineTo(segment.x2 + nx * skill.width / 2, segment.y2 + ny * skill.width / 2);
+  ctx.moveTo(segment.x1 - nx * skill.width / 2, segment.y1 - ny * skill.width / 2);
+  ctx.lineTo(segment.x2 - nx * skill.width / 2, segment.y2 - ny * skill.width / 2);
+  ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = "#d9c5ff"; ctx.font = "12px 'DM Mono'";
+  ctx.fillText("全宽 W " + skill.width + " / 最大长度 L " + skill.length, segment.x2 + 9, segment.y2 - 8);
 }
 function drawCrosshair() {
   const x = game.mouse.x, y = game.mouse.y;
@@ -724,27 +852,13 @@ function renderState(next) {
   state = next;
   reconcileJarMarbles(state);
   document.body.classList.toggle("precombat", !state.isLaunched);
-  const beamUnlocked = !!state.skills.find(skill => skill.id === "beam")?.unlocked;
   const characterLabels = { "ranger-01": "RANGER-01", "storm-02": "STORM-02", "frost-03": "FROST-03" };
   $("#player-unit-name").textContent = characterLabels[state.characterId] || state.characterId.toUpperCase();
-  $("#loadout-skill-2").disabled = !beamUnlocked;
-  for (const select of [$("#loadout-skill-1"), $("#loadout-skill-2")]) {
-    const beamOption = select.querySelector('option[value="beam"]');
-    if (beamOption) {
-      beamOption.disabled = !beamUnlocked;
-      beamOption.textContent = beamUnlocked ? "定向光束 · 已拥有" : "定向光束 · 尚未获得技能石";
-    }
-  }
-  if (!state.isLaunched) {
-    const assignments = state.skillSlotAssignments ?? ["pulse"];
-    $("#loadout-skill-1").value = assignments[0] ?? "";
-    $("#loadout-skill-2").value = assignments[1] ?? "";
-    updateLoadoutValidation(beamUnlocked);
-  }
+  renderLoadoutSkillSlots(state);
   $("#world-clock").textContent = "T" + String(state.tick).padStart(4, "0");
   const activeEffects = state.activeEffects ?? [];
   $("#active-effects").textContent = activeEffects.length
-    ? activeEffects.map(effect => (effect.skillId === "pulse" ? "脉冲领域" : "定向光束") + " · 剩余 " + effect.remainingTicks + " Tick").join(" / ")
+    ? activeEffects.map(effect => (state.skills.find(skill => skill.id === effect.skillId)?.name || effect.skillId) + " · 剩余 " + effect.remainingTicks + " Tick").join(" / ")
     : "当前没有持续效果";
   const affinities = (state.innateAttributes ?? []).map(value => value === "Yin" ? "阴" : value === "Yang" ? "阳" : value);
   $("#innate-attributes").textContent = affinities.join(" / ") || "未定义";
@@ -756,32 +870,7 @@ function renderState(next) {
   $("#scheduler-waiting").textContent = state.scheduler?.waiting ?? 0;
   $("#scheduler-state").textContent = state.scheduler?.blocked ? "BLOCKED" : state.scheduler?.events ? "ADVANCING" : "IDLE";
 
-  for (const skill of state.skills) {
-    const card = document.querySelector('[data-skill="' + skill.id + '"]');
-    if (!card) continue;
-    const hotkeyIndex = (state.skillSlotAssignments ?? []).indexOf(skill.id);
-    card.hidden = hotkeyIndex < 0;
-    const hotkey = card.querySelector(".skill-hotkey");
-    if (hotkey) hotkey.textContent = String(hotkeyIndex + 1);
-    card.classList.toggle("ready", skill.feasible);
-    card.classList.toggle("running", skill.running);
-    card.classList.toggle("locked", !skill.unlocked);
-    card.disabled = !skill.unlocked || (!skill.feasible && !skill.running);
-    card.querySelector(".skill-status").textContent = !skill.unlocked ? "未解锁" : skill.running ? "执行中" : skill.feasible ? "可运行" : "等待资源";
-    // 代价分两套口径：预计来自计划（预测），实际来自执行事件（事实），不得互相冒充（ADR-0008 V8）。
-    const costLabel = "预计 " + (skill.predictedCost || 0) + " · 实际 " + (skill.actualCost || 0);
-    card.querySelector(".skill-progress").textContent = !skill.unlocked
-      ? "完成任务获得技能石"
-      : skill.running ? "STEP " + skill.stepCount + " · EVT " + skill.eventCount + " · " + costLabel
-      : skill.feasible ? "READY · " + costLabel : "SOLVING";
-    const tierNames = { Low: "低级", Mid: "中级", High: "高级" };
-    const polarityNames = { Neutral: "中性", Positive: "阳性", Negative: "阴性" };
-    card.querySelector(".skill-copy em").textContent =
-      (tierNames[skill.tier] || skill.tier) + " · " +
-      (polarityNames[skill.polarity] || skill.polarity) + " · 主形 " +
-      skill.primaryShape + " · 需求 " + skill.totalJars + " Jar";
-  }
-  renderMission(state.mission);
+  renderSkillList(state);
   renderWorkbenchPanel(state);
   if (game.interactingWorkbenchSlotId) renderWorkbenchInteraction(state, game.interactingWorkbenchSlotId);
   if (game.innerWorldOpen) renderInnerWorldResources(state);
@@ -790,11 +879,11 @@ function renderState(next) {
   $("#liquid-count").textContent = activeLiquid?.count ?? 0;
   $("#liquid-type").textContent = "液体槽 · " + (activeLiquid?.type === "Yin" ? "阴液" : activeLiquid?.type === "Yang" ? "阳液" : "空");
   $("#available-liquid").textContent = state.availableResourceLiquid ?? 0;
+  renderJarInventory(state.resourceJars);
   const selected = state.skills.find(skill => skill.id === game.selectedSkill);
   if (selected) {
-    $("#preview-description").textContent = selected.id === "pulse"
-      ? "脉冲覆盖圆：半径 " + selected.radius + "；点击可运行订单后等待交付。"
-      : "光束覆盖带：宽度 " + selected.width + "、最大长度 " + selected.length + "；点击可运行订单后等待交付。";
+    $("#preview-description").textContent = "「" + selected.name + "」" + skillGeometryText(selected)
+      + "；需求 " + skillDemandText(selected) + "。预览只读世界状态，不改变 V3。";
   }
   const log = $("#event-log");
   log.innerHTML = state.log.length
@@ -814,6 +903,89 @@ function renderState(next) {
   }
   syncActiveEffects(state.activeEffects);
 }
+const skillSymbols = { pulse: "◎", beam: "⌁", "skill.chain-lightning": "⚡", "skill.frost-field": "❄", "skill.star-barrage": "✶" };
+const tierNames = { Low: "低级", Mid: "中级", High: "高级" };
+const polarityNames = { Neutral: "中性", Positive: "阳性", Negative: "阴性" };
+const polarityColors = { Positive: "#e9bd76", Negative: "#c49aff", Neutral: "#65d9e7" };
+
+// 订单卡的几何描述必须与预览、命中使用同一组 Host 参数（docs/06 §4、§8）。
+function skillGeometryText(skill) {
+  const seconds = ((skill.durationTicks ?? 0) / 10).toFixed(1);
+  switch (skill.effectKind) {
+    case "Fan": return "扇形 " + (skill.fanCount || 5) + " 向 · 单条 W" + skill.width + " / L" + skill.length + " · " + seconds + " 秒";
+    case "Chain": return "链式 3 跳 · 每跳 R" + skill.radius + " · " + seconds + " 秒";
+    case "Frost": return "控制场 R" + skill.radius + " · 减速 " + (skill.slowPercent || 0) + "% · " + seconds + " 秒";
+    case "Beam": return "覆盖带 W" + skill.width + " / L" + skill.length + " · " + seconds + " 秒";
+    default: return "领域 R" + skill.radius + " · " + seconds + " 秒";
+  }
+}
+function skillDemandText(skill) {
+  const lines = skill.demand ?? [];
+  return lines.length
+    ? lines.map(line => line.shape + "/" + line.liquid + " ×" + line.count).join(" + ")
+    : "—";
+}
+// 需求说"要什么形状"，库存说"现在有什么形状"：两者必须能一眼对上。
+function skillStockText(skill, counts) {
+  const shapes = [...new Set((skill.demand ?? []).map(line => line.shape))];
+  if (!shapes.length) return "";
+  const parts = shapes.map(shape => shape + "×" + (counts.get(shape) || 0));
+  const missing = shapes.filter(shape => !counts.get(shape));
+  return "库存 " + parts.join(" · ") + (missing.length ? " · 缺 " + missing.join("、") : "");
+}
+function renderSkillList(snapshot) {
+  const host = $("#skill-list");
+  if (!host || !snapshot) return;
+  const assignments = snapshot.skillSlotAssignments ?? [];
+  const counts = new Map();
+  for (const jar of snapshot.resourceJars ?? []) {
+    const shape = jar.shape || String(jar.type || "").split("/")[0];
+    counts.set(shape, (counts.get(shape) || 0) + 1);
+  }
+  const assigned = assignments.filter(Boolean);
+  if (assigned.length && !assigned.includes(game.selectedSkill)) game.selectedSkill = assigned[0];
+  host.innerHTML = assignments.map((id, slotIndex) => {
+    if (!id) {
+      return `<div class="skill-card empty"><span class="skill-hotkey">${slotIndex + 1}</span><span class="skill-symbol">·</span><span class="skill-copy"><b>空槽</b><small>在战前构筑中装配订单</small></span></div>`;
+    }
+    const skill = snapshot.skills.find(item => item.id === id);
+    if (!skill) return "";
+    const status = !skill.unlocked ? "未解锁" : skill.running ? "执行中" : skill.feasible ? "可运行" : "等待资源";
+    // 代价分两套口径：预计来自计划（预测），实际来自执行事件（事实），不得互相冒充（ADR-0008 V8）。
+    const costLabel = "预计 " + (skill.predictedCost || 0) + " · 实际 " + (skill.actualCost || 0);
+    const progress = !skill.unlocked ? "完成任务获得技能石"
+      : skill.running ? "STEP " + skill.stepCount + " · EVT " + skill.eventCount + " · " + costLabel
+      : skill.feasible ? "READY · " + costLabel : "SOLVING";
+    const classes = ["skill-card"];
+    if (skill.feasible) classes.push("ready");
+    if (skill.running) classes.push("running");
+    if (!skill.unlocked) classes.push("locked");
+    const disabled = !skill.unlocked || (!skill.feasible && !skill.running);
+    return `<button class="${classes.join(" ")}" data-skill="${escapeHtml(skill.id)}" ${disabled ? "disabled" : ""}>
+      <span class="skill-hotkey">${slotIndex + 1}</span>
+      <span class="skill-symbol" style="color:${polarityColors[skill.polarity] || polarityColors.Neutral}">${skillSymbols[skill.id] || "◇"}</span>
+      <span class="skill-copy"><b>${escapeHtml(skill.name)}</b><small>${tierNames[skill.tier] || skill.tier} · ${polarityNames[skill.polarity] || skill.polarity} · ${skillGeometryText(skill)}</small><em class="skill-demand">需求 ${escapeHtml(skillDemandText(skill))}</em><em class="skill-stock">${escapeHtml(skillStockText(skill, counts))}</em></span>
+      <span class="skill-state"><b class="skill-status">${status}</b><small class="skill-progress">${progress}</small></span>
+    </button>`;
+  }).join("");
+}
+// 资源面板要说清楚"当前角色手里有哪些 Jar"，而不是只给一个总数。
+function renderJarInventory(jars) {
+  const host = $("#jar-inventory");
+  if (!host) return;
+  const groups = new Map();
+  for (const jar of jars ?? []) {
+    const shape = jar.shape || String(jar.type || "").split("/")[0];
+    const entry = groups.get(shape) || { count: 0, element: jar.element || "" };
+    entry.count++;
+    groups.set(shape, entry);
+  }
+  host.innerHTML = '<span class="jar-inventory-label">当前 Jar</span>' + (groups.size
+    ? [...groups].map(([shape, entry]) =>
+        `<b class="jar-chip" style="--chip:${elementColor(entry.element)}">${escapeHtml(shape)} ×${entry.count}<i>${escapeHtml(entry.element)}</i></b>`).join("")
+    : '<b class="jar-empty">尚无 · 等待 V3 生产入账</b>');
+}
+
 function renderMission(mission) {
   if (!mission) return;
   $("#mission-title").textContent = mission.title;
@@ -1116,10 +1288,17 @@ $("#flow-panel").addEventListener("click", event => {
   if (action === "play") toggleFlowPlayback();
 });
 
-document.querySelectorAll(".skill-card").forEach(card => {
-  card.addEventListener("mouseenter", () => { game.selectedSkill = card.dataset.skill; });
-  card.addEventListener("focus", () => { game.selectedSkill = card.dataset.skill; });
-  card.addEventListener("click", () => startSkill(card.dataset.skill));
+document.querySelector("#skill-list").addEventListener("click", event => {
+  const card = event.target.closest("[data-skill]");
+  if (card && !card.disabled) startSkill(card.dataset.skill);
+});
+document.querySelector("#skill-list").addEventListener("mouseover", event => {
+  const card = event.target.closest("[data-skill]");
+  if (card) game.selectedSkill = card.dataset.skill;
+});
+document.querySelector("#skill-list").addEventListener("focusin", event => {
+  const card = event.target.closest("[data-skill]");
+  if (card) game.selectedSkill = card.dataset.skill;
 });
 const characterDescriptions = {
   "ranger-01": ["火元素圆形 Jar 生产；液体槽激活阳液。", "阳液"],
@@ -1128,30 +1307,70 @@ const characterDescriptions = {
 };
 $("#loadout-character").addEventListener("change", () => {
   const characterId = $("#loadout-character").value;
-  const [description, liquid] = characterDescriptions[characterId];
+  const [description, liquid] = characterDescriptions[characterId] || [];
   $("#loadout-character-info").textContent = description;
   $("#loadout-liquid-preview").textContent = liquid + " · 单一液种";
   const yin = characterId !== "ranger-01";
   $("#loadout-main").value = characterId === "frost-03" ? "yin-wide-main" : yin ? "yin-main" : "starter-main";
   $("#loadout-secondary").value = yin ? "yin-secondary" : "starter-secondary";
 });
-function updateLoadoutValidation(beamUnlocked = false) {
-  const slots = [$("#loadout-skill-1").value];
-  if (!$("#loadout-skill-2").disabled) slots.push($("#loadout-skill-2").value);
+function renderLoadoutSkillSlots(snapshot) {
+  const host = $("#loadout-skill-slots");
+  if (!host || !snapshot) return;
+  const slotCount = Math.max(1, snapshot.mission?.unlockedSkillSlots ?? 1);
+  const signature = slotCount + "|" + snapshot.skills.map(skill => skill.id + (skill.unlocked ? "+" : "-")).join(",");
+  if (host.dataset.signature !== signature) {
+    host.dataset.signature = signature;
+    const choices = snapshot.skills.map(skill =>
+      `<option value="${escapeHtml(skill.id)}" ${skill.unlocked ? "" : "disabled"}>${escapeHtml(skill.name)} · ${skill.unlocked ? "已拥有" : "尚未拥有"}</option>`).join("");
+    host.innerHTML = Array.from({ length: slotCount }, (_, index) =>
+      `<div class="loadout-skill-slot"><kbd>${index + 1}</kbd><select data-slot-index="${index}"><option value="">空槽 · 卸下技能</option>${choices}</select></div>`).join("");
+    host.querySelectorAll("select").forEach(select => select.addEventListener("change", () => {
+      syncLoadoutSkillChoices();
+      updateLoadoutValidation();
+    }));
+  }
+  const assignments = snapshot.skillSlotAssignments ?? [];
+  [...host.querySelectorAll("select")].forEach((select, index) => {
+    if (document.activeElement !== select) select.value = assignments[index] ?? "";
+  });
+  syncLoadoutSkillChoices();
+  updateLoadoutValidation();
+}
+// 同一技能不能装配到两个槽位（docs/14 §5.2）：已占用的选项在其它槽位禁用。
+function syncLoadoutSkillChoices() {
+  const host = $("#loadout-skill-slots");
+  if (!host) return;
+  const selects = [...host.querySelectorAll("select")];
+  const taken = new Map();
+  for (const select of selects) if (select.value) taken.set(select.value, select);
+  for (const select of selects) {
+    for (const option of select.options) {
+      if (!option.value) continue;
+      option.disabled = taken.has(option.value) && taken.get(option.value) !== select;
+    }
+  }
+}
+function currentLoadoutSkills() {
+  const host = $("#loadout-skill-slots");
+  if (!host) return ["pulse"];
+  return [...host.querySelectorAll("select")].map(select => select.value);
+}
+function updateLoadoutValidation() {
+  const slots = currentLoadoutSkills();
   const valid = slots.includes("pulse");
+  const slotCount = slots.length;
+  const hasBeam = !!state?.skills.find(skill => skill.id === "beam")?.unlocked;
   $("#launch-mission").disabled = !valid;
   $("#loadout-validation").textContent = !valid
     ? "当前任务要求至少装配 Pulse；可将它放在任意快捷栏位置。"
-    : beamUnlocked
-      ? "已拥有两个技能槽与 Beam 技能石，可自由装卸和调整顺序。"
-      : "当前拥有一个技能槽；完成任务可获得 Beam 技能石与第二技能槽。";
+    : hasBeam
+      ? "已获得 Beam 技能石与全部技能槽，可自由装卸和调整顺序。"
+      : `当前拥有 ${slotCount} 个技能槽：Pulse 为任务必需，其余位置可装配已拥有订单；完成任务可再解锁一个槽位与 Beam。`;
 }
-$("#loadout-skill-1").addEventListener("change", () => updateLoadoutValidation(!!state?.skills.find(skill => skill.id === "beam")?.unlocked));
-$("#loadout-skill-2").addEventListener("change", () => updateLoadoutValidation(!!state?.skills.find(skill => skill.id === "beam")?.unlocked));
 $("#launch-mission").addEventListener("click", async () => {
   const button = $("#launch-mission"); button.disabled = true;
-  const skillSlots = [$("#loadout-skill-1").value];
-  if (!$("#loadout-skill-2").disabled) skillSlots.push($("#loadout-skill-2").value);
+  const skillSlots = currentLoadoutSkills();
   try {
     const response = await fetch("/api/launch", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -1201,3 +1420,4 @@ function frame(now) {
 }
 initialize();
 requestAnimationFrame(frame);
+

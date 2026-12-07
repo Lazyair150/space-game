@@ -30,6 +30,28 @@ internal sealed record SkillProfile(
     SkillPolarity Polarity);
 
 /// <summary>
+/// 命中几何族：宿主只实现这几类覆盖方式，预览与命中必须共用同一参数（docs/06 §4、§8）。
+/// 新增技能必须落入其中一类；不允许"先有按钮再补规则"。
+/// </summary>
+internal enum SkillEffectKind
+{
+    /// <summary>以目标点为圆心的圆形领域。</summary>
+    Circle,
+
+    /// <summary>从起点指向目标的有限长度覆盖带。</summary>
+    Beam,
+
+    /// <summary>扇形齐射：多条与目标方向成固定夹角的覆盖带。</summary>
+    Fan,
+
+    /// <summary>链式：以目标点为首段搜索半径，逐跳转移到最近未命中单位。</summary>
+    Chain,
+
+    /// <summary>持续控制场：圆形领域 + 减速。</summary>
+    Frost,
+}
+
+/// <summary>
 /// Host-owned skill content definition. 需求行按宿主自己的分类规则重算派生标识；
 /// 它不是运行期 OrderId，也不代表 V3 认识"技能"这个概念。
 /// </summary>
@@ -44,7 +66,10 @@ internal sealed record SkillDefinition(
     int Length,
     int Damage,
     int DurationTicks,
-    bool InitiallyUnlocked)
+    bool InitiallyUnlocked,
+    SkillEffectKind EffectKind = SkillEffectKind.Circle,
+    int FanCount = 0,
+    int SlowPercent = 0)
 {
     public SkillProfile Profile => SkillCatalog.Classify(DemandLines);
 
@@ -88,7 +113,8 @@ internal static class SkillCatalog
                 Length: 0,
                 Damage: 72,
                 DurationTicks: 30,
-                InitiallyUnlocked: true),
+                InitiallyUnlocked: true,
+                EffectKind: SkillEffectKind.Circle),
             new SkillDefinition(
                 "beam",
                 "定向光束",
@@ -100,7 +126,69 @@ internal static class SkillCatalog
                 Length: 760,
                 Damage: 105,
                 DurationTicks: 20,
-                InitiallyUnlocked: false),
+                InitiallyUnlocked: false,
+                EffectKind: SkillEffectKind.Beam),
+            // 以下三项是把 docs/13 §2.3 的蓝图转为可玩订单的内容：需求行、几何、伤害与持续 Tick
+            // 全部显式声明，预览与命中共用同一组参数（docs/06 §8）。它们不因"名字像高级技能"而
+            // 自动获得效果；每一项都必须有独立验收。
+            new SkillDefinition(
+                "skill.chain-lightning",
+                "雷链",
+                "阳性中级订单：以目标为首段，在 260 范围内逐跳串联最多 3 个敌人；需求 6 个 Jar，其中 3 个需充阳液。",
+                Array.AsReadOnly(new[]
+                {
+                    Line("方", V3Liquid.Yang, 2),
+                    Line("圆", V3Liquid.Yang, 1),
+                    Line("长", V3Liquid.Empty, 2),
+                    Line("方", V3Liquid.Empty, 1),
+                }),
+                V3OrderType.B,
+                Radius: 260,
+                Width: 0,
+                Length: 0,
+                Damage: 90,
+                DurationTicks: 8,
+                InitiallyUnlocked: true,
+                EffectKind: SkillEffectKind.Chain),
+            new SkillDefinition(
+                "skill.frost-field",
+                "寒霜阵",
+                "阴性中级订单：半径 190 的持续控制场，40 Tick 内减速并持续伤害；需求 4 个 Jar，其中 2 个需充阴液。",
+                Array.AsReadOnly(new[]
+                {
+                    Line("圆", V3Liquid.Empty, 1),
+                    Line("方", V3Liquid.Yin, 2),
+                    Line("长", V3Liquid.Empty, 1),
+                }),
+                V3OrderType.B,
+                Radius: 190,
+                Width: 0,
+                Length: 0,
+                Damage: 48,
+                DurationTicks: 40,
+                InitiallyUnlocked: true,
+                EffectKind: SkillEffectKind.Frost,
+                SlowPercent: 45),
+            new SkillDefinition(
+                "skill.star-barrage",
+                "星域齐射",
+                "高级中性订单：8 个 Jar、四种形状，交付后从起点向目标方向散射 5 条覆盖带；单条宽 46、长 720，持续 16 Tick。",
+                Array.AsReadOnly(new[]
+                {
+                    Line("圆", V3Liquid.Empty, 3),
+                    Line("方", V3Liquid.Empty, 2),
+                    Line("长", V3Liquid.Empty, 2),
+                    Line("三角", V3Liquid.Empty, 1),
+                }),
+                V3OrderType.B,
+                Radius: 0,
+                Width: 46,
+                Length: 720,
+                Damage: 72,
+                DurationTicks: 16,
+                InitiallyUnlocked: true,
+                EffectKind: SkillEffectKind.Fan,
+                FanCount: 5),
         });
 
     public static IReadOnlyList<SkillDefinition> StartingSkills => Definitions;
