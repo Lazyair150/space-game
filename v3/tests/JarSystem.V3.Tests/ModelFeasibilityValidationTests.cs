@@ -153,6 +153,25 @@ public sealed class ModelFeasibilityValidationTests
     }
 
     [Fact]
+    public void MatcherPrunesDemandGroupWhenDistinctAvailableSourcesAreInsufficient()
+    {
+        var world = new World(TestData.MainWorkbench(jarCapacity: 2), TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("圆"));
+        var target = new JarType(TestData.Shape("圆"), LiquidMark.Empty);
+        var demand = new OrderDemand(OrderType.A, new Dictionary<JarType, int>
+        {
+            [target] = 2,
+        });
+
+        var selected = ModelPlanner.FindBestMatchingPath(
+            world, demand, ModelPlanner.BuildRuleSpace(world, demand), out var metrics);
+
+        Assert.Null(selected);
+        Assert.Equal(0, metrics.VisitedNodes);
+        Assert.True(metrics.InventoryPruned > 0);
+    }
+
+    [Fact]
     public void LiquidSchedulerIsCompleteForEveryOperationMultisetUpToTen()
     {
         for (var total = 0; total <= 10; total++)
