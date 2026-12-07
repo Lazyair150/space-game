@@ -222,6 +222,74 @@ public sealed class ModelFeasibilityValidationTests
     }
 
     [Fact]
+    public void QuantitySolverMatchesLegacyAndCompleteOracleForThreeJarBOrders()
+    {
+        var random = new Random(20261210);
+        var shapes = new[] { "圆", "方", "三角", "长" };
+
+        for (var scenario = 0; scenario < 24; scenario++)
+        {
+            var mainLiquidCapacity = random.Next(1, 4);
+            var secondaryLiquidCapacity = random.Next(1, 4);
+            var world = new World(
+                TestData.MainWorkbench(
+                    jarCapacity: 5,
+                    liquidCapacity: mainLiquidCapacity,
+                    storedLiquidCount: random.Next(mainLiquidCapacity + 1)),
+                TestData.Secondary(
+                    jarCapacity: 5,
+                    liquidCapacity: secondaryLiquidCapacity,
+                    storedLiquidCount: random.Next(secondaryLiquidCapacity + 1)));
+
+            AddRandomJars(world.Resource, random, shapes, random.Next(1, 4));
+            AddRandomJars(world.Main, random, shapes, random.Next(0, 3));
+            AddRandomJars(world.Secondary, random, shapes, random.Next(0, 3));
+
+            for (var liquid = 0; liquid < random.Next(0, 3); liquid++)
+                Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+
+            var first = new JarType(
+                TestData.Shape(shapes[random.Next(shapes.Length)]),
+                random.Next(2) == 0 ? LiquidMark.Empty : LiquidMark.Yang);
+            var second = new JarType(
+                TestData.Shape(shapes[random.Next(shapes.Length)]),
+                random.Next(2) == 0 ? LiquidMark.Empty : LiquidMark.Yang);
+            while (second == first)
+            {
+                second = new JarType(
+                    TestData.Shape(shapes[random.Next(shapes.Length)]),
+                    random.Next(2) == 0 ? LiquidMark.Empty : LiquidMark.Yang);
+            }
+
+            var demand = new OrderDemand(OrderType.B, new Dictionary<JarType, int>
+            {
+                [first] = 2,
+                [second] = 1,
+            });
+            var oracle = ModelPlanner.Solve(world, demand, maxPaths: 100_000);
+            Assert.True(oracle.IsComplete,
+                $"Three-jar B-route oracle unexpectedly truncated in scenario {scenario}.");
+
+            var expected = oracle.Paths
+                .Where(path => path.MatchesOrder(demand) && path.Matches(world))
+                .OrderBy(path => path.PredictedCost(world))
+                .ThenBy(path => path.Signature, StringComparer.Ordinal)
+                .FirstOrDefault();
+            var rules = ModelPlanner.BuildRuleSpace(world, demand);
+            var legacy = ModelPlanner.FindBestMatchingPathLegacy(
+                world, demand, rules, out var legacyMetrics);
+            var quantity = ModelPlanner.FindBestMatchingPathByQuantity(
+                world, demand, rules, out var quantityMetrics);
+
+            Assert.Equal(expected?.Signature, legacy?.Signature);
+            Assert.Equal(legacy?.Signature, quantity?.Signature);
+            Assert.Equal(legacy?.PredictedCost(world), quantity?.PredictedCost(world));
+            Assert.True(legacyMetrics.VisitedNodes > 0 || expected is null && legacy is null);
+            Assert.True(quantityMetrics.VisitedNodes > 0 || quantity is null);
+        }
+    }
+
+    [Fact]
     public void AllBuiltInTemplatesMatchFromFinalWorkbenchAcrossBothRoutesAndBenchCapacities()
     {
         foreach (var template in OrderLibrary.Templates)
@@ -325,6 +393,9 @@ public sealed class ModelFeasibilityValidationTests
         Assert.Equal(selected?.Signature, quantity?.Signature);
         Assert.Equal(selected?.PredictedCost(world), quantity?.PredictedCost(world));
         Assert.True(quantityMetrics.VisitedNodes > 0);
+        Assert.True(quantityMetrics.VisitedNodes < metrics.VisitedNodes,
+            $"Quantity-state search should visit fewer nodes than the legacy matcher for {type}; " +
+            $"quantity={quantityMetrics.VisitedNodes}, legacy={metrics.VisitedNodes}.");
 
         Assert.NotNull(selected);
         Assert.True(metrics.CompleteCandidates > 0);
