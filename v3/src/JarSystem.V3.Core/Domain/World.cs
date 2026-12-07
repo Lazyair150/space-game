@@ -54,11 +54,19 @@ public sealed class World
     /// 空槽从创建开始即关闭：不接收资源、不参与路线；之后可通过 TryAttachWorkbench 装配。
     /// Resource/Order 是普通区域，不接受 Workbench。
     /// </summary>
+    /// <summary>兼容旧 ShapeId 注册入口。</summary>
     public World(Workbench? main, Workbench? secondary, IEnumerable<ShapeId>? additionalJarTypeIds = null)
+        : this(
+            main,
+            secondary,
+            additionalJarTypeIds?.Select(typeId => (JarTypeId)typeId) ?? Array.Empty<JarTypeId>())
     {
-        _additionalJarTypeIds = (additionalJarTypeIds ?? Array.Empty<ShapeId>())
-            .Where(typeId => typeId.Id > 0)
-            .Select(typeId => (JarTypeId)typeId)
+    }
+
+    public World(Workbench? main, Workbench? secondary, IEnumerable<JarTypeId>? additionalTypeIds)
+    {
+        _additionalJarTypeIds = (additionalTypeIds ?? Array.Empty<JarTypeId>())
+            .Where(typeId => typeId.Value > 0)
             .ToHashSet();
 
         IncarnationId = WorldIncarnationId.New();
