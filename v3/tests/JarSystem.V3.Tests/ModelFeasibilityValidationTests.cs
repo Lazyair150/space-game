@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Core.Solving;
+using JarSystem.V3.Core.Solving.Model;
+using Xunit;
+
+namespace JarSystem.V3.Tests;
+
+public sealed class ModelFeasibilityValidationTests
+{
+    [Fact]
+    public void BuiltInTemplatesStayWithinTheTenJarStressBound()
+    {
+        Assert.NotEmpty(OrderLibrary.Templates);
+        Assert.All(OrderLibrary.Templates, template =>
+            Assert.InRange(template.Total, 1, 10));
+        Assert.Equal(9, OrderLibrary.Templates.Max(template => template.Total));
+    }
+
+    [Theory]
+    [InlineData("H1-02", OrderType.A)]
+    [InlineData("H1-02", OrderType.B)]
+    [InlineData("H1-01", OrderType.A)]
+    [InlineData("H1-01", OrderType.B)]
+    public void LargestAndBranchingTemplatesReportCompleteUniqueRulePaths(string templateId, OrderType type)
+    {
+        var template = Assert.Single(OrderLibrary.Templates, item => item.Id == templateId);
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0));
+
+        var result = ModelPlanner.Solve(world, template.ToDemand(type), maxPaths: 100_000);
+
+        Assert.True(result.IsComplete,
+            $"Template {templateId}/{type} reached the path cap: {result.Paths.Count} paths.");
+        Assert.Equal(
+            result.Paths.Count,
+            result.Paths.Select(path => path.Signature).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
+    public void PredictedCostEqualsConcretePlanAndCompletedExecutionCost()
+    {
+        var scenarios = new[]
+        {
+            BuildUserScenario(),
+            BuildSharedLiquidScenario(),
+            BuildMainHelperToSecondaryScenario(),
+        };
+
+        foreach (var (world, demand) in scenarios)
+        {
+            var rules = ModelPlanner.Solve(world, demand);
+            var matching = rules.Paths.Where(path => path.Matches(world)).ToArray();
+            Assert.NotEmpty(matching);
+
+            foreach (var path in matching)
+            {
+                var model = ModelWorld.From(world, demand);
+                var plan = path.BuildPlan(model, world);
+                Assert.Equal(path.PredictedCost(world), plan.Cost);
+            }
+
+            var selected = matching
+                .OrderBy(path => path.PredictedCost(world))
+                .ThenBy(path => path.Signature, StringComparer.Ordinal)
+                .First();
+            var expectedCost = selected.PredictedCost(world);
+            var execution = Execution.CreateFromPath(world, demand, selected);
+            execution.Run();
+
+            Assert.Equal(ExecutionState.Delivered, execution.State);
+            Assert.Equal(expectedCost, execution.ActualCost);
+        }
+    }
+
+    [Fact]
+    public void LiquidSchedulerIsCompleteForEveryOperationMultisetUpToTen()
+    {
+        for (var total = 0; total <= 10; total++)
+        {
+            for (var fills = 0; fills <= total; fills++)
+            {
+                for (var drains = 0; drains <= total - fills; drains++)
+                {
+                    var neutral = total - fills - drains;
+                    var operations = Enumerable.Repeat(1, fills)
+                        .Concat(Enumerable.Repeat(-1, drains))
+                        .Concat(Enumerable.Repeat(0, neutral))
+                        .Select(delta => new ModelJarLineage(
+                            ModelState.Resource,
+                            new JarType(TestData.Shape("圆"), LiquidMark.Empty),
+                            ModelState.Main,
+                            new JarType(TestData.Shape("圆"), LiquidMark.Empty),
+                            delta switch
+                            {
+                                1 => WorkbenchOperationKind.Fill,
+                                -1 => WorkbenchOperationKind.Drain,
+                                _ => WorkbenchOperationKind.Reshape,
+                            },
+                            delta == 1 ? 1 : 0,
+                            delta))
+                        .ToArray();
+
+                    for (var capacity = 1; capacity <= 10; capacity++)
+                    {
+                        for (var occupancy = 0; occupancy <= capacity; occupancy++)
+                        {
+                            for (var available = 0; available <= occupancy; available++)
+                            {
+                                var expected = ReferenceCanSchedule(
+                                    fills, drains, available, occupancy, capacity);
+                                var actual = ModelFeasibilityPath.TrySchedule(
+                                    operations,
+                                    available,
+                                    occupancy,
+                                    capacity,
+                                    out var ordered,
+                                    out _);
+
+                                Assert.Equal(expected, actual);
+                                if (actual)
+                                {
+                                    Assert.Equal(total, ordered.Count);
+                                    Assert.Equal(fills, ordered.Count(item => item.LiquidDelta == 1));
+                                    Assert.Equal(drains, ordered.Count(item => item.LiquidDelta == -1));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static (World World, OrderDemand Demand) BuildUserScenario()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.Main.AddJar(TestData.Jar("方"));
+        world.Secondary.AddJar(TestData.Jar("三角"));
+        var demand = Demand(OrderType.B,
+            ("长", LiquidMark.Empty, 1),
+            ("三角", LiquidMark.Empty, 1));
+        return (world, demand);
+    }
+
+    private static (World World, OrderDemand Demand) BuildSharedLiquidScenario()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("圆"));
+        world.Resource.AddJar(TestData.Jar("方"));
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+        var demand = Demand(OrderType.A,
+            ("圆", LiquidMark.Yang, 1),
+            ("方", LiquidMark.Yang, 1));
+        return (world, demand);
+    }
+
+    private static (World World, OrderDemand Demand) BuildMainHelperToSecondaryScenario()
+    {
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 3, liquidCapacity: 1, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 1, liquidCapacity: 1, storedLiquidCount: 0));
+        world.Main.AddJar(TestData.Jar("长"));
+        world.Main.AddJar(TestData.Jar("方", LiquidMark.Yang));
+        var demand = Demand(OrderType.B, ("长", LiquidMark.Yang, 1));
+        return (world, demand);
+    }
+
+    private static bool ReferenceCanSchedule(
+        int fills,
+        int drains,
+        int available,
+        int occupancy,
+        int capacity)
+    {
+        var pending = new Queue<(int Fills, int Drains, int Available, int Occupancy)>();
+        var visited = new HashSet<(int, int, int, int)>();
+        pending.Enqueue((fills, drains, available, occupancy));
+
+        while (pending.Count > 0)
+        {
+            var state = pending.Dequeue();
+            if (state.Fills == 0 && state.Drains == 0)
+                return true;
+            if (!visited.Add(state))
+                continue;
+
+            if (state.Fills > 0 && state.Available > 0)
+                pending.Enqueue((state.Fills - 1, state.Drains, state.Available - 1, state.Occupancy - 1));
+            if (state.Drains > 0 && state.Occupancy < capacity)
+                pending.Enqueue((state.Fills, state.Drains - 1, state.Available + 1, state.Occupancy + 1));
+        }
+
+        return false;
+    }
+
+    private static OrderDemand Demand(
+        OrderType type,
+        params (string Shape, LiquidMark Liquid, int Count)[] items)
+    {
+        var counts = new Dictionary<JarType, int>();
+        foreach (var (shape, liquid, count) in items)
+            counts[new JarType(TestData.Shape(shape), liquid)] = count;
+        return new OrderDemand(type, counts);
+    }
+}
