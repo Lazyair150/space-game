@@ -161,13 +161,11 @@ public sealed class ModelFeasibilityRuleSpaceTests
     private static (World World, OrderDemand Demand) BuildUserScenario()
     {
         var world = new World(
-            TestData.MainWorkbench(jarCapacity: 2, liquidCapacity: 2, storedLiquidCount: 1),
-            TestData.Secondary(jarCapacity: 2, liquidCapacity: 2));
-        world.Main.AddJar(TestData.Jar("方"));
+            TestData.MainWorkbench(jarCapacity: 1, liquidCapacity: 1, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 1, liquidCapacity: 1, storedLiquidCount: 0));
         world.Secondary.AddJar(TestData.Jar("三角"));
         var demand = new OrderDemand(OrderType.B, new Dictionary<JarType, int>
         {
-            [new JarType(TestData.Shape("长"), LiquidMark.Empty)] = 1,
             [new JarType(TestData.Shape("三角"), LiquidMark.Empty)] = 1,
         });
         return (world, demand);
@@ -176,15 +174,13 @@ public sealed class ModelFeasibilityRuleSpaceTests
     private static (World World, OrderDemand Demand) BuildSharedLiquidScenario()
     {
         var world = new World(
-            TestData.MainWorkbench(jarCapacity: 2, liquidCapacity: 2, storedLiquidCount: 1),
-            TestData.Secondary(jarCapacity: 2, liquidCapacity: 2));
+            TestData.MainWorkbench(jarCapacity: 1, liquidCapacity: 1, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 1, liquidCapacity: 1));
         world.Resource.AddJar(TestData.Jar("圆"));
-        world.Resource.AddJar(TestData.Jar("方"));
         Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
         var demand = new OrderDemand(OrderType.A, new Dictionary<JarType, int>
         {
             [new JarType(TestData.Shape("圆"), LiquidMark.Yang)] = 1,
-            [new JarType(TestData.Shape("方"), LiquidMark.Yang)] = 1,
         });
         return (world, demand);
     }
