@@ -1,12 +1,5 @@
 namespace JarSystem.V3.Core.Domain;
 
-/// <summary>提交的终态；故障提交不是普通提交，不进入 Committed 状态。</summary>
-internal enum CommitStatus
-{
-    Committed,
-    Faulted,
-}
-
 /// <summary>提交内部阶段的诊断标签，只用于故障记录，不参与提交身份。</summary>
 internal enum CommitPhase
 {
@@ -156,7 +149,6 @@ internal sealed class CommitEnvelope
         ChangedQueues = changedQueues;
         _facts = [];
         _factView = _facts.AsReadOnly();
-        Status = CommitStatus.Committed;
     }
 
     public CommitIdentity Identity { get; }
@@ -171,8 +163,6 @@ internal sealed class CommitEnvelope
 
     /// <summary>本次提交中变化的工作台队列及其已发布版本。</summary>
     public IReadOnlyList<QueueVersionInfo> ChangedQueues { get; }
-
-    public CommitStatus Status { get; }
 
     public static CommitEnvelope Create(
         CommitIdentity identity,
