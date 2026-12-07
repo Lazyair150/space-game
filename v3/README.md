@@ -52,7 +52,7 @@ v3/
 
 ## 快速开始
 
-从仓库根目录运行 `v3\\run.bat`（构建、启动 Web、打开浏览器）；或手动：
+从仓库根目录运行 `v3\run.bat`（构建、启动 Web、打开浏览器）；或手动：
 
 ```bat
 dotnet build v3\JarSystem.V3.slnx -c Release
@@ -61,7 +61,7 @@ dotnet run --project v3\tests\JarSystem.V3.Tests\JarSystem.V3.Tests.csproj -c Re
 
 xUnit v3 的测试项目本身就是可执行程序；`dotnet run` 是这里的标准测试入口。
 
-Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.csproj -c Release`，打开 <http://127.0.0.1:5080>；它直接运行 Core，不是 JS 重写。`v3\\run.bat` 会构建、启动并打开浏览器。
+Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.csproj -c Release`，打开 <http://127.0.0.1:5080>；它直接运行 Core，不是 JS 重写。`v3\run.bat` 会构建、启动并打开浏览器。
 
 ## 独立性
 
