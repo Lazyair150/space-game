@@ -35,13 +35,16 @@ public sealed record OrderReadout(
     /// </summary>
     public int PredictedCost { get; init; } = 0;
 
-    /// <summary>规则求解器枚举出的来源/操作组合数量。</summary>
+    /// <summary>当前读出中选出的具体路径数量；因子化规则空间不会全量物化路径组合。</summary>
     public int RulePathCount { get; init; }
+
+    /// <summary>因子化规则空间中的单 Jar 规则选项总数。</summary>
+    public int RuleOptionCount { get; init; }
 
     /// <summary>被当前资源状态满足且代价最低的规则路径；供执行预览/启动复用。</summary>
     public ModelFeasibilityPath? SelectedPath { get; init; }
 
-    /// <summary>是否已完整枚举规则路径；达到枚举上限时为 false。</summary>
+    /// <summary>规则空间是否完整构造；不再受具体路径物化上限影响。</summary>
     public bool RulePathsComplete { get; init; } = true;
 }
 
@@ -76,7 +79,7 @@ public sealed class Monitor
     private readonly ReadOnlyCollection<OrderReadout> _readoutsView;
     private readonly HashSet<OrderDemand> _feasible = new();
     private readonly List<MonitorEvent> _events = new();
-    private readonly Dictionary<OrderDemand, (WorkbenchId? Main, WorkbenchId? Secondary, ModelFeasibilityResult Result)> _rulePaths = new();
+    private readonly Dictionary<OrderDemand, (WorkbenchId? Main, WorkbenchId? Secondary, ModelFeasibilityRuleSpace RuleSpace)> _ruleSpaces = new();
     private int _tick;
 
     public Monitor(World world, IEnumerable<OrderDemand> orders)
@@ -179,30 +182,26 @@ public sealed class Monitor
         return index;
     }
 
-    private ModelFeasibilityResult RulePathsFor(OrderDemand order)
+    private ModelFeasibilityRuleSpace RuleSpaceFor(OrderDemand order)
     {
         var mainId = _world.Main.Workbench?.Id;
         var secondaryId = order.Type == OrderType.B ? _world.Secondary.Workbench?.Id : null;
-        if (_rulePaths.TryGetValue(order, out var cached) &&
+        if (_ruleSpaces.TryGetValue(order, out var cached) &&
             cached.Main == mainId && cached.Secondary == secondaryId)
         {
-            return cached.Result;
+            return cached.RuleSpace;
         }
 
         PlanSolves++;
-        var result = ModelPlanner.Solve(_world, order);
-        _rulePaths[order] = (mainId, secondaryId, result);
-        return result;
+        var ruleSpace = ModelPlanner.BuildRuleSpace(_world, order);
+        _ruleSpaces[order] = (mainId, secondaryId, ruleSpace);
+        return ruleSpace;
     }
 
     private OrderReadout BuildReadout(OrderDemand order, OrderOutcome outcome)
     {
-        var rules = RulePathsFor(order);
-        var matched = rules.Paths
-            .Where(path => path.Matches(_world))
-            .OrderBy(path => path.PredictedCost(_world))
-            .ThenBy(path => path.Signature, StringComparer.Ordinal)
-            .FirstOrDefault();
+        var rules = RuleSpaceFor(order);
+        var matched = ModelPlanner.FindBestMatchingPath(_world, order, rules);
         var feasible = matched is not null;
         var lastWorkbench = order.Type == OrderType.A
             ? _world.Main.Workbench
@@ -214,7 +213,7 @@ public sealed class Monitor
                 ? "已中止"
                 : feasible
                     ? "可行"
-                    : rules.IsComplete && rules.Paths.Count == 0
+                    : rules.Rejection is not null
                         ? "不可行"
                         : "待定";
         var sources = matched is null
@@ -233,13 +232,11 @@ public sealed class Monitor
                 .ToList();
         var missing = feasible
             ? new List<string>()
-            : rules.IsComplete && rules.Paths.Count == 0
-                ? new List<string> { rules.Rejection ?? "工作台规则下不存在可行路径。" }
+            : rules.Rejection is not null
+                ? new List<string> { rules.Rejection }
                 : new List<string>
                 {
-                    rules.IsComplete
-                        ? "当前资源状态尚未满足任何一条规则路径。"
-                        : "当前资源状态尚未匹配到已枚举路径，且规则路径枚举尚未完成。"
+                    "当前库存尚未满足因子化规则空间中的任何可执行组合。"
                 };
         var routeIds = _world.RouteFor(order.Type)
             .Skip(1)
@@ -256,10 +253,11 @@ public sealed class Monitor
         {
             RouteWorkbenchIds = routeIds,
             PredictedCost = matched?.PredictedCost(_world) ?? 0,
-            RulePathCount = rules.Paths.Count,
+            RulePathCount = matched is null ? 0 : 1,
+            RuleOptionCount = rules.DemandGroups.Sum(group => group.Alternatives.Count) +
+                              rules.Workbenches.Sum(bench => bench.HelperDrainAlternatives.Count),
             SelectedPath = matched,
-            RulePathsComplete = rules.IsComplete,
+            RulePathsComplete = true,
         };
     }
-
 }
