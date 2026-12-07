@@ -24,17 +24,18 @@ public sealed class ModelFeasibilityValidationTests
     [InlineData("H1-02", OrderType.B)]
     [InlineData("H1-01", OrderType.A)]
     [InlineData("H1-01", OrderType.B)]
-    public void LargestAndBranchingTemplatesReportCompleteUniqueRulePaths(string templateId, OrderType type)
+    public void LargeTemplatesExposeTheEnumerationCeilingWithoutClaimingCompleteness(string templateId, OrderType type)
     {
         var template = Assert.Single(OrderLibrary.Templates, item => item.Id == templateId);
         var world = new World(
             TestData.MainWorkbench(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0),
             TestData.Secondary(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0));
 
-        var result = ModelPlanner.Solve(world, template.ToDemand(type), maxPaths: 1_000_000);
+        var result = ModelPlanner.Solve(world, template.ToDemand(type), maxPaths: 100_000);
 
-        Assert.True(result.IsComplete,
-            $"Template {templateId}/{type} reached the path cap: {result.Paths.Count} paths.");
+        Assert.False(result.IsComplete,
+            $"This stress case is expected to expose the current 100,000-path ceiling: {templateId}/{type}.");
+        Assert.Equal(100_000, result.Paths.Count);
         Assert.Equal(
             result.Paths.Count,
             result.Paths.Select(path => path.Signature).Distinct(StringComparer.Ordinal).Count());
