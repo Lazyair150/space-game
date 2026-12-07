@@ -231,7 +231,7 @@ public sealed class MonitorTests
 
         Assert.True(fitsResult.CanBeFeasible);
         Assert.Empty(exceedsResult.Paths);
-        Assert.Contains("最终交付工作台", exceedsResult.Rejection);
+        Assert.Contains("最终交付工作台", exceedsResult.Rejection!);
     }
 
     [Fact]
