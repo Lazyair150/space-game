@@ -247,7 +247,7 @@ World 构造时通过 `WireQueue` 订阅每个已装配工作台的 Queue.Change
 | Zone | ApplyAddLiquid / ApplyRemoveLiquid(OfType) | World 液体命令、Execution 转移 | WorldMutationBoundaryTests、ZoneTransferTests |
 | Zone | Check/ApplyWorkbenchOperation | World.ApplyWorkbenchOperation；队列附着 World 时的队首执行 | WorldAuthorityTests、WorkbenchQueueTests |
 | Zone | ApplyDeliverJars | Execution.Deliver | ExecutionTests、WorldSchedulerTests |
-| Workbench | AddJar / RemoveJar | Zone 对工作台槽的资源委托 | WorldMutationBoundaryTests、ExecutionTests |
+| Workbench | AddJar / RemoveJar / RemoveJars | Zone 对工作台槽的资源委托；RemoveJars 由 Zone.ApplyDeliverJars 批量交付调用 | WorldMutationBoundaryTests、ExecutionTests、ZoneTransferTests |
 | Workbench | TryApply / TryAddLiquid / RemoveLiquid | Zone.ApplyCheckedWorkbenchOperation；独立 Workbench 队列的无 World 场景 | WorkbenchOperationTests、WorkbenchQueueTests |
 | Workbench | Reserve/Consume/ReleaseAllLiquidReservations | Zone 对工作台账本的委托 | WorkbenchReservationAtomicityTests |
 | Queue | Enqueue / TryExecuteHead / TryTakeResult / CancelExecution | Execution 的 QueueEnqueue/QueueExecute/QueueResultConsume/Abort/Deliver 转移 | WorkbenchQueueTests、WorldAuthorityTests、WorldSchedulerTests |
