@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -22,7 +23,11 @@ public sealed record OrderReadout(
     string Stage,
     IReadOnlyList<string> Missing,
     IReadOnlyList<string> Sources,
-    bool CanFitAtEnd);
+    bool CanFitAtEnd)
+{
+    /// <summary>模型路线上按边界顺序记录的工作台身份；空槽端为 null。</summary>
+    public IReadOnlyList<WorkbenchId?> RouteWorkbenchIds { get; init; } = Array.Empty<WorkbenchId?>();
+}
 
 /// <summary>监视事件：可行集变化、订单完成/中止。</summary>
 public enum MonitorEventKind
@@ -49,11 +54,13 @@ public sealed class Monitor
 {
     private readonly World _world;
     private readonly List<OrderDemand> _orders = new();
+    private readonly ReadOnlyCollection<OrderDemand> _ordersView;
     private readonly List<OrderOutcome> _outcomes = new();
     private readonly List<OrderReadout> _readouts = new();
+    private readonly ReadOnlyCollection<OrderReadout> _readoutsView;
     private readonly HashSet<OrderDemand> _feasible = new();
     private readonly List<MonitorEvent> _events = new();
-    private readonly Dictionary<OrderDemand, (int Version, ModelPlan? Plan)> _plans = new();
+    private readonly Dictionary<OrderDemand, (int Version, ModelPlan? Plan, ModelWorld Model)> _plans = new();
     private int _tick;
 
     public Monitor(World world, IEnumerable<OrderDemand> orders)
@@ -61,6 +68,8 @@ public sealed class Monitor
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(orders);
         _world = world;
+        _ordersView = _orders.AsReadOnly();
+        _readoutsView = _readouts.AsReadOnly();
         foreach (var order in orders)
         {
             _orders.Add(order);
@@ -69,11 +78,11 @@ public sealed class Monitor
         }
     }
 
-    public IReadOnlyList<OrderDemand> Orders => _orders;
+    public IReadOnlyList<OrderDemand> Orders => _ordersView;
 
-    public IReadOnlyList<OrderReadout> Readouts => _readouts;
+    public IReadOnlyList<OrderReadout> Readouts => _readoutsView;
 
-    public IReadOnlyList<OrderDemand> FeasibleOrders => _feasible.ToList();
+    public IReadOnlyList<OrderDemand> FeasibleOrders => Array.AsReadOnly(_feasible.ToArray());
 
     public int Tick => _tick;
 
@@ -82,9 +91,9 @@ public sealed class Monitor
 
     public MonitorSnapshot Snapshot() => new(
         _tick,
-        _events.ToList(),
-        _readouts.ToList(),
-        _feasible.ToList());
+        Array.AsReadOnly(_events.ToArray()),
+        Array.AsReadOnly(_readouts.ToArray()),
+        Array.AsReadOnly(_feasible.ToArray()));
 
     public OrderReadout Readout(OrderDemand order) => _readouts[IndexOf(order)];
 
@@ -161,8 +170,9 @@ public sealed class Monitor
         }
 
         PlanSolves++;
-        var plan = ModelPlanner.Solve(ModelWorld.From(_world, order));
-        _plans[order] = (version, plan);
+        var model = ModelWorld.From(_world, order);
+        var plan = ModelPlanner.Solve(model);
+        _plans[order] = (version, plan, model);
         return plan;
     }
 
@@ -170,10 +180,10 @@ public sealed class Monitor
     {
         var plan = PlanFor(order);
         var feasible = plan is not null;
-        var last = order.Type == OrderType.A
-            ? _world.Main.Workbench!
-            : _world.Secondary.Workbench!;
-        var canFit = order.TotalJars <= last.JarCapacity;
+        var lastWorkbench = order.Type == OrderType.A
+            ? _world.Main.Workbench
+            : _world.Secondary.Workbench;
+        var canFit = lastWorkbench is not null && order.TotalJars <= lastWorkbench.JarCapacity;
         var stage = outcome == OrderOutcome.Fulfilled
             ? "已交付"
             : outcome == OrderOutcome.Aborted
@@ -191,14 +201,35 @@ public sealed class Monitor
                 .ToList();
         var missing = feasible
             ? new List<string>()
-            : new List<string> { "模型找不到计划。" };
+            : new List<string> { MissingReason(order) };
+        var routeIds = plan is null
+            ? Array.Empty<WorkbenchId?>()
+            : _plans[order].Model.Route.Select(boundary => boundary.ToWorkbenchId).ToArray();
         return new OrderReadout(
             order,
             outcome,
             feasible,
             stage,
-            missing,
-            sources,
-            canFit);
+            Array.AsReadOnly(missing.ToArray()),
+            Array.AsReadOnly(sources.ToArray()),
+            canFit)
+        {
+            RouteWorkbenchIds = routeIds,
+        };
+    }
+
+    private string MissingReason(OrderDemand order)
+    {
+        if (_world.Main.Workbench is null)
+        {
+            return "主工作台槽位为空，A/B 路线都不可行。";
+        }
+
+        if (order.Type == OrderType.B && _world.Secondary.Workbench is null)
+        {
+            return "从工作台槽位为空，B 路线不可行。";
+        }
+
+        return "模型找不到计划。";
     }
 }

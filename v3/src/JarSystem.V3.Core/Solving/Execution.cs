@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving.Model;
 
@@ -36,6 +37,9 @@ public sealed record JarChange(Jar Jar, string Zone, int SlotIndex, JarType Befo
 /// <summary>散装液在一次放闸中的变化。</summary>
 public sealed record LiquidMove(LiquidMark Type, int Moved, int Remaining);
 
+/// <summary>一次路径事件中 Jar 载荷的请求、成功移动与剩余数量。</summary>
+public sealed record JarTransferSummary(int Requested, int Moved, int Remaining);
+
 /// <summary>一条执行事件；描述是给人看的，数值是给断言用的。</summary>
 public sealed record ExecutionEvent(
     ExecutionEventKind Kind,
@@ -52,7 +56,8 @@ public sealed record ExecutionEvent(
     int Sequence = 0,
     int SchemaVersion = 0,
     int? ExecutionId = null,
-    int StageIndex = 0);
+    int StageIndex = 0,
+    JarTransferSummary? JarTransfer = null);
 
 /// <summary>
 /// 订单实现**过程**：直接用模型计划里的动作驱动世界。
@@ -67,17 +72,24 @@ public sealed class Execution
     private readonly ModelWorld _model;
     private readonly ModelPlan _plan;
     private readonly List<Jar> _locked;
+    private readonly ReadOnlyCollection<Jar> _lockedView;
     private readonly Dictionary<ModelJar, List<Jar>> _map;
     private readonly HashSet<Jar> _operated;
-    private readonly List<(Zone Zone, LiquidMark Type, int Count)> _liquidReservations = [];
+    private readonly List<(Zone Zone, LiquidMark Type, int Count)> _plannedReservations = [];
+    // 预留数量只由 Zone 按 ExecutionId 记账；Execution 不复制数量，避免双账本漂移。
     private readonly IReadOnlyList<ModelStage> _stages;
     private int _stageIndex;
     private bool _stageOk = true;
     private readonly List<ExecutionEvent> _events;
+    private readonly ReadOnlyCollection<ExecutionEvent> _eventsView;
+    private readonly List<Exception> _observerErrors = [];
+    private readonly ReadOnlyCollection<Exception> _observerErrorsView;
     private readonly Action<ExecutionEvent>? _onEvent;
     private ExecutionState _state;
     private int? _executionId;
     private int _delivered;
+    private int _stepCount;
+    private bool _notifying;
     private int _nextAction;
     private WorkbenchAction? _pendingOperation;
     private Jar? _pendingSource;
@@ -95,26 +107,64 @@ public sealed class Execution
         _model = model;
         _plan = plan;
         _locked = new List<Jar>();
+        _lockedView = _locked.AsReadOnly();
         _map = new Dictionary<ModelJar, List<Jar>>();
         _operated = new HashSet<Jar>(ReferenceEqualityComparer.Instance);
         _stages = ModelStages.Build(model, plan.Actions);
         _events = new List<ExecutionEvent>();
+        _eventsView = _events.AsReadOnly();
+        _observerErrorsView = _observerErrors.AsReadOnly();
         _onEvent = onEvent;
         _state = ExecutionState.Created;
     }
 
     public static Execution Create(World world, OrderDemand order, Action<ExecutionEvent>? onEvent = null)
     {
+        var execution = PrepareForStart(world, order, onEvent);
+        execution.Lock();
+        execution.CheckInitialStage();
+        return execution;
+    }
+
+    /// <summary>
+    /// 构造尚未锁定资源的执行候选，并完成与启动相同的只读预检。
+    /// 本方法只修改候选 Execution 的局部映射/预留计划，不写入 World。
+    /// Runtime 可用它生成只读预览；正式启动必须在预检后调用 Lock。
+    /// </summary>
+    internal static Execution PrepareForStart(
+        World world,
+        OrderDemand order,
+        Action<ExecutionEvent>? onEvent = null)
+    {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(order);
+
+        if (world.Main.Workbench is null)
+        {
+            throw new InvalidOperationException("订单不可行：主工作台槽位为空，A/B 路线都不可行。");
+        }
+
+        if (order.Type == OrderType.B && world.Secondary.Workbench is null)
+        {
+            throw new InvalidOperationException("订单不可行：从工作台槽位为空，B 路线不可行。");
+        }
 
         var model = ModelWorld.From(world, order);
         var plan = ModelPlanner.Solve(model)
             ?? throw new InvalidOperationException("订单不可行：模型找不到计划。");
 
         var execution = new Execution(world, order, model, plan, onEvent);
-        execution.Lock();
-        execution.CheckInitialStage();
+        execution.PlanLockInitialJars();
+        execution.LinkOperationTargets();
+        execution.PlanLiquidReservations();
+
+        var initialStage = execution.EvaluateStage(0);
+        if (!initialStage.Satisfied)
+        {
+            throw new InvalidOperationException(
+                $"阶段 {initialStage.Index}「{initialStage.Name}」未达成：{string.Join("；", initialStage.Problems)}。");
+        }
+
         return execution;
     }
 
@@ -122,11 +172,34 @@ public sealed class Execution
 
     public ModelPlan Plan => _plan;
 
-    public IReadOnlyList<ExecutionEvent> Events => _events;
+    /// <summary>只读预览使用的模型路线；模型不持有宿主可变对象。</summary>
+    internal ModelWorld PreviewModel => _model;
 
-    public IReadOnlyList<Jar> LockedJars => _locked;
+    /// <summary>只读预检选中的初始 Jar；不会给 Jar 写入 ExecutionId。</summary>
+    internal IReadOnlyList<(Zone Zone, JarType Type)> PreviewLockedJars =>
+        Array.AsReadOnly(_locked.Select(jar => (Zone: _world.ZoneOf(jar), Type: jar.Type)).ToArray());
+
+    /// <summary>只读预检计算出的启动时液体预留需求；尚未真正预留。</summary>
+    internal IReadOnlyList<(Zone Zone, LiquidMark Type, int Count)> PreviewLiquidReservations =>
+        Array.AsReadOnly(_plannedReservations.ToArray());
+
+    public IReadOnlyList<ExecutionEvent> Events => _eventsView;
+
+    /// <summary>观察回调抛出的异常；记录异常但不允许观察者中断领域清理。</summary>
+    public IReadOnlyList<Exception> ObserverErrors => _observerErrorsView;
+
+    /// <summary>成功推进的计划步数；失败/阻塞的 Step 不计数。</summary>
+    public int StepCount => _stepCount;
+
+    /// <summary>本执行已经记录的局部事件数；不是世界全局事件序号。</summary>
+    public int EventCount => _events.Count;
+
+    public IReadOnlyList<Jar> LockedJars => _lockedView;
 
     public int? ExecutionId => _executionId;
+
+    internal Zone? PendingWorkbenchZone =>
+        _pendingOperation is null ? null : ZoneByIndex(_pendingOperation.Zone);
 
     public int DeliveredJars => _delivered;
 
@@ -143,6 +216,7 @@ public sealed class Execution
 
     public ExecutionState Run()
     {
+        EnsureNotObserving();
         while (!IsTerminal)
         {
             if (Step())
@@ -185,13 +259,22 @@ public sealed class Execution
             return false;
         }
 
-        queue.TryExecuteHead();
-        return true;
+        var transition = _world.RunTransition(
+            TransitionKind.QueueExecute,
+            _executionId,
+            scope =>
+            {
+                _world.ExecuteWorkbenchQueueHead(zone, scope);
+                return WorldCommandResult.Success();
+            });
+        return transition.Accepted;
     }
 
     /// <summary>
-    /// 推进一个原子事件。放闸/工作台操作/交付各算一个事件；
-    /// 计划里的 PhaseAdvance 不产生世界事件，跳过。
+    /// 推进一次执行动作或处理一次待完成操作。一次调用可能登记工作台等待、
+    /// 消费队列结果、执行一个可含多个基本转移的 Partial 路径事件，或完成交付；
+    /// 因此 Step 不等同于 Primitive Transition，也不保证每次调用都产生观察事件。
+    /// PhaseAdvance 不产生世界事件，直接跳过。
     /// </summary>
     public bool Step()
     {
@@ -200,12 +283,19 @@ public sealed class Execution
             return false;
         }
 
+        EnsureNotObserving();
+
         if (_pendingOperation is not null)
         {
             var completed = StepOperation(_pendingOperation);
             if (completed && !IsTerminal)
             {
                 _stageIndex++;
+            }
+
+            if (completed)
+            {
+                _stepCount++;
             }
 
             return completed;
@@ -240,6 +330,11 @@ public sealed class Execution
             _stageIndex++;
         }
 
+        if (advanced)
+        {
+            _stepCount++;
+        }
+
         return advanced;
     }
 
@@ -266,6 +361,7 @@ public sealed class Execution
     /// </summary>
     public bool Apply(Jar source, WorkbenchOperation operation, JarType target)
     {
+        EnsureNotObserving();
         EnsureRunning();
 
         if (_operated.Contains(source))
@@ -279,13 +375,45 @@ public sealed class Execution
             return Fail("源 jar 不在工作台区。");
         }
 
+        var stateBefore = _state;
         _state = ExecutionState.Operating;
-        var before = source.Type;
-        if (!zone.Workbench.TryApply(source, operation, out var error))
+        var executionId = _executionId ?? throw new InvalidOperationException("执行实例没有 id。");
+        WorkbenchHeadResult? result = null;
+        var transition = _world.RunTransition(
+            TransitionKind.WorkbenchOperation,
+            executionId,
+            scope =>
+            {
+                var applied = _world.ApplyWorkbenchOperation(
+                    zone,
+                    new WorkbenchQueueEntry(executionId, operation, source),
+                    scope);
+                result = applied;
+                return applied.Executed
+                    ? WorldCommandResult.Success()
+                    : WorldCommandResult.Reject(
+                        WorldCommandRejection.InvalidState,
+                        applied.FailureReason ?? "工作台操作失败。");
+            });
+
+        if (!transition.Accepted)
         {
-            return Fail(error ?? "工作台操作失败。");
+            _state = stateBefore;
+            if (transition.Rejection == WorldCommandRejection.ReentrantMutation)
+            {
+                return false;
+            }
+
+            return Fail(transition.Message ?? result?.FailureReason ?? "工作台操作失败。");
         }
 
+        if (result is null)
+        {
+            _state = stateBefore;
+            return Fail("工作台操作没有返回结果。");
+        }
+
+        var before = result.Before!.Value;
         _operated.Add(source);
         Emit(new ExecutionEvent(
             ExecutionEventKind.OperationApplied,
@@ -305,32 +433,64 @@ public sealed class Execution
 
     public ExecutionState Abort(string reason)
     {
+        EnsureNotObserving();
+
         if (IsTerminal)
         {
             return _state;
         }
 
-        _pendingOperation = null;
-        _pendingSource = null;
-        _pendingWorkbenchOperation = null;
-        CancelQueuedOperations();
-        ReleaseLocked();
-        _state = ExecutionState.Aborted;
+        var result = _world.RunTransition(
+            TransitionKind.ExecutionAbort,
+            _executionId,
+            scope =>
+            {
+                _pendingOperation = null;
+                _pendingSource = null;
+                _pendingWorkbenchOperation = null;
+                var cancelled = CancelQueuedOperations();
+                if (cancelled.Count > 0)
+                {
+                    scope.AddFact(new QueueCancelledFact(_executionId!.Value, cancelled));
+                }
+
+                ReleaseLocked(scope);
+                _state = ExecutionState.Aborted;
+                return WorldCommandResult.Success();
+            });
+
+        if (!result.Accepted)
+        {
+            throw new InvalidOperationException(result.Message ?? "终止执行失败。");
+        }
+
+        if (_executionId is { } abortedId)
+        {
+            _world.UnregisterExecutionDependency(abortedId);
+        }
+
         Emit(new ExecutionEvent(ExecutionEventKind.Aborted, reason, 0, 0, Cost: 0));
         return _state;
     }
 
-    private void CancelQueuedOperations()
+    private List<QueueCancellation> CancelQueuedOperations()
     {
         if (_executionId is not { } id)
         {
-            return;
+            return [];
         }
 
+        var cancelled = new List<QueueCancellation>();
         foreach (var zone in new[] { _world.Main, _world.Secondary })
         {
-            zone.Workbench?.OperationQueue.CancelExecution(id);
+            var count = zone.Workbench?.OperationQueue.CancelExecution(id).Count ?? 0;
+            if (count > 0)
+            {
+                cancelled.Add(new QueueCancellation(zone.Name, count));
+            }
         }
+
+        return cancelled;
     }
 
     private void CheckInitialStage()
@@ -391,9 +551,7 @@ public sealed class Execution
             }
             else
             {
-                var own = _liquidReservations
-                    .Where(reservation => ReferenceEquals(reservation.Zone, zone) && reservation.Type == requirement.LiquidType)
-                    .Sum(static reservation => reservation.Count);
+                var own = _executionId is { } id ? zone.ReservedLiquidCountFor(id) : 0;
                 if (zone.StoredLiquidType != requirement.LiquidType ||
                     zone.StoredLiquidCount < requirement.LiquidCount ||
                     zone.AvailableLiquidCount + own < requirement.LiquidCount)
@@ -410,21 +568,84 @@ public sealed class Execution
 
     private void Lock()
     {
-        _executionId = _world.NextExecutionId();
-
+        // 所有可能失败的选择与预检都在写入世界之前完成：失败时不消耗执行编号，
+        // 也不产生任何区版本变化或通知。
+        // PrepareForStart 已完成全部只读预检；此处开始进入真实提交阶段。
+        // 编号在预检之后、首次写入之前取候选值；只有转移成功提交才推进计数器。
+        var executionId = _world.PeekNextExecutionId();
+        WorldCommandResult result;
         try
         {
-            LockInitialJars();
-            LinkOperationTargets();
-            ReservePlanLiquid();
-            TouchLockedZones();
+            result = _world.RunTransition(
+                TransitionKind.ExecutionLock,
+                executionId: null,
+                scope =>
+                {
+                    var ledger = scope.Ledger;
+                    ledger.Register(new BusinessIntent(
+                        BusinessIntentKind.ExecutionLock, "ExecutionLock", [nameof(ExecutionBoundFact)]));
+                    ledger.Freeze();
+                    ledger.SetPlannedExecutionId(executionId);
+                    ledger.AddExpansion(BuildLockExpansion(executionId));
+                    ledger.MarkChecked();
+                    ledger.MarkApplying();
+
+                    foreach (var op in ledger.Expansions[^1].Ops)
+                    {
+                        switch (op)
+                        {
+                            case AssignExecutionIdOp assign:
+                                _executionId = assign.ExecutionId;
+                                scope.AssignExecutionId(assign.ExecutionId);
+                                break;
+                            case ExecutionStampOp stamp:
+                                stamp.Jar.ExecutionId = stamp.ExecutionId;
+                                break;
+                            case LiquidReserveOp reserve:
+                                if (!reserve.Zone.TryReserveLiquid(
+                                        reserve.Type, reserve.Count, reserve.ExecutionId, scope))
+                                {
+                                    throw new InvalidOperationException(
+                                        $"执行需要预留 {reserve.Count} 份 {reserve.Type}" +
+                                        $"（{reserve.Zone.Name}），可用量不足。");
+                                }
+
+                                break;
+                            default:
+                                throw new InvalidOperationException(
+                                    $"锁定执行包含未知的 PrimitiveOp：{op.Kind}。");
+                        }
+
+                        ledger.MarkPrimitiveApplied();
+                    }
+
+                    MarkLockedZones(scope);
+                    var bound = new ExecutionBoundFact(executionId, _locked.Count);
+                    scope.AddFact(bound);
+                    ledger.AddFactDraft(new FactDraft(nameof(ExecutionBoundFact), bound));
+                    ledger.MarkApplied();
+                    return WorldCommandResult.Success();
+                },
+                logicalActionId: "execution:lock");
         }
         catch
         {
-            ReleaseLocked();
+            _executionId = null;
             throw;
         }
 
+        if (!result.Accepted)
+        {
+            // 提交故障时世界已经进入故障状态；这里不再用 scope=null 的清理路径写世界。
+            _executionId = null;
+            throw new InvalidOperationException(result.Message ?? "锁定执行资源失败。");
+        }
+
+        _plannedReservations.Clear();
+        _world.RegisterExecutionDependency(
+            _executionId!.Value,
+            _world.RouteFor(_order.Type).Where(zone =>
+                ReferenceEquals(zone, _world.Main) || ReferenceEquals(zone, _world.Secondary)));
         var lockedTypes = string.Join("、", _locked.Select(jar => jar.Type.ToString()));
         _state = ExecutionState.Locked;
         Emit(new ExecutionEvent(
@@ -436,11 +657,30 @@ public sealed class Execution
             Cost: 0));
     }
 
+    /// <summary>Lock 的 Check 结果：编号分配、jar 戳记与液体预留的冻结操作列表。</summary>
+    private ExpansionResult BuildLockExpansion(int executionId)
+    {
+        var ops = new List<PrimitiveOp> { new AssignExecutionIdOp(executionId) };
+        ops.AddRange(_locked.Select(jar => new ExecutionStampOp(jar, executionId)));
+        ops.AddRange(_plannedReservations.Select(reservation =>
+            new LiquidReserveOp(reservation.Zone, reservation.Type, reservation.Count, executionId)));
+
+        return new ExpansionResult(
+            ops,
+            [new FactCandidate(nameof(ExecutionBoundFact), null)],
+            Partial: false,
+            StopReason.None,
+            [
+                new ReadDependency(DependencyKind.ZoneJarCount, "locked-jars", _locked.Count),
+                new ReadDependency(DependencyKind.ZoneLiquidCount, "planned-reservations", _plannedReservations.Count),
+            ]);
+    }
+
     /// <summary>
     /// 计划里初始就存在的 jar 按模型初始标记锁定；被操作后产生的新类型
     /// 由 LinkOperationTargets 关联到同一只真实 jar，不额外锁新的。
     /// </summary>
-    private void LockInitialJars()
+    private void PlanLockInitialJars()
     {
         // 计划最小化：只锁订单需求与工作台操作的源 jar。
         // 闸门载荷里可能带无关 jar（例如为了凑容量），它们不应提前锁走别的订单的源。
@@ -498,7 +738,6 @@ public sealed class Execution
 
                     if (jar.ExecutionId is null && jar.Type == key.Type && !realJars.Contains(jar))
                     {
-                        jar.ExecutionId = _executionId;
                         _locked.Add(jar);
                         realJars.Add(jar);
                         taken++;
@@ -514,8 +753,20 @@ public sealed class Execution
         }
     }
 
-    private void ReservePlanLiquid()
+    /// <summary>
+    /// 只读预检：按提交时的同一顺序计算每个区需要预留的液体份额，并验证类型
+    /// 与可用量。此时不写世界、不分配执行编号；任何失败都发生在首次写入之前。
+    /// </summary>
+    private void PlanLiquidReservations()
     {
+        _plannedReservations.Clear();
+        var remaining = new Dictionary<Zone, int>(ReferenceEqualityComparer.Instance);
+
+        int Available(Zone zone) =>
+            remaining.TryGetValue(zone, out var value) ? value : zone.AvailableLiquidCount;
+
+        void Take(Zone zone, int amount) => remaining[zone] = Available(zone) - amount;
+
         // 预留所有闸门在源区已经可用的散装液；后续闸门依赖前面闸门搬来的液体，
         // 在 GateTransfer 成功到达目的区后再补预留（预留跟随液体跨区）。
         foreach (var gate in _plan.Actions
@@ -523,19 +774,21 @@ public sealed class Execution
                      .Where(gate => gate.LiquidCount > 0))
         {
             var source = ZoneByIndex(_model.Route[gate.GateIndex].FromZone);
-            var amount = Math.Min(gate.LiquidCount, source.AvailableLiquidCount);
+            var amount = Math.Min(gate.LiquidCount, Available(source));
             if (amount <= 0)
             {
                 continue;
             }
 
-            if (!source.TryReserveLiquid(gate.LiquidType, amount))
+            if (source.StoredLiquidType != gate.LiquidType)
             {
                 throw new InvalidOperationException(
-                    $"执行需要预留 {amount} 份 {gate.LiquidType}（{source.Name}），可用量不足。");
+                    $"执行需要预留 {amount} 份 {gate.LiquidType}（{source.Name}），" +
+                    $"该区存量液类型为 {source.StoredLiquidType}。");
             }
 
-            _liquidReservations.Add((source, gate.LiquidType, amount));
+            _plannedReservations.Add((source, gate.LiquidType, amount));
+            Take(source, amount);
         }
 
         foreach (var group in _plan.Actions
@@ -544,54 +797,32 @@ public sealed class Execution
                      .GroupBy(operation => operation.Zone))
         {
             var zone = ZoneByIndex(group.Key);
-            var amount = Math.Min(group.Sum(operation => operation.LiquidCost), zone.AvailableLiquidCount);
+            var amount = Math.Min(group.Sum(operation => operation.LiquidCost), Available(zone));
             if (amount <= 0)
             {
                 continue;
             }
 
-            if (!zone.TryReserveLiquid(zone.StoredLiquidType, amount))
+            if (zone.StoredLiquidType == LiquidMark.Empty)
             {
                 throw new InvalidOperationException(
-                    $"执行需要预留 {amount} 份工作台存量液（{zone.Name}），可用量不足。");
+                    $"执行需要预留 {amount} 份工作台存量液（{zone.Name}），但该区没有存量液。");
             }
 
-            _liquidReservations.Add((zone, zone.StoredLiquidType, amount));
+            _plannedReservations.Add((zone, zone.StoredLiquidType, amount));
+            Take(zone, amount);
         }
     }
 
-    private void ReleaseLiquidReservation(Zone zone, int count)
+    private void ReleaseLiquidReservations(WorldTransitionScope? scope = null)
     {
-        for (var index = _liquidReservations.Count - 1; index >= 0 && count > 0; index--)
+        if (_executionId is not { } id) return;
+
+        // Zone 是唯一账本；按执行 ID 在所有世界区域释放，不维护数量镜像。
+        foreach (var zone in new[] { _world.Resource, _world.Main, _world.Secondary, _world.Order })
         {
-            var reservation = _liquidReservations[index];
-            if (!ReferenceEquals(reservation.Zone, zone))
-            {
-                continue;
-            }
-
-            var release = Math.Min(count, reservation.Count);
-            zone.ReleaseLiquid(release);
-            count -= release;
-            if (reservation.Count == release)
-            {
-                _liquidReservations.RemoveAt(index);
-            }
-            else
-            {
-                _liquidReservations[index] = (reservation.Zone, reservation.Type, reservation.Count - release);
-            }
+            zone.ReleaseAllLiquidReservations(id, scope);
         }
-    }
-
-    private void ReleaseLiquidReservations()
-    {
-        foreach (var reservation in _liquidReservations)
-        {
-            reservation.Zone.ReleaseLiquid(reservation.Count);
-        }
-
-        _liquidReservations.Clear();
     }
 
     private void LinkOperationTargets()
@@ -626,21 +857,28 @@ public sealed class Execution
     private bool GateTransfer(GateAction gate)
     {
         var boundary = _model.Route[gate.GateIndex];
-        var source = ZoneByIndex(boundary.FromZone);
-        var target = ZoneByIndex(boundary.ToZone);
+        if (!TryResolveBoundaryZone(boundary.FromWorkbenchId, boundary.FromZone, out var source, out var sourceFailure))
+        {
+            return Fail(sourceFailure!);
+        }
 
-        var payload = new List<Jar>();
+        if (!TryResolveBoundaryZone(boundary.ToWorkbenchId, boundary.ToZone, out var target, out var targetFailure))
+        {
+            return Fail(targetFailure!);
+        }
+        var executionId = _executionId ?? throw new InvalidOperationException("执行实例没有 id。");
+
+        // 候选校验（只读）：载荷中缺少本执行锁定的 jar 时，放闸整体拒绝。
+        var requested = new List<Jar>();
         foreach (var (modelJar, count) in gate.Jars)
         {
             if (!_map.TryGetValue(modelJar, out var realJars))
             {
-                // 计划最小化后，闸门载荷里可能包含没有锁定、也不属于本订单的 jar；
-                // 它们留在原地，由其它机制使用。
                 continue;
             }
 
             var inZone = realJars
-                .Where(jar => source.Jars.Contains(jar) && !payload.Contains(jar))
+                .Where(jar => source.Jars.Contains(jar) && !requested.Contains(jar))
                 .Take(count)
                 .ToList();
 
@@ -650,88 +888,203 @@ public sealed class Execution
                     $"闸门 {gate.From}→{gate.To} 需要 {count} 只 {modelJar}，源区只有 {inZone.Count} 只。");
             }
 
-            payload.AddRange(inZone);
+            requested.AddRange(inZone);
         }
 
-        if (target.Jars.Count + payload.Count > boundary.JarCapacity)
+        var liquidType = gate.LiquidType;
+        var liquidCount = gate.LiquidCount;
+        var availableLiquid = source.ReservedLiquidCountFor(executionId) + source.AvailableLiquidCount;
+        var moves = new List<JarMove>();
+        var liquidMoved = 0;
+        var partial = false;
+
+        var result = _world.RunTransition(
+            TransitionKind.GateOpened,
+            executionId,
+            scope =>
+            {
+                var ledger = scope.Ledger;
+                ledger.Register(new BusinessIntent(
+                    BusinessIntentKind.GateTransfer,
+                    $"GateOpened {gate.From}→{gate.To}",
+                    [nameof(GateOpenedFact)]));
+                ledger.Freeze();
+
+                var outcome = CommitExpanders.ExpandGate(
+                    gate.From,
+                    gate.To,
+                    source,
+                    target,
+                    boundary.JarCapacity,
+                    boundary.LiquidCapacity,
+                    boundary.AcceptedLiquids,
+                    requested,
+                    liquidType,
+                    liquidCount,
+                    executionId,
+                    availableLiquid);
+
+                if (outcome.Rejection is { } rejection)
+                {
+                    ledger.Reject(rejection);
+                    return rejection;
+                }
+
+                var expansion = outcome.Result!;
+                ledger.AddExpansion(expansion);
+                ledger.MarkChecked();
+
+                // Check：逐项只读复核真实转移条件；任何一项不成立都在此拒绝，零世界写入。
+                var reservedDecisions = new List<bool>();
+                foreach (var op in expansion.Ops)
+                {
+                    switch (op)
+                    {
+                        case JarTransferOp transfer:
+                        {
+                            var check = transfer.Source.CheckTransferJarTo(
+                                transfer.Target, transfer.Jar, executionId);
+                            if (!check.Accepted)
+                            {
+                                var loadRejection = WorldCommandResult.Reject(
+                                    WorldCommandRejection.Capacity,
+                                    check.Reason ?? $"闸门 {gate.From}→{gate.To} 载荷不可转移。");
+                                ledger.Reject(loadRejection);
+                                return loadRejection;
+                            }
+
+                            break;
+                        }
+
+                        case ReservedLiquidTransferOp liquid:
+                        {
+                            for (var index = 0; index < liquid.Count; index++)
+                            {
+                                var check = liquid.Source.CheckTransferReservedLiquidTo(
+                                    liquid.Target, liquid.Type, liquid.ExecutionId);
+                                if (!check.Accepted)
+                                {
+                                    var liquidRejection = WorldCommandResult.Reject(
+                                        WorldCommandRejection.InvalidState,
+                                        check.Reason ?? $"闸门 {gate.From}→{gate.To} 散装液不可转移。");
+                                    ledger.Reject(liquidRejection);
+                                    return liquidRejection;
+                                }
+
+                                reservedDecisions.Add(check.ConsumesReservation);
+                            }
+
+                            break;
+                        }
+
+                        default:
+                            throw new InvalidOperationException(
+                                $"闸门转移包含未知的 PrimitiveOp：{op.Kind}。");
+                    }
+                }
+
+                ledger.MarkApplying();
+                var reservedIndex = 0;
+                foreach (var op in expansion.Ops)
+                {
+                    switch (op)
+                    {
+                        case JarTransferOp transfer:
+                        {
+                            var before = transfer.Source.Jars.ToList().IndexOf(transfer.Jar);
+                            transfer.Source.ApplyTransferJarTo(transfer.Target, transfer.Jar, scope);
+                            var after = transfer.Target.Jars.ToList().IndexOf(transfer.Jar);
+                            moves.Add(new JarMove(transfer.Jar, transfer.Jar.Type, before, after));
+                            break;
+                        }
+
+                        case ReservedLiquidTransferOp liquid:
+                        {
+                            for (var index = 0; index < liquid.Count; index++)
+                            {
+                                liquid.Source.ApplyTransferReservedLiquidTo(
+                                    liquid.Target,
+                                    liquid.Type,
+                                    liquid.ExecutionId,
+                                    reservedDecisions[reservedIndex++],
+                                    scope);
+                                liquidMoved++;
+                            }
+
+                            break;
+                        }
+
+                        default:
+                            throw new InvalidOperationException(
+                                $"闸门转移包含未知的 PrimitiveOp：{op.Kind}。");
+                    }
+
+                    ledger.MarkPrimitiveApplied();
+                }
+
+                partial = expansion.Partial;
+                var fact = new GateOpenedFact(
+                    executionId,
+                    gate.GateIndex,
+                    moves.Count,
+                    requested.Count,
+                    partial,
+                    expansion.StopReason.ToString());
+                scope.AddFact(fact);
+                ledger.AddFactDraft(new FactDraft(nameof(GateOpenedFact), fact));
+                ledger.MarkApplied();
+                return WorldCommandResult.Success();
+            },
+            logicalActionId: $"execution:{executionId}:gate:{gate.GateIndex}");
+
+        if (result.Rejection == WorldCommandRejection.CommitFaulted)
+        {
+            EmitGate(gate, requested.Count, moves.Count, moves, liquidMoved, partial, "fault");
+            return FailAfterFault(result.Message ?? $"闸门 {gate.From}→{gate.To} 提交故障。");
+        }
+
+        if (!result.Accepted)
+        {
+            return Fail(result.Message ?? $"闸门 {gate.From}→{gate.To} 转移失败。");
+        }
+
+        EmitGate(gate, requested.Count, moves.Count, moves, liquidMoved, partial, partial ? "capacity" : null);
+        if (partial)
         {
             return Fail(
-                $"闸门 {gate.From}→{gate.To} 放不下：目的区容量 {boundary.JarCapacity}，" +
-                $"已有 {target.Jars.Count}，要放 {payload.Count}。");
+                $"闸门 {gate.From}→{gate.To} 只放行 {moves.Count} 只" +
+                $"（请求 {requested.Count} 只，目标区容量 {boundary.JarCapacity}）。");
         }
 
-        if (gate.LiquidCount > 0)
-        {
-            if (!boundary.AcceptedLiquids.Contains(gate.LiquidType))
-            {
-                return Fail($"闸门 {gate.From}→{gate.To} 不接受 {gate.LiquidType}。");
-            }
-
-            if (target.StoredLiquidCount + gate.LiquidCount > boundary.LiquidCapacity)
-            {
-                return Fail(
-                    $"闸门 {gate.From}→{gate.To} 散装液放不下：目的区容量 {boundary.LiquidCapacity}，" +
-                    $"已有 {target.StoredLiquidCount}，要放 {gate.LiquidCount}。");
-            }
-
-            ReleaseLiquidReservation(source, gate.LiquidCount);
-        }
-
-        var moves = new List<JarMove>();
-        foreach (var jar in payload)
-        {
-            var before = source.Jars.ToList().IndexOf(jar);
-            if (!source.TryTransferJarTo(target, jar, _executionId))
-            {
-                EmitGate(gate, moves, 0, partial: true);
-                return Fail($"闸门 {gate.From}→{gate.To} 转移 {jar.Type} 失败。");
-            }
-
-            var after = target.Jars.ToList().IndexOf(jar);
-            moves.Add(new JarMove(jar, jar.Type, before, after));
-        }
-
-        var liquidMoved = 0;
-        for (var index = 0; index < gate.LiquidCount; index++)
-        {
-            if (!source.TryTransferLiquidTo(target, gate.LiquidType))
-            {
-                EmitGate(gate, moves, liquidMoved, partial: true);
-                return Fail($"闸门 {gate.From}→{gate.To} 转移散装液 {gate.LiquidType} 失败。");
-            }
-
-            liquidMoved++;
-        }
-
-        if (liquidMoved > 0 && !target.TryReserveLiquid(gate.LiquidType, liquidMoved))
-        {
-            EmitGate(gate, moves, liquidMoved, partial: true);
-            return Fail($"闸门 {gate.From}→{gate.To} 到达后无法预留 {liquidMoved} 份 {gate.LiquidType}。");
-        }
-
-        if (liquidMoved > 0)
-        {
-            _liquidReservations.Add((target, gate.LiquidType, liquidMoved));
-        }
-
-        EmitGate(gate, moves, liquidMoved);
         return true;
     }
 
-    private void EmitGate(GateAction gate, List<JarMove> moves, int liquidMoved, bool partial = false)
+    private void EmitGate(
+        GateAction gate,
+        int requestedJarCount,
+        int acceptedJarCount,
+        List<JarMove> moves,
+        int liquidMoved,
+        bool partial,
+        string? stopReason)
     {
         var prefix = partial ? "部分放闸" : "闸门";
-        var remainingLiquid = partial ? gate.LiquidCount - liquidMoved : 0;
+        var remainingLiquid = Math.Max(0, gate.LiquidCount - liquidMoved);
+        var remainingJars = requestedJarCount - moves.Count;
         Emit(new ExecutionEvent(
             ExecutionEventKind.GateOpened,
-            $"{prefix} {gate.From}→{gate.To}：{moves.Count} 只 jar，{liquidMoved} 份散装液（耗时 {moves.Count + liquidMoved}）",
+            $"{prefix} {gate.From}→{gate.To}：请求 {requestedJarCount} 只 jar，" +
+            $"接受 {acceptedJarCount} 只、移动 {moves.Count} 只；" +
+            $"{liquidMoved} 份散装液（代价 {moves.Count + liquidMoved}）" +
+            (partial ? $"；停止原因：{stopReason ?? "capacity"}" : ""),
             moves.Count,
             liquidMoved,
             gate.From,
             gate.To,
             JarMoves: moves,
             Liquid: new LiquidMove(gate.LiquidType, liquidMoved, remainingLiquid),
-            Cost: moves.Count + liquidMoved));
+            Cost: moves.Count + liquidMoved,
+            JarTransfer: new JarTransferSummary(requestedJarCount, moves.Count, remainingJars)));
     }
 
     private bool StepOperation(WorkbenchAction operation)
@@ -757,23 +1110,61 @@ public sealed class Execution
             }
 
             var workbenchOperation = BuildOperation(operation);
+            var enqueueExecutionId = _executionId ??
+                                     throw new InvalidOperationException("执行实例没有 id。");
+            var enqueue = _world.RunTransition(
+                TransitionKind.QueueEnqueue,
+                enqueueExecutionId,
+                scope =>
+                {
+                    var position = queue.Enqueue(enqueueExecutionId, workbenchOperation, source);
+                    scope.AddFact(new QueueEnqueuedFact(enqueueExecutionId, position));
+                    return WorldCommandResult.Success();
+                },
+                logicalActionId: $"execution:{enqueueExecutionId}:enqueue");
+            if (!enqueue.Accepted)
+            {
+                _pendingOperation = null;
+                _pendingSource = null;
+                _pendingWorkbenchOperation = null;
+                return enqueue.Rejection == WorldCommandRejection.CommitFaulted
+                    ? FailAfterFault(enqueue.Message ?? "工作台操作入队提交故障。")
+                    : Fail(enqueue.Message ?? "工作台操作入队失败。");
+            }
+
             _pendingOperation = operation;
             _pendingSource = source;
             _pendingWorkbenchOperation = workbenchOperation;
             _state = ExecutionState.WaitingBench;
-            queue.Enqueue(
-                _executionId ?? throw new InvalidOperationException("执行实例没有 id。"),
-                workbenchOperation,
-                source);
             return false;
         }
 
         var pendingZone = ZoneByIndex(_pendingOperation.Zone);
-        var pendingQueue = pendingZone.Workbench!.OperationQueue;
-        if (!pendingQueue.TryTakeResult(
-                _executionId ?? throw new InvalidOperationException("执行实例没有 id。"),
-                _pendingSource!,
-                out var result))
+        var pendingQueue = pendingZone.Workbench?.OperationQueue;
+        if (pendingQueue is null)
+        {
+            return Fail($"区 {pendingZone.Name} 没有工作台，无法等待工作台结果。");
+        }
+        var takeExecutionId = _executionId ??
+                              throw new InvalidOperationException("执行实例没有 id。");
+        WorkbenchHeadResult? result = null;
+        var take = _world.RunTransition(
+            TransitionKind.QueueResultConsume,
+            takeExecutionId,
+            scope =>
+            {
+                if (!pendingQueue.TryTakeResult(takeExecutionId, _pendingSource!, out var taken))
+                {
+                    return WorldCommandResult.Reject(
+                        WorldCommandRejection.InvalidState, "工作台结果尚未就绪。");
+                }
+
+                result = taken;
+                scope.AddFact(new QueueResultConsumedFact(takeExecutionId));
+                return WorldCommandResult.Success();
+            },
+            logicalActionId: $"execution:{takeExecutionId}:take-result");
+        if (!take.Accepted)
         {
             _state = ExecutionState.WaitingBench;
             return false;
@@ -785,7 +1176,6 @@ public sealed class Execution
         }
 
         _operated.Add(_pendingSource!);
-        ReleaseLiquidReservation(pendingZone, _pendingOperation.LiquidCost);
         if (!_map.TryGetValue(_pendingOperation.Target, out var targets))
         {
             targets = new List<Jar>();
@@ -836,21 +1226,111 @@ public sealed class Execution
 
     private ExecutionState Deliver()
     {
+        var executionId = _executionId ?? throw new InvalidOperationException("执行实例没有 id。");
         var delivered = _locked
-            .Where(jar => jar.ExecutionId == _executionId && _world.Order.Jars.Contains(jar))
+            .Where(jar => jar.ExecutionId == executionId && _world.Order.Jars.Contains(jar))
             .ToList();
 
-        _delivered = delivered.Count;
-        foreach (var jar in delivered)
+        // ---- Preflight：数量与需求向量都必须在写入前复核，拒绝时零世界写入。
+        if (delivered.Count != _order.TotalJars)
         {
-            _world.Order.RemoveJar(jar, _executionId);
-            _locked.Remove(jar);
-            jar.ExecutionId = null;
+            Fail($"交付数量不完整：订单需要 {_order.TotalJars} 只，订单区中属于本执行的只有 {delivered.Count} 只。");
+            return _state;
         }
 
-        CancelQueuedOperations();
-        ReleaseLocked();
-        _state = ExecutionState.Delivered;
+        if (!DemandMatches(delivered))
+        {
+            Fail("交付需求不匹配：交付批次的类型计数与订单需求不同。");
+            return _state;
+        }
+
+        var deliveredCheck = _world.Order.CheckDeliverJars(delivered, executionId);
+        if (!deliveredCheck.Accepted)
+        {
+            Fail(deliveredCheck.Reason ?? "交付批次不可交付。");
+            return _state;
+        }
+
+        var result = _world.RunTransition(
+            TransitionKind.ExecutionDeliver,
+            executionId,
+            scope =>
+            {
+                var ledger = scope.Ledger;
+                ledger.Register(new BusinessIntent(
+                    BusinessIntentKind.Deliver,
+                    "ExecutionDeliver",
+                    [
+                        nameof(ExecutionDeliveredFact),
+                        nameof(AttemptSucceededFact),
+                        nameof(OrderFulfilledFact),
+                    ]));
+                ledger.Freeze();
+                ledger.AddExpansion(new ExpansionResult(
+                    [new JarDeliverOp(_world.Order, delivered, executionId)],
+                    [
+                        new FactCandidate(nameof(ExecutionDeliveredFact), null),
+                        new FactCandidate(nameof(AttemptSucceededFact), null),
+                        new FactCandidate(nameof(OrderFulfilledFact), null),
+                    ],
+                    Partial: false,
+                    StopReason.None,
+                    [new ReadDependency(DependencyKind.ZoneJarCount, _world.Order.Name, _world.Order.Jars.Count)]));
+                ledger.MarkChecked();
+                ledger.MarkApplying();
+
+                foreach (var op in ledger.Expansions[^1].Ops)
+                {
+                    if (op is not JarDeliverOp deliverOp)
+                    {
+                        throw new InvalidOperationException(
+                            $"交付包含未知的 PrimitiveOp：{op.Kind}。");
+                    }
+
+                    deliverOp.Zone.ApplyDeliverJars(deliverOp.Jars, deliverOp.ExecutionId, scope);
+                    ledger.MarkPrimitiveApplied();
+                }
+
+                _delivered = delivered.Count;
+                _locked.RemoveAll(jar => delivered.Contains(jar));
+                var cancelledQueues = CancelQueuedOperations();
+                if (cancelledQueues.Count > 0)
+                {
+                    scope.AddFact(new QueueCancelledFact(executionId, cancelledQueues));
+                }
+
+                ReleaseLocked(scope);
+
+                // 三类事实独立登记：执行交付、尝试成功、订单满足，不得由其一自动推出其它。
+                var deliveredFact = new ExecutionDeliveredFact(executionId, delivered.Count);
+                var succeededFact = new AttemptSucceededFact(executionId);
+                var fulfilledFact = new OrderFulfilledFact(executionId);
+                scope.AddFact(deliveredFact);
+                scope.AddFact(succeededFact);
+                scope.AddFact(fulfilledFact);
+                ledger.AddFactDraft(new FactDraft(nameof(ExecutionDeliveredFact), deliveredFact));
+                ledger.AddFactDraft(new FactDraft(nameof(AttemptSucceededFact), succeededFact));
+                ledger.AddFactDraft(new FactDraft(nameof(OrderFulfilledFact), fulfilledFact));
+                ledger.MarkApplied();
+
+                _state = ExecutionState.Delivered;
+                return WorldCommandResult.Success();
+            },
+            logicalActionId: $"execution:{executionId}:deliver");
+
+        if (result.Rejection == WorldCommandRejection.CommitFaulted)
+        {
+            FailAfterFault(result.Message ?? "交付提交故障。");
+            return _state;
+        }
+
+        if (!result.Accepted)
+        {
+            Fail(result.Message ?? "交付失败。");
+            return _state;
+        }
+
+        _world.UnregisterExecutionDependency(executionId);
         Emit(new ExecutionEvent(
             ExecutionEventKind.Delivered,
             $"交付 {_delivered} 只 jar；其余锁定 jar 留在原区并释放。",
@@ -861,7 +1341,44 @@ public sealed class Execution
         return _state;
     }
 
-    private void ReleaseLocked()
+    /// <summary>交付批次是否与订单需求逐类型相等（数量与形状/液性一起比较）。</summary>
+    private bool DemandMatches(IReadOnlyList<Jar> delivered)
+    {
+        var actual = new Dictionary<JarType, int>();
+        foreach (var jar in delivered)
+        {
+            actual[jar.Type] = actual.GetValueOrDefault(jar.Type) + 1;
+        }
+
+        if (actual.Count != _order.Counts.Count)
+        {
+            return false;
+        }
+
+        foreach (var pair in _order.Counts)
+        {
+            if (!actual.TryGetValue(pair.Key, out var count) || count != pair.Value)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool FailAfterFault(string reason)
+    {
+        if (_executionId is { } faultedId)
+        {
+            _world.UnregisterExecutionDependency(faultedId);
+        }
+
+        Emit(new ExecutionEvent(ExecutionEventKind.Failed, reason, 0, 0, Cost: 0));
+        _state = ExecutionState.Aborted;
+        return false;
+    }
+
+    private void ReleaseLocked(WorldTransitionScope? scope = null)
     {
         foreach (var jar in _locked)
         {
@@ -871,17 +1388,33 @@ public sealed class Execution
             }
         }
 
-        TouchLockedZones();
+        MarkLockedZones(scope);
+        ReleaseLiquidReservations(scope);
         _locked.Clear();
         _map.Clear();
-        ReleaseLiquidReservations();
     }
 
-    private void TouchLockedZones()
+    private void MarkLockedZones(WorldTransitionScope? scope = null)
     {
+        var touched = new HashSet<Zone>();
         foreach (var jar in _locked)
         {
-            _world.Touch(_world.ZoneOf(jar));
+            if (_world.Resource.Jars.Contains(jar)) touched.Add(_world.Resource);
+            else if (_world.Main.Jars.Contains(jar)) touched.Add(_world.Main);
+            else if (_world.Secondary.Jars.Contains(jar)) touched.Add(_world.Secondary);
+            else if (_world.Order.Jars.Contains(jar)) touched.Add(_world.Order);
+        }
+
+        foreach (var zone in touched)
+        {
+            if (scope is null)
+            {
+                _world.Touch(zone);
+            }
+            else
+            {
+                scope.MarkChanged(zone);
+            }
         }
     }
 
@@ -907,12 +1440,37 @@ public sealed class Execution
         var enriched = executionEvent with
         {
             Sequence = _events.Count + 1,
-            SchemaVersion = 1,
+            SchemaVersion = 2,
             ExecutionId = _executionId,
             StageIndex = _stageIndex,
+            Jars = executionEvent.Jars is null ? null : Array.AsReadOnly(executionEvent.Jars.ToArray()),
+            JarMoves = executionEvent.JarMoves is null ? null : Array.AsReadOnly(executionEvent.JarMoves.ToArray()),
+            JarChanges = executionEvent.JarChanges is null ? null : Array.AsReadOnly(executionEvent.JarChanges.ToArray()),
         };
         _events.Add(enriched);
-        _onEvent?.Invoke(enriched);
+        _notifying = true;
+        _world.EnterObserver();
+        try
+        {
+            _onEvent?.Invoke(enriched);
+        }
+        catch (Exception exception)
+        {
+            _observerErrors.Add(exception);
+        }
+        finally
+        {
+            _world.ExitObserver();
+            _notifying = false;
+        }
+    }
+
+    private void EnsureNotObserving()
+    {
+        if (_notifying)
+        {
+            throw new InvalidOperationException("观察回调中不能重入执行写操作。");
+        }
     }
 
     private Zone ZoneByIndex(int index) => index switch
@@ -923,4 +1481,31 @@ public sealed class Execution
         ModelState.Order => _world.Order,
         _ => throw new InvalidOperationException($"未知的区索引 {index}。"),
     };
+
+    /// <summary>
+    /// 把模型边界解析成真实区。带 WorkbenchId 的边界必须仍装配在模型期望的位置；
+    /// 工作台被卸载或替换后，计划不再可执行，也不能把旧计划落到新工作台上。
+    /// </summary>
+    private bool TryResolveBoundaryZone(
+        WorkbenchId? workbenchId,
+        int modelZone,
+        out Zone zone,
+        out string? failure)
+    {
+        zone = ZoneByIndex(modelZone);
+        failure = null;
+        if (workbenchId is not { } id)
+        {
+            return true;
+        }
+
+        if (_world.TryGetWorkbenchZone(id, out var installed)
+            && ReferenceEquals(installed, zone))
+        {
+            return true;
+        }
+
+        failure = $"工作台 {id} 已不再装配在模型路线期望的位置，闸门无法推进。";
+        return false;
+    }
 }

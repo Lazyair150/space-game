@@ -94,6 +94,43 @@ public sealed class ExecutionStepTests
     }
 
     [Fact]
+    public void GateNotificationSeesCommittedStateAndCannotSplitTheBatch()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var first = TestData.Jar("方");
+        var second = TestData.Jar("方");
+        world.Resource.AddJar(first);
+        world.Resource.AddJar(second);
+        var demand = Demand(OrderType.A, ("方", LiquidMark.Empty, 2));
+        var execution = Execution.Create(world, demand);
+
+        var originalChanged = world.Resource.Changed;
+        var observedSourceCount = -1;
+        world.Resource.Changed = () =>
+        {
+            observedSourceCount = world.Resource.Jars.Count;
+            originalChanged?.Invoke();
+
+            // 通知发生在整次闸门转移提交之后：即使观察者还能拿到内部区对象，
+            // 也只能看到已经移动完成的源区，无法把一次闸门拆成两个可见状态。
+            if (world.Resource.Jars.Contains(second))
+            {
+                world.Resource.RemoveJar(second, execution.ExecutionId);
+            }
+        };
+
+        Assert.True(execution.Step());
+        Assert.Equal(0, observedSourceCount);
+        Assert.Equal(2, world.Main.Jars.Count);
+        var gate = Assert.Single(execution.Events, e => e.Kind == ExecutionEventKind.GateOpened);
+        Assert.Equal(2, gate.JarTransfer!.Requested);
+        Assert.Equal(2, gate.JarTransfer.Moved);
+        Assert.Equal(0, gate.JarTransfer.Remaining);
+        Assert.Equal(2, gate.JarCount);
+        Assert.Equal(2, gate.SchemaVersion);
+    }
+
+    [Fact]
     public void RunEqualsSteppingToCompletion()
     {
         var steppedWorld = UserExampleWorld();

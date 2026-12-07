@@ -8,7 +8,43 @@ namespace JarSystem.V3.Tests;
 public sealed class ModelPlannerTests
 {
     [Fact]
-    public void UserExampleTakesFiveTimeUnits()
+    public void GateActionCostCountsEveryLiquidUnit()
+    {
+        var action = new GateAction(
+            0,
+            "source",
+            "target",
+            new Dictionary<ModelJar, int>(),
+            LiquidMark.Yang,
+            liquidCount: 3);
+
+        Assert.Equal(3, action.Cost);
+    }
+
+    [Fact]
+    public void PlannerKeepsYinAndYangInResourceAndSelectsWorkbenchAcceptedLiquid()
+    {
+        var world = new World(
+            TestData.MainWorkbench(storedLiquidType: LiquidMark.Yin, storedLiquidCount: 0),
+            TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("圆"));
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yin, 1));
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 2));
+
+        var model = ModelWorld.From(world, Demand(OrderType.A, ("圆", LiquidMark.Yin, 1)));
+        var initial = model.Initial;
+        Assert.Equal(1, initial.LiquidCountOf(ModelState.Resource, LiquidMark.Yin));
+        Assert.Equal(2, initial.LiquidCountOf(ModelState.Resource, LiquidMark.Yang));
+
+        var plan = ModelPlanner.Solve(model);
+        Assert.NotNull(plan);
+        var transfer = Assert.Single(plan!.Actions.OfType<GateAction>(), action => action.LiquidCount > 0);
+        Assert.Equal(LiquidMark.Yin, transfer.LiquidType);
+        Assert.Equal(1, transfer.LiquidCount);
+    }
+
+    [Fact]
+    public void UserExampleLogicalCostIsFive()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
         world.Main.AddJar(TestData.Jar("方"));
@@ -28,7 +64,7 @@ public sealed class ModelPlannerTests
     }
 
     [Fact]
-    public void AOrderTakesTwoTimeUnits()
+    public void AOrderLogicalCostIsTwo()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
         world.Main.AddJar(TestData.Jar("方"));
@@ -65,7 +101,7 @@ public sealed class ModelPlannerTests
     }
 
     [Fact]
-    public void SharedStoredAndBulkLiquidTakeSevenTimeUnits()
+    public void SharedStoredAndBulkLiquidLogicalCostIsSeven()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
         world.Resource.AddJar(TestData.Jar("圆"));

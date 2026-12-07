@@ -22,7 +22,7 @@ public sealed class WorldMonitor
         _monitor = new Monitor(world, orders);
     }
 
-    public Monitor Monitor => _monitor;
+    internal Monitor Monitor => _monitor;
 
     public IReadOnlyList<OrderDemand> Orders => _monitor.Orders;
 
@@ -38,41 +38,4 @@ public sealed class WorldMonitor
 
     /// <summary>显式推进一个时间刻度；只重算监视结果，不动世界。</summary>
     public void TickOnce() => _monitor.RunTick();
-
-    /// <summary>
-    /// 玩家选择：只有当前可行集里的订单才能启动。
-    /// 启动后跑完事务，按交付/中止回写监视器，并再推进一个刻度。
-    /// </summary>
-    public bool TryStart(OrderDemand order, out Execution? execution) => TryStart(order, null, out execution);
-
-    public bool TryStart(OrderDemand order, Action<ExecutionEvent>? onEvent, out Execution? execution)
-    {
-        execution = null;
-        if (!_monitor.FeasibleOrders.Contains(order))
-        {
-            return false;
-        }
-
-        try
-        {
-            execution = Execution.Create(_world, order, onEvent);
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
-
-        var state = execution.Run();
-        if (state == ExecutionState.Delivered)
-        {
-            _monitor.Fulfill(order);
-        }
-        else
-        {
-            _monitor.Abort(order);
-        }
-
-        _monitor.RunTick();
-        return true;
-    }
 }

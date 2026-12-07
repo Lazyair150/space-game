@@ -1,7 +1,9 @@
+using JarSystem.V3.Core.Solving;
+
 namespace JarSystem.V3.Web;
 
 /// <summary>
-/// 内置测试组件库：工作台、订单、可更换配件、整场景。
+/// 内置测试组件库：工作台、订单、订单模板、可更换配件、整场景。
 /// 只提供配置，不直接改世界；页面把它们填入编辑器，或一键载入整场景。
 /// </summary>
 public static class SandboxCatalog
@@ -9,10 +11,11 @@ public static class SandboxCatalog
     public static CatalogDto Catalog => new(
         Workbenches,
         Orders,
+        OrderTemplates,
         Accessories,
         Scenarios);
 
-    public static IReadOnlyList<WorkbenchPresetDto> Workbenches { get; } =
+    private static readonly IReadOnlyList<WorkbenchPresetDto> WorkbenchPresets =
     [
         new("main-basic", "基础主台", "圆/方主形 + 三角附加，接阳，7/7", ["主台", "阳", "入门"],
             Wb(["圆", "方"], ["三角"], ["阳"], "阳", 0, 7, 7)),
@@ -36,7 +39,10 @@ public static class SandboxCatalog
             Wb(["长", "方", "圆"], ["三角"], ["阳"], "阳", 1, 9, 9)),
     ];
 
-    public static IReadOnlyList<OrderPresetDto> Orders { get; } =
+    public static IReadOnlyList<WorkbenchPresetDto> Workbenches =>
+        Array.AsReadOnly(WorkbenchPresets.Select(Clone).ToArray());
+
+    private static readonly IReadOnlyList<OrderPresetDto> OrderPresets =
     [
         new("a-circle", "A · 圆", "A 路线，只要一只圆", ["A", "单件"],
             Order("A", D("圆", "空", 1))),
@@ -62,7 +68,14 @@ public static class SandboxCatalog
             Order("B", D("长", "空", 1), D("三角", "阳", 1))),
     ];
 
-    public static IReadOnlyList<AccessoryDto> Accessories { get; } =
+    public static IReadOnlyList<OrderPresetDto> Orders =>
+        Array.AsReadOnly(OrderPresets.Select(Clone).ToArray());
+
+    /// <summary>订单模板库：需求 + 派生的等级/形状/液性/极性，只读快照。</summary>
+    public static IReadOnlyList<OrderTemplateDto> OrderTemplates =>
+        Array.AsReadOnly(OrderLibrary.Templates.Select(Clone).ToArray());
+
+    private static readonly IReadOnlyList<AccessoryDto> AccessoryPresets =
     [
         new("shape-main-basic", "主形：圆/方", "mainShapes", "把圆、方加进当前工作台主形", ["圆", "方"]),
         new("shape-main-long", "主形：长", "mainShapes", "把长加进当前工作台主形", ["长"]),
@@ -82,7 +95,10 @@ public static class SandboxCatalog
         new("jars-dual", "资源组：双液", "jarBundle", "往资源区放 圆阳、方阳、长阴", ["圆:阳", "方:阳", "长:阴"]),
     ];
 
-    public static IReadOnlyList<ScenarioPresetDto> Scenarios { get; } =
+    public static IReadOnlyList<AccessoryDto> Accessories =>
+        Array.AsReadOnly(AccessoryPresets.Select(Clone).ToArray());
+
+    private static readonly IReadOnlyList<ScenarioPresetDto> ScenarioPresets =
     [
         new("classic-b", "经典 B：长 + 三角",
             "基础主台 + 长形从台；资源区 方，从区 三角；两张 B 订单。",
@@ -120,6 +136,46 @@ public static class SandboxCatalog
                 []),
             [Order("A", D("圆", "阳", 1)), Order("B", D("长", "空", 1))]),
     ];
+
+    public static IReadOnlyList<ScenarioPresetDto> Scenarios =>
+        Array.AsReadOnly(ScenarioPresets.Select(Clone).ToArray());
+
+    private static WorkbenchPresetDto Clone(WorkbenchPresetDto preset) => preset with
+    {
+        Tags = Array.AsReadOnly(preset.Tags.ToArray()),
+        Config = ScenarioBuilder.Clone(preset.Config),
+    };
+
+    private static OrderPresetDto Clone(OrderPresetDto preset) => preset with
+    {
+        Tags = Array.AsReadOnly(preset.Tags.ToArray()),
+        Config = ScenarioBuilder.Clone(preset.Config),
+    };
+
+    private static AccessoryDto Clone(AccessoryDto preset) => preset with
+    {
+        Values = Array.AsReadOnly(preset.Values.ToArray()),
+    };
+
+    private static OrderTemplateDto Clone(OrderTemplate template) => new(
+        template.Id,
+        template.Name,
+        template.Intent,
+        template.Tier.ToString().ToLowerInvariant(),
+        template.Total,
+        template.Shape.Value,
+        ScenarioBuilder.LiquidName(template.Liquid),
+        template.Polarity.ToString().ToLowerInvariant(),
+        Array.AsReadOnly(template.Demand
+            .Select(line => new DemandConfigDto(line.Shape.Value, ScenarioBuilder.LiquidName(line.Liquid), line.Count))
+            .ToArray()),
+        Array.AsReadOnly(template.Tags.ToArray()));
+
+    private static ScenarioPresetDto Clone(ScenarioPresetDto preset) => preset with
+    {
+        World = ScenarioBuilder.Clone(preset.World),
+        Orders = ScenarioBuilder.CloneOrders(preset.Orders),
+    };
 
     private static WorkbenchConfigDto Wb(
         string[] main,
@@ -172,8 +228,21 @@ public sealed record ScenarioPresetDto(
     WorldConfigDto World,
     IReadOnlyList<OrderConfigDto> Orders);
 
+public sealed record OrderTemplateDto(
+    string Id,
+    string Name,
+    string Description,
+    string Tier,
+    int Total,
+    string Shape,
+    string Liquid,
+    string Polarity,
+    IReadOnlyList<DemandConfigDto> Demand,
+    IReadOnlyList<string> Tags);
+
 public sealed record CatalogDto(
     IReadOnlyList<WorkbenchPresetDto> Workbenches,
     IReadOnlyList<OrderPresetDto> Orders,
+    IReadOnlyList<OrderTemplateDto> OrderTemplates,
     IReadOnlyList<AccessoryDto> Accessories,
     IReadOnlyList<ScenarioPresetDto> Scenarios);

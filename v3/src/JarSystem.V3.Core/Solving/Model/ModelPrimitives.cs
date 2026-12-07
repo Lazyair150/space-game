@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using JarSystem.V3.Core.Domain;
 
 namespace JarSystem.V3.Core.Solving.Model;
@@ -14,6 +15,9 @@ public sealed class ModelWorkbench
     private readonly HashSet<ShapeId> _main;
     private readonly HashSet<ShapeId> _extra;
     private readonly HashSet<LiquidMark> _accepted;
+    private readonly ReadOnlySet<ShapeId> _mainView;
+    private readonly ReadOnlySet<ShapeId> _extraView;
+    private readonly ReadOnlySet<LiquidMark> _acceptedView;
 
     public ModelWorkbench(
         int jarCapacity,
@@ -31,21 +35,24 @@ public sealed class ModelWorkbench
         _main = [.. mainShapes];
         _extra = [.. extraShapes];
         _accepted = [.. acceptedLiquids];
+        _mainView = new ReadOnlySet<ShapeId>(_main);
+        _extraView = new ReadOnlySet<ShapeId>(_extra);
+        _acceptedView = new ReadOnlySet<LiquidMark>(_accepted);
     }
 
     public int JarCapacity { get; }
 
     public int LiquidCapacity { get; }
 
-    public IReadOnlySet<ShapeId> MainShapes => _main;
+    public IReadOnlySet<ShapeId> MainShapes => _mainView;
 
-    public IReadOnlySet<ShapeId> ExtraShapes => _extra;
+    public IReadOnlySet<ShapeId> ExtraShapes => _extraView;
 
-    public IReadOnlySet<LiquidMark> AcceptedLiquids => _accepted;
+    public IReadOnlySet<LiquidMark> AcceptedLiquids => _acceptedView;
 
-    public static ModelWorkbench From(Workbench workbench)
+    public static ModelWorkbench? From(Workbench? workbench)
     {
-        ArgumentNullException.ThrowIfNull(workbench);
+        if (workbench is null) return null;
         return new ModelWorkbench(
             workbench.JarCapacity,
             workbench.LiquidCapacity,
@@ -71,12 +78,44 @@ public sealed class ModelWorkbench
 /// 模型中的一条路线边界：从源区到目的区，目的区容量/接受液性。
 /// 它不是阀门对象，只是订单领域路径上相邻两区的快照。
 /// </summary>
-public sealed record ModelBoundary(
-    int FromZone,
-    int ToZone,
-    string FromName,
-    string ToName,
-    int JarCapacity,
-    int LiquidCapacity,
-    IReadOnlySet<LiquidMark> AcceptedLiquids,
-    bool ToIsWorkbench);
+public sealed record ModelBoundary
+{
+    public ModelBoundary(
+        int fromZone,
+        int toZone,
+        string fromName,
+        string toName,
+        int jarCapacity,
+        int liquidCapacity,
+        IReadOnlySet<LiquidMark> acceptedLiquids,
+        bool toIsWorkbench,
+        WorkbenchId? fromWorkbenchId = null,
+        WorkbenchId? toWorkbenchId = null)
+    {
+        FromZone = fromZone;
+        ToZone = toZone;
+        FromName = fromName;
+        ToName = toName;
+        JarCapacity = jarCapacity;
+        LiquidCapacity = liquidCapacity;
+        AcceptedLiquids = new ReadOnlySet<LiquidMark>(new HashSet<LiquidMark>(acceptedLiquids));
+        ToIsWorkbench = toIsWorkbench;
+        FromWorkbenchId = fromWorkbenchId;
+        ToWorkbenchId = toWorkbenchId;
+    }
+
+    public int FromZone { get; }
+    public int ToZone { get; }
+    public string FromName { get; }
+    public string ToName { get; }
+    public int JarCapacity { get; }
+    public int LiquidCapacity { get; }
+    public IReadOnlySet<LiquidMark> AcceptedLiquids { get; }
+    public bool ToIsWorkbench { get; }
+
+    /// <summary>源端的工作台身份；源端不是工作台时为 null。</summary>
+    public WorkbenchId? FromWorkbenchId { get; }
+
+    /// <summary>目的端的工作台身份；目的端不是工作台时为 null。</summary>
+    public WorkbenchId? ToWorkbenchId { get; }
+}

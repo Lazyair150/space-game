@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090f18">
+  <title>FPS World · V3 实时战斗世界</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">V3</span><div><strong>FRONTIER // LIVE</strong><small>REAL-TIME COMBAT SIMULATION</small></div></div>
+    <div class="top-status"><span class="live-dot"></span><span>WORLD CLOCK ONLINE</span><b id="world-clock">T0000</b></div>
+    <button id="reset-world" class="quiet-button">重置世界</button>
+  </header>
+
+  <section id="loadout-screen" class="loadout-screen">
+    <div class="loadout-shell">
+      <div class="loadout-heading"><span class="eyebrow">FRONTIER // DEPLOYMENT CONFIGURATION</span><h1>战前构筑</h1><p>选择角色、装配功法与技能。确认后，这份构筑将用于初始化本局角色 V3 World。</p></div>
+      <div class="loadout-grid">
+        <section class="loadout-card"><span class="eyebrow">01 / CHARACTER</span><h2>角色选择</h2>
+          <label for="loadout-character">角色</label><select id="loadout-character"><option value="ranger-01">Ranger-01 · 炉心游骑兵（火 / 阳液）</option><option value="storm-02">Storm-02 · 雷纹行者（电 / 阴液）</option><option value="frost-03">Frost-03 · 寒境守望者（冰 / 阴液）</option></select>
+          <p id="loadout-character-info">火元素 Jar 生产；液体槽激活阳液。</p>
+          <div class="loadout-resource-preview"><div><b>Jar 槽</b><span>持续生成角色元素弹珠</span></div><div><b>单液体槽</b><span id="loadout-liquid-preview">阳液 · 单一液种</span></div></div>
+        </section>
+        <section class="loadout-card"><span class="eyebrow">02 / WORKBENCHES</span><h2>功法装配</h2>
+          <label for="loadout-main">Main 功法槽</label><select id="loadout-main"><option value="starter-main">基础功法 · 圆/方主形 · 阳</option><option value="yin-main">阴性配置 · 圆/方主形 · 阴</option><option value="yin-wide-main">阴性宽域配置 · 长/圆/方 · 阴</option><option value="wide-main">宽域配置 · 圆/方主形 · 阳</option><option value="compact-main">紧凑功法配置 · 圆主形 · 阳</option></select>
+          <label for="loadout-secondary">Secondary 功法槽</label><select id="loadout-secondary"><option value="starter-secondary">延展功法 · 长主形 · 阳</option><option value="yin-secondary">阴性延展配置 · 长主形 · 阴</option></select>
+          <p>两个槽位必须使用不同 Workbench 实例。功法配置只改变形状、液性和容量，不改变 Fill / Drain / Reshape 基础操作。</p>
+        </section>
+        <section class="loadout-card"><span class="eyebrow">03 / SKILL BAR</span><h2>技能装配</h2>
+          <div class="loadout-skill-slot"><kbd>1</kbd><select id="loadout-skill-1"><option value="pulse" selected>脉冲爆发 · 已拥有</option><option value="">空槽 · 卸下技能</option><option value="beam" disabled>定向光束 · 尚未获得技能石</option></select></div>
+          <div class="loadout-skill-slot"><kbd>2</kbd><select id="loadout-skill-2"><option value="">空槽</option><option value="pulse">脉冲爆发 · 已拥有</option><option value="beam" disabled>定向光束 · 尚未获得技能石</option></select></div>
+          <p>快捷键位置映射当前装配的 SkillId。完成任务获得第二技能槽与 Beam 技能石后，可在两个位置间装卸和调换顺序；同一技能不能重复装配。</p>
+        </section>
+      </div>
+      <div class="loadout-footer"><div><b>初始化顺序</b><span>角色资源 → Main / Secondary → 技能 OrderDemand → V3 World</span><small id="loadout-validation">当前构筑：1 个技能槽已装配，等待确认。</small></div><button id="launch-mission" class="launch-button">确认构筑 · 进入战斗</button></div>
+    </div>
+  </section>
+  <main class="layout">
+    <section class="arena-column">
+      <div class="arena-heading">
+        <div><span class="eyebrow">SECTOR 07 / COMBAT ZONE</span><h1>边境试验场</h1></div>
+        <div class="controls-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动 <span>·</span> 鼠标瞄准 <span>·</span> 左键射击</div>
+      </div>
+      <div class="arena-frame">
+        <canvas id="arena" aria-label="俯视角实时战斗场景"></canvas>
+        <div class="arena-overlay top-left"><span class="mini-label">PLAYER UNIT</span><b id="player-unit-name">RANGER-01</b></div>
+        <div class="arena-overlay top-right"><span class="mini-label">LOCAL TIME</span><b id="local-time">00:00</b></div>
+        <div class="arena-overlay bottom-left"><span class="mini-label">VITALS</span><div class="health-track"><i id="health-fill"></i></div><b id="health-value">100 / 100</b><span class="life-counter">剩余生命 <b id="life-count">3</b></span></div>
+        <div class="arena-overlay bottom-right"><span class="mini-label">THREAT COUNT</span><b id="enemy-count">0</b></div>
+        <div id="toast" class="toast"></div>
+        <section id="workbench-interaction" class="workbench-interaction" hidden aria-live="polite">
+          <div class="interaction-heading"><div><span class="eyebrow">CHARACTER INNER WORLD / INTERACTION</span><h2 id="interaction-title">工作台</h2></div><button id="close-workbench-interaction" class="interaction-close" aria-label="关闭工作台面板">×</button></div>
+          <div id="interaction-content"></div>
+          <p class="interaction-footnote">这是角色自身的内功世界，不是地图设施。V3 Tick 持续向前；界面操作不会暂停或回退世界。</p>
+        </section>
+      </div>
+      <div class="arena-footer">
+        <span><i class="legend-dot player-dot"></i>玩家</span>
+        <span><i class="legend-dot enemy-dot"></i>敌对单位</span>
+        <span><i class="legend-dot resource-dot"></i>V3 订单资源</span>
+        <span><i class="legend-dot resource-dot"></i>角色内功世界（I）</span>
+        <span class="footer-note">角色内生资源 → 功法工作区 → 技能订单 → Execution → Delivered → 持续效果。</span>
+      </div>
+    </section>
+
+    <aside class="side-column">
+      <section class="panel resource-panel">
+        <div class="panel-heading"><div><span class="eyebrow">INNER WORLD / QI</span><h2>角色内功资源</h2></div><span class="pulse-indicator">LIVE</span></div>
+        <div class="resource-grid resource-grid-two">
+          <div class="resource-cell"><span class="resource-icon jar-icon">◉</span><div><b id="free-jars">0</b><small>Jar 槽 · 弹珠资源</small></div></div>
+          <div class="resource-cell"><span class="resource-icon liquid-icon">◈</span><div><b id="liquid-count">0</b><small id="liquid-type">液体槽 · 空</small></div></div>
+        </div>
+        <div class="resource-foot"><span>锁定 Jar <b id="reserved-jars">0</b></span><span>资源区可用液体 <b id="available-liquid">0</b></span></div>
+        <p class="innate-affinity">先天属性 <b id="innate-attributes">阳 / 火</b> · 当前液体槽仅激活一种液性</p><p class="micro-copy">Jar 与液体是两个独立资源槽。Jar 按角色元素配置持续生成；液体槽一次只能储存阴液或阳液其中一种，切换前必须清空。</p><button id="open-inner-world" class="workbench-action">打开内功世界 · 管理资源（I）</button>
+      </section>
+
+      <section class="panel mission-panel" id="mission-panel">
+        <div class="panel-heading"><div><span class="eyebrow">MISSION / PROGRESSION</span><h2 id="mission-title">补给线试炼</h2></div><span class="solver-tag" id="mission-status">ACTIVE OBJECTIVE</span></div>
+        <p class="panel-intro" id="mission-description">清除三个阶段的敌人（共 12 个），并完成一次脉冲订单交付。</p>
+        <div class="mission-wave-status"><b id="mission-wave">第 1 波 / 3</b><span id="mission-wave-phase">接敌准备</span></div>
+        <div class="mission-objective"><div><span>清除敌对单位 · 三阶段</span><b id="mission-kills">0 / 12</b></div><div class="mission-track"><i id="mission-kills-fill"></i></div></div>
+        <div class="mission-objective"><div><span>完成脉冲订单交付</span><b id="mission-pulse">0 / 1</b></div><div class="mission-track"><i id="mission-pulse-fill"></i></div></div>
+        <div class="mission-reward"><span>技能槽位</span><b id="mission-slots">1 / 2</b><p id="mission-reward-text">奖励：定向光束技能石 · 完成目标后解锁</p></div>
+      </section>
+
+      <section class="panel skill-panel">
+        <div class="panel-heading"><div><span class="eyebrow">INNER WORLD ORDERS</span><h2>技能功法订单</h2></div><span class="solver-tag">SOLVER READOUT</span></div>
+        <p class="panel-intro">技能不是点击即发射。点击可运行订单后，V3 锁定资源并推进执行；交付完成才释放效果。</p><p id="active-effects" class="active-effect-status">当前没有持续效果</p>
+        <button class="skill-card" id="skill-pulse" data-skill="pulse">
+          <span class="skill-hotkey">1</span><span class="skill-symbol pulse-symbol">◎</span>
+          <span class="skill-copy"><b>脉冲爆发</b><small>持续领域 · 半径 170 · 3 秒</small><em>方形元素 Jar / 消耗 1 Jar + 内元</em></span>
+          <span class="skill-state"><b class="skill-status">等待资源</b><small class="skill-progress">—</small></span>
+        </button>
+        <button class="skill-card" id="skill-beam" data-skill="beam">
+          <span class="skill-hotkey">2</span><span class="skill-symbol beam-symbol">⌁</span>
+          <span class="skill-copy"><b>定向光束</b><small>持续光束 · 宽度 58 / 长度 760 · 2 秒</small><em>长形元素 Jar / 次级功法 · 消耗 1 Jar + 内元</em></span>
+          <span class="skill-state"><b class="skill-status">等待资源</b><small class="skill-progress">—</small></span>
+        </button>
+        <div class="preview-note"><span class="preview-mark">⌖</span><span id="preview-description">移动鼠标可查看脉冲爆发的实际覆盖圆；点击技能卡启动订单。</span></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading"><div><span class="eyebrow">CULTIVATION METHODS</span><h2>功法装配</h2></div><span class="solver-tag">V3 SLOT STATE</span></div>
+        <p class="panel-intro">功法就是角色内层 V3 World 的 Workbench 能力。学习意味着获得可选 Workbench 实例；装配到功法槽后，才提供形状转化与液体处理能力。技能订单依赖相应功法路线。</p>
+        <div id="workbench-list" class="workbench-list"><p class="empty-log">读取工作台状态…</p></div>
+      </section>
+
+      <section class="panel execution-panel">
+        <div class="panel-heading"><div><span class="eyebrow">V3 SCHEDULER</span><h2>执行观察</h2></div><span id="scheduler-state" class="scheduler-state">IDLE</span></div>
+        <div class="execution-metrics">
+          <div><small>本轮事件</small><b id="scheduler-events">0</b></div>
+          <div><small>等待工作台</small><b id="scheduler-waiting">0</b></div>
+          <div><small>世界版本</small><b id="world-version">0</b></div>
+        </div>
+        <div class="event-log" id="event-log"><p class="empty-log">等待世界事件…</p></div>
+      </section>
+
+      <section class="panel flow-panel" id="flow-panel">
+        <div class="panel-heading"><div><span class="eyebrow">INNER WORLD COMMIT TRACE</span><h2>内功运转观察</h2></div><span class="solver-tag" id="flow-position">LIVE</span></div>
+        <p class="panel-intro">按 V3 提交顺序查看真实提交后的快照。历史观察只移动界面游标，不回退世界时间；可检查 Jar 类型、占用、液体预留、队列与交付产物。</p>
+        <div class="flow-playback-controls">
+          <button class="workbench-action" data-flow-action="prev">上一步</button>
+          <button class="workbench-action" data-flow-action="play" id="flow-play">自动播放</button>
+          <button class="workbench-action" data-flow-action="next">下一步</button>
+          <button class="workbench-action" data-flow-action="live">当前世界</button>
+        </div>
+        <div id="flow-detail" class="flow-detail"><p class="empty-log">等待资源与订单事件…</p></div>
+        <div id="flow-timeline" class="flow-timeline"><p class="empty-log">等待资源与订单事件…</p></div>
+      </section>
+      <div class="side-foot"><span class="connection-dot"></span><span>V3 CORE CONNECTED</span><span class="build-label">HOST CLOCK 10 Hz</span></div>
+    </aside>
+  </main>
+  <script src="/game.js"></script>
+</body>
+</html>
