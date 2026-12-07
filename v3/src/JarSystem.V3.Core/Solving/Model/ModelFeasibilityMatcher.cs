@@ -51,6 +51,7 @@ internal static class ModelFeasibilityMatcher
         var bestCost = int.MaxValue;
         long visitedNodes = 0;
         long inventoryPruned = 0;
+        long sharedInventoryPruned = 0;
         long capacityPruned = 0;
         long costBoundPruned = 0;
         long completeCandidates = 0;
@@ -108,7 +109,7 @@ internal static class ModelFeasibilityMatcher
             inventoryPruned += inventoryImpossibleGroups.Sum(entry =>
                 Math.Max(1, entry.Group.Count - entry.AvailableJarCount));
             metrics = new ModelFeasibilitySearchMetrics(
-                visitedNodes, inventoryPruned, capacityPruned, costBoundPruned, completeCandidates);
+                visitedNodes, inventoryPruned, sharedInventoryPruned, capacityPruned, costBoundPruned, completeCandidates);
             return null;
         }
 
@@ -126,7 +127,7 @@ internal static class ModelFeasibilityMatcher
         var currentHelperCost = 0;
         SearchDemandGroup(0, 0, 0);
         metrics = new ModelFeasibilitySearchMetrics(
-            visitedNodes, inventoryPruned, capacityPruned, costBoundPruned, completeCandidates);
+            visitedNodes, inventoryPruned, sharedInventoryPruned, capacityPruned, costBoundPruned, completeCandidates);
         return best;
 
         void SearchDemandGroup(int groupIndex, int copyIndex, int minOptionIndex)
@@ -150,6 +151,14 @@ internal static class ModelFeasibilityMatcher
             if (availableForGroup < remainingCopies)
             {
                 inventoryPruned++;
+                return;
+            }
+
+            // 单组库存上限无法发现跨需求组争抢同一来源 Jar 的情况；
+            // 用小规模二分图最大匹配检查剩余需求能否分配给互不重复的物理 Jar。
+            if (!CanSatisfyRemainingDemand(groupIndex, copyIndex, minOptionIndex))
+            {
+                sharedInventoryPruned++;
                 return;
             }
 
@@ -182,6 +191,81 @@ internal static class ModelFeasibilityMatcher
                 currentDemandCost -= DemandCost(option, rules.FinalWorkbenchZone);
                 current.RemoveAt(current.Count - 1);
                 available[sourceKey]++;
+            }
+        }
+
+        bool CanSatisfyRemainingDemand(int groupIndex, int copyIndex, int minOptionIndex)
+        {
+            var demandOptions = new List<HashSet<(int Zone, JarType Type)>>();
+            for (var index = groupIndex; index < groups.Length; index++)
+            {
+                var remaining = index == groupIndex
+                    ? groups[index].Group.Count - copyIndex
+                    : groups[index].Group.Count;
+                var optionStart = index == groupIndex ? minOptionIndex : 0;
+                var sourceKeys = groups[index].Options
+                    .Skip(optionStart)
+                    .Select(option => (Zone: option.SourceZone, Type: option.SourceType))
+                    .Where(key => available.GetValueOrDefault(key) > 0)
+                    .ToHashSet();
+
+                for (var copy = 0; copy < remaining; copy++)
+                    demandOptions.Add(sourceKeys);
+            }
+
+            if (demandOptions.Count == 0)
+                return true;
+
+            // 将同一来源键的库存展开为最多等于剩余需求数的物理 Jar 槽，
+            // 防止同一只 Jar 因为能满足多个需求组而被重复分配。
+            var sourceSlots = new List<(int Zone, JarType Type)>();
+            foreach (var key in demandOptions.SelectMany(options => options).Distinct())
+            {
+                var count = Math.Min(
+                    available.GetValueOrDefault(key),
+                    demandOptions.Count - sourceSlots.Count);
+                for (var copy = 0; copy < count; copy++)
+                    sourceSlots.Add(key);
+                if (sourceSlots.Count == demandOptions.Count)
+                    break;
+            }
+
+            if (sourceSlots.Count < demandOptions.Count)
+                return false;
+
+            // Kuhn augmenting-path matching；需求数最多为模板 Jar 数，网络很小。
+            var orderedDemandOptions = demandOptions
+                .OrderBy(options => options.Count)
+                .ToArray();
+            var slotAssignments = Enumerable.Repeat(-1, sourceSlots.Count).ToArray();
+
+            for (var demandIndex = 0; demandIndex < orderedDemandOptions.Length; demandIndex++)
+            {
+                var visitedSlots = new bool[sourceSlots.Count];
+                if (!TryAssignSourceSlot(demandIndex, visitedSlots))
+                    return false;
+            }
+
+            return true;
+
+            bool TryAssignSourceSlot(int demandIndex, bool[] visitedSlots)
+            {
+                for (var slotIndex = 0; slotIndex < sourceSlots.Count; slotIndex++)
+                {
+                    if (visitedSlots[slotIndex] ||
+                        !orderedDemandOptions[demandIndex].Contains(sourceSlots[slotIndex]))
+                        continue;
+
+                    visitedSlots[slotIndex] = true;
+                    var previousDemand = slotAssignments[slotIndex];
+                    if (previousDemand < 0 || TryAssignSourceSlot(previousDemand, visitedSlots))
+                    {
+                        slotAssignments[slotIndex] = demandIndex;
+                        return true;
+                    }
+                }
+
+                return false;
             }
         }
 
