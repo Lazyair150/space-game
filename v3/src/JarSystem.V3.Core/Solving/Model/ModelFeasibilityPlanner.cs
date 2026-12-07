@@ -290,7 +290,7 @@ public sealed class ModelFeasibilityResult
 /// 规则求解器：只读取订单、路线与工作台配置，不读取任何区域的 Jar 或液体库存。
 /// 每只 Jar 最多经历一次工作台操作；结果枚举所有合法来源/操作组合。
 /// </summary>
-public static class ModelFeasibilityPlanner
+internal static class ModelFeasibilityPlanner
 {
     public static ModelFeasibilityResult Solve(World world, OrderDemand order, int maxPaths = 100_000)
     {
