@@ -420,6 +420,27 @@ public sealed class ModelFeasibilityRuleSpaceTests
         Assert.Equal(
             workbench.ExtraShapes.Select(shape => shape.Id),
             workbench.ExtraTypeIds.Select(typeId => typeId.Value));
+
+        var canonicalWorkbench = new Workbench(
+            jarCapacity: 4,
+            liquidCapacity: 4,
+            mainTypeIds: new[] { new JarTypeId(301), new JarTypeId(302) },
+            extraTypeIds: new[] { new JarTypeId(303) },
+            acceptedLiquids: new[] { LiquidMark.Yang },
+            storedLiquidType: LiquidMark.Yang,
+            storedLiquidCount: 2);
+        var canonicalWorld = new World(
+            canonicalWorkbench,
+            secondary: null,
+            additionalTypeIds: new[] { new JarTypeId(9999) });
+
+        Assert.Equal(new[] { 301, 302 }, canonicalWorkbench.MainTypeIds.Select(id => id.Value));
+        Assert.Equal(new[] { 303 }, canonicalWorkbench.ExtraTypeIds.Select(id => id.Value));
+        Assert.Contains(new JarTypeId(9999), canonicalWorld.KnownJarTypeIds);
+
+        var operation = WorkbenchOperation.Reshape(new JarTypeId(303));
+        Assert.Equal(new JarTypeId(303), operation.TargetTypeId);
+        Assert.Equal(new ShapeId(303), operation.TargetShape);
     }
 
     [Fact]
@@ -434,16 +455,16 @@ public sealed class ModelFeasibilityRuleSpaceTests
             var main = new Workbench(
                 jarCapacity: 3,
                 liquidCapacity: 3,
-                mainShapes: new[] { new ShapeId(11), new ShapeId(12) },
-                extraShapes: new[] { new ShapeId(13) },
+                mainTypeIds: new[] { new JarTypeId(11), new JarTypeId(12) },
+                extraTypeIds: new[] { new JarTypeId(13) },
                 acceptedLiquids: new[] { LiquidMark.Yang },
                 storedLiquidType: LiquidMark.Yang,
                 storedLiquidCount: random.Next(0, 3));
             var secondary = new Workbench(
                 jarCapacity: 3,
                 liquidCapacity: 3,
-                mainShapes: new[] { new ShapeId(13) },
-                extraShapes: new[] { new ShapeId(11) },
+                mainTypeIds: new[] { new JarTypeId(13) },
+                extraTypeIds: new[] { new JarTypeId(11) },
                 acceptedLiquids: new[] { LiquidMark.Yang },
                 storedLiquidType: LiquidMark.Yang,
                 storedLiquidCount: random.Next(0, 3));
