@@ -13,7 +13,8 @@ public sealed record ModelJarLineage(
     JarType? TargetType,
     WorkbenchOperationKind? OperationKind,
     int LiquidCost,
-    int LiquidDelta);
+    int LiquidDelta,
+    bool IsHelper = false);
 
 /// <summary>一条与当前库存无关的订单规则路径。</summary>
 public sealed class ModelFeasibilityPath
@@ -25,8 +26,9 @@ public sealed class ModelFeasibilityPath
         _jars = jars.ToArray();
         LastWorkbenchZone = lastWorkbenchZone;
         Jars = Array.AsReadOnly(_jars);
-        Cost = _jars.Sum(jar => LastWorkbenchZone + 1 - jar.SourceZone +
-            (jar.OperationZone is null ? 0 : 1));
+        Cost = _jars.Sum(jar => jar.IsHelper
+            ? jar.OperationZone!.Value - jar.SourceZone + 1
+            : LastWorkbenchZone + 1 - jar.SourceZone + (jar.OperationZone is null ? 0 : 1));
         SourceJars = _jars
             .GroupBy(jar => (jar.SourceZone, jar.SourceType))
             .ToDictionary(group => group.Key, group => group.Count());
@@ -86,7 +88,9 @@ public sealed class ModelFeasibilityPath
         {
             var boundary = model.Route[gateIndex];
             var payload = new Dictionary<ModelJar, int>();
-            foreach (var lineage in _jars.Where(jar => jar.SourceZone <= boundary.FromZone))
+            foreach (var lineage in _jars.Where(jar => jar.IsHelper
+                         ? jar.SourceZone <= boundary.FromZone && jar.OperationZone > boundary.FromZone
+                         : jar.SourceZone <= boundary.FromZone))
             {
                 var operated = lineage.OperationZone is { } operationZone &&
                     operationZone <= boundary.FromZone;
@@ -307,10 +311,7 @@ public static class ModelFeasibilityPlanner
 
             if (demandIndex == demands.Length)
             {
-                var path = new ModelFeasibilityPath(current, lastZone);
-                if (!CapacityRulesAllow(path, benches)) return;
-                var key = PathKey(path);
-                unique.TryAdd(key, path);
+                AddHelperVariants(0);
                 return;
             }
 
@@ -326,6 +327,69 @@ public static class ModelFeasibilityPlanner
                 current.Add(option);
                 Combine(demandIndex, copyIndex + 1);
                 current.RemoveAt(current.Count - 1);
+                if (truncated) return;
+            }
+        }
+
+        void AddHelperVariants(int benchIndex)
+        {
+            if (truncated) return;
+            if (benchIndex == benches.Count)
+            {
+                var path = new ModelFeasibilityPath(current, lastZone);
+                if (!CapacityRulesAllow(path, benches)) return;
+                unique.TryAdd(PathKey(path), path);
+                if (unique.Count >= maxPaths) truncated = true;
+                return;
+            }
+
+            var (zone, bench) = benches[benchIndex];
+            var localNet = current
+                .Where(jar => !jar.IsHelper && jar.OperationZone == zone)
+                .Sum(jar => jar.LiquidDelta);
+            var downstreamConsumption = benches
+                .Where(next => next.Zone > zone)
+                .Sum(next => Math.Max(0, current
+                    .Where(jar => !jar.IsHelper && jar.OperationZone == next.Zone)
+                    .Sum(jar => jar.LiquidDelta)));
+            var maxHelpers = Math.Max(0, localNet + downstreamConsumption);
+            var helperSources = Enum.GetValues<JarShapeKind>()
+                .Select(kind => new ShapeId(kind))
+                .Select(shape => new JarType(shape, bench.StoredLiquidType))
+                .ToArray();
+
+            void AddCopies(int remaining)
+            {
+                if (truncated) return;
+                if (remaining == 0)
+                {
+                    AddHelperVariants(benchIndex + 1);
+                    return;
+                }
+
+                foreach (var source in helperSources)
+                {
+                    for (var sourceZone = ModelState.Resource; sourceZone <= zone; sourceZone++)
+                    {
+                        current.Add(new ModelJarLineage(
+                            sourceZone,
+                            source,
+                            zone,
+                            new JarType(source.Shape, LiquidMark.Empty),
+                            WorkbenchOperationKind.Drain,
+                            0,
+                            -1,
+                            IsHelper: true));
+                        AddCopies(remaining - 1);
+                        current.RemoveAt(current.Count - 1);
+                        if (truncated) return;
+                    }
+                }
+            }
+
+            for (var count = 0; count <= maxHelpers; count++)
+            {
+                AddCopies(count);
                 if (truncated) return;
             }
         }
@@ -393,7 +457,9 @@ public static class ModelFeasibilityPlanner
     {
         foreach (var (zone, bench) in benches)
         {
-            var occupancy = path.Jars.Count(jar => jar.SourceZone <= zone);
+            var occupancy = path.Jars.Count(jar => !jar.IsHelper && jar.SourceZone <= zone) +
+                path.Jars.Count(jar => jar.IsHelper &&
+                    jar.SourceZone <= zone && jar.OperationZone >= zone);
             if (occupancy > bench.JarCapacity) return false;
 
             var netLiquid = path.Operations
@@ -414,5 +480,5 @@ public static class ModelFeasibilityPlanner
             .ThenBy(jar => jar.OperationZone)
             .ThenBy(jar => jar.TargetType?.Shape.Kind)
             .ThenBy(jar => jar.TargetType?.Liquid)
-            .Select(jar => $"{jar.SourceZone}:{jar.SourceType}:{jar.OperationZone}:{jar.TargetType}:{jar.OperationKind}"));
+            .Select(jar => $"{jar.SourceZone}:{jar.SourceType}:{jar.OperationZone}:{jar.TargetType}:{jar.OperationKind}:{jar.IsHelper}"));
 }
