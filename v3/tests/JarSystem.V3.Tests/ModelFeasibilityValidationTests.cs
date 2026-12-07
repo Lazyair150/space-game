@@ -228,9 +228,12 @@ public sealed class ModelFeasibilityValidationTests
             for (var copy = 0; copy < count; copy++)
                 finalZone.AddJar(TestData.Jar(target.Shape.ToString(), target.Liquid));
 
-            // 添加无关库存，确认额外来源不会破坏最终工作台直供的最优选择。
-            AddRandomJars(world.Resource, new Random(template.Total * 31 + (int)orderType), 
-                new[] { "圆", "方", "三角", "长" }, 4);
+            // 资源区同时放入每种形状/液性的候选来源，检查大量替代来源不会破坏
+            // 最终工作台直供的最优选择，也不会让搜索重新膨胀到旧枚举上限。
+            foreach (var shape in new[] { "圆", "方", "三角", "长" })
+            foreach (var liquid in new[] { LiquidMark.Empty, LiquidMark.Yang })
+            for (var copy = 0; copy < 2; copy++)
+                world.Resource.AddJar(TestData.Jar(shape, liquid));
 
             var selected = ModelPlanner.FindBestMatchingPath(
                 world, demand, ModelPlanner.BuildRuleSpace(world, demand), out var metrics);
@@ -245,6 +248,10 @@ public sealed class ModelFeasibilityValidationTests
                 Assert.Null(jar.OperationZone);
             });
             Assert.True(metrics.CompleteCandidates > 0);
+            Assert.InRange(metrics.VisitedNodes, 1, 99_999);
+            if (template.Total > 1)
+                Assert.True(metrics.CostBoundPruned > 0,
+                    $"Expected cost-bound pruning for {template.Id}/{orderType}; metrics={metrics}.");
         }
     }
 
