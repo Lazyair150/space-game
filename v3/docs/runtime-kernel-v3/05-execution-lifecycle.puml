@@ -1,0 +1,47 @@
+@startuml
+title Runtime Kernel V3 — Execution Lifecycle
+hide empty description
+skinparam shadowing false
+
+[*] --> Created : Execution.Create
+Created --> Locked : acquire Jar locks\nand liquid reservations
+Locked --> Ready : plan accepted
+Ready --> WaitingBench : required bench is queued
+WaitingBench --> Operating : scheduler pumps queue head
+Ready --> Operating : operation can run
+Operating --> Gate : stage reaches transfer gate
+Gate --> Ready : more plan stages remain
+Gate --> Delivered : final requirements satisfied\nand output delivered
+
+Created --> Aborted : host abort
+Locked --> Aborted : host abort
+Ready --> Aborted : host abort
+WaitingBench --> Aborted : host abort
+Operating --> Aborted : host abort
+Gate --> Aborted : host abort
+
+Created --> Failed : invalid execution
+Locked --> Failed : invariant / runtime failure
+Ready --> Failed : unrecoverable failure
+WaitingBench --> Failed : queue failure
+Operating --> Failed : operation failure
+Gate --> Failed : delivery failure
+
+Delivered --> [*]
+Aborted --> [*]
+Failed --> [*]
+
+note right of Locked
+Jar locks and liquid reservations
+are World-owned facts keyed by execution.
+Execution does not maintain a second
+authoritative reservation ledger.
+end note
+
+note bottom of Gate
+Execution events describe process progress.
+World commit records describe committed
+world mutations. They are not interchangeable.
+end note
+
+@enduml
