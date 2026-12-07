@@ -18,7 +18,7 @@ public readonly record struct WorkbenchOperation
 
     /// <summary>兼容旧 ShapeId 直接构造入口；null/default 仍由可选 JarTypeId 参数表示。</summary>
     public WorkbenchOperation(WorkbenchOperationKind kind, ShapeId targetShape)
-        : this(kind, (JarTypeId)targetShape)
+        : this(kind, targetTypeId: (JarTypeId)targetShape)
     {
     }
 
