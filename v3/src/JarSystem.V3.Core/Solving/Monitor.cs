@@ -27,6 +27,13 @@ public sealed record OrderReadout(
 {
     /// <summary>模型路线上按边界顺序记录的工作台身份；空槽端为 null。</summary>
     public IReadOnlyList<WorkbenchId?> RouteWorkbenchIds { get; init; } = Array.Empty<WorkbenchId?>();
+
+    /// <summary>
+    /// 该订单计划的逻辑代价（<b>预测</b>口径）；不可行时为 0，不给出虚假预期。
+    /// 它是"如果按计划走完要花多少"，不是已发生的消耗；已发生代价见执行侧的实际代价，
+    /// 界面必须分别标注「预计 / 实际」（ADR-0008 V8）。
+    /// </summary>
+    public int PredictedCost { get; init; } = 0;
 }
 
 /// <summary>监视事件：可行集变化、订单完成/中止。</summary>
@@ -215,6 +222,7 @@ public sealed class Monitor
             canFit)
         {
             RouteWorkbenchIds = routeIds,
+            PredictedCost = plan?.Cost ?? 0,
         };
     }
 

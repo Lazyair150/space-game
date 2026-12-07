@@ -146,7 +146,7 @@ public sealed class GameSession
             var configs = _orderConfigs.ToList();
             configs.Add(orderConfig);
             _orderConfigs = configs;
-            RebuildOrders();
+            RefreshOrders();
             return State();
         }
     }
@@ -160,18 +160,26 @@ public sealed class GameSession
                 throw new ArgumentOutOfRangeException(nameof(index), "订单序号越界。");
             }
 
-            if (_executions.TryGetValue(index, out var execution) &&
-                execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted))
+            // 只有被删除的订单才允许终止：终止是显式动作，带原因。
+            if (_executions.TryGetValue(index, out var execution))
             {
-                execution.Abort("订单被删除。");
+                if (execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed))
+                {
+                    execution.Abort("订单被删除。");
+                }
+                _scheduler.RemoveExecution(execution);
             }
 
             _executions.Remove(index);
             _startedAt.Remove(index);
+
+            // 下标只是宿主展示槽位，不是身份：删除后把幸存执行的槽位前移。
+            RemapExecutionSlotsAfterRemoval(index);
+
             var configs = _orderConfigs.ToList();
             configs.RemoveAt(index);
             _orderConfigs = configs;
-            RebuildOrders();
+            RefreshOrders();
             return State();
         }
     }
@@ -255,7 +263,7 @@ public sealed class GameSession
         {
             foreach (var (index, execution) in _executions)
             {
-                if (execution.State is ExecutionState.Delivered or ExecutionState.Aborted)
+                if (execution.State is ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed)
                 {
                     _suppressedHistory.Add((index, _startedAt.GetValueOrDefault(index)));
                 }
@@ -359,7 +367,7 @@ public sealed class GameSession
             var feasible = new List<int>();
             var pending = 0;
             var blockedByOther = _executions.Values.Any(e =>
-                e.State is not (ExecutionState.Delivered or ExecutionState.Aborted));
+                e.State is not (ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed));
             for (var i = 0; i < _orders.Count; i++)
             {
                 var readout = snapshot.Readouts[i];
@@ -371,7 +379,7 @@ public sealed class GameSession
                     execution?.State,
                     blockedByOther);
                 if (execution is not null &&
-                    execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted))
+                    execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed))
                 {
                     pending++;
                 }
@@ -391,7 +399,7 @@ public sealed class GameSession
                         execution.StepCount,
                         execution.EventCount,
                         ReadOnly(execution.LockedJars
-                            .Select(jar => new JarDto(jar.Type.Shape.Value, Liquid(jar.Type.Liquid), jar.ExecutionId))),
+                            .Select(jar => new JarDto(jar.Id.Value.ToString(), jar.Type.Shape.Value, Liquid(jar.Type.Liquid), jar.ExecutionId))),
                         ReadOnly(execution.ObserverErrors.Select(error => error.Message)));
 
                 orders.Add(new OrderDto(
@@ -458,7 +466,7 @@ public sealed class GameSession
     {
         foreach (var (index, execution) in _executions)
         {
-            if (execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted))
+            if (execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed))
             {
                 continue;
             }
@@ -484,26 +492,41 @@ public sealed class GameSession
         }
     }
 
-    private void RebuildOrders()
+    /// <summary>
+    /// 订单列表变更只重建只读观察面，不触碰世界、调度器和在跑执行。
+    /// 执行是世界的既成事实：除非宿主显式取消对应订单，否则列表编辑无权终止它。
+    /// </summary>
+    private void RefreshOrders()
     {
-        foreach (var execution in _executions.Values)
-        {
-            if (execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted))
-            {
-                execution.Abort("订单列表变更。");
-            }
-        }
-
-        _executions.Clear();
-        _startedAt.Clear();
-        _suppressedHistory.Clear();
-        _lastZones = null;
-        _sequence = 0;
-        _lastOrderSignature = null;
         _orders = _orderConfigs.Select(ScenarioBuilder.ToOrder).ToList();
         _monitor = new WorldMonitor(_world, _orders);
         _monitor.TickOnce();
-        _scheduler = new WorldScheduler(_world);
+        _lastOrderSignature = null;
+    }
+
+    /// <summary>删除一个订单后，把其后所有执行的展示槽位前移一位。</summary>
+    private void RemapExecutionSlotsAfterRemoval(int removedIndex)
+    {
+        foreach (var index in _executions.Keys.Where(i => i > removedIndex).OrderBy(i => i).ToArray())
+        {
+            _executions[index - 1] = _executions[index];
+            _executions.Remove(index);
+            if (_startedAt.TryGetValue(index, out var started))
+            {
+                _startedAt[index - 1] = started;
+                _startedAt.Remove(index);
+            }
+        }
+
+        var remapped = new HashSet<(int OrderIndex, int StartedTick)>(
+            _suppressedHistory.Select(entry => entry.OrderIndex > removedIndex
+                ? (entry.OrderIndex - 1, entry.StartedTick)
+                : entry));
+        _suppressedHistory.Clear();
+        foreach (var entry in remapped)
+        {
+            _suppressedHistory.Add(entry);
+        }
     }
 
     private int IndexOf(OrderDemand order)
@@ -602,7 +625,7 @@ public sealed class GameSession
         return new ZoneDto(
             id,
             zone.Name,
-            ReadOnly(zone.Jars.Select(j => new JarDto(j.Type.Shape.Value, Liquid(j.Type.Liquid), j.ExecutionId))),
+            ReadOnly(zone.Jars.Select(j => new JarDto(j.Id.Value.ToString(), j.Type.Shape.Value, Liquid(j.Type.Liquid), j.ExecutionId))),
             workbenchDto,
             Liquid(zone.StoredLiquidType),
             zone.StoredLiquidCount,
@@ -717,7 +740,7 @@ public sealed class GameSession
             return new ZoneDto(
                 ids[zone.ZoneIndex],
                 zone.Name,
-                ReadOnly(zone.Jars.Select(jar => new JarDto(jar.Shape.Value, Liquid(jar.Liquid), jar.ExecutionId))),
+                ReadOnly(zone.Jars.Select(jar => new JarDto(jar.JarId.ToString(), jar.Shape.Value, Liquid(jar.Liquid), jar.ExecutionId))),
                 workbenchDto,
                 Liquid(zone.StoredLiquidType),
                 zone.StoredLiquidCount,
@@ -759,12 +782,14 @@ public sealed class GameSession
         e.Jars is null
             ? null
             : ReadOnly(e.Jars.Select(jar => new JarDto(
+                jar.Id.Value.ToString(),
                 jar.Type.Shape.Value,
                 Liquid(jar.Type.Liquid),
                 jar.ExecutionId))),
         e.JarMoves is null
             ? null
             : ReadOnly(e.JarMoves.Select(move => new JarMoveDto(
+                move.Jar.Id.Value.ToString(),
                 move.Type.Shape.Value,
                 Liquid(move.Type.Liquid),
                 move.SourceIndex,
@@ -772,6 +797,7 @@ public sealed class GameSession
         e.JarChanges is null
             ? null
             : ReadOnly(e.JarChanges.Select(change => new JarChangeDto(
+                change.Jar.Id.Value.ToString(),
                 change.Zone,
                 change.SlotIndex,
                 change.Before.Shape.Value,
@@ -858,7 +884,7 @@ public sealed record ZoneDto(
 
 public sealed record LiquidStockDto(string Type, int Count, int ReservedCount, int AvailableCount);
 
-public sealed record JarDto(string Shape, string Liquid, int? ExecutionId);
+public sealed record JarDto(string JarId, string Shape, string Liquid, int? ExecutionId);
 
 public sealed record WorkbenchDto(
     IReadOnlyList<string> MainShapes,
@@ -920,9 +946,10 @@ public sealed record ExecutionEventDto(
     LiquidMoveDto? LiquidMove,
     JarTransferDto? JarTransfer);
 
-public sealed record JarMoveDto(string Shape, string Liquid, int SourceIndex, int TargetIndex);
+public sealed record JarMoveDto(string JarId, string Shape, string Liquid, int SourceIndex, int TargetIndex);
 
 public sealed record JarChangeDto(
+    string JarId,
     string Zone,
     int SlotIndex,
     string BeforeShape,

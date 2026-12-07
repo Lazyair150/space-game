@@ -101,6 +101,36 @@ public sealed class ModelPlannerTests
     }
 
     [Fact]
+    public void LockedJarInTargetZoneStillOccupiesModelCapacity()
+    {
+        var world = new World(TestData.MainWorkbench(jarCapacity: 1, storedLiquidCount: 1), TestData.Secondary());
+        var blocker = TestData.Jar("方");
+        blocker.ExecutionId = 7;
+        world.Main.AddJar(blocker);
+        world.Resource.AddJar(TestData.Jar("圆"));
+
+        var model = ModelWorld.From(world, Demand(OrderType.A, ("三角", LiquidMark.Empty, 1)));
+
+        Assert.Equal(1, model.Initial.JarOccupancyOf(ModelState.Main));
+        Assert.Equal(0, model.Initial.JarCountOf(ModelState.Main));
+        Assert.Null(ModelPlanner.Solve(model));
+    }
+
+    [Fact]
+    public void ReservedLiquidCountsAsOccupancyButNotUsableStock()
+    {
+        var world = new World(TestData.MainWorkbench(liquidCapacity: 2, storedLiquidCount: 1), TestData.Secondary());
+        Assert.True(world.Main.TryAddLiquid(LiquidMark.Yang, 1));
+        world.Main.AddReservedLiquid(7, LiquidMark.Yang, 1);
+
+        var model = ModelWorld.From(world, Demand(OrderType.A, ("三角", LiquidMark.Empty, 1)));
+
+        Assert.Equal(1, model.Initial.LiquidCountOf(ModelState.Main));
+        Assert.Equal(2, model.Initial.LiquidOccupancyOf(ModelState.Main));
+        Assert.Equal(2, model.Initial.LiquidOccupancyOf(ModelState.Main, LiquidMark.Yang));
+    }
+
+    [Fact]
     public void SharedStoredAndBulkLiquidLogicalCostIsSeven()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());

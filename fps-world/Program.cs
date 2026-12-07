@@ -51,7 +51,7 @@ app.MapPost("/api/workbenches/{slotId}/attach", (string slotId, WorkbenchAttachD
 
 app.MapPost("/api/resources/jars/transfer", (ResourceJarTransferDto request, GameSession session) =>
 {
-    var result = session.TransferJarToWorkbench(request.ResourceIndex, request.SlotId, request.ExpectedType);
+    var result = session.TransferJarToWorkbench(request.JarId, request.SlotId, request.ExpectedType);
     return result.Accepted
         ? Results.Ok(result.State)
         : Results.Conflict(new { error = result.Message, state = result.State });
@@ -68,5 +68,5 @@ app.Run();
 
 public sealed record TickRequest(int CombatKills = 0);
 public sealed record WorkbenchAttachDto(string WorkbenchId);
-public sealed record ResourceJarTransferDto(int ResourceIndex, string SlotId, string ExpectedType);
+public sealed record ResourceJarTransferDto(string JarId, string SlotId, string ExpectedType);
 public sealed record ResourceLiquidTransferDto(string SlotId, string LiquidType);

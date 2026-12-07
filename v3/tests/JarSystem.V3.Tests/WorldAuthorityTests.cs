@@ -372,7 +372,7 @@ public sealed class WorldAuthorityTests
         world.Main.AddJar(source);
         var execution = Execution.Create(world, Demand(OrderType.A, ("长", LiquidMark.Yang, 1)));
 
-        while (execution.State is not (ExecutionState.WaitingBench or ExecutionState.Delivered or ExecutionState.Aborted))
+        while (execution.State is not (ExecutionState.WaitingBench or ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed))
         {
             execution.Step();
         }

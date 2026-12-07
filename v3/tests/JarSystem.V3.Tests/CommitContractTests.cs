@@ -166,7 +166,7 @@ public sealed class CommitContractTests
             world.Main.AddJar(TestData.Jar("方"));
         }
 
-        Assert.Equal(ExecutionState.Aborted, execution.Run());
+        Assert.Equal(ExecutionState.Failed, execution.Run());
 
         Assert.Equal(blockers + expectedMoved, world.Main.Jars.Count);
         Assert.Equal(2 - expectedMoved, world.Resource.Jars.Count);
@@ -187,7 +187,7 @@ public sealed class CommitContractTests
             Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
         Assert.True(world.TryAddLiquid(world.Main, LiquidMark.Yang, 1));
 
-        Assert.Equal(ExecutionState.Aborted, execution.Run());
+        Assert.Equal(ExecutionState.Failed, execution.Run());
 
         Assert.Empty(world.Main.Jars);
         Assert.Single(world.Resource.Jars);
@@ -253,7 +253,7 @@ public sealed class CommitContractTests
         var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 2)));
         world.Main.AddJar(TestData.Jar("方"));
 
-        Assert.Equal(ExecutionState.Aborted, execution.Run());
+        Assert.Equal(ExecutionState.Failed, execution.Run());
 
         var gateCommit = Assert.Single(observer.Commits, commit =>
             commit.Facts is not null && commit.Facts.Any(fact => fact is GateOpenedFact));

@@ -15,6 +15,7 @@ public enum ExecutionState
     Gate,
     Delivered,
     Aborted,
+    Failed,
 }
 
 /// <summary>执行事务产生的可观察事件。</summary>
@@ -89,6 +90,7 @@ public sealed class Execution
     private int? _executionId;
     private int _delivered;
     private int _stepCount;
+    private int _actualCost;
     private bool _notifying;
     private int _nextAction;
     private WorkbenchAction? _pendingOperation;
@@ -193,6 +195,13 @@ public sealed class Execution
 
     /// <summary>本执行已经记录的局部事件数；不是世界全局事件序号。</summary>
     public int EventCount => _events.Count;
+
+    /// <summary>
+    /// 本执行到当前为止实际发生的事件代价合计（已发生事件的 <see cref="ExecutionEvent.Cost"/> 累加）。
+    /// 这是执行事实，与计划给出的预测代价是两套口径：预测可能因世界变数与实际分叉，
+    /// 宿主展示时必须分别标注「预计」与「实际」，不得互相冒充（ADR-0008 V8）。
+    /// </summary>
+    public int ActualCost => _actualCost;
 
     public IReadOnlyList<Jar> LockedJars => _lockedView;
 
@@ -431,7 +440,14 @@ public sealed class Execution
         return true;
     }
 
-    public ExecutionState Abort(string reason)
+    public ExecutionState Abort(string reason) =>
+        Finish(ExecutionState.Aborted, ExecutionEventKind.Aborted, reason);
+
+    /// <summary>
+    /// 统一终态收口：取消与规则失败都做同样的资源清理，但保留不同的终态与事件。
+    /// 已提交步骤不回滚。
+    /// </summary>
+    private ExecutionState Finish(ExecutionState terminal, ExecutionEventKind kind, string reason)
     {
         EnsureNotObserving();
 
@@ -455,7 +471,7 @@ public sealed class Execution
                 }
 
                 ReleaseLocked(scope);
-                _state = ExecutionState.Aborted;
+                _state = terminal;
                 return WorldCommandResult.Success();
             });
 
@@ -464,12 +480,12 @@ public sealed class Execution
             throw new InvalidOperationException(result.Message ?? "终止执行失败。");
         }
 
-        if (_executionId is { } abortedId)
+        if (_executionId is { } finishedId)
         {
-            _world.UnregisterExecutionDependency(abortedId);
+            _world.UnregisterExecutionDependency(finishedId);
         }
 
-        Emit(new ExecutionEvent(ExecutionEventKind.Aborted, reason, 0, 0, Cost: 0));
+        Emit(new ExecutionEvent(kind, reason, 0, 0, Cost: 0));
         return _state;
     }
 
@@ -543,22 +559,26 @@ public sealed class Execution
             {
                 var usable = zone.Jars.Count(jar =>
                     (jar.ExecutionId is null || jar.ExecutionId == _executionId) &&
-                    jar.Type == requirement.JarType);
+                    jar.Type == requirement.JarType &&
+                    _operated.Contains(jar) == requirement.Operated);
                 if (usable < requirement.JarCount)
                 {
-                    problems.Add($"{zone.Name} 需要 {requirement.JarType}×{requirement.JarCount}，可用 {usable}");
+                    problems.Add(
+                        $"{zone.Name} 需要 {requirement.JarType}{(requirement.Operated ? "（已操作）" : "（未操作）")}" +
+                        $"×{requirement.JarCount}，可用 {usable}");
                 }
             }
             else
             {
-                var own = _executionId is { } id ? zone.ReservedLiquidCountFor(id) : 0;
-                if (zone.StoredLiquidType != requirement.LiquidType ||
-                    zone.StoredLiquidCount < requirement.LiquidCount ||
-                    zone.AvailableLiquidCount + own < requirement.LiquidCount)
+                // 按液性分账：多液种资源区的 StoredLiquidType 返回 Empty，不能作为判断依据。
+                var own = _executionId is { } id ? zone.ReservedLiquidCountFor(id, requirement.LiquidType) : 0;
+                var stored = zone.LiquidCount(requirement.LiquidType);
+                var available = zone.AvailableLiquidCountFor(requirement.LiquidType) + own;
+                if (stored < requirement.LiquidCount || available < requirement.LiquidCount)
                 {
                     problems.Add(
                         $"{zone.Name} 需要 {requirement.LiquidType}×{requirement.LiquidCount}" +
-                        $"（类型 {zone.StoredLiquidType}，总量 {zone.StoredLiquidCount}，可用 {zone.AvailableLiquidCount + own}）");
+                        $"（该液性总量 {stored}，可用 {available}）");
                 }
             }
         }
@@ -760,12 +780,14 @@ public sealed class Execution
     private void PlanLiquidReservations()
     {
         _plannedReservations.Clear();
-        var remaining = new Dictionary<Zone, int>(ReferenceEqualityComparer.Instance);
+        // 预留按 (区, 液性) 分账：资源区可同时持有 Yin/Yang，不能用单液种总量判断。
+        var remaining = new Dictionary<(Zone Zone, LiquidMark Type), int>();
 
-        int Available(Zone zone) =>
-            remaining.TryGetValue(zone, out var value) ? value : zone.AvailableLiquidCount;
+        int Available(Zone zone, LiquidMark type) =>
+            remaining.TryGetValue((zone, type), out var value) ? value : zone.AvailableLiquidCountFor(type);
 
-        void Take(Zone zone, int amount) => remaining[zone] = Available(zone) - amount;
+        void Take(Zone zone, LiquidMark type, int amount) =>
+            remaining[(zone, type)] = Available(zone, type) - amount;
 
         // 预留所有闸门在源区已经可用的散装液；后续闸门依赖前面闸门搬来的液体，
         // 在 GateTransfer 成功到达目的区后再补预留（预留跟随液体跨区）。
@@ -774,21 +796,15 @@ public sealed class Execution
                      .Where(gate => gate.LiquidCount > 0))
         {
             var source = ZoneByIndex(_model.Route[gate.GateIndex].FromZone);
-            var amount = Math.Min(gate.LiquidCount, Available(source));
+            var amount = Math.Min(gate.LiquidCount, Available(source, gate.LiquidType));
             if (amount <= 0)
             {
+                // 这份液可能由更早的闸门搬入，届时在到达后补预留。
                 continue;
             }
 
-            if (source.StoredLiquidType != gate.LiquidType)
-            {
-                throw new InvalidOperationException(
-                    $"执行需要预留 {amount} 份 {gate.LiquidType}（{source.Name}），" +
-                    $"该区存量液类型为 {source.StoredLiquidType}。");
-            }
-
             _plannedReservations.Add((source, gate.LiquidType, amount));
-            Take(source, amount);
+            Take(source, gate.LiquidType, amount);
         }
 
         foreach (var group in _plan.Actions
@@ -797,20 +813,23 @@ public sealed class Execution
                      .GroupBy(operation => operation.Zone))
         {
             var zone = ZoneByIndex(group.Key);
-            var amount = Math.Min(group.Sum(operation => operation.LiquidCost), Available(zone));
+            var liquidType = zone.LiquidStocks.Count == 1
+                ? zone.LiquidStocks.Keys.Single()
+                : zone.StoredLiquidType;
+            var amount = Math.Min(group.Sum(operation => operation.LiquidCost), Available(zone, liquidType));
             if (amount <= 0)
             {
                 continue;
             }
 
-            if (zone.StoredLiquidType == LiquidMark.Empty)
+            if (liquidType == LiquidMark.Empty)
             {
                 throw new InvalidOperationException(
                     $"执行需要预留 {amount} 份工作台存量液（{zone.Name}），但该区没有存量液。");
             }
 
-            _plannedReservations.Add((zone, zone.StoredLiquidType, amount));
-            Take(zone, amount);
+            _plannedReservations.Add((zone, liquidType, amount));
+            Take(zone, liquidType, amount);
         }
     }
 
@@ -1368,13 +1387,7 @@ public sealed class Execution
 
     private bool FailAfterFault(string reason)
     {
-        if (_executionId is { } faultedId)
-        {
-            _world.UnregisterExecutionDependency(faultedId);
-        }
-
-        Emit(new ExecutionEvent(ExecutionEventKind.Failed, reason, 0, 0, Cost: 0));
-        _state = ExecutionState.Aborted;
+        Finish(ExecutionState.Failed, ExecutionEventKind.Failed, reason);
         return false;
     }
 
@@ -1420,12 +1433,11 @@ public sealed class Execution
 
     private bool Fail(string reason)
     {
-        Emit(new ExecutionEvent(ExecutionEventKind.Failed, reason, 0, 0, Cost: 0));
-        Abort(reason);
+        Finish(ExecutionState.Failed, ExecutionEventKind.Failed, reason);
         return false;
     }
 
-    private bool IsTerminal => _state is ExecutionState.Delivered or ExecutionState.Aborted;
+    private bool IsTerminal => _state is ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed;
 
     private void EnsureRunning()
     {
@@ -1448,6 +1460,7 @@ public sealed class Execution
             JarChanges = executionEvent.JarChanges is null ? null : Array.AsReadOnly(executionEvent.JarChanges.ToArray()),
         };
         _events.Add(enriched);
+        _actualCost += enriched.Cost;
         _notifying = true;
         _world.EnterObserver();
         try

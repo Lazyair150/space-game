@@ -66,12 +66,14 @@
 
 ### 3.1 资源生命周期（Jar 个体）
 ```
-生产(V3提交入账) → 在 ResourceZone 可用 → [被 Execution 锁定] → Delivered 消耗 / Aborted 释放
+生产(V3提交入账) → 在 ResourceZone 可用 → [被 Execution 锁定]
+   → 终态：Delivered 消耗 / Canceled 释放 / Failed 释放（三者可区分，均不回滚已提交前缀）
                         │
                         └─ 输送带只是"入账后进入可取用区"的投影，不增减账本(15:28,98)
 ```
 - 入账必须由 V3 成功提交驱动（`15:93`）；被拒/容量不足不得播放成功动画（`15:97`）。
-- **关键设计前提：这条链上每一格都要能被 O2 的稳定 Jar 身份串起来**——当前 Core 无 Jar 身份（`Jar.cs:5`），Runtime 的 `V3JarId` 是会话内按对象引用临时造的 Guid（`V3WorldSession.cs:461-468`），重放不复现（`ReplayDeterminismTests.cs:10` 自陈把 JarId 归一化排除）。→ 详见 DESIGN-002 GAP-JAR-ID。
+- **Jar 稳定身份已落地（JAR-ID-001 / ADR-0005）**：Core `Jar.Id`（`JarId(Guid)`）权威持有身份，`JarResourceSnapshot.JarId` 使提交事实能指名"哪一只"，Runtime `V3JarId` 由该身份 1:1 派生，钉入身份后重放可复现（`JarIdentityTests`）。本文写作时记录的"Core 无 Jar 身份 / V3JarId 重放漂移"已被该实现推翻，保留此句作为变更痕迹。
+- **剩余缺口**：FPS 仍直连 Core 而非经 Runtime（`FpsWorld.csproj` 只引用 Core），投影尚未完全按身份寻址 → PROJ-02。
 
 ### 3.2 工作台生命周期
 ```
@@ -87,10 +89,15 @@
 ```
 拥有 SkillStone → 安置 SkillPlacement(选承载工作台/执行关系) + InputBinding(快捷键)
    → 触发 → 新建 OrderDemand → V3 预检(只读) → Start 重新预检 → 求解 → Execution 锁定资源
-   → 推进 → Delivered → 产生 ActiveSkillEffect
+   → 推进 → 终态三选一：
+        ├─ Delivered → 产生 ActiveSkillEffect
+        ├─ Canceled(宿主主动终止) → 不产生效果，释放锁/预留
+        └─ Failed(业务失败) → 不产生效果，释放锁/预留，**不回滚**已提交步骤
 ```
 - 五个概念必须分离：定义 / 拥有权 / 实例化配置 / 安置 / 快捷键（`15:40`）。
 - 快捷键只是触发入口，不是 SkillId/OrderDemand/Execution 身份（`15:44`/`14:219`）。
+- 三种终态必须可区分（ADR-0007 S6–S8）。旧实现把失败写成 Aborted，已由 PROC-02 拆出 `Failed`；失败不回滚已提交前缀——世界是刚体容器，半成品态是正常结果。
+- **代价两套口径（ADR-0008 V8，PROC-04 已落地）**：预测口径 = `OrderReadout.PredictedCost` / `V3OrderPreview.PlannerCost`（"若按计划走完要花多少"）；事实口径 = `Execution.ActualCost` / `V3ExecutionSnapshot.ActualCost`（已发生事件代价合计）。计划是预测、执行是权威，两条轨迹会因变数分叉，界面必须分别标注「预计 / 实际」。
 - 现状缺口：FPS 只有 `_skillSlotAssignments`（有序 string，`GameSession.cs:22`）+ 硬编码 `"pulse"/"beam"`（`GameSession.cs:129`），缺 O8 拥有权对象与 O9 安置关系 → GAP-SKILL。
 
 ---

@@ -31,6 +31,63 @@ public sealed class V3WorldSessionTests
     }
 
     [Fact]
+    public void ContinuousExternalGenerationYieldsUniqueStableIdsInSnapshots()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(MainWorkbench: Workbench()));
+        var ids = new List<Guid>();
+
+        for (var i = 0; i < 8; i++)
+        {
+            var add = session.AddJar(
+                V3ResourceAddress.InZone(V3Zone.Resource),
+                new V3JarType("圆", V3Liquid.Empty),
+                out var jarId);
+            Assert.True(add.Accepted, add.Message);
+            ids.Add(jarId.Value);
+        }
+
+        Assert.Equal(ids.Count, ids.Distinct().Count());
+        var snapshot = session.CaptureSnapshot();
+        var resourceJars = Assert.Single(snapshot.Zones, z => z.Zone == V3Zone.Resource).Jars;
+        Assert.Equal(ids.Count, resourceJars.Count);
+        Assert.All(resourceJars, jar => Assert.Contains(jar.Id.Value, ids));
+        Assert.Equal(ids.Count, resourceJars.Select(jar => jar.Id.Value).Distinct().Count());
+
+        // 再生成一只，已有 Jar 的身份不得漂移。
+        session.AddJar(V3ResourceAddress.InZone(V3Zone.Resource), new V3JarType("方", V3Liquid.Empty), out var extra);
+        var after = Assert.Single(session.CaptureSnapshot().Zones, z => z.Zone == V3Zone.Resource).Jars;
+        Assert.All(ids, id => Assert.Contains(after, jar => jar.Id.Value == id));
+        Assert.Contains(after, jar => jar.Id.Value == extra.Value);
+    }
+
+    [Fact]
+    public void PinnedIdentityReplayIsOrderStable()
+    {
+        var identities = Enumerable.Range(0, 6).Select(_ => Guid.NewGuid()).ToArray();
+
+        Guid[] Replay()
+        {
+            using var session = V3WorldSession.Create(new V3WorldOptions(MainWorkbench: Workbench()));
+            for (var i = 0; i < identities.Length; i++)
+            {
+                var add = session.AddJar(
+                    V3ResourceAddress.InZone(V3Zone.Resource),
+                    new V3JarType("圆", V3Liquid.Empty),
+                    identities[i],
+                    out var jarId);
+                Assert.True(add.Accepted, add.Message);
+            }
+            return Assert.Single(session.CaptureSnapshot().Zones, z => z.Zone == V3Zone.Resource)
+                .Jars.Select(jar => jar.Id.Value).ToArray();
+        }
+
+        var first = Replay();
+        var second = Replay();
+        Assert.Equal(identities, first);
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
     public void HostCanAddAndTransferJarByStableIds()
     {
         using var session = V3WorldSession.Create(new V3WorldOptions(MainWorkbench: Workbench()));

@@ -95,7 +95,7 @@ public static class ModelPlanner
         ModelBoundary gate,
         int gateIndex)
     {
-        var liquidSpace = Math.Max(0, gate.LiquidCapacity - state.LiquidCountOf(gate.ToZone));
+        var liquidSpace = Math.Max(0, gate.LiquidCapacity - state.LiquidOccupancyOf(gate.ToZone));
         var liquidOptions = state.LiquidsOf(gate.FromZone)
             .Where(pair => pair.Value > 0 && gate.AcceptedLiquids.Contains(pair.Key)
                 && LiquidDestinationAccepts(gate, state, pair.Key))
@@ -115,7 +115,7 @@ public static class ModelPlanner
             sourceTypes = sourceTypes.Where(jar => world.Demand.ContainsKey(jar.Type)).ToArray();
         }
 
-        var jarSpace = Math.Max(0, gate.JarCapacity - state.JarCountOf(gate.ToZone));
+        var jarSpace = Math.Max(0, gate.JarCapacity - state.JarOccupancyOf(gate.ToZone));
         foreach (var jars in Subsets(state, gate.FromZone, sourceTypes, jarSpace))
         {
             yield return (jars, LiquidMark.Empty, 0);

@@ -110,7 +110,12 @@ public sealed class ModelWorld
     {
         foreach (var jar in zone.Jars)
         {
-            if (jar.ExecutionId is not null) continue;
+            // 锁定的 Jar 对本执行不可用，但物理上仍占槽；它进入占位计数而不是可用计数。
+            if (jar.ExecutionId is not null)
+            {
+                state.AddBlockedJar(index, 1);
+                continue;
+            }
             state.AddJar(index, new ModelJar(jar.Type, false), 1);
         }
 
@@ -120,6 +125,13 @@ public sealed class ModelWorld
             .ToDictionary(static pair => pair.Key, static pair => pair.Value);
         if (!includeAllLiquids && stocks.Count > 1)
             throw new InvalidOperationException($"工作台区 {zone.Name} 不能在模型中持有多种液体。");
+
+        // 预留液体同样不进可用集合，但要计入物理容量。
+        foreach (var (type, stored) in zone.LiquidStocks)
+        {
+            var available = zone.AvailableLiquidCountFor(type);
+            state.AddBlockedLiquid(index, type, stored - available);
+        }
         state.SetLiquids(index, stocks);
         if (zone.Workbench is { } workbench)
             state.SetLiquidType(index, workbench.StoredLiquidType);

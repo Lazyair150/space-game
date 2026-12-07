@@ -11,7 +11,8 @@ public sealed record StageRequirement(
     JarType? JarType,
     int JarCount,
     LiquidMark LiquidType,
-    int LiquidCount);
+    int LiquidCount,
+    bool Operated = false);
 
 /// <summary>
 /// 订单实现过程中的一个阶段：第 <paramref name="Index"/> 个真实动作执行前，
@@ -49,17 +50,14 @@ public static class ModelStages
                 case GateAction gate:
                 {
                     var boundary = world.Route[gate.GateIndex];
-                    var jars = new Dictionary<JarType, int>();
-                    foreach (var (jar, count) in gate.Jars)
-                    {
-                        jars[jar.Type] = jars.GetValueOrDefault(jar.Type) + count;
-                    }
-
                     var requirements = new List<StageRequirement>();
-                    foreach (var (type, count) in jars.OrderBy(static pair => pair.Key.Shape.Value, StringComparer.Ordinal)
-                                 .ThenBy(static pair => pair.Key.Liquid))
+                    foreach (var (jar, count) in gate.Jars
+                                 .OrderBy(static pair => pair.Key.Type.Shape.Value, StringComparer.Ordinal)
+                                 .ThenBy(static pair => pair.Key.Type.Liquid)
+                                 .ThenBy(static pair => pair.Key.Operated))
                     {
-                        requirements.Add(new StageRequirement(boundary.FromZone, type, count, LiquidMark.Empty, 0));
+                        requirements.Add(new StageRequirement(
+                            boundary.FromZone, jar.Type, count, LiquidMark.Empty, 0, jar.Operated));
                     }
 
                     if (gate.LiquidCount > 0)
@@ -77,7 +75,7 @@ public static class ModelStages
                 {
                     var requirements = new List<StageRequirement>
                     {
-                        new(operation.Zone, operation.Source.Type, 1, LiquidMark.Empty, 0),
+                        new(operation.Zone, operation.Source.Type, 1, LiquidMark.Empty, 0, operation.Source.Operated),
                     };
                     if (operation.LiquidCost > 0)
                     {

@@ -21,12 +21,19 @@ public sealed class ModelState
     private readonly Dictionary<LiquidMark, int>[] _liquids;
     private readonly LiquidMark[] _liquidTypes;
 
+    // 物理占位：被其他执行锁定的 Jar 与预留的散装液仍占容量，但本执行不可调用。
+    // 它们在规划过程中不变，因此不进入搜索键 Key()，只参与容量计算。
+    private readonly int[] _blockedJars;
+    private readonly Dictionary<LiquidMark, int>[] _blockedLiquids;
+
     public ModelState()
     {
         _jars = [new(), new(), new(), new()];
         _jarsViews = _jars.Select(static zone => new ReadOnlyDictionary<ModelJar, int>(zone)).ToArray();
         _liquids = [new(), new(), new(), new()];
         _liquidTypes = [LiquidMark.Empty, LiquidMark.Empty, LiquidMark.Empty, LiquidMark.Empty];
+        _blockedJars = new int[ZoneCount];
+        _blockedLiquids = [new(), new(), new(), new()];
     }
 
     private ModelState(ModelState other)
@@ -35,6 +42,9 @@ public sealed class ModelState
         _jarsViews = _jars.Select(static zone => new ReadOnlyDictionary<ModelJar, int>(zone)).ToArray();
         _liquids = other._liquids.Select(static zone => new Dictionary<LiquidMark, int>(zone)).ToArray();
         _liquidTypes = [.. other._liquidTypes];
+        _blockedJars = [.. other._blockedJars];
+        _blockedLiquids = other._blockedLiquids
+            .Select(static zone => new Dictionary<LiquidMark, int>(zone)).ToArray();
         Phase = other.Phase;
     }
 
@@ -48,6 +58,29 @@ public sealed class ModelState
         _jars[zone].TryGetValue(jar, out var count) ? count : 0;
 
     public int JarCountOf(int zone) => _jars[zone].Values.Sum();
+
+    /// <summary>区内物理占用的 Jar 数：本执行可用的加上被其他执行锁定的。</summary>
+    public int JarOccupancyOf(int zone) => JarCountOf(zone) + _blockedJars[zone];
+
+    public void AddBlockedJar(int zone, int count)
+    {
+        if (count <= 0) return;
+        _blockedJars[zone] += count;
+    }
+
+    /// <summary>区内物理占用的散装液总量：可用量加预留量。</summary>
+    public int LiquidOccupancyOf(int zone) =>
+        LiquidCountOf(zone) + _blockedLiquids[zone].Values.Sum();
+
+    public int LiquidOccupancyOf(int zone, LiquidMark type) =>
+        LiquidCountOf(zone, type) + _blockedLiquids[zone].GetValueOrDefault(type);
+
+    public void AddBlockedLiquid(int zone, LiquidMark type, int count)
+    {
+        if (count <= 0) return;
+        if (type == LiquidMark.Empty) throw new ArgumentException("预留液体不能是空液性。", nameof(type));
+        _blockedLiquids[zone][type] = _blockedLiquids[zone].GetValueOrDefault(type) + count;
+    }
 
     public LiquidMark LiquidTypeOf(int zone) => _liquids[zone].Count switch
     {

@@ -308,7 +308,7 @@ public sealed class V3WorldSession : IDisposable
             return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "终止原因不能为空。");
         if (!_executions.TryGetValue(handle, out var execution))
             return V3CommandResult.Reject(V3ErrorCode.NotFound, $"找不到 Execution：{handle}。");
-        if (execution.State is V3Solving.ExecutionState.Delivered or V3Solving.ExecutionState.Aborted)
+        if (execution.State is V3Solving.ExecutionState.Delivered or V3Solving.ExecutionState.Aborted or V3Solving.ExecutionState.Failed)
             return V3CommandResult.Reject(V3ErrorCode.RuleRejected, "终态 Execution 不能再次终止。", "ExecutionTerminal");
 
         try
@@ -479,7 +479,8 @@ public sealed class V3WorldSession : IDisposable
             execution.TotalJars,
             execution.StageIndex,
             execution.StageName,
-            execution.StageOk);
+            execution.StageOk,
+            execution.ActualCost);
 
     private V3ExecutionHandle? FindExecutionHandle(int? executionId)
     {

@@ -32,6 +32,7 @@ public enum V3ExecutionState
     Gate,
     Delivered,
     Aborted,
+    Failed,
 }
 
 public enum V3ErrorCode
@@ -218,6 +219,11 @@ public sealed record V3WorkbenchSnapshot(
     int AvailableLiquidCount,
     int QueueCount);
 
+/// <summary>
+/// 一次执行的公开投影。<see cref="ActualCost"/> 是已发生事件的代价合计（执行事实），
+/// 与 <see cref="V3OrderPreview.PlannerCost"/>（预测）是两套口径；宿主展示时必须分别标注「预计 / 实际」，
+/// 不得用预测值冒充已发生的消耗（ADR-0008 V8）。
+/// </summary>
 public sealed record V3ExecutionSnapshot(
     V3ExecutionHandle Handle,
     V3ExecutionState State,
@@ -227,7 +233,8 @@ public sealed record V3ExecutionSnapshot(
     int TotalJars,
     int StageIndex,
     string StageName,
-    bool StageOk);
+    bool StageOk,
+    int ActualCost = 0);
 
 public sealed record V3SchedulerTick(
     int Events,
@@ -272,5 +279,5 @@ public static class V3ApiVersion
     public const int Major = 1;
     public const int Minor = 0;
     public const int Patch = 0;
-    public const string Version = "1.0.0-preview.4";
+    public const string Version = "1.0.0-preview.6";
 }

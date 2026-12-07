@@ -157,6 +157,32 @@ public sealed class WebProjectionTests
         Assert.All(locked.Jars, jar => Assert.Equal(execution.ExecutionId, jar.ExecutionId));
     }
 
+    [Fact]
+    public void AddingAnOrderDoesNotTerminateUnrelatedRunningExecutions()
+    {
+        using var fixture = new SessionFixture();
+        var orderIndex = fixture.Session.State().Feasible.First();
+        Assert.True(fixture.Session.Select(orderIndex));
+        fixture.Session.Tick();
+
+        var before = fixture.Session.State().Orders[orderIndex].Execution;
+        Assert.NotNull(before);
+        Assert.DoesNotContain(before!.State, new[] { "Delivered", "Aborted", "Failed" });
+
+        fixture.Session.CreateOrder(new OrderConfigDto(
+            "A", new[] { new DemandConfigDto("方", "空", 1) }));
+
+        var after = fixture.Session.State().Orders[orderIndex].Execution;
+        Assert.NotNull(after);
+        Assert.Equal(before.ExecutionId, after!.ExecutionId);
+        Assert.DoesNotContain(after.State, new[] { "Delivered", "Aborted", "Failed" });
+
+        fixture.Session.Tick();
+        var stepped = fixture.Session.State().Orders[orderIndex].Execution;
+        Assert.NotNull(stepped);
+        Assert.True(stepped!.StepCount > before.StepCount);
+    }
+
     private sealed class SessionFixture : IDisposable
     {
         private readonly string _directory =

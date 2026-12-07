@@ -95,7 +95,7 @@ public sealed class ApiPublicSurfaceTests
         var expectedProperties = new Dictionary<string, string[]>
         {
             ["V3CommandResult"] = ["Accepted:Boolean", "DetailCode:String", "EntityId:Nullable<Guid>", "ErrorCode:V3ErrorCode", "Message:String"],
-            ["V3ExecutionSnapshot"] = ["DeliveredJars:Int32", "EventCount:Int32", "Handle:V3ExecutionHandle", "StageIndex:Int32", "StageName:String", "StageOk:Boolean", "State:V3ExecutionState", "StepCount:Int32", "TotalJars:Int32"],
+            ["V3ExecutionSnapshot"] = ["ActualCost:Int32", "DeliveredJars:Int32", "EventCount:Int32", "Handle:V3ExecutionHandle", "StageIndex:Int32", "StageName:String", "StageOk:Boolean", "State:V3ExecutionState", "StepCount:Int32", "TotalJars:Int32"],
             ["V3JarSnapshot"] = ["Id:V3JarId", "IsLocked:Boolean", "LockedBy:Nullable<V3ExecutionHandle>", "Type:V3JarType"],
             ["V3OrderActionPreview"] = ["Description:String", "FromPhase:Int32", "FromZone:Nullable<V3Zone>", "JarPayload:IReadOnlyList<V3OrderJarRequirement>", "Kind:V3OrderActionKind", "LiquidCost:Int32", "LiquidCount:Int32", "LiquidType:V3Liquid", "Operation:String", "PlannerCost:Int32", "SourceJar:Nullable<V3JarType>", "TargetJar:Nullable<V3JarType>", "ToPhase:Int32", "ToZone:Nullable<V3Zone>", "WorkbenchZone:Nullable<V3Zone>"],
             ["V3OrderJarRequirement"] = ["Count:Int32", "Operated:Boolean", "Type:V3JarType", "Zone:V3Zone"],
@@ -122,7 +122,7 @@ public sealed class ApiPublicSurfaceTests
         Assert.Equal(
             new[] { "Gate", "WorkbenchOperation", "PhaseAdvance" },
             Enum.GetNames(contracts.GetType("JarSystem.V3.Contracts.V3OrderActionKind", throwOnError: true)!));
-        Assert.Equal("1.0.0-preview.4",
+        Assert.Equal("1.0.0-preview.6",
             contracts.GetType("JarSystem.V3.Contracts.V3ApiVersion", throwOnError: true)!
                 .GetField("Version", BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue());
     }

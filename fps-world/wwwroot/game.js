@@ -4,7 +4,7 @@ const $ = (selector) => document.querySelector(selector);
 const world = { width: 2800, height: 1900 };
 const game = {
   player: { x: 1400, y: 950, hp: 100, fireCooldown: 0, hurtCooldown: 0, invulnerability: 0 },
-  enemies: [], bullets: [], enemyShots: [], effects: [], particles: [], jarMarbles: [],
+  enemies: [], bullets: [], enemyShots: [], effects: [], particles: [], jarMarbles: [], jarMarbleIndex: new Map(),
   lives: 3, gameOver: false,
   keys: new Set(), mouse: { x: 0, y: 0, worldX: 1400, worldY: 950 },
   selectedSkill: "pulse", spawnTimer: 1, elapsed: 0, cameraShake: 0,
@@ -199,33 +199,47 @@ function update(dt) {
   p.fireCooldown = Math.max(0, p.fireCooldown - dt);
   p.hurtCooldown = Math.max(0, p.hurtCooldown - dt);
   p.invulnerability = Math.max(0, p.invulnerability - dt);
+  const machineX = game.player.x - 115, machineY = game.player.y + 15;
   for (const marble of game.jarMarbles) {
     marble.age += dt;
-    marble.vy += 300 * dt;
-    marble.x += marble.vx * dt;
-    marble.y += marble.vy * dt;
-    if (marble.pegCooldown > 0) marble.pegCooldown -= dt;
-    if (marble.pegCooldown <= 0) {
-      for (let row = 0; row < 5; row++) {
-        for (let col = 0; col < 3; col++) {
-          const pegX = marble.originX + 22 + col * 32 + (row % 2 ? 16 : 0);
-          const pegY = marble.originY + 31 + row * 21;
-          const dx = marble.x - pegX, dy = marble.y - pegY;
-          if (dx * dx + dy * dy < 95) {
-            marble.vx = (dx < 0 ? -1 : 1) * (75 + Math.random() * 55);
-            marble.vy = Math.max(55, Math.abs(marble.vy) * .62);
-            marble.pegCooldown = .075;
-            break;
-          }
-        }
-        if (marble.pegCooldown > 0) break;
-      }
+    marble.originX = machineX; marble.originY = machineY;
+    if (marble.fading) {
+      marble.fadeAge += dt;
+      continue;
     }
-    if (marble.x < marble.originX + 10 || marble.x > marble.originX + 102) marble.vx *= -.72;
+    if (!marble.settled) {
+      marble.vy += 300 * dt;
+      marble.x += marble.vx * dt;
+      marble.y += marble.vy * dt;
+      if (marble.pegCooldown > 0) marble.pegCooldown -= dt;
+      if (marble.pegCooldown <= 0) {
+        for (let row = 0; row < 5; row++) {
+          for (let col = 0; col < 3; col++) {
+            const pegX = machineX + 22 + col * 32 + (row % 2 ? 16 : 0);
+            const pegY = machineY + 31 + row * 21;
+            const dx = marble.x - pegX, dy = marble.y - pegY;
+            if (dx * dx + dy * dy < 95) {
+              marble.vx = (dx < 0 ? -1 : 1) * (75 + Math.random() * 55);
+              marble.vy = Math.max(55, Math.abs(marble.vy) * .62);
+              marble.pegCooldown = .075;
+              break;
+            }
+          }
+          if (marble.pegCooldown > 0) break;
+        }
+      }
+      if (marble.x < machineX + 10 || marble.x > machineX + 102) marble.vx *= -.72;
+      if (marble.y >= machineY + 133) marble.settled = true;
+    }
+    if (marble.settled) {
+      const target = marbleSlotTarget(marble);
+      marble.x += (target.x - marble.x) * Math.min(1, dt * 9);
+      marble.y += (target.y - marble.y) * Math.min(1, dt * 9);
+    }
   }
-  const collectedMarbles = game.jarMarbles.filter(marble => marble.y >= marble.originY + 139);
-  for (const marble of collectedMarbles) burst(marble.originX + 56, marble.originY + 140, marble.color, 5);
-  game.jarMarbles = game.jarMarbles.filter(marble => marble.y < marble.originY + 139 && marble.age < 3);
+  const fadingMarbles = game.jarMarbles.filter(marble => marble.fading && marble.fadeAge > 0.45);
+  for (const marble of fadingMarbles) burst(marble.x, marble.y, marble.color, 5);
+  game.jarMarbles = game.jarMarbles.filter(marble => !fadingMarbles.includes(marble));
   updateEncounterDirector(dt);
 
   for (const enemy of game.enemies) {
@@ -576,6 +590,52 @@ function drawEffects() {
     }
   }
 }
+function marbleSlotTarget(marble) {
+  const perRow = 6;
+  const row = Math.floor((marble.slot ?? 0) / perRow);
+  const col = (marble.slot ?? 0) % perRow;
+  return { x: marble.originX + 16 + col * 15, y: marble.originY + 140 - row * 16 };
+}
+
+function marbleColor(element) {
+  return element === "冰" ? "#8dd9ff" : element === "电" ? "#e7c5ff" : "#ffcf79";
+}
+
+// 快照决定"有哪些弹珠、在哪个槽"；JarId 是唯一身份，下标只是显示槽位。
+// Jar 从快照消失表示被转移/交付/消耗：播放消耗动画，而不是让弹珠凭空落底消失。
+function reconcileJarMarbles(next) {
+  const visible = new Map();
+  for (const jar of (next?.resourceJars ?? [])) {
+    if (!jar.jarId) continue;
+    visible.set(jar.jarId, { slot: jar.index ?? 0, element: jar.element, type: jar.type });
+  }
+  const index = game.jarMarbleIndex;
+  for (const [jarId, info] of visible) {
+    let marble = index.get(jarId);
+    if (!marble) {
+      marble = {
+        jarId, slot: info.slot, color: marbleColor(info.element),
+        x: game.player.x - 59, y: game.player.y + 30,
+        originX: game.player.x - 115, originY: game.player.y + 15,
+        vx: (Math.random() - .5) * 24, vy: 45, age: 0, pegCooldown: 0,
+        settled: false, fading: false, fadeAge: 0
+      };
+      index.set(jarId, marble);
+      game.jarMarbles.push(marble);
+    } else {
+      marble.slot = info.slot;
+      marble.color = marbleColor(info.element);
+    }
+  }
+  for (const [jarId, marble] of [...index]) {
+    if (visible.has(jarId)) continue;
+    index.delete(jarId);
+    marble.fading = true;
+    marble.fadeAge = 0;
+    burst(marble.x, marble.y, marble.color, 6);
+  }
+}
+
 function drawJarMachine(left, top) {
   ctx.save();
   ctx.fillStyle = "#0a1724dd"; ctx.strokeStyle = "#4d8796"; ctx.lineWidth = 2;
@@ -606,6 +666,7 @@ function drawJarMarbles() {
   }
   for (const marble of game.jarMarbles) {
     ctx.save();
+    if (marble.fading) ctx.globalAlpha = Math.max(0, 1 - marble.fadeAge / 0.45);
     ctx.shadowBlur = 18; ctx.shadowColor = marble.color;
     ctx.fillStyle = marble.color;
     ctx.beginPath(); ctx.arc(marble.x, marble.y, 8 + Math.sin(marble.age * 18) * 1.5, 0, Math.PI * 2); ctx.fill();
@@ -661,6 +722,7 @@ function updateHud() {
 function renderState(next) {
   if (state && next.tick < state.tick) lastEventId = 0;
   state = next;
+  reconcileJarMarbles(state);
   document.body.classList.toggle("precombat", !state.isLaunched);
   const beamUnlocked = !!state.skills.find(skill => skill.id === "beam")?.unlocked;
   const characterLabels = { "ranger-01": "RANGER-01", "storm-02": "STORM-02", "frost-03": "FROST-03" };
@@ -706,10 +768,12 @@ function renderState(next) {
     card.classList.toggle("locked", !skill.unlocked);
     card.disabled = !skill.unlocked || (!skill.feasible && !skill.running);
     card.querySelector(".skill-status").textContent = !skill.unlocked ? "未解锁" : skill.running ? "执行中" : skill.feasible ? "可运行" : "等待资源";
+    // 代价分两套口径：预计来自计划（预测），实际来自执行事件（事实），不得互相冒充（ADR-0008 V8）。
+    const costLabel = "预计 " + (skill.predictedCost || 0) + " · 实际 " + (skill.actualCost || 0);
     card.querySelector(".skill-progress").textContent = !skill.unlocked
       ? "完成任务获得技能石"
-      : skill.running ? "STEP " + skill.stepCount + " · EVT " + skill.eventCount
-      : skill.feasible ? "READY" : "SOLVING";
+      : skill.running ? "STEP " + skill.stepCount + " · EVT " + skill.eventCount + " · " + costLabel
+      : skill.feasible ? "READY · " + costLabel : "SOLVING";
     const tierNames = { Low: "低级", Mid: "中级", High: "高级" };
     const polarityNames = { Neutral: "中性", Positive: "阳性", Negative: "阴性" };
     card.querySelector(".skill-copy em").textContent =
@@ -745,7 +809,7 @@ function renderState(next) {
     if (event.id <= lastEventId) continue;
     lastEventId = Math.max(lastEventId, event.id);
     if (event.kind === "SkillReleased") applySkillEffect(event);
-    if (event.kind === "JarProduced") game.jarMarbles.push({ x: game.player.x - 59, y: game.player.y + 30, originX: game.player.x - 115, originY: game.player.y + 15, vx: (Math.random() - .5) * 24, vy: 45, age: 0, pegCooldown: 0, color: event.element === "冰" ? "#8dd9ff" : event.element === "电" ? "#e7c5ff" : "#ffcf79" });
+    // JarProduced 只作为生成提示；弹珠实体由 reconcileJarMarbles 按 JarId 从快照建立。
     if (event.kind === "SkillStoneUnlocked") showToast("任务完成 · 获得定向光束技能石与第二技能槽");
   }
   syncActiveEffects(state.activeEffects);
@@ -876,9 +940,9 @@ function closeWorkbenchInteraction() {
 function renderInnerWorldResources(current) {
   $("#interaction-title").textContent = "角色内功 · 内部资源区";
   const jarRows = (current.resourceJars ?? []).map(jar =>
-    `<div class="resource-transfer-row"><span>${escapeHtml(jar.element)}元素 Jar ${jar.index + 1} · ${escapeHtml(jar.type)}</span>
-      <div><button class="workbench-action" data-resource-transfer="jar" data-index="${jar.index}" data-type="${escapeHtml(jar.type)}" data-slot="main">转入主功法槽</button>
-      <button class="workbench-action" data-resource-transfer="jar" data-index="${jar.index}" data-type="${escapeHtml(jar.type)}" data-slot="secondary">转入次级功法槽</button></div></div>`).join("");
+    `<div class="resource-transfer-row"><span>${escapeHtml(jar.element)}元素 Jar ${jar.index + 1} · ${escapeHtml(jar.type)} · ID ${escapeHtml(String(jar.jarId ?? "").slice(0, 8))}</span>
+      <div><button class="workbench-action" data-resource-transfer="jar" data-jar-id="${escapeHtml(jar.jarId ?? "")}" data-type="${escapeHtml(jar.type)}" data-slot="main">转入主功法槽</button>
+      <button class="workbench-action" data-resource-transfer="jar" data-jar-id="${escapeHtml(jar.jarId ?? "")}" data-type="${escapeHtml(jar.type)}" data-slot="secondary">转入次级功法槽</button></div></div>`).join("");
   const liquidStocks = (current.resourceLiquids ?? []).filter(item => item.count > 0);
   const liquidCount = current.resourceLiquidCount ?? 0;
   const liquidRows = liquidStocks.map(item => {
@@ -1023,7 +1087,7 @@ async function performResourceTransfer(button) {
   button.disabled = true;
   const kind = button.dataset.resourceTransfer, slotId = button.dataset.slot;
   const payload = kind === "jar"
-    ? { resourceIndex: Number(button.dataset.index), expectedType: button.dataset.type, slotId }
+    ? { jarId: button.dataset.jarId, expectedType: button.dataset.type, slotId }
     : { liquidType: button.dataset.type, slotId };
   try {
     const response = await fetch(kind === "jar" ? "/api/resources/jars/transfer" : "/api/resources/liquid/transfer", {
@@ -1112,7 +1176,7 @@ $("#reset-world").addEventListener("click", async () => {
   try {
     const response = await fetch("/api/reset", { method: "POST" });
     renderState(await response.json());
-    game.enemies = []; game.bullets = []; game.enemyShots = []; game.effects = []; game.particles = []; game.jarMarbles = []; game.pendingKills = 0;
+    game.enemies = []; game.bullets = []; game.enemyShots = []; game.effects = []; game.particles = []; game.jarMarbles = []; game.jarMarbleIndex = new Map(); game.pendingKills = 0;
     game.elapsed = 0; game.player.hp = 100; game.player.invulnerability = 0;
     game.lives = 3; game.gameOver = false; game.spawnTimer = 1; game.player.x = 1400; game.player.y = 950;
     game.wave = { number: 1, phase: "briefing", phaseTimer: 2.5, spawnTimer: 0, spawnQueue: [], initialized: false };

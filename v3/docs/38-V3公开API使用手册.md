@@ -1,6 +1,6 @@
 # V3 公开宿主 API 使用手册
 
-> 契约版本：`1.0.0-preview.4`
+> 契约版本：`1.0.0-preview.6`
 > 程序集：`JarSystem.V3.Contracts`、`JarSystem.V3.Runtime`
 > 目标：Godot .NET / C# 游戏宿主及其它 .NET 应用
 
@@ -80,6 +80,8 @@ Workbench ID 对应 Core Workbench 的稳定身份。Jar 的稳定身份由 Core
 所有普通命令返回 `V3CommandResult`，通过 `Accepted`、`ErrorCode`、`Message` 和可选 `DetailCode` 判断结果。不能只依赖人类可读 Message 做程序分支。
 
 `PreviewOrder` 返回 `V3OrderPreview`，以 `Feasible` / `ErrorCode` 表示结果，并提供 `Route`、`Actions`、`JarRequirements` 与 `LiquidRequirements`。`PlannerCost` 是模型逻辑成本，不是液体消耗；`LiquidTransferred`、`LiquidConsumed` 和 `LiquidRecovered` 分别表示跨区转移、工作台加工消耗和 Drain 回收。预览不改变 WorldVersion / SessionRevision，不触发 StateChanged；世界状态变化后必须重新预览。`StartOrder` 不接受旧预览作为令牌，而是重新执行同一套启动前预检。
+
+执行进度用 `TryGetExecution` / `V3ExecutionSnapshot.ActualCost` 查询：`ActualCost` 是已发生事件代价的合计（执行事实），与 `PlannerCost`（预测）是两套口径。计划是预测、执行是权威，两条轨迹会因世界变数分叉，宿主展示时必须分别标注「预计 / 实际」，不得互相冒充（ADR-0008 V8）。
 
 `AbortExecution` 只接受尚未进入 Delivered / Aborted 终态的执行。未知句柄返回 `NotFound`，终态重复终止返回 `RuleRejected` / `ExecutionTerminal`。成功终止会复用 Core 的 Abort 清理路径，释放执行锁、液体预留、队列项和工作台依赖，并发出 `StateChanged`。
 

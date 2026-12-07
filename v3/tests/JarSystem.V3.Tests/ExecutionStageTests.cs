@@ -50,6 +50,21 @@ public sealed class ExecutionStageTests
     }
 
     [Fact]
+    public void StageRequirementsKeepOperatedDimension()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.Main.AddJar(TestData.Jar("方"));
+        world.Secondary.AddJar(TestData.Jar("三角"));
+        var demand = Demand(OrderType.B, ("长", 1), ("三角", 1));
+        var model = ModelWorld.From(world, demand);
+        var plan = ModelPlanner.Solve(model);
+
+        Assert.NotNull(plan);
+        var stages = ModelStages.Build(model, plan!.Actions);
+        Assert.Contains(stages, stage => stage.Requirements.Any(requirement => requirement.Operated));
+    }
+
+    [Fact]
     public void StageCheckIsReadOnly()
     {
         var main = TestData.MainWorkbench(storedLiquidCount: 1);
@@ -93,7 +108,7 @@ public sealed class ExecutionStageTests
         main.RemoveLiquid(1);
 
         Assert.False(execution.Step());
-        Assert.Equal(ExecutionState.Aborted, execution.State);
+        Assert.Equal(ExecutionState.Failed, execution.State);
         Assert.False(execution.StageOk);
 
         var failed = execution.Events.Last(static e => e.Kind == ExecutionEventKind.Failed);

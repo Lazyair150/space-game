@@ -76,7 +76,7 @@ internal static class SmokeTest
         for (var i = 0; i < 60; i++) frostSession.Tick();
         var frostResources = frostSession.State();
         if (frostResources.ResourceJars.Count == 0 || frostResources.ResourceJars[0].Element != "冰" ||
-            !frostSession.TransferJarToWorkbench(frostResources.ResourceJars[0].Index, "main", frostResources.ResourceJars[0].Type).Accepted ||
+            !frostSession.TransferJarToWorkbench(frostResources.ResourceJars[0].JarId, "main", frostResources.ResourceJars[0].Type).Accepted ||
             !frostSession.TransferLiquidToWorkbench("main", "Yin").Accepted ||
             !frostSession.State().Skills.Single(skill => skill.Id == "pulse").Feasible)
             throw new InvalidOperationException("阴性宽域 Main 必须能真实接收 Frost 生产的长形 Jar 与阴液，并使 Pulse 可行。");
@@ -105,7 +105,7 @@ internal static class SmokeTest
         var yinResources = yinConfigSession.State();
         if (yinResources.ResourceJars.Count == 0 || yinResources.ResourceJars.Any(jar => jar.Element != "电") ||
             !yinConfigSession.TransferJarToWorkbench(
-                yinResources.ResourceJars[0].Index, "main", yinResources.ResourceJars[0].Type).Accepted)
+                yinResources.ResourceJars[0].JarId, "main", yinResources.ResourceJars[0].Type).Accepted)
             throw new InvalidOperationException("阴性功法替换测试没有获得并转移所需 Jar。");
         if (yinConfigSession.TransferLiquidToWorkbench("main", "Yang").Accepted ||
             !yinConfigSession.TransferLiquidToWorkbench("main", "Yin").Accepted ||
@@ -150,13 +150,20 @@ internal static class SmokeTest
             throw new InvalidOperationException("Jar 入账后必须产生可供弹珠表现消费的 JarProduced 事实。");
 
         var jarTransfer = session.TransferJarToWorkbench(
-            pulseResources.ResourceJars[0].Index, "main", pulseResources.ResourceJars[0].Type);
+            pulseResources.ResourceJars[0].JarId, "main", pulseResources.ResourceJars[0].Type);
         var liquidTransfer = session.TransferLiquidToWorkbench("main", "Yang");
         if (!jarTransfer.Accepted || !liquidTransfer.Accepted)
             throw new InvalidOperationException("资源区向主工作台的真实转移失败。");
 
         if (!session.State().Skills.Single(skill => skill.Id == "pulse").Feasible)
             throw new InvalidOperationException("资源转移到主工作台后，脉冲订单仍不可行。");
+
+        // 代价两套口径（ADR-0008 V8）：可行但未启动时只有预测，没有任何已发生事实。
+        var preStartPulse = session.State().Skills.Single(skill => skill.Id == "pulse");
+        if (preStartPulse.PredictedCost <= 0)
+            throw new InvalidOperationException("可行订单必须向界面投影预计代价，不能缺失预测口径。");
+        if (preStartPulse.ActualCost != 0)
+            throw new InvalidOperationException("订单尚未启动，实际代价必须为零，不得用预计代价冒充已发生消耗。");
 
         var start = session.StartSkill("pulse", 1200, 900, 1400, 950);
         if (!start.Started)
@@ -172,11 +179,21 @@ internal static class SmokeTest
             throw new InvalidOperationException("活动执行依赖主工作台时，卸载必须被 V3 拒绝。");
         }
 
+        var runningActualCost = 0;
         for (var i = 0; i < 20 && !session.State().Events.Any(item =>
                  item.Kind == "SkillReleased" && item.SkillId == "pulse"); i++)
         {
             session.Tick();
+            var midPulse = session.State().Skills.Single(skill => skill.Id == "pulse");
+            // 代价两套口径（ADR-0008 V8）：执行进行中必须同时看到预计与实际，且实际已由事实产生。
+            if (midPulse.Running && midPulse.ActualCost > 0)
+            {
+                runningActualCost = midPulse.ActualCost;
+            }
         }
+
+        if (runningActualCost <= 0)
+            throw new InvalidOperationException("执行进行中技能投影未携带实际代价，界面无法区分预计与实际口径。");
 
         var released = session.State().Events.Any(item =>
             item.Kind == "SkillReleased" && item.SkillId == "pulse");
@@ -289,7 +306,7 @@ internal static class SmokeTest
         if (beamResources.ResourceJars.Count == 0 || beamResources.ResourceLiquidCount == 0)
             throw new InvalidOperationException("第二轮技能所需资源没有进入资源区。");
         var beamJarTransfer = session.TransferJarToWorkbench(
-            beamResources.ResourceJars[0].Index, "main", beamResources.ResourceJars[0].Type);
+            beamResources.ResourceJars[0].JarId, "main", beamResources.ResourceJars[0].Type);
         var beamLiquidTransfer = session.TransferLiquidToWorkbench("main", "Yang");
         if (!beamJarTransfer.Accepted || !beamLiquidTransfer.Accepted ||
             !session.State().Skills.Single(skill => skill.Id == "beam").Feasible)

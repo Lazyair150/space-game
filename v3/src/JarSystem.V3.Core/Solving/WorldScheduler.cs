@@ -63,6 +63,17 @@ public sealed class WorldScheduler
     }
 
     /// <summary>
+    /// 从调度器中移除一个执行实例。用于宿主显式取消订单：
+    /// 执行必须先自行终止并释放资源，调用方负责传入已终止的实例。
+    /// 调度器只维护自己的执行集合，不替宿主决定谁能终止。
+    /// </summary>
+    public bool RemoveExecution(Execution execution)
+    {
+        ArgumentNullException.ThrowIfNull(execution);
+        return _executions.Remove(execution);
+    }
+
+    /// <summary>
     /// 一轮：每个活跃执行实例各走一步。返回本轮真正发生的事件数、
     /// 正在等待工作台的实例数，以及是否卡住（有活跃实例但本轮没有任何可观察进展）。
     /// </summary>
@@ -224,5 +235,5 @@ public sealed class WorldScheduler
     }
 
     private static bool IsTerminal(ExecutionState state) =>
-        state is ExecutionState.Delivered or ExecutionState.Aborted;
+        state is ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed;
 }

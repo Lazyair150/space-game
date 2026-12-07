@@ -144,7 +144,7 @@ public sealed class WorldSchedulerTests
         var run = scheduler.RunUntilIdle();
 
         Assert.False(run.Blocked);
-        Assert.Equal(ExecutionState.Aborted, circleExecution.State);
+        Assert.Equal(ExecutionState.Failed, circleExecution.State);
         Assert.Equal(ExecutionState.Delivered, longExecution.State);
         Assert.DoesNotContain(
             world.Main.Workbench!.OperationQueue.Entries,

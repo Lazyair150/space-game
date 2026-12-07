@@ -23,5 +23,6 @@ public sealed class OrderStatusTests
         Assert.Equal(OrderStatus.Active, OrderStatusMapper.Map(true, true, ExecutionState.Operating));
         Assert.Equal(OrderStatus.Delivery, OrderStatusMapper.Map(true, true, ExecutionState.Delivered));
         Assert.Equal(OrderStatus.Aborted, OrderStatusMapper.Map(true, true, ExecutionState.Aborted));
+        Assert.Equal(OrderStatus.Failed, OrderStatusMapper.Map(true, true, ExecutionState.Failed));
     }
 }

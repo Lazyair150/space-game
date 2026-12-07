@@ -26,6 +26,9 @@ public enum OrderStatus
 
     /// <summary>订单执行已中止。</summary>
     Aborted,
+
+    /// <summary>执行因世界规则或前置条件失败，资源停在半成品态。</summary>
+    Failed,
 }
 
 /// <summary>
@@ -42,6 +45,7 @@ public static class OrderStatusMapper
         OrderStatus.Created => "已创建",
         OrderStatus.Delivery => "已交付",
         OrderStatus.Aborted => "已中止",
+        OrderStatus.Failed => "失败：执行未完成",
         _ => status.ToString(),
     };
 
@@ -69,6 +73,7 @@ public static class OrderStatusMapper
             ExecutionState.Ready or ExecutionState.Operating or ExecutionState.Gate => OrderStatus.Active,
             ExecutionState.Delivered => OrderStatus.Delivery,
             ExecutionState.Aborted => OrderStatus.Aborted,
+            ExecutionState.Failed => OrderStatus.Failed,
             _ => OrderStatus.Active,
         };
     }

@@ -77,7 +77,7 @@ public static class WorldInvariants
             if (!byId.TryAdd(id, execution))
                 problems.Add($"ExecutionId {id} 被多个执行实例重复使用");
 
-            var terminal = execution.State is ExecutionState.Delivered or ExecutionState.Aborted;
+            var terminal = execution.State is ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed;
             if (terminal && execution.LockedJars.Count != 0)
                 problems.Add($"终态执行 #{id} 仍跟踪 {execution.LockedJars.Count} 只锁定 Jar");
 
@@ -99,7 +99,7 @@ public static class WorldInvariants
             {
                 if (!byId.TryGetValue(executionId, out var execution))
                     problems.Add($"{zone.Name} 的预留 {count} 份液体属于未知执行 #{executionId}");
-                else if (execution.State is ExecutionState.Delivered or ExecutionState.Aborted)
+                else if (execution.State is ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed)
                     problems.Add($"{zone.Name} 的终态执行 #{executionId} 仍残留 {count} 份液体预留");
             }
 
@@ -107,7 +107,7 @@ public static class WorldInvariants
             foreach (var entry in zone.Workbench.OperationQueue.Entries)
             {
                 if (!byId.TryGetValue(entry.ExecutionId, out var execution) ||
-                    execution.State is ExecutionState.Delivered or ExecutionState.Aborted)
+                    execution.State is ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed)
                 {
                     problems.Add($"{zone.Name} 队列项引用了不存在或已终止的执行 #{entry.ExecutionId}");
                     continue;

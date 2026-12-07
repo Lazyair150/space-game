@@ -261,7 +261,7 @@ public sealed class GameSession
             }
 
             if (slot.Execution is not null &&
-                slot.Execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted))
+                slot.Execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed))
             {
                 return new StartSkillResult(false, "该技能订单正在执行。", StateUnsafe());
             }
@@ -324,17 +324,18 @@ public sealed class GameSession
         }
     }
 
-    public ResourceTransferResult TransferJarToWorkbench(int resourceIndex, string slotId, string expectedType)
+    public ResourceTransferResult TransferJarToWorkbench(string jarId, string slotId, string expectedType)
     {
         lock (_sync)
         {
             var target = ResolveWorkbenchSlot(slotId);
             if (target is null || target.Workbench is null)
                 return new ResourceTransferResult(false, "目標工作台槽位为空。", StateUnsafe());
-            if (resourceIndex < 0 || resourceIndex >= _world.Resource.Jars.Count)
-                return new ResourceTransferResult(false, "资源区中的 Jar 已变化，请刷新后重试。", StateUnsafe());
 
-            var jar = _world.Resource.Jars[resourceIndex];
+            var jar = _world.Resource.Jars.FirstOrDefault(candidate => candidate.Id.Value.ToString() == jarId);
+            if (jar is null)
+                return new ResourceTransferResult(false, "该 Jar 已不在资源区，请刷新后重试。", StateUnsafe());
+
             var actualType = jar.Type.ToString();
             if (!string.Equals(actualType, expectedType, StringComparison.Ordinal))
                 return new ResourceTransferResult(false, "资源列表已变化；该位置不再是所选 Jar。", StateUnsafe());
@@ -498,6 +499,12 @@ public sealed class GameSession
             slot.Execution = null;
             ReplaceOrder(slot);
         }
+        else if (execution.State == ExecutionState.Failed)
+        {
+            AddEvent("OrderFailed", slot.Id, $"「{slot.Name}」订单执行失败；资源停在半成品态。");
+            slot.Execution = null;
+            ReplaceOrder(slot);
+        }
     }
 
     private void ReplaceOrder(SkillRuntime slot)
@@ -521,7 +528,7 @@ public sealed class GameSession
     private void ObserveFeasibility(SkillRuntime slot)
     {
         if (slot.Execution is not null &&
-            slot.Execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted))
+            slot.Execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed))
             return;
 
         var feasible = slot.Monitor.Readout(slot.Order).Feasible;
@@ -567,7 +574,7 @@ public sealed class GameSession
             var readout = slot.Monitor.Readout(slot.Order);
             var execution = slot.Execution;
             var running = execution is not null &&
-                execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted);
+                execution.State is not (ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed);
             return new SkillStateDto(
                 slot.Id,
                 slot.Name,
@@ -586,7 +593,9 @@ public sealed class GameSession
                 slot.Definition.Profile.Tier.ToString(),
                 slot.Definition.Profile.Polarity.ToString(),
                 slot.Definition.Profile.Shape.Value,
-                slot.Definition.Profile.Total);
+                slot.Definition.Profile.Total,
+                readout.PredictedCost,
+                execution?.ActualCost ?? 0);
         }).ToArray();
 
         var workbenchSlots = new[]
@@ -637,7 +646,8 @@ public sealed class GameSession
             _world.Resource.StoredLiquidCount,
             _world.Resource.AvailableLiquidCount,
             _world.Resource.Jars.Select((jar, index) => new ResourceJarStateDto(
-                index, jar.Type.ToString(), jar.IsOccupied, ElementJarMapping.DisplayNameFor(jar.Type.Shape))).ToArray(),
+                index, jar.Id.Value.ToString(), jar.Type.ToString(), jar.IsOccupied,
+                ElementJarMapping.DisplayNameFor(jar.Type.Shape))).ToArray(),
             skills,
             _events.ToArray(),
             _flowFrames.ToArray(),
@@ -827,7 +837,7 @@ public sealed class GameSession
             zone.AvailableLiquidCount,
             zone.Jars.Count,
             zone.Jars.Select(jar => new FlowJarSnapshotDto(
-                jar.Position, jar.Shape.Value, LiquidLabel(jar.Liquid), jar.ExecutionId,
+                jar.JarId.ToString(), jar.Position, jar.Shape.Value, LiquidLabel(jar.Liquid), jar.ExecutionId,
                 ElementJarMapping.DisplayNameFor(jar.Shape))).ToArray(),
             zone.LiquidReservations.Select(item => new FlowReservationSnapshotDto(item.ExecutionId, item.Count)).ToArray(),
             workbench,
@@ -883,7 +893,7 @@ public sealed class GameSession
         if (index < 0) return;
 
         var delivered = jars.Select((jar, position) => new FlowJarSnapshotDto(
-            position,
+            jar.Id.Value.ToString(), position,
             jar.Type.Shape.Value,
             LiquidLabel(jar.Type.Liquid),
             null,
@@ -934,6 +944,11 @@ public sealed record SkillTargetDto(double X, double Y, double OriginX, double O
 
 public sealed record StartSkillResult(bool Started, string Message, GameStateDto State);
 
+/// <summary>
+/// 战斗 HUD 的一张技能订单投影。<see cref="PredictedCost"/> 是监视器计划的逻辑代价（预测，界面标「预计」）；
+/// <see cref="ActualCost"/> 是执行已发生事件的代价合计（事实，界面标「实际」）。两者是两套口径，
+/// 不得互相冒充（ADR-0008 V8）。
+/// </summary>
 public sealed record SkillStateDto(
     string Id,
     string Name,
@@ -952,7 +967,9 @@ public sealed record SkillStateDto(
     string Tier = "Low",
     string Polarity = "Neutral",
     string PrimaryShape = "",
-    int TotalJars = 0);
+    int TotalJars = 0,
+    int PredictedCost = 0,
+    int ActualCost = 0);
 
 public sealed record FlowFrameDto(
     long Id,
@@ -1005,7 +1022,7 @@ public sealed record FlowZoneSnapshotDto(
     int ZoneVersion,
     IReadOnlyList<ResourceLiquidStateDto>? LiquidStocks = null);
 
-public sealed record FlowJarSnapshotDto(int Position, string Shape, string Liquid, int? ExecutionId, string Element);
+public sealed record FlowJarSnapshotDto(string JarId, int Position, string Shape, string Liquid, int? ExecutionId, string Element);
 public sealed record FlowReservationSnapshotDto(int ExecutionId, int Count);
 public sealed record FlowQueueEntrySnapshotDto(int ExecutionId, string Operation, string JarShape, string JarLiquid, int? JarExecutionId);
 public sealed record FlowWorkbenchSnapshotDto(
@@ -1060,7 +1077,7 @@ public sealed record WorkbenchChangeResult(bool Accepted, string Message, GameSt
 
 public sealed record ResourceTransferResult(bool Accepted, string Message, GameStateDto State);
 
-public sealed record ResourceJarStateDto(int Index, string Type, bool Occupied, string Element);
+public sealed record ResourceJarStateDto(int Index, string JarId, string Type, bool Occupied, string Element);
 public sealed record ResourceLiquidStateDto(string Type, int Count, int ReservedCount, int AvailableCount);
 
 public sealed record WorkbenchSlotStateDto(

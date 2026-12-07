@@ -86,12 +86,12 @@ public sealed class ExecutionTests
 
         Assert.Equal(ExecutionState.Locked, execution.State);
         world.Main.AddJar(blocker);
-        Assert.Equal(ExecutionState.Aborted, execution.Run());
+        Assert.Equal(ExecutionState.Failed, execution.Run());
         Assert.Null(source.ExecutionId);
         Assert.Single(world.Resource.Jars);
         Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, blocker));
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
-        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Aborted);
+        Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.Aborted);
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public sealed class ExecutionTests
 
         var first = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
         world.Main.AddJar(blocker);
-        Assert.Equal(ExecutionState.Aborted, first.Run());
+        Assert.Equal(ExecutionState.Failed, first.Run());
 
         world.Main.RemoveJar(blocker);
         var second = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
@@ -142,7 +142,7 @@ public sealed class ExecutionTests
 
         Assert.True(execution.Apply(source, WorkbenchOperation.Fill(), target));
         Assert.False(execution.Apply(source, WorkbenchOperation.Fill(), target));
-        Assert.Equal(ExecutionState.Aborted, execution.State);
+        Assert.Equal(ExecutionState.Failed, execution.State);
         Assert.Contains(
             execution.Events,
             e => e.Kind == ExecutionEventKind.Failed && e.Description.Contains("已被操作"));
@@ -204,11 +204,11 @@ public sealed class ExecutionTests
             WorkbenchOperation.Fill(),
             new JarType(TestData.Shape("方"), LiquidMark.Yang)));
 
-        Assert.Equal(ExecutionState.Aborted, execution.State);
+        Assert.Equal(ExecutionState.Failed, execution.State);
         Assert.Null(jar.ExecutionId);
         Assert.Equal(execution.Events.Count, execution.ObserverErrors.Count);
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
-        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Aborted);
+        Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.Aborted);
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public sealed class ExecutionTests
         stolen.ExecutionId = 999;
 
         Assert.False(execution.Step());
-        Assert.Equal(ExecutionState.Aborted, execution.State);
+        Assert.Equal(ExecutionState.Failed, execution.State);
         Assert.Equal(0, execution.DeliveredJars);
         Assert.Equal(2, world.Order.Jars.Count);
         Assert.Contains(stolen, world.Order.Jars);
@@ -337,6 +337,31 @@ public sealed class ExecutionTests
         Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, helper));
         Assert.Null(helper.ExecutionId);
         Assert.DoesNotContain(world.Main.Jars, jar => ReferenceEquals(jar, source));
+    }
+
+    [Fact]
+    public void MultiLiquidResourceZoneCanStartAndDeliverSelectedLiquid()
+    {
+        var main = new Workbench(
+            7,
+            7,
+            new[] { TestData.Shape("圆") },
+            Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang },
+            LiquidMark.Yang,
+            1);
+        var world = new World(main, TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("圆"));
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yin, 3));
+
+        var execution = Execution.Create(
+            world,
+            Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+
+        Assert.Equal(ExecutionState.Locked, execution.State);
+        Assert.Equal(ExecutionState.Delivered, execution.Run());
+        Assert.Equal(1, execution.DeliveredJars);
     }
 
     [Fact]
