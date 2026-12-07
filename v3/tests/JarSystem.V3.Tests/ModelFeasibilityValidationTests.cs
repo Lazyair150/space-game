@@ -129,7 +129,8 @@ public sealed class ModelFeasibilityValidationTests
                 Assert.True(metrics.InventoryPruned > 0,
                     $"Early inventory rejection was not included in diagnostics for scenario {scenario}.");
             Assert.Equal(
-                metrics.InventoryPruned + metrics.CapacityPruned + metrics.CostBoundPruned,
+                metrics.InventoryPruned + metrics.SharedInventoryPruned +
+                metrics.CapacityPruned + metrics.CostBoundPruned,
                 metrics.TotalPruned);
             totalVisitedNodes += metrics.VisitedNodes;
             Assert.Equal(expected?.Signature, actual?.Signature);
@@ -311,6 +312,31 @@ public sealed class ModelFeasibilityValidationTests
         Assert.Null(selected);
         Assert.Equal(0, metrics.VisitedNodes);
         Assert.True(metrics.InventoryPruned > 0);
+    }
+
+    [Fact]
+    public void MatcherPrunesWhenDistinctDemandGroupsCompeteForTheSamePhysicalSourceJar()
+    {
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 2, liquidCapacity: 2, storedLiquidCount: 1),
+            TestData.Secondary());
+        // 主形圆可分别改成主形方或附加形三角；但世界里只有这一只来源 Jar。
+        world.Resource.AddJar(TestData.Jar("圆"));
+        var demand = Demand(
+            OrderType.A,
+            ("方", LiquidMark.Empty, 1),
+            ("三角", LiquidMark.Empty, 1));
+
+        var selected = ModelPlanner.FindBestMatchingPath(
+            world, demand, ModelPlanner.BuildRuleSpace(world, demand), out var metrics);
+
+        Assert.Null(selected);
+        Assert.Equal(1, metrics.VisitedNodes);
+        Assert.True(metrics.SharedInventoryPruned > 0);
+        Assert.Equal(
+            metrics.InventoryPruned + metrics.SharedInventoryPruned +
+            metrics.CapacityPruned + metrics.CostBoundPruned,
+            metrics.TotalPruned);
     }
 
     [Fact]
