@@ -75,6 +75,72 @@ public sealed class ModelFeasibilityValidationTests
     }
 
     [Fact]
+    public void FactorizedMatcherMatchesCompleteOracleAcrossDeterministicInventoryVariants()
+    {
+        var random = new Random(20261208);
+        var shapes = new[] { "圆", "方", "三角", "长" };
+
+        for (var scenario = 0; scenario < 48; scenario++)
+        {
+            var orderType = scenario % 2 == 0 ? OrderType.A : OrderType.B;
+            var world = new World(
+                TestData.MainWorkbench(jarCapacity: 6, liquidCapacity: 4, storedLiquidCount: scenario % 3),
+                TestData.Secondary(jarCapacity: 6, liquidCapacity: 4, storedLiquidCount: (scenario / 3) % 3));
+
+            AddRandomJars(world.Resource, random, shapes, random.Next(1, 5));
+            AddRandomJars(world.Main, random, shapes, random.Next(0, 4));
+            if (orderType == OrderType.B)
+                AddRandomJars(world.Secondary, random, shapes, random.Next(0, 4));
+
+            for (var liquid = 0; liquid < random.Next(0, 4); liquid++)
+                Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+
+            var first = new JarType(TestData.Shape(shapes[random.Next(shapes.Length)]),
+                random.Next(2) == 0 ? LiquidMark.Empty : LiquidMark.Yang);
+            var second = new JarType(TestData.Shape(shapes[random.Next(shapes.Length)]),
+                random.Next(2) == 0 ? LiquidMark.Empty : LiquidMark.Yang);
+            while (second == first)
+            {
+                second = new JarType(TestData.Shape(shapes[random.Next(shapes.Length)]),
+                    random.Next(2) == 0 ? LiquidMark.Empty : LiquidMark.Yang);
+            }
+
+            var demand = new OrderDemand(orderType, new Dictionary<JarType, int>
+            {
+                [first] = 1,
+                [second] = 1,
+            });
+            var oracle = ModelPlanner.Solve(world, demand, maxPaths: 100_000);
+            Assert.True(oracle.IsComplete,
+                $"Oracle unexpectedly truncated in deterministic scenario {scenario}.");
+
+            var expected = oracle.Paths
+                .Where(path => path.MatchesOrder(demand) && path.Matches(world))
+                .OrderBy(path => path.PredictedCost(world))
+                .ThenBy(path => path.Signature, StringComparer.Ordinal)
+                .FirstOrDefault();
+            var actual = ModelPlanner.FindBestMatchingPath(
+                world, demand, ModelPlanner.BuildRuleSpace(world, demand));
+
+            Assert.Equal(expected?.Signature, actual?.Signature);
+        }
+    }
+
+    private static void AddRandomJars(
+        Zone zone,
+        Random random,
+        IReadOnlyList<string> shapes,
+        int count)
+    {
+        for (var index = 0; index < count; index++)
+        {
+            var shape = shapes[random.Next(shapes.Count)];
+            var liquid = random.Next(2) == 0 ? LiquidMark.Empty : LiquidMark.Yang;
+            zone.AddJar(TestData.Jar(shape, liquid));
+        }
+    }
+
+    [Fact]
     public void LiquidSchedulerIsCompleteForEveryOperationMultisetUpToTen()
     {
         for (var total = 0; total <= 10; total++)
