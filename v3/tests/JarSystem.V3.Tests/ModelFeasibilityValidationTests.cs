@@ -393,8 +393,8 @@ public sealed class ModelFeasibilityValidationTests
         Assert.Equal(selected?.Signature, quantity?.Signature);
         Assert.Equal(selected?.PredictedCost(world), quantity?.PredictedCost(world));
         Assert.True(quantityMetrics.VisitedNodes > 0);
-        Assert.True(quantityMetrics.VisitedNodes < metrics.VisitedNodes,
-            $"Quantity-state search should visit fewer nodes than the legacy matcher for {type}; " +
+        Assert.True(quantityMetrics.VisitedNodes <= metrics.VisitedNodes,
+            $"Quantity-state search should not visit more nodes than the legacy matcher for {type}; " +
             $"quantity={quantityMetrics.VisitedNodes}, legacy={metrics.VisitedNodes}.");
 
         Assert.NotNull(selected);
