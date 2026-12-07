@@ -269,9 +269,9 @@ Zone/Workbench/Queue 的写原语仍为 `internal`，而不是编译器强制的
 - 测试中存在反射，这是为了断言 internal/public API 边界；不能据此推断生产代码依赖反射。
 - 以上是源码级检索和人工逐方法复核，不是 Roslyn SymbolFinder 生成的全量符号图；无法据此证明任意未来动态代码不可绕过。
 
-### 6. 本轮实际删除的无调用者成员
+### 6. 候选无调用者成员复核（保留，不删除）
 
-删除 `Workbench.RemoveJars(IReadOnlySet<Jar>)`：在当前分支 46 个 V3 生产 C# 文件及 47 个测试 C# 文件的调用点复核中，只有方法声明和反射边界清单，没有生产或测试调用者；单 Jar 删除仍由 `RemoveJar` 负责。同步从 `WorldAuthorityTests.CoreStateWriteSurfacesRemainInternal` 的清单移除该项。该删除不改变公开 API，也不减少测试断言强度。
+`Workbench.RemoveJars(IReadOnlySet<Jar>)` 初看像未使用的批量删除原语；CI 编译随后证明 `Zone.ApplyDeliverJars` 仍通过它完成交付批次的工作台 Jar 移除。因此该成员必须保留，`WorldAuthorityTests.CoreStateWriteSurfacesRemainInternal` 也继续断言它为 internal。此次没有据此删除任何源码成员。该结果作为审计反例记录：必须沿生产调用链检查调用者，不能仅凭测试文件中没有直接调用就判定死代码。
 
 ### 7. 剩余限制与结论
 
