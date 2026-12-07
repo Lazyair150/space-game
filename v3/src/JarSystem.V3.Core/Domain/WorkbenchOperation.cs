@@ -7,16 +7,39 @@ public enum WorkbenchOperationKind
     Reshape,
 }
 
-/// <summary>工作台对单只 jar 的一次操作；改形带目标形状。</summary>
-public readonly record struct WorkbenchOperation(WorkbenchOperationKind Kind, ShapeId? TargetShape = null)
+/// <summary>工作台对单只 Jar 的一次操作；改形以 JarTypeId 标识目标类型。</summary>
+public readonly record struct WorkbenchOperation
 {
+    public WorkbenchOperation(WorkbenchOperationKind kind, JarTypeId? targetTypeId = null)
+    {
+        Kind = kind;
+        TargetTypeId = targetTypeId;
+    }
+
+    /// <summary>兼容旧 ShapeId 构造入口。</summary>
+    public WorkbenchOperation(WorkbenchOperationKind kind, ShapeId? targetShape)
+        : this(kind, targetShape.HasValue ? (JarTypeId?)targetShape.Value : null)
+    {
+    }
+
+    public WorkbenchOperationKind Kind { get; }
+
+    public JarTypeId? TargetTypeId { get; }
+
+    /// <summary>兼容旧 ShapeId 投影；新增逻辑应使用 TargetTypeId。</summary>
+    public ShapeId? TargetShape => TargetTypeId is { } typeId ? (ShapeId)typeId : null;
+
     public static WorkbenchOperation Fill() => new(WorkbenchOperationKind.Fill);
 
     public static WorkbenchOperation Drain() => new(WorkbenchOperationKind.Drain);
 
-    public static WorkbenchOperation Reshape(ShapeId target) => new(WorkbenchOperationKind.Reshape, target);
+    public static WorkbenchOperation Reshape(JarTypeId target) =>
+        new(WorkbenchOperationKind.Reshape, target);
+
+    public static WorkbenchOperation Reshape(ShapeId target) =>
+        new(WorkbenchOperationKind.Reshape, (JarTypeId)target);
 
     public override string ToString() => Kind == WorkbenchOperationKind.Reshape
-        ? $"{Kind}->{TargetShape}"
+        ? $"{Kind}->{TargetTypeId}"
         : Kind.ToString();
 }
