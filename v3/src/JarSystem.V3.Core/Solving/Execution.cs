@@ -182,12 +182,13 @@ public sealed class Execution
         {
             // Monitor 已经在规则空间中选出具体路径。执行器只复核路径本身，
             // 不再重新枚举全部规则路径，也不要求该路径出现在枚举上限之前。
-            if (!currentRuleSpace.ContainsPath(selectedPath) ||
+            if (selectedPath.Jars.Any(jar => jar.IsHelper && jar.SourceType.Shape.Id == 0) ||
+                !currentRuleSpace.ContainsPath(selectedPath) ||
                 !selectedPath.MatchesOrder(order) ||
                 !selectedPath.Matches(world))
             {
                 throw new InvalidOperationException(
-                    "监视器选中的规则路径不属于当前工作台规则、与订单不一致，或当前资源已不再满足该路径。");
+                    "监视器选中的规则路径不属于当前工作台规则、包含未绑定的辅助 Jar 类型、与订单不一致，或当前资源已不再满足该路径。");
             }
 
             rulePath = selectedPath;
