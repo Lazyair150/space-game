@@ -50,24 +50,31 @@ public sealed class SolverPerformanceBaselineTests(ITestOutputHelper output)
 
         for (var index = 0; index < MeasurementIterations; index++)
         {
-            var beforeAllocation = GC.GetAllocatedBytesForCurrentThread();
-            var start = Stopwatch.GetTimestamp();
-            var legacy = ModelPlanner.FindBestMatchingPathLegacy(
-                scenario.World, scenario.Demand, rules, out legacyMetrics);
-            legacyTimes[index] = Stopwatch.GetTimestamp() - start;
-            legacyAllocated += GC.GetAllocatedBytesForCurrentThread() - beforeAllocation;
+            ModelFeasibilityPath? legacy;
+            ModelFeasibilityPath? quantity;
 
-            beforeAllocation = GC.GetAllocatedBytesForCurrentThread();
-            start = Stopwatch.GetTimestamp();
-            var quantity = ModelPlanner.FindBestMatchingPathByQuantity(
-                scenario.World, scenario.Demand, rules, out quantityMetrics);
-            quantityTimes[index] = Stopwatch.GetTimestamp() - start;
-            quantityAllocated += GC.GetAllocatedBytesForCurrentThread() - beforeAllocation;
+            // Alternate execution order to reduce systematic first/second-run bias.
+            if (index % 2 == 0)
+            {
+                legacy = MeasureLegacy(scenario, rules, legacyTimes, index,
+                    ref legacyAllocated, out legacyMetrics);
+                quantity = MeasureQuantity(scenario, rules, quantityTimes, index,
+                    ref quantityAllocated, out quantityMetrics);
+            }
+            else
+            {
+                quantity = MeasureQuantity(scenario, rules, quantityTimes, index,
+                    ref quantityAllocated, out quantityMetrics);
+                legacy = MeasureLegacy(scenario, rules, legacyTimes, index,
+                    ref legacyAllocated, out legacyMetrics);
+            }
 
-            Assert.Equal(legacy?.Signature, quantity?.Signature);
+            Assert.NotNull(legacy);
+            Assert.NotNull(quantity);
+            Assert.Equal(legacy!.Signature, quantity!.Signature);
             Assert.Equal(
-                legacy?.PredictedCost(scenario.World),
-                quantity?.PredictedCost(scenario.World));
+                legacy.PredictedCost(scenario.World),
+                quantity.PredictedCost(scenario.World));
         }
 
         var legacyMedian = MedianMilliseconds(legacyTimes);
@@ -88,6 +95,40 @@ public sealed class SolverPerformanceBaselineTests(ITestOutputHelper output)
         output.WriteLine(
             $"{scenario.Name}: node ratio={(legacyNodes == 0 ? 0 : (double)quantityNodes / legacyNodes):F3}, " +
             $"time ratio={(legacyMedian == 0 ? 0 : quantityMedian / legacyMedian):F3}");
+    }
+
+    private static ModelFeasibilityPath? MeasureLegacy(
+        (string Name, World World, OrderDemand Demand) scenario,
+        ModelFeasibilityRuleSpace rules,
+        long[] times,
+        int index,
+        ref long allocated,
+        out ModelFeasibilitySearchMetrics metrics)
+    {
+        var beforeAllocation = GC.GetAllocatedBytesForCurrentThread();
+        var start = Stopwatch.GetTimestamp();
+        var result = ModelPlanner.FindBestMatchingPathLegacy(
+            scenario.World, scenario.Demand, rules, out metrics);
+        times[index] = Stopwatch.GetTimestamp() - start;
+        allocated += GC.GetAllocatedBytesForCurrentThread() - beforeAllocation;
+        return result;
+    }
+
+    private static ModelFeasibilityPath? MeasureQuantity(
+        (string Name, World World, OrderDemand Demand) scenario,
+        ModelFeasibilityRuleSpace rules,
+        long[] times,
+        int index,
+        ref long allocated,
+        out ModelFeasibilitySearchMetrics metrics)
+    {
+        var beforeAllocation = GC.GetAllocatedBytesForCurrentThread();
+        var start = Stopwatch.GetTimestamp();
+        var result = ModelPlanner.FindBestMatchingPathByQuantity(
+            scenario.World, scenario.Demand, rules, out metrics);
+        times[index] = Stopwatch.GetTimestamp() - start;
+        allocated += GC.GetAllocatedBytesForCurrentThread() - beforeAllocation;
+        return result;
     }
 
     private static void AssertEquivalent(
