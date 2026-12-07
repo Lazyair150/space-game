@@ -160,20 +160,33 @@ public sealed class SolverPerformanceBaselineTests(ITestOutputHelper output)
     private static (string Name, World World, OrderDemand Demand) BuildNineJarScenario(OrderType type)
     {
         var template = Assert.Single(OrderLibrary.Templates, item => item.Id == "H1-02");
-        var world = new World(
-            TestData.MainWorkbench(jarCapacity: 10, liquidCapacity: 10),
-            TestData.Secondary(jarCapacity: 10, liquidCapacity: 10));
         var demand = template.ToDemand(type);
-        var finalZone = type == OrderType.A ? world.Main : world.Secondary;
+        var configuredShapes = new[] { "圆", "方", "三角", "长" }
+            .Select(TestData.Shape)
+            .ToArray();
+        var main = new Workbench(
+            jarCapacity: 10,
+            liquidCapacity: 10,
+            mainShapes: configuredShapes,
+            extraShapes: Array.Empty<ShapeId>(),
+            acceptedLiquids: new[] { LiquidMark.Yin },
+            storedLiquidType: LiquidMark.Yin,
+            storedLiquidCount: 9);
+        var secondary = new Workbench(
+            jarCapacity: 10,
+            liquidCapacity: 10,
+            mainShapes: configuredShapes,
+            extraShapes: Array.Empty<ShapeId>(),
+            acceptedLiquids: new[] { LiquidMark.Yin },
+            storedLiquidType: LiquidMark.Yin,
+            storedLiquidCount: 0);
+        var world = new World(main, secondary);
 
+        // 九只需求 Jar 从资源区以空 Jar 进入路线，必须经过真实 Fill；
+        // B 路线同时具备主/从工作台候选，由求解器比较路线代价。
         foreach (var (target, count) in demand.Counts)
         for (var copy = 0; copy < count; copy++)
-            finalZone.AddJar(TestData.Jar(target.Shape.ToString(), target.Liquid));
-
-        foreach (var shape in new[] { "圆", "方", "三角", "长" })
-        foreach (var liquid in new[] { LiquidMark.Empty, LiquidMark.Yang })
-        for (var copy = 0; copy < 2; copy++)
-            world.Resource.AddJar(TestData.Jar(shape, liquid));
+            world.Resource.AddJar(TestData.Jar(target.Shape.Value, LiquidMark.Empty));
 
         return ($"nine-jar-{type}", world, demand);
     }
