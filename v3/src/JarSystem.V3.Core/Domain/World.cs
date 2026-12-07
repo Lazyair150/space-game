@@ -56,12 +56,11 @@ public sealed class World
     /// </summary>
     public World(Workbench? main, Workbench? secondary, IEnumerable<ShapeId>? additionalJarTypeIds = null)
     {
-        ArgumentNullException.ThrowIfNull(additionalJarTypeIds);
         var configuredJarTypeIds = (main?.MainShapes ?? Array.Empty<ShapeId>())
             .Concat(main?.ExtraShapes ?? Array.Empty<ShapeId>())
             .Concat(secondary?.MainShapes ?? Array.Empty<ShapeId>())
             .Concat(secondary?.ExtraShapes ?? Array.Empty<ShapeId>())
-            .Concat(additionalJarTypeIds)
+            .Concat(additionalJarTypeIds ?? Array.Empty<ShapeId>())
             .Where(typeId => typeId.Id > 0)
             .ToHashSet();
         _knownJarTypeIds = new ReadOnlySet<ShapeId>(configuredJarTypeIds);
