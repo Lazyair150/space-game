@@ -99,7 +99,7 @@ internal static class ModelFeasibilityMatcher
                     continue;
 
                 available[sourceKey]--;
-                current.Add(option);
+                current.Add(option with { });
                 if (PartialDemandCapacityAllows(current, rules.Workbenches))
                     SearchDemandGroup(groupIndex, copyIndex + 1, optionIndex);
                 current.RemoveAt(current.Count - 1);
@@ -170,7 +170,7 @@ internal static class ModelFeasibilityMatcher
                     continue;
 
                 available[sourceKey]--;
-                current.Add(helper);
+                current.Add(helper with { });
                 ChooseHelpers(benchIndex, remaining - 1, optionIndex);
                 current.RemoveAt(current.Count - 1);
                 available[sourceKey]++;
