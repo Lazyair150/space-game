@@ -1,0 +1,359 @@
+using JarSystem.V3.Core.Domain;
+
+namespace JarSystem.V3.Core.Solving.Model;
+
+/// <summary>
+/// 一只订单 Jar 在规则世界中的来源解释。SourceZone 使用 ModelState 的区域编号；
+/// OperationZone 为 null 表示原样交付，否则表示该 Jar 在该工作台恰好操作一次。
+/// </summary>
+public sealed record ModelJarLineage(
+    int SourceZone,
+    JarType SourceType,
+    int? OperationZone,
+    JarType? TargetType,
+    WorkbenchOperationKind? OperationKind,
+    int LiquidCost,
+    int LiquidDelta);
+
+/// <summary>一条与当前库存无关的订单规则路径。</summary>
+public sealed class ModelFeasibilityPath
+{
+    private readonly ModelJarLineage[] _jars;
+
+    internal ModelFeasibilityPath(IEnumerable<ModelJarLineage> jars, int lastWorkbenchZone)
+    {
+        _jars = jars.ToArray();
+        LastWorkbenchZone = lastWorkbenchZone;
+        Jars = Array.AsReadOnly(_jars);
+        Cost = _jars.Sum(jar => LastWorkbenchZone + 1 - jar.SourceZone +
+            (jar.OperationZone is null ? 0 : 1));
+        SourceJars = _jars
+            .GroupBy(jar => (jar.SourceZone, jar.SourceType))
+            .ToDictionary(group => group.Key, group => group.Count());
+        Operations = Array.AsReadOnly(_jars
+            .Where(jar => jar.OperationZone is not null)
+            .ToArray());
+        RequiredLiquid = _jars
+            .Where(jar => jar.OperationZone is not null)
+            .GroupBy(jar => jar.OperationZone!.Value)
+            .ToDictionary(group => group.Key, group => Math.Max(0, group.Sum(jar => jar.LiquidDelta)));
+    }
+
+    public IReadOnlyList<ModelJarLineage> Jars { get; }
+    public IReadOnlyDictionary<(int Zone, JarType Type), int> SourceJars { get; }
+    public IReadOnlyList<ModelJarLineage> Operations { get; }
+    public IReadOnlyDictionary<int, int> RequiredLiquid { get; }
+    public int LastWorkbenchZone { get; }
+    public int Cost { get; }
+
+    /// <summary>检查当前世界是否满足这条规则路径的初始资源条件；不改变世界。</summary>
+    public bool Matches(World world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        foreach (var requirement in SourceJars)
+        {
+            var zone = ZoneAt(world, requirement.Key.Zone);
+            var available = zone.Jars.Count(jar =>
+                jar.ExecutionId is null && jar.Type == requirement.Key.Type);
+            if (available < requirement.Value) return false;
+        }
+
+        // 上游来源的 Jar 到达工作台时会占用额外槽位；工作台本地来源已经计入当前占用。
+        for (var zoneIndex = ModelState.Main; zoneIndex <= LastWorkbenchZone; zoneIndex++)
+        {
+            var incoming = _jars.Count(jar => jar.SourceZone < zoneIndex);
+            var zone = ZoneAt(world, zoneIndex);
+            if (zone.JarOccupancy + incoming > zone.JarCapacity) return false;
+        }
+
+        foreach (var group in Operations.GroupBy(jar => jar.OperationZone!.Value))
+        {
+            var zone = ZoneAt(world, group.Key);
+            var bench = zone.Workbench;
+            if (bench is null) return false;
+            if (!TrySchedule(group, zone.AvailableLiquidCount, bench.LiquidCapacity, out _))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>把被监视器选中的规则路径具体化为执行器使用的事件计划。</summary>
+    public ModelPlan BuildPlan(ModelWorld model, World world)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(world);
+        if (model.Route.Count != LastWorkbenchZone + 1)
+            throw new ArgumentException("模型路线与规则路径不一致。", nameof(model));
+
+        var actions = new List<ModelAction>();
+        for (var gateIndex = 0; gateIndex < model.Route.Count; gateIndex++)
+        {
+            var boundary = model.Route[gateIndex];
+            var payload = new Dictionary<ModelJar, int>();
+            foreach (var lineage in _jars.Where(jar => jar.SourceZone <= boundary.FromZone))
+            {
+                var operated = lineage.OperationZone is { } operationZone &&
+                    operationZone <= boundary.FromZone;
+                var type = operated ? lineage.TargetType!.Value : lineage.SourceType;
+                var key = new ModelJar(type, operated);
+                payload[key] = payload.GetValueOrDefault(key) + 1;
+            }
+
+            actions.Add(new GateAction(
+                gateIndex,
+                boundary.FromName,
+                boundary.ToName,
+                payload,
+                LiquidMark.Empty,
+                0));
+
+            if (gateIndex == model.Route.Count - 1) continue;
+
+            var workbenchZone = boundary.ToZone;
+            var operations = Operations
+                .Where(operation => operation.OperationZone == workbenchZone)
+                .ToArray();
+            var workbench = ZoneAt(world, workbenchZone).Workbench;
+            if (workbench is null)
+                throw new InvalidOperationException($"区域 {workbenchZone} 没有工作台。");
+
+            var initialLiquid = ZoneAt(world, workbenchZone).AvailableLiquidCount;
+            if (!TrySchedule(operations, initialLiquid, workbench.LiquidCapacity, out var ordered))
+                throw new InvalidOperationException($"工作台 {workbenchZone} 的液体状态不满足规则路径。");
+
+            foreach (var operation in ordered)
+            {
+                actions.Add(new WorkbenchAction(
+                    workbenchZone,
+                    workbenchZone == ModelState.Main ? "主工作台" : "从工作台",
+                    operation.OperationKind!.Value,
+                    new ModelJar(operation.SourceType, false),
+                    new ModelJar(operation.TargetType!.Value, true),
+                    operation.LiquidCost));
+            }
+
+            actions.Add(new PhaseAdvanceAction(
+                (gateIndex * 2) + 1,
+                (gateIndex * 2) + 2));
+        }
+
+        return new ModelPlan(actions, Cost);
+    }
+
+    private static bool TrySchedule(
+        IEnumerable<ModelJarLineage> source,
+        int initialLiquid,
+        int capacity,
+        out IReadOnlyList<ModelJarLineage> ordered)
+    {
+        var pending = source.ToList();
+        var result = new List<ModelJarLineage>(pending.Count);
+        var liquid = initialLiquid;
+
+        while (pending.Count > 0)
+        {
+            var index = pending.FindIndex(item => item.LiquidDelta == 1 && liquid > 0);
+            if (index >= 0)
+            {
+                liquid--;
+            }
+            else
+            {
+                index = pending.FindIndex(item => item.LiquidDelta == -1 && liquid < capacity);
+                if (index >= 0) liquid++;
+                else index = pending.FindIndex(item => item.LiquidDelta == 0);
+            }
+
+            if (index < 0)
+            {
+                ordered = Array.Empty<ModelJarLineage>();
+                return false;
+            }
+
+            result.Add(pending[index]);
+            pending.RemoveAt(index);
+        }
+
+        ordered = Array.AsReadOnly(result.ToArray());
+        return true;
+    }
+
+    private static Zone ZoneAt(World world, int index) => index switch
+    {
+        ModelState.Resource => world.Resource,
+        ModelState.Main => world.Main,
+        ModelState.Secondary => world.Secondary,
+        _ => throw new ArgumentOutOfRangeException(nameof(index)),
+    };
+}
+
+/// <summary>规则求解结果。Paths 是完整枚举时的全部合法来源组合，不依赖世界库存。</summary>
+public sealed class ModelFeasibilityResult
+{
+    internal ModelFeasibilityResult(
+        IReadOnlyList<ModelFeasibilityPath> paths,
+        bool isComplete,
+        string? rejection)
+    {
+        Paths = Array.AsReadOnly(paths.ToArray());
+        IsComplete = isComplete;
+        Rejection = rejection;
+    }
+
+    public IReadOnlyList<ModelFeasibilityPath> Paths { get; }
+    public bool IsComplete { get; }
+    public string? Rejection { get; }
+    public bool CanBeFeasible => Paths.Count > 0;
+}
+
+/// <summary>
+/// 规则求解器：只读取订单、路线与工作台配置，不读取任何区域的 Jar 或液体库存。
+/// 每只 Jar 最多经历一次工作台操作；结果枚举所有合法来源/操作组合。
+/// </summary>
+public static class ModelFeasibilityPlanner
+{
+    public static ModelFeasibilityResult Solve(World world, OrderDemand order, int maxPaths = 100_000)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(order);
+        if (maxPaths <= 0) throw new ArgumentOutOfRangeException(nameof(maxPaths));
+
+        if (world.Main.Workbench is null)
+            return Reject("主工作台槽位为空。");
+        if (order.Type == OrderType.B && world.Secondary.Workbench is null)
+            return Reject("B 类订单需要从工作台。");
+
+        var lastZone = order.Type == OrderType.A ? ModelState.Main : ModelState.Secondary;
+        var lastBench = lastZone == ModelState.Main ? world.Main.Workbench : world.Secondary.Workbench;
+        if (lastBench is null || order.TotalJars > lastBench.JarCapacity)
+            return Reject("订单 Jar 总数超过最终交付工作台的 Jar 槽容量。");
+
+        var benches = new List<(int Zone, Workbench Bench)> { (ModelState.Main, world.Main.Workbench) };
+        if (order.Type == OrderType.B)
+            benches.Add((ModelState.Secondary, world.Secondary.Workbench!));
+
+        var unique = new Dictionary<string, ModelFeasibilityPath>(StringComparer.Ordinal);
+        var current = new List<ModelJarLineage>();
+        var truncated = false;
+
+        var demands = order.Counts.OrderBy(pair => pair.Key.Shape.Kind)
+            .ThenBy(pair => pair.Key.Liquid).ToArray();
+
+        void Combine(int demandIndex, int copyIndex)
+        {
+            if (unique.Count >= maxPaths)
+            {
+                truncated = true;
+                return;
+            }
+
+            if (demandIndex == demands.Length)
+            {
+                var path = new ModelFeasibilityPath(current, lastZone);
+                if (!CapacityRulesAllow(path, benches)) return;
+                var key = PathKey(path);
+                unique.TryAdd(key, path);
+                return;
+            }
+
+            var (target, count) = demands[demandIndex];
+            if (copyIndex == count)
+            {
+                Combine(demandIndex + 1, 0);
+                return;
+            }
+
+            foreach (var option in Options(target, benches))
+            {
+                current.Add(option);
+                Combine(demandIndex, copyIndex + 1);
+                current.RemoveAt(current.Count - 1);
+                if (truncated) return;
+            }
+        }
+
+        Combine(0, 0);
+        return new ModelFeasibilityResult(unique.Values
+            .OrderBy(path => path.Cost)
+            .ThenBy(PathKey, StringComparer.Ordinal)
+            .ToArray(), !truncated, null);
+
+        ModelFeasibilityResult Reject(string reason) =>
+            new(Array.Empty<ModelFeasibilityPath>(), true, reason);
+    }
+
+    private static IEnumerable<ModelJarLineage> Options(
+        JarType target,
+        IReadOnlyList<(int Zone, Workbench Bench)> benches)
+    {
+        // 原样来源：可在资源区、主台或（B 类）从台直接存在。
+        for (var sourceZone = ModelState.Resource; sourceZone <= benches[^1].Zone; sourceZone++)
+            yield return new ModelJarLineage(sourceZone, target, null, null, null, 0, 0);
+
+        foreach (var (operationZone, bench) in benches)
+        {
+            var shapes = Enum.GetValues<JarShapeKind>().Select(kind => new ShapeId(kind));
+            var sourceTypes = shapes
+                .SelectMany(shape => new[]
+                {
+                    new JarType(shape, LiquidMark.Empty),
+                    new JarType(shape, bench.StoredLiquidType),
+                })
+                .Distinct();
+
+            foreach (var source in sourceTypes)
+            {
+                if (!bench.CanProduce(target, source, out var liquidCost)) continue;
+                var kind = target.Liquid != LiquidMark.Empty
+                    ? WorkbenchOperationKind.Fill
+                    : source.Shape == target.Shape && source.Liquid == bench.StoredLiquidType
+                        ? WorkbenchOperationKind.Drain
+                        : WorkbenchOperationKind.Reshape;
+                var liquidDelta = kind switch
+                {
+                    WorkbenchOperationKind.Drain => -1,
+                    WorkbenchOperationKind.Fill => 1,
+                    WorkbenchOperationKind.Reshape when source.IsEmpty => 1,
+                    _ => 0,
+                };
+
+                for (var sourceZone = ModelState.Resource; sourceZone <= operationZone; sourceZone++)
+                {
+                    yield return new ModelJarLineage(
+                        sourceZone, source, operationZone, target, kind, liquidCost, liquidDelta);
+                }
+            }
+        }
+    }
+
+    private static bool CapacityRulesAllow(
+        ModelFeasibilityPath path,
+        IReadOnlyList<(int Zone, Workbench Bench)> benches)
+    {
+        foreach (var (zone, bench) in benches)
+        {
+            var occupancy = path.Jars.Count(jar => jar.SourceZone <= zone);
+            if (occupancy > bench.JarCapacity) return false;
+
+            var netLiquid = path.Operations
+                .Where(operation => operation.OperationZone == zone)
+                .Sum(operation => operation.LiquidDelta);
+            if (netLiquid > bench.LiquidCapacity || netLiquid < -bench.LiquidCapacity)
+                return false;
+        }
+
+        return true;
+    }
+
+    private static string PathKey(ModelFeasibilityPath path) =>
+        string.Join("|", path.Jars
+            .OrderBy(jar => jar.SourceZone)
+            .ThenBy(jar => jar.SourceType.Shape.Kind)
+            .ThenBy(jar => jar.SourceType.Liquid)
+            .ThenBy(jar => jar.OperationZone)
+            .ThenBy(jar => jar.TargetType?.Shape.Kind)
+            .ThenBy(jar => jar.TargetType?.Liquid)
+            .Select(jar => $"{jar.SourceZone}:{jar.SourceType}:{jar.OperationZone}:{jar.TargetType}:{jar.OperationKind}"));
+}
