@@ -31,6 +31,17 @@ public static class ModelPlanner
         ModelFeasibilityMatcher.FindBest(world, order, ruleSpace, out metrics);
 
     /// <summary>
+    /// 使用数量型规范化状态搜索选择最低代价路径。
+    /// 当前仅供新旧求解器差分验证，生产入口仍使用旧 Matcher。
+    /// </summary>
+    internal static ModelFeasibilityPath? FindBestMatchingPathByQuantity(
+        World world,
+        OrderDemand order,
+        ModelFeasibilityRuleSpace ruleSpace,
+        out ModelFeasibilitySearchMetrics metrics) =>
+        ModelFeasibilityQuantitySolver.FindBest(world, order, ruleSpace, out metrics);
+
+    /// <summary>
     /// 兼容接口：将规则空间物化为具体路径。maxPaths 是诊断/兼容枚举上限，
     /// 不代表规则空间本身的完整性。
     /// </summary>
