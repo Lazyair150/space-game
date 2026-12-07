@@ -279,4 +279,30 @@ public sealed class ModelFeasibilityRuleSpaceTests
             Execution.CreateFromPath(world, demand, selected));
     }
 
+    [Fact]
+    public void DefaultExecutionEntryPointUsesMatcherForTenJarOrder()
+    {
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0));
+        var round = new JarType(TestData.Shape("圆"), LiquidMark.Empty);
+        var square = new JarType(TestData.Shape("方"), LiquidMark.Empty);
+        var demand = new OrderDemand(OrderType.A, new Dictionary<JarType, int>
+        {
+            [round] = 5,
+            [square] = 5,
+        });
+        for (var index = 0; index < 5; index++)
+        {
+            world.Main.AddJar(TestData.Jar("圆"));
+            world.Main.AddJar(TestData.Jar("方"));
+        }
+
+        var execution = Execution.Create(world, demand);
+        execution.Run();
+
+        Assert.Equal(ExecutionState.Delivered, execution.State);
+        Assert.Equal(10, execution.ActualCost);
+    }
+
 }
