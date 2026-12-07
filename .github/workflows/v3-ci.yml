@@ -41,6 +41,9 @@ jobs:
       - name: Build
         run: dotnet build JarSystem.V3.slnx --configuration Release --no-restore
 
+      - name: Solver performance baseline
+        run: dotnet test tests/JarSystem.V3.Tests/JarSystem.V3.Tests.csproj --configuration Release --no-build --no-restore --filter FullyQualifiedName~SolverPerformanceBaselineTests --logger "console;verbosity=detailed"
+
       - name: Test
         run: dotnet test JarSystem.V3.slnx --configuration Release --no-build --no-restore
 
