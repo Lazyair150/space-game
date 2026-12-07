@@ -187,3 +187,14 @@
 ## 当前分支补充（2026-12-06）
 
 本审计的 P3“单区命令观察缺口/公开 API 前待办”属于旧基线。当前分支已将 World Jar/Liquid Add、Remove、Transfer 及 Workbench 身份寻址命令统一接入 `RunTransition`，删除旧 `World.Execute` 写路径，并公开 `World.ObserveCommits`。观察 API 的边界见 `docs/19`、`docs/23`；不因此宣称持久化日志或 Event Sourcing。
+
+## 当前清理轮补充（2026-12-07）
+
+第二轮清理在既有写入边界基础上检查了 V3 全部 46 个生产 C# 文件与 47 个测试文件。此次没有改变 World/Zone/Workbench/Queue/Execution 的写入责任，也没有增加新的 Core 写入口。
+
+- 保留既有结论：World 是公开命令门面；Zone、Workbench、Queue 的状态写入方法保持 internal；Execution 的 Lock/Gate/Apply/QueueExecute/Deliver/Abort 通过受控 World 转移路径；队列 Enqueue/Cancel/Result 仍是执行局部调度状态，按既有决策不计入 World Commit/Version。
+- 既有反射测试仍锁定写入可见性：`WorldAuthorityTests.CoreStateWriteSurfacesRemainInternal`、`RemovedWriteSurfacesStayRemoved`、`WorldMutationBoundaryTests.DirectMutationMethodsAreNotPublicApi`。
+- 复核发现 World 同时保留 Zone 地址、`ResourceRef` 地址和 WorkbenchId 专用资源命令。它们在语义上有重叠，但属于 Core 公开方法面；在 preview API 版本治理与调用者迁移策略确定前，不直接删除。
+- 本轮的 `WorldMonitor` 与 `CommitEnvelope` 清理属于读模型/提交诊断内部成员收敛，不改变本审计所述状态写入口或提交边界。具体变更和 CI 证据见 [V3 项目清理记录](../48-V3项目清理记录.md)。
+- CORE-AUDIT-001 仍未关闭：还需逐个列出全部 public/internal 写方法的生产调用者、构造/初始化 setter 路径、跨程序集引用和反射/序列化/动态访问，再将每项映射到测试证据。当前源文件清点不能替代 Roslyn 符号级调用图。
+
