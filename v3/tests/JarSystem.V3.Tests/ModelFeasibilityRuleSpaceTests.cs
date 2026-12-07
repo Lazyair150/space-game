@@ -213,7 +213,8 @@ public sealed class ModelFeasibilityRuleSpaceTests
             option => option.SourceType.Shape.Id == 301 &&
                       option.OperationZone == ModelState.Main &&
                       option.TargetType == mainTarget);
-        Assert.Contains(new ShapeId(301), world.KnownJarTypeIds);
+        Assert.Contains(new JarTypeId(301), world.KnownJarTypeIds);
+        Assert.Contains(new ShapeId(301), world.KnownShapeIds);
     }
 
 
