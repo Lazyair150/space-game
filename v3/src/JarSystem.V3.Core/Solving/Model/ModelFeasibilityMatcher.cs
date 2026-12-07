@@ -21,7 +21,7 @@ internal static class ModelFeasibilityMatcher
         ModelFeasibilityRuleSpace rules,
         out ModelFeasibilitySearchMetrics metrics)
     {
-        metrics = new ModelFeasibilitySearchMetrics(0, 0, 0, 0, 0);
+        metrics = new ModelFeasibilitySearchMetrics(0, 0, 0, 0, 0, 0);
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(order);
         ArgumentNullException.ThrowIfNull(rules);
