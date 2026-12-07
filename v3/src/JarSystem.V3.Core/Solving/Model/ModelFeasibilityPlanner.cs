@@ -67,16 +67,7 @@ public sealed class ModelFeasibilityPath
             if (zone.Jars.Count + incoming > zone.JarCapacity) return false;
         }
 
-        foreach (var group in Operations.GroupBy(jar => jar.OperationZone!.Value))
-        {
-            var zone = ZoneAt(world, group.Key);
-            var bench = zone.Workbench;
-            if (bench is null) return false;
-            if (!TrySchedule(group, zone.AvailableLiquidCount, bench.LiquidCapacity, out _))
-                return false;
-        }
-
-        return true;
+        return TryResolveLiquidFlow(world, out _, out _);
     }
 
     /// <summary>把被监视器选中的规则路径具体化为执行器使用的事件计划。</summary>
@@ -86,6 +77,9 @@ public sealed class ModelFeasibilityPath
         ArgumentNullException.ThrowIfNull(world);
         if (model.Route.Count != LastWorkbenchZone + 1)
             throw new ArgumentException("模型路线与规则路径不一致。", nameof(model));
+
+        if (!TryResolveLiquidFlow(world, out var liquidTransfers, out var scheduledOperations))
+            throw new InvalidOperationException("当前液体资源无法满足规则路径。");
 
         var actions = new List<ModelAction>();
         for (var gateIndex = 0; gateIndex < model.Route.Count; gateIndex++)
@@ -101,27 +95,20 @@ public sealed class ModelFeasibilityPath
                 payload[key] = payload.GetValueOrDefault(key) + 1;
             }
 
+            var liquid = liquidTransfers.GetValueOrDefault(gateIndex);
             actions.Add(new GateAction(
                 gateIndex,
                 boundary.FromName,
                 boundary.ToName,
                 payload,
-                LiquidMark.Empty,
-                0));
+                liquid.Count > 0 ? liquid.Type : LiquidMark.Empty,
+                liquid.Count));
 
             if (gateIndex == model.Route.Count - 1) continue;
 
             var workbenchZone = boundary.ToZone;
-            var operations = Operations
-                .Where(operation => operation.OperationZone == workbenchZone)
-                .ToArray();
-            var workbench = ZoneAt(world, workbenchZone).Workbench;
-            if (workbench is null)
-                throw new InvalidOperationException($"区域 {workbenchZone} 没有工作台。");
-
-            var initialLiquid = ZoneAt(world, workbenchZone).AvailableLiquidCount;
-            if (!TrySchedule(operations, initialLiquid, workbench.LiquidCapacity, out var ordered))
-                throw new InvalidOperationException($"工作台 {workbenchZone} 的液体状态不满足规则路径。");
+            var ordered = scheduledOperations.GetValueOrDefault(workbenchZone)
+                ?? Array.Empty<ModelJarLineage>();
 
             foreach (var operation in ordered)
             {
@@ -140,6 +127,72 @@ public sealed class ModelFeasibilityPath
         }
 
         return new ModelPlan(actions, Cost);
+    }
+
+    private bool TryResolveLiquidFlow(
+        World world,
+        out Dictionary<int, (LiquidMark Type, int Count)> gateTransfers,
+        out Dictionary<int, IReadOnlyList<ModelJarLineage>> scheduledOperations)
+    {
+        gateTransfers = new Dictionary<int, (LiquidMark Type, int Count)>();
+        scheduledOperations = new Dictionary<int, IReadOnlyList<ModelJarLineage>>();
+
+        var main = world.Main.Workbench;
+        if (main is null) return false;
+        var mainOps = Operations.Where(item => item.OperationZone == ModelState.Main).ToArray();
+        var mainNet = mainOps.Sum(item => item.LiquidDelta);
+        var mainLocal = world.Main.AvailableLiquidCountFor(main.StoredLiquidType);
+        var mainTransfer = 0;
+        var secondaryTransfer = 0;
+
+        if (LastWorkbenchZone == ModelState.Secondary)
+        {
+            var secondary = world.Secondary.Workbench;
+            if (secondary is null) return false;
+            var secondaryOps = Operations.Where(item => item.OperationZone == ModelState.Secondary).ToArray();
+            var secondaryNet = secondaryOps.Sum(item => item.LiquidDelta);
+            var secondaryLocal = world.Secondary.AvailableLiquidCountFor(secondary.StoredLiquidType);
+            secondaryTransfer = Math.Max(0, secondaryNet - secondaryLocal);
+
+            if (secondaryTransfer > 0 &&
+                (main.StoredLiquidType != secondary.StoredLiquidType ||
+                 !secondary.AcceptedLiquids.Contains(main.StoredLiquidType)))
+                return false;
+            if (world.Secondary.StoredLiquidCount + secondaryTransfer > secondary.LiquidCapacity)
+                return false;
+
+            mainTransfer = Math.Max(0, mainNet + secondaryTransfer - mainLocal);
+            if (!TrySchedule(mainOps, mainLocal + mainTransfer, main.LiquidCapacity, out var orderedMain))
+                return false;
+            if (!TrySchedule(secondaryOps, secondaryLocal + secondaryTransfer,
+                    secondary.LiquidCapacity, out var orderedSecondary))
+                return false;
+
+            scheduledOperations[ModelState.Main] = orderedMain;
+            scheduledOperations[ModelState.Secondary] = orderedSecondary;
+        }
+        else
+        {
+            mainTransfer = Math.Max(0, mainNet - mainLocal);
+            if (!TrySchedule(mainOps, mainLocal + mainTransfer, main.LiquidCapacity, out var orderedMain))
+                return false;
+            scheduledOperations[ModelState.Main] = orderedMain;
+        }
+
+        if (world.Main.StoredLiquidCount + mainTransfer > main.LiquidCapacity)
+            return false;
+        if (mainTransfer > 0)
+        {
+            if (!main.AcceptedLiquids.Contains(main.StoredLiquidType) ||
+                world.Resource.AvailableLiquidCountFor(main.StoredLiquidType) < mainTransfer)
+                return false;
+            gateTransfers[0] = (main.StoredLiquidType, mainTransfer);
+        }
+
+        if (secondaryTransfer > 0)
+            gateTransfers[1] = (main.StoredLiquidType, secondaryTransfer);
+
+        return true;
     }
 
     private static bool TrySchedule(
