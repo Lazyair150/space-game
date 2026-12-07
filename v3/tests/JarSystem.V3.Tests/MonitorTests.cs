@@ -92,15 +92,19 @@ public sealed class MonitorTests
     [Fact]
     public void RunTickRecordsFeasibilityEvents()
     {
-        var (world, order, produced, _) = UserExample();
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var produced = TestData.Jar("方");
+        world.Main.AddJar(produced);
+        var order = Demand(OrderType.A, ("方", LiquidMark.Empty, 1));
         var monitor = new Monitor(world, new[] { order });
 
         monitor.RunTick();
+        Assert.True(monitor.Readout(order).RulePathsComplete);
         Assert.Contains(
             monitor.Snapshot().Events,
             e => e.Kind == MonitorEventKind.OrderBecameFeasible && ReferenceEquals(e.Order, order));
 
-        world.Main.RemoveJar(produced);
+        Assert.True(world.Main.RemoveJar(produced));
         monitor.RunTick();
         Assert.Contains(
             monitor.Snapshot().Events,
