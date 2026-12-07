@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving;
 using JarSystem.V3.Core.Solving.Model;
@@ -86,4 +87,48 @@ public sealed class ModelFeasibilityRuleSpaceTests
             emptyRules.Workbenches.Select(bench => bench.HelperDrainAlternatives.Count),
             stockedRules.Workbenches.Select(bench => bench.HelperDrainAlternatives.Count));
     }
+    [Fact]
+    public void ExecutionAcceptsConcreteSelectedPathWithoutReenumeratingRulePaths()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var target = new JarType(TestData.Shape("方"), LiquidMark.Empty);
+        world.Secondary.AddJar(TestData.Jar("方"));
+        var demand = new OrderDemand(OrderType.B, new Dictionary<JarType, int> { [target] = 1 });
+        var selected = new ModelFeasibilityPath(
+            new[]
+            {
+                new ModelJarLineage(
+                    ModelState.Secondary, target, null, null, null, 0, 0),
+            },
+            ModelState.Secondary);
+
+        var execution = Execution.CreateFromPath(world, demand, selected);
+        execution.Run();
+
+        Assert.Equal(ExecutionState.Delivered, execution.State);
+        Assert.Equal(1, execution.ActualCost);
+    }
+
+    [Fact]
+    public void ExecutionRejectsSelectedPathForDifferentOrderDemand()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var selectedType = new JarType(TestData.Shape("方"), LiquidMark.Empty);
+        var requestedType = new JarType(TestData.Shape("圆"), LiquidMark.Empty);
+        world.Secondary.AddJar(TestData.Jar("方"));
+        var demand = new OrderDemand(
+            OrderType.B,
+            new Dictionary<JarType, int> { [requestedType] = 1 });
+        var selected = new ModelFeasibilityPath(
+            new[]
+            {
+                new ModelJarLineage(
+                    ModelState.Secondary, selectedType, null, null, null, 0, 0),
+            },
+            ModelState.Secondary);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            Execution.CreateFromPath(world, demand, selected));
+    }
+
 }
