@@ -201,10 +201,9 @@ public sealed class Monitor
     private OrderReadout BuildReadout(OrderDemand order, OrderOutcome outcome)
     {
         var rules = RuleSpaceFor(order);
-        // Monitor is the production inventory-matching entry point. It now uses
-        // quantity-state search; the legacy Matcher remains available through
-        // ModelPlanner for differential verification and compatibility.
-        var matched = ModelFeasibilityQuantitySolver.FindBest(_world, order, rules, out _);
+        // ModelPlanner's production entry point uses quantity-state search;
+        // the legacy per-copy Matcher remains available only to differential tests.
+        var matched = ModelPlanner.FindBestMatchingPath(_world, order, rules);
         var feasible = matched is not null;
         var lastWorkbench = order.Type == OrderType.A
             ? _world.Main.Workbench
