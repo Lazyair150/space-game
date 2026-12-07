@@ -14,17 +14,20 @@ public sealed class Workbench
 
     private readonly List<Jar> _jars = [];
     private readonly ReadOnlyCollection<Jar> _jarsView;
-    private readonly List<ShapeId> _mainShapes;
-    private readonly ReadOnlyCollection<ShapeId> _mainShapesView;
-    private readonly List<ShapeId> _extraShapes;
-    private readonly ReadOnlyCollection<ShapeId> _extraShapesView;
-    private readonly HashSet<ShapeId> _mainSet;
-    private readonly HashSet<ShapeId> _extraSet;
+    private readonly List<JarTypeId> _mainTypeIds;
+    private readonly ReadOnlyCollection<JarTypeId> _mainTypeIdsView;
+    private readonly List<JarTypeId> _extraTypeIds;
+    private readonly ReadOnlyCollection<JarTypeId> _extraTypeIdsView;
+    private readonly HashSet<JarTypeId> _mainSet;
+    private readonly HashSet<JarTypeId> _extraSet;
+    private readonly IReadOnlyList<ShapeId> _legacyMainShapesView;
+    private readonly IReadOnlyList<ShapeId> _legacyExtraShapesView;
     private readonly HashSet<LiquidMark> _acceptedLiquids;
     private readonly ReadOnlySet<LiquidMark> _acceptedLiquidsView;
     private LiquidMark _storedLiquidType;
     private int _storedLiquidCount;
 
+    /// <summary>兼容旧 ShapeId 构造入口。</summary>
     public Workbench(
         int jarCapacity,
         int liquidCapacity,
@@ -34,9 +37,30 @@ public sealed class Workbench
         LiquidMark storedLiquidType,
         int storedLiquidCount,
         WorkbenchId? identity = null)
+        : this(
+            jarCapacity,
+            liquidCapacity,
+            mainShapes?.Select(id => (JarTypeId)id) ?? throw new ArgumentNullException(nameof(mainShapes)),
+            extraShapes?.Select(id => (JarTypeId)id) ?? throw new ArgumentNullException(nameof(extraShapes)),
+            acceptedLiquids,
+            storedLiquidType,
+            storedLiquidCount,
+            identity)
     {
-        ArgumentNullException.ThrowIfNull(mainShapes);
-        ArgumentNullException.ThrowIfNull(extraShapes);
+    }
+
+    public Workbench(
+        int jarCapacity,
+        int liquidCapacity,
+        IEnumerable<JarTypeId> mainTypeIds,
+        IEnumerable<JarTypeId> extraTypeIds,
+        IEnumerable<LiquidMark> acceptedLiquids,
+        LiquidMark storedLiquidType,
+        int storedLiquidCount,
+        WorkbenchId? identity = null)
+    {
+        ArgumentNullException.ThrowIfNull(mainTypeIds);
+        ArgumentNullException.ThrowIfNull(extraTypeIds);
         ArgumentNullException.ThrowIfNull(acceptedLiquids);
 
         Id = identity ?? WorkbenchId.New();
@@ -45,23 +69,25 @@ public sealed class Workbench
         if (liquidCapacity <= 0) throw new ArgumentOutOfRangeException(nameof(liquidCapacity));
 
         _jarsView = _jars.AsReadOnly();
-        _mainShapes = [.. mainShapes];
-        _mainShapesView = _mainShapes.AsReadOnly();
-        if (_mainShapes.Count is < 1 or > 2)
+        _mainTypeIds = [.. mainTypeIds];
+        _mainTypeIdsView = _mainTypeIds.AsReadOnly();
+        _legacyMainShapesView = Array.AsReadOnly(_mainTypeIds.Select(id => (ShapeId)id).ToArray());
+        if (_mainTypeIds.Count is < 1 or > 2)
         {
             throw new ArgumentException("主形状必须是 1 到 2 个。", nameof(mainShapes));
         }
 
-        _mainSet = new HashSet<ShapeId>(_mainShapes);
-        if (_mainSet.Count != _mainShapes.Count)
+        _mainSet = new HashSet<JarTypeId>(_mainTypeIds);
+        if (_mainSet.Count != _mainTypeIds.Count)
         {
             throw new ArgumentException("主形状不能重复。", nameof(mainShapes));
         }
 
-        _extraShapes = [.. extraShapes];
-        _extraShapesView = _extraShapes.AsReadOnly();
-        _extraSet = new HashSet<ShapeId>(_extraShapes);
-        if (_extraSet.Count != _extraShapes.Count)
+        _extraTypeIds = [.. extraTypeIds];
+        _extraTypeIdsView = _extraTypeIds.AsReadOnly();
+        _legacyExtraShapesView = Array.AsReadOnly(_extraTypeIds.Select(id => (ShapeId)id).ToArray());
+        _extraSet = new HashSet<JarTypeId>(_extraTypeIds);
+        if (_extraSet.Count != _extraTypeIds.Count)
         {
             throw new ArgumentException("附加形状不能重复。", nameof(extraShapes));
         }
@@ -119,18 +145,16 @@ public sealed class Workbench
     public IReadOnlyList<Jar> Jars => _jarsView;
 
     /// <summary>正式的类型编号配置；新增领域逻辑应优先使用此视图。</summary>
-    public IReadOnlyList<JarTypeId> MainTypeIds =>
-        Array.AsReadOnly(_mainShapes.Select(shape => (JarTypeId)shape).ToArray());
+    public IReadOnlyList<JarTypeId> MainTypeIds => _mainTypeIdsView;
 
     /// <summary>正式的附加类型编号配置；新增领域逻辑应优先使用此视图。</summary>
-    public IReadOnlyList<JarTypeId> ExtraTypeIds =>
-        Array.AsReadOnly(_extraShapes.Select(shape => (JarTypeId)shape).ToArray());
+    public IReadOnlyList<JarTypeId> ExtraTypeIds => _extraTypeIdsView;
 
     /// <summary>兼容旧 API；新代码应使用 MainTypeIds。</summary>
-    public IReadOnlyList<ShapeId> MainShapes => _mainShapesView;
+    public IReadOnlyList<ShapeId> MainShapes => _legacyMainShapesView;
 
     /// <summary>兼容旧 API；新代码应使用 ExtraTypeIds。</summary>
-    public IReadOnlyList<ShapeId> ExtraShapes => _extraShapesView;
+    public IReadOnlyList<ShapeId> ExtraShapes => _legacyExtraShapesView;
 
     public IReadOnlySet<LiquidMark> AcceptedLiquids => _acceptedLiquidsView;
 
@@ -177,7 +201,7 @@ public sealed class Workbench
 
         var ops = new List<WorkbenchOperation>();
 
-        if (IsMainShape(jar.Type.Shape) && jar.Type.IsEmpty && _storedLiquidCount > 0)
+        if (IsMainTypeId(jar.Type.TypeId) && jar.Type.IsEmpty && _storedLiquidCount > 0)
         {
             ops.Add(WorkbenchOperation.Fill());
         }
@@ -243,7 +267,7 @@ public sealed class Workbench
                     _storedLiquidCount--;
                 }
 
-                jar.Type = new JarType(target, LiquidMark.Empty);
+                jar.Type = new JarType((JarTypeId)target, LiquidMark.Empty);
                 if (notify) Changed?.Invoke();
                 error = null;
                 return true;
@@ -294,7 +318,7 @@ public sealed class Workbench
         if (target.Liquid != LiquidMark.Empty)
         {
             // 倒入：目标必须是主形，且目标液性 = 存量当前类型；源是同形空罐。
-            if (!IsMainShape(target.Shape)) return false;
+            if (!IsMainTypeId(target.TypeId)) return false;
             if (target.Liquid != _storedLiquidType) return false;
             if (source != new JarType(target.Shape, LiquidMark.Empty)) return false;
             liquidCost = 1;
@@ -305,20 +329,20 @@ public sealed class Workbench
         if (source.Liquid != LiquidMark.Empty && source.Liquid != _storedLiquidType) return false;
         liquidCost = source.Liquid == LiquidMark.Empty ? 1 : 0;
 
-        if (IsMainShape(source.Shape))
+        if (IsMainTypeId(source.TypeId))
         {
-            if (target.Shape.Equals(source.Shape)) return false;
-            return IsMainShape(target.Shape) || _extraSet.Contains(target.Shape);
+            if (target.TypeId.Equals(source.TypeId)) return false;
+            return IsMainTypeId(target.TypeId) || _extraSet.Contains(target.TypeId);
         }
 
-        return IsMainShape(target.Shape);
+        return IsMainTypeId(target.TypeId);
     }
 
-    private bool IsMainShape(ShapeId shape) => _mainSet.Contains(shape);
+    private bool IsMainTypeId(JarTypeId typeId) => _mainSet.Contains(typeId);
 
-    private bool CanReshape(Jar jar, out IReadOnlyList<ShapeId> targets)
+    private bool CanReshape(Jar jar, out IReadOnlyList<JarTypeId> targets)
     {
-        targets = Array.Empty<ShapeId>();
+        targets = Array.Empty<JarTypeId>();
 
         if (jar.Type.IsEmpty)
         {
@@ -329,13 +353,13 @@ public sealed class Workbench
             return false;
         }
 
-        var allowed = new List<ShapeId>();
-        if (IsMainShape(jar.Type.Shape))
+        var allowed = new List<JarTypeId>();
+        if (IsMainTypeId(jar.Type.TypeId))
         {
-            allowed.AddRange(_extraShapes);
-            foreach (var main in _mainShapes)
+            allowed.AddRange(_extraTypeIds);
+            foreach (var main in _mainTypeIds)
             {
-                if (!main.Equals(jar.Type.Shape))
+                if (!main.Equals(jar.Type.TypeId))
                 {
                     allowed.Add(main);
                 }
@@ -343,7 +367,7 @@ public sealed class Workbench
         }
         else
         {
-            allowed.AddRange(_mainShapes);
+            allowed.AddRange(_mainTypeIds);
         }
 
         targets = allowed;
