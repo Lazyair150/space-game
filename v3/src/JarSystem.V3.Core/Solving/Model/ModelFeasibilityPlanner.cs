@@ -44,10 +44,10 @@ public sealed class ModelFeasibilityPath
         // 使库存中不同编号的同液性满 Jar 表示同一条规则路径。
         Signature = string.Join("|", _jars
             .OrderBy(jar => jar.SourceZone)
-            .ThenBy(jar => jar.IsHelper ? 0 : jar.SourceType.Shape.Id)
+            .ThenBy(jar => jar.IsHelper ? 0 : jar.SourceType.TypeId.Value)
             .ThenBy(jar => jar.SourceType.Liquid)
             .ThenBy(jar => jar.OperationZone)
-            .ThenBy(jar => jar.IsHelper ? 0 : jar.TargetType?.Shape.Id)
+            .ThenBy(jar => jar.IsHelper ? 0 : jar.TargetType?.TypeId.Value)
             .ThenBy(jar => jar.TargetType?.Liquid)
             .ThenBy(jar => jar.IsHelper)
             .Select(jar =>
@@ -104,7 +104,7 @@ public sealed class ModelFeasibilityPath
                 .ToDictionary(group => group.Key, group => group.Count());
 
             // 先分配精确类型需求，剩余 Jar 才能被“任意同液性”辅助 Drain 使用。
-            foreach (var requirement in zoneRequirement.Where(item => item.Key.Type.Shape.Id != 0))
+            foreach (var requirement in zoneRequirement.Where(item => item.Key.Type.TypeId.Value != 0))
             {
                 var available = remainingByType.GetValueOrDefault(requirement.Key.Type);
                 if (available < requirement.Value) return false;
@@ -112,7 +112,7 @@ public sealed class ModelFeasibilityPath
             }
 
             foreach (var wildcard in zoneRequirement
-                         .Where(item => item.Key.Type.Shape.Id == 0)
+                         .Where(item => item.Key.Type.TypeId.Value == 0)
                          .GroupBy(item => item.Key.Type.Liquid))
             {
                 var required = wildcard.Sum(item => item.Value);
@@ -404,7 +404,7 @@ internal static class ModelFeasibilityPlanner
         var current = new List<ModelJarLineage>();
         var truncated = false;
 
-        var demands = order.Counts.OrderBy(pair => pair.Key.Shape.Id)
+        var demands = order.Counts.OrderBy(pair => pair.Key.TypeId.Value)
             .ThenBy(pair => pair.Key.Liquid).ToArray();
 
         void Combine(int demandIndex, int copyIndex, int minOptionIndex)
@@ -429,7 +429,7 @@ internal static class ModelFeasibilityPlanner
                     (option.OperationZone is null ? 0 : 1))
                 .ThenByDescending(option => option.SourceZone)
                 .ThenBy(option => option.OperationZone ?? int.MaxValue)
-                .ThenBy(option => option.SourceType.Shape.Id)
+                .ThenBy(option => option.SourceType.TypeId.Value)
                 .ThenBy(option => option.SourceType.Liquid)
                 .ToArray();
 
@@ -562,7 +562,7 @@ internal static class ModelFeasibilityPlanner
             foreach (var source in sourceTypes)
             {
                 var isDrain = target.IsEmpty &&
-                    source.Shape == target.Shape &&
+                    source.TypeId == target.TypeId &&
                     source.Liquid == bench.StoredLiquidType;
                 if (!bench.CanProduce(target, source, out var liquidCost) && !isDrain) continue;
                 var kind = target.Liquid != LiquidMark.Empty
