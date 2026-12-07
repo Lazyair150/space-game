@@ -38,6 +38,9 @@ public sealed record OrderReadout(
     /// <summary>规则求解器枚举出的来源/操作组合数量。</summary>
     public int RulePathCount { get; init; }
 
+    /// <summary>被当前资源状态满足且代价最低的规则路径；供执行预览/启动复用。</summary>
+    public ModelFeasibilityPath? SelectedPath { get; init; }
+
     /// <summary>是否已完整枚举规则路径；达到枚举上限时为 false。</summary>
     public bool RulePathsComplete { get; init; } = true;
 }
@@ -196,6 +199,7 @@ public sealed class Monitor
         var matched = rules.Paths
             .Where(path => path.Matches(_world))
             .OrderBy(path => path.PredictedCost(_world))
+            .ThenBy(path => path.Signature, StringComparer.Ordinal)
             .FirstOrDefault();
         var feasible = matched is not null;
         var lastWorkbench = order.Type == OrderType.A
@@ -251,6 +255,7 @@ public sealed class Monitor
             RouteWorkbenchIds = routeIds,
             PredictedCost = matched?.PredictedCost(_world) ?? 0,
             RulePathCount = rules.Paths.Count,
+            SelectedPath = matched,
             RulePathsComplete = rules.IsComplete,
         };
     }
