@@ -12,7 +12,14 @@ internal static class ModelFeasibilityMatcher
     public static ModelFeasibilityPath? FindBest(
         World world,
         OrderDemand order,
-        ModelFeasibilityRuleSpace rules)
+        ModelFeasibilityRuleSpace rules) =>
+        FindBest(world, order, rules, out _);
+
+    public static ModelFeasibilityPath? FindBest(
+        World world,
+        OrderDemand order,
+        ModelFeasibilityRuleSpace rules,
+        out ModelFeasibilitySearchMetrics metrics)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(order);
@@ -41,6 +48,21 @@ internal static class ModelFeasibilityMatcher
         var current = new List<ModelJarLineage>();
         ModelFeasibilityPath? best = null;
         var bestCost = int.MaxValue;
+        long visitedNodes = 0;
+        long inventoryPruned = 0;
+        long capacityPruned = 0;
+        long costBoundPruned = 0;
+        long completeCandidates = 0;
+
+        // 每个工作台只排序一次，递归层共享同一候选数组，索引语义始终稳定。
+        var helperOptionsByBench = rules.Workbenches
+            .Select(bench => bench.HelperDrainAlternatives
+                .OrderBy(helper => helper.OperationZone!.Value - helper.SourceZone + 1)
+                .ThenBy(helper => helper.SourceZone)
+                .ThenBy(helper => helper.SourceType.Shape.Kind)
+                .ThenBy(helper => helper.SourceType.Liquid)
+                .ToArray())
+            .ToArray();
         // 先按当前库存删除不可能的单 Jar 分支，再用最少候选优先（MRV）降低分支因子。
         // 同一需求组内仍按稳定顺序枚举，minOptionIndex 用于消除相同 Jar 的排列对称。
         var groups = rules.DemandGroups
@@ -77,10 +99,13 @@ internal static class ModelFeasibilityMatcher
         var currentDemandCost = 0;
         var currentHelperCost = 0;
         SearchDemandGroup(0, 0, 0);
+        metrics = new ModelFeasibilitySearchMetrics(
+            visitedNodes, inventoryPruned, capacityPruned, costBoundPruned, completeCandidates);
         return best;
 
         void SearchDemandGroup(int groupIndex, int copyIndex, int minOptionIndex)
         {
+            visitedNodes++;
             if (groupIndex == groups.Length)
             {
                 SearchHelpers(0);
@@ -98,20 +123,28 @@ internal static class ModelFeasibilityMatcher
             var lowerBound = minimumRemainingCost[groupIndex + 1] +
                              (long)(entry.Group.Count - copyIndex - 1) * minimumOptionCost;
             if (best is not null && currentDemandCost + lowerBound > bestCost)
+            {
+                costBoundPruned++;
                 return;
+            }
 
             for (var optionIndex = minOptionIndex; optionIndex < entry.Options.Length; optionIndex++)
             {
                 var option = entry.Options[optionIndex];
                 var sourceKey = (option.SourceZone, option.SourceType);
                 if (available.GetValueOrDefault(sourceKey) <= 0)
+                {
+                    inventoryPruned++;
                     continue;
+                }
 
                 available[sourceKey]--;
                 current.Add(option with { });
                 currentDemandCost += DemandCost(option, rules.FinalWorkbenchZone);
                 if (PartialDemandCapacityAllows(current, rules.Workbenches))
                     SearchDemandGroup(groupIndex, copyIndex + 1, optionIndex);
+                else
+                    capacityPruned++;
                 currentDemandCost -= DemandCost(option, rules.FinalWorkbenchZone);
                 current.RemoveAt(current.Count - 1);
                 available[sourceKey]++;
@@ -120,8 +153,10 @@ internal static class ModelFeasibilityMatcher
 
         void SearchHelpers(int benchIndex)
         {
+            visitedNodes++;
             if (benchIndex == rules.Workbenches.Count)
             {
+                completeCandidates++;
                 var path = new ModelFeasibilityPath(current, rules.FinalWorkbenchZone);
                 if (!path.MatchesOrder(order) || !path.Matches(world))
                     return;
@@ -158,6 +193,7 @@ internal static class ModelFeasibilityMatcher
 
         void ChooseHelpers(int benchIndex, int remaining, int minOptionIndex)
         {
+            visitedNodes++;
             if (remaining == 0)
             {
                 SearchHelpers(benchIndex + 1);
@@ -166,24 +202,30 @@ internal static class ModelFeasibilityMatcher
 
             var bench = rules.Workbenches[benchIndex];
             // 辅助 Jar 优先从更靠近操作台的区域取用，尽早找到低代价上界以触发分支定界。
-            var options = bench.HelperDrainAlternatives
-                .Where(helper => available.GetValueOrDefault((helper.SourceZone, helper.SourceType)) > 0)
-                .OrderBy(helper => helper.OperationZone!.Value - helper.SourceZone + 1)
-                .ThenBy(helper => helper.SourceZone)
-                .ThenBy(helper => helper.SourceType.Shape.Kind)
-                .ThenBy(helper => helper.SourceType.Liquid)
-                .ToArray();
+            var options = helperOptionsByBench[benchIndex];
             for (var optionIndex = minOptionIndex; optionIndex < options.Length; optionIndex++)
             {
                 var helper = options[optionIndex];
                 var sourceKey = (helper.SourceZone, helper.SourceType);
-                if (available.GetValueOrDefault(sourceKey) <= 0 || !CanAddHelper(helper))
+                if (available.GetValueOrDefault(sourceKey) <= 0)
+                {
+                    inventoryPruned++;
                     continue;
+                }
+
+                if (!CanAddHelper(helper))
+                {
+                    capacityPruned++;
+                    continue;
+                }
 
                 var helperCost = helper.OperationZone!.Value - helper.SourceZone + 1;
                 if (best is not null &&
                     currentDemandCost + currentHelperCost + helperCost > bestCost)
+                {
+                    costBoundPruned++;
                     continue;
+                }
 
                 available[sourceKey]--;
                 current.Add(helper with { });
