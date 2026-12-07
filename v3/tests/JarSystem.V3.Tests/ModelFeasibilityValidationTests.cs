@@ -50,6 +50,7 @@ public sealed class ModelFeasibilityValidationTests
             BuildSharedLiquidScenario(),
             BuildMainHelperToSecondaryScenario(),
             BuildTwoJarSecondaryHelperCompetitionScenario(),
+            BuildMixedLiquidAndHelperScenario(),
         };
 
         foreach (var (world, demand) in scenarios)
@@ -177,6 +178,23 @@ public sealed class ModelFeasibilityValidationTests
         world.Secondary.AddJar(TestData.Jar("圆", LiquidMark.Yang));
         world.Secondary.AddJar(TestData.Jar("方", LiquidMark.Yang));
         var demand = Demand(OrderType.B, ("长", LiquidMark.Yang, 2));
+        return (world, demand);
+    }
+
+
+    private static (World World, OrderDemand Demand) BuildMixedLiquidAndHelperScenario()
+    {
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 3, liquidCapacity: 2, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 2, liquidCapacity: 2, storedLiquidCount: 0));
+        world.Resource.AddJar(TestData.Jar("圆"));
+        world.Resource.AddJar(TestData.Jar("方"));
+        world.Resource.AddJar(TestData.Jar("三角", LiquidMark.Yang));
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+        var demand = Demand(
+            OrderType.A,
+            ("圆", LiquidMark.Yang, 1),
+            ("方", LiquidMark.Yang, 1));
         return (world, demand);
     }
 
