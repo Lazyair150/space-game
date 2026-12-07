@@ -8,6 +8,7 @@ on:
       - "v3/**"
       - ".github/workflows/v3-ci.yml"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "v3/**"
       - ".github/workflows/v3-ci.yml"
