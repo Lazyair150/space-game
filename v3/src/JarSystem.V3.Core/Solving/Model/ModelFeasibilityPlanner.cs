@@ -340,7 +340,7 @@ public static class ModelFeasibilityPlanner
             for (var optionIndex = minOptionIndex; optionIndex < options.Length; optionIndex++)
             {
                 var option = options[optionIndex];
-                current.Add(option);
+                current.Add(option with { });
                 if (PartialDemandCapacityAllows(current, benches))
                     Combine(demandIndex, copyIndex + 1, optionIndex);
                 current.RemoveAt(current.Count - 1);
@@ -420,7 +420,7 @@ public static class ModelFeasibilityPlanner
                 {
                     var helper = helperOptions[optionIndex];
                     if (!CanAddHelper(helper)) continue;
-                    current.Add(helper);
+                    current.Add(helper with { });
                     AddCopies(remaining - 1, optionIndex);
                     current.RemoveAt(current.Count - 1);
                     if (truncated) return;
