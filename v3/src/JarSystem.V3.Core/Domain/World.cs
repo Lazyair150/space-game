@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
@@ -45,14 +47,25 @@ public sealed class World
     private readonly Zone[] _routeB;
     private readonly IReadOnlyList<Zone> _routeAView;
     private readonly IReadOnlyList<Zone> _routeBView;
+    private readonly IReadOnlySet<ShapeId> _knownJarTypeIds;
 
     /// <summary>
     /// 创建世界。Main/Secondary 是永久存在的工作台槽位，创建时可以是空槽（null）。
     /// 空槽从创建开始即关闭：不接收资源、不参与路线；之后可通过 TryAttachWorkbench 装配。
     /// Resource/Order 是普通区域，不接受 Workbench。
     /// </summary>
-    public World(Workbench? main, Workbench? secondary)
+    public World(Workbench? main, Workbench? secondary, IEnumerable<ShapeId>? additionalJarTypeIds = null)
     {
+        ArgumentNullException.ThrowIfNull(additionalJarTypeIds);
+        var configuredJarTypeIds = (main?.MainShapes ?? Array.Empty<ShapeId>())
+            .Concat(main?.ExtraShapes ?? Array.Empty<ShapeId>())
+            .Concat(secondary?.MainShapes ?? Array.Empty<ShapeId>())
+            .Concat(secondary?.ExtraShapes ?? Array.Empty<ShapeId>())
+            .Concat(additionalJarTypeIds)
+            .Where(typeId => typeId.Id > 0)
+            .ToHashSet();
+        _knownJarTypeIds = new ReadOnlySet<ShapeId>(configuredJarTypeIds);
+
         IncarnationId = WorldIncarnationId.New();
         Resource = new Zone("资源区");
         Main = new Zone("主工作台区", main, isWorkbenchSlot: true);
@@ -121,6 +134,9 @@ public sealed class World
 
         return null;
     }
+
+    /// <summary>世界已注册的 Jar 类型编号目录；由已装配工作台配置与显式附加编号构成，不读取库存。</summary>
+    public IReadOnlySet<ShapeId> KnownJarTypeIds => _knownJarTypeIds;
 
     public Zone Resource { get; }
 
