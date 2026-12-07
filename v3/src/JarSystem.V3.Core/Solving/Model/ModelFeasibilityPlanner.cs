@@ -543,7 +543,7 @@ internal static class ModelFeasibilityPlanner
     private static IEnumerable<ModelJarLineage> Options(
         JarType target,
         IReadOnlyList<(int Zone, Workbench Bench)> benches,
-        IReadOnlyList<ShapeId> knownTypes)
+        IReadOnlyList<JarTypeId> knownTypes)
     {
         // 原样来源：可在资源区、主台或（B 类）从台直接存在。
         for (var sourceZone = ModelState.Resource; sourceZone <= benches[^1].Zone; sourceZone++)
