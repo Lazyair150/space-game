@@ -441,15 +441,16 @@ internal static class ModelFeasibilityPlanner
             var maxHelpers = Math.Min(
                 Math.Max(0, localNet + downstreamConsumption),
                 Math.Max(0, bench.JarCapacity - demandOccupancy));
+            // Drain 对 Jar 类型编号没有限制；使用 0 号哨兵表示任意同液性满 Jar。
+            // 该旧枚举接口保留符号路径，库存匹配器会在运行时绑定实际来源类型。
+            var helperSource = new JarType(default, bench.StoredLiquidType);
             var helperOptions = (
-                from shape in bench.MainShapes.Concat(bench.ExtraShapes).Distinct()
-                let source = new JarType(shape, bench.StoredLiquidType)
                 from sourceZone in Enumerable.Range(ModelState.Resource, zone - ModelState.Resource + 1)
                 select new ModelJarLineage(
                     sourceZone,
-                    source,
+                    helperSource,
                     zone,
-                    new JarType(source.Shape, LiquidMark.Empty),
+                    new JarType(default, LiquidMark.Empty),
                     WorkbenchOperationKind.Drain,
                     0,
                     -1,
