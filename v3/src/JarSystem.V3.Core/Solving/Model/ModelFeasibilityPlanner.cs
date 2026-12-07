@@ -67,6 +67,18 @@ public sealed class ModelFeasibilityPath
         return Cost + transfers.Values.Sum(transfer => transfer.Count);
     }
 
+    /// <summary>检查该路径最终交付的 Jar 多重集是否与指定订单完全一致。</summary>
+    public bool MatchesOrder(OrderDemand order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        var actual = _jars
+            .Where(jar => !jar.IsHelper)
+            .GroupBy(jar => jar.OperationZone is null ? jar.SourceType : jar.TargetType!.Value)
+            .ToDictionary(group => group.Key, group => group.Count());
+        return actual.Count == order.Counts.Count &&
+               order.Counts.All(pair => actual.GetValueOrDefault(pair.Key) == pair.Value);
+    }
+
     /// <summary>检查当前世界是否满足这条规则路径的初始资源条件；不改变世界。</summary>
     public bool Matches(World world)
     {
