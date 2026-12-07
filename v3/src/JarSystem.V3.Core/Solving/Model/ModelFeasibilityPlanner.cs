@@ -64,7 +64,7 @@ public sealed class ModelFeasibilityPath
         {
             var incoming = _jars.Count(jar => jar.SourceZone < zoneIndex);
             var zone = ZoneAt(world, zoneIndex);
-            if (zone.JarOccupancy + incoming > zone.JarCapacity) return false;
+            if (zone.Jars.Count + incoming > zone.JarCapacity) return false;
         }
 
         foreach (var group in Operations.GroupBy(jar => jar.OperationZone!.Value))
