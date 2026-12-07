@@ -224,13 +224,11 @@ internal static class ModelFeasibilityMatcher
                          .ThenBy(key => key.Type.Shape.Kind)
                          .ThenBy(key => key.Type.Liquid))
             {
-                var count = Math.Min(
-                    available.GetValueOrDefault(key),
-                    demandOptions.Count - sourceSlots.Count);
+                // 每个来源键最多展开为需求总数份，但不能用一个来源键的
+                // 大库存提前占满数组，否则会漏掉其它需求组独有的来源键。
+                var count = Math.Min(available.GetValueOrDefault(key), demandOptions.Count);
                 for (var copy = 0; copy < count; copy++)
                     sourceSlots.Add(key);
-                if (sourceSlots.Count == demandOptions.Count)
-                    break;
             }
 
             if (sourceSlots.Count < demandOptions.Count)
