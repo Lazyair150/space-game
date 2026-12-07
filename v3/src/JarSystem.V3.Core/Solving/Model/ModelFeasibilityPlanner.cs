@@ -84,7 +84,7 @@ public sealed class ModelFeasibilityPath
         {
             var incoming = _jars.Count(jar =>
                 jar.SourceZone < zoneIndex &&
-                (!jar.IsHelper || jar.OperationZone >= zoneIndex));
+                (!jar.IsHelper || jar.OperationZone!.Value >= zoneIndex));
             var zone = ZoneAt(world, zoneIndex);
             if (zone.Jars.Count + incoming > zone.JarCapacity) return false;
         }
@@ -109,7 +109,7 @@ public sealed class ModelFeasibilityPath
             var boundary = model.Route[gateIndex];
             var payload = new Dictionary<ModelJar, int>();
             foreach (var lineage in _jars.Where(jar => jar.IsHelper
-                         ? jar.SourceZone <= boundary.FromZone && jar.OperationZone > boundary.FromZone
+                         ? jar.SourceZone <= boundary.FromZone && jar.OperationZone!.Value > boundary.FromZone
                          : jar.SourceZone <= boundary.FromZone))
             {
                 var operated = lineage.OperationZone is { } operationZone &&
@@ -408,7 +408,7 @@ public static class ModelFeasibilityPlanner
             {
                 foreach (var (checkZone, checkBench) in benches)
                 {
-                    if (helper.SourceZone > checkZone || helper.OperationZone < checkZone) continue;
+                    if (helper.SourceZone > checkZone || helper.OperationZone!.Value < checkZone) continue;
                     var occupancy = current.Count(jar =>
                         !jar.IsHelper && jar.SourceZone <= checkZone ||
                         jar.IsHelper && jar.SourceZone <= checkZone && jar.OperationZone >= checkZone);
@@ -522,7 +522,7 @@ public static class ModelFeasibilityPlanner
         {
             var occupancy = path.Jars.Count(jar => !jar.IsHelper && jar.SourceZone <= zone) +
                 path.Jars.Count(jar => jar.IsHelper &&
-                    jar.SourceZone <= zone && jar.OperationZone >= zone);
+                    jar.SourceZone <= zone && jar.OperationZone!.Value >= zone);
             if (occupancy > bench.JarCapacity) return false;
 
             var netLiquid = path.Operations
