@@ -152,7 +152,9 @@ public sealed class Monitor
 
         foreach (var lost in _feasible.Where(order => !next.Contains(order)))
         {
-            _events.Add(new MonitorEvent(_tick, MonitorEventKind.OrderBecameInfeasible, lost));
+            // 路径枚举未完成时，“当前没有匹配到已枚举路径”不能证明订单不可行。
+            if (_readouts[IndexOf(lost)].RulePathsComplete)
+                _events.Add(new MonitorEvent(_tick, MonitorEventKind.OrderBecameInfeasible, lost));
         }
 
         _feasible.Clear();
@@ -212,7 +214,7 @@ public sealed class Monitor
                 ? "已中止"
                 : feasible
                     ? "可行"
-                    : rules.Paths.Count == 0
+                    : rules.IsComplete && rules.Paths.Count == 0
                         ? "不可行"
                         : "待定";
         var sources = matched is null
@@ -231,7 +233,7 @@ public sealed class Monitor
                 .ToList();
         var missing = feasible
             ? new List<string>()
-            : rules.Paths.Count == 0
+            : rules.IsComplete && rules.Paths.Count == 0
                 ? new List<string> { rules.Rejection ?? "工作台规则下不存在可行路径。" }
                 : new List<string>
                 {
