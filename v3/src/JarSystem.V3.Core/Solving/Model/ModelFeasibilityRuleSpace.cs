@@ -149,14 +149,8 @@ public sealed class ModelFeasibilityRuleSpace
         if (secondary is not null)
             benches.Add((ModelState.Secondary, secondary));
 
-        // 类型编号目录来自世界中已装配工作台的固定配置，而非当前 Jar 库存。
-        // 即使 A 路线不经过从台，从台配置仍可声明世界中存在的 Jar 类型编号。
-        var knownTypes = main.MainShapes
-            .Concat(main.ExtraShapes)
-            .Concat(secondary?.MainShapes ?? Array.Empty<ShapeId>())
-            .Concat(secondary?.ExtraShapes ?? Array.Empty<ShapeId>())
-            .Distinct()
-            .ToArray();
+        // 类型编号目录属于 World 固定配置，不读取当前 Jar 库存。
+        var knownTypes = world.KnownJarTypeIds.ToArray(); .ToArray();
 
         var groups = order.Counts
             .OrderBy(pair => pair.Key.Shape.Id)
