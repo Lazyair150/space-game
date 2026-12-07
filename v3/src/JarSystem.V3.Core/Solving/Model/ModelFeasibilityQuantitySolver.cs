@@ -183,7 +183,7 @@ internal static class ModelFeasibilityQuantitySolver
                 {
                     inventoryVector[sourceIndex] -= count;
                     for (var copy = 0; copy < count; copy++)
-                        current.Add(option);
+                        current.Add(option with { });
                     ApplyDemandEffects(option, count, +1);
                     demandCost += DemandCost(option, rules.FinalWorkbenchZone) * count;
                 }
@@ -301,7 +301,7 @@ internal static class ModelFeasibilityQuantitySolver
                 }
 
                 inventoryVector[sourceIndex]--;
-                current.Add(helper);
+                current.Add(helper with { });
                 helperCost += cost;
                 ChooseHelpers(benchIndex, remaining - 1, index);
                 helperCost -= cost;
