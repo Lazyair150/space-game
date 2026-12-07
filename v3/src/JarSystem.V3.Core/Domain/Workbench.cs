@@ -40,8 +40,8 @@ public sealed class Workbench
         : this(
             jarCapacity,
             liquidCapacity,
-            mainShapes?.Select(id => (JarTypeId)id) ?? throw new ArgumentNullException(nameof(mainTypeIds)),
-            extraShapes?.Select(id => (JarTypeId)id) ?? throw new ArgumentNullException(nameof(extraTypeIds)),
+            mainShapes?.Select(id => (JarTypeId)id) ?? throw new ArgumentNullException(nameof(mainShapes)),
+            extraShapes?.Select(id => (JarTypeId)id) ?? throw new ArgumentNullException(nameof(extraShapes)),
             acceptedLiquids,
             storedLiquidType,
             storedLiquidCount,
