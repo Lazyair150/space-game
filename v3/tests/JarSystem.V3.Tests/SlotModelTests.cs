@@ -65,7 +65,7 @@ public sealed class SlotModelTests
 
         var demand = Demand(OrderType.B, ("长", LiquidMark.Yang, 1));
 
-        Assert.Null(ModelPlanner.Solve(ModelWorld.From(world, demand)));
+        Assert.Empty(ModelPlanner.Solve(world, demand).Paths);
     }
 
     [Fact]
