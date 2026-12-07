@@ -59,6 +59,16 @@ internal static class ModelFeasibilityMatcher
         // 每个工作台只排序一次，递归层共享同一候选数组，索引语义始终稳定。
         var helperOptionsByBench = rules.Workbenches
             .Select(bench => bench.HelperDrainAlternatives
+                .SelectMany(rule => available
+                    .Where(pair =>
+                        pair.Key.Zone == rule.SourceZone &&
+                        pair.Key.Type.Liquid == bench.StoredLiquidType &&
+                        pair.Value > 0)
+                    .Select(pair => rule with
+                    {
+                        SourceType = pair.Key.Type,
+                        TargetType = new JarType(pair.Key.Type.Shape, LiquidMark.Empty),
+                    }))
                 .OrderBy(helper => helper.OperationZone!.Value - helper.SourceZone + 1)
                 .ThenBy(helper => helper.SourceZone)
                 .ThenBy(helper => helper.SourceType.Shape.Id)
