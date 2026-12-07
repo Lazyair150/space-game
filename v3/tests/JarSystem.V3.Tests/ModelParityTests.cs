@@ -24,8 +24,7 @@ public sealed class ModelParityTests
             var world = RandomWorld(rng);
             var demand = RandomDemand(rng, world);
 
-            var rules = ModelPlanner.Solve(world, demand);
-            var hasMatchingRulePath = rules.Paths.Any(path => path.Matches(world));
+            var plan = ModelPlanner.Solve(ModelWorld.From(world, demand));
             Execution? execution = null;
             try
             {
@@ -33,19 +32,16 @@ public sealed class ModelParityTests
             }
             catch (InvalidOperationException)
             {
-                // 规则上无路径，或当前资源不满足任何规则路径时，执行器应拒绝。
+                // 模型不可行时执行器应拒绝；模型可行时这里不应抛异常。
             }
 
-            Assert.Equal(
-                hasMatchingRulePath,
-                execution is not null);
+            Assert.True(
+                (plan is not null) == (execution is not null),
+                $"executor/model disagree (case {i}): model={plan != null}, executor={execution != null}; {Describe(world, demand)}");
 
-            if (execution is not null)
+            if (plan is not null)
             {
-                Assert.Contains(
-                    rules.Paths,
-                    path => path.Signature == execution.RulePath.Signature);
-                Assert.NotEmpty(execution.Plan.Actions);
+                Assert.Equal(plan.Cost, execution!.Plan.Cost);
             }
         }
     }
