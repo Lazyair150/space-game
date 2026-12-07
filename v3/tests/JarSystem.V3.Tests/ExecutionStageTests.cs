@@ -57,10 +57,10 @@ public sealed class ExecutionStageTests
         world.Secondary.AddJar(TestData.Jar("三角"));
         var demand = Demand(OrderType.B, ("长", 1), ("三角", 1));
         var model = ModelWorld.From(world, demand);
-        var plan = ModelPlanner.Solve(model);
-
-        Assert.NotNull(plan);
-        var stages = ModelStages.Build(model, plan!.Actions);
+        var rules = ModelPlanner.Solve(world, demand);
+        var path = rules.Paths.First(candidate => candidate.Matches(world));
+        var plan = path.BuildPlan(model, world);
+        var stages = ModelStages.Build(model, plan.Actions);
         Assert.Contains(stages, stage => stage.Requirements.Any(requirement => requirement.Operated));
     }
 
