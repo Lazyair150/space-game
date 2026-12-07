@@ -6,7 +6,8 @@ namespace JarSystem.V3.Core.Solving.Model;
 /// 数量型规则空间匹配器。
 /// 同一需求组按各规则选项分配数量，不按需求 Jar 副本枚举排列；
 /// 规范化状态记录剩余资源、工作台占槽和液体操作计数。
-/// 旧 ModelFeasibilityMatcher 保留为差分基准，直到新求解器完成完整验证。
+/// 旧 ModelFeasibilityMatcher 保留为内部差分基准；物化每个 Jar 副本时必须创建独立
+/// lineage 对象，因为 Execution 使用引用身份把 lineage 绑定到真实 Jar 实例。
 /// </summary>
 internal static class ModelFeasibilityQuantitySolver
 {
