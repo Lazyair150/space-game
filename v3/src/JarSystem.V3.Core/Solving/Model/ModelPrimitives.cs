@@ -12,41 +12,67 @@ public readonly record struct ModelJar(JarType Type, bool Operated)
 /// <summary>工作台的模型快照：只保留操作需要的形状集与容量；不调用领域对象。</summary>
 public sealed class ModelWorkbench
 {
-    private readonly HashSet<ShapeId> _main;
-    private readonly HashSet<ShapeId> _extra;
+    private readonly HashSet<JarTypeId> _main;
+    private readonly HashSet<JarTypeId> _extra;
     private readonly HashSet<LiquidMark> _accepted;
-    private readonly ReadOnlySet<ShapeId> _mainView;
-    private readonly ReadOnlySet<ShapeId> _extraView;
+    private readonly ReadOnlySet<JarTypeId> _mainView;
+    private readonly ReadOnlySet<JarTypeId> _extraView;
     private readonly ReadOnlySet<LiquidMark> _acceptedView;
+    private readonly IReadOnlySet<ShapeId> _legacyMainView;
+    private readonly IReadOnlySet<ShapeId> _legacyExtraView;
 
+    /// <summary>兼容旧 ShapeId 构造入口。</summary>
     public ModelWorkbench(
         int jarCapacity,
         int liquidCapacity,
         IEnumerable<ShapeId> mainShapes,
         IEnumerable<ShapeId> extraShapes,
         IEnumerable<LiquidMark> acceptedLiquids)
+        : this(
+            jarCapacity,
+            liquidCapacity,
+            mainShapes?.Select(id => (JarTypeId)id) ?? throw new ArgumentNullException(nameof(mainShapes)),
+            extraShapes?.Select(id => (JarTypeId)id) ?? throw new ArgumentNullException(nameof(extraShapes)),
+            acceptedLiquids)
     {
-        ArgumentNullException.ThrowIfNull(mainShapes);
-        ArgumentNullException.ThrowIfNull(extraShapes);
+    }
+
+    public ModelWorkbench(
+        int jarCapacity,
+        int liquidCapacity,
+        IEnumerable<JarTypeId> mainTypeIds,
+        IEnumerable<JarTypeId> extraTypeIds,
+        IEnumerable<LiquidMark> acceptedLiquids)
+    {
+        ArgumentNullException.ThrowIfNull(mainTypeIds);
+        ArgumentNullException.ThrowIfNull(extraTypeIds);
         ArgumentNullException.ThrowIfNull(acceptedLiquids);
 
         JarCapacity = jarCapacity;
         LiquidCapacity = liquidCapacity;
-        _main = [.. mainShapes];
-        _extra = [.. extraShapes];
+        _main = [.. mainTypeIds];
+        _extra = [.. extraTypeIds];
         _accepted = [.. acceptedLiquids];
-        _mainView = new ReadOnlySet<ShapeId>(_main);
-        _extraView = new ReadOnlySet<ShapeId>(_extra);
+        _mainView = new ReadOnlySet<JarTypeId>(_main);
+        _extraView = new ReadOnlySet<JarTypeId>(_extra);
         _acceptedView = new ReadOnlySet<LiquidMark>(_accepted);
+        _legacyMainView = new ReadOnlySet<ShapeId>(_main.Select(id => (ShapeId)id).ToHashSet());
+        _legacyExtraView = new ReadOnlySet<ShapeId>(_extra.Select(id => (ShapeId)id).ToHashSet());
     }
 
     public int JarCapacity { get; }
 
     public int LiquidCapacity { get; }
 
-    public IReadOnlySet<ShapeId> MainShapes => _mainView;
+    public IReadOnlySet<JarTypeId> MainTypeIds => _mainView;
 
-    public IReadOnlySet<ShapeId> ExtraShapes => _extraView;
+    public IReadOnlySet<JarTypeId> ExtraTypeIds => _extraView;
+
+    /// <summary>兼容旧 ShapeId 视图。</summary>
+    public IReadOnlySet<ShapeId> MainShapes => _legacyMainView;
+
+    /// <summary>兼容旧 ShapeId 视图。</summary>
+    public IReadOnlySet<ShapeId> ExtraShapes => _legacyExtraView;
 
     public IReadOnlySet<LiquidMark> AcceptedLiquids => _acceptedView;
 
@@ -56,22 +82,27 @@ public sealed class ModelWorkbench
         return new ModelWorkbench(
             workbench.JarCapacity,
             workbench.LiquidCapacity,
-            workbench.MainShapes,
-            workbench.ExtraShapes,
+            workbench.MainTypeIds,
+            workbench.ExtraTypeIds,
             workbench.AcceptedLiquids);
     }
 
-    public bool IsMainShape(ShapeId shape) => _main.Contains(shape);
+    public bool IsMainTypeId(JarTypeId typeId) => _main.Contains(typeId);
 
-    public IReadOnlyList<ShapeId> ReshapeTargets(ShapeId source)
+    public bool IsMainShape(ShapeId shape) => IsMainTypeId((JarTypeId)shape);
+
+    public IReadOnlyList<JarTypeId> ReshapeTargetTypeIds(JarTypeId source)
     {
         if (_main.Contains(source))
         {
-            return _extra.Concat(_main.Where(shape => !shape.Equals(source))).ToArray();
+            return _extra.Concat(_main.Where(typeId => !typeId.Equals(source))).ToArray();
         }
 
         return _main.ToArray();
     }
+
+    public IReadOnlyList<ShapeId> ReshapeTargets(ShapeId source) =>
+        ReshapeTargetTypeIds((JarTypeId)source).Select(typeId => (ShapeId)typeId).ToArray();
 }
 
 /// <summary>
