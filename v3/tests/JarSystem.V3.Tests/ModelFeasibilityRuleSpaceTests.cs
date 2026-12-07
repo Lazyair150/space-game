@@ -522,6 +522,83 @@ public sealed class ModelFeasibilityRuleSpaceTests
     }
 
     [Fact]
+    public void BRouteFourJarMatcherAgreesWithCompleteExhaustiveOracle()
+    {
+        var random = new Random(20261209);
+        var typeIds = new[] { 21, 22, 23 };
+        var inventoryLiquids = new[] { LiquidMark.Empty, LiquidMark.Yin, LiquidMark.Yang };
+
+        for (var scenario = 0; scenario < 16; scenario++)
+        {
+            var storedLiquidType = random.Next(2) == 0 ? LiquidMark.Yin : LiquidMark.Yang;
+            var demandLiquids = new[] { LiquidMark.Empty, storedLiquidType };
+            var main = new Workbench(
+                jarCapacity: 4,
+                liquidCapacity: 4,
+                mainTypeIds: new[] { new JarTypeId(21), new JarTypeId(22) },
+                extraTypeIds: new[] { new JarTypeId(23) },
+                acceptedLiquids: new[] { LiquidMark.Yin, LiquidMark.Yang },
+                storedLiquidType: storedLiquidType,
+                storedLiquidCount: random.Next(0, 3));
+            var secondary = new Workbench(
+                jarCapacity: 4,
+                liquidCapacity: 4,
+                mainTypeIds: new[] { new JarTypeId(23) },
+                extraTypeIds: new[] { new JarTypeId(21) },
+                acceptedLiquids: new[] { LiquidMark.Yin, LiquidMark.Yang },
+                storedLiquidType: storedLiquidType,
+                storedLiquidCount: random.Next(0, 3));
+            var world = new World(main, secondary);
+
+            AddInventory(world.Resource, random.Next(0, 4));
+            AddInventory(world.Main, random.Next(0, 3));
+            AddInventory(world.Secondary, random.Next(0, 3));
+            if (random.Next(2) == 0)
+                Assert.True(world.Resource.TryAddLiquid(storedLiquidType, 1));
+            if (random.Next(2) == 0)
+                Assert.True(world.Main.TryAddLiquid(storedLiquidType, 1));
+            if (random.Next(2) == 0)
+                Assert.True(world.Secondary.TryAddLiquid(storedLiquidType, 1));
+
+            var counts = new Dictionary<JarType, int>();
+            for (var copy = 0; copy < 4; copy++)
+            {
+                var target = new JarType(
+                    new JarTypeId(typeIds[random.Next(typeIds.Length)]),
+                    demandLiquids[random.Next(demandLiquids.Length)]);
+                counts[target] = counts.GetValueOrDefault(target) + 1;
+            }
+            var demand = new OrderDemand(OrderType.B, counts);
+
+            var exhaustive = ModelPlanner.Solve(world, demand, maxPaths: 100_000);
+            Assert.True(
+                exhaustive.IsComplete,
+                $"Four-Jar B route oracle truncated in deterministic scenario {scenario}.");
+            var expected = exhaustive.Paths
+                .Where(path => path.Matches(world))
+                .OrderBy(path => path.PredictedCost(world))
+                .ThenBy(path => path.Signature, StringComparer.Ordinal)
+                .FirstOrDefault();
+
+            var rules = ModelPlanner.BuildRuleSpace(world, demand);
+            var actual = ModelPlanner.FindBestMatchingPath(world, demand, rules);
+
+            Assert.Equal(expected?.PredictedCost(world), actual?.PredictedCost(world));
+            Assert.Equal(expected?.Signature, actual?.Signature);
+
+            void AddInventory(Zone zone, int count)
+            {
+                for (var index = 0; index < count; index++)
+                {
+                    var typeId = typeIds[random.Next(typeIds.Length)];
+                    var liquid = inventoryLiquids[random.Next(inventoryLiquids.Length)];
+                    zone.AddJar(new Jar(new JarType(new JarTypeId(typeId), liquid)));
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void MatcherHandlesEveryBuiltInTemplateAndTenJarStressWithDirectFinalBenchStock()
     {
         foreach (var template in OrderLibrary.Templates)
