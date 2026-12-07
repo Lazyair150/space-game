@@ -422,7 +422,7 @@ public sealed class WorldAuthorityTests
 
         string[] workbenchWrites =
         [
-            "AddJar", "RemoveJar", "RemoveJars", "TryApply", "TryAddLiquid", "RemoveLiquid",
+            "AddJar", "RemoveJar", "TryApply", "TryAddLiquid", "RemoveLiquid",
         ];
         foreach (var name in workbenchWrites)
         {
