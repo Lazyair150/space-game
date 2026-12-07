@@ -117,7 +117,7 @@ V3 不依赖宿主的角色、装备、技能、场景、节点、帧循环或 U
 
 ## 11. V1 设计决策
 
-宿主 Runtime 边界已由 `architecture/design-note-0003-host-runtime-api-boundary.md` 定案：
+宿主 Runtime 边界已由 `architecture/design-note-0005-host-runtime-api-boundary.md` 定案：
 
 - 第一交付形态：.NET 进程内 API，优先服务 Godot .NET / C# 宿主。
 - 一个 `V3WorldSession` 对应一个 Core World + WorldScheduler；多个 Session 相互隔离。

@@ -11,18 +11,18 @@ namespace JarSystem.V3.Core.Solving;
 /// </summary>
 public sealed class WorldMonitor
 {
-    private readonly World _world;
     private readonly Monitor _monitor;
 
     public WorldMonitor(World world, IEnumerable<OrderDemand> orders)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(orders);
-        _world = world;
         _monitor = new Monitor(world, orders);
     }
 
-    internal Monitor Monitor => _monitor;
+    internal void Fulfill(OrderDemand order) => _monitor.Fulfill(order);
+
+    internal void Abort(OrderDemand order) => _monitor.Abort(order);
 
     public IReadOnlyList<OrderDemand> Orders => _monitor.Orders;
 

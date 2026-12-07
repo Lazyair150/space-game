@@ -20,7 +20,7 @@
 - [概念原型](docs/11-概念原型.md)：与 Petri 网/规划/运行时验证/MES 的对照。
 - [原型本地化](docs/12-原型本地化.md)：原型能改什么、不能改什么。
 - [设计回顾](docs/13-设计回顾.md)：初期设计到当前实现的落地/替代/抛弃对照。
-- [订单库](docs/14-订单库.md)：订单模板模型、三分法/形状归属/八条入库校验与九张示例；M21 实现映射。
+- [49-订单库](docs/49-订单库.md)：订单模板模型、三分法/形状归属/八条入库校验与九张示例；M21 实现映射。
 - [事件模型规范](docs/14-事件模型规范.md)：规范词汇、基本转移/领域事件、原子性、Cost/Step/调度轮次、不变量。
 - [事件模型实现审计](docs/15-事件模型实现审计.md)：对照代码与测试的 E1/E2 审计、缺口与修复记录。
 - [世界状态权威与修改事务设计](docs/16-世界状态权威与修改事务设计.md)：World 命令入口、Primitive Transition、Seal 与重入。
@@ -35,6 +35,8 @@
 - [Design Note 0001](docs/architecture/design-note-0001-post-commit-observation.md)：提交后只读观察的契约、快照完整性、异常/重入边界、Stage 1 实现与验证。
 - [Audit 0002](docs/architecture/audit-0002-state-write-boundaries.md)：V3 状态写入边界清单；World 门面、Execution 公开入口、Zone/Workbench/Queue internal 写面与 P0 旁路。
 - [Design Note 0003](docs/architecture/design-note-0003-multi-liquid-resource-inventory.md)：Core 普通 Resource Zone 的 Yin/Yang 并存库存、逐液种预留与提交快照；Core 已实现，FPS 角色层另有单液体槽约束。
+- [Design Note 0004](docs/architecture/design-note-0004-fixed-four-zone-model.md)：固定四位置模型与 Workbench 实例身份边界。
+- [Design Note 0005](docs/architecture/design-note-0005-host-runtime-api-boundary.md)：宿主 Runtime、Contracts 与稳定 API 边界。
 - [V3 最终验收报告](docs/V3-Final-Acceptance-Report.md)：收尾范围、A01–A31 审计、R-01..R-08 任务、230/230 测试与 Web 闭环证据、差异与风险、阶段门结论。
 - [工作台个体与区域装配演进设计](docs/24-工作台个体与区域装配演进设计.md)：Workbench 个体身份、规格属性、Main/Secondary 区域职能、装配/卸载与变化通知的设计研究；实施审计与最终约束见 25–31。
 

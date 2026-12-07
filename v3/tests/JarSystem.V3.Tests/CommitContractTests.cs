@@ -511,7 +511,6 @@ public sealed class CommitContractTests
             typeof(WorldIncarnationId),
             typeof(CommitId),
             typeof(CommitIdentity),
-            typeof(CommitStatus),
             typeof(CommitPhase),
             typeof(ICommitFact),
             typeof(ExecutionBoundFact),

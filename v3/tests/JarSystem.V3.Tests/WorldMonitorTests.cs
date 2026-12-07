@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving;
 using Xunit;
@@ -59,11 +60,11 @@ public sealed class WorldMonitorTests
         var state = execution.Run();
         if (state == ExecutionState.Delivered)
         {
-            monitor.Monitor.Fulfill(order);
+            monitor.Fulfill(order);
         }
         else
         {
-            monitor.Monitor.Abort(order);
+            monitor.Abort(order);
         }
 
         monitor.TickOnce();
@@ -71,9 +72,9 @@ public sealed class WorldMonitorTests
     }
 
     [Fact]
-    public void RawMonitorIsNotExposedAsPublicWorldMonitorApi()
+    public void UnderlyingMonitorIsNotExposedByWorldMonitor()
     {
-        Assert.Null(typeof(WorldMonitor).GetProperty("Monitor"));
+        Assert.Null(typeof(WorldMonitor).GetProperty("Monitor", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic));
         Assert.NotNull(typeof(WorldMonitor).GetMethod("Snapshot"));
         Assert.DoesNotContain(typeof(WorldMonitor).GetMethods(), method => method.Name == "TryStart");
     }
