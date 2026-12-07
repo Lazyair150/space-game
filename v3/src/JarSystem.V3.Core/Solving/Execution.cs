@@ -176,7 +176,7 @@ public sealed class Execution
             throw new InvalidOperationException("订单不可行：从工作台槽位为空，B 路线不可行。");
         }
 
-        var rules = ModelFeasibilityPlanner.Solve(world, order);
+        var rules = ModelPlanner.Solve(world, order);
         var matchingPaths = rules.Paths.Where(path => path.Matches(world));
         var rulePath = selectedPath is null
             ? matchingPaths
