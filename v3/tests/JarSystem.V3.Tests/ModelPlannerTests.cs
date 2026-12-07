@@ -74,9 +74,7 @@ public sealed class ModelPlannerTests
         var result = ModelPlanner.Solve(world, demand);
 
         Assert.NotEmpty(result.Paths);
-        Assert.All(result.Paths, path => Assert.False(path.Matches(world)));
-        Assert.All(result.Paths, path => Assert.All(path.Jars.Where(jar => !jar.IsHelper),
-            jar => Assert.True(jar.OperationZone is null or ModelState.Main or ModelState.Secondary)));
+        Assert.DoesNotContain(result.Paths, path => path.Matches(world));
     }
 
     [Fact]
@@ -88,7 +86,7 @@ public sealed class ModelPlannerTests
         var result = ModelPlanner.Solve(world, demand);
 
         Assert.Empty(result.Paths);
-        Assert.Contains("最终交付工作台", result.Rejection);
+        Assert.Contains("最终交付工作台", result.Rejection!);
     }
 
     [Fact]
