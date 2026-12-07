@@ -451,7 +451,7 @@ internal static class ModelFeasibilityPlanner
                     if (helper.SourceZone > checkZone || helper.OperationZone!.Value < checkZone) continue;
                     var occupancy = current.Count(jar =>
                         !jar.IsHelper && jar.SourceZone <= checkZone ||
-                        jar.IsHelper && jar.SourceZone <= checkZone && jar.OperationZone >= checkZone);
+                        jar.IsHelper && jar.SourceZone <= checkZone && jar.OperationZone!.Value >= checkZone);
                     if (occupancy + 1 > checkBench.JarCapacity) return false;
                 }
                 return true;
@@ -571,7 +571,14 @@ internal static class ModelFeasibilityPlanner
             var netLiquid = operations.Sum(operation => operation.LiquidDelta);
             if (netLiquid > bench.LiquidCapacity || netLiquid < -bench.LiquidCapacity)
                 return false;
-            if (bench.LiquidCapacity == 0 && operations.Any(operation => operation.LiquidDelta != 0))
+            var minimumInitial = Math.Max(0, netLiquid);
+            if (!ModelFeasibilityPath.TrySchedule(
+                    operations,
+                    minimumInitial,
+                    minimumInitial,
+                    bench.LiquidCapacity,
+                    out _,
+                    out _))
                 return false;
         }
 
