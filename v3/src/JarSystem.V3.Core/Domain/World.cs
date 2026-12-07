@@ -47,7 +47,7 @@ public sealed class World
     private readonly Zone[] _routeB;
     private readonly IReadOnlyList<Zone> _routeAView;
     private readonly IReadOnlyList<Zone> _routeBView;
-    private readonly HashSet<ShapeId> _additionalJarTypeIds;
+    private readonly HashSet<JarTypeId> _additionalJarTypeIds;
 
     /// <summary>
     /// 创建世界。Main/Secondary 是永久存在的工作台槽位，创建时可以是空槽（null）。
@@ -58,6 +58,7 @@ public sealed class World
     {
         _additionalJarTypeIds = (additionalJarTypeIds ?? Array.Empty<ShapeId>())
             .Where(typeId => typeId.Id > 0)
+            .Select(typeId => (JarTypeId)typeId)
             .ToHashSet();
 
         IncarnationId = WorldIncarnationId.New();
@@ -133,21 +134,25 @@ public sealed class World
     /// 世界已注册的 Jar 类型编号目录；由当前已装配工作台配置与显式附加编号动态合并，
     /// 不读取库存。工作台装配/替换后会反映最新目录。
     /// </summary>
-    public IReadOnlySet<ShapeId> KnownJarTypeIds
+    public IReadOnlySet<JarTypeId> KnownJarTypeIds
     {
         get
         {
-            var ids = new HashSet<ShapeId>(_additionalJarTypeIds);
+            var ids = new HashSet<JarTypeId>(_additionalJarTypeIds);
             foreach (var workbench in new[] { Main.Workbench, Secondary.Workbench })
             {
                 if (workbench is null) continue;
-                ids.UnionWith(workbench.MainShapes);
-                ids.UnionWith(workbench.ExtraShapes);
+                ids.UnionWith(workbench.MainTypeIds);
+                ids.UnionWith(workbench.ExtraTypeIds);
             }
 
-            return new ReadOnlySet<ShapeId>(ids);
+            return new ReadOnlySet<JarTypeId>(ids);
         }
     }
+
+    /// <summary>兼容旧 ShapeId 调用方；新领域逻辑应使用 KnownJarTypeIds。</summary>
+    public IReadOnlySet<ShapeId> KnownShapeIds =>
+        new ReadOnlySet<ShapeId>(KnownJarTypeIds.Select(typeId => (ShapeId)typeId).ToHashSet());
 
     public Zone Resource { get; }
 
