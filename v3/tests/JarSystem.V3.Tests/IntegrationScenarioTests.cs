@@ -73,7 +73,7 @@ public sealed class IntegrationScenarioTests
         var version = world.Version;
 
         var error = Assert.Throws<InvalidOperationException>(
-            () => Execution.Create(world, Demand(OrderType.B, ("长", LiquidMark.Empty, 2))));
+            () => Execution.Create(world, Demand(OrderType.B, ("长", LiquidMark.Empty, 8))));
 
         Assert.Contains("订单不可行", error.Message);
         Assert.Equal(version, world.Version);
