@@ -41,29 +41,41 @@ internal static class ModelFeasibilityMatcher
         var current = new List<ModelJarLineage>();
         ModelFeasibilityPath? best = null;
         var bestCost = int.MaxValue;
+        // 先按当前库存删除不可能的单 Jar 分支，再用最少候选优先（MRV）降低分支因子。
+        // 同一需求组内仍按稳定顺序枚举，minOptionIndex 用于消除相同 Jar 的排列对称。
         var groups = rules.DemandGroups
             .Select(group => new
             {
                 Group = group,
                 Options = group.Alternatives
+                    .Where(option => available.GetValueOrDefault((option.SourceZone, option.SourceType)) > 0)
                     .OrderBy(option => DemandCost(option, rules.FinalWorkbenchZone))
                     .ThenBy(option => option.SourceZone)
                     .ThenBy(option => option.SourceType.Shape.Kind)
                     .ThenBy(option => option.SourceType.Liquid)
+                    .ThenBy(option => option.OperationZone)
                     .ToArray(),
             })
+            .OrderBy(entry => entry.Options.Length)
+            .ThenBy(entry => entry.Group.Target.Shape.Kind)
+            .ThenBy(entry => entry.Group.Target.Liquid)
             .ToArray();
-        var minimumRemainingCost = new int[groups.Length + 1];
+
+        if (groups.Any(entry => entry.Options.Length == 0))
+            return null;
+
+        // 下界只包含每组最便宜的来源代价，忽略液体闸门与辅助 Jar 代价，
+        // 因此不会高估任何完整路径的总代价。使用 long 避免空分支/大需求时溢出。
+        var minimumRemainingCost = new long[groups.Length + 1];
         for (var index = groups.Length - 1; index >= 0; index--)
         {
-            var minimum = groups[index].Options.Length == 0
-                ? int.MaxValue
-                : groups[index].Options.Min(option => DemandCost(option, rules.FinalWorkbenchZone));
-            minimumRemainingCost[index] = minimum == int.MaxValue
-                ? int.MaxValue
-                : minimumRemainingCost[index + 1] + minimum * groups[index].Group.Count;
+            var minimum = groups[index].Options.Min(option => DemandCost(option, rules.FinalWorkbenchZone));
+            minimumRemainingCost[index] =
+                minimumRemainingCost[index + 1] + (long)minimum * groups[index].Group.Count;
         }
 
+        var currentDemandCost = 0;
+        var currentHelperCost = 0;
         SearchDemandGroup(0, 0, 0);
         return best;
 
@@ -82,13 +94,10 @@ internal static class ModelFeasibilityMatcher
                 return;
             }
 
+            var minimumOptionCost = entry.Options.Min(option => DemandCost(option, rules.FinalWorkbenchZone));
             var lowerBound = minimumRemainingCost[groupIndex + 1] +
-                             (entry.Group.Count - copyIndex - 1) *
-                             (entry.Options.Length == 0
-                                 ? int.MaxValue
-                                 : entry.Options.Min(option => DemandCost(option, rules.FinalWorkbenchZone)));
-            if (best is not null && lowerBound < int.MaxValue &&
-                current.Sum(option => DemandCost(option, rules.FinalWorkbenchZone)) + lowerBound > bestCost)
+                             (long)(entry.Group.Count - copyIndex - 1) * minimumOptionCost;
+            if (best is not null && currentDemandCost + lowerBound > bestCost)
                 return;
 
             for (var optionIndex = minOptionIndex; optionIndex < entry.Options.Length; optionIndex++)
@@ -100,8 +109,10 @@ internal static class ModelFeasibilityMatcher
 
                 available[sourceKey]--;
                 current.Add(option with { });
+                currentDemandCost += DemandCost(option, rules.FinalWorkbenchZone);
                 if (PartialDemandCapacityAllows(current, rules.Workbenches))
                     SearchDemandGroup(groupIndex, copyIndex + 1, optionIndex);
+                currentDemandCost -= DemandCost(option, rules.FinalWorkbenchZone);
                 current.RemoveAt(current.Count - 1);
                 available[sourceKey]++;
             }
@@ -163,15 +174,15 @@ internal static class ModelFeasibilityMatcher
                     continue;
 
                 var helperCost = helper.OperationZone!.Value - helper.SourceZone + 1;
-                var currentCost = current.Sum(item => item.IsHelper
-                    ? item.OperationZone!.Value - item.SourceZone + 1
-                    : DemandCost(item, rules.FinalWorkbenchZone));
-                if (best is not null && currentCost + helperCost > bestCost)
+                if (best is not null &&
+                    currentDemandCost + currentHelperCost + helperCost > bestCost)
                     continue;
 
                 available[sourceKey]--;
                 current.Add(helper with { });
+                currentHelperCost += helperCost;
                 ChooseHelpers(benchIndex, remaining - 1, optionIndex);
+                currentHelperCost -= helperCost;
                 current.RemoveAt(current.Count - 1);
                 available[sourceKey]++;
             }
