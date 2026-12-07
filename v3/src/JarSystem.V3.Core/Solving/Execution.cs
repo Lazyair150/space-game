@@ -162,6 +162,7 @@ public sealed class Execution
         var rulePath = rules.Paths
             .Where(path => path.Matches(world))
             .OrderBy(path => path.PredictedCost(world))
+            .ThenBy(path => path.Signature, StringComparer.Ordinal)
             .FirstOrDefault()
             ?? throw new InvalidOperationException(
                 rules.Paths.Count == 0
