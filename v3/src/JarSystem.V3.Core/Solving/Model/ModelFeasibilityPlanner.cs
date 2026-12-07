@@ -40,15 +40,26 @@ public sealed class ModelFeasibilityPath
             .Where(jar => jar.OperationZone is not null)
             .GroupBy(jar => jar.OperationZone!.Value)
             .ToDictionary(group => group.Key, group => Math.Max(0, group.Sum(jar => jar.LiquidDelta)));
+        // Helper Drain 不依赖 Jar 类型编号；签名将具体 helper 类型归一化为通配哨兵，
+        // 使库存中不同编号的同液性满 Jar 表示同一条规则路径。
         Signature = string.Join("|", _jars
             .OrderBy(jar => jar.SourceZone)
-            .ThenBy(jar => jar.SourceType.Shape.Id)
+            .ThenBy(jar => jar.IsHelper ? 0 : jar.SourceType.Shape.Id)
             .ThenBy(jar => jar.SourceType.Liquid)
             .ThenBy(jar => jar.OperationZone)
-            .ThenBy(jar => jar.TargetType?.Shape.Id)
+            .ThenBy(jar => jar.IsHelper ? 0 : jar.TargetType?.Shape.Id)
             .ThenBy(jar => jar.TargetType?.Liquid)
             .ThenBy(jar => jar.IsHelper)
-            .Select(jar => $"{jar.SourceZone}:{jar.SourceType}:{jar.OperationZone}:{jar.TargetType}:{jar.OperationKind}:{jar.IsHelper}"));
+            .Select(jar =>
+            {
+                var sourceType = jar.IsHelper
+                    ? new JarType(default, jar.SourceType.Liquid)
+                    : jar.SourceType;
+                var targetType = jar.IsHelper
+                    ? new JarType(default, LiquidMark.Empty)
+                    : jar.TargetType;
+                return $"{jar.SourceZone}:{sourceType}:{jar.OperationZone}:{targetType}:{jar.OperationKind}:{jar.IsHelper}";
+            }));
     }
 
     public IReadOnlyList<ModelJarLineage> Jars { get; }
