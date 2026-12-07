@@ -219,7 +219,10 @@ internal static class ModelFeasibilityMatcher
             // 将同一来源键的库存展开为最多等于剩余需求数的物理 Jar 槽，
             // 防止同一只 Jar 因为能满足多个需求组而被重复分配。
             var sourceSlots = new List<(int Zone, JarType Type)>();
-            foreach (var key in demandOptions.SelectMany(options => options).Distinct())
+            foreach (var key in demandOptions.SelectMany(options => options).Distinct()
+                         .OrderBy(key => key.Zone)
+                         .ThenBy(key => key.Type.Shape.Kind)
+                         .ThenBy(key => key.Type.Liquid))
             {
                 var count = Math.Min(
                     available.GetValueOrDefault(key),
