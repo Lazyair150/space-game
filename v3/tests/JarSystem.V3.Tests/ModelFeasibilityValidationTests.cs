@@ -125,6 +125,9 @@ public sealed class ModelFeasibilityValidationTests
 
             Assert.True(metrics.VisitedNodes > 0 || expected is null && actual is null,
                 $"Matcher returned no path without either searching or proving an empty inventory branch in scenario {scenario}.");
+            if (metrics.VisitedNodes == 0)
+                Assert.True(metrics.InventoryPruned > 0,
+                    $"Early inventory rejection was not included in diagnostics for scenario {scenario}.");
             Assert.Equal(
                 metrics.InventoryPruned + metrics.CapacityPruned + metrics.CostBoundPruned,
                 metrics.TotalPruned);
