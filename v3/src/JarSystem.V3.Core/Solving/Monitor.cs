@@ -63,8 +63,8 @@ public sealed record MonitorSnapshot(
     IReadOnlyList<OrderDemand> FeasibleOrders);
 
 /// <summary>
-/// 只读观察者/读模型：每个时间刻度只读自由资源和订单，计算可行集并记录事件。
-/// 不做执行、不做玩家选择；它不在世界状态里。见 09-求解器与执行器。
+/// 只读观察者/读模型：规则路径由工作台配置与订单需求生成并缓存；每个时间刻度只匹配
+/// 当前自由资源，计算可行集并记录事件。不做执行、不做玩家选择；它不在世界状态里。
 /// </summary>
 public sealed class Monitor
 {
@@ -260,18 +260,4 @@ public sealed class Monitor
         };
     }
 
-    private string MissingReason(OrderDemand order)
-    {
-        if (_world.Main.Workbench is null)
-        {
-            return "主工作台槽位为空，A/B 路线都不可行。";
-        }
-
-        if (order.Type == OrderType.B && _world.Secondary.Workbench is null)
-        {
-            return "从工作台槽位为空，B 路线不可行。";
-        }
-
-        return "模型找不到计划。";
-    }
 }
