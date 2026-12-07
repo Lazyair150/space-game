@@ -79,6 +79,7 @@ public sealed class ModelFeasibilityValidationTests
     {
         var random = new Random(20261208);
         var shapes = new[] { "圆", "方", "三角", "长" };
+        long totalVisitedNodes = 0;
 
         for (var scenario = 0; scenario < 48; scenario++)
         {
@@ -120,10 +121,18 @@ public sealed class ModelFeasibilityValidationTests
                 .ThenBy(path => path.Signature, StringComparer.Ordinal)
                 .FirstOrDefault();
             var actual = ModelPlanner.FindBestMatchingPath(
-                world, demand, ModelPlanner.BuildRuleSpace(world, demand));
+                world, demand, ModelPlanner.BuildRuleSpace(world, demand), out var metrics);
 
+            Assert.True(metrics.VisitedNodes > 0,
+                $"Matcher did not report search nodes in deterministic scenario {scenario}.");
+            Assert.Equal(
+                metrics.InventoryPruned + metrics.CapacityPruned + metrics.CostBoundPruned,
+                metrics.TotalPruned);
+            totalVisitedNodes += metrics.VisitedNodes;
             Assert.Equal(expected?.Signature, actual?.Signature);
         }
+
+        Assert.True(totalVisitedNodes >= 48);
     }
 
     private static void AddRandomJars(
