@@ -52,7 +52,7 @@ public static class ModelStages
                     var boundary = world.Route[gate.GateIndex];
                     var requirements = new List<StageRequirement>();
                     foreach (var (jar, count) in gate.Jars
-                                 .OrderBy(static pair => pair.Key.Type.Shape.Value, StringComparer.Ordinal)
+                                 .OrderBy(static pair => pair.Key.Type.TypeId.Value.ToString("D10"), StringComparer.Ordinal)
                                  .ThenBy(static pair => pair.Key.Type.Liquid)
                                  .ThenBy(static pair => pair.Key.Operated))
                     {
