@@ -6,6 +6,7 @@
 ## 文档
 
 - [开工指导](docs/00-开工指导.md)：设计理念、目标、阅读顺序、里程碑、不可让步规则。
+- [项目清理记录](docs/48-V3项目清理记录.md)：当前清理基线、已处理项、保留项与验证边界。
 - [设计文档](docs/01-设计文档.md)：世界拓扑、类型、工作台操作集、直接模型、执行事务、失败与涌现。
 - [思考文档](docs/02-思考文档.md)：设计是怎么从“软件系统”走到“一台机器”的，哪些想法被推翻。
 - [工程化推进](docs/03-工程化推进.md)：模块、里程碑、测试策略、运行方式、当前状态。
@@ -51,7 +52,7 @@ v3/
 
 ## 快速开始
 
-先运行根目录 `run.bat`（构建、启动 Web、打开浏览器）；或手动：
+从仓库根目录运行 `v3\\run.bat`（构建、启动 Web、打开浏览器）；或手动：
 
 ```bat
 dotnet build v3\JarSystem.V3.slnx -c Release
@@ -60,7 +61,7 @@ dotnet run --project v3\tests\JarSystem.V3.Tests\JarSystem.V3.Tests.csproj -c Re
 
 xUnit v3 的测试项目本身就是可执行程序；`dotnet run` 是这里的标准测试入口。
 
-Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.csproj -c Release`，打开 <http://127.0.0.1:5080>；它直接运行 Core，不是 JS 重写。根目录 `run.bat` 会构建、启动并打开浏览器。
+Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.csproj -c Release`，打开 <http://127.0.0.1:5080>；它直接运行 Core，不是 JS 重写。`v3\\run.bat` 会构建、启动并打开浏览器。
 
 ## 独立性
 
