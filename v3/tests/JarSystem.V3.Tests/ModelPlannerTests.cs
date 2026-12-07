@@ -142,6 +142,32 @@ public sealed class ModelPlannerTests
     }
 
     [Fact]
+    public void MainHelperDrainCanSupplyLiquidToSecondaryWorkbench()
+    {
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 3, liquidCapacity: 1, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 3, liquidCapacity: 1, storedLiquidCount: 0));
+        world.Main.AddJar(TestData.Jar("长"));
+        world.Main.AddJar(TestData.Jar("方", LiquidMark.Yang));
+        var demand = Demand(OrderType.B, ("长", LiquidMark.Yang, 1));
+
+        var result = ModelPlanner.Solve(world, demand);
+        var selected = result.Paths.First(path => path.Matches(world));
+        var model = ModelWorld.From(world, demand);
+        var plan = selected.BuildPlan(model, world);
+        var mainToSecondary = Assert.Single(
+            plan.Actions.OfType<GateAction>(),
+            action => action.GateIndex == 1);
+
+        Assert.Contains(selected.Operations, operation =>
+            operation.OperationZone == ModelState.Main &&
+            operation.OperationKind == WorkbenchOperationKind.Drain &&
+            operation.IsHelper);
+        Assert.Equal(LiquidMark.Yang, mainToSecondary.LiquidType);
+        Assert.Equal(1, mainToSecondary.LiquidCount);
+    }
+
+    [Fact]
     public void SharedStoredAndBulkLiquidPredictedCostIsSeven()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
