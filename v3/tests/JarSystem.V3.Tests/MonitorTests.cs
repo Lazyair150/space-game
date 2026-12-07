@@ -201,14 +201,14 @@ public sealed class MonitorTests
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
         var order = Demand(OrderType.B, ("长", LiquidMark.Yang, 1), ("三角", LiquidMark.Empty, 1));
 
-        var before = ModelFeasibilityPlanner.Solve(world, order);
+        var before = ModelPlanner.Solve(world, order);
         world.Resource.AddJar(TestData.Jar("方"));
         world.Main.AddJar(TestData.Jar("圆", LiquidMark.Yang));
         world.Secondary.AddJar(TestData.Jar("长"));
         world.TryAddLiquid(world.Resource, LiquidMark.Yang, 3);
         world.TryAddLiquid(world.Main, LiquidMark.Yang, 1);
 
-        var after = ModelFeasibilityPlanner.Solve(world, order);
+        var after = ModelPlanner.Solve(world, order);
 
         Assert.Equal(before.IsComplete, after.IsComplete);
         Assert.Equal(before.Paths.Count, after.Paths.Count);
@@ -226,8 +226,8 @@ public sealed class MonitorTests
         var fits = Demand(OrderType.B, ("长", LiquidMark.Empty, 5));
         var exceeds = Demand(OrderType.B, ("长", LiquidMark.Empty, 6));
 
-        var fitsResult = ModelFeasibilityPlanner.Solve(world, fits);
-        var exceedsResult = ModelFeasibilityPlanner.Solve(world, exceeds);
+        var fitsResult = ModelPlanner.Solve(world, fits);
+        var exceedsResult = ModelPlanner.Solve(world, exceeds);
 
         Assert.True(fitsResult.CanBeFeasible);
         Assert.Empty(exceedsResult.Paths);
