@@ -176,24 +176,36 @@ public sealed class Execution
             throw new InvalidOperationException("订单不可行：从工作台槽位为空，B 路线不可行。");
         }
 
-        var rules = ModelPlanner.Solve(world, order);
-        var matchingPaths = rules.Paths.Where(path => path.Matches(world));
-        var rulePath = selectedPath is null
-            ? matchingPaths
+        ModelFeasibilityPath? rulePath;
+        if (selectedPath is not null)
+        {
+            // Monitor 已经在规则空间中选出具体路径。执行器只复核路径本身，
+            // 不再重新枚举全部规则路径，也不要求该路径出现在枚举上限之前。
+            if (!selectedPath.MatchesOrder(order) || !selectedPath.Matches(world))
+            {
+                throw new InvalidOperationException(
+                    "监视器选中的规则路径与订单不一致、已过期或当前资源已不再满足该路径。");
+            }
+
+            rulePath = selectedPath;
+        }
+        else
+        {
+            var rules = ModelPlanner.Solve(world, order);
+            rulePath = rules.Paths
+                .Where(path => path.Matches(world) && path.MatchesOrder(order))
                 .OrderBy(path => path.PredictedCost(world))
                 .ThenBy(path => path.Signature, StringComparer.Ordinal)
-                .FirstOrDefault()
-            : matchingPaths.FirstOrDefault(path => path.Signature == selectedPath.Signature);
-        if (rulePath is null)
-        {
-            throw new InvalidOperationException(
-                selectedPath is not null
-                    ? "监视器选中的规则路径已过期或当前资源已不再满足该路径。"
-                    : !rules.IsComplete
+                .FirstOrDefault();
+            if (rulePath is null)
+            {
+                throw new InvalidOperationException(
+                    !rules.IsComplete
                         ? "规则路径枚举未完成；当前结果不足以判定订单是否可执行。"
                         : rules.Paths.Count == 0
-                            ? rules.Rejection ?? "订单不可行：工作台规则下不存在可行路径。"
+                            ? rules.Rejection ?? "工作台规则下不存在可行路径。"
                             : "订单当前不可执行：没有任何规则路径满足当前资源状态。");
+            }
         }
 
         var model = ModelWorld.From(world, order);
