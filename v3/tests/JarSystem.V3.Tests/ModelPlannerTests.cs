@@ -34,12 +34,8 @@ public sealed class ModelPlannerTests
             ("长", LiquidMark.Empty, 1),
             ("三角", LiquidMark.Empty, 1));
 
-        var result = ModelPlanner.Solve(world, demand);
-        var selected = result.Paths
-            .Where(path => path.Matches(world))
-            .OrderBy(path => path.PredictedCost(world))
-            .ThenBy(path => path.Signature, System.StringComparer.Ordinal)
-            .FirstOrDefault();
+        var ruleSpace = ModelPlanner.BuildRuleSpace(world, demand);
+        var selected = ModelPlanner.FindBestMatchingPath(world, demand, ruleSpace);
 
         Assert.NotNull(selected);
         Assert.Equal(5, selected!.PredictedCost(world));
