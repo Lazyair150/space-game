@@ -1,6 +1,7 @@
 using System.Linq;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving;
+using JarSystem.V3.Core.Solving.Model;
 using Xunit;
 
 namespace JarSystem.V3.Tests;
@@ -207,6 +208,26 @@ public sealed class WorldSchedulerTests
         Assert.Equal(ExecutionState.WaitingBench, execution!.State);
         Assert.NotNull(waitingTick);
         Assert.Equal(1, waitingTick!.Waiting);
+    }
+
+    [Fact]
+    public void SchedulerStartsTheRulePathSelectedByMonitor()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var order = LongDemand();
+        world.Secondary.AddJar(TestData.Jar("长"));
+        var monitor = new Monitor(world, new[] { order });
+        monitor.RunTick();
+        var selectedPath = monitor.Readout(order).SelectedPath;
+
+        Assert.NotNull(selectedPath);
+        var scheduler = new WorldScheduler(world);
+        Assert.True(scheduler.TryStart(order, selectedPath!, out var execution));
+
+        var run = scheduler.RunUntilIdle();
+
+        Assert.False(run.Blocked);
+        Assert.Equal(ExecutionState.Delivered, execution!.State);
     }
 
     [Fact]
