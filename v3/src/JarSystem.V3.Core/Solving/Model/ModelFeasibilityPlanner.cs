@@ -288,57 +288,9 @@ public sealed class ModelFeasibilityPath
         int initialOccupancy,
         int capacity,
         out IReadOnlyList<ModelJarLineage> ordered,
-        out int finalAvailable)
-    {
-        var pending = source.ToList();
-        var result = new List<ModelJarLineage>(pending.Count);
-        var available = initialAvailable;
-        var occupancy = initialOccupancy;
-
-        if (available < 0 || occupancy < available || occupancy > capacity)
-        {
-            ordered = Array.Empty<ModelJarLineage>();
-            finalAvailable = available;
-            return false;
-        }
-
-        while (pending.Count > 0)
-        {
-            var index = pending.FindIndex(item => item.LiquidDelta == 1 && available > 0);
-            if (index >= 0)
-            {
-                available--;
-                occupancy--;
-            }
-            else
-            {
-                index = pending.FindIndex(item => item.LiquidDelta == -1 && occupancy < capacity);
-                if (index >= 0)
-                {
-                    available++;
-                    occupancy++;
-                }
-                else
-                {
-                    index = pending.FindIndex(item => item.LiquidDelta == 0);
-                }
-            }
-
-            if (index < 0)
-            {
-                ordered = Array.Empty<ModelJarLineage>();
-                finalAvailable = available;
-                return false;
-            }
-
-            result.Add(pending[index]);
-            pending.RemoveAt(index);
-        }
-
-        ordered = Array.AsReadOnly(result.ToArray());
-        finalAvailable = available;
-        return true;
-    }
+        out int finalAvailable) =>
+        ModelWorkbenchLiquidScheduler.TrySchedule(
+            source, initialAvailable, initialOccupancy, capacity, out ordered, out finalAvailable);
 
     private static Zone ZoneAt(World world, int index) => index switch
     {
