@@ -368,6 +368,8 @@ public sealed class OrderLibraryTests
         Assert.Equal(12005, canonical.Shape.Id);
         Assert.Equal(new JarTypeId(12005), (JarTypeId)legacyId);
         Assert.Equal(legacyId, (ShapeId)canonicalId);
+        Assert.Equal(default, (JarTypeId)default(ShapeId));
+        Assert.Equal(default, (ShapeId)default(JarTypeId));
         Assert.NotEqual(canonical, new JarType(canonicalId, LiquidMark.Empty));
         Assert.NotEqual(canonical, new JarType(canonicalId, LiquidMark.Yang));
     }
