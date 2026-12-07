@@ -189,9 +189,11 @@ public sealed class Execution
             throw new InvalidOperationException(
                 selectedPath is not null
                     ? "监视器选中的规则路径已过期或当前资源已不再满足该路径。"
-                    : rules.Paths.Count == 0
-                        ? rules.Rejection ?? "订单不可行：工作台规则下不存在可行路径。"
-                        : "订单当前不可执行：没有任何规则路径满足当前资源状态。");
+                    : !rules.IsComplete
+                        ? "规则路径枚举未完成；当前结果不足以判定订单是否可执行。"
+                        : rules.Paths.Count == 0
+                            ? rules.Rejection ?? "订单不可行：工作台规则下不存在可行路径。"
+                            : "订单当前不可执行：没有任何规则路径满足当前资源状态。");
         }
 
         var model = ModelWorld.From(world, order);
