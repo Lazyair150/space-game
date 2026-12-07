@@ -66,6 +66,9 @@ internal static class ModelFeasibilityMatcher
             .ToArray();
         // 先按当前库存删除不可能的单 Jar 分支，再用最少候选优先（MRV）降低分支因子。
         // 同一需求组内仍按稳定顺序枚举，minOptionIndex 用于消除相同 Jar 的排列对称。
+        inventoryPruned += rules.DemandGroups.Sum(group =>
+            group.Alternatives.Count(option =>
+                available.GetValueOrDefault((option.SourceZone, option.SourceType)) <= 0));
         var groups = rules.DemandGroups
             .Select(group => new
             {
@@ -85,7 +88,11 @@ internal static class ModelFeasibilityMatcher
             .ToArray();
 
         if (groups.Any(entry => entry.Options.Length == 0))
+        {
+            metrics = new ModelFeasibilitySearchMetrics(
+                visitedNodes, inventoryPruned, capacityPruned, costBoundPruned, completeCandidates);
             return null;
+        }
 
         // 下界只包含每组最便宜的来源代价，忽略液体闸门与辅助 Jar 代价，
         // 因此不会高估任何完整路径的总代价。使用 long 避免空分支/大需求时溢出。
