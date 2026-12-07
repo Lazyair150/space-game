@@ -305,10 +305,13 @@ public static class ModelFeasibilityPlanner
 
             foreach (var source in sourceTypes)
             {
-                if (!bench.CanProduce(target, source, out var liquidCost)) continue;
+                var isDrain = target.IsEmpty &&
+                    source.Shape == target.Shape &&
+                    source.Liquid == bench.StoredLiquidType;
+                if (!bench.CanProduce(target, source, out var liquidCost) && !isDrain) continue;
                 var kind = target.Liquid != LiquidMark.Empty
                     ? WorkbenchOperationKind.Fill
-                    : source.Shape == target.Shape && source.Liquid == bench.StoredLiquidType
+                    : isDrain
                         ? WorkbenchOperationKind.Drain
                         : WorkbenchOperationKind.Reshape;
                 var liquidDelta = kind switch
