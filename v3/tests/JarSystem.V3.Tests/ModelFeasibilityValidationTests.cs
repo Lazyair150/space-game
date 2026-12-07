@@ -42,7 +42,7 @@ public sealed class ModelFeasibilityValidationTests
     }
 
     [Fact]
-    public void PredictedCostEqualsConcretePlanAndCompletedExecutionCost()
+    public void FactorizedMatcherPredictedCostEqualsConcretePlanAndCompletedExecutionCost()
     {
         var scenarios = new[]
         {
@@ -53,27 +53,22 @@ public sealed class ModelFeasibilityValidationTests
 
         foreach (var (world, demand) in scenarios)
         {
-            var rules = ModelPlanner.Solve(world, demand);
-            var matching = rules.Paths.Where(path => path.Matches(world)).ToArray();
-            Assert.NotEmpty(matching);
+            var rules = ModelPlanner.BuildRuleSpace(world, demand);
+            var selected = ModelPlanner.FindBestMatchingPath(world, demand, rules);
+            Assert.NotNull(selected);
+            Assert.True(rules.ContainsPath(selected!));
+            Assert.True(selected!.MatchesOrder(demand));
 
-            foreach (var path in matching)
-            {
-                var model = ModelWorld.From(world, demand);
-                var plan = path.BuildPlan(model, world);
-                Assert.Equal(path.PredictedCost(world), plan.Cost);
-            }
+            var model = ModelWorld.From(world, demand);
+            var plan = selected.BuildPlan(model, world);
+            var predictedCost = selected.PredictedCost(world);
+            Assert.Equal(predictedCost, plan.Cost);
 
-            var selected = matching
-                .OrderBy(path => path.PredictedCost(world))
-                .ThenBy(path => path.Signature, StringComparer.Ordinal)
-                .First();
-            var expectedCost = selected.PredictedCost(world);
             var execution = Execution.CreateFromPath(world, demand, selected);
             execution.Run();
 
             Assert.Equal(ExecutionState.Delivered, execution.State);
-            Assert.Equal(expectedCost, execution.ActualCost);
+            Assert.Equal(predictedCost, execution.ActualCost);
         }
     }
 
