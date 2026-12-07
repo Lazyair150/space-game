@@ -52,7 +52,7 @@ public static class ModelStages
                     var boundary = world.Route[gate.GateIndex];
                     var requirements = new List<StageRequirement>();
                     foreach (var (jar, count) in gate.Jars
-                                 .OrderBy(static pair => pair.Key.Type.Shape.Value, StringComparer.Ordinal)
+                                 .OrderBy(static pair => pair.Key.Type.TypeId.Value.ToString("D10"), StringComparer.Ordinal)
                                  .ThenBy(static pair => pair.Key.Type.Liquid)
                                  .ThenBy(static pair => pair.Key.Operated))
                     {
@@ -67,7 +67,7 @@ public static class ModelStages
                     }
 
                     stages.Add(new ModelStage(index++, gate.Describe(), requirements));
-                    ModelPlanner.ApplyGate(state, boundary, gate.Jars, gate.LiquidType, gate.LiquidCount);
+                    ModelStateTransitions.ApplyGate(state, boundary, gate.Jars, gate.LiquidType, gate.LiquidCount);
                     break;
                 }
 
@@ -84,7 +84,7 @@ public static class ModelStages
                     }
 
                     stages.Add(new ModelStage(index++, operation.Describe(), requirements));
-                    ModelPlanner.ApplyWorkbench(state, operation);
+                    ModelStateTransitions.ApplyWorkbench(state, operation);
                     break;
                 }
             }

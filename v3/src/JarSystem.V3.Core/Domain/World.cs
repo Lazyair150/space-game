@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
@@ -45,14 +47,28 @@ public sealed class World
     private readonly Zone[] _routeB;
     private readonly IReadOnlyList<Zone> _routeAView;
     private readonly IReadOnlyList<Zone> _routeBView;
+    private readonly HashSet<JarTypeId> _additionalJarTypeIds;
 
     /// <summary>
     /// 创建世界。Main/Secondary 是永久存在的工作台槽位，创建时可以是空槽（null）。
     /// 空槽从创建开始即关闭：不接收资源、不参与路线；之后可通过 TryAttachWorkbench 装配。
     /// Resource/Order 是普通区域，不接受 Workbench。
     /// </summary>
-    public World(Workbench? main, Workbench? secondary)
+    /// <summary>兼容旧 ShapeId 注册入口。</summary>
+    public World(Workbench? main, Workbench? secondary, IEnumerable<ShapeId>? additionalJarTypeIds = null)
+        : this(
+            main,
+            secondary,
+            additionalJarTypeIds?.Select(typeId => (JarTypeId)typeId) ?? Array.Empty<JarTypeId>())
     {
+    }
+
+    public World(Workbench? main, Workbench? secondary, IEnumerable<JarTypeId>? additionalTypeIds)
+    {
+        _additionalJarTypeIds = (additionalTypeIds ?? Array.Empty<JarTypeId>())
+            .Where(typeId => typeId.Value > 0)
+            .ToHashSet();
+
         IncarnationId = WorldIncarnationId.New();
         Resource = new Zone("资源区");
         Main = new Zone("主工作台区", main, isWorkbenchSlot: true);
@@ -121,6 +137,30 @@ public sealed class World
 
         return null;
     }
+
+    /// <summary>
+    /// 世界已注册的 Jar 类型编号目录；由当前已装配工作台配置与显式附加编号动态合并，
+    /// 不读取库存。工作台装配/替换后会反映最新目录。
+    /// </summary>
+    public IReadOnlySet<JarTypeId> KnownJarTypeIds
+    {
+        get
+        {
+            var ids = new HashSet<JarTypeId>(_additionalJarTypeIds);
+            foreach (var workbench in new[] { Main.Workbench, Secondary.Workbench })
+            {
+                if (workbench is null) continue;
+                ids.UnionWith(workbench.MainTypeIds);
+                ids.UnionWith(workbench.ExtraTypeIds);
+            }
+
+            return new ReadOnlySet<JarTypeId>(ids);
+        }
+    }
+
+    /// <summary>兼容旧 ShapeId 调用方；新领域逻辑应使用 KnownJarTypeIds。</summary>
+    public IReadOnlySet<ShapeId> KnownShapeIds =>
+        new ReadOnlySet<ShapeId>(KnownJarTypeIds.Select(typeId => (ShapeId)typeId).ToHashSet());
 
     public Zone Resource { get; }
 

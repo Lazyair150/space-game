@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Core.Solving.Model;
 
 namespace JarSystem.V3.Core.Solving;
 
@@ -51,6 +52,29 @@ public sealed class WorldScheduler
         try
         {
             execution = Execution.Create(_world, order);
+        }
+        catch (InvalidOperationException)
+        {
+            execution = null;
+            return false;
+        }
+
+        _executions.Add(execution);
+        return true;
+    }
+
+    /// <summary>启动监视器读出中选中的那条规则路径，执行前仍会复核其有效性。</summary>
+    public bool TryStart(
+        OrderDemand order,
+        ModelFeasibilityPath selectedPath,
+        out Execution? execution)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        ArgumentNullException.ThrowIfNull(selectedPath);
+
+        try
+        {
+            execution = Execution.CreateFromPath(_world, order, selectedPath);
         }
         catch (InvalidOperationException)
         {

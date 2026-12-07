@@ -31,6 +31,34 @@ public sealed class ExecutionStageTests
     }
 
     [Fact]
+    public void ExecutionUsesMainHelperLiquidForSecondaryWorkbenchOperation()
+    {
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 3, liquidCapacity: 1, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 1, liquidCapacity: 1, storedLiquidCount: 0));
+        var source = TestData.Jar("长");
+        var helper = TestData.Jar("方", LiquidMark.Yang);
+        world.Main.AddJar(source);
+        world.Main.AddJar(helper);
+        var demand = new OrderDemand(
+            OrderType.B,
+            new Dictionary<JarType, int>
+            {
+                [new JarType(TestData.Shape("长"), LiquidMark.Yang)] = 1,
+            });
+
+        var execution = Execution.Create(world, demand);
+        execution.Run();
+
+        Assert.Equal(ExecutionState.Delivered, execution.State);
+        Assert.Equal(new JarType(TestData.Shape("方"), LiquidMark.Empty), helper.Type);
+        Assert.Same(helper, Assert.Single(world.Main.Jars));
+        Assert.Empty(world.Order.Jars);
+        Assert.Contains(execution.Events, item =>
+            item.Kind == ExecutionEventKind.Delivered && item.JarCount == 1);
+    }
+
+    [Fact]
     public void EventsCarrySequenceSchemaAndStage()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
@@ -57,10 +85,10 @@ public sealed class ExecutionStageTests
         world.Secondary.AddJar(TestData.Jar("三角"));
         var demand = Demand(OrderType.B, ("长", 1), ("三角", 1));
         var model = ModelWorld.From(world, demand);
-        var plan = ModelPlanner.Solve(model);
-
-        Assert.NotNull(plan);
-        var stages = ModelStages.Build(model, plan!.Actions);
+        var rules = ModelPlanner.Solve(world, demand);
+        var path = rules.Paths.First(candidate => candidate.Matches(world));
+        var plan = path.BuildPlan(model, world);
+        var stages = ModelStages.Build(model, plan.Actions);
         Assert.Contains(stages, stage => stage.Requirements.Any(requirement => requirement.Operated));
     }
 

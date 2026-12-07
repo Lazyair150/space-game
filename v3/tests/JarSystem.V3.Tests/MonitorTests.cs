@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving;
+using JarSystem.V3.Core.Solving.Model;
 using Xunit;
 using Monitor = JarSystem.V3.Core.Solving.Monitor;
 
@@ -91,15 +92,19 @@ public sealed class MonitorTests
     [Fact]
     public void RunTickRecordsFeasibilityEvents()
     {
-        var (world, order, produced, _) = UserExample();
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var produced = TestData.Jar("方");
+        world.Main.AddJar(produced);
+        var order = Demand(OrderType.A, ("方", LiquidMark.Empty, 1));
         var monitor = new Monitor(world, new[] { order });
 
         monitor.RunTick();
+        Assert.True(monitor.Readout(order).RulePathsComplete);
         Assert.Contains(
             monitor.Snapshot().Events,
             e => e.Kind == MonitorEventKind.OrderBecameFeasible && ReferenceEquals(e.Order, order));
 
-        world.Main.RemoveJar(produced);
+        Assert.True(world.Main.RemoveJar(produced));
         monitor.RunTick();
         Assert.Contains(
             monitor.Snapshot().Events,
@@ -155,7 +160,7 @@ public sealed class MonitorTests
     }
 
     [Fact]
-    public void CachesPlanUntilWorldChanges()
+    public void CachesRulePathsAcrossInventoryChanges()
     {
         var (world, order, _, _) = UserExample();
         var monitor = new Monitor(world, new[] { order });
@@ -169,11 +174,11 @@ public sealed class MonitorTests
         world.Resource.AddJar(TestData.Jar("圆"));
         monitor.RunTick();
 
-        Assert.True(monitor.PlanSolves > initial);
+        Assert.Equal(initial, monitor.PlanSolves);
     }
 
     [Fact]
-    public void CachesOnlyAffectedRoutes()
+    public void InventoryChangesDoNotRecomputeRulePaths()
     {
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
         world.Resource.AddJar(TestData.Jar("圆", LiquidMark.Yang));
@@ -191,7 +196,46 @@ public sealed class MonitorTests
 
         world.Main.AddJar(TestData.Jar("方"));
         monitor.RunTick();
-        Assert.True(monitor.PlanSolves > initial);
+        Assert.Equal(initial, monitor.PlanSolves);
+    }
+
+    [Fact]
+    public void RulePathSetIsIndependentOfCurrentJarAndLiquidStocks()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var order = Demand(OrderType.B, ("长", LiquidMark.Yang, 1), ("三角", LiquidMark.Empty, 1));
+
+        var before = ModelPlanner.Solve(world, order);
+        world.Resource.AddJar(TestData.Jar("方"));
+        world.Main.AddJar(TestData.Jar("圆", LiquidMark.Yang));
+        world.Secondary.AddJar(TestData.Jar("长"));
+        world.TryAddLiquid(world.Resource, LiquidMark.Yang, 3);
+        world.TryAddLiquid(world.Main, LiquidMark.Yang, 1);
+
+        var after = ModelPlanner.Solve(world, order);
+
+        Assert.Equal(before.IsComplete, after.IsComplete);
+        Assert.Equal(before.Paths.Count, after.Paths.Count);
+        Assert.Equal(
+            before.Paths.SelectMany(path => path.Jars),
+            after.Paths.SelectMany(path => path.Jars));
+    }
+
+    [Fact]
+    public void FinalWorkbenchCapacityIsAStockIndependentHardLimit()
+    {
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 4),
+            TestData.Secondary(jarCapacity: 5));
+        var fits = Demand(OrderType.B, ("长", LiquidMark.Empty, 5));
+        var exceeds = Demand(OrderType.B, ("长", LiquidMark.Empty, 6));
+
+        var fitsResult = ModelPlanner.Solve(world, fits);
+        var exceedsResult = ModelPlanner.Solve(world, exceeds);
+
+        Assert.True(fitsResult.CanBeFeasible);
+        Assert.Empty(exceedsResult.Paths);
+        Assert.Contains("最终交付工作台", exceedsResult.Rejection!);
     }
 
     [Fact]

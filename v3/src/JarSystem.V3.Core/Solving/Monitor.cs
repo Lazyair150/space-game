@@ -34,6 +34,18 @@ public sealed record OrderReadout(
     /// 界面必须分别标注「预计 / 实际」（ADR-0008 V8）。
     /// </summary>
     public int PredictedCost { get; init; } = 0;
+
+    /// <summary>当前读出中选出的具体路径数量；因子化规则空间不会全量物化路径组合。</summary>
+    public int RulePathCount { get; init; }
+
+    /// <summary>因子化规则空间中的单 Jar 规则选项总数。</summary>
+    public int RuleOptionCount { get; init; }
+
+    /// <summary>被当前资源状态满足且代价最低的规则路径；供执行预览/启动复用。</summary>
+    public ModelFeasibilityPath? SelectedPath { get; init; }
+
+    /// <summary>规则空间是否完整构造；不再受具体路径物化上限影响。</summary>
+    public bool RulePathsComplete { get; init; } = true;
 }
 
 /// <summary>监视事件：可行集变化、订单完成/中止。</summary>
@@ -54,8 +66,8 @@ public sealed record MonitorSnapshot(
     IReadOnlyList<OrderDemand> FeasibleOrders);
 
 /// <summary>
-/// 只读观察者/读模型：每个时间刻度只读自由资源和订单，计算可行集并记录事件。
-/// 不做执行、不做玩家选择；它不在世界状态里。见 09-求解器与执行器。
+/// 只读观察者/读模型：规则路径由工作台配置与订单需求生成并缓存；每个时间刻度只匹配
+/// 当前自由资源，计算可行集并记录事件。不做执行、不做玩家选择；它不在世界状态里。
 /// </summary>
 public sealed class Monitor
 {
@@ -67,7 +79,7 @@ public sealed class Monitor
     private readonly ReadOnlyCollection<OrderReadout> _readoutsView;
     private readonly HashSet<OrderDemand> _feasible = new();
     private readonly List<MonitorEvent> _events = new();
-    private readonly Dictionary<OrderDemand, (int Version, ModelPlan? Plan, ModelWorld Model)> _plans = new();
+    private readonly Dictionary<OrderDemand, (WorkbenchId? Main, WorkbenchId? Secondary, ModelFeasibilityRuleSpace RuleSpace)> _ruleSpaces = new();
     private int _tick;
 
     public Monitor(World world, IEnumerable<OrderDemand> orders)
@@ -143,7 +155,9 @@ public sealed class Monitor
 
         foreach (var lost in _feasible.Where(order => !next.Contains(order)))
         {
-            _events.Add(new MonitorEvent(_tick, MonitorEventKind.OrderBecameInfeasible, lost));
+            // 只有完整规则空间的当前匹配结果才能触发可行性丢失事件。
+            if (_readouts[IndexOf(lost)].RulePathsComplete)
+                _events.Add(new MonitorEvent(_tick, MonitorEventKind.OrderBecameInfeasible, lost));
         }
 
         _feasible.Clear();
@@ -168,25 +182,29 @@ public sealed class Monitor
         return index;
     }
 
-    private ModelPlan? PlanFor(OrderDemand order)
+    private ModelFeasibilityRuleSpace RuleSpaceFor(OrderDemand order)
     {
-        var version = _world.RouteVersion(order.Type);
-        if (_plans.TryGetValue(order, out var cached) && cached.Version == version)
+        var mainId = _world.Main.Workbench?.Id;
+        var secondaryId = order.Type == OrderType.B ? _world.Secondary.Workbench?.Id : null;
+        if (_ruleSpaces.TryGetValue(order, out var cached) &&
+            cached.Main == mainId && cached.Secondary == secondaryId)
         {
-            return cached.Plan;
+            return cached.RuleSpace;
         }
 
         PlanSolves++;
-        var model = ModelWorld.From(_world, order);
-        var plan = ModelPlanner.Solve(model);
-        _plans[order] = (version, plan, model);
-        return plan;
+        var ruleSpace = ModelPlanner.BuildRuleSpace(_world, order);
+        _ruleSpaces[order] = (mainId, secondaryId, ruleSpace);
+        return ruleSpace;
     }
 
     private OrderReadout BuildReadout(OrderDemand order, OrderOutcome outcome)
     {
-        var plan = PlanFor(order);
-        var feasible = plan is not null;
+        var rules = RuleSpaceFor(order);
+        // ModelPlanner's production entry point uses quantity-state search;
+        // the legacy per-copy Matcher remains available only to differential tests.
+        var matched = ModelPlanner.FindBestMatchingPath(_world, order, rules);
+        var feasible = matched is not null;
         var lastWorkbench = order.Type == OrderType.A
             ? _world.Main.Workbench
             : _world.Secondary.Workbench;
@@ -197,21 +215,35 @@ public sealed class Monitor
                 ? "已中止"
                 : feasible
                     ? "可行"
-                    : "待定";
-        var sources = plan is null
+                    : rules.Rejection is not null
+                        ? "不可行"
+                        : "待定";
+        var sources = matched is null
             ? new List<string>()
-            : plan.Actions
-                .OfType<GateAction>()
-                .Select(action => action.From)
-                .Concat(plan.Actions.OfType<WorkbenchAction>().Select(action => action.ZoneName))
+            : matched.SourceJars.Keys
+                .Select(key => key.Zone switch
+                {
+                    ModelState.Resource => "资源区",
+                    ModelState.Main => "主工作台",
+                    ModelState.Secondary => "从工作台",
+                    _ => "未知区域",
+                })
+                .Concat(matched.Operations.Select(operation =>
+                    operation.OperationZone == ModelState.Main ? "主工作台" : "从工作台"))
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
         var missing = feasible
             ? new List<string>()
-            : new List<string> { MissingReason(order) };
-        var routeIds = plan is null
-            ? Array.Empty<WorkbenchId?>()
-            : _plans[order].Model.Route.Select(boundary => boundary.ToWorkbenchId).ToArray();
+            : rules.Rejection is not null
+                ? new List<string> { rules.Rejection }
+                : new List<string>
+                {
+                    "当前库存尚未满足因子化规则空间中的任何可执行组合。"
+                };
+        var routeIds = _world.RouteFor(order.Type)
+            .Skip(1)
+            .Select(zone => zone.Workbench?.Id)
+            .ToArray();
         return new OrderReadout(
             order,
             outcome,
@@ -222,22 +254,12 @@ public sealed class Monitor
             canFit)
         {
             RouteWorkbenchIds = routeIds,
-            PredictedCost = plan?.Cost ?? 0,
+            PredictedCost = matched?.PredictedCost(_world) ?? 0,
+            RulePathCount = matched is null ? 0 : 1,
+            RuleOptionCount = rules.DemandGroups.Sum(group => group.Alternatives.Count) +
+                              rules.Workbenches.Sum(bench => bench.HelperDrainAlternatives.Count),
+            SelectedPath = matched,
+            RulePathsComplete = true,
         };
-    }
-
-    private string MissingReason(OrderDemand order)
-    {
-        if (_world.Main.Workbench is null)
-        {
-            return "主工作台槽位为空，A/B 路线都不可行。";
-        }
-
-        if (order.Type == OrderType.B && _world.Secondary.Workbench is null)
-        {
-            return "从工作台槽位为空，B 路线不可行。";
-        }
-
-        return "模型找不到计划。";
     }
 }

@@ -45,7 +45,7 @@ public sealed record GateAction : ModelAction
         var jarText = Jars.Count == 0
             ? "空"
             : string.Join(", ", Jars
-                .OrderBy(static pair => pair.Key.Type.Shape.Value, StringComparer.Ordinal)
+                .OrderBy(static pair => pair.Key.Type.TypeId.Value.ToString("D10"), StringComparer.Ordinal)
                 .ThenBy(static pair => pair.Key.Type.Liquid)
                 .ThenBy(static pair => pair.Key.Operated)
                 .Select(static pair => $"{pair.Key}×{pair.Value}"));

@@ -178,7 +178,7 @@ public sealed class ModelState
             builder.Append('|').Append(zone).Append(':');
             var entries = _jars[zone]
                 .Where(static pair => pair.Value > 0)
-                .OrderBy(static pair => pair.Key.Type.Shape.Value, StringComparer.Ordinal)
+                .OrderBy(static pair => pair.Key.Type.TypeId.Value.ToString("D10"), StringComparer.Ordinal)
                 .ThenBy(static pair => pair.Key.Type.Liquid)
                 .ThenBy(static pair => pair.Key.Operated);
             foreach (var pair in entries)

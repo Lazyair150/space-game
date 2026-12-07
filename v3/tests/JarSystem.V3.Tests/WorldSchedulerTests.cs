@@ -1,6 +1,7 @@
 using System.Linq;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving;
+using JarSystem.V3.Core.Solving.Model;
 using Xunit;
 
 namespace JarSystem.V3.Tests;
@@ -42,11 +43,13 @@ public sealed class WorldSchedulerTests
     {
         var world = TwoWaysWorld();
         var triangle = TestData.Jar("三角", LiquidMark.Yang);
+        var unrelated = TestData.Jar("圆", LiquidMark.Yin);
         world.Resource.AddJar(triangle);
+        world.Resource.AddJar(unrelated);
         var scheduler = new WorldScheduler(world);
 
         Assert.True(scheduler.TryStart(LongDemand(), out var longExecution));
-        Assert.Null(triangle.ExecutionId);
+        Assert.Null(unrelated.ExecutionId);
         Assert.True(scheduler.TryStart(CircleDemand(), out var circleExecution));
 
         return (world, scheduler, longExecution!, circleExecution!);
@@ -135,7 +138,7 @@ public sealed class WorldSchedulerTests
         }
 
         Assert.Equal(ExecutionState.WaitingBench, circleExecution.State);
-        var source = circleExecution.LockedJars.First(jar => jar.Type.Shape == TestData.Shape("三角"));
+        var source = circleExecution.LockedJars.First();
 
         // 外部世界把这只 jar 释放掉；队列队首复核时会发现“不属该执行”，
         // 所属执行实例自己进入失败路线并取消自己的队列项。
@@ -207,6 +210,26 @@ public sealed class WorldSchedulerTests
         Assert.Equal(ExecutionState.WaitingBench, execution!.State);
         Assert.NotNull(waitingTick);
         Assert.Equal(1, waitingTick!.Waiting);
+    }
+
+    [Fact]
+    public void SchedulerStartsTheRulePathSelectedByMonitor()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var order = LongDemand();
+        world.Secondary.AddJar(TestData.Jar("长"));
+        var monitor = new JarSystem.V3.Core.Solving.Monitor(world, new[] { order });
+        monitor.RunTick();
+        var selectedPath = monitor.Readout(order).SelectedPath;
+
+        Assert.NotNull(selectedPath);
+        var scheduler = new WorldScheduler(world);
+        Assert.True(scheduler.TryStart(order, selectedPath!, out var execution));
+
+        var run = scheduler.RunUntilIdle();
+
+        Assert.False(run.Blocked);
+        Assert.Equal(ExecutionState.Delivered, execution!.State);
     }
 
     [Fact]

@@ -180,7 +180,7 @@ public sealed class OrderLibraryTests
     public void UnknownShapeNameCannotBecomeAShapeId()
     {
         var error = Assert.Throws<ArgumentException>(() => new ShapeId("六边"));
-        Assert.Contains("未知的 Jar 形状名称", error.Message);
+        Assert.Contains("未知的 Jar 类型标识", error.Message);
     }
 
     [Fact]
@@ -225,7 +225,7 @@ public sealed class OrderLibraryTests
     {
         var template = OrderLibrary.Templates.Single(item => item.Id == "H1-01") with { Shape = default };
         var errors = OrderLibrary.Validate(template);
-        Assert.Contains(errors, error => error.Contains("不在四枚举内"));
+        Assert.Contains(errors, error => error.Contains("类型编号 0 无效"));
     }
 
     [Fact]
@@ -331,6 +331,74 @@ public sealed class OrderLibraryTests
         Assert.Equal(["圆", "方", "长", "三角"], OrderLibrary.ShapeNames);
         Assert.True(OrderLibrary.IsKnownShape(new ShapeId("方")));
         Assert.False(OrderLibrary.IsKnownShape(default));
+    }
+
+
+    [Fact]
+    public void NumericJarTypeIdsAreOpenEndedAndDoNotDependOnShapeNames()
+    {
+        var first = new ShapeId(105);
+        var second = new ShapeId(205);
+        var template = OrderLibrary.Create(
+            "EXTENDED-IDS",
+            [
+                new OrderDemandLine(first, LiquidMark.Empty, 2),
+                new OrderDemandLine(second, LiquidMark.Empty, 1),
+            ]);
+
+        Assert.Equal(105, first.Id);
+        Assert.Equal(205, second.Id);
+        Assert.NotEqual(first, second);
+        Assert.Equal(3, template.Total);
+        Assert.Equal("105", template.Shape.Value);
+        Assert.Empty(OrderLibrary.Validate(template));
+        Assert.Equal(2, template.ToDemand(OrderType.A).Counts[new JarType(first, LiquidMark.Empty)]);
+    }
+
+    [Fact]
+    public void JarTypeUsesJarTypeIdAsCanonicalIdentityAndKeepsLegacyShapeProjection()
+    {
+        var canonicalId = new JarTypeId(12005);
+        var legacyId = new ShapeId(12005);
+        var canonical = new JarType(canonicalId, LiquidMark.Yin);
+        var compatible = new JarType(legacyId, LiquidMark.Yin);
+
+        Assert.Equal(canonicalId, canonical.TypeId);
+        Assert.Equal(canonical, compatible);
+        Assert.Equal(12005, canonical.Shape.Id);
+        Assert.Equal(new JarTypeId(12005), (JarTypeId)legacyId);
+        Assert.Equal(legacyId, (ShapeId)canonicalId);
+        Assert.Equal(default, (JarTypeId)default(ShapeId));
+        Assert.Equal(default, (ShapeId)default(JarTypeId));
+        Assert.NotEqual(canonical, new JarType(canonicalId, LiquidMark.Empty));
+        Assert.NotEqual(canonical, new JarType(canonicalId, LiquidMark.Yang));
+    }
+
+    [Fact]
+    public void SameNumericTypeIdKeepsEmptyYinAndYangJarStatesDistinct()
+    {
+        var id = new ShapeId(9001);
+        var empty = new JarType(id, LiquidMark.Empty);
+        var yin = new JarType(id, LiquidMark.Yin);
+        var yang = new JarType(id, LiquidMark.Yang);
+
+        Assert.NotEqual(empty, yin);
+        Assert.NotEqual(empty, yang);
+        Assert.NotEqual(yin, yang);
+
+        var yinDemand = new OrderDemand(OrderType.A, new Dictionary<JarType, int>
+        {
+            [yin] = 3,
+            [new JarType(new ShapeId(9002), LiquidMark.Yin)] = 2,
+        });
+        var yangDemand = new OrderDemand(OrderType.B, new Dictionary<JarType, int>
+        {
+            [yang] = 4,
+        });
+
+        Assert.Equal(5, yinDemand.TotalJars);
+        Assert.Equal(3, yinDemand.Counts[yin]);
+        Assert.Equal(4, yangDemand.Counts[yang]);
     }
 
     private static IEnumerable<OrderDemandLine> SinglePass(IEnumerable<OrderDemandLine> lines)
