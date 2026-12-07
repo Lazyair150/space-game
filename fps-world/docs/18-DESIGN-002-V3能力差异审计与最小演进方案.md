@@ -37,7 +37,7 @@
 | A11 | 只有 Delivered 授权效果 | **OK（Core 侧）** | Core 执行生命周期与 Delivered 边界；FPS 需自行只在 Delivered 结算 | Host 纪律 |
 | A12 | 玩家级"工作台库/技能库"管理命令 | **GAP-H + 部分 GAP-C** | FPS 仅有 `_ownedWorkbenchInstances`（`GameSession.cs:27`）启动期全量拥有（`GameSession.cs:60-70`）；Core 有 `TryGetWorkbenchZone`（`World.cs:178-194`）但只扫两槽 | 库的"列出/选中"=H；库的"安置到任意位置"=C(A4) |
 | A13 | 技能拥有权/安置/快捷键三层分离 | **GAP-H** | FPS 现状 `_skillSlotAssignments` 有序 string（`GameSession.cs:22`）、硬编码 `"pulse"/"beam"`（`GameSession.cs:129`）、拥有权只是布尔（`GameSession.cs:130`） | 纯 FPS Host 建模，不入 V3 |
-| A14 | FPS 经 Contracts/Runtime 而非直连 Core | **GAP-H** | `FpsWorld.csproj:10` 唯一 ProjectReference 指向 **Core**；`GameSession.cs:1-5` using Core.Domain/Solving；`GameSession.cs:316,342,362,389` 直接 `TryAttachWorkbench/TryTransferJar/TryDetachWorkbench` | 迁移到 Runtime |
+| A14 | FPS 经 Contracts/Runtime 而非直连 Core | **已关闭**（2026-12-07） | `FpsWorld.csproj` 现引用 Contracts + Runtime；`fps-world/*.cs` 中 `JarSystem.V3.Core` 引用数为 0；`GameSession` 只持有 `V3WorldSession`，命令/快照/提交流/执行事件全走公开面 | 已迁移；由 `--self-test` 与 HTTP 回环验证 |
 | A15 | Jar 资源寻址用稳定身份 | **GAP-H（依赖 A6）** | `GameSession.cs:1063` `ResourceJarStateDto(int Index,...)`；`GameSession.cs:334-340` 用 `resourceIndex`+`ExpectedType` 字符串比对做乐观并发 | 索引漂移即误拒 |
 | A16 | Presentation 不持第二份账本 | **GAP-H（部分）** | FPS 无第二份资源/锁定账本（`GameSession.cs:632-638,726-737,779-791` 即时读 `_world`）；但 `_flowFrames` 复制整份快照当历史（`GameSession.cs:747-801`，`SmokeTest.cs:212-231` 直接断言副本） | 改为按提交事实增量投影 |
 | A17 | GODOT-001 Godot .NET Host Adapter | **UNKNOWN** | 仓库内无 Godot 项目/SDK（`v3/docs/33:40` 自述）；HostSample 不能替代（`16:148`） | 需项目所有者确认 Godot 工程位置或降级为非目标 |
@@ -91,10 +91,10 @@
 ## 5. GAP-HOST（A13/A14/A15/A16）——**不动 V3，纯 FPS 侧**
 
 按依赖顺序：
-1. **H-1 迁移 Runtime**：`FpsWorld.csproj:10` 改为引用 Contracts+Runtime；`GameSession.cs` 停止直接持有 `World`/`WorldScheduler`（`:37-38`），改用 `V3WorldSession` 公开命令（参照 `v3/samples/JarSystem.V3.HostSample/Program.cs:14,20,44,65` 的用法骨架）。
-2. **H-2 身份映射表**：FPS 游戏身份（角色/技能石/输送带弹珠）↔ V3 稳定 Id 分开存表；`ResourceJarStateDto`（`GameSession.cs:1063`）从 `Index` 改为携带 JarId；`GameSession.cs:334-340` 的"索引+类型字符串"乐观并发改为"Id+版本"。
+1. **H-1 迁移 Runtime**：**已完成**（2026-12-07）。`FpsWorld.csproj` 引用 Contracts + Runtime；`GameSession` 停止持有 `World`/`WorldScheduler`，改用 `V3WorldSession`。迁移中发现并解决了 Runtime 的"单线程归属"约束：Web 每请求一个线程，故 `GameSession` 用单线程工作队列把所有入口编组到归属线程（否则 `AdvanceTick` 抛 `WrongThread`）。
+2. **H-2 身份映射表**：**已完成**。`ResourceJarStateDto`/`FlowJarSnapshotDto` 携带 JarId；转移以 `jarId` 寻址，类型字符串只做乐观校验；工作台实例以 `V3WorkbenchId` 为身份。
 3. **H-3 拥有权与安置建模**：把 `_ownsBeamSkillStone` 布尔（`GameSession.cs:130`）升级为 SkillStone 拥有权集合；`_skillSlotAssignments`（`GameSession.cs:22`）拆成 SkillPlacement + InputBinding 两层（O9/O10）。
-4. **H-4 投影去副本**：`_flowFrames`（`GameSession.cs:747-801`）改为提交事实增量投影；同步改 `SmokeTest.cs:212-231` 的断言口径（**改断言依据，不是放宽断言**）。
+4. **H-4 投影去副本**：**已改为提交事实增量投影**。`_flowFrames` 由 `GetCommits` 驱动，每帧对应一条真实提交；SmokeTest 的断言依据改为公开提交记录（`CommitId`/`Zones`/`DeliveredJars`），`V3:Locked` 的占用与预留从提交快照读取，未放宽断言。剩余：Web 侧仍直连 Core（A14 只要求 FPS）。
 
 > H-1 与 M-JAR 有交叠：M-JAR 先落 Core，H-2 才有稳定 Id 可映射。故 **M-JAR 先于 H-2**。
 

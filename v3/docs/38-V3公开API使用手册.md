@@ -1,6 +1,6 @@
 # V3 公开宿主 API 使用手册
 
-> 契约版本：`1.0.0-preview.6`
+> 契约版本：`1.0.0-preview.7`
 > 程序集：`JarSystem.V3.Contracts`、`JarSystem.V3.Runtime`
 > 目标：Godot .NET / C# 游戏宿主及其它 .NET 应用
 
@@ -94,6 +94,17 @@ Workbench ID 对应 Core Workbench 的稳定身份。Jar 的稳定身份由 Core
 `StateChanged` 在成功的 Runtime 命令、Workbench Runtime 注册和 Scheduler 推进后触发。事件参数包含 WorldId、WorldVersion、SessionRevision、SchedulerTick 和原因标记。SessionRevision 与 CaptureSnapshot().SessionRevision 对齐。观察者异常会被隔离，最近错误可通过 `ObserverErrors` 查询。
 
 通知回调中允许读取快照；禁止重入写命令。观察者异常不会撤销已经完成的命令。
+
+### 6.1 观察流（提交记录与执行事件）
+
+外部宿主画"资源怎么流动"不需要直连 Core，从两个只读序列读取即可（ADR-0010）：
+
+- `GetCommits(afterCommitId, maxCount)`：读取 `afterCommitId` 之后成功提交的记录。每条记录带 `CommitId`、`Transition`、`ExecutionId`、`WorldVersion`、`Facts`，以及**提交完成瞬间**的四区快照与工作台快照。`Zones[*].LiquidStocks` 按液性分账，`Reservations` 给出预留明细，`Workbenches[*].Queue` 给出队列项。记录是有界缓冲（最近 256 条），`LastCommitId` 可做增量拉取游标。
+- `GetExecutionEvents(handle)`：一次执行的全部过程事件，`Sequence` 单调递增。`Delivered` 事件带 `DeliveredJars`（`JarId` + 形状 + 液性），交付后仍可查询。
+
+这两条流只回答"发生过什么"，不支持回滚、重放或存档；宿主可据此重建视觉对象，但不得反写世界，也不得据此推导可行性。可行性用 `PreviewOrder`，实际代价读 `V3ExecutionSnapshot.ActualCost`，两者不得互相冒充。
+
+注意线程约束：观察查询同样必须在 Session 创建线程执行。Web 类宿主（每请求一个线程）需把调用编组到同一归属线程；`fps-world` 用单线程工作队列实现。
 
 ## 7. 推进模型
 

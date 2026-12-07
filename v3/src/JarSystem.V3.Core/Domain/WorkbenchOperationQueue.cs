@@ -90,7 +90,7 @@ public sealed class WorkbenchOperationQueue
 
     internal bool HasPendingResults => _results.Count > 0;
 
-    internal int PendingResultCount => _results.Count;
+    public int PendingResultCount => _results.Count;
 
     /// <summary>追加到队尾；入队本身不占用工作台、不改变 jar/液体。</summary>
     internal int Enqueue(int executionId, WorkbenchOperation operation, Jar jar)

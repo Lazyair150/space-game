@@ -20,6 +20,9 @@ public sealed class V3WorldSession : IDisposable
     private readonly Dictionary<V3ExecutionHandle, V3Solving.Execution> _executions = [];
     private readonly Dictionary<V3Solving.Execution, V3ExecutionHandle> _executionHandles =
         new(ReferenceEqualityComparer.Instance);
+    private readonly List<V3CommitRecord> _commits = [];
+    private IDisposable? _commitSubscription;
+    private const int CommitBufferCapacity = 256;
     private readonly List<string> _observerErrors = [];
     private bool _disposed;
     private bool _notifying;
@@ -64,6 +67,7 @@ public sealed class V3WorldSession : IDisposable
 
         EnsureBootstrap(_world.Seal());
         _scheduler = new V3Solving.WorldScheduler(_world);
+        _commitSubscription = _world.ObserveCommits(OnCommitted);
     }
 
     public static string ApiVersion => V3ApiVersion.Version;
@@ -406,6 +410,71 @@ public sealed class V3WorldSession : IDisposable
             Array.AsReadOnly(executions));
     }
 
+    /// <summary>
+    /// 读取 <paramref name="afterCommitId"/> 之后成功提交的公开记录（ADR-0010 D2）。
+    /// 记录是向前追加的事实，只覆盖最近有界条数；返回空列表表示没有更新的提交，
+    /// 不表示世界没有变化（提交缓冲被淘汰时宿主可用 CommitId 间隙判断）。
+    /// </summary>
+    public IReadOnlyList<V3CommitRecord> GetCommits(long afterCommitId = 0, int maxCount = 128)
+    {
+        EnsureReadable();
+        if (maxCount <= 0) return Array.Empty<V3CommitRecord>();
+        return Array.AsReadOnly(_commits
+            .Where(record => record.CommitId > afterCommitId)
+            .OrderBy(record => record.CommitId)
+            .Take(maxCount)
+            .ToArray());
+    }
+
+    /// <summary>最近一次成功提交的编号；尚无可读记录时为 0。</summary>
+    public long LastCommitId
+    {
+        get
+        {
+            EnsureReadable();
+            return _commits.Count == 0 ? 0 : _commits[^1].CommitId;
+        }
+    }
+
+    /// <summary>
+    /// 读取一次执行的全部过程事件（ADR-0010 D3）。执行进入终态后仍可查询，
+    /// 使宿主能在交付之后继续读到"交付了什么"。
+    /// </summary>
+    public IReadOnlyList<V3ExecutionEvent> GetExecutionEvents(V3ExecutionHandle handle)
+    {
+        EnsureReadable();
+        if (!_executions.TryGetValue(handle, out var execution))
+            throw new ArgumentException($"找不到 Execution：{handle}。", nameof(handle));
+
+        var events = new List<V3ExecutionEvent>(execution.Events.Count);
+        foreach (var item in execution.Events)
+        {
+            IReadOnlyList<V3DeliveredJar>? delivered = null;
+            if (item.Kind == V3Solving.ExecutionEventKind.Delivered && item.Jars is { Count: > 0 } jars)
+            {
+                delivered = Array.AsReadOnly(jars
+                    .Select(jar => new V3DeliveredJar(GetJarId(jar), jar.Type.Shape.Value, ToApi(jar.Type.Liquid)))
+                    .ToArray());
+            }
+
+            events.Add(new V3ExecutionEvent(
+                handle,
+                execution.ExecutionId,
+                item.Sequence,
+                item.Kind.ToString(),
+                item.Description,
+                item.Cost,
+                item.JarCount,
+                item.LiquidCount,
+                item.StageIndex,
+                item.FromZone,
+                item.ToZone,
+                delivered));
+        }
+
+        return Array.AsReadOnly(events.ToArray());
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -413,6 +482,9 @@ public sealed class V3WorldSession : IDisposable
         if (_notifying) throw new InvalidOperationException("状态变化通知中不能关闭 V3 Session。");
         _disposed = true;
         StateChanged = null;
+        _commitSubscription?.Dispose();
+        _commitSubscription = null;
+        _commits.Clear();
         _workbenches.Clear();
         _jars.Clear();
         _jarIds.Clear();
@@ -422,13 +494,136 @@ public sealed class V3WorldSession : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    private void OnCommitted(V3Domain.WorldCommitRecord record)
+    {
+        IReadOnlyList<V3ZoneSnapshot>? zones = null;
+        IReadOnlyList<V3WorkbenchSnapshot>? workbenches = null;
+        if (record.Snapshot is { } snapshot)
+        {
+            zones = Array.AsReadOnly(snapshot.Zones.Select(CaptureCommitZone).ToArray());
+            workbenches = Array.AsReadOnly(snapshot.Zones
+                .Where(zone => zone.Workbench is not null)
+                .Select(zone => CaptureCommitWorkbench(zone))
+                .ToArray());
+        }
+
+        _commits.Add(new V3CommitRecord(
+            Id,
+            record.CommitId,
+            record.Transition,
+            record.ExecutionId,
+            record.WorldVersion,
+            Array.AsReadOnly(record.Facts.ToArray()),
+            zones,
+            record.SnapshotCaptureFailed,
+            workbenches));
+
+        if (_commits.Count > CommitBufferCapacity)
+            _commits.RemoveRange(0, _commits.Count - CommitBufferCapacity);
+    }
+
+    private V3ZoneSnapshot CaptureCommitZone(V3Domain.ZoneResourceSnapshot zone)
+    {
+        var apiZone = zone.ZoneIndex switch
+        {
+            V3Model.ModelState.Resource => V3Zone.Resource,
+            V3Model.ModelState.Main => V3Zone.Main,
+            V3Model.ModelState.Secondary => V3Zone.Secondary,
+            _ => V3Zone.Order,
+        };
+        var jars = zone.Jars.Select(jar => new V3JarSnapshot(
+            new V3JarId(jar.JarId.Value),
+            new V3JarType(jar.Shape.Value, ToApi(jar.Liquid)),
+            jar.ExecutionId is not null,
+            FindExecutionHandle(jar.ExecutionId),
+            jar.ExecutionId)).ToArray();
+        var stocks = (zone.LiquidStocks ?? Array.Empty<V3Domain.LiquidStockSnapshot>())
+            .OrderBy(stock => stock.Type)
+            .Select(stock => new V3LiquidStock(
+                ToApi(stock.Type), stock.Count, stock.ReservedCount, stock.AvailableCount))
+            .ToArray();
+        var reservations = (zone.LiquidReservationDetails ?? Array.Empty<V3Domain.LiquidReservationDetailSnapshot>())
+            .Select(item => new V3Reservation(item.ExecutionId, item.Count))
+            .ToArray();
+        return new V3ZoneSnapshot(
+            apiZone,
+            zone.ZoneVersion,
+            zone.JarCapacity,
+            zone.LiquidCapacity,
+            ToApi(zone.StoredLiquidType),
+            zone.StoredLiquidCount,
+            zone.ReservedLiquidCount,
+            zone.AvailableLiquidCount,
+            zone.Workbench is null ? null : ToApi(zone.Workbench.WorkbenchId),
+            zone.Workbench is null ? 0 : FindSlotGeneration(zone.Workbench.WorkbenchId),
+            Array.AsReadOnly(jars),
+            Array.AsReadOnly(stocks),
+            Array.AsReadOnly(reservations));
+    }
+
+    private V3WorkbenchSnapshot CaptureCommitWorkbench(V3Domain.ZoneResourceSnapshot zone)
+    {
+        var workbench = zone.Workbench!;
+        var queue = workbench.Queue
+            .Select(entry => new V3WorkbenchQueueEntry(
+                entry.ExecutionId,
+                entry.Operation,
+                entry.JarShape.Value,
+                ToApi(entry.JarLiquid),
+                entry.JarExecutionId))
+            .ToArray();
+        return new V3WorkbenchSnapshot(
+            ToApi(workbench.WorkbenchId),
+            zone.ZoneIndex switch
+            {
+                V3Model.ModelState.Main => V3Zone.Main,
+                V3Model.ModelState.Secondary => V3Zone.Secondary,
+                _ => null,
+            },
+            FindSlotGeneration(workbench.WorkbenchId),
+            workbench.JarCapacity,
+            workbench.LiquidCapacity,
+            Array.AsReadOnly(workbench.MainShapes.Select(shape => shape.Value).ToArray()),
+            Array.AsReadOnly(workbench.ExtraShapes.Select(shape => shape.Value).ToArray()),
+            Array.AsReadOnly(workbench.AcceptedLiquids.Select(ToApi).ToArray()),
+            ToApi(workbench.StoredLiquidType),
+            workbench.StoredLiquidCount,
+            0,
+            workbench.StoredLiquidCount,
+            workbench.Queue.Count,
+            zone.Jars.Count,
+            Array.AsReadOnly(queue),
+            workbench.PendingResultCount);
+    }
+
+    private int FindSlotGeneration(V3Domain.WorkbenchId workbenchId)
+    {
+        if (!_workbenches.TryGetValue(new V3WorkbenchId(workbenchId.Value), out var workbench))
+            return 0;
+        return _world.TryGetWorkbenchZone(workbench.Id, out var zone) && zone is not null
+            ? zone.Generation
+            : 0;
+    }
+
     private V3ZoneSnapshot CaptureZone(V3Zone id, V3Domain.Zone zone)
     {
         var jars = zone.Jars.Select(jar => new V3JarSnapshot(
             GetJarId(jar),
             ToApi(jar.Type),
             jar.IsOccupied,
-            FindExecutionHandle(jar.ExecutionId))).ToArray();
+            FindExecutionHandle(jar.ExecutionId),
+            jar.ExecutionId)).ToArray();
+        var stocks = zone.LiquidStocks
+            .OrderBy(pair => pair.Key)
+            .Select(pair => new V3LiquidStock(
+                ToApi(pair.Key),
+                pair.Value,
+                zone.ReservedLiquidCountForType(pair.Key),
+                zone.AvailableLiquidCountFor(pair.Key)))
+            .ToArray();
+        var reservations = zone.LiquidReservationSnapshot()
+            .Select(pair => new V3Reservation(pair.Key, pair.Value))
+            .ToArray();
         return new V3ZoneSnapshot(
             id,
             _world.ZoneVersion(zone),
@@ -440,7 +635,9 @@ public sealed class V3WorldSession : IDisposable
             zone.AvailableLiquidCount,
             zone.Workbench is null ? null : ToApi(zone.Workbench.Id),
             zone.Generation,
-            Array.AsReadOnly(jars));
+            Array.AsReadOnly(jars),
+            Array.AsReadOnly(stocks),
+            Array.AsReadOnly(reservations));
     }
 
     private V3WorkbenchSnapshot CaptureWorkbench(V3WorkbenchId id, V3Domain.Workbench workbench)
@@ -452,6 +649,15 @@ public sealed class V3WorldSession : IDisposable
             installedAt = ToApi(zone);
             generation = zone.Generation;
         }
+
+        var queue = workbench.OperationQueue.Entries
+            .Select(entry => new V3WorkbenchQueueEntry(
+                entry.ExecutionId,
+                entry.Operation.ToString(),
+                entry.Jar.Type.Shape.Value,
+                ToApi(entry.Jar.Type.Liquid),
+                entry.Jar.ExecutionId))
+            .ToArray();
 
         return new V3WorkbenchSnapshot(
             id,
@@ -466,7 +672,10 @@ public sealed class V3WorldSession : IDisposable
             workbench.StoredLiquidCount,
             workbench.ReservedLiquidCount,
             workbench.AvailableLiquidCount,
-            workbench.OperationQueue.Count);
+            workbench.OperationQueue.Count,
+            workbench.Jars.Count,
+            Array.AsReadOnly(queue),
+            workbench.OperationQueue.PendingResultCount);
     }
 
     private V3ExecutionSnapshot CaptureExecution(V3Solving.Execution execution) =>
@@ -480,7 +689,8 @@ public sealed class V3WorldSession : IDisposable
             execution.StageIndex,
             execution.StageName,
             execution.StageOk,
-            execution.ActualCost);
+            execution.ActualCost,
+            execution.ExecutionId);
 
     private V3ExecutionHandle? FindExecutionHandle(int? executionId)
     {

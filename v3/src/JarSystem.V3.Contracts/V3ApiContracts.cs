@@ -189,7 +189,21 @@ public sealed record V3JarSnapshot(
     V3JarId Id,
     V3JarType Type,
     bool IsLocked,
-    V3ExecutionHandle? LockedBy);
+    V3ExecutionHandle? LockedBy,
+    int? LockedExecutionId = null);
+
+/// <summary>
+/// 一种液性在一个区域里的库存分账。区域可同时持有阴/阳液，
+/// 因此"当前液性"这类单值字段只是提示，真实数量必须按 <see cref="Type"/> 读取（ADR-0010 D4）。
+/// </summary>
+public sealed record V3LiquidStock(
+    V3Liquid Type,
+    int Count,
+    int ReservedCount,
+    int AvailableCount);
+
+/// <summary>一次执行在某区域留下的液体预留明细。</summary>
+public sealed record V3Reservation(int ExecutionId, int Count);
 
 public sealed record V3ZoneSnapshot(
     V3Zone Zone,
@@ -202,7 +216,16 @@ public sealed record V3ZoneSnapshot(
     int AvailableLiquidCount,
     V3WorkbenchId? WorkbenchId,
     int SlotGeneration,
-    IReadOnlyList<V3JarSnapshot> Jars);
+    IReadOnlyList<V3JarSnapshot> Jars,
+    IReadOnlyList<V3LiquidStock>? LiquidStocks = null,
+    IReadOnlyList<V3Reservation>? Reservations = null);
+
+public sealed record V3WorkbenchQueueEntry(
+    int ExecutionId,
+    string Operation,
+    string JarShape,
+    V3Liquid JarLiquid,
+    int? JarExecutionId);
 
 public sealed record V3WorkbenchSnapshot(
     V3WorkbenchId Id,
@@ -217,7 +240,10 @@ public sealed record V3WorkbenchSnapshot(
     int StoredLiquidCount,
     int ReservedLiquidCount,
     int AvailableLiquidCount,
-    int QueueCount);
+    int QueueCount,
+    int JarCount = 0,
+    IReadOnlyList<V3WorkbenchQueueEntry>? Queue = null,
+    int PendingResultCount = 0);
 
 /// <summary>
 /// 一次执行的公开投影。<see cref="ActualCost"/> 是已发生事件的代价合计（执行事实），
@@ -234,7 +260,44 @@ public sealed record V3ExecutionSnapshot(
     int StageIndex,
     string StageName,
     bool StageOk,
-    int ActualCost = 0);
+    int ActualCost = 0,
+    int? ExecutionId = null);
+
+/// <summary>交付产物：一条 Delivered 事实指名"哪一只"进入了指定形态（ADR-0010 D3）。</summary>
+public sealed record V3DeliveredJar(V3JarId Id, string Shape, V3Liquid Liquid);
+
+/// <summary>
+/// 一条执行过程事件。<see cref="Sequence"/> 在同一执行内单调递增；
+/// 描述是给人看的，数值是给断言与投影用的（ADR-0010 D3）。
+/// </summary>
+public sealed record V3ExecutionEvent(
+    V3ExecutionHandle Handle,
+    int? ExecutionId,
+    int Sequence,
+    string Kind,
+    string Description,
+    int Cost,
+    int JarCount,
+    int LiquidCount,
+    int StageIndex,
+    string? FromZone = null,
+    string? ToZone = null,
+    IReadOnlyList<V3DeliveredJar>? DeliveredJars = null);
+
+/// <summary>
+/// 一次成功提交的公开只读记录。它是向前追加的事实，不提供回滚或恢复；
+/// <see cref="Zones"/> 是提交完成瞬间的区域资源快照，不是调用时的当前状态（ADR-0010 D2）。
+/// </summary>
+public sealed record V3CommitRecord(
+    V3WorldId WorldId,
+    long CommitId,
+    string Transition,
+    int? ExecutionId,
+    int WorldVersion,
+    IReadOnlyList<string> Facts,
+    IReadOnlyList<V3ZoneSnapshot>? Zones,
+    bool SnapshotCaptureFailed = false,
+    IReadOnlyList<V3WorkbenchSnapshot>? Workbenches = null);
 
 public sealed record V3SchedulerTick(
     int Events,
@@ -279,5 +342,5 @@ public static class V3ApiVersion
     public const int Major = 1;
     public const int Minor = 0;
     public const int Patch = 0;
-    public const string Version = "1.0.0-preview.6";
+    public const string Version = "1.0.0-preview.7";
 }

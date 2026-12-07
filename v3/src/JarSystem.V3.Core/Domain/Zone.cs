@@ -253,7 +253,7 @@ public sealed class Zone
     }
 
     /// <summary>返回预留归属的只读快照，供世界不变式检查使用。</summary>
-    internal IReadOnlyDictionary<int, int> LiquidReservationSnapshot() =>
+    public IReadOnlyDictionary<int, int> LiquidReservationSnapshot() =>
         Workbench?.LiquidReservationSnapshot() ?? _liquidReservations
             .GroupBy(pair => pair.Key.ExecutionId)
             .ToDictionary(group => group.Key, group => group.Sum(pair => pair.Value));

@@ -1,4 +1,4 @@
-using JarSystem.V3.Core.Solving;
+using JarSystem.V3.Contracts;
 
 namespace FpsWorld;
 
@@ -9,41 +9,45 @@ internal static class SmokeTest
         var session = new GameSession();
         if (session.State().IsLaunched) throw new InvalidOperationException("新会话必须先进入战前构筑，不得自动启动战斗。");
         var initial = session.Launch(new LoadoutRequest("ranger-01", "starter-main", "starter-secondary", new[] { "pulse" }));
-        if (ElementJarMapping.ShapeFor(ElementKind.Fire) != new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Circle) ||
-            ElementJarMapping.ShapeFor(ElementKind.Lightning) != new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Square) ||
-            ElementJarMapping.ShapeFor(ElementKind.Ice) != new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Long) ||
-            ElementJarMapping.DisplayNameFor(new JarSystem.V3.Core.Domain.ShapeId(JarSystem.V3.Core.Domain.JarShapeKind.Square)) != "电")
-            throw new InvalidOperationException("火/电/冰必须通过 V3 ShapeId 映射，不能依赖 Jar 的固定 InnateElement 标签。");
+        if (ElementJarMapping.ShapeFor(ElementKind.Fire) != "圆" ||
+            ElementJarMapping.ShapeFor(ElementKind.Lightning) != "方" ||
+            ElementJarMapping.ShapeFor(ElementKind.Ice) != "长" ||
+            ElementJarMapping.DisplayNameFor("方") != "电")
+            throw new InvalidOperationException("火/电/冰必须通过契约层形状字符串映射，不能依赖 Jar 的固定 InnateElement 标签。");
 
         var pulseDefinition = SkillCatalog.StartingSkills.Single(skill => skill.Id == "pulse");
         var beamDefinition = SkillCatalog.StartingSkills.Single(skill => skill.Id == "beam");
         if (SkillCatalog.StartingSkills.Count != 2 ||
             SkillCatalog.StartingSkills.Select(skill => skill.Id).Distinct(StringComparer.Ordinal).Count() != 2 ||
-            pulseDefinition.Profile.Tier != OrderTier.Low ||
-            pulseDefinition.Profile.Polarity != OrderPolarity.Neutral ||
-            pulseDefinition.Profile.Shape.Value != "方" ||
+            pulseDefinition.Profile.Tier != SkillTier.Low ||
+            pulseDefinition.Profile.Polarity != SkillPolarity.Neutral ||
+            pulseDefinition.Profile.Shape != "方" ||
             pulseDefinition.DemandLines.Count != 1 ||
-            pulseDefinition.ToOrderDemand().TotalJars != 1 ||
-            beamDefinition.Profile.Tier != OrderTier.Low ||
-            beamDefinition.Profile.Polarity != OrderPolarity.Neutral ||
-            beamDefinition.Profile.Shape.Value != "长" ||
-            beamDefinition.OrderType != JarSystem.V3.Core.Domain.OrderType.B)
+            pulseDefinition.ToOrderRequest().Counts.Values.Sum() != 1 ||
+            beamDefinition.Profile.Tier != SkillTier.Low ||
+            beamDefinition.Profile.Polarity != SkillPolarity.Neutral ||
+            beamDefinition.Profile.Shape != "长" ||
+            beamDefinition.OrderType != V3OrderType.B)
             throw new InvalidOperationException("初始技能必须通过有序需求行生成 V3 订单，并保留 Pulse / Beam 的低级中性需求语义。");
 
         if (SkillBlueprintCatalog.Blueprints.Count != 9 ||
             SkillBlueprintCatalog.Blueprints.Select(item => item.SkillId).Distinct(StringComparer.Ordinal).Count() != 9 ||
             SkillBlueprintCatalog.Blueprints.Select(item => item.TemplateId).Distinct(StringComparer.Ordinal).Count() != 9 ||
-            !SkillBlueprintCatalog.Blueprints.Select(item => item.TemplateId).ToHashSet(StringComparer.Ordinal)
-                .SetEquals(OrderLibrary.Templates.Select(item => item.Id)) ||
-            SkillBlueprintCatalog.Blueprints.Any(item => item.EffectImplemented))
-            throw new InvalidOperationException("九种技能蓝图必须与 V3 九种模板一一映射；未实现的效果不能标记为可玩。");
+            SkillBlueprintCatalog.Blueprints.Any(item => item.DemandLines.Count == 0) ||
+            SkillBlueprintCatalog.Blueprints.Any(item => item.EffectImplemented) ||
+            SkillBlueprintCatalog.Blueprints.Any(item =>
+            {
+                try { _ = SkillCatalog.Classify(item.DemandLines); return false; }
+                catch (ArgumentException) { return true; }
+            }))
+            throw new InvalidOperationException("九种技能蓝图必须各有唯一身份与可分类的需求行；未实现的效果不能标记为可玩。");
 
-        var catalogInstances = WorkbenchCatalog.Presets.Select(preset => preset.CreateInstance()).ToArray();
+        var catalogDefinitions = WorkbenchCatalog.Presets.Select(preset => preset.ToDefinition()).ToArray();
         if (WorkbenchCatalog.Presets.Select(preset => preset.Id).Distinct(StringComparer.Ordinal).Count() != WorkbenchCatalog.Presets.Count ||
             WorkbenchCatalog.Presets.Count < 5 ||
-            catalogInstances.Any(instance => instance.GetType() != typeof(JarSystem.V3.Core.Domain.Workbench)) ||
-            !WorkbenchCatalog.CreateInstance("starter-main").MainShapes.Select(shape => shape.Value).SequenceEqual(new[] { "圆", "方" }))
-            throw new InvalidOperationException("功法库配置必须有唯一 ID，并创建同一 Workbench 类型而非功能子类。");
+            catalogDefinitions.Any(definition => definition.JarCapacity <= 0 || definition.MainShapes.Count == 0) ||
+            !WorkbenchCatalog.Require("starter-main").MainShapes.SequenceEqual(new[] { "圆", "方" }))
+            throw new InvalidOperationException("功法库配置必须有唯一 ID，并给出可装配的 Workbench 定义。");
 
         if (!initial.IsLaunched || initial.SkillSlotAssignments is null || !initial.SkillSlotAssignments.SequenceEqual(new[] { "pulse" }) ||
             string.IsNullOrWhiteSpace(initial.LoadoutFingerprint))

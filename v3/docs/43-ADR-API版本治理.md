@@ -31,6 +31,13 @@
 - 负面：新增公开成员前需要多想一步（这是有意的摩擦）。
 - 验收：新增公开面快照测试（ApiPublicSurfaceTests 锁定类型/成员/DTO 属性/错误码；V3ContractBoundaryTests 覆盖行为契约）；docs/35 API-003 行更新为"已实施"。
 
+## 版本记录
+
+- `1.0.0-preview.4`：`V3JarId`/`V3JarSnapshot` 等 Jar 稳定身份（JAR-ID-001）。
+- `1.0.0-preview.5`：`V3ExecutionState.Failed` 与 `Aborted` 分离（PROC-02）。
+- `1.0.0-preview.6`：`V3ExecutionSnapshot.ActualCost`（PROC-04）。
+- `1.0.0-preview.7`：ADR-0010 观察契约——`V3CommitRecord`、`V3ExecutionEvent`、`V3DeliveredJar`、`V3LiquidStock`、`V3Reservation`、`V3WorkbenchQueueEntry`；`GetCommits`/`GetExecutionEvents`/`LastCommitId`；`V3ZoneSnapshot`/`V3WorkbenchSnapshot`/`V3JarSnapshot` 新增可选字段（PROJ-02）。
+
 ## 待办（进入 1.0.0 正式版时）
 
 - 发布 `1.0.0` 常量与 CHANGELOG；

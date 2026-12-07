@@ -1,4 +1,4 @@
-using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Contracts;
 
 namespace FpsWorld;
 
@@ -7,13 +7,13 @@ internal sealed record CharacterDefinition(
     string Name,
     string Description,
     ElementKind Element,
-    LiquidMark LiquidSlotType)
+    V3Liquid LiquidSlotType)
 {
     public static IReadOnlyList<CharacterDefinition> All { get; } = Array.AsReadOnly(new[]
     {
-        new CharacterDefinition("ranger-01", "Ranger-01 · 炉心游骑兵", "火元素 Jar 生产；液体槽激活阳液。", ElementKind.Fire, LiquidMark.Yang),
-        new CharacterDefinition("storm-02", "Storm-02 · 雷纹行者", "电元素 Jar 生产；液体槽激活阴液。", ElementKind.Lightning, LiquidMark.Yin),
-        new CharacterDefinition("frost-03", "Frost-03 · 寒境守望者", "冰元素 Jar 生产；液体槽激活阴液。", ElementKind.Ice, LiquidMark.Yin),
+        new CharacterDefinition("ranger-01", "Ranger-01 · 炉心游骑兵", "火元素 Jar 生产；液体槽激活阳液。", ElementKind.Fire, V3Liquid.Yang),
+        new CharacterDefinition("storm-02", "Storm-02 · 雷纹行者", "电元素 Jar 生产；液体槽激活阴液。", ElementKind.Lightning, V3Liquid.Yin),
+        new CharacterDefinition("frost-03", "Frost-03 · 寒境守望者", "冰元素 Jar 生产；液体槽激活阴液。", ElementKind.Ice, V3Liquid.Yin),
     });
 
     public static CharacterDefinition Resolve(string id) =>

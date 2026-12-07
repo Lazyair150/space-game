@@ -60,17 +60,17 @@
 - **旧条目**：`fps-world/GameSession.cs:327-342`（`TransferJarToWorkbench(int resourceIndex, ..., string expectedType)`）、`:1063`（`ResourceJarStateDto(int Index, string Type, ...)`）。
 - **疑似问题**：插入 Jar 后下标漂移，视觉与命令串号。
 - **可能替代**：ADR-0008 V1/V2。
-- **本轮证据**：Core `Jar.Id` 稳定；Runtime `V3JarId` 由 Core 身份派生（`V3WorldSession.cs:496-507`）；FPS 仍未消费。
+- **本轮证据**：Core `Jar.Id` 稳定；Runtime `V3JarId` 由 Core 身份派生；**2026-12-07 FPS 已消费**：`TransferJarToWorkbench(string jarId,…)`、`ResourceJarStateDto`/`FlowJarSnapshotDto` 均携带 JarId，类型字符串仅做乐观校验。
 - **待确认**：无（缺口明确）；判定为"待迁移"还是其他，由用户决定。
-- **状态**：待重验。
+- **状态**：待重验（实现证据已补齐，等待用户判定是否封存）。
 
 ### SUP-006 Web 会话门面直连 Core
 
 - **旧条目**：`v3/src/JarSystem.V3.Web/JarSystem.V3.Web.csproj:11` 直接引用 Core；`Web/GameSession.cs` 自行实现会话语义。
 - **疑似问题**：与 Runtime `V3WorldSession` 形成两套门面，语义可能漂移。
 - **可能替代**：ADR-0008 §3、DESIGN-002 A14。
-- **本轮证据**：Web DTO 的 `JarDto/JarMoveDto/JarChangeDto` 无 JarId（`Web/GameSession.cs:861,923,925`）；`V3JarSnapshot` 已有 Id（Contracts `:187-191`）。
-- **待确认**：Web 是否纳入统一的 Runtime 宿主迁移范围。
+- **本轮证据**：Web DTO 的 `JarDto/JarMoveDto/JarChangeDto` 无 JarId（`Web/GameSession.cs:861,923,925`）；`V3JarSnapshot` 已有 Id（Contracts）；**2026-12-07 FPS 已迁入 Runtime（A14 关闭）**，Web 仍直连 Core，两套门面并存的范围缩小到一个宿主。
+- **待确认**：Web 是否纳入统一的 Runtime 宿主迁移范围（BURDEN-01）。
 - **状态**：待重验。
 
 ### SUP-007 多液性资源区用单液种 API 判断
