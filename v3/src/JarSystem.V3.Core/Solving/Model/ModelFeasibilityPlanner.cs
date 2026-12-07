@@ -48,6 +48,14 @@ public sealed class ModelFeasibilityPath
     public int LastWorkbenchZone { get; }
     public int Cost { get; }
 
+    public int PredictedCost(World world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        if (!TryResolveLiquidFlow(world, out var transfers, out _))
+            return int.MaxValue;
+        return Cost + transfers.Values.Sum(transfer => transfer.Count);
+    }
+
     /// <summary>检查当前世界是否满足这条规则路径的初始资源条件；不改变世界。</summary>
     public bool Matches(World world)
     {
@@ -132,7 +140,7 @@ public sealed class ModelFeasibilityPath
                 (gateIndex * 2) + 2));
         }
 
-        return new ModelPlan(actions, Cost);
+        return new ModelPlan(actions, actions.Sum(action => action.Cost));
     }
 
     private bool TryResolveLiquidFlow(
@@ -305,11 +313,7 @@ public static class ModelFeasibilityPlanner
 
         void Combine(int demandIndex, int copyIndex, int minOptionIndex)
         {
-            if (unique.Count >= maxPaths)
-            {
-                truncated = true;
-                return;
-            }
+            if (truncated) return;
 
             if (demandIndex == demands.Length)
             {
@@ -351,8 +355,14 @@ public static class ModelFeasibilityPlanner
             {
                 var path = new ModelFeasibilityPath(current, lastZone);
                 if (!CapacityRulesAllow(path, benches)) return;
-                unique.TryAdd(PathKey(path), path);
-                if (unique.Count >= maxPaths) truncated = true;
+                var key = PathKey(path);
+                if (unique.ContainsKey(key)) return;
+                if (unique.Count >= maxPaths)
+                {
+                    truncated = true;
+                    return;
+                }
+                unique.Add(key, path);
                 return;
             }
 
