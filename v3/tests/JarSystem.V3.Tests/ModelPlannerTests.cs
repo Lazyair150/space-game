@@ -90,6 +90,23 @@ public sealed class ModelPlannerTests
     }
 
     [Fact]
+    public void BOrderCanBypassSmallerMainCapacityWhenAllRequiredJarsStartAtSecondary()
+    {
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 4),
+            TestData.Secondary(jarCapacity: 5));
+        var demand = Demand(OrderType.B, ("长", LiquidMark.Empty, 5));
+        for (var i = 0; i < 5; i++)
+            world.Secondary.AddJar(TestData.Jar("长"));
+
+        var result = ModelPlanner.Solve(world, demand);
+
+        Assert.Contains(result.Paths, path =>
+            path.Matches(world) &&
+            path.SourceJars.Keys.All(source => source.Zone == ModelState.Secondary));
+    }
+
+    [Fact]
     public void LockedJarInTargetWorkbenchOccupiesCapacityButCannotSatisfyPath()
     {
         var world = new World(
