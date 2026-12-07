@@ -34,6 +34,12 @@ public sealed record OrderReadout(
     /// 界面必须分别标注「预计 / 实际」（ADR-0008 V8）。
     /// </summary>
     public int PredictedCost { get; init; } = 0;
+
+    /// <summary>规则求解器枚举出的来源/操作组合数量。</summary>
+    public int RulePathCount { get; init; }
+
+    /// <summary>是否已完整枚举规则路径；达到枚举上限时为 false。</summary>
+    public bool RulePathsComplete { get; init; } = true;
 }
 
 /// <summary>监视事件：可行集变化、订单完成/中止。</summary>
@@ -67,7 +73,7 @@ public sealed class Monitor
     private readonly ReadOnlyCollection<OrderReadout> _readoutsView;
     private readonly HashSet<OrderDemand> _feasible = new();
     private readonly List<MonitorEvent> _events = new();
-    private readonly Dictionary<OrderDemand, (int Version, ModelPlan? Plan, ModelWorld Model)> _plans = new();
+    private readonly Dictionary<OrderDemand, (WorkbenchId? Main, WorkbenchId? Secondary, ModelFeasibilityResult Result)> _rulePaths = new();
     private int _tick;
 
     public Monitor(World world, IEnumerable<OrderDemand> orders)
@@ -168,25 +174,30 @@ public sealed class Monitor
         return index;
     }
 
-    private ModelPlan? PlanFor(OrderDemand order)
+    private ModelFeasibilityResult RulePathsFor(OrderDemand order)
     {
-        var version = _world.RouteVersion(order.Type);
-        if (_plans.TryGetValue(order, out var cached) && cached.Version == version)
+        var mainId = _world.Main.Workbench?.Id;
+        var secondaryId = order.Type == OrderType.B ? _world.Secondary.Workbench?.Id : null;
+        if (_rulePaths.TryGetValue(order, out var cached) &&
+            cached.Main == mainId && cached.Secondary == secondaryId)
         {
-            return cached.Plan;
+            return cached.Result;
         }
 
         PlanSolves++;
-        var model = ModelWorld.From(_world, order);
-        var plan = ModelPlanner.Solve(model);
-        _plans[order] = (version, plan, model);
-        return plan;
+        var result = ModelFeasibilityPlanner.Solve(_world, order);
+        _rulePaths[order] = (mainId, secondaryId, result);
+        return result;
     }
 
     private OrderReadout BuildReadout(OrderDemand order, OrderOutcome outcome)
     {
-        var plan = PlanFor(order);
-        var feasible = plan is not null;
+        var rules = RulePathsFor(order);
+        var matched = rules.Paths
+            .Where(path => path.Matches(_world))
+            .OrderBy(path => path.Cost)
+            .FirstOrDefault();
+        var feasible = matched is not null;
         var lastWorkbench = order.Type == OrderType.A
             ? _world.Main.Workbench
             : _world.Secondary.Workbench;
@@ -197,21 +208,32 @@ public sealed class Monitor
                 ? "已中止"
                 : feasible
                     ? "可行"
-                    : "待定";
-        var sources = plan is null
+                    : rules.Paths.Count == 0
+                        ? "不可行"
+                        : "待定";
+        var sources = matched is null
             ? new List<string>()
-            : plan.Actions
-                .OfType<GateAction>()
-                .Select(action => action.From)
-                .Concat(plan.Actions.OfType<WorkbenchAction>().Select(action => action.ZoneName))
+            : matched.SourceJars.Keys
+                .Select(key => key.Zone switch
+                {
+                    ModelState.Resource => "资源区",
+                    ModelState.Main => "主工作台",
+                    ModelState.Secondary => "从工作台",
+                    _ => "未知区域",
+                })
+                .Concat(matched.Operations.Select(operation =>
+                    operation.OperationZone == ModelState.Main ? "主工作台" : "从工作台"))
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
         var missing = feasible
             ? new List<string>()
-            : new List<string> { MissingReason(order) };
-        var routeIds = plan is null
-            ? Array.Empty<WorkbenchId?>()
-            : _plans[order].Model.Route.Select(boundary => boundary.ToWorkbenchId).ToArray();
+            : rules.Paths.Count == 0
+                ? new List<string> { rules.Rejection ?? "工作台规则下不存在可行路径。" }
+                : new List<string> { "当前资源状态尚未满足任何一条规则路径。" };
+        var routeIds = _world.RouteFor(order.Type)
+            .Skip(1)
+            .Select(zone => zone.Workbench?.Id)
+            .ToArray();
         return new OrderReadout(
             order,
             outcome,
@@ -222,7 +244,9 @@ public sealed class Monitor
             canFit)
         {
             RouteWorkbenchIds = routeIds,
-            PredictedCost = plan?.Cost ?? 0,
+            PredictedCost = matched?.Cost ?? 0,
+            RulePathCount = rules.Paths.Count,
+            RulePathsComplete = rules.IsComplete,
         };
     }
 
