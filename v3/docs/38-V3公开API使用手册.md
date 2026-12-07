@@ -1,6 +1,6 @@
 # V3 公开宿主 API 使用手册
 
-> 契约版本：`1.0.0-preview.3`
+> 契约版本：`1.0.0-preview.4`
 > 程序集：`JarSystem.V3.Contracts`、`JarSystem.V3.Runtime`
 > 目标：Godot .NET / C# 游戏宿主及其它 .NET 应用
 
@@ -46,7 +46,7 @@ Workbench 定义包含 Jar/Liquid 容量、主形状、附加形状、接受液�
 - `V3JarId`
 - `V3ExecutionHandle`
 
-Workbench ID 对应 Core Workbench 的稳定身份。Jar 当前在 Core 中仍以对象引用识别，Runtime 在 Session 生命周期内维护 JarId ↔ Jar 映射。Session 结束后不承诺句柄跨进程有效。
+Workbench ID 对应 Core Workbench 的稳定身份。Jar 的稳定身份由 Core `Jar.Id`（`JarId(Guid)`）权威持有，`V3JarId` 由该身份 1:1 派生（见 `architecture/adr-0005-jar-stable-identity-in-core.md`），Runtime 不再自造 Guid。提交快照 `JarResourceSnapshot` 携带 `JarId`，因此入账、锁定、交付等提交事实能指名到具体某一只 Jar。宿主若要跨会话恢复或重放（同一只 Jar 保持同一身份），须在装配阶段用 `V3InitialJar.Identity` 或在运行时用 `AddJar(..., Guid? identity, out id)` 显式钉入身份；不钉入时身份依然唯一且稳定，但不保证跨进程或重放可复现。
 
 `V3Zone` 是当前固定四位置的语义枚举：Resource、Main、Secondary、Order；不是任意动态区域 ID。
 
@@ -62,6 +62,7 @@ Workbench ID 对应 Core Workbench 的稳定身份。Jar 当前在 Core 中仍�
 | `AttachWorkbench(slot, id)` | 装配到 Main/Secondary |
 | `DetachWorkbench(slot)` | 按 Core 卸载规则卸载 |
 | `AddJar(address, type, out id)` | 创建并放入 Jar，返回 JarId |
+| `AddJar(address, type, identity, out id)` | 以宿主指定的稳定身份创建 Jar（`identity` 传 `null` 等价于上一行）；身份已被占用时按重复身份拒绝 |
 | `RemoveJar(address, jarId)` | 从指定区域移除 Jar |
 | `TransferJar(source, target, jarId)` | 转移 Jar |
 | `AddLiquid(address, type, count)` | 加入散装液 |

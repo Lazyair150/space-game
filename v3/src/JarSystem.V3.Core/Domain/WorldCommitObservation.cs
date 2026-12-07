@@ -72,10 +72,12 @@ public sealed record ZoneResourceSnapshot(
     IReadOnlyList<LiquidReservationDetailSnapshot>? LiquidReservationDetails = null);
 
 /// <summary>
-/// 一只 Jar 的资源状态。当前 Jar 没有稳定业务身份，因此本记录不提供 JarId，
-/// 只提供所在区、槽位与占用编号；同一形状/液性的 Jar 在快照中不可区分。
+/// 一只 Jar 的资源状态。<see cref="JarId"/> 是这只 Jar 的稳定身份，
+/// 使提交事实可以指名"哪一只"入账、被锁定或被消耗；<see cref="ExecutionId"/> 只表示占用关系。
+/// 同一形状/液性的两只 Jar 因此可区分。
 /// </summary>
 public sealed record JarResourceSnapshot(
+    JarId JarId,
     int ZoneIndex,
     int Position,
     ShapeId Shape,

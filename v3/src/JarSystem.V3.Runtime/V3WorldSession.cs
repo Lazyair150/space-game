@@ -55,7 +55,9 @@ public sealed class V3WorldSession : IDisposable
             var zone = GetCoreZone(seed.Zone);
             if (zone.IsWorkbenchSlot && zone.Workbench is null)
                 throw new ArgumentException($"初始 Jar 不能放入空工作台槽位：{seed.Zone}。", nameof(options));
-            var jar = new V3Domain.Jar(ToCore(seed.Type));
+            var jar = seed.Identity is { } identity
+                ? new V3Domain.Jar(ToCore(seed.Type), new V3Domain.JarId(identity))
+                : new V3Domain.Jar(ToCore(seed.Type));
             EnsureBootstrap(_world.BootstrapAddJar(zone, jar));
             RegisterJar(jar);
         }
@@ -140,6 +142,34 @@ public sealed class V3WorldSession : IDisposable
         if (!TryResolveAddress(target, out var zone, out var addressError)) return addressError;
 
         var jar = new V3Domain.Jar(ToCore(type));
+        var result = _world.TryAddJar(zone, jar);
+        TrackFault(result);
+        if (!result.Accepted) return Map(result);
+
+        jarId = RegisterJar(jar);
+        NotifyStateChanged("jar-added");
+        return V3CommandResult.Success(jarId.Value);
+    }
+
+    /// <summary>
+    /// 以宿主指定的稳定身份创建一只 Jar，用于存档恢复与命令日志重放：
+    /// 同一份日志重放后，同一只 Jar 仍然是同一只 Jar。身份已被世界里另一只 Jar 占用时按重复身份拒绝。
+    /// <paramref name="identity"/> 传 <see langword="null"/> 时等价于 <see cref="AddJar(V3ResourceAddress,V3JarType,out V3JarId)"/>。
+    /// </summary>
+    public V3CommandResult AddJar(
+        V3ResourceAddress target,
+        V3JarType type,
+        Guid? identity,
+        out V3JarId jarId)
+    {
+        jarId = default;
+        var guard = CheckWritable();
+        if (guard is { } rejected) return rejected;
+        if (!TryResolveAddress(target, out var zone, out var addressError)) return addressError;
+
+        var jar = identity is { } pinned
+            ? new V3Domain.Jar(ToCore(type), new V3Domain.JarId(pinned))
+            : new V3Domain.Jar(ToCore(type));
         var result = _world.TryAddJar(zone, jar);
         TrackFault(result);
         if (!result.Accepted) return Map(result);
@@ -458,11 +488,18 @@ public sealed class V3WorldSession : IDisposable
         return execution is null ? null : _executionHandles[execution];
     }
 
+    /// <summary>
+    /// 取得罐子的对外身份。身份由 Core 侧 <see cref="V3Domain.Jar.Id"/> 派生，
+    /// 因此同一只罐子在任何会话与重放中都对应同一个 <see cref="V3JarId"/>；
+    /// Runtime 不再生成自己的身份，避免重放后身份漂移。
+    /// </summary>
     private V3JarId RegisterJar(V3Domain.Jar jar)
     {
         if (_jarIds.TryGetValue(jar, out var existing)) return existing;
-        var id = V3JarId.New();
-        _jars.Add(id, jar);
+        var id = new V3JarId(jar.Id.Value);
+        if (_jars.TryGetValue(id, out var owner) && !ReferenceEquals(owner, jar))
+            throw new InvalidOperationException($"Jar 身份重复：{id}。");
+        _jars[id] = jar;
         _jarIds.Add(jar, id);
         return id;
     }

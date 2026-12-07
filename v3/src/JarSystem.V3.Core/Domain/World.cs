@@ -669,6 +669,7 @@ public sealed class World
             {
                 var jar = zone.Jars[position];
                 jars.Add(new JarResourceSnapshot(
+                    jar.Id,
                     index,
                     position,
                     jar.Type.Shape,
@@ -930,6 +931,14 @@ public sealed class World
         if (AnyZoneContains(jar))
         {
             return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "jar 已经属于某个区。");
+        }
+
+        if (AnyZoneHoldsJarId(jar))
+        {
+            return WorldCommandResult.Reject(
+                WorldCommandRejection.InvalidState,
+                $"jar 身份 {jar.Id} 已被世界中另一只 jar 使用。",
+                SlotRejectionCode.DuplicateIdentity);
         }
 
         if (!zone.CanAcceptJar(jar))
@@ -1468,6 +1477,27 @@ public sealed class World
     private bool AnyZoneContains(Jar jar) =>
         Resource.Jars.Contains(jar) || Main.Jars.Contains(jar) ||
         Secondary.Jars.Contains(jar) || Order.Jars.Contains(jar);
+
+    /// <summary>
+    /// 世界里是否已存在携带同一 <see cref="Jar.Id"/> 的另一只罐子。
+    /// 引用重复由 <see cref="AnyZoneContains"/> 单独拒绝，因此这里排除自身引用。
+    /// </summary>
+    private bool AnyZoneHoldsJarId(Jar jar) =>
+        ZoneHoldsJarId(Resource, jar) || ZoneHoldsJarId(Main, jar) ||
+        ZoneHoldsJarId(Secondary, jar) || ZoneHoldsJarId(Order, jar);
+
+    private static bool ZoneHoldsJarId(Zone zone, Jar jar)
+    {
+        foreach (var existing in zone.Jars)
+        {
+            if (!ReferenceEquals(existing, jar) && existing.Id == jar.Id)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private bool Owns(Zone zone) =>
         ReferenceEquals(zone, Resource) || ReferenceEquals(zone, Main) ||

@@ -88,7 +88,11 @@ public sealed record V3WorkbenchDefinition(
     int StoredLiquidCount,
     Guid? Identity = null);
 
-public sealed record V3InitialJar(V3Zone Zone, V3JarType Type);
+/// <summary>
+/// 装配阶段的初始 Jar。<see cref="Identity"/> 为空时由 Core 生成稳定身份；
+/// 宿主在需要跨会话恢复或可复现重放时显式传入同一身份（与 <see cref="V3WorkbenchDefinition.Identity"/> 同构）。
+/// </summary>
+public sealed record V3InitialJar(V3Zone Zone, V3JarType Type, Guid? Identity = null);
 
 /// <summary>创建 Session 时使用的初始世界装配；未指定的 Main/Secondary 保持空槽。</summary>
 public sealed record V3WorldOptions(
@@ -268,5 +272,5 @@ public static class V3ApiVersion
     public const int Major = 1;
     public const int Minor = 0;
     public const int Patch = 0;
-    public const string Version = "1.0.0-preview.3";
+    public const string Version = "1.0.0-preview.4";
 }

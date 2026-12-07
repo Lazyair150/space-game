@@ -55,6 +55,7 @@ public sealed class ApiPublicSurfaceTests
             new[]
             {
                 "AbortExecution(V3ExecutionHandle,String):V3CommandResult",
+                "AddJar(V3ResourceAddress,V3JarType,Nullable<Guid>,out V3JarId):V3CommandResult",
                 "AddJar(V3ResourceAddress,V3JarType,out V3JarId):V3CommandResult",
                 "AddLiquid(V3ResourceAddress,V3Liquid,Int32):V3CommandResult",
                 "AdvanceTick():V3SchedulerTick",
@@ -121,7 +122,7 @@ public sealed class ApiPublicSurfaceTests
         Assert.Equal(
             new[] { "Gate", "WorkbenchOperation", "PhaseAdvance" },
             Enum.GetNames(contracts.GetType("JarSystem.V3.Contracts.V3OrderActionKind", throwOnError: true)!));
-        Assert.Equal("1.0.0-preview.3",
+        Assert.Equal("1.0.0-preview.4",
             contracts.GetType("JarSystem.V3.Contracts.V3ApiVersion", throwOnError: true)!
                 .GetField("Version", BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue());
     }
