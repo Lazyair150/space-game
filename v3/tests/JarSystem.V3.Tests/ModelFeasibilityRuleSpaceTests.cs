@@ -174,7 +174,7 @@ public sealed class ModelFeasibilityRuleSpaceTests
             acceptedLiquids: new[] { LiquidMark.Yang },
             storedLiquidType: LiquidMark.Yang,
             storedLiquidCount: 0);
-        var world = new World(main, secondary);
+        var world = new World(main, secondary, new[] { new ShapeId(301) });
         var target = new JarType(new ShapeId(105), LiquidMark.Empty);
         var demand = new OrderDemand(
             OrderType.A,
@@ -208,6 +208,12 @@ public sealed class ModelFeasibilityRuleSpaceTests
             option => option.SourceType.Shape.Id == 201 &&
                       option.OperationZone == ModelState.Main &&
                       option.TargetType == mainTarget);
+        Assert.Contains(
+            Assert.Single(mainRules.DemandGroups).Alternatives,
+            option => option.SourceType.Shape.Id == 301 &&
+                      option.OperationZone == ModelState.Main &&
+                      option.TargetType == mainTarget);
+        Assert.Contains(new ShapeId(301), world.KnownJarTypeIds);
     }
 
 
