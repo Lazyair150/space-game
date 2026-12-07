@@ -526,10 +526,13 @@ internal static class ModelFeasibilityPlanner
                     jar.SourceZone <= zone && jar.OperationZone!.Value >= zone);
             if (occupancy > bench.JarCapacity) return false;
 
-            var netLiquid = path.Operations
+            var operations = path.Operations
                 .Where(operation => operation.OperationZone == zone)
-                .Sum(operation => operation.LiquidDelta);
+                .ToArray();
+            var netLiquid = operations.Sum(operation => operation.LiquidDelta);
             if (netLiquid > bench.LiquidCapacity || netLiquid < -bench.LiquidCapacity)
+                return false;
+            if (bench.LiquidCapacity == 0 && operations.Any(operation => operation.LiquidDelta != 0))
                 return false;
         }
 
