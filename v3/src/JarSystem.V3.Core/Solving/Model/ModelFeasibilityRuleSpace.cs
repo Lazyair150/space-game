@@ -143,7 +143,7 @@ public sealed class ModelFeasibilityRuleSpace
             benches.Add((ModelState.Secondary, secondary));
 
         var groups = order.Counts
-            .OrderBy(pair => pair.Key.Shape.Kind)
+            .OrderBy(pair => pair.Key.Shape.Id)
             .ThenBy(pair => pair.Key.Liquid)
             .Select(pair => new ModelDemandRuleGroup(
                 pair.Key,
@@ -178,14 +178,14 @@ public sealed class ModelFeasibilityRuleSpace
 
         foreach (var (operationZone, bench) in benches)
         {
-            var sourceTypes = Enum.GetValues<JarShapeKind>()
-                .Select(kind => new ShapeId(kind))
-                .SelectMany(shape => new[]
+            var sourceTypes = bench.MainShapes
+                .Concat(bench.ExtraShapes)
+                .Distinct()
+                .SelectMany(typeId => new[]
                 {
-                    new JarType(shape, LiquidMark.Empty),
-                    new JarType(shape, bench.StoredLiquidType),
-                })
-                .Distinct();
+                    new JarType(typeId, LiquidMark.Empty),
+                    new JarType(typeId, bench.StoredLiquidType),
+                });
 
             foreach (var source in sourceTypes)
             {
@@ -219,9 +219,8 @@ public sealed class ModelFeasibilityRuleSpace
 
     private static IEnumerable<ModelJarLineage> BuildHelperAlternatives(int zone, Workbench bench)
     {
-        foreach (var kind in Enum.GetValues<JarShapeKind>())
+        foreach (var shape in bench.MainShapes.Concat(bench.ExtraShapes).Distinct())
         {
-            var shape = new ShapeId(kind);
             var source = new JarType(shape, bench.StoredLiquidType);
             var target = new JarType(shape, LiquidMark.Empty);
             for (var sourceZone = ModelState.Resource; sourceZone <= zone; sourceZone++)
