@@ -15,9 +15,11 @@ public readonly record struct JarTypeId
 
     public int Value { get; }
 
-    public static implicit operator JarTypeId(ShapeId legacy) => new(legacy.Id);
+    public static implicit operator JarTypeId(ShapeId legacy) =>
+        legacy.Id == 0 ? default : new JarTypeId(legacy.Id);
 
-    public static implicit operator ShapeId(JarTypeId typeId) => new(typeId.Value);
+    public static implicit operator ShapeId(JarTypeId typeId) =>
+        typeId.Value == 0 ? default : new ShapeId(typeId.Value);
 
     public override string ToString() => Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
