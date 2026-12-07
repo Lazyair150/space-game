@@ -403,6 +403,101 @@ public sealed class ModelFeasibilityRuleSpaceTests
     }
 
     [Fact]
+    public void WorkbenchExposesCanonicalTypeIdCatalogAlongsideLegacyShapeViews()
+    {
+        var workbench = TestData.MainWorkbench();
+
+        Assert.Equal(
+            new[] { new JarTypeId(1), new JarTypeId(2) },
+            workbench.MainTypeIds);
+        Assert.Equal(
+            new[] { new JarTypeId(3) },
+            workbench.ExtraTypeIds);
+        Assert.Equal(
+            workbench.MainShapes.Select(shape => shape.Id),
+            workbench.MainTypeIds.Select(typeId => typeId.Value));
+        Assert.Equal(
+            workbench.ExtraShapes.Select(shape => shape.Id),
+            workbench.ExtraTypeIds.Select(typeId => typeId.Value));
+    }
+
+    [Fact]
+    public void BRouteThreeJarMatcherAgreesWithCompleteExhaustiveOracle()
+    {
+        var random = new Random(20261208);
+        var typeIds = new[] { 11, 12, 13 };
+        var liquids = new[] { LiquidMark.Empty, LiquidMark.Yang };
+
+        for (var scenario = 0; scenario < 40; scenario++)
+        {
+            var main = new Workbench(
+                jarCapacity: 3,
+                liquidCapacity: 3,
+                mainShapes: new[] { new ShapeId(11), new ShapeId(12) },
+                extraShapes: new[] { new ShapeId(13) },
+                acceptedLiquids: new[] { LiquidMark.Yang },
+                storedLiquidType: LiquidMark.Yang,
+                storedLiquidCount: random.Next(0, 3));
+            var secondary = new Workbench(
+                jarCapacity: 3,
+                liquidCapacity: 3,
+                mainShapes: new[] { new ShapeId(13) },
+                extraShapes: new[] { new ShapeId(11) },
+                acceptedLiquids: new[] { LiquidMark.Yang },
+                storedLiquidType: LiquidMark.Yang,
+                storedLiquidCount: random.Next(0, 3));
+            var world = new World(main, secondary);
+
+            AddInventory(world.Resource, random.Next(0, 4));
+            AddInventory(world.Main, random.Next(0, 3));
+            AddInventory(world.Secondary, random.Next(0, 3));
+            if (random.Next(2) == 0)
+                Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, random.Next(1, 3)));
+            if (random.Next(2) == 0)
+                Assert.True(world.Main.TryAddLiquid(LiquidMark.Yang, 1));
+            if (random.Next(2) == 0)
+                Assert.True(world.Secondary.TryAddLiquid(LiquidMark.Yang, 1));
+
+            var counts = new Dictionary<JarType, int>();
+            for (var copy = 0; copy < 3; copy++)
+            {
+                var target = new JarType(
+                    new JarTypeId(typeIds[random.Next(typeIds.Length)]),
+                    liquids[random.Next(liquids.Length)]);
+                counts[target] = counts.GetValueOrDefault(target) + 1;
+            }
+            var demand = new OrderDemand(OrderType.B, counts);
+
+            // 仅将旧枚举器完整返回的场景作为 Oracle；截断结果绝不参与对照。
+            var exhaustive = ModelPlanner.Solve(world, demand, maxPaths: 100_000);
+            Assert.True(
+                exhaustive.IsComplete,
+                $"B route oracle truncated in deterministic scenario {scenario}.");
+            var expected = exhaustive.Paths
+                .Where(path => path.Matches(world))
+                .OrderBy(path => path.PredictedCost(world))
+                .ThenBy(path => path.Signature, StringComparer.Ordinal)
+                .FirstOrDefault();
+
+            var rules = ModelPlanner.BuildRuleSpace(world, demand);
+            var actual = ModelPlanner.FindBestMatchingPath(world, demand, rules);
+
+            Assert.Equal(expected?.PredictedCost(world), actual?.PredictedCost(world));
+            Assert.Equal(expected?.Signature, actual?.Signature);
+
+            void AddInventory(Zone zone, int count)
+            {
+                for (var index = 0; index < count; index++)
+                {
+                    var typeId = typeIds[random.Next(typeIds.Length)];
+                    var liquid = liquids[random.Next(liquids.Length)];
+                    zone.AddJar(new Jar(new JarType(new JarTypeId(typeId), liquid)));
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void MatcherHandlesEveryBuiltInTemplateAndTenJarStressWithDirectFinalBenchStock()
     {
         foreach (var template in OrderLibrary.Templates)
