@@ -42,10 +42,10 @@ public sealed class ModelFeasibilityPath
             .ToDictionary(group => group.Key, group => Math.Max(0, group.Sum(jar => jar.LiquidDelta)));
         Signature = string.Join("|", _jars
             .OrderBy(jar => jar.SourceZone)
-            .ThenBy(jar => jar.SourceType.Shape.Kind)
+            .ThenBy(jar => jar.SourceType.Shape.Id)
             .ThenBy(jar => jar.SourceType.Liquid)
             .ThenBy(jar => jar.OperationZone)
-            .ThenBy(jar => jar.TargetType?.Shape.Kind)
+            .ThenBy(jar => jar.TargetType?.Shape.Id)
             .ThenBy(jar => jar.TargetType?.Liquid)
             .ThenBy(jar => jar.IsHelper)
             .Select(jar => $"{jar.SourceZone}:{jar.SourceType}:{jar.OperationZone}:{jar.TargetType}:{jar.OperationKind}:{jar.IsHelper}"));
@@ -370,7 +370,7 @@ internal static class ModelFeasibilityPlanner
         var current = new List<ModelJarLineage>();
         var truncated = false;
 
-        var demands = order.Counts.OrderBy(pair => pair.Key.Shape.Kind)
+        var demands = order.Counts.OrderBy(pair => pair.Key.Shape.Id)
             .ThenBy(pair => pair.Key.Liquid).ToArray();
 
         void Combine(int demandIndex, int copyIndex, int minOptionIndex)
@@ -395,7 +395,7 @@ internal static class ModelFeasibilityPlanner
                     (option.OperationZone is null ? 0 : 1))
                 .ThenByDescending(option => option.SourceZone)
                 .ThenBy(option => option.OperationZone ?? int.MaxValue)
-                .ThenBy(option => option.SourceType.Shape.Kind)
+                .ThenBy(option => option.SourceType.Shape.Id)
                 .ThenBy(option => option.SourceType.Liquid)
                 .ToArray();
 
@@ -442,8 +442,7 @@ internal static class ModelFeasibilityPlanner
                 Math.Max(0, localNet + downstreamConsumption),
                 Math.Max(0, bench.JarCapacity - demandOccupancy));
             var helperOptions = (
-                from kind in Enum.GetValues<JarShapeKind>()
-                let shape = new ShapeId(kind)
+                from shape in bench.MainShapes.Concat(bench.ExtraShapes).Distinct()
                 let source = new JarType(shape, bench.StoredLiquidType)
                 from sourceZone in Enumerable.Range(ModelState.Resource, zone - ModelState.Resource + 1)
                 select new ModelJarLineage(
@@ -516,8 +515,9 @@ internal static class ModelFeasibilityPlanner
 
         foreach (var (operationZone, bench) in benches)
         {
-            var shapes = Enum.GetValues<JarShapeKind>().Select(kind => new ShapeId(kind));
-            var sourceTypes = shapes
+            var sourceTypes = bench.MainShapes
+                .Concat(bench.ExtraShapes)
+                .Distinct()
                 .SelectMany(shape => new[]
                 {
                     new JarType(shape, LiquidMark.Empty),
