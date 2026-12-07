@@ -356,6 +356,23 @@ public sealed class OrderLibraryTests
     }
 
     [Fact]
+    public void JarTypeUsesJarTypeIdAsCanonicalIdentityAndKeepsLegacyShapeProjection()
+    {
+        var canonicalId = new JarTypeId(12005);
+        var legacyId = new ShapeId(12005);
+        var canonical = new JarType(canonicalId, LiquidMark.Yin);
+        var compatible = new JarType(legacyId, LiquidMark.Yin);
+
+        Assert.Equal(canonicalId, canonical.TypeId);
+        Assert.Equal(canonical, compatible);
+        Assert.Equal(12005, canonical.Shape.Id);
+        Assert.Equal(new JarTypeId(12005), (JarTypeId)legacyId);
+        Assert.Equal(legacyId, (ShapeId)canonicalId);
+        Assert.NotEqual(canonical, new JarType(canonicalId, LiquidMark.Empty));
+        Assert.NotEqual(canonical, new JarType(canonicalId, LiquidMark.Yang));
+    }
+
+    [Fact]
     public void SameNumericTypeIdKeepsEmptyYinAndYangJarStatesDistinct()
     {
         var id = new ShapeId(9001);
