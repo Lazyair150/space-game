@@ -22,6 +22,14 @@ public static class ModelPlanner
         ModelFeasibilityRuleSpace ruleSpace) =>
         ModelFeasibilityMatcher.FindBest(world, order, ruleSpace);
 
+    /// <summary>选择最低代价路径，同时返回不影响求解结果的搜索诊断计数。</summary>
+    public static ModelFeasibilityPath? FindBestMatchingPath(
+        World world,
+        OrderDemand order,
+        ModelFeasibilityRuleSpace ruleSpace,
+        out ModelFeasibilitySearchMetrics metrics) =>
+        ModelFeasibilityMatcher.FindBest(world, order, ruleSpace, out metrics);
+
     /// <summary>
     /// 兼容接口：将规则空间物化为具体路径。maxPaths 是诊断/兼容枚举上限，
     /// 不代表规则空间本身的完整性。
