@@ -84,6 +84,38 @@ public sealed class ModelFeasibilityRuleSpace
     public bool IsStructurallyFeasible => Rejection is null;
     public int RequiredJarCount => DemandGroups.Sum(group => group.Count);
 
+    /// <summary>检查一条具体路径是否属于本规则空间，不枚举其他路径组合。</summary>
+    public bool ContainsPath(ModelFeasibilityPath path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (!IsStructurallyFeasible || path.LastWorkbenchZone != FinalWorkbenchZone)
+            return false;
+
+        var selectedDemandCounts = new Dictionary<JarType, int>();
+        foreach (var lineage in path.Jars)
+        {
+            if (lineage.IsHelper)
+            {
+                var bench = Workbenches.FirstOrDefault(item => item.Zone == lineage.OperationZone);
+                if (bench is null || !bench.HelperDrainAlternatives.Contains(lineage))
+                    return false;
+                continue;
+            }
+
+            var deliveredType = lineage.OperationZone is null
+                ? lineage.SourceType
+                : lineage.TargetType ?? default;
+            var group = DemandGroups.FirstOrDefault(item => item.Target == deliveredType);
+            if (group is null || !group.Alternatives.Contains(lineage))
+                return false;
+            selectedDemandCounts[deliveredType] =
+                selectedDemandCounts.GetValueOrDefault(deliveredType) + 1;
+        }
+
+        return DemandGroups.All(group =>
+            selectedDemandCounts.GetValueOrDefault(group.Target) == group.Count);
+    }
+
     /// <summary>
     /// 构造完整的因子化规则空间。该方法不读取区域 Jar 或液体库存，
     /// 也不枚举需求 Jar 之间、需求 Jar 与辅助 Jar 之间的组合。
