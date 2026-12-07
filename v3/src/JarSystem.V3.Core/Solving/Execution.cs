@@ -136,6 +136,23 @@ public sealed class Execution
     }
 
     /// <summary>
+    /// 使用监视器已经选中的规则路径启动执行。路径会按当前规则配置与资源状态复核，
+    /// 不允许使用过期或当前已不满足的路径。
+    /// </summary>
+    public static Execution CreateFromPath(
+        World world,
+        OrderDemand order,
+        ModelFeasibilityPath selectedPath,
+        Action<ExecutionEvent>? onEvent = null)
+    {
+        ArgumentNullException.ThrowIfNull(selectedPath);
+        var execution = PrepareForStart(world, order, onEvent, selectedPath);
+        execution.Lock();
+        execution.CheckInitialStage();
+        return execution;
+    }
+
+    /// <summary>
     /// 构造尚未锁定资源的执行候选，并完成与启动相同的只读预检。
     /// 本方法只修改候选 Execution 的局部映射/预留计划，不写入 World。
     /// Runtime 可用它生成只读预览；正式启动必须在预检后调用 Lock。
@@ -143,7 +160,8 @@ public sealed class Execution
     internal static Execution PrepareForStart(
         World world,
         OrderDemand order,
-        Action<ExecutionEvent>? onEvent = null)
+        Action<ExecutionEvent>? onEvent = null,
+        ModelFeasibilityPath? selectedPath = null)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(order);
@@ -159,13 +177,17 @@ public sealed class Execution
         }
 
         var rules = ModelFeasibilityPlanner.Solve(world, order);
-        var rulePath = rules.Paths
-            .Where(path => path.Matches(world))
-            .OrderBy(path => path.PredictedCost(world))
-            .ThenBy(path => path.Signature, StringComparer.Ordinal)
-            .FirstOrDefault()
-            ?? throw new InvalidOperationException(
-                rules.Paths.Count == 0
+        var matchingPaths = rules.Paths.Where(path => path.Matches(world));
+        var rulePath = selectedPath is null
+            ? matchingPaths
+                .OrderBy(path => path.PredictedCost(world))
+                .ThenBy(path => path.Signature, StringComparer.Ordinal)
+                .FirstOrDefault()
+            : matchingPaths.FirstOrDefault(path => path.Signature == selectedPath.Signature);
+        rulePath ??= throw new InvalidOperationException(
+            selectedPath is not null
+                ? "监视器选中的规则路径已过期或当前资源已不再满足该路径。"
+                : rules.Paths.Count == 0
                     ? rules.Rejection ?? "订单不可行：工作台规则下不存在可行路径。"
                     : "订单当前不可执行：没有任何规则路径满足当前资源状态。");
 
