@@ -188,10 +188,52 @@ public sealed class ModelFeasibilityRuleSpaceTests
             option.SourceType.Shape.Id == 101 &&
             option.OperationZone == ModelState.Main &&
             option.TargetType == target);
-        Assert.Equal(
-            configuredTypes.Select(item => item.Id).OrderBy(item => item),
-            rules.Workbenches.Single().HelperDrainAlternatives
-                .Select(item => item.SourceType.Shape.Id).Distinct().OrderBy(item => item));
+        var helperRules = rules.Workbenches.Single().HelperDrainAlternatives;
+        Assert.Equal(2, helperRules.Count); // Resource 与 Main 两种来源区域
+        Assert.All(helperRules, helper =>
+        {
+            Assert.Equal(0, helper.SourceType.Shape.Id); // 0 是“任意类型”的符号哨兵
+            Assert.Equal(LiquidMark.Yang, helper.SourceType.Liquid);
+            Assert.Equal(WorkbenchOperationKind.Drain, helper.OperationKind);
+        });
+    }
+
+
+    [Fact]
+    public void MatcherBindsTypeAgnosticHelperDrainToAnUncataloguedNumericJarId()
+    {
+        var main = new Workbench(
+            jarCapacity: 2,
+            liquidCapacity: 1,
+            mainShapes: new[] { new ShapeId(101) },
+            extraShapes: new[] { new ShapeId(102) },
+            acceptedLiquids: new[] { LiquidMark.Yang },
+            storedLiquidType: LiquidMark.Yang,
+            storedLiquidCount: 0);
+        var secondary = new Workbench(
+            jarCapacity: 2,
+            liquidCapacity: 1,
+            mainShapes: new[] { new ShapeId(201) },
+            extraShapes: new[] { new ShapeId(202) },
+            acceptedLiquids: new[] { LiquidMark.Yang },
+            storedLiquidType: LiquidMark.Yang,
+            storedLiquidCount: 0);
+        var world = new World(main, secondary);
+        world.Resource.AddJar(new Jar(new JarType(new ShapeId(101), LiquidMark.Empty)));
+        world.Main.AddJar(new Jar(new JarType(new ShapeId(9999), LiquidMark.Yang)));
+        var demandType = new JarType(new ShapeId(101), LiquidMark.Yang);
+        var demand = new OrderDemand(
+            OrderType.A,
+            new Dictionary<JarType, int> { [demandType] = 1 });
+
+        var rules = ModelPlanner.BuildRuleSpace(world, demand);
+        var selected = ModelPlanner.FindBestMatchingPath(world, demand, rules);
+
+        Assert.NotNull(selected);
+        var helper = Assert.Single(selected!.Jars.Where(item => item.IsHelper));
+        Assert.Equal(9999, helper.SourceType.Shape.Id);
+        Assert.Equal(LiquidMark.Yang, helper.SourceType.Liquid);
+        Assert.Equal(new JarType(new ShapeId(9999), LiquidMark.Empty), helper.TargetType);
     }
 
     [Fact]
