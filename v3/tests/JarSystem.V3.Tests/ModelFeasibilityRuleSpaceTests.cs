@@ -146,6 +146,54 @@ public sealed class ModelFeasibilityRuleSpaceTests
         }
     }
 
+
+    [Fact]
+    public void RuleSpaceUsesConfiguredNumericTypeCatalogInsteadOfClosedShapeEnum()
+    {
+        var configuredTypes = new[]
+        {
+            new ShapeId(101),
+            new ShapeId(102),
+            new ShapeId(103),
+            new ShapeId(104),
+            new ShapeId(105),
+        };
+        var main = new Workbench(
+            jarCapacity: 8,
+            liquidCapacity: 8,
+            mainShapes: configuredTypes.Take(2),
+            extraShapes: configuredTypes.Skip(2),
+            acceptedLiquids: new[] { LiquidMark.Yang },
+            storedLiquidType: LiquidMark.Yang,
+            storedLiquidCount: 0);
+        var secondary = new Workbench(
+            jarCapacity: 8,
+            liquidCapacity: 8,
+            mainShapes: new[] { new ShapeId(201) },
+            extraShapes: new[] { new ShapeId(202), new ShapeId(203) },
+            acceptedLiquids: new[] { LiquidMark.Yang },
+            storedLiquidType: LiquidMark.Yang,
+            storedLiquidCount: 0);
+        var world = new World(main, secondary);
+        var target = new JarType(new ShapeId(105), LiquidMark.Empty);
+        var demand = new OrderDemand(
+            OrderType.A,
+            new Dictionary<JarType, int> { [target] = 1 });
+
+        var rules = ModelPlanner.BuildRuleSpace(world, demand);
+
+        Assert.True(rules.IsStructurallyFeasible, rules.Rejection);
+        var group = Assert.Single(rules.DemandGroups);
+        Assert.Contains(group.Alternatives, option =>
+            option.SourceType.Shape.Id == 101 &&
+            option.OperationZone == ModelState.Main &&
+            option.TargetType == target);
+        Assert.Equal(
+            configuredTypes.Select(item => item.Id).OrderBy(item => item),
+            rules.Workbenches.Single().HelperDrainAlternatives
+                .Select(item => item.SourceType.Shape.Id).Distinct().OrderBy(item => item));
+    }
+
     [Fact]
     public void ExecutionAcceptsConcreteSelectedPathWithoutReenumeratingRulePaths()
     {
