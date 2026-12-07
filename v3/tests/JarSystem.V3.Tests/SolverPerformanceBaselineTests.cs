@@ -164,19 +164,24 @@ public sealed class SolverPerformanceBaselineTests(ITestOutputHelper output)
         var configuredShapes = new[] { "圆", "方", "三角", "长" }
             .Select(TestData.Shape)
             .ToArray();
+        // Each workbench supports at most two main types. Split the four
+        // configured shapes across the two benches and expose the opposite pair
+        // as reshape targets, so every target shape can be filled somewhere.
+        var mainShapes = configuredShapes.Take(2).ToArray();
+        var secondaryMainShapes = configuredShapes.Skip(2).ToArray();
         var main = new Workbench(
             jarCapacity: 10,
             liquidCapacity: 10,
-            mainShapes: configuredShapes,
-            extraShapes: Array.Empty<ShapeId>(),
+            mainShapes: mainShapes,
+            extraShapes: secondaryMainShapes,
             acceptedLiquids: new[] { LiquidMark.Yin },
             storedLiquidType: LiquidMark.Yin,
             storedLiquidCount: 9);
         var secondary = new Workbench(
             jarCapacity: 10,
             liquidCapacity: 10,
-            mainShapes: configuredShapes,
-            extraShapes: Array.Empty<ShapeId>(),
+            mainShapes: secondaryMainShapes,
+            extraShapes: mainShapes,
             acceptedLiquids: new[] { LiquidMark.Yin },
             storedLiquidType: LiquidMark.Yin,
             storedLiquidCount: 0);
