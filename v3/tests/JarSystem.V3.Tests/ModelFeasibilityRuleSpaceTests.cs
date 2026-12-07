@@ -131,4 +131,72 @@ public sealed class ModelFeasibilityRuleSpaceTests
             Execution.CreateFromPath(world, demand, selected));
     }
 
+    [Fact]
+    public void InventoryMatcherAgreesWithExhaustiveOracleForRepresentativeSmallWorlds()
+    {
+        var scenarios = new[]
+        {
+            BuildUserScenario(),
+            BuildSharedLiquidScenario(),
+            BuildMainHelperToSecondaryScenario(),
+        };
+
+        foreach (var (world, demand) in scenarios)
+        {
+            var exhaustive = ModelPlanner.Solve(world, demand);
+            Assert.True(exhaustive.IsComplete);
+            var expected = exhaustive.Paths
+                .Where(path => path.Matches(world))
+                .OrderBy(path => path.PredictedCost(world))
+                .ThenBy(path => path.Signature, StringComparer.Ordinal)
+                .FirstOrDefault();
+            var rules = ModelPlanner.BuildRuleSpace(world, demand);
+            var actual = ModelPlanner.FindBestMatchingPath(world, demand, rules);
+
+            Assert.Equal(expected?.PredictedCost(world), actual?.PredictedCost(world));
+            Assert.Equal(expected?.Signature, actual?.Signature);
+        }
+    }
+
+    private static (World World, OrderDemand Demand) BuildUserScenario()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.Main.AddJar(TestData.Jar("方"));
+        world.Secondary.AddJar(TestData.Jar("三角"));
+        var demand = new OrderDemand(OrderType.B, new Dictionary<JarType, int>
+        {
+            [new JarType(TestData.Shape("长"), LiquidMark.Empty)] = 1,
+            [new JarType(TestData.Shape("三角"), LiquidMark.Empty)] = 1,
+        });
+        return (world, demand);
+    }
+
+    private static (World World, OrderDemand Demand) BuildSharedLiquidScenario()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("圆"));
+        world.Resource.AddJar(TestData.Jar("方"));
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+        var demand = new OrderDemand(OrderType.A, new Dictionary<JarType, int>
+        {
+            [new JarType(TestData.Shape("圆"), LiquidMark.Yang)] = 1,
+            [new JarType(TestData.Shape("方"), LiquidMark.Yang)] = 1,
+        });
+        return (world, demand);
+    }
+
+    private static (World World, OrderDemand Demand) BuildMainHelperToSecondaryScenario()
+    {
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 3, liquidCapacity: 1, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 1, liquidCapacity: 1, storedLiquidCount: 0));
+        world.Main.AddJar(TestData.Jar("长"));
+        world.Main.AddJar(TestData.Jar("方", LiquidMark.Yang));
+        var demand = new OrderDemand(OrderType.B, new Dictionary<JarType, int>
+        {
+            [new JarType(TestData.Shape("长"), LiquidMark.Yang)] = 1,
+        });
+        return (world, demand);
+    }
+
 }
