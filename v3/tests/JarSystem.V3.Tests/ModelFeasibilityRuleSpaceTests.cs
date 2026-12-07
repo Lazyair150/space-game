@@ -248,7 +248,7 @@ public sealed class ModelFeasibilityRuleSpaceTests
         var selected = ModelPlanner.FindBestMatchingPath(world, demand, rules);
 
         Assert.NotNull(selected);
-        var helper = Assert.Single(selected!.Jars.Where(item => item.IsHelper));
+        var helper = Assert.Single(selected!.Jars, item => item.IsHelper);
         Assert.Equal(9999, helper.SourceType.Shape.Id);
         Assert.Equal(LiquidMark.Yang, helper.SourceType.Liquid);
         Assert.Equal(new JarType(new ShapeId(9999), LiquidMark.Empty), helper.TargetType);
