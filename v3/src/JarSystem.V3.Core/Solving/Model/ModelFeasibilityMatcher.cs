@@ -61,7 +61,7 @@ internal static class ModelFeasibilityMatcher
             .Select(bench => bench.HelperDrainAlternatives
                 .OrderBy(helper => helper.OperationZone!.Value - helper.SourceZone + 1)
                 .ThenBy(helper => helper.SourceZone)
-                .ThenBy(helper => helper.SourceType.Shape.Kind)
+                .ThenBy(helper => helper.SourceType.Shape.Id)
                 .ThenBy(helper => helper.SourceType.Liquid)
                 .ToArray())
             .ToArray();
@@ -77,7 +77,7 @@ internal static class ModelFeasibilityMatcher
                     .Where(option => available.GetValueOrDefault((option.SourceZone, option.SourceType)) > 0)
                     .OrderBy(option => DemandCost(option, rules.FinalWorkbenchZone))
                     .ThenBy(option => option.SourceZone)
-                    .ThenBy(option => option.SourceType.Shape.Kind)
+                    .ThenBy(option => option.SourceType.Shape.Id)
                     .ThenBy(option => option.SourceType.Liquid)
                     .ThenBy(option => option.OperationZone)
                     .ToArray();
@@ -97,7 +97,7 @@ internal static class ModelFeasibilityMatcher
             // 同一来源 Jar 对应多个操作选项时，不会虚增可用库存。
             .OrderBy(entry => entry.AvailableJarCount)
             .ThenBy(entry => entry.Options.Length)
-            .ThenBy(entry => entry.Group.Target.Shape.Kind)
+            .ThenBy(entry => entry.Group.Target.Shape.Id)
             .ThenBy(entry => entry.Group.Target.Liquid)
             .ToArray();
 
@@ -221,7 +221,7 @@ internal static class ModelFeasibilityMatcher
             var sourceSlots = new List<(int Zone, JarType Type)>();
             foreach (var key in demandOptions.SelectMany(options => options).Distinct()
                          .OrderBy(key => key.Zone)
-                         .ThenBy(key => key.Type.Shape.Kind)
+                         .ThenBy(key => key.Type.Shape.Id)
                          .ThenBy(key => key.Type.Liquid))
             {
                 // 每个来源键最多展开为需求总数份，但不能用一个来源键的
