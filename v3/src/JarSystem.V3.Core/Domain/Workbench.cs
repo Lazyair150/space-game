@@ -3,7 +3,7 @@ using System.Collections.ObjectModel;
 namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
-/// 工作台实例：容量、形状集、液性集、存量液、jar 槽。
+/// 工作台实例：容量、类型编号集、液性集、存量液、jar 槽。
 /// 它只对自己的操作负责，不知道订单、路线或其它工作台。
 /// </summary>
 public sealed class Workbench
@@ -40,8 +40,8 @@ public sealed class Workbench
         : this(
             jarCapacity,
             liquidCapacity,
-            mainShapes?.Select(id => (JarTypeId)id) ?? throw new ArgumentNullException(nameof(mainShapes)),
-            extraShapes?.Select(id => (JarTypeId)id) ?? throw new ArgumentNullException(nameof(extraShapes)),
+            mainShapes?.Select(id => (JarTypeId)id) ?? throw new ArgumentNullException(nameof(mainTypeIds)),
+            extraShapes?.Select(id => (JarTypeId)id) ?? throw new ArgumentNullException(nameof(extraTypeIds)),
             acceptedLiquids,
             storedLiquidType,
             storedLiquidCount,
@@ -74,13 +74,13 @@ public sealed class Workbench
         _legacyMainShapesView = Array.AsReadOnly(_mainTypeIds.Select(id => (ShapeId)id).ToArray());
         if (_mainTypeIds.Count is < 1 or > 2)
         {
-            throw new ArgumentException("主形状必须是 1 到 2 个。", nameof(mainShapes));
+            throw new ArgumentException("主类型编号必须是 1 到 2 个。", nameof(mainTypeIds));
         }
 
         _mainSet = new HashSet<JarTypeId>(_mainTypeIds);
         if (_mainSet.Count != _mainTypeIds.Count)
         {
-            throw new ArgumentException("主形状不能重复。", nameof(mainShapes));
+            throw new ArgumentException("主类型编号不能重复。", nameof(mainTypeIds));
         }
 
         _extraTypeIds = [.. extraTypeIds];
@@ -89,12 +89,12 @@ public sealed class Workbench
         _extraSet = new HashSet<JarTypeId>(_extraTypeIds);
         if (_extraSet.Count != _extraTypeIds.Count)
         {
-            throw new ArgumentException("附加形状不能重复。", nameof(extraShapes));
+            throw new ArgumentException("附加类型编号不能重复。", nameof(extraTypeIds));
         }
 
         if (_mainSet.Overlaps(_extraSet))
         {
-            throw new ArgumentException("主形状与附加形状不能重叠。", nameof(extraShapes));
+            throw new ArgumentException("主类型编号与附加类型编号不能重叠。", nameof(extraTypeIds));
         }
 
         _acceptedLiquids = new HashSet<LiquidMark>(acceptedLiquids);
@@ -320,7 +320,7 @@ public sealed class Workbench
             // 倒入：目标必须是主形，且目标液性 = 存量当前类型；源是同形空罐。
             if (!IsMainTypeId(target.TypeId)) return false;
             if (target.Liquid != _storedLiquidType) return false;
-            if (source != new JarType(target.Shape, LiquidMark.Empty)) return false;
+            if (source != new JarType(target.TypeId, LiquidMark.Empty)) return false;
             liquidCost = 1;
             return true;
         }
