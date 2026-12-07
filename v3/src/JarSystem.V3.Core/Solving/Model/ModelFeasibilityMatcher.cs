@@ -67,11 +67,11 @@ internal static class ModelFeasibilityMatcher
                     .Select(pair => rule with
                     {
                         SourceType = pair.Key.Type,
-                        TargetType = new JarType(pair.Key.Type.Shape, LiquidMark.Empty),
+                        TargetType = new JarType(pair.Key.Type.TypeId, LiquidMark.Empty),
                     }))
                 .OrderBy(helper => helper.OperationZone!.Value - helper.SourceZone + 1)
                 .ThenBy(helper => helper.SourceZone)
-                .ThenBy(helper => helper.SourceType.Shape.Id)
+                .ThenBy(helper => helper.SourceType.TypeId.Value)
                 .ThenBy(helper => helper.SourceType.Liquid)
                 .ToArray())
             .ToArray();
@@ -87,7 +87,7 @@ internal static class ModelFeasibilityMatcher
                     .Where(option => available.GetValueOrDefault((option.SourceZone, option.SourceType)) > 0)
                     .OrderBy(option => DemandCost(option, rules.FinalWorkbenchZone))
                     .ThenBy(option => option.SourceZone)
-                    .ThenBy(option => option.SourceType.Shape.Id)
+                    .ThenBy(option => option.SourceType.TypeId.Value)
                     .ThenBy(option => option.SourceType.Liquid)
                     .ThenBy(option => option.OperationZone)
                     .ToArray();
@@ -107,7 +107,7 @@ internal static class ModelFeasibilityMatcher
             // 同一来源 Jar 对应多个操作选项时，不会虚增可用库存。
             .OrderBy(entry => entry.AvailableJarCount)
             .ThenBy(entry => entry.Options.Length)
-            .ThenBy(entry => entry.Group.Target.Shape.Id)
+            .ThenBy(entry => entry.Group.Target.TypeId.Value)
             .ThenBy(entry => entry.Group.Target.Liquid)
             .ToArray();
 
@@ -231,7 +231,7 @@ internal static class ModelFeasibilityMatcher
             var sourceSlots = new List<(int Zone, JarType Type)>();
             foreach (var key in demandOptions.SelectMany(options => options).Distinct()
                          .OrderBy(key => key.Zone)
-                         .ThenBy(key => key.Type.Shape.Id)
+                         .ThenBy(key => key.Type.TypeId.Value)
                          .ThenBy(key => key.Type.Liquid))
             {
                 // 每个来源键最多展开为需求总数份，但不能用一个来源键的
