@@ -562,4 +562,47 @@ public sealed class ModelFeasibilityValidationTests
         Assert.NotEqual(int.MaxValue, selected.PredictedCost(world));
     }
 
+    [Fact]
+    public void LiquidSchedulerAppliesDrainTransitionBeforeBlockedFillTransition()
+    {
+        var helperSource = new JarType(new JarTypeId(20), LiquidMark.Yang);
+        var helperTarget = new JarType(new JarTypeId(20), LiquidMark.Empty);
+        var demandSource = new JarType(new JarTypeId(10), LiquidMark.Empty);
+        var demandTarget = new JarType(new JarTypeId(10), LiquidMark.Yang);
+        var operations = new[]
+        {
+            new ModelJarLineage(
+                ModelState.Resource,
+                demandSource,
+                ModelState.Main,
+                demandTarget,
+                WorkbenchOperationKind.Fill,
+                1,
+                1),
+            new ModelJarLineage(
+                ModelState.Resource,
+                helperSource,
+                ModelState.Main,
+                helperTarget,
+                WorkbenchOperationKind.Drain,
+                0,
+                -1,
+                IsHelper: true),
+        };
+
+        var canSchedule = ModelFeasibilityPath.TrySchedule(
+            operations,
+            initialAvailable: 0,
+            initialOccupancy: 0,
+            capacity: 1,
+            out var ordered,
+            out var finalAvailable);
+
+        Assert.True(canSchedule);
+        Assert.Equal(2, ordered.Count);
+        Assert.Equal(WorkbenchOperationKind.Drain, ordered[0].OperationKind);
+        Assert.Equal(WorkbenchOperationKind.Fill, ordered[1].OperationKind);
+        Assert.Equal(0, finalAvailable);
+    }
+
 }
