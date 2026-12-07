@@ -70,9 +70,18 @@ public sealed class ModelFeasibilityRuleSpaceTests
         var stockedRules = ModelPlanner.BuildRuleSpace(stockedWorld, demand);
 
         Assert.Equal(emptyRules.RequiredJarCount, stockedRules.RequiredJarCount);
-        Assert.Equal(
-            emptyRules.DemandGroups.Select(group => (group.Target, group.Count, Signatures: group.Alternatives.Select(item => item.ToString()).ToArray())),
-            stockedRules.DemandGroups.Select(group => (group.Target, group.Count, Signatures: group.Alternatives.Select(item => item.ToString()).ToArray())));
+        Assert.Equal(emptyRules.DemandGroups.Count, stockedRules.DemandGroups.Count);
+        for (var index = 0; index < emptyRules.DemandGroups.Count; index++)
+        {
+            var expected = emptyRules.DemandGroups[index];
+            var actual = stockedRules.DemandGroups[index];
+            Assert.Equal(expected.Target, actual.Target);
+            Assert.Equal(expected.Count, actual.Count);
+            Assert.Equal(
+                expected.Alternatives.Select(item => item.ToString()),
+                actual.Alternatives.Select(item => item.ToString()));
+        }
+
         Assert.Equal(
             emptyRules.Workbenches.Select(bench => bench.HelperDrainAlternatives.Count),
             stockedRules.Workbenches.Select(bench => bench.HelperDrainAlternatives.Count));
