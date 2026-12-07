@@ -563,6 +563,12 @@ public sealed class ModelFeasibilityValidationTests
 
         var rules = ModelPlanner.BuildRuleSpace(world, demand);
         var selected = ModelPlanner.FindBestMatchingPath(world, demand, rules);
+        var quantity = ModelPlanner.FindBestMatchingPathByQuantity(
+            world, demand, rules, out var quantityMetrics);
+
+        Assert.Equal(selected?.Signature, quantity?.Signature);
+        Assert.Equal(selected?.PredictedCost(world), quantity?.PredictedCost(world));
+        Assert.True(quantityMetrics.VisitedNodes > 0);
 
         Assert.NotNull(selected);
         Assert.True(selected!.Matches(world));
