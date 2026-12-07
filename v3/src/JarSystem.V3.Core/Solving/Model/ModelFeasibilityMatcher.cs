@@ -70,19 +70,32 @@ internal static class ModelFeasibilityMatcher
             group.Alternatives.Count(option =>
                 available.GetValueOrDefault((option.SourceZone, option.SourceType)) <= 0));
         var groups = rules.DemandGroups
-            .Select(group => new
+            .Select(group =>
             {
-                Group = group,
-                Options = group.Alternatives
+                var options = group.Alternatives
                     .Where(option => available.GetValueOrDefault((option.SourceZone, option.SourceType)) > 0)
                     .OrderBy(option => DemandCost(option, rules.FinalWorkbenchZone))
                     .ThenBy(option => option.SourceZone)
                     .ThenBy(option => option.SourceType.Shape.Kind)
                     .ThenBy(option => option.SourceType.Liquid)
                     .ThenBy(option => option.OperationZone)
-                    .ToArray(),
+                    .ToArray();
+                var sourceKeys = options
+                    .Select(option => (option.SourceZone, option.SourceType))
+                    .Distinct()
+                    .ToArray();
+                return new
+                {
+                    Group = group,
+                    Options = options,
+                    SourceKeys = sourceKeys,
+                    AvailableJarCount = sourceKeys.Sum(key => available.GetValueOrDefault(key)),
+                };
             })
-            .OrderBy(entry => entry.Options.Length)
+            // MRV 使用实际可分配 Jar 数量，而不是单 Jar 规则分支数；
+            // 同一来源 Jar 对应多个操作选项时，不会虚增可用库存。
+            .OrderBy(entry => entry.AvailableJarCount)
+            .ThenBy(entry => entry.Options.Length)
             .ThenBy(entry => entry.Group.Target.Shape.Kind)
             .ThenBy(entry => entry.Group.Target.Liquid)
             .ToArray();
@@ -124,6 +137,14 @@ internal static class ModelFeasibilityMatcher
             if (copyIndex == entry.Group.Count)
             {
                 SearchDemandGroup(groupIndex + 1, 0, 0);
+                return;
+            }
+
+            var remainingCopies = entry.Group.Count - copyIndex;
+            var availableForGroup = entry.SourceKeys.Sum(key => available.GetValueOrDefault(key));
+            if (availableForGroup < remainingCopies)
+            {
+                inventoryPruned++;
                 return;
             }
 
