@@ -56,7 +56,7 @@ public sealed class ModelFeasibilityValidationTests
         foreach (var (world, demand) in scenarios)
         {
             var rules = ModelPlanner.BuildRuleSpace(world, demand);
-            var selected = ModelPlanner.FindBestMatchingPath(world, demand, rules);
+            var selected = ModelPlanner.FindBestMatchingPathLegacy(world, demand, rules);
             var quantity = ModelPlanner.FindBestMatchingPathByQuantity(
                 world, demand, rules, out var quantityMetrics);
             Assert.Equal(selected?.Signature, quantity?.Signature);
@@ -126,7 +126,7 @@ public sealed class ModelFeasibilityValidationTests
                 .ThenBy(path => path.Signature, StringComparer.Ordinal)
                 .FirstOrDefault();
             var rules = ModelPlanner.BuildRuleSpace(world, demand);
-            var actual = ModelPlanner.FindBestMatchingPath(
+            var actual = ModelPlanner.FindBestMatchingPathLegacy(
                 world, demand, rules, out var metrics);
             var quantity = ModelPlanner.FindBestMatchingPathByQuantity(
                 world, demand, rules, out var quantityMetrics);
@@ -208,7 +208,7 @@ public sealed class ModelFeasibilityValidationTests
                 .ThenBy(path => path.Signature, StringComparer.Ordinal)
                 .FirstOrDefault();
             var ruleSpace = ModelPlanner.BuildRuleSpace(world, demand);
-            var actual = ModelPlanner.FindBestMatchingPath(
+            var actual = ModelPlanner.FindBestMatchingPathLegacy(
                 world, demand, ruleSpace, out var metrics);
             var quantity = ModelPlanner.FindBestMatchingPathByQuantity(
                 world, demand, ruleSpace, out var quantityMetrics);
@@ -253,7 +253,7 @@ public sealed class ModelFeasibilityValidationTests
                 world.Resource.AddJar(TestData.Jar(shape, liquid));
 
             var ruleSpace = ModelPlanner.BuildRuleSpace(world, demand);
-            var selected = ModelPlanner.FindBestMatchingPath(
+            var selected = ModelPlanner.FindBestMatchingPathLegacy(
                 world, demand, ruleSpace, out var metrics);
             var quantity = ModelPlanner.FindBestMatchingPathByQuantity(
                 world, demand, ruleSpace, out var quantityMetrics);
@@ -317,7 +317,7 @@ public sealed class ModelFeasibilityValidationTests
             world.Resource.AddJar(TestData.Jar(shape, liquid));
 
         var rules = ModelPlanner.BuildRuleSpace(world, demand);
-        var selected = ModelPlanner.FindBestMatchingPath(
+        var selected = ModelPlanner.FindBestMatchingPathLegacy(
             world, demand, rules, out var metrics);
         var quantity = ModelPlanner.FindBestMatchingPathByQuantity(
             world, demand, rules, out var quantityMetrics);
@@ -344,7 +344,7 @@ public sealed class ModelFeasibilityValidationTests
             [target] = 2,
         });
 
-        var selected = ModelPlanner.FindBestMatchingPath(
+        var selected = ModelPlanner.FindBestMatchingPathLegacy(
             world, demand, ModelPlanner.BuildRuleSpace(world, demand), out var metrics);
 
         Assert.Null(selected);
@@ -367,7 +367,7 @@ public sealed class ModelFeasibilityValidationTests
             ("三角", LiquidMark.Empty, 1),
             ("长", LiquidMark.Empty, 1));
 
-        var selected = ModelPlanner.FindBestMatchingPath(
+        var selected = ModelPlanner.FindBestMatchingPathLegacy(
             world, demand, ModelPlanner.BuildRuleSpace(world, demand));
 
         Assert.NotNull(selected);
@@ -388,7 +388,7 @@ public sealed class ModelFeasibilityValidationTests
             ("方", LiquidMark.Empty, 1),
             ("三角", LiquidMark.Empty, 1));
 
-        var selected = ModelPlanner.FindBestMatchingPath(
+        var selected = ModelPlanner.FindBestMatchingPathLegacy(
             world, demand, ModelPlanner.BuildRuleSpace(world, demand), out var metrics);
 
         Assert.Null(selected);
@@ -580,7 +580,7 @@ public sealed class ModelFeasibilityValidationTests
             new Dictionary<JarType, int> { [target] = 1 });
 
         var rules = ModelPlanner.BuildRuleSpace(world, demand);
-        var selected = ModelPlanner.FindBestMatchingPath(world, demand, rules);
+        var selected = ModelPlanner.FindBestMatchingPathLegacy(world, demand, rules);
         var quantity = ModelPlanner.FindBestMatchingPathByQuantity(
             world, demand, rules, out var quantityMetrics);
 
