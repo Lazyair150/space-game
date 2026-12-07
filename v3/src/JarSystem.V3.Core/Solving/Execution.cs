@@ -181,10 +181,13 @@ public sealed class Execution
         {
             // Monitor 已经在规则空间中选出具体路径。执行器只复核路径本身，
             // 不再重新枚举全部规则路径，也不要求该路径出现在枚举上限之前。
-            if (!selectedPath.MatchesOrder(order) || !selectedPath.Matches(world))
+            var currentRuleSpace = ModelPlanner.BuildRuleSpace(world, order);
+            if (!currentRuleSpace.ContainsPath(selectedPath) ||
+                !selectedPath.MatchesOrder(order) ||
+                !selectedPath.Matches(world))
             {
                 throw new InvalidOperationException(
-                    "监视器选中的规则路径与订单不一致、已过期或当前资源已不再满足该路径。");
+                    "监视器选中的规则路径不属于当前工作台规则、与订单不一致，或当前资源已不再满足该路径。");
             }
 
             rulePath = selectedPath;
