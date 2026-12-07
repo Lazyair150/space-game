@@ -88,6 +88,65 @@ public sealed class ModelFeasibilityRuleSpaceTests
             stockedRules.Workbenches.Select(bench => bench.HelperDrainAlternatives.Count));
     }
     [Fact]
+    public void RuleSpaceRemainsInventoryIndependentForEveryBuiltInTemplateAndRoute()
+    {
+        foreach (var template in OrderLibrary.Templates)
+        foreach (var type in new[] { OrderType.A, OrderType.B })
+        {
+            var emptyWorld = new World(
+                TestData.MainWorkbench(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0),
+                TestData.Secondary(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0));
+            var stockedWorld = new World(
+                TestData.MainWorkbench(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0),
+                TestData.Secondary(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0));
+
+            stockedWorld.Resource.AddJar(TestData.Jar("圆"));
+            stockedWorld.Resource.AddJar(TestData.Jar("方", LiquidMark.Yang));
+            stockedWorld.Main.AddJar(TestData.Jar("三角"));
+            stockedWorld.Main.AddJar(TestData.Jar("长", LiquidMark.Yang));
+            stockedWorld.Secondary.AddJar(TestData.Jar("圆", LiquidMark.Yang));
+            Assert.True(stockedWorld.Resource.TryAddLiquid(LiquidMark.Yang, 3));
+            Assert.True(stockedWorld.Main.TryAddLiquid(LiquidMark.Yang, 2));
+            Assert.True(stockedWorld.Secondary.TryAddLiquid(LiquidMark.Yang, 1));
+
+            var demand = template.ToDemand(type);
+            var emptyRules = ModelPlanner.BuildRuleSpace(emptyWorld, demand);
+            var stockedRules = ModelPlanner.BuildRuleSpace(stockedWorld, demand);
+
+            Assert.Equal(emptyRules.IsStructurallyFeasible, stockedRules.IsStructurallyFeasible);
+            Assert.Equal(emptyRules.FinalWorkbenchZone, stockedRules.FinalWorkbenchZone);
+            Assert.Equal(emptyRules.RequiredJarCount, stockedRules.RequiredJarCount);
+            Assert.Equal(emptyRules.DemandGroups.Count, stockedRules.DemandGroups.Count);
+            for (var index = 0; index < emptyRules.DemandGroups.Count; index++)
+            {
+                var expected = emptyRules.DemandGroups[index];
+                var actual = stockedRules.DemandGroups[index];
+                Assert.Equal(expected.Target, actual.Target);
+                Assert.Equal(expected.Count, actual.Count);
+                Assert.Equal(
+                    expected.Alternatives.Select(item => item.ToString()),
+                    actual.Alternatives.Select(item => item.ToString()));
+            }
+
+            Assert.Equal(emptyRules.Workbenches.Count, stockedRules.Workbenches.Count);
+            for (var index = 0; index < emptyRules.Workbenches.Count; index++)
+            {
+                var expected = emptyRules.Workbenches[index];
+                var actual = stockedRules.Workbenches[index];
+                Assert.Equal(expected.Zone, actual.Zone);
+                Assert.Equal(expected.JarCapacity, actual.JarCapacity);
+                Assert.Equal(expected.LiquidCapacity, actual.LiquidCapacity);
+                Assert.Equal(expected.StoredLiquidType, actual.StoredLiquidType);
+                Assert.Equal(expected.AcceptedLiquids.OrderBy(item => item),
+                    actual.AcceptedLiquids.OrderBy(item => item));
+                Assert.Equal(
+                    expected.HelperDrainAlternatives.Select(item => item.ToString()),
+                    actual.HelperDrainAlternatives.Select(item => item.ToString()));
+            }
+        }
+    }
+
+    [Fact]
     public void ExecutionAcceptsConcreteSelectedPathWithoutReenumeratingRulePaths()
     {
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
