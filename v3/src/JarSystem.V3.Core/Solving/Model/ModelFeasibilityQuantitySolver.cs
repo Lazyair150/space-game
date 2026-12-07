@@ -79,7 +79,23 @@ internal static class ModelFeasibilityQuantitySolver
             return null;
         }
 
-        var resourceKeys = inventory.Keys
+        // 只把当前订单可能消耗的资源放入状态向量：
+        // 需求选项来源 + 能为任一工作台提供匹配液性的辅助 Drain 来源。
+        // 其它库存不影响当前订单的未来动作，不应扩大规范化状态键。
+        var relevantResourceKeys = demandGroups
+            .SelectMany(entry => entry.Options)
+            .Select(option => new SourceKey(option.SourceZone, option.SourceType))
+            .ToHashSet();
+        foreach (var bench in rules.Workbenches)
+        foreach (var helperRule in bench.HelperDrainAlternatives)
+        foreach (var key in inventory.Keys)
+        {
+            if (key.Zone == helperRule.SourceZone &&
+                key.Type.Liquid == bench.StoredLiquidType)
+                relevantResourceKeys.Add(key);
+        }
+
+        var resourceKeys = relevantResourceKeys
             .OrderBy(key => key.Zone)
             .ThenBy(key => key.Type.TypeId.Value)
             .ThenBy(key => key.Type.Liquid)
