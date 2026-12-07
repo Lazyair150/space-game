@@ -173,7 +173,7 @@ internal static class ModelFeasibilityMatcher
                 .ThenBy(helper => helper.SourceType.Shape.Kind)
                 .ThenBy(helper => helper.SourceType.Liquid)
                 .ToArray();
-            for (var optionIndex = minOptionIndex; optionIndex < options.Count; optionIndex++)
+            for (var optionIndex = minOptionIndex; optionIndex < options.Length; optionIndex++)
             {
                 var helper = options[optionIndex];
                 var sourceKey = (helper.SourceZone, helper.SourceType);
