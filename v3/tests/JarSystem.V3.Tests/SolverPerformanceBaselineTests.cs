@@ -164,11 +164,14 @@ public sealed class SolverPerformanceBaselineTests(ITestOutputHelper output)
         var configuredShapes = new[] { "圆", "方", "三角", "长" }
             .Select(TestData.Shape)
             .ToArray();
-        // A workbench supports at most two main types. Keep the two primary
-        // types as main types and the remaining configured shapes as reshape
-        // targets, matching the domain's actual workbench contract.
-        var mainShapes = configuredShapes.Take(2).ToArray();
-        var extraShapes = configuredShapes.Skip(2).ToArray();
+        // H1-02 has five Yin-filled Triangle/Long jars and four Empty
+        // Circle/Square jars. Filling requires the target shape to be a main
+        // type, while Empty jars can be delivered directly from Resource.
+        // Keep the two filled target shapes as main types; the two empty-only
+        // shapes remain reshape targets. This makes the nine-jar A route
+        // feasible without violating the two-main-type Workbench invariant.
+        var mainShapes = new[] { TestData.Shape("三角"), TestData.Shape("长") };
+        var extraShapes = new[] { TestData.Shape("圆"), TestData.Shape("方") };
         var main = new Workbench(
             jarCapacity: 10,
             liquidCapacity: 10,
