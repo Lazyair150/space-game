@@ -69,7 +69,7 @@
 - **旧条目**：`v3/src/JarSystem.V3.Web/JarSystem.V3.Web.csproj:11` 直接引用 Core；`Web/GameSession.cs` 自行实现会话语义。
 - **疑似问题**：与 Runtime `V3WorldSession` 形成两套门面，语义可能漂移。
 - **可能替代**：ADR-0008 §3、DESIGN-002 A14。
-- **本轮证据**：Web DTO 的 `JarDto/JarMoveDto/JarChangeDto` 无 JarId（`Web/GameSession.cs:861,923,925`）；`V3JarSnapshot` 已有 Id（Contracts）；**2026-12-07 FPS 已迁入 Runtime（A14 关闭）**，Web 仍直连 Core，两套门面并存的范围缩小到一个宿主。
+- **本轮证据**：`Web/JarSystem.V3.Web.csproj` 只引用 Core；`Web/GameSession.cs`（996 行）在 3 处自行 `new WorldScheduler(_world)` 并实现 tick 循环，未使用 `V3WorldSession`。原先记录的"DTO 无 JarId"已过时——PROJ-01 已落地，`JarDto:887`、`JarMoveDto:949` 均带 JarId；当前真实缺口是 Web 没有提交记录流/执行事件流，也拿不到按液性分账与工作台队列，Runtime 新增的观察能力对 Web 不可见。2026-12-07 FPS 已迁入 Runtime（A14 关闭），Web 成为唯一直连 Core 的宿主。
 - **待确认**：Web 是否纳入统一的 Runtime 宿主迁移范围（BURDEN-01）。
 - **状态**：待重验。
 
