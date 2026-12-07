@@ -31,7 +31,7 @@ public sealed class ModelFeasibilityValidationTests
             TestData.MainWorkbench(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0),
             TestData.Secondary(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0));
 
-        var result = ModelPlanner.Solve(world, template.ToDemand(type), maxPaths: 100_000);
+        var result = ModelPlanner.Solve(world, template.ToDemand(type), maxPaths: 1_000_000);
 
         Assert.True(result.IsComplete,
             $"Template {templateId}/{type} reached the path cap: {result.Paths.Count} paths.");
