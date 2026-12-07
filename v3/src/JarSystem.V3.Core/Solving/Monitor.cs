@@ -155,7 +155,7 @@ public sealed class Monitor
 
         foreach (var lost in _feasible.Where(order => !next.Contains(order)))
         {
-            // 路径枚举未完成时，“当前没有匹配到已枚举路径”不能证明订单不可行。
+            // 只有完整规则空间的当前匹配结果才能触发可行性丢失事件。
             if (_readouts[IndexOf(lost)].RulePathsComplete)
                 _events.Add(new MonitorEvent(_tick, MonitorEventKind.OrderBecameInfeasible, lost));
         }
