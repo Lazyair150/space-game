@@ -199,4 +199,55 @@ public sealed class ModelFeasibilityRuleSpaceTests
         return (world, demand);
     }
 
+    [Fact]
+    public void MatcherHandlesEveryBuiltInTemplateAndTenJarStressWithDirectFinalBenchStock()
+    {
+        foreach (var template in OrderLibrary.Templates)
+        {
+            foreach (var type in new[] { OrderType.A, OrderType.B })
+            {
+                var demand = template.ToDemand(type);
+                var world = new World(
+                    TestData.MainWorkbench(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0),
+                    TestData.Secondary(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0));
+                var finalZone = type == OrderType.A ? world.Main : world.Secondary;
+                foreach (var pair in demand.Counts)
+                {
+                    for (var index = 0; index < pair.Value; index++)
+                        finalZone.AddJar(TestData.Jar(pair.Key.Shape.Value, pair.Key.Liquid));
+                }
+
+                var rules = ModelPlanner.BuildRuleSpace(world, demand);
+                var selected = ModelPlanner.FindBestMatchingPath(world, demand, rules);
+
+                Assert.NotNull(selected);
+                Assert.True(selected!.Matches(world));
+                Assert.True(selected.MatchesOrder(demand));
+                Assert.Equal(demand.TotalJars, selected.PredictedCost(world));
+            }
+        }
+
+        var stressWorld = new World(
+            TestData.MainWorkbench(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0));
+        var round = new JarType(TestData.Shape("圆"), LiquidMark.Empty);
+        var square = new JarType(TestData.Shape("方"), LiquidMark.Empty);
+        var stressDemand = new OrderDemand(OrderType.A, new Dictionary<JarType, int>
+        {
+            [round] = 5,
+            [square] = 5,
+        });
+        for (var index = 0; index < 5; index++)
+        {
+            stressWorld.Main.AddJar(TestData.Jar("圆"));
+            stressWorld.Main.AddJar(TestData.Jar("方"));
+        }
+
+        var stressRules = ModelPlanner.BuildRuleSpace(stressWorld, stressDemand);
+        var stressSelected = ModelPlanner.FindBestMatchingPath(stressWorld, stressDemand, stressRules);
+
+        Assert.NotNull(stressSelected);
+        Assert.Equal(10, stressSelected!.PredictedCost(stressWorld));
+    }
+
 }
