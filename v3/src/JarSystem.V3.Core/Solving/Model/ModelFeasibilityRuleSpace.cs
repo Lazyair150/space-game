@@ -103,7 +103,7 @@ public sealed class ModelFeasibilityRuleSpace
                         rule.OperationZone == lineage.OperationZone &&
                         rule.SourceType.Liquid == lineage.SourceType.Liquid &&
                         lineage.SourceType.Liquid == bench.StoredLiquidType &&
-                        lineage.TargetType == new JarType(lineage.SourceType.Shape, LiquidMark.Empty) &&
+                        lineage.TargetType == new JarType(lineage.SourceType.TypeId, LiquidMark.Empty) &&
                         lineage.OperationKind == WorkbenchOperationKind.Drain))
                     return false;
                 continue;
@@ -153,7 +153,7 @@ public sealed class ModelFeasibilityRuleSpace
         var knownTypes = world.KnownJarTypeIds.ToArray();
 
         var groups = order.Counts
-            .OrderBy(pair => pair.Key.Shape.Id)
+            .OrderBy(pair => pair.Key.TypeId.Value)
             .ThenBy(pair => pair.Key.Liquid)
             .Select(pair => new ModelDemandRuleGroup(
                 pair.Key,
@@ -199,7 +199,7 @@ public sealed class ModelFeasibilityRuleSpace
             foreach (var source in sourceTypes)
             {
                 var isDrain = target.IsEmpty &&
-                    source.Shape == target.Shape &&
+                    source.TypeId == target.TypeId &&
                     source.Liquid == bench.StoredLiquidType;
                 if (!bench.CanProduce(target, source, out var liquidCost) && !isDrain)
                     continue;
