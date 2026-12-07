@@ -188,7 +188,7 @@ public sealed class Monitor
         }
 
         PlanSolves++;
-        var result = ModelFeasibilityPlanner.Solve(_world, order);
+        var result = ModelPlanner.Solve(_world, order);
         _rulePaths[order] = (mainId, secondaryId, result);
         return result;
     }
