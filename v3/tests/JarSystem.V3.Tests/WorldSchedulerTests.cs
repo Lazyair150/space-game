@@ -138,7 +138,7 @@ public sealed class WorldSchedulerTests
         }
 
         Assert.Equal(ExecutionState.WaitingBench, circleExecution.State);
-        var source = circleExecution.LockedJars.First(jar => jar.Type.Shape == TestData.Shape("三角"));
+        var source = circleExecution.LockedJars.First();
 
         // 外部世界把这只 jar 释放掉；队列队首复核时会发现“不属该执行”，
         // 所属执行实例自己进入失败路线并取消自己的队列项。
