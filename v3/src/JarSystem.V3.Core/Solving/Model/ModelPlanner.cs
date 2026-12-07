@@ -15,25 +15,37 @@ public static class ModelPlanner
     public static ModelFeasibilityRuleSpace BuildRuleSpace(World world, OrderDemand order) =>
         ModelFeasibilityRuleSpace.Create(world, order);
 
-    /// <summary>在完整因子化规则空间中按当前库存选择最低代价的具体路径。</summary>
+    /// <summary>在数量型规范化状态空间中按当前库存选择最低代价的具体路径。</summary>
     public static ModelFeasibilityPath? FindBestMatchingPath(
+        World world,
+        OrderDemand order,
+        ModelFeasibilityRuleSpace ruleSpace) =>
+        ModelFeasibilityQuantitySolver.FindBest(world, order, ruleSpace, out _);
+
+    /// <summary>选择最低代价路径，同时返回数量型状态搜索诊断计数。</summary>
+    public static ModelFeasibilityPath? FindBestMatchingPath(
+        World world,
+        OrderDemand order,
+        ModelFeasibilityRuleSpace ruleSpace,
+        out ModelFeasibilitySearchMetrics metrics) =>
+        ModelFeasibilityQuantitySolver.FindBest(world, order, ruleSpace, out metrics);
+
+    /// <summary>旧逐副本 Matcher：仅供差分验证与回归对照使用。</summary>
+    internal static ModelFeasibilityPath? FindBestMatchingPathLegacy(
         World world,
         OrderDemand order,
         ModelFeasibilityRuleSpace ruleSpace) =>
         ModelFeasibilityMatcher.FindBest(world, order, ruleSpace);
 
-    /// <summary>选择最低代价路径，同时返回不影响求解结果的搜索诊断计数。</summary>
-    public static ModelFeasibilityPath? FindBestMatchingPath(
+    /// <summary>旧 Matcher 诊断读出：保留原有剪枝计数口径供差分测试使用。</summary>
+    internal static ModelFeasibilityPath? FindBestMatchingPathLegacy(
         World world,
         OrderDemand order,
         ModelFeasibilityRuleSpace ruleSpace,
         out ModelFeasibilitySearchMetrics metrics) =>
         ModelFeasibilityMatcher.FindBest(world, order, ruleSpace, out metrics);
 
-    /// <summary>
-    /// 使用数量型规范化状态搜索选择最低代价路径。
-    /// 当前仅供新旧求解器差分验证，生产入口仍使用旧 Matcher。
-    /// </summary>
+    /// <summary>显式数量求解入口，供新旧实现差分验证。</summary>
     internal static ModelFeasibilityPath? FindBestMatchingPathByQuantity(
         World world,
         OrderDemand order,
