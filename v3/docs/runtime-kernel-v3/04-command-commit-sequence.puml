@@ -1,0 +1,52 @@
+@startuml
+title Runtime Kernel V3 — Command to Commit Observation
+autonumber
+actor Host
+participant "V3WorldSession" as Runtime
+participant "World" as World
+participant "Transition Primitive" as Primitive
+participant "CommitEnvelope" as Envelope
+participant "IntentLedger" as Ledger
+participant "Commit Participants" as Participants
+participant "Commit Observer" as Observer
+collections "Runtime Commit Buffer" as Buffer
+
+Host -> Runtime : AddJar / Transfer / Attach / Remove
+Runtime -> Runtime : verify session thread\nresolve stable API IDs
+Runtime -> World : TryXxx(...)
+World -> World : enter controlled transition
+World -> Primitive : validate current state\nand all affected invariants
+Primitive --> World : accepted / rejected
+alt rejected
+  World --> Runtime : rejected result\n(no state mutation)
+  Runtime --> Host : V3CommandResult.Reject
+else accepted
+  World -> Envelope : create immutable intent envelope
+  World -> Ledger : record intent
+  World -> Participants : validate participants
+  Participants --> World : all accepted
+  World -> Primitive : apply state transition
+  Primitive --> World : applied facts
+  World -> World : increment versions / commit id
+  World -> Observer : publish committed record\nwith commit-time snapshot
+  Observer -> Buffer : append bounded observation
+  Runtime --> Host : success result
+  Runtime --> Host : StateChanged notification\n(if public write path)
+end
+Host -> Runtime : CaptureSnapshot / GetCommits
+Runtime --> Host : immutable DTO projection
+
+note over World,Participants
+Validation precedes application.
+A rejected command must have no partial effects.
+Observers run after commit and cannot become
+an alternate state-write authority.
+end note
+
+note over Buffer
+Commit observations are not Event Sourcing
+and are not a durable recovery log.
+The Runtime buffer is bounded.
+end note
+
+@enduml
