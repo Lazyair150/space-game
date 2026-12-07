@@ -31,6 +31,33 @@ public sealed class ExecutionStageTests
     }
 
     [Fact]
+    public void ExecutionUsesMainHelperLiquidForSecondaryWorkbenchOperation()
+    {
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 3, liquidCapacity: 1, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 3, liquidCapacity: 1, storedLiquidCount: 0));
+        var source = TestData.Jar("长");
+        var helper = TestData.Jar("方", LiquidMark.Yang);
+        world.Main.AddJar(source);
+        world.Main.AddJar(helper);
+        var demand = new OrderDemand(
+            OrderType.B,
+            new Dictionary<JarType, int>
+            {
+                [new JarType(TestData.Shape("长"), LiquidMark.Yang)] = 1,
+            });
+
+        var execution = Execution.Create(world, demand);
+        execution.Run();
+
+        Assert.Equal(ExecutionState.Delivered, execution.State);
+        Assert.Equal(new JarType(TestData.Shape("方"), LiquidMark.Empty), helper.Type);
+        Assert.Empty(world.Main.Jars);
+        Assert.Single(world.Order.Jars);
+        Assert.Equal(new JarType(TestData.Shape("长"), LiquidMark.Yang), world.Order.Jars[0].Type);
+    }
+
+    [Fact]
     public void EventsCarrySequenceSchemaAndStage()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
