@@ -104,7 +104,7 @@ public sealed class SolverPerformanceBaselineTests(ITestOutputHelper output)
     private static double MedianMilliseconds(long[] timestampSamples)
     {
         var ordered = timestampSamples
-            .Select(Stopwatch.GetElapsedTime)
+            .Select(ticks => Stopwatch.GetElapsedTime(ticks))
             .Select(elapsed => elapsed.TotalMilliseconds)
             .OrderBy(value => value)
             .ToArray();
