@@ -315,6 +315,30 @@ public sealed class ModelFeasibilityValidationTests
     }
 
     [Fact]
+    public void SharedInventoryMatchingKeepsLaterUniqueSourceKeysAfterAnAbundantSource()
+    {
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 3, liquidCapacity: 2, storedLiquidCount: 1),
+            TestData.Secondary());
+        for (var copy = 0; copy < 3; copy++)
+            world.Resource.AddJar(TestData.Jar("圆"));
+        world.Main.AddJar(TestData.Jar("长"));
+
+        var demand = Demand(
+            OrderType.A,
+            ("三角", LiquidMark.Empty, 1),
+            ("长", LiquidMark.Empty, 1));
+
+        var selected = ModelPlanner.FindBestMatchingPath(
+            world, demand, ModelPlanner.BuildRuleSpace(world, demand), out var metrics);
+
+        Assert.NotNull(selected);
+        Assert.True(selected!.Matches(world));
+        Assert.Equal(2, selected.Jars.Count(jar => !jar.IsHelper));
+        Assert.True(metrics.SharedInventoryPruned >= 0);
+    }
+
+    [Fact]
     public void MatcherPrunesWhenDistinctDemandGroupsCompeteForTheSamePhysicalSourceJar()
     {
         var world = new World(
