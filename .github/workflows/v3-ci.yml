@@ -41,11 +41,8 @@ jobs:
       - name: Build
         run: dotnet build JarSystem.V3.slnx --configuration Release --no-restore
 
-      - name: Solver performance baseline
-        run: dotnet test tests/JarSystem.V3.Tests/JarSystem.V3.Tests.csproj --configuration Release --no-build --no-restore --filter-class JarSystem.V3.Tests.SolverPerformanceBaselineTests --show-live-output on --logger "console;verbosity=detailed"
-
       - name: Test
-        run: dotnet test JarSystem.V3.slnx --configuration Release --no-build --no-restore
+        run: dotnet test JarSystem.V3.slnx --configuration Release --no-build --no-restore --show-live-output on
 
       - name: Run standalone host sample
         run: dotnet run --project samples/JarSystem.V3.HostSample/JarSystem.V3.HostSample.csproj --configuration Release --no-build
