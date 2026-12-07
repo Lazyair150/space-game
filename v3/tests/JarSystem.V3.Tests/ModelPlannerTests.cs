@@ -164,6 +164,41 @@ public sealed class ModelPlannerTests
     }
 
     [Fact]
+    public void BRouteMatcherDoesNotReuseOneJarAcrossTwoDistinctDemandGroups()
+    {
+        var main = new Workbench(
+            jarCapacity: 3,
+            liquidCapacity: 2,
+            mainTypeIds: new[] { new JarTypeId(11) },
+            extraTypeIds: new[] { new JarTypeId(12) },
+            acceptedLiquids: new[] { LiquidMark.Yang },
+            storedLiquidType: LiquidMark.Yang,
+            storedLiquidCount: 1);
+        var secondary = new Workbench(
+            jarCapacity: 3,
+            liquidCapacity: 2,
+            mainTypeIds: new[] { new JarTypeId(13) },
+            extraTypeIds: new[] { new JarTypeId(11) },
+            acceptedLiquids: new[] { LiquidMark.Yang },
+            storedLiquidType: LiquidMark.Yang,
+            storedLiquidCount: 1);
+        var world = new World(main, secondary);
+        world.Resource.AddJar(new Jar(new JarType(new JarTypeId(11), LiquidMark.Empty)));
+        var demand = new OrderDemand(
+            OrderType.B,
+            new Dictionary<JarType, int>
+            {
+                [new JarType(new JarTypeId(12), LiquidMark.Empty)] = 1,
+                [new JarType(new JarTypeId(13), LiquidMark.Empty)] = 1,
+            });
+
+        var rules = ModelPlanner.BuildRuleSpace(world, demand);
+        var selected = ModelPlanner.FindBestMatchingPath(world, demand, rules);
+
+        Assert.Null(selected);
+    }
+
+    [Fact]
     public void SecondaryLocalHelperDrainCanSupplyFinalWorkbenchFill()
     {
         var main = new Workbench(
