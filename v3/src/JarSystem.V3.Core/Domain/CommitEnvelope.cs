@@ -177,7 +177,7 @@ internal sealed class CommitEnvelope
         return envelope;
     }
 
-    internal void AppendFacts(IReadOnlyList<ICommitFact> facts)
+    private void AppendFacts(IReadOnlyList<ICommitFact> facts)
     {
         foreach (var fact in facts)
         {
