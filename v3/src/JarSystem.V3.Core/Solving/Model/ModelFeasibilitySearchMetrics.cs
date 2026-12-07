@@ -1,0 +1,12 @@
+namespace JarSystem.V3.Core.Solving.Model;
+
+/// <summary>一次库存匹配搜索的诊断计数；不参与规则判定或路径代价。</summary>
+public sealed record ModelFeasibilitySearchMetrics(
+    long VisitedNodes,
+    long InventoryPruned,
+    long CapacityPruned,
+    long CostBoundPruned,
+    long CompleteCandidates)
+{
+    public long TotalPruned => InventoryPruned + CapacityPruned + CostBoundPruned;
+}
