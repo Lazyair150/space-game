@@ -530,4 +530,36 @@ public sealed class ModelFeasibilityValidationTests
             counts[new JarType(TestData.Shape(shape), liquid)] = count;
         return new OrderDemand(type, counts);
     }
+    [Fact]
+    public void MatcherSchedulesHelperDrainBeforeDemandFillWhenWorkbenchStartsWithoutLiquid()
+    {
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 2, liquidCapacity: 1, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 2, liquidCapacity: 1, storedLiquidCount: 0));
+
+        // The order's Fill consumes the only workbench liquid, while the helper Drain
+        // must happen first to create that liquid. Both jars enter the main workbench
+        // through the same route boundary and compete for its two physical slots.
+        world.Resource.AddJar(TestData.Jar("圆"));
+        world.Resource.AddJar(TestData.Jar("方", LiquidMark.Yang));
+
+        var target = new JarType(TestData.Shape("圆"), LiquidMark.Yang);
+        var demand = new OrderDemand(
+            OrderType.A,
+            new Dictionary<JarType, int> { [target] = 1 });
+
+        var rules = ModelPlanner.BuildRuleSpace(world, demand);
+        var selected = ModelPlanner.FindBestMatchingPath(world, demand, rules);
+
+        Assert.NotNull(selected);
+        Assert.True(selected!.Matches(world));
+        Assert.True(selected.MatchesOrder(demand));
+        Assert.Contains(selected.Jars, lineage => lineage.IsHelper);
+        Assert.Contains(selected.Jars, lineage =>
+            !lineage.IsHelper &&
+            lineage.OperationKind == WorkbenchOperationKind.Fill &&
+            lineage.TargetType == target);
+        Assert.NotEqual(int.MaxValue, selected.PredictedCost(world));
+    }
+
 }
