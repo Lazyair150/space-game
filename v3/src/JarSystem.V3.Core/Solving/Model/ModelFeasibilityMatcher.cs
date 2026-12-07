@@ -100,8 +100,13 @@ internal static class ModelFeasibilityMatcher
             .ThenBy(entry => entry.Group.Target.Liquid)
             .ToArray();
 
-        if (groups.Any(entry => entry.Options.Length == 0))
+        var inventoryImpossibleGroups = groups
+            .Where(entry => entry.Options.Length == 0 || entry.AvailableJarCount < entry.Group.Count)
+            .ToArray();
+        if (inventoryImpossibleGroups.Length > 0)
         {
+            inventoryPruned += inventoryImpossibleGroups.Sum(entry =>
+                Math.Max(1, entry.Group.Count - entry.AvailableJarCount));
             metrics = new ModelFeasibilitySearchMetrics(
                 visitedNodes, inventoryPruned, capacityPruned, costBoundPruned, completeCandidates);
             return null;
