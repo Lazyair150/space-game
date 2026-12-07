@@ -76,6 +76,10 @@ public sealed class Execution
     private readonly List<Jar> _locked;
     private readonly ReadOnlyCollection<Jar> _lockedView;
     private readonly Dictionary<ModelJar, List<Jar>> _map;
+    private readonly Dictionary<ModelJarLineage, Jar> _lineageJars =
+        new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<ModelJarLineage> _linkedLineages =
+        new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<Jar> _operated;
     private readonly List<(Zone Zone, LiquidMark Type, int Count)> _plannedReservations = [];
     // 预留数量只由 Zone 按 ExecutionId 记账；Execution 不复制数量，避免双账本漂移。
@@ -713,73 +717,36 @@ public sealed class Execution
     /// </summary>
     private void PlanLockInitialJars()
     {
-        // 计划最小化：只锁订单需求与工作台操作的源 jar。
-        // 闸门载荷里可能带无关 jar（例如为了凑容量），它们不应提前锁走别的订单的源。
-        var demand = _order.Counts;
-        var producedForDemand = _plan.Actions
-            .OfType<WorkbenchAction>()
-            .Where(operation => demand.ContainsKey(operation.Target.Type))
-            .GroupBy(operation => operation.Target.Type)
-            .ToDictionary(group => group.Key, group => group.Count());
-
-        var keys = new HashSet<ModelJar>();
-        foreach (var pair in demand)
+        // 只锁规则路径明确要求的初始来源 Jar；同类型但不属于该路径的库存不应被占用。
+        foreach (var group in _rulePath.Jars.GroupBy(jar => (jar.SourceZone, jar.SourceType)))
         {
-            var type = pair.Key;
-            var count = pair.Value;
-            var produced = producedForDemand.GetValueOrDefault(type);
-            if (produced < count)
-            {
-                keys.Add(new ModelJar(type, Operated: false));
-            }
-        }
+            var zone = ZoneByIndex(group.Key.SourceZone);
+            var key = new ModelJar(group.Key.SourceType, Operated: false);
+            var required = group.Count();
+            var selected = zone.Jars
+                .Where(jar => jar.ExecutionId is null && jar.Type == group.Key.SourceType)
+                .Take(required)
+                .ToArray();
 
-        foreach (var operation in _plan.Actions.OfType<WorkbenchAction>())
-        {
-            if (!operation.Source.Operated)
+            if (selected.Length != required)
             {
-                keys.Add(operation.Source);
-            }
-        }
-
-        foreach (var key in keys)
-        {
-            if (!_map.TryGetValue(key, out var realJars))
-            {
-                realJars = new List<Jar>();
-                _map[key] = realJars;
+                throw new InvalidOperationException(
+                    $"规则路径需要 {required} 只 {key}（{zone.Name}），当前只有 {selected.Length} 只可用。");
             }
 
-            for (var zoneIndex = 0; zoneIndex < ModelState.ZoneCount; zoneIndex++)
+            if (!_map.TryGetValue(key, out var mapped))
             {
-                var count = _model.Initial.CountOf(zoneIndex, key);
-                if (count == 0)
-                {
-                    continue;
-                }
+                mapped = new List<Jar>();
+                _map[key] = mapped;
+            }
 
-                var zone = ZoneByIndex(zoneIndex);
-                var taken = 0;
-                foreach (var jar in zone.Jars)
-                {
-                    if (taken == count)
-                    {
-                        break;
-                    }
-
-                    if (jar.ExecutionId is null && jar.Type == key.Type && !realJars.Contains(jar))
-                    {
-                        _locked.Add(jar);
-                        realJars.Add(jar);
-                        taken++;
-                    }
-                }
-
-                if (taken != count)
-                {
-                    throw new InvalidOperationException(
-                        $"模型初始状态需要 {count} 只 {key}（{zone.Name}），世界里只有 {taken} 只可用。");
-                }
+            var lineages = group.ToArray();
+            for (var index = 0; index < lineages.Length; index++)
+            {
+                var jar = selected[index];
+                _locked.Add(jar);
+                mapped.Add(jar);
+                _lineageJars.Add(lineages[index], jar);
             }
         }
     }
@@ -859,9 +826,16 @@ public sealed class Execution
     {
         foreach (var operation in _plan.Actions.OfType<WorkbenchAction>())
         {
-            if (!_map.TryGetValue(operation.Source, out var sources))
+            var lineage = _rulePath.Operations.FirstOrDefault(candidate =>
+                !_linkedLineages.Contains(candidate) &&
+                candidate.OperationZone == operation.Zone &&
+                candidate.SourceType == operation.Source.Type &&
+                candidate.TargetType == operation.Target.Type &&
+                candidate.OperationKind == operation.Kind);
+            if (lineage is null || !_lineageJars.TryGetValue(lineage, out var source))
             {
-                throw new InvalidOperationException($"操作源 {operation.Source} 没有锁定的真实 jar。");
+                throw new InvalidOperationException(
+                    $"操作 {operation.Describe()} 无法关联到规则路径中的初始 Jar。");
             }
 
             if (!_map.TryGetValue(operation.Target, out var targets))
@@ -870,13 +844,8 @@ public sealed class Execution
                 _map[operation.Target] = targets;
             }
 
-            var candidate = sources.FirstOrDefault(jar => !targets.Contains(jar));
-            if (candidate is null)
-            {
-                throw new InvalidOperationException($"操作目标 {operation.Target} 没有可关联的真实 jar。");
-            }
-
-            targets.Add(candidate);
+            targets.Add(source);
+            _linkedLineages.Add(lineage);
         }
     }
 
@@ -1133,7 +1102,10 @@ public sealed class Execution
                 return Fail($"操作源 {operation.Source} 没有锁定的真实 jar。");
             }
 
-            var source = sources.FirstOrDefault(jar => zone.Jars.Contains(jar) && !_operated.Contains(jar));
+            var source = _map.TryGetValue(operation.Target, out var linkedTargets)
+                ? sources.FirstOrDefault(jar =>
+                    zone.Jars.Contains(jar) && !_operated.Contains(jar) && linkedTargets.Contains(jar))
+                : sources.FirstOrDefault(jar => zone.Jars.Contains(jar) && !_operated.Contains(jar));
             if (source is null)
             {
                 return Fail($"工作台区 {zone.Name} 找不到可操作的 {operation.Source}。");
