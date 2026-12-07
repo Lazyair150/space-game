@@ -187,10 +187,23 @@ public sealed class ModelFeasibilityPath
                 return false;
 
             mainTransfer = Math.Max(0, mainNet + secondaryTransfer - mainLocal);
-            if (!TrySchedule(mainOps, mainLocal + mainTransfer, main.LiquidCapacity, out var orderedMain))
+            if (!TrySchedule(
+                    mainOps,
+                    mainLocal + mainTransfer,
+                    world.Main.StoredLiquidCount + mainTransfer,
+                    main.LiquidCapacity,
+                    out var orderedMain,
+                    out var mainLiquidAfterOperations))
                 return false;
-            if (!TrySchedule(secondaryOps, secondaryLocal + secondaryTransfer,
-                    secondary.LiquidCapacity, out var orderedSecondary))
+            if (mainLiquidAfterOperations < secondaryTransfer)
+                return false;
+            if (!TrySchedule(
+                    secondaryOps,
+                    secondaryLocal + secondaryTransfer,
+                    world.Secondary.StoredLiquidCount + secondaryTransfer,
+                    secondary.LiquidCapacity,
+                    out var orderedSecondary,
+                    out _))
                 return false;
 
             scheduledOperations[ModelState.Main] = orderedMain;
@@ -199,7 +212,13 @@ public sealed class ModelFeasibilityPath
         else
         {
             mainTransfer = Math.Max(0, mainNet - mainLocal);
-            if (!TrySchedule(mainOps, mainLocal + mainTransfer, main.LiquidCapacity, out var orderedMain))
+            if (!TrySchedule(
+                    mainOps,
+                    mainLocal + mainTransfer,
+                    world.Main.StoredLiquidCount + mainTransfer,
+                    main.LiquidCapacity,
+                    out var orderedMain,
+                    out _))
                 return false;
             scheduledOperations[ModelState.Main] = orderedMain;
         }
@@ -220,33 +239,52 @@ public sealed class ModelFeasibilityPath
         return true;
     }
 
-    private static bool TrySchedule(
+    internal static bool TrySchedule(
         IEnumerable<ModelJarLineage> source,
-        int initialLiquid,
+        int initialAvailable,
+        int initialOccupancy,
         int capacity,
-        out IReadOnlyList<ModelJarLineage> ordered)
+        out IReadOnlyList<ModelJarLineage> ordered,
+        out int finalAvailable)
     {
         var pending = source.ToList();
         var result = new List<ModelJarLineage>(pending.Count);
-        var liquid = initialLiquid;
+        var available = initialAvailable;
+        var occupancy = initialOccupancy;
+
+        if (available < 0 || occupancy < available || occupancy > capacity)
+        {
+            ordered = Array.Empty<ModelJarLineage>();
+            finalAvailable = available;
+            return false;
+        }
 
         while (pending.Count > 0)
         {
-            var index = pending.FindIndex(item => item.LiquidDelta == 1 && liquid > 0);
+            var index = pending.FindIndex(item => item.LiquidDelta == 1 && available > 0);
             if (index >= 0)
             {
-                liquid--;
+                available--;
+                occupancy--;
             }
             else
             {
-                index = pending.FindIndex(item => item.LiquidDelta == -1 && liquid < capacity);
-                if (index >= 0) liquid++;
-                else index = pending.FindIndex(item => item.LiquidDelta == 0);
+                index = pending.FindIndex(item => item.LiquidDelta == -1 && occupancy < capacity);
+                if (index >= 0)
+                {
+                    available++;
+                    occupancy++;
+                }
+                else
+                {
+                    index = pending.FindIndex(item => item.LiquidDelta == 0);
+                }
             }
 
             if (index < 0)
             {
                 ordered = Array.Empty<ModelJarLineage>();
+                finalAvailable = available;
                 return false;
             }
 
@@ -255,6 +293,7 @@ public sealed class ModelFeasibilityPath
         }
 
         ordered = Array.AsReadOnly(result.ToArray());
+        finalAvailable = available;
         return true;
     }
 
