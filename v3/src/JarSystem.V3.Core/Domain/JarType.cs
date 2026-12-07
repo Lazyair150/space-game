@@ -12,12 +12,6 @@ public readonly record struct JarType
         Liquid = liquid;
     }
 
-    /// <summary>兼容旧调用点；新代码应使用 TypeId。</summary>
-    public JarType(ShapeId shape, LiquidMark liquid)
-        : this((JarTypeId)shape, liquid)
-    {
-    }
-
     /// <summary>开放的 Jar 类型身份编号。</summary>
     public JarTypeId TypeId { get; }
 
