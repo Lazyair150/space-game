@@ -64,7 +64,9 @@ public sealed class ModelFeasibilityPath
         // 上游来源的 Jar 到达工作台时会占用额外槽位；工作台本地来源已经计入当前占用。
         for (var zoneIndex = ModelState.Main; zoneIndex <= LastWorkbenchZone; zoneIndex++)
         {
-            var incoming = _jars.Count(jar => jar.SourceZone < zoneIndex);
+            var incoming = _jars.Count(jar =>
+                jar.SourceZone < zoneIndex &&
+                (!jar.IsHelper || jar.OperationZone >= zoneIndex));
             var zone = ZoneAt(world, zoneIndex);
             if (zone.Jars.Count + incoming > zone.JarCapacity) return false;
         }
