@@ -97,7 +97,14 @@ public sealed class ModelFeasibilityRuleSpace
             if (lineage.IsHelper)
             {
                 var bench = Workbenches.FirstOrDefault(item => item.Zone == lineage.OperationZone);
-                if (bench is null || !bench.HelperDrainAlternatives.Contains(lineage))
+                if (bench is null ||
+                    !bench.HelperDrainAlternatives.Any(rule =>
+                        rule.SourceZone == lineage.SourceZone &&
+                        rule.OperationZone == lineage.OperationZone &&
+                        rule.SourceType.Liquid == lineage.SourceType.Liquid &&
+                        lineage.SourceType.Liquid == bench.StoredLiquidType &&
+                        lineage.TargetType == new JarType(lineage.SourceType.Shape, LiquidMark.Empty) &&
+                        lineage.OperationKind == WorkbenchOperationKind.Drain))
                     return false;
                 continue;
             }
@@ -219,22 +226,21 @@ public sealed class ModelFeasibilityRuleSpace
 
     private static IEnumerable<ModelJarLineage> BuildHelperAlternatives(int zone, Workbench bench)
     {
-        foreach (var shape in bench.MainShapes.Concat(bench.ExtraShapes).Distinct())
+        // Drain 不依赖 Jar 类型编号；用 0 号哨兵表达“任意同液性的满 Jar”。
+        // 具体库存匹配时才把哨兵绑定到实际来源 Jar 的编号。
+        var source = new JarType(default, bench.StoredLiquidType);
+        var target = new JarType(default, LiquidMark.Empty);
+        for (var sourceZone = ModelState.Resource; sourceZone <= zone; sourceZone++)
         {
-            var source = new JarType(shape, bench.StoredLiquidType);
-            var target = new JarType(shape, LiquidMark.Empty);
-            for (var sourceZone = ModelState.Resource; sourceZone <= zone; sourceZone++)
-            {
-                yield return new ModelJarLineage(
-                    sourceZone,
-                    source,
-                    zone,
-                    target,
-                    WorkbenchOperationKind.Drain,
-                    0,
-                    -1,
-                    IsHelper: true);
-            }
+            yield return new ModelJarLineage(
+                sourceZone,
+                source,
+                zone,
+                target,
+                WorkbenchOperationKind.Drain,
+                0,
+                -1,
+                IsHelper: true);
         }
     }
 }
