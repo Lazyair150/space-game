@@ -316,8 +316,15 @@ public sealed class ModelFeasibilityValidationTests
         for (var copy = 0; copy < 2; copy++)
             world.Resource.AddJar(TestData.Jar(shape, liquid));
 
+        var rules = ModelPlanner.BuildRuleSpace(world, demand);
         var selected = ModelPlanner.FindBestMatchingPath(
-            world, demand, ModelPlanner.BuildRuleSpace(world, demand), out var metrics);
+            world, demand, rules, out var metrics);
+        var quantity = ModelPlanner.FindBestMatchingPathByQuantity(
+            world, demand, rules, out var quantityMetrics);
+
+        Assert.Equal(selected?.Signature, quantity?.Signature);
+        Assert.Equal(selected?.PredictedCost(world), quantity?.PredictedCost(world));
+        Assert.True(quantityMetrics.VisitedNodes > 0);
 
         Assert.NotNull(selected);
         Assert.True(metrics.CompleteCandidates > 0);
