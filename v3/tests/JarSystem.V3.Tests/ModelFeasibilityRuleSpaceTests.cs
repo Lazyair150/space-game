@@ -467,8 +467,8 @@ public sealed class ModelFeasibilityRuleSpaceTests
                 liquidCapacity: 3,
                 mainTypeIds: new[] { new JarTypeId(13) },
                 extraTypeIds: new[] { new JarTypeId(11) },
-                acceptedLiquids: new[] { LiquidMark.Yang },
-                storedLiquidType: LiquidMark.Yang,
+                acceptedLiquids: new[] { LiquidMark.Yin, LiquidMark.Yang },
+                storedLiquidType: storedLiquidType,
                 storedLiquidCount: random.Next(0, 3));
             var world = new World(main, secondary);
 
