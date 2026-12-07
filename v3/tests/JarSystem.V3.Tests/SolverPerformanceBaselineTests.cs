@@ -71,6 +71,10 @@ public sealed class SolverPerformanceBaselineTests(ITestOutputHelper output)
 
             Assert.NotNull(legacy);
             Assert.NotNull(quantity);
+            Assert.True(legacyMetrics.CompleteCandidates > 0,
+                $"{scenario.Name}: legacy matcher did not evaluate a complete candidate.");
+            Assert.True(quantityMetrics.CompleteCandidates > 0,
+                $"{scenario.Name}: quantity solver did not evaluate a complete candidate.");
             Assert.Equal(legacy!.Signature, quantity!.Signature);
             Assert.Equal(
                 legacy.PredictedCost(scenario.World),
