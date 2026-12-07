@@ -176,12 +176,12 @@ public sealed class Execution
             throw new InvalidOperationException("订单不可行：从工作台槽位为空，B 路线不可行。");
         }
 
+        var currentRuleSpace = ModelPlanner.BuildRuleSpace(world, order);
         ModelFeasibilityPath? rulePath;
         if (selectedPath is not null)
         {
             // Monitor 已经在规则空间中选出具体路径。执行器只复核路径本身，
             // 不再重新枚举全部规则路径，也不要求该路径出现在枚举上限之前。
-            var currentRuleSpace = ModelPlanner.BuildRuleSpace(world, order);
             if (!currentRuleSpace.ContainsPath(selectedPath) ||
                 !selectedPath.MatchesOrder(order) ||
                 !selectedPath.Matches(world))
@@ -194,20 +194,13 @@ public sealed class Execution
         }
         else
         {
-            var rules = ModelPlanner.Solve(world, order);
-            rulePath = rules.Paths
-                .Where(path => path.Matches(world) && path.MatchesOrder(order))
-                .OrderBy(path => path.PredictedCost(world))
-                .ThenBy(path => path.Signature, StringComparer.Ordinal)
-                .FirstOrDefault();
+            // 直接启动也使用因子化规则空间；旧 Solve 仅保留为诊断/对照接口。
+            rulePath = ModelPlanner.FindBestMatchingPath(world, order, currentRuleSpace);
             if (rulePath is null)
             {
                 throw new InvalidOperationException(
-                    !rules.IsComplete
-                        ? "规则路径枚举未完成；当前结果不足以判定订单是否可执行。"
-                        : rules.Paths.Count == 0
-                            ? rules.Rejection ?? "工作台规则下不存在可行路径。"
-                            : "订单当前不可执行：没有任何规则路径满足当前资源状态。");
+                    currentRuleSpace.Rejection ??
+                    "订单当前不可执行：当前库存无法满足因子化规则空间中的任何组合。");
             }
         }
 
