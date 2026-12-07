@@ -47,7 +47,7 @@ public sealed class World
     private readonly Zone[] _routeB;
     private readonly IReadOnlyList<Zone> _routeAView;
     private readonly IReadOnlyList<Zone> _routeBView;
-    private readonly IReadOnlySet<ShapeId> _knownJarTypeIds;
+    private readonly HashSet<ShapeId> _additionalJarTypeIds;
 
     /// <summary>
     /// 创建世界。Main/Secondary 是永久存在的工作台槽位，创建时可以是空槽（null）。
@@ -56,14 +56,9 @@ public sealed class World
     /// </summary>
     public World(Workbench? main, Workbench? secondary, IEnumerable<ShapeId>? additionalJarTypeIds = null)
     {
-        var configuredJarTypeIds = (main?.MainShapes ?? Array.Empty<ShapeId>())
-            .Concat(main?.ExtraShapes ?? Array.Empty<ShapeId>())
-            .Concat(secondary?.MainShapes ?? Array.Empty<ShapeId>())
-            .Concat(secondary?.ExtraShapes ?? Array.Empty<ShapeId>())
-            .Concat(additionalJarTypeIds ?? Array.Empty<ShapeId>())
+        _additionalJarTypeIds = (additionalJarTypeIds ?? Array.Empty<ShapeId>())
             .Where(typeId => typeId.Id > 0)
             .ToHashSet();
-        _knownJarTypeIds = new ReadOnlySet<ShapeId>(configuredJarTypeIds);
 
         IncarnationId = WorldIncarnationId.New();
         Resource = new Zone("资源区");
@@ -134,8 +129,25 @@ public sealed class World
         return null;
     }
 
-    /// <summary>世界已注册的 Jar 类型编号目录；由已装配工作台配置与显式附加编号构成，不读取库存。</summary>
-    public IReadOnlySet<ShapeId> KnownJarTypeIds => _knownJarTypeIds;
+    /// <summary>
+    /// 世界已注册的 Jar 类型编号目录；由当前已装配工作台配置与显式附加编号动态合并，
+    /// 不读取库存。工作台装配/替换后会反映最新目录。
+    /// </summary>
+    public IReadOnlySet<ShapeId> KnownJarTypeIds
+    {
+        get
+        {
+            var ids = new HashSet<ShapeId>(_additionalJarTypeIds);
+            foreach (var workbench in new[] { Main.Workbench, Secondary.Workbench })
+            {
+                if (workbench is null) continue;
+                ids.UnionWith(workbench.MainShapes);
+                ids.UnionWith(workbench.ExtraShapes);
+            }
+
+            return new ReadOnlySet<ShapeId>(ids);
+        }
+    }
 
     public Zone Resource { get; }
 
