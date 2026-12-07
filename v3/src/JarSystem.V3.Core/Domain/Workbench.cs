@@ -256,9 +256,9 @@ public sealed class Workbench
                 return true;
 
             case WorkbenchOperationKind.Reshape:
-                if (operation.TargetShape is not { } target)
+                if (operation.TargetTypeId is not { } target)
                 {
-                    error = "改形缺少目标形状。";
+                    error = "改形缺少目标类型编号。";
                     return false;
                 }
 
@@ -267,7 +267,7 @@ public sealed class Workbench
                     _storedLiquidCount--;
                 }
 
-                jar.Type = new JarType((JarTypeId)target, LiquidMark.Empty);
+                jar.Type = new JarType(target, LiquidMark.Empty);
                 if (notify) Changed?.Invoke();
                 error = null;
                 return true;
