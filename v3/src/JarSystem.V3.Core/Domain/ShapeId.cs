@@ -40,7 +40,6 @@ public readonly record struct ShapeId
     public int Id { get; }
 
     /// <summary>旧 API 兼容投影；对于扩展编号会返回未命名枚举值，不应用于类型判定。</summary>
-    [Obsolete("Use Id. Jar type identity is an open numeric identifier, not a closed shape enum.")]
     public JarShapeKind Kind => (JarShapeKind)Id;
 
     /// <summary>旧内建名称的展示投影；扩展编号以数字文本显示。</summary>
