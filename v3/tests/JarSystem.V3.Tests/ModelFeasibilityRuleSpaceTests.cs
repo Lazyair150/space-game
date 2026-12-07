@@ -1,0 +1,80 @@
+using System;
+using System.Linq;
+using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Core.Solving;
+using JarSystem.V3.Core.Solving.Model;
+using Xunit;
+
+namespace JarSystem.V3.Tests;
+
+public sealed class ModelFeasibilityRuleSpaceTests
+{
+    [Theory]
+    [InlineData("H1-02", OrderType.A)]
+    [InlineData("H1-02", OrderType.B)]
+    [InlineData("H1-01", OrderType.A)]
+    [InlineData("H1-01", OrderType.B)]
+    public void RuleSpaceKeepsLargeDemandAsPerJarFactorsInsteadOfCartesianPaths(
+        string templateId,
+        OrderType type)
+    {
+        var template = Assert.Single(OrderLibrary.Templates, item => item.Id == templateId);
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0));
+
+        var rules = ModelPlanner.BuildRuleSpace(world, template.ToDemand(type));
+
+        Assert.True(rules.IsStructurallyFeasible, rules.Rejection);
+        Assert.Equal(template.Total, rules.RequiredJarCount);
+        Assert.Equal(type == OrderType.A ? 1 : 2, rules.Workbenches.Count);
+        Assert.Equal(template.ToDemand(type).Counts.Count, rules.DemandGroups.Count);
+        Assert.All(rules.DemandGroups, group =>
+        {
+            Assert.True(group.Count > 0);
+            Assert.NotEmpty(group.Alternatives);
+            Assert.All(group.Alternatives, option => Assert.False(option.IsHelper));
+        });
+        Assert.All(rules.Workbenches, bench =>
+        {
+            Assert.True(bench.MaximumHelperCount >= 0);
+            Assert.NotEmpty(bench.HelperDrainAlternatives);
+            Assert.All(bench.HelperDrainAlternatives, helper =>
+            {
+                Assert.True(helper.IsHelper);
+                Assert.Equal(WorkbenchOperationKind.Drain, helper.OperationKind);
+            });
+        });
+
+        // 因子空间的规模是各组单 Jar 选项之和，而不是每只 Jar 选项数的乘积。
+        var factorCount = rules.DemandGroups.Sum(group => group.Alternatives.Count) +
+                          rules.Workbenches.Sum(bench => bench.HelperDrainAlternatives.Count);
+        Assert.True(factorCount < 10_000);
+    }
+
+    [Fact]
+    public void RuleSpaceDoesNotDependOnCurrentJarOrBulkLiquidInventory()
+    {
+        var emptyWorld = new World(
+            TestData.MainWorkbench(jarCapacity: 6, liquidCapacity: 6, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 6, liquidCapacity: 6, storedLiquidCount: 0));
+        var stockedWorld = new World(
+            TestData.MainWorkbench(jarCapacity: 6, liquidCapacity: 6, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 6, liquidCapacity: 6, storedLiquidCount: 0));
+        stockedWorld.Resource.AddJar(TestData.Jar("圆"));
+        stockedWorld.Main.AddJar(TestData.Jar("方", LiquidMark.Yang));
+        Assert.True(stockedWorld.Resource.TryAddLiquid(LiquidMark.Yang, 3));
+
+        var demand = OrderLibrary.Templates.Single(item => item.Id == "H1-02").ToDemand(OrderType.B);
+        var emptyRules = ModelPlanner.BuildRuleSpace(emptyWorld, demand);
+        var stockedRules = ModelPlanner.BuildRuleSpace(stockedWorld, demand);
+
+        Assert.Equal(emptyRules.RequiredJarCount, stockedRules.RequiredJarCount);
+        Assert.Equal(
+            emptyRules.DemandGroups.Select(group => (group.Target, group.Count, Signatures: group.Alternatives.Select(item => item.ToString()).ToArray())),
+            stockedRules.DemandGroups.Select(group => (group.Target, group.Count, Signatures: group.Alternatives.Select(item => item.ToString()).ToArray())));
+        Assert.Equal(
+            emptyRules.Workbenches.Select(bench => bench.HelperDrainAlternatives.Count),
+            stockedRules.Workbenches.Select(bench => bench.HelperDrainAlternatives.Count));
+    }
+}
