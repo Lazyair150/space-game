@@ -161,7 +161,7 @@ public sealed class Execution
         var rules = ModelFeasibilityPlanner.Solve(world, order);
         var rulePath = rules.Paths
             .Where(path => path.Matches(world))
-            .OrderBy(path => path.Cost)
+            .OrderBy(path => path.PredictedCost(world))
             .FirstOrDefault()
             ?? throw new InvalidOperationException(
                 rules.Paths.Count == 0
