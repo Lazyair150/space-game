@@ -118,8 +118,18 @@ public sealed class Workbench
 
     public IReadOnlyList<Jar> Jars => _jarsView;
 
+    /// <summary>正式的类型编号配置；新增领域逻辑应优先使用此视图。</summary>
+    public IReadOnlyList<JarTypeId> MainTypeIds =>
+        Array.AsReadOnly(_mainShapes.Select(shape => (JarTypeId)shape).ToArray());
+
+    /// <summary>正式的附加类型编号配置；新增领域逻辑应优先使用此视图。</summary>
+    public IReadOnlyList<JarTypeId> ExtraTypeIds =>
+        Array.AsReadOnly(_extraShapes.Select(shape => (JarTypeId)shape).ToArray());
+
+    /// <summary>兼容旧 API；新代码应使用 MainTypeIds。</summary>
     public IReadOnlyList<ShapeId> MainShapes => _mainShapesView;
 
+    /// <summary>兼容旧 API；新代码应使用 ExtraTypeIds。</summary>
     public IReadOnlyList<ShapeId> ExtraShapes => _extraShapesView;
 
     public IReadOnlySet<LiquidMark> AcceptedLiquids => _acceptedLiquidsView;
