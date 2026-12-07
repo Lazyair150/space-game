@@ -43,11 +43,13 @@ public sealed class WorldSchedulerTests
     {
         var world = TwoWaysWorld();
         var triangle = TestData.Jar("三角", LiquidMark.Yang);
+        var unrelated = TestData.Jar("圆", LiquidMark.Yin);
         world.Resource.AddJar(triangle);
+        world.Resource.AddJar(unrelated);
         var scheduler = new WorldScheduler(world);
 
         Assert.True(scheduler.TryStart(LongDemand(), out var longExecution));
-        Assert.Null(triangle.ExecutionId);
+        Assert.Null(unrelated.ExecutionId);
         Assert.True(scheduler.TryStart(CircleDemand(), out var circleExecution));
 
         return (world, scheduler, longExecution!, circleExecution!);
