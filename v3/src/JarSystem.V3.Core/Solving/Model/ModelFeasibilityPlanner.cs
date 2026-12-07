@@ -397,13 +397,8 @@ internal static class ModelFeasibilityPlanner
         if (secondaryWorkbench is not null)
             benches.Add((ModelState.Secondary, secondaryWorkbench));
 
-        // 类型编号目录来自世界中已装配工作台的固定配置，与当前 Jar 库存无关。
-        var knownTypes = mainWorkbench.MainShapes
-            .Concat(mainWorkbench.ExtraShapes)
-            .Concat(secondaryWorkbench?.MainShapes ?? Array.Empty<ShapeId>())
-            .Concat(secondaryWorkbench?.ExtraShapes ?? Array.Empty<ShapeId>())
-            .Distinct()
-            .ToArray();
+        // 类型编号目录属于 World 固定配置，不读取当前 Jar 库存。
+        var knownTypes = world.KnownJarTypeIds.ToArray(); .ToArray();
 
         var unique = new Dictionary<string, ModelFeasibilityPath>(StringComparer.Ordinal);
         var current = new List<ModelJarLineage>();
