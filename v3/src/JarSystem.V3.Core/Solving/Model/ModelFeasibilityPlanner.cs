@@ -39,6 +39,15 @@ public sealed class ModelFeasibilityPath
             .Where(jar => jar.OperationZone is not null)
             .GroupBy(jar => jar.OperationZone!.Value)
             .ToDictionary(group => group.Key, group => Math.Max(0, group.Sum(jar => jar.LiquidDelta)));
+        Signature = string.Join("|", _jars
+            .OrderBy(jar => jar.SourceZone)
+            .ThenBy(jar => jar.SourceType.Shape.Kind)
+            .ThenBy(jar => jar.SourceType.Liquid)
+            .ThenBy(jar => jar.OperationZone)
+            .ThenBy(jar => jar.TargetType?.Shape.Kind)
+            .ThenBy(jar => jar.TargetType?.Liquid)
+            .ThenBy(jar => jar.IsHelper)
+            .Select(jar => $"{jar.SourceZone}:{jar.SourceType}:{jar.OperationZone}:{jar.TargetType}:{jar.OperationKind}:{jar.IsHelper}"));
     }
 
     public IReadOnlyList<ModelJarLineage> Jars { get; }
@@ -47,6 +56,7 @@ public sealed class ModelFeasibilityPath
     public IReadOnlyDictionary<int, int> RequiredLiquid { get; }
     public int LastWorkbenchZone { get; }
     public int Cost { get; }
+    public string Signature { get; }
 
     public int PredictedCost(World world)
     {
@@ -525,13 +535,5 @@ public static class ModelFeasibilityPlanner
         return true;
     }
 
-    private static string PathKey(ModelFeasibilityPath path) =>
-        string.Join("|", path.Jars
-            .OrderBy(jar => jar.SourceZone)
-            .ThenBy(jar => jar.SourceType.Shape.Kind)
-            .ThenBy(jar => jar.SourceType.Liquid)
-            .ThenBy(jar => jar.OperationZone)
-            .ThenBy(jar => jar.TargetType?.Shape.Kind)
-            .ThenBy(jar => jar.TargetType?.Liquid)
-            .Select(jar => $"{jar.SourceZone}:{jar.SourceType}:{jar.OperationZone}:{jar.TargetType}:{jar.OperationKind}:{jar.IsHelper}"));
+    private static string PathKey(ModelFeasibilityPath path) => path.Signature;
 }
