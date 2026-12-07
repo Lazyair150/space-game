@@ -273,19 +273,22 @@ public static class ModelFeasibilityPlanner
         ArgumentNullException.ThrowIfNull(order);
         if (maxPaths <= 0) throw new ArgumentOutOfRangeException(nameof(maxPaths));
 
-        if (world.Main.Workbench is null)
+        var mainWorkbench = world.Main.Workbench;
+        if (mainWorkbench is null)
             return Reject("主工作台槽位为空。");
-        if (order.Type == OrderType.B && world.Secondary.Workbench is null)
-            return Reject("B 类订单需要从工作台。");
 
         var lastZone = order.Type == OrderType.A ? ModelState.Main : ModelState.Secondary;
-        var lastBench = lastZone == ModelState.Main ? world.Main.Workbench : world.Secondary.Workbench;
+        var secondaryWorkbench = order.Type == OrderType.B ? world.Secondary.Workbench : null;
+        if (order.Type == OrderType.B && secondaryWorkbench is null)
+            return Reject("B 类订单需要从工作台。");
+
+        var lastBench = lastZone == ModelState.Main ? mainWorkbench : secondaryWorkbench;
         if (lastBench is null || order.TotalJars > lastBench.JarCapacity)
             return Reject("订单 Jar 总数超过最终交付工作台的 Jar 槽容量。");
 
-        var benches = new List<(int Zone, Workbench Bench)> { (ModelState.Main, world.Main.Workbench) };
-        if (order.Type == OrderType.B)
-            benches.Add((ModelState.Secondary, world.Secondary.Workbench!));
+        var benches = new List<(int Zone, Workbench Bench)> { (ModelState.Main, mainWorkbench) };
+        if (secondaryWorkbench is not null)
+            benches.Add((ModelState.Secondary, secondaryWorkbench));
 
         var unique = new Dictionary<string, ModelFeasibilityPath>(StringComparer.Ordinal);
         var current = new List<ModelJarLineage>();
