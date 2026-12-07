@@ -139,14 +139,16 @@ public sealed class ModelFeasibilityValidationTests
     }
 
     [Fact]
-    public void FactorizedMatcherMatchesOracleForThreeJarOrdersAcrossInventoryVariants()
+    public void FactorizedMatcherMatchesOracleForThreeJarAOrdersAcrossInventoryVariants()
     {
         var random = new Random(20261209);
         var shapes = new[] { "圆", "方", "三角", "长" };
 
-        for (var scenario = 0; scenario < 96; scenario++)
+        for (var scenario = 0; scenario < 64; scenario++)
         {
-            var orderType = scenario % 2 == 0 ? OrderType.A : OrderType.B;
+            // 三 Jar Oracle 对照先限定 A 路线：B 路线双工作台的旧枚举器在
+            // 高分支库存下会先触及 100,000 上限，不能把截断结果当作 Oracle。
+            var orderType = OrderType.A;
             var mainCapacity = random.Next(4, 7);
             var secondaryCapacity = random.Next(4, 7);
             var mainLiquidCapacity = random.Next(1, 5);
@@ -163,9 +165,6 @@ public sealed class ModelFeasibilityValidationTests
 
             AddRandomJars(world.Resource, random, shapes, random.Next(1, 6));
             AddRandomJars(world.Main, random, shapes, random.Next(0, 5));
-            if (orderType == OrderType.B)
-                AddRandomJars(world.Secondary, random, shapes, random.Next(0, 5));
-
             for (var liquid = 0; liquid < random.Next(0, 4); liquid++)
                 Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
 
@@ -189,7 +188,7 @@ public sealed class ModelFeasibilityValidationTests
             });
             var oracle = ModelPlanner.Solve(world, demand, maxPaths: 100_000);
             Assert.True(oracle.IsComplete,
-                $"Three-jar oracle unexpectedly truncated in scenario {scenario}.");
+                $"Three-jar A-route oracle unexpectedly truncated in scenario {scenario}.");
 
             var expected = oracle.Paths
                 .Where(path => path.MatchesOrder(demand) && path.Matches(world))
