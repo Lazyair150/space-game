@@ -67,7 +67,7 @@ public static class ModelStages
                     }
 
                     stages.Add(new ModelStage(index++, gate.Describe(), requirements));
-                    ModelPlanner.ApplyGate(state, boundary, gate.Jars, gate.LiquidType, gate.LiquidCount);
+                    ModelStateTransitions.ApplyGate(state, boundary, gate.Jars, gate.LiquidType, gate.LiquidCount);
                     break;
                 }
 
@@ -84,7 +84,7 @@ public static class ModelStages
                     }
 
                     stages.Add(new ModelStage(index++, operation.Describe(), requirements));
-                    ModelPlanner.ApplyWorkbench(state, operation);
+                    ModelStateTransitions.ApplyWorkbench(state, operation);
                     break;
                 }
             }
