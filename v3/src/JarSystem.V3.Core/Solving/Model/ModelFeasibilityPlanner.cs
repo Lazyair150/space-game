@@ -88,7 +88,10 @@ public sealed class ModelFeasibilityPath
         {
             var zone = ZoneAt(world, requirement.Key.Zone);
             var available = zone.Jars.Count(jar =>
-                jar.ExecutionId is null && jar.Type == requirement.Key.Type);
+                jar.ExecutionId is null &&
+                (requirement.Key.Type.Shape.Id == 0
+                    ? jar.Type.Liquid == requirement.Key.Type.Liquid
+                    : jar.Type == requirement.Key.Type));
             if (available < requirement.Value) return false;
         }
 
