@@ -184,12 +184,15 @@ public sealed class Execution
                 .ThenBy(path => path.Signature, StringComparer.Ordinal)
                 .FirstOrDefault()
             : matchingPaths.FirstOrDefault(path => path.Signature == selectedPath.Signature);
-        rulePath ??= throw new InvalidOperationException(
-            selectedPath is not null
-                ? "监视器选中的规则路径已过期或当前资源已不再满足该路径。"
-                : rules.Paths.Count == 0
-                    ? rules.Rejection ?? "订单不可行：工作台规则下不存在可行路径。"
-                    : "订单当前不可执行：没有任何规则路径满足当前资源状态。");
+        if (rulePath is null)
+        {
+            throw new InvalidOperationException(
+                selectedPath is not null
+                    ? "监视器选中的规则路径已过期或当前资源已不再满足该路径。"
+                    : rules.Paths.Count == 0
+                        ? rules.Rejection ?? "订单不可行：工作台规则下不存在可行路径。"
+                        : "订单当前不可执行：没有任何规则路径满足当前资源状态。");
+        }
 
         var model = ModelWorld.From(world, order);
         var plan = rulePath.BuildPlan(model, world);
