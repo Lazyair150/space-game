@@ -196,11 +196,17 @@ public sealed class ModelFeasibilityValidationTests
                 .OrderBy(path => path.PredictedCost(world))
                 .ThenBy(path => path.Signature, StringComparer.Ordinal)
                 .FirstOrDefault();
+            var ruleSpace = ModelPlanner.BuildRuleSpace(world, demand);
             var actual = ModelPlanner.FindBestMatchingPath(
-                world, demand, ModelPlanner.BuildRuleSpace(world, demand), out var metrics);
+                world, demand, ruleSpace, out var metrics);
+            var quantity = ModelPlanner.FindBestMatchingPathByQuantity(
+                world, demand, ruleSpace, out var quantityMetrics);
 
             Assert.Equal(expected?.Signature, actual?.Signature);
+            Assert.Equal(actual?.Signature, quantity?.Signature);
+            Assert.Equal(actual?.PredictedCost(world), quantity?.PredictedCost(world));
             Assert.True(metrics.VisitedNodes > 0 || expected is null && actual is null);
+            Assert.True(quantityMetrics.VisitedNodes > 0 || quantity is null);
         }
     }
 
@@ -235,8 +241,15 @@ public sealed class ModelFeasibilityValidationTests
             for (var copy = 0; copy < 2; copy++)
                 world.Resource.AddJar(TestData.Jar(shape, liquid));
 
+            var ruleSpace = ModelPlanner.BuildRuleSpace(world, demand);
             var selected = ModelPlanner.FindBestMatchingPath(
-                world, demand, ModelPlanner.BuildRuleSpace(world, demand), out var metrics);
+                world, demand, ruleSpace, out var metrics);
+            var quantity = ModelPlanner.FindBestMatchingPathByQuantity(
+                world, demand, ruleSpace, out var quantityMetrics);
+
+            Assert.Equal(selected?.Signature, quantity?.Signature);
+            Assert.Equal(selected?.PredictedCost(world), quantity?.PredictedCost(world));
+            Assert.True(quantityMetrics.VisitedNodes > 0);
 
             Assert.NotNull(selected);
             Assert.True(selected!.MatchesOrder(demand));
