@@ -35,7 +35,7 @@ public sealed class ExecutionStageTests
     {
         var world = new World(
             TestData.MainWorkbench(jarCapacity: 3, liquidCapacity: 1, storedLiquidCount: 0),
-            TestData.Secondary(jarCapacity: 3, liquidCapacity: 1, storedLiquidCount: 0));
+            TestData.Secondary(jarCapacity: 1, liquidCapacity: 1, storedLiquidCount: 0));
         var source = TestData.Jar("长");
         var helper = TestData.Jar("方", LiquidMark.Yang);
         world.Main.AddJar(source);
