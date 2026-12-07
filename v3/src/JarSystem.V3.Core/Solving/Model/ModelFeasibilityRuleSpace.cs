@@ -150,7 +150,7 @@ public sealed class ModelFeasibilityRuleSpace
             benches.Add((ModelState.Secondary, secondary));
 
         // 类型编号目录属于 World 固定配置，不读取当前 Jar 库存。
-        var knownTypes = world.KnownJarTypeIds.ToArray(); .ToArray();
+        var knownTypes = world.KnownJarTypeIds.ToArray();
 
         var groups = order.Counts
             .OrderBy(pair => pair.Key.Shape.Id)
