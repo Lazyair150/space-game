@@ -164,6 +164,50 @@ public sealed class ModelPlannerTests
     }
 
     [Fact]
+    public void SecondaryLocalHelperDrainCanSupplyFinalWorkbenchFill()
+    {
+        var main = new Workbench(
+            jarCapacity: 3,
+            liquidCapacity: 2,
+            mainTypeIds: new[] { new JarTypeId(11), new JarTypeId(12) },
+            extraTypeIds: new[] { new JarTypeId(13) },
+            acceptedLiquids: new[] { LiquidMark.Yang },
+            storedLiquidType: LiquidMark.Yang,
+            storedLiquidCount: 0);
+        var secondary = new Workbench(
+            jarCapacity: 2,
+            liquidCapacity: 2,
+            mainTypeIds: new[] { new JarTypeId(13) },
+            extraTypeIds: new[] { new JarTypeId(11) },
+            acceptedLiquids: new[] { LiquidMark.Yang },
+            storedLiquidType: LiquidMark.Yang,
+            storedLiquidCount: 0);
+        var world = new World(main, secondary);
+        world.Resource.AddJar(new Jar(new JarType(new JarTypeId(13), LiquidMark.Empty)));
+        world.Secondary.AddJar(new Jar(new JarType(new JarTypeId(11), LiquidMark.Yang)));
+        var demand = new OrderDemand(
+            OrderType.B,
+            new Dictionary<JarType, int>
+            {
+                [new JarType(new JarTypeId(13), LiquidMark.Yang)] = 1,
+            });
+
+        var rules = ModelPlanner.BuildRuleSpace(world, demand);
+        var selected = ModelPlanner.FindBestMatchingPath(world, demand, rules);
+
+        Assert.NotNull(selected);
+        Assert.Contains(selected!.Operations, operation =>
+            operation.OperationZone == ModelState.Secondary &&
+            operation.OperationKind == WorkbenchOperationKind.Drain &&
+            operation.IsHelper);
+        Assert.Contains(selected.Operations, operation =>
+            operation.OperationZone == ModelState.Secondary &&
+            operation.OperationKind == WorkbenchOperationKind.Fill &&
+            !operation.IsHelper);
+        Assert.True(selected.Matches(world));
+    }
+
+    [Fact]
     public void SharedStoredAndBulkLiquidPredictedCostIsSeven()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
