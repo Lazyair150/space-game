@@ -1,6 +1,6 @@
 # V3 宿主接入与 API 设计
 
-> 状态：V1 Preview 宿主边界基线；API 版本治理已由 docs/43定稿，当前契约版本以 `V3ApiVersion.Version` 为准（当前为 `1.0.0-preview.7`）。正式 1.0.0 发布仍受 docs/33 的 P0/P1 门槛约束。
+> 状态：V1 Preview 宿主边界基线；API 版本治理已由 docs/43 定稿，当前契约版本以 `V3ApiVersion.Version` 为准（当前为 `1.0.0-preview.7`）。正式 1.0.0 发布仍受 docs/33 的 P0/P1 门槛约束。
 > 用途：保留宿主边界的初始设计与实现决策；当前 API 用法见 [38 公开 API 使用手册](38-V3公开API使用手册.md)，版本规则见 [43 API 版本治理](43-ADR-API版本治理.md)。
 
 ## 1. 设计目标
