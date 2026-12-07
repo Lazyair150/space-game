@@ -1,7 +1,7 @@
 # V3 宿主接入与 API 设计
 
-> 状态：V1 Preview 实现基线；公开契约已有独立宿主与程序集边界 CI 证据，稳定版本兼容策略仍未定稿。
-> 目的：定义 V3 作为游戏世界规则模块时的边界，后续以 ADR 和契约测试收敛。
+> 状态：V1 Preview 宿主边界基线；API 版本治理已由 docs/43 定稿，当前契约版本以 `V3ApiVersion.Version` 为准（当前为 `1.0.0-preview.7`）。正式 1.0.0 发布仍受 docs/33 的 P0/P1 门槛约束。
+> 用途：保留宿主边界的初始设计与实现决策；当前 API 用法见 [38 公开 API 使用手册](38-V3公开API使用手册.md)，版本规则见 [43 API 版本治理](43-ADR-API版本治理.md)。
 
 ## 1. 设计目标
 
@@ -84,14 +84,14 @@ V3 不依赖宿主的角色、装备、技能、场景、节点、帧循环或 U
 - 事件包含 WorldId、CommitId、事件类型、稳定对象 ID 和版本信息（适用时）。
 - 订阅取消、重复订阅、事件顺序、缓冲/丢弃策略必须明确。
 
-## 8. 兼容策略
+## 8. 兼容策略（已由 docs/43 定稿）
 
-- 明确 API 主/次/修订版本策略。
-- 破坏性变更必须通过新主版本或显式迁移层。
-- 新增字段应考虑默认值与旧宿主兼容。
+- API 采用语义化版本；当前 Preview 版本以 `V3ApiVersion.Version` 为唯一事实来源（当前 `1.0.0-preview.7`）。
+- Preview 阶段不承诺不同 Preview 版本之间的兼容；正式版后按 Major / Minor / Patch 规则演进。
+- 破坏性变更必须先有 ADR 和迁移路径；公开面快照测试锁定类型、成员、DTO 属性与错误码。
 - 稳定错误码和 ID 语义不可随意重命名或复用。
-- Web、Godot 和测试宿主都应消费同一公开契约，不各自复制规则。
-- 内部 Core 类型不属于兼容承诺范围。
+- HostSample 与 FPS Host 已通过 Contracts / Runtime 接入；Web 仍直接引用 Core，迁移属于 P2；Godot Host Adapter 尚未实现。
+- 内部 Core 类型不属于宿主兼容承诺范围。
 
 ## 9. 暂不承诺的能力
 
@@ -103,7 +103,7 @@ V3 不依赖宿主的角色、装备、技能、场景、节点、帧循环或 U
 - 自动迁移或自动重规划；
 - 具体游戏角色、技能、装备和 UI 语义。
 
-## 10. 定稿前必须回答的问题
+## 10. 设计阶段问题快照（历史记录；已决事项以 ADR 和当前实现为准）
 
 1. Runtime 和 World 是否一对多？一个进程是否允许多个独立 World？
 2. 宿主时间是固定步长、回合 Tick，还是显式工作量推进？
@@ -125,10 +125,10 @@ V3 不依赖宿主的角色、装备、技能、场景、节点、帧循环或 U
 - 命令同步执行并返回结构化结果；查询返回不可变 DTO。
 - Contracts 与 Runtime 分程序集；公开签名不包含 Core 类型。
 - Workbench/Jar/Order/Execution 使用公开 GUID 句柄；Zone 使用当前固定拓扑语义枚举。
-- Runtime 维护 Core 对象与公开句柄的映射；Jar 暂不修改 Core 领域身份。
+- Runtime 维护 Core 对象与公开句柄的映射；Core 的 Jar 已拥有稳定 `JarId`，Runtime `V3JarId` 由 Core 身份派生；初始 Jar 可显式指定身份。
 - V1 公开 AbortExecution(handle, reason)，复用 Core Execution.Abort；终态执行拒绝重复终止，Session 负责将失败映射为结构化错误。
 - V1 公开 SessionRevision：区分 Core World 变化计数器与 Runtime 注册表等 API 可见状态变化；快照和 StateChanged 使用同一单调修订号。
-- JarId 仅在 Jar 存在于当前 Session World 时有效；成功 RemoveJar 后立即使该句柄失效。WorkbenchId 在 Detach 后仍有效，ExecutionHandle 在 Delivered/Aborted 后仍可查询。
+- Runtime 的 Jar 句柄在成功 RemoveJar 后失效；Core `JarId` 是领域稳定身份，不随位置变化。WorkbenchId 在 Detach 后仍有效，ExecutionHandle 在 Delivered/Aborted 后仍可查询。
 - V1 不承诺存档恢复、并发写入、网络协议或跨语言绑定。
 - V1 的状态变化通知由 Runtime 包装公开 API 命令和 Scheduler 推进产生；不能直接把 Core 当前只覆盖 RunTransition 的内部观察器宣称为完整事件流。
 
@@ -142,3 +142,15 @@ V3 不依赖宿主的角色、装备、技能、场景、节点、帧循环或 U
 ## 宿主身份映射
 
 宿主应维护自己的实体键到 V3 句柄的映射，例如 GameObjectId → V3WorkbenchId、InventoryItemId → V3JarId、MissionOrderId → V3ExecutionHandle。该映射属于宿主适配层，不得把 Godot Node、游戏实体 ID 或其他宿主对象引用加入 Core。HostSample 的 HostIdentityRegistry 是最小参考实现。
+
+
+## 13. 当前实现状态（2026-12-07 校正）
+
+本文件前半部分保留初版宿主 API 设计过程。后续实现已完成以下变化，阅读旧条款时不得把它们当作未实现：
+
+- API 版本治理已定稿，见 docs/43；当前契约版本为 `1.0.0-preview.7`。
+- Core Jar 已有稳定 `JarId`；Runtime 的 `V3JarId` 从 Core 身份派生；初始 Jar 可显式指定身份，见 ADR-0005。
+- Runtime 公开提交观察和执行事件查询已实现，见 ADR-0010；FPS Host 已迁移至 Contracts + Runtime。
+- Web 仍直接引用 Core；Web 公开 API 迁移为 P2，不应误写成已完成。
+- Godot Host Adapter 尚未实现；HostSample 的成功不能替代 Godot 集成验收。
+- 正式 1.0.0 发布门槛和剩余工作以 docs/33、docs/35 的当前记录为准。

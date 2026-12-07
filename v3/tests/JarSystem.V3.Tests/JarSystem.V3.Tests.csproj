@@ -1,22 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
-
   <ItemGroup>
     <ProjectReference Include="..\..\src\JarSystem.V3.Core\JarSystem.V3.Core.csproj" />
     <ProjectReference Include="..\..\src\JarSystem.V3.Contracts\JarSystem.V3.Contracts.csproj" />
     <ProjectReference Include="..\..\src\JarSystem.V3.Runtime\JarSystem.V3.Runtime.csproj" />
     <ProjectReference Include="..\..\src\JarSystem.V3.Web\JarSystem.V3.Web.csproj" />
   </ItemGroup>
-
   <ItemGroup>
     <PackageReference Include="xunit.v3" Version="4.0.1" />
   </ItemGroup>
-
 </Project>
