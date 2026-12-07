@@ -71,7 +71,7 @@ internal static class ModelFeasibilityMatcher
         {
             if (groupIndex == groups.Length)
             {
-                SearchHelpers(0, 0, 0);
+                SearchHelpers(0);
                 return;
             }
 
@@ -107,7 +107,7 @@ internal static class ModelFeasibilityMatcher
             }
         }
 
-        void SearchHelpers(int benchIndex, int remaining, int minOptionIndex)
+        void SearchHelpers(int benchIndex)
         {
             if (benchIndex == rules.Workbenches.Count)
             {
@@ -128,32 +128,32 @@ internal static class ModelFeasibilityMatcher
             }
 
             var bench = rules.Workbenches[benchIndex];
-            if (remaining == 0 && minOptionIndex == 0)
-            {
-                var localNet = current
-                    .Where(jar => !jar.IsHelper && jar.OperationZone == bench.Zone)
-                    .Sum(jar => jar.LiquidDelta);
-                var downstreamConsumption = rules.Workbenches
-                    .Where(next => next.Zone > bench.Zone)
-                    .Sum(next => Math.Max(0, current
-                        .Where(jar => !jar.IsHelper && jar.OperationZone == next.Zone)
-                        .Sum(jar => jar.LiquidDelta)));
-                var demandOccupancy = current.Count(jar => !jar.IsHelper && jar.SourceZone <= bench.Zone);
-                var maxHelpers = Math.Min(
-                    Math.Max(0, localNet + downstreamConsumption),
-                    Math.Max(0, bench.JarCapacity - demandOccupancy));
+            var localNet = current
+                .Where(jar => !jar.IsHelper && jar.OperationZone == bench.Zone)
+                .Sum(jar => jar.LiquidDelta);
+            var downstreamConsumption = rules.Workbenches
+                .Where(next => next.Zone > bench.Zone)
+                .Sum(next => Math.Max(0, current
+                    .Where(jar => !jar.IsHelper && jar.OperationZone == next.Zone)
+                    .Sum(jar => jar.LiquidDelta)));
+            var demandOccupancy = current.Count(jar => !jar.IsHelper && jar.SourceZone <= bench.Zone);
+            var maxHelpers = Math.Min(
+                Math.Max(0, localNet + downstreamConsumption),
+                Math.Max(0, bench.JarCapacity - demandOccupancy));
 
-                for (var count = 0; count <= maxHelpers; count++)
-                    SearchHelpers(benchIndex, count, 0);
-                return;
-            }
+            for (var count = 0; count <= maxHelpers; count++)
+                ChooseHelpers(benchIndex, count, 0);
+        }
 
+        void ChooseHelpers(int benchIndex, int remaining, int minOptionIndex)
+        {
             if (remaining == 0)
             {
-                SearchHelpers(benchIndex + 1, 0, 0);
+                SearchHelpers(benchIndex + 1);
                 return;
             }
 
+            var bench = rules.Workbenches[benchIndex];
             var options = bench.HelperDrainAlternatives;
             for (var optionIndex = minOptionIndex; optionIndex < options.Count; optionIndex++)
             {
@@ -171,7 +171,7 @@ internal static class ModelFeasibilityMatcher
 
                 available[sourceKey]--;
                 current.Add(helper);
-                SearchHelpers(benchIndex, remaining - 1, optionIndex);
+                ChooseHelpers(benchIndex, remaining - 1, optionIndex);
                 current.RemoveAt(current.Count - 1);
                 available[sourceKey]++;
             }
