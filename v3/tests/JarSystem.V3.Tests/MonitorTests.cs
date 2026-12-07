@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving;
+using JarSystem.V3.Core.Solving.Model;
 using Xunit;
 using Monitor = JarSystem.V3.Core.Solving.Monitor;
 
