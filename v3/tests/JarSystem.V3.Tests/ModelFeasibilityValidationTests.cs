@@ -152,6 +152,39 @@ public sealed class ModelFeasibilityValidationTests
         }
     }
 
+    [Theory]
+    [InlineData(OrderType.A)]
+    [InlineData(OrderType.B)]
+    public void NineJarTemplateSearchStaysBelowEnumerationCeilingWithManyAlternativeSources(OrderType type)
+    {
+        var template = Assert.Single(OrderLibrary.Templates, item => item.Id == "H1-02");
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 10, liquidCapacity: 10),
+            TestData.Secondary(jarCapacity: 10, liquidCapacity: 10));
+        var demand = template.ToDemand(type);
+        var finalZone = type == OrderType.A ? world.Main : world.Secondary;
+
+        foreach (var (target, count) in demand.Counts)
+        {
+            for (var index = 0; index < count; index++)
+                finalZone.AddJar(TestData.Jar(target.Shape.ToString(), target.Liquid));
+        }
+
+        foreach (var shape in new[] { "圆", "方", "三角", "长" })
+        foreach (var liquid in new[] { LiquidMark.Empty, LiquidMark.Yang })
+        for (var copy = 0; copy < 2; copy++)
+            world.Resource.AddJar(TestData.Jar(shape, liquid));
+
+        var selected = ModelPlanner.FindBestMatchingPath(
+            world, demand, ModelPlanner.BuildRuleSpace(world, demand), out var metrics);
+
+        Assert.NotNull(selected);
+        Assert.True(metrics.CompleteCandidates > 0);
+        Assert.True(metrics.CostBoundPruned > 0,
+            $"Expected cost-bound pruning for {type}; metrics={metrics}.");
+        Assert.InRange(metrics.VisitedNodes, 1, 99_999);
+    }
+
     [Fact]
     public void MatcherPrunesDemandGroupWhenDistinctAvailableSourcesAreInsufficient()
     {
