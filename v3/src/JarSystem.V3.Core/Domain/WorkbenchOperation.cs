@@ -16,12 +16,6 @@ public readonly record struct WorkbenchOperation
         TargetTypeId = targetTypeId;
     }
 
-    /// <summary>兼容旧 ShapeId 构造入口。</summary>
-    public WorkbenchOperation(WorkbenchOperationKind kind, ShapeId? targetShape)
-        : this(kind, targetShape.HasValue ? (JarTypeId?)targetShape.Value : null)
-    {
-    }
-
     public WorkbenchOperationKind Kind { get; }
 
     public JarTypeId? TargetTypeId { get; }
