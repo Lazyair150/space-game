@@ -139,6 +139,8 @@ public sealed class ModelFeasibilityRuleSpaceTests
             BuildUserScenario(),
             BuildSharedLiquidScenario(),
             BuildMainHelperToSecondaryScenario(),
+            BuildTwoJarSecondaryHelperCompetitionScenario(),
+            BuildMixedLiquidAndHelperScenario(),
         };
 
         foreach (var (world, demand) in scenarios)
@@ -195,6 +197,40 @@ public sealed class ModelFeasibilityRuleSpaceTests
         var demand = new OrderDemand(OrderType.B, new Dictionary<JarType, int>
         {
             [new JarType(TestData.Shape("长"), LiquidMark.Yang)] = 1,
+        });
+        return (world, demand);
+    }
+
+
+    private static (World World, OrderDemand Demand) BuildTwoJarSecondaryHelperCompetitionScenario()
+    {
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 2, liquidCapacity: 2, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 4, liquidCapacity: 2, storedLiquidCount: 0));
+        world.Secondary.AddJar(TestData.Jar("长"));
+        world.Secondary.AddJar(TestData.Jar("长"));
+        world.Secondary.AddJar(TestData.Jar("圆", LiquidMark.Yang));
+        world.Secondary.AddJar(TestData.Jar("方", LiquidMark.Yang));
+        var demand = new OrderDemand(OrderType.B, new Dictionary<JarType, int>
+        {
+            [new JarType(TestData.Shape("长"), LiquidMark.Yang)] = 2,
+        });
+        return (world, demand);
+    }
+
+    private static (World World, OrderDemand Demand) BuildMixedLiquidAndHelperScenario()
+    {
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 3, liquidCapacity: 2, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 2, liquidCapacity: 2, storedLiquidCount: 0));
+        world.Resource.AddJar(TestData.Jar("圆"));
+        world.Resource.AddJar(TestData.Jar("方"));
+        world.Resource.AddJar(TestData.Jar("三角", LiquidMark.Yang));
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+        var demand = new OrderDemand(OrderType.A, new Dictionary<JarType, int>
+        {
+            [new JarType(TestData.Shape("圆"), LiquidMark.Yang)] = 1,
+            [new JarType(TestData.Shape("方"), LiquidMark.Yang)] = 1,
         });
         return (world, demand);
     }
