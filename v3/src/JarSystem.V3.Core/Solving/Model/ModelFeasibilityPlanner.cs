@@ -344,7 +344,7 @@ internal static class ModelFeasibilityPlanner
         var lastZone = order.Type == OrderType.A ? ModelState.Main : ModelState.Secondary;
         var secondaryWorkbench = order.Type == OrderType.B ? world.Secondary.Workbench : null;
         if (order.Type == OrderType.B && secondaryWorkbench is null)
-            return Reject("B 类订单需要从工作台。");
+            return Reject("从工作台槽位为空：B 类订单需要从工作台。");
 
         var lastBench = lastZone == ModelState.Main ? mainWorkbench : secondaryWorkbench;
         if (lastBench is null || order.TotalJars > lastBench.JarCapacity)
