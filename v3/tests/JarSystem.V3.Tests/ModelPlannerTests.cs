@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving;
 using JarSystem.V3.Core.Solving.Model;
@@ -22,102 +24,96 @@ public sealed class ModelPlannerTests
     }
 
     [Fact]
-    public void PlannerKeepsYinAndYangInResourceAndSelectsWorkbenchAcceptedLiquid()
-    {
-        var world = new World(
-            TestData.MainWorkbench(storedLiquidType: LiquidMark.Yin, storedLiquidCount: 0),
-            TestData.Secondary());
-        world.Resource.AddJar(TestData.Jar("圆"));
-        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yin, 1));
-        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 2));
-
-        var model = ModelWorld.From(world, Demand(OrderType.A, ("圆", LiquidMark.Yin, 1)));
-        var initial = model.Initial;
-        Assert.Equal(1, initial.LiquidCountOf(ModelState.Resource, LiquidMark.Yin));
-        Assert.Equal(2, initial.LiquidCountOf(ModelState.Resource, LiquidMark.Yang));
-
-        var plan = ModelPlanner.Solve(model);
-        Assert.NotNull(plan);
-        var transfer = Assert.Single(plan!.Actions.OfType<GateAction>(), action => action.LiquidCount > 0);
-        Assert.Equal(LiquidMark.Yin, transfer.LiquidType);
-        Assert.Equal(1, transfer.LiquidCount);
-    }
-
-    [Fact]
-    public void UserExampleLogicalCostIsFive()
+    public void UserExampleSelectsAReversePathWithPredictedCostFive()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
         world.Main.AddJar(TestData.Jar("方"));
         world.Secondary.AddJar(TestData.Jar("三角"));
-
         var demand = Demand(
             OrderType.B,
             ("长", LiquidMark.Empty, 1),
             ("三角", LiquidMark.Empty, 1));
 
-        var plan = ModelPlanner.Solve(ModelWorld.From(world, demand));
+        var result = ModelPlanner.Solve(world, demand);
+        var selected = result.Paths
+            .Where(path => path.Matches(world))
+            .OrderBy(path => path.PredictedCost(world))
+            .ThenBy(path => path.Signature, System.StringComparer.Ordinal)
+            .FirstOrDefault();
 
-        Assert.NotNull(plan);
-        Assert.Equal(5, plan!.Cost);
-        Assert.Equal(3, plan.GateCount);
-        Assert.Equal(1, plan.OperationCount);
+        Assert.NotNull(selected);
+        Assert.Equal(5, selected!.PredictedCost(world));
+        Assert.Contains(selected.Operations, operation =>
+            operation.OperationZone == ModelState.Secondary &&
+            operation.SourceType.Shape == TestData.Shape("方") &&
+            operation.TargetType == new JarType(TestData.Shape("长"), LiquidMark.Empty));
     }
 
     [Fact]
-    public void AOrderLogicalCostIsTwo()
+    public void AOrderCanBeSatisfiedByOneMainWorkbenchReshape()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
         world.Main.AddJar(TestData.Jar("方"));
-
         var demand = Demand(OrderType.A, ("三角", LiquidMark.Empty, 1));
 
-        var plan = ModelPlanner.Solve(ModelWorld.From(world, demand));
+        var result = ModelPlanner.Solve(world, demand);
+        var selected = result.Paths.Single(path => path.Matches(world));
 
-        Assert.NotNull(plan);
-        Assert.Equal(2, plan!.Cost);
-        Assert.Equal(2, plan.GateCount);
-        Assert.Equal(1, plan.OperationCount);
+        Assert.Equal(2, selected.PredictedCost(world));
+        Assert.Single(selected.Operations);
+        Assert.Equal(ModelState.Main, selected.Operations[0].OperationZone);
     }
 
     [Fact]
-    public void ReshapeThenFillChainIsUnreachableInTheModel()
+    public void OneJarCannotBeReshapedAndThenFilledAcrossTwoWorkbenches()
     {
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
         world.Main.AddJar(TestData.Jar("方"));
-
         var demand = Demand(OrderType.B, ("长", LiquidMark.Yang, 1));
 
-        Assert.Null(ModelPlanner.Solve(ModelWorld.From(world, demand)));
+        var result = ModelPlanner.Solve(world, demand);
+
+        Assert.NotEmpty(result.Paths);
+        Assert.All(result.Paths, path => Assert.False(path.Matches(world)));
+        Assert.All(result.Paths, path => Assert.All(path.Jars.Where(jar => !jar.IsHelper),
+            jar => Assert.True(jar.OperationZone is null or ModelState.Main or ModelState.Secondary)));
     }
 
     [Fact]
-    public void OrderExceedingLastWorkbenchCapacityIsUnreachableInTheModel()
+    public void OrderExceedingFinalWorkbenchCapacityHasNoRulePath()
     {
         var world = new World(TestData.MainWorkbench(jarCapacity: 4), TestData.Secondary());
-
         var demand = Demand(OrderType.A, ("方", LiquidMark.Empty, 5));
 
-        Assert.Null(ModelPlanner.Solve(ModelWorld.From(world, demand)));
+        var result = ModelPlanner.Solve(world, demand);
+
+        Assert.Empty(result.Paths);
+        Assert.Contains("最终交付工作台", result.Rejection);
     }
 
     [Fact]
-    public void LockedJarInTargetZoneStillOccupiesModelCapacity()
+    public void LockedJarInTargetWorkbenchOccupiesCapacityButCannotSatisfyPath()
     {
-        var world = new World(TestData.MainWorkbench(jarCapacity: 1, storedLiquidCount: 1), TestData.Secondary());
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 1, storedLiquidCount: 1),
+            TestData.Secondary());
         var blocker = TestData.Jar("方");
         blocker.ExecutionId = 7;
         world.Main.AddJar(blocker);
         world.Resource.AddJar(TestData.Jar("圆"));
+        var demand = Demand(OrderType.A, ("三角", LiquidMark.Empty, 1));
 
-        var model = ModelWorld.From(world, Demand(OrderType.A, ("三角", LiquidMark.Empty, 1)));
+        var rules = ModelPlanner.Solve(world, demand);
+        var model = ModelWorld.From(world, demand);
 
         Assert.Equal(1, model.Initial.JarOccupancyOf(ModelState.Main));
         Assert.Equal(0, model.Initial.JarCountOf(ModelState.Main));
-        Assert.Null(ModelPlanner.Solve(model));
+        Assert.NotEmpty(rules.Paths);
+        Assert.All(rules.Paths, path => Assert.False(path.Matches(world)));
     }
 
     [Fact]
-    public void ReservedLiquidCountsAsOccupancyButNotUsableStock()
+    public void ReservedLiquidCountsAsOccupancyButNotUsableStockInExecutionSnapshot()
     {
         var world = new World(TestData.MainWorkbench(liquidCapacity: 2, storedLiquidCount: 1), TestData.Secondary());
         Assert.True(world.Main.TryAddLiquid(LiquidMark.Yang, 1));
@@ -131,24 +127,45 @@ public sealed class ModelPlannerTests
     }
 
     [Fact]
-    public void SharedStoredAndBulkLiquidLogicalCostIsSeven()
+    public void SharedStoredAndBulkLiquidPredictedCostIsSeven()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
         world.Resource.AddJar(TestData.Jar("圆"));
         world.Resource.AddJar(TestData.Jar("方"));
         Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
-
         var demand = Demand(
             OrderType.A,
             ("圆", LiquidMark.Yang, 1),
             ("方", LiquidMark.Yang, 1));
 
-        var plan = ModelPlanner.Solve(ModelWorld.From(world, demand));
+        var result = ModelPlanner.Solve(world, demand);
+        var selected = result.Paths
+            .Where(path => path.Matches(world))
+            .OrderBy(path => path.PredictedCost(world))
+            .ThenBy(path => path.Signature, System.StringComparer.Ordinal)
+            .FirstOrDefault();
 
-        Assert.NotNull(plan);
-        Assert.Equal(7, plan!.Cost);
-        Assert.Equal(2, plan.GateCount);
-        Assert.Equal(2, plan.OperationCount);
+        Assert.NotNull(selected);
+        Assert.Equal(7, selected!.PredictedCost(world));
+        Assert.Equal(2, selected.Operations.Count);
+    }
+
+    [Fact]
+    public void RulePathSetDoesNotChangeWhenWorldInventoryChanges()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var demand = Demand(OrderType.B, ("长", LiquidMark.Yang, 1), ("三角", LiquidMark.Empty, 1));
+
+        var before = ModelPlanner.Solve(world, demand);
+        world.Resource.AddJar(TestData.Jar("方"));
+        world.Main.AddJar(TestData.Jar("圆", LiquidMark.Yang));
+        world.Secondary.AddJar(TestData.Jar("长"));
+        world.TryAddLiquid(world.Resource, LiquidMark.Yang, 3);
+        world.TryAddLiquid(world.Main, LiquidMark.Yang, 1);
+        var after = ModelPlanner.Solve(world, demand);
+
+        Assert.Equal(before.IsComplete, after.IsComplete);
+        Assert.Equal(before.Paths.Select(path => path.Signature), after.Paths.Select(path => path.Signature));
     }
 
     private static OrderDemand Demand(
@@ -157,10 +174,7 @@ public sealed class ModelPlannerTests
     {
         var counts = new Dictionary<JarType, int>();
         foreach (var (shape, liquid, count) in items)
-        {
             counts[new JarType(TestData.Shape(shape), liquid)] = count;
-        }
-
         return new OrderDemand(type, counts);
     }
 }
