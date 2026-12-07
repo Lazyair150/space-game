@@ -398,7 +398,7 @@ internal static class ModelFeasibilityPlanner
             benches.Add((ModelState.Secondary, secondaryWorkbench));
 
         // 类型编号目录属于 World 固定配置，不读取当前 Jar 库存。
-        var knownTypes = world.KnownJarTypeIds.ToArray(); .ToArray();
+        var knownTypes = world.KnownJarTypeIds.ToArray();
 
         var unique = new Dictionary<string, ModelFeasibilityPath>(StringComparer.Ordinal);
         var current = new List<ModelJarLineage>();
