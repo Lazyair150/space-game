@@ -217,6 +217,9 @@ public sealed class Execution
 
     public ModelPlan Plan => _plan;
 
+    /// <summary>本次执行所消费的规则路径；它是执行计划的规则来源。</summary>
+    public ModelFeasibilityPath RulePath => _rulePath;
+
     /// <summary>只读预览使用的模型路线；模型不持有宿主可变对象。</summary>
     internal ModelWorld PreviewModel => _model;
 
