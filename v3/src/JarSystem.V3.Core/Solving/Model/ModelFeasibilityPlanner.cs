@@ -397,6 +397,14 @@ internal static class ModelFeasibilityPlanner
         if (secondaryWorkbench is not null)
             benches.Add((ModelState.Secondary, secondaryWorkbench));
 
+        // 类型编号目录来自世界中已装配工作台的固定配置，与当前 Jar 库存无关。
+        var knownTypes = mainWorkbench.MainShapes
+            .Concat(mainWorkbench.ExtraShapes)
+            .Concat(secondaryWorkbench?.MainShapes ?? Array.Empty<ShapeId>())
+            .Concat(secondaryWorkbench?.ExtraShapes ?? Array.Empty<ShapeId>())
+            .Distinct()
+            .ToArray();
+
         var unique = new Dictionary<string, ModelFeasibilityPath>(StringComparer.Ordinal);
         var current = new List<ModelJarLineage>();
         var truncated = false;
@@ -421,7 +429,7 @@ internal static class ModelFeasibilityPlanner
                 return;
             }
 
-            var options = Options(target, benches)
+            var options = Options(target, benches, knownTypes)
                 .OrderBy(option => lastZone + 1 - option.SourceZone +
                     (option.OperationZone is null ? 0 : 1))
                 .ThenByDescending(option => option.SourceZone)
@@ -539,7 +547,8 @@ internal static class ModelFeasibilityPlanner
 
     private static IEnumerable<ModelJarLineage> Options(
         JarType target,
-        IReadOnlyList<(int Zone, Workbench Bench)> benches)
+        IReadOnlyList<(int Zone, Workbench Bench)> benches,
+        IReadOnlyList<ShapeId> knownTypes)
     {
         // 原样来源：可在资源区、主台或（B 类）从台直接存在。
         for (var sourceZone = ModelState.Resource; sourceZone <= benches[^1].Zone; sourceZone++)
@@ -547,9 +556,7 @@ internal static class ModelFeasibilityPlanner
 
         foreach (var (operationZone, bench) in benches)
         {
-            var sourceTypes = bench.MainShapes
-                .Concat(bench.ExtraShapes)
-                .Distinct()
+            var sourceTypes = knownTypes
                 .SelectMany(shape => new[]
                 {
                     new JarType(shape, LiquidMark.Empty),
