@@ -70,8 +70,8 @@ public sealed class SolverPerformanceBaselineTests(ITestOutputHelper output)
                     ref legacyAllocated, out legacyMetrics);
             }
 
-            Assert.NotNull(legacy);
-            Assert.NotNull(quantity);
+            Assert.True(legacy is not null, $"{scenario.Name}: legacy matcher returned no complete path.");
+            Assert.True(quantity is not null, $"{scenario.Name}: quantity solver returned no complete path.");
             Assert.True(legacyMetrics.CompleteCandidates > 0,
                 $"{scenario.Name}: legacy matcher did not evaluate a complete candidate.");
             Assert.True(quantityMetrics.CompleteCandidates > 0,
