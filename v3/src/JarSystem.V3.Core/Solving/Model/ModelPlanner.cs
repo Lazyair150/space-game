@@ -15,6 +15,13 @@ public static class ModelPlanner
     public static ModelFeasibilityRuleSpace BuildRuleSpace(World world, OrderDemand order) =>
         ModelFeasibilityRuleSpace.Create(world, order);
 
+    /// <summary>在完整因子化规则空间中按当前库存选择最低代价的具体路径。</summary>
+    public static ModelFeasibilityPath? FindBestMatchingPath(
+        World world,
+        OrderDemand order,
+        ModelFeasibilityRuleSpace ruleSpace) =>
+        ModelFeasibilityMatcher.FindBest(world, order, ruleSpace);
+
     /// <summary>
     /// 兼容接口：将规则空间物化为具体路径。maxPaths 是诊断/兼容枚举上限，
     /// 不代表规则空间本身的完整性。
