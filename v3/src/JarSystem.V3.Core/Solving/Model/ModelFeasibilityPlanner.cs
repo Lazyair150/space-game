@@ -84,15 +84,32 @@ public sealed class ModelFeasibilityPath
     {
         ArgumentNullException.ThrowIfNull(world);
 
-        foreach (var requirement in SourceJars)
+        foreach (var zoneRequirement in SourceJars.GroupBy(item => item.Key.Zone))
         {
-            var zone = ZoneAt(world, requirement.Key.Zone);
-            var available = zone.Jars.Count(jar =>
-                jar.ExecutionId is null &&
-                (requirement.Key.Type.Shape.Id == 0
-                    ? jar.Type.Liquid == requirement.Key.Type.Liquid
-                    : jar.Type == requirement.Key.Type));
-            if (available < requirement.Value) return false;
+            var zone = ZoneAt(world, zoneRequirement.Key);
+            var remainingByType = zone.Jars
+                .Where(jar => jar.ExecutionId is null)
+                .GroupBy(jar => jar.Type)
+                .ToDictionary(group => group.Key, group => group.Count());
+
+            // 先分配精确类型需求，剩余 Jar 才能被“任意同液性”辅助 Drain 使用。
+            foreach (var requirement in zoneRequirement.Where(item => item.Key.Type.Shape.Id != 0))
+            {
+                var available = remainingByType.GetValueOrDefault(requirement.Key.Type);
+                if (available < requirement.Value) return false;
+                remainingByType[requirement.Key.Type] = available - requirement.Value;
+            }
+
+            foreach (var wildcard in zoneRequirement
+                         .Where(item => item.Key.Type.Shape.Id == 0)
+                         .GroupBy(item => item.Key.Type.Liquid))
+            {
+                var required = wildcard.Sum(item => item.Value);
+                var available = remainingByType
+                    .Where(item => item.Key.Liquid == wildcard.Key)
+                    .Sum(item => item.Value);
+                if (available < required) return false;
+            }
         }
 
         // 上游来源的 Jar 到达工作台时会占用额外槽位；工作台本地来源已经计入当前占用。
