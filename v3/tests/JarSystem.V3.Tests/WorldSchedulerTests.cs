@@ -216,7 +216,7 @@ public sealed class WorldSchedulerTests
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
         var order = LongDemand();
         world.Secondary.AddJar(TestData.Jar("长"));
-        var monitor = new Monitor(world, new[] { order });
+        var monitor = new JarSystem.V3.Core.Solving.Monitor(world, new[] { order });
         monitor.RunTick();
         var selectedPath = monitor.Readout(order).SelectedPath;
 
