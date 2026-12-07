@@ -330,12 +330,11 @@ public sealed class ModelFeasibilityValidationTests
             ("长", LiquidMark.Empty, 1));
 
         var selected = ModelPlanner.FindBestMatchingPath(
-            world, demand, ModelPlanner.BuildRuleSpace(world, demand), out var metrics);
+            world, demand, ModelPlanner.BuildRuleSpace(world, demand));
 
         Assert.NotNull(selected);
         Assert.True(selected!.Matches(world));
         Assert.Equal(2, selected.Jars.Count(jar => !jar.IsHelper));
-        Assert.True(metrics.SharedInventoryPruned >= 0);
     }
 
     [Fact]
