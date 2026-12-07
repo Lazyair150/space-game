@@ -412,7 +412,7 @@ public sealed class ModelFeasibilityRuleSpaceTests
             new[] { new JarTypeId(1), new JarTypeId(2) },
             workbench.MainTypeIds);
         Assert.Equal(
-            new[] { new JarTypeId(3) },
+            new[] { new JarTypeId(4) },
             workbench.ExtraTypeIds);
         Assert.Equal(
             workbench.MainShapes.Select(shape => shape.Id),
