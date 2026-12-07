@@ -185,8 +185,11 @@ public sealed class WebProjectionTests
 
     private sealed class SessionFixture : IDisposable
     {
+        // Use the test output directory rather than the OS Temp directory.
+        // Some Windows environments restrict the inherited Temp ACL for the test
+        // process, while the build output directory is already writable.
         private readonly string _directory =
-            Path.Combine(Path.GetTempPath(), "jar-v3-web-tests", Guid.NewGuid().ToString("N"));
+            Path.Combine(AppContext.BaseDirectory, "jar-v3-web-tests", Guid.NewGuid().ToString("N"));
 
         public SessionFixture()
         {

@@ -70,8 +70,8 @@ public sealed class SolverPerformanceBaselineTests(ITestOutputHelper output)
                     ref legacyAllocated, out legacyMetrics);
             }
 
-            Assert.NotNull(legacy);
-            Assert.NotNull(quantity);
+            Assert.True(legacy is not null, $"{scenario.Name}: legacy matcher returned no complete path.");
+            Assert.True(quantity is not null, $"{scenario.Name}: quantity solver returned no complete path.");
             Assert.True(legacyMetrics.CompleteCandidates > 0,
                 $"{scenario.Name}: legacy matcher did not evaluate a complete candidate.");
             Assert.True(quantityMetrics.CompleteCandidates > 0,
@@ -164,19 +164,27 @@ public sealed class SolverPerformanceBaselineTests(ITestOutputHelper output)
         var configuredShapes = new[] { "圆", "方", "三角", "长" }
             .Select(TestData.Shape)
             .ToArray();
+        // H1-02 has five Yin-filled Triangle/Long jars and four Empty
+        // Circle/Square jars. Filling requires the target shape to be a main
+        // type, while Empty jars can be delivered directly from Resource.
+        // Keep the two filled target shapes as main types; the two empty-only
+        // shapes remain reshape targets. This makes the nine-jar A route
+        // feasible without violating the two-main-type Workbench invariant.
+        var mainShapes = new[] { TestData.Shape("三角"), TestData.Shape("长") };
+        var extraShapes = new[] { TestData.Shape("圆"), TestData.Shape("方") };
         var main = new Workbench(
             jarCapacity: 10,
             liquidCapacity: 10,
-            mainShapes: configuredShapes,
-            extraShapes: Array.Empty<ShapeId>(),
+            mainShapes: mainShapes,
+            extraShapes: extraShapes,
             acceptedLiquids: new[] { LiquidMark.Yin },
             storedLiquidType: LiquidMark.Yin,
             storedLiquidCount: 9);
         var secondary = new Workbench(
             jarCapacity: 10,
             liquidCapacity: 10,
-            mainShapes: configuredShapes,
-            extraShapes: Array.Empty<ShapeId>(),
+            mainShapes: mainShapes,
+            extraShapes: extraShapes,
             acceptedLiquids: new[] { LiquidMark.Yin },
             storedLiquidType: LiquidMark.Yin,
             storedLiquidCount: 0);
