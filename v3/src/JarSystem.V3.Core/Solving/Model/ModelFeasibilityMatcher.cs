@@ -165,7 +165,14 @@ internal static class ModelFeasibilityMatcher
             }
 
             var bench = rules.Workbenches[benchIndex];
-            var options = bench.HelperDrainAlternatives;
+            // 辅助 Jar 优先从更靠近操作台的区域取用，尽早找到低代价上界以触发分支定界。
+            var options = bench.HelperDrainAlternatives
+                .Where(helper => available.GetValueOrDefault((helper.SourceZone, helper.SourceType)) > 0)
+                .OrderBy(helper => helper.OperationZone!.Value - helper.SourceZone + 1)
+                .ThenBy(helper => helper.SourceZone)
+                .ThenBy(helper => helper.SourceType.Shape.Kind)
+                .ThenBy(helper => helper.SourceType.Liquid)
+                .ToArray();
             for (var optionIndex = minOptionIndex; optionIndex < options.Count; optionIndex++)
             {
                 var helper = options[optionIndex];
