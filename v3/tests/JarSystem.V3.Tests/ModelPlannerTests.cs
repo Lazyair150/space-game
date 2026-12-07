@@ -43,7 +43,7 @@ public sealed class ModelPlannerTests
 
         Assert.NotNull(selected);
         Assert.Equal(5, selected!.PredictedCost(world));
-        Assert.Contains(selected.Operations, operation =>
+        Assert.Contains(selected!.Operations, operation =>
             operation.OperationZone == ModelState.Secondary &&
             operation.SourceType.Shape == TestData.Shape("方") &&
             operation.TargetType == new JarType(TestData.Shape("长"), LiquidMark.Empty));
@@ -145,7 +145,7 @@ public sealed class ModelPlannerTests
 
         Assert.NotNull(selected);
         Assert.Equal(7, selected!.PredictedCost(world));
-        Assert.Equal(2, selected.Operations.Count);
+        Assert.Equal(2, selected!.Operations.Count);
     }
 
     [Fact]
