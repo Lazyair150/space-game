@@ -195,13 +195,11 @@ public sealed class SolverPerformanceBaselineTests(ITestOutputHelper output)
     private static (string Name, World World, OrderDemand Demand) BuildMixedLiquidScenario()
     {
         var world = new World(
-            TestData.MainWorkbench(jarCapacity: 3, liquidCapacity: 2, storedLiquidCount: 0),
+            TestData.MainWorkbench(jarCapacity: 3, liquidCapacity: 2, storedLiquidCount: 1),
             TestData.Secondary(jarCapacity: 2, liquidCapacity: 2, storedLiquidCount: 0));
         world.Resource.AddJar(TestData.Jar("圆"));
         world.Resource.AddJar(TestData.Jar("方"));
         world.Resource.AddJar(TestData.Jar("三角", LiquidMark.Yang));
-        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
-
         var demand = new OrderDemand(
             OrderType.A,
             new Dictionary<JarType, int>
