@@ -138,6 +138,116 @@ public sealed class ModelFeasibilityValidationTests
         Assert.True(totalVisitedNodes >= 48);
     }
 
+    [Fact]
+    public void FactorizedMatcherMatchesOracleForThreeJarOrdersAcrossInventoryVariants()
+    {
+        var random = new Random(20261209);
+        var shapes = new[] { "圆", "方", "三角", "长" };
+
+        for (var scenario = 0; scenario < 96; scenario++)
+        {
+            var orderType = scenario % 2 == 0 ? OrderType.A : OrderType.B;
+            var mainCapacity = random.Next(4, 7);
+            var secondaryCapacity = random.Next(4, 7);
+            var mainLiquidCapacity = random.Next(1, 5);
+            var secondaryLiquidCapacity = random.Next(1, 5);
+            var world = new World(
+                TestData.MainWorkbench(
+                    jarCapacity: mainCapacity,
+                    liquidCapacity: mainLiquidCapacity,
+                    storedLiquidCount: random.Next(mainLiquidCapacity + 1)),
+                TestData.Secondary(
+                    jarCapacity: secondaryCapacity,
+                    liquidCapacity: secondaryLiquidCapacity,
+                    storedLiquidCount: random.Next(secondaryLiquidCapacity + 1)));
+
+            AddRandomJars(world.Resource, random, shapes, random.Next(1, 6));
+            AddRandomJars(world.Main, random, shapes, random.Next(0, 5));
+            if (orderType == OrderType.B)
+                AddRandomJars(world.Secondary, random, shapes, random.Next(0, 5));
+
+            for (var liquid = 0; liquid < random.Next(0, 4); liquid++)
+                Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+
+            var first = new JarType(
+                TestData.Shape(shapes[random.Next(shapes.Length)]),
+                random.Next(2) == 0 ? LiquidMark.Empty : LiquidMark.Yang);
+            var second = new JarType(
+                TestData.Shape(shapes[random.Next(shapes.Length)]),
+                random.Next(2) == 0 ? LiquidMark.Empty : LiquidMark.Yang);
+            while (second == first)
+            {
+                second = new JarType(
+                    TestData.Shape(shapes[random.Next(shapes.Length)]),
+                    random.Next(2) == 0 ? LiquidMark.Empty : LiquidMark.Yang);
+            }
+
+            var demand = new OrderDemand(orderType, new Dictionary<JarType, int>
+            {
+                [first] = 2,
+                [second] = 1,
+            });
+            var oracle = ModelPlanner.Solve(world, demand, maxPaths: 100_000);
+            Assert.True(oracle.IsComplete,
+                $"Three-jar oracle unexpectedly truncated in scenario {scenario}.");
+
+            var expected = oracle.Paths
+                .Where(path => path.MatchesOrder(demand) && path.Matches(world))
+                .OrderBy(path => path.PredictedCost(world))
+                .ThenBy(path => path.Signature, StringComparer.Ordinal)
+                .FirstOrDefault();
+            var actual = ModelPlanner.FindBestMatchingPath(
+                world, demand, ModelPlanner.BuildRuleSpace(world, demand), out var metrics);
+
+            Assert.Equal(expected?.Signature, actual?.Signature);
+            Assert.True(metrics.VisitedNodes > 0 || expected is null && actual is null);
+        }
+    }
+
+    [Fact]
+    public void AllBuiltInTemplatesMatchFromFinalWorkbenchAcrossBothRoutesAndBenchCapacities()
+    {
+        foreach (var template in OrderLibrary.Templates)
+        foreach (var orderType in new[] { OrderType.A, OrderType.B })
+        foreach (var capacity in new[] { 9, 10 })
+        {
+            var liquidCapacity = 1 + template.Total % 4;
+            var world = new World(
+                TestData.MainWorkbench(
+                    jarCapacity: capacity,
+                    liquidCapacity: liquidCapacity,
+                    storedLiquidCount: template.Total % (liquidCapacity + 1)),
+                TestData.Secondary(
+                    jarCapacity: capacity,
+                    liquidCapacity: liquidCapacity,
+                    storedLiquidCount: template.Total % (liquidCapacity + 1)));
+            var demand = template.ToDemand(orderType);
+            var finalZone = orderType == OrderType.A ? world.Main : world.Secondary;
+
+            foreach (var (target, count) in demand.Counts)
+            for (var copy = 0; copy < count; copy++)
+                finalZone.AddJar(TestData.Jar(target.Shape.ToString(), target.Liquid));
+
+            // 添加无关库存，确认额外来源不会破坏最终工作台直供的最优选择。
+            AddRandomJars(world.Resource, new Random(template.Total * 31 + (int)orderType), 
+                new[] { "圆", "方", "三角", "长" }, 4);
+
+            var selected = ModelPlanner.FindBestMatchingPath(
+                world, demand, ModelPlanner.BuildRuleSpace(world, demand), out var metrics);
+
+            Assert.NotNull(selected);
+            Assert.True(selected!.MatchesOrder(demand));
+            Assert.True(selected.Matches(world));
+            Assert.Equal(demand.TotalJars, selected.Jars.Count(jar => !jar.IsHelper));
+            Assert.All(selected.Jars.Where(jar => !jar.IsHelper), jar =>
+            {
+                Assert.Equal(orderType == OrderType.A ? ModelState.Main : ModelState.Secondary, jar.SourceZone);
+                Assert.Null(jar.OperationZone);
+            });
+            Assert.True(metrics.CompleteCandidates > 0);
+        }
+    }
+
     private static void AddRandomJars(
         Zone zone,
         Random random,
