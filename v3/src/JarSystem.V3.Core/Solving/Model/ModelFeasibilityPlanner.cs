@@ -303,7 +303,7 @@ public static class ModelFeasibilityPlanner
         var demands = order.Counts.OrderBy(pair => pair.Key.Shape.Kind)
             .ThenBy(pair => pair.Key.Liquid).ToArray();
 
-        void Combine(int demandIndex, int copyIndex)
+        void Combine(int demandIndex, int copyIndex, int minOptionIndex)
         {
             if (unique.Count >= maxPaths)
             {
@@ -320,14 +320,25 @@ public static class ModelFeasibilityPlanner
             var (target, count) = demands[demandIndex];
             if (copyIndex == count)
             {
-                Combine(demandIndex + 1, 0);
+                Combine(demandIndex + 1, 0, 0);
                 return;
             }
 
-            foreach (var option in Options(target, benches))
+            var options = Options(target, benches)
+                .OrderBy(option => lastZone + 1 - option.SourceZone +
+                    (option.OperationZone is null ? 0 : 1))
+                .ThenByDescending(option => option.SourceZone)
+                .ThenBy(option => option.OperationZone ?? int.MaxValue)
+                .ThenBy(option => option.SourceType.Shape.Kind)
+                .ThenBy(option => option.SourceType.Liquid)
+                .ToArray();
+
+            for (var optionIndex = minOptionIndex; optionIndex < options.Length; optionIndex++)
             {
+                var option = options[optionIndex];
                 current.Add(option);
-                Combine(demandIndex, copyIndex + 1);
+                if (PartialDemandCapacityAllows(current, benches))
+                    Combine(demandIndex, copyIndex + 1, optionIndex);
                 current.RemoveAt(current.Count - 1);
                 if (truncated) return;
             }
@@ -354,13 +365,39 @@ public static class ModelFeasibilityPlanner
                 .Sum(next => Math.Max(0, current
                     .Where(jar => !jar.IsHelper && jar.OperationZone == next.Zone)
                     .Sum(jar => jar.LiquidDelta)));
-            var maxHelpers = Math.Max(0, localNet + downstreamConsumption);
-            var helperSources = Enum.GetValues<JarShapeKind>()
-                .Select(kind => new ShapeId(kind))
-                .Select(shape => new JarType(shape, bench.StoredLiquidType))
-                .ToArray();
+            var demandOccupancy = current.Count(jar => !jar.IsHelper && jar.SourceZone <= zone);
+            var maxHelpers = Math.Min(
+                Math.Max(0, localNet + downstreamConsumption),
+                Math.Max(0, bench.JarCapacity - demandOccupancy));
+            var helperOptions = (
+                from kind in Enum.GetValues<JarShapeKind>()
+                let shape = new ShapeId(kind)
+                let source = new JarType(shape, bench.StoredLiquidType)
+                from sourceZone in Enumerable.Range(ModelState.Resource, zone - ModelState.Resource + 1)
+                select new ModelJarLineage(
+                    sourceZone,
+                    source,
+                    zone,
+                    new JarType(source.Shape, LiquidMark.Empty),
+                    WorkbenchOperationKind.Drain,
+                    0,
+                    -1,
+                    IsHelper: true)).ToArray();
 
-            void AddCopies(int remaining)
+            bool CanAddHelper(ModelJarLineage helper)
+            {
+                foreach (var (checkZone, checkBench) in benches)
+                {
+                    if (helper.SourceZone > checkZone || helper.OperationZone < checkZone) continue;
+                    var occupancy = current.Count(jar =>
+                        !jar.IsHelper && jar.SourceZone <= checkZone ||
+                        jar.IsHelper && jar.SourceZone <= checkZone && jar.OperationZone >= checkZone);
+                    if (occupancy + 1 > checkBench.JarCapacity) return false;
+                }
+                return true;
+            }
+
+            void AddCopies(int remaining, int minOptionIndex)
             {
                 if (truncated) return;
                 if (remaining == 0)
@@ -369,34 +406,25 @@ public static class ModelFeasibilityPlanner
                     return;
                 }
 
-                foreach (var source in helperSources)
+                for (var optionIndex = minOptionIndex; optionIndex < helperOptions.Length; optionIndex++)
                 {
-                    for (var sourceZone = ModelState.Resource; sourceZone <= zone; sourceZone++)
-                    {
-                        current.Add(new ModelJarLineage(
-                            sourceZone,
-                            source,
-                            zone,
-                            new JarType(source.Shape, LiquidMark.Empty),
-                            WorkbenchOperationKind.Drain,
-                            0,
-                            -1,
-                            IsHelper: true));
-                        AddCopies(remaining - 1);
-                        current.RemoveAt(current.Count - 1);
-                        if (truncated) return;
-                    }
+                    var helper = helperOptions[optionIndex];
+                    if (!CanAddHelper(helper)) continue;
+                    current.Add(helper);
+                    AddCopies(remaining - 1, optionIndex);
+                    current.RemoveAt(current.Count - 1);
+                    if (truncated) return;
                 }
             }
 
             for (var count = 0; count <= maxHelpers; count++)
             {
-                AddCopies(count);
+                AddCopies(count, 0);
                 if (truncated) return;
             }
         }
 
-        Combine(0, 0);
+        Combine(0, 0, 0);
         return new ModelFeasibilityResult(unique.Values
             .OrderBy(path => path.Cost)
             .ThenBy(PathKey, StringComparer.Ordinal)
@@ -451,6 +479,19 @@ public static class ModelFeasibilityPlanner
                 }
             }
         }
+    }
+
+    private static bool PartialDemandCapacityAllows(
+        IReadOnlyList<ModelJarLineage> current,
+        IReadOnlyList<(int Zone, Workbench Bench)> benches)
+    {
+        foreach (var (zone, bench) in benches)
+        {
+            var occupancy = current.Count(jar => !jar.IsHelper && jar.SourceZone <= zone);
+            if (occupancy > bench.JarCapacity) return false;
+        }
+
+        return true;
     }
 
     private static bool CapacityRulesAllow(
