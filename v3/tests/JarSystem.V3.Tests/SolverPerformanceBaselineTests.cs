@@ -26,6 +26,7 @@ public sealed class SolverPerformanceBaselineTests(ITestOutputHelper output)
             BuildNineJarScenario(OrderType.A),
             BuildNineJarScenario(OrderType.B),
             BuildHelperDrainFillScenario(),
+            BuildMainHelperToSecondaryScenario(),
             BuildMixedLiquidScenario(),
         };
 
@@ -190,6 +191,23 @@ public sealed class SolverPerformanceBaselineTests(ITestOutputHelper output)
             OrderType.A,
             new Dictionary<JarType, int> { [target] = 1 });
         return ("helper-drain-before-fill", world, demand);
+    }
+
+    private static (string Name, World World, OrderDemand Demand) BuildMainHelperToSecondaryScenario()
+    {
+        var world = new World(
+            TestData.MainWorkbench(jarCapacity: 2, liquidCapacity: 1, storedLiquidCount: 0),
+            TestData.Secondary(jarCapacity: 1, liquidCapacity: 1, storedLiquidCount: 0));
+        world.Main.AddJar(TestData.Jar("长"));
+        world.Main.AddJar(TestData.Jar("方", LiquidMark.Yang));
+
+        var demand = new OrderDemand(
+            OrderType.B,
+            new Dictionary<JarType, int>
+            {
+                [new JarType(TestData.Shape("长"), LiquidMark.Yang)] = 1,
+            });
+        return ("main-helper-drain-to-secondary-fill", world, demand);
     }
 
     private static (string Name, World World, OrderDemand Demand) BuildMixedLiquidScenario()
