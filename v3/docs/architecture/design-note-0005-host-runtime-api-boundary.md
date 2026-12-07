@@ -1,4 +1,4 @@
-# Design Note 0003：宿主 Runtime 与公开 API 边界
+# Design Note 0005：宿主 Runtime 与公开 API 边界
 
 > 状态：Accepted for V1 implementation
 > 日期：2026-12-06
