@@ -53,8 +53,9 @@ public sealed class ExecutionStageTests
         Assert.Equal(ExecutionState.Delivered, execution.State);
         Assert.Equal(new JarType(TestData.Shape("方"), LiquidMark.Empty), helper.Type);
         Assert.Same(helper, Assert.Single(world.Main.Jars));
-        Assert.Single(world.Order.Jars);
-        Assert.Equal(new JarType(TestData.Shape("长"), LiquidMark.Yang), world.Order.Jars[0].Type);
+        Assert.Empty(world.Order.Jars);
+        Assert.Contains(execution.Events, item =>
+            item.Kind == ExecutionEventKind.Delivered && item.JarCount == 1);
     }
 
     [Fact]
