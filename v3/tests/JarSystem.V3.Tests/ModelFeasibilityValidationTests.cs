@@ -57,6 +57,11 @@ public sealed class ModelFeasibilityValidationTests
         {
             var rules = ModelPlanner.BuildRuleSpace(world, demand);
             var selected = ModelPlanner.FindBestMatchingPath(world, demand, rules);
+            var quantity = ModelPlanner.FindBestMatchingPathByQuantity(
+                world, demand, rules, out var quantityMetrics);
+            Assert.Equal(selected?.Signature, quantity?.Signature);
+            Assert.Equal(selected?.PredictedCost(world), quantity?.PredictedCost(world));
+            Assert.True(quantityMetrics.VisitedNodes > 0);
             Assert.NotNull(selected);
             Assert.True(rules.ContainsPath(selected!));
             Assert.True(selected!.MatchesOrder(demand));
@@ -120,9 +125,15 @@ public sealed class ModelFeasibilityValidationTests
                 .OrderBy(path => path.PredictedCost(world))
                 .ThenBy(path => path.Signature, StringComparer.Ordinal)
                 .FirstOrDefault();
+            var rules = ModelPlanner.BuildRuleSpace(world, demand);
             var actual = ModelPlanner.FindBestMatchingPath(
-                world, demand, ModelPlanner.BuildRuleSpace(world, demand), out var metrics);
+                world, demand, rules, out var metrics);
+            var quantity = ModelPlanner.FindBestMatchingPathByQuantity(
+                world, demand, rules, out var quantityMetrics);
 
+            Assert.Equal(actual?.Signature, quantity?.Signature);
+            Assert.Equal(actual?.PredictedCost(world), quantity?.PredictedCost(world));
+            Assert.True(quantityMetrics.VisitedNodes > 0 || quantity is null);
             Assert.True(metrics.VisitedNodes > 0 || expected is null && actual is null,
                 $"Matcher returned no path without either searching or proving an empty inventory branch in scenario {scenario}.");
             if (metrics.VisitedNodes == 0)
