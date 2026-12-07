@@ -1,0 +1,56 @@
+@startuml
+title Runtime Kernel V3 — Host Session Contract
+autonumber
+actor "Host Application" as Host
+participant "Host Command Queue\n(if multi-threaded)" as Queue
+participant "V3WorldSession" as Session
+participant "Contracts DTOs" as Contracts
+participant "Core World / Scheduler" as Core
+
+Host -> Session : Create(options)
+Session -> Core : construct fixed topology\nand initial state
+Session --> Host : session bound to creator thread
+
+Host -> Queue : enqueue command (optional)
+Queue -> Session : dispatch on owner thread
+Host -> Session : StartOrder(request)
+Session -> Contracts : validate/map request
+Session -> Core : World + Scheduler.TryStart
+Core --> Session : command result + execution handle
+Session --> Host : V3CommandResult / V3ExecutionHandle
+
+loop host-selected game steps
+  Host -> Session : AdvanceTick()
+  Session -> Core : Scheduler.Tick()
+  Core --> Session : V3SchedulerTick
+  Session --> Host : tick result / notification
+end
+
+Host -> Session : CaptureSnapshot()
+Session -> Core : read authoritative state
+Session -> Contracts : project immutable DTOs
+Contracts --> Host : V3WorldSnapshot
+
+Host -> Session : GetCommits(afterId, maxCount)
+Session --> Host : ordered bounded commit records
+Host -> Session : GetExecutionEvents(handle)
+Session --> Host : execution event history
+
+Host -> Session : Dispose()
+Session -> Core : unsubscribe / release session resources
+
+note over Host,Session
+All calls that touch a session must execute
+on the thread that created it. If HTTP requests,
+UI callbacks or workers arrive elsewhere,
+the host serializes them through its own queue.
+Runtime does not start a background thread.
+end note
+
+note bottom of Host
+Host owns input, rendering, game time,
+save files, replay command log, rewards,
+animation and user-facing error presentation.
+end note
+
+@enduml
