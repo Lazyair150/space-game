@@ -196,6 +196,18 @@ public sealed class ModelFeasibilityRuleSpaceTests
             Assert.Equal(LiquidMark.Yang, helper.SourceType.Liquid);
             Assert.Equal(WorkbenchOperationKind.Drain, helper.OperationKind);
         });
+
+        // 从台配置声明的 201 号类型也是世界已知类型；A 路线主台可按其规则接收非主类型来源。
+        var mainTarget = new JarType(new ShapeId(101), LiquidMark.Empty);
+        var mainDemand = new OrderDemand(
+            OrderType.A,
+            new Dictionary<JarType, int> { [mainTarget] = 1 });
+        var mainRules = ModelPlanner.BuildRuleSpace(world, mainDemand);
+        Assert.Contains(
+            Assert.Single(mainRules.DemandGroups).Alternatives,
+            option => option.SourceType.Shape.Id == 201 &&
+                      option.OperationZone == ModelState.Main &&
+                      option.TargetType == mainTarget);
     }
 
 
