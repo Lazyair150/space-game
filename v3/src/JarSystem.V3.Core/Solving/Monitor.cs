@@ -195,7 +195,7 @@ public sealed class Monitor
         var rules = RulePathsFor(order);
         var matched = rules.Paths
             .Where(path => path.Matches(_world))
-            .OrderBy(path => path.Cost)
+            .OrderBy(path => path.PredictedCost(_world))
             .FirstOrDefault();
         var feasible = matched is not null;
         var lastWorkbench = order.Type == OrderType.A
@@ -229,7 +229,12 @@ public sealed class Monitor
             ? new List<string>()
             : rules.Paths.Count == 0
                 ? new List<string> { rules.Rejection ?? "工作台规则下不存在可行路径。" }
-                : new List<string> { "当前资源状态尚未满足任何一条规则路径。" };
+                : new List<string>
+                {
+                    rules.IsComplete
+                        ? "当前资源状态尚未满足任何一条规则路径。"
+                        : "当前资源状态尚未匹配到已枚举路径，且规则路径枚举尚未完成。"
+                };
         var routeIds = _world.RouteFor(order.Type)
             .Skip(1)
             .Select(zone => zone.Workbench?.Id)
@@ -244,7 +249,7 @@ public sealed class Monitor
             canFit)
         {
             RouteWorkbenchIds = routeIds,
-            PredictedCost = matched?.Cost ?? 0,
+            PredictedCost = matched?.PredictedCost(_world) ?? 0,
             RulePathCount = rules.Paths.Count,
             RulePathsComplete = rules.IsComplete,
         };
