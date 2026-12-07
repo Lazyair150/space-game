@@ -560,14 +560,22 @@ public sealed class ModelFeasibilityRuleSpaceTests
             if (random.Next(2) == 0)
                 Assert.True(world.Secondary.TryAddLiquid(storedLiquidType, 1));
 
-            var counts = new Dictionary<JarType, int>();
-            for (var copy = 0; copy < 4; copy++)
+            // Keep four physical demand copies but only two distinct target groups.
+            // The unrestricted four-group corpus can exceed the legacy enumerator ceiling;
+            // these bounded cases remain a complete, independent Oracle.
+            var firstTypeIndex = random.Next(typeIds.Length);
+            var secondTypeIndex = (firstTypeIndex + 1 + random.Next(typeIds.Length - 1)) % typeIds.Length;
+            var firstTarget = new JarType(
+                new JarTypeId(typeIds[firstTypeIndex]),
+                demandLiquids[random.Next(demandLiquids.Length)]);
+            var secondTarget = new JarType(
+                new JarTypeId(typeIds[secondTypeIndex]),
+                demandLiquids[random.Next(demandLiquids.Length)]);
+            var counts = new Dictionary<JarType, int>
             {
-                var target = new JarType(
-                    new JarTypeId(typeIds[random.Next(typeIds.Length)]),
-                    demandLiquids[random.Next(demandLiquids.Length)]);
-                counts[target] = counts.GetValueOrDefault(target) + 1;
-            }
+                [firstTarget] = 2,
+                [secondTarget] = 2,
+            };
             var demand = new OrderDemand(OrderType.B, counts);
 
             var exhaustive = ModelPlanner.Solve(world, demand, maxPaths: 100_000);
