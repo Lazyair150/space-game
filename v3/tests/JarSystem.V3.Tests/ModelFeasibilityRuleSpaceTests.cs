@@ -250,4 +250,33 @@ public sealed class ModelFeasibilityRuleSpaceTests
         Assert.Equal(10, stressSelected!.PredictedCost(stressWorld));
     }
 
+    [Fact]
+    public void ExecutionRejectsPathOutsideCurrentWorkbenchRuleSpace()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var sourceType = new JarType(TestData.Shape("圆"), LiquidMark.Empty);
+        var impossibleTarget = new JarType(TestData.Shape("长"), LiquidMark.Empty);
+        world.Resource.AddJar(TestData.Jar("圆"));
+        var demand = new OrderDemand(OrderType.A, new Dictionary<JarType, int>
+        {
+            [impossibleTarget] = 1,
+        });
+        var selected = new ModelFeasibilityPath(
+            new[]
+            {
+                new ModelJarLineage(
+                    ModelState.Resource,
+                    sourceType,
+                    ModelState.Main,
+                    impossibleTarget,
+                    WorkbenchOperationKind.Reshape,
+                    0,
+                    0),
+            },
+            ModelState.Main);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            Execution.CreateFromPath(world, demand, selected));
+    }
+
 }
