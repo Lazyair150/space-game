@@ -149,13 +149,22 @@ public sealed class ModelFeasibilityRuleSpace
         if (secondary is not null)
             benches.Add((ModelState.Secondary, secondary));
 
+        // 类型编号目录来自世界中已装配工作台的固定配置，而非当前 Jar 库存。
+        // 即使 A 路线不经过从台，从台配置仍可声明世界中存在的 Jar 类型编号。
+        var knownTypes = main.MainShapes
+            .Concat(main.ExtraShapes)
+            .Concat(secondary?.MainShapes ?? Array.Empty<ShapeId>())
+            .Concat(secondary?.ExtraShapes ?? Array.Empty<ShapeId>())
+            .Distinct()
+            .ToArray();
+
         var groups = order.Counts
             .OrderBy(pair => pair.Key.Shape.Id)
             .ThenBy(pair => pair.Key.Liquid)
             .Select(pair => new ModelDemandRuleGroup(
                 pair.Key,
                 pair.Value,
-                BuildDemandAlternatives(pair.Key, benches)))
+                BuildDemandAlternatives(pair.Key, benches, knownTypes)))
             .ToArray();
 
         var workbenchRules = benches.Select(pair => new ModelWorkbenchRuleSpace(
@@ -177,7 +186,8 @@ public sealed class ModelFeasibilityRuleSpace
 
     private static IEnumerable<ModelJarLineage> BuildDemandAlternatives(
         JarType target,
-        IReadOnlyList<(int Zone, Workbench Bench)> benches)
+        IReadOnlyList<(int Zone, Workbench Bench)> benches,
+        IReadOnlyList<ShapeId> knownTypes)
     {
         var finalZone = benches[^1].Zone;
         for (var sourceZone = ModelState.Resource; sourceZone <= finalZone; sourceZone++)
@@ -185,9 +195,7 @@ public sealed class ModelFeasibilityRuleSpace
 
         foreach (var (operationZone, bench) in benches)
         {
-            var sourceTypes = bench.MainShapes
-                .Concat(bench.ExtraShapes)
-                .Distinct()
+            var sourceTypes = knownTypes
                 .SelectMany(typeId => new[]
                 {
                     new JarType(typeId, LiquidMark.Empty),
