@@ -77,19 +77,19 @@ public static class OrderLibrary
         JarShapeKind.Triangle,
     ];
 
-    private static readonly HashSet<JarShapeKind> AllowedShapes = new(ShapeOrder);
+    
 
     private static readonly IReadOnlyList<OrderTemplate> TemplatePresets = BuildTemplates();
 
-    /// <summary>四枚举形状名。返回只读快照，调用方不能影响分类器。</summary>
+    /// <summary>内建类型的展示名称。扩展类型通过其数值编号表示。返回只读快照。</summary>
     public static IReadOnlyList<string> ShapeNames { get; } =
         Array.AsReadOnly(ShapeOrder.Select(kind => new ShapeId(kind).Value).ToArray());
 
     /// <summary>九张内置示例模板：低/中/高 × 中性/阳性/阴性各一张。</summary>
     public static IReadOnlyList<OrderTemplate> Templates => TemplatePresets;
 
-    /// <summary>形状是否属于当前约定的四枚举。</summary>
-    public static bool IsKnownShape(ShapeId shape) => AllowedShapes.Contains(shape.Kind);
+    /// <summary>类型编号是否有效。除默认的零值外，扩展编号不受内建枚举限制。</summary>
+    public static bool IsKnownShape(ShapeId shape) => shape.Id > 0;
 
     /// <summary>总件数 1–3 低级、4–6 中级、7–9 高级；越界抛异常。</summary>
     public static OrderTier TierFor(int total) => total switch
@@ -185,7 +185,7 @@ public static class OrderLibrary
         var errors = new List<string>();
         if (!IsKnownShape(template.Shape))
         {
-            errors.Add($"声明形状 {template.Shape.Value ?? "<空>"} 不在四枚举内。");
+            errors.Add($"声明类型编号 {template.Shape.Id} 无效。");
         }
 
         if (template.Total != profile.Total)
@@ -259,7 +259,7 @@ public static class OrderLibrary
         {
             if (!IsKnownShape(line.Shape))
             {
-                error = $"形状 {line.Shape.Value ?? "<空>"} 不在四枚举内。";
+                error = $"类型编号 {line.Shape.Id} 无效。";
                 return false;
             }
 
