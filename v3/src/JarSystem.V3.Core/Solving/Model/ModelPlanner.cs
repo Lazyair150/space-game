@@ -1,4 +1,5 @@
 using JarSystem.V3.Core.Domain;
+using JarSystem.V3.Core.Solving;
 
 namespace JarSystem.V3.Core.Solving.Model;
 
