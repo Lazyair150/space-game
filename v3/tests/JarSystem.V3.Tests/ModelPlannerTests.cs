@@ -146,7 +146,7 @@ public sealed class ModelPlannerTests
     {
         var world = new World(
             TestData.MainWorkbench(jarCapacity: 3, liquidCapacity: 1, storedLiquidCount: 0),
-            TestData.Secondary(jarCapacity: 3, liquidCapacity: 1, storedLiquidCount: 0));
+            TestData.Secondary(jarCapacity: 1, liquidCapacity: 1, storedLiquidCount: 0));
         world.Main.AddJar(TestData.Jar("长"));
         world.Main.AddJar(TestData.Jar("方", LiquidMark.Yang));
         var demand = Demand(OrderType.B, ("长", LiquidMark.Yang, 1));
