@@ -4,9 +4,10 @@ namespace JarSystem.V3.Core.Solving.Model;
 public sealed record ModelFeasibilitySearchMetrics(
     long VisitedNodes,
     long InventoryPruned,
+    long SharedInventoryPruned,
     long CapacityPruned,
     long CostBoundPruned,
     long CompleteCandidates)
 {
-    public long TotalPruned => InventoryPruned + CapacityPruned + CostBoundPruned;
+    public long TotalPruned => InventoryPruned + SharedInventoryPruned + CapacityPruned + CostBoundPruned;
 }
