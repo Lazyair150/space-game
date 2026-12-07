@@ -72,6 +72,7 @@ public sealed class Execution
     private readonly OrderDemand _order;
     private readonly ModelWorld _model;
     private readonly ModelPlan _plan;
+    private readonly ModelFeasibilityPath _rulePath;
     private readonly List<Jar> _locked;
     private readonly ReadOnlyCollection<Jar> _lockedView;
     private readonly Dictionary<ModelJar, List<Jar>> _map;
@@ -102,12 +103,14 @@ public sealed class Execution
         OrderDemand order,
         ModelWorld model,
         ModelPlan plan,
+        ModelFeasibilityPath rulePath,
         Action<ExecutionEvent>? onEvent)
     {
         _world = world;
         _order = order;
         _model = model;
         _plan = plan;
+        _rulePath = rulePath;
         _locked = new List<Jar>();
         _lockedView = _locked.AsReadOnly();
         _map = new Dictionary<ModelJar, List<Jar>>();
@@ -151,11 +154,19 @@ public sealed class Execution
             throw new InvalidOperationException("订单不可行：从工作台槽位为空，B 路线不可行。");
         }
 
-        var model = ModelWorld.From(world, order);
-        var plan = ModelPlanner.Solve(model)
-            ?? throw new InvalidOperationException("订单不可行：模型找不到计划。");
+        var rules = ModelFeasibilityPlanner.Solve(world, order);
+        var rulePath = rules.Paths
+            .Where(path => path.Matches(world))
+            .OrderBy(path => path.Cost)
+            .FirstOrDefault()
+            ?? throw new InvalidOperationException(
+                rules.Paths.Count == 0
+                    ? rules.Rejection ?? "订单不可行：工作台规则下不存在可行路径。"
+                    : "订单当前不可执行：没有任何规则路径满足当前资源状态。");
 
-        var execution = new Execution(world, order, model, plan, onEvent);
+        var model = ModelWorld.From(world, order);
+        var plan = rulePath.BuildPlan(model, world);
+        var execution = new Execution(world, order, model, plan, rulePath, onEvent);
         execution.PlanLockInitialJars();
         execution.LinkOperationTargets();
         execution.PlanLiquidReservations();
