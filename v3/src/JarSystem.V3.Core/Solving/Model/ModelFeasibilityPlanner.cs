@@ -348,7 +348,7 @@ internal static class ModelFeasibilityPlanner
 
         var lastBench = lastZone == ModelState.Main ? mainWorkbench : secondaryWorkbench;
         if (lastBench is null || order.TotalJars > lastBench.JarCapacity)
-            return Reject("订单 Jar 总数超过最终交付工作台的 Jar 槽容量。");
+            return Reject("订单不可行：Jar 总数超过最终交付工作台的 Jar 槽容量。");
 
         var benches = new List<(int Zone, Workbench Bench)> { (ModelState.Main, mainWorkbench) };
         if (secondaryWorkbench is not null)
