@@ -448,17 +448,19 @@ public sealed class ModelFeasibilityRuleSpaceTests
     {
         var random = new Random(20261208);
         var typeIds = new[] { 11, 12, 13 };
-        var liquids = new[] { LiquidMark.Empty, LiquidMark.Yang };
+        var inventoryLiquids = new[] { LiquidMark.Empty, LiquidMark.Yin, LiquidMark.Yang };
 
-        for (var scenario = 0; scenario < 40; scenario++)
+        for (var scenario = 0; scenario < 60; scenario++)
         {
+            var storedLiquidType = random.Next(2) == 0 ? LiquidMark.Yin : LiquidMark.Yang;
+            var demandLiquids = new[] { LiquidMark.Empty, storedLiquidType };
             var main = new Workbench(
                 jarCapacity: 3,
                 liquidCapacity: 3,
                 mainTypeIds: new[] { new JarTypeId(11), new JarTypeId(12) },
                 extraTypeIds: new[] { new JarTypeId(13) },
-                acceptedLiquids: new[] { LiquidMark.Yang },
-                storedLiquidType: LiquidMark.Yang,
+                acceptedLiquids: new[] { LiquidMark.Yin, LiquidMark.Yang },
+                storedLiquidType: storedLiquidType,
                 storedLiquidCount: random.Next(0, 3));
             var secondary = new Workbench(
                 jarCapacity: 3,
@@ -474,18 +476,18 @@ public sealed class ModelFeasibilityRuleSpaceTests
             AddInventory(world.Main, random.Next(0, 3));
             AddInventory(world.Secondary, random.Next(0, 3));
             if (random.Next(2) == 0)
-                Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, random.Next(1, 3)));
+                Assert.True(world.Resource.TryAddLiquid(storedLiquidType, random.Next(1, 3)));
             if (random.Next(2) == 0)
-                Assert.True(world.Main.TryAddLiquid(LiquidMark.Yang, 1));
+                Assert.True(world.Main.TryAddLiquid(storedLiquidType, 1));
             if (random.Next(2) == 0)
-                Assert.True(world.Secondary.TryAddLiquid(LiquidMark.Yang, 1));
+                Assert.True(world.Secondary.TryAddLiquid(storedLiquidType, 1));
 
             var counts = new Dictionary<JarType, int>();
             for (var copy = 0; copy < 3; copy++)
             {
                 var target = new JarType(
                     new JarTypeId(typeIds[random.Next(typeIds.Length)]),
-                    liquids[random.Next(liquids.Length)]);
+                    demandLiquids[random.Next(demandLiquids.Length)]);
                 counts[target] = counts.GetValueOrDefault(target) + 1;
             }
             var demand = new OrderDemand(OrderType.B, counts);
@@ -512,7 +514,7 @@ public sealed class ModelFeasibilityRuleSpaceTests
                 for (var index = 0; index < count; index++)
                 {
                     var typeId = typeIds[random.Next(typeIds.Length)];
-                    var liquid = liquids[random.Next(liquids.Length)];
+                    var liquid = inventoryLiquids[random.Next(inventoryLiquids.Length)];
                     zone.AddJar(new Jar(new JarType(new JarTypeId(typeId), liquid)));
                 }
             }
