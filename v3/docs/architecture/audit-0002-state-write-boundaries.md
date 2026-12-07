@@ -198,3 +198,84 @@
 - 本轮的 `WorldMonitor` 与 `CommitEnvelope` 清理属于读模型/提交诊断内部成员收敛，不改变本审计所述状态写入口或提交边界。具体变更和 CI 证据见 [V3 项目清理记录](../48-V3项目清理记录.md)。
 - CORE-AUDIT-001 仍未关闭：还需逐个列出全部 public/internal 写方法的生产调用者、构造/初始化 setter 路径、跨程序集引用和反射/序列化/动态访问，再将每项映射到测试证据。当前源文件清点不能替代 Roslyn 符号级调用图。
 
+
+
+> **现状优先级说明（2026-12-07）**：上文 P3 与“未声称”段落记录的是早期阶段快照。当前分支的准确状态以本节“CORE-AUDIT-001 逐方法复核”为准；尤其是队列转移、单区命令观察和错误日志上限已经演进。
+
+## CORE-AUDIT-001：逐方法复核（2026-12-07）
+
+### 1. World 公开写入口矩阵
+
+| 写入口 | 实际路径 | 提交边界 / 证据 |
+| --- | --- | --- |
+| `Seal`、`BootstrapAddJar/Liquid` | `World.RunTransition` | Seal / Bootstrap*；拒绝检查与变更登记在同一 scope |
+| `TryAdd/RemoveJar`、`TryAdd/RemoveLiquid`（含液种重载） | `World.RunTransition` | JarAdd/Remove、LiquidAdd/Remove |
+| `TryTransferJar/Liquid(Zone, Zone)` | `World.RunTransition` → 私有 Transfer* | JarTransfer / LiquidTransfer |
+| `TryTransferJar/Liquid(ResourceRef, ResourceRef)` | `World.RunTransition` → 地址解析 → 同一私有 Transfer* | 与 Zone 重载共用实现，不是第二写入路径 |
+| `TryAdd/RemoveJarTo/FromWorkbench`、`TryAdd/RemoveLiquidTo/FromWorkbench` | `World.RunTransition` → WorkbenchId 解析 → Add/Remove* | 与 Zone 命令共用资源写入实现 |
+| `TryAttachWorkbench` / `TryDetachWorkbench` | `World.RunTransition` → Attach/Detach | 槽位身份、代次和依赖检查在提交边界内 |
+| `ObserveCommits`、查询/快照方法 | 只读或订阅 | 不属于状态写入口 |
+
+公开资源命令的 Zone、ResourceRef、WorkbenchId 三种寻址形式存在方法面重叠，但不是重复的底层写实现。它们属于已公开的 preview API；在 API 版本治理和调用者迁移前不删除。
+
+### 2. Execution / Scheduler / Queue 写入矩阵
+
+| 写入口 | 生产调用者 | 转移种类 | 说明 |
+| --- | --- | --- | --- |
+| Jar 的 `ExecutionId` 锁定 | `Execution.Lock` | ExecutionLock | 候选编号仅在提交成功时由 World 推进 |
+| Zone 液体预留 / 释放 | `Execution.Lock` / `ReleaseLocked` | ExecutionLock / ExecutionAbort / ExecutionDeliver | 预留账本由 Zone 或其 Workbench 持有 |
+| 跨区 Jar / 液体 / 预留液转移 | `Execution.GateTransfer` | GateOpened | 先复核，再由 Zone Apply 原语写入 |
+| 工作台操作 | `Execution.Apply` → `World.ApplyWorkbenchOperation` → Zone | WorkbenchOperation | Execution 不直接调用 Workbench 写原语 |
+| 队列入队 | `Execution.StepOperation` | QueueEnqueue | Queue.Changed 由 World 接入当前 scope |
+| 队首执行 | `Execution.TryExecuteOwnHead` → `World.ExecuteWorkbenchQueueHead`；或 `WorldScheduler.Tick` | QueueExecute | 附着于 World 的工作台经 Zone Check/Apply；调度器不成为第二写入权威 |
+| 取走队列结果 | `Execution.StepOperation` | QueueResultConsume | 队列结果的删除也形成提交事实 |
+| 取消执行队列项 | `Execution.Finish` / `Deliver` | ExecutionAbort / ExecutionDeliver | 取消项数写入 QueueCancelledFact |
+| Jar 交付、释放锁 | `Execution.Deliver` / `ReleaseLocked` | ExecutionDeliver / ExecutionAbort | `Zone.ApplyDeliverJars` 清空 Jar.ExecutionId |
+
+World 构造时通过 `WireQueue` 订阅每个已装配工作台的 Queue.Changed；队列变更发生在 `RunTransition` 时由 `OnQueueChanged` 登记到 `WorldTransitionScope.QueueChanges`，提交身份、参与者 Validate、CommitEnvelope 和 CommitInfo 都携带队列版本。
+
+**队列版本与 World.ZoneVersion 是两套版本**：队列变化参与 World Commit/观察，但不会伪装成 Zone 资源变化，也不增加 ZoneVersion。队列仍保有自己的 `WorkbenchOperationQueue.Version`。旧版“队列不经过提交观察”的结论已不适用于当前分支。
+
+### 3. Zone / Workbench 写原语与调用归属
+
+| 类型 | 写原语 | 生产调用归属 | 测试证据 |
+| --- | --- | --- | --- |
+| Zone | Attach/DetachWorkbench | World Attach/Detach 转移 | WorldSlotCommandTests、WorkbenchSlotTests |
+| Zone | Add/RemoveJar、ApplyAdd/RemoveJar | World 资源命令；Execution 的 Gate/Deliver 路径 | WorldMutationBoundaryTests、ZoneTransferTests、ExecutionTests |
+| Zone | ApplyTransferJarTo / ApplyTransferLiquidTo / ApplyTransferReservedLiquidTo | World Transfer 或 Execution Gate | ZoneTransferTests、ExecutionTests |
+| Zone | TryReserveLiquid / ConsumeReservedLiquid / ReleaseAllLiquidReservations | Execution Lock、Apply、Abort、Deliver | WorkbenchReservationAtomicityTests、ExecutionTests |
+| Zone | ApplyAddLiquid / ApplyRemoveLiquid(OfType) | World 液体命令、Execution 转移 | WorldMutationBoundaryTests、ZoneTransferTests |
+| Zone | Check/ApplyWorkbenchOperation | World.ApplyWorkbenchOperation；队列附着 World 时的队首执行 | WorldAuthorityTests、WorkbenchQueueTests |
+| Zone | ApplyDeliverJars | Execution.Deliver | ExecutionTests、WorldSchedulerTests |
+| Workbench | AddJar / RemoveJar | Zone 对工作台槽的资源委托 | WorldMutationBoundaryTests、ExecutionTests |
+| Workbench | TryApply / TryAddLiquid / RemoveLiquid | Zone.ApplyCheckedWorkbenchOperation；独立 Workbench 队列的无 World 场景 | WorkbenchOperationTests、WorkbenchQueueTests |
+| Workbench | Reserve/Consume/ReleaseAllLiquidReservations | Zone 对工作台账本的委托 | WorkbenchReservationAtomicityTests |
+| Queue | Enqueue / TryExecuteHead / TryTakeResult / CancelExecution | Execution 的 QueueEnqueue/QueueExecute/QueueResultConsume/Abort/Deliver 转移 | WorkbenchQueueTests、WorldAuthorityTests、WorldSchedulerTests |
+
+Zone/Workbench/Queue 的写原语仍为 `internal`，而不是编译器强制的 World-only 权限。附着 World 的正式生产路径由 World/Execution/Scheduler 按上表使用；独立 Zone/Workbench 队列的单元测试可以通过 friend assembly 直接调用原语，不能把这些测试装配代码误报为生产宿主旁路。
+
+### 4. 构造、setter 与跨程序集边界
+
+- `World` 构造函数创建四个 Zone，并将初始 Workbench 绑定到 Main/Secondary；`Zone.Bind/Unbind` 是 `Zone.Workbench` 与 `Workbench.OwnerZone` 的实际赋值点。前者为 private setter，后者为 internal setter。
+- `Workbench` 构造函数初始化容量、形状集、液种集和初始存量；`Jar` 构造函数初始化 Type/Id，ExecutionId 默认 null。没有发现属性初始化器或公开 setter 绕过 World 的运行期资源写入口。
+- `Jar.Type` 的 internal setter 由 `Workbench.TryApply` 写入；`Jar.ExecutionId` 的 internal setter 由 Execution 锁定/释放和 Zone 交付写入。
+- Core 的 `InternalsVisibleTo` 仅授予 `JarSystem.V3.Tests` 与 `JarSystem.V3.Runtime`。Runtime 因预览/投影需要拥有程序集级 internal 访问权限，但检查其生产代码后，资源变更仍调用 World 的公开命令、Execution/Scheduler 生命周期入口；未发现 Runtime 直接调用 Zone/Workbench/Queue 的 internal 写原语。Web 直接引用 Core，但其生产写操作也经 World/Execution/Scheduler 的公开入口。
+- 测试程序集通过 friend access 直接构造状态、设置 ExecutionId 或验证原语；这些是测试夹具，不代表 Web/Runtime 生产宿主的调用路径。
+
+### 5. 反射、序列化与动态访问检查
+
+- 对 Core 生产源码进行反射、动态调用、序列化回调/自定义转换器等关键词检查，未发现生产反射或动态写入路径。
+- Runtime/Web 生产源码未发现反射或动态调用；Web 的 `PresetStore` 使用 System.Text.Json 序列化 `ScenarioDto` 配置记录，不序列化 World/Zone/Workbench/Jar 领域对象，也没有自定义 converter 或反序列化回调。
+- 测试中存在反射，这是为了断言 internal/public API 边界；不能据此推断生产代码依赖反射。
+- 以上是源码级检索和人工逐方法复核，不是 Roslyn SymbolFinder 生成的全量符号图；无法据此证明任意未来动态代码不可绕过。
+
+### 6. 本轮实际删除的无调用者成员
+
+删除 `Workbench.RemoveJars(IReadOnlySet<Jar>)`：在当前分支 46 个 V3 生产 C# 文件及 47 个测试 C# 文件的调用点复核中，只有方法声明和反射边界清单，没有生产或测试调用者；单 Jar 删除仍由 `RemoveJar` 负责。同步从 `WorldAuthorityTests.CoreStateWriteSurfacesRemainInternal` 的清单移除该项。该删除不改变公开 API，也不减少测试断言强度。
+
+### 7. 剩余限制与结论
+
+- World 是公开写命令门面，当前公开 World 写命令与正式 Execution/Scheduler 状态转移统一经过 `RunTransition`。
+- Zone/Workbench/Queue internal 写面仍是 Core 程序集信任边界；Runtime 被授予 InternalsVisibleTo，虽当前没有直接写入旁路，但尚非编译期授权。若要做到“只有 World 能物理写入”，仍需独立设计 scope token 或类型封装。
+- `World.Touch` / `CommitExecutionId` 是 internal 版本/身份保护原语，观察回调重入由 Guard 拒绝；保留相关反射/行为测试。
+- 未完成 Roslyn 符号级调用图，因此 CORE-AUDIT-001 的“全量符号级证明”仍未关闭；本节已完成的是源码级逐方法写入口、生产调用归属、friend assembly 和测试证据矩阵。
