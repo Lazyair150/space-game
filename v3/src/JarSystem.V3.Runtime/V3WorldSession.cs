@@ -544,7 +544,13 @@ public sealed class V3WorldSession : IDisposable
                 reservationChanges,
                 item.ActionIndex,
                 item.ActionCount,
-                item.ActionDescription));
+                item.ActionDescription,
+                item.StepStatus,
+                item.CanRetry,
+                item.StepChecks is { Count: > 0 } checks
+                    ? Array.AsReadOnly(checks.Select(check => new V3ExecutionStepCheck(
+                        check.Phase, check.Code, check.Passed, check.Expected, check.Actual, check.FailureReason)).ToArray())
+                    : null));
         }
 
         return Array.AsReadOnly(events.ToArray());
