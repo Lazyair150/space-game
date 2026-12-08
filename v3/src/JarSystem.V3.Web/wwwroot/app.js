@@ -5,7 +5,7 @@ const defaultShapeCatalog = [
   { id: 3, name: "长", symbol: "▱", color: "#34d399" },
   { id: 4, name: "三角", symbol: "△", color: "#fbbf24" }
 ];
-const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, meta: null, selectedView: "overview" };
+const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, meta: null, selectedView: "overview" };
 const liquidLabel = (value) => ({ Empty: "空", Yin: "阴", Yang: "阳" }[value] || value || "—");
 const zoneLabel = (value) => ({ Resource: "资源区", Main: "主工作台", Secondary: "从工作台", Order: "订单区" }[value] || value);
 const shapeMeta = (name) => state.shapeCatalog.find(shape => shape.name === name) || { symbol: "◇", color: "#7dd3fc" };
@@ -59,6 +59,7 @@ async function loadWorld() {
     renderShapeCatalogEditor();
   }
   renderWorld();
+  if(state.monitors?.length) refreshOrderMonitors();
 }
 function renderWorld() {
   const w = state.world; if (!w) return;
@@ -382,6 +383,7 @@ $("#simulationCyclesBtn").addEventListener("click", async () => {
     state.supply = result.supply;
     renderWorld();
     renderSupply();
+    await refreshOrderMonitors();
     toast(`已完成 ${result.completedCycles} 个模拟周期`);
   } catch (error) {
     toast(error.message, true);
@@ -392,7 +394,7 @@ $("#simulationCyclesBtn").addEventListener("click", async () => {
     button.textContent = original;
   }
 });
-$("#simulationCycleBtn").addEventListener("click", async () => { try { const r=await api("/api/simulation/cycle",{method:"POST"}); state.supply=r.supply; state.world=r.world; renderWorld(); renderSupply(); toast("供给已先执行，随后推进一个 Scheduler Tick"); } catch(e){toast(e.message,true);} });
+$("#simulationCycleBtn").addEventListener("click", async () => { try { const r=await api("/api/simulation/cycle",{method:"POST"}); state.supply=r.supply; state.world=r.world; renderWorld(); renderSupply(); await refreshOrderMonitors(); toast("供给已先执行，随后推进一个 Scheduler Tick"); } catch(e){toast(e.message,true);} });
 
 $("#workbenchForm").addEventListener("submit", async (event) => {
   event.preventDefault(); const f = new FormData(event.currentTarget);
@@ -485,6 +487,62 @@ $("#startOrderBtn").addEventListener("click", async () => {
   } catch(e) { toast(e.message,true); }
 });
 addOrderLine("圆", "Empty", 1);
+function orderFingerprint(request) {
+  return JSON.stringify({type:request.type,lines:[...request.lines].map(x=>({shape:x.type.shape,liquid:x.type.liquid,count:x.count})).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))});
+}
+function renderOrderMonitors() {
+  const host=$("#orderMonitorList");
+  if(!state.monitors.length){host.innerHTML='<div class="empty-state">先填写订单并加入监视。</div>';return;}
+  host.innerHTML=state.monitors.map((item,index)=> {
+    const p=item.preview, feasible=p?.feasible===true;
+    const status=item.checking?"检测中":!p?"尚未检测":feasible?"当前可行":"当前不可行";
+    return `<article class="monitor-card ${feasible?"monitor-feasible":p?"monitor-infeasible":""}">
+      <div class="card-top"><div><b>监视订单 ${index+1}</b><span class="status-pill ${feasible?"success":p?"danger":"accent"}">${status}</span></div><button class="button danger subtle" data-remove-monitor="${item.id}">移除</button></div>
+      <div class="requirement-list">${item.request.lines.map(line=>`<span>${esc(line.type.shape)} / ${liquidLabel(line.type.liquid)} × ${line.count}</span>`).join("")}</div>
+      <div class="monitor-meta">${p?`<span>WorldVersion ${p.worldVersion}</span><span>SessionRevision ${p.sessionRevision}</span><span>Planner Cost ${p.plannerCost}</span>`:"等待检测结果"}</div>
+      ${p?`<p class="monitor-message">${esc(p.message||"Runtime Preview")}</p>`:""}
+      <button class="button primary" data-run-monitor="${item.id}" ${!feasible||item.checking?"disabled":""}>重新验证并执行</button>
+    </article>`;
+  }).join("");
+  $("#monitorStatus").textContent=`监视 ${state.monitors.length} 个订单 · 最近检测基于当前快照${state.monitorBusy?" · 正在刷新":""}`;
+}
+async function refreshOrderMonitors() {
+  if(state.monitorBusy||!state.monitors.length)return;
+  state.monitorBusy=true;renderOrderMonitors();
+  try {
+    for(const item of state.monitors){
+      item.checking=true;renderOrderMonitors();
+      try { item.preview=await api("/api/orders/preview",{method:"POST",body:JSON.stringify(item.request)});item.checkedAt=Date.now(); }
+      catch(error){item.preview=null;item.error=error.message;}
+      item.checking=false;
+    }
+  } finally {state.monitorBusy=false;renderOrderMonitors();}
+}
+$("#monitorCurrentOrderBtn").addEventListener("click",()=>{
+  try{
+    const request=currentOrderRequest(), fingerprint=orderFingerprint(request);
+    if(state.monitors.some(x=>x.fingerprint===fingerprint)){toast("该订单已经在监视列表中");return;}
+    state.monitors.push({id:crypto.randomUUID(),fingerprint,request,preview:null,checking:false});
+    renderOrderMonitors();refreshOrderMonitors();toast("订单已加入可行性监视");
+  }catch(error){toast(error.message,true);}
+});
+$("#refreshMonitorsBtn").addEventListener("click",refreshOrderMonitors);
+$("#orderMonitorList").addEventListener("click",async event=>{
+  const remove=event.target.closest("[data-remove-monitor]"),run=event.target.closest("[data-run-monitor]");
+  if(remove){state.monitors=state.monitors.filter(x=>x.id!==remove.dataset.removeMonitor);renderOrderMonitors();return;}
+  if(!run)return;
+  const item=state.monitors.find(x=>x.id===run.dataset.runMonitor);if(!item)return;
+  run.disabled=true;
+  try{
+    const fresh=await api("/api/orders/preview",{method:"POST",body:JSON.stringify(item.request)});
+    item.preview=fresh;item.checkedAt=Date.now();
+    if(!fresh.feasible){renderOrderMonitors();throw new Error("最新库存下订单不可行，未启动执行。");}
+    const started=await api("/api/orders/start",{method:"POST",body:JSON.stringify(item.request)});
+    state.world=started.snapshot;renderWorld();renderOrderMonitors();
+    toast("已启动监视订单 Execution："+(started.executionHandle.value||started.executionHandle));
+    showView("executions");
+  }catch(error){toast(error.message,true);renderOrderMonitors();}
+});
 function renderPreview() {
   const p=state.preview; if(!p)return;
   $("#previewResult").className="preview-result";
