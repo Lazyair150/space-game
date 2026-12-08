@@ -73,7 +73,7 @@ Runtime 维护一个有界提交记录缓冲（默认保留最近 256 条，可�
 
 ### D10 执行事件携带结构化步骤检查
 
-每个计划动作的执行观察增加 `StepStatus`、`CanRetry` 与 `StepChecks`：
+每个计划动作的执行观察增加 `StepStatus`、`CanRetry` 与 `StepChecks`；Core 执行事件结构版本同步提升为 schema 3：
 
 - `StepChecks` 是只读检查结果列表，每项包含 `Phase`（Precondition / Readiness / Postcondition / Commit）、稳定机器标识 `Code`、`Passed`、`Expected`、`Actual` 与可选 `FailureReason`。
 - 放闸事件记录来源/目标边界、计划 Jar 数量、可用液体、逐项转移许可，以及提交后的 Jar 到达、液体库存差额和执行专属预留账本检查。
