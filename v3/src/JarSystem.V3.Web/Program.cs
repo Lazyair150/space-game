@@ -269,8 +269,10 @@ app.MapPost("/api/orders/preview", (OrderRequest request, V3SessionDispatcher ho
 app.MapPost("/api/orders/preview-batch", (OrderBatchPreviewRequest request, V3SessionDispatcher host) =>
     host.Invoke<IResult>(session =>
     {
-        if (request.Orders is null || request.Orders.Count == 0)
+        if (request is null || request.Orders is null || request.Orders.Count == 0)
             return Results.BadRequest(new { error = "批量订单列表不能为空。" });
+        if (request.Orders.Any(item => item is null || string.IsNullOrWhiteSpace(item.OrderId) || item.Request is null))
+            return Results.BadRequest(new { error = "每个批量订单都必须包含 OrderId 和 Request。" });
         try
         {
             var results = request.Orders.Select(item => new
