@@ -5,7 +5,7 @@ const defaultShapeCatalog = [
   { id: 3, name: "长", symbol: "▱", color: "#34d399" },
   { id: 4, name: "三角", symbol: "△", color: "#fbbf24" }
 ];
-const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, meta: null, selectedView: "overview", jarReplayData: new Map(), jarReplayPositions: new Map(), executionReplayPositions: new Map(), jarReplayTimer: null };
+const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, monitorRefreshPending: false, runner: null, runnerCycles: null, runnerPollingBusy: false, lastEventRefreshCycle: null, meta: null, selectedView: "overview", jarReplayData: new Map(), jarReplayPositions: new Map(), executionReplayPositions: new Map(), jarReplayTimer: null };
 const liquidLabel = (value) => ({ Empty: "空", Yin: "阴", Yang: "阳" }[value] || value || "—");
 const zoneLabel = (value) => ({ Resource: "资源区", Main: "主工作台", Secondary: "从工作台", Order: "订单区" }[value] || value);
 const shapeMeta = (name) => state.shapeCatalog.find(shape => shape.name === name) || { symbol: "◇", color: "#7dd3fc" };
@@ -59,7 +59,6 @@ async function loadWorld() {
     renderShapeCatalogEditor();
   }
   renderWorld();
-  if(state.monitors?.length) refreshOrderMonitors();
 }
 function renderWorld() {
   const w = state.world; if (!w) return;
@@ -98,7 +97,7 @@ function renderWorld() {
   const resourceZone = zones.find(zone => zone.zone === "Resource");
   if (resourceZone) $("#resourceZoneConfig").innerHTML = `<div class="detail-row"><span>Jar Capacity</span><b>${fmt(resourceZone.jarCapacity)}</b></div><div class="detail-row"><span>Liquid Capacity</span><b>${fmt(resourceZone.liquidCapacity)}</b></div><div class="detail-row"><span>当前 Jar</span><b>${fmt(resourceZone.jars?.length || 0)}</b></div><div class="detail-row"><span>当前液体</span><b>${fmt(resourceZone.storedLiquidCount)}</b></div>`;
   $("#rawSnapshot").textContent = JSON.stringify(w, null, 2);
-  if(state.monitors?.length && !state.monitorBusy) refreshOrderMonitors();
+  if(state.monitors?.length) { if(state.monitorBusy) state.monitorRefreshPending = true; else refreshOrderMonitors(); }
 }
 function renderWorldFlowBoard(world) {
   const order=["Resource","Main","Secondary","Order"];
@@ -247,6 +246,7 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
     resourceAcceptedLiquids: accepted
   };
   try {
+    if(state.runner?.running) { state.runner=await api("/api/simulation/runner/stop",{method:"POST"}); renderWorldRunner(); }
     const result = await api("/api/world/recreate", { method:"POST", body:JSON.stringify(options) });
     state.preview = null; state.previewRequest = null;
     $("#startOrderBtn").disabled = true;
@@ -408,6 +408,55 @@ $("#createLiquidProducerForm").addEventListener("submit", async event => {
     event.currentTarget.reset(); await loadSupply(); toast("散装液生产器已创建");
   } catch (error) { toast(error.message, true); }
 });
+
+function renderWorldRunner() {
+  const runner=state.runner;
+  if(!runner)return;
+  const status=$("#worldRunStatus"),button=$("#worldRunToggleBtn"),hint=$("#runnerSidebarHint");
+  status.textContent=runner.running?"世界运行中":"自动运行已暂停";
+  status.className="status-pill "+(runner.running?"success":"");
+  button.textContent=runner.running?"暂停世界":"启动世界";
+  button.className="button "+(runner.running?"subtle":"primary");
+  hint.textContent=runner.running?`自动运行 · 每 ${runner.intervalMilliseconds} ms · ${fmt(runner.completedCycles)} 周期`:"手动推进 · 自动运行已暂停";
+  status.title=runner.lastError?"自动运行停止："+runner.lastError:runner.lastCycleAt?("最近周期："+runner.lastCycleAt):"";
+}
+async function pollWorldRunner(forceRefresh=false) {
+  if(state.runnerPollingBusy)return;
+  state.runnerPollingBusy=true;
+  try {
+    const runner=await api("/api/simulation/runner");
+    const advanced=state.runnerCycles===null||runner.completedCycles!==state.runnerCycles;
+    state.runner=runner;
+    state.runnerCycles=runner.completedCycles;
+    renderWorldRunner();
+    if(forceRefresh||advanced) {
+      await Promise.all([loadWorld(),loadSupply()]);
+      if(runner.completedCycles>0 && runner.completedCycles%4===0 && state.lastEventRefreshCycle!==runner.completedCycles) {
+        state.lastEventRefreshCycle=runner.completedCycles;
+        await loadWorldFlowEvents();
+      }
+    }
+  } catch(error) {
+    $("#worldRunStatus").textContent="运行状态读取失败";
+    $("#worldRunStatus").title=error.message;
+  } finally { state.runnerPollingBusy=false; }
+}
+$("#worldRunToggleBtn").addEventListener("click",async()=>{
+  const button=$("#worldRunToggleBtn");
+  button.disabled=true;
+  try {
+    if(state.runner?.running) {
+      state.runner=await api("/api/simulation/runner/stop",{method:"POST"});
+      toast("世界自动运行已暂停");
+    } else {
+      state.runner=await api("/api/simulation/runner/start",{method:"POST",body:JSON.stringify({intervalMilliseconds:Number($("#worldRunInterval").value)})});
+      toast("世界已启动：持续生产供给并推进 Scheduler");
+    }
+    renderWorldRunner();
+  } catch(error) { toast(error.message,true); }
+  finally { button.disabled=false; }
+});
+
 $("#supplyCycleBtn").addEventListener("click", async () => { try { state.supply = await api("/api/supply/cycle",{method:"POST"}); await loadWorld(); renderSupply(); toast("供给周期已推进；未推进 Scheduler"); } catch(e){toast(e.message,true);} });
 $("#simulationCyclesBtn").addEventListener("click", async () => {
   const count = Number($("#simulationCycleCount").value);
@@ -559,7 +608,11 @@ async function refreshOrderMonitors() {
       catch(error){item.preview=null;item.error=error.message;}
       item.checking=false;
     }
-  } finally {state.monitorBusy=false;renderOrderMonitors();}
+  } finally {
+    state.monitorBusy=false;
+    renderOrderMonitors();
+    if(state.monitorRefreshPending) { state.monitorRefreshPending=false; window.setTimeout(refreshOrderMonitors,0); }
+  }
 }
 $("#monitorCurrentOrderBtn").addEventListener("click",()=>{
   try{
@@ -789,4 +842,10 @@ $("#refreshCommitsBtn").addEventListener("click",loadCommits);
 $("#refreshBtn").addEventListener("click",async()=>{try{await loadWorld();if(state.selectedView==="supply")await loadSupply();toast("World Snapshot 已刷新");}catch(e){toast(e.message,true);}});
 $("#copySnapshotBtn").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(JSON.stringify(state.world,null,2));toast("Snapshot JSON 已复制");}catch(e){toast("复制失败："+e.message,true);}});
 
-(async()=>{try{await loadMeta();await loadWorld();await loadSupply();}catch(e){toast("初始化失败："+e.message,true);}})();
+(async()=>{try{
+  await loadMeta();
+  await loadWorld();
+  await loadSupply();
+  await pollWorldRunner(true);
+  window.setInterval(()=>pollWorldRunner(),750);
+}catch(e){toast("初始化失败："+e.message,true);}})();
