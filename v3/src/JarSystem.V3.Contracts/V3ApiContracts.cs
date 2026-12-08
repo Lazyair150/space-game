@@ -101,7 +101,10 @@ public sealed record V3WorldOptions(
     V3WorkbenchDefinition? SecondaryWorkbench = null,
     IReadOnlyList<V3InitialJar>? InitialJars = null,
     V3Liquid InitialResourceLiquidType = V3Liquid.Empty,
-    int InitialResourceLiquidCount = 0);
+    int InitialResourceLiquidCount = 0,
+    int ResourceJarCapacity = int.MaxValue,
+    int ResourceLiquidCapacity = int.MaxValue,
+    IReadOnlyList<V3Liquid>? ResourceAcceptedLiquids = null);
 
 /// <summary>资源地址必须且只能指定 Zone 或 Workbench 身份之一。</summary>
 public readonly record struct V3ResourceAddress(V3Zone? Zone, V3WorkbenchId? Workbench)
