@@ -114,6 +114,8 @@ $("#workbenchList").addEventListener("click", async (event) => {
   } catch(e) { toast(e.message,true); }
 });
 function renderShapeCatalogEditor() {
+  $("#shapeCatalogNames").innerHTML = state.shapeCatalog.map(shape => `<option value="${esc(shape.name)}">${esc(shape.symbol)}</option>`).join("");
+  document.querySelectorAll("[data-shape-input]").forEach(input => input.setAttribute("list", "shapeCatalogNames"));
   $("#shapeCatalogEditor").innerHTML = state.shapeCatalog.map((shape, index) => `
     <div class="shape-definition-row" data-shape-row>
       <label>ID <input type="number" min="1" step="1" data-shape-id value="${shape.id}" required></label>
