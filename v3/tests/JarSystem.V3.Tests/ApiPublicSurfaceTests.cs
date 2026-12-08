@@ -137,6 +137,9 @@ public sealed class ApiPublicSurfaceTests
             new[] { "None", "InvalidArgument", "NotFound", "NotInstalled", "NotFeasible", "RuleRejected", "Capacity", "WorldSealed", "ReentrantMutation", "WrongThread", "Disposed", "WorldFaulted", "InternalError" },
             Enum.GetNames(contracts.GetType("JarSystem.V3.Contracts.V3ErrorCode", throwOnError: true)!));
         Assert.Equal(
+            new[] { "Created", "Locked", "Ready", "WaitingBench", "Operating", "Gate", "Delivered", "Aborted", "Failed", "Faulted" },
+            Enum.GetNames(contracts.GetType("JarSystem.V3.Contracts.V3ExecutionState", throwOnError: true)!));
+        Assert.Equal(
             new[] { "Gate", "WorkbenchOperation", "PhaseAdvance" },
             Enum.GetNames(contracts.GetType("JarSystem.V3.Contracts.V3OrderActionKind", throwOnError: true)!));
         Assert.Equal("1.0.0-preview.13",
