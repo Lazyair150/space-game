@@ -131,6 +131,39 @@ public sealed class ExecutionStepTests
     }
 
     [Fact]
+    public void WaitingWorkbenchDoesNotAdvanceAndUnexpectedPostconditionFailsExecution()
+    {
+        var world = UserExampleWorld();
+        var execution = Execution.Create(world, UserExampleDemand());
+
+        while (execution.State != ExecutionState.WaitingBench)
+        {
+            Assert.True(execution.Step());
+        }
+
+        var completedStepsBeforeWait = execution.StepCount;
+        Assert.False(execution.Step());
+        Assert.Equal(ExecutionState.WaitingBench, execution.State);
+        Assert.Equal(completedStepsBeforeWait, execution.StepCount);
+
+        var queued = world.Main.Workbench!.OperationQueue.Head
+                     ?? world.Secondary.Workbench!.OperationQueue.Head;
+        Assert.NotNull(queued);
+        Assert.True(PumpOne(world));
+
+        // 模拟操作提交后、执行器取回结果前，世界中的 Jar 状态被外部破坏。
+        // 结果对象仍记录工作台实际提交的 After，但当前资源已不再满足计划目标。
+        queued!.Jar.Type = TestData.Jar("圆").Type;
+
+        Assert.False(execution.Step());
+        Assert.Equal(ExecutionState.Failed, execution.State);
+        Assert.Equal(completedStepsBeforeWait, execution.StepCount);
+        Assert.Contains(execution.Events, item =>
+            item.Kind == ExecutionEventKind.Failed &&
+            item.Description.Contains("后置条件不匹配", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void RunEqualsSteppingToCompletion()
     {
         var steppedWorld = UserExampleWorld();
