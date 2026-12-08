@@ -95,9 +95,11 @@ public sealed class V3SessionDispatcher : IDisposable
         ArgumentNullException.ThrowIfNull(options);
         return Enqueue<object>(() =>
         {
-            _session!.Dispose();
-            _session = V3WorldSession.Create(options);
+            var replacement = V3WorldSession.Create(options);
+            var previous = _session;
+            _session = replacement;
             _supply = new ResourceSupplyEngine();
+            previous?.Dispose();
             return _session.CaptureSnapshot();
         });
     }
