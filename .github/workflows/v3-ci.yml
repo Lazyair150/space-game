@@ -65,6 +65,7 @@ jobs:
             cat /tmp/v3-web.log
             exit 1
           fi
+          python3 -c 'import json; d=json.load(open("/tmp/v3-meta.json")); required={"simulation.runner.status","simulation.runner.start","simulation.runner.stop"}; assert required.issubset(set(d["capabilities"])), d["capabilities"]'
           echo "Smoke: world snapshot"
           curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/world > /dev/null
           echo "Smoke: supply snapshot"
