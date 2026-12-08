@@ -559,7 +559,7 @@ public sealed class V3WorldSessionTests
 
         var events = session.GetExecutionEvents(handle);
         var locked = Assert.Single(events, item => item.Kind == "Locked");
-        var moved = Assert.Single(events, item => item.JarMoves is { Count: > 0 });
+        var moved = Assert.Single(events, item => item.JarMoves is { Count: > 0 } && item.FromZone == "资源区");
         var delivered = Assert.Single(events, item => item.Kind == "Delivered");
 
         var lockedJar = Assert.Single(locked.Jars!);
