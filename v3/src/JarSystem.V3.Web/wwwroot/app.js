@@ -205,7 +205,7 @@ $("#transferLiquidForm").addEventListener("submit", async (event) => {
     await refreshAfterResourceCommand("液体转移命令已成功");
   } catch(e) { toast(e.message,true); }
 });
-\n$("#supplyCycleBtn").addEventListener("click", async () => { try { state.supply = await api("/api/supply/cycle",{method:"POST"}); await loadWorld(); renderSupply(); toast("供给周期已推进；未推进 Scheduler"); } catch(e){toast(e.message,true);} });
+$("#supplyCycleBtn").addEventListener("click", async () => { try { state.supply = await api("/api/supply/cycle",{method:"POST"}); await loadWorld(); renderSupply(); toast("供给周期已推进；未推进 Scheduler"); } catch(e){toast(e.message,true);} });
 $("#simulationCycleBtn").addEventListener("click", async () => { try { const r=await api("/api/simulation/cycle",{method:"POST"}); state.supply=r.supply; state.world=r.world; renderWorld(); renderSupply(); toast("供给已先执行，随后推进一个 Scheduler Tick"); } catch(e){toast(e.message,true);} });
 
 $("#workbenchForm").addEventListener("submit", async (event) => {
