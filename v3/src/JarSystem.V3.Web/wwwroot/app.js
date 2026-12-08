@@ -8,6 +8,7 @@ const defaultShapeCatalog = [
 const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, meta: null, selectedView: "overview" };
 const liquidLabel = (value) => ({ Empty: "空", Yin: "阴", Yang: "阳" }[value] || value || "—");
 const zoneLabel = (value) => ({ Resource: "资源区", Main: "主工作台", Secondary: "从工作台", Order: "订单区" }[value] || value);
+const shapeMeta = (name) => state.shapeCatalog.find(shape => shape.name === name) || { symbol: "◇", color: "#7dd3fc" };
 const fmt = (value) => Number(value ?? 0).toLocaleString("zh-CN");
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 async function api(path, options = {}) {
@@ -53,6 +54,10 @@ async function loadDiagnostics() {
 }
 async function loadWorld() {
   state.world = await api("/api/world");
+  if (state.world.shapeCatalog?.length) {
+    state.shapeCatalog = state.world.shapeCatalog.map(shape => ({...shape}));
+    renderShapeCatalogEditor();
+  }
   renderWorld();
 }
 function renderWorld() {
@@ -82,7 +87,7 @@ function renderWorld() {
       <div class="zone-head"><div><span class="zone-kicker">WORLD ZONE</span><h3>${zoneLabel(zone.zone)}</h3></div><span class="zone-count">${jars.length} JAR</span></div>
       <div class="zone-meta"><span>Version ${zone.version}</span><span>Jar Capacity ${zone.jarCapacity ?? "—"}</span><span>Liquid Capacity ${zone.liquidCapacity ?? "—"}</span></div>
       ${zone.workbenchId ? `<div class="installed">Workbench <code>${esc(zone.workbenchId.value || zone.workbenchId)}</code></div>` : ""}
-      <div class="jar-list">${jars.length ? jars.map(j => `<div class="jar-chip"><b>${esc(j.type.shape)}</b><span>${liquidLabel(j.type.liquid)}</span><small>${esc(String(j.id.value || j.id).slice(0,8))}</small>${j.isLocked ? '<em>LOCKED</em>' : ""}</div>`).join("") : '<div class="empty-inline">暂无 Jar</div>'}</div>
+      <div class="jar-list">${jars.length ? jars.map(j => `<div class="jar-chip"><b title="${esc(j.type.shape)}" style="color:${shapeMeta(j.type.shape).color}">${esc(shapeMeta(j.type.shape).symbol)} ${esc(j.type.shape)}</b><span>${liquidLabel(j.type.liquid)}</span><small>${esc(String(j.id.value || j.id).slice(0,8))}</small>${j.isLocked ? '<em>LOCKED</em>' : ""}</div>`).join("") : '<div class="empty-inline">暂无 Jar</div>'}</div>
       <div class="liquid-list">${stocks.length ? stocks.map(l => `<span>${liquidLabel(l.type)} <b>${l.count}</b><small>可用 ${l.availableCount} / 预留 ${l.reservedCount}</small></span>`).join("") : '<span class="empty-inline">暂无液体库存</span>'}</div>
     </article>`;
   }).join("");
