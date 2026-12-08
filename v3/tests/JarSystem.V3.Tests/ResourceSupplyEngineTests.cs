@@ -54,6 +54,28 @@ public sealed class ResourceSupplyEngineTests
     }
 
     [Fact]
+    public void ProducerReportsBackpressureWhenProductionExceedsBufferThroughput()
+    {
+        using var host = new V3SessionDispatcher();
+
+        host.InvokeSupply((_, supply) =>
+            supply.SetRate("jar-circle-empty", unitsPerInterval: 5, intervalCycles: 1));
+        for (var cycle = 0; cycle < 3; cycle++)
+            host.InvokeSupply((session, supply) => supply.AdvanceSupplyCycle(session));
+
+        var producer = Assert.Single(
+            host.InvokeSupply((_, supply) => supply.Snapshot()).Producers,
+            item => item.ProducerId == "jar-circle-empty");
+
+        Assert.Equal(SupplyProducerStatus.Backpressured, producer.Status);
+        Assert.Equal(10, producer.ProducedTotal);
+        Assert.Equal(3, producer.DeliveredTotal);
+        Assert.Equal(5, producer.BlockedTotal);
+        Assert.Equal(7, producer.Buffered);
+        Assert.True(producer.Buffered <= producer.BufferCapacity);
+    }
+
+    [Fact]
     public void SchedulerTicksDoNotAdvanceSupplyProduction()
     {
         using var host = new V3SessionDispatcher();
