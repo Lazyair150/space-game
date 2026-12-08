@@ -379,7 +379,7 @@ public sealed class V3WorldSessionTests
         Assert.Equal(1, released.Released);
         Assert.Equal(0, released.Remaining);
         var snapshot = session.CaptureSnapshot();
-        Assert.All(snapshot.Zones, zone => Assert.Equal(0, zone.Reservations
+        Assert.All(snapshot.Zones, zone => Assert.Equal(0, (zone.Reservations ?? Array.Empty<V3Reservation>())
             .Where(reservation => reservation.ExecutionId == aborted.ExecutionId)
             .Sum(reservation => reservation.Count)));
     }
