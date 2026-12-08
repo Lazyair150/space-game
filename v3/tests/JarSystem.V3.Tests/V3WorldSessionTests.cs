@@ -317,6 +317,31 @@ public sealed class V3WorldSessionTests
         Assert.Equal(0, gate.LiquidMove.Remaining);
         Assert.Equal(gate.LiquidCount, gate.LiquidMove.Moved);
         Assert.Equal(gate.JarCount, gate.JarTransfer!.Moved);
+
+        var events = session.GetExecutionEvents(handle);
+        var locked = Assert.Single(events, item => item.Kind == "Locked");
+        var initialReservation = Assert.Single(locked.LiquidReservationChanges!);
+        Assert.Equal(V3Zone.Resource, initialReservation.Zone);
+        Assert.Equal(V3Liquid.Yin, initialReservation.Type);
+        Assert.Equal(1, initialReservation.Reserved);
+        Assert.Equal(0, initialReservation.Consumed);
+        Assert.Equal(0, initialReservation.Released);
+        Assert.Equal(1, initialReservation.Remaining);
+
+        var gateReservationChanges = gate.LiquidReservationChanges!;
+        Assert.Contains(gateReservationChanges, change =>
+            change.Zone == V3Zone.Resource && change.Consumed == 1);
+        Assert.Contains(gateReservationChanges, change =>
+            change.Zone == V3Zone.Main && change.Reserved == 1);
+
+        var delivered = Assert.Single(events, item => item.Kind == "Delivered");
+        var released = Assert.Single(delivered.LiquidReservationChanges!);
+        Assert.Equal(V3Zone.Order, released.Zone);
+        Assert.Equal(V3Liquid.Yin, released.Type);
+        Assert.Equal(1, released.Released);
+        Assert.Equal(0, released.Reserved);
+        Assert.Equal(0, released.Consumed);
+        Assert.Equal(0, released.Remaining);
     }
 
     [Fact]
