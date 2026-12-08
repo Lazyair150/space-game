@@ -574,5 +574,13 @@ public sealed class V3WorldSessionTests
         Assert.Equal(0, move.TargetIndex);
         Assert.Equal("圆", lockedJar.Shape);
         Assert.Equal(V3Liquid.Empty, deliveredJar.Liquid);
+
+        var gate = Assert.Single(events, item => item.Kind == "GateOpened" && item.FromZone == "资源区");
+        Assert.NotNull(gate.LiquidMove);
+        Assert.Equal(gate.LiquidCount, gate.LiquidMove!.Moved);
+        Assert.Equal(0, gate.LiquidMove.Remaining);
+        Assert.Equal(gate.JarCount, gate.JarTransfer!.Moved);
+        Assert.Equal(1, gate.JarTransfer.Requested);
+        Assert.Equal(0, gate.JarTransfer.Remaining);
     }
 }
