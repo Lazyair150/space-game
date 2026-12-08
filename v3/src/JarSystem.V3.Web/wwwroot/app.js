@@ -661,7 +661,7 @@ function buildExecutionReplay(events) {
       const type=event.liquidMove.type||"未知";
       liquidTotals.set(type,(liquidTotals.get(type)||0)+event.liquidMove.moved);
     }
-    frames.push({sequence:event.sequence,kind:event.kind,stageIndex:event.stageIndex,description:event.description,states:new Map([...states].map(([id,value])=>[id,{...value}])),liquidMove:event.liquidMove||null,jarTransfer:event.jarTransfer||null,liquidReservationChanges:event.liquidReservationChanges||[],liquidTotals:new Map(liquidTotals),fromZone:event.fromZone,toZone:event.toZone});
+    frames.push({sequence:event.sequence,kind:event.kind,stageIndex:event.stageIndex,actionIndex:event.actionIndex??0,actionCount:event.actionCount??0,actionDescription:event.actionDescription||"动作信息未记录",description:event.description,states:new Map([...states].map(([id,value])=>[id,{...value}])),liquidMove:event.liquidMove||null,jarTransfer:event.jarTransfer||null,liquidReservationChanges:event.liquidReservationChanges||[],liquidTotals:new Map(liquidTotals),fromZone:event.fromZone,toZone:event.toZone});
   }
   return frames;
 }
@@ -698,7 +698,7 @@ function renderExecutionReplayPanel(handle) {
   }).join("");
   host.innerHTML='<div class="jar-replay-heading"><div><h3>多 Jar 同步执行回放</h3><p>所有 Jar 共用同一个 Execution Sequence 游标；未参与当前事件的 Jar 保持上一已知状态。</p></div><span class="tag">同步 · 只读</span></div>'+
     historyBoard+
-    '<div class="execution-replay-event"><b>事件 #'+frame.sequence+' · '+esc(frame.kind)+'</b><span>Stage '+fmt(frame.stageIndex)+'</span><p>'+esc(frame.description||"无事件描述")+'</p></div>'+
+    '<div class="execution-replay-event"><b>事件 #'+frame.sequence+' · '+esc(frame.kind)+'</b><span>Stage '+fmt(frame.stageIndex)+'</span><span>'+(frame.actionIndex>=frame.actionCount?'动作已完成 '+fmt(frame.actionCount)+' / '+fmt(frame.actionCount):'动作 '+fmt(frame.actionIndex+1)+' / '+fmt(frame.actionCount))+' · '+esc(frame.actionDescription)+'</span><p>'+esc(frame.description||"无事件描述")+'</p></div>'+
     liquidMovement+jarTransfer+reservationHistory+liquidHistory+
     '<div class="replay-buttons"><button class="button tiny subtle" data-exec-replay-action="first" data-handle="'+esc(handle)+'">起点</button><button class="button tiny subtle" data-exec-replay-action="prev" data-handle="'+esc(handle)+'">上一步</button><button class="button tiny '+(playing?'':'primary')+'" data-exec-replay-action="'+(playing?'pause':'play')+'" data-handle="'+esc(handle)+'">'+(playing?'暂停':'自动播放')+'</button><button class="button tiny subtle" data-exec-replay-action="next" data-handle="'+esc(handle)+'">下一步</button><button class="button tiny subtle" data-exec-replay-action="last" data-handle="'+esc(handle)+'">终点</button></div>'+
     '<input class="jar-replay-range" type="range" min="0" max="'+(frames.length-1)+'" value="'+index+'" data-exec-replay-range="'+esc(handle)+'" aria-label="整个 Execution 同步回放位置">'+
