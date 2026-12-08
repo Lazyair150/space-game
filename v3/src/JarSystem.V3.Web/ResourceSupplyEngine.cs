@@ -241,10 +241,10 @@ public sealed class ResourceSupplyEngine
 
     private static void ValidateProducerNumbers(int units, int interval, int capacity, int delivery)
     {
-        if (units <= 0) throw new ArgumentOutOfRangeException(nameof(unitsPerInterval: units));
-        if (interval <= 0) throw new ArgumentOutOfRangeException(nameof(intervalCycles: interval));
-        if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(bufferCapacity: capacity));
-        if (delivery <= 0) throw new ArgumentOutOfRangeException(nameof(deliveryRate: delivery));
+        if (units <= 0) throw new ArgumentOutOfRangeException(nameof(units));
+        if (interval <= 0) throw new ArgumentOutOfRangeException(nameof(interval));
+        if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity));
+        if (delivery <= 0) throw new ArgumentOutOfRangeException(nameof(delivery));
     }
 
     public void RecordManualJarInjection(V3JarType type, int count = 1)
