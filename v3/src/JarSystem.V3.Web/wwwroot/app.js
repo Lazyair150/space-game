@@ -93,10 +93,31 @@ function renderWorld() {
     </article>`;
   }).join("");
   renderWorkbenches();
+  renderWorldFlowBoard(w);
   const resourceZone = zones.find(zone => zone.zone === "Resource");
   if (resourceZone) $("#resourceZoneConfig").innerHTML = `<div class="detail-row"><span>Jar Capacity</span><b>${fmt(resourceZone.jarCapacity)}</b></div><div class="detail-row"><span>Liquid Capacity</span><b>${fmt(resourceZone.liquidCapacity)}</b></div><div class="detail-row"><span>当前 Jar</span><b>${fmt(resourceZone.jars?.length || 0)}</b></div><div class="detail-row"><span>当前液体</span><b>${fmt(resourceZone.storedLiquidCount)}</b></div>`;
   $("#rawSnapshot").textContent = JSON.stringify(w, null, 2);
   if(state.monitors?.length && !state.monitorBusy) refreshOrderMonitors();
+}
+function renderWorldFlowBoard(world) {
+  const order=["Resource","Main","Secondary","Order"];
+  const zones=new Map((world.zones||[]).map(zone=>[zone.zone,zone]));
+  $("#flowSnapshotVersion").textContent=`World Version ${world.version} · Session Revision ${world.sessionRevision}`;
+  $("#worldFlowBoard").innerHTML=order.map((name,index)=>{
+    const zone=zones.get(name);
+    if(!zone)return "";
+    const jars=zone.jars||[],liquids=zone.liquidStocks||[];
+    const workbench=(world.workbenches||[]).find(item=>String(item.id?.value||item.id)===String(zone.workbenchId?.value||zone.workbenchId));
+    return `<section class="flow-zone flow-${name.toLowerCase()}">
+      <div class="flow-zone-head"><div><span class="zone-kicker">ZONE ${index+1} / 4</span><h3>${zoneLabel(name)}</h3></div><span class="zone-count">${jars.length} JAR</span></div>
+      <div class="flow-capacity">Jar ${jars.length} / ${zone.jarCapacity??"—"} · Liquid ${liquids.reduce((n,x)=>n+x.count,0)} / ${zone.liquidCapacity??"—"}</div>
+      ${workbench?`<div class="flow-workbench"><span>已安装 Workbench</span><code title="${esc(workbench.id.value||workbench.id)}">${esc(String(workbench.id.value||workbench.id).slice(0,12))}</code><small>Main ${(workbench.mainShapes||[]).map(esc).join(" / ")||"—"} · Extra ${(workbench.extraShapes||[]).map(esc).join(" / ")||"—"}</small></div>`:zone.workbenchId?`<div class="flow-workbench">Workbench ${esc(String(zone.workbenchId.value||zone.workbenchId))}</div>`:""}
+      <div class="flow-resource-title">Jar 实例身份</div>
+      <div class="flow-jars">${jars.length?jars.map(j=>{const meta=shapeMeta(j.type.shape);const id=String(j.id?.value||j.id);return `<div class="flow-jar ${j.isLocked?"is-locked":""}" title="JarId: ${esc(id)}"><b style="color:${meta.color}">${esc(meta.symbol)} ${esc(j.type.shape)}</b><span>${liquidLabel(j.type.liquid)}</span><code>${esc(id.slice(0,12))}</code>${j.isLocked?'<em>LOCKED</em>':""}</div>`;}).join(""):'<div class="empty-inline">当前区域没有 Jar</div>'}</div>
+      <div class="flow-resource-title">散装液库存</div>
+      <div class="flow-liquids">${liquids.length?liquids.map(l=>`<div><span>${liquidLabel(l.type)}</span><b>${l.count}</b><small>可用 ${l.availableCount} · 预留 ${l.reservedCount}</small></div>`).join(""):'<div class="empty-inline">无散装液库存</div>'}</div>
+    </section>`;
+  }).join('<div class="flow-connector" aria-label="拓扑方向"><span>工序方向</span><b>→</b></div>');
 }
 function renderWorkbenches() {
   const list = state.world?.workbenches || [];
