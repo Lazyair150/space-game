@@ -702,7 +702,7 @@ document.querySelector(".order-warehouse-grid").addEventListener("click",event=>
 });
 async function initializeOrderPlan() {
   const assigned=state.orderInstances.filter(item=>item.assignment==="A"||item.assignment==="B");
-  state.monitors=assigned.map(item=>({id:item.id,name:item.name,request:orderRequestFor(item),preview:null,checking:false,error:null,orderInstanceId:item.id}));
+  state.monitors=assigned.map(item=>({id:item.id,name:item.name,assignment:item.assignment,request:orderRequestFor(item),preview:null,checking:false,error:null,orderInstanceId:item.id}));
   state.planInitialized=true;
   renderOrderMonitors();
   if(assigned.length)await refreshOrderMonitors();
@@ -722,7 +722,7 @@ function renderOrderMonitors() {
     const cardClass=feasible?"monitor-feasible":current?"monitor-infeasible":p?"monitor-stale":"";
     const statusVariant=item.checking||!current?"accent":feasible?"success":"danger";
     return `<article class="monitor-card ${cardClass}">
-      <div class="card-top"><div><b>${esc(item.name||("订单 "+(index+1)))}</b><span class="status-pill ${statusVariant}">${status}</span></div><span class="tag">实例订单</span></div>
+      <div class="card-top"><div><b>${esc(item.name||("订单 "+(index+1)))}</b><span class="status-pill ${statusVariant}">${status}</span></div><span class="tag">${item.assignment||"?"} 区订单实例</span></div>
       <div class="requirement-list">${item.request.lines.map(line=>`<span>${esc(line.type.shape)} / ${liquidLabel(line.type.liquid)} × ${line.count}</span>`).join("")}</div>
       <div class="monitor-meta">${p?`<span>WorldVersion ${p.worldVersion}</span><span>SessionRevision ${p.sessionRevision}</span><span>Planner Cost ${p.plannerCost}</span>`:"等待检测结果"}</div>
       <p class="monitor-message">${esc(item.error || p?.message || "等待检测结果")}</p>
