@@ -40,6 +40,7 @@ public sealed record LiquidMove(LiquidMark Type, int Moved, int Remaining);
 
 /// <summary>一次路径事件中 Jar 载荷的请求、成功移动与剩余数量。</summary>
 public sealed record JarTransferSummary(int Requested, int Moved, int Remaining);
+public sealed record LiquidReservationChange(Zone Zone, LiquidMark Type, int Reserved, int Consumed, int Released, int Remaining);
 
 /// <summary>一条执行事件；描述是给人看的，数值是给断言用的。</summary>
 public sealed record ExecutionEvent(
@@ -58,7 +59,8 @@ public sealed record ExecutionEvent(
     int SchemaVersion = 0,
     int? ExecutionId = null,
     int StageIndex = 0,
-    JarTransferSummary? JarTransfer = null);
+    JarTransferSummary? JarTransfer = null,
+    IReadOnlyList<LiquidReservationChange>? LiquidReservationChanges = null);
 
 /// <summary>
 /// 订单实现**过程**：直接用模型计划里的动作驱动世界。
@@ -82,6 +84,7 @@ public sealed class Execution
         new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<Jar> _operated;
     private readonly List<(Zone Zone, LiquidMark Type, int Count)> _plannedReservations = [];
+    private readonly List<LiquidReservationChange> _terminalReservationChanges = [];
     // 预留数量只由 Zone 按 ExecutionId 记账；Execution 不复制数量，避免双账本漂移。
     private readonly IReadOnlyList<ModelStage> _stages;
     private int _stageIndex;
@@ -540,7 +543,8 @@ public sealed class Execution
             _world.UnregisterExecutionDependency(finishedId);
         }
 
-        Emit(new ExecutionEvent(kind, reason, 0, 0, Cost: 0));
+        Emit(new ExecutionEvent(kind, reason, 0, 0, Cost: 0,
+            LiquidReservationChanges: _terminalReservationChanges.Count == 0 ? null : _terminalReservationChanges.ToArray()));
         return _state;
     }
 
@@ -722,6 +726,9 @@ public sealed class Execution
             _world.RouteFor(_order.Type).Where(zone =>
                 ReferenceEquals(zone, _world.Main) || ReferenceEquals(zone, _world.Secondary)));
         var lockedTypes = string.Join("、", _locked.Select(jar => jar.Type.ToString()));
+        var reservationFacts = _plannedReservations.Select(item => new LiquidReservationChange(
+            item.Zone, item.Type, item.Count, 0, 0,
+            item.Zone.ReservedLiquidCountFor(_executionId!.Value, item.Type))).ToArray();
         _state = ExecutionState.Locked;
         Emit(new ExecutionEvent(
             ExecutionEventKind.Locked,
@@ -729,7 +736,8 @@ public sealed class Execution
             _locked.Count,
             0,
             Jars: _locked.ToList(),
-            Cost: 0));
+            Cost: 0,
+            LiquidReservationChanges: reservationFacts.Length == 0 ? null : reservationFacts));
     }
 
     /// <summary>Lock 的 Check 结果：编号分配、jar 戳记与液体预留的冻结操作列表。</summary>
@@ -851,13 +859,15 @@ public sealed class Execution
         }
     }
 
-    private void ReleaseLiquidReservations(WorldTransitionScope? scope = null)
+    private void CaptureAndReleaseLiquidReservations(WorldTransitionScope? scope = null)
     {
         if (_executionId is not { } id) return;
-
-        // Zone 是唯一账本；按执行 ID 在所有世界区域释放，不维护数量镜像。
         foreach (var zone in new[] { _world.Resource, _world.Main, _world.Secondary, _world.Order })
         {
+            var details = zone.LiquidReservationDetailsSnapshot()
+                .Where(pair => pair.Key.ExecutionId == id && pair.Value > 0).ToArray();
+            foreach (var detail in details)
+                _terminalReservationChanges.Add(new LiquidReservationChange(zone, detail.Key.Type, 0, 0, detail.Value, 0));
             zone.ReleaseAllLiquidReservations(id, scope);
         }
     }
@@ -1109,6 +1119,14 @@ public sealed class Execution
     {
         var prefix = partial ? "部分放闸" : "闸门";
         var remainingLiquid = Math.Max(0, gate.LiquidCount - liquidMoved);
+        var reservationChanges = new List<LiquidReservationChange>();
+        var sourceReservedConsumed = reservedDecisions.Count(value => value);
+        if (sourceReservedConsumed > 0)
+            reservationChanges.Add(new LiquidReservationChange(source, gate.LiquidType, 0,
+                sourceReservedConsumed, 0, source.ReservedLiquidCountFor(_executionId!.Value, gate.LiquidType)));
+        if (liquidMoved > 0)
+            reservationChanges.Add(new LiquidReservationChange(target, gate.LiquidType, liquidMoved,
+                0, 0, target.ReservedLiquidCountFor(_executionId!.Value, gate.LiquidType)));
         var remainingJars = requestedJarCount - moves.Count;
         Emit(new ExecutionEvent(
             ExecutionEventKind.GateOpened,
@@ -1123,7 +1141,8 @@ public sealed class Execution
             JarMoves: moves,
             Liquid: new LiquidMove(gate.LiquidType, liquidMoved, remainingLiquid),
             Cost: moves.Count + liquidMoved,
-            JarTransfer: new JarTransferSummary(requestedJarCount, moves.Count, remainingJars)));
+            JarTransfer: new JarTransferSummary(requestedJarCount, moves.Count, remainingJars),
+            LiquidReservationChanges: reservationChanges.Count == 0 ? null : reservationChanges));
     }
 
     private bool StepOperation(WorkbenchAction operation)
@@ -1229,6 +1248,12 @@ public sealed class Execution
             targets.Add(_pendingSource!);
         }
 
+        var operationLiquidType = pendingZone.Workbench!.StoredLiquidType;
+        var operationReservationChanges = result.ReservedLiquidConsumed > 0
+            ? new[] { new LiquidReservationChange(pendingZone, operationLiquidType, 0,
+                result.ReservedLiquidConsumed, 0,
+                pendingZone.ReservedLiquidCountFor(_executionId!.Value, operationLiquidType)) }
+            : null;
         Emit(new ExecutionEvent(
             ExecutionEventKind.OperationApplied,
             $"{_pendingWorkbenchOperation}：{result.Before} → {result.After}",
@@ -1244,7 +1269,8 @@ public sealed class Execution
                     pendingZone.Jars.ToList().IndexOf(_pendingSource!),
                     result.Before!.Value,
                     result.After!.Value),
-            ]));
+            ],
+            LiquidReservationChanges: operationReservationChanges));
 
         _pendingOperation = null;
         _pendingSource = null;
@@ -1425,7 +1451,7 @@ public sealed class Execution
         }
 
         MarkLockedZones(scope);
-        ReleaseLiquidReservations(scope);
+        CaptureAndReleaseLiquidReservations(scope);
         _locked.Clear();
         _map.Clear();
     }
@@ -1481,6 +1507,8 @@ public sealed class Execution
             Jars = executionEvent.Jars is null ? null : Array.AsReadOnly(executionEvent.Jars.ToArray()),
             JarMoves = executionEvent.JarMoves is null ? null : Array.AsReadOnly(executionEvent.JarMoves.ToArray()),
             JarChanges = executionEvent.JarChanges is null ? null : Array.AsReadOnly(executionEvent.JarChanges.ToArray()),
+            LiquidReservationChanges = executionEvent.LiquidReservationChanges is null ? null :
+                Array.AsReadOnly(executionEvent.LiquidReservationChanges.ToArray()),
         };
         _events.Add(enriched);
         _actualCost += enriched.Cost;
