@@ -30,3 +30,7 @@
 .producer-config button{grid-column:1/-1;justify-self:start}
 .producer-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 @media(max-width:900px){.producer-create-tools{grid-template-columns:1fr}.producer-config{grid-template-columns:1fr 1fr}}
+
+
+.cycle-count-label{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:11px}
+.cycle-count-label input{width:76px;background:#0d1722;border:1px solid #34495c;color:var(--text);border-radius:5px;padding:7px}
