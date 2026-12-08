@@ -564,18 +564,21 @@ $("#workbenchForm").addEventListener("submit", async (event) => {
   event.preventDefault(); const f = new FormData(event.currentTarget);
   const body = {jarCapacity:Number(f.get("jarCapacity")),liquidCapacity:Number(f.get("liquidCapacity")),mainShapes:String(f.get("mainShapes")).split(",").map(x=>x.trim()).filter(Boolean),extraShapes:String(f.get("extraShapes")).split(",").map(x=>x.trim()).filter(Boolean),acceptedLiquids:f.getAll("acceptedLiquids"),storedLiquidType:f.get("storedLiquidType"),storedLiquidCount:Number(f.get("storedLiquidCount"))};
   const mainSet = new Set(body.mainShapes), extraSet = new Set(body.extraShapes);
+  const catalogNames = new Set(state.shapeCatalog.map(shape=>shape.name));
   const valid =
     Number.isInteger(body.jarCapacity) && body.jarCapacity > 0 &&
     Number.isInteger(body.liquidCapacity) && body.liquidCapacity > 0 &&
     body.mainShapes.length >= 1 && body.mainShapes.length <= 2 &&
     mainSet.size === body.mainShapes.length && extraSet.size === body.extraShapes.length &&
-    body.extraShapes.every(shape => !mainSet.has(shape)) &&
+    body.mainShapes.every(shape=>catalogNames.has(shape)) &&
+    body.extraShapes.every(shape => !mainSet.has(shape) && catalogNames.has(shape)) &&
     body.acceptedLiquids.length > 0 &&
+    body.acceptedLiquids.every(liquid=>liquid==="Yin"||liquid==="Yang") &&
     body.acceptedLiquids.includes(body.storedLiquidType) &&
     Number.isInteger(body.storedLiquidCount) && body.storedLiquidCount >= 0 &&
     body.storedLiquidCount <= body.liquidCapacity;
   if (!valid) {
-    $("#createdWorkbench").textContent = "请检查配置：主形状 1–2 种、形状不重复、容量为正数、至少接受一种液性，且存量液性必须被接受。";
+    $("#createdWorkbench").textContent = "请检查配置：主形状 1–2 种且均在目录内；附加形状必须在目录内且不重复；容量为正数；接受液性只能是阴/阳，且必须包含存量液性。";
     toast("Workbench 配置不合法，请检查表单提示", true);
     return;
   }
@@ -1076,7 +1079,7 @@ function validateWorldConfig(config) {
     if(!Array.isArray(wb.mainShapes)||wb.mainShapes.length<1||wb.mainShapes.length>2||!Array.isArray(wb.extraShapes)||!Array.isArray(wb.acceptedLiquids)||!wb.acceptedLiquids.length)throw new Error("工作台主形状、附加形状或接受液性配置无效。");
     const all=[...wb.mainShapes,...wb.extraShapes];
     if(all.some(x=>!names.includes(x))||new Set(all).size!==all.length)throw new Error("工作台形状必须来自当前目录且不能重复。");
-    if(!["Yin","Yang"].includes(wb.storedLiquidType)||!wb.acceptedLiquids.includes(wb.storedLiquidType)||!Number.isInteger(wb.storedLiquidCount)||wb.storedLiquidCount<0||wb.storedLiquidCount>wb.liquidCapacity)throw new Error("工作台初始液性/数量无效。");
+    if(wb.acceptedLiquids.some(x=>!["Yin","Yang"].includes(x))||!["Yin","Yang"].includes(wb.storedLiquidType)||!wb.acceptedLiquids.includes(wb.storedLiquidType)||!Number.isInteger(wb.storedLiquidCount)||wb.storedLiquidCount<0||wb.storedLiquidCount>wb.liquidCapacity)throw new Error("工作台初始液性/数量无效；工作台只能接受阴/阳液。");
     if(wb.identity){if(wbIds.has(wb.identity))throw new Error("工作台身份重复。");wbIds.add(wb.identity);}
     if(wb.installedAt){if(!["Main","Secondary"].includes(wb.installedAt)||slots.has(wb.installedAt))throw new Error("Main/Secondary 每个槽位最多安装一个工作台。");slots.add(wb.installedAt);}
   }
