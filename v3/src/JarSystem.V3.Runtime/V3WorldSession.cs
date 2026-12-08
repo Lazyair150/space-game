@@ -556,7 +556,7 @@ public sealed class V3WorldSession : IDisposable
         };
         var jars = zone.Jars.Select(jar => new V3JarSnapshot(
             new V3JarId(jar.JarId.Value),
-            new V3JarType(ToApi(jar).Shape, ToApi(jar.Liquid)),
+            ToApi(jar.Shape, jar.Liquid),
             jar.ExecutionId is not null,
             FindExecutionHandle(jar.ExecutionId),
             jar.ExecutionId)).ToArray();
@@ -1112,6 +1112,13 @@ public sealed class V3WorldSession : IDisposable
         V3Liquid.Yang => V3Domain.LiquidMark.Yang,
         _ => throw new ArgumentOutOfRangeException(nameof(liquid)),
     };
+
+    private V3JarType ToApi(V3Domain.ShapeId shapeId, V3Domain.LiquidMark liquid)
+    {
+        if (!_shapeById.TryGetValue(shapeId.Id, out var shape))
+            throw new InvalidOperationException($"Core 返回了未注册的形状 ID：{shapeId.Id}。");
+        return new V3JarType(shape.Name, ToApi(liquid));
+    }
 
     private V3JarType ToApi(V3Domain.JarType type)
     {
