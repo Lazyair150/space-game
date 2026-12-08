@@ -303,6 +303,12 @@ public sealed record V3ExecutionJar(
     string Shape,
     V3Liquid Liquid);
 
+/// <summary>一次执行闸门事件中实际转移的散装液及本次请求尚未移动的数量。</summary>
+public sealed record V3ExecutionLiquidMove(V3Liquid Type, int Moved, int Remaining);
+
+/// <summary>一次执行闸门事件中 Jar 载荷的请求量、成功移动量与剩余请求量。</summary>
+public sealed record V3ExecutionJarTransfer(int Requested, int Moved, int Remaining);
+
 public sealed record V3ExecutionEvent(
     V3ExecutionHandle Handle,
     int? ExecutionId,
@@ -318,7 +324,9 @@ public sealed record V3ExecutionEvent(
     IReadOnlyList<V3DeliveredJar>? DeliveredJars = null,
     IReadOnlyList<V3ExecutionJar>? Jars = null,
     IReadOnlyList<V3ExecutionJarMove>? JarMoves = null,
-    IReadOnlyList<V3ExecutionJarChange>? JarChanges = null);
+    IReadOnlyList<V3ExecutionJarChange>? JarChanges = null,
+    V3ExecutionLiquidMove? LiquidMove = null,
+    V3ExecutionJarTransfer? JarTransfer = null);
 
 /// <summary>
 /// 一次成功提交的公开只读记录。它是向前追加的事实，不提供回滚或恢复；
@@ -379,5 +387,5 @@ public static class V3ApiVersion
     public const int Major = 1;
     public const int Minor = 0;
     public const int Patch = 1;
-    public const string Version = "1.0.0-preview.8";
+    public const string Version = "1.0.0-preview.9";
 }
