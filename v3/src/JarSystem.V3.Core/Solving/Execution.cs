@@ -1243,17 +1243,26 @@ public sealed class Execution
     private bool StepOperation(WorkbenchAction operation)
     {
         var zone = ZoneByIndex(operation.Zone);
+        var stepChecks = new List<ExecutionStepCheck>();
         if (zone.Workbench is null)
         {
-            return Fail($"区 {zone.Name} 没有工作台。");
+            var reason = $"区 {zone.Name} 没有工作台。";
+            stepChecks.Add(new ExecutionStepCheck("Precondition", "WorkbenchAvailable", false,
+                "已安装工作台", "工作台缺失", reason));
+            return Fail(reason, stepChecks);
         }
+        stepChecks.Add(new ExecutionStepCheck("Precondition", "WorkbenchAvailable", true,
+            "已安装工作台", "工作台可用"));
 
         var queue = zone.Workbench.OperationQueue;
         if (_pendingOperation is null)
         {
             if (!_map.TryGetValue(operation.Source, out var sources))
             {
-                return Fail($"操作源 {operation.Source} 没有锁定的真实 jar。");
+                var reason = $"操作源 {operation.Source} 没有锁定的真实 jar。";
+                stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceJarMapped", false,
+                    operation.Source.ToString(), "未映射真实 Jar", reason));
+                return Fail(reason, stepChecks);
             }
 
             var source = _map.TryGetValue(operation.Target, out var linkedTargets)
@@ -1262,8 +1271,13 @@ public sealed class Execution
                 : sources.FirstOrDefault(jar => zone.Jars.Contains(jar) && !_operated.Contains(jar));
             if (source is null)
             {
-                return Fail($"工作台区 {zone.Name} 找不到可操作的 {operation.Source}。");
+                var reason = $"工作台区 {zone.Name} 找不到可操作的 {operation.Source}。";
+                stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceJarInWorkbenchZone", false,
+                    operation.Source.ToString(), "未找到未操作且位于工作台区的 Jar", reason));
+                return Fail(reason, stepChecks);
             }
+            stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceJarInWorkbenchZone", true,
+                operation.Source.ToString(), source.Type.ToString()));
 
             var workbenchOperation = BuildOperation(operation);
             var enqueueExecutionId = _executionId ??
@@ -1283,15 +1297,33 @@ public sealed class Execution
                 _pendingOperation = null;
                 _pendingSource = null;
                 _pendingWorkbenchOperation = null;
+                var reason = enqueue.Message ?? "工作台操作入队失败。";
+                stepChecks.Add(new ExecutionStepCheck("Precondition", "WorkbenchQueueAccepted", false,
+                    "队列接受当前动作", reason, reason));
                 return enqueue.Rejection == WorldCommandRejection.CommitFaulted
-                    ? FailAfterFault(enqueue.Message ?? "工作台操作入队提交故障。")
-                    : Fail(enqueue.Message ?? "工作台操作入队失败。");
+                    ? FailAfterFault(reason)
+                    : Fail(reason, stepChecks);
             }
+            stepChecks.Add(new ExecutionStepCheck("Precondition", "WorkbenchQueueAccepted", true,
+                "队列接受当前动作", "已入队"));
 
             _pendingOperation = operation;
             _pendingSource = source;
             _pendingWorkbenchOperation = workbenchOperation;
             _state = ExecutionState.WaitingBench;
+            stepChecks.Add(new ExecutionStepCheck("Readiness", "WorkbenchResultReady", false,
+                "工作台结果就绪", "等待工作台处理", null));
+            Emit(new ExecutionEvent(
+                ExecutionEventKind.OperationWaiting,
+                $"等待 {zone.Name} 工作台执行：{workbenchOperation}",
+                1,
+                0,
+                zone.Name,
+                zone.Name,
+                Cost: 0,
+                StepStatus: "Waiting",
+                CanRetry: true,
+                StepChecks: stepChecks));
             return false;
         }
 
@@ -1299,7 +1331,9 @@ public sealed class Execution
         var pendingQueue = pendingZone.Workbench?.OperationQueue;
         if (pendingQueue is null)
         {
-            return Fail($"区 {pendingZone.Name} 没有工作台，无法等待工作台结果。");
+            var reason = $"区 {pendingZone.Name} 没有工作台，无法等待工作台结果。";
+            return Fail(reason, [new ExecutionStepCheck("Precondition", "PendingWorkbenchAvailable", false,
+                "待执行工作台仍存在", "工作台缺失", reason)]);
         }
         var takeExecutionId = _executionId ??
                               throw new InvalidOperationException("执行实例没有 id。");
@@ -1328,18 +1362,30 @@ public sealed class Execution
 
         if (result is null || !result.Executed)
         {
-            return Fail(result?.FailureReason ?? "工作台队首执行失败。");
+            var reason = result?.FailureReason ?? "工作台队首执行失败。";
+            return Fail(reason, [new ExecutionStepCheck("Execution", "WorkbenchOperationExecuted", false,
+                "工作台成功执行队首", result is null ? "没有结果" : "执行失败", reason)]);
         }
 
         var completedOperation = _pendingOperation;
         var completedSource = _pendingSource!;
-        var postconditionSatisfied = result.Entry is { } completedEntry &&
-            completedEntry.ExecutionId == _executionId &&
-            ReferenceEquals(completedEntry.Jar, completedSource) &&
-            completedEntry.Operation == _pendingWorkbenchOperation &&
-            result.Before == completedOperation.Source.Type &&
-            result.After == completedOperation.Target.Type &&
-            completedSource.Type == completedOperation.Target.Type;
+        var completedEntry = result.Entry;
+        var operationChecks = new List<ExecutionStepCheck>
+        {
+            new("Postcondition", "ResultExecutionIdentity", completedEntry?.ExecutionId == _executionId,
+                _executionId?.ToString() ?? "无执行 ID", completedEntry?.ExecutionId.ToString() ?? "无队列项执行 ID"),
+            new("Postcondition", "ResultJarIdentity", completedEntry is not null && ReferenceEquals(completedEntry.Jar, completedSource),
+                "与计划锁定 Jar 为同一对象", completedEntry is not null && ReferenceEquals(completedEntry.Jar, completedSource) ? "身份匹配" : "身份不匹配"),
+            new("Postcondition", "ResultOperationIdentity", completedEntry?.Operation == _pendingWorkbenchOperation,
+                _pendingWorkbenchOperation?.ToString() ?? "无计划操作", completedEntry?.Operation.ToString() ?? "无实际操作"),
+            new("Postcondition", "OperationBeforeType", result.Before == completedOperation.Source.Type,
+                completedOperation.Source.Type.ToString(), result.Before?.ToString() ?? "未记录"),
+            new("Postcondition", "OperationAfterType", result.After == completedOperation.Target.Type,
+                completedOperation.Target.Type.ToString(), result.After?.ToString() ?? "未记录"),
+            new("Postcondition", "JarCurrentType", completedSource.Type == completedOperation.Target.Type,
+                completedOperation.Target.Type.ToString(), completedSource.Type.ToString()),
+        };
+        var postconditionSatisfied = operationChecks.All(check => check.Passed);
 
         _operated.Add(completedSource);
         if (!_map.TryGetValue(_pendingOperation.Target, out var targets))
@@ -1375,7 +1421,10 @@ public sealed class Execution
                     result.Before!.Value,
                     result.After!.Value),
             ],
-            LiquidReservationChanges: operationReservationChanges));
+            LiquidReservationChanges: operationReservationChanges,
+            StepStatus: postconditionSatisfied ? "Succeeded" : "Failed",
+            CanRetry: false,
+            StepChecks: operationChecks));
 
         _pendingOperation = null;
         _pendingSource = null;
@@ -1389,7 +1438,7 @@ public sealed class Execution
         {
             return Fail(
                 $"工作台后置条件不匹配：计划要求 {completedOperation.Source.Type} → " +
-                $"{completedOperation.Target.Type}，实际结果为 {result.Before} → {result.After}。");
+                $"{completedOperation.Target.Type}，实际结果为 {result.Before} → {result.After}。", operationChecks);
         }
 
         _state = ExecutionState.Ready;
