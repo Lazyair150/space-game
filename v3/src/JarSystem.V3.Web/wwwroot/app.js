@@ -16,7 +16,9 @@ function persistOrderInstances() {
   localStorage.setItem("v3-order-instances", JSON.stringify(state.orderInstances));
 }
 
-const liquidLabel = (value) => ({ Empty: "空", Yin: "阴", Yang: "阳" }[value] || value || "—");
+const liquidLabel = (value) => ({ Empty: "空", Yin: "阴液", Yang: "阳液" }[value] || value || "—");
+const liquidClass = (value) => value==="Yin"?"liquid-yin":value==="Yang"?"liquid-yang":"liquid-empty";
+const liquidBadge = (value) => `<span class="liquid-badge ${liquidClass(value)}">${liquidLabel(value)}</span>`;
 const zoneLabel = (value) => ({ Resource: "资源区", Main: "主工作台", Secondary: "从工作台", Order: "订单区" }[value] || value);
 const shapeMeta = (name) => state.shapeCatalog.find(shape => shape.name === name) || { symbol: "◇", color: "#7dd3fc" };
 const fmt = (value) => Number(value ?? 0).toLocaleString("zh-CN");
@@ -108,7 +110,7 @@ function renderWorld() {
       <div class="zone-head"><div><span class="zone-kicker">WORLD ZONE</span><h3>${zoneLabel(zone.zone)}</h3></div><span class="zone-count">${jars.length} JAR</span></div>
       <div class="zone-meta"><span>Version ${zone.version}</span><span>Jar Capacity ${zone.jarCapacity ?? "—"}</span><span>Liquid Capacity ${zone.liquidCapacity ?? "—"}</span></div>
       ${zone.workbenchId ? `<div class="installed">Workbench <code>${esc(zone.workbenchId.value || zone.workbenchId)}</code></div>` : ""}
-      <div class="jar-list">${jars.length ? jars.map(j => `<div class="jar-chip"><b title="${esc(j.type.shape)}" style="color:${shapeMeta(j.type.shape).color}">${esc(shapeMeta(j.type.shape).symbol)} ${esc(j.type.shape)}</b><span>${liquidLabel(j.type.liquid)}</span><small>${esc(String(j.id.value || j.id).slice(0,8))}</small>${j.isLocked ? '<em>LOCKED</em>' : ""}</div>`).join("") : '<div class="empty-inline">暂无 Jar</div>'}</div>
+      <div class="jar-list">${jars.length ? jars.map(j => `<div class="jar-chip ${liquidClass(j.type.liquid)}"><b title="${esc(j.type.shape)}" style="color:${shapeMeta(j.type.shape).color}">${esc(shapeMeta(j.type.shape).symbol)} ${esc(j.type.shape)}</b>${liquidBadge(j.type.liquid)}<small>${esc(String(j.id.value || j.id).slice(0,8))}</small>${j.isLocked ? '<em>LOCKED</em>' : ""}</div>`).join("") : '<div class="empty-inline">暂无 Jar</div>'}</div>
       <div class="liquid-list">${stocks.length ? stocks.map(l => `<span>${liquidLabel(l.type)} <b>${l.count}</b><small>可用 ${l.availableCount} / 预留 ${l.reservedCount}</small></span>`).join("") : '<span class="empty-inline">暂无液体库存</span>'}</div>
     </article>`;
   }).join("");
@@ -134,7 +136,7 @@ function renderWorldFlowBoard(world) {
       <div class="flow-capacity">Jar ${jars.length} / ${zone.jarCapacity??"—"} · Liquid ${liquids.reduce((n,x)=>n+x.count,0)} / ${zone.liquidCapacity??"—"}</div>
       ${workbench?`<div class="flow-workbench"><span>已安装 Workbench</span><code title="${esc(workbench.id.value||workbench.id)}">${esc(String(workbench.id.value||workbench.id).slice(0,12))}</code><small>Main ${(workbench.mainShapes||[]).map(esc).join(" / ")||"—"} · Extra ${(workbench.extraShapes||[]).map(esc).join(" / ")||"—"}</small></div>`:zone.workbenchId?`<div class="flow-workbench">Workbench ${esc(String(zone.workbenchId.value||zone.workbenchId))}</div>`:""}
       <div class="flow-resource-title">Jar 实例身份</div>
-      <div class="flow-jars">${jars.length?jars.map(j=>{const meta=shapeMeta(j.type.shape);const id=String(j.id?.value||j.id);return `<div class="flow-jar ${j.isLocked?"is-locked":""}" title="JarId: ${esc(id)}"><b style="color:${meta.color}">${esc(meta.symbol)} ${esc(j.type.shape)}</b><span>${liquidLabel(j.type.liquid)}</span><code>${esc(id.slice(0,12))}</code>${j.isLocked?'<em>LOCKED</em>':""}</div>`;}).join(""):'<div class="empty-inline">当前区域没有 Jar</div>'}</div>
+      <div class="flow-jars">${jars.length?jars.map(j=>{const meta=shapeMeta(j.type.shape);const id=String(j.id?.value||j.id);return `<div class="flow-jar ${liquidClass(j.type.liquid)} ${j.isLocked?"is-locked":""}" title="JarId: ${esc(id)}"><b style="color:${meta.color}">${esc(meta.symbol)} ${esc(j.type.shape)}</b>${liquidBadge(j.type.liquid)}<code>${esc(id.slice(0,12))}</code>${j.isLocked?'<em>LOCKED</em>':""}</div>`;}).join(""):'<div class="empty-inline">当前区域没有 Jar</div>'}</div>
       <div class="flow-resource-title">散装液库存</div>
       <div class="flow-liquids">${liquids.length?liquids.map(l=>`<div><span>${liquidLabel(l.type)}</span><b>${l.count}</b><small>可用 ${l.availableCount} · 预留 ${l.reservedCount}</small></div>`).join(""):'<div class="empty-inline">无散装液库存</div>'}</div>
     </section>`;
@@ -702,7 +704,7 @@ function orderFingerprint(request) {
 }
 function renderOrderMonitors() {
   const host=$("#orderMonitorList");
-  if(!state.monitors.length){host.innerHTML='<div class="empty-state">先在订单规划中填写订单并加入监视。</div>';return;}
+  if(!state.monitors.length){host.innerHTML='<div class="empty-state">启动世界时会自动初始化 A/B 区已装配订单；也可在此重新求解。</div>';return;}
   host.innerHTML=state.monitors.map((item,index)=> {
     const p=item.preview;
     const current=p && state.world && p.worldVersion===state.world.version && p.sessionRevision===state.world.sessionRevision;
