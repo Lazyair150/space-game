@@ -8,7 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls("http://127.0.0.1:5080");
 builder.Services.AddSingleton<V3SessionDispatcher>();
 builder.Services.AddSingleton<WorldSimulationRunner>();
-builder.Services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<WorldSimulationRunner>());
+builder.Services.AddHostedService<WorldSimulationRunner>(serviceProvider => serviceProvider.GetRequiredService<WorldSimulationRunner>());
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
