@@ -1134,7 +1134,7 @@ public sealed class V3WorldSession : IDisposable
         if (catalog.Count == 0)
             throw new ArgumentException("ShapeCatalog 至少需要一个形状。", nameof(definitions));
         if (catalog.Any(shape => shape is null || shape.Id <= 0 || string.IsNullOrWhiteSpace(shape.Name) ||
-                                 string.IsNullOrWhiteSpace(shape.Symbol) || string.IsNullOrWhiteSpace(shape.Color)))
+                                 string.IsNullOrWhiteSpace(shape.Symbol) || shape.Color is null || !System.Text.RegularExpressions.Regex.IsMatch(shape.Color, "^#[0-9a-fA-F]{6}$")))
             throw new ArgumentException("形状 ID 必须为正整数，名称、符号和颜色不能为空。", nameof(definitions));
         if (catalog.Select(shape => shape.Id).Distinct().Count() != catalog.Count)
             throw new ArgumentException("ShapeCatalog 中的形状 ID 不能重复。", nameof(definitions));
