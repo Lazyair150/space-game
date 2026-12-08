@@ -323,6 +323,16 @@ public sealed class V3WorldSessionTests
         Assert.All(events, item => Assert.Equal(events[0].ActionCount, item.ActionCount));
         Assert.Equal(0, locked.ActionIndex);
         Assert.Contains("闸门", gate.ActionDescription, StringComparison.Ordinal);
+        Assert.Equal("Succeeded", gate.StepStatus);
+        Assert.NotEmpty(gate.StepChecks!);
+        Assert.All(gate.StepChecks!, check => Assert.True(check.Passed, check.FailureReason));
+        var waiting = Assert.Single(events, item => item.Kind == "OperationWaiting");
+        Assert.Equal("Waiting", waiting.StepStatus);
+        Assert.True(waiting.CanRetry);
+        Assert.Contains(waiting.StepChecks!, check => check.Code == "WorkbenchResultReady" && !check.Passed);
+        var operationApplied = Assert.Single(events, item => item.Kind == "OperationApplied");
+        Assert.Equal("Succeeded", operationApplied.StepStatus);
+        Assert.All(operationApplied.StepChecks!, check => Assert.True(check.Passed, check.FailureReason));
         var deliveredCursor = Assert.Single(events, item => item.Kind == "Delivered");
         Assert.Equal(deliveredCursor.ActionCount, deliveredCursor.ActionIndex);
         Assert.Equal("完成", deliveredCursor.ActionDescription);
