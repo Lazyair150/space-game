@@ -969,6 +969,101 @@ $("#tickBtn").addEventListener("click",async()=>{try{const r=await api("/api/sch
 $("#ticksBtn").addEventListener("click",async()=>{try{const n=Number($("#tickCount").value);const r=await api("/api/scheduler/ticks/"+n,{method:"POST"});await loadWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.ticks,null,2);toast("已推进 "+n+" 个 Scheduler Tick");}catch(e){toast(e.message,true);}});
 $("#runIdleBtn").addEventListener("click",async()=>{try{const r=await api("/api/scheduler/run-until-idle",{method:"POST",body:JSON.stringify({maxTicks:Number($("#maxTicks").value)})});await loadWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.run,null,2);toast("RunUntilIdle 完成；未推进资源生产");}catch(e){toast(e.message,true);}});
 
+function liquidEnumFromLabel(label) {
+  return label==="阴液"?"Yin":label==="阳液"?"Yang":"Empty";
+}
+function buildWorldConfigDocument() {
+  if(!state.world)throw new Error("World Snapshot 尚未读取。");
+  const resource=state.world.zones.find(zone=>zone.zone==="Resource");
+  const producers=(state.supply?.producers||[]).map(p=>{
+    if(p.kind==="Jar") {
+      const raw=p.resourceType.replace(/^Jar · /,"");
+      const split=raw.lastIndexOf(" / ");
+      return {kind:"Jar",shape:split>=0?raw.slice(0,split):"",liquid:liquidEnumFromLabel(split>=0?raw.slice(split+3):"空"),unitsPerInterval:p.unitsPerInterval,intervalCycles:p.intervalCycles,bufferCapacity:p.bufferCapacity,deliveryRate:p.deliveryRate,paused:p.paused};
+    }
+    return {kind:"Liquid",liquid:liquidEnumFromLabel(p.resourceType.replace(/^Liquid · /,"")),unitsPerInterval:p.unitsPerInterval,intervalCycles:p.intervalCycles,bufferCapacity:p.bufferCapacity,deliveryRate:p.deliveryRate,paused:p.paused};
+  });
+  return {
+    format:"JarSystem.V3.WorldConfiguration",schemaVersion:1,savedAt:new Date().toISOString(),
+    world:{
+      shapeCatalog:(state.world.shapeCatalog||state.shapeCatalog).map(x=>({...x})),
+      resourceJarCapacity:resource.jarCapacity,resourceLiquidCapacity:resource.liquidCapacity,
+      resourceAcceptedLiquids:state.worldOptions?.resourceAcceptedLiquids||["Yin","Yang"],
+      initialResourceLiquidType:state.worldOptions?.initialResourceLiquidType||"Empty",
+      initialResourceLiquidCount:state.worldOptions?.initialResourceLiquidCount||0
+    },
+    workbenches:(state.world.workbenches||[]).map(w=>({
+      identity:w.id?.value||w.id,installedAt:w.installedAt||null,
+      jarCapacity:w.jarCapacity,liquidCapacity:w.liquidCapacity,
+      mainShapes:[...w.mainShapes],extraShapes:[...w.extraShapes],acceptedLiquids:[...w.acceptedLiquids],
+      storedLiquidType:w.storedLiquidType,storedLiquidCount:w.storedLiquidCount
+    })),
+    producers,orders:state.orderInstances.map(x=>({...x,lines:x.lines.map(line=>({type:{...line.type},count:line.count}))}))
+  };
+}
+function downloadWorldConfig() {
+  try {
+    const config=buildWorldConfigDocument(),blob=new Blob([JSON.stringify(config,null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob),link=document.createElement("a");
+    link.href=url;link.download="jarsystem-v3-world-config-"+new Date().toISOString().replace(/[:.]/g,"-")+".json";
+    document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+    $("#configFileStatus").textContent="已导出 "+config.workbenches.length+" 个工作台、"+config.producers.length+" 个生产器、"+config.orders.length+" 个订单实例";
+    toast("世界配置文件已保存");
+  } catch(error) { toast("保存配置失败："+error.message,true); }
+}
+async function restoreWorldConfig(config) {
+  if(config?.format!=="JarSystem.V3.WorldConfiguration"||config.schemaVersion!==1)throw new Error("不支持的世界配置文件格式或版本。");
+  const world=config.world||{};
+  if(!Array.isArray(world.shapeCatalog)||!Array.isArray(config.workbenches)||!Array.isArray(config.producers)||!Array.isArray(config.orders))throw new Error("配置文件缺少形状目录、工作台、生产器或订单数组。");
+  if(state.runner?.running){state.runner=await api("/api/simulation/runner/stop",{method:"POST"});renderWorldRunner();}
+  state.monitors=[];state.orderInstances=[];
+  const options={
+    shapeCatalog:world.shapeCatalog,mainWorkbench:null,secondaryWorkbench:null,
+    initialResourceLiquidType:world.initialResourceLiquidType||"Empty",
+    initialResourceLiquidCount:Number(world.initialResourceLiquidCount||0),
+    resourceJarCapacity:Number(world.resourceJarCapacity),resourceLiquidCapacity:Number(world.resourceLiquidCapacity),
+    resourceAcceptedLiquids:world.resourceAcceptedLiquids||["Yin","Yang"]
+  };
+  await api("/api/world/recreate",{method:"POST",body:JSON.stringify(options)});
+  state.worldOptions=options;state.shapeCatalog=world.shapeCatalog.map(x=>({...x}));state.shapeCatalogDirty=false;renderShapeCatalogEditor();
+  for(const wb of config.workbenches) {
+    const created=await api("/api/workbenches",{method:"POST",body:JSON.stringify({
+      jarCapacity:wb.jarCapacity,liquidCapacity:wb.liquidCapacity,mainShapes:wb.mainShapes,extraShapes:wb.extraShapes,
+      acceptedLiquids:wb.acceptedLiquids,storedLiquidType:wb.storedLiquidType,storedLiquidCount:wb.storedLiquidCount,
+      identity:wb.identity||null
+    })});
+    if(wb.installedAt)await api("/api/workbenches/attach",{method:"POST",body:JSON.stringify({slot:wb.installedAt,workbenchId:created.workbenchId})});
+  }
+  const defaults=await api("/api/supply");
+  for(const producer of defaults.producers)await api("/api/supply/producers/"+encodeURIComponent(producer.producerId),{method:"DELETE"});
+  for(const p of config.producers) {
+    let created;
+    if(p.kind==="Jar")created=await api("/api/supply/producers/jar",{method:"POST",body:JSON.stringify({shape:p.shape,liquid:p.liquid,unitsPerInterval:p.unitsPerInterval,intervalCycles:p.intervalCycles,bufferCapacity:p.bufferCapacity,deliveryRate:p.deliveryRate})});
+    else created=await api("/api/supply/producers/liquid",{method:"POST",body:JSON.stringify({liquid:p.liquid,unitsPerInterval:p.unitsPerInterval,intervalCycles:p.intervalCycles,bufferCapacity:p.bufferCapacity,deliveryRate:p.deliveryRate})});
+    if(p.paused)await api("/api/supply/producers/"+encodeURIComponent(created.producerId)+"/pause",{method:"POST",body:JSON.stringify({paused:true})});
+  }
+  state.orderInstances=config.orders.map(x=>({...x,lines:x.lines.map(line=>({type:{...line.type},count:line.count}))}));
+  persistOrderInstances();state.planInitialized=false;
+  const setup=$("#worldSetupForm");
+  setup.querySelector('[name="resourceJarCapacity"]').value=options.resourceJarCapacity;
+  setup.querySelector('[name="resourceLiquidCapacity"]').value=options.resourceLiquidCapacity;
+  setup.querySelectorAll('[name="resourceAcceptedLiquids"]').forEach(input=>input.checked=options.resourceAcceptedLiquids.includes(input.value));
+  await loadWorld();renderOrderWarehouse();renderOrderMonitors();
+  $("#configFileStatus").textContent="已读取 "+config.workbenches.length+" 个工作台、"+config.producers.length+" 个生产器、"+config.orders.length+" 个订单实例；库存与执行进度从空世界重新开始";
+}
+$("#saveWorldConfigBtn").addEventListener("click",downloadWorldConfig);
+$("#loadWorldConfigInput").addEventListener("change",async event=>{
+  const file=event.target.files?.[0];if(!file)return;
+  const button=$("#saveWorldConfigBtn");button.disabled=true;
+  try {
+    const config=JSON.parse(await file.text());
+    if(!confirm("读取配置将重建空 World，并替换当前工作台、生产器和订单实例。当前库存、执行进度与历史不会恢复。继续吗？"))return;
+    await restoreWorldConfig(config);
+    toast("世界配置读取完成；请检查装配后启动世界");
+  } catch(error) { $("#configFileStatus").textContent="读取失败："+error.message;toast("读取配置失败："+error.message,true); }
+  finally {button.disabled=false;event.target.value="";}
+});
+
 async function loadCommits() {
   try {const r=await api("/api/commits?afterCommitId=0&maxCount=256");$("#commitList").innerHTML=r.records.length?r.records.slice().reverse().map(c=>`<article class="commit-card"><div class="card-top"><b>Commit #${c.commitId}</b><span>World Version ${c.worldVersion}</span></div><strong>${esc(c.transition)}</strong><small>ExecutionId ${c.executionId??"—"} · ${c.snapshotCaptureFailed?"快照捕获失败":"快照已捕获"}</small><div class="tag-list">${(c.facts||[]).map(f=>`<span class="tag">${esc(f)}</span>`).join("")}</div></article>`).join(""):'<div class="empty-state">当前没有可读取的 Commit。</div>';}catch(e){toast(e.message,true);}
 }
