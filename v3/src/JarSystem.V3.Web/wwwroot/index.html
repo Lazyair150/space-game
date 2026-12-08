@@ -46,7 +46,7 @@
               <fieldset class="shape-catalog-fieldset">
                 <legend>本次世界的可用形状目录</legend>
                 <p class="helper">每种形状拥有稳定数字 ID。名称、符号和颜色是语义/显示属性；订单、工作台、Jar 与生产源统一使用目录映射。删除或更改 ID 会影响本次新世界的类型定义。</p>
-                <div id="shapeCatalogEditor" class="shape-catalog-editor"></div>
+                <div id="shapeCatalogEditor" class="shape-catalog-editor"></div>\n                <datalist id="shapeCatalogNames"></datalist>
                 <button id="addShapeDefinitionBtn" class="button subtle" type="button">＋ 添加形状</button>
               </fieldset>
               <fieldset><legend>资源区允许接收的液性</legend>
@@ -86,7 +86,7 @@
             <p class="helper">人工注入是独立来源，不会计入 Producer 产出。所有变化仍通过 Runtime 命令完成。</p>
             <form id="manualJarForm" class="form-grid compact-form">
               <b>注入一只 Jar</b>
-              <div class="form-row"><label>形状 <input name="shape" value="圆" required></label><label>液性 <select name="liquid"><option value="Empty">空</option><option value="Yin">阴</option><option value="Yang">阳</option></select></label></div>
+              <div class="form-row"><label>形状 <input name="shape" value="圆" list="shapeCatalogNames" data-shape-input required></label><label>液性 <select name="liquid"><option value="Empty">空</option><option value="Yin">阴</option><option value="Yang">阳</option></select></label></div>
               <button class="button" type="submit">AddJar · 人工注入</button>
             </form>
             <form id="manualLiquidForm" class="form-grid compact-form">
@@ -133,8 +133,8 @@
         <div class="page-heading"><div><div class="eyebrow">ASSEMBLY / IDENTITY</div><h1>Workbench 装配</h1><p>创建一个独立 Workbench 实例，再将它安装到 Main 或 Secondary 空槽。</p></div></div>
         <div class="two-column">
           <div class="panel"><h2>创建 Workbench</h2><form id="workbenchForm" class="form-grid">
-            <label>主形状 <input name="mainShapes" value="圆,方" required></label>
-            <label>附加形状 <input name="extraShapes" value="三角"></label>
+            <label>主形状 <input name="mainShapes" value="圆,方" list="shapeCatalogNames" data-shape-input required></label>
+            <label>附加形状 <input name="extraShapes" value="三角" list="shapeCatalogNames" data-shape-input></label>
             <label>Jar 容量 <input name="jarCapacity" type="number" min="1" value="8"></label>
             <label>液体容量 <input name="liquidCapacity" type="number" min="0" value="12"></label>
             <label>初始液性 <select name="storedLiquidType"><option value="Yin">阴液</option><option value="Yang">阳液</option><option value="Empty">空</option></select></label>
