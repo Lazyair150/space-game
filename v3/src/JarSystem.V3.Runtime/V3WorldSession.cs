@@ -38,6 +38,9 @@ public sealed class V3WorldSession : IDisposable
         ArgumentNullException.ThrowIfNull(options);
         _ownerThreadId = Environment.CurrentManagedThreadId;
         Id = V3WorldId.New();
+        _shapeCatalog = ValidateShapeCatalog(options.ShapeCatalog);
+        _shapeByName = _shapeCatalog.ToDictionary(shape => shape.Name, StringComparer.Ordinal);
+        _shapeById = _shapeCatalog.ToDictionary(shape => shape.Id);
 
         var main = options.MainWorkbench is null ? null : CreateCoreWorkbench(options.MainWorkbench);
         var secondary = options.SecondaryWorkbench is null ? null : CreateCoreWorkbench(options.SecondaryWorkbench);
@@ -751,7 +754,7 @@ public sealed class V3WorldSession : IDisposable
             definition.JarCapacity,
             definition.LiquidCapacity,
             definition.MainShapes.Select(shape => new V3Domain.ShapeId(ResolveShapeId(shape))),
-            definition.ExtraShapes.Select(shape => new V3Domain.ShapeId(shape)),
+            definition.ExtraShapes.Select(shape => new V3Domain.ShapeId(ResolveShapeId(shape))),
             definition.AcceptedLiquids.Select(ToCore),
             ToCore(definition.StoredLiquidType),
             definition.StoredLiquidCount,
