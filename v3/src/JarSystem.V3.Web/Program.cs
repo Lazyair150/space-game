@@ -7,6 +7,8 @@ using JarSystem.V3.Web;
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls("http://127.0.0.1:5080");
 builder.Services.AddSingleton<V3SessionDispatcher>();
+builder.Services.AddSingleton<WorldSimulationRunner>();
+builder.Services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<WorldSimulationRunner>());
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
@@ -83,6 +85,17 @@ app.MapGet("/api/resources/source-ledger", (V3SessionDispatcher host) =>
 
 app.MapPost("/api/supply/cycle", (V3SessionDispatcher host) =>
     host.InvokeSupply((session, supply) => supply.AdvanceSupplyCycle(session)));
+
+app.MapGet("/api/simulation/runner", (WorldSimulationRunner runner) => runner.Snapshot());
+
+app.MapPost("/api/simulation/runner/start", (SimulationRunnerStartRequest request, WorldSimulationRunner runner) =>
+{
+    try { return Results.Ok(runner.Start(request.IntervalMilliseconds)); }
+    catch (ArgumentOutOfRangeException exception) { return Results.BadRequest(new { error = exception.Message }); }
+});
+
+app.MapPost("/api/simulation/runner/stop", (WorldSimulationRunner runner) =>
+    Results.Ok(runner.Stop()));
 
 app.MapPost("/api/simulation/cycle", (V3SessionDispatcher host) =>
     host.InvokeSupply((session, supply) =>
