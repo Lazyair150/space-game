@@ -683,8 +683,8 @@ document.querySelector(".order-warehouse-grid").addEventListener("change",event=
   state.monitors=[];
   renderOrderWarehouse();
   renderOrderMonitors();
-  if(state.runner?.running && item.assignment) {
-    initializeOrderPlan().then(()=>toast(`订单已装配到 ${item.assignment} 区域，并已重新求解全部已装配订单`)).catch(error=>toast(error.message,true));
+  if(state.runner?.running) {
+    initializeOrderPlan().then(()=>toast(item.assignment?`订单已装配到 ${item.assignment} 区域，并已重新求解全部已装配订单`:"订单已退回仓库，并已重新求解剩余订单")).catch(error=>toast(error.message,true));
   } else {
     toast(item.assignment?`订单已装配到 ${item.assignment} 区域；启动世界时参与统一初始化`:"订单已退回未分配仓库");
   }
