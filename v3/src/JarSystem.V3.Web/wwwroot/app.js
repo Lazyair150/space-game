@@ -5,7 +5,7 @@ const defaultShapeCatalog = [
   { id: 3, name: "长", symbol: "▱", color: "#34d399" },
   { id: 4, name: "三角", symbol: "△", color: "#fbbf24" }
 ];
-const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, monitorRefreshPending: false, runner: null, runnerCycles: null, runnerPollingBusy: false, lastEventRefreshCycle: null, meta: null, selectedView: "overview", jarReplayData: new Map(), jarReplayPositions: new Map(), executionReplayPositions: new Map(), jarReplayTimer: null };
+const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), shapeCatalogDirty: false, supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, monitorRefreshPending: false, runner: null, runnerCycles: null, runnerPollingBusy: false, lastEventRefreshCycle: null, meta: null, selectedView: "overview", jarReplayData: new Map(), jarReplayPositions: new Map(), executionReplayPositions: new Map(), jarReplayTimer: null };
 const liquidLabel = (value) => ({ Empty: "空", Yin: "阴", Yang: "阳" }[value] || value || "—");
 const zoneLabel = (value) => ({ Resource: "资源区", Main: "主工作台", Secondary: "从工作台", Order: "订单区" }[value] || value);
 const shapeMeta = (name) => state.shapeCatalog.find(shape => shape.name === name) || { symbol: "◇", color: "#7dd3fc" };
@@ -60,9 +60,12 @@ async function loadWorld() {
   state.world = current.world;
   state.supply = current.supply;
   state.sourceLedger = current.sourceLedger || [];
-  if (state.world.shapeCatalog?.length) {
-    state.shapeCatalog = state.world.shapeCatalog.map(shape => ({...shape}));
-    renderShapeCatalogEditor();
+  if (state.world.shapeCatalog?.length && !state.shapeCatalogDirty) {
+    const authoritativeCatalog = state.world.shapeCatalog.map(shape => ({...shape}));
+    if (JSON.stringify(authoritativeCatalog) !== JSON.stringify(state.shapeCatalog)) {
+      state.shapeCatalog = authoritativeCatalog;
+      renderShapeCatalogEditor();
+    }
   }
   renderWorld();
   renderSupply();
@@ -192,6 +195,7 @@ $("#addShapeDefinitionBtn").addEventListener("click", () => {
   state.shapeCatalog = readShapeCatalogEditor();
   const nextId = Math.max(0, ...state.shapeCatalog.map(shape => Number(shape.id) || 0)) + 1;
   state.shapeCatalog.push({ id: nextId, name: "新形状" + nextId, symbol: "◇", color: "#7dd3fc" });
+  state.shapeCatalogDirty = true;
   renderShapeCatalogEditor();
 });
 $("#shapeCatalogEditor").addEventListener("click", event => {
@@ -200,9 +204,11 @@ $("#shapeCatalogEditor").addEventListener("click", event => {
   state.shapeCatalog = readShapeCatalogEditor();
   if (state.shapeCatalog.length <= 1) { toast("至少保留一种形状", true); return; }
   state.shapeCatalog.splice(Number(button.dataset.removeShape), 1);
+  state.shapeCatalogDirty = true;
   renderShapeCatalogEditor();
 });
 $("#shapeCatalogEditor").addEventListener("input", () => {
+  state.shapeCatalogDirty = true;
   const rows = [...$("#shapeCatalogEditor").querySelectorAll("[data-shape-row]")];
   $("#shapeCatalogNames").innerHTML = rows.map(row => {
     const name = row.querySelector("[data-shape-name]").value.trim();
@@ -262,6 +268,7 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
     state.world = result.snapshot;
     await loadWorld();
     state.shapeCatalog = shapeCatalog;
+    state.shapeCatalogDirty = false;
     renderShapeCatalogEditor();
     $("#worldSetupResult").textContent = "新 World 已创建：" + String(state.world.id?.value || state.world.id);
     toast("World 已按新配置重建");
