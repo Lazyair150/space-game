@@ -304,7 +304,15 @@ addOrderLine("圆", "Empty", 1);
 function renderPreview() {
   const p=state.preview; if(!p)return;
   $("#previewResult").className="preview-result";
+  const requested = new Map();
+  for (const line of state.previewRequest?.lines || []) {
+    const key = JSON.stringify([line.type.shape, line.type.liquid]);
+    const item = requested.get(key) || {...line.type, count:0};
+    item.count += line.count;
+    requested.set(key, item);
+  }
   $("#previewResult").innerHTML=`<div class="preview-head"><span class="status-pill ${p.feasible?"success":"danger"}">${p.feasible?"FEASIBLE":"NOT FEASIBLE"}</span><b>${esc(p.message||"Runtime Preview")}</b></div>
+  <h3>订单需求（重复 JarType 已合并）</h3><div class="requirement-list">${[...requested.values()].map(x=>`<span>${esc(x.shape)} / ${liquidLabel(x.liquid)} × ${x.count}</span>`).join("")}</div>
   <div class="preview-metrics"><span>World Version <b>${p.worldVersion}</b></span><span>Session Revision <b>${p.sessionRevision}</b></span><span>Jars <b>${p.totalJars}</b></span><span>Planner Cost <b>${p.plannerCost}</b></span></div>
   <h3>Route</h3><div class="route-line">${(p.route||[]).map(zoneLabel).join(" → ")||"—"}</div>
   <h3>Actions</h3>${(p.actions||[]).map((a,i)=>`<div class="action-row"><b>${i+1}. ${esc(a.kind)}</b><span>${esc(a.description)}</span><small>Planner Cost ${a.plannerCost} · Liquid Cost ${a.liquidCost}</small></div>`).join("")||'<div class="empty-inline">无动作</div>'}
