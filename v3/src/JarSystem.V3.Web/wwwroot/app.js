@@ -667,11 +667,22 @@ function renderExecutionReplayPanel(handle) {
   if(!frames.length){host.innerHTML='<div class="empty-inline">该 Execution 暂无可回放事件。</div>';return;}
   let index=state.executionReplayPositions.get(handle)||0;index=Math.max(0,Math.min(index,frames.length-1));state.executionReplayPositions.set(handle,index);
   const frame=frames[index],playing=state.jarReplayTimer?.handle===handle&&state.jarReplayTimer?.mode==="execution";
+  const zoneOrder=["Resource","Main","Secondary","Order"],zoneGroups=new Map(zoneOrder.map(zone=>[zone,[]])),unknown=[],delivered=[];
+  for(const item of frame.states.values()){
+    if(item.status==="已交付"){delivered.push(item);continue;}
+    if(zoneGroups.has(item.zone))zoneGroups.get(item.zone).push(item);else unknown.push(item);
+  }
+  const historyBoard='<div class="history-flow-heading"><div><b>历史四区资源视图</b><small>仅按该事件帧中明确记录的区域归属显示；未知位置不会被分配到任一区域。</small></div><span>'+[...zoneGroups.values()].reduce((n,x)=>n+x.length,0)+' / '+frame.states.size+' 已定位</span></div>'+
+    '<div class="history-flow-board">'+zoneOrder.map((zone,index)=>'<section class="history-flow-zone"><div class="history-flow-zone-head"><div><small>ZONE '+(index+1)+'</small><b>'+zoneLabel(zone)+'</b></div><strong>'+zoneGroups.get(zone).length+'</strong></div><div class="history-flow-jars">'+(zoneGroups.get(zone).map(item=>{const meta=shapeMeta(item.shape);return '<div class="history-flow-jar"><b style="color:'+esc(meta.color)+'">'+esc(meta.symbol)+' '+esc(item.shape||"形状未知")+'</b><span>'+liquidLabel(item.liquid)+'</span><code>'+esc(item.id.slice(0,12))+'</code><small>'+(item.slot==null?"槽位未记录":"槽位 "+item.slot)+'</small></div>';}).join("")||'<div class="history-flow-empty">该帧没有可定位 Jar</div>')+'</div></section>').join("")+'</div>'+
+    '<div class="history-flow-unlocated">'+(unknown.length?'<div><b>区域未记录</b><span>'+unknown.map(item=>esc(item.id.slice(0,12))+' · '+esc(item.shape||"形状未知")+' / '+liquidLabel(item.liquid)).join("；")+'</span></div>':"")+
+    (delivered.length?'<div><b>已交付（交付区域未记录）</b><span>'+delivered.map(item=>esc(item.id.slice(0,12))+' · '+esc(item.shape||"形状未知")+' / '+liquidLabel(item.liquid)).join("；")+'</span></div>':"")+
+    (!unknown.length&&!delivered.length?'<small>本帧所有已识别 Jar 均有明确区域记录。</small>':"")+'</div>';
   const rows=[...frame.states.values()].sort((a,b)=>a.id.localeCompare(b.id)).map(s=>{
     const current=data.currentJarLocations.get(s.id);
     return '<article class="execution-replay-jar"><div class="execution-replay-jar-head"><b>'+esc(s.id.slice(0,16))+'</b><span class="status-pill '+(s.status==="已交付"?"":"accent")+'">'+esc(s.status)+'</span></div><strong>'+esc(s.shape||"形状未知")+' / '+liquidLabel(s.liquid)+'</strong><div class="execution-replay-location"><span>历史：'+esc(s.zone?zoneLabel(s.zone):"区域未记录")+(s.slot==null?"":" · 槽位 "+s.slot)+'</span><span>当前：'+(current?esc(zoneLabel(current.zone)):"当前快照未包含")+'</span></div><small>最近身份事实：'+esc(s.detail)+' · 事件 #'+(s.lastEvent??"—")+'</small></article>';
   }).join("");
   host.innerHTML='<div class="jar-replay-heading"><div><h3>多 Jar 同步执行回放</h3><p>所有 Jar 共用同一个 Execution Sequence 游标；未参与当前事件的 Jar 保持上一已知状态。</p></div><span class="tag">同步 · 只读</span></div>'+
+    historyBoard+
     '<div class="execution-replay-event"><b>事件 #'+frame.sequence+' · '+esc(frame.kind)+'</b><span>Stage '+fmt(frame.stageIndex)+'</span><p>'+esc(frame.description||"无事件描述")+'</p></div>'+
     '<div class="replay-buttons"><button class="button tiny subtle" data-exec-replay-action="first" data-handle="'+esc(handle)+'">起点</button><button class="button tiny subtle" data-exec-replay-action="prev" data-handle="'+esc(handle)+'">上一步</button><button class="button tiny '+(playing?'':'primary')+'" data-exec-replay-action="'+(playing?'pause':'play')+'" data-handle="'+esc(handle)+'">'+(playing?'暂停':'自动播放')+'</button><button class="button tiny subtle" data-exec-replay-action="next" data-handle="'+esc(handle)+'">下一步</button><button class="button tiny subtle" data-exec-replay-action="last" data-handle="'+esc(handle)+'">终点</button></div>'+
     '<input class="jar-replay-range" type="range" min="0" max="'+(frames.length-1)+'" value="'+index+'" data-exec-replay-range="'+esc(handle)+'" aria-label="整个 Execution 同步回放位置">'+
