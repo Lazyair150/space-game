@@ -235,7 +235,16 @@ function renderSupply() {
     <code>${esc(p.producerId)}</code>
     <div class="rate-display"><strong>${p.unitsPerInterval}</strong><span>units / ${p.intervalCycles} cycles</span><small>精确整数累加器 · 当前 ${p.accumulator}</small></div>
     <div class="producer-stats"><span>累计产出 <b>${fmt(p.producedTotal)}</b></span><span>累计交付 <b>${fmt(p.deliveredTotal)}</b></span><span>缓冲 <b>${p.buffered} / ${p.bufferCapacity}</b></span><span>阻塞 <b>${fmt(p.blockedTotal)}</b></span><span>交付速率 <b>${p.deliveryRate} / cycle</b></span><span>Last Commit <b>${p.lastCommitId}</b></span></div>
-    <div class="producer-controls"><button class="button subtle" data-pause="${esc(p.producerId)}" data-paused="${!p.paused}">${p.paused ? "恢复生产" : "暂停生产"}</button><label>速率 <input type="number" min="1" value="${p.unitsPerInterval}" data-rate-units="${esc(p.producerId)}"></label><label>周期 <input type="number" min="1" value="${p.intervalCycles}" data-rate-cycles="${esc(p.producerId)}"></label><button class="button tiny" data-set-rate="${esc(p.producerId)}">应用速率</button></div>
+    <div class="producer-controls"><button class="button subtle" data-pause="${esc(p.producerId)}" data-paused="${!p.paused}">${p.paused ? "恢复生产" : "暂停生产"}</button><button class="button danger" data-delete-producer="${esc(p.producerId)}">删除生产器</button></div>
+    <div class="producer-config" data-producer-config="${esc(p.producerId)}">
+      ${p.kind === "Jar" ? `<label>形状 <input data-config-shape list="shapeCatalogNames" value="${esc(p.resourceType.split(" · ")[1]?.split(" / ")[0] || "")}"></label>` : ""}
+      <label>液性 <select data-config-liquid>${(p.kind === "Jar" ? [["Empty","空"],["Yin","阴液"],["Yang","阳液"]] : [["Yin","阴液"],["Yang","阳液"]]).map(([value,label]) => `<option value="${value}" ${p.resourceType.endsWith(label) || (value === "Empty" && p.resourceType.endsWith("/ 空")) ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+      <label>产量 <input type="number" min="1" data-config-units value="${p.unitsPerInterval}"></label>
+      <label>周期 <input type="number" min="1" data-config-cycles value="${p.intervalCycles}"></label>
+      <label>缓冲容量 <input type="number" min="1" data-config-capacity value="${p.bufferCapacity}"></label>
+      <label>交付速率 <input type="number" min="1" data-config-delivery value="${p.deliveryRate}"></label>
+      <button class="button tiny" data-save-producer="${esc(p.producerId)}">保存配置</button>
+    </div>
     ${p.lastError ? `<p class="error-text">${esc(p.lastError)}</p>` : ""}
   </article>`).join("");
   $("#sourceLedger").innerHTML = state.sourceLedger.length ? `<table><thead><tr><th>资源类型</th><th>初始库存</th><th>生产交付</th><th>人工注入</th><th>当前库存</th></tr></thead><tbody>${state.sourceLedger.map(x => `<tr><td>${esc(x.resourceType)}</td><td>${fmt(x.initialStock)}</td><td>${fmt(x.producerDelivered)}</td><td>${fmt(x.manualInjected)}</td><td><b>${fmt(x.currentStock)}</b></td></tr>`).join("")}</tbody></table>` : '<div class="empty-state">尚无资源来源记录。</div>';
@@ -243,16 +252,25 @@ function renderSupply() {
 }
 $("#producerGrid").addEventListener("click", async (event) => {
   const pause = event.target.closest("[data-pause]");
-  const rate = event.target.closest("[data-set-rate]");
+  const save = event.target.closest("[data-save-producer]");
+  const remove = event.target.closest("[data-delete-producer]");
   try {
     if (pause) await api(`/api/supply/producers/${encodeURIComponent(pause.dataset.pause)}/pause`, { method:"POST", body:JSON.stringify({paused:pause.dataset.paused === "true"}) });
-    if (rate) {
-      const id = rate.dataset.setRate;
-      const units = Number(document.querySelector(`[data-rate-units="${CSS.escape(id)}"]`).value);
-      const cycles = Number(document.querySelector(`[data-rate-cycles="${CSS.escape(id)}"]`).value);
-      await api(`/api/supply/producers/${encodeURIComponent(id)}/rate`, {method:"POST",body:JSON.stringify({unitsPerInterval:units,intervalCycles:cycles})});
+    if (save) {
+      const id = save.dataset.saveProducer;
+      const card = save.closest(".producer-card");
+      const value = selector => card.querySelector(selector)?.value;
+      await api(`/api/supply/producers/${encodeURIComponent(id)}`, {method:"PUT",body:JSON.stringify({
+        shape:value("[data-config-shape]") || null, liquid:value("[data-config-liquid]"),
+        unitsPerInterval:Number(value("[data-config-units]")), intervalCycles:Number(value("[data-config-cycles]")),
+        bufferCapacity:Number(value("[data-config-capacity]")), deliveryRate:Number(value("[data-config-delivery]"))
+      })});
     }
-    await loadSupply(); toast("生产器设置已更新");
+    if (remove) {
+      if (!confirm("删除该生产器？只有缓冲区为空时才能删除。")) return;
+      await api(`/api/supply/producers/${encodeURIComponent(remove.dataset.deleteProducer)}`, {method:"DELETE"});
+    }
+    await loadSupply(); toast("生产器配置已更新");
   } catch (e) { toast(e.message, true); }
 });
 
@@ -324,6 +342,28 @@ $("#transferLiquidForm").addEventListener("submit", async (event) => {
     })});
     await refreshAfterResourceCommand("液体转移命令已成功");
   } catch(e) { toast(e.message,true); }
+});
+function producerFormPayload(form) {
+  const f = new FormData(form);
+  return {
+    shape: f.get("shape") || undefined, liquid: f.get("liquid"),
+    unitsPerInterval: Number(f.get("unitsPerInterval")), intervalCycles: Number(f.get("intervalCycles")),
+    bufferCapacity: Number(f.get("bufferCapacity")), deliveryRate: Number(f.get("deliveryRate"))
+  };
+}
+$("#createJarProducerForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    await api("/api/supply/producers/jar", {method:"POST",body:JSON.stringify(producerFormPayload(event.currentTarget))});
+    event.currentTarget.reset(); await loadSupply(); toast("Jar 生产器已创建");
+  } catch (error) { toast(error.message, true); }
+});
+$("#createLiquidProducerForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    await api("/api/supply/producers/liquid", {method:"POST",body:JSON.stringify(producerFormPayload(event.currentTarget))});
+    event.currentTarget.reset(); await loadSupply(); toast("散装液生产器已创建");
+  } catch (error) { toast(error.message, true); }
 });
 $("#supplyCycleBtn").addEventListener("click", async () => { try { state.supply = await api("/api/supply/cycle",{method:"POST"}); await loadWorld(); renderSupply(); toast("供给周期已推进；未推进 Scheduler"); } catch(e){toast(e.message,true);} });
 $("#simulationCycleBtn").addEventListener("click", async () => { try { const r=await api("/api/simulation/cycle",{method:"POST"}); state.supply=r.supply; state.world=r.world; renderWorld(); renderSupply(); toast("供给已先执行，随后推进一个 Scheduler Tick"); } catch(e){toast(e.message,true);} });
