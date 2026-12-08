@@ -720,7 +720,6 @@ public sealed class Execution
             throw new InvalidOperationException(result.Message ?? "锁定执行资源失败。");
         }
 
-        _plannedReservations.Clear();
         _world.RegisterExecutionDependency(
             _executionId!.Value,
             _world.RouteFor(_order.Type).Where(zone =>
@@ -738,6 +737,7 @@ public sealed class Execution
             Jars: _locked.ToList(),
             Cost: 0,
             LiquidReservationChanges: reservationFacts.Length == 0 ? null : reservationFacts));
+        _plannedReservations.Clear();
     }
 
     /// <summary>Lock 的 Check 结果：编号分配、jar 戳记与液体预留的冻结操作列表。</summary>
@@ -947,6 +947,7 @@ public sealed class Execution
         var liquidMoved = 0;
         var partial = false;
 
+        var sourceReservedConsumed = 0;
         var result = _world.RunTransition(
             TransitionKind.GateOpened,
             executionId,
@@ -1032,6 +1033,7 @@ public sealed class Execution
                     }
                 }
 
+                sourceReservedConsumed = reservedDecisions.Count(value => value);
                 ledger.MarkApplying();
                 var reservedIndex = 0;
                 foreach (var op in expansion.Ops)
@@ -1088,7 +1090,7 @@ public sealed class Execution
 
         if (result.Rejection == WorldCommandRejection.CommitFaulted)
         {
-            EmitGate(gate, requested.Count, moves.Count, moves, liquidMoved, partial, "fault");
+            EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved, partial, "fault");
             return FailAfterFault(result.Message ?? $"闸门 {gate.From}→{gate.To} 提交故障。");
         }
 
@@ -1097,7 +1099,7 @@ public sealed class Execution
             return Fail(result.Message ?? $"闸门 {gate.From}→{gate.To} 转移失败。");
         }
 
-        EmitGate(gate, requested.Count, moves.Count, moves, liquidMoved, partial, partial ? "capacity" : null);
+        EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved, partial, partial ? "capacity" : null);
         if (partial)
         {
             return Fail(
@@ -1110,6 +1112,9 @@ public sealed class Execution
 
     private void EmitGate(
         GateAction gate,
+        Zone source,
+        Zone target,
+        int sourceReservedConsumed,
         int requestedJarCount,
         int acceptedJarCount,
         List<JarMove> moves,
@@ -1120,7 +1125,6 @@ public sealed class Execution
         var prefix = partial ? "部分放闸" : "闸门";
         var remainingLiquid = Math.Max(0, gate.LiquidCount - liquidMoved);
         var reservationChanges = new List<LiquidReservationChange>();
-        var sourceReservedConsumed = reservedDecisions.Count(value => value);
         if (sourceReservedConsumed > 0)
             reservationChanges.Add(new LiquidReservationChange(source, gate.LiquidType, 0,
                 sourceReservedConsumed, 0, source.ReservedLiquidCountFor(_executionId!.Value, gate.LiquidType)));
@@ -1405,7 +1409,8 @@ public sealed class Execution
             _delivered,
             0,
             Jars: delivered,
-            Cost: 0));
+            Cost: 0,
+            LiquidReservationChanges: _terminalReservationChanges.Count == 0 ? null : _terminalReservationChanges.ToArray()));
         return _state;
     }
 
