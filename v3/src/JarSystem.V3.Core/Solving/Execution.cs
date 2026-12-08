@@ -1159,37 +1159,36 @@ public sealed class Execution
             return SkipAction(result.Message ?? $"闸门 {gate.From}→{gate.To} 未发生转移。", stepChecks);
         }
 
-        if (partial)
-        {
-            stepChecks.Add(new ExecutionStepCheck("Observation", "AllRequestedJarsMoved", false,
-                requested.Count.ToString(), moves.Count.ToString(), "目标区容量导致部分放行；已移动部分保留为世界事实"));
-            EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved, true, "capacity", stepChecks, "Partial");
-            return true;
-        }
-
-        // Commit 返回成功后仍做一次实际后置条件核验：计划载荷必须全部抵达，
-        // 散装液的源/目标库存与执行专属预留账本必须和本次实际移动量一致。
-        var jarsArrived = requested.All(jar =>
-            target.Jars.Contains(jar) && !source.Jars.Contains(jar));
-        var liquidArrived = liquidMoved == liquidCount &&
+        // Commit 后核对实际提交的前缀。容量导致的部分接收是正常物理结果：
+        // “请求是否全量满足”与“已移动部分是否真实守恒”是两种不同检查。
+        var movedJarsArrived = moves.All(move =>
+            target.Jars.Contains(move.Jar) && !source.Jars.Contains(move.Jar));
+        var allRequestedJarsArrived = !partial && moves.Count == requested.Count && movedJarsArrived;
+        var liquidInventoryConserved =
             source.LiquidCount(liquidType) == sourceLiquidBefore - liquidMoved &&
             target.LiquidCount(liquidType) == targetLiquidBefore + liquidMoved;
         var reservationsFollowed = source.ReservedLiquidCountFor(executionId, liquidType) ==
                 sourceReservationBefore - sourceReservedConsumed &&
             target.ReservedLiquidCountFor(executionId, liquidType) ==
                 targetReservationBefore + liquidMoved;
-        stepChecks.Add(new ExecutionStepCheck("Postcondition", "AllRequestedJarsArrived", jarsArrived,
-            requested.Count.ToString(), requested.Count(jar => target.Jars.Contains(jar) && !source.Jars.Contains(jar)).ToString(),
-            jarsArrived ? null : "部分 Jar 未到达目标区"));
-        stepChecks.Add(new ExecutionStepCheck("Postcondition", "LiquidInventoryTransferred", liquidArrived,
-            liquidCount.ToString(), liquidMoved.ToString(), liquidArrived ? null : "液体源/目标库存与移动量不符"));
+        stepChecks.Add(new ExecutionStepCheck("Postcondition", "MovedJarsArrived", movedJarsArrived,
+            moves.Count.ToString(), moves.Count(move => target.Jars.Contains(move.Jar) && !source.Jars.Contains(move.Jar)).ToString(),
+            movedJarsArrived ? null : "已提交移动的 Jar 未全部位于目标区"));
+        stepChecks.Add(new ExecutionStepCheck("Observation", "AllRequestedJarsArrived", allRequestedJarsArrived,
+            requested.Count.ToString(), moves.Count.ToString(),
+            allRequestedJarsArrived ? null : partial ? "目标区容量导致部分放行" : "计划请求未全量到达"));
+        stepChecks.Add(new ExecutionStepCheck("Postcondition", "LiquidInventoryConserved", liquidInventoryConserved,
+            $"{sourceLiquidBefore - liquidMoved}/{targetLiquidBefore + liquidMoved}",
+            $"{source.LiquidCount(liquidType)}/{target.LiquidCount(liquidType)}",
+            liquidInventoryConserved ? null : "液体源/目标库存与实际移动量不符"));
         stepChecks.Add(new ExecutionStepCheck("Postcondition", "LiquidReservationsFollowed", reservationsFollowed,
             $"{sourceReservationBefore - sourceReservedConsumed}/{targetReservationBefore + liquidMoved}",
             $"{source.ReservedLiquidCountFor(executionId, liquidType)}/{target.ReservedLiquidCountFor(executionId, liquidType)}",
             reservationsFollowed ? null : "执行专属预留账本与转移量不符"));
-        var postconditionsSatisfied = jarsArrived && liquidArrived && reservationsFollowed;
+        var postconditionsSatisfied = movedJarsArrived && liquidInventoryConserved && reservationsFollowed;
+        var observedStatus = partial ? "Partial" : postconditionsSatisfied ? "Succeeded" : "ObservedMismatch";
         EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved,
-            false, null, stepChecks, postconditionsSatisfied ? "Succeeded" : "ObservedMismatch");
+            partial, partial ? "capacity" : null, stepChecks, observedStatus);
         // 动作后置条件是事实核对，不是订单验收。部分转移或与预测不同的结果
         // 记录在事件中；后续动作继续面对真实世界，最终只在交付边界判定订单。
         return true;
