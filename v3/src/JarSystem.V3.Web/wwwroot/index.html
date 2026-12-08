@@ -18,7 +18,7 @@
     <div class="top-actions world-run-controls">
       <span id="worldRunStatus" class="status-pill">自动运行已暂停</span>
       <label class="run-interval-label">周期 <select id="worldRunInterval"><option value="2000">2 秒</option><option value="1000" selected>1 秒</option><option value="500">0.5 秒</option><option value="3000">3 秒</option><option value="5000">5 秒</option></select></label>
-      <button id="worldRunToggleBtn" class="button primary">启动世界</button>
+      <button id="worldRunToggleBtn" class="button primary">初始化并启动</button>
       <span id="apiVersion" class="version">API —</span><button id="refreshBtn" class="button subtle">刷新快照</button>
     </div>
   </header>
@@ -83,6 +83,7 @@
         <div class="section-heading"><div><h2>固定世界拓扑</h2><p>四个语义区域；Main / Secondary 是工作台槽位，不是 Workbench 身份。</p></div></div>
         <div id="zones" class="zone-grid"></div>
         <div class="section-heading"><div><h2>四区资源流动视图</h2><p>下方资源个体与液体数量直接来自 Runtime World Snapshot；启动世界后，供给周期会持续生产并尝试交付，随后推进一个 Scheduler Tick；连接线与资源个体按 Runtime 快照更新。</p></div><span id="flowSnapshotVersion" class="muted">Snapshot —</span></div>
+        <div class="liquid-legend"><span class="liquid-badge liquid-empty">空 Jar</span><span class="liquid-badge liquid-yin">阴液 Jar</span><span class="liquid-badge liquid-yang">阳液 Jar</span><small>颜色和文字同时表示 Jar 当前液性；空 Jar 使用中性灰色。</small></div>
         <div id="worldFlowBoard" class="world-flow-board"></div>
         <div class="section-heading"><div><h2>执行活动状态</h2><p>阶段、交付数量与锁定 Jar 均来自同一份 Runtime World Snapshot；百分比仅表示已交付 Jar 数量比例。</p></div><span id="executionActivityMeta" class="muted">Snapshot —</span></div>
         <div id="executionActivity" class="execution-activity"><div class="empty-state">读取 World Snapshot 后显示活动执行。</div></div>
