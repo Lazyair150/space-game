@@ -187,3 +187,17 @@ Web Host 新增 `WorldSimulationRunner`，由 ASP.NET Hosted Service 托管，�
 - CI Web HTTP Smoke 新增统一状态读取与自定义 ShapeCatalog 下 Workbench 创建/非法参数拒绝检查。
 - 边界：自动 Runner 的周期本身仍是持续世界变化，浏览器按轮询周期观察最新快照；不会保证显示每一个中间帧。监视列表仍是页面会话态，刷新浏览器后需重新登记。
 - 验收状态：实现已写入主线；最新 CI 结果以分支最新 Actions 为准。HTTP Smoke 不等于真实浏览器 GUI 手工验收。
+
+
+## 10. 订单实例仓库、世界初始化与配置文件（2026-12-08，ORDER-WORLD-CONFIG-001）
+
+- 订单规划由临时的「Preview 当前订单 / 启动已预览订单」改为订单实例仓库。每张订单有独立 ID、名称和需求向量；创建时不调用求解器、不占用资源。
+- 订单实例可保持未分配，或装配到 A 区（主工作台路线）/B 区（主+从工作台路线）。订单实例列表保存在浏览器 localStorage；通过 JSON 配置文件可跨浏览器会话导入导出。
+- 世界启动按钮现在执行「初始化并启动」：先将所有 A/B 已装配订单一次性提交到 `POST /api/orders/preview-batch`，然后启动 Hosted Runner。未分配订单仍留在仓库，不参加本次求解。
+- 批量 Preview 在同一次 Session owner-thread dispatcher 操作中读取同一个 Runtime World 状态，返回每张订单的可行性、WorldVersion 与 SessionRevision，避免逐个 HTTP 请求期间夹入不同状态。
+- **批量可行性语义限制**：Preview 是只读的逐订单可行性判断，不预留库存，也不在订单之间扣减/分配同一份库存。因此多张订单同时绿色表示每张订单分别可行，不表示它们全部已获得资源保证。真正 Start 单张订单时仍由 Runtime 重新检查资源；并发订单可能因资源竞争而无法启动。若未来要做“全订单联合求解/资源分配”，需单独设计联合约束求解器，不能把当前批量 Preview 宣称为全局最优排程。
+- World Setup 的基础重建不再自动创建默认 Main/Secondary Workbench；它建立空槽位，操作者自行创建任意数量的 Workbench 实例，再决定是否安装到两个槽位。实例身份在配置恢复时通过可选 Identity 保留。
+- 配置文件格式：`JarSystem.V3.WorldConfiguration` / schemaVersion 1。保存形状目录、Resource 容量/接收液性、Workbench 实例定义与槽位、Producer 产物/速率/缓冲/暂停状态、订单实例与 A/B 装配关系。读取前做完整前置校验；读取会重建空 World 并重新创建配置实例。**不保存当前库存、Producer 缓冲、Execution、Scheduler 进度、Commit/Event 历史**，不是运行时存档或崩溃恢复。
+- Jar 液性视觉：Empty 使用灰色，Yin 使用深蓝灰，Yang 使用蜜黄色；区域 Jar 列表与四区流动图都显示带文字的液性徽标，避免只看形状无法识别是否装液。
+- Jar 生产器「创建成功但右下角 Cannot read properties of null」根因：异步 await 后读取 `event.currentTarget`；事件分发结束后该属性为 null。Jar 与散装液生产器均改为 await 前保存 form 引用，成功后重置表单并调用统一状态刷新。
+- 批量订单 Preview 增加 HTTP Smoke，验证多个订单在同一批次内返回相同 WorldVersion/SessionRevision。真实浏览器导入/导出、订单仓库交互与 GUI 色彩仍需手工验收。
