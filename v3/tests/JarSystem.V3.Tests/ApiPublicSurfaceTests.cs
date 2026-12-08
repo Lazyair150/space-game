@@ -139,7 +139,7 @@ public sealed class ApiPublicSurfaceTests
         Assert.Equal(
             new[] { "Gate", "WorkbenchOperation", "PhaseAdvance" },
             Enum.GetNames(contracts.GetType("JarSystem.V3.Contracts.V3OrderActionKind", throwOnError: true)!));
-        Assert.Equal("1.0.0-preview.12",
+        Assert.Equal("1.0.0-preview.13",
             contracts.GetType("JarSystem.V3.Contracts.V3ApiVersion", throwOnError: true)!
                 .GetField("Version", BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue());
     }
