@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc;
 using JarSystem.V3.Contracts;
 using JarSystem.V3.Runtime;
 using JarSystem.V3.Web;
@@ -117,7 +118,7 @@ app.MapPost("/api/resources/jars", (AddJarRequest request, V3SessionDispatcher h
         return Results.Ok(new { result, jarId = id, snapshot = session.CaptureSnapshot() });
     }));
 
-app.MapDelete("/api/resources/jars", (RemoveJarRequest request, V3SessionDispatcher host) =>
+app.MapDelete("/api/resources/jars", ([FromBody] RemoveJarRequest request, V3SessionDispatcher host) =>
     Command(host, session => session.RemoveJar(V3ResourceAddress.InZone(request.Zone), request.JarId)));
 
 app.MapPost("/api/resources/jars/transfer", (TransferJarRequest request, V3SessionDispatcher host) =>
@@ -132,7 +133,7 @@ app.MapPost("/api/resources/liquids", (AddLiquidRequest request, V3SessionDispat
         return Results.Ok(new { result, snapshot = session.CaptureSnapshot() });
     }));
 
-app.MapDelete("/api/resources/liquids", (RemoveLiquidRequest request, V3SessionDispatcher host) =>
+app.MapDelete("/api/resources/liquids", ([FromBody] RemoveLiquidRequest request, V3SessionDispatcher host) =>
     Command(host, session => session.RemoveLiquid(V3ResourceAddress.InZone(request.Zone), request.Count)));
 
 app.MapPost("/api/resources/liquids/transfer", (TransferLiquidRequest request, V3SessionDispatcher host) =>
