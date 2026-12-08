@@ -120,8 +120,8 @@ public sealed class ExecutionTests
         Assert.StartsWith("最终验收未通过", finalVerdict.Description, StringComparison.Ordinal);
         Assert.Contains(finalVerdict.StepChecks!, check => check.Code == "DeliveryJarCount" && !check.Passed);
         Assert.Equal(1, world.Resource.Jars.Count);
-        Assert.Equal(1, world.Main.Jars.Concat(world.Order.Jars)
-            .Count(jar => jar.Type == TestData.Jar("方").Type));
+        Assert.Single(world.Main.Jars.Concat(world.Order.Jars)
+            .Where(jar => jar.Type == TestData.Jar("方").Type));
     }
 
     [Fact]
