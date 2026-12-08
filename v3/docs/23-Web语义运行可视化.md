@@ -201,3 +201,14 @@ Web Host 新增 `WorldSimulationRunner`，由 ASP.NET Hosted Service 托管，�
 - Jar 液性视觉：Empty 使用灰色，Yin 使用深蓝灰，Yang 使用蜜黄色；区域 Jar 列表与四区流动图都显示带文字的液性徽标，避免只看形状无法识别是否装液。
 - Jar 生产器「创建成功但右下角 Cannot read properties of null」根因：异步 await 后读取 `event.currentTarget`；事件分发结束后该属性为 null。Jar 与散装液生产器均改为 await 前保存 form 引用，成功后重置表单并调用统一状态刷新。
 - 批量订单 Preview 增加 HTTP Smoke，验证多个订单在同一批次内返回相同 WorldVersion/SessionRevision。真实浏览器导入/导出、订单仓库交互与 GUI 色彩仍需手工验收。
+
+
+## 11. 总览页订单工作区与自动可行性刷新（2026-12-08）
+
+- 订单创建表单、未分配仓库、A 区订单、B 区订单已并入「世界总览」，不再要求用户切换到单独的订单规划页面才能创建/装配订单。总览页同时显示四区资源流动、订单监视器与「重新验证并执行」入口。
+- 点击「定位订单仓库」只在当前总览页内滚动，不切换视图。
+- 浏览器每次读取到新的 WorldVersion 或 SessionRevision 后，若有已装配订单，自动安排一次批量 Preview；若 Preview 期间又发生世界变化，则标记 pending，在当前请求结束后再读取最新快照并重新求解，避免丢失更新或持续使用旧绿灯。
+- 统一的 `loadWorld()` 在所有资源/工作台/供给命令成功后的刷新中也会触发订单重新求解；批量 Preview 自己读取校正快照时使用 suppress 参数，避免递归刷新。
+- 订单实例仓库在浏览器重新打开后从 localStorage 恢复并立即渲染。World 初始化选项也保存在 localStorage，并绑定 WorldId；Host 重启导致新 WorldId 时会丢弃旧选项，避免把上一个 World 的初始化参数误写进新 World 配置文件。
+- Workbench 创建前端校验补齐：主/附加形状都必须来自当前 ShapeCatalog，主形状 1–2 个，形状不重复，接受液性只允许 Yin/Yang，且必须包含存量液性。配置文件导入校验同步执行相同液性约束，减少服务端创建中途失败。
+- Execution 历史回放中的 Jar 也显示阴/阳/空液性徽标；避免只在实时资源卡片中有颜色、历史查看又失去辨识。
