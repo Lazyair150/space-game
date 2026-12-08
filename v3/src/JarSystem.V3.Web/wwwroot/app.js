@@ -841,11 +841,11 @@ function renderPreview() {
     requested.set(key, item);
   }
   $("#previewResult").innerHTML=`<div class="preview-head"><span class="status-pill ${p.feasible?"success":"danger"}">${p.feasible?"FEASIBLE":"NOT FEASIBLE"}</span><b>${esc(p.message||"Runtime Preview")}</b></div>
-  <h3>订单需求（重复 JarType 已合并）</h3><div class="requirement-list">${[...requested.values()].map(x=>`<span>${esc(x.shape)} / ${liquidLabel(x.liquid)} × ${x.count}</span>`).join("")}</div>
+  <h3>订单需求（重复 JarType 已合并）</h3><div class="requirement-list">${[...requested.values()].map(x=>`<span>${esc(x.shape)} · ${liquidBadge(x.liquid)} × ${x.count}</span>`).join("")}</div>
   <div class="preview-metrics"><span>World Version <b>${p.worldVersion}</b></span><span>Session Revision <b>${p.sessionRevision}</b></span><span>Jars <b>${p.totalJars}</b></span><span>Planner Cost <b>${p.plannerCost}</b></span></div>
   <h3>Route</h3><div class="route-line">${(p.route||[]).map(zoneLabel).join(" → ")||"—"}</div>
   <h3>Actions</h3>${(p.actions||[]).map((a,i)=>`<div class="action-row"><b>${i+1}. ${esc(a.kind)}</b><span>${esc(a.description)}</span><small>Planner Cost ${a.plannerCost} · Liquid Cost ${a.liquidCost}</small></div>`).join("")||'<div class="empty-inline">无动作</div>'}
-  <h3>资源需求</h3><div class="requirement-list">${(p.jarRequirements||[]).map(x=>`<span>${zoneLabel(x.zone)} · ${esc(x.type.shape)} / ${liquidLabel(x.type.liquid)} × ${x.count}</span>`).join("")}${(p.liquidRequirements||[]).map(x=>`<span>${zoneLabel(x.zone)} · ${liquidLabel(x.type)} × ${x.count}</span>`).join("")}</div>
+  <h3>资源需求</h3><div class="requirement-list">${(p.jarRequirements||[]).map(x=>`<span>${zoneLabel(x.zone)} · ${esc(x.type.shape)} · ${liquidBadge(x.type.liquid)} × ${x.count}</span>`).join("")}${(p.liquidRequirements||[]).map(x=>`<span>${zoneLabel(x.zone)} · ${liquidLabel(x.type)} × ${x.count}</span>`).join("")}</div>
   <div class="preview-metrics"><span>预计消耗 <b>${p.liquidConsumed}</b></span><span>预计回收 <b>${p.liquidRecovered}</b></span><span>预计转移 <b>${p.liquidTransferred}</b></span></div>`;
 }
 async function renderExecutions() {
@@ -923,8 +923,8 @@ function renderExecutionReplayPanel(handle) {
   }
   const historyBoard='<div class="history-flow-heading"><div><b>历史四区资源视图</b><small>仅按该事件帧中明确记录的区域归属显示；未知位置不会被分配到任一区域。</small></div><span>'+[...zoneGroups.values()].reduce((n,x)=>n+x.length,0)+' / '+frame.states.size+' 已定位</span></div>'+
     '<div class="history-flow-board">'+zoneOrder.map((zone,index)=>'<section class="history-flow-zone"><div class="history-flow-zone-head"><div><small>ZONE '+(index+1)+'</small><b>'+zoneLabel(zone)+'</b></div><strong>'+zoneGroups.get(zone).length+'</strong></div><div class="history-flow-jars">'+(zoneGroups.get(zone).map(item=>{const meta=shapeMeta(item.shape);return '<div class="history-flow-jar"><b style="color:'+esc(meta.color)+'">'+esc(meta.symbol)+' '+esc(item.shape||"形状未知")+'</b><span>'+liquidLabel(item.liquid)+'</span><code>'+esc(item.id.slice(0,12))+'</code><small>'+(item.slot==null?"槽位未记录":"槽位 "+item.slot)+'</small></div>';}).join("")||'<div class="history-flow-empty">该帧没有可定位 Jar</div>')+'</div></section>').join("")+'</div>'+
-    '<div class="history-flow-unlocated">'+(unknown.length?'<div><b>区域未记录</b><span>'+unknown.map(item=>esc(item.id.slice(0,12))+' · '+esc(item.shape||"形状未知")+' / '+liquidLabel(item.liquid)).join("；")+'</span></div>':"")+
-    (delivered.length?'<div><b>已交付（交付区域未记录）</b><span>'+delivered.map(item=>esc(item.id.slice(0,12))+' · '+esc(item.shape||"形状未知")+' / '+liquidLabel(item.liquid)).join("；")+'</span></div>':"")+
+    '<div class="history-flow-unlocated">'+(unknown.length?'<div><b>区域未记录</b><span>'+unknown.map(item=>esc(item.id.slice(0,12))+' · '+esc(item.shape||"形状未知")+' · '+liquidBadge(item.liquid)).join("；")+'</span></div>':"")+
+    (delivered.length?'<div><b>已交付（交付区域未记录）</b><span>'+delivered.map(item=>esc(item.id.slice(0,12))+' · '+esc(item.shape||"形状未知")+' · '+liquidBadge(item.liquid)).join("；")+'</span></div>':"")+
     (!unknown.length&&!delivered.length?'<small>本帧所有已识别 Jar 均有明确区域记录。</small>':"")+'</div>';
   const liquidMovement=frame.liquidMove
     ? '<div class="execution-resource-event"><div><b>本事件散装液转移</b><span>'+liquidLabel(frame.liquidMove.type)+' · '+fmt(frame.liquidMove.moved)+' 份</span><small>'+esc(frame.fromZone?zoneLabel(frame.fromZone):"来源区域未记录")+' → '+esc(frame.toZone?zoneLabel(frame.toZone):"目标区域未记录")+'</small></div><div><b>本次请求未移动</b><span>'+fmt(frame.liquidMove.remaining)+' 份</span><small>不是区域剩余库存</small></div></div>'
