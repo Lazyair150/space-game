@@ -16,7 +16,10 @@ async function api(path, options = {}) {
   const text = await response.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (!response.ok) throw new Error(data?.result?.message || data?.error || data?.message || response.statusText);
+  if (!response.ok) {
+    const detail = data?.result?.message || data?.result?.reason || data?.detail || data?.error || data?.message || data?.title;
+    throw new Error(detail || (data?.result ? JSON.stringify(data.result) : response.statusText));
+  }
   return data;
 }
 function toast(message, error = false) {
@@ -53,12 +56,17 @@ async function loadDiagnostics() {
   ].join("");
 }
 async function loadWorld() {
-  state.world = await api("/api/world");
+  const current = await api("/api/state");
+  state.world = current.world;
+  state.supply = current.supply;
+  state.sourceLedger = current.sourceLedger || [];
   if (state.world.shapeCatalog?.length) {
     state.shapeCatalog = state.world.shapeCatalog.map(shape => ({...shape}));
     renderShapeCatalogEditor();
   }
   renderWorld();
+  renderSupply();
+  return state.world;
 }
 function renderWorld() {
   const w = state.world; if (!w) return;
@@ -163,13 +171,14 @@ function renderShapeCatalogEditor() {
     if ((input.matches("[data-order-shape], input[name='shape']")) && !names.includes(input.value))
       input.value = names[0] || "";
   });
-  for (const fieldName of ["mainShapes", "extraShapes"]) {
-    const input = document.querySelector(`input[name="${fieldName}"]`);
-    if (input) {
-      const retained = input.value.split(",").map(value => value.trim()).filter(value => names.includes(value));
-      input.value = (retained.length ? retained : names.slice(0, 1)).join(",");
-    }
-  }
+  const mainInput = document.querySelector('input[name="mainShapes"]');
+  const extraInput = document.querySelector('input[name="extraShapes"]');
+  const retainedMain = (mainInput?.value || "").split(",").map(x => x.trim()).filter(x => names.includes(x));
+  const main = retainedMain.length ? [...new Set(retainedMain)] : names.slice(0, Math.min(2, names.length));
+  if (mainInput) mainInput.value = main.join(",");
+  const retainedExtra = (extraInput?.value || "").split(",").map(x => x.trim()).filter(x => names.includes(x) && !main.includes(x));
+  const extra = retainedExtra.length ? [...new Set(retainedExtra)] : names.filter(x => !main.includes(x)).slice(0, 1);
+  if (extraInput) extraInput.value = extra.join(",");
   $("#shapeCatalogEditor").innerHTML = state.shapeCatalog.map((shape, index) => `
     <div class="shape-definition-row" data-shape-row>
       <label>ID <input type="number" min="1" step="1" data-shape-id value="${shape.id}" required></label>
@@ -319,7 +328,6 @@ $("#producerGrid").addEventListener("click", async (event) => {
 
 async function refreshAfterResourceCommand(message) {
   await loadWorld();
-  await loadSupply();
   toast(message);
 }
 $("#manualJarForm").addEventListener("submit", async (event) => {
@@ -431,7 +439,7 @@ async function pollWorldRunner(forceRefresh=false) {
     state.runnerCycles=runner.completedCycles;
     renderWorldRunner();
     if(forceRefresh||advanced||faultStopped) {
-      await Promise.all([loadWorld(),loadSupply()]);
+      await loadWorld();
       if(runner.completedCycles>0 && runner.completedCycles%4===0 && state.lastEventRefreshCycle!==runner.completedCycles) {
         state.lastEventRefreshCycle=runner.completedCycles;
         await loadWorldFlowEvents();
@@ -492,9 +500,29 @@ $("#simulationCycleBtn").addEventListener("click", async () => { try { const r=a
 $("#workbenchForm").addEventListener("submit", async (event) => {
   event.preventDefault(); const f = new FormData(event.currentTarget);
   const body = {jarCapacity:Number(f.get("jarCapacity")),liquidCapacity:Number(f.get("liquidCapacity")),mainShapes:String(f.get("mainShapes")).split(",").map(x=>x.trim()).filter(Boolean),extraShapes:String(f.get("extraShapes")).split(",").map(x=>x.trim()).filter(Boolean),acceptedLiquids:f.getAll("acceptedLiquids"),storedLiquidType:f.get("storedLiquidType"),storedLiquidCount:Number(f.get("storedLiquidCount"))};
-  try {const r=await api("/api/workbenches",{method:"POST",body:JSON.stringify(body)});$("#createdWorkbench").textContent="已创建："+(r.workbenchId.value||r.workbenchId);state.world=r.snapshot;renderWorld();toast("Workbench 实例已创建，尚未安装");}catch(e){toast(e.message,true);}
+  const button = event.submitter;
+  if (button) button.disabled = true;
+  try {
+    const r=await api("/api/workbenches",{method:"POST",body:JSON.stringify(body)});
+    $("#createdWorkbench").textContent="已创建："+(r.workbenchId.value||r.workbenchId);
+    await loadWorld();
+    toast("Workbench 实例已创建，尚未安装");
+  } catch(e) {
+    $("#createdWorkbench").textContent="创建失败："+e.message;
+    toast("Workbench 创建失败："+e.message,true);
+  } finally { if (button) button.disabled = false; }
 });
-$("#attachForm").addEventListener("submit", async (event) => {event.preventDefault();const f=new FormData(event.currentTarget);try{const r=await api("/api/workbenches/attach",{method:"POST",body:JSON.stringify({slot:f.get("slot"),workbenchId:{value:f.get("workbenchId")}})});state.world=r.snapshot;renderWorld();toast("Workbench 已安装");}catch(e){toast(e.message,true);}});
+$("#attachForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const f=new FormData(event.currentTarget), button=event.submitter;
+  if(button)button.disabled=true;
+  try {
+    await api("/api/workbenches/attach",{method:"POST",body:JSON.stringify({slot:f.get("slot"),workbenchId:{value:f.get("workbenchId")}})});
+    await loadWorld();
+    toast("Workbench 已安装");
+  } catch(e) { toast("Workbench 安装失败："+e.message,true); }
+  finally { if(button)button.disabled=false; }
+});
 
 function addOrderLine(shape = "", liquid = "Empty", count = 1) {
   const row = document.createElement("div");
@@ -585,10 +613,12 @@ function orderFingerprint(request) {
 }
 function renderOrderMonitors() {
   const host=$("#orderMonitorList");
-  if(!state.monitors.length){host.innerHTML='<div class="empty-state">先填写订单并加入监视。</div>';return;}
+  if(!state.monitors.length){host.innerHTML='<div class="empty-state">先在订单规划中填写订单并加入监视。</div>';return;}
   host.innerHTML=state.monitors.map((item,index)=> {
-    const p=item.preview, feasible=p?.feasible===true;
-    const status=item.checking?"检测中":!p?"尚未检测":feasible?"当前可行":"当前不可行";
+    const p=item.preview;
+    const current=p && state.world && p.worldVersion===state.world.version && p.sessionRevision===state.world.sessionRevision;
+    const feasible=p?.feasible===true && current;
+    const status=item.checking?"检测中":!p?"尚未检测":!current?"等待最新快照":feasible?"当前可行":"当前不可行";
     return `<article class="monitor-card ${feasible?"monitor-feasible":p?"monitor-infeasible":""}">
       <div class="card-top"><div><b>监视订单 ${index+1}</b><span class="status-pill ${feasible?"success":p?"danger":"accent"}">${status}</span></div><button class="button danger subtle" data-remove-monitor="${item.id}">移除</button></div>
       <div class="requirement-list">${item.request.lines.map(line=>`<span>${esc(line.type.shape)} / ${liquidLabel(line.type.liquid)} × ${line.count}</span>`).join("")}</div>
@@ -605,7 +635,12 @@ async function refreshOrderMonitors() {
   try {
     for(const item of state.monitors){
       item.checking=true;renderOrderMonitors();
-      try { item.preview=await api("/api/orders/preview",{method:"POST",body:JSON.stringify(item.request)});item.checkedAt=Date.now(); }
+      try {
+        item.preview=await api("/api/orders/preview",{method:"POST",body:JSON.stringify(item.request)});
+        item.checkedAt=Date.now(); item.error=null;
+        if(state.world && (item.preview.worldVersion!==state.world.version || item.preview.sessionRevision!==state.world.sessionRevision))
+          state.monitorRefreshPending=true;
+      }
       catch(error){item.preview=null;item.error=error.message;}
       item.checking=false;
     }
@@ -635,9 +670,9 @@ $("#orderMonitorList").addEventListener("click",async event=>{
     item.preview=fresh;item.checkedAt=Date.now();
     if(!fresh.feasible){renderOrderMonitors();throw new Error("最新库存下订单不可行，未启动执行。");}
     const started=await api("/api/orders/start",{method:"POST",body:JSON.stringify(item.request)});
-    state.world=started.snapshot;renderWorld();renderOrderMonitors();
-    toast("已启动监视订单 Execution："+(started.executionHandle.value||started.executionHandle));
-    showView("executions");
+    state.world=started.snapshot;renderWorld();
+    await loadWorldFlowEvents();
+    toast("已启动监视订单 Execution："+(started.executionHandle.value||started.executionHandle)+"；资源总览已同步");
   }catch(error){toast(error.message,true);renderOrderMonitors();}
 });
 function renderPreview() {
@@ -846,7 +881,6 @@ $("#copySnapshotBtn").addEventListener("click",async()=>{try{await navigator.cli
 (async()=>{try{
   await loadMeta();
   await loadWorld();
-  await loadSupply();
   await pollWorldRunner(true);
   window.setInterval(()=>pollWorldRunner(),750);
 }catch(e){toast("初始化失败："+e.message,true);}})();
