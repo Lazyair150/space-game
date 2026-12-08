@@ -311,6 +311,14 @@ public sealed record V3ExecutionJarTransfer(int Requested, int Moved, int Remain
 public sealed record V3ExecutionLiquidReservationChange(
     V3Zone Zone, V3Liquid Type, int Reserved, int Consumed, int Released, int Remaining);
 
+public sealed record V3ExecutionStepCheck(
+    string Phase,
+    string Code,
+    bool Passed,
+    string Expected,
+    string Actual,
+    string? FailureReason = null);
+
 public sealed record V3ExecutionEvent(
     V3ExecutionHandle Handle,
     int? ExecutionId,
@@ -332,7 +340,10 @@ public sealed record V3ExecutionEvent(
     IReadOnlyList<V3ExecutionLiquidReservationChange>? LiquidReservationChanges = null,
     int ActionIndex = 0,
     int ActionCount = 0,
-    string? ActionDescription = null);
+    string? ActionDescription = null,
+    string? StepStatus = null,
+    bool CanRetry = false,
+    IReadOnlyList<V3ExecutionStepCheck>? StepChecks = null);
 
 /// <summary>
 /// 一次成功提交的公开只读记录。它是向前追加的事实，不提供回滚或恢复；
@@ -392,6 +403,6 @@ public static class V3ApiVersion
 {
     public const int Major = 1;
     public const int Minor = 0;
-    public const int Patch = 3;
-    public const string Version = "1.0.0-preview.11";
+    public const int Patch = 4;
+    public const string Version = "1.0.0-preview.12";
 }
