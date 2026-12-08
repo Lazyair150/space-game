@@ -48,6 +48,9 @@ function showView(name) {
 }
 document.querySelectorAll(".nav").forEach(el => el.addEventListener("click", () => showView(el.dataset.view)));
 document.querySelectorAll("[data-go]").forEach(el => el.addEventListener("click", () => showView(el.dataset.go)));
+document.querySelectorAll("[data-scroll-order-warehouse]").forEach(el=>el.addEventListener("click",()=>{
+  $("#orderWarehouseWorkspace")?.scrollIntoView({behavior:"smooth",block:"start"});
+}));
 
 async function loadMeta() {
   state.meta = await api("/api/meta");
