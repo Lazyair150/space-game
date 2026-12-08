@@ -240,7 +240,7 @@ function currentOrderRequest() {
     throw new Error("每条需求都必须填写形状，数量必须是正整数。");
   const unique = new Set(lines.map(line => JSON.stringify([line.type.shape, line.type.liquid])));
   if (unique.size > 9) throw new Error("单个订单最多包含 9 种不同 JarType 需求。");
-  return { type: $("#orderForm").elements.type.value, lines };
+  return { type: $("#orderForm").querySelector('[name="type"]').value, lines };
 }
 function updateOrderSummary() {
   const rows = readOrderLines();
@@ -272,7 +272,7 @@ $("#addOrderLineBtn").addEventListener("click", () => {
   addOrderLine();
   invalidateOrderPreview();
 });
-$("#orderForm").elements.type.addEventListener("change", invalidateOrderPreview);
+$("#orderForm").querySelector('[name="type"]').addEventListener("change", invalidateOrderPreview);
 $("#orderForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   try {
