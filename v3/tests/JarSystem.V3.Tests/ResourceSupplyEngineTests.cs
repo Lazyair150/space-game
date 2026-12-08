@@ -1,0 +1,173 @@
+using JarSystem.V3.Contracts;
+using JarSystem.V3.Web;
+using Xunit;
+
+namespace JarSystem.V3.Tests;
+
+public sealed class ResourceSupplyEngineTests
+{
+    [Fact]
+    public void ProducerRatesUseIntegerAccumulationAndDeliverThroughRuntime()
+    {
+        using var host = new V3SessionDispatcher();
+
+        for (var cycle = 0; cycle < 5; cycle++)
+            host.InvokeSupply((session, supply) => supply.AdvanceSupplyCycle(session));
+
+        var snapshot = host.InvokeSupply((_, supply) => supply.Snapshot());
+        var circle = Assert.Single(snapshot.Producers, item => item.ProducerId == "jar-circle-empty");
+        var triangle = Assert.Single(snapshot.Producers, item => item.ProducerId == "jar-triangle-yin");
+        var yin = Assert.Single(snapshot.Producers, item => item.ProducerId == "liquid-yin");
+
+        Assert.Equal(1, circle.ProducedTotal);
+        Assert.Equal(1, circle.DeliveredTotal);
+        Assert.Equal(2, triangle.ProducedTotal);
+        Assert.Equal(2, triangle.DeliveredTotal);
+        Assert.Equal(2, yin.ProducedTotal);
+        Assert.Equal(2, yin.DeliveredTotal);
+        Assert.Equal(5, snapshot.SimulationCycle);
+        var yinDeliveries = snapshot.RecentDeliveries
+            .Where(item => item.ProducerId == "liquid-yin")
+            .ToArray();
+        Assert.Equal(2, yinDeliveries.Sum(item => item.Count));
+        Assert.All(yinDeliveries, item => Assert.True(item.CommitId > 0));
+    }
+
+    [Fact]
+    public void RateChangePreservesNormalizedAccumulatorProgress()
+    {
+        using var host = new V3SessionDispatcher();
+
+        host.InvokeSupply((session, supply) => supply.AdvanceSupplyCycle(session));
+        var changed = host.InvokeSupply((_, supply) =>
+            supply.SetRate("jar-circle-empty", unitsPerInterval: 1, intervalCycles: 6));
+        Assert.Equal(2, changed.Accumulator);
+
+        for (var cycle = 0; cycle < 4; cycle++)
+            host.InvokeSupply((session, supply) => supply.AdvanceSupplyCycle(session));
+
+        var producer = Assert.Single(
+            host.InvokeSupply((_, supply) => supply.Snapshot()).Producers,
+            item => item.ProducerId == "jar-circle-empty");
+        Assert.Equal(1, producer.ProducedTotal);
+        Assert.Equal(1, producer.DeliveredTotal);
+    }
+
+    [Fact]
+    public void ProducerReportsBackpressureWhenProductionExceedsBufferThroughput()
+    {
+        using var host = new V3SessionDispatcher();
+
+        host.InvokeSupply((_, supply) =>
+            supply.SetRate("jar-circle-empty", unitsPerInterval: 5, intervalCycles: 1));
+        for (var cycle = 0; cycle < 3; cycle++)
+            host.InvokeSupply((session, supply) => supply.AdvanceSupplyCycle(session));
+
+        var producer = Assert.Single(
+            host.InvokeSupply((_, supply) => supply.Snapshot()).Producers,
+            item => item.ProducerId == "jar-circle-empty");
+
+        Assert.Equal(SupplyProducerStatus.Backpressured, producer.Status);
+        Assert.Equal(10, producer.ProducedTotal);
+        Assert.Equal(3, producer.DeliveredTotal);
+        Assert.Equal(5, producer.BlockedTotal);
+        Assert.Equal(7, producer.Buffered);
+        Assert.True(producer.Buffered <= producer.BufferCapacity);
+    }
+
+    [Fact]
+    public void SchedulerTicksDoNotAdvanceSupplyProduction()
+    {
+        using var host = new V3SessionDispatcher();
+
+        host.Invoke(session => session.AdvanceTicks(7));
+
+        var supply = host.InvokeSupply((_, engine) => engine.Snapshot());
+        Assert.Equal(0, supply.SimulationCycle);
+        Assert.All(supply.Producers, producer => Assert.Equal(0, producer.ProducedTotal));
+    }
+
+    [Fact]
+    public void PausedProducerDoesNotAccumulateAndJarIdentitiesRemainUnique()
+    {
+        using var host = new V3SessionDispatcher();
+
+        host.InvokeSupply((_, supply) => supply.SetPaused("jar-circle-empty", true));
+        for (var cycle = 0; cycle < 6; cycle++)
+            host.InvokeSupply((session, supply) => supply.AdvanceSupplyCycle(session));
+
+        var paused = host.InvokeSupply((_, supply) => supply.Snapshot());
+        var pausedCircle = Assert.Single(paused.Producers, item => item.ProducerId == "jar-circle-empty");
+        Assert.Equal(0, pausedCircle.ProducedTotal);
+        Assert.Equal(0, pausedCircle.Accumulator);
+
+        host.InvokeSupply((_, supply) => supply.SetPaused("jar-circle-empty", false));
+        for (var cycle = 0; cycle < 6; cycle++)
+            host.InvokeSupply((session, supply) => supply.AdvanceSupplyCycle(session));
+
+        var jars = host.Invoke(session => session.CaptureSnapshot().Zones
+            .Single(zone => zone.Zone == V3Zone.Resource)
+            .Jars
+            .Where(jar => jar.Type.Shape == "圆")
+            .Select(jar => jar.Id.Value)
+            .ToArray());
+
+        Assert.Equal(2, jars.Length);
+        Assert.Equal(2, jars.Distinct().Count());
+    }
+
+    [Fact]
+    public void SourceLedgerSeparatesInitialProducerAndManualInjectionCounts()
+    {
+        using var host = new V3SessionDispatcher();
+
+        var ledger = host.InvokeSupply((session, supply) =>
+        {
+            for (var cycle = 0; cycle < 5; cycle++)
+                supply.AdvanceSupplyCycle(session);
+
+            var jarType = new V3JarType("圆", V3Liquid.Empty);
+            var jarResult = session.AddJar(
+                V3ResourceAddress.InZone(V3Zone.Resource),
+                jarType,
+                out _);
+            Assert.True(jarResult.Accepted);
+            supply.RecordManualJarInjection(jarType);
+
+            var liquidResult = session.AddLiquid(
+                V3ResourceAddress.InZone(V3Zone.Resource),
+                V3Liquid.Yin,
+                3);
+            Assert.True(liquidResult.Accepted);
+            supply.RecordManualLiquidInjection(V3Liquid.Yin, 3);
+
+            return supply.GetSourceLedger(session.CaptureSnapshot());
+        });
+
+        var jars = Assert.Single(ledger, item => item.ResourceType == "Jar · 圆 / 空");
+        Assert.Equal(0, jars.InitialStock);
+        Assert.Equal(1, jars.ProducerDelivered);
+        Assert.Equal(1, jars.ManualInjected);
+        Assert.Equal(2, jars.CurrentStock);
+
+        var liquid = Assert.Single(ledger, item => item.ResourceType == "Liquid · 阴液");
+        Assert.Equal(6, liquid.InitialStock);
+        Assert.Equal(2, liquid.ProducerDelivered);
+        Assert.Equal(3, liquid.ManualInjected);
+        Assert.Equal(11, liquid.CurrentStock);
+    }
+
+    [Fact]
+    public void SupplyCycleDoesNotAdvanceSchedulerButCombinedCycleDoes()
+    {
+        using var host = new V3SessionDispatcher();
+
+        host.InvokeSupply((session, supply) => supply.AdvanceSupplyCycle(session));
+        var afterSupplyOnly = host.Invoke(session => session.CaptureSnapshot());
+        Assert.Equal(0, afterSupplyOnly.SchedulerTick);
+
+        host.InvokeSupply((session, supply) => supply.AdvanceSimulationCycle(session));
+        var afterCombined = host.Invoke(session => session.CaptureSnapshot());
+        Assert.Equal(1, afterCombined.SchedulerTick);
+    }
+}

@@ -1,78 +1,187 @@
-using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc;
+using JarSystem.V3.Contracts;
+using JarSystem.V3.Runtime;
 using JarSystem.V3.Web;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls("http://127.0.0.1:5080");
-builder.Services.AddSingleton<PresetStore>();
-builder.Services.AddSingleton<GameSession>();
+builder.Services.AddSingleton<V3SessionDispatcher>();
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
-    options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    options.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
 });
 
 var app = builder.Build();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-app.MapGet("/api/state", (GameSession session) => session.State());
-app.MapGet("/api/catalog", () => SandboxCatalog.Catalog);
-app.MapPost("/api/catalog/scenarios/{id}", (string id, GameSession session) =>
-    Api(() => session.ApplyScenario(id)));
-app.MapPost("/api/tick", (GameSession session) =>
+app.MapGet("/api/meta", () => new
 {
-    session.Tick();
-    return session.StateDelta();
-});
-app.MapPost("/api/select/{index:int}", (int index, GameSession session) =>
-{
-    var ok = session.Select(index);
-    return new SelectResult(ok, session.StateDelta());
-});
-app.MapPost("/api/reset", (GameSession session) =>
-{
-    session.Reset();
-    return session.State();
-});
-app.MapPost("/api/world", (WorldConfigDto config, GameSession session) =>
-    Api(() => session.ApplyWorld(config)));
-app.MapPost("/api/orders", (OrderConfigDto config, GameSession session) =>
-    Api(() => session.CreateOrder(config)));
-app.MapDelete("/api/orders/{index:int}", (int index, GameSession session) =>
-    Api(() => session.RemoveOrder(index)));
-app.MapPost("/api/place", (PlaceRequest request, GameSession session) =>
-    Api(() =>
+    apiVersion = V3WorldSession.ApiVersion,
+    host = "JarSystem.V3.Web",
+    runtimeBoundary = "Contracts + Runtime",
+    schedulerMode = "explicit",
+    capabilities = new[]
     {
-        session.Place(request.Zone, request.Shape, request.Liquid, request.Count);
-        return session.StateDelta();
-    }));
-app.MapPost("/api/remove", (RemoveJarRequest request, GameSession session) =>
-    Api(() =>
+        "world.snapshot", "workbench.create", "workbench.attach", "workbench.detach",
+        "resource.jar.add", "resource.jar.remove", "resource.jar.transfer",
+        "resource.liquid.add", "resource.liquid.remove", "resource.liquid.transfer",
+        "order.preview", "order.start", "execution.abort", "execution.inspect",
+        "scheduler.advanceTick", "scheduler.advanceTicks", "scheduler.runUntilIdle",
+        "supply.advanceCycle", "supply.pause", "supply.rate", "observer.commits", "observer.executionEvents", "observer.diagnostics"
+    },
+    unavailable = new[]
     {
-        session.RemoveJar(request.Zone, request.Index);
-        return session.StateDelta();
+        "inventory-independent full RuleSpace enumeration",
+        "standalone continuous Monitor API",
+        "World rollback / event-sourced restore"
+    }
+});
+
+app.MapGet("/api/world", (V3SessionDispatcher host) =>
+    host.Invoke(session => session.CaptureSnapshot()));
+
+app.MapGet("/api/diagnostics", (V3SessionDispatcher host) =>
+    host.Invoke(session => new
+    {
+        apiVersion = V3WorldSession.ApiVersion,
+        lastCommitId = session.LastCommitId,
+        observerErrors = session.ObserverErrors,
+        snapshot = session.CaptureSnapshot()
     }));
-app.MapPost("/api/presets", (SavePresetRequest request, GameSession session) =>
-    Api(() => session.SavePreset(request.Name)));
-app.MapPost("/api/presets/{name}/load", (string name, GameSession session) =>
-    Api(() => session.LoadPreset(name)));
-app.MapDelete("/api/presets/{name}", (string name, GameSession session) =>
-    Api(() => session.DeletePreset(name)));
-app.MapGet("/api/history", (GameSession session) => session.State().History);
-app.MapPost("/api/history/clear", (GameSession session) =>
-    Api(() => session.ClearHistory()));
-app.MapDelete("/api/history/{index:int}", (int index, GameSession session) =>
-    Api(() => session.DeleteHistory(index)));
+
+app.MapGet("/api/commits", (long? afterCommitId, int? maxCount, V3SessionDispatcher host) =>
+    host.Invoke(session => new
+    {
+        lastCommitId = session.LastCommitId,
+        records = session.GetCommits(afterCommitId ?? 0, Math.Clamp(maxCount ?? 128, 1, 256))
+    }));
+
+app.MapGet("/api/supply", (V3SessionDispatcher host) =>
+    host.InvokeSupply((_, supply) => supply.Snapshot()));
+
+app.MapGet("/api/resources/source-ledger", (V3SessionDispatcher host) =>
+    host.InvokeSupply((session, supply) => supply.GetSourceLedger(session.CaptureSnapshot())));
+
+app.MapPost("/api/supply/cycle", (V3SessionDispatcher host) =>
+    host.InvokeSupply((session, supply) => supply.AdvanceSupplyCycle(session)));
+
+app.MapPost("/api/simulation/cycle", (V3SessionDispatcher host) =>
+    host.InvokeSupply((session, supply) =>
+    {
+        var supplyState = supply.AdvanceSimulationCycle(session);
+        return new { supply = supplyState, world = session.CaptureSnapshot() };
+    }));
+
+app.MapPost("/api/supply/producers/{id}/pause", (string id, SetProducerPauseRequest request, V3SessionDispatcher host) =>
+    host.InvokeSupply((_, supply) => Results.Ok(supply.SetPaused(id, request.Paused))));
+
+app.MapPost("/api/supply/producers/{id}/rate", (string id, SetProducerRateRequest request, V3SessionDispatcher host) =>
+    host.InvokeSupply((_, supply) => Results.Ok(supply.SetRate(id, request.UnitsPerInterval, request.IntervalCycles))));
+
+app.MapPost("/api/workbenches", (CreateWorkbenchRequest request, V3SessionDispatcher host) =>
+    host.Invoke(session =>
+    {
+        var definition = new V3WorkbenchDefinition(
+            request.JarCapacity, request.LiquidCapacity,
+            request.MainShapes, request.ExtraShapes, request.AcceptedLiquids,
+            request.StoredLiquidType, request.StoredLiquidCount);
+        var id = session.CreateWorkbench(definition);
+        return Results.Ok(new { workbenchId = id, snapshot = session.CaptureSnapshot() });
+    }));
+
+app.MapPost("/api/workbenches/attach", (AttachWorkbenchRequest request, V3SessionDispatcher host) =>
+    Command(host, session => session.AttachWorkbench(request.Slot, request.WorkbenchId)));
+
+app.MapPost("/api/workbenches/{slot}/detach", (string slot, V3SessionDispatcher host) =>
+{
+    if (!Enum.TryParse<V3Zone>(slot, true, out var zone))
+        return Results.BadRequest(new { error = "未知区域。" });
+    return Command(host, session => session.DetachWorkbench(zone));
+});
+
+app.MapPost("/api/resources/jars", (AddJarRequest request, V3SessionDispatcher host) =>
+    host.InvokeSupply<IResult>((session, supply) =>
+    {
+        var address = V3ResourceAddress.InZone(request.Zone);
+        V3CommandResult result;
+        V3JarId id;
+        if (request.Identity is { } identity)
+            result = session.AddJar(address, request.Type, identity, out id);
+        else
+            result = session.AddJar(address, request.Type, out id);
+
+        if (!result.Accepted) return Results.Conflict(new { result });
+        supply.RecordManualJarInjection(request.Type);
+        return Results.Ok(new { result, jarId = id, snapshot = session.CaptureSnapshot() });
+    }));
+
+app.MapDelete("/api/resources/jars", ([FromBody] RemoveJarRequest request, V3SessionDispatcher host) =>
+    Command(host, session => session.RemoveJar(V3ResourceAddress.InZone(request.Zone), request.JarId)));
+
+app.MapPost("/api/resources/jars/transfer", (TransferJarRequest request, V3SessionDispatcher host) =>
+    Command(host, session => session.TransferJar(request.Source, request.Target, request.JarId)));
+
+app.MapPost("/api/resources/liquids", (AddLiquidRequest request, V3SessionDispatcher host) =>
+    host.InvokeSupply<IResult>((session, supply) =>
+    {
+        var result = session.AddLiquid(V3ResourceAddress.InZone(request.Zone), request.Type, request.Count);
+        if (!result.Accepted) return Results.Conflict(new { result });
+        supply.RecordManualLiquidInjection(request.Type, request.Count);
+        return Results.Ok(new { result, snapshot = session.CaptureSnapshot() });
+    }));
+
+app.MapDelete("/api/resources/liquids", ([FromBody] RemoveLiquidRequest request, V3SessionDispatcher host) =>
+    Command(host, session => session.RemoveLiquid(V3ResourceAddress.InZone(request.Zone), request.Count)));
+
+app.MapPost("/api/resources/liquids/transfer", (TransferLiquidRequest request, V3SessionDispatcher host) =>
+    Command(host, session => session.TransferLiquid(request.Source, request.Target, request.Type)));
+
+app.MapPost("/api/orders/preview", (OrderRequest request, V3SessionDispatcher host) =>
+    host.Invoke(session => session.PreviewOrder(request.ToContract())));
+
+app.MapPost("/api/orders/start", (OrderRequest request, V3SessionDispatcher host) =>
+    host.Invoke<IResult>(session =>
+    {
+        var result = session.StartOrder(request.ToContract(), out var handle);
+        if (!result.Accepted) return Results.Conflict(new { result });
+        return Results.Ok(new { result, executionHandle = handle, snapshot = session.CaptureSnapshot() });
+    }));
+
+app.MapGet("/api/executions/{handle}", (Guid handle, V3SessionDispatcher host) =>
+    host.Invoke<IResult>(session =>
+    {
+        var key = new V3ExecutionHandle(handle);
+        if (!session.TryGetExecution(key, out var snapshot))
+            return Results.NotFound(new { error = "ExecutionHandle 不存在。" });
+        return Results.Ok(new { snapshot, events = session.GetExecutionEvents(key) });
+    }));
+
+app.MapPost("/api/executions/{handle}/abort", (Guid handle, AbortExecutionRequest request, V3SessionDispatcher host) =>
+    Command(host, session => session.AbortExecution(new V3ExecutionHandle(handle), request.Reason)));
+
+app.MapPost("/api/scheduler/tick", (V3SessionDispatcher host) =>
+    host.Invoke(session => new { tick = session.AdvanceTick(), snapshot = session.CaptureSnapshot() }));
+
+app.MapPost("/api/scheduler/ticks/{count:int}", (int count, V3SessionDispatcher host) =>
+{
+    if (count is <= 0 or > 10000)
+        return Results.BadRequest(new { error = "count 必须在 1 到 10000 之间。" });
+    var result = host.Invoke(session => new { ticks = session.AdvanceTicks(count), snapshot = session.CaptureSnapshot() });
+    return Results.Ok(result);
+});
+
+app.MapPost("/api/scheduler/run-until-idle", (RunSchedulerRequest request, V3SessionDispatcher host) =>
+    host.Invoke(session => new { run = session.RunUntilIdle(Math.Clamp(request.MaxTicks, 1, 100000)), snapshot = session.CaptureSnapshot() }));
 
 app.Run();
 
-static IResult Api(Func<StateDto> action)
-{
-    try
+static IResult Command(V3SessionDispatcher host, Func<V3WorldSession, V3CommandResult> command) =>
+    host.Invoke<IResult>(session =>
     {
-        return Results.Ok(action());
-    }
-    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FileNotFoundException or JsonException)
-    {
-        return Results.BadRequest(new { error = ex.Message });
-    }
-}
+        var result = command(session);
+        if (!result.Accepted) return Results.Conflict(new { result });
+        return Results.Ok(new { result, snapshot = session.CaptureSnapshot() });
+    });

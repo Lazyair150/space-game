@@ -39,8 +39,66 @@ jobs:
       - name: Restore
         run: dotnet restore JarSystem.V3.slnx
 
+      - name: Validate Web Console JavaScript
+        run: node --check src/JarSystem.V3.Web/wwwroot/app.js
+
       - name: Build
         run: dotnet build JarSystem.V3.slnx --configuration Release --no-restore
+
+      - name: Smoke test V3 Web host
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet run --project src/JarSystem.V3.Web/JarSystem.V3.Web.csproj --configuration Release --no-build --no-restore > /tmp/v3-web.log 2>&1 &
+          web_pid=$!
+          trap 'kill "$web_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --max-time 5 --fail --silent http://127.0.0.1:5080/api/meta > /tmp/v3-meta.json; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/v3-web.log
+            exit 1
+          fi
+          echo "Smoke: world snapshot"
+          curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/world > /dev/null
+          echo "Smoke: supply snapshot"
+          curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/supply > /dev/null
+          echo "Smoke: resource source ledger"
+          curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/resources/source-ledger > /dev/null
+          echo "Smoke: observer diagnostics"
+          curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/diagnostics > /dev/null
+          echo "Smoke: manual Jar injection and DELETE body binding"
+          jar_response=$(curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/resources/jars \
+            -H 'Content-Type: application/json' \
+            -d '{"zone":"Resource","type":{"shape":"圆","liquid":"Empty"}}')
+          jar_id=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["jarId"]["value"])' <<< "$jar_response")
+          curl --max-time 15 --fail --silent -X DELETE http://127.0.0.1:5080/api/resources/jars \
+            -H 'Content-Type: application/json' \
+            -d "{\"zone\":\"Resource\",\"jarId\":{\"value\":\"$jar_id\"}}" > /dev/null
+          echo "Smoke: manual liquid injection and DELETE body binding"
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/resources/liquids \
+            -H 'Content-Type: application/json' \
+            -d '{"zone":"Resource","type":"Yin","count":1}' > /dev/null
+          curl --max-time 15 --fail --silent -X DELETE http://127.0.0.1:5080/api/resources/liquids \
+            -H 'Content-Type: application/json' \
+            -d '{"zone":"Resource","count":1}' > /dev/null
+          echo "Smoke: supply cycle"
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/supply/cycle > /dev/null
+          echo "Smoke: scheduler tick"
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/scheduler/tick > /dev/null
+          echo "Smoke: combined simulation cycle"
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/simulation/cycle > /dev/null
+          echo "Smoke: order preview"
+          echo "Smoke: multi-type order preview with repeated JarType aggregation"
+          order_preview=$(curl --max-time 30 --fail --silent -X POST http://127.0.0.1:5080/api/orders/preview \
+            -H 'Content-Type: application/json' \
+            -d '{"type":"A","lines":[{"type":{"shape":"圆","liquid":"Empty"},"count":1},{"type":{"shape":"方","liquid":"Empty"},"count":2},{"type":{"shape":"三角","liquid":"Yin"},"count":1},{"type":{"shape":"圆","liquid":"Empty"},"count":1}]}')
+          python3 -c 'import json,sys; data=json.loads(sys.argv[1]); assert data["totalJars"] == 5, data' "$order_preview"
 
       - name: Test
         run: dotnet test JarSystem.V3.slnx --configuration Release --no-build --no-restore --show-live-output on
