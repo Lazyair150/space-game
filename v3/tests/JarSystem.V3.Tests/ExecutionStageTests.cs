@@ -72,7 +72,7 @@ public sealed class ExecutionStageTests
         Assert.Equal(
             Enumerable.Range(1, execution.Events.Count),
             execution.Events.Select(static e => e.Sequence));
-        Assert.All(execution.Events, e => Assert.Equal(2, e.SchemaVersion));
+        Assert.All(execution.Events, e => Assert.Equal(3, e.SchemaVersion));
         Assert.All(execution.Events, e => Assert.Equal(execution.ExecutionId, e.ExecutionId));
         Assert.Equal(execution.StageIndex, execution.Events.Last().StageIndex);
     }
@@ -141,6 +141,8 @@ public sealed class ExecutionStageTests
 
         var failed = execution.Events.Last(static e => e.Kind == ExecutionEventKind.Failed);
         Assert.Contains("阶段 1", failed.Description);
+        Assert.Equal("Failed", failed.StepStatus);
+        Assert.Contains(failed.StepChecks!, check => check.Code == "CurrentStageSatisfied" && !check.Passed);
     }
 
     private static OrderDemand Demand(OrderType type, params (string Shape, int Count)[] items) =>
