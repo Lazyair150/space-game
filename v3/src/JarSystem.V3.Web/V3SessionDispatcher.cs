@@ -89,6 +89,19 @@ public sealed class V3SessionDispatcher : IDisposable
             InitialResourceLiquidCount: 6);
     }
 
+    /// <summary>在 Session owner thread 上销毁当前世界并按新启动配置创建世界。</summary>
+    public object RecreateWorld(V3WorldOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return Enqueue<object>(() =>
+        {
+            _session!.Dispose();
+            _session = V3WorldSession.Create(options);
+            _supply = new ResourceSupplyEngine();
+            return _session.CaptureSnapshot();
+        });
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
