@@ -41,6 +41,11 @@
     <main class="content">
       <section class="view" id="view-setup">
         <div class="page-heading"><div><div class="eyebrow">WORLD DEFINITION / BOOTSTRAP</div><h1>世界启动配置</h1><p>设置本次世界的 Resource Zone 容量与接受液性。提交后会在 Runtime owner thread 上重建 World，并重置当前库存、执行与供给模拟状态。</p></div></div>
+        <div class="panel config-file-panel">
+          <div><h2>世界配置文件</h2><p class="helper">保存形状目录、资源区容量与液性、Workbench 实例、生产器参数和订单实例。只保存配置，不保存当前库存、执行进度或历史事件。</p></div>
+          <div class="config-file-actions"><button id="saveWorldConfigBtn" class="button primary" type="button">保存配置文件</button><label class="button subtle file-button">读取配置文件<input id="loadWorldConfigInput" type="file" accept=".json,application/json"></label></div>
+          <span id="configFileStatus" class="muted">尚未读取配置文件</span>
+        </div>
         <div class="two-column">
           <div class="panel">
             <h2>Resource Zone 资源区</h2>
@@ -59,15 +64,15 @@
                 <label class="inline"><input type="checkbox" name="resourceAcceptedLiquids" value="Yin" checked> 阴液</label>
                 <label class="inline"><input type="checkbox" name="resourceAcceptedLiquids" value="Yang" checked> 阳液</label>
               </fieldset>
-              <div class="notice"><b>重建提醒</b><span>这是一次新的 World 启动，不是对当前世界的热修改。现有 Jar、液体、Execution、Commit 历史和 Producer 缓冲都会随旧 Session 结束而清空。</span></div>
-              <button class="button primary" type="submit">应用配置并重建世界</button>
+              <div class="notice"><b>重建提醒</b><span>应用基础配置会建立一个空 World；当前库存、执行、生产器缓冲与历史随旧 Session 结束而清空。随后再创建并装配 Workbench、生产器和订单。</span></div>
+              <button class="button primary" type="submit">应用基础配置并重建世界</button>
             </form>
             <div id="worldSetupResult" class="result-line"></div>
           </div>
           <div class="panel">
             <h2>当前资源区约束</h2>
             <div id="resourceZoneConfig" class="detail-list">读取 World Snapshot 后显示。</div>
-            <p class="helper">提交后，默认工作台会从目录中选择可用形状；形状名称会同步用于 Jar、订单和工作台投影。</p>
+            <p class="helper">重建后不会自动创建工作台。请在 Workbench 装配页创建任意数量的实例，再选择安装到 Main 或 Secondary。</p>
           </div>
         </div>
       </section>
@@ -83,7 +88,7 @@
         <div id="executionActivity" class="execution-activity"><div class="empty-state">读取 World Snapshot 后显示活动执行。</div></div>
         <div class="section-heading"><div><h2>订单监视与执行入口</h2><p>订单可行性、重新验证和启动入口固定显示在世界总览。启动后留在本页观察四区资源变化，无需来回切换。</p></div><button class="button subtle" data-go="orders">编辑订单需求</button></div>
           <div class="panel monitor-panel">
-            <div class="card-top"><div><h2>订单可行性监视器</h2><p class="helper">监视器由 Web Host 在世界变化后重新请求 Runtime Preview；不预留库存。绿色表示最近一次检测可行，启动前会再次检测。</p></div><button id="monitorCurrentOrderBtn" class="button primary" type="button">将当前订单加入监视</button></div>
+            <div class="card-top"><div><h2>订单可行性监视器</h2><p class="helper">监视器由 Web Host 在世界变化后重新请求 Runtime Preview；不预留库存。绿色表示最近一次检测可行，启动前会再次检测。</p></div><button id="monitorCurrentOrderBtn" class="button primary" type="button">重新求解已装配订单</button></div>
             <div class="monitor-toolbar"><span id="monitorStatus" class="muted">尚未登记监视订单</span><button id="refreshMonitorsBtn" class="button subtle" type="button">立即重新检测</button></div>
             <div id="orderMonitorList" class="monitor-list"><div class="empty-state">先填写订单并加入监视。</div></div>
           </div>
@@ -186,20 +191,26 @@
       </section>
 
       <section class="view" id="view-orders">
-        <div class="page-heading"><div><div class="eyebrow">ORDER / PLANNING</div><h1>订单规划</h1><p>先 Preview，再 Start。Preview 是只读当前资源可行性检查，不预留资源，也不保证稍后 Start 仍成功。</p></div></div>
-        <div class="two-column">
-          <div class="panel"><h2>订单需求集</h2><p class="helper">一个订单可以同时要求多种 JarType（形状 + 液性）。相同类型会合并数量；最多录入 9 条需求行。最终可行性由 Runtime Preview 判断。</p>
-            <form id="orderForm" class="form-grid">
-              <label>订单类型 <select name="type"><option value="A">A · 主工作台交付</option><option value="B">B · 主 + 从工作台交付</option></select></label>
-              <div class="order-lines-head"><span>JarType 需求（形状 + 液性）</span><button id="addOrderLineBtn" class="button subtle" type="button">＋ 添加需求</button></div>
-              <div id="orderLines" class="order-lines"></div>
-              <div id="orderSummary" class="order-summary">1 种类型 · 共 1 只 Jar</div>
-              <div class="order-actions"><button class="button" type="submit">Preview 当前订单</button><button id="startOrderBtn" class="button primary" type="button" disabled>启动已预览订单</button></div>
-            </form>
-          </div>
-          <div class="panel"><h2>规划结果</h2><div id="previewResult" class="empty-state">提交需求后，这里显示 Runtime 返回的可行性、路线、动作、Jar / 液体需求和预计代价。</div></div>
-
+        <div class="page-heading"><div><div class="eyebrow">ORDER / WAREHOUSE & ASSEMBLY</div><h1>订单仓库与区域装配</h1><p>订单先作为独立实例保存。你可以创建任意数量，再把每张订单分配到 A 区或 B 区；未分配的订单保留在仓库，不参与本次世界初始化。</p></div></div>
+        <div class="panel">
+          <h2>创建订单实例</h2><p class="helper">每张订单拥有独立身份和名称；一张订单最多 9 种 JarType、总量不超过 9。创建时不 Preview、不执行，也不占用资源。</p>
+          <form id="orderForm" class="form-grid">
+            <label>订单名称 <input name="orderName" maxlength="64" placeholder="例如：第一批矿区订单" required></label>
+            <div class="order-lines-head"><span>JarType 需求（形状 + 液性）</span><button id="addOrderLineBtn" class="button subtle" type="button">＋ 添加需求</button></div>
+            <div id="orderLines" class="order-lines"></div>
+            <div id="orderSummary" class="order-summary">1 种类型 · 共 1 只 Jar</div>
+            <div class="order-actions"><button class="button primary" type="submit">创建订单实例并放入仓库</button></div>
+          </form>
         </div>
+        <div class="section-heading"><div><h2>订单实例仓库</h2><p>通过每张卡片的区域选择器完成装配。A/B 是订单的执行路线类型，不是订单创建时就必须选择的属性。</p></div><span id="orderWarehouseCount" class="muted">0 个订单</span></div>
+        <div class="order-warehouse-grid">
+          <section class="order-warehouse-column"><div class="warehouse-heading"><b>未分配仓库</b><span>待装配</span></div><div id="orderWarehouseUnassigned" class="order-warehouse-list"></div></section>
+          <section class="order-warehouse-column warehouse-a"><div class="warehouse-heading"><b>A 区订单</b><span>主工作台路线</span></div><div id="orderWarehouseA" class="order-warehouse-list"></div></section>
+          <section class="order-warehouse-column warehouse-b"><div class="warehouse-heading"><b>B 区订单</b><span>主 + 从工作台路线</span></div><div id="orderWarehouseB" class="order-warehouse-list"></div></section>
+        </div>
+        <div class="panel order-initialization-note"><b>世界初始化规则</b><p>点击顶栏「启动世界」时，系统会对所有已装配订单逐一请求 Runtime 求解并显示结果，然后启动持续生产与 Scheduler。求解只读、不预留库存；多个订单同时显示可行，表示它们各自对当前库存可行，不代表库存已为它们全部锁定。真正执行时仍会再次检查并争用实际资源。</p></div>
+        <div id="previewResult" class="empty-state" hidden></div>
+        <button id="startOrderBtn" type="button" hidden disabled></button>
       </section>
 
       <section class="view" id="view-executions">
