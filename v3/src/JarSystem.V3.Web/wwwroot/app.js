@@ -81,6 +81,8 @@ function renderWorld() {
     </article>`;
   }).join("");
   renderWorkbenches();
+  const resourceZone = zones.find(zone => zone.zone === "Resource");
+  if (resourceZone) $("#resourceZoneConfig").innerHTML = `<div class="detail-row"><span>Jar Capacity</span><b>${fmt(resourceZone.jarCapacity)}</b></div><div class="detail-row"><span>Liquid Capacity</span><b>${fmt(resourceZone.liquidCapacity)}</b></div><div class="detail-row"><span>当前 Jar</span><b>${fmt(resourceZone.jars?.length || 0)}</b></div><div class="detail-row"><span>当前液体</span><b>${fmt(resourceZone.storedLiquidCount)}</b></div>`;
   $("#rawSnapshot").textContent = JSON.stringify(w, null, 2);
 }
 function renderWorkbenches() {
