@@ -730,19 +730,25 @@ function renderOrderMonitors() {
 }
 async function refreshOrderMonitors() {
   if(state.monitorBusy||!state.monitors.length)return;
-  state.monitorBusy=true;renderOrderMonitors();
+  state.monitorBusy=true;
+  state.monitors.forEach(item=>item.checking=true);
+  renderOrderMonitors();
   try {
-    for(const item of state.monitors){
-      item.checking=true;renderOrderMonitors();
-      try {
-        item.preview=await api("/api/orders/preview",{method:"POST",body:JSON.stringify(item.request)});
-        item.checkedAt=Date.now(); item.error=null;
-        if(state.world && (item.preview.worldVersion!==state.world.version || item.preview.sessionRevision!==state.world.sessionRevision))
-          state.monitorRefreshPending=true;
-      }
-      catch(error){item.preview=null;item.error=error.message;}
-      item.checking=false;
+    const response=await api("/api/orders/preview-batch",{method:"POST",body:JSON.stringify({
+      orders:state.monitors.map(item=>({orderId:item.id,name:item.name||"",request:item.request}))
+    })});
+    const byId=new Map(response.results.map(result=>[result.orderId,result]));
+    for(const item of state.monitors) {
+      const result=byId.get(item.id);
+      if(!result){item.preview=null;item.error="批量求解结果缺少该订单";continue;}
+      item.preview=result.preview;
+      item.checkedAt=Date.now();
+      item.error=null;
     }
+    if(state.world && (response.worldVersion!==state.world.version || response.sessionRevision!==state.world.sessionRevision))
+      state.monitorRefreshPending=true;
+  } catch(error) {
+    for(const item of state.monitors){item.preview=null;item.error=error.message;}
   } finally {
     const needsLatestSnapshot=state.monitorRefreshPending;
     state.monitorRefreshPending=false;
@@ -750,6 +756,7 @@ async function refreshOrderMonitors() {
       try { await loadWorld(); } catch(error) { toast("同步最新订单快照失败："+error.message,true); }
       state.monitorRefreshPending=false;
     }
+    state.monitors.forEach(item=>item.checking=false);
     state.monitorBusy=false;
     renderOrderMonitors();
     if(needsLatestSnapshot) window.setTimeout(refreshOrderMonitors,0);
