@@ -661,7 +661,7 @@ function buildExecutionReplay(events) {
       const type=event.liquidMove.type||"未知";
       liquidTotals.set(type,(liquidTotals.get(type)||0)+event.liquidMove.moved);
     }
-    frames.push({sequence:event.sequence,kind:event.kind,stageIndex:event.stageIndex,description:event.description,states:new Map([...states].map(([id,value])=>[id,{...value}])),liquidMove:event.liquidMove||null,jarTransfer:event.jarTransfer||null,liquidTotals:new Map(liquidTotals),fromZone:event.fromZone,toZone:event.toZone});
+    frames.push({sequence:event.sequence,kind:event.kind,stageIndex:event.stageIndex,description:event.description,states:new Map([...states].map(([id,value])=>[id,{...value}])),liquidMove:event.liquidMove||null,jarTransfer:event.jarTransfer||null,liquidReservationChanges:event.liquidReservationChanges||[],liquidTotals:new Map(liquidTotals),fromZone:event.fromZone,toZone:event.toZone});
   }
   return frames;
 }
@@ -688,6 +688,8 @@ function renderExecutionReplayPanel(handle) {
   const jarTransfer=frame.jarTransfer
     ? '<div class="execution-transfer-summary"><span>Jar 请求 '+fmt(frame.jarTransfer.requested)+'</span><span>成功移动 '+fmt(frame.jarTransfer.moved)+'</span><span>请求未移动 '+fmt(frame.jarTransfer.remaining)+'</span></div>'
     : '';
+  const reservationRows=frame.liquidReservationChanges.map(change=>'<div class="execution-reservation-row"><b>'+esc(zoneLabel(change.zone))+' · '+liquidLabel(change.type)+'</b><span>预留 +'+fmt(change.reserved)+'</span><span>消耗 '+fmt(change.consumed)+'</span><span>释放 '+fmt(change.released)+'</span><span>余额 '+fmt(change.remaining)+'</span></div>').join("");
+  const reservationHistory='<div class="execution-liquid-history"><b>本事件液体预留账本</b>'+(reservationRows||'<small>本事件没有预留、消耗或释放事实。</small>')+'<small>预留余额属于该 Execution 在指定区域/液性上的占用量，不是库存量；闸门搬运与预留变化分别记录。</small></div>';
   const liquidCumulative=[...frame.liquidTotals.entries()].map(([type,count])=>'<span>'+liquidLabel(type)+' 累计 '+fmt(count)+' 份</span>').join("")||'<span>尚无已记录的液体转移</span>';
   const liquidHistory='<div class="execution-liquid-history"><b>本 Execution 累计闸门液体转移</b><div>'+liquidCumulative+'</div><small>仅累计事件明确记录的实际移动量，不等于生产总量、库存量或净消耗量。</small></div>';
   const rows=[...frame.states.values()].sort((a,b)=>a.id.localeCompare(b.id)).map(s=>{
@@ -697,7 +699,7 @@ function renderExecutionReplayPanel(handle) {
   host.innerHTML='<div class="jar-replay-heading"><div><h3>多 Jar 同步执行回放</h3><p>所有 Jar 共用同一个 Execution Sequence 游标；未参与当前事件的 Jar 保持上一已知状态。</p></div><span class="tag">同步 · 只读</span></div>'+
     historyBoard+
     '<div class="execution-replay-event"><b>事件 #'+frame.sequence+' · '+esc(frame.kind)+'</b><span>Stage '+fmt(frame.stageIndex)+'</span><p>'+esc(frame.description||"无事件描述")+'</p></div>'+
-    liquidMovement+jarTransfer+liquidHistory+
+    liquidMovement+jarTransfer+reservationHistory+liquidHistory+
     '<div class="replay-buttons"><button class="button tiny subtle" data-exec-replay-action="first" data-handle="'+esc(handle)+'">起点</button><button class="button tiny subtle" data-exec-replay-action="prev" data-handle="'+esc(handle)+'">上一步</button><button class="button tiny '+(playing?'':'primary')+'" data-exec-replay-action="'+(playing?'pause':'play')+'" data-handle="'+esc(handle)+'">'+(playing?'暂停':'自动播放')+'</button><button class="button tiny subtle" data-exec-replay-action="next" data-handle="'+esc(handle)+'">下一步</button><button class="button tiny subtle" data-exec-replay-action="last" data-handle="'+esc(handle)+'">终点</button></div>'+
     '<input class="jar-replay-range" type="range" min="0" max="'+(frames.length-1)+'" value="'+index+'" data-exec-replay-range="'+esc(handle)+'" aria-label="整个 Execution 同步回放位置">'+
     '<div class="execution-replay-progress"><span>事件 '+(index+1)+' / '+frames.length+'</span><span>'+frame.states.size+' 只已识别 Jar</span></div><div class="execution-replay-grid">'+(rows||'<div class="empty-inline">该事件之前尚未出现可识别的 Jar 身份。</div>')+'</div>';
