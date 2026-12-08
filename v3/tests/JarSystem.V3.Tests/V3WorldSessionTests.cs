@@ -278,6 +278,48 @@ public sealed class V3WorldSessionTests
     }
 
     [Fact]
+    public void ExecutionEventProjectionPreservesActualNonZeroLiquidGateTransfer()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: new V3WorkbenchDefinition(
+                JarCapacity: 8,
+                LiquidCapacity: 8,
+                MainShapes: ["圆"],
+                ExtraShapes: ["方"],
+                AcceptedLiquids: [V3Liquid.Yin],
+                StoredLiquidType: V3Liquid.Yin,
+                StoredLiquidCount: 0),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+
+        var supplied = session.AddLiquid(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            V3Liquid.Yin,
+            1);
+        Assert.True(supplied.Accepted, supplied.Message);
+
+        var request = new V3OrderRequest(
+            V3OrderType.A,
+            new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Yin)] = 1 });
+        var preview = session.PreviewOrder(request);
+        Assert.True(preview.Feasible, preview.Message);
+
+        var started = session.StartOrder(request, out var handle);
+        Assert.True(started.Accepted, started.Message);
+        session.RunUntilIdle(32);
+
+        var gate = Assert.Single(
+            session.GetExecutionEvents(handle),
+            item => item.Kind == "GateOpened" &&
+                    item.LiquidMove is { Moved: > 0 });
+
+        Assert.Equal(V3Liquid.Yin, gate.LiquidMove!.Type);
+        Assert.Equal(1, gate.LiquidMove.Moved);
+        Assert.Equal(0, gate.LiquidMove.Remaining);
+        Assert.Equal(gate.LiquidCount, gate.LiquidMove.Moved);
+        Assert.Equal(gate.JarCount, gate.JarTransfer!.Moved);
+    }
+
+    [Fact]
     public void SessionRejectsCallsFromNonOwnerThread()
     {
         using var session = V3WorldSession.Create();
