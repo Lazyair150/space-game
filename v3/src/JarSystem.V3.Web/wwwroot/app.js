@@ -261,7 +261,6 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
     $("#startOrderBtn").disabled = true;
     state.world = result.snapshot;
     await loadWorld();
-    await loadSupply();
     state.shapeCatalog = shapeCatalog;
     renderShapeCatalogEditor();
     $("#worldSetupResult").textContent = "新 World 已创建：" + String(state.world.id?.value || state.world.id);
@@ -483,6 +482,7 @@ $("#simulationCyclesBtn").addEventListener("click", async () => {
     state.supply = result.supply;
     renderWorld();
     renderSupply();
+    await loadWorld();
     await loadWorldFlowEvents();
     await refreshOrderMonitors();
     toast(`已完成 ${result.completedCycles} 个模拟周期`);
@@ -495,7 +495,14 @@ $("#simulationCyclesBtn").addEventListener("click", async () => {
     button.textContent = original;
   }
 });
-$("#simulationCycleBtn").addEventListener("click", async () => { try { const r=await api("/api/simulation/cycle",{method:"POST"}); state.supply=r.supply; state.world=r.world; renderWorld(); renderSupply(); await refreshOrderMonitors(); await loadWorldFlowEvents(); toast("供给已先执行，随后推进一个 Scheduler Tick"); } catch(e){toast(e.message,true);} });
+$("#simulationCycleBtn").addEventListener("click", async () => {
+  try {
+    await api("/api/simulation/cycle",{method:"POST"});
+    await loadWorld();
+    await loadWorldFlowEvents();
+    toast("供给已先执行，随后推进一个 Scheduler Tick");
+  } catch(e){toast(e.message,true);}
+});
 
 $("#workbenchForm").addEventListener("submit", async (event) => {
   event.preventDefault(); const f = new FormData(event.currentTarget);
@@ -601,10 +608,10 @@ $("#startOrderBtn").addEventListener("click", async () => {
     if (!state.preview || state.world.version !== state.previewWorldVersion || state.world.sessionRevision !== state.previewSessionRevision)
       throw new Error("World 已变化，旧 Preview 失效，请重新预览。");
     const r = await api("/api/orders/start", {method:"POST",body:JSON.stringify(state.previewRequest)});
-    state.world = r.snapshot;
-    renderWorld();
-    toast("Execution 已启动：" + (r.executionHandle.value || r.executionHandle));
-    showView("executions");
+    await loadWorld();
+    await loadWorldFlowEvents();
+    toast("Execution 已启动：" + (r.executionHandle.value || r.executionHandle) + "；已返回世界总览");
+    showView("overview");
   } catch(e) { toast(e.message,true); }
 });
 addOrderLine("圆", "Empty", 1);
@@ -645,9 +652,15 @@ async function refreshOrderMonitors() {
       item.checking=false;
     }
   } finally {
+    const needsLatestSnapshot=state.monitorRefreshPending;
+    state.monitorRefreshPending=false;
+    if(needsLatestSnapshot) {
+      try { await loadWorld(); } catch(error) { toast("同步最新订单快照失败："+error.message,true); }
+      state.monitorRefreshPending=false;
+    }
     state.monitorBusy=false;
     renderOrderMonitors();
-    if(state.monitorRefreshPending) { state.monitorRefreshPending=false; window.setTimeout(refreshOrderMonitors,0); }
+    if(needsLatestSnapshot) window.setTimeout(refreshOrderMonitors,0);
   }
 }
 $("#monitorCurrentOrderBtn").addEventListener("click",()=>{
@@ -867,15 +880,15 @@ else{if(state.jarReplayTimer?.handle===handle)stopJarReplay();if(action==="first
 
 
 
-$("#tickBtn").addEventListener("click",async()=>{try{const r=await api("/api/scheduler/tick",{method:"POST"});state.world=r.snapshot;renderWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.tick,null,2);toast("Scheduler Tick 已推进");}catch(e){toast(e.message,true);}});
-$("#ticksBtn").addEventListener("click",async()=>{try{const n=Number($("#tickCount").value);const r=await api("/api/scheduler/ticks/"+n,{method:"POST"});state.world=r.snapshot;renderWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.ticks,null,2);toast("已推进 "+n+" 个 Scheduler Tick");}catch(e){toast(e.message,true);}});
-$("#runIdleBtn").addEventListener("click",async()=>{try{const r=await api("/api/scheduler/run-until-idle",{method:"POST",body:JSON.stringify({maxTicks:Number($("#maxTicks").value)})});state.world=r.snapshot;renderWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.run,null,2);toast("RunUntilIdle 完成；未推进资源生产");}catch(e){toast(e.message,true);}});
+$("#tickBtn").addEventListener("click",async()=>{try{const r=await api("/api/scheduler/tick",{method:"POST"});await loadWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.tick,null,2);toast("Scheduler Tick 已推进");}catch(e){toast(e.message,true);}});
+$("#ticksBtn").addEventListener("click",async()=>{try{const n=Number($("#tickCount").value);const r=await api("/api/scheduler/ticks/"+n,{method:"POST"});await loadWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.ticks,null,2);toast("已推进 "+n+" 个 Scheduler Tick");}catch(e){toast(e.message,true);}});
+$("#runIdleBtn").addEventListener("click",async()=>{try{const r=await api("/api/scheduler/run-until-idle",{method:"POST",body:JSON.stringify({maxTicks:Number($("#maxTicks").value)})});await loadWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.run,null,2);toast("RunUntilIdle 完成；未推进资源生产");}catch(e){toast(e.message,true);}});
 
 async function loadCommits() {
   try {const r=await api("/api/commits?afterCommitId=0&maxCount=256");$("#commitList").innerHTML=r.records.length?r.records.slice().reverse().map(c=>`<article class="commit-card"><div class="card-top"><b>Commit #${c.commitId}</b><span>World Version ${c.worldVersion}</span></div><strong>${esc(c.transition)}</strong><small>ExecutionId ${c.executionId??"—"} · ${c.snapshotCaptureFailed?"快照捕获失败":"快照已捕获"}</small><div class="tag-list">${(c.facts||[]).map(f=>`<span class="tag">${esc(f)}</span>`).join("")}</div></article>`).join(""):'<div class="empty-state">当前没有可读取的 Commit。</div>';}catch(e){toast(e.message,true);}
 }
 $("#refreshCommitsBtn").addEventListener("click",loadCommits);
-$("#refreshBtn").addEventListener("click",async()=>{try{await loadWorld();if(state.selectedView==="supply")await loadSupply();toast("World Snapshot 已刷新");}catch(e){toast(e.message,true);}});
+$("#refreshBtn").addEventListener("click",async()=>{try{await loadWorld();toast("World、Supply 与来源账本已同步");}catch(e){toast(e.message,true);}});
 $("#copySnapshotBtn").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(JSON.stringify(state.world,null,2));toast("Snapshot JSON 已复制");}catch(e){toast("复制失败："+e.message,true);}});
 
 (async()=>{try{
