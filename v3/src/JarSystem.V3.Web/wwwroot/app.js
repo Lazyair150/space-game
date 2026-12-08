@@ -686,7 +686,7 @@ function renderJarReplayPanel(handle) {
   if(!tracks.some(t=>t.id===pos.jarId))pos={jarId:tracks[0].id,index:0};
   const track=tracks.find(t=>t.id===pos.jarId);
   pos.index=Math.max(0,Math.min(pos.index,track.steps.length-1));state.jarReplayPositions.set(handle,pos);
-  const step=track.steps[pos.index],s=step.state,current=data.currentJarLocations.get(track.id),playing=state.jarReplayTimer?.handle===handle;
+  const step=track.steps[pos.index],s=step.state,current=data.currentJarLocations.get(track.id),playing=state.jarReplayTimer?.handle===handle&&state.jarReplayTimer?.mode==="jar";
   const options=tracks.map(t=>'<option value="'+esc(t.id)+'" '+(t.id===pos.jarId?'selected':'')+'>'+esc(t.id.slice(0,16))+' · '+esc(t.steps[t.steps.length-1].state.shape||"形状未知")+' / '+liquidLabel(t.steps[t.steps.length-1].state.liquid)+' · '+t.steps.length+' 事件</option>').join("");
   host.innerHTML='<div class="jar-replay-heading"><div><h3>单只 Jar 生命周期回放</h3><p>历史状态由本 Execution 的身份事件逐步重建；当前快照位置单独对照，不参与历史状态推演。</p></div><span class="tag">只读回放</span></div>'+
     '<div class="jar-replay-controls"><label>选择 Jar <select data-replay-select="'+esc(handle)+'">'+options+'</select></label><div class="replay-buttons">'+
@@ -743,7 +743,7 @@ $("#worldFlowEvents").addEventListener("click",event=>{const button=event.target
 if(action==="play"){stopJarReplay();if(index>=frames.length-1)index=0;state.executionReplayPositions.set(handle,index);const timer=window.setInterval(()=>{let next=state.executionReplayPositions.get(handle)||0;if(next>=frames.length-1){stopJarReplay();renderExecutionReplayPanel(handle);return;}state.executionReplayPositions.set(handle,++next);renderExecutionReplayPanel(handle);},900);state.jarReplayTimer={handle,mode:"execution",timer};}
 else{if(state.jarReplayTimer?.handle===handle)stopJarReplay();if(action==="first")index=0;if(action==="prev")index=Math.max(0,index-1);if(action==="next")index=Math.min(frames.length-1,index+1);if(action==="last")index=frames.length-1;state.executionReplayPositions.set(handle,index);}renderExecutionReplayPanel(handle);});
 $("#worldFlowEvents").addEventListener("click",event=>{const button=event.target.closest("[data-replay-action]");if(!button)return;const handle=button.dataset.handle,pos=state.jarReplayPositions.get(handle),track=state.jarReplayData.get(handle)?.tracks.find(t=>t.id===pos?.jarId);if(!pos||!track)return;const action=button.dataset.replayAction;
-if(action==="play"){stopJarReplay();if(pos.index>=track.steps.length-1)pos.index=0;const timer=window.setInterval(()=>{const p=state.jarReplayPositions.get(handle),t=state.jarReplayData.get(handle)?.tracks.find(x=>x.id===p?.jarId);if(!p||!t||p.index>=t.steps.length-1){stopJarReplay();renderJarReplayPanel(handle);return;}p.index++;renderJarReplayPanel(handle);},900);state.jarReplayTimer={handle,timer};}
+if(action==="play"){stopJarReplay();if(pos.index>=track.steps.length-1)pos.index=0;const timer=window.setInterval(()=>{const p=state.jarReplayPositions.get(handle),t=state.jarReplayData.get(handle)?.tracks.find(x=>x.id===p?.jarId);if(!p||!t||p.index>=t.steps.length-1){stopJarReplay();renderJarReplayPanel(handle);return;}p.index++;renderJarReplayPanel(handle);},900);state.jarReplayTimer={handle,mode:"jar",timer};}
 else{if(state.jarReplayTimer?.handle===handle)stopJarReplay();if(action==="first")pos.index=0;if(action==="prev")pos.index=Math.max(0,pos.index-1);if(action==="next")pos.index=Math.min(track.steps.length-1,pos.index+1);if(action==="last")pos.index=track.steps.length-1;}renderJarReplayPanel(handle);});
 
 
