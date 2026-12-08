@@ -100,6 +100,17 @@ jobs:
             -d '{"type":"A","lines":[{"type":{"shape":"圆","liquid":"Empty"},"count":1},{"type":{"shape":"方","liquid":"Empty"},"count":2},{"type":{"shape":"三角","liquid":"Yin"},"count":1},{"type":{"shape":"圆","liquid":"Empty"},"count":1}]}')
           python3 -c 'import json,sys; data=json.loads(sys.argv[1]); assert data["totalJars"] == 5, data' "$order_preview"
 
+          echo "Smoke: resource zone bootstrap configuration"
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/world/recreate \
+            -H 'Content-Type: application/json' \
+            -d '{"resourceJarCapacity":2,"resourceLiquidCapacity":3,"resourceAcceptedLiquids":["Yin"]}' > /tmp/v3-recreated-world.json
+          curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/world > /tmp/v3-recreated-snapshot.json
+          python3 -c 'import json; data=json.load(open("/tmp/v3-recreated-snapshot.json")); zone=next(z for z in data["zones"] if z["zone"]=="Resource"); assert zone["jarCapacity"] == 2 and zone["liquidCapacity"] == 3, zone'
+          rejected_status=$(curl --max-time 15 --silent -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:5080/api/resources/liquids \
+            -H 'Content-Type: application/json' \
+            -d '{"zone":"Resource","type":"Yang","count":1}')
+          test "$rejected_status" = "409"
+
       - name: Test
         run: dotnet test JarSystem.V3.slnx --configuration Release --no-build --no-restore --show-live-output on
 
