@@ -99,6 +99,7 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 - [39–45 ADR、设计说明与最终交付验收报告]
 - [25–31 V3 规则世界、动态 Workbench 装配、槽位合同与一等公民审计]
 - [46 只读订单预览 API 设计](docs/46-V3只读订单预览API设计.md)：Preview 与 Start 共用启动前只读预检；定义可行性、计划摘要、液体成本字段和无副作用验收。
+- [51 V3 可视化操作台重新设计](docs/51-V3可视化操作台重新设计.md)：以 Contracts / Runtime 为唯一宿主边界，重新规划世界、工作台、资源、订单预览、执行、调度、提交观察与 API 诊断工作区；明确现有接口缺口与实施阶段。
 - [47 当前开工指导](docs/47-开工指导-三层契约落实与系统修正.md)：待评审的三层契约落实计划；它不是已批准的代码改动授权。
 - `src/JarSystem.V3.Contracts/`：稳定 ID、命令结果、DTO 与 API 版本。
 - `src/JarSystem.V3.Runtime/`：`V3WorldSession` 会话门面、命令、快照、推进和状态通知。
