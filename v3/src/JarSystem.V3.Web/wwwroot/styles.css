@@ -173,3 +173,16 @@
 .history-flow-unlocated span,.history-flow-unlocated>small{font-size:9px;color:var(--muted);overflow-wrap:anywhere}
 @media(max-width:900px){.history-flow-board{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.history-flow-board{grid-template-columns:1fr}.history-flow-heading{align-items:flex-start;flex-direction:column}}
+
+
+/* Execution replay: structured gate liquid transfer facts */
+.execution-resource-event{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}
+.execution-resource-event>div{display:grid;gap:3px;padding:8px 10px;border:1px solid rgba(125,211,252,.2);border-radius:7px;background:rgba(12,28,42,.62);min-width:0}
+.execution-resource-event b,.execution-liquid-history>b{font-size:9px;color:var(--muted)}
+.execution-resource-event span{font-size:11px;font-weight:700}
+.execution-resource-event small,.execution-liquid-history small{font-size:8px;color:var(--muted);overflow-wrap:anywhere}
+.execution-transfer-summary{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.execution-transfer-summary span,.execution-liquid-history>div>span{font-size:9px;padding:5px 7px;border:1px solid var(--line);border-radius:5px;background:rgba(5,12,20,.4)}
+.execution-liquid-history{display:grid;gap:6px;margin:7px 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:7px}
+.execution-liquid-history>div{display:flex;flex-wrap:wrap;gap:5px}
+@media(max-width:480px){.execution-resource-event{grid-template-columns:1fr}}
