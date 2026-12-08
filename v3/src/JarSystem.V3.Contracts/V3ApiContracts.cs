@@ -107,7 +107,8 @@ public sealed record V3WorldOptions(
     int InitialResourceLiquidCount = 0,
     int ResourceJarCapacity = int.MaxValue,
     int ResourceLiquidCapacity = int.MaxValue,
-    IReadOnlyList<V3Liquid>? ResourceAcceptedLiquids = null,\n    IReadOnlyList<V3ShapeDefinition>? ShapeCatalog = null);
+    IReadOnlyList<V3Liquid>? ResourceAcceptedLiquids = null,
+    IReadOnlyList<V3ShapeDefinition>? ShapeCatalog = null);
 
 /// <summary>资源地址必须且只能指定 Zone 或 Workbench 身份之一。</summary>
 public readonly record struct V3ResourceAddress(V3Zone? Zone, V3WorkbenchId? Workbench)
@@ -326,7 +327,8 @@ public sealed record V3WorldSnapshot(
     int SchedulerTick,
     IReadOnlyList<V3ZoneSnapshot> Zones,
     IReadOnlyList<V3WorkbenchSnapshot> Workbenches,
-    IReadOnlyList<V3ExecutionSnapshot> Executions,\n    IReadOnlyList<V3ShapeDefinition>? ShapeCatalog = null);
+    IReadOnlyList<V3ExecutionSnapshot> Executions,
+    IReadOnlyList<V3ShapeDefinition>? ShapeCatalog = null);
 
 public sealed class V3StateChangedEventArgs(
     V3WorldId worldId,
