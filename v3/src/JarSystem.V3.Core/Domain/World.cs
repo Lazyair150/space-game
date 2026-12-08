@@ -63,14 +63,20 @@ public sealed class World
     {
     }
 
-    public World(Workbench? main, Workbench? secondary, IEnumerable<JarTypeId>? additionalTypeIds)
+    public World(
+        Workbench? main,
+        Workbench? secondary,
+        IEnumerable<JarTypeId>? additionalTypeIds,
+        int resourceJarCapacity = int.MaxValue,
+        int resourceLiquidCapacity = int.MaxValue,
+        IEnumerable<LiquidMark>? resourceAcceptedLiquids = null)
     {
         _additionalJarTypeIds = (additionalTypeIds ?? Array.Empty<JarTypeId>())
             .Where(typeId => typeId.Value > 0)
             .ToHashSet();
 
         IncarnationId = WorldIncarnationId.New();
-        Resource = new Zone("资源区");
+        Resource = new Zone("资源区", jarCapacity: resourceJarCapacity, liquidCapacity: resourceLiquidCapacity, acceptedLiquids: resourceAcceptedLiquids);
         Main = new Zone("主工作台区", main, isWorkbenchSlot: true);
         Secondary = new Zone("从工作台区", secondary, isWorkbenchSlot: true);
         Order = new Zone("订单区", acceptedLiquids: Array.Empty<LiquidMark>());
