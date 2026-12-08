@@ -938,7 +938,7 @@ public sealed class Execution
         {
             stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceBoundaryResolved", false,
                 boundary.FromZone.ToString(), sourceFailure ?? "来源区域无法解析", sourceFailure));
-            return Fail(sourceFailure!, stepChecks);
+            return SkipAction(sourceFailure!, stepChecks);
         }
         stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceBoundaryResolved", true,
             boundary.FromZone.ToString(), source.Name));
@@ -947,7 +947,7 @@ public sealed class Execution
         {
             stepChecks.Add(new ExecutionStepCheck("Precondition", "TargetBoundaryResolved", false,
                 boundary.ToZone.ToString(), targetFailure ?? "目标区域无法解析", targetFailure));
-            return Fail(targetFailure!, stepChecks);
+            return SkipAction(targetFailure!, stepChecks);
         }
         stepChecks.Add(new ExecutionStepCheck("Precondition", "TargetBoundaryResolved", true,
             boundary.ToZone.ToString(), target.Name));
@@ -962,7 +962,7 @@ public sealed class Execution
                 var reason = $"闸门 {gate.From}→{gate.To} 找不到计划载荷 {modelJar}。";
                 stepChecks.Add(new ExecutionStepCheck("Precondition", "PlannedJarMapped", false,
                     modelJar.ToString(), "未映射真实 Jar", reason));
-                return Fail(reason, stepChecks);
+                return SkipAction(reason, stepChecks);
             }
 
             var inZone = realJars
@@ -975,8 +975,8 @@ public sealed class Execution
                 count.ToString(), inZone.Count.ToString(), enoughJars ? null : "源区缺少计划要求的 Jar"));
             if (!enoughJars)
             {
-                return Fail(
-                    $"闸门 {gate.From}→{gate.To} 需要 {count} 只 {modelJar}，源区只有 {inZone.Count} 只。", stepChecks);
+                return SkipAction(
+                    $"闸门 {gate.From}→{gate.To} 需要 {count} 只 {modelJar}，源区只有 {inZone.Count} 只；本次放闸未发生。", stepChecks);
             }
 
             requested.AddRange(inZone);
@@ -995,7 +995,7 @@ public sealed class Execution
             liquidCount.ToString(), availableLiquid.ToString(), enoughLiquid ? null : "来源区可用液体不足"));
         if (!enoughLiquid)
         {
-            return Fail($"闸门 {gate.From}→{gate.To} 需要 {liquidCount} 份 {liquidType}，可用 {availableLiquid}。", stepChecks);
+            return SkipAction($"闸门 {gate.From}→{gate.To} 需要 {liquidCount} 份 {liquidType}，实际可用 {availableLiquid}；本次放闸未发生。", stepChecks);
         }
         var moves = new List<JarMove>();
         var liquidMoved = 0;
@@ -1156,7 +1156,7 @@ public sealed class Execution
         if (!result.Accepted)
         {
             stepChecks.Add(new ExecutionStepCheck("Commit", "GateCommit", false, "提交成功", result.Message ?? "转移被拒绝", result.Message));
-            return Fail(result.Message ?? $"闸门 {gate.From}→{gate.To} 转移失败。", stepChecks);
+            return SkipAction(result.Message ?? $"闸门 {gate.From}→{gate.To} 未发生转移。", stepChecks);
         }
 
         if (partial)
@@ -1189,7 +1189,7 @@ public sealed class Execution
             reservationsFollowed ? null : "执行专属预留账本与转移量不符"));
         var postconditionsSatisfied = jarsArrived && liquidArrived && reservationsFollowed;
         EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved,
-            false, null, stepChecks, postconditionsSatisfied ? "Succeeded" : "Failed");
+            false, null, stepChecks, postconditionsSatisfied ? "Succeeded" : "ObservedMismatch");
         // 动作后置条件是事实核对，不是订单验收。部分转移或与预测不同的结果
         // 记录在事件中；后续动作继续面对真实世界，最终只在交付边界判定订单。
         return true;
@@ -1397,7 +1397,9 @@ public sealed class Execution
             new("Postcondition", "JarCurrentType", completedSource.Type == completedOperation.Target.Type,
                 completedOperation.Target.Type.ToString(), completedSource.Type.ToString()),
         };
-        var postconditionSatisfied = operationChecks.All(check => check.Passed);
+        var postconditionSatisfied = operationChecks
+            .Where(check => check.Phase == "Postcondition")
+            .All(check => check.Passed);
 
         _operated.Add(completedSource);
         if (!_map.TryGetValue(_pendingOperation.Target, out var targets))
@@ -1434,7 +1436,7 @@ public sealed class Execution
                     result.After!.Value),
             ],
             LiquidReservationChanges: operationReservationChanges,
-            StepStatus: postconditionSatisfied ? "Succeeded" : "Failed",
+            StepStatus: postconditionSatisfied ? "Succeeded" : "ObservedMismatch",
             CanRetry: false,
             StepChecks: operationChecks));
 
