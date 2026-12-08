@@ -242,6 +242,11 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = new FormData(event.currentTarget);
   const accepted = form.getAll("resourceAcceptedLiquids");
+  const resourceJarCapacity=Number(form.get("resourceJarCapacity"));
+  const resourceLiquidCapacity=Number(form.get("resourceLiquidCapacity"));
+  if(!Number.isInteger(resourceJarCapacity)||resourceJarCapacity<1||!Number.isInteger(resourceLiquidCapacity)||resourceLiquidCapacity<1||accepted.length===0) {
+    toast("资源区 Jar/液体容量必须为正整数，且至少接受一种液性。",true);return;
+  }
   const shapeCatalog = readShapeCatalogEditor();
   const names = shapeCatalog.map(shape => shape.name);
   if (!shapeCatalog.length || shapeCatalog.some(shape => !Number.isInteger(shape.id) || shape.id <= 0 || !shape.name || !shape.symbol) ||
@@ -256,8 +261,8 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
     secondaryWorkbench: null,
     initialResourceLiquidType: "Empty",
     initialResourceLiquidCount: 0,
-    resourceJarCapacity: Number(form.get("resourceJarCapacity")),
-    resourceLiquidCapacity: Number(form.get("resourceLiquidCapacity")),
+    resourceJarCapacity,
+    resourceLiquidCapacity,
     resourceAcceptedLiquids: accepted
   };
   try {
