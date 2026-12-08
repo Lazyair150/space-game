@@ -512,6 +512,16 @@ public sealed class V3WorldSession : IDisposable
             var jarTransfer = item.JarTransfer is { } transfer
                 ? new V3ExecutionJarTransfer(transfer.Requested, transfer.Moved, transfer.Remaining)
                 : null;
+            IReadOnlyList<V3ExecutionLiquidReservationChange>? reservationChanges =
+                item.LiquidReservationChanges is { Count: > 0 } changes
+                    ? Array.AsReadOnly(changes.Select(change => new V3ExecutionLiquidReservationChange(
+                        ToApi(change.Zone),
+                        ToApi(change.Type),
+                        change.Reserved,
+                        change.Consumed,
+                        change.Released,
+                        change.Remaining)).ToArray())
+                    : null;
 
             events.Add(new V3ExecutionEvent(
                 handle,
@@ -530,7 +540,8 @@ public sealed class V3WorldSession : IDisposable
                 moves,
                 changes,
                 liquidMove,
-                jarTransfer));
+                jarTransfer,
+                reservationChanges));
         }
 
         return Array.AsReadOnly(events.ToArray());
