@@ -32,7 +32,7 @@ app.MapGet("/api/meta", () => new
         "resource.liquid.add", "resource.liquid.remove", "resource.liquid.transfer",
         "order.preview", "order.start", "execution.abort", "execution.inspect",
         "scheduler.advanceTick", "scheduler.advanceTicks", "scheduler.runUntilIdle",
-        "supply.advanceCycle", "supply.pause", "supply.rate", "supply.producer.create", "supply.producer.update", "supply.producer.delete", "observer.commits", "observer.executionEvents", "observer.diagnostics"
+        "supply.advanceCycle", "supply.pause", "supply.rate", "supply.producer.create", "supply.producer.update", "supply.producer.delete", "simulation.runner.status", "simulation.runner.start", "simulation.runner.stop", "observer.commits", "observer.executionEvents", "observer.diagnostics"
     },
     unavailable = new[]
     {
