@@ -33,6 +33,7 @@ public enum V3ExecutionState
     Delivered,
     Aborted,
     Failed,
+    Faulted,
 }
 
 public enum V3ErrorCode
