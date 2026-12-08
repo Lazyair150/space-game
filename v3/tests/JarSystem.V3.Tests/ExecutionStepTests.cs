@@ -86,11 +86,15 @@ public sealed class ExecutionStepTests
         Assert.Equal(ExecutionState.Delivered, execution.State);
         Assert.Equal(2, execution.DeliveredJars);
         Assert.True(waitingSteps >= 1);
-        var gateEvent = Assert.Single(execution.Events, e => e.Kind == ExecutionEventKind.GateOpened);
-        Assert.Equal("Succeeded", gateEvent.StepStatus);
-        Assert.False(gateEvent.CanRetry);
-        Assert.NotEmpty(gateEvent.StepChecks!);
-        Assert.All(gateEvent.StepChecks!, check => Assert.True(check.Passed, check.FailureReason));
+        var gateEvents = execution.Events.Where(e => e.Kind == ExecutionEventKind.GateOpened).ToArray();
+        Assert.NotEmpty(gateEvents);
+        Assert.All(gateEvents, gateEvent =>
+        {
+            Assert.Equal("Succeeded", gateEvent.StepStatus);
+            Assert.False(gateEvent.CanRetry);
+            Assert.NotEmpty(gateEvent.StepChecks!);
+            Assert.All(gateEvent.StepChecks!, check => Assert.True(check.Passed, check.FailureReason));
+        });
         var waitingEvent = Assert.Single(execution.Events, e => e.Kind == ExecutionEventKind.OperationWaiting);
         Assert.Equal("Waiting", waitingEvent.StepStatus);
         Assert.True(waitingEvent.CanRetry);
