@@ -39,6 +39,9 @@ jobs:
       - name: Restore
         run: dotnet restore JarSystem.V3.slnx
 
+      - name: Validate Web Console JavaScript
+        run: node --check src/JarSystem.V3.Web/wwwroot/app.js
+
       - name: Build
         run: dotnet build JarSystem.V3.slnx --configuration Release --no-restore
 
