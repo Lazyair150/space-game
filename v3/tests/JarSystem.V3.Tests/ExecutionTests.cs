@@ -95,6 +95,35 @@ public sealed class ExecutionTests
     }
 
     [Fact]
+    public void PartialGateTransferIsRecordedAndOnlyFinalDeliveryRejectsTheOrder()
+    {
+        var main = TestData.MainWorkbench(jarCapacity: 3);
+        var world = new World(main, TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("方"));
+        world.Resource.AddJar(TestData.Jar("方"));
+        var demand = Demand(OrderType.A, ("方", LiquidMark.Empty, 2));
+        var execution = Execution.Create(world, demand);
+
+        // 执行开始后，外部占用目的区两个槽位；本次放闸只能接收一只 Jar。
+        world.Main.AddJar(TestData.Jar("圆"));
+        world.Main.AddJar(TestData.Jar("圆"));
+
+        Assert.Equal(ExecutionState.Failed, execution.Run());
+        var partial = Assert.Single(execution.Events, item =>
+            item.Kind == ExecutionEventKind.GateOpened && item.StepStatus == "Partial");
+        Assert.Equal(2, partial.JarTransfer!.Requested);
+        Assert.Equal(1, partial.JarTransfer.Moved);
+        Assert.Equal(1, partial.JarTransfer.Remaining);
+        Assert.DoesNotContain(execution.Events.TakeWhile(item => item != partial),
+            item => item.Kind == ExecutionEventKind.Failed);
+        var finalVerdict = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Failed);
+        Assert.StartsWith("最终验收未通过", finalVerdict.Description, StringComparison.Ordinal);
+        Assert.Contains(finalVerdict.StepChecks!, check => check.Code == "DeliveryJarCount" && !check.Passed);
+        Assert.Single(world.Main.Jars, jar => jar.Type == TestData.Jar("方").Type);
+        Assert.Equal(1, world.Resource.Jars.Count);
+    }
+
+    [Fact]
     public void CrossExecutionCanReuseReturnedJar()
     {
         var main = new Workbench(
