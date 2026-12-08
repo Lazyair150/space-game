@@ -5,7 +5,7 @@ const defaultShapeCatalog = [
   { id: 3, name: "长", symbol: "▱", color: "#34d399" },
   { id: 4, name: "三角", symbol: "△", color: "#fbbf24" }
 ];
-const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, meta: null, selectedView: "overview" };
+const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, meta: null, selectedView: "overview", jarReplayData: new Map(), jarReplayPositions: new Map(), jarReplayTimer: null };
 const liquidLabel = (value) => ({ Empty: "空", Yin: "阴", Yang: "阳" }[value] || value || "—");
 const zoneLabel = (value) => ({ Resource: "资源区", Main: "主工作台", Secondary: "从工作台", Order: "订单区" }[value] || value);
 const shapeMeta = (name) => state.shapeCatalog.find(shape => shape.name === name) || { symbol: "◇", color: "#7dd3fc" };
@@ -621,44 +621,60 @@ function jarIdentityKey(jar) {
   const raw=jar?.id?.value||jar?.id;
   return raw==null?"":String(raw);
 }
-function renderExecutionTimeline(execution, events, currentJarLocations) {
-  const handle=String(execution.handle?.value||execution.handle);
-  const ordered=events.slice().sort((a,b)=>a.sequence-b.sequence);
-  const deliveredFacts=new Map();
-  for(const event of ordered) for(const jar of event.deliveredJars||[]) {
-    const id=jarIdentityKey(jar);
-    if(id) deliveredFacts.set(id,{jar,event});
-  }
-  const identityRows=[...deliveredFacts.entries()].map(([id,fact])=>{
-    const current=currentJarLocations.get(id);
-    const deliveredZone=fact.event.toZone;
-    const location=current?zoneLabel(current.zone):"当前快照未包含";
-    const status=current?"仍可在当前快照定位":"交付事件已记录；当前快照未定位";
-    return `<div class="execution-identity-row"><div><b>${esc(String(id).slice(0,16))}</b><small>${esc(fact.jar.shape)} / ${liquidLabel(fact.jar.liquid)}</small></div><div><span>交付事件 #${fact.event.sequence} · ${esc(deliveredZone||"区域未记录")}</span><strong>${esc(location)}</strong><small>${status}</small></div></div>`;
-  }).join("");
-  const timeline=ordered.map(event=>{
-    const from=event.fromZone?zoneLabel(event.fromZone):"未记录";
-    const to=event.toZone?zoneLabel(event.toZone):"未记录";
-    const direction=event.fromZone||event.toZone?`${from} → ${to}`:"事件未提供区域变化";
-    const identityFacts=[
-      ...(event.jars||[]).map(j=>({kind:"参与/锁定",jar:j,detail:"事件携带的 Jar 身份"})),
-      ...(event.jarMoves||[]).map(m=>({kind:"区域移动",jar:m,detail:`${m.fromZone} [${m.sourceIndex}] → ${m.toZone} [${m.targetIndex}]`})),
-      ...(event.jarChanges||[]).map(c=>({kind:"加工变化",jar:{id:c.id,shape:c.shapeAfter,liquid:c.liquidAfter},detail:`${c.shapeBefore}/${liquidLabel(c.liquidBefore)} → ${c.shapeAfter}/${liquidLabel(c.liquidAfter)} · ${c.zone} 槽位 ${c.slotIndex}`})),
-      ...(event.deliveredJars||[]).map(j=>({kind:"交付",jar:j,detail:"最终交付身份"}))
-    ];
-    const uniqueFacts=new Map();
-    for(const fact of identityFacts){
-      const id=jarIdentityKey(fact.jar);
-      const key=`${fact.kind}:${id}:${fact.detail}`;
-      uniqueFacts.set(key,{...fact,id});
+function buildJarReplay(events) {
+  const tracks=new Map();
+  for(const event of events.slice().sort((a,b)=>a.sequence-b.sequence)) {
+    const facts=new Map();
+    for(const jar of event.jars||[]){const id=jarIdentityKey(jar);if(id)facts.set(id,{id,shape:jar.shape,liquid:jar.liquid,kind:"参与/锁定",detail:"事件明确记录 Jar 参与身份"});}
+    for(const move of event.jarMoves||[]){const id=jarIdentityKey(move);if(id)facts.set(id,{...(facts.get(id)||{}),id,shape:move.shape,liquid:move.liquid,kind:"区域移动",zone:move.toZone,slot:move.targetIndex,detail:move.fromZone+" ["+move.sourceIndex+"] → "+move.toZone+" ["+move.targetIndex+"]"});}
+    for(const change of event.jarChanges||[]){const id=jarIdentityKey(change);if(id)facts.set(id,{...(facts.get(id)||{}),id,shape:change.shapeAfter,liquid:change.liquidAfter,kind:"加工变化",zone:change.zone,slot:change.slotIndex,detail:change.shapeBefore+"/"+liquidLabel(change.liquidBefore)+" → "+change.shapeAfter+"/"+liquidLabel(change.liquidAfter)});}
+    for(const jar of event.deliveredJars||[]){const id=jarIdentityKey(jar);if(id)facts.set(id,{...(facts.get(id)||{}),id,shape:jar.shape,liquid:jar.liquid,kind:"交付",zone:event.toZone||null,detail:"事件明确记录交付身份"});}
+    for(const [id,fact] of facts){
+      if(!tracks.has(id))tracks.set(id,{id,steps:[]});
+      const track=tracks.get(id),previous=track.steps.length?track.steps[track.steps.length-1].state:{shape:null,liquid:null,zone:null,slot:null,status:"尚无已知状态"};
+      const next={...previous};
+      if(fact.shape!=null)next.shape=fact.shape;if(fact.liquid!=null)next.liquid=fact.liquid;
+      if(fact.zone!=null)next.zone=fact.zone;if(fact.slot!=null)next.slot=fact.slot;
+      next.status=fact.kind==="交付"?"已交付":fact.kind==="区域移动"?"已移动":fact.kind==="加工变化"?"已加工":(next.status==="尚无已知状态"?"已记录参与":next.status);
+      track.steps.push({sequence:event.sequence,kind:event.kind,stageIndex:event.stageIndex,description:event.description,fact,state:next});
     }
-    const jars=[...uniqueFacts.values()].map(fact=>{
-      const current=currentJarLocations.get(fact.id);
-      return `<span class="timeline-jar" title="JarId ${esc(fact.id)}"><b>${esc(fact.kind)}</b> · ${esc(fact.id.slice(0,12))} · ${esc(fact.jar.shape)} / ${liquidLabel(fact.jar.liquid)} · ${esc(fact.detail)}${current?` · 当前 ${zoneLabel(current.zone)}`:" · 当前快照未定位"}</span>`;
-    }).join("");
-    return `<article class="timeline-event"><div class="timeline-marker"><b>#${event.sequence}</b><span>${esc(event.kind)}</span></div><div class="timeline-content"><div class="timeline-event-head"><b>Stage ${fmt(event.stageIndex)}</b><span>${esc(direction)}</span></div><p>${esc(event.description)}</p><small>Actual Cost ${fmt(event.cost)} · Jar Count ${fmt(event.jarCount)} · Liquid Count ${fmt(event.liquidCount)}</small>${jars?`<div class="timeline-jars">${jars}</div>`:""}</div></article>`;
+  }
+  return [...tracks.values()].sort((a,b)=>a.id.localeCompare(b.id));
+}
+function renderJarReplayPanel(handle) {
+  const host=document.querySelector('[data-jar-replay="'+CSS.escape(handle)+'"]'),data=state.jarReplayData.get(handle);
+  if(!host||!data)return;
+  const tracks=data.tracks;
+  if(!tracks.length){host.innerHTML='<div class="empty-inline">事件中没有携带可识别 JarId 的身份事实。</div>';return;}
+  let pos=state.jarReplayPositions.get(handle)||{jarId:tracks[0].id,index:0};
+  if(!tracks.some(t=>t.id===pos.jarId))pos={jarId:tracks[0].id,index:0};
+  const track=tracks.find(t=>t.id===pos.jarId);
+  pos.index=Math.max(0,Math.min(pos.index,track.steps.length-1));state.jarReplayPositions.set(handle,pos);
+  const step=track.steps[pos.index],s=step.state,current=data.currentJarLocations.get(track.id),playing=state.jarReplayTimer?.handle===handle;
+  const options=tracks.map(t=>'<option value="'+esc(t.id)+'" '+(t.id===pos.jarId?'selected':'')+'>'+esc(t.id.slice(0,16))+' · '+esc(t.steps[t.steps.length-1].state.shape||"形状未知")+' / '+liquidLabel(t.steps[t.steps.length-1].state.liquid)+' · '+t.steps.length+' 事件</option>').join("");
+  host.innerHTML='<div class="jar-replay-heading"><div><h3>单只 Jar 生命周期回放</h3><p>历史状态由本 Execution 的身份事件逐步重建；当前快照位置单独对照，不参与历史状态推演。</p></div><span class="tag">只读回放</span></div>'+
+    '<div class="jar-replay-controls"><label>选择 Jar <select data-replay-select="'+esc(handle)+'">'+options+'</select></label><div class="replay-buttons">'+
+    '<button class="button tiny subtle" data-replay-action="first" data-handle="'+esc(handle)+'">起点</button><button class="button tiny subtle" data-replay-action="prev" data-handle="'+esc(handle)+'">上一步</button><button class="button tiny '+(playing?'':'primary')+'" data-replay-action="'+(playing?'pause':'play')+'" data-handle="'+esc(handle)+'">'+(playing?'暂停':'自动播放')+'</button><button class="button tiny subtle" data-replay-action="next" data-handle="'+esc(handle)+'">下一步</button><button class="button tiny subtle" data-replay-action="last" data-handle="'+esc(handle)+'">终点</button></div></div>'+
+    '<input class="jar-replay-range" type="range" min="0" max="'+(track.steps.length-1)+'" value="'+pos.index+'" data-replay-range="'+esc(handle)+'" aria-label="Jar 历史回放位置">'+
+    '<div class="jar-replay-state"><div class="jar-replay-type"><strong>'+esc(s.shape||"形状未知")+' / '+liquidLabel(s.liquid)+'</strong><span class="status-pill accent">'+esc(s.status)+'</span></div>'+
+    '<div class="jar-replay-facts"><span>历史回放位置：'+esc(s.zone?zoneLabel(s.zone):"事件未记录")+' · '+(s.slot==null?"槽位未记录":"槽位 "+s.slot)+'</span><span>当前快照位置：'+(current?esc(zoneLabel(current.zone)):"当前快照未包含")+'</span></div>'+
+    '<p>'+esc(step.fact.detail)+' · '+esc(step.description||step.kind)+'</p><small>历史事件 #'+step.sequence+' · Stage '+fmt(step.stageIndex)+' · 当前回放步 '+(pos.index+1)+'/'+track.steps.length+'</small></div>';
+}
+function stopJarReplay(){if(state.jarReplayTimer)window.clearInterval(state.jarReplayTimer.timer);state.jarReplayTimer=null;}
+function renderExecutionTimeline(execution,events,currentJarLocations){
+  const handle=String(execution.handle?.value||execution.handle),ordered=events.slice().sort((a,b)=>a.sequence-b.sequence),delivered=new Map();
+  for(const event of ordered)for(const jar of event.deliveredJars||[]){const id=jarIdentityKey(jar);if(id)delivered.set(id,{jar,event});}
+  const tracks=buildJarReplay(ordered);state.jarReplayData.set(handle,{tracks,currentJarLocations});
+  if(!state.jarReplayPositions.has(handle)||!tracks.some(t=>t.id===state.jarReplayPositions.get(handle).jarId))state.jarReplayPositions.set(handle,{jarId:tracks[0]?.id||"",index:0});
+  const identityRows=[...delivered.entries()].map(([id,f])=>{const current=currentJarLocations.get(id);return '<div class="execution-identity-row"><div><b>'+esc(id.slice(0,16))+'</b><small>'+esc(f.jar.shape)+' / '+liquidLabel(f.jar.liquid)+'</small></div><div><span>交付事件 #'+f.event.sequence+' · '+esc(f.event.toZone||"区域未记录")+'</span><strong>'+(current?esc(zoneLabel(current.zone)):"当前快照未包含")+'</strong><small>'+(current?"仍可在当前快照定位":"交付事件已记录；当前快照未定位")+'</small></div></div>';}).join("");
+  const timeline=ordered.map(event=>{
+    const direction=event.fromZone||event.toZone?(event.fromZone?zoneLabel(event.fromZone):"未记录")+" → "+(event.toZone?zoneLabel(event.toZone):"未记录"):"事件未提供区域变化";
+    const facts=[...(event.jars||[]).map(j=>({kind:"参与/锁定",jar:j,detail:"事件携带的 Jar 身份"})),...(event.jarMoves||[]).map(m=>({kind:"区域移动",jar:m,detail:m.fromZone+" ["+m.sourceIndex+"] → "+m.toZone+" ["+m.targetIndex]})),...(event.jarChanges||[]).map(c=>({kind:"加工变化",jar:{id:c.id,shape:c.shapeAfter,liquid:c.liquidAfter},detail:c.shapeBefore+"/"+liquidLabel(c.liquidBefore)+" → "+c.shapeAfter+"/"+liquidLabel(c.liquidAfter)+" · "+c.zone+" 槽位 "+c.slotIndex})),...(event.deliveredJars||[]).map(j=>({kind:"交付",jar:j,detail:"最终交付身份"}))];
+    const unique=new Map();for(const f of facts){const id=jarIdentityKey(f.jar);if(id)unique.set(f.kind+":"+id+":"+f.detail,{...f,id});}
+    const jars=[...unique.values()].map(f=>'<span class="timeline-jar" title="JarId '+esc(f.id)+'"><b>'+esc(f.kind)+'</b> · '+esc(f.id.slice(0,12))+' · '+esc(f.jar.shape)+' / '+liquidLabel(f.jar.liquid)+' · '+esc(f.detail)+(currentJarLocations.has(f.id)?' · 当前 '+zoneLabel(currentJarLocations.get(f.id).zone):' · 当前快照未定位')+'</span>').join("");
+    return '<article class="timeline-event"><div class="timeline-marker"><b>#'+event.sequence+'</b><span>'+esc(event.kind)+'</span></div><div class="timeline-content"><div class="timeline-event-head"><b>Stage '+fmt(event.stageIndex)+'</b><span>'+esc(direction)+'</span></div><p>'+esc(event.description)+'</p><small>Actual Cost '+fmt(event.cost)+' · Jar Count '+fmt(event.jarCount)+' · Liquid Count '+fmt(event.liquidCount)+'</small>'+(jars?'<div class="timeline-jars">'+jars+'</div>':"")+'</div></article>';
   }).join("");
-  return `<article class="flow-event-group execution-timeline-group"><div class="card-top"><b>Execution · ${esc(handle.slice(0,16))}</b><span class="status-pill ${["Delivered","Aborted","Failed"].includes(execution.state)?"":"accent"}">${esc(execution.state)}</span></div><div class="timeline-summary"><span>${ordered.length} 条事件</span><span>${deliveredFacts.size} 只可识别交付 Jar</span><span>按本 Execution Sequence 正序</span></div><div class="execution-timeline">${timeline||'<div class="empty-state">该 Execution 没有事件。</div>'}</div><div class="identity-ledger"><h3>交付 Jar 身份追踪</h3><p>只对 Delivered 事件明确携带的 JarId 建立身份记录；当前所在区域仅在当前 World Snapshot 找到相同 JarId 时显示。</p>${identityRows||'<div class="empty-inline">尚无携带 JarId 的 Delivered 事件。</div>'}</div></article>`;
+  return '<article class="flow-event-group execution-timeline-group"><div class="card-top"><b>Execution · '+esc(handle.slice(0,16))+'</b><span class="status-pill '+(["Delivered","Aborted","Failed"].includes(execution.state)?"":"accent")+'">'+esc(execution.state)+'</span></div><div class="timeline-summary"><span>'+ordered.length+' 条事件</span><span>'+delivered.size+' 只可识别交付 Jar</span><span>'+tracks.length+' 只可追踪 Jar</span><span>按本 Execution Sequence 正序</span></div><div class="jar-replay-panel" data-jar-replay="'+esc(handle)+'"></div><div class="execution-timeline">'+(timeline||'<div class="empty-state">该 Execution 没有事件。</div>')+'</div><div class="identity-ledger"><h3>交付 Jar 身份追踪</h3><p>当前所在区域仅在当前 World Snapshot 找到相同 JarId 时显示。</p>'+(identityRows||'<div class="empty-inline">尚无携带 JarId 的 Delivered 事件。</div>')+'</div></article>';
 }
 async function loadWorldFlowEvents() {
   const host=$("#worldFlowEvents"),button=$("#refreshFlowEventsBtn");
@@ -676,11 +692,18 @@ async function loadWorldFlowEvents() {
       const response=await api("/api/executions/"+encodeURIComponent(handle));
       return {execution,events:response.events||[]};
     }));
-    host.innerHTML=results.length?results.map(({execution,events})=>renderExecutionTimeline(execution,events,currentJarLocations)).join(""):'<div class="empty-state">当前没有可检查的 Execution。</div>';
+    stopJarReplay();state.jarReplayData.clear();host.innerHTML=results.length?results.map(({execution,events})=>renderExecutionTimeline(execution,events,currentJarLocations)).join(""):'<div class="empty-state">当前没有可检查的 Execution。</div>';for(const handle of state.jarReplayData.keys())renderJarReplayPanel(handle);
   } catch(error){host.innerHTML=`<div class="empty-state">${esc(error.message)}</div>`;}
   finally{button.disabled=false;button.textContent="读取执行事件";}
 }
 $("#refreshFlowEventsBtn").addEventListener("click",loadWorldFlowEvents);
+
+$("#worldFlowEvents").addEventListener("change",event=>{const select=event.target.closest("[data-replay-select]");if(!select)return;const handle=select.dataset.replaySelect;stopJarReplay();state.jarReplayPositions.set(handle,{jarId:select.value,index:0});renderJarReplayPanel(handle);});
+$("#worldFlowEvents").addEventListener("input",event=>{const range=event.target.closest("[data-replay-range]");if(!range)return;const pos=state.jarReplayPositions.get(range.dataset.replayRange);if(pos){pos.index=Number(range.value);renderJarReplayPanel(range.dataset.replayRange);}});
+$("#worldFlowEvents").addEventListener("click",event=>{const button=event.target.closest("[data-replay-action]");if(!button)return;const handle=button.dataset.handle,pos=state.jarReplayPositions.get(handle),track=state.jarReplayData.get(handle)?.tracks.find(t=>t.id===pos?.jarId);if(!pos||!track)return;const action=button.dataset.replayAction;
+if(action==="play"){stopJarReplay();if(pos.index>=track.steps.length-1)pos.index=0;const timer=window.setInterval(()=>{const p=state.jarReplayPositions.get(handle),t=state.jarReplayData.get(handle)?.tracks.find(x=>x.id===p?.jarId);if(!p||!t||p.index>=t.steps.length-1){stopJarReplay();renderJarReplayPanel(handle);return;}p.index++;renderJarReplayPanel(handle);},900);state.jarReplayTimer={handle,timer};}
+else{if(state.jarReplayTimer?.handle===handle)stopJarReplay();if(action==="first")pos.index=0;if(action==="prev")pos.index=Math.max(0,pos.index-1);if(action==="next")pos.index=Math.min(track.steps.length-1,pos.index+1);if(action==="last")pos.index=track.steps.length-1;}renderJarReplayPanel(handle);});
+
 
 
 $("#tickBtn").addEventListener("click",async()=>{try{const r=await api("/api/scheduler/tick",{method:"POST"});state.world=r.snapshot;renderWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.tick,null,2);toast("Scheduler Tick 已推进");}catch(e){toast(e.message,true);}});
