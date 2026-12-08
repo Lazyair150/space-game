@@ -469,16 +469,43 @@ public sealed class V3WorldSession : IDisposable
         if (!_executions.TryGetValue(handle, out var execution))
             throw new ArgumentException($"找不到 Execution：{handle}。", nameof(handle));
 
+        static V3ExecutionJar ProjectJar(V3WorldSession session, V3Domain.Jar jar) =>
+            new(session.GetJarId(jar), session.ToApi(jar.Type).Shape, session.ToApi(jar.Type.Liquid));
+
         var events = new List<V3ExecutionEvent>(execution.Events.Count);
         foreach (var item in execution.Events)
         {
             IReadOnlyList<V3DeliveredJar>? delivered = null;
-            if (item.Kind == V3Solving.ExecutionEventKind.Delivered && item.Jars is { Count: > 0 } jars)
+            if (item.Kind == V3Solving.ExecutionEventKind.Delivered && item.Jars is { Count: > 0 } deliveredJars)
             {
-                delivered = Array.AsReadOnly(jars
+                delivered = Array.AsReadOnly(deliveredJars
                     .Select(jar => new V3DeliveredJar(GetJarId(jar), ToApi(jar.Type).Shape, ToApi(jar.Type.Liquid)))
                     .ToArray());
             }
+
+            IReadOnlyList<V3ExecutionJar>? jars = item.Jars is { Count: > 0 } participants
+                ? Array.AsReadOnly(participants.Select(jar => ProjectJar(this, jar)).ToArray())
+                : null;
+            IReadOnlyList<V3ExecutionJarMove>? moves = item.JarMoves is { Count: > 0 } jarMoves
+                ? Array.AsReadOnly(jarMoves.Select(move => new V3ExecutionJarMove(
+                    GetJarId(move.Jar),
+                    ToApi(move.Type).Shape,
+                    ToApi(move.Type.Liquid),
+                    item.FromZone ?? string.Empty,
+                    item.ToZone ?? string.Empty,
+                    move.SourceIndex,
+                    move.TargetIndex)).ToArray())
+                : null;
+            IReadOnlyList<V3ExecutionJarChange>? changes = item.JarChanges is { Count: > 0 } jarChanges
+                ? Array.AsReadOnly(jarChanges.Select(change => new V3ExecutionJarChange(
+                    GetJarId(change.Jar),
+                    ToApi(change.Before).Shape,
+                    ToApi(change.Before).Liquid,
+                    ToApi(change.After).Shape,
+                    ToApi(change.After).Liquid,
+                    change.Zone,
+                    change.SlotIndex)).ToArray())
+                : null;
 
             events.Add(new V3ExecutionEvent(
                 handle,
@@ -492,7 +519,10 @@ public sealed class V3WorldSession : IDisposable
                 item.StageIndex,
                 item.FromZone,
                 item.ToZone,
-                delivered));
+                delivered,
+                jars,
+                moves,
+                changes));
         }
 
         return Array.AsReadOnly(events.ToArray());
