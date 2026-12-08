@@ -100,6 +100,41 @@ $("#workbenchList").addEventListener("click", async (event) => {
     toast("Workbench 已从槽位卸载；实例仍保留");
   } catch(e) { toast(e.message,true); }
 });
+$("#worldSetupForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!window.confirm("这会销毁当前 Session 并创建一个新 World。确定继续吗？")) return;
+  const form = new FormData(event.currentTarget);
+  const accepted = form.getAll("resourceAcceptedLiquids");
+  const options = {
+    mainWorkbench: {
+      jarCapacity: 8, liquidCapacity: 12,
+      mainShapes: ["圆", "方"], extraShapes: ["三角"],
+      acceptedLiquids: ["Yin", "Yang"], storedLiquidType: "Yin", storedLiquidCount: 4
+    },
+    secondaryWorkbench: {
+      jarCapacity: 8, liquidCapacity: 12,
+      mainShapes: ["长"], extraShapes: ["圆", "方"],
+      acceptedLiquids: ["Yin", "Yang"], storedLiquidType: "Yang", storedLiquidCount: 4
+    },
+    initialResourceLiquidType: "Yin",
+    initialResourceLiquidCount: 6,
+    resourceJarCapacity: Number(form.get("resourceJarCapacity")),
+    resourceLiquidCapacity: Number(form.get("resourceLiquidCapacity")),
+    resourceAcceptedLiquids: accepted
+  };
+  try {
+    const result = await api("/api/world/recreate", { method:"POST", body:JSON.stringify(options) });
+    state.preview = null; state.previewRequest = null;
+    $("#startOrderBtn").disabled = true;
+    state.world = result.snapshot;
+    await loadWorld();
+    await loadSupply();
+    $("#worldSetupResult").textContent = "新 World 已创建：" + String(state.world.id?.value || state.world.id);
+    toast("World 已按新配置重建");
+    showView("overview");
+  } catch (error) { toast(error.message, true); }
+});
+
 async function loadSupply() {
   const [supply, ledger] = await Promise.all([
     api("/api/supply"),
