@@ -617,24 +617,54 @@ $("#executionList").addEventListener("click",async(event)=>{
 });
 $("#inspectExecutionsBtn").addEventListener("click",renderExecutions);
 
+function jarIdentityKey(jar) {
+  const raw=jar?.id?.value||jar?.id;
+  return raw==null?"":String(raw);
+}
+function renderExecutionTimeline(execution, events, currentJarLocations) {
+  const handle=String(execution.handle?.value||execution.handle);
+  const ordered=events.slice().sort((a,b)=>a.sequence-b.sequence);
+  const deliveredFacts=new Map();
+  for(const event of ordered) for(const jar of event.deliveredJars||[]) {
+    const id=jarIdentityKey(jar);
+    if(id) deliveredFacts.set(id,{jar,event});
+  }
+  const identityRows=[...deliveredFacts.entries()].map(([id,fact])=>{
+    const current=currentJarLocations.get(id);
+    const deliveredZone=fact.event.toZone;
+    const location=current?zoneLabel(current.zone):"当前快照未包含";
+    const status=current?"仍可在当前快照定位":"交付事件已记录；当前快照未定位";
+    return `<div class="execution-identity-row"><div><b>${esc(String(id).slice(0,16))}</b><small>${esc(fact.jar.shape)} / ${liquidLabel(fact.jar.liquid)}</small></div><div><span>交付事件 #${fact.event.sequence} · ${esc(deliveredZone||"区域未记录")}</span><strong>${esc(location)}</strong><small>${status}</small></div></div>`;
+  }).join("");
+  const timeline=ordered.map(event=>{
+    const from=event.fromZone?zoneLabel(event.fromZone):"未记录";
+    const to=event.toZone?zoneLabel(event.toZone):"未记录";
+    const direction=event.fromZone||event.toZone?`${from} → ${to}`:"事件未提供区域变化";
+    const jars=(event.deliveredJars||[]).map(j=>{
+      const id=jarIdentityKey(j),current=currentJarLocations.get(id);
+      return `<span class="timeline-jar" title="JarId ${esc(id)}">${esc(id.slice(0,12))} · ${esc(j.shape)} / ${liquidLabel(j.liquid)}${current?` · 当前 ${zoneLabel(current.zone)}`:" · 当前快照未定位"}</span>`;
+    }).join("");
+    return `<article class="timeline-event"><div class="timeline-marker"><b>#${event.sequence}</b><span>${esc(event.kind)}</span></div><div class="timeline-content"><div class="timeline-event-head"><b>Stage ${fmt(event.stageIndex)}</b><span>${esc(direction)}</span></div><p>${esc(event.description)}</p><small>Actual Cost ${fmt(event.cost)} · Jar Count ${fmt(event.jarCount)} · Liquid Count ${fmt(event.liquidCount)}</small>${jars?`<div class="timeline-jars">${jars}</div>`:""}</div></article>`;
+  }).join("");
+  return `<article class="flow-event-group execution-timeline-group"><div class="card-top"><b>Execution · ${esc(handle.slice(0,16))}</b><span class="status-pill ${["Delivered","Aborted","Failed"].includes(execution.state)?"":"accent"}">${esc(execution.state)}</span></div><div class="timeline-summary"><span>${ordered.length} 条事件</span><span>${deliveredFacts.size} 只可识别交付 Jar</span><span>按本 Execution Sequence 正序</span></div><div class="execution-timeline">${timeline||'<div class="empty-state">该 Execution 没有事件。</div>'}</div><div class="identity-ledger"><h3>交付 Jar 身份追踪</h3><p>只对 Delivered 事件明确携带的 JarId 建立身份记录；当前所在区域仅在当前 World Snapshot 找到相同 JarId 时显示。</p>${identityRows||'<div class="empty-inline">尚无携带 JarId 的 Delivered 事件。</div>'}</div></article>`;
+}
 async function loadWorldFlowEvents() {
   const host=$("#worldFlowEvents"),button=$("#refreshFlowEventsBtn");
   button.disabled=true;button.textContent="读取中…";
   try {
     const executions=(state.world?.executions||[]).slice().reverse().slice(0,20);
     if(!executions.length){host.innerHTML='<div class="empty-state">当前 World Snapshot 中没有 Execution。</div>';return;}
+    const currentJarLocations=new Map();
+    for(const zone of state.world?.zones||[]) for(const jar of zone.jars||[]) {
+      const id=jarIdentityKey(jar);
+      if(id) currentJarLocations.set(id,{zone:zone.zone,jar});
+    }
     const results=await Promise.all(executions.map(async execution=>{
       const handle=execution.handle?.value||execution.handle;
       const response=await api("/api/executions/"+encodeURIComponent(handle));
       return {execution,events:response.events||[]};
     }));
-    const groups=results.filter(x=>x.events.length);
-    host.innerHTML=groups.length?groups.map(({execution,events})=>{
-      const handle=execution.handle?.value||execution.handle;
-      return `<article class="flow-event-group"><div class="card-top"><b>Execution ${esc(String(handle).slice(0,12))}</b><span class="status-pill ${["Delivered","Aborted","Failed"].includes(execution.state)?"":"accent"}">${esc(execution.state)}</span></div>
-      ${events.slice().reverse().map(event=>`<div class="flow-event-row"><div class="flow-event-title"><b>#${event.sequence} · ${esc(event.kind)}</b><span>${esc(event.fromZone||"—")} → ${esc(event.toZone||"—")}</span></div><p>${esc(event.description)}</p><small>Stage ${event.stageIndex} · Actual Cost ${event.cost} · Jar ${event.jarCount} · Liquid ${event.liquidCount}</small>
-      ${(event.deliveredJars||[]).length?`<div class="flow-event-identities">${event.deliveredJars.map(j=>`<code title="JarId ${esc(j.id?.value||j.id)}">${esc(String(j.id?.value||j.id).slice(0,12))} · ${esc(j.shape)} / ${liquidLabel(j.liquid)}</code>`).join("")}</div>`:""}</div>`).join("")}</article>`;
-    }).join(""):'<div class="empty-state">已读取 Execution，但当前没有可显示的事件记录。</div>';
+    host.innerHTML=results.length?results.map(({execution,events})=>renderExecutionTimeline(execution,events,currentJarLocations)).join(""):'<div class="empty-state">当前没有可检查的 Execution。</div>';
   } catch(error){host.innerHTML=`<div class="empty-state">${esc(error.message)}</div>`;}
   finally{button.disabled=false;button.textContent="读取执行事件";}
 }
