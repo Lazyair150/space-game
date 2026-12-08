@@ -38,7 +38,13 @@ public sealed class V3WorldSession : IDisposable
 
         var main = options.MainWorkbench is null ? null : CreateCoreWorkbench(options.MainWorkbench);
         var secondary = options.SecondaryWorkbench is null ? null : CreateCoreWorkbench(options.SecondaryWorkbench);
-        _world = new V3Domain.World(main, secondary);
+        _world = new V3Domain.World(
+            main,
+            secondary,
+            additionalTypeIds: null,
+            resourceJarCapacity: options.ResourceJarCapacity,
+            resourceLiquidCapacity: options.ResourceLiquidCapacity,
+            resourceAcceptedLiquids: options.ResourceAcceptedLiquids?.Select(ToCore));
 
         if (main is not null) RegisterWorkbench(main);
         if (secondary is not null) RegisterWorkbench(secondary);
