@@ -648,7 +648,7 @@ function buildExecutionReplay(events) {
     for(const jar of event.jars||[]){const id=jarIdentityKey(jar);if(id)facts.set(id,{id,shape:jar.shape,liquid:jar.liquid,kind:"参与/锁定",detail:"事件记录 Jar 参与身份"});}
     for(const move of event.jarMoves||[]){const id=jarIdentityKey(move);if(id)facts.set(id,{...(facts.get(id)||{}),id,shape:move.shape,liquid:move.liquid,zone:move.toZone,slot:move.targetIndex,kind:"区域移动",detail:move.fromZone+" ["+move.sourceIndex+"] → "+move.toZone+" ["+move.targetIndex+"]"});}
     for(const change of event.jarChanges||[]){const id=jarIdentityKey(change);if(id)facts.set(id,{...(facts.get(id)||{}),id,shape:change.shapeAfter,liquid:change.liquidAfter,zone:change.zone,slot:change.slotIndex,kind:"加工变化",detail:change.shapeBefore+"/"+liquidLabel(change.liquidBefore)+" → "+change.shapeAfter+"/"+liquidLabel(change.liquidAfter)});}
-    for(const jar of event.deliveredJars||[]){const id=jarIdentityKey(jar);if(id)facts.set(id,{...(facts.get(id)||{}),id,shape:jar.shape,liquid:jar.liquid,kind:"交付",detail:"事件记录 Jar 已交付"});}
+    for(const jar of event.deliveredJars||[]){const id=jarIdentityKey(jar);if(id)facts.set(id,{...(facts.get(id)||{}),id,shape:jar.shape,liquid:jar.liquid,kind:"交付",zone:null,slot:null,detail:"事件记录 Jar 已交付；交付区域未由该事实提供"});}
     for(const [id,fact] of facts){
       const previous=states.get(id)||{id,shape:null,liquid:null,zone:null,slot:null,status:"尚无已知状态",lastEvent:null,detail:"尚无身份事件"};
       const next={...previous};if(fact.shape!=null)next.shape=fact.shape;if(fact.liquid!=null)next.liquid=fact.liquid;
