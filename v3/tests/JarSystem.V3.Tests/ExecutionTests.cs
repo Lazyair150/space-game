@@ -95,6 +95,36 @@ public sealed class ExecutionTests
     }
 
     [Fact]
+    public void PartialGateTransferIsRecordedAndOnlyFinalDeliveryRejectsTheOrder()
+    {
+        var main = TestData.MainWorkbench(jarCapacity: 3);
+        var world = new World(main, TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("方"));
+        world.Resource.AddJar(TestData.Jar("方"));
+        var demand = Demand(OrderType.A, ("方", LiquidMark.Empty, 2));
+        var execution = Execution.Create(world, demand);
+
+        // 执行开始后，外部占用目的区两个槽位；本次放闸只能接收一只 Jar。
+        world.Main.AddJar(TestData.Jar("圆"));
+        world.Main.AddJar(TestData.Jar("圆"));
+
+        Assert.Equal(ExecutionState.Failed, execution.Run());
+        var partial = Assert.Single(execution.Events, item =>
+            item.Kind == ExecutionEventKind.GateOpened && item.StepStatus == "Partial");
+        Assert.Equal(2, partial.JarTransfer!.Requested);
+        Assert.Equal(1, partial.JarTransfer.Moved);
+        Assert.Equal(1, partial.JarTransfer.Remaining);
+        Assert.DoesNotContain(execution.Events.TakeWhile(item => item != partial),
+            item => item.Kind == ExecutionEventKind.Failed);
+        var finalVerdict = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Failed);
+        Assert.StartsWith("最终验收未通过", finalVerdict.Description, StringComparison.Ordinal);
+        Assert.Contains(finalVerdict.StepChecks!, check => check.Code == "DeliveryJarCount" && !check.Passed);
+        Assert.Single(world.Resource.Jars);
+        Assert.Single(world.Main.Jars.Concat(world.Order.Jars),
+            jar => jar.Type == TestData.Jar("方").Type);
+    }
+
+    [Fact]
     public void CrossExecutionCanReuseReturnedJar()
     {
         var main = new Workbench(
@@ -142,10 +172,10 @@ public sealed class ExecutionTests
 
         Assert.True(execution.Apply(source, WorkbenchOperation.Fill(), target));
         Assert.False(execution.Apply(source, WorkbenchOperation.Fill(), target));
-        Assert.Equal(ExecutionState.Failed, execution.State);
+        Assert.Equal(ExecutionState.Ready, execution.State);
         Assert.Contains(
             execution.Events,
-            e => e.Kind == ExecutionEventKind.Failed && e.Description.Contains("已被操作"));
+            e => e.Kind == ExecutionEventKind.ActionSkipped && e.Description.Contains("已被操作"));
     }
 
     [Fact]
@@ -188,7 +218,7 @@ public sealed class ExecutionTests
     }
 
     [Fact]
-    public void ThrowingFailureObserverCannotInterruptAbortCleanup()
+    public void ThrowingObserverCannotInterruptSkippedActionRecording()
     {
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
         var jar = TestData.Jar("方");
@@ -204,11 +234,11 @@ public sealed class ExecutionTests
             WorkbenchOperation.Fill(),
             new JarType(TestData.Shape("方"), LiquidMark.Yang)));
 
-        Assert.Equal(ExecutionState.Failed, execution.State);
-        Assert.Null(jar.ExecutionId);
+        Assert.Equal(ExecutionState.Ready, execution.State);
+        Assert.Equal(execution.ExecutionId, jar.ExecutionId);
         Assert.Equal(execution.Events.Count, execution.ObserverErrors.Count);
-        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
-        Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.Aborted);
+        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.ActionSkipped);
+        Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
     }
 
     [Fact]

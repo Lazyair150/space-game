@@ -259,5 +259,5 @@ public sealed class WorldScheduler
     }
 
     private static bool IsTerminal(ExecutionState state) =>
-        state is ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed;
+        state is ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed or ExecutionState.Faulted;
 }

@@ -1,6 +1,6 @@
 # V3 公开宿主 API 使用手册
 
-> 契约版本：`1.0.0-preview.7`
+> 契约版本：`1.0.0-preview.12`
 > 程序集：`JarSystem.V3.Contracts`、`JarSystem.V3.Runtime`
 > 目标：Godot .NET / C# 游戏宿主及其它 .NET 应用
 
@@ -100,9 +100,16 @@ Workbench ID 对应 Core Workbench 的稳定身份。Jar 的稳定身份由 Core
 外部宿主画"资源怎么流动"不需要直连 Core，从两个只读序列读取即可（ADR-0010）：
 
 - `GetCommits(afterCommitId, maxCount)`：读取 `afterCommitId` 之后成功提交的记录。每条记录带 `CommitId`、`Transition`、`ExecutionId`、`WorldVersion`、`Facts`，以及**提交完成瞬间**的四区快照与工作台快照。`Zones[*].LiquidStocks` 按液性分账，`Reservations` 给出预留明细，`Workbenches[*].Queue` 给出队列项。记录是有界缓冲（最近 256 条），`LastCommitId` 可做增量拉取游标。
-- `GetExecutionEvents(handle)`：一次执行的全部过程事件，`Sequence` 单调递增。`Delivered` 事件带 `DeliveredJars`（`JarId` + 形状 + 液性），交付后仍可查询。
+- `GetExecutionEvents(handle)`：一次执行的全部过程事件，`Sequence` 单调递增。 事件同时提供计划动作游标 `ActionIndex`（0-based）、`ActionCount` 和 `ActionDescription`，将事件帧关联到计划动作。`Delivered` 事件带 `DeliveredJars`（`JarId` + 形状 + 液性），交付后仍可查询。
 
 这两条流只回答"发生过什么"，不支持回滚、重放或存档；宿主可据此重建视觉对象，但不得反写世界，也不得据此推导可行性。可行性用 `PreviewOrder`，实际代价读 `V3ExecutionSnapshot.ActualCost`，两者不得互相冒充。
+
+执行事件的步骤观察字段：
+- `StepStatus`：`Waiting` / `Succeeded` / `Failed`；普通身份/生命周期事件可为空。
+- `CanRetry`：仅当工作台结果仍未就绪、执行处于正常等待时为 true；它不表示失败动作可自动重放。
+- `StepChecks`：只读检查列表。按 `Phase` 分为前置、就绪、后置和提交检查；以稳定 `Code` + `Passed` 作为程序判断依据，`Expected` / `Actual` / `FailureReason` 用于诊断。不得解析 `Description` 判断成功。
+- `OperationWaiting` 表示工作台队列已接收动作但结果尚未就绪，动作游标和成功步数不前进。取回结果后由 `OperationApplied` 记录实际操作及后置检查。
+- Core Execution Event schema 为 3；公开 DTO 与版本号由 Contracts `V3ApiVersion.Version` 管理。
 
 注意线程约束：观察查询同样必须在 Session 创建线程执行。Web 类宿主（每请求一个线程）需把调用编组到同一归属线程；`fps-world` 用单线程工作队列实现。
 

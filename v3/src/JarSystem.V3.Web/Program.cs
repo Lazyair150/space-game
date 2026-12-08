@@ -25,12 +25,12 @@ app.MapGet("/api/meta", () => new
     schedulerMode = "explicit",
     capabilities = new[]
     {
-        "world.snapshot", "workbench.create", "workbench.attach", "workbench.detach",
+        "world.snapshot", "world.recreate", "resource.zone.bootstrapOptions", "workbench.create", "workbench.attach", "workbench.detach",
         "resource.jar.add", "resource.jar.remove", "resource.jar.transfer",
         "resource.liquid.add", "resource.liquid.remove", "resource.liquid.transfer",
         "order.preview", "order.start", "execution.abort", "execution.inspect",
         "scheduler.advanceTick", "scheduler.advanceTicks", "scheduler.runUntilIdle",
-        "supply.advanceCycle", "supply.pause", "supply.rate", "observer.commits", "observer.executionEvents", "observer.diagnostics"
+        "supply.advanceCycle", "supply.pause", "supply.rate", "supply.producer.create", "supply.producer.update", "supply.producer.delete", "observer.commits", "observer.executionEvents", "observer.diagnostics"
     },
     unavailable = new[]
     {
@@ -42,6 +42,22 @@ app.MapGet("/api/meta", () => new
 
 app.MapGet("/api/world", (V3SessionDispatcher host) =>
     host.Invoke(session => session.CaptureSnapshot()));
+
+app.MapPost("/api/world/recreate", (V3WorldOptions options, V3SessionDispatcher host) =>
+{
+    try
+    {
+        return Results.Ok(new { snapshot = host.RecreateWorld(options) });
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+    catch (InvalidOperationException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+});
 
 app.MapGet("/api/diagnostics", (V3SessionDispatcher host) =>
     host.Invoke(session => new
@@ -74,6 +90,82 @@ app.MapPost("/api/simulation/cycle", (V3SessionDispatcher host) =>
         var supplyState = supply.AdvanceSimulationCycle(session);
         return new { supply = supplyState, world = session.CaptureSnapshot() };
     }));
+
+app.MapPost("/api/simulation/cycles/{count:int}", (int count, V3SessionDispatcher host) =>
+{
+    if (count is <= 0 or > 10000)
+        return Results.BadRequest(new { error = "count 必须在 1 到 10000 之间。" });
+
+    return Results.Ok(host.InvokeSupply((session, supply) =>
+    {
+        var completed = new List<object>(count);
+        for (var index = 0; index < count; index++)
+        {
+            var supplyState = supply.AdvanceSupplyCycle(session);
+            var tick = session.AdvanceTick();
+            completed.Add(new
+            {
+                cycle = supplyState.SimulationCycle,
+                tick,
+                worldVersion = session.CaptureSnapshot().Version
+            });
+        }
+
+        return new
+        {
+            requestedCycles = count,
+            completedCycles = completed.Count,
+            cycles = completed,
+            supply = supply.Snapshot(),
+            world = session.CaptureSnapshot()
+        };
+    }));
+});
+
+app.MapPost("/api/supply/producers/jar", (CreateJarProducerRequest request, V3SessionDispatcher host) =>
+{
+    try
+    {
+        return Results.Ok(host.InvokeSupply((_, supply) => supply.CreateJarProducer(
+            request.Shape, request.Liquid, request.UnitsPerInterval, request.IntervalCycles,
+            request.BufferCapacity, request.DeliveryRate)));
+    }
+    catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+});
+
+app.MapPost("/api/supply/producers/liquid", (CreateLiquidProducerRequest request, V3SessionDispatcher host) =>
+{
+    try
+    {
+        return Results.Ok(host.InvokeSupply((_, supply) => supply.CreateLiquidProducer(
+            request.Liquid, request.UnitsPerInterval, request.IntervalCycles,
+            request.BufferCapacity, request.DeliveryRate)));
+    }
+    catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+});
+
+app.MapPut("/api/supply/producers/{id}", (string id, UpdateProducerRequest request, V3SessionDispatcher host) =>
+{
+    try
+    {
+        return Results.Ok(host.InvokeSupply((_, supply) => supply.UpdateProducer(
+            id, request.Shape, request.Liquid, request.UnitsPerInterval, request.IntervalCycles,
+            request.BufferCapacity, request.DeliveryRate)));
+    }
+    catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+    catch (InvalidOperationException exception) { return Results.Conflict(new { error = exception.Message }); }
+});
+
+app.MapDelete("/api/supply/producers/{id}", (string id, V3SessionDispatcher host) =>
+{
+    try
+    {
+        host.InvokeSupply((_, supply) => { supply.DeleteProducer(id); return true; });
+        return Results.NoContent();
+    }
+    catch (ArgumentException exception) { return Results.NotFound(new { error = exception.Message }); }
+    catch (InvalidOperationException exception) { return Results.Conflict(new { error = exception.Message }); }
+});
 
 app.MapPost("/api/supply/producers/{id}/pause", (string id, SetProducerPauseRequest request, V3SessionDispatcher host) =>
     host.InvokeSupply((_, supply) => Results.Ok(supply.SetPaused(id, request.Paused))));

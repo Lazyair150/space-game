@@ -58,13 +58,13 @@ public sealed class ResourceSupplyEngine
     {
         public required string Id { get; init; }
         public required SupplyProducerKind Kind { get; init; }
-        public required string ResourceType { get; init; }
-        public required V3JarType JarType { get; init; }
-        public required V3Liquid LiquidType { get; init; }
+        public required string ResourceType { get; set; }
+        public required V3JarType JarType { get; set; }
+        public required V3Liquid LiquidType { get; set; }
         public required int UnitsPerInterval { get; set; }
         public required int IntervalCycles { get; set; }
-        public required int BufferCapacity { get; init; }
-        public required int DeliveryRate { get; init; }
+        public required int BufferCapacity { get; set; }
+        public required int DeliveryRate { get; set; }
         public int Accumulator { get; set; }
         public bool Paused { get; set; }
         public bool Backpressured { get; set; }
@@ -80,42 +80,171 @@ public sealed class ResourceSupplyEngine
         public int Buffered => Kind == SupplyProducerKind.Jar ? JarBuffer.Count : LiquidBuffer;
     }
 
-    private readonly List<Producer> _producers =
-    [
-        new Producer
-        {
-            Id = "jar-circle-empty", Kind = SupplyProducerKind.Jar,
-            ResourceType = JarResourceKey(new V3JarType("圆", V3Liquid.Empty)), JarType = new V3JarType("圆", V3Liquid.Empty),
-            LiquidType = V3Liquid.Empty, UnitsPerInterval = 1, IntervalCycles = 3,
-            BufferCapacity = 8, DeliveryRate = 1
-        },
-        new Producer
-        {
-            Id = "jar-triangle-yin", Kind = SupplyProducerKind.Jar,
-            ResourceType = JarResourceKey(new V3JarType("三角", V3Liquid.Yin)), JarType = new V3JarType("三角", V3Liquid.Yin),
-            LiquidType = V3Liquid.Yin, UnitsPerInterval = 2, IntervalCycles = 4,
-            BufferCapacity = 8, DeliveryRate = 1
-        },
-        new Producer
-        {
-            Id = "liquid-yin", Kind = SupplyProducerKind.Liquid,
-            ResourceType = LiquidResourceKey(V3Liquid.Yin), JarType = default,
-            LiquidType = V3Liquid.Yin, UnitsPerInterval = 2, IntervalCycles = 5,
-            BufferCapacity = 20, DeliveryRate = 2
-        }
-    ];
-
+    private readonly List<Producer> _producers;
+    private readonly IReadOnlyList<V3ShapeDefinition> _shapeCatalog;
     private readonly List<SupplyDeliveryRecord> _deliveries = [];
     private readonly Dictionary<string, long> _initialStock = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _manualInjected = new(StringComparer.Ordinal);
     public long SimulationCycle { get; private set; }
 
     public ResourceSupplyEngine(int initialResourceYinLiquid = 6)
+        : this(null, V3Liquid.Yin, initialResourceYinLiquid)
     {
-        if (initialResourceYinLiquid < 0)
-            throw new ArgumentOutOfRangeException(nameof(initialResourceYinLiquid));
-        if (initialResourceYinLiquid > 0)
-            _initialStock[LiquidResourceKey(V3Liquid.Yin)] = initialResourceYinLiquid;
+    }
+
+    public ResourceSupplyEngine(
+        IReadOnlyList<V3ShapeDefinition>? shapeCatalog,
+        V3Liquid initialResourceLiquidType,
+        int initialResourceLiquidCount)
+    {
+        if (initialResourceLiquidCount < 0)
+            throw new ArgumentOutOfRangeException(nameof(initialResourceLiquidCount));
+        if (initialResourceLiquidCount > 0 && initialResourceLiquidType == V3Liquid.Empty)
+            throw new ArgumentException("初始散装液库存必须指定阴液或阳液。", nameof(initialResourceLiquidType));
+
+        var shapes = shapeCatalog ??
+        [
+            new V3ShapeDefinition(1, "圆", "○"),
+            new V3ShapeDefinition(2, "方", "□"),
+            new V3ShapeDefinition(3, "长", "▱"),
+            new V3ShapeDefinition(4, "三角", "△"),
+        ];
+        if (shapes.Count == 0)
+            throw new ArgumentException("资源生产器至少需要一种可用形状。", nameof(shapeCatalog));
+
+        _shapeCatalog = Array.AsReadOnly(shapes.ToArray());
+        var emptyShape = shapes.FirstOrDefault(shape => shape.Name == "圆") ?? shapes[0];
+        var yinShape = shapes.FirstOrDefault(shape => shape.Name == "三角")
+            ?? shapes.Skip(1).FirstOrDefault()
+            ?? emptyShape;
+        _producers =
+        [
+            CreateJarProducer(emptyShape, V3Liquid.Empty, 1, 3, 1),
+            CreateJarProducer(yinShape, V3Liquid.Yin, 2, 4, 1),
+            new Producer
+            {
+                Id = "liquid-yin", Kind = SupplyProducerKind.Liquid,
+                ResourceType = LiquidResourceKey(V3Liquid.Yin), JarType = default,
+                LiquidType = V3Liquid.Yin, UnitsPerInterval = 2, IntervalCycles = 5,
+                BufferCapacity = 20, DeliveryRate = 2
+            }
+        ];
+
+        if (initialResourceLiquidCount > 0)
+            _initialStock[LiquidResourceKey(initialResourceLiquidType)] = initialResourceLiquidCount;
+    }
+
+    private static Producer CreateJarProducer(
+        V3ShapeDefinition shape,
+        V3Liquid liquid,
+        int unitsPerInterval,
+        int intervalCycles,
+        int deliveryRate)
+    {
+        var legacyId = shape.Name == "圆" && liquid == V3Liquid.Empty
+            ? "jar-circle-empty"
+            : shape.Name == "三角" && liquid == V3Liquid.Yin
+                ? "jar-triangle-yin"
+                : $"jar-shape-{shape.Id}-{liquid.ToString().ToLowerInvariant()}";
+        var type = new V3JarType(shape.Name, liquid);
+        return new Producer
+        {
+            Id = legacyId, Kind = SupplyProducerKind.Jar,
+            ResourceType = JarResourceKey(type), JarType = type,
+            LiquidType = liquid, UnitsPerInterval = unitsPerInterval, IntervalCycles = intervalCycles,
+            BufferCapacity = 8, DeliveryRate = deliveryRate
+        };
+    }
+
+    public SupplyProducerSnapshot CreateJarProducer(
+        string shape, V3Liquid liquid, int unitsPerInterval, int intervalCycles,
+        int bufferCapacity, int deliveryRate)
+    {
+        if (!_shapeCatalog.Any(item => item.Name == shape))
+            throw new ArgumentException($"形状未在当前世界目录中注册：{shape}", nameof(shape));
+        if (liquid is not (V3Liquid.Empty or V3Liquid.Yin or V3Liquid.Yang))
+            throw new ArgumentOutOfRangeException(nameof(liquid));
+        ValidateProducerNumbers(unitsPerInterval, intervalCycles, bufferCapacity, deliveryRate);
+        var type = new V3JarType(shape, liquid);
+        return AddProducer(new Producer
+        {
+            Id = $"producer-{Guid.NewGuid():N}", Kind = SupplyProducerKind.Jar,
+            ResourceType = JarResourceKey(type), JarType = type, LiquidType = liquid,
+            UnitsPerInterval = unitsPerInterval, IntervalCycles = intervalCycles,
+            BufferCapacity = bufferCapacity, DeliveryRate = deliveryRate
+        });
+    }
+
+    public SupplyProducerSnapshot CreateLiquidProducer(
+        V3Liquid liquid, int unitsPerInterval, int intervalCycles,
+        int bufferCapacity, int deliveryRate)
+    {
+        if (liquid is not (V3Liquid.Yin or V3Liquid.Yang))
+            throw new ArgumentException("散装液生产器只能生产阴液或阳液。", nameof(liquid));
+        ValidateProducerNumbers(unitsPerInterval, intervalCycles, bufferCapacity, deliveryRate);
+        return AddProducer(new Producer
+        {
+            Id = $"producer-{Guid.NewGuid():N}", Kind = SupplyProducerKind.Liquid,
+            ResourceType = LiquidResourceKey(liquid), JarType = default, LiquidType = liquid,
+            UnitsPerInterval = unitsPerInterval, IntervalCycles = intervalCycles,
+            BufferCapacity = bufferCapacity, DeliveryRate = deliveryRate
+        });
+    }
+
+    public SupplyProducerSnapshot UpdateProducer(
+        string producerId, string? shape, V3Liquid liquid,
+        int unitsPerInterval, int intervalCycles, int bufferCapacity, int deliveryRate)
+    {
+        var producer = Find(producerId);
+        ValidateProducerNumbers(unitsPerInterval, intervalCycles, bufferCapacity, deliveryRate);
+        var jarType = producer.Kind == SupplyProducerKind.Jar
+            ? new V3JarType(shape ?? "", liquid)
+            : default;
+        if (producer.Kind == SupplyProducerKind.Jar && !_shapeCatalog.Any(item => item.Name == jarType.Shape))
+            throw new ArgumentException($"形状未在当前世界目录中注册：{jarType.Shape}", nameof(shape));
+        if (producer.Kind == SupplyProducerKind.Liquid && liquid is not (V3Liquid.Yin or V3Liquid.Yang))
+            throw new ArgumentException("散装液生产器只能生产阴液或阳液。", nameof(liquid));
+        var resourceType = producer.Kind == SupplyProducerKind.Jar
+            ? JarResourceKey(jarType)
+            : LiquidResourceKey(liquid);
+        if (producer.Buffered > 0 && resourceType != producer.ResourceType)
+            throw new InvalidOperationException("生产器缓冲区仍有旧类型产物，交付或清空缓冲后才能修改产物类型。");
+        if (bufferCapacity < producer.Buffered)
+            throw new ArgumentException("缓冲容量不能小于当前已缓存数量。", nameof(bufferCapacity));
+
+        producer.JarType = jarType;
+        producer.LiquidType = liquid;
+        producer.ResourceType = resourceType;
+        producer.UnitsPerInterval = unitsPerInterval;
+        producer.IntervalCycles = intervalCycles;
+        producer.BufferCapacity = bufferCapacity;
+        producer.DeliveryRate = deliveryRate;
+        producer.Accumulator = Math.Min(producer.Accumulator, intervalCycles - 1);
+        return ToSnapshot(producer);
+    }
+
+    public void DeleteProducer(string producerId)
+    {
+        var producer = Find(producerId);
+        if (producer.Buffered != 0)
+            throw new InvalidOperationException("生产器缓冲区非空，必须先交付或等待交付完成后才能删除。");
+        _producers.Remove(producer);
+    }
+
+    private SupplyProducerSnapshot AddProducer(Producer producer)
+    {
+        if (_producers.Any(item => item.Id == producer.Id))
+            throw new InvalidOperationException("生产器 ID 冲突。");
+        _producers.Add(producer);
+        return ToSnapshot(producer);
+    }
+
+    private static void ValidateProducerNumbers(int units, int interval, int capacity, int delivery)
+    {
+        if (units <= 0) throw new ArgumentOutOfRangeException(nameof(units));
+        if (interval <= 0) throw new ArgumentOutOfRangeException(nameof(interval));
+        if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity));
+        if (delivery <= 0) throw new ArgumentOutOfRangeException(nameof(delivery));
     }
 
     public void RecordManualJarInjection(V3JarType type, int count = 1)
@@ -345,3 +474,6 @@ public sealed class ResourceSupplyEngine
 
 public sealed record SetProducerPauseRequest(bool Paused);
 public sealed record SetProducerRateRequest(int UnitsPerInterval, int IntervalCycles);
+public sealed record CreateJarProducerRequest(string Shape, V3Liquid Liquid, int UnitsPerInterval, int IntervalCycles, int BufferCapacity, int DeliveryRate);
+public sealed record CreateLiquidProducerRequest(V3Liquid Liquid, int UnitsPerInterval, int IntervalCycles, int BufferCapacity, int DeliveryRate);
+public sealed record UpdateProducerRequest(string? Shape, V3Liquid Liquid, int UnitsPerInterval, int IntervalCycles, int BufferCapacity, int DeliveryRate);

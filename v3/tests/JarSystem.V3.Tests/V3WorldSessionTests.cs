@@ -278,6 +278,131 @@ public sealed class V3WorldSessionTests
     }
 
     [Fact]
+    public void ExecutionEventProjectionPreservesActualNonZeroLiquidGateTransfer()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: new V3WorkbenchDefinition(
+                JarCapacity: 8,
+                LiquidCapacity: 8,
+                MainShapes: ["圆"],
+                ExtraShapes: ["方"],
+                AcceptedLiquids: [V3Liquid.Yin],
+                StoredLiquidType: V3Liquid.Yin,
+                StoredLiquidCount: 0),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+
+        var supplied = session.AddLiquid(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            V3Liquid.Yin,
+            1);
+        Assert.True(supplied.Accepted, supplied.Message);
+
+        var request = new V3OrderRequest(
+            V3OrderType.A,
+            new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Yin)] = 1 });
+        var preview = session.PreviewOrder(request);
+        Assert.True(preview.Feasible, preview.Message);
+
+        var started = session.StartOrder(request, out var handle);
+        Assert.True(started.Accepted, started.Message);
+        session.RunUntilIdle(32);
+
+        var gate = Assert.Single(
+            session.GetExecutionEvents(handle),
+            item => item.Kind == "GateOpened" &&
+                    item.LiquidMove is { Moved: > 0 });
+
+        Assert.Equal(V3Liquid.Yin, gate.LiquidMove!.Type);
+        Assert.Equal(1, gate.LiquidMove.Moved);
+        Assert.Equal(0, gate.LiquidMove.Remaining);
+        Assert.Equal(gate.LiquidCount, gate.LiquidMove.Moved);
+        Assert.Equal(gate.JarCount, gate.JarTransfer!.Moved);
+
+        var events = session.GetExecutionEvents(handle);
+        var locked = Assert.Single(events, item => item.Kind == "Locked");
+        Assert.All(events, item => Assert.Equal(events[0].ActionCount, item.ActionCount));
+        Assert.Equal(0, locked.ActionIndex);
+        Assert.Contains("闸门", gate.ActionDescription, StringComparison.Ordinal);
+        Assert.Equal("Succeeded", gate.StepStatus);
+        Assert.NotEmpty(gate.StepChecks!);
+        Assert.All(gate.StepChecks!, check => Assert.True(check.Passed, check.FailureReason));
+        var waiting = Assert.Single(events, item => item.Kind == "OperationWaiting");
+        Assert.Equal("Waiting", waiting.StepStatus);
+        Assert.True(waiting.CanRetry);
+        Assert.Contains(waiting.StepChecks!, check => check.Code == "WorkbenchResultReady" && !check.Passed);
+        var operationApplied = Assert.Single(events, item => item.Kind == "OperationApplied");
+        Assert.Equal("Succeeded", operationApplied.StepStatus);
+        Assert.All(operationApplied.StepChecks!, check => Assert.True(check.Passed, check.FailureReason));
+        var deliveredCursor = Assert.Single(events, item => item.Kind == "Delivered");
+        Assert.Equal(deliveredCursor.ActionCount, deliveredCursor.ActionIndex);
+        Assert.Equal("完成", deliveredCursor.ActionDescription);
+        Assert.Equal("Succeeded", deliveredCursor.StepStatus);
+        Assert.All(deliveredCursor.StepChecks!, check => Assert.True(check.Passed, check.FailureReason));
+        var initialReservation = Assert.Single(locked.LiquidReservationChanges!);
+        Assert.Equal(V3Zone.Resource, initialReservation.Zone);
+        Assert.Equal(V3Liquid.Yin, initialReservation.Type);
+        Assert.Equal(1, initialReservation.Reserved);
+        Assert.Equal(0, initialReservation.Consumed);
+        Assert.Equal(0, initialReservation.Released);
+        Assert.Equal(1, initialReservation.Remaining);
+
+        var gateReservationChanges = gate.LiquidReservationChanges!;
+        Assert.Contains(gateReservationChanges, change =>
+            change.Zone == V3Zone.Resource && change.Consumed == 1);
+        Assert.Contains(gateReservationChanges, change =>
+            change.Zone == V3Zone.Main && change.Reserved == 1);
+
+        var operation = Assert.Single(events, item =>
+            item.Kind == "OperationApplied" && item.LiquidReservationChanges is { Count: > 0 });
+        var consumed = Assert.Single(operation.LiquidReservationChanges!);
+        Assert.Equal(V3Zone.Main, consumed.Zone);
+        Assert.Equal(V3Liquid.Yin, consumed.Type);
+        Assert.Equal(1, consumed.Consumed);
+        Assert.Equal(0, consumed.Remaining);
+
+        var delivered = Assert.Single(events, item => item.Kind == "Delivered");
+        Assert.Null(delivered.LiquidReservationChanges);
+    }
+
+    [Fact]
+    public void AbortedExecutionRecordsReleaseOfUnusedLiquidReservation()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: new V3WorkbenchDefinition(
+                JarCapacity: 8,
+                LiquidCapacity: 8,
+                MainShapes: ["圆"],
+                ExtraShapes: ["方"],
+                AcceptedLiquids: [V3Liquid.Yin],
+                StoredLiquidType: V3Liquid.Yin,
+                StoredLiquidCount: 0),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+        Assert.True(session.AddLiquid(V3ResourceAddress.InZone(V3Zone.Resource), V3Liquid.Yin, 1).Accepted);
+        var request = new V3OrderRequest(
+            V3OrderType.A,
+            new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Yin)] = 1 });
+        Assert.True(session.PreviewOrder(request).Feasible);
+
+        var started = session.StartOrder(request, out var handle);
+        Assert.True(started.Accepted, started.Message);
+        Assert.True(session.AbortExecution(handle, "test cancellation").Accepted);
+
+        var events = session.GetExecutionEvents(handle);
+        var locked = Assert.Single(events, item => item.Kind == "Locked");
+        Assert.Equal(1, Assert.Single(locked.LiquidReservationChanges!).Reserved);
+        var aborted = Assert.Single(events, item => item.Kind == "Aborted");
+        var released = Assert.Single(aborted.LiquidReservationChanges!);
+        Assert.Equal(V3Zone.Resource, released.Zone);
+        Assert.Equal(V3Liquid.Yin, released.Type);
+        Assert.Equal(1, released.Released);
+        Assert.Equal(0, released.Remaining);
+        var snapshot = session.CaptureSnapshot();
+        Assert.All(snapshot.Zones, zone => Assert.Equal(0, (zone.Reservations ?? Array.Empty<V3Reservation>())
+            .Where(reservation => reservation.ExecutionId == aborted.ExecutionId)
+            .Sum(reservation => reservation.Count)));
+    }
+
+    [Fact]
     public void SessionRejectsCallsFromNonOwnerThread()
     {
         using var session = V3WorldSession.Create();
@@ -540,5 +665,47 @@ public sealed class V3WorldSessionTests
             1);
 
         Assert.Equal(V3ErrorCode.Disposed, result.ErrorCode);
+    }
+
+    [Fact]
+    public void ExecutionEventProjectionPreservesJarIdentityAcrossLockMoveAndDelivery()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: Workbench(),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+
+        var started = session.StartOrder(
+            new V3OrderRequest(
+                V3OrderType.A,
+                new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Empty)] = 1 }),
+            out var handle);
+        Assert.True(started.Accepted, started.Message);
+        session.RunUntilIdle(32);
+
+        var events = session.GetExecutionEvents(handle);
+        var locked = Assert.Single(events, item => item.Kind == "Locked");
+        var moved = Assert.Single(events, item => item.JarMoves is { Count: > 0 } && item.FromZone == "资源区");
+        var delivered = Assert.Single(events, item => item.Kind == "Delivered");
+
+        var lockedJar = Assert.Single(locked.Jars!);
+        var move = Assert.Single(moved.JarMoves!);
+        var deliveredJar = Assert.Single(delivered.DeliveredJars!);
+
+        Assert.Equal(lockedJar.Id, move.Id);
+        Assert.Equal(move.Id, deliveredJar.Id);
+        Assert.Equal("资源区", move.FromZone);
+        Assert.Equal("主工作台区", move.ToZone);
+        Assert.Equal(0, move.SourceIndex);
+        Assert.Equal(0, move.TargetIndex);
+        Assert.Equal("圆", lockedJar.Shape);
+        Assert.Equal(V3Liquid.Empty, deliveredJar.Liquid);
+
+        var gate = Assert.Single(events, item => item.Kind == "GateOpened" && item.FromZone == "资源区");
+        Assert.NotNull(gate.LiquidMove);
+        Assert.Equal(gate.LiquidCount, gate.LiquidMove!.Moved);
+        Assert.Equal(0, gate.LiquidMove.Remaining);
+        Assert.Equal(gate.JarCount, gate.JarTransfer!.Moved);
+        Assert.Equal(1, gate.JarTransfer.Requested);
+        Assert.Equal(0, gate.JarTransfer.Remaining);
     }
 }

@@ -196,7 +196,9 @@ public sealed class CommitContractTests
         Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.GateOpened);
         Assert.Contains(
             execution.Events,
-            e => e.Kind == ExecutionEventKind.Failed && e.Description.Contains("散装液放不下"));
+            e => e.Kind == ExecutionEventKind.ActionSkipped && e.Description.Contains("散装液放不下"));
+        Assert.Contains(execution.Events, e =>
+            e.Kind == ExecutionEventKind.Failed && e.Description.StartsWith("最终验收未通过", StringComparison.Ordinal));
     }
 
     [Fact]

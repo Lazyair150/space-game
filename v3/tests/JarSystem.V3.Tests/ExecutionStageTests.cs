@@ -72,7 +72,7 @@ public sealed class ExecutionStageTests
         Assert.Equal(
             Enumerable.Range(1, execution.Events.Count),
             execution.Events.Select(static e => e.Sequence));
-        Assert.All(execution.Events, e => Assert.Equal(2, e.SchemaVersion));
+        Assert.All(execution.Events, e => Assert.Equal(3, e.SchemaVersion));
         Assert.All(execution.Events, e => Assert.Equal(execution.ExecutionId, e.ExecutionId));
         Assert.Equal(execution.StageIndex, execution.Events.Last().StageIndex);
     }
@@ -119,7 +119,7 @@ public sealed class ExecutionStageTests
     }
 
     [Fact]
-    public void FailsWhenNextStageLiquidIsRemoved()
+    public void IntermediateResourceShortageDoesNotDecideOrderFailure()
     {
         var main = TestData.MainWorkbench(storedLiquidCount: 1);
         var world = new World(main, TestData.Secondary());
@@ -133,14 +133,20 @@ public sealed class ExecutionStageTests
         Assert.Equal(1, execution.StageIndex);
         Assert.True(execution.StageOk);
 
+        // 外部消耗使后续 Fill 不再具备预测条件；这只影响实际轨迹，不提前判定订单失败。
         main.RemoveLiquid(1);
 
-        Assert.False(execution.Step());
-        Assert.Equal(ExecutionState.Failed, execution.State);
+        Assert.Equal(ExecutionState.Failed, execution.Run());
         Assert.False(execution.StageOk);
-
-        var failed = execution.Events.Last(static e => e.Kind == ExecutionEventKind.Failed);
-        Assert.Contains("阶段 1", failed.Description);
+        var failed = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Failed);
+        Assert.StartsWith("最终验收未通过", failed.Description, StringComparison.Ordinal);
+        Assert.Contains(failed.StepChecks!, check => check.Code == "DeliveryDemandMatches" && !check.Passed);
+        Assert.DoesNotContain(execution.Events, item =>
+            item.Kind == ExecutionEventKind.Failed &&
+            item.StepChecks?.Any(check => check.Code == "CurrentStageSatisfied") == true);
+        Assert.Contains(execution.Events, item =>
+            item.Kind == ExecutionEventKind.ActionSkipped &&
+            item.StepChecks?.Any(check => check.Code == "WorkbenchOperationExecuted" && !check.Passed) == true);
     }
 
     private static OrderDemand Demand(OrderType type, params (string Shape, int Count)[] items) =>

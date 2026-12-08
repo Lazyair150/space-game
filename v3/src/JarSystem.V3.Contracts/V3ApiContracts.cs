@@ -33,6 +33,7 @@ public enum V3ExecutionState
     Delivered,
     Aborted,
     Failed,
+    Faulted,
 }
 
 public enum V3ErrorCode
@@ -76,6 +77,9 @@ public readonly record struct V3ExecutionHandle(Guid Value)
     public override string ToString() => Value.ToString("N");
 }
 
+/// <summary>本次 World 的形状目录项；Id 是稳定领域身份，Name/Symbol/Color 是展示语义。</summary>
+public sealed record V3ShapeDefinition(int Id, string Name, string Symbol, string Color = "#7dd3fc");
+
 public readonly record struct V3JarType(string Shape, V3Liquid Liquid);
 
 /// <summary>Workbench 的创建定义。Identity 为空时由 Runtime 生成稳定 GUID。</summary>
@@ -101,7 +105,11 @@ public sealed record V3WorldOptions(
     V3WorkbenchDefinition? SecondaryWorkbench = null,
     IReadOnlyList<V3InitialJar>? InitialJars = null,
     V3Liquid InitialResourceLiquidType = V3Liquid.Empty,
-    int InitialResourceLiquidCount = 0);
+    int InitialResourceLiquidCount = 0,
+    int ResourceJarCapacity = int.MaxValue,
+    int ResourceLiquidCapacity = int.MaxValue,
+    IReadOnlyList<V3Liquid>? ResourceAcceptedLiquids = null,
+    IReadOnlyList<V3ShapeDefinition>? ShapeCatalog = null);
 
 /// <summary>资源地址必须且只能指定 Zone 或 Workbench 身份之一。</summary>
 public readonly record struct V3ResourceAddress(V3Zone? Zone, V3WorkbenchId? Workbench)
@@ -270,6 +278,48 @@ public sealed record V3DeliveredJar(V3JarId Id, string Shape, V3Liquid Liquid);
 /// 一条执行过程事件。<see cref="Sequence"/> 在同一执行内单调递增；
 /// 描述是给人看的，数值是给断言与投影用的（ADR-0010 D3）。
 /// </summary>
+/// <summary>执行事件中一只 Jar 的跨区域移动事实。</summary>
+public sealed record V3ExecutionJarMove(
+    V3JarId Id,
+    string Shape,
+    V3Liquid Liquid,
+    string FromZone,
+    string ToZone,
+    int SourceIndex,
+    int TargetIndex);
+
+/// <summary>执行事件中一只 Jar 的加工前后类型变化事实。</summary>
+public sealed record V3ExecutionJarChange(
+    V3JarId Id,
+    string ShapeBefore,
+    V3Liquid LiquidBefore,
+    string ShapeAfter,
+    V3Liquid LiquidAfter,
+    string Zone,
+    int SlotIndex);
+
+/// <summary>执行事件中明确参与或被锁定的 Jar 身份及当时类型。</summary>
+public sealed record V3ExecutionJar(
+    V3JarId Id,
+    string Shape,
+    V3Liquid Liquid);
+
+/// <summary>一次执行闸门事件中实际转移的散装液及本次请求尚未移动的数量。</summary>
+public sealed record V3ExecutionLiquidMove(V3Liquid Type, int Moved, int Remaining);
+
+/// <summary>一次执行闸门事件中 Jar 载荷的请求量、成功移动量与剩余请求量。</summary>
+public sealed record V3ExecutionJarTransfer(int Requested, int Moved, int Remaining);
+public sealed record V3ExecutionLiquidReservationChange(
+    V3Zone Zone, V3Liquid Type, int Reserved, int Consumed, int Released, int Remaining);
+
+public sealed record V3ExecutionStepCheck(
+    string Phase,
+    string Code,
+    bool Passed,
+    string Expected,
+    string Actual,
+    string? FailureReason = null);
+
 public sealed record V3ExecutionEvent(
     V3ExecutionHandle Handle,
     int? ExecutionId,
@@ -282,7 +332,19 @@ public sealed record V3ExecutionEvent(
     int StageIndex,
     string? FromZone = null,
     string? ToZone = null,
-    IReadOnlyList<V3DeliveredJar>? DeliveredJars = null);
+    IReadOnlyList<V3DeliveredJar>? DeliveredJars = null,
+    IReadOnlyList<V3ExecutionJar>? Jars = null,
+    IReadOnlyList<V3ExecutionJarMove>? JarMoves = null,
+    IReadOnlyList<V3ExecutionJarChange>? JarChanges = null,
+    V3ExecutionLiquidMove? LiquidMove = null,
+    V3ExecutionJarTransfer? JarTransfer = null,
+    IReadOnlyList<V3ExecutionLiquidReservationChange>? LiquidReservationChanges = null,
+    int ActionIndex = 0,
+    int ActionCount = 0,
+    string? ActionDescription = null,
+    string? StepStatus = null,
+    bool CanRetry = false,
+    IReadOnlyList<V3ExecutionStepCheck>? StepChecks = null);
 
 /// <summary>
 /// 一次成功提交的公开只读记录。它是向前追加的事实，不提供回滚或恢复；
@@ -320,7 +382,8 @@ public sealed record V3WorldSnapshot(
     int SchedulerTick,
     IReadOnlyList<V3ZoneSnapshot> Zones,
     IReadOnlyList<V3WorkbenchSnapshot> Workbenches,
-    IReadOnlyList<V3ExecutionSnapshot> Executions);
+    IReadOnlyList<V3ExecutionSnapshot> Executions,
+    IReadOnlyList<V3ShapeDefinition>? ShapeCatalog = null);
 
 public sealed class V3StateChangedEventArgs(
     V3WorldId worldId,
@@ -341,6 +404,6 @@ public static class V3ApiVersion
 {
     public const int Major = 1;
     public const int Minor = 0;
-    public const int Patch = 0;
-    public const string Version = "1.0.0-preview.7";
+    public const int Patch = 5;
+    public const string Version = "1.0.0-preview.13";
 }

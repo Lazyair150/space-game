@@ -100,6 +100,46 @@ jobs:
             -d '{"type":"A","lines":[{"type":{"shape":"圆","liquid":"Empty"},"count":1},{"type":{"shape":"方","liquid":"Empty"},"count":2},{"type":{"shape":"三角","liquid":"Yin"},"count":1},{"type":{"shape":"圆","liquid":"Empty"},"count":1}]}')
           python3 -c 'import json,sys; data=json.loads(sys.argv[1]); assert data["totalJars"] == 5, data' "$order_preview"
 
+          echo "Smoke: resource zone bootstrap configuration"
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/world/recreate \
+            -H 'Content-Type: application/json' \
+            -d '{"resourceJarCapacity":2,"resourceLiquidCapacity":3,"resourceAcceptedLiquids":["Yin"]}' > /tmp/v3-recreated-world.json
+          curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/world > /tmp/v3-recreated-snapshot.json
+          python3 -c 'import json; data=json.load(open("/tmp/v3-recreated-snapshot.json")); zone=next(z for z in data["zones"] if z["zone"]=="Resource"); assert zone["jarCapacity"] == 2 and zone["liquidCapacity"] == 3, zone'
+          rejected_status=$(curl --max-time 15 --silent -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:5080/api/resources/liquids \
+            -H 'Content-Type: application/json' \
+            -d '{"zone":"Resource","type":"Yang","count":1}')
+          test "$rejected_status" = "409"
+
+          echo "Smoke: custom shape catalog bootstrap and ID projection"
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/world/recreate \
+            -H 'Content-Type: application/json' \
+            -d '{"shapeCatalog":[{"id":41,"name":"六边形","symbol":"⬡","color":"#f97316"},{"id":72,"name":"星形","symbol":"✦","color":"#22c55e"}],"resourceJarCapacity":5,"resourceLiquidCapacity":5,"resourceAcceptedLiquids":["Yin","Yang"]}' > /tmp/v3-shape-world.json
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/resources/jars \
+            -H 'Content-Type: application/json' \
+            -d '{"zone":"Resource","type":{"shape":"六边形","liquid":"Empty"}}' > /tmp/v3-shape-jar.json
+          curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/world > /tmp/v3-shape-snapshot.json
+          python3 -c 'import json; d=json.load(open("/tmp/v3-shape-snapshot.json")); assert [(x["id"],x["name"]) for x in d["shapeCatalog"]] == [(41,"六边形"),(72,"星形")]; z=next(x for x in d["zones"] if x["zone"]=="Resource"); assert z["jars"][0]["type"]["shape"] == "六边形", z'
+
+          echo "Smoke: create, update and delete configured producers"
+          jar_producer=$(curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/supply/producers/jar \
+            -H 'Content-Type: application/json' \
+            -d '{"shape":"星形","liquid":"Yang","unitsPerInterval":3,"intervalCycles":2,"bufferCapacity":12,"deliveryRate":2}')
+          jar_id=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["producerId"])' "$jar_producer")
+          curl --max-time 15 --fail --silent -X PUT "http://127.0.0.1:5080/api/supply/producers/$jar_id" \
+            -H 'Content-Type: application/json' \
+            -d '{"shape":"星形","liquid":"Yang","unitsPerInterval":4,"intervalCycles":3,"bufferCapacity":16,"deliveryRate":3}' > /dev/null
+          curl --max-time 15 --fail --silent -X DELETE "http://127.0.0.1:5080/api/supply/producers/$jar_id" > /dev/null
+          liquid_producer=$(curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/supply/producers/liquid \
+            -H 'Content-Type: application/json' \
+            -d '{"liquid":"Yang","unitsPerInterval":2,"intervalCycles":5,"bufferCapacity":10,"deliveryRate":2}')
+          liquid_id=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["producerId"])' "$liquid_producer")
+          curl --max-time 15 --fail --silent -X DELETE "http://127.0.0.1:5080/api/supply/producers/$liquid_id" > /dev/null
+
+          echo "Smoke: bounded multi-cycle world flow"
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/simulation/cycles/3 > /tmp/v3-flow.json
+          python3 -c 'import json; d=json.load(open("/tmp/v3-flow.json")); assert d["requestedCycles"] == 3 and d["completedCycles"] == 3; assert len(d["cycles"]) == 3; assert d["supply"]["simulationCycle"] >= 3; assert d["world"]["schedulerTick"] >= 3'
+
       - name: Test
         run: dotnet test JarSystem.V3.slnx --configuration Release --no-build --no-restore --show-live-output on
 

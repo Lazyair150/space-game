@@ -1,11 +1,122 @@
 using JarSystem.V3.Contracts;
 using JarSystem.V3.Web;
+using JarSystem.V3.Runtime;
 using Xunit;
 
 namespace JarSystem.V3.Tests;
 
 public sealed class ResourceSupplyEngineTests
 {
+    [Fact]
+    public void DefaultJarProducersUseTheActiveWorldShapeCatalog()
+    {
+        var engine = new ResourceSupplyEngine(
+            [
+                new V3ShapeDefinition(41, "六边形", "⬡"),
+                new V3ShapeDefinition(72, "星形", "✦"),
+            ],
+            V3Liquid.Empty,
+            0);
+
+        var producers = engine.Snapshot().Producers;
+
+        Assert.Contains(producers, item =>
+            item.Kind == SupplyProducerKind.Jar && item.ResourceType == "Jar · 六边形 / 空");
+        Assert.Contains(producers, item =>
+            item.Kind == SupplyProducerKind.Jar && item.ResourceType == "Jar · 星形 / 阴液");
+    }
+
+    [Fact]
+    public void CustomCatalogProducersDeliverJarTypesAcceptedByTheActiveWorld()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            ShapeCatalog:
+            [
+                new V3ShapeDefinition(41, "六边形", "⬡"),
+                new V3ShapeDefinition(72, "星形", "✦"),
+            ],
+            ResourceJarCapacity: 20,
+            ResourceAcceptedLiquids: [V3Liquid.Yin, V3Liquid.Yang]));
+        var engine = new ResourceSupplyEngine(
+            session.CaptureSnapshot().ShapeCatalog,
+            V3Liquid.Empty,
+            0);
+
+        for (var cycle = 0; cycle < 5; cycle++)
+            engine.AdvanceSupplyCycle(session);
+
+        var jars = session.CaptureSnapshot().Zones
+            .Single(zone => zone.Zone == V3Zone.Resource)
+            .Jars;
+
+        Assert.Contains(jars, jar => jar.Type.Shape == "六边形" && jar.Type.Liquid == V3Liquid.Empty);
+        Assert.Contains(jars, jar => jar.Type.Shape == "星形" && jar.Type.Liquid == V3Liquid.Yin);
+    }
+
+    [Fact]
+    public void ProducersCanBeCreatedConfiguredAndDeletedWhenBufferIsEmpty()
+    {
+        var engine = new ResourceSupplyEngine(
+            [new V3ShapeDefinition(41, "六边形", "⬡"), new V3ShapeDefinition(72, "星形", "✦")],
+            V3Liquid.Empty, 0);
+
+        var jar = engine.CreateJarProducer("星形", V3Liquid.Yang, 3, 2, 12, 2);
+        var liquid = engine.CreateLiquidProducer(V3Liquid.Yang, 4, 5, 20, 3);
+
+        Assert.Equal(SupplyProducerKind.Jar, jar.Kind);
+        Assert.Equal("Jar · 星形 / 阳液", jar.ResourceType);
+        Assert.Equal(SupplyProducerKind.Liquid, liquid.Kind);
+        Assert.Equal("Liquid · 阳液", liquid.ResourceType);
+
+        var updated = engine.UpdateProducer(jar.ProducerId, "星形", V3Liquid.Yang, 5, 4, 16, 4);
+        Assert.Equal(5, updated.UnitsPerInterval);
+        Assert.Equal(4, updated.IntervalCycles);
+        Assert.Equal(16, updated.BufferCapacity);
+        Assert.Equal(4, updated.DeliveryRate);
+
+        engine.DeleteProducer(jar.ProducerId);
+        Assert.DoesNotContain(engine.Snapshot().Producers, item => item.ProducerId == jar.ProducerId);
+    }
+
+    [Fact]
+    public void ProducerCannotChangeResourceTypeOrBeDeletedWhileOldProductsRemainBuffered()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            ShapeCatalog:
+            [
+                new V3ShapeDefinition(41, "六边形", "⬡"),
+                new V3ShapeDefinition(72, "星形", "✦"),
+            ],
+            ResourceJarCapacity: 100,
+            ResourceAcceptedLiquids: [V3Liquid.Yin, V3Liquid.Yang]));
+        var engine = new ResourceSupplyEngine(session.CaptureSnapshot().ShapeCatalog, V3Liquid.Empty, 0);
+        var producer = engine.CreateJarProducer("六边形", V3Liquid.Empty, 3, 1, 10, 1);
+
+        engine.AdvanceSupplyCycle(session);
+
+        Assert.True(producer.Buffered == 0);
+        var current = Assert.Single(engine.Snapshot().Producers, item => item.ProducerId == producer.ProducerId);
+        Assert.Equal(2, current.Buffered);
+        Assert.Throws<InvalidOperationException>(() =>
+            engine.UpdateProducer(producer.ProducerId, "星形", V3Liquid.Empty, 3, 1, 10, 1));
+        Assert.Throws<InvalidOperationException>(() => engine.DeleteProducer(producer.ProducerId));
+
+        var unchangedType = engine.UpdateProducer(
+            producer.ProducerId, "六边形", V3Liquid.Empty, 2, 2, 10, 1);
+        Assert.Equal(2, unchangedType.Buffered);
+        Assert.Equal("Jar · 六边形 / 空", unchangedType.ResourceType);
+    }
+
+    [Fact]
+    public void ProducerRejectsShapesOutsideTheActiveCatalog()
+    {
+        var engine = new ResourceSupplyEngine(
+            [new V3ShapeDefinition(41, "六边形", "⬡")], V3Liquid.Empty, 0);
+
+        Assert.Throws<ArgumentException>(() =>
+            engine.CreateJarProducer("圆", V3Liquid.Empty, 1, 1, 8, 1));
+    }
+
     [Fact]
     public void ProducerRatesUseIntegerAccumulationAndDeliverThroughRuntime()
     {

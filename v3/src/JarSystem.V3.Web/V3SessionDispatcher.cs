@@ -55,7 +55,7 @@ public sealed class V3SessionDispatcher : IDisposable
         try
         {
             _session = V3WorldSession.Create(CreateDemoOptions());
-            _supply = new ResourceSupplyEngine();
+            _supply = new ResourceSupplyEngine(_session.CaptureSnapshot().ShapeCatalog, V3Liquid.Yin, 6);
             _ready.TrySetResult();
         }
         catch (Exception exception)
@@ -87,6 +87,21 @@ public sealed class V3SessionDispatcher : IDisposable
             SecondaryWorkbench: secondary,
             InitialResourceLiquidType: V3Liquid.Yin,
             InitialResourceLiquidCount: 6);
+    }
+
+    /// <summary>在 Session owner thread 上销毁当前世界并按新启动配置创建世界。</summary>
+    public object RecreateWorld(V3WorldOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return Enqueue<object>(() =>
+        {
+            var replacement = V3WorldSession.Create(options);
+            var previous = _session;
+            _session = replacement;
+            _supply = new ResourceSupplyEngine(options.ShapeCatalog, options.InitialResourceLiquidType, options.InitialResourceLiquidCount);
+            previous?.Dispose();
+            return _session.CaptureSnapshot();
+        });
     }
 
     public void Dispose()

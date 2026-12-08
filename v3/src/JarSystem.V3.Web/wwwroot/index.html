@@ -22,6 +22,7 @@
     <aside class="sidebar">
       <div class="side-caption">WORLD MODEL</div>
       <button class="nav active" data-view="overview"><i>◫</i> 世界总览</button>
+      <button class="nav" data-view="setup"><i>⚙</i> 世界启动配置</button>
       <button class="nav" data-view="supply"><i>⇢</i> 资源生产与供给</button>
       <button class="nav" data-view="workbenches"><i>▦</i> Workbench 装配</button>
       <button class="nav" data-view="orders"><i>⌁</i> 订单规划</button>
@@ -33,11 +34,50 @@
     </aside>
 
     <main class="content">
+      <section class="view" id="view-setup">
+        <div class="page-heading"><div><div class="eyebrow">WORLD DEFINITION / BOOTSTRAP</div><h1>世界启动配置</h1><p>设置本次世界的 Resource Zone 容量与接受液性。提交后会在 Runtime owner thread 上重建 World，并重置当前库存、执行与供给模拟状态。</p></div></div>
+        <div class="two-column">
+          <div class="panel">
+            <h2>Resource Zone 资源区</h2>
+            <p class="helper">这里配置的是 Core 真实资源区容量，不是 Producer 缓冲容量。Jar 容量按只数计算；散装液容量按液体单位数量计算。</p>
+            <form id="worldSetupForm" class="form-grid">
+              <label>Jar 最大存储数量 <input name="resourceJarCapacity" type="number" min="1" max="1000000" value="64" required></label>
+              <label>散装液最大存储数量 <input name="resourceLiquidCapacity" type="number" min="1" max="1000000" value="64" required></label>
+              <fieldset class="shape-catalog-fieldset">
+                <legend>本次世界的可用形状目录</legend>
+                <p class="helper">每种形状拥有稳定数字 ID。名称、符号和颜色是语义/显示属性；订单、工作台、Jar 与生产源统一使用目录映射。删除或更改 ID 会影响本次新世界的类型定义。</p>
+                <div id="shapeCatalogEditor" class="shape-catalog-editor"></div>
+                <datalist id="shapeCatalogNames"></datalist>
+                <button id="addShapeDefinitionBtn" class="button subtle" type="button">＋ 添加形状</button>
+              </fieldset>
+              <fieldset><legend>资源区允许接收的液性</legend>
+                <label class="inline"><input type="checkbox" name="resourceAcceptedLiquids" value="Yin" checked> 阴液</label>
+                <label class="inline"><input type="checkbox" name="resourceAcceptedLiquids" value="Yang" checked> 阳液</label>
+              </fieldset>
+              <div class="notice"><b>重建提醒</b><span>这是一次新的 World 启动，不是对当前世界的热修改。现有 Jar、液体、Execution、Commit 历史和 Producer 缓冲都会随旧 Session 结束而清空。</span></div>
+              <button class="button primary" type="submit">应用配置并重建世界</button>
+            </form>
+            <div id="worldSetupResult" class="result-line"></div>
+          </div>
+          <div class="panel">
+            <h2>当前资源区约束</h2>
+            <div id="resourceZoneConfig" class="detail-list">读取 World Snapshot 后显示。</div>
+            <p class="helper">提交后，默认工作台会从目录中选择可用形状；形状名称会同步用于 Jar、订单和工作台投影。</p>
+          </div>
+        </div>
+      </section>
+
       <section class="view active" id="view-overview">
         <div class="page-heading"><div><div class="eyebrow">WORLD / SNAPSHOT</div><h1>世界总览</h1><p>观察 V3 World 的当前状态。这里展示 Runtime 快照，不在浏览器中复制规划或规则逻辑。</p></div><span id="worldHealth" class="status-pill">读取中</span></div>
         <div class="metric-grid" id="metrics"></div>
         <div class="section-heading"><div><h2>固定世界拓扑</h2><p>四个语义区域；Main / Secondary 是工作台槽位，不是 Workbench 身份。</p></div></div>
         <div id="zones" class="zone-grid"></div>
+        <div class="section-heading"><div><h2>四区资源流动视图</h2><p>下方资源个体与液体数量直接来自 Runtime World Snapshot；连接线只表示世界拓扑中的工序方向，不代表资源正在自动移动。</p></div><span id="flowSnapshotVersion" class="muted">Snapshot —</span></div>
+        <div id="worldFlowBoard" class="world-flow-board"></div>
+        <div class="section-heading"><div><h2>执行活动状态</h2><p>阶段、交付数量与锁定 Jar 均来自同一份 Runtime World Snapshot；百分比仅表示已交付 Jar 数量比例。</p></div><span id="executionActivityMeta" class="muted">Snapshot —</span></div>
+        <div id="executionActivity" class="execution-activity"><div class="empty-state">读取 World Snapshot 后显示活动执行。</div></div>
+        <div class="section-heading"><div><h2>Execution 事件时间线与 Jar 身份追踪</h2><p>按单个 Execution 的 Sequence 正序检查事件；交付 Jar 通过稳定 JarId 与当前快照交叉定位。事件未携带 JarId 的中间加工过程不会被猜测补全。</p></div><button id="refreshFlowEventsBtn" class="button subtle" type="button">读取执行事件</button></div>
+        <div id="worldFlowEvents" class="flow-events"><div class="empty-state">点击“读取执行事件”查看各 Execution 的实际事件。</div></div>
         <div class="section-heading"><div><h2>Workbench 实例</h2><p>实例身份与安装槽位分开显示。</p></div><button class="button subtle" data-go="workbenches">管理装配</button></div>
         <div id="workbenchList" class="workbench-grid"></div>
       </section>
@@ -45,7 +85,23 @@
       <section class="view" id="view-supply">
         <div class="page-heading"><div><div class="eyebrow">HOST SIMULATION / RESOURCE INGRESS</div><h1>资源生产与持续供给</h1><p>生产器属于 Web Host，不属于 V3 Core。产出先进入有限缓冲，再通过 Runtime AddJar / AddLiquid 交付到 Resource。</p></div><span class="status-pill accent">独立供给时钟</span></div>
         <div class="notice"><b>两个时钟彼此独立</b><span>Supply Cycle 只推进生产与交付；Scheduler Tick 只推进订单执行。Simulation Cycle 才会按“供给 → 一个 Scheduler Tick”的顺序执行两者。</span></div>
-        <div class="toolbar"><button id="supplyCycleBtn" class="button primary">推进一个供给周期</button><button id="simulationCycleBtn" class="button">推进一个完整模拟周期</button><span id="supplyCycle" class="muted">Simulation Cycle 0</span></div>
+        <div class="toolbar"><button id="supplyCycleBtn" class="button primary">推进一个供给周期</button><button id="simulationCycleBtn" class="button">推进一个完整模拟周期</button><label class="cycle-count-label">连续推进周期数 <input id="simulationCycleCount" type="number" min="1" max="1000" value="10"></label><button id="simulationCyclesBtn" class="button primary">运行指定周期</button><span id="supplyCycle" class="muted">Simulation Cycle 0</span></div>
+        <div class="two-column producer-create-tools">
+          <form id="createJarProducerForm" class="panel form-grid compact-form">
+            <h2>新增 Jar 生产器</h2>
+            <div class="form-row"><label>形状 <input name="shape" list="shapeCatalogNames" required></label><label>液性 <select name="liquid"><option value="Empty">空</option><option value="Yin">阴液</option><option value="Yang">阳液</option></select></label></div>
+            <div class="form-row"><label>产量 <input name="unitsPerInterval" type="number" min="1" value="1" required></label><label>每几周期 <input name="intervalCycles" type="number" min="1" value="3" required></label></div>
+            <div class="form-row"><label>缓冲容量 <input name="bufferCapacity" type="number" min="1" value="8" required></label><label>每周期交付 <input name="deliveryRate" type="number" min="1" value="1" required></label></div>
+            <button class="button primary" type="submit">创建 Jar 生产器</button>
+          </form>
+          <form id="createLiquidProducerForm" class="panel form-grid compact-form">
+            <h2>新增散装液生产器</h2>
+            <label>液性 <select name="liquid"><option value="Yin">阴液</option><option value="Yang">阳液</option></select></label>
+            <div class="form-row"><label>产量 <input name="unitsPerInterval" type="number" min="1" value="2" required></label><label>每几周期 <input name="intervalCycles" type="number" min="1" value="5" required></label></div>
+            <div class="form-row"><label>缓冲容量 <input name="bufferCapacity" type="number" min="1" value="20" required></label><label>每周期交付 <input name="deliveryRate" type="number" min="1" value="2" required></label></div>
+            <button class="button primary" type="submit">创建散装液生产器</button>
+          </form>
+        </div>
         <div id="producerGrid" class="producer-grid"></div>
         <div class="two-column resource-tools">
           <div class="panel">
@@ -53,7 +109,7 @@
             <p class="helper">人工注入是独立来源，不会计入 Producer 产出。所有变化仍通过 Runtime 命令完成。</p>
             <form id="manualJarForm" class="form-grid compact-form">
               <b>注入一只 Jar</b>
-              <div class="form-row"><label>形状 <input name="shape" value="圆" required></label><label>液性 <select name="liquid"><option value="Empty">空</option><option value="Yin">阴</option><option value="Yang">阳</option></select></label></div>
+              <div class="form-row"><label>形状 <input name="shape" value="圆" list="shapeCatalogNames" data-shape-input required></label><label>液性 <select name="liquid"><option value="Empty">空</option><option value="Yin">阴</option><option value="Yang">阳</option></select></label></div>
               <button class="button" type="submit">AddJar · 人工注入</button>
             </form>
             <form id="manualLiquidForm" class="form-grid compact-form">
@@ -100,8 +156,8 @@
         <div class="page-heading"><div><div class="eyebrow">ASSEMBLY / IDENTITY</div><h1>Workbench 装配</h1><p>创建一个独立 Workbench 实例，再将它安装到 Main 或 Secondary 空槽。</p></div></div>
         <div class="two-column">
           <div class="panel"><h2>创建 Workbench</h2><form id="workbenchForm" class="form-grid">
-            <label>主形状 <input name="mainShapes" value="圆,方" required></label>
-            <label>附加形状 <input name="extraShapes" value="三角"></label>
+            <label>主形状 <input name="mainShapes" value="圆,方" list="shapeCatalogNames" data-shape-input required></label>
+            <label>附加形状 <input name="extraShapes" value="三角" list="shapeCatalogNames" data-shape-input></label>
             <label>Jar 容量 <input name="jarCapacity" type="number" min="1" value="8"></label>
             <label>液体容量 <input name="liquidCapacity" type="number" min="0" value="12"></label>
             <label>初始液性 <select name="storedLiquidType"><option value="Yin">阴液</option><option value="Yang">阳液</option><option value="Empty">空</option></select></label>
@@ -131,6 +187,11 @@
             </form>
           </div>
           <div class="panel"><h2>规划结果</h2><div id="previewResult" class="empty-state">提交需求后，这里显示 Runtime 返回的可行性、路线、动作、Jar / 液体需求和预计代价。</div></div>
+          <div class="panel monitor-panel">
+            <div class="card-top"><div><h2>订单可行性监视器</h2><p class="helper">监视器由 Web Host 在世界变化后重新请求 Runtime Preview；不预留库存。绿色表示最近一次检测可行，启动前会再次检测。</p></div><button id="monitorCurrentOrderBtn" class="button primary" type="button">将当前订单加入监视</button></div>
+            <div class="monitor-toolbar"><span id="monitorStatus" class="muted">尚未登记监视订单</span><button id="refreshMonitorsBtn" class="button subtle" type="button">立即重新检测</button></div>
+            <div id="orderMonitorList" class="monitor-list"><div class="empty-state">先填写订单并加入监视。</div></div>
+          </div>
         </div>
       </section>
 
