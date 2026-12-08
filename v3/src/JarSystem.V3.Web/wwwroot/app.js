@@ -17,7 +17,7 @@ function readStoredWorldOptions() {
     return parsed&&typeof parsed==="object"?parsed:null;
   } catch { return null; }
 }
-const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), shapeCatalogDirty: false, worldOptions: readStoredWorldOptions(), orderInstances: readStoredOrderInstances(), planInitialized: false, supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, monitorRefreshPending: false, monitorRefreshScheduled: false, runner: null, runnerCycles: null, runnerPollingBusy: false, lastEventRefreshCycle: null, meta: null, selectedView: "overview", jarReplayData: new Map(), jarReplayPositions: new Map(), executionReplayPositions: new Map(), jarReplayTimer: null };
+const state = { world: null, worldReadSequence: 0, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), shapeCatalogDirty: false, worldOptions: readStoredWorldOptions(), orderInstances: readStoredOrderInstances(), planInitialized: false, supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, monitorRefreshPending: false, monitorRefreshScheduled: false, runner: null, runnerCycles: null, runnerPollingBusy: false, lastEventRefreshCycle: null, meta: null, selectedView: "overview", jarReplayData: new Map(), jarReplayPositions: new Map(), executionReplayPositions: new Map(), jarReplayTimer: null };
 function persistOrderInstances() {
   localStorage.setItem("v3-order-instances", JSON.stringify(state.orderInstances));
 }
@@ -93,8 +93,10 @@ function scheduleOrderMonitorRefresh() {
   },0);
 }
 async function loadWorld(refreshMonitors=true) {
-  const previous=state.world;
+  const readSequence=++state.worldReadSequence;
   const current = await api("/api/state");
+  if(readSequence!==state.worldReadSequence)return state.world;
+  const previous=state.world;
   state.world = current.world;
   const currentWorldId=state.world.id?.value||state.world.id;
   if(state.worldOptions && state.worldOptions.worldId!==currentWorldId){state.worldOptions=null;localStorage.removeItem("v3-world-options");}
