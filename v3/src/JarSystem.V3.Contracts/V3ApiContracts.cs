@@ -76,6 +76,9 @@ public readonly record struct V3ExecutionHandle(Guid Value)
     public override string ToString() => Value.ToString("N");
 }
 
+/// <summary>本次 World 的形状目录项；Id 是稳定领域身份，Name/Symbol/Color 是展示语义。</summary>
+public sealed record V3ShapeDefinition(int Id, string Name, string Symbol, string Color = "#7dd3fc");
+
 public readonly record struct V3JarType(string Shape, V3Liquid Liquid);
 
 /// <summary>Workbench 的创建定义。Identity 为空时由 Runtime 生成稳定 GUID。</summary>
@@ -104,7 +107,7 @@ public sealed record V3WorldOptions(
     int InitialResourceLiquidCount = 0,
     int ResourceJarCapacity = int.MaxValue,
     int ResourceLiquidCapacity = int.MaxValue,
-    IReadOnlyList<V3Liquid>? ResourceAcceptedLiquids = null);
+    IReadOnlyList<V3Liquid>? ResourceAcceptedLiquids = null,\n    IReadOnlyList<V3ShapeDefinition>? ShapeCatalog = null);
 
 /// <summary>资源地址必须且只能指定 Zone 或 Workbench 身份之一。</summary>
 public readonly record struct V3ResourceAddress(V3Zone? Zone, V3WorkbenchId? Workbench)
@@ -323,7 +326,7 @@ public sealed record V3WorldSnapshot(
     int SchedulerTick,
     IReadOnlyList<V3ZoneSnapshot> Zones,
     IReadOnlyList<V3WorkbenchSnapshot> Workbenches,
-    IReadOnlyList<V3ExecutionSnapshot> Executions);
+    IReadOnlyList<V3ExecutionSnapshot> Executions,\n    IReadOnlyList<V3ShapeDefinition>? ShapeCatalog = null);
 
 public sealed class V3StateChangedEventArgs(
     V3WorldId worldId,
