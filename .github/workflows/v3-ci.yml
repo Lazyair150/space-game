@@ -128,7 +128,7 @@ jobs:
           echo "Smoke: workbench creation with custom ShapeCatalog"
           workbench=$(curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/workbenches \
             -H 'Content-Type: application/json' \
-            -d '{"jarCapacity":8,"liquidCapacity":12,"mainShapes":["六边形"],"extraShapes":["星形"],"acceptedLiquids":["Yin","Yang"],"storedLiquidType":"Empty","storedLiquidCount":0}')
+            -d '{"jarCapacity":8,"liquidCapacity":12,"mainShapes":["六边形"],"extraShapes":["星形"],"acceptedLiquids":["Yin","Yang"],"storedLiquidType":"Yin","storedLiquidCount":0}')
           python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["workbenchId"] and any(w["id"]["value"]==d["workbenchId"]["value"] for w in d["snapshot"]["workbenches"]), d' "$workbench"
           bad_workbench_status=$(curl --max-time 15 --silent -o /tmp/v3-bad-workbench.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/workbenches \
             -H 'Content-Type: application/json' \
