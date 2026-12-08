@@ -416,7 +416,8 @@ public sealed class V3WorldSession : IDisposable
             _schedulerTick,
             Array.AsReadOnly(zones),
             Array.AsReadOnly(workbenches),
-            Array.AsReadOnly(executions),\n            _shapeCatalog);
+            Array.AsReadOnly(executions),
+            _shapeCatalog);
     }
 
     /// <summary>
@@ -663,7 +664,7 @@ public sealed class V3WorldSession : IDisposable
             .Select(entry => new V3WorkbenchQueueEntry(
                 entry.ExecutionId,
                 entry.Operation.ToString(),
-                entry.Jar.Type.Shape.Value,
+                _shapeById.TryGetValue(entry.Jar.Type.Shape.Id, out var entryShape) ? entryShape.Name : entry.Jar.Type.Shape.Id.ToString(),
                 ToApi(entry.Jar.Type.Liquid),
                 entry.Jar.ExecutionId))
             .ToArray();
@@ -674,8 +675,8 @@ public sealed class V3WorldSession : IDisposable
             generation,
             workbench.JarCapacity,
             workbench.LiquidCapacity,
-            Array.AsReadOnly(workbench.MainShapes.Select(shape => shape.Value).ToArray()),
-            Array.AsReadOnly(workbench.ExtraShapes.Select(shape => shape.Value).ToArray()),
+            Array.AsReadOnly(workbench.MainShapes.Select(shape => _shapeById.TryGetValue(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
+            Array.AsReadOnly(workbench.ExtraShapes.Select(shape => _shapeById.TryGetValue(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
             Array.AsReadOnly(workbench.AcceptedLiquids.Select(ToApi).ToArray()),
             ToApi(workbench.StoredLiquidType),
             workbench.StoredLiquidCount,
@@ -1084,8 +1085,12 @@ public sealed class V3WorldSession : IDisposable
         return V3CommandResult.Reject(error, result.Message ?? result.Rejection.ToString(), result.SlotCode?.ToString());
     }
 
-    private static V3Domain.JarType ToCore(V3JarType type) =>
-        new(new V3Domain.ShapeId(type.Shape), ToCore(type.Liquid));
+    private V3Domain.JarType ToCore(V3JarType type)
+    {
+        if (!_shapeByName.TryGetValue(type.Shape, out var shape))
+            throw new ArgumentException($"未在当前 World ShapeCatalog 中注册形状：{type.Shape}。", nameof(type));
+        return new V3Domain.JarType(new V3Domain.JarTypeId(shape.Id), ToCore(type.Liquid));
+    }
 
     private static V3Domain.LiquidMark ToCore(V3Liquid liquid) => liquid switch
     {
@@ -1095,8 +1100,35 @@ public sealed class V3WorldSession : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(liquid)),
     };
 
-    private static V3JarType ToApi(V3Domain.JarType type) =>
-        new(type.Shape.Value, ToApi(type.Liquid));
+    private V3JarType ToApi(V3Domain.JarType type)
+    {
+        if (!_shapeById.TryGetValue(type.TypeId.Value, out var shape))
+            throw new InvalidOperationException($"Core 返回了未注册的形状 ID：{type.TypeId.Value}。");
+        return new V3JarType(shape.Name, ToApi(type.Liquid));
+    }
+
+    private static IReadOnlyList<V3ShapeDefinition> ValidateShapeCatalog(
+        IReadOnlyList<V3ShapeDefinition>? definitions)
+    {
+        IReadOnlyList<V3ShapeDefinition> catalog = definitions ??
+        [
+            new V3ShapeDefinition(1, "圆", "○", "#60a5fa"),
+            new V3ShapeDefinition(2, "方", "□", "#a78bfa"),
+            new V3ShapeDefinition(3, "长", "▱", "#34d399"),
+            new V3ShapeDefinition(4, "三角", "△", "#fbbf24"),
+        ];
+
+        if (catalog.Count == 0)
+            throw new ArgumentException("ShapeCatalog 至少需要一个形状。", nameof(definitions));
+        if (catalog.Any(shape => shape is null || shape.Id <= 0 || string.IsNullOrWhiteSpace(shape.Name) ||
+                                 string.IsNullOrWhiteSpace(shape.Symbol) || string.IsNullOrWhiteSpace(shape.Color)))
+            throw new ArgumentException("形状 ID 必须为正整数，名称、符号和颜色不能为空。", nameof(definitions));
+        if (catalog.Select(shape => shape.Id).Distinct().Count() != catalog.Count)
+            throw new ArgumentException("ShapeCatalog 中的形状 ID 不能重复。", nameof(definitions));
+        if (catalog.Select(shape => shape.Name).Distinct(StringComparer.Ordinal).Count() != catalog.Count)
+            throw new ArgumentException("ShapeCatalog 中的形状名称不能重复。", nameof(definitions));
+        return Array.AsReadOnly(catalog.OrderBy(shape => shape.Id).ToArray());
+    }
 
     private static V3Liquid ToApi(V3Domain.LiquidMark liquid) => liquid switch
     {
