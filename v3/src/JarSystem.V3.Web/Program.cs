@@ -207,7 +207,7 @@ app.MapPost("/api/workbenches", (CreateWorkbenchRequest request, V3SessionDispat
             var definition = new V3WorkbenchDefinition(
                 request.JarCapacity, request.LiquidCapacity,
                 request.MainShapes, request.ExtraShapes, request.AcceptedLiquids,
-                request.StoredLiquidType, request.StoredLiquidCount);
+                request.StoredLiquidType, request.StoredLiquidCount, request.Identity);
             var id = session.CreateWorkbench(definition);
             return Results.Ok(new { workbenchId = id, snapshot = session.CaptureSnapshot() });
         });
