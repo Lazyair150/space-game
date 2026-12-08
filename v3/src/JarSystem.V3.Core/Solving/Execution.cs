@@ -939,6 +939,10 @@ public sealed class Execution
 
         var liquidType = gate.LiquidType;
         var liquidCount = gate.LiquidCount;
+        var sourceLiquidBefore = source.LiquidCount(liquidType);
+        var targetLiquidBefore = target.LiquidCount(liquidType);
+        var sourceReservationBefore = source.ReservedLiquidCountFor(executionId, liquidType);
+        var targetReservationBefore = target.ReservedLiquidCountFor(executionId, liquidType);
         var availableLiquid = source.ReservedLiquidCountFor(executionId) + source.AvailableLiquidCount;
         var moves = new List<JarMove>();
         var liquidMoved = 0;
@@ -1102,6 +1106,24 @@ public sealed class Execution
             return Fail(
                 $"闸门 {gate.From}→{gate.To} 只放行 {moves.Count} 只" +
                 $"（请求 {requested.Count} 只，目标区容量 {boundary.JarCapacity}）。");
+        }
+
+        // Commit 返回成功后仍做一次实际后置条件核验：计划载荷必须全部抵达，
+        // 散装液的源/目标库存与执行专属预留账本必须和本次实际移动量一致。
+        var jarsArrived = requested.All(jar =>
+            target.Jars.Contains(jar) && !source.Jars.Contains(jar));
+        var liquidArrived = liquidMoved == liquidCount &&
+            source.LiquidCount(liquidType) == sourceLiquidBefore - liquidMoved &&
+            target.LiquidCount(liquidType) == targetLiquidBefore + liquidMoved;
+        var reservationsFollowed = source.ReservedLiquidCountFor(executionId, liquidType) ==
+                sourceReservationBefore - sourceReservedConsumed &&
+            target.ReservedLiquidCountFor(executionId, liquidType) ==
+                targetReservationBefore + liquidMoved;
+        if (!jarsArrived || !liquidArrived || !reservationsFollowed)
+        {
+            return Fail(
+                $"闸门 {gate.From}→{gate.To} 后置条件不匹配：" +
+                $"Jar 到达={jarsArrived}，液体到达={liquidArrived}，预留账本跟随={reservationsFollowed}。");
         }
 
         return true;
