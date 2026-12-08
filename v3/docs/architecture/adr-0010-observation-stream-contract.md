@@ -11,7 +11,7 @@
 PROJ-02 要把 FPS 从"第二个直连 Core 的宿主"迁到公开 Runtime。迁移时被三个具体缺口挡住（docs/36 已登记）：
 
 1. **提交记录流**：FPS 通过 `World.ObserveCommits` 读取每次成功提交的 `Transition`、`CommitId`、`Facts` 与提交后资源快照，用来生成资源流动的每一帧。Runtime 没有等价入口。
-2. **逐条执行事件**：FPS 通过 `Execution.Events` 逐条读取 `Locked / GateOpened / OperationApplied / Delivered / Aborted / Failed`，并据此在 Delivered 时释放技能、取交付产物。Runtime 只给执行快照（计数），不给事件正文。
+2. **逐条执行事件**：FPS 通过 `Execution.Events` 逐条读取 `Locked / GateOpened / OperationApplied / ActionSkipped / Delivered / Aborted / Failed / Faulted`，并据此在 Delivered 时释放技能、取交付产物。Runtime 只给执行快照（计数），不给事件正文。
 3. **区域与工作台的细节投影**：FPS 需要"按液性分账的区库存""工作台队列项""工作台 Jar 数"，而 `V3ZoneSnapshot` 只有单一液性与总计数，`V3WorkbenchSnapshot` 只有队列长度。
 
 这三项都属"事实的公开视图"，不是新规则。把它们留在 Core 内部，等于要求每个宿主都直连 Core——与 ADR-0008 §3「宿主经公开 Runtime、投影不得持有第二账本」直接冲突。
@@ -125,4 +125,4 @@ Runtime 维护一个有界提交记录缓冲（默认保留最近 256 条，可�
 - 执行事件流记录事实，不对订单作中途裁决。Gate 的部分接收/拒绝、Workbench 动作未发生、实际操作偏离计划，分别通过 `Partial`、`ActionSkipped`、`ObservedMismatch` 记录。
 - `ActionSkipped` 是新增的 Core Event Kind，Runtime 通过现有字符串 Kind 字段原样投影；不增加 DTO 字段，契约版本推进到 `1.0.0-preview.13`。
 - `StepChecks.Passed=false` 只代表局部预测条件或观察不成立，不自动代表执行终止。
-- 只有所有计划动作结束后的 Deliver，按订单完整 JarType 数量向量和订单区接受条件判定 `Delivered` / 业务 `Failed`。宿主主动取消仍单独为 `Aborted`。
+- 只有所有计划动作结束后的 Deliver，按订单完整 JarType 数量向量和订单区接受条件判定 `Delivered` / 业务 `Failed`。宿主主动取消仍单独为 `Aborted`；世界提交故障以 `Faulted` 终态单独暴露。
