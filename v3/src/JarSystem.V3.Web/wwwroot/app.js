@@ -640,9 +640,21 @@ function renderExecutionTimeline(execution, events, currentJarLocations) {
     const from=event.fromZone?zoneLabel(event.fromZone):"未记录";
     const to=event.toZone?zoneLabel(event.toZone):"未记录";
     const direction=event.fromZone||event.toZone?`${from} → ${to}`:"事件未提供区域变化";
-    const jars=(event.deliveredJars||[]).map(j=>{
-      const id=jarIdentityKey(j),current=currentJarLocations.get(id);
-      return `<span class="timeline-jar" title="JarId ${esc(id)}">${esc(id.slice(0,12))} · ${esc(j.shape)} / ${liquidLabel(j.liquid)}${current?` · 当前 ${zoneLabel(current.zone)}`:" · 当前快照未定位"}</span>`;
+    const identityFacts=[
+      ...(event.jars||[]).map(j=>({kind:"参与/锁定",jar:j,detail:"事件携带的 Jar 身份"})),
+      ...(event.jarMoves||[]).map(m=>({kind:"区域移动",jar:m,detail:`${m.fromZone} [${m.sourceIndex}] → ${m.toZone} [${m.targetIndex}]`})),
+      ...(event.jarChanges||[]).map(c=>({kind:"加工变化",jar:{id:c.id,shape:c.shapeAfter,liquid:c.liquidAfter},detail:`${c.shapeBefore}/${liquidLabel(c.liquidBefore)} → ${c.shapeAfter}/${liquidLabel(c.liquidAfter)} · ${c.zone} 槽位 ${c.slotIndex}`})),
+      ...(event.deliveredJars||[]).map(j=>({kind:"交付",jar:j,detail:"最终交付身份"}))
+    ];
+    const uniqueFacts=new Map();
+    for(const fact of identityFacts){
+      const id=jarIdentityKey(fact.jar);
+      const key=`${fact.kind}:${id}:${fact.detail}`;
+      uniqueFacts.set(key,{...fact,id});
+    }
+    const jars=[...uniqueFacts.values()].map(fact=>{
+      const current=currentJarLocations.get(fact.id);
+      return `<span class="timeline-jar" title="JarId ${esc(fact.id)}"><b>${esc(fact.kind)}</b> · ${esc(fact.id.slice(0,12))} · ${esc(fact.jar.shape)} / ${liquidLabel(fact.jar.liquid)} · ${esc(fact.detail)}${current?` · 当前 ${zoneLabel(current.zone)}`:" · 当前快照未定位"}</span>`;
     }).join("");
     return `<article class="timeline-event"><div class="timeline-marker"><b>#${event.sequence}</b><span>${esc(event.kind)}</span></div><div class="timeline-content"><div class="timeline-event-head"><b>Stage ${fmt(event.stageIndex)}</b><span>${esc(direction)}</span></div><p>${esc(event.description)}</p><small>Actual Cost ${fmt(event.cost)} · Jar Count ${fmt(event.jarCount)} · Liquid Count ${fmt(event.liquidCount)}</small>${jars?`<div class="timeline-jars">${jars}</div>`:""}</div></article>`;
   }).join("");
