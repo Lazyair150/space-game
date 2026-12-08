@@ -98,7 +98,7 @@ $("#workbenchList").addEventListener("click", async (event) => {
     toast("Workbench 已从槽位卸载；实例仍保留");
   } catch(e) { toast(e.message,true); }
 });
-\nasync function loadSupply() {
+async function loadSupply() {
   const [supply, ledger] = await Promise.all([
     api("/api/supply"),
     api("/api/resources/source-ledger")
