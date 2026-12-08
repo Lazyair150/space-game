@@ -75,6 +75,47 @@ public sealed class ResourceSupplyEngineTests
     }
 
     [Fact]
+    public void SourceLedgerSeparatesInitialProducerAndManualInjectionCounts()
+    {
+        using var host = new V3SessionDispatcher();
+
+        var ledger = host.InvokeSupply((session, supply) =>
+        {
+            for (var cycle = 0; cycle < 5; cycle++)
+                supply.AdvanceSupplyCycle(session);
+
+            var jarType = new V3JarType("圆", V3Liquid.Empty);
+            var jarResult = session.AddJar(
+                V3ResourceAddress.InZone(V3Zone.Resource),
+                jarType,
+                out _);
+            Assert.True(jarResult.Accepted);
+            supply.RecordManualJarInjection(jarType);
+
+            var liquidResult = session.AddLiquid(
+                V3ResourceAddress.InZone(V3Zone.Resource),
+                V3Liquid.Yin,
+                3);
+            Assert.True(liquidResult.Accepted);
+            supply.RecordManualLiquidInjection(V3Liquid.Yin, 3);
+
+            return supply.GetSourceLedger(session.CaptureSnapshot());
+        });
+
+        var jars = Assert.Single(ledger, item => item.ResourceType == "Jar · 圆 / 空");
+        Assert.Equal(0, jars.InitialStock);
+        Assert.Equal(1, jars.ProducerDelivered);
+        Assert.Equal(1, jars.ManualInjected);
+        Assert.Equal(2, jars.CurrentStock);
+
+        var liquid = Assert.Single(ledger, item => item.ResourceType == "Liquid · 阴液");
+        Assert.Equal(6, liquid.InitialStock);
+        Assert.Equal(2, liquid.ProducerDelivered);
+        Assert.Equal(3, liquid.ManualInjected);
+        Assert.Equal(11, liquid.CurrentStock);
+    }
+
+    [Fact]
     public void SupplyCycleDoesNotAdvanceSchedulerButCombinedCycleDoes()
     {
         using var host = new V3SessionDispatcher();
