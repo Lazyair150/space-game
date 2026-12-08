@@ -270,13 +270,8 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
 });
 
 async function loadSupply() {
-  const [supply, ledger] = await Promise.all([
-    api("/api/supply"),
-    api("/api/resources/source-ledger")
-  ]);
-  state.supply = supply;
-  state.sourceLedger = ledger;
-  renderSupply();
+  // Supply and its source ledger are part of the same authoritative read as World.
+  return loadWorld();
 }
 function renderSupply() {
   const s = state.supply; if (!s) return;
@@ -701,7 +696,7 @@ $("#orderMonitorList").addEventListener("click",async event=>{
     item.preview=fresh;item.checkedAt=Date.now();
     if(!fresh.feasible){renderOrderMonitors();throw new Error("最新库存下订单不可行，未启动执行。");}
     const started=await api("/api/orders/start",{method:"POST",body:JSON.stringify(item.request)});
-    state.world=started.snapshot;renderWorld();
+    await loadWorld();
     await loadWorldFlowEvents();
     toast("已启动监视订单 Execution："+(started.executionHandle.value||started.executionHandle)+"；资源总览已同步");
   }catch(error){toast(error.message,true);renderOrderMonitors();}
