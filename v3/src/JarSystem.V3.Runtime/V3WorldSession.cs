@@ -157,7 +157,9 @@ public sealed class V3WorldSession : IDisposable
         if (guard is { } rejected) return rejected;
         if (!TryResolveAddress(target, out var zone, out var addressError)) return addressError;
 
-        var jar = new V3Domain.Jar(ToCore(type));
+        V3Domain.Jar jar;
+        try { jar = new V3Domain.Jar(ToCore(type)); }
+        catch (ArgumentException exception) { return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, exception.Message); }
         var result = _world.TryAddJar(zone, jar);
         TrackFault(result);
         if (!result.Accepted) return Map(result);
@@ -183,9 +185,17 @@ public sealed class V3WorldSession : IDisposable
         if (guard is { } rejected) return rejected;
         if (!TryResolveAddress(target, out var zone, out var addressError)) return addressError;
 
-        var jar = identity is { } pinned
-            ? new V3Domain.Jar(ToCore(type), new V3Domain.JarId(pinned))
-            : new V3Domain.Jar(ToCore(type));
+        V3Domain.Jar jar;
+        try
+        {
+            jar = identity is { } pinned
+                ? new V3Domain.Jar(ToCore(type), new V3Domain.JarId(pinned))
+                : new V3Domain.Jar(ToCore(type));
+        }
+        catch (ArgumentException exception)
+        {
+            return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, exception.Message);
+        }
         var result = _world.TryAddJar(zone, jar);
         TrackFault(result);
         if (!result.Accepted) return Map(result);
@@ -766,7 +776,7 @@ public sealed class V3WorldSession : IDisposable
             ? shape.Id
             : throw new ArgumentException($"Workbench 引用了未注册形状：{name}。", nameof(name));
 
-    private static V3CommandResult TryCreateOrderDemand(
+    private V3CommandResult TryCreateOrderDemand(
         V3OrderRequest? request,
         out V3Solving.OrderDemand? demand)
     {
