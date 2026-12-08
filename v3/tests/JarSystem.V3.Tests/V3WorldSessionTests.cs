@@ -334,14 +334,54 @@ public sealed class V3WorldSessionTests
         Assert.Contains(gateReservationChanges, change =>
             change.Zone == V3Zone.Main && change.Reserved == 1);
 
+        var operation = Assert.Single(events, item =>
+            item.Kind == "OperationApplied" && item.LiquidReservationChanges is { Count: > 0 });
+        var consumed = Assert.Single(operation.LiquidReservationChanges!);
+        Assert.Equal(V3Zone.Main, consumed.Zone);
+        Assert.Equal(V3Liquid.Yin, consumed.Type);
+        Assert.Equal(1, consumed.Consumed);
+        Assert.Equal(0, consumed.Remaining);
+
         var delivered = Assert.Single(events, item => item.Kind == "Delivered");
-        var released = Assert.Single(delivered.LiquidReservationChanges!);
-        Assert.Equal(V3Zone.Order, released.Zone);
+        Assert.Null(delivered.LiquidReservationChanges);
+    }
+
+    [Fact]
+    public void AbortedExecutionRecordsReleaseOfUnusedLiquidReservation()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: new V3WorkbenchDefinition(
+                JarCapacity: 8,
+                LiquidCapacity: 8,
+                MainShapes: ["圆"],
+                ExtraShapes: ["方"],
+                AcceptedLiquids: [V3Liquid.Yin],
+                StoredLiquidType: V3Liquid.Yin,
+                StoredLiquidCount: 0),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+        Assert.True(session.AddLiquid(V3ResourceAddress.InZone(V3Zone.Resource), V3Liquid.Yin, 1).Accepted);
+        var request = new V3OrderRequest(
+            V3OrderType.A,
+            new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Yin)] = 1 });
+        Assert.True(session.PreviewOrder(request).Feasible);
+
+        var started = session.StartOrder(request, out var handle);
+        Assert.True(started.Accepted, started.Message);
+        Assert.True(session.AbortExecution(handle, "test cancellation").Accepted);
+
+        var events = session.GetExecutionEvents(handle);
+        var locked = Assert.Single(events, item => item.Kind == "Locked");
+        Assert.Equal(1, Assert.Single(locked.LiquidReservationChanges!).Reserved);
+        var aborted = Assert.Single(events, item => item.Kind == "Aborted");
+        var released = Assert.Single(aborted.LiquidReservationChanges!);
+        Assert.Equal(V3Zone.Resource, released.Zone);
         Assert.Equal(V3Liquid.Yin, released.Type);
         Assert.Equal(1, released.Released);
-        Assert.Equal(0, released.Reserved);
-        Assert.Equal(0, released.Consumed);
         Assert.Equal(0, released.Remaining);
+        var snapshot = session.CaptureSnapshot();
+        Assert.All(snapshot.Zones, zone => Assert.Equal(0, zone.Reservations
+            .Where(reservation => reservation.ExecutionId == aborted.ExecutionId)
+            .Sum(reservation => reservation.Count)));
     }
 
     [Fact]
