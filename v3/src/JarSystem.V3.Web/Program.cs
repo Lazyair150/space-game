@@ -30,7 +30,7 @@ app.MapGet("/api/meta", () => new
         "world.snapshot", "world.recreate", "resource.zone.bootstrapOptions", "workbench.create", "workbench.attach", "workbench.detach",
         "resource.jar.add", "resource.jar.remove", "resource.jar.transfer",
         "resource.liquid.add", "resource.liquid.remove", "resource.liquid.transfer",
-        "order.preview", "order.start", "execution.abort", "execution.inspect",
+        "order.preview", "order.previewBatch", "order.start", "execution.abort", "execution.inspect",
         "scheduler.advanceTick", "scheduler.advanceTicks", "scheduler.runUntilIdle",
         "supply.advanceCycle", "supply.pause", "supply.rate", "supply.producer.create", "supply.producer.update", "supply.producer.delete", "simulation.runner.status", "simulation.runner.start", "simulation.runner.stop", "observer.commits", "observer.executionEvents", "observer.diagnostics"
     },
