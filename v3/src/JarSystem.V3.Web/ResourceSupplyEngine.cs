@@ -224,9 +224,11 @@ public sealed class ResourceSupplyEngine
         if (unitsPerInterval <= 0) throw new ArgumentOutOfRangeException(nameof(unitsPerInterval));
         if (intervalCycles <= 0) throw new ArgumentOutOfRangeException(nameof(intervalCycles));
         var producer = Find(producerId);
+        var previousInterval = producer.IntervalCycles;
+        var preservedProgress = (long)producer.Accumulator * intervalCycles / previousInterval;
         producer.UnitsPerInterval = unitsPerInterval;
         producer.IntervalCycles = intervalCycles;
-        producer.Accumulator = Math.Min(producer.Accumulator, intervalCycles - 1);
+        producer.Accumulator = (int)Math.Min(preservedProgress, intervalCycles - 1L);
         return ToSnapshot(producer);
     }
 
