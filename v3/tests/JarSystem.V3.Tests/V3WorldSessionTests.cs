@@ -336,6 +336,8 @@ public sealed class V3WorldSessionTests
         var deliveredCursor = Assert.Single(events, item => item.Kind == "Delivered");
         Assert.Equal(deliveredCursor.ActionCount, deliveredCursor.ActionIndex);
         Assert.Equal("完成", deliveredCursor.ActionDescription);
+        Assert.Equal("Succeeded", deliveredCursor.StepStatus);
+        Assert.All(deliveredCursor.StepChecks!, check => Assert.True(check.Passed, check.FailureReason));
         var initialReservation = Assert.Single(locked.LiquidReservationChanges!);
         Assert.Equal(V3Zone.Resource, initialReservation.Zone);
         Assert.Equal(V3Liquid.Yin, initialReservation.Type);
