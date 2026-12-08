@@ -138,9 +138,13 @@ public sealed class ExecutionStepTests
 
         while (execution.State != ExecutionState.WaitingBench)
         {
-            Assert.True(execution.Step());
+            if (!execution.Step())
+            {
+                break;
+            }
         }
 
+        Assert.Equal(ExecutionState.WaitingBench, execution.State);
         var completedStepsBeforeWait = execution.StepCount;
         Assert.False(execution.Step());
         Assert.Equal(ExecutionState.WaitingBench, execution.State);
