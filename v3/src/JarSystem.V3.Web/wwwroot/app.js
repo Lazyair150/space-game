@@ -596,6 +596,30 @@ $("#executionList").addEventListener("click",async(event)=>{
 });
 $("#inspectExecutionsBtn").addEventListener("click",renderExecutions);
 
+async function loadWorldFlowEvents() {
+  const host=$("#worldFlowEvents"),button=$("#refreshFlowEventsBtn");
+  button.disabled=true;button.textContent="读取中…";
+  try {
+    const executions=(state.world?.executions||[]).slice().reverse().slice(0,20);
+    if(!executions.length){host.innerHTML='<div class="empty-state">当前 World Snapshot 中没有 Execution。</div>';return;}
+    const results=await Promise.all(executions.map(async execution=>{
+      const handle=execution.handle?.value||execution.handle;
+      const response=await api("/api/executions/"+encodeURIComponent(handle));
+      return {execution,events:response.events||[]};
+    }));
+    const groups=results.filter(x=>x.events.length);
+    host.innerHTML=groups.length?groups.map(({execution,events})=>{
+      const handle=execution.handle?.value||execution.handle;
+      return `<article class="flow-event-group"><div class="card-top"><b>Execution ${esc(String(handle).slice(0,12))}</b><span class="status-pill ${["Delivered","Aborted","Failed"].includes(execution.state)?"":"accent"}">${esc(execution.state)}</span></div>
+      ${events.slice().reverse().map(event=>`<div class="flow-event-row"><div class="flow-event-title"><b>#${event.sequence} · ${esc(event.kind)}</b><span>${esc(event.fromZone||"—")} → ${esc(event.toZone||"—")}</span></div><p>${esc(event.description)}</p><small>Stage ${event.stageIndex} · Actual Cost ${event.cost} · Jar ${event.jarCount} · Liquid ${event.liquidCount}</small>
+      ${(event.deliveredJars||[]).length?`<div class="flow-event-identities">${event.deliveredJars.map(j=>`<code title="JarId ${esc(j.id?.value||j.id)}">${esc(String(j.id?.value||j.id).slice(0,12))} · ${esc(j.shape)} / ${liquidLabel(j.liquid)}</code>`).join("")}</div>`:""}</div>`).join("")}</article>`;
+    }).join(""):'<div class="empty-state">已读取 Execution，但当前没有可显示的事件记录。</div>';
+  } catch(error){host.innerHTML=`<div class="empty-state">${esc(error.message)}</div>`;}
+  finally{button.disabled=false;button.textContent="读取执行事件";}
+}
+$("#refreshFlowEventsBtn").addEventListener("click",loadWorldFlowEvents);
+
+
 $("#tickBtn").addEventListener("click",async()=>{try{const r=await api("/api/scheduler/tick",{method:"POST"});state.world=r.snapshot;renderWorld();$("#schedulerResult").textContent=JSON.stringify(r.tick,null,2);toast("Scheduler Tick 已推进");}catch(e){toast(e.message,true);}});
 $("#ticksBtn").addEventListener("click",async()=>{try{const n=Number($("#tickCount").value);const r=await api("/api/scheduler/ticks/"+n,{method:"POST"});state.world=r.snapshot;renderWorld();$("#schedulerResult").textContent=JSON.stringify(r.ticks,null,2);toast("已推进 "+n+" 个 Scheduler Tick");}catch(e){toast(e.message,true);}});
 $("#runIdleBtn").addEventListener("click",async()=>{try{const r=await api("/api/scheduler/run-until-idle",{method:"POST",body:JSON.stringify({maxTicks:Number($("#maxTicks").value)})});state.world=r.snapshot;renderWorld();$("#schedulerResult").textContent=JSON.stringify(r.run,null,2);toast("RunUntilIdle 完成；未推进资源生产");}catch(e){toast(e.message,true);}});
