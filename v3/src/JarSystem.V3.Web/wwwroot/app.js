@@ -142,7 +142,6 @@ renderShapeCatalogEditor();
 
 $("#worldSetupForm").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!window.confirm("这会销毁当前 Session 并创建一个新 World。确定继续吗？")) return;
   const form = new FormData(event.currentTarget);
   const accepted = form.getAll("resourceAcceptedLiquids");
   const options = {
