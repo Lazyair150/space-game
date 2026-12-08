@@ -14,6 +14,7 @@ public sealed class V3SessionDispatcher : IDisposable
     private readonly Thread _ownerThread;
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private V3WorldSession? _session;
+    private ResourceSupplyEngine? _supply;
     private bool _disposed;
 
     public V3SessionDispatcher()
@@ -27,17 +28,23 @@ public sealed class V3SessionDispatcher : IDisposable
         _ready.Task.GetAwaiter().GetResult();
     }
 
-    public T Invoke<T>(Func<V3WorldSession, T> action)
+    public T Invoke<T>(Func<V3WorldSession, T> action) =>
+        Enqueue(() => action(_session!));
+
+    public T InvokeSupply<T>(Func<V3WorldSession, ResourceSupplyEngine, T> action) =>
+        Enqueue(() => action(_session!, _supply!));
+
+    private T Enqueue<T>(Func<T> action)
     {
         ArgumentNullException.ThrowIfNull(action);
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (Environment.CurrentManagedThreadId == _ownerThread.ManagedThreadId)
-            return action(_session!);
+            return action();
 
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         _queue.Add(() =>
         {
-            try { completion.SetResult(action(_session!)); }
+            try { completion.SetResult(action()); }
             catch (Exception exception) { completion.SetException(exception); }
         });
         return completion.Task.GetAwaiter().GetResult();
@@ -48,6 +55,7 @@ public sealed class V3SessionDispatcher : IDisposable
         try
         {
             _session = V3WorldSession.Create(CreateDemoOptions());
+            _supply = new ResourceSupplyEngine();
             _ready.TrySetResult();
         }
         catch (Exception exception)
@@ -63,22 +71,16 @@ public sealed class V3SessionDispatcher : IDisposable
     private static V3WorldOptions CreateDemoOptions()
     {
         var main = new V3WorkbenchDefinition(
-            JarCapacity: 8,
-            LiquidCapacity: 12,
-            MainShapes: new[] { "圆", "方" },
-            ExtraShapes: new[] { "三角" },
+            JarCapacity: 8, LiquidCapacity: 12,
+            MainShapes: new[] { "圆", "方" }, ExtraShapes: new[] { "三角" },
             AcceptedLiquids: new[] { V3Liquid.Yin, V3Liquid.Yang },
-            StoredLiquidType: V3Liquid.Yin,
-            StoredLiquidCount: 4);
+            StoredLiquidType: V3Liquid.Yin, StoredLiquidCount: 4);
 
         var secondary = new V3WorkbenchDefinition(
-            JarCapacity: 8,
-            LiquidCapacity: 12,
-            MainShapes: new[] { "长" },
-            ExtraShapes: new[] { "圆", "方" },
+            JarCapacity: 8, LiquidCapacity: 12,
+            MainShapes: new[] { "长" }, ExtraShapes: new[] { "圆", "方" },
             AcceptedLiquids: new[] { V3Liquid.Yin, V3Liquid.Yang },
-            StoredLiquidType: V3Liquid.Yang,
-            StoredLiquidCount: 4);
+            StoredLiquidType: V3Liquid.Yang, StoredLiquidCount: 4);
 
         return new V3WorldOptions(
             MainWorkbench: main,
@@ -91,7 +93,6 @@ public sealed class V3SessionDispatcher : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-
         if (_ownerThread.IsAlive)
         {
             var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -104,7 +105,6 @@ public sealed class V3SessionDispatcher : IDisposable
             _queue.CompleteAdding();
             _ownerThread.Join();
         }
-
         _queue.Dispose();
     }
 }
