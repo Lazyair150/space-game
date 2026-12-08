@@ -1,0 +1,110 @@
+using System.Collections.Concurrent;
+using JarSystem.V3.Contracts;
+using JarSystem.V3.Runtime;
+
+namespace JarSystem.V3.Web;
+
+/// <summary>
+/// Owns one V3WorldSession and serializes every Runtime call onto the thread
+/// that created the session. ASP.NET request threads never touch Runtime directly.
+/// </summary>
+public sealed class V3SessionDispatcher : IDisposable
+{
+    private readonly BlockingCollection<Action> _queue = new();
+    private readonly Thread _ownerThread;
+    private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private V3WorldSession? _session;
+    private bool _disposed;
+
+    public V3SessionDispatcher()
+    {
+        _ownerThread = new Thread(Run)
+        {
+            IsBackground = true,
+            Name = "V3WorldSession.Owner"
+        };
+        _ownerThread.Start();
+        _ready.Task.GetAwaiter().GetResult();
+    }
+
+    public T Invoke<T>(Func<V3WorldSession, T> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (Environment.CurrentManagedThreadId == _ownerThread.ManagedThreadId)
+            return action(_session!);
+
+        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _queue.Add(() =>
+        {
+            try { completion.SetResult(action(_session!)); }
+            catch (Exception exception) { completion.SetException(exception); }
+        });
+        return completion.Task.GetAwaiter().GetResult();
+    }
+
+    private void Run()
+    {
+        try
+        {
+            _session = V3WorldSession.Create(CreateDemoOptions());
+            _ready.TrySetResult();
+        }
+        catch (Exception exception)
+        {
+            _ready.TrySetException(exception);
+            return;
+        }
+
+        foreach (var work in _queue.GetConsumingEnumerable())
+            work();
+    }
+
+    private static V3WorldOptions CreateDemoOptions()
+    {
+        var main = new V3WorkbenchDefinition(
+            JarCapacity: 8,
+            LiquidCapacity: 12,
+            MainShapes: new[] { "圆", "方" },
+            ExtraShapes: new[] { "三角" },
+            AcceptedLiquids: new[] { V3Liquid.Yin, V3Liquid.Yang },
+            StoredLiquidType: V3Liquid.Yin,
+            StoredLiquidCount: 4);
+
+        var secondary = new V3WorkbenchDefinition(
+            JarCapacity: 8,
+            LiquidCapacity: 12,
+            MainShapes: new[] { "长" },
+            ExtraShapes: new[] { "圆", "方" },
+            AcceptedLiquids: new[] { V3Liquid.Yin, V3Liquid.Yang },
+            StoredLiquidType: V3Liquid.Yang,
+            StoredLiquidCount: 4);
+
+        return new V3WorldOptions(
+            MainWorkbench: main,
+            SecondaryWorkbench: secondary,
+            InitialResourceLiquidType: V3Liquid.Yin,
+            InitialResourceLiquidCount: 6);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+
+        if (_ownerThread.IsAlive)
+        {
+            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _queue.Add(() =>
+            {
+                try { _session?.Dispose(); completion.SetResult(); }
+                catch (Exception exception) { completion.SetException(exception); }
+            });
+            completion.Task.GetAwaiter().GetResult();
+            _queue.CompleteAdding();
+            _ownerThread.Join();
+        }
+
+        _queue.Dispose();
+    }
+}
