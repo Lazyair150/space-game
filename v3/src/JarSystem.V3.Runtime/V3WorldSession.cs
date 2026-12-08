@@ -12,6 +12,9 @@ namespace JarSystem.V3.Runtime;
 public sealed class V3WorldSession : IDisposable
 {
     private readonly V3Domain.World _world;
+    private readonly IReadOnlyList<V3ShapeDefinition> _shapeCatalog;
+    private readonly Dictionary<string, V3ShapeDefinition> _shapeByName;
+    private readonly Dictionary<int, V3ShapeDefinition> _shapeById;
     private readonly V3Solving.WorldScheduler _scheduler;
     private readonly int _ownerThreadId;
     private readonly Dictionary<V3WorkbenchId, V3Domain.Workbench> _workbenches = [];
@@ -41,7 +44,7 @@ public sealed class V3WorldSession : IDisposable
         _world = new V3Domain.World(
             main,
             secondary,
-            additionalTypeIds: null,
+            additionalTypeIds: _shapeCatalog.Select(shape => new V3Domain.JarTypeId(shape.Id)),
             resourceJarCapacity: options.ResourceJarCapacity,
             resourceLiquidCapacity: options.ResourceLiquidCapacity,
             resourceAcceptedLiquids: options.ResourceAcceptedLiquids?.Select(ToCore));
@@ -413,7 +416,7 @@ public sealed class V3WorldSession : IDisposable
             _schedulerTick,
             Array.AsReadOnly(zones),
             Array.AsReadOnly(workbenches),
-            Array.AsReadOnly(executions));
+            Array.AsReadOnly(executions),\n            _shapeCatalog);
     }
 
     /// <summary>
@@ -459,7 +462,7 @@ public sealed class V3WorldSession : IDisposable
             if (item.Kind == V3Solving.ExecutionEventKind.Delivered && item.Jars is { Count: > 0 } jars)
             {
                 delivered = Array.AsReadOnly(jars
-                    .Select(jar => new V3DeliveredJar(GetJarId(jar), jar.Type.Shape.Value, ToApi(jar.Type.Liquid)))
+                    .Select(jar => new V3DeliveredJar(GetJarId(jar), ToApi(jar.Type).Shape, ToApi(jar.Type.Liquid)))
                     .ToArray());
             }
 
@@ -539,7 +542,7 @@ public sealed class V3WorldSession : IDisposable
         };
         var jars = zone.Jars.Select(jar => new V3JarSnapshot(
             new V3JarId(jar.JarId.Value),
-            new V3JarType(jar.Shape.Value, ToApi(jar.Liquid)),
+            new V3JarType(ToApi(jar).Shape, ToApi(jar.Liquid)),
             jar.ExecutionId is not null,
             FindExecutionHandle(jar.ExecutionId),
             jar.ExecutionId)).ToArray();
@@ -574,7 +577,7 @@ public sealed class V3WorldSession : IDisposable
             .Select(entry => new V3WorkbenchQueueEntry(
                 entry.ExecutionId,
                 entry.Operation,
-                entry.JarShape.Value,
+                _shapeById.TryGetValue(entry.JarShape.Id, out var entryShape) ? entryShape.Name : entry.JarShape.Id.ToString(),
                 ToApi(entry.JarLiquid),
                 entry.JarExecutionId))
             .ToArray();
@@ -589,8 +592,8 @@ public sealed class V3WorldSession : IDisposable
             FindSlotGeneration(workbench.WorkbenchId),
             workbench.JarCapacity,
             workbench.LiquidCapacity,
-            Array.AsReadOnly(workbench.MainShapes.Select(shape => shape.Value).ToArray()),
-            Array.AsReadOnly(workbench.ExtraShapes.Select(shape => shape.Value).ToArray()),
+            Array.AsReadOnly(workbench.MainShapes.Select(shape => _shapeById.TryGetValue(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
+            Array.AsReadOnly(workbench.ExtraShapes.Select(shape => _shapeById.TryGetValue(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
             Array.AsReadOnly(workbench.AcceptedLiquids.Select(ToApi).ToArray()),
             ToApi(workbench.StoredLiquidType),
             workbench.StoredLiquidCount,
@@ -731,7 +734,7 @@ public sealed class V3WorldSession : IDisposable
         _workbenches[id] = workbench;
     }
 
-    private static V3Domain.Workbench CreateCoreWorkbench(V3WorkbenchDefinition definition)
+    private V3Domain.Workbench CreateCoreWorkbench(V3WorkbenchDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(definition.MainShapes);
@@ -746,13 +749,18 @@ public sealed class V3WorldSession : IDisposable
         return new V3Domain.Workbench(
             definition.JarCapacity,
             definition.LiquidCapacity,
-            definition.MainShapes.Select(shape => new V3Domain.ShapeId(shape)),
+            definition.MainShapes.Select(shape => new V3Domain.ShapeId(ResolveShapeId(shape))),
             definition.ExtraShapes.Select(shape => new V3Domain.ShapeId(shape)),
             definition.AcceptedLiquids.Select(ToCore),
             ToCore(definition.StoredLiquidType),
             definition.StoredLiquidCount,
             identity);
     }
+
+    private int ResolveShapeId(string name) =>
+        _shapeByName.TryGetValue(name, out var shape)
+            ? shape.Id
+            : throw new ArgumentException($"Workbench 引用了未注册形状：{name}。", nameof(name));
 
     private static V3CommandResult TryCreateOrderDemand(
         V3OrderRequest? request,
