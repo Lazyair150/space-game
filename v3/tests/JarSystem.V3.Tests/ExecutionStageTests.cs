@@ -140,7 +140,7 @@ public sealed class ExecutionStageTests
         Assert.False(execution.StageOk);
         var failed = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Failed);
         Assert.StartsWith("最终验收未通过", failed.Description, StringComparison.Ordinal);
-        Assert.Contains(failed.StepChecks!, check => check.Code == "DeliveryJarCount" && !check.Passed);
+        Assert.Contains(failed.StepChecks!, check => check.Code == "DeliveryDemandMatches" && !check.Passed);
         Assert.DoesNotContain(execution.Events, item =>
             item.Kind == ExecutionEventKind.Failed &&
             item.StepChecks?.Any(check => check.Code == "CurrentStageSatisfied") == true);
