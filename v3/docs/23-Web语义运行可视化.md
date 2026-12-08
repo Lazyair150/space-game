@@ -176,3 +176,14 @@ Web Host 新增 `WorldSimulationRunner`，由 ASP.NET Hosted Service 托管，�
 - 重建 World 前，界面会先暂停 Runner，避免配置切换期间继续自动推进旧 Session。
 - 运行循环属于 Web Host 进程：关闭 `run.bat` 启动的 Web 服务后，循环自然结束；刷新浏览器不会重置 Runner，但需要页面重新连接才能看到实时投影。
 - 自动化验收由 V3 CI Web HTTP Smoke 覆盖 Runner 启停、周期推进、状态投影和非法间隔拒绝。该 Smoke 不替代真实浏览器 GUI 人工验收。
+
+## 9. 操作台一致性与即时投影（2026-12-08，UI-SYNC-001）
+
+- 新增 `GET /api/state`：在同一次 `V3SessionDispatcher.InvokeSupply` owner-thread 队列事务中捕获 World Snapshot、Producer Snapshot 与 Source Ledger。浏览器的统一 `loadWorld()` 使用该端点一次性替换三份投影，避免分开 HTTP 请求期间自动 Runner 插入周期，造成 World 与来源账本来自不同时间点。
+- 资源操作、Workbench 创建/安装/卸载、订单启动、Scheduler 推进与 World 重建完成后，前端统一刷新 World + Supply + Source Ledger；生产器配置变更则刷新 Producer 投影。手动刷新按钮保留为恢复/诊断入口，不再是正常操作生效的必要步骤。
+- 订单可行性监视器移至「世界总览」，订单可行性、WorldVersion、SessionRevision 与「重新验证并执行」入口和四区资源流动同屏。通过监视器启动 Execution 后留在世界总览，不强制跳转执行页。
+- 监视器绿灯仅在 Preview 的 WorldVersion 和 SessionRevision 与当前快照完全相同时显示；版本不一致时显示等待最新快照并禁用启动。若 Preview 期间世界再次变化，先同步最新状态再重做检测。执行前仍向 Runtime 请求新的 Preview，且 StartOrder 自身继续做权威检查。
+- Workbench 创建接口把参数异常映射为 400、运行时状态冲突映射为 409；前端显示服务端具体原因并保留表单。表单不再提供非法的 Empty 存量液性，液体容量最小值修正为 1；客户端预检主形状 1–2 种、主/附加不重复、容量、液性集合与存量范围。自定义 ShapeCatalog 默认值会自动生成互斥的主/附加形状集合。
+- CI Web HTTP Smoke 新增统一状态读取与自定义 ShapeCatalog 下 Workbench 创建/非法参数拒绝检查。
+- 边界：自动 Runner 的周期本身仍是持续世界变化，浏览器按轮询周期观察最新快照；不会保证显示每一个中间帧。监视列表仍是页面会话态，刷新浏览器后需重新登记。
+- 验收状态：实现已写入主线；最新 CI 结果以分支最新 Actions 为准。HTTP Smoke 不等于真实浏览器 GUI 手工验收。
