@@ -1123,5 +1123,7 @@ $("#copySnapshotBtn").addEventListener("click",async()=>{try{await navigator.cli
   await loadMeta();
   await loadWorld();
   await pollWorldRunner(true);
+  if(state.runner?.running && state.orderInstances.some(item=>item.assignment==="A"||item.assignment==="B"))
+    await initializeOrderPlan();
   window.setInterval(()=>pollWorldRunner(),750);
 }catch(e){toast("初始化失败："+e.message,true);}})();
