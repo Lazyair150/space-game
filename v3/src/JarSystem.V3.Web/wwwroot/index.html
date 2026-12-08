@@ -79,7 +79,7 @@
       <section class="view" id="view-supply">
         <div class="page-heading"><div><div class="eyebrow">HOST SIMULATION / RESOURCE INGRESS</div><h1>资源生产与持续供给</h1><p>生产器属于 Web Host，不属于 V3 Core。产出先进入有限缓冲，再通过 Runtime AddJar / AddLiquid 交付到 Resource。</p></div><span class="status-pill accent">独立供给时钟</span></div>
         <div class="notice"><b>两个时钟彼此独立</b><span>Supply Cycle 只推进生产与交付；Scheduler Tick 只推进订单执行。Simulation Cycle 才会按“供给 → 一个 Scheduler Tick”的顺序执行两者。</span></div>
-        <div class="toolbar"><button id="supplyCycleBtn" class="button primary">推进一个供给周期</button><button id="simulationCycleBtn" class="button">推进一个完整模拟周期</button><span id="supplyCycle" class="muted">Simulation Cycle 0</span></div>
+        <div class="toolbar"><button id="supplyCycleBtn" class="button primary">推进一个供给周期</button><button id="simulationCycleBtn" class="button">推进一个完整模拟周期</button><label class="cycle-count-label">连续推进周期数 <input id="simulationCycleCount" type="number" min="1" max="1000" value="10"></label><button id="simulationCyclesBtn" class="button primary">运行指定周期</button><span id="supplyCycle" class="muted">Simulation Cycle 0</span></div>
         <div class="two-column producer-create-tools">
           <form id="createJarProducerForm" class="panel form-grid compact-form">
             <h2>新增 Jar 生产器</h2>
