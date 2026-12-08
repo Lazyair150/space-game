@@ -558,9 +558,9 @@ public sealed class V3WorldSessionTests
         session.RunUntilIdle(32);
 
         var events = session.GetExecutionEvents(handle);
-        var locked = Assert.Single(events.Where(item => item.Kind == "Locked"));
-        var moved = Assert.Single(events.Where(item => item.JarMoves is { Count: > 0 }));
-        var delivered = Assert.Single(events.Where(item => item.Kind == "Delivered"));
+        var locked = Assert.Single(events, item => item.Kind == "Locked");
+        var moved = Assert.Single(events, item => item.JarMoves is { Count: > 0 });
+        var delivered = Assert.Single(events, item => item.Kind == "Delivered");
 
         var lockedJar = Assert.Single(locked.Jars!);
         var move = Assert.Single(moved.JarMoves!);
