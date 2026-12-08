@@ -170,8 +170,8 @@
             <label>主形状 <input name="mainShapes" value="圆,方" list="shapeCatalogNames" data-shape-input required></label>
             <label>附加形状 <input name="extraShapes" value="三角" list="shapeCatalogNames" data-shape-input></label>
             <label>Jar 容量 <input name="jarCapacity" type="number" min="1" value="8"></label>
-            <label>液体容量 <input name="liquidCapacity" type="number" min="0" value="12"></label>
-            <label>初始液性 <select name="storedLiquidType"><option value="Yin">阴液</option><option value="Yang">阳液</option><option value="Empty">空</option></select></label>
+            <label>液体容量 <input name="liquidCapacity" type="number" min="1" value="12"></label>
+            <label>存量液性 <select name="storedLiquidType"><option value="Yin">阴液</option><option value="Yang">阳液</option></select></label>
             <label>初始液量 <input name="storedLiquidCount" type="number" min="0" value="0"></label>
             <fieldset><legend>可接受液性</legend><label class="inline"><input type="checkbox" name="acceptedLiquids" value="Yin" checked> 阴液</label><label class="inline"><input type="checkbox" name="acceptedLiquids" value="Yang" checked> 阳液</label></fieldset>
             <button class="button primary" type="submit">创建实例</button>
