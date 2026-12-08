@@ -34,3 +34,18 @@
 
 .cycle-count-label{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:11px}
 .cycle-count-label input{width:76px;background:#0d1722;border:1px solid #34495c;color:var(--text);border-radius:5px;padding:7px}
+
+
+/* Order feasibility monitor */
+.monitor-panel{grid-column:1/-1;margin-top:16px}
+.monitor-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:12px 0}
+.monitor-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.monitor-card{border:1px solid var(--line);border-radius:9px;padding:14px;background:#111d29;min-width:0}
+.monitor-card.monitor-feasible{border:2px solid #16a34a;background:rgba(22,163,74,.09);box-shadow:inset 0 0 0 1px rgba(22,163,74,.12)}
+.monitor-card.monitor-infeasible{border-color:#b45353}
+.monitor-card .card-top>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.monitor-card .requirement-list{margin:12px 0}
+.monitor-meta{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:10px}
+.monitor-message{font-size:11px;color:var(--muted);min-height:30px}
+.monitor-card>button:last-child{width:100%;margin-top:10px}
+@media(max-width:850px){.monitor-panel{grid-column:auto}.monitor-toolbar{align-items:flex-start;flex-direction:column}}
