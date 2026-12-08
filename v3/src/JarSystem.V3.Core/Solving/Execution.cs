@@ -1376,7 +1376,7 @@ public sealed class Execution
         var completedOperation = _pendingOperation;
         var completedSource = _pendingSource!;
         var completedEntry = result.Entry;
-        var operationChecks = new List<ExecutionStepCheck>
+        var operationChecks = new List<ExecutionStepCheck>(_stageChecks)
         {
             new("Postcondition", "ResultExecutionIdentity", completedEntry?.ExecutionId == _executionId,
                 _executionId?.ToString() ?? "无执行 ID", completedEntry?.ExecutionId.ToString() ?? "无队列项执行 ID"),
@@ -1467,22 +1467,35 @@ public sealed class Execution
             .ToList();
 
         // ---- Preflight：数量与需求向量都必须在写入前复核，拒绝时零世界写入。
+        var deliveryChecks = new List<ExecutionStepCheck>
+        {
+            new("Precondition", "DeliveryJarCount", delivered.Count == _order.TotalJars,
+                _order.TotalJars.ToString(), delivered.Count.ToString(),
+                delivered.Count == _order.TotalJars ? null : "交付 Jar 数量与订单不符"),
+        };
         if (delivered.Count != _order.TotalJars)
         {
-            Fail($"交付数量不完整：订单需要 {_order.TotalJars} 只，订单区中属于本执行的只有 {delivered.Count} 只。");
+            Fail($"交付数量不完整：订单需要 {_order.TotalJars} 只，订单区中属于本执行的只有 {delivered.Count} 只。", deliveryChecks);
             return _state;
         }
 
-        if (!DemandMatches(delivered))
+        var demandMatches = DemandMatches(delivered);
+        deliveryChecks.Add(new ExecutionStepCheck("Precondition", "DeliveryDemandMatches", demandMatches,
+            "交付批次与订单需求向量一致", demandMatches ? "匹配" : "类型计数不匹配",
+            demandMatches ? null : "交付批次的类型计数与订单需求不同"));
+        if (!demandMatches)
         {
-            Fail("交付需求不匹配：交付批次的类型计数与订单需求不同。");
+            Fail("交付需求不匹配：交付批次的类型计数与订单需求不同。", deliveryChecks);
             return _state;
         }
 
         var deliveredCheck = _world.Order.CheckDeliverJars(delivered, executionId);
+        deliveryChecks.Add(new ExecutionStepCheck("Precondition", "OrderZoneAcceptsDelivery", deliveredCheck.Accepted,
+            "订单区接受全部交付 Jar", deliveredCheck.Accepted ? "允许交付" : deliveredCheck.Reason ?? "拒绝交付",
+            deliveredCheck.Accepted ? null : deliveredCheck.Reason));
         if (!deliveredCheck.Accepted)
         {
-            Fail(deliveredCheck.Reason ?? "交付批次不可交付。");
+            Fail(deliveredCheck.Reason ?? "交付批次不可交付。", deliveryChecks);
             return _state;
         }
 
@@ -1566,6 +1579,18 @@ public sealed class Execution
         }
 
         _world.UnregisterExecutionDependency(executionId);
+        var noExecutionLocksRemain = new[] { _world.Resource, _world.Main, _world.Secondary, _world.Order }
+            .SelectMany(zone => zone.Jars).All(jar => jar.ExecutionId != executionId);
+        var noLiquidReservationsRemain = new[] { _world.Resource, _world.Main, _world.Secondary, _world.Order }
+            .All(zone => zone.LiquidReservationDetailsSnapshot().Keys.All(key => key.ExecutionId != executionId));
+        deliveryChecks.Add(new ExecutionStepCheck("Postcondition", "DeliveredJarsRemovedFromOrderZone",
+            delivered.All(jar => !_world.Order.Jars.Contains(jar)), "所有交付 Jar 已离开订单区",
+            delivered.Count(jar => !_world.Order.Jars.Contains(jar)).ToString()));
+        deliveryChecks.Add(new ExecutionStepCheck("Postcondition", "ExecutionLocksReleased", noExecutionLocksRemain,
+            "无本执行锁定 Jar", noExecutionLocksRemain ? "无锁定残留" : "仍有锁定 Jar"));
+        deliveryChecks.Add(new ExecutionStepCheck("Postcondition", "LiquidReservationsReleased", noLiquidReservationsRemain,
+            "无本执行液体预留", noLiquidReservationsRemain ? "无预留残留" : "仍有液体预留"));
+        var deliveryPostconditionsSatisfied = deliveryChecks.All(check => check.Passed);
         Emit(new ExecutionEvent(
             ExecutionEventKind.Delivered,
             $"交付 {_delivered} 只 jar；其余锁定 jar 留在原区并释放。",
@@ -1573,7 +1598,15 @@ public sealed class Execution
             0,
             Jars: delivered,
             Cost: 0,
-            LiquidReservationChanges: _terminalReservationChanges.Count == 0 ? null : _terminalReservationChanges.ToArray()));
+            LiquidReservationChanges: _terminalReservationChanges.Count == 0 ? null : _terminalReservationChanges.ToArray(),
+            StepStatus: deliveryPostconditionsSatisfied ? "Succeeded" : "Failed",
+            CanRetry: false,
+            StepChecks: deliveryChecks));
+        if (!deliveryPostconditionsSatisfied)
+        {
+            _state = ExecutionState.Failed;
+            return _state;
+        }
         return _state;
     }
 
