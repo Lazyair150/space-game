@@ -80,6 +80,22 @@
         <div class="page-heading"><div><div class="eyebrow">HOST SIMULATION / RESOURCE INGRESS</div><h1>资源生产与持续供给</h1><p>生产器属于 Web Host，不属于 V3 Core。产出先进入有限缓冲，再通过 Runtime AddJar / AddLiquid 交付到 Resource。</p></div><span class="status-pill accent">独立供给时钟</span></div>
         <div class="notice"><b>两个时钟彼此独立</b><span>Supply Cycle 只推进生产与交付；Scheduler Tick 只推进订单执行。Simulation Cycle 才会按“供给 → 一个 Scheduler Tick”的顺序执行两者。</span></div>
         <div class="toolbar"><button id="supplyCycleBtn" class="button primary">推进一个供给周期</button><button id="simulationCycleBtn" class="button">推进一个完整模拟周期</button><span id="supplyCycle" class="muted">Simulation Cycle 0</span></div>
+        <div class="two-column producer-create-tools">
+          <form id="createJarProducerForm" class="panel form-grid compact-form">
+            <h2>新增 Jar 生产器</h2>
+            <div class="form-row"><label>形状 <input name="shape" list="shapeCatalogNames" required></label><label>液性 <select name="liquid"><option value="Empty">空</option><option value="Yin">阴液</option><option value="Yang">阳液</option></select></label></div>
+            <div class="form-row"><label>产量 <input name="unitsPerInterval" type="number" min="1" value="1" required></label><label>每几周期 <input name="intervalCycles" type="number" min="1" value="3" required></label></div>
+            <div class="form-row"><label>缓冲容量 <input name="bufferCapacity" type="number" min="1" value="8" required></label><label>每周期交付 <input name="deliveryRate" type="number" min="1" value="1" required></label></div>
+            <button class="button primary" type="submit">创建 Jar 生产器</button>
+          </form>
+          <form id="createLiquidProducerForm" class="panel form-grid compact-form">
+            <h2>新增散装液生产器</h2>
+            <label>液性 <select name="liquid"><option value="Yin">阴液</option><option value="Yang">阳液</option></select></label>
+            <div class="form-row"><label>产量 <input name="unitsPerInterval" type="number" min="1" value="2" required></label><label>每几周期 <input name="intervalCycles" type="number" min="1" value="5" required></label></div>
+            <div class="form-row"><label>缓冲容量 <input name="bufferCapacity" type="number" min="1" value="20" required></label><label>每周期交付 <input name="deliveryRate" type="number" min="1" value="2" required></label></div>
+            <button class="button primary" type="submit">创建散装液生产器</button>
+          </form>
+        </div>
         <div id="producerGrid" class="producer-grid"></div>
         <div class="two-column resource-tools">
           <div class="panel">
