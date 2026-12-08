@@ -269,8 +269,8 @@ app.MapPost("/api/orders/preview", (OrderRequest request, V3SessionDispatcher ho
 app.MapPost("/api/orders/preview-batch", (OrderBatchPreviewRequest request, V3SessionDispatcher host) =>
     host.Invoke<IResult>(session =>
     {
-        if (request.Orders is null || request.Orders.Count > 256)
-            return Results.BadRequest(new { error = "批量订单数量必须在 0–256 之间。" });
+        if (request.Orders is null)
+            return Results.BadRequest(new { error = "批量订单列表不能为空。" });
         try
         {
             var results = request.Orders.Select(item => new
