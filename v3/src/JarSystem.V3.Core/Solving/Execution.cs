@@ -446,13 +446,15 @@ public sealed class Execution
 
         if (_operated.Contains(source))
         {
-            return Fail("该 jar 在本执行中已被操作。");
+            RecordSkipped("该 jar 在本执行中已被操作。");
+            return false;
         }
 
         var zone = _world.ZoneOf(source);
         if (zone?.Workbench is null)
         {
-            return Fail("源 jar 不在工作台区。");
+            RecordSkipped("源 jar 不在工作台区。");
+            return false;
         }
 
         var stateBefore = _state;
@@ -484,13 +486,15 @@ public sealed class Execution
                 return false;
             }
 
-            return Fail(transition.Message ?? result?.FailureReason ?? "工作台操作失败。");
+            RecordSkipped(transition.Message ?? result?.FailureReason ?? "工作台操作未发生。");
+            return false;
         }
 
         if (result is null)
         {
             _state = stateBefore;
-            return Fail("工作台操作没有返回结果。");
+            RecordSkipped("工作台操作没有返回结果。");
+            return false;
         }
 
         var before = result.Before!.Value;
@@ -590,22 +594,7 @@ public sealed class Execution
         return cancelled;
     }
 
-    private void CheckInitialStage()
-    {
-        if (CheckStage(0))
-        {
-            return;
-        }
-
-        var message = _events.LastOrDefault(static e => e.Kind == ExecutionEventKind.Failed)?.Description
-                      ?? "阶段 0 未达成。";
-        throw new InvalidOperationException(message);
-    }
-
-    /// <summary>
-    /// 只读地检查当前阶段；不改变世界、不结束执行。这是运行时验证的“监视器”部分，
-    /// 失败后是否进入失败路线由调用方（Step/Create）决定。
-    /// </summary>
+    /// <summary>只读地检查当前阶段；结果仅用于预测轨迹与实际轨迹对照，不裁决执行。</summary>
     public StageCheckResult EvaluateCurrentStage()
     {
         if (_stageIndex >= _stages.Count)
@@ -614,19 +603,6 @@ public sealed class Execution
         }
 
         return EvaluateStage(_stageIndex);
-    }
-
-    private bool CheckStage(int index)
-    {
-        var result = EvaluateStage(index);
-        _stageOk = result.Satisfied;
-        _stageChecks.Clear();
-        var actual = result.Satisfied ? "阶段条件全部满足" : string.Join("；", result.Problems);
-        _stageChecks.Add(new ExecutionStepCheck(
-            "Precondition", "CurrentStageSatisfied", result.Satisfied,
-            result.Name, actual, result.Satisfied ? null : actual));
-        return result.Satisfied ||
-               Fail($"阶段 {index}「{result.Name}」未达成：{actual}。", _stageChecks);
     }
 
     private StageCheckResult EvaluateStage(int index)
@@ -1713,7 +1689,7 @@ public sealed class Execution
         }
     }
 
-    private bool SkipAction(string reason, IReadOnlyList<ExecutionStepCheck>? stepChecks = null)
+    private void RecordSkipped(string reason, IReadOnlyList<ExecutionStepCheck>? stepChecks = null)
     {
         _state = ExecutionState.Ready;
         Emit(new ExecutionEvent(
@@ -1725,6 +1701,11 @@ public sealed class Execution
             StepStatus: "Skipped",
             CanRetry: false,
             StepChecks: stepChecks));
+    }
+
+    private bool SkipAction(string reason, IReadOnlyList<ExecutionStepCheck>? stepChecks = null)
+    {
+        RecordSkipped(reason, stepChecks);
         return true;
     }
 
