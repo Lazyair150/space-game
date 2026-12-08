@@ -121,11 +121,15 @@
       <section class="view" id="view-orders">
         <div class="page-heading"><div><div class="eyebrow">ORDER / PLANNING</div><h1>订单规划</h1><p>先 Preview，再 Start。Preview 是只读当前资源可行性检查，不预留资源，也不保证稍后 Start 仍成功。</p></div></div>
         <div class="two-column">
-          <div class="panel"><h2>订单需求</h2><form id="orderForm" class="form-grid">
-            <label>订单类型 <select name="type"><option value="A">A · 主工作台交付</option><option value="B">B · 主 + 从工作台交付</option></select></label>
-            <div class="form-row"><label>Jar 形状 <input name="shape" value="圆" required></label><label>液性 <select name="liquid"><option value="Empty">空</option><option value="Yin">阴</option><option value="Yang">阳</option></select></label><label>数量 <input name="count" type="number" min="1" value="1"></label></div>
-            <button class="button" type="submit">预览订单</button><button id="startOrderBtn" class="button primary" type="button" disabled>按当前需求启动</button>
-          </form><p class="helper">当前 UI 使用单条需求构造请求；API 合约支持多条不同 JarType 需求。</p></div>
+          <div class="panel"><h2>订单需求集</h2><p class="helper">一个订单可以同时要求多种 JarType（形状 + 液性）。相同类型会合并数量；最多录入 9 条需求行。最终可行性由 Runtime Preview 判断。</p>
+            <form id="orderForm" class="form-grid">
+              <label>订单类型 <select name="type"><option value="A">A · 主工作台交付</option><option value="B">B · 主 + 从工作台交付</option></select></label>
+              <div class="order-lines-head"><span>JarType 需求（形状 + 液性）</span><button id="addOrderLineBtn" class="button subtle" type="button">＋ 添加需求</button></div>
+              <div id="orderLines" class="order-lines"></div>
+              <div id="orderSummary" class="order-summary">1 种类型 · 共 1 只 Jar</div>
+              <div class="order-actions"><button class="button" type="submit">Preview 当前订单</button><button id="startOrderBtn" class="button primary" type="button" disabled>启动已预览订单</button></div>
+            </form>
+          </div>
           <div class="panel"><h2>规划结果</h2><div id="previewResult" class="empty-state">提交需求后，这里显示 Runtime 返回的可行性、路线、动作、Jar / 液体需求和预计代价。</div></div>
         </div>
       </section>
