@@ -1022,10 +1022,44 @@ function downloadWorldConfig() {
     toast("世界配置文件已保存");
   } catch(error) { toast("保存配置失败："+error.message,true); }
 }
-async function restoreWorldConfig(config) {
+function validateWorldConfig(config) {
   if(config?.format!=="JarSystem.V3.WorldConfiguration"||config.schemaVersion!==1)throw new Error("不支持的世界配置文件格式或版本。");
+  const world=config.world||{},shapes=world.shapeCatalog;
+  if(!Array.isArray(shapes)||!shapes.length)throw new Error("形状目录不能为空。");
+  const ids=shapes.map(x=>x.id),names=shapes.map(x=>x.name);
+  if(shapes.some(x=>!Number.isInteger(x.id)||x.id<=0||!String(x.name||"").trim()||!String(x.symbol||"").trim())||new Set(ids).size!==ids.length||new Set(names).size!==names.length)throw new Error("形状目录的 ID、名称必须有效且唯一。");
+  if(!Number.isInteger(world.resourceJarCapacity)||world.resourceJarCapacity<1||!Number.isInteger(world.resourceLiquidCapacity)||world.resourceLiquidCapacity<1)throw new Error("资源区容量必须是正整数。");
+  if(!Array.isArray(world.resourceAcceptedLiquids)||!world.resourceAcceptedLiquids.length||world.resourceAcceptedLiquids.some(x=>!["Yin","Yang"].includes(x)))throw new Error("资源区至少要接受一种合法液性。");
+  if(!["Empty","Yin","Yang"].includes(world.initialResourceLiquidType||"Empty")||!Number.isInteger(Number(world.initialResourceLiquidCount||0))||Number(world.initialResourceLiquidCount||0)<0||Number(world.initialResourceLiquidCount||0)>world.resourceLiquidCapacity)throw new Error("初始液体配置无效或超过资源区容量。");
+  if(!Array.isArray(config.workbenches)||!Array.isArray(config.producers)||!Array.isArray(config.orders))throw new Error("配置文件缺少工作台、生产器或订单数组。");
+  const wbIds=new Set(),slots=new Set();
+  for(const wb of config.workbenches) {
+    if(!Number.isInteger(wb.jarCapacity)||wb.jarCapacity<1||!Number.isInteger(wb.liquidCapacity)||wb.liquidCapacity<1)throw new Error("工作台容量必须是正整数。");
+    if(!Array.isArray(wb.mainShapes)||wb.mainShapes.length<1||wb.mainShapes.length>2||!Array.isArray(wb.extraShapes)||!Array.isArray(wb.acceptedLiquids)||!wb.acceptedLiquids.length)throw new Error("工作台主形状、附加形状或接受液性配置无效。");
+    const all=[...wb.mainShapes,...wb.extraShapes];
+    if(all.some(x=>!names.includes(x))||new Set(all).size!==all.length)throw new Error("工作台形状必须来自当前目录且不能重复。");
+    if(!["Yin","Yang"].includes(wb.storedLiquidType)||!wb.acceptedLiquids.includes(wb.storedLiquidType)||!Number.isInteger(wb.storedLiquidCount)||wb.storedLiquidCount<0||wb.storedLiquidCount>wb.liquidCapacity)throw new Error("工作台初始液性/数量无效。");
+    if(wb.identity){if(wbIds.has(wb.identity))throw new Error("工作台身份重复。");wbIds.add(wb.identity);}
+    if(wb.installedAt){if(!["Main","Secondary"].includes(wb.installedAt)||slots.has(wb.installedAt))throw new Error("Main/Secondary 每个槽位最多安装一个工作台。");slots.add(wb.installedAt);}
+  }
+  for(const p of config.producers) {
+    if(!["Jar","Liquid"].includes(p.kind)||![p.unitsPerInterval,p.intervalCycles,p.bufferCapacity,p.deliveryRate].every(x=>Number.isInteger(x)&&x>0))throw new Error("生产器速率、周期、缓冲和交付速率必须为正整数。");
+    if(p.kind==="Jar"&&(!names.includes(p.shape)||!["Empty","Yin","Yang"].includes(p.liquid)))throw new Error("Jar 生产器形状或液性无效。");
+    if(p.kind==="Liquid"&&!["Yin","Yang"].includes(p.liquid))throw new Error("散装液生产器只能生产阴液或阳液。");
+  }
+  const orderIds=new Set();
+  for(const order of config.orders) {
+    if(!order.id||orderIds.has(order.id)||!String(order.name||"").trim()||!Array.isArray(order.lines)||!order.lines.length)throw new Error("订单实例身份、名称或需求无效。");
+    orderIds.add(order.id);
+    if(order.assignment!=null&&!["A","B"].includes(order.assignment))throw new Error("订单区域只能是 A、B 或未分配。");
+    const total=order.lines.reduce((n,line)=>n+Number(line.count),0),types=new Set(order.lines.map(line=>JSON.stringify([line.type?.shape,line.type?.liquid])));
+    const liquids=new Set(order.lines.map(line=>line.type?.liquid).filter(x=>x==="Yin"||x==="Yang"));
+    if(total<1||total>9||types.size!==order.lines.length||liquids.size>1||order.lines.some(line=>!names.includes(line.type?.shape)||!["Empty","Yin","Yang"].includes(line.type?.liquid)||!Number.isInteger(line.count)||line.count<1))throw new Error("订单需求必须是 1–9 只 Jar、类型不重复，且不能阴阳混装。");
+  }
+}
+async function restoreWorldConfig(config) {
+  validateWorldConfig(config);
   const world=config.world||{};
-  if(!Array.isArray(world.shapeCatalog)||!Array.isArray(config.workbenches)||!Array.isArray(config.producers)||!Array.isArray(config.orders))throw new Error("配置文件缺少形状目录、工作台、生产器或订单数组。");
   if(state.runner?.running){state.runner=await api("/api/simulation/runner/stop",{method:"POST"});renderWorldRunner();}
   state.monitors=[];state.orderInstances=[];
   const options={
@@ -1068,6 +1102,7 @@ $("#loadWorldConfigInput").addEventListener("change",async event=>{
   const button=$("#saveWorldConfigBtn");button.disabled=true;
   try {
     const config=JSON.parse(await file.text());
+    validateWorldConfig(config);
     if(!confirm("读取配置将重建空 World，并替换当前工作台、生产器和订单实例。当前库存、执行进度与历史不会恢复。继续吗？"))return;
     await restoreWorldConfig(config);
     toast("世界配置读取完成；请检查装配后启动世界");
