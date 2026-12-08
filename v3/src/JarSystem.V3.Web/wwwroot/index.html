@@ -81,6 +81,12 @@
         <div id="worldFlowBoard" class="world-flow-board"></div>
         <div class="section-heading"><div><h2>执行活动状态</h2><p>阶段、交付数量与锁定 Jar 均来自同一份 Runtime World Snapshot；百分比仅表示已交付 Jar 数量比例。</p></div><span id="executionActivityMeta" class="muted">Snapshot —</span></div>
         <div id="executionActivity" class="execution-activity"><div class="empty-state">读取 World Snapshot 后显示活动执行。</div></div>
+        <div class="section-heading"><div><h2>订单监视与执行入口</h2><p>订单可行性、重新验证和启动入口固定显示在世界总览。启动后留在本页观察四区资源变化，无需来回切换。</p></div><button class="button subtle" data-go="orders">编辑订单需求</button></div>
+          <div class="panel monitor-panel">
+            <div class="card-top"><div><h2>订单可行性监视器</h2><p class="helper">监视器由 Web Host 在世界变化后重新请求 Runtime Preview；不预留库存。绿色表示最近一次检测可行，启动前会再次检测。</p></div><button id="monitorCurrentOrderBtn" class="button primary" type="button">将当前订单加入监视</button></div>
+            <div class="monitor-toolbar"><span id="monitorStatus" class="muted">尚未登记监视订单</span><button id="refreshMonitorsBtn" class="button subtle" type="button">立即重新检测</button></div>
+            <div id="orderMonitorList" class="monitor-list"><div class="empty-state">先填写订单并加入监视。</div></div>
+          </div>
         <div class="section-heading"><div><h2>Execution 事件时间线与 Jar 身份追踪</h2><p>按单个 Execution 的 Sequence 正序检查事件；交付 Jar 通过稳定 JarId 与当前快照交叉定位。事件未携带 JarId 的中间加工过程不会被猜测补全。</p></div><button id="refreshFlowEventsBtn" class="button subtle" type="button">读取执行事件</button></div>
         <div id="worldFlowEvents" class="flow-events"><div class="empty-state">点击“读取执行事件”查看各 Execution 的实际事件。</div></div>
         <div class="section-heading"><div><h2>Workbench 实例</h2><p>实例身份与安装槽位分开显示。</p></div><button class="button subtle" data-go="workbenches">管理装配</button></div>
@@ -192,11 +198,7 @@
             </form>
           </div>
           <div class="panel"><h2>规划结果</h2><div id="previewResult" class="empty-state">提交需求后，这里显示 Runtime 返回的可行性、路线、动作、Jar / 液体需求和预计代价。</div></div>
-          <div class="panel monitor-panel">
-            <div class="card-top"><div><h2>订单可行性监视器</h2><p class="helper">监视器由 Web Host 在世界变化后重新请求 Runtime Preview；不预留库存。绿色表示最近一次检测可行，启动前会再次检测。</p></div><button id="monitorCurrentOrderBtn" class="button primary" type="button">将当前订单加入监视</button></div>
-            <div class="monitor-toolbar"><span id="monitorStatus" class="muted">尚未登记监视订单</span><button id="refreshMonitorsBtn" class="button subtle" type="button">立即重新检测</button></div>
-            <div id="orderMonitorList" class="monitor-list"><div class="empty-state">先填写订单并加入监视。</div></div>
-          </div>
+
         </div>
       </section>
 
