@@ -76,7 +76,13 @@ function renderWorkbenches() {
   $("#workbenchDetails").innerHTML = list.map(w => `<div class="detail-row"><code>${esc(w.id.value || w.id)}</code><span>${w.installedAt ? zoneLabel(w.installedAt) : "未安装"}</span></div>`).join("");
 }
 async function loadSupply() {
-  state.supply = await api("/api/supply"); renderSupply();
+  const [supply, ledger] = await Promise.all([
+    api("/api/supply"),
+    api("/api/resources/source-ledger")
+  ]);
+  state.supply = supply;
+  state.sourceLedger = ledger;
+  renderSupply();
 }
 function renderSupply() {
   const s = state.supply; if (!s) return;
