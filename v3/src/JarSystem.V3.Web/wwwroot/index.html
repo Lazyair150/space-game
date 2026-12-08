@@ -1,189 +1,113 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>罐子系统 · 沙盒</title>
+  <title>JarSystem V3 · World Console</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">罐子系统 <span>沙盒</span></div>
-    <div id="counters" class="counters"></div>
-    <div class="meta">当前 V3 Monitor Tick <span id="tick">0</span> · 观察 World 版本 <span id="worldVersion">0</span></div>
-    <div class="actions">
-      <select id="quickScenario" class="quickSelect" title="快速载入整场景">
-        <option value="">快速场景…</option>
-      </select>
-      <button id="quickScenarioBtn" class="ghost">载入</button>
-      <button id="libraryBtn" class="primary">组件库</button>
-      <button id="tickBtn" class="ghost">推进刻度</button>
-      <button id="resetBtn" class="ghost">重置场景</button>
+    <a class="brand" href="#"><span class="brand-mark">V3</span><span><b>JAR SYSTEM</b><small>WORLD CONSOLE</small></span></a>
+    <div class="world-meta">
+      <span>World <b id="worldId">—</b></span>
+      <span>Version <b id="worldVersion">0</b></span>
+      <span>Session Rev <b id="sessionRevision">0</b></span>
+      <span>Scheduler Tick <b id="schedulerTick">0</b></span>
     </div>
+    <div class="top-actions"><span id="apiVersion" class="version">API —</span><button id="refreshBtn" class="button subtle">刷新快照</button></div>
   </header>
 
-  <main class="layout">
-    <section class="panel flowPanel">
-      <div class="panelHead">
-        <h2>世界流程</h2>
-        <span id="flowHint" class="hint">实时</span>
-      </div>
-      <div id="playbackBar" class="playbackBar hidden">
-        <span id="playbackStep" class="playbackStep"></span>
-        <div class="playbackControls">
-          <button type="button" data-play="prev" class="ghost small">上一步</button>
-          <button type="button" data-play="toggle" class="primary small">暂停</button>
-          <button type="button" data-play="next" class="ghost small">下一步</button>
-          <button type="button" data-play="end" class="ghost small">跳到结束</button>
-          <label class="speed">速度
-            <select id="playSpeed">
-              <option value="500">快</option>
-              <option value="1200">中</option>
-              <option value="2000" selected>慢</option>
-              <option value="3500">很慢</option>
-              <option value="5000">逐帧</option>
-              <option value="8000">逐帧+</option>
-            </select>
-          </label>
-          <button type="button" data-play="live" class="ghost small">返回当前世界</button>
-        </div>
-      </div>
-      <div id="flow" class="flow"></div>
-    </section>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="side-caption">WORLD MODEL</div>
+      <button class="nav active" data-view="overview"><i>◫</i> 世界总览</button>
+      <button class="nav" data-view="supply"><i>⇢</i> 资源生产与供给</button>
+      <button class="nav" data-view="workbenches"><i>▦</i> Workbench 装配</button>
+      <button class="nav" data-view="orders"><i>⌁</i> 订单规划</button>
+      <button class="nav" data-view="executions"><i>▶</i> 执行实例</button>
+      <button class="nav" data-view="scheduler"><i>◷</i> Scheduler</button>
+      <button class="nav" data-view="commits"><i>≋</i> Commit / Event</button>
+      <button class="nav" data-view="api"><i>{ }</i> API 与诊断</button>
+      <div class="sidebar-foot"><span class="live-dot"></span> Runtime Session Active <small>Explicit stepping · no auto tick</small></div>
+    </aside>
 
-    <section class="panel ordersPanel">
-      <div class="panelHead">
-        <h2>订单区</h2>
-        <span id="orderSummary" class="hint"></span>
-      </div>
-      <div id="orders" class="orders"></div>
-    </section>
+    <main class="content">
+      <section class="view active" id="view-overview">
+        <div class="page-heading"><div><div class="eyebrow">WORLD / SNAPSHOT</div><h1>世界总览</h1><p>观察 V3 World 的当前状态。这里展示 Runtime 快照，不在浏览器中复制规划或规则逻辑。</p></div><span id="worldHealth" class="status-pill">读取中</span></div>
+        <div class="metric-grid" id="metrics"></div>
+        <div class="section-heading"><div><h2>固定世界拓扑</h2><p>四个语义区域；Main / Secondary 是工作台槽位，不是 Workbench 身份。</p></div></div>
+        <div id="zones" class="zone-grid"></div>
+        <div class="section-heading"><div><h2>Workbench 实例</h2><p>实例身份与安装槽位分开显示。</p></div><button class="button subtle" data-go="workbenches">管理装配</button></div>
+        <div id="workbenchList" class="workbench-grid"></div>
+      </section>
 
-    <section class="panel sidePanel">
-      <div class="sideBlock">
-        <h2>调度器</h2>
-        <div id="scheduler" class="scheduler"></div>
-      </div>
-      <div class="sideBlock">
-        <h2>监视事件</h2>
-        <div id="events" class="eventList"></div>
-      </div>
-      <div class="sideBlock">
-        <h2>执行明细</h2>
-        <div id="execution" class="execution"></div>
-      </div>
-      <div class="sideBlock">
-        <div class="historyHead">
-          <h2>历史记录</h2>
-          <button type="button" id="clearHistoryBtn" class="ghost small">清空</button>
-        </div>
-        <div id="history" class="historyList"></div>
-      </div>
-    </section>
+      <section class="view" id="view-supply">
+        <div class="page-heading"><div><div class="eyebrow">HOST SIMULATION / RESOURCE INGRESS</div><h1>资源生产与持续供给</h1><p>生产器属于 Web Host，不属于 V3 Core。产出先进入有限缓冲，再通过 Runtime AddJar / AddLiquid 交付到 Resource。</p></div><span class="status-pill accent">独立供给时钟</span></div>
+        <div class="notice"><b>两个时钟彼此独立</b><span>Supply Cycle 只推进生产与交付；Scheduler Tick 只推进订单执行。Simulation Cycle 才会按“供给 → 一个 Scheduler Tick”的顺序执行两者。</span></div>
+        <div class="toolbar"><button id="supplyCycleBtn" class="button primary">推进一个供给周期</button><button id="simulationCycleBtn" class="button">推进一个完整模拟周期</button><span id="supplyCycle" class="muted">Simulation Cycle 0</span></div>
+        <div id="producerGrid" class="producer-grid"></div>
+        <div class="section-heading"><div><h2>供给交付账本</h2><p>Jar 记录确定性身份序列；液体按成功 AddLiquid 批次记录，不伪造单个液体单位 ID。</p></div></div>
+        <div id="deliveryLedger" class="table-wrap"></div>
+      </section>
 
-    <section class="panel sandboxPanel">
-      <div class="panelHead">
-        <h2>沙盒</h2>
-        <span class="hint">工作台 / 订单 / 资源 / 场景，全部可改</span>
-      </div>
-      <div class="sandboxGrid">
-        <div class="editor">
-          <div class="editorHead"><h3>工作台</h3><button type="button" class="ghost small" data-open-lib="workbenches">从库选择</button></div>
-          <div class="tabs" id="wbTabs">
-            <button type="button" data-wb="main" class="active">主工作台</button>
-            <button type="button" data-wb="secondary">从工作台</button>
-          </div>
-          <form id="wbForm" class="form">
-            <label>主形状 <input name="mainShapes" placeholder="圆,方"></label>
-            <label>附加形状 <input name="extraShapes" placeholder="三角"></label>
-            <fieldset class="checks">
-              <legend>可接液性</legend>
-              <label><input type="checkbox" name="accepted" value="阴"> 阴</label>
-              <label><input type="checkbox" name="accepted" value="阳"> 阳</label>
-            </fieldset>
-            <div class="formRow">
-              <label>存量液性
-                <select name="storedType"><option>阴</option><option>阳</option></select>
-              </label>
-              <label>存量 <input name="storedCount" type="number" min="0" max="99" value="0"></label>
-            </div>
-            <div class="formRow">
-              <label>jar 容量 <input name="jarCapacity" type="number" min="1" max="99" value="7"></label>
-              <label>液容量 <input name="liquidCapacity" type="number" min="0" max="99" value="7"></label>
-            </div>
-            <button type="submit" class="primary">应用世界</button>
+      <section class="view" id="view-workbenches">
+        <div class="page-heading"><div><div class="eyebrow">ASSEMBLY / IDENTITY</div><h1>Workbench 装配</h1><p>创建一个独立 Workbench 实例，再将它安装到 Main 或 Secondary 空槽。</p></div></div>
+        <div class="two-column">
+          <div class="panel"><h2>创建 Workbench</h2><form id="workbenchForm" class="form-grid">
+            <label>主形状 <input name="mainShapes" value="圆,方" required></label>
+            <label>附加形状 <input name="extraShapes" value="三角"></label>
+            <label>Jar 容量 <input name="jarCapacity" type="number" min="1" value="8"></label>
+            <label>液体容量 <input name="liquidCapacity" type="number" min="0" value="12"></label>
+            <label>初始液性 <select name="storedLiquidType"><option value="Yin">阴液</option><option value="Yang">阳液</option><option value="Empty">空</option></select></label>
+            <label>初始液量 <input name="storedLiquidCount" type="number" min="0" value="0"></label>
+            <fieldset><legend>可接受液性</legend><label class="inline"><input type="checkbox" name="acceptedLiquids" value="Yin" checked> 阴液</label><label class="inline"><input type="checkbox" name="acceptedLiquids" value="Yang" checked> 阳液</label></fieldset>
+            <button class="button primary" type="submit">创建实例</button>
+          </form><div id="createdWorkbench" class="result-line"></div></div>
+          <div class="panel"><h2>安装到槽位</h2><form id="attachForm" class="form-grid">
+            <label>目标槽位 <select name="slot"><option value="Main">Main</option><option value="Secondary">Secondary</option></select></label>
+            <label>Workbench ID <select name="workbenchId" id="workbenchSelect"></select></label>
+            <button class="button primary" type="submit">安装 Workbench</button>
           </form>
+          <div class="divider"></div><div id="workbenchDetails"></div></div>
         </div>
+      </section>
 
-        <div class="editor">
-          <div class="editorHead"><h3>订单</h3><button type="button" class="ghost small" data-open-lib="orders">从库选择</button></div>
-          <div id="demandRows" class="demandRows"></div>
-          <div class="formRow">
-            <button type="button" id="addDemandBtn" class="ghost">+ 需求行</button>
-            <select id="orderType">
-              <option value="B">B：主 + 从</option>
-              <option value="A">A：只主</option>
-            </select>
-            <button type="button" id="createOrderBtn" class="primary">创建订单</button>
-          </div>
+      <section class="view" id="view-orders">
+        <div class="page-heading"><div><div class="eyebrow">ORDER / PLANNING</div><h1>订单规划</h1><p>先 Preview，再 Start。Preview 是只读当前资源可行性检查，不预留资源，也不保证稍后 Start 仍成功。</p></div></div>
+        <div class="two-column">
+          <div class="panel"><h2>订单需求</h2><form id="orderForm" class="form-grid">
+            <label>订单类型 <select name="type"><option value="A">A · 主工作台交付</option><option value="B">B · 主 + 从工作台交付</option></select></label>
+            <div class="form-row"><label>Jar 形状 <input name="shape" value="圆" required></label><label>液性 <select name="liquid"><option value="Empty">空</option><option value="Yin">阴</option><option value="Yang">阳</option></select></label><label>数量 <input name="count" type="number" min="1" value="1"></label></div>
+            <button class="button" type="submit">预览订单</button><button id="startOrderBtn" class="button primary" type="button" disabled>按当前需求启动</button>
+          </form><p class="helper">当前 UI 使用单条需求构造请求；API 合约支持多条不同 JarType 需求。</p></div>
+          <div class="panel"><h2>规划结果</h2><div id="previewResult" class="empty-state">提交需求后，这里显示 Runtime 返回的可行性、路线、动作、Jar / 液体需求和预计代价。</div></div>
         </div>
+      </section>
 
-        <div class="editor">
-          <div class="editorHead"><h3>资源仓库</h3><button type="button" class="ghost small" data-open-lib="accessories">配件</button></div>
-          <div class="form">
-            <label>区域
-              <select id="placeZone">
-                <option value="resource">资源存储区</option>
-                <option value="main">主工作台区</option>
-                <option value="secondary">从工作台区</option>
-              </select>
-            </label>
-            <div class="formRow">
-              <label>形状 <input id="placeShape" placeholder="圆"></label>
-              <label>液性 <select id="placeLiquid"><option>空</option><option>阴</option><option>阳</option></select></label>
-              <label>数量 <input id="placeCount" type="number" min="1" max="99" value="1"></label>
-            </div>
-            <button type="button" id="placeBtn" class="primary">放入</button>
-          </div>
-          <p class="hint">点 jar 可从区里移除；被占用的 jar 不能移除。</p>
-        </div>
+      <section class="view" id="view-executions">
+        <div class="page-heading"><div><div class="eyebrow">EXECUTION / FACTS</div><h1>执行实例</h1><p>ExecutionHandle 是宿主稳定句柄；StepCount 是该执行内部步骤数，不等于 Scheduler Tick。</p></div><button class="button subtle" id="inspectExecutionsBtn">刷新执行</button></div>
+        <div id="executionList" class="execution-grid"></div>
+      </section>
 
-        <div class="editor">
-          <div class="editorHead"><h3>场景仓库</h3><button type="button" class="ghost small" data-open-lib="scenarios">从库选择</button></div>
-          <div class="formRow">
-            <input id="presetName" placeholder="场景名">
-            <button type="button" id="savePresetBtn" class="primary">保存当前场景</button>
-          </div>
-          <ul id="presets" class="presetList"></ul>
-        </div>
-      </div>
-    </section>
-  </main>
+      <section class="view" id="view-scheduler">
+        <div class="page-heading"><div><div class="eyebrow">SCHEDULER / DISCRETE TIME</div><h1>调度器</h1><p>Scheduler 只推进已启动的 Execution。它不生产资源，也不代表浏览器帧或现实时间。</p></div></div>
+        <div class="panel scheduler-panel"><div class="scheduler-actions"><button id="tickBtn" class="button primary">Advance Tick</button><label>Ticks <input id="tickCount" type="number" min="1" max="10000" value="5"></label><button id="ticksBtn" class="button">Advance N Ticks</button><label>最大 Tick <input id="maxTicks" type="number" min="1" max="100000" value="10000"></label><button id="runIdleBtn" class="button">Run Until Idle</button></div><div id="schedulerResult" class="result-panel empty-state">尚未推进 Scheduler。</div></div>
+      </section>
 
-  <div id="libraryModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="libraryTitle">
-    <div class="modalCard">
-      <header class="modalHead">
-        <div>
-          <h2 id="libraryTitle">组件库</h2>
-          <p class="hint">工作台、订单、可更换配件、整场景；点卡片直接填入或载入。</p>
-        </div>
-        <button type="button" id="libraryClose" class="iconBtn" aria-label="关闭">×</button>
-      </header>
-      <div class="libToolbar">
-        <div class="tabs" id="libTabs">
-          <button type="button" data-lib="workbenches" class="active">工作台</button>
-          <button type="button" data-lib="orders">订单</button>
-          <button type="button" data-lib="orderTemplates">订单模板</button>
-          <button type="button" data-lib="accessories">配件</button>
-          <button type="button" data-lib="scenarios">场景</button>
-        </div>
-        <input id="libSearch" class="libSearch" placeholder="搜索名称 / 标签 / 说明">
-      </div>
-      <div id="libBody" class="libBody"></div>
-    </div>
+      <section class="view" id="view-commits">
+        <div class="page-heading"><div><div class="eyebrow">OBSERVABILITY / APPEND-ONLY</div><h1>Commit 与 Execution Event</h1><p>CommitId 与 Execution Event Sequence 是不同序列。它们是有界只读观察记录，不提供回滚或 Event Sourcing 恢复。</p></div><button class="button subtle" id="refreshCommitsBtn">刷新提交记录</button></div>
+        <div id="commitList" class="commit-list"></div>
+      </section>
+
+      <section class="view" id="view-api">
+        <div class="page-heading"><div><div class="eyebrow">HOST CONTRACT / DIAGNOSTICS</div><h1>API 与诊断</h1><p>展示当前 Web Host 暴露的 Runtime 能力和明确尚未提供的接口。</p></div></div>
+        <div class="two-column"><div class="panel"><h2>公开能力</h2><div id="apiCapabilities" class="tag-list"></div></div><div class="panel"><h2>当前不可用</h2><div id="apiUnavailable" class="tag-list muted-tags"></div></div></div>
+        <div class="panel raw-panel"><div class="panel-title"><h2>原始 World Snapshot</h2><button id="copySnapshotBtn" class="button subtle">复制 JSON</button></div><pre id="rawSnapshot">{}</pre></div>
+      </section>
+    </main>
   </div>
-
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast" aria-live="polite"></div>
   <script src="app.js" defer></script>
 </body>
 </html>
