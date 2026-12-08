@@ -334,7 +334,7 @@ public sealed class V3WorldSession : IDisposable
             return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "终止原因不能为空。");
         if (!_executions.TryGetValue(handle, out var execution))
             return V3CommandResult.Reject(V3ErrorCode.NotFound, $"找不到 Execution：{handle}。");
-        if (execution.State is V3Solving.ExecutionState.Delivered or V3Solving.ExecutionState.Aborted or V3Solving.ExecutionState.Failed)
+        if (execution.State is V3Solving.ExecutionState.Delivered or V3Solving.ExecutionState.Aborted or V3Solving.ExecutionState.Failed or V3Solving.ExecutionState.Faulted)
             return V3CommandResult.Reject(V3ErrorCode.RuleRejected, "终态 Execution 不能再次终止。", "ExecutionTerminal");
 
         try
