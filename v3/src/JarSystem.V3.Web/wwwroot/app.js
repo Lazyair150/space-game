@@ -1063,7 +1063,7 @@ function downloadWorldConfig() {
     const config=buildWorldConfigDocument(),blob=new Blob([JSON.stringify(config,null,2)],{type:"application/json"});
     const url=URL.createObjectURL(blob),link=document.createElement("a");
     link.href=url;link.download="jarsystem-v3-world-config-"+new Date().toISOString().replace(/[:.]/g,"-")+".json";
-    document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+    document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
     $("#configFileStatus").textContent="已导出 "+config.workbenches.length+" 个工作台、"+config.producers.length+" 个生产器、"+config.orders.length+" 个订单实例";
     toast("世界配置文件已保存");
   } catch(error) { toast("保存配置失败："+error.message,true); }
