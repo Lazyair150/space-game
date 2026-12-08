@@ -9,7 +9,8 @@ public sealed record CreateWorkbenchRequest(
     IReadOnlyList<string> ExtraShapes,
     IReadOnlyList<V3Liquid> AcceptedLiquids,
     V3Liquid StoredLiquidType,
-    int StoredLiquidCount);
+    int StoredLiquidCount,
+    Guid? Identity = null);
 
 public sealed record AttachWorkbenchRequest(V3Zone Slot, V3WorkbenchId WorkbenchId);
 public sealed record AddJarRequest(V3Zone Zone, V3JarType Type, Guid? Identity = null);
