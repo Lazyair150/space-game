@@ -94,6 +94,7 @@ function renderWorld() {
   }).join("");
   renderWorkbenches();
   renderWorldFlowBoard(w);
+  renderExecutionActivity(w);
   const resourceZone = zones.find(zone => zone.zone === "Resource");
   if (resourceZone) $("#resourceZoneConfig").innerHTML = `<div class="detail-row"><span>Jar Capacity</span><b>${fmt(resourceZone.jarCapacity)}</b></div><div class="detail-row"><span>Liquid Capacity</span><b>${fmt(resourceZone.liquidCapacity)}</b></div><div class="detail-row"><span>当前 Jar</span><b>${fmt(resourceZone.jars?.length || 0)}</b></div><div class="detail-row"><span>当前液体</span><b>${fmt(resourceZone.storedLiquidCount)}</b></div>`;
   $("#rawSnapshot").textContent = JSON.stringify(w, null, 2);
@@ -118,6 +119,25 @@ function renderWorldFlowBoard(world) {
       <div class="flow-liquids">${liquids.length?liquids.map(l=>`<div><span>${liquidLabel(l.type)}</span><b>${l.count}</b><small>可用 ${l.availableCount} · 预留 ${l.reservedCount}</small></div>`).join(""):'<div class="empty-inline">无散装液库存</div>'}</div>
     </section>`;
   }).join('<div class="flow-connector" aria-label="拓扑方向"><span>工序方向</span><b>→</b></div>');
+}
+
+function renderExecutionActivity(world) {
+  const executions=world.executions||[];
+  const active=executions.filter(e=>!["Delivered","Aborted","Failed"].includes(e.state));
+  const locked=(world.zones||[]).flatMap(zone=>(zone.jars||[]).filter(j=>j.isLocked).map(j=>({zone:zone.zone,jar:j})));
+  $("#executionActivity").innerHTML=active.length?active.map(e=>{
+    const handle=String(e.handle?.value||e.handle);
+    const owned=locked.filter(x=>String(x.jar.lockedBy?.value||x.jar.lockedBy||"")===handle);
+    const pct=e.totalJars>0?Math.min(100,Math.round(e.deliveredJars/e.totalJars*100)):0;
+    return `<article class="activity-card">
+      <div class="card-top"><b>Execution · ${esc(handle.slice(0,12))}</b><span class="status-pill accent">${esc(e.state)}</span></div>
+      <div class="activity-stage"><strong>${esc(e.stageName||"—")}</strong><span>Stage ${fmt(e.stageIndex)} · Step ${fmt(e.stepCount)} · Event ${fmt(e.eventCount)}</span></div>
+      <div class="activity-progress"><div style="width:${pct}%"></div></div>
+      <div class="activity-meta"><span>已交付 ${fmt(e.deliveredJars)} / ${fmt(e.totalJars)} Jar</span><span>实际代价 ${fmt(e.actualCost)}</span><span>当前锁定 Jar ${owned.length}</span></div>
+      ${owned.length?`<div class="activity-identities">${owned.map(x=>{const id=String(x.jar.id?.value||x.jar.id);return `<code title="JarId ${esc(id)}">${esc(id.slice(0,10))} · ${esc(x.jar.type.shape)} / ${liquidLabel(x.jar.type.liquid)} · ${zoneLabel(x.zone)}</code>`;}).join("")}</div>`:""}
+    </article>`;
+  }).join(""):'<div class="empty-state">当前没有进行中的 Execution。启动订单后，这里会显示执行阶段、交付进度与快照中真实标记为 Locked 的 Jar。</div>';
+  $("#executionActivityMeta").textContent=`World Version ${world.version} · Scheduler Tick ${world.schedulerTick} · 活动执行 ${active.length}`;
 }
 function renderWorkbenches() {
   const list = state.world?.workbenches || [];
@@ -405,6 +425,7 @@ $("#simulationCyclesBtn").addEventListener("click", async () => {
     state.supply = result.supply;
     renderWorld();
     renderSupply();
+    await loadWorldFlowEvents();
     await refreshOrderMonitors();
     toast(`已完成 ${result.completedCycles} 个模拟周期`);
   } catch (error) {
@@ -416,7 +437,7 @@ $("#simulationCyclesBtn").addEventListener("click", async () => {
     button.textContent = original;
   }
 });
-$("#simulationCycleBtn").addEventListener("click", async () => { try { const r=await api("/api/simulation/cycle",{method:"POST"}); state.supply=r.supply; state.world=r.world; renderWorld(); renderSupply(); await refreshOrderMonitors(); toast("供给已先执行，随后推进一个 Scheduler Tick"); } catch(e){toast(e.message,true);} });
+$("#simulationCycleBtn").addEventListener("click", async () => { try { const r=await api("/api/simulation/cycle",{method:"POST"}); state.supply=r.supply; state.world=r.world; renderWorld(); renderSupply(); await refreshOrderMonitors(); await loadWorldFlowEvents(); toast("供给已先执行，随后推进一个 Scheduler Tick"); } catch(e){toast(e.message,true);} });
 
 $("#workbenchForm").addEventListener("submit", async (event) => {
   event.preventDefault(); const f = new FormData(event.currentTarget);
@@ -620,9 +641,9 @@ async function loadWorldFlowEvents() {
 $("#refreshFlowEventsBtn").addEventListener("click",loadWorldFlowEvents);
 
 
-$("#tickBtn").addEventListener("click",async()=>{try{const r=await api("/api/scheduler/tick",{method:"POST"});state.world=r.snapshot;renderWorld();$("#schedulerResult").textContent=JSON.stringify(r.tick,null,2);toast("Scheduler Tick 已推进");}catch(e){toast(e.message,true);}});
-$("#ticksBtn").addEventListener("click",async()=>{try{const n=Number($("#tickCount").value);const r=await api("/api/scheduler/ticks/"+n,{method:"POST"});state.world=r.snapshot;renderWorld();$("#schedulerResult").textContent=JSON.stringify(r.ticks,null,2);toast("已推进 "+n+" 个 Scheduler Tick");}catch(e){toast(e.message,true);}});
-$("#runIdleBtn").addEventListener("click",async()=>{try{const r=await api("/api/scheduler/run-until-idle",{method:"POST",body:JSON.stringify({maxTicks:Number($("#maxTicks").value)})});state.world=r.snapshot;renderWorld();$("#schedulerResult").textContent=JSON.stringify(r.run,null,2);toast("RunUntilIdle 完成；未推进资源生产");}catch(e){toast(e.message,true);}});
+$("#tickBtn").addEventListener("click",async()=>{try{const r=await api("/api/scheduler/tick",{method:"POST"});state.world=r.snapshot;renderWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.tick,null,2);toast("Scheduler Tick 已推进");}catch(e){toast(e.message,true);}});
+$("#ticksBtn").addEventListener("click",async()=>{try{const n=Number($("#tickCount").value);const r=await api("/api/scheduler/ticks/"+n,{method:"POST"});state.world=r.snapshot;renderWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.ticks,null,2);toast("已推进 "+n+" 个 Scheduler Tick");}catch(e){toast(e.message,true);}});
+$("#runIdleBtn").addEventListener("click",async()=>{try{const r=await api("/api/scheduler/run-until-idle",{method:"POST",body:JSON.stringify({maxTicks:Number($("#maxTicks").value)})});state.world=r.snapshot;renderWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.run,null,2);toast("RunUntilIdle 完成；未推进资源生产");}catch(e){toast(e.message,true);}});
 
 async function loadCommits() {
   try {const r=await api("/api/commits?afterCommitId=0&maxCount=256");$("#commitList").innerHTML=r.records.length?r.records.slice().reverse().map(c=>`<article class="commit-card"><div class="card-top"><b>Commit #${c.commitId}</b><span>World Version ${c.worldVersion}</span></div><strong>${esc(c.transition)}</strong><small>ExecutionId ${c.executionId??"—"} · ${c.snapshotCaptureFailed?"快照捕获失败":"快照已捕获"}</small><div class="tag-list">${(c.facts||[]).map(f=>`<span class="tag">${esc(f)}</span>`).join("")}</div></article>`).join(""):'<div class="empty-state">当前没有可读取的 Commit。</div>';}catch(e){toast(e.message,true);}
