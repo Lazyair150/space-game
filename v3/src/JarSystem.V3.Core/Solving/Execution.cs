@@ -27,7 +27,17 @@ public enum ExecutionEventKind
     Delivered,
     Aborted,
     Failed,
+    OperationWaiting,
 }
+
+/// <summary>一次计划动作的结构化检查结果；描述字段只供展示，Code 才是稳定机器标识。</summary>
+public sealed record ExecutionStepCheck(
+    string Phase,
+    string Code,
+    bool Passed,
+    string Expected,
+    string Actual,
+    string? FailureReason = null);
 
 /// <summary>一只 jar 在一次放闸中的位置变化；源/目的是放闸前后的列表下标。</summary>
 public sealed record JarMove(Jar Jar, JarType Type, int SourceIndex, int TargetIndex);
@@ -63,7 +73,10 @@ public sealed record ExecutionEvent(
     IReadOnlyList<LiquidReservationChange>? LiquidReservationChanges = null,
     int ActionIndex = 0,
     int ActionCount = 0,
-    string? ActionDescription = null);
+    string? ActionDescription = null,
+    string? StepStatus = null,
+    bool CanRetry = false,
+    IReadOnlyList<ExecutionStepCheck>? StepChecks = null);
 
 /// <summary>
 /// 订单实现**过程**：直接用模型计划里的动作驱动世界。
@@ -505,7 +518,13 @@ public sealed class Execution
     /// 统一终态收口：取消与规则失败都做同样的资源清理，但保留不同的终态与事件。
     /// 已提交步骤不回滚。
     /// </summary>
-    private ExecutionState Finish(ExecutionState terminal, ExecutionEventKind kind, string reason)
+    private ExecutionState Finish(
+        ExecutionState terminal,
+        ExecutionEventKind kind,
+        string reason,
+        string? stepStatus = null,
+        bool canRetry = false,
+        IReadOnlyList<ExecutionStepCheck>? stepChecks = null)
     {
         EnsureNotObserving();
 
@@ -544,7 +563,10 @@ public sealed class Execution
         }
 
         Emit(new ExecutionEvent(kind, reason, 0, 0, Cost: 0,
-            LiquidReservationChanges: _terminalReservationChanges.Count == 0 ? null : _terminalReservationChanges.ToArray()));
+            LiquidReservationChanges: _terminalReservationChanges.Count == 0 ? null : _terminalReservationChanges.ToArray(),
+            StepStatus: stepStatus,
+            CanRetry: canRetry,
+            StepChecks: stepChecks));
         return _state;
     }
 
@@ -1524,9 +1546,10 @@ public sealed class Execution
         }
     }
 
-    private bool Fail(string reason)
+    private bool Fail(string reason, IReadOnlyList<ExecutionStepCheck>? stepChecks = null)
     {
-        Finish(ExecutionState.Failed, ExecutionEventKind.Failed, reason);
+        Finish(ExecutionState.Failed, ExecutionEventKind.Failed, reason,
+            stepStatus: "Failed", canRetry: false, stepChecks: stepChecks);
         return false;
     }
 
@@ -1553,6 +1576,8 @@ public sealed class Execution
             JarChanges = executionEvent.JarChanges is null ? null : Array.AsReadOnly(executionEvent.JarChanges.ToArray()),
             LiquidReservationChanges = executionEvent.LiquidReservationChanges is null ? null :
                 Array.AsReadOnly(executionEvent.LiquidReservationChanges.ToArray()),
+            StepChecks = executionEvent.StepChecks is null ? null :
+                Array.AsReadOnly(executionEvent.StepChecks.ToArray()),
             ActionIndex = Math.Min(_nextAction, _plan.Actions.Count),
             ActionCount = _plan.Actions.Count,
             ActionDescription = _nextAction < _plan.Actions.Count
