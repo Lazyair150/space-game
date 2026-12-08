@@ -989,7 +989,8 @@ public sealed class Execution
         var targetLiquidBefore = target.LiquidCount(liquidType);
         var sourceReservationBefore = source.ReservedLiquidCountFor(executionId, liquidType);
         var targetReservationBefore = target.ReservedLiquidCountFor(executionId, liquidType);
-        var availableLiquid = source.ReservedLiquidCountFor(executionId) + source.AvailableLiquidCount;
+        var availableLiquid = source.ReservedLiquidCountFor(executionId, liquidType) +
+                              source.AvailableLiquidCountFor(liquidType);
         var enoughLiquid = availableLiquid >= liquidCount;
         stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceLiquidAvailable", enoughLiquid,
             liquidCount.ToString(), availableLiquid.ToString(), enoughLiquid ? null : "来源区可用液体不足"));
@@ -1378,6 +1379,11 @@ public sealed class Execution
         var completedEntry = result.Entry;
         var operationChecks = new List<ExecutionStepCheck>(_stageChecks)
         {
+            new("Readiness", "WorkbenchOperationExecuted", result.Executed,
+                "工作台成功执行", result.Executed ? "执行成功" : result.FailureReason ?? "执行失败",
+                result.Executed ? null : result.FailureReason),
+            new("Readiness", "WorkbenchResultConsumed", take.Accepted,
+                "队列结果已被当前执行取回", take.Accepted ? "已取回" : take.Message ?? "未取回"),
             new("Postcondition", "ResultExecutionIdentity", completedEntry?.ExecutionId == _executionId,
                 _executionId?.ToString() ?? "无执行 ID", completedEntry?.ExecutionId.ToString() ?? "无队列项执行 ID"),
             new("Postcondition", "ResultJarIdentity", completedEntry is not null && ReferenceEquals(completedEntry.Jar, completedSource),
