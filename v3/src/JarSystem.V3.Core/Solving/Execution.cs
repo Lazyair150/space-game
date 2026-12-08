@@ -28,6 +28,7 @@ public enum ExecutionEventKind
     Aborted,
     Failed,
     OperationWaiting,
+    ActionSkipped,
 }
 
 /// <summary>一次计划动作的结构化检查结果；描述字段只供展示，Code 才是稳定机器标识。</summary>
@@ -151,7 +152,6 @@ public sealed class Execution
     {
         var execution = PrepareForStart(world, order, onEvent);
         execution.Lock();
-        execution.CheckInitialStage();
         return execution;
     }
 
@@ -168,7 +168,6 @@ public sealed class Execution
         ArgumentNullException.ThrowIfNull(selectedPath);
         var execution = PrepareForStart(world, order, onEvent, selectedPath);
         execution.Lock();
-        execution.CheckInitialStage();
         return execution;
     }
 
@@ -231,13 +230,6 @@ public sealed class Execution
         execution.PlanLockInitialJars();
         execution.LinkOperationTargets();
         execution.PlanLiquidReservations();
-
-        var initialStage = execution.EvaluateStage(0);
-        if (!initialStage.Satisfied)
-        {
-            throw new InvalidOperationException(
-                $"阶段 {initialStage.Index}「{initialStage.Name}」未达成：{string.Join("；", initialStage.Problems)}。");
-        }
 
         return execution;
     }
@@ -394,10 +386,17 @@ public sealed class Execution
             return false;
         }
 
-        if (!CheckStage(_stageIndex))
-        {
-            return false;
-        }
+        // 阶段只作为预测与实际轨迹的对照读数，不再裁决执行是否继续。
+        var stageObservation = EvaluateStage(_stageIndex);
+        _stageOk = stageObservation.Satisfied;
+        _stageChecks.Clear();
+        var stageActual = stageObservation.Satisfied
+            ? "阶段预测条件当前满足"
+            : string.Join("；", stageObservation.Problems);
+        _stageChecks.Add(new ExecutionStepCheck(
+            "Observation", "CurrentStageSatisfied", stageObservation.Satisfied,
+            stageObservation.Name, stageActual,
+            stageObservation.Satisfied ? null : stageActual));
 
         // 读取当前动作但不预先推进游标。工作台动作可能进入 WaitingBench，
         // 只有收到成功结果并验证后置条件后才提交游标推进。
@@ -1162,12 +1161,10 @@ public sealed class Execution
 
         if (partial)
         {
-            stepChecks.Add(new ExecutionStepCheck("Postcondition", "AllRequestedJarsMoved", false,
-                requested.Count.ToString(), moves.Count.ToString(), "目标区容量导致部分放行"));
-            EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved, true, "capacity", stepChecks, "Failed");
-            return Fail(
-                $"闸门 {gate.From}→{gate.To} 只放行 {moves.Count} 只" +
-                $"（请求 {requested.Count} 只，目标区容量 {boundary.JarCapacity}）。", stepChecks);
+            stepChecks.Add(new ExecutionStepCheck("Observation", "AllRequestedJarsMoved", false,
+                requested.Count.ToString(), moves.Count.ToString(), "目标区容量导致部分放行；已移动部分保留为世界事实"));
+            EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved, true, "capacity", stepChecks, "Partial");
+            return true;
         }
 
         // Commit 返回成功后仍做一次实际后置条件核验：计划载荷必须全部抵达，
@@ -1193,13 +1190,8 @@ public sealed class Execution
         var postconditionsSatisfied = jarsArrived && liquidArrived && reservationsFollowed;
         EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved,
             false, null, stepChecks, postconditionsSatisfied ? "Succeeded" : "Failed");
-        if (!postconditionsSatisfied)
-        {
-            return Fail(
-                $"闸门 {gate.From}→{gate.To} 后置条件不匹配：" +
-                $"Jar 到达={jarsArrived}，液体到达={liquidArrived}，预留账本跟随={reservationsFollowed}。", stepChecks);
-        }
-
+        // 动作后置条件是事实核对，不是订单验收。部分转移或与预测不同的结果
+        // 记录在事件中；后续动作继续面对真实世界，最终只在交付边界判定订单。
         return true;
     }
 
@@ -1253,10 +1245,10 @@ public sealed class Execution
         var stepChecks = new List<ExecutionStepCheck>(_stageChecks);
         if (zone.Workbench is null)
         {
-            var reason = $"区 {zone.Name} 没有工作台。";
-            stepChecks.Add(new ExecutionStepCheck("Precondition", "WorkbenchAvailable", false,
+            var reason = $"区 {zone.Name} 没有工作台；该动作未发生，继续记录后续实际轨迹。";
+            stepChecks.Add(new ExecutionStepCheck("Observation", "WorkbenchAvailable", false,
                 "已安装工作台", "工作台缺失", reason));
-            return Fail(reason, stepChecks);
+            return SkipAction(reason, stepChecks);
         }
         stepChecks.Add(new ExecutionStepCheck("Precondition", "WorkbenchAvailable", true,
             "已安装工作台", "工作台可用"));
@@ -1266,10 +1258,10 @@ public sealed class Execution
         {
             if (!_map.TryGetValue(operation.Source, out var sources))
             {
-                var reason = $"操作源 {operation.Source} 没有锁定的真实 jar。";
-                stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceJarMapped", false,
+                var reason = $"操作源 {operation.Source} 没有对应的真实 Jar；本动作未发生。";
+                stepChecks.Add(new ExecutionStepCheck("Observation", "SourceJarMapped", false,
                     operation.Source.ToString(), "未映射真实 Jar", reason));
-                return Fail(reason, stepChecks);
+                return SkipAction(reason, stepChecks);
             }
 
             var source = _map.TryGetValue(operation.Target, out var linkedTargets)
@@ -1278,10 +1270,10 @@ public sealed class Execution
                 : sources.FirstOrDefault(jar => zone.Jars.Contains(jar) && !_operated.Contains(jar));
             if (source is null)
             {
-                var reason = $"工作台区 {zone.Name} 找不到可操作的 {operation.Source}。";
-                stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceJarInWorkbenchZone", false,
+                var reason = $"工作台区 {zone.Name} 当前没有可操作的 {operation.Source}；本动作未发生。";
+                stepChecks.Add(new ExecutionStepCheck("Observation", "SourceJarInWorkbenchZone", false,
                     operation.Source.ToString(), "未找到未操作且位于工作台区的 Jar", reason));
-                return Fail(reason, stepChecks);
+                return SkipAction(reason, stepChecks);
             }
             stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceJarInWorkbenchZone", true,
                 operation.Source.ToString(), source.Type.ToString()));
@@ -1309,7 +1301,7 @@ public sealed class Execution
                     "队列接受当前动作", reason, reason));
                 return enqueue.Rejection == WorldCommandRejection.CommitFaulted
                     ? FailAfterFault(reason, stepChecks)
-                    : Fail(reason, stepChecks);
+                    : SkipAction(reason, stepChecks);
             }
             stepChecks.Add(new ExecutionStepCheck("Precondition", "WorkbenchQueueAccepted", true,
                 "队列接受当前动作", "已入队"));
@@ -1338,9 +1330,13 @@ public sealed class Execution
         var pendingQueue = pendingZone.Workbench?.OperationQueue;
         if (pendingQueue is null)
         {
-            var reason = $"区 {pendingZone.Name} 没有工作台，无法等待工作台结果。";
-            return Fail(reason, [new ExecutionStepCheck("Precondition", "PendingWorkbenchAvailable", false,
-                "待执行工作台仍存在", "工作台缺失", reason)]);
+            var reason = $"区 {pendingZone.Name} 的工作台已不存在；待处理动作未完成。";
+            var checks = new[] { new ExecutionStepCheck("Observation", "PendingWorkbenchAvailable", false,
+                "待执行工作台仍存在", "工作台缺失", reason) };
+            _pendingOperation = null;
+            _pendingSource = null;
+            _pendingWorkbenchOperation = null;
+            return SkipAction(reason, checks);
         }
         var takeExecutionId = _executionId ??
                               throw new InvalidOperationException("执行实例没有 id。");
@@ -1369,9 +1365,13 @@ public sealed class Execution
 
         if (result is null || !result.Executed)
         {
-            var reason = result?.FailureReason ?? "工作台队首执行失败。";
-            return Fail(reason, [new ExecutionStepCheck("Execution", "WorkbenchOperationExecuted", false,
-                "工作台成功执行队首", result is null ? "没有结果" : "执行失败", reason)]);
+            var reason = result?.FailureReason ?? "工作台队首没有产生可执行结果。";
+            var checks = new[] { new ExecutionStepCheck("Observation", "WorkbenchOperationExecuted", false,
+                "工作台成功执行队首", result is null ? "没有结果" : "未执行", reason) };
+            _pendingOperation = null;
+            _pendingSource = null;
+            _pendingWorkbenchOperation = null;
+            return SkipAction(reason, checks);
         }
 
         var completedOperation = _pendingOperation;
@@ -1448,9 +1448,18 @@ public sealed class Execution
 
         if (!postconditionSatisfied)
         {
-            return Fail(
-                $"工作台后置条件不匹配：计划要求 {completedOperation.Source.Type} → " +
-                $"{completedOperation.Target.Type}，实际结果为 {result.Before} → {result.After}。", operationChecks);
+            // 实际操作已提交：保留真实 Jar 类型，不伪造计划目标；后续计划动作会按真实状态尝试，
+            // 最终交付只按订单需求向量统一验收。
+            if (_map.TryGetValue(completedOperation.Target, out var plannedTargets))
+                plannedTargets.Remove(completedSource);
+            var actualKey = new ModelJar(completedSource.Type, Operated: true);
+            if (!_map.TryGetValue(actualKey, out var actualTargets))
+            {
+                actualTargets = new List<Jar>();
+                _map[actualKey] = actualTargets;
+            }
+            if (!actualTargets.Contains(completedSource))
+                actualTargets.Add(completedSource);
         }
 
         _state = ExecutionState.Ready;
@@ -1481,7 +1490,9 @@ public sealed class Execution
         };
         if (delivered.Count != _order.TotalJars)
         {
-            Fail($"交付数量不完整：订单需要 {_order.TotalJars} 只，订单区中属于本执行的只有 {delivered.Count} 只。", deliveryChecks);
+            Finish(ExecutionState.Failed, ExecutionEventKind.Failed,
+                $"最终验收未通过：订单需要 {_order.TotalJars} 只 Jar，订单区实际只有 {delivered.Count} 只。",
+                stepStatus: "Failed", stepChecks: deliveryChecks);
             return _state;
         }
 
@@ -1491,7 +1502,9 @@ public sealed class Execution
             demandMatches ? null : "交付批次的类型计数与订单需求不同"));
         if (!demandMatches)
         {
-            Fail("交付需求不匹配：交付批次的类型计数与订单需求不同。", deliveryChecks);
+            Finish(ExecutionState.Failed, ExecutionEventKind.Failed,
+                "最终验收未通过：订单区交付批次的 Jar 类型/液性数量向量与订单需求不同。",
+                stepStatus: "Failed", stepChecks: deliveryChecks);
             return _state;
         }
 
@@ -1501,7 +1514,9 @@ public sealed class Execution
             deliveredCheck.Accepted ? null : deliveredCheck.Reason));
         if (!deliveredCheck.Accepted)
         {
-            Fail(deliveredCheck.Reason ?? "交付批次不可交付。", deliveryChecks);
+            Finish(ExecutionState.Failed, ExecutionEventKind.Failed,
+                deliveredCheck.Reason ?? "最终验收未通过：订单区不接受该交付批次。",
+                stepStatus: "Failed", stepChecks: deliveryChecks);
             return _state;
         }
 
@@ -1695,6 +1710,21 @@ public sealed class Execution
                 scope.MarkChanged(zone);
             }
         }
+    }
+
+    private bool SkipAction(string reason, IReadOnlyList<ExecutionStepCheck>? stepChecks = null)
+    {
+        _state = ExecutionState.Ready;
+        Emit(new ExecutionEvent(
+            ExecutionEventKind.ActionSkipped,
+            reason,
+            0,
+            0,
+            Cost: 0,
+            StepStatus: "Skipped",
+            CanRetry: false,
+            StepChecks: stepChecks));
+        return true;
     }
 
     private bool Fail(string reason, IReadOnlyList<ExecutionStepCheck>? stepChecks = null)
