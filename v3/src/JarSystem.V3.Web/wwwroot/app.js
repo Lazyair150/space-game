@@ -22,7 +22,10 @@ function persistOrderInstances() {
   localStorage.setItem("v3-order-instances", JSON.stringify(state.orderInstances));
 }
 function persistWorldOptions() {
-  if(state.worldOptions)localStorage.setItem("v3-world-options",JSON.stringify(state.worldOptions));
+  if(state.worldOptions) {
+    state.worldOptions.worldId=state.world?.id?.value||state.world?.id||null;
+    localStorage.setItem("v3-world-options",JSON.stringify(state.worldOptions));
+  }
 }
 
 const liquidLabel = (value) => ({ Empty: "空", Yin: "阴液", Yang: "阳液" }[value] || value || "—");
@@ -93,6 +96,8 @@ async function loadWorld(refreshMonitors=true) {
   const previous=state.world;
   const current = await api("/api/state");
   state.world = current.world;
+  const currentWorldId=state.world.id?.value||state.world.id;
+  if(state.worldOptions && state.worldOptions.worldId!==currentWorldId)state.worldOptions=null;
   state.supply = current.supply;
   state.sourceLedger = current.sourceLedger || [];
   if (state.world.shapeCatalog?.length && !state.shapeCatalogDirty) {
@@ -294,7 +299,6 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
     if(state.runner?.running) { state.runner=await api("/api/simulation/runner/stop",{method:"POST"}); renderWorldRunner(); }
     const result = await api("/api/world/recreate", { method:"POST", body:JSON.stringify(options) });
     state.worldOptions = options;
-    persistWorldOptions();
     state.planInitialized = false;
     state.monitors = [];
     state.orderInstances.forEach(item=>item.executionHandle=null);
@@ -302,6 +306,7 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
     state.preview = null; state.previewRequest = null;
     $("#startOrderBtn").disabled = true;
     state.world = result.snapshot;
+    persistWorldOptions();
     await loadWorld();
     state.shapeCatalog = shapeCatalog;
     state.shapeCatalogDirty = false;
@@ -1041,8 +1046,8 @@ function buildWorldConfigDocument() {
       shapeCatalog:(state.world.shapeCatalog||state.shapeCatalog).map(x=>({...x})),
       resourceJarCapacity:resource.jarCapacity,resourceLiquidCapacity:resource.liquidCapacity,
       resourceAcceptedLiquids:state.worldOptions?.resourceAcceptedLiquids||["Yin","Yang"],
-      initialResourceLiquidType:state.worldOptions?.initialResourceLiquidType||"Empty",
-      initialResourceLiquidCount:state.worldOptions?.initialResourceLiquidCount||0
+      initialResourceLiquidType:state.worldOptions?.initialResourceLiquidType||resource.storedLiquidType||"Empty",
+      initialResourceLiquidCount:state.worldOptions?.initialResourceLiquidCount??resource.storedLiquidCount??0
     },
     workbenches:(state.world.workbenches||[]).map(w=>({
       identity:w.id?.value||w.id,installedAt:w.installedAt||null,
@@ -1110,7 +1115,8 @@ async function restoreWorldConfig(config) {
     resourceJarCapacity:Number(world.resourceJarCapacity),resourceLiquidCapacity:Number(world.resourceLiquidCapacity),
     resourceAcceptedLiquids:world.resourceAcceptedLiquids||["Yin","Yang"]
   };
-  await api("/api/world/recreate",{method:"POST",body:JSON.stringify(options)});
+  const recreated=await api("/api/world/recreate",{method:"POST",body:JSON.stringify(options)});
+  state.world=recreated.snapshot;
   state.worldOptions=options;persistWorldOptions();state.shapeCatalog=world.shapeCatalog.map(x=>({...x}));state.shapeCatalogDirty=false;renderShapeCatalogEditor();
   for(const wb of config.workbenches) {
     const created=await api("/api/workbenches",{method:"POST",body:JSON.stringify({
