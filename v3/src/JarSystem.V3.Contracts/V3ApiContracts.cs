@@ -329,7 +329,10 @@ public sealed record V3ExecutionEvent(
     IReadOnlyList<V3ExecutionJarChange>? JarChanges = null,
     V3ExecutionLiquidMove? LiquidMove = null,
     V3ExecutionJarTransfer? JarTransfer = null,
-    IReadOnlyList<V3ExecutionLiquidReservationChange>? LiquidReservationChanges = null);
+    IReadOnlyList<V3ExecutionLiquidReservationChange>? LiquidReservationChanges = null,
+    int ActionIndex = 0,
+    int ActionCount = 0,
+    string? ActionDescription = null);
 
 /// <summary>
 /// 一次成功提交的公开只读记录。它是向前追加的事实，不提供回滚或恢复；
@@ -389,6 +392,6 @@ public static class V3ApiVersion
 {
     public const int Major = 1;
     public const int Minor = 0;
-    public const int Patch = 2;
-    public const string Version = "1.0.0-preview.10";
+    public const int Patch = 3;
+    public const string Version = "1.0.0-preview.11";
 }
