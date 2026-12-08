@@ -266,6 +266,8 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
     state.worldOptions = options;
     state.planInitialized = false;
     state.monitors = [];
+    state.orderInstances.forEach(item=>item.executionHandle=null);
+    persistOrderInstances();
     state.preview = null; state.previewRequest = null;
     $("#startOrderBtn").disabled = true;
     state.world = result.snapshot;
@@ -1009,7 +1011,7 @@ function buildWorldConfigDocument() {
       mainShapes:[...w.mainShapes],extraShapes:[...w.extraShapes],acceptedLiquids:[...w.acceptedLiquids],
       storedLiquidType:w.storedLiquidType,storedLiquidCount:w.storedLiquidCount
     })),
-    producers,orders:state.orderInstances.map(x=>({...x,lines:x.lines.map(line=>({type:{...line.type},count:line.count}))}))
+    producers,orders:state.orderInstances.map(x=>({...x,executionHandle:null,lines:x.lines.map(line=>({type:{...line.type},count:line.count}))}))
   };
 }
 function downloadWorldConfig() {
@@ -1087,7 +1089,7 @@ async function restoreWorldConfig(config) {
     else created=await api("/api/supply/producers/liquid",{method:"POST",body:JSON.stringify({liquid:p.liquid,unitsPerInterval:p.unitsPerInterval,intervalCycles:p.intervalCycles,bufferCapacity:p.bufferCapacity,deliveryRate:p.deliveryRate})});
     if(p.paused)await api("/api/supply/producers/"+encodeURIComponent(created.producerId)+"/pause",{method:"POST",body:JSON.stringify({paused:true})});
   }
-  state.orderInstances=config.orders.map(x=>({...x,lines:x.lines.map(line=>({type:{...line.type},count:line.count}))}));
+  state.orderInstances=config.orders.map(x=>({...x,executionHandle:null,lines:x.lines.map(line=>({type:{...line.type},count:line.count}))}));
   persistOrderInstances();state.planInitialized=false;
   const setup=$("#worldSetupForm");
   setup.querySelector('[name="resourceJarCapacity"]').value=options.resourceJarCapacity;
