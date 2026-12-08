@@ -47,6 +47,50 @@
         <div class="notice"><b>两个时钟彼此独立</b><span>Supply Cycle 只推进生产与交付；Scheduler Tick 只推进订单执行。Simulation Cycle 才会按“供给 → 一个 Scheduler Tick”的顺序执行两者。</span></div>
         <div class="toolbar"><button id="supplyCycleBtn" class="button primary">推进一个供给周期</button><button id="simulationCycleBtn" class="button">推进一个完整模拟周期</button><span id="supplyCycle" class="muted">Simulation Cycle 0</span></div>
         <div id="producerGrid" class="producer-grid"></div>
+        <div class="two-column resource-tools">
+          <div class="panel">
+            <h2>人工注入与资源操作</h2>
+            <p class="helper">人工注入是独立来源，不会计入 Producer 产出。所有变化仍通过 Runtime 命令完成。</p>
+            <form id="manualJarForm" class="form-grid compact-form">
+              <b>注入一只 Jar</b>
+              <div class="form-row"><label>形状 <input name="shape" value="圆" required></label><label>液性 <select name="liquid"><option value="Empty">空</option><option value="Yin">阴</option><option value="Yang">阳</option></select></label></div>
+              <button class="button" type="submit">AddJar · 人工注入</button>
+            </form>
+            <form id="manualLiquidForm" class="form-grid compact-form">
+              <b>注入散装液体</b>
+              <div class="form-row"><label>液性 <select name="type"><option value="Yin">阴液</option><option value="Yang">阳液</option></select></label><label>数量 <input name="count" type="number" min="1" value="1"></label></div>
+              <button class="button" type="submit">AddLiquid · 人工注入</button>
+            </form>
+            <div class="divider"></div>
+            <form id="removeJarForm" class="form-grid compact-form">
+              <b>移除 Jar</b>
+              <label>Jar ID <input name="jarId" placeholder="完整 Jar GUID" required></label>
+              <button class="button subtle" type="submit">RemoveJar</button>
+            </form>
+            <form id="transferJarForm" class="form-grid compact-form">
+              <b>转移 Jar</b>
+              <div class="form-row"><label>来源区 <select name="source"><option>Resource</option><option>Main</option><option>Secondary</option><option>Order</option></select></label><label>目标区 <select name="target"><option>Resource</option><option>Main</option><option>Secondary</option><option>Order</option></select></label></div>
+              <label>Jar ID <input name="jarId" placeholder="完整 Jar GUID" required></label>
+              <button class="button subtle" type="submit">TransferJar</button>
+            </form>
+            <form id="removeLiquidForm" class="form-grid compact-form">
+              <b>移除散装液体</b>
+              <div class="form-row"><label>区域 <select name="zone"><option>Resource</option><option>Main</option><option>Secondary</option><option>Order</option></select></label><label>数量 <input name="count" type="number" min="1" value="1"></label></div>
+              <button class="button subtle" type="submit">RemoveLiquid</button>
+            </form>
+            <form id="transferLiquidForm" class="form-grid compact-form">
+              <b>转移散装液体</b>
+              <div class="form-row"><label>来源区 <select name="source"><option>Resource</option><option>Main</option><option>Secondary</option><option>Order</option></select></label><label>目标区 <select name="target"><option>Resource</option><option>Main</option><option>Secondary</option><option>Order</option></select></label></div>
+              <label>液性 <select name="type"><option value="Yin">阴液</option><option value="Yang">阳液</option></select></label>
+              <button class="button subtle" type="submit">TransferLiquid</button>
+            </form>
+          </div>
+          <div class="panel">
+            <h2>资源来源分账</h2>
+            <p class="helper">累计来源量与当前库存是不同指标；资源被转移或消耗后，累计交付不会回减。</p>
+            <div id="sourceLedger" class="table-wrap"></div>
+          </div>
+        </div>
         <div class="section-heading"><div><h2>供给交付账本</h2><p>Jar 记录确定性身份序列；液体按成功 AddLiquid 批次记录，不伪造单个液体单位 ID。</p></div></div>
         <div id="deliveryLedger" class="table-wrap"></div>
       </section>
