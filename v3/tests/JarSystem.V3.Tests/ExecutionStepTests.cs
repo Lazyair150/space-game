@@ -86,8 +86,20 @@ public sealed class ExecutionStepTests
         Assert.Equal(ExecutionState.Delivered, execution.State);
         Assert.Equal(2, execution.DeliveredJars);
         Assert.True(waitingSteps >= 1);
-        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.GateOpened);
-        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.OperationApplied);
+        var gateEvent = Assert.Single(execution.Events, e => e.Kind == ExecutionEventKind.GateOpened);
+        Assert.Equal("Succeeded", gateEvent.StepStatus);
+        Assert.False(gateEvent.CanRetry);
+        Assert.NotEmpty(gateEvent.StepChecks!);
+        Assert.All(gateEvent.StepChecks!, check => Assert.True(check.Passed, check.FailureReason));
+        var waitingEvent = Assert.Single(execution.Events, e => e.Kind == ExecutionEventKind.OperationWaiting);
+        Assert.Equal("Waiting", waitingEvent.StepStatus);
+        Assert.True(waitingEvent.CanRetry);
+        Assert.Contains(waitingEvent.StepChecks!, check => check.Code == "WorkbenchResultReady" && !check.Passed);
+        var operationEvent = Assert.Single(execution.Events, e => e.Kind == ExecutionEventKind.OperationApplied);
+        Assert.Equal("Succeeded", operationEvent.StepStatus);
+        Assert.False(operationEvent.CanRetry);
+        Assert.All(operationEvent.StepChecks!, check => Assert.True(check.Passed, check.FailureReason));
+        Assert.Equal(waitingEvent.ActionIndex, operationEvent.ActionIndex);
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Delivered);
         Assert.Empty(world.Main.Workbench!.OperationQueue.Entries);
         Assert.Empty(world.Secondary.Workbench!.OperationQueue.Entries);
@@ -162,9 +174,14 @@ public sealed class ExecutionStepTests
         Assert.False(execution.Step());
         Assert.Equal(ExecutionState.Failed, execution.State);
         Assert.Equal(completedStepsBeforeWait, execution.StepCount);
-        Assert.Contains(execution.Events, item =>
-            item.Kind == ExecutionEventKind.Failed &&
-            item.Description.Contains("后置条件不匹配", StringComparison.Ordinal));
+        var failed = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Failed);
+        Assert.Contains("后置条件不匹配", failed.Description, StringComparison.Ordinal);
+        Assert.Equal("Failed", failed.StepStatus);
+        Assert.False(failed.CanRetry);
+        Assert.Contains(failed.StepChecks!, check => check.Code == "JarCurrentType" && !check.Passed);
+        var applied = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.OperationApplied);
+        Assert.Equal("Failed", applied.StepStatus);
+        Assert.Contains(applied.StepChecks!, check => check.Code == "JarCurrentType" && !check.Passed);
     }
 
     [Fact]
