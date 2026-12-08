@@ -513,14 +513,14 @@ public sealed class V3WorldSession : IDisposable
                 ? new V3ExecutionJarTransfer(transfer.Requested, transfer.Moved, transfer.Remaining)
                 : null;
             IReadOnlyList<V3ExecutionLiquidReservationChange>? reservationChanges =
-                item.LiquidReservationChanges is { Count: > 0 } changes
-                    ? Array.AsReadOnly(changes.Select(change => new V3ExecutionLiquidReservationChange(
-                        ToApi(change.Zone),
-                        ToApi(change.Type),
-                        change.Reserved,
-                        change.Consumed,
-                        change.Released,
-                        change.Remaining)).ToArray())
+                item.LiquidReservationChanges is { Count: > 0 } reservationItems
+                    ? Array.AsReadOnly(reservationItems.Select(reservation => new V3ExecutionLiquidReservationChange(
+                        ToApi(reservation.Zone),
+                        ToApi(reservation.Type),
+                        reservation.Reserved,
+                        reservation.Consumed,
+                        reservation.Released,
+                        reservation.Remaining)).ToArray())
                     : null;
 
             events.Add(new V3ExecutionEvent(
