@@ -142,10 +142,10 @@ public sealed class ExecutionTests
 
         Assert.True(execution.Apply(source, WorkbenchOperation.Fill(), target));
         Assert.False(execution.Apply(source, WorkbenchOperation.Fill(), target));
-        Assert.Equal(ExecutionState.Failed, execution.State);
+        Assert.Equal(ExecutionState.Ready, execution.State);
         Assert.Contains(
             execution.Events,
-            e => e.Kind == ExecutionEventKind.Failed && e.Description.Contains("已被操作"));
+            e => e.Kind == ExecutionEventKind.ActionSkipped && e.Description.Contains("已被操作"));
     }
 
     [Fact]
@@ -188,7 +188,7 @@ public sealed class ExecutionTests
     }
 
     [Fact]
-    public void ThrowingFailureObserverCannotInterruptAbortCleanup()
+    public void ThrowingObserverCannotInterruptSkippedActionRecording()
     {
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
         var jar = TestData.Jar("方");
@@ -204,11 +204,11 @@ public sealed class ExecutionTests
             WorkbenchOperation.Fill(),
             new JarType(TestData.Shape("方"), LiquidMark.Yang)));
 
-        Assert.Equal(ExecutionState.Failed, execution.State);
+        Assert.Equal(ExecutionState.Ready, execution.State);
         Assert.Null(jar.ExecutionId);
         Assert.Equal(execution.Events.Count, execution.ObserverErrors.Count);
-        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
-        Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.Aborted);
+        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.ActionSkipped);
+        Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
     }
 
     [Fact]
