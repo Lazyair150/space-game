@@ -76,7 +76,7 @@
         <div id="worldFlowBoard" class="world-flow-board"></div>
         <div class="section-heading"><div><h2>执行活动状态</h2><p>阶段、交付数量与锁定 Jar 均来自同一份 Runtime World Snapshot；百分比仅表示已交付 Jar 数量比例。</p></div><span id="executionActivityMeta" class="muted">Snapshot —</span></div>
         <div id="executionActivity" class="execution-activity"><div class="empty-state">读取 World Snapshot 后显示活动执行。</div></div>
-        <div class="section-heading"><div><h2>真实执行流转记录</h2><p>仅展示 Runtime 为真实 Execution 记录的事件；不把拓扑箭头当作已发生的资源移动。</p></div><button id="refreshFlowEventsBtn" class="button subtle" type="button">读取执行事件</button></div>
+        <div class="section-heading"><div><h2>Execution 事件时间线与 Jar 身份追踪</h2><p>按单个 Execution 的 Sequence 正序检查事件；交付 Jar 通过稳定 JarId 与当前快照交叉定位。事件未携带 JarId 的中间加工过程不会被猜测补全。</p></div><button id="refreshFlowEventsBtn" class="button subtle" type="button">读取执行事件</button></div>
         <div id="worldFlowEvents" class="flow-events"><div class="empty-state">点击“读取执行事件”查看各 Execution 的实际事件。</div></div>
         <div class="section-heading"><div><h2>Workbench 实例</h2><p>实例身份与安装槽位分开显示。</p></div><button class="button subtle" data-go="workbenches">管理装配</button></div>
         <div id="workbenchList" class="workbench-grid"></div>
