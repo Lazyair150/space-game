@@ -232,3 +232,5 @@
 @media(max-width:600px){.order-warehouse-grid{grid-template-columns:1fr}.order-warehouse-column:first-child{grid-column:auto}}
 
 .liquid-legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-10px 0 12px}.liquid-legend small{color:var(--muted);font-size:10px}
+
+.order-warehouse-workspace{scroll-margin-top:96px}.order-workspace-heading{margin-top:28px}.order-warehouse-workspace>.panel{margin-bottom:14px}
