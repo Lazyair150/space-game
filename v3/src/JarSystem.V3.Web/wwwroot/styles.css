@@ -186,3 +186,7 @@
 .execution-liquid-history{display:grid;gap:6px;margin:7px 0 12px;padding:8px 10px;border:1px solid var(--line);border-radius:7px}
 .execution-liquid-history>div{display:flex;flex-wrap:wrap;gap:5px}
 @media(max-width:480px){.execution-resource-event{grid-template-columns:1fr}}
+
+.execution-reservation-row{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}
+.execution-reservation-row b{font-size:9px;min-width:105px}
+.execution-reservation-row span{font-size:9px;color:var(--muted)}
