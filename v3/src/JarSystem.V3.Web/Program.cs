@@ -25,7 +25,7 @@ app.MapGet("/api/meta", () => new
     schedulerMode = "explicit",
     capabilities = new[]
     {
-        "world.snapshot", "workbench.create", "workbench.attach", "workbench.detach",
+        "world.snapshot", "world.recreate", "resource.zone.bootstrapOptions", "workbench.create", "workbench.attach", "workbench.detach",
         "resource.jar.add", "resource.jar.remove", "resource.jar.transfer",
         "resource.liquid.add", "resource.liquid.remove", "resource.liquid.transfer",
         "order.preview", "order.start", "execution.abort", "execution.inspect",
