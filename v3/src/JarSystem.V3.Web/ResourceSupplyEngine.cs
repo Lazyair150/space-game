@@ -80,42 +80,78 @@ public sealed class ResourceSupplyEngine
         public int Buffered => Kind == SupplyProducerKind.Jar ? JarBuffer.Count : LiquidBuffer;
     }
 
-    private readonly List<Producer> _producers =
-    [
-        new Producer
-        {
-            Id = "jar-circle-empty", Kind = SupplyProducerKind.Jar,
-            ResourceType = JarResourceKey(new V3JarType("圆", V3Liquid.Empty)), JarType = new V3JarType("圆", V3Liquid.Empty),
-            LiquidType = V3Liquid.Empty, UnitsPerInterval = 1, IntervalCycles = 3,
-            BufferCapacity = 8, DeliveryRate = 1
-        },
-        new Producer
-        {
-            Id = "jar-triangle-yin", Kind = SupplyProducerKind.Jar,
-            ResourceType = JarResourceKey(new V3JarType("三角", V3Liquid.Yin)), JarType = new V3JarType("三角", V3Liquid.Yin),
-            LiquidType = V3Liquid.Yin, UnitsPerInterval = 2, IntervalCycles = 4,
-            BufferCapacity = 8, DeliveryRate = 1
-        },
-        new Producer
-        {
-            Id = "liquid-yin", Kind = SupplyProducerKind.Liquid,
-            ResourceType = LiquidResourceKey(V3Liquid.Yin), JarType = default,
-            LiquidType = V3Liquid.Yin, UnitsPerInterval = 2, IntervalCycles = 5,
-            BufferCapacity = 20, DeliveryRate = 2
-        }
-    ];
-
+    private readonly List<Producer> _producers;
     private readonly List<SupplyDeliveryRecord> _deliveries = [];
     private readonly Dictionary<string, long> _initialStock = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _manualInjected = new(StringComparer.Ordinal);
     public long SimulationCycle { get; private set; }
 
     public ResourceSupplyEngine(int initialResourceYinLiquid = 6)
+        : this(null, V3Liquid.Yin, initialResourceYinLiquid)
     {
-        if (initialResourceYinLiquid < 0)
-            throw new ArgumentOutOfRangeException(nameof(initialResourceYinLiquid));
-        if (initialResourceYinLiquid > 0)
-            _initialStock[LiquidResourceKey(V3Liquid.Yin)] = initialResourceYinLiquid;
+    }
+
+    public ResourceSupplyEngine(
+        IReadOnlyList<V3ShapeDefinition>? shapeCatalog,
+        V3Liquid initialResourceLiquidType,
+        int initialResourceLiquidCount)
+    {
+        if (initialResourceLiquidCount < 0)
+            throw new ArgumentOutOfRangeException(nameof(initialResourceLiquidCount));
+        if (initialResourceLiquidCount > 0 && initialResourceLiquidType == V3Liquid.Empty)
+            throw new ArgumentException("初始散装液库存必须指定阴液或阳液。", nameof(initialResourceLiquidType));
+
+        var shapes = shapeCatalog ??
+        [
+            new V3ShapeDefinition(1, "圆", "○"),
+            new V3ShapeDefinition(2, "方", "□"),
+            new V3ShapeDefinition(3, "长", "▱"),
+            new V3ShapeDefinition(4, "三角", "△"),
+        ];
+        if (shapes.Count == 0)
+            throw new ArgumentException("资源生产器至少需要一种可用形状。", nameof(shapeCatalog));
+
+        var emptyShape = shapes.FirstOrDefault(shape => shape.Name == "圆") ?? shapes[0];
+        var yinShape = shapes.FirstOrDefault(shape => shape.Name == "三角")
+            ?? shapes.Skip(1).FirstOrDefault()
+            ?? emptyShape;
+        _producers =
+        [
+            CreateJarProducer(emptyShape, V3Liquid.Empty, 1, 3, 1),
+            CreateJarProducer(yinShape, V3Liquid.Yin, 2, 4, 1),
+            new Producer
+            {
+                Id = "liquid-yin", Kind = SupplyProducerKind.Liquid,
+                ResourceType = LiquidResourceKey(V3Liquid.Yin), JarType = default,
+                LiquidType = V3Liquid.Yin, UnitsPerInterval = 2, IntervalCycles = 5,
+                BufferCapacity = 20, DeliveryRate = 2
+            }
+        ];
+
+        if (initialResourceLiquidCount > 0)
+            _initialStock[LiquidResourceKey(initialResourceLiquidType)] = initialResourceLiquidCount;
+    }
+
+    private static Producer CreateJarProducer(
+        V3ShapeDefinition shape,
+        V3Liquid liquid,
+        int unitsPerInterval,
+        int intervalCycles,
+        int deliveryRate)
+    {
+        var legacyId = shape.Name == "圆" && liquid == V3Liquid.Empty
+            ? "jar-circle-empty"
+            : shape.Name == "三角" && liquid == V3Liquid.Yin
+                ? "jar-triangle-yin"
+                : $"jar-shape-{shape.Id}-{liquid.ToString().ToLowerInvariant()}";
+        var type = new V3JarType(shape.Name, liquid);
+        return new Producer
+        {
+            Id = legacyId, Kind = SupplyProducerKind.Jar,
+            ResourceType = JarResourceKey(type), JarType = type,
+            LiquidType = liquid, UnitsPerInterval = unitsPerInterval, IntervalCycles = intervalCycles,
+            BufferCapacity = 8, DeliveryRate = deliveryRate
+        };
     }
 
     public void RecordManualJarInjection(V3JarType type, int count = 1)
