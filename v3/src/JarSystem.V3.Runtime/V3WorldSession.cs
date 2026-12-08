@@ -506,6 +506,12 @@ public sealed class V3WorldSession : IDisposable
                     change.Zone,
                     change.SlotIndex)).ToArray())
                 : null;
+            var liquidMove = item.Liquid is { } liquid
+                ? new V3ExecutionLiquidMove(ToApi(liquid.Type), liquid.Moved, liquid.Remaining)
+                : null;
+            var jarTransfer = item.JarTransfer is { } transfer
+                ? new V3ExecutionJarTransfer(transfer.Requested, transfer.Moved, transfer.Remaining)
+                : null;
 
             events.Add(new V3ExecutionEvent(
                 handle,
@@ -522,7 +528,9 @@ public sealed class V3WorldSession : IDisposable
                 delivered,
                 jars,
                 moves,
-                changes));
+                changes,
+                liquidMove,
+                jarTransfer));
         }
 
         return Array.AsReadOnly(events.ToArray());
