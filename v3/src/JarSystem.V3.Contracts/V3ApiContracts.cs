@@ -308,6 +308,8 @@ public sealed record V3ExecutionLiquidMove(V3Liquid Type, int Moved, int Remaini
 
 /// <summary>一次执行闸门事件中 Jar 载荷的请求量、成功移动量与剩余请求量。</summary>
 public sealed record V3ExecutionJarTransfer(int Requested, int Moved, int Remaining);
+public sealed record V3ExecutionLiquidReservationChange(
+    V3Zone Zone, V3Liquid Type, int Reserved, int Consumed, int Released, int Remaining);
 
 public sealed record V3ExecutionEvent(
     V3ExecutionHandle Handle,
@@ -326,7 +328,8 @@ public sealed record V3ExecutionEvent(
     IReadOnlyList<V3ExecutionJarMove>? JarMoves = null,
     IReadOnlyList<V3ExecutionJarChange>? JarChanges = null,
     V3ExecutionLiquidMove? LiquidMove = null,
-    V3ExecutionJarTransfer? JarTransfer = null);
+    V3ExecutionJarTransfer? JarTransfer = null,
+    IReadOnlyList<V3ExecutionLiquidReservationChange>? LiquidReservationChanges = null);
 
 /// <summary>
 /// 一次成功提交的公开只读记录。它是向前追加的事实，不提供回滚或恢复；
@@ -386,6 +389,6 @@ public static class V3ApiVersion
 {
     public const int Major = 1;
     public const int Minor = 0;
-    public const int Patch = 1;
-    public const string Version = "1.0.0-preview.9";
+    public const int Patch = 2;
+    public const string Version = "1.0.0-preview.10";
 }
