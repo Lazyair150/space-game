@@ -507,6 +507,22 @@ $("#simulationCycleBtn").addEventListener("click", async () => {
 $("#workbenchForm").addEventListener("submit", async (event) => {
   event.preventDefault(); const f = new FormData(event.currentTarget);
   const body = {jarCapacity:Number(f.get("jarCapacity")),liquidCapacity:Number(f.get("liquidCapacity")),mainShapes:String(f.get("mainShapes")).split(",").map(x=>x.trim()).filter(Boolean),extraShapes:String(f.get("extraShapes")).split(",").map(x=>x.trim()).filter(Boolean),acceptedLiquids:f.getAll("acceptedLiquids"),storedLiquidType:f.get("storedLiquidType"),storedLiquidCount:Number(f.get("storedLiquidCount"))};
+  const mainSet = new Set(body.mainShapes), extraSet = new Set(body.extraShapes);
+  const valid =
+    Number.isInteger(body.jarCapacity) && body.jarCapacity > 0 &&
+    Number.isInteger(body.liquidCapacity) && body.liquidCapacity > 0 &&
+    body.mainShapes.length >= 1 && body.mainShapes.length <= 2 &&
+    mainSet.size === body.mainShapes.length && extraSet.size === body.extraShapes.length &&
+    body.extraShapes.every(shape => !mainSet.has(shape)) &&
+    body.acceptedLiquids.length > 0 &&
+    body.acceptedLiquids.includes(body.storedLiquidType) &&
+    Number.isInteger(body.storedLiquidCount) && body.storedLiquidCount >= 0 &&
+    body.storedLiquidCount <= body.liquidCapacity;
+  if (!valid) {
+    $("#createdWorkbench").textContent = "请检查配置：主形状 1–2 种、形状不重复、容量为正数、至少接受一种液性，且存量液性必须被接受。";
+    toast("Workbench 配置不合法，请检查表单提示", true);
+    return;
+  }
   const button = event.submitter;
   if (button) button.disabled = true;
   try {
