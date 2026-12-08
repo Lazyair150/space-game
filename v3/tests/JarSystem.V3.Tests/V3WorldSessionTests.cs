@@ -320,6 +320,12 @@ public sealed class V3WorldSessionTests
 
         var events = session.GetExecutionEvents(handle);
         var locked = Assert.Single(events, item => item.Kind == "Locked");
+        Assert.All(events, item => Assert.Equal(events[0].ActionCount, item.ActionCount));
+        Assert.Equal(0, locked.ActionIndex);
+        Assert.Contains("闸门", gate.ActionDescription, StringComparison.Ordinal);
+        var deliveredCursor = Assert.Single(events, item => item.Kind == "Delivered");
+        Assert.Equal(deliveredCursor.ActionCount, deliveredCursor.ActionIndex);
+        Assert.Equal("完成", deliveredCursor.ActionDescription);
         var initialReservation = Assert.Single(locked.LiquidReservationChanges!);
         Assert.Equal(V3Zone.Resource, initialReservation.Zone);
         Assert.Equal(V3Liquid.Yin, initialReservation.Type);
