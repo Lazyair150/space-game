@@ -42,19 +42,19 @@
 4. **S4 提交不可回滚**：已成功提交的工作台操作、液体消耗与区转移不因后续动作偏差或最终验收失败而撤销。世界事实持续累积；最终验收失败时保留半成品态。
 5. **S5 结果可记录**：部分转移、队列等待、资源被占用等响应必须产生可查询事件或状态；不得静默吞掉。
 6. **S6 三种结局可区分**：
-   - `Delivered`：请求的类型计数向量在交付边界被满足；
-   - `Canceled`：宿主或玩家主动取消，执行释放自有资源；
-   - `Failed`：世界规则或前置条件使执行无法继续，资源停在半成品态。
+   - `Delivered`：请求的完整 JarType 数量向量在最终交付边界被满足；
+   - `Aborted`（本 ADR 概念名为 Canceled）：宿主或玩家主动取消，执行释放自有资源；
+   - `Failed`：计划动作走完后，最终交付验收发现数量/类型/液性/交付条件不满足，资源停在半成品态。中途部分转移、拒绝、缺料、未执行操作和计划偏差不是订单 Failed。
 7. **S7 终态干净**：任一终态执行不得残留 Jar 锁、液体预留或工作台队列项。
 8. **S8 事件序号局部有序**：`Execution.Events.Sequence` 只在单个执行内递增，不冒充全局历史顺序。
 
 ### 3. 状态边界
 
 ```text
-Created → Locked → Ready → (Gate | WaitingBench | Operating)*
-                                      ├→ Delivered
-                                      ├→ Canceled（宿主主动终止）
-                                      └→ Failed（规则/前置条件失败）
+Created → Locked → Ready → (Gate | WaitingBench | Operating | ActionSkipped)*
+                                      ├→ Delivered（最终验收通过）
+                                      ├→ Aborted（宿主主动终止）
+                                      └→ Failed（最终验收不通过）
 ```
 
 - Gate 中的拒绝/部分接收是物理边界结果。部分移动已发生的部分必须保留；动作记录后游标继续，不以阶段缺料提前结束。
@@ -118,7 +118,7 @@ Created → Locked → Ready → (Gate | WaitingBench | Operating)*
 - 物理条件不足导致动作未发生时，记录 `ActionSkipped` 并推进游标；工作台等待仍为 `WaitingBench`，不推进游标。
 - 部分放闸必须记录真实 requested/moved/remaining；已移动前缀保留，后续动作继续尝试。
 - 工作台结果与计划不一致时记录真实 Before/After 与当前 JarType；后续动作按实际世界继续，不伪造计划状态。
-- 只有最终交付边界按订单完整 JarType 数量向量核验，决定 `Delivered` 或业务 `Failed`。宿主主动取消仍为 `Canceled/Aborted`。
+- 只有最终交付边界按订单完整 JarType 数量向量核验，决定 `Delivered` 或业务 `Failed`。宿主主动取消仍为 `Aborted`（概念名称 Canceled）。
 - 世界提交故障属于基础设施故障，不是订单需求验收结果；必须通过世界故障通道暴露。
 
 ### D9 验收
