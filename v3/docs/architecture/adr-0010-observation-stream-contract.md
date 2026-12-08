@@ -1,6 +1,6 @@
 # ADR-0010：公开观察契约（提交记录流、执行事件流、区域液性与工作台队列投影）
 
-- 状态：**已实施（待用户复核）**；契约 `1.0.0-preview.7`，FPS 已迁入 Runtime
+- 状态：**已实施（待用户复核）**；契约 `1.0.0-preview.11`，FPS 已迁入 Runtime
 - 日期：2026-12-07
 - 关联：ADR-0008（投影契约）、ADR-0009（设计继承与废止）、docs/33 PROJ-CONTRACT-001、docs/43（版本治理）、docs/36（PROJ-02 遗留障碍）、fps-world/docs/18 A14/A16
 - 影响面：`JarSystem.V3.Contracts`（新增 DTO 与快照字段）、`JarSystem.V3.Runtime`（新增观察查询入口）、FPS 宿主（迁移到 Runtime）
@@ -35,7 +35,7 @@ Runtime 维护一个有界提交记录缓冲（默认保留最近 256 条，可�
 
 ### D3 执行事件流：`GetExecutionEvents(handle)`
 
-按 `Sequence` 递增返回执行的全部事件，逐条映射 Core `ExecutionEvent` 的 Kind/描述/代价/来源与目标区/阶段下标/数量，并在 `Delivered` 事件上携带交付产物的稳定身份与形状液性。
+按 `Sequence` 递增返回执行的全部事件，逐条映射 Core `ExecutionEvent` 的 Kind/描述/代价/来源与目标区/阶段下标/数量，并在 `Delivered` 事件上携带交付产物的稳定身份与形状液性。当前契约还公开 `ActionIndex`（0-based，事件对应的计划动作位置）、`ActionCount` 与 `ActionDescription`，使宿主能把事件帧关联到执行计划的具体动作；它们不等同于 `Sequence`、`StageIndex` 或成功推进步数。
 
 执行进入终态后事件仍可查询（会话内保留执行对象），宿主不得因为执行结束而丢失"它交付了什么"的证据。
 
@@ -57,7 +57,18 @@ Runtime 维护一个有界提交记录缓冲（默认保留最近 256 条，可�
 
 ### D8 版本
 
-按 docs/43，本次全部为新增成员/新增类型 → **Minor**，契约 `1.0.0-preview.6` → `1.0.0-preview.7`；`ApiPublicSurfaceTests` 按治理显式重锁（新增条目，不删除、不放宽任何既有断言）。
+按 docs/43，初始观察契约由 `1.0.0-preview.6` 推进到 `1.0.0-preview.7`。后续增量继续按新增公开成员/事实类型治理，当前版本推进至 `1.0.0-preview.11`；`ApiPublicSurfaceTests` 显式重锁，不删除、不放宽既有断言。
+
+
+### D9 执行事件携带计划动作游标
+
+执行事件增加 `ActionIndex`、`ActionCount` 与 `ActionDescription`：
+
+- `ActionIndex` 为 0-based，指向该事件对应的计划动作；执行完成事件使用 `ActionCount` 作为终点位置。
+- `ActionDescription` 来自 Core 当前 `ModelPlan.Actions[index].Describe()`，不由宿主根据自然语言事件描述反推。
+- 工作台进入 `WaitingBench` 时不会产生成功动作事件，也不会推进游标；只有队列结果已取回且操作后置条件验证通过，动作游标才前进。
+- 放闸与工作台操作提交后均进行后置条件核验；核验失败会产生 Failed 终态事件，保留已提交事实，不回滚已提交操作。
+- 事件游标只用于把观察帧关联到计划动作，不承诺恢复、重放或回滚 World。
 
 ## 3. 宿主纪律（写进验收）
 
@@ -65,6 +76,7 @@ Runtime 维护一个有界提交记录缓冲（默认保留最近 256 条，可�
 2. 宿主判断"资源是否存在"以快照为准；事件只回答"怎么动、怎么变"（ADR-0008 V3–V7）。
 3. 宿主展示代价必须区分「预计」（预览 `PlannerCost`）与「实际」（执行 `ActualCost`），不得互相冒充（ADR-0008 V8）。
 4. 交付产物必须来自 `Delivered` 事件正文，不得根据"资源区少了一只 Jar"反推。
+5. 宿主可用 `ActionIndex` / `ActionCount` / `ActionDescription` 呈现计划动作位置；不得把它们与事件序号、阶段下标或已完成步数混为一谈。
 
 ## 4. 理由
 
@@ -86,6 +98,7 @@ Runtime 维护一个有界提交记录缓冲（默认保留最近 256 条，可�
 4. 资源区同时持有阴/阳液时，区快照给出两种液性各自的 count/reserved/available。
 5. 工作台快照的 `Queue` 能给出队列项的操作名与 Jar 形状液性。
 6. FPS 只引用 Contracts + Runtime 时，构建 0/0 且 `--self-test` 通过（H-1 验收）。
+7. `GetExecutionEvents` 的所有事件具有一致的 `ActionCount`；锁定事件指向起始动作，交付事件指向终点；工作台等待不推进动作游标。
 
 ## 7. 未决与边界
 
