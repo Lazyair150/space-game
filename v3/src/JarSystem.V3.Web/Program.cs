@@ -29,7 +29,7 @@ app.MapGet("/api/meta", () => new
         "resource.liquid.add", "resource.liquid.remove", "resource.liquid.transfer",
         "order.preview", "order.start", "execution.abort", "execution.inspect",
         "scheduler.advanceTick", "scheduler.advanceTicks", "scheduler.runUntilIdle",
-        "supply.advanceCycle", "supply.pause", "supply.rate", "observer.commits", "observer.executionEvents"
+        "supply.advanceCycle", "supply.pause", "supply.rate", "observer.commits", "observer.executionEvents", "observer.diagnostics"
     },
     unavailable = new[]
     {
@@ -41,6 +41,15 @@ app.MapGet("/api/meta", () => new
 
 app.MapGet("/api/world", (V3SessionDispatcher host) =>
     host.Invoke(session => session.CaptureSnapshot()));
+
+app.MapGet("/api/diagnostics", (V3SessionDispatcher host) =>
+    host.Invoke(session => new
+    {
+        apiVersion = V3WorldSession.ApiVersion,
+        lastCommitId = session.LastCommitId,
+        observerErrors = session.ObserverErrors,
+        snapshot = session.CaptureSnapshot()
+    }));
 
 app.MapGet("/api/commits", (long? afterCommitId, int? maxCount, V3SessionDispatcher host) =>
     host.Invoke(session => new
