@@ -15,7 +15,12 @@
       <span>Session Rev <b id="sessionRevision">0</b></span>
       <span>Scheduler Tick <b id="schedulerTick">0</b></span>
     </div>
-    <div class="top-actions"><span id="apiVersion" class="version">API —</span><button id="refreshBtn" class="button subtle">刷新快照</button></div>
+    <div class="top-actions world-run-controls">
+      <span id="worldRunStatus" class="status-pill">自动运行已暂停</span>
+      <label class="run-interval-label">周期 <select id="worldRunInterval"><option value="2000">2 秒</option><option value="1000" selected>1 秒</option><option value="500">0.5 秒</option><option value="3000">3 秒</option><option value="5000">5 秒</option></select></label>
+      <button id="worldRunToggleBtn" class="button primary">启动世界</button>
+      <span id="apiVersion" class="version">API —</span><button id="refreshBtn" class="button subtle">刷新快照</button>
+    </div>
   </header>
 
   <div class="shell">
@@ -30,7 +35,7 @@
       <button class="nav" data-view="scheduler"><i>◷</i> Scheduler</button>
       <button class="nav" data-view="commits"><i>≋</i> Commit / Event</button>
       <button class="nav" data-view="api"><i>{ }</i> API 与诊断</button>
-      <div class="sidebar-foot"><span class="live-dot"></span> Runtime Session Active <small>Explicit stepping · no auto tick</small></div>
+      <div class="sidebar-foot"><span class="live-dot"></span> Runtime Session Active <small id="runnerSidebarHint">手动推进 · 自动运行已暂停</small></div>
     </aside>
 
     <main class="content">
@@ -72,7 +77,7 @@
         <div class="metric-grid" id="metrics"></div>
         <div class="section-heading"><div><h2>固定世界拓扑</h2><p>四个语义区域；Main / Secondary 是工作台槽位，不是 Workbench 身份。</p></div></div>
         <div id="zones" class="zone-grid"></div>
-        <div class="section-heading"><div><h2>四区资源流动视图</h2><p>下方资源个体与液体数量直接来自 Runtime World Snapshot；连接线只表示世界拓扑中的工序方向，不代表资源正在自动移动。</p></div><span id="flowSnapshotVersion" class="muted">Snapshot —</span></div>
+        <div class="section-heading"><div><h2>四区资源流动视图</h2><p>下方资源个体与液体数量直接来自 Runtime World Snapshot；启动世界后，供给周期会持续生产并尝试交付，随后推进一个 Scheduler Tick；连接线与资源个体按 Runtime 快照更新。</p></div><span id="flowSnapshotVersion" class="muted">Snapshot —</span></div>
         <div id="worldFlowBoard" class="world-flow-board"></div>
         <div class="section-heading"><div><h2>执行活动状态</h2><p>阶段、交付数量与锁定 Jar 均来自同一份 Runtime World Snapshot；百分比仅表示已交付 Jar 数量比例。</p></div><span id="executionActivityMeta" class="muted">Snapshot —</span></div>
         <div id="executionActivity" class="execution-activity"><div class="empty-state">读取 World Snapshot 后显示活动执行。</div></div>
@@ -83,8 +88,8 @@
       </section>
 
       <section class="view" id="view-supply">
-        <div class="page-heading"><div><div class="eyebrow">HOST SIMULATION / RESOURCE INGRESS</div><h1>资源生产与持续供给</h1><p>生产器属于 Web Host，不属于 V3 Core。产出先进入有限缓冲，再通过 Runtime AddJar / AddLiquid 交付到 Resource。</p></div><span class="status-pill accent">独立供给时钟</span></div>
-        <div class="notice"><b>两个时钟彼此独立</b><span>Supply Cycle 只推进生产与交付；Scheduler Tick 只推进订单执行。Simulation Cycle 才会按“供给 → 一个 Scheduler Tick”的顺序执行两者。</span></div>
+        <div class="page-heading"><div><div class="eyebrow">HOST SIMULATION / RESOURCE INGRESS</div><h1>资源生产与持续供给</h1><p>生产器属于 Web Host，不属于 V3 Core。产出先进入有限缓冲，再通过 Runtime AddJar / AddLiquid 交付到 Resource。</p></div><span class="status-pill accent">自动运行：供给 → Scheduler Tick</span></div>
+        <div class="notice"><b>两个时钟彼此独立</b><span>自动运行每个周期先生产并向 Resource 交付，再推进一个 Scheduler Tick。你可以在顶栏启动/暂停；手动单步和批量推进仍保留。</span></div>
         <div class="toolbar"><button id="supplyCycleBtn" class="button primary">推进一个供给周期</button><button id="simulationCycleBtn" class="button">推进一个完整模拟周期</button><label class="cycle-count-label">连续推进周期数 <input id="simulationCycleCount" type="number" min="1" max="1000" value="10"></label><button id="simulationCyclesBtn" class="button primary">运行指定周期</button><span id="supplyCycle" class="muted">Simulation Cycle 0</span></div>
         <div class="two-column producer-create-tools">
           <form id="createJarProducerForm" class="panel form-grid compact-form">
