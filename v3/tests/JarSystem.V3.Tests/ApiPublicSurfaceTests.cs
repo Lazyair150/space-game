@@ -165,6 +165,7 @@ public sealed class ApiPublicSurfaceTests
                 "JarSystem.V3.Contracts.V3ExecutionLiquidReservationChange",
                 "JarSystem.V3.Contracts.V3ExecutionSnapshot",
                 "JarSystem.V3.Contracts.V3ExecutionState",
+                "JarSystem.V3.Contracts.V3ExecutionStepCheck",
                 "JarSystem.V3.Contracts.V3InitialJar",
                 "JarSystem.V3.Contracts.V3JarId",
                 "JarSystem.V3.Contracts.V3JarSnapshot",
