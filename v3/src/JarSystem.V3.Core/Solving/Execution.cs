@@ -1150,7 +1150,7 @@ public sealed class Execution
         {
             stepChecks.Add(new ExecutionStepCheck("Commit", "GateCommit", false, "提交成功", result.Message ?? "提交故障", result.Message));
             EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved, partial, "fault", stepChecks, "Failed");
-            return FailAfterFault(result.Message ?? $"闸门 {gate.From}→{gate.To} 提交故障。");
+            return FailAfterFault(result.Message ?? $"闸门 {gate.From}→{gate.To} 提交故障。", stepChecks);
         }
 
         if (!result.Accepted)
@@ -1307,7 +1307,7 @@ public sealed class Execution
                 stepChecks.Add(new ExecutionStepCheck("Precondition", "WorkbenchQueueAccepted", false,
                     "队列接受当前动作", reason, reason));
                 return enqueue.Rejection == WorldCommandRejection.CommitFaulted
-                    ? FailAfterFault(reason)
+                    ? FailAfterFault(reason, stepChecks)
                     : Fail(reason, stepChecks);
             }
             stepChecks.Add(new ExecutionStepCheck("Precondition", "WorkbenchQueueAccepted", true,
@@ -1568,7 +1568,7 @@ public sealed class Execution
 
         if (result.Rejection == WorldCommandRejection.CommitFaulted)
         {
-            FailAfterFault(result.Message ?? "交付提交故障。");
+            FailAfterFault(result.Message ?? "交付提交故障。", deliveryChecks);
             return _state;
         }
 
@@ -1644,9 +1644,10 @@ public sealed class Execution
         return true;
     }
 
-    private bool FailAfterFault(string reason)
+    private bool FailAfterFault(string reason, IReadOnlyList<ExecutionStepCheck>? stepChecks = null)
     {
-        Finish(ExecutionState.Failed, ExecutionEventKind.Failed, reason);
+        Finish(ExecutionState.Failed, ExecutionEventKind.Failed, reason,
+            stepStatus: "Failed", canRetry: false, stepChecks: stepChecks);
         return false;
     }
 
