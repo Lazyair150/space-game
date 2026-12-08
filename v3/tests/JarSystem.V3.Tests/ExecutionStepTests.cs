@@ -100,7 +100,9 @@ public sealed class ExecutionStepTests
         Assert.False(operationEvent.CanRetry);
         Assert.All(operationEvent.StepChecks!, check => Assert.True(check.Passed, check.FailureReason));
         Assert.Equal(waitingEvent.ActionIndex, operationEvent.ActionIndex);
-        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Delivered);
+        var deliveredEvent = Assert.Single(execution.Events, e => e.Kind == ExecutionEventKind.Delivered);
+        Assert.Equal("Succeeded", deliveredEvent.StepStatus);
+        Assert.All(deliveredEvent.StepChecks!, check => Assert.True(check.Passed, check.FailureReason));
         Assert.Empty(world.Main.Workbench!.OperationQueue.Entries);
         Assert.Empty(world.Secondary.Workbench!.OperationQueue.Entries);
     }
@@ -139,7 +141,7 @@ public sealed class ExecutionStepTests
         Assert.Equal(2, gate.JarTransfer.Moved);
         Assert.Equal(0, gate.JarTransfer.Remaining);
         Assert.Equal(2, gate.JarCount);
-        Assert.Equal(2, gate.SchemaVersion);
+        Assert.Equal(3, gate.SchemaVersion);
     }
 
     [Fact]
