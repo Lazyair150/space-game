@@ -147,3 +147,29 @@
 .execution-replay-jar>strong{font-size:12px;display:block}
 .execution-replay-location{display:grid;gap:3px;margin:7px 0}
 .execution-replay-location span,.execution-replay-jar small{font-size:9px;color:var(--muted);overflow-wrap:anywhere}
+
+
+/* Historical four-zone projection driven by the synchronized replay cursor */
+.history-flow-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:12px 0 8px}
+.history-flow-heading>div{display:grid;gap:3px}
+.history-flow-heading b{font-size:11px}
+.history-flow-heading small,.history-flow-heading>span{font-size:9px;color:var(--muted)}
+.history-flow-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:8px}
+.history-flow-zone{min-width:0;border:1px solid rgba(125,211,252,.2);border-radius:8px;padding:8px;background:rgba(12,25,38,.72)}
+.history-flow-zone-head{display:flex;justify-content:space-between;align-items:center;gap:5px;padding-bottom:7px;border-bottom:1px solid var(--line)}
+.history-flow-zone-head>div{display:grid;gap:2px}
+.history-flow-zone-head small{font-size:8px;color:var(--muted)}
+.history-flow-zone-head b{font-size:10px}
+.history-flow-zone-head strong{font-size:12px}
+.history-flow-jars{display:grid;gap:5px;padding-top:7px}
+.history-flow-jar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 5px;padding:6px;border:1px solid var(--line);border-radius:6px;background:rgba(2,9,16,.45);min-width:0}
+.history-flow-jar>b{font-size:9px;overflow-wrap:anywhere}
+.history-flow-jar>span{font-size:9px;color:var(--muted)}
+.history-flow-jar>code,.history-flow-jar>small{font-size:8px;color:var(--muted);overflow-wrap:anywhere}
+.history-flow-empty{font-size:9px;color:var(--muted);padding:7px 2px}
+.history-flow-unlocated{display:grid;gap:5px;margin:0 0 10px}
+.history-flow-unlocated>div{display:grid;gap:3px;padding:7px 9px;border:1px dashed rgba(148,163,184,.28);border-radius:6px}
+.history-flow-unlocated b{font-size:9px;color:var(--muted)}
+.history-flow-unlocated span,.history-flow-unlocated>small{font-size:9px;color:var(--muted);overflow-wrap:anywhere}
+@media(max-width:900px){.history-flow-board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.history-flow-board{grid-template-columns:1fr}.history-flow-heading{align-items:flex-start;flex-direction:column}}
