@@ -82,14 +82,14 @@
 - **待确认**：哪些调用点属于"必须改"，哪些是 Workbench 单液种约束的合法表达。
 - **状态**：待重验。
 
-### SUP-008 失败与取消共用 Aborted 终态
+### SUP-008 将中途动作偏差裁决为订单失败
 
-- **旧条目**：`v3/src/JarSystem.V3.Core/Solving/Execution.cs:8-18`（终态只有 Delivered/Aborted）、`:1376-1377`（发 Failed 事件却设 Aborted）。
-- **疑似问题**：失败作为结果从终态消失，只剩事件。
-- **可能替代**：ADR-0007 S6。
-- **本轮证据**：`fps-world/GameSession.cs:494-497` 把 Aborted 渲染为"订单中止；不会释放技能"，业务失败无法区分。
-- **待确认**：公开 `V3ExecutionState`（Contracts `:25`）的演进方式与版本等级。
-- **状态**：待重验。
+- **旧条目**：早期 `Execution` 在 Gate/Workbench/Stage 的中途条件不满足时直接进入订单 `Failed`。
+- **疑似问题**：把物理动作是否发生、预测阶段是否满足与订单最终成果是否满足混成同一种判定。
+- **替代**：ADR-0007 D9（2026-12-08 用户明确确认）。
+- **本轮证据**：Core 已改为局部动作偏差记录 `ActionSkipped` / `Partial` / `ObservedMismatch` 并继续推进；最终只在 Deliver 按订单需求向量判定 `Delivered/Failed`；宿主主动终止仍为 `Aborted`。
+- **待确认**：ADR-0007 全文仍待整体评审；本条仅记录 D9 已获用户确认。
+- **状态**：待重验（实现已按新语义迁移，待整体 ADR 评审）。
 
 ### SUP-009 阶段要求只按 JarType 计数
 
