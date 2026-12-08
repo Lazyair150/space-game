@@ -250,10 +250,6 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
     toast("形状目录无效：ID / 名称必须唯一，且名称和符号不能为空", true); return;
   }
   if (!window.confirm("这会销毁当前 Session 并创建一个新 World。确定继续吗？")) return;
-  const mainShapes = names.slice(0, Math.min(2, names.length));
-  const extraShapes = names.slice(2, Math.min(4, names.length));
-  const secondaryMain = names.slice(Math.min(2, names.length - 1), Math.min(3, names.length));
-  const secondaryExtra = names.filter(name => !secondaryMain.includes(name)).slice(0, 2);
   const options = {
     shapeCatalog,
     mainWorkbench: null,
@@ -446,7 +442,7 @@ function renderWorldRunner() {
   const status=$("#worldRunStatus"),button=$("#worldRunToggleBtn"),hint=$("#runnerSidebarHint");
   status.textContent=runner.running?"世界运行中":"自动运行已暂停";
   status.className="status-pill "+(runner.running?"success":"");
-  button.textContent=runner.running?"暂停世界":"启动世界";
+  button.textContent=runner.running?"暂停世界":"初始化并启动";
   button.className="button "+(runner.running?"subtle":"primary");
   hint.textContent=runner.running?`自动运行 · 每 ${runner.intervalMilliseconds} ms · ${fmt(runner.completedCycles)} 周期`:"手动推进 · 自动运行已暂停";
   status.title=runner.lastError?"自动运行停止："+runner.lastError:runner.lastCycleAt?("最近周期："+runner.lastCycleAt):"";
