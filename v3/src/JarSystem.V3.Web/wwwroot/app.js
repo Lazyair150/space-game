@@ -771,7 +771,8 @@ function renderOrderMonitors() {
   $("#monitorStatus").textContent=`监视 ${state.monitors.length} 个订单 · 最近检测基于当前快照${state.monitorBusy?" · 正在刷新":""}`;
 }
 async function refreshOrderMonitors() {
-  if(state.monitorBusy||!state.monitors.length)return;
+  if(!state.monitors.length)return;
+  if(state.monitorBusy){state.monitorRefreshPending=true;return;}
   state.monitorBusy=true;
   state.monitors.forEach(item=>item.checking=true);
   renderOrderMonitors();
