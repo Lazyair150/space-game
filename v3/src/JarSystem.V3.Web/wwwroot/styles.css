@@ -19,3 +19,14 @@
   .shape-definition-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .shape-definition-row button { grid-column: 1 / -1; }
 }
+
+
+/* Configurable producer controls */
+.producer-create-tools{margin:14px 0 18px;align-items:start}
+.producer-create-tools .panel{min-width:0}
+.producer-config{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.producer-config label,.producer-create-tools label{display:grid;gap:5px;font-size:10px;color:var(--muted)}
+.producer-config input,.producer-config select,.producer-create-tools input,.producer-create-tools select{min-width:0;width:100%;background:#0d1722;border:1px solid #34495c;color:var(--text);border-radius:5px;padding:7px}
+.producer-config button{grid-column:1/-1;justify-self:start}
+.producer-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:900px){.producer-create-tools{grid-template-columns:1fr}.producer-config{grid-template-columns:1fr 1fr}}
