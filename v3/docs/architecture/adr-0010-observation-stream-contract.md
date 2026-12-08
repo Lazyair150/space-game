@@ -1,6 +1,6 @@
 # ADR-0010：公开观察契约（提交记录流、执行事件流、区域液性与工作台队列投影）
 
-- 状态：**已实施（待用户复核）**；契约 `1.0.0-preview.11`，FPS 已迁入 Runtime
+- 状态：**已实施（待用户复核）**；契约 `1.0.0-preview.12`，FPS 已迁入 Runtime
 - 日期：2026-12-07
 - 关联：ADR-0008（投影契约）、ADR-0009（设计继承与废止）、docs/33 PROJ-CONTRACT-001、docs/43（版本治理）、docs/36（PROJ-02 遗留障碍）、fps-world/docs/18 A14/A16
 - 影响面：`JarSystem.V3.Contracts`（新增 DTO 与快照字段）、`JarSystem.V3.Runtime`（新增观察查询入口）、FPS 宿主（迁移到 Runtime）
@@ -70,6 +70,18 @@ Runtime 维护一个有界提交记录缓冲（默认保留最近 256 条，可�
 - 放闸与工作台操作提交后均进行后置条件核验；核验失败会产生 Failed 终态事件，保留已提交事实，不回滚已提交操作。
 - 事件游标只用于把观察帧关联到计划动作，不承诺恢复、重放或回滚 World。
 
+
+### D10 执行事件携带结构化步骤检查
+
+每个计划动作的执行观察增加 `StepStatus`、`CanRetry` 与 `StepChecks`：
+
+- `StepChecks` 是只读检查结果列表，每项包含 `Phase`（Precondition / Readiness / Postcondition / Commit）、稳定机器标识 `Code`、`Passed`、`Expected`、`Actual` 与可选 `FailureReason`。
+- 放闸事件记录来源/目标边界、计划 Jar 数量、可用液体、逐项转移许可，以及提交后的 Jar 到达、液体库存差额和执行专属预留账本检查。
+- 工作台入队后发出 `OperationWaiting`，状态为 `Waiting`、`CanRetry=true`；队列结果未就绪不是失败，也不推进动作游标。
+- 工作台结果取回后，`OperationApplied` 记录执行 ID、Jar 对象身份、操作身份、Before / After 与 Jar 当前类型等后置条件。即使操作已提交但检查失败，也保留实际操作事实并标记步骤失败。
+- 终态 `Failed` 保留失败步骤检查，`CanRetry=false`；当前执行器不自动重试失败动作，不回滚已提交操作。等待工作台是可继续等待的状态，不等于失败重试。
+- `Expected` / `Actual` 是便于诊断的显示值；宿主必须按 `Code` 与布尔 `Passed` 消费，不得解析自然语言 `Description` 判断成功。
+
 ## 3. 宿主纪律（写进验收）
 
 1. 宿主可从提交记录流与执行事件流重建视觉对象，但**不得反写** Core，也不得把它们当第二账本参与规则判断。
@@ -77,6 +89,7 @@ Runtime 维护一个有界提交记录缓冲（默认保留最近 256 条，可�
 3. 宿主展示代价必须区分「预计」（预览 `PlannerCost`）与「实际」（执行 `ActualCost`），不得互相冒充（ADR-0008 V8）。
 4. 交付产物必须来自 `Delivered` 事件正文，不得根据"资源区少了一只 Jar"反推。
 5. 宿主可用 `ActionIndex` / `ActionCount` / `ActionDescription` 呈现计划动作位置；不得把它们与事件序号、阶段下标或已完成步数混为一谈。
+6. 宿主必须按 `StepChecks[].Code` 与 `Passed` 呈现结构化验证，不得从 `Description` 推断检查结果；`Waiting` / `CanRetry` 不得误报为 `Failed`。
 
 ## 4. 理由
 
@@ -99,6 +112,7 @@ Runtime 维护一个有界提交记录缓冲（默认保留最近 256 条，可�
 5. 工作台快照的 `Queue` 能给出队列项的操作名与 Jar 形状液性。
 6. FPS 只引用 Contracts + Runtime 时，构建 0/0 且 `--self-test` 通过（H-1 验收）。
 7. `GetExecutionEvents` 的所有事件具有一致的 `ActionCount`；锁定事件指向起始动作，交付事件指向终点；工作台等待不推进动作游标。
+8. 成功放闸/工作台动作必须提供通过的前置与后置检查；等待事件必须标记 `CanRetry=true`；失败事件必须携带失败原因或失败检查。
 
 ## 7. 未决与边界
 
