@@ -202,3 +202,8 @@
 .execution-step-check.pending b{color:var(--warning,#a15c00)}
 .execution-step-check small{grid-column:1/-1;color:var(--danger,#b42318)}
 @media(max-width:720px){.execution-step-check{grid-template-columns:1fr;gap:4px}}
+
+
+/* Continuous world-run controls */
+.world-run-controls{gap:9px}.run-interval-label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:10px}.run-interval-label select{padding:6px 7px;font-size:11px}.world-run-controls .status-pill{min-width:100px;text-align:center}
+@media(max-width:1100px){.world-run-controls{flex-wrap:wrap;justify-content:flex-end}.world-run-controls .version{display:none}}
