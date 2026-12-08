@@ -72,6 +72,21 @@ jobs:
           curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/resources/source-ledger > /dev/null
           echo "Smoke: observer diagnostics"
           curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/diagnostics > /dev/null
+          echo "Smoke: manual Jar injection and DELETE body binding"
+          jar_response=$(curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/resources/jars \
+            -H 'Content-Type: application/json' \
+            -d '{"zone":"Resource","type":{"shape":"圆","liquid":"Empty"}}')
+          jar_id=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["jarId"]["value"])' <<< "$jar_response")
+          curl --max-time 15 --fail --silent -X DELETE http://127.0.0.1:5080/api/resources/jars \
+            -H 'Content-Type: application/json' \
+            -d "{\"zone\":\"Resource\",\"jarId\":{\"value\":\"$jar_id\"}}" > /dev/null
+          echo "Smoke: manual liquid injection and DELETE body binding"
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/resources/liquids \
+            -H 'Content-Type: application/json' \
+            -d '{"zone":"Resource","type":"Yin","count":1}' > /dev/null
+          curl --max-time 15 --fail --silent -X DELETE http://127.0.0.1:5080/api/resources/liquids \
+            -H 'Content-Type: application/json' \
+            -d '{"zone":"Resource","count":1}' > /dev/null
           echo "Smoke: supply cycle"
           curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/supply/cycle > /dev/null
           echo "Smoke: scheduler tick"
