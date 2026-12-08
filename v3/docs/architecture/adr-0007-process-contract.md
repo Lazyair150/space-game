@@ -60,7 +60,7 @@ Created → Locked → Ready → (Gate | WaitingBench | Operating | ActionSkippe
 
 - Gate 中的拒绝/部分接收是物理边界结果。部分移动已发生的部分必须保留；动作记录后游标继续，不以阶段缺料提前结束。
 - WaitingBench 是正常等待，不是阻塞缺陷；只有永不推进且原因不可解释时才需要诊断。
-- Canceled 与 Failed 都不回滚；区别在**谁发起**以及**终态是否可被宿主识别**。
+- Aborted 与 Failed 都不回滚；区别在**谁发起**以及**是否为最终业务验收结果**。Faulted 表示基础设施无法继续提交。
 
 ### 4. 宿主边界
 
