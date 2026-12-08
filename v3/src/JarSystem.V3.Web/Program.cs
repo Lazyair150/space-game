@@ -43,6 +43,22 @@ app.MapGet("/api/meta", () => new
 app.MapGet("/api/world", (V3SessionDispatcher host) =>
     host.Invoke(session => session.CaptureSnapshot()));
 
+app.MapPost("/api/world/recreate", (V3WorldOptions options, V3SessionDispatcher host) =>
+{
+    try
+    {
+        return Results.Ok(new { snapshot = host.RecreateWorld(options) });
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+    catch (InvalidOperationException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+});
+
 app.MapGet("/api/diagnostics", (V3SessionDispatcher host) =>
     host.Invoke(session => new
     {
