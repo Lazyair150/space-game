@@ -43,6 +43,12 @@
             <form id="worldSetupForm" class="form-grid">
               <label>Jar 最大存储数量 <input name="resourceJarCapacity" type="number" min="1" max="1000000" value="64" required></label>
               <label>散装液最大存储数量 <input name="resourceLiquidCapacity" type="number" min="1" max="1000000" value="64" required></label>
+              <fieldset class="shape-catalog-fieldset">
+                <legend>本次世界的可用形状目录</legend>
+                <p class="helper">每种形状拥有稳定数字 ID。名称、符号和颜色是语义/显示属性；订单、工作台、Jar 与生产源统一使用目录映射。删除或更改 ID 会影响本次新世界的类型定义。</p>
+                <div id="shapeCatalogEditor" class="shape-catalog-editor"></div>
+                <button id="addShapeDefinitionBtn" class="button subtle" type="button">＋ 添加形状</button>
+              </fieldset>
               <fieldset><legend>资源区允许接收的液性</legend>
                 <label class="inline"><input type="checkbox" name="resourceAcceptedLiquids" value="Yin" checked> 阴液</label>
                 <label class="inline"><input type="checkbox" name="resourceAcceptedLiquids" value="Yang" checked> 阳液</label>
@@ -55,7 +61,7 @@
           <div class="panel">
             <h2>当前资源区约束</h2>
             <div id="resourceZoneConfig" class="detail-list">读取 World Snapshot 后显示。</div>
-            <p class="helper">当前版本保留原有默认 Main / Secondary Workbench 配置。形状目录自定义和 Producer CRUD 将在本阶段后续接入。</p>
+            <p class="helper">提交后，默认工作台会从目录中选择可用形状；形状名称会同步用于 Jar、订单和工作台投影。</p>
           </div>
         </div>
       </section>
