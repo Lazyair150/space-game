@@ -1,6 +1,6 @@
 # V3 宿主接入与 API 设计
 
-> 状态：V1 Preview 宿主边界基线；API 版本治理已由 docs/43 定稿，当前契约版本以 `V3ApiVersion.Version` 为准（当前为 `1.0.0-preview.7`）。正式 1.0.0 发布仍受 docs/33 的 P0/P1 门槛约束。
+> 状态：V1 Preview 宿主边界基线；API 版本治理已由 docs/43 定稿，当前契约版本以 `V3ApiVersion.Version` 为准（当前为 `1.0.0-preview.12`）。正式 1.0.0 发布仍受 docs/33 的 P0/P1 门槛约束。
 > 用途：保留宿主边界的初始设计与实现决策；当前 API 用法见 [38 公开 API 使用手册](38-V3公开API使用手册.md)，版本规则见 [43 API 版本治理](43-ADR-API版本治理.md)。
 
 ## 1. 设计目标
@@ -86,7 +86,7 @@ V3 不依赖宿主的角色、装备、技能、场景、节点、帧循环或 U
 
 ## 8. 兼容策略（已由 docs/43 定稿）
 
-- API 采用语义化版本；当前 Preview 版本以 `V3ApiVersion.Version` 为唯一事实来源（当前 `1.0.0-preview.7`）。
+- API 采用语义化版本；当前 Preview 版本以 `V3ApiVersion.Version` 为唯一事实来源（当前 `1.0.0-preview.12`）。
 - Preview 阶段不承诺不同 Preview 版本之间的兼容；正式版后按 Major / Minor / Patch 规则演进。
 - 破坏性变更必须先有 ADR 和迁移路径；公开面快照测试锁定类型、成员、DTO 属性与错误码。
 - 稳定错误码和 ID 语义不可随意重命名或复用。
@@ -148,7 +148,7 @@ V3 不依赖宿主的角色、装备、技能、场景、节点、帧循环或 U
 
 本文件前半部分保留初版宿主 API 设计过程。后续实现已完成以下变化，阅读旧条款时不得把它们当作未实现：
 
-- API 版本治理已定稿，见 docs/43；当前契约版本为 `1.0.0-preview.7`。
+- API 版本治理已定稿，见 docs/43；当前契约版本为 `1.0.0-preview.12`。
 - Core Jar 已有稳定 `JarId`；Runtime 的 `V3JarId` 从 Core 身份派生；初始 Jar 可显式指定身份，见 ADR-0005。
 - Runtime 公开提交观察和执行事件查询已实现，见 ADR-0010；FPS Host 已迁移至 Contracts + Runtime。
 - Web 仍直接引用 Core；Web 公开 API 迁移为 P2，不应误写成已完成。
