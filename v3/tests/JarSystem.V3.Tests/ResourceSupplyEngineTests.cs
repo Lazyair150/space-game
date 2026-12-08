@@ -26,8 +26,11 @@ public sealed class ResourceSupplyEngineTests
         Assert.Equal(2, yin.ProducedTotal);
         Assert.Equal(2, yin.DeliveredTotal);
         Assert.Equal(5, snapshot.SimulationCycle);
-        Assert.Contains(snapshot.RecentDeliveries, item =>
-            item.ProducerId == "liquid-yin" && item.Count == 2 && item.CommitId > 0);
+        var yinDeliveries = snapshot.RecentDeliveries
+            .Where(item => item.ProducerId == "liquid-yin")
+            .ToArray();
+        Assert.Equal(2, yinDeliveries.Sum(item => item.Count));
+        Assert.All(yinDeliveries, item => Assert.True(item.CommitId > 0));
     }
 
     [Fact]
