@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using JarSystem.V3.Contracts;
 using JarSystem.V3.Web;
@@ -8,7 +7,7 @@ builder.WebHost.UseUrls("http://127.0.0.1:5080");
 builder.Services.AddSingleton<V3SessionDispatcher>();
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
-    options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+    options.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
 });
 
@@ -29,7 +28,7 @@ app.MapGet("/api/meta", () => new
         "resource.liquid.add", "resource.liquid.remove", "resource.liquid.transfer",
         "order.preview", "order.start", "execution.abort", "execution.inspect",
         "scheduler.advanceTick", "scheduler.advanceTicks", "scheduler.runUntilIdle",
-        "observer.commits", "observer.executionEvents"
+        "supply.advanceCycle", "supply.pause", "supply.rate", "observer.commits", "observer.executionEvents"
     },
     unavailable = new[]
     {
@@ -42,21 +41,31 @@ app.MapGet("/api/meta", () => new
 app.MapGet("/api/world", (V3SessionDispatcher host) =>
     host.Invoke(session => session.CaptureSnapshot()));
 
-app.MapGet("/api/commits", (long afterCommitId, int? maxCount, V3SessionDispatcher host) =>
+app.MapGet("/api/commits", (long? afterCommitId, int? maxCount, V3SessionDispatcher host) =>
     host.Invoke(session => new
     {
         lastCommitId = session.LastCommitId,
-        records = session.GetCommits(afterCommitId, Math.Clamp(maxCount ?? 128, 1, 256))
+        records = session.GetCommits(afterCommitId ?? 0, Math.Clamp(maxCount ?? 128, 1, 256))
     }));
 
-app.MapGet("/api/executions/{handle}", (Guid handle, V3SessionDispatcher host) =>
-    host.Invoke(session =>
+app.MapGet("/api/supply", (V3SessionDispatcher host) =>
+    host.InvokeSupply((_, supply) => supply.Snapshot()));
+
+app.MapPost("/api/supply/cycle", (V3SessionDispatcher host) =>
+    host.InvokeSupply((session, supply) => supply.AdvanceSupplyCycle(session)));
+
+app.MapPost("/api/simulation/cycle", (V3SessionDispatcher host) =>
+    host.InvokeSupply((session, supply) =>
     {
-        var key = new V3ExecutionHandle(handle);
-        return session.TryGetExecution(key, out var snapshot)
-            ? Results.Ok(new { snapshot, events = session.GetExecutionEvents(key) })
-            : Results.NotFound(new { error = "ExecutionHandle 不存在。" });
+        var supplyState = supply.AdvanceSimulationCycle(session);
+        return new { supply = supplyState, world = session.CaptureSnapshot() };
     }));
+
+app.MapPost("/api/supply/producers/{id}/pause", (string id, SetProducerPauseRequest request, V3SessionDispatcher host) =>
+    host.InvokeSupply((_, supply) => Results.Ok(supply.SetPaused(id, request.Paused))));
+
+app.MapPost("/api/supply/producers/{id}/rate", (string id, SetProducerRateRequest request, V3SessionDispatcher host) =>
+    host.InvokeSupply((_, supply) => Results.Ok(supply.SetRate(id, request.UnitsPerInterval, request.IntervalCycles))));
 
 app.MapPost("/api/workbenches", (CreateWorkbenchRequest request, V3SessionDispatcher host) =>
     host.Invoke(session =>
@@ -114,6 +123,15 @@ app.MapPost("/api/orders/start", (OrderRequest request, V3SessionDispatcher host
         return result.Accepted
             ? Results.Ok(new { result, executionHandle = handle, snapshot = session.CaptureSnapshot() })
             : Results.Conflict(new { result });
+    }));
+
+app.MapGet("/api/executions/{handle}", (Guid handle, V3SessionDispatcher host) =>
+    host.Invoke(session =>
+    {
+        var key = new V3ExecutionHandle(handle);
+        return session.TryGetExecution(key, out var snapshot)
+            ? Results.Ok(new { snapshot, events = session.GetExecutionEvents(key) })
+            : Results.NotFound(new { error = "ExecutionHandle 不存在。" });
     }));
 
 app.MapPost("/api/executions/{handle}/abort", (Guid handle, AbortExecutionRequest request, V3SessionDispatcher host) =>
