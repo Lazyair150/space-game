@@ -168,7 +168,7 @@ Core 的观察回调同步执行、异常隔离；观察回调期间禁止重入
 
 Web Host 新增 `WorldSimulationRunner`，由 ASP.NET Hosted Service 托管，不由页面定时器模拟世界：
 
-- `POST /api/simulation/runner/start` 接受 `IntervalMilliseconds`（100–10000 ms），启动后台循环；`stop` 暂停循环；`GET /api/simulation/runner` 返回运行状态、周期计数、最近 SchedulerTick / WorldVersion、最近周期时间与错误。
+- `POST /api/simulation/runner/start` 接受 `IntervalMilliseconds`（100–10000 ms），启动后台循环；`stop` 暂停循环；`GET /api/simulation/runner` 返回运行状态、周期计数、最近 SchedulerTick / WorldVersion、最近周期时间与错误；三项 Runner 能力也列入 `/api/meta`。
 - 每个自动周期严格执行：`ResourceSupplyEngine.AdvanceSupplyCycle(session)` → `V3WorldSession.AdvanceTick()`。生产器仍先进入有限缓冲，再经 Runtime 命令尝试交付 Resource；Scheduler Tick 不负责生产。
 - Runner 不持有 Core 对象、不绕过 `V3SessionDispatcher`；所有 Runtime 访问仍排队到 Session owner thread。暂停只阻止后续周期，不回滚已发生的提交。
 - 浏览器顶栏提供启动/暂停和周期间隔设置；页面轮询 Runner 状态，在周期计数变化后刷新真实 World Snapshot、供给账本，并让订单监视器重新请求 Runtime Preview。监视刷新期间若又有世界变化，会排队再检查一次，避免丢失最后一次状态。
