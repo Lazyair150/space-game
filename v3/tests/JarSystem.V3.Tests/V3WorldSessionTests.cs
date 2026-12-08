@@ -541,4 +541,38 @@ public sealed class V3WorldSessionTests
 
         Assert.Equal(V3ErrorCode.Disposed, result.ErrorCode);
     }
+
+    [Fact]
+    public void ExecutionEventProjectionPreservesJarIdentityAcrossLockMoveAndDelivery()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: Workbench(),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+
+        var started = session.StartOrder(
+            new V3OrderRequest(
+                V3OrderType.A,
+                new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Empty)] = 1 }),
+            out var handle);
+        Assert.True(started.Accepted, started.Message);
+        session.RunUntilIdle(32);
+
+        var events = session.GetExecutionEvents(handle);
+        var locked = Assert.Single(events.Where(item => item.Kind == "Locked"));
+        var moved = Assert.Single(events.Where(item => item.JarMoves is { Count: > 0 }));
+        var delivered = Assert.Single(events.Where(item => item.Kind == "Delivered"));
+
+        var lockedJar = Assert.Single(locked.Jars!);
+        var move = Assert.Single(moved.JarMoves!);
+        var deliveredJar = Assert.Single(delivered.DeliveredJars!);
+
+        Assert.Equal(lockedJar.Id, move.Id);
+        Assert.Equal(move.Id, deliveredJar.Id);
+        Assert.Equal("Resource", move.FromZone);
+        Assert.Equal("Main", move.ToZone);
+        Assert.Equal(0, move.SourceIndex);
+        Assert.Equal(0, move.TargetIndex);
+        Assert.Equal("圆", lockedJar.Shape);
+        Assert.Equal(V3Liquid.Empty, deliveredJar.Liquid);
+    }
 }
