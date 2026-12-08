@@ -97,7 +97,7 @@ async function loadWorld(refreshMonitors=true) {
   const current = await api("/api/state");
   state.world = current.world;
   const currentWorldId=state.world.id?.value||state.world.id;
-  if(state.worldOptions && state.worldOptions.worldId!==currentWorldId)state.worldOptions=null;
+  if(state.worldOptions && state.worldOptions.worldId!==currentWorldId){state.worldOptions=null;localStorage.removeItem("v3-world-options");}
   state.supply = current.supply;
   state.sourceLedger = current.sourceLedger || [];
   if (state.world.shapeCatalog?.length && !state.shapeCatalogDirty) {
