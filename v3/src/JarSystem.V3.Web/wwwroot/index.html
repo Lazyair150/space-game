@@ -181,6 +181,11 @@
             </form>
           </div>
           <div class="panel"><h2>规划结果</h2><div id="previewResult" class="empty-state">提交需求后，这里显示 Runtime 返回的可行性、路线、动作、Jar / 液体需求和预计代价。</div></div>
+          <div class="panel monitor-panel">
+            <div class="card-top"><div><h2>订单可行性监视器</h2><p class="helper">监视器由 Web Host 在世界变化后重新请求 Runtime Preview；不预留库存。绿色表示最近一次检测可行，启动前会再次检测。</p></div><button id="monitorCurrentOrderBtn" class="button primary" type="button">将当前订单加入监视</button></div>
+            <div class="monitor-toolbar"><span id="monitorStatus" class="muted">尚未登记监视订单</span><button id="refreshMonitorsBtn" class="button subtle" type="button">立即重新检测</button></div>
+            <div id="orderMonitorList" class="monitor-list"><div class="empty-state">先填写订单并加入监视。</div></div>
+          </div>
         </div>
       </section>
 
