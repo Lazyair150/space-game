@@ -235,7 +235,7 @@ public sealed class ExecutionTests
             new JarType(TestData.Shape("方"), LiquidMark.Yang)));
 
         Assert.Equal(ExecutionState.Ready, execution.State);
-        Assert.Null(jar.ExecutionId);
+        Assert.Equal(execution.ExecutionId, jar.ExecutionId);
         Assert.Equal(execution.Events.Count, execution.ObserverErrors.Count);
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.ActionSkipped);
         Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
