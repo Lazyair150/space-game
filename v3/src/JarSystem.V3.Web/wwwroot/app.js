@@ -11,9 +11,18 @@ function readStoredOrderInstances() {
     return Array.isArray(parsed) ? parsed : [];
   } catch { return []; }
 }
-const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), shapeCatalogDirty: false, worldOptions: null, orderInstances: readStoredOrderInstances(), planInitialized: false, supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, monitorRefreshPending: false, monitorRefreshScheduled: false, runner: null, runnerCycles: null, runnerPollingBusy: false, lastEventRefreshCycle: null, meta: null, selectedView: "overview", jarReplayData: new Map(), jarReplayPositions: new Map(), executionReplayPositions: new Map(), jarReplayTimer: null };
+function readStoredWorldOptions() {
+  try {
+    const parsed=JSON.parse(localStorage.getItem("v3-world-options")||"null");
+    return parsed&&typeof parsed==="object"?parsed:null;
+  } catch { return null; }
+}
+const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), shapeCatalogDirty: false, worldOptions: readStoredWorldOptions(), orderInstances: readStoredOrderInstances(), planInitialized: false, supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, monitorRefreshPending: false, monitorRefreshScheduled: false, runner: null, runnerCycles: null, runnerPollingBusy: false, lastEventRefreshCycle: null, meta: null, selectedView: "overview", jarReplayData: new Map(), jarReplayPositions: new Map(), executionReplayPositions: new Map(), jarReplayTimer: null };
 function persistOrderInstances() {
   localStorage.setItem("v3-order-instances", JSON.stringify(state.orderInstances));
+}
+function persistWorldOptions() {
+  if(state.worldOptions)localStorage.setItem("v3-world-options",JSON.stringify(state.worldOptions));
 }
 
 const liquidLabel = (value) => ({ Empty: "空", Yin: "阴液", Yang: "阳液" }[value] || value || "—");
@@ -285,6 +294,7 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
     if(state.runner?.running) { state.runner=await api("/api/simulation/runner/stop",{method:"POST"}); renderWorldRunner(); }
     const result = await api("/api/world/recreate", { method:"POST", body:JSON.stringify(options) });
     state.worldOptions = options;
+    persistWorldOptions();
     state.planInitialized = false;
     state.monitors = [];
     state.orderInstances.forEach(item=>item.executionHandle=null);
@@ -1098,7 +1108,7 @@ async function restoreWorldConfig(config) {
     resourceAcceptedLiquids:world.resourceAcceptedLiquids||["Yin","Yang"]
   };
   await api("/api/world/recreate",{method:"POST",body:JSON.stringify(options)});
-  state.worldOptions=options;state.shapeCatalog=world.shapeCatalog.map(x=>({...x}));state.shapeCatalogDirty=false;renderShapeCatalogEditor();
+  state.worldOptions=options;persistWorldOptions();state.shapeCatalog=world.shapeCatalog.map(x=>({...x}));state.shapeCatalogDirty=false;renderShapeCatalogEditor();
   for(const wb of config.workbenches) {
     const created=await api("/api/workbenches",{method:"POST",body:JSON.stringify({
       jarCapacity:wb.jarCapacity,liquidCapacity:wb.liquidCapacity,mainShapes:wb.mainShapes,extraShapes:wb.extraShapes,
@@ -1149,6 +1159,8 @@ $("#copySnapshotBtn").addEventListener("click",async()=>{try{await navigator.cli
   await loadMeta();
   await loadWorld();
   await pollWorldRunner(true);
+  renderOrderWarehouse();
+  renderOrderMonitors();
   if(state.runner?.running && state.orderInstances.some(item=>item.assignment==="A"||item.assignment==="B"))
     await initializeOrderPlan();
   window.setInterval(()=>pollWorldRunner(),750);
