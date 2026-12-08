@@ -21,6 +21,8 @@ public sealed record RemoveLiquidRequest(V3Zone Zone, int Count);
 public sealed record TransferLiquidRequest(V3ResourceAddress Source, V3ResourceAddress Target, V3Liquid Type);
 public sealed record OrderLineRequest(V3JarType Type, int Count);
 public sealed record OrderRequest(V3OrderType Type, IReadOnlyList<OrderLineRequest> Lines);
+public sealed record OrderBatchPreviewItem(string OrderId, string Name, OrderRequest Request);
+public sealed record OrderBatchPreviewRequest(IReadOnlyList<OrderBatchPreviewItem> Orders);
 public sealed record AbortExecutionRequest(string Reason);
 public sealed record RunSchedulerRequest(int MaxTicks = 10000);
 
