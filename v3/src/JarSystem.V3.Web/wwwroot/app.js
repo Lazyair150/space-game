@@ -138,6 +138,7 @@ function renderShapeCatalogEditor() {
     </div>`).join("");
 }
 $("#addShapeDefinitionBtn").addEventListener("click", () => {
+  state.shapeCatalog = readShapeCatalogEditor();
   const nextId = Math.max(0, ...state.shapeCatalog.map(shape => Number(shape.id) || 0)) + 1;
   state.shapeCatalog.push({ id: nextId, name: "新形状" + nextId, symbol: "◇", color: "#7dd3fc" });
   renderShapeCatalogEditor();
@@ -145,9 +146,18 @@ $("#addShapeDefinitionBtn").addEventListener("click", () => {
 $("#shapeCatalogEditor").addEventListener("click", event => {
   const button = event.target.closest("[data-remove-shape]");
   if (!button) return;
+  state.shapeCatalog = readShapeCatalogEditor();
   if (state.shapeCatalog.length <= 1) { toast("至少保留一种形状", true); return; }
   state.shapeCatalog.splice(Number(button.dataset.removeShape), 1);
   renderShapeCatalogEditor();
+});
+$("#shapeCatalogEditor").addEventListener("input", () => {
+  const rows = [...$("#shapeCatalogEditor").querySelectorAll("[data-shape-row]")];
+  $("#shapeCatalogNames").innerHTML = rows.map(row => {
+    const name = row.querySelector("[data-shape-name]").value.trim();
+    const symbol = row.querySelector("[data-shape-symbol]").value.trim();
+    return name ? `<option value="${esc(name)}">${esc(symbol)}</option>` : "";
+  }).join("");
 });
 function readShapeCatalogEditor() {
   return [...$("#shapeCatalogEditor").querySelectorAll("[data-shape-row]")].map(row => ({
