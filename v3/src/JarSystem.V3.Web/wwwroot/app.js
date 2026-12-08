@@ -11,7 +11,7 @@ function readStoredOrderInstances() {
     return Array.isArray(parsed) ? parsed : [];
   } catch { return []; }
 }
-const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), shapeCatalogDirty: false, worldOptions: null, orderInstances: readStoredOrderInstances(), planInitialized: false, supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, monitorRefreshPending: false, runner: null, runnerCycles: null, runnerPollingBusy: false, lastEventRefreshCycle: null, meta: null, selectedView: "overview", jarReplayData: new Map(), jarReplayPositions: new Map(), executionReplayPositions: new Map(), jarReplayTimer: null };
+const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), shapeCatalogDirty: false, worldOptions: null, orderInstances: readStoredOrderInstances(), planInitialized: false, supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, monitorRefreshPending: false, monitorRefreshScheduled: false, runner: null, runnerCycles: null, runnerPollingBusy: false, lastEventRefreshCycle: null, meta: null, selectedView: "overview", jarReplayData: new Map(), jarReplayPositions: new Map(), executionReplayPositions: new Map(), jarReplayTimer: null };
 function persistOrderInstances() {
   localStorage.setItem("v3-order-instances", JSON.stringify(state.orderInstances));
 }
@@ -67,7 +67,18 @@ async function loadDiagnostics() {
     ...errors.map(error => `<span class="tag danger-tag">${esc(error)}</span>`)
   ].join("");
 }
-async function loadWorld() {
+function scheduleOrderMonitorRefresh() {
+  if(!state.monitors.length)return;
+  if(state.monitorBusy){state.monitorRefreshPending=true;return;}
+  if(state.monitorRefreshScheduled)return;
+  state.monitorRefreshScheduled=true;
+  window.setTimeout(()=>{
+    state.monitorRefreshScheduled=false;
+    if(state.monitors.length)refreshOrderMonitors();
+  },0);
+}
+async function loadWorld(refreshMonitors=true) {
+  const previous=state.world;
   const current = await api("/api/state");
   state.world = current.world;
   state.supply = current.supply;
@@ -81,6 +92,8 @@ async function loadWorld() {
   }
   renderWorld();
   renderSupply();
+  const changed=previous && (previous.version!==state.world.version || previous.sessionRevision!==state.world.sessionRevision);
+  if(refreshMonitors && changed)scheduleOrderMonitorRefresh();
   return state.world;
 }
 function renderWorld() {
@@ -761,7 +774,7 @@ async function refreshOrderMonitors() {
     const needsLatestSnapshot=state.monitorRefreshPending;
     state.monitorRefreshPending=false;
     if(needsLatestSnapshot) {
-      try { await loadWorld(); } catch(error) { toast("同步最新订单快照失败："+error.message,true); }
+      try { await loadWorld(false); } catch(error) { toast("同步最新订单快照失败："+error.message,true); }
       state.monitorRefreshPending=false;
     }
     state.monitors.forEach(item=>item.checking=false);
