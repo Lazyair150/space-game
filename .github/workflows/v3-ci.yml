@@ -66,6 +66,9 @@ jobs:
             exit 1
           fi
           python3 -c 'import json; d=json.load(open("/tmp/v3-meta.json")); required={"simulation.runner.status","simulation.runner.start","simulation.runner.stop"}; assert required.issubset(set(d["capabilities"])), d["capabilities"]'
+          echo "Smoke: coherent world + supply state"
+          curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/state > /tmp/v3-state.json
+          python3 -c 'import json; d=json.load(open("/tmp/v3-state.json")); assert d["world"]["version"] >= 0 and "producers" in d["supply"] and isinstance(d["sourceLedger"], list), d.keys()'
           echo "Smoke: world snapshot"
           curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/world > /dev/null
           echo "Smoke: supply snapshot"
@@ -122,6 +125,15 @@ jobs:
             -d '{"zone":"Resource","type":{"shape":"六边形","liquid":"Empty"}}' > /tmp/v3-shape-jar.json
           curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/world > /tmp/v3-shape-snapshot.json
           python3 -c 'import json; d=json.load(open("/tmp/v3-shape-snapshot.json")); assert [(x["id"],x["name"]) for x in d["shapeCatalog"]] == [(41,"六边形"),(72,"星形")]; z=next(x for x in d["zones"] if x["zone"]=="Resource"); assert z["jars"][0]["type"]["shape"] == "六边形", z'
+          echo "Smoke: workbench creation with custom ShapeCatalog"
+          workbench=$(curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/workbenches \
+            -H 'Content-Type: application/json' \
+            -d '{"jarCapacity":8,"liquidCapacity":12,"mainShapes":["六边形"],"extraShapes":["星形"],"acceptedLiquids":["Yin","Yang"],"storedLiquidType":"Empty","storedLiquidCount":0}')
+          python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["workbenchId"] and any(w["id"]["value"]==d["workbenchId"]["value"] for w in d["snapshot"]["workbenches"]), d' "$workbench"
+          bad_workbench_status=$(curl --max-time 15 --silent -o /tmp/v3-bad-workbench.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/workbenches \
+            -H 'Content-Type: application/json' \
+            -d '{"jarCapacity":0,"liquidCapacity":12,"mainShapes":["六边形"],"extraShapes":[],"acceptedLiquids":["Yin"],"storedLiquidType":"Empty","storedLiquidCount":0}')
+          test "$bad_workbench_status" = "400"
 
           echo "Smoke: create, update and delete configured producers"
           jar_producer=$(curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/supply/producers/jar \
