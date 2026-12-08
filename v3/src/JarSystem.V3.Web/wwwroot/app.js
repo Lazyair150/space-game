@@ -119,7 +119,7 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
       acceptedLiquids: ["Yin", "Yang"], storedLiquidType: "Yang", storedLiquidCount: 4
     },
     initialResourceLiquidType: "Yin",
-    initialResourceLiquidCount: 6,
+    initialResourceLiquidCount: 0,
     resourceJarCapacity: Number(form.get("resourceJarCapacity")),
     resourceLiquidCapacity: Number(form.get("resourceLiquidCapacity")),
     resourceAcceptedLiquids: accepted
