@@ -928,15 +928,24 @@ public sealed class Execution
     private bool GateTransfer(GateAction gate)
     {
         var boundary = _model.Route[gate.GateIndex];
+        var stepChecks = new List<ExecutionStepCheck>();
         if (!TryResolveBoundaryZone(boundary.FromWorkbenchId, boundary.FromZone, out var source, out var sourceFailure))
         {
-            return Fail(sourceFailure!);
+            stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceBoundaryResolved", false,
+                boundary.FromZone.ToString(), sourceFailure ?? "来源区域无法解析", sourceFailure));
+            return Fail(sourceFailure!, stepChecks);
         }
+        stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceBoundaryResolved", true,
+            boundary.FromZone.ToString(), source.Name));
 
         if (!TryResolveBoundaryZone(boundary.ToWorkbenchId, boundary.ToZone, out var target, out var targetFailure))
         {
-            return Fail(targetFailure!);
+            stepChecks.Add(new ExecutionStepCheck("Precondition", "TargetBoundaryResolved", false,
+                boundary.ToZone.ToString(), targetFailure ?? "目标区域无法解析", targetFailure));
+            return Fail(targetFailure!, stepChecks);
         }
+        stepChecks.Add(new ExecutionStepCheck("Precondition", "TargetBoundaryResolved", true,
+            boundary.ToZone.ToString(), target.Name));
         var executionId = _executionId ?? throw new InvalidOperationException("执行实例没有 id。");
 
         // 候选校验（只读）：载荷中缺少本执行锁定的 jar 时，放闸整体拒绝。
@@ -945,7 +954,10 @@ public sealed class Execution
         {
             if (!_map.TryGetValue(modelJar, out var realJars))
             {
-                continue;
+                var reason = $"闸门 {gate.From}→{gate.To} 找不到计划载荷 {modelJar}。";
+                stepChecks.Add(new ExecutionStepCheck("Precondition", "PlannedJarMapped", false,
+                    modelJar.ToString(), "未映射真实 Jar", reason));
+                return Fail(reason, stepChecks);
             }
 
             var inZone = realJars
@@ -953,10 +965,13 @@ public sealed class Execution
                 .Take(count)
                 .ToList();
 
-            if (inZone.Count != count)
+            var enoughJars = inZone.Count == count;
+            stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceJarCount", enoughJars,
+                count.ToString(), inZone.Count.ToString(), enoughJars ? null : "源区缺少计划要求的 Jar"));
+            if (!enoughJars)
             {
                 return Fail(
-                    $"闸门 {gate.From}→{gate.To} 需要 {count} 只 {modelJar}，源区只有 {inZone.Count} 只。");
+                    $"闸门 {gate.From}→{gate.To} 需要 {count} 只 {modelJar}，源区只有 {inZone.Count} 只。", stepChecks);
             }
 
             requested.AddRange(inZone);
@@ -969,6 +984,13 @@ public sealed class Execution
         var sourceReservationBefore = source.ReservedLiquidCountFor(executionId, liquidType);
         var targetReservationBefore = target.ReservedLiquidCountFor(executionId, liquidType);
         var availableLiquid = source.ReservedLiquidCountFor(executionId) + source.AvailableLiquidCount;
+        var enoughLiquid = availableLiquid >= liquidCount;
+        stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceLiquidAvailable", enoughLiquid,
+            liquidCount.ToString(), availableLiquid.ToString(), enoughLiquid ? null : "来源区可用液体不足"));
+        if (!enoughLiquid)
+        {
+            return Fail($"闸门 {gate.From}→{gate.To} 需要 {liquidCount} 份 {liquidType}，可用 {availableLiquid}。", stepChecks);
+        }
         var moves = new List<JarMove>();
         var liquidMoved = 0;
         var partial = false;
@@ -1020,6 +1042,8 @@ public sealed class Execution
                         {
                             var check = transfer.Source.CheckTransferJarTo(
                                 transfer.Target, transfer.Jar, executionId);
+                            stepChecks.Add(new ExecutionStepCheck("Precondition", "JarTransferAccepted", check.Accepted,
+                                transfer.Jar.Id.ToString(), check.Accepted ? "可转移" : check.Reason ?? "不可转移", check.Reason));
                             if (!check.Accepted)
                             {
                                 var loadRejection = WorldCommandResult.Reject(
@@ -1038,6 +1062,8 @@ public sealed class Execution
                             {
                                 var check = liquid.Source.CheckTransferReservedLiquidTo(
                                     liquid.Target, liquid.Type, liquid.ExecutionId);
+                                stepChecks.Add(new ExecutionStepCheck("Precondition", "ReservedLiquidTransferAccepted", check.Accepted,
+                                    liquid.Type.ToString(), check.Accepted ? "可转移" : check.Reason ?? "不可转移", check.Reason));
                                 if (!check.Accepted)
                                 {
                                     var liquidRejection = WorldCommandResult.Reject(
@@ -1116,21 +1142,25 @@ public sealed class Execution
 
         if (result.Rejection == WorldCommandRejection.CommitFaulted)
         {
-            EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved, partial, "fault");
+            stepChecks.Add(new ExecutionStepCheck("Commit", "GateCommit", false, "提交成功", result.Message ?? "提交故障", result.Message));
+            EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved, partial, "fault", stepChecks, "Failed");
             return FailAfterFault(result.Message ?? $"闸门 {gate.From}→{gate.To} 提交故障。");
         }
 
         if (!result.Accepted)
         {
-            return Fail(result.Message ?? $"闸门 {gate.From}→{gate.To} 转移失败。");
+            stepChecks.Add(new ExecutionStepCheck("Commit", "GateCommit", false, "提交成功", result.Message ?? "转移被拒绝", result.Message));
+            return Fail(result.Message ?? $"闸门 {gate.From}→{gate.To} 转移失败。", stepChecks);
         }
 
-        EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved, partial, partial ? "capacity" : null);
         if (partial)
         {
+            stepChecks.Add(new ExecutionStepCheck("Postcondition", "AllRequestedJarsMoved", false,
+                requested.Count.ToString(), moves.Count.ToString(), "目标区容量导致部分放行"));
+            EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved, true, "capacity", stepChecks, "Failed");
             return Fail(
                 $"闸门 {gate.From}→{gate.To} 只放行 {moves.Count} 只" +
-                $"（请求 {requested.Count} 只，目标区容量 {boundary.JarCapacity}）。");
+                $"（请求 {requested.Count} 只，目标区容量 {boundary.JarCapacity}）。", stepChecks);
         }
 
         // Commit 返回成功后仍做一次实际后置条件核验：计划载荷必须全部抵达，
@@ -1144,11 +1174,23 @@ public sealed class Execution
                 sourceReservationBefore - sourceReservedConsumed &&
             target.ReservedLiquidCountFor(executionId, liquidType) ==
                 targetReservationBefore + liquidMoved;
-        if (!jarsArrived || !liquidArrived || !reservationsFollowed)
+        stepChecks.Add(new ExecutionStepCheck("Postcondition", "AllRequestedJarsArrived", jarsArrived,
+            requested.Count.ToString(), requested.Count(jar => target.Jars.Contains(jar) && !source.Jars.Contains(jar)).ToString(),
+            jarsArrived ? null : "部分 Jar 未到达目标区"));
+        stepChecks.Add(new ExecutionStepCheck("Postcondition", "LiquidInventoryTransferred", liquidArrived,
+            liquidCount.ToString(), liquidMoved.ToString(), liquidArrived ? null : "液体源/目标库存与移动量不符"));
+        stepChecks.Add(new ExecutionStepCheck("Postcondition", "LiquidReservationsFollowed", reservationsFollowed,
+            $"{sourceReservationBefore - sourceReservedConsumed}/{targetReservationBefore + liquidMoved}",
+            $"{source.ReservedLiquidCountFor(executionId, liquidType)}/{target.ReservedLiquidCountFor(executionId, liquidType)}",
+            reservationsFollowed ? null : "执行专属预留账本与转移量不符"));
+        var postconditionsSatisfied = jarsArrived && liquidArrived && reservationsFollowed;
+        EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved,
+            false, null, stepChecks, postconditionsSatisfied ? "Succeeded" : "Failed");
+        if (!postconditionsSatisfied)
         {
             return Fail(
                 $"闸门 {gate.From}→{gate.To} 后置条件不匹配：" +
-                $"Jar 到达={jarsArrived}，液体到达={liquidArrived}，预留账本跟随={reservationsFollowed}。");
+                $"Jar 到达={jarsArrived}，液体到达={liquidArrived}，预留账本跟随={reservationsFollowed}。", stepChecks);
         }
 
         return true;
@@ -1164,7 +1206,9 @@ public sealed class Execution
         List<JarMove> moves,
         int liquidMoved,
         bool partial,
-        string? stopReason)
+        string? stopReason,
+        IReadOnlyList<ExecutionStepCheck>? stepChecks = null,
+        string? stepStatus = "Succeeded")
     {
         var prefix = partial ? "部分放闸" : "闸门";
         var remainingLiquid = Math.Max(0, gate.LiquidCount - liquidMoved);
@@ -1190,7 +1234,10 @@ public sealed class Execution
             Liquid: new LiquidMove(gate.LiquidType, liquidMoved, remainingLiquid),
             Cost: moves.Count + liquidMoved,
             JarTransfer: new JarTransferSummary(requestedJarCount, moves.Count, remainingJars),
-            LiquidReservationChanges: reservationChanges.Count == 0 ? null : reservationChanges));
+            LiquidReservationChanges: reservationChanges.Count == 0 ? null : reservationChanges,
+            StepStatus: stepStatus,
+            CanRetry: false,
+            StepChecks: stepChecks));
     }
 
     private bool StepOperation(WorkbenchAction operation)
