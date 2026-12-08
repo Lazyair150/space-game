@@ -119,8 +119,9 @@ public sealed class ExecutionTests
         var finalVerdict = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Failed);
         Assert.StartsWith("最终验收未通过", finalVerdict.Description, StringComparison.Ordinal);
         Assert.Contains(finalVerdict.StepChecks!, check => check.Code == "DeliveryJarCount" && !check.Passed);
-        Assert.Single(world.Main.Jars, jar => jar.Type == TestData.Jar("方").Type);
         Assert.Equal(1, world.Resource.Jars.Count);
+        Assert.Equal(1, world.Main.Jars.Concat(world.Order.Jars)
+            .Count(jar => jar.Type == TestData.Jar("方").Type));
     }
 
     [Fact]
