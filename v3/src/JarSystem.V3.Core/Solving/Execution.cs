@@ -1712,7 +1712,7 @@ public sealed class Execution
         var enriched = executionEvent with
         {
             Sequence = _events.Count + 1,
-            SchemaVersion = 2,
+            SchemaVersion = 3,
             ExecutionId = _executionId,
             StageIndex = _stageIndex,
             Jars = executionEvent.Jars is null ? null : Array.AsReadOnly(executionEvent.Jars.ToArray()),
