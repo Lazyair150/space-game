@@ -21,7 +21,7 @@
   <div class="shell">
     <aside class="sidebar">
       <div class="side-caption">WORLD MODEL</div>
-      <button class="nav active" data-view="overview"><i>◫</i> 世界总览</button>
+      <button class="nav active" data-view="overview"><i>◫</i> 世界总览</button>\n      <button class="nav" data-view="setup"><i>⚙</i> 世界启动配置</button>
       <button class="nav" data-view="supply"><i>⇢</i> 资源生产与供给</button>
       <button class="nav" data-view="workbenches"><i>▦</i> Workbench 装配</button>
       <button class="nav" data-view="orders"><i>⌁</i> 订单规划</button>
@@ -33,6 +33,32 @@
     </aside>
 
     <main class="content">
+      <section class="view" id="view-setup">
+        <div class="page-heading"><div><div class="eyebrow">WORLD DEFINITION / BOOTSTRAP</div><h1>世界启动配置</h1><p>设置本次世界的 Resource Zone 容量与接受液性。提交后会在 Runtime owner thread 上重建 World，并重置当前库存、执行与供给模拟状态。</p></div></div>
+        <div class="two-column">
+          <div class="panel">
+            <h2>Resource Zone 资源区</h2>
+            <p class="helper">这里配置的是 Core 真实资源区容量，不是 Producer 缓冲容量。Jar 容量按只数计算；散装液容量按液体单位数量计算。</p>
+            <form id="worldSetupForm" class="form-grid">
+              <label>Jar 最大存储数量 <input name="resourceJarCapacity" type="number" min="1" max="1000000" value="64" required></label>
+              <label>散装液最大存储数量 <input name="resourceLiquidCapacity" type="number" min="1" max="1000000" value="64" required></label>
+              <fieldset><legend>资源区允许接收的液性</legend>
+                <label class="inline"><input type="checkbox" name="resourceAcceptedLiquids" value="Yin" checked> 阴液</label>
+                <label class="inline"><input type="checkbox" name="resourceAcceptedLiquids" value="Yang" checked> 阳液</label>
+              </fieldset>
+              <div class="notice"><b>重建提醒</b><span>这是一次新的 World 启动，不是对当前世界的热修改。现有 Jar、液体、Execution、Commit 历史和 Producer 缓冲都会随旧 Session 结束而清空。</span></div>
+              <button class="button primary" type="submit">应用配置并重建世界</button>
+            </form>
+            <div id="worldSetupResult" class="result-line"></div>
+          </div>
+          <div class="panel">
+            <h2>当前资源区约束</h2>
+            <div id="resourceZoneConfig" class="detail-list">读取 World Snapshot 后显示。</div>
+            <p class="helper">当前版本保留原有默认 Main / Secondary Workbench 配置。形状目录自定义和 Producer CRUD 将在本阶段后续接入。</p>
+          </div>
+        </div>
+      </section>
+
       <section class="view active" id="view-overview">
         <div class="page-heading"><div><div class="eyebrow">WORLD / SNAPSHOT</div><h1>世界总览</h1><p>观察 V3 World 的当前状态。这里展示 Runtime 快照，不在浏览器中复制规划或规则逻辑。</p></div><span id="worldHealth" class="status-pill">读取中</span></div>
         <div class="metric-grid" id="metrics"></div>
