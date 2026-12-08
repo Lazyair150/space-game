@@ -60,7 +60,10 @@ public sealed record ExecutionEvent(
     int? ExecutionId = null,
     int StageIndex = 0,
     JarTransferSummary? JarTransfer = null,
-    IReadOnlyList<LiquidReservationChange>? LiquidReservationChanges = null);
+    IReadOnlyList<LiquidReservationChange>? LiquidReservationChanges = null,
+    int ActionIndex = 0,
+    int ActionCount = 0,
+    string? ActionDescription = null);
 
 /// <summary>
 /// 订单实现**过程**：直接用模型计划里的动作驱动世界。
@@ -1550,6 +1553,11 @@ public sealed class Execution
             JarChanges = executionEvent.JarChanges is null ? null : Array.AsReadOnly(executionEvent.JarChanges.ToArray()),
             LiquidReservationChanges = executionEvent.LiquidReservationChanges is null ? null :
                 Array.AsReadOnly(executionEvent.LiquidReservationChanges.ToArray()),
+            ActionIndex = Math.Min(_nextAction, _plan.Actions.Count),
+            ActionCount = _plan.Actions.Count,
+            ActionDescription = _nextAction < _plan.Actions.Count
+                ? _plan.Actions[_nextAction].Describe()
+                : "完成",
         };
         _events.Add(enriched);
         _actualCost += enriched.Cost;
