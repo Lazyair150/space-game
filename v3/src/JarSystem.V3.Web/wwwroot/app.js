@@ -642,11 +642,13 @@ function renderOrderMonitors() {
     const current=p && state.world && p.worldVersion===state.world.version && p.sessionRevision===state.world.sessionRevision;
     const feasible=p?.feasible===true && current;
     const status=item.checking?"检测中":!p?"尚未检测":!current?"等待最新快照":feasible?"当前可行":"当前不可行";
-    return `<article class="monitor-card ${feasible?"monitor-feasible":p?"monitor-infeasible":""}">
-      <div class="card-top"><div><b>监视订单 ${index+1}</b><span class="status-pill ${feasible?"success":p?"danger":"accent"}">${status}</span></div><button class="button danger subtle" data-remove-monitor="${item.id}">移除</button></div>
+    const cardClass=feasible?"monitor-feasible":current?"monitor-infeasible":p?"monitor-stale":"";
+    const statusVariant=item.checking||!current?"accent":feasible?"success":"danger";
+    return `<article class="monitor-card ${cardClass}">
+      <div class="card-top"><div><b>监视订单 ${index+1}</b><span class="status-pill ${statusVariant}">${status}</span></div><button class="button danger subtle" data-remove-monitor="${item.id}">移除</button></div>
       <div class="requirement-list">${item.request.lines.map(line=>`<span>${esc(line.type.shape)} / ${liquidLabel(line.type.liquid)} × ${line.count}</span>`).join("")}</div>
       <div class="monitor-meta">${p?`<span>WorldVersion ${p.worldVersion}</span><span>SessionRevision ${p.sessionRevision}</span><span>Planner Cost ${p.plannerCost}</span>`:"等待检测结果"}</div>
-      ${p?`<p class="monitor-message">${esc(p.message||"Runtime Preview")}</p>`:""}
+      <p class="monitor-message">${esc(item.error || p?.message || "等待检测结果")}</p>
       <button class="button primary" data-run-monitor="${item.id}" ${!feasible||item.checking?"disabled":""}>重新验证并执行</button>
     </article>`;
   }).join("");
