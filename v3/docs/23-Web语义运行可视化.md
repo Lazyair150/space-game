@@ -212,3 +212,10 @@ Web Host 新增 `WorldSimulationRunner`，由 ASP.NET Hosted Service 托管，�
 - 订单实例仓库在浏览器重新打开后从 localStorage 恢复并立即渲染。World 初始化选项也保存在 localStorage，并绑定 WorldId；Host 重启导致新 WorldId 时会丢弃旧选项，避免把上一个 World 的初始化参数误写进新 World 配置文件。
 - Workbench 创建前端校验补齐：主/附加形状都必须来自当前 ShapeCatalog，主形状 1–2 个，形状不重复，接受液性只允许 Yin/Yang，且必须包含存量液性。配置文件导入校验同步执行相同液性约束，减少服务端创建中途失败。
 - Execution 历史回放中的 Jar 也显示阴/阳/空液性徽标；避免只在实时资源卡片中有颜色、历史查看又失去辨识。
+
+
+## 12. 监视并发与快照乱序保护
+
+- 当订单 A/B 装配在一个批量 Preview 正在执行时发生变化，新的刷新请求不再静默丢弃，而是置 `monitorRefreshPending`；旧请求结束后再对最新订单集合求解。
+- `loadWorld()` 为每次读取分配递增序号；若较早发出的 HTTP Snapshot 请求晚于较新请求返回，旧响应会被忽略，避免慢响应覆盖新状态。
+- WorldVersion / SessionRevision 变化触发订单重新求解；监视刷新内部读取快照时显式关闭二次通知，避免递归。上述逻辑保证前端最终收敛到最新状态，但仍是轮询/HTTP 请求，不是实时推送通道。
