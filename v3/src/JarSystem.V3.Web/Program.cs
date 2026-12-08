@@ -45,6 +45,18 @@ app.MapGet("/api/meta", () => new
 app.MapGet("/api/world", (V3SessionDispatcher host) =>
     host.Invoke(session => session.CaptureSnapshot()));
 
+app.MapGet("/api/state", (V3SessionDispatcher host) =>
+    host.InvokeSupply((session, supply) =>
+    {
+        var snapshot = session.CaptureSnapshot();
+        return new
+        {
+            world = snapshot,
+            supply = supply.Snapshot(),
+            sourceLedger = supply.GetSourceLedger(snapshot)
+        };
+    }));
+
 app.MapPost("/api/world/recreate", (V3WorldOptions options, V3SessionDispatcher host) =>
 {
     try
@@ -187,15 +199,22 @@ app.MapPost("/api/supply/producers/{id}/rate", (string id, SetProducerRateReques
     host.InvokeSupply((_, supply) => Results.Ok(supply.SetRate(id, request.UnitsPerInterval, request.IntervalCycles))));
 
 app.MapPost("/api/workbenches", (CreateWorkbenchRequest request, V3SessionDispatcher host) =>
-    host.Invoke(session =>
+{
+    try
     {
-        var definition = new V3WorkbenchDefinition(
-            request.JarCapacity, request.LiquidCapacity,
-            request.MainShapes, request.ExtraShapes, request.AcceptedLiquids,
-            request.StoredLiquidType, request.StoredLiquidCount);
-        var id = session.CreateWorkbench(definition);
-        return Results.Ok(new { workbenchId = id, snapshot = session.CaptureSnapshot() });
-    }));
+        return host.Invoke<IResult>(session =>
+        {
+            var definition = new V3WorkbenchDefinition(
+                request.JarCapacity, request.LiquidCapacity,
+                request.MainShapes, request.ExtraShapes, request.AcceptedLiquids,
+                request.StoredLiquidType, request.StoredLiquidCount);
+            var id = session.CreateWorkbench(definition);
+            return Results.Ok(new { workbenchId = id, snapshot = session.CaptureSnapshot() });
+        });
+    }
+    catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+    catch (InvalidOperationException exception) { return Results.Conflict(new { error = exception.Message }); }
+});
 
 app.MapPost("/api/workbenches/attach", (AttachWorkbenchRequest request, V3SessionDispatcher host) =>
     Command(host, session => session.AttachWorkbench(request.Slot, request.WorkbenchId)));
