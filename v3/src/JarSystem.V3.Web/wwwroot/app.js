@@ -405,17 +405,31 @@ function producerFormPayload(form) {
 }
 $("#createJarProducerForm").addEventListener("submit", async event => {
   event.preventDefault();
+  const form = event.currentTarget;
+  const submit = event.submitter;
+  if (submit) submit.disabled = true;
   try {
-    await api("/api/supply/producers/jar", {method:"POST",body:JSON.stringify(producerFormPayload(event.currentTarget))});
-    event.currentTarget.reset(); await loadSupply(); toast("Jar 生产器已创建");
+    const payload = producerFormPayload(form);
+    await api("/api/supply/producers/jar", {method:"POST",body:JSON.stringify(payload)});
+    form.reset();
+    await loadWorld();
+    toast("Jar 生产器已创建，生产器列表与资源总览已同步");
   } catch (error) { toast(error.message, true); }
+  finally { if (submit) submit.disabled = false; }
 });
 $("#createLiquidProducerForm").addEventListener("submit", async event => {
   event.preventDefault();
+  const form = event.currentTarget;
+  const submit = event.submitter;
+  if (submit) submit.disabled = true;
   try {
-    await api("/api/supply/producers/liquid", {method:"POST",body:JSON.stringify(producerFormPayload(event.currentTarget))});
-    event.currentTarget.reset(); await loadSupply(); toast("散装液生产器已创建");
+    const payload = producerFormPayload(form);
+    await api("/api/supply/producers/liquid", {method:"POST",body:JSON.stringify(payload)});
+    form.reset();
+    await loadWorld();
+    toast("散装液生产器已创建，生产器列表与资源总览已同步");
   } catch (error) { toast(error.message, true); }
+  finally { if (submit) submit.disabled = false; }
 });
 
 function renderWorldRunner() {
