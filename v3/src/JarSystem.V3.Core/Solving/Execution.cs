@@ -357,11 +357,9 @@ public sealed class Execution
             var completed = StepOperation(_pendingOperation);
             if (completed && !IsTerminal)
             {
+                // 工作台操作只有在结果被取回并通过后置条件后，才推进动作游标。
+                _nextAction++;
                 _stageIndex++;
-            }
-
-            if (completed)
-            {
                 _stepCount++;
             }
 
@@ -384,7 +382,9 @@ public sealed class Execution
             return false;
         }
 
-        var action = _plan.Actions[_nextAction++];
+        // 读取当前动作但不预先推进游标。工作台动作可能进入 WaitingBench，
+        // 只有收到成功结果并验证后置条件后才提交游标推进。
+        var action = _plan.Actions[_nextAction];
         var advanced = action switch
         {
             GateAction gate => StepGate(gate),
@@ -394,11 +394,8 @@ public sealed class Execution
 
         if (advanced && !IsTerminal)
         {
+            _nextAction++;
             _stageIndex++;
-        }
-
-        if (advanced)
-        {
             _stepCount++;
         }
 
@@ -1240,7 +1237,17 @@ public sealed class Execution
             return Fail(result?.FailureReason ?? "工作台队首执行失败。");
         }
 
-        _operated.Add(_pendingSource!);
+        var completedOperation = _pendingOperation;
+        var completedSource = _pendingSource!;
+        var postconditionSatisfied = result.Entry is { } completedEntry &&
+            completedEntry.ExecutionId == _executionId &&
+            ReferenceEquals(completedEntry.Jar, completedSource) &&
+            completedEntry.Operation == _pendingWorkbenchOperation &&
+            result.Before == completedOperation.Source.Type &&
+            result.After == completedOperation.Target.Type &&
+            completedSource.Type == completedOperation.Target.Type;
+
+        _operated.Add(completedSource);
         if (!_map.TryGetValue(_pendingOperation.Target, out var targets))
         {
             targets = new List<Jar>();
@@ -1282,6 +1289,13 @@ public sealed class Execution
         if (IsTerminal)
         {
             return false;
+        }
+
+        if (!postconditionSatisfied)
+        {
+            return Fail(
+                $"工作台后置条件不匹配：计划要求 {completedOperation.Source.Type} → " +
+                $"{completedOperation.Target.Type}，实际结果为 {result.Before} → {result.After}。");
         }
 
         _state = ExecutionState.Ready;
