@@ -1,5 +1,11 @@
 const $ = (selector) => document.querySelector(selector);
-const state = { world: null, supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, meta: null, selectedView: "overview" };
+const defaultShapeCatalog = [
+  { id: 1, name: "圆", symbol: "○", color: "#60a5fa" },
+  { id: 2, name: "方", symbol: "□", color: "#a78bfa" },
+  { id: 3, name: "长", symbol: "▱", color: "#34d399" },
+  { id: 4, name: "三角", symbol: "△", color: "#fbbf24" }
+];
+const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, meta: null, selectedView: "overview" };
 const liquidLabel = (value) => ({ Empty: "空", Yin: "阴", Yang: "阳" }[value] || value || "—");
 const zoneLabel = (value) => ({ Resource: "资源区", Main: "主工作台", Secondary: "从工作台", Order: "订单区" }[value] || value);
 const fmt = (value) => Number(value ?? 0).toLocaleString("zh-CN");
@@ -102,6 +108,38 @@ $("#workbenchList").addEventListener("click", async (event) => {
     toast("Workbench 已从槽位卸载；实例仍保留");
   } catch(e) { toast(e.message,true); }
 });
+function renderShapeCatalogEditor() {
+  $("#shapeCatalogEditor").innerHTML = state.shapeCatalog.map((shape, index) => `
+    <div class="shape-definition-row" data-shape-row>
+      <label>ID <input type="number" min="1" step="1" data-shape-id value="${shape.id}" required></label>
+      <label>名称 <input type="text" data-shape-name value="${esc(shape.name)}" required></label>
+      <label>符号 <input type="text" data-shape-symbol value="${esc(shape.symbol)}" required></label>
+      <label>颜色 <input type="color" data-shape-color value="${/^#[0-9a-fA-F]{6}$/.test(shape.color) ? shape.color : "#7dd3fc"}"></label>
+      <button class="button tiny danger" type="button" data-remove-shape="${index}">移除</button>
+    </div>`).join("");
+}
+$("#addShapeDefinitionBtn").addEventListener("click", () => {
+  const nextId = Math.max(0, ...state.shapeCatalog.map(shape => Number(shape.id) || 0)) + 1;
+  state.shapeCatalog.push({ id: nextId, name: "新形状" + nextId, symbol: "◇", color: "#7dd3fc" });
+  renderShapeCatalogEditor();
+});
+$("#shapeCatalogEditor").addEventListener("click", event => {
+  const button = event.target.closest("[data-remove-shape]");
+  if (!button) return;
+  if (state.shapeCatalog.length <= 1) { toast("至少保留一种形状", true); return; }
+  state.shapeCatalog.splice(Number(button.dataset.removeShape), 1);
+  renderShapeCatalogEditor();
+});
+function readShapeCatalogEditor() {
+  return [...$("#shapeCatalogEditor").querySelectorAll("[data-shape-row]")].map(row => ({
+    id: Number(row.querySelector("[data-shape-id]").value),
+    name: row.querySelector("[data-shape-name]").value.trim(),
+    symbol: row.querySelector("[data-shape-symbol]").value.trim(),
+    color: row.querySelector("[data-shape-color]").value
+  }));
+}
+renderShapeCatalogEditor();
+
 $("#worldSetupForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!window.confirm("这会销毁当前 Session 并创建一个新 World。确定继续吗？")) return;
@@ -115,7 +153,7 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
     },
     secondaryWorkbench: {
       jarCapacity: 8, liquidCapacity: 12,
-      mainShapes: ["长"], extraShapes: ["圆", "方"],
+      mainShapes: secondaryMain, extraShapes: secondaryExtra,
       acceptedLiquids: ["Yin", "Yang"], storedLiquidType: "Yang", storedLiquidCount: 4
     },
     initialResourceLiquidType: "Yin",
@@ -131,7 +169,7 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
     state.world = result.snapshot;
     await loadWorld();
     await loadSupply();
-    $("#worldSetupResult").textContent = "新 World 已创建：" + String(state.world.id?.value || state.world.id);
+    state.shapeCatalog = shapeCatalog; renderShapeCatalogEditor();\n    $("#worldSetupResult").textContent = "新 World 已创建：" + String(state.world.id?.value || state.world.id);
     toast("World 已按新配置重建");
     showView("overview");
   } catch (error) { toast(error.message, true); }
