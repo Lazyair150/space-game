@@ -91,6 +91,37 @@ app.MapPost("/api/simulation/cycle", (V3SessionDispatcher host) =>
         return new { supply = supplyState, world = session.CaptureSnapshot() };
     }));
 
+app.MapPost("/api/simulation/cycles/{count:int}", (int count, V3SessionDispatcher host) =>
+{
+    if (count is <= 0 or > 10000)
+        return Results.BadRequest(new { error = "count 必须在 1 到 10000 之间。" });
+
+    return Results.Ok(host.InvokeSupply((session, supply) =>
+    {
+        var completed = new List<object>(count);
+        for (var index = 0; index < count; index++)
+        {
+            var supplyState = supply.AdvanceSupplyCycle(session);
+            var tick = session.AdvanceTick();
+            completed.Add(new
+            {
+                cycle = supplyState.SimulationCycle,
+                tick,
+                worldVersion = session.CaptureSnapshot().Version
+            });
+        }
+
+        return new
+        {
+            requestedCycles = count,
+            completedCycles = completed.Count,
+            cycles = completed,
+            supply = supply.Snapshot(),
+            world = session.CaptureSnapshot()
+        };
+    }));
+});
+
 app.MapPost("/api/supply/producers/jar", (CreateJarProducerRequest request, V3SessionDispatcher host) =>
 {
     try
