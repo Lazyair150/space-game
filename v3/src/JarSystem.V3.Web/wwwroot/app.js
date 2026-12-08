@@ -144,10 +144,23 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = new FormData(event.currentTarget);
   const accepted = form.getAll("resourceAcceptedLiquids");
+  const shapeCatalog = readShapeCatalogEditor();
+  const names = shapeCatalog.map(shape => shape.name);
+  if (!shapeCatalog.length || shapeCatalog.some(shape => !Number.isInteger(shape.id) || shape.id <= 0 || !shape.name || !shape.symbol) ||
+      new Set(shapeCatalog.map(shape => shape.id)).size !== shapeCatalog.length ||
+      new Set(names).size !== names.length) {
+    toast("形状目录无效：ID / 名称必须唯一，且名称和符号不能为空", true); return;
+  }
+  if (!window.confirm("这会销毁当前 Session 并创建一个新 World。确定继续吗？")) return;
+  const mainShapes = names.slice(0, Math.min(2, names.length));
+  const extraShapes = names.slice(2, Math.min(4, names.length));
+  const secondaryMain = names.slice(Math.min(2, names.length - 1), Math.min(3, names.length));
+  const secondaryExtra = names.filter(name => !secondaryMain.includes(name)).slice(0, 2);
   const options = {
+    shapeCatalog,
     mainWorkbench: {
       jarCapacity: 8, liquidCapacity: 12,
-      mainShapes: ["圆", "方"], extraShapes: ["三角"],
+      mainShapes, extraShapes,
       acceptedLiquids: ["Yin", "Yang"], storedLiquidType: "Yin", storedLiquidCount: 4
     },
     secondaryWorkbench: {
@@ -168,7 +181,9 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
     state.world = result.snapshot;
     await loadWorld();
     await loadSupply();
-    state.shapeCatalog = shapeCatalog; renderShapeCatalogEditor();\n    $("#worldSetupResult").textContent = "新 World 已创建：" + String(state.world.id?.value || state.world.id);
+    state.shapeCatalog = shapeCatalog;
+    renderShapeCatalogEditor();
+    $("#worldSetupResult").textContent = "新 World 已创建：" + String(state.world.id?.value || state.world.id);
     toast("World 已按新配置重建");
     showView("overview");
   } catch (error) { toast(error.message, true); }
