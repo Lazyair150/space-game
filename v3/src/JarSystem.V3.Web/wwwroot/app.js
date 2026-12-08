@@ -426,10 +426,11 @@ async function pollWorldRunner(forceRefresh=false) {
   try {
     const runner=await api("/api/simulation/runner");
     const advanced=state.runnerCycles===null||runner.completedCycles!==state.runnerCycles;
+    const faultStopped=state.runner?.running===true&&!runner.running&&!!runner.lastError;
     state.runner=runner;
     state.runnerCycles=runner.completedCycles;
     renderWorldRunner();
-    if(forceRefresh||advanced) {
+    if(forceRefresh||advanced||faultStopped) {
       await Promise.all([loadWorld(),loadSupply()]);
       if(runner.completedCycles>0 && runner.completedCycles%4===0 && state.lastEventRefreshCycle!==runner.completedCycles) {
         state.lastEventRefreshCycle=runner.completedCycles;
