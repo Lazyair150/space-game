@@ -30,7 +30,7 @@
       <button class="nav" data-view="setup"><i>⚙</i> 世界启动配置</button>
       <button class="nav" data-view="supply"><i>⇢</i> 资源生产与供给</button>
       <button class="nav" data-view="workbenches"><i>▦</i> Workbench 装配</button>
-      <button class="nav" data-view="orders"><i>⌁</i> 订单规划</button>
+      
       <button class="nav" data-view="executions"><i>▶</i> 执行实例</button>
       <button class="nav" data-view="scheduler"><i>◷</i> Scheduler</button>
       <button class="nav" data-view="commits"><i>≋</i> Commit / Event</button>
@@ -87,7 +87,30 @@
         <div id="worldFlowBoard" class="world-flow-board"></div>
         <div class="section-heading"><div><h2>执行活动状态</h2><p>阶段、交付数量与锁定 Jar 均来自同一份 Runtime World Snapshot；百分比仅表示已交付 Jar 数量比例。</p></div><span id="executionActivityMeta" class="muted">Snapshot —</span></div>
         <div id="executionActivity" class="execution-activity"><div class="empty-state">读取 World Snapshot 后显示活动执行。</div></div>
-        <div class="section-heading"><div><h2>订单监视与执行入口</h2><p>订单可行性、重新验证和启动入口固定显示在世界总览。启动后留在本页观察四区资源变化，无需来回切换。</p></div><button class="button subtle" data-go="orders">编辑订单需求</button></div>
+        <div class="section-heading order-workspace-heading"><div><h2>订单仓库与区域装配</h2><p>直接在世界总览创建订单、装配 A/B 区并观察求解，不必切换页面。</p></div><span class="tag">订单配置</span></div>
+<div id="orderWarehouseWorkspace" class="order-warehouse-workspace">
+<div class="panel">
+          <h2>创建订单实例</h2><p class="helper">每张订单拥有独立身份和名称；一张订单最多 9 种 JarType、总量不超过 9。创建时不 Preview、不执行，也不占用资源。</p>
+          <form id="orderForm" class="form-grid">
+            <label>订单名称 <input name="orderName" maxlength="64" placeholder="例如：第一批矿区订单" required></label>
+            <div class="order-lines-head"><span>JarType 需求（形状 + 液性）</span><button id="addOrderLineBtn" class="button subtle" type="button">＋ 添加需求</button></div>
+            <div id="orderLines" class="order-lines"></div>
+            <div id="orderSummary" class="order-summary">1 种类型 · 共 1 只 Jar</div>
+            <div class="order-actions"><button class="button primary" type="submit">创建订单实例并放入仓库</button></div>
+          </form>
+        </div>
+        <div class="section-heading"><div><h2>订单实例仓库</h2><p>通过每张卡片的区域选择器完成装配。A/B 是订单的执行路线类型，不是订单创建时就必须选择的属性。</p></div><span id="orderWarehouseCount" class="muted">0 个订单</span></div>
+        <div class="order-warehouse-grid">
+          <section class="order-warehouse-column"><div class="warehouse-heading"><b>未分配仓库</b><span>待装配</span></div><div id="orderWarehouseUnassigned" class="order-warehouse-list"></div></section>
+          <section class="order-warehouse-column warehouse-a"><div class="warehouse-heading"><b>A 区订单</b><span>主工作台路线</span></div><div id="orderWarehouseA" class="order-warehouse-list"></div></section>
+          <section class="order-warehouse-column warehouse-b"><div class="warehouse-heading"><b>B 区订单</b><span>主 + 从工作台路线</span></div><div id="orderWarehouseB" class="order-warehouse-list"></div></section>
+        </div>
+        <div class="panel order-initialization-note"><b>世界初始化规则</b><p>点击顶栏「启动世界」时，系统会对所有已装配订单逐一请求 Runtime 求解并显示结果，然后启动持续生产与 Scheduler。求解只读、不预留库存；多个订单同时显示可行，表示它们各自对当前库存可行，不代表库存已为它们全部锁定。真正执行时仍会再次检查并争用实际资源。</p></div>
+        <div id="previewResult" class="empty-state" hidden></div>
+        <button id="startOrderBtn" type="button" hidden disabled></button>
+      
+</div>
+<div class="section-heading"><div><h2>订单监视与执行入口</h2><p>订单可行性、重新验证和启动入口固定显示在世界总览。启动后留在本页观察四区资源变化，无需来回切换。</p></div><button class="button subtle" data-scroll-order-warehouse>定位订单仓库</button></div>
           <div class="panel monitor-panel">
             <div class="card-top"><div><h2>订单可行性监视器</h2><p class="helper">监视器由 Web Host 在世界变化后重新请求 Runtime Preview；不预留库存。绿色表示最近一次检测可行，启动前会再次检测。</p></div><button id="monitorCurrentOrderBtn" class="button primary" type="button">重新求解已装配订单</button></div>
             <div class="monitor-toolbar"><span id="monitorStatus" class="muted">尚未登记监视订单</span><button id="refreshMonitorsBtn" class="button subtle" type="button">立即重新检测</button></div>
@@ -189,29 +212,6 @@
           </form>
           <div class="divider"></div><div id="workbenchDetails"></div></div>
         </div>
-      </section>
-
-      <section class="view" id="view-orders">
-        <div class="page-heading"><div><div class="eyebrow">ORDER / WAREHOUSE & ASSEMBLY</div><h1>订单仓库与区域装配</h1><p>订单先作为独立实例保存。你可以创建任意数量，再把每张订单分配到 A 区或 B 区；未分配的订单保留在仓库，不参与本次世界初始化。</p></div></div>
-        <div class="panel">
-          <h2>创建订单实例</h2><p class="helper">每张订单拥有独立身份和名称；一张订单最多 9 种 JarType、总量不超过 9。创建时不 Preview、不执行，也不占用资源。</p>
-          <form id="orderForm" class="form-grid">
-            <label>订单名称 <input name="orderName" maxlength="64" placeholder="例如：第一批矿区订单" required></label>
-            <div class="order-lines-head"><span>JarType 需求（形状 + 液性）</span><button id="addOrderLineBtn" class="button subtle" type="button">＋ 添加需求</button></div>
-            <div id="orderLines" class="order-lines"></div>
-            <div id="orderSummary" class="order-summary">1 种类型 · 共 1 只 Jar</div>
-            <div class="order-actions"><button class="button primary" type="submit">创建订单实例并放入仓库</button></div>
-          </form>
-        </div>
-        <div class="section-heading"><div><h2>订单实例仓库</h2><p>通过每张卡片的区域选择器完成装配。A/B 是订单的执行路线类型，不是订单创建时就必须选择的属性。</p></div><span id="orderWarehouseCount" class="muted">0 个订单</span></div>
-        <div class="order-warehouse-grid">
-          <section class="order-warehouse-column"><div class="warehouse-heading"><b>未分配仓库</b><span>待装配</span></div><div id="orderWarehouseUnassigned" class="order-warehouse-list"></div></section>
-          <section class="order-warehouse-column warehouse-a"><div class="warehouse-heading"><b>A 区订单</b><span>主工作台路线</span></div><div id="orderWarehouseA" class="order-warehouse-list"></div></section>
-          <section class="order-warehouse-column warehouse-b"><div class="warehouse-heading"><b>B 区订单</b><span>主 + 从工作台路线</span></div><div id="orderWarehouseB" class="order-warehouse-list"></div></section>
-        </div>
-        <div class="panel order-initialization-note"><b>世界初始化规则</b><p>点击顶栏「启动世界」时，系统会对所有已装配订单逐一请求 Runtime 求解并显示结果，然后启动持续生产与 Scheduler。求解只读、不预留库存；多个订单同时显示可行，表示它们各自对当前库存可行，不代表库存已为它们全部锁定。真正执行时仍会再次检查并争用实际资源。</p></div>
-        <div id="previewResult" class="empty-state" hidden></div>
-        <button id="startOrderBtn" type="button" hidden disabled></button>
       </section>
 
       <section class="view" id="view-executions">
