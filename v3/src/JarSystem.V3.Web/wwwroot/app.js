@@ -683,7 +683,11 @@ document.querySelector(".order-warehouse-grid").addEventListener("change",event=
   state.monitors=[];
   renderOrderWarehouse();
   renderOrderMonitors();
-  toast(item.assignment?`订单已装配到 ${item.assignment} 区域；下次启动世界时参与统一初始化`:"订单已退回未分配仓库");
+  if(state.runner?.running && item.assignment) {
+    initializeOrderPlan().then(()=>toast(`订单已装配到 ${item.assignment} 区域，并已重新求解全部已装配订单`)).catch(error=>toast(error.message,true));
+  } else {
+    toast(item.assignment?`订单已装配到 ${item.assignment} 区域；启动世界时参与统一初始化`:"订单已退回未分配仓库");
+  }
 });
 document.querySelector(".order-warehouse-grid").addEventListener("click",event=>{
   const button=event.target.closest("[data-delete-order]");
@@ -694,6 +698,7 @@ document.querySelector(".order-warehouse-grid").addEventListener("click",event=>
   state.planInitialized=false;
   renderOrderWarehouse();
   renderOrderMonitors();
+  if(state.runner?.running)initializeOrderPlan().catch(error=>toast(error.message,true));
 });
 async function initializeOrderPlan() {
   const assigned=state.orderInstances.filter(item=>item.assignment==="A"||item.assignment==="B");
