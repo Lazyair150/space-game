@@ -16,6 +16,7 @@ public enum ExecutionState
     Delivered,
     Aborted,
     Failed,
+    Faulted,
 }
 
 /// <summary>执行事务产生的可观察事件。</summary>
@@ -29,6 +30,7 @@ public enum ExecutionEventKind
     Failed,
     OperationWaiting,
     ActionSkipped,
+    Faulted,
 }
 
 /// <summary>一次计划动作的结构化检查结果；描述字段只供展示，Code 才是稳定机器标识。</summary>
@@ -1644,8 +1646,8 @@ public sealed class Execution
 
     private bool FailAfterFault(string reason, IReadOnlyList<ExecutionStepCheck>? stepChecks = null)
     {
-        Finish(ExecutionState.Failed, ExecutionEventKind.Failed, reason,
-            stepStatus: "Failed", canRetry: false, stepChecks: stepChecks);
+        Finish(ExecutionState.Faulted, ExecutionEventKind.Faulted, reason,
+            stepStatus: "Faulted", canRetry: false, stepChecks: stepChecks);
         return false;
     }
 
@@ -1716,7 +1718,7 @@ public sealed class Execution
         return false;
     }
 
-    private bool IsTerminal => _state is ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed;
+    private bool IsTerminal => _state is ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed or ExecutionState.Faulted;
 
     private void EnsureRunning()
     {
