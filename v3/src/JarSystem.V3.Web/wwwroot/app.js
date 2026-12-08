@@ -114,8 +114,20 @@ $("#workbenchList").addEventListener("click", async (event) => {
   } catch(e) { toast(e.message,true); }
 });
 function renderShapeCatalogEditor() {
+  const names = state.shapeCatalog.map(shape => shape.name);
   $("#shapeCatalogNames").innerHTML = state.shapeCatalog.map(shape => `<option value="${esc(shape.name)}">${esc(shape.symbol)}</option>`).join("");
-  document.querySelectorAll("[data-shape-input]").forEach(input => input.setAttribute("list", "shapeCatalogNames"));
+  document.querySelectorAll("[data-shape-input]").forEach(input => {
+    input.setAttribute("list", "shapeCatalogNames");
+    if ((input.matches("[data-order-shape], input[name='shape']")) && !names.includes(input.value))
+      input.value = names[0] || "";
+  });
+  for (const fieldName of ["mainShapes", "extraShapes"]) {
+    const input = document.querySelector(`input[name="${fieldName}"]`);
+    if (input) {
+      const retained = input.value.split(",").map(value => value.trim()).filter(value => names.includes(value));
+      input.value = (retained.length ? retained : names.slice(0, 1)).join(",");
+    }
+  }
   $("#shapeCatalogEditor").innerHTML = state.shapeCatalog.map((shape, index) => `
     <div class="shape-definition-row" data-shape-row>
       <label>ID <input type="number" min="1" step="1" data-shape-id value="${shape.id}" required></label>
