@@ -40,6 +40,13 @@ public sealed record SupplyCycleSnapshot(
     IReadOnlyList<SupplyProducerSnapshot> Producers,
     IReadOnlyList<SupplyDeliveryRecord> RecentDeliveries);
 
+public sealed record ResourceSourceLedgerEntry(
+    string ResourceType,
+    long InitialStock,
+    long ProducerDelivered,
+    long ManualInjected,
+    int CurrentStock);
+
 /// <summary>
 /// Host-side upstream supply simulation. It owns no World/Core objects and
 /// delivers exclusively through V3WorldSession's public Runtime commands.
@@ -77,28 +84,87 @@ public sealed class ResourceSupplyEngine
         new Producer
         {
             Id = "jar-circle-empty", Kind = SupplyProducerKind.Jar,
-            ResourceType = "圆形空 Jar", JarType = new V3JarType("圆", V3Liquid.Empty),
+            ResourceType = JarResourceKey(new V3JarType("圆", V3Liquid.Empty)), JarType = new V3JarType("圆", V3Liquid.Empty),
             LiquidType = V3Liquid.Empty, UnitsPerInterval = 1, IntervalCycles = 3,
             BufferCapacity = 8, DeliveryRate = 1
         },
         new Producer
         {
             Id = "jar-triangle-yin", Kind = SupplyProducerKind.Jar,
-            ResourceType = "三角形阴 Jar", JarType = new V3JarType("三角", V3Liquid.Yin),
+            ResourceType = JarResourceKey(new V3JarType("三角", V3Liquid.Yin)), JarType = new V3JarType("三角", V3Liquid.Yin),
             LiquidType = V3Liquid.Yin, UnitsPerInterval = 2, IntervalCycles = 4,
             BufferCapacity = 8, DeliveryRate = 1
         },
         new Producer
         {
             Id = "liquid-yin", Kind = SupplyProducerKind.Liquid,
-            ResourceType = "阴液", JarType = default,
+            ResourceType = LiquidResourceKey(V3Liquid.Yin), JarType = default,
             LiquidType = V3Liquid.Yin, UnitsPerInterval = 2, IntervalCycles = 5,
             BufferCapacity = 20, DeliveryRate = 2
         }
     ];
 
     private readonly List<SupplyDeliveryRecord> _deliveries = [];
+    private readonly Dictionary<string, long> _initialStock = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _manualInjected = new(StringComparer.Ordinal);
     public long SimulationCycle { get; private set; }
+
+    public ResourceSupplyEngine(int initialResourceYinLiquid = 6)
+    {
+        if (initialResourceYinLiquid < 0)
+            throw new ArgumentOutOfRangeException(nameof(initialResourceYinLiquid));
+        if (initialResourceYinLiquid > 0)
+            _initialStock[LiquidResourceKey(V3Liquid.Yin)] = initialResourceYinLiquid;
+    }
+
+    public void RecordManualJarInjection(V3JarType type, int count = 1)
+    {
+        if (count <= 0) throw new ArgumentOutOfRangeException(nameof(count));
+        var key = JarResourceKey(type);
+        _manualInjected[key] = checked(_manualInjected.GetValueOrDefault(key) + count);
+    }
+
+    public void RecordManualLiquidInjection(V3Liquid type, int count)
+    {
+        if (type == V3Liquid.Empty) throw new ArgumentException("散装液不能使用 Empty 类型。", nameof(type));
+        if (count <= 0) throw new ArgumentOutOfRangeException(nameof(count));
+        var key = LiquidResourceKey(type);
+        _manualInjected[key] = checked(_manualInjected.GetValueOrDefault(key) + count);
+    }
+
+    public IReadOnlyList<ResourceSourceLedgerEntry> GetSourceLedger(V3WorldSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var resource = snapshot.Zones.Single(zone => zone.Zone == V3Zone.Resource);
+        var current = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var jar in resource.Jars)
+        {
+            var key = JarResourceKey(jar.Type);
+            current[key] = checked(current.GetValueOrDefault(key) + 1);
+        }
+        foreach (var liquid in resource.LiquidStocks ?? Array.Empty<V3LiquidStock>())
+        {
+            var key = LiquidResourceKey(liquid.Type);
+            current[key] = checked(current.GetValueOrDefault(key) + liquid.Count);
+        }
+
+        var producerDelivered = _producers
+            .GroupBy(producer => producer.ResourceType, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Sum(producer => producer.Delivered), StringComparer.Ordinal);
+        var keys = _initialStock.Keys
+            .Concat(producerDelivered.Keys)
+            .Concat(_manualInjected.Keys)
+            .Concat(current.Keys)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(key => key, StringComparer.Ordinal);
+
+        return Array.AsReadOnly(keys.Select(key => new ResourceSourceLedgerEntry(
+            key,
+            _initialStock.GetValueOrDefault(key),
+            producerDelivered.GetValueOrDefault(key),
+            _manualInjected.GetValueOrDefault(key),
+            current.GetValueOrDefault(key))).ToArray());
+    }
 
     public SupplyCycleSnapshot Snapshot() => new(
         SimulationCycle,
@@ -227,6 +293,20 @@ public sealed class ResourceSupplyEngine
             SimulationCycle, producer.Id, producer.ResourceType, count, commitId, identityRange));
         if (_deliveries.Count > 512) _deliveries.RemoveRange(0, _deliveries.Count - 512);
     }
+
+    private static string JarResourceKey(V3JarType type) =>
+        $"Jar · {type.Shape} / {LiquidName(type.Liquid)}";
+
+    private static string LiquidResourceKey(V3Liquid type) =>
+        $"Liquid · {LiquidName(type)}";
+
+    private static string LiquidName(V3Liquid type) => type switch
+    {
+        V3Liquid.Empty => "空",
+        V3Liquid.Yin => "阴液",
+        V3Liquid.Yang => "阳液",
+        _ => type.ToString()
+    };
 
     private Producer Find(string id) =>
         _producers.FirstOrDefault(item => item.Id == id)
