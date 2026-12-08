@@ -51,6 +51,8 @@ async function loadWorld() {
 }
 function renderWorld() {
   const w = state.world; if (!w) return;
+  if (state.preview && (w.version !== state.previewWorldVersion || w.sessionRevision !== state.previewSessionRevision))
+    invalidateOrderPreview();
   $("#worldId").textContent = String(w.id?.value || w.id || "—").slice(0, 12);
   $("#worldVersion").textContent = fmt(w.version);
   $("#sessionRevision").textContent = fmt(w.sessionRevision);
@@ -288,7 +290,8 @@ $("#orderForm").addEventListener("submit", async (event) => {
 $("#startOrderBtn").addEventListener("click", async () => {
   try {
     if (!state.preview || !state.preview.feasible || !state.previewRequest) throw new Error("请先完成可行的订单 Preview。");
-    if (state.world && (state.world.version !== state.previewWorldVersion || state.world.sessionRevision !== state.previewSessionRevision))
+    await loadWorld();
+    if (!state.preview || state.world.version !== state.previewWorldVersion || state.world.sessionRevision !== state.previewSessionRevision)
       throw new Error("World 已变化，旧 Preview 失效，请重新预览。");
     const r = await api("/api/orders/start", {method:"POST",body:JSON.stringify(state.previewRequest)});
     state.world = r.snapshot;
