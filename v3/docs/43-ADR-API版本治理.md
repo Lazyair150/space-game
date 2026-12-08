@@ -46,3 +46,5 @@
 - `1.0.0-preview.9`：执行事件补充结构化闸门散装液转移与 Jar 载荷请求/成功/剩余数量，Runtime 保留 Core 原始事件事实（V3 可视化执行回放）。
 
 - `1.0.0-preview.10`：执行事件新增按区域/液性记录的液体预留生命周期事实（预留、消耗、释放、余额），Runtime 投影到 `V3ExecutionLiquidReservationChange`，用于只读 Execution 回放。
+- `1.0.0-preview.11`：执行事件增加 `ActionIndex` / `ActionCount` / `ActionDescription`，让宿主将事件帧关联到 Core 计划动作；工作台等待不推进动作游标。
+- `1.0.0-preview.12`：执行事件新增 `StepStatus` / `CanRetry` / `StepChecks`，公开每步前置检查、等待状态、提交结果和后置检查；新增 `V3ExecutionStepCheck` DTO 与 Web 同步回放验证记录。
