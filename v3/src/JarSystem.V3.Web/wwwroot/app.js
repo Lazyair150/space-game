@@ -316,7 +316,7 @@ $("#attachForm").addEventListener("submit", async (event) => {event.preventDefau
 function addOrderLine(shape = "", liquid = "Empty", count = 1) {
   const row = document.createElement("div");
   row.className = "order-line";
-  row.innerHTML = `<label>形状 <input data-order-shape data-shape-input value="${esc(shape)}" placeholder="从本世界目录选择" required></label>
+  row.innerHTML = `<label>形状 <input data-order-shape data-shape-input list="shapeCatalogNames" value="${esc(shape)}" placeholder="从本世界目录选择" required></label>
     <label>液性 <select data-order-liquid><option value="Empty" ${liquid==="Empty"?"selected":""}>空</option><option value="Yin" ${liquid==="Yin"?"selected":""}>阴</option><option value="Yang" ${liquid==="Yang"?"selected":""}>阳</option></select></label>
     <label>数量 <input data-order-count type="number" min="1" step="1" value="${count}" required></label>
     <button class="button danger subtle" data-remove-order-line type="button" aria-label="移除此需求">移除</button>`;
