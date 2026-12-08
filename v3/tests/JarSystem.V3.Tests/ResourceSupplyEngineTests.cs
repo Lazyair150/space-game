@@ -34,6 +34,26 @@ public sealed class ResourceSupplyEngineTests
     }
 
     [Fact]
+    public void RateChangePreservesNormalizedAccumulatorProgress()
+    {
+        using var host = new V3SessionDispatcher();
+
+        host.InvokeSupply((session, supply) => supply.AdvanceSupplyCycle(session));
+        var changed = host.InvokeSupply((_, supply) =>
+            supply.SetRate("jar-circle-empty", unitsPerInterval: 1, intervalCycles: 6));
+        Assert.Equal(2, changed.Accumulator);
+
+        for (var cycle = 0; cycle < 4; cycle++)
+            host.InvokeSupply((session, supply) => supply.AdvanceSupplyCycle(session));
+
+        var producer = Assert.Single(
+            host.InvokeSupply((_, supply) => supply.Snapshot()).Producers,
+            item => item.ProducerId == "jar-circle-empty");
+        Assert.Equal(1, producer.ProducedTotal);
+        Assert.Equal(1, producer.DeliveredTotal);
+    }
+
+    [Fact]
     public void SchedulerTicksDoNotAdvanceSupplyProduction()
     {
         using var host = new V3SessionDispatcher();
