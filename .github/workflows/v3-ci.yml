@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - v3/event-model-contract
     paths:
       - "v3/**"
       - ".github/workflows/v3-ci.yml"
