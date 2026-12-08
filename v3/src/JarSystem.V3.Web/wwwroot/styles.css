@@ -49,3 +49,26 @@
 .monitor-message{font-size:11px;color:var(--muted);min-height:30px}
 .monitor-card>button:last-child{width:100%;margin-top:10px}
 @media(max-width:850px){.monitor-panel{grid-column:auto}.monitor-toolbar{align-items:flex-start;flex-direction:column}}
+
+
+/* Snapshot-backed four-zone flow board */
+.world-flow-board{display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr) 34px minmax(0,1fr) 34px minmax(0,1fr);align-items:stretch;gap:8px;margin:14px 0 26px}
+.flow-zone{min-width:0;border:1px solid var(--line);border-radius:11px;padding:13px;background:linear-gradient(160deg,rgba(25,42,59,.94),rgba(12,22,33,.96))}
+.flow-zone-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.flow-zone-head h3{margin:3px 0 8px;font-size:15px}
+.flow-capacity{font-size:10px;color:var(--muted);padding-bottom:10px;border-bottom:1px solid var(--line)}
+.flow-workbench{display:grid;gap:4px;margin:10px 0;padding:8px;border:1px solid rgba(125,211,252,.18);border-radius:7px;background:rgba(125,211,252,.045);font-size:10px}
+.flow-workbench code{color:#bae6fd}.flow-workbench small{color:var(--muted);overflow-wrap:anywhere}
+.flow-resource-title{font-size:10px;font-weight:700;color:var(--muted);margin:12px 0 7px}
+.flow-jars{display:grid;gap:6px}
+.flow-jar{display:grid;grid-template-columns:1fr auto;gap:3px 6px;padding:7px;border:1px solid var(--line);border-radius:7px;background:rgba(5,12,20,.45);min-width:0}
+.flow-jar b{font-size:11px;overflow-wrap:anywhere}.flow-jar span{font-size:10px;color:var(--muted)}
+.flow-jar code{font-size:9px;color:#94a3b8;overflow-wrap:anywhere}.flow-jar em{font-size:8px;color:#fbbf24;font-style:normal;grid-column:1/-1}
+.flow-jar.is-locked{border-color:rgba(251,191,36,.4)}
+.flow-liquids{display:grid;gap:5px}
+.flow-liquids>div{display:grid;grid-template-columns:1fr auto;gap:2px 6px;padding:6px;border-radius:6px;background:rgba(5,12,20,.35);font-size:10px}
+.flow-liquids small{grid-column:1/-1;color:var(--muted);font-size:9px}
+.flow-connector{display:flex;flex-direction:column;justify-content:center;align-items:center;color:var(--muted);gap:5px;font-size:9px;text-align:center}
+.flow-connector b{font-size:22px;color:#7dd3fc}
+@media(max-width:1150px){.world-flow-board{grid-template-columns:1fr 26px 1fr}.flow-connector:nth-of-type(4){display:none}}
+@media(max-width:700px){.world-flow-board{grid-template-columns:1fr}.flow-connector{transform:rotate(90deg);min-height:22px}.flow-connector:nth-of-type(4){display:flex}}
