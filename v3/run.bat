@@ -73,6 +73,7 @@ echo [JarSystem v3] World Console：四区快照、Workbench 装配、订单规�
 echo [JarSystem v3] 区分 WorldVersion、SessionRevision、SchedulerTick、CommitId、ExecutionHandle 与执行局部 StepCount。
 echo [JarSystem v3] 资源生产由 Host Supply Cycle 推进；Scheduler Tick 不生产资源。
 echo [JarSystem v3] Preview 只读且不预留资源；RunUntilIdle 不推进资源生产。
+echo [JarSystem v3] 浏览器顶部可启动/暂停持续世界运行：每周期先生产供给，再推进一个 Scheduler Tick。
 start "JarSystem V3 Web" /D "%~dp0" cmd /k dotnet run --project "%WEB_PROJECT%" -c Release --no-build
 
 if defined NO_OPEN (
