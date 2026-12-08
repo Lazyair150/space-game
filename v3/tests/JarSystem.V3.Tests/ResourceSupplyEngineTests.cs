@@ -7,6 +7,25 @@ namespace JarSystem.V3.Tests;
 public sealed class ResourceSupplyEngineTests
 {
     [Fact]
+    public void DefaultJarProducersUseTheActiveWorldShapeCatalog()
+    {
+        var engine = new ResourceSupplyEngine(
+            [
+                new V3ShapeDefinition(41, "六边形", "⬡"),
+                new V3ShapeDefinition(72, "星形", "✦"),
+            ],
+            V3Liquid.Empty,
+            0);
+
+        var producers = engine.Snapshot().Producers;
+
+        Assert.Contains(producers, item =>
+            item.Kind == SupplyProducerKind.Jar && item.ResourceType == "Jar · 六边形 / 空");
+        Assert.Contains(producers, item =>
+            item.Kind == SupplyProducerKind.Jar && item.ResourceType == "Jar · 星形 / 阴液");
+    }
+
+    [Fact]
     public void ProducerRatesUseIntegerAccumulationAndDeliverThroughRuntime()
     {
         using var host = new V3SessionDispatcher();
