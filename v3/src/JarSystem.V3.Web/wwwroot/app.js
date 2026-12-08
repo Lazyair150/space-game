@@ -597,6 +597,12 @@ function currentOrderRequest(type = "A") {
     throw new Error("每条需求都必须填写形状，数量必须是正整数。");
   const unique = new Set(lines.map(line => JSON.stringify([line.type.shape, line.type.liquid])));
   if (unique.size > 9) throw new Error("单个订单最多包含 9 种不同 JarType 需求。");
+  const total=lines.reduce((sum,line)=>sum+line.count,0);
+  if(total>9)throw new Error("单个订单的 Jar 总数量不能超过 9。");
+  const liquids=new Set(lines.map(line=>line.type.liquid).filter(value=>value==="Yin"||value==="Yang"));
+  if(liquids.size>1)throw new Error("同一张订单不能混合阴液和阳液需求，请拆成两张订单。");
+  const names=new Set(state.shapeCatalog.map(shape=>shape.name));
+  if(lines.some(line=>!names.has(line.type.shape)))throw new Error("订单包含当前形状目录中不存在的形状。");
   return { type, lines };
 }
 function updateOrderSummary() {
