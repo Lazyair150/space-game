@@ -69,10 +69,10 @@ if errorlevel 1 (
 
 :start_web
 echo [JarSystem v3] 启动 Web：http://127.0.0.1:5080
-echo [JarSystem v3] 观察台：逐次 World Commit 的提交后资源快照。
-echo [JarSystem v3] 区分 V3 Monitor Tick / Scheduler Tick、WorldVersion、CommitId、ExecutionId 与局部 StepCount。
-echo [JarSystem v3] 展示 Jar / Yin-Yang 液体、Workbench 装配、Order / Monitor / Scheduler / Execution / Delivered。
-echo [JarSystem v3] 历史观察只移动只读游标；World Tick、执行与资源状态始终向前。
+echo [JarSystem v3] World Console：四区快照、Workbench 装配、订单规划、执行观察与资源供给。
+echo [JarSystem v3] 区分 WorldVersion、SessionRevision、SchedulerTick、CommitId、ExecutionHandle 与执行局部 StepCount。
+echo [JarSystem v3] 资源生产由 Host Supply Cycle 推进；Scheduler Tick 不生产资源。
+echo [JarSystem v3] Preview 只读且不预留资源；RunUntilIdle 不推进资源生产。
 start "JarSystem V3 Web" /D "%~dp0" cmd /k dotnet run --project "%WEB_PROJECT%" -c Release --no-build
 
 if defined NO_OPEN (
@@ -88,7 +88,7 @@ if errorlevel 1 (
 
 echo [JarSystem v3] 等待 Web 就绪...
 for /l %%i in (1,1,30) do (
-    curl -s -o nul http://127.0.0.1:5080/api/state
+    curl -s -o nul http://127.0.0.1:5080/api/meta
     if not errorlevel 1 goto open_browser
     timeout /t 1 /nobreak >nul
 )
