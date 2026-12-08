@@ -541,7 +541,10 @@ public sealed class V3WorldSession : IDisposable
                 changes,
                 liquidMove,
                 jarTransfer,
-                reservationChanges));
+                reservationChanges,
+                item.ActionIndex,
+                item.ActionCount,
+                item.ActionDescription));
         }
 
         return Array.AsReadOnly(events.ToArray());
