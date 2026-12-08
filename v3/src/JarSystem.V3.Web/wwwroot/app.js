@@ -1,5 +1,5 @@
 const $ = (selector) => document.querySelector(selector);
-const state = { world: null, supply: null, preview: null, meta: null, selectedView: "overview" };
+const state = { world: null, supply: null, sourceLedger: [], preview: null, meta: null, selectedView: "overview" };
 const liquidLabel = (value) => ({ Empty: "空", Yin: "阴", Yang: "阳" }[value] || value || "—");
 const zoneLabel = (value) => ({ Resource: "资源区", Main: "主工作台", Secondary: "从工作台", Order: "订单区" }[value] || value);
 const fmt = (value) => Number(value ?? 0).toLocaleString("zh-CN");
@@ -89,6 +89,7 @@ function renderSupply() {
     <div class="producer-controls"><button class="button subtle" data-pause="${esc(p.producerId)}" data-paused="${!p.paused}">${p.paused ? "恢复生产" : "暂停生产"}</button><label>速率 <input type="number" min="1" value="${p.unitsPerInterval}" data-rate-units="${esc(p.producerId)}"></label><label>周期 <input type="number" min="1" value="${p.intervalCycles}" data-rate-cycles="${esc(p.producerId)}"></label><button class="button tiny" data-set-rate="${esc(p.producerId)}">应用速率</button></div>
     ${p.lastError ? `<p class="error-text">${esc(p.lastError)}</p>` : ""}
   </article>`).join("");
+  $("#sourceLedger").innerHTML = state.sourceLedger.length ? `<table><thead><tr><th>资源类型</th><th>初始库存</th><th>生产交付</th><th>人工注入</th><th>当前库存</th></tr></thead><tbody>${state.sourceLedger.map(x => `<tr><td>${esc(x.resourceType)}</td><td>${fmt(x.initialStock)}</td><td>${fmt(x.producerDelivered)}</td><td>${fmt(x.manualInjected)}</td><td><b>${fmt(x.currentStock)}</b></td></tr>`).join("")}</tbody></table>` : '<div class="empty-state">尚无资源来源记录。</div>';
   $("#deliveryLedger").innerHTML = s.recentDeliveries.length ? `<table><thead><tr><th>Cycle</th><th>Producer</th><th>Resource</th><th>Count</th><th>CommitId</th><th>Identity / Batch</th></tr></thead><tbody>${s.recentDeliveries.slice().reverse().map(d => `<tr><td>${d.simulationCycle}</td><td>${esc(d.producerId)}</td><td>${esc(d.resourceType)}</td><td>${d.count}</td><td>${d.commitId}</td><td><code>${esc(d.identityRange)}</code></td></tr>`).join("")}</tbody></table>` : '<div class="empty-state">尚无成功交付记录。推进供给周期开始生产。</div>';
 }
 $("#producerGrid").addEventListener("click", async (event) => {
@@ -105,7 +106,77 @@ $("#producerGrid").addEventListener("click", async (event) => {
     await loadSupply(); toast("生产器设置已更新");
   } catch (e) { toast(e.message, true); }
 });
-$("#supplyCycleBtn").addEventListener("click", async () => { try { state.supply = await api("/api/supply/cycle",{method:"POST"}); await loadWorld(); renderSupply(); toast("供给周期已推进；未推进 Scheduler"); } catch(e){toast(e.message,true);} });
+
+async function refreshAfterResourceCommand(message) {
+  await loadWorld();
+  await loadSupply();
+  toast(message);
+}
+$("#manualJarForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const f = new FormData(event.currentTarget);
+  try {
+    await api("/api/resources/jars", { method:"POST", body:JSON.stringify({
+      zone:"Resource", type:{shape:String(f.get("shape")).trim(), liquid:f.get("liquid")}
+    })});
+    await refreshAfterResourceCommand("人工 Jar 注入成功");
+  } catch(e) { toast(e.message,true); }
+});
+$("#manualLiquidForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const f = new FormData(event.currentTarget);
+  try {
+    await api("/api/resources/liquids", { method:"POST", body:JSON.stringify({
+      zone:"Resource", type:f.get("type"), count:Number(f.get("count"))
+    })});
+    await refreshAfterResourceCommand("人工液体注入成功");
+  } catch(e) { toast(e.message,true); }
+});
+$("#removeJarForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const f = new FormData(event.currentTarget);
+  try {
+    await api("/api/resources/jars", { method:"DELETE", body:JSON.stringify({
+      zone:f.get("zone"), jarId:{value:f.get("jarId").trim()}
+    })});
+    await refreshAfterResourceCommand("Jar 已移除");
+  } catch(e) { toast(e.message,true); }
+});
+$("#transferJarForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const f = new FormData(event.currentTarget);
+  try {
+    await api("/api/resources/jars/transfer", { method:"POST", body:JSON.stringify({
+      source:{zone:f.get("source"),workbench:null},
+      target:{zone:f.get("target"),workbench:null},
+      jarId:{value:f.get("jarId").trim()}
+    })});
+    await refreshAfterResourceCommand("Jar 转移命令已成功");
+  } catch(e) { toast(e.message,true); }
+});
+$("#removeLiquidForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const f = new FormData(event.currentTarget);
+  try {
+    await api("/api/resources/liquids", { method:"DELETE", body:JSON.stringify({
+      zone:f.get("zone"), count:Number(f.get("count"))
+    })});
+    await refreshAfterResourceCommand("液体已移除");
+  } catch(e) { toast(e.message,true); }
+});
+$("#transferLiquidForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const f = new FormData(event.currentTarget);
+  try {
+    await api("/api/resources/liquids/transfer", { method:"POST", body:JSON.stringify({
+      source:{zone:f.get("source"),workbench:null},
+      target:{zone:f.get("target"),workbench:null},
+      type:f.get("type")
+    })});
+    await refreshAfterResourceCommand("液体转移命令已成功");
+  } catch(e) { toast(e.message,true); }
+});
+\n$("#supplyCycleBtn").addEventListener("click", async () => { try { state.supply = await api("/api/supply/cycle",{method:"POST"}); await loadWorld(); renderSupply(); toast("供给周期已推进；未推进 Scheduler"); } catch(e){toast(e.message,true);} });
 $("#simulationCycleBtn").addEventListener("click", async () => { try { const r=await api("/api/simulation/cycle",{method:"POST"}); state.supply=r.supply; state.world=r.world; renderWorld(); renderSupply(); toast("供给已先执行，随后推进一个 Scheduler Tick"); } catch(e){toast(e.message,true);} });
 
 $("#workbenchForm").addEventListener("submit", async (event) => {
