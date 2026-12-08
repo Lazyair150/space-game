@@ -661,7 +661,7 @@ function renderOrderWarehouse() {
     return `<article class="warehouse-order-card">
       <div class="card-top"><b>${esc(item.name)}</b><button class="button tiny danger subtle" data-delete-order="${item.id}">删除</button></div>
       <code>${esc(item.id.slice(0,12))}</code>
-      <div class="requirement-list">${item.lines.map(line=>`<span>${esc(line.type.shape)} / ${liquidLabel(line.type.liquid)} × ${line.count}</span>`).join("")}</div>
+      <div class="requirement-list">${item.lines.map(line=>`<span>${esc(line.type.shape)} · ${liquidBadge(line.type.liquid)} × ${line.count}</span>`).join("")}</div>
       <label>装配区域 <select data-order-assignment="${item.id}"><option value="" ${!assignment?"selected":""}>未分配（留在仓库）</option><option value="A" ${assignment==="A"?"selected":""}>A · 主工作台路线</option><option value="B" ${assignment==="B"?"selected":""}>B · 主 + 从工作台路线</option></select></label>
       <small>${item.executionHandle?"Execution："+esc(String(item.executionHandle).slice(0,12)):assignment?"已装配，等待世界初始化":"尚未装配"}</small>
     </article>`;
@@ -723,7 +723,7 @@ function renderOrderMonitors() {
     const statusVariant=item.checking||!current?"accent":feasible?"success":"danger";
     return `<article class="monitor-card ${cardClass}">
       <div class="card-top"><div><b>${esc(item.name||("订单 "+(index+1)))}</b><span class="status-pill ${statusVariant}">${status}</span></div><span class="tag">${item.assignment||"?"} 区订单实例</span></div>
-      <div class="requirement-list">${item.request.lines.map(line=>`<span>${esc(line.type.shape)} / ${liquidLabel(line.type.liquid)} × ${line.count}</span>`).join("")}</div>
+      <div class="requirement-list">${item.request.lines.map(line=>`<span>${esc(line.type.shape)} · ${liquidBadge(line.type.liquid)} × ${line.count}</span>`).join("")}</div>
       <div class="monitor-meta">${p?`<span>WorldVersion ${p.worldVersion}</span><span>SessionRevision ${p.sessionRevision}</span><span>Planner Cost ${p.plannerCost}</span>`:"等待检测结果"}</div>
       <p class="monitor-message">${esc(item.error || p?.message || "等待检测结果")}</p>
       <button class="button primary" data-run-monitor="${item.id}" ${!feasible||item.checking?"disabled":""}>重新验证并执行</button>
