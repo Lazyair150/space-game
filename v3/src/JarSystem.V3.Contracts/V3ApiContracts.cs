@@ -277,6 +277,32 @@ public sealed record V3DeliveredJar(V3JarId Id, string Shape, V3Liquid Liquid);
 /// 一条执行过程事件。<see cref="Sequence"/> 在同一执行内单调递增；
 /// 描述是给人看的，数值是给断言与投影用的（ADR-0010 D3）。
 /// </summary>
+/// <summary>执行事件中一只 Jar 的跨区域移动事实。</summary>
+public sealed record V3ExecutionJarMove(
+    V3JarId Id,
+    string Shape,
+    V3Liquid Liquid,
+    string FromZone,
+    string ToZone,
+    int SourceIndex,
+    int TargetIndex);
+
+/// <summary>执行事件中一只 Jar 的加工前后类型变化事实。</summary>
+public sealed record V3ExecutionJarChange(
+    V3JarId Id,
+    string ShapeBefore,
+    V3Liquid LiquidBefore,
+    string ShapeAfter,
+    V3Liquid LiquidAfter,
+    string Zone,
+    int SlotIndex);
+
+/// <summary>执行事件中明确参与或被锁定的 Jar 身份及当时类型。</summary>
+public sealed record V3ExecutionJar(
+    V3JarId Id,
+    string Shape,
+    V3Liquid Liquid);
+
 public sealed record V3ExecutionEvent(
     V3ExecutionHandle Handle,
     int? ExecutionId,
@@ -289,7 +315,10 @@ public sealed record V3ExecutionEvent(
     int StageIndex,
     string? FromZone = null,
     string? ToZone = null,
-    IReadOnlyList<V3DeliveredJar>? DeliveredJars = null);
+    IReadOnlyList<V3DeliveredJar>? DeliveredJars = null,
+    IReadOnlyList<V3ExecutionJar>? Jars = null,
+    IReadOnlyList<V3ExecutionJarMove>? JarMoves = null,
+    IReadOnlyList<V3ExecutionJarChange>? JarChanges = null);
 
 /// <summary>
 /// 一次成功提交的公开只读记录。它是向前追加的事实，不提供回滚或恢复；
