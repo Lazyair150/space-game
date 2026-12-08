@@ -107,6 +107,7 @@ public sealed class Execution
     private bool _stageOk = true;
     private readonly List<ExecutionEvent> _events;
     private readonly ReadOnlyCollection<ExecutionEvent> _eventsView;
+    private readonly List<ExecutionStepCheck> _stageChecks = [];
     private readonly List<Exception> _observerErrors = [];
     private readonly ReadOnlyCollection<Exception> _observerErrorsView;
     private readonly Action<ExecutionEvent>? _onEvent;
@@ -620,8 +621,13 @@ public sealed class Execution
     {
         var result = EvaluateStage(index);
         _stageOk = result.Satisfied;
+        _stageChecks.Clear();
+        var actual = result.Satisfied ? "阶段条件全部满足" : string.Join("；", result.Problems);
+        _stageChecks.Add(new ExecutionStepCheck(
+            "Precondition", "CurrentStageSatisfied", result.Satisfied,
+            result.Name, actual, result.Satisfied ? null : actual));
         return result.Satisfied ||
-               Fail($"阶段 {index}「{result.Name}」未达成：{string.Join("；", result.Problems)}。");
+               Fail($"阶段 {index}「{result.Name}」未达成：{actual}。", _stageChecks);
     }
 
     private StageCheckResult EvaluateStage(int index)
@@ -928,7 +934,7 @@ public sealed class Execution
     private bool GateTransfer(GateAction gate)
     {
         var boundary = _model.Route[gate.GateIndex];
-        var stepChecks = new List<ExecutionStepCheck>();
+        var stepChecks = new List<ExecutionStepCheck>(_stageChecks);
         if (!TryResolveBoundaryZone(boundary.FromWorkbenchId, boundary.FromZone, out var source, out var sourceFailure))
         {
             stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceBoundaryResolved", false,
@@ -1243,7 +1249,7 @@ public sealed class Execution
     private bool StepOperation(WorkbenchAction operation)
     {
         var zone = ZoneByIndex(operation.Zone);
-        var stepChecks = new List<ExecutionStepCheck>();
+        var stepChecks = new List<ExecutionStepCheck>(_stageChecks);
         if (zone.Workbench is null)
         {
             var reason = $"区 {zone.Name} 没有工作台。";
