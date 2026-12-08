@@ -26,6 +26,33 @@ public sealed class ResourceSupplyEngineTests
     }
 
     [Fact]
+    public void CustomCatalogProducersDeliverJarTypesAcceptedByTheActiveWorld()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            ShapeCatalog:
+            [
+                new V3ShapeDefinition(41, "六边形", "⬡"),
+                new V3ShapeDefinition(72, "星形", "✦"),
+            ],
+            ResourceJarCapacity: 20,
+            ResourceAcceptedLiquids: [V3Liquid.Yin, V3Liquid.Yang]));
+        var engine = new ResourceSupplyEngine(
+            session.CaptureSnapshot().ShapeCatalog,
+            V3Liquid.Empty,
+            0);
+
+        for (var cycle = 0; cycle < 5; cycle++)
+            engine.AdvanceSupplyCycle(session);
+
+        var jars = session.CaptureSnapshot().Zones
+            .Single(zone => zone.Zone == V3Zone.Resource)
+            .Jars;
+
+        Assert.Contains(jars, jar => jar.Type.Shape == "六边形" && jar.Type.Liquid == V3Liquid.Empty);
+        Assert.Contains(jars, jar => jar.Type.Shape == "星形" && jar.Type.Liquid == V3Liquid.Yin);
+    }
+
+    [Fact]
     public void ProducerRatesUseIntegerAccumulationAndDeliverThroughRuntime()
     {
         using var host = new V3SessionDispatcher();
