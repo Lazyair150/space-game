@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using JarSystem.V3.Contracts;
+using JarSystem.V3.Runtime;
 using JarSystem.V3.Web;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -17,7 +18,7 @@ app.UseStaticFiles();
 
 app.MapGet("/api/meta", () => new
 {
-    apiVersion = JarSystem.V3.Runtime.V3WorldSession.ApiVersion,
+    apiVersion = V3WorldSession.ApiVersion,
     host = "JarSystem.V3.Web",
     runtimeBoundary = "Contracts + Runtime",
     schedulerMode = "explicit",
@@ -82,20 +83,25 @@ app.MapPost("/api/workbenches/attach", (AttachWorkbenchRequest request, V3Sessio
     Command(host, session => session.AttachWorkbench(request.Slot, request.WorkbenchId)));
 
 app.MapPost("/api/workbenches/{slot}/detach", (string slot, V3SessionDispatcher host) =>
-    Enum.TryParse<V3Zone>(slot, true, out var zone)
-        ? Command(host, session => session.DetachWorkbench(zone))
-        : Results.BadRequest(new { error = "未知区域。" }));
+{
+    if (!Enum.TryParse<V3Zone>(slot, true, out var zone))
+        return Results.BadRequest(new { error = "未知区域。" });
+    return Command(host, session => session.DetachWorkbench(zone));
+});
 
 app.MapPost("/api/resources/jars", (AddJarRequest request, V3SessionDispatcher host) =>
-    host.Invoke(session =>
+    host.Invoke<IResult>(session =>
     {
         var address = V3ResourceAddress.InZone(request.Zone);
-        var result = request.Identity is { } identity
-            ? session.AddJar(address, request.Type, identity, out var id)
-            : session.AddJar(address, request.Type, out id);
-        return result.Accepted
-            ? Results.Ok(new { result, jarId = id, snapshot = session.CaptureSnapshot() })
-            : Results.Conflict(new { result });
+        V3CommandResult result;
+        V3JarId id;
+        if (request.Identity is { } identity)
+            result = session.AddJar(address, request.Type, identity, out id);
+        else
+            result = session.AddJar(address, request.Type, out id);
+
+        if (!result.Accepted) return Results.Conflict(new { result });
+        return Results.Ok(new { result, jarId = id, snapshot = session.CaptureSnapshot() });
     }));
 
 app.MapDelete("/api/resources/jars", (RemoveJarRequest request, V3SessionDispatcher host) =>
@@ -117,21 +123,20 @@ app.MapPost("/api/orders/preview", (OrderRequest request, V3SessionDispatcher ho
     host.Invoke(session => session.PreviewOrder(request.ToContract())));
 
 app.MapPost("/api/orders/start", (OrderRequest request, V3SessionDispatcher host) =>
-    host.Invoke(session =>
+    host.Invoke<IResult>(session =>
     {
         var result = session.StartOrder(request.ToContract(), out var handle);
-        return result.Accepted
-            ? Results.Ok(new { result, executionHandle = handle, snapshot = session.CaptureSnapshot() })
-            : Results.Conflict(new { result });
+        if (!result.Accepted) return Results.Conflict(new { result });
+        return Results.Ok(new { result, executionHandle = handle, snapshot = session.CaptureSnapshot() });
     }));
 
 app.MapGet("/api/executions/{handle}", (Guid handle, V3SessionDispatcher host) =>
-    host.Invoke(session =>
+    host.Invoke<IResult>(session =>
     {
         var key = new V3ExecutionHandle(handle);
-        return session.TryGetExecution(key, out var snapshot)
-            ? Results.Ok(new { snapshot, events = session.GetExecutionEvents(key) })
-            : Results.NotFound(new { error = "ExecutionHandle 不存在。" });
+        if (!session.TryGetExecution(key, out var snapshot))
+            return Results.NotFound(new { error = "ExecutionHandle 不存在。" });
+        return Results.Ok(new { snapshot, events = session.GetExecutionEvents(key) });
     }));
 
 app.MapPost("/api/executions/{handle}/abort", (Guid handle, AbortExecutionRequest request, V3SessionDispatcher host) =>
@@ -141,20 +146,22 @@ app.MapPost("/api/scheduler/tick", (V3SessionDispatcher host) =>
     host.Invoke(session => new { tick = session.AdvanceTick(), snapshot = session.CaptureSnapshot() }));
 
 app.MapPost("/api/scheduler/ticks/{count:int}", (int count, V3SessionDispatcher host) =>
-    count is > 0 and <= 10000
-        ? host.Invoke(session => new { ticks = session.AdvanceTicks(count), snapshot = session.CaptureSnapshot() })
-        : Results.BadRequest(new { error = "count 必须在 1 到 10000 之间。" }));
+{
+    if (count is <= 0 or > 10000)
+        return Results.BadRequest(new { error = "count 必须在 1 到 10000 之间。" });
+    var result = host.Invoke(session => new { ticks = session.AdvanceTicks(count), snapshot = session.CaptureSnapshot() });
+    return Results.Ok(result);
+});
 
 app.MapPost("/api/scheduler/run-until-idle", (RunSchedulerRequest request, V3SessionDispatcher host) =>
     host.Invoke(session => new { run = session.RunUntilIdle(Math.Clamp(request.MaxTicks, 1, 100000)), snapshot = session.CaptureSnapshot() }));
 
 app.Run();
 
-static IResult Command(V3SessionDispatcher host, Func<JarSystem.V3.Runtime.V3WorldSession, V3CommandResult> command) =>
-    host.Invoke(session =>
+static IResult Command(V3SessionDispatcher host, Func<V3WorldSession, V3CommandResult> command) =>
+    host.Invoke<IResult>(session =>
     {
         var result = command(session);
-        return result.Accepted
-            ? Results.Ok(new { result, snapshot = session.CaptureSnapshot() })
-            : Results.Conflict(new { result });
+        if (!result.Accepted) return Results.Conflict(new { result });
+        return Results.Ok(new { result, snapshot = session.CaptureSnapshot() });
     });
