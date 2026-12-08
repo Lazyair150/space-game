@@ -32,6 +32,18 @@ async function loadMeta() {
   $("#apiVersion").textContent = "API " + state.meta.apiVersion;
   $("#apiCapabilities").innerHTML = state.meta.capabilities.map(x => `<span class="tag">${esc(x)}</span>`).join("");
   $("#apiUnavailable").innerHTML = state.meta.unavailable.map(x => `<span class="tag">${esc(x)}</span>`).join("");
+  await loadDiagnostics();
+}
+async function loadDiagnostics() {
+  const diagnostics = await api("/api/diagnostics");
+  const errors = diagnostics.observerErrors || [];
+  $("#diagnostics").innerHTML = [
+    `<span class="tag">API ${esc(diagnostics.apiVersion)}</span>`,
+    `<span class="tag">Last CommitId ${fmt(diagnostics.lastCommitId)}</span>`,
+    `<span class="tag">${diagnostics.snapshot.isFaulted ? "World Faulted" : "World Healthy"}</span>`,
+    `<span class="tag">${errors.length} Observer Errors</span>`,
+    ...errors.map(error => `<span class="tag danger-tag">${esc(error)}</span>`)
+  ].join("");
 }
 async function loadWorld() {
   state.world = await api("/api/world");
@@ -71,11 +83,22 @@ function renderWorld() {
 }
 function renderWorkbenches() {
   const list = state.world?.workbenches || [];
-  $("#workbenchList").innerHTML = list.length ? list.map(w => `<article class="workbench-card"><div class="card-top"><b>Workbench</b><span class="status-pill ${w.installedAt ? "success" : ""}">${w.installedAt ? "已安装 · " + zoneLabel(w.installedAt) : "未安装"}</span></div><code>${esc(w.id.value || w.id)}</code><div class="workbench-spec"><span>Jar ${w.jarCapacity}</span><span>Liquid ${w.liquidCapacity}</span><span>Main ${(w.mainShapes || []).join(" / ") || "—"}</span><span>Extra ${(w.extraShapes || []).join(" / ") || "—"}</span></div><small>液体库存：${liquidLabel(w.storedLiquidType)} ${w.storedLiquidCount} · 预留 ${w.reservedLiquidCount}</small></article>`).join("") : '<div class="empty-state">当前没有 Workbench 实例。</div>';
+  $("#workbenchList").innerHTML = list.length ? list.map(w => `<article class="workbench-card"><div class="card-top"><b>Workbench</b><span class="status-pill ${w.installedAt ? "success" : ""}">${w.installedAt ? "已安装 · " + zoneLabel(w.installedAt) : "未安装"}</span></div><code>${esc(w.id.value || w.id)}</code><div class="workbench-spec"><span>Jar ${w.jarCapacity}</span><span>Liquid ${w.liquidCapacity}</span><span>Main ${(w.mainShapes || []).join(" / ") || "—"}</span><span>Extra ${(w.extraShapes || []).join(" / ") || "—"}</span></div><small>液体库存：${liquidLabel(w.storedLiquidType)} ${w.storedLiquidCount} · 预留 ${w.reservedLiquidCount}</small>${w.installedAt ? `<button class="button subtle" data-detach-slot="${w.installedAt}">从 ${zoneLabel(w.installedAt)} 卸载</button>` : ""}</article>`).join("") : '<div class="empty-state">当前没有 Workbench 实例。</div>';
   $("#workbenchSelect").innerHTML = list.filter(w => !w.installedAt).map(w => `<option value="${esc(w.id.value || w.id)}">${esc(String(w.id.value || w.id))}</option>`).join("") || '<option value="">没有可安装实例</option>';
   $("#workbenchDetails").innerHTML = list.map(w => `<div class="detail-row"><code>${esc(w.id.value || w.id)}</code><span>${w.installedAt ? zoneLabel(w.installedAt) : "未安装"}</span></div>`).join("");
 }
-async function loadSupply() {
+
+$("#workbenchList").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-detach-slot]");
+  if (!button) return;
+  try {
+    const slot = button.dataset.detachSlot;
+    await api("/api/workbenches/" + encodeURIComponent(slot) + "/detach", {method:"POST"});
+    await loadWorld();
+    toast("Workbench 已从槽位卸载；实例仍保留");
+  } catch(e) { toast(e.message,true); }
+});
+\nasync function loadSupply() {
   const [supply, ledger] = await Promise.all([
     api("/api/supply"),
     api("/api/resources/source-ledger")
