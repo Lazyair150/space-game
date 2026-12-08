@@ -349,6 +349,6 @@ public static class V3ApiVersion
 {
     public const int Major = 1;
     public const int Minor = 0;
-    public const int Patch = 0;
-    public const string Version = "1.0.0-preview.7";
+    public const int Patch = 1;
+    public const string Version = "1.0.0-preview.8";
 }
