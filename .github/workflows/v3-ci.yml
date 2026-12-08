@@ -54,7 +54,7 @@ jobs:
           trap 'kill "$web_pid" 2>/dev/null || true' EXIT
           ready=0
           for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:5080/api/meta > /tmp/v3-meta.json; then
+            if curl --max-time 5 --fail --silent http://127.0.0.1:5080/api/meta > /tmp/v3-meta.json; then
               ready=1
               break
             fi
@@ -64,14 +64,22 @@ jobs:
             cat /tmp/v3-web.log
             exit 1
           fi
-          curl --fail --silent http://127.0.0.1:5080/api/world > /dev/null
-          curl --fail --silent http://127.0.0.1:5080/api/supply > /dev/null
-          curl --fail --silent http://127.0.0.1:5080/api/resources/source-ledger > /dev/null
-          curl --fail --silent http://127.0.0.1:5080/api/diagnostics > /dev/null
-          curl --fail --silent -X POST http://127.0.0.1:5080/api/supply/cycle > /dev/null
-          curl --fail --silent -X POST http://127.0.0.1:5080/api/scheduler/tick > /dev/null
-          curl --fail --silent -X POST http://127.0.0.1:5080/api/simulation/cycle > /dev/null
-          curl --fail --silent -X POST http://127.0.0.1:5080/api/orders/preview \
+          echo "Smoke: world snapshot"
+          curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/world > /dev/null
+          echo "Smoke: supply snapshot"
+          curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/supply > /dev/null
+          echo "Smoke: resource source ledger"
+          curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/resources/source-ledger > /dev/null
+          echo "Smoke: observer diagnostics"
+          curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/diagnostics > /dev/null
+          echo "Smoke: supply cycle"
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/supply/cycle > /dev/null
+          echo "Smoke: scheduler tick"
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/scheduler/tick > /dev/null
+          echo "Smoke: combined simulation cycle"
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/simulation/cycle > /dev/null
+          echo "Smoke: order preview"
+          curl --max-time 30 --fail --silent -X POST http://127.0.0.1:5080/api/orders/preview \
             -H 'Content-Type: application/json' \
             -d '{"type":"A","lines":[{"type":{"shape":"圆","liquid":"Empty"},"count":1}]}' > /dev/null
 
