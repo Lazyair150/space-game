@@ -67,6 +67,7 @@ public sealed class ResourceSupplyEngine
         public required int DeliveryRate { get; init; }
         public int Accumulator { get; set; }
         public bool Paused { get; set; }
+        public bool Backpressured { get; set; }
         public long Sequence { get; set; }
         public Queue<long> JarBuffer { get; } = new();
         public int LiquidBuffer { get; set; }
@@ -186,6 +187,7 @@ public sealed class ResourceSupplyEngine
             var room = Math.Max(0, producer.BufferCapacity - producer.Buffered);
             var accepted = Math.Min(theoretical, room);
             var rejected = theoretical - accepted;
+            producer.Backpressured = rejected > 0;
             if (producer.Kind == SupplyProducerKind.Jar)
             {
                 for (var i = 0; i < accepted; i++)
@@ -326,7 +328,7 @@ public sealed class ResourceSupplyEngine
             ? SupplyProducerStatus.Paused
             : producer.LastError is not null
                 ? SupplyProducerStatus.Faulted
-                : producer.Blocked > 0 && producer.Buffered >= producer.BufferCapacity
+                : producer.Backpressured
                     ? SupplyProducerStatus.Backpressured
                     : producer.Buffered > 0
                         ? SupplyProducerStatus.Buffering
