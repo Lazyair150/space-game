@@ -5,7 +5,17 @@ const defaultShapeCatalog = [
   { id: 3, name: "长", symbol: "▱", color: "#34d399" },
   { id: 4, name: "三角", symbol: "△", color: "#fbbf24" }
 ];
-const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), shapeCatalogDirty: false, supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, monitorRefreshPending: false, runner: null, runnerCycles: null, runnerPollingBusy: false, lastEventRefreshCycle: null, meta: null, selectedView: "overview", jarReplayData: new Map(), jarReplayPositions: new Map(), executionReplayPositions: new Map(), jarReplayTimer: null };
+function readStoredOrderInstances() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem("v3-order-instances") || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+const state = { world: null, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), shapeCatalogDirty: false, worldOptions: null, orderInstances: readStoredOrderInstances(), planInitialized: false, supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, monitorRefreshPending: false, runner: null, runnerCycles: null, runnerPollingBusy: false, lastEventRefreshCycle: null, meta: null, selectedView: "overview", jarReplayData: new Map(), jarReplayPositions: new Map(), executionReplayPositions: new Map(), jarReplayTimer: null };
+function persistOrderInstances() {
+  localStorage.setItem("v3-order-instances", JSON.stringify(state.orderInstances));
+}
+
 const liquidLabel = (value) => ({ Empty: "空", Yin: "阴", Yang: "阳" }[value] || value || "—");
 const zoneLabel = (value) => ({ Resource: "资源区", Main: "主工作台", Secondary: "从工作台", Order: "订单区" }[value] || value);
 const shapeMeta = (name) => state.shapeCatalog.find(shape => shape.name === name) || { symbol: "◇", color: "#7dd3fc" };
@@ -244,17 +254,9 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
   const secondaryExtra = names.filter(name => !secondaryMain.includes(name)).slice(0, 2);
   const options = {
     shapeCatalog,
-    mainWorkbench: {
-      jarCapacity: 8, liquidCapacity: 12,
-      mainShapes, extraShapes,
-      acceptedLiquids: ["Yin", "Yang"], storedLiquidType: "Yin", storedLiquidCount: 4
-    },
-    secondaryWorkbench: {
-      jarCapacity: 8, liquidCapacity: 12,
-      mainShapes: secondaryMain, extraShapes: secondaryExtra,
-      acceptedLiquids: ["Yin", "Yang"], storedLiquidType: "Yang", storedLiquidCount: 4
-    },
-    initialResourceLiquidType: "Yin",
+    mainWorkbench: null,
+    secondaryWorkbench: null,
+    initialResourceLiquidType: "Empty",
     initialResourceLiquidCount: 0,
     resourceJarCapacity: Number(form.get("resourceJarCapacity")),
     resourceLiquidCapacity: Number(form.get("resourceLiquidCapacity")),
@@ -263,6 +265,9 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
   try {
     if(state.runner?.running) { state.runner=await api("/api/simulation/runner/stop",{method:"POST"}); renderWorldRunner(); }
     const result = await api("/api/world/recreate", { method:"POST", body:JSON.stringify(options) });
+    state.worldOptions = options;
+    state.planInitialized = false;
+    state.monitors = [];
     state.preview = null; state.previewRequest = null;
     $("#startOrderBtn").disabled = true;
     state.world = result.snapshot;
@@ -271,7 +276,8 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
     state.shapeCatalogDirty = false;
     renderShapeCatalogEditor();
     $("#worldSetupResult").textContent = "新 World 已创建：" + String(state.world.id?.value || state.world.id);
-    toast("World 已按新配置重建");
+    renderOrderWarehouse();
+    toast("空 World 已按基础配置重建；请创建并装配 Workbench、生产器和订单");
     showView("overview");
   } catch (error) { toast(error.message, true); }
 });
@@ -473,8 +479,11 @@ $("#worldRunToggleBtn").addEventListener("click",async()=>{
       state.runner=await api("/api/simulation/runner/stop",{method:"POST"});
       toast("世界自动运行已暂停");
     } else {
+      await loadWorld();
+      await initializeOrderPlan();
       state.runner=await api("/api/simulation/runner/start",{method:"POST",body:JSON.stringify({intervalMilliseconds:Number($("#worldRunInterval").value)})});
-      toast("世界已启动：持续生产供给并推进 Scheduler");
+      const assigned=state.orderInstances.filter(item=>item.assignment==="A"||item.assignment==="B").length;
+      toast(`世界初始化完成：已求解 ${assigned} 张已装配订单，开始持续生产与调度`);
     }
     renderWorldRunner();
   } catch(error) { toast(error.message,true); }
@@ -579,14 +588,14 @@ function readOrderLines() {
     count: Number(row.querySelector("[data-order-count]").value)
   }));
 }
-function currentOrderRequest() {
+function currentOrderRequest(type = "A") {
   const lines = readOrderLines();
   if (!lines.length) throw new Error("订单至少需要一条 JarType 需求。");
   if (lines.some(line => !line.type.shape || !Number.isInteger(line.count) || line.count <= 0))
     throw new Error("每条需求都必须填写形状，数量必须是正整数。");
   const unique = new Set(lines.map(line => JSON.stringify([line.type.shape, line.type.liquid])));
   if (unique.size > 9) throw new Error("单个订单最多包含 9 种不同 JarType 需求。");
-  return { type: $("#orderForm").querySelector('[name="type"]').value, lines };
+  return { type, lines };
 }
 function updateOrderSummary() {
   const rows = readOrderLines();
@@ -618,35 +627,76 @@ $("#addOrderLineBtn").addEventListener("click", () => {
   addOrderLine();
   invalidateOrderPreview();
 });
-$("#orderForm").querySelector('[name="type"]').addEventListener("change", invalidateOrderPreview);
-$("#orderForm").addEventListener("submit", async (event) => {
+// Order instances are drafts until assigned to A or B; no per-form Preview/Start action.
+$("#orderForm").addEventListener("submit", event => {
   event.preventDefault();
+  const form=event.currentTarget;
   try {
-    const request = currentOrderRequest();
-    const preview = await api("/api/orders/preview", {method:"POST",body:JSON.stringify(request)});
-    state.preview = preview;
-    state.previewRequest = request;
-    state.previewWorldVersion = preview.worldVersion;
-    state.previewSessionRevision = preview.sessionRevision;
-    renderPreview();
-    $("#startOrderBtn").disabled = !preview.feasible;
-    toast(preview.feasible ? "当前资源可行" : "当前资源不可行", !preview.feasible);
-  } catch(e) { toast(e.message,true); }
+    const request=currentOrderRequest("A");
+    const name=String(new FormData(form).get("orderName")||"").trim();
+    if(!name)throw new Error("请为订单实例填写名称。");
+    const instance={id:crypto.randomUUID(),name,assignment:null,lines:request.lines.map(line=>({type:{...line.type},count:line.count})),createdAt:new Date().toISOString(),executionHandle:null};
+    state.orderInstances.push(instance);
+    persistOrderInstances();
+    renderOrderWarehouse();
+    form.querySelector('[name="orderName"]').value="";
+    toast("订单实例已创建并放入未分配仓库；尚未求解或占用资源");
+  } catch(error) { toast(error.message,true); }
 });
-$("#startOrderBtn").addEventListener("click", async () => {
-  try {
-    if (!state.preview || !state.preview.feasible || !state.previewRequest) throw new Error("请先完成可行的订单 Preview。");
-    await loadWorld();
-    if (!state.preview || state.world.version !== state.previewWorldVersion || state.world.sessionRevision !== state.previewSessionRevision)
-      throw new Error("World 已变化，旧 Preview 失效，请重新预览。");
-    const r = await api("/api/orders/start", {method:"POST",body:JSON.stringify(state.previewRequest)});
-    await loadWorld();
-    await loadWorldFlowEvents();
-    toast("Execution 已启动：" + (r.executionHandle.value || r.executionHandle) + "；已返回世界总览");
-    showView("overview");
-  } catch(e) { toast(e.message,true); }
+function orderRequestFor(instance) {
+  if(!instance || !["A","B"].includes(instance.assignment))throw new Error("订单尚未装配到 A 或 B 区域。");
+  return {type:instance.assignment,lines:instance.lines.map(line=>({type:{...line.type},count:line.count}))};
+}
+function renderOrderWarehouse() {
+  const groups={unassigned:[],A:[],B:[]};
+  for(const item of state.orderInstances)groups[item.assignment==="A"?"A":item.assignment==="B"?"B":"unassigned"].push(item);
+  const render=(items)=>items.length?items.map(item=>{
+    const assignment=item.assignment||"";
+    return `<article class="warehouse-order-card">
+      <div class="card-top"><b>${esc(item.name)}</b><button class="button tiny danger subtle" data-delete-order="${item.id}">删除</button></div>
+      <code>${esc(item.id.slice(0,12))}</code>
+      <div class="requirement-list">${item.lines.map(line=>`<span>${esc(line.type.shape)} / ${liquidLabel(line.type.liquid)} × ${line.count}</span>`).join("")}</div>
+      <label>装配区域 <select data-order-assignment="${item.id}"><option value="" ${!assignment?"selected":""}>未分配（留在仓库）</option><option value="A" ${assignment==="A"?"selected":""}>A · 主工作台路线</option><option value="B" ${assignment==="B"?"selected":""}>B · 主 + 从工作台路线</option></select></label>
+      <small>${item.executionHandle?"Execution："+esc(String(item.executionHandle).slice(0,12)):assignment?"已装配，等待世界初始化":"尚未装配"}</small>
+    </article>`;
+  }).join(""):'<div class="empty-state">暂无订单实例。</div>';
+  $("#orderWarehouseUnassigned").innerHTML=render(groups.unassigned);
+  $("#orderWarehouseA").innerHTML=render(groups.A);
+  $("#orderWarehouseB").innerHTML=render(groups.B);
+  $("#orderWarehouseCount").textContent=`${state.orderInstances.length} 个订单 · A区 ${groups.A.length} · B区 ${groups.B.length} · 未分配 ${groups.unassigned.length}`;
+}
+document.querySelector(".order-warehouse-grid").addEventListener("change",event=>{
+  const select=event.target.closest("[data-order-assignment]");
+  if(!select)return;
+  const item=state.orderInstances.find(x=>x.id===select.dataset.orderAssignment);
+  if(!item)return;
+  item.assignment=select.value||null;
+  item.executionHandle=null;
+  persistOrderInstances();
+  state.planInitialized=false;
+  state.monitors=[];
+  renderOrderWarehouse();
+  renderOrderMonitors();
+  toast(item.assignment?`订单已装配到 ${item.assignment} 区域；下次启动世界时参与统一初始化`:"订单已退回未分配仓库");
 });
-addOrderLine("圆", "Empty", 1);
+document.querySelector(".order-warehouse-grid").addEventListener("click",event=>{
+  const button=event.target.closest("[data-delete-order]");
+  if(!button)return;
+  state.orderInstances=state.orderInstances.filter(x=>x.id!==button.dataset.deleteOrder);
+  persistOrderInstances();
+  state.monitors=state.monitors.filter(x=>x.id!==button.dataset.deleteOrder);
+  state.planInitialized=false;
+  renderOrderWarehouse();
+  renderOrderMonitors();
+});
+async function initializeOrderPlan() {
+  const assigned=state.orderInstances.filter(item=>item.assignment==="A"||item.assignment==="B");
+  state.monitors=assigned.map(item=>({id:item.id,name:item.name,request:orderRequestFor(item),preview:null,checking:false,error:null,orderInstanceId:item.id}));
+  state.planInitialized=true;
+  renderOrderMonitors();
+  if(assigned.length)await refreshOrderMonitors();
+  else $("#monitorStatus").textContent="没有已装配订单；世界仍可启动并持续生产资源";
+}
 function orderFingerprint(request) {
   return JSON.stringify({type:request.type,lines:[...request.lines].map(x=>({shape:x.type.shape,liquid:x.type.liquid,count:x.count})).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))});
 }
@@ -661,7 +711,7 @@ function renderOrderMonitors() {
     const cardClass=feasible?"monitor-feasible":current?"monitor-infeasible":p?"monitor-stale":"";
     const statusVariant=item.checking||!current?"accent":feasible?"success":"danger";
     return `<article class="monitor-card ${cardClass}">
-      <div class="card-top"><div><b>监视订单 ${index+1}</b><span class="status-pill ${statusVariant}">${status}</span></div><button class="button danger subtle" data-remove-monitor="${item.id}">移除</button></div>
+      <div class="card-top"><div><b>${esc(item.name||("订单 "+(index+1)))}</b><span class="status-pill ${statusVariant}">${status}</span></div><span class="tag">实例订单</span></div>
       <div class="requirement-list">${item.request.lines.map(line=>`<span>${esc(line.type.shape)} / ${liquidLabel(line.type.liquid)} × ${line.count}</span>`).join("")}</div>
       <div class="monitor-meta">${p?`<span>WorldVersion ${p.worldVersion}</span><span>SessionRevision ${p.sessionRevision}</span><span>Planner Cost ${p.plannerCost}</span>`:"等待检测结果"}</div>
       <p class="monitor-message">${esc(item.error || p?.message || "等待检测结果")}</p>
@@ -697,18 +747,17 @@ async function refreshOrderMonitors() {
     if(needsLatestSnapshot) window.setTimeout(refreshOrderMonitors,0);
   }
 }
-$("#monitorCurrentOrderBtn").addEventListener("click",()=>{
-  try{
-    const request=currentOrderRequest(), fingerprint=orderFingerprint(request);
-    if(state.monitors.some(x=>x.fingerprint===fingerprint)){toast("该订单已经在监视列表中");return;}
-    state.monitors.push({id:crypto.randomUUID(),fingerprint,request,preview:null,checking:false});
-    renderOrderMonitors();refreshOrderMonitors();toast("订单已加入可行性监视");
-  }catch(error){toast(error.message,true);}
+$("#monitorCurrentOrderBtn").addEventListener("click",async()=>{
+  try {
+    await loadWorld();
+    await initializeOrderPlan();
+    toast(`已重新求解 ${state.monitors.length} 张已装配订单`);
+  } catch(error) { toast(error.message,true); }
 });
 $("#refreshMonitorsBtn").addEventListener("click",refreshOrderMonitors);
 $("#orderMonitorList").addEventListener("click",async event=>{
   const remove=event.target.closest("[data-remove-monitor]"),run=event.target.closest("[data-run-monitor]");
-  if(remove){state.monitors=state.monitors.filter(x=>x.id!==remove.dataset.removeMonitor);renderOrderMonitors();return;}
+  if(remove){return;}
   if(!run)return;
   const item=state.monitors.find(x=>x.id===run.dataset.runMonitor);if(!item)return;
   run.disabled=true;
@@ -717,9 +766,11 @@ $("#orderMonitorList").addEventListener("click",async event=>{
     item.preview=fresh;item.checkedAt=Date.now();
     if(!fresh.feasible){renderOrderMonitors();throw new Error("最新库存下订单不可行，未启动执行。");}
     const started=await api("/api/orders/start",{method:"POST",body:JSON.stringify(item.request)});
+    const orderInstance=state.orderInstances.find(x=>x.id===item.orderInstanceId);
+    if(orderInstance){orderInstance.executionHandle=started.executionHandle.value||started.executionHandle;persistOrderInstances();renderOrderWarehouse();}
     await loadWorld();
     await loadWorldFlowEvents();
-    toast("已启动监视订单 Execution："+(started.executionHandle.value||started.executionHandle)+"；资源总览已同步");
+    toast("已启动订单 "+(item.name||"")+" Execution："+(started.executionHandle.value||started.executionHandle)+"；资源总览已同步");
   }catch(error){toast(error.message,true);renderOrderMonitors();}
 });
 function renderPreview() {
