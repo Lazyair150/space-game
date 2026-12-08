@@ -1605,6 +1605,15 @@ public sealed class Execution
         if (!deliveryPostconditionsSatisfied)
         {
             _state = ExecutionState.Failed;
+            Emit(new ExecutionEvent(
+                ExecutionEventKind.Failed,
+                "交付事实已提交，但交付后的锁定/预留清理后置条件未通过。",
+                0,
+                0,
+                Cost: 0,
+                StepStatus: "Failed",
+                CanRetry: false,
+                StepChecks: deliveryChecks));
             return _state;
         }
         return _state;
