@@ -98,6 +98,7 @@ public sealed class ApiPublicSurfaceTests
         var expectedProperties = new Dictionary<string, string[]>
         {
             ["V3CommandResult"] = ["Accepted:Boolean", "DetailCode:String", "EntityId:Nullable<Guid>", "ErrorCode:V3ErrorCode", "Message:String"],
+            ["V3ShapeDefinition"] = ["Color:String", "Id:Int32", "Name:String", "Symbol:String"],
             ["V3ExecutionSnapshot"] = ["ActualCost:Int32", "DeliveredJars:Int32", "EventCount:Int32", "ExecutionId:Nullable<Int32>", "Handle:V3ExecutionHandle", "StageIndex:Int32", "StageName:String", "StageOk:Boolean", "State:V3ExecutionState", "StepCount:Int32", "TotalJars:Int32"],
             ["V3JarSnapshot"] = ["Id:V3JarId", "IsLocked:Boolean", "LockedBy:Nullable<V3ExecutionHandle>", "LockedExecutionId:Nullable<Int32>", "Type:V3JarType"],
             ["V3OrderActionPreview"] = ["Description:String", "FromPhase:Int32", "FromZone:Nullable<V3Zone>", "JarPayload:IReadOnlyList<V3OrderJarRequirement>", "Kind:V3OrderActionKind", "LiquidCost:Int32", "LiquidCount:Int32", "LiquidType:V3Liquid", "Operation:String", "PlannerCost:Int32", "SourceJar:Nullable<V3JarType>", "TargetJar:Nullable<V3JarType>", "ToPhase:Int32", "ToZone:Nullable<V3Zone>", "WorkbenchZone:Nullable<V3Zone>"],
@@ -109,7 +110,7 @@ public sealed class ApiPublicSurfaceTests
             ["V3SchedulerTick"] = ["Blocked:Boolean", "BlockReasons:IReadOnlyList<String>", "Events:Int32", "Pumped:Int32", "Waiting:Int32"],
             ["V3StateChangedEventArgs"] = ["Reason:String", "SchedulerTick:Int32", "SessionRevision:Int64", "WorldId:V3WorldId", "WorldVersion:Int32"],
             ["V3WorkbenchSnapshot"] = ["AcceptedLiquids:IReadOnlyList<V3Liquid>", "AvailableLiquidCount:Int32", "ExtraShapes:IReadOnlyList<String>", "Generation:Int32", "Id:V3WorkbenchId", "InstalledAt:Nullable<V3Zone>", "JarCapacity:Int32", "JarCount:Int32", "LiquidCapacity:Int32", "MainShapes:IReadOnlyList<String>", "PendingResultCount:Int32", "Queue:IReadOnlyList<V3WorkbenchQueueEntry>", "QueueCount:Int32", "ReservedLiquidCount:Int32", "StoredLiquidCount:Int32", "StoredLiquidType:V3Liquid"],
-            ["V3WorldSnapshot"] = ["Executions:IReadOnlyList<V3ExecutionSnapshot>", "Id:V3WorldId", "IsFaulted:Boolean", "IsSealed:Boolean", "SchedulerTick:Int32", "SessionRevision:Int64", "Version:Int32", "Workbenches:IReadOnlyList<V3WorkbenchSnapshot>", "Zones:IReadOnlyList<V3ZoneSnapshot>"],
+            ["V3WorldSnapshot"] = ["Executions:IReadOnlyList<V3ExecutionSnapshot>", "Id:V3WorldId", "IsFaulted:Boolean", "IsSealed:Boolean", "SchedulerTick:Int32", "SessionRevision:Int64", "Version:Int32", "Workbenches:IReadOnlyList<V3WorkbenchSnapshot>", "Zones:IReadOnlyList<V3ZoneSnapshot>", "ShapeCatalog:IReadOnlyList<V3ShapeDefinition>"],
             ["V3ZoneSnapshot"] = ["AvailableLiquidCount:Int32", "JarCapacity:Int32", "Jars:IReadOnlyList<V3JarSnapshot>", "LiquidCapacity:Int32", "LiquidStocks:IReadOnlyList<V3LiquidStock>", "Reservations:IReadOnlyList<V3Reservation>", "ReservedLiquidCount:Int32", "SlotGeneration:Int32", "StoredLiquidCount:Int32", "StoredLiquidType:V3Liquid", "Version:Int32", "WorkbenchId:Nullable<V3WorkbenchId>", "Zone:V3Zone"],
             ["V3CommitRecord"] = ["CommitId:Int64", "ExecutionId:Nullable<Int32>", "Facts:IReadOnlyList<String>", "SnapshotCaptureFailed:Boolean", "Transition:String", "Workbenches:IReadOnlyList<V3WorkbenchSnapshot>", "WorldId:V3WorldId", "WorldVersion:Int32", "Zones:IReadOnlyList<V3ZoneSnapshot>"],
             ["V3DeliveredJar"] = ["Id:V3JarId", "Liquid:V3Liquid", "Shape:String"],
@@ -168,6 +169,7 @@ public sealed class ApiPublicSurfaceTests
                 "JarSystem.V3.Contracts.V3ResourceAddress",
                 "JarSystem.V3.Contracts.V3SchedulerRun",
                 "JarSystem.V3.Contracts.V3SchedulerTick",
+                "JarSystem.V3.Contracts.V3ShapeDefinition",
                 "JarSystem.V3.Contracts.V3StateChangedEventArgs",
                 "JarSystem.V3.Contracts.V3WorkbenchDefinition",
                 "JarSystem.V3.Contracts.V3WorkbenchId",
