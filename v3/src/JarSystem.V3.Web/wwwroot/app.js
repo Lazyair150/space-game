@@ -366,6 +366,32 @@ $("#createLiquidProducerForm").addEventListener("submit", async event => {
   } catch (error) { toast(error.message, true); }
 });
 $("#supplyCycleBtn").addEventListener("click", async () => { try { state.supply = await api("/api/supply/cycle",{method:"POST"}); await loadWorld(); renderSupply(); toast("供给周期已推进；未推进 Scheduler"); } catch(e){toast(e.message,true);} });
+$("#simulationCyclesBtn").addEventListener("click", async () => {
+  const count = Number($("#simulationCycleCount").value);
+  if (!Number.isInteger(count) || count < 1 || count > 1000) {
+    toast("周期数必须是 1 到 1000 的整数", true);
+    return;
+  }
+  const button = $("#simulationCyclesBtn");
+  button.disabled = true;
+  const original = button.textContent;
+  button.textContent = "世界推进中…";
+  try {
+    const result = await api(`/api/simulation/cycles/${count}`, {method:"POST"});
+    state.world = result.world;
+    state.supply = result.supply;
+    renderWorld();
+    renderSupply();
+    toast(`已完成 ${result.completedCycles} 个模拟周期`);
+  } catch (error) {
+    toast(error.message, true);
+    await loadWorld();
+    await loadSupply();
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+});
 $("#simulationCycleBtn").addEventListener("click", async () => { try { const r=await api("/api/simulation/cycle",{method:"POST"}); state.supply=r.supply; state.world=r.world; renderWorld(); renderSupply(); toast("供给已先执行，随后推进一个 Scheduler Tick"); } catch(e){toast(e.message,true);} });
 
 $("#workbenchForm").addEventListener("submit", async (event) => {
