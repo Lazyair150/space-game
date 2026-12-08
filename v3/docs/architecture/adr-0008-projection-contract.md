@@ -6,6 +6,17 @@
 - 分支：`v3/event-model-contract`
 - 关联：`architecture/adr-0005-jar-stable-identity-in-core.md`、`architecture/adr-0006-physical-world-contract.md`、`architecture/adr-0007-process-contract.md`、`fps-world/docs/15-资源工作台技能系统主次设计决策.md`、`fps-world/docs/18-DESIGN-002-V3能力差异审计与最小演进方案.md`
 
+## 实现现状刷新（2026-12-08，合并后源码核对）
+
+本节以下原始问题清单记录的是 2026-12-07 的诊断快照；其中“Web/FPS 尚未接入 JarId”的描述已经过时，不能再作为当前缺口。
+
+- **Core / Runtime**：Core Jar 保持稳定身份；Runtime 派生 `V3JarId`，快照逐只投影身份；Execution 事件携带 Jar 移动、改写和交付事实。
+- **Web**：当前 `JarSystem.V3.Web.csproj` 仅引用 Contracts + Runtime；`Program.cs` 通过 `V3SessionDispatcher` 串行访问 `V3WorldSession`，提供世界快照、提交记录和执行事件读取。旧 `GameSession.cs` 已从项目编译项排除，不代表当前 Web 运行路径。
+- **FPS**：`FpsWorld.csproj` 仅引用 Contracts + Runtime；转移命令以 `jarId` 寻址；`game.js` 的 `reconcileJarMarbles` 以 `JarId` 维护视觉对象，快照负责对象存在与槽位，事件负责过程表现。
+- **结论**：PROJ-01/02/03/04 的主要身份与宿主边界迁移已经落地。ADR-0008 保留为投影目标契约；后续评审应聚焦其不变式是否完整、快照/事件冲突时的对账边界及可验证验收，不得重复把已完成的宿主迁移列作未实施事项。
+
+---
+
 ## 问题
 
 用户希望资源区持续出现各种形状 Jar，并以弹珠式进入槽位、在区域间流动、被工作台处理、最终交付。这个目标要求宿主把**同一只 Jar 的轨迹**画出来，而不是在每次变化时生成一个新的视觉对象。
@@ -17,7 +28,7 @@
 - 区快照逐只带 Id（`V3WorldSession.cs:425-443`）；
 - Execution 有 `JarMoves/JarChanges/LiquidMove`（`Execution.cs:31-60`）。
 
-但宿主侧还没有接上：
+但在 2026-12-07 初始诊断时，宿主侧尚未接上（此处已由上方 2026-12-08 现状刷新覆盖）：
 
 - Web DTO 的 `JarDto/JarMoveDto/JarChangeDto` 都没有 JarId（`GameSession.cs:905-931`），`ToEventDto` 只投影类型与下标（`GameSession.cs:747-786`）；
 - FPS 只在 `JarProduced` 事件里生成随机弹珠特效（`game.js:744-749`），资源区按 `jar.index` 生成转移按钮（`game.js:876-881`）。
