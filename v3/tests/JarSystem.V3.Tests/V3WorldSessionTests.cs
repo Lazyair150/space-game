@@ -568,8 +568,8 @@ public sealed class V3WorldSessionTests
 
         Assert.Equal(lockedJar.Id, move.Id);
         Assert.Equal(move.Id, deliveredJar.Id);
-        Assert.Equal("Resource", move.FromZone);
-        Assert.Equal("Main", move.ToZone);
+        Assert.Equal("资源区", move.FromZone);
+        Assert.Equal("主工作台区", move.ToZone);
         Assert.Equal(0, move.SourceIndex);
         Assert.Equal(0, move.TargetIndex);
         Assert.Equal("圆", lockedJar.Shape);
