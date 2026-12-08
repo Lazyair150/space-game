@@ -1107,7 +1107,7 @@ async function restoreWorldConfig(config) {
   validateWorldConfig(config);
   const world=config.world||{};
   if(state.runner?.running){state.runner=await api("/api/simulation/runner/stop",{method:"POST"});renderWorldRunner();}
-  state.monitors=[];state.orderInstances=[];
+  state.monitors=[];
   const options={
     shapeCatalog:world.shapeCatalog,mainWorkbench:null,secondaryWorkbench:null,
     initialResourceLiquidType:world.initialResourceLiquidType||"Empty",
