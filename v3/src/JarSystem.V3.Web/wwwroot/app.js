@@ -1,5 +1,5 @@
 const $ = (selector) => document.querySelector(selector);
-const state = { world: null, supply: null, sourceLedger: [], preview: null, meta: null, selectedView: "overview" };
+const state = { world: null, supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, meta: null, selectedView: "overview" };
 const liquidLabel = (value) => ({ Empty: "空", Yin: "阴", Yang: "阳" }[value] || value || "—");
 const zoneLabel = (value) => ({ Resource: "资源区", Main: "主工作台", Secondary: "从工作台", Order: "订单区" }[value] || value);
 const fmt = (value) => Number(value ?? 0).toLocaleString("zh-CN");
@@ -215,14 +215,89 @@ $("#workbenchForm").addEventListener("submit", async (event) => {
 });
 $("#attachForm").addEventListener("submit", async (event) => {event.preventDefault();const f=new FormData(event.currentTarget);try{const r=await api("/api/workbenches/attach",{method:"POST",body:JSON.stringify({slot:f.get("slot"),workbenchId:{value:f.get("workbenchId")}})});state.world=r.snapshot;renderWorld();toast("Workbench 已安装");}catch(e){toast(e.message,true);}});
 
-function currentOrderRequest() {
-  const f = new FormData($("#orderForm"));
-  return {type:f.get("type"),lines:[{type:{shape:String(f.get("shape")).trim(),liquid:f.get("liquid")},count:Number(f.get("count"))}]};
+function addOrderLine(shape = "", liquid = "Empty", count = 1) {
+  const row = document.createElement("div");
+  row.className = "order-line";
+  row.innerHTML = `<label>形状 <input data-order-shape value="${esc(shape)}" placeholder="例如：圆" required></label>
+    <label>液性 <select data-order-liquid><option value="Empty" ${liquid==="Empty"?"selected":""}>空</option><option value="Yin" ${liquid==="Yin"?"selected":""}>阴</option><option value="Yang" ${liquid==="Yang"?"selected":""}>阳</option></select></label>
+    <label>数量 <input data-order-count type="number" min="1" step="1" value="${count}" required></label>
+    <button class="button danger subtle" data-remove-order-line type="button" aria-label="移除此需求">移除</button>`;
+  $("#orderLines").append(row);
+  updateOrderSummary();
 }
-$("#orderForm").addEventListener("submit", async (event) => {
-  event.preventDefault(); try {state.preview=await api("/api/orders/preview",{method:"POST",body:JSON.stringify(currentOrderRequest())});renderPreview();$("#startOrderBtn").disabled=!state.preview.feasible;toast(state.preview.feasible?"当前资源可行":"当前资源不可行",!state.preview.feasible);}catch(e){toast(e.message,true);}
+function readOrderLines() {
+  return [...document.querySelectorAll(".order-line")].map(row => ({
+    type: { shape: row.querySelector("[data-order-shape]").value.trim(), liquid: row.querySelector("[data-order-liquid]").value },
+    count: Number(row.querySelector("[data-order-count]").value)
+  }));
+}
+function currentOrderRequest() {
+  const lines = readOrderLines();
+  if (!lines.length) throw new Error("订单至少需要一条 JarType 需求。");
+  if (lines.some(line => !line.type.shape || !Number.isInteger(line.count) || line.count <= 0))
+    throw new Error("每条需求都必须填写形状，数量必须是正整数。");
+  const unique = new Set(lines.map(line => JSON.stringify([line.type.shape, line.type.liquid])));
+  if (unique.size > 9) throw new Error("单个订单最多包含 9 种不同 JarType 需求。");
+  return { type: $("#orderForm").elements.type.value, lines };
+}
+function updateOrderSummary() {
+  const rows = readOrderLines();
+  const valid = rows.filter(line => line.type.shape && Number.isInteger(line.count) && line.count > 0);
+  const unique = new Set(valid.map(line => JSON.stringify([line.type.shape, line.type.liquid])));
+  const total = valid.reduce((sum, line) => sum + line.count, 0);
+  $("#orderSummary").textContent = `${unique.size} 种不同 JarType · ${rows.length} 条需求行 · 合计 ${fmt(total)} 只 Jar`;
+  $("#addOrderLineBtn").disabled = rows.length >= 9;
+}
+function invalidateOrderPreview() {
+  state.preview = null;
+  state.previewRequest = null;
+  $("#startOrderBtn").disabled = true;
+  $("#previewResult").className = "empty-state";
+  $("#previewResult").textContent = "需求或 World 状态已变化。请重新 Preview 后再启动。";
+}
+$("#orderLines").addEventListener("input", () => { updateOrderSummary(); invalidateOrderPreview(); });
+$("#orderLines").addEventListener("change", () => { updateOrderSummary(); invalidateOrderPreview(); });
+$("#orderLines").addEventListener("click", event => {
+  const remove = event.target.closest("[data-remove-order-line]");
+  if (!remove) return;
+  if (document.querySelectorAll(".order-line").length <= 1) { toast("订单至少保留一条需求行", true); return; }
+  remove.closest(".order-line").remove();
+  updateOrderSummary();
+  invalidateOrderPreview();
 });
-$("#startOrderBtn").addEventListener("click", async () => {try{const r=await api("/api/orders/start",{method:"POST",body:JSON.stringify(currentOrderRequest())});state.world=r.snapshot;renderWorld();toast("Execution 已启动："+(r.executionHandle.value||r.executionHandle));showView("executions");}catch(e){toast(e.message,true);}});
+$("#addOrderLineBtn").addEventListener("click", () => {
+  if (document.querySelectorAll(".order-line").length >= 9) return;
+  addOrderLine();
+  invalidateOrderPreview();
+});
+$("#orderForm").elements.type.addEventListener("change", invalidateOrderPreview);
+$("#orderForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    const request = currentOrderRequest();
+    const preview = await api("/api/orders/preview", {method:"POST",body:JSON.stringify(request)});
+    state.preview = preview;
+    state.previewRequest = request;
+    state.previewWorldVersion = preview.worldVersion;
+    state.previewSessionRevision = preview.sessionRevision;
+    renderPreview();
+    $("#startOrderBtn").disabled = !preview.feasible;
+    toast(preview.feasible ? "当前资源可行" : "当前资源不可行", !preview.feasible);
+  } catch(e) { toast(e.message,true); }
+});
+$("#startOrderBtn").addEventListener("click", async () => {
+  try {
+    if (!state.preview || !state.preview.feasible || !state.previewRequest) throw new Error("请先完成可行的订单 Preview。");
+    if (state.world && (state.world.version !== state.previewWorldVersion || state.world.sessionRevision !== state.previewSessionRevision))
+      throw new Error("World 已变化，旧 Preview 失效，请重新预览。");
+    const r = await api("/api/orders/start", {method:"POST",body:JSON.stringify(state.previewRequest)});
+    state.world = r.snapshot;
+    renderWorld();
+    toast("Execution 已启动：" + (r.executionHandle.value || r.executionHandle));
+    showView("executions");
+  } catch(e) { toast(e.message,true); }
+});
+addOrderLine("圆", "Empty", 1);
 function renderPreview() {
   const p=state.preview; if(!p)return;
   $("#previewResult").className="preview-result";
@@ -240,7 +315,7 @@ async function renderExecutions() {
 }
 $("#executionList").addEventListener("click",async(event)=>{
  const inspect=event.target.closest("[data-inspect]"),abort=event.target.closest("[data-abort]");
- try{if(inspect){const r=await api("/api/executions/"+inspect.dataset.inspect);$("#event-"+CSS.escape(inspect.dataset.inspect)).innerHTML=(r.events||[]).map(e=>`<div class="event-row"><b>#${e.sequence} ${esc(e.kind)}</b><span>${esc(e.description)}</span><small>Cost ${e.cost} · Jars ${e.jarCount} · Liquid ${e.liquidCount}</small></div>`).join("")||"暂无事件";}
+ try{if(inspect){const r=await api("/api/executions/"+inspect.dataset.inspect);$("#event-"+CSS.escape(inspect.dataset.inspect)).innerHTML=(r.events||[]).map(e=>`<div class="event-row"><b>#${e.sequence} · ${esc(e.kind)} · Stage ${e.stageIndex}</b><span>${esc(e.description)}</span><small>Actual Cost ${e.cost} · Jar Count ${e.jarCount} · Liquid Count ${e.liquidCount} · ${esc(e.fromZone||"—")} → ${esc(e.toZone||"—")}</small>${(e.deliveredJars||[]).length?`<div class="delivered-facts"><b>已交付 Jar 身份</b>${e.deliveredJars.map(j=>`<code>${esc(j.id?.value||j.id)} · ${esc(j.shape)} / ${liquidLabel(j.liquid)}</code>`).join("")}</div>`:""}</div>`).join("")||"暂无事件";}
  if(abort){await api("/api/executions/"+abort.dataset.abort+"/abort",{method:"POST",body:JSON.stringify({reason:"由 V3 World Console 操作者终止"})});await renderExecutions();toast("终止命令已提交");}}
  catch(e){toast(e.message,true);}
 });
