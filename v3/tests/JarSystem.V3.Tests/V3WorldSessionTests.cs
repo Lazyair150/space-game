@@ -619,6 +619,11 @@ public sealed class V3WorldSessionTests
         Assert.All(snapshot.Zones, zone => Assert.Equal(0, (zone.Reservations ?? Array.Empty<V3Reservation>())
             .Where(reservation => reservation.ExecutionId == aborted.ExecutionId)
             .Sum(reservation => reservation.Count)));
+        Assert.All(snapshot.Workbenches, bench =>
+        {
+            Assert.Equal(0, bench.QueueCount);
+            Assert.Equal(0, bench.PendingResultCount);
+        });
     }
 
     [Fact]
@@ -1154,6 +1159,12 @@ public sealed class V3WorldSessionTests
         session.RunUntilIdle(32);
         Assert.True(session.TryGetExecution(handle, out var execution));
         Assert.Equal(V3ExecutionState.Delivered, execution!.State);
+        var deliveredSnapshot = session.CaptureSnapshot();
+        Assert.All(deliveredSnapshot.Workbenches, bench =>
+        {
+            Assert.Equal(0, bench.QueueCount);
+            Assert.Equal(0, bench.PendingResultCount);
+        });
 
         var delivered = Assert.Single(
             session.GetExecutionEvents(handle),
