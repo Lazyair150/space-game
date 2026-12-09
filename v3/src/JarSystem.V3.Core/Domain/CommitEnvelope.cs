@@ -45,7 +45,8 @@ internal sealed record AttemptSucceededFact(int ExecutionId) : ICommitFact
 }
 
 /// <summary>工作台操作已入队（QueueEnqueue 提交产生）。</summary>
-internal sealed record QueueEnqueuedFact(int ExecutionId, int Position) : ICommitFact
+internal sealed record QueueEnqueuedFact(
+    int ExecutionId, int Position, JarId JarId, WorkbenchOperation Operation) : ICommitFact
 {
     public string Kind => "QueueEnqueued";
 }
