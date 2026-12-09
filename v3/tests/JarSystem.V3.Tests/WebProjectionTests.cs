@@ -1,4 +1,5 @@
 using JarSystem.V3.Contracts;
+using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Web;
 using Xunit;
 
@@ -10,6 +11,32 @@ namespace JarSystem.V3.Tests;
 /// </summary>
 public sealed class WebProjectionTests
 {
+
+    private sealed class ToggleExecutionLockFaultParticipant : ICommitParticipant
+    {
+        public IReadOnlyCollection<string> FactKinds { get; } = ["ExecutionBound"];
+
+        public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts) =>
+            WorldCommandResult.Success();
+
+        public void Apply(CommitContext context, IReadOnlyList<ICommitFact> facts)
+        {
+            if (facts.Any(fact => fact is ExecutionBoundFact))
+                throw new InvalidOperationException("注入 Dispatcher 故障世界替换测试。");
+        }
+    }
+
+    private static V3WorldOptions FaultedWorldOptions() => new(
+        MainWorkbench: new V3WorkbenchDefinition(
+            JarCapacity: 8,
+            LiquidCapacity: 8,
+            MainShapes: ["圆"],
+            ExtraShapes: [],
+            AcceptedLiquids: [V3Liquid.Yin, V3Liquid.Yang],
+            StoredLiquidType: V3Liquid.Yin,
+            StoredLiquidCount: 1),
+        InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]);
+
     [Fact]
     public void HostSnapshotExposesFixedTopologyAndWorkbenchIdentitySeparately()
     {
@@ -165,6 +192,59 @@ public sealed class WebProjectionTests
             (WorldId: session.CaptureSnapshot().Id, Supply: supply));
         Assert.Equal(before.WorldId, after.WorldId);
         Assert.Same(before.Supply, after.Supply);
+    }
+
+
+    [Fact]
+    public void RecreateWorldReplacesFaultedSessionAndDisposesItWithoutCompensation()
+    {
+        var options = FaultedWorldOptions();
+        var participant = new ToggleExecutionLockFaultParticipant();
+        V3WorldSession Factory(V3WorldOptions configured) =>
+            V3WorldSession.CreateWithCoreConfiguration(
+                configured,
+                world => world.RegisterCommitParticipant(participant));
+
+        using var host = new V3SessionDispatcher(options, Factory);
+        var before = host.InvokeSupply((session, supply) =>
+        {
+            var started = session.StartOrder(
+                new V3OrderRequest(
+                    V3OrderType.A,
+                    new Dictionary<V3JarType, int>
+                    {
+                        [new V3JarType("圆", V3Liquid.Yin)] = 1
+                    }),
+                out _);
+            Assert.Equal(V3ErrorCode.WorldFaulted, started.ErrorCode);
+
+            var snapshot = session.CaptureSnapshot();
+            Assert.True(snapshot.IsFaulted);
+            var lockedJar = Assert.Single(snapshot.Zones
+                .Single(zone => zone.Zone == V3Zone.Resource).Jars);
+            Assert.True(lockedJar.IsLocked);
+            Assert.Equal(1, snapshot.Zones.Single(zone => zone.Zone == V3Zone.Main).ReservedLiquidCount);
+            return (Session: session, Supply: supply, Snapshot: snapshot);
+        });
+
+        var recreated = Assert.IsType<V3WorldSnapshot>(host.RecreateWorld(options));
+        var after = host.InvokeSupply((session, supply) =>
+            (Session: session, Supply: supply, Snapshot: session.CaptureSnapshot()));
+
+        Assert.True(before.Session.IsDisposed);
+        Assert.NotSame(before.Session, after.Session);
+        Assert.NotSame(before.Supply, after.Supply);
+        Assert.NotEqual(before.Snapshot.Id, after.Snapshot.Id);
+        Assert.Equal(recreated.Id, after.Snapshot.Id);
+        Assert.False(after.Snapshot.IsFaulted);
+        Assert.Empty(after.Snapshot.Executions);
+
+        // The diagnostic snapshot captured before disposal still describes the old,
+        // faulted World; replacement does not attempt to repair or replay that World.
+        Assert.True(before.Snapshot.IsFaulted);
+        Assert.True(Assert.Single(before.Snapshot.Zones
+            .Single(zone => zone.Zone == V3Zone.Resource).Jars).IsLocked);
+        Assert.Equal(1, before.Snapshot.Zones.Single(zone => zone.Zone == V3Zone.Main).ReservedLiquidCount);
     }
 
     [Fact]
