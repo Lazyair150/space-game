@@ -47,6 +47,11 @@ internal readonly record struct WorkbenchOperationCheck(
         new(true, null, reservedLiquidConsumed);
 }
 
+/// <summary>一次终态取消实际移除的队列项与待消费结果快照。</summary>
+internal sealed record WorkbenchQueueCancellation(
+    IReadOnlyList<WorkbenchQueueEntry> CancelledEntries,
+    IReadOnlyList<WorkbenchHeadResult> DiscardedResults);
+
 /// <summary>
 /// 一个工作台的原子操作队列。严格 FIFO；入队不占用工作台；只有队首被
 /// <see cref="TryExecuteHead"/> 复核并执行；失败只报告，由所属执行实例进入
@@ -205,25 +210,38 @@ public sealed class WorkbenchOperationQueue
         return false;
     }
 
-    /// <summary>取消该执行的全部未执行项；保持其余项的相对顺序，位置自然压缩。</summary>
-    internal IReadOnlyList<WorkbenchQueueEntry> CancelExecution(int executionId)
+    /// <summary>
+    /// 取消该执行的全部未执行项并丢弃其待消费结果；返回实际移除的逐项快照。
+    /// 其他执行的队列项保持相对顺序。
+    /// </summary>
+    internal WorkbenchQueueCancellation CancelExecutionDetailed(int executionId)
     {
-        var canceled = _entries.Where(entry => entry.ExecutionId == executionId).ToList();
+        var cancelledEntries = _entries.Where(entry => entry.ExecutionId == executionId).ToArray();
         _entries.RemoveAll(entry => entry.ExecutionId == executionId);
 
-        var removedResults = false;
-        foreach (var key in _results.Keys.Where(key => key.ExecutionId == executionId).ToList())
+        var resultKeys = _results.Keys.Where(key => key.ExecutionId == executionId).ToArray();
+        var discardedResults = new List<WorkbenchHeadResult>(resultKeys.Length);
+        foreach (var key in resultKeys)
         {
-            removedResults |= _results.Remove(key);
+            if (_results.Remove(key, out var result))
+            {
+                discardedResults.Add(result);
+            }
         }
 
-        if (canceled.Count > 0 || removedResults)
+        if (cancelledEntries.Length > 0 || discardedResults.Count > 0)
         {
             Bump();
         }
 
-        return canceled;
+        return new WorkbenchQueueCancellation(
+            Array.AsReadOnly(cancelledEntries),
+            Array.AsReadOnly(discardedResults.ToArray()));
     }
+
+    /// <summary>兼容仅需要队列项列表的内部调用；完整观察应使用 CancelExecutionDetailed。</summary>
+    internal IReadOnlyList<WorkbenchQueueEntry> CancelExecution(int executionId) =>
+        CancelExecutionDetailed(executionId).CancelledEntries;
 
 
 }
