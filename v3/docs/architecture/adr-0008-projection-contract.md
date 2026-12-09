@@ -100,12 +100,16 @@ JarChangeDto(Guid JarId, int SlotIndex, string BeforeShape, string BeforeLiquid,
 
 把快照和事件的职责分开，是为了避免宿主自己重建一套世界状态。快照给事实，事件给过程；宿主只做投影。
 
-## 后果
+## 后果（原始提案文本；实施状态已由下方 2026-12-10 校正）
 
-- Web DTO 与 FPS 前端需要后续实施改造，且契约版本按 docs/43 走 Minor 升级。
-- FPS 需要从直连 Core 迁移到公开 Runtime/Consumer 路径，否则拿不到稳定身份快照。
-- 资源区持续生成 Jar 的场景可以保留，但每个生成实体都必须进入 Core 账本。
-- 任何“用数组下标当身份”的实现都与本契约冲突。
+- 以下两项是 2026-12-07 的初始实施预期，**不再代表当前未完成任务**：Web DTO 与 FPS 前端需要改造；FPS 需要从直连 Core 迁移到 Runtime。它们已在 2026-12-08 前后完成主要迁移，详见上方“实现现状刷新”。
+- 仍然成立的原则：资源区持续生成的每个 Jar 必须进入 Core 账本；数组下标不能作为实体身份。
+
+### 2026-12-10 当前后果校正
+
+- Web 与 FPS 当前均只引用 Contracts + Runtime；FPS 已使用稳定 JarId；Web 经 V3SessionDispatcher 访问 V3WorldSession，已提供 Commit / Execution Observation 读取。
+- 当前待评审问题不再是宿主迁移，而是投影不变式的完整性、快照/事件冲突对账边界，以及 Runtime Commit 投影失败时 Commit 记录/诊断的可观察性（GOV-R045，见 54 号设计包）。
+- 本 ADR 仍为待评审草案；此处实现事实校正不构成对契约的批准或公开 API 修改。
 
 ## 验收标准（测试先行）
 

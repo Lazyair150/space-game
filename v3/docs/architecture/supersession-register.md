@@ -30,7 +30,7 @@
 
 ### SUP-002 README 声称路线/形状集可参数化
 
-- **旧条目**：`v3/README.md:68`——"所有容量、形状集、液性集、路线都是世界配置的一部分，不写死在世界类里。"
+- **旧条目**：`v3/README.md:78` 的旧措辞——"所有容量、形状集、液性集、路线都是世界配置的一部分，不写死在世界类里。"（本轮已修订为固定四区/A-B 路线、形状/液性/容量/初始资源可配置。）
 - **疑似问题**：与固定机器本体冲突。
 - **可能替代**：ADR-0004、ADR-0006。
 - **本轮证据**：`v3/src/JarSystem.V3.Core/Domain/World.cs:125-131` 固定四区；`v3/src/JarSystem.V3.Contracts/V3ApiContracts.cs:4-10` 固定 `V3Zone` 与 A/B 路线；用户已明确"机器本体固定，参数可换"。
@@ -69,8 +69,9 @@
 - **旧条目**：`v3/src/JarSystem.V3.Web/JarSystem.V3.Web.csproj:11` 直接引用 Core；`Web/GameSession.cs` 自行实现会话语义。
 - **疑似问题**：与 Runtime `V3WorldSession` 形成两套门面，语义可能漂移。
 - **可能替代**：ADR-0008 §3、DESIGN-002 A14。
-- **本轮证据**：`Web/JarSystem.V3.Web.csproj` 只引用 Core；`Web/GameSession.cs`（996 行）在 3 处自行 `new WorldScheduler(_world)` 并实现 tick 循环，未使用 `V3WorldSession`。原先记录的"DTO 无 JarId"已过时——PROJ-01 已落地，`JarDto:887`、`JarMoveDto:949` 均带 JarId；当前真实缺口是 Web 没有提交记录流/执行事件流，也拿不到按液性分账与工作台队列，Runtime 新增的观察能力对 Web 不可见。2026-12-07 FPS 已迁入 Runtime（A14 关闭），Web 成为唯一直连 Core 的宿主。
-- **待确认**：Web 是否纳入统一的 Runtime 宿主迁移范围（BURDEN-01）。
+- **历史证据（已过时）**：2026-12-07 的旧快照曾记录 Web 直接引用 Core、使用旧 GameSession 自建 Scheduler；不得作为当前事实。
+- **当前源码证据（2026-12-10）**：v3/src/JarSystem.V3.Web/JarSystem.V3.Web.csproj 仅引用 Contracts + Runtime；旧 Web/GameSession.cs 不在当前项目树/编译项中；Program.cs 通过 V3SessionDispatcher 调用 V3WorldSession，WorldSimulationRunner 通过 Dispatcher 推进供给与 Scheduler。Web 的当前提交/执行观察读取来自 Runtime API。
+- **当前结论**：旧的 Web 直连 Core 门面已迁移，作为历史候选应由 ADR-0009 的四态评审决定是否封存；不再把它登记为当前缺口。SUP-006 仍待重验，尚未替用户作出封存决策。
 - **状态**：待重验。
 
 ### SUP-007 多液性资源区用单液种 API 判断
