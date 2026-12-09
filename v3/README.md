@@ -70,7 +70,7 @@ dotnet run --project v3\tests\JarSystem.V3.Tests\JarSystem.V3.Tests.csproj -c Re
 
 xUnit v3 的测试项目本身就是可执行程序；`dotnet run` 是这里的标准测试入口。
 
-Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.csproj -c Release`，打开 <http://127.0.0.1:5080>；它直接运行 Core，不是 JS 重写。`v3\run.bat` 会构建、启动并打开浏览器。
+Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.csproj -c Release`，打开 <http://127.0.0.1:5080>；它通过 Contracts / Runtime 门面访问 Core，不是 JS 重写。`v3\run.bat` 会构建、启动并打开浏览器。
 
 ## 独立性
 
@@ -113,4 +113,4 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 - `src/JarSystem.V3.Runtime/`：`V3WorldSession` 会话门面、命令、快照、推进和状态通知。
 - `samples/JarSystem.V3.HostSample/`：只引用 Runtime 的独立宿主示例。
 
-注意：Godot Host Adapter 尚未实现；HostSample 证明的是 .NET Runtime 宿主接入闭环，不等于 Godot 已完成接入。Web 仍直接引用 Core，公开 API 迁移仍属于后续 P2。
+注意：Godot Host Adapter 尚未实现；HostSample 证明的是 .NET Runtime 宿主接入闭环，不等于 Godot 已完成接入。Web 项目只直接引用 Contracts 与 Runtime；Core 由 Runtime 承载。Web 的 HTTP/UI/供给模拟属于宿主层，不直接依赖 Core。
