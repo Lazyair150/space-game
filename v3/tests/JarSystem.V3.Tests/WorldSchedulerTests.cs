@@ -144,7 +144,8 @@ public sealed class WorldSchedulerTests
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
         var participant = new ToggleQueueResultConsumedFaultParticipant();
         world.RegisterCommitParticipant(participant);
-        world.Resource.AddJar(TestData.Jar("圆"));
+        var jar = TestData.Jar("圆");
+        world.Resource.AddJar(jar);
         var scheduler = new WorldScheduler(world);
 
         Assert.True(scheduler.TryStart(
