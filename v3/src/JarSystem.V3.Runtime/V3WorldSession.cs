@@ -54,6 +54,9 @@ public sealed class V3WorldSession : IDisposable
             resourceLiquidCapacity: options.ResourceLiquidCapacity,
             resourceAcceptedLiquids: options.ResourceAcceptedLiquids?.Select(ToCore));
 
+        // Commit participants must be registered before the first bootstrap transition.
+        configureCoreWorld?.Invoke(_world);
+
         if (main is not null) RegisterWorkbench(main);
         if (secondary is not null) RegisterWorkbench(secondary);
 
@@ -81,9 +84,6 @@ public sealed class V3WorldSession : IDisposable
             RegisterJar(jar);
         }
 
-        // Internal composition hook runs after bootstrap resources exist but before
-        // the World is sealed and accepts its first committed transition.
-        configureCoreWorld?.Invoke(_world);
         EnsureBootstrap(_world.Seal());
         _scheduler = new V3Solving.WorldScheduler(_world);
         _commitSubscription = _world.ObserveCommits(OnCommitted);
@@ -110,8 +110,8 @@ public sealed class V3WorldSession : IDisposable
         new(options ?? new V3WorldOptions());
 
     /// <summary>
-    /// Internal composition seam for registering Core commit participants before the
-    /// initial World seal. Kept internal so external hosts cannot mutate Core wiring.
+    /// Internal composition seam for registering Core commit participants before
+    /// the first bootstrap transition. Kept internal so external hosts cannot mutate Core wiring.
     /// </summary>
     internal static V3WorldSession CreateWithCoreConfiguration(
         V3WorldOptions options,
