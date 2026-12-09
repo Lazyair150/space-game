@@ -171,6 +171,10 @@ public sealed class ExecutionTests
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.GateOpened);
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.OperationApplied);
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Delivered);
+        Assert.True(world.TryDetachWorkbench(world.Main).Accepted,
+            "Delivered 执行应注销 Main 工作台依赖。");
+        Assert.True(world.TryDetachWorkbench(world.Secondary).Accepted,
+            "Delivered 执行应注销 Secondary 工作台依赖。");
     }
 
     [Fact]
@@ -221,6 +225,10 @@ public sealed class ExecutionTests
         Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, blocker));
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
         Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.Aborted);
+        Assert.True(world.TryDetachWorkbench(world.Main).Accepted,
+            "Failed 执行应注销 Main 工作台依赖。");
+        Assert.True(world.TryDetachWorkbench(world.Secondary).Accepted,
+            "Failed 执行应注销 Secondary 工作台依赖。");
     }
 
     [Fact]
