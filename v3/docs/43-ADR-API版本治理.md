@@ -52,3 +52,6 @@
 
 - `1.0.0-preview.13`：执行事件 Kind 增加 `ActionSkipped`，明确记录因当时物理条件不足而未发生的计划动作；阶段条件与动作结果不再在中途裁决订单成败，订单需求向量只在最终交付边界统一验收。该版本只增加既有字符串事件种类，不增加 DTO 字段。
 - `1.0.0-preview.14`：执行观察记录新增 Jar 锁变化明细 `V3ExecutionJarLockChange`，覆盖锁定、跨区移动后释放、交付释放与终态清理；不改变命令行为或世界事件日志范围。
+
+
+- `1.0.0-preview.15`：执行观察事件新增队列取消明细 `V3ExecutionQueueCancellationChange`，分别表达被取消的 FIFO 队列项数量与被清理的待消费结果缓存数量；补充仅清理 PendingResult 时的事实记录。
