@@ -107,6 +107,13 @@ public sealed class V3SessionDispatcher : IDisposable
         ArgumentNullException.ThrowIfNull(options);
         return Enqueue<object>(() =>
         {
+            // Disposal is the only operation after publication that can reject due to
+            // Session lifecycle state. Preflight it before constructing/publishing the
+            // replacement so a reentrant StateChanged callback cannot observe a
+            // failed call that has nevertheless swapped the active Session/Supply pair.
+            var previous = _session;
+            previous?.EnsureCanDispose();
+
             // Prepare the complete replacement off to the side. Until both Runtime
             // and supply state are ready, the currently published pair remains usable.
             V3WorldSession? replacement = null;
@@ -120,7 +127,6 @@ public sealed class V3SessionDispatcher : IDisposable
                     options.InitialResourceLiquidCount);
                 replacementSupply.RecordInitialResourceJars(replacementSnapshot);
 
-                var previous = _session;
                 _session = replacement;
                 _supply = replacementSupply;
                 replacement = null; // Ownership transferred to the dispatcher.
