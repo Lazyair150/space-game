@@ -181,6 +181,32 @@ public sealed class ResourceSupplyEngineTests
     }
 
     [Fact]
+    public void ProducerAccumulatorUsesWideIntermediateForLargeValidRates()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            ResourceJarCapacity: 10,
+            ResourceAcceptedLiquids: [V3Liquid.Yin, V3Liquid.Yang]));
+        var engine = new ResourceSupplyEngine(
+            session.CaptureSnapshot().ShapeCatalog,
+            V3Liquid.Empty,
+            0);
+        var producer = engine.CreateJarProducer(
+            "圆", V3Liquid.Empty,
+            unitsPerInterval: 1_500_000_000,
+            intervalCycles: 2_000_000_000,
+            bufferCapacity: 1,
+            deliveryRate: 1);
+
+        engine.AdvanceSupplyCycle(session);
+        engine.AdvanceSupplyCycle(session);
+
+        var result = Assert.Single(engine.Snapshot().Producers, item => item.ProducerId == producer.ProducerId);
+        Assert.Equal(1, result.ProducedTotal);
+        Assert.Equal(1, result.DeliveredTotal);
+        Assert.Equal(1_000_000_000, result.Accumulator);
+    }
+
+    [Fact]
     public void ProducerReportsBackpressureWhenProductionExceedsBufferThroughput()
     {
         using var host = new V3SessionDispatcher();

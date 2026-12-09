@@ -318,12 +318,14 @@ public sealed class ResourceSupplyEngine
         foreach (var producer in _producers)
         {
             if (producer.Paused) continue;
-            producer.Accumulator = checked(producer.Accumulator + producer.UnitsPerInterval);
-            var theoretical = producer.Accumulator / producer.IntervalCycles;
-            producer.Accumulator %= producer.IntervalCycles;
+            // Accumulator and UnitsPerInterval are each Int32, but their sum may exceed Int32.
+            // Compute the cycle numerator in Int64 and keep only the normalized remainder.
+            var accumulated = (long)producer.Accumulator + producer.UnitsPerInterval;
+            var theoretical = accumulated / producer.IntervalCycles;
+            producer.Accumulator = (int)(accumulated % producer.IntervalCycles);
 
             var room = Math.Max(0, producer.BufferCapacity - producer.Buffered);
-            var accepted = Math.Min(theoretical, room);
+            var accepted = (int)Math.Min(theoretical, room);
             var rejected = theoretical - accepted;
             producer.Backpressured = rejected > 0;
             if (producer.Kind == SupplyProducerKind.Jar)
