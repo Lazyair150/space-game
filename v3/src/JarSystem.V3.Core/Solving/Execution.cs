@@ -57,7 +57,16 @@ public sealed record LiquidReservationChange(Zone Zone, LiquidMark Type, int Res
 /// <summary>一只 Jar 的执行锁状态变化；ExecutionId 为空表示当前未被执行锁定。</summary>
 public sealed record JarLockChange(Jar Jar, string Zone, int? PreviousExecutionId, int? ExecutionId);
 /// <summary>一次终态清理中取消的工作台队列项与丢弃的待消费结果。</summary>
-public sealed record QueueCancellationChange(string Zone, int CancelledEntries, int DiscardedResults);
+public sealed record QueueEntryCancellation(int ExecutionId, JarId JarId, WorkbenchOperation Operation);
+public sealed record PendingWorkbenchResultDiscard(
+    int ExecutionId, JarId JarId, WorkbenchOperation Operation, bool Executed, string? FailureReason);
+public sealed record QueueResultConsumption(int ExecutionId, JarId JarId, WorkbenchOperation Operation);
+public sealed record QueueCancellationChange(
+    string Zone,
+    int CancelledEntries,
+    int DiscardedResults,
+    IReadOnlyList<QueueEntryCancellation>? CancelledItems = null,
+    IReadOnlyList<PendingWorkbenchResultDiscard>? DiscardedResultItems = null);
 
 /// <summary>一条执行事件；描述是给人看的，数值是给断言用的。</summary>
 public sealed record ExecutionEvent(
@@ -85,7 +94,8 @@ public sealed record ExecutionEvent(
     bool CanRetry = false,
     IReadOnlyList<ExecutionStepCheck>? StepChecks = null,
     IReadOnlyList<JarLockChange>? JarLockChanges = null,
-    IReadOnlyList<QueueCancellationChange>? QueueCancellationChanges = null);
+    IReadOnlyList<QueueCancellationChange>? QueueCancellationChanges = null,
+    QueueResultConsumption? QueueResultConsumed = null);
 
 /// <summary>
 /// 订单实现**过程**：直接用模型计划里的动作驱动世界。
@@ -625,13 +635,29 @@ public sealed class Execution
                 continue;
             }
 
-            var pendingResultsRemoved = queue.PendingResultCountForExecution(id);
-            var cancelledEntries = queue.CancelExecution(id).Count;
-            if (cancelledEntries > 0 || pendingResultsRemoved > 0)
+            var cancellation = queue.CancelExecutionDetailed(id);
+            var cancelledEntries = cancellation.CancelledEntries;
+            var discardedResults = cancellation.DiscardedResults;
+            if (cancelledEntries.Count > 0 || discardedResults.Count > 0)
             {
-                cancelled.Add(new QueueCancellation(zone.Name, cancelledEntries, pendingResultsRemoved));
-                _terminalQueueCancellationChanges.Add(
-                    new QueueCancellationChange(zone.Name, cancelledEntries, pendingResultsRemoved));
+                cancelled.Add(new QueueCancellation(
+                    zone.Name, cancelledEntries.Count, discardedResults.Count,
+                    cancelledEntries, discardedResults));
+                _terminalQueueCancellationChanges.Add(new QueueCancellationChange(
+                    zone.Name,
+                    cancelledEntries.Count,
+                    discardedResults.Count,
+                    Array.AsReadOnly(cancelledEntries.Select(entry =>
+                        new QueueEntryCancellation(entry.ExecutionId, entry.Jar.Id, entry.Operation)).ToArray()),
+                    Array.AsReadOnly(discardedResults
+                        .Where(result => result.Entry is not null)
+                        .Select(result => new PendingWorkbenchResultDiscard(
+                            result.Entry!.ExecutionId,
+                            result.Entry.Jar.Id,
+                            result.Entry.Operation,
+                            result.Executed,
+                            result.FailureReason))
+                        .ToArray())));
             }
         }
 
@@ -1374,7 +1400,8 @@ public sealed class Execution
                 }
 
                 result = taken;
-                scope.AddFact(new QueueResultConsumedFact(takeExecutionId));
+                scope.AddFact(new QueueResultConsumedFact(
+                    takeExecutionId, _pendingSource!.Id, _pendingWorkbenchOperation!.Value));
                 return WorldCommandResult.Success();
             },
             logicalActionId: $"execution:{takeExecutionId}:take-result");
@@ -1474,6 +1501,8 @@ public sealed class Execution
                     result.After!.Value),
             ],
             LiquidReservationChanges: operationReservationChanges,
+            QueueResultConsumed: new QueueResultConsumption(
+                takeExecutionId, completedSource.Id, completedOperation),
             StepStatus: postconditionSatisfied ? "Succeeded" : "ObservedMismatch",
             CanRetry: false,
             StepChecks: operationChecks));
