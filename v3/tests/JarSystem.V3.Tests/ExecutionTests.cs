@@ -212,6 +212,42 @@ public sealed class ExecutionTests
     }
 
     [Fact]
+    public void InterleavedExecutionsUseWorldCommitIdInsteadOfLocalEventSequence()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 2), TestData.Secondary());
+        var firstJar = TestData.Jar("圆");
+        var secondJar = TestData.Jar("圆");
+        world.Resource.AddJar(firstJar);
+        world.Resource.AddJar(secondJar);
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 2));
+
+        var first = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        var second = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+
+        Assert.True(first.Step());
+        Assert.True(second.Step());
+        Assert.False(first.Step());
+        Assert.False(second.Step());
+
+        var firstWaiting = Assert.Single(first.Events, item => item.Kind == ExecutionEventKind.OperationWaiting);
+        var secondWaiting = Assert.Single(second.Events, item => item.Kind == ExecutionEventKind.OperationWaiting);
+        Assert.Equal(1, firstWaiting.Sequence);
+        Assert.Equal(1, secondWaiting.Sequence);
+        Assert.NotNull(firstWaiting.CommitId);
+        Assert.NotNull(secondWaiting.CommitId);
+        Assert.NotEqual(firstWaiting.CommitId, secondWaiting.CommitId);
+        Assert.True(firstWaiting.CommitId < secondWaiting.CommitId);
+
+        var enqueueCommits = world.CommitEnvelopes
+            .Where(commit => commit.Kind == TransitionKind.QueueEnqueue)
+            .OrderBy(commit => commit.Identity.CommitId.Value)
+            .ToArray();
+        Assert.Equal(2, enqueueCommits.Length);
+        Assert.Equal(firstWaiting.CommitId, enqueueCommits[0].Identity.CommitId.Value);
+        Assert.Equal(secondWaiting.CommitId, enqueueCommits[1].Identity.CommitId.Value);
+    }
+
+    [Fact]
     public void QueueResultConsumeCommitFaultRecordsResultProducedAndActuallyRemoved()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
