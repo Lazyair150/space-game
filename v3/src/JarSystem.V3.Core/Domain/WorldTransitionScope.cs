@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
@@ -34,9 +36,13 @@ internal enum TransitionKind
 /// </summary>
 internal sealed class WorldTransitionScope
 {
-    private readonly HashSet<Zone> _changed = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<Zone> _changedSet = new(ReferenceEqualityComparer.Instance);
+    private readonly List<Zone> _changed = [];
+    private readonly ReadOnlyCollection<Zone> _changedView;
     private readonly List<ICommitFact> _facts = [];
+    private readonly ReadOnlyCollection<ICommitFact> _factsView;
     private readonly List<WorkbenchOperationQueue> _queueChanges = [];
+    private readonly ReadOnlyCollection<WorkbenchOperationQueue> _queueChangesView;
 
     private int? _executionId;
     private bool _executionIdAssigned;
@@ -46,6 +52,9 @@ internal sealed class WorldTransitionScope
         Kind = kind;
         _executionId = executionId;
         Ledger = ledger ?? throw new ArgumentNullException(nameof(ledger));
+        _changedView = _changed.AsReadOnly();
+        _factsView = _facts.AsReadOnly();
+        _queueChangesView = _queueChanges.AsReadOnly();
     }
 
     public TransitionKind Kind { get; }
@@ -60,13 +69,13 @@ internal sealed class WorldTransitionScope
 
     public bool IsCommitted { get; private set; }
 
-    public IReadOnlyCollection<Zone> ChangedZones => _changed;
+    public IReadOnlyCollection<Zone> ChangedZones => _changedView;
 
     /// <summary>本次转移中发生变化的工作台队列（去重，保持首次登记顺序）。</summary>
-    public IReadOnlyList<WorkbenchOperationQueue> QueueChanges => _queueChanges;
+    public IReadOnlyList<WorkbenchOperationQueue> QueueChanges => _queueChangesView;
 
     /// <summary>本次提交登记的业务事实；只在提交提交前登记，提交后只读。</summary>
-    public IReadOnlyList<ICommitFact> Facts => _facts;
+    public IReadOnlyList<ICommitFact> Facts => _factsView;
 
     /// <summary>登记一条业务事实；提交后不能再登记。</summary>
     public void MarkQueueChanged(WorkbenchOperationQueue queue)
@@ -108,7 +117,10 @@ internal sealed class WorldTransitionScope
             throw new InvalidOperationException("转移提交后不能再登记变更。");
         }
 
-        _changed.Add(zone);
+        if (_changedSet.Add(zone))
+        {
+            _changed.Add(zone);
+        }
     }
 
     public void Commit() => IsCommitted = true;

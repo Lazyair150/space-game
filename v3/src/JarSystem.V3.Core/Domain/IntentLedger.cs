@@ -1,3 +1,6 @@
+using System.Collections.Frozen;
+using System.Collections.ObjectModel;
+
 namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
@@ -25,6 +28,9 @@ internal sealed class IntentLedger
     private readonly List<ExpansionResult> _expansions = [];
     private readonly List<FactDraft> _factDrafts = [];
     private readonly HashSet<ReadDependency> _readDependencies = [];
+    private readonly ReadOnlyCollection<BusinessIntent> _intentsView;
+    private readonly ReadOnlyCollection<ExpansionResult> _expansionsView;
+    private readonly ReadOnlyCollection<FactDraft> _factDraftsView;
 
     public IntentLedger(
         WorldIncarnationId incarnationId,
@@ -39,6 +45,9 @@ internal sealed class IntentLedger
         IncarnationId = incarnationId;
         Kind = kind;
         LogicalActionId = logicalActionId;
+        _intentsView = _intents.AsReadOnly();
+        _expansionsView = _expansions.AsReadOnly();
+        _factDraftsView = _factDrafts.AsReadOnly();
     }
 
     public WorldIncarnationId IncarnationId { get; }
@@ -49,13 +58,13 @@ internal sealed class IntentLedger
 
     public LedgerPhase Phase { get; private set; } = LedgerPhase.Describing;
 
-    public IReadOnlyList<BusinessIntent> Intents => _intents;
+    public IReadOnlyList<BusinessIntent> Intents => _intentsView;
 
-    public IReadOnlyList<ExpansionResult> Expansions => _expansions;
+    public IReadOnlyList<ExpansionResult> Expansions => _expansionsView;
 
-    public IReadOnlyList<FactDraft> FactDrafts => _factDrafts;
+    public IReadOnlyList<FactDraft> FactDrafts => _factDraftsView;
 
-    public IReadOnlySet<ReadDependency> ReadDependencies => _readDependencies;
+    public IReadOnlySet<ReadDependency> ReadDependencies => _readDependencies.ToFrozenSet();
 
     /// <summary>Lock 在展开阶段经 Peek 得到的候选执行编号；不推进计数器。</summary>
     public int? PlannedExecutionId { get; private set; }

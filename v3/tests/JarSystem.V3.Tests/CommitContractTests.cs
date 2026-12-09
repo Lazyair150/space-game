@@ -234,6 +234,53 @@ public sealed class CommitContractTests
     }
 
     [Fact]
+    public void TransitionScopeReadOnlyViewsCannotBypassCommitGuards()
+    {
+        var world = CreateWorld();
+        var ledger = new IntentLedger(
+            world.IncarnationId,
+            TransitionKind.JarAdd,
+            "scope-read-only-test");
+        var scope = new WorldTransitionScope(TransitionKind.JarAdd, null, ledger);
+        scope.MarkChanged(world.Resource);
+        scope.MarkQueueChanged(world.Main.Workbench!.OperationQueue);
+        scope.Commit();
+
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<Zone>)scope.ChangedZones).Add(world.Main));
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<WorkbenchOperationQueue>)scope.QueueChanges).Clear());
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<ICommitFact>)scope.Facts).Add(new ExecutionBoundFact(1, 1)));
+    }
+
+    [Fact]
+    public void IntentLedgerReadOnlyViewsDoNotExposeMutableBackingCollections()
+    {
+        var ledger = new IntentLedger(
+            new WorldIncarnationId(Guid.NewGuid()),
+            TransitionKind.JarAdd,
+            "ledger-read-only-test");
+        ledger.Register(new BusinessIntent(
+            BusinessIntentKind.GateTransfer,
+            "gate",
+            new[] { "GateOpened" }));
+        ledger.Freeze();
+        ledger.AddExpansion(new ExpansionResult(
+            Array.Empty<PrimitiveOp>(),
+            Array.Empty<FactCandidate>(),
+            false,
+            StopReason.None,
+            new[] { new ReadDependency(DependencyKind.ZoneJarCount, "Main", 0) }));
+
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<BusinessIntent>)ledger.Intents).Clear());
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<ExpansionResult>)ledger.Expansions).Clear());
+        Assert.IsNotType<HashSet<ReadDependency>>(ledger.ReadDependencies);
+    }
+
+    [Fact]
     public void LedgerFreezesAndRejectsFurtherIntents()
     {
         var world = CreateWorld();
