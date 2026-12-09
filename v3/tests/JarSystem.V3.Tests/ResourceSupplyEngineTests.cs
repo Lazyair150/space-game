@@ -108,6 +108,22 @@ public sealed class ResourceSupplyEngineTests
     }
 
     [Fact]
+    public void MissingProducerHasAStableNotFoundExceptionForEveryMutationEntryPoint()
+    {
+        var engine = new ResourceSupplyEngine(
+            [new V3ShapeDefinition(41, "六边形", "⬡")], V3Liquid.Empty, 0);
+
+        Assert.Throws<SupplyProducerNotFoundException>(() =>
+            engine.UpdateProducer("missing", "六边形", V3Liquid.Empty, 1, 1, 8, 1));
+        Assert.Throws<SupplyProducerNotFoundException>(() =>
+            engine.DeleteProducer("missing"));
+        Assert.Throws<SupplyProducerNotFoundException>(() =>
+            engine.SetPaused("missing", true));
+        Assert.Throws<SupplyProducerNotFoundException>(() =>
+            engine.SetRate("missing", 1, 1));
+    }
+
+    [Fact]
     public void ProducerRejectsShapesOutsideTheActiveCatalog()
     {
         var engine = new ResourceSupplyEngine(
