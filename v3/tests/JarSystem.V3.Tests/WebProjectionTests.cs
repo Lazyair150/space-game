@@ -168,6 +168,33 @@ public sealed class WebProjectionTests
     }
 
     [Fact]
+    public void FailedWorldRecreationAfterPartialBootstrapKeepsPublishedSessionAndSupplyPair()
+    {
+        using var host = new V3SessionDispatcher();
+        var before = host.InvokeSupply((session, supply) =>
+            (Snapshot: session.CaptureSnapshot(), Supply: supply));
+
+        var invalidCandidate = new V3WorldOptions(
+            InitialResourceLiquidType: V3Liquid.Yang,
+            InitialResourceLiquidCount: 2,
+            InitialJars:
+            [
+                new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty)),
+                new V3InitialJar(V3Zone.Resource, new V3JarType("未注册形状", V3Liquid.Empty)),
+            ]);
+
+        Assert.Throws<ArgumentException>(() => host.RecreateWorld(invalidCandidate));
+
+        var after = host.InvokeSupply((session, supply) =>
+            (Snapshot: session.CaptureSnapshot(), Supply: supply));
+        Assert.Equal(before.Snapshot.Id, after.Snapshot.Id);
+        Assert.Equal(before.Snapshot.Version, after.Snapshot.Version);
+        Assert.Equal(before.Snapshot.SessionRevision, after.Snapshot.SessionRevision);
+        Assert.Same(before.Supply, after.Supply);
+        Assert.Equal(before.Snapshot.Zones, after.Snapshot.Zones);
+    }
+
+    [Fact]
     public void RecreateWorldDuringStateChangedIsRejectedBeforePublishingReplacement()
     {
         using var host = new V3SessionDispatcher();
