@@ -414,13 +414,15 @@ public sealed class WorldSchedulerTests
     {
         public IReadOnlyCollection<string> FactKinds { get; } = ["WorkbenchOperationApplied"];
         public bool ThrowOnApply { get; set; }
+        public IReadOnlyList<ICommitFact> AppliedFacts { get; private set; } = Array.Empty<ICommitFact>();
 
         public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts) =>
             WorldCommandResult.Success();
 
         public void Apply(CommitContext context, IReadOnlyList<ICommitFact> facts)
         {
-            if (ThrowOnApply && facts.Any(fact => fact.Kind == "WorkbenchOperationApplied"))
+            AppliedFacts = facts.Where(fact => fact.Kind == "WorkbenchOperationApplied").ToArray();
+            if (ThrowOnApply && AppliedFacts.Count > 0)
                 throw new InvalidOperationException("注入工作台操作已应用后的提交故障。");
         }
     }
@@ -440,6 +442,49 @@ public sealed class WorldSchedulerTests
         Assert.Same(jar, Assert.Single(world.Main.Jars));
         Assert.Equal(ExecutionState.Ready, execution.State);
         return (world, scheduler, participant, jar, execution);
+    }
+
+
+    [Fact]
+    public void WorkbenchOperationFactRecordsActualAppliedIdentityAndTypes()
+    {
+        var (world, _, participant, jar, execution) = StartCircleOperation();
+        var before = jar.Type;
+        var target = new JarType(TestData.Shape("圆"), LiquidMark.Empty);
+
+        Assert.True(execution.Apply(
+            jar,
+            WorkbenchOperation.Reshape(TestData.Shape("圆")),
+            target));
+
+        var fact = Assert.IsType<WorkbenchOperationAppliedFact>(Assert.Single(participant.AppliedFacts));
+        Assert.Equal(execution.ExecutionId, fact.ExecutionId);
+        Assert.Equal(world.Main.Workbench!.Id, fact.WorkbenchId);
+        Assert.Equal(jar.Id, fact.JarId);
+        Assert.Equal(WorkbenchOperation.Reshape(TestData.Shape("圆")), fact.Operation);
+        Assert.Equal(before, fact.Before);
+        Assert.Equal(target, fact.After);
+        Assert.Equal(1, fact.ReservedLiquidConsumed);
+    }
+
+    [Fact]
+    public void RejectedWorkbenchOperationDoesNotPublishAppliedFactOrMutateResources()
+    {
+        var (world, _, participant, jar, execution) = StartCircleOperation();
+        var before = jar.Type;
+        var liquidBefore = world.Main.Workbench!.StoredLiquidCount;
+        var versionBefore = world.Version;
+
+        Assert.False(execution.Apply(
+            jar,
+            WorkbenchOperation.Drain(),
+            new JarType(before.TypeId, LiquidMark.Empty)));
+
+        Assert.Empty(participant.AppliedFacts);
+        Assert.Equal(before, jar.Type);
+        Assert.Equal(liquidBefore, world.Main.Workbench.StoredLiquidCount);
+        Assert.Equal(versionBefore, world.Version);
+        Assert.False(world.IsCommitFaulted);
     }
 
     [Fact]
