@@ -106,7 +106,8 @@ public sealed class WorldSchedulerTests
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
         var participant = new ToggleExecutionBoundFaultParticipant();
         world.RegisterCommitParticipant(participant);
-        world.Resource.AddJar(TestData.Jar("圆"));
+        var jar = TestData.Jar("圆");
+        world.Resource.AddJar(jar);
         var scheduler = new WorldScheduler(world);
 
         Assert.True(scheduler.TryStart(
@@ -178,7 +179,15 @@ public sealed class WorldSchedulerTests
         Assert.Equal(CommitPhase.Apply, fault.Phase);
         Assert.Equal(executionId, fault.ExecutionId);
         Assert.Contains("注入工作台结果消费提交故障", fault.Message);
-        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        var faultedEvent = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        var jarChange = Assert.Single(faultedEvent.JarChanges!);
+        Assert.Same(jar, jarChange.Jar);
+        Assert.Equal(new JarType(TestData.Shape("圆"), LiquidMark.Empty), jarChange.Before);
+        Assert.Equal(new JarType(TestData.Shape("圆"), LiquidMark.Yang), jarChange.After);
+        var liquidChange = Assert.Single(faultedEvent.LiquidReservationChanges!);
+        Assert.Equal(1, liquidChange.Consumed);
+        Assert.Equal(0, liquidChange.Released);
+
     }
 
     [Fact]
@@ -563,8 +572,12 @@ public sealed class WorldSchedulerTests
         Assert.Equal(target, jar.Type);
         Assert.Equal(1, world.Main.Workbench!.StoredLiquidCount);
         Assert.Equal(0, world.Main.ReservedLiquidCountFor(execution.ExecutionId!.Value));
-        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        var faultedEvent = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
         Assert.DoesNotContain(execution.Events, item => item.Kind == ExecutionEventKind.OperationApplied);
+        var jarChange = Assert.Single(faultedEvent.JarChanges!);
+        Assert.Same(jar, jarChange.Jar);
+        Assert.Equal(new JarType(TestData.Shape("方"), LiquidMark.Empty), jarChange.Before);
+        Assert.Equal(target, jarChange.After);
 
         var fault = Assert.Single(world.CommitFaults);
         Assert.Equal(TransitionKind.WorkbenchOperation, fault.Kind);
@@ -592,8 +605,12 @@ public sealed class WorldSchedulerTests
         Assert.Equal(0, world.Main.ReservedLiquidCountFor(execution.ExecutionId!.Value));
         Assert.Empty(world.Main.Workbench.OperationQueue.Entries);
         Assert.Equal(1, world.Main.Workbench.OperationQueue.PendingResultCount);
-        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        var faultedEvent = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
         Assert.DoesNotContain(execution.Events, item => item.Kind == ExecutionEventKind.OperationApplied);
+        var jarChange = Assert.Single(faultedEvent.JarChanges!);
+        Assert.Same(jar, jarChange.Jar);
+        Assert.Equal(new JarType(TestData.Shape("方"), LiquidMark.Empty), jarChange.Before);
+        Assert.Equal(target, jarChange.After);
 
         var fault = Assert.Single(world.CommitFaults);
         Assert.Equal(TransitionKind.QueueExecute, fault.Kind);
