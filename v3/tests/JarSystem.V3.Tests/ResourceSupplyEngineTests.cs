@@ -281,4 +281,56 @@ public sealed class ResourceSupplyEngineTests
         var afterCombined = host.Invoke(session => session.CaptureSnapshot());
         Assert.Equal(1, afterCombined.SchedulerTick);
     }
+
+    [Fact]
+    public void SourceLedgerKeepsProducerDeliveryUnderOriginalTypeAfterProducerTypeChanges()
+    {
+        using var host = new V3SessionDispatcher();
+        var ledger = host.InvokeSupply((session, supply) =>
+        {
+            for (var cycle = 0; cycle < 5; cycle++)
+                supply.AdvanceSupplyCycle(session);
+            supply.UpdateProducer("jar-circle-empty", "方", V3Liquid.Empty, 1, 3, 8, 1);
+            return supply.GetSourceLedger(session.CaptureSnapshot());
+        });
+        Assert.Equal(1, Assert.Single(ledger, item => item.ResourceType == "Jar · 圆 / 空").ProducerDelivered);
+        Assert.Equal(0, ledger.SingleOrDefault(item => item.ResourceType == "Jar · 方 / 空")?.ProducerDelivered ?? 0);
+    }
+
+    [Fact]
+    public void SourceLedgerKeepsProducerDeliveryAfterProducerIsDeleted()
+    {
+        using var host = new V3SessionDispatcher();
+        var ledger = host.InvokeSupply((session, supply) =>
+        {
+            for (var cycle = 0; cycle < 5; cycle++)
+                supply.AdvanceSupplyCycle(session);
+            supply.DeleteProducer("jar-circle-empty");
+            return supply.GetSourceLedger(session.CaptureSnapshot());
+        });
+        Assert.Equal(1, Assert.Single(ledger, item => item.ResourceType == "Jar · 圆 / 空").ProducerDelivered);
+    }
+
+    [Fact]
+    public void SetRateAndUpdateProducerPreserveTheSameNormalizedAccumulatorProgress()
+    {
+        using var setRateHost = new V3SessionDispatcher();
+        using var updateHost = new V3SessionDispatcher();
+        setRateHost.InvokeSupply((session, supply) =>
+        {
+            supply.SetRate("jar-circle-empty", 2, 4);
+            supply.AdvanceSupplyCycle(session);
+        });
+        updateHost.InvokeSupply((session, supply) =>
+        {
+            supply.UpdateProducer("jar-circle-empty", "圆", V3Liquid.Empty, 2, 4, 8, 1);
+            supply.AdvanceSupplyCycle(session);
+        });
+        var setRate = setRateHost.InvokeSupply((_, supply) => supply.SetRate("jar-circle-empty", 1, 6));
+        var update = updateHost.InvokeSupply((_, supply) =>
+            supply.UpdateProducer("jar-circle-empty", "圆", V3Liquid.Empty, 1, 6, 8, 1));
+        Assert.Equal(setRate.Accumulator, update.Accumulator);
+        Assert.Equal(3, update.Accumulator);
+    }
+
 }
