@@ -20,6 +20,20 @@ public sealed class ExecutionTests
         return new OrderDemand(type, counts);
     }
 
+    private sealed class ThrowingExecutionLockParticipant : ICommitParticipant
+    {
+        public IReadOnlyCollection<string> FactKinds { get; } = ["ExecutionBound"];
+
+        public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts) =>
+            WorldCommandResult.Success();
+
+        public void Apply(CommitContext context, IReadOnlyList<ICommitFact> facts)
+        {
+            if (facts.Any(fact => fact is ExecutionBoundFact))
+                throw new InvalidOperationException("注入执行锁定提交参与者故障。");
+        }
+    }
+
     private sealed class ThrowingDeliveryParticipant : ICommitParticipant
     {
         public IReadOnlyCollection<string> FactKinds { get; } =
@@ -39,6 +53,31 @@ public sealed class ExecutionTests
             if (ThrowOnDelivery && facts.Any(fact => fact is ExecutionDeliveredFact))
                 throw new InvalidOperationException("注入交付提交参与者故障。");
         }
+    }
+
+    [Fact]
+    public void ExecutionLockCommitFaultRecordKeepsAllocatedExecutionIdAndResourceEvidence()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        var participant = new ThrowingExecutionLockParticipant();
+        world.RegisterCommitParticipant(participant);
+        var source = TestData.Jar("圆");
+        world.Resource.AddJar(source);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1))));
+
+        Assert.Contains("提交", exception.Message);
+        Assert.True(world.IsCommitFaulted);
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(TransitionKind.ExecutionLock, fault.Kind);
+        Assert.Equal(CommitPhase.Apply, fault.Phase);
+        Assert.NotNull(source.ExecutionId);
+        Assert.Equal(source.ExecutionId, fault.ExecutionId);
+        Assert.Equal(1, world.Main.ReservedLiquidCount);
+        Assert.Contains("Resource", fault.ChangedZones);
+        Assert.Contains("Main", fault.ChangedZones);
+        Assert.Contains("ExecutionBound", fault.FactKinds!);
     }
 
     [Fact]
