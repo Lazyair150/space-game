@@ -324,6 +324,7 @@ public sealed class ExecutionTests
         var world = new World(main, TestData.Secondary());
         var jar = TestData.Jar("长");
         world.Main.AddJar(jar);
+        Assert.True(world.Seal().Accepted);
 
         var execution = Execution.Create(world, Demand(OrderType.A, ("长", LiquidMark.Yang, 1)));
         Assert.Equal(1, world.Main.ReservedLiquidCount);
@@ -334,7 +335,7 @@ public sealed class ExecutionTests
         Assert.Empty(execution.LockedJars);
         Assert.Equal(0, world.Resource.ReservedLiquidCount);
         Assert.Equal(0, world.Main.ReservedLiquidCount);
-        Assert.True(world.TryDetachWorkbench(world.Main).Accepted);
+        Assert.True(world.TryDetachWorkbench(world.Main).Accepted, "终态执行应注销对工作台槽位的依赖。");
         Assert.Equal(0, world.Secondary.ReservedLiquidCount);
         Assert.Equal(0, world.Order.ReservedLiquidCount);
 
