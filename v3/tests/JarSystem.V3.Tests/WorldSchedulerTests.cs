@@ -409,4 +409,90 @@ public sealed class WorldSchedulerTests
         Assert.Null(execution);
         Assert.Equal(0, scheduler.ActiveCount);
     }
+
+    private sealed class ToggleWorkbenchOperationFaultParticipant : ICommitParticipant
+    {
+        public IReadOnlyCollection<string> FactKinds { get; } = ["WorkbenchOperationApplied"];
+        public bool ThrowOnApply { get; set; }
+
+        public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts) =>
+            WorldCommandResult.Success();
+
+        public void Apply(CommitContext context, IReadOnlyList<ICommitFact> facts)
+        {
+            if (ThrowOnApply && facts.Any(fact => fact.Kind == "WorkbenchOperationApplied"))
+                throw new InvalidOperationException("注入工作台操作已应用后的提交故障。");
+        }
+    }
+
+    private static (World World, WorldScheduler Scheduler, ToggleWorkbenchOperationFaultParticipant Participant, Jar Jar, Execution Execution)
+        StartCircleOperation()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var participant = new ToggleWorkbenchOperationFaultParticipant();
+        world.RegisterCommitParticipant(participant);
+        var jar = TestData.Jar("方");
+        world.Resource.AddJar(jar);
+        var scheduler = new WorldScheduler(world);
+        Assert.True(scheduler.TryStart(CircleDemand(), out var execution));
+        Assert.NotNull(execution);
+        Assert.True(execution!.Step()); // Gate：把锁定 Jar 送入主工作台区。
+        Assert.Same(jar, Assert.Single(world.Main.Jars));
+        Assert.Equal(ExecutionState.Ready, execution.State);
+        return (world, scheduler, participant, jar, execution);
+    }
+
+    [Fact]
+    public void ManualWorkbenchApplyCommitFaultRetainsAppliedOperationAndFaultEvidence()
+    {
+        var (world, _, participant, jar, execution) = StartCircleOperation();
+        var target = new JarType(TestData.Shape("圆"), LiquidMark.Empty);
+        participant.ThrowOnApply = true;
+
+        var applied = execution.Apply(
+            jar,
+            WorkbenchOperation.Reshape(TestData.Shape("圆")),
+            target);
+
+        Assert.False(applied);
+        Assert.Equal(ExecutionState.Faulted, execution.State);
+        Assert.True(world.IsCommitFaulted);
+        Assert.Equal(target, jar.Type);
+        Assert.Equal(1, world.Main.Workbench!.StoredLiquidCount);
+        Assert.Equal(0, world.Main.ReservedLiquidCountFor(execution.ExecutionId!.Value));
+
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(TransitionKind.WorkbenchOperation, fault.Kind);
+        Assert.Equal(execution.ExecutionId, fault.ExecutionId);
+        Assert.Equal(CommitPhase.Apply, fault.Phase);
+        Assert.Contains("WorkbenchOperationApplied", fault.FactKinds!);
+    }
+
+    [Fact]
+    public void QueueExecuteCommitFaultRetainsAppliedOperationAndPendingResult()
+    {
+        var (world, scheduler, participant, jar, execution) = StartCircleOperation();
+        Assert.False(execution.Step()); // 入队，等待工作台队首执行。
+        Assert.Equal(ExecutionState.WaitingBench, execution.State);
+        Assert.Single(world.Main.Workbench!.OperationQueue.Entries);
+        participant.ThrowOnApply = true;
+
+        scheduler.Tick();
+
+        var target = new JarType(TestData.Shape("圆"), LiquidMark.Empty);
+        Assert.Equal(ExecutionState.Faulted, execution.State);
+        Assert.True(world.IsCommitFaulted);
+        Assert.Equal(target, jar.Type);
+        Assert.Equal(1, world.Main.Workbench.StoredLiquidCount);
+        Assert.Equal(0, world.Main.ReservedLiquidCountFor(execution.ExecutionId!.Value));
+        Assert.Empty(world.Main.Workbench.OperationQueue.Entries);
+        Assert.Equal(1, world.Main.Workbench.OperationQueue.PendingResultCount);
+
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(TransitionKind.QueueExecute, fault.Kind);
+        Assert.Equal(execution.ExecutionId, fault.ExecutionId);
+        Assert.Equal(CommitPhase.Apply, fault.Phase);
+        Assert.Contains("WorkbenchOperationApplied", fault.FactKinds!);
+    }
+
 }
