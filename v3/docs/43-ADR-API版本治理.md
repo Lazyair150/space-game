@@ -59,3 +59,5 @@
 - `1.0.0-preview.17`：执行观察事件新增 `QueueResultProduced`，表达 PendingResult 的产生身份、执行成功/拒绝状态、失败原因、操作前后类型与预留液消费量；Faulted 事件可区分结果已产生但未消费、结果已实际取走但消费提交故障。ExecutionEvent SchemaVersion=7。
 
 - 1.0.0-preview.18：OperationWaiting 执行观察事件新增 QueueEntryEnqueued（ExecutionId / JarId / Operation / Position）与对应 QueueEnqueue CommitId；Runtime 可将执行局部事件关联到 WorldId + CommitId 的全局提交顺序。ExecutionEvent SchemaVersion=8。
+
+- 1.0.0-preview.19：QueueResultProduced 与 QueueResultConsumed 分别携带各自实际 QueueExecute / QueueResultConsume 提交的 CommitId；PendingResult 缓存持久保存产生提交身份，不依赖有界提交历史。Runtime 的 V3ExecutionEvent 增加 WorldId，使跨 Execution 的排序键明确为 WorldId + CommitId；Locked、GateOpened、OperationApplied、Delivered、Abort / Failed / Faulted 等提交驱动事件也投影对应提交身份。ExecutionEvent SchemaVersion=9。
