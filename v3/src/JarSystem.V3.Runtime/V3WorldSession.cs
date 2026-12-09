@@ -616,11 +616,16 @@ public sealed class V3WorldSession : IDisposable
         return Array.AsReadOnly(events.ToArray());
     }
 
+    internal void EnsureCanDispose()
+    {
+        EnsureOwnerThread();
+        if (_notifying) throw new InvalidOperationException("状态变化通知中不能关闭 V3 Session。");
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
-        EnsureOwnerThread();
-        if (_notifying) throw new InvalidOperationException("状态变化通知中不能关闭 V3 Session。");
+        EnsureCanDispose();
         _disposed = true;
         StateChanged = null;
         _commitSubscription?.Dispose();
