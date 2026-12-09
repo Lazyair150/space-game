@@ -123,6 +123,23 @@ public sealed class WebProjectionTests
     }
 
     [Fact]
+    public void FailedWorldRecreationKeepsThePublishedSessionAndSupplyPair()
+    {
+        using var host = new V3SessionDispatcher();
+        var before = host.InvokeSupply((session, supply) =>
+            (WorldId: session.CaptureSnapshot().Id, Supply: supply));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            host.RecreateWorld(new V3WorldOptions(InitialResourceLiquidCount: -1)));
+
+        var after = host.InvokeSupply((session, supply) =>
+            (WorldId: session.CaptureSnapshot().Id, Supply: supply));
+
+        Assert.Equal(before.WorldId, after.WorldId);
+        Assert.Same(before.Supply, after.Supply);
+    }
+
+    [Fact]
     public void ResourceMutationUsesRuntimeAndProducesCommitObservation()
     {
         using var host = new V3SessionDispatcher();
