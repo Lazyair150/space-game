@@ -1274,13 +1274,13 @@ public sealed class World
                     .Any(kind => scope.Facts.Any(fact => string.Equals(fact.Kind, kind, StringComparison.Ordinal))))
                 .ToList();
             // 参与者上下文携带预发布区/队列版本：CommitInfo 携带发布后版本，两者语义不同。
-            var participantChangedZones = scope.ChangedZones
+            IReadOnlyList<ZoneCommitInfo> participantChangedZones = Array.AsReadOnly(scope.ChangedZones
                 .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation))
                 .OrderBy(info => info.ZoneIndex)
-                .ToList();
-            var participantChangedQueues = scope.QueueChanges
+                .ToArray());
+            IReadOnlyList<QueueVersionInfo> participantChangedQueues = Array.AsReadOnly(scope.QueueChanges
                 .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version, QueueWorkbenchId(queue)))
-                .ToList();
+                .ToArray());
             var participantContext = new CommitContext(
                 identity.IncarnationId,
                 identity.CommitId,
@@ -1372,9 +1372,9 @@ public sealed class World
             // Lock 这类“提交时才分配编号”的转移，信封与观察者都应看到已提交的执行编号，
             // 而不是调用方传入的 null。
             var effectiveExecutionId = scope.HasAssignedExecutionId ? scope.ExecutionId : executionId;
-            var changedQueues = scope.QueueChanges
+            IReadOnlyList<QueueVersionInfo> changedQueues = Array.AsReadOnly(scope.QueueChanges
                 .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version, QueueWorkbenchId(queue)))
-                .ToList();
+                .ToArray());
             var envelope = CommitEnvelope.Create(
                 identity, kind, effectiveExecutionId, scope.Facts, changed, changedQueues);
             _lastCommit = envelope;

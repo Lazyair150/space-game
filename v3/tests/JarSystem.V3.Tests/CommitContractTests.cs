@@ -379,9 +379,15 @@ public sealed class CommitContractTests
     {
         public List<CommitInfo> Commits { get; } = [];
 
+        public Action<CommitInfo>? OnCommit { get; set; }
+
         public bool WantsSnapshot => false;
 
-        public void OnCommitted(CommitInfo commit, WorldResourceSnapshot? snapshot) => Commits.Add(commit);
+        public void OnCommitted(CommitInfo commit, WorldResourceSnapshot? snapshot)
+        {
+            Commits.Add(commit);
+            OnCommit?.Invoke(commit);
+        }
     }
 
     private sealed class ThrowingObserver : IWorldCommitObserver
@@ -525,6 +531,38 @@ public sealed class CommitContractTests
         Assert.Equal(1, queue.Version);
         Assert.Equal(worldVersion, world.Version);
         Assert.Null(world.LastCommit);
+    }
+
+    [Fact]
+    public void CommitObservationQueueVersionsCannotBeMutatedByObservers()
+    {
+        var world = CreateWorld();
+        var observer = new RecordingObserver
+        {
+            OnCommit = commit =>
+            {
+                Assert.Throws<NotSupportedException>(() =>
+                    ((IList<QueueVersionInfo>)commit.ChangedQueues!).Clear());
+            },
+        };
+        world.RegisterCommitObserver(observer);
+
+        var result = world.RunTransition(
+            TransitionKind.QueueEnqueue,
+            null,
+            scope =>
+            {
+                world.Main.Workbench!.OperationQueue.Enqueue(
+                    1,
+                    WorkbenchOperation.Fill(),
+                    TestData.Jar("方"));
+                scope.MarkQueueChanged(world.Main.Workbench.OperationQueue);
+                scope.AddFact(new QueueEnqueuedFact(1, 0));
+                return WorldCommandResult.Success();
+            });
+
+        Assert.True(result.Accepted);
+        Assert.Single(Assert.Single(observer.Commits).ChangedQueues!);
     }
 
     [Fact]

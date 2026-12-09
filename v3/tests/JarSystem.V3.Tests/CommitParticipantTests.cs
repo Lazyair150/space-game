@@ -38,11 +38,14 @@ public sealed class CommitParticipantTests
 
         public List<string>? SharedLog { get; set; }
 
+        public Action<CommitContext>? OnValidate { get; set; }
+
         public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts)
         {
             ValidateCalls++;
             Phases.Add(context.Phase);
             Contexts.Add(context);
+            OnValidate?.Invoke(context);
             return ValidationResult ?? WorldCommandResult.Success();
         }
 
@@ -118,6 +121,37 @@ public sealed class CommitParticipantTests
         var blankWorld = CreateWorld();
         var blank = new RecordingParticipant(" ");
         Assert.Throws<ArgumentException>(() => blankWorld.RegisterCommitParticipant(blank));
+    }
+
+    [Fact]
+    public void ParticipantContextCollectionsAreReadOnlySnapshots()
+    {
+        var world = CreateWorld();
+        world.Resource.AddJar(TestData.Jar("圆"));
+        var participant = new RecordingParticipant("ExecutionBound")
+        {
+            OnValidate = context =>
+            {
+                Assert.Throws<NotSupportedException>(() =>
+                    ((IList<ZoneCommitInfo>)context.ChangedZones!).Clear());
+                Assert.Throws<NotSupportedException>(() =>
+                    ((IList<QueueVersionInfo>)context.ChangedQueues!).Clear());
+            },
+        };
+        world.RegisterCommitParticipant(participant);
+
+        var execution = Execution.Create(
+            world,
+            new OrderDemand(
+                OrderType.A,
+                new Dictionary<JarType, int>
+                {
+                    [new JarType(TestData.Shape("圆"), LiquidMark.Empty)] = 1,
+                }));
+
+        Assert.NotNull(execution);
+        Assert.Equal(1, participant.ValidateCalls);
+        Assert.Equal(1, participant.ApplyCalls);
     }
 
     [Fact]
