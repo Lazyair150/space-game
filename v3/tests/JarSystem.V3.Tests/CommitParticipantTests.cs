@@ -89,8 +89,8 @@ public sealed class CommitParticipantTests
     public void ParticipantFactKindsAreSnapshottedAtRegistration()
     {
         var world = CreateWorld();
-        var mutableKinds = new List<string> { "ExecutionBound" };
-        var participant = new RecordingParticipant(mutableKinds.ToArray());
+        var mutableKinds = new[] { "ExecutionBound" };
+        var participant = new RecordingParticipant(mutableKinds);
         world.RegisterCommitParticipant(participant);
         mutableKinds[0] = "ExecutionDelivered";
 
