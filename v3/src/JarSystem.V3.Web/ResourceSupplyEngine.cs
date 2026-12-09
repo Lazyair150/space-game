@@ -207,6 +207,9 @@ public sealed class ResourceSupplyEngine
     {
         var producer = Find(producerId);
         ValidateProducerNumbers(unitsPerInterval, intervalCycles, bufferCapacity, deliveryRate);
+        if (producer.Kind == SupplyProducerKind.Jar && liquid is not (V3Liquid.Empty or V3Liquid.Yin or V3Liquid.Yang))
+            throw new ArgumentOutOfRangeException(nameof(liquid));
+
         var jarType = producer.Kind == SupplyProducerKind.Jar
             ? new V3JarType(shape ?? "", liquid)
             : default;

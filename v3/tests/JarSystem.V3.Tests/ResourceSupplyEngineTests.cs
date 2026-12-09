@@ -124,6 +124,29 @@ public sealed class ResourceSupplyEngineTests
     }
 
     [Fact]
+    public void UpdatingJarProducerRejectsUndefinedLiquidEnumValues()
+    {
+        var engine = new ResourceSupplyEngine(
+            [new V3ShapeDefinition(41, "六边形", "⬡")], V3Liquid.Empty, 0);
+        var producer = engine.CreateJarProducer("六边形", V3Liquid.Empty, 1, 1, 8, 1);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            engine.UpdateProducer(
+                producer.ProducerId,
+                "六边形",
+                (V3Liquid)999,
+                unitsPerInterval: 1,
+                intervalCycles: 1,
+                bufferCapacity: 8,
+                deliveryRate: 1));
+
+        var unchanged = Assert.Single(
+            engine.Snapshot().Producers,
+            item => item.ProducerId == producer.ProducerId);
+        Assert.Equal("Jar · 六边形 / 空", unchanged.ResourceType);
+    }
+
+    [Fact]
     public void ProducerRejectsShapesOutsideTheActiveCatalog()
     {
         var engine = new ResourceSupplyEngine(
