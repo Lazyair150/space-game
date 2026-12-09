@@ -491,7 +491,7 @@ public sealed class V3WorldSession : IDisposable
             throw new ArgumentException($"找不到 Execution：{handle}。", nameof(handle));
 
         static V3ExecutionJar ProjectJar(V3WorldSession session, V3Domain.Jar jar) =>
-            new(session.GetJarId(jar), session.ToApi(jar.Type).Shape, V3WorldSession.ToApi(jar.Type.Liquid));
+            new(GetJarId(jar), session.ToApi(jar.Type).Shape, V3WorldSession.ToApi(jar.Type.Liquid));
 
         var events = new List<V3ExecutionEvent>(execution.Events.Count);
         foreach (var item in execution.Events)
