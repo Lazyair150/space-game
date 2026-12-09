@@ -320,7 +320,12 @@ public sealed class ExecutionTests
         Assert.Equal(0, world.Secondary.ReservedLiquidCount);
         Assert.Equal(0, world.Order.ReservedLiquidCount);
         Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, blocker));
-        Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
+        var failedEvent = Assert.Single(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
+        Assert.Contains(failedEvent.LiquidReservationChanges!, change =>
+            ReferenceEquals(change.Zone, world.Main) &&
+            change.Type == LiquidMark.Yang &&
+            change.Released == 1 &&
+            change.Remaining == 0);
         Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.Aborted);
         Assert.False(ExecutionDependencies(world).Contains(execution.ExecutionId!.Value),
             "Failed 执行应注销 World Execution Dependency。");
