@@ -290,6 +290,9 @@ app.MapPost("/api/orders/preview-batch", (OrderBatchPreviewRequest request, V3Se
             return Results.BadRequest(new { error = "批量订单列表不能为空。" });
         if (request.Orders.Any(item => item is null || string.IsNullOrWhiteSpace(item.OrderId) || item.Request is null))
             return Results.BadRequest(new { error = "每个批量订单都必须包含 OrderId 和 Request。" });
+        var orderIds = new HashSet<string>(StringComparer.Ordinal);
+        if (request.Orders.Any(item => !orderIds.Add(item.OrderId)))
+            return Results.BadRequest(new { error = "批量订单的 OrderId 必须唯一。" });
 
         // 每张订单独立 Preview。输入错误附着到对应订单；程序异常只写服务端日志，
         // 不泄漏异常类型/内部消息，也不把程序异常伪装成业务不可行。

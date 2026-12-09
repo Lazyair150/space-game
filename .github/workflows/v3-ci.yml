@@ -128,6 +128,12 @@ jobs:
             -d '{"type":"A","lines":[null]}')
           test "$null_line_preview_status" = "400"
 
+          echo "Smoke: batch preview rejects duplicate order IDs"
+          duplicate_batch_status=$(curl --max-time 15 --silent -o /tmp/v3-duplicate-batch.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/orders/preview-batch \
+            -H 'Content-Type: application/json' \
+            -d '{"orders":[{"orderId":"duplicate","name":"First","request":{"type":"A","lines":[{"type":{"shape":"圆","liquid":"Empty"},"count":1}]}},{"orderId":"duplicate","name":"Second","request":{"type":"B","lines":[{"type":{"shape":"长","liquid":"Empty"},"count":1}]}}]}')
+          test "$duplicate_batch_status" = "400"
+
           echo "Smoke: batch preview assigned order instances against one snapshot"
           batch_preview=$(curl --max-time 30 --fail --silent -X POST http://127.0.0.1:5080/api/orders/preview-batch \
             -H 'Content-Type: application/json' \
