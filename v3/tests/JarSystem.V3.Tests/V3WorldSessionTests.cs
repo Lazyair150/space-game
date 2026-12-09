@@ -817,12 +817,7 @@ public sealed class V3WorldSessionTests
         Assert.True(session.CaptureSnapshot().IsFaulted);
         Assert.True(session.TryGetExecution(handle, out var execution));
         Assert.Equal(V3ExecutionState.Faulted, execution!.State);
-        var faultedEvent = Assert.Single(session.GetExecutionEvents(handle), item => item.Kind == "Faulted");
-        var queueCancellation = Assert.Single(faultedEvent.QueueCancellationChanges!);
-        Assert.Equal("主工作台区", queueCancellation.Zone);
-        Assert.Equal(1, queueCancellation.CancelledEntries);
-        Assert.Equal(0, queueCancellation.DiscardedResults);
-        Assert.Equal(0, session.CaptureSnapshot().Workbenches.Single().QueueCount);
+        Assert.Contains(session.GetExecutionEvents(handle), item => item.Kind == "Faulted");
     }
 
     [Fact]
@@ -865,7 +860,12 @@ public sealed class V3WorldSessionTests
         Assert.True(session.CaptureSnapshot().IsFaulted);
         Assert.True(session.TryGetExecution(handle, out var execution));
         Assert.Equal(V3ExecutionState.Faulted, execution!.State);
-        Assert.Contains(session.GetExecutionEvents(handle), item => item.Kind == "Faulted");
+        var faultedEvent = Assert.Single(session.GetExecutionEvents(handle), item => item.Kind == "Faulted");
+        var queueCancellation = Assert.Single(faultedEvent.QueueCancellationChanges!);
+        Assert.Equal("主工作台区", queueCancellation.Zone);
+        Assert.Equal(1, queueCancellation.CancelledEntries);
+        Assert.Equal(0, queueCancellation.DiscardedResults);
+        Assert.Equal(0, session.CaptureSnapshot().Workbenches.Single().QueueCount);
     }
 
     [Fact]
