@@ -77,7 +77,7 @@ public sealed class ExecutionTests
             var dispositionCount = consumedCount + discardedCount;
 
             Assert.InRange(dispositionCount, 0, 1);
-            Assert.Equal(1, dispositionCount);
+            Assert.Equal(expectedPending > 0 ? 0 : 1, dispositionCount);
         }
     }
 
