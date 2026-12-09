@@ -43,6 +43,7 @@
 .monitor-card{border:1px solid var(--line);border-radius:9px;padding:14px;background:#111d29;min-width:0}
 .monitor-card.monitor-feasible{border:2px solid #16a34a;background:rgba(22,163,74,.09);box-shadow:inset 0 0 0 1px rgba(22,163,74,.12)}
 .monitor-card.monitor-infeasible{border-color:#b45353}
+.monitor-card.monitor-error{border:2px solid #d97706;background:rgba(217,119,6,.08)}
 .monitor-card .card-top>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .monitor-card .requirement-list{margin:12px 0}
 .monitor-meta{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:10px}
