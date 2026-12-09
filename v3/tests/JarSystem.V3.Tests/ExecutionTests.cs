@@ -121,7 +121,7 @@ public sealed class ExecutionTests
         Assert.True(transition.Accepted);
 
         var producedFact = Assert.IsType<QueueResultProducedFact>(
-            Assert.Single(world.LastCommit!.Facts.Where(fact => fact is QueueResultProducedFact)));
+            Assert.Single(world.LastCommit!.Facts, fact => fact is QueueResultProducedFact));
         Assert.Equal(executionId, producedFact.ExecutionId);
         Assert.Equal(source.Id, producedFact.JarId);
         Assert.False(producedFact.Executed);
