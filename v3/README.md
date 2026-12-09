@@ -7,6 +7,10 @@
 
 - [开工指导](docs/00-开工指导.md)：设计理念、目标、阅读顺序、里程碑、不可让步规则。
 - [项目清理记录](docs/48-V3项目清理记录.md)：当前清理基线、已处理项、保留项与验证边界。
+- [架构治理开工指导](docs/53-V3架构治理开工指导.md)：本轮架构审查、缺陷修复、职责收敛与死代码治理总入口。
+- [架构审计与风险登记](docs/54-V3架构审计与风险登记.md)：风险假设、源码证据、责任矩阵和状态。
+- [架构治理任务与验收计划](docs/55-V3架构治理任务与验收计划.md)：G0–G5 任务、阶段门与验收标准。
+- [架构治理实施日志](docs/56-V3架构治理实施日志.md)：每轮实施、测试和剩余风险记录。
 - [设计文档](docs/01-设计文档.md)：世界拓扑、类型、工作台操作集、直接模型、执行事务、失败与涌现。
 - [思考文档](docs/02-思考文档.md)：设计是怎么从“软件系统”走到“一台机器”的，哪些想法被推翻。
 - [工程化推进](docs/03-工程化推进.md)：模块、里程碑、测试策略、运行方式、当前状态。
@@ -46,8 +50,11 @@
 v3/
   docs/                         设计、思考、推进文档
   src/JarSystem.V3.Core/        领域核心（无外部包、无引擎/UI/线程/时钟）
-  src/JarSystem.V3.Web/         演示前端（最小 API + wwwroot 单页）
-  tests/JarSystem.V3.Tests/     xUnit v3 测试（可执行）
+  src/JarSystem.V3.Contracts/   稳定外部身份、DTO、命令结果与错误契约
+  src/JarSystem.V3.Runtime/     Core 宿主门面、身份映射、命令与只读投影
+  src/JarSystem.V3.Web/         Web Host（HTTP API + wwwroot 单页 + 供给模拟）
+  samples/JarSystem.V3.HostSample/ Runtime 外部宿主接入示例
+  tests/JarSystem.V3.Tests/     Core/Runtime/Web 集成测试（可执行）
   Directory.Build.props         隔离根目录构建属性
   JarSystem.V3.slnx             独立解决方案
 ```
