@@ -132,6 +132,8 @@ public sealed class ExecutionTests
         Assert.Equal(source.Id, produced.JarId);
         Assert.True(produced.Executed);
         Assert.Equal(1, produced.ReservedLiquidConsumed);
+        Assert.True(produced.CommitId.HasValue);
+        Assert.Equal(fault.CommitId!.Value.Value, produced.CommitId.Value);
         Assert.Null(terminal.QueueResultConsumed);
 
         var queue = world.Main.Workbench!.OperationQueue;
@@ -180,7 +182,10 @@ public sealed class ExecutionTests
         var skipped = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.ActionSkipped);
         Assert.False(skipped.QueueResultProduced!.Executed);
         Assert.Equal(source.Id, skipped.QueueResultProduced.JarId);
-        Assert.Equal(source.Id, skipped.QueueResultConsumed!.JarId);
+        Assert.True(skipped.QueueResultProduced.CommitId.HasValue);
+        Assert.True(skipped.QueueResultConsumed!.CommitId.HasValue);
+        Assert.True(skipped.QueueResultProduced.CommitId.Value < skipped.QueueResultConsumed.CommitId.Value);
+        Assert.Equal(source.Id, skipped.QueueResultConsumed.JarId);
         Assert.Equal(0, queue.PendingResultCountForExecution(executionId));
         Assert.Equal(ExecutionState.Aborted, execution.Abort("清理测试中失效的队列项。"));
     }
@@ -273,12 +278,16 @@ public sealed class ExecutionTests
         Assert.True(produced.Executed);
         Assert.Null(produced.FailureReason);
         Assert.Equal(1, produced.ReservedLiquidConsumed);
+        Assert.True(produced.CommitId.HasValue);
         Assert.Equal(0, world.Main.ReservedLiquidCountFor(executionId));
 
         var consumed = terminal.QueueResultConsumed!;
         Assert.Equal(executionId, consumed.ExecutionId);
         Assert.Equal(source.Id, consumed.JarId);
         Assert.Equal(WorkbenchOperation.Fill(), consumed.Operation);
+        Assert.True(consumed.CommitId.HasValue);
+        Assert.True(produced.CommitId.Value < consumed.CommitId.Value);
+        Assert.Equal(fault.CommitId!.Value.Value, consumed.CommitId.Value);
 
         var queue = world.Main.Workbench!.OperationQueue;
         Assert.Equal(0, queue.Count);
