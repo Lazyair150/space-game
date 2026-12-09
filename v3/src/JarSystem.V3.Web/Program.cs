@@ -246,7 +246,7 @@ app.MapPost("/api/resources/jars", (AddJarRequest request, V3SessionDispatcher h
         else
             result = session.AddJar(address, request.Type, out id);
 
-        if (!result.Accepted) return Results.Conflict(new { result });
+        if (!result.Accepted) return CommandFailure(result);
         if (request.Zone == V3Zone.Resource)
             supply.RecordManualJarInjection(request.Type);
         return Results.Ok(new { result, jarId = id, snapshot = session.CaptureSnapshot() });
@@ -275,7 +275,13 @@ app.MapPost("/api/resources/liquids/transfer", (TransferLiquidRequest request, V
     Command(host, session => session.TransferLiquid(request.Source, request.Target, request.Type)));
 
 app.MapPost("/api/orders/preview", (OrderRequest request, V3SessionDispatcher host) =>
-    host.Invoke(session => session.PreviewOrder(request.ToContract())));
+{
+    V3OrderRequest contract;
+    try { contract = request.ToContract(); }
+    catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+
+    return Results.Ok(host.Invoke(session => session.PreviewOrder(contract)));
+});
 
 app.MapPost("/api/orders/preview-batch", (OrderBatchPreviewRequest request, V3SessionDispatcher host, ILogger<Program> logger) =>
     host.Invoke<IResult>(session =>

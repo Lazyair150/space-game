@@ -94,6 +94,7 @@ jobs:
             -H 'Content-Type: application/json' \
             -d '{"zone":"Resource","count":1}' > /dev/null
           echo "Smoke: manual injection outside Resource does not enter Resource source ledger"
+          curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/resources/source-ledger > /tmp/v3-source-ledger-before.json
           curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/resources/jars \
             -H 'Content-Type: application/json' \
             -d '{"zone":"Main","type":{"shape":"圆","liquid":"Empty"}}' > /dev/null
@@ -101,7 +102,7 @@ jobs:
             -H 'Content-Type: application/json' \
             -d '{"zone":"Main","type":"Yin","count":1}' > /dev/null
           curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/resources/source-ledger > /tmp/v3-source-ledger.json
-          python3 -c 'import json; d=json.load(open("/tmp/v3-source-ledger.json")); assert all(x["manualInjected"] == 0 for x in d), d'
+          python3 -c 'import json; before={x["resourceType"]:x["manualInjected"] for x in json.load(open("/tmp/v3-source-ledger-before.json"))}; after={x["resourceType"]:x["manualInjected"] for x in json.load(open("/tmp/v3-source-ledger.json"))}; assert before == after, {"before":before,"after":after}'
           echo "Smoke: supply cycle"
           curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/supply/cycle > /dev/null
           echo "Smoke: scheduler tick"
@@ -114,6 +115,10 @@ jobs:
             -H 'Content-Type: application/json' \
             -d '{"type":"A","lines":[{"type":{"shape":"圆","liquid":"Empty"},"count":1},{"type":{"shape":"方","liquid":"Empty"},"count":2},{"type":{"shape":"三角","liquid":"Yin"},"count":1},{"type":{"shape":"圆","liquid":"Empty"},"count":1}]}')
           python3 -c 'import json,sys; data=json.loads(sys.argv[1]); assert data["totalJars"] == 5, data' "$order_preview"
+          invalid_preview_status=$(curl --max-time 30 --silent -o /tmp/v3-invalid-preview.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/orders/preview \
+            -H 'Content-Type: application/json' \
+            -d '{"type":"A","lines":[{"type":{"shape":"圆","liquid":"Empty"},"count":0}]}')
+          test "$invalid_preview_status" = "400"
 
           echo "Smoke: batch preview assigned order instances against one snapshot"
           batch_preview=$(curl --max-time 30 --fail --silent -X POST http://127.0.0.1:5080/api/orders/preview-batch \
@@ -162,6 +167,10 @@ jobs:
             -H 'Content-Type: application/json' \
             -d '{"slot":"Main","workbenchId":{"value":"00000000-0000-0000-0000-000000000001"}}')
           test "$missing_workbench_status" = "404"
+          invalid_resource_liquid_status=$(curl --max-time 15 --silent -o /tmp/v3-invalid-resource-liquid.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/resources/liquids \
+            -H 'Content-Type: application/json' \
+            -d '{"zone":"Resource","type":"Yin","count":0}')
+          test "$invalid_resource_liquid_status" = "400"
 
           echo "Smoke: create, update and delete configured producers"
           jar_producer=$(curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/supply/producers/jar \
