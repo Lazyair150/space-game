@@ -29,6 +29,54 @@ public sealed class ExecutionTests
         return Assert.IsAssignableFrom<System.Collections.IDictionary>(field!.GetValue(world));
     }
 
+    private static void AssertQueueResultLifecycle(
+        Execution execution,
+        int expectedProduced,
+        int expectedConsumed,
+        int expectedDiscarded,
+        int expectedPending)
+    {
+        var events = execution.Events;
+        var produced = events
+            .Where(item => item.QueueResultProduced is not null)
+            .Select(item => item.QueueResultProduced!)
+            .ToArray();
+        var consumed = events
+            .Where(item => item.QueueResultConsumed is not null)
+            .Select(item => item.QueueResultConsumed!)
+            .ToArray();
+        var discarded = events
+            .SelectMany(item => item.QueueCancellationChanges ?? [])
+            .SelectMany(change => change.DiscardedResultItems ?? [])
+            .ToArray();
+
+        Assert.Equal(expectedProduced, produced.Length);
+        Assert.Equal(expectedConsumed, consumed.Length);
+        Assert.Equal(expectedDiscarded, discarded.Length);
+        Assert.Equal(expectedProduced, expectedConsumed + expectedDiscarded + expectedPending);
+
+        var identities = produced
+            .Select(item => (item.ExecutionId, item.JarId, item.Operation))
+            .ToArray();
+        Assert.Equal(identities.Length, identities.Distinct().Count());
+
+        foreach (var item in produced)
+        {
+            var consumedCount = consumed.Count(candidate =>
+                candidate.ExecutionId == item.ExecutionId &&
+                candidate.JarId == item.JarId &&
+                candidate.Operation == item.Operation);
+            var discardedCount = discarded.Count(candidate =>
+                candidate.ExecutionId == item.ExecutionId &&
+                candidate.JarId == item.JarId &&
+                candidate.Operation == item.Operation);
+            var dispositionCount = consumedCount + discardedCount;
+
+            Assert.InRange(dispositionCount, 0, 1);
+            Assert.Equal(expectedPending == 0 ? 1 : 0, dispositionCount);
+        }
+    }
+
     private sealed class ThrowingGateParticipant : ICommitParticipant
     {
         public IReadOnlyCollection<string> FactKinds { get; } = ["GateOpened"];
@@ -162,6 +210,7 @@ public sealed class ExecutionTests
         Assert.DoesNotContain(success.Events, item => item.QueueCancellationChanges is { Count: > 0 });
         Assert.Equal(0, successWorld.Main.Workbench!.OperationQueue.Count);
         Assert.Equal(0, successWorld.Main.Workbench.OperationQueue.PendingResultCount);
+        AssertQueueResultLifecycle(success, expectedProduced: 1, expectedConsumed: 1, expectedDiscarded: 0, expectedPending: 0);
 
         // Normal rejection: the rejected result is still produced once, then consumed once;
         // it must not be represented as an applied workbench operation.
@@ -195,6 +244,7 @@ public sealed class ExecutionTests
         Assert.True(rejectedProduced.CommitId < rejectedConsumed.CommitId);
         Assert.DoesNotContain(rejected.Events, item => item.Kind == ExecutionEventKind.OperationApplied);
         Assert.Equal(0, rejectQueue.PendingResultCount);
+        AssertQueueResultLifecycle(rejected, expectedProduced: 1, expectedConsumed: 1, expectedDiscarded: 0, expectedPending: 0);
 
         // Abort after QueueExecute but before result consumption: exactly one discard,
         // preserving the original production CommitId, and no fabricated consumption.
@@ -226,6 +276,7 @@ public sealed class ExecutionTests
         Assert.Equal(abortProducedCommitId, discarded.ProducedCommitId);
         Assert.Equal(0, abortQueue.PendingResultCountForExecution(aborted.ExecutionId.Value));
         Assert.Null(abortedEvent.QueueResultConsumed);
+        AssertQueueResultLifecycle(aborted, expectedProduced: 1, expectedConsumed: 0, expectedDiscarded: 1, expectedPending: 0);
 
         // QueueExecute Apply fault: production happened, but the result remains pending;
         // the fault event must not invent a consume or discard.
@@ -242,6 +293,7 @@ public sealed class ExecutionTests
         Assert.Empty(executeFaultEvent.QueueCancellationChanges ?? []);
         Assert.Equal(1, executeFaultWorld.Main.Workbench!.OperationQueue.PendingResultCountForExecution(
             executeFaulted.ExecutionId!.Value));
+        AssertQueueResultLifecycle(executeFaulted, expectedProduced: 1, expectedConsumed: 0, expectedDiscarded: 0, expectedPending: 1);
 
         // QueueResultConsume Apply fault: the result was already removed by Apply;
         // both production and actual consumption are reported exactly once.
@@ -260,6 +312,7 @@ public sealed class ExecutionTests
         Assert.True(consumeFaultProduced.CommitId < consumeFaultConsumed.CommitId);
         Assert.Equal(0, consumeFaultWorld.Main.Workbench!.OperationQueue.PendingResultCountForExecution(
             consumeFaulted.ExecutionId!.Value));
+        AssertQueueResultLifecycle(consumeFaulted, expectedProduced: 1, expectedConsumed: 1, expectedDiscarded: 0, expectedPending: 0);
 
         // Failed after a result was produced and consumed: the same identity must not
         // be consumed twice or reclassified as discarded during final delivery rejection.
@@ -299,6 +352,7 @@ public sealed class ExecutionTests
             item.QueueCancellationChanges?.Any(change => change.DiscardedResults > 0) == true);
         Assert.Equal(0, failedAfterResultQueue.Count);
         Assert.Equal(0, failedAfterResultQueue.PendingResultCount);
+        AssertQueueResultLifecycle(failedAfterResult, expectedProduced: 1, expectedConsumed: 1, expectedDiscarded: 0, expectedPending: 0);
 
         // Failed before a workbench result exists: terminal cleanup must not fabricate
         // any Produced / Consumed / Discarded lifecycle item.
@@ -316,6 +370,7 @@ public sealed class ExecutionTests
             item.QueueCancellationChanges?.Any(change => change.DiscardedResults > 0) == true);
         Assert.Equal(0, failedWorld.Main.Workbench!.OperationQueue.Count);
         Assert.Equal(0, failedWorld.Main.Workbench.OperationQueue.PendingResultCount);
+        AssertQueueResultLifecycle(failedExecution, expectedProduced: 0, expectedConsumed: 0, expectedDiscarded: 0, expectedPending: 0);
     }
 
     [Fact]
