@@ -66,6 +66,20 @@ internal sealed record WorkbenchOperationAppliedFact(
     public string Kind => "WorkbenchOperationApplied";
 }
 
+/// <summary>工作台队列已经产生可供 Execution 读取的结果；成功与拒绝均记录。</summary>
+internal sealed record QueueResultProducedFact(
+    int ExecutionId,
+    JarId JarId,
+    WorkbenchOperation Operation,
+    bool Executed,
+    string? FailureReason,
+    JarType? Before,
+    JarType? After,
+    int ReservedLiquidConsumed) : ICommitFact
+{
+    public string Kind => "QueueResultProduced";
+}
+
 /// <summary>执行已取走工作台队首结果（QueueResultConsume 提交产生）。</summary>
 internal sealed record QueueResultConsumedFact(int ExecutionId, JarId JarId, WorkbenchOperation Operation) : ICommitFact
 {
