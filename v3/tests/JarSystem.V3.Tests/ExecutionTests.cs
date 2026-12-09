@@ -50,30 +50,35 @@ public sealed class ExecutionTests
             .SelectMany(change => change.DiscardedResultItems ?? [])
             .ToArray();
 
-        Assert.Equal(expectedProduced, produced.Length);
         Assert.Equal(expectedConsumed, consumed.Length);
         Assert.Equal(expectedDiscarded, discarded.Length);
+        // A result produced by an independently committed QueueExecute can first become
+        // visible to this Execution through its terminal discard record (Abort). Count
+        // that identity as observed production without fabricating QueueResultProduced.
+        Assert.Equal(expectedProduced, produced.Length + discarded.Length + expectedPending);
         Assert.Equal(expectedProduced, expectedConsumed + expectedDiscarded + expectedPending);
 
-        var identities = produced
-            .Select(item => (item.ExecutionId, item.JarId, item.Operation))
-            .ToArray();
+        var producedIdentities = produced
+            . Select(item => (item.ExecutionId, item.JarId, item.Operation));
+        var discardedIdentities = discarded
+            .Select(item => (item.ExecutionId, item.JarId, item.Operation));
+        var identities = producedIdentities.Concat(discardedIdentities).ToArray();
         Assert.Equal(identities.Length, identities.Distinct().Count());
 
-        foreach (var item in produced)
+        foreach (var identity in identities)
         {
             var consumedCount = consumed.Count(candidate =>
-                candidate.ExecutionId == item.ExecutionId &&
-                candidate.JarId == item.JarId &&
-                candidate.Operation == item.Operation);
+                candidate.ExecutionId == identity.ExecutionId &&
+                candidate.JarId == identity.JarId &&
+                candidate.Operation == identity.Operation);
             var discardedCount = discarded.Count(candidate =>
-                candidate.ExecutionId == item.ExecutionId &&
-                candidate.JarId == item.JarId &&
-                candidate.Operation == item.Operation);
+                candidate.ExecutionId == identity.ExecutionId &&
+                candidate.JarId == identity.JarId &&
+                candidate.Operation == identity.Operation);
             var dispositionCount = consumedCount + discardedCount;
 
             Assert.InRange(dispositionCount, 0, 1);
-            Assert.Equal(expectedPending == 0 ? 1 : 0, dispositionCount);
+            Assert.Equal(1, dispositionCount);
         }
     }
 
