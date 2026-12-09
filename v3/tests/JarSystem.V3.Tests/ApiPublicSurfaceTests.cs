@@ -126,7 +126,7 @@ public sealed class ApiPublicSurfaceTests
             ["V3ExecutionQueueCancellationChange"] = ["CancelledEntries:Int32", "CancelledItems:IReadOnlyList<V3ExecutionQueueEntryCancellation>", "DiscardedResults:Int32", "DiscardedResultItems:IReadOnlyList<V3ExecutionPendingResultDiscard>", "Zone:String"],
             ["V3ExecutionQueueEntryCancellation"] = ["ExecutionId:Int32", "JarId:V3JarId", "Operation:String"],
             ["V3ExecutionQueueEntryEnqueue"] = ["ExecutionId:Int32", "JarId:V3JarId", "Operation:String", "Position:Int32"],
-            ["V3ExecutionPendingResultDiscard"] = ["Executed:Boolean", "ExecutionId:Int32", "FailureReason:String", "JarId:V3JarId", "Operation:String"],
+            ["V3ExecutionPendingResultDiscard"] = ["Executed:Boolean", "ExecutionId:Int32", "FailureReason:String", "JarId:V3JarId", "Operation:String", "ProducedCommitId:Nullable<Int64>"],
             ["V3ExecutionQueueResultConsumption"] = ["CommitId:Nullable<Int64>", "ExecutionId:Int32", "JarId:V3JarId", "Operation:String"],
             ["V3ExecutionQueueResultProduction"] = ["AfterType:String", "BeforeType:String", "CommitId:Nullable<Int64>", "Executed:Boolean", "ExecutionId:Int32", "FailureReason:String", "JarId:V3JarId", "Operation:String", "ReservedLiquidConsumed:Int32"],
             ["V3LiquidStock"] = ["AvailableCount:Int32", "Count:Int32", "ReservedCount:Int32", "Type:V3Liquid"],
@@ -149,7 +149,7 @@ public sealed class ApiPublicSurfaceTests
         Assert.Equal(
             new[] { "Gate", "WorkbenchOperation", "PhaseAdvance" },
             Enum.GetNames(contracts.GetType("JarSystem.V3.Contracts.V3OrderActionKind", throwOnError: true)!));
-        Assert.Equal("1.0.0-preview.19",
+        Assert.Equal("1.0.0-preview.20",
             contracts.GetType("JarSystem.V3.Contracts.V3ApiVersion", throwOnError: true)!
                 .GetField("Version", BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue());
     }
