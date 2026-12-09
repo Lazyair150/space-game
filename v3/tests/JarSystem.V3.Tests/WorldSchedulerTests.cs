@@ -23,6 +23,21 @@ public sealed class WorldSchedulerTests
         }
     }
 
+    private sealed class ToggleQueueResultConsumedFaultParticipant : ICommitParticipant
+    {
+        public IReadOnlyCollection<string> FactKinds { get; } = ["QueueResultConsumed"];
+        public bool ThrowOnApply { get; set; }
+
+        public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts) =>
+            WorldCommandResult.Success();
+
+        public void Apply(CommitContext context, IReadOnlyList<ICommitFact> facts)
+        {
+            if (ThrowOnApply && facts.Any(fact => fact is QueueResultConsumedFact))
+                throw new InvalidOperationException("注入工作台结果消费提交故障。");
+        }
+    }
+
     private static OrderDemand Demand(
         OrderType type,
         params (string Shape, LiquidMark Liquid, int Count)[] items)
@@ -104,6 +119,42 @@ public sealed class WorldSchedulerTests
         scheduler.Tick();
 
         Assert.Equal(ExecutionState.Faulted, execution.State);
+        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+    }
+
+    [Fact]
+    public void QueueResultConsumeCommitFaultMarksExecutionFaultedAndPreservesFaultedWorldEvidence()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        var participant = new ToggleQueueResultConsumedFaultParticipant();
+        world.RegisterCommitParticipant(participant);
+        world.Resource.AddJar(TestData.Jar("圆"));
+        var scheduler = new WorldScheduler(world);
+
+        Assert.True(scheduler.TryStart(
+            Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)),
+            out var execution));
+        for (var attempt = 0; attempt < 8 && execution!.State != ExecutionState.WaitingBench; attempt++)
+            execution.Step();
+
+        Assert.Equal(ExecutionState.WaitingBench, execution!.State);
+        var executionId = execution.ExecutionId!.Value;
+        Assert.True(scheduler.Tick().Pumped > 0);
+        Assert.True(world.Main.Workbench!.OperationQueue.HasPendingResultForExecution(executionId));
+
+        participant.ThrowOnApply = true;
+        Assert.False(execution.Step());
+
+        Assert.Equal(ExecutionState.Faulted, execution.State);
+        Assert.True(world.IsCommitFaulted);
+        Assert.False(world.Main.Workbench.OperationQueue.HasPendingResultForExecution(executionId));
+        Assert.Equal(executionId, execution.LockedJars.Single().ExecutionId);
+        Assert.True(world.Main.ReservedLiquidCount > 0);
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(TransitionKind.QueueResultConsume, fault.Kind);
+        Assert.Equal(CommitPhase.Apply, fault.Phase);
+        Assert.Equal(executionId, fault.ExecutionId);
+        Assert.Contains("注入工作台结果消费提交故障", fault.Message);
         Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
     }
 
