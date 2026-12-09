@@ -345,7 +345,7 @@ public sealed class Execution
                 _world.ExecuteWorkbenchQueueHead(zone, scope);
                 return WorldCommandResult.Success();
             });
-        if (transition.Rejection == WorldCommandRejection.CommitFaulted)
+        if (transition.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted)
         {
             FailAfterFault(transition.Message ?? "工作台队首执行提交故障。");
         }
@@ -488,7 +488,7 @@ public sealed class Execution
         if (!transition.Accepted)
         {
             _state = stateBefore;
-            if (transition.Rejection == WorldCommandRejection.CommitFaulted)
+            if (transition.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted)
             {
                 return FailAfterFault(transition.Message ?? "手动工作台操作提交故障。");
             }
@@ -570,7 +570,7 @@ public sealed class Execution
 
         if (!result.Accepted)
         {
-            if (result.Rejection == WorldCommandRejection.CommitFaulted)
+            if (result.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted)
             {
                 RecordCommitFault(result.Message ?? "终止执行提交故障。");
                 return _state;
@@ -1140,7 +1140,7 @@ public sealed class Execution
             },
             logicalActionId: $"execution:{executionId}:gate:{gate.GateIndex}");
 
-        if (result.Rejection == WorldCommandRejection.CommitFaulted)
+        if (result.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted)
         {
             stepChecks.Add(new ExecutionStepCheck("Commit", "GateCommit", false, "提交成功", result.Message ?? "提交故障", result.Message));
             EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved, partial, "fault", stepChecks, "Failed");
@@ -1292,7 +1292,7 @@ public sealed class Execution
                 var reason = enqueue.Message ?? "工作台操作入队失败。";
                 stepChecks.Add(new ExecutionStepCheck("Precondition", "WorkbenchQueueAccepted", false,
                     "队列接受当前动作", reason, reason));
-                return enqueue.Rejection == WorldCommandRejection.CommitFaulted
+                return enqueue.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted
                     ? FailAfterFault(reason, stepChecks)
                     : SkipAction(reason, stepChecks);
             }
@@ -1352,7 +1352,7 @@ public sealed class Execution
             logicalActionId: $"execution:{takeExecutionId}:take-result");
         if (!take.Accepted)
         {
-            if (take.Rejection == WorldCommandRejection.CommitFaulted)
+            if (take.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted)
             {
                 return FailAfterFault(take.Message ?? "工作台结果消费提交故障。");
             }
@@ -1587,7 +1587,7 @@ public sealed class Execution
             },
             logicalActionId: $"execution:{executionId}:deliver");
 
-        if (result.Rejection == WorldCommandRejection.CommitFaulted)
+        if (result.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted)
         {
             FailAfterFault(result.Message ?? "交付提交故障。", deliveryChecks);
             return _state;
