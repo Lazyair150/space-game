@@ -666,7 +666,7 @@ public sealed class Execution
                     Array.AsReadOnly(cancellation.DiscardedResultIdentities.Select(result =>
                         new PendingWorkbenchResultDiscard(
                             result.ExecutionId, result.JarId, result.Operation,
-                            result.Executed, result.FailureReason)).ToArray())));
+                            result.Executed, result.FailureReason, result.ProducedCommitId)).ToArray())));
             }
         }
 
@@ -2023,7 +2023,7 @@ public sealed class Execution
         var enriched = executionEvent with
         {
             Sequence = _events.Count + 1,
-            SchemaVersion = 9,
+            SchemaVersion = 10,
             ExecutionId = _executionId,
             StageIndex = _stageIndex,
             Jars = executionEvent.Jars is null ? null : Array.AsReadOnly(executionEvent.Jars.ToArray()),
