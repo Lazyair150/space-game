@@ -266,33 +266,49 @@ app.MapPost("/api/resources/liquids/transfer", (TransferLiquidRequest request, V
 app.MapPost("/api/orders/preview", (OrderRequest request, V3SessionDispatcher host) =>
     host.Invoke(session => session.PreviewOrder(request.ToContract())));
 
-app.MapPost("/api/orders/preview-batch", (OrderBatchPreviewRequest request, V3SessionDispatcher host) =>
+app.MapPost("/api/orders/preview-batch", (OrderBatchPreviewRequest request, V3SessionDispatcher host, ILogger<Program> logger) =>
     host.Invoke<IResult>(session =>
     {
         if (request is null || request.Orders is null || request.Orders.Count == 0)
             return Results.BadRequest(new { error = "批量订单列表不能为空。" });
         if (request.Orders.Any(item => item is null || string.IsNullOrWhiteSpace(item.OrderId) || item.Request is null))
             return Results.BadRequest(new { error = "每个批量订单都必须包含 OrderId 和 Request。" });
-        try
+
+        // 每张订单独立 Preview。某一张订单的投影/程序异常不能中止整批结果，
+        // 也不能把异常伪装成业务不可行；记录服务端堆栈并将错误绑定到该订单。
+        var results = new List<object>(request.Orders.Count);
+        foreach (var item in request.Orders)
         {
-            var results = request.Orders.Select(item => new
+            try
             {
-                orderId = item.OrderId,
-                name = item.Name,
-                preview = session.PreviewOrder(item.Request.ToContract())
-            }).ToArray();
-            var snapshot = session.CaptureSnapshot();
-            return Results.Ok(new
+                results.Add(new
+                {
+                    orderId = item.OrderId,
+                    name = item.Name,
+                    preview = session.PreviewOrder(item.Request.ToContract()),
+                    error = (string?)null
+                });
+            }
+            catch (Exception exception)
             {
-                worldVersion = snapshot.Version,
-                sessionRevision = snapshot.SessionRevision,
-                results
-            });
+                logger.LogError(exception, "订单批量 Preview 发生程序异常，OrderId={OrderId}", item.OrderId);
+                results.Add(new
+                {
+                    orderId = item.OrderId,
+                    name = item.Name,
+                    preview = (object?)null,
+                    error = $"{exception.GetType().Name}: {exception.Message}"
+                });
+            }
         }
-        catch (ArgumentException exception)
+
+        var snapshot = session.CaptureSnapshot();
+        return Results.Ok(new
         {
-            return Results.BadRequest(new { error = exception.Message });
-        }
+            worldVersion = snapshot.Version,
+            sessionRevision = snapshot.SessionRevision,
+            results
+        });
     }));
 
 app.MapPost("/api/orders/start", (OrderRequest request, V3SessionDispatcher host) =>
