@@ -315,6 +315,8 @@ public sealed record V3ExecutionJarLockChange(
     V3JarId Id, string Zone, int? PreviousExecutionId, int? ExecutionId);
 public sealed record V3ExecutionQueueEntryCancellation(
     int ExecutionId, V3JarId JarId, string Operation);
+public sealed record V3ExecutionQueueEntryEnqueue(
+    int ExecutionId, V3JarId JarId, string Operation, int Position);
 public sealed record V3ExecutionPendingResultDiscard(
     int ExecutionId, V3JarId JarId, string Operation, bool Executed, string? FailureReason);
 public sealed record V3ExecutionQueueResultProduction(
@@ -371,7 +373,9 @@ public sealed record V3ExecutionEvent(
     IReadOnlyList<V3ExecutionJarLockChange>? JarLockChanges = null,
     IReadOnlyList<V3ExecutionQueueCancellationChange>? QueueCancellationChanges = null,
     V3ExecutionQueueResultConsumption? QueueResultConsumed = null,
-    V3ExecutionQueueResultProduction? QueueResultProduced = null);
+    V3ExecutionQueueResultProduction? QueueResultProduced = null,
+    V3ExecutionQueueEntryEnqueue? QueueEntryEnqueued = null,
+    long? CommitId = null);
 
 /// <summary>
 /// 一次成功提交的公开只读记录。它是向前追加的事实，不提供回滚或恢复；
@@ -431,6 +435,6 @@ public static class V3ApiVersion
 {
     public const int Major = 1;
     public const int Minor = 0;
-    public const int Patch = 7;
-    public const string Version = "1.0.0-preview.17";
+    public const int Patch = 8;
+    public const string Version = "1.0.0-preview.18";
 }
