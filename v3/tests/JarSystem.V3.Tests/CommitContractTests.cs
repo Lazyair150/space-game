@@ -552,12 +552,11 @@ public sealed class CommitContractTests
             null,
             scope =>
             {
-                world.Main.Workbench!.OperationQueue.Enqueue(
-                    1,
-                    WorkbenchOperation.Fill(),
-                    TestData.Jar("方"));
+                var jar = TestData.Jar("方");
+                var operation = WorkbenchOperation.Fill();
+                world.Main.Workbench!.OperationQueue.Enqueue(1, operation, jar);
                 scope.MarkQueueChanged(world.Main.Workbench.OperationQueue);
-                scope.AddFact(new QueueEnqueuedFact(1, 0));
+                scope.AddFact(new QueueEnqueuedFact(1, 0, jar.Id, operation));
                 return WorldCommandResult.Success();
             });
 
@@ -579,8 +578,9 @@ public sealed class CommitContractTests
             null,
             scope =>
             {
-                queue.Enqueue(1, WorkbenchOperation.Fill(), jar);
-                scope.AddFact(new QueueEnqueuedFact(1, 0));
+                var operation = WorkbenchOperation.Fill();
+                queue.Enqueue(1, operation, jar);
+                scope.AddFact(new QueueEnqueuedFact(1, 0, jar.Id, operation));
                 return WorldCommandResult.Success();
             });
 
