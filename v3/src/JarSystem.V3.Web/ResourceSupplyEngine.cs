@@ -457,7 +457,7 @@ public sealed class ResourceSupplyEngine
 
     private Producer Find(string id) =>
         _producers.FirstOrDefault(item => item.Id == id)
-        ?? throw new ArgumentException($"未知资源生产器：{id}", nameof(id));
+        ?? throw new SupplyProducerNotFoundException(id);
 
     private static Guid CreateIdentity(string producerId, long sequence)
     {
@@ -491,3 +491,6 @@ public sealed record SetProducerRateRequest(int UnitsPerInterval, int IntervalCy
 public sealed record CreateJarProducerRequest(string Shape, V3Liquid Liquid, int UnitsPerInterval, int IntervalCycles, int BufferCapacity, int DeliveryRate);
 public sealed record CreateLiquidProducerRequest(V3Liquid Liquid, int UnitsPerInterval, int IntervalCycles, int BufferCapacity, int DeliveryRate);
 public sealed record UpdateProducerRequest(string? Shape, V3Liquid Liquid, int UnitsPerInterval, int IntervalCycles, int BufferCapacity, int DeliveryRate);
+
+public sealed class SupplyProducerNotFoundException(string producerId)
+    : ArgumentException($"未知资源生产器：{producerId}", "producerId");
