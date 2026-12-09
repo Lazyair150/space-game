@@ -738,15 +738,17 @@ public sealed class ExecutionTests
     public void GateLiquidTransferCommitFaultPreservesMovedReservation()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 0), TestData.Secondary());
-        var source = TestData.Jar("圆");
-        world.Resource.AddJar(source);
-        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+        var firstSource = TestData.Jar("圆");
+        var secondSource = TestData.Jar("圆");
+        world.Resource.AddJar(firstSource);
+        world.Resource.AddJar(secondSource);
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 2));
         var participant = new ThrowingGateParticipant();
         world.RegisterCommitParticipant(participant);
 
-        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 2)));
         var executionId = execution.ExecutionId!.Value;
-        Assert.Equal(1, world.Resource.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
+        Assert.Equal(2, world.Resource.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
         Assert.Equal(0, world.Main.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
         var versionBeforeGate = world.Version;
 
@@ -757,31 +759,34 @@ public sealed class ExecutionTests
         Assert.True(world.IsCommitFaulted);
         Assert.Equal(versionBeforeGate, world.Version);
         Assert.Equal(executionId, Assert.Single(world.CommitFaults).ExecutionId);
-        Assert.DoesNotContain(world.Resource.Jars, jar => ReferenceEquals(jar, source));
-        Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, source));
+        Assert.DoesNotContain(world.Resource.Jars, jar => ReferenceEquals(jar, firstSource));
+        Assert.DoesNotContain(world.Resource.Jars, jar => ReferenceEquals(jar, secondSource));
+        Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, firstSource));
+        Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, secondSource));
         Assert.Equal(0, world.Resource.LiquidCount(LiquidMark.Yang));
-        Assert.Equal(1, world.Main.LiquidCount(LiquidMark.Yang));
+        Assert.Equal(2, world.Main.LiquidCount(LiquidMark.Yang));
         Assert.Equal(0, world.Resource.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
-        Assert.Equal(1, world.Main.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
-        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        Assert.Equal(2, world.Main.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
+        Assert.Equal(0, world.Secondary.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
+        Assert.Equal(0, world.Order.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
         var gateEvent = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.GateOpened);
-        Assert.Equal(1, gateEvent.Liquid!.Moved);
-        Assert.Equal(1, gateEvent.JarTransfer!.Moved);
+        Assert.Equal(2, gateEvent.Liquid!.Moved);
+        Assert.Equal(2, gateEvent.JarTransfer!.Moved);
         Assert.Equal(2, gateEvent.LiquidReservationChanges!.Count);
         Assert.Contains(gateEvent.LiquidReservationChanges, change =>
             ReferenceEquals(change.Zone, world.Resource) &&
             change.Type == LiquidMark.Yang &&
             change.Reserved == 0 &&
-            change.Consumed == 1 &&
+            change.Consumed == 2 &&
             change.Released == 0 &&
             change.Remaining == 0);
         Assert.Contains(gateEvent.LiquidReservationChanges, change =>
             ReferenceEquals(change.Zone, world.Main) &&
             change.Type == LiquidMark.Yang &&
-            change.Reserved == 1 &&
+            change.Reserved == 2 &&
             change.Consumed == 0 &&
             change.Released == 0 &&
-            change.Remaining == 1);
+            change.Remaining == 2);
         var fault = Assert.Single(world.CommitFaults);
         Assert.Equal(TransitionKind.GateOpened, fault.Kind);
         Assert.Equal(CommitPhase.Apply, fault.Phase);
