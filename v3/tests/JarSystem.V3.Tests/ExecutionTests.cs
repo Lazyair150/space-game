@@ -79,6 +79,20 @@ public sealed class ExecutionTests
         }
     }
 
+    private sealed class ThrowingWorkbenchApplyParticipant : ICommitParticipant
+    {
+        public IReadOnlyCollection<string> FactKinds { get; } = ["WorkbenchOperationApplied"];
+
+        public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts) =>
+            WorldCommandResult.Success();
+
+        public void Apply(CommitContext context, IReadOnlyList<ICommitFact> facts)
+        {
+            if (facts.Any(fact => fact is WorkbenchOperationAppliedFact))
+                throw new InvalidOperationException("注入工作台 Apply 提交参与者故障。");
+        }
+    }
+
     private sealed class ThrowingQueueResultConsumeParticipant : ICommitParticipant
     {
         public IReadOnlyCollection<string> FactKinds { get; } = ["QueueResultConsumed"];
@@ -91,6 +105,39 @@ public sealed class ExecutionTests
             if (facts.Any(fact => fact is QueueResultConsumedFact))
                 throw new InvalidOperationException("注入工作台结果消费提交参与者故障。");
         }
+    }
+
+    [Fact]
+    public void QueueExecuteCommitFaultRecordsProducedResultWithoutConsumption()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.RegisterCommitParticipant(new ThrowingWorkbenchApplyParticipant());
+        var source = TestData.Jar("圆");
+        world.Resource.AddJar(source);
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        var executionId = execution.ExecutionId!.Value;
+
+        Assert.Equal(ExecutionState.Faulted, execution.Run());
+        Assert.True(world.IsCommitFaulted);
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(TransitionKind.QueueExecute, fault.Kind);
+        Assert.Equal(CommitPhase.Apply, fault.Phase);
+        Assert.Contains("QueueResultProduced", fault.FactKinds!);
+
+        var terminal = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        var produced = terminal.QueueResultProduced!;
+        Assert.Equal(executionId, produced.ExecutionId);
+        Assert.Equal(source.Id, produced.JarId);
+        Assert.True(produced.Executed);
+        Assert.Equal(1, produced.ReservedLiquidConsumed);
+        Assert.Null(terminal.QueueResultConsumed);
+
+        var queue = world.Main.Workbench!.OperationQueue;
+        Assert.Equal(0, queue.Count);
+        Assert.Equal(1, queue.PendingResultCountForExecution(executionId));
+        Assert.Equal(new JarType(TestData.Shape("圆"), LiquidMark.Yang), source.Type);
     }
 
     [Fact]
