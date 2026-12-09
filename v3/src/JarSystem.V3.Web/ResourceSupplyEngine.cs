@@ -88,6 +88,15 @@ public sealed class ResourceSupplyEngine
     private readonly Dictionary<string, long> _manualInjected = new(StringComparer.Ordinal);
     public long SimulationCycle { get; private set; }
 
+    /// <summary>把世界启动时资源区的 Jar 计入初始库存来源；供给引擎每个世界只调用一次。</summary>
+    public void RecordInitialResourceJars(V3WorldSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var resource = snapshot.Zones.Single(zone => zone.Zone == V3Zone.Resource);
+        foreach (var group in resource.Jars.GroupBy(jar => JarResourceKey(jar.Type)))
+            _initialStock[group.Key] = checked(_initialStock.GetValueOrDefault(group.Key) + group.Count());
+    }
+
     public ResourceSupplyEngine(int initialResourceYinLiquid = 6)
         : this(null, V3Liquid.Yin, initialResourceYinLiquid)
     {
