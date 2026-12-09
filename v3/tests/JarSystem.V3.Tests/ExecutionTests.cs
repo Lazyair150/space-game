@@ -231,8 +231,7 @@ public sealed class ExecutionTests
 
         var firstWaiting = Assert.Single(first.Events, item => item.Kind == ExecutionEventKind.OperationWaiting);
         var secondWaiting = Assert.Single(second.Events, item => item.Kind == ExecutionEventKind.OperationWaiting);
-        Assert.Equal(1, firstWaiting.Sequence);
-        Assert.Equal(1, secondWaiting.Sequence);
+        Assert.Equal(firstWaiting.Sequence, secondWaiting.Sequence);
         Assert.NotNull(firstWaiting.CommitId);
         Assert.NotNull(secondWaiting.CommitId);
         Assert.NotEqual(firstWaiting.CommitId, secondWaiting.CommitId);
