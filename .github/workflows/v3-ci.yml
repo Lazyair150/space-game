@@ -212,26 +212,32 @@ jobs:
           bad_workbench_status=$(curl --max-time 15 --silent -o /tmp/v3-bad-workbench.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/workbenches \
             -H 'Content-Type: application/json' \
             -d '{"jarCapacity":0,"liquidCapacity":12,"mainShapes":["六边形"],"extraShapes":[],"acceptedLiquids":["Yin"],"storedLiquidType":"Empty","storedLiquidCount":0}')
+          echo "Invalid workbench HTTP $bad_workbench_status"; cat /tmp/v3-bad-workbench.json
           test "$bad_workbench_status" = "400"
           invalid_attach_status=$(curl --max-time 15 --silent -o /tmp/v3-invalid-attach.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/workbenches/attach \
             -H 'Content-Type: application/json' \
             -d '{"slot":"Resource","workbenchId":{"value":"00000000-0000-0000-0000-000000000001"}}')
+          echo "Invalid attach HTTP $invalid_attach_status"; cat /tmp/v3-invalid-attach.json
           test "$invalid_attach_status" = "400"
           missing_workbench_status=$(curl --max-time 15 --silent -o /tmp/v3-missing-workbench.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/workbenches/attach \
             -H 'Content-Type: application/json' \
             -d '{"slot":"Main","workbenchId":{"value":"00000000-0000-0000-0000-000000000001"}}')
+          echo "Missing workbench HTTP $missing_workbench_status"; cat /tmp/v3-missing-workbench.json
           test "$missing_workbench_status" = "404"
           invalid_resource_liquid_status=$(curl --max-time 15 --silent -o /tmp/v3-invalid-resource-liquid.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/resources/liquids \
             -H 'Content-Type: application/json' \
             -d '{"zone":"Resource","type":"Yin","count":0}')
+          echo "Invalid resource liquid count HTTP $invalid_resource_liquid_status"; cat /tmp/v3-invalid-resource-liquid.json
           test "$invalid_resource_liquid_status" = "400"
           invalid_resource_liquid_enum_status=$(curl --max-time 15 --silent -o /tmp/v3-invalid-resource-liquid-enum.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/resources/liquids \
             -H 'Content-Type: application/json' \
             -d '{"zone":"Resource","type":999,"count":1}')
+          echo "Invalid resource liquid enum HTTP $invalid_resource_liquid_enum_status"; cat /tmp/v3-invalid-resource-liquid-enum.json
           test "$invalid_resource_liquid_enum_status" = "400"
           invalid_transfer_liquid_enum_status=$(curl --max-time 15 --silent -o /tmp/v3-invalid-transfer-liquid-enum.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/resources/liquids/transfer \
             -H 'Content-Type: application/json' \
             -d '{"source":{"zone":"Resource"},"target":{"zone":"Main"},"type":999}')
+          echo "Invalid transfer liquid enum HTTP $invalid_transfer_liquid_enum_status"; cat /tmp/v3-invalid-transfer-liquid-enum.json
           test "$invalid_transfer_liquid_enum_status" = "400"
 
           echo "Smoke: create, update and delete configured producers"
