@@ -189,6 +189,37 @@ public sealed class ExecutionTests
     }
 
     [Fact]
+    public void GateLiquidTransferCommitFaultPreservesMovedReservation()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 0), TestData.Secondary());
+        var source = TestData.Jar("圆");
+        world.Resource.AddJar(source);
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+        var participant = new ThrowingGateParticipant();
+        world.RegisterCommitParticipant(participant);
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        var executionId = execution.ExecutionId!.Value;
+        Assert.Equal(1, world.Resource.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
+        Assert.Equal(0, world.Main.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
+        var versionBeforeGate = world.Version;
+
+        participant.ThrowOnGate = true;
+        Assert.False(execution.Step());
+
+        Assert.Equal(ExecutionState.Faulted, execution.State);
+        Assert.True(world.IsCommitFaulted);
+        Assert.Equal(versionBeforeGate, world.Version);
+        Assert.Equal(executionId, Assert.Single(world.CommitFaults).ExecutionId);
+        Assert.DoesNotContain(world.Resource.Jars, jar => ReferenceEquals(jar, source));
+        Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, source));
+        Assert.Equal(0, world.Resource.LiquidCount(LiquidMark.Yang));
+        Assert.Equal(1, world.Main.LiquidCount(LiquidMark.Yang));
+        Assert.Equal(0, world.Resource.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
+        Assert.Equal(1, world.Main.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
+    }
+
+    [Fact]
     public void UserExampleDelivers()
     {
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
@@ -445,6 +476,37 @@ public sealed class ExecutionTests
         Assert.Equal(999, stolen.ExecutionId);
         Assert.All(world.Order.Jars.Where(jar => !ReferenceEquals(jar, stolen)),
             jar => Assert.Null(jar.ExecutionId));
+    }
+
+    [Fact]
+    public void AbortReleasesMultipleLiquidTypesFromOneOrdinaryZone()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var source = TestData.Jar("圆");
+        world.Resource.AddJar(source);
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yin, 2));
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 3));
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
+        var executionId = execution.ExecutionId!.Value;
+        Assert.True(world.Resource.TryReserveLiquid(LiquidMark.Yin, 1, executionId));
+        Assert.True(world.Resource.TryReserveLiquid(LiquidMark.Yang, 2, executionId));
+        Assert.Equal(3, world.Resource.ReservedLiquidCount);
+
+        Assert.Equal(ExecutionState.Aborted, execution.Abort("验证多液性预留统一释放。"));
+
+        Assert.Equal(0, world.Resource.ReservedLiquidCount);
+        Assert.Equal(2, world.Resource.AvailableLiquidCountFor(LiquidMark.Yin));
+        Assert.Equal(3, world.Resource.AvailableLiquidCountFor(LiquidMark.Yang));
+        var changes = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Aborted)
+            .LiquidReservationChanges!;
+        Assert.Equal(2, changes.Count);
+        Assert.Contains(changes, change =>
+            ReferenceEquals(change.Zone, world.Resource) &&
+            change.Type == LiquidMark.Yin && change.Released == 1 && change.Remaining == 0);
+        Assert.Contains(changes, change =>
+            ReferenceEquals(change.Zone, world.Resource) &&
+            change.Type == LiquidMark.Yang && change.Released == 2 && change.Remaining == 0);
     }
 
     [Fact]
