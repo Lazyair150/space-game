@@ -345,6 +345,11 @@ public sealed class Execution
                 _world.ExecuteWorkbenchQueueHead(zone, scope);
                 return WorldCommandResult.Success();
             });
+        if (transition.Rejection == WorldCommandRejection.CommitFaulted)
+        {
+            FailAfterFault(transition.Message ?? "工作台队首执行提交故障。");
+        }
+
         return transition.Accepted;
     }
 
@@ -1342,6 +1347,11 @@ public sealed class Execution
             logicalActionId: $"execution:{takeExecutionId}:take-result");
         if (!take.Accepted)
         {
+            if (take.Rejection == WorldCommandRejection.CommitFaulted)
+            {
+                return FailAfterFault(take.Message ?? "工作台结果消费提交故障。");
+            }
+
             _state = ExecutionState.WaitingBench;
             return false;
         }
