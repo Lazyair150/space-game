@@ -744,7 +744,7 @@ public sealed class Execution
                 {
                     var ledger = scope.Ledger;
                     ledger.Register(new BusinessIntent(
-                        BusinessIntentKind.ExecutionLock, "ExecutionLock", [nameof(ExecutionBoundFact)]));
+                        BusinessIntentKind.ExecutionLock, "ExecutionLock", ["ExecutionBound"]));
                     ledger.Freeze();
                     ledger.SetPlannedExecutionId(executionId);
                     ledger.AddExpansion(BuildLockExpansion(executionId));
@@ -1070,7 +1070,7 @@ public sealed class Execution
                 ledger.Register(new BusinessIntent(
                     BusinessIntentKind.GateTransfer,
                     $"GateOpened {gate.From}→{gate.To}",
-                    [nameof(GateOpenedFact)]));
+                    ["GateOpened"]));
                 ledger.Freeze();
 
                 var outcome = CommitExpanders.ExpandGate(
@@ -1640,9 +1640,9 @@ public sealed class Execution
                     BusinessIntentKind.Deliver,
                     "ExecutionDeliver",
                     [
-                        nameof(ExecutionDeliveredFact),
-                        nameof(AttemptSucceededFact),
-                        nameof(OrderFulfilledFact),
+                        "ExecutionDelivered",
+                        "AttemptSucceeded",
+                        "OrderFulfilled",
                     ]));
                 ledger.Freeze();
                 ledger.AddExpansion(new ExpansionResult(
