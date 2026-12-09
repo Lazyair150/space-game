@@ -183,7 +183,7 @@ public sealed class ExecutionLiquidTransferTests
         var executionId = execution.ExecutionId!.Value;
 
         Assert.True(execution.Step());
-        Assert.True(execution.Step());
+        Assert.False(execution.Step());
         Assert.Equal(ExecutionState.WaitingBench, execution.State);
 
         var queue = world.Main.Workbench!.OperationQueue;
