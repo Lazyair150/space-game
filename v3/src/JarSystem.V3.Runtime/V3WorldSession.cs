@@ -973,16 +973,6 @@ public sealed class V3WorldSession : IDisposable
         _jarIds.Remove(jar);
     }
 
-    private void UnregisterJar(V3Domain.Jar jar, V3JarId id)
-    {
-        if (!_jars.TryGetValue(id, out var registered) || !ReferenceEquals(registered, jar) ||
-            !_jarIds.TryGetValue(jar, out var reverseId) || reverseId != id)
-            throw new InvalidOperationException($"Jar 身份索引无法安全回滚：{id}。");
-
-        _jars.Remove(id);
-        _jarIds.Remove(jar);
-    }
-
     private static V3JarId GetJarId(V3Domain.Jar jar) => new(jar.Id.Value);
 
     private void RegisterWorkbench(V3Domain.Workbench workbench)
