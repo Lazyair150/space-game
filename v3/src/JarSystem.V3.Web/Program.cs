@@ -326,7 +326,7 @@ app.MapPost("/api/orders/start", (OrderRequest request, V3SessionDispatcher host
     host.Invoke<IResult>(session =>
     {
         var result = session.StartOrder(request.ToContract(), out var handle);
-        if (!result.Accepted) return Results.Conflict(new { result });
+        if (!result.Accepted) return CommandFailure(result);
         return Results.Ok(new { result, executionHandle = handle, snapshot = session.CaptureSnapshot() });
     }));
 
@@ -362,15 +362,14 @@ static IResult Command(V3SessionDispatcher host, Func<V3WorldSession, V3CommandR
     host.Invoke<IResult>(session =>
     {
         var result = command(session);
-        if (!result.Accepted)
-        {
-            return result.ErrorCode switch
-            {
-                V3ErrorCode.InvalidArgument => Results.BadRequest(new { result }),
-                V3ErrorCode.NotFound => Results.NotFound(new { result }),
-                V3ErrorCode.InternalError or V3ErrorCode.WorldFaulted => Results.StatusCode(StatusCodes.Status500InternalServerError),
-                _ => Results.Conflict(new { result })
-            };
-        }
+        if (!result.Accepted) return CommandFailure(result);
         return Results.Ok(new { result, snapshot = session.CaptureSnapshot() });
     });
+
+static IResult CommandFailure(V3CommandResult result) => result.ErrorCode switch
+{
+    V3ErrorCode.InvalidArgument => Results.BadRequest(new { result }),
+    V3ErrorCode.NotFound => Results.NotFound(new { result }),
+    V3ErrorCode.InternalError or V3ErrorCode.WorldFaulted => Results.StatusCode(StatusCodes.Status500InternalServerError),
+    _ => Results.Conflict(new { result })
+};
