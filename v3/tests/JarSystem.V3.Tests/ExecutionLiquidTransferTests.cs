@@ -247,6 +247,7 @@ public sealed class ExecutionLiquidTransferTests
                 return WorldCommandResult.Success();
             });
         Assert.True(production.Accepted);
+        var appliedResult = applied ?? throw new InvalidOperationException("QueueExecute did not produce a result.");
         var producedCommitId = world.LastCommit!.Identity.CommitId.Value;
         Assert.Equal(1, queue.PendingResultCountForExecution(executionId));
         Assert.Equal(0, queue.Count);
@@ -261,7 +262,7 @@ public sealed class ExecutionLiquidTransferTests
         var discarded = Assert.Single(cancellation.DiscardedResultItems!);
         Assert.Equal(executionId, discarded.ExecutionId);
         Assert.Equal(sourceJar.Id, discarded.JarId);
-        Assert.Equal(applied.Entry!.Operation, discarded.Operation);
+        Assert.Equal(appliedResult.Entry!.Operation, discarded.Operation);
         Assert.True(discarded.Executed);
         Assert.Null(discarded.FailureReason);
         Assert.Equal(producedCommitId, discarded.ProducedCommitId);
