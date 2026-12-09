@@ -149,7 +149,7 @@ public sealed class ApiPublicSurfaceTests
         Assert.Equal(
             new[] { "Gate", "WorkbenchOperation", "PhaseAdvance" },
             Enum.GetNames(contracts.GetType("JarSystem.V3.Contracts.V3OrderActionKind", throwOnError: true)!));
-        Assert.Equal("1.0.0-preview.17",
+        Assert.Equal("1.0.0-preview.18",
             contracts.GetType("JarSystem.V3.Contracts.V3ApiVersion", throwOnError: true)!
                 .GetField("Version", BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue());
     }
@@ -177,6 +177,7 @@ public sealed class ApiPublicSurfaceTests
                 "JarSystem.V3.Contracts.V3ExecutionPendingResultDiscard",
                 "JarSystem.V3.Contracts.V3ExecutionQueueCancellationChange",
                 "JarSystem.V3.Contracts.V3ExecutionQueueEntryCancellation",
+                "JarSystem.V3.Contracts.V3ExecutionQueueEntryEnqueue",
                 "JarSystem.V3.Contracts.V3ExecutionQueueResultConsumption",
                 "JarSystem.V3.Contracts.V3ExecutionQueueResultProduction",
                 "JarSystem.V3.Contracts.V3ExecutionSnapshot",
