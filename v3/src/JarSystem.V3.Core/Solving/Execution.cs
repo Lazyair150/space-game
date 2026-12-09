@@ -1361,6 +1361,15 @@ public sealed class Execution
         {
             if (take.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted)
             {
+                // QueueExecute Apply may already have produced a result before the World
+                // faulted. Read it without consuming so the Faulted event can retain the
+                // physical Jar/liquid outcome even though QueueResultConsume cannot run.
+                if (result is null &&
+                    pendingQueue.TryPeekResult(takeExecutionId, _pendingSource!, out var pendingResult))
+                {
+                    result = pendingResult;
+                }
+
                 return FailAfterFault(
                     take.Message ?? "工作台结果消费提交故障。",
                     jarChanges: BuildWorkbenchJarChanges(pendingZone, result),
