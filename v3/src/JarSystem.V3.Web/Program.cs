@@ -262,7 +262,7 @@ app.MapPost("/api/resources/liquids", (AddLiquidRequest request, V3SessionDispat
     host.InvokeSupply<IResult>((session, supply) =>
     {
         var result = session.AddLiquid(V3ResourceAddress.InZone(request.Zone), request.Type, request.Count);
-        if (!result.Accepted) return Results.Conflict(new { result });
+        if (!result.Accepted) return CommandFailure(result);
         if (request.Zone == V3Zone.Resource)
             supply.RecordManualLiquidInjection(request.Type, request.Count);
         return Results.Ok(new { result, snapshot = session.CaptureSnapshot() });
