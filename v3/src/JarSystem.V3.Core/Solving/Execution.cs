@@ -1797,6 +1797,7 @@ public sealed class Execution
             CanRetry: false,
             LiquidReservationChanges: reservationChanges.Count == 0 ? null : reservationChanges.ToArray(),
             JarLockChanges: _terminalJarLockChanges.Count == 0 ? null : _terminalJarLockChanges.ToArray(),
+            QueueCancellationChanges: _terminalQueueCancellationChanges.Count == 0 ? null : _terminalQueueCancellationChanges.ToArray(),
             StepChecks: stepChecks));
     }
 
