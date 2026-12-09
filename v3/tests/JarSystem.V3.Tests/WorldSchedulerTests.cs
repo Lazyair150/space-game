@@ -563,6 +563,8 @@ public sealed class WorldSchedulerTests
         Assert.Equal(target, jar.Type);
         Assert.Equal(1, world.Main.Workbench!.StoredLiquidCount);
         Assert.Equal(0, world.Main.ReservedLiquidCountFor(execution.ExecutionId!.Value));
+        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        Assert.DoesNotContain(execution.Events, item => item.Kind == ExecutionEventKind.OperationApplied);
 
         var fault = Assert.Single(world.CommitFaults);
         Assert.Equal(TransitionKind.WorkbenchOperation, fault.Kind);
@@ -590,6 +592,8 @@ public sealed class WorldSchedulerTests
         Assert.Equal(0, world.Main.ReservedLiquidCountFor(execution.ExecutionId!.Value));
         Assert.Empty(world.Main.Workbench.OperationQueue.Entries);
         Assert.Equal(1, world.Main.Workbench.OperationQueue.PendingResultCount);
+        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        Assert.DoesNotContain(execution.Events, item => item.Kind == ExecutionEventKind.OperationApplied);
 
         var fault = Assert.Single(world.CommitFaults);
         Assert.Equal(TransitionKind.QueueExecute, fault.Kind);
