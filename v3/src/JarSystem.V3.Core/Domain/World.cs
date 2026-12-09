@@ -1269,6 +1269,36 @@ public sealed class World
                 return Record(result);
             }
 
+            // BusinessIntent.ExpectedFactKinds 是成功提交的事实契约，不只是描述性元数据。
+            // 缺失事实意味着业务状态已 Apply、但提交无法证明其声明的领域结果；必须进入
+            // CommitFaulted，而不能把缺少事实的状态发布成成功提交。
+            var missingExpectedFacts = scope.Ledger.Intents
+                .SelectMany(intent => intent.ExpectedFactKinds)
+                .GroupBy(factKind => factKind, StringComparer.Ordinal)
+                .Select(group => new
+                {
+                    Kind = group.Key,
+                    Expected = group.Count(),
+                    Actual = scope.Facts.Count(fact =>
+                        string.Equals(fact.Kind, group.Key, StringComparison.Ordinal)),
+                })
+                .Where(item => item.Actual < item.Expected)
+                .ToArray();
+            if (missingExpectedFacts.Length > 0)
+            {
+                var detail = string.Join(
+                    ", ",
+                    missingExpectedFacts.Select(item => $"{item.Kind}（期望 {item.Expected}，实际 {item.Actual}）"));
+                _commitCounter++;
+                return Record(RecordFault(
+                    scope,
+                    kind,
+                    executionId,
+                    identity,
+                    new InvalidOperationException($"转移 {kind} 未产生业务意图声明的事实：{detail}。"),
+                    CommitPhase.Validate));
+            }
+
             // 先提供候选身份供只读 Validate 使用；普通拒绝不消耗正式 CommitId。
             // Validate 若抛异常，或在已修改状态后拒绝，则形成故障提交并消耗该编号。
             var participants = _commitParticipants
