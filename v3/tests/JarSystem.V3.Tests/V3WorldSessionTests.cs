@@ -1008,9 +1008,7 @@ public sealed class V3WorldSessionTests
         var reverseIndex = Assert.IsAssignableFrom<System.Collections.IDictionary>(
             reverseIndexField!.GetValue(session));
         Assert.False(activeIndex.Contains(new V3JarId(identity)));
-        Assert.DoesNotContain(
-            reverseIndex.Values.Cast<object>(),
-            value => Assert.IsType<V3JarId>(value) == new V3JarId(identity));
+        Assert.DoesNotContain(new V3JarId(identity), reverseIndex.Values.Cast<V3JarId>());
 
         var added = session.AddJar(
             V3ResourceAddress.InZone(V3Zone.Resource),
