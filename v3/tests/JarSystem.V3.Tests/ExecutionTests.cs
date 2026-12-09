@@ -75,8 +75,8 @@ public sealed class ExecutionTests
         Assert.NotNull(source.ExecutionId);
         Assert.Equal(source.ExecutionId, fault.ExecutionId);
         Assert.Equal(1, world.Main.ReservedLiquidCount);
-        Assert.Contains("Resource", fault.ChangedZones);
-        Assert.Contains("Main", fault.ChangedZones);
+        Assert.Contains("资源区", fault.ChangedZones);
+        Assert.Contains("主工作台区", fault.ChangedZones);
         Assert.Contains("ExecutionBound", fault.FactKinds!);
     }
 
