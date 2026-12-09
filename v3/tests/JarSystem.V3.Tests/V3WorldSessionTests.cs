@@ -720,6 +720,49 @@ public sealed class V3WorldSessionTests
         Assert.NotEqual(removedId, newId);
     }
 
+
+    [Fact]
+    public void ReadingExecutionHistoryDoesNotReRegisterRemovedJarIdentity()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: Workbench(),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+        var request = new V3OrderRequest(
+            V3OrderType.A,
+            new Dictionary<V3JarType, int>
+            {
+                [new V3JarType("圆", V3Liquid.Empty)] = 1
+            });
+
+        Assert.True(session.StartOrder(request, out var handle).Accepted);
+        session.RunUntilIdle(32);
+
+        var deliveredEvents = session.GetExecutionEvents(handle);
+        var deliveredJar = Assert.Single(Assert.Single(deliveredEvents, item => item.Kind == "Delivered").DeliveredJars!);
+        Assert.True(session.RemoveJar(V3ResourceAddress.InZone(V3Zone.Order), deliveredJar.Id).Accepted);
+
+        var reverseIndexField = typeof(V3WorldSession).GetField(
+            "_jarIds",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var activeIndexField = typeof(V3WorldSession).GetField(
+            "_jars",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(reverseIndexField);
+        Assert.NotNull(activeIndexField);
+        var reverseIndex = Assert.IsAssignableFrom<System.Collections.IDictionary>(reverseIndexField!.GetValue(session));
+        var activeIndex = Assert.IsAssignableFrom<System.Collections.IDictionary>(activeIndexField!.GetValue(session));
+        Assert.Empty(reverseIndex.Keys.Cast<object>());
+        Assert.Empty(activeIndex.Keys.Cast<object>());
+
+        var historicalEvents = session.GetExecutionEvents(handle);
+        var historicalDeliveredJar = Assert.Single(
+            Assert.Single(historicalEvents, item => item.Kind == "Delivered").DeliveredJars!);
+
+        Assert.Equal(deliveredJar.Id, historicalDeliveredJar.Id);
+        Assert.Empty(reverseIndex.Keys.Cast<object>());
+        Assert.Empty(activeIndex.Keys.Cast<object>());
+    }
+
     [Fact]
     public void InvalidLiquidEnumIsRejectedAsInvalidArgumentByAddAndTransfer()
     {
