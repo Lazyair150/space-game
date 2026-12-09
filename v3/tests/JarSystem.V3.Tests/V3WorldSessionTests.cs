@@ -1192,6 +1192,11 @@ public sealed class V3WorldSessionTests
         var delivered = Assert.Single(events, item => item.Kind == "Delivered");
 
         var lockedJar = Assert.Single(locked.Jars!);
+        var lockChange = Assert.Single(locked.JarLockChanges!);
+        Assert.Equal(lockedJar.Id, lockChange.Id);
+        Assert.Equal("资源区", lockChange.Zone);
+        Assert.Null(lockChange.PreviousExecutionId);
+        Assert.Equal(locked.ExecutionId, lockChange.ExecutionId);
         var move = Assert.Single(moved.JarMoves!);
         var deliveredJar = Assert.Single(delivered.DeliveredJars!);
 
