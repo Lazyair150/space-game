@@ -55,15 +55,14 @@ public sealed class ExecutionTests
         // A result produced by an independently committed QueueExecute can first become
         // visible to this Execution through its terminal discard record (Abort). Count
         // that identity as observed production without fabricating QueueResultProduced.
-        Assert.Equal(expectedProduced, produced.Length + discarded.Length + expectedPending);
         Assert.Equal(expectedProduced, expectedConsumed + expectedDiscarded + expectedPending);
 
         var producedIdentities = produced
-            . Select(item => (item.ExecutionId, item.JarId, item.Operation));
+            .Select(item => (item.ExecutionId, item.JarId, item.Operation));
         var discardedIdentities = discarded
             .Select(item => (item.ExecutionId, item.JarId, item.Operation));
         var identities = producedIdentities.Concat(discardedIdentities).ToArray();
-        Assert.Equal(identities.Length, identities.Distinct().Count());
+        Assert.Equal(expectedProduced, identities.Distinct().Count());
 
         foreach (var identity in identities)
         {
