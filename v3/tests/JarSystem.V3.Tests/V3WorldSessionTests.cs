@@ -818,7 +818,11 @@ public sealed class V3WorldSessionTests
         Assert.True(session.TryGetExecution(handle, out var execution));
         Assert.Equal(V3ExecutionState.Faulted, execution!.State);
         var faultedEvent = Assert.Single(session.GetExecutionEvents(handle), item => item.Kind == "Faulted");
-        Assert.NotNull(typeof(V3ExecutionEvent).GetProperty("QueueCancellationChanges"));
+        var queueCancellation = Assert.Single(faultedEvent.QueueCancellationChanges!);
+        Assert.Equal("主工作台区", queueCancellation.Zone);
+        Assert.Equal(1, queueCancellation.CancelledEntries);
+        Assert.Equal(0, queueCancellation.DiscardedResults);
+        Assert.Equal(0, session.CaptureSnapshot().Workbenches.Single().QueueCount);
     }
 
     [Fact]
