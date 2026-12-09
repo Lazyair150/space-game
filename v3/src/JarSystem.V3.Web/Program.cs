@@ -177,6 +177,7 @@ app.MapPut("/api/supply/producers/{id}", (string id, UpdateProducerRequest reque
             id, request.Shape, request.Liquid, request.UnitsPerInterval, request.IntervalCycles,
             request.BufferCapacity, request.DeliveryRate)));
     }
+    catch (SupplyProducerNotFoundException exception) { return Results.NotFound(new { error = exception.Message }); }
     catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
     catch (InvalidOperationException exception) { return Results.Conflict(new { error = exception.Message }); }
 });
