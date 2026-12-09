@@ -373,6 +373,15 @@ public sealed class V3WorldSession : IDisposable
             return V3CommandResult.Reject(V3ErrorCode.RuleRejected, exception.Message);
         }
 
+        if (_world.IsCommitFaulted || execution.State == V3Solving.ExecutionState.Faulted)
+        {
+            _faulted = true;
+            NotifyStateChanged("execution-abort-faulted");
+            return V3CommandResult.Reject(
+                V3ErrorCode.WorldFaulted,
+                "终止执行的提交未能完成；V3 World 已进入故障状态。");
+        }
+
         NotifyStateChanged("execution-aborted");
         return V3CommandResult.Success(handle.Value);
     }
