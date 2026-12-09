@@ -190,6 +190,73 @@ public sealed class V3WorldSessionTests
     }
 
     [Fact]
+    public void AddJarRuntimeIdentityCollisionIsRejectedBeforeCoreMutation()
+    {
+        using var session = V3WorldSession.Create();
+        var identity = Guid.NewGuid();
+        var jarId = new V3JarId(identity);
+
+        var forwardField = typeof(V3WorldSession).GetField(
+            "_jars",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(forwardField);
+        var forwardIndex = Assert.IsAssignableFrom<System.Collections.IDictionary>(
+            forwardField!.GetValue(session));
+        forwardIndex.Add(jarId, null);
+
+        var before = session.CaptureSnapshot();
+        Assert.Throws<InvalidOperationException>(() => session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            new V3JarType("圆", V3Liquid.Empty),
+            identity,
+            out _));
+
+        var after = session.CaptureSnapshot();
+        Assert.Equal(before.Version, after.Version);
+        Assert.Equal(before.SessionRevision, after.SessionRevision);
+        Assert.Empty(Assert.Single(after.Zones, zone => zone.Zone == V3Zone.Resource).Jars);
+
+        var reverseField = typeof(V3WorldSession).GetField(
+            "_jarIds",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(reverseField);
+        var reverseIndex = Assert.IsAssignableFrom<System.Collections.IDictionary>(
+            reverseField!.GetValue(session));
+        Assert.Empty(reverseIndex.Keys.Cast<object>());
+        Assert.True(forwardIndex.Contains(jarId));
+    }
+
+    [Fact]
+    public void AddJarDuplicateActiveIdentityKeepsCoreRejectionContract()
+    {
+        using var session = V3WorldSession.Create();
+        var identity = Guid.NewGuid();
+
+        var first = session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            new V3JarType("圆", V3Liquid.Empty),
+            identity,
+            out var firstId);
+        Assert.True(first.Accepted, first.Message);
+
+        var before = session.CaptureSnapshot();
+        var duplicate = session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            new V3JarType("方", V3Liquid.Empty),
+            identity,
+            out var duplicateId);
+        var after = session.CaptureSnapshot();
+
+        Assert.False(duplicate.Accepted);
+        Assert.Equal(V3ErrorCode.RuleRejected, duplicate.ErrorCode);
+        Assert.Equal(default, duplicateId);
+        Assert.Equal(before.Version, after.Version);
+        Assert.Equal(before.SessionRevision, after.SessionRevision);
+        Assert.Equal(firstId, Assert.Single(
+            Assert.Single(after.Zones, zone => zone.Zone == V3Zone.Resource).Jars).Id);
+    }
+
+    [Fact]
     public void HostCanAddAndTransferJarByStableIds()
     {
         using var session = V3WorldSession.Create(new V3WorldOptions(MainWorkbench: Workbench()));
