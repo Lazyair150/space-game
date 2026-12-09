@@ -640,6 +640,36 @@ public sealed class V3WorldSessionTests
     }
 
 
+
+    [Fact]
+    public void CommitFaultedSessionCanBeDisposedWithoutCompensatingTheFaultedWorld()
+    {
+        using var session = V3WorldSession.CreateWithCoreConfiguration(
+            new V3WorldOptions(
+                MainWorkbench: Workbench() with { StoredLiquidCount = 1 },
+                InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]),
+            world => world.RegisterCommitParticipant(new ThrowingExecutionLockParticipant()));
+
+        var request = new V3OrderRequest(
+            V3OrderType.A,
+            new Dictionary<V3JarType, int>
+            {
+                [new V3JarType("圆", V3Liquid.Yin)] = 1
+            });
+        var started = session.StartOrder(request, out _);
+        Assert.Equal(V3ErrorCode.WorldFaulted, started.ErrorCode);
+
+        var faultedSnapshot = session.CaptureSnapshot();
+        Assert.True(faultedSnapshot.IsFaulted);
+        Assert.True(Assert.Single(faultedSnapshot.Zones.Single(zone => zone.Zone == V3Zone.Resource).Jars).IsLocked);
+        Assert.Equal(1, faultedSnapshot.Zones.Single(zone => zone.Zone == V3Zone.Main).ReservedLiquidCount);
+
+        session.Dispose();
+
+        Assert.True(session.IsDisposed);
+        Assert.Throws<ObjectDisposedException>(() => session.CaptureSnapshot());
+    }
+
     [Fact]
     public void QueueResultConsumeCommitFaultMarksWaitingExecutionFaulted()
     {
