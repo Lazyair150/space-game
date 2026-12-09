@@ -713,9 +713,11 @@ public sealed class V3WorldSessionTests
         Assert.Equal(V3ErrorCode.InvalidArgument, add.ErrorCode);
         Assert.Equal(V3ErrorCode.InvalidArgument, transfer.ErrorCode);
         var after = session.CaptureSnapshot();
-        Assert.Equal(
-            before.Zones.Single(zone => zone.Zone == V3Zone.Resource).Liquids,
-            after.Zones.Single(zone => zone.Zone == V3Zone.Resource).Liquids);
+        var beforeResource = before.Zones.Single(zone => zone.Zone == V3Zone.Resource);
+        var afterResource = after.Zones.Single(zone => zone.Zone == V3Zone.Resource);
+        Assert.Equal(beforeResource.StoredLiquidType, afterResource.StoredLiquidType);
+        Assert.Equal(beforeResource.StoredLiquidCount, afterResource.StoredLiquidCount);
+        Assert.Equal(beforeResource.LiquidStocks, afterResource.LiquidStocks);
         Assert.Equal(before.Version, after.Version);
         Assert.Equal(before.SessionRevision, after.SessionRevision);
     }
