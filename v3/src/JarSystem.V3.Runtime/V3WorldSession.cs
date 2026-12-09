@@ -641,7 +641,12 @@ public sealed class V3WorldSession : IDisposable
                 lockChanges,
                 queueCancellationChanges,
                 queueResultConsumed,
-                queueResultProduced));
+                queueResultProduced,
+                item.QueueEntryEnqueued is { } enqueued
+                    ? new V3ExecutionQueueEntryEnqueue(
+                        enqueued.ExecutionId, new V3JarId(enqueued.JarId.Value), enqueued.Operation.ToString(), enqueued.Position)
+                    : null,
+                item.CommitId));
         }
 
         return Array.AsReadOnly(events.ToArray());
