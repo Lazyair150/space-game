@@ -1236,6 +1236,10 @@ public sealed class World
                 executionId,
                 _commitCounter + 1,
                 new IntentLedger(IncarnationId, kind, logicalActionId ?? DefaultLogicalActionId(kind)));
+            var identity = new CommitIdentity(
+                IncarnationId,
+                new CommitId(scope.CandidateCommitId),
+                logicalActionId ?? DefaultLogicalActionId(kind));
             _activeScope = scope;
             WorldCommandResult result;
             try
@@ -1246,8 +1250,9 @@ public sealed class World
             {
                 // 修改阶段发生程序异常：已经开始的提交不能当作普通拒绝回滚，
                 // 也不应被记录为成功提交。世界进入故障状态，等待恢复方案。
+                _commitCounter++;
                 return Record(RecordFault(
-                    scope, kind, executionId, null, exception, CommitPhase.ResourceMutation));
+                    scope, kind, executionId, identity, exception, CommitPhase.ResourceMutation));
             }
 
             if (!result.Accepted)
@@ -1256,8 +1261,9 @@ public sealed class World
                 {
                     var exception = new InvalidOperationException(
                         $"被拒绝的 {kind} 转移仍修改了状态，违反零副作用契约。");
+                    _commitCounter++;
                     return Record(RecordFault(
-                        scope, kind, executionId, null, exception, CommitPhase.ResourceMutation));
+                        scope, kind, executionId, identity, exception, CommitPhase.ResourceMutation));
                 }
 
                 return Record(result);
@@ -1265,11 +1271,6 @@ public sealed class World
 
             // 先提供候选身份供只读 Validate 使用；普通拒绝不消耗正式 CommitId。
             // Validate 若抛异常，或在已修改状态后拒绝，则形成故障提交并消耗该编号。
-            var identity = new CommitIdentity(
-                IncarnationId,
-                new CommitId(_commitCounter + 1),
-                logicalActionId ?? DefaultLogicalActionId(kind));
-
             var participants = _commitParticipants
                 .Where(participant => _participantFactKinds[participant]
                     .Any(kind => scope.Facts.Any(fact => string.Equals(fact.Kind, kind, StringComparison.Ordinal))))
