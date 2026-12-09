@@ -583,8 +583,21 @@ public sealed class V3WorldSession : IDisposable
                     ? Array.AsReadOnly(queueItems.Select(change => new V3ExecutionQueueCancellationChange(
                         change.Zone,
                         change.CancelledEntries,
-                        change.DiscardedResults)).ToArray())
+                        change.DiscardedResults,
+                        change.CancelledItems is { Count: > 0 } cancelledItems
+                            ? Array.AsReadOnly(cancelledItems.Select(entry => new V3ExecutionQueueEntryCancellation(
+                                entry.ExecutionId, new V3JarId(entry.JarId.Value), entry.Operation.ToString())).ToArray())
+                            : null,
+                        change.DiscardedResultItems is { Count: > 0 } discardedItems
+                            ? Array.AsReadOnly(discardedItems.Select(result => new V3ExecutionPendingResultDiscard(
+                                result.ExecutionId, new V3JarId(result.JarId.Value), result.Operation.ToString(),
+                                result.Executed, result.FailureReason)).ToArray())
+                            : null)).ToArray())
                     : null;
+            var queueResultConsumed = item.QueueResultConsumed is { } consumed
+                ? new V3ExecutionQueueResultConsumption(
+                    consumed.ExecutionId, new V3JarId(consumed.JarId.Value), consumed.Operation.ToString())
+                : null;
 
             events.Add(new V3ExecutionEvent(
                 handle,
@@ -615,7 +628,8 @@ public sealed class V3WorldSession : IDisposable
                         check.Phase, check.Code, check.Passed, check.Expected, check.Actual, check.FailureReason)).ToArray())
                     : null,
                 lockChanges,
-                queueCancellationChanges));
+                queueCancellationChanges,
+                queueResultConsumed));
         }
 
         return Array.AsReadOnly(events.ToArray());
