@@ -16,12 +16,28 @@ public sealed class V3SessionDispatcher : IDisposable
     private readonly object _lifecycleGate = new();
     private readonly TaskCompletionSource _disposeCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _shutdownCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly V3WorldOptions _initialOptions;
+    private readonly Func<V3WorldOptions, V3WorldSession> _sessionFactory;
     private V3WorldSession? _session;
     private ResourceSupplyEngine? _supply;
     private bool _disposed;
 
     public V3SessionDispatcher()
+        : this(CreateDemoOptions(), V3WorldSession.Create)
     {
+    }
+
+    /// <summary>
+    /// Internal host composition seam. The public host continues to use the default
+    /// demo Session factory; tests can inject Core participants without exposing
+    /// Core wiring through the public Web API.
+    /// </summary>
+    internal V3SessionDispatcher(
+        V3WorldOptions initialOptions,
+        Func<V3WorldOptions, V3WorldSession> sessionFactory)
+    {
+        _initialOptions = initialOptions ?? throw new ArgumentNullException(nameof(initialOptions));
+        _sessionFactory = sessionFactory ?? throw new ArgumentNullException(nameof(sessionFactory));
         _ownerThread = new Thread(Run)
         {
             IsBackground = true,
@@ -64,9 +80,12 @@ public sealed class V3SessionDispatcher : IDisposable
     {
         try
         {
-            _session = V3WorldSession.Create(CreateDemoOptions());
+            _session = _sessionFactory(_initialOptions);
             var initialSnapshot = _session.CaptureSnapshot();
-            _supply = new ResourceSupplyEngine(initialSnapshot.ShapeCatalog, V3Liquid.Yin, 6);
+            _supply = new ResourceSupplyEngine(
+                initialSnapshot.ShapeCatalog,
+                _initialOptions.InitialResourceLiquidType,
+                _initialOptions.InitialResourceLiquidCount);
             _supply.RecordInitialResourceJars(initialSnapshot);
             _ready.TrySetResult();
         }
@@ -119,7 +138,7 @@ public sealed class V3SessionDispatcher : IDisposable
             V3WorldSession? replacement = null;
             try
             {
-                replacement = V3WorldSession.Create(options);
+                replacement = _sessionFactory(options);
                 var replacementSnapshot = replacement.CaptureSnapshot();
                 var replacementSupply = new ResourceSupplyEngine(
                     replacementSnapshot.ShapeCatalog,
