@@ -66,13 +66,18 @@ internal sealed record WorkbenchOperationAppliedFact(
 }
 
 /// <summary>执行已取走工作台队首结果（QueueResultConsume 提交产生）。</summary>
-internal sealed record QueueResultConsumedFact(int ExecutionId) : ICommitFact
+internal sealed record QueueResultConsumedFact(int ExecutionId, JarId JarId, WorkbenchOperation Operation) : ICommitFact
 {
     public string Kind => "QueueResultConsumed";
 }
 
 /// <summary>执行取消时清掉了队列项/结果（ExecutionAbort 提交产生）。</summary>
-internal sealed record QueueCancellation(string Queue, int Count, int PendingResultsRemoved = 0);
+internal sealed record QueueCancellation(
+    string Queue,
+    int Count,
+    int PendingResultsRemoved = 0,
+    IReadOnlyList<WorkbenchQueueEntry>? CancelledEntries = null,
+    IReadOnlyList<WorkbenchHeadResult>? DiscardedResults = null);
 
 internal sealed record QueueCancelledFact(int ExecutionId, IReadOnlyList<QueueCancellation> Queues) : ICommitFact
 {
