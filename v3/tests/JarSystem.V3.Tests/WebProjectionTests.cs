@@ -69,8 +69,9 @@ public sealed class WebProjectionTests
         })).ToArray();
 
         start.Set();
-        await Task.WhenAll(disposals).WaitAsync(TimeSpan.FromSeconds(10));
-        var outcomes = await Task.WhenAll(calls).WaitAsync(TimeSpan.FromSeconds(10));
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await Task.WhenAll(disposals).WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+        var outcomes = await Task.WhenAll(calls).WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
 
         Assert.All(outcomes, exception =>
         {
