@@ -93,6 +93,15 @@ jobs:
           curl --max-time 15 --fail --silent -X DELETE http://127.0.0.1:5080/api/resources/liquids \
             -H 'Content-Type: application/json' \
             -d '{"zone":"Resource","count":1}' > /dev/null
+          echo "Smoke: manual injection outside Resource does not enter Resource source ledger"
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/resources/jars \
+            -H 'Content-Type: application/json' \
+            -d '{"zone":"Main","type":{"shape":"圆","liquid":"Empty"}}' > /dev/null
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/resources/liquids \
+            -H 'Content-Type: application/json' \
+            -d '{"zone":"Main","type":"Yin","count":1}' > /dev/null
+          curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/resources/source-ledger > /tmp/v3-source-ledger.json
+          python3 -c 'import json; d=json.load(open("/tmp/v3-source-ledger.json")); assert all(x["manualInjected"] == 0 for x in d), d'
           echo "Smoke: supply cycle"
           curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/supply/cycle > /dev/null
           echo "Smoke: scheduler tick"
