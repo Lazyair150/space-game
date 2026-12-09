@@ -20,6 +20,21 @@ public sealed class ExecutionTests
         return new OrderDemand(type, counts);
     }
 
+    private sealed class ThrowingGateParticipant : ICommitParticipant
+    {
+        public IReadOnlyCollection<string> FactKinds { get; } = ["GateOpened"];
+        public bool ThrowOnGate { get; set; }
+
+        public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts) =>
+            WorldCommandResult.Success();
+
+        public void Apply(CommitContext context, IReadOnlyList<ICommitFact> facts)
+        {
+            if (ThrowOnGate && facts.Any(fact => fact is GateOpenedFact))
+                throw new InvalidOperationException("注入放闸提交参与者故障。");
+        }
+    }
+
     private sealed class ThrowingExecutionLockParticipant : ICommitParticipant
     {
         public IReadOnlyCollection<string> FactKinds { get; } = ["ExecutionBound"];
@@ -78,6 +93,36 @@ public sealed class ExecutionTests
         Assert.Contains("资源区", fault.ChangedZones);
         Assert.Contains("主工作台区", fault.ChangedZones);
         Assert.Contains("ExecutionBound", fault.FactKinds!);
+    }
+
+    [Fact]
+    public void GateCommitFaultPreservesExecutionIdentityAndExposesUnpublishedResourceMutation()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        var participant = new ThrowingGateParticipant();
+        world.RegisterCommitParticipant(participant);
+        var source = TestData.Jar("圆");
+        world.Resource.AddJar(source);
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
+        var executionId = execution.ExecutionId;
+        var versionBeforeGate = world.Version;
+        participant.ThrowOnGate = true;
+
+        Assert.False(execution.Step());
+        Assert.Equal(ExecutionState.Faulted, execution.State);
+        Assert.True(world.IsCommitFaulted);
+        Assert.Equal(versionBeforeGate, world.Version);
+        Assert.DoesNotContain(world.Resource.Jars, jar => ReferenceEquals(jar, source));
+        Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, source));
+        Assert.Equal(executionId, source.ExecutionId);
+
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(TransitionKind.GateOpened, fault.Kind);
+        Assert.Equal(CommitPhase.Apply, fault.Phase);
+        Assert.Equal(executionId, fault.ExecutionId);
+        Assert.Contains("注入放闸提交参与者故障", fault.Message);
+        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
     }
 
     [Fact]
