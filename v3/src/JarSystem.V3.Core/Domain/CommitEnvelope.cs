@@ -50,6 +50,21 @@ internal sealed record QueueEnqueuedFact(int ExecutionId, int Position) : ICommi
     public string Kind => "QueueEnqueued";
 }
 
+/// <summary>
+/// 工作台一次 Fill / Drain / Reshape 已实际应用；只描述成功发生的操作，不表示计划或请求。
+/// </summary>
+internal sealed record WorkbenchOperationAppliedFact(
+    int ExecutionId,
+    WorkbenchId WorkbenchId,
+    JarId JarId,
+    WorkbenchOperation Operation,
+    JarType Before,
+    JarType After,
+    int ReservedLiquidConsumed) : ICommitFact
+{
+    public string Kind => "WorkbenchOperationApplied";
+}
+
 /// <summary>执行已取走工作台队首结果（QueueResultConsume 提交产生）。</summary>
 internal sealed record QueueResultConsumedFact(int ExecutionId) : ICommitFact
 {
