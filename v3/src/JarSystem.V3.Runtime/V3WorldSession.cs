@@ -33,7 +33,7 @@ public sealed class V3WorldSession : IDisposable
     private int _schedulerTick;
     private long _sessionRevision;
 
-    private V3WorldSession(V3WorldOptions options)
+    private V3WorldSession(V3WorldOptions options, Action<V3Domain.World>? configureCoreWorld = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         _ownerThreadId = Environment.CurrentManagedThreadId;
@@ -81,6 +81,9 @@ public sealed class V3WorldSession : IDisposable
             RegisterJar(jar);
         }
 
+        // Internal composition hook runs after bootstrap resources exist but before
+        // the World is sealed and accepts its first committed transition.
+        configureCoreWorld?.Invoke(_world);
         EnsureBootstrap(_world.Seal());
         _scheduler = new V3Solving.WorldScheduler(_world);
         _commitSubscription = _world.ObserveCommits(OnCommitted);
@@ -105,6 +108,19 @@ public sealed class V3WorldSession : IDisposable
 
     public static V3WorldSession Create(V3WorldOptions? options = null) =>
         new(options ?? new V3WorldOptions());
+
+    /// <summary>
+    /// Internal composition seam for registering Core commit participants before the
+    /// initial World seal. Kept internal so external hosts cannot mutate Core wiring.
+    /// </summary>
+    internal static V3WorldSession CreateWithCoreConfiguration(
+        V3WorldOptions options,
+        Action<V3Domain.World> configureCoreWorld)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(configureCoreWorld);
+        return new V3WorldSession(options, configureCoreWorld);
+    }
 
     /// <summary>创建一个尚未装配的工作台实例；创建本身不改变 World，随后可 Attach 到空槽。</summary>
     public V3WorkbenchId CreateWorkbench(V3WorkbenchDefinition definition)
