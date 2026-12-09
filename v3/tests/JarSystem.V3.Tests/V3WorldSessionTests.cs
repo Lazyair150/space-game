@@ -227,6 +227,48 @@ public sealed class V3WorldSessionTests
     }
 
     [Fact]
+    public void AddJarCapacityRejectionRollsBackPreRegisteredIdentity()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: Workbench() with { JarCapacity = 1 }));
+
+        var first = session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Main),
+            new V3JarType("圆", V3Liquid.Empty),
+            out var firstId);
+        Assert.True(first.Accepted, first.Message);
+        var before = session.CaptureSnapshot();
+
+        var rejected = session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Main),
+            new V3JarType("方", V3Liquid.Empty),
+            out var rejectedId);
+        var after = session.CaptureSnapshot();
+
+        Assert.False(rejected.Accepted);
+        Assert.Equal(V3ErrorCode.Capacity, rejected.ErrorCode);
+        Assert.Equal(default, rejectedId);
+        Assert.Equal(before.Version, after.Version);
+        Assert.Equal(before.SessionRevision, after.SessionRevision);
+        Assert.Single(Assert.Single(after.Zones, zone => zone.Zone == V3Zone.Main).Jars);
+
+        var forwardField = typeof(V3WorldSession).GetField(
+            "_jars",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var reverseField = typeof(V3WorldSession).GetField(
+            "_jarIds",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(forwardField);
+        Assert.NotNull(reverseField);
+        var forward = Assert.IsAssignableFrom<System.Collections.IDictionary>(forwardField!.GetValue(session));
+        var reverse = Assert.IsAssignableFrom<System.Collections.IDictionary>(reverseField!.GetValue(session));
+        Assert.Single(forward.Keys.Cast<object>());
+        Assert.Single(reverse.Keys.Cast<object>());
+        Assert.True(forward.Contains(firstId));
+        Assert.DoesNotContain(rejectedId, forward.Keys.Cast<object>().OfType<V3JarId>());
+    }
+
+    [Fact]
     public void AddJarDuplicateActiveIdentityKeepsCoreRejectionContract()
     {
         using var session = V3WorldSession.Create();
