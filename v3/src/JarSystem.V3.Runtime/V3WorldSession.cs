@@ -889,7 +889,11 @@ public sealed class V3WorldSession : IDisposable
 
             var duplicate = _world.TryAddJar(zone, jar);
             TrackFault(duplicate);
-            if (!duplicate.Accepted) return Map(duplicate);
+            if (!duplicate.Accepted)
+            {
+                jarId = default;
+                return Map(duplicate);
+            }
             throw new InvalidOperationException($"Core 接受了重复 Jar 身份：{jarId}。");
         }
 
