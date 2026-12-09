@@ -275,7 +275,8 @@ public sealed class WorldSchedulerTests
 
         // 即使第一个执行已消费工作台液体，第二个执行仍拥有自己的独立预留。
         Assert.Equal(1, world.Main.ReservedLiquidCountFor(squareId, LiquidMark.Yang));
-        Assert.Equal(1, world.Main.AvailableLiquidCountFor(LiquidMark.Yang));
+        Assert.Equal(0, world.Main.AvailableLiquidCountFor(LiquidMark.Yang));
+        Assert.Equal(1, world.Main.LiquidCount(LiquidMark.Yang));
 
         var run = scheduler.RunUntilIdle();
 
