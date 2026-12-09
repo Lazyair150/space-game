@@ -817,7 +817,8 @@ public sealed class V3WorldSessionTests
         Assert.True(session.CaptureSnapshot().IsFaulted);
         Assert.True(session.TryGetExecution(handle, out var execution));
         Assert.Equal(V3ExecutionState.Faulted, execution!.State);
-        Assert.Contains(session.GetExecutionEvents(handle), item => item.Kind == "Faulted");
+        var faultedEvent = Assert.Single(session.GetExecutionEvents(handle), item => item.Kind == "Faulted");
+        Assert.NotNull(typeof(V3ExecutionEvent).GetProperty("QueueCancellationChanges"));
     }
 
     [Fact]
