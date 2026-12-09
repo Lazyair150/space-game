@@ -647,7 +647,8 @@ public sealed class V3WorldSession : IDisposable
                     ? new V3ExecutionQueueEntryEnqueue(
                         enqueued.ExecutionId, new V3JarId(enqueued.JarId.Value), enqueued.Operation.ToString(), enqueued.Position)
                     : null,
-                item.CommitId));
+                item.CommitId,
+                Id));
         }
 
         return Array.AsReadOnly(events.ToArray());
