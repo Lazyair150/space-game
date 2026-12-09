@@ -79,6 +79,58 @@ public sealed class ExecutionTests
         }
     }
 
+    private sealed class ThrowingQueueResultConsumeParticipant : ICommitParticipant
+    {
+        public IReadOnlyCollection<string> FactKinds { get; } = ["QueueResultConsumed"];
+
+        public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts) =>
+            WorldCommandResult.Success();
+
+        public void Apply(CommitContext context, IReadOnlyList<ICommitFact> facts)
+        {
+            if (facts.Any(fact => fact is QueueResultConsumedFact))
+                throw new InvalidOperationException("注入工作台结果消费提交参与者故障。");
+        }
+    }
+
+    [Fact]
+    public void QueueResultConsumeCommitFaultRecordsResultProducedAndActuallyRemoved()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        world.RegisterCommitParticipant(new ThrowingQueueResultConsumeParticipant());
+        var source = TestData.Jar("圆");
+        world.Resource.AddJar(source);
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        var executionId = execution.ExecutionId!.Value;
+
+        Assert.Equal(ExecutionState.Faulted, execution.Run());
+        Assert.True(world.IsCommitFaulted);
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(TransitionKind.QueueResultConsume, fault.Kind);
+        Assert.Equal(CommitPhase.Apply, fault.Phase);
+        Assert.Contains("QueueResultConsumed", fault.FactKinds!);
+
+        var terminal = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        var produced = terminal.QueueResultProduced!;
+        Assert.Equal(executionId, produced.ExecutionId);
+        Assert.Equal(source.Id, produced.JarId);
+        Assert.True(produced.Executed);
+        Assert.Null(produced.FailureReason);
+        Assert.Equal(0, produced.ReservedLiquidConsumed + world.Main.ReservedLiquidCountFor(executionId));
+
+        var consumed = terminal.QueueResultConsumed!;
+        Assert.Equal(executionId, consumed.ExecutionId);
+        Assert.Equal(source.Id, consumed.JarId);
+        Assert.Equal(WorkbenchOperation.Fill, consumed.Operation);
+
+        var queue = world.Main.Workbench!.OperationQueue;
+        Assert.Equal(0, queue.Count);
+        Assert.Equal(0, queue.PendingResultCountForExecution(executionId));
+        Assert.Equal(new JarType(TestData.Shape("圆"), LiquidMark.Yang), source.Type);
+    }
+
     [Fact]
     public void ExecutionLockCommitFaultRecordKeepsAllocatedExecutionIdAndResourceEvidence()
     {
