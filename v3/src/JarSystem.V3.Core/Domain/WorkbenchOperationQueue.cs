@@ -141,6 +141,9 @@ public sealed class WorkbenchOperationQueue
             {
                 var rejected = WorkbenchHeadResult.Rejected(entry, check.Reason ?? "工作台操作不可执行。");
                 _results[(entry.ExecutionId, entry.Jar)] = rejected;
+                scope?.AddFact(new QueueResultProducedFact(
+                    entry.ExecutionId, entry.Jar.Id, entry.Operation, false,
+                    rejected.FailureReason, null, null, 0));
                 Bump();
                 return rejected;
             }
@@ -156,6 +159,9 @@ public sealed class WorkbenchOperationQueue
                     entry,
                     $"jar {entry.Jar.Type} 不属执行 #{entry.ExecutionId}（可能已释放）。");
                 _results[(entry.ExecutionId, entry.Jar)] = rejected;
+                scope?.AddFact(new QueueResultProducedFact(
+                    entry.ExecutionId, entry.Jar.Id, entry.Operation, false,
+                    rejected.FailureReason, null, null, 0));
                 Bump();
                 return rejected;
             }
@@ -164,6 +170,9 @@ public sealed class WorkbenchOperationQueue
             {
                 var rejected = WorkbenchHeadResult.Rejected(entry, $"jar {entry.Jar.Type} 不在工作台。");
                 _results[(entry.ExecutionId, entry.Jar)] = rejected;
+                scope?.AddFact(new QueueResultProducedFact(
+                    entry.ExecutionId, entry.Jar.Id, entry.Operation, false,
+                    rejected.FailureReason, null, null, 0));
                 Bump();
                 return rejected;
             }
@@ -174,6 +183,9 @@ public sealed class WorkbenchOperationQueue
                     entry,
                     $"操作 {entry.Operation} 对 {entry.Jar.Type} 不可用。");
                 _results[(entry.ExecutionId, entry.Jar)] = rejected;
+                scope?.AddFact(new QueueResultProducedFact(
+                    entry.ExecutionId, entry.Jar.Id, entry.Operation, false,
+                    rejected.FailureReason, null, null, 0));
                 Bump();
                 return rejected;
             }
@@ -191,6 +203,9 @@ public sealed class WorkbenchOperationQueue
 
         _entries.RemoveAt(0);
         _results[(entry.ExecutionId, entry.Jar)] = applied;
+        scope?.AddFact(new QueueResultProducedFact(
+            entry.ExecutionId, entry.Jar.Id, entry.Operation, true,
+            null, applied.Before, applied.After, applied.ReservedLiquidConsumed));
         Bump();
         return applied;
     }
