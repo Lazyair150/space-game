@@ -122,11 +122,13 @@ public sealed class V3SessionDispatcher : IDisposable
         if (Environment.CurrentManagedThreadId == _ownerThread.ManagedThreadId)
             throw new InvalidOperationException("不能从 Session owner thread 内关闭 Dispatcher。");
 
-        var shouldWaitForOwner = false;
+        var ownsDisposal = false;
+        var shouldJoinOwner = false;
         lock (_lifecycleGate)
         {
             if (!_disposed)
             {
+                ownsDisposal = true;
                 _disposed = true;
                 if (_ownerThread.IsAlive)
                 {
@@ -143,7 +145,7 @@ public sealed class V3SessionDispatcher : IDisposable
                         }
                     });
                     _queue.CompleteAdding();
-                    shouldWaitForOwner = true;
+                    shouldJoinOwner = true;
                 }
                 else
                 {
@@ -153,8 +155,11 @@ public sealed class V3SessionDispatcher : IDisposable
         }
 
         _disposeCompletion.Task.GetAwaiter().GetResult();
-        if (shouldWaitForOwner)
-            _ownerThread.Join();
-        _queue.Dispose();
+        if (ownsDisposal)
+        {
+            if (shouldJoinOwner)
+                _ownerThread.Join();
+            _queue.Dispose();
+        }
     }
 }

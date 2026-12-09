@@ -62,14 +62,14 @@ public sealed class WebProjectionTests
                 return exception;
             }
         })).ToArray();
-        var dispose = Task.Run(() =>
+        var disposals = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
         {
             start.Wait();
             host.Dispose();
-        });
+        })).ToArray();
 
         start.Set();
-        await dispose.WaitAsync(TimeSpan.FromSeconds(10));
+        await Task.WhenAll(disposals).WaitAsync(TimeSpan.FromSeconds(10));
         var outcomes = await Task.WhenAll(calls).WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.All(outcomes, exception =>
