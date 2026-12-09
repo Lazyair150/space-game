@@ -410,6 +410,18 @@ public sealed class Zone
             ConsumeReservedLiquid(entry.ExecutionId, reservedLiquidConsumed);
         }
 
+        // WorkbenchOperation is a domain event in the V3 event contract.
+        // Register only after the operation and its reservation consumption have
+        // actually been applied; rejected checks must never publish this fact.
+        scope?.AddFact(new WorkbenchOperationAppliedFact(
+            entry.ExecutionId,
+            Workbench.Id,
+            entry.Jar.Id,
+            entry.Operation,
+            before,
+            entry.Jar.Type,
+            reservedLiquidConsumed));
+
         Publish(scope);
         return WorkbenchHeadResult.Applied(entry, before, entry.Jar.Type, reservedLiquidConsumed);
     }
