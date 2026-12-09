@@ -65,6 +65,10 @@ public sealed class ExecutionLiquidTransferTests
         Assert.Equal(LiquidMark.Yang, consumed.Type);
         Assert.Equal(1, consumed.Consumed);
         Assert.Equal(0, consumed.Remaining);
+        var consumedResult = operation.QueueResultConsumed!;
+        Assert.Equal(executionId, consumedResult.ExecutionId);
+        Assert.Equal(sourceJar.Id, consumedResult.JarId);
+        Assert.Equal(WorkbenchOperation.Fill, consumedResult.Operation);
 
         Assert.Equal(new JarType(TestData.Shape("圆"), LiquidMark.Yang), sourceJar.Type);
         Assert.Equal(0, world.Resource.LiquidCount(LiquidMark.Yang));
