@@ -759,9 +759,9 @@ function renderOrderMonitors() {
     const p=item.preview;
     const current=p && state.world && p.worldVersion===state.world.version && p.sessionRevision===state.world.sessionRevision;
     const feasible=p?.feasible===true && current;
-    const status=item.checking?"检测中":!p?"尚未检测":!current?"等待最新快照":feasible?"当前可行":"当前不可行";
-    const cardClass=feasible?"monitor-feasible":current?"monitor-infeasible":p?"monitor-stale":"";
-    const statusVariant=item.checking||!current?"accent":feasible?"success":"danger";
+    const status=item.checking?"检测中":item.error?"求解异常":!p?"尚未检测":!current?"等待最新快照":feasible?"当前可行":"当前不可行";
+    const cardClass=item.error?"monitor-error":feasible?"monitor-feasible":current?"monitor-infeasible":p?"monitor-stale":"";
+    const statusVariant=item.error?"warning":item.checking||!current?"accent":feasible?"success":"danger";
     return `<article class="monitor-card ${cardClass}">
       <div class="card-top"><div><b>${esc(item.name||("订单 "+(index+1)))}</b><span class="status-pill ${statusVariant}">${status}</span></div><span class="tag">${item.assignment||"?"} 区订单实例</span></div>
       <div class="requirement-list">${item.request.lines.map(line=>`<span>${esc(line.type.shape)} · ${liquidBadge(line.type.liquid)} × ${line.count}</span>`).join("")}</div>
@@ -788,7 +788,7 @@ async function refreshOrderMonitors() {
       if(!result){item.preview=null;item.error="批量求解结果缺少该订单";continue;}
       item.preview=result.preview;
       item.checkedAt=Date.now();
-      item.error=null;
+      item.error=result.error||null;
     }
     if(state.world && (response.worldVersion!==state.world.version || response.sessionRevision!==state.world.sessionRevision))
       state.monitorRefreshPending=true;
