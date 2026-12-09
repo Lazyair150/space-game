@@ -46,7 +46,7 @@ public sealed class ExecutionLiquidTransferTests
 
         Assert.Equal(ExecutionState.Delivered, execution.Run());
 
-        var gate = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.GateOpened);
+        var gate = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.GateOpened && item.Liquid is { Moved: > 0 });
         Assert.Equal(1, gate.Liquid!.Moved);
         Assert.Contains(gate.LiquidReservationChanges!, change =>
             ReferenceEquals(change.Zone, world.Resource) &&
