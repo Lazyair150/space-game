@@ -159,7 +159,7 @@ public sealed class ExecutionTests
         Assert.Equal(successProduced.JarId, successConsumed.JarId);
         Assert.Equal(successProduced.Operation, successConsumed.Operation);
         Assert.True(successProduced.CommitId < successConsumed.CommitId);
-        Assert.Empty(success.Events.Where(item => item.QueueCancellationChanges is { Count: > 0 }));
+        Assert.DoesNotContain(success.Events, item => item.QueueCancellationChanges is { Count: > 0 });
         Assert.Equal(0, successWorld.Main.Workbench!.OperationQueue.Count);
         Assert.Equal(0, successWorld.Main.Workbench.OperationQueue.PendingResultCount);
 
