@@ -16,6 +16,21 @@ public sealed class V3WorldSessionTests
         StoredLiquidCount: 0);
 
     [Fact]
+    public void WorldCreationRejectsDuplicateWorkbenchIdentityAsInvalidConfiguration()
+    {
+        var identity = Guid.NewGuid();
+        var main = Workbench() with { Identity = identity };
+        var secondary = Workbench() with { Identity = identity };
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            V3WorldSession.Create(new V3WorldOptions(
+                MainWorkbench: main,
+                SecondaryWorkbench: secondary)));
+
+        Assert.Contains("身份", exception.Message);
+    }
+
+    [Fact]
     public void SessionCreatesSealedWorldAndStableFourZoneSnapshot()
     {
         using var session = V3WorldSession.Create(new V3WorldOptions(MainWorkbench: Workbench()));

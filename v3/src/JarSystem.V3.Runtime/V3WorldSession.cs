@@ -44,6 +44,8 @@ public sealed class V3WorldSession : IDisposable
 
         var main = options.MainWorkbench is null ? null : CreateCoreWorkbench(options.MainWorkbench);
         var secondary = options.SecondaryWorkbench is null ? null : CreateCoreWorkbench(options.SecondaryWorkbench);
+        if (main is not null && secondary is not null && main.Id == secondary.Id)
+            throw new ArgumentException("主工作台与次工作台不能使用相同身份。", nameof(options));
         _world = new V3Domain.World(
             main,
             secondary,

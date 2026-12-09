@@ -67,10 +67,6 @@ app.MapPost("/api/world/recreate", (V3WorldOptions options, V3SessionDispatcher 
     {
         return Results.BadRequest(new { error = exception.Message });
     }
-    catch (InvalidOperationException exception)
-    {
-        return Results.BadRequest(new { error = exception.Message });
-    }
 });
 
 app.MapGet("/api/diagnostics", (V3SessionDispatcher host) =>

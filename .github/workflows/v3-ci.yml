@@ -167,6 +167,11 @@ jobs:
             -H 'Content-Type: application/json' \
             -d '{"initialJars":[null]}')
           test "$null_initial_jar_status" = "400"
+          duplicate_workbench_identity_status=$(curl --max-time 15 --silent -o /tmp/v3-duplicate-workbench-identity.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/world/recreate \
+            -H 'Content-Type: application/json' \
+            -d '{"mainWorkbench":{"jarCapacity":8,"liquidCapacity":8,"mainShapes":["圆"],"extraShapes":[],"acceptedLiquids":["Yin"],"storedLiquidType":"Yin","storedLiquidCount":0,"identity":"00000000-0000-0000-0000-000000000123"},"secondaryWorkbench":{"jarCapacity":8,"liquidCapacity":8,"mainShapes":["圆"],"extraShapes":[],"acceptedLiquids":["Yin"],"storedLiquidType":"Yin","storedLiquidCount":0,"identity":"00000000-0000-0000-0000-000000000123"}}')
+          echo "Duplicate workbench identity HTTP $duplicate_workbench_identity_status"; cat /tmp/v3-duplicate-workbench-identity.json
+          test "$duplicate_workbench_identity_status" = "400"
 
           echo "Smoke: resource zone bootstrap configuration"
           recreate_status=$(curl --max-time 15 --silent --show-error -o /tmp/v3-recreated-world.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/world/recreate \
