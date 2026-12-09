@@ -186,6 +186,7 @@ public sealed class WorldSchedulerTests
         Assert.Equal(new JarType(TestData.Shape("圆"), LiquidMark.Empty), jarChange.Before);
         Assert.Equal(new JarType(TestData.Shape("圆"), LiquidMark.Yang), jarChange.After);
         var liquidChange = Assert.Single(faultedEvent.LiquidReservationChanges!);
+        Assert.Equal(LiquidMark.Yang, liquidChange.Type);
         Assert.Equal(1, liquidChange.Consumed);
         Assert.Equal(0, liquidChange.Released);
 
