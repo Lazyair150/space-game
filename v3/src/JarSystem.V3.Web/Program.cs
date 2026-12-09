@@ -218,7 +218,6 @@ app.MapPost("/api/workbenches", (CreateWorkbenchRequest request, V3SessionDispat
         });
     }
     catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
-    catch (InvalidOperationException exception) { return Results.Conflict(new { error = exception.Message }); }
 });
 
 app.MapPost("/api/workbenches/attach", (AttachWorkbenchRequest request, V3SessionDispatcher host) =>

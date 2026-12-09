@@ -214,6 +214,13 @@ jobs:
           fi
           workbench=$(cat /tmp/v3-workbench-create.json)
           python3 -c 'import json,sys; d=json.loads(sys.argv[1]); wid=d["workbenchId"]["value"]; ids=[w["id"]["value"] for w in d["snapshot"]["workbenches"]]; print("Workbench response ID:",wid,"snapshot IDs:",ids,"match:",wid in ids); assert wid in ids, {"workbenchId":wid,"snapshotWorkbenchIds":ids}' "$workbench"
+          duplicate_create_identity='00000000-0000-0000-0000-000000000321'
+          duplicate_create_body='{"jarCapacity":8,"liquidCapacity":8,"mainShapes":["六边形"],"extraShapes":[],"acceptedLiquids":["Yin"],"storedLiquidType":"Yin","storedLiquidCount":0,"identity":"'"$duplicate_create_identity"'"}'
+          first_duplicate_identity_status=$(curl --max-time 15 --silent -o /tmp/v3-workbench-identity-first.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/workbenches -H 'Content-Type: application/json' -d "$duplicate_create_body")
+          test "$first_duplicate_identity_status" = "200"
+          second_duplicate_identity_status=$(curl --max-time 15 --silent -o /tmp/v3-workbench-identity-second.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/workbenches -H 'Content-Type: application/json' -d "$duplicate_create_body")
+          echo "Duplicate Workbench identity create HTTP $second_duplicate_identity_status"; cat /tmp/v3-workbench-identity-second.json
+          test "$second_duplicate_identity_status" = "400"
           bad_workbench_status=$(curl --max-time 15 --silent -o /tmp/v3-bad-workbench.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/workbenches \
             -H 'Content-Type: application/json' \
             -d '{"jarCapacity":0,"liquidCapacity":12,"mainShapes":["六边形"],"extraShapes":[],"acceptedLiquids":["Yin"],"storedLiquidType":"Empty","storedLiquidCount":0}')
