@@ -107,7 +107,7 @@ public sealed class ExecutionTests
     }
 
     [Fact]
-    public void AbortLeavesJarsFreeAndInPlace()
+    public void FailedExecutionReleasesJarLocksAndLiquidReservations()
     {
         var main = new Workbench(
             1,
@@ -116,19 +116,24 @@ public sealed class ExecutionTests
             Array.Empty<ShapeId>(),
             new[] { LiquidMark.Yang },
             LiquidMark.Yang,
-            0);
+            1);
         var world = new World(main, TestData.Secondary());
         var blocker = TestData.Jar("方", LiquidMark.Yang);
         var source = TestData.Jar("圆");
         world.Resource.AddJar(source);
 
-        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
 
         Assert.Equal(ExecutionState.Locked, execution.State);
+        Assert.Equal(1, world.Main.ReservedLiquidCount);
         world.Main.AddJar(blocker);
         Assert.Equal(ExecutionState.Failed, execution.Run());
         Assert.Null(source.ExecutionId);
         Assert.Single(world.Resource.Jars);
+        Assert.Equal(0, world.Main.ReservedLiquidCount);
+        Assert.Equal(0, world.Resource.ReservedLiquidCount);
+        Assert.Equal(0, world.Secondary.ReservedLiquidCount);
+        Assert.Equal(0, world.Order.ReservedLiquidCount);
         Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, blocker));
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
         Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.Aborted);
