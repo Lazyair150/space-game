@@ -373,7 +373,8 @@ public sealed class Execution
             FailAfterFault(
                 transition.Message ?? "工作台队首执行提交故障。",
                 jarChanges: BuildWorkbenchJarChanges(zone, appliedResult),
-                liquidReservationChanges: BuildWorkbenchReservationChanges(zone, appliedResult));
+                liquidReservationChanges: BuildWorkbenchReservationChanges(zone, appliedResult),
+                queueResultProduced: ToQueueResultProduction(appliedResult));
         }
 
         return transition.Accepted;
