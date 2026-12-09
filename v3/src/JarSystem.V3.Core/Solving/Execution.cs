@@ -1436,7 +1436,11 @@ public sealed class Execution
             _pendingOperation = null;
             _pendingSource = null;
             _pendingWorkbenchOperation = null;
-            return SkipAction(reason, checks);
+            var consumedEntry = result?.Entry;
+            var consumed = consumedEntry is null
+                ? null
+                : new QueueResultConsumption(consumedEntry.ExecutionId, consumedEntry.Jar.Id, consumedEntry.Operation);
+            return SkipAction(reason, checks, consumed);
         }
 
         var completedOperation = _pendingOperation;
@@ -1502,7 +1506,7 @@ public sealed class Execution
             ],
             LiquidReservationChanges: operationReservationChanges,
             QueueResultConsumed: new QueueResultConsumption(
-                takeExecutionId, completedSource.Id, completedOperation),
+                completedEntry!.ExecutionId, completedEntry.Jar.Id, completedEntry.Operation),
             StepStatus: postconditionSatisfied ? "Succeeded" : "ObservedMismatch",
             CanRetry: false,
             StepChecks: operationChecks));
@@ -1879,7 +1883,10 @@ public sealed class Execution
         }
     }
 
-    private void RecordSkipped(string reason, IReadOnlyList<ExecutionStepCheck>? stepChecks = null)
+    private void RecordSkipped(
+        string reason,
+        IReadOnlyList<ExecutionStepCheck>? stepChecks = null,
+        QueueResultConsumption? queueResultConsumed = null)
     {
         _state = ExecutionState.Ready;
         Emit(new ExecutionEvent(
@@ -1890,12 +1897,16 @@ public sealed class Execution
             Cost: 0,
             StepStatus: "Skipped",
             CanRetry: false,
-            StepChecks: stepChecks));
+            StepChecks: stepChecks,
+            QueueResultConsumed: queueResultConsumed));
     }
 
-    private bool SkipAction(string reason, IReadOnlyList<ExecutionStepCheck>? stepChecks = null)
+    private bool SkipAction(
+        string reason,
+        IReadOnlyList<ExecutionStepCheck>? stepChecks = null,
+        QueueResultConsumption? queueResultConsumed = null)
     {
-        RecordSkipped(reason, stepChecks);
+        RecordSkipped(reason, stepChecks, queueResultConsumed);
         return true;
     }
 
