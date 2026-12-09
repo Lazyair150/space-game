@@ -258,7 +258,7 @@ public sealed class CommitContractTests
     public void IntentLedgerReadOnlyViewsDoNotExposeMutableBackingCollections()
     {
         var ledger = new IntentLedger(
-            new WorldIncarnationId(Guid.NewGuid()),
+            WorldIncarnationId.New(),
             TransitionKind.JarAdd,
             "ledger-read-only-test");
         ledger.Register(new BusinessIntent(
