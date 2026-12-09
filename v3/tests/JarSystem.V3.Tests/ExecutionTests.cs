@@ -261,6 +261,45 @@ public sealed class ExecutionTests
         Assert.Equal(0, consumeFaultWorld.Main.Workbench!.OperationQueue.PendingResultCountForExecution(
             consumeFaulted.ExecutionId!.Value));
 
+        // Failed after a result was produced and consumed: the same identity must not
+        // be consumed twice or reclassified as discarded during final delivery rejection.
+        var failedAfterResultWorld = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        var failedAfterResultJar = TestData.Jar("圆");
+        failedAfterResultWorld.Resource.AddJar(failedAfterResultJar);
+        Assert.True(failedAfterResultWorld.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+        var failedAfterResult = Execution.Create(
+            failedAfterResultWorld, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        Assert.True(failedAfterResult.Step());
+        Assert.False(failedAfterResult.Step());
+        var failedAfterResultQueue = failedAfterResultWorld.Main.Workbench!.OperationQueue;
+        var queuedHead = Assert.IsType<WorkbenchQueueEntry>(failedAfterResultQueue.Head);
+        var failedProduction = failedAfterResultWorld.RunTransition(
+            TransitionKind.QueueExecute,
+            failedAfterResult.ExecutionId,
+            scope =>
+            {
+                Assert.True(failedAfterResultQueue.TryExecuteHead(scope).Executed);
+                return WorldCommandResult.Success();
+            });
+        Assert.True(failedProduction.Accepted);
+        queuedHead.Jar.Type = TestData.Jar("圆").Type;
+        Assert.True(failedAfterResult.Step());
+        var failedApplied = Assert.Single(
+            failedAfterResult.Events, item => item.Kind == ExecutionEventKind.OperationApplied);
+        var failedProduced = Assert.IsType<QueueResultProduction>(failedApplied.QueueResultProduced);
+        var failedConsumed = Assert.IsType<QueueResultConsumption>(failedApplied.QueueResultConsumed);
+        Assert.Equal(failedProduced.JarId, failedConsumed.JarId);
+        Assert.Equal(failedProduced.Operation, failedConsumed.Operation);
+        Assert.True(failedProduced.CommitId < failedConsumed.CommitId);
+        Assert.Equal(ExecutionState.Failed, failedAfterResult.Run());
+        var failedAfterResultEvent = Assert.Single(
+            failedAfterResult.Events, item => item.Kind == ExecutionEventKind.Failed);
+        Assert.True(failedAfterResultEvent.CommitId.HasValue);
+        Assert.DoesNotContain(failedAfterResult.Events, item =>
+            item.QueueCancellationChanges?.Any(change => change.DiscardedResults > 0) == true);
+        Assert.Equal(0, failedAfterResultQueue.Count);
+        Assert.Equal(0, failedAfterResultQueue.PendingResultCount);
+
         // Failed before a workbench result exists: terminal cleanup must not fabricate
         // any Produced / Consumed / Discarded lifecycle item.
         var failedMain = new Workbench(
