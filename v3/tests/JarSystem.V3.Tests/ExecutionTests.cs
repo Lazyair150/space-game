@@ -332,6 +332,21 @@ public sealed class ExecutionTests
         Assert.Equal(ExecutionState.Aborted, execution.Abort("测试：锁定 Jar 已从世界移除。"));
         Assert.Null(jar.ExecutionId);
         Assert.Empty(execution.LockedJars);
+        Assert.Equal(0, world.Resource.ReservedLiquidCount);
+        Assert.Equal(0, world.Main.ReservedLiquidCount);
+        Assert.Equal(0, world.Secondary.ReservedLiquidCount);
+        Assert.Equal(0, world.Order.ReservedLiquidCount);
+
+        var aborted = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Aborted);
+        var released = Assert.Single(aborted.LiquidReservationChanges!);
+        Assert.Same(world.Main, released.Zone);
+        Assert.Equal(LiquidMark.Yang, released.Type);
+        Assert.Equal(1, released.Released);
+        Assert.Equal(0, released.Remaining);
+
+        var eventCount = execution.Events.Count;
+        Assert.Equal(ExecutionState.Aborted, execution.Abort("重复终止不得再次清理。"));
+        Assert.Equal(eventCount, execution.Events.Count);
         Assert.Equal(0, world.Main.ReservedLiquidCount);
     }
 
