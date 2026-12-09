@@ -236,6 +236,63 @@ public sealed class WorldSchedulerTests
         Assert.Empty(world.Secondary.Workbench!.OperationQueue.Entries);
     }
 
+
+    [Fact]
+    public void InterleavedExecutionsKeepSameZoneLiquidReservationsIsolated()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 2), TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("圆"));
+        world.Resource.AddJar(TestData.Jar("方"));
+        var scheduler = new WorldScheduler(world);
+
+        var circleDemand = Demand(OrderType.A, ("圆", LiquidMark.Yang, 1));
+        var squareDemand = Demand(OrderType.A, ("方", LiquidMark.Yang, 1));
+
+        Assert.True(scheduler.TryStart(circleDemand, out var circle));
+        Assert.True(scheduler.TryStart(squareDemand, out var square));
+        var circleId = circle!.ExecutionId!.Value;
+        var squareId = square!.ExecutionId!.Value;
+
+        Assert.Equal(1, world.Main.ReservedLiquidCountFor(circleId, LiquidMark.Yang));
+        Assert.Equal(1, world.Main.ReservedLiquidCountFor(squareId, LiquidMark.Yang));
+        Assert.Equal(2, world.Main.ReservedLiquidCount);
+        Assert.Equal(0, world.Main.AvailableLiquidCountFor(LiquidMark.Yang));
+
+        // 先推进队列中先入队的执行，确认其消费不会动到后一个执行的预留。
+        for (var attempt = 0; attempt < 12 &&
+             !circle.Events.Any(item => item.Kind == ExecutionEventKind.OperationApplied); attempt++)
+        {
+            scheduler.Tick();
+        }
+
+        var circleOperation = Assert.Single(circle.Events,
+            item => item.Kind == ExecutionEventKind.OperationApplied);
+        var circleReservation = Assert.Single(circleOperation.LiquidReservationChanges!);
+        Assert.Same(world.Main, circleReservation.Zone);
+        Assert.Equal(1, circleReservation.Consumed);
+        Assert.Equal(0, circleReservation.Remaining);
+        Assert.Equal(0, world.Main.ReservedLiquidCountFor(circleId, LiquidMark.Yang));
+
+        // 即使第一个执行已消费工作台液体，第二个执行仍拥有自己的独立预留。
+        Assert.Equal(1, world.Main.ReservedLiquidCountFor(squareId, LiquidMark.Yang));
+        Assert.Equal(1, world.Main.AvailableLiquidCountFor(LiquidMark.Yang));
+
+        var run = scheduler.RunUntilIdle();
+
+        Assert.False(run.Blocked);
+        Assert.Equal(ExecutionState.Delivered, circle.State);
+        Assert.Equal(ExecutionState.Delivered, square.State);
+        var squareOperation = Assert.Single(square.Events,
+            item => item.Kind == ExecutionEventKind.OperationApplied);
+        var squareReservation = Assert.Single(squareOperation.LiquidReservationChanges!);
+        Assert.Same(world.Main, squareReservation.Zone);
+        Assert.Equal(1, squareReservation.Consumed);
+        Assert.Equal(0, squareReservation.Remaining);
+        Assert.Equal(0, world.Main.LiquidCount(LiquidMark.Yang));
+        Assert.Equal(0, world.Main.ReservedLiquidCount);
+        Assert.Equal(0, world.Main.AvailableLiquidCountFor(LiquidMark.Yang));
+    }
+
     [Fact]
     public void TwoOrdersDoNotShareReservedStoredLiquid()
     {
