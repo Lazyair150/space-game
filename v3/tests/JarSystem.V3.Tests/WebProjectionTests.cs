@@ -140,6 +140,33 @@ public sealed class WebProjectionTests
     }
 
     [Fact]
+    public void RecreateWorldDuringStateChangedIsRejectedBeforePublishingReplacement()
+    {
+        using var host = new V3SessionDispatcher();
+        var before = host.InvokeSupply((session, supply) =>
+            (WorldId: session.CaptureSnapshot().Id, Supply: supply));
+        Exception? reentryFailure = null;
+
+        host.Invoke(session =>
+        {
+            session.StateChanged += (_, _) =>
+                reentryFailure = Record.Exception(() => host.RecreateWorld(new V3WorldOptions()));
+
+            var changed = session.AddLiquid(
+                V3ResourceAddress.InZone(V3Zone.Resource),
+                V3Liquid.Yang,
+                1);
+            Assert.True(changed.Accepted, changed.Message);
+        });
+
+        Assert.IsType<InvalidOperationException>(reentryFailure);
+        var after = host.InvokeSupply((session, supply) =>
+            (WorldId: session.CaptureSnapshot().Id, Supply: supply));
+        Assert.Equal(before.WorldId, after.WorldId);
+        Assert.Same(before.Supply, after.Supply);
+    }
+
+    [Fact]
     public void ResourceMutationUsesRuntimeAndProducesCommitObservation()
     {
         using var host = new V3SessionDispatcher();
