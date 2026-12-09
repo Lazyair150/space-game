@@ -701,6 +701,14 @@ public sealed class V3WorldSessionTests
         Assert.True(removed.Accepted, removed.Message);
         Assert.Empty(session.CaptureSnapshot().Zones.Single(zone => zone.Zone == V3Zone.Resource).Jars);
 
+        var reverseIndexField = typeof(V3WorldSession).GetField(
+            "_jarIds",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(reverseIndexField);
+        var reverseIndex = Assert.IsAssignableFrom<System.Collections.IDictionary>(
+            reverseIndexField!.GetValue(session));
+        Assert.Empty(reverseIndex.Keys.Cast<object>());
+
         var repeatedRemove = session.RemoveJar(V3ResourceAddress.InZone(V3Zone.Resource), removedId);
         Assert.Equal(V3ErrorCode.NotFound, repeatedRemove.ErrorCode);
 

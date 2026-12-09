@@ -223,6 +223,7 @@ public sealed class V3WorldSession : IDisposable
         if (apiResult.Accepted)
         {
             _jars.Remove(jarId);
+            _jarIds.Remove(jar);
             NotifyStateChanged("jar-removed");
         }
         return apiResult;
