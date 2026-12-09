@@ -163,4 +163,44 @@ public sealed class ExecutionLiquidTransferTests
             change.ExecutionId is null);
     }
 
+
+    [Fact]
+    public void AbortRecordsPendingWorkbenchResultEvenWhenNoQueueEntryRemains()
+    {
+        var main = new Workbench(
+            4,
+            4,
+            new[] { TestData.Shape("圆") },
+            Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang },
+            LiquidMark.Yang,
+            0);
+        var world = new World(main, TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("圆"));
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        var executionId = execution.ExecutionId!.Value;
+
+        Assert.True(execution.Step());
+        Assert.True(execution.Step());
+        Assert.Equal(ExecutionState.WaitingBench, execution.State);
+
+        var queue = world.Main.Workbench!.OperationQueue;
+        Assert.Equal(1, queue.Count);
+        var applied = queue.TryExecuteHead();
+        Assert.True(applied.Executed);
+        Assert.Equal(1, queue.PendingResultCountForExecution(executionId));
+        Assert.Equal(0, queue.Count);
+
+        Assert.Equal(ExecutionState.Aborted, execution.Abort("取消尚未消费的工作台结果。"));
+
+        var aborted = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Aborted);
+        var cancellation = Assert.Single(aborted.QueueCancellationChanges!);
+        Assert.Equal(world.Main.Name, cancellation.Zone);
+        Assert.Equal(0, cancellation.CancelledEntries);
+        Assert.Equal(1, cancellation.DiscardedResults);
+        Assert.Equal(0, queue.PendingResultCountForExecution(executionId));
+    }
+
 }
