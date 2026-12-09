@@ -202,6 +202,38 @@ public sealed class CommitContractTests
     }
 
     [Fact]
+    public void ExpansionResultCopiesAndProtectsAllInputCollections()
+    {
+        var ops = new List<PrimitiveOp> { new AssignExecutionIdOp(7) };
+        var candidates = new List<FactCandidate> { new("GateOpened", null) };
+        var dependencies = new List<ReadDependency>
+        {
+            new(DependencyKind.ZoneJarCount, "Main", 2),
+        };
+
+        var expansion = new ExpansionResult(
+            ops,
+            candidates,
+            Partial: false,
+            StopReason.None,
+            dependencies);
+
+        ops.Clear();
+        candidates.Clear();
+        dependencies.Clear();
+
+        Assert.Single(expansion.Ops);
+        Assert.Single(expansion.Candidates);
+        Assert.Single(expansion.ReadDependencies);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<PrimitiveOp>)expansion.Ops).Add(new AssignExecutionIdOp(8)));
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<FactCandidate>)expansion.Candidates).Clear());
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<ReadDependency>)expansion.ReadDependencies).Clear());
+    }
+
+    [Fact]
     public void LedgerFreezesAndRejectsFurtherIntents()
     {
         var world = CreateWorld();

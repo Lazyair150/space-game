@@ -82,13 +82,36 @@ internal sealed record JarDeliverOp(Zone Zone, IReadOnlyList<Jar> Jars, int Exec
     : PrimitiveOp(PrimitiveOpKind.JarDeliver);
 
 /// <summary>一次业务意图展开后的冻结结果。</summary>
-internal sealed record ExpansionResult(
-    IReadOnlyList<PrimitiveOp> Ops,
-    IReadOnlyList<FactCandidate> Candidates,
-    bool Partial,
-    StopReason StopReason,
-    IReadOnlyList<ReadDependency> ReadDependencies)
+internal sealed record ExpansionResult
 {
+    public ExpansionResult(
+        IReadOnlyList<PrimitiveOp> ops,
+        IReadOnlyList<FactCandidate> candidates,
+        bool partial,
+        StopReason stopReason,
+        IReadOnlyList<ReadDependency> readDependencies)
+    {
+        ArgumentNullException.ThrowIfNull(ops);
+        ArgumentNullException.ThrowIfNull(candidates);
+        ArgumentNullException.ThrowIfNull(readDependencies);
+
+        Ops = Array.AsReadOnly(ops.ToArray());
+        Candidates = Array.AsReadOnly(candidates.ToArray());
+        Partial = partial;
+        StopReason = stopReason;
+        ReadDependencies = Array.AsReadOnly(readDependencies.ToArray());
+    }
+
+    public IReadOnlyList<PrimitiveOp> Ops { get; }
+
+    public IReadOnlyList<FactCandidate> Candidates { get; }
+
+    public bool Partial { get; }
+
+    public StopReason StopReason { get; }
+
+    public IReadOnlyList<ReadDependency> ReadDependencies { get; }
+
     public static ExpansionResult Empty { get; } = new(
         Array.Empty<PrimitiveOp>(),
         Array.Empty<FactCandidate>(),
