@@ -84,7 +84,20 @@ internal sealed class IntentLedger
     {
         ArgumentNullException.ThrowIfNull(intent);
         RequirePhase(LedgerPhase.Describing, "账本已冻结，不能再登记业务意图。");
-        _intents.Add(intent);
+        ArgumentNullException.ThrowIfNull(intent.ExpectedFactKinds);
+        var expectedFactKinds = intent.ExpectedFactKinds.ToArray();
+        if (expectedFactKinds.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new ArgumentException("业务意图的预期事实种类不能包含空值。", nameof(intent));
+        }
+
+        // BusinessIntent is a record, but its nested IReadOnlyList may still be a
+        // mutable List/array supplied by the caller. Freeze the declaration at
+        // registration so the commit contract cannot change after it is recorded.
+        _intents.Add(intent with
+        {
+            ExpectedFactKinds = Array.AsReadOnly(expectedFactKinds),
+        });
     }
 
     public void Freeze() => Advance(LedgerPhase.Describing, LedgerPhase.Frozen);
