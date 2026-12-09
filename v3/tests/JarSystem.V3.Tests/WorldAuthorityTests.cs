@@ -252,18 +252,25 @@ public sealed class WorldAuthorityTests
     }
 
     [Fact]
-    public void RejectedTransitionWithRegisteredChangeIsAProgramError()
+    public void RejectedTransitionWithRegisteredChangeFaultsWorld()
     {
         var world = CreateWorld();
 
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            world.RunTransition(TransitionKind.Seal, executionId: null, scope =>
-            {
-                scope.MarkChanged(world.Main);
-                return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "拒绝");
-            }));
+        var result = world.RunTransition(TransitionKind.Seal, executionId: null, scope =>
+        {
+            scope.MarkChanged(world.Main);
+            return WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "拒绝");
+        });
 
-        Assert.Contains("零副作用", error.Message, StringComparison.Ordinal);
+        Assert.False(result.Accepted);
+        Assert.Equal(WorldCommandRejection.CommitFaulted, result.Rejection);
+        Assert.True(world.IsCommitFaulted);
+        Assert.Equal(CommitPhase.ResourceMutation, Assert.Single(world.CommitFaults).Phase);
+        Assert.Null(world.LastCommit);
+
+        var later = world.TryAddJar(world.Resource, TestData.Jar("圆"));
+        Assert.False(later.Accepted);
+        Assert.Equal(WorldCommandRejection.InvalidState, later.Rejection);
     }
 
     [Fact]
