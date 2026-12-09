@@ -23,6 +23,31 @@ public sealed class WorldMutationBoundaryTests
             TestData.Secondary());
 
     [Fact]
+    public void RejectedTransitionThatAlreadyChangedStateFaultsWorld()
+    {
+        var world = CreateWorld();
+        var jar = TestData.Jar("圆");
+
+        var result = world.RunTransition(TransitionKind.JarAdd, null, scope =>
+        {
+            world.Resource.AddJar(jar, scope);
+            return WorldCommandResult.Reject(WorldCommandRejection.InvalidArgument, "injected rejection");
+        });
+
+        Assert.False(result.Accepted);
+        Assert.Equal(WorldCommandRejection.CommitFaulted, result.Rejection);
+        Assert.True(world.IsCommitFaulted);
+        Assert.Contains(jar, world.Resource.Jars);
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(CommitPhase.ResourceMutation, fault.Phase);
+        Assert.Null(world.LastCommit);
+
+        var later = world.TryAddJar(world.Resource, TestData.Jar("方"));
+        Assert.False(later.Accepted);
+        Assert.Equal(WorldCommandRejection.InvalidState, later.Rejection);
+    }
+
+    [Fact]
     public void WorldRejectsJarWhenTargetCapacityIsFull()
     {
         var world = CreateWorld(mainJarCapacity: 1);

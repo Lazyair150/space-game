@@ -1238,8 +1238,10 @@ public sealed class World
             {
                 if (scope.ChangedZones.Count > 0 || scope.QueueChanges.Count > 0)
                 {
-                    throw new InvalidOperationException(
+                    var exception = new InvalidOperationException(
                         $"被拒绝的 {kind} 转移仍修改了状态，违反零副作用契约。");
+                    return Record(RecordFault(
+                        scope, kind, executionId, null, exception, CommitPhase.ResourceMutation));
                 }
 
                 return Record(result);
