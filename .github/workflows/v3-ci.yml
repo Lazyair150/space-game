@@ -135,9 +135,16 @@ jobs:
           test "$invalid_start_count_status" = "400"
 
           echo "Smoke: resource zone bootstrap configuration"
-          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/world/recreate \
+          recreate_status=$(curl --max-time 15 --silent --show-error -o /tmp/v3-recreated-world.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/world/recreate \
             -H 'Content-Type: application/json' \
-            -d '{"resourceJarCapacity":2,"resourceLiquidCapacity":3,"resourceAcceptedLiquids":["Yin"]}' > /tmp/v3-recreated-world.json
+            -d '{"resourceJarCapacity":2,"resourceLiquidCapacity":3,"resourceAcceptedLiquids":["Yin"]}') || recreate_curl_exit=$?
+          echo "World recreate curl_exit=${recreate_curl_exit:-0} http=$recreate_status"
+          cat /tmp/v3-recreated-world.json
+          if [ "$recreate_status" != "200" ]; then
+            echo "World recreation failed; host log follows"
+            cat /tmp/v3-web.log
+            exit 1
+          fi
           curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/world > /tmp/v3-recreated-snapshot.json
           python3 -c 'import json; data=json.load(open("/tmp/v3-recreated-snapshot.json")); zone=next(z for z in data["zones"] if z["zone"]=="Resource"); assert zone["jarCapacity"] == 2 and zone["liquidCapacity"] == 3, zone'
           rejected_status=$(curl --max-time 15 --silent -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:5080/api/resources/liquids \
