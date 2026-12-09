@@ -20,6 +20,15 @@ public sealed class ExecutionTests
         return new OrderDemand(type, counts);
     }
 
+    private static System.Collections.IDictionary ExecutionDependencies(World world)
+    {
+        var field = typeof(World).GetField(
+            "_executionDependencies",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(field);
+        return Assert.IsAssignableFrom<System.Collections.IDictionary>(field!.GetValue(world));
+    }
+
     private sealed class ThrowingGateParticipant : ICommitParticipant
     {
         public IReadOnlyCollection<string> FactKinds { get; } = ["GateOpened"];
@@ -112,6 +121,8 @@ public sealed class ExecutionTests
         Assert.False(execution.Step());
         Assert.Equal(ExecutionState.Faulted, execution.State);
         Assert.True(world.IsCommitFaulted);
+        Assert.True(ExecutionDependencies(world).Contains(execution.ExecutionId),
+            "CommitFaulted 执行保留依赖证据，故障 World 不再执行普通注销写入。");
         Assert.Equal(versionBeforeGate, world.Version);
         Assert.DoesNotContain(world.Resource.Jars, jar => ReferenceEquals(jar, source));
         Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, source));
@@ -171,10 +182,8 @@ public sealed class ExecutionTests
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.GateOpened);
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.OperationApplied);
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Delivered);
-        Assert.True(world.TryDetachWorkbench(world.Main).Accepted,
-            "Delivered 执行应注销 Main 工作台依赖。");
-        Assert.True(world.TryDetachWorkbench(world.Secondary).Accepted,
-            "Delivered 执行应注销 Secondary 工作台依赖。");
+        Assert.False(ExecutionDependencies(world).Contains(execution.ExecutionId),
+            "Delivered 执行应注销 World Execution Dependency。");
     }
 
     [Fact]
@@ -225,10 +234,8 @@ public sealed class ExecutionTests
         Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, blocker));
         Assert.Contains(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
         Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.Aborted);
-        Assert.True(world.TryDetachWorkbench(world.Main).Accepted,
-            "Failed 执行应注销 Main 工作台依赖。");
-        Assert.True(world.TryDetachWorkbench(world.Secondary).Accepted,
-            "Failed 执行应注销 Secondary 工作台依赖。");
+        Assert.False(ExecutionDependencies(world).Contains(execution.ExecutionId),
+            "Failed 执行应注销 World Execution Dependency。");
     }
 
     [Fact]
@@ -428,6 +435,8 @@ public sealed class ExecutionTests
         Assert.True(world.Main.RemoveJar(jar, execution.ExecutionId));
 
         Assert.Equal(ExecutionState.Aborted, execution.Abort("测试：锁定 Jar 已从世界移除。"));
+        Assert.False(ExecutionDependencies(world).Contains(execution.ExecutionId),
+            "Aborted 执行应注销 World Execution Dependency。");
         Assert.Null(jar.ExecutionId);
         Assert.Empty(execution.LockedJars);
         Assert.Equal(0, world.Resource.ReservedLiquidCount);
