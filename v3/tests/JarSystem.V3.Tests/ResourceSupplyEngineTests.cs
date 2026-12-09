@@ -335,4 +335,29 @@ public sealed class ResourceSupplyEngineTests
         Assert.Equal(3, update.Accumulator);
     }
 
+
+    [Fact]
+    public void SourceLedgerCountsBootstrapResourceJarsAsInitialStock()
+    {
+        using var host = new V3SessionDispatcher();
+        var options = new V3WorldOptions(
+            InitialJars: new[]
+            {
+                new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty)),
+                new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty)),
+                new V3InitialJar(V3Zone.Resource, new V3JarType("方", V3Liquid.Yin))
+            });
+        host.RecreateWorld(options);
+
+        var ledger = host.InvokeSupply((session, supply) =>
+            supply.GetSourceLedger(session.CaptureSnapshot()));
+
+        var circle = Assert.Single(ledger, item => item.ResourceType == "Jar · 圆 / 空");
+        Assert.Equal(2, circle.InitialStock);
+        Assert.Equal(2, circle.CurrentStock);
+        var square = Assert.Single(ledger, item => item.ResourceType == "Jar · 方 / 阴液");
+        Assert.Equal(1, square.InitialStock);
+        Assert.Equal(1, square.CurrentStock);
+    }
+
 }
