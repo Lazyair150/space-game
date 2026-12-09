@@ -767,10 +767,28 @@ public sealed class ExecutionTests
         var gateEvent = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.GateOpened);
         Assert.Equal(1, gateEvent.Liquid!.Moved);
         Assert.Equal(1, gateEvent.JarTransfer!.Moved);
+        Assert.Equal(2, gateEvent.LiquidReservationChanges!.Count);
+        Assert.Contains(gateEvent.LiquidReservationChanges, change =>
+            ReferenceEquals(change.Zone, world.Resource) &&
+            change.Type == LiquidMark.Yang &&
+            change.Reserved == 1 &&
+            change.Consumed == 0 &&
+            change.Released == 0 &&
+            change.Remaining == 1);
+        Assert.Contains(gateEvent.LiquidReservationChanges, change =>
+            ReferenceEquals(change.Zone, world.Main) &&
+            change.Type == LiquidMark.Yang &&
+            change.Reserved == 0 &&
+            change.Consumed == 1 &&
+            change.Released == 0 &&
+            change.Remaining == 0);
         var fault = Assert.Single(world.CommitFaults);
         Assert.Equal(TransitionKind.GateOpened, fault.Kind);
         Assert.Equal(CommitPhase.Apply, fault.Phase);
         Assert.Equal(executionId, fault.ExecutionId);
+        Assert.Equal(fault.CommitId!.Value.Value, gateEvent.CommitId);
+        var faultedEvent = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        Assert.Equal(fault.CommitId!.Value.Value, faultedEvent.CommitId);
         Assert.Contains("GateOpened", fault.FactKinds!);
     }
 
