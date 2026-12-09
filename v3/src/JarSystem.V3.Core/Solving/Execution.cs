@@ -337,17 +337,21 @@ public sealed class Execution
             return false;
         }
 
+        WorkbenchHeadResult? appliedResult = null;
         var transition = _world.RunTransition(
             TransitionKind.QueueExecute,
             _executionId,
             scope =>
             {
-                _world.ExecuteWorkbenchQueueHead(zone, scope);
+                appliedResult = _world.ExecuteWorkbenchQueueHead(zone, scope);
                 return WorldCommandResult.Success();
             });
         if (transition.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted)
         {
-            FailAfterFault(transition.Message ?? "工作台队首执行提交故障。");
+            FailAfterFault(
+                transition.Message ?? "工作台队首执行提交故障。",
+                jarChanges: BuildWorkbenchJarChanges(zone, appliedResult),
+                liquidReservationChanges: BuildWorkbenchReservationChanges(zone, appliedResult));
         }
 
         return transition.Accepted;
@@ -490,7 +494,10 @@ public sealed class Execution
             _state = stateBefore;
             if (transition.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted)
             {
-                return FailAfterFault(transition.Message ?? "手动工作台操作提交故障。");
+                return FailAfterFault(
+                    transition.Message ?? "手动工作台操作提交故障。",
+                    jarChanges: BuildWorkbenchJarChanges(zone, result),
+                    liquidReservationChanges: BuildWorkbenchReservationChanges(zone, result));
             }
 
             if (transition.Rejection == WorldCommandRejection.ReentrantMutation)
@@ -1354,7 +1361,10 @@ public sealed class Execution
         {
             if (take.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted)
             {
-                return FailAfterFault(take.Message ?? "工作台结果消费提交故障。");
+                return FailAfterFault(
+                    take.Message ?? "工作台结果消费提交故障。",
+                    jarChanges: BuildWorkbenchJarChanges(pendingZone, result),
+                    liquidReservationChanges: BuildWorkbenchReservationChanges(pendingZone, result));
             }
 
             _state = ExecutionState.WaitingBench;
@@ -1665,28 +1675,91 @@ public sealed class Execution
         return true;
     }
 
-    private bool FailAfterFault(string reason, IReadOnlyList<ExecutionStepCheck>? stepChecks = null)
+    private static IReadOnlyList<JarChange>? BuildWorkbenchJarChanges(
+        Zone zone,
+        WorkbenchHeadResult? result)
+    {
+        if (result is null || !result.Executed || result.Entry is null ||
+            result.Before is null || result.After is null)
+        {
+            return null;
+        }
+
+        return
+        [
+            new JarChange(
+                result.Entry.Jar,
+                zone.Name,
+                zone.Jars.ToList().IndexOf(result.Entry.Jar),
+                result.Before.Value,
+                result.After.Value),
+        ];
+    }
+
+    private static IReadOnlyList<LiquidReservationChange>? BuildWorkbenchReservationChanges(
+        Zone zone,
+        WorkbenchHeadResult? result)
+    {
+        if (result is null || !result.Executed || result.Entry is null ||
+            result.ReservedLiquidConsumed <= 0)
+        {
+            return null;
+        }
+
+        var liquidType = zone.Workbench?.StoredLiquidType ?? LiquidMark.Empty;
+        return
+        [
+            new LiquidReservationChange(
+                zone,
+                liquidType,
+                0,
+                result.ReservedLiquidConsumed,
+                0,
+                zone.ReservedLiquidCountFor(result.Entry.ExecutionId, liquidType)),
+        ];
+    }
+
+    private bool FailAfterFault(
+        string reason,
+        IReadOnlyList<ExecutionStepCheck>? stepChecks = null,
+        IReadOnlyList<JarChange>? jarChanges = null,
+        IReadOnlyList<LiquidReservationChange>? liquidReservationChanges = null)
     {
         // The World is already faulted, so another RunTransition cannot safely
         // release resources or change state. Record the execution's terminal
         // diagnosis locally instead of routing it through Finish().
-        RecordCommitFault(reason, stepChecks);
+        RecordCommitFault(reason, stepChecks, jarChanges, liquidReservationChanges);
         return false;
     }
 
-    private void RecordCommitFault(string reason, IReadOnlyList<ExecutionStepCheck>? stepChecks = null)
+    private void RecordCommitFault(
+        string reason,
+        IReadOnlyList<ExecutionStepCheck>? stepChecks = null,
+        IReadOnlyList<JarChange>? jarChanges = null,
+        IReadOnlyList<LiquidReservationChange>? liquidReservationChanges = null)
     {
         _state = ExecutionState.Faulted;
+        var reservationChanges = new List<LiquidReservationChange>();
+        if (liquidReservationChanges is not null)
+        {
+            reservationChanges.AddRange(liquidReservationChanges);
+        }
+
+        if (_terminalReservationChanges.Count > 0)
+        {
+            reservationChanges.AddRange(_terminalReservationChanges);
+        }
+
         Emit(new ExecutionEvent(
             ExecutionEventKind.Faulted,
             reason,
             0,
             0,
+            JarChanges: jarChanges,
             Cost: 0,
             StepStatus: "Faulted",
             CanRetry: false,
-            LiquidReservationChanges: _terminalReservationChanges.Count == 0 ? null :
-                _terminalReservationChanges.ToArray(),
+            LiquidReservationChanges: reservationChanges.Count == 0 ? null : reservationChanges.ToArray(),
             StepChecks: stepChecks));
     }
 
