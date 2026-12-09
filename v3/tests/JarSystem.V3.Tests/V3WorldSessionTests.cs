@@ -964,7 +964,7 @@ public sealed class V3WorldSessionTests
 
 
     [Fact]
-    public void DeliveryReleasesActiveJarIdentityForPinnedGuidReuse()
+    public void DeliveryRemovesJarFromActiveIdentityIndexesButKeepsHistoryProjection()
     {
         var identity = Guid.NewGuid();
         using var session = V3WorldSession.Create(new V3WorldOptions(
@@ -989,17 +989,35 @@ public sealed class V3WorldSessionTests
         Assert.True(session.TryGetExecution(handle, out var execution));
         Assert.Equal(V3ExecutionState.Delivered, execution!.State);
 
-        var readded = session.AddJar(
+        var delivered = Assert.Single(
+            session.GetExecutionEvents(handle),
+            item => item.Kind == "Delivered");
+        var deliveredJar = Assert.Single(delivered.DeliveredJars!);
+        Assert.Equal(new V3JarId(identity), deliveredJar.Id);
+
+        var activeIndexField = typeof(V3WorldSession).GetField(
+            "_jars",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var reverseIndexField = typeof(V3WorldSession).GetField(
+            "_jarIds",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(activeIndexField);
+        Assert.NotNull(reverseIndexField);
+        var activeIndex = Assert.IsAssignableFrom<System.Collections.IDictionary>(
+            activeIndexField!.GetValue(session));
+        var reverseIndex = Assert.IsAssignableFrom<System.Collections.IDictionary>(
+            reverseIndexField!.GetValue(session));
+        Assert.False(activeIndex.Contains(new V3JarId(identity)));
+        Assert.DoesNotContain(
+            reverseIndex.Values.Cast<object>(),
+            value => Assert.IsType<V3JarId>(value) == new V3JarId(identity));
+
+        var added = session.AddJar(
             V3ResourceAddress.InZone(V3Zone.Resource),
             new V3JarType("圆", V3Liquid.Empty),
-            identity,
-            out var readdedId);
-
-        Assert.True(readded.Accepted, readded.Message);
-        Assert.Equal(new V3JarId(identity), readdedId);
-        Assert.Contains(
-            session.CaptureSnapshot().Zones.Single(zone => zone.Zone == V3Zone.Resource).Jars,
-            jar => jar.Id == readdedId);
+            out var newId);
+        Assert.True(added.Accepted, added.Message);
+        Assert.NotEqual(new V3JarId(identity), newId);
     }
 
     [Fact]
