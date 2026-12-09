@@ -23,6 +23,21 @@ public sealed class WorldSchedulerTests
         }
     }
 
+    private sealed class ToggleQueueCancelledFaultParticipant : ICommitParticipant
+    {
+        public IReadOnlyCollection<string> FactKinds { get; } = ["QueueCancelled"];
+        public bool ThrowOnApply { get; set; }
+
+        public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts) =>
+            WorldCommandResult.Success();
+
+        public void Apply(CommitContext context, IReadOnlyList<ICommitFact> facts)
+        {
+            if (ThrowOnApply && facts.Any(fact => fact is QueueCancelledFact))
+                throw new InvalidOperationException("注入执行取消提交故障。");
+        }
+    }
+
     private sealed class ToggleQueueResultConsumedFaultParticipant : ICommitParticipant
     {
         public IReadOnlyCollection<string> FactKinds { get; } = ["QueueResultConsumed"];
@@ -164,6 +179,44 @@ public sealed class WorldSchedulerTests
         Assert.Equal(executionId, fault.ExecutionId);
         Assert.Contains("注入工作台结果消费提交故障", fault.Message);
         Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+    }
+
+    [Fact]
+    public void AbortCommitFaultRetainsAppliedCleanupButMarksExecutionFaulted()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        var participant = new ToggleQueueCancelledFaultParticipant();
+        world.RegisterCommitParticipant(participant);
+        world.Resource.AddJar(TestData.Jar("圆"));
+        var scheduler = new WorldScheduler(world);
+
+        Assert.True(scheduler.TryStart(
+            Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)),
+            out var execution));
+        for (var attempt = 0; attempt < 8 && execution!.State != ExecutionState.WaitingBench; attempt++)
+            execution.Step();
+
+        Assert.Equal(ExecutionState.WaitingBench, execution!.State);
+        var executionId = execution.ExecutionId!.Value;
+        Assert.NotEmpty(world.Main.Workbench!.OperationQueue.Entries);
+        Assert.True(world.Main.ReservedLiquidCount > 0);
+
+        participant.ThrowOnApply = true;
+        Assert.Equal(ExecutionState.Faulted, execution.Abort("注入取消提交故障。"));
+
+        Assert.True(world.IsCommitFaulted);
+        Assert.Empty(world.Main.Workbench.OperationQueue.Entries);
+        Assert.Equal(0, world.Main.Workbench.OperationQueue.PendingResultCount);
+        Assert.All(execution.LockedJars, jar => Assert.Null(jar.ExecutionId));
+        Assert.Equal(0, new[] { world.Resource, world.Main, world.Secondary, world.Order }
+            .Sum(zone => zone.ReservedLiquidCount));
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(TransitionKind.ExecutionAbort, fault.Kind);
+        Assert.Equal(CommitPhase.Apply, fault.Phase);
+        Assert.Equal(executionId, fault.ExecutionId);
+        Assert.Contains("注入执行取消提交故障", fault.Message);
+        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        Assert.DoesNotContain(execution.Events, item => item.Kind == ExecutionEventKind.Aborted);
     }
 
     [Fact]
