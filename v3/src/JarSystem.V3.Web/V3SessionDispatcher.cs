@@ -15,6 +15,7 @@ public sealed class V3SessionDispatcher : IDisposable
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly object _lifecycleGate = new();
     private readonly TaskCompletionSource _disposeCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _shutdownCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private V3WorldSession? _session;
     private ResourceSupplyEngine? _supply;
     private bool _disposed;
@@ -154,12 +155,37 @@ public sealed class V3SessionDispatcher : IDisposable
             }
         }
 
-        _disposeCompletion.Task.GetAwaiter().GetResult();
-        if (ownsDisposal)
+        if (!ownsDisposal)
+        {
+            _shutdownCompletion.Task.GetAwaiter().GetResult();
+            return;
+        }
+
+        Exception? disposalFailure = null;
+        try
+        {
+            _disposeCompletion.Task.GetAwaiter().GetResult();
+        }
+        catch (Exception exception)
+        {
+            disposalFailure = exception;
+        }
+
+        try
         {
             if (shouldJoinOwner)
                 _ownerThread.Join();
             _queue.Dispose();
+
+            if (disposalFailure is null)
+                _shutdownCompletion.TrySetResult();
+            else
+                _shutdownCompletion.TrySetException(disposalFailure);
         }
-    }
-}
+        catch (Exception exception)
+        {
+            _shutdownCompletion.TrySetException(exception);
+        }
+
+        _shutdownCompletion.Task.GetAwaiter().GetResult();
+    }}
