@@ -295,15 +295,19 @@ public sealed class V3WorldSession : IDisposable
         if (!validation.Accepted)
             return RejectedPreview(validation.ErrorCode, validation.Message ?? "订单需求无效。", validation.DetailCode);
 
+        V3Solving.Execution prepared;
         try
         {
-            var prepared = V3Solving.Execution.PrepareForStart(_world, demand!);
-            return CaptureOrderPreview(prepared);
+            prepared = V3Solving.Execution.PrepareForStart(_world, demand!);
         }
         catch (InvalidOperationException exception)
         {
             return RejectedPreview(V3ErrorCode.NotFeasible, exception.Message, "OrderNotFeasible", demand!.TotalJars);
         }
+
+        // 预检中的业务拒绝映射为 NotFeasible；预览投影/排序等程序错误必须向上传播，
+        // 不能伪装成订单不可行。
+        return CaptureOrderPreview(prepared);
     }
 
     public V3CommandResult StartOrder(V3OrderRequest request, out V3ExecutionHandle executionHandle)
@@ -873,7 +877,7 @@ public sealed class V3WorldSession : IDisposable
         var jarRequirements = prepared.PreviewLockedJars
             .GroupBy(item => new { Zone = ToApi(item.Zone), item.Type })
             .OrderBy(group => group.Key.Zone)
-            .ThenBy(group => group.Key.Type.Shape)
+            .ThenBy(group => group.Key.Type.TypeId.Value)
             .ThenBy(group => group.Key.Type.Liquid)
             .Select(group => new V3OrderJarRequirement(group.Key.Zone, ToApi(group.Key.Type), group.Count()))
             .ToArray();
