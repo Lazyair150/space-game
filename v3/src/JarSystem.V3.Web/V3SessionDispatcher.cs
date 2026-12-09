@@ -13,6 +13,8 @@ public sealed class V3SessionDispatcher : IDisposable
     private readonly BlockingCollection<Action> _queue = new();
     private readonly Thread _ownerThread;
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly object _lifecycleGate = new();
+    private readonly TaskCompletionSource _disposeCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private V3WorldSession? _session;
     private ResourceSupplyEngine? _supply;
     private bool _disposed;
@@ -37,16 +39,23 @@ public sealed class V3SessionDispatcher : IDisposable
     private T Enqueue<T>(Func<T> action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        ObjectDisposedException.ThrowIf(_disposed, this);
         if (Environment.CurrentManagedThreadId == _ownerThread.ManagedThreadId)
+        {
+            lock (_lifecycleGate)
+                ObjectDisposedException.ThrowIf(_disposed, this);
             return action();
+        }
 
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _queue.Add(() =>
+        lock (_lifecycleGate)
         {
-            try { completion.SetResult(action()); }
-            catch (Exception exception) { completion.SetException(exception); }
-        });
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _queue.Add(() =>
+            {
+                try { completion.SetResult(action()); }
+                catch (Exception exception) { completion.SetException(exception); }
+            });
+        }
         return completion.Task.GetAwaiter().GetResult();
     }
 
@@ -110,20 +119,42 @@ public sealed class V3SessionDispatcher : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-        if (_ownerThread.IsAlive)
+        if (Environment.CurrentManagedThreadId == _ownerThread.ManagedThreadId)
+            throw new InvalidOperationException("不能从 Session owner thread 内关闭 Dispatcher。");
+
+        var shouldWaitForOwner = false;
+        lock (_lifecycleGate)
         {
-            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            _queue.Add(() =>
+            if (!_disposed)
             {
-                try { _session?.Dispose(); completion.SetResult(); }
-                catch (Exception exception) { completion.SetException(exception); }
-            });
-            completion.Task.GetAwaiter().GetResult();
-            _queue.CompleteAdding();
-            _ownerThread.Join();
+                _disposed = true;
+                if (_ownerThread.IsAlive)
+                {
+                    _queue.Add(() =>
+                    {
+                        try
+                        {
+                            _session?.Dispose();
+                            _disposeCompletion.TrySetResult();
+                        }
+                        catch (Exception exception)
+                        {
+                            _disposeCompletion.TrySetException(exception);
+                        }
+                    });
+                    _queue.CompleteAdding();
+                    shouldWaitForOwner = true;
+                }
+                else
+                {
+                    _disposeCompletion.TrySetResult();
+                }
+            }
         }
+
+        _disposeCompletion.Task.GetAwaiter().GetResult();
+        if (shouldWaitForOwner)
+            _ownerThread.Join();
         _queue.Dispose();
     }
 }

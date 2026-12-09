@@ -35,6 +35,52 @@ public sealed class WebProjectionTests
     }
 
     [Fact]
+    public void DispatcherDisposeFromOwnerThreadFailsFastInsteadOfDeadlocking()
+    {
+        using var host = new V3SessionDispatcher();
+
+        var exception = host.Invoke(_ => Record.Exception(host.Dispose));
+
+        Assert.IsType<InvalidOperationException>(exception);
+    }
+
+    [Fact]
+    public async Task ConcurrentInvokeAndDisposeNeverRaceQueueCompletion()
+    {
+        var host = new V3SessionDispatcher();
+        using var start = new ManualResetEventSlim(false);
+        var calls = Enumerable.Range(0, 48).Select(_ => Task.Run(() =>
+        {
+            start.Wait();
+            try
+            {
+                host.Invoke(session => session.CaptureSnapshot().Id);
+                return (Exception?)null;
+            }
+            catch (Exception exception)
+            {
+                return exception;
+            }
+        })).ToArray();
+        var dispose = Task.Run(() =>
+        {
+            start.Wait();
+            host.Dispose();
+        });
+
+        start.Set();
+        await dispose.WaitAsync(TimeSpan.FromSeconds(10));
+        var outcomes = await Task.WhenAll(calls).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.All(outcomes, exception =>
+        {
+            if (exception is not null)
+                Assert.IsType<ObjectDisposedException>(exception);
+        });
+        host.Dispose();
+    }
+
+    [Fact]
     public void ResourceMutationUsesRuntimeAndProducesCommitObservation()
     {
         using var host = new V3SessionDispatcher();
