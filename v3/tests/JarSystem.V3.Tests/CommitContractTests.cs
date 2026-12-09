@@ -241,7 +241,7 @@ public sealed class CommitContractTests
             world.IncarnationId,
             TransitionKind.JarAdd,
             "scope-read-only-test");
-        var scope = new WorldTransitionScope(TransitionKind.JarAdd, null, ledger);
+        var scope = new WorldTransitionScope(TransitionKind.JarAdd, null, 1, ledger);
         scope.MarkChanged(world.Resource);
         scope.MarkQueueChanged(world.Main.Workbench!.OperationQueue);
         scope.Commit();
