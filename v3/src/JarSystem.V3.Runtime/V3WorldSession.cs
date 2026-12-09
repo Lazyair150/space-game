@@ -570,6 +570,14 @@ public sealed class V3WorldSession : IDisposable
                         reservation.Released,
                         reservation.Remaining)).ToArray())
                     : null;
+            IReadOnlyList<V3ExecutionJarLockChange>? lockChanges =
+                item.JarLockChanges is { Count: > 0 } lockItems
+                    ? Array.AsReadOnly(lockItems.Select(change => new V3ExecutionJarLockChange(
+                        GetJarId(change.Jar),
+                        change.Zone,
+                        change.PreviousExecutionId,
+                        change.ExecutionId)).ToArray())
+                    : null;
 
             events.Add(new V3ExecutionEvent(
                 handle,
@@ -598,7 +606,8 @@ public sealed class V3WorldSession : IDisposable
                 item.StepChecks is { Count: > 0 } checks
                     ? Array.AsReadOnly(checks.Select(check => new V3ExecutionStepCheck(
                         check.Phase, check.Code, check.Passed, check.Expected, check.Actual, check.FailureReason)).ToArray())
-                    : null));
+                    : null,
+                lockChanges));
         }
 
         return Array.AsReadOnly(events.ToArray());
