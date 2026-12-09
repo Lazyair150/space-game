@@ -195,13 +195,15 @@ app.MapDelete("/api/supply/producers/{id}", (string id, V3SessionDispatcher host
 app.MapPost("/api/supply/producers/{id}/pause", (string id, SetProducerPauseRequest request, V3SessionDispatcher host) =>
 {
     try { return host.InvokeSupply((_, supply) => Results.Ok(supply.SetPaused(id, request.Paused))); }
-    catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+    catch (ArgumentOutOfRangeException exception) { return Results.BadRequest(new { error = exception.Message }); }
+    catch (ArgumentException exception) { return Results.NotFound(new { error = exception.Message }); }
 });
 
 app.MapPost("/api/supply/producers/{id}/rate", (string id, SetProducerRateRequest request, V3SessionDispatcher host) =>
 {
     try { return host.InvokeSupply((_, supply) => Results.Ok(supply.SetRate(id, request.UnitsPerInterval, request.IntervalCycles))); }
-    catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+    catch (ArgumentOutOfRangeException exception) { return Results.BadRequest(new { error = exception.Message }); }
+    catch (ArgumentException exception) { return Results.NotFound(new { error = exception.Message }); }
 });
 
 app.MapPost("/api/workbenches", (CreateWorkbenchRequest request, V3SessionDispatcher host) =>
