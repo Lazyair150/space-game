@@ -281,6 +281,27 @@ public sealed class CommitContractTests
     }
 
     [Fact]
+    public void BusinessIntentExpectedFactKindsAreSnapshottedAndReadOnly()
+    {
+        var ledger = new IntentLedger(
+            WorldIncarnationId.New(),
+            TransitionKind.ExecutionLock,
+            "business-intent-fact-snapshot");
+        var expectedKinds = new List<string> { "ExecutionBound" };
+        ledger.Register(new BusinessIntent(
+            BusinessIntentKind.ExecutionLock,
+            "lock",
+            expectedKinds));
+
+        expectedKinds[0] = "GateOpened";
+
+        var registered = Assert.Single(ledger.Intents);
+        Assert.Equal("ExecutionBound", Assert.Single(registered.ExpectedFactKinds));
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<string>)registered.ExpectedFactKinds).Add("GateOpened"));
+    }
+
+    [Fact]
     public void LedgerFreezesAndRejectsFurtherIntents()
     {
         var world = CreateWorld();
