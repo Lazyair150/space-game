@@ -376,7 +376,8 @@ public sealed record V3ExecutionEvent(
     V3ExecutionQueueResultConsumption? QueueResultConsumed = null,
     V3ExecutionQueueResultProduction? QueueResultProduced = null,
     V3ExecutionQueueEntryEnqueue? QueueEntryEnqueued = null,
-    long? CommitId = null);
+    long? CommitId = null,
+    V3WorldId? WorldId = null);
 
 /// <summary>
 /// 一次成功提交的公开只读记录。它是向前追加的事实，不提供回滚或恢复；
