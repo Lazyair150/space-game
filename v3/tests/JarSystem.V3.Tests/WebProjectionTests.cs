@@ -67,7 +67,7 @@ public sealed class WebProjectionTests
             start.Wait();
             host.Dispose();
             var ownerThread = (Thread)typeof(V3SessionDispatcher)
-                .GetField("_ownerThread", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetField("_ownerThread", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
                 .GetValue(host)!;
             Assert.False(ownerThread.IsAlive);
         })).ToArray();

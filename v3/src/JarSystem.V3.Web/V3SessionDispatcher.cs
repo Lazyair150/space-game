@@ -188,4 +188,5 @@ public sealed class V3SessionDispatcher : IDisposable
         }
 
         _shutdownCompletion.Task.GetAwaiter().GetResult();
-    }}
+    }
+}
