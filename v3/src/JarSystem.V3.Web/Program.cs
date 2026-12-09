@@ -247,7 +247,8 @@ app.MapPost("/api/resources/jars", (AddJarRequest request, V3SessionDispatcher h
             result = session.AddJar(address, request.Type, out id);
 
         if (!result.Accepted) return Results.Conflict(new { result });
-        supply.RecordManualJarInjection(request.Type);
+        if (request.Zone == V3Zone.Resource)
+            supply.RecordManualJarInjection(request.Type);
         return Results.Ok(new { result, jarId = id, snapshot = session.CaptureSnapshot() });
     }));
 
@@ -262,7 +263,8 @@ app.MapPost("/api/resources/liquids", (AddLiquidRequest request, V3SessionDispat
     {
         var result = session.AddLiquid(V3ResourceAddress.InZone(request.Zone), request.Type, request.Count);
         if (!result.Accepted) return Results.Conflict(new { result });
-        supply.RecordManualLiquidInjection(request.Type, request.Count);
+        if (request.Zone == V3Zone.Resource)
+            supply.RecordManualLiquidInjection(request.Type, request.Count);
         return Results.Ok(new { result, snapshot = session.CaptureSnapshot() });
     }));
 
