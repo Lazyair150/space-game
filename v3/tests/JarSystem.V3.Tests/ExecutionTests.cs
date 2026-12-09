@@ -194,6 +194,13 @@ public sealed class ExecutionTests
         Assert.Contains(faulted.StepChecks!, check => check.Code == "DeliveryJarCount" && check.Passed);
         Assert.Contains(faulted.StepChecks!, check => check.Code == "DeliveryDemandMatches" && check.Passed);
         Assert.Contains(faulted.StepChecks!, check => check.Code == "OrderZoneAcceptsDelivery" && check.Passed);
+        var released = Assert.Single(faulted.LiquidReservationChanges!);
+        Assert.Same(world.Main, released.Zone);
+        Assert.Equal(LiquidMark.Yang, released.Type);
+        Assert.Equal(0, released.Reserved);
+        Assert.Equal(0, released.Consumed);
+        Assert.Equal(2, released.Released);
+        Assert.Equal(0, released.Remaining);
     }
 
     [Fact]
