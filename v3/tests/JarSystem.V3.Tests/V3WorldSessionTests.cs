@@ -621,6 +621,8 @@ public sealed class V3WorldSessionTests
 
         Assert.False(started.Accepted);
         Assert.Equal(V3ErrorCode.WorldFaulted, started.ErrorCode);
+        Assert.Contains("ExecutionLock.Apply", started.Message);
+        Assert.Contains("注入执行锁定提交参与者故障", started.Message);
         var snapshot = session.CaptureSnapshot();
         Assert.True(snapshot.IsFaulted);
         Assert.Empty(snapshot.Executions);
