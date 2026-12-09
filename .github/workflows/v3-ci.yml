@@ -157,10 +157,11 @@ jobs:
           echo "Smoke: workbench creation with custom ShapeCatalog"
           workbench_status=$(curl --max-time 15 --silent --show-error -o /tmp/v3-workbench-create.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/workbenches \
             -H 'Content-Type: application/json' \
-            -d '{"jarCapacity":8,"liquidCapacity":12,"mainShapes":["六边形"],"extraShapes":["星形"],"acceptedLiquids":["Yin","Yang"],"storedLiquidType":"Yin","storedLiquidCount":0}')
+            -d '{"jarCapacity":8,"liquidCapacity":12,"mainShapes":["六边形"],"extraShapes":["星形"],"acceptedLiquids":["Yin","Yang"],"storedLiquidType":"Yin","storedLiquidCount":0}') || workbench_curl_exit=$?
+          echo "Workbench create curl_exit=${workbench_curl_exit:-0} http=$workbench_status"
+          cat /tmp/v3-workbench-create.json
           if [ "$workbench_status" != "200" ]; then
-            echo "Workbench creation failed with HTTP $workbench_status"
-            cat /tmp/v3-workbench-create.json
+            echo "Workbench creation failed; host log follows"
             cat /tmp/v3-web.log
             exit 1
           fi
