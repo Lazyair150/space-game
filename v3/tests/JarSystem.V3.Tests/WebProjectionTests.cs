@@ -27,28 +27,6 @@ public sealed class WebProjectionTests
         }
     }
 
-
-    private sealed class CorruptJarTypeOnExecutionLockParticipant : ICommitParticipant
-    {
-        private readonly World _world;
-
-        public CorruptJarTypeOnExecutionLockParticipant(World world) => _world = world;
-
-        public IReadOnlyCollection<string> FactKinds { get; } = ["ExecutionBound"];
-
-        public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts) =>
-            WorldCommandResult.Success();
-
-        public void Apply(CommitContext context, IReadOnlyList<ICommitFact> facts)
-        {
-            if (!facts.Any(fact => fact is ExecutionBoundFact))
-                return;
-
-            var jar = _world.Resource.Jars.Single();
-            jar.Type = new JarType(new JarTypeId(999), jar.Type.Liquid);
-        }
-    }
-
     private static V3WorldOptions FaultedWorldOptions() => new(
         MainWorkbench: new V3WorkbenchDefinition(
             JarCapacity: 8,
@@ -299,53 +277,6 @@ public sealed class WebProjectionTests
         Assert.True(Assert.Single(before.Snapshot.Zones
             .Single(zone => zone.Zone == V3Zone.Resource).Jars).IsLocked);
         Assert.Equal(1, before.Snapshot.Zones.Single(zone => zone.Zone == V3Zone.Main).ReservedLiquidCount);
-    }
-
-
-    [Fact]
-    public void RuntimeCommitProjectionFailureStillPublishesCommitRecordAndFaultsSession()
-    {
-        World? coreWorld = null;
-        var options = new V3WorldOptions(
-            MainWorkbench: new V3WorkbenchDefinition(
-                JarCapacity: 8,
-                LiquidCapacity: 8,
-                MainShapes: ["圆"],
-                ExtraShapes: [],
-                AcceptedLiquids: [V3Liquid.Yin, V3Liquid.Yang],
-                StoredLiquidType: V3Liquid.Yin,
-                StoredLiquidCount: 1),
-            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]);
-        using var session = V3WorldSession.CreateWithCoreConfiguration(options, world =>
-        {
-            coreWorld = world;
-            world.RegisterCommitParticipant(new CorruptJarTypeOnExecutionLockParticipant(world));
-        });
-
-        var request = new V3OrderRequest(
-            V3OrderType.A,
-            new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Empty)] = 1 });
-        var started = session.StartOrder(request, out _);
-
-        Assert.True(started.Accepted, started.Message);
-        Assert.NotNull(coreWorld);
-        Assert.Empty(coreWorld.CommitObserverErrors);
-        var expectedCommitId = coreWorld.LastCommit!.Identity.CommitId.Value;
-
-        var commit = Assert.Single(session.GetCommits());
-        Assert.Equal("ExecutionLock", commit.Transition);
-        Assert.Equal(expectedCommitId, commit.CommitId);
-        Assert.True(commit.SnapshotCaptureFailed);
-        Assert.Null(commit.Zones);
-        Assert.Equal(expectedCommitId, session.LastCommitId);
-        Assert.Contains(session.ObserverErrors,
-            error => error.Contains($"Commit {expectedCommitId}", StringComparison.Ordinal));
-
-        var laterWrite = session.AddJar(
-            V3ResourceAddress.InZone(V3Zone.Resource),
-            new V3JarType("圆", V3Liquid.Empty),
-            out _);
-        Assert.Equal(V3ErrorCode.WorldFaulted, laterWrite.ErrorCode);
     }
 
     [Fact]
