@@ -180,13 +180,7 @@ public sealed class V3WorldSession : IDisposable
         V3Domain.Jar jar;
         try { jar = new V3Domain.Jar(ToCore(type)); }
         catch (ArgumentException exception) { return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, exception.Message); }
-        var result = _world.TryAddJar(zone, jar);
-        TrackFault(result);
-        if (!result.Accepted) return Map(result);
-
-        jarId = RegisterJar(jar);
-        NotifyStateChanged("jar-added");
-        return V3CommandResult.Success(jarId.Value);
+        return AddJarToWorld(zone, jar, out jarId);
     }
 
     /// <summary>
@@ -216,13 +210,7 @@ public sealed class V3WorldSession : IDisposable
         {
             return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, exception.Message);
         }
-        var result = _world.TryAddJar(zone, jar);
-        TrackFault(result);
-        if (!result.Accepted) return Map(result);
-
-        jarId = RegisterJar(jar);
-        NotifyStateChanged("jar-added");
-        return V3CommandResult.Success(jarId.Value);
+        return AddJarToWorld(zone, jar, out jarId);
     }
 
     public V3CommandResult RemoveJar(V3ResourceAddress source, V3JarId jarId)
@@ -885,15 +873,78 @@ public sealed class V3WorldSession : IDisposable
     /// 因此同一只罐子在任何会话与重放中都对应同一个 <see cref="V3JarId"/>；
     /// Runtime 不再生成自己的身份，避免重放后身份漂移。
     /// </summary>
+    private V3CommandResult AddJarToWorld(
+        V3Domain.Zone zone,
+        V3Domain.Jar jar,
+        out V3JarId jarId)
+    {
+        // Runtime identity registration is prepared before the Core commit. If
+        // registration detects an invariant violation, the World remains untouched.
+        // The call is owner-thread serialized, so no other command can observe the
+        // temporary registry entry between these two synchronous operations.
+        jarId = RegisterJar(jar);
+
+        WorldCommandResult result;
+        try
+        {
+            result = _world.TryAddJar(zone, jar);
+        }
+        catch
+        {
+            if (!_world.IsCommitFaulted) UnregisterJar(jar, jarId);
+            throw;
+        }
+
+        TrackFault(result);
+        if (!result.Accepted)
+        {
+            // A CommitFaulted transition may already have applied the Jar insertion
+            // before a participant failed. Preserve the identity index for that
+            // non-rollback physical state; ordinary business rejection is rolled back.
+            if (!_world.IsCommitFaulted) UnregisterJar(jar, jarId);
+            jarId = default;
+            return Map(result);
+        }
+
+        NotifyStateChanged("jar-added");
+        return V3CommandResult.Success(jarId.Value);
+    }
+
     private V3JarId RegisterJar(V3Domain.Jar jar)
     {
-        if (_jarIds.TryGetValue(jar, out var existing)) return existing;
+        if (_jarIds.TryGetValue(jar, out var existing))
+        {
+            if (!_jars.TryGetValue(existing, out var registered) || !ReferenceEquals(registered, jar))
+                throw new InvalidOperationException($"Jar 反向身份索引不一致：{existing}。");
+            return existing;
+        }
+
         var id = new V3JarId(jar.Id.Value);
-        if (_jars.TryGetValue(id, out var owner) && !ReferenceEquals(owner, jar))
+        if (_jars.TryGetValue(id, out var owner))
             throw new InvalidOperationException($"Jar 身份重复：{id}。");
-        _jars[id] = jar;
-        _jarIds.Add(jar, id);
+
+        _jars.Add(id, jar);
+        try
+        {
+            _jarIds.Add(jar, id);
+        }
+        catch
+        {
+            _jars.Remove(id);
+            throw;
+        }
+
         return id;
+    }
+
+    private void UnregisterJar(V3Domain.Jar jar, V3JarId id)
+    {
+        if (!_jars.TryGetValue(id, out var registered) || !ReferenceEquals(registered, jar) ||
+            !_jarIds.TryGetValue(jar, out var reverseId) || reverseId != id)
+            throw new InvalidOperationException($"Jar 身份索引无法安全回滚：{id}。");
+
+        _jars.Remove(id);
+        _jarIds.Remove(jar);
     }
 
     private static V3JarId GetJarId(V3Domain.Jar jar) => new(jar.Id.Value);
