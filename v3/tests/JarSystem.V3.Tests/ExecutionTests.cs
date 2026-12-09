@@ -156,6 +156,39 @@ public sealed class ExecutionTests
     }
 
     [Fact]
+    public void DeliveryCommitFaultRetainsReservationReleaseAlreadyApplied()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 2), TestData.Secondary());
+        var source = TestData.Jar("圆");
+        world.Resource.AddJar(source);
+        var participant = new ThrowingDeliveryParticipant();
+        world.RegisterCommitParticipant(participant);
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        var executionId = execution.ExecutionId!.Value;
+        Assert.Equal(1, world.Main.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
+        Assert.True(world.Main.TryReserveLiquid(LiquidMark.Yang, 1, executionId));
+        Assert.Equal(2, world.Main.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
+
+        participant.ThrowOnDelivery = true;
+        Assert.Equal(ExecutionState.Faulted, execution.Run());
+
+        Assert.True(world.IsCommitFaulted);
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(TransitionKind.ExecutionDeliver, fault.Kind);
+        Assert.Equal(executionId, fault.ExecutionId);
+        Assert.Equal(CommitPhase.Apply, fault.Phase);
+        Assert.Contains(nameof(ExecutionDeliveredFact), fault.FactKinds);
+        Assert.Null(source.ExecutionId);
+        Assert.Equal(1, world.Main.StoredLiquidCount);
+        Assert.Equal(0, world.Main.ReservedLiquidCount);
+        Assert.All(new[] { world.Resource, world.Main, world.Secondary, world.Order },
+            zone => Assert.Equal(0, zone.ReservedLiquidCountFor(executionId)));
+        Assert.DoesNotContain(execution.Events, item => item.Kind == ExecutionEventKind.Delivered);
+        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+    }
+
+    [Fact]
     public void UserExampleDelivers()
     {
         var world = new World(TestData.MainWorkbench(), TestData.Secondary());
