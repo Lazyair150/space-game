@@ -195,6 +195,10 @@ public sealed class WorkbenchOperationQueue
             {
                 var rejected = WorkbenchHeadResult.Rejected(entry, error ?? "工作台操作失败。");
                 _results[(entry.ExecutionId, entry.Jar)] = rejected;
+                scope?.AddFact(new QueueResultProducedFact(
+                    entry.ExecutionId, entry.Jar.Id, entry.Operation, false,
+                    rejected.FailureReason, before, entry.Jar.Type, 0));
+                Bump();
                 return rejected;
             }
 
