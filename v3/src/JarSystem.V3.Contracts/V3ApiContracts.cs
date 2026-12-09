@@ -318,7 +318,7 @@ public sealed record V3ExecutionQueueEntryCancellation(
 public sealed record V3ExecutionQueueEntryEnqueue(
     int ExecutionId, V3JarId JarId, string Operation, int Position);
 public sealed record V3ExecutionPendingResultDiscard(
-    int ExecutionId, V3JarId JarId, string Operation, bool Executed, string? FailureReason);
+    int ExecutionId, V3JarId JarId, string Operation, bool Executed, string? FailureReason, long? ProducedCommitId = null);
 public sealed record V3ExecutionQueueResultProduction(
     int ExecutionId,
     V3JarId JarId,
@@ -437,6 +437,6 @@ public static class V3ApiVersion
 {
     public const int Major = 1;
     public const int Minor = 0;
-    public const int Patch = 9;
-    public const string Version = "1.0.0-preview.19";
+    public const int Patch = 10;
+    public const string Version = "1.0.0-preview.20";
 }
