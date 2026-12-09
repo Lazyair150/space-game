@@ -680,45 +680,23 @@ public sealed class V3WorldSession : IDisposable
 
     private void OnCommitted(V3Domain.WorldCommitRecord record)
     {
+        // Delivery removes Jar objects inside Core rather than through RemoveJar.
+        // Reconcile the Runtime's active identity indexes at that commit boundary;
+        // historical event projection uses Core Jar.Id directly and remains valid.
+        if (record.Facts.Contains("ExecutionDelivered", StringComparer.Ordinal))
+        {
+            ReconcileActiveJarIndexes();
+        }
+
         IReadOnlyList<V3ZoneSnapshot>? zones = null;
         IReadOnlyList<V3WorkbenchSnapshot>? workbenches = null;
-        var snapshotCaptureFailed = record.SnapshotCaptureFailed;
-
-        try
+        if (record.Snapshot is { } snapshot)
         {
-            // Delivery removes Jar objects inside Core rather than through RemoveJar.
-            // Reconcile the Runtime's active identity indexes at that commit boundary;
-            // historical event projection uses Core Jar.Id directly and remains valid.
-            if (record.Facts.Contains("ExecutionDelivered", StringComparer.Ordinal))
-            {
-                ReconcileActiveJarIndexes();
-            }
-
-            if (record.Snapshot is { } snapshot)
-            {
-                zones = Array.AsReadOnly(snapshot.Zones.Select(CaptureCommitZone).ToArray());
-                workbenches = Array.AsReadOnly(snapshot.Zones
-                    .Where(zone => zone.Workbench is not null)
-                    .Select(zone => CaptureCommitWorkbench(zone))
-                    .ToArray());
-            }
-            else if (!record.SnapshotCaptureFailed)
-            {
-                throw new InvalidOperationException(
-                    "Core 已提交记录，但未提供快照且未声明快照捕获失败。");
-            }
-        }
-        catch (Exception exception)
-        {
-            // The Core transition is already committed. Never let a Runtime projection
-            // exception erase its CommitId from the public append-only stream.
-            // Keep the commit facts, mark the snapshot unavailable, expose the error,
-            // and stop further writes because Runtime's public view is no longer trusted.
-            snapshotCaptureFailed = true;
-            _faulted = true;
-            RecordObserverError($"Commit {record.CommitId} projection failed: {exception}");
-            zones = null;
-            workbenches = null;
+            zones = Array.AsReadOnly(snapshot.Zones.Select(CaptureCommitZone).ToArray());
+            workbenches = Array.AsReadOnly(snapshot.Zones
+                .Where(zone => zone.Workbench is not null)
+                .Select(zone => CaptureCommitWorkbench(zone))
+                .ToArray());
         }
 
         _commits.Add(new V3CommitRecord(
@@ -729,7 +707,7 @@ public sealed class V3WorldSession : IDisposable
             record.WorldVersion,
             Array.AsReadOnly(record.Facts.ToArray()),
             zones,
-            snapshotCaptureFailed,
+            record.SnapshotCaptureFailed,
             workbenches));
 
         if (_commits.Count > CommitBufferCapacity)
@@ -1371,7 +1349,8 @@ public sealed class V3WorldSession : IDisposable
                 try { handler(this, args); }
                 catch (Exception exception)
                 {
-                    RecordObserverError(exception.ToString());
+                    _observerErrors.Add(exception.ToString());
+                    if (_observerErrors.Count > 32) _observerErrors.RemoveAt(0);
                 }
             }
         }
@@ -1379,12 +1358,6 @@ public sealed class V3WorldSession : IDisposable
         {
             _notifying = false;
         }
-    }
-
-    private void RecordObserverError(string message)
-    {
-        _observerErrors.Add(message);
-        if (_observerErrors.Count > 32) _observerErrors.RemoveAt(0);
     }
 
     private static void EnsureBootstrap(V3Domain.WorldCommandResult result)
