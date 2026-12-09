@@ -878,10 +878,25 @@ public sealed class V3WorldSession : IDisposable
         V3Domain.Jar jar,
         out V3JarId jarId)
     {
-        // Runtime identity registration is prepared before the Core commit. If
-        // registration detects an invariant violation, the World remains untouched.
-        // The call is owner-thread serialized, so no other command can observe the
-        // temporary registry entry between these two synchronous operations.
+        jarId = GetJarId(jar);
+        if (_jars.TryGetValue(jarId, out var existing))
+        {
+            // Preserve the existing Core rejection contract for an identity that is
+            // still active in the World. A stale Runtime-only entry is an invariant
+            // violation and must be detected before committing a new Jar.
+            if (!IsJarInWorld(existing))
+                throw new InvalidOperationException($"Runtime Jar 身份索引残留：{jarId}。");
+
+            var duplicate = _world.TryAddJar(zone, jar);
+            TrackFault(duplicate);
+            if (!duplicate.Accepted) return Map(duplicate);
+            throw new InvalidOperationException($"Core 接受了重复 Jar 身份：{jarId}。");
+        }
+
+        // Reserve dictionary capacity and publish the paired identity indexes before
+        // the Core transition. Allocation/invariant failures therefore happen before
+        // the World changes. The owner-thread command is synchronous, so this
+        // temporary registration is not observable by another host command.
         jarId = RegisterJar(jar);
 
         WorldCommandResult result;
@@ -898,9 +913,8 @@ public sealed class V3WorldSession : IDisposable
         TrackFault(result);
         if (!result.Accepted)
         {
-            // A CommitFaulted transition may already have applied the Jar insertion
-            // before a participant failed. Preserve the identity index for that
-            // non-rollback physical state; ordinary business rejection is rolled back.
+            // CommitFaulted may have happened after Zone.ApplyAddJar. Keep the index
+            // when the World is faulted because the physical Jar may already exist.
             if (!_world.IsCommitFaulted) UnregisterJar(jar, jarId);
             jarId = default;
             return Map(result);
@@ -909,6 +923,12 @@ public sealed class V3WorldSession : IDisposable
         NotifyStateChanged("jar-added");
         return V3CommandResult.Success(jarId.Value);
     }
+
+    private bool IsJarInWorld(V3Domain.Jar jar) =>
+        _world.Resource.Jars.Any(item => ReferenceEquals(item, jar)) ||
+        _world.Main.Jars.Any(item => ReferenceEquals(item, jar)) ||
+        _world.Secondary.Jars.Any(item => ReferenceEquals(item, jar)) ||
+        _world.Order.Jars.Any(item => ReferenceEquals(item, jar));
 
     private V3JarId RegisterJar(V3Domain.Jar jar)
     {
@@ -919,10 +939,12 @@ public sealed class V3WorldSession : IDisposable
             return existing;
         }
 
-        var id = new V3JarId(jar.Id.Value);
-        if (_jars.TryGetValue(id, out var owner))
+        var id = GetJarId(jar);
+        if (_jars.ContainsKey(id))
             throw new InvalidOperationException($"Jar 身份重复：{id}。");
 
+        _jars.EnsureCapacity(_jars.Count + 1);
+        _jarIds.EnsureCapacity(_jarIds.Count + 1);
         _jars.Add(id, jar);
         try
         {
@@ -935,6 +957,16 @@ public sealed class V3WorldSession : IDisposable
         }
 
         return id;
+    }
+
+    private void UnregisterJar(V3Domain.Jar jar, V3JarId id)
+    {
+        if (!_jars.TryGetValue(id, out var registered) || !ReferenceEquals(registered, jar) ||
+            !_jarIds.TryGetValue(jar, out var reverseId) || reverseId != id)
+            throw new InvalidOperationException($"Jar 身份索引无法安全回滚：{id}。");
+
+        _jars.Remove(id);
+        _jarIds.Remove(jar);
     }
 
     private void UnregisterJar(V3Domain.Jar jar, V3JarId id)
