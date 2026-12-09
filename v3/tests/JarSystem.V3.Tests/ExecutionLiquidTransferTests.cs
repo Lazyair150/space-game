@@ -200,6 +200,12 @@ public sealed class ExecutionLiquidTransferTests
         Assert.Equal(world.Main.Name, cancellation.Zone);
         Assert.Equal(0, cancellation.CancelledEntries);
         Assert.Equal(1, cancellation.DiscardedResults);
+        var discarded = Assert.Single(cancellation.DiscardedResultItems!);
+        Assert.Equal(executionId, discarded.ExecutionId);
+        Assert.Same(sourceJar, discarded.Jar);
+        Assert.Equal(applied.Entry!.Operation, discarded.Operation);
+        Assert.True(discarded.Executed);
+        Assert.Null(discarded.FailureReason);
         Assert.Equal(0, queue.PendingResultCountForExecution(executionId));
     }
 
