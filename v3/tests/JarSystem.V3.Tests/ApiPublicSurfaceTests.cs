@@ -123,6 +123,7 @@ public sealed class ApiPublicSurfaceTests
             ["V3ExecutionLiquidMove"] = ["Moved:Int32", "Remaining:Int32", "Type:V3Liquid"],
             ["V3ExecutionLiquidReservationChange"] = ["Consumed:Int32", "Released:Int32", "Remaining:Int32", "Reserved:Int32", "Type:V3Liquid", "Zone:V3Zone"],
             ["V3ExecutionJarLockChange"] = ["ExecutionId:Nullable<Int32>", "Id:V3JarId", "PreviousExecutionId:Nullable<Int32>", "Zone:String"],
+            ["V3ExecutionQueueCancellationChange"] = ["CancelledEntries:Int32", "DiscardedResults:Int32", "Zone:String"],
             ["V3LiquidStock"] = ["AvailableCount:Int32", "Count:Int32", "ReservedCount:Int32", "Type:V3Liquid"],
             ["V3Reservation"] = ["Count:Int32", "ExecutionId:Int32"],
             ["V3WorkbenchQueueEntry"] = ["ExecutionId:Int32", "JarExecutionId:Nullable<Int32>", "JarLiquid:V3Liquid", "JarShape:String", "Operation:String"],
