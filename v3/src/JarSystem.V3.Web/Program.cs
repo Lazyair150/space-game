@@ -383,7 +383,11 @@ app.MapPost("/api/scheduler/ticks/{count:int}", (int count, V3SessionDispatcher 
 });
 
 app.MapPost("/api/scheduler/run-until-idle", (RunSchedulerRequest request, V3SessionDispatcher host) =>
-    host.Invoke(session => new { run = session.RunUntilIdle(Math.Clamp(request.MaxTicks, 1, 100000)), snapshot = session.CaptureSnapshot() }));
+{
+    if (request.MaxTicks is < 1 or > 100000)
+        return Results.BadRequest(new { error = "MaxTicks 必须在 1 到 100000 之间。" });
+    return Results.Ok(host.Invoke(session => new { run = session.RunUntilIdle(request.MaxTicks), snapshot = session.CaptureSnapshot() }));
+});
 
 app.Run();
 

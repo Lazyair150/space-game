@@ -146,6 +146,16 @@ jobs:
             -d '{"type":"A","lines":[{"type":{"shape":"圆","liquid":"Empty"},"count":2147483647},{"type":{"shape":"圆","liquid":"Empty"},"count":1}]}')
           test "$overflow_start_status" = "400"
 
+          echo "Smoke: run-until-idle rejects out-of-range tick limits"
+          invalid_run_idle_zero_status=$(curl --max-time 15 --silent -o /tmp/v3-run-idle-zero.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/scheduler/run-until-idle \
+            -H 'Content-Type: application/json' \
+            -d '{"maxTicks":0}')
+          test "$invalid_run_idle_zero_status" = "400"
+          invalid_run_idle_high_status=$(curl --max-time 15 --silent -o /tmp/v3-run-idle-high.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/scheduler/run-until-idle \
+            -H 'Content-Type: application/json' \
+            -d '{"maxTicks":100001}')
+          test "$invalid_run_idle_high_status" = "400"
+
           echo "Smoke: resource zone bootstrap configuration"
           recreate_status=$(curl --max-time 15 --silent --show-error -o /tmp/v3-recreated-world.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/world/recreate \
             -H 'Content-Type: application/json' \
