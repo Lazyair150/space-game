@@ -72,13 +72,14 @@ internal sealed record QueueResultConsumedFact(int ExecutionId) : ICommitFact
 }
 
 /// <summary>执行取消时清掉了队列项/结果（ExecutionAbort 提交产生）。</summary>
-internal sealed record QueueCancellation(string Queue, int Count);
+internal sealed record QueueCancellation(string Queue, int Count, int PendingResultsRemoved = 0);
 
 internal sealed record QueueCancelledFact(int ExecutionId, IReadOnlyList<QueueCancellation> Queues) : ICommitFact
 {
     public string Kind => "QueueCancelled";
 
     public int CancelledJarCount => Queues.Sum(queue => queue.Count);
+    public int DiscardedPendingResultCount => Queues.Sum(queue => queue.PendingResultsRemoved);
 }
 
 /// <summary>订单需求已被交付批次满足（Deliver 提交产生）。Phase 1 同上。</summary>
