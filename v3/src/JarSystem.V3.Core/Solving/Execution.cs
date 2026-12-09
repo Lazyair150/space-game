@@ -1334,7 +1334,8 @@ public sealed class Execution
                 scope =>
                 {
                     var position = queue.Enqueue(enqueueExecutionId, workbenchOperation, source);
-                    scope.AddFact(new QueueEnqueuedFact(enqueueExecutionId, position));
+                    scope.AddFact(new QueueEnqueuedFact(
+                        enqueueExecutionId, position, source.Id, workbenchOperation));
                     return WorldCommandResult.Success();
                 },
                 logicalActionId: $"execution:{enqueueExecutionId}:enqueue");
