@@ -1241,6 +1241,7 @@ public sealed class V3WorldSessionTests
         var locked = Assert.Single(events, item => item.Kind == "Locked");
         var moved = Assert.Single(events, item => item.JarMoves is { Count: > 0 } && item.FromZone == "资源区");
         var delivered = Assert.Single(events, item => item.Kind == "Delivered");
+        var gate = Assert.Single(events, item => item.Kind == "GateOpened" && item.FromZone == "资源区");
 
         var lockedJar = Assert.Single(locked.Jars!);
         var lockChange = Assert.Single(locked.JarLockChanges!);
@@ -1273,7 +1274,6 @@ public sealed class V3WorldSessionTests
         Assert.Equal("圆", lockedJar.Shape);
         Assert.Equal(V3Liquid.Empty, deliveredJar.Liquid);
 
-        var gate = Assert.Single(events, item => item.Kind == "GateOpened" && item.FromZone == "资源区");
         Assert.NotNull(gate.LiquidMove);
         Assert.Equal(gate.LiquidCount, gate.LiquidMove!.Moved);
         Assert.Equal(0, gate.LiquidMove.Remaining);
