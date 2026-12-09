@@ -735,11 +735,14 @@ public sealed class V3WorldSessionTests
             });
 
         Assert.True(session.StartOrder(request, out var handle).Accepted);
-        session.RunUntilIdle(32);
+        Assert.True(session.AbortExecution(handle, "history projection test").Accepted);
 
-        var deliveredEvents = session.GetExecutionEvents(handle);
-        var deliveredJar = Assert.Single(Assert.Single(deliveredEvents, item => item.Kind == "Delivered").DeliveredJars!);
-        Assert.True(session.RemoveJar(V3ResourceAddress.InZone(V3Zone.Order), deliveredJar.Id).Accepted);
+        var beforeRemoval = session.GetExecutionEvents(handle);
+        var lockedEvent = Assert.Single(beforeRemoval, item => item.Kind == "Locked");
+        var trackedJar = Assert.Single(lockedEvent.Jars!);
+        var zone = session.CaptureSnapshot().Zones.Single(item =>
+            item.Jars.Any(jar => jar.Id == trackedJar.Id)).Zone;
+        Assert.True(session.RemoveJar(V3ResourceAddress.InZone(zone), trackedJar.Id).Accepted);
 
         var reverseIndexField = typeof(V3WorldSession).GetField(
             "_jarIds",
@@ -755,10 +758,10 @@ public sealed class V3WorldSessionTests
         Assert.Empty(activeIndex.Keys.Cast<object>());
 
         var historicalEvents = session.GetExecutionEvents(handle);
-        var historicalDeliveredJar = Assert.Single(
-            Assert.Single(historicalEvents, item => item.Kind == "Delivered").DeliveredJars!);
+        var historicalLockedJar = Assert.Single(
+            Assert.Single(historicalEvents, item => item.Kind == "Locked").Jars!);
 
-        Assert.Equal(deliveredJar.Id, historicalDeliveredJar.Id);
+        Assert.Equal(trackedJar.Id, historicalLockedJar.Id);
         Assert.Empty(reverseIndex.Keys.Cast<object>());
         Assert.Empty(activeIndex.Keys.Cast<object>());
     }
