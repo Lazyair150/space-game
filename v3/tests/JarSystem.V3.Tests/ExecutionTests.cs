@@ -532,6 +532,10 @@ public sealed class ExecutionTests
             change.Released == 1 &&
             change.Remaining == 0);
         Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.Aborted);
+        Assert.Equal(0, world.Main.Workbench!.OperationQueue.Count);
+        Assert.Equal(0, world.Main.Workbench.OperationQueue.PendingResultCount);
+        Assert.Equal(0, world.Secondary.Workbench!.OperationQueue.Count);
+        Assert.Equal(0, world.Secondary.Workbench.OperationQueue.PendingResultCount);
         Assert.False(ExecutionDependencies(world).Contains(execution.ExecutionId!.Value),
             "Failed 执行应注销 World Execution Dependency。");
     }
