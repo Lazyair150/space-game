@@ -34,6 +34,7 @@ public static class OrderRequestMapper
         var counts = new Dictionary<V3JarType, int>();
         foreach (var line in request.Lines ?? Array.Empty<OrderLineRequest>())
         {
+            if (line is null) throw new ArgumentException("订单需求行不能为空。");
             if (line.Count <= 0) throw new ArgumentException("订单需求数量必须大于零。");
             counts[line.Type] = checked(counts.GetValueOrDefault(line.Type) + line.Count);
         }

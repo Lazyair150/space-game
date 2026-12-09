@@ -291,18 +291,35 @@ app.MapPost("/api/orders/preview-batch", (OrderBatchPreviewRequest request, V3Se
         if (request.Orders.Any(item => item is null || string.IsNullOrWhiteSpace(item.OrderId) || item.Request is null))
             return Results.BadRequest(new { error = "每个批量订单都必须包含 OrderId 和 Request。" });
 
-        // 每张订单独立 Preview。某一张订单的投影/程序异常不能中止整批结果，
-        // 也不能把异常伪装成业务不可行；记录服务端堆栈并将错误绑定到该订单。
+        // 每张订单独立 Preview。输入错误附着到对应订单；程序异常只写服务端日志，
+        // 不泄漏异常类型/内部消息，也不把程序异常伪装成业务不可行。
         var results = new List<object>(request.Orders.Count);
         foreach (var item in request.Orders)
         {
+            V3OrderRequest contract;
+            try
+            {
+                contract = item.Request.ToContract();
+            }
+            catch (Exception exception) when (exception is ArgumentException or OverflowException)
+            {
+                results.Add(new
+                {
+                    orderId = item.OrderId,
+                    name = item.Name,
+                    preview = (object?)null,
+                    error = exception.Message
+                });
+                continue;
+            }
+
             try
             {
                 results.Add(new
                 {
                     orderId = item.OrderId,
                     name = item.Name,
-                    preview = session.PreviewOrder(item.Request.ToContract()),
+                    preview = session.PreviewOrder(contract),
                     error = (string?)null
                 });
             }
@@ -314,7 +331,7 @@ app.MapPost("/api/orders/preview-batch", (OrderBatchPreviewRequest request, V3Se
                     orderId = item.OrderId,
                     name = item.Name,
                     preview = (object?)null,
-                    error = $"{exception.GetType().Name}: {exception.Message}"
+                    error = "订单预览发生内部错误，请查看服务端日志。"
                 });
             }
         }
