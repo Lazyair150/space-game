@@ -1646,8 +1646,19 @@ public sealed class Execution
 
     private bool FailAfterFault(string reason, IReadOnlyList<ExecutionStepCheck>? stepChecks = null)
     {
-        Finish(ExecutionState.Faulted, ExecutionEventKind.Faulted, reason,
-            stepStatus: "Faulted", canRetry: false, stepChecks: stepChecks);
+        // The World is already faulted, so another RunTransition cannot safely
+        // release resources or change state. Record the execution's terminal
+        // diagnosis locally instead of routing it through Finish().
+        _state = ExecutionState.Faulted;
+        Emit(new ExecutionEvent(
+            ExecutionEventKind.Faulted,
+            reason,
+            0,
+            0,
+            Cost: 0,
+            StepStatus: "Faulted",
+            CanRetry: false,
+            StepChecks: stepChecks));
         return false;
     }
 
