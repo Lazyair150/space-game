@@ -1751,7 +1751,8 @@ public sealed class Execution
                 StepStatus: "Failed",
                 CanRetry: false,
                 StepChecks: deliveryChecks,
-                CommitId: delivered.CommitId));
+                CommitId: RequireCommittedId(TransitionKind.ExecutionDeliver, executionId,
+                    fact => fact is ExecutionDeliveredFact deliveredFact && deliveredFact.ExecutionId == executionId)));
             return _state;
         }
         return _state;
