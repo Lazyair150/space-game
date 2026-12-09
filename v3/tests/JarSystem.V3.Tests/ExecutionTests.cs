@@ -191,6 +191,50 @@ public sealed class ExecutionTests
     }
 
     [Fact]
+    public void PendingResultRetainsProductionCommitIdAfterCommitHistoryEviction()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        var source = TestData.Jar("圆");
+        world.Resource.AddJar(source);
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        var executionId = execution.ExecutionId!.Value;
+        Assert.True(execution.Step());
+        Assert.False(execution.Step());
+
+        var queue = world.Main.Workbench!.OperationQueue;
+        var productionTransition = world.RunTransition(
+            TransitionKind.QueueExecute,
+            executionId,
+            scope =>
+            {
+                var result = queue.TryExecuteHead(scope);
+                Assert.True(result.Executed);
+                return WorldCommandResult.Success();
+            });
+        Assert.True(productionTransition.Accepted);
+        var productionCommitId = world.LastCommit!.Identity.CommitId.Value;
+        Assert.Contains(world.LastCommit.Facts, fact => fact is QueueResultProducedFact);
+
+        // 超过 World 的 256 条提交历史保留上限；PendingResult 自己必须继续携带产生提交身份。
+        for (var index = 0; index < 300; index++)
+        {
+            Assert.True(world.TryAddLiquid(world.Resource, LiquidMark.Yin, 1).Accepted);
+            Assert.True(world.TryRemoveLiquid(world.Resource, LiquidMark.Yin, 1).Accepted);
+        }
+        Assert.DoesNotContain(world.CommitEnvelopes, commit => commit.Identity.CommitId.Value == productionCommitId);
+        Assert.Equal(1, queue.PendingResultCountForExecution(executionId));
+
+        Assert.True(execution.Step());
+        var applied = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.OperationApplied);
+        Assert.Equal(productionCommitId, applied.QueueResultProduced!.CommitId);
+        Assert.True(applied.QueueResultConsumed!.CommitId.HasValue);
+        Assert.True(productionCommitId < applied.QueueResultConsumed.CommitId.Value);
+        Assert.Equal(0, queue.PendingResultCountForExecution(executionId));
+    }
+
+    [Fact]
     public void OperationWaitingProjectsEnqueuedQueueEntryAndWorldCommitId()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
