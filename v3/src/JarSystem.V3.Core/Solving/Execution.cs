@@ -60,7 +60,7 @@ public sealed record JarLockChange(Jar Jar, string Zone, int? PreviousExecutionI
 public sealed record QueueEntryCancellation(int ExecutionId, JarId JarId, WorkbenchOperation Operation);
 public sealed record QueueEntryEnqueue(int ExecutionId, JarId JarId, WorkbenchOperation Operation, int Position);
 public sealed record PendingWorkbenchResultDiscard(
-    int ExecutionId, JarId JarId, WorkbenchOperation Operation, bool Executed, string? FailureReason);
+    int ExecutionId, JarId JarId, WorkbenchOperation Operation, bool Executed, string? FailureReason, long? ProducedCommitId = null);
 public sealed record QueueResultProduction(
     int ExecutionId, JarId JarId, WorkbenchOperation Operation,
     bool Executed, string? FailureReason, JarType? Before, JarType? After, int ReservedLiquidConsumed, long? CommitId = null);
