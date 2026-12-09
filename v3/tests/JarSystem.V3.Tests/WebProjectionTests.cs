@@ -329,7 +329,7 @@ public sealed class WebProjectionTests
 
         Assert.True(started.Accepted, started.Message);
         Assert.NotNull(coreWorld);
-        Assert.Single(coreWorld.CommitObserverErrors);
+        Assert.Empty(coreWorld.CommitObserverErrors);
 
         var commit = Assert.Single(session.GetCommits());
         Assert.Equal("ExecutionLock", commit.Transition);
