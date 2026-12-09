@@ -84,6 +84,7 @@ public sealed class ResourceSupplyEngine
     private readonly IReadOnlyList<V3ShapeDefinition> _shapeCatalog;
     private readonly List<SupplyDeliveryRecord> _deliveries = [];
     private readonly Dictionary<string, long> _initialStock = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _producerDelivered = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _manualInjected = new(StringComparer.Ordinal);
     public long SimulationCycle { get; private set; }
 
@@ -212,6 +213,7 @@ public sealed class ResourceSupplyEngine
         if (bufferCapacity < producer.Buffered)
             throw new ArgumentException("缓冲容量不能小于当前已缓存数量。", nameof(bufferCapacity));
 
+        producer.Accumulator = ScaleAccumulatorProgress(producer.Accumulator, producer.IntervalCycles, intervalCycles);
         producer.JarType = jarType;
         producer.LiquidType = liquid;
         producer.ResourceType = resourceType;
@@ -278,9 +280,7 @@ public sealed class ResourceSupplyEngine
             current[key] = checked(current.GetValueOrDefault(key) + liquid.Count);
         }
 
-        var producerDelivered = _producers
-            .GroupBy(producer => producer.ResourceType, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.Sum(producer => producer.Delivered), StringComparer.Ordinal);
+        var producerDelivered = _producerDelivered;
         var keys = _initialStock.Keys
             .Concat(producerDelivered.Keys)
             .Concat(_manualInjected.Keys)
@@ -355,11 +355,9 @@ public sealed class ResourceSupplyEngine
         if (unitsPerInterval <= 0) throw new ArgumentOutOfRangeException(nameof(unitsPerInterval));
         if (intervalCycles <= 0) throw new ArgumentOutOfRangeException(nameof(intervalCycles));
         var producer = Find(producerId);
-        var previousInterval = producer.IntervalCycles;
-        var preservedProgress = (long)producer.Accumulator * intervalCycles / previousInterval;
+        producer.Accumulator = ScaleAccumulatorProgress(producer.Accumulator, producer.IntervalCycles, intervalCycles);
         producer.UnitsPerInterval = unitsPerInterval;
         producer.IntervalCycles = intervalCycles;
-        producer.Accumulator = (int)Math.Min(preservedProgress, intervalCycles - 1L);
         return ToSnapshot(producer);
     }
 
@@ -422,9 +420,16 @@ public sealed class ResourceSupplyEngine
 
     private void Record(Producer producer, int count, long commitId, string identityRange)
     {
+        _producerDelivered[producer.ResourceType] = checked(_producerDelivered.GetValueOrDefault(producer.ResourceType) + count);
         _deliveries.Add(new SupplyDeliveryRecord(
             SimulationCycle, producer.Id, producer.ResourceType, count, commitId, identityRange));
         if (_deliveries.Count > 512) _deliveries.RemoveRange(0, _deliveries.Count - 512);
+    }
+
+    private static int ScaleAccumulatorProgress(int accumulator, int previousInterval, int newInterval)
+    {
+        var scaled = (long)accumulator * newInterval / previousInterval;
+        return (int)Math.Min(scaled, newInterval - 1L);
     }
 
     private static string JarResourceKey(V3JarType type) =>
