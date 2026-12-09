@@ -1234,6 +1234,7 @@ public sealed class World
             var scope = new WorldTransitionScope(
                 kind,
                 executionId,
+                _commitCounter + 1,
                 new IntentLedger(IncarnationId, kind, logicalActionId ?? DefaultLogicalActionId(kind)));
             _activeScope = scope;
             WorldCommandResult result;
