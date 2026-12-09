@@ -107,14 +107,32 @@ public sealed class V3SessionDispatcher : IDisposable
         ArgumentNullException.ThrowIfNull(options);
         return Enqueue<object>(() =>
         {
-            var replacement = V3WorldSession.Create(options);
-            var previous = _session;
-            _session = replacement;
-            var replacementSnapshot = replacement.CaptureSnapshot();
-            _supply = new ResourceSupplyEngine(replacementSnapshot.ShapeCatalog, options.InitialResourceLiquidType, options.InitialResourceLiquidCount);
-            _supply.RecordInitialResourceJars(replacementSnapshot);
-            previous?.Dispose();
-            return _session.CaptureSnapshot();
+            // Prepare the complete replacement off to the side. Until both Runtime
+            // and supply state are ready, the currently published pair remains usable.
+            V3WorldSession? replacement = null;
+            try
+            {
+                replacement = V3WorldSession.Create(options);
+                var replacementSnapshot = replacement.CaptureSnapshot();
+                var replacementSupply = new ResourceSupplyEngine(
+                    replacementSnapshot.ShapeCatalog,
+                    options.InitialResourceLiquidType,
+                    options.InitialResourceLiquidCount);
+                replacementSupply.RecordInitialResourceJars(replacementSnapshot);
+
+                var previous = _session;
+                _session = replacement;
+                _supply = replacementSupply;
+                replacement = null; // Ownership transferred to the dispatcher.
+                previous?.Dispose();
+
+                return _session.CaptureSnapshot();
+            }
+            finally
+            {
+                // If preparation fails, dispose only the unpublished candidate.
+                replacement?.Dispose();
+            }
         });
     }
 
