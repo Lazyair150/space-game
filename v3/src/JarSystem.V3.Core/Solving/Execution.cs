@@ -54,6 +54,8 @@ public sealed record LiquidMove(LiquidMark Type, int Moved, int Remaining);
 /// <summary>一次路径事件中 Jar 载荷的请求、成功移动与剩余数量。</summary>
 public sealed record JarTransferSummary(int Requested, int Moved, int Remaining);
 public sealed record LiquidReservationChange(Zone Zone, LiquidMark Type, int Reserved, int Consumed, int Released, int Remaining);
+/// <summary>一只 Jar 的执行锁状态变化；ExecutionId 为空表示当前未被执行锁定。</summary>
+public sealed record JarLockChange(Jar Jar, string Zone, int? PreviousExecutionId, int? ExecutionId);
 
 /// <summary>一条执行事件；描述是给人看的，数值是给断言用的。</summary>
 public sealed record ExecutionEvent(
@@ -79,7 +81,8 @@ public sealed record ExecutionEvent(
     string? ActionDescription = null,
     string? StepStatus = null,
     bool CanRetry = false,
-    IReadOnlyList<ExecutionStepCheck>? StepChecks = null);
+    IReadOnlyList<ExecutionStepCheck>? StepChecks = null,
+    IReadOnlyList<JarLockChange>? JarLockChanges = null);
 
 /// <summary>
 /// 订单实现**过程**：直接用模型计划里的动作驱动世界。
@@ -104,6 +107,7 @@ public sealed class Execution
     private readonly HashSet<Jar> _operated;
     private readonly List<(Zone Zone, LiquidMark Type, int Count)> _plannedReservations = [];
     private readonly List<LiquidReservationChange> _terminalReservationChanges = [];
+    private readonly List<JarLockChange> _terminalJarLockChanges = [];
     // 预留数量只由 Zone 按 ExecutionId 记账；Execution 不复制数量，避免双账本漂移。
     private readonly IReadOnlyList<ModelStage> _stages;
     private int _stageIndex;
@@ -593,6 +597,7 @@ public sealed class Execution
 
         Emit(new ExecutionEvent(kind, reason, 0, 0, Cost: 0,
             LiquidReservationChanges: _terminalReservationChanges.Count == 0 ? null : _terminalReservationChanges.ToArray(),
+            JarLockChanges: _terminalJarLockChanges.Count == 0 ? null : _terminalJarLockChanges.ToArray(),
             StepStatus: stepStatus,
             CanRetry: canRetry,
             StepChecks: stepChecks));
@@ -764,7 +769,9 @@ public sealed class Execution
             0,
             Jars: _locked.ToList(),
             Cost: 0,
-            LiquidReservationChanges: reservationFacts.Length == 0 ? null : reservationFacts));
+            LiquidReservationChanges: reservationFacts.Length == 0 ? null : reservationFacts,
+            JarLockChanges: _locked.Select(jar =>
+                new JarLockChange(jar, _world.ZoneOf(jar).Name, null, _executionId)).ToArray()));
         _plannedReservations.Clear();
     }
 
@@ -1771,6 +1778,7 @@ public sealed class Execution
             StepStatus: "Faulted",
             CanRetry: false,
             LiquidReservationChanges: reservationChanges.Count == 0 ? null : reservationChanges.ToArray(),
+            JarLockChanges: _terminalJarLockChanges.Count == 0 ? null : _terminalJarLockChanges.ToArray(),
             StepChecks: stepChecks));
     }
 
@@ -1778,10 +1786,19 @@ public sealed class Execution
     {
         foreach (var jar in _locked)
         {
-            if (jar.ExecutionId == _executionId)
+            if (jar.ExecutionId != _executionId)
             {
-                jar.ExecutionId = null;
+                continue;
             }
+
+            var zone = new[] { _world.Resource, _world.Main, _world.Secondary, _world.Order }
+                .FirstOrDefault(candidate => candidate.Jars.Contains(jar));
+            if (zone is not null)
+            {
+                _terminalJarLockChanges.Add(new JarLockChange(jar, zone.Name, _executionId, null));
+            }
+
+            jar.ExecutionId = null;
         }
 
         MarkLockedZones(scope);
@@ -1856,7 +1873,7 @@ public sealed class Execution
         var enriched = executionEvent with
         {
             Sequence = _events.Count + 1,
-            SchemaVersion = 3,
+            SchemaVersion = 4,
             ExecutionId = _executionId,
             StageIndex = _stageIndex,
             Jars = executionEvent.Jars is null ? null : Array.AsReadOnly(executionEvent.Jars.ToArray()),
@@ -1864,6 +1881,8 @@ public sealed class Execution
             JarChanges = executionEvent.JarChanges is null ? null : Array.AsReadOnly(executionEvent.JarChanges.ToArray()),
             LiquidReservationChanges = executionEvent.LiquidReservationChanges is null ? null :
                 Array.AsReadOnly(executionEvent.LiquidReservationChanges.ToArray()),
+            JarLockChanges = executionEvent.JarLockChanges is null ? null :
+                Array.AsReadOnly(executionEvent.JarLockChanges.ToArray()),
             StepChecks = executionEvent.StepChecks is null ? null :
                 Array.AsReadOnly(executionEvent.StepChecks.ToArray()),
             ActionIndex = Math.Min(_nextAction, _plan.Actions.Count),
