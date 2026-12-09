@@ -1407,11 +1407,14 @@ public sealed class World
         IReadOnlyList<string>? appliedParticipants = null)
     {
         _commitFaulted = true;
+        // ExecutionLock allocates its ID inside the transition scope; the caller's
+        // executionId is intentionally null until that allocation has committed.
+        var faultExecutionId = scope.HasAssignedExecutionId ? scope.ExecutionId : executionId;
         _commitFaults.Add(new CommitFaultRecord(
             IncarnationId,
             identity?.CommitId,
             kind,
-            executionId,
+            faultExecutionId,
             phase,
             new FaultSite(kind, phase, $"{kind}.{phase}"),
             exception.Message,
