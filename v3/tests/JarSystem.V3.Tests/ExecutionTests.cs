@@ -186,6 +186,32 @@ public sealed class ExecutionTests
     }
 
     [Fact]
+    public void OperationWaitingProjectsEnqueuedQueueEntryAndWorldCommitId()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        var source = TestData.Jar("圆");
+        world.Resource.AddJar(source);
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        Assert.True(execution.Step());
+        Assert.False(execution.Step());
+
+        var waiting = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.OperationWaiting);
+        var enqueued = Assert.IsType<QueueEntryEnqueue>(waiting.QueueEntryEnqueued);
+        var commit = Assert.IsType<CommitEnvelope>(world.LastCommit);
+        var fact = Assert.IsType<QueueEnqueuedFact>(
+            Assert.Single(commit.Facts, item => item is QueueEnqueuedFact));
+
+        Assert.Equal(execution.ExecutionId, enqueued.ExecutionId);
+        Assert.Equal(source.Id, enqueued.JarId);
+        Assert.Equal(fact.Operation, enqueued.Operation);
+        Assert.Equal(fact.Position, enqueued.Position);
+        Assert.Equal(commit.Identity.CommitId.Value, waiting.CommitId);
+        Assert.Equal(TransitionKind.QueueEnqueue, commit.Kind);
+    }
+
+    [Fact]
     public void QueueResultConsumeCommitFaultRecordsResultProducedAndActuallyRemoved()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
