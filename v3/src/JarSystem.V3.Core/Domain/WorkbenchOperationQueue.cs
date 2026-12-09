@@ -54,7 +54,7 @@ internal sealed record WorkbenchQueueEntryIdentity(
 
 /// <summary>待消费结果的不可变身份与结果状态。</summary>
 internal sealed record WorkbenchPendingResultIdentity(
-    int ExecutionId, JarId JarId, WorkbenchOperation Operation, bool Executed, string? FailureReason);
+    int ExecutionId, JarId JarId, WorkbenchOperation Operation, bool Executed, string? FailureReason, long? ProducedCommitId = null);
 
 /// <summary>一次终态取消实际移除的队列项与待消费结果快照。</summary>
 internal sealed record WorkbenchQueueCancellation(
@@ -279,7 +279,8 @@ public sealed class WorkbenchOperationQueue
                 result.Entry.Jar.Id,
                 result.Entry.Operation,
                 result.Executed,
-                result.FailureReason))
+                result.FailureReason,
+                result.ProducedCommitId))
             .ToArray();
 
         return new WorkbenchQueueCancellation(
