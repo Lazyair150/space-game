@@ -20,6 +20,46 @@ public sealed class ExecutionTests
         return new OrderDemand(type, counts);
     }
 
+    private sealed class ThrowingDeliveryParticipant : ICommitParticipant
+    {
+        public IReadOnlyCollection<string> FactKinds { get; } =
+        [
+            nameof(ExecutionDeliveredFact),
+            nameof(AttemptSucceededFact),
+            nameof(OrderFulfilledFact),
+        ];
+
+        public bool ThrowOnDelivery { get; set; }
+
+        public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts) =>
+            WorldCommandResult.Success();
+
+        public void Apply(CommitContext context, IReadOnlyList<ICommitFact> facts)
+        {
+            if (ThrowOnDelivery && facts.Any(fact => fact is ExecutionDeliveredFact))
+                throw new InvalidOperationException("注入交付提交参与者故障。");
+        }
+    }
+
+    [Fact]
+    public void DeliveryCommitFaultMarksExecutionFaultedWithoutEmittingDelivered()
+    {
+        var world = new World(TestData.MainWorkbench(), TestData.Secondary());
+        world.Resource.AddJar(TestData.Jar("圆"));
+        var participant = new ThrowingDeliveryParticipant();
+        world.RegisterCommitParticipant(participant);
+
+        var execution = Execution.Create(
+            world,
+            Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
+        participant.ThrowOnDelivery = true;
+
+        Assert.Equal(ExecutionState.Faulted, execution.Run());
+        Assert.True(world.IsCommitFaulted);
+        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        Assert.DoesNotContain(execution.Events, item => item.Kind == ExecutionEventKind.Delivered);
+    }
+
     [Fact]
     public void UserExampleDelivers()
     {
