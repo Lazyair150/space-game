@@ -243,6 +243,7 @@ public sealed class WorldAuthorityTests
         var scope = new WorldTransitionScope(
             TransitionKind.Seal,
             executionId: null,
+            candidateCommitId: 1,
             new IntentLedger(world.IncarnationId, TransitionKind.Seal, "test"));
         scope.MarkChanged(world.Main);
         scope.Commit();
