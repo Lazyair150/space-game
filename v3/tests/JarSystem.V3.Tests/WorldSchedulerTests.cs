@@ -228,8 +228,13 @@ public sealed class WorldSchedulerTests
         Assert.Equal(CommitPhase.Apply, fault.Phase);
         Assert.Equal(executionId, fault.ExecutionId);
         Assert.Contains("注入执行取消提交故障", fault.Message);
-        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        var faultedEvent = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
         Assert.DoesNotContain(execution.Events, item => item.Kind == ExecutionEventKind.Aborted);
+        var released = Assert.Single(faultedEvent.LiquidReservationChanges!);
+        Assert.Same(world.Main, released.Zone);
+        Assert.Equal(LiquidMark.Yang, released.Type);
+        Assert.Equal(1, released.Released);
+        Assert.Equal(0, released.Remaining);
     }
 
     [Fact]
