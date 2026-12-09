@@ -30,16 +30,6 @@ public sealed class V3WorldSessionTests
         }
     }
 
-    private static void RegisterCommitParticipant(V3WorldSession session, ICommitParticipant participant)
-    {
-        var worldField = typeof(V3WorldSession).GetField(
-            "_world",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        Assert.NotNull(worldField);
-        var world = Assert.IsType<World>(worldField!.GetValue(session));
-        world.RegisterCommitParticipant(participant);
-    }
-
     private sealed class ThrowingExecutionLockParticipant : ICommitParticipant
     {
         public IReadOnlyCollection<string> FactKinds { get; } = ["ExecutionBound"];
@@ -600,10 +590,11 @@ public sealed class V3WorldSessionTests
     [Fact]
     public void StartOrderCommitFaultIsNotMisreportedAsInfeasible()
     {
-        using var session = V3WorldSession.Create(new V3WorldOptions(
-            MainWorkbench: Workbench(),
-            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
-        RegisterCommitParticipant(session, new ThrowingExecutionLockParticipant());
+        using var session = V3WorldSession.CreateWithCoreConfiguration(
+            new V3WorldOptions(
+                MainWorkbench: Workbench(),
+                InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]),
+            world => world.RegisterCommitParticipant(new ThrowingExecutionLockParticipant()));
 
         var request = new V3OrderRequest(
             V3OrderType.A,
@@ -623,10 +614,11 @@ public sealed class V3WorldSessionTests
     [Fact]
     public void AbortCommitFaultIsReportedAsWorldFaultedInsteadOfSuccess()
     {
-        using var session = V3WorldSession.Create(new V3WorldOptions(
-            MainWorkbench: Workbench(),
-            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
-        RegisterCommitParticipant(session, new ThrowingQueueCancellationParticipant());
+        using var session = V3WorldSession.CreateWithCoreConfiguration(
+            new V3WorldOptions(
+                MainWorkbench: Workbench(),
+                InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]),
+            world => world.RegisterCommitParticipant(new ThrowingQueueCancellationParticipant()));
 
         var liquidAdded = session.AddLiquid(
             V3ResourceAddress.InZone(V3Zone.Main),
