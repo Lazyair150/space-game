@@ -707,7 +707,7 @@ public sealed class V3WorldSessionTests
         var add = session.AddLiquid(V3ResourceAddress.InZone(V3Zone.Resource), invalid, 1);
         var transfer = session.TransferLiquid(
             V3ResourceAddress.InZone(V3Zone.Resource),
-            V3ResourceAddress.InZone(V3Zone.Main),
+            V3ResourceAddress.InZone(V3Zone.Resource),
             invalid);
 
         Assert.Equal(V3ErrorCode.InvalidArgument, add.ErrorCode);
