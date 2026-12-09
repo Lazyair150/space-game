@@ -47,9 +47,11 @@ internal sealed class WorldTransitionScope
     private int? _executionId;
     private bool _executionIdAssigned;
 
-    public WorldTransitionScope(TransitionKind kind, int? executionId, IntentLedger ledger)
+    public WorldTransitionScope(TransitionKind kind, int? executionId, long candidateCommitId, IntentLedger ledger)
     {
+        if (candidateCommitId <= 0) throw new ArgumentOutOfRangeException(nameof(candidateCommitId));
         Kind = kind;
+        CandidateCommitId = candidateCommitId;
         _executionId = executionId;
         Ledger = ledger ?? throw new ArgumentNullException(nameof(ledger));
         _changedView = _changed.AsReadOnly();
@@ -58,6 +60,9 @@ internal sealed class WorldTransitionScope
     }
 
     public TransitionKind Kind { get; }
+
+    /// <summary>本次转移预留的提交身份；普通无副作用拒绝不会消耗它，故障/成功提交使用同一候选编号。</summary>
+    public long CandidateCommitId { get; }
 
     /// <summary>本次转移的意图账本；业务意图、展开结果与事实草稿都登记在这里。</summary>
     public IntentLedger Ledger { get; }
