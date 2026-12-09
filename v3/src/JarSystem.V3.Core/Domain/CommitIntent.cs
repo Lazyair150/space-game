@@ -85,21 +85,21 @@ internal sealed record JarDeliverOp(Zone Zone, IReadOnlyList<Jar> Jars, int Exec
 internal sealed record ExpansionResult
 {
     public ExpansionResult(
-        IReadOnlyList<PrimitiveOp> ops,
-        IReadOnlyList<FactCandidate> candidates,
-        bool partial,
-        StopReason stopReason,
-        IReadOnlyList<ReadDependency> readDependencies)
+        IReadOnlyList<PrimitiveOp> Ops,
+        IReadOnlyList<FactCandidate> Candidates,
+        bool Partial,
+        StopReason StopReason,
+        IReadOnlyList<ReadDependency> ReadDependencies)
     {
-        ArgumentNullException.ThrowIfNull(ops);
-        ArgumentNullException.ThrowIfNull(candidates);
-        ArgumentNullException.ThrowIfNull(readDependencies);
+        ArgumentNullException.ThrowIfNull(Ops);
+        ArgumentNullException.ThrowIfNull(Candidates);
+        ArgumentNullException.ThrowIfNull(ReadDependencies);
 
-        Ops = Array.AsReadOnly(ops.ToArray());
-        Candidates = Array.AsReadOnly(candidates.ToArray());
-        Partial = partial;
-        StopReason = stopReason;
-        ReadDependencies = Array.AsReadOnly(readDependencies.ToArray());
+        this.Ops = Array.AsReadOnly(Ops.ToArray());
+        this.Candidates = Array.AsReadOnly(Candidates.ToArray());
+        this.Partial = Partial;
+        this.StopReason = StopReason;
+        this.ReadDependencies = Array.AsReadOnly(ReadDependencies.ToArray());
     }
 
     public IReadOnlyList<PrimitiveOp> Ops { get; }
