@@ -117,13 +117,16 @@ public sealed class ApiPublicSurfaceTests
             ["V3ExecutionJar"] = ["Id:V3JarId", "Liquid:V3Liquid", "Shape:String"],
             ["V3ExecutionJarMove"] = ["FromZone:String", "Id:V3JarId", "Liquid:V3Liquid", "Shape:String", "SourceIndex:Int32", "TargetIndex:Int32", "ToZone:String"],
             ["V3ExecutionJarChange"] = ["Id:V3JarId", "LiquidAfter:V3Liquid", "LiquidBefore:V3Liquid", "ShapeAfter:String", "ShapeBefore:String", "SlotIndex:Int32", "Zone:String"],
-            ["V3ExecutionEvent"] = ["ActionCount:Int32", "ActionDescription:String", "ActionIndex:Int32", "CanRetry:Boolean", "Cost:Int32", "DeliveredJars:IReadOnlyList<V3DeliveredJar>", "Description:String", "ExecutionId:Nullable<Int32>", "FromZone:String", "Handle:V3ExecutionHandle", "JarChanges:IReadOnlyList<V3ExecutionJarChange>", "JarCount:Int32", "JarLockChanges:IReadOnlyList<V3ExecutionJarLockChange>", "JarMoves:IReadOnlyList<V3ExecutionJarMove>", "JarTransfer:V3ExecutionJarTransfer", "Jars:IReadOnlyList<V3ExecutionJar>", "Kind:String", "LiquidCount:Int32", "LiquidMove:V3ExecutionLiquidMove", "LiquidReservationChanges:IReadOnlyList<V3ExecutionLiquidReservationChange>", "QueueCancellationChanges:IReadOnlyList<V3ExecutionQueueCancellationChange>", "Sequence:Int32", "StageIndex:Int32", "StepChecks:IReadOnlyList<V3ExecutionStepCheck>", "StepStatus:String", "ToZone:String"],
+            ["V3ExecutionEvent"] = ["ActionCount:Int32", "ActionDescription:String", "ActionIndex:Int32", "CanRetry:Boolean", "Cost:Int32", "DeliveredJars:IReadOnlyList<V3DeliveredJar>", "Description:String", "ExecutionId:Nullable<Int32>", "FromZone:String", "Handle:V3ExecutionHandle", "JarChanges:IReadOnlyList<V3ExecutionJarChange>", "JarCount:Int32", "JarLockChanges:IReadOnlyList<V3ExecutionJarLockChange>", "JarMoves:IReadOnlyList<V3ExecutionJarMove>", "JarTransfer:V3ExecutionJarTransfer", "Jars:IReadOnlyList<V3ExecutionJar>", "Kind:String", "LiquidCount:Int32", "LiquidMove:V3ExecutionLiquidMove", "LiquidReservationChanges:IReadOnlyList<V3ExecutionLiquidReservationChange>", "QueueCancellationChanges:IReadOnlyList<V3ExecutionQueueCancellationChange>", "QueueResultConsumed:V3ExecutionQueueResultConsumption", "Sequence:Int32", "StageIndex:Int32", "StepChecks:IReadOnlyList<V3ExecutionStepCheck>", "StepStatus:String", "ToZone:String"],
             ["V3ExecutionStepCheck"] = ["Actual:String", "Code:String", "Expected:String", "FailureReason:String", "Passed:Boolean", "Phase:String"],
             ["V3ExecutionJarTransfer"] = ["Moved:Int32", "Remaining:Int32", "Requested:Int32"],
             ["V3ExecutionLiquidMove"] = ["Moved:Int32", "Remaining:Int32", "Type:V3Liquid"],
             ["V3ExecutionLiquidReservationChange"] = ["Consumed:Int32", "Released:Int32", "Remaining:Int32", "Reserved:Int32", "Type:V3Liquid", "Zone:V3Zone"],
             ["V3ExecutionJarLockChange"] = ["ExecutionId:Nullable<Int32>", "Id:V3JarId", "PreviousExecutionId:Nullable<Int32>", "Zone:String"],
-            ["V3ExecutionQueueCancellationChange"] = ["CancelledEntries:Int32", "DiscardedResults:Int32", "Zone:String"],
+            ["V3ExecutionQueueCancellationChange"] = ["CancelledEntries:Int32", "CancelledItems:IReadOnlyList<V3ExecutionQueueEntryCancellation>", "DiscardedResults:Int32", "DiscardedResultItems:IReadOnlyList<V3ExecutionPendingResultDiscard>", "Zone:String"],
+            ["V3ExecutionQueueEntryCancellation"] = ["ExecutionId:Int32", "JarId:V3JarId", "Operation:String"],
+            ["V3ExecutionPendingResultDiscard"] = ["Executed:Boolean", "ExecutionId:Int32", "FailureReason:String", "JarId:V3JarId", "Operation:String"],
+            ["V3ExecutionQueueResultConsumption"] = ["ExecutionId:Int32", "JarId:V3JarId", "Operation:String"],
             ["V3LiquidStock"] = ["AvailableCount:Int32", "Count:Int32", "ReservedCount:Int32", "Type:V3Liquid"],
             ["V3Reservation"] = ["Count:Int32", "ExecutionId:Int32"],
             ["V3WorkbenchQueueEntry"] = ["ExecutionId:Int32", "JarExecutionId:Nullable<Int32>", "JarLiquid:V3Liquid", "JarShape:String", "Operation:String"],
@@ -144,7 +147,7 @@ public sealed class ApiPublicSurfaceTests
         Assert.Equal(
             new[] { "Gate", "WorkbenchOperation", "PhaseAdvance" },
             Enum.GetNames(contracts.GetType("JarSystem.V3.Contracts.V3OrderActionKind", throwOnError: true)!));
-        Assert.Equal("1.0.0-preview.15",
+        Assert.Equal("1.0.0-preview.16",
             contracts.GetType("JarSystem.V3.Contracts.V3ApiVersion", throwOnError: true)!
                 .GetField("Version", BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue());
     }
@@ -170,6 +173,9 @@ public sealed class ApiPublicSurfaceTests
                 "JarSystem.V3.Contracts.V3ExecutionLiquidMove",
                 "JarSystem.V3.Contracts.V3ExecutionLiquidReservationChange",
                 "JarSystem.V3.Contracts.V3ExecutionQueueCancellationChange",
+                "JarSystem.V3.Contracts.V3ExecutionQueueEntryCancellation",
+                "JarSystem.V3.Contracts.V3ExecutionPendingResultDiscard",
+                "JarSystem.V3.Contracts.V3ExecutionQueueResultConsumption",
                 "JarSystem.V3.Contracts.V3ExecutionSnapshot",
                 "JarSystem.V3.Contracts.V3ExecutionState",
                 "JarSystem.V3.Contracts.V3ExecutionStepCheck",
