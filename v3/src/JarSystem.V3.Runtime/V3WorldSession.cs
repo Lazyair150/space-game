@@ -578,6 +578,13 @@ public sealed class V3WorldSession : IDisposable
                         change.PreviousExecutionId,
                         change.ExecutionId)).ToArray())
                     : null;
+            IReadOnlyList<V3ExecutionQueueCancellationChange>? queueCancellationChanges =
+                item.QueueCancellationChanges is { Count: > 0 } queueItems
+                    ? Array.AsReadOnly(queueItems.Select(change => new V3ExecutionQueueCancellationChange(
+                        change.Zone,
+                        change.CancelledEntries,
+                        change.DiscardedResults)).ToArray())
+                    : null;
 
             events.Add(new V3ExecutionEvent(
                 handle,
@@ -607,7 +614,8 @@ public sealed class V3WorldSession : IDisposable
                     ? Array.AsReadOnly(checks.Select(check => new V3ExecutionStepCheck(
                         check.Phase, check.Code, check.Passed, check.Expected, check.Actual, check.FailureReason)).ToArray())
                     : null,
-                lockChanges));
+                lockChanges,
+                queueCancellationChanges));
         }
 
         return Array.AsReadOnly(events.ToArray());
