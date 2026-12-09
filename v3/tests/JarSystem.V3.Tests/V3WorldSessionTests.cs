@@ -40,6 +40,20 @@ public sealed class V3WorldSessionTests
         world.RegisterCommitParticipant(participant);
     }
 
+    private sealed class ThrowingExecutionLockParticipant : ICommitParticipant
+    {
+        public IReadOnlyCollection<string> FactKinds { get; } = ["ExecutionBound"];
+
+        public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts) =>
+            WorldCommandResult.Success();
+
+        public void Apply(CommitContext context, IReadOnlyList<ICommitFact> facts)
+        {
+            if (facts.Any(fact => fact is ExecutionBoundFact))
+                throw new InvalidOperationException("注入执行锁定提交参与者故障。");
+        }
+    }
+
     [Fact]
     public void WorldCreationRejectsDuplicateWorkbenchIdentityAsInvalidConfiguration()
     {
@@ -581,6 +595,30 @@ public sealed class V3WorldSessionTests
         Assert.Equal(V3ExecutionState.Delivered, execution!.State);
     }
 
+
+
+    [Fact]
+    public void StartOrderCommitFaultIsNotMisreportedAsInfeasible()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: Workbench(),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+        RegisterCommitParticipant(session, new ThrowingExecutionLockParticipant());
+
+        var request = new V3OrderRequest(
+            V3OrderType.A,
+            new Dictionary<V3JarType, int>
+            {
+                [new V3JarType("圆", V3Liquid.Empty)] = 1
+            });
+
+        var started = session.StartOrder(request, out _);
+
+        Assert.False(started.Accepted);
+        Assert.Equal(V3ErrorCode.WorldFaulted, started.ErrorCode);
+        Assert.True(session.CaptureSnapshot().IsFaulted);
+        Assert.Empty(session.CaptureSnapshot().Executions);
+    }
 
     [Fact]
     public void AbortCommitFaultIsReportedAsWorldFaultedInsteadOfSuccess()
