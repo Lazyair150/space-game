@@ -8,6 +8,21 @@ namespace JarSystem.V3.Tests;
 
 public sealed class WorldSchedulerTests
 {
+    private sealed class ToggleExecutionBoundFaultParticipant : ICommitParticipant
+    {
+        public IReadOnlyCollection<string> FactKinds { get; } = ["ExecutionBound"];
+        public bool ThrowOnApply { get; set; }
+
+        public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts) =>
+            WorldCommandResult.Success();
+
+        public void Apply(CommitContext context, IReadOnlyList<ICommitFact> facts)
+        {
+            if (ThrowOnApply && facts.Any(fact => fact is ExecutionBoundFact))
+                throw new InvalidOperationException("注入外部提交故障，模拟等待期间 World 已故障。");
+        }
+    }
+
     private static OrderDemand Demand(
         OrderType type,
         params (string Shape, LiquidMark Liquid, int Count)[] items)
@@ -53,6 +68,43 @@ public sealed class WorldSchedulerTests
         Assert.True(scheduler.TryStart(CircleDemand(), out var circleExecution));
 
         return (world, scheduler, longExecution!, circleExecution!);
+    }
+
+    [Fact]
+    public void WaitingExecutionBecomesFaultedWhenWorldWasFaultedByAnotherCommit()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        var participant = new ToggleExecutionBoundFaultParticipant();
+        world.RegisterCommitParticipant(participant);
+        world.Resource.AddJar(TestData.Jar("圆"));
+        var scheduler = new WorldScheduler(world);
+
+        Assert.True(scheduler.TryStart(
+            Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)),
+            out var execution));
+        for (var attempt = 0; attempt < 8 && execution!.State != ExecutionState.WaitingBench; attempt++)
+            execution.Step();
+        Assert.Equal(ExecutionState.WaitingBench, execution!.State);
+
+        var executionId = execution.ExecutionId!.Value;
+        participant.ThrowOnApply = true;
+        var injected = world.RunTransition(
+            TransitionKind.ExecutionAbort,
+            executionId,
+            scope =>
+            {
+                scope.MarkChanged(world.Main);
+                scope.AddFact(new ExecutionBoundFact(executionId, execution.LockedJars.Count));
+                return WorldCommandResult.Success();
+            });
+
+        Assert.Equal(WorldCommandRejection.CommitFaulted, injected.Rejection);
+        Assert.True(world.IsCommitFaulted);
+
+        scheduler.Tick();
+
+        Assert.Equal(ExecutionState.Faulted, execution.State);
+        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
     }
 
     [Fact]
