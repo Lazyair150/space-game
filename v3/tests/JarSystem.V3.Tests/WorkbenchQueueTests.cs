@@ -236,6 +236,7 @@ public sealed class WorkbenchQueueTests
         var head = queue.TryExecuteHead();
         Assert.True(head.Executed);
         Assert.Equal(1, queue.PendingResultCount);
+        Assert.Equal(1, queue.PendingResultCountForExecution(7));
         Assert.Single(queue.Entries);
 
         var cancelled = queue.CancelExecution(7);
