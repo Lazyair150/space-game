@@ -178,7 +178,7 @@ public sealed class ExecutionTests
         Assert.Equal(TransitionKind.ExecutionDeliver, fault.Kind);
         Assert.Equal(executionId, fault.ExecutionId);
         Assert.Equal(CommitPhase.Apply, fault.Phase);
-        Assert.Contains(nameof(ExecutionDeliveredFact), fault.FactKinds);
+        Assert.Contains(nameof(ExecutionDeliveredFact), fault.FactKinds!);
         Assert.Null(source.ExecutionId);
         Assert.Equal(1, world.Main.StoredLiquidCount);
         Assert.Equal(0, world.Main.ReservedLiquidCount);
