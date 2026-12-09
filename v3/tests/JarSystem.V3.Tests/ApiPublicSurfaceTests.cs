@@ -169,6 +169,7 @@ public sealed class ApiPublicSurfaceTests
                 "JarSystem.V3.Contracts.V3ExecutionJarTransfer",
                 "JarSystem.V3.Contracts.V3ExecutionLiquidMove",
                 "JarSystem.V3.Contracts.V3ExecutionLiquidReservationChange",
+                "JarSystem.V3.Contracts.V3ExecutionQueueCancellationChange",
                 "JarSystem.V3.Contracts.V3ExecutionSnapshot",
                 "JarSystem.V3.Contracts.V3ExecutionState",
                 "JarSystem.V3.Contracts.V3ExecutionStepCheck",
