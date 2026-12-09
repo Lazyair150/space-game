@@ -1750,7 +1750,8 @@ public sealed class Execution
                 Cost: 0,
                 StepStatus: "Failed",
                 CanRetry: false,
-                StepChecks: deliveryChecks));
+                StepChecks: deliveryChecks,
+                CommitId: delivered.CommitId));
             return _state;
         }
         return _state;
