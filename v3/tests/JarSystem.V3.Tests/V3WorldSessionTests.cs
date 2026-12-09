@@ -1251,6 +1251,14 @@ public sealed class V3WorldSessionTests
         var move = Assert.Single(moved.JarMoves!);
         var deliveredJar = Assert.Single(delivered.DeliveredJars!);
         var deliveredLockChange = Assert.Single(delivered.JarLockChanges!);
+        Assert.True(locked.CommitId.HasValue);
+        Assert.True(gate.CommitId.HasValue);
+        Assert.True(delivered.CommitId.HasValue);
+        Assert.True(locked.CommitId < gate.CommitId);
+        Assert.True(gate.CommitId < delivered.CommitId);
+        Assert.Equal(session.CaptureSnapshot().Id, locked.WorldId);
+        Assert.Equal(locked.WorldId, gate.WorldId);
+        Assert.Equal(gate.WorldId, delivered.WorldId);
         Assert.Equal(deliveredJar.Id, deliveredLockChange.Id);
         Assert.Equal("订单区", deliveredLockChange.Zone);
         Assert.Equal(locked.ExecutionId, deliveredLockChange.PreviousExecutionId);
