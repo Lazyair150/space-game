@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - v3/event-model-contract
+      - v3/architecture-governance
     paths:
       - "v3/**"
       - ".github/workflows/v3-ci.yml"
@@ -155,6 +156,13 @@ jobs:
             -d '{"liquid":"Yang","unitsPerInterval":2,"intervalCycles":5,"bufferCapacity":10,"deliveryRate":2}')
           liquid_id=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["producerId"])' "$liquid_producer")
           curl --max-time 15 --fail --silent -X DELETE "http://127.0.0.1:5080/api/supply/producers/$liquid_id" > /dev/null
+          echo "Smoke: supply control endpoint error mapping"
+          missing_pause_status=$(curl --max-time 15 --silent -o /tmp/v3-missing-pause.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/supply/producers/missing-producer/pause -H 'Content-Type: application/json' -d '{"paused":true}')
+          test "$missing_pause_status" = "404"
+          missing_rate_status=$(curl --max-time 15 --silent -o /tmp/v3-missing-rate.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/supply/producers/missing-producer/rate -H 'Content-Type: application/json' -d '{"unitsPerInterval":1,"intervalCycles":2}')
+          test "$missing_rate_status" = "404"
+          invalid_rate_status=$(curl --max-time 15 --silent -o /tmp/v3-invalid-rate.json -w '%{http_code}' -X POST "http://127.0.0.1:5080/api/supply/producers/$liquid_id/rate" -H 'Content-Type: application/json' -d '{"unitsPerInterval":1,"intervalCycles":0}')
+          test "$invalid_rate_status" = "400"
 
           echo "Smoke: bounded multi-cycle world flow"
           curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/simulation/cycles/3 > /tmp/v3-flow.json
