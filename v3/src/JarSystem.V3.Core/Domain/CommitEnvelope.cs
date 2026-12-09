@@ -77,8 +77,8 @@ internal sealed record QueueCancellation(
     string Queue,
     int Count,
     int PendingResultsRemoved = 0,
-    IReadOnlyList<WorkbenchQueueEntry>? CancelledEntries = null,
-    IReadOnlyList<WorkbenchHeadResult>? DiscardedResults = null);
+    IReadOnlyList<WorkbenchQueueEntryIdentity>? CancelledEntries = null,
+    IReadOnlyList<WorkbenchPendingResultIdentity>? DiscardedResults = null);
 
 internal sealed record QueueCancelledFact(int ExecutionId, IReadOnlyList<QueueCancellation> Queues) : ICommitFact
 {
