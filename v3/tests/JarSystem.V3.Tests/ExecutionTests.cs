@@ -24,9 +24,9 @@ public sealed class ExecutionTests
     {
         public IReadOnlyCollection<string> FactKinds { get; } =
         [
-            nameof(ExecutionDeliveredFact),
-            nameof(AttemptSucceededFact),
-            nameof(OrderFulfilledFact),
+            "ExecutionDelivered",
+            "AttemptSucceeded",
+            "OrderFulfilled",
         ];
 
         public bool ThrowOnDelivery { get; set; }
