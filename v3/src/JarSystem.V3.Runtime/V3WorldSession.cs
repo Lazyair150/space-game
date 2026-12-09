@@ -250,7 +250,13 @@ public sealed class V3WorldSession : IDisposable
         var guard = CheckWritable();
         if (guard is { } rejected) return rejected;
         if (!TryResolveAddress(target, out var zone, out var addressError)) return addressError;
-        var result = _world.TryAddLiquid(zone, ToCore(type), count);
+        V3Domain.LiquidMark liquid;
+        try { liquid = ToCore(type); }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, exception.Message);
+        }
+        var result = _world.TryAddLiquid(zone, liquid, count);
         TrackFault(result);
         var apiResult = Map(result);
         if (apiResult.Accepted) NotifyStateChanged("liquid-added");
@@ -280,7 +286,13 @@ public sealed class V3WorldSession : IDisposable
         if (!TryResolveCoreAddress(source, out var coreSource, out var sourceError)) return sourceError;
         if (!TryResolveCoreAddress(target, out var coreTarget, out var targetError)) return targetError;
 
-        var result = _world.TryTransferLiquid(coreSource, coreTarget, ToCore(type));
+        V3Domain.LiquidMark liquid;
+        try { liquid = ToCore(type); }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, exception.Message);
+        }
+        var result = _world.TryTransferLiquid(coreSource, coreTarget, liquid);
         TrackFault(result);
         var apiResult = Map(result);
         if (apiResult.Accepted) NotifyStateChanged("liquid-transferred");

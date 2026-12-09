@@ -698,6 +698,29 @@ public sealed class V3WorldSessionTests
     }
 
     [Fact]
+    public void InvalidLiquidEnumIsRejectedAsInvalidArgumentByAddAndTransfer()
+    {
+        using var session = V3WorldSession.Create();
+        var before = session.CaptureSnapshot();
+        var invalid = (V3Liquid)999;
+
+        var add = session.AddLiquid(V3ResourceAddress.InZone(V3Zone.Resource), invalid, 1);
+        var transfer = session.TransferLiquid(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            V3ResourceAddress.InZone(V3Zone.Main),
+            invalid);
+
+        Assert.Equal(V3ErrorCode.InvalidArgument, add.ErrorCode);
+        Assert.Equal(V3ErrorCode.InvalidArgument, transfer.ErrorCode);
+        var after = session.CaptureSnapshot();
+        Assert.Equal(
+            before.Zones.Single(zone => zone.Zone == V3Zone.Resource).Liquids,
+            after.Zones.Single(zone => zone.Zone == V3Zone.Resource).Liquids);
+        Assert.Equal(before.Version, after.Version);
+        Assert.Equal(before.SessionRevision, after.SessionRevision);
+    }
+
+    [Fact]
     public void DisposedSessionRejectsFurtherCommands()
     {
         var session = V3WorldSession.Create();

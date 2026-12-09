@@ -225,6 +225,14 @@ jobs:
             -H 'Content-Type: application/json' \
             -d '{"zone":"Resource","type":"Yin","count":0}')
           test "$invalid_resource_liquid_status" = "400"
+          invalid_resource_liquid_enum_status=$(curl --max-time 15 --silent -o /tmp/v3-invalid-resource-liquid-enum.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/resources/liquids \
+            -H 'Content-Type: application/json' \
+            -d '{"zone":"Resource","type":999,"count":1}')
+          test "$invalid_resource_liquid_enum_status" = "400"
+          invalid_transfer_liquid_enum_status=$(curl --max-time 15 --silent -o /tmp/v3-invalid-transfer-liquid-enum.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/resources/liquids/transfer \
+            -H 'Content-Type: application/json' \
+            -d '{"source":{"zone":"Resource"},"target":{"zone":"Main"},"type":999}')
+          test "$invalid_transfer_liquid_enum_status" = "400"
 
           echo "Smoke: create, update and delete configured producers"
           jar_producer=$(curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/supply/producers/jar \
