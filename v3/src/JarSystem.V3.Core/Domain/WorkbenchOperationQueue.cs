@@ -88,6 +88,9 @@ public sealed class WorkbenchOperationQueue
     internal bool HasPendingResultForExecution(int executionId) =>
         _results.Keys.Any(key => key.ExecutionId == executionId);
 
+    internal int PendingResultCountForExecution(int executionId) =>
+        _results.Keys.Count(key => key.ExecutionId == executionId);
+
     internal bool HasPendingResults => _results.Count > 0;
 
     public int PendingResultCount => _results.Count;
