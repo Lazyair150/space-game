@@ -67,6 +67,8 @@ public sealed class V3WorldSession : IDisposable
 
         foreach (var seed in options.InitialJars ?? Array.Empty<V3InitialJar>())
         {
+            if (seed is null)
+                throw new ArgumentException("初始 Jar 条目不能为空。", nameof(options));
             var zone = GetCoreZone(seed.Zone);
             if (zone.IsWorkbenchSlot && zone.Workbench is null)
                 throw new ArgumentException($"初始 Jar 不能放入空工作台槽位：{seed.Zone}。", nameof(options));

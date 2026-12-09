@@ -156,6 +156,12 @@ jobs:
             -d '{"maxTicks":100001}')
           test "$invalid_run_idle_high_status" = "400"
 
+          echo "Smoke: malformed world bootstrap entries are rejected as bad requests"
+          null_initial_jar_status=$(curl --max-time 15 --silent -o /tmp/v3-null-initial-jar.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/world/recreate \
+            -H 'Content-Type: application/json' \
+            -d '{"initialJars":[null]}')
+          test "$null_initial_jar_status" = "400"
+
           echo "Smoke: resource zone bootstrap configuration"
           recreate_status=$(curl --max-time 15 --silent --show-error -o /tmp/v3-recreated-world.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/world/recreate \
             -H 'Content-Type: application/json' \
