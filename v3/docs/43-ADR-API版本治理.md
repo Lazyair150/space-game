@@ -57,3 +57,5 @@
 - `1.0.0-preview.15`：执行观察事件新增队列取消明细 `V3ExecutionQueueCancellationChange`，分别表达被取消的 FIFO 队列项数量与被清理的待消费结果缓存数量；补充仅清理 PendingResult 时的事实记录。
 - `1.0.0-preview.16`：执行观察事件新增队列逐项身份（取消 QueueEntry、丢弃 PendingResult、消费结果），并补充队列入队与消费提交事实中的 JarId / Operation；ExecutionEvent SchemaVersion=6。
 - `1.0.0-preview.17`：执行观察事件新增 `QueueResultProduced`，表达 PendingResult 的产生身份、执行成功/拒绝状态、失败原因、操作前后类型与预留液消费量；Faulted 事件可区分结果已产生但未消费、结果已实际取走但消费提交故障。ExecutionEvent SchemaVersion=7。
+
+- 1.0.0-preview.18：OperationWaiting 执行观察事件新增 QueueEntryEnqueued（ExecutionId / JarId / Operation / Position）与对应 QueueEnqueue CommitId；Runtime 可将执行局部事件关联到 WorldId + CommitId 的全局提交顺序。ExecutionEvent SchemaVersion=8。
