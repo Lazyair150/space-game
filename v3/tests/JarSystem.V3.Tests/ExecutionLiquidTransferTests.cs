@@ -236,8 +236,18 @@ public sealed class ExecutionLiquidTransferTests
 
         var queue = world.Main.Workbench!.OperationQueue;
         Assert.Equal(1, queue.Count);
-        var applied = queue.TryExecuteHead();
-        Assert.True(applied.Executed);
+        WorkbenchHeadResult? applied = null;
+        var production = world.RunTransition(
+            TransitionKind.QueueExecute,
+            executionId,
+            scope =>
+            {
+                applied = queue.TryExecuteHead(scope);
+                Assert.True(applied.Executed);
+                return WorldCommandResult.Success();
+            });
+        Assert.True(production.Accepted);
+        var producedCommitId = world.LastCommit!.Identity.CommitId.Value;
         Assert.Equal(1, queue.PendingResultCountForExecution(executionId));
         Assert.Equal(0, queue.Count);
 
@@ -254,6 +264,7 @@ public sealed class ExecutionLiquidTransferTests
         Assert.Equal(applied.Entry!.Operation, discarded.Operation);
         Assert.True(discarded.Executed);
         Assert.Null(discarded.FailureReason);
+        Assert.Equal(producedCommitId, discarded.ProducedCommitId);
         Assert.Equal(0, queue.PendingResultCountForExecution(executionId));
     }
 
