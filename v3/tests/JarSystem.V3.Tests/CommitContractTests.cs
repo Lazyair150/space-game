@@ -324,6 +324,40 @@ public sealed class CommitContractTests
     }
 
     [Fact]
+    public void SuccessfulTransitionMissingExpectedBusinessFactEntersCommitFault()
+    {
+        var world = CreateWorld();
+        var jar = TestData.Jar("圆");
+
+        var result = world.RunTransition(
+            TransitionKind.ExecutionLock,
+            17,
+            scope =>
+            {
+                scope.Ledger.Register(new BusinessIntent(
+                    BusinessIntentKind.ExecutionLock,
+                    "lock must publish ExecutionBound",
+                    [nameof(ExecutionBoundFact)]));
+                scope.Ledger.Freeze();
+                scope.Ledger.MarkChecked();
+                scope.Ledger.MarkApplying();
+                world.Resource.AddJar(jar, scope);
+                scope.Ledger.MarkApplied();
+                return WorldCommandResult.Success();
+            });
+
+        Assert.Equal(WorldCommandRejection.CommitFaulted, result.Rejection);
+        Assert.True(world.IsCommitFaulted);
+        Assert.Contains(jar, world.Resource.Jars);
+        Assert.Equal(0, world.Version);
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(TransitionKind.ExecutionLock, fault.Kind);
+        Assert.Equal(CommitPhase.Validate, fault.Phase);
+        Assert.Equal(17, fault.ExecutionId);
+        Assert.Empty(fault.FactKinds!);
+    }
+
+    [Fact]
     public void GateOpenedFactCarriesAcceptedPrefixAndStopReason()
     {
         var world = new World(TestData.MainWorkbench(jarCapacity: 2), TestData.Secondary());
