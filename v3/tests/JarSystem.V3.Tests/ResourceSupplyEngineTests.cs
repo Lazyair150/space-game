@@ -320,11 +320,13 @@ public sealed class ResourceSupplyEngineTests
         {
             supply.SetRate("jar-circle-empty", 2, 4);
             supply.AdvanceSupplyCycle(session);
+            return supply.Snapshot();
         });
         updateHost.InvokeSupply((session, supply) =>
         {
             supply.UpdateProducer("jar-circle-empty", "圆", V3Liquid.Empty, 2, 4, 8, 1);
             supply.AdvanceSupplyCycle(session);
+            return supply.Snapshot();
         });
         var setRate = setRateHost.InvokeSupply((_, supply) => supply.SetRate("jar-circle-empty", 1, 6));
         var update = updateHost.InvokeSupply((_, supply) =>
