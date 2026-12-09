@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using JarSystem.V3.Core.Domain;
 using Xunit;
 
@@ -75,6 +77,7 @@ public sealed class LiquidReservationTransferTests
         Assert.Equal(1, target.ReservedLiquidCountFor(22, LiquidMark.Yang));
         Assert.Equal(2, target.LiquidCount(LiquidMark.Yang));
     }
+
     [Fact]
     public void PartialJarGateKeepsRequestedLiquidBatchWhole()
     {
@@ -126,5 +129,4 @@ public sealed class LiquidReservationTransferTests
         Assert.Equal(0, target.LiquidCount(LiquidMark.Yang));
         Assert.Equal(0, target.ReservedLiquidCountFor(11, LiquidMark.Yang));
     }
-
 }
