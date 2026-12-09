@@ -165,6 +165,44 @@ public sealed class ExecutionLiquidTransferTests
 
 
     [Fact]
+    public void AbortRecordsIdentityOfEachCancelledWorkbenchQueueEntry()
+    {
+        var main = new Workbench(
+            4,
+            4,
+            new[] { TestData.Shape("圆") },
+            Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang },
+            LiquidMark.Yang,
+            0);
+        var world = new World(main, TestData.Secondary());
+        var sourceJar = TestData.Jar("圆");
+        world.Resource.AddJar(sourceJar);
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        var executionId = execution.ExecutionId!.Value;
+
+        Assert.True(execution.Step());
+        Assert.False(execution.Step());
+        var queue = world.Main.Workbench!.OperationQueue;
+        var queued = Assert.Single(queue.Entries);
+        Assert.Same(sourceJar, queued.Jar);
+
+        Assert.Equal(ExecutionState.Aborted, execution.Abort("取消尚未执行的工作台队列项。"));
+
+        var aborted = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Aborted);
+        var cancellation = Assert.Single(aborted.QueueCancellationChanges!);
+        Assert.Equal(1, cancellation.CancelledEntries);
+        Assert.Equal(0, cancellation.DiscardedResults);
+        var cancelled = Assert.Single(cancellation.CancelledItems!);
+        Assert.Equal(executionId, cancelled.ExecutionId);
+        Assert.Equal(sourceJar.Id, cancelled.JarId);
+        Assert.Equal(queued.Operation, cancelled.Operation);
+        Assert.Empty(queue.Entries);
+    }
+
+    [Fact]
     public void AbortRecordsPendingWorkbenchResultEvenWhenNoQueueEntryRemains()
     {
         var main = new Workbench(
