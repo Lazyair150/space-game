@@ -140,8 +140,27 @@ public sealed class ExecutionLiquidTransferTests
             change.Type == LiquidMark.Yang &&
             change.Released == 1 &&
             change.Remaining == 0);
-        // Execution observations must expose the Jar lock release that actually occurred.
-        Assert.NotNull(typeof(ExecutionEvent).GetProperty("JarLockChanges"));
+        var lockedEvent = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Locked);
+        Assert.Equal(4, lockedEvent.SchemaVersion);
+        Assert.Equal(2, lockedEvent.JarLockChanges!.Count);
+        Assert.All(lockedEvent.JarLockChanges, change =>
+        {
+            Assert.Null(change.PreviousExecutionId);
+            Assert.Equal(executionId, change.ExecutionId);
+        });
+
+        // The terminal event records the actual post-Gate locations at which locks were released.
+        Assert.Equal(2, failedEvent.JarLockChanges!.Count);
+        Assert.Contains(failedEvent.JarLockChanges, change =>
+            ReferenceEquals(change.Jar, firstJar) &&
+            change.Zone == world.Main.Name &&
+            change.PreviousExecutionId == executionId &&
+            change.ExecutionId is null);
+        Assert.Contains(failedEvent.JarLockChanges, change =>
+            ReferenceEquals(change.Jar, secondJar) &&
+            change.Zone == world.Resource.Name &&
+            change.PreviousExecutionId == executionId &&
+            change.ExecutionId is null);
     }
 
 }
