@@ -104,7 +104,7 @@ public sealed class V3JarIdentityFailureMatrixTests
         if (expectedCount > 0)
         {
             Assert.True(jars.Contains(expectedId));
-            Assert.Contains(reverse.Keys.Cast<object>(), key => key is not null);
+            Assert.Equal(expectedId, Assert.Single(reverse.Values.Cast<V3JarId>()));
         }
     }
 
