@@ -63,8 +63,8 @@ public sealed record PendingWorkbenchResultDiscard(
     int ExecutionId, JarId JarId, WorkbenchOperation Operation, bool Executed, string? FailureReason);
 public sealed record QueueResultProduction(
     int ExecutionId, JarId JarId, WorkbenchOperation Operation,
-    bool Executed, string? FailureReason, JarType? Before, JarType? After, int ReservedLiquidConsumed);
-public sealed record QueueResultConsumption(int ExecutionId, JarId JarId, WorkbenchOperation Operation);
+    bool Executed, string? FailureReason, JarType? Before, JarType? After, int ReservedLiquidConsumed, long? CommitId = null);
+public sealed record QueueResultConsumption(int ExecutionId, JarId JarId, WorkbenchOperation Operation, long? CommitId = null);
 public sealed record QueueCancellationChange(
     string Zone,
     int CancelledEntries,
@@ -1409,11 +1409,13 @@ public sealed class Execution
                               throw new InvalidOperationException("执行实例没有 id。");
         WorkbenchHeadResult? result = null;
         var resultTaken = false;
+        long? consumeCommitId = null;
         var take = _world.RunTransition(
             TransitionKind.QueueResultConsume,
             takeExecutionId,
             scope =>
             {
+                consumeCommitId = scope.CandidateCommitId;
                 if (!pendingQueue.TryTakeResult(takeExecutionId, _pendingSource!, out var taken))
                 {
                     return WorldCommandResult.Reject(
@@ -1445,7 +1447,7 @@ public sealed class Execution
                     jarChanges: BuildWorkbenchJarChanges(pendingZone, result),
                     liquidReservationChanges: BuildWorkbenchReservationChanges(pendingZone, result),
                     queueResultProduced: ToQueueResultProduction(result),
-                    queueResultConsumed: resultTaken ? ToQueueResultConsumption(result) : null);
+                    queueResultConsumed: resultTaken ? ToQueueResultConsumption(result, consumeCommitId) : null);
             }
 
             _state = ExecutionState.WaitingBench;
@@ -1463,7 +1465,7 @@ public sealed class Execution
             return SkipAction(
                 reason,
                 checks,
-                resultTaken ? ToQueueResultConsumption(result) : null,
+                resultTaken ? ToQueueResultConsumption(result, consumeCommitId) : null,
                 ToQueueResultProduction(result));
         }
 
@@ -1529,7 +1531,7 @@ public sealed class Execution
                     result.After!.Value),
             ],
             LiquidReservationChanges: operationReservationChanges,
-            QueueResultConsumed: ToQueueResultConsumption(result),
+            QueueResultConsumed: ToQueueResultConsumption(result, consumeCommitId),
             QueueResultProduced: ToQueueResultProduction(result),
             StepStatus: postconditionSatisfied ? "Succeeded" : "ObservedMismatch",
             CanRetry: false,
@@ -1772,13 +1774,14 @@ public sealed class Execution
         return new QueueResultProduction(
             entry.ExecutionId, entry.Jar.Id, entry.Operation,
             result.Executed, result.FailureReason, result.Before, result.After,
-            result.ReservedLiquidConsumed);
+            result.ReservedLiquidConsumed,
+            result.ProducedCommitId);
     }
 
-    private static QueueResultConsumption? ToQueueResultConsumption(WorkbenchHeadResult? result)
+    private static QueueResultConsumption? ToQueueResultConsumption(WorkbenchHeadResult? result, long? commitId = null)
     {
         if (result?.Entry is not { } entry) return null;
-        return new QueueResultConsumption(entry.ExecutionId, entry.Jar.Id, entry.Operation);
+        return new QueueResultConsumption(entry.ExecutionId, entry.Jar.Id, entry.Operation, commitId);
     }
 
     private static IReadOnlyList<JarChange>? BuildWorkbenchJarChanges(
