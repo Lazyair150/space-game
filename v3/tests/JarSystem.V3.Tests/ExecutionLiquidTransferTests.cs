@@ -140,6 +140,8 @@ public sealed class ExecutionLiquidTransferTests
             change.Type == LiquidMark.Yang &&
             change.Released == 1 &&
             change.Remaining == 0);
+        // Execution observations must expose the Jar lock release that actually occurred.
+        Assert.NotNull(typeof(ExecutionEvent).GetProperty("JarLockChanges"));
     }
 
 }
