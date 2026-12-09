@@ -1685,6 +1685,8 @@ public sealed class Execution
             Cost: 0,
             StepStatus: "Faulted",
             CanRetry: false,
+            LiquidReservationChanges: _terminalReservationChanges.Count == 0 ? null :
+                _terminalReservationChanges.ToArray(),
             StepChecks: stepChecks));
     }
 
