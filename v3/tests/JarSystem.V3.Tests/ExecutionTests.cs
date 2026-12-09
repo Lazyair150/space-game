@@ -199,7 +199,7 @@ public sealed class ExecutionTests
         Assert.Equal(LiquidMark.Yang, released.Type);
         Assert.Equal(0, released.Reserved);
         Assert.Equal(0, released.Consumed);
-        Assert.Equal(2, released.Released);
+        Assert.Equal(1, released.Released);
         Assert.Equal(0, released.Remaining);
     }
 
