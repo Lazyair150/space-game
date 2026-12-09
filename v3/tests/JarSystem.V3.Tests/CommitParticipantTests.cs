@@ -86,6 +86,41 @@ public sealed class CommitParticipantTests
     }
 
     [Fact]
+    public void ParticipantFactKindsAreSnapshottedAtRegistration()
+    {
+        var world = CreateWorld();
+        var mutableKinds = new List<string> { "ExecutionBound" };
+        var participant = new RecordingParticipant(mutableKinds.ToArray());
+        world.RegisterCommitParticipant(participant);
+        mutableKinds[0] = "ExecutionDelivered";
+
+        var result = world.RunTransition(
+            TransitionKind.ExecutionLock,
+            null,
+            scope =>
+            {
+                scope.AddFact(new ExecutionBoundFact(1, 1));
+                return WorldCommandResult.Success();
+            });
+
+        Assert.True(result.Accepted);
+        Assert.Equal(1, participant.ValidateCalls);
+        Assert.Equal(1, participant.ApplyCalls);
+    }
+
+    [Fact]
+    public void ParticipantRegistrationRejectsDuplicateAndBlankFactKinds()
+    {
+        var duplicateWorld = CreateWorld();
+        var duplicate = new RecordingParticipant("ExecutionBound", "ExecutionBound");
+        Assert.Throws<ArgumentException>(() => duplicateWorld.RegisterCommitParticipant(duplicate));
+
+        var blankWorld = CreateWorld();
+        var blank = new RecordingParticipant(" ");
+        Assert.Throws<ArgumentException>(() => blankWorld.RegisterCommitParticipant(blank));
+    }
+
+    [Fact]
     public void ParticipantValidatesThenAppliesWithFacts()
     {
         var world = CreateWorld();

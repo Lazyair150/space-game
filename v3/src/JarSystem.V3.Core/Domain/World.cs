@@ -34,6 +34,7 @@ public sealed class World
     private readonly List<CommitFaultRecord> _commitFaults = [];
     private IWorldCommitObserver[] _commitObservers = [];
     private readonly List<ICommitParticipant> _commitParticipants = [];
+    private readonly Dictionary<ICommitParticipant, HashSet<string>> _participantFactKinds = new(ReferenceEqualityComparer.Instance);
     private const int CommitErrorLogLimit = 16;
     private readonly List<string> _commitObserverErrors = [];
     private readonly List<string> _commitSnapshotErrors = [];
@@ -641,9 +642,22 @@ public sealed class World
             throw new InvalidOperationException("提交参与者必须在世界产生第一次提交之前注册。");
         }
 
-        foreach (var existing in _commitParticipants)
+        var declaredKinds = participant.FactKinds?.ToArray()
+            ?? throw new ArgumentException("提交参与者必须声明事实种类。", nameof(participant));
+        if (declaredKinds.Length == 0 || declaredKinds.Any(string.IsNullOrWhiteSpace))
         {
-            var duplicate = existing.FactKinds.FirstOrDefault(kind => participant.FactKinds.Contains(kind));
+            throw new ArgumentException("提交参与者必须声明至少一个非空事实种类。", nameof(participant));
+        }
+
+        var ownedKinds = new HashSet<string>(declaredKinds, StringComparer.Ordinal);
+        if (ownedKinds.Count != declaredKinds.Length)
+        {
+            throw new ArgumentException("同一提交参与者不能重复声明事实种类。", nameof(participant));
+        }
+
+        foreach (var existingKinds in _participantFactKinds.Values)
+        {
+            var duplicate = existingKinds.FirstOrDefault(ownedKinds.Contains);
             if (duplicate is not null)
             {
                 throw new InvalidOperationException($"事实种类 {duplicate} 已经由另一个参与者应用。");
@@ -651,6 +665,7 @@ public sealed class World
         }
 
         _commitParticipants.Add(participant);
+        _participantFactKinds.Add(participant, ownedKinds);
     }
 
     internal bool UnregisterCommitObserver(IWorldCommitObserver observer)
@@ -1255,7 +1270,8 @@ public sealed class World
                 logicalActionId ?? DefaultLogicalActionId(kind));
 
             var participants = _commitParticipants
-                .Where(participant => participant.FactKinds.Any(kind => scope.Facts.Any(fact => fact.Kind == kind)))
+                .Where(participant => _participantFactKinds[participant]
+                    .Any(kind => scope.Facts.Any(fact => string.Equals(fact.Kind, kind, StringComparison.Ordinal))))
                 .ToList();
             // 参与者上下文携带预发布区/队列版本：CommitInfo 携带发布后版本，两者语义不同。
             var participantChangedZones = scope.ChangedZones
