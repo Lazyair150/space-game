@@ -1,4 +1,5 @@
 using JarSystem.V3.Contracts;
+using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Runtime;
 using Xunit;
 
@@ -14,6 +15,30 @@ public sealed class V3WorldSessionTests
         AcceptedLiquids: [V3Liquid.Yin, V3Liquid.Yang],
         StoredLiquidType: V3Liquid.Yin,
         StoredLiquidCount: 0);
+
+    private sealed class ThrowingQueueCancellationParticipant : ICommitParticipant
+    {
+        public IReadOnlyCollection<string> FactKinds { get; } = ["QueueCancelled"];
+
+        public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts) =>
+            WorldCommandResult.Success();
+
+        public void Apply(CommitContext context, IReadOnlyList<ICommitFact> facts)
+        {
+            if (facts.Any(fact => fact is QueueCancelledFact))
+                throw new InvalidOperationException("注入队列取消提交参与者故障。");
+        }
+    }
+
+    private static void RegisterCommitParticipant(V3WorldSession session, ICommitParticipant participant)
+    {
+        var worldField = typeof(V3WorldSession).GetField(
+            "_world",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(worldField);
+        var world = Assert.IsType<World>(worldField!.GetValue(session));
+        world.RegisterCommitParticipant(participant);
+    }
 
     [Fact]
     public void WorldCreationRejectsDuplicateWorkbenchIdentityAsInvalidConfiguration()
@@ -554,6 +579,49 @@ public sealed class V3WorldSessionTests
         Assert.Equal("ExecutionTerminal", terminal.DetailCode);
         Assert.True(session.TryGetExecution(handle, out var execution));
         Assert.Equal(V3ExecutionState.Delivered, execution!.State);
+    }
+
+
+    [Fact]
+    public void AbortCommitFaultIsReportedAsWorldFaultedInsteadOfSuccess()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: Workbench(),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+        RegisterCommitParticipant(session, new ThrowingQueueCancellationParticipant());
+
+        var liquidAdded = session.AddLiquid(
+            V3ResourceAddress.InZone(V3Zone.Main),
+            V3Liquid.Yin,
+            1);
+        Assert.True(liquidAdded.Accepted, liquidAdded.Message);
+
+        var request = new V3OrderRequest(
+            V3OrderType.A,
+            new Dictionary<V3JarType, int>
+            {
+                [new V3JarType("圆", V3Liquid.Yin)] = 1
+            });
+        var started = session.StartOrder(request, out var handle);
+        Assert.True(started.Accepted, started.Message);
+
+        var queued = false;
+        for (var tick = 0; tick < 8; tick++)
+        {
+            queued = session.CaptureSnapshot().Workbenches.Single().QueueCount > 0;
+            if (queued) break;
+            session.AdvanceTick();
+        }
+        Assert.True(queued, "执行应先将 Fill 操作提交到工作台队列。");
+
+        var aborted = session.AbortExecution(handle, "faulted abort");
+
+        Assert.False(aborted.Accepted);
+        Assert.Equal(V3ErrorCode.WorldFaulted, aborted.ErrorCode);
+        Assert.True(session.CaptureSnapshot().IsFaulted);
+        Assert.True(session.TryGetExecution(handle, out var execution));
+        Assert.Equal(V3ExecutionState.Faulted, execution!.State);
+        Assert.Contains(session.GetExecutionEvents(handle), item => item.Kind == "Faulted");
     }
 
     [Fact]
