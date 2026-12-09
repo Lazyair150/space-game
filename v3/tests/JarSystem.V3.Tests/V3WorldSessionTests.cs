@@ -962,6 +962,46 @@ public sealed class V3WorldSessionTests
         Assert.Equal(V3ErrorCode.Disposed, result.ErrorCode);
     }
 
+
+    [Fact]
+    public void DeliveryReleasesActiveJarIdentityForPinnedGuidReuse()
+    {
+        var identity = Guid.NewGuid();
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: Workbench(),
+            InitialJars:
+            [
+                new V3InitialJar(
+                    V3Zone.Resource,
+                    new V3JarType("圆", V3Liquid.Empty),
+                    identity),
+            ]));
+
+        var request = new V3OrderRequest(
+            V3OrderType.A,
+            new Dictionary<V3JarType, int>
+            {
+                [new V3JarType("圆", V3Liquid.Empty)] = 1
+            });
+        var started = session.StartOrder(request, out var handle);
+        Assert.True(started.Accepted, started.Message);
+        session.RunUntilIdle(32);
+        Assert.True(session.TryGetExecution(handle, out var execution));
+        Assert.Equal(V3ExecutionState.Delivered, execution!.State);
+
+        var readded = session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            new V3JarType("圆", V3Liquid.Empty),
+            identity,
+            out var readdedId);
+
+        Assert.True(readded.Accepted, readded.Message);
+        Assert.Equal(new V3JarId(identity), readdedId);
+        Assert.Contains(
+            session.CaptureSnapshot().Zones.Single(zone => zone.Zone == V3Zone.Resource).Jars,
+            jar => jar.Id == readdedId);
+    }
+
     [Fact]
     public void ExecutionEventProjectionPreservesJarIdentityAcrossLockMoveAndDelivery()
     {
