@@ -606,7 +606,7 @@ public sealed class V3WorldSessionTests
     {
         using var session = V3WorldSession.CreateWithCoreConfiguration(
             new V3WorldOptions(
-                MainWorkbench: Workbench(),
+                MainWorkbench: Workbench() with { StoredLiquidCount = 1 },
                 InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]),
             world => world.RegisterCommitParticipant(new ThrowingExecutionLockParticipant()));
 
@@ -614,15 +614,27 @@ public sealed class V3WorldSessionTests
             V3OrderType.A,
             new Dictionary<V3JarType, int>
             {
-                [new V3JarType("圆", V3Liquid.Empty)] = 1
+                [new V3JarType("圆", V3Liquid.Yin)] = 1
             });
 
         var started = session.StartOrder(request, out _);
 
         Assert.False(started.Accepted);
         Assert.Equal(V3ErrorCode.WorldFaulted, started.ErrorCode);
-        Assert.True(session.CaptureSnapshot().IsFaulted);
-        Assert.Empty(session.CaptureSnapshot().Executions);
+        var snapshot = session.CaptureSnapshot();
+        Assert.True(snapshot.IsFaulted);
+        Assert.Empty(snapshot.Executions);
+
+        var resource = snapshot.Zones.Single(zone => zone.Zone == V3Zone.Resource);
+        var lockedJar = Assert.Single(resource.Jars);
+        Assert.True(lockedJar.IsLocked);
+        Assert.NotNull(lockedJar.LockedExecutionId);
+
+        var main = snapshot.Zones.Single(zone => zone.Zone == V3Zone.Main);
+        Assert.Equal(1, main.ReservedLiquidCount);
+        var reservation = Assert.Single(main.Reservations!);
+        Assert.Equal(lockedJar.LockedExecutionId, reservation.ExecutionId);
+        Assert.Equal(1, reservation.Count);
     }
 
 
