@@ -596,7 +596,7 @@ public sealed class V3WorldSession : IDisposable
                     : null;
             var queueResultConsumed = item.QueueResultConsumed is { } consumed
                 ? new V3ExecutionQueueResultConsumption(
-                    consumed.ExecutionId, new V3JarId(consumed.JarId.Value), consumed.Operation.ToString())
+                    consumed.ExecutionId, new V3JarId(consumed.JarId.Value), consumed.Operation.ToString(), consumed.CommitId)
                 : null;
             var queueResultProduced = item.QueueResultProduced is { } produced
                 ? new V3ExecutionQueueResultProduction(
@@ -607,7 +607,8 @@ public sealed class V3WorldSession : IDisposable
                     produced.FailureReason,
                     produced.Before?.ToString(),
                     produced.After?.ToString(),
-                    produced.ReservedLiquidConsumed)
+                    produced.ReservedLiquidConsumed,
+                    produced.CommitId)
                 : null;
 
             events.Add(new V3ExecutionEvent(
