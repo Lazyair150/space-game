@@ -488,6 +488,11 @@ public sealed class Execution
         if (!transition.Accepted)
         {
             _state = stateBefore;
+            if (transition.Rejection == WorldCommandRejection.CommitFaulted)
+            {
+                return FailAfterFault(transition.Message ?? "手动工作台操作提交故障。");
+            }
+
             if (transition.Rejection == WorldCommandRejection.ReentrantMutation)
             {
                 return false;
