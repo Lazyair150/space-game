@@ -114,8 +114,9 @@ public sealed class WebProjectionTests
         });
 
         Assert.Contains(observation.world.Executions, item => item.Handle == observation.handle);
-        var jar = Assert.Single(observation.world.Zones.SelectMany(zone => zone.Jars)
-            .Where(item => item.Id == observation.jarId));
+        var jar = Assert.Single(
+            observation.world.Zones.SelectMany(zone => zone.Jars),
+            item => item.Id == observation.jarId);
         Assert.Equal(observation.handle, jar.LockedBy);
         Assert.Contains(observation.events, item =>
             item.Kind == "Locked" && item.Jars?.Any(participant => participant.Id == observation.jarId) == true);
