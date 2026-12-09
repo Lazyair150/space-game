@@ -150,7 +150,7 @@ public sealed class ExecutionLiquidTransferTests
             change.Released == 1 &&
             change.Remaining == 0);
         var lockedEvent = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Locked);
-        Assert.Equal(8, lockedEvent.SchemaVersion);
+        Assert.Equal(9, lockedEvent.SchemaVersion);
         Assert.Equal(2, lockedEvent.JarLockChanges!.Count);
         Assert.All(lockedEvent.JarLockChanges, change =>
         {
