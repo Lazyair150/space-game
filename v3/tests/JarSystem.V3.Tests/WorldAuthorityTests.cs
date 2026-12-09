@@ -266,12 +266,33 @@ public sealed class WorldAuthorityTests
         Assert.False(result.Accepted);
         Assert.Equal(WorldCommandRejection.CommitFaulted, result.Rejection);
         Assert.True(world.IsCommitFaulted);
-        Assert.Equal(CommitPhase.ResourceMutation, Assert.Single(world.CommitFaults).Phase);
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(CommitPhase.ResourceMutation, fault.Phase);
+        Assert.Equal(1, fault.CommitId!.Value.Value);
         Assert.Null(world.LastCommit);
 
         var later = world.TryAddJar(world.Resource, TestData.Jar("圆"));
         Assert.False(later.Accepted);
         Assert.Equal(WorldCommandRejection.InvalidState, later.Rejection);
+    }
+
+    [Fact]
+    public void TransitionBodyMutationExceptionConsumesCandidateCommitId()
+    {
+        var world = CreateWorld();
+
+        var result = world.RunTransition(TransitionKind.Seal, executionId: null, scope =>
+        {
+            scope.MarkChanged(world.Main);
+            throw new InvalidOperationException("injected body failure");
+        });
+
+        Assert.False(result.Accepted);
+        Assert.Equal(WorldCommandRejection.CommitFaulted, result.Rejection);
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(CommitPhase.ResourceMutation, fault.Phase);
+        Assert.Equal(1, fault.CommitId!.Value.Value);
+        Assert.Null(world.LastCommit);
     }
 
     [Fact]
