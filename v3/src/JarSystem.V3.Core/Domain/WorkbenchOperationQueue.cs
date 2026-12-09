@@ -16,7 +16,8 @@ public sealed record WorkbenchHeadResult(
     string? FailureReason,
     JarType? Before,
     JarType? After,
-    int ReservedLiquidConsumed = 0)
+    int ReservedLiquidConsumed = 0,
+    long? ProducedCommitId = null)
 {
     public static WorkbenchHeadResult Empty() => new(false, false, null, null, null, null);
 
@@ -140,6 +141,7 @@ public sealed class WorkbenchOperationQueue
             if (!check.Accepted)
             {
                 var rejected = WorkbenchHeadResult.Rejected(entry, check.Reason ?? "工作台操作不可执行。");
+                rejected = rejected with { ProducedCommitId = scope?.CandidateCommitId };
                 _results[(entry.ExecutionId, entry.Jar)] = rejected;
                 scope?.AddFact(new QueueResultProducedFact(
                     entry.ExecutionId, entry.Jar.Id, entry.Operation, false,
@@ -158,6 +160,7 @@ public sealed class WorkbenchOperationQueue
                 var rejected = WorkbenchHeadResult.Rejected(
                     entry,
                     $"jar {entry.Jar.Type} 不属执行 #{entry.ExecutionId}（可能已释放）。");
+                rejected = rejected with { ProducedCommitId = scope?.CandidateCommitId };
                 _results[(entry.ExecutionId, entry.Jar)] = rejected;
                 scope?.AddFact(new QueueResultProducedFact(
                     entry.ExecutionId, entry.Jar.Id, entry.Operation, false,
@@ -169,6 +172,7 @@ public sealed class WorkbenchOperationQueue
             if (!_workbench.Contains(entry.Jar))
             {
                 var rejected = WorkbenchHeadResult.Rejected(entry, $"jar {entry.Jar.Type} 不在工作台。");
+                rejected = rejected with { ProducedCommitId = scope?.CandidateCommitId };
                 _results[(entry.ExecutionId, entry.Jar)] = rejected;
                 scope?.AddFact(new QueueResultProducedFact(
                     entry.ExecutionId, entry.Jar.Id, entry.Operation, false,
@@ -182,6 +186,7 @@ public sealed class WorkbenchOperationQueue
                 var rejected = WorkbenchHeadResult.Rejected(
                     entry,
                     $"操作 {entry.Operation} 对 {entry.Jar.Type} 不可用。");
+                rejected = rejected with { ProducedCommitId = scope?.CandidateCommitId };
                 _results[(entry.ExecutionId, entry.Jar)] = rejected;
                 scope?.AddFact(new QueueResultProducedFact(
                     entry.ExecutionId, entry.Jar.Id, entry.Operation, false,
@@ -194,6 +199,7 @@ public sealed class WorkbenchOperationQueue
             if (!_workbench.TryApply(entry.Jar, entry.Operation, out var error))
             {
                 var rejected = WorkbenchHeadResult.Rejected(entry, error ?? "工作台操作失败。");
+                rejected = rejected with { ProducedCommitId = scope?.CandidateCommitId };
                 _results[(entry.ExecutionId, entry.Jar)] = rejected;
                 scope?.AddFact(new QueueResultProducedFact(
                     entry.ExecutionId, entry.Jar.Id, entry.Operation, false,
@@ -205,6 +211,7 @@ public sealed class WorkbenchOperationQueue
             applied = WorkbenchHeadResult.Applied(entry, before, entry.Jar.Type);
         }
 
+        applied = applied with { ProducedCommitId = scope?.CandidateCommitId };
         _entries.RemoveAt(0);
         _results[(entry.ExecutionId, entry.Jar)] = applied;
         scope?.AddFact(new QueueResultProducedFact(
