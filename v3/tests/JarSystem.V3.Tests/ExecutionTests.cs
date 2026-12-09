@@ -118,12 +118,13 @@ public sealed class ExecutionTests
         Assert.Equal(source.Id, produced.JarId);
         Assert.True(produced.Executed);
         Assert.Null(produced.FailureReason);
-        Assert.Equal(0, produced.ReservedLiquidConsumed + world.Main.ReservedLiquidCountFor(executionId));
+        Assert.Equal(1, produced.ReservedLiquidConsumed);
+        Assert.Equal(0, world.Main.ReservedLiquidCountFor(executionId));
 
         var consumed = terminal.QueueResultConsumed!;
         Assert.Equal(executionId, consumed.ExecutionId);
         Assert.Equal(source.Id, consumed.JarId);
-        Assert.Equal(WorkbenchOperation.Fill, consumed.Operation);
+        Assert.Equal(WorkbenchOperation.Fill(), consumed.Operation);
 
         var queue = world.Main.Workbench!.OperationQueue;
         Assert.Equal(0, queue.Count);
