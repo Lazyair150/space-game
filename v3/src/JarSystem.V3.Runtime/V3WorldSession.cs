@@ -358,9 +358,12 @@ public sealed class V3WorldSession : IDisposable
             {
                 _faulted = true;
                 NotifyStateChanged("order-start-faulted");
+                var faultMessage = _world.LastCommand.Message;
                 return V3CommandResult.Reject(
                     V3ErrorCode.WorldFaulted,
-                    "订单启动提交未能完成；V3 World 已进入故障状态。");
+                    string.IsNullOrWhiteSpace(faultMessage)
+                        ? "订单启动提交未能完成；V3 World 已进入故障状态。"
+                        : faultMessage);
             }
 
             return V3CommandResult.Reject(V3ErrorCode.NotFeasible, "当前世界无法规划或启动该订单。");
