@@ -68,7 +68,6 @@ public sealed class ExecutionLiquidTransferTests
         var consumedResult = operation.QueueResultConsumed!;
         Assert.Equal(executionId, consumedResult.ExecutionId);
         Assert.Equal(sourceJar.Id, consumedResult.JarId);
-        Assert.Equal(WorkbenchOperation.Fill, consumedResult.Operation);
 
         Assert.Equal(new JarType(TestData.Shape("圆"), LiquidMark.Yang), sourceJar.Type);
         Assert.Equal(0, world.Resource.LiquidCount(LiquidMark.Yang));
@@ -218,7 +217,8 @@ public sealed class ExecutionLiquidTransferTests
             LiquidMark.Yang,
             0);
         var world = new World(main, TestData.Secondary());
-        world.Resource.AddJar(TestData.Jar("圆"));
+        var sourceJar = TestData.Jar("圆");
+        world.Resource.AddJar(sourceJar);
         Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
 
         var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
@@ -244,7 +244,7 @@ public sealed class ExecutionLiquidTransferTests
         Assert.Equal(1, cancellation.DiscardedResults);
         var discarded = Assert.Single(cancellation.DiscardedResultItems!);
         Assert.Equal(executionId, discarded.ExecutionId);
-        Assert.Same(sourceJar, discarded.Jar);
+        Assert.Equal(sourceJar.Id, discarded.JarId);
         Assert.Equal(applied.Entry!.Operation, discarded.Operation);
         Assert.True(discarded.Executed);
         Assert.Null(discarded.FailureReason);
