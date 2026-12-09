@@ -337,7 +337,18 @@ public sealed class V3WorldSession : IDisposable
         if (!validation.Accepted) return validation;
 
         if (!_scheduler.TryStart(demand!, out var execution) || execution is null)
+        {
+            if (_world.IsCommitFaulted)
+            {
+                _faulted = true;
+                NotifyStateChanged("order-start-faulted");
+                return V3CommandResult.Reject(
+                    V3ErrorCode.WorldFaulted,
+                    "订单启动提交未能完成；V3 World 已进入故障状态。");
+            }
+
             return V3CommandResult.Reject(V3ErrorCode.NotFeasible, "当前世界无法规划或启动该订单。");
+        }
 
         executionHandle = V3ExecutionHandle.New();
         _executions.Add(executionHandle, execution);
