@@ -47,10 +47,20 @@ internal readonly record struct WorkbenchOperationCheck(
         new(true, null, reservedLiquidConsumed);
 }
 
+/// <summary>队列项的不可变身份；不把可变 Jar 对象引用存入提交事实。</summary>
+internal sealed record WorkbenchQueueEntryIdentity(
+    int ExecutionId, JarId JarId, WorkbenchOperation Operation);
+
+/// <summary>待消费结果的不可变身份与结果状态。</summary>
+internal sealed record WorkbenchPendingResultIdentity(
+    int ExecutionId, JarId JarId, WorkbenchOperation Operation, bool Executed, string? FailureReason);
+
 /// <summary>一次终态取消实际移除的队列项与待消费结果快照。</summary>
 internal sealed record WorkbenchQueueCancellation(
     IReadOnlyList<WorkbenchQueueEntry> CancelledEntries,
-    IReadOnlyList<WorkbenchHeadResult> DiscardedResults);
+    IReadOnlyList<WorkbenchHeadResult> DiscardedResults,
+    IReadOnlyList<WorkbenchQueueEntryIdentity> CancelledEntryIdentities,
+    IReadOnlyList<WorkbenchPendingResultIdentity> DiscardedResultIdentities);
 
 /// <summary>
 /// 一个工作台的原子操作队列。严格 FIFO；入队不占用工作台；只有队首被
@@ -234,9 +244,23 @@ public sealed class WorkbenchOperationQueue
             Bump();
         }
 
+        var cancelledIdentities = cancelledEntries.Select(entry =>
+            new WorkbenchQueueEntryIdentity(entry.ExecutionId, entry.Jar.Id, entry.Operation)).ToArray();
+        var discardedIdentities = discardedResults
+            .Where(result => result.Entry is not null)
+            .Select(result => new WorkbenchPendingResultIdentity(
+                result.Entry!.ExecutionId,
+                result.Entry.Jar.Id,
+                result.Entry.Operation,
+                result.Executed,
+                result.FailureReason))
+            .ToArray();
+
         return new WorkbenchQueueCancellation(
             Array.AsReadOnly(cancelledEntries),
-            Array.AsReadOnly(discardedResults.ToArray()));
+            Array.AsReadOnly(discardedResults.ToArray()),
+            Array.AsReadOnly(cancelledIdentities),
+            Array.AsReadOnly(discardedIdentities));
     }
 
     /// <summary>兼容仅需要队列项列表的内部调用；完整观察应使用 CancelExecutionDetailed。</summary>
