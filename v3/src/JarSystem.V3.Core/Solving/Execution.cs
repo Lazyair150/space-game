@@ -1706,7 +1706,9 @@ public sealed class Execution
             return null;
         }
 
-        var liquidType = zone.Workbench?.StoredLiquidType ?? LiquidMark.Empty;
+        // Workbench inventory may become empty after the operation; derive the consumed
+        // liquid identity from the resulting Jar rather than the post-Apply stock.
+        var liquidType = result.After!.Value.Liquid;
         return
         [
             new LiquidReservationChange(
