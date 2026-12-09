@@ -31,6 +31,50 @@ public sealed class V3WorldSessionTests
     }
 
     [Fact]
+    public void RepeatedMultiTypeOrderPreviewsUseTheSameUnreservedInventory()
+    {
+        static V3WorkbenchDefinition MultiShapeWorkbench() => new(
+            JarCapacity: 8,
+            LiquidCapacity: 8,
+            MainShapes: ["圆", "方"],
+            ExtraShapes: [],
+            AcceptedLiquids: [V3Liquid.Yin, V3Liquid.Yang],
+            StoredLiquidType: V3Liquid.Yin,
+            StoredLiquidCount: 0);
+
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: MultiShapeWorkbench(),
+            SecondaryWorkbench: MultiShapeWorkbench(),
+            InitialJars:
+            [
+                new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty)),
+                new V3InitialJar(V3Zone.Resource, new V3JarType("方", V3Liquid.Empty)),
+            ]));
+
+        var request = new V3OrderRequest(
+            V3OrderType.B,
+            new Dictionary<V3JarType, int>
+            {
+                [new V3JarType("圆", V3Liquid.Empty)] = 1,
+                [new V3JarType("方", V3Liquid.Empty)] = 1,
+            });
+
+        var before = session.CaptureSnapshot();
+        var first = session.PreviewOrder(request);
+        var second = session.PreviewOrder(request);
+        var after = session.CaptureSnapshot();
+
+        Assert.True(first.Feasible, first.Message);
+        Assert.True(second.Feasible, second.Message);
+        Assert.Equal(before.Version, after.Version);
+        Assert.Equal(before.SessionRevision, after.SessionRevision);
+        Assert.Empty(after.Executions);
+        Assert.Equal(
+            before.Zones.Select(zone => zone.Jars.Count),
+            after.Zones.Select(zone => zone.Jars.Count));
+    }
+
+    [Fact]
     public void ContinuousExternalGenerationYieldsUniqueStableIdsInSnapshots()
     {
         using var session = V3WorldSession.Create(new V3WorldOptions(MainWorkbench: Workbench()));
