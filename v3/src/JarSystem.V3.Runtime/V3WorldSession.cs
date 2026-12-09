@@ -634,6 +634,14 @@ public sealed class V3WorldSession : IDisposable
 
     private void OnCommitted(V3Domain.WorldCommitRecord record)
     {
+        // Delivery removes Jar objects inside Core rather than through RemoveJar.
+        // Reconcile the Runtime's active identity indexes at that commit boundary;
+        // historical event projection uses Core Jar.Id directly and remains valid.
+        if (record.Facts.Contains("ExecutionDelivered", StringComparer.Ordinal))
+        {
+            ReconcileActiveJarIndexes();
+        }
+
         IReadOnlyList<V3ZoneSnapshot>? zones = null;
         IReadOnlyList<V3WorkbenchSnapshot>? workbenches = null;
         if (record.Snapshot is { } snapshot)
@@ -658,6 +666,33 @@ public sealed class V3WorldSession : IDisposable
 
         if (_commits.Count > CommitBufferCapacity)
             _commits.RemoveRange(0, _commits.Count - CommitBufferCapacity);
+    }
+
+    private void ReconcileActiveJarIndexes()
+    {
+        var activeJars = new HashSet<V3Domain.Jar>(ReferenceEqualityComparer.Instance);
+        foreach (var zone in new[] { _world.Resource, _world.Main, _world.Secondary, _world.Order })
+        {
+            foreach (var jar in zone.Jars)
+            {
+                activeJars.Add(jar);
+            }
+        }
+
+        foreach (var pair in _jarIds.ToArray())
+        {
+            if (activeJars.Contains(pair.Key))
+            {
+                continue;
+            }
+
+            _jarIds.Remove(pair.Key);
+            if (_jars.TryGetValue(pair.Value, out var registered) &&
+                ReferenceEquals(registered, pair.Key))
+            {
+                _jars.Remove(pair.Value);
+            }
+        }
     }
 
     private V3ZoneSnapshot CaptureCommitZone(V3Domain.ZoneResourceSnapshot zone)
