@@ -157,6 +157,7 @@ public sealed class WebProjectionTests
                 V3Liquid.Yang,
                 1);
             Assert.True(changed.Accepted, changed.Message);
+            return true;
         });
 
         Assert.IsType<InvalidOperationException>(reentryFailure);
