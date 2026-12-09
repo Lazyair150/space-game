@@ -992,22 +992,43 @@ function renderExecutionTimeline(execution,events,currentJarLocations){
 }
 async function loadWorldFlowEvents() {
   const host=$("#worldFlowEvents"),button=$("#refreshFlowEventsBtn");
+  const readSequence=++state.worldReadSequence;
   button.disabled=true;button.textContent="读取中…";
   try {
-    const executions=(state.world?.executions||[]).slice().reverse().slice(0,20);
-    if(!executions.length){host.innerHTML='<div class="empty-state">当前 World Snapshot 中没有 Execution。</div>';return;}
-    const currentJarLocations=new Map();
-    for(const zone of state.world?.zones||[]) for(const jar of zone.jars||[]) {
-      const id=jarIdentityKey(jar);
-      if(id) currentJarLocations.set(id,{zone:zone.zone,jar});
+    const observation=await api("/api/observations/executions?maxCount=20");
+    if(readSequence!==state.worldReadSequence)return;
+
+    const previous=state.world;
+    const world=observation.world;
+    state.world=world;
+    state.supply=observation.supply;
+    state.sourceLedger=observation.sourceLedger||[];
+    const currentWorldId=world.id?.value||world.id;
+    if(state.worldOptions && state.worldOptions.worldId!==currentWorldId){state.worldOptions=null;localStorage.removeItem("v3-world-options");}
+    if(world.shapeCatalog?.length && !state.shapeCatalogDirty) {
+      const authoritativeCatalog=world.shapeCatalog.map(shape=>({...shape}));
+      if(JSON.stringify(authoritativeCatalog)!==JSON.stringify(state.shapeCatalog)) {
+        state.shapeCatalog=authoritativeCatalog;
+        renderShapeCatalogEditor();
+      }
     }
-    const results=await Promise.all(executions.map(async execution=>{
-      const handle=execution.handle?.value||execution.handle;
-      const response=await api("/api/executions/"+encodeURIComponent(handle));
-      return {execution,events:response.events||[]};
-    }));
-    stopJarReplay();state.jarReplayData.clear();host.innerHTML=results.length?results.map(({execution,events})=>renderExecutionTimeline(execution,events,currentJarLocations)).join(""):'<div class="empty-state">当前没有可检查的 Execution。</div>';for(const handle of state.jarReplayData.keys()){renderJarReplayPanel(handle);renderExecutionReplayPanel(handle);}
-  } catch(error){host.innerHTML=`<div class="empty-state">${esc(error.message)}</div>`;}
+    renderWorld();
+    renderSupply();
+    const changed=previous && (previous.version!==world.version || previous.sessionRevision!==world.sessionRevision);
+    if(changed)scheduleOrderMonitorRefresh();
+
+    const results=observation.executions||[];
+    if(!results.length){host.innerHTML='<div class="empty-state">当前 World Snapshot 中没有 Execution。</div>';return;}
+    const currentJarLocations=new Map();
+    for(const zone of world.zones||[]) for(const jar of zone.jars||[]) {
+      const id=jarIdentityKey(jar);
+      if(id)currentJarLocations.set(id,{zone:zone.zone,jar});
+    }
+    stopJarReplay();state.jarReplayData.clear();
+    const snapshotMeta='<div class="timeline-summary"><span>World Version '+fmt(world.version)+'</span><span>Session Revision '+fmt(world.sessionRevision)+'</span><span>同一 Dispatcher 读取时点</span></div>';
+    host.innerHTML=snapshotMeta+results.map(({execution,events})=>renderExecutionTimeline(execution,events,currentJarLocations)).join("");
+    for(const handle of state.jarReplayData.keys()){renderJarReplayPanel(handle);renderExecutionReplayPanel(handle);}
+  } catch(error){host.innerHTML='<div class="empty-state">'+esc(error.message)+'</div>';}
   finally{button.disabled=false;button.textContent="读取执行事件";}
 }
 $("#refreshFlowEventsBtn").addEventListener("click",loadWorldFlowEvents);

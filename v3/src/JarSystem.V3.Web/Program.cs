@@ -357,6 +357,40 @@ app.MapPost("/api/orders/start", (OrderRequest request, V3SessionDispatcher host
     });
 });
 
+app.MapGet("/api/observations/executions", (int? maxCount, V3SessionDispatcher host) =>
+{
+    var count = maxCount ?? 20;
+    if (count is < 1 or > 20)
+    {
+        IResult badRequest = Results.BadRequest(new { error = "maxCount 必须在 1 到 20 之间。" });
+        return badRequest;
+    }
+
+    IResult response = Results.Ok(host.InvokeSupply((session, supply) =>
+    {
+        // Snapshot and selected Execution event streams are captured in one owner-thread call.
+        var world = session.CaptureSnapshot();
+        var executions = world.Executions
+            .Reverse()
+            .Take(count)
+            .Select(execution => new
+            {
+                execution,
+                events = session.GetExecutionEvents(execution.Handle)
+            })
+            .ToArray();
+
+        return new
+        {
+            world,
+            supply = supply.Snapshot(),
+            sourceLedger = supply.GetSourceLedger(world),
+            executions
+        };
+    }));
+    return response;
+});
+
 app.MapGet("/api/executions/{handle}", (Guid handle, V3SessionDispatcher host) =>
     host.Invoke<IResult>(session =>
     {

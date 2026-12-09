@@ -72,6 +72,24 @@ jobs:
           python3 -c 'import json; d=json.load(open("/tmp/v3-state.json")); assert d["world"]["version"] >= 0 and "producers" in d["supply"] and isinstance(d["sourceLedger"], list), d.keys()'
           echo "Smoke: world snapshot"
           curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/world > /dev/null
+          echo "Smoke: atomic world + execution observation"
+          observation_jar=$(curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/resources/jars \
+            -H 'Content-Type: application/json' \
+            -d '{"zone":"Resource","type":{"shape":"圆","liquid":"Empty"}}')
+          observation_jar_id=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["jarId"]["value"])' "$observation_jar")
+          observation_start=$(curl --max-time 30 --fail --silent -X POST http://127.0.0.1:5080/api/orders/start \
+            -H 'Content-Type: application/json' \
+            -d '{"type":"A","lines":[{"type":{"shape":"圆","liquid":"Empty"},"count":1}]}')
+          observation_handle=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["executionHandle"]["value"])' "$observation_start")
+          curl --max-time 15 --fail --silent "http://127.0.0.1:5080/api/observations/executions?maxCount=20" > /tmp/v3-execution-observation.json
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); h=sys.argv[2]; assert any(x["handle"]["value"]==h for x in d["world"]["executions"]), d["world"]["executions"]; item=next(x for x in d["executions"] if x["execution"]["handle"]["value"]==h); assert any(e["kind"]=="Locked" for e in item["events"]), item; assert isinstance(d["sourceLedger"],list) and "producers" in d["supply"], d.keys()' /tmp/v3-execution-observation.json "$observation_handle"
+          curl --max-time 15 --fail --silent -X POST "http://127.0.0.1:5080/api/executions/$observation_handle/abort" \
+            -H 'Content-Type: application/json' -d '{"reason":"smoke observation cleanup"}' > /dev/null
+          curl --max-time 15 --fail --silent -X DELETE http://127.0.0.1:5080/api/resources/jars \
+            -H 'Content-Type: application/json' \
+            -d "{\"zone\":\"Resource\",\"jarId\":{\"value\":\"$observation_jar_id\"}}" > /dev/null
+          invalid_observation_count_status=$(curl --max-time 15 --silent -o /dev/null -w '%{http_code}' "http://127.0.0.1:5080/api/observations/executions?maxCount=21")
+          test "$invalid_observation_count_status" = "400"
           echo "Smoke: supply snapshot"
           curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/supply > /dev/null
           echo "Smoke: resource source ledger"

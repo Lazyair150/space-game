@@ -86,6 +86,42 @@ public sealed class WebProjectionTests
     }
 
     [Fact]
+    public void ExecutionObservationCapturesWorldAndEventsInsideOneOwnerThreadCall()
+    {
+        using var host = new V3SessionDispatcher();
+
+        var observation = host.Invoke(session =>
+        {
+            var added = session.AddJar(
+                V3ResourceAddress.InZone(V3Zone.Resource),
+                new V3JarType("圆", V3Liquid.Empty),
+                out var jarId);
+            Assert.True(added.Accepted, added.Message);
+
+            var started = session.StartOrder(
+                new V3OrderRequest(
+                    V3OrderType.A,
+                    new Dictionary<V3JarType, int>
+                    {
+                        [new V3JarType("圆", V3Liquid.Empty)] = 1
+                    }),
+                out var handle);
+            Assert.True(started.Accepted, started.Message);
+
+            var world = session.CaptureSnapshot();
+            var events = session.GetExecutionEvents(handle);
+            return (world, handle, jarId, events);
+        });
+
+        Assert.Contains(observation.world.Executions, item => item.Handle == observation.handle);
+        var jar = Assert.Single(observation.world.Zones.SelectMany(zone => zone.Jars)
+            .Where(item => item.Id == observation.jarId));
+        Assert.Equal(observation.handle, jar.ExecutionHandle);
+        Assert.Contains(observation.events, item =>
+            item.Kind == "Locked" && item.Jars?.Any(participant => participant.Id == observation.jarId) == true);
+    }
+
+    [Fact]
     public void ResourceMutationUsesRuntimeAndProducesCommitObservation()
     {
         using var host = new V3SessionDispatcher();
