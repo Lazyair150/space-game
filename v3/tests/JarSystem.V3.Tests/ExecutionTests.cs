@@ -217,6 +217,13 @@ public sealed class ExecutionTests
         Assert.Equal(1, world.Main.LiquidCount(LiquidMark.Yang));
         Assert.Equal(0, world.Resource.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
         Assert.Equal(1, world.Main.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
+        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        Assert.DoesNotContain(execution.Events, item => item.Kind == ExecutionEventKind.GateOpened);
+        var fault = Assert.Single(world.CommitFaults);
+        Assert.Equal(TransitionKind.GateOpened, fault.Kind);
+        Assert.Equal(CommitPhase.Apply, fault.Phase);
+        Assert.Equal(executionId, fault.ExecutionId);
+        Assert.Contains("GateOpened", fault.FactKinds!);
     }
 
     [Fact]
