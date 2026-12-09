@@ -591,7 +591,7 @@ public sealed class V3WorldSession : IDisposable
                         change.DiscardedResultItems is { Count: > 0 } discardedItems
                             ? Array.AsReadOnly(discardedItems.Select(result => new V3ExecutionPendingResultDiscard(
                                 result.ExecutionId, new V3JarId(result.JarId.Value), result.Operation.ToString(),
-                                result.Executed, result.FailureReason)).ToArray())
+                                result.Executed, result.FailureReason, result.ProducedCommitId)).ToArray())
                             : null)).ToArray())
                     : null;
             var queueResultConsumed = item.QueueResultConsumed is { } consumed
