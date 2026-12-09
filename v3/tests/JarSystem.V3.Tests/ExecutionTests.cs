@@ -94,6 +94,51 @@ public sealed class ExecutionTests
     }
 
     [Fact]
+    public void RejectedQueueExecutionPublishesProducedResultWithoutAppliedFact()
+    {
+        var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        var source = TestData.Jar("圆");
+        world.Resource.AddJar(source);
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+
+        var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        var executionId = execution.ExecutionId!.Value;
+        Assert.True(execution.Step());
+        Assert.False(execution.Step());
+
+        // Simulate the locked Jar becoming invalid before the workbench's queue-head recheck.
+        source.ExecutionId = null;
+        var queue = world.Main.Workbench!.OperationQueue;
+        var transition = world.RunTransition(
+            TransitionKind.QueueExecute,
+            executionId,
+            scope =>
+            {
+                var result = queue.TryExecuteHead(scope);
+                Assert.False(result.Executed);
+                return WorldCommandResult.Success();
+            });
+        Assert.True(transition.Accepted);
+
+        var producedFact = Assert.IsType<QueueResultProducedFact>(
+            Assert.Single(world.LastCommit!.Facts.Where(fact => fact is QueueResultProducedFact)));
+        Assert.Equal(executionId, producedFact.ExecutionId);
+        Assert.Equal(source.Id, producedFact.JarId);
+        Assert.False(producedFact.Executed);
+        Assert.False(string.IsNullOrWhiteSpace(producedFact.FailureReason));
+        Assert.DoesNotContain(world.LastCommit.Facts, fact => fact is WorkbenchOperationAppliedFact);
+        Assert.Equal(1, queue.PendingResultCountForExecution(executionId));
+
+        Assert.True(execution.Step());
+        var skipped = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.ActionSkipped);
+        Assert.False(skipped.QueueResultProduced!.Executed);
+        Assert.Equal(source.Id, skipped.QueueResultProduced.JarId);
+        Assert.Equal(source.Id, skipped.QueueResultConsumed!.JarId);
+        Assert.Equal(0, queue.PendingResultCountForExecution(executionId));
+        Assert.Equal(ExecutionState.Aborted, execution.Abort("清理测试中失效的队列项。"));
+    }
+
+    [Fact]
     public void QueueResultConsumeCommitFaultRecordsResultProducedAndActuallyRemoved()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
