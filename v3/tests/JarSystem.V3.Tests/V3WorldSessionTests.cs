@@ -44,6 +44,20 @@ public sealed class V3WorldSessionTests
         }
     }
 
+    private sealed class ThrowingQueueResultConsumedParticipant : ICommitParticipant
+    {
+        public IReadOnlyCollection<string> FactKinds { get; } = ["QueueResultConsumed"];
+
+        public WorldCommandResult Validate(CommitContext context, IReadOnlyList<ICommitFact> facts) =>
+            WorldCommandResult.Success();
+
+        public void Apply(CommitContext context, IReadOnlyList<ICommitFact> facts)
+        {
+            if (facts.Any(fact => fact is QueueResultConsumedFact))
+                throw new InvalidOperationException("注入工作台结果消费提交参与者故障。");
+        }
+    }
+
     [Fact]
     public void WorldCreationRejectsDuplicateWorkbenchIdentityAsInvalidConfiguration()
     {
@@ -609,6 +623,48 @@ public sealed class V3WorldSessionTests
         Assert.Equal(V3ErrorCode.WorldFaulted, started.ErrorCode);
         Assert.True(session.CaptureSnapshot().IsFaulted);
         Assert.Empty(session.CaptureSnapshot().Executions);
+    }
+
+
+    [Fact]
+    public void QueueResultConsumeCommitFaultMarksWaitingExecutionFaulted()
+    {
+        using var session = V3WorldSession.CreateWithCoreConfiguration(
+            new V3WorldOptions(
+                MainWorkbench: Workbench(),
+                InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]),
+            world => world.RegisterCommitParticipant(new ThrowingQueueResultConsumedParticipant()));
+
+        var liquidAdded = session.AddLiquid(
+            V3ResourceAddress.InZone(V3Zone.Main),
+            V3Liquid.Yin,
+            1);
+        Assert.True(liquidAdded.Accepted, liquidAdded.Message);
+
+        var request = new V3OrderRequest(
+            V3OrderType.A,
+            new Dictionary<V3JarType, int>
+            {
+                [new V3JarType("圆", V3Liquid.Yin)] = 1
+            });
+        var started = session.StartOrder(request, out var handle);
+        Assert.True(started.Accepted, started.Message);
+
+        var queued = false;
+        for (var tick = 0; tick < 8; tick++)
+        {
+            queued = session.CaptureSnapshot().Workbenches.Single().QueueCount > 0;
+            if (queued) break;
+            session.AdvanceTick();
+        }
+        Assert.True(queued, "执行应先将 Fill 操作提交到工作台队列。");
+
+        session.AdvanceTick();
+
+        Assert.True(session.CaptureSnapshot().IsFaulted);
+        Assert.True(session.TryGetExecution(handle, out var execution));
+        Assert.Equal(V3ExecutionState.Faulted, execution!.State);
+        Assert.Contains(session.GetExecutionEvents(handle), item => item.Kind == "Faulted");
     }
 
     [Fact]
