@@ -327,9 +327,10 @@ public sealed record V3ExecutionQueueResultProduction(
     string? FailureReason,
     string? BeforeType,
     string? AfterType,
-    int ReservedLiquidConsumed);
+    int ReservedLiquidConsumed,
+    long? CommitId = null);
 public sealed record V3ExecutionQueueResultConsumption(
-    int ExecutionId, V3JarId JarId, string Operation);
+    int ExecutionId, V3JarId JarId, string Operation, long? CommitId = null);
 public sealed record V3ExecutionQueueCancellationChange(
     string Zone,
     int CancelledEntries,
