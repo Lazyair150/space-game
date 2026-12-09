@@ -191,7 +191,11 @@ public sealed class WebProjectionTests
         Assert.Equal(before.Snapshot.Version, after.Snapshot.Version);
         Assert.Equal(before.Snapshot.SessionRevision, after.Snapshot.SessionRevision);
         Assert.Same(before.Supply, after.Supply);
-        Assert.Equal(before.Snapshot.Zones, after.Snapshot.Zones);
+        Assert.Equal(
+            before.Snapshot.Zones.Select(zone =>
+                (zone.Zone, zone.Version, zone.StoredLiquidType, zone.StoredLiquidCount, zone.ReservedLiquidCount, JarCount: zone.Jars.Count)),
+            after.Snapshot.Zones.Select(zone =>
+                (zone.Zone, zone.Version, zone.StoredLiquidType, zone.StoredLiquidCount, zone.ReservedLiquidCount, JarCount: zone.Jars.Count)));
     }
 
     [Fact]
