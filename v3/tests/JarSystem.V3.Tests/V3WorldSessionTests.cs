@@ -552,6 +552,16 @@ public sealed class V3WorldSessionTests
         var operationApplied = Assert.Single(events, item => item.Kind == "OperationApplied");
         Assert.Equal("Succeeded", operationApplied.StepStatus);
         Assert.All(operationApplied.StepChecks!, check => Assert.True(check.Passed, check.FailureReason));
+        var produced = Assert.IsType<V3ExecutionQueueResultProduction>(operationApplied.QueueResultProduced);
+        var consumedResult = Assert.IsType<V3ExecutionQueueResultConsumption>(operationApplied.QueueResultConsumed);
+        Assert.True(produced.Executed);
+        Assert.Null(produced.FailureReason);
+        Assert.Equal(enqueued.ExecutionId, produced.ExecutionId);
+        Assert.Equal(enqueued.JarId, produced.JarId);
+        Assert.Equal(enqueued.Operation, produced.Operation);
+        Assert.Equal(produced.ExecutionId, consumedResult.ExecutionId);
+        Assert.Equal(produced.JarId, consumedResult.JarId);
+        Assert.Equal(produced.Operation, consumedResult.Operation);
         var deliveredCursor = Assert.Single(events, item => item.Kind == "Delivered");
         Assert.Equal(deliveredCursor.ActionCount, deliveredCursor.ActionIndex);
         Assert.Equal("完成", deliveredCursor.ActionDescription);
