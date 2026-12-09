@@ -225,8 +225,10 @@ public sealed class ExecutionTests
         Assert.True(first.Step());
         var second = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
         Assert.True(second.Step());
+        var worldVersionBeforeQueueOnlyCommits = world.Version;
         Assert.False(first.Step());
         Assert.False(second.Step());
+        Assert.Equal(worldVersionBeforeQueueOnlyCommits, world.Version);
 
         var firstWaiting = Assert.Single(first.Events, item => item.Kind == ExecutionEventKind.OperationWaiting);
         var secondWaiting = Assert.Single(second.Events, item => item.Kind == ExecutionEventKind.OperationWaiting);
