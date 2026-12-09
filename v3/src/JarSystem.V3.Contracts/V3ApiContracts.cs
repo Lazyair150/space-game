@@ -313,8 +313,18 @@ public sealed record V3ExecutionLiquidReservationChange(
     V3Zone Zone, V3Liquid Type, int Reserved, int Consumed, int Released, int Remaining);
 public sealed record V3ExecutionJarLockChange(
     V3JarId Id, string Zone, int? PreviousExecutionId, int? ExecutionId);
+public sealed record V3ExecutionQueueEntryCancellation(
+    int ExecutionId, V3JarId JarId, string Operation);
+public sealed record V3ExecutionPendingResultDiscard(
+    int ExecutionId, V3JarId JarId, string Operation, bool Executed, string? FailureReason);
+public sealed record V3ExecutionQueueResultConsumption(
+    int ExecutionId, V3JarId JarId, string Operation);
 public sealed record V3ExecutionQueueCancellationChange(
-    string Zone, int CancelledEntries, int DiscardedResults);
+    string Zone,
+    int CancelledEntries,
+    int DiscardedResults,
+    IReadOnlyList<V3ExecutionQueueEntryCancellation>? CancelledItems = null,
+    IReadOnlyList<V3ExecutionPendingResultDiscard>? DiscardedResultItems = null);
 
 public sealed record V3ExecutionStepCheck(
     string Phase,
@@ -350,7 +360,8 @@ public sealed record V3ExecutionEvent(
     bool CanRetry = false,
     IReadOnlyList<V3ExecutionStepCheck>? StepChecks = null,
     IReadOnlyList<V3ExecutionJarLockChange>? JarLockChanges = null,
-    IReadOnlyList<V3ExecutionQueueCancellationChange>? QueueCancellationChanges = null);
+    IReadOnlyList<V3ExecutionQueueCancellationChange>? QueueCancellationChanges = null,
+    V3ExecutionQueueResultConsumption? QueueResultConsumed = null);
 
 /// <summary>
 /// 一次成功提交的公开只读记录。它是向前追加的事实，不提供回滚或恢复；
@@ -410,6 +421,6 @@ public static class V3ApiVersion
 {
     public const int Major = 1;
     public const int Minor = 0;
-    public const int Patch = 5;
-    public const string Version = "1.0.0-preview.15";
+    public const int Patch = 6;
+    public const string Version = "1.0.0-preview.16";
 }
