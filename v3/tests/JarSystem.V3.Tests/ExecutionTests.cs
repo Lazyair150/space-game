@@ -771,17 +771,17 @@ public sealed class ExecutionTests
         Assert.Contains(gateEvent.LiquidReservationChanges, change =>
             ReferenceEquals(change.Zone, world.Resource) &&
             change.Type == LiquidMark.Yang &&
-            change.Reserved == 1 &&
-            change.Consumed == 0 &&
-            change.Released == 0 &&
-            change.Remaining == 1);
-        Assert.Contains(gateEvent.LiquidReservationChanges, change =>
-            ReferenceEquals(change.Zone, world.Main) &&
-            change.Type == LiquidMark.Yang &&
             change.Reserved == 0 &&
             change.Consumed == 1 &&
             change.Released == 0 &&
             change.Remaining == 0);
+        Assert.Contains(gateEvent.LiquidReservationChanges, change =>
+            ReferenceEquals(change.Zone, world.Main) &&
+            change.Type == LiquidMark.Yang &&
+            change.Reserved == 1 &&
+            change.Consumed == 0 &&
+            change.Released == 0 &&
+            change.Remaining == 1);
         var fault = Assert.Single(world.CommitFaults);
         Assert.Equal(TransitionKind.GateOpened, fault.Kind);
         Assert.Equal(CommitPhase.Apply, fault.Phase);
