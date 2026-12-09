@@ -311,6 +311,8 @@ public sealed record V3ExecutionLiquidMove(V3Liquid Type, int Moved, int Remaini
 public sealed record V3ExecutionJarTransfer(int Requested, int Moved, int Remaining);
 public sealed record V3ExecutionLiquidReservationChange(
     V3Zone Zone, V3Liquid Type, int Reserved, int Consumed, int Released, int Remaining);
+public sealed record V3ExecutionJarLockChange(
+    V3JarId Id, string Zone, int? PreviousExecutionId, int? ExecutionId);
 
 public sealed record V3ExecutionStepCheck(
     string Phase,
@@ -344,7 +346,8 @@ public sealed record V3ExecutionEvent(
     string? ActionDescription = null,
     string? StepStatus = null,
     bool CanRetry = false,
-    IReadOnlyList<V3ExecutionStepCheck>? StepChecks = null);
+    IReadOnlyList<V3ExecutionStepCheck>? StepChecks = null,
+    IReadOnlyList<V3ExecutionJarLockChange>? JarLockChanges = null);
 
 /// <summary>
 /// 一次成功提交的公开只读记录。它是向前追加的事实，不提供回滚或恢复；
