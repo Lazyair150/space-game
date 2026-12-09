@@ -329,12 +329,18 @@ app.MapPost("/api/orders/preview-batch", (OrderBatchPreviewRequest request, V3Se
     }));
 
 app.MapPost("/api/orders/start", (OrderRequest request, V3SessionDispatcher host) =>
-    host.Invoke<IResult>(session =>
+{
+    V3OrderRequest contract;
+    try { contract = request.ToContract(); }
+    catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+
+    return host.Invoke<IResult>(session =>
     {
-        var result = session.StartOrder(request.ToContract(), out var handle);
+        var result = session.StartOrder(contract, out var handle);
         if (!result.Accepted) return CommandFailure(result);
         return Results.Ok(new { result, executionHandle = handle, snapshot = session.CaptureSnapshot() });
-    }));
+    });
+});
 
 app.MapGet("/api/executions/{handle}", (Guid handle, V3SessionDispatcher host) =>
     host.Invoke<IResult>(session =>
