@@ -180,12 +180,20 @@ public sealed class ExecutionTests
         Assert.Equal(CommitPhase.Apply, fault.Phase);
         Assert.Contains("ExecutionDelivered", fault.FactKinds!);
         Assert.Null(source.ExecutionId);
+        Assert.Equal(1, execution.DeliveredJars);
+        Assert.DoesNotContain(source, world.Resource.Jars);
+        Assert.DoesNotContain(source, world.Main.Jars);
+        Assert.DoesNotContain(source, world.Secondary.Jars);
+        Assert.DoesNotContain(source, world.Order.Jars);
         Assert.Equal(1, world.Main.StoredLiquidCount);
         Assert.Equal(0, world.Main.ReservedLiquidCount);
         Assert.All(new[] { world.Resource, world.Main, world.Secondary, world.Order },
             zone => Assert.Equal(0, zone.ReservedLiquidCountFor(executionId)));
         Assert.DoesNotContain(execution.Events, item => item.Kind == ExecutionEventKind.Delivered);
-        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        var faulted = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        Assert.Contains(faulted.StepChecks!, check => check.Code == "DeliveryJarCount" && check.Passed);
+        Assert.Contains(faulted.StepChecks!, check => check.Code == "DeliveryDemandMatches" && check.Passed);
+        Assert.Contains(faulted.StepChecks!, check => check.Code == "OrderZoneAcceptsDelivery" && check.Passed);
     }
 
     [Fact]
