@@ -560,6 +560,12 @@ public sealed class Execution
 
         if (!result.Accepted)
         {
+            if (result.Rejection == WorldCommandRejection.CommitFaulted)
+            {
+                RecordCommitFault(result.Message ?? "终止执行提交故障。");
+                return _state;
+            }
+
             throw new InvalidOperationException(result.Message ?? "终止执行失败。");
         }
 
@@ -1649,6 +1655,12 @@ public sealed class Execution
         // The World is already faulted, so another RunTransition cannot safely
         // release resources or change state. Record the execution's terminal
         // diagnosis locally instead of routing it through Finish().
+        RecordCommitFault(reason, stepChecks);
+        return false;
+    }
+
+    private void RecordCommitFault(string reason, IReadOnlyList<ExecutionStepCheck>? stepChecks = null)
+    {
         _state = ExecutionState.Faulted;
         Emit(new ExecutionEvent(
             ExecutionEventKind.Faulted,
@@ -1659,7 +1671,6 @@ public sealed class Execution
             StepStatus: "Faulted",
             CanRetry: false,
             StepChecks: stepChecks));
-        return false;
     }
 
     private void ReleaseLocked(WorldTransitionScope? scope = null)
