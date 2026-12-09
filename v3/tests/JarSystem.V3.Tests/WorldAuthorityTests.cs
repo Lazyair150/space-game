@@ -244,7 +244,7 @@ public sealed class WorldAuthorityTests
             TransitionKind.Seal,
             executionId: null,
             candidateCommitId: 1,
-            new IntentLedger(world.IncarnationId, TransitionKind.Seal, "test"));
+            ledger: new IntentLedger(world.IncarnationId, TransitionKind.Seal, "test"));
         scope.MarkChanged(world.Main);
         scope.Commit();
 
