@@ -150,7 +150,8 @@ jobs:
           rejected_status=$(curl --max-time 15 --silent -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:5080/api/resources/liquids \
             -H 'Content-Type: application/json' \
             -d '{"zone":"Resource","type":"Yang","count":1}')
-          test "$rejected_status" = "409"
+          echo "Rejected liquid type HTTP $rejected_status (Runtime InvalidArgument contract)"
+          test "$rejected_status" = "400"
 
           echo "Smoke: custom shape catalog bootstrap and ID projection"
           curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/world/recreate \
