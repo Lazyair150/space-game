@@ -562,6 +562,21 @@ public sealed class V3WorldSessionTests
         Assert.Equal(produced.ExecutionId, consumedResult.ExecutionId);
         Assert.Equal(produced.JarId, consumedResult.JarId);
         Assert.Equal(produced.Operation, consumedResult.Operation);
+        Assert.True(produced.CommitId.HasValue);
+        Assert.True(consumedResult.CommitId.HasValue);
+        Assert.True(produced.CommitId < consumedResult.CommitId);
+        var productionCommit = Assert.Single(
+            session.GetCommits(produced.CommitId.Value - 1, 8),
+            commit => commit.CommitId == produced.CommitId.Value);
+        Assert.Equal("QueueExecute", productionCommit.Transition);
+        Assert.Equal(enqueued.ExecutionId, productionCommit.ExecutionId);
+        Assert.Contains("QueueResultProduced", productionCommit.Facts);
+        var consumptionCommit = Assert.Single(
+            session.GetCommits(consumedResult.CommitId.Value - 1, 8),
+            commit => commit.CommitId == consumedResult.CommitId.Value);
+        Assert.Equal("QueueResultConsume", consumptionCommit.Transition);
+        Assert.Equal(enqueued.ExecutionId, consumptionCommit.ExecutionId);
+        Assert.Contains("QueueResultConsumed", consumptionCommit.Facts);
         var deliveredCursor = Assert.Single(events, item => item.Kind == "Delivered");
         Assert.Equal(deliveredCursor.ActionCount, deliveredCursor.ActionIndex);
         Assert.Equal("完成", deliveredCursor.ActionDescription);
