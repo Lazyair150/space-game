@@ -550,7 +550,9 @@ public sealed class Execution
             1,
             0,
             zone.Name,
-            zone.Name));
+            zone.Name,
+            CommitId: RequireCommittedId(TransitionKind.WorkbenchOperation, executionId,
+                fact => fact is WorkbenchOperationAppliedFact applied && applied.ExecutionId == executionId && applied.JarId == source.Id && applied.Operation == operation)));
         if (IsTerminal)
         {
             return false;
@@ -623,7 +625,8 @@ public sealed class Execution
             QueueCancellationChanges: _terminalQueueCancellationChanges.Count == 0 ? null : _terminalQueueCancellationChanges.ToArray(),
             StepStatus: stepStatus,
             CanRetry: canRetry,
-            StepChecks: stepChecks));
+            StepChecks: stepChecks,
+            CommitId: RequireCommittedId(TransitionKind.ExecutionAbort, _executionId!.Value)));
         return _state;
     }
 
@@ -817,7 +820,9 @@ public sealed class Execution
             Cost: 0,
             LiquidReservationChanges: reservationFacts.Length == 0 ? null : reservationFacts,
             JarLockChanges: _locked.Select(jar =>
-                new JarLockChange(jar, _world.ZoneOf(jar).Name, null, _executionId)).ToArray()));
+                new JarLockChange(jar, _world.ZoneOf(jar).Name, null, _executionId)).ToArray(),
+            CommitId: RequireCommittedId(TransitionKind.ExecutionLock, _executionId!.Value,
+                fact => fact is ExecutionBoundFact bound && bound.ExecutionId == _executionId.Value)));
         _plannedReservations.Clear();
     }
 
@@ -1203,7 +1208,8 @@ public sealed class Execution
         if (result.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted)
         {
             stepChecks.Add(new ExecutionStepCheck("Commit", "GateCommit", false, "提交成功", result.Message ?? "提交故障", result.Message));
-            EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved, partial, "fault", stepChecks, "Failed");
+            EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved, partial, "fault", stepChecks, "Failed",
+                LatestFaultCommitId(executionId));
             return FailAfterFault(result.Message ?? $"闸门 {gate.From}→{gate.To} 提交故障。", stepChecks);
         }
 
@@ -1242,7 +1248,9 @@ public sealed class Execution
         var postconditionsSatisfied = movedJarsArrived && liquidInventoryConserved && reservationsFollowed;
         var observedStatus = partial ? "Partial" : postconditionsSatisfied ? "Succeeded" : "ObservedMismatch";
         EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved,
-            partial, partial ? "capacity" : null, stepChecks, observedStatus);
+            partial, partial ? "capacity" : null, stepChecks, observedStatus,
+            RequireCommittedId(TransitionKind.GateOpened, executionId,
+                fact => fact is GateOpenedFact opened && opened.ExecutionId == executionId && opened.GateIndex == gate.GateIndex));
         // 动作后置条件是事实核对，不是订单验收。部分转移或与预测不同的结果
         // 记录在事件中；后续动作继续面对真实世界，最终只在交付边界判定订单。
         return true;
@@ -1260,7 +1268,8 @@ public sealed class Execution
         bool partial,
         string? stopReason,
         IReadOnlyList<ExecutionStepCheck>? stepChecks = null,
-        string? stepStatus = "Succeeded")
+        string? stepStatus = "Succeeded",
+        long? commitId = null)
     {
         var prefix = partial ? "部分放闸" : "闸门";
         var remainingLiquid = Math.Max(0, gate.LiquidCount - liquidMoved);
@@ -1289,7 +1298,8 @@ public sealed class Execution
             LiquidReservationChanges: reservationChanges.Count == 0 ? null : reservationChanges,
             StepStatus: stepStatus,
             CanRetry: false,
-            StepChecks: stepChecks));
+            StepChecks: stepChecks,
+            CommitId: commitId));
     }
 
     private bool StepOperation(WorkbenchAction operation)
@@ -1533,6 +1543,7 @@ public sealed class Execution
             LiquidReservationChanges: operationReservationChanges,
             QueueResultConsumed: ToQueueResultConsumption(result, consumeCommitId),
             QueueResultProduced: ToQueueResultProduction(result),
+            CommitId: consumeCommitId,
             StepStatus: postconditionSatisfied ? "Succeeded" : "ObservedMismatch",
             CanRetry: false,
             StepChecks: operationChecks));
@@ -1725,7 +1736,9 @@ public sealed class Execution
             QueueCancellationChanges: _terminalQueueCancellationChanges.Count == 0 ? null : _terminalQueueCancellationChanges.ToArray(),
             StepStatus: deliveryPostconditionsSatisfied ? "Succeeded" : "Failed",
             CanRetry: false,
-            StepChecks: deliveryChecks));
+            StepChecks: deliveryChecks,
+            CommitId: RequireCommittedId(TransitionKind.ExecutionDeliver, executionId,
+                fact => fact is ExecutionDeliveredFact deliveredFact && deliveredFact.ExecutionId == executionId)));
         if (!deliveryPostconditionsSatisfied)
         {
             _state = ExecutionState.Failed;
@@ -1880,7 +1893,8 @@ public sealed class Execution
             QueueCancellationChanges: _terminalQueueCancellationChanges.Count == 0 ? null : _terminalQueueCancellationChanges.ToArray(),
             QueueResultConsumed: queueResultConsumed,
             QueueResultProduced: queueResultProduced,
-            StepChecks: stepChecks));
+            StepChecks: stepChecks,
+            CommitId: LatestFaultCommitId(_executionId)));
     }
 
     private void ReleaseLocked(WorldTransitionScope? scope = null)
@@ -1949,7 +1963,8 @@ public sealed class Execution
             CanRetry: false,
             StepChecks: stepChecks,
             QueueResultConsumed: queueResultConsumed,
-            QueueResultProduced: queueResultProduced));
+            QueueResultProduced: queueResultProduced,
+            CommitId: queueResultConsumed?.CommitId));
     }
 
     private bool SkipAction(
@@ -1979,6 +1994,28 @@ public sealed class Execution
         }
     }
 
+    private long RequireCommittedId(
+        TransitionKind kind,
+        int executionId,
+        Func<ICommitFact, bool>? factMatches = null)
+    {
+        var commit = _world.LastCommit;
+        if (commit is null || commit.Kind != kind || commit.ExecutionId != executionId ||
+            (factMatches is not null && !commit.Facts.Any(factMatches)))
+        {
+            throw new InvalidOperationException(
+                $"执行 #{executionId} 的 {kind} 观察事件缺少对应的已提交事实身份。");
+        }
+
+        return commit.Identity.CommitId.Value;
+    }
+
+    private long? LatestFaultCommitId(int? executionId)
+    {
+        if (executionId is null) return null;
+        var fault = _world.CommitFaults.LastOrDefault(item => item.ExecutionId == executionId);
+        return fault?.CommitId?.Value;
+    }
     private void Emit(ExecutionEvent executionEvent)
     {
         var enriched = executionEvent with
