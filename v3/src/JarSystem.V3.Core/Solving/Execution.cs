@@ -1583,6 +1583,8 @@ public sealed class Execution
                     }
 
                     deliverOp.Zone.ApplyDeliverJars(deliverOp.Jars, deliverOp.ExecutionId, scope);
+                    _terminalJarLockChanges.AddRange(delivered.Select(jar =>
+                        new JarLockChange(jar, _world.Order.Name, executionId, null)));
                     ledger.MarkPrimitiveApplied();
                 }
 
@@ -1646,6 +1648,7 @@ public sealed class Execution
             Jars: delivered,
             Cost: 0,
             LiquidReservationChanges: _terminalReservationChanges.Count == 0 ? null : _terminalReservationChanges.ToArray(),
+            JarLockChanges: _terminalJarLockChanges.Count == 0 ? null : _terminalJarLockChanges.ToArray(),
             StepStatus: deliveryPostconditionsSatisfied ? "Succeeded" : "Failed",
             CanRetry: false,
             StepChecks: deliveryChecks));
