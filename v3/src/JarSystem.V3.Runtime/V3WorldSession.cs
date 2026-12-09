@@ -903,7 +903,7 @@ public sealed class V3WorldSession : IDisposable
         // temporary registration is not observable by another host command.
         jarId = RegisterJar(jar);
 
-        WorldCommandResult result;
+        V3Domain.WorldCommandResult result;
         try
         {
             result = _world.TryAddJar(zone, jar);
