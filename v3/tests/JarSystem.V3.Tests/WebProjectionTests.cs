@@ -330,14 +330,16 @@ public sealed class WebProjectionTests
         Assert.True(started.Accepted, started.Message);
         Assert.NotNull(coreWorld);
         Assert.Empty(coreWorld.CommitObserverErrors);
+        var expectedCommitId = coreWorld.LastCommit!.Identity.CommitId.Value;
 
         var commit = Assert.Single(session.GetCommits());
         Assert.Equal("ExecutionLock", commit.Transition);
-        Assert.Equal(1, commit.CommitId);
+        Assert.Equal(expectedCommitId, commit.CommitId);
         Assert.True(commit.SnapshotCaptureFailed);
         Assert.Null(commit.Zones);
-        Assert.Equal(1, session.LastCommitId);
-        Assert.Contains(session.ObserverErrors, error => error.Contains("Commit 1", StringComparison.Ordinal));
+        Assert.Equal(expectedCommitId, session.LastCommitId);
+        Assert.Contains(session.ObserverErrors,
+            error => error.Contains($"Commit {expectedCommitId}", StringComparison.Ordinal));
 
         var laterWrite = session.AddJar(
             V3ResourceAddress.InZone(V3Zone.Resource),
