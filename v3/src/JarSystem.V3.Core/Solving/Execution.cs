@@ -58,6 +58,7 @@ public sealed record LiquidReservationChange(Zone Zone, LiquidMark Type, int Res
 public sealed record JarLockChange(Jar Jar, string Zone, int? PreviousExecutionId, int? ExecutionId);
 /// <summary>一次终态清理中取消的工作台队列项与丢弃的待消费结果。</summary>
 public sealed record QueueEntryCancellation(int ExecutionId, JarId JarId, WorkbenchOperation Operation);
+public sealed record QueueEntryEnqueue(int ExecutionId, JarId JarId, WorkbenchOperation Operation, int Position);
 public sealed record PendingWorkbenchResultDiscard(
     int ExecutionId, JarId JarId, WorkbenchOperation Operation, bool Executed, string? FailureReason);
 public sealed record QueueResultProduction(
@@ -99,7 +100,9 @@ public sealed record ExecutionEvent(
     IReadOnlyList<JarLockChange>? JarLockChanges = null,
     IReadOnlyList<QueueCancellationChange>? QueueCancellationChanges = null,
     QueueResultConsumption? QueueResultConsumed = null,
-    QueueResultProduction? QueueResultProduced = null);
+    QueueResultProduction? QueueResultProduced = null,
+    QueueEntryEnqueue? QueueEntryEnqueued = null,
+    long? CommitId = null);
 
 /// <summary>
 /// 订单实现**过程**：直接用模型计划里的动作驱动世界。
@@ -1363,6 +1366,16 @@ public sealed class Execution
             _state = ExecutionState.WaitingBench;
             stepChecks.Add(new ExecutionStepCheck("Readiness", "WorkbenchResultReady", false,
                 "工作台结果就绪", "等待工作台处理", null));
+            var enqueueCommit = _world.LastCommit;
+            var enqueueFact = enqueueCommit is { Kind: TransitionKind.QueueEnqueue }
+                ? enqueueCommit.Facts.OfType<QueueEnqueuedFact>().SingleOrDefault(fact =>
+                    fact.ExecutionId == enqueueExecutionId &&
+                    fact.JarId == source.Id &&
+                    fact.Operation == workbenchOperation)
+                : null;
+            if (enqueueFact is null)
+                throw new InvalidOperationException("工作台入队已提交，但未找到对应的 QueueEnqueuedFact。");
+
             Emit(new ExecutionEvent(
                 ExecutionEventKind.OperationWaiting,
                 $"等待 {zone.Name} 工作台执行：{workbenchOperation}",
@@ -1373,7 +1386,10 @@ public sealed class Execution
                 Cost: 0,
                 StepStatus: "Waiting",
                 CanRetry: true,
-                StepChecks: stepChecks));
+                StepChecks: stepChecks,
+                QueueEntryEnqueued: new QueueEntryEnqueue(
+                    enqueueFact.ExecutionId, enqueueFact.JarId, enqueueFact.Operation, enqueueFact.Position),
+                CommitId: enqueueCommit!.Identity.CommitId.Value));
             return false;
         }
 
@@ -1965,7 +1981,7 @@ public sealed class Execution
         var enriched = executionEvent with
         {
             Sequence = _events.Count + 1,
-            SchemaVersion = 7,
+            SchemaVersion = 8,
             ExecutionId = _executionId,
             StageIndex = _stageIndex,
             Jars = executionEvent.Jars is null ? null : Array.AsReadOnly(executionEvent.Jars.ToArray()),
