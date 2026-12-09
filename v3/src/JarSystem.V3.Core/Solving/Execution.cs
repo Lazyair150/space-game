@@ -60,6 +60,9 @@ public sealed record JarLockChange(Jar Jar, string Zone, int? PreviousExecutionI
 public sealed record QueueEntryCancellation(int ExecutionId, JarId JarId, WorkbenchOperation Operation);
 public sealed record PendingWorkbenchResultDiscard(
     int ExecutionId, JarId JarId, WorkbenchOperation Operation, bool Executed, string? FailureReason);
+public sealed record QueueResultProduction(
+    int ExecutionId, JarId JarId, WorkbenchOperation Operation,
+    bool Executed, string? FailureReason, JarType? Before, JarType? After, int ReservedLiquidConsumed);
 public sealed record QueueResultConsumption(int ExecutionId, JarId JarId, WorkbenchOperation Operation);
 public sealed record QueueCancellationChange(
     string Zone,
@@ -95,7 +98,8 @@ public sealed record ExecutionEvent(
     IReadOnlyList<ExecutionStepCheck>? StepChecks = null,
     IReadOnlyList<JarLockChange>? JarLockChanges = null,
     IReadOnlyList<QueueCancellationChange>? QueueCancellationChanges = null,
-    QueueResultConsumption? QueueResultConsumed = null);
+    QueueResultConsumption? QueueResultConsumed = null,
+    QueueResultProduction? QueueResultProduced = null);
 
 /// <summary>
 /// 订单实现**过程**：直接用模型计划里的动作驱动世界。
@@ -1387,6 +1391,7 @@ public sealed class Execution
         var takeExecutionId = _executionId ??
                               throw new InvalidOperationException("执行实例没有 id。");
         WorkbenchHeadResult? result = null;
+        var resultTaken = false;
         var take = _world.RunTransition(
             TransitionKind.QueueResultConsume,
             takeExecutionId,
@@ -1399,6 +1404,7 @@ public sealed class Execution
                 }
 
                 result = taken;
+                resultTaken = true;
                 scope.AddFact(new QueueResultConsumedFact(
                     takeExecutionId, _pendingSource!.Id, _pendingWorkbenchOperation!.Value));
                 return WorldCommandResult.Success();
@@ -1420,7 +1426,9 @@ public sealed class Execution
                 return FailAfterFault(
                     take.Message ?? "工作台结果消费提交故障。",
                     jarChanges: BuildWorkbenchJarChanges(pendingZone, result),
-                    liquidReservationChanges: BuildWorkbenchReservationChanges(pendingZone, result));
+                    liquidReservationChanges: BuildWorkbenchReservationChanges(pendingZone, result),
+                    queueResultProduced: ToQueueResultProduction(result),
+                    queueResultConsumed: resultTaken ? ToQueueResultConsumption(result) : null);
             }
 
             _state = ExecutionState.WaitingBench;
@@ -1435,11 +1443,11 @@ public sealed class Execution
             _pendingOperation = null;
             _pendingSource = null;
             _pendingWorkbenchOperation = null;
-            var consumedEntry = result?.Entry;
-            var consumed = consumedEntry is null
-                ? null
-                : new QueueResultConsumption(consumedEntry.ExecutionId, consumedEntry.Jar.Id, consumedEntry.Operation);
-            return SkipAction(reason, checks, consumed);
+            return SkipAction(
+                reason,
+                checks,
+                resultTaken ? ToQueueResultConsumption(result) : null,
+                ToQueueResultProduction(result));
         }
 
         var completedOperation = _pendingOperation;
@@ -1504,8 +1512,8 @@ public sealed class Execution
                     result.After!.Value),
             ],
             LiquidReservationChanges: operationReservationChanges,
-            QueueResultConsumed: new QueueResultConsumption(
-                completedEntry!.ExecutionId, completedEntry.Jar.Id, completedEntry.Operation),
+            QueueResultConsumed: ToQueueResultConsumption(result),
+            QueueResultProduced: ToQueueResultProduction(result),
             StepStatus: postconditionSatisfied ? "Succeeded" : "ObservedMismatch",
             CanRetry: false,
             StepChecks: operationChecks));
@@ -1741,6 +1749,21 @@ public sealed class Execution
         return true;
     }
 
+    private static QueueResultProduction? ToQueueResultProduction(WorkbenchHeadResult? result)
+    {
+        if (result?.Entry is not { } entry) return null;
+        return new QueueResultProduction(
+            entry.ExecutionId, entry.Jar.Id, entry.Operation,
+            result.Executed, result.FailureReason, result.Before, result.After,
+            result.ReservedLiquidConsumed);
+    }
+
+    private static QueueResultConsumption? ToQueueResultConsumption(WorkbenchHeadResult? result)
+    {
+        if (result?.Entry is not { } entry) return null;
+        return new QueueResultConsumption(entry.ExecutionId, entry.Jar.Id, entry.Operation);
+    }
+
     private static IReadOnlyList<JarChange>? BuildWorkbenchJarChanges(
         Zone zone,
         WorkbenchHeadResult? result)
@@ -1791,12 +1814,15 @@ public sealed class Execution
         string reason,
         IReadOnlyList<ExecutionStepCheck>? stepChecks = null,
         IReadOnlyList<JarChange>? jarChanges = null,
-        IReadOnlyList<LiquidReservationChange>? liquidReservationChanges = null)
+        IReadOnlyList<LiquidReservationChange>? liquidReservationChanges = null,
+        QueueResultProduction? queueResultProduced = null,
+        QueueResultConsumption? queueResultConsumed = null)
     {
         // The World is already faulted, so another RunTransition cannot safely
         // release resources or change state. Record the execution's terminal
         // diagnosis locally instead of routing it through Finish().
-        RecordCommitFault(reason, stepChecks, jarChanges, liquidReservationChanges);
+        RecordCommitFault(reason, stepChecks, jarChanges, liquidReservationChanges,
+            queueResultProduced, queueResultConsumed);
         return false;
     }
 
@@ -1804,7 +1830,9 @@ public sealed class Execution
         string reason,
         IReadOnlyList<ExecutionStepCheck>? stepChecks = null,
         IReadOnlyList<JarChange>? jarChanges = null,
-        IReadOnlyList<LiquidReservationChange>? liquidReservationChanges = null)
+        IReadOnlyList<LiquidReservationChange>? liquidReservationChanges = null,
+        QueueResultProduction? queueResultProduced = null,
+        QueueResultConsumption? queueResultConsumed = null)
     {
         _state = ExecutionState.Faulted;
         var reservationChanges = new List<LiquidReservationChange>();
@@ -1830,6 +1858,8 @@ public sealed class Execution
             LiquidReservationChanges: reservationChanges.Count == 0 ? null : reservationChanges.ToArray(),
             JarLockChanges: _terminalJarLockChanges.Count == 0 ? null : _terminalJarLockChanges.ToArray(),
             QueueCancellationChanges: _terminalQueueCancellationChanges.Count == 0 ? null : _terminalQueueCancellationChanges.ToArray(),
+            QueueResultConsumed: queueResultConsumed,
+            QueueResultProduced: queueResultProduced,
             StepChecks: stepChecks));
     }
 
@@ -1885,7 +1915,8 @@ public sealed class Execution
     private void RecordSkipped(
         string reason,
         IReadOnlyList<ExecutionStepCheck>? stepChecks = null,
-        QueueResultConsumption? queueResultConsumed = null)
+        QueueResultConsumption? queueResultConsumed = null,
+        QueueResultProduction? queueResultProduced = null)
     {
         _state = ExecutionState.Ready;
         Emit(new ExecutionEvent(
@@ -1897,15 +1928,17 @@ public sealed class Execution
             StepStatus: "Skipped",
             CanRetry: false,
             StepChecks: stepChecks,
-            QueueResultConsumed: queueResultConsumed));
+            QueueResultConsumed: queueResultConsumed,
+            QueueResultProduced: queueResultProduced));
     }
 
     private bool SkipAction(
         string reason,
         IReadOnlyList<ExecutionStepCheck>? stepChecks = null,
-        QueueResultConsumption? queueResultConsumed = null)
+        QueueResultConsumption? queueResultConsumed = null,
+        QueueResultProduction? queueResultProduced = null)
     {
-        RecordSkipped(reason, stepChecks, queueResultConsumed);
+        RecordSkipped(reason, stepChecks, queueResultConsumed, queueResultProduced);
         return true;
     }
 
@@ -1931,7 +1964,7 @@ public sealed class Execution
         var enriched = executionEvent with
         {
             Sequence = _events.Count + 1,
-            SchemaVersion = 6,
+            SchemaVersion = 7,
             ExecutionId = _executionId,
             StageIndex = _stageIndex,
             Jars = executionEvent.Jars is null ? null : Array.AsReadOnly(executionEvent.Jars.ToArray()),
