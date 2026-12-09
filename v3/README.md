@@ -101,9 +101,10 @@ Web 检视台：`dotnet run --project v3\src\JarSystem.V3.Web\JarSystem.V3.Web.c
 - [46 只读订单预览 API 设计](docs/46-V3只读订单预览API设计.md)：Preview 与 Start 共用启动前只读预检；定义可行性、计划摘要、液体成本字段和无副作用验收。
 - [51 V3 可视化操作台重新设计](docs/51-V3可视化操作台重新设计.md)：以 Contracts / Runtime 为唯一宿主边界，重新规划世界、工作台、资源、订单预览、执行、调度、提交观察与 API 诊断工作区；明确现有接口缺口与实施阶段。
 - [52 V3 资源生产与持续供给模型](docs/52-V3资源生产与持续供给模型.md)：为 Jar / Liquid 定义上游 Producer、离散生产速率、输出缓冲、交付吞吐、来源追踪与 SimulationCycle，并明确与 Runtime Scheduler 的边界。
+- [53 V3 可配置世界与持续流动运行模式](docs/53-V3可配置世界与持续流动运行模式.md)：审计形状目录、资源区容量、订单 Monitor、自动流动、逐 Jar 可视化和工作台热更的现状与分阶段实施验收。
 - [47 当前开工指导](docs/47-开工指导-三层契约落实与系统修正.md)：待评审的三层契约落实计划；它不是已批准的代码改动授权。
 - `src/JarSystem.V3.Contracts/`：稳定 ID、命令结果、DTO 与 API 版本。
 - `src/JarSystem.V3.Runtime/`：`V3WorldSession` 会话门面、命令、快照、推进和状态通知。
 - `samples/JarSystem.V3.HostSample/`：只引用 Runtime 的独立宿主示例。
 
-注意：Godot Host Adapter 尚未实现；HostSample 证明的是 .NET Runtime 宿主接入闭环，不等于 Godot 已完成接入。Web 仍直接引用 Core，公开 API 迁移仍属于后续 P2。
+注意：Godot Host Adapter 尚未实现；HostSample 证明的是 .NET Runtime 宿主接入闭环，不等于 Godot 已完成接入。当前 Web Host 已迁移为 Contracts / Runtime 宿主，不直接引用 Core；但 Monitor 集合 API、持续流动协调器和完整逐 Jar 事件投影仍按文档 53 规划实施。
