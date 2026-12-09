@@ -598,6 +598,17 @@ public sealed class V3WorldSession : IDisposable
                 ? new V3ExecutionQueueResultConsumption(
                     consumed.ExecutionId, new V3JarId(consumed.JarId.Value), consumed.Operation.ToString())
                 : null;
+            var queueResultProduced = item.QueueResultProduced is { } produced
+                ? new V3ExecutionQueueResultProduction(
+                    produced.ExecutionId,
+                    new V3JarId(produced.JarId.Value),
+                    produced.Operation.ToString(),
+                    produced.Executed,
+                    produced.FailureReason,
+                    produced.Before?.ToString(),
+                    produced.After?.ToString(),
+                    produced.ReservedLiquidConsumed)
+                : null;
 
             events.Add(new V3ExecutionEvent(
                 handle,
@@ -629,7 +640,8 @@ public sealed class V3WorldSession : IDisposable
                     : null,
                 lockChanges,
                 queueCancellationChanges,
-                queueResultConsumed));
+                queueResultConsumed,
+                queueResultProduced));
         }
 
         return Array.AsReadOnly(events.ToArray());
