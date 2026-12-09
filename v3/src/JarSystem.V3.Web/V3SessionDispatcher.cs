@@ -55,7 +55,9 @@ public sealed class V3SessionDispatcher : IDisposable
         try
         {
             _session = V3WorldSession.Create(CreateDemoOptions());
-            _supply = new ResourceSupplyEngine(_session.CaptureSnapshot().ShapeCatalog, V3Liquid.Yin, 6);
+            var initialSnapshot = _session.CaptureSnapshot();
+            _supply = new ResourceSupplyEngine(initialSnapshot.ShapeCatalog, V3Liquid.Yin, 6);
+            _supply.RecordInitialResourceJars(initialSnapshot);
             _ready.TrySetResult();
         }
         catch (Exception exception)
@@ -98,7 +100,9 @@ public sealed class V3SessionDispatcher : IDisposable
             var replacement = V3WorldSession.Create(options);
             var previous = _session;
             _session = replacement;
-            _supply = new ResourceSupplyEngine(options.ShapeCatalog, options.InitialResourceLiquidType, options.InitialResourceLiquidCount);
+            var replacementSnapshot = replacement.CaptureSnapshot();
+            _supply = new ResourceSupplyEngine(replacementSnapshot.ShapeCatalog, options.InitialResourceLiquidType, options.InitialResourceLiquidCount);
+            _supply.RecordInitialResourceJars(replacementSnapshot);
             previous?.Dispose();
             return _session.CaptureSnapshot();
         });
