@@ -330,6 +330,7 @@ public sealed class ExecutionTests
         Assert.True(world.Main.RemoveJar(jar, execution.ExecutionId));
 
         Assert.Equal(ExecutionState.Aborted, execution.Abort("测试：锁定 Jar 已从世界移除。"));
+        Assert.True(world.TryDetachWorkbench(world.Main).Accepted);
         Assert.Null(jar.ExecutionId);
         Assert.Empty(execution.LockedJars);
         Assert.Equal(0, world.Resource.ReservedLiquidCount);
