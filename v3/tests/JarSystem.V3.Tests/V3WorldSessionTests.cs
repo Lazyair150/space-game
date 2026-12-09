@@ -734,7 +734,10 @@ public sealed class V3WorldSessionTests
                 [new V3JarType("圆", V3Liquid.Empty)] = 1
             });
 
-        Assert.True(session.StartOrder(request, out var handle).Accepted);
+        var preview = session.PreviewOrder(request);
+        Assert.True(preview.Feasible, preview.Message);
+        var started = session.StartOrder(request, out var handle);
+        Assert.True(started.Accepted, $"StartOrder failed: {started.Message}; preview: {preview.Message}");
         Assert.True(session.AbortExecution(handle, "history projection test").Accepted);
 
         var beforeRemoval = session.GetExecutionEvents(handle);
