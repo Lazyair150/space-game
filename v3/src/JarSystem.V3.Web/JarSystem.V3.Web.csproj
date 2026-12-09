@@ -7,7 +7,4 @@
     <ProjectReference Include="../JarSystem.V3.Contracts/JarSystem.V3.Contracts.csproj" />
     <ProjectReference Include="../JarSystem.V3.Runtime/JarSystem.V3.Runtime.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <Compile Remove="Demo.cs;GameSession.cs;PresetStore.cs;SandboxCatalog.cs;Scenario.cs" />
-  </ItemGroup>
 </Project>
