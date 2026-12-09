@@ -1224,7 +1224,7 @@ public sealed class World
         if (_commitFaulted)
         {
             return Record(WorldCommandResult.Reject(
-                WorldCommandRejection.InvalidState,
+                WorldCommandRejection.CommitFaulted,
                 "世界已进入提交故障状态，拒绝新的普通提交。"));
         }
 
