@@ -278,7 +278,7 @@ app.MapPost("/api/orders/preview", (OrderRequest request, V3SessionDispatcher ho
 {
     V3OrderRequest contract;
     try { contract = request.ToContract(); }
-    catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+    catch (Exception exception) when (exception is ArgumentException or OverflowException) { return Results.BadRequest(new { error = exception.Message }); }
 
     return Results.Ok(host.Invoke(session => session.PreviewOrder(contract)));
 });
@@ -332,7 +332,7 @@ app.MapPost("/api/orders/start", (OrderRequest request, V3SessionDispatcher host
 {
     V3OrderRequest contract;
     try { contract = request.ToContract(); }
-    catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+    catch (Exception exception) when (exception is ArgumentException or OverflowException) { return Results.BadRequest(new { error = exception.Message }); }
 
     return host.Invoke<IResult>(session =>
     {
