@@ -541,6 +541,14 @@ public sealed class V3WorldSessionTests
         Assert.Equal("Waiting", waiting.StepStatus);
         Assert.True(waiting.CanRetry);
         Assert.Contains(waiting.StepChecks!, check => check.Code == "WorkbenchResultReady" && !check.Passed);
+        var enqueued = Assert.IsType<V3ExecutionQueueEntryEnqueue>(waiting.QueueEntryEnqueued);
+        Assert.Equal(waiting.ExecutionId, enqueued.ExecutionId);
+        Assert.True(waiting.CommitId.HasValue);
+        var enqueueCommit = Assert.Single(session.GetCommits(waiting.CommitId.Value - 1, 8),
+            commit => commit.CommitId == waiting.CommitId.Value);
+        Assert.Equal("QueueEnqueue", enqueueCommit.Transition);
+        Assert.Equal(waiting.ExecutionId, enqueueCommit.ExecutionId);
+        Assert.Contains("QueueEnqueued", enqueueCommit.Facts);
         var operationApplied = Assert.Single(events, item => item.Kind == "OperationApplied");
         Assert.Equal("Succeeded", operationApplied.StepStatus);
         Assert.All(operationApplied.StepChecks!, check => Assert.True(check.Passed, check.FailureReason));
