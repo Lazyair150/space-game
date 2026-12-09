@@ -641,23 +641,21 @@ public sealed class Execution
             if (cancelledEntries.Count > 0 || discardedResults.Count > 0)
             {
                 cancelled.Add(new QueueCancellation(
-                    zone.Name, cancelledEntries.Count, discardedResults.Count,
-                    cancelledEntries, discardedResults));
+                    zone.Name,
+                    cancelledEntries.Count,
+                    discardedResults.Count,
+                    cancellation.CancelledEntryIdentities,
+                    cancellation.DiscardedResultIdentities));
                 _terminalQueueCancellationChanges.Add(new QueueCancellationChange(
                     zone.Name,
                     cancelledEntries.Count,
                     discardedResults.Count,
-                    Array.AsReadOnly(cancelledEntries.Select(entry =>
-                        new QueueEntryCancellation(entry.ExecutionId, entry.Jar.Id, entry.Operation)).ToArray()),
-                    Array.AsReadOnly(discardedResults
-                        .Where(result => result.Entry is not null)
-                        .Select(result => new PendingWorkbenchResultDiscard(
-                            result.Entry!.ExecutionId,
-                            result.Entry.Jar.Id,
-                            result.Entry.Operation,
-                            result.Executed,
-                            result.FailureReason))
-                        .ToArray())));
+                    Array.AsReadOnly(cancellation.CancelledEntryIdentities.Select(entry =>
+                        new QueueEntryCancellation(entry.ExecutionId, entry.JarId, entry.Operation)).ToArray()),
+                    Array.AsReadOnly(cancellation.DiscardedResultIdentities.Select(result =>
+                        new PendingWorkbenchResultDiscard(
+                            result.ExecutionId, result.JarId, result.Operation,
+                            result.Executed, result.FailureReason)).ToArray())));
             }
         }
 
