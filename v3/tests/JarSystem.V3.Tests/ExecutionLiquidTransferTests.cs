@@ -73,4 +73,68 @@ public sealed class ExecutionLiquidTransferTests
             new[] { world.Resource, world.Main, world.Secondary, world.Order },
             zone => Assert.Equal(0, zone.ReservedLiquidCountFor(executionId)));
     }
+    [Fact]
+    public void PartialJarGateMovesWholeReservedLiquidBatchAndReleasesUnusedRemainderAtFailure()
+    {
+        var main = new Workbench(
+            2,
+            2,
+            new[] { TestData.Shape("圆") },
+            Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang },
+            LiquidMark.Yang,
+            0);
+        var world = new World(main, TestData.Secondary());
+        var firstJar = TestData.Jar("圆");
+        var secondJar = TestData.Jar("圆");
+        world.Resource.AddJar(firstJar);
+        world.Resource.AddJar(secondJar);
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 2));
+
+        var execution = Execution.Create(
+            world,
+            Demand(OrderType.A, ("圆", LiquidMark.Yang, 2)));
+        var executionId = execution.ExecutionId!.Value;
+        Assert.Equal(2, world.Resource.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
+
+        var blocker = TestData.Jar("方");
+        world.Main.AddJar(blocker);
+
+        Assert.Equal(ExecutionState.Failed, execution.Run());
+
+        var gate = Assert.Single(execution.Events, item =>
+            item.Kind == ExecutionEventKind.GateOpened && item.Liquid is { Moved: > 0 });
+        Assert.Equal(2, gate.JarTransfer!.Requested);
+        Assert.Equal(1, gate.JarTransfer.Moved);
+        Assert.Equal(1, gate.JarTransfer.Remaining);
+        Assert.Equal(2, gate.Liquid!.Moved);
+        Assert.Equal(0, gate.Liquid.Remaining);
+        Assert.Contains(gate.LiquidReservationChanges!, change =>
+            ReferenceEquals(change.Zone, world.Resource) &&
+            change.Consumed == 2 &&
+            change.Remaining == 0);
+        Assert.Contains(gate.LiquidReservationChanges!, change =>
+            ReferenceEquals(change.Zone, world.Main) &&
+            change.Reserved == 2 &&
+            change.Remaining == 2);
+
+        var operation = Assert.Single(execution.Events, item =>
+            item.Kind == ExecutionEventKind.OperationApplied);
+        var operationReservation = Assert.Single(operation.LiquidReservationChanges!);
+        Assert.Same(world.Main, operationReservation.Zone);
+        Assert.Equal(1, operationReservation.Consumed);
+        Assert.Equal(1, operationReservation.Remaining);
+
+        Assert.Contains(blocker, world.Main.Jars);
+        Assert.Contains(firstJar, world.Main.Jars);
+        Assert.Contains(secondJar, world.Resource.Jars);
+        Assert.Equal(LiquidMark.Yang, firstJar.Type.Liquid);
+        Assert.Equal(1, world.Main.LiquidCount(LiquidMark.Yang));
+        Assert.Equal(0, world.Main.ReservedLiquidCountFor(executionId));
+        Assert.Equal(0, world.Resource.LiquidCount(LiquidMark.Yang));
+        Assert.Equal(0, world.Resource.ReservedLiquidCountFor(executionId));
+        Assert.Empty(world.Order.Jars);
+        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Failed);
+    }
+
 }
