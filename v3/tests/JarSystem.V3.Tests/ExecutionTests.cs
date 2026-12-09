@@ -143,6 +143,143 @@ public sealed class ExecutionTests
     }
 
     [Fact]
+    public void PendingResultLifecycleMatrixHasExactlyOneTerminalDispositionPerIdentity()
+    {
+        // Normal success / Delivered: one produced identity is consumed exactly once.
+        var successWorld = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        var successJar = TestData.Jar("圆");
+        successWorld.Resource.AddJar(successJar);
+        Assert.True(successWorld.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+        var success = Execution.Create(successWorld, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        Assert.Equal(ExecutionState.Delivered, success.Run());
+        var applied = Assert.Single(success.Events, item => item.Kind == ExecutionEventKind.OperationApplied);
+        var successProduced = Assert.IsType<QueueResultProduction>(applied.QueueResultProduced);
+        var successConsumed = Assert.IsType<QueueResultConsumption>(applied.QueueResultConsumed);
+        Assert.Equal(successProduced.ExecutionId, successConsumed.ExecutionId);
+        Assert.Equal(successProduced.JarId, successConsumed.JarId);
+        Assert.Equal(successProduced.Operation, successConsumed.Operation);
+        Assert.True(successProduced.CommitId < successConsumed.CommitId);
+        Assert.Empty(success.Events.Where(item => item.QueueCancellationChanges is { Count: > 0 }));
+        Assert.Equal(0, successWorld.Main.Workbench!.OperationQueue.Count);
+        Assert.Equal(0, successWorld.Main.Workbench.OperationQueue.PendingResultCount);
+
+        // Normal rejection: the rejected result is still produced once, then consumed once;
+        // it must not be represented as an applied workbench operation.
+        var rejectWorld = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        var rejectJar = TestData.Jar("圆");
+        rejectWorld.Resource.AddJar(rejectJar);
+        Assert.True(rejectWorld.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+        var rejected = Execution.Create(rejectWorld, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        Assert.True(rejected.Step());
+        Assert.False(rejected.Step());
+        rejectJar.ExecutionId = null;
+        var rejectQueue = rejectWorld.Main.Workbench!.OperationQueue;
+        var rejectTransition = rejectWorld.RunTransition(
+            TransitionKind.QueueExecute,
+            rejected.ExecutionId,
+            scope =>
+            {
+                var result = rejectQueue.TryExecuteHead(scope);
+                Assert.False(result.Executed);
+                return WorldCommandResult.Success();
+            });
+        Assert.True(rejectTransition.Accepted);
+        Assert.True(rejected.Step());
+        var skipped = Assert.Single(rejected.Events, item => item.Kind == ExecutionEventKind.ActionSkipped);
+        var rejectedProduced = Assert.IsType<QueueResultProduction>(skipped.QueueResultProduced);
+        var rejectedConsumed = Assert.IsType<QueueResultConsumption>(skipped.QueueResultConsumed);
+        Assert.False(rejectedProduced.Executed);
+        Assert.False(string.IsNullOrWhiteSpace(rejectedProduced.FailureReason));
+        Assert.Equal(rejectedProduced.JarId, rejectedConsumed.JarId);
+        Assert.Equal(rejectedProduced.Operation, rejectedConsumed.Operation);
+        Assert.True(rejectedProduced.CommitId < rejectedConsumed.CommitId);
+        Assert.DoesNotContain(rejected.Events, item => item.Kind == ExecutionEventKind.OperationApplied);
+        Assert.Equal(0, rejectQueue.PendingResultCount);
+
+        // Abort after QueueExecute but before result consumption: exactly one discard,
+        // preserving the original production CommitId, and no fabricated consumption.
+        var abortWorld = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        var abortJar = TestData.Jar("圆");
+        abortWorld.Resource.AddJar(abortJar);
+        Assert.True(abortWorld.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+        var aborted = Execution.Create(abortWorld, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        Assert.True(aborted.Step());
+        Assert.False(aborted.Step());
+        var abortQueue = abortWorld.Main.Workbench!.OperationQueue;
+        var produce = abortWorld.RunTransition(
+            TransitionKind.QueueExecute,
+            aborted.ExecutionId,
+            scope =>
+            {
+                Assert.True(abortQueue.TryExecuteHead(scope).Executed);
+                return WorldCommandResult.Success();
+            });
+        Assert.True(produce.Accepted);
+        var abortProducedCommitId = abortWorld.LastCommit!.Identity.CommitId.Value;
+        Assert.Equal(1, abortQueue.PendingResultCountForExecution(aborted.ExecutionId!.Value));
+        Assert.Equal(ExecutionState.Aborted, aborted.Abort("lifecycle matrix abort"));
+        var abortedEvent = Assert.Single(aborted.Events, item => item.Kind == ExecutionEventKind.Aborted);
+        var abortChange = Assert.Single(abortedEvent.QueueCancellationChanges!);
+        var discarded = Assert.Single(abortChange.DiscardedResultItems!);
+        Assert.Equal(aborted.ExecutionId, discarded.ExecutionId);
+        Assert.Equal(abortJar.Id, discarded.JarId);
+        Assert.Equal(abortProducedCommitId, discarded.ProducedCommitId);
+        Assert.Equal(0, abortQueue.PendingResultCountForExecution(aborted.ExecutionId.Value));
+        Assert.Null(abortedEvent.QueueResultConsumed);
+
+        // QueueExecute Apply fault: production happened, but the result remains pending;
+        // the fault event must not invent a consume or discard.
+        var executeFaultWorld = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        executeFaultWorld.RegisterCommitParticipant(new ThrowingWorkbenchApplyParticipant());
+        var executeFaultJar = TestData.Jar("圆");
+        executeFaultWorld.Resource.AddJar(executeFaultJar);
+        Assert.True(executeFaultWorld.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+        var executeFaulted = Execution.Create(executeFaultWorld, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        Assert.Equal(ExecutionState.Faulted, executeFaulted.Run());
+        var executeFaultEvent = Assert.Single(executeFaulted.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        Assert.NotNull(executeFaultEvent.QueueResultProduced);
+        Assert.Null(executeFaultEvent.QueueResultConsumed);
+        Assert.Empty(executeFaultEvent.QueueCancellationChanges ?? []);
+        Assert.Equal(1, executeFaultWorld.Main.Workbench!.OperationQueue.PendingResultCountForExecution(
+            executeFaulted.ExecutionId!.Value));
+
+        // QueueResultConsume Apply fault: the result was already removed by Apply;
+        // both production and actual consumption are reported exactly once.
+        var consumeFaultWorld = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
+        consumeFaultWorld.RegisterCommitParticipant(new ThrowingQueueResultConsumeParticipant());
+        var consumeFaultJar = TestData.Jar("圆");
+        consumeFaultWorld.Resource.AddJar(consumeFaultJar);
+        Assert.True(consumeFaultWorld.Resource.TryAddLiquid(LiquidMark.Yang, 1));
+        var consumeFaulted = Execution.Create(consumeFaultWorld, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        Assert.Equal(ExecutionState.Faulted, consumeFaulted.Run());
+        var consumeFaultEvent = Assert.Single(consumeFaulted.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        var consumeFaultProduced = Assert.IsType<QueueResultProduction>(consumeFaultEvent.QueueResultProduced);
+        var consumeFaultConsumed = Assert.IsType<QueueResultConsumption>(consumeFaultEvent.QueueResultConsumed);
+        Assert.Equal(consumeFaultProduced.JarId, consumeFaultConsumed.JarId);
+        Assert.Equal(consumeFaultProduced.Operation, consumeFaultConsumed.Operation);
+        Assert.True(consumeFaultProduced.CommitId < consumeFaultConsumed.CommitId);
+        Assert.Equal(0, consumeFaultWorld.Main.Workbench!.OperationQueue.PendingResultCountForExecution(
+            consumeFaulted.ExecutionId!.Value));
+
+        // Failed before a workbench result exists: terminal cleanup must not fabricate
+        // any Produced / Consumed / Discarded lifecycle item.
+        var failedMain = new Workbench(
+            1, 7, new[] { TestData.Shape("圆") }, Array.Empty<ShapeId>(),
+            new[] { LiquidMark.Yang }, LiquidMark.Yang, 1);
+        var failedWorld = new World(failedMain, TestData.Secondary());
+        var failedJar = TestData.Jar("圆");
+        failedWorld.Resource.AddJar(failedJar);
+        var failedExecution = Execution.Create(failedWorld, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
+        failedWorld.Main.AddJar(TestData.Jar("方", LiquidMark.Yang));
+        Assert.Equal(ExecutionState.Failed, failedExecution.Run());
+        Assert.DoesNotContain(failedExecution.Events, item =>
+            item.QueueResultProduced is not null || item.QueueResultConsumed is not null ||
+            item.QueueCancellationChanges?.Any(change => change.DiscardedResults > 0) == true);
+        Assert.Equal(0, failedWorld.Main.Workbench!.OperationQueue.Count);
+        Assert.Equal(0, failedWorld.Main.Workbench.OperationQueue.PendingResultCount);
+    }
+
+    [Fact]
     public void RejectedQueueExecutionPublishesProducedResultWithoutAppliedFact()
     {
         var world = new World(TestData.MainWorkbench(storedLiquidCount: 1), TestData.Secondary());
