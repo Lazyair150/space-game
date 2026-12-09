@@ -134,7 +134,12 @@ public sealed class ExecutionLiquidTransferTests
         Assert.Equal(0, world.Resource.LiquidCount(LiquidMark.Yang));
         Assert.Equal(0, world.Resource.ReservedLiquidCountFor(executionId));
         Assert.Empty(world.Order.Jars);
-        Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Failed);
+        var failedEvent = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Failed);
+        Assert.Contains(failedEvent.LiquidReservationChanges!, change =>
+            ReferenceEquals(change.Zone, world.Main) &&
+            change.Type == LiquidMark.Yang &&
+            change.Released == 1 &&
+            change.Remaining == 0);
     }
 
 }
