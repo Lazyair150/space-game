@@ -200,6 +200,7 @@ public sealed class WorldSchedulerTests
         var executionId = execution.ExecutionId!.Value;
         Assert.NotEmpty(world.Main.Workbench!.OperationQueue.Entries);
         Assert.True(world.Main.ReservedLiquidCount > 0);
+        var lockedJar = Assert.Single(execution.LockedJars);
 
         participant.ThrowOnApply = true;
         Assert.Equal(ExecutionState.Faulted, execution.Abort("注入取消提交故障。"));
@@ -207,7 +208,8 @@ public sealed class WorldSchedulerTests
         Assert.True(world.IsCommitFaulted);
         Assert.Empty(world.Main.Workbench.OperationQueue.Entries);
         Assert.Equal(0, world.Main.Workbench.OperationQueue.PendingResultCount);
-        Assert.All(execution.LockedJars, jar => Assert.Null(jar.ExecutionId));
+        Assert.Null(lockedJar.ExecutionId);
+        Assert.Empty(execution.LockedJars);
         Assert.Equal(0, new[] { world.Resource, world.Main, world.Secondary, world.Order }
             .Sum(zone => zone.ReservedLiquidCount));
         var fault = Assert.Single(world.CommitFaults);
