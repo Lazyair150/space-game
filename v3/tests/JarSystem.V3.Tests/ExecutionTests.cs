@@ -445,6 +445,8 @@ public sealed class ExecutionTests
 
         Assert.Equal(ExecutionState.Faulted, execution.Run());
         Assert.True(world.IsCommitFaulted);
+        var faulted = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
+        Assert.Equal(world.CommitFaults.Single().CommitId!.Value.Value, faulted.CommitId);
         Assert.Contains(execution.Events, item => item.Kind == ExecutionEventKind.Faulted);
         Assert.DoesNotContain(execution.Events, item => item.Kind == ExecutionEventKind.Delivered);
     }
@@ -615,6 +617,9 @@ public sealed class ExecutionTests
         Assert.Equal(0, world.Order.ReservedLiquidCount);
         Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, blocker));
         var failedEvent = Assert.Single(execution.Events, e => e.Kind == ExecutionEventKind.Failed);
+        Assert.True(failedEvent.CommitId.HasValue);
+        Assert.Equal(TransitionKind.ExecutionAbort, world.CommitEnvelopes[^1].Kind);
+        Assert.Equal(world.CommitEnvelopes[^1].Identity.CommitId.Value, failedEvent.CommitId.Value);
         Assert.Contains(failedEvent.LiquidReservationChanges!, change =>
             ReferenceEquals(change.Zone, world.Main) &&
             change.Type == LiquidMark.Yang &&
@@ -825,8 +830,10 @@ public sealed class ExecutionTests
         Assert.Equal(0, world.Resource.ReservedLiquidCount);
         Assert.Equal(2, world.Resource.AvailableLiquidCountFor(LiquidMark.Yin));
         Assert.Equal(3, world.Resource.AvailableLiquidCountFor(LiquidMark.Yang));
-        var changes = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Aborted)
-            .LiquidReservationChanges!;
+        var abortedEvent = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Aborted);
+        Assert.True(abortedEvent.CommitId.HasValue);
+        Assert.Equal(world.CommitEnvelopes[^1].Identity.CommitId.Value, abortedEvent.CommitId.Value);
+        var changes = abortedEvent.LiquidReservationChanges!;
         Assert.Equal(2, changes.Count);
         Assert.Contains(changes, change =>
             ReferenceEquals(change.Zone, world.Resource) &&
