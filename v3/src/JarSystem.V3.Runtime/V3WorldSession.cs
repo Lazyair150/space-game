@@ -817,7 +817,7 @@ public sealed class V3WorldSession : IDisposable
         return id;
     }
 
-    private V3JarId GetJarId(V3Domain.Jar jar) => RegisterJar(jar);
+    private static V3JarId GetJarId(V3Domain.Jar jar) => new(jar.Id.Value);
 
     private void RegisterWorkbench(V3Domain.Workbench workbench)
     {
