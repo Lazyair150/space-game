@@ -145,7 +145,7 @@ public sealed class ExecutionStepTests
         Assert.Equal(2, gate.JarTransfer.Moved);
         Assert.Equal(0, gate.JarTransfer.Remaining);
         Assert.Equal(2, gate.JarCount);
-        Assert.Equal(9, gate.SchemaVersion);
+        Assert.Equal(10, gate.SchemaVersion);
     }
 
     [Fact]
