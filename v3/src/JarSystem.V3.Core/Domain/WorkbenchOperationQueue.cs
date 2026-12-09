@@ -181,6 +181,12 @@ public sealed class WorkbenchOperationQueue
     /// 取走某个执行实例队首操作的结果；执行实例在自己的 Step 里读取，
     /// 成功则提交事件，失败则进入失败路线。取走即删除。
     /// </summary>
+    internal bool TryPeekResult(int executionId, Jar jar, out WorkbenchHeadResult? result)
+    {
+        ArgumentNullException.ThrowIfNull(jar);
+        return _results.TryGetValue((executionId, jar), out result);
+    }
+
     internal bool TryTakeResult(int executionId, Jar jar, out WorkbenchHeadResult? result)
     {
         ArgumentNullException.ThrowIfNull(jar);
