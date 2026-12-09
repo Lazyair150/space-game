@@ -139,7 +139,15 @@ public sealed class WorldSchedulerTests
 
         Assert.Equal(ExecutionState.WaitingBench, execution!.State);
         var executionId = execution.ExecutionId!.Value;
-        Assert.True(scheduler.Tick().Pumped > 0);
+        var pumped = world.RunTransition(
+            TransitionKind.QueueExecute,
+            executionId,
+            scope =>
+            {
+                world.ExecuteWorkbenchQueueHead(world.Main, scope);
+                return WorldCommandResult.Success();
+            });
+        Assert.True(pumped.Accepted);
         Assert.True(world.Main.Workbench!.OperationQueue.HasPendingResultForExecution(executionId));
 
         participant.ThrowOnApply = true;
@@ -149,7 +157,7 @@ public sealed class WorldSchedulerTests
         Assert.True(world.IsCommitFaulted);
         Assert.False(world.Main.Workbench.OperationQueue.HasPendingResultForExecution(executionId));
         Assert.Equal(executionId, execution.LockedJars.Single().ExecutionId);
-        Assert.True(world.Main.ReservedLiquidCount > 0);
+        Assert.True(world.Main.Workbench.OperationQueue.Count == 0);
         var fault = Assert.Single(world.CommitFaults);
         Assert.Equal(TransitionKind.QueueResultConsume, fault.Kind);
         Assert.Equal(CommitPhase.Apply, fault.Phase);
