@@ -337,7 +337,7 @@ public sealed class CommitContractTests
                 scope.Ledger.Register(new BusinessIntent(
                     BusinessIntentKind.ExecutionLock,
                     "lock must publish ExecutionBound",
-                    [nameof(ExecutionBoundFact)]));
+                    ["ExecutionBound"]));
                 scope.Ledger.Freeze();
                 scope.Ledger.MarkChecked();
                 scope.Ledger.MarkApplying();
