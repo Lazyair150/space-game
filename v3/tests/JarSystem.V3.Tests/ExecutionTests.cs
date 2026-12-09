@@ -294,6 +294,40 @@ public sealed class ExecutionTests
         Assert.Equal(2, enqueueCommits.Length);
         Assert.Equal(firstWaiting.CommitId, enqueueCommits[0].Identity.CommitId.Value);
         Assert.Equal(secondWaiting.CommitId, enqueueCommits[1].Identity.CommitId.Value);
+
+        var queue = world.Main.Workbench!.OperationQueue;
+        foreach (var execution in new[] { first, second })
+        {
+            var execute = world.RunTransition(
+                TransitionKind.QueueExecute,
+                execution.ExecutionId,
+                scope =>
+                {
+                    var result = queue.TryExecuteHead(scope);
+                    Assert.True(result.Executed);
+                    Assert.Equal(execution.ExecutionId, result.Entry!.ExecutionId);
+                    return WorldCommandResult.Success();
+                });
+            Assert.True(execute.Accepted);
+        }
+
+        Assert.True(first.Step());
+        Assert.True(second.Step());
+        var firstApplied = Assert.Single(first.Events, item => item.Kind == ExecutionEventKind.OperationApplied);
+        var secondApplied = Assert.Single(second.Events, item => item.Kind == ExecutionEventKind.OperationApplied);
+        var firstProduced = Assert.IsType<QueueResultProduction>(firstApplied.QueueResultProduced);
+        var secondProduced = Assert.IsType<QueueResultProduction>(secondApplied.QueueResultProduced);
+        var firstConsumed = Assert.IsType<QueueResultConsumption>(firstApplied.QueueResultConsumed);
+        var secondConsumed = Assert.IsType<QueueResultConsumption>(secondApplied.QueueResultConsumed);
+        Assert.True(firstProduced.CommitId < firstConsumed.CommitId);
+        Assert.True(secondProduced.CommitId < secondConsumed.CommitId);
+        Assert.True(firstProduced.CommitId < secondProduced.CommitId);
+        Assert.True(firstConsumed.CommitId < secondConsumed.CommitId);
+        Assert.Equal(first.ExecutionId, firstProduced.ExecutionId);
+        Assert.Equal(second.ExecutionId, secondProduced.ExecutionId);
+        Assert.Equal(firstProduced.JarId, firstConsumed.JarId);
+        Assert.Equal(secondProduced.JarId, secondConsumed.JarId);
+        Assert.Equal(firstApplied.Sequence, secondApplied.Sequence);
     }
 
     [Fact]
