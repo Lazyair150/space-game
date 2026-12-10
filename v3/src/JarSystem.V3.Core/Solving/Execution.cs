@@ -119,8 +119,6 @@ public sealed class Execution
     private readonly ExecutionResourceBindings _resources;
     private List<Jar> _locked => _resources.Locked;
     private Dictionary<ModelJar, List<Jar>> _map => _resources.Map;
-    private Dictionary<ModelJarLineage, Jar> _lineageJars => _resources.LineageJars;
-    private HashSet<ModelJarLineage> _linkedLineages => _resources.LinkedLineages;
     private HashSet<Jar> _operated => _resources.Operated;
     private List<(Zone Zone, LiquidMark Type, int Count)> _plannedReservations => _resources.PlannedReservations;
     private List<LiquidReservationChange> _terminalReservationChanges => _resources.TerminalReservationChanges;
