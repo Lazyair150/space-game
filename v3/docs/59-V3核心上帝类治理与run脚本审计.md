@@ -121,7 +121,7 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 | V3-GOD-003 | 拆分 Execution Gate / Workbench 动作执行流程 | In Progress：Gate/Queue 事务、Workbench 事件投影、Delivery 需求策略已抽取；Workbench 状态机已分阶段 | 动作协作者无生命周期状态；执行/部分转移/CommitFaulted 测试不变 |
 | V3-GOD-004 | 收敛 World RunTransition 提交流程 | Pending | 唯一 World 写入权威；Check/Apply/Commit/Observer 顺序和故障语义不变 |
 | V3-GOD-005 | 拆分 Planner 搜索、液体流分配与计划构建 | Pending | 纯计算边界明确；订单独立 Preview 与求解结果不变 |
-| V3-GOD-006 | 加固 V3 run.bat 构建输出检查与服务就绪检测 | CI Verified；Windows CMD 实机验收 Pending | 缺少运行依赖时自动构建；curl/PowerShell 有界探测；--no-open 仍等待就绪 |
+| V3-GOD-006 | 加固 V3 run.bat 构建输出检查与服务就绪检测 | Windows CI Verified；非致命 stdin 提示仍待消除 | 缺少运行依赖时自动构建；curl/PowerShell 有界探测；--no-open 仍等待就绪 |
 | V3-GOD-007 | V3 架构回归门禁与最终验收 | Pending | 项目依赖、状态权威、行为回归、启动流程和遗留风险均有证据 |
 
 ## 5. run.bat 审计与修正
@@ -133,10 +133,11 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 2. 原 curl 探测没有 `--fail` 和请求超时，HTTP 500 也可能被误判为服务就绪；现在使用失败状态检查和单次请求超时。
 3. 增加 PowerShell 探测回退；两种探测都限制等待时长。
 4. `--no-open` 原先在启动进程后立即返回，未检查服务是否就绪；现在与浏览器启动路径共享就绪检查。
+5. 增加 `--no-pause` 自动化模式；Web 子进程直接通过 `start` 启动 dotnet，不再嵌套交互式 CMD。
 
 剩余限制：
 - 端口仍固定为 5080；占用时明确失败，不自动杀进程。
-- 当前容器无法执行 Windows CMD / PowerShell 真实交互验收；GitHub Linux CI 的 V3 Web Smoke 不等于 Windows run.bat 验收。
+- Windows Runner 已实际运行 `run.bat --no-open --no-pause`，构建 0 警告/0 错误，服务就绪且 /api/meta 能力校验通过。日志仍有一条非致命 `Input redirection is not supported` 提示，尚未确认其发出进程；启动与健康探测不受影响。
 - 无 curl 且无 PowerShell 的极简环境只做短暂等待，无法证明服务就绪；脚本会明确输出“未验证”，不会伪称探测成功。
 
 ## 6. 已完成代码与验证记录
@@ -152,7 +153,7 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 - `v3/run.bat` 已补齐 runtimeconfig/deps 输出检查、curl/PowerShell 有界就绪探测，并使 `--no-open` 也等待服务就绪。
 - 验证提交：`9c8c1ed572e14355ebd4b50aa33bf2323b2c4286`（Runtime 投影抽取）；`16849ed8a66b771b2e0ca29d6cb4d8b917c30408`（run.bat 与文档）。
 - V3 Core CI Run `48504438085`：Restore、JS Validation、Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功；**548/548 测试通过，0 失败，0 跳过**。
-- run.bat 更新后的 V3 Core CI Run `48504802164` 全部通过；Gate Committer 抽取后的 Run `48505057180` 全部通过；Queue/Workbench 阶段抽取后的 Run `48506038323` 全部通过；DeliveryPolicy、WorkbenchEventProjector 和状态机分阶段后的 Run `48506967708`：Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功，**548/548 测试通过，0 失败，0 跳过**。Browser E2E 曾连续两次在 Chrome Headless 阶段失败，补充启动阶段诊断并延长页面就绪等待后，最新 Run 成功；尚不能断言 DBus 日志就是最初失败的根因。未声称 Windows GUI 或本地 CMD 实机验收通过。
+- run.bat 更新后的 V3 Core CI Run `48504802164` 全部通过；Gate Committer 抽取后的 Run `48505057180` 全部通过；Queue/Workbench 阶段抽取后的 Run `48506038323` 全部通过；DeliveryPolicy、WorkbenchEventProjector 和状态机分阶段后的 Run `48506967708` 全部通过；Windows run.bat 与浏览器重试后的 Run `48508827933`：Linux Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功，**548/548 测试通过，0 失败，0 跳过**；Windows Runner 也成功构建并启动 V3 Web、验证 /api/meta。Browser E2E 曾因 Chrome 导航时 Execution Context 被销毁而失败，加入 Runtime/页面导航重试后通过。Windows 日志中的非致命 stdin 提示仍未确定根因。
 
 ## 7. 下一批实施顺序
 
