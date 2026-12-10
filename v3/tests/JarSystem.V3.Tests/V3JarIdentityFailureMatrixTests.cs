@@ -90,7 +90,6 @@ public sealed class V3JarIdentityFailureMatrixTests
         V3JarId expectedId,
         int expectedCount)
     {
-        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var jars = GetIdentityIndex(session, "_jars");
         var reverse = GetIdentityIndex(session, "_jarIds");
         Assert.Equal(expectedCount, jars.Count);
