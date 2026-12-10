@@ -2227,3 +2227,5 @@
 - 已清理：TransitionKind.ReservedLiquidTransfer（只有枚举定义，无引用）；Execution.ReleaseLocked / MarkLockedZones 的 nullable Scope fallback（全部调用点均传入非空 scope）。
 - 保留：PrimitiveOpKind.ReservedLiquidTransfer / ReservedLiquidTransferOp（真实执行路径）；ModelPlanner.FindBestMatchingPathLegacy（SolverPerformanceBaselineTests 对照 oracle）；HostIdentityRegistry.ForgetJar、Execution.EvaluateCurrentStage、WorldScheduler.RemoveExecution（public 宿主/API 面）；WorkbenchOperationQueue.PendingResultCountForExecution / CancelExecution（测试直接验证）；SkillBlueprintCatalog.IsImplemented（经 SkillBlueprint.EffectImplemented 间接调用）。
 - 本索引是词法候选表；动态/公开可达性结论以 54 号风险登记的 G3 判决表为准。
+
+- IDE0051 实证补充：Zone.RemoveLiquidCore(int count) 仅定义、无调用，已删除；同名 RemoveLiquidCore(LiquidMark, int) 有生产调用，保留。

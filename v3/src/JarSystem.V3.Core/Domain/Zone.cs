@@ -705,13 +705,6 @@ public sealed class Zone
         return count;
     }
 
-    private int RemoveLiquidCore(int count)
-    {
-        if (Workbench is not null) return Workbench.RemoveLiquid(count, notify: false);
-        var types = _storedLiquids.Where(pair => pair.Value > 0).Select(pair => pair.Key).ToArray();
-        return types.Length == 1 ? RemoveLiquidCore(types[0], count) : 0;
-    }
-
     /// <summary>Check：只读复核能否从本区移除 jar；不改动任何状态。</summary>
     internal ZoneCheck CheckRemoveJar(Jar jar, int? executionId = null)
     {

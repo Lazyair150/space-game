@@ -1,3 +1,5 @@
+root = true
+
 [*.cs]
 # Private members with no statically discoverable callers must be explicitly justified.
 dotnet_diagnostic.IDE0051.severity = warning
