@@ -2231,3 +2231,22 @@
 - IDE0051 实证补充：Zone.RemoveLiquidCore(int count) 仅定义、无调用，已删除；同名 RemoveLiquidCore(LiquidMark, int) 有生产调用，保留。
 - GOV-034 最终门禁验证：IDE0051 规则未被屏蔽；Zone.RemoveLiquidCore(int) 与 ModelParityTests.Describe 两项仅定义、无调用的私有成员已删除；完整 CI run 48488696022 成功。
 - G3 最终状态：GOV-030/031/032/033/034 全部 Verified；完整验收结论见 55/56 号文档。
+
+## G4 新增内部符号索引增量（2026-12-10）
+
+G4 最小内部拆分新增 8 个 C# 文件，仓库 C# 文件总数由 121 增至 129；测试 C# 文件仍为 56。
+
+| 新文件 / 类型 | 可达入口 | 责任与边界 |
+|---|---|---|
+| V3SessionIdentityRegistry.cs / V3SessionIdentityRegistry | V3WorldSession._identities | Runtime-Core Workbench/Jar/Execution 双向身份映射；无 World 资源状态 |
+| ExecutionEventStream.cs / ExecutionEventStream | Execution._eventStream | Execution 事件追加、载荷冻结、Observer 回调隔离与错误收集；不写 World |
+| V3WorldEndpoints.cs / V3WorldEndpoints | Program.MapV3WorldEndpoints | meta/world/state/recreate/diagnostics/commits |
+| V3SupplyEndpoints.cs / V3SupplyEndpoints | Program.MapV3SupplyEndpoints | supply/source-ledger/cycle 与 Producer 管理 |
+| V3SimulationEndpoints.cs / V3SimulationEndpoints | Program.MapV3SimulationEndpoints | Runner 与 Simulation cycle |
+| V3WorkbenchResourceEndpoints.cs / V3WorkbenchResourceEndpoints | Program.MapV3WorkbenchResourceEndpoints | Workbench/Jar/Liquid HTTP 命令 |
+| V3ExecutionEndpoints.cs / V3ExecutionEndpoints | Program.MapV3ExecutionEndpoints | Preview/Start/Execution/Scheduler |
+| V3EndpointResults.cs / V3EndpointResults | Endpoint modules | 结构化 V3CommandResult 到 HTTP 状态映射 |
+
+- 所有 Endpoint module 均为 internal；路由总数仍为 38 个 method+route。
+- 新增内部类型没有公开 API / Contracts 影响；动态入口是 Program 的显式 module 调用，不依赖反射或程序集扫描。
+- 词法索引本体不伪装为 Roslyn 语义图；以上新增类型已逐项给出静态入口和所有者。
