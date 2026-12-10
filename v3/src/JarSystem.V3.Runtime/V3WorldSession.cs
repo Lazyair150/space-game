@@ -13,6 +13,7 @@ public sealed class V3WorldSession : IDisposable
 {
     private readonly V3Domain.World _world;
     private readonly V3ContractMapper _mapper;
+    private readonly V3SnapshotProjector _projector;
     private readonly V3Solving.WorldScheduler _scheduler;
     private readonly int _ownerThreadId;
     private readonly V3SessionIdentityRegistry _identities = new();
@@ -44,6 +45,7 @@ public sealed class V3WorldSession : IDisposable
             resourceJarCapacity: options.ResourceJarCapacity,
             resourceLiquidCapacity: options.ResourceLiquidCapacity,
             resourceAcceptedLiquids: options.ResourceAcceptedLiquids?.Select(liquid => V3ContractMapper.ToCore(liquid)));
+        _projector = new V3SnapshotProjector(_world, _identities, _mapper);
 
         // Commit participants must be registered before the first bootstrap transition.
         configureCoreWorld?.Invoke(_world);
@@ -435,39 +437,14 @@ public sealed class V3WorldSession : IDisposable
             return false;
         }
 
-        snapshot = CaptureExecution(execution);
+        snapshot = _projector.CaptureExecution(execution);
         return true;
     }
 
     public V3WorldSnapshot CaptureSnapshot()
     {
         EnsureReadable();
-        var zones = new[]
-        {
-            CaptureZone(V3Zone.Resource, _world.Resource),
-            CaptureZone(V3Zone.Main, _world.Main),
-            CaptureZone(V3Zone.Secondary, _world.Secondary),
-            CaptureZone(V3Zone.Order, _world.Order),
-        };
-        var workbenches = _identities.Workbenches
-            .Select(pair => CaptureWorkbench(pair.Key, pair.Value))
-            .OrderBy(item => item.Id.Value)
-            .ToArray();
-        var executions = _identities.Executions
-            .Select(pair => CaptureExecution(pair.Value))
-            .ToArray();
-
-        return new V3WorldSnapshot(
-            Id,
-            _world.Version,
-            _sessionRevision,
-            _world.IsSealed,
-            _faulted || _world.IsCommitFaulted,
-            _schedulerTick,
-            Array.AsReadOnly(zones),
-            Array.AsReadOnly(workbenches),
-            Array.AsReadOnly(executions),
-            _mapper.ShapeCatalog);
+        return _projector.CaptureSnapshot(Id, _sessionRevision, _faulted || _world.IsCommitFaulted, _schedulerTick);
     }
 
     /// <summary>
@@ -677,10 +654,10 @@ public sealed class V3WorldSession : IDisposable
         IReadOnlyList<V3WorkbenchSnapshot>? workbenches = null;
         if (record.Snapshot is { } snapshot)
         {
-            zones = Array.AsReadOnly(snapshot.Zones.Select(CaptureCommitZone).ToArray());
+            zones = Array.AsReadOnly(snapshot.Zones.Select(_projector.CaptureCommitZone).ToArray());
             workbenches = Array.AsReadOnly(snapshot.Zones
                 .Where(zone => zone.Workbench is not null)
-                .Select(zone => CaptureCommitWorkbench(zone))
+                .Select(_projector.CaptureCommitWorkbench)
                 .ToArray());
         }
 
@@ -705,176 +682,6 @@ public sealed class V3WorldSession : IDisposable
             _world.Resource.Jars.Concat(_world.Main.Jars)
                 .Concat(_world.Secondary.Jars).Concat(_world.Order.Jars));
     }
-
-    private V3ZoneSnapshot CaptureCommitZone(V3Domain.ZoneResourceSnapshot zone)
-    {
-        var apiZone = zone.ZoneIndex switch
-        {
-            V3Model.ModelState.Resource => V3Zone.Resource,
-            V3Model.ModelState.Main => V3Zone.Main,
-            V3Model.ModelState.Secondary => V3Zone.Secondary,
-            _ => V3Zone.Order,
-        };
-        var jars = zone.Jars.Select(jar => new V3JarSnapshot(
-            new V3JarId(jar.JarId.Value),
-            ToApi(jar.Shape, jar.Liquid),
-            jar.ExecutionId is not null,
-            _identities.FindExecutionHandle(jar.ExecutionId),
-            jar.ExecutionId)).ToArray();
-        var stocks = (zone.LiquidStocks ?? Array.Empty<V3Domain.LiquidStockSnapshot>())
-            .OrderBy(stock => stock.Type)
-            .Select(stock => new V3LiquidStock(
-                ToApi(stock.Type), stock.Count, stock.ReservedCount, stock.AvailableCount))
-            .ToArray();
-        var reservations = (zone.LiquidReservationDetails ?? Array.Empty<V3Domain.LiquidReservationDetailSnapshot>())
-            .Select(item => new V3Reservation(item.ExecutionId, item.Count))
-            .ToArray();
-        return new V3ZoneSnapshot(
-            apiZone,
-            zone.ZoneVersion,
-            zone.JarCapacity,
-            zone.LiquidCapacity,
-            ToApi(zone.StoredLiquidType),
-            zone.StoredLiquidCount,
-            zone.ReservedLiquidCount,
-            zone.AvailableLiquidCount,
-            zone.Workbench is null ? null : ToApi(zone.Workbench.WorkbenchId),
-            zone.Workbench is null ? 0 : FindSlotGeneration(zone.Workbench.WorkbenchId),
-            Array.AsReadOnly(jars),
-            Array.AsReadOnly(stocks),
-            Array.AsReadOnly(reservations));
-    }
-
-    private V3WorkbenchSnapshot CaptureCommitWorkbench(V3Domain.ZoneResourceSnapshot zone)
-    {
-        var workbench = zone.Workbench!;
-        var queue = workbench.Queue
-            .Select(entry => new V3WorkbenchQueueEntry(
-                entry.ExecutionId,
-                entry.Operation,
-                _mapper.TryGetShape(entry.JarShape.Id, out var entryShape) ? entryShape.Name : entry.JarShape.Id.ToString(),
-                ToApi(entry.JarLiquid),
-                entry.JarExecutionId))
-            .ToArray();
-        return new V3WorkbenchSnapshot(
-            ToApi(workbench.WorkbenchId),
-            zone.ZoneIndex switch
-            {
-                V3Model.ModelState.Main => V3Zone.Main,
-                V3Model.ModelState.Secondary => V3Zone.Secondary,
-                _ => null,
-            },
-            FindSlotGeneration(workbench.WorkbenchId),
-            workbench.JarCapacity,
-            workbench.LiquidCapacity,
-            Array.AsReadOnly(workbench.MainShapes.Select(shape => _mapper.TryGetShape(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
-            Array.AsReadOnly(workbench.ExtraShapes.Select(shape => _mapper.TryGetShape(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
-            Array.AsReadOnly(workbench.AcceptedLiquids.Select(ToApi).ToArray()),
-            ToApi(workbench.StoredLiquidType),
-            workbench.StoredLiquidCount,
-            0,
-            workbench.StoredLiquidCount,
-            workbench.Queue.Count,
-            zone.Jars.Count,
-            Array.AsReadOnly(queue),
-            workbench.PendingResultCount);
-    }
-
-    private int FindSlotGeneration(V3Domain.WorkbenchId workbenchId)
-    {
-        if (!_identities.TryGetWorkbench(new V3WorkbenchId(workbenchId.Value), out var workbench))
-            return 0;
-        return _world.TryGetWorkbenchZone(workbench.Id, out var zone) && zone is not null
-            ? zone.Generation
-            : 0;
-    }
-
-    private V3ZoneSnapshot CaptureZone(V3Zone id, V3Domain.Zone zone)
-    {
-        var jars = zone.Jars.Select(jar => new V3JarSnapshot(
-            V3SessionIdentityRegistry.GetJarId(jar),
-            ToApi(jar.Type),
-            jar.IsOccupied,
-            _identities.FindExecutionHandle(jar.ExecutionId),
-            jar.ExecutionId)).ToArray();
-        var stocks = zone.LiquidStocks
-            .OrderBy(pair => pair.Key)
-            .Select(pair => new V3LiquidStock(
-                ToApi(pair.Key),
-                pair.Value,
-                zone.ReservedLiquidCountForType(pair.Key),
-                zone.AvailableLiquidCountFor(pair.Key)))
-            .ToArray();
-        var reservations = zone.LiquidReservationSnapshot()
-            .Select(pair => new V3Reservation(pair.Key, pair.Value))
-            .ToArray();
-        return new V3ZoneSnapshot(
-            id,
-            _world.ZoneVersion(zone),
-            zone.JarCapacity,
-            zone.LiquidCapacity,
-            ToApi(zone.StoredLiquidType),
-            zone.StoredLiquidCount,
-            zone.ReservedLiquidCount,
-            zone.AvailableLiquidCount,
-            zone.Workbench is null ? null : ToApi(zone.Workbench.Id),
-            zone.Generation,
-            Array.AsReadOnly(jars),
-            Array.AsReadOnly(stocks),
-            Array.AsReadOnly(reservations));
-    }
-
-    private V3WorkbenchSnapshot CaptureWorkbench(V3WorkbenchId id, V3Domain.Workbench workbench)
-    {
-        V3Zone? installedAt = null;
-        var generation = 0;
-        if (_world.TryGetWorkbenchZone(workbench.Id, out var zone) && zone is not null)
-        {
-            installedAt = ToApi(zone);
-            generation = zone.Generation;
-        }
-
-        var queue = workbench.OperationQueue.Entries
-            .Select(entry => new V3WorkbenchQueueEntry(
-                entry.ExecutionId,
-                entry.Operation.ToString(),
-                _mapper.TryGetShape(entry.Jar.Type.Shape.Id, out var entryShape) ? entryShape.Name : entry.Jar.Type.Shape.Id.ToString(),
-                ToApi(entry.Jar.Type.Liquid),
-                entry.Jar.ExecutionId))
-            .ToArray();
-
-        return new V3WorkbenchSnapshot(
-            id,
-            installedAt,
-            generation,
-            workbench.JarCapacity,
-            workbench.LiquidCapacity,
-            Array.AsReadOnly(workbench.MainShapes.Select(shape => _mapper.TryGetShape(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
-            Array.AsReadOnly(workbench.ExtraShapes.Select(shape => _mapper.TryGetShape(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
-            Array.AsReadOnly(workbench.AcceptedLiquids.Select(ToApi).ToArray()),
-            ToApi(workbench.StoredLiquidType),
-            workbench.StoredLiquidCount,
-            workbench.ReservedLiquidCount,
-            workbench.AvailableLiquidCount,
-            workbench.OperationQueue.Count,
-            workbench.Jars.Count,
-            Array.AsReadOnly(queue),
-            workbench.OperationQueue.PendingResultCount);
-    }
-
-    private V3ExecutionSnapshot CaptureExecution(V3Solving.Execution execution) =>
-        new(
-            _identities.GetExecutionHandle(execution),
-            Enum.Parse<V3ExecutionState>(execution.State.ToString()),
-            execution.StepCount,
-            execution.EventCount,
-            execution.DeliveredJars,
-            execution.TotalJars,
-            execution.StageIndex,
-            execution.StageName,
-            execution.StageOk,
-            execution.ActualCost,
-            execution.ExecutionId);
 
     /// <summary>
     /// 取得罐子的对外身份。身份由 Core 侧 <see cref="V3Domain.Jar.Id"/> 派生，
@@ -968,98 +775,15 @@ public sealed class V3WorldSession : IDisposable
         }
     }
 
-    private V3OrderPreview CaptureOrderPreview(V3Solving.Execution prepared)
-    {
-        var model = prepared.PreviewModel;
-        var route = new List<V3Zone>();
-        if (model.Route.Count > 0)
-        {
-            route.Add(ToApiZone(model.Route[0].FromZone));
-            route.AddRange(model.Route.Select(boundary => ToApiZone(boundary.ToZone)));
-        }
-
-        var jarRequirements = prepared.PreviewLockedJars
-            .GroupBy(item => new { Zone = ToApi(item.Zone), item.Type })
-            .OrderBy(group => group.Key.Zone)
-            .ThenBy(group => group.Key.Type.TypeId.Value)
-            .ThenBy(group => group.Key.Type.Liquid)
-            .Select(group => new V3OrderJarRequirement(group.Key.Zone, ToApi(group.Key.Type), group.Count()))
-            .ToArray();
-
-        var liquidRequirements = prepared.PreviewLiquidReservations
-            .GroupBy(item => new { Zone = ToApi(item.Zone), Type = ToApi(item.Type) })
-            .OrderBy(group => group.Key.Zone)
-            .ThenBy(group => group.Key.Type)
-            .Select(group => new V3OrderLiquidRequirement(group.Key.Zone, group.Key.Type, group.Sum(item => item.Count)))
-            .ToArray();
-
-        var actions = prepared.Plan.Actions.Select(action => action switch
-        {
-            V3Model.GateAction gate =>
-                new V3OrderActionPreview(
-                    V3OrderActionKind.Gate,
-                    ToApiZone(model.Route[gate.GateIndex].FromZone),
-                    ToApiZone(model.Route[gate.GateIndex].ToZone),
-                    null, null, null, null,
-                    ToApi(gate.LiquidType), gate.LiquidCount, 0, gate.Cost, 0, 0,
-                    Array.AsReadOnly(gate.Jars.Select(pair => new V3OrderJarRequirement(
-                        ToApiZone(model.Route[gate.GateIndex].FromZone),
-                        ToApi(pair.Key.Type), pair.Value, pair.Key.Operated)).ToArray()),
-                    gate.Describe()),
-            V3Model.WorkbenchAction operation =>
-                new V3OrderActionPreview(
-                    V3OrderActionKind.WorkbenchOperation,
-                    null, null, ToApiZone(operation.Zone),
-                    operation.Kind.ToString(),
-                    ToApi(operation.Source.Type), ToApi(operation.Target.Type),
-                    V3Liquid.Empty, 0, operation.LiquidCost, operation.Cost, 0, 0,
-                    Array.Empty<V3OrderJarRequirement>(),
-                    operation.Describe()),
-            V3Model.PhaseAdvanceAction phase =>
-                new V3OrderActionPreview(
-                    V3OrderActionKind.PhaseAdvance,
-                    null, null, null, null, null, null,
-                    V3Liquid.Empty, 0, 0, phase.Cost,
-                    phase.FromPhase, phase.ToPhase,
-                    Array.Empty<V3OrderJarRequirement>(),
-                    phase.Describe()),
-            _ => throw new InvalidOperationException($"未知模型动作：{action.GetType().Name}。"),
-        }).ToArray();
-
-        var liquidConsumed = prepared.Plan.Actions
-            .OfType<V3Model.WorkbenchAction>()
-            .Sum(action => action.LiquidCost);
-        var liquidRecovered = prepared.Plan.Actions
-            .OfType<V3Model.WorkbenchAction>()
-            .Count(action => action.Kind == V3Domain.WorkbenchOperationKind.Drain);
-        var liquidTransferred = prepared.Plan.Actions
-            .OfType<V3Model.GateAction>()
-            .Sum(action => action.LiquidCount);
-
-        return new V3OrderPreview(
-            true, V3ErrorCode.None, null, null,
-            _world.Version, _sessionRevision,
-            prepared.TotalJars, prepared.Plan.Cost,
-            Array.AsReadOnly(route.ToArray()),
-            Array.AsReadOnly(actions),
-            Array.AsReadOnly(jarRequirements),
-            Array.AsReadOnly(liquidRequirements),
-            liquidConsumed, liquidRecovered, liquidTransferred);
-    }
+    private V3OrderPreview CaptureOrderPreview(V3Solving.Execution prepared) =>
+        _projector.CaptureOrderPreview(prepared, _sessionRevision);
 
     private V3OrderPreview RejectedPreview(
         V3ErrorCode errorCode,
         string message,
         string? detailCode = null,
         int totalJars = 0) =>
-        new(
-            false, errorCode, message, detailCode,
-            _world.Version, _sessionRevision, totalJars, 0,
-            Array.Empty<V3Zone>(),
-            Array.Empty<V3OrderActionPreview>(),
-            Array.Empty<V3OrderJarRequirement>(),
-            Array.Empty<V3OrderLiquidRequirement>(),
-            0, 0, 0);
+        _projector.RejectedPreview(errorCode, message, _sessionRevision, detailCode, totalJars);
 
     private bool TryResolveAddress(V3ResourceAddress address, out V3Domain.Zone zone, out V3CommandResult error)
     {
@@ -1262,6 +986,4 @@ public sealed class V3WorldSession : IDisposable
     private static V3Liquid ToApi(V3Domain.LiquidMark liquid) => V3ContractMapper.ToApi(liquid);
     private static V3WorkbenchId ToApi(V3Domain.WorkbenchId id) => V3ContractMapper.ToApi(id);
     private V3Zone ToApi(V3Domain.Zone zone) => _mapper.ToApi(zone, _world);
-    private static V3Zone ToApiZone(int zone) => V3ContractMapper.ToApiZone(zone);
 
-}
