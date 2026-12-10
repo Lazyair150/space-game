@@ -218,13 +218,13 @@ public sealed class GameSession
                 .Select(pair => pair.Key).OrderBy(id => id, StringComparer.Ordinal).ToArray());
             var canonical = string.Join("|", 1, _characterId, mainInstanceId, mainPreset.Id,
                 secondaryInstanceId, secondaryPreset.Id, _activeLiquidSlotType, _innateElementKind,
-                jarShape, ElementJarPeriodTicks, LiquidSlotPeriodTicks, _unlockedSkillSlots,
+                jarShape, ElementJarPeriodTicks, LiquidSlotPeriodTicks, _mission.UnlockedSkillSlots,
                 string.Join(",", ownedSkillIds), string.Join(",", _skillSlotAssignments));
             var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
             _loadoutSnapshot = new LoadoutSnapshot(1, _characterId, mainInstanceId, mainPreset.Id,
                 secondaryInstanceId, secondaryPreset.Id, _activeLiquidSlotType.ToString(),
                 ElementJarMapping.DisplayName(_innateElementKind), jarShape, ElementJarPeriodTicks,
-                LiquidSlotPeriodTicks, _unlockedSkillSlots, ownedSkillIds, _skillSlotAssignments, fingerprint);
+                LiquidSlotPeriodTicks, _mission.UnlockedSkillSlots, ownedSkillIds, _skillSlotAssignments, fingerprint);
 
             // 初始化只读取已冻结的 Snapshot；快捷栏空位不压缩，Workbench 使用 Snapshot 中的实例身份。
             var detachMain = _session.DetachWorkbench(V3Zone.Main);
