@@ -875,6 +875,11 @@ public sealed class V3WorldSessionTests
         }
         Assert.True(queued, "执行应先将 Fill 操作提交到工作台队列。");
 
+        var beforeAbort = session.CaptureSnapshot();
+        var mainBeforeAbort = beforeAbort.Zones.Single(zone => zone.Zone == V3Zone.Main);
+        Assert.Equal(1, mainBeforeAbort.StoredLiquidCount);
+        Assert.Equal(1, mainBeforeAbort.ReservedLiquidCount);
+
         var aborted = session.AbortExecution(handle, "faulted abort");
 
         Assert.False(aborted.Accepted);
@@ -887,7 +892,22 @@ public sealed class V3WorldSessionTests
         Assert.Equal("主工作台区", queueCancellation.Zone);
         Assert.Equal(1, queueCancellation.CancelledEntries);
         Assert.Equal(0, queueCancellation.DiscardedResults);
-        Assert.Equal(0, session.CaptureSnapshot().Workbenches.Single().QueueCount);
+
+        var releasedReservation = Assert.Single(faultedEvent.LiquidReservationChanges!);
+        Assert.Equal(V3Zone.Main, releasedReservation.Zone);
+        Assert.Equal(V3Liquid.Yin, releasedReservation.Type);
+        Assert.Equal(0, releasedReservation.Reserved);
+        Assert.Equal(0, releasedReservation.Consumed);
+        Assert.Equal(1, releasedReservation.Released);
+        Assert.Equal(0, releasedReservation.Remaining);
+
+        var faultedSnapshot = session.CaptureSnapshot();
+        var mainAfterAbort = faultedSnapshot.Zones.Single(zone => zone.Zone == V3Zone.Main);
+        Assert.Equal(1, mainAfterAbort.StoredLiquidCount);
+        Assert.Equal(0, mainAfterAbort.ReservedLiquidCount);
+        Assert.Empty(mainAfterAbort.Reservations!);
+        Assert.All(faultedSnapshot.Zones, zone => Assert.Equal(0, zone.ReservedLiquidCount));
+        Assert.Equal(0, faultedSnapshot.Workbenches.Single().QueueCount);
     }
 
     [Fact]
