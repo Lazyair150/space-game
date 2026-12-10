@@ -367,9 +367,9 @@ public sealed class Execution
         {
             FailAfterFault(
                 transition.Message ?? "工作台队首执行提交故障。",
-                jarChanges: BuildWorkbenchJarChanges(zone, appliedResult),
-                liquidReservationChanges: BuildWorkbenchReservationChanges(zone, appliedResult),
-                queueResultProduced: ToQueueResultProduction(appliedResult));
+                jarChanges: ExecutionWorkbenchEventProjector.BuildWorkbenchJarChanges(zone, appliedResult),
+                liquidReservationChanges: ExecutionWorkbenchEventProjector.BuildWorkbenchReservationChanges(zone, appliedResult),
+                queueResultProduced: ExecutionWorkbenchEventProjector.ToQueueResultProduction(appliedResult));
         }
 
         return transition.Accepted;
@@ -514,8 +514,8 @@ public sealed class Execution
             {
                 return FailAfterFault(
                     transition.Message ?? "手动工作台操作提交故障。",
-                    jarChanges: BuildWorkbenchJarChanges(zone, result),
-                    liquidReservationChanges: BuildWorkbenchReservationChanges(zone, result));
+                    jarChanges: ExecutionWorkbenchEventProjector.BuildWorkbenchJarChanges(zone, result),
+                    liquidReservationChanges: ExecutionWorkbenchEventProjector.BuildWorkbenchReservationChanges(zone, result));
             }
 
             if (transition.Rejection == WorldCommandRejection.ReentrantMutation)
@@ -1285,10 +1285,10 @@ public sealed class Execution
 
                 return FailAfterFault(
                     take.Message ?? "工作台结果消费提交故障。",
-                    jarChanges: BuildWorkbenchJarChanges(pendingZone, result),
-                    liquidReservationChanges: BuildWorkbenchReservationChanges(pendingZone, result),
-                    queueResultProduced: ToQueueResultProduction(result),
-                    queueResultConsumed: resultTaken ? ToQueueResultConsumption(result, consumeCommitId) : null);
+                    jarChanges: ExecutionWorkbenchEventProjector.BuildWorkbenchJarChanges(pendingZone, result),
+                    liquidReservationChanges: ExecutionWorkbenchEventProjector.BuildWorkbenchReservationChanges(pendingZone, result),
+                    queueResultProduced: ExecutionWorkbenchEventProjector.ToQueueResultProduction(result),
+                    queueResultConsumed: resultTaken ? ExecutionWorkbenchEventProjector.ToQueueResultConsumption(result, consumeCommitId) : null);
             }
 
             _state = ExecutionState.WaitingBench;
@@ -1306,8 +1306,8 @@ public sealed class Execution
             return SkipAction(
                 reason,
                 checks,
-                resultTaken ? ToQueueResultConsumption(result, consumeCommitId) : null,
-                ToQueueResultProduction(result));
+                resultTaken ? ExecutionWorkbenchEventProjector.ToQueueResultConsumption(result, consumeCommitId) : null,
+                ExecutionWorkbenchEventProjector.ToQueueResultProduction(result));
         }
 
         var completedOperation = _pendingOperation;
@@ -1372,8 +1372,8 @@ public sealed class Execution
                     result.After!.Value),
             ],
             LiquidReservationChanges: operationReservationChanges,
-            QueueResultConsumed: ToQueueResultConsumption(result, consumeCommitId),
-            QueueResultProduced: ToQueueResultProduction(result),
+            QueueResultConsumed: ExecutionWorkbenchEventProjector.ToQueueResultConsumption(result, consumeCommitId),
+            QueueResultProduced: ExecutionWorkbenchEventProjector.ToQueueResultProduction(result),
             CommitId: consumeCommitId,
             StepStatus: postconditionSatisfied ? "Succeeded" : "ObservedMismatch",
             CanRetry: false,
@@ -1429,7 +1429,7 @@ public sealed class Execution
             return _state;
         }
 
-        var demandMatches = DemandMatches(delivered);
+        var demandMatches = ExecutionDeliveryPolicy.MatchesDemand(delivered, _order.Counts);
         deliveryChecks.Add(new ExecutionStepCheck("Precondition", "DeliveryDemandMatches", demandMatches,
             "交付批次与订单需求向量一致", demandMatches ? "匹配" : "类型计数不匹配",
             demandMatches ? null : "交付批次的类型计数与订单需求不同"));
@@ -1582,92 +1582,6 @@ public sealed class Execution
     }
 
     /// <summary>交付批次是否与订单需求逐类型相等（数量与形状/液性一起比较）。</summary>
-    private bool DemandMatches(IReadOnlyList<Jar> delivered)
-    {
-        var actual = new Dictionary<JarType, int>();
-        foreach (var jar in delivered)
-        {
-            actual[jar.Type] = actual.GetValueOrDefault(jar.Type) + 1;
-        }
-
-        if (actual.Count != _order.Counts.Count)
-        {
-            return false;
-        }
-
-        foreach (var pair in _order.Counts)
-        {
-            if (!actual.TryGetValue(pair.Key, out var count) || count != pair.Value)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static QueueResultProduction? ToQueueResultProduction(WorkbenchHeadResult? result)
-    {
-        if (result?.Entry is not { } entry) return null;
-        return new QueueResultProduction(
-            entry.ExecutionId, entry.Jar.Id, entry.Operation,
-            result.Executed, result.FailureReason, result.Before, result.After,
-            result.ReservedLiquidConsumed,
-            result.ProducedCommitId);
-    }
-
-    private static QueueResultConsumption? ToQueueResultConsumption(WorkbenchHeadResult? result, long? commitId = null)
-    {
-        if (result?.Entry is not { } entry) return null;
-        return new QueueResultConsumption(entry.ExecutionId, entry.Jar.Id, entry.Operation, commitId);
-    }
-
-    private static IReadOnlyList<JarChange>? BuildWorkbenchJarChanges(
-        Zone zone,
-        WorkbenchHeadResult? result)
-    {
-        if (result is null || !result.Executed || result.Entry is null ||
-            result.Before is null || result.After is null)
-        {
-            return null;
-        }
-
-        return
-        [
-            new JarChange(
-                result.Entry.Jar,
-                zone.Name,
-                zone.Jars.ToList().IndexOf(result.Entry.Jar),
-                result.Before.Value,
-                result.After.Value),
-        ];
-    }
-
-    private static IReadOnlyList<LiquidReservationChange>? BuildWorkbenchReservationChanges(
-        Zone zone,
-        WorkbenchHeadResult? result)
-    {
-        if (result is null || !result.Executed || result.Entry is null ||
-            result.ReservedLiquidConsumed <= 0)
-        {
-            return null;
-        }
-
-        // Workbench inventory may become empty after the operation; derive the consumed
-        // liquid identity from the resulting Jar rather than the post-Apply stock.
-        var liquidType = result.After!.Value.Liquid;
-        return
-        [
-            new LiquidReservationChange(
-                zone,
-                liquidType,
-                0,
-                result.ReservedLiquidConsumed,
-                0,
-                zone.ReservedLiquidCountFor(result.Entry.ExecutionId, liquidType)),
-        ];
-    }
-
     private bool FailAfterFault(
         string reason,
         IReadOnlyList<ExecutionStepCheck>? stepChecks = null,
