@@ -20,29 +20,27 @@ public sealed record ModelJarLineage(
 /// <summary>一条与当前库存无关的订单规则路径。</summary>
 public sealed class ModelFeasibilityPath
 {
-    private readonly ModelJarLineage[] _jars;
-
     internal ModelFeasibilityPath(IEnumerable<ModelJarLineage> jars, int lastWorkbenchZone)
     {
-        _jars = jars.ToArray();
+        var jarArray = jars.ToArray();
         LastWorkbenchZone = lastWorkbenchZone;
-        Jars = Array.AsReadOnly(_jars);
-        Cost = _jars.Sum(jar => jar.IsHelper
+        Jars = Array.AsReadOnly(jarArray);
+        Cost = jarArray.Sum(jar => jar.IsHelper
             ? jar.OperationZone!.Value - jar.SourceZone + 1
             : LastWorkbenchZone + 1 - jar.SourceZone + (jar.OperationZone is null ? 0 : 1));
-        SourceJars = _jars
+        SourceJars = jarArray
             .GroupBy(jar => (jar.SourceZone, jar.SourceType))
             .ToDictionary(group => group.Key, group => group.Count());
-        Operations = Array.AsReadOnly(_jars
+        Operations = Array.AsReadOnly(jarArray
             .Where(jar => jar.OperationZone is not null)
             .ToArray());
-        RequiredLiquid = _jars
+        RequiredLiquid = jarArray
             .Where(jar => jar.OperationZone is not null)
             .GroupBy(jar => jar.OperationZone!.Value)
             .ToDictionary(group => group.Key, group => Math.Max(0, group.Sum(jar => jar.LiquidDelta)));
         // Helper Drain 不依赖 Jar 类型编号；签名将具体 helper 类型归一化为通配哨兵，
         // 使库存中不同编号的同液性满 Jar 表示同一条规则路径。
-        Signature = string.Join("|", _jars
+        Signature = string.Join("|", jarArray
             .OrderBy(jar => jar.SourceZone)
             .ThenBy(jar => jar.IsHelper ? 0 : jar.SourceType.TypeId.Value)
             .ThenBy(jar => jar.SourceType.Liquid)
@@ -68,95 +66,16 @@ public sealed class ModelFeasibilityPath
     public IReadOnlyDictionary<int, int> RequiredLiquid { get; }
     public int LastWorkbenchZone { get; }
     public int Cost { get; }
-    public string Signature { get; }
+    public string Signature { get; }    public int PredictedCost(World world) => ModelFeasibilityPathEvaluator.PredictedCost(this, world);
 
-    public int PredictedCost(World world)
-    {
-        ArgumentNullException.ThrowIfNull(world);
-        if (!ModelLiquidFlowAllocator.TryResolve(world, LastWorkbenchZone, Operations, out var transfers, out _))
-            return int.MaxValue;
-        return Cost + transfers.Values.Sum(transfer => transfer.Count);
-    }
+    /// <summary>检查该路径最终交付的 Jar 多重集是否与指定订单完全一致。</summary>    public bool MatchesOrder(OrderDemand order) => ModelFeasibilityPathEvaluator.MatchesOrder(this, order);
 
-    /// <summary>检查该路径最终交付的 Jar 多重集是否与指定订单完全一致。</summary>
-    public bool MatchesOrder(OrderDemand order)
-    {
-        ArgumentNullException.ThrowIfNull(order);
-        var actual = _jars
-            .Where(jar => !jar.IsHelper)
-            .GroupBy(jar => jar.OperationZone is null ? jar.SourceType : jar.TargetType!.Value)
-            .ToDictionary(group => group.Key, group => group.Count());
-        return actual.Count == order.Counts.Count &&
-               order.Counts.All(pair => actual.GetValueOrDefault(pair.Key) == pair.Value);
-    }
-
-    /// <summary>检查当前世界是否满足这条规则路径的初始资源条件；不改变世界。</summary>
-    public bool Matches(World world)
-    {
-        ArgumentNullException.ThrowIfNull(world);
-
-        foreach (var zoneRequirement in SourceJars.GroupBy(item => item.Key.Zone))
-        {
-            var zone = ZoneAt(world, zoneRequirement.Key);
-            var remainingByType = zone.Jars
-                .Where(jar => jar.ExecutionId is null)
-                .GroupBy(jar => jar.Type)
-                .ToDictionary(group => group.Key, group => group.Count());
-
-            // 先分配精确类型需求，剩余 Jar 才能被“任意同液性”辅助 Drain 使用。
-            foreach (var requirement in zoneRequirement.Where(item => item.Key.Type.TypeId.Value != 0))
-            {
-                var available = remainingByType.GetValueOrDefault(requirement.Key.Type);
-                if (available < requirement.Value) return false;
-                remainingByType[requirement.Key.Type] = available - requirement.Value;
-            }
-
-            foreach (var wildcard in zoneRequirement
-                         .Where(item => item.Key.Type.TypeId.Value == 0)
-                         .GroupBy(item => item.Key.Type.Liquid))
-            {
-                var required = wildcard.Sum(item => item.Value);
-                var available = remainingByType
-                    .Where(item => item.Key.Liquid == wildcard.Key)
-                    .Sum(item => item.Value);
-                if (available < required) return false;
-            }
-        }
-
-        // 上游来源的 Jar 到达工作台时会占用额外槽位；工作台本地来源已经计入当前占用。
-        for (var zoneIndex = ModelState.Main; zoneIndex <= LastWorkbenchZone; zoneIndex++)
-        {
-            var incoming = _jars.Count(jar =>
-                jar.SourceZone < zoneIndex &&
-                (!jar.IsHelper || jar.OperationZone!.Value >= zoneIndex));
-            var zone = ZoneAt(world, zoneIndex);
-            if (zone.Jars.Count + incoming > zone.JarCapacity) return false;
-        }
-
-        return ModelLiquidFlowAllocator.TryResolve(world, LastWorkbenchZone, Operations, out _, out _);
-    }
+    /// <summary>检查当前世界是否满足这条规则路径的初始资源条件；不改变世界。</summary>    public bool Matches(World world) => ModelFeasibilityPathEvaluator.Matches(this, world);
 
     /// <summary>把被监视器选中的规则路径具体化为执行器使用的事件计划。</summary>
     public ModelPlan BuildPlan(ModelWorld model, World world) =>
         ModelPlanBuilder.Build(this, model, world);
 
-    internal static bool TrySchedule(
-        IEnumerable<ModelJarLineage> source,
-        int initialAvailable,
-        int initialOccupancy,
-        int capacity,
-        out IReadOnlyList<ModelJarLineage> ordered,
-        out int finalAvailable) =>
-        ModelWorkbenchLiquidScheduler.TrySchedule(
-            source, initialAvailable, initialOccupancy, capacity, out ordered, out finalAvailable);
-
-    private static Zone ZoneAt(World world, int index) => index switch
-    {
-        ModelState.Resource => world.Resource,
-        ModelState.Main => world.Main,
-        ModelState.Secondary => world.Secondary,
-        _ => throw new ArgumentOutOfRangeException(nameof(index)),
-    };
 }
 
 /// <summary>规则求解结果。Paths 是完整枚举时的全部合法来源组合，不依赖世界库存。</summary>
@@ -428,7 +347,7 @@ internal static class ModelFeasibilityPlanner
             if (netLiquid > bench.LiquidCapacity || netLiquid < -bench.LiquidCapacity)
                 return false;
             var minimumInitial = Math.Max(0, netLiquid);
-            if (!ModelFeasibilityPath.TrySchedule(
+            if (!ModelWorkbenchLiquidScheduler.TrySchedule(
                     operations,
                     minimumInitial,
                     minimumInitial,
