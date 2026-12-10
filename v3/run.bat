@@ -149,6 +149,7 @@ echo.
 echo   run.bat                 构建并启动，打开浏览器
 echo   run.bat --no-build      跳过构建（没有输出时自动补构建）
 echo   run.bat --no-open       不自动打开浏览器
+echo   run.bat --no-pause      错误时不等待键盘输入
 echo   run.bat --help          显示本帮助
 echo.
 echo 端口：5080；Web 项目：%WEB_PROJECT%
@@ -157,6 +158,6 @@ exit /b 0
 
 :usage_error
 echo.
-echo 用法：run.bat [--no-build] [--no-open]
+echo 用法：run.bat [--no-build] [--no-open] [--no-pause]
 echo.
 exit /b 2
