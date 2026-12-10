@@ -46,7 +46,7 @@ public sealed class ExecutionDeliveryPolicyTests
         var wrongCount = ExecutionDeliveryPolicy.Assess([TestData.Jar("圆")], order);
         Assert.False(wrongCount.Accepted);
         Assert.False(wrongCount.JarCountMatches);
-        Assert.True(wrongCount.DemandVectorMatches);
+        Assert.False(wrongCount.DemandVectorMatches);
 
         var wrongType = ExecutionDeliveryPolicy.Assess(
             [TestData.Jar("方"), TestData.Jar("圆")],
