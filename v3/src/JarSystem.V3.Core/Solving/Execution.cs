@@ -1262,7 +1262,9 @@ public sealed class Execution
 
     private bool ConsumeWorkbenchOperationResult()
     {
-        var pendingZone = ZoneByIndex(_pendingOperation.Zone);
+        var pendingOperation = _pendingOperation ??
+                               throw new InvalidOperationException("待处理工作台操作不存在。");
+        var pendingZone = ZoneByIndex(pendingOperation.Zone);
         var pendingQueue = pendingZone.Workbench?.OperationQueue;
         if (pendingQueue is null)
         {
@@ -1322,7 +1324,7 @@ public sealed class Execution
                 ExecutionWorkbenchEventProjector.ToQueueResultProduction(result));
         }
 
-        var completedOperation = _pendingOperation;
+        var completedOperation = pendingOperation;
         var completedSource = _pendingSource!;
         var completedEntry = result.Entry;
         var operationChecks = new List<ExecutionStepCheck>(_stageChecks)
@@ -1350,10 +1352,10 @@ public sealed class Execution
             .All(check => check.Passed);
 
         _operated.Add(completedSource);
-        if (!_map.TryGetValue(_pendingOperation.Target, out var targets))
+        if (!_map.TryGetValue(pendingOperation.Target, out var targets))
         {
             targets = new List<Jar>();
-            _map[_pendingOperation.Target] = targets;
+            _map[pendingOperation.Target] = targets;
         }
 
         if (!targets.Contains(_pendingSource!))
