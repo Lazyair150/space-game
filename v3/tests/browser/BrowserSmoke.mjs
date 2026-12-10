@@ -4,7 +4,7 @@ async function waitForPageTarget() {
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
     try {
-      const response = await fetch("http://127.0.0.1:9222/json/list");
+      const response = await fetch("http://127.0.0.1:9223/json/list");
       if (response.ok) {
         const targets = await response.json();
         const page = targets.find(target =>

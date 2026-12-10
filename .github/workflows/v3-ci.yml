@@ -362,17 +362,22 @@ jobs:
           browser_bin="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
           test -n "$browser_bin"
           "$browser_bin" --headless=new --no-sandbox --disable-dev-shm-usage --disable-gpu \
-            --no-first-run --no-default-browser-check --remote-debugging-port=9222 \
+            --no-first-run --no-default-browser-check --remote-debugging-port=9223 \
             --remote-allow-origins='*' --user-data-dir=/tmp/v3-browser-profile \
             http://127.0.0.1:5080/ > /tmp/v3-browser.log 2>&1 &
           browser_pid=$!
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:9222/json/version > /tmp/v3-browser-version.json; then
+          browser_ready=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:9223/json/version > /tmp/v3-browser-version.json; then
+              browser_ready=1
               break
             fi
             sleep 0.2
           done
-          test -s /tmp/v3-browser-version.json
+          if [ "$browser_ready" -ne 1 ]; then
+            cat /tmp/v3-browser.log
+            exit 1
+          fi
           node tests/browser/BrowserSmoke.mjs
 
       - name: Test
