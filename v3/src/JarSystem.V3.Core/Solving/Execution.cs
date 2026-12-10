@@ -1366,7 +1366,7 @@ public sealed class Execution
                     scope.AddFact(new QueueCancelledFact(executionId, cancelledQueues));
                 }
 
-                ReleaseLocked(scope);
+                _resources.ReleaseLocked(executionId, scope);
 
                 // 三类事实独立登记：执行交付、尝试成功、订单满足，不得由其一自动推出其它。
                 var deliveredFact = new ExecutionDeliveredFact(executionId, delivered.Count);
