@@ -14,6 +14,7 @@ public sealed class V3WorldSession : IDisposable
     private readonly V3Domain.World _world;
     private readonly V3ContractMapper _mapper;
     private readonly V3SnapshotProjector _projector;
+    private readonly V3ResourceAddressResolver _addressResolver;
     private readonly V3Solving.WorldScheduler _scheduler;
     private readonly int _ownerThreadId;
     private readonly V3SessionIdentityRegistry _identities = new();
@@ -46,6 +47,7 @@ public sealed class V3WorldSession : IDisposable
             resourceLiquidCapacity: options.ResourceLiquidCapacity,
             resourceAcceptedLiquids: options.ResourceAcceptedLiquids?.Select(liquid => V3ContractMapper.ToCore(liquid)));
         _projector = new V3SnapshotProjector(_world, _identities, _mapper);
+        _addressResolver = new V3ResourceAddressResolver(_world, _identities);
 
         // Commit participants must be registered before the first bootstrap transition.
         configureCoreWorld?.Invoke(_world);
@@ -787,51 +789,8 @@ public sealed class V3WorldSession : IDisposable
 
     private bool TryResolveAddress(V3ResourceAddress address, out V3Domain.Zone zone, out V3CommandResult error)
     {
-        if (!address.IsValid)
-        {
-            zone = null!;
-            error = V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "资源地址必须且只能指定 Zone 或 Workbench。");
-            return false;
-        }
-
-        if (address.Zone is { } zoneId)
-        {
-            try
-            {
-                zone = GetCoreZone(zoneId);
-                if (zone.IsWorkbenchSlot && zone.Workbench is null)
-                {
-                    error = V3CommandResult.Reject(V3ErrorCode.NotInstalled, $"工作台槽位 {zoneId} 当前为空。");
-                    return false;
-                }
-                error = default;
-                return true;
-            }
-            catch (ArgumentOutOfRangeException)
-            {
-                zone = null!;
-                error = V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "未知 Zone。");
-                return false;
-            }
-        }
-
-        var workbenchId = address.Workbench!.Value;
-        if (!_identities.TryGetWorkbench(workbenchId, out var workbench))
-        {
-            zone = null!;
-            error = V3CommandResult.Reject(V3ErrorCode.NotFound, $"找不到 Workbench：{workbenchId}。");
-            return false;
-        }
-        if (!_world.TryGetWorkbenchZone(workbench.Id, out var installed) || installed is null)
-        {
-            zone = null!;
-            error = V3CommandResult.Reject(V3ErrorCode.NotInstalled, $"Workbench {workbenchId} 当前未装配。");
-            return false;
-        }
-
-        zone = installed;
-        error = default;
-        return true;
+        var resolved = _addressResolver.TryResolve(address, out zone, out _, out error);
+        return resolved;
     }
 
     private bool TryResolveCoreAddress(
@@ -839,62 +798,11 @@ public sealed class V3WorldSession : IDisposable
         out V3Domain.ResourceRef resourceRef,
         out V3CommandResult error)
     {
-        if (!address.IsValid)
-        {
-            resourceRef = default;
-            error = V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "资源地址必须且只能指定 Zone 或 Workbench。");
-            return false;
-        }
-
-        if (address.Zone is { } zoneId)
-        {
-            try
-            {
-                var zone = GetCoreZone(zoneId);
-                if (zone.IsWorkbenchSlot && zone.Workbench is null)
-                {
-                    resourceRef = default;
-                    error = V3CommandResult.Reject(V3ErrorCode.NotInstalled, $"工作台槽位 {zoneId} 当前为空。");
-                    return false;
-                }
-                resourceRef = V3Domain.ResourceRef.FromZone(zone);
-                error = default;
-                return true;
-            }
-            catch (ArgumentOutOfRangeException)
-            {
-                resourceRef = default;
-                error = V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "未知 Zone。");
-                return false;
-            }
-        }
-
-        var id = address.Workbench!.Value;
-        if (!_identities.TryGetWorkbench(id, out var workbench))
-        {
-            resourceRef = default;
-            error = V3CommandResult.Reject(V3ErrorCode.NotFound, $"找不到 Workbench：{id}。");
-            return false;
-        }
-        if (!_world.TryGetWorkbenchZone(workbench.Id, out _))
-        {
-            resourceRef = default;
-            error = V3CommandResult.Reject(V3ErrorCode.NotInstalled, $"Workbench {id} 当前未装配。");
-            return false;
-        }
-        resourceRef = V3Domain.ResourceRef.FromWorkbench(workbench.Id);
-        error = default;
-        return true;
+        var resolved = _addressResolver.TryResolve(address, out _, out resourceRef, out error);
+        return resolved;
     }
 
-    private V3Domain.Zone GetCoreZone(V3Zone zone) => zone switch
-    {
-        V3Zone.Resource => _world.Resource,
-        V3Zone.Main => _world.Main,
-        V3Zone.Secondary => _world.Secondary,
-        V3Zone.Order => _world.Order,
-        _ => throw new ArgumentOutOfRangeException(nameof(zone)),
-    };
+    private V3Domain.Zone GetCoreZone(V3Zone zone) => _addressResolver.GetCoreZone(zone);
 
     private V3CommandResult? CheckWritable()
     {
