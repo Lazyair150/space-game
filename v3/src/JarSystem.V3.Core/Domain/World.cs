@@ -537,6 +537,11 @@ public sealed class World
 
     internal bool UnregisterCommitObserver(IWorldCommitObserver observer) => _observers.Unregister(observer);
 
+    // ExecutionEventStream 使用同一重入边界，防止事件回调中再次写入 World。
+    internal void EnterObserver() => _observers.EnterObserver();
+
+    internal void ExitObserver() => _observers.ExitObserver();
+
     /// <summary>观察者异常记录；只用于诊断，不参与提交结果。</summary>
     internal IReadOnlyList<string> CommitObserverErrors => _observers.ObserverErrors;
 
