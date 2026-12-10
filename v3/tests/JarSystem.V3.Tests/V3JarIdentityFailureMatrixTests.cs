@@ -91,13 +91,8 @@ public sealed class V3JarIdentityFailureMatrixTests
         int expectedCount)
     {
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        var jarsField = typeof(V3WorldSession).GetField("_jars", flags);
-        var reverseField = typeof(V3WorldSession).GetField("_jarIds", flags);
-        Assert.NotNull(jarsField);
-        Assert.NotNull(reverseField);
-
-        var jars = Assert.IsAssignableFrom<IDictionary>(jarsField!.GetValue(session));
-        var reverse = Assert.IsAssignableFrom<IDictionary>(reverseField!.GetValue(session));
+        var jars = GetIdentityIndex(session, "_jars");
+        var reverse = GetIdentityIndex(session, "_jarIds");
         Assert.Equal(expectedCount, jars.Count);
         Assert.Equal(expectedCount, reverse.Count);
         Assert.Equal(expectedCount == 0, !jars.Contains(expectedId));
@@ -117,5 +112,17 @@ public sealed class V3JarIdentityFailureMatrixTests
             .ToArray();
         var match = Assert.Single(matches);
         Assert.Equal(zone, match.Zone);
+    }
+
+    private static IDictionary GetIdentityIndex(V3WorldSession session, string fieldName)
+    {
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var identityField = typeof(V3WorldSession).GetField("_identities", flags);
+        Assert.NotNull(identityField);
+        var registry = identityField!.GetValue(session);
+        Assert.NotNull(registry);
+        var indexField = registry!.GetType().GetField(fieldName, flags);
+        Assert.NotNull(indexField);
+        return Assert.IsAssignableFrom<IDictionary>(indexField!.GetValue(registry));
     }
 }

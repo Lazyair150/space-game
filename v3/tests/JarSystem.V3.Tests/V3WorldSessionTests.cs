@@ -196,12 +196,7 @@ public sealed class V3WorldSessionTests
         var identity = Guid.NewGuid();
         var jarId = new V3JarId(identity);
 
-        var forwardField = typeof(V3WorldSession).GetField(
-            "_jars",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        Assert.NotNull(forwardField);
-        var forwardIndex = Assert.IsAssignableFrom<System.Collections.IDictionary>(
-            forwardField!.GetValue(session));
+        var forwardIndex = GetIdentityIndex(session, "_jars");
         forwardIndex.Add(jarId, null);
 
         var before = session.CaptureSnapshot();
@@ -216,12 +211,7 @@ public sealed class V3WorldSessionTests
         Assert.Equal(before.SessionRevision, after.SessionRevision);
         Assert.Empty(Assert.Single(after.Zones, zone => zone.Zone == V3Zone.Resource).Jars);
 
-        var reverseField = typeof(V3WorldSession).GetField(
-            "_jarIds",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        Assert.NotNull(reverseField);
-        var reverseIndex = Assert.IsAssignableFrom<System.Collections.IDictionary>(
-            reverseField!.GetValue(session));
+        var reverseIndex = GetIdentityIndex(session, "_jarIds");
         Assert.Empty(reverseIndex.Keys.Cast<object>());
         Assert.True(forwardIndex.Contains(jarId));
     }
@@ -252,16 +242,8 @@ public sealed class V3WorldSessionTests
         Assert.Equal(before.SessionRevision, after.SessionRevision);
         Assert.Single(Assert.Single(after.Zones, zone => zone.Zone == V3Zone.Main).Jars);
 
-        var forwardField = typeof(V3WorldSession).GetField(
-            "_jars",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        var reverseField = typeof(V3WorldSession).GetField(
-            "_jarIds",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        Assert.NotNull(forwardField);
-        Assert.NotNull(reverseField);
-        var forward = Assert.IsAssignableFrom<System.Collections.IDictionary>(forwardField!.GetValue(session));
-        var reverse = Assert.IsAssignableFrom<System.Collections.IDictionary>(reverseField!.GetValue(session));
+        var forward = GetIdentityIndex(session, "_jars");
+        var reverse = GetIdentityIndex(session, "_jarIds");
         Assert.Single(forward.Keys.Cast<object>());
         Assert.Single(reverse.Keys.Cast<object>());
         Assert.True(forward.Contains(firstId));
@@ -1053,12 +1035,7 @@ public sealed class V3WorldSessionTests
         Assert.True(removed.Accepted, removed.Message);
         Assert.Empty(session.CaptureSnapshot().Zones.Single(zone => zone.Zone == V3Zone.Resource).Jars);
 
-        var reverseIndexField = typeof(V3WorldSession).GetField(
-            "_jarIds",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        Assert.NotNull(reverseIndexField);
-        var reverseIndex = Assert.IsAssignableFrom<System.Collections.IDictionary>(
-            reverseIndexField!.GetValue(session));
+        var reverseIndex = GetIdentityIndex(session, "_jarIds");
         Assert.Empty(reverseIndex.Keys.Cast<object>());
 
         var repeatedRemove = session.RemoveJar(V3ResourceAddress.InZone(V3Zone.Resource), removedId);
@@ -1099,16 +1076,8 @@ public sealed class V3WorldSessionTests
             item.Jars.Any(jar => jar.Id == trackedJar.Id)).Zone;
         Assert.True(session.RemoveJar(V3ResourceAddress.InZone(zone), trackedJar.Id).Accepted);
 
-        var reverseIndexField = typeof(V3WorldSession).GetField(
-            "_jarIds",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        var activeIndexField = typeof(V3WorldSession).GetField(
-            "_jars",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        Assert.NotNull(reverseIndexField);
-        Assert.NotNull(activeIndexField);
-        var reverseIndex = Assert.IsAssignableFrom<System.Collections.IDictionary>(reverseIndexField!.GetValue(session));
-        var activeIndex = Assert.IsAssignableFrom<System.Collections.IDictionary>(activeIndexField!.GetValue(session));
+        var reverseIndex = GetIdentityIndex(session, "_jarIds");
+        var activeIndex = GetIdentityIndex(session, "_jars");
         Assert.Empty(reverseIndex.Keys.Cast<object>());
         Assert.Empty(activeIndex.Keys.Cast<object>());
 
@@ -1199,18 +1168,8 @@ public sealed class V3WorldSessionTests
         var deliveredJar = Assert.Single(delivered.DeliveredJars!);
         Assert.Equal(new V3JarId(identity), deliveredJar.Id);
 
-        var activeIndexField = typeof(V3WorldSession).GetField(
-            "_jars",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        var reverseIndexField = typeof(V3WorldSession).GetField(
-            "_jarIds",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        Assert.NotNull(activeIndexField);
-        Assert.NotNull(reverseIndexField);
-        var activeIndex = Assert.IsAssignableFrom<System.Collections.IDictionary>(
-            activeIndexField!.GetValue(session));
-        var reverseIndex = Assert.IsAssignableFrom<System.Collections.IDictionary>(
-            reverseIndexField!.GetValue(session));
+        var activeIndex = GetIdentityIndex(session, "_jars");
+        var reverseIndex = GetIdentityIndex(session, "_jarIds");
         Assert.False(activeIndex.Contains(new V3JarId(identity)));
         Assert.DoesNotContain(new V3JarId(identity), reverseIndex.Values.Cast<V3JarId>());
 
@@ -1280,5 +1239,18 @@ public sealed class V3WorldSessionTests
         Assert.Equal(gate.JarCount, gate.JarTransfer!.Moved);
         Assert.Equal(1, gate.JarTransfer.Requested);
         Assert.Equal(0, gate.JarTransfer.Remaining);
+    }
+
+    private static System.Collections.IDictionary GetIdentityIndex(V3WorldSession session, string fieldName)
+    {
+        const System.Reflection.BindingFlags flags =
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var identityField = typeof(V3WorldSession).GetField("_identities", flags);
+        Assert.NotNull(identityField);
+        var registry = identityField!.GetValue(session);
+        Assert.NotNull(registry);
+        var indexField = registry!.GetType().GetField(fieldName, flags);
+        Assert.NotNull(indexField);
+        return Assert.IsAssignableFrom<System.Collections.IDictionary>(indexField!.GetValue(registry));
     }
 }
