@@ -24,9 +24,8 @@ public sealed class GameSession
     private readonly object _sync = new();
     private readonly System.Collections.Concurrent.BlockingCollection<Action> _ownerWork = new();
     private readonly Thread _ownerThread;
-    private readonly Dictionary<string, SkillRuntime> _skills = new(StringComparer.Ordinal);
+    private SkillOrderRuntime _skillOrders = null!;
     private readonly Dictionary<V3WorkbenchId, WorkbenchPresetDefinition> _ownedWorkbenches = [];
-    private string? _startingSkillId;
     private readonly GameSessionHistory _history = new();
     private readonly List<ActiveSkillEffectDto> _activeEffects = new();
     private long _activeEffectId = 0;
@@ -119,7 +118,6 @@ public sealed class GameSession
             _activeEffectId = 0;
             _activeEffects.Clear();
             _mission.Reset();
-            _startingSkillId = null;
             _history.Reset();
             _lastScheduler = null;
             _innateElementKind = ElementKind.Fire;
@@ -128,16 +126,11 @@ public sealed class GameSession
             _skillSlotAssignments = Array.AsReadOnly(new[] { "pulse" });
             _loadoutSnapshot = null;
             _launched = false;
-            _skills.Clear();
-            foreach (var definition in SkillCatalog.StartingSkills)
-            {
-                var skill = CreateSkill(definition);
-                if (definition.Id == "beam") skill.Unlocked = _mission.OwnsBeamSkillStone;
-                _skills.Add(definition.Id, skill);
-            }
+            _skillOrders = new SkillOrderRuntime(_session, AddSkillEvent, AddLog, AttachDeliveredArtifacts, ReleaseSkill, DrainCommits);
+            _skillOrders.Reset(_mission.OwnsBeamSkillStone);
             DrainCommits();
             AddLog("角色 V3 World 已准备；等待玩家完成战前构筑并确认出战。");
-            AddLog($"V3 订单服务正在观察 {_skills.Count} 项技能订单；当前资源为空。");
+            AddLog($"V3 订单服务正在观察 {_skillOrders.Count} 项技能订单；当前资源为空。");
         }
     }
 
@@ -165,7 +158,7 @@ public sealed class GameSession
         foreach (var skillId in request.SkillSlotAssignments.Where(id => !string.IsNullOrWhiteSpace(id)))
         {
             // 只能装配「已拥有且已实现效果」的技能：内容定义存在不等于角色拥有（docs/14 §5.2）。
-            if (!_skills.TryGetValue(skillId, out var owned) || !owned.Unlocked)
+            if (!_skillOrders.TryGetSkill(skillId, out var owned) || !owned.Unlocked)
                 throw new ArgumentException($"技能「{skillId}」尚未拥有或尚未解锁，不能装配到快捷栏。");
         }
         var mainPreset = WorkbenchCatalog.Presets.SingleOrDefault(item => item.Id == request.MainWorkbenchPresetId)
@@ -206,8 +199,8 @@ public sealed class GameSession
             var mainInstanceId = InstanceOf(mainPreset.Id);
             var secondaryInstanceId = InstanceOf(secondaryPreset.Id);
             var jarShape = ElementJarMapping.ShapeFor(_innateElementKind);
-            var ownedSkillIds = Array.AsReadOnly(_skills.Where(pair => pair.Value.Unlocked)
-                .Select(pair => pair.Key).OrderBy(id => id, StringComparer.Ordinal).ToArray());
+            var ownedSkillIds = Array.AsReadOnly(_skillOrders.Skills.Where(skill => skill.Unlocked)
+                .Select(skill => skill.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray());
             var canonical = string.Join("|", 1, _characterId, mainInstanceId, mainPreset.Id,
                 secondaryInstanceId, secondaryPreset.Id, _activeLiquidSlotType, _innateElementKind,
                 jarShape, ElementJarPeriodTicks, LiquidSlotPeriodTicks, _mission.UnlockedSkillSlots,
@@ -230,7 +223,7 @@ public sealed class GameSession
 
             _launched = true;
             DrainCommits();
-            RefreshMonitors();
+            _skillOrders.RefreshMonitors();
             AddLog($"战前构筑已冻结：{character.Name}；Main={mainPreset.Name}；Secondary={secondaryPreset.Name}；快捷栏={string.Join(",", _skillSlotAssignments)}。");
             AddEvent("LoadoutConfirmed", "loadout", $"构筑已确认并初始化 V3 World · {fingerprint[..12]}", captureFlowFrame: false);
             return StateUnsafe();
@@ -269,11 +262,7 @@ public sealed class GameSession
                 schedulerTick.BlockReasons.ToArray());
             DrainCommits();
 
-            foreach (var slot in _skills.Values)
-            {
-                ObserveExecution(slot);
-                ObserveFeasibility(slot);
-            }
+            _skillOrders.ObserveAll();
 
             return StateUnsafe();
         }
@@ -286,60 +275,10 @@ public sealed class GameSession
     {
         lock (_sync)
         {
-            if (!_launched) return new StartSkillResult(false, "尚未确认战前构筑。", StateUnsafe());
-            if (!_skills.TryGetValue(skillId, out var slot))
-            {
-                return new StartSkillResult(false, "不存在这项技能订单。", StateUnsafe());
-            }
-            if (!slot.Unlocked)
-            {
-                return new StartSkillResult(false, "技能石尚未解锁；先完成当前任务。", StateUnsafe());
-            }
-            if (!_skillSlotAssignments.Contains(skillId, StringComparer.Ordinal))
-                return new StartSkillResult(false, "该技能未装配到快捷栏。", StateUnsafe());
-
-            if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(originX) || !double.IsFinite(originY) || Math.Abs(x) > 10000 || Math.Abs(y) > 10000 || Math.Abs(originX) > 10000 || Math.Abs(originY) > 10000)
-            {
-                return new StartSkillResult(false, "技能目标坐标无效。", StateUnsafe());
-            }
-
-            if (slot.Handle is { } runningHandle && IsRunning(runningHandle))
-            {
-                return new StartSkillResult(false, "该技能订单正在执行。", StateUnsafe());
-            }
-
-            // 预览只读；StartOrder 会基于当前 World 再次求解并锁定资源。
-            var preview = _session.PreviewOrder(slot.Definition.ToOrderRequest());
-            if (!preview.Feasible)
-            {
-                return new StartSkillResult(false, "订单当前不可行：资源不足或工作台无法完成该订单。", StateUnsafe());
-            }
-
-            _startingSkillId = slot.Id;
-            V3CommandResult started;
-            try
-            {
-                started = _session.StartOrder(slot.Definition.ToOrderRequest(), out var handle);
-                if (started.Accepted) slot.Handle = handle;
-            }
-            finally
-            {
-                DrainCommits();
-                _startingSkillId = null;
-            }
-            if (!started.Accepted)
-            {
-                return new StartSkillResult(false, "订单启动时重新求解失败；世界状态可能已经变化。", StateUnsafe());
-            }
-
-            slot.ObservedEventCount = 0;
-            slot.TargetX = x;
-            slot.TargetY = y;
-            slot.OriginX = originX;
-            slot.OriginY = originY;
-            AddEvent("OrderStarted", slot.Id, $"玩家启动技能订单「{slot.Name}」；V3 已创建执行。");
-            slot.LastFeasible = false;
-            return new StartSkillResult(true, "订单已启动；技能将在 V3 交付完成后释放。", StateUnsafe());
+            if (!_launched)
+                return new StartSkillResult(false, "尚未确认战前构筑。", StateUnsafe());
+            var outcome = _skillOrders.Start(skillId, x, y, originX, originY, _skillSlotAssignments);
+            return new StartSkillResult(outcome.Started, outcome.Message, StateUnsafe());
         }
     }
 
@@ -359,7 +298,7 @@ public sealed class GameSession
             DrainCommits();
             if (result.Accepted)
             {
-                RefreshMonitors();
+                _skillOrders.RefreshMonitors();
                 AddLog($"已从「{ZoneName(slot.Value)}」卸载功法实例；实例资源仍由原 Workbench 持有。");
             }
 
@@ -395,7 +334,7 @@ public sealed class GameSession
             if (result.Accepted)
             {
                 AddEvent("ResourceTransferred", "world", $"资源转移：{actualType} 从资源区进入{ZoneName(target.Value)}。", captureFlowFrame: false);
-                RefreshMonitors();
+                _skillOrders.RefreshMonitors();
             }
             return new ResourceTransferResult(result.Accepted, result.Message ?? (result.Accepted ? "Jar 已转移。" : "V3 拒绝转移。"), StateUnsafe());
         }
@@ -422,7 +361,7 @@ public sealed class GameSession
             if (result.Accepted)
             {
                 AddEvent("ResourceTransferred", "world", $"资源转移：1 份{LiquidLabel(type)}液从资源区进入{ZoneName(target.Value)}。", captureFlowFrame: false);
-                RefreshMonitors();
+                _skillOrders.RefreshMonitors();
             }
             return new ResourceTransferResult(result.Accepted, result.Message ?? (result.Accepted ? "液体已转移。" : "V3 拒绝转移。"), StateUnsafe());
         }
@@ -452,7 +391,7 @@ public sealed class GameSession
             DrainCommits();
             if (result.Accepted)
             {
-                RefreshMonitors();
+                _skillOrders.RefreshMonitors();
                 AddLog($"工作台 {workbench} 已装配到「{ZoneName(slot.Value)}」。");
             }
 
@@ -500,135 +439,41 @@ public sealed class GameSession
             AddEvent("ResourceGenerated", "world", $"角色内生生产：{string.Join(" + ", parts)}");
     }
 
-    private bool TryGetExecution(V3ExecutionHandle handle, out V3ExecutionSnapshot execution)
+    private void AddSkillEvent(string kind, string skillId, string label, bool captureFlowFrame) =>
+        AddEvent(kind, skillId, label, captureFlowFrame: captureFlowFrame);
+
+    private void ReleaseSkill(SkillOrderSlot slot, string deliveredElement)
     {
-        if (_session.TryGetExecution(handle, out var snapshot) && snapshot is not null)
+        var durationTicks = slot.Definition.DurationTicks;
+        var releaseEventId = AddEvent("SkillReleased", slot.Id,
+            $"V3 订单交付完成，释放「{slot.Name}」（{deliveredElement}元素）；持续 {durationTicks / 10.0:0.0} 秒。",
+            slot.TargetX, slot.TargetY, slot.Radius, slot.Width, slot.Length, slot.Damage,
+            slot.OriginX, slot.OriginY, durationTicks: durationTicks, element: deliveredElement);
+        _activeEffects.Add(new ActiveSkillEffectDto(
+            ++_activeEffectId, releaseEventId, slot.Id, durationTicks, durationTicks,
+            slot.TargetX, slot.TargetY, slot.Radius, slot.Width, slot.Length,
+            slot.Damage, slot.OriginX, slot.OriginY, deliveredElement));
+        AddLog($"技能「{slot.Name}」已由订单交付事件触发。");
+        if (slot.Id == "pulse")
         {
-            execution = snapshot;
-            return true;
+            _mission.RecordPulseDelivery();
+            TryCompleteMission();
         }
-
-        execution = null!;
-        return false;
-    }
-
-    private bool IsRunning(V3ExecutionHandle handle) =>
-        TryGetExecution(handle, out var execution) &&
-        execution.State is not (V3ExecutionState.Delivered or V3ExecutionState.Aborted or V3ExecutionState.Failed);
-
-    private void ObserveExecution(SkillRuntime slot)
-    {
-        if (slot.Handle is not { } handle || !TryGetExecution(handle, out var execution))
-        {
-            return;
-        }
-
-        string? deliveredShape = null;
-        var events = _session.GetExecutionEvents(handle);
-        while (slot.ObservedEventCount < events.Count)
-        {
-            var item = events[slot.ObservedEventCount++];
-            if (item.Kind == "Delivered")
-            {
-                AttachDeliveredArtifacts(item.ExecutionId, item.DeliveredJars);
-                if (item.DeliveredJars is { Count: > 0 }) deliveredShape = item.DeliveredJars[0].Shape;
-            }
-            AddEvent("V3:" + item.Kind, slot.Id, item.Description, captureFlowFrame: false);
-        }
-
-        if (execution.State == V3ExecutionState.Delivered)
-        {
-            // 只有 V3 的 Delivered 终态才会产生外部技能释放事件。
-            var durationTicks = slot.Definition.DurationTicks;
-            var deliveredElement = ElementJarMapping.DisplayNameFor(deliveredShape ?? slot.OutputShape);
-            var releaseEventId = AddEvent(
-                "SkillReleased",
-                slot.Id,
-                $"V3 订单交付完成，释放「{slot.Name}」（{deliveredElement}元素）；持续 {durationTicks / 10.0:0.0} 秒。",
-                slot.TargetX,
-                slot.TargetY,
-                slot.Radius,
-                slot.Width,
-                slot.Length,
-                slot.Damage,
-                slot.OriginX,
-                slot.OriginY,
-                durationTicks: durationTicks,
-                element: deliveredElement);
-            _activeEffects.Add(new ActiveSkillEffectDto(
-                ++_activeEffectId, releaseEventId, slot.Id, durationTicks, durationTicks,
-                slot.TargetX, slot.TargetY, slot.Radius, slot.Width, slot.Length,
-                slot.Damage, slot.OriginX, slot.OriginY, deliveredElement));
-            AddLog($"技能「{slot.Name}」已由订单交付事件触发。");
-            if (slot.Id == "pulse")
-            {
-                _mission.RecordPulseDelivery();
-                TryCompleteMission();
-            }
-            ReplaceOrder(slot);
-        }
-        else if (execution.State == V3ExecutionState.Aborted)
-        {
-            AddEvent("OrderAborted", slot.Id, $"「{slot.Name}」订单中止；不会释放技能。");
-            ReplaceOrder(slot);
-        }
-        else if (execution.State == V3ExecutionState.Failed)
-        {
-            AddEvent("OrderFailed", slot.Id, $"「{slot.Name}」订单执行失败；资源停在半成品态。");
-            ReplaceOrder(slot);
-        }
-    }
-
-    private void ReplaceOrder(SkillRuntime slot)
-    {
-        slot.Handle = null;
-        slot.ObservedEventCount = 0;
-        slot.LastFeasible = false;
-    }
-
-    private void RefreshMonitors()
-    {
-        foreach (var slot in _skills.Values)
-        {
-            ObserveFeasibility(slot);
-        }
-    }
-
-    private void ObserveFeasibility(SkillRuntime slot)
-    {
-        if (slot.Handle is { } handle && IsRunning(handle))
-            return;
-
-        var feasible = _session.PreviewOrder(slot.Definition.ToOrderRequest()).Feasible;
-        if (feasible == slot.LastFeasible) return;
-        slot.LastFeasible = feasible;
-        AddEvent(
-            feasible ? "OrderBecameFeasible" : "OrderBecameInfeasible",
-            slot.Id,
-            feasible
-                ? $"V3 观察：「{slot.Name}」订单现在可行。"
-                : $"V3 观察：「{slot.Name}」订单现在不可行。");
     }
 
     private void TryCompleteMission()
     {
-        if (!_mission.TryComplete())
-            return;
-
-        if (_skills.TryGetValue("beam", out var beam))
-            beam.Unlocked = _mission.OwnsBeamSkillStone;
-
+        if (!_mission.TryComplete()) return;
+        _skillOrders.UnlockBeam();
         AddEvent("MissionCompleted", "mission", "任务完成：三阶段边境遭遇已清除，补给线恢复。");
         AddEvent("SkillStoneUnlocked", "beam", "获得技能石：定向光束；第三技能槽已解锁。");
         AddLog("成长奖励已发放：定向光束技能石与第三技能槽。现在可以同时装配三种订单策略。");
     }
 
-    private SkillRuntime CreateSkill(SkillDefinition definition) => new(definition);
-
     private GameStateDto StateUnsafe()
     {
         var snapshot = _session.CaptureSnapshot();
-        var skills = _skills.Values.Select(CaptureSkillState).ToArray();
+        var skills = _skillOrders.CaptureStates();
         var workbenches = _ownedWorkbenches
             .Select(pair => new OwnedWorkbenchProjection(pair.Key, pair.Value))
             .ToArray();
@@ -650,44 +495,6 @@ public sealed class GameSession
             workbenches,
             _activeEffects.ToArray(),
             _mission.ToSnapshot()));
-    }
-
-    private SkillStateDto CaptureSkillState(SkillRuntime slot)
-    {
-        var preview = _session.PreviewOrder(slot.Definition.ToOrderRequest());
-        V3ExecutionSnapshot? execution = slot.Handle is { } handle && TryGetExecution(handle, out var current)
-            ? current
-            : null;
-        var running = execution is not null &&
-            execution.State is not (V3ExecutionState.Delivered or V3ExecutionState.Aborted or V3ExecutionState.Failed);
-        return new SkillStateDto(
-            slot.Id,
-            slot.Name,
-            slot.Description,
-            preview.Feasible && slot.Unlocked && !running,
-            running,
-            execution?.State.ToString(),
-            execution?.StepCount ?? 0,
-            execution?.EventCount ?? 0,
-            preview.Feasible ? [] : [preview.Message ?? "订单当前不可行。"],
-            slot.Radius,
-            slot.Width,
-            slot.Length,
-            slot.Damage,
-            slot.Unlocked,
-            slot.Definition.Profile.Tier.ToString(),
-            slot.Definition.Profile.Polarity.ToString(),
-            slot.Definition.Profile.Shape,
-            slot.Definition.Profile.Total,
-            preview.PlannerCost,
-            execution?.ActualCost ?? 0,
-            slot.Definition.DemandLines
-                .Select(line => new SkillDemandDto(line.Shape, LiquidLabel(line.Liquid), line.Count))
-                .ToArray(),
-            slot.Definition.EffectKind.ToString(),
-            slot.Definition.FanCount,
-            slot.Definition.SlowPercent,
-            slot.Definition.DurationTicks);
     }
 
     private void AdvanceActiveEffects()
@@ -757,20 +564,14 @@ public sealed class GameSession
                 WorkbenchOf(snapshot, main)?.QueueCount ?? 0,
                 secondary.Jars.Count,
                 secondary.StoredLiquidCount,
-                _skills.TryGetValue(skillId, out var skill) ? SkillStateOf(skill) : null,
-                _skills.TryGetValue(skillId, out var monitorSkill) &&
-                    _session.PreviewOrder(monitorSkill.Definition.ToOrderRequest()).Feasible,
+                _skillOrders.StateOf(skillId),
+                _skillOrders.IsFeasible(skillId),
                 ResourceLiquids: ResourceLiquidStates(resource)));
 
         }
         AddLog(label);
         return eventId;
     }
-
-    private string? SkillStateOf(SkillRuntime slot) =>
-        slot.Handle is { } handle && TryGetExecution(handle, out var execution)
-            ? execution.State.ToString()
-            : null;
 
     private void DrainCommits()
     {
@@ -787,8 +588,8 @@ public sealed class GameSession
         var resource = commit.Zones?.ElementAtOrDefault(0);
         var main = commit.Zones?.ElementAtOrDefault(1);
         var secondary = commit.Zones?.ElementAtOrDefault(2);
-        var skillId = _startingSkillId
-            ?? SkillIdForExecution(commit.ExecutionId)
+        var skillId = _skillOrders.StartingSkillId
+            ?? _skillOrders.SkillIdForExecution(commit.ExecutionId)
             ?? (commit.ExecutionId is null ? "world" : $"execution-{commit.ExecutionId}");
         var kind = commit.Transition switch
         {
@@ -835,19 +636,6 @@ public sealed class GameSession
             commit.SnapshotCaptureFailed,
             ResourceLiquids: resource is null ? null : ResourceLiquidStates(resource)));
 
-    }
-
-    private string? SkillIdForExecution(int? executionId)
-    {
-        if (executionId is not { } id) return null;
-        foreach (var slot in _skills.Values)
-        {
-            if (slot.Handle is { } handle && TryGetExecution(handle, out var execution) &&
-                execution.ExecutionId == id)
-                return slot.Id;
-        }
-
-        return null;
     }
 
     private FlowZoneSnapshotDto ToFlowZoneSnapshot(
@@ -945,27 +733,6 @@ public sealed class GameSession
         _history.AttachDeliveredArtifacts(executionId, jars);
 
 
-    private sealed class SkillRuntime(SkillDefinition definition)
-    {
-        public SkillDefinition Definition { get; } = definition;
-        public string Id { get; } = definition.Id;
-        public string Name { get; } = definition.Name;
-        public string Description { get; } = definition.Description;
-        public string OutputShape { get; } = definition.OutputShape;
-        public int Radius { get; } = definition.Radius;
-        public int Width { get; } = definition.Width;
-        public int Length { get; } = definition.Length;
-        public int Damage { get; } = definition.Damage;
-        public V3OrderType OrderType { get; } = definition.OrderType;
-        public bool Unlocked { get; set; } = definition.InitiallyUnlocked;
-        public V3ExecutionHandle? Handle { get; set; }
-        public int ObservedEventCount { get; set; }
-        public bool LastFeasible { get; set; }
-        public double TargetX { get; set; }
-        public double TargetY { get; set; }
-        public double OriginX { get; set; }
-        public double OriginY { get; set; }
-    }
 }
 
 public sealed record SkillTargetDto(double X, double Y, double OriginX, double OriginY);
