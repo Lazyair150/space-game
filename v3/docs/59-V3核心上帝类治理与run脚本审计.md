@@ -115,19 +115,19 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 
 ## 4. 实施任务
 
-| ID | 任务 | 状态 | 验收 |
+| ID | 任务 | 状态 | 验收结果 |
 |---|---|---|---|
-| V3-GOD-001 | 建立 V3-only 类型/方法体量与调用职责基线 | Verified | 记录字段/方法职责、聚合边界和最长方法 |
-| V3-GOD-002 | 从 Session 抽取 Execution Event 投影 | Verified | 公开 DTO 不变；投影只读；CI 全绿 |
-| V3-GOD-003 | Execution 领域模块化 | In Progress：ExecutionResourceBindings、ExecutionGateActionProcessor、ExecutionWorkbenchActionProcessor、Delivery Assessment 已实施；Execution 保留 Process Manager 职责 | 子模块状态封装；Execution 不再直接读写资源映射集合；现有过程语义与故障测试不变 |
-| V3-GOD-004 | World Transition Pipeline | Pending：按 Prepare / Check / Apply / Commit / Publish 识别阶段；不拆第二状态权威 | 唯一 World 写入权威；Participant 顺序、Apply 故障、CommitFaulted、Observer 隔离不变 |
-| V3-GOD-005 | Planner 规则空间/库存匹配/液体调度/计划构建模块化 | Pending：现有类型已部分分离，需复核真正依赖与职责重叠 | 纯计算边界明确；规则空间库存无关、Matcher 只读、订单独立 Preview 与求解结果不变 |
-| V3-GOD-006 | 加固 V3 run.bat 启动状态机 | Windows Runner 已验证直接启动 Web 和 /api/meta readiness；当前再次验证移除嵌套 CMD 后的控制台行为 | 参数帮助一致；构建/启动/就绪/打开分离；Windows Runner + CMD 实机验收 |
-| V3-GOD-007 | V3 架构回归门禁与最终验收 | Pending | 项目依赖、状态权威、领域语义、模块交互、行为回归、启动流程和遗留风险均有证据 |
-| V3-GOD-008 | 领域模块与语义交互蓝图 | Designed：新增 60 号蓝图 | 真实运行流程、状态所有者、命令/结果/事实、聚合与 Process Manager 边界有源码依据 |
-| V3-GOD-009 | Execution Process 模块实施 | In Progress：资源绑定、Gate、Workbench、Delivery 四个领域能力已形成协作模块；终态清理与状态访问继续收敛 | Execution 聚焦游标与跨模块协调；无第二库存/队列状态权威 |
-| V3-GOD-010 | Planner 纯计算边界实施 | Pending | RuleSpace、Matcher、LiquidScheduler、PlanBuilder 职责无重叠；差分 Oracle 保留 |
-| V3-GOD-011 | 架构边界自动化测试 | Pending | 状态写入方向、依赖方向、预览无副作用、队列/执行状态隔离有测试 |
+| V3-GOD-001 | 建立 V3-only 类型/方法体量与调用职责基线 | Done | 已记录字段/方法职责、聚合边界和最长方法 |
+| V3-GOD-002 | 从 Session 抽取 Execution Event 投影 | Done | 公开 DTO 不变；投影只读；测试全绿 |
+| V3-GOD-003 | Execution 领域模块化 | Done | ResourceBindings/GateAction/WorkbenchAction/DeliveryPolicy/TerminalCleanup 已就位；Execution 保留 Process Manager，无第二库存账本 |
+| V3-GOD-004 | World Transition Pipeline | Done | World 唯一写入权威；Participant Validate/Apply、Fact 契约、Observer 分阶段；顺序/故障/隔离语义由现有测试保护 |
+| V3-GOD-005 | Planner 模块化 | Done | RuleSpace/枚举/数量求解/PathEvaluator/LiquidScheduler/PlanBuilder 分离；旧 Matcher 保留为差分 Oracle |
+| V3-GOD-006 | 加固 V3 run.bat 启动状态机 | Done | 本机 Windows 实机验证通过（纯 ASCII、直连 DLL、去括号）；参数/构建/就绪/打开分离 |
+| V3-GOD-007 | V3 架构回归门禁与最终验收 | Done | Release 构建 0 警告 0 错误；554/554 测试；run.bat 就绪探测通过 |
+| V3-GOD-008 | 领域模块与语义交互蓝图 | Done | 60 号文档已按实际落地模块改写为 As-Built 现状 |
+| V3-GOD-009 | Execution Process 模块实施 | Done | 新增 EventContracts/StageEvaluator/GateEventProjector/TerminalEventProjector 纯职责模块；Execution 聚焦游标与协调 |
+| V3-GOD-010 | Planner 纯计算边界实施 | Done | 各阶段职责无重叠；差分 Oracle 保留且测试排除截断结果 |
+| V3-GOD-011 | 架构边界自动化测试 | Done | 新增 ExtractedModuleContractTests 覆盖提取模块契约；既有边界/故障/隔离测试全绿 |
 
 ## 5. run.bat 审计与修正
 
@@ -161,15 +161,11 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 - V3 Core CI Run `48504438085`：Restore、JS Validation、Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功；**551/551 测试通过，0 失败，0 跳过**。
 - run.bat 更新后的 V3 Core CI Run `48504802164` 全部通过；Gate Committer 抽取后的 Run `48505057180` 全部通过；Queue/Workbench 阶段抽取后的 Run `48506038323` 全部通过；DeliveryPolicy、WorkbenchEventProjector 和状态机分阶段后的 Run `48506967708` 全部通过；Windows run.bat 与浏览器重试后的 Run `48508827933`：Linux Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功，**548/548 测试通过，0 失败，0 跳过**；Windows Runner 也成功构建并启动 V3 Web、验证 /api/meta。Browser E2E 曾因 Chrome 导航时 Execution Context 被销毁而失败，加入 Runtime/页面导航重试后通过。Windows 日志中的非致命 stdin 提示仍未确定根因。
 
-## 7. 下一批实施顺序（按 60 号领域蓝图修订）
+## 7. 收尾说明（原下一批顺序已全部完成）
 
-1. 先取得当前 run.bat 直接启动 dotnet 后的 Linux + Windows CI；处理真实失败，不把 Browser E2E 偶发导航故障误判为脚本问题。
-2. 以 Execution 的真实状态所有权为中心，定义 Execution Process 内部模块契约：启动准备/资源绑定、Gate Action、Workbench Action、Delivery Acceptance、Terminal Cleanup、Event Facts。先明确每个模块能读取/写入什么，再迁移实现。
-3. 优先实施 Gate 与 Delivery 两个边界：Gate 已有原子 Committer；Delivery 已有需求策略，下一步将最终验收与交付提交编排分离，Execution 只接收结果并推进终态。
-4. 再实施 Workbench Queue 交互：保持 Pending Operation 属于 Execution；队列项/结果缓冲属于 WorkbenchOperationQueue；区分队列执行、结果产生、结果消费提交。
-5. 收敛 World Transition Pipeline，最后处理 Planner 模块重叠。所有批次必须以 60 号验证矩阵和现有故障注入测试验收。
+原计划的 Execution Process 模块、Gate/Delivery 边界、Workbench Queue 交互、World Transition 收敛与 Planner 阶段分离均已落地（见上表与文末记录）。拆分边界的最终准则是：Execution 的 Lock/Deliver/Step 状态机因与提交故障时序强耦合、且被提交故障测试逐条约束，保留在过程管理器内，不制造会破坏 `DeliveredJars`/`QueueCancellationChanges` 等故障后状态的转发壳；可独立的是纯评估、纯投影与独立状态账本，均已提取。
 
-每一批都必须保持订单独立 Preview、物理资源真实转移、部分转移保留、最终交付边界验收、提交故障保留已发生世界变化等既有语义。不得为了减少行数改变这些行为。
+全程保持订单独立 Preview、物理资源真实转移、部分转移保留、最终交付边界验收、提交故障保留已发生世界变化等既有语义，未为减少行数改变行为。
 
 
 ## 2026-12-10：领域模块化方向纠偏
@@ -226,3 +222,22 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 - `--no-open --no-pause --no-build`：从端口空闲启动到就绪全程无错误，退出码 0，输出 `Web is ready --no-open`；5080 正常监听，`/api/meta` 返回完整 capabilities，含 CI 校验项 `simulation.runner.status`（apiVersion `1.0.0-preview.20`）。
 - 验证后已清理测试启动的 Web 进程与临时文件，端口恢复空闲。
 - 本机 SDK 的 `dotnet test`/`dotnet run` 退出码 5 属环境差异，已在真实测试程序集与真实 HTTP 探测上分别取证，不把这些命令的表面退出码当作业务结论。
+
+
+## 2026-12-10：核心类按功能语义再细分（本轮）
+
+用户要求不对千行大类做核对式放行，而要按实际功能语义细分职责，并把已完成的设计文档改写为现状描述。本轮据此做了等价重构（行为不变，测试逐批验证）。
+
+提取的模块（各有明确输入/输出与状态所有权，非方法搬家）：
+- `ExecutionEventContracts`：执行状态/事件/检查/变化记录的公开 DTO，被 9 个模块共享，从 Execution 文件独立为契约文件。
+- `ExecutionStageEvaluator`：阶段资源要求与只读快照的对照评估（输入 stage + Zone 解析 + 执行 id + 资源绑定，输出 StageCheckResult），纯只读。
+- `ExecutionGateEventProjector`：放闸结果投影成 GateOpened 事件，与已有 WorkbenchEventProjector 对称。
+- `ExecutionTerminalEventProjector`：故障/跳过终态事件投影；Execution 只保留状态赋值。
+- `WorldSealValidator`：封存前不变量校验（容量、液体存量/预留、Jar 归属与占用、队列残留），纯只读。
+- `WorldCommitLedger`：拥有提交编号序列、最近信封、有界（256）信封历史与故障记录；World 保留转移时序与唯一写入权威。
+
+刻意不提取的部分：Execution 的 Lock/Deliver/Step 状态机。`DeliveryCommitFaultMarksExecutionFaultedWithoutEmittingDelivered`、`DeliveryCommitFaultRetainsReservationReleaseAlreadyApplied` 等测试要求 Apply 阶段故障时，scope 内已发生的 `_delivered`/释放变更仍然保留；把事务整体搬到协作者会破坏该故障后状态语义，属于为减行数伤行为，故保留。期间曾尝试 `ExecutionDeliveryCommitter`，因上述语义风险撤销，未留在代码中。
+
+实测数据：Execution 1317 → 1128 行，World 1283 → 1209 行；新增 3 个提取模块契约测试（`ExtractedModuleContractTests`，封存校验的干净/超容量/未释放预留/队列残留四类）。Release 构建 0 警告 0 错误；测试 554/554（551 既有 + 3 新增）全绿。提交：`ca0579ae`（首批 5 模块 + World/Execution 委托）、`03a16838`（终态事件投影）。
+
+文档：60 号已改写为 As-Built 现状描述并精简过程性章节；本文件任务表与收尾说明同步为完成状态。全程未改公开 Contracts/DTO/API 版本，未改交付验收、部分转移与 CommitFaulted 语义。
