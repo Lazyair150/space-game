@@ -823,142 +823,42 @@ public sealed class Execution
     /// <summary>
     /// 一次放闸过程事件：取临时列表，逐只/逐份调用区自己的单件转移；
     /// 观察上只发一个 GateOpened，代价=实际移动件数。放不下/目标失效→失败路线。
-    /// </summary>
-    private bool GateTransfer(GateAction gate)
+    /// </summary>    private bool GateTransfer(GateAction gate)
     {
-        var boundary = _model.Route[gate.GateIndex];
-        var stepChecks = new List<ExecutionStepCheck>(_stageChecks);
-        if (!TryResolveBoundaryZone(boundary.FromWorkbenchId, boundary.FromZone, out var source, out var sourceFailure))
-        {
-            stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceBoundaryResolved", false,
-                boundary.FromZone.ToString(), sourceFailure ?? "来源区域无法解析", sourceFailure));
-            return SkipAction(sourceFailure!, stepChecks);
-        }
-        stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceBoundaryResolved", true,
-            boundary.FromZone.ToString(), source.Name));
-
-        if (!TryResolveBoundaryZone(boundary.ToWorkbenchId, boundary.ToZone, out var target, out var targetFailure))
-        {
-            stepChecks.Add(new ExecutionStepCheck("Precondition", "TargetBoundaryResolved", false,
-                boundary.ToZone.ToString(), targetFailure ?? "目标区域无法解析", targetFailure));
-            return SkipAction(targetFailure!, stepChecks);
-        }
-        stepChecks.Add(new ExecutionStepCheck("Precondition", "TargetBoundaryResolved", true,
-            boundary.ToZone.ToString(), target.Name));
         var executionId = _executionId ?? throw new InvalidOperationException("执行实例没有 id。");
-
-        // 候选校验（只读）：载荷中缺少本执行锁定的 jar 时，放闸整体拒绝。
-        var requested = new List<Jar>();
-        foreach (var (modelJar, count) in gate.Jars)
-        {
-            if (!_resources.TryGetMappedJars(modelJar, out var realJars))
-            {
-                var reason = $"闸门 {gate.From}→{gate.To} 找不到计划载荷 {modelJar}。";
-                stepChecks.Add(new ExecutionStepCheck("Precondition", "PlannedJarMapped", false,
-                    modelJar.ToString(), "未映射真实 Jar", reason));
-                return SkipAction(reason, stepChecks);
-            }
-
-            var inZone = realJars
-                .Where(jar => source.Jars.Contains(jar) && !requested.Contains(jar))
-                .Take(count)
-                .ToList();
-
-            var enoughJars = inZone.Count == count;
-            stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceJarCount", enoughJars,
-                count.ToString(), inZone.Count.ToString(), enoughJars ? null : "源区缺少计划要求的 Jar"));
-            if (!enoughJars)
-            {
-                return SkipAction(
-                    $"闸门 {gate.From}→{gate.To} 需要 {count} 只 {modelJar}，源区只有 {inZone.Count} 只；本次放闸未发生。", stepChecks);
-            }
-
-            requested.AddRange(inZone);
-        }
-
-        var liquidType = gate.LiquidType;
-        var liquidCount = gate.LiquidCount;
-        var sourceLiquidBefore = source.LiquidCount(liquidType);
-        var targetLiquidBefore = target.LiquidCount(liquidType);
-        var sourceReservationBefore = source.ReservedLiquidCountFor(executionId, liquidType);
-        var targetReservationBefore = target.ReservedLiquidCountFor(executionId, liquidType);
-        var availableLiquid = source.ReservedLiquidCountFor(executionId, liquidType) +
-                              source.AvailableLiquidCountFor(liquidType);
-        var enoughLiquid = availableLiquid >= liquidCount;
-        stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceLiquidAvailable", enoughLiquid,
-            liquidCount.ToString(), availableLiquid.ToString(), enoughLiquid ? null : "来源区可用液体不足"));
-        if (!enoughLiquid)
-        {
-            return SkipAction($"闸门 {gate.From}→{gate.To} 需要 {liquidCount} 份 {liquidType}，实际可用 {availableLiquid}；本次放闸未发生。", stepChecks);
-        }
-        var commit = ExecutionGateTransferCommitter.Execute(
+        var result = ExecutionGateActionProcessor.Execute(
             _world,
+            _model,
             gate,
-            source,
-            target,
-            requested,
-            liquidType,
-            liquidCount,
             executionId,
-            availableLiquid,
-            boundary.JarCapacity,
-            boundary.LiquidCapacity,
-            boundary.AcceptedLiquids,
-            stepChecks);
-        var moves = commit.Moves;
-        var liquidMoved = commit.LiquidMoved;
-        var partial = commit.Partial;
-        var sourceReservedConsumed = commit.SourceReservedConsumed;
-        var result = commit.Result;
+            _resources,
+            _stageChecks);
 
-        if (result.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted)
+        if (result.Outcome == GateActionOutcome.Skipped)
         {
-            stepChecks.Add(new ExecutionStepCheck("Commit", "GateCommit", false, "提交成功", result.Message ?? "提交故障", result.Message));
-            EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved, partial, "fault", stepChecks, "Failed",
-                LatestFaultCommitId(executionId));
-            return FailAfterFault(result.Message ?? $"闸门 {gate.From}→{gate.To} 提交故障。", stepChecks);
+            return SkipAction(result.Reason ?? $"闸门 {gate.From}→{gate.To} 未发生转移。", result.StepChecks);
         }
 
-        if (!result.Accepted)
+        EmitGate(
+            gate,
+            result.Source!,
+            result.Target!,
+            result.SourceReservedConsumed,
+            result.RequestedJarCount,
+            result.AcceptedJarCount,
+            result.Moves,
+            result.LiquidMoved,
+            result.Partial,
+            result.StopReason,
+            result.StepChecks,
+            result.StepStatus,
+            result.CommitId);
+
+        if (result.Outcome == GateActionOutcome.CommitFaulted)
         {
-            stepChecks.Add(new ExecutionStepCheck("Commit", "GateCommit", false, "提交成功", result.Message ?? "转移被拒绝", result.Message));
-            return SkipAction(result.Message ?? $"闸门 {gate.From}→{gate.To} 未发生转移。", stepChecks);
+            return FailAfterFault(result.Reason ?? $"闸门 {gate.From}→{gate.To} 提交故障。", result.StepChecks);
         }
 
-        // Commit 后核对实际提交的前缀。容量导致的部分接收是正常物理结果：
-        // “请求是否全量满足”与“已移动部分是否真实守恒”是两种不同检查。
-        var movedJarsArrived = moves.All(move =>
-            target.Jars.Contains(move.Jar) && !source.Jars.Contains(move.Jar));
-        var allRequestedJarsArrived = !partial && moves.Count == requested.Count && movedJarsArrived;
-        var liquidInventoryConserved =
-            source.LiquidCount(liquidType) == sourceLiquidBefore - liquidMoved &&
-            target.LiquidCount(liquidType) == targetLiquidBefore + liquidMoved;
-        var reservationsFollowed = source.ReservedLiquidCountFor(executionId, liquidType) ==
-                sourceReservationBefore - sourceReservedConsumed &&
-            target.ReservedLiquidCountFor(executionId, liquidType) ==
-                targetReservationBefore + liquidMoved;
-        stepChecks.Add(new ExecutionStepCheck("Postcondition", "MovedJarsArrived", movedJarsArrived,
-            moves.Count.ToString(), moves.Count(move => target.Jars.Contains(move.Jar) && !source.Jars.Contains(move.Jar)).ToString(),
-            movedJarsArrived ? null : "已提交移动的 Jar 未全部位于目标区"));
-        stepChecks.Add(new ExecutionStepCheck("Observation", "AllRequestedJarsArrived", allRequestedJarsArrived,
-            requested.Count.ToString(), moves.Count.ToString(),
-            allRequestedJarsArrived ? null : partial ? "目标区容量导致部分放行" : "计划请求未全量到达"));
-        stepChecks.Add(new ExecutionStepCheck("Postcondition", "LiquidInventoryConserved", liquidInventoryConserved,
-            $"{sourceLiquidBefore - liquidMoved}/{targetLiquidBefore + liquidMoved}",
-            $"{source.LiquidCount(liquidType)}/{target.LiquidCount(liquidType)}",
-            liquidInventoryConserved ? null : "液体源/目标库存与实际移动量不符"));
-        stepChecks.Add(new ExecutionStepCheck("Postcondition", "LiquidReservationsFollowed", reservationsFollowed,
-            $"{sourceReservationBefore - sourceReservedConsumed}/{targetReservationBefore + liquidMoved}",
-            $"{source.ReservedLiquidCountFor(executionId, liquidType)}/{target.ReservedLiquidCountFor(executionId, liquidType)}",
-            reservationsFollowed ? null : "执行专属预留账本与转移量不符"));
-        var postconditionsSatisfied = movedJarsArrived && liquidInventoryConserved && reservationsFollowed;
-        var observedStatus = partial ? "Partial" : postconditionsSatisfied ? "Succeeded" : "ObservedMismatch";
-        EmitGate(gate, source, target, sourceReservedConsumed, requested.Count, moves.Count, moves, liquidMoved,
-            partial, partial ? "capacity" : null, stepChecks, observedStatus,
-            RequireCommittedId(TransitionKind.GateOpened, executionId,
-                fact => fact is GateOpenedFact opened && opened.ExecutionId == executionId && opened.GateIndex == gate.GateIndex));
-        // 动作后置条件是事实核对，不是订单验收。部分转移或与预测不同的结果
-        // 记录在事件中；后续动作继续面对真实世界，最终只在交付边界判定订单。
         return true;
     }
 
@@ -1567,26 +1467,5 @@ public sealed class Execution
     /// 把模型边界解析成真实区。带 WorkbenchId 的边界必须仍装配在模型期望的位置；
     /// 工作台被卸载或替换后，计划不再可执行，也不能把旧计划落到新工作台上。
     /// </summary>
-    private bool TryResolveBoundaryZone(
-        WorkbenchId? workbenchId,
-        int modelZone,
-        out Zone zone,
-        out string? failure)
-    {
-        zone = ZoneByIndex(modelZone);
-        failure = null;
-        if (workbenchId is not { } id)
-        {
-            return true;
-        }
 
-        if (_world.TryGetWorkbenchZone(id, out var installed)
-            && ReferenceEquals(installed, zone))
-        {
-            return true;
-        }
-
-        failure = $"工作台 {id} 已不再装配在模型路线期望的位置，闸门无法推进。";
-        return false;
-    }
 }
