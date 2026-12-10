@@ -1021,6 +1021,37 @@ public sealed class V3WorldSessionTests
     }
 
     [Fact]
+    public void ExecutionHandleRegistryRollsBackWhenReverseIdentityIsAlreadyRegistered()
+    {
+        using var session = V3WorldSession.Create(new V3WorldOptions(
+            MainWorkbench: Workbench(),
+            InitialJars: [new V3InitialJar(V3Zone.Resource, new V3JarType("圆", V3Liquid.Empty))]));
+        var request = new V3OrderRequest(
+            V3OrderType.A,
+            new Dictionary<V3JarType, int> { [new V3JarType("圆", V3Liquid.Empty)] = 1 });
+        Assert.True(session.StartOrder(request, out var existingHandle).Accepted);
+
+        const System.Reflection.BindingFlags flags =
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var identityField = typeof(V3WorldSession).GetField("_identities", flags);
+        Assert.NotNull(identityField);
+        var registry = Assert.IsType<V3SessionIdentityRegistry>(identityField!.GetValue(session));
+        var executionsField = typeof(V3SessionIdentityRegistry).GetField("_executions", flags);
+        var handlesField = typeof(V3SessionIdentityRegistry).GetField("_executionHandles", flags);
+        Assert.NotNull(executionsField);
+        Assert.NotNull(handlesField);
+        var executions = Assert.IsAssignableFrom<System.Collections.IDictionary>(executionsField!.GetValue(registry));
+        var handles = Assert.IsAssignableFrom<System.Collections.IDictionary>(handlesField!.GetValue(registry));
+        var execution = Assert.IsAssignableFrom<JarSystem.V3.Core.Solving.Execution>(executions[existingHandle]);
+        var duplicateHandle = V3ExecutionHandle.New();
+
+        Assert.Throws<ArgumentException>(() => registry.RegisterExecution(duplicateHandle, execution));
+
+        Assert.False(executions.Contains(duplicateHandle));
+        Assert.Equal(existingHandle, handles[execution]);
+    }
+
+    [Fact]
     public void RemovingJarInvalidatesItsSessionHandle()
     {
         using var session = V3WorldSession.Create();
