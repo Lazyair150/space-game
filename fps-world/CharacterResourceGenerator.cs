@@ -14,8 +14,8 @@ internal sealed record ResourceGenerationResult(
 /// </summary>
 internal static class CharacterResourceGenerator
 {
-    private const int LiquidSlotPeriodTicks = 20;
-    private const int ElementJarPeriodTicks = 20;
+    internal const int LiquidSlotPeriodTicks = 20;
+    internal const int ElementJarPeriodTicks = 20;
     private const int ResourceTypeStockLimit = 6;
 
     public static ResourceGenerationResult Generate(

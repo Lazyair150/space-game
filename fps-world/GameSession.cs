@@ -11,15 +11,9 @@ namespace FpsWorld;
 /// </summary>
 public sealed class GameSession : IDisposable
 {
-    private ElementKind _innateElementKind = ElementKind.Fire;
-    private V3Liquid _activeLiquidSlotType = V3Liquid.Yang;
-    private string _characterId = "ranger-01";
-    private IReadOnlyList<string> _skillSlotAssignments = Array.AsReadOnly(new[] { "pulse" });
-    private LoadoutSnapshot? _loadoutSnapshot;
-    private bool _launched;
     private readonly object _sync = new();
-    private readonly GameSessionActor _actor = new("fps-v3-owner");
-    private SkillOrderRuntime _skillOrders = null!;
+    private readonly CharacterLoadout _loadout = new();
+    private readonly GameSessionActor _actor = new("fps-v3-owner");    private SkillOrderRuntime _skillOrders = null!;
     private readonly GameSessionHistory _history = new();
     private readonly SkillEffectRuntime _skillEffects = new();
     private readonly FpsV3WorldAdapter _world = new();
@@ -64,12 +58,7 @@ public sealed class GameSession : IDisposable
             _mission.Reset();
             _history.Reset();
             _lastScheduler = null;
-            _innateElementKind = ElementKind.Fire;
-            _activeLiquidSlotType = V3Liquid.Yang;
-            _characterId = "ranger-01";
-            _skillSlotAssignments = Array.AsReadOnly(new[] { "pulse" });
-            _loadoutSnapshot = null;
-            _launched = false;
+            _loadout.Reset();
             _skillOrders = new SkillOrderRuntime(_world.Session, AddSkillEvent, AddLog, AttachDeliveredArtifacts, ReleaseSkill, DrainCommits);
             _skillOrders.Reset(_mission.OwnsBeamSkillStone);
             DrainCommits();
@@ -129,25 +118,17 @@ public sealed class GameSession : IDisposable
         lock (_sync)
         {
             Reset();
-            _characterId = character.Id;
-            _innateElementKind = character.Element;
-            _activeLiquidSlotType = character.LiquidSlotType;
-            _skillSlotAssignments = Array.AsReadOnly(request.SkillSlotAssignments.ToArray());
-
-            var mainInstanceId = _world.InstanceOf(mainPreset.Id);
-            var secondaryInstanceId = _world.InstanceOf(secondaryPreset.Id);
-            var jarShape = ElementJarMapping.ShapeFor(_innateElementKind);
             var ownedSkillIds = Array.AsReadOnly(_skillOrders.Skills.Where(skill => skill.Unlocked)
                 .Select(skill => skill.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray());
-            var canonical = string.Join("|", 1, _characterId, mainInstanceId, mainPreset.Id,
-                secondaryInstanceId, secondaryPreset.Id, _activeLiquidSlotType, _innateElementKind,
-                jarShape, ElementJarPeriodTicks, LiquidSlotPeriodTicks, _mission.UnlockedSkillSlots,
-                string.Join(",", ownedSkillIds), string.Join(",", _skillSlotAssignments));
-            var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
-            _loadoutSnapshot = new LoadoutSnapshot(1, _characterId, mainInstanceId, mainPreset.Id,
-                secondaryInstanceId, secondaryPreset.Id, _activeLiquidSlotType.ToString(),
-                ElementJarMapping.DisplayName(_innateElementKind), jarShape, ElementJarPeriodTicks,
-                LiquidSlotPeriodTicks, _mission.UnlockedSkillSlots, ownedSkillIds, _skillSlotAssignments, fingerprint);
+            var loadoutSnapshot = _loadout.Freeze(
+                character,
+                mainInstanceId,
+                mainPreset.Id,
+                secondaryInstanceId,
+                secondaryPreset.Id,
+                _mission.UnlockedSkillSlots,
+                ownedSkillIds,
+                request.SkillSlotAssignments);
 
             // 初始化只读取已冻结的 Snapshot；快捷栏空位不压缩，Workbench 使用 Snapshot 中的实例身份。
             var detachMain = _world.Session.DetachWorkbench(V3Zone.Main);
@@ -159,10 +140,10 @@ public sealed class GameSession : IDisposable
             if (!attachMain.Accepted || !attachSecondary.Accepted)
                 throw new InvalidOperationException("根据 Loadout Snapshot 装配功法失败。");
 
-            _launched = true;
+            _loadout.MarkLaunched();
             DrainCommits();
             _skillOrders.RefreshMonitors();
-            AddLog($"战前构筑已冻结：{character.Name}；Main={mainPreset.Name}；Secondary={secondaryPreset.Name}；快捷栏={string.Join(",", _skillSlotAssignments)}。");
+            AddLog($"战前构筑已冻结：{character.Name}；Main={mainPreset.Name}；Secondary={secondaryPreset.Name}；快捷栏={string.Join(",", _loadout.SkillSlotAssignments)}。");
             AddEvent("LoadoutConfirmed", "loadout", $"构筑已确认并初始化 V3 World · {fingerprint[..12]}", captureFlowFrame: false);
             return StateUnsafe();
         }
@@ -174,7 +155,7 @@ public sealed class GameSession : IDisposable
     {
         lock (_sync)
         {
-            if (!_launched) return StateUnsafe();
+            if (!_loadout.IsLaunched) return StateUnsafe();
             if (combatKills < 0 || combatKills > 100)
                 throw new ArgumentOutOfRangeException(nameof(combatKills), "单次 Tick 上报击杀数必须在 0 到 100 之间。");
             _tick++;
@@ -210,9 +191,9 @@ public sealed class GameSession : IDisposable
     {
         lock (_sync)
         {
-            if (!_launched)
+            if (!_loadout.IsLaunched)
                 return new StartSkillResult(false, "尚未确认战前构筑。", StateUnsafe());
-            var outcome = _skillOrders.Start(skillId, x, y, originX, originY, _skillSlotAssignments);
+            var outcome = _skillOrders.Start(skillId, x, y, originX, originY, _loadout.SkillSlotAssignments);
             return new StartSkillResult(outcome.Started, outcome.Message, StateUnsafe());
         }
     }
@@ -342,7 +323,7 @@ public sealed class GameSession : IDisposable
     private void GenerateResources()
     {
         var result = CharacterResourceGenerator.Generate(
-            _world.Session, _tick, _innateElementKind, _activeLiquidSlotType);
+            _world.Session, _tick, _loadout.InnateElementKind, _loadout.ActiveLiquidSlotType);
         if (result.JarElement is { } element && result.JarShape is { } shape)
             AddEvent("JarProduced", "resource",
                 $"Jar 生产提交成功：{element}元素 · {shape}形 · 空。",
@@ -391,12 +372,12 @@ public sealed class GameSession : IDisposable
         return GameStateProjector.Project(new GameStateProjectionData(
             _tick,
             snapshot,
-            _innateElementKind,
-            _activeLiquidSlotType,
-            _characterId,
-            _skillSlotAssignments,
-            _loadoutSnapshot?.Fingerprint,
-            _launched,
+            _loadout.InnateElementKind,
+            _loadout.ActiveLiquidSlotType,
+            _loadout.CharacterId,
+            _loadout.SkillSlotAssignments,
+            _loadout.Fingerprint,
+            _loadout.IsLaunched,
             skills,
             _history.Events,
             _history.FlowFrames,
