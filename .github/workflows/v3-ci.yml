@@ -93,7 +93,11 @@ jobs:
             -H 'Content-Type: application/json' -d '{"reason":"smoke observation cleanup"}' > /dev/null
           echo "Smoke: direct execution detail projection"
           curl --max-time 15 --fail --silent "http://127.0.0.1:5080/api/executions/$observation_handle" > /tmp/v3-execution-detail.json
-          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["snapshot"]["handle"]["value"]==sys.argv[2], d; assert isinstance(d["events"],list) and any(e["kind"]=="Aborted" for e in d["events"]), d' /tmp/v3-execution-detail.json "$observation_handle"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["snapshot"]["handle"]["value"]==sys.argv[2], d; assert isinstance(d["events"],list) and any(e["kind"]=="Aborted" for e in d["events"]), d'
+          missing_execution_status=$(curl --max-time 15 --silent -o /tmp/v3-missing-execution.json -w '%{http_code}' "http://127.0.0.1:5080/api/executions/00000000-0000-0000-0000-000000000001")
+          test "$missing_execution_status" = "404"
+          missing_execution_abort_status=$(curl --max-time 15 --silent -o /tmp/v3-missing-execution-abort.json -w '%{http_code}' -X POST "http://127.0.0.1:5080/api/executions/00000000-0000-0000-0000-000000000001/abort" -H 'Content-Type: application/json' -d '{"reason":"unknown handle smoke"}')
+          test "$missing_execution_abort_status" = "404"
           echo "Smoke: bounded commit history projection"
           curl --max-time 15 --fail --silent "http://127.0.0.1:5080/api/commits?maxCount=5" > /tmp/v3-commits.json
           python3 -c 'import json; d=json.load(open("/tmp/v3-commits.json")); assert isinstance(d["records"],list) and len(d["records"])<=5 and d["lastCommitId"]>=0, d'
@@ -262,6 +266,10 @@ jobs:
           curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/resources/jars/transfer \
             -H 'Content-Type: application/json' \
             -d '{"source":{"zone":"Resource"},"target":{"workbench":{"value":"'"$workbench_id"'"}}, "jarId":{"value":"'"$transfer_jar_id"'"}}' > /tmp/v3-jar-transfer.json
+          missing_jar_transfer_status=$(curl --max-time 15 --silent -o /tmp/v3-missing-jar-transfer.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/resources/jars/transfer \
+            -H 'Content-Type: application/json' \
+            -d '{"source":{"zone":"Resource"},"target":{"workbench":{"value":"'"${workbench_id}"'"}},"jarId":{"value":"00000000-0000-0000-0000-000000000001"}}')
+          test "$missing_jar_transfer_status" = "404"
           curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/world > /tmp/v3-after-jar-transfer.json
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); wid=sys.argv[2]; jid=sys.argv[3]; bench=next(w for w in d["workbenches"] if w["id"]["value"]==wid); zone=next(z for z in d["zones"] if z["workbenchId"] and z["workbenchId"]["value"]==wid); assert any(j["id"]["value"]==jid for j in zone["jars"]), d' /tmp/v3-after-jar-transfer.json "$workbench_id" "$transfer_jar_id"
 
