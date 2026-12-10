@@ -385,3 +385,46 @@ jobs:
 
       - name: Run standalone host sample
         run: dotnet run --project samples/JarSystem.V3.HostSample/JarSystem.V3.HostSample.csproj --configuration Release --no-build
+
+  windows-run-bat-smoke:
+    needs: build-and-test
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Run V3 run.bat and verify readiness
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          try {
+            cmd /c "run.bat --no-open --no-pause"
+            if ($LASTEXITCODE -ne 0) {
+              throw "run.bat failed with exit code $LASTEXITCODE"
+            }
+
+            $meta = Invoke-RestMethod -Uri "http://127.0.0.1:5080/api/meta" -TimeoutSec 5
+            if ($meta.capabilities -notcontains "simulation.runner.status") {
+              throw "V3 /api/meta is missing simulation runner capability."
+            }
+
+            Write-Host "V3 run.bat started the Web host and passed the readiness probe."
+          }
+          finally {
+            $listenerIds = @(Get-NetTCPConnection -LocalPort 5080 -State Listen -ErrorAction SilentlyContinue |
+              Select-Object -ExpandProperty OwningProcess -Unique)
+            foreach ($processId in $listenerIds) {
+              & taskkill.exe /PID $processId /T /F 2>$null | Out-Null
+            }
+
+            $webProcesses = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+              Where-Object { $_.Name -eq "dotnet.exe" -and $_.CommandLine -like "*JarSystem.V3.Web.csproj*" })
+            foreach ($webProcess in $webProcesses) {
+              & taskkill.exe /PID $webProcess.ProcessId /T /F 2>$null | Out-Null
+            }
+          }
