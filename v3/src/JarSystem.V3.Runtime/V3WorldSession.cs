@@ -43,7 +43,7 @@ public sealed class V3WorldSession : IDisposable
             additionalTypeIds: _mapper.ShapeCatalog.Select(shape => new V3Domain.JarTypeId(shape.Id)),
             resourceJarCapacity: options.ResourceJarCapacity,
             resourceLiquidCapacity: options.ResourceLiquidCapacity,
-            resourceAcceptedLiquids: options.ResourceAcceptedLiquids?.Select(_mapper.ToCore));
+            resourceAcceptedLiquids: options.ResourceAcceptedLiquids?.Select(liquid => V3ContractMapper.ToCore(liquid)));
 
         // Commit participants must be registered before the first bootstrap transition.
         configureCoreWorld?.Invoke(_world);
@@ -55,7 +55,7 @@ public sealed class V3WorldSession : IDisposable
             throw new ArgumentOutOfRangeException(nameof(options.InitialResourceLiquidCount));
         if (options.InitialResourceLiquidCount > 0)
         {
-            var liquid = _mapper.ToCore(options.InitialResourceLiquidType);
+            var liquid = V3ContractMapper.ToCore(options.InitialResourceLiquidType);
             if (liquid == V3Domain.LiquidMark.Empty)
                 throw new ArgumentException("初始资源区液体数量大于零时必须指定阴液或阳液。", nameof(options));
             EnsureBootstrap(_world.BootstrapAddLiquid(_world.Resource, liquid, options.InitialResourceLiquidCount));
@@ -119,7 +119,7 @@ public sealed class V3WorldSession : IDisposable
         EnsureWritable();
         ArgumentNullException.ThrowIfNull(definition);
         var workbench = _mapper.CreateCoreWorkbench(definition);
-        var id = _mapper.ToApi(workbench.Id);
+        var id = V3ContractMapper.ToApi(workbench.Id);
         if (_identities.ContainsWorkbench(id))
             throw new ArgumentException($"Workbench 身份重复：{id}。", nameof(definition));
 
@@ -248,7 +248,7 @@ public sealed class V3WorldSession : IDisposable
         if (guard is { } rejected) return rejected;
         if (!TryResolveAddress(target, out var zone, out var addressError)) return addressError;
         V3Domain.LiquidMark liquid;
-        try { liquid = _mapper.ToCore(type); }
+        try { liquid = V3ContractMapper.ToCore(type); }
         catch (ArgumentOutOfRangeException exception)
         {
             return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, exception.Message);
@@ -768,7 +768,7 @@ public sealed class V3WorldSession : IDisposable
             workbench.JarCapacity,
             workbench.LiquidCapacity,
             Array.AsReadOnly(workbench.MainShapes.Select(shape => _mapper.TryGetShape(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
-            Array.AsReadOnly(workbench.ExtraShapes.Select(shape => _shapeById.TryGetValue(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
+            Array.AsReadOnly(workbench.ExtraShapes.Select(shape => _mapper.TryGetShape(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
             Array.AsReadOnly(workbench.AcceptedLiquids.Select(ToApi).ToArray()),
             ToApi(workbench.StoredLiquidType),
             workbench.StoredLiquidCount,
@@ -849,8 +849,8 @@ public sealed class V3WorldSession : IDisposable
             generation,
             workbench.JarCapacity,
             workbench.LiquidCapacity,
-            Array.AsReadOnly(workbench.MainShapes.Select(shape => _shapeById.TryGetValue(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
-            Array.AsReadOnly(workbench.ExtraShapes.Select(shape => _shapeById.TryGetValue(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
+            Array.AsReadOnly(workbench.MainShapes.Select(shape => _mapper.TryGetShape(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
+            Array.AsReadOnly(workbench.ExtraShapes.Select(shape => _mapper.TryGetShape(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
             Array.AsReadOnly(workbench.AcceptedLiquids.Select(ToApi).ToArray()),
             ToApi(workbench.StoredLiquidType),
             workbench.StoredLiquidCount,
