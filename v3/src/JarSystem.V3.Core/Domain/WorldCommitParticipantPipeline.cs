@@ -1,21 +1,26 @@
 namespace JarSystem.V3.Core.Domain;
 
-internal sealed record WorldCommitParticipantResult(
+internal sealed record WorldCommitParticipantValidationResult(
     WorldCommandResult? Rejection,
-    Exception? Failure,
-    CommitPhase? FailurePhase,
-    IReadOnlyList<string>? AppliedParticipants)
+    Exception? Failure)
 {
     public bool Succeeded => Rejection is null && Failure is null;
 }
 
+internal sealed record WorldCommitParticipantApplyResult(
+    Exception? Failure,
+    IReadOnlyList<string> AppliedParticipants)
+{
+    public bool Succeeded => Failure is null;
+}
+
 /// <summary>
-/// CommitParticipant 协议执行器：统一处理 Validate/Apply 顺序、普通拒绝和参与者故障。
-/// 它不拥有 World、CommitId 或资源状态；World 仍是唯一事务协调者。
+/// CommitParticipant 协议执行器：显式分离 Validate 与 Apply 两个阶段。
+/// 它不拥有 World、CommitId 或资源状态；World 仍决定 Identity 分配与正式提交时序。
 /// </summary>
 internal static class WorldCommitParticipantPipeline
 {
-    public static WorldCommitParticipantResult Execute(
+    public static WorldCommitParticipantValidationResult Validate(
         IReadOnlyList<ICommitParticipant> participants,
         CommitContext context,
         IReadOnlyList<ICommitFact> facts,
@@ -34,7 +39,7 @@ internal static class WorldCommitParticipantPipeline
             }
             catch (Exception exception)
             {
-                return new WorldCommitParticipantResult(null, exception, CommitPhase.Validate, null);
+                return new WorldCommitParticipantValidationResult(null, exception);
             }
 
             if (validation.Accepted)
@@ -44,33 +49,41 @@ internal static class WorldCommitParticipantPipeline
 
             if (worldAlreadyChanged)
             {
-                return new WorldCommitParticipantResult(
+                return new WorldCommitParticipantValidationResult(
                     null,
                     new InvalidOperationException(
-                        $"参与者 {participant.GetType().Name} 在已修改状态的提交中拒绝了 {context.Kind}。"),
-                    CommitPhase.Validate,
-                    null);
+                        $"参与者 {participant.GetType().Name} 在已修改状态的提交中拒绝了 {context.Kind}。"));
             }
 
-            return new WorldCommitParticipantResult(validation, null, null, null);
+            return new WorldCommitParticipantValidationResult(validation, null);
         }
 
-        var applyContext = context with { Phase = CommitPhase.Apply };
+        return new WorldCommitParticipantValidationResult(null, null);
+    }
+
+    public static WorldCommitParticipantApplyResult Apply(
+        IReadOnlyList<ICommitParticipant> participants,
+        CommitContext context,
+        IReadOnlyList<ICommitFact> facts)
+    {
+        ArgumentNullException.ThrowIfNull(participants);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(facts);
+
         var appliedParticipants = new List<string>();
         foreach (var participant in participants)
         {
             try
             {
-                participant.Apply(applyContext, facts);
+                participant.Apply(context, facts);
                 appliedParticipants.Add(participant.GetType().Name);
             }
             catch (Exception exception)
             {
-                return new WorldCommitParticipantResult(
-                    null, exception, CommitPhase.Apply, appliedParticipants);
+                return new WorldCommitParticipantApplyResult(exception, appliedParticipants);
             }
         }
 
-        return new WorldCommitParticipantResult(null, null, null, appliedParticipants);
+        return new WorldCommitParticipantApplyResult(null, appliedParticipants);
     }
 }
