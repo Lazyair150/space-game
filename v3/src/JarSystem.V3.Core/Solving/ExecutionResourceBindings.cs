@@ -204,7 +204,7 @@ internal sealed class ExecutionResourceBindings
         {
             foreach (var jar in _locked)
             {
-                if (executionId is not { } id || jar.ExecutionId != id)
+                if (jar.ExecutionId != executionId)
                 {
                     continue;
                 }
@@ -213,7 +213,7 @@ internal sealed class ExecutionResourceBindings
                     .FirstOrDefault(candidate => candidate.Jars.Contains(jar));
                 if (zone is not null)
                 {
-                    _terminalJarLockChanges.Add(new JarLockChange(jar, zone.Name, id, null));
+                    _terminalJarLockChanges.Add(new JarLockChange(jar, zone.Name, executionId, null));
                 }
     
                 jar.ExecutionId = null;
@@ -249,5 +249,5 @@ internal sealed class ExecutionResourceBindings
             ModelState.Secondary => _world.Secondary,
             ModelState.Order => _world.Order,
             _ => throw new InvalidOperationException($"未知的区索引 {index}。"),
-        }
+        };
 }
