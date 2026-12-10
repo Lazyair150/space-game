@@ -9,7 +9,7 @@ namespace FpsWorld;
 /// FPS 宿主连接外层战斗与角色内层 V3 World；
 /// 宿主只通过公开 Runtime 发命令、读快照与观察流，不再直连 Core。
 /// </summary>
-public sealed class GameSession
+public sealed class GameSession : IDisposable
 {
     // 10 Hz Host Tick；角色只有一个液体槽，当前战前默认激活阳液。
     private const int LiquidSlotPeriodTicks = 20;
@@ -22,8 +22,7 @@ public sealed class GameSession
     private LoadoutSnapshot? _loadoutSnapshot;
     private bool _launched;
     private readonly object _sync = new();
-    private readonly System.Collections.Concurrent.BlockingCollection<Action> _ownerWork = new();
-    private readonly Thread _ownerThread;
+    private readonly GameSessionActor _actor = new("fps-v3-owner");
     private SkillOrderRuntime _skillOrders = null!;
     private readonly Dictionary<V3WorkbenchId, WorkbenchPresetDefinition> _ownedWorkbenches = [];
     private readonly GameSessionHistory _history = new();
@@ -41,50 +40,23 @@ public sealed class GameSession
     /// </summary>
     public GameSession()
     {
-        _ownerThread = new Thread(() =>
-        {
-            foreach (var work in _ownerWork.GetConsumingEnumerable()) work();
-        })
-        {
-            IsBackground = true,
-            Name = "fps-v3-owner",
-        };
-        _ownerThread.Start();
         Reset();
     }
 
-    private void Run(Action action)
+    private void Run(Action action) => _actor.Invoke(action);
+
+    private T Run<T>(Func<T> action) => _actor.Invoke(action);
+
+    public void Dispose()
     {
-        if (Thread.CurrentThread == _ownerThread) { action(); return; }
-
-        Exception? error = null;
-        using var completed = new ManualResetEventSlim();
-        _ownerWork.Add(() =>
+        try
         {
-            try { action(); }
-            catch (Exception exception) { error = exception; }
-            finally { completed.Set(); }
-        });
-        completed.Wait();
-        if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
-    }
-
-    private T Run<T>(Func<T> action)
-    {
-        if (Thread.CurrentThread == _ownerThread) return action();
-
-        T result = default!;
-        Exception? error = null;
-        using var completed = new ManualResetEventSlim();
-        _ownerWork.Add(() =>
+            _actor.Invoke(() => _session?.Dispose());
+        }
+        finally
         {
-            try { result = action(); }
-            catch (Exception exception) { error = exception; }
-            finally { completed.Set(); }
-        });
-        completed.Wait();
-        if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
-        return result;
+            _actor.Dispose();
+        }
     }
 
     public void Reset() => Run(() => ResetCore());
