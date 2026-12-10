@@ -914,62 +914,36 @@ public sealed class Execution
         return _pendingOperation is null
             ? EnqueueWorkbenchOperation(operation, zone, queue, stepChecks)
             : ConsumeWorkbenchOperationResult();
-    }
-
-    private bool EnqueueWorkbenchOperation(
+    }    private bool EnqueueWorkbenchOperation(
         WorkbenchAction operation,
         Zone zone,
         WorkbenchOperationQueue queue,
         List<ExecutionStepCheck> stepChecks)
     {
+        var executionId = _executionId ??
+                          throw new InvalidOperationException("执行实例没有 id。");
+        var result = ExecutionWorkbenchActionProcessor.Enqueue(
+            _world, operation, zone, queue, executionId, _resources, stepChecks);
 
-        if (!_resources.HasMapping(operation.Source))
+        if (result.Outcome == WorkbenchActionOutcome.Skipped)
         {
-            var reason = $"操作源 {operation.Source} 没有对应的真实 Jar；本动作未发生。";
-            stepChecks.Add(new ExecutionStepCheck("Observation", "SourceJarMapped", false,
-                operation.Source.ToString(), "未映射真实 Jar", reason));
-            return SkipAction(reason, stepChecks);
+            return SkipAction(result.Reason ?? "工作台动作未发生。", result.StepChecks);
         }
 
-        var source = _resources.FindWorkbenchOperationSource(operation.Source, operation.Target, zone);
-        if (source is null)
+        if (result.Outcome == WorkbenchActionOutcome.CommitFaulted)
         {
-            var reason = $"工作台区 {zone.Name} 当前没有可操作的 {operation.Source}；本动作未发生。";
-            stepChecks.Add(new ExecutionStepCheck("Observation", "SourceJarInWorkbenchZone", false,
-                operation.Source.ToString(), "未找到未操作且位于工作台区的 Jar", reason));
-            return SkipAction(reason, stepChecks);
+            return FailAfterFault(result.Reason ?? "工作台操作入队提交故障。", result.StepChecks);
         }
-        stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceJarInWorkbenchZone", true,
-            operation.Source.ToString(), source.Type.ToString()));
 
-        var workbenchOperation = ExecutionWorkbenchQueueTransitions.BuildOperation(operation);
-        var enqueueExecutionId = _executionId ??
-                                 throw new InvalidOperationException("执行实例没有 id。");
-        var enqueue = ExecutionWorkbenchQueueTransitions.Enqueue(
-            _world, queue, enqueueExecutionId, workbenchOperation, source);
-        if (!enqueue.Result.Accepted)
-        {
-            _pendingOperation = null;
-            _pendingSource = null;
-            _pendingWorkbenchOperation = null;
-            var reason = enqueue.Result.Message ?? "工作台操作入队失败。";
-            stepChecks.Add(new ExecutionStepCheck("Precondition", "WorkbenchQueueAccepted", false,
-                "队列接受当前动作", reason, reason));
-            return enqueue.Result.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted
-                ? FailAfterFault(reason, stepChecks)
-                : SkipAction(reason, stepChecks);
-        }
-        stepChecks.Add(new ExecutionStepCheck("Precondition", "WorkbenchQueueAccepted", true,
-            "队列接受当前动作", "已入队"));
-
+        var workbenchOperation = result.Operation ??
+                                 throw new InvalidOperationException("工作台入队结果缺少操作身份。");
+        var enqueueFact = result.EnqueuedFact ??
+                          throw new InvalidOperationException("工作台入队结果缺少 QueueEnqueuedFact。");
         _pendingOperation = operation;
-        _pendingSource = source;
+        _pendingSource = result.Source ??
+                         throw new InvalidOperationException("工作台入队结果缺少真实 Jar 身份。");
         _pendingWorkbenchOperation = workbenchOperation;
         _state = ExecutionState.WaitingBench;
-        stepChecks.Add(new ExecutionStepCheck("Readiness", "WorkbenchResultReady", false,
-            "工作台结果就绪", "等待工作台处理", null));
-        var enqueueFact = enqueue.Fact ?? throw new InvalidOperationException(
-            "工作台入队已提交，但未找到对应的 QueueEnqueuedFact。");
 
         Emit(new ExecutionEvent(
             ExecutionEventKind.OperationWaiting,
@@ -981,134 +955,77 @@ public sealed class Execution
             Cost: 0,
             StepStatus: "Waiting",
             CanRetry: true,
-            StepChecks: stepChecks,
+            StepChecks: result.StepChecks,
             QueueEntryEnqueued: new QueueEntryEnqueue(
                 enqueueFact.ExecutionId, enqueueFact.JarId, enqueueFact.Operation, enqueueFact.Position),
-            CommitId: enqueue.CommitId));
+            CommitId: result.CommitId));
         return false;
-    }
-
-    private bool ConsumeWorkbenchOperationResult()
+    }    private bool ConsumeWorkbenchOperationResult()
     {
         var pendingOperation = _pendingOperation ??
                                throw new InvalidOperationException("待处理工作台操作不存在。");
-        var pendingZone = ZoneByIndex(pendingOperation.Zone);
-        var pendingQueue = pendingZone.Workbench?.OperationQueue;
-        if (pendingQueue is null)
+        var pendingSource = _pendingSource ??
+                            throw new InvalidOperationException("待处理工作台 Jar 身份不存在。");
+        var pendingWorkbenchOperation = _pendingWorkbenchOperation ??
+                                        throw new InvalidOperationException("待处理工作台操作身份不存在。");
+        var executionId = _executionId ??
+                          throw new InvalidOperationException("执行实例没有 id。");
+
+        var result = ExecutionWorkbenchActionProcessor.Consume(
+            _world,
+            pendingOperation,
+            pendingSource,
+            pendingWorkbenchOperation,
+            executionId,
+            _resources,
+            _stageChecks);
+
+        if (result.Outcome == WorkbenchActionOutcome.CommitFaulted)
         {
-            var reason = $"区 {pendingZone.Name} 的工作台已不存在；待处理动作未完成。";
-            var checks = new[] { new ExecutionStepCheck("Observation", "PendingWorkbenchAvailable", false,
-                "待执行工作台仍存在", "工作台缺失", reason) };
-            _pendingOperation = null;
-            _pendingSource = null;
-            _pendingWorkbenchOperation = null;
-            return SkipAction(reason, checks);
+            return FailAfterFault(
+                result.Reason ?? "工作台结果消费提交故障。",
+                result.StepChecks,
+                result.JarChanges,
+                result.LiquidReservationChanges,
+                result.QueueResultProduced,
+                result.QueueResultConsumed);
         }
-        var takeExecutionId = _executionId ??
-                              throw new InvalidOperationException("执行实例没有 id。");
-        var consume = ExecutionWorkbenchQueueTransitions.Consume(
-            _world, pendingQueue, takeExecutionId, _pendingSource!, _pendingWorkbenchOperation!.Value);
-        var result = consume.WorkbenchResult;
-        var resultTaken = consume.ResultTaken;
-        var consumeCommitId = consume.CommitId;
-        var take = consume.Result;
-        if (!take.Accepted)
+
+        if (result.Outcome == WorkbenchActionOutcome.Waiting)
         {
-            if (take.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted)
-            {
-                // QueueExecute Apply may already have produced a result before the World
-                // faulted. Read it without consuming so the Faulted event can retain the
-                // physical Jar/liquid outcome even though QueueResultConsume cannot run.
-                if (result is null &&
-                    pendingQueue.TryPeekResult(takeExecutionId, _pendingSource!, out var pendingResult))
-                {
-                    result = pendingResult;
-                }
-
-                return FailAfterFault(
-                    take.Message ?? "工作台结果消费提交故障。",
-                    jarChanges: ExecutionWorkbenchEventProjector.BuildWorkbenchJarChanges(pendingZone, result),
-                    liquidReservationChanges: ExecutionWorkbenchEventProjector.BuildWorkbenchReservationChanges(pendingZone, result),
-                    queueResultProduced: ExecutionWorkbenchEventProjector.ToQueueResultProduction(result),
-                    queueResultConsumed: resultTaken ? ExecutionWorkbenchEventProjector.ToQueueResultConsumption(result, consumeCommitId) : null);
-            }
-
             _state = ExecutionState.WaitingBench;
             return false;
         }
 
-        if (result is null || !result.Executed)
+        if (result.Outcome == WorkbenchActionOutcome.Skipped)
         {
-            var reason = result?.FailureReason ?? "工作台队首没有产生可执行结果。";
-            var checks = new[] { new ExecutionStepCheck("Observation", "WorkbenchOperationExecuted", false,
-                "工作台成功执行队首", result is null ? "没有结果" : "未执行", reason) };
             _pendingOperation = null;
             _pendingSource = null;
             _pendingWorkbenchOperation = null;
             return SkipAction(
-                reason,
-                checks,
-                resultTaken ? ExecutionWorkbenchEventProjector.ToQueueResultConsumption(result, consumeCommitId) : null,
-                ExecutionWorkbenchEventProjector.ToQueueResultProduction(result));
+                result.Reason ?? "工作台操作未执行。",
+                result.StepChecks,
+                result.QueueResultConsumed,
+                result.QueueResultProduced);
         }
 
-        var completedOperation = pendingOperation;
-        var completedSource = _pendingSource!;
-        var completedEntry = result.Entry;
-        var operationChecks = new List<ExecutionStepCheck>(_stageChecks)
-        {
-            new("Readiness", "WorkbenchOperationExecuted", result.Executed,
-                "工作台成功执行", result.Executed ? "执行成功" : result.FailureReason ?? "执行失败",
-                result.Executed ? null : result.FailureReason),
-            new("Readiness", "WorkbenchResultConsumed", take.Accepted,
-                "队列结果已被当前执行取回", take.Accepted ? "已取回" : take.Message ?? "未取回"),
-            new("Postcondition", "ResultExecutionIdentity", completedEntry?.ExecutionId == _executionId,
-                _executionId?.ToString() ?? "无执行 ID", completedEntry?.ExecutionId.ToString() ?? "无队列项执行 ID"),
-            new("Postcondition", "ResultJarIdentity", completedEntry is not null && ReferenceEquals(completedEntry.Jar, completedSource),
-                "与计划锁定 Jar 为同一对象", completedEntry is not null && ReferenceEquals(completedEntry.Jar, completedSource) ? "身份匹配" : "身份不匹配"),
-            new("Postcondition", "ResultOperationIdentity", completedEntry?.Operation == _pendingWorkbenchOperation,
-                _pendingWorkbenchOperation?.ToString() ?? "无计划操作", completedEntry?.Operation.ToString() ?? "无实际操作"),
-            new("Postcondition", "OperationBeforeType", result.Before == completedOperation.Source.Type,
-                completedOperation.Source.Type.ToString(), result.Before?.ToString() ?? "未记录"),
-            new("Postcondition", "OperationAfterType", result.After == completedOperation.Target.Type,
-                completedOperation.Target.Type.ToString(), result.After?.ToString() ?? "未记录"),
-            new("Postcondition", "JarCurrentType", completedSource.Type == completedOperation.Target.Type,
-                completedOperation.Target.Type.ToString(), completedSource.Type.ToString()),
-        };
-        var postconditionSatisfied = operationChecks
-            .Where(check => check.Phase == "Postcondition")
-            .All(check => check.Passed);
-
-        _resources.RecordWorkbenchOperation(completedSource, pendingOperation.Target, postconditionSatisfied);
-        var operationLiquidType = pendingZone.Workbench!.StoredLiquidType;
-        var operationReservationChanges = result.ReservedLiquidConsumed > 0
-            ? new[] { new LiquidReservationChange(pendingZone, operationLiquidType, 0,
-                result.ReservedLiquidConsumed, 0,
-                pendingZone.ReservedLiquidCountFor(_executionId!.Value, operationLiquidType)) }
-            : null;
+        var workbenchResult = result.WorkbenchResult ??
+                              throw new InvalidOperationException("工作台成功结果缺少执行结果。");
         Emit(new ExecutionEvent(
             ExecutionEventKind.OperationApplied,
-            $"{_pendingWorkbenchOperation}：{result.Before} → {result.After}",
+            $"{pendingWorkbenchOperation}：{workbenchResult.Before} → {workbenchResult.After}",
             1,
             0,
-            pendingZone.Name,
-            pendingZone.Name,
-            JarChanges:
-            [
-                new JarChange(
-                    _pendingSource!,
-                    pendingZone.Name,
-                    pendingZone.Jars.ToList().IndexOf(_pendingSource!),
-                    result.Before!.Value,
-                    result.After!.Value),
-            ],
-            LiquidReservationChanges: operationReservationChanges,
-            QueueResultConsumed: ExecutionWorkbenchEventProjector.ToQueueResultConsumption(result, consumeCommitId),
-            QueueResultProduced: ExecutionWorkbenchEventProjector.ToQueueResultProduction(result),
-            CommitId: consumeCommitId,
-            StepStatus: postconditionSatisfied ? "Succeeded" : "ObservedMismatch",
+            ZoneByIndex(pendingOperation.Zone).Name,
+            ZoneByIndex(pendingOperation.Zone).Name,
+            JarChanges: result.JarChanges,
+            LiquidReservationChanges: result.LiquidReservationChanges,
+            QueueResultConsumed: result.QueueResultConsumed,
+            QueueResultProduced: result.QueueResultProduced,
+            CommitId: result.CommitId,
+            StepStatus: result.PostconditionsSatisfied ? "Succeeded" : "ObservedMismatch",
             CanRetry: false,
-            StepChecks: operationChecks));
+            StepChecks: result.StepChecks));
 
         _pendingOperation = null;
         _pendingSource = null;
@@ -1116,13 +1033,6 @@ public sealed class Execution
         if (IsTerminal)
         {
             return false;
-        }
-
-        if (!postconditionSatisfied)
-        {
-            // 实际操作已提交：保留真实 Jar 类型，不伪造计划目标；后续计划动作会按真实状态尝试，
-            // 最终交付只按订单需求向量统一验收。
-            // RecordWorkbenchOperation has already moved the real Jar mapping to its observed type.
         }
 
         _state = ExecutionState.Ready;
