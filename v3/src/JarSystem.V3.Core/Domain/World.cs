@@ -827,6 +827,9 @@ public sealed class World
     internal void UnregisterExecutionDependency(int executionId) =>
         _executionDependencyIndex.Unregister(executionId);
 
+    internal bool HasExecutionDependency(int executionId) =>
+        _executionDependencyIndex.ContainsExecution(executionId);
+
     /// <summary>
     /// 执行一次世界级基本转移：先验证，再修改，最后按固定区序统一发布。
     /// 拒绝的转移不得留下任何已登记变更；调用方应把可失败条件放在修改之前。
