@@ -89,7 +89,7 @@ echo [JarSystem v3] 区分 WorldVersion、SessionRevision、SchedulerTick、Comm
 echo [JarSystem v3] 资源生产由 Host Supply Cycle 推进；Scheduler Tick 不生产资源。
 echo [JarSystem v3] Preview 只读且不预留资源；RunUntilIdle 不推进资源生产。
 echo [JarSystem v3] 浏览器顶部可启动/暂停持续世界运行：每周期先生产供给，再推进一个 Scheduler Tick。
-start "JarSystem V3 Web" /D "%~dp0" cmd /c dotnet run --project "%WEB_PROJECT%" -c Release --no-build
+start "JarSystem V3 Web" /D "%~dp0" dotnet run --project "%WEB_PROJECT%" -c Release --no-build
 
 where curl >nul 2>nul
 if not errorlevel 1 goto wait_with_curl
