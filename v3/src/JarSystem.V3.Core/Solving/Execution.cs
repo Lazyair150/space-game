@@ -1326,8 +1326,7 @@ public sealed class Execution
                     }
 
                     deliverOp.Zone.ApplyDeliverJars(deliverOp.Jars, deliverOp.ExecutionId, scope);
-                    _terminalJarLockChanges.AddRange(delivered.Select(jar =>
-                        new JarLockChange(jar, _world.Order.Name, executionId, null)));
+                    _resources.RecordDeliveredJarLockChanges(delivered, executionId, _world.Order);
                     ledger.MarkPrimitiveApplied();
                 }
 
