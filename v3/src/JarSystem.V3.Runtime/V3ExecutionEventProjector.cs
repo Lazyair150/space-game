@@ -22,7 +22,7 @@ internal sealed class V3ExecutionEventProjector
     public IReadOnlyList<V3ExecutionEvent> Project(V3ExecutionHandle handle, V3Solving.Execution execution, V3WorldId sessionId)
     {
         V3ExecutionJar ProjectJar(V3Domain.Jar jar) =>
-            new(V3SessionIdentityRegistry.GetJarId(jar), _mapper._mapper.ToApi(jar.Type).Shape, V3ContractMapper.V3ContractMapper.ToApi(jar.Type.Liquid));
+            new(V3SessionIdentityRegistry.GetJarId(jar), _mapper.ToApi(jar.Type).Shape, V3ContractMapper.ToApi(jar.Type.Liquid));
 
         var events = new List<V3ExecutionEvent>(execution.Events.Count);
         foreach (var item in execution.Events)
