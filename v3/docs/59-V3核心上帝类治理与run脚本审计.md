@@ -1,0 +1,142 @@
+# V3 核心上帝类治理与 run.bat 审计
+
+- 工作分支：`v3/architecture-governance`
+- 基线分支：`v3/event-model-contract`
+- 范围：仅 `v3/` 下的 Core、Contracts、Runtime、Web、Tests、HostSample 与 `v3/run.bat`。
+- 明确排除：仓库根目录的 `fps-world/`、FPS Host、FPS UI、FPS workflow 及其上帝类治理。即使仓库工作流因 V3 提交而自动触发 FPS workflow，本计划也不审查、不修改、不以其结果作为 V3 验收依据。
+- 本文件是 58 号跨范围方案中 V3 部分的专用实施计划；不改变 58 号文件的其他范围，也不把 FPS 任务带入本轮。
+
+## 1. 治理原则
+
+不以文件长度、字段数量或方法行数单独定义上帝类。需要结合：
+- 状态生命周期是否相同、是否必须在同一事务中保持不变量；
+- 方法调用图是否形成可独立变化的职责群；
+- 调用方是否只使用互不相交的能力子集；
+- 是否混合领域决策、状态修改、宿主编排、事件历史和 DTO 投影；
+- 是否存在重复状态事实、跨层依赖或多个写入权威。
+
+采用模块化单体与领域聚合，不为追求小类而拆散事务一致性边界。抽取出的协作者优先无状态、显式接收输入并返回结果；不得持有第二份 World、Execution、Jar、Reservation 或 Commit 状态。
+
+## 2. 当前 V3 结构事实
+
+生产依赖方向：
+
+```text
+Web -> Runtime -> Core
+Web -> Contracts
+Runtime -> Contracts
+HostSample -> Runtime
+Tests -> Core + Contracts + Runtime + Web
+```
+
+主要职责：
+- Core：唯一领域状态权威、规则求解、执行和世界事务。
+- Contracts：稳定外部身份、DTO、错误和命令契约。
+- Runtime：宿主会话门面、身份映射、只读投影。
+- Web：HTTP、页面、供给模拟、宿主调度与运行生命周期。
+- HostSample：独立宿主接入验证。
+- Tests：领域不变量、Runtime/API 边界和集成场景。
+
+## 3. 体量与调用职责审计
+
+以下是本轮源码基线的实测规模（字节为 Git tree 文件大小；方法行数由源码大括号范围统计，不把注释或文件大小直接当成拆分结论）。
+
+| 类型 | 文件规模 | 最长方法 | 当前判断 |
+|---|---:|---:|---|
+| Core Execution | 约 84 KB / 2056 行 | StepOperation 273 行；GateTransfer 266 行；Deliver 173 行 | 首要拆分目标 |
+| Core World | 约 61 KB / 1705 行 | RunTransition 226 行 | 保留聚合根，拆提交编排职责 |
+| Core Zone | 约 34 KB / 898 行 | 最长约 38 行 | 保留区域实体 |
+| Runtime V3WorldSession | 重构前约 37 KB / 893 行；事件投影抽取后 761 行 | GetExecutionEvents 原 142 行，现已委托 | 继续收敛宿主门面 |
+| ModelFeasibilityPlanner | 约 25 KB | Solve 165 行；TryResolveLiquidFlow 84 行 | 搜索、液体流、计划构建边界待拆 |
+| Web ResourceSupplyEngine | 约 21 KB / 502 行 | Deliver 56 行 | 当前职责内聚，不优先拆类 |
+| Web WorldSimulationRunner | 约 3.8 KB / 128 行 | ExecuteAsync 约 56 行 | 生命周期边界清晰，暂不拆 |
+
+### 3.1 Execution
+
+Execution 是单次订单执行聚合。它必须统一维护执行状态、阶段、锁定 Jar、液体预留、工作台队列待处理项、动作游标、交付和终态清理。上述状态存在强事务关系，因此不能拆成多个各自持有生命周期的 Manager。
+
+已确认的职责群：
+1. 生命周期与调度：Create / PrepareForStart / Run / Step / Abort / Finish。
+2. 动作执行：GateTransfer、StepOperation、Deliver。
+3. 启动资源锁定：Lock、PlanLockInitialJars、PlanLiquidReservations、LinkOperationTargets。
+4. 失败与清理：FailAfterFault、RecordCommitFault、ReleaseLocked、CancelQueuedOperations。
+5. 事件事实与观察：Emit、EmitGate、ExecutionEventStream 及纯事件字段转换。
+
+真正的问题是动作方法同时承担前置检查、World 命令、Check/Apply、提交结果核对、事件构造和执行状态转移。下一步按动作边界抽取无状态执行协作者；Execution 仍是唯一生命周期所有者，协作者不得自行推进 Execution 状态或维护第二套资源账本。
+
+### 3.2 World
+
+World 是四区域聚合根，必须保留唯一写入入口。Zone 版本、资源所有权、Workbench 装配、Transition Scope、Commit、CommitParticipant、Observer 和故障状态之间存在提交顺序约束。
+
+`RunTransition` 约 226 行，混合：
+- 命令与重入前置检查；
+- 候选 Commit 身份和 IntentLedger 准备；
+- CommitParticipant Check；
+- Primitive Apply；
+- Commit 身份提交与故障记录；
+- 快照、Observer 发布和诊断记录。
+
+目标不是拆出另一个 World，而是把单次转换的局部流程建模为显式 transition context / pipeline stage；所有持久状态仍由 World 持有。只有当状态所有权和异常原子性边界可证明时才抽取内部协作者。
+
+### 3.3 Zone
+
+Zone 的库存、Jar 身份、液体库存、Reservation、容量检查和 Check/Apply 转移共同构成区域不变量。Zone 的方法规模明显小于 Execution/World，且没有单个过长方法。当前判定为保留，不因其拥有多种资源方法而机械拆分。
+
+### 3.4 Runtime Session 与投影
+
+`V3WorldSession` 之前同时承担执行事件 DTO 投影，已抽出 `V3ExecutionEventProjector`。该类只读取一个 Execution 的事件流，将事实转换为 Contracts，不修改 World，不维护执行生命周期。
+
+`V3SnapshotProjector` 负责快照、提交区、工作台和 Preview 的只读投影。投影必须基于已捕获数据，不能在转换中触发 Preview、Scheduler 或 World 写命令。
+
+### 3.5 Planner 与 Supply
+
+Planner 的 `Solve`、液体流分配和计划构建属于不同计算阶段，需检查调用依赖后再拆；搜索状态、剪枝规则和求解指标不能产生重复事实来源。
+
+ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源账本都围绕“外部供给”这一职责，暂不判为上帝类。继续保持 Producer 累计账本与活动 Producer 配置分离。
+
+## 4. 实施任务
+
+| ID | 任务 | 状态 | 验收 |
+|---|---|---|---|
+| V3-GOD-001 | 建立 V3-only 类型/方法体量与调用职责基线 | Verified | 记录字段/方法职责、聚合边界和最长方法 |
+| V3-GOD-002 | 从 Session 抽取 Execution Event 投影 | Verified | 公开 DTO 不变；投影只读；CI 全绿 |
+| V3-GOD-003 | 拆分 Execution Gate / Workbench 动作执行流程 | Pending | 动作协作者无生命周期状态；执行/部分转移/CommitFaulted 测试不变 |
+| V3-GOD-004 | 收敛 World RunTransition 提交流程 | Pending | 唯一 World 写入权威；Check/Apply/Commit/Observer 顺序和故障语义不变 |
+| V3-GOD-005 | 拆分 Planner 搜索、液体流分配与计划构建 | Pending | 纯计算边界明确；订单独立 Preview 与求解结果不变 |
+| V3-GOD-006 | 加固 V3 run.bat 构建输出检查与服务就绪检测 | Implemented / CI pending | 缺少运行依赖时自动构建；curl/PowerShell 有界探测；--no-open 仍等待就绪 |
+| V3-GOD-007 | V3 架构回归门禁与最终验收 | Pending | 项目依赖、状态权威、行为回归、启动流程和遗留风险均有证据 |
+
+## 5. run.bat 审计与修正
+
+脚本位于 `v3/run.bat`，从脚本目录切换到 V3 根目录，构建 `JarSystem.V3.slnx`，启动 Web 项目并探测 `/api/meta`。
+
+已发现并修正：
+1. `--no-build` 原先只检查 Web DLL 是否存在；现在同时检查 `runtimeconfig.json` 与 `deps.json`，缺少任一文件都会自动构建。
+2. 原 curl 探测没有 `--fail` 和请求超时，HTTP 500 也可能被误判为服务就绪；现在使用失败状态检查和单次请求超时。
+3. 增加 PowerShell 探测回退；两种探测都限制等待时长。
+4. `--no-open` 原先在启动进程后立即返回，未检查服务是否就绪；现在与浏览器启动路径共享就绪检查。
+
+剩余限制：
+- 端口仍固定为 5080；占用时明确失败，不自动杀进程。
+- 当前容器无法执行 Windows CMD / PowerShell 真实交互验收；GitHub Linux CI 的 V3 Web Smoke 不等于 Windows run.bat 验收。
+- 无 curl 且无 PowerShell 的极简环境只做短暂等待，无法证明服务就绪；脚本会明确输出“未验证”，不会伪称探测成功。
+
+## 6. 已完成代码与验证记录
+
+- `6d490f7` 的投影抽取曾出现静态映射调用和类型错误，V3 Core CI 失败；没有把该状态标记为通过。
+- 修复 `V3SnapshotProjector` 的静态/实例映射调用，并清理 Session 中真正未使用的投影 helper。
+- 事件投影抽取过程中，首次删除了仍被事件 DTO 投影调用的转换 helper，CI 明确指出缺失成员；随后恢复实际使用的 JarType / Liquid / Zone 适配器，仅删除分析器确认未使用的重载。
+- `V3ExecutionEventProjector` 已独立承接执行事件投影，Session 只负责读取 Execution 并委托。
+- 验证提交：`9c8c1ed572e14355ebd4b50aa33bf2323b2c4286`。
+- V3 Core CI Run `48504438085`：Restore、JS Validation、Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功；**548/548 测试通过，0 失败，0 跳过**。
+- 上述验证发生在 run.bat 后续两次脚本调整之前；脚本调整后的验证仍待下一次 V3 Core CI。未声称 Windows GUI 或本地 CMD 验收通过。
+
+## 7. 下一批实施顺序
+
+1. 先取得当前 run.bat 修改后的 V3 Core CI；若失败先修复。
+2. 以现有 Gate / Workbench / Abort / Deliver / CommitFaulted 测试为保护网，抽取 Execution 的 Gate 提交执行器；只移动职责，不改变行为。
+3. 再抽取 Workbench 队列动作流程，明确 Pending Operation 是 Execution 的子状态，不能由协作者另行持有。
+4. 在 Execution 两个动作边界稳定后，设计 World Transition Pipeline；先验证事务状态和故障点，再决定是否需要新的内部类型。
+5. 最后拆 Planner，并建立架构验收矩阵。
+
+每一批都必须保持订单独立 Preview、物理资源真实转移、部分转移保留、最终交付边界验收、提交故障保留已发生世界变化等既有语义。不得为了减少行数改变这些行为。
