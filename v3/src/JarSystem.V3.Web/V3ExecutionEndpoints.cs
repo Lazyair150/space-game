@@ -3,11 +3,11 @@ using JarSystem.V3.Runtime;
 
 namespace JarSystem.V3.Web;
 
-using Microsoft.Extensions.Logging;
 internal static class V3ExecutionEndpoints
 {
     internal static void MapV3ExecutionEndpoints(this WebApplication app)
     {
+        var logger = app.Logger;
         app.MapPost("/api/orders/preview", (OrderRequest request, V3SessionDispatcher host) =>
         {
             V3OrderRequest contract;
@@ -17,7 +17,7 @@ internal static class V3ExecutionEndpoints
             return Results.Ok(host.Invoke(session => session.PreviewOrder(contract)));
         });
         
-        app.MapPost("/api/orders/preview-batch", (OrderBatchPreviewRequest request, V3SessionDispatcher host, ILogger<V3ExecutionEndpoints> logger) =>
+        app.MapPost("/api/orders/preview-batch", (OrderBatchPreviewRequest request, V3SessionDispatcher host) =>
             host.Invoke<IResult>(session =>
             {
                 if (request is null || request.Orders is null || request.Orders.Count == 0)
