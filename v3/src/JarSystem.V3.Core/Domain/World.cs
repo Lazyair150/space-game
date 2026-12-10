@@ -22,7 +22,6 @@ public readonly record struct ResourceRef(Zone? ZoneRef, WorkbenchId? Workbench)
 public sealed class World
 {
     private int _executionCounter;
-    private int _changeCounter;
     private int _commandDepth;
     private int _observerDepth;
     private bool _sealed;
@@ -41,9 +40,9 @@ public sealed class World
     private int _commitObserverErrorCount;
     private int _commitSnapshotErrorCount;
     private int _commitSkippedObserverCount;
-    private readonly Dictionary<Zone, int> _zoneVersions = [];
-    private readonly Dictionary<int, HashSet<Zone>> _executionDependencies = [];
     private readonly WorldTopology _topology;
+    private readonly WorldVersionIndex _versions;
+    private readonly WorldExecutionDependencyIndex _executionDependencyIndex;
 
     /// <summary>
     /// 创建世界。Main/Secondary 是永久存在的工作台槽位，创建时可以是空槽（null）。
@@ -73,6 +72,8 @@ public sealed class World
         Secondary = new Zone("从工作台区", secondary, isWorkbenchSlot: true);
         Order = new Zone("订单区", acceptedLiquids: Array.Empty<LiquidMark>());
         _topology = new WorldTopology(Resource, Main, Secondary, Order, additionalTypeIds);
+        _versions = new WorldVersionIndex();
+        _executionDependencyIndex = new WorldExecutionDependencyIndex();
 
         Wire(Resource);
         Wire(Main);
@@ -980,7 +981,7 @@ public sealed class World
                 SlotRejectionCode.SlotEmpty);
         }
 
-        if (HasActiveExecutionDependingOn(slot))
+        if (_executionDependencyIndex.HasActiveExecutionDependingOn(slot))
         {
             return WorldCommandResult.Reject(
                 WorldCommandRejection.InvalidState,
@@ -1023,17 +1024,11 @@ public sealed class World
         _ => WorldCommandRejection.InvalidState,
     };
 
-    internal void RegisterExecutionDependency(int executionId, IEnumerable<Zone> zones)
-    {
-        var set = new HashSet<Zone>(zones, ReferenceEqualityComparer.Instance);
-        _executionDependencies[executionId] = set;
-    }
+    internal void RegisterExecutionDependency(int executionId, IEnumerable<Zone> zones) =>
+        _executionDependencyIndex.Register(executionId, zones);
 
     internal void UnregisterExecutionDependency(int executionId) =>
-        _executionDependencies.Remove(executionId);
-
-    private bool HasActiveExecutionDependingOn(Zone slot) =>
-        _executionDependencies.Values.Any(zones => zones.Contains(slot));
+        _executionDependencyIndex.Unregister(executionId);
 
     /// <summary>
     /// 执行一次世界级基本转移：先验证，再修改，最后按固定区序统一发布。
@@ -1423,40 +1418,25 @@ public sealed class World
     /// 全局世界版本：只读派生值，不是世界状态的一部分。
     /// 由各区的 Changed 回调递增；Execution 直接改 jar.ExecutionId 时显式调用 Touch。
     /// </summary>
-    public int Version => _changeCounter;
+    public int Version => _versions.Version;
 
     /// <summary>某个区自己的版本；只有该区状态变化时才递增。</summary>
-    public int ZoneVersion(Zone zone) => _zoneVersions.GetValueOrDefault(zone);
+    public int ZoneVersion(Zone zone) => _versions.ZoneVersion(zone);
 
     /// <summary>
     /// 订单路径版本：只覆盖该订单会经过的区（A：资源/主；B：资源/主/从）。
     /// 监视器按它缓存，路径外的区变化不会让这张订单重解。
     /// </summary>
-    public int RouteVersion(OrderType type)
-    {
-        var hash = new HashCode();
-        foreach (var zone in RouteFor(type))
-        {
-            hash.Add(ZoneVersion(zone));
-        }
-
-        return hash.ToHashCode();
-    }
+    public int RouteVersion(OrderType type) => _versions.RouteVersion(RouteFor(type));
 
     /// <summary>执行直接改 jar 占用/释放时，通知相应区版本变化。</summary>
     internal void Touch(Zone zone)
     {
         GuardNotObserving("修改世界版本");
-        Bump(zone);
+        _versions.Bump(zone);
     }
 
-    private void Wire(Zone zone) => zone.Changed = () => Bump(zone);
-
-    private void Bump(Zone zone)
-    {
-        _changeCounter++;
-        _zoneVersions[zone] = ZoneVersion(zone) + 1;
-    }
+    private void Wire(Zone zone) => zone.Changed = () => _versions.Bump(zone);
 
     /// <summary>执行编号：只在占用/归属判断中使用，不是持久身份。</summary>
     internal int PeekNextExecutionId() => _executionCounter + 1;
