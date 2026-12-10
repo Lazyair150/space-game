@@ -2229,3 +2229,5 @@
 - 本索引是词法候选表；动态/公开可达性结论以 54 号风险登记的 G3 判决表为准。
 
 - IDE0051 实证补充：Zone.RemoveLiquidCore(int count) 仅定义、无调用，已删除；同名 RemoveLiquidCore(LiquidMark, int) 有生产调用，保留。
+- GOV-034 最终门禁验证：IDE0051 规则未被屏蔽；Zone.RemoveLiquidCore(int) 与 ModelParityTests.Describe 两项仅定义、无调用的私有成员已删除；完整 CI run 48488696022 成功。
+- G3 最终状态：GOV-030/031/032/033/034 全部 Verified；完整验收结论见 55/56 号文档。
