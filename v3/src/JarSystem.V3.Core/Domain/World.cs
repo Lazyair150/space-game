@@ -43,12 +43,7 @@ public sealed class World
     private int _commitSkippedObserverCount;
     private readonly Dictionary<Zone, int> _zoneVersions = [];
     private readonly Dictionary<int, HashSet<Zone>> _executionDependencies = [];
-    private readonly Dictionary<WorkbenchId, Workbench> _knownWorkbenches = [];
-    private readonly Zone[] _routeA;
-    private readonly Zone[] _routeB;
-    private readonly IReadOnlyList<Zone> _routeAView;
-    private readonly IReadOnlyList<Zone> _routeBView;
-    private readonly HashSet<JarTypeId> _additionalJarTypeIds;
+    private readonly WorldTopology _topology;
 
     /// <summary>
     /// 创建世界。Main/Secondary 是永久存在的工作台槽位，创建时可以是空槽（null）。
@@ -72,20 +67,12 @@ public sealed class World
         int resourceLiquidCapacity = int.MaxValue,
         IEnumerable<LiquidMark>? resourceAcceptedLiquids = null)
     {
-        _additionalJarTypeIds = (additionalTypeIds ?? Array.Empty<JarTypeId>())
-            .Where(typeId => typeId.Value > 0)
-            .ToHashSet();
-
         IncarnationId = WorldIncarnationId.New();
         Resource = new Zone("资源区", jarCapacity: resourceJarCapacity, liquidCapacity: resourceLiquidCapacity, acceptedLiquids: resourceAcceptedLiquids);
         Main = new Zone("主工作台区", main, isWorkbenchSlot: true);
         Secondary = new Zone("从工作台区", secondary, isWorkbenchSlot: true);
         Order = new Zone("订单区", acceptedLiquids: Array.Empty<LiquidMark>());
-
-        _routeA = [Resource, Main, Order];
-        _routeB = [Resource, Main, Secondary, Order];
-        _routeAView = Array.AsReadOnly(_routeA);
-        _routeBView = Array.AsReadOnly(_routeB);
+        _topology = new WorldTopology(Resource, Main, Secondary, Order, additionalTypeIds);
 
         Wire(Resource);
         Wire(Main);
@@ -93,24 +80,8 @@ public sealed class World
         Wire(Order);
         WireQueue(main?.OperationQueue);
         WireQueue(secondary?.OperationQueue);
-        RegisterKnownWorkbench(main);
-        RegisterKnownWorkbench(secondary);
-    }
-
-    private void RegisterKnownWorkbench(Workbench? workbench)
-    {
-        if (workbench is null)
-        {
-            return;
-        }
-
-        if (_knownWorkbenches.TryGetValue(workbench.Id, out var existing) &&
-            !ReferenceEquals(existing, workbench))
-        {
-            throw new InvalidOperationException("工作台身份重复：同一个 WorkbenchId 不能对应两个实例。");
-        }
-
-        _knownWorkbenches[workbench.Id] = workbench;
+        _topology.RegisterKnownWorkbench(main);
+        _topology.RegisterKnownWorkbench(secondary);
     }
 
     private void WireQueue(WorkbenchOperationQueue? queue)
@@ -129,41 +100,11 @@ public sealed class World
         _activeScope?.MarkQueueChanged(queue);
     }
 
-    private string QueueName(WorkbenchOperationQueue queue) =>
-        queue == Main.Workbench?.OperationQueue
-            ? "Main"
-            : queue == Secondary.Workbench?.OperationQueue ? "Secondary" : "Unknown";
-
-    private WorkbenchId? QueueWorkbenchId(WorkbenchOperationQueue queue)
-    {
-        foreach (var workbench in _knownWorkbenches.Values)
-        {
-            if (ReferenceEquals(workbench.OperationQueue, queue))
-                return workbench.Id;
-        }
-
-        return null;
-    }
-
     /// <summary>
     /// 世界已注册的 Jar 类型编号目录；由当前已装配工作台配置与显式附加编号动态合并，
     /// 不读取库存。工作台装配/替换后会反映最新目录。
     /// </summary>
-    public IReadOnlySet<JarTypeId> KnownJarTypeIds
-    {
-        get
-        {
-            var ids = new HashSet<JarTypeId>(_additionalJarTypeIds);
-            foreach (var workbench in new[] { Main.Workbench, Secondary.Workbench })
-            {
-                if (workbench is null) continue;
-                ids.UnionWith(workbench.MainTypeIds);
-                ids.UnionWith(workbench.ExtraTypeIds);
-            }
-
-            return new ReadOnlySet<JarTypeId>(ids);
-        }
-    }
+    public IReadOnlySet<JarTypeId> KnownJarTypeIds => _topology.KnownJarTypeIds;
 
     /// <summary>兼容旧 ShapeId 调用方；新领域逻辑应使用 KnownJarTypeIds。</summary>
     public IReadOnlySet<ShapeId> KnownShapeIds =>
@@ -195,7 +136,7 @@ public sealed class World
     internal bool IsCommitFaulted => _commitFaulted;
 
     /// <summary>已登记的 Workbench 实例（含已装配与已卸载）；返回副本。</summary>
-    public IReadOnlyList<Workbench> KnownWorkbenches => _knownWorkbenches.Values.ToArray();
+    public IReadOnlyList<Workbench> KnownWorkbenches => _topology.KnownWorkbenches;
 
     /// <summary>当前装配在槽位上的 Workbench（按 Main、Secondary 顺序）。</summary>
     public IReadOnlyList<Workbench> InstalledWorkbenches
@@ -219,26 +160,12 @@ public sealed class World
 
     /// <summary>按身份查询 Workbench 实例；已卸载的实例仍然可以查询到。</summary>
     public bool TryGetWorkbench(WorkbenchId id, out Workbench? workbench) =>
-        _knownWorkbenches.TryGetValue(id, out workbench);
+        _topology.TryGetWorkbench(id, out workbench);
 
     /// <summary>按身份查询 Workbench 当前装配的槽位；未装配时返回 false。</summary>
-    public bool TryGetWorkbenchZone(WorkbenchId id, out Zone? zone)
-    {
-        zone = null;
-        if (Main.Workbench is not null && Main.Workbench.Id == id)
-        {
-            zone = Main;
-            return true;
-        }
+    public bool TryGetWorkbenchZone(WorkbenchId id, out Zone? zone) =>
+        _topology.TryGetWorkbenchZone(id, out zone);
 
-        if (Secondary.Workbench is not null && Secondary.Workbench.Id == id)
-        {
-            zone = Secondary;
-            return true;
-        }
-
-        return false;
-    }
 
     /// <summary>最近一次世界命令的结果；只用于诊断，不参与状态判断。</summary>
     public WorldCommandResult LastCommand { get; private set; }
@@ -818,7 +745,7 @@ public sealed class World
         {
             if (scope.ChangedZones.Contains(zone))
             {
-                changed.Add(new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation));
+                changed.Add(new ZoneCommitInfo(_topology.ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation));
             }
         }
 
@@ -954,11 +881,6 @@ public sealed class World
         }
     }
 
-    private int ZoneIndexOf(Zone zone) =>
-        ReferenceEquals(zone, Resource) ? 0 :
-        ReferenceEquals(zone, Main) ? 1 :
-        ReferenceEquals(zone, Secondary) ? 2 : 3;
-
     private static WorldCommandResult? SlotClosed(Zone zone) =>
         zone.IsWorkbenchSlot && zone.Workbench is null
             ? WorldCommandResult.Reject(
@@ -1053,12 +975,9 @@ public sealed class World
             : WorldCommandResult.Reject(WorldCommandRejection.InvalidState, "液体添加失败。");
     }
 
-    private bool IsWorkbenchSlot(Zone slot) =>
-        ReferenceEquals(slot, Main) || ReferenceEquals(slot, Secondary);
-
     private WorldCommandResult AttachWorkbench(Zone slot, Workbench workbench, WorldTransitionScope scope)
     {
-        if (!IsWorkbenchSlot(slot))
+        if (!_topology.IsWorkbenchSlot(slot))
         {
             return WorldCommandResult.Reject(
                 WorldCommandRejection.InvalidArgument,
@@ -1083,8 +1002,7 @@ public sealed class World
                 check.Code);
         }
 
-        if (_knownWorkbenches.TryGetValue(workbench.Id, out var known) &&
-            !ReferenceEquals(known, workbench))
+        if (_topology.HasConflictingWorkbenchIdentity(workbench))
         {
             return WorldCommandResult.Reject(
                 WorldCommandRejection.InvalidArgument,
@@ -1101,7 +1019,7 @@ public sealed class World
                 attached.Code);
         }
 
-        _knownWorkbenches[workbench.Id] = workbench;
+        _topology.RegisterKnownWorkbench(workbench);
         WireQueue(workbench.OperationQueue);
         scope.AddFact(new WorkbenchAttachedFact(
             workbench.Id,
@@ -1156,7 +1074,7 @@ public sealed class World
                 check.Code);
         }
 
-        UnwireQueue(workbench.OperationQueue);
+        WorldTopology.UnwireQueue(workbench.OperationQueue);
         var detached = slot.DetachWorkbench(scope);
         if (!detached.Accepted)
         {
@@ -1180,8 +1098,6 @@ public sealed class World
         SlotRejectionCode.WorldFaulted => WorldCommandRejection.CommitFaulted,
         _ => WorldCommandRejection.InvalidState,
     };
-
-    private static void UnwireQueue(WorkbenchOperationQueue queue) => queue.Changed = null;
 
     internal void RegisterExecutionDependency(int executionId, IEnumerable<Zone> zones)
     {
@@ -1301,7 +1217,7 @@ public sealed class World
                 .OrderBy(info => info.ZoneIndex)
                 .ToArray());
             IReadOnlyList<QueueVersionInfo> participantChangedQueues = Array.AsReadOnly(scope.QueueChanges
-                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version, QueueWorkbenchId(queue)))
+                .Select(queue => new QueueVersionInfo(_topology.QueueName(queue), queue.Version, _topology.QueueWorkbenchId(queue)))
                 .ToArray());
             var participantContext = new CommitContext(
                 identity.IncarnationId,
@@ -1568,21 +1484,16 @@ public sealed class World
         ReferenceEquals(zone, Secondary) || ReferenceEquals(zone, Order);
 
     /// <summary>A 路线：资源区 → 主工作台区 → 订单区。</summary>
-    public IReadOnlyList<Zone> RouteA => _routeAView;
+    public IReadOnlyList<Zone> RouteA => _topology.RouteA;
 
     /// <summary>B 路线：资源区 → 主工作台区 → 从工作台区 → 订单区。</summary>
-    public IReadOnlyList<Zone> RouteB => _routeBView;
+    public IReadOnlyList<Zone> RouteB => _topology.RouteB;
 
     /// <summary>
     /// 订单实现路径：按先后经过的区。A 经主工作台区直接到订单区；
     /// B 经主工作台区、从工作台区再到订单区。路径属于订单领域，不是世界对象。
     /// </summary>
-    public IReadOnlyList<Zone> RouteFor(OrderType type) => type switch
-    {
-        OrderType.A => _routeAView,
-        OrderType.B => _routeBView,
-        _ => throw new ArgumentOutOfRangeException(nameof(type)),
-    };
+    public IReadOnlyList<Zone> RouteFor(OrderType type) => _topology.RouteFor(type);
 
     /// <summary>
     /// 全局世界版本：只读派生值，不是世界状态的一部分。
