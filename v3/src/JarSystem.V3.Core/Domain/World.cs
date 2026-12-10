@@ -23,7 +23,6 @@ public sealed class World
 {
     private int _executionCounter;
     private int _commandDepth;
-    private int _observerDepth;
     private bool _sealed;
     private bool _commitFaulted;
     private WorldTransitionScope? _activeScope;
@@ -31,18 +30,12 @@ public sealed class World
     private CommitEnvelope? _lastCommit;
     private readonly List<CommitEnvelope> _commitEnvelopes = [];
     private readonly List<CommitFaultRecord> _commitFaults = [];
-    private IWorldCommitObserver[] _commitObservers = [];
     private readonly List<ICommitParticipant> _commitParticipants = [];
     private readonly Dictionary<ICommitParticipant, HashSet<string>> _participantFactKinds = new(ReferenceEqualityComparer.Instance);
-    private const int CommitErrorLogLimit = 16;
-    private readonly List<string> _commitObserverErrors = [];
-    private readonly List<string> _commitSnapshotErrors = [];
-    private int _commitObserverErrorCount;
-    private int _commitSnapshotErrorCount;
-    private int _commitSkippedObserverCount;
     private readonly WorldTopology _topology;
     private readonly WorldVersionIndex _versions;
     private readonly WorldExecutionDependencyIndex _executionDependencyIndex;
+    private readonly WorldCommitObserverRegistry _observers;
 
     /// <summary>
     /// 创建世界。Main/Secondary 是永久存在的工作台槽位，创建时可以是空槽（null）。
@@ -74,6 +67,7 @@ public sealed class World
         _topology = new WorldTopology(Resource, Main, Secondary, Order, additionalTypeIds);
         _versions = new WorldVersionIndex();
         _executionDependencyIndex = new WorldExecutionDependencyIndex();
+        _observers = new WorldCommitObserverRegistry();
 
         Wire(Resource);
         Wire(Main);
@@ -516,46 +510,17 @@ public sealed class World
         return RunTransition(TransitionKind.DetachWorkbench, null, scope => DetachWorkbench(slot, scope));
     }
 
-    /// <summary>执行发布事件时进入观察者上下文；此期间的世界写命令会被拒绝。</summary>
-    internal void EnterObserver() => _observerDepth++;
-
-    internal void ExitObserver()
-    {
-        if (_observerDepth > 0)
-        {
-            _observerDepth--;
-        }
-    }
-
     /// <summary>
     /// 订阅成功提交后的只读观察。回调在提交发布后同步执行，收到的是该次提交之后的资源快照；
     /// 回调期间禁止向此 World 发起写命令。订阅者异常不会改变已经提交的结果。
     /// </summary>
-    public IDisposable ObserveCommits(Action<WorldCommitRecord> observer)
-    {
-        ArgumentNullException.ThrowIfNull(observer);
-        var adapter = new PublicCommitObserver(observer);
-        RegisterCommitObserver(adapter);
-        return new PublicCommitSubscription(this, adapter);
-    }
+    public IDisposable ObserveCommits(Action<WorldCommitRecord> observer) => _observers.ObserveCommits(observer);
 
     /// <summary>
     /// 注册提交后观察者。原型阶段只供 Core 内部与测试使用，不公开为宿主 API。
     /// 注册/注销使用写时复制，正在通知的一批观察者不会被中途改变。
     /// </summary>
-    internal void RegisterCommitObserver(IWorldCommitObserver observer)
-    {
-        ArgumentNullException.ThrowIfNull(observer);
-        if (Array.IndexOf(_commitObservers, observer) >= 0)
-        {
-            return;
-        }
-
-        var next = new IWorldCommitObserver[_commitObservers.Length + 1];
-        Array.Copy(_commitObservers, next, _commitObservers.Length);
-        next[^1] = observer;
-        _commitObservers = next;
-    }
+    internal void RegisterCommitObserver(IWorldCommitObserver observer) => _observers.Register(observer);
 
     internal IReadOnlyList<ICommitParticipant> CommitParticipants => _commitParticipants.ToArray();
 
@@ -596,50 +561,16 @@ public sealed class World
         _participantFactKinds.Add(participant, ownedKinds);
     }
 
-    internal bool UnregisterCommitObserver(IWorldCommitObserver observer)
-    {
-        ArgumentNullException.ThrowIfNull(observer);
-        var index = Array.IndexOf(_commitObservers, observer);
-        if (index < 0)
-        {
-            return false;
-        }
-
-        var next = new IWorldCommitObserver[_commitObservers.Length - 1];
-        Array.Copy(_commitObservers, 0, next, 0, index);
-        Array.Copy(_commitObservers, index + 1, next, index, _commitObservers.Length - index - 1);
-        _commitObservers = next;
-        return true;
-    }
+    internal bool UnregisterCommitObserver(IWorldCommitObserver observer) => _observers.Unregister(observer);
 
     /// <summary>观察者异常记录；只用于诊断，不参与提交结果。</summary>
-    internal IReadOnlyList<string> CommitObserverErrors =>
-        Array.AsReadOnly(_commitObserverErrors.ToArray());
+    internal IReadOnlyList<string> CommitObserverErrors => _observers.ObserverErrors;
 
-    /// <summary>
-    /// 有限对外诊断：计数与最近若干条错误，不携带观察者对象引用，也不进入 CommitContext。
-    /// </summary>
-    internal CommitObservationDiagnostics CreateCommitObservationDiagnostics() => new(
-        _commitObserverErrorCount,
-        _commitSnapshotErrorCount,
-        _commitSkippedObserverCount,
-        Array.AsReadOnly(_commitObserverErrors.ToArray()));
+    /// <summary>快照捕获失败记录，与观察者回调异常分开。</summary>
+    internal IReadOnlyList<string> CommitSnapshotErrors => _observers.SnapshotErrors;
 
-    private static void AddBoundedError(List<string> errors, string message)
-    {
-        errors.Add(message);
-        if (errors.Count > CommitErrorLogLimit)
-        {
-            errors.RemoveAt(0);
-        }
-    }
-
-    /// <summary>
-    /// 快照捕获失败记录。它与观察者异常分开：捕获失败是观察投影自身的问题，
-    /// 不应被当作某个观察者的异常吞掉。
-    /// </summary>
-    internal IReadOnlyList<string> CommitSnapshotErrors =>
-        Array.AsReadOnly(_commitSnapshotErrors.ToArray());
+    internal CommitObservationDiagnostics CreateCommitObservationDiagnostics() =>
+        _observers.CreateDiagnostics();
 
     /// <summary>
     /// 捕获提交后的资源世界快照。调用方必须确保版本已经发布，且当前不在观察回调中。
@@ -659,18 +590,13 @@ public sealed class World
         IReadOnlyList<ICommitFact> facts,
         IReadOnlyList<QueueVersionInfo> changedQueues)
     {
-        var observers = _commitObservers;
-        if (observers.Length == 0)
-        {
-            return;
-        }
-
         var changed = new List<ZoneCommitInfo>();
         foreach (var zone in new[] { Resource, Main, Secondary, Order })
         {
             if (scope.ChangedZones.Contains(zone))
             {
-                changed.Add(new ZoneCommitInfo(_topology.ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation));
+                changed.Add(new ZoneCommitInfo(
+                    _topology.ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation));
             }
         }
 
@@ -689,118 +615,12 @@ public sealed class World
                 executionId,
                 CommitPhase.Notify));
 
-        var wantsSnapshot = new bool[observers.Length];
-        var skip = new bool[observers.Length];
-        var anySnapshot = false;
-        for (var index = 0; index < observers.Length; index++)
-        {
-            try
-            {
-                wantsSnapshot[index] = observers[index].WantsSnapshot;
-                anySnapshot |= wantsSnapshot[index];
-            }
-            catch (Exception exception)
-            {
-                skip[index] = true;
-                _commitSkippedObserverCount++;
-                _commitObserverErrorCount++;
-                AddBoundedError(_commitObserverErrors, $"{observers[index].GetType().Name}：{exception.Message}");
-            }
-        }
-
-        WorldResourceSnapshot? snapshot = null;
-        var snapshotCaptureFailed = false;
-        if (anySnapshot)
-        {
-            try
-            {
-                snapshot = CaptureResourceSnapshot();
-            }
-            catch (Exception exception)
-            {
-                snapshotCaptureFailed = true;
-                _commitSnapshotErrorCount++;
-                AddBoundedError(_commitSnapshotErrors, $"快照捕获失败：{exception.Message}");
-            }
-        }
-
-        if (snapshotCaptureFailed)
-        {
-            commit = commit with { SnapshotCaptureFailed = true };
-        }
-
-        // 诊断是独立对象：计数到本提交派发之前为止，当前提交观察者抛出的异常
-        // 会在下一次提交的诊断中体现，并立即可通过 CommitObserverErrors 查看。
-        commit = commit with { Diagnostics = CreateCommitObservationDiagnostics() };
-
-        for (var index = 0; index < observers.Length; index++)
-        {
-            if (skip[index])
-            {
-                continue;
-            }
-
-            var observer = observers[index];
-            EnterObserver();
-            try
-            {
-                observer.OnCommitted(commit, wantsSnapshot[index] ? snapshot : null);
-            }
-            catch (Exception exception)
-            {
-                _commitObserverErrorCount++;
-                AddBoundedError(_commitObserverErrors, $"{observer.GetType().Name}：{exception.Message}");
-            }
-            finally
-            {
-                ExitObserver();
-            }
-        }
-    }
-
-    private sealed class PublicCommitObserver(Action<WorldCommitRecord> callback) : IWorldCommitObserver
-    {
-        public bool WantsSnapshot => true;
-
-        public void OnCommitted(CommitInfo commit, WorldResourceSnapshot? snapshot)
-        {
-            var identity = commit.Identity
-                ?? throw new InvalidOperationException("已提交的观察记录缺少提交身份。");
-            var changedZones = Array.AsReadOnly(commit.ChangedZones
-                .Select(zone => new WorldChangedZone(zone.ZoneIndex, zone.ZoneName, zone.ZoneVersion))
-                .ToArray());
-            var facts = Array.AsReadOnly((commit.Facts ?? Array.Empty<ICommitFact>())
-                .Select(fact => fact.Kind)
-                .ToArray());
-
-            callback(new WorldCommitRecord(
-                identity.IncarnationId.ToString(),
-                identity.CommitId.Value,
-                identity.LogicalActionId,
-                commit.Kind.ToString(),
-                commit.ExecutionId,
-                commit.WorldVersion,
-                changedZones,
-                facts,
-                commit.SnapshotCaptureFailed,
-                snapshot));
-        }
-    }
-
-    private sealed class PublicCommitSubscription(World world, IWorldCommitObserver observer) : IDisposable
-    {
-        private World? _world = world;
-
-        public void Dispose()
-        {
-            var current = Interlocked.Exchange(ref _world, null);
-            current?.UnregisterCommitObserver(observer);
-        }
+        _observers.NotifyCommitted(commit, CaptureResourceSnapshot);
     }
 
     private void GuardNotObserving(string operation)
     {
-        if (_observerDepth > 0)
+        if (_observers.IsNotifying)
         {
             throw new InvalidOperationException($"观察回调中不能{operation}。");
         }
@@ -1042,7 +862,7 @@ public sealed class World
     {
         ArgumentNullException.ThrowIfNull(body);
 
-        if (_observerDepth > 0)
+        if (_observers.IsNotifying)
         {
             return Record(WorldCommandResult.Reject(
                 WorldCommandRejection.ReentrantMutation,
