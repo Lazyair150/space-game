@@ -94,13 +94,31 @@ Planner 的 `Solve`、液体流分配和计划构建属于不同计算阶段，�
 
 ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源账本都围绕“外部供给”这一职责，暂不判为上帝类。继续保持 Producer 累计账本与活动 Producer 配置分离。
 
+### 3.6 Web Console 单体模块
+
+`wwwroot/app.js` 约 92 KB / 1201 行，约 70 个顶层函数，集中处理 localStorage 持久化、API 客户端、World 渲染、Workbench 配置、Supply、Order、Runner、Execution/Jar Replay、世界配置导入导出和 Commit 观察。它不是 C# 上帝类，但属于前端职责集中模块。
+
+建议在 Core/Runtime 边界稳定后按浏览器原生 ES Module 拆分：
+- `api-client.js`：HTTP、错误映射、重试/并发请求策略。
+- `state/`：World 只读快照、Order UI、Supply UI、Runner UI、Replay UI 的局部状态。
+- `views/`：World、Workbench、Supply、Orders、Execution Replay、Commit History。
+- `app.js`：只保留启动、事件绑定和模块装配。
+
+不得在多个 UI 模块复制一份可写 World 状态；World 快照仍是服务端权威，UI 子状态只保存选择、草稿和视图位置。
+
+### 3.7 历史保留风险（不是当前拆类任务）
+
+- `ExecutionEventStream` 的 `_events` 与 `_observerErrors` 当前为无界列表；长时间运行/长执行会持续增长。
+- World Commit Envelope 历史已有 256 条边界；Runtime Session Commit 历史也采用有界保留。
+- 不应直接给 Execution 事件流加任意截断，因为 Jar/Execution Replay 可能依赖完整事件。需要先决定完整审计、分页读取、持久化或保留窗口语义，再实现策略。
+
 ## 4. 实施任务
 
 | ID | 任务 | 状态 | 验收 |
 |---|---|---|---|
 | V3-GOD-001 | 建立 V3-only 类型/方法体量与调用职责基线 | Verified | 记录字段/方法职责、聚合边界和最长方法 |
 | V3-GOD-002 | 从 Session 抽取 Execution Event 投影 | Verified | 公开 DTO 不变；投影只读；CI 全绿 |
-| V3-GOD-003 | 拆分 Execution Gate / Workbench 动作执行流程 | In Progress：Gate Committer 已抽取 | 动作协作者无生命周期状态；执行/部分转移/CommitFaulted 测试不变 |
+| V3-GOD-003 | 拆分 Execution Gate / Workbench 动作执行流程 | In Progress：Gate Committer 与 Workbench Queue Transitions 已抽取；状态机拆分待续 | 动作协作者无生命周期状态；执行/部分转移/CommitFaulted 测试不变 |
 | V3-GOD-004 | 收敛 World RunTransition 提交流程 | Pending | 唯一 World 写入权威；Check/Apply/Commit/Observer 顺序和故障语义不变 |
 | V3-GOD-005 | 拆分 Planner 搜索、液体流分配与计划构建 | Pending | 纯计算边界明确；订单独立 Preview 与求解结果不变 |
 | V3-GOD-006 | 加固 V3 run.bat 构建输出检查与服务就绪检测 | CI Verified；Windows CMD 实机验收 Pending | 缺少运行依赖时自动构建；curl/PowerShell 有界探测；--no-open 仍等待就绪 |
@@ -127,11 +145,12 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 - 修复 `V3SnapshotProjector` 的静态/实例映射调用，并清理 Session 中真正未使用的投影 helper。
 - 事件投影抽取过程中，首次删除了仍被事件 DTO 投影调用的转换 helper，CI 明确指出缺失成员；随后恢复实际使用的 JarType / Liquid / Zone 适配器，仅删除分析器确认未使用的重载。
 - `V3ExecutionEventProjector` 已独立承接执行事件投影，Session 只负责读取 Execution 并委托。
+- `ExecutionWorkbenchQueueTransitions` 已承接 QueueEnqueue / QueueResultConsume 的 World Transition 和 Commit 身份读取；Pending Operation 仍只由 Execution 持有。
 - `ExecutionGateTransferCommitter` 已抽出 Gate 的原子 Check/Apply/Commit 子流程；该协作者无持久字段，所有依赖显式传入，逐次结果返回给 Execution。GateTransfer 从约 266 行降至约 139 行；Execution 文件从约 2056 行降至约 1927 行。
 - `v3/run.bat` 已补齐 runtimeconfig/deps 输出检查、curl/PowerShell 有界就绪探测，并使 `--no-open` 也等待服务就绪。
 - 验证提交：`9c8c1ed572e14355ebd4b50aa33bf2323b2c4286`（Runtime 投影抽取）；`16849ed8a66b771b2e0ca29d6cb4d8b917c30408`（run.bat 与文档）。
 - V3 Core CI Run `48504438085`：Restore、JS Validation、Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功；**548/548 测试通过，0 失败，0 跳过**。
-- run.bat 更新后的 V3 Core CI Run `48504802164` 全部通过；Gate Committer 抽取后的 Run `48505057180`：Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功，**548/548 测试通过，0 失败，0 跳过**。未声称 Windows GUI 或本地 CMD 实机验收通过。
+- run.bat 更新后的 V3 Core CI Run `48504802164` 全部通过；Gate Committer 抽取后的 Run `48505057180` 全部通过；Workbench Queue Transitions 抽取后的 Run `48506038323`：Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功，**548/548 测试通过，0 失败，0 跳过**。Browser E2E 曾连续两次在 Chrome Headless 阶段失败，补充启动阶段诊断并延长页面就绪等待后，最新 Run 成功；尚不能断言 DBus 日志就是最初失败的根因。未声称 Windows GUI 或本地 CMD 实机验收通过。
 
 ## 7. 下一批实施顺序
 
