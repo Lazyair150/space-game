@@ -99,7 +99,7 @@ jobs:
           python3 -c 'import json; d=json.load(open("/tmp/v3-missing-execution.json")); assert isinstance(d.get("error"),str) and d["error"], d'
           missing_execution_abort_status=$(curl --max-time 15 --silent -o /tmp/v3-missing-execution-abort.json -w '%{http_code}' -X POST "http://127.0.0.1:5080/api/executions/00000000-0000-0000-0000-000000000001/abort" -H 'Content-Type: application/json' -d '{"reason":"unknown handle smoke"}')
           test "$missing_execution_abort_status" = "404"
-          python3 -c 'import json; d=json.load(open("/tmp/v3-missing-execution-abort.json")); assert isinstance(d.get("error"),str) and d["error"], d'
+          python3 -c 'import json; d=json.load(open("/tmp/v3-missing-execution-abort.json")); r=d["result"]; assert r["errorCode"]=="NotFound" and r["message"], d'
           echo "Smoke: bounded commit history projection"
           curl --max-time 15 --fail --silent "http://127.0.0.1:5080/api/commits?maxCount=5" > /tmp/v3-commits.json
           python3 -c 'import json; d=json.load(open("/tmp/v3-commits.json")); assert isinstance(d["records"],list) and len(d["records"])<=5 and d["lastCommitId"]>=0, d'
@@ -272,7 +272,7 @@ jobs:
             -H 'Content-Type: application/json' \
             -d '{"source":{"zone":"Resource"},"target":{"workbench":{"value":"'"${workbench_id}"'"}},"jarId":{"value":"00000000-0000-0000-0000-000000000001"}}')
           test "$missing_jar_transfer_status" = "404"
-          python3 -c 'import json; d=json.load(open("/tmp/v3-missing-jar-transfer.json")); assert isinstance(d.get("error"),str) and d["error"], d'
+          python3 -c 'import json; d=json.load(open("/tmp/v3-missing-jar-transfer.json")); r=d["result"]; assert r["errorCode"]=="NotFound" and r["message"], d'
           curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/world > /tmp/v3-after-jar-transfer.json
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); wid=sys.argv[2]; jid=sys.argv[3]; bench=next(w for w in d["workbenches"] if w["id"]["value"]==wid); zone=next(z for z in d["zones"] if z["workbenchId"] and z["workbenchId"]["value"]==wid); assert any(j["id"]["value"]==jid for j in zone["jars"]), d' /tmp/v3-after-jar-transfer.json "$workbench_id" "$transfer_jar_id"
 
