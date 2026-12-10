@@ -121,7 +121,7 @@ public sealed class Execution
     private IReadOnlyList<(Zone Zone, LiquidMark Type, int Count)> _plannedReservations => _resources.PlannedReservations;
     private IReadOnlyList<LiquidReservationChange> _terminalReservationChanges => _resources.TerminalReservationChanges;
     private IReadOnlyList<JarLockChange> _terminalJarLockChanges => _resources.TerminalJarLockChanges;
-    private readonly List<QueueCancellationChange> _terminalQueueCancellationChanges = [];
+    private IReadOnlyList<QueueCancellationChange> _terminalQueueCancellationChanges = Array.Empty<QueueCancellationChange>();
     // 预留数量只由 Zone 按 ExecutionId 记账；Execution 不复制数量，避免双账本漂移。
     private readonly IReadOnlyList<ModelStage> _stages;
     private int _stageIndex;
@@ -574,13 +574,8 @@ public sealed class Execution
                 _pendingOperation = null;
                 _pendingSource = null;
                 _pendingWorkbenchOperation = null;
-                var cancelled = CancelQueuedOperations();
-                if (cancelled.Count > 0)
-                {
-                    scope.AddFact(new QueueCancelledFact(_executionId!.Value, cancelled));
-                }
-
-                _resources.ReleaseLocked(_executionId, scope);
+                var cleanup = ExecutionTerminalCleanup.Apply(_world, _resources, _executionId, scope);
+                _terminalQueueCancellationChanges = cleanup.QueueChanges;
                 _state = terminal;
                 return WorldCommandResult.Success();
             });
@@ -612,48 +607,6 @@ public sealed class Execution
         return _state;
     }
 
-    private List<QueueCancellation> CancelQueuedOperations()
-    {
-        if (_executionId is not { } id)
-        {
-            return [];
-        }
-
-        var cancelled = new List<QueueCancellation>();
-        foreach (var zone in new[] { _world.Main, _world.Secondary })
-        {
-            var queue = zone.Workbench?.OperationQueue;
-            if (queue is null)
-            {
-                continue;
-            }
-
-            var cancellation = queue.CancelExecutionDetailed(id);
-            var cancelledEntries = cancellation.CancelledEntries;
-            var discardedResults = cancellation.DiscardedResults;
-            if (cancelledEntries.Count > 0 || discardedResults.Count > 0)
-            {
-                cancelled.Add(new QueueCancellation(
-                    zone.Name,
-                    cancelledEntries.Count,
-                    discardedResults.Count,
-                    cancellation.CancelledEntryIdentities,
-                    cancellation.DiscardedResultIdentities));
-                _terminalQueueCancellationChanges.Add(new QueueCancellationChange(
-                    zone.Name,
-                    cancelledEntries.Count,
-                    discardedResults.Count,
-                    Array.AsReadOnly(cancellation.CancelledEntryIdentities.Select(entry =>
-                        new QueueEntryCancellation(entry.ExecutionId, entry.JarId, entry.Operation)).ToArray()),
-                    Array.AsReadOnly(cancellation.DiscardedResultIdentities.Select(result =>
-                        new PendingWorkbenchResultDiscard(
-                            result.ExecutionId, result.JarId, result.Operation,
-                            result.Executed, result.FailureReason, result.ProducedCommitId)).ToArray())));
-            }
-        }
-
-        return cancelled;
-    }
 
     /// <summary>只读地检查当前阶段；结果仅用于预测轨迹与实际轨迹对照，不裁决执行。</summary>
     public StageCheckResult EvaluateCurrentStage()
@@ -1130,13 +1083,8 @@ public sealed class Execution
 
                 _delivered = delivered.Count;
                 _resources.RemoveDelivered(delivered);
-                var cancelledQueues = CancelQueuedOperations();
-                if (cancelledQueues.Count > 0)
-                {
-                    scope.AddFact(new QueueCancelledFact(executionId, cancelledQueues));
-                }
-
-                _resources.ReleaseLocked(executionId, scope);
+                var cleanup = ExecutionTerminalCleanup.Apply(_world, _resources, executionId, scope);
+                _terminalQueueCancellationChanges = cleanup.QueueChanges;
 
                 // 三类事实独立登记：执行交付、尝试成功、订单满足，不得由其一自动推出其它。
                 var deliveredFact = new ExecutionDeliveredFact(executionId, delivered.Count);
