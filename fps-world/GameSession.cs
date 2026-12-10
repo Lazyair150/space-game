@@ -11,10 +11,6 @@ namespace FpsWorld;
 /// </summary>
 public sealed class GameSession : IDisposable
 {
-    // 10 Hz Host Tick；角色只有一个液体槽，当前战前默认激活阳液。
-    private const int LiquidSlotPeriodTicks = 20;
-    private const int ElementJarPeriodTicks = 20;
-    private const int ResourceTypeStockLimit = 6;
     private ElementKind _innateElementKind = ElementKind.Fire;
     private V3Liquid _activeLiquidSlotType = V3Liquid.Yang;
     private string _characterId = "ranger-01";
@@ -25,8 +21,7 @@ public sealed class GameSession : IDisposable
     private readonly GameSessionActor _actor = new("fps-v3-owner");
     private SkillOrderRuntime _skillOrders = null!;
     private readonly GameSessionHistory _history = new();
-    private readonly List<ActiveSkillEffectDto> _activeEffects = new();
-    private long _activeEffectId = 0;
+    private readonly SkillEffectRuntime _skillEffects = new();
     private readonly FpsV3WorldAdapter _world = new();
     private int _tick;
     private readonly MissionProgress _mission = new();
@@ -65,8 +60,7 @@ public sealed class GameSession : IDisposable
         {
             _world.Reset();
             _tick = 0;
-            _activeEffectId = 0;
-            _activeEffects.Clear();
+            _skillEffects.Reset();
             _mission.Reset();
             _history.Reset();
             _lastScheduler = null;
@@ -347,33 +341,15 @@ public sealed class GameSession : IDisposable
 
     private void GenerateResources()
     {
-        var parts = new List<string>();
-        var resource = ZoneOf(_world.Session.CaptureSnapshot(), V3Zone.Resource);
-        var stocks = resource.LiquidStocks ?? [];
-        var activeStock = stocks.Where(stock => stock.Type == _activeLiquidSlotType).Sum(stock => stock.Count);
-
-        if (_tick % LiquidSlotPeriodTicks == 0 &&
-            stocks.Where(stock => stock.Count > 0).All(stock => stock.Type == _activeLiquidSlotType) &&
-            activeStock < ResourceTypeStockLimit &&
-            _world.Session.AddLiquid(V3ResourceAddress.InZone(V3Zone.Resource), _activeLiquidSlotType, 1).Accepted)
-            parts.Add(_activeLiquidSlotType == V3Liquid.Yin ? "1 份阴液" : "1 份阳液");
-
-        if (_tick % ElementJarPeriodTicks == 0 && resource.Jars.Count < ResourceTypeStockLimit)
-        {
-            var shape = ElementJarMapping.ShapeFor(_innateElementKind);
-            if (_world.Session.AddJar(
-                    V3ResourceAddress.InZone(V3Zone.Resource),
-                    new V3JarType(shape, V3Liquid.Empty),
-                    out _).Accepted)
-            {
-                parts.Add($"1 个{ElementJarMapping.DisplayName(_innateElementKind)}元素 Jar（{shape}形）");
-                AddEvent("JarProduced", "resource", $"Jar 生产提交成功：{ElementJarMapping.DisplayName(_innateElementKind)}元素 · {shape}形 · 空。", captureFlowFrame: false, element: ElementJarMapping.DisplayName(_innateElementKind));
-            }
-        }
-
+        var result = CharacterResourceGenerator.Generate(
+            _world.Session, _tick, _innateElementKind, _activeLiquidSlotType);
+        if (result.JarElement is { } element && result.JarShape is { } shape)
+            AddEvent("JarProduced", "resource",
+                $"Jar 生产提交成功：{element}元素 · {shape}形 · 空。",
+                captureFlowFrame: false, element: element);
         DrainCommits();
-        if (parts.Count > 0)
-            AddEvent("ResourceGenerated", "world", $"角色内生生产：{string.Join(" + ", parts)}");
+        if (result.Parts.Count > 0)
+            AddEvent("ResourceGenerated", "world", $"角色内生生产：{string.Join(" + ", result.Parts)}");
     }
 
     private void AddSkillEvent(string kind, string skillId, string label, bool captureFlowFrame) =>
@@ -386,10 +362,7 @@ public sealed class GameSession : IDisposable
             $"V3 订单交付完成，释放「{slot.Name}」（{deliveredElement}元素）；持续 {durationTicks / 10.0:0.0} 秒。",
             slot.TargetX, slot.TargetY, slot.Radius, slot.Width, slot.Length, slot.Damage,
             slot.OriginX, slot.OriginY, durationTicks: durationTicks, element: deliveredElement);
-        _activeEffects.Add(new ActiveSkillEffectDto(
-            ++_activeEffectId, releaseEventId, slot.Id, durationTicks, durationTicks,
-            slot.TargetX, slot.TargetY, slot.Radius, slot.Width, slot.Length,
-            slot.Damage, slot.OriginX, slot.OriginY, deliveredElement));
+        _skillEffects.Activate(slot, releaseEventId, deliveredElement);
         AddLog($"技能「{slot.Name}」已由订单交付事件触发。");
         if (slot.Id == "pulse")
         {
@@ -430,26 +403,14 @@ public sealed class GameSession : IDisposable
             _history.RecentLog(18),
             _lastScheduler,
             workbenches,
-            _activeEffects.ToArray(),
+            _skillEffects.Snapshot(),
             _mission.ToSnapshot()));
     }
 
     private void AdvanceActiveEffects()
     {
-        for (var index = _activeEffects.Count - 1; index >= 0; index--)
-        {
-            var effect = _activeEffects[index];
-            var remaining = effect.RemainingTicks - 1;
-            if (remaining <= 0)
-            {
-                _activeEffects.RemoveAt(index);
-                AddEvent("SkillEffectExpired", effect.SkillId, $"「{effect.SkillId}」持续效果结束。", captureFlowFrame: false);
-            }
-            else
-            {
-                _activeEffects[index] = effect with { RemainingTicks = remaining };
-            }
-        }
+        foreach (var skillId in _skillEffects.Advance())
+            AddEvent("SkillEffectExpired", skillId, $"「{skillId}」持续效果结束。", captureFlowFrame: false);
     }
 
     private void AddLog(string message)
