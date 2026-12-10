@@ -1429,25 +1429,27 @@ public sealed class Execution
             .ToList();
 
         // ---- Preflight：数量与需求向量都必须在写入前复核，拒绝时零世界写入。
+        var assessment = ExecutionDeliveryPolicy.Assess(delivered, _order);
         var deliveryChecks = new List<ExecutionStepCheck>
         {
-            new("Precondition", "DeliveryJarCount", delivered.Count == _order.TotalJars,
-                _order.TotalJars.ToString(), delivered.Count.ToString(),
-                delivered.Count == _order.TotalJars ? null : "交付 Jar 数量与订单不符"),
+            new("Precondition", "DeliveryJarCount", assessment.JarCountMatches,
+                assessment.ExpectedJarCount.ToString(), assessment.ActualJarCount.ToString(),
+                assessment.JarCountMatches ? null : "交付 Jar 数量与订单不符"),
         };
-        if (delivered.Count != _order.TotalJars)
+        if (!assessment.JarCountMatches)
         {
             Finish(ExecutionState.Failed, ExecutionEventKind.Failed,
-                $"最终验收未通过：订单需要 {_order.TotalJars} 只 Jar，订单区实际只有 {delivered.Count} 只。",
+                $"最终验收未通过：订单需要 {assessment.ExpectedJarCount} 只 Jar，订单区实际只有 {assessment.ActualJarCount} 只。",
                 stepStatus: "Failed", stepChecks: deliveryChecks);
             return _state;
         }
 
-        var demandMatches = ExecutionDeliveryPolicy.MatchesDemand(delivered, _order.Counts);
-        deliveryChecks.Add(new ExecutionStepCheck("Precondition", "DeliveryDemandMatches", demandMatches,
-            "交付批次与订单需求向量一致", demandMatches ? "匹配" : "类型计数不匹配",
-            demandMatches ? null : "交付批次的类型计数与订单需求不同"));
-        if (!demandMatches)
+        deliveryChecks.Add(new ExecutionStepCheck("Precondition", "DeliveryDemandMatches",
+            assessment.DemandVectorMatches,
+            "交付批次与订单需求向量一致",
+            assessment.DemandVectorMatches ? "匹配" : "类型计数不匹配",
+            assessment.DemandVectorMatches ? null : "交付批次的类型计数与订单需求不同"));
+        if (!assessment.DemandVectorMatches)
         {
             Finish(ExecutionState.Failed, ExecutionEventKind.Failed,
                 "最终验收未通过：订单区交付批次的 Jar 类型/液性数量向量与订单需求不同。",
