@@ -19,8 +19,6 @@ internal sealed class WorldExecutionDependencyIndex
 
     public bool Contains(int executionId) => _dependencies.ContainsKey(executionId);
 
-    public bool ContainsExecution(int executionId) => _dependencies.ContainsKey(executionId);
-
     public bool HasActiveExecutionDependingOn(Zone zone)
     {
         ArgumentNullException.ThrowIfNull(zone);
