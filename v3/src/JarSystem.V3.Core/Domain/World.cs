@@ -745,7 +745,7 @@ public sealed class World
         {
             if (scope.ChangedZones.Contains(zone))
             {
-                changed.Add(new ZoneCommitInfo(_topology.ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation));
+                changed.Add(new ZoneCommitInfo(_topology._topology.ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation));
             }
         }
 
@@ -977,7 +977,7 @@ public sealed class World
 
     private WorldCommandResult AttachWorkbench(Zone slot, Workbench workbench, WorldTransitionScope scope)
     {
-        if (!_topology.IsWorkbenchSlot(slot))
+        if (!_topology._topology.IsWorkbenchSlot(slot))
         {
             return WorldCommandResult.Reject(
                 WorldCommandRejection.InvalidArgument,
@@ -1032,7 +1032,7 @@ public sealed class World
 
     private WorldCommandResult DetachWorkbench(Zone slot, WorldTransitionScope scope)
     {
-        if (!IsWorkbenchSlot(slot))
+        if (!_topology.IsWorkbenchSlot(slot))
         {
             return WorldCommandResult.Reject(
                 WorldCommandRejection.InvalidArgument,
@@ -1213,11 +1213,11 @@ public sealed class World
                 .ToList();
             // 参与者上下文携带预发布区/队列版本：CommitInfo 携带发布后版本，两者语义不同。
             IReadOnlyList<ZoneCommitInfo> participantChangedZones = Array.AsReadOnly(scope.ChangedZones
-                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation))
+                .Select(zone => new ZoneCommitInfo(_topology.ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation))
                 .OrderBy(info => info.ZoneIndex)
                 .ToArray());
             IReadOnlyList<QueueVersionInfo> participantChangedQueues = Array.AsReadOnly(scope.QueueChanges
-                .Select(queue => new QueueVersionInfo(_topology.QueueName(queue), queue.Version, _topology.QueueWorkbenchId(queue)))
+                .Select(queue => new QueueVersionInfo(_topology._topology.QueueName(queue), queue.Version, _topology._topology.QueueWorkbenchId(queue)))
                 .ToArray());
             var participantContext = new CommitContext(
                 identity.IncarnationId,
@@ -1278,7 +1278,7 @@ public sealed class World
             Publish(scope);
 
             var changed = scope.ChangedZones
-                .Select(zone => new ZoneCommitInfo(ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation))
+                .Select(zone => new ZoneCommitInfo(_topology.ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation))
                 .OrderBy(info => info.ZoneIndex)
                 .ToList();
 
@@ -1286,7 +1286,7 @@ public sealed class World
             // 而不是调用方传入的 null。
             var effectiveExecutionId = scope.HasAssignedExecutionId ? scope.ExecutionId : executionId;
             IReadOnlyList<QueueVersionInfo> changedQueues = Array.AsReadOnly(scope.QueueChanges
-                .Select(queue => new QueueVersionInfo(QueueName(queue), queue.Version, QueueWorkbenchId(queue)))
+                .Select(queue => new QueueVersionInfo(_topology.QueueName(queue), queue.Version, _topology.QueueWorkbenchId(queue)))
                 .ToArray());
             var envelope = CommitEnvelope.Create(
                 identity, kind, effectiveExecutionId, scope.Facts, changed, changedQueues);
