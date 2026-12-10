@@ -1204,29 +1204,20 @@ public sealed class Execution
             stepChecks.Add(new ExecutionStepCheck("Precondition", "SourceJarInWorkbenchZone", true,
                 operation.Source.ToString(), source.Type.ToString()));
 
-            var workbenchOperation = BuildOperation(operation);
+            var workbenchOperation = ExecutionWorkbenchQueueTransitions.BuildOperation(operation);
             var enqueueExecutionId = _executionId ??
                                      throw new InvalidOperationException("执行实例没有 id。");
-            var enqueue = _world.RunTransition(
-                TransitionKind.QueueEnqueue,
-                enqueueExecutionId,
-                scope =>
-                {
-                    var position = queue.Enqueue(enqueueExecutionId, workbenchOperation, source);
-                    scope.AddFact(new QueueEnqueuedFact(
-                        enqueueExecutionId, position, source.Id, workbenchOperation));
-                    return WorldCommandResult.Success();
-                },
-                logicalActionId: $"execution:{enqueueExecutionId}:enqueue");
-            if (!enqueue.Accepted)
+            var enqueue = ExecutionWorkbenchQueueTransitions.Enqueue(
+                _world, queue, enqueueExecutionId, workbenchOperation, source);
+            if (!enqueue.Result.Accepted)
             {
                 _pendingOperation = null;
                 _pendingSource = null;
                 _pendingWorkbenchOperation = null;
-                var reason = enqueue.Message ?? "工作台操作入队失败。";
+                var reason = enqueue.Result.Message ?? "工作台操作入队失败。";
                 stepChecks.Add(new ExecutionStepCheck("Precondition", "WorkbenchQueueAccepted", false,
                     "队列接受当前动作", reason, reason));
-                return enqueue.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted
+                return enqueue.Result.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted
                     ? FailAfterFault(reason, stepChecks)
                     : SkipAction(reason, stepChecks);
             }
@@ -1239,15 +1230,8 @@ public sealed class Execution
             _state = ExecutionState.WaitingBench;
             stepChecks.Add(new ExecutionStepCheck("Readiness", "WorkbenchResultReady", false,
                 "工作台结果就绪", "等待工作台处理", null));
-            var enqueueCommit = _world.LastCommit;
-            var enqueueFact = enqueueCommit is { Kind: TransitionKind.QueueEnqueue }
-                ? enqueueCommit.Facts.OfType<QueueEnqueuedFact>().SingleOrDefault(fact =>
-                    fact.ExecutionId == enqueueExecutionId &&
-                    fact.JarId == source.Id &&
-                    fact.Operation == workbenchOperation)
-                : null;
-            if (enqueueFact is null)
-                throw new InvalidOperationException("工作台入队已提交，但未找到对应的 QueueEnqueuedFact。");
+            var enqueueFact = enqueue.Fact ?? throw new InvalidOperationException(
+                "工作台入队已提交，但未找到对应的 QueueEnqueuedFact。");
 
             Emit(new ExecutionEvent(
                 ExecutionEventKind.OperationWaiting,
@@ -1262,7 +1246,7 @@ public sealed class Execution
                 StepChecks: stepChecks,
                 QueueEntryEnqueued: new QueueEntryEnqueue(
                     enqueueFact.ExecutionId, enqueueFact.JarId, enqueueFact.Operation, enqueueFact.Position),
-                CommitId: enqueueCommit!.Identity.CommitId.Value));
+                CommitId: enqueue.CommitId));
             return false;
         }
 
@@ -1280,28 +1264,12 @@ public sealed class Execution
         }
         var takeExecutionId = _executionId ??
                               throw new InvalidOperationException("执行实例没有 id。");
-        WorkbenchHeadResult? result = null;
-        var resultTaken = false;
-        long? consumeCommitId = null;
-        var take = _world.RunTransition(
-            TransitionKind.QueueResultConsume,
-            takeExecutionId,
-            scope =>
-            {
-                consumeCommitId = scope.CandidateCommitId;
-                if (!pendingQueue.TryTakeResult(takeExecutionId, _pendingSource!, out var taken))
-                {
-                    return WorldCommandResult.Reject(
-                        WorldCommandRejection.InvalidState, "工作台结果尚未就绪。");
-                }
-
-                result = taken;
-                resultTaken = true;
-                scope.AddFact(new QueueResultConsumedFact(
-                    takeExecutionId, _pendingSource!.Id, _pendingWorkbenchOperation!.Value));
-                return WorldCommandResult.Success();
-            },
-            logicalActionId: $"execution:{takeExecutionId}:take-result");
+        var consume = ExecutionWorkbenchQueueTransitions.Consume(
+            _world, pendingQueue, takeExecutionId, _pendingSource!, _pendingWorkbenchOperation!.Value);
+        var result = consume.WorkbenchResult;
+        var resultTaken = consume.ResultTaken;
+        var consumeCommitId = consume.CommitId;
+        var take = consume.Result;
         if (!take.Accepted)
         {
             if (take.Rejection == WorldCommandRejection.CommitFaulted || _world.IsCommitFaulted)
@@ -1438,14 +1406,6 @@ public sealed class Execution
         _state = ExecutionState.Ready;
         return true;
     }
-
-    private static WorkbenchOperation BuildOperation(WorkbenchAction operation) => operation.Kind switch
-    {
-        WorkbenchOperationKind.Fill => WorkbenchOperation.Fill(),
-        WorkbenchOperationKind.Drain => WorkbenchOperation.Drain(),
-        WorkbenchOperationKind.Reshape => WorkbenchOperation.Reshape(operation.Target.Type.Shape),
-        _ => throw new InvalidOperationException($"未知的工作台操作 {operation.Kind}。"),
-    };
 
     private ExecutionState Deliver()
     {
