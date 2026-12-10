@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
@@ -6,6 +8,11 @@ namespace JarSystem.V3.Core.Domain;
 /// </summary>
 internal sealed class WorldTopology
 {
+    private const int ResourceZoneIndex = 0;
+    private const int MainZoneIndex = 1;
+    private const int SecondaryZoneIndex = 2;
+    private const int OrderZoneIndex = 3;
+
     private readonly Zone _resource;
     private readonly Zone _main;
     private readonly Zone _secondary;
@@ -133,10 +140,10 @@ internal sealed class WorldTopology
 
     public int ZoneIndexOf(Zone zone)
     {
-        if (ReferenceEquals(zone, _resource)) return ModelState.Resource;
-        if (ReferenceEquals(zone, _main)) return ModelState.Main;
-        if (ReferenceEquals(zone, _secondary)) return ModelState.Secondary;
-        if (ReferenceEquals(zone, _order)) return ModelState.Order;
+        if (ReferenceEquals(zone, _resource)) return ResourceZoneIndex;
+        if (ReferenceEquals(zone, _main)) return MainZoneIndex;
+        if (ReferenceEquals(zone, _secondary)) return SecondaryZoneIndex;
+        if (ReferenceEquals(zone, _order)) return OrderZoneIndex;
         throw new InvalidOperationException("区域不属于此 World。");
     }
 
