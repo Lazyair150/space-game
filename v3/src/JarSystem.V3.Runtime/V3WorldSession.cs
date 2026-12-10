@@ -894,4 +894,5 @@ public sealed class V3WorldSession : IDisposable
     private static V3Liquid ToApi(V3Domain.LiquidMark liquid) => V3ContractMapper.ToApi(liquid);
     private static V3WorkbenchId ToApi(V3Domain.WorkbenchId id) => V3ContractMapper.ToApi(id);
     private V3Zone ToApi(V3Domain.Zone zone) => _mapper.ToApi(zone, _world);
-
+    private static V3Zone ToApiZone(int zone) => V3ContractMapper.ToApiZone(zone);
+}
