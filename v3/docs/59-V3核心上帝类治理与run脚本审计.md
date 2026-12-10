@@ -119,13 +119,13 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 |---|---|---|---|
 | V3-GOD-001 | 建立 V3-only 类型/方法体量与调用职责基线 | Verified | 记录字段/方法职责、聚合边界和最长方法 |
 | V3-GOD-002 | 从 Session 抽取 Execution Event 投影 | Verified | 公开 DTO 不变；投影只读；CI 全绿 |
-| V3-GOD-003 | Execution 领域模块化 | Designed：不再按方法抽 Helper；按启动准备、资源绑定、Gate、Workbench Queue、交付验收、终态清理、事件事实定义模块契约，Execution 保留 Process Manager 职责 | 各模块状态所有权/输入输出明确；现有过程语义与故障测试不变 |
+| V3-GOD-003 | Execution 领域模块化 | In Progress：ExecutionResourceBindings、ExecutionGateActionProcessor、ExecutionWorkbenchActionProcessor、Delivery Assessment 已实施；Execution 保留 Process Manager 职责 | 子模块状态封装；Execution 不再直接读写资源映射集合；现有过程语义与故障测试不变 |
 | V3-GOD-004 | World Transition Pipeline | Pending：按 Prepare / Check / Apply / Commit / Publish 识别阶段；不拆第二状态权威 | 唯一 World 写入权威；Participant 顺序、Apply 故障、CommitFaulted、Observer 隔离不变 |
 | V3-GOD-005 | Planner 规则空间/库存匹配/液体调度/计划构建模块化 | Pending：现有类型已部分分离，需复核真正依赖与职责重叠 | 纯计算边界明确；规则空间库存无关、Matcher 只读、订单独立 Preview 与求解结果不变 |
 | V3-GOD-006 | 加固 V3 run.bat 启动状态机 | Windows Runner 已验证直接启动 Web 和 /api/meta readiness；当前再次验证移除嵌套 CMD 后的控制台行为 | 参数帮助一致；构建/启动/就绪/打开分离；Windows Runner + CMD 实机验收 |
 | V3-GOD-007 | V3 架构回归门禁与最终验收 | Pending | 项目依赖、状态权威、领域语义、模块交互、行为回归、启动流程和遗留风险均有证据 |
 | V3-GOD-008 | 领域模块与语义交互蓝图 | Designed：新增 60 号蓝图 | 真实运行流程、状态所有者、命令/结果/事实、聚合与 Process Manager 边界有源码依据 |
-| V3-GOD-009 | Execution Process 模块实施 | Pending | Execution 聚焦游标与跨模块协调；各动作能力按领域语义独立；无第二库存/队列状态权威 |
+| V3-GOD-009 | Execution Process 模块实施 | In Progress：资源绑定、Gate、Workbench、Delivery 四个领域能力已形成协作模块；终态清理与状态访问继续收敛 | Execution 聚焦游标与跨模块协调；无第二库存/队列状态权威 |
 | V3-GOD-010 | Planner 纯计算边界实施 | Pending | RuleSpace、Matcher、LiquidScheduler、PlanBuilder 职责无重叠；差分 Oracle 保留 |
 | V3-GOD-011 | 架构边界自动化测试 | Pending | 状态写入方向、依赖方向、预览无副作用、队列/执行状态隔离有测试 |
 
@@ -178,3 +178,14 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 - 新增 60 号《V3 领域模块划分与语义交互蓝图》，基于 09 求解器与执行器、ADR-0006/0007/0008、World/Zone/Workbench/Queue/Execution/Scheduler/Monitor/Runtime/Web 当前源码，定义真实运行链、状态所有者、Command/Result/Fact、DDD 聚合、Execution Process Manager、CQRS 读侧与模块交互边界。
 - 核心纠偏：World/Zone 是物理资源事实权威；WorkbenchOperationQueue 是 FIFO 与待消费结果权威；Execution 是跨多个 World Commit 的单订单 Process Manager；Scheduler 是多过程协调者；Monitor/Projection 是只读读侧。三者不得复制对方可变状态。
 - 后续实施以领域能力为拆分单位。Gate、Workbench、Delivery、Terminal Cleanup、Planner 阶段都要先定义输入/输出/状态所有权，再迁移代码；不引入微服务、全局事件总线或无语义 Manager。
+
+
+## 2026-12-10：Execution 领域模块第一批落地
+
+- 新增 ExecutionResourceBindings：承接单次执行的真实 Jar 候选绑定、ModelJar/Lineage 映射、已操作标记、液体预留计划、锁/预留变化记录。Execution 不再直接暴露可变映射集合；物理库存、锁戳、Reservation 仍由 World/Zone 持有。
+- 新增 ExecutionGateActionProcessor：负责路线边界身份解析、Jar 载荷映射、液体预检、调用 ExecutionGateTransferCommitter、提交后 Jar/液体/Reservation 守恒检查。Execution 只处理结果、事件和游标。
+- 新增 ExecutionWorkbenchActionProcessor：负责队列入队、结果消费、Execution/Jar/Operation 身份核验、实际结果后置条件和资源映射更新。Pending Operation 仍由 Execution 唯一持有；FIFO 与待消费结果仍由 WorkbenchOperationQueue 持有。
+- Delivery Assessment 已从 Execution 中提取为纯领域评估结果，按数量与完整 JarType（TypeId + Liquid）向量判断；Execution 仍负责终态和 World 交付 Commit。
+- 关键提交：蓝图 00ede08；Delivery Assessment 2283042 / c6a3f53 / 测试 aea9e66；ResourceBindings 6a7ccb5 / 4e9a0af / 9fa4d1a / c788e9d / 71fa6b1 / 2637803 / b721ce7；Gate Action 46f97ec / 7e73ec6 / ece4f25；Workbench Action 4ec95dd / 391381a。
+- V3 Core CI Run 48513267143：Release Build、Web Smoke、Standalone Host Sample 成功，551/551 测试通过，0 失败，0 跳过。该 Run 的 Windows run.bat job 尚在队列中；此前 48512666986 对 Gate 模块版本的 Windows run.bat readiness 验证通过。run.bat 源码本批未改变。
+- 下一步不继续把方法搬家，而是继续处理终态清理的职责边界、World Transition 阶段协作，以及 Planner 的规则空间/库存匹配/液体调度边界。
