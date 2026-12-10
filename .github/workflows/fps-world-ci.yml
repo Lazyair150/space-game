@@ -4,10 +4,20 @@ on:
   push:
     paths:
       - "fps-world/**"
+      - "v3/src/JarSystem.V3.Core/**"
+      - "v3/src/JarSystem.V3.Contracts/**"
+      - "v3/src/JarSystem.V3.Runtime/**"
+      - "v3/Directory.Build.props"
+      - "v3/global.json"
       - ".github/workflows/fps-world-ci.yml"
   pull_request:
     paths:
       - "fps-world/**"
+      - "v3/src/JarSystem.V3.Core/**"
+      - "v3/src/JarSystem.V3.Contracts/**"
+      - "v3/src/JarSystem.V3.Runtime/**"
+      - "v3/Directory.Build.props"
+      - "v3/global.json"
       - ".github/workflows/fps-world-ci.yml"
 
 concurrency:
@@ -99,6 +109,9 @@ jobs:
             curl --fail --silent -X POST http://127.0.0.1:5090/api/tick -o /tmp/fps-world-tick.json
           done
           resource_type=$(jq -r '.resourceJars[0].type' /tmp/fps-world-tick.json)
+          resource_jar_id=$(jq -r '.resourceJars[0].jarId' /tmp/fps-world-tick.json)
+          test -n "$resource_jar_id"
+          test "$resource_jar_id" != "null"
           test -n "$resource_type"
           test "$(jq -r '.resourceLiquidType' /tmp/fps-world-tick.json)" = "Yang"
           test "$(jq -r '.resourceLiquids | length' /tmp/fps-world-tick.json)" = "1"
@@ -107,7 +120,7 @@ jobs:
 
           curl --fail --silent -X POST http://127.0.0.1:5090/api/resources/jars/transfer \
             -H "Content-Type: application/json" \
-            -d "{\"resourceIndex\":0,\"expectedType\":\"$resource_type\",\"slotId\":\"main\"}" \
+            -d "{\"jarId\":\"$resource_jar_id\",\"expectedType\":\"$resource_type\",\"slotId\":\"main\"}" \
             -o /tmp/fps-world-jar-transferred.json
           curl --fail --silent -X POST http://127.0.0.1:5090/api/resources/liquid/transfer \
             -H "Content-Type: application/json" \
