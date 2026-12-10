@@ -47,7 +47,7 @@ internal sealed class V3SnapshotProjector
 
     public V3ZoneSnapshot CaptureCommitZone(V3Domain.ZoneResourceSnapshot zone)
     {
-        var apiZone = _mapper.ToApiZone(zone.ZoneIndex);
+        var apiZone = V3ContractMapper.ToApiZone(zone.ZoneIndex);
         var jars = zone.Jars.Select(jar => new V3JarSnapshot(
             new V3JarId(jar.JarId.Value),
             _mapper.ToApi(new V3Domain.ShapeId(jar.Shape.Id), jar.Liquid),
@@ -118,12 +118,12 @@ internal sealed class V3SnapshotProjector
         var route = new List<V3Zone>();
         if (model.Route.Count > 0)
         {
-            route.Add(_mapper.ToApiZone(model.Route[0].FromZone));
-            route.AddRange(model.Route.Select(boundary => _mapper.ToApiZone(boundary.ToZone)));
+            route.Add(V3ContractMapper.ToApiZone(model.Route[0].FromZone));
+            route.AddRange(model.Route.Select(boundary => V3ContractMapper.ToApiZone(boundary.ToZone)));
         }
 
         var jarRequirements = prepared.PreviewLockedJars
-            .GroupBy(item => new { Zone = _mapper.ToApi(item.Zone), item.Type })
+            .GroupBy(item => new { Zone = _mapper.ToApi(item.Zone, _world), item.Type })
             .OrderBy(group => group.Key.Zone)
             .ThenBy(group => group.Key.Type.TypeId.Value)
             .ThenBy(group => group.Key.Type.Liquid)
@@ -131,7 +131,7 @@ internal sealed class V3SnapshotProjector
             .ToArray();
 
         var liquidRequirements = prepared.PreviewLiquidReservations
-            .GroupBy(item => new { Zone = _mapper.ToApi(item.Zone), Type = V3ContractMapper.ToApi(item.Type) })
+            .GroupBy(item => new { Zone = _mapper.ToApi(item.Zone, _world), Type = V3ContractMapper.ToApi(item.Type) })
             .OrderBy(group => group.Key.Zone)
             .ThenBy(group => group.Key.Type)
             .Select(group => new V3OrderLiquidRequirement(group.Key.Zone, group.Key.Type, group.Sum(item => item.Count)))
@@ -142,18 +142,18 @@ internal sealed class V3SnapshotProjector
             V3Model.GateAction gate =>
                 new V3OrderActionPreview(
                     V3OrderActionKind.Gate,
-                    _mapper.ToApiZone(model.Route[gate.GateIndex].FromZone),
-                    _mapper.ToApiZone(model.Route[gate.GateIndex].ToZone),
+                    V3ContractMapper.ToApiZone(model.Route[gate.GateIndex].FromZone),
+                    V3ContractMapper.ToApiZone(model.Route[gate.GateIndex].ToZone),
                     null, null, null, null,
                     V3ContractMapper.ToApi(gate.LiquidType), gate.LiquidCount, 0, gate.Cost, 0, 0,
                     Array.AsReadOnly(gate.Jars.Select(pair => new V3OrderJarRequirement(
-                        _mapper.ToApiZone(model.Route[gate.GateIndex].FromZone),
+                        V3ContractMapper.ToApiZone(model.Route[gate.GateIndex].FromZone),
                         _mapper.ToApi(pair.Key.Type), pair.Value, pair.Key.Operated)).ToArray()),
                     gate.Describe()),
             V3Model.WorkbenchAction operation =>
                 new V3OrderActionPreview(
                     V3OrderActionKind.WorkbenchOperation,
-                    null, null, _mapper.ToApiZone(operation.Zone),
+                    null, null, V3ContractMapper.ToApiZone(operation.Zone),
                     operation.Kind.ToString(),
                     _mapper.ToApi(operation.Source.Type), _mapper.ToApi(operation.Target.Type),
                     V3Liquid.Empty, 0, operation.LiquidCost, operation.Cost, 0, 0,
