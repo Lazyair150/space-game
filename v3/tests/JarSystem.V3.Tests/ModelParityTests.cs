@@ -138,23 +138,4 @@ public sealed class ModelParityTests
         var extra = shapes.Where(s => !main.Contains(s)).Take(count).ToArray();
         return extra;
     }
-
-    private static string Describe(World world, OrderDemand demand)
-    {
-        string Workbench(Zone zone) =>
-            $"M=[{string.Join(",", zone.Workbench!.MainShapes)}] " +
-            $"X=[{string.Join(",", zone.Workbench.ExtraShapes)}] " +
-            $"stored={zone.StoredLiquidType}:{zone.StoredLiquidCount} " +
-            $"cap={zone.Workbench.JarCapacity}/{zone.Workbench.LiquidCapacity}";
-
-        string Jars(Zone zone) =>
-            string.Join(",", zone.Jars.Select(j => $"{j.Type.Shape}/{j.Type.Liquid}"));
-
-        var demandText = string.Join(",", demand.Counts.Select(kv => $"{kv.Key.Shape}/{kv.Key.Liquid}×{kv.Value}"));
-
-        return
-            $"main {Workbench(world.Main)} | secondary {Workbench(world.Secondary)} | " +
-            $"resource[{Jars(world.Resource)}] mainJars[{Jars(world.Main)}] secondaryJars[{Jars(world.Secondary)}] | " +
-            $"demand {demand.Type} {demandText}";
-    }
 }
