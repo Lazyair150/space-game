@@ -4,6 +4,9 @@ using JarSystem.V3.Core.Solving.Model;
 
 namespace JarSystem.V3.Core.Solving;
 
+/// <summary>
+/// Owns the per-Execution observation stream; World resource state and World Commit facts remain owned by World.
+/// </summary>
 internal sealed class ExecutionEventStream
 {
     private readonly World _world;

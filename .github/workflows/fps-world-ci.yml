@@ -8,6 +8,10 @@ on:
       - "v3/src/JarSystem.V3.Contracts/**"
       - "v3/src/JarSystem.V3.Runtime/**"
       - "v3/Directory.Build.props"
+      - "v3/Directory.Packages.props"
+      - "v3/**/*.csproj"
+      - "v3/**/*.props"
+      - "v3/**/*.targets"
       - "v3/global.json"
       - ".github/workflows/fps-world-ci.yml"
   pull_request:
@@ -17,6 +21,10 @@ on:
       - "v3/src/JarSystem.V3.Contracts/**"
       - "v3/src/JarSystem.V3.Runtime/**"
       - "v3/Directory.Build.props"
+      - "v3/Directory.Packages.props"
+      - "v3/**/*.csproj"
+      - "v3/**/*.props"
+      - "v3/**/*.targets"
       - "v3/global.json"
       - ".github/workflows/fps-world-ci.yml"
 
