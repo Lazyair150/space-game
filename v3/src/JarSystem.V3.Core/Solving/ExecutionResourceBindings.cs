@@ -17,6 +17,9 @@ internal sealed class ExecutionResourceBindings
     private readonly ModelFeasibilityPath _rulePath;
     private readonly List<Jar> _locked = [];
     private readonly ReadOnlyCollection<Jar> _lockedView;
+    private readonly ReadOnlyCollection<(Zone Zone, LiquidMark Type, int Count)> _plannedReservationsView;
+    private readonly ReadOnlyCollection<LiquidReservationChange> _terminalReservationChangesView;
+    private readonly ReadOnlyCollection<JarLockChange> _terminalJarLockChangesView;
     private readonly Dictionary<ModelJar, List<Jar>> _map = new();
     private readonly Dictionary<ModelJarLineage, Jar> _lineageJars =
         new(ReferenceEqualityComparer.Instance);
@@ -38,17 +41,86 @@ internal sealed class ExecutionResourceBindings
         _plan = plan ?? throw new ArgumentNullException(nameof(plan));
         _rulePath = rulePath ?? throw new ArgumentNullException(nameof(rulePath));
         _lockedView = _locked.AsReadOnly();
+        _plannedReservationsView = _plannedReservations.AsReadOnly();
+        _terminalReservationChangesView = _terminalReservationChanges.AsReadOnly();
+        _terminalJarLockChangesView = _terminalJarLockChanges.AsReadOnly();
     }
 
-    internal List<Jar> Locked => _locked;
-    internal IReadOnlyList<Jar> LockedView => _lockedView;
-    internal Dictionary<ModelJar, List<Jar>> Map => _map;
-    internal Dictionary<ModelJarLineage, Jar> LineageJars => _lineageJars;
-    internal HashSet<ModelJarLineage> LinkedLineages => _linkedLineages;
-    internal HashSet<Jar> Operated => _operated;
-    internal List<(Zone Zone, LiquidMark Type, int Count)> PlannedReservations => _plannedReservations;
-    internal List<LiquidReservationChange> TerminalReservationChanges => _terminalReservationChanges;
-    internal List<JarLockChange> TerminalJarLockChanges => _terminalJarLockChanges;
+    internal IReadOnlyList<Jar> Locked => _lockedView;
+    internal IReadOnlyList<(Zone Zone, LiquidMark Type, int Count)> PlannedReservations => _plannedReservationsView;
+    internal IReadOnlyList<LiquidReservationChange> TerminalReservationChanges => _terminalReservationChangesView;
+    internal IReadOnlyList<JarLockChange> TerminalJarLockChanges => _terminalJarLockChangesView;
+
+    internal bool HasMapping(ModelJar key) => _map.ContainsKey(key);
+
+    internal bool TryGetMappedJars(ModelJar key, out IReadOnlyList<Jar> jars)
+    {
+        if (_map.TryGetValue(key, out var mapped))
+        {
+            jars = mapped;
+            return true;
+        }
+
+        jars = Array.Empty<Jar>();
+        return false;
+    }
+
+    internal Jar? FindWorkbenchOperationSource(ModelJar sourceKey, ModelJar targetKey, Zone zone)
+    {
+        if (!_map.TryGetValue(sourceKey, out var sources))
+        {
+            return null;
+        }
+
+        return _map.TryGetValue(targetKey, out var linkedTargets)
+            ? sources.FirstOrDefault(jar =>
+                zone.Jars.Contains(jar) && !_operated.Contains(jar) && linkedTargets.Contains(jar))
+            : sources.FirstOrDefault(jar => zone.Jars.Contains(jar) && !_operated.Contains(jar));
+    }
+
+    internal bool IsOperated(Jar jar) => _operated.Contains(jar);
+
+    internal void MarkOperated(Jar jar) => _operated.Add(jar);
+
+    internal void RecordWorkbenchOperation(Jar jar, ModelJar plannedTarget, bool postconditionSatisfied)
+    {
+        _operated.Add(jar);
+        AddMapping(plannedTarget, jar);
+
+        if (postconditionSatisfied)
+        {
+            return;
+        }
+
+        if (_map.TryGetValue(plannedTarget, out var plannedTargets))
+        {
+            plannedTargets.Remove(jar);
+        }
+
+        AddMapping(new ModelJar(jar.Type, Operated: true), jar);
+    }
+
+    internal void RemoveDelivered(IEnumerable<Jar> delivered)
+    {
+        var deliveredSet = delivered.ToHashSet(ReferenceEqualityComparer.Instance);
+        _locked.RemoveAll(deliveredSet.Contains);
+    }
+
+    internal void ClearPlannedReservations() => _plannedReservations.Clear();
+
+    private void AddMapping(ModelJar key, Jar jar)
+    {
+        if (!_map.TryGetValue(key, out var mapped))
+        {
+            mapped = new List<Jar>();
+            _map[key] = mapped;
+        }
+
+        if (!mapped.Contains(jar))
+        {
+            mapped.Add(jar);
+        }
+    }
 
         internal ExpansionResult BuildLockExpansion(int executionId)
         {
