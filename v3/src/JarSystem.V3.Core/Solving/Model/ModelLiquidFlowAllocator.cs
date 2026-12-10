@@ -13,10 +13,10 @@ internal static class ModelLiquidFlowAllocator
         ModelState lastWorkbenchZone,
         IReadOnlyList<ModelJarLineage> operations,
         out Dictionary<int, (LiquidMark Type, int Count)> gateTransfers,
-        out Dictionary<int, IReadOnlyList<ModelJarLineage>> scheduledoperations)
+        out Dictionary<int, IReadOnlyList<ModelJarLineage>> scheduledOperations)
     {
         gateTransfers = new Dictionary<int, (LiquidMark Type, int Count)>();
-        scheduledoperations = new Dictionary<int, IReadOnlyList<ModelJarLineage>>();
+        scheduledOperations = new Dictionary<int, IReadOnlyList<ModelJarLineage>>();
 
         var main = world.Main.Workbench;
         if (main is null) return false;
@@ -49,9 +49,9 @@ internal static class ModelLiquidFlowAllocator
                     world.Main.StoredLiquidCount + mainTransfer,
                     main.LiquidCapacity,
                     out var orderedMain,
-                    out var mainLiquidAfteroperations))
+                    out var mainLiquidAfterOperations))
                 return false;
-            if (mainLiquidAfteroperations < secondaryTransfer)
+            if (mainLiquidAfterOperations < secondaryTransfer)
                 return false;
             if (!ModelWorkbenchLiquidScheduler.TrySchedule(
                     secondaryOps,
@@ -62,8 +62,8 @@ internal static class ModelLiquidFlowAllocator
                     out _))
                 return false;
 
-            scheduledoperations[ModelState.Main] = orderedMain;
-            scheduledoperations[ModelState.Secondary] = orderedSecondary;
+            scheduledOperations[ModelState.Main] = orderedMain;
+            scheduledOperations[ModelState.Secondary] = orderedSecondary;
         }
         else
         {
@@ -76,7 +76,7 @@ internal static class ModelLiquidFlowAllocator
                     out var orderedMain,
                     out _))
                 return false;
-            scheduledoperations[ModelState.Main] = orderedMain;
+            scheduledOperations[ModelState.Main] = orderedMain;
         }
 
         if (world.Main.StoredLiquidCount + mainTransfer > main.LiquidCapacity)
