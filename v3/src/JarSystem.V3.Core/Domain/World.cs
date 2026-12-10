@@ -26,10 +26,7 @@ public sealed class World
     private bool _sealed;
     private bool _commitFaulted;
     private WorldTransitionScope? _activeScope;
-    private long _commitCounter;
-    private CommitEnvelope? _lastCommit;
-    private readonly List<CommitEnvelope> _commitEnvelopes = [];
-    private readonly List<CommitFaultRecord> _commitFaults = [];
+    private readonly WorldCommitLedger _commitLedger = new();
     private readonly WorldTopology _topology;
     private readonly WorldVersionIndex _versions;
     private readonly WorldExecutionDependencyIndex _executionDependencyIndex;
@@ -120,13 +117,13 @@ public sealed class World
     public bool IsSealed => _sealed;
 
     /// <summary>最近一次成功提交的信封；没有成功提交时为 null。</summary>
-    internal CommitEnvelope? LastCommit => _lastCommit;
+    internal CommitEnvelope? LastCommit => _commitLedger.Last;
 
     /// <summary>最近成功提交的信封序列（有界保留），供内部诊断与测试读取。</summary>
-    internal IReadOnlyList<CommitEnvelope> CommitEnvelopes => _commitEnvelopes;
+    internal IReadOnlyList<CommitEnvelope> CommitEnvelopes => _commitLedger.Envelopes;
 
     /// <summary>提交故障记录；进入故障后世界不再接受普通写命令。</summary>
-    internal IReadOnlyList<CommitFaultRecord> CommitFaults => _commitFaults;
+    internal IReadOnlyList<CommitFaultRecord> CommitFaults => _commitLedger.Faults;
 
     internal bool IsCommitFaulted => _commitFaulted;
 
@@ -532,7 +529,7 @@ public sealed class World
     /// 注册提交参与者。参与者必须在世界产生第一次提交之前注册；同一事实种类只能有一个应用者。
     /// </summary>
     internal void RegisterCommitParticipant(ICommitParticipant participant) =>
-        _participants.Register(participant, _commitCounter > 0);
+        _participants.Register(participant, _commitLedger.HasAnyCommit);
 
 
     internal bool UnregisterCommitObserver(IWorldCommitObserver observer) => _observers.Unregister(observer);
@@ -871,7 +868,7 @@ public sealed class World
             var scope = new WorldTransitionScope(
                 kind,
                 executionId,
-                _commitCounter + 1,
+                _commitLedger.NextCandidateId,
                 new IntentLedger(IncarnationId, kind, logicalActionId ?? DefaultLogicalActionId(kind)));
             var identity = new CommitIdentity(
                 IncarnationId,
@@ -887,7 +884,7 @@ public sealed class World
             {
                 // 修改阶段发生程序异常：已经开始的提交不能当作普通拒绝回滚，
                 // 也不应被记录为成功提交。世界进入故障状态，等待恢复方案。
-                _commitCounter++;
+                _commitLedger.ConsumeId();
                 return Record(RecordFault(
                     scope, kind, executionId, identity, exception, CommitPhase.ResourceMutation));
             }
@@ -898,7 +895,7 @@ public sealed class World
                 {
                     var exception = new InvalidOperationException(
                         $"被拒绝的 {kind} 转移仍修改了状态，违反零副作用契约。");
-                    _commitCounter++;
+                    _commitLedger.ConsumeId();
                     return Record(RecordFault(
                         scope, kind, executionId, identity, exception, CommitPhase.ResourceMutation));
                 }
@@ -916,7 +913,7 @@ public sealed class World
                 var detail = string.Join(
                     ", ",
                     missingExpectedFacts.Select(item => $"{item.Kind}（期望 {item.Expected}，实际 {item.Actual}）"));
-                _commitCounter++;
+                _commitLedger.ConsumeId();
                 return Record(RecordFault(
                     scope,
                     kind,
@@ -953,7 +950,7 @@ public sealed class World
                 scope.ChangedZones.Count > 0 || scope.QueueChanges.Count > 0);
             if (participantValidation.Failure is { } validationFailure)
             {
-                _commitCounter++;
+                _commitLedger.ConsumeId();
                 return Record(RecordFault(
                     scope, kind, executionId, identity, validationFailure, CommitPhase.Validate));
             }
@@ -973,7 +970,7 @@ public sealed class World
             }
             catch (Exception exception)
             {
-                _commitCounter++;
+                _commitLedger.ConsumeId();
                 return Record(RecordFault(
                     scope, kind, executionId, identity, exception, CommitPhase.Identity));
             }
@@ -984,14 +981,14 @@ public sealed class World
                 scope.Facts);
             if (participantApply.Failure is { } applyFailure)
             {
-                _commitCounter++;
+                _commitLedger.ConsumeId();
                 return Record(RecordFault(
                     scope, kind, executionId, identity, applyFailure, CommitPhase.Apply,
                     participantApply.AppliedParticipants));
             }
 
             // Validate 全部通过后才正式消耗提交编号；此前的普通拒绝不推进序列。
-            _commitCounter++;
+            _commitLedger.ConsumeId();
             scope.Commit();
             Publish(scope);
 
@@ -1008,12 +1005,7 @@ public sealed class World
                 .ToArray());
             var envelope = CommitEnvelope.Create(
                 identity, kind, effectiveExecutionId, scope.Facts, changed, changedQueues);
-            _lastCommit = envelope;
-            _commitEnvelopes.Add(envelope);
-            if (_commitEnvelopes.Count > 256)
-            {
-                _commitEnvelopes.RemoveAt(0);
-            }
+            _commitLedger.Append(envelope);
 
             NotifyCommitted(kind, effectiveExecutionId, scope, identity, envelope.Facts, changedQueues);
             return Record(result);
@@ -1041,7 +1033,7 @@ public sealed class World
         // ExecutionLock allocates its ID inside the transition scope; the caller's
         // executionId is intentionally null until that allocation has committed.
         var faultExecutionId = scope.HasAssignedExecutionId ? scope.ExecutionId : executionId;
-        _commitFaults.Add(new CommitFaultRecord(
+        var faultCount = _commitLedger.AddFault(new CommitFaultRecord(
             IncarnationId,
             identity?.CommitId,
             kind,
@@ -1056,7 +1048,7 @@ public sealed class World
             scope.Ledger.PlannedPrimitives,
             scope.Ledger.AppliedPrimitives,
             scope.Ledger.FactDrafts.Count));
-        scope.Ledger.TryFault(_commitFaults.Count);
+        scope.Ledger.TryFault(faultCount);
 
         return WorldCommandResult.Reject(
             WorldCommandRejection.CommitFaulted,
@@ -1103,74 +1095,8 @@ public sealed class World
         return result;
     }
 
-    private List<string> ValidateForSeal()
-    {
-        var problems = new List<string>();
-        var zones = new[] { Resource, Main, Secondary, Order };
-        var seen = new HashSet<Jar>();
-
-        foreach (var zone in zones)
-        {
-            if (zone.Jars.Count > zone.JarCapacity)
-            {
-                problems.Add($"{zone.Name} 的 jar 数量超过容量。");
-            }
-
-            if (zone.StoredLiquidCount < 0 || zone.StoredLiquidCount > zone.LiquidCapacity)
-            {
-                problems.Add($"{zone.Name} 的液体存量越界。");
-            }
-
-            if (zone.ReservedLiquidCount < 0 || zone.ReservedLiquidCount > zone.StoredLiquidCount)
-            {
-                problems.Add($"{zone.Name} 的液体预留越界。");
-            }
-            else if (zone.ReservedLiquidCount != 0)
-            {
-                problems.Add($"{zone.Name} 仍有 {zone.ReservedLiquidCount} 份液体预留未释放。");
-            }
-
-            foreach (var (type, count) in zone.LiquidStocks)
-            {
-                if (type == LiquidMark.Empty || count < 0 || (count > 0 && !zone.AcceptedLiquids.Contains(type)))
-                    problems.Add($"{zone.Name} 的存量液性 {type} 不在接受集合内或数量非法。");
-                var reserved = zone.ReservedLiquidCountForType(type);
-                if (reserved < 0 || reserved > count)
-                    problems.Add($"{zone.Name} 的 {type} 预留越界。");
-            }
-
-            foreach (var jar in zone.Jars)
-            {
-                if (!seen.Add(jar))
-                {
-                    problems.Add($"jar {jar.Type} 同时属于多个区。");
-                }
-
-                if (jar.ExecutionId is not null)
-                {
-                    problems.Add($"jar {jar.Type} 仍被运行中的执行占用。");
-                }
-            }
-        }
-
-        foreach (var zone in zones)
-        {
-            if (zone.Workbench is { } workbench)
-            {
-                if (workbench.OperationQueue.Count > 0)
-                {
-                    problems.Add($"{zone.Name} 的工作台 {workbench.OperationQueue.Count} 个队列项尚未清空。");
-                }
-
-                if (workbench.OperationQueue.HasPendingResults)
-                {
-                    problems.Add($"{zone.Name} 的工作台仍有未取走的结果缓存。");
-                }
-            }
-        }
-
-        return problems;
-    }
+    private List<string> ValidateForSeal() =>
+        WorldSealValidator.Validate([Resource, Main, Secondary, Order]);
 
     private bool AnyZoneContains(Jar jar) =>
         Resource.Jars.Contains(jar) || Main.Jars.Contains(jar) ||

@@ -3,106 +3,6 @@ using JarSystem.V3.Core.Solving.Model;
 
 namespace JarSystem.V3.Core.Solving;
 
-/// <summary>执行事务的状态。</summary>
-public enum ExecutionState
-{
-    Created,
-    Locked,
-    Ready,
-    WaitingBench,
-    Operating,
-    Gate,
-    Delivered,
-    Aborted,
-    Failed,
-    Faulted,
-}
-
-/// <summary>执行事务产生的可观察事件。</summary>
-public enum ExecutionEventKind
-{
-    Locked,
-    GateOpened,
-    OperationApplied,
-    Delivered,
-    Aborted,
-    Failed,
-    OperationWaiting,
-    ActionSkipped,
-    Faulted,
-}
-
-/// <summary>一次计划动作的结构化检查结果；描述字段只供展示，Code 才是稳定机器标识。</summary>
-public sealed record ExecutionStepCheck(
-    string Phase,
-    string Code,
-    bool Passed,
-    string Expected,
-    string Actual,
-    string? FailureReason = null);
-
-/// <summary>一只 jar 在一次放闸中的位置变化；源/目的是放闸前后的列表下标。</summary>
-public sealed record JarMove(Jar Jar, JarType Type, int SourceIndex, int TargetIndex);
-
-/// <summary>一只 jar 在工作台被改写；槽位不变。</summary>
-public sealed record JarChange(Jar Jar, string Zone, int SlotIndex, JarType Before, JarType After);
-
-/// <summary>散装液在一次放闸中的变化。</summary>
-public sealed record LiquidMove(LiquidMark Type, int Moved, int Remaining);
-
-/// <summary>一次路径事件中 Jar 载荷的请求、成功移动与剩余数量。</summary>
-public sealed record JarTransferSummary(int Requested, int Moved, int Remaining);
-public sealed record LiquidReservationChange(Zone Zone, LiquidMark Type, int Reserved, int Consumed, int Released, int Remaining);
-/// <summary>一只 Jar 的执行锁状态变化；ExecutionId 为空表示当前未被执行锁定。</summary>
-public sealed record JarLockChange(Jar Jar, string Zone, int? PreviousExecutionId, int? ExecutionId);
-/// <summary>一次终态清理中取消的工作台队列项与丢弃的待消费结果。</summary>
-public sealed record QueueEntryCancellation(int ExecutionId, JarId JarId, WorkbenchOperation Operation);
-public sealed record QueueEntryEnqueue(int ExecutionId, JarId JarId, WorkbenchOperation Operation, int Position);
-public sealed record PendingWorkbenchResultDiscard(
-    int ExecutionId, JarId JarId, WorkbenchOperation Operation, bool Executed, string? FailureReason, long? ProducedCommitId = null);
-public sealed record QueueResultProduction(
-    int ExecutionId, JarId JarId, WorkbenchOperation Operation,
-    bool Executed, string? FailureReason, JarType? Before, JarType? After, int ReservedLiquidConsumed, long? CommitId = null);
-public sealed record QueueResultConsumption(int ExecutionId, JarId JarId, WorkbenchOperation Operation, long? CommitId = null);
-public sealed record QueueCancellationChange(
-    string Zone,
-    int CancelledEntries,
-    int DiscardedResults,
-    IReadOnlyList<QueueEntryCancellation>? CancelledItems = null,
-    IReadOnlyList<PendingWorkbenchResultDiscard>? DiscardedResultItems = null);
-
-/// <summary>一条执行事件；描述是给人看的，数值是给断言用的。</summary>
-public sealed record ExecutionEvent(
-    ExecutionEventKind Kind,
-    string Description,
-    int JarCount,
-    int LiquidCount,
-    string? FromZone = null,
-    string? ToZone = null,
-    IReadOnlyList<Jar>? Jars = null,
-    IReadOnlyList<JarMove>? JarMoves = null,
-    IReadOnlyList<JarChange>? JarChanges = null,
-    LiquidMove? Liquid = null,
-    int Cost = 1,
-    int Sequence = 0,
-    int SchemaVersion = 0,
-    int? ExecutionId = null,
-    int StageIndex = 0,
-    JarTransferSummary? JarTransfer = null,
-    IReadOnlyList<LiquidReservationChange>? LiquidReservationChanges = null,
-    int ActionIndex = 0,
-    int ActionCount = 0,
-    string? ActionDescription = null,
-    string? StepStatus = null,
-    bool CanRetry = false,
-    IReadOnlyList<ExecutionStepCheck>? StepChecks = null,
-    IReadOnlyList<JarLockChange>? JarLockChanges = null,
-    IReadOnlyList<QueueCancellationChange>? QueueCancellationChanges = null,
-    QueueResultConsumption? QueueResultConsumed = null,
-    QueueResultProduction? QueueResultProduced = null,
-    QueueEntryEnqueue? QueueEntryEnqueued = null,
-    long? CommitId = null);
-
 /// <summary>
 /// 订单实现**过程**：直接用模型计划里的动作驱动世界。
 /// 它不是世界里的实体；世界只看到锁/预留/队列项，私有延续与事件日志在过程里。
@@ -626,40 +526,7 @@ public sealed class Execution
             return new StageCheckResult(index, "完成", true, Array.Empty<string>());
         }
 
-        var stage = _stages[index];
-        var problems = new List<string>();
-        foreach (var requirement in stage.Requirements)
-        {
-            var zone = ZoneByIndex(requirement.Zone);
-            if (requirement.JarType is not null)
-            {
-                var usable = zone.Jars.Count(jar =>
-                    (jar.ExecutionId is null || jar.ExecutionId == _executionId) &&
-                    jar.Type == requirement.JarType &&
-                    _resources.IsOperated(jar) == requirement.Operated);
-                if (usable < requirement.JarCount)
-                {
-                    problems.Add(
-                        $"{zone.Name} 需要 {requirement.JarType}{(requirement.Operated ? "（已操作）" : "（未操作）")}" +
-                        $"×{requirement.JarCount}，可用 {usable}");
-                }
-            }
-            else
-            {
-                // 按液性分账：多液种资源区的 StoredLiquidType 返回 Empty，不能作为判断依据。
-                var own = _executionId is { } id ? zone.ReservedLiquidCountFor(id, requirement.LiquidType) : 0;
-                var stored = zone.LiquidCount(requirement.LiquidType);
-                var available = zone.AvailableLiquidCountFor(requirement.LiquidType) + own;
-                if (stored < requirement.LiquidCount || available < requirement.LiquidCount)
-                {
-                    problems.Add(
-                        $"{zone.Name} 需要 {requirement.LiquidType}×{requirement.LiquidCount}" +
-                        $"（该液性总量 {stored}，可用 {available}）");
-                }
-            }
-        }
-
-        return new StageCheckResult(index, stage.Name, problems.Count == 0, problems);
+        return ExecutionStageEvaluator.Evaluate(_stages[index], ZoneByIndex, _executionId, _resources);
     }
 
     private void Lock()
@@ -818,35 +685,10 @@ public sealed class Execution
         string? stepStatus = "Succeeded",
         long? commitId = null)
     {
-        var prefix = partial ? "部分放闸" : "闸门";
-        var remainingLiquid = Math.Max(0, gate.LiquidCount - liquidMoved);
-        var reservationChanges = new List<LiquidReservationChange>();
-        if (sourceReservedConsumed > 0)
-            reservationChanges.Add(new LiquidReservationChange(source, gate.LiquidType, 0,
-                sourceReservedConsumed, 0, source.ReservedLiquidCountFor(_executionId!.Value, gate.LiquidType)));
-        if (liquidMoved > 0)
-            reservationChanges.Add(new LiquidReservationChange(target, gate.LiquidType, liquidMoved,
-                0, 0, target.ReservedLiquidCountFor(_executionId!.Value, gate.LiquidType)));
-        var remainingJars = requestedJarCount - moves.Count;
-        Emit(new ExecutionEvent(
-            ExecutionEventKind.GateOpened,
-            $"{prefix} {gate.From}→{gate.To}：请求 {requestedJarCount} 只 jar，" +
-            $"接受 {acceptedJarCount} 只、移动 {moves.Count} 只；" +
-            $"{liquidMoved} 份散装液（代价 {moves.Count + liquidMoved}）" +
-            (partial ? $"；停止原因：{stopReason ?? "capacity"}" : ""),
-            moves.Count,
-            liquidMoved,
-            gate.From,
-            gate.To,
-            JarMoves: moves,
-            Liquid: new LiquidMove(gate.LiquidType, liquidMoved, remainingLiquid),
-            Cost: moves.Count + liquidMoved,
-            JarTransfer: new JarTransferSummary(requestedJarCount, moves.Count, remainingJars),
-            LiquidReservationChanges: reservationChanges.Count == 0 ? null : reservationChanges,
-            StepStatus: stepStatus,
-            CanRetry: false,
-            StepChecks: stepChecks,
-            CommitId: commitId));
+        Emit(ExecutionGateEventProjector.Build(
+            gate, source, target, _executionId,
+            sourceReservedConsumed, requestedJarCount, acceptedJarCount,
+            moves, liquidMoved, partial, stopReason, stepChecks, stepStatus, commitId));
     }
 
     private bool StepOperation(WorkbenchAction operation)
