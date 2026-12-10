@@ -828,6 +828,9 @@ public sealed class World
         _executionDependencyIndex.Unregister(executionId);
 
     internal bool HasExecutionDependency(int executionId) =>
+        _executionDependencyIndex.Contains(executionId);
+
+    internal bool HasExecutionDependency(int executionId) =>
         _executionDependencyIndex.ContainsExecution(executionId);
 
     /// <summary>
