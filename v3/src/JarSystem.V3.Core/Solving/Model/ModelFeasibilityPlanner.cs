@@ -73,7 +73,7 @@ public sealed class ModelFeasibilityPath
     public int PredictedCost(World world)
     {
         ArgumentNullException.ThrowIfNull(world);
-        if (!TryResolveLiquidFlow(world, out var transfers, out _))
+        if (!ModelLiquidFlowAllocator.TryResolve(world, LastWorkbenchZone, Operations, out var transfers, out _))
             return int.MaxValue;
         return Cost + transfers.Values.Sum(transfer => transfer.Count);
     }
@@ -133,7 +133,7 @@ public sealed class ModelFeasibilityPath
             if (zone.Jars.Count + incoming > zone.JarCapacity) return false;
         }
 
-        return TryResolveLiquidFlow(world, out _, out _);
+        return ModelLiquidFlowAllocator.TryResolve(world, LastWorkbenchZone, Operations, out _, out _);
     }
 
     /// <summary>把被监视器选中的规则路径具体化为执行器使用的事件计划。</summary>
@@ -144,7 +144,7 @@ public sealed class ModelFeasibilityPath
         if (model.Route.Count != LastWorkbenchZone + 1)
             throw new ArgumentException("模型路线与规则路径不一致。", nameof(model));
 
-        if (!TryResolveLiquidFlow(world, out var liquidTransfers, out var scheduledOperations))
+        if (!ModelLiquidFlowAllocator.TryResolve(world, LastWorkbenchZone, Operations, out var liquidTransfers, out var scheduledOperations))
             throw new InvalidOperationException("当前液体资源无法满足规则路径。");
 
         var actions = new List<ModelAction>();
