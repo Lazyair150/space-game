@@ -1312,25 +1312,19 @@ public sealed class World
                 participantChangedZones,
                 participantChangedQueues);
 
-            var participantResult = WorldCommitParticipantPipeline.Execute(
+            var participantValidation = WorldCommitParticipantPipeline.Validate(
                 participants,
                 participantContext,
                 scope.Facts,
                 scope.ChangedZones.Count > 0 || scope.QueueChanges.Count > 0);
-            if (participantResult.Failure is { } participantFailure)
+            if (participantValidation.Failure is { } validationFailure)
             {
                 _commitCounter++;
                 return Record(RecordFault(
-                    scope,
-                    kind,
-                    executionId,
-                    identity,
-                    participantFailure,
-                    participantResult.FailurePhase!.Value,
-                    participantResult.AppliedParticipants));
+                    scope, kind, executionId, identity, validationFailure, CommitPhase.Validate));
             }
 
-            if (participantResult.Rejection is { } participantRejection)
+            if (participantValidation.Rejection is { } participantRejection)
             {
                 return Record(participantRejection);
             }
@@ -1350,25 +1344,16 @@ public sealed class World
                     scope, kind, executionId, identity, exception, CommitPhase.Identity));
             }
 
-            if (participants.Count > 0)
+            var participantApply = WorldCommitParticipantPipeline.Apply(
+                participants,
+                participantContext with { Phase = CommitPhase.Apply },
+                scope.Facts);
+            if (participantApply.Failure is { } applyFailure)
             {
-                var applyContext = participantContext with { Phase = CommitPhase.Apply };
-                var appliedParticipants = new List<string>();
-                foreach (var participant in participants)
-                {
-                    try
-                    {
-                        participant.Apply(applyContext, scope.Facts);
-                        appliedParticipants.Add(participant.GetType().Name);
-                    }
-                    catch (Exception exception)
-                    {
-                        _commitCounter++;
-                        return Record(RecordFault(
-                            scope, kind, executionId, identity, exception, CommitPhase.Apply,
-                            appliedParticipants));
-                    }
-                }
+                _commitCounter++;
+                return Record(RecordFault(
+                    scope, kind, executionId, identity, applyFailure, CommitPhase.Apply,
+                    participantApply.AppliedParticipants));
             }
 
             // Validate 全部通过后才正式消耗提交编号；此前的普通拒绝不推进序列。
