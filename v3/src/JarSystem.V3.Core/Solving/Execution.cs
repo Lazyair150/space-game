@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving.Model;
 
@@ -117,17 +116,15 @@ public sealed class Execution
     private readonly ModelWorld _model;
     private readonly ModelPlan _plan;
     private readonly ModelFeasibilityPath _rulePath;
-    private readonly List<Jar> _locked;
-    private readonly ReadOnlyCollection<Jar> _lockedView;
-    private readonly Dictionary<ModelJar, List<Jar>> _map;
-    private readonly Dictionary<ModelJarLineage, Jar> _lineageJars =
-        new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<ModelJarLineage> _linkedLineages =
-        new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<Jar> _operated;
-    private readonly List<(Zone Zone, LiquidMark Type, int Count)> _plannedReservations = [];
-    private readonly List<LiquidReservationChange> _terminalReservationChanges = [];
-    private readonly List<JarLockChange> _terminalJarLockChanges = [];
+    private readonly ExecutionResourceBindings _resources;
+    private List<Jar> _locked => _resources.Locked;
+    private Dictionary<ModelJar, List<Jar>> _map => _resources.Map;
+    private Dictionary<ModelJarLineage, Jar> _lineageJars => _resources.LineageJars;
+    private HashSet<ModelJarLineage> _linkedLineages => _resources.LinkedLineages;
+    private HashSet<Jar> _operated => _resources.Operated;
+    private List<(Zone Zone, LiquidMark Type, int Count)> _plannedReservations => _resources.PlannedReservations;
+    private List<LiquidReservationChange> _terminalReservationChanges => _resources.TerminalReservationChanges;
+    private List<JarLockChange> _terminalJarLockChanges => _resources.TerminalJarLockChanges;
     private readonly List<QueueCancellationChange> _terminalQueueCancellationChanges = [];
     // 预留数量只由 Zone 按 ExecutionId 记账；Execution 不复制数量，避免双账本漂移。
     private readonly IReadOnlyList<ModelStage> _stages;
@@ -158,10 +155,7 @@ public sealed class Execution
         _model = model;
         _plan = plan;
         _rulePath = rulePath;
-        _locked = new List<Jar>();
-        _lockedView = _locked.AsReadOnly();
-        _map = new Dictionary<ModelJar, List<Jar>>();
-        _operated = new HashSet<Jar>(ReferenceEqualityComparer.Instance);
+        _resources = new ExecutionResourceBindings(world, model, plan, rulePath);
         _stages = ModelStages.Build(model, plan.Actions);
         _eventStream = new ExecutionEventStream(world, onEvent);
         _state = ExecutionState.Created;
@@ -246,9 +240,9 @@ public sealed class Execution
         var model = ModelWorld.From(world, order);
         var plan = rulePath.BuildPlan(model, world);
         var execution = new Execution(world, order, model, plan, rulePath, onEvent);
-        execution.PlanLockInitialJars();
-        execution.LinkOperationTargets();
-        execution.PlanLiquidReservations();
+        execution._resources.PlanInitialJars();
+        execution._resources.LinkOperationTargets();
+        execution._resources.PlanLiquidReservations();
 
         return execution;
     }
@@ -289,7 +283,7 @@ public sealed class Execution
     /// </summary>
     public int ActualCost => _actualCost;
 
-    public IReadOnlyList<Jar> LockedJars => _lockedView;
+    public IReadOnlyList<Jar> LockedJars => _resources.LockedView;
 
     public int? ExecutionId => _executionId;
 
@@ -590,7 +584,7 @@ public sealed class Execution
                     scope.AddFact(new QueueCancelledFact(_executionId!.Value, cancelled));
                 }
 
-                ReleaseLocked(scope);
+                _resources.ReleaseLocked(_executionId, scope);
                 _state = terminal;
                 return WorldCommandResult.Success();
             });
@@ -739,7 +733,7 @@ public sealed class Execution
                         BusinessIntentKind.ExecutionLock, "ExecutionLock", ["ExecutionBound"]));
                     ledger.Freeze();
                     ledger.SetPlannedExecutionId(executionId);
-                    ledger.AddExpansion(BuildLockExpansion(executionId));
+                    ledger.AddExpansion(_resources.BuildLockExpansion(executionId));
                     ledger.MarkChecked();
                     ledger.MarkApplying();
 
@@ -772,7 +766,7 @@ public sealed class Execution
                         ledger.MarkPrimitiveApplied();
                     }
 
-                    MarkLockedZones(scope);
+                    _resources.MarkLockedZones(scope);
                     var bound = new ExecutionBoundFact(executionId, _locked.Count);
                     scope.AddFact(bound);
                     ledger.AddFactDraft(new FactDraft(nameof(ExecutionBoundFact), bound));
@@ -819,163 +813,16 @@ public sealed class Execution
     }
 
     /// <summary>Lock 的 Check 结果：编号分配、jar 戳记与液体预留的冻结操作列表。</summary>
-    private ExpansionResult BuildLockExpansion(int executionId)
-    {
-        var ops = new List<PrimitiveOp> { new AssignExecutionIdOp(executionId) };
-        ops.AddRange(_locked.Select(jar => new ExecutionStampOp(jar, executionId)));
-        ops.AddRange(_plannedReservations.Select(reservation =>
-            new LiquidReserveOp(reservation.Zone, reservation.Type, reservation.Count, executionId)));
-
-        return new ExpansionResult(
-            ops,
-            [new FactCandidate(nameof(ExecutionBoundFact), null)],
-            Partial: false,
-            StopReason.None,
-            [
-                new ReadDependency(DependencyKind.ZoneJarCount, "locked-jars", _locked.Count),
-                new ReadDependency(DependencyKind.ZoneLiquidCount, "planned-reservations", _plannedReservations.Count),
-            ]);
-    }
 
     /// <summary>
     /// 计划里初始就存在的 jar 按模型初始标记锁定；被操作后产生的新类型
     /// 由 LinkOperationTargets 关联到同一只真实 jar，不额外锁新的。
     /// </summary>
-    private void PlanLockInitialJars()
-    {
-        // 只锁规则路径明确要求的初始来源 Jar；同类型但不属于该路径的库存不应被占用。
-        foreach (var group in _rulePath.Jars.GroupBy(jar => (jar.SourceZone, jar.SourceType)))
-        {
-            var zone = ZoneByIndex(group.Key.SourceZone);
-            var key = new ModelJar(group.Key.SourceType, Operated: false);
-            var required = group.Count();
-            var selected = zone.Jars
-                .Where(jar => jar.ExecutionId is null && jar.Type == group.Key.SourceType)
-                .Take(required)
-                .ToArray();
-
-            if (selected.Length != required)
-            {
-                throw new InvalidOperationException(
-                    $"规则路径需要 {required} 只 {key}（{zone.Name}），当前只有 {selected.Length} 只可用。");
-            }
-
-            if (!_map.TryGetValue(key, out var mapped))
-            {
-                mapped = new List<Jar>();
-                _map[key] = mapped;
-            }
-
-            var lineages = group.ToArray();
-            for (var index = 0; index < lineages.Length; index++)
-            {
-                var jar = selected[index];
-                _locked.Add(jar);
-                mapped.Add(jar);
-                _lineageJars.Add(lineages[index], jar);
-            }
-        }
-    }
 
     /// <summary>
     /// 只读预检：按提交时的同一顺序计算每个区需要预留的液体份额，并验证类型
     /// 与可用量。此时不写世界、不分配执行编号；任何失败都发生在首次写入之前。
     /// </summary>
-    private void PlanLiquidReservations()
-    {
-        _plannedReservations.Clear();
-        // 预留按 (区, 液性) 分账：资源区可同时持有 Yin/Yang，不能用单液种总量判断。
-        var remaining = new Dictionary<(Zone Zone, LiquidMark Type), int>();
-
-        int Available(Zone zone, LiquidMark type) =>
-            remaining.TryGetValue((zone, type), out var value) ? value : zone.AvailableLiquidCountFor(type);
-
-        void Take(Zone zone, LiquidMark type, int amount) =>
-            remaining[(zone, type)] = Available(zone, type) - amount;
-
-        // 预留所有闸门在源区已经可用的散装液；后续闸门依赖前面闸门搬来的液体，
-        // 在 GateTransfer 成功到达目的区后再补预留（预留跟随液体跨区）。
-        foreach (var gate in _plan.Actions
-                     .OfType<GateAction>()
-                     .Where(gate => gate.LiquidCount > 0))
-        {
-            var source = ZoneByIndex(_model.Route[gate.GateIndex].FromZone);
-            var amount = Math.Min(gate.LiquidCount, Available(source, gate.LiquidType));
-            if (amount <= 0)
-            {
-                // 这份液可能由更早的闸门搬入，届时在到达后补预留。
-                continue;
-            }
-
-            _plannedReservations.Add((source, gate.LiquidType, amount));
-            Take(source, gate.LiquidType, amount);
-        }
-
-        foreach (var group in _plan.Actions
-                     .OfType<WorkbenchAction>()
-                     .Where(operation => operation.LiquidCost > 0)
-                     .GroupBy(operation => operation.Zone))
-        {
-            var zone = ZoneByIndex(group.Key);
-            var liquidType = zone.LiquidStocks.Count == 1
-                ? zone.LiquidStocks.Keys.Single()
-                : zone.StoredLiquidType;
-            var amount = Math.Min(group.Sum(operation => operation.LiquidCost), Available(zone, liquidType));
-            if (amount <= 0)
-            {
-                continue;
-            }
-
-            if (liquidType == LiquidMark.Empty)
-            {
-                throw new InvalidOperationException(
-                    $"执行需要预留 {amount} 份工作台存量液（{zone.Name}），但该区没有存量液。");
-            }
-
-            _plannedReservations.Add((zone, liquidType, amount));
-            Take(zone, liquidType, amount);
-        }
-    }
-
-    private void CaptureAndReleaseLiquidReservations(WorldTransitionScope? scope = null)
-    {
-        if (_executionId is not { } id) return;
-        foreach (var zone in new[] { _world.Resource, _world.Main, _world.Secondary, _world.Order })
-        {
-            var details = zone.LiquidReservationDetailsSnapshot()
-                .Where(pair => pair.Key.ExecutionId == id && pair.Value > 0).ToArray();
-            foreach (var detail in details)
-                _terminalReservationChanges.Add(new LiquidReservationChange(zone, detail.Key.Type, 0, 0, detail.Value, 0));
-            zone.ReleaseAllLiquidReservations(id, scope);
-        }
-    }
-
-    private void LinkOperationTargets()
-    {
-        foreach (var operation in _plan.Actions.OfType<WorkbenchAction>())
-        {
-            var lineage = _rulePath.Operations.FirstOrDefault(candidate =>
-                !_linkedLineages.Contains(candidate) &&
-                candidate.OperationZone == operation.Zone &&
-                candidate.SourceType == operation.Source.Type &&
-                candidate.TargetType == operation.Target.Type &&
-                candidate.OperationKind == operation.Kind);
-            if (lineage is null || !_lineageJars.TryGetValue(lineage, out var source))
-            {
-                throw new InvalidOperationException(
-                    $"操作 {operation.Describe()} 无法关联到规则路径中的初始 Jar。");
-            }
-
-            if (!_map.TryGetValue(operation.Target, out var targets))
-            {
-                targets = new List<Jar>();
-                _map[operation.Target] = targets;
-            }
-
-            targets.Add(source);
-            _linkedLineages.Add(lineage);
-        }
-    }
 
     /// <summary>
     /// 一次放闸过程事件：取临时列表，逐只/逐份调用区自己的单件转移；
@@ -1650,48 +1497,6 @@ public sealed class Execution
             QueueResultProduced: queueResultProduced,
             StepChecks: stepChecks,
             CommitId: LatestFaultCommitId(_executionId)));
-    }
-
-    private void ReleaseLocked(WorldTransitionScope scope)
-    {
-        foreach (var jar in _locked)
-        {
-            if (jar.ExecutionId != _executionId)
-            {
-                continue;
-            }
-
-            var zone = new[] { _world.Resource, _world.Main, _world.Secondary, _world.Order }
-                .FirstOrDefault(candidate => candidate.Jars.Contains(jar));
-            if (zone is not null)
-            {
-                _terminalJarLockChanges.Add(new JarLockChange(jar, zone.Name, _executionId, null));
-            }
-
-            jar.ExecutionId = null;
-        }
-
-        MarkLockedZones(scope);
-        CaptureAndReleaseLiquidReservations(scope);
-        _locked.Clear();
-        _map.Clear();
-    }
-
-    private void MarkLockedZones(WorldTransitionScope scope)
-    {
-        var touched = new HashSet<Zone>();
-        foreach (var jar in _locked)
-        {
-            if (_world.Resource.Jars.Contains(jar)) touched.Add(_world.Resource);
-            else if (_world.Main.Jars.Contains(jar)) touched.Add(_world.Main);
-            else if (_world.Secondary.Jars.Contains(jar)) touched.Add(_world.Secondary);
-            else if (_world.Order.Jars.Contains(jar)) touched.Add(_world.Order);
-        }
-
-        foreach (var zone in touched)
-        {
-            scope.MarkChanged(zone);
-        }
     }
 
     private void RecordSkipped(
