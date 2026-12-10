@@ -128,204 +128,204 @@ internal sealed class ExecutionResourceBindings
         }
     }
 
-        internal ExpansionResult BuildLockExpansion(int executionId)
-        {
-            var ops = new List<PrimitiveOp> { new AssignExecutionIdOp(executionId) };
-            ops.AddRange(_locked.Select(jar => new ExecutionStampOp(jar, executionId)));
-            ops.AddRange(_plannedReservations.Select(reservation =>
-                new LiquidReserveOp(reservation.Zone, reservation.Type, reservation.Count, executionId)));
-    
-            return new ExpansionResult(
-                ops,
-                [new FactCandidate(nameof(ExecutionBoundFact), null)],
-                Partial: false,
-                StopReason.None,
-                [
-                    new ReadDependency(DependencyKind.ZoneJarCount, "locked-jars", _locked.Count),
-                    new ReadDependency(DependencyKind.ZoneLiquidCount, "planned-reservations", _plannedReservations.Count),
-                ]);
-        }
+    internal ExpansionResult BuildLockExpansion(int executionId)
+    {
+        var ops = new List<PrimitiveOp> { new AssignExecutionIdOp(executionId) };
+        ops.AddRange(_locked.Select(jar => new ExecutionStampOp(jar, executionId)));
+        ops.AddRange(_plannedReservations.Select(reservation =>
+            new LiquidReserveOp(reservation.Zone, reservation.Type, reservation.Count, executionId)));
 
-        internal void PlanInitialJars()
-        {
-            // 只锁规则路径明确要求的初始来源 Jar；同类型但不属于该路径的库存不应被占用。
-            foreach (var group in _rulePath.Jars.GroupBy(jar => (jar.SourceZone, jar.SourceType)))
-            {
-                var zone = ZoneByIndex(group.Key.SourceZone);
-                var key = new ModelJar(group.Key.SourceType, Operated: false);
-                var required = group.Count();
-                var selected = zone.Jars
-                    .Where(jar => jar.ExecutionId is null && jar.Type == group.Key.SourceType)
-                    .Take(required)
-                    .ToArray();
-    
-                if (selected.Length != required)
-                {
-                    throw new InvalidOperationException(
-                        $"规则路径需要 {required} 只 {key}（{zone.Name}），当前只有 {selected.Length} 只可用。");
-                }
-    
-                if (!_map.TryGetValue(key, out var mapped))
-                {
-                    mapped = new List<Jar>();
-                    _map[key] = mapped;
-                }
-    
-                var lineages = group.ToArray();
-                for (var index = 0; index < lineages.Length; index++)
-                {
-                    var jar = selected[index];
-                    _locked.Add(jar);
-                    mapped.Add(jar);
-                    _lineageJars.Add(lineages[index], jar);
-                }
-            }
-        }
+        return new ExpansionResult(
+            ops,
+            [new FactCandidate(nameof(ExecutionBoundFact), null)],
+            Partial: false,
+            StopReason.None,
+            [
+                new ReadDependency(DependencyKind.ZoneJarCount, "locked-jars", _locked.Count),
+                new ReadDependency(DependencyKind.ZoneLiquidCount, "planned-reservations", _plannedReservations.Count),
+            ]);
+    }
 
-        internal void PlanLiquidReservations()
+    internal void PlanInitialJars()
+    {
+        // 只锁规则路径明确要求的初始来源 Jar；同类型但不属于该路径的库存不应被占用。
+        foreach (var group in _rulePath.Jars.GroupBy(jar => (jar.SourceZone, jar.SourceType)))
         {
-            _plannedReservations.Clear();
-            // 预留按 (区, 液性) 分账：资源区可同时持有 Yin/Yang，不能用单液种总量判断。
-            var remaining = new Dictionary<(Zone Zone, LiquidMark Type), int>();
-    
-            int Available(Zone zone, LiquidMark type) =>
-                remaining.TryGetValue((zone, type), out var value) ? value : zone.AvailableLiquidCountFor(type);
-    
-            void Take(Zone zone, LiquidMark type, int amount) =>
-                remaining[(zone, type)] = Available(zone, type) - amount;
-    
-            // 预留所有闸门在源区已经可用的散装液；后续闸门依赖前面闸门搬来的液体，
-            // 在 GateTransfer 成功到达目的区后再补预留（预留跟随液体跨区）。
-            foreach (var gate in _plan.Actions
-                         .OfType<GateAction>()
-                         .Where(gate => gate.LiquidCount > 0))
+            var zone = ZoneByIndex(group.Key.SourceZone);
+            var key = new ModelJar(group.Key.SourceType, Operated: false);
+            var required = group.Count();
+            var selected = zone.Jars
+                .Where(jar => jar.ExecutionId is null && jar.Type == group.Key.SourceType)
+                .Take(required)
+                .ToArray();
+
+            if (selected.Length != required)
             {
-                var source = ZoneByIndex(_model.Route[gate.GateIndex].FromZone);
-                var amount = Math.Min(gate.LiquidCount, Available(source, gate.LiquidType));
-                if (amount <= 0)
-                {
-                    // 这份液可能由更早的闸门搬入，届时在到达后补预留。
-                    continue;
-                }
-    
-                _plannedReservations.Add((source, gate.LiquidType, amount));
-                Take(source, gate.LiquidType, amount);
+                throw new InvalidOperationException(
+                    $"规则路径需要 {required} 只 {key}（{zone.Name}），当前只有 {selected.Length} 只可用。");
             }
-    
-            foreach (var group in _plan.Actions
-                         .OfType<WorkbenchAction>()
-                         .Where(operation => operation.LiquidCost > 0)
-                         .GroupBy(operation => operation.Zone))
+
+            if (!_map.TryGetValue(key, out var mapped))
             {
-                var zone = ZoneByIndex(group.Key);
-                var liquidType = zone.LiquidStocks.Count == 1
-                    ? zone.LiquidStocks.Keys.Single()
-                    : zone.StoredLiquidType;
-                var amount = Math.Min(group.Sum(operation => operation.LiquidCost), Available(zone, liquidType));
-                if (amount <= 0)
-                {
-                    continue;
-                }
-    
-                if (liquidType == LiquidMark.Empty)
-                {
-                    throw new InvalidOperationException(
-                        $"执行需要预留 {amount} 份工作台存量液（{zone.Name}），但该区没有存量液。");
-                }
-    
-                _plannedReservations.Add((zone, liquidType, amount));
-                Take(zone, liquidType, amount);
+                mapped = new List<Jar>();
+                _map[key] = mapped;
+            }
+
+            var lineages = group.ToArray();
+            for (var index = 0; index < lineages.Length; index++)
+            {
+                var jar = selected[index];
+                _locked.Add(jar);
+                mapped.Add(jar);
+                _lineageJars.Add(lineages[index], jar);
             }
         }
+    }
 
-        internal void CaptureAndReleaseLiquidReservations(int? executionId, WorldTransitionScope? scope = null)
+    internal void PlanLiquidReservations()
+    {
+        _plannedReservations.Clear();
+        // 预留按 (区, 液性) 分账：资源区可同时持有 Yin/Yang，不能用单液种总量判断。
+        var remaining = new Dictionary<(Zone Zone, LiquidMark Type), int>();
+
+        int Available(Zone zone, LiquidMark type) =>
+            remaining.TryGetValue((zone, type), out var value) ? value : zone.AvailableLiquidCountFor(type);
+
+        void Take(Zone zone, LiquidMark type, int amount) =>
+            remaining[(zone, type)] = Available(zone, type) - amount;
+
+        // 预留所有闸门在源区已经可用的散装液；后续闸门依赖前面闸门搬来的液体，
+        // 在 GateTransfer 成功到达目的区后再补预留（预留跟随液体跨区）。
+        foreach (var gate in _plan.Actions
+                     .OfType<GateAction>()
+                     .Where(gate => gate.LiquidCount > 0))
         {
-            if (executionId is not { } id) return;
-            foreach (var zone in new[] { _world.Resource, _world.Main, _world.Secondary, _world.Order })
+            var source = ZoneByIndex(_model.Route[gate.GateIndex].FromZone);
+            var amount = Math.Min(gate.LiquidCount, Available(source, gate.LiquidType));
+            if (amount <= 0)
             {
-                var details = zone.LiquidReservationDetailsSnapshot()
-                    .Where(pair => pair.Key.ExecutionId == id && pair.Value > 0).ToArray();
-                foreach (var detail in details)
-                    _terminalReservationChanges.Add(new LiquidReservationChange(zone, detail.Key.Type, 0, 0, detail.Value, 0));
-                zone.ReleaseAllLiquidReservations(id, scope);
+                // 这份液可能由更早的闸门搬入，届时在到达后补预留。
+                continue;
             }
+
+            _plannedReservations.Add((source, gate.LiquidType, amount));
+            Take(source, gate.LiquidType, amount);
         }
 
-        internal void LinkOperationTargets()
+        foreach (var group in _plan.Actions
+                     .OfType<WorkbenchAction>()
+                     .Where(operation => operation.LiquidCost > 0)
+                     .GroupBy(operation => operation.Zone))
         {
-            foreach (var operation in _plan.Actions.OfType<WorkbenchAction>())
+            var zone = ZoneByIndex(group.Key);
+            var liquidType = zone.LiquidStocks.Count == 1
+                ? zone.LiquidStocks.Keys.Single()
+                : zone.StoredLiquidType;
+            var amount = Math.Min(group.Sum(operation => operation.LiquidCost), Available(zone, liquidType));
+            if (amount <= 0)
             {
-                var lineage = _rulePath.Operations.FirstOrDefault(candidate =>
-                    !_linkedLineages.Contains(candidate) &&
-                    candidate.OperationZone == operation.Zone &&
-                    candidate.SourceType == operation.Source.Type &&
-                    candidate.TargetType == operation.Target.Type &&
-                    candidate.OperationKind == operation.Kind);
-                if (lineage is null || !_lineageJars.TryGetValue(lineage, out var source))
-                {
-                    throw new InvalidOperationException(
-                        $"操作 {operation.Describe()} 无法关联到规则路径中的初始 Jar。");
-                }
-    
-                if (!_map.TryGetValue(operation.Target, out var targets))
-                {
-                    targets = new List<Jar>();
-                    _map[operation.Target] = targets;
-                }
-    
-                targets.Add(source);
-                _linkedLineages.Add(lineage);
+                continue;
             }
+
+            if (liquidType == LiquidMark.Empty)
+            {
+                throw new InvalidOperationException(
+                    $"执行需要预留 {amount} 份工作台存量液（{zone.Name}），但该区没有存量液。");
+            }
+
+            _plannedReservations.Add((zone, liquidType, amount));
+            Take(zone, liquidType, amount);
+        }
+    }
+
+    internal void CaptureAndReleaseLiquidReservations(int? executionId, WorldTransitionScope? scope = null)
+    {
+        if (executionId is not { } id) return;
+        foreach (var zone in new[] { _world.Resource, _world.Main, _world.Secondary, _world.Order })
+        {
+            var details = zone.LiquidReservationDetailsSnapshot()
+                .Where(pair => pair.Key.ExecutionId == id && pair.Value > 0).ToArray();
+            foreach (var detail in details)
+                _terminalReservationChanges.Add(new LiquidReservationChange(zone, detail.Key.Type, 0, 0, detail.Value, 0));
+            zone.ReleaseAllLiquidReservations(id, scope);
+        }
+    }
+
+    internal void LinkOperationTargets()
+    {
+        foreach (var operation in _plan.Actions.OfType<WorkbenchAction>())
+        {
+            var lineage = _rulePath.Operations.FirstOrDefault(candidate =>
+                !_linkedLineages.Contains(candidate) &&
+                candidate.OperationZone == operation.Zone &&
+                candidate.SourceType == operation.Source.Type &&
+                candidate.TargetType == operation.Target.Type &&
+                candidate.OperationKind == operation.Kind);
+            if (lineage is null || !_lineageJars.TryGetValue(lineage, out var source))
+            {
+                throw new InvalidOperationException(
+                    $"操作 {operation.Describe()} 无法关联到规则路径中的初始 Jar。");
+            }
+
+            if (!_map.TryGetValue(operation.Target, out var targets))
+            {
+                targets = new List<Jar>();
+                _map[operation.Target] = targets;
+            }
+
+            targets.Add(source);
+            _linkedLineages.Add(lineage);
+        }
+    }
+
+    internal void ReleaseLocked(int? executionId, WorldTransitionScope scope)
+    {
+        foreach (var jar in _locked)
+        {
+            if (jar.ExecutionId != executionId)
+            {
+                continue;
+            }
+
+            var zone = new[] { _world.Resource, _world.Main, _world.Secondary, _world.Order }
+                .FirstOrDefault(candidate => candidate.Jars.Contains(jar));
+            if (zone is not null)
+            {
+                _terminalJarLockChanges.Add(new JarLockChange(jar, zone.Name, executionId, null));
+            }
+
+            jar.ExecutionId = null;
         }
 
-        internal void ReleaseLocked(int? executionId, WorldTransitionScope scope)
+        MarkLockedZones(scope);
+        CaptureAndReleaseLiquidReservations(executionId, scope);
+        _locked.Clear();
+        _map.Clear();
+    }
+
+    internal void MarkLockedZones(WorldTransitionScope scope)
+    {
+        var touched = new HashSet<Zone>();
+        foreach (var jar in _locked)
         {
-            foreach (var jar in _locked)
-            {
-                if (jar.ExecutionId != executionId)
-                {
-                    continue;
-                }
-    
-                var zone = new[] { _world.Resource, _world.Main, _world.Secondary, _world.Order }
-                    .FirstOrDefault(candidate => candidate.Jars.Contains(jar));
-                if (zone is not null)
-                {
-                    _terminalJarLockChanges.Add(new JarLockChange(jar, zone.Name, executionId, null));
-                }
-    
-                jar.ExecutionId = null;
-            }
-    
-            MarkLockedZones(scope);
-            CaptureAndReleaseLiquidReservations(executionId, scope);
-            _locked.Clear();
-            _map.Clear();
+            if (_world.Resource.Jars.Contains(jar)) touched.Add(_world.Resource);
+            else if (_world.Main.Jars.Contains(jar)) touched.Add(_world.Main);
+            else if (_world.Secondary.Jars.Contains(jar)) touched.Add(_world.Secondary);
+            else if (_world.Order.Jars.Contains(jar)) touched.Add(_world.Order);
         }
 
-        internal void MarkLockedZones(WorldTransitionScope scope)
+        foreach (var zone in touched)
         {
-            var touched = new HashSet<Zone>();
-            foreach (var jar in _locked)
-            {
-                if (_world.Resource.Jars.Contains(jar)) touched.Add(_world.Resource);
-                else if (_world.Main.Jars.Contains(jar)) touched.Add(_world.Main);
-                else if (_world.Secondary.Jars.Contains(jar)) touched.Add(_world.Secondary);
-                else if (_world.Order.Jars.Contains(jar)) touched.Add(_world.Order);
-            }
-    
-            foreach (var zone in touched)
-            {
-                scope.MarkChanged(zone);
-            }
+            scope.MarkChanged(zone);
         }
+    }
 
-        private Zone ZoneByIndex(int index) => index switch
-        {
-            ModelState.Resource => _world.Resource,
-            ModelState.Main => _world.Main,
-            ModelState.Secondary => _world.Secondary,
-            ModelState.Order => _world.Order,
-            _ => throw new InvalidOperationException($"未知的区索引 {index}。"),
-        };
+    private Zone ZoneByIndex(int index) => index switch
+    {
+        ModelState.Resource => _world.Resource,
+        ModelState.Main => _world.Main,
+        ModelState.Secondary => _world.Secondary,
+        ModelState.Order => _world.Order,
+        _ => throw new InvalidOperationException($"未知的区索引 {index}。"),
+    };
 }
