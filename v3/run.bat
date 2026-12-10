@@ -96,8 +96,8 @@ if errorlevel 1 (
 
 :wait_with_powershell
 echo [JarSystem v3] 使用 PowerShell 等待 Web 就绪...
-for /l %%i in (1,1,30) do (
-    powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5080/api/meta' -TimeoutSec 2; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>nul
+for /l %%i in (1,1,15) do (
+    powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5080/api/meta' -TimeoutSec 1; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>nul
     if not errorlevel 1 goto web_ready
     timeout /t 1 /nobreak >nul
 )
@@ -105,8 +105,8 @@ goto web_timeout
 
 :wait_with_curl
 echo [JarSystem v3] 等待 Web 就绪...
-for /l %%i in (1,1,30) do (
-    curl --fail --silent --max-time 2 -o nul http://127.0.0.1:5080/api/meta
+for /l %%i in (1,1,15) do (
+    curl --fail --silent --max-time 1 -o nul http://127.0.0.1:5080/api/meta
     if not errorlevel 1 goto web_ready
     timeout /t 1 /nobreak >nul
 )
