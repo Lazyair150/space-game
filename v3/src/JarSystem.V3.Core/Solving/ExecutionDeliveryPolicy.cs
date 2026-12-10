@@ -48,20 +48,5 @@ internal static class ExecutionDeliveryPolicy
             new ReadOnlyDictionary<JarType, int>(actual));
     }
 
-    public static bool MatchesDemand(
-        IReadOnlyList<Jar> delivered,
-        IReadOnlyDictionary<JarType, int> demand)
-    {
-        ArgumentNullException.ThrowIfNull(delivered);
-        ArgumentNullException.ThrowIfNull(demand);
 
-        var actual = new Dictionary<JarType, int>();
-        foreach (var jar in delivered)
-        {
-            actual[jar.Type] = actual.GetValueOrDefault(jar.Type) + 1;
-        }
-
-        return actual.Count == demand.Count &&
-               demand.All(pair => actual.TryGetValue(pair.Key, out var count) && count == pair.Value);
-    }
 }
