@@ -18,6 +18,7 @@ public sealed class GameSession : IDisposable
     private readonly GameSessionHistory _history = new();
     private readonly SkillEffectRuntime _skillEffects = new();
     private readonly FpsV3WorldAdapter _world = new();
+    private GameSessionWorldCommands _worldCommands = null!;
     private int _tick;
     private readonly MissionProgress _mission = new();
     private SchedulerStateDto? _lastScheduler;
@@ -62,6 +63,8 @@ public sealed class GameSession : IDisposable
             _loadout.Reset();
             _skillOrders = new SkillOrderRuntime(_world.Session, AddSkillEvent, AddLog, AttachDeliveredArtifacts, ReleaseSkill, DrainCommits);
             _skillOrders.Reset(_mission.OwnsBeamSkillStone);
+            _worldCommands = new GameSessionWorldCommands(
+                _world, DrainCommits, _skillOrders.RefreshMonitors, AddSkillEvent, AddLog);
             DrainCommits();
             AddLog("角色 V3 World 已准备；等待玩家完成战前构筑并确认出战。");
             AddLog($"V3 订单服务正在观察 {_skillOrders.Count} 项技能订单；当前资源为空。");
@@ -201,125 +204,29 @@ public sealed class GameSession : IDisposable
         }
     }
 
-    public WorkbenchChangeResult DetachWorkbench(string slotId) => Run(() => DetachWorkbenchCore(slotId));
-
-    private WorkbenchChangeResult DetachWorkbenchCore(string slotId)
+    public WorkbenchChangeResult DetachWorkbench(string slotId) => Run(() =>
     {
-        lock (_sync)
-        {
-            var slot = ResolveWorkbenchSlot(slotId);
-            if (slot is null)
-            {
-                return new WorkbenchChangeResult(false, "未知的工作台槽位。", StateUnsafe());
-            }
+        var result = _worldCommands.DetachWorkbench(slotId);
+        return new WorkbenchChangeResult(result.Accepted, result.Message, StateUnsafe());
+    });
 
-            var result = _world.Session.DetachWorkbench(slot.Value);
-            DrainCommits();
-            if (result.Accepted)
-            {
-                _skillOrders.RefreshMonitors();
-                AddLog($"已从「{ZoneName(slot.Value)}」卸载功法实例；实例资源仍由原 Workbench 持有。");
-            }
-
-            return new WorkbenchChangeResult(result.Accepted, result.Message ?? "工作台卸载被 V3 拒绝。", StateUnsafe());
-        }
-    }
-
-    public ResourceTransferResult TransferJarToWorkbench(string jarId, string slotId, string expectedType) =>
-        Run(() => TransferJarToWorkbenchCore(jarId, slotId, expectedType));
-
-    private ResourceTransferResult TransferJarToWorkbenchCore(string jarId, string slotId, string expectedType)
+    public ResourceTransferResult TransferJarToWorkbench(string jarId, string slotId, string expectedType) => Run(() =>
     {
-        lock (_sync)
-        {
-            var target = ResolveWorkbenchSlot(slotId);
-            if (target is null || ZoneOf(_world.Session.CaptureSnapshot(), target.Value).WorkbenchId is not { } targetWorkbench)
-                return new ResourceTransferResult(false, "目標工作台槽位为空。", StateUnsafe());
+        var result = _worldCommands.TransferJarToWorkbench(jarId, slotId, expectedType);
+        return new ResourceTransferResult(result.Accepted, result.Message, StateUnsafe());
+    });
 
-            var jar = ZoneOf(_world.Session.CaptureSnapshot(), V3Zone.Resource).Jars
-                .FirstOrDefault(candidate => string.Equals(candidate.Id.ToString(), jarId, StringComparison.OrdinalIgnoreCase));
-            if (jar is null)
-                return new ResourceTransferResult(false, "该 Jar 已不在资源区，请刷新后重试。", StateUnsafe());
-
-            var actualType = TypeCode(jar.Type);
-            if (!string.Equals(actualType, expectedType, StringComparison.Ordinal))
-                return new ResourceTransferResult(false, "资源列表已变化；该位置不再是所选 Jar。", StateUnsafe());
-
-            var result = _world.Session.TransferJar(
-                V3ResourceAddress.InZone(V3Zone.Resource),
-                V3ResourceAddress.InWorkbench(targetWorkbench),
-                jar.Id);
-            DrainCommits();
-            if (result.Accepted)
-            {
-                AddEvent("ResourceTransferred", "world", $"资源转移：{actualType} 从资源区进入{ZoneName(target.Value)}。", captureFlowFrame: false);
-                _skillOrders.RefreshMonitors();
-            }
-            return new ResourceTransferResult(result.Accepted, result.Message ?? (result.Accepted ? "Jar 已转移。" : "V3 拒绝转移。"), StateUnsafe());
-        }
-    }
-
-    public ResourceTransferResult TransferLiquidToWorkbench(string slotId, string liquidType) =>
-        Run(() => TransferLiquidToWorkbenchCore(slotId, liquidType));
-
-    private ResourceTransferResult TransferLiquidToWorkbenchCore(string slotId, string liquidType)
+    public ResourceTransferResult TransferLiquidToWorkbench(string slotId, string liquidType) => Run(() =>
     {
-        lock (_sync)
-        {
-            var target = ResolveWorkbenchSlot(slotId);
-            if (target is null || ZoneOf(_world.Session.CaptureSnapshot(), target.Value).WorkbenchId is not { } targetWorkbench)
-                return new ResourceTransferResult(false, "目标工作台槽位为空。", StateUnsafe());
-            if (!Enum.TryParse<V3Liquid>(liquidType, out var type) || type == V3Liquid.Empty)
-                return new ResourceTransferResult(false, "液体类型无效。", StateUnsafe());
+        var result = _worldCommands.TransferLiquidToWorkbench(slotId, liquidType);
+        return new ResourceTransferResult(result.Accepted, result.Message, StateUnsafe());
+    });
 
-            var result = _world.Session.TransferLiquid(
-                V3ResourceAddress.InZone(V3Zone.Resource),
-                V3ResourceAddress.InWorkbench(targetWorkbench),
-                type);
-            DrainCommits();
-            if (result.Accepted)
-            {
-                AddEvent("ResourceTransferred", "world", $"资源转移：1 份{LiquidLabel(type)}液从资源区进入{ZoneName(target.Value)}。", captureFlowFrame: false);
-                _skillOrders.RefreshMonitors();
-            }
-            return new ResourceTransferResult(result.Accepted, result.Message ?? (result.Accepted ? "液体已转移。" : "V3 拒绝转移。"), StateUnsafe());
-        }
-    }
-
-    public WorkbenchChangeResult AttachWorkbench(string slotId, string workbenchId) =>
-        Run(() => AttachWorkbenchCore(slotId, workbenchId));
-
-    private WorkbenchChangeResult AttachWorkbenchCore(string slotId, string workbenchId)
+    public WorkbenchChangeResult AttachWorkbench(string slotId, string workbenchId) => Run(() =>
     {
-        lock (_sync)
-        {
-            var slot = ResolveWorkbenchSlot(slotId);
-            if (slot is null)
-            {
-                return new WorkbenchChangeResult(false, "未知的工作台槽位。", StateUnsafe());
-            }
-
-            if (!_world.TryFindWorkbenchInstance(workbenchId, out var workbench))
-                return new WorkbenchChangeResult(false, "找不到这个工作台实例。", StateUnsafe());
-
-            var result = _world.Session.AttachWorkbench(slot.Value, workbench);
-            DrainCommits();
-            if (result.Accepted)
-            {
-                _skillOrders.RefreshMonitors();
-                AddLog($"工作台 {workbench} 已装配到「{ZoneName(slot.Value)}」。");
-            }
-
-            return new WorkbenchChangeResult(result.Accepted, result.Message ?? "工作台装配被 V3 拒绝。", StateUnsafe());
-        }
-    }
-
-    private static V3Zone? ResolveWorkbenchSlot(string slotId) => slotId switch
-    {
-        "main" => V3Zone.Main,
-        "secondary" => V3Zone.Secondary,
-        _ => null,
-    };
+        var result = _worldCommands.AttachWorkbench(slotId, workbenchId);
+        return new WorkbenchChangeResult(result.Accepted, result.Message, StateUnsafe());
+    });
 
     public GameStateDto State() => Run(StateUnsafe);
 
