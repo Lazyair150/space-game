@@ -54,18 +54,36 @@ function send(method, params = {}) {
 }
 
 async function evaluate(expression) {
-  const response = await send("Runtime.evaluate", {
-    expression,
-    awaitPromise: true,
-    returnByValue: true
-  });
-  if (response.result.exceptionDetails) {
-    throw new Error(response.result.exceptionDetails.text || "Browser evaluation failed.");
+  let lastError;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try {
+      const response = await send("Runtime.evaluate", {
+        expression,
+        awaitPromise: true,
+        returnByValue: true
+      });
+      if (response.result.exceptionDetails) {
+        const message = response.result.exceptionDetails.text || "Browser evaluation failed.";
+        if (/Execution context was destroyed|Cannot find context|Inspected target navigated/i.test(message)) {
+          throw new Error(message);
+        }
+        throw new Error(message);
+      }
+      return response.result.result.value;
+    } catch (error) {
+      lastError = error;
+      if (!/Execution context was destroyed|Cannot find context|Inspected target navigated/i.test(error?.message || "")) {
+        throw error;
+      }
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
   }
-  return response.result.result.value;
+  throw new Error(`Browser page kept navigating after evaluation retries: ${lastError?.message || "unknown error"}`);
 }
 
 try {
+  await send("Page.enable");
+  await send("Runtime.enable");
   const boot = await evaluate(`(async () => {
     const deadline = Date.now() + 20_000;
     while (Date.now() < deadline) {
