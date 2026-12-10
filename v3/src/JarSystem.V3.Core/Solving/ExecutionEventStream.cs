@@ -28,7 +28,7 @@ internal sealed class ExecutionEventStream
     internal bool IsNotifying => _notifying;
 
     internal ExecutionEvent Publish(ExecutionEvent executionEvent, int? executionId, int stageIndex,
-        int nextAction, IReadOnlyList<WorkbenchAction> actions)
+        int nextAction, IReadOnlyList<ModelAction> actions)
     {
         var actionIndex = Math.Min(nextAction, actions.Count);
         var enriched = executionEvent with
