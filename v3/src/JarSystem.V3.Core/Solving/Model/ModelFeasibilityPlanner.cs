@@ -66,16 +66,19 @@ public sealed class ModelFeasibilityPath
     public IReadOnlyDictionary<int, int> RequiredLiquid { get; }
     public int LastWorkbenchZone { get; }
     public int Cost { get; }
-    public string Signature { get; }    public int PredictedCost(World world) => ModelFeasibilityPathEvaluator.PredictedCost(this, world);
+    public string Signature { get; }
 
-    /// <summary>检查该路径最终交付的 Jar 多重集是否与指定订单完全一致。</summary>    public bool MatchesOrder(OrderDemand order) => ModelFeasibilityPathEvaluator.MatchesOrder(this, order);
+    public int PredictedCost(World world) => ModelFeasibilityPathEvaluator.PredictedCost(this, world);
 
-    /// <summary>检查当前世界是否满足这条规则路径的初始资源条件；不改变世界。</summary>    public bool Matches(World world) => ModelFeasibilityPathEvaluator.Matches(this, world);
+    /// <summary>检查该路径最终交付的 Jar 多重集是否与指定订单完全一致。</summary>
+    public bool MatchesOrder(OrderDemand order) => ModelFeasibilityPathEvaluator.MatchesOrder(this, order);
+
+    /// <summary>检查当前世界是否满足这条规则路径的初始资源条件；不改变世界。</summary>
+    public bool Matches(World world) => ModelFeasibilityPathEvaluator.Matches(this, world);
 
     /// <summary>把被监视器选中的规则路径具体化为执行器使用的事件计划。</summary>
     public ModelPlan BuildPlan(ModelWorld model, World world) =>
         ModelPlanBuilder.Build(this, model, world);
-
 }
 
 /// <summary>规则求解结果。Paths 是完整枚举时的全部合法来源组合，不依赖世界库存。</summary>
