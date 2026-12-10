@@ -329,5 +329,8 @@ public sealed class GameSession : IDisposable
         _observer.AddEvent(kind, skillId, label, x, y, radius, width, length, damage,
             originX, originY, captureFlowFrame, durationTicks, element);
 
+    private void AttachDeliveredArtifacts(int? executionId, IReadOnlyList<V3DeliveredJar>? jars) =>
+        _observer.AttachDeliveredArtifacts(executionId, jars);
+
     private void DrainCommits() => _observer.DrainCommits();
 }
