@@ -745,7 +745,7 @@ public sealed class World
         {
             if (scope.ChangedZones.Contains(zone))
             {
-                changed.Add(new ZoneCommitInfo(_topology._topology.ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation));
+                changed.Add(new ZoneCommitInfo(_topology.ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation));
             }
         }
 
@@ -977,7 +977,7 @@ public sealed class World
 
     private WorldCommandResult AttachWorkbench(Zone slot, Workbench workbench, WorldTransitionScope scope)
     {
-        if (!_topology._topology.IsWorkbenchSlot(slot))
+        if (!_topology.IsWorkbenchSlot(slot))
         {
             return WorldCommandResult.Reject(
                 WorldCommandRejection.InvalidArgument,
@@ -1217,7 +1217,7 @@ public sealed class World
                 .OrderBy(info => info.ZoneIndex)
                 .ToArray());
             IReadOnlyList<QueueVersionInfo> participantChangedQueues = Array.AsReadOnly(scope.QueueChanges
-                .Select(queue => new QueueVersionInfo(_topology._topology.QueueName(queue), queue.Version, _topology._topology.QueueWorkbenchId(queue)))
+                .Select(queue => new QueueVersionInfo(_topology.QueueName(queue), queue.Version, _topology.QueueWorkbenchId(queue)))
                 .ToArray());
             var participantContext = new CommitContext(
                 identity.IncarnationId,
