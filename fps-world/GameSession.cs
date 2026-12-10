@@ -118,6 +118,8 @@ public sealed class GameSession : IDisposable
         lock (_sync)
         {
             Reset();
+            var mainInstanceId = _world.InstanceOf(mainPreset.Id);
+            var secondaryInstanceId = _world.InstanceOf(secondaryPreset.Id);
             var ownedSkillIds = Array.AsReadOnly(_skillOrders.Skills.Where(skill => skill.Unlocked)
                 .Select(skill => skill.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray());
             var loadoutSnapshot = _loadout.Freeze(
