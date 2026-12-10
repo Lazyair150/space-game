@@ -14,6 +14,7 @@ public sealed class V3WorldSession : IDisposable
     private readonly V3Domain.World _world;
     private readonly V3ContractMapper _mapper;
     private readonly V3SnapshotProjector _projector;
+    private readonly V3ExecutionEventProjector _executionEventProjector;
     private readonly V3ResourceAddressResolver _addressResolver;
     private readonly V3Solving.WorldScheduler _scheduler;
     private readonly int _ownerThreadId;
@@ -47,6 +48,7 @@ public sealed class V3WorldSession : IDisposable
             resourceLiquidCapacity: options.ResourceLiquidCapacity,
             resourceAcceptedLiquids: options.ResourceAcceptedLiquids?.Select(liquid => V3ContractMapper.ToCore(liquid)));
         _projector = new V3SnapshotProjector(_world, _identities, _mapper);
+        _executionEventProjector = new V3ExecutionEventProjector(_world, _mapper);
         _addressResolver = new V3ResourceAddressResolver(_world, _identities);
 
         // Commit participants must be registered before the first bootstrap transition.
@@ -485,141 +487,7 @@ public sealed class V3WorldSession : IDisposable
         if (!_identities.TryGetExecution(handle, out var execution))
             throw new ArgumentException($"找不到 Execution：{handle}。", nameof(handle));
 
-        static V3ExecutionJar ProjectJar(V3WorldSession session, V3Domain.Jar jar) =>
-            new(V3SessionIdentityRegistry.GetJarId(jar), session.ToApi(jar.Type).Shape, V3WorldSession.ToApi(jar.Type.Liquid));
-
-        var events = new List<V3ExecutionEvent>(execution.Events.Count);
-        foreach (var item in execution.Events)
-        {
-            IReadOnlyList<V3DeliveredJar>? delivered = null;
-            if (item.Kind == V3Solving.ExecutionEventKind.Delivered && item.Jars is { Count: > 0 } deliveredJars)
-            {
-                delivered = Array.AsReadOnly(deliveredJars
-                    .Select(jar => new V3DeliveredJar(V3SessionIdentityRegistry.GetJarId(jar), ToApi(jar.Type).Shape, ToApi(jar.Type.Liquid)))
-                    .ToArray());
-            }
-
-            IReadOnlyList<V3ExecutionJar>? jars = item.Jars is { Count: > 0 } participants
-                ? Array.AsReadOnly(participants.Select(jar => ProjectJar(this, jar)).ToArray())
-                : null;
-            IReadOnlyList<V3ExecutionJarMove>? moves = item.JarMoves is { Count: > 0 } jarMoves
-                ? Array.AsReadOnly(jarMoves.Select(move => new V3ExecutionJarMove(
-                    V3SessionIdentityRegistry.GetJarId(move.Jar),
-                    ToApi(move.Type).Shape,
-                    ToApi(move.Type.Liquid),
-                    item.FromZone ?? string.Empty,
-                    item.ToZone ?? string.Empty,
-                    move.SourceIndex,
-                    move.TargetIndex)).ToArray())
-                : null;
-            IReadOnlyList<V3ExecutionJarChange>? changes = item.JarChanges is { Count: > 0 } jarChanges
-                ? Array.AsReadOnly(jarChanges.Select(change => new V3ExecutionJarChange(
-                    V3SessionIdentityRegistry.GetJarId(change.Jar),
-                    ToApi(change.Before).Shape,
-                    ToApi(change.Before).Liquid,
-                    ToApi(change.After).Shape,
-                    ToApi(change.After).Liquid,
-                    change.Zone,
-                    change.SlotIndex)).ToArray())
-                : null;
-            var liquidMove = item.Liquid is { } liquid
-                ? new V3ExecutionLiquidMove(ToApi(liquid.Type), liquid.Moved, liquid.Remaining)
-                : null;
-            var jarTransfer = item.JarTransfer is { } transfer
-                ? new V3ExecutionJarTransfer(transfer.Requested, transfer.Moved, transfer.Remaining)
-                : null;
-            IReadOnlyList<V3ExecutionLiquidReservationChange>? reservationChanges =
-                item.LiquidReservationChanges is { Count: > 0 } reservationItems
-                    ? Array.AsReadOnly(reservationItems.Select(reservation => new V3ExecutionLiquidReservationChange(
-                        ToApi(reservation.Zone),
-                        ToApi(reservation.Type),
-                        reservation.Reserved,
-                        reservation.Consumed,
-                        reservation.Released,
-                        reservation.Remaining)).ToArray())
-                    : null;
-            IReadOnlyList<V3ExecutionJarLockChange>? lockChanges =
-                item.JarLockChanges is { Count: > 0 } lockItems
-                    ? Array.AsReadOnly(lockItems.Select(change => new V3ExecutionJarLockChange(
-                        V3SessionIdentityRegistry.GetJarId(change.Jar),
-                        change.Zone,
-                        change.PreviousExecutionId,
-                        change.ExecutionId)).ToArray())
-                    : null;
-            IReadOnlyList<V3ExecutionQueueCancellationChange>? queueCancellationChanges =
-                item.QueueCancellationChanges is { Count: > 0 } queueItems
-                    ? Array.AsReadOnly(queueItems.Select(change => new V3ExecutionQueueCancellationChange(
-                        change.Zone,
-                        change.CancelledEntries,
-                        change.DiscardedResults,
-                        change.CancelledItems is { Count: > 0 } cancelledItems
-                            ? Array.AsReadOnly(cancelledItems.Select(entry => new V3ExecutionQueueEntryCancellation(
-                                entry.ExecutionId, new V3JarId(entry.JarId.Value), entry.Operation.ToString())).ToArray())
-                            : null,
-                        change.DiscardedResultItems is { Count: > 0 } discardedItems
-                            ? Array.AsReadOnly(discardedItems.Select(result => new V3ExecutionPendingResultDiscard(
-                                result.ExecutionId, new V3JarId(result.JarId.Value), result.Operation.ToString(),
-                                result.Executed, result.FailureReason, result.ProducedCommitId)).ToArray())
-                            : null)).ToArray())
-                    : null;
-            var queueResultConsumed = item.QueueResultConsumed is { } consumed
-                ? new V3ExecutionQueueResultConsumption(
-                    consumed.ExecutionId, new V3JarId(consumed.JarId.Value), consumed.Operation.ToString(), consumed.CommitId)
-                : null;
-            var queueResultProduced = item.QueueResultProduced is { } produced
-                ? new V3ExecutionQueueResultProduction(
-                    produced.ExecutionId,
-                    new V3JarId(produced.JarId.Value),
-                    produced.Operation.ToString(),
-                    produced.Executed,
-                    produced.FailureReason,
-                    produced.Before?.ToString(),
-                    produced.After?.ToString(),
-                    produced.ReservedLiquidConsumed,
-                    produced.CommitId)
-                : null;
-
-            events.Add(new V3ExecutionEvent(
-                handle,
-                execution.ExecutionId,
-                item.Sequence,
-                item.Kind.ToString(),
-                item.Description,
-                item.Cost,
-                item.JarCount,
-                item.LiquidCount,
-                item.StageIndex,
-                item.FromZone,
-                item.ToZone,
-                delivered,
-                jars,
-                moves,
-                changes,
-                liquidMove,
-                jarTransfer,
-                reservationChanges,
-                item.ActionIndex,
-                item.ActionCount,
-                item.ActionDescription,
-                item.StepStatus,
-                item.CanRetry,
-                item.StepChecks is { Count: > 0 } checks
-                    ? Array.AsReadOnly(checks.Select(check => new V3ExecutionStepCheck(
-                        check.Phase, check.Code, check.Passed, check.Expected, check.Actual, check.FailureReason)).ToArray())
-                    : null,
-                lockChanges,
-                queueCancellationChanges,
-                queueResultConsumed,
-                queueResultProduced,
-                item.QueueEntryEnqueued is { } enqueued
-                    ? new V3ExecutionQueueEntryEnqueue(
-                        enqueued.ExecutionId, new V3JarId(enqueued.JarId.Value), enqueued.Operation.ToString(), enqueued.Position)
-                    : null,
-                item.CommitId,
-                Id));
-        }
-
-        return Array.AsReadOnly(events.ToArray());
+        return _executionEventProjector.Project(handle, execution, Id);
     }
 
     internal void EnsureCanDispose()
@@ -889,7 +757,4 @@ public sealed class V3WorldSession : IDisposable
 
     private V3Domain.JarType ToCore(V3JarType type) => _mapper.ToCore(type);
     private static V3Domain.LiquidMark ToCore(V3Liquid liquid) => V3ContractMapper.ToCore(liquid);
-    private V3JarType ToApi(V3Domain.JarType type) => _mapper.ToApi(type);
-    private static V3Liquid ToApi(V3Domain.LiquidMark liquid) => V3ContractMapper.ToApi(liquid);
-    private V3Zone ToApi(V3Domain.Zone zone) => _mapper.ToApi(zone, _world);
 }
