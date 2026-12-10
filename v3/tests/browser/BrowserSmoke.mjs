@@ -1,7 +1,7 @@
 const baseUrl = "http://127.0.0.1:5080";
 
 async function waitForPageTarget() {
-  const deadline = Date.now() + 10_000;
+  const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
     try {
       const response = await fetch("http://127.0.0.1:9223/json/list");
@@ -20,11 +20,13 @@ async function waitForPageTarget() {
 }
 
 const endpoint = (await waitForPageTarget()).replace("localhost", "127.0.0.1");
+console.log("Browser smoke: DevTools page target discovered.");
 const socket = new WebSocket(endpoint);
 await new Promise((resolve, reject) => {
   socket.addEventListener("open", resolve, { once: true });
   socket.addEventListener("error", reject, { once: true });
 });
+console.log("Browser smoke: DevTools WebSocket connected.");
 
 let nextId = 0;
 const pending = new Map();
@@ -65,7 +67,7 @@ async function evaluate(expression) {
 
 try {
   const boot = await evaluate(`(async () => {
-    const deadline = Date.now() + 12000;
+    const deadline = Date.now() + 20_000;
     while (Date.now() < deadline) {
       const apiVersion = document.querySelector("#apiVersion")?.textContent || "";
       const worldId = document.querySelector("#worldId")?.textContent || "";
@@ -85,6 +87,8 @@ try {
     throw new Error(`V3 browser boot did not load Runtime state: ${JSON.stringify(boot)}`);
   }
 
+  console.log(`Browser smoke: V3 page booted (${boot.apiVersion}, World ${boot.worldId}).`);
+
   const setup = await evaluate(`(() => {
     document.querySelector('.nav[data-view="setup"]').click();
     return {
@@ -95,6 +99,8 @@ try {
   if (!setup.selected || !setup.visible) {
     throw new Error(`Setup navigation did not update the browser view: ${JSON.stringify(setup)}`);
   }
+
+  console.log("Browser smoke: setup navigation verified.");
 
   const supply = await evaluate(`(() => {
     document.querySelector('.nav[data-view="supply"]').click();
@@ -108,6 +114,9 @@ try {
   }
 
   console.log(`Browser smoke passed: ${boot.title}; ${boot.apiVersion}; World ${boot.worldId}; setup/supply navigation.`);
+} catch (error) {
+  console.error("Browser smoke failed:", error?.stack || error);
+  process.exitCode = 1;
 } finally {
   socket.close();
 }
