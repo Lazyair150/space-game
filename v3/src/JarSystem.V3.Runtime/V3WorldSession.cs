@@ -17,12 +17,7 @@ public sealed class V3WorldSession : IDisposable
     private readonly Dictionary<int, V3ShapeDefinition> _shapeById;
     private readonly V3Solving.WorldScheduler _scheduler;
     private readonly int _ownerThreadId;
-    private readonly Dictionary<V3WorkbenchId, V3Domain.Workbench> _workbenches = [];
-    private readonly Dictionary<V3JarId, V3Domain.Jar> _jars = [];
-    private readonly Dictionary<V3Domain.Jar, V3JarId> _jarIds = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<V3ExecutionHandle, V3Solving.Execution> _executions = [];
-    private readonly Dictionary<V3Solving.Execution, V3ExecutionHandle> _executionHandles =
-        new(ReferenceEqualityComparer.Instance);
+    private readonly V3SessionIdentityRegistry _identities = new();
     private readonly List<V3CommitRecord> _commits = [];
     private IDisposable? _commitSubscription;
     private const int CommitBufferCapacity = 256;
@@ -57,8 +52,8 @@ public sealed class V3WorldSession : IDisposable
         // Commit participants must be registered before the first bootstrap transition.
         configureCoreWorld?.Invoke(_world);
 
-        if (main is not null) RegisterWorkbench(main);
-        if (secondary is not null) RegisterWorkbench(secondary);
+        if (main is not null) _identities.RegisterWorkbench(main);
+        if (secondary is not null) _identities.RegisterWorkbench(secondary);
 
         if (options.InitialResourceLiquidCount < 0)
             throw new ArgumentOutOfRangeException(nameof(options.InitialResourceLiquidCount));
@@ -81,7 +76,7 @@ public sealed class V3WorldSession : IDisposable
                 ? new V3Domain.Jar(ToCore(seed.Type), new V3Domain.JarId(identity))
                 : new V3Domain.Jar(ToCore(seed.Type));
             EnsureBootstrap(_world.BootstrapAddJar(zone, jar));
-            RegisterJar(jar);
+            _identities.RegisterJar(jar);
         }
 
         EnsureBootstrap(_world.Seal());
@@ -129,10 +124,10 @@ public sealed class V3WorldSession : IDisposable
         ArgumentNullException.ThrowIfNull(definition);
         var workbench = CreateCoreWorkbench(definition);
         var id = ToApi(workbench.Id);
-        if (_workbenches.ContainsKey(id))
+        if (_identities.ContainsWorkbench(id))
             throw new ArgumentException($"Workbench 身份重复：{id}。", nameof(definition));
 
-        RegisterWorkbench(workbench);
+        _identities.RegisterWorkbench(workbench);
         NotifyStateChanged("workbench-created");
         return id;
     }
@@ -143,7 +138,7 @@ public sealed class V3WorldSession : IDisposable
         if (guard is { } rejected) return rejected;
         if (slot is not (V3Zone.Main or V3Zone.Secondary))
             return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "只能装配到 Main 或 Secondary 工作台槽位。");
-        if (!_workbenches.TryGetValue(workbenchId, out var workbench))
+        if (!_identities.TryGetWorkbench(workbenchId, out var workbench))
             return V3CommandResult.Reject(V3ErrorCode.NotFound, $"找不到 Workbench：{workbenchId}。");
 
         var result = _world.TryAttachWorkbench(GetCoreZone(slot), workbench);
@@ -218,7 +213,7 @@ public sealed class V3WorldSession : IDisposable
         var guard = CheckWritable();
         if (guard is { } rejected) return rejected;
         if (!TryResolveAddress(source, out var zone, out var addressError)) return addressError;
-        if (!_jars.TryGetValue(jarId, out var jar))
+        if (!_identities.TryGetJar(jarId, out var jar))
             return V3CommandResult.Reject(V3ErrorCode.NotFound, $"找不到 Jar：{jarId}。");
 
         var result = _world.TryRemoveJar(zone, jar);
@@ -226,8 +221,7 @@ public sealed class V3WorldSession : IDisposable
         var apiResult = Map(result);
         if (apiResult.Accepted)
         {
-            _jars.Remove(jarId);
-            _jarIds.Remove(jar);
+            _identities.UnregisterJar(jar, jarId);
             NotifyStateChanged("jar-removed");
         }
         return apiResult;
@@ -242,7 +236,7 @@ public sealed class V3WorldSession : IDisposable
         if (guard is { } rejected) return rejected;
         if (!TryResolveCoreAddress(source, out var coreSource, out var sourceError)) return sourceError;
         if (!TryResolveCoreAddress(target, out var coreTarget, out var targetError)) return targetError;
-        if (!_jars.TryGetValue(jarId, out var jar))
+        if (!_identities.TryGetJar(jarId, out var jar))
             return V3CommandResult.Reject(V3ErrorCode.NotFound, $"找不到 Jar：{jarId}。");
 
         var result = _world.TryTransferJar(coreSource, coreTarget, jar);
@@ -358,8 +352,7 @@ public sealed class V3WorldSession : IDisposable
         }
 
         executionHandle = V3ExecutionHandle.New();
-        _executions.Add(executionHandle, execution);
-        _executionHandles.Add(execution, executionHandle);
+        _identities.RegisterExecution(executionHandle, execution);
         NotifyStateChanged("order-started");
         return V3CommandResult.Success(executionHandle.Value);
     }
@@ -371,7 +364,7 @@ public sealed class V3WorldSession : IDisposable
         if (guard is { } rejected) return rejected;
         if (string.IsNullOrWhiteSpace(reason))
             return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, "终止原因不能为空。");
-        if (!_executions.TryGetValue(handle, out var execution))
+        if (!_identities.TryGetExecution(handle, out var execution))
             return V3CommandResult.Reject(V3ErrorCode.NotFound, $"找不到 Execution：{handle}。");
         if (execution.State is V3Solving.ExecutionState.Delivered or V3Solving.ExecutionState.Aborted or V3Solving.ExecutionState.Failed or V3Solving.ExecutionState.Faulted)
             return V3CommandResult.Reject(V3ErrorCode.RuleRejected, "终态 Execution 不能再次终止。", "ExecutionTerminal");
@@ -440,7 +433,7 @@ public sealed class V3WorldSession : IDisposable
     public bool TryGetExecution(V3ExecutionHandle handle, out V3ExecutionSnapshot? snapshot)
     {
         EnsureReadable();
-        if (!_executions.TryGetValue(handle, out var execution))
+        if (!_identities.TryGetExecution(handle, out var execution))
         {
             snapshot = null;
             return false;
@@ -460,11 +453,11 @@ public sealed class V3WorldSession : IDisposable
             CaptureZone(V3Zone.Secondary, _world.Secondary),
             CaptureZone(V3Zone.Order, _world.Order),
         };
-        var workbenches = _workbenches
+        var workbenches = _identities.Workbenches
             .Select(pair => CaptureWorkbench(pair.Key, pair.Value))
             .OrderBy(item => item.Id.Value)
             .ToArray();
-        var executions = _executions
+        var executions = _identities.Executions
             .Select(pair => CaptureExecution(pair.Value))
             .ToArray();
 
@@ -514,11 +507,11 @@ public sealed class V3WorldSession : IDisposable
     public IReadOnlyList<V3ExecutionEvent> GetExecutionEvents(V3ExecutionHandle handle)
     {
         EnsureReadable();
-        if (!_executions.TryGetValue(handle, out var execution))
+        if (!_identities.TryGetExecution(handle, out var execution))
             throw new ArgumentException($"找不到 Execution：{handle}。", nameof(handle));
 
         static V3ExecutionJar ProjectJar(V3WorldSession session, V3Domain.Jar jar) =>
-            new(GetJarId(jar), session.ToApi(jar.Type).Shape, V3WorldSession.ToApi(jar.Type.Liquid));
+            new(V3SessionIdentityRegistry.GetJarId(jar), session.ToApi(jar.Type).Shape, V3WorldSession.ToApi(jar.Type.Liquid));
 
         var events = new List<V3ExecutionEvent>(execution.Events.Count);
         foreach (var item in execution.Events)
@@ -527,7 +520,7 @@ public sealed class V3WorldSession : IDisposable
             if (item.Kind == V3Solving.ExecutionEventKind.Delivered && item.Jars is { Count: > 0 } deliveredJars)
             {
                 delivered = Array.AsReadOnly(deliveredJars
-                    .Select(jar => new V3DeliveredJar(GetJarId(jar), ToApi(jar.Type).Shape, ToApi(jar.Type.Liquid)))
+                    .Select(jar => new V3DeliveredJar(V3SessionIdentityRegistry.GetJarId(jar), ToApi(jar.Type).Shape, ToApi(jar.Type.Liquid)))
                     .ToArray());
             }
 
@@ -536,7 +529,7 @@ public sealed class V3WorldSession : IDisposable
                 : null;
             IReadOnlyList<V3ExecutionJarMove>? moves = item.JarMoves is { Count: > 0 } jarMoves
                 ? Array.AsReadOnly(jarMoves.Select(move => new V3ExecutionJarMove(
-                    GetJarId(move.Jar),
+                    V3SessionIdentityRegistry.GetJarId(move.Jar),
                     ToApi(move.Type).Shape,
                     ToApi(move.Type.Liquid),
                     item.FromZone ?? string.Empty,
@@ -546,7 +539,7 @@ public sealed class V3WorldSession : IDisposable
                 : null;
             IReadOnlyList<V3ExecutionJarChange>? changes = item.JarChanges is { Count: > 0 } jarChanges
                 ? Array.AsReadOnly(jarChanges.Select(change => new V3ExecutionJarChange(
-                    GetJarId(change.Jar),
+                    V3SessionIdentityRegistry.GetJarId(change.Jar),
                     ToApi(change.Before).Shape,
                     ToApi(change.Before).Liquid,
                     ToApi(change.After).Shape,
@@ -573,7 +566,7 @@ public sealed class V3WorldSession : IDisposable
             IReadOnlyList<V3ExecutionJarLockChange>? lockChanges =
                 item.JarLockChanges is { Count: > 0 } lockItems
                     ? Array.AsReadOnly(lockItems.Select(change => new V3ExecutionJarLockChange(
-                        GetJarId(change.Jar),
+                        V3SessionIdentityRegistry.GetJarId(change.Jar),
                         change.Zone,
                         change.PreviousExecutionId,
                         change.ExecutionId)).ToArray())
@@ -669,11 +662,7 @@ public sealed class V3WorldSession : IDisposable
         _commitSubscription?.Dispose();
         _commitSubscription = null;
         _commits.Clear();
-        _workbenches.Clear();
-        _jars.Clear();
-        _jarIds.Clear();
-        _executions.Clear();
-        _executionHandles.Clear();
+        _identities.Clear();
         _observerErrors.Clear();
         GC.SuppressFinalize(this);
     }
@@ -716,29 +705,9 @@ public sealed class V3WorldSession : IDisposable
 
     private void ReconcileActiveJarIndexes()
     {
-        var activeJars = new HashSet<V3Domain.Jar>(ReferenceEqualityComparer.Instance);
-        foreach (var zone in new[] { _world.Resource, _world.Main, _world.Secondary, _world.Order })
-        {
-            foreach (var jar in zone.Jars)
-            {
-                activeJars.Add(jar);
-            }
-        }
-
-        foreach (var pair in _jarIds.ToArray())
-        {
-            if (activeJars.Contains(pair.Key))
-            {
-                continue;
-            }
-
-            _jarIds.Remove(pair.Key);
-            if (_jars.TryGetValue(pair.Value, out var registered) &&
-                ReferenceEquals(registered, pair.Key))
-            {
-                _jars.Remove(pair.Value);
-            }
-        }
+        _identities.ReconcileActiveJars(
+            _world.Resource.Jars.Concat(_world.Main.Jars)
+                .Concat(_world.Secondary.Jars).Concat(_world.Order.Jars));
     }
 
     private V3ZoneSnapshot CaptureCommitZone(V3Domain.ZoneResourceSnapshot zone)
@@ -754,7 +723,7 @@ public sealed class V3WorldSession : IDisposable
             new V3JarId(jar.JarId.Value),
             ToApi(jar.Shape, jar.Liquid),
             jar.ExecutionId is not null,
-            FindExecutionHandle(jar.ExecutionId),
+            _identities.FindExecutionHandle(jar.ExecutionId),
             jar.ExecutionId)).ToArray();
         var stocks = (zone.LiquidStocks ?? Array.Empty<V3Domain.LiquidStockSnapshot>())
             .OrderBy(stock => stock.Type)
@@ -817,7 +786,7 @@ public sealed class V3WorldSession : IDisposable
 
     private int FindSlotGeneration(V3Domain.WorkbenchId workbenchId)
     {
-        if (!_workbenches.TryGetValue(new V3WorkbenchId(workbenchId.Value), out var workbench))
+        if (!_identities.TryGetWorkbench(new V3WorkbenchId(workbenchId.Value), out var workbench))
             return 0;
         return _world.TryGetWorkbenchZone(workbench.Id, out var zone) && zone is not null
             ? zone.Generation
@@ -827,10 +796,10 @@ public sealed class V3WorldSession : IDisposable
     private V3ZoneSnapshot CaptureZone(V3Zone id, V3Domain.Zone zone)
     {
         var jars = zone.Jars.Select(jar => new V3JarSnapshot(
-            GetJarId(jar),
+            V3SessionIdentityRegistry.GetJarId(jar),
             ToApi(jar.Type),
             jar.IsOccupied,
-            FindExecutionHandle(jar.ExecutionId),
+            _identities.FindExecutionHandle(jar.ExecutionId),
             jar.ExecutionId)).ToArray();
         var stocks = zone.LiquidStocks
             .OrderBy(pair => pair.Key)
@@ -899,7 +868,7 @@ public sealed class V3WorldSession : IDisposable
 
     private V3ExecutionSnapshot CaptureExecution(V3Solving.Execution execution) =>
         new(
-            _executionHandles[execution],
+            _identities.GetExecutionHandle(execution),
             Enum.Parse<V3ExecutionState>(execution.State.ToString()),
             execution.StepCount,
             execution.EventCount,
@@ -911,13 +880,6 @@ public sealed class V3WorldSession : IDisposable
             execution.ActualCost,
             execution.ExecutionId);
 
-    private V3ExecutionHandle? FindExecutionHandle(int? executionId)
-    {
-        if (executionId is null) return null;
-        var execution = _executions.Values.FirstOrDefault(item => item.ExecutionId == executionId);
-        return execution is null ? null : _executionHandles[execution];
-    }
-
     /// <summary>
     /// 取得罐子的对外身份。身份由 Core 侧 <see cref="V3Domain.Jar.Id"/> 派生，
     /// 因此同一只罐子在任何会话与重放中都对应同一个 <see cref="V3JarId"/>；
@@ -928,8 +890,8 @@ public sealed class V3WorldSession : IDisposable
         V3Domain.Jar jar,
         out V3JarId jarId)
     {
-        jarId = GetJarId(jar);
-        if (_jars.TryGetValue(jarId, out var existing))
+        jarId = V3SessionIdentityRegistry.GetJarId(jar);
+        if (_identities.TryGetJar(jarId, out var existing))
         {
             // Preserve the existing Core rejection contract for an identity that is
             // still active in the World. A stale Runtime-only entry is an invariant
@@ -951,7 +913,7 @@ public sealed class V3WorldSession : IDisposable
         // the Core transition. Allocation/invariant failures therefore happen before
         // the World changes. The owner-thread command is synchronous, so this
         // temporary registration is not observable by another host command.
-        jarId = RegisterJar(jar);
+        jarId = _identities.RegisterJar(jar);
 
         V3Domain.WorldCommandResult result;
         try
@@ -960,7 +922,7 @@ public sealed class V3WorldSession : IDisposable
         }
         catch
         {
-            if (!_world.IsCommitFaulted) UnregisterJar(jar, jarId);
+            if (!_world.IsCommitFaulted) _identities.UnregisterJar(jar, jarId);
             throw;
         }
 
@@ -969,7 +931,7 @@ public sealed class V3WorldSession : IDisposable
         {
             // CommitFaulted may have happened after Zone.ApplyAddJar. Keep the index
             // when the World is faulted because the physical Jar may already exist.
-            if (!_world.IsCommitFaulted) UnregisterJar(jar, jarId);
+            if (!_world.IsCommitFaulted) _identities.UnregisterJar(jar, jarId);
             jarId = default;
             return Map(result);
         }
@@ -983,55 +945,6 @@ public sealed class V3WorldSession : IDisposable
         _world.Main.Jars.Any(item => ReferenceEquals(item, jar)) ||
         _world.Secondary.Jars.Any(item => ReferenceEquals(item, jar)) ||
         _world.Order.Jars.Any(item => ReferenceEquals(item, jar));
-
-    private V3JarId RegisterJar(V3Domain.Jar jar)
-    {
-        if (_jarIds.TryGetValue(jar, out var existing))
-        {
-            if (!_jars.TryGetValue(existing, out var registered) || !ReferenceEquals(registered, jar))
-                throw new InvalidOperationException($"Jar 反向身份索引不一致：{existing}。");
-            return existing;
-        }
-
-        var id = GetJarId(jar);
-        if (_jars.ContainsKey(id))
-            throw new InvalidOperationException($"Jar 身份重复：{id}。");
-
-        _jars.EnsureCapacity(_jars.Count + 1);
-        _jarIds.EnsureCapacity(_jarIds.Count + 1);
-        _jars.Add(id, jar);
-        try
-        {
-            _jarIds.Add(jar, id);
-        }
-        catch
-        {
-            _jars.Remove(id);
-            throw;
-        }
-
-        return id;
-    }
-
-    private void UnregisterJar(V3Domain.Jar jar, V3JarId id)
-    {
-        if (!_jars.TryGetValue(id, out var registered) || !ReferenceEquals(registered, jar) ||
-            !_jarIds.TryGetValue(jar, out var reverseId) || reverseId != id)
-            throw new InvalidOperationException($"Jar 身份索引无法安全回滚：{id}。");
-
-        _jars.Remove(id);
-        _jarIds.Remove(jar);
-    }
-
-    private static V3JarId GetJarId(V3Domain.Jar jar) => new(jar.Id.Value);
-
-    private void RegisterWorkbench(V3Domain.Workbench workbench)
-    {
-        var id = ToApi(workbench.Id);
-        if (_workbenches.TryGetValue(id, out var existing) && !ReferenceEquals(existing, workbench))
-            throw new InvalidOperationException($"Workbench 身份重复：{id}。");
-        _workbenches[id] = workbench;
-    }
 
     private V3Domain.Workbench CreateCoreWorkbench(V3WorkbenchDefinition definition)
     {
@@ -1220,7 +1133,7 @@ public sealed class V3WorldSession : IDisposable
         }
 
         var workbenchId = address.Workbench!.Value;
-        if (!_workbenches.TryGetValue(workbenchId, out var workbench))
+        if (!_identities.TryGetWorkbench(workbenchId, out var workbench))
         {
             zone = null!;
             error = V3CommandResult.Reject(V3ErrorCode.NotFound, $"找不到 Workbench：{workbenchId}。");
@@ -1274,7 +1187,7 @@ public sealed class V3WorldSession : IDisposable
         }
 
         var id = address.Workbench!.Value;
-        if (!_workbenches.TryGetValue(id, out var workbench))
+        if (!_identities.TryGetWorkbench(id, out var workbench))
         {
             resourceRef = default;
             error = V3CommandResult.Reject(V3ErrorCode.NotFound, $"找不到 Workbench：{id}。");

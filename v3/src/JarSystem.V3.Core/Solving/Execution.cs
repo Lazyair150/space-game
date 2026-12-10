@@ -133,18 +133,13 @@ public sealed class Execution
     private readonly IReadOnlyList<ModelStage> _stages;
     private int _stageIndex;
     private bool _stageOk = true;
-    private readonly List<ExecutionEvent> _events;
-    private readonly ReadOnlyCollection<ExecutionEvent> _eventsView;
     private readonly List<ExecutionStepCheck> _stageChecks = [];
-    private readonly List<Exception> _observerErrors = [];
-    private readonly ReadOnlyCollection<Exception> _observerErrorsView;
-    private readonly Action<ExecutionEvent>? _onEvent;
+    private readonly ExecutionEventStream _eventStream;
     private ExecutionState _state;
     private int? _executionId;
     private int _delivered;
     private int _stepCount;
     private int _actualCost;
-    private bool _notifying;
     private int _nextAction;
     private WorkbenchAction? _pendingOperation;
     private Jar? _pendingSource;
@@ -168,10 +163,7 @@ public sealed class Execution
         _map = new Dictionary<ModelJar, List<Jar>>();
         _operated = new HashSet<Jar>(ReferenceEqualityComparer.Instance);
         _stages = ModelStages.Build(model, plan.Actions);
-        _events = new List<ExecutionEvent>();
-        _eventsView = _events.AsReadOnly();
-        _observerErrorsView = _observerErrors.AsReadOnly();
-        _onEvent = onEvent;
+        _eventStream = new ExecutionEventStream(world, onEvent);
         _state = ExecutionState.Created;
     }
 
@@ -279,16 +271,16 @@ public sealed class Execution
     internal IReadOnlyList<(Zone Zone, LiquidMark Type, int Count)> PreviewLiquidReservations =>
         Array.AsReadOnly(_plannedReservations.ToArray());
 
-    public IReadOnlyList<ExecutionEvent> Events => _eventsView;
+    public IReadOnlyList<ExecutionEvent> Events => _eventStream.Events;
 
     /// <summary>观察回调抛出的异常；记录异常但不允许观察者中断领域清理。</summary>
-    public IReadOnlyList<Exception> ObserverErrors => _observerErrorsView;
+    public IReadOnlyList<Exception> ObserverErrors => _eventStream.ObserverErrors;
 
     /// <summary>成功推进的计划步数；失败/阻塞的 Step 不计数。</summary>
     public int StepCount => _stepCount;
 
     /// <summary>本执行已经记录的局部事件数；不是世界全局事件序号。</summary>
-    public int EventCount => _events.Count;
+    public int EventCount => _eventStream.Count;
 
     /// <summary>
     /// 本执行到当前为止实际发生的事件代价合计（已发生事件的 <see cref="ExecutionEvent.Cost"/> 累加）。
@@ -2013,51 +2005,13 @@ public sealed class Execution
     }
     private void Emit(ExecutionEvent executionEvent)
     {
-        var enriched = executionEvent with
-        {
-            Sequence = _events.Count + 1,
-            SchemaVersion = 10,
-            ExecutionId = _executionId,
-            StageIndex = _stageIndex,
-            Jars = executionEvent.Jars is null ? null : Array.AsReadOnly(executionEvent.Jars.ToArray()),
-            JarMoves = executionEvent.JarMoves is null ? null : Array.AsReadOnly(executionEvent.JarMoves.ToArray()),
-            JarChanges = executionEvent.JarChanges is null ? null : Array.AsReadOnly(executionEvent.JarChanges.ToArray()),
-            LiquidReservationChanges = executionEvent.LiquidReservationChanges is null ? null :
-                Array.AsReadOnly(executionEvent.LiquidReservationChanges.ToArray()),
-            JarLockChanges = executionEvent.JarLockChanges is null ? null :
-                Array.AsReadOnly(executionEvent.JarLockChanges.ToArray()),
-            QueueCancellationChanges = executionEvent.QueueCancellationChanges is null ? null :
-                Array.AsReadOnly(executionEvent.QueueCancellationChanges.ToArray()),
-            StepChecks = executionEvent.StepChecks is null ? null :
-                Array.AsReadOnly(executionEvent.StepChecks.ToArray()),
-            ActionIndex = Math.Min(_nextAction, _plan.Actions.Count),
-            ActionCount = _plan.Actions.Count,
-            ActionDescription = _nextAction < _plan.Actions.Count
-                ? _plan.Actions[_nextAction].Describe()
-                : "完成",
-        };
-        _events.Add(enriched);
+        var enriched = _eventStream.Publish(executionEvent, _executionId, _stageIndex, _nextAction, _plan.Actions);
         _actualCost += enriched.Cost;
-        _notifying = true;
-        _world.EnterObserver();
-        try
-        {
-            _onEvent?.Invoke(enriched);
-        }
-        catch (Exception exception)
-        {
-            _observerErrors.Add(exception);
-        }
-        finally
-        {
-            _world.ExitObserver();
-            _notifying = false;
-        }
     }
 
     private void EnsureNotObserving()
     {
-        if (_notifying)
+        if (_eventStream.IsNotifying)
         {
             throw new InvalidOperationException("观察回调中不能重入执行写操作。");
         }
