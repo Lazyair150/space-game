@@ -3,13 +3,17 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-rem v3 本地启动脚本：构建 -> 检查端口 -> 启动 Web -> 打开界面。
-rem 用法：
-rem   v3\run.bat                 构建并启动，打开浏览器
-rem   v3\run.bat --no-build      跳过构建（没有输出时会自动补构建）
-rem   v3\run.bat --no-open       不自动打开浏览器
-rem   v3\run.bat --no-pause      错误时不等待键盘输入（CI/自动化）
-rem   v3\run.bat --help          只显示帮助
+rem v3 local launcher: build -> check port -> start Web -> open browser.
+rem Usage:
+rem   v3\run.bat                 build and start, open browser
+rem   v3\run.bat --no-build      skip build (auto-builds when outputs are missing)
+rem   v3\run.bat --no-open       do not open the browser
+rem   v3\run.bat --no-pause      do not wait on errors (CI/automation)
+rem   v3\run.bat --help          show help only
+rem
+rem NOTE: keep this file pure ASCII. CMD parses .bat bytes with the system ANSI
+rem code page; non-ASCII text breaks under a GBK (936) code page even with
+rem "chcp 65001". ASCII keeps the launcher correct on both GBK and UTF-8 hosts.
 
 set "SOLUTION=JarSystem.V3.slnx"
 set "WEB_PROJECT=src\JarSystem.V3.Web\JarSystem.V3.Web.csproj"
@@ -38,71 +42,73 @@ if /I "%~1"=="--no-pause" (
 if /I "%~1"=="--help" goto usage
 if /I "%~1"=="/?" goto usage
 if not "%~1"=="" (
-    echo [JarSystem v3] 未知参数：%~1
+    echo [JarSystem v3] Unknown argument: %~1
     goto usage_error
 )
 
 where dotnet >nul 2>nul
 if errorlevel 1 (
-    echo [JarSystem v3] 找不到 dotnet，请先安装 .NET 10 SDK。
+    echo [JarSystem v3] dotnet not found; install the .NET 10 SDK first.
     if defined PAUSE_ON_ERROR pause
     exit /b 1
 )
 
 netstat -ano | findstr /R /C:":5080 .*LISTENING" >nul
 if not errorlevel 1 (
-    echo [JarSystem v3] 端口 5080 已被占用；请先关闭旧的 Web 进程。
-    echo [JarSystem v3] 提示：netstat -ano ^| findstr :5080
+    echo [JarSystem v3] Port 5080 is already in use; stop the old Web process first.
+    echo [JarSystem v3] Hint: netstat -ano ^| findstr :5080
     if defined PAUSE_ON_ERROR pause
     exit /b 1
 )
 
 if not defined NO_BUILD goto build
 if not exist "%WEB_DLL%" (
-    echo [JarSystem v3] 没有找到 Web DLL，自动构建一次...
+    echo [JarSystem v3] Web DLL not found; building once...
     goto build
 )
 if not exist "src\JarSystem.V3.Web\bin\Release\net10.0\JarSystem.V3.Web.runtimeconfig.json" (
-    echo [JarSystem v3] 缺少 runtimeconfig，自动构建一次...
+    echo [JarSystem v3] Missing runtimeconfig; building once...
     goto build
 )
 if not exist "src\JarSystem.V3.Web\bin\Release\net10.0\JarSystem.V3.Web.deps.json" (
-    echo [JarSystem v3] 缺少 deps 文件，自动构建一次...
+    echo [JarSystem v3] Missing deps file; building once...
     goto build
 )
-echo [JarSystem v3] 跳过构建（--no-build），使用现有 Release 输出。
+echo [JarSystem v3] Skipping build --no-build, using existing Release outputs.
 goto start_web
 
 :build
-echo [JarSystem v3] 构建 %SOLUTION% ...
+echo [JarSystem v3] Building %SOLUTION% ...
 dotnet build "%SOLUTION%" -c Release --nologo
 if errorlevel 1 (
-    echo [JarSystem v3] 构建失败。
+    echo [JarSystem v3] Build failed.
     if defined PAUSE_ON_ERROR pause
     exit /b 1
 )
 
 :start_web
-echo [JarSystem v3] 启动 Web：http://127.0.0.1:5080
-echo [JarSystem v3] World Console：四区快照、Workbench 装配、订单规划、执行观察与资源供给。
-echo [JarSystem v3] 区分 WorldVersion、SessionRevision、SchedulerTick、CommitId、ExecutionHandle 与执行局部 StepCount。
-echo [JarSystem v3] 资源生产由 Host Supply Cycle 推进；Scheduler Tick 不生产资源。
-echo [JarSystem v3] Preview 只读且不预留资源；RunUntilIdle 不推进资源生产。
-echo [JarSystem v3] 浏览器顶部可启动/暂停持续世界运行：每周期先生产供给，再推进一个 Scheduler Tick。
-start "JarSystem V3 Web" /D "%~dp0" dotnet run --project "%WEB_PROJECT%" -c Release --no-build
+echo [JarSystem v3] Starting Web: http://127.0.0.1:5080
+echo [JarSystem v3] World Console: four-zone snapshot, Workbench setup, order planning, execution observation, resource supply.
+echo [JarSystem v3] WorldVersion / SessionRevision / SchedulerTick / CommitId / ExecutionHandle / per-execution StepCount are distinct.
+echo [JarSystem v3] Resource production is driven by the host Supply Cycle; Scheduler Tick does not produce resources.
+echo [JarSystem v3] Preview is read-only and reserves nothing; RunUntilIdle does not advance supply.
+echo [JarSystem v3] The browser toolbar can start/pause continuous world runs: supply first, then one Scheduler Tick.
+rem Launch the built DLL directly: it avoids "dotnet run" variability and makes
+rem --no-build mean "use these exact outputs". %~dp0 is the V3 root (content root).
+start "JarSystem V3 Web" /D "%~dp0" dotnet "%WEB_DLL%"
 
 where curl >nul 2>nul
 if not errorlevel 1 goto wait_with_curl
 
 where powershell >nul 2>nul
 if errorlevel 1 (
-    echo [JarSystem v3] 未找到 curl 或 PowerShell，无法检查 Web 就绪状态。
+    echo [JarSystem v3] Neither curl nor PowerShell is available; cannot verify readiness.
     timeout /t 4 /nobreak >nul
     goto web_ready_unverified
 )
 
 :wait_with_powershell
-echo [JarSystem v3] 使用 PowerShell 等待 Web 就绪...
+echo [JarSystem v3] Waiting for Web readiness via PowerShell...
 for /l %%i in (1,1,15) do (
     powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5080/api/meta' -TimeoutSec 1; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>nul
     if not errorlevel 1 goto web_ready
@@ -111,7 +117,7 @@ for /l %%i in (1,1,15) do (
 goto web_timeout
 
 :wait_with_curl
-echo [JarSystem v3] 等待 Web 就绪...
+echo [JarSystem v3] Waiting for Web readiness...
 for /l %%i in (1,1,15) do (
     curl --fail --silent --max-time 1 -o nul http://127.0.0.1:5080/api/meta
     if not errorlevel 1 goto web_ready
@@ -119,45 +125,45 @@ for /l %%i in (1,1,15) do (
 )
 
 :web_timeout
-echo [JarSystem v3] Web 在 30 秒内没有就绪；请查看 Web 窗口里的错误。
+echo [JarSystem v3] Web did not become ready within 30 seconds; check the Web window for errors.
 if defined PAUSE_ON_ERROR pause
 exit /b 1
 
 :web_ready
 if defined NO_OPEN (
-    echo [JarSystem v3] Web 已就绪（--no-open）。关闭 Web 窗口即可停止服务。
+    echo [JarSystem v3] Web is ready --no-open. Close the Web window to stop the service.
     exit /b 0
 )
 goto open_browser
 
 :web_ready_unverified
 if defined NO_OPEN (
-    echo [JarSystem v3] Web 已启动（--no-open），但当前环境无法检查服务是否就绪。
+    echo [JarSystem v3] Web started --no-open, but readiness could not be verified here.
     exit /b 0
 )
 goto open_browser
 
 :open_browser
 start "" "http://127.0.0.1:5080/"
-echo [JarSystem v3] 已打开界面。关闭 Web 窗口即可停止服务。
+echo [JarSystem v3] Browser opened. Close the Web window to stop the service.
 exit /b 0
 
 :usage
 echo.
-echo JarSystem v3 本地启动
+echo JarSystem v3 local launcher
 echo.
-echo   run.bat                 构建并启动，打开浏览器
-echo   run.bat --no-build      跳过构建（没有输出时自动补构建）
-echo   run.bat --no-open       不自动打开浏览器
-echo   run.bat --no-pause      错误时不等待键盘输入
-echo   run.bat --help          显示本帮助
+echo   run.bat                 build and start, open browser
+echo   run.bat --no-build      skip build, auto-build when outputs are missing
+echo   run.bat --no-open       do not open the browser
+echo   run.bat --no-pause      do not wait on errors
+echo   run.bat --help          show this help
 echo.
-echo 端口：5080；Web 项目：%WEB_PROJECT%
+echo Port: 5080; Web project: %WEB_PROJECT%
 echo.
 exit /b 0
 
 :usage_error
 echo.
-echo 用法：run.bat [--no-build] [--no-open] [--no-pause]
+echo Usage: run.bat [--no-build] [--no-open] [--no-pause]
 echo.
 exit /b 2

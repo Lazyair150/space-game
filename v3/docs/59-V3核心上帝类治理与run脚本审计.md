@@ -207,3 +207,22 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 - 修复前：551 个测试，3 失败（`AbortRecordsPerQueueCancellation`、`AbortCommitFaultRetainsAppliedCleanupButMarksExecutionFaulted`、`AbortCommitFaultIsReportedAsWorldFaultedInsteadOfSuccess`）。
 - 修复后：551/551 通过，0 失败，0 跳过。
 - 本批未改公开 Contracts/DTO/API 版本，未改变物理转移、部分转移保留、交付向量验收与 CommitFaulted 语义。
+
+
+## 2026-12-10：run.bat 本机 Windows 实测与修复
+
+### 交接声明与本机体感的差异
+- 交接/旧文档称 Windows run.bat 已在 CI 验证通过。CI（windows-latest）默认代码页为 UTF-8(65001)，而本机活动代码页为 GBK(936)。脚本是 UTF-8 无 BOM 且第 2 行 `chcp 65001`：CMD 以系统 ANSI 代码页读取并定位 .bat 字节流，`chcp` 无法改变已按字节定位的解析，导致中文 echo/rem 行被错位执行（"'ld' is not recognized"、乱码、`--help` 误触发 pause）。加 UTF-8 BOM 的隔离实验同样失败（BOM 被并入首行）。这是 CI 环境掩盖、本机真实存在的缺陷。
+
+### 实测发现的三个真实问题与修复
+1. 中文内容对代码页敏感：把全部提示与注释改为纯 ASCII，脚本在任何代码页下字节一致，消除错位。
+2. 启动依赖 `dotnet run --no-build`：本机 SDK 10.0.302 上该命令静默失败（退出码 5、无输出，绝对路径同样如此），而直接 `dotnet <Web.dll>` 正常。改为 `start ... dotnet "%WEB_DLL%"`，直接运行已构建产物，使 `--no-build` 语义更准确，且规避 `dotnet run` 的不确定性。
+3. `for /l` 就绪循环用 `goto` 跳出后，`:web_ready` 的 echo 含 `(--no-open).` 括号，CMD 解析报 `. was unexpected at this time.`（退出码 1）。去掉这些 echo 中的括号消除歧义。
+
+启动状态机语义保持不变：参数解析、构建决策、5080 端口预检、curl/PowerShell 有界就绪探测、HTTP 失败与连接失败区分、`--no-open` 仍需就绪、`--no-pause` 错误退出、浏览器打开、子进程生命周期均未改变。
+
+### 验证（本机 Windows，实际运行）
+- `--help`：干净输出，退出码 0；未知参数：退出码 2。
+- `--no-open --no-pause --no-build`：从端口空闲启动到就绪全程无错误，退出码 0，输出 `Web is ready --no-open`；5080 正常监听，`/api/meta` 返回完整 capabilities，含 CI 校验项 `simulation.runner.status`（apiVersion `1.0.0-preview.20`）。
+- 验证后已清理测试启动的 Web 进程与临时文件，端口恢复空闲。
+- 本机 SDK 的 `dotnet test`/`dotnet run` 退出码 5 属环境差异，已在真实测试程序集与真实 HTTP 探测上分别取证，不把这些命令的表面退出码当作业务结论。
