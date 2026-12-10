@@ -37,15 +37,7 @@ public sealed class GameSession
     private long _lastCommitId;
     private int _tick;
     private long _eventId;
-    private const int KillsPerWave = 4;
-    private const int MissionWaveCount = 3;
-    private const int MissionKillGoal = KillsPerWave * MissionWaveCount;
-    private int _missionKills;
-    private int _pulseDeliveries;
-    private bool _missionCompleted;
-    private int _unlockedSkillSlots = 2;
-    private int _permanentSkillSlots = 2;
-    private bool _ownsBeamSkillStone;
+    private readonly MissionProgress _mission = new();
     private SchedulerStateDto? _lastScheduler;
 
     /// <summary>
@@ -131,10 +123,7 @@ public sealed class GameSession
             _activeEffectId = 0;
             _activeEffects.Clear();
             _eventId = 0;
-            _missionKills = 0;
-            _pulseDeliveries = 0;
-            _missionCompleted = false;
-            _unlockedSkillSlots = _permanentSkillSlots;
+            _mission.Reset();
             _flowFrameId = 0;
             _startingSkillId = null;
             _events.Clear();
@@ -151,7 +140,7 @@ public sealed class GameSession
             foreach (var definition in SkillCatalog.StartingSkills)
             {
                 var skill = CreateSkill(definition);
-                if (definition.Id == "beam") skill.Unlocked = _ownsBeamSkillStone;
+                if (definition.Id == "beam") skill.Unlocked = _mission.OwnsBeamSkillStone;
                 _skills.Add(definition.Id, skill);
             }
             DrainCommits();
@@ -176,9 +165,9 @@ public sealed class GameSession
             string.IsNullOrWhiteSpace(request.SecondaryWorkbenchPresetId) ||
             string.Equals(request.MainWorkbenchPresetId, request.SecondaryWorkbenchPresetId, StringComparison.Ordinal))
             throw new ArgumentException("Main 与 Secondary 必须选择两个不同的功法配置。");
-        if (request.SkillSlotAssignments is null || request.SkillSlotAssignments.Count > _permanentSkillSlots ||
+        if (request.SkillSlotAssignments is null || request.SkillSlotAssignments.Count > _mission.PermanentSkillSlots ||
             request.SkillSlotAssignments.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).Count() != request.SkillSlotAssignments.Count(id => !string.IsNullOrWhiteSpace(id)))
-            throw new ArgumentException($"当前角色拥有 {_permanentSkillSlots} 个技能槽；技能装配数量不能超过槽位数。");
+            throw new ArgumentException($"当前角色拥有 {_mission.PermanentSkillSlots} 个技能槽；技能装配数量不能超过槽位数。");
         if (!request.SkillSlotAssignments.Contains("pulse", StringComparer.Ordinal))
             throw new ArgumentException("当前任务要求至少装配脉冲技能，以完成一次真实 Pulse Delivered。");
         foreach (var skillId in request.SkillSlotAssignments.Where(id => !string.IsNullOrWhiteSpace(id)))
@@ -272,7 +261,7 @@ public sealed class GameSession
             AdvanceActiveEffects();
             if (combatKills > 0)
             {
-                _missionKills = Math.Min(MissionKillGoal, _missionKills + combatKills);
+                _mission.RecordCombatKills(combatKills);
                 AddEvent("CombatKills", "combat", $"战斗确认击败 {combatKills} 个敌对单位。", captureFlowFrame: false);
                 TryCompleteMission();
             }
@@ -581,7 +570,7 @@ public sealed class GameSession
             AddLog($"技能「{slot.Name}」已由订单交付事件触发。");
             if (slot.Id == "pulse")
             {
-                _pulseDeliveries = Math.Min(1, _pulseDeliveries + 1);
+                _mission.RecordPulseDelivery();
                 TryCompleteMission();
             }
             ReplaceOrder(slot);
@@ -631,15 +620,11 @@ public sealed class GameSession
 
     private void TryCompleteMission()
     {
-        if (_missionCompleted || _missionKills < MissionKillGoal || _pulseDeliveries < 1)
+        if (!_mission.TryComplete())
             return;
 
-        _missionCompleted = true;
-        _permanentSkillSlots = 3;
-        _ownsBeamSkillStone = true;
-        _unlockedSkillSlots = _permanentSkillSlots;
         if (_skills.TryGetValue("beam", out var beam))
-            beam.Unlocked = true;
+            beam.Unlocked = _mission.OwnsBeamSkillStone;
 
         AddEvent("MissionCompleted", "mission", "任务完成：三阶段边境遭遇已清除，补给线恢复。");
         AddEvent("SkillStoneUnlocked", "beam", "获得技能石：定向光束；第三技能槽已解锁。");
@@ -651,131 +636,66 @@ public sealed class GameSession
     private GameStateDto StateUnsafe()
     {
         var snapshot = _session.CaptureSnapshot();
-        var resource = ZoneOf(snapshot, V3Zone.Resource);
-        var main = ZoneOf(snapshot, V3Zone.Main);
+        var skills = _skills.Values.Select(CaptureSkillState).ToArray();
+        var workbenches = _ownedWorkbenches
+            .Select(pair => new OwnedWorkbenchProjection(pair.Key, pair.Value))
+            .ToArray();
 
-        var skills = _skills.Values.Select(slot =>
-        {
-            var preview = _session.PreviewOrder(slot.Definition.ToOrderRequest());
-            V3ExecutionSnapshot? execution = slot.Handle is { } handle && TryGetExecution(handle, out var current)
-                ? current
-                : null;
-            var running = execution is not null &&
-                execution.State is not (V3ExecutionState.Delivered or V3ExecutionState.Aborted or V3ExecutionState.Failed);
-            return new SkillStateDto(
-                slot.Id,
-                slot.Name,
-                slot.Description,
-                preview.Feasible && slot.Unlocked && !running,
-                running,
-                execution?.State.ToString(),
-                execution?.StepCount ?? 0,
-                execution?.EventCount ?? 0,
-                preview.Feasible ? [] : [preview.Message ?? "订单当前不可行。"],
-                slot.Radius,
-                slot.Width,
-                slot.Length,
-                slot.Damage,
-                slot.Unlocked,
-                slot.Definition.Profile.Tier.ToString(),
-                slot.Definition.Profile.Polarity.ToString(),
-                slot.Definition.Profile.Shape,
-                slot.Definition.Profile.Total,
-                preview.PlannerCost,
-                execution?.ActualCost ?? 0,
-                slot.Definition.DemandLines
-                    .Select(line => new SkillDemandDto(line.Shape, LiquidLabel(line.Liquid), line.Count))
-                    .ToArray(),
-                slot.Definition.EffectKind.ToString(),
-                slot.Definition.FanCount,
-                slot.Definition.SlowPercent,
-                slot.Definition.DurationTicks);
-        }).ToArray();
-
-        var workbenchSlots = new[]
-        {
-            new WorkbenchSlotStateDto("main", ZoneName(V3Zone.Main), SlotStateOf(main),
-                main.SlotGeneration, main.WorkbenchId?.ToString()),
-            new WorkbenchSlotStateDto("secondary", ZoneName(V3Zone.Secondary), SlotStateOf(ZoneOf(snapshot, V3Zone.Secondary)),
-                ZoneOf(snapshot, V3Zone.Secondary).SlotGeneration, ZoneOf(snapshot, V3Zone.Secondary).WorkbenchId?.ToString())
-        };
-
-        var workbenches = _ownedWorkbenches.Select(pair =>
-        {
-            var definition = pair.Value;
-            var state = snapshot.Workbenches.FirstOrDefault(item => item.Id == pair.Key);
-            var slotId = state?.InstalledAt switch
-            {
-                V3Zone.Main => "main",
-                V3Zone.Secondary => "secondary",
-                _ => null,
-            };
-            return new WorkbenchStateDto(
-                pair.Key.ToString(),
-                definition.Id,
-                definition.Name,
-                definition.Description,
-                slotId,
-                definition.MainShapes.ToArray(),
-                definition.ExtraShapes.ToArray(),
-                definition.AcceptedLiquids.Select(liquid => liquid.ToString()).ToArray(),
-                definition.JarCapacity,
-                definition.LiquidCapacity,
-                (state?.StoredLiquidType ?? definition.StoredLiquidType).ToString(),
-                state?.StoredLiquidCount ?? definition.StoredLiquidCount,
-                state?.ReservedLiquidCount ?? 0,
-                state?.JarCount ?? 0,
-                state?.QueueCount ?? 0);
-        }).ToArray();
-
-        var missionWave = Math.Min(MissionWaveCount, _missionKills / KillsPerWave + 1);
-        var missionWaveKills = _missionKills >= MissionKillGoal ? KillsPerWave : _missionKills % KillsPerWave;
-
-        return new GameStateDto(
+        return GameStateProjector.Project(new GameStateProjectionData(
             _tick,
-            new[] { _activeLiquidSlotType.ToString(), ElementJarMapping.DisplayName(_innateElementKind) },
-            snapshot.Version,
-            resource.Jars.Count(jar => !jar.IsLocked),
-            resource.Jars.Count(jar => jar.IsLocked),
-            main.StoredLiquidCount,
-            main.AvailableLiquidCount,
-            ResourceLiquidTypeSummary(resource),
-            resource.StoredLiquidCount,
-            resource.AvailableLiquidCount,
-            resource.Jars.Select((jar, index) => new ResourceJarStateDto(
-                index, jar.Id.ToString(), TypeCode(jar.Type), jar.IsLocked,
-                ElementJarMapping.DisplayNameFor(jar.Type.Shape),
-                jar.Type.Shape, jar.Type.Liquid.ToString())).ToArray(),
+            snapshot,
+            _innateElementKind,
+            _activeLiquidSlotType,
+            _characterId,
+            _skillSlotAssignments,
+            _loadoutSnapshot?.Fingerprint,
+            _launched,
             skills,
             _events.ToArray(),
             _flowFrames.ToArray(),
             _log.TakeLast(18).ToArray(),
             _lastScheduler,
-            workbenchSlots,
             workbenches,
             _activeEffects.ToArray(),
-            new MissionStateDto(
-                "supply-line-trial",
-                "补给线试炼",
-                "清除三个阶段的敌人（共 12 个），并完成一次脉冲订单交付。",
-                _missionKills,
-                MissionKillGoal,
-                _pulseDeliveries,
-                1,
-                _missionCompleted,
-                _unlockedSkillSlots,
-                "定向光束技能石",
-                _missionCompleted,
-                missionWave,
-                MissionWaveCount,
-                missionWaveKills,
-                KillsPerWave),
-            ResourceLiquidStates(resource),
-            _launched,
-            _characterId,
-            _activeLiquidSlotType.ToString(),
-            _skillSlotAssignments,
-            _loadoutSnapshot?.Fingerprint);
+            _mission.ToSnapshot()));
+    }
+
+    private SkillStateDto CaptureSkillState(SkillRuntime slot)
+    {
+        var preview = _session.PreviewOrder(slot.Definition.ToOrderRequest());
+        V3ExecutionSnapshot? execution = slot.Handle is { } handle && TryGetExecution(handle, out var current)
+            ? current
+            : null;
+        var running = execution is not null &&
+            execution.State is not (V3ExecutionState.Delivered or V3ExecutionState.Aborted or V3ExecutionState.Failed);
+        return new SkillStateDto(
+            slot.Id,
+            slot.Name,
+            slot.Description,
+            preview.Feasible && slot.Unlocked && !running,
+            running,
+            execution?.State.ToString(),
+            execution?.StepCount ?? 0,
+            execution?.EventCount ?? 0,
+            preview.Feasible ? [] : [preview.Message ?? "订单当前不可行。"],
+            slot.Radius,
+            slot.Width,
+            slot.Length,
+            slot.Damage,
+            slot.Unlocked,
+            slot.Definition.Profile.Tier.ToString(),
+            slot.Definition.Profile.Polarity.ToString(),
+            slot.Definition.Profile.Shape,
+            slot.Definition.Profile.Total,
+            preview.PlannerCost,
+            execution?.ActualCost ?? 0,
+            slot.Definition.DemandLines
+                .Select(line => new SkillDemandDto(line.Shape, LiquidLabel(line.Liquid), line.Count))
+                .ToArray(),
+            slot.Definition.EffectKind.ToString(),
+            slot.Definition.FanCount,
+            slot.Definition.SlowPercent,
+            slot.Definition.DurationTicks);
     }
 
     private void AdvanceActiveEffects()
