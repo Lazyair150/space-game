@@ -516,6 +516,10 @@ public sealed class World
     /// </summary>
     public IDisposable ObserveCommits(Action<WorldCommitRecord> observer) => _observers.ObserveCommits(observer);
 
+    internal void EnterObserver() => _observers.EnterObserver();
+
+    internal void ExitObserver() => _observers.ExitObserver();
+
     /// <summary>
     /// 注册提交后观察者。原型阶段只供 Core 内部与测试使用，不公开为宿主 API。
     /// 注册/注销使用写时复制，正在通知的一批观察者不会被中途改变。
