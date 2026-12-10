@@ -52,10 +52,18 @@ if not errorlevel 1 (
 
 if not defined NO_BUILD goto build
 if not exist "%WEB_DLL%" (
-    echo [JarSystem v3] 没有找到构建输出，自动构建一次...
+    echo [JarSystem v3] 没有找到 Web DLL，自动构建一次...
     goto build
 )
-echo [JarSystem v3] 跳过构建（--no-build）。
+if not exist "src\JarSystem.V3.Web\bin\Release\net10.0\JarSystem.V3.Web.runtimeconfig.json" (
+    echo [JarSystem v3] 缺少 runtimeconfig，自动构建一次...
+    goto build
+)
+if not exist "src\JarSystem.V3.Web\bin\Release\net10.0\JarSystem.V3.Web.deps.json" (
+    echo [JarSystem v3] 缺少 deps 文件，自动构建一次...
+    goto build
+)
+echo [JarSystem v3] 跳过构建（--no-build），使用现有 Release 输出。
 goto start_web
 
 :build
@@ -76,26 +84,51 @@ echo [JarSystem v3] Preview 只读且不预留资源；RunUntilIdle 不推进资
 echo [JarSystem v3] 浏览器顶部可启动/暂停持续世界运行：每周期先生产供给，再推进一个 Scheduler Tick。
 start "JarSystem V3 Web" /D "%~dp0" cmd /k dotnet run --project "%WEB_PROJECT%" -c Release --no-build
 
-if defined NO_OPEN (
-    echo [JarSystem v3] 已启动（--no-open）。关闭 Web 窗口即可停止服务。
-    exit /b 0
-)
-
 where curl >nul 2>nul
+if not errorlevel 1 goto wait_with_curl
+
+where powershell >nul 2>nul
 if errorlevel 1 (
+    echo [JarSystem v3] 未找到 curl 或 PowerShell，无法检查 Web 就绪状态。
     timeout /t 4 /nobreak >nul
-    goto open_browser
+    goto web_ready_unverified
 )
 
-echo [JarSystem v3] 等待 Web 就绪...
+:wait_with_powershell
+echo [JarSystem v3] 使用 PowerShell 等待 Web 就绪...
 for /l %%i in (1,1,30) do (
-    curl -s -o nul http://127.0.0.1:5080/api/meta
-    if not errorlevel 1 goto open_browser
+    powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5080/api/meta' -TimeoutSec 2; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>nul
+    if not errorlevel 1 goto web_ready
     timeout /t 1 /nobreak >nul
 )
+goto web_timeout
+
+:wait_with_curl
+echo [JarSystem v3] 等待 Web 就绪...
+for /l %%i in (1,1,30) do (
+    curl --fail --silent --max-time 2 -o nul http://127.0.0.1:5080/api/meta
+    if not errorlevel 1 goto web_ready
+    timeout /t 1 /nobreak >nul
+)
+
+:web_timeout
 echo [JarSystem v3] Web 在 30 秒内没有就绪；请查看 Web 窗口里的错误。
 pause
 exit /b 1
+
+:web_ready
+if defined NO_OPEN (
+    echo [JarSystem v3] Web 已就绪（--no-open）。关闭 Web 窗口即可停止服务。
+    exit /b 0
+)
+goto open_browser
+
+:web_ready_unverified
+if defined NO_OPEN (
+    echo [JarSystem v3] Web 已启动（--no-open），但当前环境无法检查服务是否就绪。
+    exit /b 0
+)
+goto open_browser
 
 :open_browser
 start "" "http://127.0.0.1:5080/"
