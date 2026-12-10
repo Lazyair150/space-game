@@ -24,12 +24,10 @@ public sealed class GameSession : IDisposable
     private readonly object _sync = new();
     private readonly GameSessionActor _actor = new("fps-v3-owner");
     private SkillOrderRuntime _skillOrders = null!;
-    private readonly Dictionary<V3WorkbenchId, WorkbenchPresetDefinition> _ownedWorkbenches = [];
     private readonly GameSessionHistory _history = new();
     private readonly List<ActiveSkillEffectDto> _activeEffects = new();
     private long _activeEffectId = 0;
-    private V3WorldSession _session = null!;
-    private long _lastCommitId;
+    private readonly FpsV3WorldAdapter _world = new();
     private int _tick;
     private readonly MissionProgress _mission = new();
     private SchedulerStateDto? _lastScheduler;
@@ -51,7 +49,7 @@ public sealed class GameSession : IDisposable
     {
         try
         {
-            _actor.Invoke(() => _session?.Dispose());
+            _actor.Invoke(_world.Dispose);
         }
         finally
         {
@@ -65,27 +63,7 @@ public sealed class GameSession : IDisposable
     {
         lock (_sync)
         {
-            // 角色拥有功法库中的 Workbench 实例；Main / Secondary 只是装配槽位。
-            // 每个配置都由 Runtime 发放独立实例身份，未装配实例仍留在角色功法库中。
-            _ownedWorkbenches.Clear();
-            _session?.Dispose();
-
-            var mainPreset = WorkbenchCatalog.Require("starter-main");
-            var secondaryPreset = WorkbenchCatalog.Require("starter-secondary");
-            _session = V3WorldSession.Create(new V3WorldOptions(
-                MainWorkbench: mainPreset.ToDefinition(),
-                SecondaryWorkbench: secondaryPreset.ToDefinition()));
-
-            var initial = _session.CaptureSnapshot();
-            Register(mainPreset, ZoneOf(initial, V3Zone.Main).WorkbenchId);
-            Register(secondaryPreset, ZoneOf(initial, V3Zone.Secondary).WorkbenchId);
-            foreach (var preset in WorkbenchCatalog.Presets)
-            {
-                if (preset.Id == mainPreset.Id || preset.Id == secondaryPreset.Id) continue;
-                _ownedWorkbenches[_session.CreateWorkbench(preset.ToDefinition())] = preset;
-            }
-
-            _lastCommitId = 0;
+            _world.Reset();
             _tick = 0;
             _activeEffectId = 0;
             _activeEffects.Clear();
@@ -98,19 +76,13 @@ public sealed class GameSession : IDisposable
             _skillSlotAssignments = Array.AsReadOnly(new[] { "pulse" });
             _loadoutSnapshot = null;
             _launched = false;
-            _skillOrders = new SkillOrderRuntime(_session, AddSkillEvent, AddLog, AttachDeliveredArtifacts, ReleaseSkill, DrainCommits);
+            _skillOrders = new SkillOrderRuntime(_world.Session, AddSkillEvent, AddLog, AttachDeliveredArtifacts, ReleaseSkill, DrainCommits);
             _skillOrders.Reset(_mission.OwnsBeamSkillStone);
             DrainCommits();
             AddLog("角色 V3 World 已准备；等待玩家完成战前构筑并确认出战。");
             AddLog($"V3 订单服务正在观察 {_skillOrders.Count} 项技能订单；当前资源为空。");
         }
     }
-
-    private void Register(WorkbenchPresetDefinition preset, V3WorkbenchId? id)
-    {
-        if (id is { } value) _ownedWorkbenches[value] = preset;
-    }
-
 
     public GameStateDto Launch(LoadoutRequest request) => Run(() => LaunchCore(request));
 
@@ -168,8 +140,8 @@ public sealed class GameSession : IDisposable
             _activeLiquidSlotType = character.LiquidSlotType;
             _skillSlotAssignments = Array.AsReadOnly(request.SkillSlotAssignments.ToArray());
 
-            var mainInstanceId = InstanceOf(mainPreset.Id);
-            var secondaryInstanceId = InstanceOf(secondaryPreset.Id);
+            var mainInstanceId = _world.InstanceOf(mainPreset.Id);
+            var secondaryInstanceId = _world.InstanceOf(secondaryPreset.Id);
             var jarShape = ElementJarMapping.ShapeFor(_innateElementKind);
             var ownedSkillIds = Array.AsReadOnly(_skillOrders.Skills.Where(skill => skill.Unlocked)
                 .Select(skill => skill.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray());
@@ -184,12 +156,12 @@ public sealed class GameSession : IDisposable
                 LiquidSlotPeriodTicks, _mission.UnlockedSkillSlots, ownedSkillIds, _skillSlotAssignments, fingerprint);
 
             // 初始化只读取已冻结的 Snapshot；快捷栏空位不压缩，Workbench 使用 Snapshot 中的实例身份。
-            var detachMain = _session.DetachWorkbench(V3Zone.Main);
-            var detachSecondary = _session.DetachWorkbench(V3Zone.Secondary);
+            var detachMain = _world.Session.DetachWorkbench(V3Zone.Main);
+            var detachSecondary = _world.Session.DetachWorkbench(V3Zone.Secondary);
             if (!detachMain.Accepted || !detachSecondary.Accepted)
                 throw new InvalidOperationException("初始化战前功法槽失败。");
-            var attachMain = _session.AttachWorkbench(V3Zone.Main, new V3WorkbenchId(Guid.Parse(mainInstanceId)));
-            var attachSecondary = _session.AttachWorkbench(V3Zone.Secondary, new V3WorkbenchId(Guid.Parse(secondaryInstanceId)));
+            var attachMain = _world.Session.AttachWorkbench(V3Zone.Main, new V3WorkbenchId(Guid.Parse(mainInstanceId)));
+            var attachSecondary = _world.Session.AttachWorkbench(V3Zone.Secondary, new V3WorkbenchId(Guid.Parse(secondaryInstanceId)));
             if (!attachMain.Accepted || !attachSecondary.Accepted)
                 throw new InvalidOperationException("根据 Loadout Snapshot 装配功法失败。");
 
@@ -201,9 +173,6 @@ public sealed class GameSession : IDisposable
             return StateUnsafe();
         }
     }
-
-    private string InstanceOf(string presetId) =>
-        _ownedWorkbenches.Single(pair => pair.Value.Id == presetId).Key.ToString();
 
     public GameStateDto Tick(int combatKills = 0) => Run(() => TickCore(combatKills));
 
@@ -225,7 +194,7 @@ public sealed class GameSession : IDisposable
 
             GenerateResources();
 
-            var schedulerTick = _session.AdvanceTick();
+            var schedulerTick = _world.Session.AdvanceTick();
             _lastScheduler = new SchedulerStateDto(
                 schedulerTick.Events,
                 schedulerTick.Waiting,
@@ -266,7 +235,7 @@ public sealed class GameSession : IDisposable
                 return new WorkbenchChangeResult(false, "未知的工作台槽位。", StateUnsafe());
             }
 
-            var result = _session.DetachWorkbench(slot.Value);
+            var result = _world.Session.DetachWorkbench(slot.Value);
             DrainCommits();
             if (result.Accepted)
             {
@@ -286,10 +255,10 @@ public sealed class GameSession : IDisposable
         lock (_sync)
         {
             var target = ResolveWorkbenchSlot(slotId);
-            if (target is null || ZoneOf(_session.CaptureSnapshot(), target.Value).WorkbenchId is not { } targetWorkbench)
+            if (target is null || ZoneOf(_world.Session.CaptureSnapshot(), target.Value).WorkbenchId is not { } targetWorkbench)
                 return new ResourceTransferResult(false, "目標工作台槽位为空。", StateUnsafe());
 
-            var jar = ZoneOf(_session.CaptureSnapshot(), V3Zone.Resource).Jars
+            var jar = ZoneOf(_world.Session.CaptureSnapshot(), V3Zone.Resource).Jars
                 .FirstOrDefault(candidate => string.Equals(candidate.Id.ToString(), jarId, StringComparison.OrdinalIgnoreCase));
             if (jar is null)
                 return new ResourceTransferResult(false, "该 Jar 已不在资源区，请刷新后重试。", StateUnsafe());
@@ -298,7 +267,7 @@ public sealed class GameSession : IDisposable
             if (!string.Equals(actualType, expectedType, StringComparison.Ordinal))
                 return new ResourceTransferResult(false, "资源列表已变化；该位置不再是所选 Jar。", StateUnsafe());
 
-            var result = _session.TransferJar(
+            var result = _world.Session.TransferJar(
                 V3ResourceAddress.InZone(V3Zone.Resource),
                 V3ResourceAddress.InWorkbench(targetWorkbench),
                 jar.Id);
@@ -320,12 +289,12 @@ public sealed class GameSession : IDisposable
         lock (_sync)
         {
             var target = ResolveWorkbenchSlot(slotId);
-            if (target is null || ZoneOf(_session.CaptureSnapshot(), target.Value).WorkbenchId is not { } targetWorkbench)
+            if (target is null || ZoneOf(_world.Session.CaptureSnapshot(), target.Value).WorkbenchId is not { } targetWorkbench)
                 return new ResourceTransferResult(false, "目标工作台槽位为空。", StateUnsafe());
             if (!Enum.TryParse<V3Liquid>(liquidType, out var type) || type == V3Liquid.Empty)
                 return new ResourceTransferResult(false, "液体类型无效。", StateUnsafe());
 
-            var result = _session.TransferLiquid(
+            var result = _world.Session.TransferLiquid(
                 V3ResourceAddress.InZone(V3Zone.Resource),
                 V3ResourceAddress.InWorkbench(targetWorkbench),
                 type);
@@ -352,14 +321,10 @@ public sealed class GameSession : IDisposable
                 return new WorkbenchChangeResult(false, "未知的工作台槽位。", StateUnsafe());
             }
 
-            var workbench = _ownedWorkbenches.Keys.FirstOrDefault(item =>
-                string.Equals(item.ToString(), workbenchId, StringComparison.OrdinalIgnoreCase));
-            if (workbench == default)
-            {
+            if (!_world.TryFindWorkbenchInstance(workbenchId, out var workbench))
                 return new WorkbenchChangeResult(false, "找不到这个工作台实例。", StateUnsafe());
-            }
 
-            var result = _session.AttachWorkbench(slot.Value, workbench);
+            var result = _world.Session.AttachWorkbench(slot.Value, workbench);
             DrainCommits();
             if (result.Accepted)
             {
@@ -383,20 +348,20 @@ public sealed class GameSession : IDisposable
     private void GenerateResources()
     {
         var parts = new List<string>();
-        var resource = ZoneOf(_session.CaptureSnapshot(), V3Zone.Resource);
+        var resource = ZoneOf(_world.Session.CaptureSnapshot(), V3Zone.Resource);
         var stocks = resource.LiquidStocks ?? [];
         var activeStock = stocks.Where(stock => stock.Type == _activeLiquidSlotType).Sum(stock => stock.Count);
 
         if (_tick % LiquidSlotPeriodTicks == 0 &&
             stocks.Where(stock => stock.Count > 0).All(stock => stock.Type == _activeLiquidSlotType) &&
             activeStock < ResourceTypeStockLimit &&
-            _session.AddLiquid(V3ResourceAddress.InZone(V3Zone.Resource), _activeLiquidSlotType, 1).Accepted)
+            _world.Session.AddLiquid(V3ResourceAddress.InZone(V3Zone.Resource), _activeLiquidSlotType, 1).Accepted)
             parts.Add(_activeLiquidSlotType == V3Liquid.Yin ? "1 份阴液" : "1 份阳液");
 
         if (_tick % ElementJarPeriodTicks == 0 && resource.Jars.Count < ResourceTypeStockLimit)
         {
             var shape = ElementJarMapping.ShapeFor(_innateElementKind);
-            if (_session.AddJar(
+            if (_world.Session.AddJar(
                     V3ResourceAddress.InZone(V3Zone.Resource),
                     new V3JarType(shape, V3Liquid.Empty),
                     out _).Accepted)
@@ -444,9 +409,9 @@ public sealed class GameSession : IDisposable
 
     private GameStateDto StateUnsafe()
     {
-        var snapshot = _session.CaptureSnapshot();
+        var snapshot = _world.Session.CaptureSnapshot();
         var skills = _skillOrders.CaptureStates();
-        var workbenches = _ownedWorkbenches
+        var workbenches = _world.OwnedWorkbenches
             .Select(pair => new OwnedWorkbenchProjection(pair.Key, pair.Value))
             .ToArray();
 
@@ -513,7 +478,7 @@ public sealed class GameSession : IDisposable
             eventId, _tick, kind, skillId, label, x, y, radius, width, length, damage, originX, originY, durationTicks, element));
         if (captureFlowFrame)
         {
-            var snapshot = _session.CaptureSnapshot();
+            var snapshot = _world.Session.CaptureSnapshot();
             var resource = ZoneOf(snapshot, V3Zone.Resource);
             var main = ZoneOf(snapshot, V3Zone.Main);
             var secondary = ZoneOf(snapshot, V3Zone.Secondary);
@@ -547,11 +512,8 @@ public sealed class GameSession : IDisposable
 
     private void DrainCommits()
     {
-        foreach (var commit in _session.GetCommits(_lastCommitId, 256))
-        {
-            _lastCommitId = commit.CommitId;
+        foreach (var commit in _world.DrainCommits())
             OnCommit(commit);
-        }
     }
 
     private void OnCommit(V3CommitRecord commit)
