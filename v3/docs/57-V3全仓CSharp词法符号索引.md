@@ -2220,3 +2220,10 @@
 - 已确认保留：ModelPlanner.FindBestMatchingPathLegacy 被 SolverPerformanceBaselineTests.CompareLegacyAndQuantitySolverAcrossRepresentativeScenarios 调用，作为 Legacy/Quantity solver 对照基准。
 - 局部候选仍需 GOV-030 / G3 复核：TransitionKind.ReservedLiquidTransfer（不能与仍在使用的 PrimitiveOpKind/ReservedLiquidTransferOp 混淆）；Execution.ReleaseLocked/MarkLockedZones 可空 Scope fallback；WorkbenchOperationQueue 的内部 PendingResultCountForExecution/CancelExecution 兼容成员。
 - 另有若干 public Core/Model 成员仅有定义文本；它们可能是对外 API 或被动态消费者使用，保持候选状态，等待 G3 的四态判定。
+
+
+## G3 候选判决增量（2026-12-10）
+
+- 已清理：TransitionKind.ReservedLiquidTransfer（只有枚举定义，无引用）；Execution.ReleaseLocked / MarkLockedZones 的 nullable Scope fallback（全部调用点均传入非空 scope）。
+- 保留：PrimitiveOpKind.ReservedLiquidTransfer / ReservedLiquidTransferOp（真实执行路径）；ModelPlanner.FindBestMatchingPathLegacy（SolverPerformanceBaselineTests 对照 oracle）；HostIdentityRegistry.ForgetJar、Execution.EvaluateCurrentStage、WorldScheduler.RemoveExecution（public 宿主/API 面）；WorkbenchOperationQueue.PendingResultCountForExecution / CancelExecution（测试直接验证）；SkillBlueprintCatalog.IsImplemented（经 SkillBlueprint.EffectImplemented 间接调用）。
+- 本索引是词法候选表；动态/公开可达性结论以 54 号风险登记的 G3 判决表为准。

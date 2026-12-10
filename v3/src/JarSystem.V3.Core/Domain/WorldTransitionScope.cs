@@ -17,7 +17,6 @@ internal enum TransitionKind
     LiquidRemove,
     JarTransfer,
     LiquidTransfer,
-    ReservedLiquidTransfer,
     WorkbenchOperation,
     ExecutionLock,
     ExecutionAbort,

@@ -1899,7 +1899,7 @@ public sealed class Execution
             CommitId: LatestFaultCommitId(_executionId)));
     }
 
-    private void ReleaseLocked(WorldTransitionScope? scope = null)
+    private void ReleaseLocked(WorldTransitionScope scope)
     {
         foreach (var jar in _locked)
         {
@@ -1924,7 +1924,7 @@ public sealed class Execution
         _map.Clear();
     }
 
-    private void MarkLockedZones(WorldTransitionScope? scope = null)
+    private void MarkLockedZones(WorldTransitionScope scope)
     {
         var touched = new HashSet<Zone>();
         foreach (var jar in _locked)
@@ -1937,14 +1937,7 @@ public sealed class Execution
 
         foreach (var zone in touched)
         {
-            if (scope is null)
-            {
-                _world.Touch(zone);
-            }
-            else
-            {
-                scope.MarkChanged(zone);
-            }
+            scope.MarkChanged(zone);
         }
     }
 
