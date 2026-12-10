@@ -93,7 +93,7 @@ jobs:
             -H 'Content-Type: application/json' -d '{"reason":"smoke observation cleanup"}' > /dev/null
           echo "Smoke: direct execution detail projection"
           curl --max-time 15 --fail --silent "http://127.0.0.1:5080/api/executions/$observation_handle" > /tmp/v3-execution-detail.json
-          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["snapshot"]["handle"]["value"]==sys.argv[2], d; assert isinstance(d["events"],list) and any(e["kind"]=="Aborted" for e in d["events"]), d'
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["snapshot"]["handle"]["value"]==sys.argv[2], d; assert isinstance(d["events"],list) and any(e["kind"]=="Aborted" for e in d["events"]), d' /tmp/v3-execution-detail.json "$observation_handle"
           missing_execution_status=$(curl --max-time 15 --silent -o /tmp/v3-missing-execution.json -w '%{http_code}' "http://127.0.0.1:5080/api/executions/00000000-0000-0000-0000-000000000001")
           test "$missing_execution_status" = "404"
           missing_execution_abort_status=$(curl --max-time 15 --silent -o /tmp/v3-missing-execution-abort.json -w '%{http_code}' -X POST "http://127.0.0.1:5080/api/executions/00000000-0000-0000-0000-000000000001/abort" -H 'Content-Type: application/json' -d '{"reason":"unknown handle smoke"}')
