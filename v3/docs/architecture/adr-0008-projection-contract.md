@@ -129,4 +129,4 @@ JarChangeDto(Guid JarId, int SlotIndex, string BeforeShape, string BeforeLiquid,
 - [ADR-0007：过程契约](adr-0007-process-contract.md)
 - [DESIGN-002：V3 能力差异审计与最小演进方案](../../../fps-world/docs/18-DESIGN-002-V3能力差异审计与最小演进方案.md)
 - [ADR-0009：设计继承与废止规则](adr-0009-design-supersession-policy.md)（本契约是目标态；旧设计去留按该规则登记）
-- [解析报告：求解器与执行过程](../../解析报告-求解器与执行过程.md)
+- [解析报告：求解器与执行过程](../../../解析报告-求解器与执行过程.md)
