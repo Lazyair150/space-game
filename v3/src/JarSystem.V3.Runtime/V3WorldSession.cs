@@ -889,10 +889,4 @@ public sealed class V3WorldSession : IDisposable
 
     private V3Domain.JarType ToCore(V3JarType type) => _mapper.ToCore(type);
     private static V3Domain.LiquidMark ToCore(V3Liquid liquid) => V3ContractMapper.ToCore(liquid);
-    private V3JarType ToApi(V3Domain.ShapeId shapeId, V3Domain.LiquidMark liquid) => _mapper.ToApi(shapeId, liquid);
-    private V3JarType ToApi(V3Domain.JarType type) => _mapper.ToApi(type);
-    private static V3Liquid ToApi(V3Domain.LiquidMark liquid) => V3ContractMapper.ToApi(liquid);
-    private static V3WorkbenchId ToApi(V3Domain.WorkbenchId id) => V3ContractMapper.ToApi(id);
-    private V3Zone ToApi(V3Domain.Zone zone) => _mapper.ToApi(zone, _world);
-    private static V3Zone ToApiZone(int zone) => V3ContractMapper.ToApiZone(zone);
 }
