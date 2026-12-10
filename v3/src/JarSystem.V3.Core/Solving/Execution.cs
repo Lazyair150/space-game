@@ -808,22 +808,10 @@ public sealed class Execution
         _resources.ClearPlannedReservations();
     }
 
-    /// <summary>Lock 的 Check 结果：编号分配、jar 戳记与液体预留的冻结操作列表。</summary>
-
     /// <summary>
-    /// 计划里初始就存在的 jar 按模型初始标记锁定；被操作后产生的新类型
-    /// 由 LinkOperationTargets 关联到同一只真实 jar，不额外锁新的。
+    /// 将一个 GateAction 委托给放闸领域处理器；Execution 只处理过程状态和事件发布。
     /// </summary>
-
-    /// <summary>
-    /// 只读预检：按提交时的同一顺序计算每个区需要预留的液体份额，并验证类型
-    /// 与可用量。此时不写世界、不分配执行编号；任何失败都发生在首次写入之前。
-    /// </summary>
-
-    /// <summary>
-    /// 一次放闸过程事件：取临时列表，逐只/逐份调用区自己的单件转移；
-    /// 观察上只发一个 GateOpened，代价=实际移动件数。放不下/目标失效→失败路线。
-    /// </summary>    private bool GateTransfer(GateAction gate)
+    private bool GateTransfer(GateAction gate)
     {
         var executionId = _executionId ?? throw new InvalidOperationException("执行实例没有 id。");
         var result = ExecutionGateActionProcessor.Execute(
