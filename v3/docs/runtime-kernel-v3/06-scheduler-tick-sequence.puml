@@ -1,0 +1,44 @@
+@startuml
+title Runtime Kernel V3 — Discrete Scheduler Tick
+autonumber
+participant "Host Clock / Game Loop" as Host
+participant "V3WorldSession" as Runtime
+participant "WorldScheduler" as Scheduler
+participant "Workbench Queues" as Queues
+participant "Execution A..N" as Executions
+participant "World" as World
+participant "Monitor" as Monitor
+
+Host -> Runtime : AdvanceTick()
+Runtime -> Runtime : assert owner thread
+Runtime -> Scheduler : Tick()
+Scheduler -> Queues : pump eligible queue heads\n(FIFO per Workbench)
+Queues -> World : apply queued Workbench operation
+World --> Queues : result / committed facts
+Scheduler -> Executions : visit active executions\nin deterministic order
+loop each active Execution
+  Scheduler -> Executions : Step()
+  Executions -> World : perform next planned transition
+  World --> Executions : accepted / blocked / rejected
+end
+Scheduler -> Monitor : collect read-only progress
+Monitor --> Scheduler : waiting / blocked reasons
+Scheduler --> Runtime : SchedulerTick
+Runtime --> Host : tick result + state notification
+
+note over Host,Runtime
+Host chooses when to call AdvanceTick:
+frame pacing, pause, speed multiplier,
+turn-based pacing and animation interpolation
+are host responsibilities.
+end note
+
+note over Scheduler,Queues
+Scheduler owns discrete coordination,
+not game time. Workbench FIFO and execution
+progress fairness are separate guarantees.
+Blocked must expose a reason; no-progress
+must not be reported as progress.
+end note
+
+@enduml

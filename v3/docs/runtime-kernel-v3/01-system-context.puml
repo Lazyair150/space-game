@@ -1,0 +1,50 @@
+@startuml
+title Runtime Kernel V3 — System Context
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+actor "Player / Game Input" as Player
+package "Host Applications" {
+  [FPS World Host\n(fps-world)] as FPS
+  [V3 Web Sandbox\n(v3/src/JarSystem.V3.Web)] as Web
+  [Future Godot Host Adapter\nGODOT-001: not implemented] as Godot #FFF2CC
+}
+package "V3 Runtime Kernel" {
+  [Contracts\nStable IDs / Commands / DTOs] as Contracts
+  [V3WorldSession\nThread-affine facade] as Runtime
+  [Core Domain\nAuthoritative world state] as Domain
+  [Core Solving\nPlan / Execute / Schedule] as Solving
+}
+database "Host-owned Save Data\nSeed + Command Log" as Save
+collections "Read-only Observation\nSnapshots / Commits / Execution Events" as Obs
+
+Player --> FPS : input / combat actions
+FPS --> Contracts : public API types
+Contracts --> Runtime : commands / handles
+Runtime --> Domain : controlled world commands
+Runtime --> Solving : order execution / ticks
+Solving --> Domain : validated transitions
+Domain --> Obs : committed facts
+Solving --> Obs : execution facts / snapshots
+Obs --> FPS : projection / UI / animation
+FPS --> Save : host-owned persistence
+Save --> FPS : rebuild + replay
+
+Web ..> Domain : current direct Core reference\n(P2 boundary gap)
+Web ..> Solving : current direct Core reference
+Godot ..> Contracts : intended public boundary
+Godot ..> Runtime : intended session API
+
+note bottom of Runtime
+V3 owns rule-world state and discrete advancement.
+It does not own game time, rendering, input,
+animation, or durable save files.
+end note
+
+note bottom of Web
+Web sandbox is a separate development surface.
+Do not assume it already uses V3WorldSession.
+end note
+
+@enduml

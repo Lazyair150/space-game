@@ -1,0 +1,49 @@
+@startuml
+title FPS Game Host — V3 Runtime Integration Flow
+autonumber
+actor Player
+participant "FPS Host / GameSession" as Host
+participant "Loadout + Content Catalogs" as Catalog
+participant "V3WorldSession" as Runtime
+participant "V3 Core World" as World
+participant "V3 Scheduler / Execution" as Solver
+participant "FPS Projection / UI" as UI
+participant "Host Progression / Rewards" as Progress
+
+Player -> Host : choose character / workbenches / skills
+Host -> Catalog : resolve owned content + loadout
+Host -> Runtime : Create V3 session from frozen loadout
+Runtime -> World : build initial fixed-position world
+Host --> Player : enter combat
+
+loop combat and inner-world actions
+  Player -> Host : movement / attack / skill action
+  Host -> Runtime : public command / StartOrder
+  Runtime -> World : validate and commit command
+  Runtime -> Solver : create or advance execution
+  Solver -> World : apply planned transitions
+  World --> Runtime : commit records
+  Solver --> Runtime : execution events
+  Runtime --> Host : snapshots / commits / events
+  Host -> UI : animate Jar / show resources / skill state
+end
+
+Player -> Host : mission objective reached
+Host -> Runtime : read final snapshot / events
+Runtime --> Host : delivered facts / final state
+Host -> Progress : calculate host-owned reward
+Progress --> Host : unlocks / skill slots / progression
+Host --> Player : mission result + new capability feedback
+
+note over Host,Runtime
+The host consumes V3 facts through Contracts
+and Runtime. It owns combat, progression,
+visuals and save/replay policy.
+end note
+
+note over Progress
+Rewards and unlocked skill slots are game
+progression, not Core world rules.
+end note
+
+@enduml

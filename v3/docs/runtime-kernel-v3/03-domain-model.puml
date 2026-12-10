@@ -1,0 +1,100 @@
+@startuml
+title Runtime Kernel V3 — Domain Model
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+hide empty methods
+
+class World {
+  +Resource : Zone
+  +Main : Zone
+  +Secondary : Zone
+  +Order : Zone
+  +Seal()
+  +TryAddJar(...)
+  +TryTransferJar(...)
+  +TryAttachWorkbench(...)
+  +ObserveCommits(...)
+}
+class Zone {
+  +Name
+  +Capacity
+  +Workbench?
+  +JarSlots
+  +LiquidStocks
+  +Reservations
+}
+class Workbench {
+  +Id : WorkbenchId
+  +StoredLiquidCount
+  +JarSlots
+  +OperationQueue
+}
+class Jar {
+  +Id : JarId
+  +Type : JarType
+}
+class WorkbenchId <<value object>>
+class JarId <<value object>>
+class ResourceRef <<value object>>
+class CommitEnvelope
+class CommitIntent
+class IntentLedger
+class WorldCommitRecord
+class WorldCommitObservation
+class OrderDemand
+class ModelWorld
+class ModelPlanner
+class ModelPlan
+class Execution {
+  +State : ExecutionState
+  +Run()
+  +Step()
+  +Abort(reason)
+}
+class WorldScheduler {
+  +TryStart(order)
+  +Tick()
+  +RunUntilIdle(maxTicks)
+}
+class Monitor
+class WorldInvariants
+
+World "1" *-- "4" Zone : fixed positions
+Zone "0..1" o-- "1" Workbench : installed instance
+Zone "0..*" o-- Jar : stores
+Workbench "0..*" o-- Jar : slots
+WorkbenchId ..> Workbench : stable identity
+JarId ..> Jar : stable identity
+ResourceRef ..> Zone : zone address
+ResourceRef ..> WorkbenchId : instance address
+
+World ..> CommitEnvelope : creates / validates
+CommitEnvelope *-- CommitIntent
+CommitEnvelope --> IntentLedger : records intent
+World --> WorldCommitRecord : publishes after commit
+WorldCommitRecord --> WorldCommitObservation : immutable observation
+
+OrderDemand --> ModelWorld : planning input
+ModelWorld --> ModelPlanner
+ModelPlanner --> ModelPlan
+ModelPlan --> Execution : drives
+Execution --> World : controlled transitions
+WorldScheduler o-- "0..*" Execution : active executions
+WorldScheduler --> World : pump / tick
+Monitor ..> World : read-only
+WorldInvariants ..> World : read-only
+
+note right of World
+Four positions are fixed today.
+WorkbenchId identifies an instance;
+it is not a replacement for Zone index.
+end note
+
+note bottom of Execution
+Execution is a process object,
+not an authoritative World entity.
+Its locks / reservations / queue entries
+are represented in World state.
+end note
+
+@enduml

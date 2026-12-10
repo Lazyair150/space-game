@@ -1,0 +1,60 @@
+@startuml
+title Runtime Kernel V3 — Invariants and Forbidden Dependencies
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+package "Authority" {
+  [World owns mutable rule state] as W
+  [Runtime is the public command facade] as R
+  [Observers are read-only] as O
+}
+package "Identity and Topology" {
+  [JarId identifies a Jar instance] as J
+  [WorkbenchId identifies a Workbench instance] as B
+  [Zone identifies one of four fixed positions] as Z
+  [SlotGeneration identifies attachment generation] as G
+}
+package "Execution Safety" {
+  [Jar lock belongs to one Execution] as L
+  [Liquid reservation is World / Zone accounted] as Q
+  [Workbench queue is FIFO per instance] as F
+  [Rejected transition has no partial effect] as A
+}
+package "Determinism" {
+  [Scheduler advances by explicit Tick] as T
+  [Stable traversal order] as D
+  [Host owns wall-clock pacing] as H
+}
+package "Persistence Boundary" {
+  [Core has no durable storage] as C
+  [Host persists seed + command log] as S
+  [Snapshot is not a restore contract] as N
+}
+
+R --> W
+W --> O : commit after mutation
+J --> W
+B --> Z : installed at position
+G --> B
+L --> W
+Q --> W
+F --> W
+A --> W
+T --> D
+H --> T
+C --> S
+N --> S
+
+note bottom
+Forbidden:
+- Host writes Zone / Workbench internals directly.
+- Observer callback issues nested state mutation.
+- Runtime or Web DTO leaks Core domain types.
+- A second host-side ledger duplicates authoritative Jar/liquid state.
+- Workbench instance identity is inferred from Main/Secondary slot name.
+- Wall clock or frame delta is injected into Core Scheduler.
+- Snapshot serialization is advertised as durable save/restore.
+end note
+
+@enduml

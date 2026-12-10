@@ -1,0 +1,78 @@
+@startuml
+title Runtime Kernel V3 — Component and Dependency Architecture
+top to bottom direction
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+package "Host Layer" {
+  [FPS World Host] as Fps
+  [V3 Web Sandbox] as Web
+  [Godot Adapter\nplanned] as Godot #FFF2CC
+}
+package "JarSystem.V3.Contracts" {
+  [V3ApiContracts.cs\nEnums / IDs / Requests / Results / Snapshots] as Api
+}
+package "JarSystem.V3.Runtime" {
+  [V3WorldSession] as Session
+  [Contract ↔ Core Mapping] as Mapping
+  [Session Thread Affinity] as Thread
+  [Snapshot + Commit/Event Projection] as Projection
+}
+package "JarSystem.V3.Core" {
+  package "Domain" {
+    [World] as World
+    [Zone / Workbench / Jar] as Entities
+    [CommitEnvelope / IntentLedger] as Commit
+    [Transition Primitives] as Primitive
+  }
+  package "Solving" {
+    [OrderLibrary / OrderDemand] as Orders
+    [ModelWorld / ModelPlanner] as Planner
+    [Execution] as Execution
+    [WorldScheduler] as Scheduler
+    [Monitor / WorldInvariants] as Monitor
+  }
+}
+package "Tests" {
+  [JarSystem.V3.Tests] as Tests
+}
+
+Fps --> Api
+Godot ..> Api : intended
+Api --> Session
+Session --> Mapping
+Session --> Thread
+Session --> Projection
+Mapping --> World
+World --> Entities
+World --> Commit
+World --> Primitive
+Orders --> Planner
+Planner --> Execution
+Execution --> Primitive
+Scheduler --> Execution
+Scheduler --> World
+Monitor --> World
+Tests ..> Api
+Tests ..> Session
+Tests ..> World
+Tests ..> Execution
+Tests ..> Scheduler
+Web ..> World : direct reference today
+Web ..> Execution : direct reference today
+
+note right of Api
+Public surface must not leak
+Core domain or solver types.
+end note
+note right of World
+Single authority for runtime
+world mutation and commit.
+end note
+note bottom of Scheduler
+Discrete tick only.
+Host owns real-time pacing.
+end note
+
+@enduml
