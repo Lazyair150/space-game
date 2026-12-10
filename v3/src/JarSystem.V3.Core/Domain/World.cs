@@ -830,8 +830,7 @@ public sealed class World
     internal bool HasExecutionDependency(int executionId) =>
         _executionDependencyIndex.Contains(executionId);
 
-    internal bool HasExecutionDependency(int executionId) =>
-        _executionDependencyIndex.ContainsExecution(executionId);
+
 
     /// <summary>
     /// 执行一次世界级基本转移：先验证，再修改，最后按固定区序统一发布。
