@@ -22,7 +22,7 @@ internal sealed class V3ExecutionEventProjector
     public IReadOnlyList<V3ExecutionEvent> Project(V3ExecutionHandle handle, V3Solving.Execution execution, V3WorldId sessionId)
     {
         V3ExecutionJar ProjectJar(V3Domain.Jar jar) =>
-            new(V3SessionIdentityRegistry.GetJarId(jar), _mapper._mapper.ToApi(jar.Type).Shape, V3ContractMapper.ToApi(jar.Type.Liquid));
+            new(V3SessionIdentityRegistry.GetJarId(jar), _mapper._mapper.ToApi(jar.Type).Shape, V3ContractMapper.V3ContractMapper.ToApi(jar.Type.Liquid));
 
         var events = new List<V3ExecutionEvent>(execution.Events.Count);
         foreach (var item in execution.Events)
@@ -31,7 +31,7 @@ internal sealed class V3ExecutionEventProjector
             if (item.Kind == V3Solving.ExecutionEventKind.Delivered && item.Jars is { Count: > 0 } deliveredJars)
             {
                 delivered = Array.AsReadOnly(deliveredJars
-                    .Select(jar => new V3DeliveredJar(V3SessionIdentityRegistry.GetJarId(jar), ToApi(jar.Type).Shape, ToApi(jar.Type.Liquid)))
+                    .Select(jar => new V3DeliveredJar(V3SessionIdentityRegistry.GetJarId(jar), _mapper.ToApi(jar.Type).Shape, V3ContractMapper.ToApi(jar.Type.Liquid)))
                     .ToArray());
             }
 
@@ -52,9 +52,9 @@ internal sealed class V3ExecutionEventProjector
                 ? Array.AsReadOnly(jarChanges.Select(change => new V3ExecutionJarChange(
                     V3SessionIdentityRegistry.GetJarId(change.Jar),
                     _mapper.ToApi(change.Before).Shape,
-                    ToApi(change.Before).Liquid,
+                    V3ContractMapper.ToApi(change.Before.Liquid),
                     _mapper.ToApi(change.After).Shape,
-                    ToApi(change.After).Liquid,
+                    V3ContractMapper.ToApi(change.After.Liquid),
                     change.Zone,
                     change.SlotIndex)).ToArray())
                 : null;
