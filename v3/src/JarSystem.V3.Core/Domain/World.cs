@@ -1272,19 +1272,9 @@ public sealed class World
             // BusinessIntent.ExpectedFactKinds 是成功提交的事实契约，不只是描述性元数据。
             // 缺失事实意味着业务状态已 Apply、但提交无法证明其声明的领域结果；必须进入
             // CommitFaulted，而不能把缺少事实的状态发布成成功提交。
-            var missingExpectedFacts = scope.Ledger.Intents
-                .SelectMany(intent => intent.ExpectedFactKinds)
-                .GroupBy(factKind => factKind, StringComparer.Ordinal)
-                .Select(group => new
-                {
-                    Kind = group.Key,
-                    Expected = group.Count(),
-                    Actual = scope.Facts.Count(fact =>
-                        string.Equals(fact.Kind, group.Key, StringComparison.Ordinal)),
-                })
-                .Where(item => item.Actual < item.Expected)
-                .ToArray();
-            if (missingExpectedFacts.Length > 0)
+            var missingExpectedFacts = WorldTransitionFactContract.FindMissingExpectedFacts(
+                scope.Ledger.Intents, scope.Facts);
+            if (missingExpectedFacts.Count > 0)
             {
                 var detail = string.Join(
                     ", ",
@@ -1322,37 +1312,27 @@ public sealed class World
                 participantChangedZones,
                 participantChangedQueues);
 
-            foreach (var participant in participants)
+            var participantResult = WorldCommitParticipantPipeline.Execute(
+                participants,
+                participantContext,
+                scope.Facts,
+                scope.ChangedZones.Count > 0 || scope.QueueChanges.Count > 0);
+            if (participantResult.Failure is { } participantFailure)
             {
-                WorldCommandResult validation;
-                try
-                {
-                    validation = participant.Validate(participantContext, scope.Facts);
-                }
-                catch (Exception exception)
-                {
-                    _commitCounter++;
-                    return Record(RecordFault(
-                        scope, kind, executionId, identity, exception, CommitPhase.Validate));
-                }
+                _commitCounter++;
+                return Record(RecordFault(
+                    scope,
+                    kind,
+                    executionId,
+                    identity,
+                    participantFailure,
+                    participantResult.FailurePhase!.Value,
+                    participantResult.AppliedParticipants));
+            }
 
-                if (validation.Accepted)
-                {
-                    continue;
-                }
-
-                if (scope.ChangedZones.Count > 0 || scope.QueueChanges.Count > 0)
-                {
-                    // 参与者只能在尚未产生修改时拒绝；修改之后再拒绝属于契约违反。
-                    _commitCounter++;
-                    return Record(RecordFault(
-                        scope, kind, executionId, identity,
-                        new InvalidOperationException(
-                            $"参与者 {participant.GetType().Name} 在已修改状态的提交中拒绝了 {kind}。"),
-                        CommitPhase.Validate));
-                }
-
-                return Record(validation);
+            if (participantResult.Rejection is { } participantRejection)
+            {
+                return Record(participantRejection);
             }
 
             try
