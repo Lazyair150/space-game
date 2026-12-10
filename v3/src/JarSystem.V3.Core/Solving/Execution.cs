@@ -1444,7 +1444,6 @@ public sealed class Execution
         return _state;
     }
 
-    /// <summary>交付批次是否与订单需求逐类型相等（数量与形状/液性一起比较）。</summary>
     private bool FailAfterFault(
         string reason,
         IReadOnlyList<ExecutionStepCheck>? stepChecks = null,
