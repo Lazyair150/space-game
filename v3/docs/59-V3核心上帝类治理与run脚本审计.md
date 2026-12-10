@@ -2,6 +2,7 @@
 
 - 工作分支：`v3/architecture-governance`
 - 基线分支：`v3/event-model-contract`
+- 领域模块蓝图：[60-V3领域模块划分与语义交互蓝图](60-V3领域模块划分与语义交互蓝图.md)（本专项的模块边界、状态所有权与语义协议基准）
 - 范围：仅 `v3/` 下的 Core、Contracts、Runtime、Web、Tests、HostSample 与 `v3/run.bat`。
 - 明确排除：仓库根目录的 `fps-world/`、FPS Host、FPS UI、FPS workflow 及其上帝类治理。即使仓库工作流因 V3 提交而自动触发 FPS workflow，本计划也不审查、不修改、不以其结果作为 V3 验收依据。
 - 本文件是 58 号跨范围方案中 V3 部分的专用实施计划；不改变 58 号文件的其他范围，也不把 FPS 任务带入本轮。
@@ -118,11 +119,15 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 |---|---|---|---|
 | V3-GOD-001 | 建立 V3-only 类型/方法体量与调用职责基线 | Verified | 记录字段/方法职责、聚合边界和最长方法 |
 | V3-GOD-002 | 从 Session 抽取 Execution Event 投影 | Verified | 公开 DTO 不变；投影只读；CI 全绿 |
-| V3-GOD-003 | 拆分 Execution Gate / Workbench 动作执行流程 | In Progress：Gate/Queue 事务、Workbench 事件投影、Delivery 需求策略已抽取；Workbench 状态机已分阶段 | 动作协作者无生命周期状态；执行/部分转移/CommitFaulted 测试不变 |
-| V3-GOD-004 | 收敛 World RunTransition 提交流程 | Pending | 唯一 World 写入权威；Check/Apply/Commit/Observer 顺序和故障语义不变 |
-| V3-GOD-005 | 拆分 Planner 搜索、液体流分配与计划构建 | Pending | 纯计算边界明确；订单独立 Preview 与求解结果不变 |
-| V3-GOD-006 | 加固 V3 run.bat 构建输出检查与服务就绪检测 | Windows CI Verified；非致命 stdin 提示仍待消除 | 缺少运行依赖时自动构建；curl/PowerShell 有界探测；--no-open 仍等待就绪 |
-| V3-GOD-007 | V3 架构回归门禁与最终验收 | Pending | 项目依赖、状态权威、行为回归、启动流程和遗留风险均有证据 |
+| V3-GOD-003 | Execution 领域模块化 | Designed：不再按方法抽 Helper；按启动准备、资源绑定、Gate、Workbench Queue、交付验收、终态清理、事件事实定义模块契约，Execution 保留 Process Manager 职责 | 各模块状态所有权/输入输出明确；现有过程语义与故障测试不变 |
+| V3-GOD-004 | World Transition Pipeline | Pending：按 Prepare / Check / Apply / Commit / Publish 识别阶段；不拆第二状态权威 | 唯一 World 写入权威；Participant 顺序、Apply 故障、CommitFaulted、Observer 隔离不变 |
+| V3-GOD-005 | Planner 规则空间/库存匹配/液体调度/计划构建模块化 | Pending：现有类型已部分分离，需复核真正依赖与职责重叠 | 纯计算边界明确；规则空间库存无关、Matcher 只读、订单独立 Preview 与求解结果不变 |
+| V3-GOD-006 | 加固 V3 run.bat 启动状态机 | Windows Runner 已验证直接启动 Web 和 /api/meta readiness；当前再次验证移除嵌套 CMD 后的控制台行为 | 参数帮助一致；构建/启动/就绪/打开分离；Windows Runner + CMD 实机验收 |
+| V3-GOD-007 | V3 架构回归门禁与最终验收 | Pending | 项目依赖、状态权威、领域语义、模块交互、行为回归、启动流程和遗留风险均有证据 |
+| V3-GOD-008 | 领域模块与语义交互蓝图 | Designed：新增 60 号蓝图 | 真实运行流程、状态所有者、命令/结果/事实、聚合与 Process Manager 边界有源码依据 |
+| V3-GOD-009 | Execution Process 模块实施 | Pending | Execution 聚焦游标与跨模块协调；各动作能力按领域语义独立；无第二库存/队列状态权威 |
+| V3-GOD-010 | Planner 纯计算边界实施 | Pending | RuleSpace、Matcher、LiquidScheduler、PlanBuilder 职责无重叠；差分 Oracle 保留 |
+| V3-GOD-011 | 架构边界自动化测试 | Pending | 状态写入方向、依赖方向、预览无副作用、队列/执行状态隔离有测试 |
 
 ## 5. run.bat 审计与修正
 
@@ -155,12 +160,20 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 - V3 Core CI Run `48504438085`：Restore、JS Validation、Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功；**548/548 测试通过，0 失败，0 跳过**。
 - run.bat 更新后的 V3 Core CI Run `48504802164` 全部通过；Gate Committer 抽取后的 Run `48505057180` 全部通过；Queue/Workbench 阶段抽取后的 Run `48506038323` 全部通过；DeliveryPolicy、WorkbenchEventProjector 和状态机分阶段后的 Run `48506967708` 全部通过；Windows run.bat 与浏览器重试后的 Run `48508827933`：Linux Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功，**548/548 测试通过，0 失败，0 跳过**；Windows Runner 也成功构建并启动 V3 Web、验证 /api/meta。Browser E2E 曾因 Chrome 导航时 Execution Context 被销毁而失败，加入 Runtime/页面导航重试后通过。Windows 日志中的非致命 stdin 提示仍未确定根因。
 
-## 7. 下一批实施顺序
+## 7. 下一批实施顺序（按 60 号领域蓝图修订）
 
-1. 先取得当前 run.bat 修改后的 V3 Core CI；若失败先修复。
-2. 以现有 Gate / Workbench / Abort / Deliver / CommitFaulted 测试为保护网，抽取 Execution 的 Gate 提交执行器；只移动职责，不改变行为。
-3. 再抽取 Workbench 队列动作流程，明确 Pending Operation 是 Execution 的子状态，不能由协作者另行持有。
-4. 在 Execution 两个动作边界稳定后，设计 World Transition Pipeline；先验证事务状态和故障点，再决定是否需要新的内部类型。
-5. 最后拆 Planner，并建立架构验收矩阵。
+1. 先取得当前 run.bat 直接启动 dotnet 后的 Linux + Windows CI；处理真实失败，不把 Browser E2E 偶发导航故障误判为脚本问题。
+2. 以 Execution 的真实状态所有权为中心，定义 Execution Process 内部模块契约：启动准备/资源绑定、Gate Action、Workbench Action、Delivery Acceptance、Terminal Cleanup、Event Facts。先明确每个模块能读取/写入什么，再迁移实现。
+3. 优先实施 Gate 与 Delivery 两个边界：Gate 已有原子 Committer；Delivery 已有需求策略，下一步将最终验收与交付提交编排分离，Execution 只接收结果并推进终态。
+4. 再实施 Workbench Queue 交互：保持 Pending Operation 属于 Execution；队列项/结果缓冲属于 WorkbenchOperationQueue；区分队列执行、结果产生、结果消费提交。
+5. 收敛 World Transition Pipeline，最后处理 Planner 模块重叠。所有批次必须以 60 号验证矩阵和现有故障注入测试验收。
 
 每一批都必须保持订单独立 Preview、物理资源真实转移、部分转移保留、最终交付边界验收、提交故障保留已发生世界变化等既有语义。不得为了减少行数改变这些行为。
+
+
+## 2026-12-10：领域模块化方向纠偏
+
+- 用户进一步明确：上帝类任务的目标是按照项目真实运转逻辑和思维流程，把系统划分为相互作用的独立功能模块，涉及设计模式与语义；不是持续把 Execution 的方法提取为 Helper。
+- 新增 60 号《V3 领域模块划分与语义交互蓝图》，基于 09 求解器与执行器、ADR-0006/0007/0008、World/Zone/Workbench/Queue/Execution/Scheduler/Monitor/Runtime/Web 当前源码，定义真实运行链、状态所有者、Command/Result/Fact、DDD 聚合、Execution Process Manager、CQRS 读侧与模块交互边界。
+- 核心纠偏：World/Zone 是物理资源事实权威；WorkbenchOperationQueue 是 FIFO 与待消费结果权威；Execution 是跨多个 World Commit 的单订单 Process Manager；Scheduler 是多过程协调者；Monitor/Projection 是只读读侧。三者不得复制对方可变状态。
+- 后续实施以领域能力为拆分单位。Gate、Workbench、Delivery、Terminal Cleanup、Planner 阶段都要先定义输入/输出/状态所有权，再迁移代码；不引入微服务、全局事件总线或无语义 Manager。
