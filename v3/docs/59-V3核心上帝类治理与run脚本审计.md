@@ -189,3 +189,21 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 - 关键提交：蓝图 00ede08；Delivery Assessment 2283042 / c6a3f53 / 测试 aea9e66；ResourceBindings 6a7ccb5 / 4e9a0af / 9fa4d1a / c788e9d / 71fa6b1 / 2637803 / b721ce7；Gate Action 46f97ec / 7e73ec6 / ece4f25；Workbench Action 4ec95dd / 391381a。
 - V3 Core CI Run 48513267143：Release Build、Web Smoke、Standalone Host Sample 成功，551/551 测试通过，0 失败，0 跳过。该 Run 的 Windows run.bat job 尚在队列中；此前 48512666986 对 Gate 模块版本的 Windows run.bat readiness 验证通过。run.bat 源码本批未改变。
 - 下一步不继续把方法搬家，而是继续处理终态清理的职责边界、World Transition 阶段协作，以及 Planner 的规则空间/库存匹配/液体调度边界。
+
+
+## 2026-12-10：同步远程最新并修复重构遗留回归
+
+### 交接基线与同步事实
+- 交接说明声明远程 HEAD 为 `1af6d886`，已过时。`git fetch` 后远程治理分支前进到 `f18e6c01`，`pull --ff-only` 期间继续前进到 `01f1ece3 refactor(v3): introduce execution terminal cleanup module`；以实际最新 `01f1ece3` 为准。
+- 本地原有 FPS 未提交修改（`GameSession.cs` 预览缓存等，属本专项明确排除范围）与远程 FPS 重构冲突。已备份补丁并于 `stash@{0}` 保留，未强行合并、未覆盖。V3 工作区 fast-forward 到 `01f1ece3` 后干净。
+
+### 两处真实回归（以源码与实跑为准，不沿用交接文档的过时结论）
+1. **P0 编译断裂的真实原因与交接文档不同**：交接称 `ExecutionTerminalCleanup does not exist`；实测在 `01f1ece3` 该模块已创建、两处调用已解析，此错误不存在。真实断裂是最新 Planner 重构把 `TrySchedule` 从 `ModelFeasibilityPath`（不可变值对象）迁入 `ModelWorkbenchLiquidScheduler`（液体调度模块）后，`ModelFeasibilityValidationTests` 仍调用旧位置，报 CS0117。修复为让两处测试调用跟随职责迁移，`ReferenceCanSchedule` 对照与 ordered 断言保持不变，符合 60 号蓝图把液体调度列为独立计算模块。
+2. **终态清理丢失提交事实**：提交 `3ed1ea56` 把 Abort/Deliver 清理抽取到 `ExecutionTerminalCleanup` 时，删除了 `scope.AddFact(new QueueCancelledFact(...))`，新模块只返回事件投影用的 `QueueCancellationChange`，不再登记提交事实。后果：`ExecutionAbort` 提交缺少 `QueueCancelled` 事实→故障参与者不触发→Abort 误判成功。修复为在 `ExecutionTerminalCleanup.Apply` 中对真实取消补登 `QueueCancelledFact`（事实与投影同源、都出自同一次真实取消），职责留在终态清理模块，不退回 Execution 上帝类。
+
+### 验证（本机实际运行）
+- `dotnet restore` + `dotnet build -c Release --no-restore`：0 警告、0 错误。
+- 测试运行器为 Microsoft.Testing.Platform（`global.json` 指定，xunit.v3 + `OutputType=Exe`）；本地 `dotnet test` 报"零测试/退出码 5"是 MTP 集成差异，直接运行测试程序集得到真实结果。
+- 修复前：551 个测试，3 失败（`AbortRecordsPerQueueCancellation`、`AbortCommitFaultRetainsAppliedCleanupButMarksExecutionFaulted`、`AbortCommitFaultIsReportedAsWorldFaultedInsteadOfSuccess`）。
+- 修复后：551/551 通过，0 失败，0 跳过。
+- 本批未改公开 Contracts/DTO/API 版本，未改变物理转移、部分转移保留、交付向量验收与 CommitFaulted 语义。

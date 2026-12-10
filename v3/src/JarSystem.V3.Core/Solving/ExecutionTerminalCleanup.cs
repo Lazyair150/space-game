@@ -23,6 +23,7 @@ internal static class ExecutionTerminalCleanup
         ArgumentNullException.ThrowIfNull(scope);
 
         var changes = new List<QueueCancellationChange>();
+        var factQueues = new List<QueueCancellation>();
         if (executionId is { } id)
         {
             foreach (var workbench in world.InstalledWorkbenches)
@@ -37,6 +38,17 @@ internal static class ExecutionTerminalCleanup
                 var zoneName = world.TryGetWorkbenchZone(workbench.Id, out var zone) && zone is not null
                     ? zone.Name
                     : "Unknown";
+
+                // 提交事实与事件投影是两种不同产物：事实随本次 Transition 提交，
+                // 供事实契约/参与者/观察者使用；投影只写入执行事件流。二者都来自
+                // 同一次真实取消，缺一会让 QueueCancelled 的提交语义与过程观察脱节。
+                factQueues.Add(new QueueCancellation(
+                    zoneName,
+                    cancellation.CancelledEntries.Count,
+                    cancellation.DiscardedResults.Count,
+                    cancellation.CancelledEntryIdentities,
+                    cancellation.DiscardedResultIdentities));
+
                 changes.Add(new QueueCancellationChange(
                     zoneName,
                     cancellation.CancelledEntries.Count,
@@ -54,6 +66,11 @@ internal static class ExecutionTerminalCleanup
                             item.FailureReason,
                             item.ProducedCommitId))
                         .ToArray())));
+            }
+
+            if (factQueues.Count > 0)
+            {
+                scope.AddFact(new QueueCancelledFact(id, Array.AsReadOnly(factQueues.ToArray())));
             }
         }
 

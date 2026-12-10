@@ -507,7 +507,7 @@ public sealed class ModelFeasibilityValidationTests
                             {
                                 var expected = ReferenceCanSchedule(
                                     fills, drains, available, occupancy, capacity);
-                                var actual = ModelFeasibilityPath.TrySchedule(
+                                var actual = ModelWorkbenchLiquidScheduler.TrySchedule(
                                     operations,
                                     available,
                                     occupancy,
@@ -698,7 +698,7 @@ public sealed class ModelFeasibilityValidationTests
                 IsHelper: true),
         };
 
-        var canSchedule = ModelFeasibilityPath.TrySchedule(
+        var canSchedule = ModelWorkbenchLiquidScheduler.TrySchedule(
             operations,
             initialAvailable: 0,
             initialOccupancy: 0,
