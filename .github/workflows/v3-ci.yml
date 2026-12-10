@@ -41,6 +41,11 @@ jobs:
       - name: Restore
         run: dotnet restore JarSystem.V3.slnx
 
+      - name: Setup Node 22 for browser smoke
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Validate Web Console JavaScript
         run: node --check src/JarSystem.V3.Web/wwwroot/app.js
 
@@ -53,7 +58,8 @@ jobs:
           set -euo pipefail
           dotnet run --project src/JarSystem.V3.Web/JarSystem.V3.Web.csproj --configuration Release --no-build --no-restore > /tmp/v3-web.log 2>&1 &
           web_pid=$!
-          trap 'kill "$web_pid" 2>/dev/null || true' EXIT
+          browser_pid=""
+          trap 'kill "$web_pid" 2>/dev/null || true; if [ -n "$browser_pid" ]; then kill "$browser_pid" 2>/dev/null || true; fi' EXIT
           ready=0
           for attempt in $(seq 1 30); do
             if curl --max-time 5 --fail --silent http://127.0.0.1:5080/api/meta > /tmp/v3-meta.json; then
@@ -340,6 +346,23 @@ jobs:
           invalid_interval_status=$(curl --max-time 15 --silent -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:5080/api/simulation/runner/start \
             -H 'Content-Type: application/json' -d '{"intervalMilliseconds":50}')
           test "$invalid_interval_status" = "400"
+
+          echo "Browser E2E: boot console against live V3 host and navigate views"
+          browser_bin="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          test -n "$browser_bin"
+          "$browser_bin" --headless=new --no-sandbox --disable-dev-shm-usage --disable-gpu \
+            --no-first-run --no-default-browser-check --remote-debugging-port=9222 \
+            --remote-allow-origins='*' --user-data-dir=/tmp/v3-browser-profile \
+            http://127.0.0.1:5080/ > /tmp/v3-browser.log 2>&1 &
+          browser_pid=$!
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:9222/json/version > /tmp/v3-browser-version.json; then
+              break
+            fi
+            sleep 0.2
+          done
+          test -s /tmp/v3-browser-version.json
+          node tests/browser/BrowserSmoke.mjs
 
       - name: Test
         run: dotnet test JarSystem.V3.slnx --configuration Release --no-build --no-restore --show-live-output on
