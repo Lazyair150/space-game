@@ -18,7 +18,7 @@ internal static class ExecutionDeliveryPolicy
             return false;
         }
 
-        foreach (var pair in _order.Counts)
+        foreach (var pair in demand)
         {
             if (!actual.TryGetValue(pair.Key, out var count) || count != pair.Value)
             {
