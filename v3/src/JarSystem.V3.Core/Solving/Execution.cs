@@ -279,7 +279,7 @@ public sealed class Execution
     /// </summary>
     public int ActualCost => _actualCost;
 
-    public IReadOnlyList<Jar> LockedJars => _resources.LockedView;
+    public IReadOnlyList<Jar> LockedJars => _resources.Locked;
 
     public int? ExecutionId => _executionId;
 
