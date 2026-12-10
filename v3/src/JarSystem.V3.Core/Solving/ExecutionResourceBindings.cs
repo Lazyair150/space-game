@@ -106,6 +106,12 @@ internal sealed class ExecutionResourceBindings
         _locked.RemoveAll(deliveredSet.Contains);
     }
 
+    internal void RecordDeliveredJarLockChanges(IEnumerable<Jar> delivered, int executionId, Zone zone)
+    {
+        _terminalJarLockChanges.AddRange(delivered.Select(jar =>
+            new JarLockChange(jar, zone.Name, executionId, null)));
+    }
+
     internal void ClearPlannedReservations() => _plannedReservations.Clear();
 
     private void AddMapping(ModelJar key, Jar jar)
