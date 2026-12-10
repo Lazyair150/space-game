@@ -80,8 +80,18 @@ internal sealed class V3SessionIdentityRegistry
     internal void RegisterExecution(V3ExecutionHandle handle, V3Solving.Execution execution)
     {
         ArgumentNullException.ThrowIfNull(execution);
+        _executions.EnsureCapacity(_executions.Count + 1);
+        _executionHandles.EnsureCapacity(_executionHandles.Count + 1);
         _executions.Add(handle, execution);
-        _executionHandles.Add(execution, handle);
+        try
+        {
+            _executionHandles.Add(execution, handle);
+        }
+        catch
+        {
+            _executions.Remove(handle);
+            throw;
+        }
     }
 
     internal bool TryGetExecution(V3ExecutionHandle handle, [NotNullWhen(true)] out V3Solving.Execution? execution) =>
