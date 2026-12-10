@@ -100,10 +100,10 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 |---|---|---|---|
 | V3-GOD-001 | 建立 V3-only 类型/方法体量与调用职责基线 | Verified | 记录字段/方法职责、聚合边界和最长方法 |
 | V3-GOD-002 | 从 Session 抽取 Execution Event 投影 | Verified | 公开 DTO 不变；投影只读；CI 全绿 |
-| V3-GOD-003 | 拆分 Execution Gate / Workbench 动作执行流程 | Pending | 动作协作者无生命周期状态；执行/部分转移/CommitFaulted 测试不变 |
+| V3-GOD-003 | 拆分 Execution Gate / Workbench 动作执行流程 | In Progress：Gate Committer 已抽取 | 动作协作者无生命周期状态；执行/部分转移/CommitFaulted 测试不变 |
 | V3-GOD-004 | 收敛 World RunTransition 提交流程 | Pending | 唯一 World 写入权威；Check/Apply/Commit/Observer 顺序和故障语义不变 |
 | V3-GOD-005 | 拆分 Planner 搜索、液体流分配与计划构建 | Pending | 纯计算边界明确；订单独立 Preview 与求解结果不变 |
-| V3-GOD-006 | 加固 V3 run.bat 构建输出检查与服务就绪检测 | Implemented / CI pending | 缺少运行依赖时自动构建；curl/PowerShell 有界探测；--no-open 仍等待就绪 |
+| V3-GOD-006 | 加固 V3 run.bat 构建输出检查与服务就绪检测 | CI Verified；Windows CMD 实机验收 Pending | 缺少运行依赖时自动构建；curl/PowerShell 有界探测；--no-open 仍等待就绪 |
 | V3-GOD-007 | V3 架构回归门禁与最终验收 | Pending | 项目依赖、状态权威、行为回归、启动流程和遗留风险均有证据 |
 
 ## 5. run.bat 审计与修正
@@ -127,9 +127,11 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 - 修复 `V3SnapshotProjector` 的静态/实例映射调用，并清理 Session 中真正未使用的投影 helper。
 - 事件投影抽取过程中，首次删除了仍被事件 DTO 投影调用的转换 helper，CI 明确指出缺失成员；随后恢复实际使用的 JarType / Liquid / Zone 适配器，仅删除分析器确认未使用的重载。
 - `V3ExecutionEventProjector` 已独立承接执行事件投影，Session 只负责读取 Execution 并委托。
-- 验证提交：`9c8c1ed572e14355ebd4b50aa33bf2323b2c4286`。
+- `ExecutionGateTransferCommitter` 已抽出 Gate 的原子 Check/Apply/Commit 子流程；该协作者无持久字段，所有依赖显式传入，逐次结果返回给 Execution。GateTransfer 从约 266 行降至约 139 行；Execution 文件从约 2056 行降至约 1927 行。
+- `v3/run.bat` 已补齐 runtimeconfig/deps 输出检查、curl/PowerShell 有界就绪探测，并使 `--no-open` 也等待服务就绪。
+- 验证提交：`9c8c1ed572e14355ebd4b50aa33bf2323b2c4286`（Runtime 投影抽取）；`16849ed8a66b771b2e0ca29d6cb4d8b917c30408`（run.bat 与文档）。
 - V3 Core CI Run `48504438085`：Restore、JS Validation、Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功；**548/548 测试通过，0 失败，0 跳过**。
-- 上述验证发生在 run.bat 后续两次脚本调整之前；脚本调整后的验证仍待下一次 V3 Core CI。未声称 Windows GUI 或本地 CMD 验收通过。
+- run.bat 更新后的 V3 Core CI Run `48504802164` 全部通过；Gate Committer 抽取后的 Run `48505057180`：Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功，**548/548 测试通过，0 失败，0 跳过**。未声称 Windows GUI 或本地 CMD 实机验收通过。
 
 ## 7. 下一批实施顺序
 
