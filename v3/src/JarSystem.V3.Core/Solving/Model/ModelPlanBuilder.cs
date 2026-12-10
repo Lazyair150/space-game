@@ -19,7 +19,7 @@ internal static class ModelPlanBuilder
         if (model.Route.Count != path.LastWorkbenchZone + 1)
             throw new ArgumentException("模型路线与规则路径不一致。", nameof(model));
 
-        if (!ModelLiquidFlowAllocator.TryResolve(world, path.LastWorkbenchZone, path.Operations, out var liquidTransfers, out var scheduledpath.Operations))
+        if (!ModelLiquidFlowAllocator.TryResolve(world, path.LastWorkbenchZone, path.Operations, out var liquidTransfers, out var scheduledOperations))
             throw new InvalidOperationException("当前液体资源无法满足规则路径。");
 
         var actions = new List<ModelAction>();
@@ -50,7 +50,7 @@ internal static class ModelPlanBuilder
             if (gateIndex == model.Route.Count - 1) continue;
 
             var workbenchZone = boundary.ToZone;
-            var ordered = scheduledpath.Operations.GetValueOrDefault(workbenchZone)
+            var ordered = scheduledOperations.GetValueOrDefault(workbenchZone)
                 ?? Array.Empty<ModelJarLineage>();
 
             foreach (var operation in ordered)
