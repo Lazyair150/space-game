@@ -142,7 +142,7 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 
 剩余限制：
 - 端口仍固定为 5080；占用时明确失败，不自动杀进程。
-- Windows Runner 已实际运行 `run.bat --no-open --no-pause`，构建 0 警告/0 错误，服务就绪且 /api/meta 能力校验通过。日志仍有一条非致命 `Input redirection is not supported` 提示，尚未确认其发出进程；启动与健康探测不受影响。
+- Windows Runner 已实际运行 `run.bat --no-open --no-pause`，构建 0 警告/0 错误，服务就绪且 /api/meta 能力校验通过（Run `48510889038`）。日志仍有一条非致命 `Input redirection is not supported` 提示，尚未确认其发出进程；启动与健康探测不受影响。
 - 无 curl 且无 PowerShell 的极简环境只做短暂等待，无法证明服务就绪；脚本会明确输出“未验证”，不会伪称探测成功。
 
 ## 6. 已完成代码与验证记录
@@ -152,6 +152,7 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 - 事件投影抽取过程中，首次删除了仍被事件 DTO 投影调用的转换 helper，CI 明确指出缺失成员；随后恢复实际使用的 JarType / Liquid / Zone 适配器，仅删除分析器确认未使用的重载。
 - `V3ExecutionEventProjector` 已独立承接执行事件投影，Session 只负责读取 Execution 并委托。
 - `ExecutionWorkbenchQueueTransitions` 已承接 QueueEnqueue / QueueResultConsume 的 World Transition 和 Commit 身份读取；Pending Operation 仍只由 Execution 持有。
+- `ExecutionResourceBindings` 统一拥有本次执行的模型→真实 Jar 映射、Lineage、初始锁定/液体预留计划、资源释放与变更记录；Execution 只通过该上下文访问资源绑定，不复制真实库存或 Reservation 账本。
 - `ExecutionWorkbenchEventProjector` 承接工作台结果、JarChange、ReservationChange 的只读投影；`ExecutionDeliveryPolicy.Assess` 返回不可变 `ExecutionDeliveryAssessment`，统一报告数量、完整 JarType/液性需求向量和实际计数。
 - `StepOperation` 已拆成短调度入口、`EnqueueWorkbenchOperation` 和 `ConsumeWorkbenchOperationResult` 三个阶段方法；没有把 Pending Operation 状态移出 Execution。
 - `ExecutionGateTransferCommitter` 已抽出 Gate 的原子 Check/Apply/Commit 子流程；该协作者无持久字段，所有依赖显式传入，逐次结果返回给 Execution。GateTransfer 从约 266 行降至约 139 行；Execution 文件从约 2056 行降至约 1927 行。
