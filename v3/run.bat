@@ -16,6 +16,7 @@ set "WEB_DLL=src\JarSystem.V3.Web\bin\Release\net10.0\JarSystem.V3.Web.dll"
 
 set "NO_BUILD="
 set "NO_OPEN="
+set "PAUSE_ON_ERROR=1"
 
 :parse_args
 if /I "%~1"=="--no-build" (
@@ -25,6 +26,11 @@ if /I "%~1"=="--no-build" (
 )
 if /I "%~1"=="--no-open" (
     set "NO_OPEN=1"
+    shift
+    goto parse_args
+)
+if /I "%~1"=="--no-pause" (
+    set "PAUSE_ON_ERROR="
     shift
     goto parse_args
 )
@@ -38,7 +44,7 @@ if not "%~1"=="" (
 where dotnet >nul 2>nul
 if errorlevel 1 (
     echo [JarSystem v3] 找不到 dotnet，请先安装 .NET 10 SDK。
-    pause
+    if defined PAUSE_ON_ERROR pause
     exit /b 1
 )
 
@@ -46,7 +52,7 @@ netstat -ano | findstr /R /C:":5080 .*LISTENING" >nul
 if not errorlevel 1 (
     echo [JarSystem v3] 端口 5080 已被占用；请先关闭旧的 Web 进程。
     echo [JarSystem v3] 提示：netstat -ano ^| findstr :5080
-    pause
+    if defined PAUSE_ON_ERROR pause
     exit /b 1
 )
 
@@ -71,7 +77,7 @@ echo [JarSystem v3] 构建 %SOLUTION% ...
 dotnet build "%SOLUTION%" -c Release --nologo
 if errorlevel 1 (
     echo [JarSystem v3] 构建失败。
-    pause
+    if defined PAUSE_ON_ERROR pause
     exit /b 1
 )
 
@@ -113,7 +119,7 @@ for /l %%i in (1,1,15) do (
 
 :web_timeout
 echo [JarSystem v3] Web 在 30 秒内没有就绪；请查看 Web 窗口里的错误。
-pause
+if defined PAUSE_ON_ERROR pause
 exit /b 1
 
 :web_ready
