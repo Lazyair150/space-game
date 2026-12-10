@@ -117,12 +117,10 @@ public sealed class Execution
     private readonly ModelPlan _plan;
     private readonly ModelFeasibilityPath _rulePath;
     private readonly ExecutionResourceBindings _resources;
-    private List<Jar> _locked => _resources.Locked;
-    private Dictionary<ModelJar, List<Jar>> _map => _resources.Map;
-    private HashSet<Jar> _operated => _resources.Operated;
-    private List<(Zone Zone, LiquidMark Type, int Count)> _plannedReservations => _resources.PlannedReservations;
-    private List<LiquidReservationChange> _terminalReservationChanges => _resources.TerminalReservationChanges;
-    private List<JarLockChange> _terminalJarLockChanges => _resources.TerminalJarLockChanges;
+    private IReadOnlyList<Jar> _locked => _resources.Locked;
+    private IReadOnlyList<(Zone Zone, LiquidMark Type, int Count)> _plannedReservations => _resources.PlannedReservations;
+    private IReadOnlyList<LiquidReservationChange> _terminalReservationChanges => _resources.TerminalReservationChanges;
+    private IReadOnlyList<JarLockChange> _terminalJarLockChanges => _resources.TerminalJarLockChanges;
     private readonly List<QueueCancellationChange> _terminalQueueCancellationChanges = [];
     // 预留数量只由 Zone 按 ExecutionId 记账；Execution 不复制数量，避免双账本漂移。
     private readonly IReadOnlyList<ModelStage> _stages;
@@ -465,7 +463,7 @@ public sealed class Execution
         EnsureNotObserving();
         EnsureRunning();
 
-        if (_operated.Contains(source))
+        if (_resources.IsOperated(source))
         {
             RecordSkipped("该 jar 在本执行中已被操作。");
             return false;
@@ -527,7 +525,7 @@ public sealed class Execution
         }
 
         var before = result.Before!.Value;
-        _operated.Add(source);
+        _resources.MarkOperated(source);
         Emit(new ExecutionEvent(
             ExecutionEventKind.OperationApplied,
             $"{operation}：{before} → {source.Type}",
@@ -685,7 +683,7 @@ public sealed class Execution
                 var usable = zone.Jars.Count(jar =>
                     (jar.ExecutionId is null || jar.ExecutionId == _executionId) &&
                     jar.Type == requirement.JarType &&
-                    _operated.Contains(jar) == requirement.Operated);
+                    _resources.IsOperated(jar) == requirement.Operated);
                 if (usable < requirement.JarCount)
                 {
                     problems.Add(
@@ -807,7 +805,7 @@ public sealed class Execution
                 new JarLockChange(jar, _world.ZoneOf(jar).Name, null, _executionId)).ToArray(),
             CommitId: RequireCommittedId(TransitionKind.ExecutionLock, _executionId!.Value,
                 fact => fact is ExecutionBoundFact bound && bound.ExecutionId == _executionId.Value)));
-        _plannedReservations.Clear();
+        _resources.ClearPlannedReservations();
     }
 
     /// <summary>Lock 的 Check 结果：编号分配、jar 戳记与液体预留的冻结操作列表。</summary>
@@ -853,7 +851,7 @@ public sealed class Execution
         var requested = new List<Jar>();
         foreach (var (modelJar, count) in gate.Jars)
         {
-            if (!_map.TryGetValue(modelJar, out var realJars))
+            if (!_resources.TryGetMappedJars(modelJar, out var realJars))
             {
                 var reason = $"闸门 {gate.From}→{gate.To} 找不到计划载荷 {modelJar}。";
                 stepChecks.Add(new ExecutionStepCheck("Precondition", "PlannedJarMapped", false,
@@ -1037,7 +1035,7 @@ public sealed class Execution
         List<ExecutionStepCheck> stepChecks)
     {
 
-        if (!_map.TryGetValue(operation.Source, out var sources))
+        if (!_resources.HasMapping(operation.Source))
         {
             var reason = $"操作源 {operation.Source} 没有对应的真实 Jar；本动作未发生。";
             stepChecks.Add(new ExecutionStepCheck("Observation", "SourceJarMapped", false,
@@ -1045,10 +1043,7 @@ public sealed class Execution
             return SkipAction(reason, stepChecks);
         }
 
-        var source = _map.TryGetValue(operation.Target, out var linkedTargets)
-            ? sources.FirstOrDefault(jar =>
-                zone.Jars.Contains(jar) && !_operated.Contains(jar) && linkedTargets.Contains(jar))
-            : sources.FirstOrDefault(jar => zone.Jars.Contains(jar) && !_operated.Contains(jar));
+        var source = _resources.FindWorkbenchOperationSource(operation.Source, operation.Target, zone);
         if (source is null)
         {
             var reason = $"工作台区 {zone.Name} 当前没有可操作的 {operation.Source}；本动作未发生。";
@@ -1196,18 +1191,7 @@ public sealed class Execution
             .Where(check => check.Phase == "Postcondition")
             .All(check => check.Passed);
 
-        _operated.Add(completedSource);
-        if (!_map.TryGetValue(pendingOperation.Target, out var targets))
-        {
-            targets = new List<Jar>();
-            _map[pendingOperation.Target] = targets;
-        }
-
-        if (!targets.Contains(_pendingSource!))
-        {
-            targets.Add(_pendingSource!);
-        }
-
+        _resources.RecordWorkbenchOperation(completedSource, pendingOperation.Target, postconditionSatisfied);
         var operationLiquidType = pendingZone.Workbench!.StoredLiquidType;
         var operationReservationChanges = result.ReservedLiquidConsumed > 0
             ? new[] { new LiquidReservationChange(pendingZone, operationLiquidType, 0,
@@ -1250,16 +1234,7 @@ public sealed class Execution
         {
             // 实际操作已提交：保留真实 Jar 类型，不伪造计划目标；后续计划动作会按真实状态尝试，
             // 最终交付只按订单需求向量统一验收。
-            if (_map.TryGetValue(completedOperation.Target, out var plannedTargets))
-                plannedTargets.Remove(completedSource);
-            var actualKey = new ModelJar(completedSource.Type, Operated: true);
-            if (!_map.TryGetValue(actualKey, out var actualTargets))
-            {
-                actualTargets = new List<Jar>();
-                _map[actualKey] = actualTargets;
-            }
-            if (!actualTargets.Contains(completedSource))
-                actualTargets.Add(completedSource);
+            // RecordWorkbenchOperation has already moved the real Jar mapping to its observed type.
         }
 
         _state = ExecutionState.Ready;
@@ -1357,7 +1332,7 @@ public sealed class Execution
                 }
 
                 _delivered = delivered.Count;
-                _locked.RemoveAll(jar => delivered.Contains(jar));
+                _resources.RemoveDelivered(delivered);
                 var cancelledQueues = CancelQueuedOperations();
                 if (cancelledQueues.Count > 0)
                 {
