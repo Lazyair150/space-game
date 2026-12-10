@@ -1029,33 +1029,12 @@ public sealed class Execution
         QueueResultConsumption? queueResultConsumed = null)
     {
         _state = ExecutionState.Faulted;
-        var reservationChanges = new List<LiquidReservationChange>();
-        if (liquidReservationChanges is not null)
-        {
-            reservationChanges.AddRange(liquidReservationChanges);
-        }
-
-        if (_terminalReservationChanges.Count > 0)
-        {
-            reservationChanges.AddRange(_terminalReservationChanges);
-        }
-
-        Emit(new ExecutionEvent(
-            ExecutionEventKind.Faulted,
+        Emit(ExecutionTerminalEventProjector.BuildFaulted(
             reason,
-            0,
-            0,
-            JarChanges: jarChanges,
-            Cost: 0,
-            StepStatus: "Faulted",
-            CanRetry: false,
-            LiquidReservationChanges: reservationChanges.Count == 0 ? null : reservationChanges.ToArray(),
-            JarLockChanges: _terminalJarLockChanges.Count == 0 ? null : _terminalJarLockChanges.ToArray(),
-            QueueCancellationChanges: _terminalQueueCancellationChanges.Count == 0 ? null : _terminalQueueCancellationChanges.ToArray(),
-            QueueResultConsumed: queueResultConsumed,
-            QueueResultProduced: queueResultProduced,
-            StepChecks: stepChecks,
-            CommitId: LatestFaultCommitId(_executionId)));
+            new ExecutionTerminalEventProjector.TerminalChanges(
+                _terminalReservationChanges, _terminalJarLockChanges, _terminalQueueCancellationChanges),
+            jarChanges, liquidReservationChanges, queueResultProduced, queueResultConsumed,
+            stepChecks, LatestFaultCommitId(_executionId)));
     }
 
     private void RecordSkipped(
@@ -1065,18 +1044,8 @@ public sealed class Execution
         QueueResultProduction? queueResultProduced = null)
     {
         _state = ExecutionState.Ready;
-        Emit(new ExecutionEvent(
-            ExecutionEventKind.ActionSkipped,
-            reason,
-            0,
-            0,
-            Cost: 0,
-            StepStatus: "Skipped",
-            CanRetry: false,
-            StepChecks: stepChecks,
-            QueueResultConsumed: queueResultConsumed,
-            QueueResultProduced: queueResultProduced,
-            CommitId: queueResultConsumed?.CommitId));
+        Emit(ExecutionTerminalEventProjector.BuildSkipped(
+            reason, stepChecks, queueResultConsumed, queueResultProduced));
     }
 
     private bool SkipAction(
