@@ -152,12 +152,12 @@ ResourceSupplyEngine 的 Producer 管理、周期累加、缓冲交付、来源�
 - 事件投影抽取过程中，首次删除了仍被事件 DTO 投影调用的转换 helper，CI 明确指出缺失成员；随后恢复实际使用的 JarType / Liquid / Zone 适配器，仅删除分析器确认未使用的重载。
 - `V3ExecutionEventProjector` 已独立承接执行事件投影，Session 只负责读取 Execution 并委托。
 - `ExecutionWorkbenchQueueTransitions` 已承接 QueueEnqueue / QueueResultConsume 的 World Transition 和 Commit 身份读取；Pending Operation 仍只由 Execution 持有。
-- `ExecutionWorkbenchEventProjector` 承接工作台结果、JarChange、ReservationChange 的只读投影；`ExecutionDeliveryPolicy` 承接纯需求向量匹配。
+- `ExecutionWorkbenchEventProjector` 承接工作台结果、JarChange、ReservationChange 的只读投影；`ExecutionDeliveryPolicy.Assess` 返回不可变 `ExecutionDeliveryAssessment`，统一报告数量、完整 JarType/液性需求向量和实际计数。
 - `StepOperation` 已拆成短调度入口、`EnqueueWorkbenchOperation` 和 `ConsumeWorkbenchOperationResult` 三个阶段方法；没有把 Pending Operation 状态移出 Execution。
 - `ExecutionGateTransferCommitter` 已抽出 Gate 的原子 Check/Apply/Commit 子流程；该协作者无持久字段，所有依赖显式传入，逐次结果返回给 Execution。GateTransfer 从约 266 行降至约 139 行；Execution 文件从约 2056 行降至约 1927 行。
 - `v3/run.bat` 已补齐 runtimeconfig/deps 输出检查、curl/PowerShell 有界就绪探测，并使 `--no-open` 也等待服务就绪。
-- 验证提交：`9c8c1ed572e14355ebd4b50aa33bf2323b2c4286`（Runtime 投影抽取）；`16849ed8a66b771b2e0ca29d6cb4d8b917c30408`（run.bat 与文档）。
-- V3 Core CI Run `48504438085`：Restore、JS Validation、Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功；**548/548 测试通过，0 失败，0 跳过**。
+- 验证提交：`9c8c1ed572e14355ebd4b50aa33bf2323b2c4286`（Runtime 投影抽取）；`16849ed8a66b771b2e0ca29d6cb4d8b917c30408`（run.bat 与文档）；`4ff9fb863a400ab309be7265a79843c2b913e387`（液体分配抽取）；`acd41fbce7798e0c87d75b4a59022ca337ee6715`（交付评估测试语义）。
+- V3 Core CI Run `48504438085`：Restore、JS Validation、Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功；**551/551 测试通过，0 失败，0 跳过**。
 - run.bat 更新后的 V3 Core CI Run `48504802164` 全部通过；Gate Committer 抽取后的 Run `48505057180` 全部通过；Queue/Workbench 阶段抽取后的 Run `48506038323` 全部通过；DeliveryPolicy、WorkbenchEventProjector 和状态机分阶段后的 Run `48506967708` 全部通过；Windows run.bat 与浏览器重试后的 Run `48508827933`：Linux Release Build、Web Smoke、Tests、Standalone Host Sample 全部成功，**548/548 测试通过，0 失败，0 跳过**；Windows Runner 也成功构建并启动 V3 Web、验证 /api/meta。Browser E2E 曾因 Chrome 导航时 Execution Context 被销毁而失败，加入 Runtime/页面导航重试后通过。Windows 日志中的非致命 stdin 提示仍未确定根因。
 
 ## 7. 下一批实施顺序（按 60 号领域蓝图修订）
