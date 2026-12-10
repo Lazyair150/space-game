@@ -30,12 +30,11 @@ public sealed class World
     private CommitEnvelope? _lastCommit;
     private readonly List<CommitEnvelope> _commitEnvelopes = [];
     private readonly List<CommitFaultRecord> _commitFaults = [];
-    private readonly List<ICommitParticipant> _commitParticipants = [];
-    private readonly Dictionary<ICommitParticipant, HashSet<string>> _participantFactKinds = new(ReferenceEqualityComparer.Instance);
     private readonly WorldTopology _topology;
     private readonly WorldVersionIndex _versions;
     private readonly WorldExecutionDependencyIndex _executionDependencyIndex;
     private readonly WorldCommitObserverRegistry _observers;
+    private readonly WorldCommitParticipantRegistry _participants;
 
     /// <summary>
     /// 创建世界。Main/Secondary 是永久存在的工作台槽位，创建时可以是空槽（null）。
@@ -68,6 +67,7 @@ public sealed class World
         _versions = new WorldVersionIndex();
         _executionDependencyIndex = new WorldExecutionDependencyIndex();
         _observers = new WorldCommitObserverRegistry();
+        _participants = new WorldCommitParticipantRegistry();
 
         Wire(Resource);
         Wire(Main);
@@ -522,44 +522,14 @@ public sealed class World
     /// </summary>
     internal void RegisterCommitObserver(IWorldCommitObserver observer) => _observers.Register(observer);
 
-    internal IReadOnlyList<ICommitParticipant> CommitParticipants => _commitParticipants.ToArray();
+    internal IReadOnlyList<ICommitParticipant> CommitParticipants => _participants.Participants;
 
     /// <summary>
     /// 注册提交参与者。参与者必须在世界产生第一次提交之前注册；同一事实种类只能有一个应用者。
     /// </summary>
-    internal void RegisterCommitParticipant(ICommitParticipant participant)
-    {
-        ArgumentNullException.ThrowIfNull(participant);
-        if (_commitCounter > 0)
-        {
-            throw new InvalidOperationException("提交参与者必须在世界产生第一次提交之前注册。");
-        }
+    internal void RegisterCommitParticipant(ICommitParticipant participant) =>
+        _participants.Register(participant, _commitCounter > 0);
 
-        var declaredKinds = participant.FactKinds?.ToArray()
-            ?? throw new ArgumentException("提交参与者必须声明事实种类。", nameof(participant));
-        if (declaredKinds.Length == 0 || declaredKinds.Any(string.IsNullOrWhiteSpace))
-        {
-            throw new ArgumentException("提交参与者必须声明至少一个非空事实种类。", nameof(participant));
-        }
-
-        var ownedKinds = new HashSet<string>(declaredKinds, StringComparer.Ordinal);
-        if (ownedKinds.Count != declaredKinds.Length)
-        {
-            throw new ArgumentException("同一提交参与者不能重复声明事实种类。", nameof(participant));
-        }
-
-        foreach (var existingKinds in _participantFactKinds.Values)
-        {
-            var duplicate = existingKinds.FirstOrDefault(ownedKinds.Contains);
-            if (duplicate is not null)
-            {
-                throw new InvalidOperationException($"事实种类 {duplicate} 已经由另一个参与者应用。");
-            }
-        }
-
-        _commitParticipants.Add(participant);
-        _participantFactKinds.Add(participant, ownedKinds);
-    }
 
     internal bool UnregisterCommitObserver(IWorldCommitObserver observer) => _observers.Unregister(observer);
 
@@ -946,10 +916,7 @@ public sealed class World
 
             // 先提供候选身份供只读 Validate 使用；普通拒绝不消耗正式 CommitId。
             // Validate 若抛异常，或在已修改状态后拒绝，则形成故障提交并消耗该编号。
-            var participants = _commitParticipants
-                .Where(participant => _participantFactKinds[participant]
-                    .Any(kind => scope.Facts.Any(fact => string.Equals(fact.Kind, kind, StringComparison.Ordinal))))
-                .ToList();
+            var participants = _participants.SelectForFacts(scope.Facts);
             // 参与者上下文携带预发布区/队列版本：CommitInfo 携带发布后版本，两者语义不同。
             IReadOnlyList<ZoneCommitInfo> participantChangedZones = Array.AsReadOnly(scope.ChangedZones
                 .Select(zone => new ZoneCommitInfo(_topology.ZoneIndexOf(zone), zone.Name, ZoneVersion(zone), zone.WorkbenchId, zone.Generation))
