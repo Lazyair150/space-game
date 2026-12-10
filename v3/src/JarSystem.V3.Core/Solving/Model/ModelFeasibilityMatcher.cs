@@ -287,10 +287,11 @@ internal static class ModelFeasibilityMatcher
             {
                 completeCandidates++;
                 var path = new ModelFeasibilityPath(current, rules.FinalWorkbenchZone);
-                if (!path.MatchesOrder(order) || !path.Matches(world))
+                if (!ModelFeasibilityPathEvaluator.MatchesOrder(path, order) ||
+                    !ModelFeasibilityPathEvaluator.Matches(path, world))
                     return;
 
-                var cost = path.PredictedCost(world);
+                var cost = ModelFeasibilityPathEvaluator.PredictedCost(path, world);
                 if (cost < bestCost ||
                     cost == bestCost && (best is null ||
                         string.CompareOrdinal(path.Signature, best.Signature) < 0))
