@@ -85,6 +85,13 @@ jobs:
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); h=sys.argv[2]; assert any(x["handle"]["value"]==h for x in d["world"]["executions"]), d["world"]["executions"]; item=next(x for x in d["executions"] if x["execution"]["handle"]["value"]==h); assert any(e["kind"]=="Locked" for e in item["events"]), item; assert isinstance(d["sourceLedger"],list) and "producers" in d["supply"], d.keys()' /tmp/v3-execution-observation.json "$observation_handle"
           curl --max-time 15 --fail --silent -X POST "http://127.0.0.1:5080/api/executions/$observation_handle/abort" \
             -H 'Content-Type: application/json' -d '{"reason":"smoke observation cleanup"}' > /dev/null
+          echo "Smoke: direct execution detail projection"
+          curl --max-time 15 --fail --silent "http://127.0.0.1:5080/api/executions/$observation_handle" > /tmp/v3-execution-detail.json
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["snapshot"]["handle"]["value"]==sys.argv[2], d; assert isinstance(d["events"],list) and any(e["kind"]=="Aborted" for e in d["events"]), d' /tmp/v3-execution-detail.json "$observation_handle"
+          echo "Smoke: bounded commit history projection"
+          curl --max-time 15 --fail --silent "http://127.0.0.1:5080/api/commits?maxCount=5" > /tmp/v3-commits.json
+          python3 -c 'import json; d=json.load(open("/tmp/v3-commits.json")); assert isinstance(d["records"],list) and len(d["records"])<=5 and d["lastCommitId"]>=0, d'
+
           curl --max-time 15 --fail --silent -X DELETE http://127.0.0.1:5080/api/resources/jars \
             -H 'Content-Type: application/json' \
             -d "{\"zone\":\"Resource\",\"jarId\":{\"value\":\"$observation_jar_id\"}}" > /dev/null
@@ -125,6 +132,11 @@ jobs:
           curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/supply/cycle > /dev/null
           echo "Smoke: scheduler tick"
           curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/scheduler/tick > /dev/null
+          echo "Smoke: bounded multi-tick scheduler endpoint"
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/scheduler/ticks/2 > /tmp/v3-scheduler-ticks.json
+          invalid_scheduler_ticks_status=$(curl --max-time 15 --silent -o /tmp/v3-invalid-scheduler-ticks.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/scheduler/ticks/0)
+          test "$invalid_scheduler_ticks_status" = "400"
+
           echo "Smoke: combined simulation cycle"
           curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/simulation/cycle > /dev/null
           echo "Smoke: order preview"
@@ -232,6 +244,21 @@ jobs:
           fi
           workbench=$(cat /tmp/v3-workbench-create.json)
           python3 -c 'import json,sys; d=json.loads(sys.argv[1]); wid=d["workbenchId"]["value"]; ids=[w["id"]["value"] for w in d["snapshot"]["workbenches"]]; print("Workbench response ID:",wid,"snapshot IDs:",ids,"match:",wid in ids); assert wid in ids, {"workbenchId":wid,"snapshotWorkbenchIds":ids}' "$workbench"
+          echo "Smoke: attach workbench and transfer Jar by stable identity"
+          workbench_id=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["workbenchId"]["value"])' "$workbench")
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/workbenches/attach \
+            -H 'Content-Type: application/json' \
+            -d '{"slot":"Main","workbenchId":{"value":"'"$workbench_id"'"}}' > /dev/null
+          transfer_jar=$(curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/resources/jars \
+            -H 'Content-Type: application/json' \
+            -d '{"zone":"Resource","type":{"shape":"六边形","liquid":"Empty"}}')
+          transfer_jar_id=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["jarId"]["value"])' "$transfer_jar")
+          curl --max-time 15 --fail --silent -X POST http://127.0.0.1:5080/api/resources/jars/transfer \
+            -H 'Content-Type: application/json' \
+            -d '{"source":{"zone":"Resource"},"target":{"workbench":{"value":"'"$workbench_id"'"}}, "jarId":{"value":"'"$transfer_jar_id"'"}}' > /tmp/v3-jar-transfer.json
+          curl --max-time 15 --fail --silent http://127.0.0.1:5080/api/world > /tmp/v3-after-jar-transfer.json
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); wid=sys.argv[2]; jid=sys.argv[3]; bench=next(w for w in d["workbenches"] if w["id"]["value"]==wid); zone=next(z for z in d["zones"] if z["workbenchId"] and z["workbenchId"]["value"]==wid); assert any(j["id"]["value"]==jid for j in zone["jars"]), d' /tmp/v3-after-jar-transfer.json "$workbench_id" "$transfer_jar_id"
+
           duplicate_create_identity='00000000-0000-0000-0000-000000000321'
           duplicate_create_body='{"jarCapacity":8,"liquidCapacity":8,"mainShapes":["六边形"],"extraShapes":[],"acceptedLiquids":["Yin"],"storedLiquidType":"Yin","storedLiquidCount":0,"identity":"'"$duplicate_create_identity"'"}'
           first_duplicate_identity_status=$(curl --max-time 15 --silent -o /tmp/v3-workbench-identity-first.json -w '%{http_code}' -X POST http://127.0.0.1:5080/api/workbenches -H 'Content-Type: application/json' -d "$duplicate_create_body")
