@@ -144,7 +144,7 @@ public sealed class GameSession : IDisposable
             DrainCommits();
             _skillOrders.RefreshMonitors();
             AddLog($"战前构筑已冻结：{character.Name}；Main={mainPreset.Name}；Secondary={secondaryPreset.Name}；快捷栏={string.Join(",", _loadout.SkillSlotAssignments)}。");
-            AddEvent("LoadoutConfirmed", "loadout", $"构筑已确认并初始化 V3 World · {fingerprint[..12]}", captureFlowFrame: false);
+            AddEvent("LoadoutConfirmed", "loadout", $"构筑已确认并初始化 V3 World · {loadoutSnapshot.Fingerprint[..12]}", captureFlowFrame: false);
             return StateUnsafe();
         }
     }
