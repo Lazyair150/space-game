@@ -12,9 +12,7 @@ namespace JarSystem.V3.Runtime;
 public sealed class V3WorldSession : IDisposable
 {
     private readonly V3Domain.World _world;
-    private readonly IReadOnlyList<V3ShapeDefinition> _shapeCatalog;
-    private readonly Dictionary<string, V3ShapeDefinition> _shapeByName;
-    private readonly Dictionary<int, V3ShapeDefinition> _shapeById;
+    private readonly V3ContractMapper _mapper;
     private readonly V3Solving.WorldScheduler _scheduler;
     private readonly int _ownerThreadId;
     private readonly V3SessionIdentityRegistry _identities = new();
@@ -33,21 +31,19 @@ public sealed class V3WorldSession : IDisposable
         ArgumentNullException.ThrowIfNull(options);
         _ownerThreadId = Environment.CurrentManagedThreadId;
         Id = V3WorldId.New();
-        _shapeCatalog = ValidateShapeCatalog(options.ShapeCatalog);
-        _shapeByName = _shapeCatalog.ToDictionary(shape => shape.Name, StringComparer.Ordinal);
-        _shapeById = _shapeCatalog.ToDictionary(shape => shape.Id);
+        _mapper = new V3ContractMapper(options.ShapeCatalog);
 
-        var main = options.MainWorkbench is null ? null : CreateCoreWorkbench(options.MainWorkbench);
-        var secondary = options.SecondaryWorkbench is null ? null : CreateCoreWorkbench(options.SecondaryWorkbench);
+        var main = options.MainWorkbench is null ? null : _mapper.CreateCoreWorkbench(options.MainWorkbench);
+        var secondary = options.SecondaryWorkbench is null ? null : _mapper.CreateCoreWorkbench(options.SecondaryWorkbench);
         if (main is not null && secondary is not null && main.Id == secondary.Id)
             throw new ArgumentException("主工作台与次工作台不能使用相同身份。", nameof(options));
         _world = new V3Domain.World(
             main,
             secondary,
-            additionalTypeIds: _shapeCatalog.Select(shape => new V3Domain.JarTypeId(shape.Id)),
+            additionalTypeIds: _mapper.ShapeCatalog.Select(shape => new V3Domain.JarTypeId(shape.Id)),
             resourceJarCapacity: options.ResourceJarCapacity,
             resourceLiquidCapacity: options.ResourceLiquidCapacity,
-            resourceAcceptedLiquids: options.ResourceAcceptedLiquids?.Select(ToCore));
+            resourceAcceptedLiquids: options.ResourceAcceptedLiquids?.Select(_mapper.ToCore));
 
         // Commit participants must be registered before the first bootstrap transition.
         configureCoreWorld?.Invoke(_world);
@@ -59,7 +55,7 @@ public sealed class V3WorldSession : IDisposable
             throw new ArgumentOutOfRangeException(nameof(options.InitialResourceLiquidCount));
         if (options.InitialResourceLiquidCount > 0)
         {
-            var liquid = ToCore(options.InitialResourceLiquidType);
+            var liquid = _mapper.ToCore(options.InitialResourceLiquidType);
             if (liquid == V3Domain.LiquidMark.Empty)
                 throw new ArgumentException("初始资源区液体数量大于零时必须指定阴液或阳液。", nameof(options));
             EnsureBootstrap(_world.BootstrapAddLiquid(_world.Resource, liquid, options.InitialResourceLiquidCount));
@@ -73,8 +69,8 @@ public sealed class V3WorldSession : IDisposable
             if (zone.IsWorkbenchSlot && zone.Workbench is null)
                 throw new ArgumentException($"初始 Jar 不能放入空工作台槽位：{seed.Zone}。", nameof(options));
             var jar = seed.Identity is { } identity
-                ? new V3Domain.Jar(ToCore(seed.Type), new V3Domain.JarId(identity))
-                : new V3Domain.Jar(ToCore(seed.Type));
+                ? new V3Domain.Jar(_mapper.ToCore(seed.Type), new V3Domain.JarId(identity))
+                : new V3Domain.Jar(_mapper.ToCore(seed.Type));
             EnsureBootstrap(_world.BootstrapAddJar(zone, jar));
             _identities.RegisterJar(jar);
         }
@@ -122,8 +118,8 @@ public sealed class V3WorldSession : IDisposable
     {
         EnsureWritable();
         ArgumentNullException.ThrowIfNull(definition);
-        var workbench = CreateCoreWorkbench(definition);
-        var id = ToApi(workbench.Id);
+        var workbench = _mapper.CreateCoreWorkbench(definition);
+        var id = _mapper.ToApi(workbench.Id);
         if (_identities.ContainsWorkbench(id))
             throw new ArgumentException($"Workbench 身份重复：{id}。", nameof(definition));
 
@@ -173,7 +169,7 @@ public sealed class V3WorldSession : IDisposable
         if (!TryResolveAddress(target, out var zone, out var addressError)) return addressError;
 
         V3Domain.Jar jar;
-        try { jar = new V3Domain.Jar(ToCore(type)); }
+        try { jar = new V3Domain.Jar(_mapper.ToCore(type)); }
         catch (ArgumentException exception) { return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, exception.Message); }
         return AddJarToWorld(zone, jar, out jarId);
     }
@@ -198,7 +194,7 @@ public sealed class V3WorldSession : IDisposable
         try
         {
             jar = identity is { } pinned
-                ? new V3Domain.Jar(ToCore(type), new V3Domain.JarId(pinned))
+                ? new V3Domain.Jar(_mapper.ToCore(type), new V3Domain.JarId(pinned))
                 : new V3Domain.Jar(ToCore(type));
         }
         catch (ArgumentException exception)
@@ -252,7 +248,7 @@ public sealed class V3WorldSession : IDisposable
         if (guard is { } rejected) return rejected;
         if (!TryResolveAddress(target, out var zone, out var addressError)) return addressError;
         V3Domain.LiquidMark liquid;
-        try { liquid = ToCore(type); }
+        try { liquid = _mapper.ToCore(type); }
         catch (ArgumentOutOfRangeException exception)
         {
             return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, exception.Message);
@@ -471,7 +467,7 @@ public sealed class V3WorldSession : IDisposable
             Array.AsReadOnly(zones),
             Array.AsReadOnly(workbenches),
             Array.AsReadOnly(executions),
-            _shapeCatalog);
+            _mapper.ShapeCatalog);
     }
 
     /// <summary>
@@ -756,7 +752,7 @@ public sealed class V3WorldSession : IDisposable
             .Select(entry => new V3WorkbenchQueueEntry(
                 entry.ExecutionId,
                 entry.Operation,
-                _shapeById.TryGetValue(entry.JarShape.Id, out var entryShape) ? entryShape.Name : entry.JarShape.Id.ToString(),
+                _mapper.TryGetShape(entry.JarShape.Id, out var entryShape) ? entryShape.Name : entry.JarShape.Id.ToString(),
                 ToApi(entry.JarLiquid),
                 entry.JarExecutionId))
             .ToArray();
@@ -771,7 +767,7 @@ public sealed class V3WorldSession : IDisposable
             FindSlotGeneration(workbench.WorkbenchId),
             workbench.JarCapacity,
             workbench.LiquidCapacity,
-            Array.AsReadOnly(workbench.MainShapes.Select(shape => _shapeById.TryGetValue(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
+            Array.AsReadOnly(workbench.MainShapes.Select(shape => _mapper.TryGetShape(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
             Array.AsReadOnly(workbench.ExtraShapes.Select(shape => _shapeById.TryGetValue(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
             Array.AsReadOnly(workbench.AcceptedLiquids.Select(ToApi).ToArray()),
             ToApi(workbench.StoredLiquidType),
@@ -842,7 +838,7 @@ public sealed class V3WorldSession : IDisposable
             .Select(entry => new V3WorkbenchQueueEntry(
                 entry.ExecutionId,
                 entry.Operation.ToString(),
-                _shapeById.TryGetValue(entry.Jar.Type.Shape.Id, out var entryShape) ? entryShape.Name : entry.Jar.Type.Shape.Id.ToString(),
+                _mapper.TryGetShape(entry.Jar.Type.Shape.Id, out var entryShape) ? entryShape.Name : entry.Jar.Type.Shape.Id.ToString(),
                 ToApi(entry.Jar.Type.Liquid),
                 entry.Jar.ExecutionId))
             .ToArray();
@@ -945,34 +941,6 @@ public sealed class V3WorldSession : IDisposable
         _world.Main.Jars.Any(item => ReferenceEquals(item, jar)) ||
         _world.Secondary.Jars.Any(item => ReferenceEquals(item, jar)) ||
         _world.Order.Jars.Any(item => ReferenceEquals(item, jar));
-
-    private V3Domain.Workbench CreateCoreWorkbench(V3WorkbenchDefinition definition)
-    {
-        ArgumentNullException.ThrowIfNull(definition);
-        ArgumentNullException.ThrowIfNull(definition.MainShapes);
-        ArgumentNullException.ThrowIfNull(definition.ExtraShapes);
-        ArgumentNullException.ThrowIfNull(definition.AcceptedLiquids);
-        if (definition.Identity == Guid.Empty)
-            throw new ArgumentException("Workbench Identity 不能是空 GUID。", nameof(definition));
-
-        var identity = definition.Identity is { } value
-            ? new V3Domain.WorkbenchId(value)
-            : V3Domain.WorkbenchId.New();
-        return new V3Domain.Workbench(
-            definition.JarCapacity,
-            definition.LiquidCapacity,
-            definition.MainShapes.Select(shape => new V3Domain.ShapeId(ResolveShapeId(shape))),
-            definition.ExtraShapes.Select(shape => new V3Domain.ShapeId(ResolveShapeId(shape))),
-            definition.AcceptedLiquids.Select(ToCore),
-            ToCore(definition.StoredLiquidType),
-            definition.StoredLiquidCount,
-            identity);
-    }
-
-    private int ResolveShapeId(string name) =>
-        _shapeByName.TryGetValue(name, out var shape)
-            ? shape.Id
-            : throw new ArgumentException($"Workbench 引用了未注册形状：{name}。", nameof(name));
 
     private V3CommandResult TryCreateOrderDemand(
         V3OrderRequest? request,
@@ -1092,15 +1060,6 @@ public sealed class V3WorldSession : IDisposable
             Array.Empty<V3OrderJarRequirement>(),
             Array.Empty<V3OrderLiquidRequirement>(),
             0, 0, 0);
-
-    private static V3Zone ToApiZone(int zone) => zone switch
-    {
-        V3Model.ModelState.Resource => V3Zone.Resource,
-        V3Model.ModelState.Main => V3Zone.Main,
-        V3Model.ModelState.Secondary => V3Zone.Secondary,
-        V3Model.ModelState.Order => V3Zone.Order,
-        _ => throw new ArgumentOutOfRangeException(nameof(zone)),
-    };
 
     private bool TryResolveAddress(V3ResourceAddress address, out V3Domain.Zone zone, out V3CommandResult error)
     {
@@ -1296,74 +1255,13 @@ public sealed class V3WorldSession : IDisposable
         return V3CommandResult.Reject(error, result.Message ?? result.Rejection.ToString(), result.SlotCode?.ToString());
     }
 
-    private V3Domain.JarType ToCore(V3JarType type)
-    {
-        if (!_shapeByName.TryGetValue(type.Shape, out var shape))
-            throw new ArgumentException($"未在当前 World ShapeCatalog 中注册形状：{type.Shape}。", nameof(type));
-        return new V3Domain.JarType(new V3Domain.JarTypeId(shape.Id), ToCore(type.Liquid));
-    }
+    private V3Domain.JarType ToCore(V3JarType type) => _mapper.ToCore(type);
+    private static V3Domain.LiquidMark ToCore(V3Liquid liquid) => V3ContractMapper.ToCore(liquid);
+    private V3JarType ToApi(V3Domain.ShapeId shapeId, V3Domain.LiquidMark liquid) => _mapper.ToApi(shapeId, liquid);
+    private V3JarType ToApi(V3Domain.JarType type) => _mapper.ToApi(type);
+    private static V3Liquid ToApi(V3Domain.LiquidMark liquid) => V3ContractMapper.ToApi(liquid);
+    private static V3WorkbenchId ToApi(V3Domain.WorkbenchId id) => V3ContractMapper.ToApi(id);
+    private V3Zone ToApi(V3Domain.Zone zone) => _mapper.ToApi(zone, _world);
+    private static V3Zone ToApiZone(int zone) => V3ContractMapper.ToApiZone(zone);
 
-    private static V3Domain.LiquidMark ToCore(V3Liquid liquid) => liquid switch
-    {
-        V3Liquid.Empty => V3Domain.LiquidMark.Empty,
-        V3Liquid.Yin => V3Domain.LiquidMark.Yin,
-        V3Liquid.Yang => V3Domain.LiquidMark.Yang,
-        _ => throw new ArgumentOutOfRangeException(nameof(liquid)),
-    };
-
-    private V3JarType ToApi(V3Domain.ShapeId shapeId, V3Domain.LiquidMark liquid)
-    {
-        if (!_shapeById.TryGetValue(shapeId.Id, out var shape))
-            throw new InvalidOperationException($"Core 返回了未注册的形状 ID：{shapeId.Id}。");
-        return new V3JarType(shape.Name, ToApi(liquid));
-    }
-
-    private V3JarType ToApi(V3Domain.JarType type)
-    {
-        if (!_shapeById.TryGetValue(type.TypeId.Value, out var shape))
-            throw new InvalidOperationException($"Core 返回了未注册的形状 ID：{type.TypeId.Value}。");
-        return new V3JarType(shape.Name, ToApi(type.Liquid));
-    }
-
-    private static IReadOnlyList<V3ShapeDefinition> ValidateShapeCatalog(
-        IReadOnlyList<V3ShapeDefinition>? definitions)
-    {
-        IReadOnlyList<V3ShapeDefinition> catalog = definitions ??
-        [
-            new V3ShapeDefinition(1, "圆", "○", "#60a5fa"),
-            new V3ShapeDefinition(2, "方", "□", "#a78bfa"),
-            new V3ShapeDefinition(3, "长", "▱", "#34d399"),
-            new V3ShapeDefinition(4, "三角", "△", "#fbbf24"),
-        ];
-
-        if (catalog.Count == 0)
-            throw new ArgumentException("ShapeCatalog 至少需要一个形状。", nameof(definitions));
-        if (catalog.Any(shape => shape is null || shape.Id <= 0 || string.IsNullOrWhiteSpace(shape.Name) ||
-                                 string.IsNullOrWhiteSpace(shape.Symbol) || shape.Color is null || !System.Text.RegularExpressions.Regex.IsMatch(shape.Color, "^#[0-9a-fA-F]{6}$")))
-            throw new ArgumentException("形状 ID 必须为正整数，名称、符号和颜色不能为空。", nameof(definitions));
-        if (catalog.Select(shape => shape.Id).Distinct().Count() != catalog.Count)
-            throw new ArgumentException("ShapeCatalog 中的形状 ID 不能重复。", nameof(definitions));
-        if (catalog.Select(shape => shape.Name).Distinct(StringComparer.Ordinal).Count() != catalog.Count)
-            throw new ArgumentException("ShapeCatalog 中的形状名称不能重复。", nameof(definitions));
-        return Array.AsReadOnly(catalog.OrderBy(shape => shape.Id).ToArray());
-    }
-
-    private static V3Liquid ToApi(V3Domain.LiquidMark liquid) => liquid switch
-    {
-        V3Domain.LiquidMark.Empty => V3Liquid.Empty,
-        V3Domain.LiquidMark.Yin => V3Liquid.Yin,
-        V3Domain.LiquidMark.Yang => V3Liquid.Yang,
-        _ => throw new ArgumentOutOfRangeException(nameof(liquid)),
-    };
-
-    private static V3WorkbenchId ToApi(V3Domain.WorkbenchId id) => new(id.Value);
-
-    private V3Zone ToApi(V3Domain.Zone zone)
-    {
-        if (ReferenceEquals(zone, _world.Resource)) return V3Zone.Resource;
-        if (ReferenceEquals(zone, _world.Main)) return V3Zone.Main;
-        if (ReferenceEquals(zone, _world.Secondary)) return V3Zone.Secondary;
-        if (ReferenceEquals(zone, _world.Order)) return V3Zone.Order;
-        throw new ArgumentException("Zone 不属于该 World。", nameof(zone));
-    }
 }
