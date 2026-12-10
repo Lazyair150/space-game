@@ -644,87 +644,11 @@ public sealed class World
     /// 捕获提交后的资源世界快照。调用方必须确保版本已经发布，且当前不在观察回调中。
     /// 该方法只读取状态，不修改任何 Zone/Workbench。
     /// </summary>
-    internal WorldResourceSnapshot CaptureResourceSnapshot()
-    {
-        var zones = new[] { Resource, Main, Secondary, Order };
-        var snapshots = new ZoneResourceSnapshot[zones.Length];
-
-        for (var index = 0; index < zones.Length; index++)
-        {
-            var zone = zones[index];
-            var jars = new List<JarResourceSnapshot>(zone.Jars.Count);
-            for (var position = 0; position < zone.Jars.Count; position++)
-            {
-                var jar = zone.Jars[position];
-                jars.Add(new JarResourceSnapshot(
-                    jar.Id,
-                    index,
-                    position,
-                    jar.Type.Shape,
-                    jar.Type.Liquid,
-                    jar.ExecutionId));
-            }
-
-            var reservations = zone.LiquidReservationSnapshot()
-                .OrderBy(pair => pair.Key)
-                .Select(pair => new LiquidReservationSnapshot(pair.Key, pair.Value))
-                .ToArray();
-            var liquidStocks = zone.LiquidStocks
-                .OrderBy(pair => pair.Key)
-                .Select(pair => new LiquidStockSnapshot(
-                    pair.Key, pair.Value, zone.ReservedLiquidCountForType(pair.Key), zone.AvailableLiquidCountFor(pair.Key)))
-                .ToArray();
-            var reservationDetails = zone.LiquidReservationDetailsSnapshot()
-                .OrderBy(pair => pair.Key.ExecutionId).ThenBy(pair => pair.Key.Type)
-                .Select(pair => new LiquidReservationDetailSnapshot(pair.Key.ExecutionId, pair.Key.Type, pair.Value))
-                .ToArray();
-
-            WorkbenchResourceSnapshot? workbench = null;
-            if (zone.Workbench is { } source)
-            {
-                var queue = source.OperationQueue.Entries
-                    .Select(entry => new WorkbenchQueueEntrySnapshot(
-                        entry.ExecutionId,
-                        entry.Operation.ToString(),
-                        entry.Jar.Type.Shape,
-                        entry.Jar.Type.Liquid,
-                        entry.Jar.ExecutionId))
-                    .ToArray();
-
-                workbench = new WorkbenchResourceSnapshot(
-                    source.Id,
-                    source.JarCapacity,
-                    source.LiquidCapacity,
-                    Array.AsReadOnly(source.MainShapes.ToArray()),
-                    Array.AsReadOnly(source.ExtraShapes.ToArray()),
-                    Array.AsReadOnly(source.AcceptedLiquids.OrderBy(value => value).ToArray()),
-                    source.StoredLiquidType,
-                    source.StoredLiquidCount,
-                    Array.AsReadOnly(queue),
-                    source.OperationQueue.PendingResultCount,
-                    source.OperationQueue.Version);
-            }
-
-            snapshots[index] = new ZoneResourceSnapshot(
-                index,
-                zone.Name,
-                zone.JarCapacity,
-                zone.LiquidCapacity,
-                Array.AsReadOnly(zone.AcceptedLiquids.OrderBy(value => value).ToArray()),
-                zone.StoredLiquidType,
-                zone.StoredLiquidCount,
-                zone.ReservedLiquidCount,
-                zone.AvailableLiquidCount,
-                Array.AsReadOnly(reservations),
-                Array.AsReadOnly(jars.ToArray()),
-                workbench,
-                ZoneVersion(zone),
-                Array.AsReadOnly(liquidStocks),
-                Array.AsReadOnly(reservationDetails));
-        }
-
-        return new WorldResourceSnapshot(Version, Array.AsReadOnly(snapshots));
-    }
+    internal WorldResourceSnapshot CaptureResourceSnapshot() =>
+        WorldResourceSnapshotProjector.Capture(
+            new[] { Resource, Main, Secondary, Order },
+            Version,
+            ZoneVersion);
 
     private void NotifyCommitted(
         TransitionKind kind,
