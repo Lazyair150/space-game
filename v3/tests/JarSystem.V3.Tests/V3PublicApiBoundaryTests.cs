@@ -29,6 +29,30 @@ public sealed class V3PublicApiBoundaryTests
             type => type.Namespace?.StartsWith("JarSystem.V3.Core", StringComparison.Ordinal) == true);
     }
 
+    [Fact]
+    public void ProjectReferencesFollowTheV3LayerDirection()
+    {
+        static HashSet<string> ProjectReferences(string assemblyName) =>
+            Assembly.Load(assemblyName).GetReferencedAssemblies()
+                .Select(reference => reference.Name!)
+                .Where(name => name.StartsWith("JarSystem.V3.", StringComparison.Ordinal))
+                .ToHashSet(StringComparer.Ordinal);
+
+        var contracts = ProjectReferences("JarSystem.V3.Contracts");
+        var core = ProjectReferences("JarSystem.V3.Core");
+        var runtime = ProjectReferences("JarSystem.V3.Runtime");
+        var web = ProjectReferences("JarSystem.V3.Web");
+
+        Assert.Empty(contracts);
+        Assert.Empty(core);
+        Assert.Contains("JarSystem.V3.Contracts", runtime);
+        Assert.Contains("JarSystem.V3.Core", runtime);
+        Assert.DoesNotContain("JarSystem.V3.Web", runtime);
+        Assert.Contains("JarSystem.V3.Contracts", web);
+        Assert.Contains("JarSystem.V3.Runtime", web);
+        Assert.DoesNotContain("JarSystem.V3.Core", web);
+    }
+
     private static void CollectPublicSurface(Assembly assembly, HashSet<Type> collected)
     {
         const BindingFlags flags =
