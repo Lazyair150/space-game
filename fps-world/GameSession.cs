@@ -26,17 +26,13 @@ public sealed class GameSession
     private readonly Thread _ownerThread;
     private readonly Dictionary<string, SkillRuntime> _skills = new(StringComparer.Ordinal);
     private readonly Dictionary<V3WorkbenchId, WorkbenchPresetDefinition> _ownedWorkbenches = [];
-    private readonly List<GameEventDto> _events = new();
-    private readonly List<FlowFrameDto> _flowFrames = new();
     private string? _startingSkillId;
-    private long _flowFrameId;
-    private readonly List<string> _log = new();
+    private readonly GameSessionHistory _history = new();
     private readonly List<ActiveSkillEffectDto> _activeEffects = new();
     private long _activeEffectId = 0;
     private V3WorldSession _session = null!;
     private long _lastCommitId;
     private int _tick;
-    private long _eventId;
     private readonly MissionProgress _mission = new();
     private SchedulerStateDto? _lastScheduler;
 
@@ -122,13 +118,9 @@ public sealed class GameSession
             _tick = 0;
             _activeEffectId = 0;
             _activeEffects.Clear();
-            _eventId = 0;
             _mission.Reset();
-            _flowFrameId = 0;
             _startingSkillId = null;
-            _events.Clear();
-            _flowFrames.Clear();
-            _log.Clear();
+            _history.Reset();
             _lastScheduler = null;
             _innateElementKind = ElementKind.Fire;
             _activeLiquidSlotType = V3Liquid.Yang;
@@ -651,9 +643,9 @@ public sealed class GameSession
             _loadoutSnapshot?.Fingerprint,
             _launched,
             skills,
-            _events.ToArray(),
-            _flowFrames.ToArray(),
-            _log.TakeLast(18).ToArray(),
+            _history.Events,
+            _history.FlowFrames,
+            _history.RecentLog(18),
             _lastScheduler,
             workbenches,
             _activeEffects.ToArray(),
@@ -718,8 +710,7 @@ public sealed class GameSession
 
     private void AddLog(string message)
     {
-        _log.Add($"T{_tick:0000} · {message}");
-        if (_log.Count > 60) _log.RemoveAt(0);
+        _history.AddLog(_tick, message);
     }
 
     private long AddEvent(
@@ -738,18 +729,17 @@ public sealed class GameSession
         int durationTicks = 0,
         string? element = null)
     {
-        var eventId = ++_eventId;
-        _events.Add(new GameEventDto(
+        var eventId = _history.NextEventId();
+        _history.AppendEvent(new GameEventDto(
             eventId, _tick, kind, skillId, label, x, y, radius, width, length, damage, originX, originY, durationTicks, element));
-        if (_events.Count > 80) _events.RemoveAt(0);
         if (captureFlowFrame)
         {
             var snapshot = _session.CaptureSnapshot();
             var resource = ZoneOf(snapshot, V3Zone.Resource);
             var main = ZoneOf(snapshot, V3Zone.Main);
             var secondary = ZoneOf(snapshot, V3Zone.Secondary);
-            _flowFrames.Add(new FlowFrameDto(
-                ++_flowFrameId,
+            _history.AppendFlowFrame(new FlowFrameDto(
+                _history.NextFlowFrameId(),
                 _tick,
                 kind,
                 skillId,
@@ -771,7 +761,7 @@ public sealed class GameSession
                 _skills.TryGetValue(skillId, out var monitorSkill) &&
                     _session.PreviewOrder(monitorSkill.Definition.ToOrderRequest()).Feasible,
                 ResourceLiquids: ResourceLiquidStates(resource)));
-            TrimFlowFrames();
+
         }
         AddLog(label);
         return eventId;
@@ -816,8 +806,8 @@ public sealed class GameSession
         };
         var factText = commit.Facts.Count == 0 ? "无额外事实" : string.Join("、", commit.Facts);
         var mainWorkbenchQueue = commit.Workbenches?.FirstOrDefault(item => item.InstalledAt == V3Zone.Main)?.QueueCount ?? 0;
-        _flowFrames.Add(new FlowFrameDto(
-            ++_flowFrameId,
+        _history.AppendFlowFrame(new FlowFrameDto(
+            _history.NextFlowFrameId(),
             _tick,
             kind,
             skillId,
@@ -844,7 +834,7 @@ public sealed class GameSession
             zones,
             commit.SnapshotCaptureFailed,
             ResourceLiquids: resource is null ? null : ResourceLiquidStates(resource)));
-        TrimFlowFrames();
+
     }
 
     private string? SkillIdForExecution(int? executionId)
@@ -951,32 +941,9 @@ public sealed class GameSession
     private static V3WorkbenchSnapshot? WorkbenchOf(V3WorldSnapshot snapshot, V3ZoneSnapshot zone) =>
         zone.WorkbenchId is { } id ? snapshot.Workbenches.FirstOrDefault(item => item.Id == id) : null;
 
-    private void AttachDeliveredArtifacts(int? executionId, IReadOnlyList<V3DeliveredJar>? jars)
-    {
-        if (executionId is not { } id || jars is null) return;
-        var index = _flowFrames.FindLastIndex(frame =>
-            frame.Kind == "V3:Delivered" && frame.ExecutionId == id);
-        if (index < 0) return;
+    private void AttachDeliveredArtifacts(int? executionId, IReadOnlyList<V3DeliveredJar>? jars) =>
+        _history.AttachDeliveredArtifacts(executionId, jars);
 
-        var delivered = jars.Select((jar, position) => new FlowJarSnapshotDto(
-            jar.Id.ToString(), position,
-            jar.Shape,
-            LiquidLabel(jar.Liquid),
-            null,
-            ElementJarMapping.DisplayNameFor(jar.Shape))).ToArray();
-        var current = _flowFrames[index];
-        _flowFrames[index] = current with
-        {
-            DeliveredJars = delivered,
-            Label = current.Label + " · 交付产物：" +
-                string.Join("、", delivered.Select(jar => jar.Shape + (jar.Liquid == "空" ? "" : "·" + jar.Liquid)))
-        };
-    }
-
-    private void TrimFlowFrames()
-    {
-        if (_flowFrames.Count > 160) _flowFrames.RemoveAt(0);
-    }
 
     private sealed class SkillRuntime(SkillDefinition definition)
     {
