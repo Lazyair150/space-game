@@ -10,7 +10,7 @@ internal static class ModelLiquidFlowAllocator
 {
     internal static bool TryResolve(
         World world,
-        ModelState lastWorkbenchZone,
+        int lastWorkbenchZone,
         IReadOnlyList<ModelJarLineage> operations,
         out Dictionary<int, (LiquidMark Type, int Count)> gateTransfers,
         out Dictionary<int, IReadOnlyList<ModelJarLineage>> scheduledOperations)
