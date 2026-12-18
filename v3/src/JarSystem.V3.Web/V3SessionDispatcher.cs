@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using JarSystem.V3.Contracts;
 using JarSystem.V3.Runtime;
 
@@ -16,28 +16,35 @@ public sealed class V3SessionDispatcher : IDisposable
     private readonly object _lifecycleGate = new();
     private readonly TaskCompletionSource _disposeCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _shutdownCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly V3WorldOptions _initialOptions;
     private readonly Func<V3WorldOptions, V3WorldSession> _sessionFactory;
     private V3WorldSession? _session;
     private ResourceSupplyEngine? _supply;
+    private V3WorldOptions _currentOptions;
     private bool _disposed;
 
+    /// <summary>
+    /// 启动 Web 演示宿主的默认组合：演示世界配置 + 会话串行化 + 演示供给引擎。
+    /// 这是 Web 宿主的组合入口，不是通用 SDK。外部程序集需要自己的世界配置时
+    /// 可走 <see cref="V3SessionDispatcher(V3WorldOptions, Func{V3WorldOptions, V3WorldSession})"/>；
+    /// 只需要会话串行化、不需要演示供给的宿主应直接用 <see cref="V3WorldSession"/>
+    /// 在创建线程上实现单队列封装，避免引入 Web 宿主依赖。
+    /// </summary>
     public V3SessionDispatcher()
         : this(CreateDemoOptions(), V3WorldSession.Create)
     {
     }
 
     /// <summary>
-    /// Internal host composition seam. The public host continues to use the default
-    /// demo Session factory; tests can inject Core participants without exposing
-    /// Core wiring through the public Web API.
+    /// 宿主组合接缝：按给定的启动配置与会话工厂创建宿主。
+    /// 公开可见，外部程序集由此注入自己的世界配置，而不是被迫使用演示配置。
     /// </summary>
-    internal V3SessionDispatcher(
+    public V3SessionDispatcher(
         V3WorldOptions initialOptions,
         Func<V3WorldOptions, V3WorldSession> sessionFactory)
     {
-        _initialOptions = initialOptions ?? throw new ArgumentNullException(nameof(initialOptions));
+        var options = initialOptions ?? throw new ArgumentNullException(nameof(initialOptions));
         _sessionFactory = sessionFactory ?? throw new ArgumentNullException(nameof(sessionFactory));
+        _currentOptions = NormalizeOptions(options);
         _ownerThread = new Thread(Run)
         {
             IsBackground = true,
@@ -52,6 +59,10 @@ public sealed class V3SessionDispatcher : IDisposable
 
     public T InvokeSupply<T>(Func<V3WorldSession, ResourceSupplyEngine, T> action) =>
         Enqueue(() => action(_session!, _supply!));
+
+    /// <summary>在同一 owner-thread 调用内读取世界、供给与当前生效的启动配置。</summary>
+    internal T InvokeState<T>(Func<V3WorldSession, ResourceSupplyEngine, V3WorldOptions, T> action) =>
+        Enqueue(() => action(_session!, _supply!, _currentOptions));
 
     private T Enqueue<T>(Func<T> action)
     {
@@ -80,12 +91,12 @@ public sealed class V3SessionDispatcher : IDisposable
     {
         try
         {
-            _session = _sessionFactory(_initialOptions);
+            _session = _sessionFactory(_currentOptions);
             var initialSnapshot = _session.CaptureSnapshot();
             _supply = new ResourceSupplyEngine(
                 initialSnapshot.ShapeCatalog,
-                _initialOptions.InitialResourceLiquidType,
-                _initialOptions.InitialResourceLiquidCount);
+                _currentOptions.InitialResourceLiquidType,
+                _currentOptions.InitialResourceLiquidCount);
             _supply.RecordInitialResourceJars(initialSnapshot);
             _ready.TrySetResult();
         }
@@ -98,6 +109,15 @@ public sealed class V3SessionDispatcher : IDisposable
         foreach (var work in _queue.GetConsumingEnumerable())
             work();
     }
+
+    /// <summary>
+    /// 暴露当前生效的启动配置：ResourceAcceptedLiquids 为空时解析为 Core 的默认液性集合，
+    /// 使宿主侧导出的配置文件与真实世界约束一致。
+    /// </summary>
+    private static V3WorldOptions NormalizeOptions(V3WorldOptions options) =>
+        options.ResourceAcceptedLiquids is null
+            ? options with { ResourceAcceptedLiquids = new[] { V3Liquid.Yin, V3Liquid.Yang } }
+            : options;
 
     private static V3WorldOptions CreateDemoOptions()
     {
@@ -117,13 +137,21 @@ public sealed class V3SessionDispatcher : IDisposable
             MainWorkbench: main,
             SecondaryWorkbench: secondary,
             InitialResourceLiquidType: V3Liquid.Yin,
-            InitialResourceLiquidCount: 6);
+            InitialResourceLiquidCount: 6,
+            // 资源区容量必须有界：容量上界是 V3 的正常物理响应，也是供给背压的来源。
+            // 留成 int.MaxValue 会让无人消费的资源无限堆积——世界规模、每次提交的快照成本
+            // 与提交观察的内存占用都随库存线性增长，控制台会逐渐失去响应。
+            // 这两个值与控制台「世界启动配置」表单的默认值一致。
+            ResourceJarCapacity: 64,
+            ResourceLiquidCapacity: 64,
+            ResourceAcceptedLiquids: new[] { V3Liquid.Yin, V3Liquid.Yang });
     }
 
     /// <summary>在 Session owner thread 上销毁当前世界并按新启动配置创建世界。</summary>
     public object RecreateWorld(V3WorldOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        var normalized = NormalizeOptions(options);
         return Enqueue<object>(() =>
         {
             // Disposal is the only operation after publication that can reject due to
@@ -138,16 +166,17 @@ public sealed class V3SessionDispatcher : IDisposable
             V3WorldSession? replacement = null;
             try
             {
-                replacement = _sessionFactory(options);
+                replacement = _sessionFactory(normalized);
                 var replacementSnapshot = replacement.CaptureSnapshot();
                 var replacementSupply = new ResourceSupplyEngine(
                     replacementSnapshot.ShapeCatalog,
-                    options.InitialResourceLiquidType,
-                    options.InitialResourceLiquidCount);
+                    normalized.InitialResourceLiquidType,
+                    normalized.InitialResourceLiquidCount);
                 replacementSupply.RecordInitialResourceJars(replacementSnapshot);
 
                 _session = replacement;
                 _supply = replacementSupply;
+                _currentOptions = normalized;
                 replacement = null; // Ownership transferred to the dispatcher.
                 previous?.Dispose();
 

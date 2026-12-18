@@ -20,12 +20,13 @@ public sealed class ModelFeasibilityValidationTests
     }
 
     [Theory]
-    [InlineData("H1-02", OrderType.A)]
-    [InlineData("H1-02", OrderType.B)]
-    [InlineData("H1-01", OrderType.A)]
-    [InlineData("H1-01", OrderType.B)]
-    public void LargeTemplatesExposeTheEnumerationCeilingWithoutClaimingCompleteness(string templateId, OrderType type)
+    [InlineData("H1-02", 0)]
+    [InlineData("H1-02", 1)]
+    [InlineData("H1-01", 0)]
+    [InlineData("H1-01", 1)]
+    public void LargeTemplatesExposeTheEnumerationCeilingWithoutClaimingCompleteness(string templateId, int typeValue)
     {
+        var type = (OrderType)typeValue;
         var template = Assert.Single(OrderLibrary.Templates, item => item.Id == templateId);
         var world = new World(
             TestData.MainWorkbench(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0),
@@ -362,10 +363,11 @@ public sealed class ModelFeasibilityValidationTests
     }
 
     [Theory]
-    [InlineData(OrderType.A)]
-    [InlineData(OrderType.B)]
-    public void NineJarTemplateSearchStaysBelowEnumerationCeilingWithManyAlternativeSources(OrderType type)
+    [InlineData(0)]
+    [InlineData(1)]
+    public void NineJarTemplateSearchStaysBelowEnumerationCeilingWithManyAlternativeSources(int typeValue)
     {
+        var type = (OrderType)typeValue;
         var template = Assert.Single(OrderLibrary.Templates, item => item.Id == "H1-02");
         var world = new World(
             TestData.MainWorkbench(jarCapacity: 10, liquidCapacity: 10),

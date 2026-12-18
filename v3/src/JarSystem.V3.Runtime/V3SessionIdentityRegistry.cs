@@ -5,14 +5,17 @@ using V3Solving = global::JarSystem.V3.Core.Solving;
 
 namespace JarSystem.V3.Runtime;
 
+/// <summary>
+/// Runtime 的句柄注册表：只负责公开句柄与 Core 对象之间的翻译（工作台与执行）。
+/// Jar 的稳定身份与查询由 Core 拥有，Runtime 不再维护 Jar 镜像索引（ADR-0019）。
+/// </summary>
 internal sealed class V3SessionIdentityRegistry
 {
     private readonly Dictionary<V3WorkbenchId, V3Domain.Workbench> _workbenches = [];
-    private readonly Dictionary<V3JarId, V3Domain.Jar> _jars = [];
-    private readonly Dictionary<V3Domain.Jar, V3JarId> _jarIds = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<V3ExecutionHandle, V3Solving.Execution> _executions = [];
     private readonly Dictionary<V3Solving.Execution, V3ExecutionHandle> _executionHandles =
         new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<int, V3ExecutionHandle> _executionHandlesByExecutionId = [];
 
     internal IEnumerable<KeyValuePair<V3WorkbenchId, V3Domain.Workbench>> Workbenches => _workbenches;
     internal IEnumerable<KeyValuePair<V3ExecutionHandle, V3Solving.Execution>> Executions => _executions;
@@ -30,66 +33,31 @@ internal sealed class V3SessionIdentityRegistry
         _workbenches[id] = workbench;
     }
 
-    internal bool TryGetJar(V3JarId id, [NotNullWhen(true)] out V3Domain.Jar? jar) =>
-        _jars.TryGetValue(id, out jar);
-
-    internal V3JarId RegisterJar(V3Domain.Jar jar)
-    {
-        ArgumentNullException.ThrowIfNull(jar);
-        if (_jarIds.TryGetValue(jar, out var existing))
-        {
-            if (!_jars.TryGetValue(existing, out var registered) || !ReferenceEquals(registered, jar))
-                throw new InvalidOperationException($"Jar 反向身份索引不一致：{existing}。");
-            return existing;
-        }
-
-        var id = GetJarId(jar);
-        if (_jars.ContainsKey(id))
-            throw new InvalidOperationException($"Jar 身份重复：{id}。");
-
-        _jars.EnsureCapacity(_jars.Count + 1);
-        _jarIds.EnsureCapacity(_jarIds.Count + 1);
-        _jars.Add(id, jar);
-        try { _jarIds.Add(jar, id); }
-        catch { _jars.Remove(id); throw; }
-        return id;
-    }
-
-    internal void UnregisterJar(V3Domain.Jar jar, V3JarId id)
-    {
-        if (!_jars.TryGetValue(id, out var registered) || !ReferenceEquals(registered, jar) ||
-            !_jarIds.TryGetValue(jar, out var reverseId) || reverseId != id)
-            throw new InvalidOperationException($"Jar 身份索引无法安全回滚：{id}。");
-        _jars.Remove(id);
-        _jarIds.Remove(jar);
-    }
-
-    internal void ReconcileActiveJars(IEnumerable<V3Domain.Jar> activeJars)
-    {
-        ArgumentNullException.ThrowIfNull(activeJars);
-        var active = new HashSet<V3Domain.Jar>(activeJars, ReferenceEqualityComparer.Instance);
-        foreach (var pair in _jarIds.ToArray())
-        {
-            if (active.Contains(pair.Key)) continue;
-            _jarIds.Remove(pair.Key);
-            if (_jars.TryGetValue(pair.Value, out var registered) && ReferenceEquals(registered, pair.Key))
-                _jars.Remove(pair.Value);
-        }
-    }
-
     internal void RegisterExecution(V3ExecutionHandle handle, V3Solving.Execution execution)
     {
         ArgumentNullException.ThrowIfNull(execution);
         _executions.EnsureCapacity(_executions.Count + 1);
         _executionHandles.EnsureCapacity(_executionHandles.Count + 1);
+        _executionHandlesByExecutionId.EnsureCapacity(_executionHandlesByExecutionId.Count + 1);
         _executions.Add(handle, execution);
+        var handleAdded = false;
+        var executionIdAdded = false;
         try
         {
             _executionHandles.Add(execution, handle);
+            handleAdded = true;
+            if (execution.ExecutionId is { } executionId)
+            {
+                _executionHandlesByExecutionId.Add(executionId, handle);
+                executionIdAdded = true;
+            }
         }
         catch
         {
             _executions.Remove(handle);
+            if (handleAdded) _executionHandles.Remove(execution);
+            if (executionIdAdded && execution.ExecutionId is { } addedId)
+                _executionHandlesByExecutionId.Remove(addedId);
             throw;
         }
     }
@@ -102,17 +70,15 @@ internal sealed class V3SessionIdentityRegistry
     internal V3ExecutionHandle? FindExecutionHandle(int? executionId)
     {
         if (executionId is null) return null;
-        var execution = _executions.Values.FirstOrDefault(item => item.ExecutionId == executionId);
-        return execution is null ? null : _executionHandles[execution];
+        return _executionHandlesByExecutionId.TryGetValue(executionId.Value, out var handle) ? handle : null;
     }
 
     internal void Clear()
     {
         _workbenches.Clear();
-        _jars.Clear();
-        _jarIds.Clear();
         _executions.Clear();
         _executionHandles.Clear();
+        _executionHandlesByExecutionId.Clear();
     }
 
     internal static V3JarId GetJarId(V3Domain.Jar jar) => new(jar.Id.Value);

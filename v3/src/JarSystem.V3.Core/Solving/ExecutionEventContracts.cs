@@ -1,9 +1,9 @@
-using JarSystem.V3.Core.Domain;
+﻿using JarSystem.V3.Core.Domain;
 
 namespace JarSystem.V3.Core.Solving;
 
 /// <summary>执行事务的状态。</summary>
-public enum ExecutionState
+internal enum ExecutionState
 {
     Created,
     Locked,
@@ -18,7 +18,7 @@ public enum ExecutionState
 }
 
 /// <summary>执行事务产生的可观察事件。</summary>
-public enum ExecutionEventKind
+internal enum ExecutionEventKind
 {
     Locked,
     GateOpened,
@@ -32,7 +32,7 @@ public enum ExecutionEventKind
 }
 
 /// <summary>一次计划动作的结构化检查结果；描述字段只供展示，Code 才是稳定机器标识。</summary>
-public sealed record ExecutionStepCheck(
+internal sealed record ExecutionStepCheck(
     string Phase,
     string Code,
     bool Passed,
@@ -41,29 +41,29 @@ public sealed record ExecutionStepCheck(
     string? FailureReason = null);
 
 /// <summary>一只 jar 在一次放闸中的位置变化；源/目的是放闸前后的列表下标。</summary>
-public sealed record JarMove(Jar Jar, JarType Type, int SourceIndex, int TargetIndex);
+internal sealed record JarMove(Jar Jar, JarType Type, int SourceIndex, int TargetIndex);
 
 /// <summary>一只 jar 在工作台被改写；槽位不变。</summary>
-public sealed record JarChange(Jar Jar, string Zone, int SlotIndex, JarType Before, JarType After);
+internal sealed record JarChange(Jar Jar, string Zone, int SlotIndex, JarType Before, JarType After);
 
 /// <summary>散装液在一次放闸中的变化。</summary>
-public sealed record LiquidMove(LiquidMark Type, int Moved, int Remaining);
+internal sealed record LiquidMove(LiquidMark Type, int Moved, int Remaining);
 
 /// <summary>一次路径事件中 Jar 载荷的请求、成功移动与剩余数量。</summary>
-public sealed record JarTransferSummary(int Requested, int Moved, int Remaining);
-public sealed record LiquidReservationChange(Zone Zone, LiquidMark Type, int Reserved, int Consumed, int Released, int Remaining);
+internal sealed record JarTransferSummary(int Requested, int Moved, int Remaining);
+internal sealed record LiquidReservationChange(Zone Zone, LiquidMark Type, int Reserved, int Consumed, int Released, int Remaining);
 /// <summary>一只 Jar 的执行锁状态变化；ExecutionId 为空表示当前未被执行锁定。</summary>
-public sealed record JarLockChange(Jar Jar, string Zone, int? PreviousExecutionId, int? ExecutionId);
+internal sealed record JarLockChange(Jar Jar, string Zone, int? PreviousExecutionId, int? ExecutionId);
 /// <summary>一次终态清理中取消的工作台队列项与丢弃的待消费结果。</summary>
-public sealed record QueueEntryCancellation(int ExecutionId, JarId JarId, WorkbenchOperation Operation);
-public sealed record QueueEntryEnqueue(int ExecutionId, JarId JarId, WorkbenchOperation Operation, int Position);
-public sealed record PendingWorkbenchResultDiscard(
+internal sealed record QueueEntryCancellation(int ExecutionId, JarId JarId, WorkbenchOperation Operation);
+internal sealed record QueueEntryEnqueue(int ExecutionId, JarId JarId, WorkbenchOperation Operation, int Position);
+internal sealed record PendingWorkbenchResultDiscard(
     int ExecutionId, JarId JarId, WorkbenchOperation Operation, bool Executed, string? FailureReason, long? ProducedCommitId = null);
-public sealed record QueueResultProduction(
+internal sealed record QueueResultProduction(
     int ExecutionId, JarId JarId, WorkbenchOperation Operation,
     bool Executed, string? FailureReason, JarType? Before, JarType? After, int ReservedLiquidConsumed, long? CommitId = null);
-public sealed record QueueResultConsumption(int ExecutionId, JarId JarId, WorkbenchOperation Operation, long? CommitId = null);
-public sealed record QueueCancellationChange(
+internal sealed record QueueResultConsumption(int ExecutionId, JarId JarId, WorkbenchOperation Operation, long? CommitId = null);
+internal sealed record QueueCancellationChange(
     string Zone,
     int CancelledEntries,
     int DiscardedResults,
@@ -71,7 +71,7 @@ public sealed record QueueCancellationChange(
     IReadOnlyList<PendingWorkbenchResultDiscard>? DiscardedResultItems = null);
 
 /// <summary>一条执行事件；描述是给人看的，数值是给断言用的。</summary>
-public sealed record ExecutionEvent(
+internal sealed record ExecutionEvent(
     ExecutionEventKind Kind,
     string Description,
     int JarCount,

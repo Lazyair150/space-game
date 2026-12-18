@@ -1,4 +1,4 @@
-using JarSystem.V3.Core.Domain;
+﻿using JarSystem.V3.Core.Domain;
 
 namespace JarSystem.V3.Core.Solving.Model;
 
@@ -6,7 +6,7 @@ namespace JarSystem.V3.Core.Solving.Model;
 /// 一个阶段对世界的一条要求：某区至少要有多少只某种 jar，或多少份某种散装液。
 /// 只要求“动作开始前必须有的资源”，不要求整个区的完整标记，因此允许多余资源与替换单位。
 /// </summary>
-public sealed record StageRequirement(
+internal sealed record StageRequirement(
     int Zone,
     JarType? JarType,
     int JarCount,
@@ -18,17 +18,17 @@ public sealed record StageRequirement(
 /// 订单实现过程中的一个阶段：第 <paramref name="Index"/> 个真实动作执行前，
 /// 世界里必须达到的最小资源要求。阶段不占时间，也不是世界事件。
 /// </summary>
-public sealed record ModelStage(int Index, string Name, IReadOnlyList<StageRequirement> Requirements);
+internal sealed record ModelStage(int Index, string Name, IReadOnlyList<StageRequirement> Requirements);
 
 /// <summary>阶段检查的只读结果；检查本身不改变世界、不结束执行。</summary>
-public sealed record StageCheckResult(
+internal sealed record StageCheckResult(
     int Index,
     string Name,
     bool Satisfied,
     IReadOnlyList<string> Problems);
 
 /// <summary>从模型计划重放出每步动作的前置资源要求。</summary>
-public static class ModelStages
+internal static class ModelStages
 {
     public static IReadOnlyList<ModelStage> Build(ModelWorld world, IReadOnlyList<ModelAction> actions)
     {

@@ -1,0 +1,19 @@
+<Solution>
+  <Project Path="src/AtbDuel.Kernel/AtbDuel.Kernel.csproj" />
+  <Project Path="src/AtbDuel.Contracts/AtbDuel.Contracts.csproj" />
+  <Project Path="src/AtbDuel.Characters/AtbDuel.Characters.csproj" />
+  <Project Path="src/AtbDuel.V3Integration/AtbDuel.V3Integration.csproj" />
+  <Project Path="src/AtbDuel.Transport/AtbDuel.Transport.csproj" />
+  <Project Path="src/AtbDuel.Authority/AtbDuel.Authority.csproj" />
+  <Project Path="src/AtbDuel.Host/AtbDuel.Host.csproj" />
+  <Project Path="tests/AtbDuel.Architecture.Tests/AtbDuel.Architecture.Tests.csproj" />
+  <Project Path="tests/AtbDuel.Contracts.Tests/AtbDuel.Contracts.Tests.csproj" />
+  <Project Path="tests/AtbDuel.Kernel.Tests/AtbDuel.Kernel.Tests.csproj" />
+  <Project Path="tests/AtbDuel.Characters.Tests/AtbDuel.Characters.Tests.csproj" />
+  <Project Path="tests/AtbDuel.Integration.Tests/AtbDuel.Integration.Tests.csproj" />
+  <Project Path="tests/AtbDuel.Authority.Tests/AtbDuel.Authority.Tests.csproj" />
+  <Project Path="tests/AtbDuel.Scale.Tests/AtbDuel.Scale.Tests.csproj" />
+  <Project Path="tests/AtbDuel.V3Compatibility.Tests/AtbDuel.V3Compatibility.Tests.csproj" />
+  <Project Path="tests/AtbDuel.Host.Tests/AtbDuel.Host.Tests.csproj" />
+  <Project Path="tools/AtbDuel.ContentTool/AtbDuel.ContentTool.csproj" />
+</Solution>

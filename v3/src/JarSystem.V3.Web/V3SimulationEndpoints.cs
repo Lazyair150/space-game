@@ -27,8 +27,8 @@ internal static class V3SimulationEndpoints
         
         app.MapPost("/api/simulation/cycles/{count:int}", (int count, V3SessionDispatcher host) =>
         {
-            if (count is <= 0 or > 10000)
-                return Results.BadRequest(new { error = "count 必须在 1 到 10000 之间。" });
+            if (!V3HostLimits.IsValidSimulationCycleCount(count))
+                return Results.BadRequest(new { error = $"count 必须在 1 到 {V3HostLimits.MaxSimulationCycles} 之间。" });
         
             return Results.Ok(host.InvokeSupply((session, supply) =>
             {

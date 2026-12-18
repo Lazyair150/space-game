@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ATB 双人对决 · 最小单机宿主</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>ATB 双人对决</h1>
+      <span class="tag">最小单机宿主</span>
+    </div>
+    <div class="meta">
+      <span>API <strong id="metaApi">-</strong></span>
+      <span>种子 <strong id="metaSeed">-</strong></span>
+    </div>
+    <div class="newgame">
+      <input id="seedInput" type="number" min="0" step="1" placeholder="种子（留空为默认）" aria-label="对局种子" />
+      <button id="newGameBtn" type="button">新对局</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="board card">
+      <div class="statusline">
+        <span id="statusPill" class="pill">-</span>
+        <span id="roundInfo" class="stat">回合 -</span>
+        <span id="tickInfo" class="stat">tick -</span>
+        <span id="phaseInfo" class="stat">阶段 -</span>
+        <span id="aiNote" class="warn"></span>
+      </div>
+      <div id="banner" class="banner hidden"></div>
+      <div id="notice" class="notice hidden" role="alert"></div>
+      <div id="units" class="units"></div>
+      <p class="hint" id="hint">对局由权威会话投影驱动；界面只渲染你的视角并提交意图。</p>
+    </section>
+
+    <section class="side">
+      <div class="card">
+        <h2>己方域（私有投影）</h2>
+        <div id="domain" class="domain"></div>
+      </div>
+      <div class="card">
+        <h2>行动</h2>
+        <div id="actions" class="actions"></div>
+      </div>
+    </section>
+
+    <section class="card logcard">
+      <h2>事件流（你的视角）</h2>
+      <div id="events" class="events"></div>
+    </section>
+  </main>
+</body>
+</html>

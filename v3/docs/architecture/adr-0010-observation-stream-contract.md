@@ -1,18 +1,20 @@
 # ADR-0010：公开观察契约（提交记录流、执行事件流、区域液性与工作台队列投影）
 
-- 状态：**已实施（待用户复核）**；契约 `1.0.0-preview.13`，FPS 已迁入 Runtime
+- 状态：已实施；契约版本当前为 `1.0.0-preview.24`（见 [ADR-0015](adr-0015-api-version-governance.md) 版本记录）
 - 日期：2026-12-07
-- 关联：ADR-0008（投影契约）、ADR-0009（设计继承与废止）、docs/33 PROJ-CONTRACT-001、docs/43（版本治理）、docs/36（PROJ-02 遗留障碍）、fps-world/docs/18 A14/A16
-- 影响面：`JarSystem.V3.Contracts`（新增 DTO 与快照字段）、`JarSystem.V3.Runtime`（新增观察查询入口）、FPS 宿主（迁移到 Runtime）
-- 性质：本文只决定**公开面的形状与语义**，不决定 FPS 内部如何排版窗口。
+
+> **两轴注记（2026-12-15，按 [ADR-0017](adr-0017-decision-and-implementation-status.md)）**：决策状态：**已批准**（沿用原标签「已实施」）；实现状态：**已完成**（契约版本 `1.0.0-preview.23`）。本注记只作口径索引，不改原状态与历史结论。
+- 关联：[ADR-0008](adr-0008-projection-contract.md)（投影契约）、[ADR-0009](adr-0009-design-supersession-policy.md)（设计继承与废止）、[ADR-0015](adr-0015-api-version-governance.md)（版本治理）
+- 影响面：`JarSystem.V3.Contracts`（新增 DTO 与快照字段）、`JarSystem.V3.Runtime`（新增观察查询入口）
+- 性质：本文只决定**公开面的形状与语义**，不决定宿主内部如何排版窗口。
 
 ## 1. 为什么现在必须有这份契约
 
-PROJ-02 要把 FPS 从"第二个直连 Core 的宿主"迁到公开 Runtime。迁移时被三个具体缺口挡住（docs/36 已登记）：
+宿主若要只通过公开 Runtime 接入（不直连 Core），会被三个具体缺口挡住：
 
-1. **提交记录流**：FPS 通过 `World.ObserveCommits` 读取每次成功提交的 `Transition`、`CommitId`、`Facts` 与提交后资源快照，用来生成资源流动的每一帧。Runtime 没有等价入口。
-2. **逐条执行事件**：FPS 通过 `Execution.Events` 逐条读取 `Locked / GateOpened / OperationApplied / ActionSkipped / Delivered / Aborted / Failed / Faulted`，并据此在 Delivered 时释放技能、取交付产物。Runtime 只给执行快照（计数），不给事件正文。
-3. **区域与工作台的细节投影**：FPS 需要"按液性分账的区库存""工作台队列项""工作台 Jar 数"，而 `V3ZoneSnapshot` 只有单一液性与总计数，`V3WorkbenchSnapshot` 只有队列长度。
+1. **提交记录流**：宿主需要读取每次成功提交的 `Transition`、`CommitId`、`Facts` 与提交后资源快照，用来生成资源流动的每一帧。Runtime 没有等价入口。
+2. **逐条执行事件**：宿主需要逐条读取 `Locked / GateOpened / OperationApplied / ActionSkipped / Delivered / Aborted / Failed / Faulted`，并据此在 `Delivered` 时取交付产物。Runtime 只给执行快照（计数），不给事件正文。
+3. **区域与工作台的细节投影**：宿主需要"按液性分账的区库存""工作台队列项""工作台 Jar 数"，而 `V3ZoneSnapshot` 只有单一液性与总计数，`V3WorkbenchSnapshot` 只有队列长度。
 
 这三项都属"事实的公开视图"，不是新规则。把它们留在 Core 内部，等于要求每个宿主都直连 Core——与 ADR-0008 §3「宿主经公开 Runtime、投影不得持有第二账本」直接冲突。
 
@@ -57,7 +59,7 @@ Runtime 维护一个有界提交记录缓冲（默认保留最近 256 条，可�
 
 ### D8 版本
 
-按 docs/43，初始观察契约由 `1.0.0-preview.6` 推进到 `1.0.0-preview.7`。后续增量继续按新增公开成员/事实类型治理，当前版本推进至 `1.0.0-preview.11`；`ApiPublicSurfaceTests` 显式重锁，不删除、不放宽既有断言。
+按 [ADR-0015](adr-0015-api-version-governance.md)，初始观察契约由 `1.0.0-preview.6` 推进到 `1.0.0-preview.7`。后续增量继续按新增公开成员 / 事实类型治理；`ApiPublicSurfaceTests` 显式重锁，不删除、不放宽既有断言。当前版本见 `V3ApiVersion.Version`。
 
 
 ### D9 执行事件携带计划动作游标
@@ -93,31 +95,30 @@ Runtime 维护一个有界提交记录缓冲（默认保留最近 256 条，可�
 
 ## 4. 理由
 
-- 观察面形状由**宿主真实需要**决定，而不是"Core 有什么就漏什么"。三项缺口都是 FPS 已经在用、且必须继续用的语义。
+- 观察面形状由**宿主真实需要**决定，而不是"Core 有什么就漏什么"。
 - 保持提交流与事件流分离，避免把"世界提交"和"执行过程"混成一条时间线；两者本来就可能不是一一对应（一次放闸可能产生多个过程事件）。
 - 有界缓冲 + 单调 CommitId 让宿主可以增量拉取，不需要 Runtime 起后台线程，也不要求 Core 支持历史检索。
 
 ## 5. 后果
 
-- 正面：FPS 迁移到 Runtime 后不再引用 Core；Web 与 FPS 共用同一观察面；后续宿主（含 Godot）不必各自发明投影。
+- 正面：宿主只引用 Contracts + Runtime 即可拿到完整观察面，不必各自发明投影。
 - 负面：Runtime 需要维护提交缓冲（内存与淘汰策略）；新增 5 个公开类型与若干字段，快照测试需重锁。
-- 非目标：不提供执行回放 API、不提供存档格式、不合并两套历史、不把模板/技能目录搬进 V3。
+- 非目标：不提供执行回放 API、不提供存档格式、不合并两套历史、不把宿主业务目录搬进 V3。
 
 ## 6. 验收
 
 1. 连续两次成功提交后，`GetCommits` 返回的 `CommitId` 单调递增，`Transition` 与服务端执行动作一致。
-2. 锁定提交的区快照能证明"Main 中 Jar 被当前执行占用"，交付提交的区快照能证明"全执行锁释放、预留清零"（对应 SmokeTest 既有断言）。
+2. 锁定提交的区快照能证明"Main 中 Jar 被当前执行占用"，交付提交的区快照能证明"全执行锁释放、预留清零"。
 3. `GetExecutionEvents` 返回的 `Sequence` 递增，`Delivered` 事件携带交付产物的 `JarId`、形状与液性。
 4. 资源区同时持有阴/阳液时，区快照给出两种液性各自的 count/reserved/available。
 5. 工作台快照的 `Queue` 能给出队列项的操作名与 Jar 形状液性。
-6. FPS 只引用 Contracts + Runtime 时，构建 0/0 且 `--self-test` 通过（H-1 验收）。
 7. `GetExecutionEvents` 的所有事件具有一致的 `ActionCount`；锁定事件指向起始动作，交付事件指向终点；工作台等待不推进动作游标。
 8. 成功放闸/工作台动作必须提供通过的前置与后置检查；等待事件必须标记 `CanRetry=true`；失败事件必须携带失败原因或失败检查。
 
 ## 7. 未决与边界
 
 - 提交缓冲容量与淘汰策略的具体数值属实现参数，不写进契约；宿主可用 `afterCommitId` 判断是否发生淘汰。
-- Web 是否也迁到 Runtime（BURDEN-01）不在本 ADR 内决定；但本 ADR 让该迁移成为可能。
+- 本 ADR 不决定具体宿主何时迁移；它只保证迁移所需的事实都能从公开面读到。
 - 本 ADR 不改变任何既有命令语义，也不改变 `Failed` 与取消的区分。
 
 ### D11 执行结果统一在交付边界判定（2026-12-08 用户确认）

@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using JarSystem.V3.Core.Domain;
 
 namespace JarSystem.V3.Core.Solving.Model;
@@ -7,7 +7,7 @@ namespace JarSystem.V3.Core.Solving.Model;
 /// 一组同类型订单 Jar 的规则分支。Alternatives 是单只 Jar 的合法来源/操作选项，
 /// Count 表示需要从该集合中选择多少次；这里不构造 Count 次选择的笛卡尔积。
 /// </summary>
-public sealed class ModelDemandRuleGroup
+internal sealed class ModelDemandRuleGroup
 {
     internal ModelDemandRuleGroup(JarType target, int count, IEnumerable<ModelJarLineage> alternatives)
     {
@@ -25,7 +25,7 @@ public sealed class ModelDemandRuleGroup
 /// 一个工作台的规则约束与辅助 Drain 候选。辅助候选是可重复选择的单 Jar 规则，
 /// 数量上限由工作台容量约束；具体需要几个辅助 Jar 取决于最终选择的需求操作和液体流转。
 /// </summary>
-public sealed class ModelWorkbenchRuleSpace
+internal sealed class ModelWorkbenchRuleSpace
 {
     internal ModelWorkbenchRuleSpace(
         int zone,
@@ -57,7 +57,7 @@ public sealed class ModelWorkbenchRuleSpace
 /// 它只保存每种需求 Jar 的单 Jar 规则选项、工作台约束和辅助 Drain 规则，
 /// 不将不同 Jar 的选项展开成完整组合。库存匹配与具体路径物化由后续求解阶段完成。
 /// </summary>
-public sealed class ModelFeasibilityRuleSpace
+internal sealed class ModelFeasibilityRuleSpace
 {
     private ModelFeasibilityRuleSpace(
         OrderType orderType,

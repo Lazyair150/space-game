@@ -47,6 +47,7 @@ public sealed class JarIdentityTests
         Assert.Equal(new JarId(id), jar.Id);
 
         Assert.True(world.TryTransferJar(world.Resource, world.Main, jar).Accepted);
+        Assert.NotNull(TestData.ProcessHostMovement(world, world.Resource, world.Main));
 
         Assert.Equal(new JarId(id), jar.Id);
         var mainJars = world.CaptureResourceSnapshot().Zones[1].Jars;

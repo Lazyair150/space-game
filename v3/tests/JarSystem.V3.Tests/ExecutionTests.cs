@@ -215,7 +215,7 @@ public sealed class ExecutionTests
         rejectWorld.Resource.AddJar(rejectJar);
         Assert.True(rejectWorld.Resource.TryAddLiquid(LiquidMark.Yang, 1));
         var rejected = Execution.Create(rejectWorld, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
-        Assert.True(rejected.Step());
+        Assert.True(TestData.StepThroughGate(rejectWorld, rejected));
         Assert.False(rejected.Step());
         rejectJar.ExecutionId = null;
         var rejectQueue = rejectWorld.Main.Workbench!.OperationQueue;
@@ -249,7 +249,7 @@ public sealed class ExecutionTests
         abortWorld.Resource.AddJar(abortJar);
         Assert.True(abortWorld.Resource.TryAddLiquid(LiquidMark.Yang, 1));
         var aborted = Execution.Create(abortWorld, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
-        Assert.True(aborted.Step());
+        Assert.True(TestData.StepThroughGate(abortWorld, aborted));
         Assert.False(aborted.Step());
         var abortQueue = abortWorld.Main.Workbench!.OperationQueue;
         var produce = abortWorld.RunTransition(
@@ -318,7 +318,7 @@ public sealed class ExecutionTests
         Assert.True(failedAfterResultWorld.Resource.TryAddLiquid(LiquidMark.Yang, 1));
         var failedAfterResult = Execution.Create(
             failedAfterResultWorld, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
-        Assert.True(failedAfterResult.Step());
+        Assert.True(TestData.StepThroughGate(failedAfterResultWorld, failedAfterResult));
         Assert.False(failedAfterResult.Step());
         var failedAfterResultQueue = failedAfterResultWorld.Main.Workbench!.OperationQueue;
         var queuedHead = Assert.IsType<WorkbenchQueueEntry>(failedAfterResultQueue.Head);
@@ -379,7 +379,7 @@ public sealed class ExecutionTests
 
         var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
         var executionId = execution.ExecutionId!.Value;
-        Assert.True(execution.Step());
+        Assert.True(TestData.StepThroughGate(world, execution));
         Assert.False(execution.Step());
 
         // Simulate the locked Jar becoming invalid before the workbench's queue-head recheck.
@@ -427,7 +427,7 @@ public sealed class ExecutionTests
 
         var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
         var executionId = execution.ExecutionId!.Value;
-        Assert.True(execution.Step());
+        Assert.True(TestData.StepThroughGate(world, execution));
         Assert.False(execution.Step());
 
         var queue = world.Main.Workbench!.OperationQueue;
@@ -470,7 +470,7 @@ public sealed class ExecutionTests
         Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 1));
 
         var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
-        Assert.True(execution.Step());
+        Assert.True(TestData.StepThroughGate(world, execution));
         Assert.False(execution.Step());
 
         var waiting = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.OperationWaiting);
@@ -498,9 +498,9 @@ public sealed class ExecutionTests
         Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 2));
 
         var first = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
-        Assert.True(first.Step());
+        Assert.True(TestData.StepThroughGate(world, first));
         var second = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
-        Assert.True(second.Step());
+        Assert.True(TestData.StepThroughGate(world, second));
         var worldVersionBeforeQueueOnlyCommits = world.Version;
         Assert.False(first.Step());
         Assert.False(second.Step());
@@ -636,11 +636,17 @@ public sealed class ExecutionTests
 
         var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Empty, 1)));
         var executionId = execution.ExecutionId;
+
+        // 放闸现在分三步（ADR-0016 H3）：登记 → 世界处理 → 取回结果。
+        // 登记只是排队，不移动任何个体，因此故障必须注入到"处理"这一次提交。
+        Assert.False(execution.Step());
+        Assert.Equal(ExecutionState.Gate, execution.State);
+        Assert.Same(source, Assert.Single(world.Resource.Jars));
+
         var versionBeforeGate = world.Version;
         participant.ThrowOnGate = true;
+        Assert.NotNull(world.ProcessMovementChannelHead(MovementBoundary.ResourceToMain));
 
-        Assert.False(execution.Step());
-        Assert.Equal(ExecutionState.Faulted, execution.State);
         Assert.True(world.IsCommitFaulted);
         Assert.True(world.HasExecutionDependency(execution.ExecutionId!.Value),
             "CommitFaulted 执行保留依赖证据，故障 World 不再执行普通注销写入。");
@@ -648,6 +654,10 @@ public sealed class ExecutionTests
         Assert.DoesNotContain(world.Resource.Jars, jar => ReferenceEquals(jar, source));
         Assert.Contains(world.Main.Jars, jar => ReferenceEquals(jar, source));
         Assert.Equal(executionId, source.ExecutionId);
+
+        // 世界已故障：取回提交必然被拒绝，执行仍必须读到已发生的移动并进入故障终态。
+        Assert.False(execution.Step());
+        Assert.Equal(ExecutionState.Faulted, execution.State);
 
         var fault = Assert.Single(world.CommitFaults);
         Assert.Equal(TransitionKind.GateOpened, fault.Kind);
@@ -742,12 +752,15 @@ public sealed class ExecutionTests
         var executionId = execution.ExecutionId!.Value;
         Assert.Equal(2, world.Resource.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
         Assert.Equal(0, world.Main.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
+
+        // 登记只是排队；故障注入到"世界处理队首"这一次提交（ADR-0016 H3）。
+        Assert.False(execution.Step());
+        Assert.Equal(ExecutionState.Gate, execution.State);
         var versionBeforeGate = world.Version;
 
         participant.ThrowOnGate = true;
-        Assert.False(execution.Step());
+        Assert.NotNull(world.ProcessMovementChannelHead(MovementBoundary.ResourceToMain));
 
-        Assert.Equal(ExecutionState.Faulted, execution.State);
         Assert.True(world.IsCommitFaulted);
         Assert.Equal(versionBeforeGate, world.Version);
         Assert.Equal(executionId, Assert.Single(world.CommitFaults).ExecutionId);
@@ -761,6 +774,11 @@ public sealed class ExecutionTests
         Assert.Equal(2, world.Main.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
         Assert.Equal(0, world.Secondary.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
         Assert.Equal(0, world.Order.ReservedLiquidCountFor(executionId, LiquidMark.Yang));
+
+        // 世界已故障：执行仍必须读到已发生的移动，发布放闸事件后进入故障终态。
+        Assert.False(execution.Step());
+        Assert.Equal(ExecutionState.Faulted, execution.State);
+
         var gateEvent = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.GateOpened);
         Assert.Equal(2, gateEvent.Liquid!.Moved);
         Assert.Equal(2, gateEvent.JarTransfer!.Moved);
@@ -1041,9 +1059,9 @@ public sealed class ExecutionTests
         world.Resource.AddJar(second);
 
         var execution = Execution.Create(world, Demand(OrderType.A, ("方", LiquidMark.Empty, 2)));
-        for (var attempt = 0; attempt < 4 && world.Order.Jars.Count < 2; attempt++)
+        for (var attempt = 0; attempt < 8 && world.Order.Jars.Count < 2; attempt++)
         {
-            Assert.True(execution.Step());
+            Assert.True(TestData.StepThroughGate(world, execution));
         }
 
         Assert.Equal(2, world.Order.Jars.Count);

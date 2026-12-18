@@ -1,11 +1,11 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using JarSystem.V3.Core.Domain;
 
 namespace JarSystem.V3.Core.Solving;
 
 /// <summary>订单等级：由需求总件数派生，只用于索引和展示。</summary>
-public enum OrderTier
+internal enum OrderTier
 {
     Low,
     Mid,
@@ -13,7 +13,7 @@ public enum OrderTier
 }
 
 /// <summary>订单总体类型：中性 / 阳性 / 阴性。由充液情况派生。</summary>
-public enum OrderPolarity
+internal enum OrderPolarity
 {
     Neutral,
     Positive,
@@ -21,10 +21,10 @@ public enum OrderPolarity
 }
 
 /// <summary>订单模板中的一条需求。同一模板内 (Shape, Liquid) 不得重复。</summary>
-public sealed record OrderDemandLine(ShapeId Shape, LiquidMark Liquid, int Count);
+internal sealed record OrderDemandLine(ShapeId Shape, LiquidMark Liquid, int Count);
 
 /// <summary>从需求多重集重算出的五个派生标识。</summary>
-public sealed record OrderProfile(
+internal sealed record OrderProfile(
     int Total,
     OrderTier Tier,
     ShapeId Shape,
@@ -35,7 +35,7 @@ public sealed record OrderProfile(
 /// 订单需求模板。Demand 是唯一事实源；Total / Tier / Shape / Liquid / Polarity
 /// 必须能由 Demand 重算，入库时由 <see cref="OrderLibrary.Validate"/> 校验。
 /// </summary>
-public sealed record OrderTemplate(
+internal sealed record OrderTemplate(
     string Id,
     IReadOnlyList<OrderDemandLine> Demand,
     int Total,
@@ -67,7 +67,7 @@ public sealed record OrderTemplate(
 /// 订单模板库：分类算法、入库校验和内置示例。订单模板只是配置，
 /// 不参与路线分配，也不修改世界状态。
 /// </summary>
-public static class OrderLibrary
+internal static class OrderLibrary
 {
     private static readonly JarShapeKind[] ShapeOrder =
     [

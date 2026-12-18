@@ -1,10 +1,12 @@
 # ADR-0007：过程契约——预测轨迹、执行事实与三种结局
 
-- 状态：待设计（草案已写，待评审；本 ADR 不授权代码改动）
+- 状态：**已批准**（2026-12-15 用户评审通过；代码侧已实现，现行说明见 [03 三层契约](../03-三层契约.md)）。
 - 日期：2026-12-07
+
+> **两轴注记（2026-12-15，按 [ADR-0017](adr-0017-decision-and-implementation-status.md)）**：决策状态：**已批准**（2026-12-15 用户评审通过）；实现状态：**已完成**（代码侧已实现，现行说明见 [03 三层契约](../03-三层契约.md)）。
 - 契约版本：不变更（仅定义语义，不新增公开 API）
 - 分支：`v3/event-model-contract`
-- 关联：`architecture/adr-0006-physical-world-contract.md`、`解析报告-求解器与执行过程.md` §4、`docs/09-求解器与执行器.md`、`docs/17-领域事件与执行生命周期设计.md`
+- 关联：`architecture/adr-0006-physical-world-contract.md` §4、[04 求解与执行](../04-求解与执行.md)、[03 三层契约](../03-三层契约.md)
 
 ## 问题
 
@@ -102,10 +104,9 @@ Created → Locked → Ready → (Gate | WaitingBench | Operating | ActionSkippe
 
 - [ADR-0006：物理世界契约](adr-0006-physical-world-contract.md)
 - [ADR-0005：Jar 稳定身份下沉到 Core](adr-0005-jar-stable-identity-in-core.md)
-- [09-求解器与执行器](../../docs/09-求解器与执行器.md)
-- [17-领域事件与执行生命周期设计](../../docs/17-领域事件与执行生命周期设计.md)
+- [04 求解与执行](../04-求解与执行.md)
+- [03 三层契约](../03-三层契约.md)
 - [ADR-0009：设计继承与废止规则](adr-0009-design-supersession-policy.md)（本契约是目标态；旧设计去留按该规则登记）
-- [解析报告：求解器与执行过程](../../../解析报告-求解器与执行过程.md)
 
 
 ## 2026-12-08 用户确认补充：执行事实累积，终点统一验收

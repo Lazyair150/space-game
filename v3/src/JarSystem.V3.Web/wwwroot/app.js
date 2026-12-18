@@ -5,35 +5,44 @@ const defaultShapeCatalog = [
   { id: 3, name: "长", symbol: "▱", color: "#34d399" },
   { id: 4, name: "三角", symbol: "△", color: "#fbbf24" }
 ];
+// ===== 宿主限制与常量 =====
+const HOST_LIMIT_DEFAULTS = { maxSimulationCycles: 1000, maxSchedulerTicks: 10000, maxRunUntilIdleTicks: 10000, maxPreviewBatchOrders: 100 };
+const UNBOUNDED_CAPACITY = 2147483647;
+
+// ===== 控制台状态与本地持久化 =====
 function readStoredOrderInstances() {
   try {
     const parsed = JSON.parse(localStorage.getItem("v3-order-instances") || "[]");
     return Array.isArray(parsed) ? parsed : [];
   } catch { return []; }
 }
-function readStoredWorldOptions() {
-  try {
-    const parsed=JSON.parse(localStorage.getItem("v3-world-options")||"null");
-    return parsed&&typeof parsed==="object"?parsed:null;
-  } catch { return null; }
-}
-const state = { world: null, worldReadSequence: 0, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), shapeCatalogDirty: false, worldOptions: readStoredWorldOptions(), orderInstances: readStoredOrderInstances(), planInitialized: false, supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, monitorRefreshPending: false, monitorRefreshScheduled: false, runner: null, runnerCycles: null, runnerPollingBusy: false, lastEventRefreshCycle: null, meta: null, selectedView: "overview", jarReplayData: new Map(), jarReplayPositions: new Map(), executionReplayPositions: new Map(), jarReplayTimer: null };
+const state = { world: null, worldReadSequence: 0, shapeCatalog: defaultShapeCatalog.map(x => ({...x})), shapeCatalogDirty: false, worldOptions: null, setupOptionsWorldId: null, hostLimits: { ...HOST_LIMIT_DEFAULTS }, orderInstances: readStoredOrderInstances(), planInitialized: false, supply: null, sourceLedger: [], preview: null, previewRequest: null, previewWorldVersion: null, previewSessionRevision: null, monitors: [], monitorBusy: false, monitorRefreshPending: false, monitorRefreshScheduled: false, runner: null, runnerCycles: null, runnerPollingBusy: false, lastEventRefreshCycle: null, meta: null, selectedView: "overview", jarReplayData: new Map(), jarReplayPositions: new Map(), executionReplayPositions: new Map(), jarReplayTimer: null };
 function persistOrderInstances() {
   localStorage.setItem("v3-order-instances", JSON.stringify(state.orderInstances));
 }
-function persistWorldOptions() {
-  if(state.worldOptions) {
-    state.worldOptions.worldId=state.world?.id?.value||state.world?.id||null;
-    localStorage.setItem("v3-world-options",JSON.stringify(state.worldOptions));
+function reconcileOrderHandles(world) {
+  const knownHandles = new Set((world?.executions || []).map(item => String(item.handle?.value || item.handle)));
+  let changed = false;
+  for (const item of state.orderInstances) {
+    if (item.executionHandle && !knownHandles.has(String(item.executionHandle))) {
+      item.executionHandle = null;
+      changed = true;
+    }
   }
+  if (changed) persistOrderInstances();
+  return changed;
 }
 
+
+// ===== 通用格式化与 API 封装 =====
 const liquidLabel = (value) => ({ Empty: "空", Yin: "阴液", Yang: "阳液" }[value] || value || "—");
 const liquidClass = (value) => value==="Yin"?"liquid-yin":value==="Yang"?"liquid-yang":"liquid-empty";
 const liquidBadge = (value) => `<span class="liquid-badge ${liquidClass(value)}">${liquidLabel(value)}</span>`;
 const zoneLabel = (value) => ({ Resource: "资源区", Main: "主工作台", Secondary: "从工作台", Order: "订单区" }[value] || value);
 const shapeMeta = (name) => state.shapeCatalog.find(shape => shape.name === name) || { symbol: "◇", color: "#7dd3fc" };
 const fmt = (value) => Number(value ?? 0).toLocaleString("zh-CN");
+const capacityLabel = (value) => value == null ? "—" : Number(value) === UNBOUNDED_CAPACITY ? "无上限" : fmt(value);
+const worldHealthLabel = (w) => w?.isFaulted ? "世界异常" : w?.isSealed ? "已启动 · 健康" : "开放装配";
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 async function api(path, options = {}) {
   const response = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
@@ -50,6 +59,8 @@ function toast(message, error = false) {
   const el = $("#toast"); el.textContent = message; el.className = "toast show" + (error ? " error" : "");
   window.clearTimeout(toast.timer); toast.timer = window.setTimeout(() => el.className = "toast", 2600);
 }
+
+// ===== 视图切换、元信息与诊断 =====
 function showView(name) {
   state.selectedView = name;
   document.querySelectorAll(".nav").forEach(el => el.classList.toggle("active", el.dataset.view === name));
@@ -57,6 +68,7 @@ function showView(name) {
   if (name === "supply") loadSupply();
   if (name === "commits") loadCommits();
   if (name === "executions") renderExecutions();
+  if (name === "api") loadDiagnostics();
 }
 document.querySelectorAll(".nav").forEach(el => el.addEventListener("click", () => showView(el.dataset.view)));
 document.querySelectorAll("[data-go]").forEach(el => el.addEventListener("click", () => showView(el.dataset.go)));
@@ -66,21 +78,40 @@ document.querySelectorAll("[data-scroll-order-warehouse]").forEach(el=>el.addEve
 
 async function loadMeta() {
   state.meta = await api("/api/meta");
+  state.hostLimits = { ...HOST_LIMIT_DEFAULTS, ...(state.meta.hostLimits || {}) };
   $("#apiVersion").textContent = "API " + state.meta.apiVersion;
   $("#apiCapabilities").innerHTML = state.meta.capabilities.map(x => `<span class="tag">${esc(x)}</span>`).join("");
   $("#apiUnavailable").innerHTML = state.meta.unavailable.map(x => `<span class="tag">${esc(x)}</span>`).join("");
+  syncLimitHints();
   await loadDiagnostics();
 }
+function syncLimitHints() {
+  const limits = state.hostLimits;
+  const setMax = (selector, value) => { const el = $(selector); if (el) el.max = value; };
+  setMax("#simulationCycleCount", limits.maxSimulationCycles);
+  setMax("#tickCount", limits.maxSchedulerTicks);
+  setMax("#maxTicks", limits.maxRunUntilIdleTicks);
+  const supplyHint = $("#supplyLimitHint");
+  if (supplyHint) supplyHint.textContent = `单次批量上限：连续推进周期 1–${limits.maxSimulationCycles}；超出请分批执行（单次请求会独占会话线程）。`;
+  const schedulerHint = $("#schedulerLimitHint");
+  if (schedulerHint) schedulerHint.textContent = `单次批量上限：Ticks 1–${limits.maxSchedulerTicks}，最大 Tick 1–${limits.maxRunUntilIdleTicks}；超出请拆分请求。`;
+  const monitorHint = $("#monitorLimitHint");
+  if (monitorHint) monitorHint.textContent = `单次批量预览上限 ${limits.maxPreviewBatchOrders} 张订单；超出会自动分块请求。`;
+}
 async function loadDiagnostics() {
-  const diagnostics = await api("/api/diagnostics");
-  const errors = diagnostics.observerErrors || [];
-  $("#diagnostics").innerHTML = [
-    `<span class="tag">API ${esc(diagnostics.apiVersion)}</span>`,
-    `<span class="tag">Last CommitId ${fmt(diagnostics.lastCommitId)}</span>`,
-    `<span class="tag">${diagnostics.snapshot.isFaulted ? "World Faulted" : "World Healthy"}</span>`,
-    `<span class="tag">${errors.length} Observer Errors</span>`,
-    ...errors.map(error => `<span class="tag danger-tag">${esc(error)}</span>`)
-  ].join("");
+  try {
+    const diagnostics = await api("/api/diagnostics");
+    const errors = diagnostics.observerErrors || [];
+    $("#diagnostics").innerHTML = [
+      `<span class="tag">API ${esc(diagnostics.apiVersion)}</span>`,
+      `<span class="tag">Last CommitId ${fmt(diagnostics.lastCommitId)}</span>`,
+      `<span class="tag">${worldHealthLabel(diagnostics.snapshot)}</span>`,
+      `<span class="tag">${errors.length} Observer Errors</span>`,
+      ...errors.map(error => `<span class="tag danger-tag">${esc(error)}</span>`)
+    ].join("");
+  } catch (error) {
+    $("#diagnostics").innerHTML = `<span class="tag danger-tag">${esc("诊断读取失败：" + error.message)}</span>`;
+  }
 }
 function scheduleOrderMonitorRefresh() {
   if(!state.monitors.length)return;
@@ -92,14 +123,34 @@ function scheduleOrderMonitorRefresh() {
     if(state.monitors.length)refreshOrderMonitors();
   },0);
 }
+function syncSetupFormFromOptions(options) {
+  const setup = $("#worldSetupForm");
+  if (!setup || !options) return;
+  const setValue = (name, value) => { const el = setup.querySelector(`[name="${name}"]`); if (el) el.value = value; };
+  setValue("resourceJarCapacity", options.resourceJarCapacity);
+  setValue("resourceLiquidCapacity", options.resourceLiquidCapacity);
+  setValue("initialResourceLiquidType", options.initialResourceLiquidType || "Empty");
+  setValue("initialResourceLiquidCount", options.initialResourceLiquidCount ?? 0);
+  setup.querySelectorAll('[name="resourceAcceptedLiquids"]').forEach(input => { input.checked = (options.resourceAcceptedLiquids || []).includes(input.value); });
+}
+function syncSetupStateFromWorld(world, options) {
+  state.worldOptions = options || null;
+  const worldId = String(world?.id?.value || world?.id || "");
+  if (options && state.setupOptionsWorldId !== worldId) {
+    state.setupOptionsWorldId = worldId;
+    syncSetupFormFromOptions(options);
+  }
+}
+
+// ===== 世界快照与总览渲染 =====
 async function loadWorld(refreshMonitors=true) {
   const readSequence=++state.worldReadSequence;
   const current = await api("/api/state");
   if(readSequence!==state.worldReadSequence)return state.world;
   const previous=state.world;
   state.world = current.world;
-  const currentWorldId=state.world.id?.value||state.world.id;
-  if(state.worldOptions && state.worldOptions.worldId!==currentWorldId){state.worldOptions=null;localStorage.removeItem("v3-world-options");}
+  syncSetupStateFromWorld(state.world, current.worldOptions);
+  const reconciledHandles = reconcileOrderHandles(state.world);
   state.supply = current.supply;
   state.sourceLedger = current.sourceLedger || [];
   if (state.world.shapeCatalog?.length && !state.shapeCatalogDirty) {
@@ -111,6 +162,7 @@ async function loadWorld(refreshMonitors=true) {
   }
   renderWorld();
   renderSupply();
+  if (reconciledHandles) renderOrderWarehouse();
   const changed=previous && (previous.version!==state.world.version || previous.sessionRevision!==state.world.sessionRevision);
   if(refreshMonitors && changed)scheduleOrderMonitorRefresh();
   return state.world;
@@ -123,7 +175,8 @@ function renderWorld() {
   $("#worldVersion").textContent = fmt(w.version);
   $("#sessionRevision").textContent = fmt(w.sessionRevision);
   $("#schedulerTick").textContent = fmt(w.schedulerTick);
-  $("#worldHealth").textContent = w.isFaulted ? "World Faulted" : w.isSealed ? "Sealed · Healthy" : "Open";
+  $("#worldHealth").textContent = worldHealthLabel(w);
+  $("#worldHealth").title = w.isFaulted ? "World 处于故障态，需要重建世界。" : w.isSealed ? "启动装配阶段已封存（Bootstrap 写入关闭）；世界仍可正常执行命令。" : "启动装配尚未封存，可继续写入启动配置。";
   $("#worldHealth").className = "status-pill " + (w.isFaulted ? "danger" : "success");
   const zones = w.zones || [];
   const totalJars = zones.reduce((n,z) => n + (z.jars?.length || 0), 0);
@@ -136,21 +189,15 @@ function renderWorld() {
     ["当前液体", liquids, "各区按液性分账的数量"],
     ["Execution", (w.executions || []).length, "包含已结束执行"]
   ].map(([label,value,hint]) => `<article class="metric"><small>${label}</small><strong>${fmt(value)}</strong><span>${hint}</span></article>`).join("");
-  $("#zones").innerHTML = zones.map(zone => {
-    const jars = zone.jars || [], stocks = zone.liquidStocks || [];
-    return `<article class="zone-card zone-${zone.zone.toLowerCase()}">
-      <div class="zone-head"><div><span class="zone-kicker">WORLD ZONE</span><h3>${zoneLabel(zone.zone)}</h3></div><span class="zone-count">${jars.length} JAR</span></div>
-      <div class="zone-meta"><span>Version ${zone.version}</span><span>Jar Capacity ${zone.jarCapacity ?? "—"}</span><span>Liquid Capacity ${zone.liquidCapacity ?? "—"}</span></div>
-      ${zone.workbenchId ? `<div class="installed">Workbench <code>${esc(zone.workbenchId.value || zone.workbenchId)}</code></div>` : ""}
-      <div class="jar-list">${jars.length ? jars.map(j => `<div class="jar-chip ${liquidClass(j.type.liquid)}"><b title="${esc(j.type.shape)}" style="color:${shapeMeta(j.type.shape).color}">${esc(shapeMeta(j.type.shape).symbol)} ${esc(j.type.shape)}</b>${liquidBadge(j.type.liquid)}<small>${esc(String(j.id.value || j.id).slice(0,8))}</small>${j.isLocked ? '<em>LOCKED</em>' : ""}</div>`).join("") : '<div class="empty-inline">暂无 Jar</div>'}</div>
-      <div class="liquid-list">${stocks.length ? stocks.map(l => `<span>${liquidLabel(l.type)} <b>${l.count}</b><small>可用 ${l.availableCount} / 预留 ${l.reservedCount}</small></span>`).join("") : '<span class="empty-inline">暂无液体库存</span>'}</div>
-    </article>`;
-  }).join("");
   renderWorkbenches();
   renderWorldFlowBoard(w);
   renderExecutionActivity(w);
   const resourceZone = zones.find(zone => zone.zone === "Resource");
-  if (resourceZone) $("#resourceZoneConfig").innerHTML = `<div class="detail-row"><span>Jar Capacity</span><b>${fmt(resourceZone.jarCapacity)}</b></div><div class="detail-row"><span>Liquid Capacity</span><b>${fmt(resourceZone.liquidCapacity)}</b></div><div class="detail-row"><span>当前 Jar</span><b>${fmt(resourceZone.jars?.length || 0)}</b></div><div class="detail-row"><span>当前液体</span><b>${fmt(resourceZone.storedLiquidCount)}</b></div>`;
+  if (resourceZone) {
+    const acceptedLiquids = resourceZone.acceptedLiquids ?? state.worldOptions?.resourceAcceptedLiquids ?? [];
+    const initialLiquidLabel = `${liquidLabel(state.worldOptions?.initialResourceLiquidType || "Empty")} ${fmt(state.worldOptions?.initialResourceLiquidCount || 0)}`;
+    $("#resourceZoneConfig").innerHTML = `<div class="detail-row"><span>Jar Capacity</span><b>${capacityLabel(resourceZone.jarCapacity)}</b></div><div class="detail-row"><span>Liquid Capacity</span><b>${capacityLabel(resourceZone.liquidCapacity)}</b></div><div class="detail-row"><span>接受液性</span><b>${acceptedLiquids.length ? acceptedLiquids.map(liquidLabel).join(" / ") : "不接受液性"}</b></div><div class="detail-row"><span>初始散装液</span><b>${initialLiquidLabel}</b></div><div class="detail-row"><span>当前 Jar</span><b>${fmt(resourceZone.jars?.length || 0)}</b></div><div class="detail-row"><span>当前液体</span><b>${fmt(resourceZone.storedLiquidCount)}</b></div>`;
+  }
   $("#rawSnapshot").textContent = JSON.stringify(w, null, 2);
   if(state.monitors?.length) { if(state.monitorBusy) state.monitorRefreshPending = true; else refreshOrderMonitors(); }
 }
@@ -162,11 +209,13 @@ function renderWorldFlowBoard(world) {
     const zone=zones.get(name);
     if(!zone)return "";
     const jars=zone.jars||[],liquids=zone.liquidStocks||[];
+    const acceptedLiquids=(zone.acceptedLiquids||[]).map(liquidLabel).join(" / ")||"无";
     const workbench=(world.workbenches||[]).find(item=>String(item.id?.value||item.id)===String(zone.workbenchId?.value||zone.workbenchId));
     return `<section class="flow-zone flow-${name.toLowerCase()}">
       <div class="flow-zone-head"><div><span class="zone-kicker">ZONE ${index+1} / 4</span><h3>${zoneLabel(name)}</h3></div><span class="zone-count">${jars.length} JAR</span></div>
-      <div class="flow-capacity">Jar ${jars.length} / ${zone.jarCapacity??"—"} · Liquid ${liquids.reduce((n,x)=>n+x.count,0)} / ${zone.liquidCapacity??"—"}</div>
-      ${workbench?`<div class="flow-workbench"><span>已安装 Workbench</span><code title="${esc(workbench.id.value||workbench.id)}">${esc(String(workbench.id.value||workbench.id).slice(0,12))}</code><small>Main ${(workbench.mainShapes||[]).map(esc).join(" / ")||"—"} · Extra ${(workbench.extraShapes||[]).map(esc).join(" / ")||"—"}</small></div>`:zone.workbenchId?`<div class="flow-workbench">Workbench ${esc(String(zone.workbenchId.value||zone.workbenchId))}</div>`:""}
+      <div class="flow-capacity">Zone Version ${zone.version} · Jar ${jars.length} / ${capacityLabel(zone.jarCapacity)} · Liquid ${liquids.reduce((n,x)=>n+x.count,0)} / ${capacityLabel(zone.liquidCapacity)}</div>
+      <div class="flow-accepted">接受液性：${esc(acceptedLiquids)}</div>
+      ${workbench?`<div class="flow-workbench"><span>已安装 Workbench</span><code title="${esc(workbench.id.value||workbench.id)}">${esc(String(workbench.id.value||workbench.id).slice(0,12))}</code><small>Main ${(workbench.mainShapes||[]).map(esc).join(" / ")||"—"} · Extra ${(workbench.extraShapes||[]).map(esc).join(" / ")||"—"} · Accept ${(workbench.acceptedLiquids||[]).map(liquidLabel).join(" / ")||"—"}</small></div>`:zone.workbenchId?`<div class="flow-workbench">Workbench ${esc(String(zone.workbenchId.value||zone.workbenchId))}</div>`:""}
       <div class="flow-resource-title">Jar 实例身份</div>
       <div class="flow-jars">${jars.length?jars.map(j=>{const meta=shapeMeta(j.type.shape);const id=String(j.id?.value||j.id);return `<div class="flow-jar ${liquidClass(j.type.liquid)} ${j.isLocked?"is-locked":""}" title="JarId: ${esc(id)}"><b style="color:${meta.color}">${esc(meta.symbol)} ${esc(j.type.shape)}</b>${liquidBadge(j.type.liquid)}<code>${esc(id.slice(0,12))}</code>${j.isLocked?'<em>LOCKED</em>':""}</div>`;}).join(""):'<div class="empty-inline">当前区域没有 Jar</div>'}</div>
       <div class="flow-resource-title">散装液库存</div>
@@ -193,10 +242,39 @@ function renderExecutionActivity(world) {
   }).join(""):'<div class="empty-state">当前没有进行中的 Execution。启动订单后，这里会显示执行阶段、交付进度与快照中真实标记为 Locked 的 Jar。</div>';
   $("#executionActivityMeta").textContent=`World Version ${world.version} · Scheduler Tick ${world.schedulerTick} · 活动执行 ${active.length}`;
 }
+
+// ===== Workbench 与装配槽位 =====
 function renderWorkbenches() {
   const list = state.world?.workbenches || [];
-  $("#workbenchList").innerHTML = list.length ? list.map(w => `<article class="workbench-card"><div class="card-top"><b>Workbench</b><span class="status-pill ${w.installedAt ? "success" : ""}">${w.installedAt ? "已安装 · " + zoneLabel(w.installedAt) : "未安装"}</span></div><code>${esc(w.id.value || w.id)}</code><div class="workbench-spec"><span>Jar ${w.jarCapacity}</span><span>Liquid ${w.liquidCapacity}</span><span>Main ${(w.mainShapes || []).join(" / ") || "—"}</span><span>Extra ${(w.extraShapes || []).join(" / ") || "—"}</span></div><small>液体库存：${liquidLabel(w.storedLiquidType)} ${w.storedLiquidCount} · 预留 ${w.reservedLiquidCount}</small>${w.installedAt ? `<button class="button subtle" data-detach-slot="${w.installedAt}">从 ${zoneLabel(w.installedAt)} 卸载</button>` : ""}</article>`).join("") : '<div class="empty-state">当前没有 Workbench 实例。</div>';
-  $("#workbenchSelect").innerHTML = list.filter(w => !w.installedAt).map(w => `<option value="${esc(w.id.value || w.id)}">${esc(String(w.id.value || w.id))}</option>`).join("") || '<option value="">没有可安装实例</option>';
+  $("#workbenchList").innerHTML = list.length ? list.map(w => `<article class="workbench-card"><div class="card-top"><b>Workbench</b><span class="status-pill ${w.installedAt ? "success" : ""}">${w.installedAt ? "已安装 · " + zoneLabel(w.installedAt) : "未安装"}</span></div><code>${esc(w.id.value || w.id)}</code><div class="workbench-spec"><span>Jar ${w.jarCapacity}</span><span>Liquid ${w.liquidCapacity}</span><span>Main ${(w.mainShapes || []).join(" / ") || "—"}</span><span>Extra ${(w.extraShapes || []).join(" / ") || "—"}</span><span>Accept ${(w.acceptedLiquids || []).map(liquidLabel).join(" / ") || "—"}</span></div><small>液体库存：${liquidLabel(w.storedLiquidType)} ${w.storedLiquidCount} · 预留 ${w.reservedLiquidCount}</small>${w.installedAt ? `<button class="button subtle" data-detach-slot="${w.installedAt}">从 ${zoneLabel(w.installedAt)} 卸载</button>` : ""}</article>`).join("") : '<div class="empty-state">当前没有 Workbench 实例。</div>';
+  const uninstalled = list.filter(w => !w.installedAt);
+  const installedSlots = new Map(list.filter(w => w.installedAt).map(w => [w.installedAt, w]));
+  const freeSlots = ["Main", "Secondary"].filter(slot => !installedSlots.has(slot));
+  const slotSelect = $("#attachSlot");
+  if (slotSelect) {
+    const previous = slotSelect.value;
+    slotSelect.innerHTML = ["Main", "Secondary"].map(slot => {
+      const occupied = installedSlots.get(slot);
+      const label = occupied ? `已占用（${esc(String(occupied.id?.value || occupied.id).slice(0, 8))}）` : "空槽";
+      return `<option value="${slot}" ${occupied ? "disabled" : ""}>${slot} · ${label}</option>`;
+    }).join("");
+    slotSelect.value = freeSlots.includes(previous) ? previous : (freeSlots[0] || "");
+  }
+  const workbenchSelect = $("#workbenchSelect");
+  if (workbenchSelect) {
+    const previous = workbenchSelect.value;
+    workbenchSelect.innerHTML = uninstalled.length
+      ? uninstalled.map(w => `<option value="${esc(w.id.value || w.id)}">${esc(String(w.id.value || w.id))}</option>`).join("")
+      : '<option value="">没有可安装实例</option>';
+    if (uninstalled.some(w => String(w.id.value || w.id) === previous)) workbenchSelect.value = previous;
+  }
+  $("#attachSubmitBtn").disabled = !freeSlots.length || !uninstalled.length;
+  const attachHint = $("#attachHint");
+  if (attachHint) attachHint.textContent = !freeSlots.length
+    ? "Main / Secondary 均已占用；请先从槽位卸载一个 Workbench。"
+    : !uninstalled.length
+      ? "没有未安装的 Workbench 实例；请先创建实例。"
+      : `可选空槽：${freeSlots.join(" / ")}；只列出尚未安装的 Workbench 实例。`;
   $("#workbenchDetails").innerHTML = list.map(w => `<div class="detail-row"><code>${esc(w.id.value || w.id)}</code><span>${w.installedAt ? zoneLabel(w.installedAt) : "未安装"}</span></div>`).join("");
 }
 
@@ -210,6 +288,8 @@ $("#workbenchList").addEventListener("click", async (event) => {
     toast("Workbench 已从槽位卸载；实例仍保留");
   } catch(e) { toast(e.message,true); }
 });
+
+// ===== 形状目录编辑 =====
 function renderShapeCatalogEditor() {
   const names = state.shapeCatalog.map(shape => shape.name);
   $("#shapeCatalogNames").innerHTML = state.shapeCatalog.map(shape => `<option value="${esc(shape.name)}">${esc(shape.symbol)}</option>`).join("");
@@ -270,14 +350,21 @@ function readShapeCatalogEditor() {
 }
 renderShapeCatalogEditor();
 
+
+// ===== 世界启动配置表单 =====
 $("#worldSetupForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = new FormData(event.currentTarget);
   const accepted = form.getAll("resourceAcceptedLiquids");
   const resourceJarCapacity=Number(form.get("resourceJarCapacity"));
   const resourceLiquidCapacity=Number(form.get("resourceLiquidCapacity"));
+  const initialResourceLiquidType = form.get("initialResourceLiquidType") || "Empty";
+  const initialResourceLiquidCount = Number(form.get("initialResourceLiquidCount"));
   if(!Number.isInteger(resourceJarCapacity)||resourceJarCapacity<1||!Number.isInteger(resourceLiquidCapacity)||resourceLiquidCapacity<1||accepted.length===0) {
     toast("资源区 Jar/液体容量必须为正整数，且至少接受一种液性。",true);return;
+  }
+  if(!["Empty","Yin","Yang"].includes(initialResourceLiquidType)||!Number.isInteger(initialResourceLiquidCount)||initialResourceLiquidCount<0||initialResourceLiquidCount>resourceLiquidCapacity||(initialResourceLiquidCount>0&&(initialResourceLiquidType==="Empty"||!accepted.includes(initialResourceLiquidType)))) {
+    toast("初始散装液配置无效：数量须为 0 到资源区液体容量之间；数量大于 0 时必须选择资源区接受的阴液或阳液。",true);return;
   }
   const shapeCatalog = readShapeCatalogEditor();
   const names = shapeCatalog.map(shape => shape.name);
@@ -291,8 +378,8 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
     shapeCatalog,
     mainWorkbench: null,
     secondaryWorkbench: null,
-    initialResourceLiquidType: "Empty",
-    initialResourceLiquidCount: 0,
+    initialResourceLiquidType: form.get("initialResourceLiquidType"),
+    initialResourceLiquidCount: initialResourceLiquidCount,
     resourceJarCapacity,
     resourceLiquidCapacity,
     resourceAcceptedLiquids: accepted
@@ -300,7 +387,6 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
   try {
     if(state.runner?.running) { state.runner=await api("/api/simulation/runner/stop",{method:"POST"}); renderWorldRunner(); }
     const result = await api("/api/world/recreate", { method:"POST", body:JSON.stringify(options) });
-    state.worldOptions = options;
     state.planInitialized = false;
     state.monitors = [];
     state.orderInstances.forEach(item=>item.executionHandle=null);
@@ -308,7 +394,6 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
     state.preview = null; state.previewRequest = null;
     $("#startOrderBtn").disabled = true;
     state.world = result.snapshot;
-    persistWorldOptions();
     await loadWorld();
     state.shapeCatalog = shapeCatalog;
     state.shapeCatalogDirty = false;
@@ -320,6 +405,8 @@ $("#worldSetupForm").addEventListener("submit", async (event) => {
   } catch (error) { toast(error.message, true); }
 });
 
+
+// ===== 资源生产、供给与人工注入 =====
 async function loadSupply() {
   // Supply and its source ledger are part of the same authoritative read as World.
   return loadWorld();
@@ -334,8 +421,8 @@ function renderSupply() {
     <div class="producer-stats"><span>累计产出 <b>${fmt(p.producedTotal)}</b></span><span>累计交付 <b>${fmt(p.deliveredTotal)}</b></span><span>缓冲 <b>${p.buffered} / ${p.bufferCapacity}</b></span><span>阻塞 <b>${fmt(p.blockedTotal)}</b></span><span>交付速率 <b>${p.deliveryRate} / cycle</b></span><span>Last Commit <b>${p.lastCommitId}</b></span></div>
     <div class="producer-controls"><button class="button subtle" data-pause="${esc(p.producerId)}" data-paused="${!p.paused}">${p.paused ? "恢复生产" : "暂停生产"}</button><button class="button danger" data-delete-producer="${esc(p.producerId)}">删除生产器</button></div>
     <div class="producer-config" data-producer-config="${esc(p.producerId)}">
-      ${p.kind === "Jar" ? `<label>形状 <input data-config-shape list="shapeCatalogNames" value="${esc(p.resourceType.split(" · ")[1]?.split(" / ")[0] || "")}"></label>` : ""}
-      <label>液性 <select data-config-liquid>${(p.kind === "Jar" ? [["Empty","空"],["Yin","阴液"],["Yang","阳液"]] : [["Yin","阴液"],["Yang","阳液"]]).map(([value,label]) => `<option value="${value}" ${p.resourceType.endsWith(label) || (value === "Empty" && p.resourceType.endsWith("/ 空")) ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+      ${p.kind === "Jar" ? `<label>形状 <input data-config-shape list="shapeCatalogNames" value="${esc(p.shape ?? "")}"></label>` : ""}
+      <label>液性 <select data-config-liquid>${(p.kind === "Jar" ? [["Empty","空"],["Yin","阴液"],["Yang","阳液"]] : [["Yin","阴液"],["Yang","阳液"]]).map(([value,label]) => `<option value="${value}" ${p.liquid === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>
       <label>产量 <input type="number" min="1" data-config-units value="${p.unitsPerInterval}"></label>
       <label>周期 <input type="number" min="1" data-config-cycles value="${p.intervalCycles}"></label>
       <label>缓冲容量 <input type="number" min="1" data-config-capacity value="${p.bufferCapacity}"></label>
@@ -375,6 +462,17 @@ async function refreshAfterResourceCommand(message) {
   await loadWorld();
   toast(message);
 }
+async function refreshAfterRegisteredTransfer(response, message) {
+  const registration = response?.result ?? {};
+  const detail = registration.movementRegistrationId == null
+    ? ""
+    : "（登记号 " + registration.movementRegistrationId + " · 位次 " + registration.movementChannelPosition + "）";
+  // 跨区命令只登记，移动发生在后续 tick；这里立即推进一拍，让 UI 从快照读到物理结果。
+  await api("/api/scheduler/tick", { method: "POST" });
+  await loadWorld();
+  await loadWorldFlowEvents();
+  toast(message + detail + "；已推进一个 tick 处理通道");
+}
 $("#manualJarForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const f = new FormData(event.currentTarget);
@@ -409,12 +507,12 @@ $("#transferJarForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const f = new FormData(event.currentTarget);
   try {
-    await api("/api/resources/jars/transfer", { method:"POST", body:JSON.stringify({
+    const response = await api("/api/resources/jars/transfer", { method:"POST", body:JSON.stringify({
       source:{zone:f.get("source"),workbench:null},
       target:{zone:f.get("target"),workbench:null},
       jarId:{value:f.get("jarId").trim()}
     })});
-    await refreshAfterResourceCommand("Jar 转移命令已成功");
+    await refreshAfterRegisteredTransfer(response, "Jar 转移已登记");
   } catch(e) { toast(e.message,true); }
 });
 $("#removeLiquidForm").addEventListener("submit", async (event) => {
@@ -422,7 +520,7 @@ $("#removeLiquidForm").addEventListener("submit", async (event) => {
   const f = new FormData(event.currentTarget);
   try {
     await api("/api/resources/liquids", { method:"DELETE", body:JSON.stringify({
-      zone:f.get("zone"), count:Number(f.get("count"))
+      zone:f.get("zone"), count:Number(f.get("count")), type:f.get("type") || null
     })});
     await refreshAfterResourceCommand("液体已移除");
   } catch(e) { toast(e.message,true); }
@@ -431,12 +529,12 @@ $("#transferLiquidForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const f = new FormData(event.currentTarget);
   try {
-    await api("/api/resources/liquids/transfer", { method:"POST", body:JSON.stringify({
+    const response = await api("/api/resources/liquids/transfer", { method:"POST", body:JSON.stringify({
       source:{zone:f.get("source"),workbench:null},
       target:{zone:f.get("target"),workbench:null},
       type:f.get("type")
     })});
-    await refreshAfterResourceCommand("液体转移命令已成功");
+    await refreshAfterRegisteredTransfer(response, "液体转移已登记");
   } catch(e) { toast(e.message,true); }
 });
 function producerFormPayload(form) {
@@ -476,6 +574,8 @@ $("#createLiquidProducerForm").addEventListener("submit", async event => {
   finally { if (submit) submit.disabled = false; }
 });
 
+
+// ===== 自动运行器控制 =====
 function renderWorldRunner() {
   const runner=state.runner;
   if(!runner)return;
@@ -499,6 +599,7 @@ async function pollWorldRunner(forceRefresh=false) {
     renderWorldRunner();
     if(forceRefresh||advanced||faultStopped) {
       await loadWorld();
+      if (advanced || faultStopped) await loadDiagnostics();
       if(runner.completedCycles>0 && runner.completedCycles%4===0 && state.lastEventRefreshCycle!==runner.completedCycles) {
         state.lastEventRefreshCycle=runner.completedCycles;
         await loadWorldFlowEvents();
@@ -531,8 +632,9 @@ $("#worldRunToggleBtn").addEventListener("click",async()=>{
 $("#supplyCycleBtn").addEventListener("click", async () => { try { state.supply = await api("/api/supply/cycle",{method:"POST"}); await loadWorld(); renderSupply(); toast("供给周期已推进；未推进 Scheduler"); } catch(e){toast(e.message,true);} });
 $("#simulationCyclesBtn").addEventListener("click", async () => {
   const count = Number($("#simulationCycleCount").value);
-  if (!Number.isInteger(count) || count < 1 || count > 1000) {
-    toast("周期数必须是 1 到 1000 的整数", true);
+  const maxCycles = state.hostLimits.maxSimulationCycles;
+  if (!Number.isInteger(count) || count < 1 || count > maxCycles) {
+    toast(`周期数必须是 1 到 ${maxCycles} 的整数`, true);
     return;
   }
   const button = $("#simulationCyclesBtn");
@@ -604,15 +706,19 @@ $("#workbenchForm").addEventListener("submit", async (event) => {
 $("#attachForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const f=new FormData(event.currentTarget), button=event.submitter;
+  const slot=f.get("slot"), workbenchId=f.get("workbenchId");
+  if(!slot||!workbenchId){toast("请选择空槽与未安装的 Workbench 实例",true);return;}
   if(button)button.disabled=true;
   try {
-    await api("/api/workbenches/attach",{method:"POST",body:JSON.stringify({slot:f.get("slot"),workbenchId:{value:f.get("workbenchId")}})});
+    await api("/api/workbenches/attach",{method:"POST",body:JSON.stringify({slot,workbenchId:{value:workbenchId}})});
     await loadWorld();
     toast("Workbench 已安装");
   } catch(e) { toast("Workbench 安装失败："+e.message,true); }
   finally { if(button)button.disabled=false; }
 });
 
+
+// ===== 订单需求、预览与订单仓库 =====
 function addOrderLine(shape = "", liquid = "Empty", count = 1) {
   const row = document.createElement("div");
   row.className = "order-line";
@@ -779,10 +885,18 @@ async function refreshOrderMonitors() {
   state.monitors.forEach(item=>item.checking=true);
   renderOrderMonitors();
   try {
-    const response=await api("/api/orders/preview-batch",{method:"POST",body:JSON.stringify({
-      orders:state.monitors.map(item=>({orderId:item.id,name:item.name||"",request:item.request}))
-    })});
-    const byId=new Map(response.results.map(result=>[result.orderId,result]));
+    const maxBatch=state.hostLimits.maxPreviewBatchOrders;
+    const results=[];
+    let lastResponse=null;
+    for(let index=0;index<state.monitors.length;index+=maxBatch) {
+      const batch=state.monitors.slice(index, index + maxBatch);
+      const response=await api("/api/orders/preview-batch",{method:"POST",body:JSON.stringify({
+        orders:batch.map(item=>({orderId:item.id,name:item.name||"",request:item.request}))
+      })});
+      results.push(...(response.results||[]));
+      lastResponse=response;
+    }
+    const byId=new Map(results.map(result=>[result.orderId,result]));
     for(const item of state.monitors) {
       const result=byId.get(item.id);
       if(!result){item.preview=null;item.error="批量求解结果缺少该订单";continue;}
@@ -790,7 +904,7 @@ async function refreshOrderMonitors() {
       item.checkedAt=Date.now();
       item.error=result.error||null;
     }
-    if(state.world && (response.worldVersion!==state.world.version || response.sessionRevision!==state.world.sessionRevision))
+    if(state.world && lastResponse && (lastResponse.worldVersion!==state.world.version || lastResponse.sessionRevision!==state.world.sessionRevision))
       state.monitorRefreshPending=true;
   } catch(error) {
     for(const item of state.monitors){item.preview=null;item.error=error.message;}
@@ -851,6 +965,8 @@ function renderPreview() {
   <h3>资源需求</h3><div class="requirement-list">${(p.jarRequirements||[]).map(x=>`<span>${zoneLabel(x.zone)} · ${esc(x.type.shape)} · ${liquidBadge(x.type.liquid)} × ${x.count}</span>`).join("")}${(p.liquidRequirements||[]).map(x=>`<span>${zoneLabel(x.zone)} · ${liquidLabel(x.type)} × ${x.count}</span>`).join("")}</div>
   <div class="preview-metrics"><span>预计消耗 <b>${p.liquidConsumed}</b></span><span>预计回收 <b>${p.liquidRecovered}</b></span><span>预计转移 <b>${p.liquidTransferred}</b></span></div>`;
 }
+
+// ===== Execution 列表与事件查看 =====
 async function renderExecutions() {
   try { await loadWorld(); } catch(e) { toast(e.message,true); }
   const executions=state.world?.executions||[];
@@ -864,6 +980,8 @@ $("#executionList").addEventListener("click",async(event)=>{
 });
 $("#inspectExecutionsBtn").addEventListener("click",renderExecutions);
 
+
+// ===== 执行事件时间线与只读回放 =====
 function jarIdentityKey(jar) {
   const raw=jar?.id?.value||jar?.id;
   return raw==null?"":String(raw);
@@ -1001,10 +1119,10 @@ async function loadWorldFlowEvents() {
     const previous=state.world;
     const world=observation.world;
     state.world=world;
+    syncSetupStateFromWorld(world, observation.worldOptions);
     state.supply=observation.supply;
     state.sourceLedger=observation.sourceLedger||[];
-    const currentWorldId=world.id?.value||world.id;
-    if(state.worldOptions && state.worldOptions.worldId!==currentWorldId){state.worldOptions=null;localStorage.removeItem("v3-world-options");}
+    const reconciledHandles=reconcileOrderHandles(world);
     if(world.shapeCatalog?.length && !state.shapeCatalogDirty) {
       const authoritativeCatalog=world.shapeCatalog.map(shape=>({...shape}));
       if(JSON.stringify(authoritativeCatalog)!==JSON.stringify(state.shapeCatalog)) {
@@ -1014,6 +1132,7 @@ async function loadWorldFlowEvents() {
     }
     renderWorld();
     renderSupply();
+    if(reconciledHandles)renderOrderWarehouse();
     const changed=previous && (previous.version!==world.version || previous.sessionRevision!==world.sessionRevision);
     if(changed)scheduleOrderMonitorRefresh();
 
@@ -1046,32 +1165,31 @@ else{if(state.jarReplayTimer?.handle===handle)stopJarReplay();if(action==="first
 
 
 
-$("#tickBtn").addEventListener("click",async()=>{try{const r=await api("/api/scheduler/tick",{method:"POST"});await loadWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.tick,null,2);toast("Scheduler Tick 已推进");}catch(e){toast(e.message,true);}});
-$("#ticksBtn").addEventListener("click",async()=>{try{const n=Number($("#tickCount").value);const r=await api("/api/scheduler/ticks/"+n,{method:"POST"});await loadWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.ticks,null,2);toast("已推进 "+n+" 个 Scheduler Tick");}catch(e){toast(e.message,true);}});
-$("#runIdleBtn").addEventListener("click",async()=>{try{const r=await api("/api/scheduler/run-until-idle",{method:"POST",body:JSON.stringify({maxTicks:Number($("#maxTicks").value)})});await loadWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.run,null,2);toast("RunUntilIdle 完成；未推进资源生产");}catch(e){toast(e.message,true);}});
 
-function liquidEnumFromLabel(label) {
-  return label==="阴液"?"Yin":label==="阳液"?"Yang":"Empty";
-}
+// ===== 调度器操作 =====
+$("#tickBtn").addEventListener("click",async()=>{try{const r=await api("/api/scheduler/tick",{method:"POST"});await loadWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.tick,null,2);toast("Scheduler Tick 已推进");}catch(e){toast(e.message,true);}});
+$("#ticksBtn").addEventListener("click",async()=>{try{const n=Number($("#tickCount").value);if(!Number.isInteger(n)||n<1||n>state.hostLimits.maxSchedulerTicks){toast(`Ticks 必须是 1 到 ${state.hostLimits.maxSchedulerTicks} 的整数`,true);return;}const r=await api("/api/scheduler/ticks/"+n,{method:"POST"});await loadWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.ticks,null,2);toast("已推进 "+n+" 个 Scheduler Tick");}catch(e){toast(e.message,true);}});
+$("#runIdleBtn").addEventListener("click",async()=>{try{const maxTicks=Number($("#maxTicks").value);if(!Number.isInteger(maxTicks)||maxTicks<1||maxTicks>state.hostLimits.maxRunUntilIdleTicks){toast(`最大 Tick 必须是 1 到 ${state.hostLimits.maxRunUntilIdleTicks} 的整数`,true);return;}const r=await api("/api/scheduler/run-until-idle",{method:"POST",body:JSON.stringify({maxTicks})});await loadWorld();await loadWorldFlowEvents();$("#schedulerResult").textContent=JSON.stringify(r.run,null,2);toast("RunUntilIdle 完成；未推进资源生产");}catch(e){toast(e.message,true);}});
+
+
+// ===== 世界配置文件导入/导出 =====
 function buildWorldConfigDocument() {
   if(!state.world)throw new Error("World Snapshot 尚未读取。");
+  if(!state.worldOptions)throw new Error("World 启动配置尚未读取，无法导出配置文件。");
+  const options=state.worldOptions;
   const resource=state.world.zones.find(zone=>zone.zone==="Resource");
   const producers=(state.supply?.producers||[]).map(p=>{
-    if(p.kind==="Jar") {
-      const raw=p.resourceType.replace(/^Jar · /,"");
-      const split=raw.lastIndexOf(" / ");
-      return {kind:"Jar",shape:split>=0?raw.slice(0,split):"",liquid:liquidEnumFromLabel(split>=0?raw.slice(split+3):"空"),unitsPerInterval:p.unitsPerInterval,intervalCycles:p.intervalCycles,bufferCapacity:p.bufferCapacity,deliveryRate:p.deliveryRate,paused:p.paused};
-    }
-    return {kind:"Liquid",liquid:liquidEnumFromLabel(p.resourceType.replace(/^Liquid · /,"")),unitsPerInterval:p.unitsPerInterval,intervalCycles:p.intervalCycles,bufferCapacity:p.bufferCapacity,deliveryRate:p.deliveryRate,paused:p.paused};
+    if(p.kind==="Jar") return {kind:"Jar",shape:p.shape??"",liquid:p.liquid,unitsPerInterval:p.unitsPerInterval,intervalCycles:p.intervalCycles,bufferCapacity:p.bufferCapacity,deliveryRate:p.deliveryRate,paused:p.paused};
+    return {kind:"Liquid",liquid:p.liquid,unitsPerInterval:p.unitsPerInterval,intervalCycles:p.intervalCycles,bufferCapacity:p.bufferCapacity,deliveryRate:p.deliveryRate,paused:p.paused};
   });
   return {
     format:"JarSystem.V3.WorldConfiguration",schemaVersion:1,savedAt:new Date().toISOString(),
     world:{
       shapeCatalog:(state.world.shapeCatalog||state.shapeCatalog).map(x=>({...x})),
       resourceJarCapacity:resource.jarCapacity,resourceLiquidCapacity:resource.liquidCapacity,
-      resourceAcceptedLiquids:state.worldOptions?.resourceAcceptedLiquids||["Yin","Yang"],
-      initialResourceLiquidType:state.worldOptions?.initialResourceLiquidType||resource.storedLiquidType||"Empty",
-      initialResourceLiquidCount:state.worldOptions?.initialResourceLiquidCount??resource.storedLiquidCount??0
+      resourceAcceptedLiquids:[...(options.resourceAcceptedLiquids||[])],
+      initialResourceLiquidType:options.initialResourceLiquidType||"Empty",
+      initialResourceLiquidCount:Number(options.initialResourceLiquidCount??0)
     },
     workbenches:(state.world.workbenches||[]).map(w=>({
       identity:w.id?.value||w.id,installedAt:w.installedAt||null,
@@ -1141,7 +1259,7 @@ async function restoreWorldConfig(config) {
   };
   const recreated=await api("/api/world/recreate",{method:"POST",body:JSON.stringify(options)});
   state.world=recreated.snapshot;
-  state.worldOptions=options;persistWorldOptions();state.shapeCatalog=world.shapeCatalog.map(x=>({...x}));state.shapeCatalogDirty=false;renderShapeCatalogEditor();
+  state.shapeCatalog=world.shapeCatalog.map(x=>({...x}));state.shapeCatalogDirty=false;renderShapeCatalogEditor();
   for(const wb of config.workbenches) {
     const created=await api("/api/workbenches",{method:"POST",body:JSON.stringify({
       jarCapacity:wb.jarCapacity,liquidCapacity:wb.liquidCapacity,mainShapes:wb.mainShapes,extraShapes:wb.extraShapes,
@@ -1160,10 +1278,7 @@ async function restoreWorldConfig(config) {
   }
   state.orderInstances=config.orders.map(x=>({...x,executionHandle:null,lines:x.lines.map(line=>({type:{...line.type},count:line.count}))}));
   persistOrderInstances();state.planInitialized=false;
-  const setup=$("#worldSetupForm");
-  setup.querySelector('[name="resourceJarCapacity"]').value=options.resourceJarCapacity;
-  setup.querySelector('[name="resourceLiquidCapacity"]').value=options.resourceLiquidCapacity;
-  setup.querySelectorAll('[name="resourceAcceptedLiquids"]').forEach(input=>input.checked=options.resourceAcceptedLiquids.includes(input.value));
+  syncSetupFormFromOptions(options);
   await loadWorld();renderOrderWarehouse();renderOrderMonitors();
   $("#configFileStatus").textContent="已读取 "+config.workbenches.length+" 个工作台、"+config.producers.length+" 个生产器、"+config.orders.length+" 个订单实例；库存与执行进度从空世界重新开始";
 }
@@ -1181,11 +1296,30 @@ $("#loadWorldConfigInput").addEventListener("change",async event=>{
   finally {button.disabled=false;event.target.value="";}
 });
 
+
+// ===== 提交观察与启动初始化 =====
 async function loadCommits() {
-  try {const r=await api("/api/commits?afterCommitId=0&maxCount=256");$("#commitList").innerHTML=r.records.length?r.records.slice().reverse().map(c=>`<article class="commit-card"><div class="card-top"><b>Commit #${c.commitId}</b><span>World Version ${c.worldVersion}</span></div><strong>${esc(c.transition)}</strong><small>ExecutionId ${c.executionId??"—"} · ${c.snapshotCaptureFailed?"快照捕获失败":"快照已捕获"}</small><div class="tag-list">${(c.facts||[]).map(f=>`<span class="tag">${esc(f)}</span>`).join("")}</div></article>`).join(""):'<div class="empty-state">当前没有可读取的 Commit。</div>';}catch(e){toast(e.message,true);}
+  try {
+    const head = await api("/api/commits?afterCommitId=0&maxCount=1");
+    const lastCommitId = Number(head.lastCommitId || 0);
+    if (!lastCommitId) {
+      $("#commitList").innerHTML = '<div class="empty-state">当前没有可读取的 Commit。</div>';
+      return;
+    }
+    const afterCommitId = Math.max(0, lastCommitId - 64);
+    const r = await api(`/api/commits?afterCommitId=${afterCommitId}&maxCount=64`);
+    const records = (r.records || []).slice().reverse();
+    $("#commitList").innerHTML = records.length ? records.map(c => `<article class="commit-card"><div class="card-top"><b>Commit #${c.commitId}</b><span>World Version ${c.worldVersion}</span></div><strong>${esc(c.transition)}</strong><small>ExecutionId ${c.executionId??"—"} · ${c.snapshotCaptureFailed?"快照捕获失败":"快照已捕获"}</small><div class="tag-list">${(c.facts||[]).map(f=>`<span class="tag">${esc(f)}</span>`).join("")}</div></article>`).join("") : '<div class="empty-state">当前没有可读取的 Commit。</div>';
+  } catch(e) { toast(e.message, true); }
 }
 $("#refreshCommitsBtn").addEventListener("click",loadCommits);
-$("#refreshBtn").addEventListener("click",async()=>{try{await loadWorld();toast("World、Supply 与来源账本已同步");}catch(e){toast(e.message,true);}});
+$("#refreshBtn").addEventListener("click", async () => {
+  try {
+    await loadWorld();
+    await loadDiagnostics();
+    toast("World、Supply 与来源账本已同步");
+  } catch(e) { toast(e.message, true); }
+});
 $("#copySnapshotBtn").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(JSON.stringify(state.world,null,2));toast("Snapshot JSON 已复制");}catch(e){toast("复制失败："+e.message,true);}});
 
 (async()=>{try{

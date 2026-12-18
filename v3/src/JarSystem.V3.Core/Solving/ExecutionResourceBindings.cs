@@ -320,6 +320,19 @@ internal sealed class ExecutionResourceBindings
         }
     }
 
+    /// <summary>
+    /// 立即登记某只 jar 所在区的变更。
+    /// 用于在 op 循环中途登记：RunTransition 的异常过滤器按"已登记变更"判断
+    /// 是否进入故障态，中途失败时未登记的写入会留下没有任何版本变化的幽灵锁。
+    /// </summary>
+    internal void MarkJarZoneChanged(Jar jar, WorldTransitionScope scope)
+    {
+        if (_world.Resource.Jars.Contains(jar)) scope.MarkChanged(_world.Resource);
+        else if (_world.Main.Jars.Contains(jar)) scope.MarkChanged(_world.Main);
+        else if (_world.Secondary.Jars.Contains(jar)) scope.MarkChanged(_world.Secondary);
+        else if (_world.Order.Jars.Contains(jar)) scope.MarkChanged(_world.Order);
+    }
+
     private Zone ZoneByIndex(int index) => index switch
     {
         ModelState.Resource => _world.Resource,

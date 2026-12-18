@@ -51,6 +51,7 @@ public sealed class WorkbenchResourceTests
             ResourceRef.FromZone(world.Resource),
             ResourceRef.FromWorkbench(main.Id),
             jar).Accepted);
+        Assert.NotNull(TestData.ProcessHostMovement(world, world.Resource, world.Main));
         Assert.Contains(jar, main.Jars);
         Assert.Empty(world.Resource.Jars);
 
@@ -58,6 +59,7 @@ public sealed class WorkbenchResourceTests
             ResourceRef.FromWorkbench(main.Id),
             ResourceRef.FromZone(world.Resource),
             jar).Accepted);
+        Assert.NotNull(TestData.ProcessHostMovement(world, world.Main, world.Resource));
         Assert.Contains(jar, world.Resource.Jars);
         Assert.Empty(main.Jars);
     }
@@ -78,9 +80,16 @@ public sealed class WorkbenchResourceTests
             jar);
 
         Assert.True(result.Accepted);
+        Assert.NotNull(result.MovementRegistrationId);
+        Assert.Equal(0, result.MovementChannelPosition);
+        Assert.Equal(version, world.Version);
+        Assert.Equal(TransitionKind.MovementRegistered, world.LastCommit!.Kind);
+
+        Assert.NotNull(TestData.ProcessHostMovement(world, world.Resource, world.Main));
         Assert.Equal(version + 2, world.Version);
-        Assert.Equal(TransitionKind.JarTransfer, world.LastCommit!.Kind);
+        Assert.Equal(TransitionKind.MovementProcessed, world.LastCommit!.Kind);
         Assert.Equal(2, world.LastCommit.ChangedZones.Count);
+        Assert.Contains(world.LastCommit.Facts, fact => fact.Kind == "JarTransferred");
     }
 
     [Fact]
@@ -95,6 +104,7 @@ public sealed class WorkbenchResourceTests
             ResourceRef.FromZone(world.Resource),
             ResourceRef.FromWorkbench(main.Id),
             LiquidMark.Yang).Accepted);
+        Assert.NotNull(TestData.ProcessHostMovement(world, world.Resource, world.Main));
 
         Assert.Equal(2, main.StoredLiquidCount);
         Assert.Equal(2, world.Resource.StoredLiquidCount);
@@ -115,9 +125,16 @@ public sealed class WorkbenchResourceTests
             LiquidMark.Yang);
 
         Assert.True(result.Accepted);
+        Assert.NotNull(result.MovementRegistrationId);
+        Assert.Equal(0, result.MovementChannelPosition);
+        Assert.Equal(version, world.Version);
+        Assert.Equal(TransitionKind.MovementRegistered, world.LastCommit!.Kind);
+
+        Assert.NotNull(TestData.ProcessHostMovement(world, world.Resource, world.Main));
         Assert.Equal(version + 2, world.Version);
-        Assert.Equal(TransitionKind.LiquidTransfer, world.LastCommit!.Kind);
+        Assert.Equal(TransitionKind.MovementProcessed, world.LastCommit!.Kind);
         Assert.Equal(2, world.LastCommit.ChangedZones.Count);
+        Assert.Contains(world.LastCommit.Facts, fact => fact.Kind == "LiquidTransferred");
     }
 
     [Fact]
@@ -134,6 +151,7 @@ public sealed class WorkbenchResourceTests
             ResourceRef.FromWorkbench(main.Id),
             ResourceRef.FromWorkbench(secondary.Id),
             jar).Accepted);
+        Assert.NotNull(TestData.ProcessHostMovement(world, world.Main, world.Secondary));
 
         Assert.Contains(jar, secondary.Jars);
         Assert.Empty(main.Jars);

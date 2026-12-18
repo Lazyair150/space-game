@@ -1,11 +1,11 @@
-namespace JarSystem.V3.Core.Domain;
+﻿namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
 /// 一只罐子。类型可变：工作台操作在原地改属性，罐子本身不换对象。
 /// <see cref="Id"/> 是这只罐子的稳定身份，构造后不变，且不随所在区、形状、液性或占用状态改变。
 /// <see cref="ExecutionId"/> 只表示被哪次执行占用，不是身份、不做回放；执行结束清空。
 /// </summary>
-public sealed class Jar
+internal sealed class Jar
 {
     /// <param name="type">初始类型；工作台操作会原地改写它。</param>
     /// <param name="id">

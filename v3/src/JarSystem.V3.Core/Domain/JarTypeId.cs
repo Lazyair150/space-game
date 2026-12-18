@@ -1,10 +1,10 @@
-namespace JarSystem.V3.Core.Domain;
+﻿namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
 /// Jar 类型编号。它标识一种 Jar 内容类型，不暗示外观形状；正整数编号开放扩展。
 /// 液体状态由 JarType 单独承载，因此 TypeId 本身不区分空罐、阴液罐和阳液罐。
 /// </summary>
-public readonly record struct JarTypeId
+internal readonly record struct JarTypeId
 {
     public JarTypeId(int value)
     {

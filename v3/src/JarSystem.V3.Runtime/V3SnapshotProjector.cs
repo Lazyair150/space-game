@@ -1,4 +1,4 @@
-using JarSystem.V3.Contracts;
+﻿using JarSystem.V3.Contracts;
 using V3Domain = global::JarSystem.V3.Core.Domain;
 using V3Solving = global::JarSystem.V3.Core.Solving;
 using V3Model = global::JarSystem.V3.Core.Solving.Model;
@@ -45,15 +45,13 @@ internal sealed class V3SnapshotProjector
             _mapper.ShapeCatalog);
     }
 
-    public V3ZoneSnapshot CaptureCommitZone(V3Domain.ZoneResourceSnapshot zone)
+    public V3ZoneSnapshot CaptureCommitZone(
+        V3Domain.ZoneResourceSnapshot zone,
+        Func<V3Domain.JarResourceSnapshot, V3JarSnapshot>? projectJar = null)
     {
+        projectJar ??= CaptureCommitJar;
         var apiZone = V3ContractMapper.ToApiZone(zone.ZoneIndex);
-        var jars = zone.Jars.Select(jar => new V3JarSnapshot(
-            new V3JarId(jar.JarId.Value),
-            _mapper.ToApi(new V3Domain.ShapeId(jar.Shape.Id), jar.Liquid),
-            jar.ExecutionId is not null,
-            _identities.FindExecutionHandle(jar.ExecutionId),
-            jar.ExecutionId)).ToArray();
+        var jars = zone.Jars.Select(projectJar).ToArray();
         var stocks = (zone.LiquidStocks ?? Array.Empty<V3Domain.LiquidStockSnapshot>())
             .OrderBy(stock => stock.Type)
             .Select(stock => new V3LiquidStock(
@@ -67,8 +65,17 @@ internal sealed class V3SnapshotProjector
             zone.ReservedLiquidCount, zone.AvailableLiquidCount,
             zone.Workbench is null ? null : V3ContractMapper.ToApi(zone.Workbench.WorkbenchId),
             zone.Workbench is null ? 0 : FindSlotGeneration(zone.Workbench.WorkbenchId),
-            Array.AsReadOnly(jars), Array.AsReadOnly(stocks), Array.AsReadOnly(reservations));
+            Array.AsReadOnly(jars), Array.AsReadOnly(stocks), Array.AsReadOnly(reservations),
+            Array.AsReadOnly(zone.AcceptedLiquids.Select(V3ContractMapper.ToApi).ToArray()));
     }
+
+    internal V3JarSnapshot CaptureCommitJar(V3Domain.JarResourceSnapshot jar) =>
+        new(
+            new V3JarId(jar.JarId.Value),
+            _mapper.ToApi(new V3Domain.ShapeId(jar.Shape.Id), jar.Liquid),
+            jar.ExecutionId is not null,
+            _identities.FindExecutionHandle(jar.ExecutionId),
+            jar.ExecutionId);
 
     public V3WorkbenchSnapshot CaptureCommitWorkbench(V3Domain.ZoneResourceSnapshot zone)
     {
@@ -94,14 +101,16 @@ internal sealed class V3SnapshotProjector
                 _mapper.TryGetShape(shape.Id, out var item) ? item.Name : shape.Id.ToString()).ToArray()),
             Array.AsReadOnly(workbench.AcceptedLiquids.Select(V3ContractMapper.ToApi).ToArray()),
             V3ContractMapper.ToApi(workbench.StoredLiquidType),
-            workbench.StoredLiquidCount, 0, workbench.StoredLiquidCount,
+            // 预留账本跟随资源持有者：工作台区的预留与可用量就是该区的预留与可用量。
+            // 提交快照必须与 CaptureWorkbench 的实时路径同口径，不得硬编码为 0。
+            workbench.StoredLiquidCount, zone.ReservedLiquidCount, zone.AvailableLiquidCount,
             workbench.Queue.Count, zone.Jars.Count, Array.AsReadOnly(queue), workbench.PendingResultCount);
     }
 
     public V3ExecutionSnapshot CaptureExecution(V3Solving.Execution execution) =>
         new(
             _identities.GetExecutionHandle(execution),
-            Enum.Parse<V3ExecutionState>(execution.State.ToString()),
+            ToApiState(execution.State),
             execution.StepCount,
             execution.EventCount,
             execution.DeliveredJars,
@@ -112,9 +121,30 @@ internal sealed class V3SnapshotProjector
             execution.ActualCost,
             execution.ExecutionId);
 
-    public V3OrderPreview CaptureOrderPreview(V3Solving.Execution prepared, long sessionRevision)
+    /// <summary>
+    /// Core 与契约两侧的执行状态显式映射。不使用 <c>Enum.Parse</c>：
+    /// 按成员名字符串匹配会把编译期检查换成运行期字符串耦合，
+    /// 两侧成员分叉时要么抛异常、要么静默错配。
+    /// </summary>
+    private static V3ExecutionState ToApiState(V3Solving.ExecutionState state) => state switch
     {
-        var model = prepared.PreviewModel;
+        V3Solving.ExecutionState.Created => V3ExecutionState.Created,
+        V3Solving.ExecutionState.Locked => V3ExecutionState.Locked,
+        V3Solving.ExecutionState.Ready => V3ExecutionState.Ready,
+        V3Solving.ExecutionState.WaitingBench => V3ExecutionState.WaitingBench,
+        V3Solving.ExecutionState.Operating => V3ExecutionState.Operating,
+        V3Solving.ExecutionState.Gate => V3ExecutionState.Gate,
+        V3Solving.ExecutionState.Delivered => V3ExecutionState.Delivered,
+        V3Solving.ExecutionState.Aborted => V3ExecutionState.Aborted,
+        V3Solving.ExecutionState.Failed => V3ExecutionState.Failed,
+        V3Solving.ExecutionState.Faulted => V3ExecutionState.Faulted,
+        _ => throw new ArgumentOutOfRangeException(nameof(state), state, "未知的 Core 执行状态。"),
+    };
+
+    public V3OrderPreview CaptureOrderPreview(V3Solving.OrderPlanPreview prepared, long sessionRevision)
+    {
+        ArgumentNullException.ThrowIfNull(prepared);
+        var model = prepared.Model;
         var route = new List<V3Zone>();
         if (model.Route.Count > 0)
         {
@@ -122,7 +152,7 @@ internal sealed class V3SnapshotProjector
             route.AddRange(model.Route.Select(boundary => V3ContractMapper.ToApiZone(boundary.ToZone)));
         }
 
-        var jarRequirements = prepared.PreviewLockedJars
+        var jarRequirements = prepared.LockedJars
             .GroupBy(item => new { Zone = _mapper.ToApi(item.Zone, _world), item.Type })
             .OrderBy(group => group.Key.Zone)
             .ThenBy(group => group.Key.Type.TypeId.Value)
@@ -130,7 +160,7 @@ internal sealed class V3SnapshotProjector
             .Select(group => new V3OrderJarRequirement(group.Key.Zone, _mapper.ToApi(group.Key.Type), group.Count()))
             .ToArray();
 
-        var liquidRequirements = prepared.PreviewLiquidReservations
+        var liquidRequirements = prepared.LiquidReservations
             .GroupBy(item => new { Zone = _mapper.ToApi(item.Zone, _world), Type = V3ContractMapper.ToApi(item.Type) })
             .OrderBy(group => group.Key.Zone)
             .ThenBy(group => group.Key.Type)
@@ -186,6 +216,8 @@ internal sealed class V3SnapshotProjector
             Array.Empty<V3Zone>(), Array.Empty<V3OrderActionPreview>(),
             Array.Empty<V3OrderJarRequirement>(), Array.Empty<V3OrderLiquidRequirement>(), 0, 0, 0);
 
+    internal int SlotGeneration(V3Domain.WorkbenchId workbenchId) => FindSlotGeneration(workbenchId);
+
     private int FindSlotGeneration(V3Domain.WorkbenchId workbenchId)
     {
         if (!_identities.TryGetWorkbench(new V3WorkbenchId(workbenchId.Value), out var workbench))
@@ -211,7 +243,8 @@ internal sealed class V3SnapshotProjector
             V3ContractMapper.ToApi(zone.StoredLiquidType), zone.StoredLiquidCount,
             zone.ReservedLiquidCount, zone.AvailableLiquidCount,
             zone.Workbench is null ? null : V3ContractMapper.ToApi(zone.Workbench.Id),
-            zone.Generation, Array.AsReadOnly(jars), Array.AsReadOnly(stocks), Array.AsReadOnly(reservations));
+            zone.Generation, Array.AsReadOnly(jars), Array.AsReadOnly(stocks), Array.AsReadOnly(reservations),
+            Array.AsReadOnly(zone.AcceptedLiquids.OrderBy(value => value).Select(V3ContractMapper.ToApi).ToArray()));
     }
 
     private V3WorkbenchSnapshot CaptureWorkbench(V3WorkbenchId id, V3Domain.Workbench workbench)

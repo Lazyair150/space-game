@@ -65,7 +65,8 @@ public sealed class ExecutionStepTests
         while (execution.State != ExecutionState.Delivered)
         {
             var before = execution.Events.Count;
-            var advanced = execution.Step();
+            // 放闸跨两步：登记 → 世界处理 → 取回结果（ADR-0016 H3）。
+            var advanced = TestData.StepThroughGate(world, execution);
 
             if (advanced)
             {
@@ -137,7 +138,7 @@ public sealed class ExecutionStepTests
             }
         };
 
-        Assert.True(execution.Step());
+        Assert.True(TestData.StepThroughGate(world, execution));
         Assert.Equal(0, observedSourceCount);
         Assert.Equal(2, world.Main.Jars.Count);
         var gate = Assert.Single(execution.Events, e => e.Kind == ExecutionEventKind.GateOpened);
@@ -156,7 +157,7 @@ public sealed class ExecutionStepTests
 
         while (execution.State != ExecutionState.WaitingBench)
         {
-            if (!execution.Step())
+            if (!TestData.StepThroughGate(world, execution))
                 break;
         }
 
@@ -198,7 +199,7 @@ public sealed class ExecutionStepTests
 
         while (stepped.State != ExecutionState.Delivered)
         {
-            if (stepped.Step())
+            if (TestData.StepThroughGate(steppedWorld, stepped))
             {
                 continue;
             }

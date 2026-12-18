@@ -81,52 +81,56 @@ public sealed class LiquidReservationTransferTests
     [Fact]
     public void PartialJarGateKeepsRequestedLiquidBatchWhole()
     {
-        var source = new Zone(
-            "资源区",
-            jarCapacity: 4,
-            liquidCapacity: 4,
-            acceptedLiquids: new[] { LiquidMark.Yang });
-        var target = new Zone(
-            "主工作台区",
-            jarCapacity: 2,
-            liquidCapacity: 2,
-            acceptedLiquids: new[] { LiquidMark.Yang });
+        // 放闸改走通道后，"jar 因容量少移动、散装液仍整批移动"的语义由通道处理实现。
+        var world = new World(
+            new Workbench(
+                2,
+                2,
+                new[] { TestData.Shape("圆") },
+                Array.Empty<ShapeId>(),
+                new[] { LiquidMark.Yang },
+                LiquidMark.Yang,
+                0),
+            TestData.Secondary());
+
         var firstJar = TestData.Jar("圆");
         var secondJar = TestData.Jar("圆");
-        source.AddJar(firstJar);
-        source.AddJar(secondJar);
-        target.AddJar(TestData.Jar("方"));
-        Assert.True(source.TryAddLiquid(LiquidMark.Yang, 2));
-        Assert.True(source.TryReserveLiquid(LiquidMark.Yang, 2, executionId: 11));
+        world.Resource.AddJar(firstJar);
+        world.Resource.AddJar(secondJar);
+        world.Main.AddJar(TestData.Jar("方"));
+        Assert.True(world.Resource.TryAddLiquid(LiquidMark.Yang, 2));
+        Assert.True(world.Resource.TryReserveLiquid(LiquidMark.Yang, 2, executionId: 11));
 
-        var available = source.AvailableLiquidCountFor(LiquidMark.Yang) +
-                        source.ReservedLiquidCountFor(11, LiquidMark.Yang);
-        var outcome = CommitExpanders.ExpandGate(
-            "资源区",
-            "主工作台区",
-            source,
-            target,
-            jarCapacity: 2,
-            liquidCapacity: 2,
-            acceptedLiquids: new HashSet<LiquidMark> { LiquidMark.Yang },
-            requested: new[] { firstJar, secondJar },
+        var outcome = world.RegisterMovement(
+            MovementBoundary.ResourceToMain,
+            MovementOrigin.ExecutionGate,
+            executionId: 11,
+            gateIndex: 0,
+            logicalActionId: "test:partial-jar-gate",
+            jars: new[] { firstJar, secondJar },
             liquidType: LiquidMark.Yang,
             liquidCount: 2,
-            executionId: 11,
-            availableLiquid: available);
+            boundaryJarCapacity: 2,
+            boundaryLiquidCapacity: 2,
+            boundaryAcceptedLiquids: new HashSet<LiquidMark> { LiquidMark.Yang });
+        Assert.True(outcome.Accepted, outcome.Result.Message);
 
-        var expansion = Assert.IsType<ExpansionResult>(outcome.Result);
-        Assert.True(expansion.Partial);
-        Assert.Equal(StopReason.TargetJarCapacityReached, expansion.StopReason);
-        Assert.Same(firstJar, Assert.Single(expansion.Ops.OfType<JarTransferOp>()).Jar);
-        Assert.Equal(2, Assert.Single(expansion.Ops.OfType<ReservedLiquidTransferOp>()).Count);
+        // 登记是纯排队：不得提前移动资源或改写预留账本。
+        Assert.Equal(2, world.Resource.Jars.Count);
+        Assert.Single(world.Main.Jars);
+        Assert.Equal(2, world.Resource.LiquidCount(LiquidMark.Yang));
+        Assert.Equal(2, world.Resource.ReservedLiquidCountFor(11, LiquidMark.Yang));
+        Assert.Equal(0, world.Main.LiquidCount(LiquidMark.Yang));
+        Assert.Equal(0, world.Main.ReservedLiquidCountFor(11, LiquidMark.Yang));
 
-        // ExpandGate 是纯展开：预检结果不应提前移动资源或改写预留账本。
-        Assert.Equal(2, source.Jars.Count);
-        Assert.Single(target.Jars);
-        Assert.Equal(2, source.LiquidCount(LiquidMark.Yang));
-        Assert.Equal(2, source.ReservedLiquidCountFor(11, LiquidMark.Yang));
-        Assert.Equal(0, target.LiquidCount(LiquidMark.Yang));
-        Assert.Equal(0, target.ReservedLiquidCountFor(11, LiquidMark.Yang));
+        var result = world.ProcessMovementChannelHead(MovementBoundary.ResourceToMain);
+
+        Assert.NotNull(result);
+        Assert.True(result!.Partial);
+        Assert.Equal(nameof(StopReason.TargetJarCapacityReached), result.StopReason);
+        Assert.Equal(1, result.MovedJarCount);
+        Assert.Equal(2, result.LiquidMoved);
+        Assert.Equal(2, result.SourceReservedConsumed);
+        Assert.Same(firstJar, Assert.Single(result.Moves).Jar);
     }
 }

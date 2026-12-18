@@ -1,7 +1,7 @@
-namespace JarSystem.V3.Core.Domain;
+﻿namespace JarSystem.V3.Core.Domain;
 
 /// <summary>工作台槽位的装配状态。槽位永久存在，Workbench 可装配/卸载。</summary>
-public enum SlotState
+internal enum SlotState
 {
     /// <summary>槽位没有 Workbench；该槽位关闭。</summary>
     Empty,
@@ -14,7 +14,7 @@ public enum SlotState
 }
 
 /// <summary>槽位装配/卸载的结构化拒绝原因；不引入外部身份。</summary>
-public enum SlotRejectionCode
+internal enum SlotRejectionCode
 {
     None,
     SlotNotSlot,

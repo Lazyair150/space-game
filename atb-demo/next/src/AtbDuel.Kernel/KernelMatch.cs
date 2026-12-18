@@ -1,0 +1,610 @@
+namespace AtbDuel.Kernel;
+
+/// <summary>
+/// R1.2–R1.5 kernel entry (internal only). Commands run on a working copy and commit
+/// atomically; rejected commands leave state, revision and event log untouched.
+/// Plans go through the generic action pipeline: submission validation, pure preview
+/// simulation and resolution with execution-time revalidation/skips. Accepted commands
+/// are recorded for deterministic replay; export/rebuild never depends on wall time or threads.
+/// </summary>
+internal sealed class KernelMatch
+{
+    private static readonly IReadOnlyDictionary<string, SkillProfile> NoSkills =
+        new Dictionary<string, SkillProfile>(StringComparer.Ordinal);
+
+    private readonly TimingPolicySet _policies;
+    private readonly TimingReconciler _reconciler;
+    private readonly ActionRegistry _actions;
+    private readonly CapabilityRegistry _capabilities;
+    private readonly ModuleKindRegistry _modules;
+    private readonly ActionPipeline _actionPipeline;
+    private readonly string _rulesetId;
+    private readonly ulong _initialSeed;
+    private readonly IReadOnlyList<UnitSeed> _initialUnits;
+    private readonly IReadOnlyDictionary<string, SkillProfile> _skills;
+    private readonly ITickEndObserver? _tickEndObserver;
+    private readonly List<KernelCommandRecord> _commands = [];
+    private readonly List<LoggedKernelEvent> _events = [];
+    private MatchState _state;
+    private DeterministicRng _rng;
+    private int _nextSequence = 1;
+
+    private KernelMatch(
+        MatchState state,
+        DeterministicRng rng,
+        TimingPolicySet policies,
+        ActionRegistry actions,
+        CapabilityRegistry capabilities,
+        ModuleKindRegistry modules,
+        IReadOnlyDictionary<string, SkillProfile> skills,
+        string rulesetId,
+        ulong initialSeed,
+        IReadOnlyList<UnitSeed> initialUnits,
+        IOrderActionPort? orderActions,
+        ITickEndObserver? tickEndObserver)
+    {
+        _state = state;
+        _rng = rng;
+        _policies = policies;
+        _actions = actions;
+        _capabilities = capabilities;
+        _modules = modules;
+        _skills = skills;
+        _rulesetId = rulesetId;
+        _initialSeed = initialSeed;
+        _initialUnits = initialUnits;
+        _tickEndObserver = tickEndObserver;
+        _reconciler = new TimingReconciler(policies);
+        _actionPipeline = new ActionPipeline(actions, skills, policies, capabilities, modules, orderActions);
+    }
+
+    public MatchState State => _state;
+    public IReadOnlyList<LoggedKernelEvent> Events => _events;
+    public long Revision => _state.Meta.Revision;
+    public ActionRegistry Actions => _actions;
+    public CapabilityRegistry Capabilities => _capabilities;
+    public ModuleKindRegistry Modules => _modules;
+
+    public static KernelMatch Create(
+        ulong seed,
+        IEnumerable<UnitSeed> units,
+        TimingPolicySet? policies = null,
+        ActionRegistry? actions = null,
+        IReadOnlyDictionary<string, SkillProfile>? skills = null,
+        string rulesetId = KernelRuleset.BaselineId,
+        CapabilityRegistry? capabilities = null,
+        ModuleKindRegistry? modules = null,
+        IOrderActionPort? orderActions = null,
+        ITickEndObserver? tickEndObserver = null)
+    {
+        if (string.IsNullOrWhiteSpace(rulesetId))
+        {
+            throw new ArgumentException("Ruleset id is required.", nameof(rulesetId));
+        }
+
+        var orderedUnits = units.OrderBy(u => u.Id).ToArray();
+        var skillMap = CopySkills(skills);
+        var state = new MatchState { Meta = new MatchMeta { Seed = seed } };
+        var seenIds = new HashSet<UnitId>();
+        var seenCells = new HashSet<int>();
+        foreach (var seedUnit in orderedUnits)
+        {
+            if (!seenIds.Add(seedUnit.Id))
+            {
+                throw new ArgumentException("Duplicate unit id: " + seedUnit.Id, nameof(units));
+            }
+
+            if (seedUnit.Cell is < 1 or > 6 || !seenCells.Add(seedUnit.Cell))
+            {
+                throw new ArgumentException("Invalid or duplicate cell: " + seedUnit.Cell, nameof(units));
+            }
+
+            var homeHalfOk = seedUnit.Side == KernelSide.Player0
+                ? seedUnit.Cell is >= 1 and <= 3
+                : seedUnit.Cell is >= 4 and <= 6;
+            if (!homeHalfOk)
+            {
+                throw new ArgumentException($"Cell {seedUnit.Cell} is outside {seedUnit.Side}'s home half", nameof(units));
+            }
+
+            if (seedUnit.MaxHp <= 0 || seedUnit.Hp < 0 || seedUnit.Hp > seedUnit.MaxHp)
+            {
+                throw new ArgumentException($"Invalid HP {seedUnit.Hp}/{seedUnit.MaxHp} for unit {seedUnit.Id}", nameof(units));
+            }
+
+            if (seedUnit.Dead != (seedUnit.Hp == 0))
+            {
+                throw new ArgumentException($"Dead flag must match HP == 0 for unit {seedUnit.Id}", nameof(units));
+            }
+
+            var current = seedUnit.CurrentWeapon is null
+                ? null
+                : new WeaponState
+                {
+                    InstanceId = new WeaponInstanceId(seedUnit.Id, 1),
+                    Profile = seedUnit.CurrentWeapon,
+                    Revealed = true,
+                };
+            var reserve = seedUnit.ReserveWeapon is null
+                ? null
+                : new WeaponState
+                {
+                    InstanceId = new WeaponInstanceId(seedUnit.Id, 2),
+                    Profile = seedUnit.ReserveWeapon,
+                    Revealed = false,
+                };
+            var effectiveModifier = current?.Profile.TickModifier ?? seedUnit.WeaponTickModifier;
+            state.Battle.Units.Add(new UnitState
+            {
+                Id = seedUnit.Id,
+                Side = seedUnit.Side,
+                Cell = seedUnit.Cell,
+                MaxHp = seedUnit.MaxHp,
+                Hp = seedUnit.Hp,
+                BaseTick = seedUnit.BaseTick,
+                WeaponTickModifier = effectiveModifier,
+                Dead = seedUnit.Dead,
+                TickTarget = seedUnit.BaseTick + effectiveModifier,
+                Current = current,
+                Reserve = reserve,
+            });
+            state.Assembly.Links.Add(new UnitAssemblyLink
+            {
+                Unit = seedUnit.Id,
+                DomainId = seedUnit.Id.Value,
+                Version = 1,
+            });
+        }
+
+        state.Battle.SortUnits();
+        state.Assembly.SortLinks();
+        return new KernelMatch(
+            state,
+            new DeterministicRng(seed),
+            policies ?? TimingPolicySet.Default,
+            actions ?? ActionRegistry.Default,
+            capabilities ?? CapabilityRegistry.Baseline,
+            modules ?? ModuleKindRegistry.Empty,
+            skillMap,
+            rulesetId,
+            seed,
+            orderedUnits,
+            orderActions,
+            tickEndObserver);
+    }
+
+    /// <summary>
+    /// Rebuilds a match from an authoritative replay log and verifies version, ruleset,
+    /// configuration digest, every command result, and the final revision/result digest.
+    /// </summary>
+    public static ReplayResult Replay(ReplayLog log, KernelRuleset ruleset)
+    {
+        if (log is null || log.Units is null || log.Skills is null || log.Commands is null ||
+            log.RulesetId is null || log.ConfigurationDigest is null || log.FinalDigest is null)
+        {
+            return ReplayResult.Fail(ReplayFailureCode.MalformedLog);
+        }
+
+        if (log.FormatVersion != ReplayLog.CurrentFormatVersion)
+        {
+            return ReplayResult.Fail(ReplayFailureCode.UnsupportedFormat);
+        }
+
+        if (!string.Equals(log.RulesetId, ruleset.Id, StringComparison.Ordinal))
+        {
+            return ReplayResult.Fail(ReplayFailureCode.RulesetMismatch);
+        }
+
+        var units = log.Units.ToArray();
+        Dictionary<string, SkillProfile> skills;
+        string actualConfigDigest;
+        try
+        {
+            skills = CopySkills(log.Skills);
+            actualConfigDigest = KernelCanonical.ComputeConfigurationDigest(
+                log.FormatVersion,
+                log.RulesetId,
+                log.Seed,
+                units,
+                skills);
+        }
+        catch (ArgumentException)
+        {
+            return ReplayResult.Fail(ReplayFailureCode.ConfigurationMismatch);
+        }
+
+        if (!string.Equals(actualConfigDigest, log.ConfigurationDigest, StringComparison.Ordinal))
+        {
+            return ReplayResult.Fail(ReplayFailureCode.ConfigurationMismatch);
+        }
+
+        KernelMatch rebuilt;
+        try
+        {
+            rebuilt = Create(
+                log.Seed,
+                units,
+                ruleset.Policies,
+                ruleset.Actions,
+                skills,
+                log.RulesetId,
+                ruleset.EffectiveCapabilities,
+                ruleset.EffectiveModules,
+                ruleset.OrderActions,
+                ruleset.TickEndObserver);
+        }
+        catch (ArgumentException)
+        {
+            return ReplayResult.Fail(ReplayFailureCode.ConfigurationMismatch);
+        }
+
+        for (var i = 0; i < log.Commands.Count; i++)
+        {
+            var command = log.Commands[i];
+            if (command is null)
+            {
+                return ReplayResult.Fail(ReplayFailureCode.MalformedCommand, i);
+            }
+
+            var code = ApplyReplayCommand(rebuilt, command);
+            if (code is ReplayFailureCode failureCode)
+            {
+                return ReplayResult.Fail(failureCode, i);
+            }
+        }
+
+        var verified = rebuilt.ExportReplay();
+        if (verified.FinalRevision != log.FinalRevision)
+        {
+            return ReplayResult.Fail(ReplayFailureCode.FinalRevisionMismatch);
+        }
+
+        if (!string.Equals(verified.FinalDigest, log.FinalDigest, StringComparison.Ordinal))
+        {
+            return ReplayResult.Fail(ReplayFailureCode.FinalDigestMismatch);
+        }
+
+        return ReplayResult.Success(rebuilt);
+    }
+
+    /// <summary>
+    /// Authoritative export: initial configuration, accepted commands and digests.
+    /// Contains hidden facts; projection filtering belongs to the later authority/projection layer.
+    /// </summary>
+    public ReplayLog ExportReplay()
+    {
+        var units = _initialUnits.ToArray();
+        var skills = CopySkills(_skills);
+        var commands = _commands.Select(CloneCommand).ToArray();
+        var configurationDigest = KernelCanonical.ComputeConfigurationDigest(
+            ReplayLog.CurrentFormatVersion,
+            _rulesetId,
+            _initialSeed,
+            units,
+            skills);
+        var finalDigest = KernelCanonical.ComputeFinalDigest(
+            configurationDigest,
+            _rulesetId,
+            commands,
+            _state,
+            _events);
+        return new ReplayLog
+        {
+            FormatVersion = ReplayLog.CurrentFormatVersion,
+            RulesetId = _rulesetId,
+            Seed = _initialSeed,
+            Units = units,
+            Skills = skills,
+            Commands = commands,
+            ConfigurationDigest = configurationDigest,
+            FinalRevision = _state.Meta.Revision,
+            FinalDigest = finalDigest,
+        };
+    }
+
+    public int? ComputeHorizon()
+    {
+        var ctx = new TimingContext(_state, _rng, _policies, []);
+        return _reconciler.ComputeHorizon(ctx);
+    }
+
+    public bool BeginBattle() => RecordIf(
+        Run(ctx =>
+        {
+            var battle = ctx.Battle;
+            if (battle.Phase != KernelPhase.Setup || battle.Units.Count == 0)
+            {
+                return false;
+            }
+
+            battle.Phase = KernelPhase.Battle;
+            battle.Round = 1;
+            _reconciler.StartRound(ctx);
+            _reconciler.Reconcile(ctx, TimingChangeReason.RoundStarted);
+            return true;
+        }),
+        new KernelCommandRecord(KernelCommandIds.BeginBattle));
+
+    public bool AdvanceTick()
+    {
+        var accepted = RecordIf(
+            Run(ctx =>
+            {
+                var battle = ctx.Battle;
+                if (battle.Phase != KernelPhase.Battle || battle.PendingUnitId is not null)
+                {
+                    return false;
+                }
+
+                if (!_policies.Participant.HasEligible(ctx))
+                {
+                    return false;
+                }
+
+                battle.WorldTick++;
+                _policies.Progress.Advance(ctx);
+                var progress = battle.Units
+                    .OrderBy(u => u.Id)
+                    .Select(u => new UnitProgressView(u.Id, u.Progress))
+                    .ToArray();
+                ctx.Emit(new TickAdvanced(battle.WorldTick, progress));
+                _reconciler.Reconcile(ctx, TimingChangeReason.TickAdvanced);
+                return true;
+            }),
+            new KernelCommandRecord(KernelCommandIds.AdvanceTick));
+        if (accepted)
+        {
+            _tickEndObserver?.OnTickEnded(_state, _state.Battle.WorldTick);
+        }
+
+        return accepted;
+    }
+
+    public PlanPreview PreviewPlan(KernelPlan plan)
+    {
+        var turn = CheckTurn();
+        if (turn is not null)
+        {
+            return new PlanPreview(Accepted: false, Reject: turn, Steps: []);
+        }
+
+        return _actionPipeline.PreviewPlan(_state, _state.Battle.PendingUnitId!.Value, plan);
+    }
+
+    public PlanSubmission SubmitPlan(KernelPlan plan)
+    {
+        var turn = CheckTurn();
+        if (turn is not null)
+        {
+            return new PlanSubmission(false, turn);
+        }
+
+        var actorId = _state.Battle.PendingUnitId!.Value;
+        var rejection = _actionPipeline.CheckSubmission(_state, actorId, plan);
+        if (rejection is not null)
+        {
+            return new PlanSubmission(false, rejection);
+        }
+
+        var committed = Run(ctx =>
+        {
+            _actionPipeline.Execute(ctx, actorId, plan);
+            var actor = ctx.Battle.Find(actorId)!;
+            _policies.Consumption.CompleteAction(ctx, actor);
+            ctx.Emit(new ActionConsumed(actorId));
+            ctx.Battle.PendingUnitId = null;
+            _reconciler.Reconcile(ctx, TimingChangeReason.ActionResolved);
+            return true;
+        });
+
+        if (!committed)
+        {
+            return new PlanSubmission(false, new ActionReject(ActionRejectCode.InvalidPhase));
+        }
+
+        _commands.Add(new KernelCommandRecord(
+            KernelCommandIds.SubmitPlan,
+            Plan: new KernelPlan(plan.Steps)));
+        return new PlanSubmission(true, null);
+    }
+
+    public bool Kill(UnitId id) => RecordIf(
+        Run(ctx =>
+        {
+            var battle = ctx.Battle;
+            if (battle.Phase != KernelPhase.Battle)
+            {
+                return false;
+            }
+
+            var actor = battle.Find(id);
+            if (actor is null || actor.Dead)
+            {
+                return false;
+            }
+
+            actor.Hp = 0;
+            actor.Dead = true;
+            _reconciler.Reconcile(ctx, TimingChangeReason.UnitDied);
+            return true;
+        }),
+        new KernelCommandRecord(KernelCommandIds.Kill, UnitId: id));
+
+    public bool TryRescheduleTarget(UnitId id, int newTarget) => RecordIf(
+        Run(ctx =>
+        {
+            if (newTarget <= 0)
+            {
+                return false;
+            }
+
+            var unit = ctx.Battle.Find(id);
+            if (unit is null)
+            {
+                return false;
+            }
+
+            if (!_policies.Progress.TryReschedule(ctx, unit, newTarget))
+            {
+                return false;
+            }
+
+            _reconciler.Reconcile(ctx, TimingChangeReason.TargetChanged);
+            return true;
+        }),
+        new KernelCommandRecord(KernelCommandIds.RescheduleTarget, UnitId: id, NewTarget: newTarget));
+
+    /// <summary>
+    /// Authoritative commit of an assembly/config change fact for a unit's character domain.
+    /// It is not an action: it consumes no action or lock, does not clear a pending actor,
+    /// does not alter timing state, and no timing reconciliation is triggered. Trigger sources
+    /// are intentionally not defined here (DG3/Q4).
+    /// </summary>
+    public bool CommitAssemblyChange(
+        UnitId unitId,
+        AssemblyChangeTrigger trigger = AssemblyChangeTrigger.ExternalCommand) => RecordIf(
+        Run(ctx =>
+        {
+            var link = ctx.State.Assembly.Find(unitId);
+            if (link is null)
+            {
+                return false;
+            }
+
+            var fromVersion = link.Version;
+            link.Version = fromVersion + 1;
+            ctx.Emit(new AssemblyChanged(unitId, link.DomainId, fromVersion, link.Version, trigger));
+            return true;
+        }),
+        new KernelCommandRecord(KernelCommandIds.CommitAssemblyChange, UnitId: unitId, AssemblyTrigger: trigger));
+
+    private bool RecordIf(bool accepted, KernelCommandRecord command)
+    {
+        if (accepted)
+        {
+            _commands.Add(command);
+        }
+
+        return accepted;
+    }
+
+    private ActionReject? CheckTurn()
+    {
+        if (_state.Battle.Phase != KernelPhase.Battle)
+        {
+            return new ActionReject(ActionRejectCode.InvalidPhase);
+        }
+
+        return _state.Battle.PendingUnitId is null
+            ? new ActionReject(ActionRejectCode.NotActorsTurn)
+            : null;
+    }
+
+    private bool Run(Func<TimingContext, bool> command)
+    {
+        var working = _state.Clone();
+        var rng = _rng.Clone();
+        var events = new List<KernelEvent>();
+        var ctx = new TimingContext(working, rng, _policies, events);
+        if (!command(ctx))
+        {
+            return false;
+        }
+
+        working.Meta.Revision++;
+        _state = working;
+        _rng = rng;
+        foreach (var kernelEvent in events)
+        {
+            _events.Add(new LoggedKernelEvent(working.Meta.Revision, _nextSequence++, kernelEvent));
+        }
+
+        return true;
+    }
+
+    private static ReplayFailureCode? ApplyReplayCommand(KernelMatch match, KernelCommandRecord command)
+    {
+        switch (command.CommandId)
+        {
+            case KernelCommandIds.BeginBattle:
+                if (command.Plan is not null || command.UnitId is not null || command.NewTarget is not null || command.AssemblyTrigger is not null)
+                {
+                    return ReplayFailureCode.MalformedCommand;
+                }
+
+                return match.BeginBattle() ? null : ReplayFailureCode.CommandRejected;
+
+            case KernelCommandIds.AdvanceTick:
+                if (command.Plan is not null || command.UnitId is not null || command.NewTarget is not null || command.AssemblyTrigger is not null)
+                {
+                    return ReplayFailureCode.MalformedCommand;
+                }
+
+                return match.AdvanceTick() ? null : ReplayFailureCode.CommandRejected;
+
+            case KernelCommandIds.SubmitPlan:
+                if (command.Plan is null || command.UnitId is not null || command.NewTarget is not null || command.AssemblyTrigger is not null)
+                {
+                    return ReplayFailureCode.MalformedCommand;
+                }
+
+                return match.SubmitPlan(new KernelPlan(command.Plan.Steps)).Accepted
+                    ? null
+                    : ReplayFailureCode.CommandRejected;
+
+            case KernelCommandIds.Kill:
+                if (command.Plan is not null || command.UnitId is not UnitId killTarget || command.NewTarget is not null || command.AssemblyTrigger is not null)
+                {
+                    return ReplayFailureCode.MalformedCommand;
+                }
+
+                return match.Kill(killTarget) ? null : ReplayFailureCode.CommandRejected;
+
+            case KernelCommandIds.RescheduleTarget:
+                if (command.Plan is not null || command.UnitId is not UnitId unitId || command.NewTarget is not int newTarget || command.AssemblyTrigger is not null)
+                {
+                    return ReplayFailureCode.MalformedCommand;
+                }
+
+                return match.TryRescheduleTarget(unitId, newTarget) ? null : ReplayFailureCode.CommandRejected;
+
+            case KernelCommandIds.CommitAssemblyChange:
+                if (command.Plan is not null || command.UnitId is not UnitId assemblyUnit || command.NewTarget is not null)
+                {
+                    return ReplayFailureCode.MalformedCommand;
+                }
+
+                var trigger = command.AssemblyTrigger ?? AssemblyChangeTrigger.ExternalCommand;
+                return match.CommitAssemblyChange(assemblyUnit, trigger) ? null : ReplayFailureCode.CommandRejected;
+
+            default:
+                return ReplayFailureCode.UnsupportedCommand;
+        }
+    }
+
+    private static Dictionary<string, SkillProfile> CopySkills(IReadOnlyDictionary<string, SkillProfile>? skills)
+    {
+        var copy = new Dictionary<string, SkillProfile>(StringComparer.Ordinal);
+        if (skills is null)
+        {
+            return copy;
+        }
+
+        foreach (var pair in skills.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            if (pair.Key is null || pair.Value is null)
+            {
+                throw new ArgumentException("Skill keys and profiles must not be null.", nameof(skills));
+            }
+
+            copy[pair.Key] = pair.Value;
+        }
+
+        return copy;
+    }
+
+    private static KernelCommandRecord CloneCommand(KernelCommandRecord command) => command with
+    {
+        Plan = command.Plan is null ? null : new KernelPlan(command.Plan.Steps),
+    };
+}

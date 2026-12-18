@@ -1,4 +1,4 @@
-using JarSystem.V3.Contracts;
+﻿using JarSystem.V3.Contracts;
 using V3Domain = global::JarSystem.V3.Core.Domain;
 using V3Solving = global::JarSystem.V3.Core.Solving;
 using V3Model = global::JarSystem.V3.Core.Solving.Model;
@@ -14,6 +14,7 @@ public sealed class V3WorldSession : IDisposable
     private readonly V3Domain.World _world;
     private readonly V3ContractMapper _mapper;
     private readonly V3SnapshotProjector _projector;
+    private readonly V3CommitSnapshotCache _commitSnapshotCache = new();
     private readonly V3ExecutionEventProjector _executionEventProjector;
     private readonly V3ResourceAddressResolver _addressResolver;
     private readonly V3Solving.WorldScheduler _scheduler;
@@ -78,7 +79,6 @@ public sealed class V3WorldSession : IDisposable
                 ? new V3Domain.Jar(_mapper.ToCore(seed.Type), new V3Domain.JarId(identity))
                 : new V3Domain.Jar(_mapper.ToCore(seed.Type));
             EnsureBootstrap(_world.BootstrapAddJar(zone, jar));
-            _identities.RegisterJar(jar);
         }
 
         EnsureBootstrap(_world.Seal());
@@ -215,7 +215,7 @@ public sealed class V3WorldSession : IDisposable
         var guard = CheckWritable();
         if (guard is { } rejected) return rejected;
         if (!TryResolveAddress(source, out var zone, out var addressError)) return addressError;
-        if (!_identities.TryGetJar(jarId, out var jar))
+        if (!_world.TryGetJar(new V3Domain.JarId(jarId.Value), out var jar))
             return V3CommandResult.Reject(V3ErrorCode.NotFound, $"找不到 Jar：{jarId}。");
 
         var result = _world.TryRemoveJar(zone, jar);
@@ -223,7 +223,6 @@ public sealed class V3WorldSession : IDisposable
         var apiResult = Map(result);
         if (apiResult.Accepted)
         {
-            _identities.UnregisterJar(jar, jarId);
             NotifyStateChanged("jar-removed");
         }
         return apiResult;
@@ -238,13 +237,13 @@ public sealed class V3WorldSession : IDisposable
         if (guard is { } rejected) return rejected;
         if (!TryResolveCoreAddress(source, out var coreSource, out var sourceError)) return sourceError;
         if (!TryResolveCoreAddress(target, out var coreTarget, out var targetError)) return targetError;
-        if (!_identities.TryGetJar(jarId, out var jar))
+        if (!_world.TryGetJar(new V3Domain.JarId(jarId.Value), out var jar))
             return V3CommandResult.Reject(V3ErrorCode.NotFound, $"找不到 Jar：{jarId}。");
 
         var result = _world.TryTransferJar(coreSource, coreTarget, jar);
         TrackFault(result);
         var apiResult = Map(result);
-        if (apiResult.Accepted) NotifyStateChanged("jar-transferred");
+        if (apiResult.Accepted) NotifyStateChanged("jar-transfer-registered");
         return apiResult;
     }
 
@@ -266,12 +265,35 @@ public sealed class V3WorldSession : IDisposable
         return apiResult;
     }
 
+    /// <summary>
+    /// 按"区内当前液种"移除散装液。只在区内恰好只有一种液性时可用；
+    /// 多液性的普通区必须用带 <paramref name="type"/> 的重载，否则返回 <see cref="V3ErrorCode.InvalidArgument"/>。
+    /// </summary>
     public V3CommandResult RemoveLiquid(V3ResourceAddress source, int count)
     {
         var guard = CheckWritable();
         if (guard is { } rejected) return rejected;
         if (!TryResolveAddress(source, out var zone, out var addressError)) return addressError;
         var result = _world.TryRemoveLiquid(zone, count);
+        TrackFault(result);
+        var apiResult = Map(result);
+        if (apiResult.Accepted) NotifyStateChanged("liquid-removed");
+        return apiResult;
+    }
+
+    /// <summary>按指定液性移除散装液；多液性的普通区只能用本重载。</summary>
+    public V3CommandResult RemoveLiquid(V3ResourceAddress source, V3Liquid type, int count)
+    {
+        var guard = CheckWritable();
+        if (guard is { } rejected) return rejected;
+        if (!TryResolveAddress(source, out var zone, out var addressError)) return addressError;
+        V3Domain.LiquidMark liquid;
+        try { liquid = V3ContractMapper.ToCore(type); }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            return V3CommandResult.Reject(V3ErrorCode.InvalidArgument, exception.Message);
+        }
+        var result = _world.TryRemoveLiquid(zone, liquid, count);
         TrackFault(result);
         var apiResult = Map(result);
         if (apiResult.Accepted) NotifyStateChanged("liquid-removed");
@@ -298,7 +320,7 @@ public sealed class V3WorldSession : IDisposable
         var result = _world.TryTransferLiquid(coreSource, coreTarget, liquid);
         TrackFault(result);
         var apiResult = Map(result);
-        if (apiResult.Accepted) NotifyStateChanged("liquid-transferred");
+        if (apiResult.Accepted) NotifyStateChanged("liquid-transfer-registered");
         return apiResult;
     }
 
@@ -312,10 +334,10 @@ public sealed class V3WorldSession : IDisposable
         if (!validation.Accepted)
             return RejectedPreview(validation.ErrorCode, validation.Message ?? "订单需求无效。", validation.DetailCode);
 
-        V3Solving.Execution prepared;
+        V3Solving.OrderPlanPreview prepared;
         try
         {
-            prepared = V3Solving.Execution.PrepareForStart(_world, demand!);
+            prepared = V3Solving.OrderPlanPreview.Prepare(_world, demand!);
         }
         catch (InvalidOperationException exception)
         {
@@ -512,23 +534,35 @@ public sealed class V3WorldSession : IDisposable
 
     private void OnCommitted(V3Domain.WorldCommitRecord record)
     {
-        // Delivery removes Jar objects inside Core rather than through RemoveJar.
-        // Reconcile the Runtime's active identity indexes at that commit boundary;
-        // historical event projection uses Core Jar.Id directly and remains valid.
-        if (record.Facts.Contains("ExecutionDelivered", StringComparer.Ordinal))
-        {
-            ReconcileActiveJarIndexes();
-        }
-
         IReadOnlyList<V3ZoneSnapshot>? zones = null;
         IReadOnlyList<V3WorkbenchSnapshot>? workbenches = null;
+        var snapshotCaptureFailed = record.SnapshotCaptureFailed;
+        if (record.SnapshotCaptureFailed)
+        {
+            AddObserverError($"提交 #{record.CommitId} 快照捕获失败：记录不含区快照。");
+        }
+
         if (record.Snapshot is { } snapshot)
         {
-            zones = Array.AsReadOnly(snapshot.Zones.Select(_projector.CaptureCommitZone).ToArray());
-            workbenches = Array.AsReadOnly(snapshot.Zones
-                .Where(zone => zone.Workbench is not null)
-                .Select(_projector.CaptureCommitWorkbench)
-                .ToArray());
+            try
+            {
+                zones = Array.AsReadOnly(snapshot.Zones
+                    .Select(zone => _commitSnapshotCache.CaptureZone(zone, _projector))
+                    .ToArray());
+                workbenches = Array.AsReadOnly(snapshot.Zones
+                    .Where(zone => zone.Workbench is not null)
+                    .Select(zone => _commitSnapshotCache.CaptureWorkbench(zone, _projector))
+                    .ToArray());
+            }
+            catch (Exception exception)
+            {
+                // 投影失败不能把已提交的事实从观察流里抹掉：降级为无快照记录并留下诊断。
+                zones = null;
+                workbenches = null;
+                snapshotCaptureFailed = true;
+                AddObserverError(
+                    $"提交 #{record.CommitId} 快照投影失败：{exception.GetType().Name}：{exception.Message}");
+            }
         }
 
         _commits.Add(new V3CommitRecord(
@@ -539,18 +573,28 @@ public sealed class V3WorldSession : IDisposable
             record.WorldVersion,
             Array.AsReadOnly(record.Facts.ToArray()),
             zones,
-            record.SnapshotCaptureFailed,
-            workbenches));
+            snapshotCaptureFailed,
+            workbenches,
+            Array.AsReadOnly(record.MovementRegistrations
+                .Select(item => new V3MovementRegistration(
+                    item.RegistrationId,
+                    item.Boundary,
+                    item.Origin,
+                    item.ExecutionId,
+                    item.Position,
+                    item.JarCount,
+                    V3ContractMapper.ToApi(item.LiquidType),
+                    item.LiquidCount))
+                .ToArray())));
 
         if (_commits.Count > CommitBufferCapacity)
             _commits.RemoveRange(0, _commits.Count - CommitBufferCapacity);
     }
 
-    private void ReconcileActiveJarIndexes()
+    private void AddObserverError(string message)
     {
-        _identities.ReconcileActiveJars(
-            _world.Resource.Jars.Concat(_world.Main.Jars)
-                .Concat(_world.Secondary.Jars).Concat(_world.Order.Jars));
+        _observerErrors.Add(message);
+        if (_observerErrors.Count > 32) _observerErrors.RemoveAt(0);
     }
 
     /// <summary>
@@ -564,47 +608,10 @@ public sealed class V3WorldSession : IDisposable
         out V3JarId jarId)
     {
         jarId = V3SessionIdentityRegistry.GetJarId(jar);
-        if (_identities.TryGetJar(jarId, out var existing))
-        {
-            // Preserve the existing Core rejection contract for an identity that is
-            // still active in the World. A stale Runtime-only entry is an invariant
-            // violation and must be detected before committing a new Jar.
-            if (!IsJarInWorld(existing))
-                throw new InvalidOperationException($"Runtime Jar 身份索引残留：{jarId}。");
-
-            var duplicate = _world.TryAddJar(zone, jar);
-            TrackFault(duplicate);
-            if (!duplicate.Accepted)
-            {
-                jarId = default;
-                return Map(duplicate);
-            }
-            throw new InvalidOperationException($"Core 接受了重复 Jar 身份：{jarId}。");
-        }
-
-        // Reserve dictionary capacity and publish the paired identity indexes before
-        // the Core transition. Allocation/invariant failures therefore happen before
-        // the World changes. The owner-thread command is synchronous, so this
-        // temporary registration is not observable by another host command.
-        jarId = _identities.RegisterJar(jar);
-
-        V3Domain.WorldCommandResult result;
-        try
-        {
-            result = _world.TryAddJar(zone, jar);
-        }
-        catch
-        {
-            if (!_world.IsCommitFaulted) _identities.UnregisterJar(jar, jarId);
-            throw;
-        }
-
+        var result = _world.TryAddJar(zone, jar);
         TrackFault(result);
         if (!result.Accepted)
         {
-            // CommitFaulted may have happened after Zone.ApplyAddJar. Keep the index
-            // when the World is faulted because the physical Jar may already exist.
-            if (!_world.IsCommitFaulted) _identities.UnregisterJar(jar, jarId);
             jarId = default;
             return Map(result);
         }
@@ -612,12 +619,6 @@ public sealed class V3WorldSession : IDisposable
         NotifyStateChanged("jar-added");
         return V3CommandResult.Success(jarId.Value);
     }
-
-    private bool IsJarInWorld(V3Domain.Jar jar) =>
-        _world.Resource.Jars.Any(item => ReferenceEquals(item, jar)) ||
-        _world.Main.Jars.Any(item => ReferenceEquals(item, jar)) ||
-        _world.Secondary.Jars.Any(item => ReferenceEquals(item, jar)) ||
-        _world.Order.Jars.Any(item => ReferenceEquals(item, jar));
 
     private V3CommandResult TryCreateOrderDemand(
         V3OrderRequest? request,
@@ -645,7 +646,7 @@ public sealed class V3WorldSession : IDisposable
         }
     }
 
-    private V3OrderPreview CaptureOrderPreview(V3Solving.Execution prepared) =>
+    private V3OrderPreview CaptureOrderPreview(V3Solving.OrderPlanPreview prepared) =>
         _projector.CaptureOrderPreview(prepared, _sessionRevision);
 
     private V3OrderPreview RejectedPreview(
@@ -721,8 +722,7 @@ public sealed class V3WorldSession : IDisposable
                 try { handler(this, args); }
                 catch (Exception exception)
                 {
-                    _observerErrors.Add(exception.ToString());
-                    if (_observerErrors.Count > 32) _observerErrors.RemoveAt(0);
+                    AddObserverError(exception.ToString());
                 }
             }
         }
@@ -740,7 +740,13 @@ public sealed class V3WorldSession : IDisposable
 
     private static V3CommandResult Map(V3Domain.WorldCommandResult result)
     {
-        if (result.Accepted) return V3CommandResult.Success();
+        if (result.Accepted)
+        {
+            return result.MovementRegistrationId is { } registrationId &&
+                   result.MovementChannelPosition is { } position
+                ? V3CommandResult.Registered(registrationId, position)
+                : V3CommandResult.Success();
+        }
         var error = result.Rejection switch
         {
             V3Domain.WorldCommandRejection.InvalidArgument => V3ErrorCode.InvalidArgument,

@@ -172,8 +172,19 @@ internal sealed class WorldCommitObserverRegistry
             var changedZones = Array.AsReadOnly(commit.ChangedZones
                 .Select(zone => new WorldChangedZone(zone.ZoneIndex, zone.ZoneName, zone.ZoneVersion))
                 .ToArray());
-            var facts = Array.AsReadOnly((commit.Facts ?? Array.Empty<ICommitFact>())
-                .Select(fact => fact.Kind)
+            var commitFacts = commit.Facts ?? Array.Empty<ICommitFact>();
+            var facts = Array.AsReadOnly(commitFacts.Select(fact => fact.Kind).ToArray());
+            var registrations = Array.AsReadOnly(commitFacts
+                .OfType<MovementRegisteredFact>()
+                .Select(fact => new WorldMovementRegistration(
+                    fact.RegistrationId,
+                    fact.Boundary.ToString(),
+                    fact.Origin.ToString(),
+                    fact.ExecutionId,
+                    fact.Position,
+                    fact.JarCount,
+                    fact.LiquidType,
+                    fact.LiquidCount))
                 .ToArray());
 
             callback(new WorldCommitRecord(
@@ -186,7 +197,8 @@ internal sealed class WorldCommitObserverRegistry
                 changedZones,
                 facts,
                 commit.SnapshotCaptureFailed,
-                snapshot));
+                snapshot,
+                registrations));
         }
     }
 

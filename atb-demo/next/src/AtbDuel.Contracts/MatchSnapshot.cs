@@ -1,0 +1,40 @@
+namespace AtbDuel.Contracts;
+
+/// <summary>
+/// Read-only projection of a match at one revision. Owned by the projection layer,
+/// never by the rules kernel; hidden facts are omitted according to the information
+/// classification rules.
+/// </summary>
+public sealed record MatchSnapshot
+{
+    public required string ApiVersion { get; init; }
+    public required long Revision { get; init; }
+    public required MatchPhase Phase { get; init; }
+    public required MatchOutcome Outcome { get; init; }
+    public required int Round { get; init; }
+    public required int WorldTick { get; init; }
+    public int? StopTick { get; init; }
+    public int? Horizon { get; init; }
+    public int? PendingUnitId { get; init; }
+    public required IReadOnlyList<UnitSnapshot> Units { get; init; }
+}
+
+/// <summary>
+/// Public battlefield facts of a unit. Current weapon identity is public; the reserve weapon
+/// identity stays hidden until the rules reveal it (only its existence may be indicated).
+/// </summary>
+public sealed record UnitSnapshot
+{
+    public required int UnitId { get; init; }
+    public required PlayerSide Side { get; init; }
+    public required int Cell { get; init; }
+    public required int Hp { get; init; }
+    public required int MaxHp { get; init; }
+    public required bool Dead { get; init; }
+    public required bool Acted { get; init; }
+    public required int Progress { get; init; }
+    public required int TickTarget { get; init; }
+    public string? CurrentWeaponId { get; init; }
+    public required bool HasHiddenReserve { get; init; }
+    public required IReadOnlyList<string> RevealedWeaponIds { get; init; }
+}

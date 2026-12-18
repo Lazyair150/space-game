@@ -1,15 +1,15 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 
 namespace JarSystem.V3.Core.Domain;
 
 /// <summary>工作台原子操作队列的一项；属于一个执行实例，目标是该实例锁定的一只 jar。</summary>
-public sealed record WorkbenchQueueEntry(int ExecutionId, WorkbenchOperation Operation, Jar Jar)
+internal sealed record WorkbenchQueueEntry(int ExecutionId, WorkbenchOperation Operation, Jar Jar)
 {
     public override string ToString() => $"e#{ExecutionId} {Operation} {Jar.Type}";
 }
 
 /// <summary>队首执行结果：没有队首、执行成功、或复核失败（失败不改变队列）。</summary>
-public sealed record WorkbenchHeadResult(
+internal sealed record WorkbenchHeadResult(
     bool HasHead,
     bool Executed,
     WorkbenchQueueEntry? Entry,
@@ -68,7 +68,7 @@ internal sealed record WorkbenchQueueCancellation(
 /// <see cref="TryExecuteHead"/> 复核并执行；失败只报告，由所属执行实例进入
 /// 失败路线并调用 <see cref="CancelExecution"/> 取消它的全部未执行项。
 /// </summary>
-public sealed class WorkbenchOperationQueue
+internal sealed class WorkbenchOperationQueue
 {
     private readonly Workbench _workbench;
     private readonly List<WorkbenchQueueEntry> _entries = [];
@@ -231,6 +231,16 @@ public sealed class WorkbenchOperationQueue
         return _results.TryGetValue((executionId, jar), out result);
     }
 
+    /// <summary>
+    /// 取走某个执行实例队首操作的结果；执行实例在自己的 Step 里读取，
+    /// 成功则提交事件，失败则进入失败路线。取走即删除。
+    /// </summary>
+    /// <remarks>
+    /// 取走**未被执行**的结果时，同时移除对应的队列项：结果已被消费，
+    /// 该条目不会再有任何人认领，而 <see cref="TryExecuteHead"/> 只操作队首，
+    /// 残留条目会永久阻塞整个队列。队首保留的语义到此为止——执行取走结果
+    /// 就是它对"取消范围"的决定。
+    /// </remarks>
     internal bool TryTakeResult(int executionId, Jar jar, out WorkbenchHeadResult? result)
     {
         ArgumentNullException.ThrowIfNull(jar);
@@ -238,6 +248,12 @@ public sealed class WorkbenchOperationQueue
         if (_results.TryGetValue((executionId, jar), out result))
         {
             _results.Remove((executionId, jar));
+            if (result is { Executed: false })
+            {
+                _entries.RemoveAll(entry =>
+                    entry.ExecutionId == executionId && ReferenceEquals(entry.Jar, jar));
+            }
+
             Bump();
             return true;
         }

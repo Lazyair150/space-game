@@ -33,7 +33,7 @@
       
       <button class="nav" data-view="executions"><i>▶</i> 执行实例</button>
       <button class="nav" data-view="scheduler"><i>◷</i> Scheduler</button>
-      <button class="nav" data-view="commits"><i>≋</i> Commit / Event</button>
+      <button class="nav" data-view="commits"><i>≋</i> Commit 记录</button>
       <button class="nav" data-view="api"><i>{ }</i> API 与诊断</button>
       <div class="sidebar-foot"><span class="live-dot"></span> Runtime Session Active <small id="runnerSidebarHint">手动推进 · 自动运行已暂停</small></div>
     </aside>
@@ -42,7 +42,7 @@
       <section class="view" id="view-setup">
         <div class="page-heading"><div><div class="eyebrow">WORLD DEFINITION / BOOTSTRAP</div><h1>世界启动配置</h1><p>设置本次世界的 Resource Zone 容量与接受液性。提交后会在 Runtime owner thread 上重建 World，并重置当前库存、执行与供给模拟状态。</p></div></div>
         <div class="panel config-file-panel">
-          <div><h2>世界配置文件</h2><p class="helper">保存形状目录、资源区容量与液性、Workbench 实例、生产器参数和订单实例。只保存配置，不保存当前库存、执行进度或历史事件。</p></div>
+          <div><h2>世界配置文件</h2><p class="helper">保存形状目录、资源区容量与液性、Workbench 实例、生产器参数和订单实例。只保存配置，不保存当前库存、执行进度或历史事件；InitialJars 仍由 API 管理。</p></div>
           <div class="config-file-actions"><button id="saveWorldConfigBtn" class="button primary" type="button">保存配置文件</button><label class="button subtle file-button">读取配置文件<input id="loadWorldConfigInput" type="file" accept=".json,application/json"></label></div>
           <span id="configFileStatus" class="muted">尚未读取配置文件</span>
         </div>
@@ -64,6 +64,11 @@
                 <label class="inline"><input type="checkbox" name="resourceAcceptedLiquids" value="Yin" checked> 阴液</label>
                 <label class="inline"><input type="checkbox" name="resourceAcceptedLiquids" value="Yang" checked> 阳液</label>
               </fieldset>
+              <div class="form-row">
+                <label>初始散装液性 <select name="initialResourceLiquidType"><option value="Empty">空（无初始液）</option><option value="Yin" selected>阴液</option><option value="Yang">阳液</option></select></label>
+                <label>初始散装液量 <input name="initialResourceLiquidCount" type="number" min="0" value="6" required></label>
+              </div>
+              <p class="helper">初始散装液属于 Resource 区的启动库存（会同时计入供给来源账本的初始库存）；数量必须为 0 到资源区液体容量之间，大于 0 时所选液性必须被资源区接受。</p>
               <div class="notice"><b>重建提醒</b><span>应用基础配置会建立一个空 World；当前库存、执行、生产器缓冲与历史随旧 Session 结束而清空。随后再创建并装配 Workbench、生产器和订单。</span></div>
               <button class="button primary" type="submit">应用基础配置并重建世界</button>
             </form>
@@ -80,9 +85,7 @@
       <section class="view active" id="view-overview">
         <div class="page-heading"><div><div class="eyebrow">WORLD / SNAPSHOT</div><h1>世界总览</h1><p>观察 V3 World 的当前状态。这里展示 Runtime 快照，不在浏览器中复制规划或规则逻辑。</p></div><span id="worldHealth" class="status-pill">读取中</span></div>
         <div class="metric-grid" id="metrics"></div>
-        <div class="section-heading"><div><h2>固定世界拓扑</h2><p>四个语义区域；Main / Secondary 是工作台槽位，不是 Workbench 身份。</p></div></div>
-        <div id="zones" class="zone-grid"></div>
-        <div class="section-heading"><div><h2>四区资源流动视图</h2><p>下方资源个体与液体数量直接来自 Runtime World Snapshot；启动世界后，供给周期会持续生产并尝试交付，随后推进一个 Scheduler Tick；连接线与资源个体按 Runtime 快照更新。</p></div><span id="flowSnapshotVersion" class="muted">Snapshot —</span></div>
+        <div class="section-heading"><div><h2>四区资源流动视图</h2><p>四个语义区域；Main / Secondary 是工作台槽位，不是 Workbench 身份。下方资源个体与液体数量直接来自 Runtime World Snapshot；启动世界后，供给周期会持续生产并尝试交付，随后推进一个 Scheduler Tick；连接线与资源个体按 Runtime 快照更新。</p></div><span id="flowSnapshotVersion" class="muted">Snapshot —</span></div>
         <div class="liquid-legend"><span class="liquid-badge liquid-empty">空 Jar</span><span class="liquid-badge liquid-yin">阴液 Jar</span><span class="liquid-badge liquid-yang">阳液 Jar</span><small>颜色和文字同时表示 Jar 当前液性；空 Jar 使用中性灰色。</small></div>
         <div id="worldFlowBoard" class="world-flow-board"></div>
         <div class="section-heading"><div><h2>执行活动状态</h2><p>阶段、交付数量与锁定 Jar 均来自同一份 Runtime World Snapshot；百分比仅表示已交付 Jar 数量比例。</p></div><span id="executionActivityMeta" class="muted">Snapshot —</span></div>
@@ -113,7 +116,7 @@
 <div class="section-heading"><div><h2>订单监视与执行入口</h2><p>订单可行性、重新验证和启动入口固定显示在世界总览。启动后留在本页观察四区资源变化，无需来回切换。</p></div><button class="button subtle" data-scroll-order-warehouse>定位订单仓库</button></div>
           <div class="panel monitor-panel">
             <div class="card-top"><div><h2>订单可行性监视器</h2><p class="helper">监视器由 Web Host 在世界变化后重新请求 Runtime Preview；不预留库存。绿色表示最近一次检测可行，启动前会再次检测。</p></div><button id="monitorCurrentOrderBtn" class="button primary" type="button">重新求解已装配订单</button></div>
-            <div class="monitor-toolbar"><span id="monitorStatus" class="muted">尚未登记监视订单</span><button id="refreshMonitorsBtn" class="button subtle" type="button">立即重新检测</button></div>
+            <div class="monitor-toolbar"><span id="monitorStatus" class="muted">尚未登记监视订单</span><span id="monitorLimitHint" class="helper"></span><button id="refreshMonitorsBtn" class="button subtle" type="button">立即重新检测</button></div>
             <div id="orderMonitorList" class="monitor-list"><div class="empty-state">先填写订单并加入监视。</div></div>
           </div>
         <div class="section-heading"><div><h2>Execution 事件时间线与 Jar 身份追踪</h2><p>按单个 Execution 的 Sequence 正序检查事件；交付 Jar 通过稳定 JarId 与当前快照交叉定位。事件未携带 JarId 的中间加工过程不会被猜测补全。</p></div><button id="refreshFlowEventsBtn" class="button subtle" type="button">读取执行事件</button></div>
@@ -126,6 +129,7 @@
         <div class="page-heading"><div><div class="eyebrow">HOST SIMULATION / RESOURCE INGRESS</div><h1>资源生产与持续供给</h1><p>生产器属于 Web Host，不属于 V3 Core。产出先进入有限缓冲，再通过 Runtime AddJar / AddLiquid 交付到 Resource。</p></div><span class="status-pill accent">自动运行：供给 → Scheduler Tick</span></div>
         <div class="notice"><b>两个时钟彼此独立</b><span>自动运行每个周期先生产并向 Resource 交付，再推进一个 Scheduler Tick。你可以在顶栏启动/暂停；手动单步和批量推进仍保留。</span></div>
         <div class="toolbar"><button id="supplyCycleBtn" class="button primary">推进一个供给周期</button><button id="simulationCycleBtn" class="button">推进一个完整模拟周期</button><label class="cycle-count-label">连续推进周期数 <input id="simulationCycleCount" type="number" min="1" max="1000" value="10"></label><button id="simulationCyclesBtn" class="button primary">运行指定周期</button><span id="supplyCycle" class="muted">Simulation Cycle 0</span></div>
+        <p class="helper" id="supplyLimitHint"></p>
         <div class="two-column producer-create-tools">
           <form id="createJarProducerForm" class="panel form-grid compact-form">
             <h2>新增 Jar 生产器</h2>
@@ -173,6 +177,7 @@
             <form id="removeLiquidForm" class="form-grid compact-form">
               <b>移除散装液体</b>
               <div class="form-row"><label>区域 <select name="zone"><option>Resource</option><option>Main</option><option>Secondary</option><option>Order</option></select></label><label>数量 <input name="count" type="number" min="1" value="1"></label></div>
+              <label>液性 <select name="type"><option value="">自动（区内当前液种；多液性区会被拒绝）</option><option value="Yin">阴液</option><option value="Yang">阳液</option></select></label>
               <button class="button subtle" type="submit">RemoveLiquid</button>
             </form>
             <form id="transferLiquidForm" class="form-grid compact-form">
@@ -206,9 +211,10 @@
             <button class="button primary" type="submit">创建实例</button>
           </form><div id="createdWorkbench" class="result-line"></div></div>
           <div class="panel"><h2>安装到槽位</h2><form id="attachForm" class="form-grid">
-            <label>目标槽位 <select name="slot"><option value="Main">Main</option><option value="Secondary">Secondary</option></select></label>
+            <label>目标槽位 <select name="slot" id="attachSlot"><option value="Main">Main</option><option value="Secondary">Secondary</option></select></label>
             <label>Workbench ID <select name="workbenchId" id="workbenchSelect"></select></label>
-            <button class="button primary" type="submit">安装 Workbench</button>
+            <button id="attachSubmitBtn" class="button primary" type="submit">安装 Workbench</button>
+            <p class="helper" id="attachHint"></p>
           </form>
           <div class="divider"></div><div id="workbenchDetails"></div></div>
         </div>
@@ -221,11 +227,11 @@
 
       <section class="view" id="view-scheduler">
         <div class="page-heading"><div><div class="eyebrow">SCHEDULER / DISCRETE TIME</div><h1>调度器</h1><p>Scheduler 只推进已启动的 Execution。它不生产资源，也不代表浏览器帧或现实时间。</p></div></div>
-        <div class="panel scheduler-panel"><div class="scheduler-actions"><button id="tickBtn" class="button primary">Advance Tick</button><label>Ticks <input id="tickCount" type="number" min="1" max="10000" value="5"></label><button id="ticksBtn" class="button">Advance N Ticks</button><label>最大 Tick <input id="maxTicks" type="number" min="1" max="100000" value="10000"></label><button id="runIdleBtn" class="button">Run Until Idle</button></div><div id="schedulerResult" class="result-panel empty-state">尚未推进 Scheduler。</div></div>
+        <div class="panel scheduler-panel"><div class="scheduler-actions"><button id="tickBtn" class="button primary">Advance Tick</button><label>Ticks <input id="tickCount" type="number" min="1" max="10000" value="5"></label><button id="ticksBtn" class="button">Advance N Ticks</button><label>最大 Tick <input id="maxTicks" type="number" min="1" max="10000" value="10000"></label><button id="runIdleBtn" class="button">Run Until Idle</button></div><p class="helper" id="schedulerLimitHint"></p><div id="schedulerResult" class="result-panel empty-state">尚未推进 Scheduler。</div></div>
       </section>
 
       <section class="view" id="view-commits">
-        <div class="page-heading"><div><div class="eyebrow">OBSERVABILITY / APPEND-ONLY</div><h1>Commit 与 Execution Event</h1><p>CommitId 与 Execution Event Sequence 是不同序列。它们是有界只读观察记录，不提供回滚或 Event Sourcing 恢复。</p></div><button class="button subtle" id="refreshCommitsBtn">刷新提交记录</button></div>
+        <div class="page-heading"><div><div class="eyebrow">OBSERVABILITY / APPEND-ONLY</div><h1>Commit 观察记录</h1><p>这里只展示 Commit 日志（最近 64 条，按 CommitId 倒序）。每条记录是提交瞬间的只读投影，不提供回滚或 Event Sourcing 恢复。Execution Event 的逐条事实请在「执行实例」页按 Execution 查看。</p></div><button class="button subtle" id="refreshCommitsBtn">刷新提交记录</button></div>
         <div id="commitList" class="commit-list"></div>
       </section>
 

@@ -1,4 +1,4 @@
-using JarSystem.V3.Core.Domain;
+﻿using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving;
 
 namespace JarSystem.V3.Core.Solving.Model;
@@ -7,7 +7,7 @@ namespace JarSystem.V3.Core.Solving.Model;
 /// 规则路径评估器：将库存无关的规则路径与实时 World 快照进行只读匹配，
 /// 并计算液体供给代价。它不修改 World，也不创建执行计划。
 /// </summary>
-public static class ModelFeasibilityPathEvaluator
+internal static class ModelFeasibilityPathEvaluator
 {
     public static int PredictedCost(ModelFeasibilityPath path, World world)
     {

@@ -1,6 +1,6 @@
-namespace JarSystem.V3.Core.Domain;
+﻿namespace JarSystem.V3.Core.Domain;
 
-public enum WorkbenchOperationKind
+internal enum WorkbenchOperationKind
 {
     Fill,
     Drain,
@@ -8,7 +8,7 @@ public enum WorkbenchOperationKind
 }
 
 /// <summary>工作台对单只 Jar 的一次操作；改形以 JarTypeId 标识目标类型。</summary>
-public readonly record struct WorkbenchOperation
+internal readonly record struct WorkbenchOperation
 {
     public WorkbenchOperation(WorkbenchOperationKind kind, JarTypeId? targetTypeId = null)
     {

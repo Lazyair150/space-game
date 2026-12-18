@@ -1,4 +1,4 @@
-namespace JarSystem.V3.Core.Domain;
+﻿namespace JarSystem.V3.Core.Domain;
 
 /// <summary>工作台队列的已发布版本；队列与世界资源版本独立编号。</summary>
 internal sealed record QueueVersionInfo(string Name, long Version, WorkbenchId? WorkbenchId = null);
@@ -19,7 +19,8 @@ internal sealed record CommitInfo(
     IReadOnlyList<ICommitFact>? Facts = null,
     CommitObservationDiagnostics? Diagnostics = null,
     CommitContext? Context = null,
-    IReadOnlyList<QueueVersionInfo>? ChangedQueues = null);
+    IReadOnlyList<QueueVersionInfo>? ChangedQueues = null,
+    IReadOnlyList<ChannelVersionInfo>? ChangedChannels = null);
 
 /// <summary>
 /// 有界的观察诊断：计数不受上限影响，最近错误只保留有限条。
@@ -41,20 +42,20 @@ internal sealed record ZoneCommitInfo(
     IReadOnlyList<LiquidStockSnapshot>? LiquidStocks = null,
     IReadOnlyList<LiquidReservationDetailSnapshot>? LiquidReservationDetails = null);
 
-public sealed record LiquidStockSnapshot(LiquidMark Type, int Count, int ReservedCount, int AvailableCount);
+internal sealed record LiquidStockSnapshot(LiquidMark Type, int Count, int ReservedCount, int AvailableCount);
 
-public sealed record LiquidReservationDetailSnapshot(int ExecutionId, LiquidMark Type, int Count);
+internal sealed record LiquidReservationDetailSnapshot(int ExecutionId, LiquidMark Type, int Count);
 
 /// <summary>
 /// 提交后的资源世界快照。包含四区的 Jar、液体、预留、工作台槽位与队列，
 /// 不包含执行生命周期状态；<see cref="JarResourceSnapshot.ExecutionId"/> 只表示占用。
 /// 该类型不提供按事件序号检索历史快照的能力。
 /// </summary>
-public sealed record WorldResourceSnapshot(
+internal sealed record WorldResourceSnapshot(
     int WorldVersion,
     IReadOnlyList<ZoneResourceSnapshot> Zones);
 
-public sealed record ZoneResourceSnapshot(
+internal sealed record ZoneResourceSnapshot(
     int ZoneIndex,
     string Name,
     int JarCapacity,
@@ -76,7 +77,7 @@ public sealed record ZoneResourceSnapshot(
 /// 使提交事实可以指名"哪一只"入账、被锁定或被消耗；<see cref="ExecutionId"/> 只表示占用关系。
 /// 同一形状/液性的两只 Jar 因此可区分。
 /// </summary>
-public sealed record JarResourceSnapshot(
+internal sealed record JarResourceSnapshot(
     JarId JarId,
     int ZoneIndex,
     int Position,
@@ -84,7 +85,7 @@ public sealed record JarResourceSnapshot(
     LiquidMark Liquid,
     int? ExecutionId);
 
-public sealed record LiquidReservationSnapshot(
+internal sealed record LiquidReservationSnapshot(
     int ExecutionId,
     int Count);
 
@@ -92,7 +93,7 @@ public sealed record LiquidReservationSnapshot(
 /// 工作台资源快照。<see cref="QueueVersion"/> 是快照捕获时点的队列版本，
 /// 不是提交时点版本；判断某次提交改了哪个队列应看 <see cref="CommitInfo.ChangedQueues"/>。
 /// </summary>
-public sealed record WorkbenchResourceSnapshot(
+internal sealed record WorkbenchResourceSnapshot(
     WorkbenchId WorkbenchId,
     int JarCapacity,
     int LiquidCapacity,
@@ -105,7 +106,7 @@ public sealed record WorkbenchResourceSnapshot(
     int PendingResultCount,
     long QueueVersion = 0);
 
-public sealed record WorkbenchQueueEntrySnapshot(
+internal sealed record WorkbenchQueueEntrySnapshot(
     int ExecutionId,
     string Operation,
     ShapeId JarShape,

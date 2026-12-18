@@ -1,4 +1,4 @@
-namespace JarSystem.V3.Core.Domain;
+﻿namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
 /// 一只 Jar 的稳定身份。
@@ -14,7 +14,7 @@ namespace JarSystem.V3.Core.Domain;
 /// 同一份命令日志的重放中保持同一身份。
 /// </para>
 /// </summary>
-public readonly record struct JarId(Guid Value)
+internal readonly record struct JarId(Guid Value)
 {
     /// <summary>生成一个新的 Jar 身份。作用域是当前进程内的 Guid 空间。</summary>
     public static JarId New() => new(Guid.NewGuid());

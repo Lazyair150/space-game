@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\AtbDuel.Contracts\AtbDuel.Contracts.csproj" />
+    <ProjectReference Include="..\AtbDuel.Kernel\AtbDuel.Kernel.csproj" />
+    <ProjectReference Include="..\AtbDuel.Characters\AtbDuel.Characters.csproj" />
+    <ProjectReference Include="..\AtbDuel.V3Integration\AtbDuel.V3Integration.csproj" />
+    <ProjectReference Include="..\AtbDuel.Transport\AtbDuel.Transport.csproj" />
+  </ItemGroup>
+</Project>

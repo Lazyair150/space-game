@@ -1,0 +1,58 @@
+@startuml core-modules
+' Core 内部模块边界。事实来源：src/JarSystem.V3.Core 的目录与类型清单。
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam packageStyle rectangle
+
+package "Domain/（物理层：状态所有者）" as D {
+  [World\n状态所有者 + 提交管线] as World
+  [Zone\nCheck/Apply 族 · 容量 · 库存 · 预留] as Zone
+  [Workbench\nWorkbenchOperationQueue\nWorkbenchSlot] as WB
+  [Jar · JarId · JarType · JarTypeId\nLiquidMark · ShapeId · OrderType] as Primitives
+  [提交对象模型\nCommitEnvelope · CommitIdentity · CommitIntent\nIntentLedger · WorldTransitionScope\nWorldCommitLedger · WorldTransitionFactContract\nWorldCommitParticipantPipeline/Registry\nWorldCommitObserverRegistry · WorldCommitRecord\nWorldSealValidator · WorldTopology\nWorldVersionIndex · WorldExecutionDependencyIndex\nWorldResourceSnapshotProjector · CommitExpanders] as Commit
+}
+
+package "Solving/（过程层）" as S {
+  [Execution\n订单实现过程] as Ex
+  [Execution* 协作模块\nGateActionProcessor · GateTransferCommitter\nWorkbenchActionProcessor · WorkbenchQueueTransitions\nResourceBindings · StageEvaluator\nTerminalCleanup · TerminalEventProjector\nGate/Workbench EventProjector\nEventContracts · EventStream\nDeliveryPolicy] as ExMods
+  [WorldScheduler\n运行时协调者] as Sched
+  [Monitor · WorldMonitor\n只读读模型] as Mon
+  [OrderDemand · OrderLibrary · OrderStatus\nWorldInvariants] as Order
+}
+
+package "Solving/Model/（求解层：只读世界）" as M {
+  [ModelPlanner\nModelFeasibilityRuleSpace\nModelFeasibilityQuantitySolver\nModelFeasibilityPathEvaluator\nModelFeasibilitySearchMetrics] as Solve
+  [ModelWorld · ModelState\nModelStateTransitions\nModelWorkbenchLiquidScheduler] as Model
+  [ModelPlanBuilder · ModelAction\nModelStage · ModelPrimitives\nModelLiquidFlowAllocator] as Plan
+  [ModelFeasibilityMatcher\nModelFeasibilityPlanner\nModelFeasibilityRulePathEnumerator\n（差分基准 / Oracle，不在生产路径）] as Oracle
+}
+
+World *-- Zone
+Zone *-- WB
+Zone o-- Primitives
+World *-- Commit
+
+Ex --> World : 命令 / 转移
+Ex *-- ExMods
+Ex --> Solve : 规则空间 + 路径
+Ex --> Plan : 动作序列
+Sched --> Ex : 推进
+Sched --> WB : 队首执行
+Mon --> Solve
+Mon --> World : 只读
+Ex ..> Order
+Solve ..> Order
+Solve --> Model
+Plan --> Model
+Oracle ..> Solve : 差分验证
+
+note bottom of D
+  Domain 不引用 Solving；Solving 引用 Domain。
+  三个大文件是聚合根：World.cs / Execution.cs / Zone.cs。
+end note
+
+note bottom of M
+  求解层不修改世界：只读 World 快照，
+  产出路径与计划；执行才落世界。
+end note
+@enduml

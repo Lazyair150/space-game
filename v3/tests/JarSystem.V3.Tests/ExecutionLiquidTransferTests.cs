@@ -134,15 +134,17 @@ public sealed class ExecutionLiquidTransferTests
         Assert.Equal(1, operationReservation.Consumed);
         Assert.Equal(1, operationReservation.Remaining);
 
+        // 第二道闸门按实际到达的载荷移动：主工作台区里只有一只已完成的 jar，
+        // 它被送进订单区；缺口那只仍留在资源区（ADR-0016 D5：事件不因个体未移动而失败）。
         Assert.Contains(blocker, world.Main.Jars);
-        Assert.Contains(firstJar, world.Main.Jars);
+        Assert.Contains(firstJar, world.Order.Jars);
         Assert.Contains(secondJar, world.Resource.Jars);
         Assert.Equal(LiquidMark.Yang, firstJar.Type.Liquid);
         Assert.Equal(1, world.Main.LiquidCount(LiquidMark.Yang));
         Assert.Equal(0, world.Main.ReservedLiquidCountFor(executionId));
         Assert.Equal(0, world.Resource.LiquidCount(LiquidMark.Yang));
         Assert.Equal(0, world.Resource.ReservedLiquidCountFor(executionId));
-        Assert.Empty(world.Order.Jars);
+        Assert.Same(firstJar, Assert.Single(world.Order.Jars));
         var failedEvent = Assert.Single(execution.Events, item => item.Kind == ExecutionEventKind.Failed);
         Assert.Contains(failedEvent.LiquidReservationChanges!, change =>
             ReferenceEquals(change.Zone, world.Main) &&
@@ -162,7 +164,7 @@ public sealed class ExecutionLiquidTransferTests
         Assert.Equal(2, failedEvent.JarLockChanges!.Count);
         Assert.Contains(failedEvent.JarLockChanges, change =>
             ReferenceEquals(change.Jar, firstJar) &&
-            change.Zone == world.Main.Name &&
+            change.Zone == world.Order.Name &&
             change.PreviousExecutionId == executionId &&
             change.ExecutionId is null);
         Assert.Contains(failedEvent.JarLockChanges, change =>
@@ -192,7 +194,7 @@ public sealed class ExecutionLiquidTransferTests
         var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
         var executionId = execution.ExecutionId!.Value;
 
-        Assert.True(execution.Step());
+        Assert.True(TestData.StepThroughGate(world, execution));
         Assert.False(execution.Step());
         var queue = world.Main.Workbench!.OperationQueue;
         var queued = Assert.Single(queue.Entries);
@@ -230,7 +232,7 @@ public sealed class ExecutionLiquidTransferTests
         var execution = Execution.Create(world, Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
         var executionId = execution.ExecutionId!.Value;
 
-        Assert.True(execution.Step());
+        Assert.True(TestData.StepThroughGate(world, execution));
         Assert.False(execution.Step());
         Assert.Equal(ExecutionState.WaitingBench, execution.State);
 

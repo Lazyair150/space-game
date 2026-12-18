@@ -103,7 +103,8 @@ public sealed class ExecutionStageTests
             new Dictionary<JarType, int> { [new JarType(TestData.Shape("方"), LiquidMark.Yang)] = 1 });
 
         var execution = Execution.Create(world, demand);
-        Assert.True(execution.Step());
+        // 放闸现在跨两步：登记 → 世界处理 → 取回结果（ADR-0016 H3）。
+        Assert.True(TestData.StepThroughGate(world, execution));
         Assert.Equal(ExecutionState.Ready, execution.State);
 
         main.RemoveLiquid(1);
@@ -129,7 +130,7 @@ public sealed class ExecutionStageTests
             new Dictionary<JarType, int> { [new JarType(TestData.Shape("方"), LiquidMark.Yang)] = 1 });
 
         var execution = Execution.Create(world, demand);
-        Assert.True(execution.Step());
+        Assert.True(TestData.StepThroughGate(world, execution));
         Assert.Equal(1, execution.StageIndex);
         Assert.True(execution.StageOk);
 

@@ -181,10 +181,16 @@ public readonly record struct V3CommandResult(
     V3ErrorCode ErrorCode,
     string? Message = null,
     string? DetailCode = null,
-    Guid? EntityId = null)
+    Guid? EntityId = null,
+    long? MovementRegistrationId = null,
+    int? MovementChannelPosition = null)
 {
     public static V3CommandResult Success(Guid? entityId = null) =>
         new(true, V3ErrorCode.None, null, null, entityId);
+
+    /// <summary>跨区命令已登记进世界移动通道；实际移动在后续 tick 发生。</summary>
+    public static V3CommandResult Registered(long registrationId, int position) =>
+        new(true, V3ErrorCode.None, null, null, null, registrationId, position);
 
     public static V3CommandResult Reject(
         V3ErrorCode errorCode,
@@ -226,7 +232,8 @@ public sealed record V3ZoneSnapshot(
     int SlotGeneration,
     IReadOnlyList<V3JarSnapshot> Jars,
     IReadOnlyList<V3LiquidStock>? LiquidStocks = null,
-    IReadOnlyList<V3Reservation>? Reservations = null);
+    IReadOnlyList<V3Reservation>? Reservations = null,
+    IReadOnlyList<V3Liquid>? AcceptedLiquids = null);
 
 public sealed record V3WorkbenchQueueEntry(
     int ExecutionId,
@@ -392,7 +399,19 @@ public sealed record V3CommitRecord(
     IReadOnlyList<string> Facts,
     IReadOnlyList<V3ZoneSnapshot>? Zones,
     bool SnapshotCaptureFailed = false,
-    IReadOnlyList<V3WorkbenchSnapshot>? Workbenches = null);
+    IReadOnlyList<V3WorkbenchSnapshot>? Workbenches = null,
+    IReadOnlyList<V3MovementRegistration>? MovementRegistrations = null);
+
+/// <summary>提交观察流中的一次移动登记；位次是进入边界通道时的稳定队列下标。</summary>
+public sealed record V3MovementRegistration(
+    long RegistrationId,
+    string Boundary,
+    string Origin,
+    int? ExecutionId,
+    int Position,
+    int JarCount,
+    V3Liquid LiquidType,
+    int LiquidCount);
 
 public sealed record V3SchedulerTick(
     int Events,
@@ -432,11 +451,15 @@ public sealed class V3StateChangedEventArgs(
     public string Reason { get; } = reason;
 }
 
-/// <summary>公开宿主契约版本；Preview 阶段不承诺跨预发布版本兼容。</summary>
+/// <summary>
+/// 公开宿主契约版本；Preview 阶段不承诺跨预发布版本兼容。
+/// <see cref="Major"/>/<see cref="Minor"/>/<see cref="Patch"/> 对应 <see cref="Version"/> 的前三段；
+/// 预发布序号只体现在 <see cref="Version"/> 的 <c>-preview.N</c> 后缀里。
+/// </summary>
 public static class V3ApiVersion
 {
     public const int Major = 1;
     public const int Minor = 0;
-    public const int Patch = 10;
-    public const string Version = "1.0.0-preview.20";
+    public const int Patch = 0;
+    public const string Version = "1.0.0-preview.24";
 }

@@ -168,16 +168,22 @@ public sealed class CommitContractTests
 
         Assert.Equal(ExecutionState.Failed, execution.Run());
 
-        Assert.Equal(blockers + expectedMoved, world.Main.Jars.Count);
+        // 第一道闸门只移动放得下的那几只；随后第二道闸门按**实际到达**的载荷把它们送进订单区，
+        // 缺口不会让事件失败（ADR-0016 D5），订单最终在交付验收处被裁决。
+        Assert.Equal(blockers, world.Main.Jars.Count);
         Assert.Equal(2 - expectedMoved, world.Resource.Jars.Count);
-        var gate = Assert.Single(execution.Events, e => e.Kind == ExecutionEventKind.GateOpened);
+        Assert.Equal(expectedMoved, world.Order.Jars.Count);
+        var gate = Assert.Single(execution.Events,
+            e => e.Kind == ExecutionEventKind.GateOpened && e.FromZone == "资源区");
         Assert.Contains("部分放闸", gate.Description);
-        Assert.Contains("停止原因：capacity", gate.Description);
+        Assert.Contains("停止原因：TargetJarCapacityReached", gate.Description);
         Assert.Equal(expectedMoved, gate.JarCount);
+        Assert.Contains(execution.Events, e =>
+            e.Kind == ExecutionEventKind.Failed && e.Description.StartsWith("最终验收未通过", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void GateRejectsLiquidOverCapacity()
+    public void GateKeepsLiquidBatchWholeWhenItDoesNotFit()
     {
         var world = new World(TestData.MainWorkbench(liquidCapacity: 1, storedLiquidCount: 0), TestData.Secondary());
         Assert.True(world.BootstrapAddLiquid(world.Resource, LiquidMark.Yang, 2));
@@ -187,18 +193,25 @@ public sealed class CommitContractTests
             Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)));
         Assert.True(world.TryAddLiquid(world.Main, LiquidMark.Yang, 1));
 
-        Assert.Equal(ExecutionState.Failed, execution.Run());
+        Assert.Equal(ExecutionState.Delivered, execution.Run());
 
-        Assert.Empty(world.Main.Jars);
-        Assert.Single(world.Resource.Jars);
-        Assert.Equal(1, world.Main.StoredLiquidCount);
+        // 散装液保持整批语义：目标区放不下整批 → 一份都不移动，事件仍然发生并如实记录。
+        var gate = Assert.Single(execution.Events,
+            e => e.Kind == ExecutionEventKind.GateOpened && e.FromZone == "资源区");
+        Assert.Equal("Partial", gate.StepStatus);
+        Assert.Equal(0, gate.Liquid!.Moved);
+        Assert.Equal(1, gate.Liquid.Remaining);
+        Assert.Contains("停止原因：LiquidPreconditionFailed", gate.Description);
+        Assert.Contains(gate.StepChecks!, check =>
+            check.Code == "DeclaredLiquidCapacityReached" && !check.Passed);
+
+        // 资源区的两份液原封不动：整批没被移动；本执行的预留在终态清理时释放。
         Assert.Equal(2, world.Resource.StoredLiquidCount);
-        Assert.DoesNotContain(execution.Events, e => e.Kind == ExecutionEventKind.GateOpened);
-        Assert.Contains(
-            execution.Events,
-            e => e.Kind == ExecutionEventKind.ActionSkipped && e.Description.Contains("散装液放不下"));
-        Assert.Contains(execution.Events, e =>
-            e.Kind == ExecutionEventKind.Failed && e.Description.StartsWith("最终验收未通过", StringComparison.Ordinal));
+        Assert.Equal(0, world.Resource.ReservedLiquidCountFor(execution.ExecutionId!.Value, LiquidMark.Yang));
+
+        // 世界不因放闸少移动一份液而拒绝订单：jar 仍然进了主工作台区，
+        // 工作台用它自己已有的公共液完成 Fill，订单最终照常交付。
+        Assert.Equal(ExecutionState.Delivered, execution.State);
     }
 
     [Fact]
@@ -391,13 +404,18 @@ public sealed class CommitContractTests
 
         Assert.Equal(ExecutionState.Failed, execution.Run());
 
-        var gateCommit = Assert.Single(observer.Commits, commit =>
-            commit.Facts is not null && commit.Facts.Any(fact => fact is GateOpenedFact));
+        // 两道闸门各产生一次放闸事实；这里取资源区→主工作台区那一道（部分放闸）。
+        var gateCommit = observer.Commits.First(commit =>
+            commit.Facts is not null && commit.Facts.Any(fact =>
+                fact is GateOpenedFact opened && opened.GateIndex == 0));
         var gateFact = Assert.Single(gateCommit.Facts!, fact => fact is GateOpenedFact) as GateOpenedFact;
         Assert.Equal(1, gateFact!.AcceptedJarCount);
         Assert.Equal(2, gateFact.RequestedJarCount);
         Assert.True(gateFact.Partial);
         Assert.Equal("TargetJarCapacityReached", gateFact.StopReason);
+
+        // 放闸登记由通道处理提交承载：同一次提交必须同时落下通道级事实。
+        Assert.Contains(gateCommit.Facts!, fact => fact is MovementProcessedFact);
     }
 
     [Fact]
@@ -749,8 +767,10 @@ public sealed class CommitContractTests
     }
 
     [Fact]
-    public void GateExpansionRecordsReadDependencies()
+    public void GateMovementExpansionRecordsReadDependencies()
     {
+        // 放闸不再走内联展开器：通道处理提交自己登记"计划尝试"的 primitive 与读取依赖。
+        // 契约不变——世界账本仍然记录这次处理读过哪些区约束。
         var source = new Zone(
             "资源区",
             jarCapacity: 4,
@@ -764,27 +784,31 @@ public sealed class CommitContractTests
         var jar = TestData.Jar("圆");
         source.AddJar(jar);
 
-        var outcome = CommitExpanders.ExpandGate(
-            "资源区",
-            "主工作台区",
-            source,
-            target,
-            jarCapacity: 2,
-            liquidCapacity: 2,
-            acceptedLiquids: new HashSet<LiquidMark> { LiquidMark.Yang },
-            requested: [jar],
-            liquidType: LiquidMark.Yang,
-            liquidCount: 1,
-            executionId: 3,
-            availableLiquid: 1);
+        var registration = new MovementRegistration(
+            1,
+            MovementBoundary.ResourceToMain,
+            MovementOrigin.ExecutionGate,
+            3,
+            0,
+            "test:gate:read-dependencies",
+            [jar],
+            LiquidMark.Yang,
+            1,
+            2,
+            2,
+            new HashSet<LiquidMark> { LiquidMark.Yang });
 
-        var expansion = Assert.IsType<ExpansionResult>(outcome.Result);
+        var dependencies = MovementChannelProcessor.ReadDependencies(source, target, registration);
         Assert.Contains(
-            expansion.ReadDependencies,
+            dependencies,
             dependency => dependency.Kind == DependencyKind.ZoneJarCount && dependency.Key == "主工作台区");
         Assert.Contains(
-            expansion.ReadDependencies,
+            dependencies,
             dependency => dependency.Kind == DependencyKind.ZoneLiquidCount && dependency.Key == "资源区");
+
+        var ops = MovementChannelProcessor.PlannedOps(source, target, registration);
+        Assert.Same(jar, Assert.Single(ops.OfType<JarTransferOp>()).Jar);
+        Assert.Equal(1, Assert.Single(ops.OfType<ReservedLiquidTransferOp>()).Count);
     }
 
     private sealed class ProbeObserver(bool wantsSnapshot) : IWorldCommitObserver

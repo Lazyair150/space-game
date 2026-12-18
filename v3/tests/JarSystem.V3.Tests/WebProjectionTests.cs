@@ -151,6 +151,45 @@ public sealed class WebProjectionTests
     }
 
     [Fact]
+    public void HostStateExposesPublishedBootstrapOptionsAcrossRecreation()
+    {
+        using var host = new V3SessionDispatcher();
+
+        var initial = host.InvokeState((_, _, options) => options);
+        Assert.Equal(64, initial.ResourceJarCapacity);
+        Assert.Equal(64, initial.ResourceLiquidCapacity);
+        Assert.Equal(V3Liquid.Yin, initial.InitialResourceLiquidType);
+        Assert.Equal(6, initial.InitialResourceLiquidCount);
+        Assert.NotNull(initial.ResourceAcceptedLiquids);
+
+        var replacement = new V3WorldOptions(
+            ResourceJarCapacity: 11,
+            ResourceLiquidCapacity: 12,
+            InitialResourceLiquidType: V3Liquid.Yang,
+            InitialResourceLiquidCount: 3,
+            ResourceAcceptedLiquids: [V3Liquid.Yin, V3Liquid.Yang]);
+        host.RecreateWorld(replacement);
+
+        var published = host.InvokeState((_, _, options) => options);
+        Assert.Equal(11, published.ResourceJarCapacity);
+        Assert.Equal(12, published.ResourceLiquidCapacity);
+        Assert.Equal(V3Liquid.Yang, published.InitialResourceLiquidType);
+        Assert.Equal(3, published.InitialResourceLiquidCount);
+        Assert.Equal([V3Liquid.Yin, V3Liquid.Yang], published.ResourceAcceptedLiquids);
+
+        // 失败的重建不能把已发布选项切走；默认接受的液性必须显式解析成 Core 的默认集合。
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            host.RecreateWorld(new V3WorldOptions(InitialResourceLiquidCount: -1)));
+        var afterFailure = host.InvokeState((_, _, options) => options);
+        Assert.Equal(11, afterFailure.ResourceJarCapacity);
+        Assert.Equal(3, afterFailure.InitialResourceLiquidCount);
+
+        host.RecreateWorld(new V3WorldOptions());
+        var defaults = host.InvokeState((_, _, options) => options);
+        Assert.Equal([V3Liquid.Yin, V3Liquid.Yang], defaults.ResourceAcceptedLiquids);
+    }
+
+    [Fact]
     public void FailedWorldRecreationKeepsThePublishedSessionAndSupplyPair()
     {
         using var host = new V3SessionDispatcher();

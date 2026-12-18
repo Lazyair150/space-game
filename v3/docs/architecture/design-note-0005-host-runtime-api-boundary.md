@@ -4,6 +4,8 @@
 > 日期：2026-12-06
 > 适用范围：V3 作为游戏世界规则模块的第一版宿主接入
 
+> **现状校正（2026-12-15）**：本文是 V1 宿主边界的设计记录。第 4 节“Jar 目前没有 Core 稳定 ID；V1 Runtime 以对象引用身份维护 JarId 映射”已被 ADR-0005 与当前实现替代：Core `Jar.Id` 已是稳定身份，Runtime 的 `V3JarId` 由 `Jar.Id` 派生（`src/JarSystem.V3.Runtime/V3SessionIdentityRegistry.cs:118`），快照逐只投影身份。其余接入边界仍成立。
+
 ## 背景
 
 当前 Core 的领域对象大多是 public：World、Zone、Workbench、Jar、Execution、WorldScheduler、OrderDemand 等。World 还直接暴露 Resource/Main/Secondary/Order Zone 与多个接受 Core 对象参数的命令。Web 通过 ProjectReference 直接引用 Core。

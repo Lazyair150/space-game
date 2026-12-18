@@ -1,0 +1,345 @@
+using System.Text;
+using AtbDuel.Kernel;
+using Xunit;
+
+namespace AtbDuel.Kernel.Tests;
+
+public sealed class ReplayTests
+{
+    private static UnitId Id(int value) => new(value);
+
+    private static readonly WeaponProfile Blade = new("blade", "blade", 0, TargetMode.Single, 2, 2, 1);
+    private static readonly WeaponProfile BladeBackup = new("blade-backup", "blade", 1, TargetMode.Single, 1, 1, 1);
+    private static readonly WeaponProfile Bow = new("bow", "bow", -1, TargetMode.Random, 2, 1, 3);
+
+    private static readonly IReadOnlyDictionary<string, SkillProfile> Skills =
+        new Dictionary<string, SkillProfile>(StringComparer.Ordinal)
+        {
+            ["blade"] = new("blade", TargetSide.Enemy, 1, TargetMode.Single, EffectKind.Damage, 4, 1, false),
+            ["bow"] = new("bow", TargetSide.Enemy, 3, TargetMode.Random, EffectKind.Damage, 2, 1, false),
+        };
+
+    private static UnitSeed[] SampleUnits(bool reverse = false)
+    {
+        UnitSeed[] units =
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 3, 2, maxHp: 8, currentWeapon: Blade, reserveWeapon: BladeBackup),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 2, maxHp: 8, currentWeapon: Bow),
+        ];
+        return reverse ? units.Reverse().ToArray() : units;
+    }
+
+    private static KernelMatch PlaySample(
+        ulong seed = 11,
+        bool reverseUnits = false,
+        ActionRegistry? actions = null,
+        string? rulesetId = null)
+    {
+        var match = rulesetId is null
+            ? KernelMatch.Create(seed, SampleUnits(reverseUnits), actions: actions, skills: Skills)
+            : KernelMatch.Create(seed, SampleUnits(reverseUnits), actions: actions, skills: Skills, rulesetId: rulesetId);
+        Assert.True(match.BeginBattle());
+        for (var step = 0; step < 200 && match.State.Battle.Phase == KernelPhase.Battle; step++)
+        {
+            var battle = match.State.Battle;
+            if (battle.PendingUnitId is UnitId pending)
+            {
+                var actor = battle.Find(pending)!;
+                var enemy = battle.Units.FirstOrDefault(u => !u.Dead && u.Side != actor.Side);
+                if (enemy is not null)
+                {
+                    var attack = new KernelPlan([new PlanStep(BaselineActions.CombatAttack, enemy.Id)]);
+                    if (match.SubmitPlan(attack).Accepted)
+                    {
+                        continue;
+                    }
+                }
+
+                if (actor.Reserve is not null)
+                {
+                    var switchWeapon = new KernelPlan([new PlanStep(BaselineActions.PrepSwitch)]);
+                    if (match.SubmitPlan(switchWeapon).Accepted)
+                    {
+                        continue;
+                    }
+                }
+
+                Assert.True(match.SubmitPlan(KernelPlan.Empty).Accepted);
+            }
+            else
+            {
+                Assert.True(match.AdvanceTick());
+            }
+        }
+
+        Assert.Equal(KernelPhase.GameOver, match.State.Battle.Phase);
+        Assert.Equal(KernelOutcome.Player0Win, match.State.Battle.Outcome);
+        return match;
+    }
+
+    private static string DescribeState(KernelMatch match)
+    {
+        var sb = new StringBuilder();
+        var b = match.State.Battle;
+        sb.Append($"rev={match.Revision};phase={b.Phase};round={b.Round};tick={b.WorldTick};stop={b.StopTick};pending={b.PendingUnitId};outcome={b.Outcome};events={match.Events.Count}");
+        foreach (var u in b.Units.OrderBy(u => u.Id))
+        {
+            var cur = u.Current is null ? "-" : $"{u.Current.Profile.Id}:{u.Current.InstanceId.Ordinal}:{u.Current.Revealed}";
+            var res = u.Reserve is null ? "-" : $"{u.Reserve.Profile.Id}:{u.Reserve.InstanceId.Ordinal}:{u.Reserve.Revealed}";
+            sb.Append($"|u{u.Id}:s{u.Side};c{u.Cell};hp{u.Hp}/{u.MaxHp};dead{u.Dead};acted{u.Acted};p{u.Progress}/{u.TickTarget};mod{u.WeaponTickModifier};cur{cur};res{res}");
+        }
+
+        return sb.ToString();
+    }
+
+    private static string DescribeCommand(KernelCommandRecord command)
+    {
+        var plan = command.Plan is null
+            ? "-"
+            : string.Join(",", command.Plan.Steps.Select(s => $"{s.ActionId}:{s.TargetUnitId}"));
+        return $"{command.CommandId}|plan={plan}|unit={command.UnitId}|newTarget={command.NewTarget}";
+    }
+
+    private static void AssertLogsEquivalent(ReplayLog expected, ReplayLog actual)
+    {
+        Assert.Equal(expected.FormatVersion, actual.FormatVersion);
+        Assert.Equal(expected.RulesetId, actual.RulesetId);
+        Assert.Equal(expected.Seed, actual.Seed);
+        Assert.Equal(expected.ConfigurationDigest, actual.ConfigurationDigest);
+        Assert.Equal(expected.FinalRevision, actual.FinalRevision);
+        Assert.Equal(expected.FinalDigest, actual.FinalDigest);
+        Assert.Equal(expected.Units, actual.Units);
+        Assert.Equal(
+            expected.Commands.Select(DescribeCommand),
+            actual.Commands.Select(DescribeCommand));
+    }
+
+    [Fact]
+    public void Export_then_replay_reproduces_state_events_and_log()
+    {
+        var original = PlaySample();
+        var log = original.ExportReplay();
+        Assert.True(log.Commands.Count >= 9);
+
+        var result = KernelMatch.Replay(log, KernelRuleset.Baseline);
+
+        Assert.True(result.Ok, result.Failure?.ToString());
+        Assert.Null(result.Failure);
+        var rebuilt = result.Match!;
+        Assert.Equal(DescribeState(original), DescribeState(rebuilt));
+        Assert.Equal(original.Events.Count, rebuilt.Events.Count);
+        AssertLogsEquivalent(log, rebuilt.ExportReplay());
+    }
+
+    [Fact]
+    public void Export_is_deterministic_and_independent_of_seed_enumeration_order()
+    {
+        var forward = PlaySample(reverseUnits: false).ExportReplay();
+        var reversed = PlaySample(reverseUnits: true).ExportReplay();
+
+        Assert.Equal(forward.Units, reversed.Units);
+        AssertLogsEquivalent(forward, reversed);
+    }
+
+    [Fact]
+    public async Task Replay_is_deterministic_under_parallel_rebuilds()
+    {
+        var log = PlaySample().ExportReplay();
+        var digests = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
+        {
+            var result = KernelMatch.Replay(log, KernelRuleset.Baseline);
+            Assert.True(result.Ok);
+            return result.Match!.ExportReplay().FinalDigest;
+        })));
+
+        Assert.All(digests, digest => Assert.Equal(log.FinalDigest, digest));
+    }
+
+    [Fact]
+    public void Replay_rejects_unsupported_format()
+    {
+        var log = PlaySample().ExportReplay();
+
+        var result = KernelMatch.Replay(log with { FormatVersion = ReplayLog.CurrentFormatVersion + 1 }, KernelRuleset.Baseline);
+
+        Assert.False(result.Ok);
+        Assert.Equal(ReplayFailureCode.UnsupportedFormat, result.Failure!.Code);
+        Assert.Equal(-1, result.Failure.CommandIndex);
+    }
+
+    [Fact]
+    public void Replay_rejects_ruleset_mismatch()
+    {
+        var log = PlaySample().ExportReplay();
+        var otherRuleset = new KernelRuleset("another.ruleset.v1", TimingPolicySet.Default, ActionRegistry.Default);
+
+        var result = KernelMatch.Replay(log, otherRuleset);
+
+        Assert.False(result.Ok);
+        Assert.Equal(ReplayFailureCode.RulesetMismatch, result.Failure!.Code);
+    }
+
+    [Fact]
+    public void Replay_rejects_configuration_tampering()
+    {
+        var log = PlaySample().ExportReplay();
+
+        var seedChanged = KernelMatch.Replay(log with { Seed = log.Seed + 1 }, KernelRuleset.Baseline);
+        Assert.False(seedChanged.Ok);
+        Assert.Equal(ReplayFailureCode.ConfigurationMismatch, seedChanged.Failure!.Code);
+
+        var unitsTampered = log.Units.ToArray();
+        unitsTampered[0] = unitsTampered[0] with { ReserveWeapon = null };
+        var unitChanged = KernelMatch.Replay(log with { Units = unitsTampered }, KernelRuleset.Baseline);
+        Assert.False(unitChanged.Ok);
+        Assert.Equal(ReplayFailureCode.ConfigurationMismatch, unitChanged.Failure!.Code);
+    }
+
+    [Fact]
+    public void Replay_rejects_unknown_and_malformed_commands()
+    {
+        var log = PlaySample().ExportReplay();
+
+        var withUnknown = log with
+        {
+            Commands = [.. log.Commands, new KernelCommandRecord("future.command")],
+        };
+        var unknown = KernelMatch.Replay(withUnknown, KernelRuleset.Baseline);
+        Assert.False(unknown.Ok);
+        Assert.Equal(ReplayFailureCode.UnsupportedCommand, unknown.Failure!.Code);
+        Assert.Equal(log.Commands.Count, unknown.Failure.CommandIndex);
+
+        var withMalformed = log with
+        {
+            Commands = [.. log.Commands, new KernelCommandRecord(KernelCommandIds.SubmitPlan)],
+        };
+        var malformed = KernelMatch.Replay(withMalformed, KernelRuleset.Baseline);
+        Assert.False(malformed.Ok);
+        Assert.Equal(ReplayFailureCode.MalformedCommand, malformed.Failure!.Code);
+        Assert.Equal(log.Commands.Count, malformed.Failure.CommandIndex);
+
+        var malformedKill = log with
+        {
+            Commands = [.. log.Commands, new KernelCommandRecord(KernelCommandIds.Kill, UnitId: Id(1), NewTarget: 9)],
+        };
+        var extraPayload = KernelMatch.Replay(malformedKill, KernelRuleset.Baseline);
+        Assert.False(extraPayload.Ok);
+        Assert.Equal(ReplayFailureCode.MalformedCommand, extraPayload.Failure!.Code);
+    }
+
+    [Fact]
+    public void Replay_rejects_a_command_that_no_longer_succeeds()
+    {
+        var log = PlaySample().ExportReplay();
+        var tampered = log with
+        {
+            Commands = [new KernelCommandRecord(KernelCommandIds.Kill, UnitId: Id(1)), .. log.Commands.Skip(1)],
+        };
+
+        var result = KernelMatch.Replay(tampered, KernelRuleset.Baseline);
+
+        Assert.False(result.Ok);
+        Assert.Equal(ReplayFailureCode.CommandRejected, result.Failure!.Code);
+        Assert.Equal(0, result.Failure.CommandIndex);
+    }
+
+    [Fact]
+    public void Replay_checks_final_revision_then_final_digest()
+    {
+        var log = PlaySample().ExportReplay();
+
+        var revisionChanged = KernelMatch.Replay(log with { FinalRevision = log.FinalRevision + 1 }, KernelRuleset.Baseline);
+        Assert.False(revisionChanged.Ok);
+        Assert.Equal(ReplayFailureCode.FinalRevisionMismatch, revisionChanged.Failure!.Code);
+
+        var flipped = (log.FinalDigest[0] == '0' ? '1' : '0') + log.FinalDigest[1..];
+        var digestChanged = KernelMatch.Replay(log with { FinalDigest = flipped }, KernelRuleset.Baseline);
+        Assert.False(digestChanged.Ok);
+        Assert.Equal(ReplayFailureCode.FinalDigestMismatch, digestChanged.Failure!.Code);
+    }
+
+    [Fact]
+    public void Replay_rejects_null_log_sections()
+    {
+        var log = PlaySample().ExportReplay();
+
+        var result = KernelMatch.Replay(log with { Commands = null! }, KernelRuleset.Baseline);
+
+        Assert.False(result.Ok);
+        Assert.Equal(ReplayFailureCode.MalformedLog, result.Failure!.Code);
+    }
+
+    private sealed class PassAction : IActionDefinition
+    {
+        public string ActionId => "test.pass";
+        public ActionLockSlot LockSlot => ActionLockSlot.Prep;
+
+        public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
+            => step.TargetUnitId is null ? null : ActionRejectCode.TargetNotAllowed;
+
+        public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
+        {
+            // Intentionally no effect; the step event and consumption are enough to prove registry replay.
+        }
+    }
+
+    [Fact]
+    public void Replay_requires_the_declared_ruleset_and_can_run_custom_actions()
+    {
+        var customActions = ActionRegistry.Default.With(new PassAction());
+        var match = KernelMatch.Create(
+            21,
+            [UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 5)],
+            actions: customActions,
+            rulesetId: "test.custom.v1");
+        Assert.True(match.BeginBattle());
+        Assert.True(match.AdvanceTick());
+        Assert.Equal(Id(1), match.State.Battle.PendingUnitId);
+        var pass = new KernelPlan([new PlanStep("test.pass")]);
+        Assert.True(match.SubmitPlan(pass).Accepted);
+        Assert.Equal(KernelOutcome.Player0Win, match.State.Battle.Outcome);
+
+        var log = match.ExportReplay();
+
+        var baselineAttempt = KernelMatch.Replay(log, KernelRuleset.Baseline);
+        Assert.False(baselineAttempt.Ok);
+        Assert.Equal(ReplayFailureCode.RulesetMismatch, baselineAttempt.Failure!.Code);
+
+        var customRuleset = new KernelRuleset("test.custom.v1", TimingPolicySet.Default, customActions);
+        var result = KernelMatch.Replay(log, customRuleset);
+        Assert.True(result.Ok, result.Failure?.ToString());
+        Assert.Equal(DescribeState(match), DescribeState(result.Match!));
+        Assert.Contains(result.Match!.Events, e => e.Event is ActionStepExecuted { ActionId: "test.pass" });
+        AssertLogsEquivalent(log, result.Match.ExportReplay());
+    }
+
+    [Fact]
+    public void Rejected_commands_and_failed_submissions_stay_out_of_the_log()
+    {
+        var match = KernelMatch.Create(3, [UnitSeed.Of(1, 2, weaponTickModifier: 0)]);
+        Assert.Empty(match.ExportReplay().Commands);
+
+        Assert.False(match.Kill(Id(1)));
+        Assert.Empty(match.ExportReplay().Commands);
+
+        Assert.True(match.BeginBattle());
+        Assert.True(match.AdvanceTick());
+        Assert.True(match.AdvanceTick());
+        var pending = match.State.Battle.PendingUnitId;
+        Assert.NotNull(pending);
+        var beforeRejected = match.ExportReplay().Commands.Count;
+
+        var rejected = match.SubmitPlan(new KernelPlan([new PlanStep(BaselineActions.CombatAttack)]));
+        Assert.False(rejected.Accepted);
+        Assert.Equal(beforeRejected, match.ExportReplay().Commands.Count);
+
+        Assert.True(match.SubmitPlan(KernelPlan.Empty).Accepted);
+        var log = match.ExportReplay();
+        Assert.Equal(beforeRejected + 1, log.Commands.Count);
+        Assert.Equal(KernelCommandIds.SubmitPlan, log.Commands[^1].CommandId);
+
+        var replay = KernelMatch.Replay(log, KernelRuleset.Baseline);
+        Assert.True(replay.Ok, replay.Failure?.ToString());
+        AssertLogsEquivalent(log, replay.Match!.ExportReplay());
+    }
+}

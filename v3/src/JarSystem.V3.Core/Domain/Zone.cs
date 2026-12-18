@@ -1,13 +1,33 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 
 namespace JarSystem.V3.Core.Domain;
 
-/// <summary>只读复核结果；不携带世界变更。</summary>
-internal readonly record struct ZoneCheck(bool Accepted, string? Reason)
+/// <summary>
+/// 只读复核被拒绝的结构化原因。
+/// 调用方按 <see cref="ZoneCheck.Kind"/> 决定控制流，不得匹配 <see cref="ZoneCheck.Reason"/> 的文字——
+/// Reason 是给人看的，Kind 才是机器判据。
+/// </summary>
+internal enum ZoneRejectKind
 {
-    public static ZoneCheck Accept() => new(true, null);
+    /// <summary>未被拒绝。</summary>
+    None,
 
-    public static ZoneCheck Reject(string reason) => new(false, reason);
+    /// <summary>该 jar 已被另一执行锁定，只有属主事务可以移动它。</summary>
+    JarOccupiedByOtherExecution,
+
+    /// <summary>其它拒绝原因（不在本区、容量不足、空槽位等）。</summary>
+    Other,
+}
+
+/// <summary>只读复核结果；不携带世界变更。</summary>
+internal readonly record struct ZoneCheck(bool Accepted, string? Reason, ZoneRejectKind Kind = ZoneRejectKind.None)
+{
+    public static ZoneCheck Accept() => new(true, null, ZoneRejectKind.None);
+
+    public static ZoneCheck Reject(string reason) => new(false, reason, ZoneRejectKind.Other);
+
+    public static ZoneCheck Reject(string reason, ZoneRejectKind kind) => new(false, reason, kind);
 }
 
 /// <summary>预留液体转移的只读复核结果；ConsumesReservation 是 Apply 应消费的冻结决定。</summary>
@@ -27,11 +47,12 @@ internal readonly record struct ReservedLiquidCheck(
 /// 区自己回答“还能不能接受一只 jar / 一份散装液”，并负责把一只 jar 或一份液体
 /// 单件转移到另一个区；一次调用是一个原子操作。
 /// </summary>
-public sealed class Zone
+internal sealed class Zone
 {
     internal Action? Changed;
 
     private readonly List<Jar> _jars = [];
+    private readonly Dictionary<JarId, Jar> _jarsById = [];
     private readonly ReadOnlyCollection<Jar> _jarsView;
     private readonly Dictionary<LiquidMark, int> _storedLiquids = [];
     private readonly Dictionary<(int ExecutionId, LiquidMark Type), int> _liquidReservations = [];
@@ -324,8 +345,16 @@ public sealed class Zone
         return true;
     }
 
-    internal void ConsumeReservedLiquid(int executionId, int count) =>
-        ConsumeReservedLiquid(executionId, Workbench?.StoredLiquidType ?? LiquidMark.Empty, count);
+    /// <summary>
+    /// 按"本区当前液种"消费预留。只对工作台区有意义——工作台有单一 <c>StoredLiquidType</c>。
+    /// 普通区没有单一液种，调用本重载会抛 <see cref="InvalidOperationException"/>：
+    /// 解析成某个具体液种会让消费变成静默 no-op，添加则插入一条永不匹配真实液种的预留。
+    /// </summary>
+    internal void ConsumeReservedLiquid(int executionId, int count)
+    {
+        if (count <= 0) return;
+        ConsumeReservedLiquid(executionId, RequireSingleLiquidType(), count);
+    }
 
     internal void ConsumeReservedLiquid(int executionId, LiquidMark type, int count)
     {
@@ -341,8 +370,14 @@ public sealed class Zone
         else _liquidReservations[key] = remaining;
     }
 
-    internal void AddReservedLiquid(int executionId, int count) =>
-        AddReservedLiquid(executionId, Workbench?.StoredLiquidType ?? LiquidMark.Empty, count);
+    /// <summary>
+    /// 按"本区当前液种"添加预留。只对工作台区有意义，理由同 <see cref="ConsumeReservedLiquid(int,int)"/>。
+    /// </summary>
+    internal void AddReservedLiquid(int executionId, int count)
+    {
+        if (count <= 0) return;
+        AddReservedLiquid(executionId, RequireSingleLiquidType(), count);
+    }
 
     internal void AddReservedLiquid(int executionId, LiquidMark type, int count)
     {
@@ -472,44 +507,60 @@ public sealed class Zone
     {
         if (IsWorkbenchSlot && Workbench is null)
             throw new InvalidOperationException($"空槽位 {Name} 不能接收 jar。");
-        if (Workbench is not null) Workbench.AddJar(jar);
-        else _jars.Add(jar);
-    }
-
-    private bool RemoveJarCore(Jar jar) =>
-        IsWorkbenchSlot && Workbench is null
-            ? false
-            : Workbench is not null ? Workbench.RemoveJar(jar) : _jars.Remove(jar);
-
-    /// <summary>目标区是否还能接受这一只 jar（容量；不判断占用）。</summary>
-    public bool CanAcceptJar(Jar jar)
-    {
-        ArgumentNullException.ThrowIfNull(jar);
-        if (IsWorkbenchSlot && Workbench is null)
+        if (Workbench is not null)
         {
-            // 空槽位关闭：不能进入、离开或经过。
-            return false;
+            Workbench.AddJar(jar);
         }
-
-        return !Jars.Contains(jar) && Jars.Count < JarCapacity;
+        else
+        {
+            _jars.Add(jar);
+            _jarsById[jar.Id] = jar;
+        }
     }
 
-    /// <summary>目标区是否还能接受一份该液性的散装液。</summary>
-    public bool CanAcceptLiquid(LiquidMark type)
+    private bool RemoveJarCore(Jar jar)
     {
         if (IsWorkbenchSlot && Workbench is null)
-        {
             return false;
-        }
-
-        if (type == LiquidMark.Empty || !AcceptedLiquids.Contains(type))
-        {
+        if (Workbench is not null)
+            return Workbench.RemoveJar(jar);
+        if (!_jars.Remove(jar))
             return false;
-        }
-
-        if (StoredLiquidCount >= LiquidCapacity) return false;
-        return Workbench is not null ? Workbench.StoredLiquidType == type : true;
+        if (_jarsById.TryGetValue(jar.Id, out var mapped) && ReferenceEquals(mapped, jar))
+            _jarsById.Remove(jar.Id);
+        return true;
     }
+
+    private int RemoveJarsCore(IReadOnlySet<Jar> jars)
+    {
+        var removed = 0;
+        for (var index = _jars.Count - 1; index >= 0; index--)
+        {
+            var jar = _jars[index];
+            if (!jars.Contains(jar)) continue;
+            _jars.RemoveAt(index);
+            if (_jarsById.TryGetValue(jar.Id, out var mapped) && ReferenceEquals(mapped, jar))
+                _jarsById.Remove(jar.Id);
+            removed++;
+        }
+
+        return removed;
+    }
+
+    /// <summary>按稳定身份查询本区（或本区工作台）当前持有的 jar；索引由持有列表的同一方法维护。</summary>
+    internal bool TryGetJar(JarId id, [NotNullWhen(true)] out Jar? jar)
+    {
+        if (Workbench is not null)
+            return Workbench.TryGetJar(id, out jar);
+        return _jarsById.TryGetValue(id, out jar);
+    }
+
+    /// <summary>目标区是否还能接受这一只 jar（空槽关闭、未持有、容量上界；ADR-0022）。</summary>
+    public bool CanAcceptJar(Jar jar) => PhysicalRules.CanAcceptJar(this, jar);
+
+    /// <summary>目标区是否还能接受一份该液性的散装液（ADR-0022）。</summary>
+    public bool CanAcceptLiquid(LiquidMark type) =>
+        PhysicalRules.CanAcceptLiquid(this, type, 1, LiquidCapacity, AcceptedLiquids);
 
     /// <summary>
     /// Check：只读复核单件 jar 转移；不改动任何区。归属冲突与旧行为一致抛异常。
@@ -518,17 +569,18 @@ public sealed class Zone
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(jar);
-        if (IsWorkbenchSlot && Workbench is null)
-            return ZoneCheck.Reject($"源区 {Name} 是空槽位，不能移出 jar。");
-        if (target.IsWorkbenchSlot && target.Workbench is null)
-            return ZoneCheck.Reject($"目标区 {target.Name} 是空槽位，不能接收 jar。");
-        if (!Jars.Contains(jar))
-            return ZoneCheck.Reject("源区不含该 jar。");
-        if (jar.ExecutionId is not null && jar.ExecutionId != executionId)
-            throw new InvalidOperationException($"jar {jar.ExecutionId} 正被占用，只有属主事务可以移动它。");
-        if (!target.CanAcceptJar(jar))
-            return ZoneCheck.Reject($"目标区 {target.Name} 容量不足，放不下该 jar。");
-        return ZoneCheck.Accept();
+        return PhysicalRules.CheckJarMove(this, target, jar, executionId) switch
+        {
+            JarMoveCheck.None => ZoneCheck.Accept(),
+            JarMoveCheck.SourceSlotClosed => ZoneCheck.Reject($"源区 {Name} 是空槽位，不能移出 jar。"),
+            JarMoveCheck.TargetSlotClosed => ZoneCheck.Reject($"目标区 {target.Name} 是空槽位，不能接收 jar。"),
+            JarMoveCheck.SourceMissing => ZoneCheck.Reject("源区不含该 jar。"),
+            JarMoveCheck.JarOccupiedByOtherExecution => ZoneCheck.Reject(
+                $"jar {jar.ExecutionId} 正被占用，只有属主事务可以移动它。",
+                ZoneRejectKind.JarOccupiedByOtherExecution),
+            JarMoveCheck.TargetCapacityReached => ZoneCheck.Reject($"目标区 {target.Name} 容量不足，放不下该 jar。"),
+            var other => throw new InvalidOperationException($"未预期的 jar 移动规则结果：{other}。"),
+        };
     }
 
     /// <summary>Apply：消费 Check 结果，不再复核；两侧静默提交后统一发布。</summary>
@@ -548,7 +600,11 @@ public sealed class Zone
         return true;
     }
 
-    /// <summary>把一只 jar 单件转移到目标区；目标不接受返回 false，源区不变。</summary>
+    /// <summary>
+    /// 把一只 jar 单件转移到目标区；目标不接受返回 false，源区不变。
+    /// jar 被另一执行占用时抛异常——与 <see cref="RemoveJar"/> 同口径：
+    /// Check 族只返回结构化结果，组合入口按 <see cref="ZoneRejectKind"/> 决定抛异常还是返回 false。
+    /// </summary>
     internal bool TryTransferJarTo(
         Zone target,
         Jar jar,
@@ -556,7 +612,17 @@ public sealed class Zone
         WorldTransitionScope? scope = null)
     {
         var check = CheckTransferJarTo(target, jar, executionId);
-        return check.Accepted && ApplyTransferJarTo(target, jar, scope);
+        if (!check.Accepted)
+        {
+            if (check.Kind == ZoneRejectKind.JarOccupiedByOtherExecution)
+            {
+                throw new InvalidOperationException(check.Reason ?? "jar 正被其它执行占用。");
+            }
+
+            return false;
+        }
+
+        return ApplyTransferJarTo(target, jar, scope);
     }
 
     /// <summary>Check：只读复核一份散装液的单件转移。</summary>
@@ -682,8 +748,16 @@ public sealed class Zone
                ApplyTransferReservedLiquidTo(target, type, executionId, check.ConsumesReservation, scope);
     }
 
-    private bool TryAddLiquidCore(LiquidMark type, int count)
-    {
+    /// <summary>
+    /// 取"本区当前液种"。只有工作台区有单一液种；普通区按液种分账，
+    /// 调用方必须显式传液种，否则无从判断。
+    /// </summary>
+    private LiquidMark RequireSingleLiquidType() =>
+        Workbench?.StoredLiquidType ??
+        throw new InvalidOperationException(
+            $"区 {Name} 不是工作台区，没有单一液种；预留操作必须显式指定液性。");
+
+    private bool TryAddLiquidCore(LiquidMark type, int count)    {
         if (IsWorkbenchSlot && Workbench is null) return false;
         if (Workbench is not null) return Workbench.TryAddLiquid(type, count, notify: false);
         if (type == LiquidMark.Empty || count <= 0) return false;
@@ -711,7 +785,9 @@ public sealed class Zone
         ArgumentNullException.ThrowIfNull(jar);
         if (jar.ExecutionId is not null && jar.ExecutionId != executionId)
         {
-            return ZoneCheck.Reject($"jar {jar.ExecutionId} 正被占用，只有属主事务可以移动它。");
+            return ZoneCheck.Reject(
+                $"jar {jar.ExecutionId} 正被占用，只有属主事务可以移动它。",
+                ZoneRejectKind.JarOccupiedByOtherExecution);
         }
 
         return Jars.Contains(jar)
@@ -732,9 +808,10 @@ public sealed class Zone
         var check = CheckRemoveJar(jar, executionId);
         if (!check.Accepted)
         {
-            if (check.Reason is { } reason && reason.Contains("占用", StringComparison.Ordinal))
+            // 控制流由结构化判据决定，不由 Reason 的文字决定。
+            if (check.Kind == ZoneRejectKind.JarOccupiedByOtherExecution)
             {
-                throw new InvalidOperationException(reason);
+                throw new InvalidOperationException(check.Reason ?? "jar 正被其它执行占用。");
             }
 
             return false;
@@ -774,7 +851,7 @@ public sealed class Zone
         var unique = new HashSet<Jar>(jars, ReferenceEqualityComparer.Instance);
         var removed = Workbench is not null
             ? Workbench.RemoveJars(unique)
-            : _jars.RemoveAll(unique.Contains);
+            : RemoveJarsCore(unique);
         if (removed != jars.Count)
             throw new InvalidOperationException("交付批次在预检后发生变化，无法完成一致提交。");
 

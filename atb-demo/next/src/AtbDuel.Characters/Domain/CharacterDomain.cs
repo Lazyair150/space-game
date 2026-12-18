@@ -1,0 +1,557 @@
+namespace AtbDuel.Characters;
+
+/// <summary>
+/// Character domain: owns the private embedded world shell port, module instances, assembly
+/// ledger/version, production runtime, derived order readouts and internal history for one unit.
+/// It knows nothing about ATB rounds, cells, HP, action locks or turn timing.
+/// Every mutation is deterministic and validated before state/version/events change.
+/// </summary>
+public sealed class CharacterDomain : IDisposable
+{
+    private readonly CharacterDomainSetup _setup;
+    private readonly ICharacterDomainBackend _backend;
+    private readonly IOrderLifecyclePolicy _lifecycle;
+    private readonly List<ModuleInstance> _modules = [];
+    private readonly List<AssemblyChangeRecord> _changes = [];
+    private readonly List<DomainEvent> _events = [];
+    private Dictionary<ModuleInstanceId, OrderMonitorReadout> _readouts = [];
+    private int _nextModuleValue = 1;
+    private int _changeSequence;
+    private int _eventSequence;
+    private int _assemblyVersion = 1;
+    private int _lastWorldTick;
+    private bool _frozen;
+    private string? _frozenReason;
+    private bool _disposed;
+
+    private CharacterDomain(
+        CharacterDomainSetup setup,
+        ICharacterDomainBackend backend,
+        IOrderLifecyclePolicy lifecycle)
+    {
+        _setup = setup;
+        _backend = backend;
+        _lifecycle = lifecycle;
+    }
+
+    public CharacterDomainId Id => _setup.Id;
+
+    public RoleCoreDefinition Role => _setup.Role;
+
+    public ShapeCatalog Shapes => _setup.Shapes;
+
+    public int AssemblyVersion => _assemblyVersion;
+
+    public int LastWorldTick => _lastWorldTick;
+
+    public bool IsFrozen => _frozen;
+
+    public string? FrozenReason => _frozenReason;
+
+    public string BackendId => _backend.BackendId;
+
+    public IReadOnlyList<ModuleInstance> Modules => _modules;
+
+    public IReadOnlyList<AssemblyChangeRecord> AssemblyChanges => _changes;
+
+    public IReadOnlyList<DomainEvent> Events => _events;
+
+    public IReadOnlyList<OrderMonitorReadout> Readouts =>
+        _readouts.Values.OrderBy(r => r.ModuleId.Value).ToArray();
+
+    public OrderMonitorReadout? FindReadout(ModuleInstanceId moduleId) =>
+        _readouts.TryGetValue(moduleId, out var readout) ? readout : null;
+
+    public static CharacterDomain Create(
+        CharacterDomainSetup setup,
+        ICharacterDomainBackendFactory factory,
+        IOrderLifecyclePolicy? lifecycle = null)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        ArgumentNullException.ThrowIfNull(factory);
+        ValidateSetup(setup);
+        var backend = factory.Create(new CharacterDomainBackendSpec(setup.Shapes, setup))
+                      ?? throw new InvalidOperationException("Backend factory returned null.");
+        return new CharacterDomain(setup, backend, lifecycle ?? StatelessOrderLifecyclePolicy.Instance);
+    }
+
+    public ProducerModuleInstance CreateProducer(ProducerModuleDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        EnsureValid(ContentValidation.Validate(definition, _setup.Shapes));
+        var instance = new ProducerModuleInstance(NextModuleId(), definition);
+        _modules.Add(instance);
+        return instance;
+    }
+
+    public WorkbenchModuleInstance CreateWorkbench(WorkbenchModuleDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        EnsureValid(ContentValidation.Validate(definition, _setup.Shapes));
+        var instance = new WorkbenchModuleInstance(NextModuleId(), definition);
+        _modules.Add(instance);
+        return instance;
+    }
+
+    public OrderModuleInstance CreateOrder(OrderModuleDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        EnsureValid(ContentValidation.Validate(definition, _setup.Shapes));
+        var instance = new OrderModuleInstance(NextModuleId(), definition);
+        _modules.Add(instance);
+        return instance;
+    }
+
+    public ResourceView CaptureResource() => _backend.CaptureResource();
+
+    /// <summary>Assembly change (configuration fact): install a created module instance.</summary>
+    public AssemblyChangeResult Install(ModuleInstanceId moduleId)
+    {
+        if (_frozen) return FrozenReject();
+        if (FindModule(moduleId) is not { } module) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleNotFound, _assemblyVersion);
+        if (module.Installed) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleAlreadyInstalled, _assemblyVersion);
+
+        BackendModuleHandle? handle = null;
+        if (module is WorkbenchModuleInstance workbench)
+        {
+            var installed = _backend.InstallWorkbench(workbench.Definition);
+            if (!installed.Accepted || installed.Handle is not BackendModuleHandle installedHandle)
+            {
+                return AssemblyChangeResult.Rejected(DomainRejectCode.BackendRejected, _assemblyVersion, installed.ErrorCode);
+            }
+
+            handle = installedHandle;
+        }
+
+        if (module is ProducerModuleInstance producer)
+        {
+            producer.ElapsedTicks = 0;
+            producer.Buffered = 0;
+        }
+
+        if (module is WorkbenchModuleInstance wb)
+        {
+            wb.Handle = handle;
+        }
+
+        module.Installed = true;
+        module.Enabled = true;
+        return CommitChange(AssemblyChangeKind.Install, module);
+    }
+
+    /// <summary>Assembly change: uninstall a module instance and release its runtime/backend attachments.</summary>
+    public AssemblyChangeResult Uninstall(ModuleInstanceId moduleId)
+    {
+        if (_frozen) return FrozenReject();
+        if (FindModule(moduleId) is not { } module) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleNotFound, _assemblyVersion);
+        if (!module.Installed) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleNotInstalled, _assemblyVersion);
+
+        if (module is WorkbenchModuleInstance workbench)
+        {
+            if (workbench.Handle is not BackendModuleHandle handle || !_backend.RemoveWorkbench(handle))
+            {
+                return AssemblyChangeResult.Rejected(DomainRejectCode.BackendRejected, _assemblyVersion);
+            }
+
+            workbench.Handle = null;
+        }
+
+        if (module is ProducerModuleInstance producer)
+        {
+            producer.ElapsedTicks = 0;
+            producer.Buffered = 0;
+        }
+
+        module.Installed = false;
+        module.Enabled = false;
+        return CommitChange(AssemblyChangeKind.Uninstall, module);
+    }
+
+    /// <summary>Assembly change: enable an installed module instance.</summary>
+    public AssemblyChangeResult Enable(ModuleInstanceId moduleId)
+    {
+        if (_frozen) return FrozenReject();
+        if (FindModule(moduleId) is not { } module) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleNotFound, _assemblyVersion);
+        if (!module.Installed) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleNotInstalled, _assemblyVersion);
+        if (module.Enabled) return AssemblyChangeResult.Rejected(DomainRejectCode.AssemblyStateUnchanged, _assemblyVersion);
+
+        module.Enabled = true;
+        return CommitChange(AssemblyChangeKind.Enable, module);
+    }
+
+    /// <summary>Assembly change: disable an installed module instance (runtime is kept, behavior stops).</summary>
+    public AssemblyChangeResult Disable(ModuleInstanceId moduleId)
+    {
+        if (_frozen) return FrozenReject();
+        if (FindModule(moduleId) is not { } module) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleNotFound, _assemblyVersion);
+        if (!module.Installed) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleNotInstalled, _assemblyVersion);
+        if (!module.Enabled) return AssemblyChangeResult.Rejected(DomainRejectCode.AssemblyStateUnchanged, _assemblyVersion);
+
+        module.Enabled = false;
+        return CommitChange(AssemblyChangeKind.Disable, module);
+    }
+
+    /// <summary>
+    /// Tick-end production and routine monitor refresh driven by the single global ATB world tick.
+    /// The domain never ticks itself; the authority calls this once per world tick in stable order.
+    /// </summary>
+    public void OnWorldTickEnd(int worldTick)
+    {
+        if (_frozen)
+        {
+            return;
+        }
+
+        if (worldTick <= _lastWorldTick)
+        {
+            throw new ArgumentOutOfRangeException(nameof(worldTick), "World tick must advance monotonically.");
+        }
+
+        _lastWorldTick = worldTick;
+
+        foreach (var module in _modules)
+        {
+            if (module is not ProducerModuleInstance producer || !producer.Installed || !producer.Enabled)
+            {
+                continue;
+            }
+
+            AdvanceProducer(producer);
+        }
+
+        RefreshMonitors(MonitorRefreshReason.WorldTickEnd);
+    }
+
+    /// <summary>
+    /// Executes an order macro entirely inside the embedded domain world. It has no outer tick,
+    /// action or lock cost; the ATB layer decides how the action itself is consumed (R3).
+    /// Legality is re-checked against the backend preview (Q6 conservative default).
+    /// </summary>
+    public OrderMacroResult ExecuteOrderMacro(ModuleInstanceId moduleId, int maxSchedulerTicks)
+    {
+        if (maxSchedulerTicks < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxSchedulerTicks), "Scheduler tick bound must be at least 1.");
+        }
+
+        if (_frozen) return new OrderMacroResult(false, DomainRejectCode.DomainFrozen, _frozenReason, null);
+        if (FindModule(moduleId) is not OrderModuleInstance order)
+        {
+            return new OrderMacroResult(false, DomainRejectCode.NotAnOrderModule, null, null);
+        }
+
+        if (!order.Installed)
+        {
+            return new OrderMacroResult(false, DomainRejectCode.ModuleNotInstalled, null, null);
+        }
+
+        if (!order.Enabled)
+        {
+            return new OrderMacroResult(false, DomainRejectCode.ModuleUnavailable, null, null);
+        }
+
+        if (!_lifecycle.CanExecute(order))
+        {
+            return new OrderMacroResult(false, DomainRejectCode.OrderLifecycleRejected, null, null);
+        }
+
+        var preview = _backend.PreviewOrder(order.Definition);
+        if (!preview.Feasible)
+        {
+            return new OrderMacroResult(false, DomainRejectCode.OrderInfeasible, preview.ErrorCode, null);
+        }
+
+        var execution = _backend.ExecuteOrder(order.Definition, maxSchedulerTicks);
+        if (execution.Outcome == OrderMacroOutcome.NotStarted)
+        {
+            return new OrderMacroResult(false, DomainRejectCode.BackendRejected, execution.ErrorCode, execution);
+        }
+
+        _lifecycle.RecordOutcome(order, execution.Outcome);
+        _events.Add(new OrderMacroCompletedEvent(
+            NextEventSequence(),
+            order.Id,
+            execution.Outcome,
+            execution.DeliveredJars,
+            execution.TotalJars));
+        RefreshMonitors(MonitorRefreshReason.OrderExecuted);
+        return new OrderMacroResult(true, null, execution.ErrorCode, execution);
+    }
+
+    /// <summary>
+    /// Validates an order action against the most recent monitor readout token and re-checks
+    /// feasibility with the backend (Q6 conservative default: readouts are derived caches).
+    /// Pure: performs no state mutation and exposes no hidden resource/order detail.
+    /// </summary>
+    public OrderActionPreviewResult PreviewOrderAction(ModuleInstanceId orderId, string? readoutToken)
+    {
+        if (_frozen)
+        {
+            return new OrderActionPreviewResult(OrderActionReadiness.Unavailable, 0, 0);
+        }
+
+        if (FindModule(orderId) is not OrderModuleInstance order)
+        {
+            return new OrderActionPreviewResult(OrderActionReadiness.NotFound, 0, 0);
+        }
+
+        if (!order.Installed || !order.Enabled || !_lifecycle.CanExecute(order))
+        {
+            return new OrderActionPreviewResult(OrderActionReadiness.Unavailable, 0, 0);
+        }
+
+        if (string.IsNullOrWhiteSpace(readoutToken))
+        {
+            return new OrderActionPreviewResult(OrderActionReadiness.ReadoutRequired, 0, 0);
+        }
+
+        if (!ReadoutStamp.TryParse(readoutToken, out var stamp) ||
+            !_readouts.TryGetValue(orderId, out var readout) ||
+            readout.Stamp != stamp)
+        {
+            return new OrderActionPreviewResult(OrderActionReadiness.ReadoutStale, 0, 0);
+        }
+
+        // Authoritative re-check at action time; if the backend changed since the readout,
+        // the cached stamp is stale rather than silently trusted.
+        var authoritative = _backend.PreviewOrder(order.Definition);
+        if (authoritative.BackendVersion != readout.Stamp.BackendVersion ||
+            authoritative.Feasible != readout.Feasible ||
+            authoritative.TotalJars != readout.TotalJars ||
+            authoritative.PlannerCost != readout.PlannerCost)
+        {
+            return new OrderActionPreviewResult(OrderActionReadiness.ReadoutStale, 0, 0);
+        }
+
+        if (!readout.Feasible)
+        {
+            return new OrderActionPreviewResult(OrderActionReadiness.Infeasible, 0, 0);
+        }
+
+        return new OrderActionPreviewResult(
+            OrderActionReadiness.Feasible,
+            authoritative.TotalJars,
+            authoritative.PlannerCost);
+    }
+
+    /// <summary>
+    /// Executes an order action only when its readout token is current and the authoritative
+    /// preview is feasible; maps failures/blocks/cancellations as terminal outcomes without
+    /// rolling back already-committed embedded-world changes.
+    /// </summary>
+    public OrderActionAttemptResult ExecuteOrderAction(
+        ModuleInstanceId orderId,
+        string? readoutToken,
+        int maxSchedulerTicks)
+    {
+        if (maxSchedulerTicks < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxSchedulerTicks), "Scheduler tick bound must be at least 1.");
+        }
+
+        var preview = PreviewOrderAction(orderId, readoutToken);
+        if (preview.Readiness != OrderActionReadiness.Feasible)
+        {
+            return new OrderActionAttemptResult(preview.Readiness, null);
+        }
+
+        var macro = ExecuteOrderMacro(orderId, maxSchedulerTicks);
+        if (macro.Execution is { } execution)
+        {
+            return new OrderActionAttemptResult(OrderActionReadiness.Feasible, execution);
+        }
+
+        var readiness = macro.Reject switch
+        {
+            DomainRejectCode.OrderInfeasible => OrderActionReadiness.Infeasible,
+            DomainRejectCode.NotAnOrderModule => OrderActionReadiness.NotFound,
+            _ => OrderActionReadiness.Unavailable,
+        };
+        return new OrderActionAttemptResult(readiness, null);
+    }
+
+    /// <summary>
+    /// Freezes the domain on unit death/leave: stops production, monitor refresh, gauge/action
+    /// and assembly changes, without rewriting the embedded world (ADR-0002/Q8 default).
+    /// </summary>
+    public bool Freeze(string reason)
+    {
+        if (_frozen)
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new ArgumentException("Freeze reason is required.", nameof(reason));
+        }
+
+        _frozen = true;
+        _frozenReason = reason;
+        _events.Add(new DomainFrozenEvent(NextEventSequence(), reason));
+        return true;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _backend.Dispose();
+    }
+
+    private void AdvanceProducer(ProducerModuleInstance producer)
+    {
+        var definition = producer.Definition;
+        producer.ElapsedTicks++;
+        if (producer.ElapsedTicks >= definition.IntervalTicks)
+        {
+            producer.ElapsedTicks = 0;
+            var room = definition.BufferCapacity - producer.Buffered;
+            var added = room <= 0 ? 0 : Math.Min(definition.AmountPerCycle, room);
+            if (added > 0)
+            {
+                producer.Buffered += added;
+                _events.Add(new ProducerProducedEvent(NextEventSequence(), producer.Id, added, producer.Buffered));
+            }
+        }
+
+        var delivered = 0;
+        var blocked = false;
+        while (producer.Buffered > 0)
+        {
+            var accepted = definition.OutputKind == ProducerOutputKind.Jar
+                ? _backend.AddJar(definition.Shape!.Value, definition.Liquid)
+                : _backend.AddLiquid(definition.Liquid, 1);
+            if (!accepted)
+            {
+                blocked = true;
+                break;
+            }
+
+            producer.Buffered--;
+            delivered++;
+        }
+
+        if (delivered > 0)
+        {
+            _events.Add(new ResourceDeliveredEvent(
+                NextEventSequence(),
+                producer.Id,
+                definition.OutputKind,
+                definition.OutputKind == ProducerOutputKind.Jar ? definition.Shape : null,
+                definition.Liquid,
+                delivered));
+        }
+
+        if (blocked)
+        {
+            _events.Add(new ProducerDeliveryBlockedEvent(NextEventSequence(), producer.Id, producer.Buffered));
+        }
+    }
+
+    private void RefreshMonitors(MonitorRefreshReason reason)
+    {
+        var next = new Dictionary<ModuleInstanceId, OrderMonitorReadout>();
+        foreach (var module in _modules)
+        {
+            if (module is not OrderModuleInstance order || !order.Installed || !order.Enabled)
+            {
+                continue;
+            }
+
+            var preview = _backend.PreviewOrder(order.Definition);
+            var stamp = new ReadoutStamp(_lastWorldTick, _assemblyVersion, preview.BackendVersion);
+            next[order.Id] = new OrderMonitorReadout(
+                order.Id,
+                stamp,
+                preview.Feasible,
+                preview.ErrorCode,
+                preview.PlannerCost,
+                preview.TotalJars);
+            _events.Add(new OrderMonitorRefreshedEvent(
+                NextEventSequence(),
+                order.Id,
+                stamp,
+                preview.Feasible,
+                preview.ErrorCode,
+                reason));
+        }
+
+        _readouts = next;
+    }
+
+    private AssemblyChangeResult CommitChange(AssemblyChangeKind kind, ModuleInstance module)
+    {
+        _assemblyVersion++;
+        var record = new AssemblyChangeRecord(++_changeSequence, _assemblyVersion, kind, module.Id, module.Kind);
+        _changes.Add(record);
+        _events.Add(new AssemblyChangedDomainEvent(NextEventSequence(), record));
+        RefreshMonitors(MonitorRefreshReason.AssemblyChanged);
+        return new AssemblyChangeResult(true, null, _assemblyVersion, record);
+    }
+
+    private AssemblyChangeResult FrozenReject() =>
+        AssemblyChangeResult.Rejected(DomainRejectCode.DomainFrozen, _assemblyVersion, _frozenReason);
+
+    private ModuleInstance? FindModule(ModuleInstanceId moduleId) =>
+        _modules.FirstOrDefault(m => m.Id == moduleId);
+
+    private ModuleInstanceId NextModuleId() => new(_nextModuleValue++);
+
+    private int NextEventSequence() => ++_eventSequence;
+
+    private static void ValidateSetup(CharacterDomainSetup setup)
+    {
+        if (setup.Shapes is null) throw new ArgumentException("Shape catalog is required.");
+        if (setup.Role is null) throw new ArgumentException("Role core is required.");
+        EnsureValid(ContentValidation.Validate(setup.Role, setup.Shapes));
+        if (setup.ResourceJarCapacity <= 0 || setup.ResourceLiquidCapacity <= 0)
+        {
+            throw new ArgumentException("Resource zone capacities must be positive.");
+        }
+
+        if (setup.ResourceAcceptedLiquids is null || setup.ResourceAcceptedLiquids.Count == 0)
+        {
+            throw new ArgumentException("Resource accepted liquids must be non-empty.");
+        }
+
+        var seen = new HashSet<LiquidKind>();
+        foreach (var liquid in setup.ResourceAcceptedLiquids)
+        {
+            if (!LiquidSemantics.IsRoleLiquid(liquid) || !seen.Add(liquid))
+            {
+                throw new ArgumentException("Resource accepted liquids must be unique Yin/Yang values.");
+            }
+        }
+
+        if (setup.InitialResourceLiquidCount < 0 || setup.InitialResourceLiquidCount > setup.ResourceLiquidCapacity)
+        {
+            throw new ArgumentException("Initial resource liquid count is out of range.");
+        }
+
+        if (!LiquidSemantics.IsValidJarLiquid(setup.InitialResourceLiquid))
+        {
+            throw new ArgumentException("Initial resource liquid kind is invalid.");
+        }
+
+        if (setup.InitialResourceLiquidCount > 0 &&
+            (!LiquidSemantics.IsRoleLiquid(setup.InitialResourceLiquid) || !seen.Contains(setup.InitialResourceLiquid)))
+        {
+            throw new ArgumentException("Initial resource liquid must be an accepted Yin/Yang liquid.");
+        }
+    }
+
+    private static void EnsureValid(IReadOnlyList<ContentError> errors)
+    {
+        if (errors.Count == 0)
+        {
+            return;
+        }
+
+        throw new ArgumentException(string.Join("; ", errors.Select(e => e.Code + " @" + e.Path + ": " + e.Message)));
+    }
+}

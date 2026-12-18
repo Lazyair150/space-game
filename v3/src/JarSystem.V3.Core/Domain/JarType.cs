@@ -1,10 +1,10 @@
-namespace JarSystem.V3.Core.Domain;
+﻿namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
 /// Jar 的完整类型状态：开放的类型编号 + 液体状态。
 /// TypeId 是计算身份；Shape 仅作为旧 API 兼容投影，不承载形状语义。
 /// </summary>
-public readonly record struct JarType
+internal readonly record struct JarType
 {
     public JarType(JarTypeId typeId, LiquidMark liquid)
     {

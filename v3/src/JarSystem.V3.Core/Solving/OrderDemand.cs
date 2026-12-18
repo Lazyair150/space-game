@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,7 +7,7 @@ using JarSystem.V3.Core.Domain;
 namespace JarSystem.V3.Core.Solving;
 
 /// <summary>订单需求：订单类型 + 类型计数向量。数量是 jar 数，装液 jar 也算一只。</summary>
-public sealed class OrderDemand
+internal sealed class OrderDemand
 {
     public OrderDemand(OrderType type, IReadOnlyDictionary<JarType, int> counts)
     {

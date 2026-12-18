@@ -1,0 +1,425 @@
+namespace AtbDuel.Kernel;
+
+internal static class BaselineActions
+{
+    public const string PrepSwap = "prep.swap";
+    public const string PrepSwitch = "prep.switch";
+    public const string CombatAttack = "combat.attack";
+    public const string CombatSkill = "combat.skill";
+    public const string CombatOrder = "combat.order";
+
+    public static IActionDefinition[] CreateAll() =>
+    [
+        new PrepSwapAction(),
+        new PrepSwitchAction(),
+        new CombatAttackAction(),
+        new CombatSkillAction(),
+        new CombatOrderAction(),
+    ];
+}
+
+internal sealed class PrepSwapAction : IActionDefinition
+{
+    public string ActionId => BaselineActions.PrepSwap;
+    public ActionLockSlot LockSlot => ActionLockSlot.Prep;
+    public string? RequiredCapability => KernelCapabilities.PrepSwap;
+
+    public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
+    {
+        if (step.TargetUnitId is not UnitId targetId)
+        {
+            return ActionRejectCode.TargetRequired;
+        }
+
+        var other = ctx.Find(targetId);
+        if (other is null)
+        {
+            return ActionRejectCode.TargetNotFound;
+        }
+
+        if (other.Dead)
+        {
+            return ActionRejectCode.TargetDead;
+        }
+
+        if (other.Id == actor.Id)
+        {
+            return ActionRejectCode.TargetSelfNotAllowed;
+        }
+
+        if (other.Side != actor.Side)
+        {
+            return ActionRejectCode.TargetMustBeAlly;
+        }
+
+        if (Math.Abs(other.Cell - actor.Cell) != 1)
+        {
+            return ActionRejectCode.TargetNotAdjacent;
+        }
+
+        return null;
+    }
+
+    public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
+    {
+        var other = ctx.Find(step.TargetUnitId!.Value)!;
+        var actorCell = actor.Cell;
+        var otherCell = other.Cell;
+        actor.Cell = otherCell;
+        other.Cell = actorCell;
+        if (ctx.IsPreview)
+        {
+            ctx.RecordPreview(new PreviewEffect(PreviewEffectKind.Swap, actor.Id, other.Id));
+            return;
+        }
+
+        ctx.Emit(new UnitsSwapped(actor.Id, other.Id, actorCell, otherCell));
+    }
+}
+
+internal sealed class PrepSwitchAction : IActionDefinition
+{
+    public string ActionId => BaselineActions.PrepSwitch;
+    public ActionLockSlot LockSlot => ActionLockSlot.Prep;
+    public string? RequiredCapability => KernelCapabilities.PrepSwitch;
+
+    public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
+    {
+        if (step.TargetUnitId is not null)
+        {
+            return ActionRejectCode.TargetNotAllowed;
+        }
+
+        return actor.Reserve is null ? ActionRejectCode.ReserveMissing : null;
+    }
+
+    public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
+    {
+        var oldCurrent = actor.Current;
+        var oldReserve = actor.Reserve!;
+        actor.Current = oldReserve;
+        actor.Reserve = oldCurrent;
+        actor.Current.Revealed = true;
+        if (oldCurrent is not null)
+        {
+            // Revealed is monotonic; an already current weapon never becomes hidden again.
+            oldCurrent.Revealed = true;
+        }
+
+        actor.WeaponTickModifier = actor.Current.Profile.TickModifier;
+        if (ctx.IsPreview)
+        {
+            ctx.RecordPreview(new PreviewEffect(PreviewEffectKind.SwitchWeapon, actor.Id, null, actor.Current.Profile.TickModifier));
+            return;
+        }
+
+        ctx.Emit(new WeaponSwitched(actor.Id, actor.Current.InstanceId, actor.Reserve?.InstanceId));
+    }
+}
+
+internal sealed class CombatAttackAction : IActionDefinition
+{
+    public string ActionId => BaselineActions.CombatAttack;
+    public ActionLockSlot LockSlot => ActionLockSlot.Combat;
+    public string? RequiredCapability => KernelCapabilities.CombatAttack;
+
+    private static WeaponProfile EffectiveProfile(UnitState actor)
+        => actor.Current?.Profile ?? UnarmedProfile.Instance;
+
+    public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
+    {
+        var profile = EffectiveProfile(actor);
+        if (profile.AttackMode == TargetMode.Single)
+        {
+            return ActionTargeting.ValidateSingleTarget(ctx, actor, step.TargetUnitId, TargetSide.Enemy, profile.Range, allowSelf: false);
+        }
+
+        return step.TargetUnitId is null ? null : ActionRejectCode.TargetNotAllowed;
+    }
+
+    public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
+    {
+        var profile = EffectiveProfile(actor);
+        switch (profile.AttackMode)
+        {
+            case TargetMode.Single:
+                ResolveSingle(ctx, actor, step.TargetUnitId, profile);
+                break;
+            case TargetMode.Group:
+                ResolveGroup(ctx, actor, profile);
+                break;
+            case TargetMode.Random:
+                ResolveRandom(ctx, actor, profile);
+                break;
+        }
+    }
+
+    private static void ResolveSingle(ActionContext ctx, UnitState actor, UnitId? targetId, WeaponProfile profile)
+    {
+        for (var hit = 0; hit < profile.HitCount; hit++)
+        {
+            var target = targetId is UnitId id ? ctx.Find(id) : null;
+            if (target is null || target.Dead || target.Side == actor.Side ||
+                Math.Abs(target.Cell - actor.Cell) > profile.Range)
+            {
+                break;
+            }
+
+            ctx.ApplyDamage(actor, target, profile.DamagePerHit);
+        }
+    }
+
+    private static void ResolveGroup(ActionContext ctx, UnitState actor, WeaponProfile profile)
+    {
+        for (var hit = 0; hit < profile.HitCount; hit++)
+        {
+            var targets = ActionTargeting.LegalTargets(ctx, actor, TargetSide.Enemy, profile.Range, allowSelf: false);
+            if (targets.Count == 0)
+            {
+                break;
+            }
+
+            foreach (var target in targets)
+            {
+                ctx.ApplyDamage(actor, target, profile.DamagePerHit);
+            }
+        }
+    }
+
+    private static void ResolveRandom(ActionContext ctx, UnitState actor, WeaponProfile profile)
+    {
+        for (var hit = 0; hit < profile.HitCount; hit++)
+        {
+            var targets = ActionTargeting.LegalTargets(ctx, actor, TargetSide.Enemy, profile.Range, allowSelf: false);
+            if (targets.Count == 0)
+            {
+                break;
+            }
+
+            if (ctx.IsPreview)
+            {
+                ctx.RecordPreview(new PreviewEffect(
+                    PreviewEffectKind.RandomChoice,
+                    actor.Id,
+                    null,
+                    profile.DamagePerHit,
+                    targets.Count));
+                continue;
+            }
+
+            var index = ctx.Rng.NextInt(targets.Count);
+            var picked = targets[index];
+            ctx.Emit(new RandomResolved("AttackTarget", targets.Count, index, picked.Id));
+            ctx.ApplyDamage(actor, picked, profile.DamagePerHit);
+        }
+    }
+}
+
+internal sealed class CombatSkillAction : IActionDefinition
+{
+    public string ActionId => BaselineActions.CombatSkill;
+    public ActionLockSlot LockSlot => ActionLockSlot.Combat;
+    public string? RequiredCapability => KernelCapabilities.CombatSkill;
+
+    private static bool TryGetSkill(ActionContext ctx, UnitState actor, out SkillProfile skill)
+    {
+        skill = null!;
+        var current = actor.Current;
+        return current is not null && ctx.Skills.TryGetValue(current.Profile.CategoryId, out skill!);
+    }
+
+    public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
+    {
+        if (actor.Current is null)
+        {
+            return ActionRejectCode.NoCurrentWeapon;
+        }
+
+        if (!TryGetSkill(ctx, actor, out var skill))
+        {
+            return ActionRejectCode.NoSkillAvailable;
+        }
+
+        if (skill.TargetMode == TargetMode.Single)
+        {
+            return ActionTargeting.ValidateSingleTarget(
+                ctx, actor, step.TargetUnitId, skill.TargetSide, skill.Range, skill.AllowSelf);
+        }
+
+        if (step.TargetUnitId is not null)
+        {
+            return ActionRejectCode.TargetNotAllowed;
+        }
+
+        return ActionTargeting.LegalTargets(ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf).Count == 0
+            ? ActionRejectCode.NoLegalTarget
+            : null;
+    }
+
+    public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
+    {
+        TryGetSkill(ctx, actor, out var skill);
+        switch (skill.TargetMode)
+        {
+            case TargetMode.Single:
+                ApplyEffect(ctx, actor, ctx.Find(step.TargetUnitId!.Value)!, skill);
+                break;
+            case TargetMode.Group:
+                foreach (var each in ActionTargeting.LegalTargets(ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf))
+                {
+                    ApplyEffect(ctx, actor, each, skill);
+                }
+
+                break;
+            case TargetMode.Random:
+                ResolveRandom(ctx, actor, skill);
+                break;
+        }
+
+        ConsumeCurrentWeapon(ctx, actor);
+    }
+
+    private static void ResolveRandom(ActionContext ctx, UnitState actor, SkillProfile skill)
+    {
+        var candidates = ActionTargeting.LegalTargets(ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf);
+        if (candidates.Count == 0)
+        {
+            return;
+        }
+
+        if (ctx.IsPreview)
+        {
+            ctx.RecordPreview(new PreviewEffect(
+                PreviewEffectKind.RandomChoice,
+                actor.Id,
+                null,
+                skill.Value,
+                candidates.Count));
+            return;
+        }
+
+        var picks = Math.Min(Math.Max(0, skill.MaxTargets), candidates.Count);
+        var remaining = new List<UnitState>(candidates);
+        for (var i = 0; i < picks; i++)
+        {
+            var index = ctx.Rng.NextInt(remaining.Count);
+            var picked = remaining[index];
+            ctx.Emit(new RandomResolved("SkillTarget", remaining.Count, index, picked.Id));
+            ApplyEffect(ctx, actor, picked, skill);
+            remaining.RemoveAt(index);
+        }
+    }
+
+    private static void ApplyEffect(ActionContext ctx, UnitState actor, UnitState target, SkillProfile skill)
+    {
+        if (skill.EffectKind == EffectKind.Damage)
+        {
+            ctx.ApplyDamage(actor, target, skill.Value);
+        }
+        else
+        {
+            ctx.ApplyHeal(actor, target, skill.Value);
+        }
+    }
+
+    private static void ConsumeCurrentWeapon(ActionContext ctx, UnitState actor)
+    {
+        var consumed = actor.Current!;
+        var promoted = actor.Reserve;
+        actor.Current = promoted;
+        actor.Reserve = null;
+        if (promoted is not null)
+        {
+            promoted.Revealed = true;
+        }
+
+        actor.WeaponTickModifier = promoted?.Profile.TickModifier ?? 0;
+        if (ctx.IsPreview)
+        {
+            ctx.RecordPreview(new PreviewEffect(PreviewEffectKind.WeaponConsumed, actor.Id, null));
+            return;
+        }
+
+        ctx.Emit(new WeaponConsumed(actor.Id, consumed.InstanceId, promoted?.InstanceId));
+    }
+}
+
+
+/// <summary>
+/// Order action: uses the combat lock, has no target and does not bind a weapon. It delegates
+/// the embedded v3 scheduler macro to <see cref="IOrderActionPort"/>; the macro's scheduler
+/// ticks are internal to the action window and never advance the outer world tick.
+/// </summary>
+internal sealed class CombatOrderAction : IActionDefinition
+{
+    public string ActionId => BaselineActions.CombatOrder;
+    public ActionLockSlot LockSlot => ActionLockSlot.Combat;
+    public string? RequiredCapability => KernelCapabilities.CombatOrder;
+
+    public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
+    {
+        if (step.TargetUnitId is not null)
+        {
+            return ActionRejectCode.TargetNotAllowed;
+        }
+
+        if (ctx.OrderActions is not IOrderActionPort port)
+        {
+            return ActionRejectCode.OrderUnavailable;
+        }
+
+        if (step.OptionId is not int orderId)
+        {
+            return ActionRejectCode.OrderSelectionRequired;
+        }
+
+        if (string.IsNullOrWhiteSpace(step.OptionVersion))
+        {
+            return ActionRejectCode.OrderReadoutRequired;
+        }
+
+        var preview = port.PreviewOrder(new OrderActionRequest(actor.Id, orderId, step.OptionVersion));
+        return preview.Readiness switch
+        {
+            OrderActionReadiness.Feasible => null,
+            OrderActionReadiness.SelectionRequired => ActionRejectCode.OrderSelectionRequired,
+            OrderActionReadiness.NotFound => ActionRejectCode.OrderNotFound,
+            OrderActionReadiness.Unavailable => ActionRejectCode.OrderUnavailable,
+            OrderActionReadiness.Infeasible => ActionRejectCode.OrderInfeasible,
+            OrderActionReadiness.ReadoutRequired => ActionRejectCode.OrderReadoutRequired,
+            OrderActionReadiness.ReadoutStale => ActionRejectCode.OrderReadoutStale,
+            _ => ActionRejectCode.OrderUnavailable,
+        };
+    }
+
+    public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
+    {
+        var port = ctx.OrderActions!;
+        var request = new OrderActionRequest(actor.Id, step.OptionId!.Value, step.OptionVersion!);
+        if (ctx.IsPreview)
+        {
+            var preview = port.PreviewOrder(request);
+            if (preview.Readiness == OrderActionReadiness.Feasible)
+            {
+                ctx.RecordPreview(new PreviewEffect(
+                    PreviewEffectKind.OrderAction,
+                    actor.Id,
+                    null,
+                    preview.TotalJars,
+                    preview.PlannerCost));
+            }
+
+            return;
+        }
+
+        var result = port.ExecuteOrder(request);
+        ctx.Emit(new OrderActionResolved(
+            actor.Id,
+            request.OrderId,
+            result.Outcome,
+            result.DeliveredJars,
+            result.TotalJars,
+            result.EventCount,
+            result.ActualCost));
+    }
+}

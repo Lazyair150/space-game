@@ -17,7 +17,10 @@ rem "chcp 65001". ASCII keeps the launcher correct on both GBK and UTF-8 hosts.
 
 set "SOLUTION=JarSystem.V3.slnx"
 set "WEB_PROJECT=src\JarSystem.V3.Web\JarSystem.V3.Web.csproj"
-set "WEB_DLL=src\JarSystem.V3.Web\bin\Release\net10.0\JarSystem.V3.Web.dll"
+rem Absolute paths: the Web process is started with the Web project directory as
+rem its working directory (see :start_web), so relative paths would not resolve.
+set "WEB_DLL=%~dp0src\JarSystem.V3.Web\bin\Release\net10.0\JarSystem.V3.Web.dll"
+set "WEB_DIR=%~dp0src\JarSystem.V3.Web"
 
 set "NO_BUILD="
 set "NO_OPEN="
@@ -56,7 +59,9 @@ if errorlevel 1 (
 netstat -ano | findstr /R /C:":5080 .*LISTENING" >nul
 if not errorlevel 1 (
     echo [JarSystem v3] Port 5080 is already in use; stop the old Web process first.
-    echo [JarSystem v3] Hint: netstat -ano ^| findstr :5080
+    echo [JarSystem v3] Owning process:
+    netstat -ano | findstr /R /C:":5080 .*LISTENING"
+    echo [JarSystem v3] Stop it with: taskkill /PID ^<pid^> /F   ^(close the Web window also works^)
     if defined PAUSE_ON_ERROR pause
     exit /b 1
 )
@@ -94,8 +99,12 @@ echo [JarSystem v3] Resource production is driven by the host Supply Cycle; Sche
 echo [JarSystem v3] Preview is read-only and reserves nothing; RunUntilIdle does not advance supply.
 echo [JarSystem v3] The browser toolbar can start/pause continuous world runs: supply first, then one Scheduler Tick.
 rem Launch the built DLL directly: it avoids "dotnet run" variability and makes
-rem --no-build mean "use these exact outputs". %~dp0 is the V3 root (content root).
-start "JarSystem V3 Web" /D "%~dp0" dotnet "%WEB_DLL%"
+rem --no-build mean "use these exact outputs".
+rem The working directory MUST be the Web project directory, not the V3 root:
+rem ASP.NET Core resolves the content root from the working directory, and
+rem wwwroot lives under the project directory. Starting from the V3 root serves
+rem every /api route but returns 404 for the page and its assets.
+start "JarSystem V3 Web" /D "%WEB_DIR%" dotnet "%WEB_DLL%"
 
 where curl >nul 2>nul
 if not errorlevel 1 goto wait_with_curl
@@ -111,7 +120,7 @@ if errorlevel 1 (
 echo [JarSystem v3] Waiting for Web readiness via PowerShell...
 for /l %%i in (1,1,15) do (
     powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5080/api/meta' -TimeoutSec 1; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>nul
-    if not errorlevel 1 goto web_ready
+    if not errorlevel 1 goto verify_page_powershell
     timeout /t 1 /nobreak >nul
 )
 goto web_timeout
@@ -120,9 +129,31 @@ goto web_timeout
 echo [JarSystem v3] Waiting for Web readiness...
 for /l %%i in (1,1,15) do (
     curl --fail --silent --max-time 1 -o nul http://127.0.0.1:5080/api/meta
-    if not errorlevel 1 goto web_ready
+    if not errorlevel 1 goto verify_page_curl
     timeout /t 1 /nobreak >nul
 )
+goto web_timeout
+
+rem The API can answer while the page itself 404s, which happens when the content
+rem root is wrong. Verify the page and its script before declaring success.
+:verify_page_powershell
+powershell -NoProfile -Command "try { $a = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5080/' -TimeoutSec 2; $b = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5080/app.js' -TimeoutSec 2; if ($a.StatusCode -eq 200 -and $b.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>nul
+if not errorlevel 1 goto web_ready
+goto page_missing
+
+:verify_page_curl
+curl --fail --silent --max-time 2 -o nul http://127.0.0.1:5080/
+if errorlevel 1 goto page_missing
+curl --fail --silent --max-time 2 -o nul http://127.0.0.1:5080/app.js
+if errorlevel 1 goto page_missing
+goto web_ready
+
+:page_missing
+echo [JarSystem v3] The API answered but the page or app.js returned a non-200 status.
+echo [JarSystem v3] The Web process is running with the wrong content root; static files are not served.
+echo [JarSystem v3] Stop the Web window and start it from the Web project directory.
+if defined PAUSE_ON_ERROR pause
+exit /b 1
 
 :web_timeout
 echo [JarSystem v3] Web did not become ready within 30 seconds; check the Web window for errors.

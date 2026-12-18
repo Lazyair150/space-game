@@ -40,6 +40,7 @@ internal static class ExecutionWorkbenchQueueTransitions
             executionId,
             scope =>
             {
+                scope.Ledger.Register(WorldCapabilityCatalog.For(TransitionKind.QueueEnqueue).ToIntent());
                 var position = queue.Enqueue(executionId, operation, source);
                 scope.AddFact(new QueueEnqueuedFact(executionId, position, source.Id, operation));
                 return WorldCommandResult.Success();
@@ -82,6 +83,7 @@ internal static class ExecutionWorkbenchQueueTransitions
                         WorldCommandRejection.InvalidState, "工作台结果尚未就绪。");
                 }
 
+                scope.Ledger.Register(WorldCapabilityCatalog.For(TransitionKind.QueueResultConsume).ToIntent());
                 result = taken;
                 resultTaken = true;
                 scope.AddFact(new QueueResultConsumedFact(executionId, source.Id, operation));

@@ -1,14 +1,18 @@
 # ADR-0006：物理世界契约——容量、占位、可用与边界结果
 
-- 状态：待设计（草案已写，待评审；本 ADR 不授权代码改动）
+- 状态：**已批准**（2026-12-15 用户评审通过；代码侧已实现，现行说明见 [03 三层契约](../03-三层契约.md)）。
 - 日期：2026-12-07
+
+> **两轴注记（2026-12-15，按 [ADR-0017](adr-0017-decision-and-implementation-status.md)）**：决策状态：**已批准**（2026-12-15 用户评审通过）；实现状态：**已完成**（代码侧已实现，现行说明见 [03 三层契约](../03-三层契约.md)）。
 - 契约版本：不变更（仅定义语义，不新增公开 API）
 - 分支：`v3/event-model-contract`
-- 关联：`解析报告-求解器与执行过程.md` §7、`architecture/adr-0005-jar-stable-identity-in-core.md`、`architecture/design-note-0003-multi-liquid-resource-inventory.md`、`docs/40-ADR-固定四位置模型边界.md`
+- 关联：[ADR-0005](adr-0005-jar-stable-identity-in-core.md)、[Design Note 0003](design-note-0003-multi-liquid-resource-inventory.md)、[ADR-0012](adr-0012-fixed-four-zone-model.md)
 
 > 术语口径（2026-12-07 用户澄清）：用户口语中的“挤压”“涌现情况”等，是对容量边界下个体不断进入/退出时产生的结果的描述，**不是独立机制，也不是设计支点**。本文统一用“边界结果”指称拒绝、部分接收、等待等结果；真正的设计点是容量上界本身，以及这些结果必须可被观察。
 
 ## 问题
+
+> **现状校正（2026-12-15）**：本节的“当前源码”是 2026-12-07 的诊断快照。所引 `src/JarSystem.V3.Core/Domain/CommitExpanders.cs` 已不存在：放闸在 ADR-0016 H3 后改由 `MovementChannelProcessor` / `ExecutionGateActionProcessor` 承担，模型快照也已按占位与可用分账（`ModelWorld.cs:109-138`）。第 1 节术语与第 2 节物理不变式仍是目标契约；历史行号仅作诊断证据，不复核现状。
 
 V3 的世界是几个刚体物理容器。每个能存资源的区域只要设定了容量，就必然有上限；到达上限时的拒绝、部分接收与等待是世界对资源流动的**正常物理响应**，不是求解器缺陷。
 
@@ -96,6 +100,5 @@ V3 的世界是几个刚体物理容器。每个能存资源的区域只要设�
 
 - [ADR-0005：Jar 稳定身份下沉到 Core](adr-0005-jar-stable-identity-in-core.md)
 - [Design Note 0003：多液种资源库存](design-note-0003-multi-liquid-resource-inventory.md)
-- [ADR-0004：固定四位置模型边界](../../docs/40-ADR-固定四位置模型边界.md)
+- [ADR-0012：固定四位置模型边界](adr-0012-fixed-four-zone-model.md)
 - [ADR-0009：设计继承与废止规则](adr-0009-design-supersession-policy.md)（本契约是目标态；旧设计去留按该规则登记）
-- [解析报告：求解器与执行过程](../../../解析报告-求解器与执行过程.md)

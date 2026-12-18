@@ -1,10 +1,10 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using JarSystem.V3.Core.Domain;
 
 namespace JarSystem.V3.Core.Solving.Model;
 
 /// <summary>模型计划中的一步；代价按设计的事件计算。</summary>
-public abstract record ModelAction(int Cost)
+internal abstract record ModelAction(int Cost)
 {
     public abstract string Describe();
 }
@@ -14,7 +14,7 @@ public abstract record ModelAction(int Cost)
 /// 执行器内部逐只/逐份调用区转移，但观察上仍是一个事件。代价=载荷件数（Jar 数 + 散装液份数）。
 /// 空放闸代价 0；部分放闸的代价按实际成功件数由执行器记录。
 /// </summary>
-public sealed record GateAction : ModelAction
+internal sealed record GateAction : ModelAction
 {
     public GateAction(
         int gateIndex,
@@ -55,7 +55,7 @@ public sealed record GateAction : ModelAction
 }
 
 /// <summary>工作台对一只 jar 的一次操作；目标 jar 已被标记为“操作过”。</summary>
-public sealed record WorkbenchAction(
+internal sealed record WorkbenchAction(
     int Zone,
     string ZoneName,
     WorkbenchOperationKind Kind,
@@ -67,13 +67,13 @@ public sealed record WorkbenchAction(
 }
 
 /// <summary>从一个阶段推进到下一个阶段；不占事件代价。</summary>
-public sealed record PhaseAdvanceAction(int FromPhase, int ToPhase) : ModelAction(0)
+internal sealed record PhaseAdvanceAction(int FromPhase, int ToPhase) : ModelAction(0)
 {
     public override string Describe() => $"推进阶段 {FromPhase} → {ToPhase}";
 }
 
 /// <summary>模型找到的计划；Cost = 放闸载荷件数 + 工作台操作数。</summary>
-public sealed class ModelPlan
+internal sealed class ModelPlan
 {
     public ModelPlan(IReadOnlyList<ModelAction> actions, int cost)
     {

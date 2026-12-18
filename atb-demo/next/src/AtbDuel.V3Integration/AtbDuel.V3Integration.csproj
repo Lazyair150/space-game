@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\AtbDuel.Characters\AtbDuel.Characters.csproj" />
+    <ProjectReference Include="..\..\..\..\v3\src\JarSystem.V3.Runtime\JarSystem.V3.Runtime.csproj" />
+  </ItemGroup>
+</Project>

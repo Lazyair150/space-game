@@ -1,7 +1,7 @@
-namespace JarSystem.V3.Core.Domain;
+﻿namespace JarSystem.V3.Core.Domain;
 
 /// <summary>世界命令被拒绝的结构化原因；成功时使用 <see cref="None"/>。</summary>
-public enum WorldCommandRejection
+internal enum WorldCommandRejection
 {
     None,
     NotOwner,
@@ -17,17 +17,23 @@ public enum WorldCommandRejection
 
 /// <summary>
 /// 世界命令的结构化结果。正常拒绝与异常路径分离：调用方可以直接读取原因，
-/// 也可以像旧的 bool 返回值一样使用（<see cref="Accepted"/> 的隐式转换）。
+/// 也可以直接当 bool 用（<see cref="Accepted"/> 的隐式转换）。
 /// </summary>
-public readonly record struct WorldCommandResult(
+internal readonly record struct WorldCommandResult(
     bool Accepted,
     WorldCommandRejection Rejection,
     string? Message,
-    SlotRejectionCode? SlotCode = null)
+    SlotRejectionCode? SlotCode = null,
+    long? MovementRegistrationId = null,
+    int? MovementChannelPosition = null)
 {
     public bool Rejected => !Accepted;
 
     public static WorldCommandResult Success() => new(true, WorldCommandRejection.None, null);
+
+    /// <summary>宿主跨区命令已登记进移动通道；实际移动在后续 tick 发生（ADR-0016 Q2）。</summary>
+    public static WorldCommandResult Registered(long registrationId, int position) =>
+        new(true, WorldCommandRejection.None, null, null, registrationId, position);
 
     public static WorldCommandResult Reject(
         WorldCommandRejection rejection,

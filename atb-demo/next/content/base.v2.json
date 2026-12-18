@@ -1,0 +1,860 @@
+{
+  "contentVersion": "2.0.0",
+  "packId": "base",
+  "version": "2.0.1",
+  "shapeCatalog": {
+    "version": 1,
+    "shapes": [
+      {
+        "id": "wood",
+        "name": "木",
+        "symbol": "木",
+        "color": "#22c55e"
+      },
+      {
+        "id": "fire",
+        "name": "火",
+        "symbol": "火",
+        "color": "#ef4444"
+      },
+      {
+        "id": "earth",
+        "name": "土",
+        "symbol": "土",
+        "color": "#d97706"
+      },
+      {
+        "id": "metal",
+        "name": "金",
+        "symbol": "金",
+        "color": "#eab308"
+      },
+      {
+        "id": "water",
+        "name": "水",
+        "symbol": "水",
+        "color": "#3b82f6"
+      }
+    ]
+  },
+  "ruleset": {
+    "cellsPerSide": 3,
+    "unitsPerSide": 3,
+    "handSize": 6,
+    "weaponsPerUnit": 2,
+    "orderSchedulerBudget": 64
+  },
+  "roles": [
+    {
+      "id": "c01",
+      "name": "铁摩",
+      "maxHp": 13,
+      "baseTick": 10,
+      "weaponCategories": [
+        "axe_hammer",
+        "long_weapon"
+      ],
+      "shape": "wood",
+      "liquid": "Yin",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c02",
+      "name": "石敢当",
+      "maxHp": 13,
+      "baseTick": 10,
+      "weaponCategories": [
+        "axe_hammer",
+        "sword_blade"
+      ],
+      "shape": "fire",
+      "liquid": "Yang",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c03",
+      "name": "雷破天",
+      "maxHp": 11,
+      "baseTick": 9,
+      "weaponCategories": [
+        "axe_hammer",
+        "sword_blade"
+      ],
+      "shape": "earth",
+      "liquid": "Yin",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c04",
+      "name": "赵长风",
+      "maxHp": 11,
+      "baseTick": 8,
+      "weaponCategories": [
+        "long_weapon",
+        "sword_blade"
+      ],
+      "shape": "metal",
+      "liquid": "Yang",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c05",
+      "name": "梅映雪",
+      "maxHp": 9,
+      "baseTick": 8,
+      "weaponCategories": [
+        "sword_blade",
+        "short_weapon"
+      ],
+      "shape": "water",
+      "liquid": "Yin",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c06",
+      "name": "燕轻掠",
+      "maxHp": 8,
+      "baseTick": 7,
+      "weaponCategories": [
+        "short_weapon",
+        "hidden_weapon"
+      ],
+      "shape": "wood",
+      "liquid": "Yang",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c07",
+      "name": "柳三变",
+      "maxHp": 10,
+      "baseTick": 8,
+      "weaponCategories": [
+        "sword_blade",
+        "short_weapon"
+      ],
+      "shape": "fire",
+      "liquid": "Yin",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c08",
+      "name": "花无缺",
+      "maxHp": 9,
+      "baseTick": 8,
+      "weaponCategories": [
+        "bow_crossbow",
+        "long_weapon"
+      ],
+      "shape": "earth",
+      "liquid": "Yang",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c09",
+      "name": "云中鹤",
+      "maxHp": 8,
+      "baseTick": 8,
+      "weaponCategories": [
+        "bow_crossbow",
+        "hidden_weapon"
+      ],
+      "shape": "metal",
+      "liquid": "Yin",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c10",
+      "name": "袖中客",
+      "maxHp": 8,
+      "baseTick": 7,
+      "weaponCategories": [
+        "hidden_weapon",
+        "short_weapon"
+      ],
+      "shape": "water",
+      "liquid": "Yang",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c11",
+      "name": "铁山靠",
+      "maxHp": 13,
+      "baseTick": 10,
+      "weaponCategories": [
+        "axe_hammer",
+        "sword_blade"
+      ],
+      "shape": "wood",
+      "liquid": "Yin",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c12",
+      "name": "白无涯",
+      "maxHp": 9,
+      "baseTick": 7,
+      "weaponCategories": [
+        "sword_blade",
+        "short_weapon"
+      ],
+      "shape": "fire",
+      "liquid": "Yang",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c13",
+      "name": "独孤行",
+      "maxHp": 10,
+      "baseTick": 8,
+      "weaponCategories": [
+        "sword_blade",
+        "long_weapon"
+      ],
+      "shape": "earth",
+      "liquid": "Yin",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c14",
+      "name": "霸天锤",
+      "maxHp": 12,
+      "baseTick": 10,
+      "weaponCategories": [
+        "axe_hammer",
+        "long_weapon"
+      ],
+      "shape": "metal",
+      "liquid": "Yang",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c15",
+      "name": "陆青锋",
+      "maxHp": 11,
+      "baseTick": 9,
+      "weaponCategories": [
+        "sword_blade",
+        "long_weapon"
+      ],
+      "shape": "water",
+      "liquid": "Yin",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c16",
+      "name": "霍流星",
+      "maxHp": 9,
+      "baseTick": 8,
+      "weaponCategories": [
+        "hidden_weapon",
+        "long_weapon"
+      ],
+      "shape": "wood",
+      "liquid": "Yang",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c17",
+      "name": "花间影",
+      "maxHp": 8,
+      "baseTick": 7,
+      "weaponCategories": [
+        "short_weapon",
+        "hidden_weapon"
+      ],
+      "shape": "fire",
+      "liquid": "Yin",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c18",
+      "name": "陈铁枪",
+      "maxHp": 12,
+      "baseTick": 9,
+      "weaponCategories": [
+        "long_weapon",
+        "axe_hammer"
+      ],
+      "shape": "earth",
+      "liquid": "Yang",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c19",
+      "name": "南宫逸",
+      "maxHp": 10,
+      "baseTick": 8,
+      "weaponCategories": [
+        "sword_blade",
+        "bow_crossbow"
+      ],
+      "shape": "metal",
+      "liquid": "Yin",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c20",
+      "name": "秦重",
+      "maxHp": 12,
+      "baseTick": 9,
+      "weaponCategories": [
+        "sword_blade",
+        "axe_hammer"
+      ],
+      "shape": "water",
+      "liquid": "Yang",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c21",
+      "name": "百里追",
+      "maxHp": 8,
+      "baseTick": 7,
+      "weaponCategories": [
+        "short_weapon",
+        "sword_blade"
+      ],
+      "shape": "wood",
+      "liquid": "Yin",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c22",
+      "name": "周铁布",
+      "maxHp": 13,
+      "baseTick": 10,
+      "weaponCategories": [
+        "axe_hammer",
+        "sword_blade"
+      ],
+      "shape": "fire",
+      "liquid": "Yang",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c23",
+      "name": "温玉",
+      "maxHp": 9,
+      "baseTick": 8,
+      "weaponCategories": [
+        "short_weapon",
+        "hidden_weapon"
+      ],
+      "shape": "earth",
+      "liquid": "Yin",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c24",
+      "name": "薛神射",
+      "maxHp": 9,
+      "baseTick": 9,
+      "weaponCategories": [
+        "bow_crossbow",
+        "hidden_weapon"
+      ],
+      "shape": "metal",
+      "liquid": "Yang",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c25",
+      "name": "慕容寒",
+      "maxHp": 11,
+      "baseTick": 8,
+      "weaponCategories": [
+        "long_weapon",
+        "sword_blade"
+      ],
+      "shape": "water",
+      "liquid": "Yin",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c26",
+      "name": "阿飞",
+      "maxHp": 9,
+      "baseTick": 7,
+      "weaponCategories": [
+        "short_weapon",
+        "sword_blade"
+      ],
+      "shape": "wood",
+      "liquid": "Yang",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c27",
+      "name": "洪七",
+      "maxHp": 12,
+      "baseTick": 9,
+      "weaponCategories": [
+        "sword_blade",
+        "axe_hammer"
+      ],
+      "shape": "fire",
+      "liquid": "Yin",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c28",
+      "name": "段无影",
+      "maxHp": 8,
+      "baseTick": 7,
+      "weaponCategories": [
+        "hidden_weapon",
+        "short_weapon"
+      ],
+      "shape": "earth",
+      "liquid": "Yang",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c29",
+      "name": "司徒远",
+      "maxHp": 10,
+      "baseTick": 9,
+      "weaponCategories": [
+        "bow_crossbow",
+        "long_weapon"
+      ],
+      "shape": "metal",
+      "liquid": "Yin",
+      "resourceZoneInitialCapacity": 6
+    },
+    {
+      "id": "c30",
+      "name": "莫千军",
+      "maxHp": 13,
+      "baseTick": 10,
+      "weaponCategories": [
+        "axe_hammer",
+        "long_weapon"
+      ],
+      "shape": "water",
+      "liquid": "Yang",
+      "resourceZoneInitialCapacity": 6
+    }
+  ],
+  "producers": [
+    {
+      "definitionId": "prod.wood.jar.yin",
+      "intervalTicks": 4,
+      "outputKind": "Jar",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": "wood",
+      "liquid": "Yin"
+    },
+    {
+      "definitionId": "prod.wood.jar.yang",
+      "intervalTicks": 5,
+      "outputKind": "Jar",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": "wood",
+      "liquid": "Yang"
+    },
+    {
+      "definitionId": "prod.wood.liquid",
+      "intervalTicks": 3,
+      "outputKind": "Liquid",
+      "amountPerCycle": 2,
+      "bufferCapacity": 3,
+      "shape": null,
+      "liquid": "Yang"
+    },
+    {
+      "definitionId": "prod.fire.jar.yin",
+      "intervalTicks": 4,
+      "outputKind": "Jar",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": "fire",
+      "liquid": "Yin"
+    },
+    {
+      "definitionId": "prod.fire.jar.yang",
+      "intervalTicks": 5,
+      "outputKind": "Jar",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": "fire",
+      "liquid": "Yang"
+    },
+    {
+      "definitionId": "prod.fire.liquid",
+      "intervalTicks": 3,
+      "outputKind": "Liquid",
+      "amountPerCycle": 2,
+      "bufferCapacity": 3,
+      "shape": null,
+      "liquid": "Yin"
+    },
+    {
+      "definitionId": "prod.earth.jar.yin",
+      "intervalTicks": 4,
+      "outputKind": "Jar",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": "earth",
+      "liquid": "Yin"
+    },
+    {
+      "definitionId": "prod.earth.jar.yang",
+      "intervalTicks": 5,
+      "outputKind": "Jar",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": "earth",
+      "liquid": "Yang"
+    },
+    {
+      "definitionId": "prod.earth.liquid",
+      "intervalTicks": 3,
+      "outputKind": "Liquid",
+      "amountPerCycle": 2,
+      "bufferCapacity": 3,
+      "shape": null,
+      "liquid": "Yang"
+    },
+    {
+      "definitionId": "prod.metal.jar.yin",
+      "intervalTicks": 4,
+      "outputKind": "Jar",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": "metal",
+      "liquid": "Yin"
+    },
+    {
+      "definitionId": "prod.metal.jar.yang",
+      "intervalTicks": 5,
+      "outputKind": "Jar",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": "metal",
+      "liquid": "Yang"
+    },
+    {
+      "definitionId": "prod.metal.liquid",
+      "intervalTicks": 3,
+      "outputKind": "Liquid",
+      "amountPerCycle": 2,
+      "bufferCapacity": 3,
+      "shape": null,
+      "liquid": "Yin"
+    },
+    {
+      "definitionId": "prod.water.jar.yin",
+      "intervalTicks": 4,
+      "outputKind": "Jar",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": "water",
+      "liquid": "Yin"
+    },
+    {
+      "definitionId": "prod.water.jar.yang",
+      "intervalTicks": 5,
+      "outputKind": "Jar",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": "water",
+      "liquid": "Yang"
+    },
+    {
+      "definitionId": "prod.water.liquid",
+      "intervalTicks": 3,
+      "outputKind": "Liquid",
+      "amountPerCycle": 2,
+      "bufferCapacity": 3,
+      "shape": null,
+      "liquid": "Yang"
+    }
+  ],
+  "workbenches": [
+    {
+      "definitionId": "wb.main.wood",
+      "slot": "Main",
+      "jarCapacity": 6,
+      "liquidCapacity": 6,
+      "mainShapes": [
+        "wood",
+        "water"
+      ],
+      "extraShapes": [
+        "earth"
+      ],
+      "acceptedLiquids": [
+        "Yin",
+        "Yang"
+      ],
+      "storedLiquidType": "Empty",
+      "storedLiquidCount": 0
+    },
+    {
+      "definitionId": "wb.main.fire",
+      "slot": "Main",
+      "jarCapacity": 6,
+      "liquidCapacity": 6,
+      "mainShapes": [
+        "fire",
+        "metal"
+      ],
+      "extraShapes": [
+        "wood"
+      ],
+      "acceptedLiquids": [
+        "Yang"
+      ],
+      "storedLiquidType": "Yang",
+      "storedLiquidCount": 0
+    },
+    {
+      "definitionId": "wb.main.earth",
+      "slot": "Main",
+      "jarCapacity": 6,
+      "liquidCapacity": 6,
+      "mainShapes": [
+        "earth",
+        "metal"
+      ],
+      "extraShapes": [
+        "water"
+      ],
+      "acceptedLiquids": [
+        "Yin"
+      ],
+      "storedLiquidType": "Yin",
+      "storedLiquidCount": 0
+    },
+    {
+      "definitionId": "wb.sec.yin",
+      "slot": "Secondary",
+      "jarCapacity": 4,
+      "liquidCapacity": 4,
+      "mainShapes": [
+        "wood",
+        "fire"
+      ],
+      "extraShapes": [
+        "metal"
+      ],
+      "acceptedLiquids": [
+        "Yin"
+      ],
+      "storedLiquidType": "Yin",
+      "storedLiquidCount": 0
+    },
+    {
+      "definitionId": "wb.sec.yang",
+      "slot": "Secondary",
+      "jarCapacity": 4,
+      "liquidCapacity": 4,
+      "mainShapes": [
+        "water",
+        "earth"
+      ],
+      "extraShapes": [
+        "fire"
+      ],
+      "acceptedLiquids": [
+        "Yang"
+      ],
+      "storedLiquidType": "Yang",
+      "storedLiquidCount": 0
+    }
+  ],
+  "orders": [
+    {
+      "definitionId": "order.01",
+      "type": "A",
+      "requirements": [
+        {
+          "shape": "wood",
+          "liquid": "Yin",
+          "count": 2
+        }
+      ],
+      "difficulty": 1
+    },
+    {
+      "definitionId": "order.02",
+      "type": "B",
+      "requirements": [
+        {
+          "shape": "fire",
+          "liquid": "Yang",
+          "count": 2
+        }
+      ],
+      "difficulty": 2
+    },
+    {
+      "definitionId": "order.03",
+      "type": "A",
+      "requirements": [
+        {
+          "shape": "earth",
+          "liquid": "Yin",
+          "count": 3
+        }
+      ],
+      "difficulty": 3
+    },
+    {
+      "definitionId": "order.04",
+      "type": "B",
+      "requirements": [
+        {
+          "shape": "metal",
+          "liquid": "Yang",
+          "count": 3
+        }
+      ],
+      "difficulty": 4
+    },
+    {
+      "definitionId": "order.05",
+      "type": "A",
+      "requirements": [
+        {
+          "shape": "water",
+          "liquid": "Yin",
+          "count": 2
+        }
+      ],
+      "difficulty": 5
+    },
+    {
+      "definitionId": "order.06",
+      "type": "B",
+      "requirements": [
+        {
+          "shape": "wood",
+          "liquid": "Yang",
+          "count": 2
+        },
+        {
+          "shape": "water",
+          "liquid": "Yang",
+          "count": 1
+        }
+      ],
+      "difficulty": 1
+    },
+    {
+      "definitionId": "order.07",
+      "type": "A",
+      "requirements": [
+        {
+          "shape": "fire",
+          "liquid": "Yang",
+          "count": 2
+        },
+        {
+          "shape": "metal",
+          "liquid": "Yang",
+          "count": 2
+        }
+      ],
+      "difficulty": 2
+    },
+    {
+      "definitionId": "order.08",
+      "type": "B",
+      "requirements": [
+        {
+          "shape": "earth",
+          "liquid": "Yin",
+          "count": 2
+        },
+        {
+          "shape": "metal",
+          "liquid": "Yin",
+          "count": 2
+        }
+      ],
+      "difficulty": 3
+    },
+    {
+      "definitionId": "order.09",
+      "type": "A",
+      "requirements": [
+        {
+          "shape": "wood",
+          "liquid": "Yin",
+          "count": 3
+        },
+        {
+          "shape": "fire",
+          "liquid": "Yin",
+          "count": 2
+        }
+      ],
+      "difficulty": 4
+    },
+    {
+      "definitionId": "order.10",
+      "type": "B",
+      "requirements": [
+        {
+          "shape": "water",
+          "liquid": "Yang",
+          "count": 3
+        },
+        {
+          "shape": "earth",
+          "liquid": "Yang",
+          "count": 2
+        }
+      ],
+      "difficulty": 5
+    },
+    {
+      "definitionId": "order.11",
+      "type": "A",
+      "requirements": [
+        {
+          "shape": "wood",
+          "liquid": "Yin",
+          "count": 4
+        },
+        {
+          "shape": "fire",
+          "liquid": "Yin",
+          "count": 3
+        },
+        {
+          "shape": "earth",
+          "liquid": "Yin",
+          "count": 2
+        }
+      ],
+      "difficulty": 1
+    },
+    {
+      "definitionId": "order.12",
+      "type": "B",
+      "requirements": [
+        {
+          "shape": "metal",
+          "liquid": "Yang",
+          "count": 4
+        },
+        {
+          "shape": "water",
+          "liquid": "Yang",
+          "count": 3
+        },
+        {
+          "shape": "fire",
+          "liquid": "Yang",
+          "count": 2
+        }
+      ],
+      "difficulty": 2
+    }
+  ]
+}

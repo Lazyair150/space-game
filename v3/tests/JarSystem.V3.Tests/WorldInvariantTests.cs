@@ -74,7 +74,7 @@ public sealed class WorldInvariantTests
         var execution = Execution.Create(world, demand);
 
         for (var attempt = 0; attempt < 10 && execution.State != ExecutionState.WaitingBench; attempt++)
-            execution.Step();
+            TestData.StepThroughGate(world, execution);
         Assert.Equal(ExecutionState.WaitingBench, execution.State);
         Assert.Empty(WorldInvariants.Check(world, new[] { execution }));
 

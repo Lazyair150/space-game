@@ -107,7 +107,14 @@ internal static class ModelFeasibilityQuantitySolver
         var inventoryVector = resourceKeys.Select(key => inventory[key]).ToArray();
 
         var benchCount = rules.Workbenches.Count;
-        var benchOccupancy = new int[benchCount];
+        // 工作台区在规划开始时的物理占用：槽内全部 Jar，含被其它执行锁定的。
+        // 口径与 ModelFeasibilityPathEvaluator.Matches 的 zone.Jars.Count 一致。
+        var benchExisting = rules.Workbenches
+            .Select(bench => ZoneAt(world, bench.Zone).Jars.Count)
+            .ToArray();
+        // 规划只会新增“来自上游”的 Jar；来源等于本区的 Jar 已经计入 benchExisting，
+        // 不能再算一次，否则会把可行分支误剪。
+        var benchIncoming = new int[benchCount];
         var benchFills = new int[benchCount];
         var benchDrains = new int[benchCount];
 
@@ -257,11 +264,15 @@ internal static class ModelFeasibilityQuantitySolver
                 .Sum(next => Math.Max(0, current
                     .Where(jar => !jar.IsHelper && jar.OperationZone == next.Zone)
                     .Sum(jar => jar.LiquidDelta)));
-            var demandOccupancy = current.Count(jar =>
-                !jar.IsHelper && jar.SourceZone <= bench.Zone);
+            var incoming = IncomingAt(bench.Zone);
+            // 辅助 Jar 的上限：液体需求决定总量；容量只限制“从上游进入本区”的那部分，
+            // 来源等于本区的辅助 Jar 已在规划开始时占槽，不新增占位。
+            var incomingRoom = Math.Max(0, bench.JarCapacity - benchExisting[benchIndex] - incoming);
+            var localSupply = ZoneAt(world, bench.Zone).Jars
+                .Count(jar => jar.ExecutionId is null && jar.Type.Liquid == bench.StoredLiquidType);
             var maxHelpers = Math.Min(
                 Math.Max(0, localConsumption + downstreamConsumption),
-                Math.Max(0, bench.JarCapacity - demandOccupancy));
+                incomingRoom + localSupply);
 
             for (var count = 0; count <= maxHelpers; count++)
                 ChooseHelpers(benchIndex, count, 0);
@@ -313,28 +324,32 @@ internal static class ModelFeasibilityQuantitySolver
 
         bool CanAddHelper(ModelJarLineage helper)
         {
-            foreach (var bench in rules.Workbenches)
+            for (var index = 0; index < rules.Workbenches.Count; index++)
             {
+                var bench = rules.Workbenches[index];
                 if (helper.SourceZone > bench.Zone || helper.OperationZone!.Value < bench.Zone)
                     continue;
 
-                var occupancy = current.Count(jar =>
-                    !jar.IsHelper && jar.SourceZone <= bench.Zone ||
-                    jar.IsHelper && jar.SourceZone <= bench.Zone &&
-                    jar.OperationZone!.Value >= bench.Zone);
-                if (occupancy + 1 > bench.JarCapacity)
+                // 来源等于本区的辅助 Jar 已在 benchExisting 里占槽，不新增占位。
+                var added = helper.SourceZone < bench.Zone ? 1 : 0;
+                if (benchExisting[index] + IncomingAt(bench.Zone) + added > bench.JarCapacity)
                     return false;
             }
             return true;
         }
+
+        /// <summary>已规划的、会从上游进入该区的 Jar 数；口径与 Matches 的 incoming 一致。</summary>
+        int IncomingAt(int zone) => current.Count(jar =>
+            jar.SourceZone < zone &&
+            (!jar.IsHelper || jar.OperationZone!.Value >= zone));
 
         void ApplyDemandEffects(ModelJarLineage option, int count, int direction)
         {
             for (var index = 0; index < rules.Workbenches.Count; index++)
             {
                 var bench = rules.Workbenches[index];
-                if (option.SourceZone <= bench.Zone)
-                    benchOccupancy[index] += direction * count;
+                if (option.SourceZone < bench.Zone)
+                    benchIncoming[index] += direction * count;
                 if (option.OperationZone == bench.Zone)
                 {
                     if (option.LiquidDelta == 1) benchFills[index] += direction * count;
@@ -347,7 +362,7 @@ internal static class ModelFeasibilityQuantitySolver
         {
             for (var index = 0; index < rules.Workbenches.Count; index++)
             {
-                if (benchOccupancy[index] > rules.Workbenches[index].JarCapacity)
+                if (benchExisting[index] + benchIncoming[index] > rules.Workbenches[index].JarCapacity)
                     return false;
             }
             return true;
@@ -358,7 +373,7 @@ internal static class ModelFeasibilityQuantitySolver
             return string.Concat(
                 groupIndex, "/", optionIndex, "/", remaining, "|",
                 string.Join(",", inventoryVector), "|",
-                string.Join(",", benchOccupancy), "|",
+                string.Join(",", benchIncoming), "|",
                 string.Join(",", benchFills), "|",
                 string.Join(",", benchDrains));
         }

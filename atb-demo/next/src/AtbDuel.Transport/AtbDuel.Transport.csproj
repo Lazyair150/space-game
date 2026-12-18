@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\AtbDuel.Contracts\AtbDuel.Contracts.csproj" />
+  </ItemGroup>
+</Project>

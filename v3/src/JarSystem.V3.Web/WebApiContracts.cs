@@ -17,7 +17,7 @@ public sealed record AddJarRequest(V3Zone Zone, V3JarType Type, Guid? Identity =
 public sealed record RemoveJarRequest(V3Zone Zone, V3JarId JarId);
 public sealed record TransferJarRequest(V3ResourceAddress Source, V3ResourceAddress Target, V3JarId JarId);
 public sealed record AddLiquidRequest(V3Zone Zone, V3Liquid Type, int Count);
-public sealed record RemoveLiquidRequest(V3Zone Zone, int Count);
+public sealed record RemoveLiquidRequest(V3Zone Zone, int Count, V3Liquid? Type = null);
 public sealed record TransferLiquidRequest(V3ResourceAddress Source, V3ResourceAddress Target, V3Liquid Type);
 public sealed record OrderLineRequest(V3JarType Type, int Count);
 public sealed record OrderRequest(V3OrderType Type, IReadOnlyList<OrderLineRequest> Lines);

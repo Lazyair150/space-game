@@ -94,6 +94,7 @@ public sealed class WorldCommitObservationTests
             jar);
 
         Assert.True(result.Accepted);
+        Assert.NotNull(TestData.ProcessHostMovement(world, world.Resource, world.Main));
         var changedMain = Assert.Single(observer.LastCommit!.ChangedZones, zone => zone.ZoneIndex == 1);
         Assert.Equal(main.Id, changedMain.WorkbenchId);
         Assert.Equal(world.Main.Generation, changedMain.SlotGeneration);

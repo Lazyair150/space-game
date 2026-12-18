@@ -1,10 +1,10 @@
-namespace JarSystem.V3.Core.Solving;
+﻿namespace JarSystem.V3.Core.Solving;
 
 /// <summary>
 /// 订单在工作区里的生命周期状态。
 /// 这是订单领域的显示/查询状态，不是执行器内部状态；执行器内部状态仍由 <see cref="ExecutionState"/> 表示。
 /// </summary>
-public enum OrderStatus
+internal enum OrderStatus
 {
     /// <summary>订单当前不可满足。</summary>
     Infeasible,
@@ -29,12 +29,18 @@ public enum OrderStatus
 
     /// <summary>执行因世界规则或前置条件失败，资源停在半成品态。</summary>
     Failed,
+
+    /// <summary>
+    /// 执行因提交故障而冻结：世界已进入故障态，该执行不会再推进，
+    /// 它持有的锁与预留等待恢复方案。它既不是"还在执行"，也不是"业务失败"。
+    /// </summary>
+    Faulted,
 }
 
 /// <summary>
 /// 把订单的可见性（是否可行）与执行实例状态映射成订单状态。
 /// </summary>
-public static class OrderStatusMapper
+internal static class OrderStatusMapper
 {
     public static string Text(OrderStatus status) => status switch
     {
@@ -46,6 +52,7 @@ public static class OrderStatusMapper
         OrderStatus.Delivery => "已交付",
         OrderStatus.Aborted => "已中止",
         OrderStatus.Failed => "失败：执行未完成",
+        OrderStatus.Faulted => "故障：提交已冻结，等待恢复",
         _ => status.ToString(),
     };
 
@@ -66,6 +73,8 @@ public static class OrderStatusMapper
             return blockedByOtherExecution ? OrderStatus.Waiting : OrderStatus.Infeasible;
         }
 
+        // 穷尽映射：新增 ExecutionState 成员时这里必须同步，否则编译期不会报错，
+        // 但运行期会静默落到 Active——所以不留兜底分支。
         return executionState.Value switch
         {
             ExecutionState.Created or ExecutionState.Locked => OrderStatus.Locked,
@@ -74,7 +83,9 @@ public static class OrderStatusMapper
             ExecutionState.Delivered => OrderStatus.Delivery,
             ExecutionState.Aborted => OrderStatus.Aborted,
             ExecutionState.Failed => OrderStatus.Failed,
-            _ => OrderStatus.Active,
+            ExecutionState.Faulted => OrderStatus.Faulted,
+            // 未定义的枚举值（例如外部强制转换）不得静默落到某个业务状态。
+            _ => throw new ArgumentOutOfRangeException(nameof(executionState), executionState, "未知的执行状态。"),
         };
     }
 }

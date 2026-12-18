@@ -190,34 +190,37 @@ public sealed class V3WorldSessionTests
     }
 
     [Fact]
-    public void AddJarRuntimeIdentityCollisionIsRejectedBeforeCoreMutation()
+    public void AddJarUsesCoreIndexAndRejectsDuplicateIdentityWithoutMutation()
     {
         using var session = V3WorldSession.Create();
         var identity = Guid.NewGuid();
-        var jarId = new V3JarId(identity);
-
-        var forwardIndex = GetIdentityIndex(session, "_jars");
-        forwardIndex.Add(jarId, null);
-
-        var before = session.CaptureSnapshot();
-        Assert.Throws<InvalidOperationException>(() => session.AddJar(
+        var added = session.AddJar(
             V3ResourceAddress.InZone(V3Zone.Resource),
             new V3JarType("圆", V3Liquid.Empty),
             identity,
-            out _));
+            out var jarId);
+        Assert.True(added.Accepted, added.Message);
+        Assert.True(CoreHasJar(session, jarId));
 
+        var before = session.CaptureSnapshot();
+        var duplicate = session.AddJar(
+            V3ResourceAddress.InZone(V3Zone.Resource),
+            new V3JarType("方", V3Liquid.Empty),
+            identity,
+            out var duplicateId);
+
+        Assert.False(duplicate.Accepted);
+        Assert.Equal(V3ErrorCode.RuleRejected, duplicate.ErrorCode);
+        Assert.Equal(default, duplicateId);
         var after = session.CaptureSnapshot();
         Assert.Equal(before.Version, after.Version);
         Assert.Equal(before.SessionRevision, after.SessionRevision);
-        Assert.Empty(Assert.Single(after.Zones, zone => zone.Zone == V3Zone.Resource).Jars);
-
-        var reverseIndex = GetIdentityIndex(session, "_jarIds");
-        Assert.Empty(reverseIndex.Keys.Cast<object>());
-        Assert.True(forwardIndex.Contains(jarId));
+        Assert.Single(Assert.Single(after.Zones, zone => zone.Zone == V3Zone.Resource).Jars);
+        Assert.True(CoreHasJar(session, jarId));
     }
 
     [Fact]
-    public void AddJarCapacityRejectionRollsBackPreRegisteredIdentity()
+    public void AddJarCapacityRejectionKeepsCoreIdentityIndexUnchanged()
     {
         using var session = V3WorldSession.Create(new V3WorldOptions(
             MainWorkbench: Workbench() with { JarCapacity = 1 }));
@@ -241,13 +244,8 @@ public sealed class V3WorldSessionTests
         Assert.Equal(before.Version, after.Version);
         Assert.Equal(before.SessionRevision, after.SessionRevision);
         Assert.Single(Assert.Single(after.Zones, zone => zone.Zone == V3Zone.Main).Jars);
-
-        var forward = GetIdentityIndex(session, "_jars");
-        var reverse = GetIdentityIndex(session, "_jarIds");
-        Assert.Single(forward.Keys.Cast<object>());
-        Assert.Single(reverse.Keys.Cast<object>());
-        Assert.True(forward.Contains(firstId));
-        Assert.DoesNotContain(rejectedId, forward.Keys.Cast<object>().OfType<V3JarId>());
+        Assert.True(CoreHasJar(session, firstId));
+        Assert.NotEqual(default, firstId);
     }
 
     [Fact]
@@ -300,6 +298,8 @@ public sealed class V3WorldSessionTests
             jarId);
 
         Assert.True(transfer.Accepted, transfer.Message);
+        Assert.NotNull(transfer.MovementRegistrationId);
+        session.AdvanceTick();
         var snapshot = session.CaptureSnapshot();
         Assert.Empty(snapshot.Zones.Single(zone => zone.Zone == V3Zone.Resource).Jars);
         Assert.Equal(jarId, Assert.Single(snapshot.Zones.Single(zone => zone.Zone == V3Zone.Main).Jars).Id);
@@ -975,18 +975,21 @@ public sealed class V3WorldSessionTests
             V3ResourceAddress.InZone(V3Zone.Resource),
             V3ResourceAddress.InWorkbench(workbenchId),
             jarId).Accepted);
+        session.AdvanceTick();
 
         Assert.True(session.AddLiquid(V3ResourceAddress.InZone(V3Zone.Resource), V3Liquid.Yin, 1).Accepted);
         Assert.True(session.TransferLiquid(
             V3ResourceAddress.InZone(V3Zone.Resource),
             V3ResourceAddress.InWorkbench(workbenchId),
             V3Liquid.Yin).Accepted);
+        session.AdvanceTick();
         Assert.True(session.RemoveLiquid(V3ResourceAddress.InWorkbench(workbenchId), 1).Accepted);
 
         Assert.True(session.TransferJar(
             V3ResourceAddress.InWorkbench(workbenchId),
             V3ResourceAddress.InZone(V3Zone.Resource),
             jarId).Accepted);
+        session.AdvanceTick();
         Assert.True(session.RemoveJar(V3ResourceAddress.InZone(V3Zone.Resource), jarId).Accepted);
 
         Assert.True(session.AddJar(
@@ -1018,11 +1021,14 @@ public sealed class V3WorldSessionTests
             "workbench-created",
             "workbench-attached",
             "jar-added",
-            "jar-transferred",
+            "jar-transfer-registered",
+            "scheduler-tick",
             "liquid-added",
-            "liquid-transferred",
+            "liquid-transfer-registered",
+            "scheduler-tick",
             "liquid-removed",
-            "jar-transferred",
+            "jar-transfer-registered",
+            "scheduler-tick",
             "jar-removed",
             "jar-added",
             "order-started",
@@ -1072,7 +1078,7 @@ public sealed class V3WorldSessionTests
     }
 
     [Fact]
-    public void RemovingJarInvalidatesItsSessionHandle()
+    public void RemovingJarInvalidatesItsCoreIdentityLookup()
     {
         using var session = V3WorldSession.Create();
 
@@ -1084,10 +1090,8 @@ public sealed class V3WorldSessionTests
 
         var removed = session.RemoveJar(V3ResourceAddress.InZone(V3Zone.Resource), removedId);
         Assert.True(removed.Accepted, removed.Message);
+        Assert.False(CoreHasJar(session, removedId));
         Assert.Empty(session.CaptureSnapshot().Zones.Single(zone => zone.Zone == V3Zone.Resource).Jars);
-
-        var reverseIndex = GetIdentityIndex(session, "_jarIds");
-        Assert.Empty(reverseIndex.Keys.Cast<object>());
 
         var repeatedRemove = session.RemoveJar(V3ResourceAddress.InZone(V3Zone.Resource), removedId);
         Assert.Equal(V3ErrorCode.NotFound, repeatedRemove.ErrorCode);
@@ -1127,18 +1131,15 @@ public sealed class V3WorldSessionTests
             item.Jars.Any(jar => jar.Id == trackedJar.Id)).Zone;
         Assert.True(session.RemoveJar(V3ResourceAddress.InZone(zone), trackedJar.Id).Accepted);
 
-        var reverseIndex = GetIdentityIndex(session, "_jarIds");
-        var activeIndex = GetIdentityIndex(session, "_jars");
-        Assert.Empty(reverseIndex.Keys.Cast<object>());
-        Assert.Empty(activeIndex.Keys.Cast<object>());
+        var removedIdentity = new V3JarId(trackedJar.Id.Value);
+        Assert.False(CoreHasJar(session, removedIdentity));
 
         var historicalEvents = session.GetExecutionEvents(handle);
         var historicalLockedJar = Assert.Single(
             Assert.Single(historicalEvents, item => item.Kind == "Locked").Jars!);
 
         Assert.Equal(trackedJar.Id, historicalLockedJar.Id);
-        Assert.Empty(reverseIndex.Keys.Cast<object>());
-        Assert.Empty(activeIndex.Keys.Cast<object>());
+        Assert.False(CoreHasJar(session, removedIdentity));
     }
 
     [Fact]
@@ -1219,10 +1220,10 @@ public sealed class V3WorldSessionTests
         var deliveredJar = Assert.Single(delivered.DeliveredJars!);
         Assert.Equal(new V3JarId(identity), deliveredJar.Id);
 
-        var activeIndex = GetIdentityIndex(session, "_jars");
-        var reverseIndex = GetIdentityIndex(session, "_jarIds");
-        Assert.False(activeIndex.Contains(new V3JarId(identity)));
-        Assert.DoesNotContain(new V3JarId(identity), reverseIndex.Values.Cast<V3JarId>());
+        Assert.False(CoreHasJar(session, new V3JarId(identity)));
+        Assert.DoesNotContain(
+            session.CaptureSnapshot().Zones.SelectMany(zone => zone.Jars),
+            jar => jar.Id == new V3JarId(identity));
 
         var added = session.AddJar(
             V3ResourceAddress.InZone(V3Zone.Resource),
@@ -1292,16 +1293,16 @@ public sealed class V3WorldSessionTests
         Assert.Equal(0, gate.JarTransfer.Remaining);
     }
 
-    private static System.Collections.IDictionary GetIdentityIndex(V3WorldSession session, string fieldName)
+    private static World GetCoreWorld(V3WorldSession session)
     {
         const System.Reflection.BindingFlags flags =
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-        var identityField = typeof(V3WorldSession).GetField("_identities", flags);
-        Assert.NotNull(identityField);
-        var registry = identityField!.GetValue(session);
-        Assert.NotNull(registry);
-        var indexField = registry!.GetType().GetField(fieldName, flags);
-        Assert.NotNull(indexField);
-        return Assert.IsAssignableFrom<System.Collections.IDictionary>(indexField!.GetValue(registry));
+        var field = typeof(V3WorldSession).GetField("_world", flags);
+        Assert.NotNull(field);
+        return Assert.IsType<World>(field!.GetValue(session));
     }
+
+    private static bool CoreHasJar(V3WorldSession session, V3JarId id) =>
+        GetCoreWorld(session).TryGetJar(new JarId(id.Value), out var jar) &&
+        jar is not null && jar.Id == new JarId(id.Value);
 }

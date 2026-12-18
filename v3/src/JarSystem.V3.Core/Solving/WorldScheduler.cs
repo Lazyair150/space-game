@@ -1,10 +1,10 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving.Model;
 
 namespace JarSystem.V3.Core.Solving;
 
-public sealed record SchedulerStep(
+internal sealed record SchedulerStep(
     int ExecutionId,
     ExecutionState Before,
     ExecutionState After,
@@ -12,22 +12,29 @@ public sealed record SchedulerStep(
     int EventCount,
     string? Description);
 
-public sealed record SchedulerTick(int Events, int Waiting, int Pumped, bool Blocked)
+internal sealed record SchedulerTick(int Events, int Waiting, int Pumped, bool Blocked)
 {
     /// <summary>本轮没有推进时的可诊断阻塞原因；Pumped 仍表示尝试泵队首次数。</summary>
     public IReadOnlyList<string> BlockReasons { get; init; } = Array.Empty<string>();
 }
 
-public sealed record SchedulerRun(int Ticks, int Events, bool Blocked);
+internal sealed record SchedulerRun(int Ticks, int Events, bool Blocked);
 
 /// <summary>
 /// 多执行实例的协调者过程：按固定顺序给每个活跃执行一次
 /// <see cref="Execution.Step"/>，并记录状态变化。工作台排队、等待、
 /// 失败与取消都由执行实例/工作台队列自己完成，调度器不做业务判断。
-/// 它是运行时协调者，不是世界实体；见 09-求解器与执行器。
+/// 它是运行时协调者，不是世界实体；见 docs/04-求解与执行.md。
 /// </summary>
-public sealed class WorldScheduler
+internal sealed class WorldScheduler
 {
+    /// <summary>
+    /// 调度轨迹的保留上限。Trace 是纯诊断记录，每 tick 每 execution 无条件追加一条，
+    /// 增长速率与 tick 数 × 执行数 成正比且与是否推进无关；不设上限会单调增长。
+    /// 同类集合在本代码库中都是有界的（提交信封 256、观察者错误 16、供给记录 512）。
+    /// </summary>
+    private const int MaxTraceSteps = 4096;
+
     private readonly World _world;
     private readonly List<Execution> _executions = new();
     private readonly ReadOnlyCollection<Execution> _executionsView;
@@ -107,6 +114,22 @@ public sealed class WorldScheduler
         var waiting = 0;
         var progressed = false;
 
+        // 区域间移动通道：每条边界每轮至多处理队首一条登记项，按边界声明顺序。
+        // 通道不阻塞：登记项被处理后即消耗，无论移动了多少个体（ADR-0016 A4 / Q1）；
+        // 世界没有处理成功时队首保持不变，留给后续 tick。
+        foreach (var channel in _world.MovementChannels)
+        {
+            if (channel.Count == 0)
+            {
+                continue;
+            }
+
+            if (_world.ProcessMovementChannelHead(channel.Boundary) is not null)
+            {
+                progressed = true;
+            }
+        }
+
         // 每个已装配工作台先获得一次执行机会；FIFO 由工作台队列自己保证。
         // 调度器按 Workbench 身份遍历，不依赖固定槽位或 Zone 引用。
         var pumped = 0;
@@ -126,6 +149,9 @@ public sealed class WorldScheduler
                 executionId: queueExecutionId,
                 scope =>
                 {
+                    // 调度器泵队首此前不登记业务意图，因此这条路径产出的 QueueResultProduced
+                    // 不受事实契约校验覆盖（缺口 A）。现在按能力目录登记。
+                    scope.Ledger.Register(WorldCapabilityCatalog.For(TransitionKind.QueueExecute).ToIntent());
                     result = queue.TryExecuteHead(scope);
                     return WorldCommandResult.Success();
                 });
@@ -176,6 +202,12 @@ public sealed class WorldScheduler
                 advanced && emitted > 0,
                 execution.Events.Count,
                 execution.Events.Count > count ? execution.Events[^1].Description : null));
+
+            // 有界保留：丢弃最旧的记录。裁剪是确定性的，不影响重放一致性。
+            if (_trace.Count > MaxTraceSteps)
+            {
+                _trace.RemoveRange(0, _trace.Count - MaxTraceSteps);
+            }
         }
 
         var stillActive = _executions.Any(e => !IsTerminal(e.State));
@@ -194,6 +226,25 @@ public sealed class WorldScheduler
         foreach (var execution in _executions.Where(e => !IsTerminal(e.State)))
         {
             var id = execution.ExecutionId ?? 0;
+            if (execution.State == ExecutionState.Gate)
+            {
+                if (!execution.HasPendingGate || execution.PendingGateBoundary is not { } boundary)
+                {
+                    reasons.Add($"执行 #{id} 处于 Gate 状态，但没有待取回的放闸登记。");
+                    continue;
+                }
+
+                var channel = _world.MovementChannelFor(boundary);
+                if (channel.Head is { } gateHead && gateHead.RegistrationId == execution.PendingGateRegistrationId)
+                {
+                    reasons.Add($"执行 #{id} 的放闸登记已是边界 {boundary} 的队首，但本轮没有被世界处理。");
+                    continue;
+                }
+
+                reasons.Add($"执行 #{id} 等待边界 {boundary} 的移动通道；当前队首不属于它的登记。");
+                continue;
+            }
+
             if (execution.State == ExecutionState.WaitingBench)
             {
                 var zone = execution.PendingWorkbenchZone;

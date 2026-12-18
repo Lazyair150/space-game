@@ -1,0 +1,423 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace AtbDuel.Kernel;
+
+/// <summary>
+/// Canonical binary encoding for replay digests. Never uses system time, thread ids,
+/// hash codes, reflection ordering or culture-sensitive formatting.
+/// </summary>
+internal static class KernelCanonical
+{
+    public static string ComputeConfigurationDigest(
+        int formatVersion,
+        string rulesetId,
+        ulong seed,
+        IEnumerable<UnitSeed> units,
+        IReadOnlyDictionary<string, SkillProfile> skills)
+    {
+        var w = new CanonicalWriter();
+        w.WriteString("atb-duel.config.v1");
+        w.WriteInt(formatVersion);
+        w.WriteString(rulesetId);
+        w.WriteUInt64(seed);
+
+        var orderedUnits = units.OrderBy(u => u.Id).ToArray();
+        w.WriteInt(orderedUnits.Length);
+        foreach (var unit in orderedUnits)
+        {
+            WriteUnitSeed(w, unit);
+        }
+
+        var keys = skills.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        w.WriteInt(keys.Length);
+        foreach (var key in keys)
+        {
+            w.WriteString(key);
+            WriteSkillProfile(w, skills[key]);
+        }
+
+        return w.ToDigest();
+    }
+
+    public static string ComputeFinalDigest(
+        string configurationDigest,
+        string rulesetId,
+        IEnumerable<KernelCommandRecord> commands,
+        MatchState state,
+        IReadOnlyList<LoggedKernelEvent> events)
+    {
+        var w = new CanonicalWriter();
+        w.WriteString("atb-duel.final.v1");
+        w.WriteString(configurationDigest);
+        w.WriteString(rulesetId);
+
+        var commandArray = commands.ToArray();
+        w.WriteInt(commandArray.Length);
+        foreach (var command in commandArray)
+        {
+            WriteCommand(w, command);
+        }
+
+        WriteState(w, state);
+        w.WriteInt(events.Count);
+        foreach (var logged in events)
+        {
+            w.WriteLong(logged.Revision);
+            w.WriteInt(logged.Sequence);
+            WriteEvent(w, logged.Event);
+        }
+
+        return w.ToDigest();
+    }
+
+    private static void WriteUnitSeed(CanonicalWriter w, UnitSeed seed)
+    {
+        WriteUnitId(w, seed.Id);
+        w.WriteInt((int)seed.Side);
+        w.WriteInt(seed.Cell);
+        w.WriteInt(seed.BaseTick);
+        w.WriteInt(seed.MaxHp);
+        w.WriteInt(seed.Hp);
+        w.WriteInt(seed.WeaponTickModifier);
+        w.WriteBool(seed.Dead);
+        WriteNullableWeaponProfile(w, seed.CurrentWeapon);
+        WriteNullableWeaponProfile(w, seed.ReserveWeapon);
+    }
+
+    private static void WriteNullableWeaponProfile(CanonicalWriter w, WeaponProfile? profile)
+    {
+        w.WriteBool(profile is not null);
+        if (profile is not null)
+        {
+            WriteWeaponProfile(w, profile);
+        }
+    }
+
+    private static void WriteWeaponProfile(CanonicalWriter w, WeaponProfile profile)
+    {
+        w.WriteString(profile.Id);
+        w.WriteString(profile.CategoryId);
+        w.WriteInt(profile.TickModifier);
+        w.WriteInt((int)profile.AttackMode);
+        w.WriteInt(profile.HitCount);
+        w.WriteInt(profile.DamagePerHit);
+        w.WriteInt(profile.Range);
+    }
+
+    private static void WriteSkillProfile(CanonicalWriter w, SkillProfile skill)
+    {
+        w.WriteString(skill.CategoryId);
+        w.WriteInt((int)skill.TargetSide);
+        w.WriteInt(skill.Range);
+        w.WriteInt((int)skill.TargetMode);
+        w.WriteInt((int)skill.EffectKind);
+        w.WriteInt(skill.Value);
+        w.WriteInt(skill.MaxTargets);
+        w.WriteBool(skill.AllowSelf);
+    }
+
+    private static void WriteCommand(CanonicalWriter w, KernelCommandRecord command)
+    {
+        w.WriteString(command.CommandId);
+        w.WriteBool(command.Plan is not null);
+        if (command.Plan is not null)
+        {
+            w.WriteInt(command.Plan.Steps.Count);
+            foreach (var step in command.Plan.Steps)
+            {
+                w.WriteString(step.ActionId);
+                WriteNullableUnitId(w, step.TargetUnitId);
+                WriteNullableInt(w, step.OptionId);
+                w.WriteString(step.OptionVersion);
+            }
+        }
+
+        WriteNullableUnitId(w, command.UnitId);
+        w.WriteBool(command.NewTarget is not null);
+        if (command.NewTarget is int newTarget)
+        {
+            w.WriteInt(newTarget);
+        }
+
+        w.WriteBool(command.AssemblyTrigger is not null);
+        if (command.AssemblyTrigger is AssemblyChangeTrigger trigger)
+        {
+            w.WriteInt((int)trigger);
+        }
+    }
+
+    private static void WriteState(CanonicalWriter w, MatchState state)
+    {
+        var meta = state.Meta;
+        var battle = state.Battle;
+        w.WriteLong(meta.Revision);
+        w.WriteUInt64(meta.Seed);
+        w.WriteInt((int)battle.Phase);
+        w.WriteInt(battle.Round);
+        w.WriteInt(battle.WorldTick);
+        WriteNullableInt(w, battle.StopTick);
+        WriteNullableUnitId(w, battle.PendingUnitId);
+        w.WriteInt((int)battle.Outcome);
+
+        var units = battle.Units.OrderBy(u => u.Id).ToArray();
+        w.WriteInt(units.Length);
+        foreach (var unit in units)
+        {
+            WriteUnitId(w, unit.Id);
+            w.WriteInt((int)unit.Side);
+            w.WriteInt(unit.Cell);
+            w.WriteInt(unit.MaxHp);
+            w.WriteInt(unit.Hp);
+            w.WriteInt(unit.BaseTick);
+            w.WriteInt(unit.WeaponTickModifier);
+            w.WriteBool(unit.Dead);
+            w.WriteBool(unit.Acted);
+            w.WriteInt(unit.Progress);
+            w.WriteInt(unit.TickTarget);
+            WriteNullableWeaponState(w, unit.Current);
+            WriteNullableWeaponState(w, unit.Reserve);
+        }
+
+        var links = state.Assembly.Links.OrderBy(l => l.Unit).ToArray();
+        w.WriteInt(links.Length);
+        foreach (var link in links)
+        {
+            WriteUnitId(w, link.Unit);
+            w.WriteInt(link.DomainId);
+            w.WriteInt(link.Version);
+        }
+    }
+
+    private static void WriteNullableWeaponState(CanonicalWriter w, WeaponState? weapon)
+    {
+        w.WriteBool(weapon is not null);
+        if (weapon is null)
+        {
+            return;
+        }
+
+        WriteWeaponInstanceId(w, weapon.InstanceId);
+        WriteWeaponProfile(w, weapon.Profile);
+        w.WriteBool(weapon.Revealed);
+    }
+
+    private static void WriteEvent(CanonicalWriter w, KernelEvent kernelEvent)
+    {
+        switch (kernelEvent)
+        {
+            case RoundStarted e:
+                w.WriteString("RoundStarted");
+                w.WriteInt(e.Round);
+                w.WriteInt(e.Targets.Count);
+                foreach (var target in e.Targets)
+                {
+                    WriteUnitId(w, target.Unit);
+                    w.WriteInt(target.TickTarget);
+                }
+
+                break;
+            case TickAdvanced e:
+                w.WriteString("TickAdvanced");
+                w.WriteInt(e.WorldTick);
+                w.WriteInt(e.Progress.Count);
+                foreach (var progress in e.Progress)
+                {
+                    WriteUnitId(w, progress.Unit);
+                    w.WriteInt(progress.Progress);
+                }
+
+                break;
+            case RandomResolved e:
+                w.WriteString("RandomResolved");
+                w.WriteString(e.Purpose);
+                w.WriteInt(e.CandidateCount);
+                w.WriteInt(e.Index);
+                WriteUnitId(w, e.Picked);
+                break;
+            case ReadySelected e:
+                w.WriteString("ReadySelected");
+                WriteUnitId(w, e.Unit);
+                w.WriteInt(e.Ready.Count);
+                foreach (var ready in e.Ready)
+                {
+                    WriteUnitId(w, ready);
+                }
+
+                w.WriteBool(e.RandomTie);
+                break;
+            case PendingCancelled e:
+                w.WriteString("PendingCancelled");
+                WriteUnitId(w, e.Unit);
+                w.WriteInt((int)e.Reason);
+                break;
+            case ActionConsumed e:
+                w.WriteString("ActionConsumed");
+                WriteUnitId(w, e.Unit);
+                break;
+            case RoundEnded e:
+                w.WriteString("RoundEnded");
+                w.WriteInt(e.Round);
+                w.WriteInt(e.StopTick);
+                break;
+            case UnitRemoved e:
+                w.WriteString("UnitRemoved");
+                WriteUnitId(w, e.Unit);
+                break;
+            case UnitAdvanced e:
+                w.WriteString("UnitAdvanced");
+                WriteUnitId(w, e.Unit);
+                w.WriteInt(e.FromCell);
+                w.WriteInt(e.ToCell);
+                break;
+            case ActionStepExecuted e:
+                w.WriteString("ActionStepExecuted");
+                w.WriteString(e.ActionId);
+                w.WriteInt((int)e.LockSlot);
+                WriteNullableUnitId(w, e.Target);
+                break;
+            case ActionSkipped e:
+                w.WriteString("ActionSkipped");
+                w.WriteString(e.ActionId);
+                w.WriteInt((int)e.Reason);
+                break;
+            case DamageDealt e:
+                w.WriteString("DamageDealt");
+                WriteUnitId(w, e.Source);
+                WriteUnitId(w, e.Target);
+                w.WriteInt(e.Amount);
+                w.WriteInt(e.BeforeHp);
+                w.WriteInt(e.AfterHp);
+                break;
+            case Healed e:
+                w.WriteString("Healed");
+                WriteUnitId(w, e.Source);
+                WriteUnitId(w, e.Target);
+                w.WriteInt(e.Amount);
+                w.WriteInt(e.BeforeHp);
+                w.WriteInt(e.AfterHp);
+                break;
+            case UnitDied e:
+                w.WriteString("UnitDied");
+                WriteUnitId(w, e.Unit);
+                break;
+            case UnitsSwapped e:
+                w.WriteString("UnitsSwapped");
+                WriteUnitId(w, e.Actor);
+                WriteUnitId(w, e.Target);
+                w.WriteInt(e.ActorCell);
+                w.WriteInt(e.TargetCell);
+                break;
+            case WeaponSwitched e:
+                w.WriteString("WeaponSwitched");
+                WriteUnitId(w, e.Unit);
+                WriteWeaponInstanceId(w, e.NewCurrent);
+                WriteNullableWeaponInstanceId(w, e.NewReserve);
+                break;
+            case WeaponConsumed e:
+                w.WriteString("WeaponConsumed");
+                WriteUnitId(w, e.Unit);
+                WriteWeaponInstanceId(w, e.Consumed);
+                WriteNullableWeaponInstanceId(w, e.Promoted);
+                break;
+            case GameEnded e:
+                w.WriteString("GameEnded");
+                w.WriteInt((int)e.Outcome);
+                break;
+            case AssemblyChanged e:
+                w.WriteString("AssemblyChanged");
+                WriteUnitId(w, e.Unit);
+                w.WriteInt(e.DomainId);
+                w.WriteInt(e.FromVersion);
+                w.WriteInt(e.ToVersion);
+                w.WriteInt((int)e.Trigger);
+                break;
+            case OrderActionResolved e:
+                w.WriteString("OrderActionResolved");
+                WriteUnitId(w, e.Actor);
+                w.WriteInt(e.OrderId);
+                w.WriteInt((int)e.Outcome);
+                w.WriteInt(e.DeliveredJars);
+                w.WriteInt(e.TotalJars);
+                w.WriteInt(e.EventCount);
+                w.WriteInt(e.ActualCost);
+                break;
+            default:
+                throw new InvalidOperationException("Unsupported kernel event in digest: " + kernelEvent.GetType().Name);
+        }
+    }
+
+    private static void WriteUnitId(CanonicalWriter w, UnitId id) => w.WriteInt(id.Value);
+
+    private static void WriteNullableUnitId(CanonicalWriter w, UnitId? id)
+    {
+        w.WriteBool(id is not null);
+        if (id is UnitId value)
+        {
+            WriteUnitId(w, value);
+        }
+    }
+
+    private static void WriteWeaponInstanceId(CanonicalWriter w, WeaponInstanceId id)
+    {
+        WriteUnitId(w, id.Owner);
+        w.WriteInt(id.Ordinal);
+    }
+
+    private static void WriteNullableWeaponInstanceId(CanonicalWriter w, WeaponInstanceId? id)
+    {
+        w.WriteBool(id is not null);
+        if (id is WeaponInstanceId value)
+        {
+            WriteWeaponInstanceId(w, value);
+        }
+    }
+
+    private static void WriteNullableInt(CanonicalWriter w, int? value)
+    {
+        w.WriteBool(value is not null);
+        if (value is int number)
+        {
+            w.WriteInt(number);
+        }
+    }
+
+    private sealed class CanonicalWriter
+    {
+        private readonly MemoryStream _stream = new();
+        private readonly BinaryWriter _writer;
+
+        public CanonicalWriter()
+        {
+            _writer = new BinaryWriter(_stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true);
+        }
+
+        public void WriteInt(int value) => _writer.Write(value);
+
+        public void WriteLong(long value) => _writer.Write(value);
+
+        public void WriteUInt64(ulong value) => _writer.Write(value);
+
+        public void WriteBool(bool value) => _writer.Write(value);
+
+        public void WriteString(string? value)
+        {
+            if (value is null)
+            {
+                _writer.Write((byte)0);
+                return;
+            }
+
+            _writer.Write((byte)1);
+            var bytes = Encoding.UTF8.GetBytes(value);
+            _writer.Write(bytes.Length);
+            _writer.Write(bytes);
+        }
+
+        public string ToDigest()
+        {
+            _writer.Flush();
+            return Convert.ToHexString(SHA256.HashData(_stream.ToArray())).ToLowerInvariant();
+        }
+    }
+}

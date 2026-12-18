@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AtbDuel.Contracts\AtbDuel.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\AtbDuel.Core\AtbDuel.Core.csproj" />
+    <ProjectReference Include="..\..\src\AtbDuel.Runtime\AtbDuel.Runtime.csproj" />
+    <ProjectReference Include="..\..\src\AtbDuel.Web\AtbDuel.Web.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\tools\AtbDuel.ContentTool\AtbDuel.ContentTool.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.1" />
+  </ItemGroup>
+</Project>

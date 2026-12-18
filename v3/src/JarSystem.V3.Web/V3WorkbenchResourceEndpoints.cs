@@ -69,7 +69,9 @@ internal static class V3WorkbenchResourceEndpoints
             }));
         
         app.MapDelete("/api/resources/liquids", ([FromBody] RemoveLiquidRequest request, V3SessionDispatcher host) =>
-            V3EndpointResults.Command(host, session => session.RemoveLiquid(V3ResourceAddress.InZone(request.Zone), request.Count)));
+            V3EndpointResults.Command(host, session => request.Type is { } type
+                ? session.RemoveLiquid(V3ResourceAddress.InZone(request.Zone), type, request.Count)
+                : session.RemoveLiquid(V3ResourceAddress.InZone(request.Zone), request.Count)));
         
         app.MapPost("/api/resources/liquids/transfer", (TransferLiquidRequest request, V3SessionDispatcher host) =>
             V3EndpointResults.Command(host, session => session.TransferLiquid(request.Source, request.Target, request.Type)));

@@ -2,7 +2,9 @@
 
 ## 状态
 
-提议中；Stage 1 Core 内部原型已实现，公开 API 暂不发布。
+已实施。Core 内部观察（`World.ObserveCommits`）已落地；对外的公开观察面由 [ADR-0010](adr-0010-observation-stream-contract.md) 定义并已发布（`GetCommits` / `GetExecutionEvents` / `LastCommitId`）。
+
+> **两轴注记（2026-12-15，按 [ADR-0017](adr-0017-decision-and-implementation-status.md)）**：决策状态：**已批准**（沿用原标签「已实施」）；实现状态：**已完成**。本注记只作口径索引，不改原状态与历史结论。
 
 ## 日期
 
@@ -102,7 +104,7 @@ public interface IWorldCommitObserver
   `WorkbenchQueueEntrySnapshot`；
 - `RunTransition` 成功路径在 `Publish` 之后通知；拒绝/写入异常零观察；
 - 观察者异常隔离，重入写命令返回 `ReentrantMutation`；
-- 新增 10 个观察测试，全量 185 tests / 0 warning。
+- 观察路径由 `WorldCommitObservationTests` 覆盖。
 
 原型边界：只覆盖 `RunTransition`；单区 `World.Try*` 仍走 `Execute`，不触发提交观察；不发布公开 API；Jar 仍无稳定身份。
 
@@ -207,28 +209,29 @@ public interface IWorldCommitObserver
 1. 写 design note：明确观察点、快照字段、`WorldCommitKind`、异常/重入规则、测试矩阵。**已完成。**
 2. 在 Core 内部实现 opt-in observer + snapshot，不公开 API；用测试消费者验证。**Stage 1 已完成（10 个观察测试）。**
 3. 测量 Gate/Operation/Deliver 场景的快照成本；若不可接受，退回“只暴露变更摘要 + 按需 Capture”。**待做。**
-4. 通过后再公开 API，并更新 docs/16、17、19、22、23。**待做。**
-5. 如果消费者不存在或成本不可接受，标记为“已评估，暂不实现”，保留 ADR。**当前仍未公开 API。**
+4. 公开 API 由 [ADR-0010](adr-0010-observation-stream-contract.md) 定义并已发布。
+5. 如果消费者不存在或成本不可接受，标记为"已评估，暂不实现"，保留 ADR。**不适用：公开 API 已由 ADR-0010 发布。**
 
 ## 验证标准
 
 - 一次成功转移产生且仅产生一次提交观察；拒绝/异常转移不产生观察。
 - 观察到的快照与提交后立即读取的 World 一致（版本、区、Jar、液体、预留）。
 - 观察者无法通过快照修改世界；重入写命令被拒绝；观察者异常不影响提交。
-- 未注册观察者时，既有 185 tests 与版本/通知行为不变。
+- 未注册观察者时，版本与通知行为不变。
 - 快照不暴露 `World`/`Zone`/`Jar` 的可变引用；嵌套集合不可变。
 - 不新增全局事件序号、历史存储或跨执行全序 API。
 
 ## 相关决策
 
-- [16-世界状态权威与修改事务设计](../16-世界状态权威与修改事务设计.md)
-- [17-领域事件与执行生命周期设计](../17-领域事件与执行生命周期设计.md)
-- [19-事件观察与故障边界设计](../19-事件观察与故障边界设计.md)
-- [22-Primitive Transition 统一契约设计与源码差异审计](../22-Primitive-Transition统一契约设计与源码差异审计.md)
-- [23-Web 语义运行可视化](../23-Web语义运行可视化.md)
-- [Design Note 0001：提交后只读观察](design-note-0001-post-commit-observation.md)
+- [ADR-0010：观察流契约](adr-0010-observation-stream-contract.md)
+- [Design Note 0002：提交对象模型](design-note-0002-commit-object-model.md)
+- 现行说明：[03 三层契约](../03-三层契约.md)、[05 对外 API](../05-对外API.md)
+
+> 本 ADR 原引用的一组过程文档（世界状态权威、领域事件与执行生命周期、事件观察与故障边界、
+> Primitive Transition 统一契约、Web 语义运行可视化、Design Note 0001）已在 2026-12-10 文档清理中删除，
+> 其现行内容并入 `docs/01`–`docs/07`。
 
 
 ## 当前分支实现补充（M23.2，2026-12-06）
 
-本 ADR 最初状态为“提议中，Stage 1 内部原型已实现”。当前 `v3/event-model-contract` 已发布 `World.ObserveCommits(Action<WorldCommitRecord>)` 公开只读观察 API，并由 V3 Web 与 FPS Host 使用。该实现只发布成功提交后的不可变快照，不提供持久化、全局事件存储、重放、恢复或倒带。当前接口与时间语义以 `docs/19`、`docs/23` 为准。
+本 ADR 最初状态为"提议中，Stage 1 内部原型已实现"。当前 `World.ObserveCommits(Action<WorldCommitRecord>)` 已发布，并由 Web 宿主使用。该实现只发布成功提交后的不可变快照，**不提供持久化、全局事件存储、重放、恢复或倒带**。对外公开面的形状与语义以 [ADR-0010](adr-0010-observation-stream-contract.md) 为准。

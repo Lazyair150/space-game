@@ -1,0 +1,671 @@
+{
+  "contentVersion": "1.0.0",
+  "ruleset": {
+    "cellsPerSide": 3,
+    "unitsPerSide": 3,
+    "handSize": 6,
+    "weaponsPerUnit": 2
+  },
+  "categories": [
+    {
+      "id": "axe_hammer",
+      "name": "斧锤",
+      "note": "武器类别：斧锤"
+    },
+    {
+      "id": "sword_blade",
+      "name": "刀剑",
+      "note": "武器类别：刀剑"
+    },
+    {
+      "id": "short_weapon",
+      "name": "短兵",
+      "note": "武器类别：短兵"
+    },
+    {
+      "id": "long_weapon",
+      "name": "长兵",
+      "note": "武器类别：长兵"
+    },
+    {
+      "id": "bow_crossbow",
+      "name": "弓弩",
+      "note": "武器类别：弓弩"
+    },
+    {
+      "id": "hidden_weapon",
+      "name": "暗器",
+      "note": "武器类别：暗器"
+    }
+  ],
+  "characters": [
+    {
+      "id": "c01",
+      "name": "铁摩",
+      "persona": "力大心直，只信硬碰硬",
+      "maxHp": 13,
+      "baseTick": 10,
+      "allowedCategories": [
+        "axe_hammer",
+        "long_weapon"
+      ]
+    },
+    {
+      "id": "c02",
+      "name": "石敢当",
+      "persona": "沉稳如山，守的就是一口气",
+      "maxHp": 13,
+      "baseTick": 10,
+      "allowedCategories": [
+        "axe_hammer",
+        "sword_blade"
+      ]
+    },
+    {
+      "id": "c03",
+      "name": "雷破天",
+      "persona": "性烈如火，出手必求一击致命",
+      "maxHp": 11,
+      "baseTick": 9,
+      "allowedCategories": [
+        "axe_hammer",
+        "sword_blade"
+      ]
+    },
+    {
+      "id": "c04",
+      "name": "赵长风",
+      "persona": "枪法大家，进退有度",
+      "maxHp": 11,
+      "baseTick": 8,
+      "allowedCategories": [
+        "long_weapon",
+        "sword_blade"
+      ]
+    },
+    {
+      "id": "c05",
+      "name": "梅映雪",
+      "persona": "剑意清冷，招式干净利落",
+      "maxHp": 9,
+      "baseTick": 8,
+      "allowedCategories": [
+        "sword_blade",
+        "short_weapon"
+      ]
+    },
+    {
+      "id": "c06",
+      "name": "燕轻掠",
+      "persona": "身法极快，最喜贴身缠斗",
+      "maxHp": 8,
+      "baseTick": 7,
+      "allowedCategories": [
+        "short_weapon",
+        "hidden_weapon"
+      ]
+    },
+    {
+      "id": "c07",
+      "name": "柳三变",
+      "persona": "刀法诡变，擅长后发制人",
+      "maxHp": 10,
+      "baseTick": 8,
+      "allowedCategories": [
+        "sword_blade",
+        "short_weapon"
+      ]
+    },
+    {
+      "id": "c08",
+      "name": "花无缺",
+      "persona": "神箭手，目光所及皆为靶心",
+      "maxHp": 9,
+      "baseTick": 8,
+      "allowedCategories": [
+        "bow_crossbow",
+        "long_weapon"
+      ]
+    },
+    {
+      "id": "c09",
+      "name": "云中鹤",
+      "persona": "远程好手，专挑人多处放箭",
+      "maxHp": 8,
+      "baseTick": 8,
+      "allowedCategories": [
+        "bow_crossbow",
+        "hidden_weapon"
+      ]
+    },
+    {
+      "id": "c10",
+      "name": "袖中客",
+      "persona": "暗器名家，出手神出鬼没",
+      "maxHp": 8,
+      "baseTick": 7,
+      "allowedCategories": [
+        "hidden_weapon",
+        "short_weapon"
+      ]
+    },
+    {
+      "id": "c11",
+      "name": "铁山靠",
+      "persona": "膀大腰圆，靠一身横肉硬扛",
+      "maxHp": 13,
+      "baseTick": 10,
+      "allowedCategories": [
+        "axe_hammer",
+        "sword_blade"
+      ]
+    },
+    {
+      "id": "c12",
+      "name": "白无涯",
+      "persona": "剑走轻灵，一招快过一招",
+      "maxHp": 9,
+      "baseTick": 7,
+      "allowedCategories": [
+        "sword_blade",
+        "short_weapon"
+      ]
+    },
+    {
+      "id": "c13",
+      "name": "独孤行",
+      "persona": "孤剑独行，宁折不弯",
+      "maxHp": 10,
+      "baseTick": 8,
+      "allowedCategories": [
+        "sword_blade",
+        "long_weapon"
+      ]
+    },
+    {
+      "id": "c14",
+      "name": "霸天锤",
+      "persona": "憨直暴烈，抡起锤子不管不顾",
+      "maxHp": 12,
+      "baseTick": 10,
+      "allowedCategories": [
+        "axe_hammer",
+        "long_weapon"
+      ]
+    },
+    {
+      "id": "c15",
+      "name": "陆青锋",
+      "persona": "名门正派，剑法堂堂正正",
+      "maxHp": 11,
+      "baseTick": 9,
+      "allowedCategories": [
+        "sword_blade",
+        "long_weapon"
+      ]
+    },
+    {
+      "id": "c16",
+      "name": "霍流星",
+      "persona": "使软兵的江湖浪子，谁都摸不准他的路数",
+      "maxHp": 9,
+      "baseTick": 8,
+      "allowedCategories": [
+        "hidden_weapon",
+        "long_weapon"
+      ]
+    },
+    {
+      "id": "c17",
+      "name": "花间影",
+      "persona": "女子侠客，短刃贴身，快如惊鸿",
+      "maxHp": 8,
+      "baseTick": 7,
+      "allowedCategories": [
+        "short_weapon",
+        "hidden_weapon"
+      ]
+    },
+    {
+      "id": "c18",
+      "name": "陈铁枪",
+      "persona": "行伍出身，长枪挑得稳准狠",
+      "maxHp": 12,
+      "baseTick": 9,
+      "allowedCategories": [
+        "long_weapon",
+        "axe_hammer"
+      ]
+    },
+    {
+      "id": "c19",
+      "name": "南宫逸",
+      "persona": "世家公子，剑气纵横又不失从容",
+      "maxHp": 10,
+      "baseTick": 8,
+      "allowedCategories": [
+        "sword_blade",
+        "bow_crossbow"
+      ]
+    },
+    {
+      "id": "c20",
+      "name": "秦重",
+      "persona": "一刀断岳，力道刚猛无俦",
+      "maxHp": 12,
+      "baseTick": 9,
+      "allowedCategories": [
+        "sword_blade",
+        "axe_hammer"
+      ]
+    },
+    {
+      "id": "c21",
+      "name": "百里追",
+      "persona": "轻功卓绝，专取人性命于无形",
+      "maxHp": 8,
+      "baseTick": 7,
+      "allowedCategories": [
+        "short_weapon",
+        "sword_blade"
+      ]
+    },
+    {
+      "id": "c22",
+      "name": "周铁布",
+      "persona": "一身横练功夫，最能耗",
+      "maxHp": 13,
+      "baseTick": 10,
+      "allowedCategories": [
+        "axe_hammer",
+        "sword_blade"
+      ]
+    },
+    {
+      "id": "c23",
+      "name": "温玉",
+      "persona": "绵里藏针，看着温和下手极准",
+      "maxHp": 9,
+      "baseTick": 8,
+      "allowedCategories": [
+        "short_weapon",
+        "hidden_weapon"
+      ]
+    },
+    {
+      "id": "c24",
+      "name": "薛神射",
+      "persona": "箭无虚发，远处取人首级",
+      "maxHp": 9,
+      "baseTick": 9,
+      "allowedCategories": [
+        "bow_crossbow",
+        "hidden_weapon"
+      ]
+    },
+    {
+      "id": "c25",
+      "name": "慕容寒",
+      "persona": "枪剑双绝，攻守兼备",
+      "maxHp": 11,
+      "baseTick": 8,
+      "allowedCategories": [
+        "long_weapon",
+        "sword_blade"
+      ]
+    },
+    {
+      "id": "c26",
+      "name": "阿飞",
+      "persona": "流浪刀客，快刀求生",
+      "maxHp": 9,
+      "baseTick": 7,
+      "allowedCategories": [
+        "short_weapon",
+        "sword_blade"
+      ]
+    },
+    {
+      "id": "c27",
+      "name": "洪七",
+      "persona": "豪气干云，大开大合",
+      "maxHp": 12,
+      "baseTick": 9,
+      "allowedCategories": [
+        "sword_blade",
+        "axe_hammer"
+      ]
+    },
+    {
+      "id": "c28",
+      "name": "段无影",
+      "persona": "暗器与毒手并用，防不胜防",
+      "maxHp": 8,
+      "baseTick": 7,
+      "allowedCategories": [
+        "hidden_weapon",
+        "short_weapon"
+      ]
+    },
+    {
+      "id": "c29",
+      "name": "司徒远",
+      "persona": "站得远、看得清，远程调度全场",
+      "maxHp": 10,
+      "baseTick": 9,
+      "allowedCategories": [
+        "bow_crossbow",
+        "long_weapon"
+      ]
+    },
+    {
+      "id": "c30",
+      "name": "莫千军",
+      "persona": "万夫莫敌，重兵压阵",
+      "maxHp": 13,
+      "baseTick": 10,
+      "allowedCategories": [
+        "axe_hammer",
+        "long_weapon"
+      ]
+    }
+  ],
+  "weapons": [
+    {
+      "id": "w01",
+      "name": "开山斧",
+      "category": "axe_hammer",
+      "hitCount": 1,
+      "damagePerHit": 3,
+      "range": 1,
+      "targetMode": "Single",
+      "tickModifier": 3,
+      "weight": "重",
+      "note": "开山大斧，沉如磐石，tick 上限 +3"
+    },
+    {
+      "id": "w02",
+      "name": "碎岩锤",
+      "category": "axe_hammer",
+      "hitCount": 2,
+      "damagePerHit": 1,
+      "range": 1,
+      "targetMode": "Single",
+      "tickModifier": 3,
+      "weight": "重",
+      "note": "大锤沉重，tick 上限 +3"
+    },
+    {
+      "id": "w03",
+      "name": "青锋剑",
+      "category": "sword_blade",
+      "hitCount": 2,
+      "damagePerHit": 1,
+      "range": 1,
+      "targetMode": "Single",
+      "tickModifier": 0,
+      "weight": "中",
+      "note": "剑身适中，tick 上限不变"
+    },
+    {
+      "id": "w04",
+      "name": "大环刀",
+      "category": "sword_blade",
+      "hitCount": 1,
+      "damagePerHit": 3,
+      "range": 1,
+      "targetMode": "Single",
+      "tickModifier": 2,
+      "weight": "重",
+      "note": "大环厚重，tick 上限 +2"
+    },
+    {
+      "id": "w05",
+      "name": "柳叶匕",
+      "category": "short_weapon",
+      "hitCount": 3,
+      "damagePerHit": 1,
+      "range": 1,
+      "targetMode": "Single",
+      "tickModifier": -3,
+      "weight": "轻",
+      "note": "匕首轻灵，tick 上限 -3，出手极快"
+    },
+    {
+      "id": "w06",
+      "name": "峨眉刺",
+      "category": "short_weapon",
+      "hitCount": 2,
+      "damagePerHit": 1,
+      "range": 2,
+      "targetMode": "Single",
+      "tickModifier": -2,
+      "weight": "轻",
+      "note": "短刺轻巧，tick 上限 -2"
+    },
+    {
+      "id": "w07",
+      "name": "丈八枪",
+      "category": "long_weapon",
+      "hitCount": 1,
+      "damagePerHit": 2,
+      "range": 2,
+      "targetMode": "Single",
+      "tickModifier": 2,
+      "weight": "重",
+      "note": "丈八长枪沉滞，tick 上限 +2"
+    },
+    {
+      "id": "w08",
+      "name": "梅花枪",
+      "category": "long_weapon",
+      "hitCount": 2,
+      "damagePerHit": 1,
+      "range": 3,
+      "targetMode": "Single",
+      "tickModifier": 1,
+      "weight": "偏重",
+      "note": "长枪略沉，tick 上限 +1"
+    },
+    {
+      "id": "w09",
+      "name": "角弓",
+      "category": "bow_crossbow",
+      "hitCount": 2,
+      "damagePerHit": 1,
+      "range": 3,
+      "targetMode": "Group",
+      "tickModifier": 0,
+      "weight": "中",
+      "note": "角弓适中，tick 上限不变"
+    },
+    {
+      "id": "w10",
+      "name": "连珠弩",
+      "category": "bow_crossbow",
+      "hitCount": 2,
+      "damagePerHit": 1,
+      "range": 4,
+      "targetMode": "Group",
+      "tickModifier": 2,
+      "weight": "重",
+      "note": "连弩笨重，tick 上限 +2"
+    },
+    {
+      "id": "w11",
+      "name": "链子锤",
+      "category": "hidden_weapon",
+      "hitCount": 2,
+      "damagePerHit": 1,
+      "range": 2,
+      "targetMode": "Random",
+      "tickModifier": 3,
+      "weight": "重",
+      "note": "链锤沉滞，tick 上限 +3"
+    },
+    {
+      "id": "w12",
+      "name": "袖里镖",
+      "category": "hidden_weapon",
+      "hitCount": 2,
+      "damagePerHit": 1,
+      "range": 2,
+      "targetMode": "Random",
+      "tickModifier": -2,
+      "weight": "轻",
+      "note": "袖镖轻巧，tick 上限 -2"
+    },
+    {
+      "id": "w13",
+      "name": "裂石斧",
+      "category": "axe_hammer",
+      "hitCount": 1,
+      "damagePerHit": 2,
+      "range": 2,
+      "targetMode": "Single",
+      "tickModifier": 2,
+      "weight": "重",
+      "note": "石斧沉重，tick 上限 +2"
+    },
+    {
+      "id": "w14",
+      "name": "雁翎刀",
+      "category": "sword_blade",
+      "hitCount": 2,
+      "damagePerHit": 1,
+      "range": 2,
+      "targetMode": "Single",
+      "tickModifier": -1,
+      "weight": "轻",
+      "note": "雁翎刀轻灵，tick 上限 -1"
+    },
+    {
+      "id": "w15",
+      "name": "鱼肠剑",
+      "category": "short_weapon",
+      "hitCount": 1,
+      "damagePerHit": 3,
+      "range": 1,
+      "targetMode": "Single",
+      "tickModifier": -2,
+      "weight": "轻",
+      "note": "鱼肠短剑轻捷，tick 上限 -2"
+    },
+    {
+      "id": "w16",
+      "name": "点钢枪",
+      "category": "long_weapon",
+      "hitCount": 2,
+      "damagePerHit": 1,
+      "range": 2,
+      "targetMode": "Single",
+      "tickModifier": 1,
+      "weight": "偏重",
+      "note": "钢枪略沉，tick 上限 +1"
+    },
+    {
+      "id": "w17",
+      "name": "铁胎弓",
+      "category": "bow_crossbow",
+      "hitCount": 1,
+      "damagePerHit": 1,
+      "range": 5,
+      "targetMode": "Group",
+      "tickModifier": 2,
+      "weight": "重",
+      "note": "铁胎硬弓沉重，tick 上限 +2"
+    },
+    {
+      "id": "w18",
+      "name": "透骨钉",
+      "category": "hidden_weapon",
+      "hitCount": 1,
+      "damagePerHit": 2,
+      "range": 3,
+      "targetMode": "Random",
+      "tickModifier": -1,
+      "weight": "轻",
+      "note": "透骨钉轻细，tick 上限 -1"
+    }
+  ],
+  "skills": [
+    {
+      "id": "sk_axe",
+      "category": "axe_hammer",
+      "name": "力劈华山",
+      "effect": "Damage",
+      "targetSide": "Enemy",
+      "range": 1,
+      "targetMode": "Single",
+      "value": 5,
+      "maxTargets": 1,
+      "allowSelf": false,
+      "note": "凝聚全身之力劈出一击，足以重创乃至当场击倒一名敌人。"
+    },
+    {
+      "id": "sk_sword",
+      "category": "sword_blade",
+      "name": "剑气纵横",
+      "effect": "Damage",
+      "targetSide": "Enemy",
+      "range": 2,
+      "targetMode": "Group",
+      "value": 3,
+      "maxTargets": 1,
+      "allowSelf": false,
+      "note": "剑气横扫身前，射程内所有敌人同时受创。"
+    },
+    {
+      "id": "sk_dagger",
+      "category": "short_weapon",
+      "name": "点穴疗伤",
+      "effect": "Heal",
+      "targetSide": "Ally",
+      "range": 1,
+      "targetMode": "Single",
+      "value": 5,
+      "maxTargets": 1,
+      "allowSelf": true,
+      "note": "以短兵点穴、疏通气血，为一名己方角色恢复体力（不超过体力上限），也可对自己使用。"
+    },
+    {
+      "id": "sk_spear",
+      "category": "long_weapon",
+      "name": "一枪破阵",
+      "effect": "Damage",
+      "targetSide": "Enemy",
+      "range": 3,
+      "targetMode": "Single",
+      "value": 4,
+      "maxTargets": 1,
+      "allowSelf": false,
+      "note": "长枪突刺，射程远、力道沉猛，一击洞穿。"
+    },
+    {
+      "id": "sk_bow",
+      "category": "bow_crossbow",
+      "name": "万箭齐发",
+      "effect": "Damage",
+      "targetSide": "Enemy",
+      "range": 5,
+      "targetMode": "Group",
+      "value": 2,
+      "maxTargets": 1,
+      "allowSelf": false,
+      "note": "箭雨覆盖全场，射程内所有敌人皆被波及；单点不高，胜在覆盖。"
+    },
+    {
+      "id": "sk_hidden",
+      "category": "hidden_weapon",
+      "name": "漫天花雨",
+      "effect": "Damage",
+      "targetSide": "Enemy",
+      "range": 4,
+      "targetMode": "Random",
+      "value": 3,
+      "maxTargets": 2,
+      "allowSelf": false,
+      "note": "暗器随手撒出，随机命中射程内最多两名敌人。"
+    }
+  ]
+}

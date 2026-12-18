@@ -1,0 +1,40 @@
+@startuml world-topology
+' V3 世界拓扑：固定四区 + A/B 两条路线 + 每工作台一条 FIFO 队列。
+' 事实来源：src/JarSystem.V3.Core/Domain/World.cs、Zone.cs、WorkbenchOperationQueue.cs
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam packageStyle rectangle
+
+package "World（唯一状态所有者）" {
+  rectangle "Resource (0)\n普通区 · 可多液性并存" as R
+  rectangle "Main (1)\n工作台槽位" as M
+  rectangle "Secondary (2)\n工作台槽位" as S
+  rectangle "Order (3)\n普通区 · 无工作台" as O
+
+  R -right-> M : 闸门 G0\n一次一件
+  M -right-> S : 闸门 G1
+  S -right-> O : 闸门 G2
+  M .down.> O : A 类订单跳过 Secondary
+}
+
+rectangle "Main 工作台实例\nWorkbenchId + Generation\nJarCapacity / LiquidCapacity\nMainShapes / ExtraShapes\nAcceptedLiquids / StoredLiquidType" as WB1
+rectangle "Secondary 工作台实例" as WB2
+M -down-> WB1 : 装配 / 卸载
+S -down-> WB2 : 装配 / 卸载
+
+rectangle "FIFO 队列（每工作台一条）\n队首执行前复核；失败不前进" as Q1
+rectangle "FIFO 队列" as Q2
+WB1 -down-> Q1
+WB2 -down-> Q2
+
+note as N1
+  三种工作台操作（一 Jar 一次）：
+  Fill    同形空罐 → 同形 + 存量液性（耗 1 份存量液）
+  Drain   同形 + 存量液性 → 同形空罐（产 1 份存量液）
+  Reshape 任意合法源形 → 主形/附加形空罐
+  空槽位关闭：不能进入、离开或经过。
+  区的三个量必须分开读：存量 / 预留 / 可用。
+end note
+
+N1 .. WB1
+@enduml

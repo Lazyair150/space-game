@@ -38,20 +38,27 @@ public sealed class WorldCommitStreamTests
 
         Assert.True(world.TryAddJar(world.Resource, jar));
         Assert.True(world.TryAddLiquid(world.Resource, LiquidMark.Yang, 2));
+        // 宿主跨区命令只登记；实际移动由后续通道处理提交表达（ADR-0016 H4）。
         Assert.True(world.TryTransferJar(world.Resource, world.Main, jar));
         Assert.True(world.TryTransferLiquid(world.Resource, world.Main, LiquidMark.Yang));
+        Assert.NotNull(TestData.ProcessHostMovement(world, world.Resource, world.Main));
+        Assert.NotNull(TestData.ProcessHostMovement(world, world.Resource, world.Main));
 
-        Assert.Collection(records, _ => { }, _ => { }, _ => { }, _ => { });
+        Assert.Collection(records, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { });
         Assert.Equal(
-            new[] { "JarAdd", "LiquidAdd", "JarTransfer", "LiquidTransfer" },
+            new[]
+            {
+                "JarAdd", "LiquidAdd", "MovementRegistered", "MovementRegistered",
+                "MovementProcessed", "MovementProcessed",
+            },
             records.Select(record => record.Transition).ToArray());
         Assert.Equal(2, records[1].Snapshot!.Zones[0].StoredLiquidCount);
-        Assert.Empty(records[2].Snapshot!.Zones[0].Jars);
-        Assert.Single(records[2].Snapshot!.Zones[1].Jars);
-        Assert.Equal(1, records[3].Snapshot!.Zones[0].StoredLiquidCount);
-        Assert.Equal(3, records[3].Snapshot!.Zones[1].StoredLiquidCount);
-        Assert.Equal(2, records[2].ChangedZones.Count);
-        Assert.Equal(2, records[3].ChangedZones.Count);
+        Assert.Empty(records[4].Snapshot!.Zones[0].Jars);
+        Assert.Single(records[4].Snapshot!.Zones[1].Jars);
+        Assert.Equal(1, records[5].Snapshot!.Zones[0].StoredLiquidCount);
+        Assert.Equal(3, records[5].Snapshot!.Zones[1].StoredLiquidCount);
+        Assert.Equal(2, records[4].ChangedZones.Count);
+        Assert.Equal(2, records[5].ChangedZones.Count);
     }
 
     [Fact]

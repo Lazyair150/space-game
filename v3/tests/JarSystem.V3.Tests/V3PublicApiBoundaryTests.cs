@@ -8,6 +8,14 @@ namespace JarSystem.V3.Tests;
 public sealed class V3PublicApiBoundaryTests
 {
     [Fact]
+    public void CoreAssemblyExportsNoPublicTypes()
+    {
+        var exported = Assembly.Load("JarSystem.V3.Core").GetExportedTypes();
+
+        Assert.Empty(exported);
+    }
+
+    [Fact]
     public void ContractsAssemblyDoesNotReferenceCore()
     {
         var references = typeof(V3ApiVersion).Assembly.GetReferencedAssemblies();

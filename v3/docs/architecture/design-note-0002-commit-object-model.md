@@ -5,9 +5,11 @@
 - 范围：IntentLedger、CommitEnvelope、CommitContext、CommitInfo 的职责、生命周期、字段、可变性与失败语义；Intent Ledger v1 语义（BusinessIntent / ExpansionResult / PrimitiveOp / Shadow / 状态机）；Apply 十条契约
 - 非范围：实现与代码修改、Fault Ledger 字段、崩溃恢复协议、`FactTypeId`/`Fact` 类型体系、事件流图、Web 端改造
 
+> **现状校正（2026-12-15）**：本文是 2026-12-05 的设计基线，按约定不改写正文。文中引用的 `docs/architecture/c-phase-implementation-log.md` 已在 2026-12-10 文档清理中删除；`Domain/CommitExpanders.cs` 与 `Domain/WorldCommitInfo` 当前也不存在（观察对象现为 `Domain/WorldCommitObservation.cs` 中的 `CommitInfo`）。文中的文件名与行号只作历史基线证据，不代表当前源码事实。
+
 ## 1. 目的
 
-`docs/16-世界状态权威与修改事务设计.md` 要求一次 Primitive Transition 满足“校验 → 修改 → 提交 → 发布 → 观察”的零副作用契约，但当前实现中该契约是**调用方约定**，不是机制。具体缺口：
+一次 Primitive Transition 必须满足"校验 → 修改 → 提交 → 发布 → 观察"的零副作用契约。决策时该契约是**调用方约定**，不是机制。具体缺口：
 
 - Primitive 把“能否发生”与“实际改变状态”混在同一个方法里（`Zone.TryTransferJarTo`、`TryApplyWorkbenchOperation`、`Queue.TryExecuteHead` 等），提交层无法判断一次失败是正常拒绝还是部分修改后的故障；
 - 无 CommitId、无跨域事实、无 Intent 级完成边界，`World.Version` 只是发布计数，不能表达“一次完整提交”；

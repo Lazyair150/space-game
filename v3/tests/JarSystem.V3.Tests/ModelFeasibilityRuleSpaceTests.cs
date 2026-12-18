@@ -11,14 +11,15 @@ namespace JarSystem.V3.Tests;
 public sealed class ModelFeasibilityRuleSpaceTests
 {
     [Theory]
-    [InlineData("H1-02", OrderType.A)]
-    [InlineData("H1-02", OrderType.B)]
-    [InlineData("H1-01", OrderType.A)]
-    [InlineData("H1-01", OrderType.B)]
+    [InlineData("H1-02", 0)]
+    [InlineData("H1-02", 1)]
+    [InlineData("H1-01", 0)]
+    [InlineData("H1-01", 1)]
     public void RuleSpaceKeepsLargeDemandAsPerJarFactorsInsteadOfCartesianPaths(
         string templateId,
-        OrderType type)
+        int typeValue)
     {
+        var type = (OrderType)typeValue;
         var template = Assert.Single(OrderLibrary.Templates, item => item.Id == templateId);
         var world = new World(
             TestData.MainWorkbench(jarCapacity: 10, liquidCapacity: 10, storedLiquidCount: 0),

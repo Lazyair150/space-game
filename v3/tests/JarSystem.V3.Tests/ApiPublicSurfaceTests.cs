@@ -5,7 +5,7 @@ namespace JarSystem.V3.Tests;
 
 /// <summary>
 /// API-003 公开面快照测试：锁定 Contracts 与 Runtime 的公开类型清单。
-/// 任何新增/删除公开类型都会使本测试失败，提醒开发者走 docs/43 的版本治理流程（ADR + 语义化版本）。
+/// 任何新增/删除公开类型都会使本测试失败，提醒开发者走 docs/architecture/adr-0015-api-version-governance.md 的版本治理流程（ADR + 语义化版本）。
 /// </summary>
 public sealed class ApiPublicSurfaceTests
 {
@@ -71,6 +71,7 @@ public sealed class ApiPublicSurfaceTests
                 "PreviewOrder(V3OrderRequest):V3OrderPreview",
                 "RemoveJar(V3ResourceAddress,V3JarId):V3CommandResult",
                 "RemoveLiquid(V3ResourceAddress,Int32):V3CommandResult",
+                "RemoveLiquid(V3ResourceAddress,V3Liquid,Int32):V3CommandResult",
                 "RunUntilIdle(Int32):V3SchedulerRun",
                 "StartOrder(V3OrderRequest,out V3ExecutionHandle):V3CommandResult",
                 "TransferJar(V3ResourceAddress,V3ResourceAddress,V3JarId):V3CommandResult",
@@ -97,7 +98,8 @@ public sealed class ApiPublicSurfaceTests
         var contracts = Assembly.Load("JarSystem.V3.Contracts");
         var expectedProperties = new Dictionary<string, string[]>
         {
-            ["V3CommandResult"] = ["Accepted:Boolean", "DetailCode:String", "EntityId:Nullable<Guid>", "ErrorCode:V3ErrorCode", "Message:String"],
+            ["V3CommandResult"] = ["Accepted:Boolean", "DetailCode:String", "EntityId:Nullable<Guid>", "ErrorCode:V3ErrorCode", "Message:String", "MovementChannelPosition:Nullable<Int32>", "MovementRegistrationId:Nullable<Int64>"],
+            ["V3MovementRegistration"] = ["Boundary:String", "ExecutionId:Nullable<Int32>", "JarCount:Int32", "LiquidCount:Int32", "LiquidType:V3Liquid", "Origin:String", "Position:Int32", "RegistrationId:Int64"],
             ["V3ShapeDefinition"] = ["Color:String", "Id:Int32", "Name:String", "Symbol:String"],
             ["V3ExecutionSnapshot"] = ["ActualCost:Int32", "DeliveredJars:Int32", "EventCount:Int32", "ExecutionId:Nullable<Int32>", "Handle:V3ExecutionHandle", "StageIndex:Int32", "StageName:String", "StageOk:Boolean", "State:V3ExecutionState", "StepCount:Int32", "TotalJars:Int32"],
             ["V3JarSnapshot"] = ["Id:V3JarId", "IsLocked:Boolean", "LockedBy:Nullable<V3ExecutionHandle>", "LockedExecutionId:Nullable<Int32>", "Type:V3JarType"],
@@ -111,8 +113,8 @@ public sealed class ApiPublicSurfaceTests
             ["V3StateChangedEventArgs"] = ["Reason:String", "SchedulerTick:Int32", "SessionRevision:Int64", "WorldId:V3WorldId", "WorldVersion:Int32"],
             ["V3WorkbenchSnapshot"] = ["AcceptedLiquids:IReadOnlyList<V3Liquid>", "AvailableLiquidCount:Int32", "ExtraShapes:IReadOnlyList<String>", "Generation:Int32", "Id:V3WorkbenchId", "InstalledAt:Nullable<V3Zone>", "JarCapacity:Int32", "JarCount:Int32", "LiquidCapacity:Int32", "MainShapes:IReadOnlyList<String>", "PendingResultCount:Int32", "Queue:IReadOnlyList<V3WorkbenchQueueEntry>", "QueueCount:Int32", "ReservedLiquidCount:Int32", "StoredLiquidCount:Int32", "StoredLiquidType:V3Liquid"],
             ["V3WorldSnapshot"] = ["Executions:IReadOnlyList<V3ExecutionSnapshot>", "Id:V3WorldId", "IsFaulted:Boolean", "IsSealed:Boolean", "SchedulerTick:Int32", "SessionRevision:Int64", "Version:Int32", "Workbenches:IReadOnlyList<V3WorkbenchSnapshot>", "Zones:IReadOnlyList<V3ZoneSnapshot>", "ShapeCatalog:IReadOnlyList<V3ShapeDefinition>"],
-            ["V3ZoneSnapshot"] = ["AvailableLiquidCount:Int32", "JarCapacity:Int32", "Jars:IReadOnlyList<V3JarSnapshot>", "LiquidCapacity:Int32", "LiquidStocks:IReadOnlyList<V3LiquidStock>", "Reservations:IReadOnlyList<V3Reservation>", "ReservedLiquidCount:Int32", "SlotGeneration:Int32", "StoredLiquidCount:Int32", "StoredLiquidType:V3Liquid", "Version:Int32", "WorkbenchId:Nullable<V3WorkbenchId>", "Zone:V3Zone"],
-            ["V3CommitRecord"] = ["CommitId:Int64", "ExecutionId:Nullable<Int32>", "Facts:IReadOnlyList<String>", "SnapshotCaptureFailed:Boolean", "Transition:String", "Workbenches:IReadOnlyList<V3WorkbenchSnapshot>", "WorldId:V3WorldId", "WorldVersion:Int32", "Zones:IReadOnlyList<V3ZoneSnapshot>"],
+            ["V3ZoneSnapshot"] = ["AcceptedLiquids:IReadOnlyList<V3Liquid>", "AvailableLiquidCount:Int32", "JarCapacity:Int32", "Jars:IReadOnlyList<V3JarSnapshot>", "LiquidCapacity:Int32", "LiquidStocks:IReadOnlyList<V3LiquidStock>", "Reservations:IReadOnlyList<V3Reservation>", "ReservedLiquidCount:Int32", "SlotGeneration:Int32", "StoredLiquidCount:Int32", "StoredLiquidType:V3Liquid", "Version:Int32", "WorkbenchId:Nullable<V3WorkbenchId>", "Zone:V3Zone"],
+            ["V3CommitRecord"] = ["CommitId:Int64", "ExecutionId:Nullable<Int32>", "Facts:IReadOnlyList<String>", "MovementRegistrations:IReadOnlyList<V3MovementRegistration>", "SnapshotCaptureFailed:Boolean", "Transition:String", "Workbenches:IReadOnlyList<V3WorkbenchSnapshot>", "WorldId:V3WorldId", "WorldVersion:Int32", "Zones:IReadOnlyList<V3ZoneSnapshot>"],
             ["V3DeliveredJar"] = ["Id:V3JarId", "Liquid:V3Liquid", "Shape:String"],
             ["V3ExecutionJar"] = ["Id:V3JarId", "Liquid:V3Liquid", "Shape:String"],
             ["V3ExecutionJarMove"] = ["FromZone:String", "Id:V3JarId", "Liquid:V3Liquid", "Shape:String", "SourceIndex:Int32", "TargetIndex:Int32", "ToZone:String"],
@@ -149,7 +151,7 @@ public sealed class ApiPublicSurfaceTests
         Assert.Equal(
             new[] { "Gate", "WorkbenchOperation", "PhaseAdvance" },
             Enum.GetNames(contracts.GetType("JarSystem.V3.Contracts.V3OrderActionKind", throwOnError: true)!));
-        Assert.Equal("1.0.0-preview.20",
+        Assert.Equal("1.0.0-preview.24",
             contracts.GetType("JarSystem.V3.Contracts.V3ApiVersion", throwOnError: true)!
                 .GetField("Version", BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue());
     }
@@ -189,6 +191,7 @@ public sealed class ApiPublicSurfaceTests
                 "JarSystem.V3.Contracts.V3JarType",
                 "JarSystem.V3.Contracts.V3Liquid",
                 "JarSystem.V3.Contracts.V3LiquidStock",
+                "JarSystem.V3.Contracts.V3MovementRegistration",
                 "JarSystem.V3.Contracts.V3OrderActionKind",
                 "JarSystem.V3.Contracts.V3OrderActionPreview",
                 "JarSystem.V3.Contracts.V3OrderJarRequirement",

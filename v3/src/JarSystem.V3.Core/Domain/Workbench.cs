@@ -1,4 +1,5 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 
 namespace JarSystem.V3.Core.Domain;
 
@@ -6,13 +7,14 @@ namespace JarSystem.V3.Core.Domain;
 /// 工作台实例：容量、类型编号集、液性集、存量液、jar 槽。
 /// 它只对自己的操作负责，不知道订单、路线或其它工作台。
 /// </summary>
-public sealed class Workbench
+internal sealed class Workbench
 {
     internal Action? Changed;
 
     internal Zone? OwnerZone { get; set; }
 
     private readonly List<Jar> _jars = [];
+    private readonly Dictionary<JarId, Jar> _jarsById = [];
     private readonly ReadOnlyCollection<Jar> _jarsView;
     private readonly List<JarTypeId> _mainTypeIds;
     private readonly ReadOnlyCollection<JarTypeId> _mainTypeIdsView;
@@ -171,18 +173,38 @@ public sealed class Workbench
         }
 
         _jars.Add(jar);
+        _jarsById[jar.Id] = jar;
     }
 
     internal bool RemoveJar(Jar jar)
     {
         ArgumentNullException.ThrowIfNull(jar);
-        return _jars.Remove(jar);
+        if (!_jars.Remove(jar))
+            return false;
+        if (_jarsById.TryGetValue(jar.Id, out var mapped) && ReferenceEquals(mapped, jar))
+            _jarsById.Remove(jar.Id);
+        return true;
     }
+
     internal int RemoveJars(IReadOnlySet<Jar> jars)
     {
         ArgumentNullException.ThrowIfNull(jars);
-        return _jars.RemoveAll(jars.Contains);
+        var removed = 0;
+        for (var index = _jars.Count - 1; index >= 0; index--)
+        {
+            var jar = _jars[index];
+            if (!jars.Contains(jar)) continue;
+            _jars.RemoveAt(index);
+            if (_jarsById.TryGetValue(jar.Id, out var mapped) && ReferenceEquals(mapped, jar))
+                _jarsById.Remove(jar.Id);
+            removed++;
+        }
+
+        return removed;
     }
+
+    internal bool TryGetJar(JarId id, [NotNullWhen(true)] out Jar? jar) =>
+        _jarsById.TryGetValue(id, out jar);
 
     public bool Contains(Jar jar)
     {

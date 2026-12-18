@@ -1,4 +1,4 @@
-using JarSystem.V3.Core.Domain;
+﻿using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving;
 
 namespace JarSystem.V3.Core.Solving.Model;
@@ -7,7 +7,7 @@ namespace JarSystem.V3.Core.Solving.Model;
 /// 一只订单 Jar 在规则世界中的来源解释。SourceZone 使用 ModelState 的区域编号；
 /// OperationZone 为 null 表示原样交付，否则表示该 Jar 在该工作台恰好操作一次。
 /// </summary>
-public sealed record ModelJarLineage(
+internal sealed record ModelJarLineage(
     int SourceZone,
     JarType SourceType,
     int? OperationZone,
@@ -18,7 +18,7 @@ public sealed record ModelJarLineage(
     bool IsHelper = false);
 
 /// <summary>一条与当前库存无关的订单规则路径。</summary>
-public sealed class ModelFeasibilityPath
+internal sealed class ModelFeasibilityPath
 {
     internal ModelFeasibilityPath(IEnumerable<ModelJarLineage> jars, int lastWorkbenchZone)
     {
@@ -82,7 +82,7 @@ public sealed class ModelFeasibilityPath
 }
 
 /// <summary>规则求解结果。Paths 是完整枚举时的全部合法来源组合，不依赖世界库存。</summary>
-public sealed class ModelFeasibilityResult
+internal sealed class ModelFeasibilityResult
 {
     internal ModelFeasibilityResult(
         IReadOnlyList<ModelFeasibilityPath> paths,

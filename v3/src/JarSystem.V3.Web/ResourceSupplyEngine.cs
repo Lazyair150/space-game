@@ -12,6 +12,8 @@ public sealed record SupplyProducerSnapshot(
     string ProducerId,
     SupplyProducerKind Kind,
     string ResourceType,
+    string? Shape,
+    V3Liquid Liquid,
     int UnitsPerInterval,
     int IntervalCycles,
     int Accumulator,
@@ -54,13 +56,23 @@ public sealed record ResourceSourceLedgerEntry(
 /// </summary>
 public sealed class ResourceSupplyEngine
 {
+    private readonly record struct ResourceKey(SupplyProducerKind Kind, string Shape, V3Liquid Liquid)
+    {
+        public string DisplayText => Kind == SupplyProducerKind.Jar
+            ? JarResourceKey(Shape, Liquid)
+            : LiquidResourceKey(Liquid);
+    }
+
+    private static ResourceKey JarKey(V3JarType type) =>
+        new(SupplyProducerKind.Jar, type.Shape, type.Liquid);
+
+    private static ResourceKey LiquidKey(V3Liquid type) =>
+        new(SupplyProducerKind.Liquid, string.Empty, type);
+
     private sealed class Producer
     {
         public required string Id { get; init; }
-        public required SupplyProducerKind Kind { get; init; }
-        public required string ResourceType { get; set; }
-        public required V3JarType JarType { get; set; }
-        public required V3Liquid LiquidType { get; set; }
+        public required ResourceKey Key { get; set; }
         public required int UnitsPerInterval { get; set; }
         public required int IntervalCycles { get; set; }
         public required int BufferCapacity { get; set; }
@@ -77,15 +89,22 @@ public sealed class ResourceSupplyEngine
         public long LastCommitId { get; set; }
         public long? LastDeliveryCycle { get; set; }
         public string? LastError { get; set; }
-        public int Buffered => Kind == SupplyProducerKind.Jar ? JarBuffer.Count : LiquidBuffer;
+        public int Buffered => Key.Kind == SupplyProducerKind.Jar ? JarBuffer.Count : LiquidBuffer;
     }
 
     private readonly List<Producer> _producers;
     private readonly IReadOnlyList<V3ShapeDefinition> _shapeCatalog;
     private readonly List<SupplyDeliveryRecord> _deliveries = [];
-    private readonly Dictionary<string, long> _initialStock = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, long> _producerDelivered = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, long> _manualInjected = new(StringComparer.Ordinal);
+    private readonly Dictionary<ResourceKey, long> _initialStock = new();
+    private readonly Dictionary<ResourceKey, long> _producerDelivered = new();
+    private readonly Dictionary<ResourceKey, long> _manualInjected = new();
+
+    /// <summary>
+    /// 本引擎实例的随机数。参与供给产物身份，使 RecreateWorld 后的新引擎
+    /// （sequence 归零）不会与重建前的批次产生相同 Guid。
+    /// </summary>
+    private readonly Guid _engineNonce = Guid.NewGuid();
+
     public long SimulationCycle { get; private set; }
 
     /// <summary>把世界启动时资源区的 Jar 计入初始库存来源；供给引擎每个世界只调用一次。</summary>
@@ -93,7 +112,7 @@ public sealed class ResourceSupplyEngine
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var resource = snapshot.Zones.Single(zone => zone.Zone == V3Zone.Resource);
-        foreach (var group in resource.Jars.GroupBy(jar => JarResourceKey(jar.Type)))
+        foreach (var group in resource.Jars.GroupBy(jar => JarKey(jar.Type)))
             _initialStock[group.Key] = checked(_initialStock.GetValueOrDefault(group.Key) + group.Count());
     }
 
@@ -133,15 +152,14 @@ public sealed class ResourceSupplyEngine
             CreateJarProducer(yinShape, V3Liquid.Yin, 2, 4, 1),
             new Producer
             {
-                Id = "liquid-yin", Kind = SupplyProducerKind.Liquid,
-                ResourceType = LiquidResourceKey(V3Liquid.Yin), JarType = default,
-                LiquidType = V3Liquid.Yin, UnitsPerInterval = 2, IntervalCycles = 5,
+                Id = "liquid-yin", Key = LiquidKey(V3Liquid.Yin),
+                UnitsPerInterval = 2, IntervalCycles = 5,
                 BufferCapacity = 20, DeliveryRate = 2
             }
         ];
 
         if (initialResourceLiquidCount > 0)
-            _initialStock[LiquidResourceKey(initialResourceLiquidType)] = initialResourceLiquidCount;
+            _initialStock[LiquidKey(initialResourceLiquidType)] = initialResourceLiquidCount;
     }
 
     private static Producer CreateJarProducer(
@@ -159,9 +177,8 @@ public sealed class ResourceSupplyEngine
         var type = new V3JarType(shape.Name, liquid);
         return new Producer
         {
-            Id = legacyId, Kind = SupplyProducerKind.Jar,
-            ResourceType = JarResourceKey(type), JarType = type,
-            LiquidType = liquid, UnitsPerInterval = unitsPerInterval, IntervalCycles = intervalCycles,
+            Id = legacyId, Key = JarKey(type),
+            UnitsPerInterval = unitsPerInterval, IntervalCycles = intervalCycles,
             BufferCapacity = 8, DeliveryRate = deliveryRate
         };
     }
@@ -178,8 +195,7 @@ public sealed class ResourceSupplyEngine
         var type = new V3JarType(shape, liquid);
         return AddProducer(new Producer
         {
-            Id = $"producer-{Guid.NewGuid():N}", Kind = SupplyProducerKind.Jar,
-            ResourceType = JarResourceKey(type), JarType = type, LiquidType = liquid,
+            Id = $"producer-{Guid.NewGuid():N}", Key = JarKey(type),
             UnitsPerInterval = unitsPerInterval, IntervalCycles = intervalCycles,
             BufferCapacity = bufferCapacity, DeliveryRate = deliveryRate
         });
@@ -194,8 +210,7 @@ public sealed class ResourceSupplyEngine
         ValidateProducerNumbers(unitsPerInterval, intervalCycles, bufferCapacity, deliveryRate);
         return AddProducer(new Producer
         {
-            Id = $"producer-{Guid.NewGuid():N}", Kind = SupplyProducerKind.Liquid,
-            ResourceType = LiquidResourceKey(liquid), JarType = default, LiquidType = liquid,
+            Id = $"producer-{Guid.NewGuid():N}", Key = LiquidKey(liquid),
             UnitsPerInterval = unitsPerInterval, IntervalCycles = intervalCycles,
             BufferCapacity = bufferCapacity, DeliveryRate = deliveryRate
         });
@@ -207,28 +222,24 @@ public sealed class ResourceSupplyEngine
     {
         var producer = Find(producerId);
         ValidateProducerNumbers(unitsPerInterval, intervalCycles, bufferCapacity, deliveryRate);
-        if (producer.Kind == SupplyProducerKind.Jar && liquid is not (V3Liquid.Empty or V3Liquid.Yin or V3Liquid.Yang))
+        var kind = producer.Key.Kind;
+        if (kind == SupplyProducerKind.Jar && liquid is not (V3Liquid.Empty or V3Liquid.Yin or V3Liquid.Yang))
             throw new ArgumentOutOfRangeException(nameof(liquid));
 
-        var jarType = producer.Kind == SupplyProducerKind.Jar
-            ? new V3JarType(shape ?? "", liquid)
-            : default;
-        if (producer.Kind == SupplyProducerKind.Jar && !_shapeCatalog.Any(item => item.Name == jarType.Shape))
-            throw new ArgumentException($"形状未在当前世界目录中注册：{jarType.Shape}", nameof(shape));
-        if (producer.Kind == SupplyProducerKind.Liquid && liquid is not (V3Liquid.Yin or V3Liquid.Yang))
+        var nextKey = kind == SupplyProducerKind.Jar
+            ? JarKey(new V3JarType(shape ?? "", liquid))
+            : LiquidKey(liquid);
+        if (kind == SupplyProducerKind.Jar && !_shapeCatalog.Any(item => item.Name == nextKey.Shape))
+            throw new ArgumentException($"形状未在当前世界目录中注册：{nextKey.Shape}", nameof(shape));
+        if (kind == SupplyProducerKind.Liquid && liquid is not (V3Liquid.Yin or V3Liquid.Yang))
             throw new ArgumentException("散装液生产器只能生产阴液或阳液。", nameof(liquid));
-        var resourceType = producer.Kind == SupplyProducerKind.Jar
-            ? JarResourceKey(jarType)
-            : LiquidResourceKey(liquid);
-        if (producer.Buffered > 0 && resourceType != producer.ResourceType)
+        if (producer.Buffered > 0 && nextKey != producer.Key)
             throw new InvalidOperationException("生产器缓冲区仍有旧类型产物，交付或清空缓冲后才能修改产物类型。");
         if (bufferCapacity < producer.Buffered)
             throw new ArgumentException("缓冲容量不能小于当前已缓存数量。", nameof(bufferCapacity));
 
         producer.Accumulator = ScaleAccumulatorProgress(producer.Accumulator, producer.IntervalCycles, intervalCycles);
-        producer.JarType = jarType;
-        producer.LiquidType = liquid;
-        producer.ResourceType = resourceType;
+        producer.Key = nextKey;
         producer.UnitsPerInterval = unitsPerInterval;
         producer.IntervalCycles = intervalCycles;
         producer.BufferCapacity = bufferCapacity;
@@ -264,7 +275,7 @@ public sealed class ResourceSupplyEngine
     public void RecordManualJarInjection(V3JarType type, int count = 1)
     {
         if (count <= 0) throw new ArgumentOutOfRangeException(nameof(count));
-        var key = JarResourceKey(type);
+        var key = JarKey(type);
         _manualInjected[key] = checked(_manualInjected.GetValueOrDefault(key) + count);
     }
 
@@ -272,7 +283,7 @@ public sealed class ResourceSupplyEngine
     {
         if (type == V3Liquid.Empty) throw new ArgumentException("散装液不能使用 Empty 类型。", nameof(type));
         if (count <= 0) throw new ArgumentOutOfRangeException(nameof(count));
-        var key = LiquidResourceKey(type);
+        var key = LiquidKey(type);
         _manualInjected[key] = checked(_manualInjected.GetValueOrDefault(key) + count);
     }
 
@@ -280,15 +291,15 @@ public sealed class ResourceSupplyEngine
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var resource = snapshot.Zones.Single(zone => zone.Zone == V3Zone.Resource);
-        var current = new Dictionary<string, int>(StringComparer.Ordinal);
+        var current = new Dictionary<ResourceKey, int>();
         foreach (var jar in resource.Jars)
         {
-            var key = JarResourceKey(jar.Type);
+            var key = JarKey(jar.Type);
             current[key] = checked(current.GetValueOrDefault(key) + 1);
         }
         foreach (var liquid in resource.LiquidStocks ?? Array.Empty<V3LiquidStock>())
         {
-            var key = LiquidResourceKey(liquid.Type);
+            var key = LiquidKey(liquid.Type);
             current[key] = checked(current.GetValueOrDefault(key) + liquid.Count);
         }
 
@@ -297,11 +308,11 @@ public sealed class ResourceSupplyEngine
             .Concat(producerDelivered.Keys)
             .Concat(_manualInjected.Keys)
             .Concat(current.Keys)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(key => key, StringComparer.Ordinal);
+            .Distinct()
+            .OrderBy(key => key.DisplayText, StringComparer.Ordinal);
 
         return Array.AsReadOnly(keys.Select(key => new ResourceSourceLedgerEntry(
-            key,
+            key.DisplayText,
             _initialStock.GetValueOrDefault(key),
             producerDelivered.GetValueOrDefault(key),
             _manualInjected.GetValueOrDefault(key),
@@ -331,7 +342,7 @@ public sealed class ResourceSupplyEngine
             var accepted = (int)Math.Min(theoretical, room);
             var rejected = theoretical - accepted;
             producer.Backpressured = rejected > 0;
-            if (producer.Kind == SupplyProducerKind.Jar)
+            if (producer.Key.Kind == SupplyProducerKind.Jar)
             {
                 for (var i = 0; i < accepted; i++)
                     producer.JarBuffer.Enqueue(++producer.Sequence);
@@ -380,17 +391,17 @@ public sealed class ResourceSupplyEngine
         var count = Math.Min(producer.Buffered, producer.DeliveryRate);
         if (count <= 0) return;
 
-        if (producer.Kind == SupplyProducerKind.Jar)
+        if (producer.Key.Kind == SupplyProducerKind.Jar)
         {
             var delivered = 0;
             var firstSequence = producer.JarBuffer.Peek();
             for (var i = 0; i < count; i++)
             {
                 var sequence = producer.JarBuffer.Peek();
-                var identity = CreateIdentity(producer.Id, sequence);
+                var identity = CreateIdentity(producer.Id, sequence, _engineNonce);
                 var result = session.AddJar(
                     V3ResourceAddress.InZone(V3Zone.Resource),
-                    producer.JarType,
+                    new V3JarType(producer.Key.Shape, producer.Key.Liquid),
                     identity,
                     out _);
                 if (!result.Accepted)
@@ -416,7 +427,7 @@ public sealed class ResourceSupplyEngine
         {
             var result = session.AddLiquid(
                 V3ResourceAddress.InZone(V3Zone.Resource),
-                producer.LiquidType,
+                producer.Key.Liquid,
                 count);
             if (!result.Accepted)
             {
@@ -434,9 +445,9 @@ public sealed class ResourceSupplyEngine
 
     private void Record(Producer producer, int count, long commitId, string identityRange)
     {
-        _producerDelivered[producer.ResourceType] = checked(_producerDelivered.GetValueOrDefault(producer.ResourceType) + count);
+        _producerDelivered[producer.Key] = checked(_producerDelivered.GetValueOrDefault(producer.Key) + count);
         _deliveries.Add(new SupplyDeliveryRecord(
-            SimulationCycle, producer.Id, producer.ResourceType, count, commitId, identityRange));
+            SimulationCycle, producer.Id, producer.Key.DisplayText, count, commitId, identityRange));
         if (_deliveries.Count > 512) _deliveries.RemoveRange(0, _deliveries.Count - 512);
     }
 
@@ -446,8 +457,8 @@ public sealed class ResourceSupplyEngine
         return (int)Math.Min(scaled, newInterval - 1L);
     }
 
-    private static string JarResourceKey(V3JarType type) =>
-        $"Jar · {type.Shape} / {LiquidName(type.Liquid)}";
+    private static string JarResourceKey(string shape, V3Liquid liquid) =>
+        $"Jar · {shape} / {LiquidName(liquid)}";
 
     private static string LiquidResourceKey(V3Liquid type) =>
         $"Liquid · {LiquidName(type)}";
@@ -464,9 +475,11 @@ public sealed class ResourceSupplyEngine
         _producers.FirstOrDefault(item => item.Id == id)
         ?? throw new SupplyProducerNotFoundException(id);
 
-    private static Guid CreateIdentity(string producerId, long sequence)
+    private static Guid CreateIdentity(string producerId, long sequence, Guid engineNonce)
     {
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"{producerId}:{sequence}"));
+        // 引擎实例随机数参与哈希：同一引擎内 (producerId, sequence) 仍确定可复现，
+        // 但 RecreateWorld 后的新引擎 sequence 归零，不会与重建前的批次产生相同 Guid。
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"{engineNonce}:{producerId}:{sequence}"));
         return new Guid(bytes.AsSpan(0, 16));
     }
 
@@ -482,7 +495,9 @@ public sealed class ResourceSupplyEngine
                         ? SupplyProducerStatus.Buffering
                         : SupplyProducerStatus.Running;
         return new SupplyProducerSnapshot(
-            producer.Id, producer.Kind, producer.ResourceType,
+            producer.Id, producer.Key.Kind, producer.Key.DisplayText,
+            producer.Key.Kind == SupplyProducerKind.Jar ? producer.Key.Shape : null,
+            producer.Key.Liquid,
             producer.UnitsPerInterval, producer.IntervalCycles, producer.Accumulator,
             producer.BufferCapacity, producer.Buffered, producer.DeliveryRate,
             producer.Paused, status, producer.Produced, producer.Delivered,

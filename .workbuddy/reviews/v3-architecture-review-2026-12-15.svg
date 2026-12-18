@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 860" width="1440" height="860" role="img" aria-label="V3 架构分层图">
+  <title>V3 架构分层图</title>
+  <desc>白底冷灰蓝分层架构图，灰色实线表示命令调用，绿色虚线表示事件与只读事实投影。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="event-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      .title { font: 500 16px -apple-system, 'PingFang SC', 'Segoe UI', sans-serif; fill: #202b38; }
+      .section { font: 500 14px -apple-system, 'PingFang SC', 'Segoe UI', sans-serif; fill: #202b38; }
+      .body { font: 400 12px -apple-system, 'PingFang SC', 'Segoe UI', sans-serif; fill: #48566a; }
+      .small { font: 400 11px -apple-system, 'PingFang SC', 'Segoe UI', sans-serif; fill: #5c697a; }
+      .chip { font: 400 11px -apple-system, 'PingFang SC', 'Segoe UI', sans-serif; fill: #334155; text-anchor: middle; }
+      .box { stroke: #d5dde8; stroke-width: 0.5; fill: #f8fafc; }
+      .inner { stroke: #d5dde8; stroke-width: 0.5; fill: #ffffff; }
+      .command { stroke: #7b8798; stroke-width: 0.5; fill: none; }
+      .event { stroke: #38806c; stroke-width: 0.5; fill: none; stroke-dasharray: 3 2; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1440" height="860" fill="#ffffff"/>
+
+  <text class="title" x="50" y="42">JarSystem V3 分层架构（由代码依赖与数据变换推导）</text>
+  <text class="small" x="50" y="64">信任边界：宿主只经 Contracts + Runtime 访问规则世界；Runtime 是唯一承载 Core 的层。</text>
+
+  <!-- L1 -->
+  <rect x="50" y="90" width="1030" height="132" rx="8" fill="#f8fafc" stroke="#d5dde8" stroke-width="0.5"/>
+  <text class="section" x="66" y="116">L1 宿主接入与供给层 · JarSystem.V3.Web</text>
+  <text class="small" x="66" y="136">HTTPS / 浏览器控制台 / 周期供给</text>
+  <rect x="66" y="150" width="310" height="56" rx="6" fill="#eef4fb" stroke="#c3d4e8" stroke-width="0.5"/>
+  <text class="body" x="78" y="170">HTTP 端点（38 条路由）</text>
+  <text class="small" x="78" y="189">wwwroot 控制台 · JSON DTO</text>
+  <rect x="392" y="150" width="310" height="56" rx="6" fill="#eef4fb" stroke="#c3d4e8" stroke-width="0.5"/>
+  <text class="body" x="404" y="170">V3SessionDispatcher</text>
+  <text class="small" x="404" y="189">单一 owner 线程串行化全部 Runtime 调用</text>
+  <rect x="718" y="150" width="346" height="56" rx="6" fill="#eef4fb" stroke="#c3d4e8" stroke-width="0.5"/>
+  <text class="body" x="730" y="170">ResourceSupplyEngine / WorldSimulationRunner</text>
+  <text class="small" x="730" y="189">供给累积、交付背压、先供给后 tick 的连续仿真</text>
+
+  <!-- L2 -->
+  <rect x="50" y="254" width="1030" height="132" rx="8" fill="#fbfdff" stroke="#9fb6d1" stroke-width="0.5"/>
+  <text class="section" x="66" y="280">L2 会话门面与投影层 · JarSystem.V3.Runtime</text>
+  <text class="small" x="66" y="300">唯一公开类型 V3WorldSession；Core 状态与 Contracts DTO 的防腐映射</text>
+  <rect x="66" y="314" width="310" height="56" rx="6" fill="#eef4fb" stroke="#c3d4e8" stroke-width="0.5"/>
+  <text class="body" x="78" y="334">V3WorldSession（23 方法 + 5 属性）</text>
+  <text class="small" x="78" y="353">命令入口 · 线程亲和 · 防重入 · 故障传播</text>
+  <rect x="392" y="314" width="310" height="56" rx="6" fill="#eef4fb" stroke="#c3d4e8" stroke-width="0.5"/>
+  <text class="body" x="404" y="334">身份注册表 / 地址解析 / 契约映射</text>
+  <text class="small" x="404" y="353">WorkbenchId · 对象引用 ↔ 稳定 JarId</text>
+  <rect x="718" y="314" width="346" height="56" rx="6" fill="#f2f8f5" stroke="#83b6a5" stroke-width="0.5"/>
+  <text class="body" x="730" y="334">快照 / 执行事件 / 提交记录投影</text>
+  <text class="small" x="730" y="353">只读 DTO · 256 条提交缓冲 · 形状目录翻译</text>
+
+  <!-- L3 -->
+  <rect x="50" y="418" width="1030" height="132" rx="8" fill="#fafbfc" stroke="#b8c1cf" stroke-width="0.5"/>
+  <text class="section" x="66" y="444">L3 订单过程与求解层 · Core.Solving</text>
+  <text class="small" x="66" y="464">订单需求与规则空间 → 数量求解 → 计划动作 → 执行事实</text>
+  <rect x="66" y="478" width="310" height="56" rx="6" fill="#fdfaf3" stroke="#c99a4e" stroke-width="0.5"/>
+  <text class="body" x="78" y="498">Execution（过程状态机与事件流）</text>
+  <text class="small" x="78" y="517">放闸 / 工作台 / 交付 · 不回滚半成品态</text>
+  <rect x="392" y="478" width="310" height="56" rx="6" fill="#fdfaf3" stroke="#c99a4e" stroke-width="0.5"/>
+  <text class="body" x="404" y="498">WorldScheduler / Monitor</text>
+  <text class="small" x="404" y="517">通道队首 → 工作台队首 → 执行步进</text>
+  <rect x="718" y="478" width="346" height="56" rx="6" fill="#fdfaf3" stroke="#c99a4e" stroke-width="0.5"/>
+  <text class="body" x="730" y="498">ModelFeasibilityRuleSpace / QuantitySolver</text>
+  <text class="small" x="730" y="517">因子化规则空间 · 规范化状态搜索 · ModelPlan</text>
+
+  <!-- L4 -->
+  <rect x="50" y="582" width="1030" height="196" rx="8" fill="#fdfaf3" stroke="#c99a4e" stroke-width="0.5" stroke-dasharray="4 3"/>
+  <text class="section" x="66" y="608">L4 物理世界与提交层 · Core.Domain</text>
+  <text class="small" x="66" y="628">唯一状态所有权 · Check/Apply 分离 · 提交管线 · 物理不变式</text>
+  <rect x="66" y="642" width="240" height="58" rx="6" fill="#ffffff" stroke="#c99a4e" stroke-width="0.5"/>
+  <text class="body" x="78" y="662">World / Zone / Workbench</text>
+  <text class="small" x="78" y="681">四区 · 容量 · 锁与预留 · Check→Apply</text>
+  <rect x="322" y="642" width="240" height="58" rx="6" fill="#ffffff" stroke="#c99a4e" stroke-width="0.5"/>
+  <text class="body" x="334" y="662">RunTransition 提交管线</text>
+  <text class="small" x="334" y="681">意图账本 · 事实契约 · 参与者 · 故障态</text>
+  <rect x="578" y="642" width="230" height="58" rx="6" fill="#ffffff" stroke="#c99a4e" stroke-width="0.5"/>
+  <text class="body" x="590" y="662">MovementChannel ×12</text>
+  <text class="small" x="590" y="681">边界 FIFO · 逐个体移动 · 零移动也消耗</text>
+  <rect x="824" y="642" width="240" height="58" rx="6" fill="#ffffff" stroke="#c99a4e" stroke-width="0.5"/>
+  <text class="body" x="836" y="662">WorkbenchOperationQueue</text>
+  <text class="small" x="836" y="681">每台一条 FIFO · 队首复核 · 结果缓存</text>
+  <text class="small" x="66" y="732">WorldCapabilityCatalog 覆盖全部 22 种 TransitionKind；WorldSealValidator / WorldInvariants 只读复核。</text>
+  <text class="small" x="66" y="754">能力目录声明 Owner / Precondition / Atomicity / Granularity / Channel / ArrangedBy / IntentKind / ExpectedFactKinds。</text>
+
+  <!-- L5 -->
+  <rect x="1110" y="90" width="280" height="688" rx="8" fill="#fafbfc" stroke="#b8c1cf" stroke-width="0.5" stroke-dasharray="4 3"/>
+  <text class="section" x="1126" y="118">L5 公开契约层</text>
+  <text class="small" x="1126" y="138">JarSystem.V3.Contracts（零依赖）</text>
+  <rect x="1126" y="158" width="248" height="110" rx="6" fill="#f2f8f5" stroke="#83b6a5" stroke-width="0.5"/>
+  <text class="body" x="1138" y="180">52 个公开类型</text>
+  <text class="small" x="1138" y="200">DTO · 枚举 · 错误码 · 版本</text>
+  <text class="small" x="1138" y="219">快照 / 提交记录 / 执行事件</text>
+  <text class="small" x="1138" y="238">V3ApiVersion = 1.0.0-preview.23</text>
+  <text class="small" x="1126" y="300">不是运行阶段，而是宿主与引擎</text>
+  <text class="small" x="1126" y="318">之间唯一的稳定数据语言与</text>
+  <text class="small" x="1126" y="336">公开面版本边界；由快照测试</text>
+  <text class="small" x="1126" y="354">逐条锁定增删。</text>
+  <text class="small" x="1126" y="398">宿主接入纪律：</text>
+  <text class="small" x="1126" y="418">只引用 Contracts + Runtime；</text>
+  <text class="small" x="1126" y="436">不引用 Core；只在创建线程</text>
+  <text class="small" x="1126" y="454">读写；跨区命令两阶段登记。</text>
+
+  <!-- transitions -->
+  <path class="command" d="M430,222 L430,254" marker-end="url(#arrow)"/>
+  <text class="small" x="442" y="242">V3OrderRequest / V3WorldOptions → Runtime 命令</text>
+
+  <path class="command" d="M430,386 L430,418" marker-end="url(#arrow)"/>
+  <text class="small" x="442" y="406">OrderDemand + 世界快照 → 规则空间与计划</text>
+
+  <path class="command" d="M430,550 L430,582" marker-end="url(#arrow)"/>
+  <text class="small" x="442" y="570">ModelPlan 动作 / 宿主命令 → 世界提交</text>
+
+  <path class="event" d="M900,582 L900,550" marker-end="url(#event-arrow)"/>
+  <text class="small" x="770" y="570" fill="#38806c">WorldCommitRecord / MovementResult / QueueResult → 执行与投影</text>
+
+  <path class="event" d="M900,418 L900,386" marker-end="url(#event-arrow)"/>
+  <text class="small" x="780" y="406" fill="#38806c">快照 / 提交事实 / 执行事件 DTO → 宿主投影</text>
+
+  <path class="event" d="M1060,330 L1110,220" marker-end="url(#event-arrow)"/>
+  <text class="small" x="1082" y="280" fill="#38806c">DTO Schema</text>
+
+  <!-- legend -->
+  <path class="command" d="M56,812 L106,812" marker-end="url(#arrow)"/>
+  <text class="small" x="116" y="816">命令 / 控制流</text>
+  <path class="event" d="M256,812 L306,812" marker-end="url(#event-arrow)"/>
+  <text class="small" x="316" y="816" fill="#38806c">只读事实 / 事件投影</text>
+  <text class="small" x="520" y="816">不变量：计划是预测，执行事件才是事实；失败不回滚，资源停在半成品态。</text>
+</svg>

@@ -1,11 +1,11 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving;
 
 namespace JarSystem.V3.Core.Solving.Model;
 
 /// <summary>模型世界：工作台快照、路线边界、需求、初始标记；不保留领域对象。</summary>
-public sealed class ModelWorld
+internal sealed class ModelWorld
 {
     private readonly ModelState _initial;
     private ModelWorld(
@@ -57,25 +57,17 @@ public sealed class ModelWorld
             // 订单区没有工作台。到订单区的最后一段受“最后一台工作台”的 jar 容量限制，
             // 这是订单实现路径的规则，不是订单区自己的容量。散装液不进入订单区。
             // 空槽位不允许 jar/散装液进入、离开或经过，模型里用零容量边界表达。
+            // 边界容量/液性声明与运行时物理规则共享 PhysicalRules（ADR-0022）。
             var toOrder = ReferenceEquals(to, world.Order);
-            var toEmptySlot = to.IsWorkbenchSlot && to.Workbench is null;
-            var fromEmptySlot = from.IsWorkbenchSlot && from.Workbench is null;
-            var jarCapacity = toOrder
-                ? fromEmptySlot ? 0 : from.Workbench?.JarCapacity ?? int.MaxValue
-                : toEmptySlot ? 0 : to.JarCapacity;
-            var liquidCapacity = toOrder || toEmptySlot || fromEmptySlot ? 0 : to.LiquidCapacity;
-            var accepted = toOrder || toEmptySlot || fromEmptySlot
-                ? (IReadOnlySet<LiquidMark>)new HashSet<LiquidMark>()
-                : to.AcceptedLiquids;
-
+            var limits = PhysicalRules.RouteBoundaryLimits(from, to, toOrder);
             route.Add(new ModelBoundary(
                 zoneIndex[from],
                 zoneIndex[to],
                 from.Name,
                 to.Name,
-                jarCapacity,
-                liquidCapacity,
-                accepted,
+                limits.JarCapacity,
+                limits.LiquidCapacity,
+                limits.AcceptedLiquids,
                 to.IsWorkbenchSlot && to.Workbench is not null,
                 from.Workbench?.Id,
                 to.Workbench?.Id));

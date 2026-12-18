@@ -109,8 +109,8 @@ internal sealed class V3ExecutionEventProjector
                     produced.Operation.ToString(),
                     produced.Executed,
                     produced.FailureReason,
-                    produced.Before?.ToString(),
-                    produced.After?.ToString(),
+                    DescribeType(produced.Before),
+                    DescribeType(produced.After),
                     produced.ReservedLiquidConsumed,
                     produced.CommitId)
                 : null;
@@ -158,4 +158,15 @@ internal sealed class V3ExecutionEventProjector
         return Array.AsReadOnly(events.ToArray());
     }
 
+    /// <summary>
+    /// 把 Core 的 JarType 显式映射为公开契约的类型文本。
+    /// 契约字段不依赖 Core 的 <c>JarType.ToString()</c>——那是调试输出，
+    /// 其格式（内部 TypeId 编号）不属于任何契约。
+    /// </summary>
+    private string? DescribeType(V3Domain.JarType? type)
+    {
+        if (type is not { } value) return null;
+        var api = _mapper.ToApi(value);
+        return $"{api.Shape}/{api.Liquid}";
+    }
 }

@@ -128,9 +128,111 @@ internal sealed record WorkbenchDetachedFact(
     public string Kind => "WorkbenchDetached";
 }
 
+// ---- 缺口 A 补齐：此前不登记业务意图的 9 种转移所承诺的事实 ----
+// 这些事实与既有事实同构：不可变值、种类名稳定、只描述"已经发生了什么"，
+// 不携带 Zone / Jar 的可变引用，因此观察者与参与者无法借此改写世界。
+
+/// <summary>世界已完成装配并封存（Seal 提交产生）。</summary>
+internal sealed record WorldSealedFact : ICommitFact
+{
+    public string Kind => "WorldSealed";
+}
+
+/// <summary>一只 Jar 已进入某个区（JarAdd / BootstrapJarAdd 提交产生）。</summary>
+internal sealed record JarAddedFact(string ZoneName, JarId JarId, bool Bootstrap) : ICommitFact
+{
+    public string Kind => "JarAdded";
+}
+
+/// <summary>一只 Jar 已离开某个区（JarRemove 提交产生）。</summary>
+internal sealed record JarRemovedFact(string ZoneName, JarId JarId) : ICommitFact
+{
+    public string Kind => "JarRemoved";
+}
+
+/// <summary>散装液已进入某个区（LiquidAdd / BootstrapLiquidAdd 提交产生）。</summary>
+internal sealed record LiquidAddedFact(string ZoneName, LiquidMark Type, int Count, bool Bootstrap) : ICommitFact
+{
+    public string Kind => "LiquidAdded";
+}
+
+/// <summary>散装液已离开某个区（LiquidRemove 提交产生）。</summary>
+internal sealed record LiquidRemovedFact(string ZoneName, LiquidMark Type, int Count) : ICommitFact
+{
+    public string Kind => "LiquidRemoved";
+}
+
+/// <summary>一只 Jar 已完成一次跨区转移（JarTransfer 提交产生）。</summary>
+internal sealed record JarTransferredFact(string SourceZone, string TargetZone, JarId JarId) : ICommitFact
+{
+    public string Kind => "JarTransferred";
+}
+
+/// <summary>散装液已完成一次跨区转移（LiquidTransfer 提交产生）。</summary>
+internal sealed record LiquidTransferredFact(
+    string SourceZone,
+    string TargetZone,
+    LiquidMark Type,
+    int Count) : ICommitFact
+{
+    public string Kind => "LiquidTransferred";
+}
+
+// ---- 区域间移动通道（ADR-0016 H2）----
+
+/// <summary>移动通道的已发布版本；通道与世界资源版本独立编号。</summary>
+internal sealed record ChannelVersionInfo(string Name, long Version);
+
+/// <summary>一次区域间移动登记已进入边界通道（MovementRegistered 提交产生）。</summary>
+internal sealed record MovementRegisteredFact(
+    long RegistrationId,
+    MovementBoundary Boundary,
+    MovementOrigin Origin,
+    int? ExecutionId,
+    int Position,
+    int JarCount,
+    LiquidMark LiquidType,
+    int LiquidCount) : ICommitFact
+{
+    public string Kind => "MovementRegistered";
+}
+
 /// <summary>
-/// 一次放闸提交的结果事实：Accepted Prefix、Partial 与停止原因。
-/// Partial 只由目标 Jar 容量触发；液体条件失败在预检阶段拒绝，不进入本事实。
+/// 一次登记已被世界处理（任何处理提交都会产生）。
+/// 登记项**总是被消耗**：即使一个个体都移不动，事件仍然发生并如实记录 Requested / Moved。
+/// </summary>
+internal sealed record MovementProcessedFact(
+    long RegistrationId,
+    MovementBoundary Boundary,
+    MovementOrigin Origin,
+    int? ExecutionId,
+    int RequestedJarCount,
+    int MovedJarCount,
+    int LiquidRequested,
+    int LiquidMoved,
+    bool Partial,
+    string? StopReason) : ICommitFact
+{
+    public string Kind => "MovementProcessed";
+}
+
+/// <summary>一次已处理的移动登记结果已被取回（MovementResultConsume 提交产生）。</summary>
+internal sealed record MovementResultConsumedFact(
+    long RegistrationId,
+    MovementBoundary Boundary,
+    int? ExecutionId) : ICommitFact
+{
+    public string Kind => "MovementResultConsumed";
+}
+
+/// <summary>
+/// 一次订单放闸登记被世界处理后的结果事实（ADR-0016 H3）。
+/// <para>
+/// 放闸不再是一次内联转移：执行登记 → 世界按登记顺序处理 → 执行取回结果。
+/// 因此本事实由**通道处理提交**产生，与 <see cref="MovementProcessedFact"/> 同批落下。
+/// Partial 不再只由目标 Jar 容量触发：任何个体前置条件不成立都会让该个体不移动，
+/// 液体整批前置条件不成立则整批不移动，事件仍然发生并如实记录。
+/// </para>
 /// </summary>
 internal sealed record GateOpenedFact(
     int ExecutionId,
@@ -160,7 +262,8 @@ internal sealed record CommitContext(
     int? ExecutionId,
     CommitPhase Phase,
     IReadOnlyList<ZoneCommitInfo>? ChangedZones = null,
-    IReadOnlyList<QueueVersionInfo>? ChangedQueues = null);
+    IReadOnlyList<QueueVersionInfo>? ChangedQueues = null,
+    IReadOnlyList<ChannelVersionInfo>? ChangedChannels = null);
 
 /// <summary>
 /// 一次成功提交的信封。事实只在 Apply 阶段登记，提交后为只读；
@@ -176,13 +279,15 @@ internal sealed class CommitEnvelope
         TransitionKind kind,
         int? executionId,
         IReadOnlyList<ZoneCommitInfo> changedZones,
-        IReadOnlyList<QueueVersionInfo> changedQueues)
+        IReadOnlyList<QueueVersionInfo> changedQueues,
+        IReadOnlyList<ChannelVersionInfo> changedChannels)
     {
         Identity = identity;
         Kind = kind;
         ExecutionId = executionId;
         ChangedZones = changedZones;
         ChangedQueues = changedQueues;
+        ChangedChannels = changedChannels;
         _facts = [];
         _factView = _facts.AsReadOnly();
     }
@@ -200,15 +305,25 @@ internal sealed class CommitEnvelope
     /// <summary>本次提交中变化的工作台队列及其已发布版本。</summary>
     public IReadOnlyList<QueueVersionInfo> ChangedQueues { get; }
 
+    /// <summary>本次提交中变化的区域间移动通道及其已发布版本。</summary>
+    public IReadOnlyList<ChannelVersionInfo> ChangedChannels { get; }
+
     public static CommitEnvelope Create(
         CommitIdentity identity,
         TransitionKind kind,
         int? executionId,
         IReadOnlyList<ICommitFact> facts,
         IReadOnlyList<ZoneCommitInfo> changedZones,
-        IReadOnlyList<QueueVersionInfo> changedQueues)
+        IReadOnlyList<QueueVersionInfo> changedQueues,
+        IReadOnlyList<ChannelVersionInfo>? changedChannels = null)
     {
-        var envelope = new CommitEnvelope(identity, kind, executionId, changedZones, changedQueues);
+        var envelope = new CommitEnvelope(
+            identity,
+            kind,
+            executionId,
+            changedZones,
+            changedQueues,
+            changedChannels ?? Array.Empty<ChannelVersionInfo>());
         envelope.AppendFacts(facts);
         return envelope;
     }

@@ -1,4 +1,4 @@
-using JarSystem.V3.Core.Domain;
+﻿using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Core.Solving;
 
 namespace JarSystem.V3.Core.Solving.Model;
@@ -7,7 +7,7 @@ namespace JarSystem.V3.Core.Solving.Model;
 /// 订单规则求解器：根据订单需求、固定路线和工作台参数反向描述合法规则空间。
 /// 不读取当前 Jar 或散装液库存；库存只由 Monitor 匹配、由 Execution 复核。
 /// </summary>
-public static class ModelPlanner
+internal static class ModelPlanner
 {
     /// <summary>
     /// 构造完整的因子化规则空间。此操作只建立单 Jar 选项与约束，不展开路径组合。

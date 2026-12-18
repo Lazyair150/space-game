@@ -68,6 +68,12 @@ internal static class ExecutionTerminalCleanup
                         .ToArray())));
             }
 
+            // 区域间移动通道里的排队登记项与未取回结果同属本执行的未完成工作；
+            // 不取消会留下永远不会被处理的孤儿登记项（ADR-0016 契约 7）。
+            world.CancelMovementRegistrations(id, scope);
+
+            // 只有真的取消过队列项才产出事实：交付路径也走本函数，
+            // 无条件产出会改变交付提交的事实构成（交付只承诺三类事实）。
             if (factQueues.Count > 0)
             {
                 scope.AddFact(new QueueCancelledFact(id, Array.AsReadOnly(factQueues.ToArray())));

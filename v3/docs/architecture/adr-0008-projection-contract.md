@@ -1,18 +1,20 @@
 # ADR-0008：投影契约——同一只 Jar 的槽位、移动与消耗如何被看见
 
-- 状态：待设计（草案已写，待评审；本 ADR 不授权代码改动）
+- 状态：**已批准**（2026-12-15 用户评审通过；代码侧已实现，现行说明见 [03 三层契约](../03-三层契约.md)）。
 - 日期：2026-12-07
-- 契约版本：不变更（本 ADR 提出 DTO 扩展方向，实施时须另走 docs/43 版本流程）
+
+> **两轴注记（2026-12-15，按 [ADR-0017](adr-0017-decision-and-implementation-status.md)）**：决策状态：**已批准**（2026-12-15 用户评审通过）；实现状态：**已完成**（代码侧已实现，现行说明见 [03 三层契约](../03-三层契约.md)）。
+- 契约版本：不变更（本 ADR 提出 DTO 扩展方向，实施时须另走 [ADR-0015](adr-0015-api-version-governance.md) 版本流程）
 - 分支：`v3/event-model-contract`
-- 关联：`architecture/adr-0005-jar-stable-identity-in-core.md`、`architecture/adr-0006-physical-world-contract.md`、`architecture/adr-0007-process-contract.md`、`fps-world/docs/15-资源工作台技能系统主次设计决策.md`、`fps-world/docs/18-DESIGN-002-V3能力差异审计与最小演进方案.md`
+- 关联：[ADR-0005](adr-0005-jar-stable-identity-in-core.md)、[ADR-0006](adr-0006-physical-world-contract.md)、[ADR-0007](adr-0007-process-contract.md)、[ADR-0010](adr-0010-observation-stream-contract.md)
 
 ## 实现现状刷新（2026-12-08，合并后源码核对）
 
-本节以下原始问题清单记录的是 2026-12-07 的诊断快照；其中“Web/FPS 尚未接入 JarId”的描述已经过时，不能再作为当前缺口。
+本节以下原始问题清单记录的是 2026-12-07 的诊断快照；其中"宿主尚未接入 `JarId`"的描述已经过时，不能再作为当前缺口。
 
 - **Core / Runtime**：Core Jar 保持稳定身份；Runtime 派生 `V3JarId`，快照逐只投影身份；Execution 事件携带 Jar 移动、改写和交付事实。
 - **Web**：当前 `JarSystem.V3.Web.csproj` 仅引用 Contracts + Runtime；`Program.cs` 通过 `V3SessionDispatcher` 串行访问 `V3WorldSession`，提供世界快照、提交记录和执行事件读取。旧 `GameSession.cs` 已从项目编译项排除，不代表当前 Web 运行路径。
-- **FPS**：`FpsWorld.csproj` 仅引用 Contracts + Runtime；转移命令以 `jarId` 寻址；`game.js` 的 `reconcileJarMarbles` 以 `JarId` 维护视觉对象，快照负责对象存在与槽位，事件负责过程表现。
+- **宿主接入现状**：转移命令以 `jarId` 寻址；视觉对象按 `JarId` 维护，快照负责对象存在与槽位，事件负责过程表现。
 - **结论**：PROJ-01/02/03/04 的主要身份与宿主边界迁移已经落地。ADR-0008 保留为投影目标契约；后续评审应聚焦其不变式是否完整、快照/事件冲突时的对账边界及可验证验收，不得重复把已完成的宿主迁移列作未实施事项。
 
 ---
@@ -30,8 +32,8 @@
 
 但在 2026-12-07 初始诊断时，宿主侧尚未接上（此处已由上方 2026-12-08 现状刷新覆盖）：
 
-- Web DTO 的 `JarDto/JarMoveDto/JarChangeDto` 都没有 JarId（`GameSession.cs:905-931`），`ToEventDto` 只投影类型与下标（`GameSession.cs:747-786`）；
-- FPS 只在 `JarProduced` 事件里生成随机弹珠特效（`game.js:744-749`），资源区按 `jar.index` 生成转移按钮（`game.js:876-881`）。
+- 当时的 Web DTO（`JarDto` / `JarMoveDto` / `JarChangeDto`）都没有 JarId，事件投影只带类型与下标。这些 DTO 所在的旧 Web 会话文件已不在当前项目树中；
+- 早期实现只在生产事件里生成随机特效，资源区按数组下标生成转移按钮——下标不是身份，插入/转移即漂移。
 
 因此屏幕上出现的不是“被转移的同一只 Jar”，而是“某处又冒出一只 Jar”。
 
@@ -70,7 +72,7 @@
 
 ### 4. DTO 方向
 
-实施时须按 docs/43 显式升级契约版本。方向如下（字段名为建议，不是本 ADR 的既有 API）：
+实施时须按 [ADR-0015](adr-0015-api-version-governance.md) 显式升级契约版本。方向如下（字段名为建议，不是本 ADR 的既有 API）：
 
 ```csharp
 JarDto(Guid JarId, string Shape, V3Liquid Liquid, Guid? LockedBy)
@@ -78,7 +80,7 @@ JarMoveDto(Guid JarId, int SourceIndex, int TargetIndex)
 JarChangeDto(Guid JarId, int SlotIndex, string BeforeShape, string BeforeLiquid, string AfterShape, string AfterLiquid)
 ```
 
-现有 `V3JarSnapshot.Id`（`V3ApiContracts.cs:187-191`）已经证明公开契约可以携带身份；Web/FPS 只是还没消费它。
+现有 `V3JarSnapshot.Id` 已经证明公开契约可以携带身份。
 
 ### 5. 对账算法
 
@@ -102,13 +104,13 @@ JarChangeDto(Guid JarId, int SlotIndex, string BeforeShape, string BeforeLiquid,
 
 ## 后果（原始提案文本；实施状态已由下方 2026-12-10 校正）
 
-- 以下两项是 2026-12-07 的初始实施预期，**不再代表当前未完成任务**：Web DTO 与 FPS 前端需要改造；FPS 需要从直连 Core 迁移到 Runtime。它们已在 2026-12-08 前后完成主要迁移，详见上方“实现现状刷新”。
+- 以下两项是 2026-12-07 的初始实施预期，**不再代表当前未完成任务**：宿主 DTO 与前端需要改造；宿主需要从直连 Core 迁移到 Runtime。两者均已完成，详见上方"实现现状刷新"。
 - 仍然成立的原则：资源区持续生成的每个 Jar 必须进入 Core 账本；数组下标不能作为实体身份。
 
 ### 2026-12-10 当前后果校正
 
-- Web 与 FPS 当前均只引用 Contracts + Runtime；FPS 已使用稳定 JarId；Web 经 V3SessionDispatcher 访问 V3WorldSession，已提供 Commit / Execution Observation 读取。
-- 当前待评审问题不再是宿主迁移，而是投影不变式的完整性、快照/事件冲突对账边界，以及 Runtime Commit 投影失败时 Commit 记录/诊断的可观察性（GOV-R045，见 54 号设计包）。
+- Web 当前只引用 Contracts + Runtime，经 `V3SessionDispatcher` 访问 `V3WorldSession`，已提供 Commit / Execution Observation 读取。
+- 当前待评审问题不再是宿主迁移，而是投影不变式的完整性、快照 / 事件冲突对账边界，以及 Runtime Commit 投影失败时 Commit 记录 / 诊断的可观察性。
 - 本 ADR 仍为待评审草案；此处实现事实校正不构成对契约的批准或公开 API 修改。
 
 ## 验收标准（测试先行）
@@ -127,6 +129,4 @@ JarChangeDto(Guid JarId, int SlotIndex, string BeforeShape, string BeforeLiquid,
 - [ADR-0005：Jar 稳定身份下沉到 Core](adr-0005-jar-stable-identity-in-core.md)
 - [ADR-0006：物理世界契约](adr-0006-physical-world-contract.md)
 - [ADR-0007：过程契约](adr-0007-process-contract.md)
-- [DESIGN-002：V3 能力差异审计与最小演进方案](../../../fps-world/docs/18-DESIGN-002-V3能力差异审计与最小演进方案.md)
 - [ADR-0009：设计继承与废止规则](adr-0009-design-supersession-policy.md)（本契约是目标态；旧设计去留按该规则登记）
-- [解析报告：求解器与执行过程](../../../解析报告-求解器与执行过程.md)

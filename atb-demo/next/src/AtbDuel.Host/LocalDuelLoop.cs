@@ -1,0 +1,99 @@
+using System.Collections.Concurrent;
+using AtbDuel.Contracts;
+
+namespace AtbDuel.Host;
+
+/// <summary>
+/// Serializes every authority/v3 call onto one dedicated thread. v3 sessions are thread-affine
+/// (v3 docs 06: "会话创建线程是唯一读写线程"); the HTTP host therefore never touches v3 from
+/// request threads. All host state stays on this loop; callers only enqueue work and wait.
+/// </summary>
+public sealed class LocalDuelLoop : IDisposable
+{
+    private readonly BlockingCollection<Action> _queue = new();
+    private readonly Thread _thread;
+    private readonly ManualResetEventSlim _ready = new(false);
+    private LocalDuelService? _service;
+    private Exception? _startError;
+    private bool _disposed;
+
+    public LocalDuelLoop()
+    {
+        _thread = new Thread(Run)
+        {
+            IsBackground = true,
+            Name = "atbduel-local-session",
+        };
+        _thread.Start();
+        _ready.Wait();
+        if (_startError is not null)
+        {
+            throw new InvalidOperationException("Local host session could not start.", _startError);
+        }
+    }
+
+    public HostStateDto GetState() => Invoke(service => service.GetState());
+
+    public HostStateDto Reset(ulong? seed) => Invoke(service => service.Reset(seed));
+
+    public HostIntentResponse Submit(HostIntentRequest request) => Invoke(service => service.Submit(request));
+
+    private T Invoke<T>(Func<LocalDuelService, T> operation)
+    {
+        if (Thread.CurrentThread == _thread)
+        {
+            return operation(_service!);
+        }
+
+        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _queue.Add(() =>
+        {
+            try
+            {
+                completion.SetResult(operation(_service!));
+            }
+            catch (Exception exception)
+            {
+                completion.SetException(exception);
+            }
+        });
+        return completion.Task.GetAwaiter().GetResult();
+    }
+
+    private void Run()
+    {
+        try
+        {
+            _service = new LocalDuelService();
+        }
+        catch (Exception exception)
+        {
+            _startError = exception;
+            _ready.Set();
+            return;
+        }
+
+        _ready.Set();
+        foreach (var action in _queue.GetConsumingEnumerable())
+        {
+            action();
+        }
+
+        _service.Dispose();
+        _service = null;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _queue.CompleteAdding();
+        _thread.Join(3000);
+        _queue.Dispose();
+        _ready.Dispose();
+    }
+}

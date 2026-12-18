@@ -114,7 +114,7 @@ public sealed class WorldSchedulerTests
             Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)),
             out var execution));
         for (var attempt = 0; attempt < 8 && execution!.State != ExecutionState.WaitingBench; attempt++)
-            execution.Step();
+            TestData.StepThroughGate(world, execution);
         Assert.Equal(ExecutionState.WaitingBench, execution!.State);
 
         var executionId = execution.ExecutionId!.Value;
@@ -152,7 +152,7 @@ public sealed class WorldSchedulerTests
             Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)),
             out var execution));
         for (var attempt = 0; attempt < 8 && execution!.State != ExecutionState.WaitingBench; attempt++)
-            execution.Step();
+            TestData.StepThroughGate(world, execution);
 
         Assert.Equal(ExecutionState.WaitingBench, execution!.State);
         var executionId = execution.ExecutionId!.Value;
@@ -205,7 +205,7 @@ public sealed class WorldSchedulerTests
             Demand(OrderType.A, ("圆", LiquidMark.Yang, 1)),
             out var execution));
         for (var attempt = 0; attempt < 8 && execution!.State != ExecutionState.WaitingBench; attempt++)
-            execution.Step();
+            TestData.StepThroughGate(world, execution);
 
         Assert.Equal(ExecutionState.WaitingBench, execution!.State);
         var executionId = execution.ExecutionId!.Value;
@@ -422,7 +422,7 @@ public sealed class WorldSchedulerTests
 
         Assert.True(scheduler.TryStart(demand, out var execution));
         for (var attempt = 0; attempt < 10 && execution!.State != ExecutionState.WaitingBench; attempt++)
-            execution.Step();
+            TestData.StepThroughGate(world, execution);
         Assert.Equal(ExecutionState.WaitingBench, execution!.State);
 
         var pendingZone = execution.PendingWorkbenchZone!;
@@ -512,7 +512,8 @@ public sealed class WorldSchedulerTests
         var scheduler = new WorldScheduler(world);
         Assert.True(scheduler.TryStart(CircleDemand(), out var execution));
         Assert.NotNull(execution);
-        Assert.True(execution!.Step()); // Gate：把锁定 Jar 送入主工作台区。
+        // 放闸跨两步：登记 → 世界处理 → 取回结果（ADR-0016 H3）。
+        Assert.True(TestData.StepThroughGate(world, execution!)); // Gate：把锁定 Jar 送入主工作台区。
         Assert.Same(jar, Assert.Single(world.Main.Jars));
         Assert.Equal(ExecutionState.Ready, execution.State);
         return (world, scheduler, participant, jar, execution);

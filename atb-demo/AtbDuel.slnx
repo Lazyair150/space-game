@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="src/AtbDuel.Contracts/AtbDuel.Contracts.csproj" />
+  <Project Path="src/AtbDuel.Core/AtbDuel.Core.csproj" />
+  <Project Path="src/AtbDuel.Runtime/AtbDuel.Runtime.csproj" />
+  <Project Path="src/AtbDuel.Web/AtbDuel.Web.csproj" />
+  <Project Path="tools/AtbDuel.ContentTool/AtbDuel.ContentTool.csproj" />
+  <Project Path="tests/AtbDuel.Tests/AtbDuel.Tests.csproj" />
+</Solution>

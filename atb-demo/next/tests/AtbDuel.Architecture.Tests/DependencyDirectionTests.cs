@@ -1,0 +1,146 @@
+using System.Reflection;
+using System.Xml.Linq;
+using Xunit;
+
+namespace AtbDuel.Architecture.Tests;
+
+/// <summary>
+/// Enforces ADR-0006 dependency direction on the next solution.
+/// New projects/references must be registered in <see cref="Allowed"/> deliberately
+/// (and in the ADR) before this test passes.
+/// </summary>
+public sealed class DependencyDirectionTests
+{
+    private static readonly Dictionary<string, string[]> Allowed = new(StringComparer.Ordinal)
+    {
+        ["AtbDuel.Kernel"] = [],
+        ["AtbDuel.Contracts"] = [],
+        ["AtbDuel.Characters"] = [],
+        ["AtbDuel.V3Integration"] = ["AtbDuel.Characters", "JarSystem.V3.Runtime", "JarSystem.V3.Contracts"],
+        ["AtbDuel.Transport"] = ["AtbDuel.Contracts"],
+        ["AtbDuel.Authority"] = ["AtbDuel.Contracts", "AtbDuel.Kernel", "AtbDuel.Characters", "AtbDuel.V3Integration", "AtbDuel.Transport"],
+        ["AtbDuel.Host"] = ["AtbDuel.Contracts", "AtbDuel.Authority", "AtbDuel.Characters"],
+        ["AtbDuel.Architecture.Tests"] = ["AtbDuel.Kernel", "AtbDuel.Contracts"],
+        ["AtbDuel.Contracts.Tests"] = ["AtbDuel.Contracts"],
+        ["AtbDuel.Kernel.Tests"] = ["AtbDuel.Kernel", "AtbDuel.Contracts"],
+        ["AtbDuel.Characters.Tests"] = ["AtbDuel.Characters", "AtbDuel.V3Integration"],
+        ["AtbDuel.Integration.Tests"] = ["AtbDuel.Kernel", "AtbDuel.Characters", "AtbDuel.V3Integration"],
+        ["AtbDuel.Authority.Tests"] = ["AtbDuel.Authority", "AtbDuel.Transport", "AtbDuel.Contracts", "AtbDuel.Characters"],
+        ["AtbDuel.Scale.Tests"] = ["AtbDuel.Authority", "AtbDuel.Contracts", "AtbDuel.Characters"],
+        ["AtbDuel.V3Compatibility.Tests"] = ["AtbDuel.Characters", "AtbDuel.V3Integration", "JarSystem.V3.Contracts", "JarSystem.V3.Runtime"],
+        ["AtbDuel.Host.Tests"] = ["AtbDuel.Host", "AtbDuel.Contracts"],
+        ["AtbDuel.ContentTool"] = ["AtbDuel.Characters"],
+    };
+
+    private static string NextRoot
+    {
+        get
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir is not null)
+            {
+                if (File.Exists(Path.Combine(dir.FullName, "AtbDuel.Next.slnx")))
+                {
+                    return dir.FullName;
+                }
+
+                dir = dir.Parent;
+            }
+
+            throw new InvalidOperationException("Could not locate next/AtbDuel.Next.slnx from " + AppContext.BaseDirectory);
+        }
+    }
+
+    [Fact]
+    public void Projects_and_project_references_follow_adr_0006()
+    {
+        var root = NextRoot;
+        var csprojs = Directory
+            .EnumerateFiles(root, "*.csproj", SearchOption.AllDirectories)
+            .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                        && !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(csprojs);
+        var violations = new List<string>();
+        foreach (var csproj in csprojs)
+        {
+            var projectName = Path.GetFileNameWithoutExtension(csproj);
+            if (!Allowed.TryGetValue(projectName, out var allowedRefs))
+            {
+                violations.Add($"{projectName}: project is not registered in ADR-0006 dependency policy");
+                continue;
+            }
+
+            var doc = XDocument.Load(csproj);
+            foreach (var reference in doc.Descendants("ProjectReference"))
+            {
+                var include = reference.Attribute("Include")?.Value;
+                if (string.IsNullOrWhiteSpace(include))
+                {
+                    violations.Add($"{projectName}: ProjectReference without Include");
+                    continue;
+                }
+
+                var targetPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(csproj)!, include));
+                var targetName = Path.GetFileNameWithoutExtension(targetPath);
+                if (!allowedRefs.Contains(targetName, StringComparer.Ordinal))
+                {
+                    violations.Add($"{projectName}: forbidden reference to {targetName}");
+                    continue;
+                }
+
+                if (!targetPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                    && !targetName.StartsWith("JarSystem.V3.", StringComparison.Ordinal))
+                {
+                    violations.Add($"{projectName}: external reference is not a v3 assembly: {include}");
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [Fact]
+    public void Kernel_exposes_no_public_types()
+    {
+        var assembly = Assembly.Load("AtbDuel.Kernel");
+        var exported = assembly.GetExportedTypes();
+        Assert.Empty(exported);
+    }
+
+    [Fact]
+    public void Kernel_and_contracts_do_not_reference_characters_or_v3()
+    {
+        var root = NextRoot;
+        foreach (var project in new[] { "src/AtbDuel.Kernel/AtbDuel.Kernel.csproj", "src/AtbDuel.Contracts/AtbDuel.Contracts.csproj" })
+        {
+            var doc = XDocument.Load(Path.Combine(root, project));
+            Assert.Empty(doc.Descendants("ProjectReference"));
+        }
+    }
+
+    [Fact]
+    public void Solution_contains_kernel_contracts_characters_v3_and_test_projects()
+    {
+        var slnx = File.ReadAllText(Path.Combine(NextRoot, "AtbDuel.Next.slnx"));
+        Assert.Contains("src/AtbDuel.Kernel/AtbDuel.Kernel.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("src/AtbDuel.Contracts/AtbDuel.Contracts.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("src/AtbDuel.Characters/AtbDuel.Characters.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("src/AtbDuel.V3Integration/AtbDuel.V3Integration.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("src/AtbDuel.Transport/AtbDuel.Transport.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("src/AtbDuel.Authority/AtbDuel.Authority.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("src/AtbDuel.Host/AtbDuel.Host.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("tests/AtbDuel.Architecture.Tests/AtbDuel.Architecture.Tests.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("tests/AtbDuel.Contracts.Tests/AtbDuel.Contracts.Tests.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("tests/AtbDuel.Kernel.Tests/AtbDuel.Kernel.Tests.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("tests/AtbDuel.Characters.Tests/AtbDuel.Characters.Tests.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("tests/AtbDuel.Integration.Tests/AtbDuel.Integration.Tests.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("tests/AtbDuel.Authority.Tests/AtbDuel.Authority.Tests.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("tests/AtbDuel.Scale.Tests/AtbDuel.Scale.Tests.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("tests/AtbDuel.V3Compatibility.Tests/AtbDuel.V3Compatibility.Tests.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("tests/AtbDuel.Host.Tests/AtbDuel.Host.Tests.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("tools/AtbDuel.ContentTool/AtbDuel.ContentTool.csproj", slnx, StringComparison.Ordinal);
+    }
+}

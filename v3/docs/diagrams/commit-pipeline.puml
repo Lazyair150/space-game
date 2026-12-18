@@ -1,0 +1,72 @@
+@startuml commit-pipeline
+' World.RunTransition 的提交管线。事实来源：src/JarSystem.V3.Core/Domain/World.cs、
+' CommitEnvelope.cs（CommitPhase）、WorldTransitionFactContract.cs。
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+
+start
+:入口守卫（Preflight）;
+note right
+  拒绝：观察回调重入、命令重入、世界已故障。
+  普通拒绝，**不消耗提交编号**。
+end note
+if (守卫通过?) then (否)
+  :返回普通拒绝;
+  stop
+endif
+
+:ResourceMutation：body(scope)\nCheck → Apply，登记变更与业务意图;
+if (已登记变更后抛异常?) then (是)
+  #ffcccc:故障态（消耗编号 + 故障记录）;
+  stop
+endif
+
+:零副作用校验\n被拒绝的转移不得留下已登记变更;
+if (留下变更?) then (是)
+  #ffcccc:故障态;
+  stop
+endif
+
+:事实契约\nBusinessIntent.ExpectedFactKinds 必须被本次事实覆盖;
+if (缺失事实?) then (是)
+  #ffcccc:故障态（CommitPhase.Validate）;
+  stop
+endif
+
+:Validate：提交参与者只读复核;
+if (参与者抛异常 / 已修改状态后拒绝?) then (是)
+  #ffcccc:故障态;
+  stop
+else (业务拒绝)
+  :返回普通拒绝（不消耗编号）;
+  stop
+endif
+
+:Identity：成功提交时才推进执行编号;
+if (异常?) then (是)
+  #ffcccc:故障态;
+  stop
+endif
+
+:Apply：参与者应用;
+if (异常?) then (是)
+  #ffcccc:故障态;
+  stop
+endif
+
+:正式消耗提交编号 + scope.Commit();
+:Publish / 落账 / Notify\n按固定区序发布版本、写入提交账本、通知观察者;
+if (异常?) then (是)
+  #ffcccc:故障态;
+  stop
+endif
+
+#ccffcc:成功提交（CommitId 单调递增）;
+stop
+
+legend
+  普通拒绝：不消耗编号，不产生提交观察。
+  故障提交：消耗编号并写故障记录；世界进入故障态，之后拒绝普通写命令。
+  WorldTransitionScope 不是事务管理器：不保存旧值、不回滚。
+endlegend
+@enduml

@@ -164,7 +164,8 @@ public sealed class WorldAuthorityTests
         var changes = 0;
         world.Resource.Changed += () => changes++;
 
-        Assert.True(execution.Step());
+        // 放闸跨两步：登记不触碰任何区，处理提交才发布一次资源区变更（ADR-0016 H3）。
+        Assert.True(TestData.StepThroughGate(world, execution));
         Assert.Equal(1, changes);
         Assert.Equal(2, world.Main.Jars.Count);
     }
@@ -215,7 +216,8 @@ public sealed class WorldAuthorityTests
                 }
             });
 
-        holder.Step();
+        // 登记不发布执行事件；放闸事件在取回结果时发布，观察者重入就发生在那里。
+        TestData.StepThroughGate(world, holder);
 
         var error = Assert.IsType<InvalidOperationException>(caught);
         Assert.Contains("观察回调", error.Message, StringComparison.Ordinal);
@@ -403,7 +405,7 @@ public sealed class WorldAuthorityTests
 
         while (execution.State is not (ExecutionState.WaitingBench or ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed))
         {
-            execution.Step();
+            TestData.StepThroughGate(world, execution);
         }
 
         Assert.Equal(ExecutionState.WaitingBench, execution.State);

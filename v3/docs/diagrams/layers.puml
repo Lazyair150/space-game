@@ -1,0 +1,57 @@
+@startuml layers
+' 四个程序集与依赖方向。事实来源：各 *.csproj 的 ProjectReference、
+' tests/JarSystem.V3.Tests/V3PublicApiBoundaryTests.cs。
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam packageStyle rectangle
+
+package "JarSystem.V3.Contracts" as C {
+  [V3ApiContracts.cs\nDTO · 枚举 · V3ApiVersion] as C1
+}
+
+package "JarSystem.V3.Core" as Core {
+  [Domain/] as Core1
+  [Solving/] as Core2
+  [Solving/Model/] as Core3
+}
+
+package "JarSystem.V3.Runtime" as R {
+  [V3WorldSession\n（唯一公开类型）] as R1
+  [V3ContractMapper\nV3SnapshotProjector\nV3ExecutionEventProjector\nV3ResourceAddressResolver\nV3SessionIdentityRegistry\n（全部 internal）] as R2
+}
+
+package "JarSystem.V3.Web" as W {
+  [HTTP 端点\nV3SessionDispatcher\nWorldSimulationRunner\nResourceSupplyEngine] as W1
+  [wwwroot/\nindex.html · app.js · styles.css] as W2
+}
+
+package "samples/JarSystem.V3.HostSample" as S {
+  [Program.cs\nHostIdentityRegistry.cs] as S1
+}
+
+package "tests/JarSystem.V3.Tests" as T {
+  [Core / Runtime / Web 集成测试] as T1
+}
+
+R1 --> C1 : 使用 DTO
+R2 --> Core1
+R2 --> Core2
+R2 --> Core3
+R1 --> R2
+W1 --> R1 : 只经公开面
+W1 --> C1
+W2 ..> W1 : HTTP
+S1 --> R1
+S1 --> C1
+T1 ..> Core1
+T1 ..> Core2
+T1 ..> Core3
+T1 ..> R1
+T1 ..> W1
+
+note bottom of C
+  Contracts 与 Core 零依赖（不引用任何 V3 程序集、不引用 NuGet）。
+  Web 不引用 Core；公开签名不出现 JarSystem.V3.Core.* 类型。
+  InternalsVisibleTo：Core → Runtime/Tests，Runtime → Web/Tests，Web → Tests。
+end note
+@enduml

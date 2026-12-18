@@ -1,4 +1,4 @@
-using JarSystem.V3.Contracts;
+﻿using JarSystem.V3.Contracts;
 using JarSystem.V3.Runtime;
 
 namespace JarSystem.V3.Web;
@@ -22,6 +22,8 @@ internal static class V3ExecutionEndpoints
             {
                 if (request is null || request.Orders is null || request.Orders.Count == 0)
                     return Results.BadRequest(new { error = "批量订单列表不能为空。" });
+                if (!V3HostLimits.IsValidPreviewBatchOrderCount(request.Orders.Count))
+                    return Results.BadRequest(new { error = $"批量订单数量必须在 1 到 {V3HostLimits.MaxPreviewBatchOrders} 之间，请分批预览。" });
                 if (request.Orders.Any(item => item is null || string.IsNullOrWhiteSpace(item.OrderId) || item.Request is null))
                     return Results.BadRequest(new { error = "每个批量订单都必须包含 OrderId 和 Request。" });
                 var orderIds = new HashSet<string>(StringComparer.Ordinal);
@@ -105,7 +107,7 @@ internal static class V3ExecutionEndpoints
                 return badRequest;
             }
         
-            IResult response = Results.Ok(host.InvokeSupply((session, supply) =>
+            IResult response = Results.Ok(host.InvokeState((session, supply, worldOptions) =>
             {
                 // Snapshot and selected Execution event streams are captured in one owner-thread call.
                 var world = session.CaptureSnapshot();
@@ -124,6 +126,7 @@ internal static class V3ExecutionEndpoints
                     world,
                     supply = supply.Snapshot(),
                     sourceLedger = supply.GetSourceLedger(world),
+                    worldOptions,
                     executions
                 };
             }));
@@ -147,16 +150,16 @@ internal static class V3ExecutionEndpoints
         
         app.MapPost("/api/scheduler/ticks/{count:int}", (int count, V3SessionDispatcher host) =>
         {
-            if (count is <= 0 or > 10000)
-                return Results.BadRequest(new { error = "count 必须在 1 到 10000 之间。" });
+            if (!V3HostLimits.IsValidSchedulerTickCount(count))
+                return Results.BadRequest(new { error = $"count 必须在 1 到 {V3HostLimits.MaxSchedulerTicks} 之间。" });
             var result = host.Invoke(session => new { ticks = session.AdvanceTicks(count), snapshot = session.CaptureSnapshot() });
             return Results.Ok(result);
         });
         
         app.MapPost("/api/scheduler/run-until-idle", (RunSchedulerRequest request, V3SessionDispatcher host) =>
         {
-            if (request.MaxTicks is < 1 or > 100000)
-                return Results.BadRequest(new { error = "MaxTicks 必须在 1 到 100000 之间。" });
+            if (!V3HostLimits.IsValidRunUntilIdleMaxTicks(request.MaxTicks))
+                return Results.BadRequest(new { error = $"MaxTicks 必须在 1 到 {V3HostLimits.MaxRunUntilIdleTicks} 之间。" });
             return Results.Ok(host.Invoke(session => new { run = session.RunUntilIdle(request.MaxTicks), snapshot = session.CaptureSnapshot() }));
         });
     }

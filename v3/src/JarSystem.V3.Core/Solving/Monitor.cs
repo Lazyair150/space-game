@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -8,7 +8,7 @@ using JarSystem.V3.Core.Solving.Model;
 namespace JarSystem.V3.Core.Solving;
 
 /// <summary>订单在监视器中的结局。监视器不改世界，只记录订单状态。</summary>
-public enum OrderOutcome
+internal enum OrderOutcome
 {
     Pending,
     Fulfilled,
@@ -16,7 +16,7 @@ public enum OrderOutcome
 }
 
 /// <summary>监视器对一张订单的只读读出。</summary>
-public sealed record OrderReadout(
+internal sealed record OrderReadout(
     OrderDemand Order,
     OrderOutcome Outcome,
     bool Feasible,
@@ -49,7 +49,7 @@ public sealed record OrderReadout(
 }
 
 /// <summary>监视事件：可行集变化、订单完成/中止。</summary>
-public enum MonitorEventKind
+internal enum MonitorEventKind
 {
     OrderBecameFeasible,
     OrderBecameInfeasible,
@@ -57,9 +57,9 @@ public enum MonitorEventKind
     OrderAborted,
 }
 
-public sealed record MonitorEvent(int Tick, MonitorEventKind Kind, OrderDemand Order);
+internal sealed record MonitorEvent(int Tick, MonitorEventKind Kind, OrderDemand Order);
 
-public sealed record MonitorSnapshot(
+internal sealed record MonitorSnapshot(
     int Tick,
     IReadOnlyList<MonitorEvent> Events,
     IReadOnlyList<OrderReadout> Readouts,
@@ -69,7 +69,7 @@ public sealed record MonitorSnapshot(
 /// 只读观察者/读模型：规则路径由工作台配置与订单需求生成并缓存；每个时间刻度只匹配
 /// 当前自由资源，计算可行集并记录事件。不做执行、不做玩家选择；它不在世界状态里。
 /// </summary>
-public sealed class Monitor
+internal sealed class Monitor
 {
     private readonly World _world;
     private readonly List<OrderDemand> _orders = new();

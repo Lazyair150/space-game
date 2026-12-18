@@ -293,15 +293,15 @@ public sealed class OrderLibraryTests
     }
 
     [Theory]
-    [InlineData(1, OrderTier.Low)]
-    [InlineData(3, OrderTier.Low)]
-    [InlineData(4, OrderTier.Mid)]
-    [InlineData(6, OrderTier.Mid)]
-    [InlineData(7, OrderTier.High)]
-    [InlineData(9, OrderTier.High)]
-    public void TierBoundariesAreMapped(int total, OrderTier expected)
+    [InlineData(1, 0)]
+    [InlineData(3, 0)]
+    [InlineData(4, 1)]
+    [InlineData(6, 1)]
+    [InlineData(7, 2)]
+    [InlineData(9, 2)]
+    public void TierBoundariesAreMapped(int total, int expectedValue)
     {
-        Assert.Equal(expected, OrderLibrary.TierFor(total));
+        Assert.Equal((OrderTier)expectedValue, OrderLibrary.TierFor(total));
     }
 
     [Theory]

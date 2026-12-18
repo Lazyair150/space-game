@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Text;
 using JarSystem.V3.Core.Domain;
 
@@ -8,7 +8,7 @@ namespace JarSystem.V3.Core.Solving.Model;
 /// 有界模型的标记：四个区各自的多重集（jar 类型 + 是否已操作）与散装液，
 /// 加一个阶段号。阶段号只表示执行路线走到哪一步，不是世界状态。
 /// </summary>
-public sealed class ModelState
+internal sealed class ModelState
 {
     public const int Resource = 0;
     public const int Main = 1;

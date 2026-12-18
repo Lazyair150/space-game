@@ -1,4 +1,4 @@
-using JarSystem.V3.Core.Domain;
+﻿using JarSystem.V3.Core.Domain;
 
 namespace JarSystem.V3.Core.Solving;
 
@@ -6,7 +6,7 @@ namespace JarSystem.V3.Core.Solving;
 /// 只读的世界不变式检查。对应 Petri 网的 place invariant：不搬动、不修复，
 /// 只报告“某个事实被破坏”。调用方决定是否中止。
 /// </summary>
-public static class WorldInvariants
+internal static class WorldInvariants
 {
     public static IReadOnlyList<string> Check(World world) => Check(world, null);
 
@@ -77,6 +77,11 @@ public static class WorldInvariants
             if (!byId.TryAdd(id, execution))
                 problems.Add($"ExecutionId {id} 被多个执行实例重复使用");
 
+            // Faulted 是终态（与 Execution.IsTerminal / WorldScheduler.IsTerminal 一致），
+            // 但它不经过终态清理：世界已故障，不能再写世界，
+            // 因此它持有的锁与预留是设计意图的冻结残留，不作为不变量破坏报告。
+            if (execution.State == ExecutionState.Faulted) continue;
+
             var terminal = execution.State is ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed;
             if (terminal && execution.LockedJars.Count != 0)
                 problems.Add($"终态执行 #{id} 仍跟踪 {execution.LockedJars.Count} 只锁定 Jar");
@@ -106,6 +111,10 @@ public static class WorldInvariants
             if (zone.Workbench is null) continue;
             foreach (var entry in zone.Workbench.OperationQueue.Entries)
             {
+                // Faulted 执行的队列项同样属于冻结残留：世界已故障，它不会再被泵动或清理。
+                if (byId.TryGetValue(entry.ExecutionId, out var owner) && owner.State == ExecutionState.Faulted)
+                    continue;
+
                 if (!byId.TryGetValue(entry.ExecutionId, out var execution) ||
                     execution.State is ExecutionState.Delivered or ExecutionState.Aborted or ExecutionState.Failed)
                 {

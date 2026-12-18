@@ -1,10 +1,10 @@
-namespace JarSystem.V3.Core.Domain;
+﻿namespace JarSystem.V3.Core.Domain;
 
 /// <summary>
 /// Jar 类型的稳定数值身份。内建枚举只提供兼容名称和默认编号；
 /// 未知于内建枚举的正整数编号同样是合法身份。Value/ToString 仅用于展示。
 /// </summary>
-public readonly record struct ShapeId
+internal readonly record struct ShapeId
 {
     public ShapeId(JarShapeKind kind) : this((int)kind)
     {
@@ -57,7 +57,7 @@ public readonly record struct ShapeId
 }
 
 /// <summary>当前内建内容的兼容编号；扩展类型不需要修改此枚举。</summary>
-public enum JarShapeKind
+internal enum JarShapeKind
 {
     Circle = 1,
     Square = 2,

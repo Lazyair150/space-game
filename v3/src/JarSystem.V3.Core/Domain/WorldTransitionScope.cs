@@ -27,6 +27,15 @@ internal enum TransitionKind
     QueueResultConsume,
     AttachWorkbench,
     DetachWorkbench,
+
+    /// <summary>一次区域间移动登记进入边界通道（ADR-0016 H2）。</summary>
+    MovementRegistered,
+
+    /// <summary>世界处理一条边界通道的队首登记项（ADR-0016 H2）。</summary>
+    MovementProcessed,
+
+    /// <summary>一次已处理的移动登记结果被取回（ADR-0016 H2）。</summary>
+    MovementResultConsume,
 }
 
 /// <summary>
@@ -42,6 +51,8 @@ internal sealed class WorldTransitionScope
     private readonly ReadOnlyCollection<ICommitFact> _factsView;
     private readonly List<WorkbenchOperationQueue> _queueChanges = [];
     private readonly ReadOnlyCollection<WorkbenchOperationQueue> _queueChangesView;
+    private readonly List<MovementChannel> _channelChanges = [];
+    private readonly ReadOnlyCollection<MovementChannel> _channelChangesView;
 
     private int? _executionId;
     private bool _executionIdAssigned;
@@ -56,6 +67,7 @@ internal sealed class WorldTransitionScope
         _changedView = _changed.AsReadOnly();
         _factsView = _facts.AsReadOnly();
         _queueChangesView = _queueChanges.AsReadOnly();
+        _channelChangesView = _channelChanges.AsReadOnly();
     }
 
     public TransitionKind Kind { get; }
@@ -77,6 +89,28 @@ internal sealed class WorldTransitionScope
 
     /// <summary>本次转移中发生变化的工作台队列（去重，保持首次登记顺序）。</summary>
     public IReadOnlyList<WorkbenchOperationQueue> QueueChanges => _queueChangesView;
+
+    /// <summary>本次转移中发生变化的区域间移动通道（去重，保持首次登记顺序）。</summary>
+    public IReadOnlyList<MovementChannel> ChannelChanges => _channelChangesView;
+
+    /// <summary>本次转移是否修改过任何世界状态（区、队列或移动通道）。</summary>
+    public bool HasAnyChange =>
+        _changed.Count > 0 || _queueChanges.Count > 0 || _channelChanges.Count > 0;
+
+    /// <summary>登记一条移动通道变更；提交后不能再登记。</summary>
+    public void MarkChannelChanged(MovementChannel channel)
+    {
+        ArgumentNullException.ThrowIfNull(channel);
+        if (IsCommitted)
+        {
+            throw new InvalidOperationException("转移提交后不能再登记通道变更。");
+        }
+
+        if (!_channelChanges.Contains(channel))
+        {
+            _channelChanges.Add(channel);
+        }
+    }
 
     /// <summary>本次提交登记的业务事实；只在提交提交前登记，提交后只读。</summary>
     public IReadOnlyList<ICommitFact> Facts => _factsView;

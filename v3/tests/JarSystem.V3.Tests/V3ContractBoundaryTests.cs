@@ -5,7 +5,7 @@ using Xunit;
 namespace JarSystem.V3.Tests;
 
 /// <summary>
-/// 契约边界测试：逐项覆盖 docs/33 中 API-002（错误映射）、API-005（句柄生命周期）、
+/// 契约边界测试：逐项覆盖 docs/05-对外API.md 中 API-002（错误映射）、API-005（句柄生命周期）、
 /// API-006（通知一致性）与 RT-002（推进与事件顺序）的缺口。全部经由公开 API 观察行为。
 /// </summary>
 public sealed class V3ContractBoundaryTests
@@ -89,14 +89,24 @@ public sealed class V3ContractBoundaryTests
             Assert.True(move.Accepted, move.Message);
         }
 
-        // 工作台已满 8/8，第 9 只 → Capacity
+        // 跨区命令先登记，容量裁决发生在后续 tick 的通道处理里（ADR-0016 H4）。
+        Assert.Empty(session.CaptureSnapshot().Zones.Single(z => z.Zone == V3Zone.Main).Jars);
+        for (var i = 0; i < 8; i++) session.AdvanceTick();
+        Assert.Equal(8, session.CaptureSnapshot().Zones.Single(z => z.Zone == V3Zone.Main).Jars.Count);
+        Assert.Empty(session.CaptureSnapshot().Zones.Single(z => z.Zone == V3Zone.Resource).Jars);
+
+        // 工作台已满 8/8，第 9 只仍可登记；处理时不移动，事实如实记录。
         Assert.True(session.AddJar(V3ResourceAddress.InZone(V3Zone.Resource), RoundEmpty, out var ninth).Accepted);
         var overflow = session.TransferJar(
             V3ResourceAddress.InZone(V3Zone.Resource),
             V3ResourceAddress.InWorkbench(workbenchId),
             ninth);
-        Assert.False(overflow.Accepted);
-        Assert.Equal(V3ErrorCode.Capacity, overflow.ErrorCode);
+        Assert.True(overflow.Accepted, overflow.Message);
+        Assert.NotNull(overflow.MovementRegistrationId);
+        Assert.Equal(0, overflow.MovementChannelPosition);
+        session.AdvanceTick();
+        Assert.Equal(8, session.CaptureSnapshot().Zones.Single(z => z.Zone == V3Zone.Main).Jars.Count);
+        Assert.Equal(ninth, Assert.Single(session.CaptureSnapshot().Zones.Single(z => z.Zone == V3Zone.Resource).Jars).Id);
     }
 
     // ---------- API-005：稳定句柄与生命周期 ----------
@@ -120,6 +130,7 @@ public sealed class V3ContractBoundaryTests
             V3ResourceAddress.InZone(V3Zone.Resource),
             V3ResourceAddress.InWorkbench(workbenchId),
             ids[1]).Accepted);
+        session.AdvanceTick();
 
         var mainJars = session.CaptureSnapshot().Zones.Single(z => z.Zone == V3Zone.Main).Jars;
         Assert.Contains(ids[1], mainJars.Select(jar => jar.Id));
@@ -202,33 +213,41 @@ public sealed class V3ContractBoundaryTests
             V3ResourceAddress.InWorkbench(workbenchId),
             jarId).Accepted);
         Assert.Equal(5, notifications.Count);
+        Assert.Equal("jar-transfer-registered", notifications[^1]);
 
         Assert.True(session.TransferLiquid(
             V3ResourceAddress.InZone(V3Zone.Resource),
             V3ResourceAddress.InWorkbench(workbenchId),
             V3Liquid.Yin).Accepted);
         Assert.Equal(6, notifications.Count);
+        Assert.Equal("liquid-transfer-registered", notifications[^1]);
+
+        // 两条 Resource→Main 登记按位次处理；随后才能从工作台移回液体。
+        session.AdvanceTicks(2);
+        Assert.Equal(8, notifications.Count);
 
         Assert.True(session.TransferLiquid(
             V3ResourceAddress.InWorkbench(workbenchId),
             V3ResourceAddress.InZone(V3Zone.Resource),
             V3Liquid.Yin).Accepted);
-        Assert.Equal(7, notifications.Count);
+        Assert.Equal(9, notifications.Count);
+        session.AdvanceTick();
+        Assert.Equal(10, notifications.Count);
 
         Assert.True(session.RemoveLiquid(V3ResourceAddress.InZone(V3Zone.Resource), 1).Accepted);
-        Assert.Equal(8, notifications.Count);
+        Assert.Equal(11, notifications.Count);
 
         Assert.True(session.RemoveJar(V3ResourceAddress.InWorkbench(workbenchId), jarId).Accepted);
-        Assert.Equal(9, notifications.Count);
+        Assert.Equal(12, notifications.Count);
 
         Assert.True(session.DetachWorkbench(V3Zone.Main).Accepted);
-        Assert.Equal(10, notifications.Count);
+        Assert.Equal(13, notifications.Count);
 
         // 推进：AdvanceTicks(n) 恰好 n 次通知
         session.AdvanceTicks(3);
-        Assert.Equal(13, notifications.Count);
+        Assert.Equal(16, notifications.Count);
         session.AdvanceTick();
-        Assert.Equal(14, notifications.Count);
+        Assert.Equal(17, notifications.Count);
     }
 
     [Fact]

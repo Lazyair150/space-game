@@ -1,0 +1,234 @@
+initialSeeds=20261215
+final=phase=GameOver;round=5;tick=13;rev=92;winner=Player0;pending=;rng=14334736817881132031;hand=c01,c09,c12,c26,c14,c13;setup=c01:w01/w02@0,c09:w09/w10@1,c12:w03/w04@2;hand=c16,c03,c10,c29,c11,c20;setup=c16:w07/w08@3,c03:w01/w02@4,c10:w05/w06@5;unit=p0-c01,Player0,c01,cell=1,hp=6/13,dead=False,prog=13/13,acted=True,cur=-,res=-;unit=p0-c09,Player0,c09,cell=2,hp=7/8,dead=False,prog=8/8,acted=True,cur=-,res=-;
+SetupLocked rev=1 side=Player0
+SetupLocked rev=2 side=Player1
+MatchRevealed rev=2
+BattleStarted rev=3
+RoundStarted rev=3 round=1 caps=[p0-c01=13,p0-c09=8,p0-c12=7,p1-c16=10,p1-c03=12,p1-c10=4]
+TickAdvanced rev=4 round=1 tick=1 progress=[p0-c01:1,p0-c09:1,p0-c12:1,p1-c16:1,p1-c03:1,p1-c10:1]
+TickAdvanced rev=5 round=1 tick=2 progress=[p0-c01:2,p0-c09:2,p0-c12:2,p1-c16:2,p1-c03:2,p1-c10:2]
+TickAdvanced rev=6 round=1 tick=3 progress=[p0-c01:3,p0-c09:3,p0-c12:3,p1-c16:3,p1-c03:3,p1-c10:3]
+TickAdvanced rev=7 round=1 tick=4 progress=[p0-c01:4,p0-c09:4,p0-c12:4,p1-c16:4,p1-c03:4,p1-c10:4]
+ReadySelected rev=7 unit=p1-c10 ready=[p1-c10] tie=False
+ActionCommitted rev=8 unit=p1-c10 order=CombatFirst prep=Swap(p1-c03) combat=Skill(p1-c10)
+SkillCast rev=8 actor=p1-c10 weapon=w05 skill=sk_dagger
+Heal rev=8 source=p1-c10 target=p1-c10 skill=sk_dagger req=5 hp=8->8
+WeaponConsumed rev=8 unit=p1-c10 consumed=w05 promoted=w06
+PositionSwapped rev=8 unit=p1-c10 other=p1-c03 cells=4/5
+ActionEnded rev=8 unit=p1-c10
+TickAdvanced rev=9 round=1 tick=5 progress=[p0-c01:5,p0-c09:5,p0-c12:5,p1-c16:5,p1-c03:5]
+TickAdvanced rev=10 round=1 tick=6 progress=[p0-c01:6,p0-c09:6,p0-c12:6,p1-c16:6,p1-c03:6]
+TickAdvanced rev=11 round=1 tick=7 progress=[p0-c01:7,p0-c09:7,p0-c12:7,p1-c16:7,p1-c03:7]
+ReadySelected rev=11 unit=p0-c12 ready=[p0-c12] tie=False
+ActionCommitted rev=12 unit=p0-c12 order=CombatFirst prep=Swap(p0-c09) combat=Skill
+SkillCast rev=12 actor=p0-c12 weapon=w03 skill=sk_sword
+Damage rev=12 source=p0-c12 target=p1-c10 op=Skill req=3 hp=8->5 weapon=w03 died=False
+Damage rev=12 source=p0-c12 target=p1-c16 op=Skill req=3 hp=9->6 weapon=w03 died=False
+WeaponConsumed rev=12 unit=p0-c12 consumed=w03 promoted=w04
+PositionSwapped rev=12 unit=p0-c12 other=p0-c09 cells=1/2
+ActionEnded rev=12 unit=p0-c12
+TickAdvanced rev=13 round=1 tick=8 progress=[p0-c01:8,p0-c09:8,p1-c16:8,p1-c03:8]
+ReadySelected rev=13 unit=p0-c09 ready=[p0-c09] tie=False
+ActionCommitted rev=14 unit=p0-c09 order=CombatFirst prep=Swap(p0-c12) combat=Skill
+SkillCast rev=14 actor=p0-c09 weapon=w09 skill=sk_bow
+Damage rev=14 source=p0-c09 target=p1-c03 op=Skill req=2 hp=11->9 weapon=w09 died=False
+Damage rev=14 source=p0-c09 target=p1-c10 op=Skill req=2 hp=5->3 weapon=w09 died=False
+Damage rev=14 source=p0-c09 target=p1-c16 op=Skill req=2 hp=6->4 weapon=w09 died=False
+WeaponConsumed rev=14 unit=p0-c09 consumed=w09 promoted=w10
+PositionSwapped rev=14 unit=p0-c09 other=p0-c12 cells=1/2
+ActionEnded rev=14 unit=p0-c09
+TickAdvanced rev=15 round=1 tick=9 progress=[p0-c01:9,p1-c16:9,p1-c03:9]
+TickAdvanced rev=16 round=1 tick=10 progress=[p0-c01:10,p1-c16:10,p1-c03:10]
+ReadySelected rev=16 unit=p1-c16 ready=[p1-c16] tie=False
+ActionCommitted rev=17 unit=p1-c16 order=CombatFirst prep=Swap(p1-c10) combat=Skill(p0-c12)
+SkillCast rev=17 actor=p1-c16 weapon=w07 skill=sk_spear
+Damage rev=17 source=p1-c16 target=p0-c12 op=Skill req=4 hp=9->5 weapon=w07 died=False
+WeaponConsumed rev=17 unit=p1-c16 consumed=w07 promoted=w08
+PositionSwapped rev=17 unit=p1-c16 other=p1-c10 cells=4/3
+ActionEnded rev=17 unit=p1-c16
+TickAdvanced rev=18 round=1 tick=11 progress=[p0-c01:11,p1-c03:11]
+TickAdvanced rev=19 round=1 tick=12 progress=[p0-c01:12,p1-c03:12]
+ReadySelected rev=19 unit=p1-c03 ready=[p1-c03] tie=False
+ActionCommitted rev=20 unit=p1-c03 order=PrepFirst prep=None combat=None
+ActionEnded rev=20 unit=p1-c03
+TickAdvanced rev=21 round=1 tick=13 progress=[p0-c01:13]
+ReadySelected rev=21 unit=p0-c01 ready=[p0-c01] tie=False
+ActionCommitted rev=22 unit=p0-c01 order=PrepFirst prep=None combat=None
+ActionEnded rev=22 unit=p0-c01
+RoundEnded rev=22 round=1
+RoundStarted rev=22 round=2 caps=[p0-c01=13,p0-c09=10,p0-c12=9,p1-c16=9,p1-c03=12,p1-c10=5]
+TickAdvanced rev=23 round=2 tick=1 progress=[p0-c01:1,p0-c09:1,p0-c12:1,p1-c16:1,p1-c03:1,p1-c10:1]
+TickAdvanced rev=24 round=2 tick=2 progress=[p0-c01:2,p0-c09:2,p0-c12:2,p1-c16:2,p1-c03:2,p1-c10:2]
+TickAdvanced rev=25 round=2 tick=3 progress=[p0-c01:3,p0-c09:3,p0-c12:3,p1-c16:3,p1-c03:3,p1-c10:3]
+TickAdvanced rev=26 round=2 tick=4 progress=[p0-c01:4,p0-c09:4,p0-c12:4,p1-c16:4,p1-c03:4,p1-c10:4]
+TickAdvanced rev=27 round=2 tick=5 progress=[p0-c01:5,p0-c09:5,p0-c12:5,p1-c16:5,p1-c03:5,p1-c10:5]
+ReadySelected rev=27 unit=p1-c10 ready=[p1-c10] tie=False
+ActionCommitted rev=28 unit=p1-c10 order=CombatFirst prep=Swap(p1-c16) combat=Skill(p1-c16)
+SkillCast rev=28 actor=p1-c10 weapon=w06 skill=sk_dagger
+Heal rev=28 source=p1-c10 target=p1-c16 skill=sk_dagger req=5 hp=4->9
+WeaponConsumed rev=28 unit=p1-c10 consumed=w06 promoted=
+PositionSwapped rev=28 unit=p1-c10 other=p1-c16 cells=4/3
+ActionEnded rev=28 unit=p1-c10
+TickAdvanced rev=29 round=2 tick=6 progress=[p0-c01:6,p0-c09:6,p0-c12:6,p1-c16:6,p1-c03:6]
+TickAdvanced rev=30 round=2 tick=7 progress=[p0-c01:7,p0-c09:7,p0-c12:7,p1-c16:7,p1-c03:7]
+TickAdvanced rev=31 round=2 tick=8 progress=[p0-c01:8,p0-c09:8,p0-c12:8,p1-c16:8,p1-c03:8]
+TickAdvanced rev=32 round=2 tick=9 progress=[p0-c01:9,p0-c09:9,p0-c12:9,p1-c16:9,p1-c03:9]
+Random rev=32 purpose=ReadyTieBreak count=2 index=0 picked=p0-c12
+ReadySelected rev=32 unit=p0-c12 ready=[p0-c12,p1-c16] tie=True
+ActionCommitted rev=33 unit=p0-c12 order=CombatFirst prep=Swap(p0-c09) combat=Skill
+SkillCast rev=33 actor=p0-c12 weapon=w04 skill=sk_sword
+Damage rev=33 source=p0-c12 target=p1-c10 op=Skill req=3 hp=3->0 weapon=w04 died=True
+UnitDied rev=33 unit=p1-c10
+Damage rev=33 source=p0-c12 target=p1-c16 op=Skill req=3 hp=9->6 weapon=w04 died=False
+WeaponConsumed rev=33 unit=p0-c12 consumed=w04 promoted=
+PositionSwapped rev=33 unit=p0-c12 other=p0-c09 cells=1/2
+ActionEnded rev=33 unit=p0-c12
+ReadySelected rev=33 unit=p1-c16 ready=[p1-c16] tie=False
+ActionCommitted rev=34 unit=p1-c16 order=CombatFirst prep=None combat=Skill(p0-c12)
+SkillCast rev=34 actor=p1-c16 weapon=w08 skill=sk_spear
+Damage rev=34 source=p1-c16 target=p0-c12 op=Skill req=4 hp=5->1 weapon=w08 died=False
+WeaponConsumed rev=34 unit=p1-c16 consumed=w08 promoted=
+ActionEnded rev=34 unit=p1-c16
+TickAdvanced rev=35 round=2 tick=10 progress=[p0-c01:10,p0-c09:10,p1-c03:10]
+ReadySelected rev=35 unit=p0-c09 ready=[p0-c09] tie=False
+ActionCommitted rev=36 unit=p0-c09 order=CombatFirst prep=Swap(p0-c12) combat=Skill
+SkillCast rev=36 actor=p0-c09 weapon=w10 skill=sk_bow
+Damage rev=36 source=p0-c09 target=p1-c03 op=Skill req=2 hp=9->7 weapon=w10 died=False
+Damage rev=36 source=p0-c09 target=p1-c16 op=Skill req=2 hp=6->4 weapon=w10 died=False
+WeaponConsumed rev=36 unit=p0-c09 consumed=w10 promoted=
+PositionSwapped rev=36 unit=p0-c09 other=p0-c12 cells=1/2
+ActionEnded rev=36 unit=p0-c09
+TickAdvanced rev=37 round=2 tick=11 progress=[p0-c01:11,p1-c03:11]
+TickAdvanced rev=38 round=2 tick=12 progress=[p0-c01:12,p1-c03:12]
+ReadySelected rev=38 unit=p1-c03 ready=[p1-c03] tie=False
+ActionCommitted rev=39 unit=p1-c03 order=PrepFirst prep=None combat=None
+ActionEnded rev=39 unit=p1-c03
+TickAdvanced rev=40 round=2 tick=13 progress=[p0-c01:13]
+ReadySelected rev=40 unit=p0-c01 ready=[p0-c01] tie=False
+ActionCommitted rev=41 unit=p0-c01 order=PrepFirst prep=None combat=None
+ActionEnded rev=41 unit=p0-c01
+RoundEnded rev=41 round=2
+UnitRemoved rev=41 unit=p1-c10 cell=4
+UnitAdvanced rev=41 unit=p1-c03 5->4
+RoundStarted rev=41 round=3 caps=[p0-c01=13,p0-c09=8,p0-c12=7,p1-c16=8,p1-c03=12]
+TickAdvanced rev=42 round=3 tick=1 progress=[p0-c01:1,p0-c09:1,p0-c12:1,p1-c16:1,p1-c03:1]
+TickAdvanced rev=43 round=3 tick=2 progress=[p0-c01:2,p0-c09:2,p0-c12:2,p1-c16:2,p1-c03:2]
+TickAdvanced rev=44 round=3 tick=3 progress=[p0-c01:3,p0-c09:3,p0-c12:3,p1-c16:3,p1-c03:3]
+TickAdvanced rev=45 round=3 tick=4 progress=[p0-c01:4,p0-c09:4,p0-c12:4,p1-c16:4,p1-c03:4]
+TickAdvanced rev=46 round=3 tick=5 progress=[p0-c01:5,p0-c09:5,p0-c12:5,p1-c16:5,p1-c03:5]
+TickAdvanced rev=47 round=3 tick=6 progress=[p0-c01:6,p0-c09:6,p0-c12:6,p1-c16:6,p1-c03:6]
+TickAdvanced rev=48 round=3 tick=7 progress=[p0-c01:7,p0-c09:7,p0-c12:7,p1-c16:7,p1-c03:7]
+ReadySelected rev=48 unit=p0-c12 ready=[p0-c12] tie=False
+ActionCommitted rev=49 unit=p0-c12 order=CombatFirst prep=Swap(p0-c09) combat=Attack(p1-c16)
+Damage rev=49 source=p0-c12 target=p1-c16 op=Attack req=1 hp=4->3 weapon= died=False
+PositionSwapped rev=49 unit=p0-c12 other=p0-c09 cells=1/2
+ActionEnded rev=49 unit=p0-c12
+TickAdvanced rev=50 round=3 tick=8 progress=[p0-c01:8,p0-c09:8,p1-c16:8,p1-c03:8]
+Random rev=50 purpose=ReadyTieBreak count=2 index=1 picked=p1-c16
+ReadySelected rev=50 unit=p1-c16 ready=[p0-c09,p1-c16] tie=True
+ActionCommitted rev=51 unit=p1-c16 order=CombatFirst prep=Swap(p1-c03) combat=Attack(p0-c09)
+Damage rev=51 source=p1-c16 target=p0-c09 op=Attack req=1 hp=8->7 weapon= died=False
+PositionSwapped rev=51 unit=p1-c16 other=p1-c03 cells=4/3
+ActionEnded rev=51 unit=p1-c16
+ReadySelected rev=51 unit=p0-c09 ready=[p0-c09] tie=False
+ActionCommitted rev=52 unit=p0-c09 order=CombatFirst prep=Swap(p0-c12) combat=Attack(p1-c03)
+Damage rev=52 source=p0-c09 target=p1-c03 op=Attack req=1 hp=7->6 weapon= died=False
+PositionSwapped rev=52 unit=p0-c09 other=p0-c12 cells=1/2
+ActionEnded rev=52 unit=p0-c09
+TickAdvanced rev=53 round=3 tick=9 progress=[p0-c01:9,p1-c03:9]
+TickAdvanced rev=54 round=3 tick=10 progress=[p0-c01:10,p1-c03:10]
+TickAdvanced rev=55 round=3 tick=11 progress=[p0-c01:11,p1-c03:11]
+TickAdvanced rev=56 round=3 tick=12 progress=[p0-c01:12,p1-c03:12]
+ReadySelected rev=56 unit=p1-c03 ready=[p1-c03] tie=False
+ActionCommitted rev=57 unit=p1-c03 order=CombatFirst prep=Swap(p1-c16) combat=Skill(p0-c12)
+SkillCast rev=57 actor=p1-c03 weapon=w01 skill=sk_axe
+Damage rev=57 source=p1-c03 target=p0-c12 op=Skill req=5 hp=1->0 weapon=w01 died=True
+UnitDied rev=57 unit=p0-c12
+WeaponConsumed rev=57 unit=p1-c03 consumed=w01 promoted=w02
+PositionSwapped rev=57 unit=p1-c03 other=p1-c16 cells=4/3
+ActionEnded rev=57 unit=p1-c03
+TickAdvanced rev=58 round=3 tick=13 progress=[p0-c01:13]
+ReadySelected rev=58 unit=p0-c01 ready=[p0-c01] tie=False
+ActionCommitted rev=59 unit=p0-c01 order=PrepFirst prep=None combat=None
+ActionEnded rev=59 unit=p0-c01
+RoundEnded rev=59 round=3
+UnitRemoved rev=59 unit=p0-c12 cell=2
+UnitAdvanced rev=59 unit=p0-c09 1->2
+UnitAdvanced rev=59 unit=p0-c01 0->1
+RoundStarted rev=59 round=4 caps=[p0-c01=13,p0-c09=8,p1-c16=8,p1-c03=12]
+TickAdvanced rev=60 round=4 tick=1 progress=[p0-c01:1,p0-c09:1,p1-c16:1,p1-c03:1]
+TickAdvanced rev=61 round=4 tick=2 progress=[p0-c01:2,p0-c09:2,p1-c16:2,p1-c03:2]
+TickAdvanced rev=62 round=4 tick=3 progress=[p0-c01:3,p0-c09:3,p1-c16:3,p1-c03:3]
+TickAdvanced rev=63 round=4 tick=4 progress=[p0-c01:4,p0-c09:4,p1-c16:4,p1-c03:4]
+TickAdvanced rev=64 round=4 tick=5 progress=[p0-c01:5,p0-c09:5,p1-c16:5,p1-c03:5]
+TickAdvanced rev=65 round=4 tick=6 progress=[p0-c01:6,p0-c09:6,p1-c16:6,p1-c03:6]
+TickAdvanced rev=66 round=4 tick=7 progress=[p0-c01:7,p0-c09:7,p1-c16:7,p1-c03:7]
+TickAdvanced rev=67 round=4 tick=8 progress=[p0-c01:8,p0-c09:8,p1-c16:8,p1-c03:8]
+Random rev=67 purpose=ReadyTieBreak count=2 index=0 picked=p0-c09
+ReadySelected rev=67 unit=p0-c09 ready=[p0-c09,p1-c16] tie=True
+ActionCommitted rev=68 unit=p0-c09 order=CombatFirst prep=Swap(p0-c01) combat=Attack(p1-c16)
+Damage rev=68 source=p0-c09 target=p1-c16 op=Attack req=1 hp=3->2 weapon= died=False
+PositionSwapped rev=68 unit=p0-c09 other=p0-c01 cells=1/2
+ActionEnded rev=68 unit=p0-c09
+ReadySelected rev=68 unit=p1-c16 ready=[p1-c16] tie=False
+ActionCommitted rev=69 unit=p1-c16 order=CombatFirst prep=Swap(p1-c03) combat=Attack(p0-c01)
+Damage rev=69 source=p1-c16 target=p0-c01 op=Attack req=1 hp=13->12 weapon= died=False
+PositionSwapped rev=69 unit=p1-c16 other=p1-c03 cells=4/3
+ActionEnded rev=69 unit=p1-c16
+TickAdvanced rev=70 round=4 tick=9 progress=[p0-c01:9,p1-c03:9]
+TickAdvanced rev=71 round=4 tick=10 progress=[p0-c01:10,p1-c03:10]
+TickAdvanced rev=72 round=4 tick=11 progress=[p0-c01:11,p1-c03:11]
+TickAdvanced rev=73 round=4 tick=12 progress=[p0-c01:12,p1-c03:12]
+ReadySelected rev=73 unit=p1-c03 ready=[p1-c03] tie=False
+ActionCommitted rev=74 unit=p1-c03 order=CombatFirst prep=Swap(p1-c16) combat=Skill(p0-c01)
+SkillCast rev=74 actor=p1-c03 weapon=w02 skill=sk_axe
+Damage rev=74 source=p1-c03 target=p0-c01 op=Skill req=5 hp=12->7 weapon=w02 died=False
+WeaponConsumed rev=74 unit=p1-c03 consumed=w02 promoted=
+PositionSwapped rev=74 unit=p1-c03 other=p1-c16 cells=4/3
+ActionEnded rev=74 unit=p1-c03
+TickAdvanced rev=75 round=4 tick=13 progress=[p0-c01:13]
+ReadySelected rev=75 unit=p0-c01 ready=[p0-c01] tie=False
+ActionCommitted rev=76 unit=p0-c01 order=CombatFirst prep=Swap(p0-c09) combat=Skill(p1-c16)
+SkillCast rev=76 actor=p0-c01 weapon=w01 skill=sk_axe
+Damage rev=76 source=p0-c01 target=p1-c16 op=Skill req=5 hp=2->0 weapon=w01 died=True
+UnitDied rev=76 unit=p1-c16
+WeaponConsumed rev=76 unit=p0-c01 consumed=w01 promoted=w02
+PositionSwapped rev=76 unit=p0-c01 other=p0-c09 cells=1/2
+ActionEnded rev=76 unit=p0-c01
+RoundEnded rev=76 round=4
+UnitRemoved rev=76 unit=p1-c16 cell=3
+UnitAdvanced rev=76 unit=p1-c03 4->3
+RoundStarted rev=76 round=5 caps=[p0-c01=13,p0-c09=8,p1-c03=9]
+TickAdvanced rev=77 round=5 tick=1 progress=[p0-c01:1,p0-c09:1,p1-c03:1]
+TickAdvanced rev=78 round=5 tick=2 progress=[p0-c01:2,p0-c09:2,p1-c03:2]
+TickAdvanced rev=79 round=5 tick=3 progress=[p0-c01:3,p0-c09:3,p1-c03:3]
+TickAdvanced rev=80 round=5 tick=4 progress=[p0-c01:4,p0-c09:4,p1-c03:4]
+TickAdvanced rev=81 round=5 tick=5 progress=[p0-c01:5,p0-c09:5,p1-c03:5]
+TickAdvanced rev=82 round=5 tick=6 progress=[p0-c01:6,p0-c09:6,p1-c03:6]
+TickAdvanced rev=83 round=5 tick=7 progress=[p0-c01:7,p0-c09:7,p1-c03:7]
+TickAdvanced rev=84 round=5 tick=8 progress=[p0-c01:8,p0-c09:8,p1-c03:8]
+ReadySelected rev=84 unit=p0-c09 ready=[p0-c09] tie=False
+ActionCommitted rev=85 unit=p0-c09 order=CombatFirst prep=Swap(p0-c01) combat=Attack(p1-c03)
+Damage rev=85 source=p0-c09 target=p1-c03 op=Attack req=1 hp=6->5 weapon= died=False
+PositionSwapped rev=85 unit=p0-c09 other=p0-c01 cells=1/2
+ActionEnded rev=85 unit=p0-c09
+TickAdvanced rev=86 round=5 tick=9 progress=[p0-c01:9,p1-c03:9]
+ReadySelected rev=86 unit=p1-c03 ready=[p1-c03] tie=False
+ActionCommitted rev=87 unit=p1-c03 order=CombatFirst prep=None combat=Attack(p0-c01)
+Damage rev=87 source=p1-c03 target=p0-c01 op=Attack req=1 hp=7->6 weapon= died=False
+ActionEnded rev=87 unit=p1-c03
+TickAdvanced rev=88 round=5 tick=10 progress=[p0-c01:10]
+TickAdvanced rev=89 round=5 tick=11 progress=[p0-c01:11]
+TickAdvanced rev=90 round=5 tick=12 progress=[p0-c01:12]
+TickAdvanced rev=91 round=5 tick=13 progress=[p0-c01:13]
+ReadySelected rev=91 unit=p0-c01 ready=[p0-c01] tie=False
+ActionCommitted rev=92 unit=p0-c01 order=CombatFirst prep=Swap(p0-c09) combat=Skill(p1-c03)
+SkillCast rev=92 actor=p0-c01 weapon=w02 skill=sk_axe
+Damage rev=92 source=p0-c01 target=p1-c03 op=Skill req=5 hp=5->0 weapon=w02 died=True
+UnitDied rev=92 unit=p1-c03
+WeaponConsumed rev=92 unit=p0-c01 consumed=w02 promoted=
+PositionSwapped rev=92 unit=p0-c01 other=p0-c09 cells=1/2
+ActionEnded rev=92 unit=p0-c01
+RoundEnded rev=92 round=5
+UnitRemoved rev=92 unit=p1-c03 cell=3
+GameEnded rev=92 winner=Player0

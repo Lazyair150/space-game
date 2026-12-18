@@ -1,6 +1,6 @@
-using System.Collections;
 using System.Reflection;
 using JarSystem.V3.Contracts;
+using JarSystem.V3.Core.Domain;
 using JarSystem.V3.Runtime;
 using Xunit;
 
@@ -64,6 +64,9 @@ public sealed class V3JarIdentityFailureMatrixTests
             V3ResourceAddress.InWorkbench(workbenchId),
             jarId);
         Assert.True(transfer.Accepted, transfer.Message);
+        Assert.NotNull(transfer.MovementRegistrationId);
+        // 跨区命令只登记；推进一个 tick 让世界按登记顺序处理通道队首。
+        session.AdvanceTick();
         AssertActiveIndexes(session, jarId, expectedCount: 1);
         AssertJarLocation(session, V3Zone.Main, jarId);
 
@@ -90,16 +93,20 @@ public sealed class V3JarIdentityFailureMatrixTests
         V3JarId expectedId,
         int expectedCount)
     {
-        var jars = GetIdentityIndex(session, "_jars");
-        var reverse = GetIdentityIndex(session, "_jarIds");
-        Assert.Equal(expectedCount, jars.Count);
-        Assert.Equal(expectedCount, reverse.Count);
-        Assert.Equal(expectedCount == 0, !jars.Contains(expectedId));
+        var world = GetCoreWorld(session);
+        var expected = new JarId(expectedId.Value);
+        var found = world.TryGetJar(expected, out var jar);
+        Assert.Equal(expectedCount > 0, found);
         if (expectedCount > 0)
         {
-            Assert.True(jars.Contains(expectedId));
-            Assert.Equal(expectedId, Assert.Single(reverse.Values.Cast<V3JarId>()));
+            Assert.NotNull(jar);
+            Assert.Equal(expected, jar!.Id);
         }
+
+        var snapshotMatches = session.CaptureSnapshot().Zones
+            .SelectMany(zone => zone.Jars)
+            .Count(item => item.Id == expectedId);
+        Assert.Equal(expectedCount, snapshotMatches);
     }
 
     private static void AssertJarLocation(V3WorldSession session, V3Zone zone, V3JarId jarId)
@@ -113,15 +120,11 @@ public sealed class V3JarIdentityFailureMatrixTests
         Assert.Equal(zone, match.Zone);
     }
 
-    private static IDictionary GetIdentityIndex(V3WorldSession session, string fieldName)
+    private static World GetCoreWorld(V3WorldSession session)
     {
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        var identityField = typeof(V3WorldSession).GetField("_identities", flags);
-        Assert.NotNull(identityField);
-        var registry = identityField!.GetValue(session);
-        Assert.NotNull(registry);
-        var indexField = registry!.GetType().GetField(fieldName, flags);
-        Assert.NotNull(indexField);
-        return Assert.IsAssignableFrom<IDictionary>(indexField!.GetValue(registry));
+        var worldField = typeof(V3WorldSession).GetField("_world", flags);
+        Assert.NotNull(worldField);
+        return Assert.IsType<World>(worldField!.GetValue(session));
     }
 }
