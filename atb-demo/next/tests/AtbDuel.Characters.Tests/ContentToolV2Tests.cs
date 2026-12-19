@@ -48,14 +48,18 @@ public sealed class ContentToolV2Tests
         Assert.Empty(parsed.Errors);
         var document = Assert.IsType<ContentPackV2>(parsed.Document);
 
-        Assert.Equal("2.0.0", document.ContentVersion);
+        Assert.Equal("2.2.0", document.ContentVersion);
         Assert.Equal("base", document.PackId);
-        Assert.Equal("2.0.1", document.Version);
+        Assert.Equal("2.2.0", document.Version);
         Assert.Equal(5, document.Shapes.Shapes.Count);
         Assert.Equal(30, document.Roles.Count);
         Assert.Equal(15, document.Producers.Count);
         Assert.Equal(5, document.Workbenches.Count);
         Assert.Equal(12, document.Orders.Count);
+        Assert.Equal(6, document.WeaponCategories.Count);
+        Assert.Equal(18, document.Weapons.Count);
+        Assert.Equal(6, document.Skills.Count);
+        Assert.All(document.Roles, role => Assert.False(string.IsNullOrWhiteSpace(role.Persona)));
         Assert.Equal(new ContentRuleset(3, 3,6, 2, 64), document.Ruleset);
         Assert.Equal(["c01", "c30"], [document.Roles[0].Id, document.Roles[^1].Id]);
         Assert.All(document.Orders, order =>
@@ -84,6 +88,9 @@ public sealed class ContentToolV2Tests
         Assert.Equal(15, report.ProducerCount);
         Assert.Equal(5, report.WorkbenchCount);
         Assert.Equal(12, report.OrderCount);
+        Assert.Equal(6, report.WeaponCategoryCount);
+        Assert.Equal(18, report.WeaponCount);
+        Assert.Equal(6, report.SkillCount);
         Assert.Equal(0, report.UnratedOrderCount);
         Assert.Equal([1, 2, 3, 4, 5], report.DifficultyGrades.Select(g => g.Difficulty).ToArray());
         Assert.Equal(12, report.DifficultyGrades.Sum(g => g.OrderIds.Count));
@@ -120,6 +127,12 @@ public sealed class ContentToolV2Tests
         var unsupported = ContentPackV2Codec.Parse(versionNode.ToJsonString());
         Assert.False(unsupported.Ok);
         Assert.Contains(unsupported.Errors, e => e.Code == "content.version.unsupported" && e.Path == "$.contentVersion");
+
+        var oldVersion = JsonNode.Parse(BasePackJson)!.AsObject();
+        oldVersion["contentVersion"] = "2.0.0";
+        var oldVersionResult = ContentPackV2Codec.Parse(oldVersion.ToJsonString());
+        Assert.False(oldVersionResult.Ok);
+        Assert.Contains(oldVersionResult.Errors, e => e.Code == "content.version.unsupported" && e.Path == "$.contentVersion");
 
         // Missing module section (orders) is readable and path-addressed.
         var missingOrders = JsonNode.Parse(BasePackJson)!.AsObject();
@@ -166,6 +179,101 @@ public sealed class ContentToolV2Tests
         var ruleset = ContentPackV2Codec.Parse(badRuleset.ToJsonString());
         Assert.False(ruleset.Ok);
         Assert.Contains(ruleset.Errors, e => e.Code == "ruleset.unitsPerSide.exceedsCells" && e.Path == "$.ruleset.unitsPerSide");
+    }
+
+    [Fact]
+    public void Content_v2_1_catalogs_are_deterministic_and_reject_missing_duplicate_or_unknown_entries()
+    {
+        var document = BaseDocument();
+        var categoryIds = document.WeaponCategories.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(
+            ["axe_hammer", "bow_crossbow", "hidden_weapon", "long_weapon", "short_weapon", "sword_blade"],
+            categoryIds.Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(18, document.Weapons.Count);
+        Assert.Equal(6, document.Skills.Count);
+        Assert.All(document.Weapons, w => Assert.Contains(w.Category, categoryIds));
+        Assert.All(document.Skills, s => Assert.Contains(s.Category, categoryIds));
+        Assert.All(document.Roles, r => Assert.False(string.IsNullOrWhiteSpace(r.Persona)));
+
+        var normalized = ContentPackV2Codec.Serialize(document);
+        Assert.Contains("\"weaponCategories\":", normalized, StringComparison.Ordinal);
+        Assert.Contains("\"weapons\":", normalized, StringComparison.Ordinal);
+        Assert.Contains("\"skills\":", normalized, StringComparison.Ordinal);
+        Assert.Contains("\"persona\":", normalized, StringComparison.Ordinal);
+        var reparsed = ContentPackV2Codec.Parse(normalized);
+        Assert.True(reparsed.Ok);
+        Assert.Equal(ContentPackV2Codec.ComputeHash(document), ContentPackV2Codec.ComputeHash(reparsed.Document!));
+
+        // Missing and empty directories: structural vs semantic errors keep stable paths.
+        var missingWeapons = JsonNode.Parse(BasePackJson)!.AsObject();
+        missingWeapons.Remove("weapons");
+        var missing = ContentPackV2Codec.Parse(missingWeapons.ToJsonString());
+        Assert.False(missing.Ok);
+        Assert.Contains(missing.Errors, e => e.Code == "content.field.missing" && e.Path == "$.weapons");
+
+        var emptySkills = JsonNode.Parse(BasePackJson)!.AsObject();
+        emptySkills["skills"] = new JsonArray();
+        var empty = ContentPackV2Codec.Parse(emptySkills.ToJsonString());
+        Assert.False(empty.Ok);
+        Assert.Contains(empty.Errors, e => e.Code == "pack.skills.empty" && e.Path == "skills");
+
+        // Duplicate ids and unknown references are semantic content errors, not thrown exceptions.
+        var duplicate = JsonNode.Parse(BasePackJson)!.AsObject();
+        duplicate["weaponCategories"]!.AsArray().Add(duplicate["weaponCategories"]![0]!.DeepClone());
+        duplicate["weapons"]!.AsArray().Add(duplicate["weapons"]![0]!.DeepClone());
+        duplicate["skills"]!.AsArray().Add(duplicate["skills"]![0]!.DeepClone());
+        var duplicateResult = ContentPackV2Codec.Parse(duplicate.ToJsonString());
+        Assert.False(duplicateResult.Ok);
+        Assert.Contains(duplicateResult.Errors, e => e.Code == "pack.weaponCategory.duplicate" && e.Path == "weaponCategories[6].id");
+        Assert.Contains(duplicateResult.Errors, e => e.Code == "pack.weapon.duplicate" && e.Path == "weapons[18].id");
+        Assert.Contains(duplicateResult.Errors, e => e.Code == "pack.skill.duplicate" && e.Path == "skills[6].id");
+
+        var unknown = JsonNode.Parse(BasePackJson)!.AsObject();
+        unknown["roles"]![0]!["weaponCategories"]![0] = "not-a-category";
+        unknown["weapons"]![0]!["category"] = "not-a-category";
+        unknown["skills"]![0]!["category"] = "not-a-category";
+        var unknownResult = ContentPackV2Codec.Parse(unknown.ToJsonString());
+        Assert.False(unknownResult.Ok);
+        Assert.Contains(unknownResult.Errors, e => e.Code == "role.weaponCategory.unknown" && e.Path == "roles[0].weaponCategories[0]");
+        Assert.Contains(unknownResult.Errors, e => e.Code == "weapon.category.unknown" && e.Path == "weapons[0].category");
+        Assert.Contains(unknownResult.Errors, e => e.Code == "skill.category.unknown" && e.Path == "skills[0].category");
+
+        // Invalid values and enums are addressed by their JSON paths.
+        var invalidWeapon = JsonNode.Parse(BasePackJson)!.AsObject();
+        invalidWeapon["weapons"]![0]!["hitCount"] = 0;
+        var invalidWeaponResult = ContentPackV2Codec.Parse(invalidWeapon.ToJsonString());
+        Assert.False(invalidWeaponResult.Ok);
+        Assert.Contains(invalidWeaponResult.Errors, e => e.Code == "weapon.hitCount.invalid" && e.Path == "weapons[0].hitCount");
+
+        var invalidWeaponEnum = JsonNode.Parse(BasePackJson)!.AsObject();
+        invalidWeaponEnum["weapons"]![0]!["targetMode"] = "Triangle";
+        var invalidWeaponEnumResult = ContentPackV2Codec.Parse(invalidWeaponEnum.ToJsonString());
+        Assert.False(invalidWeaponEnumResult.Ok);
+        Assert.Contains(invalidWeaponEnumResult.Errors, e => e.Code == "weapon.targetMode.invalid" && e.Path == "$.weapons[0].targetMode");
+
+        var invalidSkill = JsonNode.Parse(BasePackJson)!.AsObject();
+        invalidSkill["skills"]![0]!["maxTargets"] = 0;
+        var invalidSkillResult = ContentPackV2Codec.Parse(invalidSkill.ToJsonString());
+        Assert.False(invalidSkillResult.Ok);
+        Assert.Contains(invalidSkillResult.Errors, e => e.Code == "skill.maxTargets.invalid" && e.Path == "skills[0].maxTargets");
+
+        var invalidSkillEnum = JsonNode.Parse(BasePackJson)!.AsObject();
+        invalidSkillEnum["skills"]![0]!["effect"] = "Banish";
+        var invalidSkillEnumResult = ContentPackV2Codec.Parse(invalidSkillEnum.ToJsonString());
+        Assert.False(invalidSkillEnumResult.Ok);
+        Assert.Contains(invalidSkillEnumResult.Errors, e => e.Code == "skill.effect.invalid" && e.Path == "$.skills[0].effect");
+
+        var blankPersona = JsonNode.Parse(BasePackJson)!.AsObject();
+        blankPersona["roles"]![0]!["persona"] = " ";
+        var blankPersonaResult = ContentPackV2Codec.Parse(blankPersona.ToJsonString());
+        Assert.False(blankPersonaResult.Ok);
+        Assert.Contains(blankPersonaResult.Errors, e => e.Code == "role.persona.empty" && e.Path == "roles[0].persona");
+
+        // A declared but currently unused category is legal: S1-b validates references, not squads.
+        var unusedCategory = JsonNode.Parse(BasePackJson)!.AsObject();
+        unusedCategory["weaponCategories"]!.AsArray().Add(new JsonObject { ["id"] = "unused", ["name"] = "未用类别" });
+        var unusedResult = ContentPackV2Codec.Parse(unusedCategory.ToJsonString());
+        Assert.True(unusedResult.Ok, string.Join("; ", unusedResult.Errors.Select(e => $"{e.Code}@{e.Path}")));
     }
 
     [Fact]

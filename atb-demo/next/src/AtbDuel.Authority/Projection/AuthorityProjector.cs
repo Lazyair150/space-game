@@ -74,210 +74,102 @@ internal sealed class AuthorityProjector
         }
     }
 
+    /// <summary>
+    /// Generic projection: the semantics come from the fact's own Describe() declaration —
+    /// audience, kind and field sets — never from a switch over concrete event types (G1 / ADR 18).
+    /// Public facts reach every viewer; Owner facts reach only the owning player's stream (with
+    /// OwnerExtra fields added); AuthorityOnly / Unknown facts reach nobody. Hidden events never
+    /// occupy a sequence slot because each viewer stream is stamped independently.
+    /// </summary>
     private void ProjectOne(KernelEvent kernelEvent, long revision)
     {
-        switch (kernelEvent)
+        var desc = kernelEvent.Describe();
+
+        if (desc.Audience == FactAudience.AuthorityOnly || desc.Kind == FactKind.Unknown)
         {
-            case RoundStarted e:
-                AddPublic(Event(ProjectedEventKind.RoundStarted, round: e.Round), revision);
-                break;
+            return;
+        }
 
-            case TickAdvanced e:
-                AddPublic(Event(ProjectedEventKind.TickAdvanced, worldTick: e.WorldTick), revision);
-                break;
+        var projectedKind = (ProjectedEventKind)(int)desc.Kind;
+        var ownerView = desc.Owner is UnitId ownerUnit ? OwnerView(ownerUnit) : (ViewerScope?)null;
 
-            case RandomResolved:
-                // AuthorityOnly: raw RNG outcomes never enter any viewer stream.
-                break;
-
-            case ReadySelected e:
-                AddPublic(
-                    Event(
-                        ProjectedEventKind.ReadySelected,
-                        unitId: e.Unit.Value,
-                        amount: e.Ready.Count,
-                        detail: e.RandomTie ? "RandomTie" : "Order"),
-                    revision);
-                break;
-
-            case PendingCancelled e:
-                AddPublic(
-                    Event(
-                        ProjectedEventKind.PendingCancelled,
-                        unitId: e.Unit.Value,
-                        detail: e.Reason.ToString()),
-                    revision);
-                break;
-
-            case ActionConsumed e:
-                AddPublic(Event(ProjectedEventKind.ActionConsumed, unitId: e.Unit.Value), revision);
-                break;
-
-            case ActionStepExecuted e:
-                AddPublic(
-                    Event(
-                        ProjectedEventKind.ActionStepExecuted,
-                        unitId: e.Target?.Value,
-                        actionId: e.ActionId,
-                        detail: e.LockSlot.ToString()),
-                    revision);
-                break;
-
-            case ActionSkipped e:
-                AddPublic(
-                    Event(
-                        ProjectedEventKind.ActionSkipped,
-                        actionId: e.ActionId,
-                        rejectCode: (ActionRejectCode)(int)e.Reason),
-                    revision);
-                break;
-
-            case DamageDealt e:
-                AddPublic(
-                    Event(
-                        ProjectedEventKind.DamageDealt,
-                        unitId: e.Source.Value,
-                        targetUnitId: e.Target.Value,
-                        amount: e.Amount,
-                        beforeHp: e.BeforeHp,
-                        afterHp: e.AfterHp),
-                    revision);
-                break;
-
-            case Healed e:
-                AddPublic(
-                    Event(
-                        ProjectedEventKind.Healed,
-                        unitId: e.Source.Value,
-                        targetUnitId: e.Target.Value,
-                        amount: e.Amount,
-                        beforeHp: e.BeforeHp,
-                        afterHp: e.AfterHp),
-                    revision);
-                break;
-
-            case UnitDied e:
-                AddPublic(Event(ProjectedEventKind.UnitDied, unitId: e.Unit.Value), revision);
-                break;
-
-            case UnitsSwapped e:
-                AddPublic(
-                    Event(
-                        ProjectedEventKind.UnitsSwapped,
-                        unitId: e.Actor.Value,
-                        targetUnitId: e.Target.Value,
-                        fromCell: e.ActorCell,
-                        toCell: e.TargetCell),
-                    revision);
-                break;
-
-            case WeaponSwitched e:
+        if (desc.Audience == FactAudience.Public)
+        {
+            foreach (var viewer in AllViewers)
             {
-                var ownerView = OwnerView(e.Unit);
-                var newCurrentId = WeaponId(e.NewCurrent);
-                foreach (var viewer in AllViewers)
-                {
-                    var projected = Event(
-                        ProjectedEventKind.WeaponSwitched,
-                        unitId: e.Unit.Value,
-                        weaponId: newCurrentId);
-                    if (viewer == ownerView && e.NewReserve is WeaponInstanceId reserve)
-                    {
-                        // The owner knows their own reserve slot; other viewers only see the
-                        // public current weapon identity.
-                        projected = projected with { OtherWeaponId = WeaponId(reserve) };
-                    }
-
-                    Add(viewer, projected, revision);
-                }
-
-                break;
+                var fields = viewer == ownerView ? Merge(desc.Public, desc.OwnerExtra) : desc.Public;
+                Add(viewer, Translate(projectedKind, fields), revision);
             }
 
-            case WeaponConsumed e:
-            {
-                // The consumed current weapon was public; a promoted reserve becomes the new
-                // public current weapon and is therefore revealed irreversibly.
-                AddPublic(
-                    Event(
-                        ProjectedEventKind.WeaponConsumed,
-                        unitId: e.Unit.Value,
-                        weaponId: WeaponId(e.Consumed),
-                        otherWeaponId: e.Promoted is WeaponInstanceId promoted ? WeaponId(promoted) : null),
-                    revision);
-                break;
-            }
+            return;
+        }
 
-            case OrderActionResolved e:
-            {
-                var ownerView = OwnerView(e.Actor);
-                foreach (var viewer in AllViewers)
-                {
-                    var projected = Event(
-                        ProjectedEventKind.OrderActionResolved,
-                        unitId: e.Actor.Value,
-                        outcome: e.Outcome.ToString());
-                    if (viewer == ownerView)
-                    {
-                        // Order instance id, jar counts and cost are owner-private by default.
-                        projected = projected with
-                        {
-                            OrderId = e.OrderId,
-                            DeliveredJars = e.DeliveredJars,
-                            TotalJars = e.TotalJars,
-                            ActualCost = e.ActualCost,
-                            EventCount = e.EventCount,
-                        };
-                    }
-
-                    Add(viewer, projected, revision);
-                }
-
-                break;
-            }
-
-            case AssemblyChanged e:
-            {
-                // Assembly/config change is owner-private by default; other viewers get no
-                // event at all (not even a placeholder, and no sequence gap).
-                var projected = Event(
-                    ProjectedEventKind.AssemblyChanged,
-                    unitId: e.Unit.Value,
-                    fromVersion: e.FromVersion,
-                    toVersion: e.ToVersion,
-                    detail: e.Trigger.ToString());
-                Add(OwnerView(e.Unit), projected, revision);
-                break;
-            }
-
-            case RoundEnded e:
-                AddPublic(
-                    Event(ProjectedEventKind.RoundEnded, round: e.Round, worldTick: e.StopTick),
-                    revision);
-                break;
-
-            case UnitRemoved e:
-                AddPublic(Event(ProjectedEventKind.UnitRemoved, unitId: e.Unit.Value), revision);
-                break;
-
-            case UnitAdvanced e:
-                AddPublic(
-                    Event(
-                        ProjectedEventKind.UnitAdvanced,
-                        unitId: e.Unit.Value,
-                        fromCell: e.FromCell,
-                        toCell: e.ToCell),
-                    revision);
-                break;
-
-            case GameEnded e:
-                AddPublic(Event(ProjectedEventKind.GameEnded, outcome: e.Outcome.ToString()), revision);
-                break;
-
-            default:
-                throw new InvalidOperationException("Unprojected kernel event: " + kernelEvent.GetType().Name);
+        // Owner-only default: the owning player's stream alone, public fields plus owner extras.
+        if (ownerView is ViewerScope ownerViewer)
+        {
+            Add(ownerViewer, Translate(projectedKind, Merge(desc.Public, desc.OwnerExtra)), revision);
         }
     }
+
+    /// <summary>Mechanically overlay owner-only fields onto the public field set.</summary>
+    private static FactFields Merge(FactFields publicFields, FactFields ownerExtra)
+        => new(
+            UnitId: ownerExtra.UnitId ?? publicFields.UnitId,
+            TargetUnitId: ownerExtra.TargetUnitId ?? publicFields.TargetUnitId,
+            Amount: ownerExtra.Amount ?? publicFields.Amount,
+            BeforeHp: ownerExtra.BeforeHp ?? publicFields.BeforeHp,
+            AfterHp: ownerExtra.AfterHp ?? publicFields.AfterHp,
+            FromCell: ownerExtra.FromCell ?? publicFields.FromCell,
+            ToCell: ownerExtra.ToCell ?? publicFields.ToCell,
+            Round: ownerExtra.Round ?? publicFields.Round,
+            WorldTick: ownerExtra.WorldTick ?? publicFields.WorldTick,
+            FromVersion: ownerExtra.FromVersion ?? publicFields.FromVersion,
+            ToVersion: ownerExtra.ToVersion ?? publicFields.ToVersion,
+            ActionId: ownerExtra.ActionId ?? publicFields.ActionId,
+            RejectCode: ownerExtra.RejectCode ?? publicFields.RejectCode,
+            Outcome: ownerExtra.Outcome ?? publicFields.Outcome,
+            Weapon: ownerExtra.Weapon ?? publicFields.Weapon,
+            OtherWeapon: ownerExtra.OtherWeapon ?? publicFields.OtherWeapon,
+            Detail: ownerExtra.Detail ?? publicFields.Detail,
+            OrderId: ownerExtra.OrderId ?? publicFields.OrderId,
+            DeliveredJars: ownerExtra.DeliveredJars ?? publicFields.DeliveredJars,
+            TotalJars: ownerExtra.TotalJars ?? publicFields.TotalJars,
+            EventCount: ownerExtra.EventCount ?? publicFields.EventCount,
+            ActualCost: ownerExtra.ActualCost ?? publicFields.ActualCost);
+
+    /// <summary>
+    /// Translate neutral Kernel fields into the Contracts projection type. No event-type logic:
+    /// only id translation (WeaponInstanceId → string id) via session context and value copying.
+    /// </summary>
+    private ProjectedEvent Translate(ProjectedEventKind kind, FactFields f)
+        => new()
+        {
+            Sequence = 0,
+            Revision = 0,
+            Kind = kind,
+            UnitId = f.UnitId,
+            TargetUnitId = f.TargetUnitId,
+            Amount = f.Amount,
+            BeforeHp = f.BeforeHp,
+            AfterHp = f.AfterHp,
+            FromCell = f.FromCell,
+            ToCell = f.ToCell,
+            Round = f.Round,
+            WorldTick = f.WorldTick,
+            OrderId = f.OrderId,
+            DeliveredJars = f.DeliveredJars,
+            TotalJars = f.TotalJars,
+            ActualCost = f.ActualCost,
+            EventCount = f.EventCount,
+            FromVersion = f.FromVersion,
+            ToVersion = f.ToVersion,
+            ActionId = f.ActionId,
+            RejectCode = f.RejectCode is int code ? (ActionRejectCode)code : null,
+            Outcome = f.Outcome,
+            WeaponId = f.Weapon is WeaponInstanceId weapon ? WeaponId(weapon) : null,
+            OtherWeaponId = f.OtherWeapon is WeaponInstanceId other ? WeaponId(other) : null,
+            Detail = f.Detail,
+        };
 
     private void Reveal(UnitId unit, string weaponId)
     {
@@ -305,14 +197,6 @@ internal sealed class AuthorityProjector
     private ViewerScope OwnerView(UnitId unit)
         => _sides[unit] == KernelSide.Player0 ? ViewerScope.Player0 : ViewerScope.Player1;
 
-    private void AddPublic(ProjectedEvent template, long revision)
-    {
-        foreach (var viewer in AllViewers)
-        {
-            Add(viewer, template, revision);
-        }
-    }
-
     private void Add(ViewerScope viewer, ProjectedEvent template, long revision)
     {
         var stream = _streams[viewer];
@@ -323,46 +207,4 @@ internal sealed class AuthorityProjector
         });
     }
 
-    private static ProjectedEvent Event(
-        ProjectedEventKind kind,
-        int? unitId = null,
-        int? targetUnitId = null,
-        int? amount = null,
-        int? beforeHp = null,
-        int? afterHp = null,
-        int? fromCell = null,
-        int? toCell = null,
-        int? round = null,
-        int? worldTick = null,
-        int? fromVersion = null,
-        int? toVersion = null,
-        string? actionId = null,
-        ActionRejectCode? rejectCode = null,
-        string? outcome = null,
-        string? weaponId = null,
-        string? otherWeaponId = null,
-        string? detail = null)
-        => new()
-        {
-            Sequence = 0,
-            Revision = 0,
-            Kind = kind,
-            UnitId = unitId,
-            TargetUnitId = targetUnitId,
-            Amount = amount,
-            BeforeHp = beforeHp,
-            AfterHp = afterHp,
-            FromCell = fromCell,
-            ToCell = toCell,
-            Round = round,
-            WorldTick = worldTick,
-            FromVersion = fromVersion,
-            ToVersion = toVersion,
-            ActionId = actionId,
-            RejectCode = rejectCode,
-            Outcome = outcome,
-            WeaponId = weaponId,
-            OtherWeaponId = otherWeaponId,
-            Detail = detail,
-        };
 }

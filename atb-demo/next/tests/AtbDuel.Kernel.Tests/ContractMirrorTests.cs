@@ -59,7 +59,7 @@ public sealed class ContractMirrorTests
     [Fact]
     public void Api_version_matches_preview_start_and_contract_types_exist()
     {
-        Assert.Equal("0.1.0-preview.1", AtbDuelApi.Version);
+        Assert.Equal("0.1.0-preview.4", AtbDuelApi.Version);
         Assert.Equal(1, ReplayLog.CurrentFormatVersion);
         Assert.NotNull(typeof(ActionPlan));
         Assert.NotNull(typeof(PlanPreview));

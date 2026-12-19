@@ -25,7 +25,7 @@ public sealed record ContentPackV2(
     CharacterContentPack Pack,
     ContentRuleset Ruleset)
 {
-    public const string SupportedContentVersion = "2.0.0";
+    public const string SupportedContentVersion = "2.2.0";
 
     public string PackId => Pack.PackId;
 
@@ -40,6 +40,14 @@ public sealed record ContentPackV2(
     public IReadOnlyList<WorkbenchModuleDefinition> Workbenches => Pack.Workbenches;
 
     public IReadOnlyList<OrderModuleDefinition> Orders => Pack.Orders;
+
+    public IReadOnlyList<WeaponCategoryDefinition> WeaponCategories => Pack.WeaponCategories;
+
+    public IReadOnlyList<WeaponDefinition> Weapons => Pack.Weapons;
+
+    public IReadOnlyList<SkillDefinition> Skills => Pack.Skills;
+
+    public IReadOnlyList<RoleKitDefinition> RoleKits => Pack.RoleKits;
 }
 
 public sealed record ContentPackV2ParseResult(
@@ -104,12 +112,16 @@ public static class ContentPackV2Codec
 
             var packId = ReadString(root, "packId", "$", errors);
             var packVersion = ReadString(root, "version", "$", errors);
+            var weaponCategories = ReadWeaponCategories(root, errors);
+            var weapons = ReadWeapons(root, errors);
+            var skills = ReadSkills(root, errors);
             var shapes = ReadShapeCatalog(root, errors);
             var ruleset = ReadRuleset(root, errors);
             var roles = ReadRoles(root, errors);
             var producers = ReadProducers(root, errors);
             var workbenches = ReadWorkbenches(root, errors);
             var orders = ReadOrders(root, errors);
+            var roleKits = ReadRoleKits(root, errors);
 
             if (errors.Count > 0 || shapes is null || ruleset is null)
             {
@@ -123,7 +135,11 @@ public static class ContentPackV2Codec
                 roles,
                 producers,
                 workbenches,
-                orders);
+                orders,
+                weaponCategories,
+                weapons,
+                skills,
+                roleKits);
             var parsed = new ContentPackV2(contentVersion ?? string.Empty, pack, ruleset);
             var semantic = ContentValidation.Validate(parsed);
             return new ContentPackV2ParseResult(parsed, semantic);
@@ -145,6 +161,72 @@ public static class ContentPackV2Codec
             writer.WriteString("packId", document.PackId);
             writer.WriteString("version", document.Version);
 
+            writer.WritePropertyName("weaponCategories");
+            writer.WriteStartArray();
+            foreach (var category in document.WeaponCategories.OrderBy(c => c.Id, StringComparer.Ordinal))
+            {
+                writer.WriteStartObject();
+                writer.WriteString("id", category.Id);
+                writer.WriteString("name", category.Name);
+                if (category.Note is not null)
+                {
+                    writer.WriteString("note", category.Note);
+                }
+
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+
+            writer.WritePropertyName("weapons");
+            writer.WriteStartArray();
+            foreach (var weapon in document.Weapons.OrderBy(w => w.Id, StringComparer.Ordinal))
+            {
+                writer.WriteStartObject();
+                writer.WriteString("id", weapon.Id);
+                writer.WriteString("name", weapon.Name);
+                writer.WriteString("category", weapon.Category);
+                writer.WriteNumber("hitCount", weapon.HitCount);
+                writer.WriteNumber("damagePerHit", weapon.DamagePerHit);
+                writer.WriteNumber("range", weapon.Range);
+                writer.WriteString("targetMode", weapon.TargetMode.ToString());
+                writer.WriteNumber("tickModifier", weapon.TickModifier);
+                writer.WriteString("weight", weapon.Weight);
+                if (weapon.Note is not null)
+                {
+                    writer.WriteString("note", weapon.Note);
+                }
+
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+
+            writer.WritePropertyName("skills");
+            writer.WriteStartArray();
+            foreach (var skill in document.Skills.OrderBy(s => s.Id, StringComparer.Ordinal))
+            {
+                writer.WriteStartObject();
+                writer.WriteString("id", skill.Id);
+                writer.WriteString("name", skill.Name);
+                writer.WriteString("category", skill.Category);
+                writer.WriteString("effect", skill.Effect.ToString());
+                writer.WriteString("targetSide", skill.TargetSide.ToString());
+                writer.WriteString("targetMode", skill.TargetMode.ToString());
+                writer.WriteNumber("range", skill.Range);
+                writer.WriteNumber("value", skill.Value);
+                writer.WriteNumber("maxTargets", skill.MaxTargets);
+                writer.WriteBoolean("allowSelf", skill.AllowSelf);
+                if (skill.Note is not null)
+                {
+                    writer.WriteString("note", skill.Note);
+                }
+
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+
             writer.WritePropertyName("shapeCatalog");
             writer.WriteStartObject();
             writer.WriteNumber("version", document.Shapes.Version);
@@ -163,6 +245,20 @@ public static class ContentPackV2Codec
             writer.WriteEndArray();
             writer.WriteEndObject();
 
+            writer.WritePropertyName("roleKits");
+            writer.WriteStartArray();
+            foreach (var kit in document.RoleKits.OrderBy(k => k.RoleId, StringComparer.Ordinal))
+            {
+                writer.WriteStartObject();
+                writer.WriteString("roleId", kit.RoleId);
+                writer.WriteString("producerId", kit.ProducerId);
+                writer.WriteString("workbenchId", kit.WorkbenchId);
+                writer.WriteString("orderId", kit.OrderId);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+
             writer.WritePropertyName("ruleset");
             writer.WriteStartObject();
             writer.WriteNumber("cellsPerSide", document.Ruleset.CellsPerSide);
@@ -179,6 +275,7 @@ public static class ContentPackV2Codec
                 writer.WriteStartObject();
                 writer.WriteString("id", role.Id);
                 writer.WriteString("name", role.Name);
+                writer.WriteString("persona", role.Persona);
                 writer.WriteNumber("maxHp", role.MaxHp);
                 writer.WriteNumber("baseTick", role.BaseTick);
                 writer.WritePropertyName("weaponCategories");
@@ -400,6 +497,160 @@ public static class ContentPackV2Codec
         return new ContentRuleset(cellsPerSide.Value, unitsPerSide.Value, handSize.Value, weaponsPerUnit.Value, orderSchedulerBudget.Value);
     }
 
+    private static List<WeaponCategoryDefinition> ReadWeaponCategories(JsonElement root, List<ContentError> errors)
+    {
+        var result = new List<WeaponCategoryDefinition>();
+        var array = ReadArray(root, "weaponCategories", "$", errors);
+        if (array is not JsonElement items)
+        {
+            return result;
+        }
+
+        var index = 0;
+        foreach (var item in items.EnumerateArray())
+        {
+            var path = $"$.weaponCategories[{index}]";
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add(new ContentError("content.field.type", path, "Weapon category definition must be an object."));
+                index++;
+                continue;
+            }
+
+            var id = ReadString(item, "id", path, errors);
+            var name = ReadString(item, "name", path, errors);
+            var note = ReadNullableString(item, "note", path, errors);
+            if (id is not null && name is not null)
+            {
+                result.Add(new WeaponCategoryDefinition(id, name, note));
+            }
+
+            index++;
+        }
+
+        return result;
+    }
+
+    private static List<WeaponDefinition> ReadWeapons(JsonElement root, List<ContentError> errors)
+    {
+        var result = new List<WeaponDefinition>();
+        var array = ReadArray(root, "weapons", "$", errors);
+        if (array is not JsonElement items)
+        {
+            return result;
+        }
+
+        var index = 0;
+        foreach (var item in items.EnumerateArray())
+        {
+            var path = $"$.weapons[{index}]";
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add(new ContentError("content.field.type", path, "Weapon definition must be an object."));
+                index++;
+                continue;
+            }
+
+            var id = ReadString(item, "id", path, errors);
+            var name = ReadString(item, "name", path, errors);
+            var category = ReadString(item, "category", path, errors);
+            var hitCount = ReadInt(item, "hitCount", path, errors);
+            var damagePerHit = ReadInt(item, "damagePerHit", path, errors);
+            var range = ReadInt(item, "range", path, errors);
+            var targetModeText = ReadString(item, "targetMode", path, errors);
+            var tickModifier = ReadInt(item, "tickModifier", path, errors);
+            var weight = ReadString(item, "weight", path, errors);
+            var note = ReadNullableString(item, "note", path, errors);
+            var targetMode = ParseEnum<WeaponTargetMode>(
+                targetModeText, "weapon.targetMode.invalid", path + ".targetMode", errors);
+            if (id is null || name is null || category is null || hitCount is null || damagePerHit is null
+                || range is null || tickModifier is null || weight is null
+                || (targetModeText is not null && targetMode is null))
+            {
+                index++;
+                continue;
+            }
+
+            result.Add(new WeaponDefinition(
+                id,
+                name,
+                category,
+                hitCount.Value,
+                damagePerHit.Value,
+                range.Value,
+                targetMode ?? WeaponTargetMode.Single,
+                tickModifier.Value,
+                weight,
+                note));
+            index++;
+        }
+
+        return result;
+    }
+
+    private static List<SkillDefinition> ReadSkills(JsonElement root, List<ContentError> errors)
+    {
+        var result = new List<SkillDefinition>();
+        var array = ReadArray(root, "skills", "$", errors);
+        if (array is not JsonElement items)
+        {
+            return result;
+        }
+
+        var index = 0;
+        foreach (var item in items.EnumerateArray())
+        {
+            var path = $"$.skills[{index}]";
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add(new ContentError("content.field.type", path, "Skill definition must be an object."));
+                index++;
+                continue;
+            }
+
+            var id = ReadString(item, "id", path, errors);
+            var name = ReadString(item, "name", path, errors);
+            var category = ReadString(item, "category", path, errors);
+            var effectText = ReadString(item, "effect", path, errors);
+            var sideText = ReadString(item, "targetSide", path, errors);
+            var targetModeText = ReadString(item, "targetMode", path, errors);
+            var range = ReadInt(item, "range", path, errors);
+            var value = ReadInt(item, "value", path, errors);
+            var maxTargets = ReadInt(item, "maxTargets", path, errors);
+            var allowSelf = ReadBool(item, "allowSelf", path, errors);
+            var note = ReadNullableString(item, "note", path, errors);
+            var effect = ParseEnum<SkillEffect>(effectText, "skill.effect.invalid", path + ".effect", errors);
+            var side = ParseEnum<SkillTargetSide>(sideText, "skill.targetSide.invalid", path + ".targetSide", errors);
+            var targetMode = ParseEnum<WeaponTargetMode>(
+                targetModeText, "skill.targetMode.invalid", path + ".targetMode", errors);
+            if (id is null || name is null || category is null || range is null || value is null
+                || maxTargets is null || allowSelf is null
+                || (effectText is not null && effect is null)
+                || (sideText is not null && side is null)
+                || (targetModeText is not null && targetMode is null))
+            {
+                index++;
+                continue;
+            }
+
+            result.Add(new SkillDefinition(
+                id,
+                name,
+                category,
+                effect ?? SkillEffect.Damage,
+                side ?? SkillTargetSide.Enemy,
+                targetMode ?? WeaponTargetMode.Single,
+                range.Value,
+                value.Value,
+                maxTargets.Value,
+                allowSelf.Value,
+                note));
+            index++;
+        }
+
+        return result;
+    }
+
     private static List<RoleCoreDefinition> ReadRoles(JsonElement root, List<ContentError> errors)
     {
         var result = new List<RoleCoreDefinition>();
@@ -422,6 +673,7 @@ public static class ContentPackV2Codec
 
             var id = ReadString(item, "id", path, errors);
             var name = ReadString(item, "name", path, errors);
+            var persona = ReadString(item, "persona", path, errors);
             var maxHp = ReadInt(item, "maxHp", path, errors);
             var baseTick = ReadInt(item, "baseTick", path, errors);
             var categories = ReadStringArray(item, "weaponCategories", path, errors);
@@ -429,7 +681,7 @@ public static class ContentPackV2Codec
             var liquidText = ReadString(item, "liquid", path, errors);
             var capacity = ReadInt(item, "resourceZoneInitialCapacity", path, errors);
             var liquid = ParseEnum<LiquidKind>(liquidText, "role.liquid.invalid", path + ".liquid", errors);
-            if (id is null || name is null || maxHp is null || baseTick is null || categories is null
+            if (id is null || name is null || persona is null || maxHp is null || baseTick is null || categories is null
                 || shape is null || capacity is null || (liquidText is not null && liquid is null))
             {
                 index++;
@@ -444,7 +696,8 @@ public static class ContentPackV2Codec
                 categories,
                 new ShapeId(shape),
                 liquid ?? LiquidKind.Empty,
-                capacity.Value));
+                capacity.Value,
+                persona));
             index++;
         }
 
@@ -645,6 +898,41 @@ public static class ContentPackV2Codec
         return result;
     }
 
+    private static List<RoleKitDefinition> ReadRoleKits(JsonElement root, List<ContentError> errors)
+    {
+        var result = new List<RoleKitDefinition>();
+        var array = ReadNonEmptyArray(root, "roleKits", "$", "content.section.empty", errors);
+        if (array is not JsonElement items)
+        {
+            return result;
+        }
+
+        var index = 0;
+        foreach (var item in items.EnumerateArray())
+        {
+            var path = $"$.roleKits[{index}]";
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add(new ContentError("content.field.type", path, "Role kit definition must be an object."));
+                index++;
+                continue;
+            }
+
+            var roleId = ReadString(item, "roleId", path, errors);
+            var producerId = ReadString(item, "producerId", path, errors);
+            var workbenchId = ReadString(item, "workbenchId", path, errors);
+            var orderId = ReadString(item, "orderId", path, errors);
+            if (roleId is not null && producerId is not null && workbenchId is not null && orderId is not null)
+            {
+                result.Add(new RoleKitDefinition(roleId, producerId, workbenchId, orderId));
+            }
+
+            index++;
+        }
+
+        return result;
+    }
+
     // ---- JSON helpers --------------------------------------------------------------------
 
     private static JsonElement? ReadObject(JsonElement obj, string name, string parentPath, List<ContentError> errors)
@@ -746,6 +1034,23 @@ public static class ContentPackV2Codec
         }
 
         return parsed;
+    }
+
+    private static bool? ReadBool(JsonElement obj, string name, string parentPath, List<ContentError> errors)
+    {
+        if (!obj.TryGetProperty(name, out var value))
+        {
+            errors.Add(new ContentError("content.field.missing", $"{parentPath}.{name}", $"Required property '{name}' is missing."));
+            return null;
+        }
+
+        if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            errors.Add(new ContentError("content.field.type", $"{parentPath}.{name}", $"Property '{name}' must be a boolean."));
+            return null;
+        }
+
+        return value.GetBoolean();
     }
 
     private static int? RequirePositive(JsonElement obj, string name, string parentPath, string code, List<ContentError> errors)

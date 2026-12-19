@@ -1,11 +1,12 @@
 namespace AtbDuel.Kernel;
 
 /// <summary>
-/// Generic action/effect pipeline: plan submission checks, preview simulation and
-/// resolved execution all use the same registered action definitions, target helpers
-/// and shared effect application. Preview runs on a state clone with preview contexts
-/// (no event emission, no RNG access); execution revalidates each step at its own
-/// execution moment and records invalid steps as skips.
+/// Generic action/effect pipeline. Submission gate, preview and execution are all consumers
+/// of ONE ordered <see cref="Simulate"/>: it sequences every step's legality rules and effect
+/// application in a single place, so the same plan always yields the same verdict. The preview
+/// context (clone, no event emission, no RNG) makes <c>Simulate</c> a prediction; the real
+/// context makes the same code the authoritative execution. At execution time a step that has
+/// become invalid is recorded as a skip (no rollback), preserving the prediction/fact split.
 /// </summary>
 internal sealed class ActionPipeline
 {
@@ -49,228 +50,227 @@ internal sealed class ActionPipeline
         return null;
     }
 
-    private readonly record struct StepEntry(int Index, PlanStep Step, IActionDefinition Definition);
+    /// <summary>
+    /// The single ordered simulation of a plan. It is the ONLY place that sequences the legality
+    /// rules (registry / availability / lock / dead / CheckLegality) and effect application
+    /// (Resolve). Submission gate, preview and execution are all consumers of this one method;
+    /// isPreview (carried by ctx) controls only whether events/RNG touch the real world —
+    /// the verdict (reject code per step) is identical across all three.
+    /// </summary>
+    private readonly record struct SimStep(
+        int Index,
+        string ActionId,
+        ActionLockSlot? LockSlot,
+        ActionRejectCode? Reject,
+        IReadOnlyList<PreviewEffect> Effects);
 
-    public ActionReject? CheckSubmission(MatchState state, UnitId actorId, KernelPlan plan)
+    /// <summary>
+    /// Structural checks (registry / availability / lock) run as a separate first pass over the
+    /// WHOLE plan before any legality check. This preserves the established contract that a
+    /// lock conflict at a later step is reported before a target error at an earlier step —
+    /// structural validity outranks situational legality. Returns the resolved definitions.
+    /// </summary>
+    private SimStep? CheckStructure(KernelPlan plan, ActionContext ctx)
     {
-        var entries = new List<StepEntry>();
         var usedLocks = new HashSet<ActionLockSlot>();
         for (var i = 0; i < plan.Steps.Count; i++)
         {
             var step = plan.Steps[i];
             if (!_registry.TryGet(step.ActionId, out var definition))
             {
-                return new ActionReject(ActionRejectCode.UnknownAction, i, step.TargetUnitId);
+                EmitSkipOrIgnore(ctx, step.ActionId, ActionRejectCode.UnknownAction);
+                return new SimStep(i, step.ActionId, null, ActionRejectCode.UnknownAction, []);
             }
 
             if (CheckAvailability(definition) is ActionRejectCode unavailable)
             {
-                return new ActionReject(unavailable, i, step.TargetUnitId);
+                EmitSkipOrIgnore(ctx, step.ActionId, unavailable);
+                return new SimStep(i, step.ActionId, definition.LockSlot, unavailable, []);
             }
 
             if (!usedLocks.Add(definition.LockSlot))
             {
-                return new ActionReject(ActionRejectCode.LockAlreadyUsed, i, step.TargetUnitId);
+                EmitSkipOrIgnore(ctx, step.ActionId, ActionRejectCode.LockAlreadyUsed);
+                return new SimStep(i, step.ActionId, definition.LockSlot, ActionRejectCode.LockAlreadyUsed, []);
             }
+        }
+        return null;
+    }
 
-            entries.Add(new StepEntry(i, step, definition));
+    /// <summary>
+    /// resolveLast: the submission gate decides legality only and must not apply the FINAL
+    /// step's effects (nothing depends on them, and resolving it would consume external port
+    /// calls / produce effects that belong to the preview or execution phase). Preview and
+    /// execution resolve every step. Legality checking itself is identical in all consumers.
+    ///
+    /// onStep (G3): optional read-only capture of the state AFTER each step. It is a pure
+    /// observer — the three existing consumers pass null, so their behaviour is unchanged.
+    /// The G3 trail passes it to build per-step snapshots without a second rule engine.
+    /// </summary>
+    private IReadOnlyList<SimStep> Simulate(
+        ActionContext ctx,
+        UnitId actorId,
+        KernelPlan plan,
+        bool resolveLast,
+        Action<int, MatchState>? onStep = null)
+    {
+        // Pass 1: whole-plan structural validity, before any state-dependent legality check.
+        var structural = CheckStructure(plan, ctx);
+        if (structural is SimStep bad)
+        {
+            onStep?.Invoke(bad.Index, ctx.State);
+            return [bad];
         }
 
+        // Pass 2: ordered legality + effects. Re-fetch the actor each step: an earlier step
+        // (e.g. swap) may have moved it, so later steps see the simulated post-state.
+        var results = new List<SimStep>(plan.Steps.Count);
+        for (var i = 0; i < plan.Steps.Count; i++)
+        {
+            var step = plan.Steps[i];
+            _registry.TryGet(step.ActionId, out var definition); // guaranteed by pass 1
+            var actor = ctx.Find(actorId)!;
+            if (actor.Dead)
+            {
+                results.Add(new SimStep(i, step.ActionId, definition.LockSlot, ActionRejectCode.ActorDead, []));
+                EmitSkipOrIgnore(ctx, step.ActionId, ActionRejectCode.ActorDead);
+                onStep?.Invoke(i, ctx.State);
+                continue;
+            }
+
+            if (definition.CheckLegality(ctx, actor, step) is ActionRejectCode reject)
+            {
+                results.Add(new SimStep(i, step.ActionId, definition.LockSlot, reject, []));
+                EmitSkipOrIgnore(ctx, step.ActionId, reject);
+                onStep?.Invoke(i, ctx.State);
+                continue;
+            }
+
+            // Legal step: apply effects when this step is needed (all steps for preview/execute;
+            // all but the final one for the submission gate). No later step depends on the final
+            // step's effect, so skipping it at the gate avoids consuming external port calls.
+            var shouldResolve = resolveLast || i < plan.Steps.Count - 1;
+            if (!shouldResolve)
+            {
+                results.Add(new SimStep(i, step.ActionId, definition.LockSlot, null, []));
+                onStep?.Invoke(i, ctx.State);
+                continue;
+            }
+
+            if (!ctx.IsPreview)
+            {
+                ctx.Emit(new ActionStepExecuted(step.ActionId, definition.LockSlot, step.TargetUnitId));
+            }
+
+            IReadOnlyList<PreviewEffect> effects = [];
+            if (ctx.IsPreview)
+            {
+                ctx.BeginPreviewStep();
+                definition.Resolve(ctx, actor, step);
+                effects = ctx.EndPreviewStep();
+            }
+            else
+            {
+                definition.Resolve(ctx, actor, step);
+            }
+
+            results.Add(new SimStep(i, step.ActionId, definition.LockSlot, null, effects));
+            onStep?.Invoke(i, ctx.State);
+        }
+
+        return results;
+    }
+
+    /// <summary>Skips are facts and only exist in real execution; preview must not emit.</summary>
+    private static void EmitSkipOrIgnore(ActionContext ctx, string actionId, ActionRejectCode code)
+    {
+        if (!ctx.IsPreview)
+        {
+            ctx.Emit(new ActionSkipped(actionId, code));
+        }
+    }
+
+    private static ActionReject? FirstReject(IReadOnlyList<SimStep> steps, KernelPlan plan)
+    {
+        foreach (var step in steps)
+        {
+            if (step.Reject is ActionRejectCode code)
+            {
+                var target = step.Index >= 0 && step.Index < plan.Steps.Count
+                    ? plan.Steps[step.Index].TargetUnitId
+                    : null;
+                return new ActionReject(code, step.Index, target);
+            }
+        }
+        return null;
+    }
+
+    public ActionReject? CheckSubmission(MatchState state, UnitId actorId, KernelPlan plan)
+    {
         if (plan.Steps.Count == 0)
         {
             return null;
         }
 
-        StepEntry? prep = null;
-        StepEntry? combat = null;
-        foreach (var entry in entries)
-        {
-            if (entry.Definition.LockSlot == ActionLockSlot.Prep)
-            {
-                prep = entry;
-            }
-            else
-            {
-                combat = entry;
-            }
-        }
-
-        var rejects = new List<ActionReject>();
-        ActionReject? prepReject = null;
-        if (prep is { } p)
-        {
-            var view = state.Clone();
-            var ctx = CreatePreviewContext(view);
-            var actor = view.Battle.Find(actorId)!;
-            if (actor.Dead)
-            {
-                prepReject = new ActionReject(ActionRejectCode.ActorDead, p.Index, p.Step.TargetUnitId);
-            }
-            else
-            {
-                var code = p.Definition.CheckLegality(ctx, actor, p.Step);
-                if (code is ActionRejectCode prepCode)
-                {
-                    prepReject = new ActionReject(prepCode, p.Index, p.Step.TargetUnitId);
-                }
-            }
-
-            if (prepReject is not null)
-            {
-                rejects.Add(prepReject);
-            }
-        }
-
-        if (combat is { } combatEntry)
-        {
-            var view = state.Clone();
-            var ctx = CreatePreviewContext(view);
-            if (prep is { } pBefore && prepReject is null && pBefore.Index < combatEntry.Index)
-            {
-                var prepActor = view.Battle.Find(actorId)!;
-                ctx.BeginPreviewStep();
-                pBefore.Definition.Resolve(ctx, prepActor, pBefore.Step);
-                ctx.EndPreviewStep();
-            }
-
-            var actor = view.Battle.Find(actorId)!;
-            if (actor.Dead)
-            {
-                rejects.Add(new ActionReject(ActionRejectCode.ActorDead, combatEntry.Index, combatEntry.Step.TargetUnitId));
-            }
-            else
-            {
-                var code = combatEntry.Definition.CheckLegality(ctx, actor, combatEntry.Step);
-                if (code is ActionRejectCode combatCode)
-                {
-                    rejects.Add(new ActionReject(combatCode, combatEntry.Index, combatEntry.Step.TargetUnitId));
-                }
-            }
-        }
-
-        return rejects.Count == 0 ? null : rejects.OrderBy(r => r.StepIndex).First();
+        var view = state.Clone();
+        var ctx = CreatePreviewContext(view);
+        return FirstReject(Simulate(ctx, actorId, plan, resolveLast: false), plan);
     }
 
     public PlanPreview PreviewPlan(MatchState state, UnitId actorId, KernelPlan plan)
     {
-        var rejection = CheckSubmission(state, actorId, plan);
-        if (rejection is not null)
-        {
-            var stepIndex = rejection.StepIndex;
-            var actionId = stepIndex >= 0 && stepIndex < plan.Steps.Count
-                ? plan.Steps[stepIndex].ActionId
-                : string.Empty;
-            return new PlanPreview(
-                Accepted: false,
-                Reject: rejection,
-                Steps: [new ActionStepPreview(stepIndex, actionId, null, rejection, [])]);
-        }
-
         var working = state.Clone();
         var ctx = CreatePreviewContext(working);
-        var steps = new List<ActionStepPreview>();
-        for (var i = 0; i < plan.Steps.Count; i++)
-        {
-            var step = plan.Steps[i];
-            _registry.TryGet(step.ActionId, out var definition);
-            if (CheckAvailability(definition) is ActionRejectCode unavailable)
-            {
-                steps.Add(new ActionStepPreview(
-                    i,
-                    step.ActionId,
-                    definition.LockSlot,
-                    new ActionReject(unavailable, i, step.TargetUnitId),
-                    []));
-                continue;
-            }
-
-            var actor = working.Battle.Find(actorId)!;
-            if (actor.Dead)
-            {
-                steps.Add(new ActionStepPreview(
-                    i,
-                    step.ActionId,
-                    definition.LockSlot,
-                    new ActionReject(ActionRejectCode.ActorDead, i, step.TargetUnitId),
-                    []));
-                continue;
-            }
-
-            var code = definition.CheckLegality(ctx, actor, step);
-            if (code is ActionRejectCode c)
-            {
-                steps.Add(new ActionStepPreview(
-                    i,
-                    step.ActionId,
-                    definition.LockSlot,
-                    new ActionReject(c, i, step.TargetUnitId),
-                    []));
-                continue;
-            }
-
-            ctx.BeginPreviewStep();
-            definition.Resolve(ctx, actor, step);
-            var effects = ctx.EndPreviewStep();
-            steps.Add(new ActionStepPreview(i, step.ActionId, definition.LockSlot, null, effects));
-        }
-
-        return new PlanPreview(Accepted: true, Reject: null, Steps: steps);
+        var sim = Simulate(ctx, actorId, plan, resolveLast: true);
+        var steps = ProjectSteps(sim, plan);
+        var rejection = FirstReject(sim, plan);
+        return new PlanPreview(Accepted: rejection is null, Reject: rejection, Steps: steps);
     }
+
+    /// <summary>
+    /// G3 kernel base: the SAME Simulate as submission/preview/execution, but capturing a
+    /// read-only snapshot of the working state after each step. Runs entirely on a clone with
+    /// a preview context (no events, no RNG), so the real match is never touched. Rejecting
+    /// steps leave the state unchanged; their snapshot equals the previous step's AFTER.
+    /// </summary>
+    internal SimulationTrace SimulateTrace(MatchState state, UnitId actorId, KernelPlan plan)
+    {
+        var working = state.Clone();
+        var ctx = CreatePreviewContext(working);
+        var snapshots = new Dictionary<int, SimulationSnapshot>();
+        var sim = Simulate(ctx, actorId, plan, resolveLast: true,
+            onStep: (index, stepState) => snapshots[index] = SimulationSnapshot.Capture(stepState));
+        var steps = ProjectSteps(sim, plan);
+        var frames = steps.Select(step => new SimulationFrame(
+            step.StepIndex,
+            step.ActionId,
+            step.LockSlot,
+            step.Reject,
+            step.Effects,
+            snapshots.TryGetValue(step.StepIndex, out var after)
+                ? after
+                : SimulationSnapshot.Capture(state))).ToArray();
+        return new SimulationTrace(steps, frames);
+    }
+
+    private static ActionStepPreview[] ProjectSteps(IReadOnlyList<SimStep> sim, KernelPlan plan)
+        => sim.Select(s => new ActionStepPreview(
+            s.Index, s.ActionId, s.LockSlot,
+            s.Reject is ActionRejectCode code
+                ? new ActionReject(code, s.Index, plan.Steps[s.Index].TargetUnitId)
+                : null,
+            s.Effects)).ToArray();
 
     public IReadOnlyList<ActionStepOutcome> Execute(TimingContext timing, UnitId actorId, KernelPlan plan)
     {
         var ctx = new ActionContext(timing, _registry, _skills, _capabilities, _modules, _orderActions, isPreview: false);
-        var outcomes = new List<ActionStepOutcome>();
-        var usedLocks = new HashSet<ActionLockSlot>();
-        for (var i = 0; i < plan.Steps.Count; i++)
-        {
-            var step = plan.Steps[i];
-            if (!_registry.TryGet(step.ActionId, out var definition))
-            {
-                var reject = ActionRejectCode.UnknownAction;
-                ctx.Emit(new ActionSkipped(step.ActionId, reject));
-                outcomes.Add(new ActionStepOutcome(i, step.ActionId, ActionLockSlot.Prep, false, reject));
-                continue;
-            }
-
-            if (CheckAvailability(definition) is ActionRejectCode unavailable)
-            {
-                ctx.Emit(new ActionSkipped(step.ActionId, unavailable));
-                outcomes.Add(new ActionStepOutcome(i, step.ActionId, definition.LockSlot, false, unavailable));
-                continue;
-            }
-
-            if (!usedLocks.Add(definition.LockSlot))
-            {
-                var reject = ActionRejectCode.LockAlreadyUsed;
-                ctx.Emit(new ActionSkipped(step.ActionId, reject));
-                outcomes.Add(new ActionStepOutcome(i, step.ActionId, definition.LockSlot, false, reject));
-                continue;
-            }
-
-            var actor = ctx.Find(actorId)!;
-            if (actor.Dead)
-            {
-                var reject = ActionRejectCode.ActorDead;
-                ctx.Emit(new ActionSkipped(step.ActionId, reject));
-                outcomes.Add(new ActionStepOutcome(i, step.ActionId, definition.LockSlot, false, reject));
-                continue;
-            }
-
-            var code = definition.CheckLegality(ctx, actor, step);
-            if (code is ActionRejectCode c)
-            {
-                ctx.Emit(new ActionSkipped(step.ActionId, c));
-                outcomes.Add(new ActionStepOutcome(i, step.ActionId, definition.LockSlot, false, c));
-                continue;
-            }
-
-            ctx.Emit(new ActionStepExecuted(step.ActionId, definition.LockSlot, step.TargetUnitId));
-            definition.Resolve(ctx, actor, step);
-            outcomes.Add(new ActionStepOutcome(i, step.ActionId, definition.LockSlot, true, null));
-        }
-
-        return outcomes;
+        var sim = Simulate(ctx, actorId, plan, resolveLast: true);
+        return sim.Select(s => new ActionStepOutcome(
+            s.Index,
+            s.ActionId,
+            s.LockSlot ?? ActionLockSlot.Prep,
+            s.Reject is null,
+            s.Reject)).ToArray();
     }
 
     private ActionContext CreatePreviewContext(MatchState state)

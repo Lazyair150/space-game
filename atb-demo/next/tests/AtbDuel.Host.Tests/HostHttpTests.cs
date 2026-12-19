@@ -5,8 +5,10 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AtbDuel.Authority;
 using AtbDuel.Contracts;
 using AtbDuel.Host;
+using AtbDuel.Transport;
 using Xunit;
 
 namespace AtbDuel.Host.Tests;
@@ -44,6 +46,8 @@ public sealed class HostHttpTests
             var js = await script.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
             Assert.Contains("/api/intent", js, StringComparison.Ordinal);
             Assert.Contains("SubmitPlan", js, StringComparison.Ordinal);
+            Assert.Contains("/api/draft", js, StringComparison.Ordinal);
+            Assert.Contains("AppendStep", js, StringComparison.Ordinal);
         }
 
         using (var css = await client.GetAsync("/styles.css", TestContext.Current.CancellationToken))
@@ -54,34 +58,137 @@ public sealed class HostHttpTests
 
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
         Assert.Equal(AtbDuelApi.Version, meta.ApiVersion);
+        Assert.Equal("2.2.0", meta.Content.ContentVersion);
+        Assert.Equal("base", meta.Content.PackId);
+        Assert.Equal("2.2.0", meta.Content.Version);
+        Assert.Equal(30, meta.Content.RoleCount);
+        Assert.Equal(15, meta.Content.ProducerCount);
+        Assert.Equal(5, meta.Content.WorkbenchCount);
+        Assert.Equal(12, meta.Content.OrderCount);
+        Assert.Equal(64, meta.Content.ContentHash.Length);
+        Assert.Matches("^[0-9a-f]{64}$", meta.Content.ContentHash);
 
         // Initial state: Player0 is pending, sees own private domain, and the serialized
         // projection never contains the opponent's hidden module definitions.
         var initial = await GetAsync<HostStateDto>(client, "/api/state");
-        Assert.Equal(AuthoritySessionStatus.Active, initial.View.Status);
-        Assert.Equal(ViewerScope.Player0, initial.View.Viewer);
+        Assert.Equal(AuthoritySessionStatus.Active, initial.View!.Status);
+        Assert.Equal(ViewerScope.Player0, initial.View!.Viewer);
         Assert.True(initial.AwaitingHuman);
-        Assert.Equal(1, initial.View.Battle.PendingUnitId);
-        var own = Assert.Single(initial.View.OwnUnits!);
+        Assert.Equal(1, initial.View!.Battle.PendingUnitId);
+        Assert.Equal(6, initial.View!.Battle.Units.Count);
+        Assert.Equal(3, initial.View!.Battle.Units.Count(u => u.Side == PlayerSide.Player0));
+        Assert.Equal(3, initial.View!.Battle.Units.Count(u => u.Side == PlayerSide.Player1));
+        Assert.Equal(3, initial.View!.OwnUnits!.Count);
+        var own = initial.View!.OwnUnits!.Single(u => u.UnitId == 1);
         Assert.Equal(1, own.UnitId);
         Assert.Equal(3, own.Domain.Modules.Count);
         Assert.NotEmpty(own.Domain.Readouts);
+        Assert.All(initial.View!.OwnUnits, u => Assert.Equal(3, u.Domain.Modules.Count));
+        Assert.All(initial.View!.OwnUnits, u => Assert.NotEmpty(u.Domain.Readouts));
         var initialStateJson = await client.GetStringAsync("/api/state", TestContext.Current.CancellationToken);
-        Assert.DoesNotContain("producer-2", initialStateJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("workbench-2", initialStateJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("order-2", initialStateJson, StringComparison.Ordinal);
+        foreach (var opponentUnitId in new[] { 4, 5, 6 })
+        {
+            Assert.DoesNotContain($"producer-{opponentUnitId}", initialStateJson, StringComparison.Ordinal);
+            Assert.DoesNotContain($"workbench-{opponentUnitId}", initialStateJson, StringComparison.Ordinal);
+            Assert.DoesNotContain($"order-{opponentUnitId}", initialStateJson, StringComparison.Ordinal);
+        }
 
         var firstRun = await PlayToCompletionAsync(client, seed: 424242);
-        Assert.Equal(AuthoritySessionStatus.Completed, firstRun.View.Status);
-        Assert.NotEqual(MatchOutcome.Ongoing, firstRun.View.Battle.Outcome);
+        Assert.Equal(AuthoritySessionStatus.Completed, firstRun.View!.Status);
+        Assert.NotEqual(MatchOutcome.Ongoing, firstRun.View!.Battle.Outcome);
         Assert.False(string.IsNullOrWhiteSpace(firstRun.ReplayDigest));
         Assert.Contains(firstRun.Events, e => e.Kind == ProjectedEventKind.DamageDealt && e.UnitId == 1);
         Assert.Contains(firstRun.Events, e => e.Kind == ProjectedEventKind.GameEnded);
+        Assert.Equal(
+            new[] { 1, 2, 3 },
+            firstRun.Events
+                .Where(e => e.Kind == ProjectedEventKind.DamageDealt && e.UnitId is >= 1 and <= 3)
+                .Select(e => e.UnitId!.Value)
+                .Distinct()
+                .Order()
+                .ToArray());
 
         var secondRun = await PlayToCompletionAsync(client, seed: 424242);
-        Assert.Equal(firstRun.View.Battle.Outcome, secondRun.View.Battle.Outcome);
+        Assert.Equal(firstRun.View!.Battle.Outcome, secondRun.View!.Battle.Outcome);
         Assert.Equal(firstRun.ReplayDigest, secondRun.ReplayDigest);
         Assert.Equal(firstRun.Events.Count, secondRun.Events.Count);
+    }
+
+    [Fact]
+    public async Task Host_draft_http_uses_the_pending_second_human_unit()
+    {
+        using var host = await HostProcess.StartAsync();
+        using var client = host.Client;
+
+        var state = await GetAsync<HostStateDto>(client, "/api/state");
+        HostStateDto? secondHumanTurn = null;
+        for (var step = 0; step < 60 && state.View!.Status == AuthoritySessionStatus.Active; step++)
+        {
+            Assert.True(state.AwaitingHuman, $"step {step}: active state did not return to the human seat.");
+            var pending = state.View!.Battle.PendingUnitId!.Value;
+            if (pending != 1)
+            {
+                secondHumanTurn = state;
+                break;
+            }
+
+            var target = state.View!.Battle.Units
+                .Where(u => u.Side == PlayerSide.Player1 && !u.Dead)
+                .OrderBy(u => u.UnitId)
+                .Select(u => (int?)u.UnitId)
+                .First();
+            var acted = await PostAsync<HostIntentResponse>(client, "/api/intent", new
+            {
+                kind = IntentKind.SubmitPlan,
+                plan = new { steps = new[] { new { actionId = "combat.attack", targetUnitId = target } } },
+            });
+            Assert.True(acted.Ack.Accepted, $"step {step}: {acted.Ack.Reject}/{acted.Ack.ActionReject?.Code}");
+            state = acted.State;
+        }
+
+        Assert.NotNull(secondHumanTurn);
+        var pendingUnitId = secondHumanTurn!.View!.Battle.PendingUnitId!.Value;
+        Assert.InRange(pendingUnitId, 2, 3);
+        var targetId = secondHumanTurn.View!.Battle.Units
+            .Where(u => u.Side == PlayerSide.Player1 && !u.Dead)
+            .OrderBy(u => u.UnitId)
+            .Select(u => (int?)u.UnitId)
+            .First();
+        Assert.NotNull(targetId);
+        var beforeRevision = secondHumanTurn.View!.Battle.Revision;
+        var beforeEvents = secondHumanTurn.Events.Count;
+        var targetHp = secondHumanTurn.View!.Battle.Units.Single(u => u.UnitId == targetId).Hp;
+
+        var opened = await PostAsync<HostDraftResponse>(client, "/api/draft", new { operation = "Open" });
+        Assert.True(opened.Accepted);
+        var draftId = opened.State.Draft!.DraftId;
+        Assert.Equal(pendingUnitId, opened.State.Draft.View!.Battle.PendingUnitId);
+        var appended = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "AppendStep",
+            draftId,
+            step = new { actionId = "combat.attack", targetUnitId = targetId },
+        });
+        Assert.True(appended.Accepted);
+        var draft = appended.State.Draft!;
+        Assert.Null(draft.View!.Battle.PendingUnitId);
+        var acting = draft.View!.OwnUnits!.Single(u => u.UnitId == pendingUnitId);
+        Assert.Equal($"w-{pendingUnitId}-current", acting.CurrentWeaponId);
+        Assert.True(draft.View!.Battle.Units.Single(u => u.UnitId == targetId).Hp < targetHp);
+        Assert.Equal(targetHp, appended.State.View!.Battle.Units.Single(u => u.UnitId == targetId).Hp);
+        Assert.Equal(beforeRevision, appended.State.View!.Battle.Revision);
+        Assert.Equal(beforeEvents, appended.State.Events.Count);
+
+        var confirmed = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "Confirm",
+            draftId,
+        });
+        Assert.True(confirmed.Accepted);
+        Assert.Null(confirmed.State.Draft);
+        Assert.Contains(
+            confirmed.State.Events,
+            e => e.Kind == ProjectedEventKind.DamageDealt && e.UnitId == pendingUnitId);
     }
 
     [Fact]
@@ -106,9 +213,9 @@ public sealed class HostHttpTests
         Assert.False(bad.Ack.Accepted);
         Assert.Equal(AuthorityRejectCode.KernelRejected, bad.Ack.Reject);
         Assert.Equal(ActionRejectCode.TargetNotFound, bad.Ack.ActionReject!.Code);
-        Assert.Equal(before.View.Battle.Revision, bad.State.View.Battle.Revision);
+        Assert.Equal(before.View!.Battle.Revision, bad.State.View!.Battle.Revision);
         Assert.Equal(before.Events.Count, bad.State.Events.Count);
-        Assert.Equal(before.View.Battle.Units.Select(u => (u.UnitId, u.Hp)), bad.State.View.Battle.Units.Select(u => (u.UnitId, u.Hp)));
+        Assert.Equal(before.View!.Battle.Units.Select(u => (u.UnitId, u.Hp)), bad.State.View!.Battle.Units.Select(u => (u.UnitId, u.Hp)));
 
         // A legal attack changes state and is accepted by the same path.
         var hit = await PostAsync<HostIntentResponse>(client, "/api/intent", new
@@ -116,35 +223,279 @@ public sealed class HostHttpTests
             kind = IntentKind.SubmitPlan,
             plan = new
             {
-                steps = new[] { new { actionId = "combat.attack", targetUnitId = 2 } },
+                steps = new[] { new { actionId = "combat.attack", targetUnitId = 4 } },
             },
         });
         Assert.True(hit.Ack.Accepted);
-        Assert.True(hit.State.View.Battle.Revision > before.View.Battle.Revision);
+        Assert.True(hit.State.View!.Battle.Revision > before.View!.Battle.Revision);
         Assert.Contains(hit.State.Events, e => e.Kind == ProjectedEventKind.DamageDealt);
 
         // New game resets the session (default seed) and clears the event log/history.
         var reset = await PostAsync<HostStateDto>(client, "/api/new", new { seed = (ulong?)null });
-        Assert.Equal(AuthoritySessionStatus.Active, reset.View.Status);
+        Assert.Equal(AuthoritySessionStatus.Active, reset.View!.Status);
         Assert.Equal(20261218UL, reset.Seed);
-        Assert.Equal(1, reset.View.Battle.PendingUnitId);
+        Assert.Equal(1, reset.View!.Battle.PendingUnitId);
         Assert.True(reset.AwaitingHuman);
         Assert.True(reset.Events.Count < hit.State.Events.Count);
+    }
+
+    [Fact]
+    public async Task Host_draft_http_opens_edits_rolls_back_and_only_confirm_publishes()
+    {
+        using var host = await HostProcess.StartAsync();
+        using var client = host.Client;
+
+        var before = await GetAsync<HostStateDto>(client, "/api/state");
+        Assert.Null(before.Draft);
+        var beforeRevision = before.View!.Battle.Revision;
+        var beforeEvents = before.Events.Count;
+        var beforeTargetHp = before.View!.Battle.Units.Single(u => u.UnitId == 4).Hp;
+
+        var open = await PostAsync<HostDraftResponse>(client, "/api/draft", new { operation = "Open" });
+        Assert.True(open.Accepted);
+        Assert.Null(open.Reject);
+        Assert.Null(open.Ack);
+        var draft = Assert.IsType<ActionDraftProjection>(open.State.Draft);
+        var draftId = draft.DraftId;
+        Assert.False(string.IsNullOrWhiteSpace(draftId));
+        Assert.Equal(PlayerSide.Player0, draft.Owner);
+        Assert.Equal(0, draft.Depth);
+        Assert.Empty(draft.Steps);
+        Assert.Equal(beforeRevision, open.State.View!.Battle.Revision);
+        Assert.Equal(beforeEvents, open.State.Events.Count);
+
+        var appended = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "AppendStep",
+            draftId,
+            step = new { actionId = "combat.attack", targetUnitId = 4 },
+        });
+        Assert.True(appended.Accepted);
+        Assert.Null(appended.Reject);
+        Assert.Null(appended.ActionReject);
+        var attackDraft = Assert.IsType<ActionDraftProjection>(appended.State.Draft);
+        Assert.Equal(draftId, attackDraft.DraftId);
+        Assert.Equal(1, attackDraft.Depth);
+        var step = Assert.Single(attackDraft.Steps);
+        Assert.Equal("combat.attack", step.ActionId);
+        Assert.Equal(4, step.TargetUnitId);
+        Assert.True(attackDraft.View!.Battle.Units.Single(u => u.UnitId == 4).Hp < beforeTargetHp);
+        Assert.Equal(beforeTargetHp, appended.State.View!.Battle.Units.Single(u => u.UnitId == 4).Hp);
+        Assert.Equal(beforeRevision, appended.State.View!.Battle.Revision);
+        Assert.Equal(beforeEvents, appended.State.Events.Count);
+        var draftOwn = attackDraft.View!.OwnUnits!.Single(u => u.UnitId == 1);
+        Assert.Equal(1, draftOwn.UnitId);
+        Assert.Equal(3, attackDraft.View!.OwnUnits!.Count);
+
+        var lockRejected = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "AppendStep",
+            draftId,
+            step = new { actionId = "combat.attack", targetUnitId = 4 },
+        });
+        Assert.False(lockRejected.Accepted);
+        Assert.Null(lockRejected.Reject);
+        Assert.NotNull(lockRejected.ActionReject);
+        Assert.Equal(ActionRejectCode.LockAlreadyUsed, lockRejected.ActionReject!.Code);
+        Assert.Equal(1, lockRejected.State.Draft!.Depth);
+        Assert.Equal(beforeTargetHp, lockRejected.State.View!.Battle.Units.Single(u => u.UnitId == 4).Hp);
+
+        var rolledBack = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "Rollback",
+            draftId,
+            depth = 0,
+        });
+        Assert.True(rolledBack.Accepted);
+        Assert.Equal(0, rolledBack.State.Draft!.Depth);
+        Assert.Empty(rolledBack.State.Draft.Steps);
+        Assert.Equal(beforeTargetHp, rolledBack.State.Draft.View!.Battle.Units.Single(u => u.UnitId == 4).Hp);
+        Assert.Equal(beforeRevision, rolledBack.State.View!.Battle.Revision);
+        Assert.Equal(beforeEvents, rolledBack.State.Events.Count);
+
+        var switched = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "AppendStep",
+            draftId,
+            step = new { actionId = "prep.switch" },
+        });
+        Assert.True(switched.Accepted);
+        Assert.Equal(1, switched.State.Draft!.Depth);
+        Assert.False(string.IsNullOrWhiteSpace(switched.State.Draft.View!.OwnUnits!.Single(u => u.UnitId == 1).CurrentWeaponId));
+
+        var attackAgain = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "AppendStep",
+            draftId,
+            step = new { actionId = "combat.attack", targetUnitId = 4 },
+        });
+        Assert.True(attackAgain.Accepted);
+        Assert.Equal(2, attackAgain.State.Draft!.Depth);
+        Assert.Collection(
+            attackAgain.State.Draft.Steps,
+            first => Assert.Equal("prep.switch", first.ActionId),
+            second => Assert.Equal("combat.attack", second.ActionId));
+        Assert.True(attackAgain.State.Draft.View!.Battle.Units.Single(u => u.UnitId == 4).Hp < beforeTargetHp);
+        Assert.Equal(beforeRevision, attackAgain.State.View!.Battle.Revision);
+        Assert.Equal(beforeEvents, attackAgain.State.Events.Count);
+
+        var rolledBackOne = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "Rollback",
+            draftId,
+            depth = 1,
+        });
+        Assert.True(rolledBackOne.Accepted);
+        Assert.Equal(1, rolledBackOne.State.Draft!.Depth);
+        Assert.Equal("prep.switch", Assert.Single(rolledBackOne.State.Draft.Steps).ActionId);
+        Assert.Equal(beforeTargetHp, rolledBackOne.State.Draft.View!.Battle.Units.Single(u => u.UnitId == 4).Hp);
+        Assert.Equal(beforeRevision, rolledBackOne.State.View!.Battle.Revision);
+
+        var reattacked = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "AppendStep",
+            draftId,
+            step = new { actionId = "combat.attack", targetUnitId = 4 },
+        });
+        Assert.True(reattacked.Accepted);
+        Assert.Equal(2, reattacked.State.Draft!.Depth);
+
+        var confirmed = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "Confirm",
+            draftId,
+        });
+        Assert.True(confirmed.Accepted);
+        Assert.Null(confirmed.Reject);
+        Assert.Null(confirmed.ActionReject);
+        Assert.NotNull(confirmed.Ack);
+        Assert.True(confirmed.Ack!.Accepted);
+        Assert.Null(confirmed.State.Draft);
+        Assert.True(confirmed.State.View!.Battle.Revision > beforeRevision);
+        Assert.True(confirmed.State.Events.Count > beforeEvents);
+        Assert.Contains(confirmed.State.View!.Battle.Units, u => u.UnitId == 4 && u.Hp < beforeTargetHp);
+        Assert.Contains(confirmed.State.Events, e => e.Kind == ProjectedEventKind.DamageDealt && e.UnitId == 1);
+    }
+
+    [Fact]
+    public async Task Host_draft_http_cancel_direct_intent_reset_and_bad_body_leave_no_private_ghost()
+    {
+        using var host = await HostProcess.StartAsync();
+        using var client = host.Client;
+
+        var before = await GetAsync<HostStateDto>(client, "/api/state");
+        var beforeRevision = before.View!.Battle.Revision;
+        var beforeEvents = before.Events.Count;
+        var beforeTargetHp = before.View!.Battle.Units.Single(u => u.UnitId == 4).Hp;
+
+        var opened = await PostAsync<HostDraftResponse>(client, "/api/draft", new { operation = "Open" });
+        var draftId = opened.State.Draft!.DraftId;
+        var appended = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "AppendStep",
+            draftId,
+            step = new { actionId = "combat.attack", targetUnitId = 4 },
+        });
+        Assert.True(appended.Accepted);
+        Assert.Equal(1, appended.State.Draft!.Depth);
+
+        var cancelled = await PostAsync<HostDraftResponse>(client, "/api/draft", new { operation = "Cancel", draftId });
+        Assert.True(cancelled.Accepted);
+        Assert.Null(cancelled.State.Draft);
+        Assert.Equal(beforeRevision, cancelled.State.View!.Battle.Revision);
+        Assert.Equal(beforeEvents, cancelled.State.Events.Count);
+        Assert.Equal(beforeTargetHp, cancelled.State.View!.Battle.Units.Single(u => u.UnitId == 4).Hp);
+
+        var closed = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "Rollback",
+            draftId,
+            depth = 0,
+        });
+        Assert.False(closed.Accepted);
+        Assert.Equal(HostDraftRejectCode.DraftNotOpen, closed.Reject);
+        Assert.Null(closed.State.Draft);
+
+        var reopened = await PostAsync<HostDraftResponse>(client, "/api/draft", new { operation = "Open" });
+        var directDraftId = reopened.State.Draft!.DraftId;
+        var directAppended = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "AppendStep",
+            draftId = directDraftId,
+            step = new { actionId = "combat.attack", targetUnitId = 4 },
+        });
+        Assert.True(directAppended.Accepted);
+
+        var direct = await PostAsync<HostIntentResponse>(client, "/api/intent", new
+        {
+            kind = IntentKind.SubmitPlan,
+            plan = new { steps = new[] { new { actionId = "combat.attack", targetUnitId = 4 } } },
+        });
+        Assert.True(direct.Ack.Accepted);
+        Assert.Null(direct.State.Draft);
+        Assert.True(direct.State.View!.Battle.Revision > beforeRevision);
+        Assert.True(direct.State.Events.Count > beforeEvents);
+        Assert.Contains(direct.State.Events, e => e.Kind == ProjectedEventKind.DamageDealt && e.UnitId == 1);
+
+        var invalidated = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "View",
+            draftId = directDraftId,
+        });
+        Assert.False(invalidated.Accepted);
+        Assert.Equal(HostDraftRejectCode.DraftNotOpen, invalidated.Reject);
+        Assert.Null(invalidated.State.Draft);
+
+        var reset = await PostAsync<HostStateDto>(client, "/api/new", new { seed = 777UL });
+        Assert.Null(reset.Draft);
+        var resetOpened = await PostAsync<HostDraftResponse>(client, "/api/draft", new { operation = "Open" });
+        var resetDraftId = resetOpened.State.Draft!.DraftId;
+        var resetAppended = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "AppendStep",
+            draftId = resetDraftId,
+            step = new { actionId = "combat.attack", targetUnitId = 4 },
+        });
+        Assert.True(resetAppended.Accepted);
+
+        var resetAgain = await PostAsync<HostStateDto>(client, "/api/new", new { seed = 777UL });
+        Assert.Null(resetAgain.Draft);
+        Assert.Equal(777UL, resetAgain.Seed);
+        var goneWithReset = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "View",
+            draftId = resetDraftId,
+        });
+        Assert.False(goneWithReset.Accepted);
+        Assert.Equal(HostDraftRejectCode.DraftNotOpen, goneWithReset.Reject);
+        Assert.Null(goneWithReset.State.Draft);
+
+        using (var missingOperation = await client.PostAsJsonAsync(
+                   "/api/draft", new { }, JsonOptions, TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, missingOperation.StatusCode);
+        }
+
+        using (var badOperation = await client.PostAsJsonAsync(
+                   "/api/draft", new { operation = "NotAnOperation" }, JsonOptions, TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, badOperation.StatusCode);
+        }
     }
 
     private static async Task<HostStateDto> PlayToCompletionAsync(HttpClient client, ulong seed)
     {
         var state = await PostAsync<HostStateDto>(client, "/api/new", new { seed });
-        for (var step = 0; step < 80; step++)
+        for (var step = 0; step < 400; step++)
         {
-            if (state.View.Status != AuthoritySessionStatus.Active)
+            if (state.View!.Status != AuthoritySessionStatus.Active)
             {
                 return state;
             }
 
             HostIntentResponse response;
-            var battle = state.View.Battle;
-            if (battle.PendingUnitId == 1)
+            var battle = state.View!.Battle;
+            if (state.AwaitingHuman)
             {
                 var target = battle.Units
                     .Where(u => u.Side == PlayerSide.Player1 && !u.Dead)
@@ -174,7 +525,7 @@ public sealed class HostHttpTests
             state = response.State;
         }
 
-        Assert.Fail($"Host match did not complete within the step budget (status={state.View.Status}, round={state.View.Battle.Round}).");
+        Assert.Fail($"Host match did not complete within the step budget (status={state.View!.Status}, round={state.View!.Battle.Round}).");
         return state;
     }
 
@@ -198,7 +549,7 @@ public sealed class HostHttpTests
         return value!;
     }
 
-    private sealed class HostProcess : IDisposable
+    internal sealed class HostProcess : IDisposable
     {
         private readonly Process _process;
         private readonly StringBuilder _output = new();
@@ -212,7 +563,7 @@ public sealed class HostHttpTests
 
         public HttpClient Client { get; }
 
-        public static async Task<HostProcess> StartAsync()
+        public static async Task<HostProcess> StartAsync(bool fixtureMode = true)
         {
             var root = RepoRoot();
             var configuration = AppContext.BaseDirectory.Contains($"{Path.DirectorySeparatorChar}Release{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
@@ -236,6 +587,10 @@ public sealed class HostHttpTests
             };
             process.StartInfo.Environment["ATBDUEL_HOST_URL"] = baseUri.ToString().TrimEnd('/');
             process.StartInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
+            if (fixtureMode)
+            {
+                process.StartInfo.Environment[LocalDuelService.FixtureModeEnvironmentVariable] = "1";
+            }
 
             var host = new HostProcess(process, new HttpClient { BaseAddress = baseUri, Timeout = TimeSpan.FromSeconds(20) });
             process.OutputDataReceived += (_, e) => { if (e.Data is not null) host.Append(host._output, e.Data); };

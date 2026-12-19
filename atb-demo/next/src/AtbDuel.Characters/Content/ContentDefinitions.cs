@@ -14,7 +14,64 @@ public sealed record RoleCoreDefinition(
     IReadOnlyList<string> WeaponCategories,
     ShapeId Shape,
     LiquidKind Liquid,
-    int ResourceZoneInitialCapacity);
+    int ResourceZoneInitialCapacity,
+    string Persona);
+
+/// <summary>Weapon category catalog entry. Categories are content data, never kernel constants.</summary>
+public sealed record WeaponCategoryDefinition(string Id, string Name, string? Note = null);
+
+/// <summary>Next-owned weapon target vocabulary; it is data, not a selected combat rule.</summary>
+public enum WeaponTargetMode
+{
+    Single = 0,
+    Group = 1,
+    Random = 2,
+}
+
+/// <summary>
+/// Static weapon catalog entry. Values are display/content metadata for later S1-c reconstruction;
+/// this type is not consumed by Kernel or Authority and establishes no skill/attack rule.
+/// </summary>
+public sealed record WeaponDefinition(
+    string Id,
+    string Name,
+    string Category,
+    int HitCount,
+    int DamagePerHit,
+    int Range,
+    WeaponTargetMode TargetMode,
+    int TickModifier,
+    string Weight,
+    string? Note = null);
+
+public enum SkillEffect
+{
+    Damage = 0,
+    Heal = 1,
+}
+
+public enum SkillTargetSide
+{
+    Enemy = 0,
+    Ally = 1,
+}
+
+/// <summary>
+/// Static skill catalog entry. The type describes metadata only: no effect, targeting, cost or
+/// activation rule is bound to this declaration in S1-b.
+/// </summary>
+public sealed record SkillDefinition(
+    string Id,
+    string Name,
+    string Category,
+    SkillEffect Effect,
+    SkillTargetSide TargetSide,
+    WeaponTargetMode TargetMode,
+    int Range,
+    int Value,
+    int MaxTargets,
+    bool AllowSelf,
+    string? Note = null);
 
 public enum ProducerOutputKind
 {
@@ -71,6 +128,17 @@ public sealed record OrderModuleDefinition(
     IReadOnlyList<OrderRequirement> Requirements,
     int Difficulty = 0);
 
+/// <summary>
+/// Explicit initial module kit of one public role (content 2.2 / ADR-0021). The kit only
+/// references definitions in the same pack; it never embeds executable mechanics or a
+/// second copy of module parameters.
+/// </summary>
+public sealed record RoleKitDefinition(
+    string RoleId,
+    string ProducerId,
+    string WorkbenchId,
+    string OrderId);
+
 /// <summary>Versioned content pack (v2 part 1: shapes/liquids, role cores, module definitions).</summary>
 public sealed record CharacterContentPack(
     string PackId,
@@ -79,7 +147,11 @@ public sealed record CharacterContentPack(
     IReadOnlyList<RoleCoreDefinition> Roles,
     IReadOnlyList<ProducerModuleDefinition> Producers,
     IReadOnlyList<WorkbenchModuleDefinition> Workbenches,
-    IReadOnlyList<OrderModuleDefinition> Orders);
+    IReadOnlyList<OrderModuleDefinition> Orders,
+    IReadOnlyList<WeaponCategoryDefinition> WeaponCategories,
+    IReadOnlyList<WeaponDefinition> Weapons,
+    IReadOnlyList<SkillDefinition> Skills,
+    IReadOnlyList<RoleKitDefinition> RoleKits);
 
 /// <summary>
 /// Creates the default producer of a role. This is the only place where the role's single

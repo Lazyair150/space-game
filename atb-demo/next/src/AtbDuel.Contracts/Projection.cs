@@ -60,6 +60,27 @@ public sealed record ModuleProjection
     public required bool Enabled { get; init; }
 }
 
+/// <summary>
+/// Neutral projection of one liquid stock. Liquid is the ordinal of the source LiquidKind
+/// (Empty=0/Yin=1/Yang=2); Contracts deliberately carries no Characters/v3 type.
+/// </summary>
+public sealed record ProjectedLiquidStock(int Liquid, int Count, int AvailableCount);
+
+/// <summary>
+/// Owner-private derived "after executing this order once" resource projection. It is a
+/// prediction (current snapshot plus the engine's forwarded future deltas), never a committed
+/// fact, and is invalidated together with the readout token. All fields are neutral primitives.
+/// </summary>
+public sealed record ProjectedExpectedResource(
+    int CurrentBackendVersion,
+    int JarCount,
+    int JarCapacity,
+    IReadOnlyList<ProjectedLiquidStock> LiquidStocks,
+    int LiquidConsumed,
+    int LiquidRecovered,
+    int LiquidTransferred,
+    long SessionRevision);
+
 /// <summary>Owner-private derived monitor readout. The token is an opaque cache stamp, not authority.</summary>
 public sealed record ReadoutProjection
 {
@@ -69,6 +90,7 @@ public sealed record ReadoutProjection
     public string? ErrorCode { get; init; }
     public required int PlannerCost { get; init; }
     public required int TotalJars { get; init; }
+    public ProjectedExpectedResource? ExpectedResource { get; init; }
 }
 
 /// <summary>Owner-private summary of one embedded character domain (resources, modules, readouts).</summary>

@@ -181,12 +181,19 @@ public sealed class V3DomainBackend : ICharacterDomainBackend
         var error = preview.Feasible
             ? null
             : preview.ErrorCode == V3ErrorCode.None ? "NotFeasible" : preview.ErrorCode.ToString();
+        // Forward the engine's authoritative future deltas verbatim as backend-neutral ints.
+        // These are a read-only prediction from the same planning entry point as execution —
+        // the adapter only "wires out" data it already computed; it invents no rule here.
         return new OrderPreviewView(
             preview.Feasible,
             error,
             preview.PlannerCost,
             preview.TotalJars,
-            preview.WorldVersion);
+            preview.WorldVersion,
+            preview.LiquidConsumed,
+            preview.LiquidRecovered,
+            preview.LiquidTransferred,
+            preview.SessionRevision);
     }
 
     public OrderExecutionView ExecuteOrder(OrderModuleDefinition definition, int maxSchedulerTicks)

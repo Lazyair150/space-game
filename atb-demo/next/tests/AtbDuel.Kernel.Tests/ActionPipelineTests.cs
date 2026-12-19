@@ -260,8 +260,12 @@ public sealed class ActionPipelineTests
         Assert.Equal(1, match.State.Battle.Round);
     }
 
+    // ADR 16 / 决策 B (2026-12-18): old expectation "gate accepts, execution skips" was replaced
+    // (not deleted) with "gate rejects via ordered simulation". The skill consumes the only
+    // weapon, so the following switch is illegal; the whole plan is now refused at submission,
+    // side-effect free. See 16 §2 decision two and supersession-register.
     [Fact]
-    public void Combat_before_switch_skips_switch_at_resolution_while_plan_is_accepted()
+    public void Combat_before_switch_is_rejected_at_submission_by_ordered_simulation()
     {
         var (match, _) = StartPending(
         [
@@ -271,27 +275,23 @@ public sealed class ActionPipelineTests
         var plan = Plan(
             new PlanStep(BaselineActions.CombatSkill, Id(2)),
             new PlanStep(BaselineActions.PrepSwitch));
+        var before = DumpState(match);
 
+        // Preview and submission agree: the ordered simulation rejects step 1 (ReserveMissing).
         var preview = match.PreviewPlan(plan);
-        Assert.True(preview.Accepted);
-        Assert.Null(preview.Reject);
-        Assert.Null(preview.Steps[0].Reject);
-        Assert.Equal(ActionRejectCode.ReserveMissing, preview.Steps[1].Reject!.Code);
-        Assert.Empty(preview.Steps[1].Effects);
+        Assert.False(preview.Accepted);
+        Assert.Equal(ActionRejectCode.ReserveMissing, preview.Reject!.Code);
+        Assert.Equal(1, preview.Reject.StepIndex);
 
         var submission = match.SubmitPlan(plan);
-        Assert.True(submission.Accepted);
-        Assert.Contains(match.Events, e => e.Event is ActionSkipped { ActionId: BaselineActions.PrepSwitch, Reason: ActionRejectCode.ReserveMissing });
-        Assert.DoesNotContain(match.Events, e => e.Event is WeaponSwitched);
-        var consumed = Assert.Single(match.Events.Select(e => e.Event).OfType<WeaponConsumed>());
-        Assert.Equal(new WeaponInstanceId(Id(1), 2), consumed.Promoted);
+        Assert.False(submission.Accepted);
+        Assert.Equal(ActionRejectCode.ReserveMissing, submission.Reject!.Code);
+        Assert.Equal(1, submission.Reject.StepIndex);
 
-        var actor = match.State.Battle.Find(Id(1))!;
-        Assert.Equal("blade-backup", actor.Current!.Profile.Id);
-        Assert.Null(actor.Reserve);
-        Assert.Equal(6, match.State.Battle.Find(Id(2))!.Hp);
-        Assert.True(actor.Acted);
-        Assert.Null(match.State.Battle.PendingUnitId);
+        // Nothing was committed: no skill damage, no weapon consumed, no action consumed.
+        Assert.Equal(before, DumpState(match));
+        Assert.DoesNotContain(match.Events, e => e.Event is WeaponConsumed or DamageDealt or ActionSkipped or ActionConsumed);
+        Assert.Equal(Id(1), match.State.Battle.PendingUnitId); // pending unchanged on rejection
     }
 
     [Fact]

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ATB 双人对决 · 最小单机宿主</title>
+  <title>ATB 双人对决 · 双人热座</title>
   <link rel="stylesheet" href="/styles.css" />
   <script src="/app.js" defer></script>
 </head>
@@ -11,7 +11,7 @@
   <header class="topbar">
     <div class="brand">
       <h1>ATB 双人对决</h1>
-      <span class="tag">最小单机宿主</span>
+      <span class="tag">S1-c 双人热座开局</span>
     </div>
     <div class="meta">
       <span>API <strong id="metaApi">-</strong></span>
@@ -23,7 +23,9 @@
     </div>
   </header>
 
-  <main class="layout">
+  <main id="prepRoot" class="prep hidden" aria-live="polite"></main>
+
+  <main id="battleRoot" class="layout">
     <section class="board card">
       <div class="statusline">
         <span id="statusPill" class="pill">-</span>
@@ -35,7 +37,7 @@
       <div id="banner" class="banner hidden"></div>
       <div id="notice" class="notice hidden" role="alert"></div>
       <div id="units" class="units"></div>
-      <p class="hint" id="hint">对局由权威会话投影驱动；界面只渲染你的视角并提交意图。</p>
+      <p class="hint" id="hint">公开战场由权威会话投影驱动；未确认的行动只存在于你的草稿分支，确认前不会公开或写入事件流。</p>
     </section>
 
     <section class="side">
@@ -46,6 +48,10 @@
       <div class="card">
         <h2>行动</h2>
         <div id="actions" class="actions"></div>
+      </div>
+      <div class="card hidden" id="draftCard">
+        <h2>行动草稿（仅自己可见）</h2>
+        <div id="draft" class="draft"></div>
       </div>
     </section>
 

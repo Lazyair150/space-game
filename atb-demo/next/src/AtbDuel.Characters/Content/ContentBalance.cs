@@ -54,6 +54,9 @@ public sealed record ContentBalanceReport(
     int ProducerCount,
     int WorkbenchCount,
     int OrderCount,
+    int WeaponCategoryCount,
+    int WeaponCount,
+    int SkillCount,
     IReadOnlyList<RoleBalanceEntry> Roles,
     IReadOnlyList<OrderBalanceEntry> Orders,
     ModuleCombinationSummary Combinations,
@@ -138,6 +141,9 @@ public static class ContentBalanceAnalyzer
             pack.Producers.Count,
             pack.Workbenches.Count,
             orders.Length,
+            pack.WeaponCategories.Count,
+            pack.Weapons.Count,
+            pack.Skills.Count,
             roles,
             orders,
             combinations,
@@ -213,6 +219,9 @@ public static class ContentBalanceAnalyzer
         Append(builder, report.ProducerCount.ToString(CultureInfo.InvariantCulture));
         Append(builder, report.WorkbenchCount.ToString(CultureInfo.InvariantCulture));
         Append(builder, report.OrderCount.ToString(CultureInfo.InvariantCulture));
+        Append(builder, report.WeaponCategoryCount.ToString(CultureInfo.InvariantCulture));
+        Append(builder, report.WeaponCount.ToString(CultureInfo.InvariantCulture));
+        Append(builder, report.SkillCount.ToString(CultureInfo.InvariantCulture));
         foreach (var role in report.Roles)
         {
             Append(builder, role.RoleId);

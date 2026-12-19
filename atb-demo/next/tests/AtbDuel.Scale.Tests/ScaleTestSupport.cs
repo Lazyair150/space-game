@@ -9,7 +9,7 @@ internal static class ScaleFixtures
     public static readonly ShapeId Wood = new("wood");
 
     public static RoleCoreDefinition Role(int baseTick = 2, int maxHp = 20, int capacity = 6)
-        => new("role-scale", "Scale role", maxHp, baseTick, ["blade"], Wood, LiquidKind.Yin, capacity);
+        => new("role-scale", "Scale role", maxHp, baseTick, ["blade"], Wood, LiquidKind.Yin, capacity, "Scale role persona");
 
     public static CharacterDomainSetup Domain(
         int unitId,

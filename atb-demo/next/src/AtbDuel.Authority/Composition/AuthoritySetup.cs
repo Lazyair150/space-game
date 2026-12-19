@@ -36,6 +36,8 @@ public sealed record AuthorityUnitSetup
     public required int BaseTick { get; init; }
     public required int MaxHp { get; init; }
     public int? Hp { get; init; }
+    public string? RoleId { get; init; }
+    public string? RoleName { get; init; }
     public DuelWeaponDefinition? CurrentWeapon { get; init; }
     public DuelWeaponDefinition? ReserveWeapon { get; init; }
     public required CharacterDomainSetup Domain { get; init; }

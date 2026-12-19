@@ -143,4 +143,50 @@ public sealed class DependencyDirectionTests
         Assert.Contains("tests/AtbDuel.Host.Tests/AtbDuel.Host.Tests.csproj", slnx, StringComparison.Ordinal);
         Assert.Contains("tools/AtbDuel.ContentTool/AtbDuel.ContentTool.csproj", slnx, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Embedded_at_tick_does_not_reference_v3_web_supply_engine()
+    {
+        var root = NextRoot;
+        var violations = new List<string>();
+        foreach (var csproj in Directory.EnumerateFiles(root, "*.csproj", SearchOption.AllDirectories)
+                     .Where(p => !IsBuildOutput(p)))
+        {
+            var doc = XDocument.Load(csproj);
+            foreach (var reference in doc.Descendants("ProjectReference"))
+            {
+                var include = reference.Attribute("Include")?.Value ?? "";
+                if (include.Contains("JarSystem.V3.Web", StringComparison.OrdinalIgnoreCase))
+                {
+                    violations.Add($"{Path.GetRelativePath(root, csproj)} references the v3 Web supply host");
+                }
+            }
+        }
+
+        foreach (var folder in new[] { "src", "tools" })
+        {
+            var dir = Path.Combine(root, folder);
+            if (!Directory.Exists(dir))
+            {
+                continue;
+            }
+
+            foreach (var source in Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories)
+                         .Where(p => !IsBuildOutput(p)))
+            {
+                var text = File.ReadAllText(source);
+                if (text.Contains("ResourceSupplyEngine", StringComparison.Ordinal)
+                    || text.Contains("JarSystem.V3.Web", StringComparison.Ordinal))
+                {
+                    violations.Add($"{Path.GetRelativePath(root, source)} mentions the v3 Web supply engine");
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    private static bool IsBuildOutput(string path) =>
+        path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+        || path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal);
 }

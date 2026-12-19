@@ -29,11 +29,13 @@ public sealed record AuthorityChangeResult(
 /// projection filter and the transport gateway. Every state-changing game operation is an
 /// intent; rejected intents and duplicates never mutate state, revision or event streams.
 /// </summary>
-public sealed class AuthoritySession : IDisposable
+public sealed partial class AuthoritySession : IDisposable
 {
+    private readonly AuthoritySetup _setup;
     private readonly KernelMatch _match;
     private readonly Dictionary<UnitId, CharacterDomain> _domains;
     private readonly Dictionary<UnitId, KernelSide> _sides;
+    private readonly Dictionary<UnitId, (string? Id, string? Name)> _roleIdentities;
     private readonly AuthorityProjector _projector;
     private readonly OrderBridge _orderBridge;
     private readonly TickBridge _tickBridge;
@@ -42,6 +44,7 @@ public sealed class AuthoritySession : IDisposable
     private readonly Dictionary<string, IntentAck> _processedIntents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _intentFingerprints = new(StringComparer.Ordinal);
     private readonly Dictionary<ViewerScope, PlayerView> _initialViews;
+    private readonly List<Action<AuthoritySession>> _history = [];
     private int _projectedEventCursor;
     private int _globalTick;
     private long _publicRevision;
@@ -51,10 +54,12 @@ public sealed class AuthoritySession : IDisposable
 
     private AuthoritySession(AuthoritySetup setup)
     {
+        _setup = setup;
         _orderBridge = new OrderBridge(this, setup.OrderSchedulerBudget);
         _tickBridge = new TickBridge(this);
         _domains = [];
         _sides = [];
+        _roleIdentities = [];
         var weaponIds = new Dictionary<UnitId, IReadOnlyDictionary<int, string>>();
         var seeds = new List<UnitSeed>();
 
@@ -63,6 +68,7 @@ public sealed class AuthoritySession : IDisposable
             var id = new UnitId(unit.UnitId);
             var kernelSide = (KernelSide)(int)unit.Side;
             _sides[id] = kernelSide;
+            _roleIdentities[id] = (unit.RoleId, unit.RoleName);
             _domains[id] = CharacterDomain.Create(unit.Domain, unit.BackendFactory, unit.Lifecycle);
             var map = new Dictionary<int, string>();
             var current = ToWeaponProfile(unit.CurrentWeapon);
@@ -201,6 +207,7 @@ public sealed class AuthoritySession : IDisposable
         }
 
         _status = AuthoritySessionStatus.Paused;
+        InvalidateActionDraft();
     }
 
     public void Resume()
@@ -220,6 +227,8 @@ public sealed class AuthoritySession : IDisposable
         {
             _status = AuthoritySessionStatus.Closed;
         }
+
+        InvalidateActionDraft();
     }
 
     /// <summary>Single intent entry shared by local drivers, controllers, transport and tests.</summary>
@@ -247,6 +256,20 @@ public sealed class AuthoritySession : IDisposable
         var ack = ProcessIntent(seat, envelope);
         _processedIntents[envelope.IntentId] = ack;
         _intentFingerprints[envelope.IntentId] = fingerprint;
+        if (ack.Accepted)
+        {
+            var recordedEnvelope = CloneEnvelope(envelope);
+            _history.Add(session =>
+            {
+                var replay = session.SubmitIntent(seat, recordedEnvelope);
+                if (!replay.Accepted)
+                {
+                    throw new InvalidOperationException(
+                        $"Accepted intent {recordedEnvelope.IntentId} was rejected during draft replay ({replay.Reject}).");
+                }
+            });
+        }
+
         return ack;
     }
 
@@ -287,37 +310,88 @@ public sealed class AuthoritySession : IDisposable
     // ---- Host-level composition/configuration operations --------------------------------
 
     public ProducerModuleInstance CreateProducer(int unitId, ProducerModuleDefinition definition)
-        => CreateModule(unitId, domain => domain.CreateProducer(definition));
+    {
+        var module = CreateModule(unitId, domain => domain.CreateProducer(definition));
+        _history.Add(session => { session.CreateProducer(unitId, definition); });
+        InvalidateActionDraft();
+        return module;
+    }
 
     public WorkbenchModuleInstance CreateWorkbench(int unitId, WorkbenchModuleDefinition definition)
-        => CreateModule(unitId, domain => domain.CreateWorkbench(definition));
+    {
+        var module = CreateModule(unitId, domain => domain.CreateWorkbench(definition));
+        _history.Add(session => { session.CreateWorkbench(unitId, definition); });
+        InvalidateActionDraft();
+        return module;
+    }
 
     public OrderModuleInstance CreateOrder(int unitId, OrderModuleDefinition definition)
-        => CreateModule(unitId, domain => domain.CreateOrder(definition));
+    {
+        var module = CreateModule(unitId, domain => domain.CreateOrder(definition));
+        _history.Add(session => { session.CreateOrder(unitId, definition); });
+        InvalidateActionDraft();
+        return module;
+    }
 
     public AuthorityChangeResult InstallModule(
         int unitId,
         int moduleId,
         AuthorityAssemblyTrigger trigger = AuthorityAssemblyTrigger.ExternalCommand)
-        => ApplyAssemblyChange(unitId, trigger, d => d.Install(new ModuleInstanceId(moduleId)));
+    {
+        var result = ApplyAssemblyChange(unitId, trigger, d => d.Install(new ModuleInstanceId(moduleId)));
+        if (result.Accepted)
+        {
+            _history.Add(session => RequireAssemblyReplay(session.InstallModule(unitId, moduleId, trigger)));
+            InvalidateActionDraft();
+        }
+
+        return result;
+    }
 
     public AuthorityChangeResult UninstallModule(
         int unitId,
         int moduleId,
         AuthorityAssemblyTrigger trigger = AuthorityAssemblyTrigger.ExternalCommand)
-        => ApplyAssemblyChange(unitId, trigger, d => d.Uninstall(new ModuleInstanceId(moduleId)));
+    {
+        var result = ApplyAssemblyChange(unitId, trigger, d => d.Uninstall(new ModuleInstanceId(moduleId)));
+        if (result.Accepted)
+        {
+            _history.Add(session => RequireAssemblyReplay(session.UninstallModule(unitId, moduleId, trigger)));
+            InvalidateActionDraft();
+        }
+
+        return result;
+    }
 
     public AuthorityChangeResult EnableModule(
         int unitId,
         int moduleId,
         AuthorityAssemblyTrigger trigger = AuthorityAssemblyTrigger.ExternalCommand)
-        => ApplyAssemblyChange(unitId, trigger, d => d.Enable(new ModuleInstanceId(moduleId)));
+    {
+        var result = ApplyAssemblyChange(unitId, trigger, d => d.Enable(new ModuleInstanceId(moduleId)));
+        if (result.Accepted)
+        {
+            _history.Add(session => RequireAssemblyReplay(session.EnableModule(unitId, moduleId, trigger)));
+            InvalidateActionDraft();
+        }
+
+        return result;
+    }
 
     public AuthorityChangeResult DisableModule(
         int unitId,
         int moduleId,
         AuthorityAssemblyTrigger trigger = AuthorityAssemblyTrigger.ExternalCommand)
-        => ApplyAssemblyChange(unitId, trigger, d => d.Disable(new ModuleInstanceId(moduleId)));
+    {
+        var result = ApplyAssemblyChange(unitId, trigger, d => d.Disable(new ModuleInstanceId(moduleId)));
+        if (result.Accepted)
+        {
+            _history.Add(session => RequireAssemblyReplay(session.DisableModule(unitId, moduleId, trigger)));
+            InvalidateActionDraft();
+        }
+
+        return result;
+    }
 
     /// <summary>Admin/test-only kill path; still goes through an authoritative kernel command and projection.</summary>
     public bool AdminKill(int unitId)
@@ -334,6 +408,13 @@ public sealed class AuthoritySession : IDisposable
 
         SyncLifecycle();
         OnPublicCommandAccepted();
+        _history.Add(session =>
+        {
+            if (!session.AdminKill(unitId))
+            {
+                throw new InvalidOperationException($"Accepted AdminKill({unitId}) was rejected during draft replay.");
+            }
+        });
         return true;
     }
 
@@ -571,9 +652,19 @@ public sealed class AuthoritySession : IDisposable
 
     private void OnPublicCommandAccepted()
     {
+        InvalidateActionDraft();
         _publicRevision++;
         ProjectNewEvents();
         UpdateStatusFromKernel();
+    }
+
+    private static void RequireAssemblyReplay(AuthorityChangeResult result)
+    {
+        if (!result.Accepted)
+        {
+            throw new InvalidOperationException(
+                $"Accepted assembly change was rejected during draft replay ({result.RejectCode}).");
+        }
     }
 
     private void ProjectNewEvents()
@@ -703,6 +794,8 @@ public sealed class AuthoritySession : IDisposable
                     Acted = u.Acted,
                     Progress = u.Progress,
                     TickTarget = u.TickTarget,
+                    RoleId = _roleIdentities.TryGetValue(u.Id, out var role) ? role.Id : null,
+                    RoleName = _roleIdentities.TryGetValue(u.Id, out var namedRole) ? namedRole.Name : null,
                     CurrentWeaponId = u.Current?.Profile.Id,
                     HasHiddenReserve = u.Reserve is { Revealed: false },
                     RevealedWeaponIds = _projector.RevealedWeaponIds(u.Id),
@@ -741,6 +834,19 @@ public sealed class AuthoritySession : IDisposable
                 ErrorCode = r.ErrorCode,
                 PlannerCost = r.PlannerCost,
                 TotalJars = r.TotalJars,
+                ExpectedResource = r.ExpectedResource is { } expected
+                    ? new ProjectedExpectedResource(
+                        expected.CurrentBackendVersion,
+                        expected.JarCount,
+                        expected.JarCapacity,
+                        expected.LiquidStocks
+                            .Select(s => new ProjectedLiquidStock((int)s.Liquid, s.Count, s.AvailableCount))
+                            .ToArray(),
+                        expected.LiquidConsumed,
+                        expected.LiquidRecovered,
+                        expected.LiquidTransferred,
+                        expected.SessionRevision)
+                    : null,
             })
             .ToArray();
         var unit = _match.State.Battle.Find(unitId);

@@ -34,6 +34,8 @@ public sealed record UnitSnapshot
     public required bool Acted { get; init; }
     public required int Progress { get; init; }
     public required int TickTarget { get; init; }
+    public string? RoleId { get; init; }
+    public string? RoleName { get; init; }
     public string? CurrentWeaponId { get; init; }
     public required bool HasHiddenReserve { get; init; }
     public required IReadOnlyList<string> RevealedWeaponIds { get; init; }

@@ -1,0 +1,454 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using AtbDuel.Authority;
+using AtbDuel.Characters;
+using AtbDuel.Contracts;
+using AtbDuel.Host;
+using Xunit;
+
+namespace AtbDuel.Host.Tests;
+
+/// <summary>
+/// Black-box acceptance for the default S1-c journey. A fresh Host must begin in the Authority's
+/// two-seat preparation, never reveal the inactive seat's draft, and compile the revealed roster
+/// once into the same ordinary battle surface used by every Authority intent.
+/// </summary>
+public sealed class HostPreparationHttpTests
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    [Fact]
+    public async Task Default_host_journey_completes_two_private_drafts_then_compiles_real_battle_over_http()
+    {
+        var content = HostContentRuntime.Load(AppContext.BaseDirectory);
+        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false);
+        using var client = host.Client;
+
+        var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
+        Assert.Equal("2.2.0", meta.Content.ContentVersion);
+        Assert.Equal("双人本地热座：先完成 P0→P1 编成，再由 Authority 一次编译并开始真实战斗（S1-c 开局旅程）", meta.Scenario);
+
+        var state = await GetAsync<HostStateDto>(client, "/api/state");
+        Assert.Null(state.View);
+        Assert.Null(state.Draft);
+        Assert.Empty(state.Events);
+        var preparation = Assert.IsType<HostPreparationDto>(state.Preparation);
+        Assert.Equal(30, preparation.Roles.Count);
+        Assert.Equal(18, preparation.Weapons.Count);
+        Assert.NotEmpty(preparation.WeaponCategories);
+        Assert.Equal(30, content.Document.RoleKits.Count);
+        AssertPreparingView(preparation.View, PreparationStage.PreparingPlayer0, PlayerSide.Player0, revision: 0,
+            player0Locked: false, player1Locked: false, canStartBattle: false);
+        Assert.All(preparation.View.DraftSlots, AssertEmptyPrivateSlot);
+        Assert.Empty(preparation.View.RevealedSlots);
+
+        var incomplete = await PostPreparationAsync(client, new
+        {
+            operation = "Lock",
+            revision = preparation.View.Revision,
+        });
+        Assert.False(incomplete.Accepted);
+        Assert.Equal(PreparationRejectCode.IncompleteRoster, incomplete.Reject);
+        Assert.Null(incomplete.Ack);
+        Assert.Equal(0, incomplete.State.Preparation!.View.Revision);
+        Assert.Null(incomplete.State.View);
+
+        var player0 = ChooseRoster(preparation, seatIndex: 0, reverseRoles: false);
+        state = await FillSeatAsync(client, preparation, player0);
+        Assert.Null(state.View);
+        Assert.Empty(state.Preparation!.View.RevealedSlots);
+        var locked0 = await PostPreparationAsync(client, new
+        {
+            operation = "Lock",
+            revision = state.Preparation.View.Revision,
+        });
+        Assert.True(locked0.Accepted, locked0.Reject.ToString());
+        Assert.Equal(PreparationRejectCode.None, locked0.Reject);
+        Assert.Null(locked0.Ack);
+        Assert.Null(locked0.State.View);
+        Assert.Equal(PreparationStage.PreparingPlayer1, locked0.State.Preparation!.View.Stage);
+        Assert.Equal(PlayerSide.Player1, locked0.State.Preparation.View.ActingSeat);
+        Assert.True(locked0.State.Preparation.View.Player0Locked);
+        Assert.False(locked0.State.Preparation.View.Player1Locked);
+        Assert.False(locked0.State.Preparation.View.CanStartBattle);
+        Assert.All(locked0.State.Preparation.View.DraftSlots, AssertEmptyPrivateSlot);
+        Assert.Empty(locked0.State.Preparation.View.RevealedSlots);
+
+        // After the hand-off the new acting seat still sees only an empty own draft. A stale
+        // write, including one carrying Player0's old revision, cannot leak or mutate that draft.
+        var staleWrite = await PostPreparationAsync(client, new
+        {
+            operation = "SetSlot",
+            revision = state.Preparation.View.Revision,
+            slotIndex = 0,
+            selection = ToSelection(player0[0]),
+        });
+        Assert.False(staleWrite.Accepted);
+        Assert.Equal(PreparationRejectCode.StaleRevision, staleWrite.Reject);
+        Assert.Equal(locked0.State.Preparation.View.Revision, staleWrite.State.Preparation!.View.Revision);
+        Assert.All(staleWrite.State.Preparation.View.DraftSlots, AssertEmptyPrivateSlot);
+
+        var incomplete1 = await PostPreparationAsync(client, new
+        {
+            operation = "Lock",
+            revision = staleWrite.State.Preparation.View.Revision,
+        });
+        Assert.False(incomplete1.Accepted);
+        Assert.Equal(PreparationRejectCode.IncompleteRoster, incomplete1.Reject);
+        Assert.Equal(staleWrite.State.Preparation.View.Revision, incomplete1.State.Preparation!.View.Revision);
+
+        var player1 = ChooseRoster(preparation, seatIndex: 1, reverseRoles: true);
+        state = await FillSeatAsync(client, preparation, player1, state: staleWrite.State);
+        var locked1 = await PostPreparationAsync(client, new
+        {
+            operation = "Lock",
+            revision = state.Preparation!.View.Revision,
+        });
+        Assert.True(locked1.Accepted, locked1.Reject.ToString());
+        Assert.Null(locked1.State.View);
+        var revealed = locked1.State.Preparation!;
+        AssertPreparingView(revealed.View, PreparationStage.Revealed, actingSeat: null, revealed.View.Revision,
+            player0Locked: true, player1Locked: true, canStartBattle: true);
+        Assert.Empty(revealed.View.DraftSlots);
+        Assert.Equal(6, revealed.View.RevealedSlots.Count);
+        AssertMatchesRevealed(revealed.View.RevealedSlots, player0, player1);
+        AssertReserveIsNotInRevealedJson(await client.GetStringAsync("/api/state", TestContext.Current.CancellationToken));
+
+        var staleBegin = await PostPreparationAsync(client, new
+        {
+            operation = "BeginBattle",
+            revision = revealed.View.Revision - 1,
+        });
+        Assert.False(staleBegin.Accepted);
+        Assert.Equal(PreparationRejectCode.StaleRevision, staleBegin.Reject);
+        Assert.Null(staleBegin.Ack);
+        Assert.Equal(PreparationStage.Revealed, staleBegin.State.Preparation!.View.Stage);
+        Assert.Null(staleBegin.State.View);
+
+        var began = await PostPreparationAsync(client, new
+        {
+            operation = "BeginBattle",
+            revision = revealed.View.Revision,
+        });
+        Assert.True(began.Accepted, began.Reject.ToString());
+        Assert.Equal(PreparationRejectCode.None, began.Reject);
+        Assert.NotNull(began.Ack);
+        Assert.True(began.Ack!.Accepted);
+        var battle = began.State;
+        Assert.Null(battle.Preparation);
+        Assert.Null(battle.Draft);
+        Assert.NotNull(battle.View);
+        Assert.Equal(AuthoritySessionStatus.Active, battle.View!.Status);
+        Assert.Equal(6, battle.View.Battle.Units.Count);
+        Assert.Equal(3, battle.View.OwnUnits!.Count);
+        Assert.NotEmpty(battle.Events);
+
+        foreach (var pick in player0.Concat(player1))
+        {
+            var publicUnit = battle.View.Battle.Units.Single(unit => unit.UnitId == pick.UnitId);
+            Assert.Equal(pick.RoleId, publicUnit.RoleId);
+            Assert.Equal(pick.RoleName, publicUnit.RoleName);
+            Assert.Equal(pick.Cell, publicUnit.Cell);
+            Assert.Equal(pick.MaxHp, publicUnit.MaxHp);
+            Assert.Equal(pick.CurrentWeaponId, publicUnit.CurrentWeaponId);
+        }
+
+        foreach (var pick in player0)
+        {
+            var own = battle.View.OwnUnits!.Single(unit => unit.UnitId == pick.UnitId);
+            Assert.Equal(pick.CurrentWeaponId, own.CurrentWeaponId);
+            Assert.Equal(pick.ReserveWeaponId, own.ReserveWeaponId);
+            var kit = content.Document.RoleKits.Single(item => item.RoleId == pick.RoleId);
+            Assert.Equal(3, own.Domain.Modules.Count);
+            Assert.Contains(own.Domain.Modules, module => module.DefinitionId == kit.ProducerId);
+            Assert.Contains(own.Domain.Modules, module => module.DefinitionId == kit.WorkbenchId);
+            Assert.Contains(own.Domain.Modules, module => module.DefinitionId == kit.OrderId);
+        }
+
+        var afterBattle = await PostPreparationAsync(client, new
+        {
+            operation = "SetSlot",
+            revision = revealed.View.Revision,
+            slotIndex = 0,
+            selection = ToSelection(player0[0]),
+        });
+        Assert.False(afterBattle.Accepted);
+        Assert.Equal(PreparationRejectCode.AlreadyConsumed, afterBattle.Reject);
+        Assert.Null(afterBattle.State.Preparation);
+        Assert.NotNull(afterBattle.State.View);
+        Assert.Equal(battle.View.Battle.Revision, afterBattle.State.View!.Battle.Revision);
+    }
+
+    [Fact]
+    public async Task Preparation_requests_reject_malformed_payloads_and_new_game_discards_old_draft()
+    {
+        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false);
+        using var client = host.Client;
+
+        var initial = await GetAsync<HostStateDto>(client, "/api/state");
+        var preparation = initial.Preparation!;
+        var picks = ChooseRoster(preparation, seatIndex: 0, reverseRoles: false);
+        var accepted = await PostPreparationAsync(client, new
+        {
+            operation = "SetSlot",
+            revision = preparation.View.Revision,
+            slotIndex = 0,
+            selection = ToSelection(picks[0]),
+        });
+        Assert.True(accepted.Accepted);
+        var selectedState = accepted.State;
+        Assert.Equal(picks[0].RoleId, selectedState.Preparation!.View.DraftSlots[0].RoleId);
+
+        var duplicateRole = preparation.Roles.Single(role => role.Id == picks[0].RoleId);
+        var alternativeWeapons = preparation.Weapons
+            .Where(weapon => duplicateRole.WeaponCategories.Contains(weapon.Category, StringComparer.Ordinal)
+                && weapon.Id != picks[0].CurrentWeaponId
+                && weapon.Id != picks[0].ReserveWeaponId)
+            .Take(2)
+            .ToArray();
+        Assert.Equal(2, alternativeWeapons.Length);
+        var duplicate = await PostPreparationAsync(client, new
+        {
+            operation = "SetSlot",
+            revision = selectedState.Preparation.View.Revision,
+            slotIndex = 1,
+            selection = new
+            {
+                roleId = picks[0].RoleId,
+                cell = picks[1].Cell,
+                currentWeaponId = alternativeWeapons[0].Id,
+                reserveWeaponId = alternativeWeapons[1].Id,
+            },
+        });
+        Assert.False(duplicate.Accepted);
+        Assert.Equal(PreparationRejectCode.DuplicateRole, duplicate.Reject);
+        Assert.Equal(selectedState.Preparation.View.Revision, duplicate.State.Preparation!.View.Revision);
+        Assert.Null(duplicate.State.Preparation.View.DraftSlots[1].RoleId);
+        Assert.Equal(picks[0].RoleId, duplicate.State.Preparation.View.DraftSlots[0].RoleId);
+
+        var missingOperation = await PostRawAsync(client, "/api/preparation", new { revision = preparation.View.Revision });
+        Assert.Equal(HttpStatusCode.BadRequest, missingOperation.Status);
+        var missingRevision = await PostRawAsync(client, "/api/preparation", new { operation = "Lock" });
+        Assert.Equal(HttpStatusCode.BadRequest, missingRevision.Status);
+        var missingSlot = await PostRawAsync(client, "/api/preparation", new
+        {
+            operation = "ClearSlot",
+            revision = preparation.View.Revision,
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, missingSlot.Status);
+        var missingSelection = await PostRawAsync(client, "/api/preparation", new
+        {
+            operation = "SetSlot",
+            revision = preparation.View.Revision,
+            slotIndex = 0,
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, missingSelection.Status);
+
+        var reset = await PostAsync<HostStateDto>(client, "/api/new", new { seed = 777UL });
+        Assert.Equal(777UL, reset.Seed);
+        Assert.Null(reset.View);
+        Assert.Null(reset.Draft);
+        var resetPreparation = reset.Preparation!;
+        AssertPreparingView(resetPreparation.View, PreparationStage.PreparingPlayer0, PlayerSide.Player0, revision: 0,
+            player0Locked: false, player1Locked: false, canStartBattle: false);
+        Assert.All(resetPreparation.View.DraftSlots, AssertEmptyPrivateSlot);
+        Assert.Empty(resetPreparation.View.RevealedSlots);
+        Assert.Equal(30, resetPreparation.Roles.Count);
+    }
+
+    private static async Task<HostStateDto> FillSeatAsync(
+        HttpClient client,
+        HostPreparationDto catalog,
+        IReadOnlyList<Pick> picks,
+        HostStateDto? state = null)
+    {
+        state ??= await GetAsync<HostStateDto>(client, "/api/state");
+        foreach (var pick in picks)
+        {
+            var response = await PostPreparationAsync(client, new
+            {
+                operation = "SetSlot",
+                revision = state.Preparation!.View.Revision,
+                slotIndex = pick.SlotIndex,
+                selection = ToSelection(pick),
+            });
+            Assert.True(response.Accepted, $"slot {pick.SlotIndex}: {response.Reject}");
+            Assert.Equal(PreparationRejectCode.None, response.Reject);
+            Assert.Equal(state.Preparation.View.Revision + 1, response.State.Preparation!.View.Revision);
+            Assert.Null(response.State.View);
+            var draft = response.State.Preparation.View.DraftSlots.Single(slot => slot.SlotIndex == pick.SlotIndex);
+            Assert.Equal(pick.RoleId, draft.RoleId);
+            Assert.Equal(pick.RoleName, draft.RoleName);
+            Assert.Equal(pick.Cell, draft.Cell);
+            Assert.Equal(pick.CurrentWeaponId, draft.CurrentWeaponId);
+            Assert.Equal(pick.ReserveWeaponId, draft.ReserveWeaponId);
+            state = response.State;
+        }
+
+        return state;
+    }
+
+    private static Pick[] ChooseRoster(HostPreparationDto catalog, int seatIndex, bool reverseRoles)
+    {
+        var roles = reverseRoles ? catalog.Roles.Reverse() : catalog.Roles;
+        var usedWeapons = new HashSet<string>(StringComparer.Ordinal);
+        var picks = new List<Pick>(3);
+        foreach (var role in roles)
+        {
+            if (picks.Count == 3)
+            {
+                break;
+            }
+
+            var allowed = catalog.Weapons
+                .Where(weapon => role.WeaponCategories.Contains(weapon.Category, StringComparer.Ordinal)
+                    && !usedWeapons.Contains(weapon.Id))
+                .Take(2)
+                .ToArray();
+            if (allowed.Length < 2)
+            {
+                continue;
+            }
+
+            foreach (var weapon in allowed)
+            {
+                usedWeapons.Add(weapon.Id);
+            }
+
+            var slotIndex = picks.Count;
+            picks.Add(new Pick(
+                slotIndex,
+                seatIndex * 3 + slotIndex + 1,
+                seatIndex * 3 + slotIndex + 1,
+                role.Id,
+                role.Name,
+                role.MaxHp,
+                allowed[0].Id,
+                allowed[1].Id));
+        }
+
+        Assert.Equal(3, picks.Count);
+        Assert.Equal(6, usedWeapons.Count);
+        return picks.ToArray();
+    }
+
+    private static object ToSelection(Pick pick) => new
+    {
+        roleId = pick.RoleId,
+        cell = pick.Cell,
+        currentWeaponId = pick.CurrentWeaponId,
+        reserveWeaponId = pick.ReserveWeaponId,
+    };
+
+    private static void AssertPreparingView(
+        PreparationView view,
+        PreparationStage stage,
+        PlayerSide? actingSeat,
+        long revision,
+        bool player0Locked,
+        bool player1Locked,
+        bool canStartBattle)
+    {
+        Assert.Equal(stage, view.Stage);
+        Assert.Equal(actingSeat, view.ActingSeat);
+        Assert.Equal(revision, view.Revision);
+        Assert.Equal(player0Locked, view.Player0Locked);
+        Assert.Equal(player1Locked, view.Player1Locked);
+        Assert.Equal(canStartBattle, view.CanStartBattle);
+        if (stage is PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1)
+        {
+            Assert.Equal(3, view.DraftSlots.Count);
+            Assert.Equal(new[] { 0, 1, 2 }, view.DraftSlots.Select(slot => slot.SlotIndex).Order().ToArray());
+        }
+    }
+
+    private static void AssertEmptyPrivateSlot(PreparationDraftSlotView slot)
+    {
+        Assert.Null(slot.RoleId);
+        Assert.Null(slot.RoleName);
+        Assert.Null(slot.Cell);
+        Assert.Null(slot.CurrentWeaponId);
+        Assert.Null(slot.CurrentWeaponName);
+        Assert.Null(slot.ReserveWeaponId);
+        Assert.Null(slot.ReserveWeaponName);
+    }
+
+    private static void AssertMatchesRevealed(
+        IReadOnlyList<PreparationRevealedSlotView> revealed,
+        IReadOnlyList<Pick> player0,
+        IReadOnlyList<Pick> player1)
+    {
+        foreach (var expected in player0.Concat(player1))
+        {
+            var seat = expected.UnitId <= 3 ? PlayerSide.Player0 : PlayerSide.Player1;
+            var actual = revealed.Single(slot => slot.UnitId == expected.UnitId);
+            Assert.Equal(expected.SlotIndex % 3, actual.SlotIndex);
+            Assert.Equal(seat, actual.Seat);
+            Assert.Equal(expected.Cell, actual.Cell);
+            Assert.Equal(expected.RoleId, actual.RoleId);
+            Assert.Equal(expected.RoleName, actual.RoleName);
+            Assert.Equal(expected.CurrentWeaponId, actual.CurrentWeaponId);
+        }
+    }
+
+    private static void AssertReserveIsNotInRevealedJson(string raw)
+    {
+        using var document = JsonDocument.Parse(raw);
+        var view = document.RootElement.GetProperty("preparation").GetProperty("view");
+        Assert.Equal(JsonValueKind.Array, view.GetProperty("draftSlots").ValueKind);
+        Assert.Equal(0, view.GetProperty("draftSlots").GetArrayLength());
+        var revealedSlots = view.GetProperty("revealedSlots");
+        Assert.Equal(6, revealedSlots.GetArrayLength());
+        foreach (var slot in revealedSlots.EnumerateArray())
+        {
+            foreach (var property in slot.EnumerateObject())
+            {
+                Assert.DoesNotContain("reserve", property.Name, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+    }
+
+    private static async Task<T> GetAsync<T>(HttpClient client, string path)
+    {
+        using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+        var raw = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.True(response.IsSuccessStatusCode, $"GET {path} -> {(int)response.StatusCode}: {raw}");
+        var value = JsonSerializer.Deserialize<T>(raw, JsonOptions);
+        Assert.NotNull(value);
+        return value!;
+    }
+
+    private static async Task<T> PostAsync<T>(HttpClient client, string path, object payload)
+    {
+        using var response = await client.PostAsJsonAsync(path, payload, JsonOptions, TestContext.Current.CancellationToken);
+        var raw = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.True(response.IsSuccessStatusCode, $"POST {path} -> {(int)response.StatusCode}: {raw}");
+        var value = JsonSerializer.Deserialize<T>(raw, JsonOptions);
+        Assert.NotNull(value);
+        return value!;
+    }
+
+    private static Task<HostPreparationResponse> PostPreparationAsync(HttpClient client, object payload)
+        => PostAsync<HostPreparationResponse>(client, "/api/preparation", payload);
+
+    private static async Task<(HttpStatusCode Status, string Body)> PostRawAsync(HttpClient client, string path, object payload)
+    {
+        using var response = await client.PostAsJsonAsync(path, payload, JsonOptions, TestContext.Current.CancellationToken);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    private sealed record Pick(
+        int SlotIndex,
+        int UnitId,
+        int Cell,
+        string RoleId,
+        string RoleName,
+        int MaxHp,
+        string CurrentWeaponId,
+        string ReserveWeaponId);
+}

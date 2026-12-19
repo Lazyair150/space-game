@@ -214,7 +214,8 @@ public sealed record OrderMonitorReadout(
     bool Feasible,
     string? ErrorCode,
     int PlannerCost,
-    int TotalJars);
+    int TotalJars,
+    ExpectedResourceView? ExpectedResource = null);
 
 public abstract record DomainEvent(int Sequence);
 

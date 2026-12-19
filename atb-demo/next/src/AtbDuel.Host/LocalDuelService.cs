@@ -18,43 +18,136 @@ public sealed class HostNewGameRequest
     public ulong? Seed { get; init; }
 }
 
+/// <summary>The local page's draft commands. Identity and authority-specific values stay on the Host.</summary>
+public enum HostDraftOperation
+{
+    Open = 0,
+    AppendStep = 1,
+    Rollback = 2,
+    Cancel = 3,
+    Confirm = 4,
+    View = 5,
+}
+
+/// <summary>
+/// Host-local draft rejection labels. Authority rule rejections keep their names; malformed
+/// local requests and an empty confirmation are rejected before calling the Authority.
+/// </summary>
+public enum HostDraftRejectCode
+{
+    SessionNotActive = 0,
+    NoPendingActor = 1,
+    NotYourTurn = 2,
+    DraftNotOpen = 3,
+    DraftNotOwned = 4,
+    InvalidDepth = 5,
+    MalformedStep = 6,
+    SeatNotBound = 7,
+    MalformedRequest = 8,
+    EmptyDraft = 9,
+}
+
+/// <summary>
+/// Owner-shaped request for the local draft surface. The host supplies the bound seat and the
+/// confirmation intent id / public expected revision; the browser never supplies authority
+/// identity or a revision.
+/// </summary>
+public sealed class HostDraftRequest
+{
+    public HostDraftOperation? Operation { get; init; }
+    public string? DraftId { get; init; }
+    public ActionPlanStep? Step { get; init; }
+    public int? Depth { get; init; }
+}
+
+/// <summary>The local preparation surface's commands. The browser never names a seat or viewer.</summary>
+public enum HostPreparationOperation
+{
+    SetSlot = 0,
+    ClearSlot = 1,
+    Lock = 2,
+    BeginBattle = 3,
+}
+
+public sealed class HostPreparationRequest
+{
+    public HostPreparationOperation? Operation { get; init; }
+    public long? Revision { get; init; }
+    public int? SlotIndex { get; init; }
+    public PreparationSlotSelection? Selection { get; init; }
+}
+
+public sealed record HostPreparationDto(
+    PreparationView View,
+    IReadOnlyList<RoleCoreDefinition> Roles,
+    IReadOnlyList<WeaponDefinition> Weapons,
+    IReadOnlyList<WeaponCategoryDefinition> WeaponCategories);
+
+public sealed record HostPreparationResponse(
+    HostPreparationOperation Operation,
+    bool Accepted,
+    PreparationRejectCode Reject,
+    IntentAck? Ack,
+    HostStateDto State);
+
 public sealed record HostStateDto(
-    PlayerView View,
+    PlayerView? View,
     IReadOnlyList<ProjectedEvent> Events,
     bool AwaitingHuman,
     ulong Seed,
     string? AiNote,
-    string? ReplayDigest);
+    string? ReplayDigest,
+    ActionDraftProjection? Draft = null,
+    HostPreparationDto? Preparation = null);
 
 public sealed record HostIntentResponse(IntentAck Ack, HostStateDto State);
 
-public sealed record HostMetaDto(string ApiVersion, string Title, string Scenario, string Note);
+public sealed record HostDraftResponse(
+    HostDraftOperation Operation,
+    bool Accepted,
+    HostDraftRejectCode? Reject,
+    ActionReject? ActionReject,
+    IntentAck? Ack,
+    HostStateDto State);
+
+public sealed record HostMetaDto(string ApiVersion, string Title, string Scenario, string Note, HostContentMetaDto Content);
 
 /// <summary>
-/// Minimal single-player host session: one local human seat (Player0) vs the deterministic
-/// baseline AI (Player1), both on the same AuthoritySession. The host only builds a fixture
-/// setup once, forwards human payloads as ordinary intents, and projects Player0's view.
-/// It contains no rule logic, no legality checks beyond the authority's own, and no target
-/// selection rules; invalid input is rejected by the authority as structured rejections.
+/// Local host session. The default journey starts with Authority-owned roster preparation for two
+/// human seats, compiles the revealed roster once, then serves the ordinary Authority views. An
+/// explicit fixture mode keeps the old fixed 3v3 PvE setup for regression coverage only.
 /// </summary>
 public sealed class LocalDuelService : IDisposable
 {
+    public const string FixtureModeEnvironmentVariable = "ATBDUEL_HOST_FIXTURE_MODE";
+
     private const ulong DefaultSeed = 20261218UL;
-    private const int HumanUnitId = 1;
-    private const int AiUnitId = 2;
 
     private static readonly ShapeId Wood = new("wood");
 
     private readonly object _gate = new();
-    private AuthoritySession _session;
+    private readonly HostContentRuntime _content;
+    private readonly bool _fixtureMode;
+    private AuthoritySession? _session;
+    private PreparationSession? _preparation;
     private ulong _seed = DefaultSeed;
     private int _intentCounter;
     private string? _aiNote;
+    private string? _draftId;
 
-    public LocalDuelService()
+    public LocalDuelService(HostContentRuntime content, bool fixtureMode = false)
     {
-        _session = BuildSession(DefaultSeed);
-        DriveAi();
+        _content = content ?? throw new ArgumentNullException(nameof(content));
+        _fixtureMode = fixtureMode;
+        if (_fixtureMode)
+        {
+            _session = BuildSession(DefaultSeed);
+            DriveAi();
+        }
+        else
+        {
+            _preparation = PreparationSession.Create(content.Document, DefaultSeed);
+        }
     }
 
     public HostStateDto GetState()
@@ -69,13 +162,25 @@ public sealed class LocalDuelService : IDisposable
     {
         lock (_gate)
         {
-            var previous = _session;
-            _seed = seed ?? DefaultSeed;
+            var previousSession = _session;
+            var nextSeed = seed ?? DefaultSeed;
             _intentCounter = 0;
+            _seed = nextSeed;
             _aiNote = null;
-            _session = BuildSession(_seed);
-            DriveAi();
-            previous.Dispose();
+            _draftId = null;
+            if (_fixtureMode)
+            {
+                _session = BuildSession(nextSeed);
+                _preparation = null;
+                DriveAi();
+            }
+            else
+            {
+                _session = null;
+                _preparation = PreparationSession.Create(_content.Document, nextSeed);
+            }
+
+            previousSession?.Dispose();
             return Snapshot();
         }
     }
@@ -85,42 +190,309 @@ public sealed class LocalDuelService : IDisposable
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
         {
+            var session = RequireBattleSession();
             var envelope = new IntentEnvelope
             {
                 IntentId = $"host-p0-{++_intentCounter}",
                 ApiVersion = AtbDuelApi.Version,
                 Kind = request.Kind,
-                ExpectedRevision = _session.Revision,
+                ExpectedRevision = session.Revision,
                 PlayerSlot = PlayerSide.Player0,
                 Plan = request.Plan,
                 UnitId = request.UnitId,
                 NewTarget = request.NewTarget,
             };
-            var ack = _session.SubmitIntent(PlayerSide.Player0, envelope);
+            var ack = session.SubmitIntent(PlayerSide.Player0, envelope);
             if (ack.Accepted)
             {
-                DriveAi();
+                _draftId = null;
+                if (_fixtureMode)
+                {
+                    DriveAi();
+                }
             }
 
             return new HostIntentResponse(ack, Snapshot());
         }
     }
 
+    /// <summary>
+    /// Exposes the Authority's owner-private draft methods to the local page. ADR-0006 keeps
+    /// Host independent of Transport, so this adapter binds Player0 itself and maps the
+    /// Authority's structured rejections; it never evaluates actions or mutates rule state.
+    /// </summary>
+    public HostDraftResponse ApplyDraft(HostDraftRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            var session = RequireBattleSession();
+            if (request.Operation is not { } operation)
+            {
+                throw new ArgumentException("A draft operation is required.", nameof(request));
+            }
+
+            var draftId = request.DraftId ?? _draftId;
+            if (operation != HostDraftOperation.Open && string.IsNullOrWhiteSpace(draftId))
+            {
+                return Reject(operation, HostDraftRejectCode.MalformedRequest);
+            }
+
+            switch (operation)
+            {
+                case HostDraftOperation.Open:
+                    return MapDraftResult(operation, session.OpenActionDraft(PlayerSide.Player0));
+
+                case HostDraftOperation.AppendStep:
+                    return MapDraftResult(
+                        operation,
+                        session.TryAppendActionDraftStep(PlayerSide.Player0, draftId!, request.Step!));
+
+                case HostDraftOperation.Rollback:
+                    if (request.Depth is not { } depth)
+                    {
+                        return Reject(operation, HostDraftRejectCode.MalformedRequest);
+                    }
+
+                    return MapDraftResult(
+                        operation,
+                        session.RollbackActionDraft(PlayerSide.Player0, draftId!, depth));
+
+                case HostDraftOperation.Cancel:
+                    var cancelled = session.CancelActionDraft(PlayerSide.Player0, draftId!);
+                    if (cancelled.Accepted)
+                    {
+                        _draftId = null;
+                    }
+
+                    return MapDraftResult(operation, cancelled);
+
+                case HostDraftOperation.View:
+                    var view = session.GetActionDraftView(PlayerSide.Player0, draftId!);
+                    if (view is null)
+                    {
+                        return Reject(operation, HostDraftRejectCode.DraftNotOpen);
+                    }
+
+                    _draftId = view.DraftId;
+                    return new HostDraftResponse(operation, true, null, null, null, Snapshot());
+
+                case HostDraftOperation.Confirm:
+                    return ConfirmDraft(operation, draftId!);
+
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(request), operation, "Unknown draft operation.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Applies one Host-bound preparation command to the Authority preparation session. The
+    /// acting seat is always taken from the Authority's stage; no browser-supplied identity enters.
+    /// </summary>
+    public HostPreparationResponse ApplyPreparation(HostPreparationRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            if (request.Operation is not { } operation)
+            {
+                throw new ArgumentException("A preparation operation is required.", nameof(request));
+            }
+
+            var revision = request.Revision
+                ?? throw new ArgumentException("A preparation revision is required.", nameof(request));
+            if (_preparation is null)
+            {
+                return new HostPreparationResponse(operation, false, PreparationRejectCode.AlreadyConsumed, null, Snapshot());
+            }
+
+            if (operation == HostPreparationOperation.BeginBattle)
+            {
+                if (revision != _preparation.Revision)
+                {
+                    return PreparationReject(operation, PreparationRejectCode.StaleRevision);
+                }
+
+                var compiled = _preparation.Compile();
+                if (!compiled.Accepted || compiled.Session is null)
+                {
+                    return PreparationReject(operation, compiled.Reject);
+                }
+
+                _session = compiled.Session;
+                _preparation = null;
+                _draftId = null;
+                _aiNote = null;
+                var ack = Submit(new HostIntentRequest { Kind = IntentKind.BeginBattle }).Ack;
+                return new HostPreparationResponse(operation, ack.Accepted, PreparationRejectCode.None, ack, Snapshot());
+            }
+
+            var seat = _preparation.Stage switch
+            {
+                PreparationStage.PreparingPlayer0 => PlayerSide.Player0,
+                PreparationStage.PreparingPlayer1 => PlayerSide.Player1,
+                _ => PlayerSide.Player0,
+            };
+            PreparationCommandResult result;
+            switch (operation)
+            {
+                case HostPreparationOperation.SetSlot:
+                    if (request.SlotIndex is not { } setSlot || request.Selection is null)
+                    {
+                        throw new ArgumentException("SetSlot requires a slot index and selection.", nameof(request));
+                    }
+
+                    result = _preparation.SetSlot(seat, revision, setSlot, request.Selection);
+                    break;
+
+                case HostPreparationOperation.ClearSlot:
+                    if (request.SlotIndex is not { } clearSlot)
+                    {
+                        throw new ArgumentException("ClearSlot requires a slot index.", nameof(request));
+                    }
+
+                    result = _preparation.ClearSlot(seat, revision, clearSlot);
+                    break;
+
+                case HostPreparationOperation.Lock:
+                    result = _preparation.Lock(seat, revision);
+                    break;
+
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(request), operation, "Unknown preparation operation.");
+            }
+
+            return new HostPreparationResponse(operation, result.Accepted, result.Reject, null, Snapshot());
+        }
+    }
+
     public void Dispose()
     {
-        _session.Dispose();
+        _session?.Dispose();
+        _session = null;
+        _preparation = null;
     }
+
+    private HostDraftResponse ConfirmDraft(HostDraftOperation operation, string draftId)
+    {
+        var session = RequireBattleSession();
+        var view = session.GetActionDraftView(PlayerSide.Player0, draftId);
+        if (view is null)
+        {
+            return Reject(operation, HostDraftRejectCode.DraftNotOpen);
+        }
+
+        _draftId = view.DraftId;
+        if (view.Depth == 0)
+        {
+            return Reject(operation, HostDraftRejectCode.EmptyDraft);
+        }
+
+        var ack = session.ConfirmActionDraft(
+            PlayerSide.Player0,
+            draftId,
+            intentId: $"host-p0-{++_intentCounter}",
+            expectedRevision: session.Revision);
+        if (ack.Accepted)
+        {
+            _draftId = null;
+            if (_fixtureMode)
+            {
+                DriveAi();
+            }
+        }
+
+        return new HostDraftResponse(
+            operation,
+            ack.Accepted,
+            null,
+            null,
+            ack,
+            Snapshot());
+    }
+
+    private HostDraftResponse MapDraftResult(HostDraftOperation operation, ActionDraftResult result)
+    {
+        if (result.Draft is not null)
+        {
+            _draftId = result.Draft.DraftId;
+        }
+
+        return new HostDraftResponse(
+            operation,
+            result.Accepted,
+            MapReject(result.Reject),
+            result.ActionReject,
+            null,
+            Snapshot());
+    }
+
+    private HostDraftResponse Reject(HostDraftOperation operation, HostDraftRejectCode reject)
+        => new(operation, false, reject, null, null, Snapshot());
+
+    private HostPreparationResponse PreparationReject(HostPreparationOperation operation, PreparationRejectCode reject)
+        => new(operation, false, reject, null, Snapshot());
+
+    private AuthoritySession RequireBattleSession()
+        => _session ?? throw new InvalidOperationException("Battle has not started; complete preparation first.");
+
+    private static HostDraftRejectCode? MapReject(ActionDraftRejectCode? reject)
+        => reject switch
+        {
+            null => null,
+            ActionDraftRejectCode.SessionNotActive => HostDraftRejectCode.SessionNotActive,
+            ActionDraftRejectCode.NoPendingActor => HostDraftRejectCode.NoPendingActor,
+            ActionDraftRejectCode.NotYourTurn => HostDraftRejectCode.NotYourTurn,
+            ActionDraftRejectCode.DraftNotOpen => HostDraftRejectCode.DraftNotOpen,
+            ActionDraftRejectCode.DraftNotOwned => HostDraftRejectCode.DraftNotOwned,
+            ActionDraftRejectCode.InvalidDepth => HostDraftRejectCode.InvalidDepth,
+            ActionDraftRejectCode.MalformedStep => HostDraftRejectCode.MalformedStep,
+            ActionDraftRejectCode.SeatNotBound => HostDraftRejectCode.SeatNotBound,
+            _ => throw new ArgumentOutOfRangeException(nameof(reject), reject, "Unmapped draft rejection."),
+        };
 
     private HostStateDto Snapshot()
     {
-        var view = _session.GetView(ViewerScope.Player0);
-        var events = _session.GetEventsAfter(ViewerScope.Player0, 0);
+        if (_session is null)
+        {
+            var preparation = _preparation
+                ?? throw new InvalidOperationException("Local host has neither a preparation nor a battle session.");
+            var document = _content.Document;
+            return new HostStateDto(
+                null,
+                [],
+                false,
+                _seed,
+                null,
+                null,
+                null,
+                new HostPreparationDto(
+                    preparation.GetCurrentView(),
+                    document.Roles,
+                    document.Weapons,
+                    document.WeaponCategories));
+        }
+
+        var session = _session;
+        var view = session.GetView(ViewerScope.Player0);
+        var events = session.GetEventsAfter(ViewerScope.Player0, 0);
+        var pending = view.Battle.Units.FirstOrDefault(
+            unit => unit.UnitId == view.Battle.PendingUnitId);
         var awaitingHuman = view.Status == AuthoritySessionStatus.Active
-            && view.Battle.PendingUnitId == HumanUnitId;
+            && pending?.Side == PlayerSide.Player0;
         var digest = view.Status == AuthoritySessionStatus.Completed
-            ? _session.ExportReplayDigest()
+            ? session.ExportReplayDigest()
             : null;
-        return new HostStateDto(view, events, awaitingHuman, _seed, _aiNote, digest);
+        var draft = _draftId is null
+            ? null
+            : session.GetActionDraftView(PlayerSide.Player0, _draftId);
+        if (draft is null)
+        {
+            _draftId = null;
+        }
+
+        return new HostStateDto(view, events, awaitingHuman, _seed, _aiNote, digest, draft);
     }
 
     private AuthoritySession BuildSession(ulong seed)
@@ -130,13 +502,20 @@ public sealed class LocalDuelService : IDisposable
             Seed = seed,
             Units =
             [
-                UnitSetup(HumanUnitId, PlayerSide.Player0, cell: 3, baseTick: 2, maxHp: 6, name: "青衫客"),
-                UnitSetup(AiUnitId, PlayerSide.Player1, cell: 4, baseTick: 3, maxHp: 6, name: "玄衣客"),
+                UnitSetup(1, PlayerSide.Player0, cell: 1, baseTick: 2, maxHp: 6, name: "青衫客"),
+                UnitSetup(2, PlayerSide.Player0, cell: 2, baseTick: 4, maxHp: 6, name: "白袍客"),
+                UnitSetup(3, PlayerSide.Player0, cell: 3, baseTick: 6, maxHp: 6, name: "赤霞客"),
+                UnitSetup(4, PlayerSide.Player1, cell: 4, baseTick: 3, maxHp: 6, name: "玄衣客"),
+                UnitSetup(5, PlayerSide.Player1, cell: 5, baseTick: 5, maxHp: 6, name: "墨袍客"),
+                UnitSetup(6, PlayerSide.Player1, cell: 6, baseTick: 7, maxHp: 6, name: "霜刃客"),
             ],
         };
         var session = AuthoritySession.Create(setup);
-        InstallStarterModules(session, HumanUnitId);
-        InstallStarterModules(session, AiUnitId);
+        for (var unitId = 1; unitId <= setup.Units.Count; unitId++)
+        {
+            InstallStarterModules(session, unitId);
+        }
+
         session.BindController(PlayerSide.Player0, new LocalHumanController("local-p0"));
         session.BindController(PlayerSide.Player1, new BaselineAiController("pve-ai-p1"));
 
@@ -159,7 +538,9 @@ public sealed class LocalDuelService : IDisposable
 
     /// <summary>
     /// Fixture-only scenario values (NOT balance values; DG5 is deferred). Both sides share the
-    /// same structure so that PvE and PvP differ only by controller, never by rules.
+    /// same structure so that PvE and PvP differ only by controller, never by rules. The range
+    /// covers the six-cell fixture so a human unit can finish a front-line survivor; the
+    /// baseline AI intentionally remains the minimal nearest-adjacent controller.
     /// </summary>
     private static AuthorityUnitSetup UnitSetup(int unitId, PlayerSide side, int cell, int baseTick, int maxHp, string name)
     {
@@ -171,7 +552,8 @@ public sealed class LocalDuelService : IDisposable
             WeaponCategories: ["blade"],
             Shape: Wood,
             Liquid: LiquidKind.Yin,
-            ResourceZoneInitialCapacity: 6);
+            ResourceZoneInitialCapacity: 6,
+            Persona: $"Host 固定夹具角色：{name}");
         var domain = CharacterDomainSetup.ForRole(
             new CharacterDomainId(unitId),
             role,
@@ -195,14 +577,14 @@ public sealed class LocalDuelService : IDisposable
                 TickModifier: -1,
                 DamagePerHit: 2,
                 HitCount: 1,
-                Range: 1),
+                Range: 6),
             ReserveWeapon = new DuelWeaponDefinition(
                 $"w-{unitId}-reserve",
                 "blade",
                 TickModifier: 0,
                 DamagePerHit: 3,
                 HitCount: 1,
-                Range: 1),
+                Range: 6),
             Domain = domain,
         };
     }
@@ -253,15 +635,16 @@ public sealed class LocalDuelService : IDisposable
     /// </summary>
     private void DriveAi()
     {
+        var session = RequireBattleSession();
         _aiNote = null;
         for (var i = 0; i < 2000; i++)
         {
-            if (_session.Status != AuthoritySessionStatus.Active)
+            if (session.Status != AuthoritySessionStatus.Active)
             {
                 return;
             }
 
-            var invocation = _session.InvokeController(PlayerSide.Player1);
+            var invocation = session.InvokeController(PlayerSide.Player1);
             if (invocation.Intent is null)
             {
                 return;

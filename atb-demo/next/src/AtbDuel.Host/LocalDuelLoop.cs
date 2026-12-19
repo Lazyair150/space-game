@@ -13,12 +13,16 @@ public sealed class LocalDuelLoop : IDisposable
     private readonly BlockingCollection<Action> _queue = new();
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _ready = new(false);
+    private readonly HostContentRuntime _content;
+    private readonly bool _fixtureMode;
     private LocalDuelService? _service;
     private Exception? _startError;
     private bool _disposed;
 
-    public LocalDuelLoop()
+    public LocalDuelLoop(HostContentRuntime content, bool fixtureMode = false)
     {
+        _content = content ?? throw new ArgumentNullException(nameof(content));
+        _fixtureMode = fixtureMode;
         _thread = new Thread(Run)
         {
             IsBackground = true,
@@ -37,6 +41,11 @@ public sealed class LocalDuelLoop : IDisposable
     public HostStateDto Reset(ulong? seed) => Invoke(service => service.Reset(seed));
 
     public HostIntentResponse Submit(HostIntentRequest request) => Invoke(service => service.Submit(request));
+
+    public HostDraftResponse ApplyDraft(HostDraftRequest request) => Invoke(service => service.ApplyDraft(request));
+
+    public HostPreparationResponse ApplyPreparation(HostPreparationRequest request)
+        => Invoke(service => service.ApplyPreparation(request));
 
     private T Invoke<T>(Func<LocalDuelService, T> operation)
     {
@@ -64,7 +73,7 @@ public sealed class LocalDuelLoop : IDisposable
     {
         try
         {
-            _service = new LocalDuelService();
+            _service = new LocalDuelService(_content, _fixtureMode);
         }
         catch (Exception exception)
         {

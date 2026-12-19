@@ -1,0 +1,349 @@
+using System.Text.Json;
+using AtbDuel.Authority;
+using AtbDuel.Characters;
+using AtbDuel.Contracts;
+using Xunit;
+
+namespace AtbDuel.Authority.Tests;
+
+public sealed class PreparationSessionTests
+{
+    private static readonly Lazy<ContentPackV2> Pack = new(LoadPack);
+
+    [Fact]
+    public void Drafts_are_seat_private_reveal_omits_reserves_and_ordinary_begin_starts_compiled_session()
+    {
+        var pack = Pack.Value;
+        var session = PreparationSession.Create(pack, 424242UL);
+        var initial = session.GetCurrentView();
+        Assert.Equal(PreparationStage.PreparingPlayer0, initial.Stage);
+        Assert.Equal(PlayerSide.Player0, initial.ActingSeat);
+        Assert.False(initial.Player0Locked);
+        Assert.False(initial.Player1Locked);
+        Assert.Equal(3, initial.DraftSlots.Count);
+        Assert.All(initial.DraftSlots, slot => Assert.Null(slot.RoleId));
+        Assert.Empty(initial.RevealedSlots);
+        Assert.False(initial.CanStartBattle);
+        Assert.Throws<InvalidOperationException>(() => session.GetView(PlayerSide.Player1));
+        Assert.Equal(PreparationRejectCode.NotReady, session.Compile().Reject);
+        Assert.Equal(PreparationStage.PreparingPlayer0, session.Stage);
+
+        var p0 = ChooseRoster(pack, PlayerSide.Player0);
+        ApplyRoster(session, PlayerSide.Player0, p0);
+        var p0Draft = session.GetCurrentView();
+        Assert.Equal(p0[0].ReserveWeaponId, p0Draft.DraftSlots[0].ReserveWeaponId);
+        var p0DraftJson = JsonSerializer.Serialize(p0Draft);
+        Assert.Contains(p0[0].ReserveWeaponId, p0DraftJson, StringComparison.Ordinal);
+        var revisionBeforeLock = session.Revision;
+        var lockedP0 = session.Lock(PlayerSide.Player0, session.Revision);
+        Assert.True(lockedP0.Accepted);
+        Assert.Equal(revisionBeforeLock + 1, session.Revision);
+        Assert.Equal(PreparationStage.PreparingPlayer1, session.Stage);
+        Assert.Throws<InvalidOperationException>(() => session.GetView(PlayerSide.Player0));
+
+        var p1View = session.GetView(PlayerSide.Player1);
+        Assert.Equal(PlayerSide.Player1, p1View.ActingSeat);
+        Assert.True(p1View.Player0Locked);
+        Assert.False(p1View.Player1Locked);
+        Assert.All(p1View.DraftSlots, slot => Assert.Null(slot.RoleId));
+        Assert.Empty(p1View.RevealedSlots);
+
+        var p1 = ChooseRoster(pack, PlayerSide.Player1);
+        ApplyRoster(session, PlayerSide.Player1, p1);
+        Assert.True(session.Lock(PlayerSide.Player1, session.Revision).Accepted);
+        Assert.Equal(PreparationStage.Revealed, session.Stage);
+        Assert.Equal(
+            PreparationRejectCode.RosterLocked,
+            session.SetSlot(PlayerSide.Player0, session.Revision, 0, p0[0]).Reject);
+        Assert.Equal(
+            PreparationRejectCode.RosterLocked,
+            session.ClearSlot(PlayerSide.Player0, session.Revision, 0).Reject);
+        Assert.Equal(PreparationRejectCode.RosterLocked, session.Lock(PlayerSide.Player0, session.Revision).Reject);
+
+        var revealed0 = session.GetView(PlayerSide.Player0);
+        var revealed1 = session.GetView(PlayerSide.Player1);
+        Assert.Equal(JsonSerializer.Serialize(revealed0), JsonSerializer.Serialize(revealed1));
+        Assert.Empty(revealed0.DraftSlots);
+        Assert.Equal(6, revealed0.RevealedSlots.Count);
+        Assert.All(revealed0.RevealedSlots, slot => Assert.InRange(slot.Cell, 1, 6));
+        Assert.All(revealed0.RevealedSlots, slot => Assert.NotEmpty(slot.CurrentWeaponId));
+        Assert.True(revealed0.CanStartBattle);
+        var revealedJson = JsonSerializer.Serialize(revealed0);
+        Assert.DoesNotContain("ReserveWeapon", revealedJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("reserveWeapon", revealedJson, StringComparison.Ordinal);
+
+        var revealedRevision = session.Revision;
+        var compile = session.Compile();
+        Assert.True(compile.Accepted);
+        Assert.Equal(PreparationRejectCode.None, compile.Reject);
+        Assert.Equal(revealedRevision + 1, session.Revision);
+        Assert.Equal(PreparationStage.Consumed, session.Stage);
+        Assert.NotNull(compile.Session);
+        using var compiled = compile.Session!;
+
+        Assert.Equal(PreparationRejectCode.AlreadyConsumed, session.Compile().Reject);
+        Assert.Equal(PreparationRejectCode.AlreadyConsumed, session.Lock(PlayerSide.Player0, session.Revision).Reject);
+        Assert.Equal(
+            PreparationRejectCode.AlreadyConsumed,
+            session.SetSlot(PlayerSide.Player0, session.Revision, 0, p0[0]).Reject);
+        Assert.False(session.GetCurrentView().CanStartBattle);
+
+        // Compilation creates a real Setup session: it has not auto-started, and only an ordinary
+        // BeginBattle intent moves the same AuthoritySession into an active battle.
+        Assert.Equal(AuthoritySessionStatus.Setup, compiled.Status);
+        Assert.Equal(MatchPhase.Setup, compiled.GetView(ViewerScope.Player0).Battle.Phase);
+        Assert.Equal(0, compiled.Revision);
+        Assert.Equal(6, compiled.GetView(ViewerScope.Player0).Battle.Units.Count);
+        Assert.NotNull(compiled.GetControllerBinding(PlayerSide.Player0));
+        Assert.NotNull(compiled.GetControllerBinding(PlayerSide.Player1));
+        Assert.IsType<LocalHumanController>(compiled.GetControllerBinding(PlayerSide.Player0)!.Controller);
+        Assert.IsType<LocalHumanController>(compiled.GetControllerBinding(PlayerSide.Player1)!.Controller);
+
+        var owner0 = compiled.GetView(ViewerScope.Player0);
+        Assert.Equal(3, owner0.OwnUnits!.Count);
+        for (var i = 0; i < 3; i++)
+        {
+            var unitId = i + 1;
+            var chosen = p0[i];
+            var unit = owner0.Battle.Units.Single(u => u.UnitId == unitId);
+            Assert.Equal(chosen.Cell, unit.Cell);
+            Assert.Equal(chosen.CurrentWeaponId, unit.CurrentWeaponId);
+            var role = pack.Roles.Single(r => r.Id == chosen.RoleId);
+            Assert.Equal(role.MaxHp, unit.MaxHp);
+            Assert.Equal(unit.MaxHp, unit.Hp);
+            var own = owner0.OwnUnits!.Single(u => u.UnitId == unitId);
+            Assert.Equal(chosen.ReserveWeaponId, own.ReserveWeaponId);
+            Assert.Equal(0, own.Domain.JarCount);
+            var kit = pack.RoleKits.Single(k => k.RoleId == chosen.RoleId);
+            Assert.Equal(
+                new[] { kit.ProducerId, kit.WorkbenchId, kit.OrderId }.Order(),
+                own.Domain.Modules.Select(m => m.DefinitionId).Order());
+        }
+
+        var owner1 = compiled.GetView(ViewerScope.Player1);
+        Assert.Equal(3, owner1.OwnUnits!.Count);
+        for (var i = 0; i < 3; i++)
+        {
+            var chosen = p1[i];
+            var unitId = 4 + i;
+            var unit = owner1.Battle.Units.Single(u => u.UnitId == unitId);
+            Assert.Equal(chosen.Cell, unit.Cell);
+            Assert.Equal(chosen.CurrentWeaponId, unit.CurrentWeaponId);
+            Assert.Equal(chosen.ReserveWeaponId, owner1.OwnUnits!.Single(u => u.UnitId == unitId).ReserveWeaponId);
+            var kit = pack.RoleKits.Single(k => k.RoleId == chosen.RoleId);
+            Assert.Equal(
+                new[] { kit.ProducerId, kit.WorkbenchId, kit.OrderId }.Order(),
+                owner1.OwnUnits!.Single(u => u.UnitId == unitId).Domain.Modules.Select(m => m.DefinitionId).Order());
+        }
+
+        Assert.Null(compiled.GetView(ViewerScope.Spectator).OwnUnits);
+
+        var begin = compiled.SubmitIntent(
+            PlayerSide.Player0,
+            AuthorityFixtures.Intent(compiled, PlayerSide.Player0, IntentKind.BeginBattle, "s1c-begin"));
+        Assert.True(begin.Accepted, $"{begin.Reject}/{begin.ActionReject?.Code}");
+        Assert.Equal(AuthoritySessionStatus.Active, compiled.Status);
+        Assert.Equal(MatchPhase.Battle, compiled.GetView(ViewerScope.Player0).Battle.Phase);
+    }
+
+    [Fact]
+    public void Preparation_rejections_are_structured_atomic_and_cover_cross_slot_rules()
+    {
+        var pack = Pack.Value;
+        var session = PreparationSession.Create(pack, 7UL);
+        var roster = ChooseRoster(pack, PlayerSide.Player0);
+        var valid = roster[0];
+        var role = pack.Roles.Single(r => r.Id == valid.RoleId);
+        var unusedAllowed = pack.Weapons
+            .Where(w => role.WeaponCategories.Contains(w.Category, StringComparer.Ordinal)
+                        && w.Id != valid.CurrentWeaponId && w.Id != valid.ReserveWeaponId)
+            .Take(2)
+            .ToList();
+        Assert.Equal(2, unusedAllowed.Count);
+        var otherCell = Enumerable.Range(1, 3).First(cell => cell != valid.Cell);
+
+        void Expect(PreparationCommandResult result, PreparationRejectCode code, long revision)
+        {
+            Assert.False(result.Accepted);
+            Assert.Equal(code, result.Reject);
+            Assert.Equal(revision, result.Revision);
+            Assert.Equal(revision, session.Revision);
+        }
+
+        Expect(session.SetSlot(PlayerSide.Player1, 0, 0, valid), PreparationRejectCode.NotCurrentSeat, 0);
+        Expect(session.SetSlot(PlayerSide.Player0, 99, 0, valid), PreparationRejectCode.StaleRevision, 0);
+        Expect(session.SetSlot(PlayerSide.Player0, 0, -1, valid), PreparationRejectCode.InvalidSlot, 0);
+        Expect(session.SetSlot(PlayerSide.Player0, 0, 3, valid), PreparationRejectCode.InvalidSlot, 0);
+        Expect(
+            session.SetSlot(PlayerSide.Player0, 0, 0, valid with { RoleId = "role-missing" }),
+            PreparationRejectCode.UnknownRole,
+            0);
+        Expect(
+            session.SetSlot(PlayerSide.Player0, 0, 0, valid with { CurrentWeaponId = "weapon-missing" }),
+            PreparationRejectCode.UnknownWeapon,
+            0);
+        Expect(
+            session.SetSlot(PlayerSide.Player0, 0, 0, valid with { ReserveWeaponId = "weapon-missing" }),
+            PreparationRejectCode.UnknownWeapon,
+            0);
+        Expect(
+            session.SetSlot(PlayerSide.Player0, 0, 0, valid with { ReserveWeaponId = valid.CurrentWeaponId }),
+            PreparationRejectCode.DuplicateWeapon,
+            0);
+        var disallowed = pack.Weapons.First(w => !role.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
+        Expect(
+            session.SetSlot(PlayerSide.Player0, 0, 0, valid with { CurrentWeaponId = disallowed.Id }),
+            PreparationRejectCode.WeaponNotAllowed,
+            0);
+        Expect(session.ClearSlot(PlayerSide.Player0, 0, 5), PreparationRejectCode.InvalidSlot, 0);
+        Expect(session.Lock(PlayerSide.Player0, 0), PreparationRejectCode.IncompleteRoster, 0);
+
+        var accepted = session.SetSlot(PlayerSide.Player0, 0, 0, valid);
+        Assert.True(accepted.Accepted);
+        Assert.Equal(1, accepted.Revision);
+        Assert.Equal(1, session.Revision);
+
+        var currentWeapon = pack.Weapons.Single(w => w.Id == valid.CurrentWeaponId);
+        var sharingRole = pack.Roles
+            .Where(r => r.Id != role.Id && r.WeaponCategories.Contains(currentWeapon.Category, StringComparer.Ordinal))
+            .Select(r => new
+            {
+                Role = r,
+                Reserve = pack.Weapons.FirstOrDefault(w =>
+                    w.Id != currentWeapon.Id
+                    && r.WeaponCategories.Contains(w.Category, StringComparer.Ordinal)),
+            })
+            .FirstOrDefault(candidate => candidate.Reserve is not null);
+        Assert.NotNull(sharingRole);
+        Expect(
+            session.SetSlot(
+                PlayerSide.Player0,
+                1,
+                1,
+                valid with
+                {
+                    RoleId = sharingRole!.Role.Id,
+                    Cell = otherCell,
+                    CurrentWeaponId = currentWeapon.Id,
+                    ReserveWeaponId = sharingRole.Reserve!.Id,
+                }),
+            PreparationRejectCode.DuplicateWeapon,
+            1);
+        Expect(
+            session.SetSlot(
+                PlayerSide.Player0,
+                1,
+                1,
+                valid with { Cell = otherCell, CurrentWeaponId = unusedAllowed[0].Id, ReserveWeaponId = unusedAllowed[1].Id }),
+            PreparationRejectCode.DuplicateRole,
+            1);
+
+        PreparationSlotSelection? occupiedAttempt = null;
+        foreach (var otherRole in pack.Roles.Where(r => r.Id != role.Id))
+        {
+            var pair = pack.Weapons
+                .Where(w => otherRole.WeaponCategories.Contains(w.Category, StringComparer.Ordinal)
+                            && w.Id != valid.CurrentWeaponId && w.Id != valid.ReserveWeaponId)
+                .Take(2)
+                .ToList();
+            if (pair.Count == 2)
+            {
+                occupiedAttempt = new PreparationSlotSelection(otherRole.Id, valid.Cell, pair[0].Id, pair[1].Id);
+                break;
+            }
+        }
+
+        Assert.NotNull(occupiedAttempt);
+        Expect(
+            session.SetSlot(PlayerSide.Player0, 1, 1, occupiedAttempt!),
+            PreparationRejectCode.CellOccupied,
+            1);
+        Expect(
+            session.SetSlot(PlayerSide.Player0, 1, 1, occupiedAttempt! with { Cell = 4 }),
+            PreparationRejectCode.CellOutOfRange,
+            1);
+        Expect(session.SetSlot(PlayerSide.Player0, 1, 1, occupiedAttempt! with { Cell = 7 }), PreparationRejectCode.CellOutOfRange, 1);
+
+        var cleared = session.ClearSlot(PlayerSide.Player0, 1, 0);
+        Assert.True(cleared.Accepted);
+        Assert.Equal(2, cleared.Revision);
+        Assert.Null(session.GetCurrentView().DraftSlots[0].RoleId);
+        Expect(session.SetSlot(PlayerSide.Player0, 1, 0, valid), PreparationRejectCode.StaleRevision, 2);
+        Expect(session.Lock(PlayerSide.Player0, 1), PreparationRejectCode.StaleRevision, 2);
+        Expect(session.Lock(PlayerSide.Player0, 2), PreparationRejectCode.IncompleteRoster, 2);
+
+        ApplyRoster(session, PlayerSide.Player0, roster);
+        var locked = session.Lock(PlayerSide.Player0, session.Revision);
+        Assert.True(locked.Accepted);
+        Assert.Equal(PreparationStage.PreparingPlayer1, session.Stage);
+        var revision = session.Revision;
+        Expect(session.SetSlot(PlayerSide.Player0, revision, 0, valid), PreparationRejectCode.NotCurrentSeat, revision);
+        Expect(session.ClearSlot(PlayerSide.Player0, revision, 0), PreparationRejectCode.NotCurrentSeat, revision);
+        Expect(session.Lock(PlayerSide.Player0, revision), PreparationRejectCode.NotCurrentSeat, revision);
+    }
+
+    private static void ApplyRoster(
+        PreparationSession session,
+        PlayerSide seat,
+        IReadOnlyList<PreparationSlotSelection> roster)
+    {
+        for (var i = 0; i < roster.Count; i++)
+        {
+            var result = session.SetSlot(seat, session.Revision, i, roster[i]);
+            Assert.True(result.Accepted, $"slot {i}: {result.Reject}");
+        }
+    }
+
+    private static List<PreparationSlotSelection> ChooseRoster(ContentPackV2 pack, PlayerSide seat)
+    {
+        var usedRoles = new HashSet<string>(StringComparer.Ordinal);
+        var usedWeapons = new HashSet<string>(StringComparer.Ordinal);
+        var roster = new List<PreparationSlotSelection>(3);
+        var firstCell = seat == PlayerSide.Player0 ? 1 : 4;
+        for (var slot = 0; slot < 3; slot++)
+        {
+            var chosen = pack.Roles
+                .Where(role => !usedRoles.Contains(role.Id))
+                .Select(role => new
+                {
+                    Role = role,
+                    Weapons = pack.Weapons
+                        .Where(w => role.WeaponCategories.Contains(w.Category, StringComparer.Ordinal)
+                                    && !usedWeapons.Contains(w.Id))
+                        .Take(2)
+                        .ToList(),
+                })
+                .FirstOrDefault(candidate => candidate.Weapons.Count == 2);
+            Assert.NotNull(chosen);
+            usedRoles.Add(chosen!.Role.Id);
+            usedWeapons.Add(chosen.Weapons[0].Id);
+            usedWeapons.Add(chosen.Weapons[1].Id);
+            roster.Add(new PreparationSlotSelection(
+                chosen.Role.Id,
+                firstCell + slot,
+                chosen.Weapons[0].Id,
+                chosen.Weapons[1].Id));
+        }
+
+        return roster;
+    }
+
+    private static ContentPackV2 LoadPack()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            var candidate = Path.Combine(directory.FullName, "content", "base.v2.json");
+            if (File.Exists(candidate))
+            {
+                var parsed = ContentPackV2Codec.Parse(File.ReadAllText(candidate));
+                Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(e => $"{e.Code} {e.Path}")));
+                return parsed.Document!;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException("Could not locate next/content/base.v2.json from " + AppContext.BaseDirectory);
+    }
+}

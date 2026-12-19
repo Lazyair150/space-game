@@ -62,7 +62,7 @@ public sealed class V3CompatibilityRound2Tests
     private static CharacterDomainSetup DomainSetup(ShapeCatalog catalog, ShapeId roleShape, int initialLiquidCount = 0)
         => CharacterDomainSetup.ForRole(
             new CharacterDomainId(1),
-            new RoleCoreDefinition("role-v3-r2", "V3 R2 role", 10, 2, ["blade"], roleShape, LiquidKind.Yin, 4),
+            new RoleCoreDefinition("role-v3-r2", "V3 R2 role", 10, 2, ["blade"], roleShape, LiquidKind.Yin, 4, "V3 R2 role persona"),
             catalog,
             [LiquidKind.Yin, LiquidKind.Yang],
             4,

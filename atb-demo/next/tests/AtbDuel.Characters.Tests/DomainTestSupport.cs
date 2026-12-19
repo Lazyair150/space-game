@@ -19,7 +19,7 @@ internal static class DomainFixtures
         int capacity = 3,
         int baseTick = 2,
         int maxHp = 10)
-        => new(id, "角色-" + id, maxHp, baseTick, ["blade"], shape ?? Wood, liquid, capacity);
+        => new(id, "角色-" + id, maxHp, baseTick, ["blade"], shape ?? Wood, liquid, capacity, "角色牌-" + id);
 
     public static CharacterDomainSetup Setup(
         CharacterDomainId? id = null,

@@ -175,6 +175,20 @@ public sealed class AuthorityTransportGateway : ITransportListener
                     Ack = ack,
                 };
 
+            case ClientMessageKind.Draft:
+                if (message.Draft is null)
+                {
+                    return Rejected(TransportRejectCode.MalformedMessage);
+                }
+
+                if (message.SessionToken is not null
+                    && !string.Equals(message.SessionToken, binding.Token, StringComparison.Ordinal))
+                {
+                    return Rejected(TransportRejectCode.NotAuthorized);
+                }
+
+                return HandleDraft(binding.Viewer, message.Draft);
+
             default:
                 return Rejected(TransportRejectCode.UnknownMessage);
         }
@@ -232,5 +246,180 @@ public sealed class AuthorityTransportGateway : ITransportListener
             ProtocolVersion = TransportProtocol.Version,
             Kind = ServerMessageKind.Rejected,
             Reject = code,
+        };
+
+    private ServerMessage HandleDraft(ViewerBinding viewer, DraftRequest request)
+    {
+        var operation = request.Operation;
+        if (viewer.Seat is not PlayerSide seat)
+        {
+            return DraftRejected(operation, DraftRejectCode.NotAuthorized);
+        }
+
+        switch (operation)
+        {
+            case DraftOperationKind.Open:
+                return DraftResult(operation, _session.OpenActionDraft(seat));
+
+            case DraftOperationKind.AppendStep:
+                if (!HasDraftId(request))
+                {
+                    return DraftRejected(operation, DraftRejectCode.MalformedRequest);
+                }
+
+                return DraftResult(
+                    operation,
+                    _session.TryAppendActionDraftStep(seat, request.DraftId!, request.Step!));
+
+            case DraftOperationKind.Rollback:
+                if (!HasDraftId(request) || request.Depth is not int depth)
+                {
+                    return DraftRejected(operation, DraftRejectCode.MalformedRequest);
+                }
+
+                return DraftResult(operation, _session.RollbackActionDraft(seat, request.DraftId!, depth));
+
+            case DraftOperationKind.Cancel:
+                if (!HasDraftId(request))
+                {
+                    return DraftRejected(operation, DraftRejectCode.MalformedRequest);
+                }
+
+                return DraftResult(operation, _session.CancelActionDraft(seat, request.DraftId!));
+
+            case DraftOperationKind.Confirm:
+                if (!HasDraftId(request))
+                {
+                    return DraftRejected(operation, DraftRejectCode.MalformedRequest);
+                }
+
+                return ConfirmDraft(seat, request.DraftId!, request);
+
+            case DraftOperationKind.View:
+                if (!HasDraftId(request))
+                {
+                    return DraftRejected(operation, DraftRejectCode.MalformedRequest);
+                }
+
+                var projection = _session.GetActionDraftView(seat, request.DraftId!);
+                if (projection is null)
+                {
+                    // Nonexistent and foreign drafts are indistinguishable on the read path.
+                    return DraftRejected(operation, DraftRejectCode.DraftNotOpen);
+                }
+
+                return DraftAccepted(operation, projection);
+
+            default:
+                return DraftRejected(operation, DraftRejectCode.UnknownOperation);
+        }
+    }
+
+    private ServerMessage ConfirmDraft(PlayerSide seat, string draftId, DraftRequest request)
+    {
+        var reject = _session.PeekActionDraftReject(seat, draftId);
+        if (reject is not null)
+        {
+            return DraftRejected(DraftOperationKind.Confirm, MapDraftReject(reject.Value));
+        }
+
+        var current = _session.GetActionDraftView(seat, draftId);
+        if (current is null)
+        {
+            return DraftRejected(DraftOperationKind.Confirm, DraftRejectCode.DraftNotOpen);
+        }
+
+        if (current.Depth == 0)
+        {
+            return DraftRejected(
+                DraftOperationKind.Confirm,
+                DraftRejectCode.EmptyDraft,
+                MapDraftProjection(current));
+        }
+
+        var ack = _session.ConfirmActionDraft(seat, draftId, request.IntentId, request.ExpectedRevision);
+        var remaining = ack.Accepted ? null : _session.GetActionDraftView(seat, draftId);
+        return DraftMessage(new DraftResponse
+        {
+            Operation = DraftOperationKind.Confirm,
+            Accepted = ack.Accepted,
+            Ack = ack,
+            Draft = remaining is null ? null : MapDraftProjection(remaining),
+        });
+    }
+
+    private static bool HasDraftId(DraftRequest request)
+        => !string.IsNullOrWhiteSpace(request.DraftId);
+
+    private static ServerMessage DraftResult(DraftOperationKind operation, ActionDraftResult result)
+    {
+        var response = new DraftResponse
+        {
+            Operation = operation,
+            Accepted = result.Accepted,
+            Reject = result.Reject is ActionDraftRejectCode code ? MapDraftReject(code) : null,
+            ActionReject = result.ActionReject,
+            Draft = result.Draft is null ? null : MapDraftProjection(result.Draft),
+        };
+        return DraftMessage(response);
+    }
+
+    private static ServerMessage DraftAccepted(DraftOperationKind operation, ActionDraftProjection projection)
+        => DraftMessage(new DraftResponse
+        {
+            Operation = operation,
+            Accepted = true,
+            Draft = MapDraftProjection(projection),
+        });
+
+    private static ServerMessage DraftRejected(
+        DraftOperationKind operation,
+        DraftRejectCode code,
+        DraftProjection? draft = null)
+        => DraftMessage(new DraftResponse
+        {
+            Operation = operation,
+            Accepted = false,
+            Reject = code,
+            Draft = draft,
+        });
+
+    private static ServerMessage DraftMessage(DraftResponse response)
+        => new()
+        {
+            ProtocolVersion = TransportProtocol.Version,
+            Kind = ServerMessageKind.Draft,
+            Draft = response,
+        };
+
+    private static DraftRejectCode MapDraftReject(ActionDraftRejectCode code)
+        => code switch
+        {
+            ActionDraftRejectCode.SessionNotActive => DraftRejectCode.SessionNotActive,
+            ActionDraftRejectCode.NoPendingActor => DraftRejectCode.NoPendingActor,
+            ActionDraftRejectCode.NotYourTurn => DraftRejectCode.NotYourTurn,
+            ActionDraftRejectCode.DraftNotOpen => DraftRejectCode.DraftNotOpen,
+            ActionDraftRejectCode.DraftNotOwned => DraftRejectCode.DraftNotOwned,
+            ActionDraftRejectCode.InvalidDepth => DraftRejectCode.InvalidDepth,
+            ActionDraftRejectCode.MalformedStep => DraftRejectCode.MalformedStep,
+            ActionDraftRejectCode.SeatNotBound => DraftRejectCode.SeatNotBound,
+            _ => throw new ArgumentOutOfRangeException(nameof(code), code, "Unknown action draft reject code."),
+        };
+
+    private static DraftProjection MapDraftProjection(ActionDraftProjection projection)
+        => new()
+        {
+            DraftId = projection.DraftId,
+            Owner = projection.Owner,
+            BaseRevision = projection.BaseRevision,
+            Depth = projection.Depth,
+            Steps = projection.Steps.Select(step => new ActionPlanStep
+            {
+                ActionId = step.ActionId,
+                TargetUnitId = step.TargetUnitId,
+                OptionId = step.OptionId,
+                OptionVersion = step.OptionVersion,
+            }).ToArray(),
+            View = projection.View,
         };
 }

@@ -219,6 +219,7 @@ def check_required_docs() -> None:
         "26-V3运转逻辑与兼容专项记录.md",
         "27-项目评价与状态总结.md",
         "28-V3C第二轮与最小单机表现宿主记录.md",
+        "29-ATB承载V3运行逻辑与行动内可回退意图任务档案.md",
     ]
     for name in required:
         if not (DOCS / name).exists():

@@ -465,13 +465,30 @@ public sealed class CharacterDomain : IDisposable
 
             var preview = _backend.PreviewOrder(order.Definition);
             var stamp = new ReadoutStamp(_lastWorldTick, _assemblyVersion, preview.BackendVersion);
+
+            // Derive the "after one execution" expected resource from the CURRENT snapshot plus
+            // the engine's forwarded future deltas. This is a prediction only: it never writes
+            // back to the engine (CaptureResource is read-only), never touches MatchState, and
+            // lives on the owner-private readout with the same stamp as its invalidation key.
+            var current = _backend.CaptureResource();
+            var expected = new ExpectedResourceView(
+                current.BackendVersion,
+                current.JarCount,
+                current.JarCapacity,
+                current.LiquidStocks,
+                preview.LiquidConsumed,
+                preview.LiquidRecovered,
+                preview.LiquidTransferred,
+                preview.SessionRevision);
+
             next[order.Id] = new OrderMonitorReadout(
                 order.Id,
                 stamp,
                 preview.Feasible,
                 preview.ErrorCode,
                 preview.PlannerCost,
-                preview.TotalJars);
+                preview.TotalJars,
+                expected);
             _events.Add(new OrderMonitorRefreshedEvent(
                 NextEventSequence(),
                 order.Id,

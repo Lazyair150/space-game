@@ -118,6 +118,9 @@ static object BuildOutput(string command, ContentPackV2 document, ContentBalance
             counts = new
             {
                 shapes = report.ShapeCount,
+                weaponCategories = report.WeaponCategoryCount,
+                weapons = report.WeaponCount,
+                skills = report.SkillCount,
                 roles = report.RoleCount,
                 producers = report.ProducerCount,
                 workbenches = report.WorkbenchCount,
@@ -135,6 +138,17 @@ static object BuildOutput(string command, ContentPackV2 document, ContentBalance
             valid = true,
             contentVersion = document.ContentVersion,
             contentHash = report.ContentHash,
+            counts = new
+            {
+                shapes = report.ShapeCount,
+                weaponCategories = report.WeaponCategoryCount,
+                weapons = report.WeaponCount,
+                skills = report.SkillCount,
+                roles = report.RoleCount,
+                producers = report.ProducerCount,
+                workbenches = report.WorkbenchCount,
+                orders = report.OrderCount,
+            },
             report.Combinations,
         },
     };
@@ -160,7 +174,8 @@ static void WriteText(string command, ContentPackV2 document, ContentBalanceRepo
     {
         Console.WriteLine(
             $"OK contentVersion={document.ContentVersion} packId={document.PackId} version={document.Version} " +
-            $"contentHash={report.ContentHash} shapes={report.ShapeCount} roles={report.RoleCount} " +
+            $"contentHash={report.ContentHash} shapes={report.ShapeCount} weaponCategories={report.WeaponCategoryCount} " +
+            $"weapons={report.WeaponCount} skills={report.SkillCount} roles={report.RoleCount} " +
             $"producers={report.ProducerCount} workbenches={report.WorkbenchCount} orders={report.OrderCount}");
         return;
     }
@@ -169,6 +184,9 @@ static void WriteText(string command, ContentPackV2 document, ContentBalanceRepo
     {
         Console.WriteLine(
             $"ENUMERATE contentVersion={document.ContentVersion} contentHash={report.ContentHash} " +
+            $"shapes={report.ShapeCount} weaponCategories={report.WeaponCategoryCount} " +
+            $"weapons={report.WeaponCount} skills={report.SkillCount} roles={report.RoleCount} " +
+            $"producers={report.ProducerCount} workbenches={report.WorkbenchCount} orders={report.OrderCount} " +
             $"combinations={report.Combinations.FeasibleCombinations}/{report.Combinations.TotalCombinations}");
         foreach (var pair in report.Combinations.Pairs)
         {
@@ -183,7 +201,10 @@ static void WriteText(string command, ContentPackV2 document, ContentBalanceRepo
     Console.WriteLine("ATB Duel content balance report (content v2)");
     Console.WriteLine($"Content: {report.PackId} {report.Version} / format {report.ContentVersion}");
     Console.WriteLine($"Content hash: {report.ContentHash}");
-    Console.WriteLine($"Counts: shapes={report.ShapeCount} roles={report.RoleCount} producers={report.ProducerCount} workbenches={report.WorkbenchCount} orders={report.OrderCount}");
+        Console.WriteLine(
+            $"Counts: shapes={report.ShapeCount} weaponCategories={report.WeaponCategoryCount} " +
+            $"weapons={report.WeaponCount} skills={report.SkillCount} roles={report.RoleCount} " +
+            $"producers={report.ProducerCount} workbenches={report.WorkbenchCount} orders={report.OrderCount}");
     Console.WriteLine($"Reward mapping: {report.RewardMapping}");
     Console.WriteLine();
     Console.WriteLine("Orders:");

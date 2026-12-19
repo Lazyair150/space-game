@@ -49,7 +49,7 @@ public sealed class PublicSurfaceTests
     [Fact]
     public void Version_is_preview_start()
     {
-        Assert.Equal("0.1.0-preview.1", AtbDuelApi.Version);
+        Assert.Equal("0.1.0-preview.4", AtbDuelApi.Version);
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public sealed class PublicSurfaceTests
             "  prop Reject : ActionReject",
             "  prop StepIndex : Int32",
             "static class AtbDuelApi",
-            "  const Version : String = 0.1.0-preview.1",
+            "  const Version : String = 0.1.0-preview.4",
             "enum AuthorityRejectCode",
             "  VersionMismatch = 0",
             "  MalformedIntent = 1",
@@ -289,6 +289,19 @@ public sealed class PublicSurfaceTests
             "  UnitRemoved = 16",
             "  UnitAdvanced = 17",
             "  GameEnded = 18",
+            "class ProjectedExpectedResource",
+            "  prop CurrentBackendVersion : Int32",
+            "  prop JarCapacity : Int32",
+            "  prop JarCount : Int32",
+            "  prop LiquidConsumed : Int32",
+            "  prop LiquidRecovered : Int32",
+            "  prop LiquidStocks : IReadOnlyList`1",
+            "  prop LiquidTransferred : Int32",
+            "  prop SessionRevision : Int64",
+            "class ProjectedLiquidStock",
+            "  prop AvailableCount : Int32",
+            "  prop Count : Int32",
+            "  prop Liquid : Int32",
             "enum ProjectedModuleKind",
             "  Producer = 0",
             "  Workbench = 1",
@@ -301,6 +314,7 @@ public sealed class PublicSurfaceTests
             "  prop Viewer : ViewerScope",
             "class ReadoutProjection",
             "  prop ErrorCode : String",
+            "  prop ExpectedResource : ProjectedExpectedResource",
             "  prop Feasible : Boolean",
             "  prop ModuleId : Int32",
             "  prop PlannerCost : Int32",
@@ -354,6 +368,8 @@ public sealed class PublicSurfaceTests
             "  prop MaxHp : Int32",
             "  prop Progress : Int32",
             "  prop RevealedWeaponIds : IReadOnlyList`1",
+            "  prop RoleId : String",
+            "  prop RoleName : String",
             "  prop Side : PlayerSide",
             "  prop TickTarget : Int32",
             "  prop UnitId : Int32",

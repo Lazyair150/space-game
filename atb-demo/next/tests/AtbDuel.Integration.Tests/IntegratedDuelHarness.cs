@@ -20,7 +20,7 @@ internal static class IntegrationFixtures
     public static readonly ShapeId Wood = new("wood");
 
     public static RoleCoreDefinition Role(int baseTick = 2, int maxHp = 10, int capacity = 4)
-        => new(RoleId, "集成测试角色", maxHp, baseTick, ["blade"], Wood, LiquidKind.Yin, capacity);
+        => new(RoleId, "集成测试角色", maxHp, baseTick, ["blade"], Wood, LiquidKind.Yin, capacity, "集成测试角色牌");
 
     public static CharacterDomainSetup DomainSetup(
         int unitId,

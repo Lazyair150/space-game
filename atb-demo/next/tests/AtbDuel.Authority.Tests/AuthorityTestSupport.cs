@@ -16,7 +16,7 @@ internal static class AuthorityFixtures
         => $"{prefix}-{Interlocked.Increment(ref _intentCounter)}";
 
     public static RoleCoreDefinition Role(int baseTick = 2, int maxHp = 10, int capacity = 4, string id = "role-r4")
-        => new(id, "R4 role", maxHp, baseTick, ["blade"], Wood, LiquidKind.Yin, capacity);
+        => new(id, "R4 role", maxHp, baseTick, ["blade"], Wood, LiquidKind.Yin, capacity, "R4 role persona");
 
     public static CharacterDomainSetup Domain(
         int unitId,

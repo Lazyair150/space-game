@@ -7,6 +7,19 @@ public sealed class ContentModelTests
 {
     private static RoleCoreDefinition ValidRole() => DomainFixtures.Role();
 
+    private static CharacterContentPack CatalogPack() => new(
+        "base",
+        "2.2.0",
+        DomainFixtures.Shapes,
+        [DomainFixtures.Role()],
+        [DomainFixtures.Producer()],
+        [DomainFixtures.Workbench()],
+        [DomainFixtures.Order()],
+        [new WeaponCategoryDefinition("blade", "刀剑")],
+        [new WeaponDefinition("w-blade", "试刃", "blade", 1, 2, 1, WeaponTargetMode.Single, 0, "中")],
+        [new SkillDefinition("sk-blade", "试技", "blade", SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, 1, 3, 1, false)],
+        [new RoleKitDefinition("role-wood", "prod", "wb", "order")]);
+
     [Fact]
     public void Built_in_shape_catalog_has_five_semantic_labels_and_extension_is_versioned()
     {
@@ -43,12 +56,14 @@ public sealed class ContentModelTests
             [],
             new ShapeId("unknown"),
             LiquidKind.Empty,
-            0);
+            0,
+            "");
         var codes = ContentValidation.Validate(invalid, shapes).Select(e => e.Code).ToArray();
         Assert.Equal(
             [
                 "role.id.empty",
                 "role.name.empty",
+                "role.persona.empty",
                 "role.hp.invalid",
                 "role.tick.invalid",
                 "role.capacity.invalid",
@@ -106,12 +121,16 @@ public sealed class ContentModelTests
         var shapes = DomainFixtures.Shapes;
         var validPack = new CharacterContentPack(
             "base",
-            "2.0.0",
+            "2.2.0",
             shapes,
             [DomainFixtures.Role()],
             [DomainFixtures.Producer()],
             [DomainFixtures.Workbench()],
-            [DomainFixtures.Order()]);
+            [DomainFixtures.Order()],
+            [new WeaponCategoryDefinition("blade", "刀剑")],
+            [new WeaponDefinition("w-blade", "试刃", "blade", 1, 2, 1, WeaponTargetMode.Single, 0, "中")],
+            [new SkillDefinition("sk-blade", "试技", "blade", SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, 1, 3, 1, false)],
+            [new RoleKitDefinition("role-wood", "prod", "wb", "order")]);
         Assert.Empty(ContentValidation.Validate(validPack));
 
         var invalidProducerJarWithoutShape = new ProducerModuleDefinition("bad-p", 1, ProducerOutputKind.Jar, 1, 2, null, LiquidKind.Yin);
@@ -137,6 +156,13 @@ public sealed class ContentModelTests
         Assert.Contains("workbench.shape.unknown", workbenchCodes);
         Assert.Contains("workbench.acceptedLiquid.duplicate", workbenchCodes);
         Assert.Contains("workbench.stored.invalid", workbenchCodes);
+        Assert.Equal(
+            ["workbench.stored.invalid"],
+            ContentValidation.Validate(
+                    DomainFixtures.Workbench() with { StoredLiquidType = LiquidKind.Empty, StoredLiquidCount = 0 },
+                    shapes)
+                .Select(e => e.Code)
+                .ToArray());
 
         var badOrder = new OrderModuleDefinition(
             "",
@@ -167,6 +193,79 @@ public sealed class ContentModelTests
         Assert.Contains("pack.producer.duplicate@producers[1].definitionId", first);
         Assert.Contains("pack.workbench.duplicate@workbenches[1].definitionId", first);
         Assert.Contains("pack.order.duplicate@orders[1].definitionId", first);
+    }
+
+    [Fact]
+    public void Content_2_1_catalog_validation_reports_blank_values_duplicates_and_unknown_references()
+    {
+        var valid = CatalogPack();
+        Assert.Empty(ContentValidation.Validate(valid));
+
+        var absent = valid with { WeaponCategories = [], Weapons = [], Skills = [] };
+        var absentCodes = ContentValidation.Validate(absent).Select(e => e.Code).ToArray();
+        Assert.Contains("pack.weaponCategories.empty", absentCodes);
+        Assert.Contains("pack.weapons.empty", absentCodes);
+        Assert.Contains("pack.skills.empty", absentCodes);
+
+        var badCategory = new WeaponCategoryDefinition("", "", null);
+        Assert.Equal(
+            ["weaponCategory.id.empty", "weaponCategory.name.empty"],
+            ContentValidation.Validate(badCategory).Select(e => e.Code).ToArray());
+
+        var badWeapon = new WeaponDefinition("", "", "", 0, 0, 0, (WeaponTargetMode)999, 0, "");
+        Assert.Equal(
+            [
+                "weapon.id.empty",
+                "weapon.name.empty",
+                "weapon.category.empty",
+                "weapon.hitCount.invalid",
+                "weapon.damagePerHit.invalid",
+                "weapon.range.invalid",
+                "weapon.targetMode.invalid",
+                "weapon.weight.empty",
+            ],
+            ContentValidation.Validate(badWeapon).Select(e => e.Code).ToArray());
+
+        var badSkill = new SkillDefinition("", "", "", (SkillEffect)999, (SkillTargetSide)999, (WeaponTargetMode)999, 0, 0, 0, false);
+        Assert.Equal(
+            [
+                "skill.id.empty",
+                "skill.name.empty",
+                "skill.category.empty",
+                "skill.effect.invalid",
+                "skill.targetSide.invalid",
+                "skill.targetMode.invalid",
+                "skill.range.invalid",
+                "skill.value.invalid",
+                "skill.maxTargets.invalid",
+            ],
+            ContentValidation.Validate(badSkill).Select(e => e.Code).ToArray());
+
+        var unknownReference = valid with
+        {
+            Roles = [DomainFixtures.Role() with { WeaponCategories = ["missing"] }],
+            Weapons = [valid.Weapons[0] with { Category = "missing" }],
+            Skills = [valid.Skills[0] with { Category = "missing" }],
+        };
+        var referenceErrors = ContentValidation.Validate(unknownReference).Select(e => e.Code + "@" + e.Path).ToArray();
+        Assert.Contains("role.weaponCategory.unknown@roles[0].weaponCategories[0]", referenceErrors);
+        Assert.Contains("weapon.category.unknown@weapons[0].category", referenceErrors);
+        Assert.Contains("skill.category.unknown@skills[0].category", referenceErrors);
+
+        var duplicate = valid with
+        {
+            WeaponCategories = [valid.WeaponCategories[0], valid.WeaponCategories[0]],
+            Weapons = [valid.Weapons[0], valid.Weapons[0]],
+            Skills = [valid.Skills[0], valid.Skills[0]],
+        };
+        var duplicateErrors = ContentValidation.Validate(duplicate).Select(e => e.Code + "@" + e.Path).ToArray();
+        Assert.Contains("pack.weaponCategory.duplicate@weaponCategories[1].id", duplicateErrors);
+        Assert.Contains("pack.weapon.duplicate@weapons[1].id", duplicateErrors);
+        Assert.Contains("pack.skill.duplicate@skills[1].id", duplicateErrors);
+
+        // A declared category may exist without any role or weapon reference.
+        var orphan = valid with { WeaponCategories = [valid.WeaponCategories[0], new WeaponCategoryDefinition("orphan", "未用类别")] };
+        Assert.Empty(ContentValidation.Validate(orphan));
     }
 
     [Fact]

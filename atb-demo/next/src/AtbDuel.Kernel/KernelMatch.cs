@@ -371,6 +371,21 @@ internal sealed class KernelMatch
         return _actionPipeline.PreviewPlan(_state, _state.Battle.PendingUnitId!.Value, plan);
     }
 
+    /// <summary>
+    /// G3 kernel base: open a pure, owner-private simulation trail for the pending actor.
+    /// Bound to the current turn only; no legal turn yields null. The trail runs on a cloned
+    /// root and never writes to this match, emits events or advances RNG.
+    /// </summary>
+    public SimulationSession? BeginSimulation()
+    {
+        if (CheckTurn() is not null)
+        {
+            return null;
+        }
+
+        return SimulationSession.Begin(_state, _state.Battle.PendingUnitId!.Value, _actionPipeline);
+    }
+
     public PlanSubmission SubmitPlan(KernelPlan plan)
     {
         var turn = CheckTurn();
