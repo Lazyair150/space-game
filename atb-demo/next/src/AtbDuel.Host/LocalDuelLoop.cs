@@ -47,9 +47,6 @@ public sealed class LocalDuelLoop : IDisposable
     public HostPreparationResponse ApplyPreparation(HostPreparationRequest request)
         => Invoke(service => service.ApplyPreparation(request));
 
-    public HostControlResponse ApplyControl(HostControlOperation operation)
-        => Invoke(service => service.ApplyControl(operation));
-
     public HostReplayExportDto ExportReadOnlyReplay()
         => Invoke(service => service.ExportReadOnlyReplay());
 

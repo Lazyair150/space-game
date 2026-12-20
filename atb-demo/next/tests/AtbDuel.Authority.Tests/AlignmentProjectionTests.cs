@@ -6,7 +6,7 @@ using Xunit;
 
 namespace AtbDuel.Authority.Tests;
 
-/// <summary>Black-box checks for ADR-0026: manual pause, terminal fault quarantine, and owner-full replay.</summary>
+/// <summary>Black-box checks for ADR-0026: terminal fault quarantine and owner-full replay.</summary>
 public sealed class AlignmentProjectionTests
 {
     private sealed class FaultSwitch
@@ -50,33 +50,6 @@ public sealed class AlignmentProjectionTests
     {
         public ICharacterDomainBackend Create(CharacterDomainBackendSpec spec)
             => new FaultingBackend(new V3DomainBackend(spec), faults, spec.Setup.Id.Value);
-    }
-
-    [Fact]
-    public void Manual_pause_blocks_intent_and_resume_continues_only_after_repeated_single_steps()
-    {
-        using var session = AuthorityFixtures.NewSession();
-        AuthorityFixtures.BindBoth(session);
-        AuthorityFixtures.Begin(session);
-
-        var beforeTick = session.GetView(ViewerScope.Spectator).Battle.WorldTick;
-        var beforeRevision = session.Revision;
-
-        session.Pause();
-        Assert.Equal(AuthoritySessionStatus.Paused, session.Status);
-        Assert.Equal(AuthoritySessionStatus.Paused, session.GetView(ViewerScope.Player0).Status);
-        var rejected = session.SubmitIntent(
-            PlayerSide.Player0,
-            AuthorityFixtures.Intent(session, PlayerSide.Player0, IntentKind.AdvanceTick));
-        Assert.False(rejected.Accepted);
-        Assert.Equal(AuthorityRejectCode.SessionPaused, rejected.Reject);
-        Assert.Equal(beforeTick, session.GetView(ViewerScope.Spectator).Battle.WorldTick);
-        Assert.Equal(beforeRevision, session.Revision);
-
-        session.Resume();
-        Assert.Equal(AuthoritySessionStatus.Active, session.Status);
-        AuthorityFixtures.Advance(session);
-        Assert.Equal(beforeTick + 1, session.GetView(ViewerScope.Spectator).Battle.WorldTick);
     }
 
     [Fact]

@@ -7,7 +7,6 @@ const API = {
   intent: "/api/intent",
   draft: "/api/draft",
   preparation: "/api/preparation",
-  control: "/api/control",
   replay: "/api/replay",
 };
 
@@ -152,21 +151,6 @@ async function requestJson(url, body) {
     throw new Error("HTTP " + response.status);
   }
   return response.json();
-}
-
-async function applyControl(operation) {
-  if (busy) return;
-  busy = true;
-  try {
-    const result = await requestJson(API.control, { operation });
-    state = result.state;
-    setNotice(result.accepted ? "" : "当前会话状态不允许这项时间操作。");
-    render();
-  } catch (error) {
-    showNoticeForCurrentSurface("时间控制失败：" + error.message);
-  } finally {
-    busy = false;
-  }
 }
 
 async function fetchReadOnlyReplay() {
@@ -360,7 +344,7 @@ function renderBanner() {
   const view = state.view;
   if (view.status === "Faulted") {
     banner.className = "banner loss";
-    banner.textContent = "故障隔离：角色世界提交故障已被吸收为不可恢复终态（CommitFaulted）。本局不能暂停恢复、推进、提交或采用草稿，只能查看回放或开始新局。";
+    banner.textContent = "故障隔离：角色世界提交故障已被吸收为不可恢复终态（CommitFaulted）。本局不能继续推进、提交或采用草稿，只能查看只读回放或开始新局。";
     return;
   }
   if (view.status !== "Completed") {
@@ -633,10 +617,7 @@ function renderActions() {
   root.replaceChildren();
   const view = state.view;
   if (view.status === "Paused") {
-    root.appendChild(el("div", "empty-note", "时间已暂停：生产、ATB 读条和订单调度都不再推进。未确认的行动草稿已失效。"));
-    const group = el("div", "group");
-    group.appendChild(button("继续时间（Resume）", () => applyControl("Resume"), "secondary"));
-    root.appendChild(group);
+    root.appendChild(el("div", "empty-note", "会话处于历史暂停状态：本页面不提供时间控制入口，请开始新对局或查看只读回放。"));
     return;
   }
   if (view.status === "Faulted") {
@@ -650,10 +631,9 @@ function renderActions() {
 
   const battle = view.battle;
   if (!state.awaitingHuman) {
-    root.appendChild(el("div", "empty-note", "当前没有轮到你行动（等待读条或对手处理）。"));
+    root.appendChild(el("div", "empty-note", "手动时间：当前没有轮到你行动。点击下方「继续」只会显式推进一个世界 tick，不会自动跑时；读条完成后请等待手动操作。"));
     const group = el("div", "group");
-    group.appendChild(button("单步：推进时间（AdvanceTick）", () => submitIntent({ kind: "AdvanceTick" }), "secondary"));
-    group.appendChild(button("暂停时间（Pause）", () => applyControl("Pause"), "secondary"));
+    group.appendChild(button("继续：单步推进 1 tick（AdvanceTick）", () => submitIntent({ kind: "AdvanceTick" }), "secondary"));
     root.appendChild(group);
     return;
   }
@@ -668,8 +648,7 @@ function renderActions() {
     )
   );
   const clock = el("div", "group time-controls");
-  clock.appendChild(el("span", "muted", "手动时间控制：单步推进由下方按钮触发，不会自动跑时。"));
-  clock.appendChild(button("暂停时间（Pause）", () => applyControl("Pause"), "secondary"));
+  clock.appendChild(el("span", "muted", "手动时间：现在轮到你行动；请从下方选择行动。生产与读条只随显式单步前进，不会自动跑时。"));
   root.appendChild(clock);
 
   const branchView = state.draft?.view ?? view;

@@ -18,11 +18,6 @@ public sealed class HostNewGameRequest
     public ulong? Seed { get; init; }
 }
 
-public sealed class HostControlRequest
-{
-    public HostControlOperation? Operation { get; init; }
-}
-
 /// <summary>The local page's draft commands. Identity and authority-specific values stay on the Host.</summary>
 public enum HostDraftOperation
 {
@@ -73,20 +68,6 @@ public enum HostPreparationOperation
     Lock = 2,
     BeginBattle = 3,
 }
-
-/// <summary>Local clock controls. Only Pause/Resume change the existing Authority lifecycle;
-/// time otherwise advances solely through ordinary single-step AdvanceTick intents.</summary>
-public enum HostControlOperation
-{
-    Pause = 0,
-    Resume = 1,
-}
-
-public sealed record HostControlResponse(
-    HostControlOperation Operation,
-    bool Accepted,
-    AuthoritySessionStatus? Status,
-    HostStateDto State);
 
 /// <summary>Viewer-scoped read-only replay export. There is deliberately no import/restore API.</summary>
 public sealed record HostReplayExportDto(
@@ -245,27 +226,6 @@ public sealed class LocalDuelService : IDisposable
             }
 
             return new HostIntentResponse(ack, Snapshot());
-        }
-    }
-
-    public HostControlResponse ApplyControl(HostControlOperation operation)
-    {
-        lock (_gate)
-        {
-            var session = RequireBattleSession();
-            var accepted = false;
-            if (operation == HostControlOperation.Pause && session.Status == AuthoritySessionStatus.Active)
-            {
-                session.Pause();
-                accepted = true;
-            }
-            else if (operation == HostControlOperation.Resume && session.Status == AuthoritySessionStatus.Paused)
-            {
-                session.Resume();
-                accepted = true;
-            }
-
-            return new HostControlResponse(operation, accepted, session.Status, Snapshot());
         }
     }
 

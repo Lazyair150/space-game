@@ -597,7 +597,7 @@ public sealed class HostHttpTests
     }
 
     [Fact]
-    public async Task Host_pause_resume_and_read_only_replay_share_the_same_projection()
+    public async Task Host_exports_read_only_replay_without_a_pause_resume_control_surface()
     {
         using var host = await HostProcess.StartAsync();
         using var client = host.Client;
@@ -618,27 +618,19 @@ public sealed class HostHttpTests
         Assert.Equal(initial.View.Battle.WorldTick, replay.Replay.FinalView.Battle.WorldTick);
         Assert.Contains("\"world\":{\"zones\":", await client.GetStringAsync("/api/replay", TestContext.Current.CancellationToken), StringComparison.OrdinalIgnoreCase);
 
-        var paused = await PostAsync<HostControlResponse>(client, "/api/control", new { operation = "Pause" });
-        Assert.True(paused.Accepted);
-        Assert.Equal(AuthoritySessionStatus.Paused, paused.Status);
-        Assert.Equal(AuthoritySessionStatus.Paused, paused.State.View!.Status);
-        Assert.Equal(beforeRevision, paused.State.View.Battle.Revision);
-        var rejected = await PostAsync<HostIntentResponse>(client, "/api/intent", new { kind = "AdvanceTick" });
-        Assert.False(rejected.Ack.Accepted);
-        Assert.Equal(AuthorityRejectCode.SessionPaused, rejected.Ack.Reject);
-        Assert.Equal(beforeTick, rejected.State.View!.Battle.WorldTick);
+        var firstReplayJson = await client.GetStringAsync("/api/replay", TestContext.Current.CancellationToken);
+        var secondReplayJson = await client.GetStringAsync("/api/replay", TestContext.Current.CancellationToken);
+        Assert.Equal(firstReplayJson, secondReplayJson);
+        var unchanged = await GetAsync<HostStateDto>(client, "/api/state");
+        Assert.Equal(beforeRevision, unchanged.View!.Battle.Revision);
+        Assert.Equal(beforeTick, unchanged.View.Battle.WorldTick);
 
-        var resumed = await PostAsync<HostControlResponse>(client, "/api/control", new { operation = "Resume" });
-        Assert.True(resumed.Accepted);
-        Assert.Equal(AuthoritySessionStatus.Active, resumed.Status);
-        var advanced = await PostAsync<HostIntentResponse>(
-            client, "/api/intent", new { kind = "SubmitPlan", plan = new { steps = Array.Empty<object>() } });
-        Assert.True(advanced.Ack.Accepted, $"SubmitPlan after resume: {advanced.Ack.Reject}/{advanced.Ack.ActionReject?.Code}");
-        Assert.True(advanced.State.View!.Battle.Revision > beforeRevision);
+        // G7 (m15043) is deliberately presentation-only: the local Host exposes no
+        // pause/resume control and no automatic clock. Only explicit AdvanceTick intents move time.
+        using var removedControl = await client.PostAsJsonAsync(
+            "/api/control", new { operation = "Pause" }, JsonOptions, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, removedControl.StatusCode);
 
-        using var bad = await client.PostAsJsonAsync(
-            "/api/control", new { operation = "AdvanceTick" }, JsonOptions, TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
     }
 
     private static async Task<HostStateDto> PlayToCompletionAsync(HttpClient client, ulong seed)

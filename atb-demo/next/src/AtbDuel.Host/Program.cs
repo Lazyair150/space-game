@@ -72,16 +72,6 @@ app.MapGet("/api/replay", (LocalDuelLoop host) =>
     }
 });
 
-app.MapPost("/api/control", (HostControlRequest? request, LocalDuelLoop host) =>
-{
-    if (request?.Operation is not { } operation || !Enum.IsDefined(operation))
-    {
-        return Results.BadRequest(new { error = "Control operation must be Pause or Resume." });
-    }
-
-    return Results.Ok(host.ApplyControl(operation));
-});
-
 app.MapPost("/api/new", (HostNewGameRequest? request, LocalDuelLoop host) =>
     Results.Ok(host.Reset(request?.Seed)));
 
