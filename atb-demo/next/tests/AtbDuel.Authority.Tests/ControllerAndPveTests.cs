@@ -89,6 +89,29 @@ public sealed class ControllerAndPveTests
     }
 
     [Fact]
+    public void Rebind_controller_is_allowed_only_in_setup_and_does_not_alter_roster_or_revision()
+    {
+        using var session = AuthorityFixtures.NewSession(
+            seed: 19,
+            AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 4),
+            AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 5, maxHp: 4));
+        session.BindController(PlayerSide.Player0, new LocalHumanController());
+        session.BindController(PlayerSide.Player1, new LocalHumanController("external-p1"));
+        var revision = session.Revision;
+        var digest = session.ExportReplayDigest();
+
+        session.RebindController(PlayerSide.Player1, new BaselineAiController("host-p1"));
+        Assert.IsType<BaselineAiController>(session.GetControllerBinding(PlayerSide.Player1)!.Controller);
+        Assert.Equal(revision, session.Revision);
+        Assert.Equal(digest, session.ExportReplayDigest());
+
+        AuthorityFixtures.Begin(session);
+        Assert.Throws<InvalidOperationException>(
+            () => session.RebindController(PlayerSide.Player1, new LocalHumanController("too-late-p1")));
+        Assert.IsType<BaselineAiController>(session.GetControllerBinding(PlayerSide.Player1)!.Controller);
+    }
+
+    [Fact]
     public void Swapping_controllers_does_not_change_rules_or_outcomes()
     {
         string RunWith(string mode)

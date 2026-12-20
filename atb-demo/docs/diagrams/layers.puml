@@ -1,0 +1,73 @@
+@startuml atb-next-layers
+' atb-demo/next 程序集分层与依赖方向。
+' 事实来源：next/src/*/*.csproj 的 ProjectReference；
+' tests/AtbDuel.Architecture.Tests/DependencyDirectionTests.cs；docs/39 §2.3。
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam packageStyle rectangle
+
+package "公开契约层（零项目引用）" {
+  [AtbDuel.Contracts\n意图/投影/快照/回放/enum\nVersion 0.1.0-preview.5] as Contracts
+}
+
+package "规则内核层（零项目引用）" {
+  [AtbDuel.Kernel\n回合/读条/动作管线/KernelMatch\nSimulationSession/Facts/回放\n无公开类型] as Kernel
+}
+
+package "角色层（零项目引用）" {
+  [AtbDuel.Characters\nCharacterDomain/模块实例/内容模型\nICharacterDomainBackend 端口\nShapeCatalog/Liquids] as Characters
+}
+
+package "资源世界层（v3 核心搬入）" {
+  [AtbDuel.ResourceWorld.Contracts\nV3 DTO/V3ApiVersion preview.25\n零依赖] as RWContracts
+  [AtbDuel.ResourceWorld.Core\nDomain(World/Zone/Workbench/Jar)\nSolving(Execution/Scheduler/Model)\n零依赖] as RWCore
+  [AtbDuel.ResourceWorld.Runtime\nV3WorldSession（唯一公开门面）\ninternal mapper/projector] as RWRuntime
+}
+
+package "适配与协议层" {
+  [AtbDuel.V3Integration\nV3DomainBackend : 角色域后端\nResourceWorldIdentity] as V3Integration
+  [AtbDuel.Transport\n进程内消息 + 草稿线协议\nClientMessage/ServerMessage/DraftRequest] as Transport
+}
+
+package "权威层" {
+  [AtbDuel.Authority\n唯一权威 AuthoritySession\n意图/草稿/准备/事务/投影/控制器/网关] as Authority
+}
+
+package "宿主表现层" {
+  [AtbDuel.Host\n5188 本地单机 Host\nProgram/LocalDuelLoop/LocalDuelService\nwwwroot(index.html/app.js/styles.css)] as Host
+}
+
+RWRuntime --> RWContracts : 使用 DTO
+RWRuntime --> RWCore : 驱动规则
+V3Integration --> Characters : 实现角色域端口
+V3Integration --> RWRuntime : 经公开门面
+Transport --> Contracts : 消息信封引用契约
+Authority --> Contracts : 意图/投影/回放
+Authority --> Kernel : 规则推演/回放
+Authority --> Characters : 角色域/后端策略
+Authority --> V3Integration : 后端工厂/身份
+Authority --> Transport : 进程内线协议网关
+Host --> Contracts : 投影 DTO
+Host --> Authority : 直接调用(非线协议)
+Host --> Characters : 内容目录
+
+note bottom of Contracts
+  与 Kernel、Characters 一样是零项目引用工程。
+  InternalsVisibleTo：Kernel → Kernel.Tests/Integration.Tests/Authority。
+end note
+
+note bottom of Kernel
+  架构测试强制：Kernel 无 public 类型；公开签名不出现内核类型。
+  Authority 创建比赛使用默认 ActionRegistry，尚不能外部注入自定义注册表。
+end note
+
+note bottom of V3Integration
+  v3 核心已搬入 AtbDuel.ResourceWorld.*；next 不再引用 v3/ 目录。
+  v3/ 冻结为参考原型，不作为运行时或被引用。
+end note
+
+note bottom of Host
+  Host 直接调用 AuthoritySession，不消费 F3 进程内草稿线协议
+  （ADR-0006 白名单禁止 Host 依赖 Transport）。
+end note
+@enduml

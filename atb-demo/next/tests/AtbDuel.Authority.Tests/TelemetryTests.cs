@@ -50,6 +50,7 @@ public sealed class TelemetryTests
                             new ActionPlanStep
                             {
                                 ActionId = "combat.order",
+                                TargetUnitId = 2,
                                 OptionId = readout.ModuleId,
                                 OptionVersion = readout.Token,
                             },

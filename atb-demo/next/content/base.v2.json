@@ -1,7 +1,7 @@
 {
-  "contentVersion": "2.2.0",
+  "contentVersion": "2.5.0",
   "packId": "base",
-  "version": "2.2.0",
+  "version": "2.5.0",
   "weaponCategories": [
     {
       "id": "axe_hammer",
@@ -369,468 +369,27 @@
   },
   "ruleset": {
     "cellsPerSide": 3,
-    "unitsPerSide": 3,
     "handSize": 6,
     "weaponsPerUnit": 2,
     "orderSchedulerBudget": 64
   },
-  "roles": [
-    {
-      "id": "c01",
-      "name": "铁摩",
-      "persona": "力大心直，只信硬碰硬",
-      "maxHp": 13,
-      "baseTick": 10,
-      "weaponCategories": [
-        "axe_hammer",
-        "long_weapon"
-      ],
-      "shape": "wood",
-      "liquid": "Yin",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c02",
-      "name": "石敢当",
-      "persona": "沉稳如山，守的就是一口气",
-      "maxHp": 13,
-      "baseTick": 10,
-      "weaponCategories": [
-        "axe_hammer",
-        "sword_blade"
-      ],
-      "shape": "fire",
-      "liquid": "Yang",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c03",
-      "name": "雷破天",
-      "persona": "性烈如火，出手必求一击致命",
-      "maxHp": 11,
-      "baseTick": 9,
-      "weaponCategories": [
-        "axe_hammer",
-        "sword_blade"
-      ],
-      "shape": "earth",
-      "liquid": "Yin",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c04",
-      "name": "赵长风",
-      "persona": "枪法大家，进退有度",
-      "maxHp": 11,
-      "baseTick": 8,
-      "weaponCategories": [
-        "long_weapon",
-        "sword_blade"
-      ],
-      "shape": "metal",
-      "liquid": "Yang",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c05",
-      "name": "梅映雪",
-      "persona": "剑意清冷，招式干净利落",
-      "maxHp": 9,
-      "baseTick": 8,
-      "weaponCategories": [
-        "sword_blade",
-        "short_weapon"
-      ],
-      "shape": "water",
-      "liquid": "Yin",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c06",
-      "name": "燕轻掠",
-      "persona": "身法极快，最喜贴身缠斗",
-      "maxHp": 8,
-      "baseTick": 7,
-      "weaponCategories": [
-        "short_weapon",
-        "hidden_weapon"
-      ],
-      "shape": "wood",
-      "liquid": "Yang",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c07",
-      "name": "柳三变",
-      "persona": "刀法诡变，擅长后发制人",
-      "maxHp": 10,
-      "baseTick": 8,
-      "weaponCategories": [
-        "sword_blade",
-        "short_weapon"
-      ],
-      "shape": "fire",
-      "liquid": "Yin",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c08",
-      "name": "花无缺",
-      "persona": "神箭手，目光所及皆为靶心",
-      "maxHp": 9,
-      "baseTick": 8,
-      "weaponCategories": [
-        "bow_crossbow",
-        "long_weapon"
-      ],
-      "shape": "earth",
-      "liquid": "Yang",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c09",
-      "name": "云中鹤",
-      "persona": "远程好手，专挑人多处放箭",
-      "maxHp": 8,
-      "baseTick": 8,
-      "weaponCategories": [
-        "bow_crossbow",
-        "hidden_weapon"
-      ],
-      "shape": "metal",
-      "liquid": "Yin",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c10",
-      "name": "袖中客",
-      "persona": "暗器名家，出手神出鬼没",
-      "maxHp": 8,
-      "baseTick": 7,
-      "weaponCategories": [
-        "hidden_weapon",
-        "short_weapon"
-      ],
-      "shape": "water",
-      "liquid": "Yang",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c11",
-      "name": "铁山靠",
-      "persona": "膀大腰圆，靠一身横肉硬扛",
-      "maxHp": 13,
-      "baseTick": 10,
-      "weaponCategories": [
-        "axe_hammer",
-        "sword_blade"
-      ],
-      "shape": "wood",
-      "liquid": "Yin",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c12",
-      "name": "白无涯",
-      "persona": "剑走轻灵，一招快过一招",
-      "maxHp": 9,
-      "baseTick": 7,
-      "weaponCategories": [
-        "sword_blade",
-        "short_weapon"
-      ],
-      "shape": "fire",
-      "liquid": "Yang",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c13",
-      "name": "独孤行",
-      "persona": "孤剑独行，宁折不弯",
-      "maxHp": 10,
-      "baseTick": 8,
-      "weaponCategories": [
-        "sword_blade",
-        "long_weapon"
-      ],
-      "shape": "earth",
-      "liquid": "Yin",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c14",
-      "name": "霸天锤",
-      "persona": "憨直暴烈，抡起锤子不管不顾",
-      "maxHp": 12,
-      "baseTick": 10,
-      "weaponCategories": [
-        "axe_hammer",
-        "long_weapon"
-      ],
-      "shape": "metal",
-      "liquid": "Yang",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c15",
-      "name": "陆青锋",
-      "persona": "名门正派，剑法堂堂正正",
-      "maxHp": 11,
-      "baseTick": 9,
-      "weaponCategories": [
-        "sword_blade",
-        "long_weapon"
-      ],
-      "shape": "water",
-      "liquid": "Yin",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c16",
-      "name": "霍流星",
-      "persona": "使软兵的江湖浪子，谁都摸不准他的路数",
-      "maxHp": 9,
-      "baseTick": 8,
-      "weaponCategories": [
-        "hidden_weapon",
-        "long_weapon"
-      ],
-      "shape": "wood",
-      "liquid": "Yang",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c17",
-      "name": "花间影",
-      "persona": "女子侠客，短刃贴身，快如惊鸿",
-      "maxHp": 8,
-      "baseTick": 7,
-      "weaponCategories": [
-        "short_weapon",
-        "hidden_weapon"
-      ],
-      "shape": "fire",
-      "liquid": "Yin",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c18",
-      "name": "陈铁枪",
-      "persona": "行伍出身，长枪挑得稳准狠",
-      "maxHp": 12,
-      "baseTick": 9,
-      "weaponCategories": [
-        "long_weapon",
-        "axe_hammer"
-      ],
-      "shape": "earth",
-      "liquid": "Yang",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c19",
-      "name": "南宫逸",
-      "persona": "世家公子，剑气纵横又不失从容",
-      "maxHp": 10,
-      "baseTick": 8,
-      "weaponCategories": [
-        "sword_blade",
-        "bow_crossbow"
-      ],
-      "shape": "metal",
-      "liquid": "Yin",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c20",
-      "name": "秦重",
-      "persona": "一刀断岳，力道刚猛无俦",
-      "maxHp": 12,
-      "baseTick": 9,
-      "weaponCategories": [
-        "sword_blade",
-        "axe_hammer"
-      ],
-      "shape": "water",
-      "liquid": "Yang",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c21",
-      "name": "百里追",
-      "persona": "轻功卓绝，专取人性命于无形",
-      "maxHp": 8,
-      "baseTick": 7,
-      "weaponCategories": [
-        "short_weapon",
-        "sword_blade"
-      ],
-      "shape": "wood",
-      "liquid": "Yin",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c22",
-      "name": "周铁布",
-      "persona": "一身横练功夫，最能耗",
-      "maxHp": 13,
-      "baseTick": 10,
-      "weaponCategories": [
-        "axe_hammer",
-        "sword_blade"
-      ],
-      "shape": "fire",
-      "liquid": "Yang",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c23",
-      "name": "温玉",
-      "persona": "绵里藏针，看着温和下手极准",
-      "maxHp": 9,
-      "baseTick": 8,
-      "weaponCategories": [
-        "short_weapon",
-        "hidden_weapon"
-      ],
-      "shape": "earth",
-      "liquid": "Yin",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c24",
-      "name": "薛神射",
-      "persona": "箭无虚发，远处取人首级",
-      "maxHp": 9,
-      "baseTick": 9,
-      "weaponCategories": [
-        "bow_crossbow",
-        "hidden_weapon"
-      ],
-      "shape": "metal",
-      "liquid": "Yang",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c25",
-      "name": "慕容寒",
-      "persona": "枪剑双绝，攻守兼备",
-      "maxHp": 11,
-      "baseTick": 8,
-      "weaponCategories": [
-        "long_weapon",
-        "sword_blade"
-      ],
-      "shape": "water",
-      "liquid": "Yin",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c26",
-      "name": "阿飞",
-      "persona": "流浪刀客，快刀求生",
-      "maxHp": 9,
-      "baseTick": 7,
-      "weaponCategories": [
-        "short_weapon",
-        "sword_blade"
-      ],
-      "shape": "wood",
-      "liquid": "Yang",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c27",
-      "name": "洪七",
-      "persona": "豪气干云，大开大合",
-      "maxHp": 12,
-      "baseTick": 9,
-      "weaponCategories": [
-        "sword_blade",
-        "axe_hammer"
-      ],
-      "shape": "fire",
-      "liquid": "Yin",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c28",
-      "name": "段无影",
-      "persona": "暗器与毒手并用，防不胜防",
-      "maxHp": 8,
-      "baseTick": 7,
-      "weaponCategories": [
-        "hidden_weapon",
-        "short_weapon"
-      ],
-      "shape": "earth",
-      "liquid": "Yang",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c29",
-      "name": "司徒远",
-      "persona": "站得远、看得清，远程调度全场",
-      "maxHp": 10,
-      "baseTick": 9,
-      "weaponCategories": [
-        "bow_crossbow",
-        "long_weapon"
-      ],
-      "shape": "metal",
-      "liquid": "Yin",
-      "resourceZoneInitialCapacity": 6
-    },
-    {
-      "id": "c30",
-      "name": "莫千军",
-      "persona": "万夫莫敌，重兵压阵",
-      "maxHp": 13,
-      "baseTick": 10,
-      "weaponCategories": [
-        "axe_hammer",
-        "long_weapon"
-      ],
-      "shape": "water",
-      "liquid": "Yang",
-      "resourceZoneInitialCapacity": 6
-    }
-  ],
   "producers": [
     {
-      "definitionId": "prod.wood.jar.yin",
-      "intervalTicks": 4,
-      "outputKind": "Jar",
-      "amountPerCycle": 1,
-      "bufferCapacity": 2,
-      "shape": "wood",
-      "liquid": "Yin"
-    },
-    {
-      "definitionId": "prod.wood.jar.yang",
+      "definitionId": "prod.earth.jar.yang",
       "intervalTicks": 5,
       "outputKind": "Jar",
       "amountPerCycle": 1,
       "bufferCapacity": 2,
-      "shape": "wood",
+      "shape": "earth",
       "liquid": "Yang"
     },
     {
-      "definitionId": "prod.wood.liquid",
-      "intervalTicks": 3,
-      "outputKind": "Liquid",
-      "amountPerCycle": 2,
-      "bufferCapacity": 3,
-      "shape": null,
-      "liquid": "Yang"
-    },
-    {
-      "definitionId": "prod.fire.jar.yin",
+      "definitionId": "prod.earth.jar.yin",
       "intervalTicks": 4,
       "outputKind": "Jar",
       "amountPerCycle": 1,
       "bufferCapacity": 2,
-      "shape": "fire",
+      "shape": "earth",
       "liquid": "Yin"
     },
     {
@@ -843,48 +402,12 @@
       "liquid": "Yang"
     },
     {
-      "definitionId": "prod.fire.liquid",
-      "intervalTicks": 3,
-      "outputKind": "Liquid",
-      "amountPerCycle": 2,
-      "bufferCapacity": 3,
-      "shape": null,
-      "liquid": "Yin"
-    },
-    {
-      "definitionId": "prod.earth.jar.yin",
+      "definitionId": "prod.fire.jar.yin",
       "intervalTicks": 4,
       "outputKind": "Jar",
       "amountPerCycle": 1,
       "bufferCapacity": 2,
-      "shape": "earth",
-      "liquid": "Yin"
-    },
-    {
-      "definitionId": "prod.earth.jar.yang",
-      "intervalTicks": 5,
-      "outputKind": "Jar",
-      "amountPerCycle": 1,
-      "bufferCapacity": 2,
-      "shape": "earth",
-      "liquid": "Yang"
-    },
-    {
-      "definitionId": "prod.earth.liquid",
-      "intervalTicks": 3,
-      "outputKind": "Liquid",
-      "amountPerCycle": 2,
-      "bufferCapacity": 3,
-      "shape": null,
-      "liquid": "Yang"
-    },
-    {
-      "definitionId": "prod.metal.jar.yin",
-      "intervalTicks": 4,
-      "outputKind": "Jar",
-      "amountPerCycle": 1,
-      "bufferCapacity": 2,
-      "shape": "metal",
+      "shape": "fire",
       "liquid": "Yin"
     },
     {
@@ -897,21 +420,12 @@
       "liquid": "Yang"
     },
     {
-      "definitionId": "prod.metal.liquid",
-      "intervalTicks": 3,
-      "outputKind": "Liquid",
-      "amountPerCycle": 2,
-      "bufferCapacity": 3,
-      "shape": null,
-      "liquid": "Yin"
-    },
-    {
-      "definitionId": "prod.water.jar.yin",
+      "definitionId": "prod.metal.jar.yin",
       "intervalTicks": 4,
       "outputKind": "Jar",
       "amountPerCycle": 1,
       "bufferCapacity": 2,
-      "shape": "water",
+      "shape": "metal",
       "liquid": "Yin"
     },
     {
@@ -924,31 +438,48 @@
       "liquid": "Yang"
     },
     {
-      "definitionId": "prod.water.liquid",
-      "intervalTicks": 3,
-      "outputKind": "Liquid",
-      "amountPerCycle": 2,
-      "bufferCapacity": 3,
-      "shape": null,
+      "definitionId": "prod.water.jar.yin",
+      "intervalTicks": 4,
+      "outputKind": "Jar",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": "water",
+      "liquid": "Yin"
+    },
+    {
+      "definitionId": "prod.wood.jar.yang",
+      "intervalTicks": 5,
+      "outputKind": "Jar",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": "wood",
       "liquid": "Yang"
+    },
+    {
+      "definitionId": "prod.wood.jar.yin",
+      "intervalTicks": 4,
+      "outputKind": "Jar",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": "wood",
+      "liquid": "Yin"
     }
   ],
   "workbenches": [
     {
-      "definitionId": "wb.main.wood",
+      "definitionId": "wb.main.earth",
       "slot": "Main",
       "jarCapacity": 6,
       "liquidCapacity": 6,
       "mainShapes": [
-        "wood",
-        "water"
+        "earth",
+        "metal"
       ],
       "extraShapes": [
-        "earth"
+        "water"
       ],
       "acceptedLiquids": [
-        "Yin",
-        "Yang"
+        "Yin"
       ],
       "storedLiquidType": "Yin",
       "storedLiquidCount": 0
@@ -972,63 +503,29 @@
       "storedLiquidCount": 0
     },
     {
-      "definitionId": "wb.main.earth",
+      "definitionId": "wb.main.wood",
       "slot": "Main",
       "jarCapacity": 6,
       "liquidCapacity": 6,
       "mainShapes": [
-        "earth",
-        "metal"
-      ],
-      "extraShapes": [
+        "wood",
         "water"
       ],
-      "acceptedLiquids": [
-        "Yin"
-      ],
-      "storedLiquidType": "Yin",
-      "storedLiquidCount": 0
-    },
-    {
-      "definitionId": "wb.sec.yin",
-      "slot": "Secondary",
-      "jarCapacity": 4,
-      "liquidCapacity": 4,
-      "mainShapes": [
-        "wood",
-        "fire"
-      ],
       "extraShapes": [
-        "metal"
-      ],
-      "acceptedLiquids": [
-        "Yin"
-      ],
-      "storedLiquidType": "Yin",
-      "storedLiquidCount": 0
-    },
-    {
-      "definitionId": "wb.sec.yang",
-      "slot": "Secondary",
-      "jarCapacity": 4,
-      "liquidCapacity": 4,
-      "mainShapes": [
-        "water",
         "earth"
       ],
-      "extraShapes": [
-        "fire"
-      ],
       "acceptedLiquids": [
+        "Yin",
         "Yang"
       ],
-      "storedLiquidType": "Yang",
+      "storedLiquidType": "Yin",
       "storedLiquidCount": 0
     }
   ],
   "orders": [
     {
       "definitionId": "order.01",
+      "skillId": "sk_axe",
       "type": "A",
       "requirements": [
         {
@@ -1037,10 +534,11 @@
           "count": 2
         }
       ],
-      "difficulty": 1
+      "difficulty": 5
     },
     {
       "definitionId": "order.02",
+      "skillId": "sk_sword",
       "type": "B",
       "requirements": [
         {
@@ -1049,10 +547,11 @@
           "count": 2
         }
       ],
-      "difficulty": 2
+      "difficulty": 3
     },
     {
       "definitionId": "order.03",
+      "skillId": "sk_dagger",
       "type": "A",
       "requirements": [
         {
@@ -1061,10 +560,11 @@
           "count": 3
         }
       ],
-      "difficulty": 3
+      "difficulty": 5
     },
     {
       "definitionId": "order.04",
+      "skillId": "sk_spear",
       "type": "B",
       "requirements": [
         {
@@ -1077,6 +577,7 @@
     },
     {
       "definitionId": "order.05",
+      "skillId": "sk_bow",
       "type": "A",
       "requirements": [
         {
@@ -1085,27 +586,29 @@
           "count": 2
         }
       ],
-      "difficulty": 5
+      "difficulty": 2
     },
     {
       "definitionId": "order.06",
+      "skillId": "sk_hidden",
       "type": "B",
       "requirements": [
-        {
-          "shape": "wood",
-          "liquid": "Yang",
-          "count": 2
-        },
         {
           "shape": "water",
           "liquid": "Yang",
           "count": 1
+        },
+        {
+          "shape": "wood",
+          "liquid": "Yang",
+          "count": 2
         }
       ],
-      "difficulty": 1
+      "difficulty": 3
     },
     {
       "definitionId": "order.07",
+      "skillId": "sk_axe",
       "type": "A",
       "requirements": [
         {
@@ -1119,10 +622,11 @@
           "count": 2
         }
       ],
-      "difficulty": 2
+      "difficulty": 5
     },
     {
       "definitionId": "order.08",
+      "skillId": "sk_sword",
       "type": "B",
       "requirements": [
         {
@@ -1140,46 +644,49 @@
     },
     {
       "definitionId": "order.09",
+      "skillId": "sk_dagger",
       "type": "A",
       "requirements": [
-        {
-          "shape": "wood",
-          "liquid": "Yin",
-          "count": 3
-        },
         {
           "shape": "fire",
           "liquid": "Yin",
           "count": 2
-        }
-      ],
-      "difficulty": 4
-    },
-    {
-      "definitionId": "order.10",
-      "type": "B",
-      "requirements": [
-        {
-          "shape": "water",
-          "liquid": "Yang",
-          "count": 3
         },
         {
-          "shape": "earth",
-          "liquid": "Yang",
-          "count": 2
+          "shape": "wood",
+          "liquid": "Yin",
+          "count": 3
         }
       ],
       "difficulty": 5
     },
     {
+      "definitionId": "order.10",
+      "skillId": "sk_spear",
+      "type": "B",
+      "requirements": [
+        {
+          "shape": "earth",
+          "liquid": "Yang",
+          "count": 2
+        },
+        {
+          "shape": "water",
+          "liquid": "Yang",
+          "count": 3
+        }
+      ],
+      "difficulty": 4
+    },
+    {
       "definitionId": "order.11",
+      "skillId": "sk_bow",
       "type": "A",
       "requirements": [
         {
-          "shape": "wood",
+          "shape": "earth",
           "liquid": "Yin",
-          "count": 4
+          "count": 2
         },
         {
           "shape": "fire",
@@ -1187,17 +694,23 @@
           "count": 3
         },
         {
-          "shape": "earth",
+          "shape": "wood",
           "liquid": "Yin",
-          "count": 2
+          "count": 4
         }
       ],
-      "difficulty": 1
+      "difficulty": 2
     },
     {
       "definitionId": "order.12",
+      "skillId": "sk_hidden",
       "type": "B",
       "requirements": [
+        {
+          "shape": "fire",
+          "liquid": "Yang",
+          "count": 2
+        },
         {
           "shape": "metal",
           "liquid": "Yang",
@@ -1207,196 +720,701 @@
           "shape": "water",
           "liquid": "Yang",
           "count": 3
-        },
-        {
-          "shape": "fire",
-          "liquid": "Yang",
-          "count": 2
         }
       ],
-      "difficulty": 2
+      "difficulty": 3
     }
   ],
-  "roleKits": [
+  "roles": [
     {
-      "roleId": "c01",
-      "producerId": "prod.wood.jar.yin",
-      "workbenchId": "wb.main.wood",
-      "orderId": "order.01"
+      "id": "c01",
+      "name": "铁摩",
+      "persona": "力大心直，只信硬碰硬",
+      "maxHp": 13,
+      "baseTick": 10,
+      "weaponCategories": [
+        "axe_hammer",
+        "long_weapon"
+      ],
+      "world": {
+        "shape": "wood",
+        "liquid": "Yin",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.wood.jar.yin",
+        "workbenchId": "wb.main.wood",
+        "orderId": "order.01",
+        "currentWeaponId": "w01",
+        "reserveWeaponId": "w02"
+      }
     },
     {
-      "roleId": "c02",
-      "producerId": "prod.fire.jar.yang",
-      "workbenchId": "wb.main.fire",
-      "orderId": "order.02"
+      "id": "c02",
+      "name": "石敢当",
+      "persona": "沉稳如山，守的就是一口气",
+      "maxHp": 13,
+      "baseTick": 10,
+      "weaponCategories": [
+        "axe_hammer",
+        "sword_blade"
+      ],
+      "world": {
+        "shape": "fire",
+        "liquid": "Yang",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.fire.jar.yang",
+        "workbenchId": "wb.main.fire",
+        "orderId": "order.02",
+        "currentWeaponId": "w02",
+        "reserveWeaponId": "w03"
+      }
     },
     {
-      "roleId": "c03",
-      "producerId": "prod.earth.jar.yin",
-      "workbenchId": "wb.main.earth",
-      "orderId": "order.03"
+      "id": "c03",
+      "name": "雷破天",
+      "persona": "性烈如火，出手必求一击致命",
+      "maxHp": 11,
+      "baseTick": 9,
+      "weaponCategories": [
+        "axe_hammer",
+        "sword_blade"
+      ],
+      "world": {
+        "shape": "earth",
+        "liquid": "Yin",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.earth.jar.yin",
+        "workbenchId": "wb.main.earth",
+        "orderId": "order.03",
+        "currentWeaponId": "w03",
+        "reserveWeaponId": "w04"
+      }
     },
     {
-      "roleId": "c04",
-      "producerId": "prod.metal.jar.yang",
-      "workbenchId": "wb.main.fire",
-      "orderId": "order.04"
+      "id": "c04",
+      "name": "赵长风",
+      "persona": "枪法大家，进退有度",
+      "maxHp": 11,
+      "baseTick": 8,
+      "weaponCategories": [
+        "long_weapon",
+        "sword_blade"
+      ],
+      "world": {
+        "shape": "metal",
+        "liquid": "Yang",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.metal.jar.yang",
+        "workbenchId": "wb.main.fire",
+        "orderId": "order.04",
+        "currentWeaponId": "w08",
+        "reserveWeaponId": "w14"
+      }
     },
     {
-      "roleId": "c05",
-      "producerId": "prod.water.jar.yin",
-      "workbenchId": "wb.main.wood",
-      "orderId": "order.05"
+      "id": "c05",
+      "name": "梅映雪",
+      "persona": "剑意清冷，招式干净利落",
+      "maxHp": 9,
+      "baseTick": 8,
+      "weaponCategories": [
+        "sword_blade",
+        "short_weapon"
+      ],
+      "world": {
+        "shape": "water",
+        "liquid": "Yin",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.water.jar.yin",
+        "workbenchId": "wb.main.wood",
+        "orderId": "order.05",
+        "currentWeaponId": "w14",
+        "reserveWeaponId": "w15"
+      }
     },
     {
-      "roleId": "c06",
-      "producerId": "prod.wood.jar.yang",
-      "workbenchId": "wb.main.wood",
-      "orderId": "order.06"
+      "id": "c06",
+      "name": "燕轻掠",
+      "persona": "身法极快，最喜贴身缠斗",
+      "maxHp": 8,
+      "baseTick": 7,
+      "weaponCategories": [
+        "short_weapon",
+        "hidden_weapon"
+      ],
+      "world": {
+        "shape": "wood",
+        "liquid": "Yang",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.wood.jar.yang",
+        "workbenchId": "wb.main.wood",
+        "orderId": "order.06",
+        "currentWeaponId": "w18",
+        "reserveWeaponId": "w05"
+      }
     },
     {
-      "roleId": "c07",
-      "producerId": "prod.fire.jar.yin",
-      "workbenchId": "wb.main.fire",
-      "orderId": "order.09"
+      "id": "c07",
+      "name": "柳三变",
+      "persona": "刀法诡变，擅长后发制人",
+      "maxHp": 10,
+      "baseTick": 8,
+      "weaponCategories": [
+        "sword_blade",
+        "short_weapon"
+      ],
+      "world": {
+        "shape": "fire",
+        "liquid": "Yin",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.fire.jar.yin",
+        "workbenchId": "wb.main.fire",
+        "orderId": "order.09",
+        "currentWeaponId": "w03",
+        "reserveWeaponId": "w04"
+      }
     },
     {
-      "roleId": "c08",
-      "producerId": "prod.earth.jar.yang",
-      "workbenchId": "wb.main.earth",
-      "orderId": "order.10"
+      "id": "c08",
+      "name": "花无缺",
+      "persona": "神箭手，目光所及皆为靶心",
+      "maxHp": 9,
+      "baseTick": 8,
+      "weaponCategories": [
+        "bow_crossbow",
+        "long_weapon"
+      ],
+      "world": {
+        "shape": "earth",
+        "liquid": "Yang",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.earth.jar.yang",
+        "workbenchId": "wb.main.earth",
+        "orderId": "order.10",
+        "currentWeaponId": "w08",
+        "reserveWeaponId": "w09"
+      }
     },
     {
-      "roleId": "c09",
-      "producerId": "prod.metal.jar.yin",
-      "workbenchId": "wb.main.fire",
-      "orderId": "order.08"
+      "id": "c09",
+      "name": "云中鹤",
+      "persona": "远程好手，专挑人多处放箭",
+      "maxHp": 8,
+      "baseTick": 8,
+      "weaponCategories": [
+        "bow_crossbow",
+        "hidden_weapon"
+      ],
+      "world": {
+        "shape": "metal",
+        "liquid": "Yin",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.metal.jar.yin",
+        "workbenchId": "wb.main.fire",
+        "orderId": "order.08",
+        "currentWeaponId": "w11",
+        "reserveWeaponId": "w12"
+      }
     },
     {
-      "roleId": "c10",
-      "producerId": "prod.water.jar.yang",
-      "workbenchId": "wb.main.wood",
-      "orderId": "order.06"
+      "id": "c10",
+      "name": "袖中客",
+      "persona": "暗器名家，出手神出鬼没",
+      "maxHp": 8,
+      "baseTick": 7,
+      "weaponCategories": [
+        "hidden_weapon",
+        "short_weapon"
+      ],
+      "world": {
+        "shape": "water",
+        "liquid": "Yang",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.water.jar.yang",
+        "workbenchId": "wb.main.wood",
+        "orderId": "order.06",
+        "currentWeaponId": "w12",
+        "reserveWeaponId": "w15"
+      }
     },
     {
-      "roleId": "c11",
-      "producerId": "prod.wood.jar.yin",
-      "workbenchId": "wb.main.wood",
-      "orderId": "order.09"
+      "id": "c11",
+      "name": "铁山靠",
+      "persona": "膀大腰圆，靠一身横肉硬扛",
+      "maxHp": 13,
+      "baseTick": 10,
+      "weaponCategories": [
+        "axe_hammer",
+        "sword_blade"
+      ],
+      "world": {
+        "shape": "wood",
+        "liquid": "Yin",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.wood.jar.yin",
+        "workbenchId": "wb.main.wood",
+        "orderId": "order.09",
+        "currentWeaponId": "w13",
+        "reserveWeaponId": "w14"
+      }
     },
     {
-      "roleId": "c12",
-      "producerId": "prod.fire.jar.yang",
-      "workbenchId": "wb.main.fire",
-      "orderId": "order.07"
+      "id": "c12",
+      "name": "白无涯",
+      "persona": "剑走轻灵，一招快过一招",
+      "maxHp": 9,
+      "baseTick": 7,
+      "weaponCategories": [
+        "sword_blade",
+        "short_weapon"
+      ],
+      "world": {
+        "shape": "fire",
+        "liquid": "Yang",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.fire.jar.yang",
+        "workbenchId": "wb.main.fire",
+        "orderId": "order.07",
+        "currentWeaponId": "w15",
+        "reserveWeaponId": "w03"
+      }
     },
     {
-      "roleId": "c13",
-      "producerId": "prod.earth.jar.yin",
-      "workbenchId": "wb.main.earth",
-      "orderId": "order.08"
+      "id": "c13",
+      "name": "独孤行",
+      "persona": "孤剑独行，宁折不弯",
+      "maxHp": 10,
+      "baseTick": 8,
+      "weaponCategories": [
+        "sword_blade",
+        "long_weapon"
+      ],
+      "world": {
+        "shape": "earth",
+        "liquid": "Yin",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.earth.jar.yin",
+        "workbenchId": "wb.main.earth",
+        "orderId": "order.08",
+        "currentWeaponId": "w03",
+        "reserveWeaponId": "w04"
+      }
     },
     {
-      "roleId": "c14",
-      "producerId": "prod.metal.jar.yang",
-      "workbenchId": "wb.main.fire",
-      "orderId": "order.12"
+      "id": "c14",
+      "name": "霸天锤",
+      "persona": "憨直暴烈，抡起锤子不管不顾",
+      "maxHp": 12,
+      "baseTick": 10,
+      "weaponCategories": [
+        "axe_hammer",
+        "long_weapon"
+      ],
+      "world": {
+        "shape": "metal",
+        "liquid": "Yang",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.metal.jar.yang",
+        "workbenchId": "wb.main.fire",
+        "orderId": "order.12",
+        "currentWeaponId": "w02",
+        "reserveWeaponId": "w07"
+      }
     },
     {
-      "roleId": "c15",
-      "producerId": "prod.water.jar.yin",
-      "workbenchId": "wb.main.wood",
-      "orderId": "order.05"
+      "id": "c15",
+      "name": "陆青锋",
+      "persona": "名门正派，剑法堂堂正正",
+      "maxHp": 11,
+      "baseTick": 9,
+      "weaponCategories": [
+        "sword_blade",
+        "long_weapon"
+      ],
+      "world": {
+        "shape": "water",
+        "liquid": "Yin",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.water.jar.yin",
+        "workbenchId": "wb.main.wood",
+        "orderId": "order.05",
+        "currentWeaponId": "w07",
+        "reserveWeaponId": "w08"
+      }
     },
     {
-      "roleId": "c16",
-      "producerId": "prod.wood.jar.yang",
-      "workbenchId": "wb.main.wood",
-      "orderId": "order.06"
+      "id": "c16",
+      "name": "霍流星",
+      "persona": "使软兵的江湖浪子，谁都摸不准他的路数",
+      "maxHp": 9,
+      "baseTick": 8,
+      "weaponCategories": [
+        "hidden_weapon",
+        "long_weapon"
+      ],
+      "world": {
+        "shape": "wood",
+        "liquid": "Yang",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.wood.jar.yang",
+        "workbenchId": "wb.main.wood",
+        "orderId": "order.06",
+        "currentWeaponId": "w12",
+        "reserveWeaponId": "w16"
+      }
     },
     {
-      "roleId": "c17",
-      "producerId": "prod.fire.jar.yin",
-      "workbenchId": "wb.main.fire",
-      "orderId": "order.09"
+      "id": "c17",
+      "name": "花间影",
+      "persona": "女子侠客，短刃贴身，快如惊鸿",
+      "maxHp": 8,
+      "baseTick": 7,
+      "weaponCategories": [
+        "short_weapon",
+        "hidden_weapon"
+      ],
+      "world": {
+        "shape": "fire",
+        "liquid": "Yin",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.fire.jar.yin",
+        "workbenchId": "wb.main.fire",
+        "orderId": "order.09",
+        "currentWeaponId": "w15",
+        "reserveWeaponId": "w18"
+      }
     },
     {
-      "roleId": "c18",
-      "producerId": "prod.earth.jar.yang",
-      "workbenchId": "wb.main.earth",
-      "orderId": "order.10"
+      "id": "c18",
+      "name": "陈铁枪",
+      "persona": "行伍出身，长枪挑得稳准狠",
+      "maxHp": 12,
+      "baseTick": 9,
+      "weaponCategories": [
+        "long_weapon",
+        "axe_hammer"
+      ],
+      "world": {
+        "shape": "earth",
+        "liquid": "Yang",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.earth.jar.yang",
+        "workbenchId": "wb.main.earth",
+        "orderId": "order.10",
+        "currentWeaponId": "w16",
+        "reserveWeaponId": "w01"
+      }
     },
     {
-      "roleId": "c19",
-      "producerId": "prod.metal.jar.yin",
-      "workbenchId": "wb.main.fire",
-      "orderId": "order.08"
+      "id": "c19",
+      "name": "南宫逸",
+      "persona": "世家公子，剑气纵横又不失从容",
+      "maxHp": 10,
+      "baseTick": 8,
+      "weaponCategories": [
+        "sword_blade",
+        "bow_crossbow"
+      ],
+      "world": {
+        "shape": "metal",
+        "liquid": "Yin",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.metal.jar.yin",
+        "workbenchId": "wb.main.fire",
+        "orderId": "order.08",
+        "currentWeaponId": "w03",
+        "reserveWeaponId": "w04"
+      }
     },
     {
-      "roleId": "c20",
-      "producerId": "prod.water.jar.yang",
-      "workbenchId": "wb.main.wood",
-      "orderId": "order.10"
+      "id": "c20",
+      "name": "秦重",
+      "persona": "一刀断岳，力道刚猛无俦",
+      "maxHp": 12,
+      "baseTick": 9,
+      "weaponCategories": [
+        "sword_blade",
+        "axe_hammer"
+      ],
+      "world": {
+        "shape": "water",
+        "liquid": "Yang",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.water.jar.yang",
+        "workbenchId": "wb.main.wood",
+        "orderId": "order.10",
+        "currentWeaponId": "w02",
+        "reserveWeaponId": "w03"
+      }
     },
     {
-      "roleId": "c21",
-      "producerId": "prod.wood.jar.yin",
-      "workbenchId": "wb.main.wood",
-      "orderId": "order.11"
+      "id": "c21",
+      "name": "百里追",
+      "persona": "轻功卓绝，专取人性命于无形",
+      "maxHp": 8,
+      "baseTick": 7,
+      "weaponCategories": [
+        "short_weapon",
+        "sword_blade"
+      ],
+      "world": {
+        "shape": "wood",
+        "liquid": "Yin",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.wood.jar.yin",
+        "workbenchId": "wb.main.wood",
+        "orderId": "order.11",
+        "currentWeaponId": "w05",
+        "reserveWeaponId": "w06"
+      }
     },
     {
-      "roleId": "c22",
-      "producerId": "prod.fire.jar.yang",
-      "workbenchId": "wb.main.fire",
-      "orderId": "order.02"
+      "id": "c22",
+      "name": "周铁布",
+      "persona": "一身横练功夫，最能耗",
+      "maxHp": 13,
+      "baseTick": 10,
+      "weaponCategories": [
+        "axe_hammer",
+        "sword_blade"
+      ],
+      "world": {
+        "shape": "fire",
+        "liquid": "Yang",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.fire.jar.yang",
+        "workbenchId": "wb.main.fire",
+        "orderId": "order.02",
+        "currentWeaponId": "w04",
+        "reserveWeaponId": "w13"
+      }
     },
     {
-      "roleId": "c23",
-      "producerId": "prod.earth.jar.yin",
-      "workbenchId": "wb.main.earth",
-      "orderId": "order.03"
+      "id": "c23",
+      "name": "温玉",
+      "persona": "绵里藏针，看着温和下手极准",
+      "maxHp": 9,
+      "baseTick": 8,
+      "weaponCategories": [
+        "short_weapon",
+        "hidden_weapon"
+      ],
+      "world": {
+        "shape": "earth",
+        "liquid": "Yin",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.earth.jar.yin",
+        "workbenchId": "wb.main.earth",
+        "orderId": "order.03",
+        "currentWeaponId": "w15",
+        "reserveWeaponId": "w18"
+      }
     },
     {
-      "roleId": "c24",
-      "producerId": "prod.metal.jar.yang",
-      "workbenchId": "wb.main.fire",
-      "orderId": "order.04"
+      "id": "c24",
+      "name": "薛神射",
+      "persona": "箭无虚发，远处取人首级",
+      "maxHp": 9,
+      "baseTick": 9,
+      "weaponCategories": [
+        "bow_crossbow",
+        "hidden_weapon"
+      ],
+      "world": {
+        "shape": "metal",
+        "liquid": "Yang",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.metal.jar.yang",
+        "workbenchId": "wb.main.fire",
+        "orderId": "order.04",
+        "currentWeaponId": "w18",
+        "reserveWeaponId": "w09"
+      }
     },
     {
-      "roleId": "c25",
-      "producerId": "prod.water.jar.yin",
-      "workbenchId": "wb.main.wood",
-      "orderId": "order.05"
+      "id": "c25",
+      "name": "慕容寒",
+      "persona": "枪剑双绝，攻守兼备",
+      "maxHp": 11,
+      "baseTick": 8,
+      "weaponCategories": [
+        "long_weapon",
+        "sword_blade"
+      ],
+      "world": {
+        "shape": "water",
+        "liquid": "Yin",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.water.jar.yin",
+        "workbenchId": "wb.main.wood",
+        "orderId": "order.05",
+        "currentWeaponId": "w03",
+        "reserveWeaponId": "w04"
+      }
     },
     {
-      "roleId": "c26",
-      "producerId": "prod.wood.jar.yang",
-      "workbenchId": "wb.main.wood",
-      "orderId": "order.06"
+      "id": "c26",
+      "name": "阿飞",
+      "persona": "流浪刀客，快刀求生",
+      "maxHp": 9,
+      "baseTick": 7,
+      "weaponCategories": [
+        "short_weapon",
+        "sword_blade"
+      ],
+      "world": {
+        "shape": "wood",
+        "liquid": "Yang",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.wood.jar.yang",
+        "workbenchId": "wb.main.wood",
+        "orderId": "order.06",
+        "currentWeaponId": "w04",
+        "reserveWeaponId": "w05"
+      }
     },
     {
-      "roleId": "c27",
-      "producerId": "prod.fire.jar.yin",
-      "workbenchId": "wb.main.fire",
-      "orderId": "order.09"
+      "id": "c27",
+      "name": "洪七",
+      "persona": "豪气干云，大开大合",
+      "maxHp": 12,
+      "baseTick": 9,
+      "weaponCategories": [
+        "sword_blade",
+        "axe_hammer"
+      ],
+      "world": {
+        "shape": "fire",
+        "liquid": "Yin",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.fire.jar.yin",
+        "workbenchId": "wb.main.fire",
+        "orderId": "order.09",
+        "currentWeaponId": "w03",
+        "reserveWeaponId": "w04"
+      }
     },
     {
-      "roleId": "c28",
-      "producerId": "prod.earth.jar.yang",
-      "workbenchId": "wb.main.earth",
-      "orderId": "order.10"
+      "id": "c28",
+      "name": "段无影",
+      "persona": "暗器与毒手并用，防不胜防",
+      "maxHp": 8,
+      "baseTick": 7,
+      "weaponCategories": [
+        "hidden_weapon",
+        "short_weapon"
+      ],
+      "world": {
+        "shape": "earth",
+        "liquid": "Yang",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.earth.jar.yang",
+        "workbenchId": "wb.main.earth",
+        "orderId": "order.10",
+        "currentWeaponId": "w12",
+        "reserveWeaponId": "w15"
+      }
     },
     {
-      "roleId": "c29",
-      "producerId": "prod.metal.jar.yin",
-      "workbenchId": "wb.main.fire",
-      "orderId": "order.08"
+      "id": "c29",
+      "name": "司徒远",
+      "persona": "站得远、看得清，远程调度全场",
+      "maxHp": 10,
+      "baseTick": 9,
+      "weaponCategories": [
+        "bow_crossbow",
+        "long_weapon"
+      ],
+      "world": {
+        "shape": "metal",
+        "liquid": "Yin",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.metal.jar.yin",
+        "workbenchId": "wb.main.fire",
+        "orderId": "order.08",
+        "currentWeaponId": "w16",
+        "reserveWeaponId": "w17"
+      }
     },
     {
-      "roleId": "c30",
-      "producerId": "prod.water.jar.yang",
-      "workbenchId": "wb.main.wood",
-      "orderId": "order.12"
+      "id": "c30",
+      "name": "莫千军",
+      "persona": "万夫莫敌，重兵压阵",
+      "maxHp": 13,
+      "baseTick": 10,
+      "weaponCategories": [
+        "axe_hammer",
+        "long_weapon"
+      ],
+      "world": {
+        "shape": "water",
+        "liquid": "Yang",
+        "resourceZoneInitialCapacity": 6
+      },
+      "defaults": {
+        "producerId": "prod.water.jar.yang",
+        "workbenchId": "wb.main.wood",
+        "orderId": "order.12",
+        "currentWeaponId": "w16",
+        "reserveWeaponId": "w01"
+      }
     }
   ]
 }

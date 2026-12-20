@@ -34,6 +34,7 @@ public sealed partial class AuthoritySession : IDisposable
     private readonly AuthoritySetup _setup;
     private readonly KernelMatch _match;
     private readonly Dictionary<UnitId, CharacterDomain> _domains;
+    private Dictionary<UnitId, CharacterDomain>? _stagedDomains;
     private readonly Dictionary<UnitId, KernelSide> _sides;
     private readonly Dictionary<UnitId, (string? Id, string? Name)> _roleIdentities;
     private readonly AuthorityProjector _projector;
@@ -47,6 +48,7 @@ public sealed partial class AuthoritySession : IDisposable
     private readonly List<Action<AuthoritySession>> _history = [];
     private int _projectedEventCursor;
     private int _globalTick;
+    private int _stagedGlobalTick;
     private long _publicRevision;
     private long _peekAuditSequence;
     private AuthoritySessionStatus _status = AuthoritySessionStatus.Setup;
@@ -55,7 +57,7 @@ public sealed partial class AuthoritySession : IDisposable
     private AuthoritySession(AuthoritySetup setup)
     {
         _setup = setup;
-        _orderBridge = new OrderBridge(this, setup.OrderSchedulerBudget);
+        _orderBridge = new OrderBridge(this, setup.OrderSchedulerBudget, setup.Skills);
         _tickBridge = new TickBridge(this);
         _domains = [];
         _sides = [];
@@ -69,7 +71,7 @@ public sealed partial class AuthoritySession : IDisposable
             var kernelSide = (KernelSide)(int)unit.Side;
             _sides[id] = kernelSide;
             _roleIdentities[id] = (unit.RoleId, unit.RoleName);
-            _domains[id] = CharacterDomain.Create(unit.Domain, unit.BackendFactory, unit.Lifecycle);
+            _domains[id] = CharacterDomain.Create(unit.Domain, unit.BackendFactory, unit.LifecycleFactory?.Invoke());
             var map = new Dictionary<int, string>();
             var current = ToWeaponProfile(unit.CurrentWeapon);
             var reserve = ToWeaponProfile(unit.ReserveWeapon);
@@ -98,8 +100,10 @@ public sealed partial class AuthoritySession : IDisposable
         _match = KernelMatch.Create(
             setup.Seed,
             seeds,
+            skills: BuildKernelSkills(setup.Skills),
             orderActions: _orderBridge,
-            tickEndObserver: _tickBridge);
+            tickEndObserver: _tickBridge,
+            cellsPerSide: setup.CellsPerSide);
         _projector = new AuthorityProjector(_sides, weaponIds);
         _projector.RecordState(_match.State);
         _initialViews = new Dictionary<ViewerScope, PlayerView>
@@ -108,6 +112,62 @@ public sealed partial class AuthoritySession : IDisposable
             [ViewerScope.Player1] = BuildView(ViewerScope.Player1),
             [ViewerScope.Spectator] = BuildView(ViewerScope.Spectator),
         };
+    }
+
+    /// <summary>
+    /// The content skill catalog has one neutral description per skill. Orders bind a skill by
+    /// id, while the kernel's active-weapon action resolves the same definition by the current
+    /// weapon's category. Both views are derived from <see cref="AuthoritySetup.Skills"/>; no
+    /// second catalog, ability values or execution rule lives in the Authority.
+    /// </summary>
+    private static IReadOnlyDictionary<string, SkillProfile> BuildKernelSkills(
+        IReadOnlyDictionary<string, SkillDefinition> skills)
+    {
+        var byCategory = new Dictionary<string, SkillProfile>(StringComparer.Ordinal);
+        foreach (var entry in skills.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            var skill = entry.Value;
+            ArgumentNullException.ThrowIfNull(skill, nameof(skills));
+            if (string.IsNullOrWhiteSpace(skill.Category))
+            {
+                throw new ArgumentException($"Skill '{skill.Id}' has no weapon category.", nameof(skills));
+            }
+
+            var profile = new SkillProfile(
+                CategoryId: skill.Category,
+                TargetSide: skill.TargetSide switch
+                {
+                    SkillTargetSide.Enemy => TargetSide.Enemy,
+                    SkillTargetSide.Ally => TargetSide.Ally,
+                    _ => throw new ArgumentOutOfRangeException(nameof(skills), skill.TargetSide, "Unknown skill target side."),
+                },
+                Range: skill.Range,
+                TargetMode: skill.TargetMode switch
+                {
+                    WeaponTargetMode.Single => TargetMode.Single,
+                    WeaponTargetMode.Group => TargetMode.Group,
+                    WeaponTargetMode.Random => TargetMode.Random,
+                    _ => throw new ArgumentOutOfRangeException(nameof(skills), skill.TargetMode, "Unknown skill target mode."),
+                },
+                EffectKind: skill.Effect switch
+                {
+                    SkillEffect.Damage => EffectKind.Damage,
+                    SkillEffect.Heal => EffectKind.Heal,
+                    _ => throw new ArgumentOutOfRangeException(nameof(skills), skill.Effect, "Unknown skill effect."),
+                },
+                Value: skill.Value,
+                MaxTargets: skill.MaxTargets,
+                AllowSelf: skill.AllowSelf);
+
+            if (!byCategory.TryAdd(skill.Category, profile))
+            {
+                throw new ArgumentException(
+                    $"More than one skill is bound to weapon category '{skill.Category}'.",
+                    nameof(skills));
+            }
+        }
+
+        return byCategory;
     }
 
     public static AuthoritySession Create(AuthoritySetup setup)
@@ -166,6 +226,25 @@ public sealed partial class AuthoritySession : IDisposable
 
     public ControllerBinding? GetControllerBinding(PlayerSide seat)
         => _controllers.TryGetValue(seat, out var binding) ? binding : null;
+
+    /// <summary>
+    /// Replaces the controller bound to one seat before play starts. A compiled preparation
+    /// session defaults both seats to external human control; an embedding host may install a
+    /// deterministic opponent controller before submitting BeginBattle without changing drafts
+    /// or the prepared roster. Rebinding is rejected once the session leaves Setup.
+    /// </summary>
+    public AuthoritySession RebindController(PlayerSide seat, IPlayerController controller, bool allowPeek = false)
+    {
+        ArgumentNullException.ThrowIfNull(controller);
+        EnsureNotClosed();
+        if (_status != AuthoritySessionStatus.Setup)
+        {
+            throw new InvalidOperationException("Controllers can only be rebound while the session is in Setup.");
+        }
+
+        _controllers[seat] = new ControllerBinding(seat, controller, allowPeek);
+        return this;
+    }
 
     /// <summary>Invokes the bound controller with its legal projection (and audited peek if explicitly allowed).</summary>
     public ControllerInvocation InvokeController(PlayerSide seat)
@@ -491,6 +570,11 @@ public sealed partial class AuthoritySession : IDisposable
             return RejectAck(envelope.IntentId, AuthorityRejectCode.SessionClosed);
         }
 
+        if (_status == AuthoritySessionStatus.Faulted)
+        {
+            return RejectAck(envelope.IntentId, AuthorityRejectCode.SessionFaulted);
+        }
+
         if (_status == AuthoritySessionStatus.Paused)
         {
             return RejectAck(envelope.IntentId, AuthorityRejectCode.SessionPaused);
@@ -554,9 +638,21 @@ public sealed partial class AuthoritySession : IDisposable
             return RejectAck(envelope.IntentId, AuthorityRejectCode.ActionWindowOpen);
         }
 
-        if (!_match.AdvanceTick())
+        BeginDomainTransaction();
+        try
         {
-            return RejectAck(envelope.IntentId, AuthorityRejectCode.KernelRejected);
+            if (!_match.AdvanceTick())
+            {
+                AbortDomainTransaction();
+                return RejectAck(envelope.IntentId, AuthorityRejectCode.KernelRejected);
+            }
+
+            CommitDomainTransaction();
+        }
+        catch
+        {
+            AbortDomainTransaction();
+            throw;
         }
 
         SyncLifecycle();
@@ -599,7 +695,26 @@ public sealed partial class AuthoritySession : IDisposable
                 s.OptionId,
                 s.OptionVersion))
             .ToArray();
-        var submission = _match.SubmitPlan(new KernelPlan(steps));
+        BeginDomainTransaction();
+        PlanSubmission submission;
+        try
+        {
+            submission = _match.SubmitPlan(new KernelPlan(steps));
+            if (!submission.Accepted)
+            {
+                AbortDomainTransaction();
+            }
+            else
+            {
+                CommitDomainTransaction();
+            }
+        }
+        catch
+        {
+            AbortDomainTransaction();
+            throw;
+        }
+
         if (!submission.Accepted)
         {
             var reject = submission.Reject;
@@ -655,6 +770,14 @@ public sealed partial class AuthoritySession : IDisposable
         InvalidateActionDraft();
         _publicRevision++;
         ProjectNewEvents();
+        if (_domains.Values.Any(domain => domain.IsWorldFaulted))
+        {
+            // CommitFaulted is a non-recoverable quarantine terminal (ADR-0026). It must win
+            // over the ordinary Active/Completed projection derived from the kernel phase.
+            _status = AuthoritySessionStatus.Faulted;
+            InvalidateActionDraft();
+            return;
+        }
         UpdateStatusFromKernel();
     }
 
@@ -809,20 +932,7 @@ public sealed partial class AuthoritySession : IDisposable
         var resource = domain.CaptureResource();
         var modules = domain.Modules
             .OrderBy(m => m.Id.Value)
-            .Select(m => new ModuleProjection
-            {
-                ModuleId = m.Id.Value,
-                DefinitionId = m.DefinitionId,
-                Kind = m.Kind switch
-                {
-                    ModuleKind.Producer => ProjectedModuleKind.Producer,
-                    ModuleKind.Workbench => ProjectedModuleKind.Workbench,
-                    ModuleKind.Order => ProjectedModuleKind.Order,
-                    _ => throw new InvalidOperationException("Unknown module kind: " + m.Kind),
-                },
-                Installed = m.Installed,
-                Enabled = m.Enabled,
-            })
+            .Select(BuildModuleProjection)
             .ToArray();
         var readouts = domain.Readouts
             .OrderBy(r => r.ModuleId.Value)
@@ -847,9 +957,30 @@ public sealed partial class AuthoritySession : IDisposable
                         expected.LiquidTransferred,
                         expected.SessionRevision)
                     : null,
+                Skill = ResolveProjectedOrderSkill(domain, r.ModuleId),
             })
             .ToArray();
         var unit = _match.State.Battle.Find(unitId);
+        var definition = _setup.Units.FirstOrDefault(item => item.UnitId == unitId.Value);
+        var weaponDefinitions = _setup.Units
+            .SelectMany(item => new[] { item.CurrentWeapon, item.ReserveWeapon })
+            .Where(weapon => weapon is not null)
+            .GroupBy(weapon => weapon!.Id, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First()!, StringComparer.Ordinal);
+        ProjectedWeapon? currentWeapon = null;
+        ProjectedWeapon? reserveWeapon = null;
+        if (unit?.Current?.Profile.Id is { } currentId)
+        {
+            currentWeapon = BuildProjectedWeapon(
+                currentId,
+                weaponDefinitions.TryGetValue(currentId, out var currentDefinition) ? currentDefinition : null);
+        }
+        if (unit?.Reserve?.Profile.Id is { } reserveId)
+        {
+            reserveWeapon = BuildProjectedWeapon(
+                reserveId,
+                weaponDefinitions.TryGetValue(reserveId, out var reserveDefinition) ? reserveDefinition : null);
+        }
         return new OwnerUnitProjection
         {
             UnitId = unitId.Value,
@@ -866,20 +997,320 @@ public sealed partial class AuthoritySession : IDisposable
                 LiquidCapacity = resource.LiquidCapacity,
                 Modules = modules,
                 Readouts = readouts,
+                World = BuildWorldDetails(domain.CaptureResourceDetails()),
             },
             CurrentWeaponId = unit?.Current?.Profile.Id,
             ReserveWeaponId = unit?.Reserve?.Profile.Id,
+            CurrentWeapon = currentWeapon,
+            ReserveWeapon = reserveWeapon,
+        };
+    }
+
+    private static ModuleProjection BuildModuleProjection(ModuleInstance module)
+    {
+        var projected = new ModuleProjection
+        {
+            ModuleId = module.Id.Value,
+            DefinitionId = module.DefinitionId,
+            Kind = module.Kind switch
+            {
+                ModuleKind.Producer => ProjectedModuleKind.Producer,
+                ModuleKind.Workbench => ProjectedModuleKind.Workbench,
+                ModuleKind.Order => ProjectedModuleKind.Order,
+                _ => throw new InvalidOperationException("Unknown module kind: " + module.Kind),
+            },
+            Installed = module.Installed,
+            Enabled = module.Enabled,
+        };
+        switch (module)
+        {
+            case ProducerModuleInstance producer:
+                projected = projected with
+                {
+                    Producer = new ProjectedProducerParameters
+                    {
+                        IntervalTicks = producer.Definition.IntervalTicks,
+                        OutputKind = (int)producer.Definition.OutputKind,
+                        AmountPerCycle = producer.Definition.AmountPerCycle,
+                        BufferCapacity = producer.Definition.BufferCapacity,
+                        Shape = producer.Definition.Shape?.Value,
+                        Liquid = (int)producer.Definition.Liquid,
+                        ElapsedTicks = producer.ElapsedTicks,
+                        Buffered = producer.Buffered,
+                    },
+                };
+                break;
+            case WorkbenchModuleInstance workbench:
+                projected = projected with
+                {
+                    Workbench = new ProjectedWorkbenchParameters
+                    {
+                        Slot = (int)workbench.Definition.Slot,
+                        JarCapacity = workbench.Definition.JarCapacity,
+                        LiquidCapacity = workbench.Definition.LiquidCapacity,
+                        StoredLiquidType = (int)workbench.Definition.StoredLiquidType,
+                        StoredLiquidCount = workbench.Definition.StoredLiquidCount,
+                        MainShapes = workbench.Definition.MainShapes.Select(shape => shape.Value).ToArray(),
+                        ExtraShapes = workbench.Definition.ExtraShapes.Select(shape => shape.Value).ToArray(),
+                        AcceptedLiquids = workbench.Definition.AcceptedLiquids.Select(liquid => (int)liquid).ToArray(),
+                        BackendHandle = workbench.Handle?.Value.ToString("N"),
+                    },
+                };
+                break;
+            case OrderModuleInstance order:
+                projected = projected with
+                {
+                    Order = new ProjectedOrderParameters
+                    {
+                        Type = (int)order.Definition.Type,
+                        Difficulty = order.Definition.Difficulty,
+                        SkillId = order.Definition.SkillId,
+                        Requirements = order.Definition.Requirements.Select(requirement => new ProjectedOrderRequirement(
+                            requirement.Shape.Value,
+                            (int)requirement.Liquid,
+                            requirement.Count)).ToArray(),
+                    },
+                };
+                break;
+        }
+        return projected;
+    }
+
+    private static ProjectedResourceWorldDetails? BuildWorldDetails(ResourceWorldDetailsView? details)
+    {
+        if (details is null)
+        {
+            return null;
+        }
+        return new ProjectedResourceWorldDetails
+        {
+            Zones = details.Zones.Select(zone => new ProjectedZoneDetail
+            {
+                Zone = zone.Zone,
+                Version = zone.Version,
+                JarCapacity = zone.JarCapacity,
+                LiquidCapacity = zone.LiquidCapacity,
+                StoredLiquidType = zone.StoredLiquidType,
+                StoredLiquidCount = zone.StoredLiquidCount,
+                ReservedLiquidCount = zone.ReservedLiquidCount,
+                AvailableLiquidCount = zone.AvailableLiquidCount,
+                WorkbenchId = zone.WorkbenchId,
+                SlotGeneration = zone.SlotGeneration,
+                Jars = zone.Jars.Select(jar => new ProjectedJar
+                {
+                    Id = jar.Id,
+                    Shape = jar.Shape,
+                    Liquid = (int)jar.Liquid,
+                    IsLocked = jar.IsLocked,
+                    LockedBy = jar.LockedBy,
+                    LockedExecutionId = jar.LockedExecutionId,
+                    Zone = zone.Zone,
+                }).ToArray(),
+                LiquidStocks = zone.LiquidStocks.Select(stock => new ProjectedLiquidLedger
+                {
+                    Liquid = (int)stock.Liquid,
+                    Count = stock.Count,
+                    ReservedCount = stock.ReservedCount,
+                    AvailableCount = stock.AvailableCount,
+                }).ToArray(),
+                Reservations = zone.Reservations.Select(reservation => new ProjectedLiquidReservation(reservation.ExecutionId, reservation.Count)).ToArray(),
+                AcceptedLiquids = zone.AcceptedLiquids.ToArray(),
+            }).ToArray(),
+            Workbenches = details.Workbenches.Select(workbench => new ProjectedWorkbenchState
+            {
+                Handle = workbench.Handle.ToString("N"),
+                Id = workbench.Id,
+                InstalledAt = workbench.InstalledAt,
+                Generation = workbench.Generation,
+                JarCapacity = workbench.JarCapacity,
+                LiquidCapacity = workbench.LiquidCapacity,
+                MainShapes = workbench.MainShapes.ToArray(),
+                ExtraShapes = workbench.ExtraShapes.ToArray(),
+                AcceptedLiquids = workbench.AcceptedLiquids.ToArray(),
+                StoredLiquidType = workbench.StoredLiquidType,
+                StoredLiquidCount = workbench.StoredLiquidCount,
+                ReservedLiquidCount = workbench.ReservedLiquidCount,
+                AvailableLiquidCount = workbench.AvailableLiquidCount,
+                QueueCount = workbench.QueueCount,
+                JarCount = workbench.JarCount,
+                Queue = workbench.Queue.Select(item => new ProjectedWorkbenchQueueEntry
+                {
+                    ExecutionId = item.ExecutionId,
+                    Operation = item.Operation,
+                    JarShape = item.JarShape,
+                    JarLiquid = item.JarLiquid,
+                    JarExecutionId = item.JarExecutionId,
+                }).ToArray(),
+                PendingResultCount = workbench.PendingResultCount,
+            }).ToArray(),
+            Executions = details.Executions.Select(execution => new ProjectedExecutionState
+            {
+                Handle = execution.Handle,
+                State = execution.State,
+                StepCount = execution.StepCount,
+                EventCount = execution.EventCount,
+                DeliveredJars = execution.DeliveredJars,
+                TotalJars = execution.TotalJars,
+                StageIndex = execution.StageIndex,
+                StageName = execution.StageName,
+                StageOk = execution.StageOk,
+                ActualCost = execution.ActualCost,
+                ExecutionId = execution.ExecutionId,
+            }).ToArray(),
+        };
+    }
+
+    private static ProjectedWeapon BuildProjectedWeapon(string id, DuelWeaponDefinition? definition)
+    {
+        var damage = definition?.DamagePerHit ?? 0;
+        var hits = definition?.HitCount ?? 0;
+        var range = definition?.Range ?? 0;
+        var tick = definition?.TickModifier ?? 0;
+        var category = definition?.CategoryId ?? string.Empty;
+        var mode = definition?.AttackMode switch
+        {
+            DuelAttackMode.Group => ProjectedSkillTargetMode.Group,
+            DuelAttackMode.Random => ProjectedSkillTargetMode.Random,
+            _ => ProjectedSkillTargetMode.Single,
+        };
+        // DuelWeaponDefinition does not carry a target-count field for basic attacks: Single uses
+        // one chosen target; Group/Random target all eligible opponents (see combat candidates).
+        var maxTargets = mode == ProjectedSkillTargetMode.Single ? 1 : 0;
+        return new ProjectedWeapon
+        {
+            Id = id,
+            CategoryId = category,
+            TickModifier = tick,
+            DamagePerHit = damage,
+            HitCount = hits,
+            Range = range,
+            TargetMode = mode,
+            MaxTargets = maxTargets,
+        };
+    }
+
+    private ProjectedOrderSkill? ResolveProjectedOrderSkill(CharacterDomain domain, ModuleInstanceId moduleId)
+    {
+        if (domain.Modules.FirstOrDefault(module => module.Id == moduleId) is not OrderModuleInstance order ||
+            order.Definition.SkillId is not { } skillId ||
+            !_setup.Skills.TryGetValue(skillId, out var skill))
+        {
+            return null;
+        }
+
+        return ProjectSkillMetadata(skill);
+    }
+
+    private static ProjectedOrderSkill ProjectSkillMetadata(SkillDefinition skill)
+    {
+        return new ProjectedOrderSkill
+        {
+            SkillId = skill.Id,
+            Name = skill.Name,
+            Effect = skill.Effect == SkillEffect.Heal ? ProjectedSkillEffect.Heal : ProjectedSkillEffect.Damage,
+            TargetSide = skill.TargetSide == SkillTargetSide.Ally
+                ? ProjectedSkillTargetSide.Ally
+                : ProjectedSkillTargetSide.Enemy,
+            TargetMode = skill.TargetMode switch
+            {
+                WeaponTargetMode.Group => ProjectedSkillTargetMode.Group,
+                WeaponTargetMode.Random => ProjectedSkillTargetMode.Random,
+                _ => ProjectedSkillTargetMode.Single,
+            },
+            Range = skill.Range,
+            Value = skill.Value,
+            MaxTargets = skill.MaxTargets,
+            AllowSelf = skill.AllowSelf,
         };
     }
 
     private CharacterDomain DomainOf(int unitId)
     {
-        if (!_domains.TryGetValue(new UnitId(unitId), out var domain))
+        if (!ActiveDomains.TryGetValue(new UnitId(unitId), out var domain))
         {
             throw new ArgumentOutOfRangeException(nameof(unitId), "Unknown unit id: " + unitId);
         }
 
         return domain;
+    }
+
+    /// <summary>Domains against which the currently executing command runs (transaction branch or root).</summary>
+    private IReadOnlyDictionary<UnitId, CharacterDomain> ActiveDomains => _stagedDomains ?? _domains;
+
+    /// <summary>
+    /// Starts an isolated character-domain branch for one command. Kernel state is already cloned
+    /// by KernelMatch; this extends the same commit boundary over every character domain and the
+    /// cumulative world tick. Nested commands are not allowed.
+    /// </summary>
+    private void BeginDomainTransaction()
+    {
+        if (_stagedDomains is not null)
+        {
+            throw new InvalidOperationException("A character-domain transaction is already active.");
+        }
+
+        var staged = new Dictionary<UnitId, CharacterDomain>();
+        try
+        {
+            foreach (var pair in _domains.OrderBy(p => p.Key))
+            {
+                staged[pair.Key] = pair.Value.CreateFork();
+            }
+
+            _stagedGlobalTick = _globalTick;
+            _stagedDomains = staged;
+        }
+        catch
+        {
+            foreach (var domain in staged.Values)
+            {
+                try
+                {
+                    domain.Dispose();
+                }
+                catch
+                {
+                    // Preserve the original preparation failure.
+                }
+            }
+
+            throw;
+        }
+    }
+
+    private void CommitDomainTransaction()
+    {
+        var staged = _stagedDomains
+            ?? throw new InvalidOperationException("No character-domain transaction is active.");
+        foreach (var pair in _domains.OrderBy(p => p.Key))
+        {
+            pair.Value.AdoptFork(staged[pair.Key]);
+        }
+
+        _globalTick = _stagedGlobalTick;
+        _stagedDomains = null;
+    }
+
+    private void AbortDomainTransaction()
+    {
+        var staged = _stagedDomains;
+        _stagedDomains = null;
+        if (staged is null)
+        {
+            return;
+        }
+
+        foreach (var domain in staged.Values)
+        {
+            try
+            {
+                domain.Dispose();
+            }
+            catch
+            {
+                // The transaction is already abandoned; cleanup cannot revive or mask its cause.
+            }
+        }
     }
 
     private void SyncLifecycle()
@@ -904,9 +1335,17 @@ public sealed partial class AuthoritySession : IDisposable
         // Kernel WorldTick is round-relative and resets when a round settles. Character-domain
         // production/refresh requires a monotonic world timeline, so the authority maintains
         // the cumulative global tick across rounds and drives every domain on that coordinate.
-        _globalTick++;
-        var globalTick = _globalTick;
-        foreach (var pair in _domains.OrderBy(p => p.Key))
+        var globalTick = _stagedDomains is null ? _globalTick + 1 : _stagedGlobalTick + 1;
+        if (_stagedDomains is null)
+        {
+            _globalTick = globalTick;
+        }
+        else
+        {
+            _stagedGlobalTick = globalTick;
+        }
+
+        foreach (var pair in ActiveDomains.OrderBy(p => p.Key))
         {
             var domain = pair.Value;
             if (domain.IsFrozen)
@@ -987,9 +1426,12 @@ public sealed partial class AuthoritySession : IDisposable
     private void EnsureNotClosed()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_status == AuthoritySessionStatus.Closed)
+        if (_status is AuthoritySessionStatus.Closed or AuthoritySessionStatus.Faulted)
         {
-            throw new InvalidOperationException("Authority session is closed.");
+            throw new InvalidOperationException(
+                _status == AuthoritySessionStatus.Faulted
+                    ? "Authority session is faulted and quarantined; start a new duel."
+                    : "Authority session is closed.");
         }
     }
 
@@ -1018,28 +1460,35 @@ public sealed partial class AuthoritySession : IDisposable
         public void OnTickEnded(MatchState state, int worldTick) => owner.OnKernelTickEnded(state, worldTick);
     }
 
-    private sealed class OrderBridge(AuthoritySession owner, int maxSchedulerTicks) : IOrderActionPort
+    private sealed class OrderBridge(
+        AuthoritySession owner,
+        int maxSchedulerTicks,
+        IReadOnlyDictionary<string, SkillDefinition> skills) : IOrderActionPort
     {
         public int MaxSchedulerTicks { get; } = maxSchedulerTicks;
 
         public OrderActionPreview PreviewOrder(OrderActionRequest request)
         {
-            if (!owner._domains.TryGetValue(request.Actor, out var domain))
+            if (!owner.ActiveDomains.TryGetValue(request.Actor, out var domain))
             {
                 return new OrderActionPreview(KernelReadiness.NotFound, 0, 0);
             }
 
             var result = domain.PreviewOrderAction(new ModuleInstanceId(request.OrderId), request.ReadoutVersion);
-            return new OrderActionPreview(MapReadiness(result.Readiness), result.TotalJars, result.PlannerCost);
+            var preview = new OrderActionPreview(MapReadiness(result.Readiness), result.TotalJars, result.PlannerCost);
+            return result.Readiness == Characters.OrderActionReadiness.Feasible
+                ? preview with { Skill = ResolveSkill(domain, request.OrderId) }
+                : preview;
         }
 
         public OrderActionExecution ExecuteOrder(OrderActionRequest request)
         {
-            if (!owner._domains.TryGetValue(request.Actor, out var domain))
+            if (!owner.ActiveDomains.TryGetValue(request.Actor, out var domain))
             {
                 return new OrderActionExecution(OrderActionOutcome.NotStarted, 0, 0, 0, 0);
             }
 
+            var skill = ResolveSkill(domain, request.OrderId);
             var result = domain.ExecuteOrderAction(
                 new ModuleInstanceId(request.OrderId),
                 request.ReadoutVersion,
@@ -1054,7 +1503,45 @@ public sealed partial class AuthoritySession : IDisposable
                 execution.DeliveredJars,
                 execution.TotalJars,
                 execution.EventCount,
-                execution.ActualCost);
+                execution.ActualCost)
+            {
+                Skill = skill,
+            };
+        }
+
+        private OrderSkillSpec? ResolveSkill(CharacterDomain domain, int orderId)
+        {
+            var definition = domain.FindExecutableOrderDefinition(new ModuleInstanceId(orderId));
+            if (definition?.SkillId is not { } skillId || !skills.TryGetValue(skillId, out var skill))
+            {
+                return null;
+            }
+
+            return new OrderSkillSpec(
+                skill.Id,
+                skill.Effect switch
+                {
+                    SkillEffect.Damage => EffectKind.Damage,
+                    SkillEffect.Heal => EffectKind.Heal,
+                    _ => throw new InvalidOperationException($"Unsupported skill effect '{skill.Effect}'."),
+                },
+                skill.TargetSide switch
+                {
+                    SkillTargetSide.Enemy => TargetSide.Enemy,
+                    SkillTargetSide.Ally => TargetSide.Ally,
+                    _ => throw new InvalidOperationException($"Unsupported skill target side '{skill.TargetSide}'."),
+                },
+                skill.TargetMode switch
+                {
+                    WeaponTargetMode.Single => TargetMode.Single,
+                    WeaponTargetMode.Group => TargetMode.Group,
+                    WeaponTargetMode.Random => TargetMode.Random,
+                    _ => throw new InvalidOperationException($"Unsupported skill target mode '{skill.TargetMode}'."),
+                },
+                skill.Range,
+                skill.Value,
+                skill.MaxTargets,
+                skill.AllowSelf);
         }
 
         private static KernelReadiness MapReadiness(DomainReadiness readiness) => readiness switch

@@ -1,0 +1,49 @@
+@startuml submit-flow
+' 一次意图从宿主到公开投影的调用链。事实来源：
+' AuthoritySession.cs、ActionPipeline.cs、V3DomainBackend.cs、AuthorityProjector.cs。
+' 草稿确认与直接提交共用这条公开路径（ConfirmActionDraft → SubmitIntent(SubmitPlan)）。
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+
+actor "本地人类/AI 控制器" as Actor
+participant "Host\nLocalDuelLoop(专用线程)" as Host
+participant "AuthoritySession\nSubmitIntent" as Auth
+participant "CharacterDomain\n角色域" as Domain
+participant "V3DomainBackend\n适配器" as V3
+participant "V3WorldSession\n资源世界" as World
+participant "ActionPipeline\n规则内核" as Kernel
+participant "AuthorityProjector\n投影" as Proj
+
+Actor -> Host : 意图 / 草稿确认
+Host -> Auth : SubmitIntent(seat, envelope)
+Auth -> Auth : 幂等/过期修订校验\n域级事务：候选分叉
+Auth -> Kernel : SubmitPlan → CheckSubmission / Simulate
+Kernel -> Kernel : CheckStructure\n预览不耗 RNG
+Auth -> Domain : ExecuteOrderAction / AdvanceWorldTick
+Domain -> V3 : PreviewOrder / ExecuteOrder / AddJar
+V3 -> World : StartOrder / AdvanceTick（公开门面）
+World --> V3 : V3ExecutionEvent / Snapshot
+V3 --> Domain : OrderExecutionView（终局 Delivered 才有效果）
+Domain --> Auth : 提交候选 / 异常则整体回退
+Auth -> Auth : 成功 adopt 回 live 域\ntick 末观察提交前
+Auth -> Proj : 按 Viewer/Audience/Owner 分发
+Proj --> Auth : PlayerView / ProjectedEvent
+Auth --> Host : IntentAck + 新投影
+Host --> Actor : /api/state 渲染（确认前公开面不变）
+
+note over Auth, Domain
+  接缝③：公开命令用 CharacterDomain 级候选分叉暂存，
+  成功 adopt 回同一 live 域对象，异常整体回退并原抛。
+  正常终局（Failed/Aborted/Cancelled 等）是业务结果，仍提交。
+end note
+
+note over Kernel
+  Simulate 是 Execute/Simulate/PreviewPlan 的单一推演来源（G2）。
+  预览路径不消耗真实 RNG、不发内核事件。
+end note
+
+note over World
+  计划是预测、执行是权威。Jar 交付即销毁、扣存量液；
+  tick 是代价。终局 Delivered 后复用统一目标/伤害/治疗/随机规则（接缝④）。
+end note
+@enduml

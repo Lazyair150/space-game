@@ -1,0 +1,114 @@
+@startuml character-domain-types
+' 角色模块的类型。事实来源：next/src/AtbDuel.Characters/*.cs；
+' 内容定义 2.4.0（30 角色各带完整世界构造）。
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+
+package "Domain（角色域本体）" {
+  class CharacterDomain <<sealed, IDisposable>> {
+    + Create(...) : CharacterDomain
+    + OnWorldTickEnd(tick)
+    + AdoptFork(fork)
+    + CreateProducer / CreateWorkbench / CreateOrder
+    + CaptureReadouts / PreviewOrderAction / ExecuteOrderAction
+  }
+  class CharacterDomainSetup { + Id \n + Backend \n + Modules }
+  abstract class ModuleInstance { + ModuleId \n + DefinitionId \n + Kind }
+  class ProducerModuleInstance
+  class WorkbenchModuleInstance
+  class OrderModuleInstance
+  enum ModuleKind { Producer \n Workbench \n Order }
+  class AssemblyChangeRecord { + FromVersion \n + ToVersion \n + Trigger }
+  enum DomainRejectCode
+  class ReadoutStamp { + WorldTick \n + AssemblyVersion \n + BackendVersion }
+  enum OrderActionReadiness
+  class OrderActionPreviewResult { + Readiness \n + TotalJars \n + PlannerCost }
+  class OrderActionAttemptResult { + Readiness \n + Execution }
+  interface IOrderLifecyclePolicy
+  interface IForkableOrderLifecyclePolicy
+  class StatelessOrderLifecyclePolicy
+  abstract class DomainEvent { + Sequence }
+  class ProducerProducedEvent
+  class ResourceDeliveredEvent
+  class OrderMonitorRefreshedEvent
+  class AssemblyChangedDomainEvent
+  class DomainFrozenEvent
+}
+
+package "Ports（后端端口：隔离 v3）" {
+  interface ICharacterDomainBackend {
+    + BackendId \n + CaptureResource()
+    + AddLiquid / AddJar
+    + InstallWorkbench / RemoveWorkbench
+    + PreviewOrder / ExecuteOrder
+  }
+  interface IForkableCharacterDomainBackend {
+    + CreateFork()
+    + RetainAfterFork(adopted)
+  }
+  interface ICharacterDomainBackendFactory { + Create(spec) }
+  class CharacterDomainBackendSpec { + Shapes \n + Setup }
+  class ResourceView { + Jars \n + Liquids \n + Version }
+  class OrderPreviewView { + Readiness \n + Expected \n + Token }
+  class OrderExecutionView { + Outcome \n + Delivered \n + Events }
+  class BackendModuleHandle { + Guid }
+}
+
+package "Content（内容模型 2.4.0）" {
+  class ContentPackV2 { + Version=2.4.0 \n + Roles \n + Ruleset \n + Skills }
+  class CharacterContentPack
+  class RoleCoreDefinition { + Id \n + Name \n + World : RoleWorldConstructDefinition }
+  class RoleWorldConstructDefinition { + Shape \n + Liquid \n + ZoneCapacity \n + Producer \n + Workbench \n + Order }
+  class OrderModuleDefinition { + SkillId（必填） \n + Requirements }
+  class SkillDefinition { + Effect \n + TargetSide/Mode \n + Range / Value }
+  class ProducerModuleDefinition
+  class WorkbenchModuleDefinition
+  class WeaponDefinition
+  class ShapeCatalog
+  class LiquidKind <<enum>>
+}
+
+CharacterDomain *-- CharacterDomainSetup
+CharacterDomain o-- ModuleInstance
+ModuleInstance <|-- ProducerModuleInstance
+ModuleInstance <|-- WorkbenchModuleInstance
+ModuleInstance <|-- OrderModuleInstance
+ModuleInstance --> ModuleKind
+CharacterDomain --> DomainRejectCode
+CharacterDomain ..> AssemblyChangeRecord
+CharacterDomain ..> OrderActionPreviewResult
+CharacterDomain ..> OrderActionAttemptResult
+IOrderLifecyclePolicy <|-- IForkableOrderLifecyclePolicy
+IForkableOrderLifecyclePolicy <|.. StatelessOrderLifecyclePolicy
+CharacterDomain --> ICharacterDomainBackend : 经端口
+CharacterDomain --> IOrderLifecyclePolicy
+ICharacterDomainBackend <|-- IForkableCharacterDomainBackend
+ICharacterDomainBackend ..> ResourceView
+ICharacterDomainBackend ..> OrderPreviewView
+ICharacterDomainBackend ..> OrderExecutionView
+ICharacterDomainBackendFactory ..> CharacterDomainBackendSpec
+DomainEvent <|-- ProducerProducedEvent
+DomainEvent <|-- ResourceDeliveredEvent
+DomainEvent <|-- OrderMonitorRefreshedEvent
+DomainEvent <|-- AssemblyChangedDomainEvent
+DomainEvent <|-- DomainFrozenEvent
+ContentPackV2 o-- CharacterContentPack
+CharacterContentPack o-- RoleCoreDefinition
+RoleCoreDefinition *-- RoleWorldConstructDefinition
+RoleWorldConstructDefinition --> OrderModuleDefinition
+RoleWorldConstructDefinition --> ProducerModuleDefinition
+RoleWorldConstructDefinition --> WorkbenchModuleDefinition
+OrderModuleDefinition --> SkillDefinition : SkillId 绑定
+SkillDefinition --> LiquidKind
+
+note bottom of CharacterDomain
+  接缝①：角色自带完整世界构造（RoleWorldConstructDefinition），
+  删除了 roleKit 池；准备/宿主只认 role.World。
+  接缝④：订单合法性来自本域已安装/启用订单构造的只读投影。
+end note
+
+note bottom of ICharacterDomainBackend
+  v3 细节全部隔离在适配器之后（V3DomainBackend）；
+  测试可用内存实现替换。IForkable 扩展用于接缝③事务分叉。
+end note
+@enduml

@@ -1,7 +1,7 @@
 using AtbDuel.Characters;
 using AtbDuel.V3Integration;
-using JarSystem.V3.Contracts;
-using JarSystem.V3.Runtime;
+using AtbDuel.ResourceWorld.Contracts;
+using AtbDuel.ResourceWorld.Runtime;
 using Xunit;
 
 namespace AtbDuel.V3Compatibility.Tests;
@@ -59,10 +59,18 @@ public sealed class V3CompatibilityRound2Tests
             StoredLiquidType: storedLiquid,
             StoredLiquidCount: storedLiquidCount);
 
+    private static RoleWorldConstructDefinition RoleWorld(ShapeId shape) => new(
+        shape,
+        LiquidKind.Yin,
+        4,
+        new ProducerModuleDefinition("prod-v3", 2, ProducerOutputKind.Jar, 1, 2, shape, LiquidKind.Yin),
+        new WorkbenchModuleDefinition("wb-v3", WorkbenchSlot.Main, 6, 6, [shape], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0),
+        new OrderModuleDefinition("order-v3", OrderType.A, [new OrderRequirement(shape, LiquidKind.Yin, 1)]));
+
     private static CharacterDomainSetup DomainSetup(ShapeCatalog catalog, ShapeId roleShape, int initialLiquidCount = 0)
         => CharacterDomainSetup.ForRole(
             new CharacterDomainId(1),
-            new RoleCoreDefinition("role-v3-r2", "V3 R2 role", 10, 2, ["blade"], roleShape, LiquidKind.Yin, 4, "V3 R2 role persona"),
+            new RoleCoreDefinition("role-v3-r2", "V3 R2 role", 10, 2, ["blade"], RoleWorld(roleShape), "V3 R2 role persona"),
             catalog,
             [LiquidKind.Yin, LiquidKind.Yang],
             4,

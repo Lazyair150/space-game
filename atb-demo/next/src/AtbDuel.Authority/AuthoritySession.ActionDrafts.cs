@@ -1,5 +1,6 @@
 using AtbDuel.Contracts;
 using AtbDuel.Kernel;
+using System.Text.Json;
 using ActionReject = AtbDuel.Contracts.ActionReject;
 
 namespace AtbDuel.Authority;
@@ -55,6 +56,7 @@ public sealed partial class AuthoritySession
             {
                 DraftId = Guid.NewGuid().ToString("N"),
                 Owner = seat,
+                ActorUnitId = pending.Value,
                 BaseRevision = _publicRevision,
                 Steps = [],
                 Working = working,
@@ -307,6 +309,7 @@ public sealed partial class AuthoritySession
         => new(
             draft.DraftId,
             draft.Owner,
+            draft.ActorUnitId,
             draft.BaseRevision,
             draft.Steps.Count,
             draft.Steps.Select(CloneStep).ToArray(),
@@ -332,6 +335,16 @@ public sealed partial class AuthoritySession
                 operation(root);
             }
 
+            if (!string.Equals(
+                    CaptureConfirmedFingerprint(),
+                    root.CaptureConfirmedFingerprint(),
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    "Confirmed-state history replay diverged from the live authority; " +
+                    "an accepted state change was not recorded for rollback.");
+            }
+
             return root;
         }
         catch
@@ -340,6 +353,24 @@ public sealed partial class AuthoritySession
             throw;
         }
     }
+
+    /// <summary>
+    /// Captures the deterministic, authority-owned state that a confirmed-state replay must
+    /// reproduce. Controller bindings and private drafts are deliberately absent: neither is
+    /// confirmed game state. This is a fail-closed integrity check, not a way to repair a
+    /// missing history entry.
+    /// </summary>
+    private string CaptureConfirmedFingerprint()
+        => JsonSerializer.Serialize(new
+        {
+            Revision = _publicRevision,
+            _status,
+            GlobalTick = _globalTick,
+            ReplayDigest = ExportReplayDigest(),
+            Player0 = ExportProjectedReplay(ViewerScope.Player0),
+            Player1 = ExportProjectedReplay(ViewerScope.Player1),
+            Spectator = ExportProjectedReplay(ViewerScope.Spectator),
+        });
 
     private (AuthoritySession? Session, ActionReject? ActionReject) ExecuteDraftSteps(
         PlayerSide seat,
@@ -413,6 +444,7 @@ public sealed partial class AuthoritySession
     {
         public required string DraftId { get; init; }
         public required PlayerSide Owner { get; init; }
+        public required int ActorUnitId { get; init; }
         public required long BaseRevision { get; init; }
         public required List<ActionPlanStep> Steps { get; set; }
         public required AuthoritySession Working { get; set; }

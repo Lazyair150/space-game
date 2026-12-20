@@ -7,18 +7,20 @@ public sealed class ContentModelTests
 {
     private static RoleCoreDefinition ValidRole() => DomainFixtures.Role();
 
+    private static RoleCoreDefinition BoundRole()
+    {
+        var role = DomainFixtures.Role();
+        return role with { World = role.World with { Order = role.World.Order with { SkillId = "sk-blade" } } };
+    }
+
     private static CharacterContentPack CatalogPack() => new(
         "base",
-        "2.2.0",
+        "2.5.0",
         DomainFixtures.Shapes,
-        [DomainFixtures.Role()],
-        [DomainFixtures.Producer()],
-        [DomainFixtures.Workbench()],
-        [DomainFixtures.Order()],
+        [BoundRole()],
         [new WeaponCategoryDefinition("blade", "刀剑")],
         [new WeaponDefinition("w-blade", "试刃", "blade", 1, 2, 1, WeaponTargetMode.Single, 0, "中")],
-        [new SkillDefinition("sk-blade", "试技", "blade", SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, 1, 3, 1, false)],
-        [new RoleKitDefinition("role-wood", "prod", "wb", "order")]);
+        [new SkillDefinition("sk-blade", "试技", "blade", SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, 1, 3, 1, false)]);
 
     [Fact]
     public void Built_in_shape_catalog_has_five_semantic_labels_and_extension_is_versioned()
@@ -54,9 +56,13 @@ public sealed class ContentModelTests
             0,
             0,
             [],
-            new ShapeId("unknown"),
-            LiquidKind.Empty,
-            0,
+            new RoleWorldConstructDefinition(
+                new ShapeId("unknown"),
+                LiquidKind.Empty,
+                0,
+                DomainFixtures.Producer(),
+                DomainFixtures.Workbench(),
+                DomainFixtures.Order()),
             "");
         var codes = ContentValidation.Validate(invalid, shapes).Select(e => e.Code).ToArray();
         Assert.Equal(
@@ -66,8 +72,8 @@ public sealed class ContentModelTests
                 "role.persona.empty",
                 "role.hp.invalid",
                 "role.tick.invalid",
-                "role.capacity.invalid",
                 "role.weaponCategories.empty",
+                "role.capacity.invalid",
                 "role.shape.unknown",
                 "role.liquid.invalid",
             ],
@@ -76,23 +82,34 @@ public sealed class ContentModelTests
         var duplicateCategories = ValidRole() with { WeaponCategories = ["blade", "blade"] };
         Assert.Equal(["role.weaponCategory.invalid"], ContentValidation.Validate(duplicateCategories, shapes).Select(e => e.Code).ToArray());
 
-        Assert.Equal(["role.liquid.invalid"], ContentValidation.Validate(ValidRole() with { Liquid = LiquidKind.Empty }, shapes).Select(e => e.Code).ToArray());
-        Assert.Equal(["role.shape.unknown"], ContentValidation.Validate(ValidRole() with { Shape = new ShapeId("nope") }, shapes).Select(e => e.Code).ToArray());
+        var valid = ValidRole();
+        var badLiquid = valid with { World = valid.World with { Liquid = LiquidKind.Empty } };
+        Assert.Equal(["role.liquid.invalid"], ContentValidation.Validate(badLiquid, shapes).Select(e => e.Code).ToArray());
+        var badShape = valid with { World = valid.World with { Shape = new ShapeId("nope") } };
+        Assert.Equal(["role.shape.unknown"], ContentValidation.Validate(badShape, shapes).Select(e => e.Code).ToArray());
+        var missingWorld = new RoleCoreDefinition(valid.Id, valid.Name, valid.MaxHp, valid.BaseTick, valid.WeaponCategories, null!, valid.Persona);
+        Assert.Equal(["role.world.missing"], ContentValidation.Validate(missingWorld, shapes).Select(e => e.Code).ToArray());
     }
 
     [Fact]
-    public void Role_single_shape_and_liquid_constrain_only_the_default_producer()
+    public void Role_world_construct_embeds_its_own_modules_and_does_not_constrain_other_constructs()
     {
         var shapes = DomainFixtures.Shapes;
         var role = DomainFixtures.Role(shape: DomainFixtures.Wood, liquid: LiquidKind.Yin);
 
-        var defaultProducer = DefaultProducerFactory.FromRole(role, "default-producer", 4, 1, 2);
-        Assert.Equal(ProducerOutputKind.Jar, defaultProducer.OutputKind);
-        Assert.Equal(DomainFixtures.Wood, defaultProducer.Shape);
-        Assert.Equal(LiquidKind.Yin, defaultProducer.Liquid);
-        Assert.Empty(ContentValidation.Validate(defaultProducer, shapes));
+        Assert.NotNull(role.World);
+        Assert.Equal(DomainFixtures.Wood, role.World.Shape);
+        Assert.Equal(role.World.Shape, role.Shape);
+        Assert.Equal(role.World.Liquid, role.Liquid);
+        Assert.Equal(role.World.ResourceZoneInitialCapacity, role.ResourceZoneInitialCapacity);
+        Assert.Equal(DomainFixtures.Wood, role.World.Producer.Shape);
+        Assert.Equal(LiquidKind.Yin, role.World.Producer.Liquid);
+        Assert.Empty(ContentValidation.Validate(role.World.Producer, shapes));
+        Assert.Empty(ContentValidation.Validate(role.World.Workbench, shapes));
+        Assert.Empty(ContentValidation.Validate(role.World.Order, shapes));
+        Assert.Empty(ContentValidation.Validate(role, shapes));
 
-        // Other producers are free to use shapes/liquids unrelated to the role.
+        // Other roles/construct modules are free to use shapes/liquids unrelated to this role.
         var otherJarProducer = DomainFixtures.Producer(shape: "fire", liquid: LiquidKind.Yang);
         Assert.Empty(ContentValidation.Validate(otherJarProducer, shapes));
         var liquidProducer = DomainFixtures.LiquidProducer(liquid: LiquidKind.Yang);
@@ -121,16 +138,12 @@ public sealed class ContentModelTests
         var shapes = DomainFixtures.Shapes;
         var validPack = new CharacterContentPack(
             "base",
-            "2.2.0",
+            "2.5.0",
             shapes,
-            [DomainFixtures.Role()],
-            [DomainFixtures.Producer()],
-            [DomainFixtures.Workbench()],
-            [DomainFixtures.Order()],
+            [BoundRole()],
             [new WeaponCategoryDefinition("blade", "刀剑")],
             [new WeaponDefinition("w-blade", "试刃", "blade", 1, 2, 1, WeaponTargetMode.Single, 0, "中")],
-            [new SkillDefinition("sk-blade", "试技", "blade", SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, 1, 3, 1, false)],
-            [new RoleKitDefinition("role-wood", "prod", "wb", "order")]);
+            [new SkillDefinition("sk-blade", "试技", "blade", SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, 1, 3, 1, false)]);
         Assert.Empty(ContentValidation.Validate(validPack));
 
         var invalidProducerJarWithoutShape = new ProducerModuleDefinition("bad-p", 1, ProducerOutputKind.Jar, 1, 2, null, LiquidKind.Yin);
@@ -180,9 +193,6 @@ public sealed class ContentModelTests
         var duplicatePack = validPack with
         {
             Roles = [DomainFixtures.Role(), DomainFixtures.Role()],
-            Producers = [DomainFixtures.Producer(), DomainFixtures.Producer()],
-            Workbenches = [DomainFixtures.Workbench(), DomainFixtures.Workbench()],
-            Orders = [DomainFixtures.Order(), DomainFixtures.Order()],
             Version = "",
         };
         var first = ContentValidation.Validate(duplicatePack).Select(e => e.Code + "@" + e.Path).ToArray();
@@ -190,9 +200,23 @@ public sealed class ContentModelTests
         Assert.Equal(first, second);
         Assert.Contains("pack.version.empty@pack.version", first);
         Assert.Contains("pack.role.duplicate@roles[1].id", first);
-        Assert.Contains("pack.producer.duplicate@producers[1].definitionId", first);
-        Assert.Contains("pack.workbench.duplicate@workbenches[1].definitionId", first);
-        Assert.Contains("pack.order.duplicate@orders[1].definitionId", first);
+
+        // Embedded module errors are reported through the owning role's world path.
+        var firstRole = DomainFixtures.Role();
+        var badWorld = firstRole with
+        {
+            World = firstRole.World with
+            {
+                Producer = firstRole.World.Producer with { Liquid = LiquidKind.Empty },
+                Workbench = firstRole.World.Workbench with { JarCapacity = 0 },
+                Order = firstRole.World.Order with { Difficulty = -1 },
+            },
+        };
+        var badPack = validPack with { Roles = [badWorld] };
+        var worldErrors = ContentValidation.Validate(badPack).Select(e => e.Code + "@" + e.Path).ToArray();
+        Assert.Contains("producer.liquid.invalid@roles[0].world.producer.liquid", worldErrors);
+        Assert.Contains("workbench.capacity.invalid@roles[0].world.workbench.capacities", worldErrors);
+        Assert.Contains("order.difficulty.invalid@roles[0].world.order.difficulty", worldErrors);
     }
 
     [Fact]
@@ -295,5 +319,64 @@ public sealed class ContentModelTests
         Assert.Equal("order.liquid.mixed", mixedError.Code);
         Assert.Equal("order.requirements", mixedError.Path);
         Assert.Contains("Yin and Yang", mixedError.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Content_2_4_requires_one_known_and_consistent_order_skill_binding()
+    {
+        var valid = CatalogPack();
+        Assert.Empty(ContentValidation.Validate(valid));
+        Assert.Equal("sk-blade", valid.Roles[0].World.Order.SkillId);
+
+        var roleWithoutSkill = valid with
+        {
+            Roles = [valid.Roles[0] with { World = valid.Roles[0].World with { Order = valid.Roles[0].World.Order with { SkillId = null } } }],
+        };
+        Assert.Contains(
+            "order.skill.required@roles[0].world.order.skillId",
+            ContentValidation.Validate(roleWithoutSkill).Select(e => e.Code + "@" + e.Path));
+
+        var roleWithUnknownSkill = valid with
+        {
+            Roles = [valid.Roles[0] with { World = valid.Roles[0].World with { Order = valid.Roles[0].World.Order with { SkillId = "missing-skill" } } }],
+        };
+        Assert.Contains(
+            "order.skill.unknown@roles[0].world.order.skillId",
+            ContentValidation.Validate(roleWithUnknownSkill).Select(e => e.Code + "@" + e.Path));
+
+        var secondSkill = new SkillDefinition("sk-heal", "试疗", "blade", SkillEffect.Heal, SkillTargetSide.Ally, WeaponTargetMode.Single, 1, 2, 1, true);
+        var conflictingRoles = valid with
+        {
+            Roles =
+            [
+                valid.Roles[0],
+                valid.Roles[0] with
+                {
+                    Id = "role-other",
+                    World = valid.Roles[0].World with { Order = valid.Roles[0].World.Order with { SkillId = "sk-heal" } },
+                },
+            ],
+            Skills = [valid.Skills[0], secondSkill],
+        };
+        Assert.Contains(
+            "order.skill.conflict@roles[1].world.order.skillId",
+            ContentValidation.Validate(conflictingRoles).Select(e => e.Code + "@" + e.Path));
+
+        // A distinct definition id may bind a different skill, and both appear in the canonical wire form.
+        var distinct = conflictingRoles with
+        {
+            Roles =
+            [
+                conflictingRoles.Roles[0],
+                conflictingRoles.Roles[1] with
+                {
+                    World = conflictingRoles.Roles[1].World with
+                    {
+                        Order = conflictingRoles.Roles[1].World.Order with { DefinitionId = "order-heal" },
+                    },
+                },
+            ],
+        };
+        Assert.Empty(ContentValidation.Validate(distinct));
     }
 }

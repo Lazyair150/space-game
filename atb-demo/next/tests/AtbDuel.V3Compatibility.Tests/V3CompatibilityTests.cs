@@ -1,7 +1,7 @@
 using AtbDuel.Characters;
 using AtbDuel.V3Integration;
-using JarSystem.V3.Contracts;
-using JarSystem.V3.Runtime;
+using AtbDuel.ResourceWorld.Contracts;
+using AtbDuel.ResourceWorld.Runtime;
 using Xunit;
 
 namespace AtbDuel.V3Compatibility.Tests;
@@ -57,10 +57,18 @@ public sealed class V3CompatibilityTests
             StoredLiquidType: ToV3(definition.StoredLiquidType),
             StoredLiquidCount: definition.StoredLiquidCount);
 
+    private static RoleWorldConstructDefinition RoleWorld(ShapeId shape) => new(
+        shape,
+        LiquidKind.Yin,
+        4,
+        new ProducerModuleDefinition("prod-v3", 2, ProducerOutputKind.Jar, 1, 2, shape, LiquidKind.Yin),
+        new WorkbenchModuleDefinition("wb-v3", WorkbenchSlot.Main, 6, 6, [shape], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0),
+        new OrderModuleDefinition("order-v3", OrderType.A, [new OrderRequirement(shape, LiquidKind.Yin, 1)]));
+
     private static CharacterDomainSetup DomainSetup(ShapeCatalog catalog, ShapeId roleShape)
         => CharacterDomainSetup.ForRole(
             new CharacterDomainId(1),
-            new RoleCoreDefinition("role-v3", "V3 role", 10, 2, ["blade"], roleShape, LiquidKind.Yin, 4, "V3 role persona"),
+            new RoleCoreDefinition("role-v3", "V3 role", 10, 2, ["blade"], RoleWorld(roleShape), "V3 role persona"),
             catalog,
             [LiquidKind.Yin, LiquidKind.Yang],
             4,
@@ -171,7 +179,7 @@ public sealed class V3CompatibilityTests
     [Fact]
     public void V3_api_version_is_explicitly_pinned_and_incompatible_versions_fail_loudly()
     {
-        Assert.Equal("1.0.0-preview.24", V3IntegrationCompatibility.SupportedV3ApiVersion);
+        Assert.Equal("1.0.0-preview.25", V3IntegrationCompatibility.SupportedV3ApiVersion);
         Assert.Equal(V3IntegrationCompatibility.SupportedV3ApiVersion, V3IntegrationCompatibility.CurrentV3ApiVersion);
         Assert.True(V3IntegrationCompatibility.IsCompatible(V3WorldSession.ApiVersion));
         Assert.False(V3IntegrationCompatibility.IsCompatible("1.0.0-preview.23"));
@@ -180,7 +188,7 @@ public sealed class V3CompatibilityTests
         V3IntegrationCompatibility.EnsureCompatible(V3WorldSession.ApiVersion);
         var error = Assert.Throws<InvalidOperationException>(
             () => V3IntegrationCompatibility.EnsureCompatible("1.0.0-preview.23"));
-        Assert.Contains("1.0.0-preview.24", error.Message, StringComparison.Ordinal);
+        Assert.Contains("1.0.0-preview.25", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -265,7 +273,7 @@ public sealed class V3CompatibilityTests
         var parsed = ContentPackV2Codec.Parse(LoadBasePack());
         Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(e => $"{e.Code}@{e.Path}")));
         var document = parsed.Document!;
-        foreach (var order in document.Orders)
+        foreach (var order in document.Roles.Select(r => r.World.Order).DistinctBy(o => o.DefinitionId))
         {
             Assert.Empty(ContentValidation.Validate(order, document.Shapes));
             var counts = order.Requirements.ToDictionary(

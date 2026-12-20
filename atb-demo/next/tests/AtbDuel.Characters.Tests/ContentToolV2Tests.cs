@@ -37,6 +37,15 @@ public sealed class ContentToolV2Tests
         return Assert.IsType<ContentPackV2>(parsed.Document);
     }
 
+    private static IReadOnlyList<ProducerModuleDefinition> Producers(ContentPackV2 document)
+        => ContentBalanceAnalyzer.DistinctProducers(document.Pack);
+
+    private static IReadOnlyList<WorkbenchModuleDefinition> Workbenches(ContentPackV2 document)
+        => ContentBalanceAnalyzer.DistinctWorkbenches(document.Pack);
+
+    private static IReadOnlyList<OrderModuleDefinition> Orders(ContentPackV2 document)
+        => ContentBalanceAnalyzer.DistinctOrders(document.Pack);
+
     private static string SerializeReport(ContentBalanceReport report)
         => JsonSerializer.Serialize(report, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
@@ -48,21 +57,22 @@ public sealed class ContentToolV2Tests
         Assert.Empty(parsed.Errors);
         var document = Assert.IsType<ContentPackV2>(parsed.Document);
 
-        Assert.Equal("2.2.0", document.ContentVersion);
+        Assert.Equal("2.5.0", document.ContentVersion);
         Assert.Equal("base", document.PackId);
-        Assert.Equal("2.2.0", document.Version);
+        Assert.Equal("2.5.0", document.Version);
         Assert.Equal(5, document.Shapes.Shapes.Count);
         Assert.Equal(30, document.Roles.Count);
-        Assert.Equal(15, document.Producers.Count);
-        Assert.Equal(5, document.Workbenches.Count);
-        Assert.Equal(12, document.Orders.Count);
+        Assert.Equal(10, Producers(document).Count);
+        Assert.Equal(3, Workbenches(document).Count);
+        Assert.Equal(12, Orders(document).Count);
+        Assert.All(document.Roles, role => Assert.NotNull(role.World));
         Assert.Equal(6, document.WeaponCategories.Count);
         Assert.Equal(18, document.Weapons.Count);
         Assert.Equal(6, document.Skills.Count);
         Assert.All(document.Roles, role => Assert.False(string.IsNullOrWhiteSpace(role.Persona)));
         Assert.Equal(new ContentRuleset(3, 3,6, 2, 64), document.Ruleset);
         Assert.Equal(["c01", "c30"], [document.Roles[0].Id, document.Roles[^1].Id]);
-        Assert.All(document.Orders, order =>
+        Assert.All(Orders(document), order =>
         {
             var liquids = order.Requirements.Select(r => r.Liquid).ToHashSet();
             Assert.False(liquids.Contains(LiquidKind.Yin) && liquids.Contains(LiquidKind.Yang), order.DefinitionId);
@@ -76,26 +86,47 @@ public sealed class ContentToolV2Tests
         // Canonical serialization round-trips to the same content hash.
         var normalized = ContentPackV2Codec.Serialize(document);
         var reparsed = ContentPackV2Codec.Parse(normalized);
-        Assert.True(reparsed.Ok);
+        Assert.True(reparsed.Ok, string.Join("; ", reparsed.Errors.Select(e => $"{e.Code}@{e.Path}:{e.Message}")));
         Assert.Equal(hash, ContentPackV2Codec.ComputeHash(reparsed.Document!));
         Assert.Equal(normalized, ContentPackV2Codec.Serialize(reparsed.Document!));
+        Assert.Equal(
+            ["sk_axe", "sk_axe", "sk_sword", "sk_sword", "sk_dagger", "sk_dagger", "sk_spear", "sk_spear", "sk_bow", "sk_bow", "sk_hidden", "sk_hidden"],
+            new[] { "order.01", "order.07", "order.02", "order.08", "order.03", "order.09", "order.04", "order.10", "order.05", "order.11", "order.06", "order.12" }
+                .Select(id => document.Roles.Select(r => r.World.Order).First(o => o.DefinitionId == id).SkillId)
+                .ToArray());
+        Assert.All(document.Roles, role => Assert.Contains(role.World.Order.SkillId, document.Skills.Select(s => s.Id)));
+
+        // The wire key is required, and an old version is rejected without implicit compatibility.
+        var missingKey = JsonNode.Parse(normalized)!.AsObject();
+        var firstOrder = missingKey["orders"]!.AsArray()[0]!.AsObject();
+        firstOrder.Remove("skillId");
+        var missing = ContentPackV2Codec.Parse(missingKey.ToJsonString());
+        Assert.False(missing.Ok);
+        Assert.Contains("order.skill.required", missing.Errors.Select(e => e.Code));
+        Assert.Contains(missing.Errors, e => e.Path == "$.orders[0].skillId");
+        var oldVersion = ContentPackV2Codec.Parse(normalized.Replace("\"contentVersion\": \"2.5.0\"", "\"contentVersion\": \"2.4.0\"", StringComparison.Ordinal));
+        Assert.False(oldVersion.Ok);
+        Assert.Contains("content.version.unsupported", oldVersion.Errors.Select(e => e.Code));
+        Assert.Equal("2.5.0", ContentPackV2.SupportedContentVersion);
 
         var report = ContentBalanceAnalyzer.Analyze(document);
         Assert.Equal(hash, report.ContentHash);
         Assert.Empty(report.Warnings);
         Assert.Equal(5, report.ShapeCount);
         Assert.Equal(30, report.RoleCount);
-        Assert.Equal(15, report.ProducerCount);
-        Assert.Equal(5, report.WorkbenchCount);
+        Assert.Equal(10, report.ProducerCount);
+        Assert.Equal(3, report.WorkbenchCount);
         Assert.Equal(12, report.OrderCount);
         Assert.Equal(6, report.WeaponCategoryCount);
         Assert.Equal(18, report.WeaponCount);
         Assert.Equal(6, report.SkillCount);
         Assert.Equal(0, report.UnratedOrderCount);
-        Assert.Equal([1, 2, 3, 4, 5], report.DifficultyGrades.Select(g => g.Difficulty).ToArray());
+        Assert.Equal([2, 3, 4, 5], report.DifficultyGrades.Select(g => g.Difficulty).ToArray());
         Assert.Equal(12, report.DifficultyGrades.Sum(g => g.OrderIds.Count));
+        Assert.All(Orders(document), order =>
+            Assert.Equal(document.Skills.Single(skill => skill.Id == order.SkillId).Value, order.Difficulty));
         Assert.Equal("unmapped (Q5/DG5 pending)", report.RewardMapping);
-        Assert.Equal(75, report.Combinations.TotalCombinations);
+        Assert.Equal(30, report.Combinations.TotalCombinations);
         Assert.True(report.Combinations.FeasibleCombinations > 0);
         Assert.True(report.Combinations.FeasibleCombinations < report.Combinations.TotalCombinations);
         Assert.Equal(report.Combinations.TotalCombinations, report.Combinations.Pairs.Count);
@@ -134,14 +165,14 @@ public sealed class ContentToolV2Tests
         Assert.False(oldVersionResult.Ok);
         Assert.Contains(oldVersionResult.Errors, e => e.Code == "content.version.unsupported" && e.Path == "$.contentVersion");
 
-        // Missing module section (orders) is readable and path-addressed.
+        // Missing factory-default reference is readable and path-addressed.
         var missingOrders = JsonNode.Parse(BasePackJson)!.AsObject();
-        missingOrders.Remove("orders");
+        missingOrders["roles"]![0]!["defaults"]!.AsObject().Remove("orderId");
         var missing = ContentPackV2Codec.Parse(missingOrders.ToJsonString());
         Assert.False(missing.Ok);
-        var missingError = Assert.Single(missing.Errors, e => e.Path == "$.orders");
+        var missingError = Assert.Single(missing.Errors, e => e.Path == "$.roles[0].defaults.orderId");
         Assert.Equal("content.field.missing", missingError.Code);
-        Assert.Contains("orders", missingError.Message, StringComparison.Ordinal);
+        Assert.Contains("orderId", missingError.Message, StringComparison.Ordinal);
 
         // Wrong JSON type for a role field.
         var wrongType = JsonNode.Parse(BasePackJson)!.AsObject();
@@ -152,12 +183,12 @@ public sealed class ContentToolV2Tests
 
         // Invalid enum value.
         var badEnum = JsonNode.Parse(BasePackJson)!.AsObject();
-        badEnum["roles"]![0]!["liquid"] = "Plasma";
+        badEnum["roles"]![0]!["world"]!["liquid"] = "Plasma";
         var enumResult = ContentPackV2Codec.Parse(badEnum.ToJsonString());
         Assert.False(enumResult.Ok);
-        Assert.Contains(enumResult.Errors, e => e.Code == "role.liquid.invalid" && e.Path == "$.roles[0].liquid");
+        Assert.Contains(enumResult.Errors, e => e.Code == "role.liquid.invalid" && e.Path == "$.roles[0].world.liquid");
 
-        // Semantic module error: order requirement references an unregistered shape.
+        // Semantic library error: order requirement references an unregistered shape.
         var badOrder = JsonNode.Parse(BasePackJson)!.AsObject();
         badOrder["orders"]![0]!["requirements"]![0]!["shape"] = "unknown-shape";
         var semantic = ContentPackV2Codec.Parse(badOrder.ToJsonString());
@@ -166,19 +197,20 @@ public sealed class ContentToolV2Tests
         var semanticError = Assert.Single(semantic.Errors, e => e.Code == "order.requirement.shape.unknown");
         Assert.Equal("orders[0].requirements[0].shape", semanticError.Path);
 
-        // Duplicate module template id is reported with its section path.
-        var duplicateProducer = JsonNode.Parse(BasePackJson)!.AsObject();
-        duplicateProducer["producers"]![1]!["definitionId"] = duplicateProducer["producers"]![0]!["definitionId"]!.GetValue<string>();
-        var duplicate = ContentPackV2Codec.Parse(duplicateProducer.ToJsonString());
+        // Duplicate role id is reported with its role path.
+        var duplicateRole = JsonNode.Parse(BasePackJson)!.AsObject();
+        duplicateRole["roles"]![1]!["id"] = duplicateRole["roles"]![0]!["id"]!.GetValue<string>();
+        var duplicate = ContentPackV2Codec.Parse(duplicateRole.ToJsonString());
         Assert.False(duplicate.Ok);
-        Assert.Contains(duplicate.Errors, e => e.Code == "pack.producer.duplicate" && e.Path == "producers[1].definitionId");
+        Assert.Contains(duplicate.Errors, e => e.Code == "pack.role.duplicate" && e.Path == "roles[1].id");
 
-        // Invalid ruleset metadata is rejected structurally.
+        // v2.5: unitsPerSide is a legacy alias only; a stale value can never cap roster capacity.
         var badRuleset = JsonNode.Parse(BasePackJson)!.AsObject();
         badRuleset["ruleset"]!["unitsPerSide"] = 4;
         var ruleset = ContentPackV2Codec.Parse(badRuleset.ToJsonString());
-        Assert.False(ruleset.Ok);
-        Assert.Contains(ruleset.Errors, e => e.Code == "ruleset.unitsPerSide.exceedsCells" && e.Path == "$.ruleset.unitsPerSide");
+        Assert.True(ruleset.Ok);
+        Assert.Equal(3, ruleset.Document!.Ruleset.UnitsPerSide);
+        Assert.Equal(ruleset.Document.Ruleset.CellsPerSide, ruleset.Document.Ruleset.UnitsPerSide);
     }
 
     [Fact]
@@ -280,18 +312,25 @@ public sealed class ContentToolV2Tests
     public void Balance_report_marks_unrated_orders_and_never_invents_reward_rules()
     {
         var document = BaseDocument();
+        var firstRole = document.Roles[0];
         var withUnrated = document with
         {
             Pack = document.Pack with
             {
-                Orders =
+                Roles =
                 [
-                    .. document.Pack.Orders,
-                    new OrderModuleDefinition(
-                        "order.unrated",
-                        OrderType.A,
-                        [new OrderRequirement(new ShapeId("wood"), LiquidKind.Yin, 1)],
-                        Difficulty: 0),
+                    firstRole with
+                    {
+                        World = firstRole.World with
+                        {
+                            Order = new OrderModuleDefinition(
+                                "order.unrated",
+                                OrderType.A,
+                                [new OrderRequirement(new ShapeId("wood"), LiquidKind.Yin, 1)],
+                                Difficulty: 0,
+                                SkillId: "sk_axe"),
+                        },
+                    },
                 ],
             },
         };
@@ -313,11 +352,11 @@ public sealed class ContentToolV2Tests
     public void Module_combination_enumeration_is_structural_and_deterministic()
     {
         var document = BaseDocument();
-        var woodJarYin = document.Producers.Single(p => p.DefinitionId == "prod.wood.jar.yin");
-        var fireJarYang = document.Producers.Single(p => p.DefinitionId == "prod.fire.jar.yang");
-        var woodLiquid = document.Producers.Single(p => p.DefinitionId == "prod.wood.liquid");
-        var woodBench = document.Workbenches.Single(w => w.DefinitionId == "wb.main.wood");
-        var fireBench = document.Workbenches.Single(w => w.DefinitionId == "wb.main.fire");
+        var woodJarYin = Producers(document).Single(p => p.DefinitionId == "prod.wood.jar.yin");
+        var fireJarYang = Producers(document).Single(p => p.DefinitionId == "prod.fire.jar.yang");
+        var woodLiquid = new ProducerModuleDefinition("prod.wood.liquid", 1, ProducerOutputKind.Liquid, 1, 2, null, LiquidKind.Yang);
+        var woodBench = Workbenches(document).Single(w => w.DefinitionId == "wb.main.wood");
+        var fireBench = Workbenches(document).Single(w => w.DefinitionId == "wb.main.fire");
 
         Assert.True(ContentBalanceAnalyzer.CheckCompatibility(woodJarYin, woodBench).Compatible);
         var rejectedShape = ContentBalanceAnalyzer.CheckCompatibility(fireJarYang, woodBench);
@@ -325,10 +364,10 @@ public sealed class ContentToolV2Tests
         Assert.Equal("producer.shape.notAccepted", rejectedShape.Reason);
         Assert.True(ContentBalanceAnalyzer.CheckCompatibility(woodLiquid, fireBench).Compatible);
 
-        var first = ContentBalanceAnalyzer.EnumerateCombinations(document.Producers, document.Workbenches);
+        var first = ContentBalanceAnalyzer.EnumerateCombinations(Producers(document), Workbenches(document));
         var second = ContentBalanceAnalyzer.EnumerateCombinations(
-            document.Producers.Reverse().ToArray(),
-            document.Workbenches.Reverse().ToArray());
+            Producers(document).Reverse().ToArray(),
+            Workbenches(document).Reverse().ToArray());
         Assert.Equal(first.TotalCombinations, second.TotalCombinations);
         Assert.Equal(first.FeasibleCombinations, second.FeasibleCombinations);
         Assert.Equal(
@@ -340,29 +379,32 @@ public sealed class ContentToolV2Tests
         {
             Pack = document.Pack with
             {
-                Workbenches =
+                Roles =
                 [
-                    new WorkbenchModuleDefinition(
-                        "wb.none",
-                        WorkbenchSlot.Main,
-                        1,
-                        1,
-                        [new ShapeId("metal")],
-                        [],
-                        [LiquidKind.Yang],
-                        LiquidKind.Yang,
-                        0),
-                ],
-                Producers =
-                [
-                    new ProducerModuleDefinition(
-                        "prod.wood.jar.yin.only",
-                        4,
-                        ProducerOutputKind.Jar,
-                        1,
-                        1,
-                        new ShapeId("wood"),
-                        LiquidKind.Yin),
+                    document.Roles[0] with
+                    {
+                        World = document.Roles[0].World with
+                        {
+                            Workbench = new WorkbenchModuleDefinition(
+                                "wb.none",
+                                WorkbenchSlot.Main,
+                                1,
+                                1,
+                                [new ShapeId("metal")],
+                                [],
+                                [LiquidKind.Yang],
+                                LiquidKind.Yang,
+                                0),
+                            Producer = new ProducerModuleDefinition(
+                                "prod.wood.jar.yin.only",
+                                4,
+                                ProducerOutputKind.Jar,
+                                1,
+                                1,
+                                new ShapeId("wood"),
+                                LiquidKind.Yin),
+                        },
+                    },
                 ],
             },
         };
@@ -376,7 +418,20 @@ public sealed class ContentToolV2Tests
             {
                 Pack = document.Pack with
                 {
-                    Orders = [new OrderModuleDefinition("order.d0", OrderType.A, [new OrderRequirement(new ShapeId("wood"), LiquidKind.Yin, 1)])],
+                    Roles =
+                    [
+                        document.Roles[0] with
+                        {
+                            World = document.Roles[0].World with
+                            {
+                                Order = new OrderModuleDefinition(
+                                    "order.d0",
+                                    OrderType.A,
+                                    [new OrderRequirement(new ShapeId("wood"), LiquidKind.Yin, 1)],
+                                    SkillId: "sk_axe"),
+                            },
+                        },
+                    ],
                 },
             }).Warnings.Single().Code);
     }

@@ -48,6 +48,9 @@ public sealed class HostHttpTests
             Assert.Contains("SubmitPlan", js, StringComparison.Ordinal);
             Assert.Contains("/api/draft", js, StringComparison.Ordinal);
             Assert.Contains("AppendStep", js, StringComparison.Ordinal);
+            Assert.Contains("availableActions", js, StringComparison.Ordinal);
+            Assert.Contains("combat.skill", js, StringComparison.Ordinal);
+            Assert.Contains("prep.swap", js, StringComparison.Ordinal);
         }
 
         using (var css = await client.GetAsync("/styles.css", TestContext.Current.CancellationToken))
@@ -58,13 +61,14 @@ public sealed class HostHttpTests
 
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
         Assert.Equal(AtbDuelApi.Version, meta.ApiVersion);
-        Assert.Equal("2.2.0", meta.Content.ContentVersion);
+        Assert.Equal("2.5.0", meta.Content.ContentVersion);
         Assert.Equal("base", meta.Content.PackId);
-        Assert.Equal("2.2.0", meta.Content.Version);
+        Assert.Equal("2.5.0", meta.Content.Version);
         Assert.Equal(30, meta.Content.RoleCount);
-        Assert.Equal(15, meta.Content.ProducerCount);
-        Assert.Equal(5, meta.Content.WorkbenchCount);
+        Assert.Equal(10, meta.Content.ProducerCount);
+        Assert.Equal(3, meta.Content.WorkbenchCount);
         Assert.Equal(12, meta.Content.OrderCount);
+        Assert.Equal(6, meta.Content.SkillCount);
         Assert.Equal(64, meta.Content.ContentHash.Length);
         Assert.Matches("^[0-9a-f]{64}$", meta.Content.ContentHash);
 
@@ -75,6 +79,10 @@ public sealed class HostHttpTests
         Assert.Equal(ViewerScope.Player0, initial.View!.Viewer);
         Assert.True(initial.AwaitingHuman);
         Assert.Equal(1, initial.View!.Battle.PendingUnitId);
+        Assert.NotNull(initial.AvailableActions);
+        Assert.Contains(
+            initial.AvailableActions,
+            c => c.ActionId == "combat.attack" && c.TargetUnitId is > 0);
         Assert.Equal(6, initial.View!.Battle.Units.Count);
         Assert.Equal(3, initial.View!.Battle.Units.Count(u => u.Side == PlayerSide.Player0));
         Assert.Equal(3, initial.View!.Battle.Units.Count(u => u.Side == PlayerSide.Player1));
@@ -83,6 +91,7 @@ public sealed class HostHttpTests
         Assert.Equal(1, own.UnitId);
         Assert.Equal(3, own.Domain.Modules.Count);
         Assert.NotEmpty(own.Domain.Readouts);
+        Assert.Contains(own.Domain.Readouts, r => r.Skill?.SkillId == "sk_axe");
         Assert.All(initial.View!.OwnUnits, u => Assert.Equal(3, u.Domain.Modules.Count));
         Assert.All(initial.View!.OwnUnits, u => Assert.NotEmpty(u.Domain.Readouts));
         var initialStateJson = await client.GetStringAsync("/api/state", TestContext.Current.CancellationToken);
@@ -162,6 +171,7 @@ public sealed class HostHttpTests
         var opened = await PostAsync<HostDraftResponse>(client, "/api/draft", new { operation = "Open" });
         Assert.True(opened.Accepted);
         var draftId = opened.State.Draft!.DraftId;
+        Assert.Equal(pendingUnitId, opened.State.Draft.ActorUnitId);
         Assert.Equal(pendingUnitId, opened.State.Draft.View!.Battle.PendingUnitId);
         var appended = await PostAsync<HostDraftResponse>(client, "/api/draft", new
         {
@@ -171,6 +181,7 @@ public sealed class HostHttpTests
         });
         Assert.True(appended.Accepted);
         var draft = appended.State.Draft!;
+        Assert.Equal(pendingUnitId, draft.ActorUnitId);
         Assert.Null(draft.View!.Battle.PendingUnitId);
         var acting = draft.View!.OwnUnits!.Single(u => u.UnitId == pendingUnitId);
         Assert.Equal($"w-{pendingUnitId}-current", acting.CurrentWeaponId);
@@ -189,6 +200,108 @@ public sealed class HostHttpTests
         Assert.Contains(
             confirmed.State.Events,
             e => e.Kind == ProjectedEventKind.DamageDealt && e.UnitId == pendingUnitId);
+    }
+
+    [Fact]
+    public async Task Host_owner_view_exposes_bound_skill_and_confirmed_draft_resolves_its_targeted_effect()
+    {
+        using var host = await HostProcess.StartAsync();
+        using var client = host.Client;
+        var state = await PostAsync<HostStateDto>(client, "/api/new", new { seed = 777001 });
+        HostStateDto? turn = null;
+        ReadoutProjection? readout = null;
+        UnitSnapshot? actor = null;
+        UnitSnapshot? target = null;
+        for (var step = 0; step < 500 && state.View!.Status == AuthoritySessionStatus.Active; step++)
+        {
+            if (state.AwaitingHuman)
+            {
+                var pendingId = state.View.Battle.PendingUnitId!.Value;
+                actor = state.View.Battle.Units.Single(u => u.UnitId == pendingId);
+                var own = state.View.OwnUnits!.Single(u => u.UnitId == pendingId);
+                readout = own.Domain.Readouts.FirstOrDefault(r => r.Feasible && r.Skill is not null);
+                if (readout?.Skill is { TargetMode: ProjectedSkillTargetMode.Single } candidateSkill)
+                {
+                    target = state.View.Battle.Units
+                        .Where(u => !u.Dead
+                                    && (candidateSkill.TargetSide == ProjectedSkillTargetSide.Enemy ? u.Side != actor.Side : u.Side == actor.Side && (candidateSkill.AllowSelf || u.UnitId != actor.UnitId))
+                                    && Math.Abs(u.Cell - actor.Cell) <= candidateSkill.Range)
+                        .OrderBy(u => Math.Abs(u.Cell - actor.Cell))
+                        .ThenBy(u => u.UnitId)
+                        .FirstOrDefault();
+                    if (target is not null)
+                    {
+                        turn = state;
+                        break;
+                    }
+                }
+
+                var passed = await PostAsync<HostIntentResponse>(client, "/api/intent", new
+                {
+                    kind = IntentKind.SubmitPlan,
+                    plan = new { steps = Array.Empty<object>() },
+                });
+                Assert.True(passed.Ack.Accepted, $"{passed.Ack.Reject}/{passed.Ack.ActionReject?.Code}");
+                state = passed.State;
+            }
+            else
+            {
+                var advanced = await PostAsync<HostIntentResponse>(client, "/api/intent", new { kind = IntentKind.AdvanceTick });
+                Assert.True(advanced.Ack.Accepted, advanced.Ack.Reject?.ToString());
+                state = advanced.State;
+            }
+        }
+
+        Assert.True(turn is not null && readout?.Skill is not null && actor is not null && target is not null,
+            "The fixed Host fixture never reached a pending human unit with a feasible, targetable Single order.");
+        var skill = readout!.Skill!;
+        Assert.Equal("sk_axe", skill.SkillId);
+        Assert.Equal(ProjectedSkillEffect.Damage, skill.Effect);
+        Assert.Equal(ProjectedSkillTargetSide.Enemy, skill.TargetSide);
+        Assert.Equal(ProjectedSkillTargetMode.Single, skill.TargetMode);
+        var hpBefore = target!.Hp;
+        var weaponBefore = turn!.View!.OwnUnits!.Single(u => u.UnitId == actor!.UnitId).CurrentWeaponId;
+        var revisionBefore = turn.View.Battle.Revision;
+        var eventCountBefore = turn.Events.Count;
+
+        var opened = await PostAsync<HostDraftResponse>(client, "/api/draft", new { operation = "Open" });
+        Assert.True(opened.Accepted, opened.ActionReject?.Code.ToString());
+        var appended = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "AppendStep",
+            draftId = opened.State.Draft!.DraftId,
+            step = new
+            {
+                actionId = "combat.order",
+                targetUnitId = target.UnitId,
+                optionId = readout.ModuleId,
+                optionVersion = readout.Token,
+            },
+        });
+        Assert.True(appended.Accepted, $"{appended.Reject}/{appended.ActionReject?.Code}");
+        var branch = appended.State.Draft!;
+        Assert.Equal(hpBefore - skill.Value, branch.View!.Battle.Units.Single(u => u.UnitId == target.UnitId).Hp);
+        Assert.Equal(hpBefore, appended.State.View!.Battle.Units.Single(u => u.UnitId == target.UnitId).Hp);
+        Assert.Equal(weaponBefore, branch.View.OwnUnits!.Single(u => u.UnitId == actor!.UnitId).CurrentWeaponId);
+        Assert.Equal(revisionBefore, appended.State.View.Battle.Revision);
+        Assert.Equal(eventCountBefore, appended.State.Events.Count);
+
+        var confirmed = await PostAsync<HostDraftResponse>(client, "/api/draft", new
+        {
+            operation = "Confirm",
+            draftId = branch.DraftId,
+        });
+        Assert.True(confirmed.Accepted, confirmed.ActionReject?.Code.ToString());
+        Assert.Null(confirmed.State.Draft);
+        Assert.Equal(hpBefore - skill.Value, confirmed.State.View!.Battle.Units.Single(u => u.UnitId == target.UnitId).Hp);
+        Assert.Equal(weaponBefore, confirmed.State.View.OwnUnits!.Single(u => u.UnitId == actor!.UnitId).CurrentWeaponId);
+        Assert.Contains(confirmed.State.Events, e => e.Kind == ProjectedEventKind.OrderActionResolved
+                                                    && e.UnitId == actor!.UnitId
+                                                    && e.Outcome == "Delivered");
+        Assert.Contains(confirmed.State.Events, e => e.Kind == ProjectedEventKind.DamageDealt
+                                                    && e.UnitId == actor!.UnitId
+                                                    && e.TargetUnitId == target.UnitId
+                                                    && e.Amount == skill.Value);
     }
 
     [Fact]
@@ -481,6 +594,51 @@ public sealed class HostHttpTests
         {
             Assert.Equal(HttpStatusCode.BadRequest, badOperation.StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task Host_pause_resume_and_read_only_replay_share_the_same_projection()
+    {
+        using var host = await HostProcess.StartAsync();
+        using var client = host.Client;
+        var initial = await GetAsync<HostStateDto>(client, "/api/state");
+        var beforeTick = initial.View!.Battle.WorldTick;
+        var beforeRevision = initial.View.Battle.Revision;
+
+        var replay = await GetAsync<HostReplayExportDto>(client, "/api/replay");
+        Assert.Equal("atb-duel.readonly-replay.v1", replay.Format);
+        Assert.True(replay.ReadOnly);
+        Assert.Equal(AtbDuelApi.Version, replay.ApiVersion);
+        Assert.Equal("2.5.0", replay.ContentVersion);
+        Assert.Equal(ViewerScope.Player0, replay.Replay.Viewer);
+        var owner = replay.Replay.FinalView.OwnUnits!.First();
+        Assert.NotNull(owner.Domain.World);
+        Assert.NotEmpty(owner.Domain.World!.Zones);
+        Assert.NotNull(owner.CurrentWeapon);
+        Assert.Equal(initial.View.Battle.WorldTick, replay.Replay.FinalView.Battle.WorldTick);
+        Assert.Contains("\"world\":{\"zones\":", await client.GetStringAsync("/api/replay", TestContext.Current.CancellationToken), StringComparison.OrdinalIgnoreCase);
+
+        var paused = await PostAsync<HostControlResponse>(client, "/api/control", new { operation = "Pause" });
+        Assert.True(paused.Accepted);
+        Assert.Equal(AuthoritySessionStatus.Paused, paused.Status);
+        Assert.Equal(AuthoritySessionStatus.Paused, paused.State.View!.Status);
+        Assert.Equal(beforeRevision, paused.State.View.Battle.Revision);
+        var rejected = await PostAsync<HostIntentResponse>(client, "/api/intent", new { kind = "AdvanceTick" });
+        Assert.False(rejected.Ack.Accepted);
+        Assert.Equal(AuthorityRejectCode.SessionPaused, rejected.Ack.Reject);
+        Assert.Equal(beforeTick, rejected.State.View!.Battle.WorldTick);
+
+        var resumed = await PostAsync<HostControlResponse>(client, "/api/control", new { operation = "Resume" });
+        Assert.True(resumed.Accepted);
+        Assert.Equal(AuthoritySessionStatus.Active, resumed.Status);
+        var advanced = await PostAsync<HostIntentResponse>(
+            client, "/api/intent", new { kind = "SubmitPlan", plan = new { steps = Array.Empty<object>() } });
+        Assert.True(advanced.Ack.Accepted, $"SubmitPlan after resume: {advanced.Ack.Reject}/{advanced.Ack.ActionReject?.Code}");
+        Assert.True(advanced.State.View!.Battle.Revision > beforeRevision);
+
+        using var bad = await client.PostAsJsonAsync(
+            "/api/control", new { operation = "AdvanceTick" }, JsonOptions, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
     }
 
     private static async Task<HostStateDto> PlayToCompletionAsync(HttpClient client, ulong seed)

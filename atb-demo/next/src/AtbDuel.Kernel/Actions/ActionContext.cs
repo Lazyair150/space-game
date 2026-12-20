@@ -33,6 +33,8 @@ internal sealed class ActionContext
     public CapabilityRegistry Capabilities { get; }
     public ModuleKindRegistry Modules { get; }
     public IOrderActionPort? OrderActions { get; }
+    /// <summary>The feasible order preview verified for the current combat step.</summary>
+    internal OrderActionPreview? VerifiedOrderPreview { get; set; }
     public MatchState State => _timing.State;
     public BattleState Battle => _timing.Battle;
 

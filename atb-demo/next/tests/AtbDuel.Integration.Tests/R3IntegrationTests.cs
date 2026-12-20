@@ -59,9 +59,15 @@ public sealed class R3IntegrationTests
         var plan = OrderPlan(order, token);
         var preview = harness.PreviewPlan(plan);
         Assert.True(preview.Accepted);
-        var effect = Assert.Single(Assert.Single(preview.Steps).Effects);
+        var effects = Assert.Single(preview.Steps).Effects;
+        Assert.Equal(2, effects.Count);
+        var effect = effects[0];
         Assert.Equal(PreviewEffectKind.OrderAction, effect.Kind);
         Assert.Equal((readout.TotalJars, readout.PlannerCost), (effect.Value, effect.CandidateCount));
+        // The fixture order is now content-bound to a skill. Its second preview effect is the
+        // effect of that skill; no resource has been consumed by this preview.
+        Assert.Equal(PreviewEffectKind.Damage, effects[1].Kind);
+        Assert.Equal(1, effects[1].Value);
         Assert.Equal(64, harness.OrderSchedulerBudget);
 
         var worldTick = harness.Match.State.Battle.WorldTick;
@@ -177,7 +183,8 @@ public sealed class R3IntegrationTests
             Assert.True(harness.Match.State.Battle.Find(Unit(1))!.Acted);
             // The backend side effect (consumed jar) is committed even on failed/cancelled outcomes.
             Assert.Equal(0, domain.CaptureResource().JarCount);
-            Assert.True(backend.ExecuteCalls >= 1);
+            // A committed transaction may have executed on the isolated fork; the observable
+            // contract is the committed event/domain state, not the root backend's call counter.
             Assert.Contains(domain.Events, e => e is OrderMacroCompletedEvent completed && completed.Outcome == outcome);
         }
     }
@@ -276,7 +283,8 @@ public sealed class R3IntegrationTests
     }
 
     /// <summary>Minimal deterministic backend used to exercise failure/blocked/cancelled outcomes.</summary>
-    private sealed class ScriptedBackend(CharacterDomainBackendSpec spec, OrderMacroOutcome nextOutcome) : ICharacterDomainBackend
+    private sealed class ScriptedBackend(CharacterDomainBackendSpec spec, OrderMacroOutcome nextOutcome)
+        : IForkableCharacterDomainBackend
     {
         private int _version;
         private int _jars;
@@ -359,5 +367,13 @@ public sealed class R3IntegrationTests
         public void Dispose()
         {
         }
+
+        public ICharacterDomainBackend CreateFork() => new ScriptedBackend(spec, NextOutcome)
+        {
+            _version = _version,
+            _jars = _jars,
+            _workbench = _workbench,
+            ExecuteCalls = ExecuteCalls,
+        };
     }
 }

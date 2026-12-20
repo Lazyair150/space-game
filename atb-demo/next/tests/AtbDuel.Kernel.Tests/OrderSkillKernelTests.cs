@@ -1,0 +1,319 @@
+using AtbDuel.Kernel;
+using Xunit;
+
+namespace AtbDuel.Kernel.Tests;
+
+public sealed class OrderSkillKernelTests
+{
+    private static UnitId Id(int value) => new(value);
+
+    private static readonly WeaponProfile Blade = new("blade", "blade", 0, TargetMode.Single, 2, 2, 1);
+
+    private static readonly OrderSkillSpec SingleDamage = new(
+        "sk-test-damage", EffectKind.Damage, TargetSide.Enemy, TargetMode.Single, 3, 4, 1, false);
+
+    private sealed class ScriptedOrderPort : IOrderActionPort
+    {
+        public OrderActionPreview Preview { get; set; } = new(OrderActionReadiness.Feasible, 2, 3) { Skill = SingleDamage };
+
+        public OrderActionExecution Execution { get; set; } = new(OrderActionOutcome.Delivered, 2, 2, 4, 3) { Skill = SingleDamage };
+
+        public int PreviewCalls { get; private set; }
+
+        public int ExecuteCalls { get; private set; }
+
+        public OrderActionPreview PreviewOrder(OrderActionRequest request)
+        {
+            PreviewCalls++;
+            return Preview;
+        }
+
+        public OrderActionExecution ExecuteOrder(OrderActionRequest request)
+        {
+            ExecuteCalls++;
+            return Execution;
+        }
+    }
+
+    private static PlanStep OrderStep(UnitId? target = null)
+        => new(BaselineActions.CombatOrder, target, 1, "1.2.3");
+
+    private static KernelPlan Plan(params PlanStep[] steps) => new(steps);
+
+    private static KernelMatch StartPending(
+        ScriptedOrderPort? port = null,
+        UnitSeed[]? units = null,
+        CapabilityRegistry? capabilities = null)
+    {
+        port ??= new ScriptedOrderPort();
+        var match = KernelMatch.Create(
+            7,
+            units ?? [
+                UnitSeed.Battle(1, KernelSide.Player0, 1, 2, maxHp: 10, currentWeapon: Blade),
+                UnitSeed.Battle(2, KernelSide.Player1, 4, 3, maxHp: 10),
+            ],
+            capabilities: capabilities,
+            orderActions: port);
+        Assert.True(match.BeginBattle());
+        for (var i = 0; i < 80 && match.State.Battle.PendingUnitId is null; i++)
+        {
+            Assert.True(match.AdvanceTick());
+        }
+
+        Assert.Equal(Id(1), match.State.Battle.PendingUnitId);
+        return match;
+    }
+
+    private static string DescribeState(KernelMatch match)
+    {
+        var b = match.State.Battle;
+        var units = string.Join("|", b.Units.OrderBy(u => u.Id).Select(u =>
+            $"{u.Id}:{u.Cell}:{u.Hp}:{u.Dead}:{u.Acted}:{u.Progress}/{u.TickTarget}:{u.Current?.InstanceId.Ordinal}:{u.Reserve?.InstanceId.Ordinal}"));
+        return $"rev={match.Revision};phase={b.Phase};round={b.Round};tick={b.WorldTick};pending={b.PendingUnitId};events={match.Events.Count};units={units}";
+    }
+
+    [Fact]
+    public void Delivered_single_order_damages_only_the_chosen_enemy_after_resolution_without_consuming_a_weapon()
+    {
+        var port = new ScriptedOrderPort();
+        var match = StartPending(port);
+        var actorBefore = match.State.Battle.Find(Id(1))!;
+        var currentBefore = actorBefore.Current!.InstanceId;
+        var reserveBefore = actorBefore.Reserve;
+
+        var preview = match.PreviewPlan(Plan(OrderStep(Id(2))));
+        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
+        var effects = Assert.Single(preview.Steps).Effects;
+        Assert.Collection(
+            effects,
+            e => Assert.Equal((PreviewEffectKind.OrderAction, Id(1), 2, 3), (e.Kind, e.Unit, e.Value, e.CandidateCount)),
+            e => Assert.Equal((PreviewEffectKind.Damage, Id(2), Id(1), 4), (e.Kind, e.Unit, e.OtherUnit, e.Value)));
+        Assert.Equal(0, port.ExecuteCalls);
+        Assert.Equal(10, match.State.Battle.Find(Id(2))!.Hp);
+
+        var submitted = match.SubmitPlan(Plan(OrderStep(Id(2))));
+        Assert.True(submitted.Accepted, submitted.Reject?.Code.ToString());
+        var actor = match.State.Battle.Find(Id(1))!;
+        Assert.Equal(6, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.True(actor.Acted);
+        Assert.Equal(currentBefore, actor.Current!.InstanceId);
+        Assert.Same(reserveBefore, actor.Reserve);
+        var events = match.Events.Select(e => e.Event).ToArray();
+        Assert.True(
+            Array.FindIndex(events, e => e is OrderActionResolved) < Array.FindIndex(events, e => e is DamageDealt),
+            "The order terminal fact must precede its skill effect.");
+        Assert.DoesNotContain(events, e => e is WeaponConsumed or WeaponSwitched);
+    }
+
+    [Fact]
+    public void Non_delivered_terminal_outcomes_commit_without_any_skill_effect()
+    {
+        var outcomes = new[]
+        {
+            OrderActionOutcome.Failed,
+            OrderActionOutcome.Aborted,
+            OrderActionOutcome.Faulted,
+            OrderActionOutcome.NotStarted,
+            OrderActionOutcome.Blocked,
+            OrderActionOutcome.LimitReached,
+            OrderActionOutcome.Cancelled,
+        };
+        foreach (var outcome in outcomes)
+        {
+            var port = new ScriptedOrderPort
+            {
+                Execution = new OrderActionExecution(outcome, 0, 2, 1, 5) { Skill = null },
+            };
+            var match = StartPending(port);
+            Assert.True(match.PreviewPlan(Plan(OrderStep(Id(2)))).Accepted);
+            var before = DescribeState(match);
+            var submitted = match.SubmitPlan(Plan(OrderStep(Id(2))));
+            Assert.True(submitted.Accepted, $"{outcome}: {submitted.Reject?.Code}");
+            Assert.Equal(10, match.State.Battle.Find(Id(2))!.Hp);
+            Assert.True(match.State.Battle.Find(Id(1))!.Acted);
+            var events = match.Events.Select(e => e.Event).ToArray();
+            Assert.Equal(outcome, Assert.Single(events.OfType<OrderActionResolved>()).Outcome);
+            Assert.DoesNotContain(events, e => e is DamageDealt or Healed or RandomResolved);
+            Assert.NotEqual(before, DescribeState(match));
+        }
+    }
+
+    [Fact]
+    public void Feasible_order_without_a_binding_is_unavailable_and_has_no_side_effects()
+    {
+        var port = new ScriptedOrderPort { Preview = new(OrderActionReadiness.Feasible, 2, 3) };
+        var match = StartPending(port);
+        var before = DescribeState(match);
+        var preview = match.PreviewPlan(Plan(OrderStep(Id(2))));
+        Assert.False(preview.Accepted);
+        Assert.Equal(ActionRejectCode.OrderUnavailable, preview.Reject!.Code);
+        var submitted = match.SubmitPlan(Plan(OrderStep(Id(2))));
+        Assert.False(submitted.Accepted);
+        Assert.Equal(ActionRejectCode.OrderUnavailable, submitted.Reject!.Code);
+        Assert.Equal(before, DescribeState(match));
+        Assert.Equal(0, port.ExecuteCalls);
+    }
+
+    [Fact]
+    public void Order_skill_target_rules_follow_the_bound_skill_and_reject_before_execution()
+    {
+        var port = new ScriptedOrderPort();
+        var match = StartPending(port, [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 2, maxHp: 10, currentWeapon: Blade),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 3, maxHp: 10),
+            UnitSeed.Battle(3, KernelSide.Player1, 6, 3, maxHp: 10),
+        ]);
+        var before = DescribeState(match);
+        Assert.Equal(ActionRejectCode.TargetRequired, match.PreviewPlan(Plan(OrderStep())).Reject!.Code);
+        Assert.Equal(ActionRejectCode.TargetMustBeEnemy, match.PreviewPlan(Plan(OrderStep(Id(1)))).Reject!.Code);
+        Assert.Equal(ActionRejectCode.TargetOutOfRange, match.PreviewPlan(Plan(OrderStep(Id(3)))).Reject!.Code);
+        Assert.Equal(before, DescribeState(match));
+        Assert.Equal(0, port.ExecuteCalls);
+
+        var group = new OrderSkillSpec("sk-group", EffectKind.Damage, TargetSide.Enemy, TargetMode.Group, 5, 2, 1, false);
+        var groupPort = new ScriptedOrderPort
+        {
+            Preview = new(OrderActionReadiness.Feasible, 2, 3) { Skill = group },
+            Execution = new(OrderActionOutcome.Delivered, 2, 2, 4, 3) { Skill = group },
+        };
+        var groupMatch = StartPending(groupPort);
+        var groupBefore = DescribeState(groupMatch);
+        Assert.Equal(ActionRejectCode.TargetNotAllowed, groupMatch.PreviewPlan(Plan(OrderStep(Id(2)))).Reject!.Code);
+        Assert.Equal(groupBefore, DescribeState(groupMatch));
+    }
+
+    [Fact]
+    public void Heal_order_may_target_a_wounded_ally_or_self_and_reports_the_heal_preview_and_event()
+    {
+        var heal = new OrderSkillSpec("sk-heal", EffectKind.Heal, TargetSide.Ally, TargetMode.Single, 0, 5, 1, true);
+        var port = new ScriptedOrderPort
+        {
+            Preview = new(OrderActionReadiness.Feasible, 2, 3) { Skill = heal },
+            Execution = new(OrderActionOutcome.Delivered, 2, 2, 4, 3) { Skill = heal },
+        };
+        var match = StartPending(
+            port,
+            [
+                UnitSeed.Battle(1, KernelSide.Player0, 1, 2, maxHp: 10, hp: 3, currentWeapon: Blade),
+                UnitSeed.Battle(2, KernelSide.Player1, 4, 3, maxHp: 10),
+            ]);
+        var preview = match.PreviewPlan(Plan(OrderStep(Id(1))));
+        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
+        Assert.Collection(
+            Assert.Single(preview.Steps).Effects,
+            e => Assert.Equal(PreviewEffectKind.OrderAction, e.Kind),
+            e => Assert.Equal((PreviewEffectKind.Heal, Id(1), 5), (e.Kind, e.Unit, e.Value)));
+
+        var submitted = match.SubmitPlan(Plan(OrderStep(Id(1))));
+        Assert.True(submitted.Accepted, submitted.Reject?.Code.ToString());
+        Assert.Equal(8, match.State.Battle.Find(Id(1))!.Hp);
+        var healed = Assert.Single(match.Events.Select(e => e.Event).OfType<Healed>());
+        Assert.Equal((Id(1), Id(1), 5), (healed.Source, healed.Target, healed.Amount));
+        Assert.DoesNotContain(match.Events.Select(e => e.Event), e => e is DamageDealt or WeaponConsumed);
+
+        var wrongSide = StartPending(port, [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 2, maxHp: 10, hp: 3, currentWeapon: Blade),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 3, maxHp: 10),
+        ]);
+        Assert.Equal(ActionRejectCode.TargetMustBeAlly, wrongSide.PreviewPlan(Plan(OrderStep(Id(2)))).Reject!.Code);
+    }
+
+    [Fact]
+    public void Group_order_applies_the_same_effect_to_every_legal_target_and_never_uses_a_weapon()
+    {
+        var group = new OrderSkillSpec("sk-group", EffectKind.Damage, TargetSide.Enemy, TargetMode.Group, 5, 2, 1, false);
+        var port = new ScriptedOrderPort
+        {
+            Preview = new(OrderActionReadiness.Feasible, 2, 3) { Skill = group },
+            Execution = new(OrderActionOutcome.Delivered, 2, 2, 4, 3) { Skill = group },
+        };
+        var match = StartPending(port, [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 2, maxHp: 10, currentWeapon: Blade),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 3, maxHp: 10),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 5, maxHp: 10),
+        ]);
+        var preview = match.PreviewPlan(Plan(OrderStep()));
+        Assert.True(preview.Accepted);
+        Assert.Equal(
+            [PreviewEffectKind.OrderAction, PreviewEffectKind.Damage, PreviewEffectKind.Damage],
+            Assert.Single(preview.Steps).Effects.Select(e => e.Kind).ToArray());
+        var submitted = match.SubmitPlan(Plan(OrderStep()));
+        Assert.True(submitted.Accepted, submitted.Reject?.Code.ToString());
+        Assert.Equal(8, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Equal(8, match.State.Battle.Find(Id(3))!.Hp);
+        Assert.Equal(2, match.Events.Select(e => e.Event).OfType<DamageDealt>().Count());
+        Assert.NotNull(match.State.Battle.Find(Id(1))!.Current);
+        Assert.DoesNotContain(match.Events.Select(e => e.Event), e => e is WeaponConsumed or WeaponSwitched);
+    }
+
+    [Fact]
+    public void Random_order_previews_only_uncertainty_then_uses_the_existing_rng_and_replays_identically()
+    {
+        var random = new OrderSkillSpec("sk-random", EffectKind.Damage, TargetSide.Enemy, TargetMode.Random, 5, 3, 2, false);
+        OrderActionPreview Preview() => new(OrderActionReadiness.Feasible, 2, 3) { Skill = random };
+        OrderActionExecution Execution() => new(OrderActionOutcome.Delivered, 2, 2, 4, 3) { Skill = random };
+
+        var match = StartPending(new ScriptedOrderPort { Preview = Preview(), Execution = Execution() }, [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 2, maxHp: 10, currentWeapon: Blade),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 3, maxHp: 10),
+            UnitSeed.Battle(3, KernelSide.Player1, 5, 5, maxHp: 10),
+            UnitSeed.Battle(4, KernelSide.Player1, 6, 7, maxHp: 10),
+        ]);
+        var preview = match.PreviewPlan(Plan(OrderStep()));
+        Assert.True(preview.Accepted);
+        Assert.Collection(
+            Assert.Single(preview.Steps).Effects,
+            e => Assert.Equal(PreviewEffectKind.OrderAction, e.Kind),
+            e => Assert.Equal((PreviewEffectKind.RandomChoice, 3, 3), (e.Kind, e.CandidateCount, e.Value)));
+        Assert.All(match.State.Battle.Units.Where(u => u.Side == KernelSide.Player1), u => Assert.Equal(10, u.Hp));
+
+        var submitted = match.SubmitPlan(Plan(OrderStep()));
+        Assert.True(submitted.Accepted, submitted.Reject?.Code.ToString());
+        var events = match.Events.Select(e => e.Event).ToArray();
+        var picks = events.OfType<RandomResolved>().ToArray();
+        Assert.Equal(2, picks.Length);
+        Assert.All(picks, p => Assert.Equal("SkillTarget", p.Purpose));
+        Assert.Equal(2, picks.Select(p => p.Picked.Value).Distinct().Count());
+        Assert.Equal(2, events.OfType<DamageDealt>().Count());
+        Assert.Equal(6, match.State.Battle.Units.Where(u => u.Side == KernelSide.Player1).Sum(u => 10 - u.Hp));
+        Assert.NotNull(match.State.Battle.Find(Id(1))!.Current);
+
+        var log = match.ExportReplay();
+        var replayPort = new ScriptedOrderPort { Preview = Preview(), Execution = Execution() };
+        var rebuilt = KernelMatch.Replay(log, KernelRuleset.Baseline with { OrderActions = replayPort });
+        Assert.True(rebuilt.Ok, rebuilt.Failure?.Code.ToString());
+        Assert.Equal(log.FinalDigest, rebuilt.Match!.ExportReplay().FinalDigest);
+        Assert.Equal(picks, rebuilt.Match.Events.Select(e => e.Event).OfType<RandomResolved>().ToArray());
+    }
+
+    [Fact]
+    public void Delivered_result_must_carry_the_same_non_null_binding_or_submission_rolls_back()
+    {
+        var different = new OrderSkillSpec("sk-other", EffectKind.Damage, TargetSide.Enemy, TargetMode.Single, 3, 9, 1, false);
+        foreach (var skill in new OrderSkillSpec?[] { null, different })
+        {
+            var port = new ScriptedOrderPort
+            {
+                Execution = new OrderActionExecution(OrderActionOutcome.Delivered, 2, 2, 4, 3) { Skill = skill },
+            };
+            var match = StartPending(port);
+            var before = DescribeState(match);
+            Assert.True(match.PreviewPlan(Plan(OrderStep(Id(2)))).Accepted);
+            Assert.Throws<InvalidOperationException>(() => match.SubmitPlan(Plan(OrderStep(Id(2)))));
+            Assert.Equal(before, DescribeState(match));
+            Assert.Equal(10, match.State.Battle.Find(Id(2))!.Hp);
+        }
+    }
+
+    [Fact]
+    public void Order_action_no_longer_depends_on_the_global_combat_order_capability()
+    {
+        var port = new ScriptedOrderPort();
+        var match = StartPending(port, capabilities: CapabilityRegistry.Baseline.WithDisabled(KernelCapabilities.CombatOrder));
+        var preview = match.PreviewPlan(Plan(OrderStep(Id(2))));
+        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
+        var submitted = match.SubmitPlan(Plan(OrderStep(Id(2))));
+        Assert.True(submitted.Accepted, submitted.Reject?.Code.ToString());
+        Assert.Equal(6, match.State.Battle.Find(Id(2))!.Hp);
+    }
+}

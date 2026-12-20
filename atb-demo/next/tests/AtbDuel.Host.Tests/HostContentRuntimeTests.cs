@@ -17,13 +17,13 @@ public sealed class HostContentRuntimeTests
         var runtime = HostContentRuntime.Load(hostRoot);
         var parsed = ContentPackV2Codec.Parse(File.ReadAllText(packPath));
 
-        Assert.Equal("2.2.0", runtime.Document.ContentVersion);
+        Assert.Equal("2.5.0", runtime.Document.ContentVersion);
         Assert.Equal("base", runtime.Document.PackId);
-        Assert.Equal("2.2.0", runtime.Document.Version);
+        Assert.Equal("2.5.0", runtime.Document.Version);
         Assert.Equal(30, runtime.Document.Roles.Count);
-        Assert.Equal(15, runtime.Document.Producers.Count);
-        Assert.Equal(5, runtime.Document.Workbenches.Count);
-        Assert.Equal(12, runtime.Document.Orders.Count);
+        Assert.Equal(10, ContentBalanceAnalyzer.DistinctProducers(runtime.Document.Pack).Count);
+        Assert.Equal(3, ContentBalanceAnalyzer.DistinctWorkbenches(runtime.Document.Pack).Count);
+        Assert.Equal(12, ContentBalanceAnalyzer.DistinctOrders(runtime.Document.Pack).Count);
         Assert.Equal(6, runtime.Document.WeaponCategories.Count);
         Assert.Equal(18, runtime.Document.Weapons.Count);
         Assert.Equal(6, runtime.Document.Skills.Count);

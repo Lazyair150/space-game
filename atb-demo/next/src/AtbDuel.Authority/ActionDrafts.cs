@@ -27,6 +27,7 @@ public enum ActionDraftRejectCode
 public sealed record ActionDraftProjection(
     string DraftId,
     PlayerSide Owner,
+    int? ActorUnitId,
     long BaseRevision,
     int Depth,
     IReadOnlyList<ActionPlanStep> Steps,

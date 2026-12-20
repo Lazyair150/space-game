@@ -10,13 +10,38 @@ namespace AtbDuel.Authority.Tests;
 internal static class AuthorityFixtures
 {
     public static readonly ShapeId Wood = new("wood");
+    public const string TestSkillId = "sk_test";
+    public static readonly SkillDefinition TestSkill = new(
+        TestSkillId,
+        "Test skill",
+        "test",
+        SkillEffect.Damage,
+        SkillTargetSide.Enemy,
+        WeaponTargetMode.Single,
+        Range: 1,
+        Value: 2,
+        MaxTargets: 1,
+        AllowSelf: false);
     private static int _intentCounter;
 
     public static string NextIntentId(string prefix = "intent")
         => $"{prefix}-{Interlocked.Increment(ref _intentCounter)}";
 
     public static RoleCoreDefinition Role(int baseTick = 2, int maxHp = 10, int capacity = 4, string id = "role-r4")
-        => new(id, "R4 role", maxHp, baseTick, ["blade"], Wood, LiquidKind.Yin, capacity, "R4 role persona");
+        => new(
+            id,
+            "R4 role",
+            maxHp,
+            baseTick,
+            ["blade"],
+            new RoleWorldConstructDefinition(
+                Wood,
+                LiquidKind.Yin,
+                capacity,
+                new ProducerModuleDefinition("prod-r4", 2, ProducerOutputKind.Jar, 1, 2, Wood, LiquidKind.Yin),
+                new WorkbenchModuleDefinition("wb-r4", WorkbenchSlot.Main, 6, 6, [Wood], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0),
+                new OrderModuleDefinition("order-r4", OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)], SkillId: TestSkillId)),
+            "R4 role persona");
 
     public static CharacterDomainSetup Domain(
         int unitId,
@@ -45,7 +70,7 @@ internal static class AuthorityFixtures
         DuelWeaponDefinition? current = null,
         DuelWeaponDefinition? reserve = null,
         CharacterDomainSetup? domain = null,
-        IOrderLifecyclePolicy? lifecycle = null)
+        Func<IOrderLifecyclePolicy>? lifecycleFactory = null)
     {
         var tag = side == PlayerSide.Player0 ? "p0" : "p1";
         return new AuthorityUnitSetup
@@ -68,7 +93,7 @@ internal static class AuthorityFixtures
                 DamagePerHit: 3,
                 Range: 1),
             Domain = domain ?? Domain(unitId, baseTick, maxHp),
-            Lifecycle = lifecycle,
+            LifecycleFactory = lifecycleFactory,
         };
     }
 
@@ -80,7 +105,12 @@ internal static class AuthorityFixtures
                 Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 4),
                 Unit(2, PlayerSide.Player1, 4, baseTick: 5, maxHp: 4),
             ];
-        return AuthoritySession.Create(new AuthoritySetup { Seed = seed, Units = list });
+        return AuthoritySession.Create(new AuthoritySetup
+        {
+            Seed = seed,
+            Units = list,
+            Skills = new Dictionary<string, SkillDefinition> { [TestSkillId] = TestSkill },
+        });
     }
 
     public static AuthoritySession BindBoth(AuthoritySession session)
@@ -117,7 +147,7 @@ internal static class AuthorityFixtures
         => Intent(session, seat, IntentKind.SubmitPlan, id, new ActionPlan { Steps = steps });
 
     public static OrderModuleDefinition OrderDef(string id = "order-secret")
-        => new(id, OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)]);
+        => new(id, OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)], SkillId: TestSkillId);
 
     public static ProducerModuleDefinition ProducerDef(string id = "producer-secret")
         => new(id, 1, ProducerOutputKind.Jar, 1, 1, Wood, LiquidKind.Yin);

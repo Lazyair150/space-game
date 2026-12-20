@@ -1,0 +1,142 @@
+@startuml contracts-types
+' 公开契约层的类型。事实来源：next/src/AtbDuel.Contracts/*.cs。
+' 这是唯一对外公开的程序集；版本 AtbDuelApi.Version = 0.1.0-preview.5。
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+
+class AtbDuelApi <<static>> {
+  + Version : string
+  + SupportedV3ApiVersion : string
+}
+
+enum PlayerSide { Player0 \n Player1 }
+enum MatchPhase { Setup \n Active \n Paused \n Completed \n Closed }
+enum MatchOutcome { Ongoing \n Player0Win \n Player1Win \n Draw }
+enum ViewerScope { Public \n Owner \n Authority }
+enum AuthoritySessionStatus { Setup \n Active \n Completed }
+enum IntentKind { SubmitPlan \n AdvanceTick \n Assembly \n AdminKill }
+enum AuthorityRejectCode { InvalidPhase \n StaleRevision \n ... }
+
+class IntentEnvelope {
+  + Kind : IntentKind
+  + Revision : long
+  + Plan : ActionPlan?
+}
+class IntentAck {
+  + Accepted : bool
+  + Reject : AuthorityRejectCode?
+  + ActionReject : ActionReject?
+}
+class MatchSnapshot {
+  + Status : AuthoritySessionStatus
+  + Phase : MatchPhase
+  + Outcome : MatchOutcome
+  + Units : UnitSnapshot[]
+}
+class UnitSnapshot {
+  + UnitId : int
+  + Side : PlayerSide
+  + Cell : int
+  + Hp / MaxHp : int
+  + Progress / TickTarget : int
+}
+
+class PlayerView {
+  + ApiVersion : string
+  + Status : AuthoritySessionStatus
+  + Battle : MatchSnapshot
+  + OwnUnits : OwnerUnitProjection[]
+  + Events : ProjectedEvent[]
+  + Replay : ProjectedReplay?
+}
+class OwnerUnitProjection {
+  + UnitId : int
+  + Dead : bool
+  + Domain : OwnerDomainProjection
+}
+class OwnerDomainProjection {
+  + JarCount / JarCapacity : int
+  + LiquidCapacity : int
+  + Modules : ModuleProjection[]
+  + Readouts : ReadoutProjection[]
+}
+class ModuleProjection {
+  + ModuleId : int
+  + DefinitionId : string
+  + Kind : ProjectedModuleKind
+  + Installed / Enabled : bool
+}
+class ReadoutProjection {
+  + ModuleId : int
+  + Feasible : bool
+  + TotalJars / PlannerCost : int
+  + Token : string
+  + Skill : ProjectedOrderSkill?
+}
+class ProjectedOrderSkill {
+  + Name : string
+  + Effect : ProjectedSkillEffect
+  + Value : int
+  + TargetSide : ProjectedSkillTargetSide
+  + TargetMode : ProjectedSkillTargetMode
+  + Range / MaxTargets : int
+  + AllowSelf : bool
+}
+class ProjectedEvent {
+  + Sequence : long
+  + Kind : ProjectedEventKind
+  + 字段随 kind 变化
+}
+class ProjectedReplay {
+  + Digest : string
+}
+
+enum ActionLockSlot { Prep \n Combat }
+enum ActionRejectCode { 26 个结构化拒绝码 }
+class ActionPlanStep {
+  + ActionId : string
+  + TargetUnitId : int?
+  + OptionId : int?
+  + OptionVersion : string?
+}
+class ActionPlan { + Steps : ActionPlanStep[] }
+class ActionReject {
+  + Code : ActionRejectCode
+  + StepIndex : int
+}
+class PlanPreview { + Accepted \n + Steps }
+
+class ReplayHeader { + 契约/内容版本与哈希 \n + 种子 }
+class ReplayCommand { + Kind \n + 参数 }
+class ReplayValidation { + Ok \n + Failure }
+
+IntentEnvelope --> IntentKind
+IntentEnvelope --> ActionPlan
+ActionPlan o-- ActionPlanStep
+IntentAck --> AuthorityRejectCode
+IntentAck --> ActionReject
+ActionReject --> ActionRejectCode
+MatchSnapshot --> UnitSnapshot
+MatchSnapshot --> PlayerSide
+MatchSnapshot --> MatchPhase
+MatchSnapshot --> MatchOutcome
+PlayerView --> OwnerUnitProjection
+PlayerView --> ProjectedEvent
+PlayerView --> ProjectedReplay
+OwnerUnitProjection --> OwnerDomainProjection
+OwnerDomainProjection --> ModuleProjection
+OwnerDomainProjection --> ReadoutProjection
+ReadoutProjection --> ProjectedOrderSkill
+PlanPreview --> ActionReject
+
+note bottom of ProjectedEvent
+  事件自带语义（audience/kind/字段集），
+  AuthorityProjector 通用分发，不再按 kind 写死 switch。
+  见 FactSemantics / docs G1(ADR-0010)。
+end note
+
+note bottom of ProjectedOrderSkill
+  接缝④新增：拥有者只读技能摘要透传到 UI；
+  合法性由角色自身订单构造决定，不依赖全局订单能力。
+end note
+@enduml

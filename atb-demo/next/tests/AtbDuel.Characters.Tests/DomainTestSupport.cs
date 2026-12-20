@@ -19,7 +19,16 @@ internal static class DomainFixtures
         int capacity = 3,
         int baseTick = 2,
         int maxHp = 10)
-        => new(id, "角色-" + id, maxHp, baseTick, ["blade"], shape ?? Wood, liquid, capacity, "角色牌-" + id);
+        => new(id, "角色-" + id, maxHp, baseTick, ["blade"], RoleWorld(shape ?? Wood, liquid, capacity), "角色牌-" + id);
+
+    public static RoleWorldConstructDefinition RoleWorld(ShapeId shape, LiquidKind liquid, int capacity)
+        => new(
+            shape,
+            liquid,
+            capacity,
+            Producer(shape.Value, liquid),
+            Workbench(),
+            Order());
 
     public static CharacterDomainSetup Setup(
         CharacterDomainId? id = null,

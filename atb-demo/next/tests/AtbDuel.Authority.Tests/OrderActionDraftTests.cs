@@ -85,6 +85,7 @@ public sealed class OrderActionDraftTests
         var orderStep = new ActionPlanStep
         {
             ActionId = "combat.order",
+            TargetUnitId = 2,
             OptionId = readout.ModuleId,
             OptionVersion = readout.Token,
         };

@@ -9,8 +9,8 @@ namespace AtbDuel.Characters;
 public sealed class CharacterDomain : IDisposable
 {
     private readonly CharacterDomainSetup _setup;
-    private readonly ICharacterDomainBackend _backend;
-    private readonly IOrderLifecyclePolicy _lifecycle;
+    private ICharacterDomainBackend _backend;
+    private IOrderLifecyclePolicy _lifecycle;
     private readonly List<ModuleInstance> _modules = [];
     private readonly List<AssemblyChangeRecord> _changes = [];
     private readonly List<DomainEvent> _events = [];
@@ -48,6 +48,8 @@ public sealed class CharacterDomain : IDisposable
 
     public string? FrozenReason => _frozenReason;
 
+    public bool IsWorldFaulted => _backend.CaptureResource().Faulted;
+
     public string BackendId => _backend.BackendId;
 
     public IReadOnlyList<ModuleInstance> Modules => _modules;
@@ -62,6 +64,26 @@ public sealed class CharacterDomain : IDisposable
     public OrderMonitorReadout? FindReadout(ModuleInstanceId moduleId) =>
         _readouts.TryGetValue(moduleId, out var readout) ? readout : null;
 
+    /// <summary>
+    /// Returns the definition of this domain's currently executable order module, or null when
+    /// the domain is frozen, the module is missing/not an enabled installed order, or its
+    /// lifecycle policy refuses execution. Pure: callers resolve content bindings without
+    /// reaching into another domain or a global skill table.
+    /// </summary>
+    public OrderModuleDefinition? FindExecutableOrderDefinition(ModuleInstanceId moduleId)
+    {
+        if (_frozen ||
+            FindModule(moduleId) is not OrderModuleInstance order ||
+            !order.Installed ||
+            !order.Enabled ||
+            !_lifecycle.CanExecute(order))
+        {
+            return null;
+        }
+
+        return order.Definition;
+    }
+
     public static CharacterDomain Create(
         CharacterDomainSetup setup,
         ICharacterDomainBackendFactory factory,
@@ -73,6 +95,170 @@ public sealed class CharacterDomain : IDisposable
         var backend = factory.Create(new CharacterDomainBackendSpec(setup.Shapes, setup))
                       ?? throw new InvalidOperationException("Backend factory returned null.");
         return new CharacterDomain(setup, backend, lifecycle ?? StatelessOrderLifecyclePolicy.Instance);
+    }
+
+    /// <summary>
+    /// Creates an isolated transaction fork. The fork owns its own backend and policy state;
+    /// all runtime-relevant fields and module instances are copied so committed and abandoned
+    /// branches cannot observe each other.
+    /// </summary>
+    public CharacterDomain CreateFork()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_backend is not IForkableCharacterDomainBackend forkableBackend)
+        {
+            throw new InvalidOperationException(
+                $"Backend '{_backend.BackendId}' does not support transactional forks.");
+        }
+
+        if (_lifecycle is not IForkableOrderLifecyclePolicy forkableLifecycle)
+        {
+            throw new InvalidOperationException(
+                $"Order lifecycle policy '{_lifecycle.GetType().Name}' does not support transactional forks.");
+        }
+
+        var lifecycle = forkableLifecycle.CreateFork();
+        var backend = forkableBackend.CreateFork();
+        try
+        {
+            var fork = new CharacterDomain(_setup, backend, lifecycle)
+            {
+                _nextModuleValue = _nextModuleValue,
+                _changeSequence = _changeSequence,
+                _eventSequence = _eventSequence,
+                _assemblyVersion = _assemblyVersion,
+                _lastWorldTick = _lastWorldTick,
+                _frozen = _frozen,
+                _frozenReason = _frozenReason,
+                _readouts = new Dictionary<ModuleInstanceId, OrderMonitorReadout>(_readouts),
+            };
+            foreach (var module in _modules)
+            {
+                fork._modules.Add(CloneModule(module));
+            }
+
+            fork._changes.AddRange(_changes);
+            fork._events.AddRange(_events);
+            return fork;
+        }
+        catch
+        {
+            backend.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Atomically installs a fork's state into this root. Existing module instances keep their
+    /// object identity (callers may still hold references); their mutable runtime fields and the
+    /// backend are replaced by the fork's state. The fork becomes an inert shell and must only
+    /// be released with <see cref="Dispose"/>; its backend is now owned by this root.
+    /// </summary>
+    public void AdoptFork(CharacterDomain fork)
+    {
+        ArgumentNullException.ThrowIfNull(fork);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(fork._disposed, fork);
+        if (!ReferenceEquals(_setup, fork._setup))
+        {
+            throw new InvalidOperationException("A fork can only be adopted by its originating domain.");
+        }
+
+        var liveById = _modules.ToDictionary(m => m.Id);
+        foreach (var donor in fork._modules)
+        {
+            if (liveById.TryGetValue(donor.Id, out var live) && live.GetType() != donor.GetType())
+            {
+                throw new InvalidOperationException($"Fork module {donor.Id.Value} changed kind.");
+            }
+        }
+
+        var adopted = new List<ModuleInstance>(fork._modules.Count);
+        foreach (var donor in fork._modules)
+        {
+            if (!liveById.TryGetValue(donor.Id, out var live))
+            {
+                adopted.Add(donor);
+                continue;
+            }
+
+            CopyModuleState(live, donor);
+            adopted.Add(live);
+        }
+
+        _modules.Clear();
+        _modules.AddRange(adopted);
+        _changes.Clear();
+        _changes.AddRange(fork._changes);
+        _events.Clear();
+        _events.AddRange(fork._events);
+        _readouts = new Dictionary<ModuleInstanceId, OrderMonitorReadout>(fork._readouts);
+        _nextModuleValue = fork._nextModuleValue;
+        _changeSequence = fork._changeSequence;
+        _eventSequence = fork._eventSequence;
+        _assemblyVersion = fork._assemblyVersion;
+        _lastWorldTick = fork._lastWorldTick;
+        _frozen = fork._frozen;
+        _frozenReason = fork._frozenReason;
+
+        var discarded = _backend;
+        _backend = fork._backend;
+        _lifecycle = fork._lifecycle;
+        fork._disposed = true;
+        var retained = discarded is IForkableCharacterDomainBackend forkable
+            && forkable.RetainAfterFork(_backend);
+        if (retained)
+        {
+            return;
+        }
+
+        try
+        {
+            discarded.Dispose();
+        }
+        catch
+        {
+            // The commit already happened in atomically-swapped managed state; a cleanup error
+            // from the discarded backend must not turn it into a reported failed transaction.
+        }
+    }
+
+    private static ModuleInstance CloneModule(ModuleInstance module) => module switch
+    {
+        ProducerModuleInstance producer => new ProducerModuleInstance(producer.Id, producer.Definition)
+        {
+            Installed = producer.Installed,
+            Enabled = producer.Enabled,
+            ElapsedTicks = producer.ElapsedTicks,
+            Buffered = producer.Buffered,
+        },
+        WorkbenchModuleInstance workbench => new WorkbenchModuleInstance(workbench.Id, workbench.Definition)
+        {
+            Installed = workbench.Installed,
+            Enabled = workbench.Enabled,
+            Handle = workbench.Handle,
+        },
+        OrderModuleInstance order => new OrderModuleInstance(order.Id, order.Definition)
+        {
+            Installed = order.Installed,
+            Enabled = order.Enabled,
+        },
+        _ => throw new InvalidOperationException($"Unknown module instance type '{module.GetType().Name}'."),
+    };
+
+    private static void CopyModuleState(ModuleInstance target, ModuleInstance source)
+    {
+        target.Installed = source.Installed;
+        target.Enabled = source.Enabled;
+        if (target is ProducerModuleInstance targetProducer && source is ProducerModuleInstance sourceProducer)
+        {
+            targetProducer.ElapsedTicks = sourceProducer.ElapsedTicks;
+            targetProducer.Buffered = sourceProducer.Buffered;
+        }
+        else if (target is WorkbenchModuleInstance targetWorkbench && source is WorkbenchModuleInstance sourceWorkbench)
+        {
+            targetWorkbench.Handle = sourceWorkbench.Handle;
+        }
     }
 
     public ProducerModuleInstance CreateProducer(ProducerModuleDefinition definition)
@@ -103,6 +289,13 @@ public sealed class CharacterDomain : IDisposable
     }
 
     public ResourceView CaptureResource() => _backend.CaptureResource();
+
+    /// <summary>
+    /// Owner-full neutral snapshot when the backend supports it. This does not change the
+    /// existing aggregate <see cref="CaptureResource"/> contract used by generic test backends.
+    /// </summary>
+    public ResourceWorldDetailsView? CaptureResourceDetails()
+        => (_backend as ICharacterDomainDetailSource)?.CaptureResourceDetails();
 
     /// <summary>Assembly change (configuration fact): install a created module instance.</summary>
     public AssemblyChangeResult Install(ModuleInstanceId moduleId)
@@ -262,6 +455,10 @@ public sealed class CharacterDomain : IDisposable
         }
 
         var execution = _backend.ExecuteOrder(order.Definition, maxSchedulerTicks);
+        if (execution.Outcome == OrderMacroOutcome.Faulted || IsWorldFaulted)
+        {
+            Freeze("commit-faulted");
+        }
         if (execution.Outcome == OrderMacroOutcome.NotStarted)
         {
             return new OrderMacroResult(false, DomainRejectCode.BackendRejected, execution.ErrorCode, execution);

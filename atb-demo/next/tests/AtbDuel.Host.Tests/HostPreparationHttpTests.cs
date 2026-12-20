@@ -30,8 +30,8 @@ public sealed class HostPreparationHttpTests
         using var client = host.Client;
 
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
-        Assert.Equal("2.2.0", meta.Content.ContentVersion);
-        Assert.Equal("双人本地热座：先完成 P0→P1 编成，再由 Authority 一次编译并开始真实战斗（S1-c 开局旅程）", meta.Scenario);
+        Assert.Equal("2.5.0", meta.Content.ContentVersion);
+        Assert.Equal("双人本地热座：P0→P1 各自编成任意人数与库式整备，再由 Authority 一次编译并开始真实战斗", meta.Scenario);
 
         var state = await GetAsync<HostStateDto>(client, "/api/state");
         Assert.Null(state.View);
@@ -41,7 +41,7 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(30, preparation.Roles.Count);
         Assert.Equal(18, preparation.Weapons.Count);
         Assert.NotEmpty(preparation.WeaponCategories);
-        Assert.Equal(30, content.Document.RoleKits.Count);
+        Assert.All(content.Document.Roles, role => Assert.NotNull(role.World));
         AssertPreparingView(preparation.View, PreparationStage.PreparingPlayer0, PlayerSide.Player0, revision: 0,
             player0Locked: false, player1Locked: false, canStartBattle: false);
         Assert.All(preparation.View.DraftSlots, AssertEmptyPrivateSlot);
@@ -163,11 +163,11 @@ public sealed class HostPreparationHttpTests
             var own = battle.View.OwnUnits!.Single(unit => unit.UnitId == pick.UnitId);
             Assert.Equal(pick.CurrentWeaponId, own.CurrentWeaponId);
             Assert.Equal(pick.ReserveWeaponId, own.ReserveWeaponId);
-            var kit = content.Document.RoleKits.Single(item => item.RoleId == pick.RoleId);
+            var world = content.Document.Roles.Single(role => role.Id == pick.RoleId).World;
             Assert.Equal(3, own.Domain.Modules.Count);
-            Assert.Contains(own.Domain.Modules, module => module.DefinitionId == kit.ProducerId);
-            Assert.Contains(own.Domain.Modules, module => module.DefinitionId == kit.WorkbenchId);
-            Assert.Contains(own.Domain.Modules, module => module.DefinitionId == kit.OrderId);
+            Assert.Contains(own.Domain.Modules, module => module.DefinitionId == world.Producer.DefinitionId);
+            Assert.Contains(own.Domain.Modules, module => module.DefinitionId == world.Workbench.DefinitionId);
+            Assert.Contains(own.Domain.Modules, module => module.DefinitionId == world.Order.DefinitionId);
         }
 
         var afterBattle = await PostPreparationAsync(client, new
@@ -259,6 +259,52 @@ public sealed class HostPreparationHttpTests
         Assert.All(resetPreparation.View.DraftSlots, AssertEmptyPrivateSlot);
         Assert.Empty(resetPreparation.View.RevealedSlots);
         Assert.Equal(30, resetPreparation.Roles.Count);
+    }
+
+    [Fact]
+    public async Task Host_hands_ai_opponent_turns_back_and_stops_at_the_interactive_seat()
+    {
+        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false);
+        using var client = host.Client;
+        var catalog = (await GetAsync<HostStateDto>(client, "/api/state")).Preparation!;
+        var player0 = ChooseRoster(catalog, seatIndex: 0, reverseRoles: false);
+        var player1 = ChooseRoster(catalog, seatIndex: 1, reverseRoles: true);
+        var state = await FillSeatAsync(client, catalog, player0);
+        var locked0 = await PostPreparationAsync(client, new
+        {
+            operation = "Lock",
+            revision = state.Preparation!.View.Revision,
+        });
+        Assert.True(locked0.Accepted, locked0.Reject.ToString());
+        state = await FillSeatAsync(client, catalog, player1, state: locked0.State);
+        var locked1 = await PostPreparationAsync(client, new
+        {
+            operation = "Lock",
+            revision = state.Preparation!.View.Revision,
+        });
+        Assert.True(locked1.Accepted, locked1.Reject.ToString());
+        var began = await PostPreparationAsync(client, new
+        {
+            operation = "BeginBattle",
+            revision = locked1.State.Preparation!.View.Revision,
+        });
+        Assert.True(began.Accepted, began.Reject.ToString());
+        state = began.State;
+        Assert.Null(state.AiNote);
+
+        // P1 is a deterministic baseline controller installed by the Host only after compile.
+        // Advancing must hand its pending turns back automatically and stop when P0 is pending.
+        for (var step = 0; step < 100 && !state.AwaitingHuman; step++)
+        {
+            Assert.Equal(AuthoritySessionStatus.Active, state.View!.Status);
+            var advanced = await PostAsync<HostIntentResponse>(client, "/api/intent", new { kind = IntentKind.AdvanceTick });
+            Assert.True(advanced.Ack.Accepted, $"{advanced.Ack.Reject}/{advanced.Ack.ActionReject?.Code}");
+            state = advanced.State;
+            Assert.Null(state.AiNote);
+        }
+
+        Assert.True(state.AwaitingHuman);
+        Assert.Equal(PlayerSide.Player0, state.View!.Battle.Units.Single(unit => unit.UnitId == state.View.Battle.PendingUnitId).Side);
     }
 
     private static async Task<HostStateDto> FillSeatAsync(

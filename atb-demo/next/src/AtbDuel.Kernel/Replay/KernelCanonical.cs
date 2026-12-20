@@ -14,13 +14,19 @@ internal static class KernelCanonical
         string rulesetId,
         ulong seed,
         IEnumerable<UnitSeed> units,
-        IReadOnlyDictionary<string, SkillProfile> skills)
+        IReadOnlyDictionary<string, SkillProfile> skills,
+        int cellsPerSide = 3)
     {
         var w = new CanonicalWriter();
         w.WriteString("atb-duel.config.v1");
         w.WriteInt(formatVersion);
         w.WriteString(rulesetId);
         w.WriteUInt64(seed);
+        if (cellsPerSide != 3)
+        {
+            w.WriteString("cellsPerSide");
+            w.WriteInt(cellsPerSide);
+        }
 
         var orderedUnits = units.OrderBy(u => u.Id).ToArray();
         w.WriteInt(orderedUnits.Length);

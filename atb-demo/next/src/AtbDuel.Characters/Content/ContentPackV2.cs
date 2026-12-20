@@ -11,6 +11,7 @@ namespace AtbDuel.Characters;
 /// </summary>
 public sealed record ContentRuleset(
     int CellsPerSide,
+    // Legacy v2 alias, always derived from CellsPerSide. Never a roster-size authority.
     int UnitsPerSide,
     int HandSize,
     int WeaponsPerUnit,
@@ -25,7 +26,7 @@ public sealed record ContentPackV2(
     CharacterContentPack Pack,
     ContentRuleset Ruleset)
 {
-    public const string SupportedContentVersion = "2.2.0";
+    public const string SupportedContentVersion = "2.5.0";
 
     public string PackId => Pack.PackId;
 
@@ -35,19 +36,17 @@ public sealed record ContentPackV2(
 
     public IReadOnlyList<RoleCoreDefinition> Roles => Pack.Roles;
 
-    public IReadOnlyList<ProducerModuleDefinition> Producers => Pack.Producers;
-
-    public IReadOnlyList<WorkbenchModuleDefinition> Workbenches => Pack.Workbenches;
-
-    public IReadOnlyList<OrderModuleDefinition> Orders => Pack.Orders;
-
     public IReadOnlyList<WeaponCategoryDefinition> WeaponCategories => Pack.WeaponCategories;
 
     public IReadOnlyList<WeaponDefinition> Weapons => Pack.Weapons;
 
     public IReadOnlyList<SkillDefinition> Skills => Pack.Skills;
 
-    public IReadOnlyList<RoleKitDefinition> RoleKits => Pack.RoleKits;
+    public IReadOnlyList<ProducerModuleDefinition> ProducerLibrary => Pack.ProducerLibrary ?? [];
+
+    public IReadOnlyList<WorkbenchModuleDefinition> WorkbenchLibrary => Pack.WorkbenchLibrary ?? [];
+
+    public IReadOnlyList<OrderModuleDefinition> OrderLibrary => Pack.OrderLibrary ?? [];
 }
 
 public sealed record ContentPackV2ParseResult(
@@ -117,11 +116,13 @@ public static class ContentPackV2Codec
             var skills = ReadSkills(root, errors);
             var shapes = ReadShapeCatalog(root, errors);
             var ruleset = ReadRuleset(root, errors);
-            var roles = ReadRoles(root, errors);
-            var producers = ReadProducers(root, errors);
-            var workbenches = ReadWorkbenches(root, errors);
-            var orders = ReadOrders(root, errors);
-            var roleKits = ReadRoleKits(root, errors);
+            var producers = ReadProducerLibrary(root, errors);
+            var workbenches = ReadWorkbenchLibrary(root, errors);
+            var orders = ReadOrderLibrary(root, errors);
+            var hasLibraries = producers is not null && workbenches is not null && orders is not null;
+            var roles = hasLibraries
+                ? ReadLibraryRoles(root, producers!, workbenches!, orders!, errors)
+                : ReadRoles(root, errors);
 
             if (errors.Count > 0 || shapes is null || ruleset is null)
             {
@@ -133,13 +134,12 @@ public static class ContentPackV2Codec
                 packVersion ?? string.Empty,
                 shapes,
                 roles,
-                producers,
-                workbenches,
-                orders,
                 weaponCategories,
                 weapons,
                 skills,
-                roleKits);
+                producers,
+                workbenches,
+                orders);
             var parsed = new ContentPackV2(contentVersion ?? string.Empty, pack, ruleset);
             var semantic = ContentValidation.Validate(parsed);
             return new ContentPackV2ParseResult(parsed, semantic);
@@ -245,28 +245,43 @@ public static class ContentPackV2Codec
             writer.WriteEndArray();
             writer.WriteEndObject();
 
-            writer.WritePropertyName("roleKits");
-            writer.WriteStartArray();
-            foreach (var kit in document.RoleKits.OrderBy(k => k.RoleId, StringComparer.Ordinal))
-            {
-                writer.WriteStartObject();
-                writer.WriteString("roleId", kit.RoleId);
-                writer.WriteString("producerId", kit.ProducerId);
-                writer.WriteString("workbenchId", kit.WorkbenchId);
-                writer.WriteString("orderId", kit.OrderId);
-                writer.WriteEndObject();
-            }
-
-            writer.WriteEndArray();
-
             writer.WritePropertyName("ruleset");
             writer.WriteStartObject();
             writer.WriteNumber("cellsPerSide", document.Ruleset.CellsPerSide);
-            writer.WriteNumber("unitsPerSide", document.Ruleset.UnitsPerSide);
+            if (document.Pack.ProducerLibrary is null)
+            {
+            writer.WriteNumber("unitsPerSide", document.Ruleset.CellsPerSide);
+            }
             writer.WriteNumber("handSize", document.Ruleset.HandSize);
             writer.WriteNumber("weaponsPerUnit", document.Ruleset.WeaponsPerUnit);
             writer.WriteNumber("orderSchedulerBudget", document.Ruleset.OrderSchedulerBudget);
             writer.WriteEndObject();
+
+            if (document.Pack.ProducerLibrary is not null && document.Pack.WorkbenchLibrary is not null
+                && document.Pack.OrderLibrary is not null)
+            {
+                writer.WritePropertyName("producers");
+                writer.WriteStartArray();
+                foreach (var producer in document.ProducerLibrary.OrderBy(p => p.DefinitionId, StringComparer.Ordinal))
+                {
+                    WriteProducerModule(writer, producer);
+                }
+                writer.WriteEndArray();
+                writer.WritePropertyName("workbenches");
+                writer.WriteStartArray();
+                foreach (var workbench in document.WorkbenchLibrary.OrderBy(w => w.DefinitionId, StringComparer.Ordinal))
+                {
+                    WriteWorkbenchModule(writer, workbench);
+                }
+                writer.WriteEndArray();
+                writer.WritePropertyName("orders");
+                writer.WriteStartArray();
+                foreach (var order in document.OrderLibrary.OrderBy(o => o.DefinitionId, StringComparer.Ordinal))
+                {
+                    WriteOrderModule(writer, order);
+                }
+                writer.WriteEndArray();
+            }
 
             writer.WritePropertyName("roles");
             writer.WriteStartArray();
@@ -286,80 +301,27 @@ public static class ContentPackV2Codec
                 }
 
                 writer.WriteEndArray();
-                writer.WriteString("shape", role.Shape.Value);
-                writer.WriteString("liquid", role.Liquid.ToString());
-                writer.WriteNumber("resourceZoneInitialCapacity", role.ResourceZoneInitialCapacity);
-                writer.WriteEndObject();
-            }
-
-            writer.WriteEndArray();
-
-            writer.WritePropertyName("producers");
-            writer.WriteStartArray();
-            foreach (var producer in document.Producers.OrderBy(p => p.DefinitionId, StringComparer.Ordinal))
-            {
-                writer.WriteStartObject();
-                writer.WriteString("definitionId", producer.DefinitionId);
-                writer.WriteNumber("intervalTicks", producer.IntervalTicks);
-                writer.WriteString("outputKind", producer.OutputKind.ToString());
-                writer.WriteNumber("amountPerCycle", producer.AmountPerCycle);
-                writer.WriteNumber("bufferCapacity", producer.BufferCapacity);
-                if (producer.Shape is ShapeId shape)
+                writer.WritePropertyName("world");
+                if (document.Pack.ProducerLibrary is not null)
                 {
-                    writer.WriteString("shape", shape.Value);
+                    WriteRoleIntrinsic(writer, role.World);
                 }
                 else
                 {
-                    writer.WriteNull("shape");
+                    WriteRoleWorld(writer, role.World);
                 }
 
-                writer.WriteString("liquid", producer.Liquid.ToString());
-                writer.WriteEndObject();
-            }
-
-            writer.WriteEndArray();
-
-            writer.WritePropertyName("workbenches");
-            writer.WriteStartArray();
-            foreach (var workbench in document.Workbenches.OrderBy(w => w.DefinitionId, StringComparer.Ordinal))
-            {
-                writer.WriteStartObject();
-                writer.WriteString("definitionId", workbench.DefinitionId);
-                writer.WriteString("slot", workbench.Slot.ToString());
-                writer.WriteNumber("jarCapacity", workbench.JarCapacity);
-                writer.WriteNumber("liquidCapacity", workbench.LiquidCapacity);
-                WriteStringArray(writer, "mainShapes", workbench.MainShapes.Select(s => s.Value));
-                WriteStringArray(writer, "extraShapes", workbench.ExtraShapes.Select(s => s.Value));
-                WriteStringArray(writer, "acceptedLiquids", workbench.AcceptedLiquids.Select(l => l.ToString()));
-                writer.WriteString("storedLiquidType", workbench.StoredLiquidType.ToString());
-                writer.WriteNumber("storedLiquidCount", workbench.StoredLiquidCount);
-                writer.WriteEndObject();
-            }
-
-            writer.WriteEndArray();
-
-            writer.WritePropertyName("orders");
-            writer.WriteStartArray();
-            foreach (var order in document.Orders.OrderBy(o => o.DefinitionId, StringComparer.Ordinal))
-            {
-                writer.WriteStartObject();
-                writer.WriteString("definitionId", order.DefinitionId);
-                writer.WriteString("type", order.Type.ToString());
-                writer.WritePropertyName("requirements");
-                writer.WriteStartArray();
-                foreach (var requirement in order.Requirements
-                             .OrderBy(r => r.Shape.Value, StringComparer.Ordinal)
-                             .ThenBy(r => r.Liquid))
+                if (role.Defaults is not null && document.Pack.ProducerLibrary is not null)
                 {
+                    writer.WritePropertyName("defaults");
                     writer.WriteStartObject();
-                    writer.WriteString("shape", requirement.Shape.Value);
-                    writer.WriteString("liquid", requirement.Liquid.ToString());
-                    writer.WriteNumber("count", requirement.Count);
+                    writer.WriteString("producerId", role.Defaults.ProducerId);
+                    writer.WriteString("workbenchId", role.Defaults.WorkbenchId);
+                    writer.WriteString("orderId", role.Defaults.OrderId);
+                    writer.WriteString("currentWeaponId", role.Defaults.CurrentWeaponId);
+                    writer.WriteString("reserveWeaponId", role.Defaults.ReserveWeaponId);
                     writer.WriteEndObject();
                 }
-
-                writer.WriteEndArray();
-                writer.WriteNumber("difficulty", order.Difficulty);
                 writer.WriteEndObject();
             }
 
@@ -368,6 +330,98 @@ public static class ContentPackV2Codec
         }
 
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static void WriteRoleWorld(Utf8JsonWriter writer, RoleWorldConstructDefinition world)
+    {
+        writer.WriteStartObject();
+        WriteRoleIntrinsicFields(writer, world);
+        writer.WritePropertyName("producer");
+        WriteProducerModule(writer, world.Producer);
+        writer.WritePropertyName("workbench");
+        WriteWorkbenchModule(writer, world.Workbench);
+        writer.WritePropertyName("order");
+        WriteOrderModule(writer, world.Order);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteRoleIntrinsic(Utf8JsonWriter writer, RoleWorldConstructDefinition world)
+    {
+        writer.WriteStartObject();
+        WriteRoleIntrinsicFields(writer, world);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteRoleIntrinsicFields(Utf8JsonWriter writer, RoleWorldConstructDefinition world)
+    {
+        writer.WriteString("shape", world.Shape.Value);
+        writer.WriteString("liquid", world.Liquid.ToString());
+        writer.WriteNumber("resourceZoneInitialCapacity", world.ResourceZoneInitialCapacity);
+    }
+
+    private static void WriteProducerModule(Utf8JsonWriter writer, ProducerModuleDefinition producer)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("definitionId", producer.DefinitionId);
+        writer.WriteNumber("intervalTicks", producer.IntervalTicks);
+        writer.WriteString("outputKind", producer.OutputKind.ToString());
+        writer.WriteNumber("amountPerCycle", producer.AmountPerCycle);
+        writer.WriteNumber("bufferCapacity", producer.BufferCapacity);
+        if (producer.Shape is ShapeId shape)
+        {
+            writer.WriteString("shape", shape.Value);
+        }
+        else
+        {
+            writer.WriteNull("shape");
+        }
+
+        writer.WriteString("liquid", producer.Liquid.ToString());
+        writer.WriteEndObject();
+    }
+
+    private static void WriteWorkbenchModule(Utf8JsonWriter writer, WorkbenchModuleDefinition workbench)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("definitionId", workbench.DefinitionId);
+        writer.WriteString("slot", workbench.Slot.ToString());
+        writer.WriteNumber("jarCapacity", workbench.JarCapacity);
+        writer.WriteNumber("liquidCapacity", workbench.LiquidCapacity);
+        WriteStringArray(writer, "mainShapes", workbench.MainShapes.Select(s => s.Value));
+        WriteStringArray(writer, "extraShapes", workbench.ExtraShapes.Select(s => s.Value));
+        WriteStringArray(writer, "acceptedLiquids", workbench.AcceptedLiquids.Select(l => l.ToString()));
+        writer.WriteString("storedLiquidType", workbench.StoredLiquidType.ToString());
+        writer.WriteNumber("storedLiquidCount", workbench.StoredLiquidCount);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteOrderModule(Utf8JsonWriter writer, OrderModuleDefinition order)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("definitionId", order.DefinitionId);
+        writer.WriteString("type", order.Type.ToString());
+        writer.WritePropertyName("requirements");
+        writer.WriteStartArray();
+        foreach (var requirement in order.Requirements
+                     .OrderBy(r => r.Shape.Value, StringComparer.Ordinal)
+                     .ThenBy(r => r.Liquid))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("shape", requirement.Shape.Value);
+            writer.WriteString("liquid", requirement.Liquid.ToString());
+            writer.WriteNumber("count", requirement.Count);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        writer.WriteNumber("difficulty", order.Difficulty);
+        if (string.IsNullOrWhiteSpace(order.SkillId))
+        {
+            throw new InvalidOperationException($"Order '{order.DefinitionId}' must declare a skillId before serialization.");
+        }
+
+        writer.WriteString("skillId", order.SkillId);
+        writer.WriteEndObject();
     }
 
     /// <summary>Canonical SHA-256 (lowercase hex) over the normalized serialization.</summary>
@@ -479,22 +533,17 @@ public static class ContentPackV2Codec
 
         var path = "$.ruleset";
         var cellsPerSide = RequirePositive(ruleset, "cellsPerSide", path, "ruleset.cellsPerSide.invalid", errors);
-        var unitsPerSide = RequirePositive(ruleset, "unitsPerSide", path, "ruleset.unitsPerSide.invalid", errors);
+        // v2.5: unitsPerSide, if present, is a read-only legacy alias. The canonical value below
+        // is always derived from cellsPerSide, so an older value can never cap the roster.
         var handSize = RequirePositive(ruleset, "handSize", path, "ruleset.handSize.invalid", errors);
         var weaponsPerUnit = RequirePositive(ruleset, "weaponsPerUnit", path, "ruleset.weaponsPerUnit.invalid", errors);
         var orderSchedulerBudget = RequirePositive(ruleset, "orderSchedulerBudget", path, "ruleset.orderSchedulerBudget.invalid", errors);
-        if (cellsPerSide is null || unitsPerSide is null || handSize is null || weaponsPerUnit is null || orderSchedulerBudget is null)
+        if (cellsPerSide is null || handSize is null || weaponsPerUnit is null || orderSchedulerBudget is null)
         {
             return null;
         }
 
-        if (unitsPerSide.Value > cellsPerSide.Value)
-        {
-            errors.Add(new ContentError("ruleset.unitsPerSide.exceedsCells", path + ".unitsPerSide", "UnitsPerSide must not exceed CellsPerSide."));
-            return null;
-        }
-
-        return new ContentRuleset(cellsPerSide.Value, unitsPerSide.Value, handSize.Value, weaponsPerUnit.Value, orderSchedulerBudget.Value);
+        return new ContentRuleset(cellsPerSide.Value, cellsPerSide.Value, handSize.Value, weaponsPerUnit.Value, orderSchedulerBudget.Value);
     }
 
     private static List<WeaponCategoryDefinition> ReadWeaponCategories(JsonElement root, List<ContentError> errors)
@@ -651,6 +700,190 @@ public static class ContentPackV2Codec
         return result;
     }
 
+    private static List<ProducerModuleDefinition>? ReadProducerLibrary(JsonElement root, List<ContentError> errors)
+    {
+        if (!root.TryGetProperty("producers", out var array) || array.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+        var result = new List<ProducerModuleDefinition>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var index = 0;
+        foreach (var item in array.EnumerateArray())
+        {
+            var path = $"$.producers[{index}]";
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add(new ContentError("content.field.type", path, "Producer definition must be an object."));
+                index++;
+                continue;
+            }
+            var producer = ReadProducerItem(item, path, errors);
+            if (producer is not null)
+            {
+                if (!ids.Add(producer.DefinitionId))
+                {
+                    errors.Add(new ContentError("producer.duplicateId", path + ".definitionId", $"Duplicate producer '{producer.DefinitionId}'."));
+                }
+                result.Add(producer);
+            }
+            index++;
+        }
+        return result;
+    }
+
+    private static List<WorkbenchModuleDefinition>? ReadWorkbenchLibrary(JsonElement root, List<ContentError> errors)
+    {
+        if (!root.TryGetProperty("workbenches", out var array) || array.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+        var result = new List<WorkbenchModuleDefinition>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var index = 0;
+        foreach (var item in array.EnumerateArray())
+        {
+            var path = $"$.workbenches[{index}]";
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add(new ContentError("content.field.type", path, "Workbench definition must be an object."));
+                index++;
+                continue;
+            }
+            var workbench = ReadWorkbenchItem(item, path, errors);
+            if (workbench is not null)
+            {
+                if (!ids.Add(workbench.DefinitionId))
+                {
+                    errors.Add(new ContentError("workbench.duplicateId", path + ".definitionId", $"Duplicate workbench '{workbench.DefinitionId}'."));
+                }
+                result.Add(workbench);
+            }
+            index++;
+        }
+        return result;
+    }
+
+    private static List<OrderModuleDefinition>? ReadOrderLibrary(JsonElement root, List<ContentError> errors)
+    {
+        if (!root.TryGetProperty("orders", out var array) || array.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+        var result = new List<OrderModuleDefinition>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var index = 0;
+        foreach (var item in array.EnumerateArray())
+        {
+            var path = $"$.orders[{index}]";
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add(new ContentError("content.field.type", path, "Order definition must be an object."));
+                index++;
+                continue;
+            }
+            var order = ReadOrderItem(item, path, errors);
+            if (order is not null)
+            {
+                if (!ids.Add(order.DefinitionId))
+                {
+                    errors.Add(new ContentError("order.duplicateId", path + ".definitionId", $"Duplicate order '{order.DefinitionId}'."));
+                }
+                result.Add(order);
+            }
+            index++;
+        }
+        return result;
+    }
+
+    private static List<RoleCoreDefinition> ReadLibraryRoles(
+        JsonElement root,
+        IReadOnlyList<ProducerModuleDefinition> producers,
+        IReadOnlyList<WorkbenchModuleDefinition> workbenches,
+        IReadOnlyList<OrderModuleDefinition> orders,
+        List<ContentError> errors)
+    {
+        var result = new List<RoleCoreDefinition>();
+        var array = ReadNonEmptyArray(root, "roles", "$", "content.section.empty", errors);
+        if (array is not JsonElement items)
+        {
+            return result;
+        }
+        var producerIndex = producers.GroupBy(p => p.DefinitionId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var workbenchIndex = workbenches.GroupBy(w => w.DefinitionId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var orderIndex = orders.GroupBy(o => o.DefinitionId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var index = 0;
+        foreach (var item in items.EnumerateArray())
+        {
+            var path = $"$.roles[{index}]";
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add(new ContentError("content.field.type", path, "Role definition must be an object."));
+                index++;
+                continue;
+            }
+            var id = ReadString(item, "id", path, errors);
+            var name = ReadString(item, "name", path, errors);
+            var persona = ReadString(item, "persona", path, errors);
+            var maxHp = ReadInt(item, "maxHp", path, errors);
+            var baseTick = ReadInt(item, "baseTick", path, errors);
+            var categories = ReadStringArray(item, "weaponCategories", path, errors);
+            var worldElement = ReadObject(item, "world", path, errors);
+            var shape = worldElement is JsonElement worldShape ? ReadString(worldShape, "shape", path + ".world", errors) : null;
+            var liquidText = worldElement is JsonElement worldLiquid ? ReadString(worldLiquid, "liquid", path + ".world", errors) : null;
+            var liquid = ParseEnum<LiquidKind>(liquidText, "role.liquid.invalid", path + ".world.liquid", errors);
+            var capacity = worldElement is JsonElement worldCapacity ? ReadInt(worldCapacity, "resourceZoneInitialCapacity", path + ".world", errors) : null;
+            var defsElement = ReadObject(item, "defaults", path, errors);
+            if (defsElement is not JsonElement defs || id is null || name is null || persona is null || maxHp is null
+                || baseTick is null || categories is null || shape is null || liquid is null || capacity is null)
+            {
+                index++;
+                continue;
+            }
+            var defsPath = path + ".defaults";
+            var producerId = ReadString(defs, "producerId", defsPath, errors);
+            var workbenchId = ReadString(defs, "workbenchId", defsPath, errors);
+            var orderId = ReadString(defs, "orderId", defsPath, errors);
+            var currentWeapon = ReadString(defs, "currentWeaponId", defsPath, errors);
+            var reserveWeapon = ReadString(defs, "reserveWeaponId", defsPath, errors);
+            if (producerId is null || workbenchId is null || orderId is null || currentWeapon is null || reserveWeapon is null)
+            {
+                index++;
+                continue;
+            }
+            if (!producerIndex.TryGetValue(producerId, out var producer))
+            {
+                errors.Add(new ContentError("role.default.producer.unknown", defsPath + ".producerId", $"Unknown producer '{producerId}'."));
+                index++;
+                continue;
+            }
+            if (!workbenchIndex.TryGetValue(workbenchId, out var workbench))
+            {
+                errors.Add(new ContentError("role.default.workbench.unknown", defsPath + ".workbenchId", $"Unknown workbench '{workbenchId}'."));
+                index++;
+                continue;
+            }
+            if (!orderIndex.TryGetValue(orderId, out var order))
+            {
+                errors.Add(new ContentError("role.default.order.unknown", defsPath + ".orderId", $"Unknown order '{orderId}'."));
+                index++;
+                continue;
+            }
+            // The role's field is the factory normal form of a shared, possibly wider, workbench template.
+            var normalizedWorkbench = workbench with
+            {
+                AcceptedLiquids = [liquid.Value],
+                StoredLiquidType = liquid.Value,
+                StoredLiquidCount = 0,
+            };
+            var construct = new RoleWorldConstructDefinition(new ShapeId(shape), liquid.Value, capacity.Value, producer, normalizedWorkbench, order);
+            var defaults = new RoleConstructDefaults(producerId, workbenchId, orderId, currentWeapon, reserveWeapon);
+            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, construct, persona, defaults));
+            index++;
+        }
+        return result;
+    }
+
     private static List<RoleCoreDefinition> ReadRoles(JsonElement root, List<ContentError> errors)
     {
         var result = new List<RoleCoreDefinition>();
@@ -677,263 +910,225 @@ public static class ContentPackV2Codec
             var maxHp = ReadInt(item, "maxHp", path, errors);
             var baseTick = ReadInt(item, "baseTick", path, errors);
             var categories = ReadStringArray(item, "weaponCategories", path, errors);
-            var shape = ReadString(item, "shape", path, errors);
-            var liquidText = ReadString(item, "liquid", path, errors);
-            var capacity = ReadInt(item, "resourceZoneInitialCapacity", path, errors);
-            var liquid = ParseEnum<LiquidKind>(liquidText, "role.liquid.invalid", path + ".liquid", errors);
+            var world = ReadRoleWorld(item, path, errors);
             if (id is null || name is null || persona is null || maxHp is null || baseTick is null || categories is null
-                || shape is null || capacity is null || (liquidText is not null && liquid is null))
+                || world is null)
             {
                 index++;
                 continue;
             }
 
-            result.Add(new RoleCoreDefinition(
-                id,
-                name,
-                maxHp.Value,
-                baseTick.Value,
-                categories,
-                new ShapeId(shape),
-                liquid ?? LiquidKind.Empty,
-                capacity.Value,
-                persona));
+            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, world, persona));
             index++;
         }
 
         return result;
     }
 
-    private static List<ProducerModuleDefinition> ReadProducers(JsonElement root, List<ContentError> errors)
+    private static RoleWorldConstructDefinition? ReadRoleWorld(JsonElement roleItem, string rolePath, List<ContentError> errors)
     {
-        var result = new List<ProducerModuleDefinition>();
-        var array = ReadNonEmptyArray(root, "producers", "$", "content.section.empty", errors);
-        if (array is not JsonElement items)
+        var worldElement = ReadObject(roleItem, "world", rolePath, errors);
+        if (worldElement is not JsonElement world)
         {
-            return result;
+            return null;
         }
 
-        var index = 0;
-        foreach (var item in items.EnumerateArray())
+        var path = rolePath + ".world";
+        var shape = ReadString(world, "shape", path, errors);
+        var liquidText = ReadString(world, "liquid", path, errors);
+        var liquid = ParseEnum<LiquidKind>(liquidText, "role.liquid.invalid", path + ".liquid", errors);
+        var capacity = ReadInt(world, "resourceZoneInitialCapacity", path, errors);
+        var producer = ReadProducerModule(world, path, errors);
+        var workbench = ReadWorkbenchModule(world, path, errors);
+        var order = ReadOrderModule(world, path, errors);
+        if (shape is null || capacity is null || (liquidText is not null && liquid is null)
+            || producer is null || workbench is null || order is null)
         {
-            var path = $"$.producers[{index}]";
-            if (item.ValueKind != JsonValueKind.Object)
-            {
-                errors.Add(new ContentError("content.field.type", path, "Producer definition must be an object."));
-                index++;
-                continue;
-            }
-
-            var id = ReadString(item, "definitionId", path, errors);
-            var interval = ReadInt(item, "intervalTicks", path, errors);
-            var outputText = ReadString(item, "outputKind", path, errors);
-            var amount = ReadInt(item, "amountPerCycle", path, errors);
-            var buffer = ReadInt(item, "bufferCapacity", path, errors);
-            var shapeText = ReadNullableString(item, "shape", path, errors);
-            var liquidText = ReadString(item, "liquid", path, errors);
-            var outputKind = ParseEnum<ProducerOutputKind>(outputText, "producer.outputKind.invalid", path + ".outputKind", errors);
-            var liquid = ParseEnum<LiquidKind>(liquidText, "producer.liquid.invalid", path + ".liquid", errors);
-            if (id is null || interval is null || amount is null || buffer is null
-                || (outputText is not null && outputKind is null) || (liquidText is not null && liquid is null)
-                || errors.Any(e => e.Path.StartsWith(path + ".shape", StringComparison.Ordinal)))
-            {
-                index++;
-                continue;
-            }
-
-            result.Add(new ProducerModuleDefinition(
-                id,
-                interval.Value,
-                outputKind ?? ProducerOutputKind.Liquid,
-                amount.Value,
-                buffer.Value,
-                shapeText is null ? null : new ShapeId(shapeText),
-                liquid ?? LiquidKind.Empty));
-            index++;
+            return null;
         }
 
-        return result;
+        return new RoleWorldConstructDefinition(
+            new ShapeId(shape),
+            liquid ?? LiquidKind.Empty,
+            capacity.Value,
+            producer,
+            workbench,
+            order);
     }
 
-    private static List<WorkbenchModuleDefinition> ReadWorkbenches(JsonElement root, List<ContentError> errors)
+    private static ProducerModuleDefinition? ReadProducerModule(JsonElement world, string worldPath, List<ContentError> errors)
     {
-        var result = new List<WorkbenchModuleDefinition>();
-        var array = ReadNonEmptyArray(root, "workbenches", "$", "content.section.empty", errors);
-        if (array is not JsonElement items)
+        var producerElement = ReadObject(world, "producer", worldPath, errors);
+        if (producerElement is not JsonElement item)
         {
-            return result;
+            return null;
         }
-
-        var index = 0;
-        foreach (var item in items.EnumerateArray())
-        {
-            var path = $"$.workbenches[{index}]";
-            if (item.ValueKind != JsonValueKind.Object)
-            {
-                errors.Add(new ContentError("content.field.type", path, "Workbench definition must be an object."));
-                index++;
-                continue;
-            }
-
-            var id = ReadString(item, "definitionId", path, errors);
-            var slotText = ReadString(item, "slot", path, errors);
-            var jarCapacity = ReadInt(item, "jarCapacity", path, errors);
-            var liquidCapacity = ReadInt(item, "liquidCapacity", path, errors);
-            var mainShapes = ReadStringArray(item, "mainShapes", path, errors);
-            var extraShapes = ReadStringArray(item, "extraShapes", path, errors);
-            var acceptedTexts = ReadStringArray(item, "acceptedLiquids", path, errors);
-            var storedText = ReadString(item, "storedLiquidType", path, errors);
-            var storedCount = ReadInt(item, "storedLiquidCount", path, errors);
-            var slot = ParseEnum<WorkbenchSlot>(slotText, "workbench.slot.invalid", path + ".slot", errors);
-            var accepted = ParseEnumArray<LiquidKind>(acceptedTexts, "workbench.acceptedLiquid.invalid", path + ".acceptedLiquids", errors);
-            var stored = ParseEnum<LiquidKind>(storedText, "workbench.storedLiquidType.invalid", path + ".storedLiquidType", errors);
-            if (id is null || jarCapacity is null || liquidCapacity is null || mainShapes is null || extraShapes is null
-                || acceptedTexts is null || storedCount is null
-                || (slotText is not null && slot is null)
-                || (acceptedTexts is not null && accepted is null)
-                || (storedText is not null && stored is null))
-            {
-                index++;
-                continue;
-            }
-
-            result.Add(new WorkbenchModuleDefinition(
-                id,
-                slot ?? WorkbenchSlot.Main,
-                jarCapacity.Value,
-                liquidCapacity.Value,
-                mainShapes.Select(s => new ShapeId(s)).ToArray(),
-                extraShapes.Select(s => new ShapeId(s)).ToArray(),
-                accepted ?? [],
-                stored ?? LiquidKind.Empty,
-                storedCount.Value));
-            index++;
-        }
-
-        return result;
+        return ReadProducerItem(item, worldPath + ".producer", errors);
     }
 
-    private static List<OrderModuleDefinition> ReadOrders(JsonElement root, List<ContentError> errors)
+    private static ProducerModuleDefinition? ReadProducerItem(JsonElement item, string path, List<ContentError> errors)
     {
-        var result = new List<OrderModuleDefinition>();
-        var array = ReadNonEmptyArray(root, "orders", "$", "content.section.empty", errors);
-        if (array is not JsonElement items)
+        var id = ReadString(item, "definitionId", path, errors);
+        var interval = ReadInt(item, "intervalTicks", path, errors);
+        var outputText = ReadString(item, "outputKind", path, errors);
+        var amount = ReadInt(item, "amountPerCycle", path, errors);
+        var buffer = ReadInt(item, "bufferCapacity", path, errors);
+        var shapeText = ReadNullableString(item, "shape", path, errors);
+        var liquidText = ReadString(item, "liquid", path, errors);
+        var outputKind = ParseEnum<ProducerOutputKind>(outputText, "producer.outputKind.invalid", path + ".outputKind", errors);
+        var liquid = ParseEnum<LiquidKind>(liquidText, "producer.liquid.invalid", path + ".liquid", errors);
+        if (id is null || interval is null || amount is null || buffer is null
+            || (outputText is not null && outputKind is null) || (liquidText is not null && liquid is null)
+            || errors.Any(e => e.Path.StartsWith(path + ".shape", StringComparison.Ordinal)))
         {
-            return result;
+            return null;
         }
 
-        var index = 0;
-        foreach (var item in items.EnumerateArray())
+        return new ProducerModuleDefinition(
+            id,
+            interval.Value,
+            outputKind ?? ProducerOutputKind.Liquid,
+            amount.Value,
+            buffer.Value,
+            shapeText is null ? null : new ShapeId(shapeText),
+            liquid ?? LiquidKind.Empty);
+    }
+
+    private static WorkbenchModuleDefinition? ReadWorkbenchModule(JsonElement world, string worldPath, List<ContentError> errors)
+    {
+        var workbenchElement = ReadObject(world, "workbench", worldPath, errors);
+        if (workbenchElement is not JsonElement item)
         {
-            var path = $"$.orders[{index}]";
-            if (item.ValueKind != JsonValueKind.Object)
+            return null;
+        }
+        return ReadWorkbenchItem(item, worldPath + ".workbench", errors);
+    }
+
+    private static WorkbenchModuleDefinition? ReadWorkbenchItem(JsonElement item, string path, List<ContentError> errors)
+    {
+        var id = ReadString(item, "definitionId", path, errors);
+        var slotText = ReadString(item, "slot", path, errors);
+        var jarCapacity = ReadInt(item, "jarCapacity", path, errors);
+        var liquidCapacity = ReadInt(item, "liquidCapacity", path, errors);
+        var mainShapes = ReadStringArray(item, "mainShapes", path, errors);
+        var extraShapes = ReadStringArray(item, "extraShapes", path, errors);
+        var acceptedTexts = ReadStringArray(item, "acceptedLiquids", path, errors);
+        var storedText = ReadString(item, "storedLiquidType", path, errors);
+        var storedCount = ReadInt(item, "storedLiquidCount", path, errors);
+        var slot = ParseEnum<WorkbenchSlot>(slotText, "workbench.slot.invalid", path + ".slot", errors);
+        var accepted = ParseEnumArray<LiquidKind>(acceptedTexts, "workbench.acceptedLiquid.invalid", path + ".acceptedLiquids", errors);
+        var stored = ParseEnum<LiquidKind>(storedText, "workbench.storedLiquidType.invalid", path + ".storedLiquidType", errors);
+        if (id is null || jarCapacity is null || liquidCapacity is null || mainShapes is null || extraShapes is null
+            || acceptedTexts is null || storedCount is null
+            || (slotText is not null && slot is null)
+            || (acceptedTexts is not null && accepted is null)
+            || (storedText is not null && stored is null))
+        {
+            return null;
+        }
+
+        return new WorkbenchModuleDefinition(
+            id,
+            slot ?? WorkbenchSlot.Main,
+            jarCapacity.Value,
+            liquidCapacity.Value,
+            mainShapes.Select(s => new ShapeId(s)).ToArray(),
+            extraShapes.Select(s => new ShapeId(s)).ToArray(),
+            accepted ?? [],
+            stored ?? LiquidKind.Empty,
+            storedCount.Value);
+    }
+
+    private static OrderModuleDefinition? ReadOrderModule(JsonElement world, string worldPath, List<ContentError> errors)
+    {
+        var orderElement = ReadObject(world, "order", worldPath, errors);
+        if (orderElement is not JsonElement item)
+        {
+            return null;
+        }
+        return ReadOrderItem(item, worldPath + ".order", errors);
+    }
+
+    private static OrderModuleDefinition? ReadOrderItem(JsonElement item, string path, List<ContentError> errors)
+    {
+        var id = ReadString(item, "definitionId", path, errors);
+        var typeText = ReadString(item, "type", path, errors);
+        var type = ParseEnum<OrderType>(typeText, "order.type.invalid", path + ".type", errors);
+        string? skillId = null;
+        if (!item.TryGetProperty("skillId", out var skillIdElement))
+        {
+            errors.Add(new ContentError("order.skill.required", path + ".skillId", "Order must bind exactly one skillId."));
+        }
+        else if (skillIdElement.ValueKind != JsonValueKind.String)
+        {
+            errors.Add(new ContentError("order.skill.required", path + ".skillId", "Order skillId must be a non-empty string."));
+        }
+        else
+        {
+            skillId = skillIdElement.GetString();
+            if (string.IsNullOrWhiteSpace(skillId))
             {
-                errors.Add(new ContentError("content.field.type", path, "Order definition must be an object."));
-                index++;
-                continue;
+                errors.Add(new ContentError("order.skill.required", path + ".skillId", "Order must bind exactly one skillId."));
+                skillId = null;
             }
+        }
 
-            var id = ReadString(item, "definitionId", path, errors);
-            var typeText = ReadString(item, "type", path, errors);
-            var type = ParseEnum<OrderType>(typeText, "order.type.invalid", path + ".type", errors);
-            var difficultyElementMissing = !item.TryGetProperty("difficulty", out var difficultyElement);
-            int? difficulty = 0;
-            if (!difficultyElementMissing)
+        var difficultyElementMissing = !item.TryGetProperty("difficulty", out var difficultyElement);
+        int? difficulty = 0;
+        if (!difficultyElementMissing)
+        {
+            if (difficultyElement.ValueKind != JsonValueKind.Number || !difficultyElement.TryGetInt32(out var difficultyValue))
             {
-                if (difficultyElement.ValueKind != JsonValueKind.Number || !difficultyElement.TryGetInt32(out var difficultyValue))
-                {
-                    errors.Add(new ContentError("content.field.type", path + ".difficulty", "Property 'difficulty' must be an integer."));
-                    difficulty = null;
-                }
-                else
-                {
-                    difficulty = difficultyValue;
-                }
+                errors.Add(new ContentError("content.field.type", path + ".difficulty", "Property 'difficulty' must be an integer."));
+                difficulty = null;
             }
-
-            var requirementsElement = ReadArray(item, "requirements", path, errors);
-            var requirements = new List<OrderRequirement>();
-            var requirementsOk = requirementsElement is JsonElement reqArray;
-            if (requirementsElement is JsonElement arrayElement)
+            else
             {
-                var reqIndex = 0;
-                foreach (var req in arrayElement.EnumerateArray())
+                difficulty = difficultyValue;
+            }
+        }
+
+        var requirementsElement = ReadArray(item, "requirements", path, errors);
+        var requirements = new List<OrderRequirement>();
+        var requirementsOk = requirementsElement is JsonElement;
+        if (requirementsElement is JsonElement arrayElement)
+        {
+            var reqIndex = 0;
+            foreach (var req in arrayElement.EnumerateArray())
+            {
+                var reqPath = $"{path}.requirements[{reqIndex}]";
+                if (req.ValueKind != JsonValueKind.Object)
                 {
-                    var reqPath = $"{path}.requirements[{reqIndex}]";
-                    if (req.ValueKind != JsonValueKind.Object)
-                    {
-                        errors.Add(new ContentError("content.field.type", reqPath, "Order requirement must be an object."));
-                        requirementsOk = false;
-                        reqIndex++;
-                        continue;
-                    }
-
-                    var shape = ReadString(req, "shape", reqPath, errors);
-                    var liquidText = ReadString(req, "liquid", reqPath, errors);
-                    var count = ReadInt(req, "count", reqPath, errors);
-                    var liquid = ParseEnum<LiquidKind>(liquidText, "order.requirement.liquid.invalid", reqPath + ".liquid", errors);
-                    if (shape is null || count is null || (liquidText is not null && liquid is null))
-                    {
-                        requirementsOk = false;
-                        reqIndex++;
-                        continue;
-                    }
-
-                    requirements.Add(new OrderRequirement(new ShapeId(shape), liquid ?? LiquidKind.Empty, count.Value));
+                    errors.Add(new ContentError("content.field.type", reqPath, "Order requirement must be an object."));
+                    requirementsOk = false;
                     reqIndex++;
+                    continue;
                 }
-            }
 
-            if (id is null || requirementsElement is null || !requirementsOk || difficulty is null
-                || (typeText is not null && type is null))
-            {
-                index++;
-                continue;
-            }
+                var shape = ReadString(req, "shape", reqPath, errors);
+                var liquidText = ReadString(req, "liquid", reqPath, errors);
+                var count = ReadInt(req, "count", reqPath, errors);
+                var liquid = ParseEnum<LiquidKind>(liquidText, "order.requirement.liquid.invalid", reqPath + ".liquid", errors);
+                if (shape is null || count is null || (liquidText is not null && liquid is null))
+                {
+                    requirementsOk = false;
+                    reqIndex++;
+                    continue;
+                }
 
-            result.Add(new OrderModuleDefinition(id, type ?? OrderType.A, requirements, difficulty.Value));
-            index++;
+                requirements.Add(new OrderRequirement(new ShapeId(shape), liquid ?? LiquidKind.Empty, count.Value));
+                reqIndex++;
+            }
         }
 
-        return result;
-    }
-
-    private static List<RoleKitDefinition> ReadRoleKits(JsonElement root, List<ContentError> errors)
-    {
-        var result = new List<RoleKitDefinition>();
-        var array = ReadNonEmptyArray(root, "roleKits", "$", "content.section.empty", errors);
-        if (array is not JsonElement items)
+        if (id is null || skillId is null || requirementsElement is null || !requirementsOk || difficulty is null
+            || (typeText is not null && type is null))
         {
-            return result;
+            return null;
         }
 
-        var index = 0;
-        foreach (var item in items.EnumerateArray())
-        {
-            var path = $"$.roleKits[{index}]";
-            if (item.ValueKind != JsonValueKind.Object)
-            {
-                errors.Add(new ContentError("content.field.type", path, "Role kit definition must be an object."));
-                index++;
-                continue;
-            }
-
-            var roleId = ReadString(item, "roleId", path, errors);
-            var producerId = ReadString(item, "producerId", path, errors);
-            var workbenchId = ReadString(item, "workbenchId", path, errors);
-            var orderId = ReadString(item, "orderId", path, errors);
-            if (roleId is not null && producerId is not null && workbenchId is not null && orderId is not null)
-            {
-                result.Add(new RoleKitDefinition(roleId, producerId, workbenchId, orderId));
-            }
-
-            index++;
-        }
-
-        return result;
+        return new OrderModuleDefinition(id, type ?? OrderType.A, requirements, difficulty.Value, skillId);
     }
-
-    // ---- JSON helpers --------------------------------------------------------------------
 
     private static JsonElement? ReadObject(JsonElement obj, string name, string parentPath, List<ContentError> errors)
     {

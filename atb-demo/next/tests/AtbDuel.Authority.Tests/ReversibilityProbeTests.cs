@@ -65,6 +65,7 @@ public sealed class ReversibilityProbeTests(ITestOutputHelper output)
         => new()
         {
             ActionId = "combat.order",
+            TargetUnitId = 2,
             OptionId = readout.ModuleId,
             OptionVersion = readout.Token,
         };

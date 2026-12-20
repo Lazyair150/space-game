@@ -69,6 +69,7 @@ public sealed class TwoLayerClockProbeTests
         => new()
         {
             ActionId = "combat.order",
+            TargetUnitId = 2,
             OptionId = readout.ModuleId,
             OptionVersion = readout.Token,
         };

@@ -11,7 +11,7 @@
   <header class="topbar">
     <div class="brand">
       <h1>ATB 双人对决</h1>
-      <span class="tag">S1-c 双人热座开局</span>
+      <span class="tag">双人热座 · 完整信息呈现</span>
     </div>
     <div class="meta">
       <span>API <strong id="metaApi">-</strong></span>
@@ -20,6 +20,8 @@
     <div class="newgame">
       <input id="seedInput" type="number" min="0" step="1" placeholder="种子（留空为默认）" aria-label="对局种子" />
       <button id="newGameBtn" type="button">新对局</button>
+      <button id="replayBtn" type="button" class="secondary" disabled>只读回放</button>
+      <button id="exportReplayBtn" type="button" class="secondary" disabled>导出回放</button>
     </div>
   </header>
 
@@ -60,5 +62,20 @@
       <div id="events" class="events"></div>
     </section>
   </main>
+
+  <dialog id="replayDialog" class="replay-dialog" aria-label="本局只读回放">
+    <div class="replay-head">
+      <div>
+        <h2>本局只读回放</h2>
+        <div id="replayMeta" class="replay-meta"></div>
+      </div>
+      <div class="replay-controls">
+        <button id="exportReplayFromDialog" type="button" class="secondary">导出 JSON</button>
+        <button id="closeReplayBtn" type="button">关闭</button>
+      </div>
+    </div>
+    <p class="replay-note">与你实时界面相同的私有视角：包含初始配置、完整可见事件与当前终局投影。只能查看或导出，不能导入、改写、继续行动。</p>
+    <div id="replayBody" class="replay-body"></div>
+  </dialog>
 </body>
 </html>

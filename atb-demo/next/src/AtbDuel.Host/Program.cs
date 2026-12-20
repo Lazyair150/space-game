@@ -53,12 +53,34 @@ app.UseStaticFiles();
 
 app.MapGet("/api/meta", (HostContentRuntime content) => Results.Ok(new HostMetaDto(
     AtbDuelApi.Version,
-    "ATB 双人对决 · 最小双人热座宿主",
-    "双人本地热座：先完成 P0→P1 编成，再由 Authority 一次编译并开始真实战斗（S1-c 开局旅程）",
-    "内容来自唯一 base 2.2 包；准备与战斗都经 Authority/LocalDuelLoop。S1-c 不含连续换座战斗、完整动作面、时控或回放。",
+    "ATB 双人对决 · 双人热座 + 库式整备",
+    "双人本地热座：P0→P1 各自编成任意人数与库式整备，再由 Authority 一次编译并开始真实战斗",
+    "内容来自唯一 base 2.5 包；准备与战斗都经 Authority/LocalDuelLoop。整备只在 Preparing 阶段有效，开战后冻结。",
     content.ToMeta())));
 
 app.MapGet("/api/state", (LocalDuelLoop host) => Results.Ok(host.GetState()));
+
+app.MapGet("/api/replay", (LocalDuelLoop host) =>
+{
+    try
+    {
+        return Results.Ok(host.ExportReadOnlyReplay());
+    }
+    catch (InvalidOperationException exception)
+    {
+        return Results.Conflict(new { error = exception.Message });
+    }
+});
+
+app.MapPost("/api/control", (HostControlRequest? request, LocalDuelLoop host) =>
+{
+    if (request?.Operation is not { } operation || !Enum.IsDefined(operation))
+    {
+        return Results.BadRequest(new { error = "Control operation must be Pause or Resume." });
+    }
+
+    return Results.Ok(host.ApplyControl(operation));
+});
 
 app.MapPost("/api/new", (HostNewGameRequest? request, LocalDuelLoop host) =>
     Results.Ok(host.Reset(request?.Seed)));

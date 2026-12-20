@@ -114,9 +114,9 @@ public sealed class PreparationSessionTests
             var own = owner0.OwnUnits!.Single(u => u.UnitId == unitId);
             Assert.Equal(chosen.ReserveWeaponId, own.ReserveWeaponId);
             Assert.Equal(0, own.Domain.JarCount);
-            var kit = pack.RoleKits.Single(k => k.RoleId == chosen.RoleId);
+            var world = pack.Roles.Single(r => r.Id == chosen.RoleId).World;
             Assert.Equal(
-                new[] { kit.ProducerId, kit.WorkbenchId, kit.OrderId }.Order(),
+                new[] { world.Producer.DefinitionId, world.Workbench.DefinitionId, world.Order.DefinitionId }.Order(),
                 own.Domain.Modules.Select(m => m.DefinitionId).Order());
         }
 
@@ -130,9 +130,9 @@ public sealed class PreparationSessionTests
             Assert.Equal(chosen.Cell, unit.Cell);
             Assert.Equal(chosen.CurrentWeaponId, unit.CurrentWeaponId);
             Assert.Equal(chosen.ReserveWeaponId, owner1.OwnUnits!.Single(u => u.UnitId == unitId).ReserveWeaponId);
-            var kit = pack.RoleKits.Single(k => k.RoleId == chosen.RoleId);
+            var world = pack.Roles.Single(r => r.Id == chosen.RoleId).World;
             Assert.Equal(
-                new[] { kit.ProducerId, kit.WorkbenchId, kit.OrderId }.Order(),
+                new[] { world.Producer.DefinitionId, world.Workbench.DefinitionId, world.Order.DefinitionId }.Order(),
                 owner1.OwnUnits!.Single(u => u.UnitId == unitId).Domain.Modules.Select(m => m.DefinitionId).Order());
         }
 

@@ -279,7 +279,7 @@ internal sealed class CombatSkillAction : IActionDefinition
         ConsumeCurrentWeapon(ctx, actor);
     }
 
-    private static void ResolveRandom(ActionContext ctx, UnitState actor, SkillProfile skill)
+    internal static void ResolveRandom(ActionContext ctx, UnitState actor, SkillProfile skill)
     {
         var candidates = ActionTargeting.LegalTargets(ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf);
         if (candidates.Count == 0)
@@ -310,7 +310,7 @@ internal sealed class CombatSkillAction : IActionDefinition
         }
     }
 
-    private static void ApplyEffect(ActionContext ctx, UnitState actor, UnitState target, SkillProfile skill)
+    internal static void ApplyEffect(ActionContext ctx, UnitState actor, UnitState target, SkillProfile skill)
     {
         if (skill.EffectKind == EffectKind.Damage)
         {
@@ -346,23 +346,18 @@ internal sealed class CombatSkillAction : IActionDefinition
 
 
 /// <summary>
-/// Order action: uses the combat lock, has no target and does not bind a weapon. It delegates
-/// the embedded v3 scheduler macro to <see cref="IOrderActionPort"/>; the macro's scheduler
-/// ticks are internal to the action window and never advance the outer world tick.
+/// Order action: uses the combat lock and delegates the embedded v3 scheduler macro to the
+/// acting unit's <see cref="IOrderActionPort"/>. A Delivered outcome then applies the one
+/// skill binding declared by the order port through the same rules as weapon skills, without
+/// touching weapon state. Non-delivered terminal outcomes are committed without any effect.
 /// </summary>
 internal sealed class CombatOrderAction : IActionDefinition
 {
     public string ActionId => BaselineActions.CombatOrder;
     public ActionLockSlot LockSlot => ActionLockSlot.Combat;
-    public string? RequiredCapability => KernelCapabilities.CombatOrder;
 
     public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
     {
-        if (step.TargetUnitId is not null)
-        {
-            return ActionRejectCode.TargetNotAllowed;
-        }
-
         if (ctx.OrderActions is not IOrderActionPort port)
         {
             return ActionRejectCode.OrderUnavailable;
@@ -379,7 +374,7 @@ internal sealed class CombatOrderAction : IActionDefinition
         }
 
         var preview = port.PreviewOrder(new OrderActionRequest(actor.Id, orderId, step.OptionVersion));
-        return preview.Readiness switch
+        ActionRejectCode? readiness = preview.Readiness switch
         {
             OrderActionReadiness.Feasible => null,
             OrderActionReadiness.SelectionRequired => ActionRejectCode.OrderSelectionRequired,
@@ -390,6 +385,31 @@ internal sealed class CombatOrderAction : IActionDefinition
             OrderActionReadiness.ReadoutStale => ActionRejectCode.OrderReadoutStale,
             _ => ActionRejectCode.OrderUnavailable,
         };
+        if (readiness is not null)
+        {
+            return readiness;
+        }
+
+        if (preview.Skill is not OrderSkillSpec skill)
+        {
+            return ActionRejectCode.OrderUnavailable;
+        }
+
+        ctx.VerifiedOrderPreview = preview;
+        if (skill.TargetMode == TargetMode.Single)
+        {
+            return ActionTargeting.ValidateSingleTarget(
+                ctx, actor, step.TargetUnitId, skill.TargetSide, skill.Range, skill.AllowSelf);
+        }
+
+        if (step.TargetUnitId is not null)
+        {
+            return ActionRejectCode.TargetNotAllowed;
+        }
+
+        return ActionTargeting.LegalTargets(ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf).Count == 0
+            ? ActionRejectCode.NoLegalTarget
+            : null;
     }
 
     public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
@@ -398,21 +418,29 @@ internal sealed class CombatOrderAction : IActionDefinition
         var request = new OrderActionRequest(actor.Id, step.OptionId!.Value, step.OptionVersion!);
         if (ctx.IsPreview)
         {
-            var preview = port.PreviewOrder(request);
-            if (preview.Readiness == OrderActionReadiness.Feasible)
-            {
-                ctx.RecordPreview(new PreviewEffect(
-                    PreviewEffectKind.OrderAction,
-                    actor.Id,
-                    null,
-                    preview.TotalJars,
-                    preview.PlannerCost));
-            }
+            var verified = ctx.VerifiedOrderPreview
+                ?? throw new InvalidOperationException("An order preview must use the verified feasible binding.");
+            ctx.RecordPreview(new PreviewEffect(
+                PreviewEffectKind.OrderAction,
+                actor.Id,
+                null,
+                verified.TotalJars,
+                verified.PlannerCost));
+            ResolveSkill(ctx, actor, step, verified.Skill!);
 
             return;
         }
 
+        var expectedSkill = ctx.VerifiedOrderPreview?.Skill
+            ?? throw new InvalidOperationException("An order execution must retain the feasible skill binding checked at submission.");
+
         var result = port.ExecuteOrder(request);
+        if (result.Outcome == OrderActionOutcome.Delivered
+            && (result.Skill is null || !string.Equals(result.Skill.SkillId, expectedSkill.SkillId, StringComparison.Ordinal) || result.Skill != expectedSkill))
+        {
+            throw new InvalidOperationException("A delivered order must return the same non-null skill binding as its preview.");
+        }
+
         ctx.Emit(new OrderActionResolved(
             actor.Id,
             request.OrderId,
@@ -421,5 +449,30 @@ internal sealed class CombatOrderAction : IActionDefinition
             result.TotalJars,
             result.EventCount,
             result.ActualCost));
+        if (result.Outcome == OrderActionOutcome.Delivered && result.Skill is OrderSkillSpec deliveredSkill)
+        {
+            ResolveSkill(ctx, actor, step, deliveredSkill);
+        }
+    }
+
+    private static void ResolveSkill(ActionContext ctx, UnitState actor, PlanStep step, OrderSkillSpec spec)
+    {
+        var skill = new SkillProfile("order", spec.TargetSide, spec.Range, spec.TargetMode, spec.EffectKind, spec.Value, spec.MaxTargets, spec.AllowSelf);
+        switch (skill.TargetMode)
+        {
+            case TargetMode.Single:
+                CombatSkillAction.ApplyEffect(ctx, actor, ctx.Find(step.TargetUnitId!.Value)!, skill);
+                break;
+            case TargetMode.Group:
+                foreach (var each in ActionTargeting.LegalTargets(ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf))
+                {
+                    CombatSkillAction.ApplyEffect(ctx, actor, each, skill);
+                }
+
+                break;
+            case TargetMode.Random:
+                CombatSkillAction.ResolveRandom(ctx, actor, skill);
+                break;
+        }
     }
 }

@@ -1,4 +1,5 @@
 using AtbDuel.Contracts;
+using AtbDuel.Characters;
 
 namespace AtbDuel.Authority;
 
@@ -27,14 +28,34 @@ public enum PreparationRejectCode
     IncompleteRoster,
     StaleRevision,
     AlreadyConsumed,
+    InvalidLoadout,
 }
+
+/// <summary>One editable runtime module instance in a prepared loadout. Key is seat-draft identity only.</summary>
+public sealed record PreparationProducerSelection(
+    string Key,
+    ProducerModuleDefinition Definition,
+    bool Enabled = true);
+
+public sealed record PreparationWorkbenchSelection(
+    string Key,
+    WorkbenchModuleDefinition Definition,
+    bool Enabled = true);
+
+public sealed record PreparationOrderSelection(
+    string Key,
+    OrderModuleDefinition Definition,
+    bool Enabled = true);
 
 /// <summary>Atomic selection for one roster slot. Empty slots are represented by absence in the session, never by placeholder IDs.</summary>
 public sealed record PreparationSlotSelection(
     string RoleId,
     int Cell,
     string CurrentWeaponId,
-    string ReserveWeaponId);
+    string ReserveWeaponId,
+    IReadOnlyList<PreparationProducerSelection>? Producers = null,
+    IReadOnlyList<PreparationWorkbenchSelection>? Workbenches = null,
+    IReadOnlyList<PreparationOrderSelection>? Orders = null);
 
 /// <summary>
 /// A seat-private draft slot. Nullable selection fields mean the slot is empty. Reserve is only
@@ -48,7 +69,10 @@ public sealed record PreparationDraftSlotView(
     string? ReserveWeaponId,
     string? RoleName,
     string? CurrentWeaponName,
-    string? ReserveWeaponName);
+    string? ReserveWeaponName,
+    IReadOnlyList<PreparationProducerSelection>? Producers = null,
+    IReadOnlyList<PreparationWorkbenchSelection>? Workbenches = null,
+    IReadOnlyList<PreparationOrderSelection>? Orders = null);
 
 public sealed record PreparationRevealedSlotView(
     int UnitId,
@@ -72,7 +96,9 @@ public sealed record PreparationView(
     bool Player1Locked,
     IReadOnlyList<PreparationDraftSlotView> DraftSlots,
     IReadOnlyList<PreparationRevealedSlotView> RevealedSlots,
-    bool CanStartBattle);
+    bool CanStartBattle,
+    int MaxUnitsPerSide,
+    int CellsPerSide);
 
 public sealed record PreparationCommandResult(
     bool Accepted,

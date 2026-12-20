@@ -30,6 +30,7 @@ public enum AuthorityRejectCode
     NotYourTurn = 12,
     ActionWindowOpen = 13,
     KernelRejected = 14,
+    SessionFaulted = 15,
 }
 
 /// <summary>

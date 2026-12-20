@@ -18,6 +18,11 @@ public sealed class HostNewGameRequest
     public ulong? Seed { get; init; }
 }
 
+public sealed class HostControlRequest
+{
+    public HostControlOperation? Operation { get; init; }
+}
+
 /// <summary>The local page's draft commands. Identity and authority-specific values stay on the Host.</summary>
 public enum HostDraftOperation
 {
@@ -69,6 +74,28 @@ public enum HostPreparationOperation
     BeginBattle = 3,
 }
 
+/// <summary>Local clock controls. Only Pause/Resume change the existing Authority lifecycle;
+/// time otherwise advances solely through ordinary single-step AdvanceTick intents.</summary>
+public enum HostControlOperation
+{
+    Pause = 0,
+    Resume = 1,
+}
+
+public sealed record HostControlResponse(
+    HostControlOperation Operation,
+    bool Accepted,
+    AuthoritySessionStatus? Status,
+    HostStateDto State);
+
+/// <summary>Viewer-scoped read-only replay export. There is deliberately no import/restore API.</summary>
+public sealed record HostReplayExportDto(
+    string Format,
+    bool ReadOnly,
+    string ApiVersion,
+    string ContentVersion,
+    ProjectedReplay Replay);
+
 public sealed class HostPreparationRequest
 {
     public HostPreparationOperation? Operation { get; init; }
@@ -81,7 +108,14 @@ public sealed record HostPreparationDto(
     PreparationView View,
     IReadOnlyList<RoleCoreDefinition> Roles,
     IReadOnlyList<WeaponDefinition> Weapons,
-    IReadOnlyList<WeaponCategoryDefinition> WeaponCategories);
+    IReadOnlyList<WeaponCategoryDefinition> WeaponCategories,
+    IReadOnlyList<SkillDefinition> Skills,
+    IReadOnlyList<ProducerModuleDefinition> Producers,
+    IReadOnlyList<WorkbenchModuleDefinition> Workbenches,
+    IReadOnlyList<OrderModuleDefinition> Orders,
+    IReadOnlyList<HostShapeDto> Shapes);
+
+public sealed record HostShapeDto(string Id, string Name);
 
 public sealed record HostPreparationResponse(
     HostPreparationOperation Operation,
@@ -98,7 +132,8 @@ public sealed record HostStateDto(
     string? AiNote,
     string? ReplayDigest,
     ActionDraftProjection? Draft = null,
-    HostPreparationDto? Preparation = null);
+    HostPreparationDto? Preparation = null,
+    IReadOnlyList<AuthorityActionCandidate>? AvailableActions = null);
 
 public sealed record HostIntentResponse(IntentAck Ack, HostStateDto State);
 
@@ -206,13 +241,50 @@ public sealed class LocalDuelService : IDisposable
             if (ack.Accepted)
             {
                 _draftId = null;
-                if (_fixtureMode)
-                {
-                    DriveAi();
-                }
+                DriveAi();
             }
 
             return new HostIntentResponse(ack, Snapshot());
+        }
+    }
+
+    public HostControlResponse ApplyControl(HostControlOperation operation)
+    {
+        lock (_gate)
+        {
+            var session = RequireBattleSession();
+            var accepted = false;
+            if (operation == HostControlOperation.Pause && session.Status == AuthoritySessionStatus.Active)
+            {
+                session.Pause();
+                accepted = true;
+            }
+            else if (operation == HostControlOperation.Resume && session.Status == AuthoritySessionStatus.Paused)
+            {
+                session.Resume();
+                accepted = true;
+            }
+
+            return new HostControlResponse(operation, accepted, session.Status, Snapshot());
+        }
+    }
+
+    /// <summary>
+    /// Export the complete owner-visible replay (initial view + projected events + current view).
+    /// Uses the same Authority projector as live state, so opponent private worlds never enter it.
+    /// The returned document is data only; Host has no import/restore operation.
+    /// </summary>
+    public HostReplayExportDto ExportReadOnlyReplay()
+    {
+        lock (_gate)
+        {
+            var session = RequireBattleSession();
+            return new HostReplayExportDto(
+                "atb-duel.readonly-replay.v1",
+                true,
+                AtbDuelApi.Version,
+                _content.Document.ContentVersion,
+                session.ExportProjectedReplay(ViewerScope.Player0));
         }
     }
 
@@ -321,6 +393,10 @@ public sealed class LocalDuelService : IDisposable
                 }
 
                 _session = compiled.Session;
+                // Preparation is deliberately controller-agnostic (both seats are external humans).
+                // The local PvE host keeps the existing contract: Player0 is the interactive seat
+                // and Player1 uses the deterministic baseline controller through the same intent path.
+                _session.RebindController(PlayerSide.Player1, new BaselineAiController("pve-ai-p1"));
                 _preparation = null;
                 _draftId = null;
                 _aiNote = null;
@@ -397,10 +473,7 @@ public sealed class LocalDuelService : IDisposable
         if (ack.Accepted)
         {
             _draftId = null;
-            if (_fixtureMode)
-            {
-                DriveAi();
-            }
+            DriveAi();
         }
 
         return new HostDraftResponse(
@@ -471,7 +544,12 @@ public sealed class LocalDuelService : IDisposable
                     preparation.GetCurrentView(),
                     document.Roles,
                     document.Weapons,
-                    document.WeaponCategories));
+                    document.WeaponCategories,
+                    document.Skills,
+                    document.ProducerLibrary ?? [],
+                    document.WorkbenchLibrary ?? [],
+                    document.OrderLibrary ?? [],
+                    document.Shapes.Shapes.Select(shape => new HostShapeDto(shape.Id.Value, shape.Name)).ToArray()));
         }
 
         var session = _session;
@@ -492,7 +570,10 @@ public sealed class LocalDuelService : IDisposable
             _draftId = null;
         }
 
-        return new HostStateDto(view, events, awaitingHuman, _seed, _aiNote, digest, draft);
+        var candidates = awaitingHuman
+            ? session.GetActionCandidates(PlayerSide.Player0)
+            : Array.Empty<AuthorityActionCandidate>();
+        return new HostStateDto(view, events, awaitingHuman, _seed, _aiNote, digest, draft, null, candidates);
     }
 
     private AuthoritySession BuildSession(ulong seed)
@@ -500,6 +581,7 @@ public sealed class LocalDuelService : IDisposable
         var setup = new AuthoritySetup
         {
             Seed = seed,
+            Skills = _content.Document.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal),
             Units =
             [
                 UnitSetup(1, PlayerSide.Player0, cell: 1, baseTick: 2, maxHp: 6, name: "青衫客"),
@@ -511,9 +593,9 @@ public sealed class LocalDuelService : IDisposable
             ],
         };
         var session = AuthoritySession.Create(setup);
-        for (var unitId = 1; unitId <= setup.Units.Count; unitId++)
+        foreach (var unit in setup.Units)
         {
-            InstallStarterModules(session, unitId);
+            InstallStarterModules(session, unit.UnitId, unit.Domain.Role.World);
         }
 
         session.BindController(PlayerSide.Player0, new LocalHumanController("local-p0"));
@@ -544,15 +626,40 @@ public sealed class LocalDuelService : IDisposable
     /// </summary>
     private static AuthorityUnitSetup UnitSetup(int unitId, PlayerSide side, int cell, int baseTick, int maxHp, string name)
     {
+        var world = new RoleWorldConstructDefinition(
+            Wood,
+            LiquidKind.Yin,
+            6,
+            new ProducerModuleDefinition(
+                $"producer-{unitId}",
+                IntervalTicks: 2,
+                OutputKind: ProducerOutputKind.Jar,
+                AmountPerCycle: 1,
+                BufferCapacity: 2,
+                Shape: Wood,
+                Liquid: LiquidKind.Yin),
+            new WorkbenchModuleDefinition(
+                $"workbench-{unitId}",
+                Slot: WorkbenchSlot.Main,
+                JarCapacity: 6,
+                LiquidCapacity: 6,
+                MainShapes: [Wood],
+                ExtraShapes: [],
+                AcceptedLiquids: [LiquidKind.Yin, LiquidKind.Yang],
+                StoredLiquidType: LiquidKind.Yin,
+                StoredLiquidCount: 0),
+            new OrderModuleDefinition(
+                $"order-{unitId}",
+                OrderType.A,
+                [new OrderRequirement(Wood, LiquidKind.Yin, 1)],
+                SkillId: "sk_axe"));
         var role = new RoleCoreDefinition(
             $"role-host-{unitId}",
             name,
             MaxHp: maxHp,
             BaseTick: baseTick,
             WeaponCategories: ["blade"],
-            Shape: Wood,
-            Liquid: LiquidKind.Yin,
-            ResourceZoneInitialCapacity: 6,
+            World: world,
             Persona: $"Host 固定夹具角色：{name}");
         var domain = CharacterDomainSetup.ForRole(
             new CharacterDomainId(unitId),
@@ -589,34 +696,15 @@ public sealed class LocalDuelService : IDisposable
         };
     }
 
-    private static void InstallStarterModules(AuthoritySession session, int unitId)
+    private static void InstallStarterModules(AuthoritySession session, int unitId, RoleWorldConstructDefinition world)
     {
-        var producer = session.CreateProducer(unitId, new ProducerModuleDefinition(
-            $"producer-{unitId}",
-            IntervalTicks: 2,
-            OutputKind: ProducerOutputKind.Jar,
-            AmountPerCycle: 1,
-            BufferCapacity: 2,
-            Shape: Wood,
-            Liquid: LiquidKind.Yin));
+        var producer = session.CreateProducer(unitId, world.Producer);
         RequireInstall(session.InstallModule(unitId, producer.Id.Value), "producer", unitId);
 
-        var workbench = session.CreateWorkbench(unitId, new WorkbenchModuleDefinition(
-            $"workbench-{unitId}",
-            Slot: WorkbenchSlot.Main,
-            JarCapacity: 6,
-            LiquidCapacity: 6,
-            MainShapes: [Wood],
-            ExtraShapes: [],
-            AcceptedLiquids: [LiquidKind.Yin, LiquidKind.Yang],
-            StoredLiquidType: LiquidKind.Yin,
-            StoredLiquidCount: 0));
+        var workbench = session.CreateWorkbench(unitId, world.Workbench);
         RequireInstall(session.InstallModule(unitId, workbench.Id.Value), "workbench", unitId);
 
-        var order = session.CreateOrder(unitId, new OrderModuleDefinition(
-            $"order-{unitId}",
-            OrderType.A,
-            [new OrderRequirement(Wood, LiquidKind.Yin, 1)]));
+        var order = session.CreateOrder(unitId, world.Order);
         RequireInstall(session.InstallModule(unitId, order.Id.Value), "order", unitId);
     }
 

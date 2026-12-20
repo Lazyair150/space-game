@@ -1,8 +1,8 @@
 using System.Reflection;
 using AtbDuel.Characters;
 using AtbDuel.V3Integration;
-using JarSystem.V3.Contracts;
-using JarSystem.V3.Runtime;
+using AtbDuel.ResourceWorld.Contracts;
+using AtbDuel.ResourceWorld.Runtime;
 using Xunit;
 
 namespace AtbDuel.V3Compatibility.Tests;
@@ -18,6 +18,14 @@ namespace AtbDuel.V3Compatibility.Tests;
 /// </summary>
 public sealed class FutureResourcePreviewContractTests
 {
+    private static RoleWorldConstructDefinition RoleWorld(ShapeId shape) => new(
+        shape,
+        LiquidKind.Yin,
+        4,
+        new ProducerModuleDefinition("prod-v3", 2, ProducerOutputKind.Jar, 1, 2, shape, LiquidKind.Yin),
+        new WorkbenchModuleDefinition("wb-v3", WorkbenchSlot.Main, 6, 6, [shape], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0),
+        new OrderModuleDefinition("order-v3", OrderType.A, [new OrderRequirement(shape, LiquidKind.Yin, 1)]));
+
     private static readonly ShapeId Wood = new("wood");
 
     private static ShapeCatalog Catalog() => ShapeCatalog.Default;
@@ -30,7 +38,7 @@ public sealed class FutureResourcePreviewContractTests
     private static CharacterDomainSetup Setup()
         => CharacterDomainSetup.ForRole(
             new CharacterDomainId(1),
-            new RoleCoreDefinition("role-future", "V3 role", 10, 2, ["blade"], Wood, LiquidKind.Yin, 4, "V3 role persona"),
+            new RoleCoreDefinition("role-future", "V3 role", 10, 2, ["blade"], RoleWorld(Wood), "V3 role persona"),
             Catalog(),
             [LiquidKind.Yin, LiquidKind.Yang],
             4,
@@ -127,7 +135,7 @@ public sealed class FutureResourcePreviewContractTests
     {
         var viewType = typeof(OrderPreviewView);
         var leaked = viewType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.PropertyType.FullName?.StartsWith("JarSystem.V3", StringComparison.Ordinal) == true)
+            .Where(p => p.PropertyType.FullName?.StartsWith("AtbDuel.ResourceWorld", StringComparison.Ordinal) == true)
             .Select(p => p.Name)
             .ToArray();
         Assert.Empty(leaked);

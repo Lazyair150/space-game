@@ -34,6 +34,8 @@ set "NEXT_SCALE_DEBUG=%NEXT_DIR%\tests\AtbDuel.Scale.Tests\bin\Debug\net10.0\Atb
 set "NEXT_SCALE_RELEASE=%NEXT_DIR%\tests\AtbDuel.Scale.Tests\bin\Release\net10.0\AtbDuel.Scale.Tests.dll"
 set "NEXT_V3_COMPAT_DEBUG=%NEXT_DIR%\tests\AtbDuel.V3Compatibility.Tests\bin\Debug\net10.0\AtbDuel.V3Compatibility.Tests.dll"
 set "NEXT_V3_COMPAT_RELEASE=%NEXT_DIR%\tests\AtbDuel.V3Compatibility.Tests\bin\Release\net10.0\AtbDuel.V3Compatibility.Tests.dll"
+set "NEXT_RESOURCE_WORLD_TESTS_DEBUG=%NEXT_DIR%\tests\AtbDuel.ResourceWorld.Tests\bin\Debug\net10.0\AtbDuel.ResourceWorld.Tests.dll"
+set "NEXT_RESOURCE_WORLD_TESTS_RELEASE=%NEXT_DIR%\tests\AtbDuel.ResourceWorld.Tests\bin\Release\net10.0\AtbDuel.ResourceWorld.Tests.dll"
 set "NEXT_HOST_TESTS_DEBUG=%NEXT_DIR%\tests\AtbDuel.Host.Tests\bin\Debug\net10.0\AtbDuel.Host.Tests.dll"
 set "NEXT_HOST_TESTS_RELEASE=%NEXT_DIR%\tests\AtbDuel.Host.Tests\bin\Release\net10.0\AtbDuel.Host.Tests.dll"
 set "NEXT_CONTENT_TOOL_DEBUG=%NEXT_DIR%\tools\AtbDuel.ContentTool\bin\Debug\net10.0\AtbDuel.ContentTool.dll"
@@ -131,6 +133,10 @@ if errorlevel 1 goto fail
 dotnet "%NEXT_V3_COMPAT_DEBUG%"
 if errorlevel 1 goto fail
 dotnet "%NEXT_V3_COMPAT_RELEASE%"
+if errorlevel 1 goto fail
+dotnet "%NEXT_RESOURCE_WORLD_TESTS_DEBUG%"
+if errorlevel 1 goto fail
+dotnet "%NEXT_RESOURCE_WORLD_TESTS_RELEASE%"
 if errorlevel 1 goto fail
 dotnet "%NEXT_HOST_TESTS_DEBUG%"
 if errorlevel 1 goto fail

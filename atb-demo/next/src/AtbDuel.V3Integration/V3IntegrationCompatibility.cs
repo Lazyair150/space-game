@@ -1,4 +1,4 @@
-using JarSystem.V3.Contracts;
+using AtbDuel.ResourceWorld.Contracts;
 
 namespace AtbDuel.V3Integration;
 
@@ -9,7 +9,7 @@ namespace AtbDuel.V3Integration;
 /// </summary>
 public static class V3IntegrationCompatibility
 {
-    public const string SupportedV3ApiVersion = "1.0.0-preview.24";
+    public const string SupportedV3ApiVersion = "1.0.0-preview.25";
 
     public static string CurrentV3ApiVersion => V3ApiVersion.Version;
 

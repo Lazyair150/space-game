@@ -187,19 +187,16 @@ public sealed class BaselineAiController : IPlayerController
                 var order = own.Domain.Readouts
                     .Where(r => r.Feasible
                                 && !string.IsNullOrWhiteSpace(r.Token)
+                                && r.Skill is not null
                                 && own.Domain.Modules.Any(m =>
                                     m.ModuleId == r.ModuleId
                                     && m.Kind == ProjectedModuleKind.Order
                                     && m.Installed
                                     && m.Enabled))
                     .OrderBy(r => r.ModuleId)
-                    .Select(r => new ActionPlanStep
-                    {
-                        ActionId = "combat.order",
-                        OptionId = r.ModuleId,
-                        OptionVersion = r.Token,
-                    })
+                    .Select(r => BuildOrderStep(pendingUnit, battle.Units, r))
                     .Cast<ActionPlanStep?>()
+                    .Where(step => step is not null)
                     .FirstOrDefault();
                 if (order is not null)
                 {
@@ -247,6 +244,46 @@ public sealed class BaselineAiController : IPlayerController
         }
 
         return Intent(intentId, IntentKind.AdvanceTick, battle.Revision, context.Seat);
+    }
+
+    /// <summary>
+    /// The baseline controller keeps its original preference order (a feasible order, then a
+    /// nearest adjacent attack, then pass), but since orders are content-bound skills it must
+    /// provide the target required by the skill. It deliberately does not look for any target
+    /// beyond the skill's range; illegal targets are never submitted and simply fall through
+    /// to the next baseline choice.
+    /// </summary>
+    private static ActionPlanStep? BuildOrderStep(
+        UnitSnapshot actor,
+        IReadOnlyList<UnitSnapshot> battleUnits,
+        ReadoutProjection readout)
+    {
+        if (readout.Skill is not ProjectedOrderSkill skill)
+        {
+            return null;
+        }
+
+        var legal = battleUnits
+            .Where(u => !u.Dead
+                        && (skill.TargetSide == ProjectedSkillTargetSide.Enemy
+                            ? u.Side != actor.Side
+                            : u.Side == actor.Side && (skill.AllowSelf || u.UnitId != actor.UnitId))
+                        && Math.Abs(u.Cell - actor.Cell) <= skill.Range)
+            .OrderBy(u => Math.Abs(u.Cell - actor.Cell))
+            .ThenBy(u => u.UnitId)
+            .ToList();
+        if (legal.Count == 0)
+        {
+            return null;
+        }
+
+        return new ActionPlanStep
+        {
+            ActionId = "combat.order",
+            OptionId = readout.ModuleId,
+            OptionVersion = readout.Token,
+            TargetUnitId = skill.TargetMode == ProjectedSkillTargetMode.Single ? legal[0].UnitId : null,
+        };
     }
 
     private static IntentEnvelope Intent(

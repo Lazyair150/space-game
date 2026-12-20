@@ -9,7 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\AtbDuel.Characters\AtbDuel.Characters.csproj" />
     <ProjectReference Include="..\..\src\AtbDuel.V3Integration\AtbDuel.V3Integration.csproj" />
-    <ProjectReference Include="..\..\..\..\v3\src\JarSystem.V3.Contracts\JarSystem.V3.Contracts.csproj" />
-    <ProjectReference Include="..\..\..\..\v3\src\JarSystem.V3.Runtime\JarSystem.V3.Runtime.csproj" />
+    <ProjectReference Include="..\..\src\AtbDuel.ResourceWorld.Contracts\AtbDuel.ResourceWorld.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\AtbDuel.ResourceWorld.Runtime\AtbDuel.ResourceWorld.Runtime.csproj" />
   </ItemGroup>
 </Project>

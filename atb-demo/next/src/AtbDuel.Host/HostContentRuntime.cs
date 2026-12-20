@@ -12,7 +12,8 @@ public sealed record HostContentMetaDto(
     int ProducerCount,
     int WorkbenchCount,
     int OrderCount,
-    int WeaponCount);
+    int WeaponCount,
+    int SkillCount);
 
 /// <summary>
 /// Startup admission for Host content. This first slice only loads, validates and identifies
@@ -41,10 +42,11 @@ public sealed class HostContentRuntime
         Document.Version,
         ContentHash,
         Document.Roles.Count,
-        Document.Producers.Count,
-        Document.Workbenches.Count,
-        Document.Orders.Count,
-        Document.Weapons.Count);
+        ContentBalanceAnalyzer.DistinctProducers(Document.Pack).Count,
+        ContentBalanceAnalyzer.DistinctWorkbenches(Document.Pack).Count,
+        ContentBalanceAnalyzer.DistinctOrders(Document.Pack).Count,
+        Document.Weapons.Count,
+        Document.Skills.Count);
 
     /// <summary>
     /// Resolve from an explicit environment path when supplied, otherwise walk up from the

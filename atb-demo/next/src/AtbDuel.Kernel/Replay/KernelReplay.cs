@@ -11,7 +11,8 @@ internal sealed record KernelRuleset(
     CapabilityRegistry? Capabilities = null,
     ModuleKindRegistry? Modules = null,
     IOrderActionPort? OrderActions = null,
-    ITickEndObserver? TickEndObserver = null)
+    ITickEndObserver? TickEndObserver = null,
+    int CellsPerSide = 3)
 {
     public const string BaselineId = "atb-duel.kernel.r1";
 
@@ -59,6 +60,7 @@ internal sealed record ReplayLog
     public required string ConfigurationDigest { get; init; }
     public required long FinalRevision { get; init; }
     public required string FinalDigest { get; init; }
+    public int CellsPerSide { get; init; } = 3;
 }
 
 internal enum ReplayFailureCode

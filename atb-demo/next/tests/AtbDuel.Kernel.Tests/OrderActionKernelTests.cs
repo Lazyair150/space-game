@@ -8,14 +8,16 @@ public sealed class OrderActionKernelTests
     private static UnitId Id(int value) => new(value);
 
     private static readonly WeaponProfile Blade = new("blade", "blade", 0, TargetMode.Single, 2, 2, 1);
+    private static readonly OrderSkillSpec BoundSkill = new(
+        "sk-order-test", EffectKind.Damage, TargetSide.Enemy, TargetMode.Group, 5, 2, 1, false);
 
     private sealed class ScriptedOrderPort : IOrderActionPort
     {
         private readonly Queue<OrderActionPreview> _previews = new();
 
-        public OrderActionPreview DefaultPreview { get; set; } = new(OrderActionReadiness.Feasible, 2, 3);
+        public OrderActionPreview DefaultPreview { get; set; } = new(OrderActionReadiness.Feasible, 2, 3) { Skill = BoundSkill };
 
-        public OrderActionExecution Execution { get; set; } = new(OrderActionOutcome.Delivered, 2, 2, 4, 3);
+        public OrderActionExecution Execution { get; set; } = new(OrderActionOutcome.Delivered, 2, 2, 4, 3) { Skill = BoundSkill };
 
         public List<OrderActionRequest> Requests { get; } = [];
 
@@ -105,9 +107,14 @@ public sealed class OrderActionKernelTests
         Assert.True(preview.Accepted);
         var step = Assert.Single(preview.Steps);
         Assert.Equal(ActionLockSlot.Combat, step.LockSlot);
-        var effect = Assert.Single(step.Effects);
-        Assert.Equal(PreviewEffectKind.OrderAction, effect.Kind);
-        Assert.Equal((Id(1), 2, 3), (effect.Unit, effect.Value, effect.CandidateCount));
+        Assert.Collection(
+            step.Effects,
+            effect =>
+            {
+                Assert.Equal(PreviewEffectKind.OrderAction, effect.Kind);
+                Assert.Equal((Id(1), 2, 3), (effect.Unit, effect.Value, effect.CandidateCount));
+            },
+            effect => Assert.Equal((PreviewEffectKind.Damage, Id(2), Id(1), 2), (effect.Kind, effect.Unit, effect.OtherUnit, effect.Value)));
         Assert.Equal(0, port.ExecuteCalls);
 
         var submitted = match.SubmitPlan(Plan(OrderStep()));
@@ -127,7 +134,8 @@ public sealed class OrderActionKernelTests
         Assert.Contains(events, e => e is ActionStepExecuted { ActionId: BaselineActions.CombatOrder, LockSlot: ActionLockSlot.Combat, Target: null });
         Assert.Contains(events, e => e is ActionConsumed { Unit: var unit } && unit == Id(1));
         Assert.DoesNotContain(events, e => e is WeaponConsumed or WeaponSwitched);
-        Assert.DoesNotContain(events, e => e is DamageDealt or Healed);
+        Assert.Equal(8, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Contains(events, e => e is DamageDealt { Source: var source, Target: var target, Amount: 2 } && source == Id(1) && target == Id(2));
     }
 
     [Fact]
@@ -167,12 +175,14 @@ public sealed class OrderActionKernelTests
         var noPortReject = noPort.PreviewPlan(Plan(OrderStep())).Reject!.Code;
         Assert.Equal(ActionRejectCode.OrderUnavailable, noPortReject);
 
-        // Capability gate runs before legality and port access.
+        // The global capability is no longer the grant; the acting unit's installed order and its
+        // feasible binding are. Other actions' capability semantics are unchanged.
+        port.DefaultPreview = new OrderActionPreview(OrderActionReadiness.Feasible, 2, 3) { Skill = BoundSkill };
         var disabled = StartPending(port, CapabilityRegistry.Baseline.WithDisabled(KernelCapabilities.CombatOrder));
         var callsBefore = port.PreviewCalls;
         var gated = disabled.PreviewPlan(Plan(OrderStep()));
-        Assert.Equal((ActionRejectCode.CapabilityUnavailable, 0), (gated.Reject!.Code, gated.Reject.StepIndex));
-        Assert.Equal(callsBefore, port.PreviewCalls);
+        Assert.True(gated.Accepted, gated.Reject?.Code.ToString());
+        Assert.Equal(callsBefore + 1, port.PreviewCalls);
     }
 
     private static void AssertReject(KernelMatch match, KernelPlan plan, ActionRejectCode code)
@@ -213,7 +223,10 @@ public sealed class OrderActionKernelTests
         {
             var freshPort = new ScriptedOrderPort
             {
-                Execution = new OrderActionExecution(outcome, outcome == OrderActionOutcome.Delivered ? 2 : 0, 2, 1, 5),
+                Execution = new OrderActionExecution(outcome, outcome == OrderActionOutcome.Delivered ? 2 : 0, 2, 1, 5)
+                {
+                    Skill = outcome == OrderActionOutcome.Delivered ? BoundSkill : null,
+                },
             };
             var fresh = StartPending(freshPort);
             var tick = fresh.State.Battle.WorldTick;
@@ -232,7 +245,7 @@ public sealed class OrderActionKernelTests
     {
         var port = new ScriptedOrderPort();
         port.EnqueuePreviews(
-            new OrderActionPreview(OrderActionReadiness.Feasible, 2, 3),
+            new OrderActionPreview(OrderActionReadiness.Feasible, 2, 3) { Skill = BoundSkill },
             new OrderActionPreview(OrderActionReadiness.ReadoutStale, 0, 0));
         var match = StartPending(port);
         var tick = match.State.Battle.WorldTick;

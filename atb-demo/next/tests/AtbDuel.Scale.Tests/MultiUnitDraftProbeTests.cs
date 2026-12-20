@@ -85,7 +85,12 @@ public sealed class MultiUnitDraftProbeTests(ITestOutputHelper output)
             VariedUnit(6, PlayerSide.Player1, cell: 6, baseTick: 9, initialLiquid: 1),
         };
 
-        var session = AuthoritySession.Create(new AuthoritySetup { Seed = seed, Units = units });
+        var session = AuthoritySession.Create(new AuthoritySetup
+        {
+            Seed = seed,
+            Units = units,
+            Skills = new Dictionary<string, SkillDefinition> { [ScaleFixtures.OrderSkillId] = ScaleFixtures.OrderSkill },
+        });
         session.BindController(PlayerSide.Player0, new LocalHumanController("f4-probe-p0"));
         session.BindController(PlayerSide.Player1, new LocalHumanController("f4-probe-p1"));
         foreach (var unit in units)

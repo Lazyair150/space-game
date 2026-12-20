@@ -90,7 +90,9 @@ public static class ContentBalanceAnalyzer
                 r.WeaponCategories.ToArray()))
             .ToArray();
 
-        var orders = pack.Orders
+        var producers = DistinctProducers(pack);
+        var workbenches = DistinctWorkbenches(pack);
+        var orders = DistinctOrders(pack)
             .OrderBy(o => o.DefinitionId, StringComparer.Ordinal)
             .Select(o => new OrderBalanceEntry(
                 o.DefinitionId,
@@ -103,7 +105,7 @@ public static class ContentBalanceAnalyzer
                 o.Requirements.Select(r => r.Liquid.ToString()).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToArray()))
             .ToArray();
 
-        var combinations = EnumerateCombinations(pack.Producers, pack.Workbenches);
+        var combinations = EnumerateCombinations(producers, workbenches);
         var grades = orders
             .Where(o => o.Rated)
             .GroupBy(o => o.Difficulty)
@@ -138,8 +140,8 @@ public static class ContentBalanceAnalyzer
             ContentPackV2Codec.ComputeHash(document),
             document.Shapes.Shapes.Count,
             roles.Length,
-            pack.Producers.Count,
-            pack.Workbenches.Count,
+            producers.Count,
+            workbenches.Count,
             orders.Length,
             pack.WeaponCategories.Count,
             pack.Weapons.Count,
@@ -151,6 +153,45 @@ public static class ContentBalanceAnalyzer
             unrated,
             warnings,
             PendingRewardMapping);
+    }
+
+    public static IReadOnlyList<ProducerModuleDefinition> DistinctProducers(CharacterContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        return (pack.Roles ?? [])
+            .Select(role => role?.World?.Producer)
+            .Where(producer => producer is not null)
+            .Select(producer => producer!)
+            .GroupBy(producer => producer.DefinitionId, StringComparer.Ordinal)
+            .Select(group => group.First())
+            .OrderBy(producer => producer.DefinitionId, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    public static IReadOnlyList<WorkbenchModuleDefinition> DistinctWorkbenches(CharacterContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        return (pack.Roles ?? [])
+            .Select(role => role?.World?.Workbench)
+            .Where(workbench => workbench is not null)
+            .Select(workbench => workbench!)
+            .GroupBy(workbench => workbench.DefinitionId, StringComparer.Ordinal)
+            .Select(group => group.First())
+            .OrderBy(workbench => workbench.DefinitionId, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    public static IReadOnlyList<OrderModuleDefinition> DistinctOrders(CharacterContentPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        return (pack.Roles ?? [])
+            .Select(role => role?.World?.Order)
+            .Where(order => order is not null)
+            .Select(order => order!)
+            .GroupBy(order => order.DefinitionId, StringComparer.Ordinal)
+            .Select(group => group.First())
+            .OrderBy(order => order.DefinitionId, StringComparer.Ordinal)
+            .ToArray();
     }
 
     public static ModuleCombinationSummary EnumerateCombinations(

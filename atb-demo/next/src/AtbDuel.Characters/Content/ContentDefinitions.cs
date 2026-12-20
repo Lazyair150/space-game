@@ -1,22 +1,5 @@
 namespace AtbDuel.Characters;
 
-/// <summary>
-/// Role core (public card definition). Fixed public attributes only; it owns no weapon
-/// instances, module instances, resource stock or producer/order runtime state (ADR-0002).
-/// Q2 (2026-12-16): single shape / single liquid are personalization parameters for the
-/// default producer only and do not constrain other modules, workbenches or domain outputs.
-/// </summary>
-public sealed record RoleCoreDefinition(
-    string Id,
-    string Name,
-    int MaxHp,
-    int BaseTick,
-    IReadOnlyList<string> WeaponCategories,
-    ShapeId Shape,
-    LiquidKind Liquid,
-    int ResourceZoneInitialCapacity,
-    string Persona);
-
 /// <summary>Weapon category catalog entry. Categories are content data, never kernel constants.</summary>
 public sealed record WeaponCategoryDefinition(string Id, string Name, string? Note = null);
 
@@ -119,61 +102,74 @@ public enum OrderType
 public sealed record OrderRequirement(ShapeId Shape, LiquidKind Liquid, int Count);
 
 /// <summary>
-/// Order module definition: resource demand passed to the embedded solver. ATB effect binding
-/// and lifecycle semantics are intentionally absent until DG3/R3.
+/// Order module definition: resource demand passed to the embedded solver plus its content-level
+/// binding to one authored skill. The binding is delivered as data; only the Kernel applies the
+/// bound effect and only after a Delivered terminal outcome (ADR-0023).
 /// </summary>
 public sealed record OrderModuleDefinition(
     string DefinitionId,
     OrderType Type,
     IReadOnlyList<OrderRequirement> Requirements,
-    int Difficulty = 0);
+    int Difficulty = 0,
+    string? SkillId = null);
 
 /// <summary>
-/// Explicit initial module kit of one public role (content 2.2 / ADR-0021). The kit only
-/// references definitions in the same pack; it never embeds executable mechanics or a
-/// second copy of module parameters.
+/// Materialized resource-world construct carried by one role. Content 2.5 authors only the
+/// intrinsic world parameters; the codec resolves the role's factory defaults from the
+/// pack-level libraries into these three slots for compatibility with existing consumers
+/// and test fixtures. The in-memory runtime never treats the materialized slots as a
+/// second editable library: preparation configured copies are what get compiled.
+/// Shape/Liquid are intrinsic to the role's domain; configured part compatibility and the
+/// single-liquid rule are validated at preparation time.
 /// </summary>
-public sealed record RoleKitDefinition(
-    string RoleId,
+public sealed record RoleWorldConstructDefinition(
+    ShapeId Shape,
+    LiquidKind Liquid,
+    int ResourceZoneInitialCapacity,
+    ProducerModuleDefinition Producer,
+    WorkbenchModuleDefinition Workbench,
+    OrderModuleDefinition Order);
+
+/// <summary>Factory loadout references; runtime instances are still created per unit during compile.</summary>
+public sealed record RoleConstructDefaults(
     string ProducerId,
     string WorkbenchId,
-    string OrderId);
+    string OrderId,
+    string CurrentWeaponId,
+    string ReserveWeaponId);
 
-/// <summary>Versioned content pack (v2 part 1: shapes/liquids, role cores, module definitions).</summary>
+/// <summary>
+/// Role definition. Public battle-card attributes, intrinsic world parameters, and factory
+/// defaults. It owns no weapon instances, module runtime state or resource stock (ADR-0002).
+/// Content 2.5 resolves the defaults against the pack libraries and materializes World's
+/// compatibility module slots; runtime instances are still created per unit during compile.
+/// </summary>
+public sealed record RoleCoreDefinition(
+    string Id,
+    string Name,
+    int MaxHp,
+    int BaseTick,
+    IReadOnlyList<string> WeaponCategories,
+    RoleWorldConstructDefinition World,
+    string Persona,
+    RoleConstructDefaults? Defaults = null)
+{
+    public ShapeId Shape => World.Shape;
+
+    public LiquidKind Liquid => World.Liquid;
+
+    public int ResourceZoneInitialCapacity => World.ResourceZoneInitialCapacity;
+}
+
+/// <summary>Versioned content pack v2 (part 2): shapes/liquids, role cores with world constructs, catalogs.</summary>
 public sealed record CharacterContentPack(
     string PackId,
     string Version,
     ShapeCatalog Shapes,
     IReadOnlyList<RoleCoreDefinition> Roles,
-    IReadOnlyList<ProducerModuleDefinition> Producers,
-    IReadOnlyList<WorkbenchModuleDefinition> Workbenches,
-    IReadOnlyList<OrderModuleDefinition> Orders,
     IReadOnlyList<WeaponCategoryDefinition> WeaponCategories,
     IReadOnlyList<WeaponDefinition> Weapons,
     IReadOnlyList<SkillDefinition> Skills,
-    IReadOnlyList<RoleKitDefinition> RoleKits);
-
-/// <summary>
-/// Creates the default producer of a role. This is the only place where the role's single
-/// shape/liquid constraint is bound (Q2); other producers/workbenches/orders never read it.
-/// </summary>
-public static class DefaultProducerFactory
-{
-    public static ProducerModuleDefinition FromRole(
-        RoleCoreDefinition role,
-        string definitionId,
-        int intervalTicks,
-        int amountPerCycle,
-        int bufferCapacity)
-    {
-        ArgumentNullException.ThrowIfNull(role);
-        return new ProducerModuleDefinition(
-            definitionId,
-            intervalTicks,
-            ProducerOutputKind.Jar,
-            amountPerCycle,
-            bufferCapacity,
-            role.Shape,
-            role.Liquid);
-    }
-}
+    IReadOnlyList<ProducerModuleDefinition>? ProducerLibrary = null,
+    IReadOnlyList<WorkbenchModuleDefinition>? WorkbenchLibrary = null,
+    IReadOnlyList<OrderModuleDefinition>? OrderLibrary = null);

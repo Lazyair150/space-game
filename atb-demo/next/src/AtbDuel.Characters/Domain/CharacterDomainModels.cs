@@ -184,8 +184,17 @@ public interface IOrderLifecyclePolicy
     void RecordOutcome(OrderModuleInstance order, OrderMacroOutcome outcome);
 }
 
+/// <summary>
+/// Optional capability for transactional character-domain forks. Stateful policies must clone
+/// their state so work performed on an abandoned branch can never leak back into the root.
+/// </summary>
+public interface IForkableOrderLifecyclePolicy : IOrderLifecyclePolicy
+{
+    IOrderLifecyclePolicy CreateFork();
+}
+
 /// <summary>Missing-state default for Q5: installed+enabled orders are executable; nothing is consumed.</summary>
-public sealed class StatelessOrderLifecyclePolicy : IOrderLifecyclePolicy
+public sealed class StatelessOrderLifecyclePolicy : IForkableOrderLifecyclePolicy
 {
     public static StatelessOrderLifecyclePolicy Instance { get; } = new();
 
@@ -194,6 +203,8 @@ public sealed class StatelessOrderLifecyclePolicy : IOrderLifecyclePolicy
     public void RecordOutcome(OrderModuleInstance order, OrderMacroOutcome outcome)
     {
     }
+
+    public IOrderLifecyclePolicy CreateFork() => Instance;
 }
 
 public enum MonitorRefreshReason

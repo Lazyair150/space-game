@@ -18,9 +18,40 @@ internal static class IntegrationFixtures
     public const int DefaultOrderBudget = 64;
 
     public static readonly ShapeId Wood = new("wood");
+    public const string OrderSkillId = "skill-integration";
+
+    /// <summary>
+    /// Integration fixtures predate content 2.4. They keep their old no-target order plan shape
+    /// by binding it to a neutral Group skill; target-shaped Single/Group/Heal orders and real
+    /// content bindings are covered by the Authority and content suites.
+    /// </summary>
+    public static readonly SkillDefinition OrderSkill = new(
+        OrderSkillId,
+        "Integration order skill",
+        "integration",
+        SkillEffect.Damage,
+        SkillTargetSide.Enemy,
+        WeaponTargetMode.Group,
+        Range: 8,
+        Value: 1,
+        MaxTargets: 1,
+        AllowSelf: false);
 
     public static RoleCoreDefinition Role(int baseTick = 2, int maxHp = 10, int capacity = 4)
-        => new(RoleId, "集成测试角色", maxHp, baseTick, ["blade"], Wood, LiquidKind.Yin, capacity, "集成测试角色牌");
+        => new(
+            RoleId,
+            "集成测试角色",
+            maxHp,
+            baseTick,
+            ["blade"],
+            new RoleWorldConstructDefinition(
+                Wood,
+                LiquidKind.Yin,
+                capacity,
+                new ProducerModuleDefinition("prod-integration", 2, ProducerOutputKind.Jar, 1, 2, Wood, LiquidKind.Yin),
+                new WorkbenchModuleDefinition("wb-integration", WorkbenchSlot.Main, 6, 6, [Wood], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0),
+                new OrderModuleDefinition("order-integration", OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)])),
+            "集成测试角色牌");
 
     public static CharacterDomainSetup DomainSetup(
         int unitId,
@@ -80,7 +111,7 @@ internal static class IntegrationFixtures
             0);
 
     public static OrderModuleDefinition Order(string id = "order-main", int difficulty = 0)
-        => new(id, OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)], difficulty);
+        => new(id, OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)], difficulty, OrderSkillId);
 }
 
 /// <summary>
@@ -283,7 +314,10 @@ internal sealed class IntegratedDuelHarness : IDisposable
             }
 
             var result = domain.PreviewOrderAction(new ModuleInstanceId(request.OrderId), request.ReadoutVersion);
-            return new OrderActionPreview(MapReadiness(result.Readiness), result.TotalJars, result.PlannerCost);
+            return new OrderActionPreview(MapReadiness(result.Readiness), result.TotalJars, result.PlannerCost)
+            {
+                Skill = ResolveSkill(domain, request.OrderId),
+            };
         }
 
         public OrderActionExecution ExecuteOrder(OrderActionRequest request)
@@ -307,7 +341,30 @@ internal sealed class IntegratedDuelHarness : IDisposable
                 execution.DeliveredJars,
                 execution.TotalJars,
                 execution.EventCount,
-                execution.ActualCost);
+                execution.ActualCost)
+            {
+                Skill = ResolveSkill(domain, request.OrderId),
+            };
+        }
+
+        private static OrderSkillSpec? ResolveSkill(CharacterDomain domain, int orderId)
+        {
+            var definition = domain.FindExecutableOrderDefinition(new ModuleInstanceId(orderId));
+            if (!string.Equals(definition?.SkillId, IntegrationFixtures.OrderSkillId, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            var skill = IntegrationFixtures.OrderSkill;
+            return new OrderSkillSpec(
+                skill.Id,
+                EffectKind.Damage,
+                TargetSide.Enemy,
+                TargetMode.Group,
+                skill.Range,
+                skill.Value,
+                skill.MaxTargets,
+                skill.AllowSelf);
         }
 
         private static KernelReadiness MapReadiness(AtbDuel.Characters.OrderActionReadiness readiness) => readiness switch

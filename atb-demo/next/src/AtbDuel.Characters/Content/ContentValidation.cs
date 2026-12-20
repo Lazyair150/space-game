@@ -9,6 +9,49 @@ public static class ContentValidation
     {
         ArgumentNullException.ThrowIfNull(role);
         ArgumentNullException.ThrowIfNull(shapes);
+        var errors = ValidateRoleIntrinsic(role, shapes);
+        if (role.World is null)
+        {
+            return errors;
+        }
+
+        var worldPath = "role.world";
+        if (role.World.Producer is null)
+        {
+            errors.Add(new("role.world.producer.missing", worldPath + ".producer", "Role world producer definition is required."));
+        }
+        else
+        {
+            errors.AddRange(Prefix(Validate(role.World.Producer, shapes), worldPath + ".producer", "producer"));
+        }
+
+        if (role.World.Workbench is null)
+        {
+            errors.Add(new("role.world.workbench.missing", worldPath + ".workbench", "Role world workbench definition is required."));
+        }
+        else
+        {
+            errors.AddRange(Prefix(Validate(role.World.Workbench, shapes), worldPath + ".workbench", "workbench"));
+        }
+
+        if (role.World.Order is null)
+        {
+            errors.Add(new("role.world.order.missing", worldPath + ".order", "Role world order definition is required."));
+        }
+        else
+        {
+            errors.AddRange(Prefix(Validate(role.World.Order, shapes), worldPath + ".order", "order"));
+        }
+
+        return errors;
+    }
+
+    /// <summary>
+    /// Identity, attributes and the role's Yin/Yang + shape axes. Shared modules are validated
+    /// once in the library, not once per role that happens to reference them as defaults.
+    /// </summary>
+    private static List<ContentError> ValidateRoleIntrinsic(RoleCoreDefinition role, ShapeCatalog shapes)
+    {
         var errors = new List<ContentError>();
         var path = "role";
         if (string.IsNullOrWhiteSpace(role.Id)) errors.Add(new("role.id.empty", path + ".id", "Role id is required."));
@@ -16,10 +59,6 @@ public static class ContentValidation
         if (string.IsNullOrWhiteSpace(role.Persona)) errors.Add(new("role.persona.empty", path + ".persona", "Role persona is required."));
         if (role.MaxHp <= 0) errors.Add(new("role.hp.invalid", path + ".maxHp", "MaxHp must be positive."));
         if (role.BaseTick <= 0) errors.Add(new("role.tick.invalid", path + ".baseTick", "BaseTick must be positive."));
-        if (role.ResourceZoneInitialCapacity <= 0)
-        {
-            errors.Add(new("role.capacity.invalid", path + ".resourceZoneInitialCapacity", "Resource zone initial capacity must be positive."));
-        }
 
         if (role.WeaponCategories is null || role.WeaponCategories.Count == 0)
         {
@@ -38,12 +77,45 @@ public static class ContentValidation
             }
         }
 
-        if (!shapes.Contains(role.Shape)) errors.Add(new("role.shape.unknown", path + ".shape", "Role shape is not registered in the shape catalog."));
-        if (!LiquidSemantics.IsRoleLiquid(role.Liquid))
+        if (role.World is null)
         {
-            errors.Add(new("role.liquid.invalid", path + ".liquid", "Role liquid must be Yin or Yang."));
+            errors.Add(new("role.world.missing", path + ".world", "Role world construct is required."));
+            return errors;
         }
 
+        var worldPath = path + ".world";
+        if (role.World.ResourceZoneInitialCapacity <= 0)
+        {
+            errors.Add(new("role.capacity.invalid", worldPath + ".resourceZoneInitialCapacity", "Resource zone initial capacity must be positive."));
+        }
+        if (!shapes.Contains(role.World.Shape))
+        {
+            errors.Add(new("role.shape.unknown", worldPath + ".shape", "Role shape is not registered in the shape catalog."));
+        }
+        if (!LiquidSemantics.IsRoleLiquid(role.World.Liquid))
+        {
+            errors.Add(new("role.liquid.invalid", worldPath + ".liquid", "Role liquid must be Yin or Yang."));
+        }
+        return errors;
+    }
+
+    private static IReadOnlyList<ContentError> ValidateLibraryRole(
+        RoleCoreDefinition role,
+        ShapeCatalog shapes,
+        IReadOnlySet<string> weaponCategories)
+    {
+        var errors = ValidateRoleIntrinsic(role, shapes);
+        if (role.WeaponCategories is not null)
+        {
+            for (var i = 0; i < role.WeaponCategories.Count; i++)
+            {
+                var category = role.WeaponCategories[i];
+                if (!string.IsNullOrWhiteSpace(category) && !weaponCategories.Contains(category))
+                {
+                    errors.Add(new("role.weaponCategory.unknown", $"role.weaponCategories[{i}]", $"Weapon category '{category}' is not declared in weaponCategories."));
+                }
+            }
+        }
         return errors;
     }
 
@@ -406,9 +478,10 @@ public static class ContentValidation
                     continue;
                 }
 
-                var roleErrors = hasCategories
-                    ? Validate(role, pack.Shapes, categoryIds)
-                    : Validate(role, pack.Shapes);
+                var libraryMode = pack.ProducerLibrary is not null && pack.WorkbenchLibrary is not null && pack.OrderLibrary is not null;
+                var roleErrors = libraryMode
+                    ? (hasCategories ? ValidateLibraryRole(role, pack.Shapes, categoryIds) : ValidateRoleIntrinsic(role, pack.Shapes))
+                    : (hasCategories ? Validate(role, pack.Shapes, categoryIds) : Validate(role, pack.Shapes));
                 errors.AddRange(Prefix(roleErrors, $"roles[{i}]", "role"));
                 if (!seenRoleIds.Add(role.Id ?? string.Empty))
                 {
@@ -417,120 +490,117 @@ public static class ContentValidation
             }
         }
 
-        var seenProducerIds = new HashSet<string>(StringComparer.Ordinal);
-        if (pack.Producers is not null)
+        // ADR-0023: every role order names exactly one authored skill, and one order
+        // definition id may not mean different skills on different roles.
+        var orderBindings = new Dictionary<string, string>(StringComparer.Ordinal);
+        var skillValues = pack.Skills?.Where(s => s is not null).GroupBy(s => s.Id, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First().Value, StringComparer.Ordinal)
+            ?? new Dictionary<string, int>(StringComparer.Ordinal);
+        var producers = pack.ProducerLibrary;
+        var workbenches = pack.WorkbenchLibrary;
+        var orders = pack.OrderLibrary;
+        if (producers is not null || workbenches is not null || orders is not null)
         {
-            for (var i = 0; i < pack.Producers.Count; i++)
+            if (producers is null || workbenches is null || orders is null)
             {
-                var producer = pack.Producers[i];
-                if (producer is null)
+                errors.Add(new("pack.library.incomplete", "producers", "Producers, workbenches and orders libraries must be declared together."));
+            }
+            else
+            {
+                var producerIds = new HashSet<string>(StringComparer.Ordinal);
+                for (var i = 0; i < producers.Count; i++)
                 {
-                    errors.Add(new("pack.producer.missing", $"producers[{i}]", "Producer definition must not be null."));
-                    continue;
+                    var item = producers[i];
+                    if (item is null) { errors.Add(new("pack.producer.missing", $"producers[{i}]", "Producer definition must not be null.")); continue; }
+                    errors.AddRange(Prefix(Validate(item, pack.Shapes), $"producers[{i}]", "producer"));
+                    if (!producerIds.Add(item.DefinitionId)) errors.Add(new("pack.producer.duplicate", $"producers[{i}].definitionId", "Duplicate producer id in pack."));
                 }
-
-                errors.AddRange(Prefix(Validate(producer, pack.Shapes), $"producers[{i}]", "producer"));
-                if (!seenProducerIds.Add(producer.DefinitionId ?? string.Empty))
+                var workbenchIds = new HashSet<string>(StringComparer.Ordinal);
+                for (var i = 0; i < workbenches.Count; i++)
                 {
-                    errors.Add(new("pack.producer.duplicate", $"producers[{i}].definitionId", "Duplicate producer definition id in pack."));
+                    var item = workbenches[i];
+                    if (item is null) { errors.Add(new("pack.workbench.missing", $"workbenches[{i}]", "Workbench definition must not be null.")); continue; }
+                    errors.AddRange(Prefix(Validate(item, pack.Shapes), $"workbenches[{i}]", "workbench"));
+                    if (!workbenchIds.Add(item.DefinitionId)) errors.Add(new("pack.workbench.duplicate", $"workbenches[{i}].definitionId", "Duplicate workbench id in pack."));
+                }
+                var orderIds = new HashSet<string>(StringComparer.Ordinal);
+                for (var i = 0; i < orders.Count; i++)
+                {
+                    var item = orders[i];
+                    if (item is null) { errors.Add(new("pack.order.missing", $"orders[{i}]", "Order definition must not be null.")); continue; }
+                    errors.AddRange(Prefix(Validate(item, pack.Shapes), $"orders[{i}]", "order"));
+                    if (!orderIds.Add(item.DefinitionId)) errors.Add(new("pack.order.duplicate", $"orders[{i}].definitionId", "Duplicate order id in pack."));
+                    if (!skillValues.TryGetValue(item.SkillId ?? string.Empty, out var skillValue))
+                    {
+                        errors.Add(new("order.skill.unknown", $"orders[{i}].skillId", $"Order skill '{item.SkillId}' is not declared in skills."));
+                    }
+                    else if (item.Difficulty != skillValue)
+                    {
+                        errors.Add(new("order.difficulty.skillMismatch", $"orders[{i}].difficulty", "Order difficulty must equal the bound skill value."));
+                    }
+                }
+                var weaponsById = pack.Weapons?.Where(w => w is not null).GroupBy(w => w.Id, StringComparer.Ordinal)
+                    .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal) ?? new Dictionary<string, WeaponDefinition>(StringComparer.Ordinal);
+                for (var i = 0; pack.Roles is not null && i < pack.Roles.Count; i++)
+                {
+                    var role = pack.Roles[i];
+                    if (role is null) continue;
+                    var defs = role.Defaults;
+                    var p = $"roles[{i}].defaults";
+                    if (defs is null)
+                    {
+                        errors.Add(new("role.defaults.missing", p, "Role factory defaults are required."));
+                        continue;
+                    }
+                    if (!producerIds.Contains(defs.ProducerId)) errors.Add(new("role.default.producer.unknown", p + ".producerId", $"Unknown producer '{defs.ProducerId}'."));
+                    if (!workbenchIds.Contains(defs.WorkbenchId)) errors.Add(new("role.default.workbench.unknown", p + ".workbenchId", $"Unknown workbench '{defs.WorkbenchId}'."));
+                    if (!orderIds.Contains(defs.OrderId)) errors.Add(new("role.default.order.unknown", p + ".orderId", $"Unknown order '{defs.OrderId}'."));
+                    foreach (var (key, weaponId) in new[] { ("currentWeaponId", defs.CurrentWeaponId), ("reserveWeaponId", defs.ReserveWeaponId) })
+                    {
+                        if (!weaponsById.TryGetValue(weaponId ?? string.Empty, out var weapon))
+                        {
+                            errors.Add(new("role.default.weapon.unknown", $"{p}.{key}", $"Unknown default weapon '{weaponId}'."));
+                        }
+                        else if (role.WeaponCategories is null || !role.WeaponCategories.Contains(weapon.Category))
+                        {
+                            errors.Add(new("role.default.weapon.category", $"{p}.{key}", "Default weapon category is not available to the role."));
+                        }
+                    }
+                    if (defs.CurrentWeaponId == defs.ReserveWeaponId) errors.Add(new("role.default.weapon.duplicate", p, "Default current and reserve weapons must differ."));
                 }
             }
         }
-
-        var seenWorkbenchIds = new HashSet<string>(StringComparer.Ordinal);
-        if (pack.Workbenches is not null)
+        if (pack.Roles is not null && (producers is null || workbenches is null || orders is null))
         {
-            for (var i = 0; i < pack.Workbenches.Count; i++)
+            for (var i = 0; i < pack.Roles.Count; i++)
             {
-                var workbench = pack.Workbenches[i];
-                if (workbench is null)
-                {
-                    errors.Add(new("pack.workbench.missing", $"workbenches[{i}]", "Workbench definition must not be null."));
-                    continue;
-                }
-
-                errors.AddRange(Prefix(Validate(workbench, pack.Shapes), $"workbenches[{i}]", "workbench"));
-                if (!seenWorkbenchIds.Add(workbench.DefinitionId ?? string.Empty))
-                {
-                    errors.Add(new("pack.workbench.duplicate", $"workbenches[{i}].definitionId", "Duplicate workbench definition id in pack."));
-                }
-            }
-        }
-
-        var seenOrderIds = new HashSet<string>(StringComparer.Ordinal);
-        if (pack.Orders is not null)
-        {
-            for (var i = 0; i < pack.Orders.Count; i++)
-            {
-                var order = pack.Orders[i];
+                var order = pack.Roles[i]?.World?.Order;
                 if (order is null)
                 {
-                    errors.Add(new("pack.order.missing", $"orders[{i}]", "Order definition must not be null."));
                     continue;
                 }
 
-                errors.AddRange(Prefix(Validate(order, pack.Shapes), $"orders[{i}]", "order"));
-                if (!seenOrderIds.Add(order.DefinitionId ?? string.Empty))
+                var skillPath = $"roles[{i}].world.order.skillId";
+                if (string.IsNullOrWhiteSpace(order.SkillId))
                 {
-                    errors.Add(new("pack.order.duplicate", $"orders[{i}].definitionId", "Duplicate order definition id in pack."));
-                }
-            }
-        }
-
-        if (pack.RoleKits is null)
-        {
-            errors.Add(new("pack.roleKits.missing", "roleKits", "Role kit definitions are required."));
-        }
-        else
-        {
-            var kitsByRole = new Dictionary<string, int>(StringComparer.Ordinal);
-            for (var i = 0; i < pack.RoleKits.Count; i++)
-            {
-                var kit = pack.RoleKits[i];
-                if (kit is null)
-                {
-                    errors.Add(new("pack.roleKit.missing", $"roleKits[{i}]", "Role kit definition must not be null."));
+                    errors.Add(new("order.skill.required", skillPath, "Order must bind exactly one skillId."));
                     continue;
                 }
 
-                if (kitsByRole.TryGetValue(kit.RoleId ?? string.Empty, out var previous))
+                if (!seenSkillIds.Contains(order.SkillId))
                 {
-                    errors.Add(new("pack.roleKit.duplicate", $"roleKits[{i}].roleId", $"Duplicate role kit for role '{kit.RoleId}' (first at roleKits[{previous}])."));
-                }
-                else
-                {
-                    kitsByRole[kit.RoleId ?? string.Empty] = i;
+                    errors.Add(new("order.skill.unknown", skillPath, $"Order skill '{order.SkillId}' is not declared in skills."));
                 }
 
-                if (!seenRoleIds.Contains(kit.RoleId ?? string.Empty))
+                if (!string.IsNullOrWhiteSpace(order.DefinitionId))
                 {
-                    errors.Add(new("pack.roleKit.role.unknown", $"roleKits[{i}].roleId", $"Role '{kit.RoleId}' is not declared in roles."));
-                }
-
-                if (!seenProducerIds.Contains(kit.ProducerId ?? string.Empty))
-                {
-                    errors.Add(new("pack.roleKit.producer.unknown", $"roleKits[{i}].producerId", $"Producer '{kit.ProducerId}' is not declared in producers."));
-                }
-
-                if (!seenWorkbenchIds.Contains(kit.WorkbenchId ?? string.Empty))
-                {
-                    errors.Add(new("pack.roleKit.workbench.unknown", $"roleKits[{i}].workbenchId", $"Workbench '{kit.WorkbenchId}' is not declared in workbenches."));
-                }
-
-                if (!seenOrderIds.Contains(kit.OrderId ?? string.Empty))
-                {
-                    errors.Add(new("pack.roleKit.order.unknown", $"roleKits[{i}].orderId", $"Order '{kit.OrderId}' is not declared in orders."));
-                }
-            }
-
-            if (pack.Roles is not null)
-            {
-                for (var i = 0; i < pack.Roles.Count; i++)
-                {
-                    var roleId = pack.Roles[i]?.Id ?? string.Empty;
-                    if (!kitsByRole.ContainsKey(roleId))
+                    if (orderBindings.TryGetValue(order.DefinitionId, out var prior) && prior != order.SkillId)
                     {
-                        errors.Add(new("pack.roleKit.missing", $"roles[{i}].id", $"Role '{roleId}' has no explicit initial kit."));
+                        errors.Add(new("order.skill.conflict", skillPath, $"Order definition '{order.DefinitionId}' is bound to different skills."));
+                    }
+                    else
+                    {
+                        orderBindings[order.DefinitionId] = order.SkillId;
                     }
                 }
             }
@@ -553,10 +623,9 @@ public static class ContentValidation
         ArgumentNullException.ThrowIfNull(ruleset);
         var errors = new List<ContentError>();
         if (ruleset.CellsPerSide <= 0) errors.Add(new("ruleset.cellsPerSide.invalid", "ruleset.cellsPerSide", "CellsPerSide must be positive."));
-        if (ruleset.UnitsPerSide <= 0) errors.Add(new("ruleset.unitsPerSide.invalid", "ruleset.unitsPerSide", "UnitsPerSide must be positive."));
-        else if (ruleset.UnitsPerSide > ruleset.CellsPerSide)
+        if (ruleset.UnitsPerSide != ruleset.CellsPerSide)
         {
-            errors.Add(new("ruleset.unitsPerSide.exceedsCells", "ruleset.unitsPerSide", "UnitsPerSide must not exceed CellsPerSide."));
+            errors.Add(new("ruleset.unitsPerSide.notDerived", "ruleset.unitsPerSide", "UnitsPerSide is a legacy alias and must equal CellsPerSide."));
         }
 
         if (ruleset.HandSize <= 0) errors.Add(new("ruleset.handSize.invalid", "ruleset.handSize", "HandSize must be positive."));

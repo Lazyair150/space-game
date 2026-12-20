@@ -66,7 +66,98 @@ public sealed record ResourceView(
     int JarCount,
     int JarCapacity,
     int LiquidCapacity,
-    IReadOnlyList<ResourceLiquidStockView> LiquidStocks);
+    IReadOnlyList<ResourceLiquidStockView> LiquidStocks,
+    bool Faulted = false);
+
+// ---- Owner-full embedded-world detail (ADR-0026) -------------------------------------------
+// These are backend-neutral, immutable snapshots for the owning viewer only. Authority maps them
+// to Contracts types; they must never enter the public battle snapshot or spectator stream.
+
+public sealed record ResourceJarView(
+    string Id,
+    string Shape,
+    LiquidKind Liquid,
+    bool IsLocked,
+    string? LockedBy,
+    int? LockedExecutionId);
+
+public sealed record ResourceLiquidLedgerView(
+    LiquidKind Liquid,
+    int Count,
+    int ReservedCount,
+    int AvailableCount);
+
+public sealed record ResourceReservationView(int ExecutionId, int Count);
+
+public sealed record ResourceZoneView(
+    int Zone,
+    int Version,
+    int JarCapacity,
+    int LiquidCapacity,
+    int StoredLiquidType,
+    int StoredLiquidCount,
+    int ReservedLiquidCount,
+    int AvailableLiquidCount,
+    string? WorkbenchId,
+    int SlotGeneration,
+    IReadOnlyList<ResourceJarView> Jars,
+    IReadOnlyList<ResourceLiquidLedgerView> LiquidStocks,
+    IReadOnlyList<ResourceReservationView> Reservations,
+    IReadOnlyList<int> AcceptedLiquids);
+
+public sealed record ResourceWorkbenchQueueView(
+    int ExecutionId,
+    string Operation,
+    string JarShape,
+    int JarLiquid,
+    int? JarExecutionId);
+
+public sealed record ResourceWorkbenchStateView(
+    Guid Handle,
+    string Id,
+    int? InstalledAt,
+    int Generation,
+    int JarCapacity,
+    int LiquidCapacity,
+    IReadOnlyList<string> MainShapes,
+    IReadOnlyList<string> ExtraShapes,
+    IReadOnlyList<int> AcceptedLiquids,
+    int StoredLiquidType,
+    int StoredLiquidCount,
+    int ReservedLiquidCount,
+    int AvailableLiquidCount,
+    int QueueCount,
+    int JarCount,
+    IReadOnlyList<ResourceWorkbenchQueueView> Queue,
+    int PendingResultCount);
+
+public sealed record ResourceExecutionView(
+    string Handle,
+    int State,
+    int StepCount,
+    int EventCount,
+    int DeliveredJars,
+    int TotalJars,
+    int StageIndex,
+    string StageName,
+    bool StageOk,
+    int ActualCost,
+    int? ExecutionId);
+
+/// <summary>Full owner-facing resource-world snapshot; never a spectator/public DTO.</summary>
+public sealed record ResourceWorldDetailsView(
+    IReadOnlyList<ResourceZoneView> Zones,
+    IReadOnlyList<ResourceWorkbenchStateView> Workbenches,
+    IReadOnlyList<ResourceExecutionView> Executions);
+
+/// <summary>
+/// Capability exposed by backends that can provide their complete owner-facing snapshot.
+/// Generic test backends may omit it; the real embedded v3 backend implements it.
+/// </summary>
+public interface ICharacterDomainDetailSource
+{
+    ResourceWorldDetailsView CaptureResourceDetails();
+}
 
 /// <summary>
 /// Port between the character domain and its embedded production/monitor/order-macro engine.
@@ -90,6 +181,22 @@ public interface ICharacterDomainBackend : IDisposable
     OrderPreviewView PreviewOrder(OrderModuleDefinition definition);
 
     OrderExecutionView ExecuteOrder(OrderModuleDefinition definition, int maxSchedulerTicks);
+}
+
+/// <summary>
+/// Optional transactional capability. A fork is an isolated backend at the same logical state;
+/// committing it is done by the owning <see cref="CharacterDomain"/>, never by the backend.
+/// </summary>
+public interface IForkableCharacterDomainBackend : ICharacterDomainBackend
+{
+    ICharacterDomainBackend CreateFork();
+
+    /// <summary>
+    /// Called on the previously active backend after a fork has become the active backend.
+    /// Returning true means the old backend was retained (for example as a synchronised standby)
+    /// and must not be disposed by the domain.
+    /// </summary>
+    bool RetainAfterFork(ICharacterDomainBackend adoptedFork) => false;
 }
 
 public sealed record CharacterDomainBackendSpec(ShapeCatalog Shapes, CharacterDomainSetup Setup);

@@ -11,19 +11,22 @@ namespace AtbDuel.Authority;
 /// </summary>
 public sealed class PreparationSession
 {
-    public const int SupportedUnitsPerSide = 3;
-    public const int SupportedCellsPerSide = 3;
     public const int SupportedWeaponsPerUnit = 2;
 
-    private sealed record Selection(string RoleId, int Cell, string CurrentWeaponId, string ReserveWeaponId);
+    private sealed record Selection(
+        string RoleId,
+        int Cell,
+        string CurrentWeaponId,
+        string ReserveWeaponId,
+        IReadOnlyList<PreparationProducerSelection> Producers,
+        IReadOnlyList<PreparationWorkbenchSelection> Workbenches,
+        IReadOnlyList<PreparationOrderSelection> Orders);
 
     private readonly ContentPackV2 _content;
     private readonly Dictionary<string, RoleCoreDefinition> _roles;
     private readonly Dictionary<string, WeaponDefinition> _weapons;
-    private readonly Dictionary<string, ProducerModuleDefinition> _producers;
-    private readonly Dictionary<string, WorkbenchModuleDefinition> _workbenches;
-    private readonly Dictionary<string, OrderModuleDefinition> _orders;
-    private readonly Dictionary<string, RoleKitDefinition> _roleKits;
+    private readonly int _unitCapacity;
+    private readonly int _cellsPerSide;
     private readonly Selection?[][] _selections;
     private readonly bool[] _locked = [false, false];
     private PreparationStage _stage = PreparationStage.PreparingPlayer0;
@@ -33,13 +36,12 @@ public sealed class PreparationSession
     {
         ArgumentNullException.ThrowIfNull(content);
         if (content.Ruleset is null
-            || content.Ruleset.UnitsPerSide != SupportedUnitsPerSide
-            || content.Ruleset.CellsPerSide != SupportedCellsPerSide
+            || content.Ruleset.CellsPerSide < 1
             || content.Ruleset.WeaponsPerUnit != SupportedWeaponsPerUnit
             || content.Ruleset.OrderSchedulerBudget <= 0)
         {
             throw new InvalidOperationException(
-                "S1-c preparation supports exactly UnitsPerSide=3, CellsPerSide=3, WeaponsPerUnit=2 and a positive scheduler budget.");
+                "Preparation requires 1..CellsPerSide roster capacity, two weapon slots and a positive scheduler budget.");
         }
 
         _content = content;
@@ -47,14 +49,14 @@ public sealed class PreparationSession
         ContentHash = ContentPackV2Codec.ComputeHash(content);
         _roles = content.Roles.ToDictionary(r => r.Id, StringComparer.Ordinal);
         _weapons = content.Weapons.ToDictionary(w => w.Id, StringComparer.Ordinal);
-        _producers = content.Producers.ToDictionary(p => p.DefinitionId, StringComparer.Ordinal);
-        _workbenches = content.Workbenches.ToDictionary(w => w.DefinitionId, StringComparer.Ordinal);
-        _orders = content.Orders.ToDictionary(o => o.DefinitionId, StringComparer.Ordinal);
-        _roleKits = content.RoleKits.ToDictionary(k => k.RoleId, StringComparer.Ordinal);
+        // CellsPerSide is the only authority for roster capacity. ContentRuleset.UnitsPerSide is
+        // retained solely as a legacy v2 serialization alias and never limits a seat.
+        _unitCapacity = content.Ruleset.CellsPerSide;
+        _cellsPerSide = content.Ruleset.CellsPerSide;
         _selections =
         [
-            new Selection?[SupportedUnitsPerSide],
-            new Selection?[SupportedUnitsPerSide],
+            new Selection?[_unitCapacity],
+            new Selection?[_unitCapacity],
         ];
     }
 
@@ -63,40 +65,29 @@ public sealed class PreparationSession
         ArgumentNullException.ThrowIfNull(content);
         if (content.Pack is null
             || content.Roles is null
-            || content.Weapons is null
-            || content.Producers is null
-            || content.Workbenches is null
-            || content.Orders is null
-            || content.RoleKits is null)
+            || content.Weapons is null)
         {
             throw new InvalidOperationException("Content pack is incomplete for preparation.");
         }
 
-        if (content.RoleKits.Count != content.Roles.Count
-            || content.Roles.Any(role => content.RoleKits.Count(k => k.RoleId == role.Id) != 1))
-        {
-            throw new InvalidOperationException("Each role must have exactly one explicit initial kit.");
-        }
-
-        var session = new PreparationSession(content, seed);
         foreach (var role in content.Roles)
         {
-            if (!session._roleKits.ContainsKey(role.Id))
+            if (role?.World is null
+                || role.World.Producer is null
+                || role.World.Workbench is null
+                || role.World.Order is null)
             {
-                throw new InvalidOperationException($"Role '{role.Id}' has no explicit initial kit.");
+                throw new InvalidOperationException($"Role '{role?.Id}' has no complete embedded resource-world construct.");
             }
         }
 
-        if (content.RoleKits.Any(kit =>
-                !session._roles.ContainsKey(kit.RoleId)
-                || !session._producers.ContainsKey(kit.ProducerId)
-                || !session._workbenches.ContainsKey(kit.WorkbenchId)
-                || !session._orders.ContainsKey(kit.OrderId)))
+        if (content.Roles.Any(role => string.IsNullOrWhiteSpace(role.Id))
+            || content.Roles.Select(role => role.Id).Distinct(StringComparer.Ordinal).Count() != content.Roles.Count)
         {
-            throw new InvalidOperationException("A role kit references a definition outside this content pack.");
+            throw new InvalidOperationException("Each role must have a unique non-empty id.");
         }
 
-        return session;
+        return new PreparationSession(content, seed);
     }
 
     public string ContentHash { get; }
@@ -122,8 +113,8 @@ public sealed class PreparationSession
         if (preparing)
         {
             var seatIndex = acting == PlayerSide.Player0 ? 0 : 1;
-            var slots = new List<PreparationDraftSlotView>(SupportedUnitsPerSide);
-            for (var i = 0; i < SupportedUnitsPerSide; i++)
+            var slots = new List<PreparationDraftSlotView>(_unitCapacity);
+            for (var i = 0; i < _unitCapacity; i++)
             {
                 var selection = _selections[seatIndex][i];
                 if (selection is null)
@@ -140,15 +131,18 @@ public sealed class PreparationSession
                         selection.ReserveWeaponId,
                         _roles[selection.RoleId].Name,
                         _weapons[selection.CurrentWeaponId].Name,
-                        _weapons[selection.ReserveWeaponId].Name));
+                        _weapons[selection.ReserveWeaponId].Name,
+                        selection.Producers,
+                        selection.Workbenches,
+                        selection.Orders));
                 }
             }
 
-            return new PreparationView(_stage, _revision, acting, _locked[0], _locked[1], slots, [], false);
+            return new PreparationView(_stage, _revision, acting, _locked[0], _locked[1], slots, [], false, _unitCapacity, _cellsPerSide);
         }
 
         var revealed = BuildRevealedSlots();
-        return new PreparationView(_stage, _revision, null, _locked[0], _locked[1], [], revealed, _stage == PreparationStage.Revealed);
+        return new PreparationView(_stage, _revision, null, _locked[0], _locked[1], [], revealed, _stage == PreparationStage.Revealed, _unitCapacity, _cellsPerSide);
     }
 
     /// <summary>
@@ -200,6 +194,11 @@ public sealed class PreparationSession
             return Reject(PreparationRejectCode.DuplicateWeapon);
         }
 
+        if (!TryResolveLoadout(role, selection, out var producers, out var workbenches, out var orders))
+        {
+            return Reject(PreparationRejectCode.InvalidLoadout);
+        }
+
         var seatIndex = SeatIndex(seat);
         var own = _selections[seatIndex];
         for (var i = 0; i < own.Length; i++)
@@ -232,7 +231,7 @@ public sealed class PreparationSession
             return Reject(PreparationRejectCode.CellOutOfRange);
         }
 
-        own[slotIndex] = new Selection(role.Id, selection.Cell, current.Id, reserve.Id);
+        own[slotIndex] = new Selection(role.Id, selection.Cell, current.Id, reserve.Id, producers, workbenches, orders);
         _revision++;
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
     }
@@ -272,7 +271,7 @@ public sealed class PreparationSession
         }
 
         var seatIndex = SeatIndex(seat);
-        if (_selections[seatIndex].Any(selection => selection is null))
+        if (_selections[seatIndex].All(selection => selection is null))
         {
             return Reject(PreparationRejectCode.IncompleteRoster);
         }
@@ -303,19 +302,21 @@ public sealed class PreparationSession
         AuthoritySession? session = null;
         try
         {
-            var units = new List<AuthorityUnitSetup>(SupportedUnitsPerSide * 2);
-            var kitByUnit = new List<(int UnitId, RoleKitDefinition Kit)>();
+            var units = new List<AuthorityUnitSetup>(_unitCapacity * 2);
             for (var seatIndex = 0; seatIndex < 2; seatIndex++)
             {
                 var side = seatIndex == 0 ? PlayerSide.Player0 : PlayerSide.Player1;
-                for (var slotIndex = 0; slotIndex < SupportedUnitsPerSide; slotIndex++)
+                for (var slotIndex = 0; slotIndex < _unitCapacity; slotIndex++)
                 {
-                    var selection = _selections[seatIndex][slotIndex]
-                        ?? throw new InvalidOperationException("Cannot compile an incomplete preparation.");
+                    var selection = _selections[seatIndex][slotIndex];
+                    if (selection is null)
+                    {
+                        continue;
+                    }
                     var role = _roles[selection.RoleId];
                     var current = _weapons[selection.CurrentWeaponId];
                     var reserve = _weapons[selection.ReserveWeaponId];
-                    var unitId = seatIndex * SupportedUnitsPerSide + slotIndex + 1;
+                    var unitId = seatIndex * _unitCapacity + slotIndex + 1;
                     var domainId = new CharacterDomainId(unitId);
                     units.Add(new AuthorityUnitSetup
                     {
@@ -328,9 +329,12 @@ public sealed class PreparationSession
                         RoleName = role.Name,
                         CurrentWeapon = ToDuelWeapon(current),
                         ReserveWeapon = ToDuelWeapon(reserve),
-                        Domain = CharacterDomainSetup.ForRole(domainId, role, _content.Shapes),
+                        Domain = CharacterDomainSetup.ForRole(
+                            domainId,
+                            role,
+                            _content.Shapes,
+                            resourceAcceptedLiquids: [role.Liquid]),
                     });
-                    kitByUnit.Add((unitId, _roleKits[role.Id]));
                 }
             }
 
@@ -338,17 +342,48 @@ public sealed class PreparationSession
             {
                 Seed = Seed,
                 Units = units,
+                CellsPerSide = _cellsPerSide,
                 OrderSchedulerBudget = _content.Ruleset.OrderSchedulerBudget,
+                Skills = _content.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal),
             };
             session = AuthoritySession.Create(setup);
-            foreach (var (unitId, kit) in kitByUnit)
+            foreach (var unit in units)
             {
-                var producer = session.CreateProducer(unitId, _producers[kit.ProducerId]);
-                RequireInstall(session.InstallModule(unitId, producer.Id.Value), unitId, "producer");
-                var workbench = session.CreateWorkbench(unitId, _workbenches[kit.WorkbenchId]);
-                RequireInstall(session.InstallModule(unitId, workbench.Id.Value), unitId, "workbench");
-                var order = session.CreateOrder(unitId, _orders[kit.OrderId]);
-                RequireInstall(session.InstallModule(unitId, order.Id.Value), unitId, "order");
+                var selection = FindSelection(unit.Side, unit.UnitId);
+                foreach (var item in selection.Producers
+                    .OrderBy(p => p.Definition.DefinitionId, StringComparer.Ordinal)
+                    .ThenBy(p => p.Key, StringComparer.Ordinal))
+                {
+                    var producer = session.CreateProducer(unit.UnitId, item.Definition);
+                    RequireInstall(session.InstallModule(unit.UnitId, producer.Id.Value), unit.UnitId, "producer");
+                    if (!item.Enabled)
+                    {
+                        RequireInstall(session.DisableModule(unit.UnitId, producer.Id.Value), unit.UnitId, "producer disable");
+                    }
+                }
+                foreach (var item in selection.Workbenches
+                    .OrderBy(w => w.Definition.Slot)
+                    .ThenBy(w => w.Definition.DefinitionId, StringComparer.Ordinal)
+                    .ThenBy(w => w.Key, StringComparer.Ordinal))
+                {
+                    var workbench = session.CreateWorkbench(unit.UnitId, item.Definition);
+                    RequireInstall(session.InstallModule(unit.UnitId, workbench.Id.Value), unit.UnitId, "workbench");
+                    if (!item.Enabled)
+                    {
+                        RequireInstall(session.DisableModule(unit.UnitId, workbench.Id.Value), unit.UnitId, "workbench disable");
+                    }
+                }
+                foreach (var item in selection.Orders
+                    .OrderBy(o => o.Definition.DefinitionId, StringComparer.Ordinal)
+                    .ThenBy(o => o.Key, StringComparer.Ordinal))
+                {
+                    var order = session.CreateOrder(unit.UnitId, item.Definition);
+                    RequireInstall(session.InstallModule(unit.UnitId, order.Id.Value), unit.UnitId, "order");
+                    if (!item.Enabled)
+                    {
+                        RequireInstall(session.DisableModule(unit.UnitId, order.Id.Value), unit.UnitId, "order disable");
+                    }
+                }
             }
 
             session.BindController(PlayerSide.Player0, new LocalHumanController("local-human-p0"));
@@ -391,7 +426,7 @@ public sealed class PreparationSession
             return false;
         }
 
-        if (slotIndex < 0 || slotIndex >= SupportedUnitsPerSide)
+        if (slotIndex < 0 || slotIndex >= _unitCapacity)
         {
             reject = PreparationRejectCode.InvalidSlot;
             return false;
@@ -407,8 +442,150 @@ public sealed class PreparationSession
 
     private static int SeatIndex(PlayerSide seat) => seat == PlayerSide.Player0 ? 0 : 1;
 
-    private static (int Min, int Max) CellRange(PlayerSide seat)
-        => seat == PlayerSide.Player0 ? (1, SupportedCellsPerSide) : (SupportedCellsPerSide + 1, SupportedCellsPerSide * 2);
+    private (int Min, int Max) CellRange(PlayerSide seat)
+        => seat == PlayerSide.Player0 ? (1, _cellsPerSide) : (_cellsPerSide + 1, _cellsPerSide * 2);
+
+    private Selection FindSelection(PlayerSide side, int unitId)
+    {
+        var seatIndex = SeatIndex(side);
+        var slotIndex = unitId - seatIndex * _unitCapacity - 1;
+        if (slotIndex < 0 || slotIndex >= _unitCapacity || _selections[seatIndex][slotIndex] is not { } selection)
+        {
+            throw new InvalidOperationException($"Compiled unit {unitId} has no preparation selection.");
+        }
+
+        return selection;
+    }
+
+    private bool TryResolveLoadout(
+        RoleCoreDefinition role,
+        PreparationSlotSelection selection,
+        out IReadOnlyList<PreparationProducerSelection> producers,
+        out IReadOnlyList<PreparationWorkbenchSelection> workbenches,
+        out IReadOnlyList<PreparationOrderSelection> orders)
+    {
+        producers = [];
+        workbenches = [];
+        orders = [];
+        var defaults = role.Defaults;
+        var defaultProducer = (defaults is not null
+                ? _content.ProducerLibrary.FirstOrDefault(p => p.DefinitionId == defaults.ProducerId)
+                : null)
+            ?? role.World.Producer;
+        var defaultWorkbench = (defaults is not null
+                ? _content.WorkbenchLibrary.FirstOrDefault(w => w.DefinitionId == defaults.WorkbenchId)
+                : null)
+            ?? role.World.Workbench;
+        var defaultOrder = (defaults is not null
+                ? _content.OrderLibrary.FirstOrDefault(o => o.DefinitionId == defaults.OrderId)
+                : null)
+            ?? role.World.Order;
+        if (defaultProducer is null || defaultWorkbench is null || defaultOrder is null)
+        {
+            return false;
+        }
+
+        var chosenProducers = selection.Producers
+            ?? [new PreparationProducerSelection("p1", defaultProducer, true)];
+        var chosenWorkbenches = selection.Workbenches
+            ?? [new PreparationWorkbenchSelection("w1", defaultWorkbench, true)];
+        var chosenOrders = selection.Orders
+            ?? [new PreparationOrderSelection("o1", defaultOrder, true)];
+
+        var producerKeys = new HashSet<string>(StringComparer.Ordinal);
+        var producerTemplates = new HashSet<string>(StringComparer.Ordinal);
+        var resolvedProducers = new List<PreparationProducerSelection>(chosenProducers.Count);
+        foreach (var item in chosenProducers)
+        {
+            if (item?.Definition is null
+                || string.IsNullOrWhiteSpace(item.Key)
+                || string.IsNullOrWhiteSpace(item.Definition.DefinitionId)
+                || !producerKeys.Add(item.Key)
+                || !producerTemplates.Add(item.Definition.DefinitionId))
+            {
+                return false;
+            }
+
+            var definition = item.Definition;
+            if (ContentValidation.Validate(definition, _content.Shapes).Count > 0
+                || definition.Liquid != role.World.Liquid
+                || definition.IntervalTicks <= 0
+                || definition.AmountPerCycle <= 0
+                || definition.BufferCapacity <= 0
+                || (definition.OutputKind == ProducerOutputKind.Jar && definition.Shape is null))
+            {
+                return false;
+            }
+
+            resolvedProducers.Add(item);
+        }
+
+        var workbenchKeys = new HashSet<string>(StringComparer.Ordinal);
+        var workbenchTemplates = new HashSet<string>(StringComparer.Ordinal);
+        var slots = new HashSet<WorkbenchSlot>();
+        var resolvedWorkbenches = new List<PreparationWorkbenchSelection>(chosenWorkbenches.Count);
+        foreach (var item in chosenWorkbenches)
+        {
+            if (item?.Definition is null
+                || string.IsNullOrWhiteSpace(item.Key)
+                || string.IsNullOrWhiteSpace(item.Definition.DefinitionId)
+                || !workbenchKeys.Add(item.Key)
+                || !workbenchTemplates.Add(item.Definition.DefinitionId))
+            {
+                return false;
+            }
+
+            var definition = item.Definition;
+            if (ContentValidation.Validate(definition, _content.Shapes).Count > 0
+                || definition.JarCapacity <= 0
+                || definition.LiquidCapacity <= 0
+                || definition.AcceptedLiquids is null
+                || !slots.Add(definition.Slot)
+                || !definition.MainShapes.Concat(definition.ExtraShapes).Contains(role.World.Shape))
+            {
+                return false;
+            }
+
+            var normalized = definition with
+            {
+                AcceptedLiquids = [role.World.Liquid],
+                StoredLiquidType = role.World.Liquid,
+            };
+            resolvedWorkbenches.Add(item with { Definition = normalized });
+        }
+
+        var orderKeys = new HashSet<string>(StringComparer.Ordinal);
+        var orderTemplates = new HashSet<string>(StringComparer.Ordinal);
+        var resolvedOrders = new List<PreparationOrderSelection>(chosenOrders.Count);
+        foreach (var item in chosenOrders)
+        {
+            if (item?.Definition is null
+                || string.IsNullOrWhiteSpace(item.Key)
+                || string.IsNullOrWhiteSpace(item.Definition.DefinitionId)
+                || !orderKeys.Add(item.Key)
+                || !orderTemplates.Add(item.Definition.DefinitionId))
+            {
+                return false;
+            }
+
+            var definition = item.Definition;
+            if (ContentValidation.Validate(definition, _content.Shapes).Count > 0
+                || definition.Requirements is null
+                || definition.Requirements.Any(r => r is null || r.Liquid != role.World.Liquid || r.Count <= 0)
+                || string.IsNullOrWhiteSpace(definition.SkillId)
+                || !_content.Skills.Any(s => s.Id == definition.SkillId && s.Value == definition.Difficulty))
+            {
+                return false;
+            }
+
+            resolvedOrders.Add(item);
+        }
+
+        producers = resolvedProducers;
+        workbenches = resolvedWorkbenches;
+        orders = resolvedOrders;
+        return true;
+    }
 
     private static DuelWeaponDefinition ToDuelWeapon(WeaponDefinition weapon)
         => new(
@@ -430,11 +607,11 @@ public sealed class PreparationSession
 
     private IReadOnlyList<PreparationRevealedSlotView> BuildRevealedSlots()
     {
-        var slots = new List<PreparationRevealedSlotView>(SupportedUnitsPerSide * 2);
+        var slots = new List<PreparationRevealedSlotView>(_unitCapacity * 2);
         for (var seatIndex = 0; seatIndex < 2; seatIndex++)
         {
             var side = seatIndex == 0 ? PlayerSide.Player0 : PlayerSide.Player1;
-            for (var slotIndex = 0; slotIndex < SupportedUnitsPerSide; slotIndex++)
+            for (var slotIndex = 0; slotIndex < _unitCapacity; slotIndex++)
             {
                 if (_selections[seatIndex][slotIndex] is not { } selection)
                 {
@@ -442,7 +619,7 @@ public sealed class PreparationSession
                 }
 
                 slots.Add(new PreparationRevealedSlotView(
-                    seatIndex * SupportedUnitsPerSide + slotIndex + 1,
+                    seatIndex * _unitCapacity + slotIndex + 1,
                     slotIndex,
                     side,
                     selection.Cell,

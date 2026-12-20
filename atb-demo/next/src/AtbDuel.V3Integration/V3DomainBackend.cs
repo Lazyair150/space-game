@@ -1,19 +1,31 @@
+using System.Security.Cryptography;
+using System.Text;
 using AtbDuel.Characters;
-using JarSystem.V3.Contracts;
-using JarSystem.V3.Runtime;
+using AtbDuel.ResourceWorld.Contracts;
+using AtbDuel.ResourceWorld.Runtime;
 
 namespace AtbDuel.V3Integration;
 
 /// <summary>
-/// Adapter between character-domain port calls and the v3 scheduler world (v3 API
-/// 1.0.0-preview.24). All v3 types stay inside this project; the domain sees only
+/// Adapter between character-domain port calls and the embedded resource-world scheduler
+/// (API 1.0.0-preview.25). All world types stay inside this project; the domain sees only
 /// backend-neutral values, and the ATB kernel never references this project (ADR-0006).
+/// The backend derives deterministic world/workbench/jar identities from its character
+/// domain so that rebuilding a branch by replaying the same history yields identical
+/// embedded identities (not only identical counts/readouts).
 /// </summary>
-public sealed class V3DomainBackend : ICharacterDomainBackend
+public sealed class V3DomainBackend : IForkableCharacterDomainBackend, ICharacterDomainDetailSource
 {
     private readonly V3WorldSession _session;
+    private readonly CharacterDomainBackendSpec _spec;
     private readonly Dictionary<ShapeId, string> _shapeNames;
     private readonly Dictionary<BackendModuleHandle, (V3Zone Slot, V3WorkbenchId Id)> _workbenches = [];
+    private readonly List<Action<V3DomainBackend>> _journal = [];
+    private readonly Guid _worldId;
+    private V3DomainBackend? _standby;
+    private int _jarOrdinal;
+    private int _workbenchOrdinal;
+    private bool _replaying;
     private bool _disposed;
 
     public V3DomainBackend(CharacterDomainBackendSpec spec)
@@ -22,6 +34,7 @@ public sealed class V3DomainBackend : ICharacterDomainBackend
         ArgumentNullException.ThrowIfNull(spec.Shapes);
         ArgumentNullException.ThrowIfNull(spec.Setup);
         V3IntegrationCompatibility.EnsureCurrentRuntimeCompatible();
+        _spec = spec;
         var shapes = spec.Shapes;
         var setup = spec.Setup;
         _shapeNames = shapes.Shapes.ToDictionary(s => s.Id, s => s.Name);
@@ -29,6 +42,7 @@ public sealed class V3DomainBackend : ICharacterDomainBackend
         var v3Shapes = shapes.Shapes
             .Select(s => new V3ShapeDefinition(shapes.OrdinalOf(s.Id), s.Name, s.Symbol, s.Color))
             .ToArray();
+        _worldId = ResourceWorldIdentity.Derive("world", setup.Id.Value, setup.Role.Id);
         var options = new V3WorldOptions(
             MainWorkbench: null,
             SecondaryWorkbench: null,
@@ -38,11 +52,19 @@ public sealed class V3DomainBackend : ICharacterDomainBackend
             ResourceJarCapacity: setup.ResourceJarCapacity,
             ResourceLiquidCapacity: setup.ResourceLiquidCapacity,
             ResourceAcceptedLiquids: setup.ResourceAcceptedLiquids.Select(ToV3Liquid).ToArray(),
-            ShapeCatalog: v3Shapes);
+            ShapeCatalog: v3Shapes,
+            WorldId: _worldId);
         _session = V3WorldSession.Create(options);
     }
 
     public string BackendId => "v3-session";
+
+    /// <summary>Read-only snapshot for identity/replay contract checks; no mutation.</summary>
+    public V3WorldSnapshot CaptureWorldSnapshot()
+    {
+        EnsureNotDisposed();
+        return _session.CaptureSnapshot();
+    }
 
     public ResourceView CaptureResource()
     {
@@ -76,12 +98,106 @@ public sealed class V3DomainBackend : ICharacterDomainBackend
             resource.Jars.Count,
             resource.JarCapacity,
             resource.LiquidCapacity,
-            stocks);
+            stocks,
+            snapshot.IsFaulted);
+    }
+
+    /// <summary>
+    /// Complete owner-facing snapshot in neutral Characters/Primitives. This is intentionally an
+    /// explicit capability: Authority only exposes it inside OwnerUnitProjection (ADR-0026).
+    /// </summary>
+    public ResourceWorldDetailsView CaptureResourceDetails()
+    {
+        EnsureNotDisposed();
+        var snapshot = _session.CaptureSnapshot();
+        // V3 execution handles are process-local random GUIDs. Public projections must be
+        // reproducible across a forked draft and a direct replay, so expose only a stable
+        // ordinal within this snapshot; the persistent domain identity is ExecutionId.
+        var executionAliases = snapshot.Executions
+            .Select((execution, index) => (Key: execution.Handle.ToString(), Alias: $"exec-{index + 1}"))
+            .ToDictionary(entry => entry.Key, entry => entry.Alias, StringComparer.Ordinal);
+        string? Alias(V3ExecutionHandle? handle)
+            => handle is { } value && executionAliases.TryGetValue(value.ToString(), out var alias) ? alias : null;
+        var zones = snapshot.Zones.Select(zone => new ResourceZoneView(
+            Zone: (int)zone.Zone,
+            Version: zone.Version,
+            JarCapacity: zone.JarCapacity,
+            LiquidCapacity: zone.LiquidCapacity,
+            StoredLiquidType: (int)FromV3Liquid(zone.StoredLiquidType),
+            StoredLiquidCount: zone.StoredLiquidCount,
+            ReservedLiquidCount: zone.ReservedLiquidCount,
+            AvailableLiquidCount: zone.AvailableLiquidCount,
+            WorkbenchId: zone.WorkbenchId?.ToString(),
+            SlotGeneration: zone.SlotGeneration,
+            Jars: zone.Jars.Select(jar => new ResourceJarView(
+                jar.Id.ToString(),
+                jar.Type.Shape,
+                FromV3Liquid(jar.Type.Liquid),
+                jar.IsLocked,
+                Alias(jar.LockedBy),
+                jar.LockedExecutionId)).ToArray(),
+            LiquidStocks: (zone.LiquidStocks ?? [])
+                .Select(stock => new ResourceLiquidLedgerView(
+                    FromV3Liquid(stock.Type), stock.Count, stock.ReservedCount, stock.AvailableCount))
+                .ToArray(),
+            Reservations: (zone.Reservations ?? [])
+                .Select(reservation => new ResourceReservationView(reservation.ExecutionId, reservation.Count))
+                .ToArray(),
+            AcceptedLiquids: (zone.AcceptedLiquids ?? [])
+                .Select(liquid => (int)FromV3Liquid(liquid))
+                .ToArray()))
+            .ToArray();
+
+        var workbenches = snapshot.Workbenches.Select(workbench =>
+        {
+            var handle = _workbenches.FirstOrDefault(pair => pair.Value.Id == workbench.Id).Key;
+            return new ResourceWorkbenchStateView(
+                Handle: handle.Value,
+                Id: workbench.Id.ToString(),
+                InstalledAt: workbench.InstalledAt is { } installed ? (int)installed : null,
+                Generation: workbench.Generation,
+                JarCapacity: workbench.JarCapacity,
+                LiquidCapacity: workbench.LiquidCapacity,
+                MainShapes: workbench.MainShapes.ToArray(),
+                ExtraShapes: workbench.ExtraShapes.ToArray(),
+                AcceptedLiquids: workbench.AcceptedLiquids.Select(liquid => (int)FromV3Liquid(liquid)).ToArray(),
+                StoredLiquidType: (int)FromV3Liquid(workbench.StoredLiquidType),
+                StoredLiquidCount: workbench.StoredLiquidCount,
+                ReservedLiquidCount: workbench.ReservedLiquidCount,
+                AvailableLiquidCount: workbench.AvailableLiquidCount,
+                QueueCount: workbench.QueueCount,
+                JarCount: workbench.JarCount,
+                Queue: (workbench.Queue ?? [])
+                    .Select(item => new ResourceWorkbenchQueueView(
+                        item.ExecutionId,
+                        item.Operation,
+                        item.JarShape,
+                        (int)FromV3Liquid(item.JarLiquid),
+                        item.JarExecutionId))
+                    .ToArray(),
+                PendingResultCount: workbench.PendingResultCount);
+        }).ToArray();
+
+        var executions = snapshot.Executions.Select((execution, index) => new ResourceExecutionView(
+            Handle: $"exec-{index + 1}",
+            State: (int)execution.State,
+            StepCount: execution.StepCount,
+            EventCount: execution.EventCount,
+            DeliveredJars: execution.DeliveredJars,
+            TotalJars: execution.TotalJars,
+            StageIndex: execution.StageIndex,
+            StageName: execution.StageName,
+            StageOk: execution.StageOk,
+            ActualCost: execution.ActualCost,
+            ExecutionId: execution.ExecutionId)).ToArray();
+
+        return new ResourceWorldDetailsView(zones, workbenches, executions);
     }
 
     public bool AddLiquid(LiquidKind liquid, int count)
     {
         EnsureNotDisposed();
+        Record(backend => backend.AddLiquid(liquid, count));
         if (count <= 0 || liquid == LiquidKind.Empty)
         {
             return false;
@@ -93,14 +209,17 @@ public sealed class V3DomainBackend : ICharacterDomainBackend
     public bool AddJar(ShapeId shape, LiquidKind liquid)
     {
         EnsureNotDisposed();
+        Record(backend => backend.AddJar(shape, liquid));
         if (!_shapeNames.TryGetValue(shape, out var shapeName))
         {
             return false;
         }
 
+        var identity = ResourceWorldIdentity.Derive("jar", _worldId, _jarOrdinal++);
         return _session.AddJar(
             V3ResourceAddress.InZone(V3Zone.Resource),
             new V3JarType(shapeName, ToV3Liquid(liquid)),
+            identity,
             out _).Accepted;
     }
 
@@ -108,6 +227,7 @@ public sealed class V3DomainBackend : ICharacterDomainBackend
     {
         EnsureNotDisposed();
         ArgumentNullException.ThrowIfNull(definition);
+        Record(backend => backend.InstallWorkbench(definition));
         var slot = definition.Slot == WorkbenchSlot.Main ? V3Zone.Main : V3Zone.Secondary;
         if (_workbenches.Values.Any(entry => entry.Slot == slot))
         {
@@ -116,6 +236,8 @@ public sealed class V3DomainBackend : ICharacterDomainBackend
             return new BackendModuleInstallResult(false, null, "SlotOccupied");
         }
 
+        var ordinal = _workbenchOrdinal;
+        var workbenchIdentity = ResourceWorldIdentity.Derive("workbench", _worldId, ordinal, definition.DefinitionId, slot);
         V3WorkbenchDefinition v3Definition;
         try
         {
@@ -126,7 +248,8 @@ public sealed class V3DomainBackend : ICharacterDomainBackend
                 ExtraShapes: definition.ExtraShapes?.Select(ShapeName).ToArray() ?? [],
                 AcceptedLiquids: definition.AcceptedLiquids.Select(ToV3Liquid).ToArray(),
                 StoredLiquidType: ToV3Liquid(definition.StoredLiquidType),
-                StoredLiquidCount: definition.StoredLiquidCount);
+                StoredLiquidCount: definition.StoredLiquidCount,
+                Identity: workbenchIdentity);
         }
         catch (ArgumentException)
         {
@@ -149,7 +272,9 @@ public sealed class V3DomainBackend : ICharacterDomainBackend
             return new BackendModuleInstallResult(false, null, attached.ErrorCode.ToString());
         }
 
-        var handle = BackendModuleHandle.New();
+        var handle = new BackendModuleHandle(
+            ResourceWorldIdentity.Derive("workbench-handle", _worldId, ordinal, definition.DefinitionId, slot));
+        _workbenchOrdinal = ordinal + 1;
         _workbenches[handle] = (slot, id);
         return new BackendModuleInstallResult(true, handle, null);
     }
@@ -157,6 +282,7 @@ public sealed class V3DomainBackend : ICharacterDomainBackend
     public bool RemoveWorkbench(BackendModuleHandle handle)
     {
         EnsureNotDisposed();
+        Record(backend => backend.RemoveWorkbench(handle));
         if (!_workbenches.TryGetValue(handle, out var entry))
         {
             return false;
@@ -200,6 +326,7 @@ public sealed class V3DomainBackend : ICharacterDomainBackend
     {
         EnsureNotDisposed();
         ArgumentNullException.ThrowIfNull(definition);
+        Record(backend => backend.ExecuteOrder(definition, maxSchedulerTicks));
         if (maxSchedulerTicks < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(maxSchedulerTicks));
@@ -298,6 +425,83 @@ public sealed class V3DomainBackend : ICharacterDomainBackend
             execution.ActualCost);
     }
 
+    /// <summary>
+    /// Creates an isolated replay of this backend's deterministic world mutations. v3 exposes no
+    /// state overwrite or copy API, so a fork is rebuilt from the empty initial spec and the same
+    /// recorded port calls. Committed and abandoned branches therefore never share world state.
+    /// </summary>
+    public ICharacterDomainBackend CreateFork()
+    {
+        EnsureNotDisposed();
+        if (_standby is { _disposed: false } standby)
+        {
+            _standby = null;
+            return standby;
+        }
+
+        var fork = new V3DomainBackend(_spec) { _replaying = true };
+        try
+        {
+            foreach (var mutation in _journal)
+            {
+                mutation(fork);
+            }
+
+            fork._replaying = false;
+            fork._journal.AddRange(_journal);
+            return fork;
+        }
+        catch
+        {
+            fork.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Keeps the old root as the next transaction's standby. Applying only the fork's new
+    /// mutations to the old root makes both worlds identical again without sharing mutable state.
+    /// </summary>
+    public bool RetainAfterFork(ICharacterDomainBackend adoptedFork)
+    {
+        if (_disposed || adoptedFork is not V3DomainBackend fork || fork._disposed
+            || _standby is not null || fork._standby is not null
+            || !ReferenceEquals(fork._spec, _spec)
+            || fork._journal.Count < _journal.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < _journal.Count; i++)
+        {
+            if (!ReferenceEquals(fork._journal[i], _journal[i]))
+            {
+                return false;
+            }
+        }
+
+        var delta = fork._journal.Skip(_journal.Count).ToArray();
+        _replaying = true;
+        try
+        {
+            foreach (var mutation in delta)
+            {
+                mutation(this);
+            }
+        }
+        catch
+        {
+            _replaying = false;
+            return false;
+        }
+
+        _journal.AddRange(delta);
+        _replaying = false;
+        _standby = null;
+        fork._standby = this;
+        return true;
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -306,6 +510,9 @@ public sealed class V3DomainBackend : ICharacterDomainBackend
         }
 
         _disposed = true;
+        var standby = _standby;
+        _standby = null;
+        standby?.Dispose();
         _workbenches.Clear();
         _session.Dispose();
     }
@@ -360,6 +567,14 @@ public sealed class V3DomainBackend : ICharacterDomainBackend
     };
 
     private void EnsureNotDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+
+    private void Record(Action<V3DomainBackend> mutation)
+    {
+        if (!_replaying)
+        {
+            _journal.Add(mutation);
+        }
+    }
 }
 
 /// <summary>Factory producing v3-backed character domain backends.</summary>
@@ -368,4 +583,26 @@ public sealed class V3DomainBackendFactory : ICharacterDomainBackendFactory
     public static V3DomainBackendFactory Default { get; } = new();
 
     public ICharacterDomainBackend Create(CharacterDomainBackendSpec spec) => new V3DomainBackend(spec);
+}
+
+/// <summary>
+/// Deterministic identity derivation for embedded-world objects. The embedded runtime keeps
+/// generating random identities by default; ATB injects role/world-derived identities so a
+/// replay/rebuild of the same history reproduces the same world, workbench and jar identities.
+/// </summary>
+internal static class ResourceWorldIdentity
+{
+    public static Guid Derive(string scope, params object[] parts)
+    {
+        var builder = new StringBuilder(scope);
+        foreach (var part in parts)
+        {
+            builder.Append('|').Append(Convert.ToString(part, System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString()));
+        var bytes = new byte[16];
+        Array.Copy(hash, bytes, 16);
+        return new Guid(bytes);
+    }
 }

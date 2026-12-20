@@ -19,6 +19,11 @@ public enum AuthoritySessionStatus
     Paused = 2,
     Completed = 3,
     Closed = 4,
+    /// <summary>
+    /// Terminal quarantine: an embedded CommitFaulted world can never be resumed, adopted from a
+    /// draft, advanced, or submitted to. A new game is the only path forward (ADR-0026).
+    /// </summary>
+    Faulted = 5,
 }
 
 public enum ProjectedModuleKind
@@ -58,6 +63,154 @@ public sealed record ModuleProjection
     public required ProjectedModuleKind Kind { get; init; }
     public required bool Installed { get; init; }
     public required bool Enabled { get; init; }
+    public ProjectedProducerParameters? Producer { get; init; }
+    public ProjectedWorkbenchParameters? Workbench { get; init; }
+    public ProjectedOrderParameters? Order { get; init; }
+}
+
+/// <summary>Complete owner-visible configuration/runtime state of one producer instance.</summary>
+public sealed record ProjectedProducerParameters
+{
+    public required int IntervalTicks { get; init; }
+    public required int OutputKind { get; init; }
+    public required int AmountPerCycle { get; init; }
+    public required int BufferCapacity { get; init; }
+    public string? Shape { get; init; }
+    public required int Liquid { get; init; }
+    public required int ElapsedTicks { get; init; }
+    public required int Buffered { get; init; }
+}
+
+/// <summary>Complete owner-visible workbench loadout/parameters (including liquid ledger).</summary>
+public sealed record ProjectedWorkbenchParameters
+{
+    public required int Slot { get; init; }
+    public required int JarCapacity { get; init; }
+    public required int LiquidCapacity { get; init; }
+    public required int StoredLiquidType { get; init; }
+    public required int StoredLiquidCount { get; init; }
+    public required IReadOnlyList<string> MainShapes { get; init; }
+    public required IReadOnlyList<string> ExtraShapes { get; init; }
+    public required IReadOnlyList<int> AcceptedLiquids { get; init; }
+    public string? BackendHandle { get; init; }
+}
+
+public sealed record ProjectedOrderRequirement(string Shape, int Liquid, int Count);
+
+/// <summary>Complete owner-visible order definition and its content-bound skill.</summary>
+public sealed record ProjectedOrderParameters
+{
+    public required int Type { get; init; }
+    public required int Difficulty { get; init; }
+    public string? SkillId { get; init; }
+    public required IReadOnlyList<ProjectedOrderRequirement> Requirements { get; init; }
+}
+
+/// <summary>One jar in an owner's private resource zone. Id is a local opaque identity.</summary>
+public sealed record ProjectedJar
+{
+    public required string Id { get; init; }
+    public required string Shape { get; init; }
+    public required int Liquid { get; init; }
+    public required bool IsLocked { get; init; }
+    public string? LockedBy { get; init; }
+    public int? LockedExecutionId { get; init; }
+    public required int Zone { get; init; }
+}
+
+public sealed record ProjectedLiquidLedger
+{
+    public required int Liquid { get; init; }
+    public required int Count { get; init; }
+    public required int ReservedCount { get; init; }
+    public required int AvailableCount { get; init; }
+}
+
+public sealed record ProjectedLiquidReservation(int ExecutionId, int Count);
+
+public sealed record ProjectedWorkbenchQueueEntry
+{
+    public required int ExecutionId { get; init; }
+    public required string Operation { get; init; }
+    public required string JarShape { get; init; }
+    public required int JarLiquid { get; init; }
+    public int? JarExecutionId { get; init; }
+}
+
+/// <summary>Owner-only resource-zone ledger: per-jar types/locks plus loose liquid accounting.</summary>
+public sealed record ProjectedZoneDetail
+{
+    public required int Zone { get; init; }
+    public required int Version { get; init; }
+    public required int JarCapacity { get; init; }
+    public required int LiquidCapacity { get; init; }
+    public required int StoredLiquidType { get; init; }
+    public required int StoredLiquidCount { get; init; }
+    public required int ReservedLiquidCount { get; init; }
+    public required int AvailableLiquidCount { get; init; }
+    public string? WorkbenchId { get; init; }
+    public required int SlotGeneration { get; init; }
+    public required IReadOnlyList<ProjectedJar> Jars { get; init; }
+    public required IReadOnlyList<ProjectedLiquidLedger> LiquidStocks { get; init; }
+    public required IReadOnlyList<ProjectedLiquidReservation> Reservations { get; init; }
+    public required IReadOnlyList<int> AcceptedLiquids { get; init; }
+}
+
+/// <summary>Backend runtime workbench state (generation, occupancy, queue) for the owner only.</summary>
+public sealed record ProjectedWorkbenchState
+{
+    public required string Handle { get; init; }
+    public required string Id { get; init; }
+    public int? InstalledAt { get; init; }
+    public required int Generation { get; init; }
+    public required int JarCapacity { get; init; }
+    public required int LiquidCapacity { get; init; }
+    public required IReadOnlyList<string> MainShapes { get; init; }
+    public required IReadOnlyList<string> ExtraShapes { get; init; }
+    public required IReadOnlyList<int> AcceptedLiquids { get; init; }
+    public required int StoredLiquidType { get; init; }
+    public required int StoredLiquidCount { get; init; }
+    public required int ReservedLiquidCount { get; init; }
+    public required int AvailableLiquidCount { get; init; }
+    public required int QueueCount { get; init; }
+    public required int JarCount { get; init; }
+    public required IReadOnlyList<ProjectedWorkbenchQueueEntry> Queue { get; init; }
+    public required int PendingResultCount { get; init; }
+}
+
+public sealed record ProjectedExecutionState
+{
+    public required string Handle { get; init; }
+    public required int State { get; init; }
+    public required int StepCount { get; init; }
+    public required int EventCount { get; init; }
+    public required int DeliveredJars { get; init; }
+    public required int TotalJars { get; init; }
+    public required int StageIndex { get; init; }
+    public required string StageName { get; init; }
+    public required bool StageOk { get; init; }
+    public required int ActualCost { get; init; }
+    public int? ExecutionId { get; init; }
+}
+
+public sealed record ProjectedResourceWorldDetails
+{
+    public required IReadOnlyList<ProjectedZoneDetail> Zones { get; init; }
+    public required IReadOnlyList<ProjectedWorkbenchState> Workbenches { get; init; }
+    public required IReadOnlyList<ProjectedExecutionState> Executions { get; init; }
+}
+
+/// <summary>Complete owner-visible definition of a weapon held by an own unit.</summary>
+public sealed record ProjectedWeapon
+{
+    public required string Id { get; init; }
+    public required string CategoryId { get; init; }
+    public required int TickModifier { get; init; }
+    public required int DamagePerHit { get; init; }
+    public required int HitCount { get; init; }
+    public required int Range { get; init; }
+    public required ProjectedSkillTargetMode TargetMode { get; init; }
+    public required int MaxTargets { get; init; }
 }
 
 /// <summary>
@@ -81,6 +234,42 @@ public sealed record ProjectedExpectedResource(
     int LiquidTransferred,
     long SessionRevision);
 
+public enum ProjectedSkillEffect
+{
+    Damage = 0,
+    Heal = 1,
+}
+
+public enum ProjectedSkillTargetSide
+{
+    Enemy = 0,
+    Ally = 1,
+}
+
+public enum ProjectedSkillTargetMode
+{
+    Single = 0,
+    Group = 1,
+    Random = 2,
+}
+
+/// <summary>
+/// Neutral, read-only description of the skill bound to an owner's order definition. This is
+/// rule metadata only; it carries no character-domain reference and no private opponent data.
+/// </summary>
+public sealed record ProjectedOrderSkill
+{
+    public required string SkillId { get; init; }
+    public required string Name { get; init; }
+    public required ProjectedSkillEffect Effect { get; init; }
+    public required ProjectedSkillTargetSide TargetSide { get; init; }
+    public required ProjectedSkillTargetMode TargetMode { get; init; }
+    public required int Range { get; init; }
+    public required int Value { get; init; }
+    public required int MaxTargets { get; init; }
+    public required bool AllowSelf { get; init; }
+}
+
 /// <summary>Owner-private derived monitor readout. The token is an opaque cache stamp, not authority.</summary>
 public sealed record ReadoutProjection
 {
@@ -91,6 +280,7 @@ public sealed record ReadoutProjection
     public required int PlannerCost { get; init; }
     public required int TotalJars { get; init; }
     public ProjectedExpectedResource? ExpectedResource { get; init; }
+    public ProjectedOrderSkill? Skill { get; init; }
 }
 
 /// <summary>Owner-private summary of one embedded character domain (resources, modules, readouts).</summary>
@@ -107,6 +297,7 @@ public sealed record OwnerDomainProjection
     public required int LiquidCapacity { get; init; }
     public required IReadOnlyList<ModuleProjection> Modules { get; init; }
     public required IReadOnlyList<ReadoutProjection> Readouts { get; init; }
+    public ProjectedResourceWorldDetails? World { get; init; }
 }
 
 /// <summary>
@@ -119,6 +310,8 @@ public sealed record OwnerUnitProjection
     public required OwnerDomainProjection Domain { get; init; }
     public string? CurrentWeaponId { get; init; }
     public string? ReserveWeaponId { get; init; }
+    public ProjectedWeapon? CurrentWeapon { get; init; }
+    public ProjectedWeapon? ReserveWeapon { get; init; }
 }
 
 /// <summary>

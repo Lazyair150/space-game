@@ -33,3 +33,37 @@
 - 不把 CI 历史数字当当前事实；只报告实际运行过的命令、环境、输出。
 - 自动化通过不等于真实浏览器 GUI 验收，二者分别记录。
 - 任何新 API / Core 状态 / 拓扑变化都要先有设计决策、契约测试与兼容策略。
+
+## v3 核心搬入 atb（2026-12-19，用户明确要求）
+- 用户要求：不改 `v3/`；把 web+v3 已验证的系统**提取/搬入 atb**，只要核心、不带因 web 模式添加的辅助模块（v3.Web 的 HTTP 宿主/控制台/供给引擎/分发器/模拟运行器），让 atb 成为完全的项目（next 不再引用 `v3/` 目录）。
+- 现状：`atb-demo/next/src/AtbDuel.ResourceWorld.{Contracts,Core,Runtime}` 是搬入的 v3 核心（命名空间 `AtbDuel.ResourceWorld.*`）；核心测试在 `next/tests/AtbDuel.ResourceWorld.Tests`（617 Facts）；`AtbDuel.V3Integration`/`AtbDuel.V3Compatibility.Tests` 引用内嵌项目；架构白名单限 next 根内引用。`v3/` 仅作已验证原型/参考，不再被 atb 引用、也不要修改。实测 next 十程序集 821/821。
+- 用户口述的玩法方向（尚未实施，勿当成已实现）：角色即一个完整 v3 世界构造（资源区/工作台区/订单区，角色差异=世界构造差异）；ATB 的 tick 同时驱动行动条与角色生产器；订单是技能（战前配置，战中行动释放）；行动回合是分支树；v3 原 tick 推进过程在 ATB 中不是重点（简化为回合内角色一次行动），v3 稳定系统不再被打扰。
+- 截至 2026-12-19 已落地的三条接缝（其余仍待做）：① 内容 2.3.0 角色自带完整 `RoleWorldConstructDefinition`（`RoleCoreDefinition.World`；删 roleKit/池；`base.v2.json` 2.3.0；校验 `roles[i].world.*`；准备/Host 只认 `role.World`）；② 身份/重放契约：内嵌 `V3WorldOptions.WorldId`（API preview.25）、`V3DomainBackend` 用 `ResourceWorldIdentity.Derive` 派生稳定 world/workbench/jar 身份、`AuthorityUnitSetup.LifecycleFactory` 每域新建。next 824/824；仍待：③ 订单一次行动结算/去宏 tick、④ 模块↔能力↔动作（订单=技能）、⑤ 信息边界、⑥ Host 表现。
+
+## 接缝③：时间与事务已落地（2026-12-19，ADR-0022 已接受）
+
+- 用户授权按方案实施“失败回滚，tick 和订单行动统一”；ADR-0022 已接受。实现未改 `v3/`、ResourceWorld 核心、Host、公共 API 或内容版本。
+- Authority 公开 `SubmitPlan`/`AdvanceTick` 用 CharacterDomain 级候选分叉暂存：成功 adopt 回同一 live 域对象，异常整体回退并原抛；`IForkableCharacterDomainBackend` 可选扩展（默认 RetainAfterFork=false），`IForkableOrderLifecyclePolicy.CreateFork` + Stateless 实现；V3 分叉经确定性身份/操作日志 replay 与退役热备，`V3DomainBackend` 的确定性日志不含随机/墙钟。`KernelMatch.AdvanceTick` 的 tick-end observer 移入 `Run` 的提交前阶段。`RebuildConfirmedState` 加已确认指纹守卫。
+- 正常终局业务结果仍提交（Failed/Aborted/Blocked/LimitReached/Cancelled 是业务结果，不是异常）；已确认行动仍不可撤。R3IntegrationTests 保留历史测试名但更新语义并加注释；新增3个故障注入/守卫 Facts。
+- 实跑：Authority 42→**45**、next 824→**827**，Debug/Release 各 827、旧原型各79，`verify.bat --no-pause` exit 0。文档：`docs/47`、ADR-0022、`交接文档/22`、docs索引/09/29/40/41/42/43；治理门 `docs/README.md` 的47链接同步。此前 docs44-46 历史未索引失败已由 docs README 的链接补入。
+- 严格边界：Assembly/AdminKill 等管理命令未事务化；不提供持久化/并发/网络；④订单=技能、⑤信息边界、⑥Host分支树/表现与完整玩法未启动。下一步仍按交接21/22的顺序。
+## 接缝④：订单即技能已落地（2026-12-19，ADR-0023 已接受）
+
+- 用户确认验收③并授权按既定顺序进入④（先 ADR/设计，再失败测试，再实施），随后确认 ADR-0023：12 个订单→现有 6 技能的初始绑定、仅 Delivered 生效且其他终局正常提交不生效、首版每角色唯一内嵌订单（不新增独立订单牌选择器；合法友方含自己可治疗）。③的管理/AdminKill 接受命令保持事务外，用户同意暂留以后，不阻塞④。
+- 实现：内容 `base.v2.json`/ContentPackV2 只收 2.4.0，OrderModuleDefinition.SkillId 必填并校验同包引用、同一定义 ID 一致；Kernel 新中性 OrderSkillSpec，CombatOrderAction 授权改由行动者自身安装/启用/生命周期订单的合法预览与拥有者投影提供，移除全局 combat.order 依赖；Delivered 复用统一 Single/Group/Random/Heal 规则/伤害/治疗/RNG，其它终局无效果；Delivered 缺错绑定由③事务回滚。Authority/Contracts 透传拥有者只读技能摘要，API preview.5；Host 准备/战斗/草稿 UI 展示技能与 Single 合法目标。
+- 计数：Kernel 94、Characters 32、Authority 47、Host 10，next **840/840**（Debug/Release 各 840、旧原型各 79），内容 hash `2c96d4def3bde851f5f5849dc1878426496856bfc16d87b8e6eab33e8ccd192f`；全量 `verify.bat --no-pause` exit0，真实 headless Edge 订单草稿到公开 HP 变化/事件。
+- 文档：`atb-demo/docs/48`、ADR-0023、`交接文档/23`、docs/09/29/40/41/42/43/47/README、adr README、根说明书、docs/assets/host-s4-*.png。边界：多订单牌/数值调优/完整一局/⑤信息边界/⑥Host分支树与全量表现/真实网络持久化未启动；不撤已确认历史，不修改 v3/旧原型，不 commit。
+## 架构体检 A+B：任意上场人数与库式整备已落地（2026-12-20，ADR-0024 已接受并落地）
+
+- 用户最终裁决见 `atb-demo/docs/49` 与 ADR-0024：角色是独立 v3 世界模板（Shape/Liquid 内禀），生产器/工作台/订单/技能为顶层库，角色 Defaults 预填含新增默认主/副武器引用（运行时武器仍由单位持有）；单液约束、Strength=Skill.Value，准备阶段当前未锁席经 expectedRevision 配置三项，锁后编译冻结，0 个配置允许；每方 1..CellsPerSide，按固定容量分段分配身份，每单位独立 CharacterDomain/V3WorldSession。
+- 实施：内容 2.5.0 顶层 10 生产器/3 工作台/12 订单/6 技能，规则集 cellsPerSide，配置拷贝经权威编译安装真实模块（稳定顺序）；生产器多实例/暂停、工作台主副槽及形状/容量编辑、订单多张/共享技能/需求编辑。Kernel 几何/时刻/回放动态派生；Authority 每席上场数与完整整备命令、编译/冻结/单液与难度映射校验；Host API preview.6 及 UI 编成与整备编辑、默认/覆盖/恢复、草稿订单；修 P1 开战后仍 LocalHuman 的问题。
+- 验证：新增/调整 `RosterLoadoutTests`、`HostPreparationHttpTests`、内容/内核/契约/架构/兼容等测试；内容 hash `beff0cc9ad2dcb82958116ada881e68f67474e862441420254447248bf396d26`；next **852/852 Debug/Release**（Architecture5, Contracts2, Kernel94, Characters32, Integration5, Authority58, Scale10, V3Compatibility18, ResourceWorld617, Host11），旧原型79×2；最终干净 `verify.bat --no-pause` exit0 `[verify] OK`。首轮最终门曾因自己启动的 Host PID17784 锁 DLL 失败，终止后重跑全绿；已清理任务 Host/Edge。
+- 真实 Host HTTP + headless Edge：1v2，P0 上场1角色并自定义生产器、工作台改参、订单换技能、删旧订、加多张共享技能；P1 覆盖默认，留两单位后再清空另一单位整备；交接/揭示/开战；生产读数、订单可行、草稿、公开订单交付（jar 2, cost4, 实际伤害4）与事件均成立；截图 `docs/assets/host-s5-*.png`。注意这只是真实浏览器冒烟，自动测试覆盖其余人数组合与 C=4。
+- 文档：`docs/50`、ADR-0024 §9、docs/README、adr/README、docs/09、根说明书、`交接文档/25`与README、docs/49状态注记。未 commit；不改 v3/旧原型/既有技能武器数值；不含战中管理、性能压力、持久化、真实联机和未授权⑤⑥后续。管理类 Assembly/AdminKill 仍事务外待后续。
+
+## 判据修订与玩法对齐第一轮已落地（2026-12-20 下午；用户 m14130）
+- 判据：方向层→对齐层→一致层，顺序不可颠倒；形式化只检验既定方向下内部自洽，不证明方向正确。docs/53 已撤回“可形式化=合理/逻辑扎实/合理性已证”，A1/D4 已写入。
+- 事实：武器 18 把（Single12/Group3/Random3），E1 影响 6 把非单体；docs/51 与旧记忆的 9/24 为笔误，已勘误。
+- 实现（先红灯后绿）：E1 HostActionDto.TargetMode + 权威候选，UI 对 Group/Random 不传目标、Single 传具体；E2 合法目标由 AuthorityActionCandidates 统一给出，UI 不再自算射程，无合法目标禁用并说明；E3 ActionDrafts/ActorUnitId 显式身份替代 JSON diff，权威仍复验；G1 AuthoritySession 把 setup.Skills 按 Category 转 SkillProfile 传 KernelMatch.Create，正式路径主动技能接通并补 UI（订单仍只 Delivered 生效；同类多技能字典单键未扩展）；G2 候选暴露 prep.swap 并补 UI。
+- 契约：ADR-0025（已接受）；AtbDuelApi preview.6→preview.7；内容 2.5.0 未改、数值未改。验证：verify --no-pause exit0，next 861/861×Debug/Release（+9；Authority67 Host11 Kernel94 Characters32 ResourceWorld617 Integration5 Scale10 V3Compat18 Arch5 Contracts2），旧原型79×2、治理门 OK；headless Edge 16屏确认技能/射程/显式行动者/换位，截图临时目录 atb-s6-*。
+- 文档：atb-demo/docs/54（完整落地记录）、51勘误、53修订、ADR-0025、交接文档/29、docs/README/adr README/docs09/handoff README/根必读/记忆索引已同步。仍未 commit。方向层未授权仍等用户：G7 时间体验、G9 回放导出导入、C1/D2 玩家私有信息层、D3 CommitFaulted 故障语义；不得宣称玩法全面对齐，不得替用户拍板。

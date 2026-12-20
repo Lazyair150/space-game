@@ -42,7 +42,12 @@ public sealed record AuthorityUnitSetup
     public DuelWeaponDefinition? ReserveWeapon { get; init; }
     public required CharacterDomainSetup Domain { get; init; }
     public ICharacterDomainBackendFactory BackendFactory { get; init; } = V3DomainBackendFactory.Default;
-    public IOrderLifecyclePolicy? Lifecycle { get; init; }
+    /// <summary>
+    /// Fresh lifecycle policy factory per CharacterDomain. A factory (not a shared instance) is
+    /// required so that replaying history into a rebuilt draft branch yields an independent policy
+    /// state instead of leaking state across branches.
+    /// </summary>
+    public Func<IOrderLifecyclePolicy>? LifecycleFactory { get; init; }
 }
 
 public sealed record AuthoritySetup
@@ -50,4 +55,13 @@ public sealed record AuthoritySetup
     public required ulong Seed { get; init; }
     public required IReadOnlyList<AuthorityUnitSetup> Units { get; init; }
     public int OrderSchedulerBudget { get; init; } = 64;
+    public int CellsPerSide { get; init; } = 3;
+
+    /// <summary>
+    /// Validated content skill catalog supplied by the composition root. It is authority-side
+    /// data only: the kernel receives a resolved neutral description from the acting unit's own
+    /// installed order through the order port.
+    /// </summary>
+    public IReadOnlyDictionary<string, SkillDefinition> Skills { get; init; } =
+        new Dictionary<string, SkillDefinition>();
 }

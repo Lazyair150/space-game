@@ -4,11 +4,14 @@ internal sealed class TimingReconciler
 {
     private readonly TimingPolicySet _policies;
     private readonly RoundSettlementPipeline _pipeline;
+    private readonly int _cellsPerSide;
 
-    public TimingReconciler(TimingPolicySet policies)
+    public TimingReconciler(TimingPolicySet policies, int cellsPerSide = 3)
     {
+        if (cellsPerSide <= 0) throw new ArgumentOutOfRangeException(nameof(cellsPerSide));
         _policies = policies;
-        _pipeline = new RoundSettlementPipeline(policies, StartRound);
+        _cellsPerSide = cellsPerSide;
+        _pipeline = new RoundSettlementPipeline(policies, StartRound, cellsPerSide);
     }
 
     /// <summary>Starts a round on the working state; callers reconcile afterwards.</summary>
@@ -107,11 +110,13 @@ internal sealed class RoundSettlementPipeline
 {
     private readonly TimingPolicySet _policies;
     private readonly Action<TimingContext> _startRound;
+    private readonly int _cellsPerSide;
 
-    public RoundSettlementPipeline(TimingPolicySet policies, Action<TimingContext> startRound)
+    public RoundSettlementPipeline(TimingPolicySet policies, Action<TimingContext> startRound, int cellsPerSide = 3)
     {
         _policies = policies;
         _startRound = startRound;
+        _cellsPerSide = cellsPerSide;
     }
 
     /// <summary>Runs the fixed five stages; returns true when a next round was started.</summary>
@@ -147,7 +152,9 @@ internal sealed class RoundSettlementPipeline
             var ordered = side == KernelSide.Player0
                 ? battle.Units.Where(u => !u.Dead && u.Side == side).OrderByDescending(u => u.Cell).ThenBy(u => u.Id).ToList()
                 : battle.Units.Where(u => !u.Dead && u.Side == side).OrderBy(u => u.Cell).ThenBy(u => u.Id).ToList();
-            var targets = side == KernelSide.Player0 ? new[] { 3, 2, 1 } : new[] { 4, 5, 6 };
+            var targets = side == KernelSide.Player0
+                ? Enumerable.Range(1, _cellsPerSide).Reverse().ToArray()
+                : Enumerable.Range(_cellsPerSide + 1, _cellsPerSide).ToArray();
             for (var i = 0; i < ordered.Count; i++)
             {
                 var unit = ordered[i];

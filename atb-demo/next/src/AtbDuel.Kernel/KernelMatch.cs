@@ -21,6 +21,7 @@ internal sealed class KernelMatch
     private readonly string _rulesetId;
     private readonly ulong _initialSeed;
     private readonly IReadOnlyList<UnitSeed> _initialUnits;
+    private readonly int _cellsPerSide;
     private readonly IReadOnlyDictionary<string, SkillProfile> _skills;
     private readonly ITickEndObserver? _tickEndObserver;
     private readonly List<KernelCommandRecord> _commands = [];
@@ -41,7 +42,8 @@ internal sealed class KernelMatch
         ulong initialSeed,
         IReadOnlyList<UnitSeed> initialUnits,
         IOrderActionPort? orderActions,
-        ITickEndObserver? tickEndObserver)
+        ITickEndObserver? tickEndObserver,
+        int cellsPerSide)
     {
         _state = state;
         _rng = rng;
@@ -53,8 +55,9 @@ internal sealed class KernelMatch
         _rulesetId = rulesetId;
         _initialSeed = initialSeed;
         _initialUnits = initialUnits;
+        _cellsPerSide = cellsPerSide;
         _tickEndObserver = tickEndObserver;
-        _reconciler = new TimingReconciler(policies);
+        _reconciler = new TimingReconciler(policies, cellsPerSide);
         _actionPipeline = new ActionPipeline(actions, skills, policies, capabilities, modules, orderActions);
     }
 
@@ -75,13 +78,15 @@ internal sealed class KernelMatch
         CapabilityRegistry? capabilities = null,
         ModuleKindRegistry? modules = null,
         IOrderActionPort? orderActions = null,
-        ITickEndObserver? tickEndObserver = null)
+        ITickEndObserver? tickEndObserver = null,
+        int cellsPerSide = 3)
     {
         if (string.IsNullOrWhiteSpace(rulesetId))
         {
             throw new ArgumentException("Ruleset id is required.", nameof(rulesetId));
         }
 
+        if (cellsPerSide <= 0) throw new ArgumentOutOfRangeException(nameof(cellsPerSide));
         var orderedUnits = units.OrderBy(u => u.Id).ToArray();
         var skillMap = CopySkills(skills);
         var state = new MatchState { Meta = new MatchMeta { Seed = seed } };
@@ -94,14 +99,14 @@ internal sealed class KernelMatch
                 throw new ArgumentException("Duplicate unit id: " + seedUnit.Id, nameof(units));
             }
 
-            if (seedUnit.Cell is < 1 or > 6 || !seenCells.Add(seedUnit.Cell))
+            if (seedUnit.Cell < 1 || seedUnit.Cell > cellsPerSide * 2 || !seenCells.Add(seedUnit.Cell))
             {
                 throw new ArgumentException("Invalid or duplicate cell: " + seedUnit.Cell, nameof(units));
             }
 
             var homeHalfOk = seedUnit.Side == KernelSide.Player0
-                ? seedUnit.Cell is >= 1 and <= 3
-                : seedUnit.Cell is >= 4 and <= 6;
+                ? seedUnit.Cell >= 1 && seedUnit.Cell <= cellsPerSide
+                : seedUnit.Cell >= cellsPerSide + 1 && seedUnit.Cell <= cellsPerSide * 2;
             if (!homeHalfOk)
             {
                 throw new ArgumentException($"Cell {seedUnit.Cell} is outside {seedUnit.Side}'s home half", nameof(units));
@@ -170,7 +175,8 @@ internal sealed class KernelMatch
             seed,
             orderedUnits,
             orderActions,
-            tickEndObserver);
+            tickEndObserver,
+            cellsPerSide);
     }
 
     /// <summary>
@@ -195,6 +201,11 @@ internal sealed class KernelMatch
             return ReplayResult.Fail(ReplayFailureCode.RulesetMismatch);
         }
 
+        if (log.CellsPerSide != ruleset.CellsPerSide || log.CellsPerSide <= 0)
+        {
+            return ReplayResult.Fail(ReplayFailureCode.ConfigurationMismatch);
+        }
+
         var units = log.Units.ToArray();
         Dictionary<string, SkillProfile> skills;
         string actualConfigDigest;
@@ -206,7 +217,8 @@ internal sealed class KernelMatch
                 log.RulesetId,
                 log.Seed,
                 units,
-                skills);
+                skills,
+                log.CellsPerSide);
         }
         catch (ArgumentException)
         {
@@ -231,7 +243,8 @@ internal sealed class KernelMatch
                 ruleset.EffectiveCapabilities,
                 ruleset.EffectiveModules,
                 ruleset.OrderActions,
-                ruleset.TickEndObserver);
+                ruleset.TickEndObserver,
+                log.CellsPerSide);
         }
         catch (ArgumentException)
         {
@@ -281,7 +294,8 @@ internal sealed class KernelMatch
             _rulesetId,
             _initialSeed,
             units,
-            skills);
+            skills,
+            _cellsPerSide);
         var finalDigest = KernelCanonical.ComputeFinalDigest(
             configurationDigest,
             _rulesetId,
@@ -299,6 +313,7 @@ internal sealed class KernelMatch
             ConfigurationDigest = configurationDigest,
             FinalRevision = _state.Meta.Revision,
             FinalDigest = finalDigest,
+            CellsPerSide = _cellsPerSide,
         };
     }
 
@@ -327,7 +342,7 @@ internal sealed class KernelMatch
 
     public bool AdvanceTick()
     {
-        var accepted = RecordIf(
+        return RecordIf(
             Run(ctx =>
             {
                 var battle = ctx.Battle;
@@ -350,14 +365,9 @@ internal sealed class KernelMatch
                 ctx.Emit(new TickAdvanced(battle.WorldTick, progress));
                 _reconciler.Reconcile(ctx, TimingChangeReason.TickAdvanced);
                 return true;
-            }),
+            },
+            working => _tickEndObserver?.OnTickEnded(working, working.Battle.WorldTick)),
             new KernelCommandRecord(KernelCommandIds.AdvanceTick));
-        if (accepted)
-        {
-            _tickEndObserver?.OnTickEnded(_state, _state.Battle.WorldTick);
-        }
-
-        return accepted;
     }
 
     public PlanPreview PreviewPlan(KernelPlan plan)
@@ -515,7 +525,7 @@ internal sealed class KernelMatch
             : null;
     }
 
-    private bool Run(Func<TimingContext, bool> command)
+    private bool Run(Func<TimingContext, bool> command, Action<MatchState>? beforeCommit = null)
     {
         var working = _state.Clone();
         var rng = _rng.Clone();
@@ -527,6 +537,10 @@ internal sealed class KernelMatch
         }
 
         working.Meta.Revision++;
+        // The callback observes the would-be committed state (already-revised) but the live
+        // state and event log are untouched until it returns successfully. A throwing observer
+        // tick consumer therefore aborts the whole command without partial kernel state.
+        beforeCommit?.Invoke(working);
         _state = working;
         _rng = rng;
         foreach (var kernelEvent in events)

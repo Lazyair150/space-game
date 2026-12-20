@@ -7,9 +7,34 @@ namespace AtbDuel.Scale.Tests;
 internal static class ScaleFixtures
 {
     public static readonly ShapeId Wood = new("wood");
+    public const string OrderSkillId = "scale-order-skill";
+    public static readonly SkillDefinition OrderSkill = new(
+        OrderSkillId,
+        "Scale order skill",
+        "scale",
+        SkillEffect.Heal,
+        SkillTargetSide.Ally,
+        WeaponTargetMode.Group,
+        Range: 99,
+        Value: 1,
+        MaxTargets: 6,
+        AllowSelf: true);
 
     public static RoleCoreDefinition Role(int baseTick = 2, int maxHp = 20, int capacity = 6)
-        => new("role-scale", "Scale role", maxHp, baseTick, ["blade"], Wood, LiquidKind.Yin, capacity, "Scale role persona");
+        => new(
+            "role-scale",
+            "Scale role",
+            maxHp,
+            baseTick,
+            ["blade"],
+            new RoleWorldConstructDefinition(
+                Wood,
+                LiquidKind.Yin,
+                capacity,
+                new ProducerModuleDefinition("prod-scale", 2, ProducerOutputKind.Jar, 1, 2, Wood, LiquidKind.Yin),
+                new WorkbenchModuleDefinition("wb-scale", WorkbenchSlot.Main, 6, 6, [Wood], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0),
+                new OrderModuleDefinition("order-scale", OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)])),
+            "Scale role persona");
 
     public static CharacterDomainSetup Domain(
         int unitId,
@@ -66,7 +91,12 @@ internal static class ScaleFixtures
             units.Add(Unit(i + 4, PlayerSide.Player1, i + 4, baseTick: 3, maxHp: 20));
         }
 
-        var session = AuthoritySession.Create(new AuthoritySetup { Seed = seed, Units = units });
+        var session = AuthoritySession.Create(new AuthoritySetup
+        {
+            Seed = seed,
+            Units = units,
+            Skills = new Dictionary<string, SkillDefinition> { [OrderSkillId] = OrderSkill },
+        });
         session.BindController(PlayerSide.Player0, new LocalHumanController());
         session.BindController(PlayerSide.Player1, new LocalHumanController("scale-local-p1"));
         foreach (var unit in units)
@@ -94,7 +124,7 @@ internal static class ScaleFixtures
         => new(id, WorkbenchSlot.Main, 6, 6, [Wood], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0);
 
     public static OrderModuleDefinition OrderDef(string id = "scale-order")
-        => new(id, OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)], Difficulty: 1);
+        => new(id, OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)], Difficulty: 1, OrderSkillId);
 
     public static IntentEnvelope Intent(
         AuthoritySession session,

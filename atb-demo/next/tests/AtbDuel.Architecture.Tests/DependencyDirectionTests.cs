@@ -16,7 +16,10 @@ public sealed class DependencyDirectionTests
         ["AtbDuel.Kernel"] = [],
         ["AtbDuel.Contracts"] = [],
         ["AtbDuel.Characters"] = [],
-        ["AtbDuel.V3Integration"] = ["AtbDuel.Characters", "JarSystem.V3.Runtime", "JarSystem.V3.Contracts"],
+        ["AtbDuel.V3Integration"] = ["AtbDuel.Characters", "AtbDuel.ResourceWorld.Runtime", "AtbDuel.ResourceWorld.Contracts"],
+        ["AtbDuel.ResourceWorld.Contracts"] = [],
+        ["AtbDuel.ResourceWorld.Core"] = [],
+        ["AtbDuel.ResourceWorld.Runtime"] = ["AtbDuel.ResourceWorld.Contracts", "AtbDuel.ResourceWorld.Core"],
         ["AtbDuel.Transport"] = ["AtbDuel.Contracts"],
         ["AtbDuel.Authority"] = ["AtbDuel.Contracts", "AtbDuel.Kernel", "AtbDuel.Characters", "AtbDuel.V3Integration", "AtbDuel.Transport"],
         ["AtbDuel.Host"] = ["AtbDuel.Contracts", "AtbDuel.Authority", "AtbDuel.Characters"],
@@ -27,7 +30,8 @@ public sealed class DependencyDirectionTests
         ["AtbDuel.Integration.Tests"] = ["AtbDuel.Kernel", "AtbDuel.Characters", "AtbDuel.V3Integration"],
         ["AtbDuel.Authority.Tests"] = ["AtbDuel.Authority", "AtbDuel.Transport", "AtbDuel.Contracts", "AtbDuel.Characters"],
         ["AtbDuel.Scale.Tests"] = ["AtbDuel.Authority", "AtbDuel.Contracts", "AtbDuel.Characters"],
-        ["AtbDuel.V3Compatibility.Tests"] = ["AtbDuel.Characters", "AtbDuel.V3Integration", "JarSystem.V3.Contracts", "JarSystem.V3.Runtime"],
+        ["AtbDuel.V3Compatibility.Tests"] = ["AtbDuel.Characters", "AtbDuel.V3Integration", "AtbDuel.ResourceWorld.Contracts", "AtbDuel.ResourceWorld.Runtime"],
+        ["AtbDuel.ResourceWorld.Tests"] = ["AtbDuel.ResourceWorld.Contracts", "AtbDuel.ResourceWorld.Core", "AtbDuel.ResourceWorld.Runtime"],
         ["AtbDuel.Host.Tests"] = ["AtbDuel.Host", "AtbDuel.Contracts"],
         ["AtbDuel.ContentTool"] = ["AtbDuel.Characters"],
     };
@@ -91,10 +95,9 @@ public sealed class DependencyDirectionTests
                     continue;
                 }
 
-                if (!targetPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-                    && !targetName.StartsWith("JarSystem.V3.", StringComparison.Ordinal))
+                if (!targetPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
                 {
-                    violations.Add($"{projectName}: external reference is not a v3 assembly: {include}");
+                    violations.Add($"{projectName}: project reference escapes the next solution root: {include}");
                 }
             }
         }
@@ -138,6 +141,10 @@ public sealed class DependencyDirectionTests
         Assert.Contains("tests/AtbDuel.Characters.Tests/AtbDuel.Characters.Tests.csproj", slnx, StringComparison.Ordinal);
         Assert.Contains("tests/AtbDuel.Integration.Tests/AtbDuel.Integration.Tests.csproj", slnx, StringComparison.Ordinal);
         Assert.Contains("tests/AtbDuel.Authority.Tests/AtbDuel.Authority.Tests.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("src/AtbDuel.ResourceWorld.Contracts/AtbDuel.ResourceWorld.Contracts.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("src/AtbDuel.ResourceWorld.Core/AtbDuel.ResourceWorld.Core.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("src/AtbDuel.ResourceWorld.Runtime/AtbDuel.ResourceWorld.Runtime.csproj", slnx, StringComparison.Ordinal);
+        Assert.Contains("tests/AtbDuel.ResourceWorld.Tests/AtbDuel.ResourceWorld.Tests.csproj", slnx, StringComparison.Ordinal);
         Assert.Contains("tests/AtbDuel.Scale.Tests/AtbDuel.Scale.Tests.csproj", slnx, StringComparison.Ordinal);
         Assert.Contains("tests/AtbDuel.V3Compatibility.Tests/AtbDuel.V3Compatibility.Tests.csproj", slnx, StringComparison.Ordinal);
         Assert.Contains("tests/AtbDuel.Host.Tests/AtbDuel.Host.Tests.csproj", slnx, StringComparison.Ordinal);

@@ -2,6 +2,9 @@
   <Project Path="src/AtbDuel.Kernel/AtbDuel.Kernel.csproj" />
   <Project Path="src/AtbDuel.Contracts/AtbDuel.Contracts.csproj" />
   <Project Path="src/AtbDuel.Characters/AtbDuel.Characters.csproj" />
+  <Project Path="src/AtbDuel.ResourceWorld.Contracts/AtbDuel.ResourceWorld.Contracts.csproj" />
+  <Project Path="src/AtbDuel.ResourceWorld.Core/AtbDuel.ResourceWorld.Core.csproj" />
+  <Project Path="src/AtbDuel.ResourceWorld.Runtime/AtbDuel.ResourceWorld.Runtime.csproj" />
   <Project Path="src/AtbDuel.V3Integration/AtbDuel.V3Integration.csproj" />
   <Project Path="src/AtbDuel.Transport/AtbDuel.Transport.csproj" />
   <Project Path="src/AtbDuel.Authority/AtbDuel.Authority.csproj" />
@@ -14,6 +17,7 @@
   <Project Path="tests/AtbDuel.Authority.Tests/AtbDuel.Authority.Tests.csproj" />
   <Project Path="tests/AtbDuel.Scale.Tests/AtbDuel.Scale.Tests.csproj" />
   <Project Path="tests/AtbDuel.V3Compatibility.Tests/AtbDuel.V3Compatibility.Tests.csproj" />
+  <Project Path="tests/AtbDuel.ResourceWorld.Tests/AtbDuel.ResourceWorld.Tests.csproj" />
   <Project Path="tests/AtbDuel.Host.Tests/AtbDuel.Host.Tests.csproj" />
   <Project Path="tools/AtbDuel.ContentTool/AtbDuel.ContentTool.csproj" />
 </Solution>

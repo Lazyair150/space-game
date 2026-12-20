@@ -27,14 +27,35 @@ internal enum OrderActionOutcome
 
 internal sealed record OrderActionRequest(UnitId Actor, int OrderId, string ReadoutVersion);
 
-internal sealed record OrderActionPreview(OrderActionReadiness Readiness, int TotalJars, int PlannerCost);
+/// <summary>
+/// Neutral, content-resolved description of the skill bound to one order definition.
+/// The port supplies it from the acting unit's own installed order module; the Kernel never
+/// resolves content ids and never borrows another unit's skill.
+/// </summary>
+internal sealed record OrderSkillSpec(
+    string SkillId,
+    EffectKind EffectKind,
+    TargetSide TargetSide,
+    TargetMode TargetMode,
+    int Range,
+    int Value,
+    int MaxTargets,
+    bool AllowSelf);
+
+internal sealed record OrderActionPreview(OrderActionReadiness Readiness, int TotalJars, int PlannerCost)
+{
+    public OrderSkillSpec? Skill { get; init; }
+}
 
 internal sealed record OrderActionExecution(
     OrderActionOutcome Outcome,
     int DeliveredJars,
     int TotalJars,
     int EventCount,
-    int ActualCost);
+    int ActualCost)
+{
+    public OrderSkillSpec? Skill { get; init; }
+}
 
 /// <summary>
 /// Port from the action pipeline to the authority/character-domain order macro executor.
