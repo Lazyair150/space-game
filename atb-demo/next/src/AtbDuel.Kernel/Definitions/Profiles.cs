@@ -38,7 +38,9 @@ internal sealed record SkillProfile(
     EffectKind EffectKind,
     int Value,
     int MaxTargets,
-    bool AllowSelf);
+    bool AllowSelf,
+    string? SourceSkillId = null,
+    string? DisplayName = null);
 
 internal static class UnarmedProfile
 {

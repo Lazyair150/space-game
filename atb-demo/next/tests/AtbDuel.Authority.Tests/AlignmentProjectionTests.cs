@@ -88,7 +88,21 @@ public sealed class AlignmentProjectionTests
     [Fact]
     public void Owner_full_projection_is_private_and_immutable_in_replay_export()
     {
-        using var session = AuthorityFixtures.NewSession();
+        using var session = AuthorityFixtures.NewSession(
+            7,
+            AuthorityFixtures.Unit(
+                1,
+                PlayerSide.Player0,
+                3,
+                baseTick: 2,
+                maxHp: 4,
+                current: new DuelWeaponDefinition(
+                    "w-owner-current",
+                    AuthorityFixtures.TestSkill.Category,
+                    TickModifier: 0,
+                    DamagePerHit: 2,
+                    Range: 1)),
+            AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 5, maxHp: 4));
         AuthorityFixtures.BindBoth(session);
         AuthorityFixtures.Begin(session);
 
@@ -100,10 +114,27 @@ public sealed class AlignmentProjectionTests
         Assert.NotNull(owner.CurrentWeapon);
         Assert.Equal(2, owner.CurrentWeapon!.DamagePerHit);
         Assert.NotNull(owner.ReserveWeapon);
+        Assert.Contains(owner.Domain.StateFacts, fact =>
+            fact.Subject == "unit:1"
+            && fact.Kind == ProjectedStateFactKind.Exists
+            && fact.Value
+            && fact.Reason == "registered");
+        // Facts are sparse: an absent Dead row means the unit is alive; only true facts are recorded.
+        Assert.DoesNotContain(owner.Domain.StateFacts, fact =>
+            fact.Subject == "unit:1" && fact.Kind == ProjectedStateFactKind.Dead && fact.Value);
+        Assert.DoesNotContain(owner.Domain.StateFacts, fact => fact.Subject.StartsWith("unit:2", StringComparison.Ordinal));
+        Assert.Contains(owner.Domain.RegisteredSlots, slot =>
+            slot.Kind == ProjectedRegistryRecordKind.ActionSlot && slot.ActionSlot == "Combat");
+        Assert.Contains(owner.Domain.RegisteredSlots, slot =>
+            slot.Kind == ProjectedRegistryRecordKind.AbilitySource
+            && slot.SourceKind == ProjectedAbilitySourceKind.WeaponSkill);
 
         var spectator = session.GetView(ViewerScope.Spectator);
         Assert.True(spectator.OwnUnits is null || spectator.OwnUnits.Count == 0);
-        Assert.DoesNotContain("\"World\":", AuthorityFixtures.Json(spectator), StringComparison.Ordinal);
+        var spectatorJson = AuthorityFixtures.Json(spectator);
+        Assert.DoesNotContain("\"World\":", spectatorJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"StateFacts\":", spectatorJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"RegisteredSlots\":", spectatorJson, StringComparison.Ordinal);
         var p1 = session.GetView(ViewerScope.Player1);
         Assert.NotNull(Assert.Single(p1.OwnUnits!).Domain.World);
         Assert.DoesNotContain("role-r4", AuthorityFixtures.Json(spectator), StringComparison.Ordinal);
@@ -112,6 +143,8 @@ public sealed class AlignmentProjectionTests
         var firstJson = AuthorityFixtures.Json(first);
         Assert.Contains("\"World\":", firstJson, StringComparison.Ordinal);
         Assert.Contains("\"CurrentWeapon\":", firstJson, StringComparison.Ordinal);
+        Assert.Contains("\"StateFacts\":", firstJson, StringComparison.Ordinal);
+        Assert.Contains("\"RegisteredSlots\":", firstJson, StringComparison.Ordinal);
         var tickBefore = first.FinalView.Battle.WorldTick;
         AuthorityFixtures.Advance(session);
         Assert.Equal(tickBefore, first.FinalView.Battle.WorldTick);

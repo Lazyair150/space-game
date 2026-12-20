@@ -523,7 +523,53 @@ function describeModuleParameters(module) {
 function appendProjectedDetails(root, own) {
   if (own?.currentWeapon) root.appendChild(el("div", "order-skill-line", `当前武器参数：${describeWeapon(own.currentWeapon)}`));
   if (own?.reserveWeapon) root.appendChild(el("div", "order-skill-line", `后备武器参数：${describeWeapon(own.reserveWeapon)}`));
+  appendOntologyDetails(root, own);
   appendResourceWorldDetails(root, own);
+}
+
+const STATE_FACT_KINDS = { Exists: "存在", Frozen: "冻结", Dead: "死亡", Lost: "来源丢失" };
+const REGISTRY_RECORD_KINDS = { Entity: "实体", ActionSlot: "行动槽", AbilitySource: "能力来源" };
+const ABILITY_SOURCE_KINDS = { WeaponSkill: "武器技能", OrderSkill: "订单技能" };
+const STATE_FACT_VISIBILITIES = { OwnerPrivate: "仅拥有者", Public: "公开" };
+
+function appendOntologyDetails(root, own) {
+  const facts = own?.domain?.stateFacts ?? [];
+  const slots = own?.domain?.registeredSlots ?? [];
+  if (!facts.length && !slots.length) return;
+  const details = el("details", "detail-disclosure");
+  details.appendChild(
+    el("summary", "", `状态事实与来源登记（仅自己可见）· ${facts.length} 条事实 · ${slots.length} 个主体`)
+  );
+  const body = el("div", "detail-body");
+  for (const fact of facts) {
+    const kind = STATE_FACT_KINDS[fact.kind] ?? fact.kind;
+    const visibility = STATE_FACT_VISIBILITIES[fact.visibility] ?? fact.visibility;
+    body.appendChild(
+      el(
+        "div",
+        "detail-line small",
+        `事实 ${fact.subject} · ${kind} = ${fact.value ? "真" : "假"} · 来源 ${fact.source} · 原因 ${fact.reason} · rev ${fact.revision} · tick ${fact.tick} · ${visibility}`
+      )
+    );
+  }
+  for (const slot of slots) {
+    const kind = REGISTRY_RECORD_KINDS[slot.kind] ?? slot.kind;
+    const visibility = STATE_FACT_VISIBILITIES[slot.visibility] ?? slot.visibility;
+    const specific = slot.kind === "ActionSlot"
+      ? ` · 槽 ${slot.actionSlot}`
+      : slot.kind === "AbilitySource"
+        ? ` · 来源类型 ${ABILITY_SOURCE_KINDS[slot.sourceKind] ?? slot.sourceKind}${slot.weaponOrdinal != null ? ` · 武器序号 ${slot.weaponOrdinal}` : ""}${slot.orderId != null ? ` · 订单 #${slot.orderId}` : ""}`
+        : "";
+    body.appendChild(
+      el(
+        "div",
+        "detail-line small",
+        `登记 ${slot.subject} · ${kind} · 拥有者 ${slot.ownerSubject} · 注册者 ${slot.sourceId} · tick ${slot.tick} · ${visibility}${specific}`
+      )
+    );
+  }
+  details.appendChild(body);
+  root.appendChild(details);
 }
 
 function appendResourceWorldDetails(root, own) {

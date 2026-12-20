@@ -193,6 +193,33 @@ public sealed class DependencyDirectionTests
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
     }
 
+    [Fact]
+    public void Runtime_action_selection_reads_pushed_sources_not_a_category_table()
+    {
+        var kernelActions = Path.Combine(NextRoot, "src", "AtbDuel.Kernel", "Actions");
+        foreach (var file in new[] { "ActionContext.cs", "ActionPipeline.cs" })
+        {
+            var text = File.ReadAllText(Path.Combine(kernelActions, file));
+            Assert.DoesNotContain("_skills", text, StringComparison.Ordinal);
+            Assert.DoesNotContain(".CategoryId", text, StringComparison.Ordinal);
+        }
+
+        // The only remaining category-indexed dictionary is the construction-time compatibility
+        // bridge in KernelMatch: it turns configured SkillProfiles into registry records at battle
+        // start. Runtime candidate derivation, pipeline validation and metadata never query it.
+        var match = File.ReadAllText(Path.Combine(NextRoot, "src", "AtbDuel.Kernel", "KernelMatch.cs"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(match, @"\.CategoryId"));
+        Assert.Contains("_skills.TryGetValue(weapon.Profile.CategoryId", match, StringComparison.Ordinal);
+
+        var candidates = File.ReadAllText(Path.Combine(
+            NextRoot, "src", "AtbDuel.Authority", "AuthorityActionCandidates.cs"));
+        Assert.DoesNotContain("CategoryId", candidates, StringComparison.Ordinal);
+        Assert.DoesNotContain("_setup.Skills", candidates, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Category", candidates, StringComparison.Ordinal);
+        Assert.Contains("simulation.Sources", candidates, StringComparison.Ordinal);
+        Assert.Contains("source.WeaponSkill", candidates, StringComparison.Ordinal);
+    }
+
     private static bool IsBuildOutput(string path) =>
         path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
         || path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal);

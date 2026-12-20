@@ -11,7 +11,6 @@ namespace AtbDuel.Kernel;
 internal sealed class ActionPipeline
 {
     private readonly ActionRegistry _registry;
-    private readonly IReadOnlyDictionary<string, SkillProfile> _skills;
     private readonly TimingPolicySet _policies;
     private readonly CapabilityRegistry _capabilities;
     private readonly ModuleKindRegistry _modules;
@@ -19,14 +18,12 @@ internal sealed class ActionPipeline
 
     public ActionPipeline(
         ActionRegistry registry,
-        IReadOnlyDictionary<string, SkillProfile> skills,
         TimingPolicySet policies,
         CapabilityRegistry capabilities,
         ModuleKindRegistry modules,
         IOrderActionPort? orderActions = null)
     {
         _registry = registry;
-        _skills = skills;
         _policies = policies;
         _capabilities = capabilities;
         _modules = modules;
@@ -134,6 +131,15 @@ internal sealed class ActionPipeline
             {
                 results.Add(new SimStep(i, step.ActionId, definition.LockSlot, ActionRejectCode.ActorDead, []));
                 EmitSkipOrIgnore(ctx, step.ActionId, ActionRejectCode.ActorDead);
+                onStep?.Invoke(i, ctx.State);
+                continue;
+            }
+
+            var actorFact = ctx.Facts.Query(StateSubjects.Unit(actorId));
+            if (actorFact.Frozen)
+            {
+                results.Add(new SimStep(i, step.ActionId, definition.LockSlot, ActionRejectCode.ActorFrozen, []));
+                EmitSkipOrIgnore(ctx, step.ActionId, ActionRejectCode.ActorFrozen);
                 onStep?.Invoke(i, ctx.State);
                 continue;
             }
@@ -250,8 +256,16 @@ internal sealed class ActionPipeline
             snapshots.TryGetValue(step.StepIndex, out var after)
                 ? after
                 : SimulationSnapshot.Capture(state))).ToArray();
-        return new SimulationTrace(steps, frames);
+        return new SimulationTrace(steps, frames, working);
     }
+
+    /// <summary>
+    /// W4: candidates are read from the same facts/registry source derivation as legality.
+    /// The pipeline's registry only supplies the action-definition catalog for this snapshot;
+    /// whether a source is present is decided by the pushed registration and its live facts.
+    /// </summary>
+    internal IReadOnlyList<DerivedActionSource> DeriveSources(MatchState state, UnitId actorId)
+        => ActionSourceDeriver.Derive(state, _registry, actorId);
 
     private static ActionStepPreview[] ProjectSteps(IReadOnlyList<SimStep> sim, KernelPlan plan)
         => sim.Select(s => new ActionStepPreview(
@@ -263,7 +277,7 @@ internal sealed class ActionPipeline
 
     public IReadOnlyList<ActionStepOutcome> Execute(TimingContext timing, UnitId actorId, KernelPlan plan)
     {
-        var ctx = new ActionContext(timing, _registry, _skills, _capabilities, _modules, _orderActions, isPreview: false);
+        var ctx = new ActionContext(timing, _registry, _capabilities, _modules, _orderActions, isPreview: false);
         var sim = Simulate(ctx, actorId, plan, resolveLast: true);
         return sim.Select(s => new ActionStepOutcome(
             s.Index,
@@ -276,6 +290,6 @@ internal sealed class ActionPipeline
     private ActionContext CreatePreviewContext(MatchState state)
     {
         var timing = new TimingContext(state, new DeterministicRng(state.Meta.Seed), _policies, []);
-        return new ActionContext(timing, _registry, _skills, _capabilities, _modules, _orderActions, isPreview: true);
+        return new ActionContext(timing, _registry, _capabilities, _modules, _orderActions, isPreview: true);
     }
 }

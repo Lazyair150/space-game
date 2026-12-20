@@ -19,10 +19,11 @@ public sealed record AuthorityActionCandidate
 public sealed partial class AuthoritySession
 {
     /// <summary>
-    /// Lists the next actions accepted by the same ActionPipeline that executes plans. The trial
-    /// runs on a pure kernel clone from the pending actor; an owner-private draft's accepted prefix
-    /// is replayed first so candidates reflect its staged weapon/position. No rule is reimplemented
-    /// in the Host or page, and a candidate query never advances a revision or emits an event.
+    /// Lists the next actions accepted by the same ActionPipeline that executes plans. Sources are
+    /// read from the pushed registry/facts derivation (never from a global category lookup) after
+    /// replaying an accepted owner-private draft prefix; each source is then put through the one
+    /// authoritative simulator. No rule is reimplemented in the Host or page, and a query never
+    /// advances a revision or emits an event.
     /// Targetless actions are tried first; a target is offered only when the kernel rejects the
     /// targetless form. No candidates are exposed to a seat other than the pending actor.
     /// </summary>
@@ -67,24 +68,24 @@ public sealed partial class AuthoritySession
         }
 
         var state = simulation.Snapshot;
-        var actionIds = _match.Actions.Definitions
-            .Select(definition => definition.ActionId)
-            .OrderBy(id => id, StringComparer.Ordinal)
-            .ToArray();
         var targetIds = state.Units
             .Where(unit => !unit.Dead)
             .Select(unit => unit.Id.Value)
             .OrderBy(id => id)
             .ToArray();
         var result = new List<AuthorityActionCandidate>();
-        foreach (var actionId in actionIds)
+        foreach (var source in simulation.Sources)
         {
+            var actionId = source.ActionId;
+            var skill = source.WeaponSkill is null
+                ? null
+                : ResolveWeaponSkillMetadata(source.WeaponSkill);
             if (TryAdvance(simulation, actionId, target: null) is not null)
             {
                 result.Add(new AuthorityActionCandidate
                 {
                     ActionId = actionId,
-                    Skill = actionId == "combat.skill" ? ResolveWeaponSkill(state, pending) : null,
+                    Skill = skill,
                 });
                 continue;
             }
@@ -100,7 +101,7 @@ public sealed partial class AuthoritySession
                 {
                     ActionId = actionId,
                     TargetUnitId = targetId,
-                    Skill = actionId == "combat.skill" ? ResolveWeaponSkill(state, pending) : null,
+                    Skill = skill,
                 });
             }
         }
@@ -122,29 +123,36 @@ public sealed partial class AuthoritySession
         return frame.Reject is null ? frame : null;
     }
 
-    private ProjectedOrderSkill? ResolveWeaponSkill(SimulationSnapshot state, UnitId actorId)
+    /// <summary>
+    /// Display metadata only: the kernel already decided that this pushed WeaponSkill source is
+    /// available. The registered profile carries the content id/name captured when the source was
+    /// pushed; this method never consults the content catalog to decide or enrich legality.
+    /// </summary>
+    private static ProjectedOrderSkill? ResolveWeaponSkillMetadata(SkillProfile profile)
     {
-        var snapshot = state.Units.FirstOrDefault(unit => unit.Id == actorId);
-        if (snapshot?.CurrentWeaponId is not string weaponId)
+        if (profile.SourceSkillId is null || profile.DisplayName is null)
         {
             return null;
         }
 
-        var categoryIds = _match.State.Battle.Units
-            .SelectMany(unit => new[] { unit.Current, unit.Reserve })
-            .Where(weapon => weapon is not null && weapon.Profile.Id == weaponId)
-            .Select(weapon => weapon!.Profile.CategoryId)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        if (categoryIds.Length != 1)
+        return new ProjectedOrderSkill
         {
-            return null;
-        }
-
-        var skill = _setup.Skills.Values
-            .Where(item => string.Equals(item.Category, categoryIds[0], StringComparison.Ordinal))
-            .OrderBy(item => item.Id, StringComparer.Ordinal)
-            .FirstOrDefault();
-        return skill is null ? null : ProjectSkillMetadata(skill);
+            SkillId = profile.SourceSkillId,
+            Name = profile.DisplayName,
+            Effect = profile.EffectKind == EffectKind.Heal ? ProjectedSkillEffect.Heal : ProjectedSkillEffect.Damage,
+            TargetSide = profile.TargetSide == TargetSide.Ally
+                ? ProjectedSkillTargetSide.Ally
+                : ProjectedSkillTargetSide.Enemy,
+            TargetMode = profile.TargetMode switch
+            {
+                TargetMode.Group => ProjectedSkillTargetMode.Group,
+                TargetMode.Random => ProjectedSkillTargetMode.Random,
+                _ => ProjectedSkillTargetMode.Single,
+            },
+            Range = profile.Range,
+            Value = profile.Value,
+            MaxTargets = profile.MaxTargets,
+            AllowSelf = profile.AllowSelf,
+        };
     }
 }

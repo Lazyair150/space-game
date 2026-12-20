@@ -34,6 +34,8 @@ public enum ActionRejectCode
     OrderInfeasible = 23,
     OrderReadoutRequired = 24,
     OrderReadoutStale = 25,
+    ActorFrozen = 26,
+    TargetFrozen = 27,
 }
 
 public enum PreviewEffectKind

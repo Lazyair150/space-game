@@ -54,6 +54,7 @@ public sealed class OrderSkillKernelTests
             ],
             capabilities: capabilities,
             orderActions: port);
+        Assert.True(match.RegisterOrderAbility(1, 1));
         Assert.True(match.BeginBattle());
         for (var i = 0; i < 80 && match.State.Battle.PendingUnitId is null; i++)
         {

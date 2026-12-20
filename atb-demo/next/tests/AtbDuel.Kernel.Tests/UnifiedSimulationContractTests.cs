@@ -149,7 +149,7 @@ public sealed class UnifiedSimulationContractTests
         var policies = TimingPolicySet.Default;
         var capabilities = CapabilityRegistry.Baseline;
         var modules = ModuleKindRegistry.Empty;
-        var pipeline = new ActionPipeline(actions, skills, policies, capabilities, modules);
+        var pipeline = new ActionPipeline(actions, policies, capabilities, modules);
 
         var units = new[]
         {

@@ -73,6 +73,11 @@ public sealed class OrderActionKernelTests
             capabilities: capabilities,
             orderActions: port,
             tickEndObserver: observer);
+        if (port is not null)
+        {
+            Assert.True(match.RegisterOrderAbility(1, 1));
+        }
+
         Assert.True(match.BeginBattle());
         for (var i = 0; i < 20 && match.State.Battle.PendingUnitId is null; i++)
         {

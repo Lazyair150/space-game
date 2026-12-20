@@ -121,6 +121,8 @@ internal static class KernelCanonical
         w.WriteInt(skill.Value);
         w.WriteInt(skill.MaxTargets);
         w.WriteBool(skill.AllowSelf);
+        w.WriteString(skill.SourceSkillId);
+        w.WriteString(skill.DisplayName);
     }
 
     private static void WriteCommand(CanonicalWriter w, KernelCommandRecord command)
@@ -150,6 +152,18 @@ internal static class KernelCanonical
         if (command.AssemblyTrigger is AssemblyChangeTrigger trigger)
         {
             w.WriteInt((int)trigger);
+        }
+
+        w.WriteBool(command.OrderId is not null);
+        if (command.OrderId is int orderId)
+        {
+            w.WriteInt(orderId);
+        }
+
+        w.WriteBool(command.Frozen is not null);
+        if (command.Frozen is bool frozen)
+        {
+            w.WriteBool(frozen);
         }
     }
 
@@ -192,6 +206,43 @@ internal static class KernelCanonical
             WriteUnitId(w, link.Unit);
             w.WriteInt(link.DomainId);
             w.WriteInt(link.Version);
+        }
+
+        var facts = state.Facts.Export();
+        w.WriteInt(facts.Count);
+        foreach (var fact in facts)
+        {
+            w.WriteString(fact.Subject);
+            w.WriteInt((int)fact.Kind);
+            w.WriteBool(fact.Value);
+            w.WriteString(fact.Source);
+            w.WriteString(fact.Reason);
+            w.WriteLong(fact.Revision);
+            w.WriteInt(fact.RegisteredTick);
+            w.WriteInt((int)fact.Visibility);
+        }
+
+        var records = state.Registry.Records.ToArray();
+        w.WriteInt(records.Length);
+        w.WriteLong(state.Registry.Revision);
+        foreach (var record in records)
+        {
+            w.WriteString(record.Subject);
+            w.WriteInt((int)record.Kind);
+            w.WriteString(record.OwnerSubject);
+            w.WriteString(record.SourceId);
+            w.WriteInt(record.RegisteredTick);
+            w.WriteInt((int)record.Visibility);
+            w.WriteBool(record.LockSlot is not null);
+            if (record.LockSlot is ActionLockSlot lockSlot) w.WriteInt((int)lockSlot);
+            w.WriteBool(record.AbilityKind is not null);
+            if (record.AbilityKind is AbilitySourceKind abilityKind) w.WriteInt((int)abilityKind);
+            w.WriteBool(record.WeaponInstance is not null);
+            if (record.WeaponInstance is WeaponInstanceId weaponInstance) WriteWeaponInstanceId(w, weaponInstance);
+            w.WriteBool(record.OrderId is not null);
+            if (record.OrderId is int orderId) w.WriteInt(orderId);
+            w.WriteBool(record.WeaponSkill is not null);
+            if (record.WeaponSkill is SkillProfile weaponSkill) WriteSkillProfile(w, weaponSkill);
         }
     }
 

@@ -114,7 +114,9 @@ public sealed class ProjectionTests
                 PlayerSide.Player0,
                 [new ActionPlanStep { ActionId = "combat.order", OptionId = 999, OptionVersion = "bogus" }]));
         Assert.False(p0TurnRejected.Accepted);
-        Assert.Equal(ActionRejectCode.OrderNotFound, p0TurnRejected.ActionReject!.Code);
+        // No installed order source is registered, so even a forged order option is rejected
+        // as unavailable before the content port is consulted.
+        Assert.Equal(ActionRejectCode.OrderUnavailable, p0TurnRejected.ActionReject!.Code);
         var rejectJson = AuthorityFixtures.Json(p0TurnRejected);
         Assert.DoesNotContain(P0OrderMarker, rejectJson, StringComparison.Ordinal);
         Assert.DoesNotContain(P0ProducerMarker, rejectJson, StringComparison.Ordinal);

@@ -301,4 +301,15 @@ public sealed class WeaponSkillAuthorityTests
             c => c.ActionId == "prep.swap");
         Assert.Equal(3, swap.TargetUnitId);
     }
+
+    [Fact]
+    public void Candidates_omit_order_action_when_no_order_source_was_pushed()
+    {
+        using var session = CreateSession(AxeStrike, Striker(cell: 3));
+
+        var candidates = session.GetActionCandidates(PlayerSide.Player0);
+
+        Assert.DoesNotContain(candidates, c => c.ActionId == "combat.order");
+        Assert.Contains(candidates, c => c.ActionId == "combat.skill" && c.TargetUnitId == 2);
+    }
 }

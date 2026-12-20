@@ -12,7 +12,6 @@ internal sealed class ActionContext
     public ActionContext(
         TimingContext timing,
         ActionRegistry registry,
-        IReadOnlyDictionary<string, SkillProfile> skills,
         CapabilityRegistry capabilities,
         ModuleKindRegistry modules,
         IOrderActionPort? orderActions,
@@ -20,7 +19,6 @@ internal sealed class ActionContext
     {
         _timing = timing;
         Registry = registry;
-        Skills = skills;
         Capabilities = capabilities;
         Modules = modules;
         OrderActions = orderActions;
@@ -29,7 +27,6 @@ internal sealed class ActionContext
 
     public bool IsPreview { get; }
     public ActionRegistry Registry { get; }
-    public IReadOnlyDictionary<string, SkillProfile> Skills { get; }
     public CapabilityRegistry Capabilities { get; }
     public ModuleKindRegistry Modules { get; }
     public IOrderActionPort? OrderActions { get; }
@@ -37,6 +34,63 @@ internal sealed class ActionContext
     internal OrderActionPreview? VerifiedOrderPreview { get; set; }
     public MatchState State => _timing.State;
     public BattleState Battle => _timing.Battle;
+    public StateFactLedger Facts => State.Facts;
+
+    public bool IsDead(UnitId unitId) => Facts.Query(StateSubjects.Unit(unitId)).Dead;
+    public bool IsFrozen(UnitId unitId) => Facts.Query(StateSubjects.Unit(unitId)).Frozen;
+
+    /// <summary>Consumes only the ability slot pushed for the actor's current weapon instance.</summary>
+    public SkillProfile? FindRegisteredWeaponSkill(UnitState actor)
+    {
+        if (actor.Current is not { } current)
+        {
+            return null;
+        }
+
+        var subject = StateSubjects.WeaponSource(actor.Id, current.InstanceId);
+        var record = State.Registry.Find(subject);
+        var fact = Facts.Query(subject);
+        return record is { Kind: RegistryRecordKind.AbilitySource, AbilityKind: AbilitySourceKind.WeaponSkill }
+               && record.WeaponInstance?.Owner == actor.Id
+               && record.WeaponInstance?.Ordinal == current.InstanceId.Ordinal
+               && fact.Exists && !fact.Lost
+            ? record.WeaponSkill
+            : null;
+    }
+
+    public bool HasRegisteredOrderAbility(UnitId actorId, int orderId)
+    {
+        var subject = StateSubjects.OrderSource(actorId, orderId);
+        var record = State.Registry.Find(subject);
+        var fact = Facts.Query(subject);
+        return record is { Kind: RegistryRecordKind.AbilitySource, AbilityKind: AbilitySourceKind.OrderSkill }
+               && record.OrderId == orderId
+               && fact.Exists && !fact.Lost && !fact.Dead && !fact.Frozen;
+    }
+
+    public void MarkSourceLost(UnitId owner, string sourceKey, string reason)
+    {
+        var subject = StateSubjects.Ability(owner, sourceKey);
+        if (State.Registry.IsRegistered(subject))
+        {
+            Facts.SetTruth(
+                StateFactKind.Lost, subject, true,
+                subject, reason, Battle.WorldTick, StateFactVisibility.OwnerPrivate);
+        }
+    }
+
+    private void MarkDead(UnitState target)
+    {
+        target.Dead = true;
+        Facts.SetTruth(
+            StateFactKind.Dead,
+            StateSubjects.Unit(target.Id),
+            true,
+            "kernel",
+            "hp-zero",
+            Battle.WorldTick,
+            StateFactVisibility.Public);
+    }
 
     public DeterministicRng Rng =>
         IsPreview ? throw new InvalidOperationException("Preview must not access RNG.") : _timing.Rng;
@@ -95,7 +149,7 @@ internal sealed class ActionContext
         {
             if (after == 0)
             {
-                target.Dead = true;
+                MarkDead(target);
             }
 
             RecordPreview(new PreviewEffect(PreviewEffectKind.Damage, target.Id, source.Id, before - after));
@@ -105,7 +159,7 @@ internal sealed class ActionContext
         Emit(new DamageDealt(source.Id, target.Id, before - after, before, after));
         if (after == 0)
         {
-            target.Dead = true;
+            MarkDead(target);
             Emit(new UnitDied(target.Id));
         }
     }
@@ -113,7 +167,7 @@ internal sealed class ActionContext
     /// <summary>Single shared heal application: alive targets only, capped at MaxHp; zero healing still legal.</summary>
     public void ApplyHeal(UnitState source, UnitState target, int amount)
     {
-        if (target.Dead)
+        if (target.Dead || IsDead(target.Id))
         {
             return;
         }
@@ -133,9 +187,9 @@ internal sealed class ActionContext
 
 internal static class ActionTargeting
 {
-    public static bool IsLegalTarget(UnitState actor, UnitState target, TargetSide side, int range, bool allowSelf)
+    public static bool IsLegalTarget(ActionContext ctx, UnitState actor, UnitState target, TargetSide side, int range, bool allowSelf)
     {
-        if (target.Dead)
+        if (target.Dead || ctx.IsDead(target.Id) || ctx.IsFrozen(target.Id))
         {
             return false;
         }
@@ -165,7 +219,7 @@ internal static class ActionTargeting
 
     public static List<UnitState> LegalTargets(ActionContext ctx, UnitState actor, TargetSide side, int range, bool allowSelf)
         => ctx.Battle.Units
-            .Where(u => IsLegalTarget(actor, u, side, range, allowSelf))
+            .Where(u => IsLegalTarget(ctx, actor, u, side, range, allowSelf))
             .OrderBy(u => u.Id)
             .ToList();
 
@@ -188,9 +242,14 @@ internal static class ActionTargeting
             return ActionRejectCode.TargetNotFound;
         }
 
-        if (target.Dead)
+        if (target.Dead || ctx.IsDead(id))
         {
             return ActionRejectCode.TargetDead;
+        }
+
+        if (ctx.IsFrozen(id))
+        {
+            return ActionRejectCode.TargetFrozen;
         }
 
         if (side == TargetSide.Enemy)

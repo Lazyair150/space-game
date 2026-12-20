@@ -169,12 +169,18 @@ internal sealed class MatchState
     public MatchMeta Meta { get; init; } = new();
     public BattleState Battle { get; init; } = new();
     public AssemblyState Assembly { get; init; } = new();
+    /// <summary>First-class state facts; kernel-only and cloned with every transaction/preview.</summary>
+    public StateFactLedger Facts { get; init; } = new();
+    /// <summary>Battle registration book. Populated once at BeginBattle and cloned with state.</summary>
+    public BattleRegistry Registry { get; init; } = new();
 
     public MatchState Clone() => new()
     {
         Meta = Meta.Clone(),
         Battle = Battle.Clone(),
         Assembly = Assembly.Clone(),
+        Facts = Facts.Clone(),
+        Registry = Registry.Clone(),
     };
 }
 

@@ -32,6 +32,7 @@ internal sealed class TimingContext
 
     public MatchState State { get; }
     public BattleState Battle => State.Battle;
+    public StateFactLedger Facts => State.Facts;
     public DeterministicRng Rng { get; }
     public TimingPolicySet Policies { get; }
     public List<KernelEvent> Events { get; }
@@ -48,7 +49,8 @@ internal interface ITickParticipantPolicy
 
 internal sealed class DefaultTickParticipantPolicy : ITickParticipantPolicy
 {
-    public bool IsEligible(TimingContext ctx, UnitState unit) => !unit.Dead && !unit.Acted;
+    public bool IsEligible(TimingContext ctx, UnitState unit) =>
+        !unit.Dead && !unit.Acted && !ctx.Facts.Query(StateSubjects.Unit(unit.Id)).Frozen;
 
     public bool CanEnterPending(TimingContext ctx, UnitState unit) => IsEligible(ctx, unit);
 

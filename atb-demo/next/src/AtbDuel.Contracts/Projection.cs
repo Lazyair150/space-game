@@ -219,6 +219,61 @@ public sealed record ProjectedWeapon
 /// </summary>
 public sealed record ProjectedLiquidStock(int Liquid, int Count, int AvailableCount);
 
+public enum ProjectedStateFactKind
+{
+    Exists = 0,
+    Frozen = 1,
+    Dead = 2,
+    Lost = 3,
+}
+
+public enum ProjectedStateFactVisibility
+{
+    OwnerPrivate = 0,
+    Public = 1,
+}
+
+/// <summary>One first-class state fact, visible only inside an owner-full projection.</summary>
+public sealed record ProjectedStateFact
+{
+    public required string Subject { get; init; }
+    public required ProjectedStateFactKind Kind { get; init; }
+    public required bool Value { get; init; }
+    public required string Source { get; init; }
+    public required string Reason { get; init; }
+    public required int Revision { get; init; }
+    public required int Tick { get; init; }
+    public required ProjectedStateFactVisibility Visibility { get; init; }
+}
+
+public enum ProjectedRegistryRecordKind
+{
+    Entity = 0,
+    ActionSlot = 1,
+    AbilitySource = 2,
+}
+
+public enum ProjectedAbilitySourceKind
+{
+    WeaponSkill = 0,
+    OrderSkill = 1,
+}
+
+/// <summary>One registered battle subject and its source provenance (owner-full only).</summary>
+public sealed record ProjectedRegisteredSlot
+{
+    public required string Subject { get; init; }
+    public required ProjectedRegistryRecordKind Kind { get; init; }
+    public required string OwnerSubject { get; init; }
+    public required string SourceId { get; init; }
+    public required int Tick { get; init; }
+    public required ProjectedStateFactVisibility Visibility { get; init; }
+    public string? ActionSlot { get; init; }
+    public ProjectedAbilitySourceKind? SourceKind { get; init; }
+    public int? WeaponOrdinal { get; init; }
+    public int? OrderId { get; init; }
+}
+
 /// <summary>
 /// Owner-private derived "after executing this order once" resource projection. It is a
 /// prediction (current snapshot plus the engine's forwarded future deltas), never a committed
@@ -298,6 +353,10 @@ public sealed record OwnerDomainProjection
     public required IReadOnlyList<ModuleProjection> Modules { get; init; }
     public required IReadOnlyList<ReadoutProjection> Readouts { get; init; }
     public ProjectedResourceWorldDetails? World { get; init; }
+    /// <summary>Owner-only state ledger slice for this unit's subjects.</summary>
+    public required IReadOnlyList<ProjectedStateFact> StateFacts { get; init; }
+    /// <summary>Owner-only push-registration records for this unit's subjects.</summary>
+    public required IReadOnlyList<ProjectedRegisteredSlot> RegisteredSlots { get; init; }
 }
 
 /// <summary>

@@ -37,9 +37,14 @@ internal sealed class PrepSwapAction : IActionDefinition
             return ActionRejectCode.TargetNotFound;
         }
 
-        if (other.Dead)
+        if (other.Dead || ctx.IsDead(other.Id))
         {
             return ActionRejectCode.TargetDead;
+        }
+
+        if (ctx.IsFrozen(other.Id))
+        {
+            return ActionRejectCode.TargetFrozen;
         }
 
         if (other.Id == actor.Id)
@@ -224,8 +229,14 @@ internal sealed class CombatSkillAction : IActionDefinition
     private static bool TryGetSkill(ActionContext ctx, UnitState actor, out SkillProfile skill)
     {
         skill = null!;
-        var current = actor.Current;
-        return current is not null && ctx.Skills.TryGetValue(current.Profile.CategoryId, out skill!);
+        var registered = ctx.FindRegisteredWeaponSkill(actor);
+        if (registered is null)
+        {
+            return false;
+        }
+
+        skill = registered;
+        return true;
     }
 
     public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
@@ -326,6 +337,7 @@ internal sealed class CombatSkillAction : IActionDefinition
     {
         var consumed = actor.Current!;
         var promoted = actor.Reserve;
+        ctx.MarkSourceLost(actor.Id, "weapon:" + consumed.InstanceId.Ordinal, "weapon-consumed");
         actor.Current = promoted;
         actor.Reserve = null;
         if (promoted is not null)
@@ -366,6 +378,11 @@ internal sealed class CombatOrderAction : IActionDefinition
         if (step.OptionId is not int orderId)
         {
             return ActionRejectCode.OrderSelectionRequired;
+        }
+
+        if (!ctx.HasRegisteredOrderAbility(actor.Id, orderId))
+        {
+            return ActionRejectCode.OrderUnavailable;
         }
 
         if (string.IsNullOrWhiteSpace(step.OptionVersion))

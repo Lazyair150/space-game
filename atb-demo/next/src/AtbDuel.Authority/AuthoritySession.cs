@@ -157,7 +157,9 @@ public sealed partial class AuthoritySession : IDisposable
                 },
                 Value: skill.Value,
                 MaxTargets: skill.MaxTargets,
-                AllowSelf: skill.AllowSelf);
+                AllowSelf: skill.AllowSelf,
+                SourceSkillId: skill.Id,
+                DisplayName: skill.Name);
 
             if (!byCategory.TryAdd(skill.Category, profile))
             {
@@ -612,6 +614,22 @@ public sealed partial class AuthoritySession : IDisposable
             return RejectAck(envelope.IntentId, AuthorityRejectCode.AlreadyStarted);
         }
 
+        // Configuration is frozen at BeginBattle. Push only orders that are installed and enabled
+        // at that moment into the kernel's source registry; no combat-time registration is opened.
+        foreach (var pair in _domains.OrderBy(item => item.Key.Value))
+        {
+            foreach (var order in pair.Value.Modules
+                         .OfType<OrderModuleInstance>()
+                         .Where(module => module.Installed && module.Enabled)
+                         .OrderBy(module => module.Id.Value))
+            {
+                if (!_match.RegisterOrderAbility(pair.Key, order.Id.Value))
+                {
+                    return RejectAck(envelope.IntentId, AuthorityRejectCode.KernelRejected);
+                }
+            }
+        }
+
         if (!_match.BeginBattle())
         {
             return RejectAck(envelope.IntentId, AuthorityRejectCode.KernelRejected);
@@ -998,12 +1016,82 @@ public sealed partial class AuthoritySession : IDisposable
                 Modules = modules,
                 Readouts = readouts,
                 World = BuildWorldDetails(domain.CaptureResourceDetails()),
+                StateFacts = BuildOwnerStateFacts(unitId.Value),
+                RegisteredSlots = BuildOwnerRegisteredSlots(unitId.Value),
             },
             CurrentWeaponId = unit?.Current?.Profile.Id,
             ReserveWeaponId = unit?.Reserve?.Profile.Id,
             CurrentWeapon = currentWeapon,
             ReserveWeapon = reserveWeapon,
         };
+    }
+
+    private static bool IsOwnerSubject(string subject, int unitId)
+    {
+        var root = "unit:" + unitId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return string.Equals(subject, root, StringComparison.Ordinal)
+            || subject.StartsWith(root + "/", StringComparison.Ordinal);
+    }
+
+    private IReadOnlyList<ProjectedStateFact> BuildOwnerStateFacts(int unitId)
+    {
+        return _match.State.Facts.Export()
+            .Where(entry => IsOwnerSubject(entry.Subject, unitId))
+            .Select(entry => new ProjectedStateFact
+            {
+                Subject = entry.Subject,
+                Kind = entry.Kind switch
+                {
+                    StateFactKind.Exists => ProjectedStateFactKind.Exists,
+                    StateFactKind.Frozen => ProjectedStateFactKind.Frozen,
+                    StateFactKind.Dead => ProjectedStateFactKind.Dead,
+                    StateFactKind.Lost => ProjectedStateFactKind.Lost,
+                    _ => throw new InvalidOperationException("Unknown state fact kind."),
+                },
+                Value = entry.Value,
+                Source = entry.Source,
+                Reason = entry.Reason,
+                Revision = checked((int)entry.Revision),
+                Tick = entry.RegisteredTick,
+                Visibility = entry.Visibility == StateFactVisibility.Public
+                    ? ProjectedStateFactVisibility.Public
+                    : ProjectedStateFactVisibility.OwnerPrivate,
+            })
+            .ToArray();
+    }
+
+    private IReadOnlyList<ProjectedRegisteredSlot> BuildOwnerRegisteredSlots(int unitId)
+    {
+        return _match.State.Registry.Records
+            .Where(record => IsOwnerSubject(record.Subject, unitId))
+            .Select(record => new ProjectedRegisteredSlot
+            {
+                Subject = record.Subject,
+                Kind = record.Kind switch
+                {
+                    RegistryRecordKind.Entity => ProjectedRegistryRecordKind.Entity,
+                    RegistryRecordKind.ActionSlot => ProjectedRegistryRecordKind.ActionSlot,
+                    RegistryRecordKind.AbilitySource => ProjectedRegistryRecordKind.AbilitySource,
+                    _ => throw new InvalidOperationException("Unknown registry record kind."),
+                },
+                OwnerSubject = record.OwnerSubject,
+                SourceId = record.SourceId,
+                Tick = record.RegisteredTick,
+                Visibility = record.Visibility == StateFactVisibility.Public
+                    ? ProjectedStateFactVisibility.Public
+                    : ProjectedStateFactVisibility.OwnerPrivate,
+                ActionSlot = record.LockSlot?.ToString(),
+                SourceKind = record.AbilityKind switch
+                {
+                    null => null,
+                    AbilitySourceKind.WeaponSkill => ProjectedAbilitySourceKind.WeaponSkill,
+                    AbilitySourceKind.OrderSkill => ProjectedAbilitySourceKind.OrderSkill,
+                    _ => throw new InvalidOperationException("Unknown ability source kind."),
+                },
+                WeaponOrdinal = record.WeaponInstance?.Ordinal,
+                OrderId = record.OrderId,
+            })
+            .ToArray();
     }
 
     private static ModuleProjection BuildModuleProjection(ModuleInstance module)

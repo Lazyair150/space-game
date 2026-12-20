@@ -49,7 +49,7 @@ public sealed class PublicSurfaceTests
     [Fact]
     public void Version_is_preview_start()
     {
-        Assert.Equal("0.1.0-preview.8", AtbDuelApi.Version);
+        Assert.Equal("0.1.0-preview.9", AtbDuelApi.Version);
     }
 
     [Fact]
@@ -57,6 +57,7 @@ public sealed class PublicSurfaceTests
     {
         string[] expected =
         [
+
             "enum ActionLockSlot",
             "  Prep = 0",
             "  Combat = 1",
@@ -98,6 +99,8 @@ public sealed class PublicSurfaceTests
             "  OrderInfeasible = 23",
             "  OrderReadoutRequired = 24",
             "  OrderReadoutStale = 25",
+            "  ActorFrozen = 26",
+            "  TargetFrozen = 27",
             "class ActionStepPreview",
             "  prop ActionId : String",
             "  prop Effects : IReadOnlyList`1",
@@ -105,7 +108,7 @@ public sealed class PublicSurfaceTests
             "  prop Reject : ActionReject",
             "  prop StepIndex : Int32",
             "static class AtbDuelApi",
-            "  const Version : String = 0.1.0-preview.8",
+            "  const Version : String = 0.1.0-preview.9",
             "enum AuthorityRejectCode",
             "  VersionMismatch = 0",
             "  MalformedIntent = 1",
@@ -215,6 +218,8 @@ public sealed class PublicSurfaceTests
             "  prop LiquidCapacity : Int32",
             "  prop Modules : IReadOnlyList`1",
             "  prop Readouts : IReadOnlyList`1",
+            "  prop RegisteredSlots : IReadOnlyList`1",
+            "  prop StateFacts : IReadOnlyList`1",
             "  prop World : ProjectedResourceWorldDetails",
             "class OwnerUnitProjection",
             "  prop CurrentWeapon : ProjectedWeapon",
@@ -251,6 +256,9 @@ public sealed class PublicSurfaceTests
             "  WeaponConsumed = 4",
             "  RandomChoice = 5",
             "  OrderAction = 6",
+            "enum ProjectedAbilitySourceKind",
+            "  WeaponSkill = 0",
+            "  OrderSkill = 1",
             "class ProjectedEvent",
             "  prop ActionId : String",
             "  prop ActualCost : Nullable`1",
@@ -370,6 +378,21 @@ public sealed class PublicSurfaceTests
             "  prop Liquid : Int32",
             "  prop OutputKind : Int32",
             "  prop Shape : String",
+            "class ProjectedRegisteredSlot",
+            "  prop ActionSlot : String",
+            "  prop Kind : ProjectedRegistryRecordKind",
+            "  prop OrderId : Nullable`1",
+            "  prop OwnerSubject : String",
+            "  prop SourceId : String",
+            "  prop SourceKind : Nullable`1",
+            "  prop Subject : String",
+            "  prop Tick : Int32",
+            "  prop Visibility : ProjectedStateFactVisibility",
+            "  prop WeaponOrdinal : Nullable`1",
+            "enum ProjectedRegistryRecordKind",
+            "  Entity = 0",
+            "  ActionSlot = 1",
+            "  AbilitySource = 2",
             "class ProjectedReplay",
             "  prop ApiVersion : String",
             "  prop Events : IReadOnlyList`1",
@@ -390,6 +413,23 @@ public sealed class PublicSurfaceTests
             "enum ProjectedSkillTargetSide",
             "  Enemy = 0",
             "  Ally = 1",
+            "class ProjectedStateFact",
+            "  prop Kind : ProjectedStateFactKind",
+            "  prop Reason : String",
+            "  prop Revision : Int32",
+            "  prop Source : String",
+            "  prop Subject : String",
+            "  prop Tick : Int32",
+            "  prop Value : Boolean",
+            "  prop Visibility : ProjectedStateFactVisibility",
+            "enum ProjectedStateFactKind",
+            "  Exists = 0",
+            "  Frozen = 1",
+            "  Dead = 2",
+            "  Lost = 3",
+            "enum ProjectedStateFactVisibility",
+            "  OwnerPrivate = 0",
+            "  Public = 1",
             "class ProjectedWeapon",
             "  prop CategoryId : String",
             "  prop DamagePerHit : Int32",
@@ -515,7 +555,6 @@ public sealed class PublicSurfaceTests
             "  Player1 = 1",
             "  Spectator = 2",
         ];
-
         Assert.Equal(expected, DescribePublicSurface());
     }
 }

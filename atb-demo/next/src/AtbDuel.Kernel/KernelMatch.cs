@@ -26,6 +26,7 @@ internal sealed class KernelMatch
     private readonly ITickEndObserver? _tickEndObserver;
     private readonly List<KernelCommandRecord> _commands = [];
     private readonly List<LoggedKernelEvent> _events = [];
+    private readonly List<PendingOrderAbility> _pendingOrderAbilities = [];
     private MatchState _state;
     private DeterministicRng _rng;
     private int _nextSequence = 1;
@@ -58,7 +59,7 @@ internal sealed class KernelMatch
         _cellsPerSide = cellsPerSide;
         _tickEndObserver = tickEndObserver;
         _reconciler = new TimingReconciler(policies, cellsPerSide);
-        _actionPipeline = new ActionPipeline(actions, skills, policies, capabilities, modules, orderActions);
+        _actionPipeline = new ActionPipeline(actions, policies, capabilities, modules, orderActions);
     }
 
     public MatchState State => _state;
@@ -332,6 +333,7 @@ internal sealed class KernelMatch
                 return false;
             }
 
+            RegisterBattleBlueprint(ctx);
             battle.Phase = KernelPhase.Battle;
             battle.Round = 1;
             _reconciler.StartRound(ctx);
@@ -339,6 +341,62 @@ internal sealed class KernelMatch
             return true;
         }),
         new KernelCommandRecord(KernelCommandIds.BeginBattle));
+
+    /// <summary>
+    /// Pushes an installed order ability as an owner-private source slot before the single
+    /// BeginBattle registration batch. No dynamic registration is accepted after battle starts.
+    /// </summary>
+    public bool RegisterOrderAbility(int unitId, int orderId) => RegisterOrderAbility(new UnitId(unitId), orderId);
+
+    public bool RegisterOrderAbility(UnitId unitId, int orderId)
+    {
+        if (_state.Battle.Phase != KernelPhase.Setup
+            || orderId <= 0
+            || _state.Battle.Find(unitId) is null
+            || _pendingOrderAbilities.Contains(new PendingOrderAbility(unitId, orderId)))
+        {
+            return false;
+        }
+
+        _pendingOrderAbilities.Add(new PendingOrderAbility(unitId, orderId));
+        _commands.Add(new KernelCommandRecord(
+            KernelCommandIds.RegisterOrderAbility, UnitId: unitId, OrderId: orderId));
+        return true;
+    }
+
+    /// <summary>
+    /// Derives executable source slots for the current state/actor. This is candidate-source
+    /// derivation only; ActionPipeline remains the single legality validator and simulator.
+    /// </summary>
+    public IReadOnlyList<DerivedActionSource> DeriveActionSources(UnitId actorId)
+        => ActionSourceDeriver.Derive(_state, _actions, actorId);
+
+    /// <summary>Authoritative frozen fact; no new player-facing management operation is added.</summary>
+    public bool SetFrozen(UnitId id, bool frozen) => RecordIf(
+        Run(ctx =>
+        {
+            if (ctx.Battle.Phase != KernelPhase.Battle || ctx.Battle.Find(id) is not { } unit || unit.Dead)
+            {
+                return false;
+            }
+
+            var subject = StateSubjects.Unit(id);
+            if (!ctx.Facts.Query(subject).Exists || ctx.Facts.Query(subject).Frozen == frozen)
+            {
+                return false;
+            }
+
+            ctx.Facts.SetTruth(
+                StateFactKind.Frozen,
+                subject,
+                frozen,
+                "kernel",
+                frozen ? "command-frozen" : "command-unfrozen",
+                ctx.Battle.WorldTick,
+                StateFactVisibility.Public);
+            return true;
+        }),
+        new KernelCommandRecord(KernelCommandIds.SetFrozen, UnitId: id, Frozen: frozen));
 
     public bool AdvanceTick()
     {
@@ -443,13 +501,21 @@ internal sealed class KernelMatch
             }
 
             var actor = battle.Find(id);
-            if (actor is null || actor.Dead)
+            if (actor is null || actor.Dead || ctx.Facts.Query(StateSubjects.Unit(id)).Dead)
             {
                 return false;
             }
 
             actor.Hp = 0;
             actor.Dead = true;
+            ctx.Facts.SetTruth(
+                StateFactKind.Dead,
+                StateSubjects.Unit(id),
+                true,
+                "kernel",
+                "admin-kill",
+                battle.WorldTick,
+                StateFactVisibility.Public);
             _reconciler.Reconcile(ctx, TimingChangeReason.UnitDied);
             return true;
         }),
@@ -563,6 +629,26 @@ internal sealed class KernelMatch
 
                 return match.BeginBattle() ? null : ReplayFailureCode.CommandRejected;
 
+            case KernelCommandIds.RegisterOrderAbility:
+                if (command.Plan is not null || command.UnitId is not UnitId orderUnit
+                    || command.OrderId is not int orderId || command.NewTarget is not null
+                    || command.AssemblyTrigger is not null || command.Frozen is not null)
+                {
+                    return ReplayFailureCode.MalformedCommand;
+                }
+
+                return match.RegisterOrderAbility(orderUnit, orderId) ? null : ReplayFailureCode.CommandRejected;
+
+            case KernelCommandIds.SetFrozen:
+                if (command.Plan is not null || command.UnitId is not UnitId frozenUnit
+                    || command.Frozen is not bool frozen || command.NewTarget is not null
+                    || command.AssemblyTrigger is not null || command.OrderId is not null)
+                {
+                    return ReplayFailureCode.MalformedCommand;
+                }
+
+                return match.SetFrozen(frozenUnit, frozen) ? null : ReplayFailureCode.CommandRejected;
+
             case KernelCommandIds.AdvanceTick:
                 if (command.Plan is not null || command.UnitId is not null || command.NewTarget is not null || command.AssemblyTrigger is not null)
                 {
@@ -630,6 +716,66 @@ internal sealed class KernelMatch
         }
 
         return copy;
+    }
+
+    private void RegisterBattleBlueprint(TimingContext ctx)
+    {
+        var facts = ctx.State.Facts;
+        var registry = ctx.State.Registry;
+        var tick = ctx.Battle.WorldTick;
+        foreach (var unit in ctx.Battle.Units.OrderBy(item => item.Id))
+        {
+            var unitSubject = StateSubjects.Unit(unit.Id);
+            registry.Register(new RegistryRecord(
+                unitSubject, RegistryRecordKind.Entity, unitSubject, "kernel.match", tick, StateFactVisibility.Public), facts);
+
+            if (unit.Dead || unit.Hp == 0)
+            {
+                facts.SetTruth(StateFactKind.Dead, unitSubject, true, "kernel.seed", "seeded-dead", tick, StateFactVisibility.Public);
+            }
+
+            registry.Register(new RegistryRecord(
+                StateSubjects.ActionSlot(unit.Id, ActionLockSlot.Prep),
+                RegistryRecordKind.ActionSlot, unitSubject, "baseline.prep", tick, StateFactVisibility.OwnerPrivate,
+                LockSlot: ActionLockSlot.Prep), facts);
+            registry.Register(new RegistryRecord(
+                StateSubjects.ActionSlot(unit.Id, ActionLockSlot.Combat),
+                RegistryRecordKind.ActionSlot, unitSubject, "baseline.combat", tick, StateFactVisibility.OwnerPrivate,
+                LockSlot: ActionLockSlot.Combat), facts);
+
+            foreach (var weapon in new[] { unit.Current, unit.Reserve })
+            {
+                if (weapon is null || !_skills.TryGetValue(weapon.Profile.CategoryId, out var skill))
+                {
+                    continue;
+                }
+
+                registry.Register(new RegistryRecord(
+                    StateSubjects.WeaponSource(unit.Id, weapon.InstanceId),
+                    RegistryRecordKind.AbilitySource,
+                    unitSubject,
+                    "weapon.instance",
+                    tick,
+                    StateFactVisibility.OwnerPrivate,
+                    AbilityKind: AbilitySourceKind.WeaponSkill,
+                    WeaponInstance: weapon.InstanceId,
+                    WeaponSkill: skill), facts);
+            }
+        }
+
+        foreach (var pending in _pendingOrderAbilities.OrderBy(item => item.Owner).ThenBy(item => item.OrderId))
+        {
+            var unitSubject = StateSubjects.Unit(pending.Owner);
+            registry.Register(new RegistryRecord(
+                StateSubjects.OrderSource(pending.Owner, pending.OrderId),
+                RegistryRecordKind.AbilitySource,
+                unitSubject,
+                "order.module",
+                tick,
+                StateFactVisibility.OwnerPrivate,
+                AbilityKind: AbilitySourceKind.OrderSkill,
+                OrderId: pending.OrderId), facts);
+        }
     }
 
     private static KernelCommandRecord CloneCommand(KernelCommandRecord command) => command with

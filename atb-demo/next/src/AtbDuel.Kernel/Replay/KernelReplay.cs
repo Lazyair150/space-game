@@ -32,6 +32,8 @@ internal static class KernelCommandIds
     public const string Kill = "kill";
     public const string RescheduleTarget = "rescheduleTarget";
     public const string CommitAssemblyChange = "commitAssemblyChange";
+    public const string RegisterOrderAbility = "registerOrderAbility";
+    public const string SetFrozen = "setFrozen";
 }
 
 /// <summary>One accepted kernel command. Rejected commands never enter the log.</summary>
@@ -40,7 +42,9 @@ internal sealed record KernelCommandRecord(
     KernelPlan? Plan = null,
     UnitId? UnitId = null,
     int? NewTarget = null,
-    AssemblyChangeTrigger? AssemblyTrigger = null);
+    AssemblyChangeTrigger? AssemblyTrigger = null,
+    int? OrderId = null,
+    bool? Frozen = null);
 
 /// <summary>
 /// Self-contained authoritative replay log: initial configuration, accepted commands,

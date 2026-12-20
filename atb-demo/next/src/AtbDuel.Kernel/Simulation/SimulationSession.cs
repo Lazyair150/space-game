@@ -69,7 +69,8 @@ internal sealed record SimulationFrame(
 /// <summary>Pure trace result: the projected steps and their per-step frames from ONE Simulate.</summary>
 internal sealed record SimulationTrace(
     IReadOnlyList<ActionStepPreview> Steps,
-    IReadOnlyList<SimulationFrame> Frames);
+    IReadOnlyList<SimulationFrame> Frames,
+    MatchState AfterState);
 
 /// <summary>
 /// G3 interactive simulation base (kernel-internal, owner-private by construction — it never
@@ -100,6 +101,7 @@ internal sealed class SimulationSession
 
         var trace = pipeline.SimulateTrace(_root, actorId, new KernelPlan(steps));
         Frames = trace.Frames;
+        Sources = pipeline.DeriveSources(trace.AfterState, actorId);
         Snapshot = Frames.Count > 0
             ? Frames[^1].After
             : SimulationSnapshot.Capture(_root);
@@ -115,6 +117,9 @@ internal sealed class SimulationSession
     public IReadOnlyList<PlanStep> Steps => _steps;
 
     public IReadOnlyList<SimulationFrame> Frames { get; }
+
+    /// <summary>Push-registered candidate sources after this trail's accepted step prefix.</summary>
+    internal IReadOnlyList<DerivedActionSource> Sources { get; }
 
     /// <summary>Public-parameter state after the last step (or the root state on an empty trail).</summary>
     public SimulationSnapshot Snapshot { get; }

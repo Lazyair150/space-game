@@ -236,7 +236,17 @@ internal sealed class IntegratedDuelHarness : IDisposable
     }
 
     public AssemblyChangeResult Install(int unitId, ModuleInstanceId moduleId, AssemblyChangeTrigger trigger)
-        => ApplyAssemblyChange(unitId, trigger, d => d.Install(moduleId));
+    {
+        var result = ApplyAssemblyChange(unitId, trigger, d => d.Install(moduleId));
+        if (result.Accepted && Domain(unitId).Modules.OfType<OrderModuleInstance>().Any(m => m.Id == moduleId))
+        {
+            // This test harness is the pre-Authority composition root: like AuthoritySetup, it
+            // explicitly pushes an installed order's ability source before the battle begins.
+            _match.RegisterOrderAbility(new UnitId(unitId), moduleId.Value);
+        }
+
+        return result;
+    }
 
     public AssemblyChangeResult Uninstall(int unitId, ModuleInstanceId moduleId, AssemblyChangeTrigger trigger)
         => ApplyAssemblyChange(unitId, trigger, d => d.Uninstall(moduleId));
