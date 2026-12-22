@@ -78,19 +78,41 @@ try {
   const resources = await evaluate(`(() => [...document.querySelectorAll(".loadout-section")].filter(node => !node.hidden).length)`);
   if (resources < 2) throw new Error("Producer/workbench editor not visible: " + resources);
   await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "技能与订单").click(); return true; })()`);
-  const skills = await evaluate(`(() => ({ sections: [...document.querySelectorAll(".loadout-section")].filter(node => !node.hidden).length, items: document.querySelectorAll(".loadout-item").length }))()`);
-  if (skills.sections !== 1 || !skills.items) throw new Error("Order/skill editor not visible: " + JSON.stringify(skills));
+  const skills = await evaluate(`(() => {
+    const sections = [...document.querySelectorAll(".loadout-section")].filter(node => !node.hidden);
+    const inventory = state?.preparation?.view?.skillInventory ?? [];
+    const groups = sections[0] ? [...sections[0].querySelectorAll(".loadout-item")] : [];
+    const weaponGroup = groups[1];
+    const weaponSelect = weaponGroup?.querySelector("select");
+    const weaponSkill = inventory.find(item => item.kind === "Weapon");
+    if (!weaponSkill || !weaponSelect) return { sections: sections.length, inventory: inventory.length, selectedSkillId: null };
+    const option = [...weaponSelect.options].find(item => item.value === weaponSkill.instanceId && !item.disabled);
+    if (option) {
+      weaponSelect.value = option.value;
+      weaponSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    return { sections: sections.length, inventory: inventory.length, selectedSkillId: weaponSelect.value, weaponGroupCount: groups.length };
+  })()`);
+  if (skills.sections !== 2 || skills.inventory < 1 || !skills.selectedSkillId || skills.weaponGroupCount !== 3)
+    throw new Error("Public skill inventory/weapon slot editor not visible or selectable: " + JSON.stringify(skills));
   await evaluate(`(() => { const save = [...document.querySelectorAll(".roster-slot button")].find(node => node.textContent.trim() === "保存此槽位"); if (!save) throw new Error("Save slot control missing."); save.click(); return true; })()`);
   const saved = await evaluate(`(async () => {
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
       const current = await (await fetch("/api/state")).json();
       const slot = current.preparation?.view?.draftSlots?.[0];
-      if (slot?.roleId) return { roleId: slot.roleId, currentWeaponId: slot.currentWeaponId, reserveWeaponId: slot.reserveWeaponId, revision: current.preparation.view.revision };
+      if (slot?.roleId) return {
+        roleId: slot.roleId,
+        currentWeaponId: slot.currentWeaponId,
+        reserveWeaponId: slot.reserveWeaponId,
+        currentWeaponSkillInstanceIds: slot.currentWeaponSkillInstanceIds ?? [],
+        revision: current.preparation.view.revision
+      };
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     return null;
   })()`);
-  if (!saved || saved.roleId !== roleChosen || saved.currentWeaponId !== currentWeapon || saved.reserveWeaponId !== reserveWeapon || saved.currentWeaponId === saved.reserveWeaponId) throw new Error("Configuration did not persist to Host: " + JSON.stringify({ saved, roleChosen, currentWeapon, reserveWeapon }));
-  console.log("Preparation browser E2E passed: role, current/reserve weapons, resource workspace, skill/order workspace and persisted Authority configuration.");
+  if (!saved || saved.roleId !== roleChosen || saved.currentWeaponId !== currentWeapon || saved.reserveWeaponId !== reserveWeapon || saved.currentWeaponId === saved.reserveWeaponId || !saved.currentWeaponSkillInstanceIds.includes(skills.selectedSkillId))
+    throw new Error("Configuration did not persist to Host: " + JSON.stringify({ saved, roleChosen, currentWeapon, reserveWeapon, selectedSkillId: skills.selectedSkillId }));
+  console.log("Preparation browser E2E passed: role, current/reserve weapons, public skill inventory installation, resource workspace, order workspace and persisted Authority configuration.");
 } finally { socket.close(); }
