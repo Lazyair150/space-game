@@ -235,6 +235,7 @@ public static class ContentPackV2Codec
                         writer.WriteNumber("difficulty", tier.Difficulty);
                         writer.WriteNumber("value", tier.Value);
                         writer.WriteNumber("maxTargets", tier.MaxTargets);
+                        writer.WriteNumber("minimumTotalJars", tier.MinimumTotalJars);
                         writer.WriteEndObject();
                     }
                     writer.WriteEndArray();
@@ -694,8 +695,11 @@ public static class ContentPackV2Codec
             var difficulty = ReadInt(item, "difficulty", tierPath, errors);
             var value = ReadInt(item, "value", tierPath, errors);
             var maxTargets = ReadInt(item, "maxTargets", tierPath, errors);
-            if (difficulty is int d && value is int v && maxTargets is int m)
-                result.Add(new SkillPowerTierDefinition(d, v, m));
+            var minimumTotalJars = item.TryGetProperty("minimumTotalJars", out _)
+                ? ReadInt(item, "minimumTotalJars", tierPath, errors)
+                : 1;
+            if (difficulty is int d && value is int v && maxTargets is int m && minimumTotalJars is int jars)
+                result.Add(new SkillPowerTierDefinition(d, v, m, jars));
             index++;
         }
         return result;
