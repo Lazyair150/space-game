@@ -1872,7 +1872,7 @@ function prepOrderWire(item) {
       count: req.count,
     })),
     difficulty: item.difficulty,
-    skillId: item.skillId,
+    skillId: null,
   };
 }
 
@@ -2203,7 +2203,7 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
   orderHead.appendChild(el("b", "", `订单与技能 · ${editor.orders.length}`));
   orderHead.appendChild(button("清空", () => { editor.orders = []; render(); }, "ghost small"));
   order.appendChild(orderHead);
-  order.appendChild(el("div", "loadout-sub", "订单绑定一个技能；难度由技能强度派生（难度 = Skill.Value），任一绑定订单 Delivered 才触发一次技能。同技能可被多订单共享。"));
+  order.appendChild(el("div", "loadout-sub", "订单只声明资源需求与难度，不直接拥有技能。技能实例在上方配置自己的启动订单方案组；订单 Delivered 后，Authority 按技能实例的方案绑定触发效果。"));
   for (const item of editor.orders) {
     const row = el("div", "loadout-item");
     const rowHead = el("div", "loadout-item-head");
@@ -2211,16 +2211,9 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
     rowHead.appendChild(el("span", "mono muted", item.definitionId));
     row.appendChild(rowHead);
     const grid = el("div", "loadout-fields");
-    const skillOptions = (prep.skills ?? []).map((skill) => ({ value: skill.id, label: `${skill.name} · 强度 ${skill.value}` }));
-    grid.appendChild(prepSelect("绑定技能", item.skillId ?? (prep.skills ?? [])[0]?.id ?? "", skillOptions, (value) => {
-      item.skillId = value;
-      item.difficulty = prepSkill(prep, value)?.value ?? 0;
-      render();
-    }));
     grid.appendChild(prepSelect("订单类型", item.type, [{ value: "A", label: "A 型" }, { value: "B", label: "B 型" }], (value) => { item.type = value; render(); }));
     row.appendChild(grid);
-    const selectedSkill = prepSkill(prep, item.skillId);
-    row.appendChild(el("div", "loadout-sub", `难度 ${item.difficulty} = 技能强度 ${selectedSkill?.value ?? "?"}（保存时由 Authority 再校验）；需求液性固定为${prepLiquidName(liquid)}。`));
+    row.appendChild(el("div", "loadout-sub", `资源难度 ${item.difficulty}（由订单模板定义）；技能效果强度由绑定该订单的 SkillInstance 启动方案决定。需求液性固定为${prepLiquidName(liquid)}。`));
     for (const req of item.requirements ?? []) {
       const reqRow = el("div", "requirement-row");
       reqRow.appendChild(prepSelect("需求形状", prepShapeId(req.shape ?? req.shapeId), (prep.shapes ?? []).map((shape) => ({ value: shape.id, label: shape.name })), (value) => { req.shape = prepShapeValue(value); render(); }));
@@ -2243,9 +2236,8 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
   }
   const usedOrders = new Set(editor.orders.map((item) => item.definitionId));
   const orderOptions = (prep.orders ?? []).map((item) => {
-      const skill = prepSkill(prep, item.skillId);
       const used = usedOrders.has(item.definitionId);
-      return { value: item.definitionId, label: `${item.definitionId} · ${item.type}型 · ${skill?.name ?? "未绑定"}（强度 ${skill?.value ?? "?"}）${used ? "（已选）" : ""}`, disabled: used };
+      return { value: item.definitionId, label: `${item.definitionId} · ${item.type}型 · 资源难度 ${item.difficulty}${used ? "（已选）" : ""}`, disabled: used };
     });
   order.appendChild(prepLibraryAdd(
     prep, "订单/技能库", orderOptions,
