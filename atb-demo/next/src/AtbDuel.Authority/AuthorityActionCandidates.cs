@@ -115,8 +115,7 @@ public sealed partial class AuthoritySession
                     foreach (var plan in skillInstance.OrderPlans.OrderBy(item => item.Id, StringComparer.Ordinal))
                     {
                         foreach (var order in skillDomain.Modules.OfType<OrderModuleInstance>()
-                                     .Where(order => string.Equals(order.Definition.DefinitionId, plan.OrderDefinitionId, StringComparison.Ordinal)
-                                         && order.Definition.Difficulty == plan.Difficulty)
+                                     .Where(order => string.Equals(order.Definition.DefinitionId, plan.OrderDefinitionId, StringComparison.Ordinal))
                                      .OrderBy(order => order.Id.Value))
                         {
                             if (!TryResolveSkillOrderCandidate(skillDomain, order.Id.Value, skillInstance, plan,
