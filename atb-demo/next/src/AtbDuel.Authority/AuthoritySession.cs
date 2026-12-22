@@ -219,7 +219,7 @@ public sealed partial class AuthoritySession : IDisposable
                         .Where(grant => string.Equals(grant.SkillDefinitionId, definitionId, StringComparison.Ordinal))
                         .Select(grant => new SkillOrderPlanDefinition(grant.Id, grant.OrderDefinitionId, grant.Difficulty))
                         .ToArray();
-                    if (plans.Count == 0 && unit.Domain.Role.World.Order.SkillId == definitionId)
+                    if (plans.Length == 0 && unit.Domain.Role.World.Order.SkillId == definitionId)
                     {
                         var order = unit.Domain.Role.World.Order;
                         plans =
