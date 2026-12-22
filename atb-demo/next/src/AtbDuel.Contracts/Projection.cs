@@ -326,6 +326,7 @@ public enum ProjectedAbilitySourceKind
 {
     WeaponSkill = 0,
     OrderSkill = 1,
+    CharacterSkill = 2,
 }
 
 /// <summary>One registered battle subject and its source provenance (owner-full only).</summary>
