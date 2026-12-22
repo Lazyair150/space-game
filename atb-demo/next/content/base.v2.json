@@ -1,7 +1,7 @@
 {
-  "contentVersion": "2.6.0",
+  "contentVersion": "2.7.0",
   "packId": "base",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "weaponCategories": [
     {
       "id": "axe_hammer",
@@ -45,7 +45,24 @@
       "targetMode": "Single",
       "tickModifier": 3,
       "weight": "重",
-      "note": "开山大斧，沉如磐石，tick 上限 +3"
+      "note": "开山大斧，沉如磐石，tick 上限 +3",
+      "defaultSkillIds": [
+        "sk_axe"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_axe",
+          "id": "plan:order.01",
+          "orderDefinitionId": "order.01",
+          "difficulty": 5
+        },
+        {
+          "skillDefinitionId": "sk_axe",
+          "id": "plan:order.07",
+          "orderDefinitionId": "order.07",
+          "difficulty": 5
+        }
+      ]
     },
     {
       "id": "w02",
@@ -57,7 +74,24 @@
       "targetMode": "Single",
       "tickModifier": 3,
       "weight": "重",
-      "note": "大锤沉重，tick 上限 +3"
+      "note": "大锤沉重，tick 上限 +3",
+      "defaultSkillIds": [
+        "sk_axe"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_axe",
+          "id": "plan:order.01",
+          "orderDefinitionId": "order.01",
+          "difficulty": 5
+        },
+        {
+          "skillDefinitionId": "sk_axe",
+          "id": "plan:order.07",
+          "orderDefinitionId": "order.07",
+          "difficulty": 5
+        }
+      ]
     },
     {
       "id": "w03",
@@ -69,7 +103,24 @@
       "targetMode": "Single",
       "tickModifier": 0,
       "weight": "中",
-      "note": "剑身适中，tick 上限不变"
+      "note": "剑身适中，tick 上限不变",
+      "defaultSkillIds": [
+        "sk_sword"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "plan:order.02",
+          "orderDefinitionId": "order.02",
+          "difficulty": 3
+        },
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "plan:order.08",
+          "orderDefinitionId": "order.08",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "w04",
@@ -81,7 +132,24 @@
       "targetMode": "Single",
       "tickModifier": 2,
       "weight": "重",
-      "note": "大环厚重，tick 上限 +2"
+      "note": "大环厚重，tick 上限 +2",
+      "defaultSkillIds": [
+        "sk_sword"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "plan:order.02",
+          "orderDefinitionId": "order.02",
+          "difficulty": 3
+        },
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "plan:order.08",
+          "orderDefinitionId": "order.08",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "w05",
@@ -93,7 +161,24 @@
       "targetMode": "Single",
       "tickModifier": -3,
       "weight": "轻",
-      "note": "匕首轻灵，tick 上限 -3，出手极快"
+      "note": "匕首轻灵，tick 上限 -3，出手极快",
+      "defaultSkillIds": [
+        "sk_dagger"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "plan:order.03",
+          "orderDefinitionId": "order.03",
+          "difficulty": 5
+        },
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "plan:order.09",
+          "orderDefinitionId": "order.09",
+          "difficulty": 5
+        }
+      ]
     },
     {
       "id": "w06",
@@ -105,7 +190,24 @@
       "targetMode": "Single",
       "tickModifier": -2,
       "weight": "轻",
-      "note": "短刺轻巧，tick 上限 -2"
+      "note": "短刺轻巧，tick 上限 -2",
+      "defaultSkillIds": [
+        "sk_dagger"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "plan:order.03",
+          "orderDefinitionId": "order.03",
+          "difficulty": 5
+        },
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "plan:order.09",
+          "orderDefinitionId": "order.09",
+          "difficulty": 5
+        }
+      ]
     },
     {
       "id": "w07",
@@ -117,7 +219,24 @@
       "targetMode": "Single",
       "tickModifier": 2,
       "weight": "重",
-      "note": "丈八长枪沉滞，tick 上限 +2"
+      "note": "丈八长枪沉滞，tick 上限 +2",
+      "defaultSkillIds": [
+        "sk_spear"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "plan:order.04",
+          "orderDefinitionId": "order.04",
+          "difficulty": 4
+        },
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "plan:order.10",
+          "orderDefinitionId": "order.10",
+          "difficulty": 4
+        }
+      ]
     },
     {
       "id": "w08",
@@ -129,7 +248,24 @@
       "targetMode": "Single",
       "tickModifier": 1,
       "weight": "偏重",
-      "note": "长枪略沉，tick 上限 +1"
+      "note": "长枪略沉，tick 上限 +1",
+      "defaultSkillIds": [
+        "sk_spear"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "plan:order.04",
+          "orderDefinitionId": "order.04",
+          "difficulty": 4
+        },
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "plan:order.10",
+          "orderDefinitionId": "order.10",
+          "difficulty": 4
+        }
+      ]
     },
     {
       "id": "w09",
@@ -141,7 +277,24 @@
       "targetMode": "Group",
       "tickModifier": 0,
       "weight": "中",
-      "note": "角弓适中，tick 上限不变"
+      "note": "角弓适中，tick 上限不变",
+      "defaultSkillIds": [
+        "sk_bow"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "plan:order.05",
+          "orderDefinitionId": "order.05",
+          "difficulty": 2
+        },
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "plan:order.11",
+          "orderDefinitionId": "order.11",
+          "difficulty": 2
+        }
+      ]
     },
     {
       "id": "w10",
@@ -153,7 +306,24 @@
       "targetMode": "Group",
       "tickModifier": 2,
       "weight": "重",
-      "note": "连弩笨重，tick 上限 +2"
+      "note": "连弩笨重，tick 上限 +2",
+      "defaultSkillIds": [
+        "sk_bow"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "plan:order.05",
+          "orderDefinitionId": "order.05",
+          "difficulty": 2
+        },
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "plan:order.11",
+          "orderDefinitionId": "order.11",
+          "difficulty": 2
+        }
+      ]
     },
     {
       "id": "w11",
@@ -165,7 +335,24 @@
       "targetMode": "Random",
       "tickModifier": 3,
       "weight": "重",
-      "note": "链锤沉滞，tick 上限 +3"
+      "note": "链锤沉滞，tick 上限 +3",
+      "defaultSkillIds": [
+        "sk_hidden"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "plan:order.06",
+          "orderDefinitionId": "order.06",
+          "difficulty": 3
+        },
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "plan:order.12",
+          "orderDefinitionId": "order.12",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "w12",
@@ -177,7 +364,24 @@
       "targetMode": "Random",
       "tickModifier": -2,
       "weight": "轻",
-      "note": "袖镖轻巧，tick 上限 -2"
+      "note": "袖镖轻巧，tick 上限 -2",
+      "defaultSkillIds": [
+        "sk_hidden"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "plan:order.06",
+          "orderDefinitionId": "order.06",
+          "difficulty": 3
+        },
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "plan:order.12",
+          "orderDefinitionId": "order.12",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "w13",
@@ -189,7 +393,24 @@
       "targetMode": "Single",
       "tickModifier": 2,
       "weight": "重",
-      "note": "石斧沉重，tick 上限 +2"
+      "note": "石斧沉重，tick 上限 +2",
+      "defaultSkillIds": [
+        "sk_axe"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_axe",
+          "id": "plan:order.01",
+          "orderDefinitionId": "order.01",
+          "difficulty": 5
+        },
+        {
+          "skillDefinitionId": "sk_axe",
+          "id": "plan:order.07",
+          "orderDefinitionId": "order.07",
+          "difficulty": 5
+        }
+      ]
     },
     {
       "id": "w14",
@@ -201,7 +422,24 @@
       "targetMode": "Single",
       "tickModifier": -1,
       "weight": "轻",
-      "note": "雁翎刀轻灵，tick 上限 -1"
+      "note": "雁翎刀轻灵，tick 上限 -1",
+      "defaultSkillIds": [
+        "sk_sword"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "plan:order.02",
+          "orderDefinitionId": "order.02",
+          "difficulty": 3
+        },
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "plan:order.08",
+          "orderDefinitionId": "order.08",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "w15",
@@ -213,7 +451,24 @@
       "targetMode": "Single",
       "tickModifier": -2,
       "weight": "轻",
-      "note": "鱼肠短剑轻捷，tick 上限 -2"
+      "note": "鱼肠短剑轻捷，tick 上限 -2",
+      "defaultSkillIds": [
+        "sk_dagger"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "plan:order.03",
+          "orderDefinitionId": "order.03",
+          "difficulty": 5
+        },
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "plan:order.09",
+          "orderDefinitionId": "order.09",
+          "difficulty": 5
+        }
+      ]
     },
     {
       "id": "w16",
@@ -225,7 +480,24 @@
       "targetMode": "Single",
       "tickModifier": 1,
       "weight": "偏重",
-      "note": "钢枪略沉，tick 上限 +1"
+      "note": "钢枪略沉，tick 上限 +1",
+      "defaultSkillIds": [
+        "sk_spear"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "plan:order.04",
+          "orderDefinitionId": "order.04",
+          "difficulty": 4
+        },
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "plan:order.10",
+          "orderDefinitionId": "order.10",
+          "difficulty": 4
+        }
+      ]
     },
     {
       "id": "w17",
@@ -237,7 +509,24 @@
       "targetMode": "Group",
       "tickModifier": 2,
       "weight": "重",
-      "note": "铁胎硬弓沉重，tick 上限 +2"
+      "note": "铁胎硬弓沉重，tick 上限 +2",
+      "defaultSkillIds": [
+        "sk_bow"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "plan:order.05",
+          "orderDefinitionId": "order.05",
+          "difficulty": 2
+        },
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "plan:order.11",
+          "orderDefinitionId": "order.11",
+          "difficulty": 2
+        }
+      ]
     },
     {
       "id": "w18",
@@ -249,7 +538,24 @@
       "targetMode": "Random",
       "tickModifier": -1,
       "weight": "轻",
-      "note": "透骨钉轻细，tick 上限 -1"
+      "note": "透骨钉轻细，tick 上限 -1",
+      "defaultSkillIds": [
+        "sk_hidden"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "plan:order.06",
+          "orderDefinitionId": "order.06",
+          "difficulty": 3
+        },
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "plan:order.12",
+          "orderDefinitionId": "order.12",
+          "difficulty": 3
+        }
+      ]
     }
   ],
   "skills": [
@@ -264,7 +570,15 @@
       "value": 5,
       "maxTargets": 1,
       "allowSelf": false,
-      "note": "凝聚全身之力劈出一击，足以重创乃至当场击倒一名敌人。"
+      "note": "凝聚全身之力劈出一击，足以重创乃至当场击倒一名敌人。",
+      "powerTiers": [
+        {
+          "difficulty": 5,
+          "value": 5,
+          "maxTargets": 1,
+          "minimumTotalJars": 2
+        }
+      ]
     },
     {
       "id": "sk_sword",
@@ -277,7 +591,15 @@
       "value": 3,
       "maxTargets": 1,
       "allowSelf": false,
-      "note": "剑气横扫身前，射程内所有敌人同时受创。"
+      "note": "剑气横扫身前，射程内所有敌人同时受创。",
+      "powerTiers": [
+        {
+          "difficulty": 3,
+          "value": 3,
+          "maxTargets": 1,
+          "minimumTotalJars": 2
+        }
+      ]
     },
     {
       "id": "sk_dagger",
@@ -290,7 +612,15 @@
       "value": 5,
       "maxTargets": 1,
       "allowSelf": true,
-      "note": "以短兵点穴、疏通气血，为一名己方角色恢复体力（不超过体力上限），也可对自己使用。"
+      "note": "以短兵点穴、疏通气血，为一名己方角色恢复体力（不超过体力上限），也可对自己使用。",
+      "powerTiers": [
+        {
+          "difficulty": 5,
+          "value": 5,
+          "maxTargets": 1,
+          "minimumTotalJars": 3
+        }
+      ]
     },
     {
       "id": "sk_spear",
@@ -303,7 +633,15 @@
       "value": 4,
       "maxTargets": 1,
       "allowSelf": false,
-      "note": "长枪突刺，射程远、力道沉猛，一击洞穿。"
+      "note": "长枪突刺，射程远、力道沉猛，一击洞穿。",
+      "powerTiers": [
+        {
+          "difficulty": 4,
+          "value": 4,
+          "maxTargets": 1,
+          "minimumTotalJars": 3
+        }
+      ]
     },
     {
       "id": "sk_bow",
@@ -316,7 +654,15 @@
       "value": 2,
       "maxTargets": 1,
       "allowSelf": false,
-      "note": "箭雨覆盖全场，射程内所有敌人皆被波及；单点不高，胜在覆盖。"
+      "note": "箭雨覆盖全场，射程内所有敌人皆被波及；单点不高，胜在覆盖。",
+      "powerTiers": [
+        {
+          "difficulty": 2,
+          "value": 2,
+          "maxTargets": 1,
+          "minimumTotalJars": 2
+        }
+      ]
     },
     {
       "id": "sk_hidden",
@@ -329,7 +675,15 @@
       "value": 3,
       "maxTargets": 2,
       "allowSelf": false,
-      "note": "暗器随手撒出，随机命中射程内最多两名敌人。"
+      "note": "暗器随手撒出，随机命中射程内最多两名敌人。",
+      "powerTiers": [
+        {
+          "difficulty": 3,
+          "value": 3,
+          "maxTargets": 2,
+          "minimumTotalJars": 3
+        }
+      ]
     }
   ],
   "shapeCatalog": {
@@ -615,7 +969,6 @@
   "orders": [
     {
       "definitionId": "order.01",
-      "skillId": "sk_axe",
       "type": "A",
       "requirements": [
         {
@@ -628,7 +981,6 @@
     },
     {
       "definitionId": "order.02",
-      "skillId": "sk_sword",
       "type": "B",
       "requirements": [
         {
@@ -641,7 +993,6 @@
     },
     {
       "definitionId": "order.03",
-      "skillId": "sk_dagger",
       "type": "A",
       "requirements": [
         {
@@ -654,7 +1005,6 @@
     },
     {
       "definitionId": "order.04",
-      "skillId": "sk_spear",
       "type": "B",
       "requirements": [
         {
@@ -667,7 +1017,6 @@
     },
     {
       "definitionId": "order.05",
-      "skillId": "sk_bow",
       "type": "A",
       "requirements": [
         {
@@ -680,7 +1029,6 @@
     },
     {
       "definitionId": "order.06",
-      "skillId": "sk_hidden",
       "type": "B",
       "requirements": [
         {
@@ -698,7 +1046,6 @@
     },
     {
       "definitionId": "order.07",
-      "skillId": "sk_axe",
       "type": "A",
       "requirements": [
         {
@@ -716,7 +1063,6 @@
     },
     {
       "definitionId": "order.08",
-      "skillId": "sk_sword",
       "type": "B",
       "requirements": [
         {
@@ -734,7 +1080,6 @@
     },
     {
       "definitionId": "order.09",
-      "skillId": "sk_dagger",
       "type": "A",
       "requirements": [
         {
@@ -752,7 +1097,6 @@
     },
     {
       "definitionId": "order.10",
-      "skillId": "sk_spear",
       "type": "B",
       "requirements": [
         {
@@ -770,7 +1114,6 @@
     },
     {
       "definitionId": "order.11",
-      "skillId": "sk_bow",
       "type": "A",
       "requirements": [
         {
@@ -793,7 +1136,6 @@
     },
     {
       "definitionId": "order.12",
-      "skillId": "sk_hidden",
       "type": "B",
       "requirements": [
         {
@@ -840,7 +1182,18 @@
         "orderId": "order.01",
         "currentWeaponId": "w01",
         "reserveWeaponId": "w02"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_axe"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_axe",
+          "id": "role:c01:order.01",
+          "orderDefinitionId": "order.01",
+          "difficulty": 5
+        }
+      ]
     },
     {
       "id": "c02",
@@ -866,7 +1219,18 @@
         "orderId": "order.02",
         "currentWeaponId": "w02",
         "reserveWeaponId": "w03"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_sword"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "role:c02:order.02",
+          "orderDefinitionId": "order.02",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "c03",
@@ -892,7 +1256,18 @@
         "orderId": "order.03",
         "currentWeaponId": "w03",
         "reserveWeaponId": "w04"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_dagger"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "role:c03:order.03",
+          "orderDefinitionId": "order.03",
+          "difficulty": 5
+        }
+      ]
     },
     {
       "id": "c04",
@@ -918,7 +1293,18 @@
         "orderId": "order.04",
         "currentWeaponId": "w08",
         "reserveWeaponId": "w14"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_spear"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "role:c04:order.04",
+          "orderDefinitionId": "order.04",
+          "difficulty": 4
+        }
+      ]
     },
     {
       "id": "c05",
@@ -944,7 +1330,18 @@
         "orderId": "order.05",
         "currentWeaponId": "w14",
         "reserveWeaponId": "w15"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_bow"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "role:c05:order.05",
+          "orderDefinitionId": "order.05",
+          "difficulty": 2
+        }
+      ]
     },
     {
       "id": "c06",
@@ -970,7 +1367,18 @@
         "orderId": "order.06",
         "currentWeaponId": "w18",
         "reserveWeaponId": "w05"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_hidden"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "role:c06:order.06",
+          "orderDefinitionId": "order.06",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "c07",
@@ -996,7 +1404,18 @@
         "orderId": "order.09",
         "currentWeaponId": "w03",
         "reserveWeaponId": "w04"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_dagger"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "role:c07:order.09",
+          "orderDefinitionId": "order.09",
+          "difficulty": 5
+        }
+      ]
     },
     {
       "id": "c08",
@@ -1022,7 +1441,18 @@
         "orderId": "order.10",
         "currentWeaponId": "w08",
         "reserveWeaponId": "w09"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_spear"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "role:c08:order.10",
+          "orderDefinitionId": "order.10",
+          "difficulty": 4
+        }
+      ]
     },
     {
       "id": "c09",
@@ -1048,7 +1478,18 @@
         "orderId": "order.08",
         "currentWeaponId": "w11",
         "reserveWeaponId": "w12"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_sword"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "role:c09:order.08",
+          "orderDefinitionId": "order.08",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "c10",
@@ -1074,7 +1515,18 @@
         "orderId": "order.06",
         "currentWeaponId": "w12",
         "reserveWeaponId": "w15"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_hidden"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "role:c10:order.06",
+          "orderDefinitionId": "order.06",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "c11",
@@ -1100,7 +1552,18 @@
         "orderId": "order.09",
         "currentWeaponId": "w13",
         "reserveWeaponId": "w14"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_dagger"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "role:c11:order.09",
+          "orderDefinitionId": "order.09",
+          "difficulty": 5
+        }
+      ]
     },
     {
       "id": "c12",
@@ -1126,7 +1589,18 @@
         "orderId": "order.07",
         "currentWeaponId": "w15",
         "reserveWeaponId": "w03"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_axe"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_axe",
+          "id": "role:c12:order.07",
+          "orderDefinitionId": "order.07",
+          "difficulty": 5
+        }
+      ]
     },
     {
       "id": "c13",
@@ -1152,7 +1626,18 @@
         "orderId": "order.08",
         "currentWeaponId": "w03",
         "reserveWeaponId": "w04"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_sword"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "role:c13:order.08",
+          "orderDefinitionId": "order.08",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "c14",
@@ -1178,7 +1663,18 @@
         "orderId": "order.12",
         "currentWeaponId": "w02",
         "reserveWeaponId": "w07"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_hidden"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "role:c14:order.12",
+          "orderDefinitionId": "order.12",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "c15",
@@ -1204,7 +1700,18 @@
         "orderId": "order.05",
         "currentWeaponId": "w07",
         "reserveWeaponId": "w08"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_bow"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "role:c15:order.05",
+          "orderDefinitionId": "order.05",
+          "difficulty": 2
+        }
+      ]
     },
     {
       "id": "c16",
@@ -1230,7 +1737,18 @@
         "orderId": "order.06",
         "currentWeaponId": "w12",
         "reserveWeaponId": "w16"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_hidden"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "role:c16:order.06",
+          "orderDefinitionId": "order.06",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "c17",
@@ -1256,7 +1774,18 @@
         "orderId": "order.09",
         "currentWeaponId": "w15",
         "reserveWeaponId": "w18"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_dagger"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "role:c17:order.09",
+          "orderDefinitionId": "order.09",
+          "difficulty": 5
+        }
+      ]
     },
     {
       "id": "c18",
@@ -1282,7 +1811,18 @@
         "orderId": "order.10",
         "currentWeaponId": "w16",
         "reserveWeaponId": "w01"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_spear"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "role:c18:order.10",
+          "orderDefinitionId": "order.10",
+          "difficulty": 4
+        }
+      ]
     },
     {
       "id": "c19",
@@ -1308,7 +1848,18 @@
         "orderId": "order.08",
         "currentWeaponId": "w03",
         "reserveWeaponId": "w04"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_sword"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "role:c19:order.08",
+          "orderDefinitionId": "order.08",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "c20",
@@ -1334,7 +1885,18 @@
         "orderId": "order.10",
         "currentWeaponId": "w02",
         "reserveWeaponId": "w03"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_spear"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "role:c20:order.10",
+          "orderDefinitionId": "order.10",
+          "difficulty": 4
+        }
+      ]
     },
     {
       "id": "c21",
@@ -1360,7 +1922,18 @@
         "orderId": "order.11",
         "currentWeaponId": "w05",
         "reserveWeaponId": "w06"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_bow"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "role:c21:order.11",
+          "orderDefinitionId": "order.11",
+          "difficulty": 2
+        }
+      ]
     },
     {
       "id": "c22",
@@ -1386,7 +1959,18 @@
         "orderId": "order.02",
         "currentWeaponId": "w04",
         "reserveWeaponId": "w13"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_sword"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "role:c22:order.02",
+          "orderDefinitionId": "order.02",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "c23",
@@ -1412,7 +1996,18 @@
         "orderId": "order.03",
         "currentWeaponId": "w15",
         "reserveWeaponId": "w18"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_dagger"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "role:c23:order.03",
+          "orderDefinitionId": "order.03",
+          "difficulty": 5
+        }
+      ]
     },
     {
       "id": "c24",
@@ -1438,7 +2033,18 @@
         "orderId": "order.04",
         "currentWeaponId": "w18",
         "reserveWeaponId": "w09"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_spear"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "role:c24:order.04",
+          "orderDefinitionId": "order.04",
+          "difficulty": 4
+        }
+      ]
     },
     {
       "id": "c25",
@@ -1464,7 +2070,18 @@
         "orderId": "order.05",
         "currentWeaponId": "w03",
         "reserveWeaponId": "w04"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_bow"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "role:c25:order.05",
+          "orderDefinitionId": "order.05",
+          "difficulty": 2
+        }
+      ]
     },
     {
       "id": "c26",
@@ -1490,7 +2107,18 @@
         "orderId": "order.06",
         "currentWeaponId": "w04",
         "reserveWeaponId": "w05"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_hidden"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "role:c26:order.06",
+          "orderDefinitionId": "order.06",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "c27",
@@ -1516,7 +2144,18 @@
         "orderId": "order.09",
         "currentWeaponId": "w03",
         "reserveWeaponId": "w04"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_dagger"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "role:c27:order.09",
+          "orderDefinitionId": "order.09",
+          "difficulty": 5
+        }
+      ]
     },
     {
       "id": "c28",
@@ -1542,7 +2181,18 @@
         "orderId": "order.10",
         "currentWeaponId": "w12",
         "reserveWeaponId": "w15"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_spear"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "role:c28:order.10",
+          "orderDefinitionId": "order.10",
+          "difficulty": 4
+        }
+      ]
     },
     {
       "id": "c29",
@@ -1568,7 +2218,18 @@
         "orderId": "order.08",
         "currentWeaponId": "w16",
         "reserveWeaponId": "w17"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_sword"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "role:c29:order.08",
+          "orderDefinitionId": "order.08",
+          "difficulty": 3
+        }
+      ]
     },
     {
       "id": "c30",
@@ -1594,7 +2255,18 @@
         "orderId": "order.12",
         "currentWeaponId": "w16",
         "reserveWeaponId": "w01"
-      }
+      },
+      "defaultSkillIds": [
+        "sk_hidden"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "role:c30:order.12",
+          "orderDefinitionId": "order.12",
+          "difficulty": 3
+        }
+      ]
     }
   ]
 }

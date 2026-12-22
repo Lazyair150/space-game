@@ -74,6 +74,12 @@ internal static class KernelCanonical
             w.WriteBool(logged.CauseEventId is not null);
             if (logged.CauseEventId is int causeEventId) w.WriteInt(causeEventId);
             WriteEvent(w, logged.Event);
+            // Omit absent metadata to preserve byte-for-byte format-v1 digests for legacy logs.
+            if (logged.RootOperationId is OperationId eventOperationId)
+            {
+                w.WriteBool(true);
+                w.WriteString(eventOperationId.Value);
+            }
         }
 
         return w.ToDigest();
@@ -91,6 +97,10 @@ internal static class KernelCanonical
         w.WriteBool(seed.Dead);
         WriteNullableWeaponProfile(w, seed.CurrentWeapon);
         WriteNullableWeaponProfile(w, seed.ReserveWeapon);
+        var characterSkillIds = seed.CharacterSkillIds ?? [];
+        w.WriteInt(characterSkillIds.Count);
+        foreach (var skillInstanceId in characterSkillIds.OrderBy(id => id, StringComparer.Ordinal))
+            w.WriteString(skillInstanceId);
     }
 
     private static void WriteNullableWeaponProfile(CanonicalWriter w, WeaponProfile? profile)
@@ -111,6 +121,10 @@ internal static class KernelCanonical
         w.WriteInt(profile.HitCount);
         w.WriteInt(profile.DamagePerHit);
         w.WriteInt(profile.Range);
+        var skillIds = profile.SkillIds ?? [];
+        w.WriteInt(skillIds.Count);
+        foreach (var skillInstanceId in skillIds.OrderBy(id => id, StringComparer.Ordinal))
+            w.WriteString(skillInstanceId);
     }
 
     private static void WriteSkillProfile(CanonicalWriter w, SkillProfile skill)
@@ -125,6 +139,7 @@ internal static class KernelCanonical
         w.WriteBool(skill.AllowSelf);
         w.WriteString(skill.SourceSkillId);
         w.WriteString(skill.DisplayName);
+        w.WriteString(skill.SkillInstanceId);
     }
 
     private static void WriteCommand(CanonicalWriter w, KernelCommandRecord command)
@@ -140,6 +155,8 @@ internal static class KernelCanonical
                 WriteNullableUnitId(w, step.TargetUnitId);
                 WriteNullableInt(w, step.OptionId);
                 w.WriteString(step.OptionVersion);
+                w.WriteString(step.SkillInstanceId);
+                w.WriteString(step.SkillOrderPlanId);
             }
         }
 
@@ -166,6 +183,14 @@ internal static class KernelCanonical
         if (command.Frozen is bool frozen)
         {
             w.WriteBool(frozen);
+        }
+
+        // Optional operation metadata is appended only when present so legacy v1 command
+        // streams retain their existing canonical byte sequence.
+        if (command.RootOperationId is OperationId operationId)
+        {
+            w.WriteBool(true);
+            w.WriteString(operationId.Value);
         }
     }
 
@@ -250,10 +275,16 @@ internal static class KernelCanonical
             if (record.WeaponInstance is WeaponInstanceId weaponInstance) WriteWeaponInstanceId(w, weaponInstance);
             w.WriteBool(record.OrderId is not null);
             if (record.OrderId is int orderId) w.WriteInt(orderId);
-            w.WriteBool(record.WeaponSkill is not null);
-            if (record.WeaponSkill is SkillProfile weaponSkill) WriteSkillProfile(w, weaponSkill);
-            w.WriteBool(record.OrderStage is not null);
-            if (record.OrderStage is OrderStageTransition orderStage) WriteOrderStage(w, orderStage);
+            // Keep the legacy weapon-skill canonical slot as a deterministic mirror of
+            // the unified Skill field. This preserves format-v1 replay digests while the
+            // in-memory registry now stores only one skill profile for both owner kinds.
+            var legacyWeaponSkill = record.AbilityKind == AbilitySourceKind.WeaponSkill
+                ? record.Skill
+                : null;
+            w.WriteBool(legacyWeaponSkill is not null);
+            if (legacyWeaponSkill is SkillProfile weaponSkill) WriteSkillProfile(w, weaponSkill);
+            w.WriteBool(record.Skill is not null);
+            if (record.Skill is SkillProfile skill) WriteSkillProfile(w, skill);
         }
     }
 
@@ -429,6 +460,8 @@ internal static class KernelCanonical
                 w.WriteInt(e.TotalJars);
                 w.WriteInt(e.EventCount);
                 w.WriteInt(e.ActualCost);
+                w.WriteString(e.SkillInstanceId);
+                w.WriteString(e.SkillOrderPlanId);
                 break;
             default:
                 throw new InvalidOperationException("Unsupported kernel event in digest: " + kernelEvent.GetType().Name);

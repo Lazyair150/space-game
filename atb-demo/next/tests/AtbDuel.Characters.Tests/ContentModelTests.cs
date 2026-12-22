@@ -19,8 +19,9 @@ public sealed class ContentModelTests
         DomainFixtures.Shapes,
         [BoundRole()],
         [new WeaponCategoryDefinition("blade", "刀剑")],
-        [new WeaponDefinition("w-blade", "试刃", "blade", 1, 2, 1, WeaponTargetMode.Single, 0, "中")],
-        [new SkillDefinition("sk-blade", "试技", "blade", SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, 1, 3, 1, false)]);
+        [new WeaponDefinition("w-blade", "试刃", "blade", 1, 2, 1, WeaponTargetMode.Single, 0, "中", DefaultSkillIds: ["sk-blade"])],
+        [new SkillDefinition("sk-blade", "试技", "blade", SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, 1, 3, 1, false,
+            PowerTiers: [new SkillPowerTierDefinition(0, 3, 1)])]);
 
     [Fact]
     public void Built_in_shape_catalog_has_five_semantic_labels_and_extension_is_versioned()
@@ -290,6 +291,32 @@ public sealed class ContentModelTests
         // A declared category may exist without any role or weapon reference.
         var orphan = valid with { WeaponCategories = [valid.WeaponCategories[0], new WeaponCategoryDefinition("orphan", "未用类别")] };
         Assert.Empty(ContentValidation.Validate(orphan));
+
+        var unknownDefaultSkill = valid with
+        {
+            Weapons = [valid.Weapons[0] with { DefaultSkillIds = ["missing-skill"] }],
+        };
+        Assert.Contains(
+            "weapon.defaultSkill.unknown@weapons[0].defaultSkillIds[0]",
+            ContentValidation.Validate(unknownDefaultSkill).Select(e => e.Code + "@" + e.Path));
+
+        var invalidTiers = valid with
+        {
+            Skills =
+            [
+                valid.Skills[0] with
+                {
+                    PowerTiers =
+                    [
+                        new SkillPowerTierDefinition(2, 3, 1),
+                        new SkillPowerTierDefinition(2, 4, 1),
+                    ],
+                },
+            ],
+        };
+        Assert.Contains(
+            "skill.powerTier.duplicate@skills[0].powerTiers[1].difficulty",
+            ContentValidation.Validate(invalidTiers).Select(e => e.Code + "@" + e.Path));
     }
 
     [Fact]
@@ -342,61 +369,154 @@ public sealed class ContentModelTests
     }
 
     [Fact]
-    public void Content_2_4_requires_one_known_and_consistent_order_skill_binding()
+    public void Skill_order_plans_are_owned_by_skill_grants_not_by_order_definitions()
     {
         var valid = CatalogPack();
-        Assert.Empty(ContentValidation.Validate(valid));
-        Assert.Equal("sk-blade", valid.Roles[0].World.Order.SkillId);
+        var role = valid.Roles[0];
+        var order = role.World.Order;
+        var grant = new SkillOrderPlanGrantDefinition(
+            "sk-blade",
+            "plan-blade",
+            order.DefinitionId,
+            order.Difficulty);
 
-        var roleWithoutSkill = valid with
+        var noLegacyBinding = valid with
         {
-            Roles = [valid.Roles[0] with { World = valid.Roles[0].World with { Order = valid.Roles[0].World.Order with { SkillId = null } } }],
-        };
-        Assert.Contains(
-            "order.skill.required@roles[0].world.order.skillId",
-            ContentValidation.Validate(roleWithoutSkill).Select(e => e.Code + "@" + e.Path));
-
-        var roleWithUnknownSkill = valid with
-        {
-            Roles = [valid.Roles[0] with { World = valid.Roles[0].World with { Order = valid.Roles[0].World.Order with { SkillId = "missing-skill" } } }],
-        };
-        Assert.Contains(
-            "order.skill.unknown@roles[0].world.order.skillId",
-            ContentValidation.Validate(roleWithUnknownSkill).Select(e => e.Code + "@" + e.Path));
-
-        var secondSkill = new SkillDefinition("sk-heal", "试疗", "blade", SkillEffect.Heal, SkillTargetSide.Ally, WeaponTargetMode.Single, 1, 2, 1, true);
-        var conflictingRoles = valid with
-        {
-            Roles =
+            Weapons =
             [
-                valid.Roles[0],
-                valid.Roles[0] with
-                {
-                    Id = "role-other",
-                    World = valid.Roles[0].World with { Order = valid.Roles[0].World.Order with { SkillId = "sk-heal" } },
-                },
+                valid.Weapons[0] with { DefaultSkillOrderPlans = [grant] },
             ],
-            Skills = [valid.Skills[0], secondSkill],
-        };
-        Assert.Contains(
-            "order.skill.conflict@roles[1].world.order.skillId",
-            ContentValidation.Validate(conflictingRoles).Select(e => e.Code + "@" + e.Path));
-
-        // A distinct definition id may bind a different skill, and both appear in the canonical wire form.
-        var distinct = conflictingRoles with
-        {
             Roles =
             [
-                conflictingRoles.Roles[0],
-                conflictingRoles.Roles[1] with
+                role with
                 {
-                    World = conflictingRoles.Roles[1].World with
-                    {
-                        Order = conflictingRoles.Roles[1].World.Order with { DefinitionId = "order-heal" },
-                    },
+                    World = role.World with { Order = order with { SkillId = null } },
                 },
             ],
         };
-        Assert.Empty(ContentValidation.Validate(distinct));
+        Assert.Empty(ContentValidation.Validate(noLegacyBinding));
+
+        var weaponOwnedPlan = valid with
+        {
+            Weapons =
+            [
+                valid.Weapons[0] with { DefaultSkillOrderPlans = [grant] },
+            ],
+        };
+        Assert.Empty(ContentValidation.Validate(weaponOwnedPlan));
+
+        var roleOwnedPlan = valid with
+        {
+            Roles =
+            [
+                role with
+                {
+                    DefaultSkillIds = ["sk-blade"],
+                    DefaultSkillOrderPlans = [grant],
+                    World = role.World with { Order = order with { SkillId = null } },
+                },
+            ],
+        };
+        Assert.Empty(ContentValidation.Validate(roleOwnedPlan));
+
+        var unknownSkill = weaponOwnedPlan with
+        {
+            Weapons =
+            [
+                weaponOwnedPlan.Weapons[0] with
+                {
+                    DefaultSkillOrderPlans = [grant with { SkillDefinitionId = "missing-skill" }],
+                },
+            ],
+        };
+        Assert.Contains(
+            "skillOrderPlan.skillUnknown@weapons[0].defaultSkillOrderPlans[0].skillDefinitionId",
+            ContentValidation.Validate(unknownSkill).Select(error => error.Code + "@" + error.Path));
+
+        var tooCheap = weaponOwnedPlan with
+        {
+            Skills =
+            [
+                weaponOwnedPlan.Skills[0] with
+                {
+                    PowerTiers =
+                    [
+                        new SkillPowerTierDefinition(order.Difficulty, 9, 1, MinimumTotalJars: 9),
+                    ],
+                },
+            ],
+        };
+        Assert.Contains(
+            "skillOrderPlan.costTooLow@weapons[0].defaultSkillOrderPlans[0].orderDefinitionId",
+            ContentValidation.Validate(tooCheap).Select(error => error.Code + "@" + error.Path));
+    }
+
+    [Fact]
+    public void Skill_instances_are_owner_scoped_and_current_weapon_view_does_not_copy_them()
+    {
+        var characterOwner = SkillOwnerRef.Character("character-7");
+        var weaponOwner = SkillOwnerRef.Weapon("weapon-instance-42");
+        var characterSkill = new SkillInstance(
+            new SkillInstanceId("skill-instance-character-7-1"),
+            "sk-heal",
+            characterOwner,
+            []);
+        var weaponSkill = new SkillInstance(
+            new SkillInstanceId("skill-instance-weapon-42-1"),
+            "sk-blade",
+            weaponOwner,
+            [new SkillOrderPlanDefinition("plan-heavy", "order-heavy", 5)]);
+
+        var characterLibrary = new SkillLibrary([characterSkill]);
+        var weaponLibrary = new SkillLibrary([weaponSkill]);
+        var available = new CharacterSkillLibrary(characterLibrary, weaponLibrary);
+
+        Assert.Equal(2, available.Available.Count);
+        Assert.Equal(characterSkill.Id, available.Available[0].Id);
+        Assert.Equal(weaponSkill.Id, available.Available[1].Id);
+        Assert.Same(weaponLibrary.Instances.Single(), available.CurrentWeaponSkills.Instances.Single());
+        Assert.Single(available.CharacterSkills.Instances);
+        Assert.Single(available.CurrentWeaponSkills.Instances);
+
+        var updatedWeaponLibrary = weaponLibrary.Add(weaponSkill with
+        {
+            Id = new SkillInstanceId("skill-instance-weapon-42-2"),
+            DefinitionId = "sk-second",
+        });
+        Assert.Single(weaponLibrary.Instances);
+        Assert.Equal(2, updatedWeaponLibrary.Instances.Count);
+        Assert.Throws<ArgumentException>(() => new SkillLibrary([weaponSkill, weaponSkill]));
+    }
+
+    [Fact]
+    public void Skill_power_tiers_resolve_only_explicit_order_difficulty()
+    {
+        var skill = new SkillDefinition(
+            "sk-tiered",
+            "分档技能",
+            "blade",
+            SkillEffect.Damage,
+            SkillTargetSide.Enemy,
+            WeaponTargetMode.Single,
+            1,
+            2,
+            1,
+            false,
+            PowerTiers:
+            [
+                new SkillPowerTierDefinition(2, 2, 1),
+                new SkillPowerTierDefinition(5, 7, 2),
+            ]);
+
+        Assert.Equal(2, SkillPowerTierResolver.Resolve(skill, 2).Value);
+        Assert.Equal(7, SkillPowerTierResolver.Resolve(skill, 5).Value);
+        Assert.Throws<InvalidOperationException>(() => SkillPowerTierResolver.Resolve(skill, 3));
+        Assert.Empty(SkillPowerTierResolver.Validate(skill));
+
+        var duplicate = skill with
+        {
+            PowerTiers = [new SkillPowerTierDefinition(2, 2, 1), new SkillPowerTierDefinition(2, 4, 1)],
+        };
+        Assert.Contains(SkillPowerTierResolver.Validate(duplicate), message => message.Contains("more than once", StringComparison.Ordinal));
     }
 }

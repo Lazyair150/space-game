@@ -1,4 +1,5 @@
 using AtbDuel.Authority;
+using AtbDuel.Characters;
 using AtbDuel.Contracts;
 using Xunit;
 
@@ -11,11 +12,26 @@ namespace AtbDuel.Authority.Tests;
 /// </summary>
 public sealed class OrderSkillAuthorityTests
 {
-    private static AuthoritySession CreateOrderSession(ulong seed = 71, bool withBinding = true)
+    private static AuthoritySession CreateOrderSession(ulong seed = 71, bool withBinding = true, bool withInstancePlan = false)
     {
+        var firstUnit = AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 6);
+        if (withInstancePlan)
+        {
+            firstUnit = firstUnit with
+            {
+                CharacterSkills =
+                [
+                    new SkillInstance(
+                        new SkillInstanceId("character-1-test-skill"),
+                        AuthorityFixtures.TestSkillId,
+                        SkillOwnerRef.Character("1"),
+                        [new SkillOrderPlanDefinition("plan-skill-order", "skill-order", 0)]),
+                ],
+            };
+        }
         var session = AuthorityFixtures.NewSession(
             seed,
-            AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 6),
+            firstUnit,
             AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 5, maxHp: 6));
         AuthorityFixtures.InstallProducer(session, 1, "skill-producer");
         AuthorityFixtures.InstallWorkbench(session, 1, "skill-workbench");
@@ -121,6 +137,298 @@ public sealed class OrderSkillAuthorityTests
                                     && e.UnitId == 1
                                     && e.TargetUnitId == 2
                                     && e.Amount == skill.Value);
+    }
+
+
+    [Fact]
+    public void Use_skill_selects_owned_instance_and_its_order_plan_then_applies_effect_only_after_delivery()
+    {
+        using var session = CreateOrderSession(seed: 79, withInstancePlan: true);
+        var readout = ReachFeasibleOrder(session);
+        var candidate = Assert.Single(
+            session.GetActionCandidates(PlayerSide.Player0),
+            item => item.ActionId == "combat.use_skill"
+                && item.SkillInstanceId == "character-1-test-skill"
+                && item.SkillOrderPlanId == "plan-skill-order");
+
+        Assert.Equal(readout.ModuleId, candidate.OptionId);
+        Assert.Equal(readout.Token, candidate.OptionVersion);
+        Assert.Equal(2, candidate.Skill!.Value);
+        var ownSkillLibrary = session.GetView(ViewerScope.Player0).OwnUnits!.Single();
+        Assert.Equal("character-1-test-skill", Assert.Single(ownSkillLibrary.CharacterSkills).Id);
+        Assert.Empty(ownSkillLibrary.CurrentWeaponSkills);
+
+        var beforeHp = session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp;
+        var submitted = session.SubmitIntent(
+            PlayerSide.Player0,
+            AuthorityFixtures.PlanIntent(
+                session,
+                PlayerSide.Player0,
+                [
+                    new ActionPlanStep
+                    {
+                        ActionId = candidate.ActionId,
+                        TargetUnitId = candidate.TargetUnitId,
+                        OptionId = candidate.OptionId,
+                        OptionVersion = candidate.OptionVersion,
+                        SkillInstanceId = candidate.SkillInstanceId,
+                        SkillOrderPlanId = candidate.SkillOrderPlanId,
+                    },
+                ],
+                id: "use-skill-instance"));
+
+        Assert.True(submitted.Accepted, submitted.Reject?.ToString() ?? submitted.ActionReject?.Code.ToString());
+        var after = session.GetView(ViewerScope.Spectator);
+        Assert.Equal(beforeHp - candidate.Skill.Value, after.Battle.Units.Single(unit => unit.UnitId == 2).Hp);
+        Assert.Contains(
+            session.GetEventsAfter(ViewerScope.Spectator, 0),
+            item => item.Kind == ProjectedEventKind.OrderActionResolved && item.Outcome == "Delivered");
+        Assert.DoesNotContain(
+            session.GetEventsAfter(ViewerScope.Spectator, 0),
+            item => item.Kind == ProjectedEventKind.WeaponConsumed);
+        var resolved = Assert.Single(
+            session.GetEventsAfter(ViewerScope.Player0, 0),
+            item => item.Kind == ProjectedEventKind.OrderActionResolved && item.SkillOrderPlanId == "plan-skill-order");
+        Assert.Equal("character-1-test-skill", resolved.SkillInstanceId);
+        Assert.Equal("plan-skill-order", resolved.SkillOrderPlanId);
+    }
+
+
+
+    [Fact]
+    public void Role_default_skill_is_materialized_projected_and_registered_without_prebuilt_instance_setup()
+    {
+        const string instanceId = "unit:1/character/skill:sk_test";
+        var baseRole = AuthorityFixtures.Role();
+        var role = baseRole with
+        {
+            DefaultSkillIds = [AuthorityFixtures.TestSkillId],
+            DefaultSkillOrderPlans =
+            [
+                new SkillOrderPlanGrantDefinition(
+                    AuthorityFixtures.TestSkillId,
+                    "role-plan",
+                    "role-skill-order",
+                    0),
+            ],
+            World = baseRole.World with
+            {
+                Order = new OrderModuleDefinition(
+                    "role-skill-order",
+                    OrderType.A,
+                    [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 1)],
+                    Difficulty: 0),
+            },
+        };
+        var domain = AuthorityFixtures.Domain(1) with { Role = role };
+        var player0 = AuthorityFixtures.Unit(
+            1,
+            PlayerSide.Player0,
+            cell: 3,
+            baseTick: 1,
+            maxHp: 10,
+            domain: domain);
+
+        using var session = AuthoritySession.Create(new AuthoritySetup
+        {
+            Seed = 20261222,
+            Units =
+            [
+                player0,
+                AuthorityFixtures.Unit(2, PlayerSide.Player1, cell: 4, baseTick: 50, maxHp: 10),
+            ],
+            Skills = new Dictionary<string, SkillDefinition>(StringComparer.Ordinal)
+            {
+                [AuthorityFixtures.TestSkillId] = AuthorityFixtures.TestSkill,
+            },
+        });
+
+        var owner = session.GetView(ViewerScope.Player0).OwnUnits!.Single(unit => unit.UnitId == 1);
+        var projectedSkill = Assert.Single(owner.CharacterSkills);
+        Assert.Equal(instanceId, projectedSkill.Id);
+        Assert.Equal("role-plan", Assert.Single(projectedSkill.OrderPlans).Id);
+        Assert.Empty(owner.CurrentWeaponSkills);
+
+        AuthorityFixtures.InstallProducer(session, 1, "role-skill-producer");
+        AuthorityFixtures.InstallWorkbench(session, 1, "role-skill-workbench");
+        var order = session.CreateOrder(1, new OrderModuleDefinition(
+            "role-skill-order",
+            OrderType.A,
+            [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 1)],
+            Difficulty: 0));
+        Assert.True(session.InstallModule(1, order.Id.Value).Accepted);
+        AuthorityFixtures.BindBoth(session);
+
+        var readout = ReachFeasibleOrder(session);
+        var candidate = Assert.Single(
+            session.GetActionCandidates(PlayerSide.Player0),
+            item => item.ActionId == "combat.use_skill"
+                && item.SkillInstanceId == instanceId
+                && item.SkillOrderPlanId == "role-plan");
+        Assert.Equal(readout.ModuleId, candidate.OptionId);
+        Assert.Equal(readout.Token, candidate.OptionVersion);
+    }
+
+    [Fact]
+    public void One_skill_instance_can_bind_multiple_power_tiers_and_a_cheap_order_cannot_unlock_the_high_tier()
+    {
+        const string skillId = "sk-tiered-instance";
+        const string instanceId = "character-1-tiered";
+        const string lightPlan = "plan-light";
+        const string heavyPlan = "plan-heavy";
+        const string cheapPlan = "plan-cheap";
+        var skill = new SkillDefinition(
+            skillId,
+            "蓄力斩",
+            "blade",
+            SkillEffect.Damage,
+            SkillTargetSide.Enemy,
+            WeaponTargetMode.Single,
+            Range: 1,
+            Value: 2,
+            MaxTargets: 1,
+            AllowSelf: false,
+            PowerTiers:
+            [
+                new SkillPowerTierDefinition(0, 2, 1, MinimumTotalJars: 1),
+                new SkillPowerTierDefinition(3, 7, 1, MinimumTotalJars: 3),
+            ]);
+        var instance = new SkillInstance(
+            new SkillInstanceId(instanceId),
+            skillId,
+            SkillOwnerRef.Character("1"),
+            [
+                new SkillOrderPlanDefinition(lightPlan, "order-light", 0),
+                new SkillOrderPlanDefinition(heavyPlan, "order-heavy", 3),
+                new SkillOrderPlanDefinition(cheapPlan, "order-cheap", 3),
+            ]);
+        var player0 = AuthorityFixtures.Unit(
+            1,
+            PlayerSide.Player0,
+            cell: 3,
+            baseTick: 1,
+            maxHp: 10,
+            domain: AuthorityFixtures.Domain(1, capacity: 6, initialLiquidCount: 6)) with
+        {
+            CharacterSkills = [instance],
+        };
+        using var session = AuthoritySession.Create(new AuthoritySetup
+        {
+            Seed = 20261221,
+            Units =
+            [
+                player0,
+                AuthorityFixtures.Unit(2, PlayerSide.Player1, cell: 4, baseTick: 50, maxHp: 10),
+            ],
+            Skills = new Dictionary<string, SkillDefinition>(StringComparer.Ordinal) { [skillId] = skill },
+        });
+
+        var producer = session.CreateProducer(1, new ProducerModuleDefinition(
+            "tier-producer", 1, ProducerOutputKind.Jar, 3, 6, AuthorityFixtures.Wood, LiquidKind.Yin));
+        Assert.True(session.InstallModule(1, producer.Id.Value).Accepted);
+        AuthorityFixtures.InstallWorkbench(session, 1, "tier-workbench");
+        var light = session.CreateOrder(1, new OrderModuleDefinition(
+            "order-light", OrderType.A, [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 1)], Difficulty: 0));
+        var heavy = session.CreateOrder(1, new OrderModuleDefinition(
+            "order-heavy", OrderType.A, [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 3)], Difficulty: 3));
+        var cheap = session.CreateOrder(1, new OrderModuleDefinition(
+            "order-cheap", OrderType.A, [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 1)], Difficulty: 3));
+        Assert.True(session.InstallModule(1, light.Id.Value).Accepted);
+        Assert.True(session.InstallModule(1, heavy.Id.Value).Accepted);
+        Assert.True(session.InstallModule(1, cheap.Id.Value).Accepted);
+        AuthorityFixtures.BindBoth(session);
+        AuthorityFixtures.Begin(session, "tiered-skill-start");
+
+        AuthorityActionCandidate[] candidates = [];
+        for (var step = 0; step < 120; step++)
+        {
+            var spectator = session.GetView(ViewerScope.Spectator);
+            if (spectator.Battle.PendingUnitId is int pending)
+            {
+                var side = spectator.Battle.Units.Single(unit => unit.UnitId == pending).Side;
+                if (side == PlayerSide.Player0)
+                {
+                    candidates = session.GetActionCandidates(PlayerSide.Player0)
+                        .Where(candidate => candidate.ActionId == "combat.use_skill"
+                            && candidate.SkillInstanceId == instanceId)
+                        .ToArray();
+                    if (candidates.Any(candidate => candidate.SkillOrderPlanId == lightPlan)
+                        && candidates.Any(candidate => candidate.SkillOrderPlanId == heavyPlan))
+                        break;
+                }
+
+                var pass = session.SubmitIntent(
+                    side,
+                    AuthorityFixtures.PlanIntent(session, side, [], id: "tiered-pass-" + step));
+                Assert.True(pass.Accepted, $"{side}: {pass.Reject}/{pass.ActionReject?.Code}");
+            }
+            else
+            {
+                var advance = session.SubmitIntent(
+                    PlayerSide.Player0,
+                    AuthorityFixtures.Intent(session, PlayerSide.Player0, IntentKind.AdvanceTick, id: "tiered-tick-" + step));
+                Assert.True(advance.Accepted, advance.Reject?.ToString());
+            }
+        }
+
+        var lightCandidate = Assert.Single(candidates, candidate => candidate.SkillOrderPlanId == lightPlan);
+        var heavyCandidate = Assert.Single(candidates, candidate => candidate.SkillOrderPlanId == heavyPlan);
+        Assert.Equal(2, lightCandidate.Skill!.Value);
+        Assert.Equal(7, heavyCandidate.Skill!.Value);
+        Assert.DoesNotContain(candidates, candidate => candidate.SkillOrderPlanId == cheapPlan);
+
+        var cheapReadout = session.GetView(ViewerScope.Player0).OwnUnits!.Single().Domain.Readouts
+            .Single(readout => readout.ModuleId == cheap.Id.Value);
+        var beforeCheapAttempt = session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp;
+        var cheapAttempt = session.SubmitIntent(
+            PlayerSide.Player0,
+            AuthorityFixtures.PlanIntent(
+                session,
+                PlayerSide.Player0,
+                [
+                    new ActionPlanStep
+                    {
+                        ActionId = "combat.use_skill",
+                        TargetUnitId = 2,
+                        OptionId = cheap.Id.Value,
+                        OptionVersion = cheapReadout.Token,
+                        SkillInstanceId = instanceId,
+                        SkillOrderPlanId = cheapPlan,
+                    },
+                ],
+                id: "reject-cheap-tier"));
+        Assert.False(cheapAttempt.Accepted);
+        Assert.Equal(beforeCheapAttempt, session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp);
+
+        var beforeHeavy = session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp;
+        var heavyResult = session.SubmitIntent(
+            PlayerSide.Player0,
+            AuthorityFixtures.PlanIntent(
+                session,
+                PlayerSide.Player0,
+                [
+                    new ActionPlanStep
+                    {
+                        ActionId = heavyCandidate.ActionId,
+                        TargetUnitId = heavyCandidate.TargetUnitId,
+                        OptionId = heavyCandidate.OptionId,
+                        OptionVersion = heavyCandidate.OptionVersion,
+                        SkillInstanceId = heavyCandidate.SkillInstanceId,
+                        SkillOrderPlanId = heavyCandidate.SkillOrderPlanId,
+                    },
+                ],
+                id: "deliver-heavy-tier"));
+        Assert.True(heavyResult.Accepted, $"{heavyResult.Reject}/{heavyResult.ActionReject?.Code}");
+        Assert.Equal(beforeHeavy - 7, session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp);
+
+        var ownerEvent = Assert.Single(
+            session.GetEventsAfter(ViewerScope.Player0, 0),
+            item => item.Kind == ProjectedEventKind.OrderActionResolved && item.SkillOrderPlanId == heavyPlan);
+        Assert.Equal(instanceId, ownerEvent.SkillInstanceId);
+        Assert.Equal(heavyPlan, ownerEvent.SkillOrderPlanId);
+        Assert.DoesNotContain(
+            session.GetEventsAfter(ViewerScope.Player1, 0),
+            item => item.SkillInstanceId == instanceId || item.SkillOrderPlanId == heavyPlan);
     }
 
     [Fact]

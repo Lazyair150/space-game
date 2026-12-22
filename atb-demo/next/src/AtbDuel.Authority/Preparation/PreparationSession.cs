@@ -329,6 +329,18 @@ public sealed class PreparationSession
                         RoleName = role.Name,
                         CurrentWeapon = ToDuelWeapon(current),
                         ReserveWeapon = ToDuelWeapon(reserve),
+                        CharacterSkills = (role.DefaultSkillIds ?? [])
+                            .Select(skillId => new SkillInstance(
+                                new SkillInstanceId($"unit:{unitId}/character/skill:{skillId}"),
+                                skillId,
+                                SkillOwnerRef.Character(unitId.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                                (role.DefaultSkillOrderPlans ?? [])
+                                    .Where(grant => string.Equals(grant.SkillDefinitionId, skillId, StringComparison.Ordinal))
+                                    .Select(grant => new SkillOrderPlanDefinition(grant.Id, grant.OrderDefinitionId, grant.Difficulty))
+                                    .GroupBy(plan => plan.Id, StringComparer.Ordinal)
+                                    .Select(group => group.First())
+                                    .ToArray()))
+                            .ToArray(),
                         Domain = CharacterDomainSetup.ForRole(
                             domainId,
                             role,
@@ -589,11 +601,47 @@ public sealed class PreparationSession
             var definition = item.Definition;
             if (ContentValidation.Validate(definition, _content.Shapes).Count > 0
                 || definition.Requirements is null
-                || definition.Requirements.Any(r => r is null || r.Liquid != role.World.Liquid || r.Count <= 0)
-                || string.IsNullOrWhiteSpace(definition.SkillId)
-                || !_content.Skills.Any(s => s.Id == definition.SkillId && s.Value == definition.Difficulty))
+                || definition.Requirements.Any(r => r is null || r.Liquid != role.World.Liquid || r.Count <= 0))
             {
                 return false;
+            }
+
+            var currentWeapon = _weapons[selection.CurrentWeaponId];
+            var reserveWeapon = _weapons[selection.ReserveWeaponId];
+            var grants = (role.DefaultSkillOrderPlans ?? [])
+                .Concat(currentWeapon.DefaultSkillOrderPlans ?? [])
+                .Concat(reserveWeapon.DefaultSkillOrderPlans ?? [])
+                .Where(grant => string.Equals(grant.OrderDefinitionId, definition.DefinitionId, StringComparison.Ordinal))
+                .ToArray();
+            if (definition.SkillId is null && grants.Length == 0)
+                return false;
+
+            if (definition.SkillId is { } legacySkillId)
+            {
+                var boundSkill = _content.Skills.FirstOrDefault(skill => skill.Id == legacySkillId);
+                if (boundSkill is null)
+                    return false;
+                var legacyTier = boundSkill.PowerTiers is { Count: > 0 }
+                    ? boundSkill.PowerTiers.SingleOrDefault(candidate => candidate.Difficulty == definition.Difficulty)
+                    : new SkillPowerTierDefinition(definition.Difficulty, boundSkill.Value, boundSkill.MaxTargets);
+                if (legacyTier is null || definition.Requirements.Sum(requirement => (long)requirement.Count) < legacyTier.MinimumTotalJars)
+                    return false;
+            }
+
+            foreach (var grant in grants)
+            {
+                if (grant.Difficulty != definition.Difficulty)
+                    return false;
+                var boundSkill = _content.Skills.FirstOrDefault(skill => skill.Id == grant.SkillDefinitionId);
+                if (boundSkill is null)
+                    return false;
+                var tier = boundSkill.PowerTiers is { Count: > 0 }
+                    ? boundSkill.PowerTiers.SingleOrDefault(candidate => candidate.Difficulty == grant.Difficulty)
+                    : grant.Difficulty == boundSkill.Value
+                        ? new SkillPowerTierDefinition(grant.Difficulty, boundSkill.Value, boundSkill.MaxTargets)
+                        : null;
+                if (tier is null || definition.Requirements.Sum(requirement => (long)requirement.Count) < tier.MinimumTotalJars)
+                    return false;
             }
 
             resolvedOrders.Add(item);
@@ -613,7 +661,9 @@ public sealed class PreparationSession
             weapon.DamagePerHit,
             weapon.HitCount,
             weapon.Range,
-            (DuelAttackMode)(int)weapon.TargetMode);
+            (DuelAttackMode)(int)weapon.TargetMode,
+            weapon.DefaultSkillIds,
+            weapon.DefaultSkillOrderPlans);
 
     private static void RequireInstall(AuthorityChangeResult result, int unitId, string kind)
     {

@@ -12,8 +12,9 @@ public enum DuelAttackMode
 }
 
 /// <summary>
-/// Host-supplied weapon profile values for the kernel's R1.4 profile shape. Content integration
-/// will replace these fixture-style values in R5; authority never invents rules from them.
+/// Host-supplied configuration for one concrete weapon instance. Skill defaults and plan grants
+/// are materialized into fresh owner-scoped SkillInstances for this weapon instance; additional
+/// skills can be configured here without mutating the shared weapon content definition.
 /// </summary>
 public sealed record DuelWeaponDefinition(
     string Id,
@@ -22,7 +23,10 @@ public sealed record DuelWeaponDefinition(
     int DamagePerHit = 2,
     int HitCount = 1,
     int Range = 1,
-    DuelAttackMode AttackMode = DuelAttackMode.Single);
+    DuelAttackMode AttackMode = DuelAttackMode.Single,
+    IReadOnlyList<string>? DefaultSkillIds = null,
+    IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null,
+    IReadOnlyList<string>? AdditionalSkillIds = null);
 
 /// <summary>
 /// One unit composed by the authority: public battle seed values + its character-domain setup
@@ -48,6 +52,9 @@ public sealed record AuthorityUnitSetup
     /// state instead of leaking state across branches.
     /// </summary>
     public Func<IOrderLifecyclePolicy>? LifecycleFactory { get; init; }
+
+    /// <summary>Skills intrinsically owned by this character instance.</summary>
+    public IReadOnlyList<SkillInstance> CharacterSkills { get; init; } = [];
 }
 
 public sealed record AuthoritySetup
@@ -58,9 +65,9 @@ public sealed record AuthoritySetup
     public int CellsPerSide { get; init; } = 3;
 
     /// <summary>
-    /// Validated content skill catalog supplied by the composition root. It is authority-side
-    /// data only: the kernel receives a resolved neutral description from the acting unit's own
-    /// installed order through the order port.
+    /// Shared skill definitions supplied by the composition root. The authority materializes
+    /// owner-scoped SkillInstances from role and weapon grants; the Kernel receives resolved
+    /// neutral profiles keyed by those stable instance ids.
     /// </summary>
     public IReadOnlyDictionary<string, SkillDefinition> Skills { get; init; } =
         new Dictionary<string, SkillDefinition>();

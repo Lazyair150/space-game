@@ -57,9 +57,9 @@ public sealed class ContentToolV2Tests
         Assert.Empty(parsed.Errors);
         var document = Assert.IsType<ContentPackV2>(parsed.Document);
 
-        Assert.Equal("2.6.0", document.ContentVersion);
+        Assert.Equal("2.7.0", document.ContentVersion);
         Assert.Equal("base", document.PackId);
-        Assert.Equal("2.6.0", document.Version);
+        Assert.Equal("2.7.0", document.Version);
         Assert.Equal(5, document.Shapes.Shapes.Count);
         Assert.Equal(30, document.Roles.Count);
         Assert.Equal(20, Producers(document).Count);
@@ -89,25 +89,29 @@ public sealed class ContentToolV2Tests
         Assert.True(reparsed.Ok, string.Join("; ", reparsed.Errors.Select(e => $"{e.Code}@{e.Path}:{e.Message}")));
         Assert.Equal(hash, ContentPackV2Codec.ComputeHash(reparsed.Document!));
         Assert.Equal(normalized, ContentPackV2Codec.Serialize(reparsed.Document!));
-        Assert.Equal(
-            ["sk_axe", "sk_axe", "sk_sword", "sk_sword", "sk_dagger", "sk_dagger", "sk_spear", "sk_spear", "sk_bow", "sk_bow", "sk_hidden", "sk_hidden"],
-            new[] { "order.01", "order.07", "order.02", "order.08", "order.03", "order.09", "order.04", "order.10", "order.05", "order.11", "order.06", "order.12" }
-                .Select(id => document.Roles.Select(r => r.World.Order).First(o => o.DefinitionId == id).SkillId)
-                .ToArray());
-        Assert.All(document.Roles, role => Assert.Contains(role.World.Order.SkillId, document.Skills.Select(s => s.Id)));
+        var planGrants = document.Weapons.SelectMany(weapon => weapon.DefaultSkillOrderPlans ?? []).ToArray();
+        Assert.Equal(36, planGrants.Length);
+        Assert.All(Orders(document), order => Assert.Null(order.SkillId));
+        Assert.All(planGrants, grant =>
+        {
+            var skill = document.Skills.Single(item => item.Id == grant.SkillDefinitionId);
+            var tier = skill.PowerTiers!.Single(item => item.Difficulty == grant.Difficulty);
+            var order = Orders(document).Single(item => item.DefinitionId == grant.OrderDefinitionId);
+            Assert.Equal(order.Difficulty, grant.Difficulty);
+            Assert.True(order.Requirements.Sum(requirement => requirement.Count) >= tier.MinimumTotalJars);
+        });
+        Assert.All(document.Roles, role => Assert.Null(role.World.Order.SkillId));
 
-        // The wire key is required, and an old version is rejected without implicit compatibility.
-        var missingKey = JsonNode.Parse(normalized)!.AsObject();
-        var firstOrder = missingKey["orders"]!.AsArray()[0]!.AsObject();
-        firstOrder.Remove("skillId");
-        var missing = ContentPackV2Codec.Parse(missingKey.ToJsonString());
-        Assert.False(missing.Ok);
-        Assert.Contains("order.skill.required", missing.Errors.Select(e => e.Code));
-        Assert.Contains(missing.Errors, e => e.Path == "$.orders[0].skillId");
-        var oldVersion = ContentPackV2Codec.Parse(normalized.Replace("\"contentVersion\": \"2.6.0\"", "\"contentVersion\": \"2.5.0\"", StringComparison.Ordinal));
+        // Skill-plan grants, not order definitions, carry the binding. Invalid references fail closed.
+        var invalidGrant = JsonNode.Parse(normalized)!.AsObject();
+        invalidGrant["weapons"]!.AsArray()[0]!["defaultSkillOrderPlans"]!.AsArray()[0]!["skillDefinitionId"] = "missing-skill";
+        var invalidPlan = ContentPackV2Codec.Parse(invalidGrant.ToJsonString());
+        Assert.False(invalidPlan.Ok);
+        Assert.Contains("skillOrderPlan.skillUnknown", invalidPlan.Errors.Select(error => error.Code));
+        var oldVersion = ContentPackV2Codec.Parse(normalized.Replace("\"contentVersion\": \"2.7.0\"", "\"contentVersion\": \"2.5.0\"", StringComparison.Ordinal));
         Assert.False(oldVersion.Ok);
         Assert.Contains("content.version.unsupported", oldVersion.Errors.Select(e => e.Code));
-        Assert.Equal("2.6.0", ContentPackV2.SupportedContentVersion);
+        Assert.Equal("2.7.0", ContentPackV2.SupportedContentVersion);
 
         var report = ContentBalanceAnalyzer.Analyze(document);
         Assert.Equal(hash, report.ContentHash);
@@ -123,8 +127,11 @@ public sealed class ContentToolV2Tests
         Assert.Equal(0, report.UnratedOrderCount);
         Assert.Equal([2, 3, 4, 5], report.DifficultyGrades.Select(g => g.Difficulty).ToArray());
         Assert.Equal(12, report.DifficultyGrades.Sum(g => g.OrderIds.Count));
-        Assert.All(Orders(document), order =>
-            Assert.Equal(document.Skills.Single(skill => skill.Id == order.SkillId).Value, order.Difficulty));
+        Assert.All(planGrants, grant =>
+        {
+            var skill = document.Skills.Single(item => item.Id == grant.SkillDefinitionId);
+            Assert.Contains(skill.PowerTiers!, tier => tier.Difficulty == grant.Difficulty);
+        });
         Assert.Equal("unmapped (Q5/DG5 pending)", report.RewardMapping);
         Assert.Equal(60, report.Combinations.TotalCombinations);
         Assert.True(report.Combinations.FeasibleCombinations > 0);
@@ -436,4 +443,41 @@ public sealed class ContentToolV2Tests
                 },
             }).Warnings.Single().Code);
     }
+
+    [Fact]
+    public void Parsed_content_is_a_deep_read_only_snapshot()
+    {
+        var document = BaseDocument();
+
+        Assert.IsNotType<RoleCoreDefinition[]>(document.Roles);
+        Assert.IsNotType<string[]>(document.Roles[0].WeaponCategories);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<string>)document.Roles[0].WeaponCategories)[0] = "mutated-category");
+
+        Assert.IsNotType<SkillPowerTierDefinition[]>(document.Skills[0].PowerTiers!);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<SkillPowerTierDefinition>)document.Skills[0].PowerTiers!)[0] =
+                new SkillPowerTierDefinition(999, 999, 999));
+
+        var workbench = document.Roles[0].World.Workbench;
+        Assert.IsNotType<ShapeId[]>(workbench.MainShapes);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<ShapeId>)workbench.MainShapes)[0] = new ShapeId("mutated"));
+
+        var order = document.Roles[0].World.Order;
+        Assert.IsNotType<OrderRequirement[]>(order.Requirements);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<OrderRequirement>)order.Requirements)[0] =
+                new OrderRequirement(new ShapeId("mutated"), LiquidKind.Empty, 1));
+
+        Assert.IsNotType<ShapeDefinition[]>(document.Shapes.Shapes);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<ShapeDefinition>)document.Shapes.Shapes)[0] =
+                new ShapeDefinition(new ShapeId("mutated"), "mutated", "?", "#000000"));
+
+        var hash = ContentPackV2Codec.ComputeHash(document);
+        Assert.Equal(hash, ContentPackV2Codec.ComputeHash(BaseDocument()));
+    }
+
+
 }

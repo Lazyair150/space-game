@@ -152,6 +152,7 @@ internal sealed class KernelMatch
                 TickTarget = seedUnit.BaseTick + effectiveModifier,
                 Current = current,
                 Reserve = reserve,
+                CharacterSkillIds = seedUnit.CharacterSkillIds?.ToArray(),
             };
             if (seedUnit.Dead)
             {
@@ -468,7 +469,10 @@ internal sealed class KernelMatch
         return SimulationSession.Begin(_state, _state.Battle.PendingUnitId!.Value, _actionPipeline);
     }
 
-    public PlanSubmission SubmitPlan(KernelPlan plan)
+    public PlanSubmission SubmitPlan(
+        KernelPlan plan,
+        OperationId? rootOperationId = null,
+        bool generateRootOperationId = true)
     {
         var turn = CheckTurn();
         if (turn is not null)
@@ -483,6 +487,15 @@ internal sealed class KernelMatch
             return new PlanSubmission(false, rejection);
         }
 
+        // Root identity is derived from the next accepted kernel revision, not the
+        // transport IntentId. Equivalent draft rebuilds therefore produce the same id.
+        if (generateRootOperationId && rootOperationId is null)
+        {
+            rootOperationId = new OperationId(
+                "kernel.submit-plan:" + (_state.Meta.Revision + 1)
+                    .ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         var committed = Run(ctx =>
         {
             _actionPipeline.Execute(ctx, actorId, plan);
@@ -492,7 +505,7 @@ internal sealed class KernelMatch
             ctx.Battle.PendingUnitId = null;
             _reconciler.Reconcile(ctx, TimingChangeReason.ActionResolved);
             return true;
-        });
+        }, operationId: rootOperationId);
 
         if (!committed)
         {
@@ -501,7 +514,8 @@ internal sealed class KernelMatch
 
         _commands.Add(new KernelCommandRecord(
             KernelCommandIds.SubmitPlan,
-            Plan: new KernelPlan(plan.Steps)));
+            Plan: new KernelPlan(plan.Steps),
+            RootOperationId: rootOperationId));
         return new PlanSubmission(true, null);
     }
 
@@ -605,11 +619,14 @@ internal sealed class KernelMatch
             : null;
     }
 
-    private bool Run(Func<TimingContext, bool> command, Action<MatchState>? beforeCommit = null)
+    private bool Run(
+        Func<TimingContext, bool> command,
+        Action<MatchState>? beforeCommit = null,
+        OperationId? operationId = null)
     {
         var working = _state.Clone();
         var rng = _rng.Clone();
-        var ctx = new TimingContext(working, rng, _policies, _nextSequence);
+        var ctx = new TimingContext(working, rng, _policies, _nextSequence, operationId);
         if (!command(ctx))
         {
             return false;
@@ -628,7 +645,8 @@ internal sealed class KernelMatch
                 working.Meta.Revision,
                 pending.EventId,
                 pending.Event,
-                pending.CauseEventId));
+                pending.CauseEventId,
+                ctx.RootOperationId));
         }
 
         if (ctx.PendingEvents.Count > 0)
@@ -685,7 +703,16 @@ internal sealed class KernelMatch
                     return ReplayFailureCode.MalformedCommand;
                 }
 
-                return match.SubmitPlan(new KernelPlan(command.Plan.Steps)).Accepted
+                if (command.RootOperationId is OperationId operationId
+                    && string.IsNullOrWhiteSpace(operationId.Value))
+                {
+                    return ReplayFailureCode.MalformedCommand;
+                }
+
+                return match.SubmitPlan(
+                    new KernelPlan(command.Plan.Steps),
+                    command.RootOperationId,
+                    generateRootOperationId: command.RootOperationId is not null).Accepted
                     ? null
                     : ReplayFailureCode.CommandRejected;
 
@@ -765,6 +792,25 @@ internal sealed class KernelMatch
                 RegistryRecordKind.ActionSlot, unitSubject, "baseline.combat", tick, StateFactVisibility.OwnerPrivate,
                 LockSlot: ActionLockSlot.Combat), facts);
 
+            foreach (var skillInstanceId in unit.CharacterSkillIds ?? [])
+            {
+                if (!_skills.TryGetValue(skillInstanceId, out var characterSkill))
+                {
+                    throw new InvalidOperationException(
+                        $"Character {unit.Id} references unknown skill instance '{skillInstanceId}'.");
+                }
+
+                registry.Register(new RegistryRecord(
+                    StateSubjects.CharacterSkillSource(unit.Id, skillInstanceId),
+                    RegistryRecordKind.AbilitySource,
+                    unitSubject,
+                    "character.skill:" + skillInstanceId,
+                    tick,
+                    StateFactVisibility.OwnerPrivate,
+                    AbilityKind: AbilitySourceKind.CharacterSkill,
+                    Skill: characterSkill), facts);
+            }
+
             foreach (var weapon in new[] { unit.Current, unit.Reserve })
             {
                 if (weapon is null)
@@ -783,23 +829,32 @@ internal sealed class KernelMatch
                     Revealed: weapon.Revealed), facts);
             }
 
+            // Skill instances are registered against both concrete weapon instances so a
+            // prep.switch can expose the newly-current weapon without synthesizing identities.
+            // ActionSourceDeriver filters against UnitState.Current, so reserve skills are never
+            // offered while that weapon remains in reserve.
             foreach (var weapon in new[] { unit.Current, unit.Reserve })
             {
-                if (weapon is null || !_skills.TryGetValue(weapon.Profile.CategoryId, out var skill))
+                if (weapon is null) continue;
+                foreach (var skillId in weapon.Profile.SkillIds ?? [])
                 {
-                    continue;
-                }
+                    if (!_skills.TryGetValue(skillId, out var skill))
+                    {
+                        throw new InvalidOperationException(
+                            $"Weapon '{weapon.Profile.Id}' references unknown skill '{skillId}'.");
+                    }
 
-                registry.Register(new RegistryRecord(
-                    StateSubjects.WeaponSource(unit.Id, weapon.InstanceId),
-                    RegistryRecordKind.AbilitySource,
-                    unitSubject,
-                    "weapon.instance",
-                    tick,
-                    StateFactVisibility.OwnerPrivate,
-                    AbilityKind: AbilitySourceKind.WeaponSkill,
-                    WeaponInstance: weapon.InstanceId,
-                    WeaponSkill: skill), facts);
+                    registry.Register(new RegistryRecord(
+                        StateSubjects.WeaponSkillSource(unit.Id, weapon.InstanceId, skillId),
+                        RegistryRecordKind.AbilitySource,
+                        unitSubject,
+                        "weapon.skill:" + skillId,
+                        tick,
+                        StateFactVisibility.OwnerPrivate,
+                        AbilityKind: AbilitySourceKind.WeaponSkill,
+                        WeaponInstance: weapon.InstanceId,
+                        Skill: skill), facts);
+                }
             }
         }
 

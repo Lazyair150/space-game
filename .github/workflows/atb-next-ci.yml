@@ -1,0 +1,36 @@
+name: ATB Next CI
+
+on:
+  push:
+    branches:
+      - 'zcode+'
+    paths:
+      - "atb-demo/**"
+      - ".github/workflows/atb-next-ci.yml"
+  pull_request:
+    paths:
+      - "atb-demo/**"
+      - ".github/workflows/atb-next-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: atb-demo/next
+    steps:
+      - uses: actions/checkout@v4
+      - name: Governance
+        run: python3 ../scripts/check-governance.py
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore AtbDuel.Next.slnx
+      - name: Build
+        run: dotnet build AtbDuel.Next.slnx --configuration Release --no-restore
+      - name: Test
+        run: dotnet test --solution AtbDuel.Next.slnx --configuration Release --no-build --no-restore

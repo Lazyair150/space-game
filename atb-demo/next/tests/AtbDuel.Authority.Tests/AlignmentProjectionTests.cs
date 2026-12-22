@@ -101,7 +101,8 @@ public sealed class AlignmentProjectionTests
                     AuthorityFixtures.TestSkill.Category,
                     TickModifier: 0,
                     DamagePerHit: 2,
-                    Range: 1)),
+                    Range: 1,
+                    DefaultSkillIds: [AuthorityFixtures.TestSkillId])),
             AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 5, maxHp: 4));
         AuthorityFixtures.BindBoth(session);
         AuthorityFixtures.Begin(session);

@@ -87,7 +87,10 @@ public sealed class DependencyDirectionTests
                     continue;
                 }
 
-                var targetPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(csproj)!, include));
+                var normalizedInclude = include
+                    .Replace('\\', Path.DirectorySeparatorChar)
+                    .Replace('/', Path.DirectorySeparatorChar);
+                var targetPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(csproj)!, normalizedInclude));
                 var targetName = Path.GetFileNameWithoutExtension(targetPath);
                 if (!allowedRefs.Contains(targetName, StringComparer.Ordinal))
                 {
@@ -204,12 +207,11 @@ public sealed class DependencyDirectionTests
             Assert.DoesNotContain(".CategoryId", text, StringComparison.Ordinal);
         }
 
-        // The only remaining category-indexed dictionary is the construction-time compatibility
-        // bridge in KernelMatch: it turns configured SkillProfiles into registry records at battle
-        // start. Runtime candidate derivation, pipeline validation and metadata never query it.
+        // Skill ids are explicit grants on each weapon instance. Category is descriptive
+        // metadata only and must not be used as a skill lookup key anywhere in Kernel runtime.
         var match = File.ReadAllText(Path.Combine(NextRoot, "src", "AtbDuel.Kernel", "KernelMatch.cs"));
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(match, @"\.CategoryId"));
-        Assert.Contains("_skills.TryGetValue(weapon.Profile.CategoryId", match, StringComparison.Ordinal);
+        Assert.DoesNotContain(".CategoryId", match, StringComparison.Ordinal);
+        Assert.DoesNotContain("_skills.TryGetValue(weapon.Profile.CategoryId", match, StringComparison.Ordinal);
 
         var candidates = File.ReadAllText(Path.Combine(
             NextRoot, "src", "AtbDuel.Authority", "AuthorityActionCandidates.cs"));
@@ -217,7 +219,8 @@ public sealed class DependencyDirectionTests
         Assert.DoesNotContain("_setup.Skills", candidates, StringComparison.Ordinal);
         Assert.DoesNotContain(".Category", candidates, StringComparison.Ordinal);
         Assert.Contains("simulation.Sources", candidates, StringComparison.Ordinal);
-        Assert.Contains("source.WeaponSkill", candidates, StringComparison.Ordinal);
+        Assert.Contains("source.Skill", candidates, StringComparison.Ordinal);
+        Assert.DoesNotContain("source.WeaponSkill", candidates, StringComparison.Ordinal);
     }
 
     [Fact]

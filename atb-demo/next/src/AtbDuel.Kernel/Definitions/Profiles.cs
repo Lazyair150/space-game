@@ -27,9 +27,10 @@ internal sealed record WeaponProfile(
     TargetMode AttackMode,
     int HitCount,
     int DamagePerHit,
-    int Range);
+    int Range,
+    IReadOnlyList<string>? SkillIds = null);
 
-/// <summary>Immutable skill definition keyed by weapon category.</summary>
+/// <summary>Immutable resolved skill-instance profile registered against its concrete owner.</summary>
 internal sealed record SkillProfile(
     string CategoryId,
     TargetSide TargetSide,
@@ -40,7 +41,8 @@ internal sealed record SkillProfile(
     int MaxTargets,
     bool AllowSelf,
     string? SourceSkillId = null,
-    string? DisplayName = null);
+    string? DisplayName = null,
+    string? SkillInstanceId = null);
 
 internal static class UnarmedProfile
 {

@@ -19,13 +19,16 @@ public sealed class StateOntologyTests
 
     private static KernelMatch Start(
         WeaponProfile? reserve = null,
-        bool registerOrder = false)
+        bool registerOrder = false,
+        int actorCell = 1,
+        int targetCell = 4,
+        int targetHp = 20)
     {
         var match = KernelMatch.Create(
             3,
             [
-                UnitSeed.Battle(1, KernelSide.Player0, 1, 1, 10, currentWeapon: Blade, reserveWeapon: reserve),
-                UnitSeed.Battle(4, KernelSide.Player1, 4, 100, 20),
+                UnitSeed.Battle(1, KernelSide.Player0, actorCell, 1, 10, currentWeapon: Blade, reserveWeapon: reserve),
+                UnitSeed.Battle(4, KernelSide.Player1, targetCell, 100, targetHp),
             ],
             skills: Skills);
         if (registerOrder)
@@ -119,30 +122,32 @@ public sealed class StateOntologyTests
         Assert.True(facts.Query(StateSubjects.Unit(Id(1))).Exists);
         Assert.True(facts.Query(StateSubjects.ActionSlot(Id(1), ActionLockSlot.Combat)).Exists);
         Assert.True(facts.Query(StateSubjects.ActionSlot(Id(1), ActionLockSlot.Prep)).Exists);
-        Assert.True(facts.Query(StateSubjects.Ability(Id(1), "weapon:1")).Exists);
+        var weaponSubject = StateSubjects.Weapon(Id(1), new WeaponInstanceId(Id(1), 1));
+        Assert.True(facts.Query(weaponSubject).Exists);
         Assert.True(facts.Query(StateSubjects.Ability(Id(1), "order:77")).Exists);
-        Assert.True(match.State.Registry.IsRegistered(StateSubjects.Ability(Id(1), "weapon:1")));
+        Assert.True(match.State.Registry.IsRegistered(weaponSubject));
 
         Assert.False(match.RegisterOrderAbility(1, 77));
         Assert.False(match.RegisterOrderAbility(1, 78));
     }
 
     [Fact]
-    public void Derive_reads_pushed_sources_and_omits_an_ability_after_its_weapon_is_consumed()
+    public void Weapon_category_alone_does_not_register_or_grant_a_skill_action()
     {
         var match = Start();
         var pending = Id(1);
-        Assert.Contains(match.DeriveActionSources(pending), source => source.ActionId == BaselineActions.CombatSkill);
+        Assert.DoesNotContain(
+            match.DeriveActionSources(pending),
+            source => source.ActionId == BaselineActions.CombatUseSkill);
 
-        var skill = match.SubmitPlan(new KernelPlan([
-            new PlanStep(BaselineActions.CombatSkill, Id(4)),
+        var rejected = match.SubmitPlan(new KernelPlan([
+            new PlanStep(BaselineActions.CombatUseSkill, Id(4)),
         ]));
-        Assert.True(skill.Accepted, skill.Reject?.ToString());
-        Assert.Equal(16, match.State.Battle.Find(Id(4))!.Hp);
-
-        var source = StateSubjects.Ability(pending, "weapon:1");
-        Assert.True(match.State.Facts.Query(source).Lost);
-        Assert.DoesNotContain(match.DeriveActionSources(pending), candidate => candidate.ActionId == BaselineActions.CombatSkill);
+        Assert.False(rejected.Accepted);
+        Assert.Equal(ActionRejectCode.NoSkillAvailable, rejected.Reject?.Code);
+        Assert.Equal(20, match.State.Battle.Find(Id(4))!.Hp);
+        var weaponSubject = StateSubjects.Weapon(pending, new WeaponInstanceId(pending, 1));
+        Assert.False(match.State.Facts.Query(weaponSubject).Lost);
     }
 
     [Fact]
@@ -152,7 +157,7 @@ public sealed class StateOntologyTests
         var pending = Id(1);
         var switchThenSkill = match.SubmitPlan(new KernelPlan([
             new PlanStep(BaselineActions.PrepSwitch),
-            new PlanStep(BaselineActions.CombatSkill, Id(4)),
+            new PlanStep(BaselineActions.CombatUseSkill, Id(4)),
         ]));
         Assert.False(switchThenSkill.Accepted);
         Assert.Equal(ActionRejectCode.NoSkillAvailable, switchThenSkill.Reject?.Code);
@@ -175,12 +180,12 @@ public sealed class StateOntologyTests
         Assert.True(match.State.Facts.Query(currentSubject).Exists);
         Assert.False(match.State.Facts.Query(currentSubject).Lost);
 
-        var skill = match.SubmitPlan(new KernelPlan([new PlanStep(BaselineActions.CombatSkill, Id(4))]));
-        Assert.True(skill.Accepted, skill.Reject?.ToString());
-        Assert.True(match.State.Facts.Query(currentSubject).Lost);
-        Assert.Equal("weapon-consumed", match.State.Facts.Find(currentSubject, StateFactKind.Lost)?.Reason);
         Assert.True(match.State.Registry.Find(currentSubject) is { Kind: RegistryRecordKind.Weapon, Revealed: true });
-        Assert.True(match.State.Registry.Find(reserveSubject) is { Kind: RegistryRecordKind.Weapon, Revealed: true });
+        Assert.True(match.State.Registry.Find(reserveSubject) is { Kind: RegistryRecordKind.Weapon, Revealed: false });
+        Assert.True(match.State.Facts.Query(currentSubject).Exists);
+        Assert.False(match.State.Facts.Query(currentSubject).Lost);
+        Assert.True(match.State.Facts.Query(reserveSubject).Exists);
+        Assert.False(match.State.Facts.Query(reserveSubject).Lost);
     }
 
     [Fact]
@@ -321,7 +326,7 @@ public sealed class StateOntologyTests
 
         Assert.Equal(Id(1), match.State.Battle.PendingUnitId);
         var orderSubject = StateSubjects.OrderRun(Id(1), 77);
-        Assert.True(match.State.Registry.Find(orderSubject) is { Kind: RegistryRecordKind.OrderExecution, OrderId: 77, OrderStage: null });
+        Assert.True(match.State.Registry.Find(orderSubject) is { Kind: RegistryRecordKind.OrderExecution, OrderId: 77 });
         Assert.True(match.State.Facts.Query(orderSubject).Exists);
         Assert.Null(match.State.Facts.Find(orderSubject, StateFactKind.OrderStage));
 
@@ -331,9 +336,7 @@ public sealed class StateOntologyTests
         Assert.True(submitted.Accepted, submitted.Reject?.ToString());
 
         var record = match.State.Registry.Find(orderSubject);
-        Assert.Equal(
-            (OrderStageState.Gate, 2, "gate", 2),
-            (record!.OrderStage!.State, record.OrderStage.StageIndex, record.OrderStage.StageName, record.OrderStage.SchedulerTick));
+        Assert.Equal(77, record!.OrderId);
         var fact = match.State.Facts.Find(orderSubject, StateFactKind.OrderStage);
         Assert.NotNull(fact);
         Assert.Equal(StateFactVisibility.OwnerPrivate, fact!.Visibility);
@@ -369,8 +372,8 @@ public sealed class StateOntologyTests
         var match = KernelMatch.Create(
             3,
             [
-                UnitSeed.Battle(1, KernelSide.Player0, 1, 1, maxHp: 10, currentWeapon: Blade),
-                UnitSeed.Battle(4, KernelSide.Player1, 4, 100, maxHp: 3),
+                UnitSeed.Battle(1, KernelSide.Player0, 1, 1, maxHp: 10, currentWeapon: Blade with { Range = 3 }),
+                UnitSeed.Battle(4, KernelSide.Player1, 4, 100, maxHp: 2),
             ],
             skills: Skills);
         Assert.True(match.BeginBattle());
@@ -381,7 +384,7 @@ public sealed class StateOntologyTests
 
         Assert.Equal(Id(1), match.State.Battle.PendingUnitId);
         var submitted = match.SubmitPlan(new KernelPlan([
-            new PlanStep(BaselineActions.CombatSkill, Id(4)),
+            new PlanStep(BaselineActions.CombatAttack, Id(4)),
         ]));
         Assert.True(submitted.Accepted, submitted.Reject?.ToString());
 

@@ -12,7 +12,8 @@ namespace AtbDuel.Authority;
 internal sealed class AuthorityOrderPort(
     AuthorityPreviewForks forks,
     int maxSchedulerTicks,
-    IReadOnlyDictionary<string, SkillDefinition> skills)
+    IReadOnlyDictionary<string, SkillDefinition> skills,
+    IReadOnlyDictionary<string, SkillInstance> skillInstances)
     : IOrderActionPort, IPrepSwapEffectPort, IPrepSwapPreviewPort
 {
     /// <summary>
@@ -44,7 +45,8 @@ internal sealed class AuthorityOrderPort(
             return new OrderActionExecution(OrderActionOutcome.NotStarted, 0, 0, 0, 0);
         }
 
-        var skill = AuthoritySkillCatalog.ResolveOrderSkill(skills, domain, request.OrderId);
+        var skill = AuthoritySkillCatalog.ResolveOrderSkill(
+            skills, skillInstances, domain, request.OrderId, request.SkillInstanceId, request.SkillOrderPlanId);
         var result = domain.ExecuteOrderAction(
             new ModuleInstanceId(request.OrderId),
             request.ReadoutVersion,

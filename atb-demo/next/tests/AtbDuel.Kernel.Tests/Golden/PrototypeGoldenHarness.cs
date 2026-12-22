@@ -449,7 +449,8 @@ internal static class PrototypeGoldenHarness
             var actionId = token switch
             {
                 "Attack" => BaselineActions.CombatAttack,
-                "Skill" => BaselineActions.CombatSkill,
+                "Skill" => throw new InvalidOperationException(
+                    "Historical prototype Skill actions are not replayable under ADR-0031; use combat.use_skill with a SkillInstanceId and SkillOrderPlanId."),
                 _ => throw new InvalidOperationException("Unknown golden combat token: " + action.Combat),
             };
             combat.Add(new PlanStep(actionId, target));

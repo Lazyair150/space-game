@@ -314,6 +314,113 @@ public sealed class ReplayTests
     }
 
     [Fact]
+    public void Operation_id_is_carried_by_every_event_in_a_plan_and_survives_replay()
+    {
+        var match = KernelMatch.Create(
+            17,
+            [
+                UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 8, currentWeapon: Blade, reserveWeapon: BladeBackup),
+                UnitSeed.Battle(2, KernelSide.Player1, 4, 2, maxHp: 8, currentWeapon: Bow),
+            ],
+            skills: Skills);
+        Assert.True(match.BeginBattle());
+        for (var i = 0; i < 20 && match.State.Battle.PendingUnitId != Id(1); i++)
+        {
+            if (match.State.Battle.PendingUnitId is not null)
+            {
+                Assert.True(match.SubmitPlan(KernelPlan.Empty).Accepted);
+            }
+            else
+            {
+                Assert.True(match.AdvanceTick());
+            }
+        }
+
+        var actor = match.State.Battle.PendingUnitId!.Value;
+        Assert.Equal(Id(1), actor);
+        var actorState = match.State.Battle.Find(actor)!;
+        var target = match.State.Battle.Units.Single(unit => unit.Side != actorState.Side);
+        var targetId = actorState.Current?.Profile.AttackMode == TargetMode.Single ? target.Id : (UnitId?)null;
+        var operationId = new OperationId("intent:0:plan-42");
+
+        var submission = match.SubmitPlan(
+            new KernelPlan([
+                new PlanStep(BaselineActions.PrepSwitch),
+                new PlanStep(BaselineActions.CombatAttack, targetId),
+            ]),
+            operationId);
+
+        Assert.True(submission.Accepted, submission.Reject?.ToString());
+        var log = match.ExportReplay();
+        Assert.Equal(operationId, log.Commands[^1].RootOperationId);
+        var operationEvents = match.Events.Where(item => item.RootOperationId == operationId).ToArray();
+        Assert.NotEmpty(operationEvents);
+        Assert.Equal(2, operationEvents.Count(item => item.Event is ActionStepExecuted));
+        Assert.Contains(operationEvents, item => item.Event is ActionConsumed);
+        Assert.All(operationEvents, item => Assert.Equal(operationId, item.RootOperationId));
+
+        var replay = KernelMatch.Replay(log, KernelRuleset.Baseline);
+        Assert.True(replay.Ok, replay.Failure?.ToString());
+        Assert.Equal(
+            operationEvents.Select(item => (item.Sequence, item.CauseEventId, item.Event.GetType().Name, item.RootOperationId)),
+            replay.Match!.Events.Where(item => item.RootOperationId == operationId)
+                .Select(item => (item.Sequence, item.CauseEventId, item.Event.GetType().Name, item.RootOperationId)));
+    }
+
+    [Fact]
+    public void Generated_operation_id_is_stable_across_equivalent_kernel_rebuilds()
+    {
+        static (OperationId? OperationId, string Digest) Play()
+        {
+            var match = KernelMatch.Create(17, SampleUnits(), skills: Skills);
+            Assert.True(match.BeginBattle());
+            Assert.True(match.AdvanceTick());
+            var actor = match.State.Battle.PendingUnitId!.Value;
+            var actorState = match.State.Battle.Find(actor)!;
+            var target = match.State.Battle.Units.Single(unit => unit.Side != actorState.Side);
+            var targetId = actorState.Current?.Profile.AttackMode == TargetMode.Single ? target.Id : (UnitId?)null;
+            var submission = match.SubmitPlan(
+                new KernelPlan([new PlanStep(BaselineActions.CombatAttack, targetId)]));
+            Assert.True(submission.Accepted, submission.Reject?.ToString());
+            var log = match.ExportReplay();
+            return (log.Commands[^1].RootOperationId, log.FinalDigest);
+        }
+
+        var first = Play();
+        var rebuilt = Play();
+
+        Assert.Equal(new OperationId("kernel.submit-plan:3"), first.OperationId);
+        Assert.Equal(first.OperationId, rebuilt.OperationId);
+        Assert.Equal(first.Digest, rebuilt.Digest);
+    }
+
+    [Fact]
+    public void Replay_preserves_legacy_submit_plan_commands_without_root_operation_id()
+    {
+        var match = KernelMatch.Create(19, SampleUnits(), skills: Skills);
+        Assert.True(match.BeginBattle());
+        Assert.True(match.AdvanceTick());
+        var actor = match.State.Battle.PendingUnitId!.Value;
+        var actorState = match.State.Battle.Find(actor)!;
+        var target = match.State.Battle.Units.Single(unit => unit.Side != actorState.Side);
+        var targetId = actorState.Current?.Profile.AttackMode == TargetMode.Single ? target.Id : (UnitId?)null;
+
+        var submission = match.SubmitPlan(
+            new KernelPlan([new PlanStep(BaselineActions.CombatAttack, targetId)]),
+            generateRootOperationId: false);
+
+        Assert.True(submission.Accepted, submission.Reject?.ToString());
+        var log = match.ExportReplay();
+        Assert.Null(log.Commands[^1].RootOperationId);
+        Assert.DoesNotContain(match.Events, item => item.RootOperationId is not null);
+
+        var replay = KernelMatch.Replay(log, KernelRuleset.Baseline);
+
+        Assert.True(replay.Ok, replay.Failure?.ToString());
+        Assert.Equal(log.FinalDigest, replay.Match!.ExportReplay().FinalDigest);
+    }
+
+    [Fact]
     public void Rejected_commands_and_failed_submissions_stay_out_of_the_log()
     {
         var match = KernelMatch.Create(3, [UnitSeed.Of(1, 2, weaponTickModifier: 0)]);

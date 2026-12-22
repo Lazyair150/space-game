@@ -7,17 +7,19 @@ namespace AtbDuel.Authority;
 /// <summary>
 /// One concrete, owner-visible next action admitted by the authoritative rule pipeline. A null
 /// target means the action is targetless (for example a group or random weapon attack); the UI
-/// must not invent a single target for it. Skill metadata is present only for combat.skill.
+/// must not invent a single target for it. Skill metadata is projected for both direct and order-backed skill candidates.
 /// </summary>
 public sealed record AuthorityActionCandidate
 {
     public required string ActionId { get; init; }
     public int? TargetUnitId { get; init; }
     public ProjectedOrderSkill? Skill { get; init; }
-    /// <summary>Order module instance selected for <c>combat.order</c>; null for other actions.</summary>
+    /// <summary>Order module instance selected by the <c>combat.use_skill</c> plan; null for other actions.</summary>
     public int? OptionId { get; init; }
-    /// <summary>Owner-domain monitor readout token required by <c>combat.order</c>.</summary>
+    /// <summary>Owner-domain monitor readout token required by resource-backed skill actions.</summary>
     public string? OptionVersion { get; init; }
+    public string? SkillInstanceId { get; init; }
+    public string? SkillOrderPlanId { get; init; }
 }
 
 public sealed partial class AuthoritySession
@@ -67,7 +69,9 @@ public sealed partial class AuthoritySession
                         step.ActionId,
                         step.TargetUnitId is int target ? new UnitId(target) : null,
                         step.OptionId,
-                        step.OptionVersion));
+                        step.OptionVersion,
+                        step.SkillInstanceId,
+                        step.SkillOrderPlanId));
                     if (simulation.Frames.Count == 0 || simulation.Frames[^1].Reject is not null)
                     {
                         // Accepted drafts are executable by construction; fail closed if that invariant
@@ -91,6 +95,69 @@ public sealed partial class AuthoritySession
                 int? optionId = null;
                 string? optionVersion = null;
                 ProjectedOrderSkill? skill;
+                if (actionId == BaselineActions.CombatUseSkill
+                    && source.Skill?.SkillInstanceId is { } skillInstanceId
+                    && _skillInstances.TryGetValue(skillInstanceId, out var skillInstance))
+                {
+                    var actorState = state.Units.FirstOrDefault(unit => unit.Id == simulation.ActorId);
+                    var ownerAvailable = skillInstance.Owner.Kind == SkillOwnerKind.Character
+                        ? string.Equals(skillInstance.Owner.OwnerId, simulation.ActorId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                        : actorState?.CurrentWeaponInstanceOrdinal is int currentWeaponOrdinal
+                          && string.Equals(skillInstance.Owner.OwnerId,
+                              $"unit:{simulation.ActorId.Value}/weapon:{currentWeaponOrdinal}", StringComparison.Ordinal);
+                    if (!ownerAvailable || !domains.TryGetValue(simulation.ActorId, out var skillDomain))
+                        continue;
+
+                    foreach (var plan in skillInstance.OrderPlans.OrderBy(item => item.Id, StringComparer.Ordinal))
+                    {
+                        foreach (var order in skillDomain.Modules.OfType<OrderModuleInstance>()
+                                     .Where(order => string.Equals(order.Definition.DefinitionId, plan.OrderDefinitionId, StringComparison.Ordinal)
+                                         && order.Definition.Difficulty == plan.Difficulty)
+                                     .OrderBy(order => order.Id.Value))
+                        {
+                            if (!TryResolveSkillOrderCandidate(skillDomain, order.Id.Value, skillInstance, plan,
+                                    out var token, out var skillProjection))
+                                continue;
+
+                            var orderIdForPlan = order.Id.Value;
+                            if (TryAdvance(simulation, actionId, target: null, orderIdForPlan, token,
+                                    skillInstanceId, plan.Id) is not null)
+                            {
+                                result.Add(new AuthorityActionCandidate
+                                {
+                                    ActionId = actionId,
+                                    Skill = skillProjection,
+                                    OptionId = orderIdForPlan,
+                                    OptionVersion = token,
+                                    SkillInstanceId = skillInstanceId,
+                                    SkillOrderPlanId = plan.Id,
+                                });
+                                continue;
+                            }
+
+                            foreach (var targetId in targetIds)
+                            {
+                                if (TryAdvance(simulation, actionId, targetId, orderIdForPlan, token,
+                                        skillInstanceId, plan.Id) is null)
+                                    continue;
+
+                                result.Add(new AuthorityActionCandidate
+                                {
+                                    ActionId = actionId,
+                                    TargetUnitId = targetId,
+                                    Skill = skillProjection,
+                                    OptionId = orderIdForPlan,
+                                    OptionVersion = token,
+                                    SkillInstanceId = skillInstanceId,
+                                    SkillOrderPlanId = plan.Id,
+                                });
+                            }
+                        }
+                    }
+
+                    continue;
+                }
+
                 if (actionId == BaselineActions.CombatOrder && source.OrderId is int orderId)
                 {
                     // Order execution is gated by the owner's installed module + a current monitor
@@ -107,9 +174,7 @@ public sealed partial class AuthoritySession
                 }
                 else
                 {
-                    skill = source.WeaponSkill is null
-                        ? null
-                        : AuthoritySkillCatalog.ToProjectedOrderSkill(source.WeaponSkill);
+                    skill = null;
                 }
 
                 if (TryAdvance(simulation, actionId, target: null, optionId, optionVersion) is not null)
@@ -148,6 +213,50 @@ public sealed partial class AuthoritySession
         {
             _orderBridge.EndPreviewSimulation();
         }
+    }
+
+    private bool TryResolveSkillOrderCandidate(
+        CharacterDomain domain,
+        int orderId,
+        SkillInstance instance,
+        SkillOrderPlanDefinition plan,
+        out string token,
+        out ProjectedOrderSkill? skill)
+    {
+        token = string.Empty;
+        skill = null;
+        var moduleId = new ModuleInstanceId(orderId);
+        var definition = domain.FindExecutableOrderDefinition(moduleId);
+        if (definition is null
+            || !string.Equals(definition.DefinitionId, plan.OrderDefinitionId, StringComparison.Ordinal)
+            || definition.Difficulty != plan.Difficulty)
+            return false;
+
+        var readout = domain.FindReadout(moduleId);
+        if (readout is null || string.IsNullOrWhiteSpace(readout.Stamp.Token))
+            return false;
+
+        var preview = domain.PreviewOrderAction(moduleId, readout.Stamp.Token);
+        if (preview.Readiness != AtbDuel.Characters.OrderActionReadiness.Feasible)
+            return false;
+
+        // Candidate discovery delegates plan ownership, difficulty-tier selection and the
+        // resource-cost floor to the same resolver used by preview and execution. This avoids
+        // a second, subtly divergent skill-legality implementation in the UI projection path.
+        var resolved = AuthoritySkillCatalog.ResolveOrderSkill(
+            _setup,
+            _skillInstances,
+            domain,
+            orderId,
+            instance.Id.Value,
+            plan.Id);
+        if (resolved is null)
+            return false;
+
+        skill = AuthoritySkillCatalog.ToProjectedOrderSkill(resolved);
+
+        token = readout.Stamp.Token;
+        return true;
     }
 
     private bool TryResolveOrderCandidate(
@@ -192,13 +301,19 @@ public sealed partial class AuthoritySession
         string actionId,
         int? target,
         int? optionId = null,
-        string? optionVersion = null)
+        string? optionVersion = null,
+        string? skillInstanceId = null,
+        string? skillOrderPlanId = null)
     {
         var next = simulation.Advance(new PlanStep(
             actionId,
             target is int unitId ? new UnitId(unitId) : null,
             optionId,
-            optionVersion));
+            optionVersion,
+            skillInstanceId,
+            skillOrderPlanId));
+        if (next.Steps.Count == simulation.Steps.Count || next.Frames.Count == 0)
+            return null;
         var frame = next.Frames[^1];
         return frame.Reject is null ? frame : null;
     }

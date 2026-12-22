@@ -165,7 +165,7 @@ public sealed class SimulationTrailContractTests
         var steps = new[]
         {
             new PlanStep(BaselineActions.PrepSwitch),
-            new PlanStep(BaselineActions.CombatSkill, Id(2)),
+            new PlanStep(BaselineActions.CombatAttack, Id(2)),
         };
         var preview = match.PreviewPlan(Plan(steps));
         Assert.True(preview.Accepted);
@@ -185,7 +185,7 @@ public sealed class SimulationTrailContractTests
         }
 
         Assert.DoesNotContain(frames, f => Reject(f) is not null);
-        Assert.Contains(Effects(frames[1]), e => e.Kind == PreviewEffectKind.WeaponConsumed);
+        Assert.Contains(Effects(frames[1]), e => e.Kind == PreviewEffectKind.Damage);
     }
 
     /// <summary>
@@ -199,7 +199,7 @@ public sealed class SimulationTrailContractTests
         var session = Begin(match);
         var skillBranch = Advance(
             Advance(session, new PlanStep(BaselineActions.PrepSwitch)),
-            new PlanStep(BaselineActions.CombatSkill, Id(2)));
+            new PlanStep(BaselineActions.CombatAttack, Id(2)));
         var originalView = DumpSnapshot(Snapshot(skillBranch));
 
         var rolledBack = Rollback(skillBranch, 1);
@@ -210,32 +210,26 @@ public sealed class SimulationTrailContractTests
 
         var attackBranch = Advance(rolledBack, new PlanStep(BaselineActions.CombatAttack, Id(2)));
         Assert.Equal(2, Steps(attackBranch).Count);
-        Assert.NotEqual(originalView, DumpSnapshot(Snapshot(attackBranch)));
+        Assert.Equal(originalView, DumpSnapshot(Snapshot(attackBranch)));
         Assert.Equal(originalView, DumpSnapshot(Snapshot(skillBranch))); // original untouched
         Assert.Equal(2, Frames(skillBranch).Count);
     }
 
     /// <summary>
-    /// T-G3-4: a rejected step records its reject on the frame but does NOT advance the
-    /// hypothetical state — its AFTER snapshot equals the previous frame's AFTER.
+    /// T-G3-4: a repeated combat action is rejected before a new trail frame is appended;
+    /// the returned trail and its hypothetical state remain unchanged.
     /// </summary>
     [Fact]
-    public void T_G3_4_rejected_step_records_reject_without_advancing_state()
+    public void T_G3_4_rejected_append_does_not_advance_or_extend_the_trail()
     {
         var (match, _) = Standard();
         var session = Begin(match);
-        var afterSkill = Advance(session, new PlanStep(BaselineActions.CombatSkill, Id(2)));
-        var withInvalidSwitch = Advance(afterSkill, new PlanStep(BaselineActions.PrepSwitch));
+        var afterAttack = Advance(session, new PlanStep(BaselineActions.CombatAttack, Id(2)));
+        var withRepeatedAttack = Advance(afterAttack, new PlanStep(BaselineActions.CombatAttack, Id(2)));
 
-        var frames = Frames(withInvalidSwitch);
-        Assert.Equal(2, frames.Count);
-        var reject = Reject(frames[1]);
-        Assert.NotNull(reject);
-        Assert.Equal(ActionRejectCode.ReserveMissing, reject!.Code);
-        Assert.Equal(1, reject.StepIndex);
-        Assert.Empty(Effects(frames[1]));
-        Assert.Equal(DumpSnapshot(Get(frames[0], "After")!), DumpSnapshot(Get(frames[1], "After")!));
-        Assert.Equal(DumpSnapshot(Snapshot(afterSkill)), DumpSnapshot(Snapshot(withInvalidSwitch)));
+        Assert.Single(Steps(withRepeatedAttack));
+        Assert.Single(Frames(withRepeatedAttack));
+        Assert.Equal(DumpSnapshot(Snapshot(afterAttack)), DumpSnapshot(Snapshot(withRepeatedAttack)));
     }
 
     /// <summary>
@@ -250,7 +244,7 @@ public sealed class SimulationTrailContractTests
 
         var session = Begin(match);
         var one = Advance(session, new PlanStep(BaselineActions.PrepSwitch));
-        var two = Advance(one, new PlanStep(BaselineActions.CombatSkill, Id(2)));
+        var two = Advance(one, new PlanStep(BaselineActions.CombatAttack, Id(2)));
         _ = Rollback(two, 1);
         _ = Advance(two, new PlanStep(BaselineActions.CombatAttack, Id(2)));
 

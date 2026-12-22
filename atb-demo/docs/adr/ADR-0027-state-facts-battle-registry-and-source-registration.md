@@ -2,6 +2,7 @@
 
 - 状态：已接受（2026-12-20，用户整份批准 `docs/57` 并明确按 W0–W6 实施）
 - 范围：W1 状态事实、W2 战斗登记簿、W3 来源 push、W4 派生/试算职责收口、W5 拥有者投影、W6 旧反查退役
+- 2026-12-22 实施校正：订单阶段当前状态只由 StateFactLedger 拥有；BattleRegistry 只登记订单执行实例，不再镜像最新 OrderStage。历史阶段仍由 OrderStageReached 事件流保存，事实通过 CauseEventId 指向对应事件。规范摘要不再重复序列化登记簿中的阶段副本。
 - 关联：`docs/56`、`docs/57`、ADR-0023、ADR-0026、`docs/51`、`docs/52`、`docs/53`
 
 ## 1. 背景与问题

@@ -1118,34 +1118,37 @@ function renderActions() {
   }
   root.appendChild(attackGroup);
 
-  root.appendChild(el("div", "group-label", "武器主动技能（加入草稿：combat.skill）"));
+  root.appendChild(el("div", "group-label", "技能实例（订单方案 + 资源交付：combat.use_skill）"));
   const skillGroup = el("div", "group");
-  const skillCandidates = (state.availableActions ?? []).filter((c) => c.actionId === "combat.skill");
+  const skillCandidates = (state.availableActions ?? []).filter((c) => c.actionId === "combat.use_skill");
   if (!skillCandidates.length) {
-    skillGroup.appendChild(
-      el("span", "muted", "当前武器没有可施放的主动技能，或技能已用过 / 没有合法目标。")
-    );
+    skillGroup.appendChild(el("span", "muted", "当前没有可用技能实例，或没有满足资源条件的订单方案。备用武器技能不会显示。"));
   }
   const skillsByEntry = new Map();
   for (const candidate of skillCandidates) {
-    const key = candidate.skill?.skillId ?? "unknown";
+    const key = `${candidate.skillInstanceId ?? "unknown"}:${candidate.skillOrderPlanId ?? "unknown"}`;
     if (!skillsByEntry.has(key)) skillsByEntry.set(key, []);
     skillsByEntry.get(key).push(candidate);
   }
   for (const [key, candidates] of skillsByEntry) {
-    const skill = candidates[0].skill;
+    const first = candidates[0];
+    const skill = first.skill;
     const card = el("div", "order-card skill-card");
-    card.appendChild(el("div", "order-title", `武器技能 · ${skill?.name ?? "未命名"}`));
+    card.appendChild(el("div", "order-title", `技能实例 · ${skill?.name ?? "未命名"}`));
     card.appendChild(el("div", "order-skill-line", describeOrderSkill(skill)));
-    card.appendChild(el("div", "skill-ready", "状态：可施放"));
+    card.appendChild(el("div", "muted small", `实例 ${first.skillInstanceId} · 订单方案 ${first.skillOrderPlanId}`));
+    const appendCandidate = (candidate) => appendDraftStep({
+      actionId: "combat.use_skill",
+      targetUnitId: candidate.targetUnitId ?? null,
+      skillInstanceId: candidate.skillInstanceId,
+      skillOrderPlanId: candidate.skillOrderPlanId,
+      optionId: candidate.optionId,
+      optionVersion: candidate.optionVersion,
+    });
     const targetless = candidates.find((c) => c.targetUnitId == null);
     if (targetless) {
-      card.appendChild(el("div", "muted", "该技能由规则自动选择目标，无需在界面指定单位。"));
-      card.appendChild(
-        button(`施放武器技能：${skill?.name ?? "主动技能"}`, () => {
-          appendDraftStep({ actionId: "combat.skill" });
-        }, "skill")
-      );
+      card.appendChild(el("div", "muted", "该方案由规则自动选择目标，无需指定单位。"));
+      card.appendChild(button(`使用技能方案：${skill?.name ?? "技能"}`, () => appendCandidate(targetless), "skill"));
     } else {
       const ids = candidates.map((c) => c.targetUnitId).filter((id) => id != null);
       if (!ids.includes(Number(skillTargets[key]))) skillTargets[key] = ids[0];
@@ -1153,24 +1156,17 @@ function renderActions() {
       for (const id of ids) {
         const target = branchView.battle.units.find((u) => u.unitId === id);
         if (!target) continue;
-        const option = el(
-          "option",
-          "",
-          `单位 #${target.unitId} · ${target.roleName ?? "角色"}（HP ${target.hp}/${target.maxHp}）`
-        );
+        const option = el("option", "", `单位 #${target.unitId} · ${target.roleName ?? "角色"}（HP ${target.hp}/${target.maxHp}）`);
         option.value = String(target.unitId);
         option.selected = Number(skillTargets[key]) === target.unitId;
         select.appendChild(option);
       }
-      select.addEventListener("change", () => {
-        skillTargets[key] = Number(select.value);
-      });
+      select.addEventListener("change", () => { skillTargets[key] = Number(select.value); });
       card.appendChild(select);
-      card.appendChild(
-        button(`施放武器技能：${skill?.name ?? "主动技能"}`, () => {
-          appendDraftStep({ actionId: "combat.skill", targetUnitId: Number(skillTargets[key]) });
-        }, "skill")
-      );
+      card.appendChild(button(`使用技能方案：${skill?.name ?? "技能"}`, () => {
+        const selected = candidates.find((c) => c.targetUnitId === Number(skillTargets[key]));
+        if (selected) appendCandidate(selected);
+      }, "skill"));
     }
     skillGroup.appendChild(card);
   }
@@ -1269,9 +1265,9 @@ function stepDescription(step) {
     const name = unitName(step.targetUnitId);
     return `攻击 ${name}（目标单位 ${step.targetUnitId}）`;
   }
-  if (step.actionId === "combat.skill") {
-    if (step.targetUnitId == null) return "施放武器主动技能（无需指定目标）";
-    return `施放武器主动技能 → ${unitName(step.targetUnitId)}（单位 ${step.targetUnitId}）`;
+  if (step.actionId === "combat.use_skill") {
+    const targetText = step.targetUnitId == null ? "（自动目标）" : ` → ${unitName(step.targetUnitId)}（单位 ${step.targetUnitId}）`;
+    return `使用技能实例 ${step.skillInstanceId} · 方案 ${step.skillOrderPlanId}${targetText}`;
   }
   if (step.actionId === "combat.order") {
     const view = state.draft?.view ?? state.view;
@@ -2694,7 +2690,14 @@ function composerCombatStep(combat) {
     return { actionId: "combat.attack", targetUnitId: combat.targetUnitId ?? null };
   }
   if (combat.kind === "Skill") {
-    return { actionId: "combat.skill", targetUnitId: combat.targetUnitId ?? null };
+    return {
+      actionId: "combat.use_skill",
+      targetUnitId: combat.targetUnitId ?? null,
+      skillInstanceId: combat.skillInstanceId,
+      skillOrderPlanId: combat.skillOrderPlanId,
+      optionId: combat.optionId,
+      optionVersion: combat.optionVersion,
+    };
   }
   if (combat.kind === "Order") {
     return {
@@ -2774,8 +2777,8 @@ function describeComposerStep(step) {
   if (step.actionId === "combat.attack") {
     return step.targetUnitId != null ? `攻击 → ${unitLabelFor(step.targetUnitId)}` : "攻击（自动目标）";
   }
-  if (step.actionId === "combat.skill") {
-    return step.targetUnitId != null ? `技能 → ${unitLabelFor(step.targetUnitId)}` : "技能（自动目标）";
+  if (step.actionId === "combat.use_skill") {
+    return `技能实例 ${step.skillInstanceId} · 方案 ${step.skillOrderPlanId}${step.targetUnitId != null ? ` → ${unitLabelFor(step.targetUnitId)}` : "（自动目标）"}`;
   }
   if (step.actionId === "combat.order") {
     return `订单 #${step.optionId}${step.targetUnitId != null ? ` → ${unitLabelFor(step.targetUnitId)}` : "（自动目标）"}`;
@@ -2957,6 +2960,10 @@ function onActionPanelClick(event) {
       : current?.kind === kind
         && (current?.targetUnitId ?? null) === targetId
         && (kind !== "Order" || (current?.optionId === Number(button.dataset.orderId)
+          && current?.optionVersion === button.dataset.orderVersion))
+        && (kind !== "Skill" || (current?.skillInstanceId === button.dataset.skillInstance
+          && current?.skillOrderPlanId === button.dataset.skillPlan
+          && current?.optionId === Number(button.dataset.orderId)
           && current?.optionVersion === button.dataset.orderVersion));
     if (same) return;
     pushComposerHistory();
@@ -2965,6 +2972,15 @@ function onActionPanelClick(event) {
       composer.combat = {
         kind,
         targetUnitId: targetId,
+        optionId: Number(button.dataset.orderId),
+        optionVersion: button.dataset.orderVersion ?? "",
+      };
+    } else if (kind === "Skill") {
+      composer.combat = {
+        kind,
+        targetUnitId: targetId,
+        skillInstanceId: button.dataset.skillInstance ?? "",
+        skillOrderPlanId: button.dataset.skillPlan ?? "",
         optionId: Number(button.dataset.orderId),
         optionVersion: button.dataset.orderVersion ?? "",
       };
@@ -3196,7 +3212,7 @@ function renderActionPanel() {
   const combatCtx = combatOptionContext();
   const combatCandidates = combatCtx.candidates ?? [];
   const attackCandidates = combatCandidates.filter((candidate) => candidate.actionId === "combat.attack");
-  const skillCandidates = combatCandidates.filter((candidate) => candidate.actionId === "combat.skill");
+  const skillCandidates = combatCandidates.filter((candidate) => candidate.actionId === "combat.use_skill");
   let combatHtml = `<button type="button" class="btn subtle ${composer.combat == null ? "sel" : ""}" data-combat-kind="None"${disabled}>无交战操作</button>`;
   if (!attackCandidates.length) {
     combatHtml += `<span class="option-label">攻击：射程内没有合法敌人</span>`;
@@ -3227,14 +3243,17 @@ function renderActionPanel() {
     for (const candidate of skillCandidates) {
       const targetId = candidate.targetUnitId ?? null;
       const skill = candidate.skill;
-      const key = `skill:${skill?.skillId ?? "?"}:${targetId ?? "auto"}`;
+      const key = `skill:${candidate.skillInstanceId ?? "?"}:${candidate.skillOrderPlanId ?? "?"}:${targetId ?? "auto"}`;
       if (seenSkill.has(key)) continue;
       seenSkill.add(key);
-      const active = composer.combat?.kind === "Skill" && (composer.combat.targetUnitId ?? null) === targetId;
+      const active = composer.combat?.kind === "Skill"
+        && composer.combat.skillInstanceId === candidate.skillInstanceId
+        && composer.combat.skillOrderPlanId === candidate.skillOrderPlanId
+        && (composer.combat.targetUnitId ?? null) === targetId;
       const effectWord = skill?.effect === "Heal" ? "治疗" : "伤害";
       const skillLabel = skill ? `${skill.name}（${effectWord} ${skill.value} · 射程 ${skill.range}）` : "主动技能";
       const label = targetId == null ? `技能·${skillLabel}` : `技能·${skillLabel} → ${unitLabelFor(targetId, combatCtx.view)}`;
-      combatHtml += `<button type="button" class="btn subtle ${active ? "sel" : ""}" data-combat-kind="Skill"${targetId != null ? ` data-combat-target="${targetId}"` : ""}${disabled}>${htmlEscape(label)}</button>`;
+      combatHtml += `<button type="button" class="btn subtle ${active ? "sel" : ""}" data-combat-kind="Skill" data-skill-instance="${htmlEscape(candidate.skillInstanceId ?? "")}" data-skill-plan="${htmlEscape(candidate.skillOrderPlanId ?? "")}" data-order-id="${candidate.optionId ?? ""}" data-order-version="${htmlEscape(candidate.optionVersion ?? "")}"${targetId != null ? ` data-combat-target="${targetId}"` : ""}${disabled}>${htmlEscape(label)}</button>`;
     }
   }
 
@@ -3328,7 +3347,7 @@ function renderSideSummary() {
       <li>每回合每名存活单位恰好行动一次；行动条满格后世界暂停，等待该方指派行动。</li>
       <li>一次行动由整备锁（换位 / 换武器二选一）与交战锁（攻击 / 技能 / 订单三选一）组成，执行顺序可选，也可以空过。</li>
       <li>先编排、看服务端预览、再结算；换武器或换位后的下一把锁按分支新状态计算合法目标，失效步骤跳过且不付代价。</li>
-      <li>技能结算后消耗当前武器，后备转主并立即公开；武器公开不可逆。订单仅在交付成功时触发其绑定技能。</li>
+      <li>使用技能不消耗武器；只有角色自有技能和当前武器技能可用，备用武器技能不会进入可用集合。技能必须完成其绑定订单并成功交付资源后才触发效果。</li>
       <li>伤害、治疗、阵亡、订单阶段与资源世界均由权威会话唯一结算；页面只展示公开快照、预览与事件。</li>
     </ul>
   </details>`;

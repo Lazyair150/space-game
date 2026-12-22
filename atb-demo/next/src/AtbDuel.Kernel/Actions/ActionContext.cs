@@ -67,22 +67,29 @@ internal sealed class ActionContext
     }
 
     /// <summary>Consumes only the ability slot pushed for the actor's current weapon instance.</summary>
-    public SkillProfile? FindRegisteredWeaponSkill(UnitState actor)
+    /// <summary>
+    /// Validates a skill-instance selection against the pushed registry. Character skills are
+    /// always eligible while their owner is alive; weapon skills must belong to the exact
+    /// currently equipped weapon instance (never the reserve weapon).
+    /// </summary>
+    public bool HasRegisteredSkillInstance(UnitState actor, string skillInstanceId)
     {
-        if (actor.Current is not { } current)
-        {
-            return null;
-        }
+        if (string.IsNullOrWhiteSpace(skillInstanceId)) return false;
+        var records = State.Registry.Records.Where(record =>
+            record.Kind == RegistryRecordKind.AbilitySource
+            && record.OwnerSubject == StateSubjects.Unit(actor.Id)
+            && record.AbilityKind is AbilitySourceKind.CharacterSkill or AbilitySourceKind.WeaponSkill
+            && string.Equals(record.Skill?.SkillInstanceId, skillInstanceId, StringComparison.Ordinal));
 
-        var subject = StateSubjects.WeaponSource(actor.Id, current.InstanceId);
-        var record = State.Registry.Find(subject);
-        var fact = Facts.Query(subject);
-        return record is { Kind: RegistryRecordKind.AbilitySource, AbilityKind: AbilitySourceKind.WeaponSkill }
-               && record.WeaponInstance?.Owner == actor.Id
-               && record.WeaponInstance?.Ordinal == current.InstanceId.Ordinal
-               && fact.Exists && !fact.Lost
-            ? record.WeaponSkill
-            : null;
+        foreach (var record in records)
+        {
+            if (record.AbilityKind == AbilitySourceKind.WeaponSkill
+                && (actor.Current is null || record.WeaponInstance != actor.Current.InstanceId))
+                continue;
+            var fact = Facts.Query(record.Subject);
+            if (fact.CanAct && !fact.Frozen && !fact.Lost) return true;
+        }
+        return false;
     }
 
     public bool HasRegisteredOrderAbility(UnitId actorId, int orderId)
@@ -149,7 +156,6 @@ internal sealed class ActionContext
 
         foreach (var stage in stages)
         {
-            State.Registry.SetOrderStage(subject, stage);
             var eventId = Emit(new OrderStageReached(actorId, orderId, stage));
             Facts.SetOrderStage(
                 subject,

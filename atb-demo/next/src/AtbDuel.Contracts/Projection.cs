@@ -326,6 +326,7 @@ public enum ProjectedAbilitySourceKind
 {
     WeaponSkill = 0,
     OrderSkill = 1,
+    CharacterSkill = 2,
 }
 
 /// <summary>One registered battle subject and its source provenance (owner-full only).</summary>
@@ -430,6 +431,26 @@ public sealed record OwnerDomainProjection
     public required IReadOnlyList<ProjectedDomainEvent> DomainEvents { get; init; }
 }
 
+/// <summary>One resource order recipe owned by a concrete skill instance.</summary>
+public sealed record ProjectedSkillOrderPlan
+{
+    public required string Id { get; init; }
+    public required string OrderDefinitionId { get; init; }
+    public required int Difficulty { get; init; }
+    public required int EffectValue { get; init; }
+    public required int MaxTargets { get; init; }
+    public required int MinimumTotalJars { get; init; }
+}
+
+/// <summary>Owner-only identity and plan list for one concrete character/weapon skill instance.</summary>
+public sealed record ProjectedSkillInstance
+{
+    public required string Id { get; init; }
+    public required string DefinitionId { get; init; }
+    public required string Name { get; init; }
+    public required IReadOnlyList<ProjectedSkillOrderPlan> OrderPlans { get; init; }
+}
+
 /// <summary>
 /// One own unit's owner-only projection: private domain summary plus own weapon slots.
 /// The reserve weapon identity stays hidden from other viewers until revealed by rules.
@@ -442,6 +463,8 @@ public sealed record OwnerUnitProjection
     public string? ReserveWeaponId { get; init; }
     public ProjectedWeapon? CurrentWeapon { get; init; }
     public ProjectedWeapon? ReserveWeapon { get; init; }
+    public IReadOnlyList<ProjectedSkillInstance> CharacterSkills { get; init; } = [];
+    public IReadOnlyList<ProjectedSkillInstance> CurrentWeaponSkills { get; init; } = [];
 }
 
 /// <summary>
@@ -483,6 +506,8 @@ public sealed record ProjectedEvent
     public int? DeliveredJars { get; init; }
     public int? TotalJars { get; init; }
     public int? ActualCost { get; init; }
+    public string? SkillInstanceId { get; init; }
+    public string? SkillOrderPlanId { get; init; }
     public int? EventCount { get; init; }
     public int? FromVersion { get; init; }
     public int? ToVersion { get; init; }

@@ -21,7 +21,8 @@ internal static class AuthorityFixtures
         Range: 1,
         Value: 2,
         MaxTargets: 1,
-        AllowSelf: false);
+        AllowSelf: false,
+        PowerTiers: [new SkillPowerTierDefinition(0, 2, 1)]);
     private static int _intentCounter;
 
     public static string NextIntentId(string prefix = "intent")

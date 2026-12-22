@@ -78,7 +78,9 @@ internal readonly record struct FactFields(
     int? SchedulerTick = null,
     int? StageIndex = null,
     string? StageName = null,
-    bool? StageOk = null);
+    bool? StageOk = null,
+    string? SkillInstanceId = null,
+    string? SkillOrderPlanId = null);
 
 /// <summary>
 /// The projection semantics a kernel fact declares about itself: its kind, audience, the

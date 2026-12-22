@@ -12,8 +12,9 @@ public enum WeaponTargetMode
 }
 
 /// <summary>
-/// Static weapon catalog entry. Values are display/content metadata for later S1-c reconstruction;
-/// this type is not consumed by Kernel or Authority and establishes no skill/attack rule.
+/// Static weapon catalog entry. It carries weapon profile data plus the default skill grants
+/// and order-plan grants copied into each concrete weapon instance during authority composition.
+/// It contains no executable skill or attack behavior.
 /// </summary>
 public sealed record WeaponDefinition(
     string Id,
@@ -25,7 +26,9 @@ public sealed record WeaponDefinition(
     WeaponTargetMode TargetMode,
     int TickModifier,
     string Weight,
-    string? Note = null);
+    string? Note = null,
+    IReadOnlyList<string>? DefaultSkillIds = null,
+    IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null);
 
 public enum SkillEffect
 {
@@ -40,8 +43,8 @@ public enum SkillTargetSide
 }
 
 /// <summary>
-/// Static skill catalog entry. The type describes metadata only: no effect, targeting, cost or
-/// activation rule is bound to this declaration in S1-b.
+/// Shared skill definition: effect and targeting semantics plus explicitly authored power tiers.
+/// Ownership and order plans live on concrete SkillInstances, never on this shared definition.
 /// </summary>
 public sealed record SkillDefinition(
     string Id,
@@ -54,7 +57,28 @@ public sealed record SkillDefinition(
     int Value,
     int MaxTargets,
     bool AllowSelf,
-    string? Note = null);
+    string? Note = null,
+    IReadOnlyList<SkillPowerTierDefinition>? PowerTiers = null);
+
+/// <summary>Explicit effect variant and minimum resource cost selected by an order-plan difficulty tier.</summary>
+public sealed record SkillPowerTierDefinition(
+    int Difficulty,
+    int Value,
+    int MaxTargets,
+    int MinimumTotalJars = 1);
+
+/// <summary>One order recipe available to one skill instance; it does not define the skill itself.</summary>
+public sealed record SkillOrderPlanDefinition(
+    string Id,
+    string OrderDefinitionId,
+    int Difficulty);
+
+/// <summary>Content grant that materializes an order plan on each matching owned skill instance.</summary>
+public sealed record SkillOrderPlanGrantDefinition(
+    string SkillDefinitionId,
+    string Id,
+    string OrderDefinitionId,
+    int Difficulty);
 
 public enum ProducerOutputKind
 {
@@ -103,9 +127,9 @@ public enum OrderType
 public sealed record OrderRequirement(ShapeId Shape, LiquidKind Liquid, int Count);
 
 /// <summary>
-/// Order module definition: resource demand passed to the embedded solver plus its content-level
-/// binding to one authored skill. The binding is delivered as data; only the Kernel applies the
-/// bound effect and only after a Delivered terminal outcome (ADR-0023).
+/// Order module definition: resource demand passed to the embedded solver. Skill bindings belong
+/// to SkillInstance-owned order plans; SkillId remains a migration-only legacy field and is not
+/// used by the new combat.use_skill path.
 /// </summary>
 public sealed record OrderModuleDefinition(
     string DefinitionId,
@@ -157,7 +181,9 @@ public sealed record RoleCoreDefinition(
     IReadOnlyList<string> WeaponCategories,
     RoleWorldConstructDefinition World,
     string Persona,
-    RoleConstructDefaults? Defaults = null)
+    RoleConstructDefaults? Defaults = null,
+    IReadOnlyList<string>? DefaultSkillIds = null,
+    IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null)
 {
     public ShapeId Shape => World.Shape;
 

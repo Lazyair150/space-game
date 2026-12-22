@@ -14,7 +14,7 @@ namespace AtbDuel.V3Integration;
 /// domain so that rebuilding a branch by replaying the same history yields identical
 /// embedded identities (not only identical counts/readouts).
 /// </summary>
-public sealed class V3DomainBackend : IForkableCharacterDomainBackend, ICharacterDomainDetailSource,
+public sealed class V3DomainBackend : IPreviewForkableCharacterDomainBackend, ICharacterDomainDetailSource,
     ICharacterDomainResourceTransferBackend
 {
     private readonly V3WorldSession _session;
@@ -540,10 +540,14 @@ public sealed class V3DomainBackend : IForkableCharacterDomainBackend, ICharacte
     /// state overwrite or copy API, so a fork is rebuilt from the empty initial spec and the same
     /// recorded port calls. Committed and abandoned branches therefore never share world state.
     /// </summary>
-    public ICharacterDomainBackend CreateFork()
+    public ICharacterDomainBackend CreateFork() => CreateForkCore(reuseStandby: true);
+
+    public ICharacterDomainBackend CreatePreviewFork() => CreateForkCore(reuseStandby: false);
+
+    private ICharacterDomainBackend CreateForkCore(bool reuseStandby)
     {
         EnsureNotDisposed();
-        if (_standby is { _disposed: false } standby)
+        if (reuseStandby && _standby is { _disposed: false } standby)
         {
             _standby = null;
             return standby;

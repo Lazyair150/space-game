@@ -187,7 +187,12 @@ public sealed class CharacterDomain : IDisposable
     /// all runtime-relevant fields and module instances are copied so committed and abandoned
     /// branches cannot observe each other.
     /// </summary>
-    public CharacterDomain CreateFork()
+    public CharacterDomain CreateFork() => CreateForkCore(preview: false);
+
+    /// <summary>Creates an ephemeral fork without consuming a backend's cached transaction standby.</summary>
+    public CharacterDomain CreatePreviewFork() => CreateForkCore(preview: true);
+
+    private CharacterDomain CreateForkCore(bool preview)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_backend is not IForkableCharacterDomainBackend forkableBackend)
@@ -203,7 +208,9 @@ public sealed class CharacterDomain : IDisposable
         }
 
         var lifecycle = forkableLifecycle.CreateFork();
-        var backend = forkableBackend.CreateFork();
+        var backend = preview && forkableBackend is IPreviewForkableCharacterDomainBackend previewForkable
+            ? previewForkable.CreatePreviewFork()
+            : forkableBackend.CreateFork();
         try
         {
             var fork = new CharacterDomain(_setup, backend, lifecycle)

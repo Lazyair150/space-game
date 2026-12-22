@@ -306,6 +306,88 @@ public sealed class OrderSkillKernelTests
         }
     }
 
+
+    [Fact]
+    public void Frozen_skill_instance_is_removed_from_candidates_and_rejected_before_order_preview()
+    {
+        const string skillInstanceId = "character:1/skill:sealed";
+        const string planId = "sealed-plan";
+        var skill = new SkillProfile(
+            "test",
+            TargetSide.Enemy,
+            Range: 1,
+            TargetMode.Single,
+            EffectKind.Damage,
+            Value: 4,
+            MaxTargets: 1,
+            AllowSelf: false,
+            SourceSkillId: "sk-sealed",
+            DisplayName: "Sealed skill",
+            SkillInstanceId: skillInstanceId);
+        var spec = new OrderSkillSpec(
+            "sk-sealed",
+            EffectKind.Damage,
+            TargetSide.Enemy,
+            TargetMode.Single,
+            Range: 1,
+            Value: 4,
+            MaxTargets: 1,
+            AllowSelf: false,
+            SkillInstanceId: skillInstanceId,
+            SkillOrderPlanId: planId);
+        var port = new ScriptedOrderPort
+        {
+            Preview = new OrderActionPreview(OrderActionReadiness.Feasible, 1, 1) { Skill = spec },
+            Execution = new OrderActionExecution(OrderActionOutcome.Delivered, 1, 1, 1, 1) { Skill = spec },
+        };
+        var match = KernelMatch.Create(
+            91,
+            [
+                UnitSeed.Battle(1, KernelSide.Player0, 1, 1, maxHp: 10, currentWeapon: Blade,
+                    characterSkillIds: [skillInstanceId]),
+                UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 10),
+            ],
+            skills: new Dictionary<string, SkillProfile>(StringComparer.Ordinal)
+            {
+                [skillInstanceId] = skill,
+            },
+            orderActions: port);
+        Assert.True(match.RegisterOrderAbility(1, 1));
+        Assert.True(match.BeginBattle());
+        for (var tick = 0; tick < 20 && match.State.Battle.PendingUnitId is null; tick++)
+            Assert.True(match.AdvanceTick());
+        Assert.Equal(Id(1), match.State.Battle.PendingUnitId);
+
+        var source = StateSubjects.CharacterSkillSource(Id(1), skillInstanceId);
+        match.State.Facts.SetTruth(
+            StateFactKind.Frozen,
+            source,
+            true,
+            "test",
+            "skill-disabled",
+            match.State.Battle.WorldTick,
+            StateFactVisibility.OwnerPrivate);
+
+        var simulation = match.BeginSimulation();
+        Assert.DoesNotContain(
+            simulation!.Sources,
+            candidate => candidate.ActionId == BaselineActions.CombatUseSkill
+                && candidate.Skill?.SkillInstanceId == skillInstanceId);
+
+        var step = new PlanStep(
+            BaselineActions.CombatUseSkill,
+            Id(2),
+            1,
+            "1.2.3",
+            skillInstanceId,
+            planId);
+        var preview = match.PreviewPlan(Plan(step));
+        Assert.False(preview.Accepted);
+        Assert.Equal(ActionRejectCode.NoSkillAvailable, preview.Reject!.Code);
+        Assert.Equal(0, port.PreviewCalls);
+        Assert.Equal(0, port.ExecuteCalls);
+    }
+
     [Fact]
     public void Order_action_no_longer_depends_on_the_global_combat_order_capability()
     {

@@ -76,19 +76,19 @@ public sealed class CapabilityModuleRegistryTests
     public void Capability_registry_is_immutable_and_reports_disabled_and_removed_states()
     {
         var baseline = CapabilityRegistry.Baseline;
-        var disabled = baseline.WithDisabled(KernelCapabilities.CombatSkill);
+        var disabled = baseline.WithDisabled(KernelCapabilities.CombatUseSkill);
 
-        Assert.Equal(CapabilityAvailability.Disabled, disabled.Query(KernelCapabilities.CombatSkill));
-        Assert.Equal(CapabilityAvailability.Available, baseline.Query(KernelCapabilities.CombatSkill));
+        Assert.Equal(CapabilityAvailability.Disabled, disabled.Query(KernelCapabilities.CombatUseSkill));
+        Assert.Equal(CapabilityAvailability.Available, baseline.Query(KernelCapabilities.CombatUseSkill));
         Assert.True(disabled.IsAvailable(KernelCapabilities.CombatAttack));
 
-        var restored = disabled.WithEnabled(KernelCapabilities.CombatSkill);
-        Assert.Equal(CapabilityAvailability.Available, restored.Query(KernelCapabilities.CombatSkill));
-        Assert.Equal(CapabilityAvailability.Disabled, disabled.Query(KernelCapabilities.CombatSkill));
+        var restored = disabled.WithEnabled(KernelCapabilities.CombatUseSkill);
+        Assert.Equal(CapabilityAvailability.Available, restored.Query(KernelCapabilities.CombatUseSkill));
+        Assert.Equal(CapabilityAvailability.Disabled, disabled.Query(KernelCapabilities.CombatUseSkill));
 
-        var removed = baseline.Without(KernelCapabilities.CombatSkill);
-        Assert.Equal(CapabilityAvailability.Unregistered, removed.Query(KernelCapabilities.CombatSkill));
-        Assert.Equal(CapabilityAvailability.Available, baseline.Query(KernelCapabilities.CombatSkill));
+        var removed = baseline.Without(KernelCapabilities.CombatUseSkill);
+        Assert.Equal(CapabilityAvailability.Unregistered, removed.Query(KernelCapabilities.CombatUseSkill));
+        Assert.Equal(CapabilityAvailability.Available, baseline.Query(KernelCapabilities.CombatUseSkill));
 
         var custom = baseline.WithEnabled("test.gate");
         Assert.Equal(CapabilityAvailability.Available, custom.Query("test.gate"));
@@ -98,11 +98,11 @@ public sealed class CapabilityModuleRegistryTests
     [Fact]
     public void Disabling_a_baseline_capability_blocks_only_that_action()
     {
-        var match = PendingMatch(capabilities: CapabilityRegistry.Baseline.WithDisabled(KernelCapabilities.CombatSkill));
+        var match = PendingMatch(capabilities: CapabilityRegistry.Baseline.WithDisabled(KernelCapabilities.CombatUseSkill));
         var revision = match.Revision;
         var eventCount = match.Events.Count;
 
-        var skillPlan = new KernelPlan([new PlanStep(BaselineActions.CombatSkill, Id(2))]);
+        var skillPlan = new KernelPlan([new PlanStep(BaselineActions.CombatUseSkill, Id(2))]);
         var preview = match.PreviewPlan(skillPlan);
         Assert.False(preview.Accepted);
         Assert.Equal(ActionRejectCode.CapabilityUnavailable, preview.Reject!.Code);
@@ -205,18 +205,18 @@ public sealed class CapabilityModuleRegistryTests
 
         var registration = new ModuleKindRegistration(
             "test.order-board",
-            ["core.combat.skill", "core.combat.attack"]);
+            ["core.combat.use-skill", "core.combat.attack"]);
         var withModule = registry.With(registration);
 
         Assert.Equal(ModuleAvailability.Available, withModule.Query("test.order-board", CapabilityRegistry.Baseline));
         Assert.Equal(
-            [KernelCapabilities.CombatAttack, KernelCapabilities.CombatSkill],
+            [KernelCapabilities.CombatAttack, KernelCapabilities.CombatUseSkill],
             withModule.Find("test.order-board")!.RequiredCapabilities);
         Assert.Empty(registry.Registrations);
 
         var missingCapability = withModule.Query(
             "test.order-board",
-            CapabilityRegistry.Baseline.WithDisabled(KernelCapabilities.CombatSkill));
+            CapabilityRegistry.Baseline.WithDisabled(KernelCapabilities.CombatUseSkill));
         Assert.Equal(ModuleAvailability.MissingCapability, missingCapability);
 
         var disabled = withModule.WithDisabled("test.order-board");
@@ -233,7 +233,7 @@ public sealed class CapabilityModuleRegistryTests
         var gate = new GatedAction("test.order", moduleKind: "test.order-board");
         var actions = ActionRegistry.Default.With(gate);
         var moduleRegistry = ModuleKindRegistry.Empty.With(
-            new ModuleKindRegistration("test.order-board", [KernelCapabilities.CombatSkill]));
+            new ModuleKindRegistration("test.order-board", [KernelCapabilities.CombatUseSkill]));
 
         void AssertModuleUnavailable(CapabilityRegistry capabilities, ModuleKindRegistry modules)
         {
@@ -258,7 +258,7 @@ public sealed class CapabilityModuleRegistryTests
 
         // Registered and enabled, but a required capability is disabled.
         AssertModuleUnavailable(
-            CapabilityRegistry.Baseline.WithDisabled(KernelCapabilities.CombatSkill),
+            CapabilityRegistry.Baseline.WithDisabled(KernelCapabilities.CombatUseSkill),
             moduleRegistry);
 
         // Registered but disabled, even though all required capabilities are available.

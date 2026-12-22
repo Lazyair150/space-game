@@ -50,7 +50,9 @@ public sealed class HostHttpTests
             Assert.Contains("/api/draft", js, StringComparison.Ordinal);
             Assert.Contains("AppendStep", js, StringComparison.Ordinal);
             Assert.Contains("availableActions", js, StringComparison.Ordinal);
-            Assert.Contains("combat.skill", js, StringComparison.Ordinal);
+            Assert.Contains("combat.use_skill", js, StringComparison.Ordinal);
+            Assert.DoesNotContain("actionId: \"combat.skill\"", js, StringComparison.Ordinal);
+            Assert.DoesNotContain("actionId === \"combat.skill\"", js, StringComparison.Ordinal);
             Assert.Contains("prep.swap", js, StringComparison.Ordinal);
             // Newer presentation surfaces must stay wired into the page served by the Host.
             Assert.Contains("renderBattleHandoff", js, StringComparison.Ordinal);
@@ -71,9 +73,9 @@ public sealed class HostHttpTests
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
         Assert.Equal(AtbDuelApi.Version, meta.ApiVersion);
         Assert.False(meta.HotSeat);
-        Assert.Equal("2.6.0", meta.Content.ContentVersion);
+        Assert.Equal("2.7.0", meta.Content.ContentVersion);
         Assert.Equal("base", meta.Content.PackId);
-        Assert.Equal("2.6.0", meta.Content.Version);
+        Assert.Equal("2.7.0", meta.Content.Version);
         Assert.Equal(30, meta.Content.RoleCount);
         Assert.Equal(20, meta.Content.ProducerCount);
         Assert.Equal(3, meta.Content.WorkbenchCount);
@@ -105,7 +107,8 @@ public sealed class HostHttpTests
         Assert.Contains(producers, p => p.Producer is { OutputKind: 2, Shape: "wood", Liquid: 0 });
         Assert.Contains(producers, p => p.Producer is { OutputKind: 0, Shape: null, Liquid: (int)LiquidKind.Yin });
         Assert.NotEmpty(own.Domain.Readouts);
-        Assert.Contains(own.Domain.Readouts, r => r.Skill?.SkillId == "sk_axe");
+        Assert.Contains(own.CharacterSkills, skill => skill.DefinitionId == "sk_axe");
+        Assert.Empty(own.CurrentWeaponSkills);
         Assert.All(initial.View!.OwnUnits, u => Assert.Equal(4, u.Domain.Modules.Count));
         Assert.All(initial.View!.OwnUnits, u => Assert.NotEmpty(u.Domain.Readouts));
         var initialStateJson = await client.GetStringAsync("/api/state", TestContext.Current.CancellationToken);
@@ -234,7 +237,7 @@ public sealed class HostHttpTests
         using var client = host.Client;
         var state = await PostAsync<HostStateDto>(client, "/api/new", new { seed = 777001 });
         HostStateDto? turn = null;
-        ReadoutProjection? readout = null;
+        AuthorityActionCandidate? skillCandidate = null;
         UnitSnapshot? actor = null;
         UnitSnapshot? target = null;
         for (var step = 0; step < 500 && state.View!.Status == AuthoritySessionStatus.Active; step++)
@@ -244,16 +247,13 @@ public sealed class HostHttpTests
                 var pendingId = state.View.Battle.PendingUnitId!.Value;
                 actor = state.View.Battle.Units.Single(u => u.UnitId == pendingId);
                 var own = state.View.OwnUnits!.Single(u => u.UnitId == pendingId);
-                readout = own.Domain.Readouts.FirstOrDefault(r => r.Feasible && r.Skill is not null);
-                if (readout?.Skill is { TargetMode: ProjectedSkillTargetMode.Single } candidateSkill)
+                skillCandidate = (state.AvailableActions ?? [])
+                    .FirstOrDefault(candidate => candidate.ActionId == "combat.use_skill"
+                        && candidate.Skill is { TargetMode: ProjectedSkillTargetMode.Single }
+                        && candidate.TargetUnitId is not null);
+                if (skillCandidate?.TargetUnitId is int targetId)
                 {
-                    target = state.View.Battle.Units
-                        .Where(u => !u.Dead
-                                    && (candidateSkill.TargetSide == ProjectedSkillTargetSide.Enemy ? u.Side != actor.Side : u.Side == actor.Side && (candidateSkill.AllowSelf || u.UnitId != actor.UnitId))
-                                    && Math.Abs(u.Cell - actor.Cell) <= candidateSkill.Range)
-                        .OrderBy(u => Math.Abs(u.Cell - actor.Cell))
-                        .ThenBy(u => u.UnitId)
-                        .FirstOrDefault();
+                    target = state.View.Battle.Units.FirstOrDefault(u => u.UnitId == targetId && !u.Dead);
                     if (target is not null)
                     {
                         turn = state;
@@ -277,9 +277,9 @@ public sealed class HostHttpTests
             }
         }
 
-        Assert.True(turn is not null && readout?.Skill is not null && actor is not null && target is not null,
+        Assert.True(turn is not null && skillCandidate?.Skill is not null && actor is not null && target is not null,
             "The fixed Host fixture never reached a pending human unit with a feasible, targetable Single order.");
-        var skill = readout!.Skill!;
+        var skill = skillCandidate!.Skill!;
         Assert.Equal("sk_axe", skill.SkillId);
         Assert.Equal(ProjectedSkillEffect.Damage, skill.Effect);
         Assert.Equal(ProjectedSkillTargetSide.Enemy, skill.TargetSide);
@@ -297,10 +297,12 @@ public sealed class HostHttpTests
             draftId = opened.State.Draft!.DraftId,
             step = new
             {
-                actionId = "combat.order",
-                targetUnitId = target.UnitId,
-                optionId = readout.ModuleId,
-                optionVersion = readout.Token,
+                actionId = "combat.use_skill",
+                targetUnitId = skillCandidate.TargetUnitId,
+                skillInstanceId = skillCandidate.SkillInstanceId,
+                skillOrderPlanId = skillCandidate.SkillOrderPlanId,
+                optionId = skillCandidate.OptionId,
+                optionVersion = skillCandidate.OptionVersion,
             },
         });
         Assert.True(appended.Accepted, $"{appended.Reject}/{appended.ActionReject?.Code}");
@@ -634,7 +636,7 @@ public sealed class HostHttpTests
         Assert.Equal("atb-duel.readonly-replay.v1", replay.Format);
         Assert.True(replay.ReadOnly);
         Assert.Equal(AtbDuelApi.Version, replay.ApiVersion);
-        Assert.Equal("2.6.0", replay.ContentVersion);
+        Assert.Equal("2.7.0", replay.ContentVersion);
         Assert.Equal(ViewerScope.Player0, replay.Replay.Viewer);
         var owner = replay.Replay.FinalView.OwnUnits!.First();
         Assert.NotNull(owner.Domain.World);

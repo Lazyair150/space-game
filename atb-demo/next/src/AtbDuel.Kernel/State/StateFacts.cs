@@ -156,7 +156,7 @@ internal enum RegistryRecordKind
     ActionSlot = 1,
     AbilitySource = 2,
     Weapon = 3,
-    /// <summary>Installed order instance subject; carries its latest observed macro stage.</summary>
+    /// <summary>Installed order instance subject; stage progress is owned by StateFactLedger.</summary>
     OrderExecution = 4,
 }
 
@@ -164,6 +164,7 @@ internal enum AbilitySourceKind
 {
     WeaponSkill = 0,
     OrderSkill = 1,
+    CharacterSkill = 2,
 }
 
 /// <summary>One batch-registered entity/slot. Identity is the subject, never a list index.</summary>
@@ -178,9 +179,8 @@ internal sealed record RegistryRecord(
     AbilitySourceKind? AbilityKind = null,
     WeaponInstanceId? WeaponInstance = null,
     int? OrderId = null,
-    SkillProfile? WeaponSkill = null,
-    bool Revealed = false,
-    OrderStageTransition? OrderStage = null);
+    SkillProfile? Skill = null,
+    bool Revealed = false);
 
 /// <summary>
 /// Per-battle registration book. Registration is a single batch at BeginBattle in this
@@ -252,21 +252,6 @@ internal sealed class BattleRegistry
         return true;
     }
 
-    /// <summary>Updates the latest observed stage on an already-registered order instance.</summary>
-    public bool SetOrderStage(string subject, OrderStageTransition stage)
-    {
-        ArgumentNullException.ThrowIfNull(stage);
-        if (!_records.TryGetValue(subject, out var record)
-            || record.Kind != RegistryRecordKind.OrderExecution)
-        {
-            return false;
-        }
-
-        _records[subject] = record with { OrderStage = stage };
-        _revision++;
-        return true;
-    }
-
     public BattleRegistry Clone()
     {
         var copy = new BattleRegistry { _revision = _revision };
@@ -287,6 +272,10 @@ internal static class StateSubjects
     public static string Ability(UnitId unit, string sourceKey) => Unit(unit) + "/ability/" + sourceKey;
     public static string Weapon(UnitId unit, WeaponInstanceId weapon) => Unit(unit) + "/weapon/" + weapon.Ordinal;
     public static string WeaponSource(UnitId unit, WeaponInstanceId weapon) => Ability(unit, "weapon:" + weapon.Ordinal);
+    public static string WeaponSkillSource(UnitId unit, WeaponInstanceId weapon, string skillId)
+        => Ability(unit, "weapon:" + weapon.Ordinal + "/skill:" + skillId);
+    public static string CharacterSkillSource(UnitId unit, string skillInstanceId)
+        => Ability(unit, "character/skill:" + skillInstanceId);
     public static string OrderSource(UnitId unit, int orderId) => Ability(unit, "order:" + orderId);
     /// <summary>Stable subject of one installed order instance owned by a unit.</summary>
     public static string OrderRun(UnitId unit, int orderId) => Unit(unit) + "/order/" + orderId;
@@ -302,7 +291,7 @@ internal sealed record DerivedActionSource(
     string? slot,
     int? OrderId = null,
     string? SourceSubject = null,
-    SkillProfile? WeaponSkill = null);
+    SkillProfile? Skill = null);
 
 /// <summary>
 /// Pure candidate-source derivation from registered slots and state facts. This does not decide
@@ -325,11 +314,11 @@ internal static class ActionSourceDeriver
             string? slot = null,
             int? orderId = null,
             string? subject = null,
-            SkillProfile? weaponSkill = null)
+            SkillProfile? skill = null)
         {
             if (registry.TryGet(actionId, out _))
             {
-                result.Add(new DerivedActionSource(actionId, actorId, slot, orderId, subject, weaponSkill));
+                result.Add(new DerivedActionSource(actionId, actorId, slot, orderId, subject, skill));
             }
         }
 
@@ -364,23 +353,36 @@ internal static class ActionSourceDeriver
                 // carrier, but attack sources must not vanish when both weapons are spent.
                 Add(action.ActionId, actor.Current is null ? "attack-barehand" : "attack");
             }
-            else if (action.ActionId == BaselineActions.CombatSkill)
+            else if (action.ActionId == BaselineActions.CombatUseSkill)
             {
-                var current = actor.Current;
-                if (current is null)
+                // Compatibility source for old order-bound content. It enters the same action
+                // implementation, but new content uses the SkillInstance-owned branch below.
+                foreach (var record in state.Registry.Records
+                             .Where(record => record.Kind == RegistryRecordKind.AbilitySource
+                                 && record.OwnerSubject == StateSubjects.Unit(actorId)
+                                 && record.AbilityKind == AbilitySourceKind.OrderSkill
+                                 && record.OrderId is not null)
+                             .OrderBy(record => record.Subject, StringComparer.Ordinal))
                 {
-                    continue;
+                    var fact = state.Facts.Query(record.Subject);
+                    if (fact.Exists && !fact.Dead && !fact.Frozen && !fact.Lost && record.OrderId is int orderId)
+                        Add(BaselineActions.CombatOrder, "legacy-order-binding", orderId, record.Subject);
                 }
 
-                var subject = StateSubjects.WeaponSource(actorId, current.InstanceId);
-                var record = state.Registry.Find(subject);
-                var fact = state.Facts.Query(subject);
-                if (record is { Kind: RegistryRecordKind.AbilitySource, AbilityKind: AbilitySourceKind.WeaponSkill }
-                    && record.WeaponInstance?.Owner == actorId
-                    && record.WeaponInstance?.Ordinal == current.InstanceId.Ordinal
-                    && fact.CanAct && !fact.Lost)
+                foreach (var record in state.Registry.Records
+                             .Where(record => record.Kind == RegistryRecordKind.AbilitySource
+                                 && record.OwnerSubject == StateSubjects.Unit(actorId)
+                                 && record.AbilityKind is AbilitySourceKind.CharacterSkill or AbilitySourceKind.WeaponSkill)
+                             .Where(record => record.AbilityKind == AbilitySourceKind.CharacterSkill
+                                 || (actor.Current is not null && record.WeaponInstance == actor.Current.InstanceId))
+                             .OrderBy(record => record.Subject, StringComparer.Ordinal))
                 {
-                    Add(action.ActionId, "weapon-skill", subject: subject, weaponSkill: record.WeaponSkill);
+                    var fact = state.Facts.Query(record.Subject);
+                    if (fact.CanAct && !fact.Frozen && !fact.Lost && record.Skill is not null)
+                    {
+                        Add(action.ActionId, "skill-order", subject: record.Subject,
+                            skill: record.Skill);
+                    }
                 }
             }
             else if (action.ActionId == BaselineActions.CombatOrder)

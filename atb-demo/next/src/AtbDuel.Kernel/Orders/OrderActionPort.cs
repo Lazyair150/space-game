@@ -32,6 +32,8 @@ internal sealed record OrderActionRequest(UnitId Actor, int OrderId, string Read
     /// execution). Domain events emitted by the order macro carry it as their causal anchor.
     /// </summary>
     public int? CauseEventId { get; init; }
+    public string? SkillInstanceId { get; init; }
+    public string? SkillOrderPlanId { get; init; }
 }
 
 /// <summary>
@@ -47,7 +49,12 @@ internal sealed record OrderSkillSpec(
     int Range,
     int Value,
     int MaxTargets,
-    bool AllowSelf);
+    bool AllowSelf,
+    string? SkillInstanceId = null,
+    string? SkillOrderPlanId = null)
+{
+    public string? DisplayName { get; init; }
+}
 
 internal sealed record OrderActionPreview(OrderActionReadiness Readiness, int TotalJars, int PlannerCost)
 {

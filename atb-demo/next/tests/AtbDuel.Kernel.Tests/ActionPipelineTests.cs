@@ -111,7 +111,7 @@ public sealed class ActionPipelineTests
     public void Default_registry_lists_baseline_actions_and_unknown_actions_are_rejected()
     {
         Assert.Equal(
-            ["prep.swap", "prep.switch", "combat.attack", "combat.skill", "combat.order"],
+            ["prep.swap", "prep.switch", "combat.attack", "combat.use_skill"],
             ActionRegistry.Default.Definitions.Select(d => d.ActionId).ToArray());
 
         var (match, _) = StartPending(
@@ -223,79 +223,7 @@ public sealed class ActionPipelineTests
     }
 
     [Fact]
-    public void Skill_damages_consumes_current_weapon_and_promotes_reserve()
-    {
-        var (match, _) = StartPending(
-        [
-            UnitSeed.Battle(1, KernelSide.Player0, 3, 3, currentWeapon: Blade, reserveWeapon: BladeBackup),
-            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 10),
-        ]);
-        var plan = Plan(new PlanStep(BaselineActions.CombatSkill, Id(2)));
-        var before = DumpState(match);
-
-        var preview = match.PreviewPlan(plan);
-        Assert.Equal(before, DumpState(match));
-        Assert.True(preview.Accepted);
-        var effects = preview.Steps[0].Effects;
-        var predicted = Assert.Single(effects, e => e.Kind == PreviewEffectKind.Damage);
-        Assert.Equal(4, predicted.Value);
-        Assert.Equal(Id(2), predicted.Unit);
-        Assert.Contains(effects, e => e.Kind == PreviewEffectKind.WeaponConsumed && e.Unit == Id(1));
-
-        Assert.True(match.SubmitPlan(plan).Accepted);
-        var damage = Assert.Single(match.Events.Select(e => e.Event).OfType<DamageDealt>());
-        Assert.Equal((4, 10, 6), (damage.Amount, damage.BeforeHp, damage.AfterHp));
-        var consumed = Assert.Single(match.Events.Select(e => e.Event).OfType<WeaponConsumed>());
-        Assert.Equal(Id(1), consumed.Unit);
-        Assert.Equal(new WeaponInstanceId(Id(1), 1), consumed.Consumed);
-        Assert.Equal(new WeaponInstanceId(Id(1), 2), consumed.Promoted);
-
-        var actor = match.State.Battle.Find(Id(1))!;
-        Assert.Equal("blade-backup", actor.Current!.Profile.Id);
-        Assert.Null(actor.Reserve);
-        Assert.True(actor.Current.Revealed);
-        Assert.Equal(1, actor.WeaponTickModifier);
-        Assert.Equal(3, actor.TickTarget);
-        Assert.Equal(6, match.State.Battle.Find(Id(2))!.Hp);
-        Assert.Equal(1, match.State.Battle.Round);
-    }
-
-    // ADR 16 / 决策 B (2026-12-18): old expectation "gate accepts, execution skips" was replaced
-    // (not deleted) with "gate rejects via ordered simulation". The skill consumes the only
-    // weapon, so the following switch is illegal; the whole plan is now refused at submission,
-    // side-effect free. See 16 §2 decision two and supersession-register.
-    [Fact]
-    public void Combat_before_switch_is_rejected_at_submission_by_ordered_simulation()
-    {
-        var (match, _) = StartPending(
-        [
-            UnitSeed.Battle(1, KernelSide.Player0, 3, 1, currentWeapon: Blade, reserveWeapon: BladeBackup),
-            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 10),
-        ]);
-        var plan = Plan(
-            new PlanStep(BaselineActions.CombatSkill, Id(2)),
-            new PlanStep(BaselineActions.PrepSwitch));
-        var before = DumpState(match);
-
-        // Preview and submission agree: the ordered simulation rejects step 1 (ReserveMissing).
-        var preview = match.PreviewPlan(plan);
-        Assert.False(preview.Accepted);
-        Assert.Equal(ActionRejectCode.ReserveMissing, preview.Reject!.Code);
-        Assert.Equal(1, preview.Reject.StepIndex);
-
-        var submission = match.SubmitPlan(plan);
-        Assert.False(submission.Accepted);
-        Assert.Equal(ActionRejectCode.ReserveMissing, submission.Reject!.Code);
-        Assert.Equal(1, submission.Reject.StepIndex);
-
-        // Nothing was committed: no skill damage, no weapon consumed, no action consumed.
-        Assert.Equal(before, DumpState(match));
-        Assert.DoesNotContain(match.Events, e => e.Event is WeaponConsumed or DamageDealt or ActionSkipped or ActionConsumed);
-        Assert.Equal(Id(1), match.State.Battle.PendingUnitId); // pending unchanged on rejection
-    }
-
-    [Fact]
-    public void Prep_switch_first_changes_combat_view_and_resolves_with_new_weapon()
+    public void Prep_switch_first_changes_combat_view_and_attacks_with_new_weapon()
     {
         var (match, _) = StartPending(
         [
@@ -303,7 +231,7 @@ public sealed class ActionPipelineTests
             UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 10),
         ]);
 
-        var meleeAlone = Plan(new PlanStep(BaselineActions.CombatSkill, Id(2)));
+        var meleeAlone = Plan(new PlanStep(BaselineActions.CombatAttack, Id(2)));
         var before = DumpState(match);
         var meleePreview = match.PreviewPlan(meleeAlone);
         Assert.False(meleePreview.Accepted);
@@ -313,27 +241,24 @@ public sealed class ActionPipelineTests
 
         var combo = Plan(
             new PlanStep(BaselineActions.PrepSwitch),
-            new PlanStep(BaselineActions.CombatSkill, Id(2)));
+            new PlanStep(BaselineActions.CombatAttack));
         var preview = match.PreviewPlan(combo);
         Assert.True(preview.Accepted);
         Assert.Equal(PreviewEffectKind.SwitchWeapon, preview.Steps[0].Effects[0].Kind);
-        var predictedDamage = Assert.Single(preview.Steps[1].Effects, e => e.Kind == PreviewEffectKind.Damage);
-        Assert.Equal(5, predictedDamage.Value);
+        Assert.Contains(preview.Steps[1].Effects, e => e.Kind == PreviewEffectKind.RandomChoice);
         Assert.Equal(before, DumpState(match));
 
         Assert.True(match.SubmitPlan(combo).Accepted);
         var events = match.Events.Select(e => e.Event).ToList();
         Assert.IsType<ActionStepExecuted>(events.First(e => e is ActionStepExecuted));
         Assert.Contains(events, e => e is WeaponSwitched);
-        Assert.Contains(events, e => e is DamageDealt { Amount: 5, BeforeHp: 10, AfterHp: 5 });
-        var consumed = Assert.Single(events.OfType<WeaponConsumed>());
-        Assert.Equal(new WeaponInstanceId(Id(1), 2), consumed.Consumed);
-        Assert.Equal(new WeaponInstanceId(Id(1), 1), consumed.Promoted);
+        Assert.Contains(events, e => e is DamageDealt);
+        Assert.DoesNotContain(events, e => e is WeaponConsumed);
         var actor = match.State.Battle.Find(Id(1))!;
-        Assert.Equal("blade", actor.Current!.Profile.Id);
-        Assert.Null(actor.Reserve);
+        Assert.Equal("ranged", actor.Current!.Profile.Id);
+        Assert.Equal("blade", actor.Reserve!.Profile.Id);
         Assert.True(actor.Current.Revealed);
-        Assert.Equal(5, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.True(match.State.Battle.Find(Id(2))!.Hp < 10);
     }
 
     [Fact]
@@ -368,32 +293,6 @@ public sealed class ActionPipelineTests
     }
 
     [Fact]
-    public void Ally_group_heal_caps_at_max_hp_and_still_consumes_weapon()
-    {
-        var healerWeapon = new WeaponProfile("staff", "healer", 0, TargetMode.Single, 1, 1, 1);
-        var (match, _) = StartPending(
-        [
-            UnitSeed.Battle(1, KernelSide.Player0, 1, 1, maxHp: 10, hp: 8, currentWeapon: healerWeapon, reserveWeapon: BladeBackup),
-            UnitSeed.Battle(3, KernelSide.Player0, 2, 50, maxHp: 10, hp: 10),
-            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 10),
-        ]);
-        var plan = Plan(new PlanStep(BaselineActions.CombatSkill));
-
-        var preview = match.PreviewPlan(plan);
-        Assert.True(preview.Accepted);
-        var heals = preview.Steps[0].Effects.Where(e => e.Kind == PreviewEffectKind.Heal).ToArray();
-        Assert.Equal([(Id(1), 2), (Id(3), 0)], heals.Select(h => (h.Unit!.Value, h.Value!.Value)).ToArray());
-        Assert.Contains(preview.Steps[0].Effects, e => e.Kind == PreviewEffectKind.WeaponConsumed);
-
-        Assert.True(match.SubmitPlan(plan).Accepted);
-        var healed = match.Events.Select(e => e.Event).OfType<Healed>().ToArray();
-        Assert.Equal([(Id(1), 2, 8, 10), (Id(3), 0, 10, 10)], healed.Select(h => (h.Target, h.Amount, h.BeforeHp, h.AfterHp)).ToArray());
-        Assert.Contains(match.Events, e => e.Event is WeaponConsumed { Unit.Value: 1 });
-        Assert.Equal("blade-backup", match.State.Battle.Find(Id(1))!.Current!.Profile.Id);
-        Assert.Equal(10, match.State.Battle.Find(Id(1))!.Hp);
-    }
-
-    [Fact]
     public void Group_attack_hits_all_enemies_in_range_per_hit()
     {
         var (match, _) = StartPending(
@@ -416,49 +315,6 @@ public sealed class ActionPipelineTests
         Assert.Equal(1, match.State.Battle.Find(Id(3))!.Hp);
         Assert.Equal(5, match.State.Battle.Find(Id(4))!.Hp);
         Assert.Equal(4, match.Events.Count(e => e.Event is DamageDealt));
-    }
-
-    [Fact]
-    public void Random_skill_preview_lists_candidates_and_resolution_picks_distinct_targets()
-    {
-        var skills = new Dictionary<string, SkillProfile>(StringComparer.Ordinal)
-        {
-            ["blade"] = new("blade", TargetSide.Enemy, 1, TargetMode.Single, EffectKind.Damage, 4, 1, false),
-            ["ranged"] = new("ranged", TargetSide.Enemy, 4, TargetMode.Random, EffectKind.Damage, 2, 2, false),
-        };
-        var (match, _) = StartPending(
-        [
-            UnitSeed.Battle(1, KernelSide.Player0, 2, 2, currentWeapon: Ranged),
-            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 10),
-            UnitSeed.Battle(3, KernelSide.Player1, 5, 50, hp: 10),
-            UnitSeed.Battle(4, KernelSide.Player1, 6, 50, hp: 10),
-        ],
-            skills: skills,
-            seed: 9);
-        var plan = Plan(new PlanStep(BaselineActions.CombatSkill));
-        var before = DumpState(match);
-
-        var preview = match.PreviewPlan(plan);
-        Assert.True(preview.Accepted);
-        Assert.Equal(before, DumpState(match));
-        var effects = preview.Steps[0].Effects;
-        var random = Assert.Single(effects, e => e.Kind == PreviewEffectKind.RandomChoice);
-        Assert.Equal(3, random.CandidateCount);
-        Assert.Equal(2, random.Value);
-        Assert.Contains(effects, e => e.Kind == PreviewEffectKind.WeaponConsumed);
-        Assert.DoesNotContain(effects, e => e.Kind == PreviewEffectKind.Damage);
-
-        Assert.True(match.SubmitPlan(plan).Accepted);
-        var resolved = match.Events.Select(e => e.Event).OfType<RandomResolved>().ToArray();
-        Assert.Equal(2, resolved.Length);
-        Assert.All(resolved, r => Assert.Equal("SkillTarget", r.Purpose));
-        Assert.Equal(2, resolved.Select(r => r.Picked).Distinct().Count());
-        var damagedTargets = match.Events.Select(e => e.Event).OfType<DamageDealt>().Select(d => d.Target).ToArray();
-        Assert.Equal(2, damagedTargets.Length);
-        Assert.Equal(2, damagedTargets.Distinct().Count());
-        Assert.All(damagedTargets, t => Assert.Equal(8, match.State.Battle.Find(t)!.Hp));
-        Assert.Null(match.State.Battle.Find(Id(1))!.Current);
-        Assert.Null(match.State.Battle.Find(Id(1))!.Reserve);
     }
 
     [Fact]
@@ -496,35 +352,6 @@ public sealed class ActionPipelineTests
         AssertReject(Plan(new PlanStep(BaselineActions.PrepSwap, Id(99))), ActionRejectCode.TargetNotFound);
         AssertReject(Plan(new PlanStep(BaselineActions.PrepSwitch)), ActionRejectCode.ReserveMissing);
         AssertReject(Plan(new PlanStep(BaselineActions.PrepSwitch, Id(2))), ActionRejectCode.TargetNotAllowed);
-        AssertReject(Plan(new PlanStep(BaselineActions.CombatSkill, Id(2))), ActionRejectCode.TargetOutOfRange);
-
-        var (noWeapon, _) = StartPending(
-        [
-            UnitSeed.Battle(1, KernelSide.Player0, 1, 1),
-            UnitSeed.Battle(2, KernelSide.Player1, 4, 50),
-        ]);
-        Assert.Equal(ActionRejectCode.NoCurrentWeapon, noWeapon.PreviewPlan(Plan(new PlanStep(BaselineActions.CombatSkill))).Reject!.Code);
-
-        var unknownCategoryWeapon = new WeaponProfile("odd", "unknown-category", 0, TargetMode.Single, 1, 1, 1);
-        var (noSkill, _) = StartPending(
-        [
-            UnitSeed.Battle(1, KernelSide.Player0, 3, 1, currentWeapon: unknownCategoryWeapon),
-            UnitSeed.Battle(2, KernelSide.Player1, 4, 50),
-        ]);
-        Assert.Equal(ActionRejectCode.NoSkillAvailable, noSkill.PreviewPlan(Plan(new PlanStep(BaselineActions.CombatSkill, Id(2)))).Reject!.Code);
-
-        var shortRandomSkills = new Dictionary<string, SkillProfile>(StringComparer.Ordinal)
-        {
-            ["blade"] = new("blade", TargetSide.Enemy, 1, TargetMode.Random, EffectKind.Damage, 2, 1, false),
-        };
-        var (noLegal, _) = StartPending(
-        [
-            UnitSeed.Battle(1, KernelSide.Player0, 1, 1, currentWeapon: Blade),
-            UnitSeed.Battle(2, KernelSide.Player1, 4, 50),
-        ],
-            skills: shortRandomSkills);
-        Assert.Equal(ActionRejectCode.NoLegalTarget, noLegal.PreviewPlan(Plan(new PlanStep(BaselineActions.CombatSkill))).Reject!.Code);
-
         var nonAdjacentSwap = StartPending(
         [
             UnitSeed.Battle(1, KernelSide.Player0, 1, 1),

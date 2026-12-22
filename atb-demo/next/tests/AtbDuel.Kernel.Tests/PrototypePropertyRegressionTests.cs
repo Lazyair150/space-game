@@ -57,7 +57,16 @@ public sealed class PrototypePropertyRegressionTests
     private static PlayoutSummary RunPlayout(PropertyBattleFixture fixture, ulong playoutSeed)
     {
         var matchSeed = fixture.Seed + playoutSeed * 97 + 13;
-        var match = KernelMatch.Create(matchSeed, fixture.Units, skills: fixture.Skills);
+        // This property test targets action ordering, determinism and invariants rather
+        // than prototype weapon balance. Give each seeded unit a legal single-target attack
+        // range so the playout does not rely on the retired implicit category-skill fallback.
+        var playoutUnits = fixture.Units.Select(unit => unit with
+        {
+            CurrentWeapon = unit.CurrentWeapon is { } current
+                ? current with { Range = 99, AttackMode = TargetMode.Single }
+                : new WeaponProfile("property-test-unarmed", "property-test", 0, TargetMode.Single, 99, 1, 1),
+        }).ToArray();
+        var match = KernelMatch.Create(matchSeed, playoutUnits, skills: fixture.Skills);
         Assert.True(match.BeginBattle());
         var chooser = new DeterministicRng(playoutSeed * 1009 + 7);
         var steps = 0;
@@ -79,7 +88,7 @@ public sealed class PrototypePropertyRegressionTests
             var beforeEvents = match.Events.Count;
             var beforeDigest = match.ExportReplay().FinalDigest;
 
-            var plan = ChoosePlan(match, actor, chooser, fixture.Skills);
+            var plan = ChoosePlan(match, actor, chooser);
 
             Assert.Equal(beforeRevision, match.Revision);
             Assert.Equal(beforeEvents, match.Events.Count);
@@ -108,8 +117,7 @@ public sealed class PrototypePropertyRegressionTests
     private static KernelPlan ChoosePlan(
         KernelMatch match,
         UnitState actor,
-        DeterministicRng chooser,
-        IReadOnlyDictionary<string, SkillProfile> skills)
+        DeterministicRng chooser)
     {
         var battle = match.State.Battle;
         var prepOptions = new List<PlanStep?> { null };
@@ -143,23 +151,6 @@ public sealed class PrototypePropertyRegressionTests
             combatOptions.Add(new PlanStep(BaselineActions.CombatAttack));
         }
 
-        if (actor.Current is not null && skills.TryGetValue(actor.Current.Profile.CategoryId, out var skill))
-        {
-            if (skill.TargetMode == TargetMode.Single)
-            {
-                foreach (var target in battle.Units)
-                {
-                    if (IsLegalSkillTarget(actor, target, skill))
-                    {
-                        combatOptions.Add(new PlanStep(BaselineActions.CombatSkill, target.Id));
-                    }
-                }
-            }
-            else
-            {
-                combatOptions.Add(new PlanStep(BaselineActions.CombatSkill));
-            }
-        }
 
         var plans = new List<KernelPlan>();
         foreach (var prepFirst in new[] { true, false })
@@ -205,36 +196,6 @@ public sealed class PrototypePropertyRegressionTests
 
         Assert.NotEmpty(plans);
         return plans[chooser.NextInt(plans.Count)];
-    }
-
-    private static bool IsLegalSkillTarget(UnitState actor, UnitState target, SkillProfile skill)
-    {
-        if (target.Dead)
-        {
-            return false;
-        }
-
-        if (skill.TargetSide == TargetSide.Enemy)
-        {
-            if (target.Side == actor.Side)
-            {
-                return false;
-            }
-        }
-        else
-        {
-            if (target.Side != actor.Side)
-            {
-                return false;
-            }
-
-            if (!skill.AllowSelf && target.Id == actor.Id)
-            {
-                return false;
-            }
-        }
-
-        return Math.Abs(actor.Cell - target.Cell) <= skill.Range;
     }
 
     private static void ValidateInvariants(KernelMatch match, ulong seed, int step)

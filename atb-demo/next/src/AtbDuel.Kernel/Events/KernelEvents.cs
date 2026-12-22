@@ -234,7 +234,9 @@ internal sealed record OrderActionResolved(
     int DeliveredJars,
     int TotalJars,
     int EventCount,
-    int ActualCost) : KernelEvent
+    int ActualCost,
+    string? SkillInstanceId = null,
+    string? SkillOrderPlanId = null) : KernelEvent
 {
     internal override FactDescription Describe()
         => new(
@@ -247,11 +249,14 @@ internal sealed record OrderActionResolved(
                 DeliveredJars: DeliveredJars,
                 TotalJars: TotalJars,
                 ActualCost: ActualCost,
-                EventCount: EventCount));
+                EventCount: EventCount,
+                SkillInstanceId: SkillInstanceId,
+                SkillOrderPlanId: SkillOrderPlanId));
 }
 
 internal sealed record LoggedKernelEvent(
     long Revision,
     int Sequence,
     KernelEvent Event,
-    int? CauseEventId = null);
+    int? CauseEventId = null,
+    OperationId? RootOperationId = null);
