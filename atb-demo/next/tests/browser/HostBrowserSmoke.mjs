@@ -77,30 +77,31 @@ try {
   // The page was opened before the API fixture was advanced; reload to bind the UI to the live skill-plan turn.
   await send("Page.navigate", { url: baseUrl + "/" });
   await new Promise(resolve => setTimeout(resolve, 500));
+  const skillButtonSelector = '#actionPanel button[data-combat-kind="Skill"][data-skill-instance="' + chosenCandidate.skillInstanceId + '"][data-skill-plan="' + chosenCandidate.skillOrderPlanId + '"]';
   const boot = await evaluate(`(async () => {
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
       const telemetry = document.querySelector("#telemetryPanel");
-      const skillCard = document.querySelector(".skill-instance-card");
-      const planRow = document.querySelector(".skill-plan-row");
-      const skillButton = document.querySelector("#actionPanel button[data-combat-kind=\\"Skill\\"]");
-      if (telemetry && !telemetry.hidden && skillCard && planRow && skillButton) {
-        return { title: document.title, telemetryMetrics: document.querySelectorAll(".telemetry-metric").length, skillName: skillCard.querySelector(".skill-instance-title")?.textContent, planText: planRow.textContent, buttonText: skillButton.textContent };
+      const planRow = [...document.querySelectorAll(".skill-plan-row")].find(row => row.textContent.includes(${JSON.stringify(chosenCandidate.skillOrderPlanId)}));
+      const skillButton = document.querySelector(${JSON.stringify(skillButtonSelector)});
+      if (telemetry && !telemetry.hidden && planRow && skillButton) {
+        return { title: document.title, telemetryMetrics: document.querySelectorAll(".telemetry-metric").length, planText: planRow.textContent, buttonText: skillButton.textContent, buttonPlan: skillButton.dataset.skillPlan, buttonInstance: skillButton.dataset.skillInstance };
       }
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     return { title: document.title, telemetryVisible: !document.querySelector("#telemetryPanel")?.hidden, skillCards: document.querySelectorAll(".skill-instance-card").length, planRows: document.querySelectorAll(".skill-plan-row").length, skillButtons: document.querySelectorAll("#actionPanel button[data-combat-kind=\\"Skill\\"]").length };
   })()`);
-  if (!boot.telemetryMetrics || !boot.skillName || !boot.planText || !boot.buttonText) throw new Error("Frontend did not render the telemetry dashboard and owned skill plan: " + JSON.stringify(boot));
-  console.log("Browser rendered telemetry and skill plan: " + boot.skillName + " / " + boot.planText);
+  if (!boot.telemetryMetrics || !boot.planText || !boot.buttonText || boot.buttonPlan !== chosenCandidate.skillOrderPlanId || boot.buttonInstance !== chosenCandidate.skillInstanceId) throw new Error("Frontend did not render the exact skill plan selected by the Host: " + JSON.stringify({ boot, chosenCandidate }));
+  console.log("Browser rendered selected skill plan: " + boot.buttonText + " / " + boot.planText);
 
   const before = await evaluate("state.telemetry.orderActionsDelivered");
-  await evaluate(`(() => { const button = document.querySelector("#actionPanel button[data-combat-kind=\\"Skill\\"]"); if (!button) throw new Error("Skill action button missing."); button.click(); return true; })()`);
+  await evaluate(`(() => { const button = document.querySelector(${JSON.stringify(skillButtonSelector)}); if (!button) throw new Error("Exact skill plan action button missing."); button.click(); return true; })()`);
   const draftReady = await evaluate(`(async () => {
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
       const submit = document.querySelector("#submitPlanBtn");
-      if (state.draft?.depth > 0 && state.planPreview?.accepted && submit && !submit.disabled) return { depth: state.draft.depth, accepted: state.planPreview.accepted, submitEnabled: !submit.disabled };
+      const selectedStep = (state.draft?.steps ?? []).find(step => step.actionId === "combat.use_skill" && step.skillInstanceId === ${JSON.stringify(chosenCandidate.skillInstanceId)} && step.skillOrderPlanId === ${JSON.stringify(chosenCandidate.skillOrderPlanId)});
+      if (selectedStep && state.planPreview?.accepted && submit && !submit.disabled) return { depth: state.draft.depth, accepted: state.planPreview.accepted, submitEnabled: !submit.disabled, skillInstanceId: selectedStep.skillInstanceId, skillOrderPlanId: selectedStep.skillOrderPlanId };
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     return { depth: state.draft?.depth ?? 0, accepted: state.planPreview?.accepted ?? false, submitEnabled: !document.querySelector("#submitPlanBtn")?.disabled };
@@ -111,7 +112,7 @@ try {
   const result = await evaluate(`(async () => {
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
-      const delivered = state.events?.some(event => event.kind === "OrderActionResolved" && event.outcome === "Delivered");
+      const delivered = state.events?.some(event => event.kind === "OrderActionResolved" && event.outcome === "Delivered" && event.skillInstanceId === ${JSON.stringify(chosenCandidate.skillInstanceId)} && event.skillOrderPlanId === ${JSON.stringify(chosenCandidate.skillOrderPlanId)});
       if (delivered && state.telemetry.orderActionsDelivered > ${before}) return { delivered: state.telemetry.orderActionsDelivered, events: state.events.length, revision: state.telemetry.publicRevision };
       await new Promise(resolve => setTimeout(resolve, 100));
     }
