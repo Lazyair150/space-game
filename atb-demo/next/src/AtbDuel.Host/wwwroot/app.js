@@ -1640,6 +1640,13 @@ function prepSkillInstanceIds(prep, definitionIds, kind, copyIndex = 1) {
   ).filter(Boolean);
 }
 
+function prepSkillLevelSelections(prep) {
+  return (prep.view?.skillInventory ?? []).map((skill) => ({
+    skillInstanceId: skill.instanceId,
+    level: skill.level,
+  }));
+}
+
 function prepSkillOrderPlanAssignments(prep) {
   return (prep.view?.skillInventory ?? []).flatMap((skill) =>
     (skill.orderPlans ?? []).map((plan) => ({
@@ -1738,6 +1745,7 @@ function prepEditorFromSlot(slot, role, seatNumber, prep, cellsPerSide) {
     reserveWeaponSkillInstanceIds: slot.reserveWeaponSkillInstanceIds
       ?? prepSkillInstanceIds(prep, (prep.weapons ?? []).find((weapon) => weapon.id === (slot.reserveWeaponId ?? role?.defaults?.reserveWeaponId))?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 2),
     skillOrderPlans: prepSkillOrderPlanAssignments(prep),
+    skillLevels: prepSkillLevelSelections(prep),
   };
 }
 
@@ -1925,6 +1933,7 @@ async function savePrepSlot(slot, editor, view) {
       currentWeaponSkillInstanceIds: editor.currentWeaponSkillInstanceIds ?? [],
       reserveWeaponSkillInstanceIds: editor.reserveWeaponSkillInstanceIds ?? [],
       skillOrderPlans: editor.skillOrderPlans ?? prepSkillOrderPlanAssignments(state.preparation),
+      skillLevels: editor.skillLevels ?? prepSkillLevelSelections(state.preparation),
     },
   });
 }
@@ -1996,6 +2005,13 @@ function prepSkillEquipmentEditor(prep, editor, role) {
     head.appendChild(el("strong", "", skill.name));
     head.appendChild(el("span", "mono muted", `${skill.kind} · Lv.${skill.level} · ${skill.instanceId}`));
     card.appendChild(head);
+    editor.skillLevels ??= prepSkillLevelSelections(prep);
+    card.appendChild(prepNumber("技能级别", skill.level, (level) => {
+      editor.skillLevels = editor.skillLevels.map(item =>
+        item.skillInstanceId === skill.instanceId ? { ...item, level } : item
+      );
+      render();
+    }, 1));
     const plans = editor.skillOrderPlans.filter(plan => plan.skillInstanceId === skill.instanceId);
     if (plans.length === 0) card.appendChild(el("div", "loadout-empty", "尚未配置启动订单方案。"));
     for (const plan of plans) {
