@@ -211,6 +211,9 @@ public sealed class WeaponSkillAuthorityTests
             .ToArray();
         Assert.Contains(before, item => item.Skill!.SkillId == sword.Id);
         Assert.DoesNotContain(before, item => item.Skill!.SkillId == AxeStrike.Id);
+        var beforeLibrary = session.GetView(ViewerScope.Player0).OwnUnits!.Single();
+        Assert.Equal(sword.Id, Assert.Single(beforeLibrary.CurrentWeaponSkills).DefinitionId);
+        Assert.Empty(beforeLibrary.CharacterSkills);
 
         var opened = session.OpenActionDraft(PlayerSide.Player0);
         Assert.True(opened.Accepted);
@@ -225,6 +228,9 @@ public sealed class WeaponSkillAuthorityTests
             .ToArray();
         Assert.Contains(after, item => item.Skill!.SkillId == AxeStrike.Id);
         Assert.DoesNotContain(after, item => item.Skill!.SkillId == sword.Id);
+        var afterLibrary = session.GetView(ViewerScope.Player0).OwnUnits!.Single();
+        Assert.Equal(AxeStrike.Id, Assert.Single(afterLibrary.CurrentWeaponSkills).DefinitionId);
+        Assert.Empty(afterLibrary.CharacterSkills);
     }
 
 
