@@ -13,24 +13,17 @@ namespace AtbDuel.Authority;
 internal static class AuthoritySkillCatalog
 {
     /// <summary>
-    /// The content skill catalog has one neutral description per skill. Orders bind a skill by
-    /// id, while the kernel's active-weapon action resolves the same definition by the current
-    /// weapon's category. Both views are derived from <see cref="AuthoritySetup.Skills"/>; no
-    /// second catalog, ability values or execution rule lives in the Authority.
+    /// Skill definitions are keyed by their stable content id. Each concrete weapon definition
+    /// explicitly lists the skills it grants; category names are not runtime skill selectors.
     /// </summary>
     public static IReadOnlyDictionary<string, SkillProfile> BuildKernelSkills(
         IReadOnlyDictionary<string, SkillDefinition> skills)
     {
-        var byCategory = new Dictionary<string, SkillProfile>(StringComparer.Ordinal);
+        var byId = new Dictionary<string, SkillProfile>(StringComparer.Ordinal);
         foreach (var entry in skills.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             var skill = entry.Value;
             ArgumentNullException.ThrowIfNull(skill, nameof(skills));
-            if (string.IsNullOrWhiteSpace(skill.Category))
-            {
-                throw new ArgumentException($"Skill '{skill.Id}' has no weapon category.", nameof(skills));
-            }
-
             var profile = new SkillProfile(
                 CategoryId: skill.Category,
                 TargetSide: skill.TargetSide switch
@@ -59,15 +52,13 @@ internal static class AuthoritySkillCatalog
                 SourceSkillId: skill.Id,
                 DisplayName: skill.Name);
 
-            if (!byCategory.TryAdd(skill.Category, profile))
+            if (!byId.TryAdd(skill.Id, profile))
             {
-                throw new ArgumentException(
-                    $"More than one skill is bound to weapon category '{skill.Category}'.",
-                    nameof(skills));
+                throw new ArgumentException($"Duplicate skill id '{skill.Id}'.", nameof(skills));
             }
         }
 
-        return byCategory;
+        return byId;
     }
 
     public static WeaponProfile? ToWeaponProfile(DuelWeaponDefinition? definition)
@@ -101,7 +92,8 @@ internal static class AuthoritySkillCatalog
             mode,
             definition.HitCount,
             definition.DamagePerHit,
-            definition.Range);
+            definition.Range,
+            definition.DefaultSkillIds?.ToArray() ?? []);
     }
 
     public static ProjectedWeapon ToProjectedWeapon(string id, DuelWeaponDefinition? definition)
