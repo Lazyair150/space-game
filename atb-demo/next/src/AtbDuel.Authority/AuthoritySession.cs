@@ -156,9 +156,44 @@ public sealed partial class AuthoritySession : IDisposable
         foreach (var unit in setup.Units.OrderBy(item => item.UnitId))
         {
             var characterOwnerId = unit.UnitId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            foreach (var skill in unit.CharacterSkills ?? [])
+            var characterSkills = unit.CharacterSkills.ToList();
+            var role = unit.Domain.Role;
+
+            // Role templates grant character-owned skill instances. Preparation may already
+            // materialize them; match by definition and merge the authored plans rather than
+            // creating a second copy of the same default skill.
+            foreach (var definitionId in role.DefaultSkillIds ?? [])
             {
-                var validated = skill.Validate();
+                var rolePlans = (role.DefaultSkillOrderPlans ?? [])
+                    .Where(grant => string.Equals(grant.SkillDefinitionId, definitionId, StringComparison.Ordinal))
+                    .Select(grant => new SkillOrderPlanDefinition(grant.Id, grant.OrderDefinitionId, grant.Difficulty))
+                    .ToArray();
+                var existingIndex = characterSkills.FindIndex(skill =>
+                    string.Equals(skill.DefinitionId, definitionId, StringComparison.Ordinal));
+                if (existingIndex >= 0)
+                {
+                    var existing = characterSkills[existingIndex];
+                    if (existing.Owner.Kind != SkillOwnerKind.Character
+                        || !string.Equals(existing.Owner.OwnerId, characterOwnerId, StringComparison.Ordinal))
+                        throw new ArgumentException($"Role skill '{definitionId}' is assigned to the wrong owner on character '{characterOwnerId}'.", nameof(setup));
+                    characterSkills[existingIndex] = existing with
+                    {
+                        OrderPlans = MergeSkillOrderPlans(existing.OrderPlans, rolePlans, existing.Id.Value),
+                    };
+                }
+                else
+                {
+                    characterSkills.Add(new SkillInstance(
+                        new SkillInstanceId($"unit:{unit.UnitId}/character/skill:{definitionId}"),
+                        definitionId,
+                        SkillOwnerRef.Character(characterOwnerId),
+                        rolePlans));
+                }
+            }
+
+            foreach (var raw in characterSkills)
+            {
+                var validated = raw.Validate();
                 ValidateSkillInstanceDefinition(validated, setup.Skills);
                 if (validated.Owner.Kind != SkillOwnerKind.Character
                     || !string.Equals(validated.Owner.OwnerId, characterOwnerId, StringComparison.Ordinal))
@@ -184,17 +219,17 @@ public sealed partial class AuthoritySession : IDisposable
                     var authoredPlans = (weapon.DefaultSkillOrderPlans ?? [])
                         .Where(grant => string.Equals(grant.SkillDefinitionId, definitionId, StringComparison.Ordinal))
                         .Select(grant => new SkillOrderPlanDefinition(grant.Id, grant.OrderDefinitionId, grant.Difficulty));
-                    var plans = configuredPlans.Concat(authoredPlans)
-                        .GroupBy(plan => plan.Id, StringComparer.Ordinal)
-                        .Select(group => group.First())
-                        .ToArray();
-                    if (plans.Length == 0 && unit.Domain.Role.World.Order.SkillId == definitionId)
+                    var plans = MergeSkillOrderPlans(configuredPlans, authoredPlans, id.Value);
+                    if (plans.Count == 0 && unit.Domain.Role.World.Order.SkillId == definitionId)
                     {
                         var order = unit.Domain.Role.World.Order;
-                        plans = [new SkillOrderPlanDefinition(
-                            $"default:{order.DefinitionId}:{order.Difficulty}",
-                            order.DefinitionId,
-                            order.Difficulty)];
+                        plans =
+                        [
+                            new SkillOrderPlanDefinition(
+                                $"default:{order.DefinitionId}:{order.Difficulty}",
+                                order.DefinitionId,
+                                order.Difficulty),
+                        ];
                     }
 
                     var instance = new SkillInstance(id, definitionId, ownerRef, plans).Validate();
@@ -206,6 +241,25 @@ public sealed partial class AuthoritySession : IDisposable
         }
 
         return instances;
+    }
+
+    private static IReadOnlyList<SkillOrderPlanDefinition> MergeSkillOrderPlans(
+        IEnumerable<SkillOrderPlanDefinition> first,
+        IEnumerable<SkillOrderPlanDefinition> second,
+        string skillInstanceId)
+    {
+        var byId = new Dictionary<string, SkillOrderPlanDefinition>(StringComparer.Ordinal);
+        foreach (var plan in first.Concat(second))
+        {
+            if (byId.TryGetValue(plan.Id, out var existing))
+            {
+                if (existing != plan)
+                    throw new ArgumentException($"Skill instance '{skillInstanceId}' has conflicting definitions for order plan '{plan.Id}'.");
+                continue;
+            }
+            byId.Add(plan.Id, plan);
+        }
+        return byId.Values.OrderBy(plan => plan.Id, StringComparer.Ordinal).ToArray();
     }
 
     private static void ValidateSkillInstanceDefinition(
