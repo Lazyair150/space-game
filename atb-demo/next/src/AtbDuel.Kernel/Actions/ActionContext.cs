@@ -92,6 +92,31 @@ internal sealed class ActionContext
         return fact.Exists && !fact.Lost ? record.WeaponSkill : null;
     }
 
+    /// <summary>
+    /// Validates a skill-instance selection against the pushed registry. Character skills are
+    /// always eligible while their owner is alive; weapon skills must belong to the exact
+    /// currently equipped weapon instance (never the reserve weapon).
+    /// </summary>
+    public bool HasRegisteredSkillInstance(UnitState actor, string skillInstanceId)
+    {
+        if (string.IsNullOrWhiteSpace(skillInstanceId)) return false;
+        var records = State.Registry.Records.Where(record =>
+            record.Kind == RegistryRecordKind.AbilitySource
+            && record.OwnerSubject == StateSubjects.Unit(actor.Id)
+            && record.AbilityKind is AbilitySourceKind.CharacterSkill or AbilitySourceKind.WeaponSkill
+            && string.Equals((record.Skill ?? record.WeaponSkill)?.SkillInstanceId, skillInstanceId, StringComparison.Ordinal));
+
+        foreach (var record in records)
+        {
+            if (record.AbilityKind == AbilitySourceKind.WeaponSkill
+                && (actor.Current is null || record.WeaponInstance != actor.Current.InstanceId))
+                continue;
+            var fact = Facts.Query(record.Subject);
+            if (fact.CanAct && !fact.Lost) return true;
+        }
+        return false;
+    }
+
     public bool HasRegisteredOrderAbility(UnitId actorId, int orderId)
     {
         var subject = StateSubjects.OrderSource(actorId, orderId);
