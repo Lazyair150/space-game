@@ -43,15 +43,15 @@ internal sealed record OrderActionRequest(UnitId Actor, int OrderId, string Read
 /// </summary>
 internal sealed record OrderSkillSpec(
     string SkillId,
-    string SkillInstanceId,
-    string SkillOrderPlanId,
     EffectKind EffectKind,
     TargetSide TargetSide,
     TargetMode TargetMode,
     int Range,
     int Value,
     int MaxTargets,
-    bool AllowSelf);
+    bool AllowSelf,
+    string? SkillInstanceId = null,
+    string? SkillOrderPlanId = null);
 
 internal sealed record OrderActionPreview(OrderActionReadiness Readiness, int TotalJars, int PlannerCost)
 {
