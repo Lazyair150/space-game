@@ -283,6 +283,72 @@ public sealed class PreparationSessionTests
         Expect(session.Lock(PlayerSide.Player0, revision), PreparationRejectCode.NotCurrentSeat, revision);
     }
 
+    [Fact]
+    public void Public_skill_inventory_creates_distinct_instances_and_persists_slot_and_order_plan_references()
+    {
+        var pack = Pack.Value;
+        var session = PreparationSession.Create(pack, 17UL);
+        var view = session.GetCurrentView();
+        var inventory = view.SkillInventory!;
+        Assert.NotEmpty(inventory);
+        Assert.Equal(pack.Skills.Count * 6, inventory.Count);
+        Assert.All(inventory, item => Assert.Contains(":copy:", item.InstanceId, StringComparison.Ordinal));
+
+        var role = pack.Roles.First(candidate => candidate.WeaponCategories.Count > 0);
+        var pair = pack.Weapons
+            .Where(weapon => role.WeaponCategories.Contains(weapon.Category, StringComparer.Ordinal))
+            .Take(2)
+            .ToArray();
+        Assert.Equal(2, pair.Length);
+        var currentDefinitionId = Assert.Single(pair[0].DefaultSkillIds!);
+        var reserveDefinitionId = Assert.Single(pair[1].DefaultSkillIds!);
+        var currentSkill = inventory.Single(item =>
+            item.DefinitionId == currentDefinitionId && item.InstanceId.EndsWith(":copy:1", StringComparison.Ordinal));
+        var reserveSkill = inventory.Single(item =>
+            item.DefinitionId == reserveDefinitionId && item.InstanceId.EndsWith(":copy:2", StringComparison.Ordinal));
+
+        var configuredPlans = inventory
+            .SelectMany(skill => skill.OrderPlans.Select(plan =>
+                new PreparationSkillOrderPlanSelection(skill.InstanceId, plan.Id, plan.OrderDefinitionId, plan.Difficulty)))
+            .ToList();
+        var removedPlan = configuredPlans.FirstOrDefault(plan => plan.SkillInstanceId == currentSkill.InstanceId);
+        if (removedPlan is not null)
+            configuredPlans.Remove(removedPlan);
+
+        var selection = new PreparationSlotSelection(
+            role.Id,
+            1,
+            pair[0].Id,
+            pair[1].Id,
+            CurrentWeaponSkillInstanceIds: [currentSkill.InstanceId],
+            ReserveWeaponSkillInstanceIds: [reserveSkill.InstanceId],
+            SkillOrderPlans: configuredPlans);
+        var saved = session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection);
+
+        Assert.True(saved.Accepted, saved.Reject.ToString());
+        var persisted = session.GetCurrentView();
+        var draft = persisted.DraftSlots[0];
+        Assert.Equal([currentSkill.InstanceId], draft.CurrentWeaponSkillInstanceIds);
+        Assert.Equal([reserveSkill.InstanceId], draft.ReserveWeaponSkillInstanceIds);
+        var persistedSkill = persisted.SkillInventory!.Single(item => item.InstanceId == currentSkill.InstanceId);
+        Assert.DoesNotContain(persistedSkill.OrderPlans, plan => plan.Id == removedPlan?.PlanId);
+        Assert.Contains(persisted.SkillInventory, item => item.InstanceId == currentSkill.InstanceId);
+        Assert.Contains(persisted.SkillInventory, item => item.InstanceId == reserveSkill.InstanceId);
+
+        var duplicate = session.SetSlot(
+            PlayerSide.Player0,
+            session.Revision,
+            0,
+            selection with
+            {
+                CurrentWeaponSkillInstanceIds = [currentSkill.InstanceId],
+                ReserveWeaponSkillInstanceIds = [currentSkill.InstanceId],
+            });
+        Assert.False(duplicate.Accepted);
+        Assert.Equal(PreparationRejectCode.SkillAlreadyInstalled, duplicate.Reject);
+        Assert.Equal(saved.Revision, session.Revision);
+    }
+
     private static void ApplyRoster(
         PreparationSession session,
         PlayerSide seat,
