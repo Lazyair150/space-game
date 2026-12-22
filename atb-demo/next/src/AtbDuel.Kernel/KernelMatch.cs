@@ -469,7 +469,7 @@ internal sealed class KernelMatch
         return SimulationSession.Begin(_state, _state.Battle.PendingUnitId!.Value, _actionPipeline);
     }
 
-    public PlanSubmission SubmitPlan(KernelPlan plan)
+    public PlanSubmission SubmitPlan(KernelPlan plan, OperationId? rootOperationId = null)
     {
         var turn = CheckTurn();
         if (turn is not null)
@@ -493,7 +493,7 @@ internal sealed class KernelMatch
             ctx.Battle.PendingUnitId = null;
             _reconciler.Reconcile(ctx, TimingChangeReason.ActionResolved);
             return true;
-        });
+        }, operationId: rootOperationId);
 
         if (!committed)
         {
@@ -502,7 +502,8 @@ internal sealed class KernelMatch
 
         _commands.Add(new KernelCommandRecord(
             KernelCommandIds.SubmitPlan,
-            Plan: new KernelPlan(plan.Steps)));
+            Plan: new KernelPlan(plan.Steps),
+            RootOperationId: rootOperationId));
         return new PlanSubmission(true, null);
     }
 
@@ -606,11 +607,14 @@ internal sealed class KernelMatch
             : null;
     }
 
-    private bool Run(Func<TimingContext, bool> command, Action<MatchState>? beforeCommit = null)
+    private bool Run(
+        Func<TimingContext, bool> command,
+        Action<MatchState>? beforeCommit = null,
+        OperationId? operationId = null)
     {
         var working = _state.Clone();
         var rng = _rng.Clone();
-        var ctx = new TimingContext(working, rng, _policies, _nextSequence);
+        var ctx = new TimingContext(working, rng, _policies, _nextSequence, operationId);
         if (!command(ctx))
         {
             return false;
@@ -629,7 +633,8 @@ internal sealed class KernelMatch
                 working.Meta.Revision,
                 pending.EventId,
                 pending.Event,
-                pending.CauseEventId));
+                pending.CauseEventId,
+                ctx.RootOperationId));
         }
 
         if (ctx.PendingEvents.Count > 0)
@@ -686,7 +691,13 @@ internal sealed class KernelMatch
                     return ReplayFailureCode.MalformedCommand;
                 }
 
-                return match.SubmitPlan(new KernelPlan(command.Plan.Steps)).Accepted
+                if (command.RootOperationId is OperationId operationId
+                    && string.IsNullOrWhiteSpace(operationId.Value))
+                {
+                    return ReplayFailureCode.MalformedCommand;
+                }
+
+                return match.SubmitPlan(new KernelPlan(command.Plan.Steps), command.RootOperationId).Accepted
                     ? null
                     : ReplayFailureCode.CommandRejected;
 
