@@ -23,7 +23,7 @@ internal sealed record KernelRuleset(
     public ModuleKindRegistry EffectiveModules => Modules ?? ModuleKindRegistry.Empty;
 }
 
-/// <summary>Stable identity of one accepted cross-domain operation (normally one seat-scoped intent).</summary>
+/// <summary>Stable, match-local identity of one accepted kernel operation.</summary>
 internal readonly record struct OperationId
 {
     public OperationId(string value)
