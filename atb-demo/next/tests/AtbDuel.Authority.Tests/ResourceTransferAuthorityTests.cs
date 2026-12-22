@@ -692,15 +692,14 @@ public sealed class ResourceTransferAuthorityTests
 
         var draftReadout = Assert.Single(
             appended.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts);
-        Assert.True(draftReadout.Feasible);
+        Assert.False(draftReadout.Feasible);
         Assert.Equal(order.Id.Value, draftReadout.ModuleId);
         Assert.NotEqual(beforeToken, draftReadout.Token);
 
-        var candidate = Assert.Single(
-            session.GetActionCandidates(PlayerSide.Player0),
-            c => c.ActionId == "combat.order");
-        Assert.Equal(order.Id.Value, candidate.OptionId);
-        Assert.Equal(draftReadout.Token, candidate.OptionVersion);
+        // The swap transfers the actor's resources to the receiver. Candidate generation
+        // must observe that private post-transfer state, not the still-feasible confirmed root.
+        Assert.Empty(session.GetActionCandidates(PlayerSide.Player0)
+            .Where(candidate => candidate.ActionId == "combat.order"));
         Assert.Equal(beforeX, AuthorityFixtures.Json(factory.Backends[1].CaptureResourceDetails()));
         Assert.Equal(beforeY, AuthorityFixtures.Json(factory.Backends[2].CaptureResourceDetails()));
         Assert.Equal(beforeView, AuthorityFixtures.Json(session.GetView(ViewerScope.Player0)));
@@ -711,6 +710,7 @@ public sealed class ResourceTransferAuthorityTests
         var restoredReadout = Assert.Single(
             rolledBack.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts);
         Assert.Equal(beforeToken, restoredReadout.Token);
+        Assert.True(restoredReadout.Feasible);
         Assert.True(session.CancelActionDraft(PlayerSide.Player0, draftId).Accepted);
 
         Assert.Equal(beforeView, AuthorityFixtures.Json(session.GetView(ViewerScope.Player0)));
