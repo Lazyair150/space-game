@@ -153,6 +153,9 @@ public sealed class OrderSkillAuthorityTests
         Assert.Equal(readout.ModuleId, candidate.OptionId);
         Assert.Equal(readout.Token, candidate.OptionVersion);
         Assert.Equal(2, candidate.Skill!.Value);
+        var ownSkillLibrary = session.GetView(ViewerScope.Player0).OwnUnits!.Single();
+        Assert.Equal("character-1-test-skill", Assert.Single(ownSkillLibrary.CharacterSkills).Id);
+        Assert.Empty(ownSkillLibrary.CurrentWeaponSkills);
 
         var beforeHp = session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp;
         var submitted = session.SubmitIntent(
@@ -182,6 +185,11 @@ public sealed class OrderSkillAuthorityTests
         Assert.DoesNotContain(
             session.GetEventsAfter(ViewerScope.Spectator, 0),
             item => item.Kind == ProjectedEventKind.WeaponConsumed);
+        var resolved = Assert.Single(
+            session.GetEventsAfter(ViewerScope.Player0, 0),
+            item => item.Kind == ProjectedEventKind.OrderActionResolved && item.SkillOrderPlanId == "plan-skill-order");
+        Assert.Equal("character-1-test-skill", resolved.SkillInstanceId);
+        Assert.Equal("plan-skill-order", resolved.SkillOrderPlanId);
     }
 
 
