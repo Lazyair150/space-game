@@ -184,4 +184,52 @@ public sealed class SkillEquipmentTests
         Assert.Same(reserveWeaponSkill, afterSwitch.Single(skill => skill.Id == reserveWeaponSkill.Id));
         Assert.Same(currentWeaponSkill, Assert.Single(currentWeapon.Skills.ResolveInstalled(inventory)));
     }
+    [Fact]
+    public void Order_power_tier_resolves_multiplier_and_independent_discrete_effect_parameters()
+    {
+        var definition = new SkillDefinition(
+            "skill:profile",
+            "测试技能",
+            "test",
+            SkillEffect.Damage,
+            SkillTargetSide.Enemy,
+            WeaponTargetMode.Single,
+            3,
+            5,
+            1,
+            false,
+            PowerTiers:
+            [
+                new SkillPowerTierDefinition(
+                    1,
+                    5,
+                    1,
+                    2,
+                    new SkillEffectProfileDefinition(
+                        EffectMultiplier: 0.4m,
+                        Range: 2,
+                        MaxTargets: 3)),
+                new SkillPowerTierDefinition(
+                    2,
+                    5,
+                    1,
+                    5,
+                    new SkillEffectProfileDefinition(
+                        EffectMultiplier: 1.2m,
+                        Range: 4,
+                        MaxTargets: 5)),
+            ]);
+
+        var low = SkillPowerTierResolver.Resolve(definition, 1);
+        var high = SkillPowerTierResolver.Resolve(definition, 2);
+
+        Assert.Equal(2, SkillPowerTierResolver.ResolveValue(definition, low));
+        Assert.Equal(6, SkillPowerTierResolver.ResolveValue(definition, high));
+        Assert.Equal(2, low.EffectProfile!.Range);
+        Assert.Equal(3, low.EffectProfile.MaxTargets);
+        Assert.Equal(4, high.EffectProfile!.Range);
+        Assert.Equal(5, high.EffectProfile.MaxTargets);
+        Assert.Empty(SkillPowerTierResolver.Validate(definition));
+    }
+
 }
