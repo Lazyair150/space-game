@@ -102,11 +102,11 @@ internal static class HostFixtureFactory
             WeaponCategories: ["blade"],
             World: world,
             Persona: $"Host 固定夹具角色：{name}",
-            DefaultSkillIds: ["sk_axe"],
+            DefaultSkillIds: ["sk_role_axe"],
             DefaultSkillOrderPlans:
             [
                 new SkillOrderPlanGrantDefinition(
-                    "sk_axe",
+                    "sk_role_axe",
                     $"role-host-{unitId}-axe-plan",
                     $"order-{unitId}",
                     Difficulty: 5),
