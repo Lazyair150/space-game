@@ -188,20 +188,17 @@ internal static class AuthorityViewBuilder
             };
         }
 
-        var characterSkills = state.SkillInstances.Values
-            .Where(instance => instance.Owner.Kind == SkillOwnerKind.Character
-                && string.Equals(instance.Owner.OwnerId, characterOwnerId, StringComparison.Ordinal))
-            .OrderBy(instance => instance.Id.Value, StringComparer.Ordinal)
-            .Select(ProjectSkill)
-            .ToArray();
-        ProjectedSkillInstance[] currentWeaponSkills = currentWeaponOwnerId is null
+        var characterLibrary = new SkillLibrary(state.SkillInstances.Values.Where(instance =>
+            instance.Owner.Kind == SkillOwnerKind.Character
+            && string.Equals(instance.Owner.OwnerId, characterOwnerId, StringComparison.Ordinal)));
+        var currentWeaponLibrary = new SkillLibrary(currentWeaponOwnerId is null
             ? []
-            : state.SkillInstances.Values
-                .Where(instance => instance.Owner.Kind == SkillOwnerKind.Weapon
-                    && string.Equals(instance.Owner.OwnerId, currentWeaponOwnerId, StringComparison.Ordinal))
-                .OrderBy(instance => instance.Id.Value, StringComparer.Ordinal)
-                .Select(ProjectSkill)
-                .ToArray();
+            : state.SkillInstances.Values.Where(instance =>
+                instance.Owner.Kind == SkillOwnerKind.Weapon
+                && string.Equals(instance.Owner.OwnerId, currentWeaponOwnerId, StringComparison.Ordinal)));
+        var skillLibrary = new CharacterSkillLibrary(characterLibrary, currentWeaponLibrary);
+        var characterSkills = skillLibrary.CharacterSkills.Instances.Select(ProjectSkill).ToArray();
+        var currentWeaponSkills = skillLibrary.CurrentWeaponSkills.Instances.Select(ProjectSkill).ToArray();
 
         return new OwnerUnitProjection
         {
