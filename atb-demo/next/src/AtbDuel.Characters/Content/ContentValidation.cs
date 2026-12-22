@@ -579,7 +579,9 @@ public static class ContentValidation
             .ToDictionary(g => g.Key, g => g.First().Value, StringComparer.Ordinal)
             ?? new Dictionary<string, int>(StringComparer.Ordinal);
         var allOrderDefinitions = (pack.OrderLibrary ?? [])
-            .Concat((pack.Roles ?? []).Where(role => role is not null).Select(role => role.World.Order))
+            .Where(order => order is not null && !string.IsNullOrWhiteSpace(order.DefinitionId))
+            .Concat((pack.Roles ?? []).Where(role => role?.World?.Order is not null
+                && !string.IsNullOrWhiteSpace(role.World.Order.DefinitionId)).Select(role => role.World.Order))
             .GroupBy(order => order.DefinitionId, StringComparer.Ordinal)
             .Select(group => group.First())
             .ToDictionary(order => order.DefinitionId, StringComparer.Ordinal);
@@ -634,7 +636,7 @@ public static class ContentValidation
                     errors.Add(new("skillOrderPlan.orderRequirementsMissing", path + ".orderDefinitionId", "Referenced order has no resource requirements."));
                     continue;
                 }
-                var totalJars = orderDefinition.Requirements.Sum(requirement => requirement.Count);
+                var totalJars = orderDefinition.Requirements.Where(requirement => requirement is not null).Sum(requirement => requirement.Count);
                 if (totalJars < tier.MinimumTotalJars)
                     errors.Add(new("skillOrderPlan.costTooLow", path + ".orderDefinitionId",
                         $"Order requires {totalJars} jars, below the skill tier minimum {tier.MinimumTotalJars}."));
@@ -698,7 +700,7 @@ public static class ContentValidation
                             else if (hasExplicitTiers && item.Requirements is not null)
                             {
                                 var tier = skillDefinition.PowerTiers!.Single(candidate => candidate.Difficulty == item.Difficulty);
-                                var totalJars = item.Requirements.Sum(requirement => requirement.Count);
+                                var totalJars = item.Requirements.Where(requirement => requirement is not null).Sum(requirement => requirement.Count);
                                 if (totalJars < tier.MinimumTotalJars)
                                     errors.Add(new("order.cost.skillTierMismatch", $"orders[{i}].requirements",
                                         $"Order requires {totalJars} jars, below skill tier minimum {tier.MinimumTotalJars}."));
