@@ -1542,6 +1542,7 @@ async function submitPreparation(payload) {
   }
 
   state = result.state;
+  if (payload.operation === "BeginBattle") battleActiveTab = "battle";
   lastSeed = state.seed ?? lastSeed;
   prepEditing = {};
   orderTargets = {};
@@ -3668,6 +3669,8 @@ async function startNewGame() {
     handoff = null;
     prepEditing = {};
     prepActiveTab = "roster";
+    battleActiveTab = "battle";
+    battleActiveTab = "battle";
     prepNotice = "";
     resetBattleRuntime();
     if ($("replayText")) $("replayText").value = "";
