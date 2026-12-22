@@ -329,6 +329,18 @@ public sealed class PreparationSession
                         RoleName = role.Name,
                         CurrentWeapon = ToDuelWeapon(current),
                         ReserveWeapon = ToDuelWeapon(reserve),
+                        WeaponSkillOrderPlans = selection.Orders
+                            .Where(order => !string.IsNullOrWhiteSpace(order.Definition.SkillId))
+                            .GroupBy(order => order.Definition.SkillId!, StringComparer.Ordinal)
+                            .ToDictionary(
+                                group => group.Key,
+                                group => (IReadOnlyList<SkillOrderPlanDefinition>)group
+                                    .Select(order => new SkillOrderPlanDefinition(
+                                        "plan:" + order.Definition.DefinitionId,
+                                        order.Definition.DefinitionId,
+                                        order.Definition.Difficulty))
+                                    .ToArray(),
+                                StringComparer.Ordinal),
                         Domain = CharacterDomainSetup.ForRole(
                             domainId,
                             role,
@@ -590,15 +602,19 @@ public sealed class PreparationSession
             if (ContentValidation.Validate(definition, _content.Shapes).Count > 0
                 || definition.Requirements is null
                 || definition.Requirements.Any(r => r is null || r.Liquid != role.World.Liquid || r.Count <= 0)
-                || string.IsNullOrWhiteSpace(definition.SkillId)
-                || !_content.Skills.Any(s =>
-                    s.Id == definition.SkillId
-                    && (s.PowerTiers is { Count: > 0 }
-                        ? s.PowerTiers.Any(tier => tier.Difficulty == definition.Difficulty)
-                        : s.Value == definition.Difficulty)))
+                || string.IsNullOrWhiteSpace(definition.SkillId))
             {
                 return false;
             }
+
+            var boundSkill = _content.Skills.FirstOrDefault(skill => skill.Id == definition.SkillId);
+            if (boundSkill is null)
+                return false;
+            var tier = boundSkill.PowerTiers is { Count: > 0 }
+                ? boundSkill.PowerTiers.SingleOrDefault(candidate => candidate.Difficulty == definition.Difficulty)
+                : new SkillPowerTierDefinition(definition.Difficulty, boundSkill.Value, boundSkill.MaxTargets);
+            if (tier is null || definition.Requirements.Sum(requirement => requirement.Count) < tier.MinimumTotalJars)
+                return false;
 
             resolvedOrders.Add(item);
         }
