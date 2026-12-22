@@ -137,7 +137,7 @@ internal static class AuthoritySkillCatalog
             return null;
         }
 
-        return ToProjectedOrderSkill(skill);
+        return ToProjectedOrderSkill(skill, order.Definition.Difficulty);
     }
 
     public static OrderSkillSpec? ResolveOrderSkill(
@@ -150,6 +150,10 @@ internal static class AuthoritySkillCatalog
         {
             return null;
         }
+
+        var tier = skill.PowerTiers is { Count: > 0 }
+            ? SkillPowerTierResolver.Resolve(skill, definition.Difficulty)
+            : new SkillPowerTierDefinition(definition.Difficulty, skill.Value, skill.MaxTargets);
 
         return new OrderSkillSpec(
             skill.Id,
@@ -173,13 +177,16 @@ internal static class AuthoritySkillCatalog
                 _ => throw new InvalidOperationException($"Unsupported skill target mode '{skill.TargetMode}'."),
             },
             skill.Range,
-            skill.Value,
-            skill.MaxTargets,
+            tier.Value,
+            tier.MaxTargets,
             skill.AllowSelf);
     }
 
-    public static ProjectedOrderSkill ToProjectedOrderSkill(SkillDefinition skill)
+    public static ProjectedOrderSkill ToProjectedOrderSkill(SkillDefinition skill, int? difficulty = null)
     {
+        var tier = difficulty is int selectedDifficulty && skill.PowerTiers is { Count: > 0 }
+            ? SkillPowerTierResolver.Resolve(skill, selectedDifficulty)
+            : new SkillPowerTierDefinition(difficulty ?? 0, skill.Value, skill.MaxTargets);
         return new ProjectedOrderSkill
         {
             SkillId = skill.Id,
@@ -195,8 +202,8 @@ internal static class AuthoritySkillCatalog
                 _ => ProjectedSkillTargetMode.Single,
             },
             Range = skill.Range,
-            Value = skill.Value,
-            MaxTargets = skill.MaxTargets,
+            Value = tier.Value,
+            MaxTargets = tier.MaxTargets,
             AllowSelf = skill.AllowSelf,
         };
     }
