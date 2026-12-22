@@ -335,8 +335,7 @@ public sealed class PreparationSession
                                 skillId,
                                 SkillOwnerRef.Character(unitId.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                                 (role.DefaultSkillOrderPlans ?? [])
-                                    .Where(grant => string.Equals(grant.SkillDefinitionId, skillId, StringComparison.Ordinal)
-                                        && selection.Orders.Any(order => string.Equals(order.Definition.DefinitionId, grant.OrderDefinitionId, StringComparison.Ordinal)))
+                                    .Where(grant => string.Equals(grant.SkillDefinitionId, skillId, StringComparison.Ordinal))
                                     .Select(grant => new SkillOrderPlanDefinition(grant.Id, grant.OrderDefinitionId, grant.Difficulty))
                                     .Concat(selection.Orders
                                         .Where(order => string.Equals(order.Definition.SkillId, skillId, StringComparison.Ordinal))
