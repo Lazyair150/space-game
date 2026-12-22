@@ -685,6 +685,10 @@ public sealed class ResourceTransferAuthorityTests
             draftId,
             new ActionPlanStep { ActionId = "prep.swap", TargetUnitId = 2 });
         Assert.True(appended.Accepted, $"{appended.Reject}/{appended.ActionReject?.Code}");
+        Assert.Equal(beforeX, AuthorityFixtures.Json(factory.Backends[1].CaptureResourceDetails()));
+        Assert.Equal(beforeY, AuthorityFixtures.Json(factory.Backends[2].CaptureResourceDetails()));
+        Assert.Equal(beforeView, AuthorityFixtures.Json(session.GetView(ViewerScope.Player0)));
+        Assert.Equal(beforeSpectator, AuthorityFixtures.Json(session.GetView(ViewerScope.Spectator)));
 
         var draftReadout = Assert.Single(
             appended.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts);
@@ -697,9 +701,16 @@ public sealed class ResourceTransferAuthorityTests
             c => c.ActionId == "combat.order");
         Assert.Equal(order.Id.Value, candidate.OptionId);
         Assert.Equal(draftReadout.Token, candidate.OptionVersion);
+        Assert.Equal(beforeX, AuthorityFixtures.Json(factory.Backends[1].CaptureResourceDetails()));
+        Assert.Equal(beforeY, AuthorityFixtures.Json(factory.Backends[2].CaptureResourceDetails()));
+        Assert.Equal(beforeView, AuthorityFixtures.Json(session.GetView(ViewerScope.Player0)));
+        Assert.Equal(beforeSpectator, AuthorityFixtures.Json(session.GetView(ViewerScope.Spectator)));
 
         var rolledBack = session.RollbackActionDraft(PlayerSide.Player0, draftId, 0);
         Assert.True(rolledBack.Accepted, $"{rolledBack.Reject}/{rolledBack.ActionReject?.Code}");
+        var restoredReadout = Assert.Single(
+            rolledBack.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts);
+        Assert.Equal(beforeToken, restoredReadout.Token);
         Assert.True(session.CancelActionDraft(PlayerSide.Player0, draftId).Accepted);
 
         Assert.Equal(beforeView, AuthorityFixtures.Json(session.GetView(ViewerScope.Player0)));
