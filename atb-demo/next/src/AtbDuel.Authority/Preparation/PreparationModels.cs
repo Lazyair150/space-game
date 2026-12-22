@@ -84,7 +84,10 @@ public sealed record PreparationDraftSlotView(
     IReadOnlyList<PreparationOrderSelection>? Orders = null,
     IReadOnlyList<string>? CharacterSkillInstanceIds = null,
     IReadOnlyList<string>? CurrentWeaponSkillInstanceIds = null,
-    IReadOnlyList<string>? ReserveWeaponSkillInstanceIds = null);
+    IReadOnlyList<string>? ReserveWeaponSkillInstanceIds = null,
+    string? RoleInstanceId = null,
+    string? CurrentWeaponInstanceId = null,
+    string? ReserveWeaponInstanceId = null);
 
 public sealed record PreparationRevealedSlotView(
     int UnitId,
