@@ -67,9 +67,9 @@ public sealed record AuthoritySetup
     public int CellsPerSide { get; init; } = 3;
 
     /// <summary>
-    /// Validated content skill catalog supplied by the composition root. It is authority-side
-    /// data only: the kernel receives a resolved neutral description from the acting unit's own
-    /// installed order through the order port.
+    /// Shared skill definitions supplied by the composition root. The authority materializes
+    /// owner-scoped SkillInstances from role and weapon grants; the Kernel receives resolved
+    /// neutral profiles keyed by those stable instance ids.
     /// </summary>
     public IReadOnlyDictionary<string, SkillDefinition> Skills { get; init; } =
         new Dictionary<string, SkillDefinition>();
