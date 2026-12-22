@@ -2157,7 +2157,6 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
   if (!editor) return card;
   const role = (prep.roles ?? []).find((item) => item.id === editor.roleId) ?? null;
   const allowedWeapons = role ? (prep.weapons ?? []).filter((weapon) => (role.weaponCategories ?? []).includes(weapon.category)) : [];
-
   const form = el("div", "slot-form");
   const rosterFields = el("div", "prep-tab-fields");
   rosterFields.hidden = activeTab !== "roster";
@@ -3690,7 +3689,6 @@ async function importSessionTranscript() {
     lastSeed = state.seed ?? null;
     handoff = null;
     prepEditing = {};
-    prepActiveTab = "roster";
     prepNotice = "";
     resetBattleRuntime();
     setNotice("回放已导入并重建对局。", true);
