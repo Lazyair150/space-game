@@ -603,9 +603,9 @@ public sealed class PreparationSession
         }
 
         var assigned = new HashSet<string>(StringComparer.Ordinal);
-        if (!Resolve(chosenCharacter, SkillKind.Character, out characterSkillIds)
-            || !Resolve(chosenCurrent, SkillKind.Weapon, out currentWeaponSkillIds)
-            || !Resolve(chosenReserve, SkillKind.Weapon, out reserveWeaponSkillIds))
+        if (!Resolve(chosenCharacter, SkillKind.Character, out characterSkillIds, out reject)
+            || !Resolve(chosenCurrent, SkillKind.Weapon, out currentWeaponSkillIds, out reject)
+            || !Resolve(chosenReserve, SkillKind.Weapon, out reserveWeaponSkillIds, out reject))
             return false;
 
         foreach (var other in _selections[seatIndex].Where((item, index) => index != slotIndex && item is not null).Cast<Selection>())
@@ -627,29 +627,31 @@ public sealed class PreparationSession
         bool Resolve(
             IReadOnlyList<string> selectedIds,
             SkillKind expectedKind,
-            out IReadOnlyList<SkillInstanceId> resolved)
+            out IReadOnlyList<SkillInstanceId> resolved,
+            out PreparationRejectCode localReject)
         {
+            localReject = PreparationRejectCode.None;
             var values = new List<SkillInstanceId>(selectedIds.Count);
             foreach (var selectedId in selectedIds)
             {
                 if (string.IsNullOrWhiteSpace(selectedId)
                     || !inventory.TryGet(new SkillInstanceId(selectedId), out var instance))
                 {
-                    reject = PreparationRejectCode.SkillNotFound;
+                    localReject = PreparationRejectCode.SkillNotFound;
                     resolved = [];
                     return false;
                 }
 
                 if (instance.Kind != expectedKind)
                 {
-                    reject = PreparationRejectCode.SkillKindMismatch;
+                    localReject = PreparationRejectCode.SkillKindMismatch;
                     resolved = [];
                     return false;
                 }
 
                 if (!assigned.Add(selectedId))
                 {
-                    reject = PreparationRejectCode.SkillAlreadyInstalled;
+                    localReject = PreparationRejectCode.SkillAlreadyInstalled;
                     resolved = [];
                     return false;
                 }
