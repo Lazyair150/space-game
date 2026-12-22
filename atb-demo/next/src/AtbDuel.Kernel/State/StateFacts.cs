@@ -391,6 +391,24 @@ internal static class ActionSourceDeriver
                     }
                 }
             }
+            else if (action.ActionId == BaselineActions.CombatUseSkill)
+            {
+                foreach (var record in state.Registry.Records
+                             .Where(record => record.Kind == RegistryRecordKind.AbilitySource
+                                 && record.OwnerSubject == StateSubjects.Unit(actorId)
+                                 && record.AbilityKind is AbilitySourceKind.CharacterSkill or AbilitySourceKind.WeaponSkill)
+                             .Where(record => record.AbilityKind == AbilitySourceKind.CharacterSkill
+                                 || (actor.Current is not null && record.WeaponInstance == actor.Current.InstanceId))
+                             .OrderBy(record => record.Subject, StringComparer.Ordinal))
+                {
+                    var fact = state.Facts.Query(record.Subject);
+                    if (fact.CanAct && !fact.Lost && (record.Skill ?? record.WeaponSkill) is not null)
+                    {
+                        Add(action.ActionId, "skill-order", subject: record.Subject,
+                            weaponSkill: record.Skill ?? record.WeaponSkill);
+                    }
+                }
+            }
             else if (action.ActionId == BaselineActions.CombatOrder)
             {
                 foreach (var record in state.Registry.Records)
