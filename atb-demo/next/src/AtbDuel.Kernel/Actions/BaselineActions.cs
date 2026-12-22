@@ -5,7 +5,6 @@ internal static class BaselineActions
     public const string PrepSwap = "prep.swap";
     public const string PrepSwitch = "prep.switch";
     public const string CombatAttack = "combat.attack";
-    public const string CombatSkill = "combat.skill";
     public const string CombatOrder = "combat.order";
     public const string CombatUseSkill = "combat.use_skill";
 
