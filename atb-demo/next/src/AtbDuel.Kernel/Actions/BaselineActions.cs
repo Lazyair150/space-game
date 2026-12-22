@@ -244,84 +244,12 @@ internal sealed class CombatAttackAction : IActionDefinition
     }
 }
 
-internal sealed class CombatSkillAction : IActionDefinition
+internal static class SkillEffectResolver
 {
-    public string ActionId => BaselineActions.CombatSkill;
-    public ActionLockSlot LockSlot => ActionLockSlot.Combat;
-    public string? RequiredCapability => KernelCapabilities.CombatSkill;
-
-    private static bool TryGetSkill(ActionContext ctx, UnitState actor, PlanStep step, out SkillProfile skill)
-    {
-        skill = null!;
-        var registered = ctx.FindRegisteredWeaponSkill(actor, step.OptionVersion);
-        if (registered is null)
-        {
-            return false;
-        }
-
-        skill = registered;
-        return true;
-    }
-
-    public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
-    {
-        if (actor.Current is null)
-        {
-            return ActionRejectCode.NoCurrentWeapon;
-        }
-
-        if (!TryGetSkill(ctx, actor, step, out var skill))
-        {
-            return ActionRejectCode.NoSkillAvailable;
-        }
-
-        if (skill.TargetMode == TargetMode.Single)
-        {
-            return ActionTargeting.ValidateSingleTarget(
-                ctx, actor, step.TargetUnitId, skill.TargetSide, skill.Range, skill.AllowSelf);
-        }
-
-        if (step.TargetUnitId is not null)
-        {
-            return ActionRejectCode.TargetNotAllowed;
-        }
-
-        return ActionTargeting.LegalTargets(ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf).Count == 0
-            ? ActionRejectCode.NoLegalTarget
-            : null;
-    }
-
-    public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
-    {
-        if (!TryGetSkill(ctx, actor, step, out var skill))
-        {
-            throw new InvalidOperationException("A combat skill must resolve its registered current-weapon skill source.");
-        }
-        switch (skill.TargetMode)
-        {
-            case TargetMode.Single:
-                ApplyEffect(ctx, actor, ctx.Find(step.TargetUnitId!.Value)!, skill);
-                break;
-            case TargetMode.Group:
-                foreach (var each in ActionTargeting.LegalTargets(ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf))
-                {
-                    ApplyEffect(ctx, actor, each, skill);
-                }
-
-                break;
-            case TargetMode.Random:
-                ResolveRandom(ctx, actor, skill);
-                break;
-        }
-    }
-
     internal static void ResolveRandom(ActionContext ctx, UnitState actor, SkillProfile skill)
     {
         var candidates = ActionTargeting.LegalTargets(ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf);
-        if (candidates.Count == 0)
-        {
-            return;
-        }
+        if (candidates.Count == 0) return;
 
         if (ctx.IsPreview)
         {
@@ -349,24 +277,17 @@ internal sealed class CombatSkillAction : IActionDefinition
     internal static void ApplyEffect(ActionContext ctx, UnitState actor, UnitState target, SkillProfile skill)
     {
         if (skill.EffectKind == EffectKind.Damage)
-        {
             ctx.ApplyDamage(actor, target, skill.Value);
-        }
         else
-        {
             ctx.ApplyHeal(actor, target, skill.Value);
-        }
     }
-
-
 }
 
-
 /// <summary>
-/// Order action: uses the combat lock and delegates the embedded v3 scheduler macro to the
-/// acting unit's <see cref="IOrderActionPort"/>. A Delivered outcome then applies the one
-/// skill binding declared by the order port through the same rules as weapon skills, without
-/// touching weapon state. Non-delivered terminal outcomes are committed without any effect.
+/// Unified skill action: the caller selects an owned SkillInstance and one of its order plans.
+/// The resource order must be delivered before the plan's explicitly authored skill tier is
+/// applied. The order port verifies the same instance/plan pair at preview and execution; no
+/// weapon state is consumed or changed by skill use.
 /// </summary>
 internal sealed class CombatOrderAction : IActionDefinition
 {
@@ -515,7 +436,7 @@ internal sealed class CombatOrderAction : IActionDefinition
         switch (skill.TargetMode)
         {
             case TargetMode.Single:
-                CombatSkillAction.ApplyEffect(ctx, actor, ctx.Find(step.TargetUnitId!.Value)!, skill);
+                SkillEffectResolver.ApplyEffect(ctx, actor, ctx.Find(step.TargetUnitId!.Value)!, skill);
                 break;
             case TargetMode.Group:
                 foreach (var each in ActionTargeting.LegalTargets(ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf))
@@ -525,7 +446,7 @@ internal sealed class CombatOrderAction : IActionDefinition
 
                 break;
             case TargetMode.Random:
-                CombatSkillAction.ResolveRandom(ctx, actor, skill);
+                SkillEffectResolver.ResolveRandom(ctx, actor, skill);
                 break;
         }
     }
