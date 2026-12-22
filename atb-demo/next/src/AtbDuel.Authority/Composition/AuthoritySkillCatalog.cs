@@ -198,8 +198,6 @@ internal static class AuthoritySkillCatalog
 
         return new OrderSkillSpec(
             skill.Id,
-            resolvedInstanceId,
-            resolvedPlanId,
             skill.Effect switch
             {
                 SkillEffect.Damage => EffectKind.Damage,
@@ -222,7 +220,9 @@ internal static class AuthoritySkillCatalog
             skill.Range,
             tier.Value,
             tier.MaxTargets,
-            skill.AllowSelf);
+            skill.AllowSelf,
+            resolvedInstanceId,
+            resolvedPlanId);
     }
 
     public static ProjectedOrderSkill ToProjectedOrderSkill(SkillDefinition skill, int? difficulty = null)
