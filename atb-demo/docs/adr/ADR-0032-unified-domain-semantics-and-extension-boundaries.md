@@ -70,7 +70,7 @@
 
 - StateFactLedger 保存当前事实；KernelEvent、DomainEvent、WorldCommitRecord 保留各领域历史，不合并成一个全局事件总线。
 - Kernel CauseEventId 表示直接因果边：正式行动步骤产生 Kernel 事件，订单阶段/资源域事件引用其原因事件，事实引用产生它的事件；每个领域继续拥有自己的事件身份和提交序列。
-- 多步骤 SubmitPlan 另有根 OperationId：同一 Intent 下的全部 Kernel LoggedEvent 共享该 ID；DomainEvent / WorldCommitRecord 继续通过 CauseEventId 指回具体 Kernel 事件，再由该事件关联根 OperationId。根 ID 不替代直接因果边，也不合并各领域事件流。具体实现见 ADR-0033。
+- 多步骤 SubmitPlan 另有根 OperationId：同一已接受 SubmitPlan 下的全部 Kernel LoggedEvent 共享该 ID；该 ID 由 Kernel 修订序号确定，不复用客户端 IntentId；DomainEvent / WorldCommitRecord 继续通过 CauseEventId 指回具体 Kernel 事件，再由该事件关联根 OperationId。根 ID 不替代直接因果边，也不合并各领域事件流。具体实现见 ADR-0033。
 
 ## 4. 当前实现对照
 
