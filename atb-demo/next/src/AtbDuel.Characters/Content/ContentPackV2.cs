@@ -1046,6 +1046,9 @@ public static class ContentPackV2Codec
                 ? ReadStringArray(item, "defaultSkillIds", path, errors)
                 : [];
             var defaultSkillOrderPlans = ReadSkillOrderPlanGrants(item, "defaultSkillOrderPlans", path, errors);
+            var skillSlotCapacity = item.TryGetProperty("skillSlotCapacity", out _)
+                ? ReadInt(item, "skillSlotCapacity", path, errors)
+                : 1;
             var worldElement = ReadObject(item, "world", path, errors);
             var shape = worldElement is JsonElement worldShape ? ReadString(worldShape, "shape", path + ".world", errors) : null;
             var liquidText = worldElement is JsonElement worldLiquid ? ReadString(worldLiquid, "liquid", path + ".world", errors) : null;
@@ -1053,7 +1056,8 @@ public static class ContentPackV2Codec
             var capacity = worldElement is JsonElement worldCapacity ? ReadInt(worldCapacity, "resourceZoneInitialCapacity", path + ".world", errors) : null;
             var defsElement = ReadObject(item, "defaults", path, errors);
             if (defsElement is not JsonElement defs || id is null || name is null || persona is null || maxHp is null
-                || baseTick is null || categories is null || shape is null || liquid is null || capacity is null)
+                || baseTick is null || categories is null || shape is null || liquid is null || capacity is null
+                || skillSlotCapacity is null || skillSlotCapacity < 0)
             {
                 index++;
                 continue;
@@ -1102,7 +1106,7 @@ public static class ContentPackV2Codec
             };
             var construct = new RoleWorldConstructDefinition(new ShapeId(shape), liquid.Value, capacity.Value, producer, normalizedWorkbench, order);
             var defaults = new RoleConstructDefaults(producerIds, workbenchId, orderId, currentWeapon, reserveWeapon);
-            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, construct, persona, defaults, defaultSkillIds, defaultSkillOrderPlans));
+            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, construct, persona, defaults, defaultSkillIds, defaultSkillOrderPlans, skillSlotCapacity.Value));
             index++;
         }
         return result;
@@ -1138,15 +1142,18 @@ public static class ContentPackV2Codec
                 ? ReadStringArray(item, "defaultSkillIds", path, errors)
                 : [];
             var defaultSkillOrderPlans = ReadSkillOrderPlanGrants(item, "defaultSkillOrderPlans", path, errors);
+            var skillSlotCapacity = item.TryGetProperty("skillSlotCapacity", out _)
+                ? ReadInt(item, "skillSlotCapacity", path, errors)
+                : 1;
             var world = ReadRoleWorld(item, path, errors);
             if (id is null || name is null || persona is null || maxHp is null || baseTick is null || categories is null
-                || world is null)
+                || skillSlotCapacity is null || skillSlotCapacity < 0 || world is null)
             {
                 index++;
                 continue;
             }
 
-            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, world, persona, DefaultSkillIds: defaultSkillIds, DefaultSkillOrderPlans: defaultSkillOrderPlans));
+            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, world, persona, DefaultSkillIds: defaultSkillIds, DefaultSkillOrderPlans: defaultSkillOrderPlans, SkillSlotCapacity: skillSlotCapacity.Value));
             index++;
         }
 
