@@ -208,11 +208,6 @@ internal static class AuthoritySkillCatalog
             if (resourceTier is null)
                 return null;
             tier = resourceTier;
-            if (!string.IsNullOrWhiteSpace(skillOrderPlanId)
-                && instances.TryGetValue(skillInstanceId!, out var plannedInstance)
-                && plannedInstance.FindPlan(skillOrderPlanId!) is { } planned
-                && planned.Difficulty != tier.Difficulty)
-                return null;
         }
         else
         {
