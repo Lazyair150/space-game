@@ -241,6 +241,12 @@ public interface IForkableCharacterDomainBackend : ICharacterDomainBackend
     bool RetainAfterFork(ICharacterDomainBackend adoptedFork) => false;
 }
 
+/// <summary>Optional capability for ephemeral previews that must not consume a cached transaction standby.</summary>
+public interface IPreviewForkableCharacterDomainBackend : IForkableCharacterDomainBackend
+{
+    ICharacterDomainBackend CreatePreviewFork();
+}
+
 /// <summary>Outcome of the optional resource-transfer capability between two character backends.</summary>
 public enum ResourceTransferAttempt
 {
