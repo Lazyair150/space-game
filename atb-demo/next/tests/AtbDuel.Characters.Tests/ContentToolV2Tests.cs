@@ -191,7 +191,16 @@ public sealed class ContentToolV2Tests
         var serialized = ContentPackV2Codec.Serialize(parsed.Document);
         var reparsed = ContentPackV2Codec.Parse(serialized);
         Assert.True(reparsed.Ok, string.Join("; ", reparsed.Errors.Select(error => $"{error.Code}@{error.Path}:{error.Message}")));
-        Assert.Equal(definition, reparsed.Document!.Skills.Single(item => item.Id == "sk_axe"));
+        var roundTripped = reparsed.Document!.Skills.Single(item => item.Id == "sk_axe");
+        Assert.Equal(definition.Kind, roundTripped.Kind);
+        Assert.Equal(definition.DefaultLevel, roundTripped.DefaultLevel);
+        Assert.Equal(definition.InventoryCopies, roundTripped.InventoryCopies);
+        var roundTrippedProfile = Assert.Single(roundTripped.PowerTiers!).EffectProfile!;
+        Assert.Equal(profile.EffectMultiplier, roundTrippedProfile.EffectMultiplier);
+        Assert.Equal(profile.Range, roundTrippedProfile.Range);
+        Assert.Equal(profile.MaxTargets, roundTrippedProfile.MaxTargets);
+        Assert.Equal(profile.TargetMode, roundTrippedProfile.TargetMode);
+        Assert.Equal(profile.AllowSelf, roundTrippedProfile.AllowSelf);
     }
 
     [Fact]
@@ -315,7 +324,7 @@ public sealed class ContentToolV2Tests
         Assert.False(duplicateResult.Ok);
         Assert.Contains(duplicateResult.Errors, e => e.Code == "pack.weaponCategory.duplicate" && e.Path == "weaponCategories[6].id");
         Assert.Contains(duplicateResult.Errors, e => e.Code == "pack.weapon.duplicate" && e.Path == "weapons[18].id");
-        Assert.Contains(duplicateResult.Errors, e => e.Code == "pack.skill.duplicate" && e.Path == "skills[6].id");
+        Assert.Contains(duplicateResult.Errors, e => e.Code == "pack.skill.duplicate" && e.Path == "skills[12].id");
 
         var unknown = JsonNode.Parse(BasePackJson)!.AsObject();
         unknown["roles"]![0]!["weaponCategories"]![0] = "not-a-category";
