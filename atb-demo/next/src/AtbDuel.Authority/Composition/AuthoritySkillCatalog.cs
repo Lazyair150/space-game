@@ -165,6 +165,7 @@ internal static class AuthoritySkillCatalog
         string resolvedInstanceId;
         string resolvedPlanId;
         int? requiredTierDifficulty = null;
+        SkillEffectProfileDefinition? planEffectProfile = null;
         if (!string.IsNullOrWhiteSpace(skillInstanceId) || !string.IsNullOrWhiteSpace(skillOrderPlanId))
         {
             if (string.IsNullOrWhiteSpace(skillInstanceId)
@@ -192,6 +193,7 @@ internal static class AuthoritySkillCatalog
             resolvedInstanceId = instance.Id.Value;
             resolvedPlanId = plan.Id;
             requiredTierDifficulty = plan.Difficulty;
+            planEffectProfile = plan.EffectProfile;
         }
         else
         {
@@ -219,7 +221,7 @@ internal static class AuthoritySkillCatalog
             tier = new SkillPowerTierDefinition(definition.Difficulty, skill.Value, skill.MaxTargets);
         }
 
-        var effectProfile = tier.EffectProfile;
+        var effectProfile = planEffectProfile ?? tier.EffectProfile;
         var effect = effectProfile?.Effect ?? skill.Effect;
         var targetSide = effectProfile?.TargetSide ?? skill.TargetSide;
         var targetMode = effectProfile?.TargetMode ?? skill.TargetMode;
