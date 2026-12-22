@@ -56,6 +56,18 @@ public sealed record SkillDefinition(
     bool AllowSelf,
     string? Note = null);
 
+/// <summary>Explicit effect variant selected by an order's authored difficulty tier.</summary>
+public sealed record SkillPowerTierDefinition(
+    int Difficulty,
+    int Value,
+    int MaxTargets);
+
+/// <summary>One order recipe available to one skill instance; it does not define the skill itself.</summary>
+public sealed record SkillOrderPlanDefinition(
+    string Id,
+    string OrderDefinitionId,
+    int Difficulty);
+
 public enum ProducerOutputKind
 {
     Liquid = 0,
@@ -177,4 +189,5 @@ public sealed record CharacterContentPack(
     IReadOnlyList<SkillDefinition> Skills,
     IReadOnlyList<ProducerModuleDefinition>? ProducerLibrary = null,
     IReadOnlyList<WorkbenchModuleDefinition>? WorkbenchLibrary = null,
-    IReadOnlyList<OrderModuleDefinition>? OrderLibrary = null);
+    IReadOnlyList<OrderModuleDefinition>? OrderLibrary = null,
+    IReadOnlyList<SkillOrderPlanDefinition>? SkillOrderPlans = null);
