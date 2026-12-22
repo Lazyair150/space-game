@@ -13,7 +13,7 @@ Authority 已有 seat-scoped IntentId 用于幂等去重。它与 OperationId �
 
 ## 2. 决策
 
-1. Kernel 在接受 SubmitPlan 后、执行前，按下一条 Kernel 修订序号生成稳定 OperationId：kernel.submit-plan:{nextRevision}。该 ID 在单场对局的命令流内唯一；不依赖客户端 IntentId、席位或随机数。
+1. Kernel 在 SubmitPlan 通过校验、进入提交事务前，按下一条 Kernel 修订序号生成稳定 OperationId：kernel.submit-plan:{nextRevision}。该 ID 在单场对局的命令流内唯一；不依赖客户端 IntentId、席位或随机数。
 2. OperationId 作为强类型值进入 KernelMatch.SubmitPlan，并由该命令的 TimingContext 持有。
 3. 该次 SubmitPlan 产生的每一条 LoggedKernelEvent 都记录相同 RootOperationId；不同 PlanStep 不生成彼此独立的根 ID。
 4. CauseEventId 继续表示直接因果边，不改成 OperationId，也不以根 ID 代替事件序号。
