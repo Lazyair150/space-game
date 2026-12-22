@@ -2016,11 +2016,21 @@ function prepSkillEquipmentEditor(prep, editor, role) {
     if (plans.length === 0) card.appendChild(el("div", "loadout-empty", "尚未配置启动订单方案。"));
     for (const plan of plans) {
       const orderDefinition = (prep.orders ?? []).find(order => order.definitionId === plan.orderDefinitionId);
+      const skillDefinition = prepSkill(prep, skill.definitionId);
+      const tier = skillDefinition?.powerTiers?.find(item => item.difficulty === plan.difficulty);
+      const profile = tier?.effectProfile;
+      const effectValue = profile?.value
+        ?? (profile?.effectMultiplier != null
+          ? Math.max(1, Math.round((skillDefinition?.value ?? tier?.value ?? 0) * profile.effectMultiplier))
+          : tier?.value);
+      const effectSummary = tier
+        ? `效果档案：${profile?.effect ?? skillDefinition?.effect} · 值 ${effectValue} · 射程 ${profile?.range ?? skillDefinition?.range} · 目标上限 ${profile?.maxTargets ?? tier.maxTargets}${profile?.effectMultiplier != null ? ` · 倍率 ×${profile.effectMultiplier}` : ""}`
+        : "未配置该难度的效果档案";
       const summary = (orderDefinition?.requirements ?? []).map(req =>
         `${prepShapeName(prep, req.shape ?? req.shapeId)} × ${req.count} · ${prepLiquidName(req.liquid)}`
       ).join("，");
       const row = el("div", "requirement-row");
-      row.appendChild(el("div", "", `${orderDefinition?.definitionId ?? plan.orderDefinitionId} · 难度 ${plan.difficulty}${summary ? " · " + summary : ""}`));
+      row.appendChild(el("div", "", `${orderDefinition?.definitionId ?? plan.orderDefinitionId} · 难度 ${plan.difficulty} · ${effectSummary}${summary ? " · " + summary : ""}`));
       row.appendChild(button("移除方案", () => {
         editor.skillOrderPlans = editor.skillOrderPlans.filter(item => item !== plan);
         render();
