@@ -466,6 +466,8 @@ public static class ContentValidation
             for (var i = 0; i < pack.Weapons.Count; i++)
             {
                 var weapon = pack.Weapons[i];
+                if (weapon is not null)
+                    ValidatePlanGrants(weapon.DefaultSkillOrderPlans, weapon.DefaultSkillIds, $"weapons[{i}].defaultSkillOrderPlans");
                 if (weapon is null)
                 {
                     errors.Add(new("pack.weapon.missing", $"weapons[{i}]", "Weapon definition must not be null."));
@@ -599,42 +601,94 @@ public static class ContentValidation
                     if (item is null) { errors.Add(new("pack.order.missing", $"orders[{i}]", "Order definition must not be null.")); continue; }
                     errors.AddRange(Prefix(Validate(item, pack.Shapes), $"orders[{i}]", "order"));
                     if (!orderIds.Add(item.DefinitionId)) errors.Add(new("pack.order.duplicate", $"orders[{i}].definitionId", "Duplicate order id in pack."));
-                    if (!skillValues.TryGetValue(item.SkillId ?? string.Empty, out var skillValue))
+                    if (item.SkillId is not null)
                     {
-                        errors.Add(new("order.skill.unknown", $"orders[{i}].skillId", $"Order skill '{item.SkillId}' is not declared in skills."));
-                    }
-                    else
-                    {
-                        var skillDefinition = pack.Skills.First(s => string.Equals(s.Id, item.SkillId, StringComparison.Ordinal));
-                        var hasExplicitTiers = skillDefinition.PowerTiers is { Count: > 0 };
-                        var tierExists = hasExplicitTiers
-                            ? skillDefinition.PowerTiers!.Any(tier => tier.Difficulty == item.Difficulty)
-                            : item.Difficulty == skillValue;
-                        if (!tierExists)
+                        if (!skillValues.TryGetValue(item.SkillId, out var skillValue))
                         {
-                            errors.Add(new("order.difficulty.skillTierMismatch", $"orders[{i}].difficulty",
-                                hasExplicitTiers
-                                    ? $"Skill '{item.SkillId}' has no authored power tier for order difficulty {item.Difficulty}."
-                                    : "Legacy order difficulty must equal the bound skill value until explicit power tiers are authored."));
+                            errors.Add(new("order.skill.unknown", $"orders[{i}].skillId", $"Legacy order skill '{item.SkillId}' is not declared in skills."));
                         }
-                        else if (hasExplicitTiers)
+                        else
                         {
-                            var tier = skillDefinition.PowerTiers!.Single(itemTier => itemTier.Difficulty == item.Difficulty);
-                            var totalJars = item.Requirements.Sum(requirement => requirement.Count);
-                            if (totalJars < tier.MinimumTotalJars)
+                            var skillDefinition = pack.Skills.First(s => string.Equals(s.Id, item.SkillId, StringComparison.Ordinal));
+                            var hasExplicitTiers = skillDefinition.PowerTiers is { Count: > 0 };
+                            var tierExists = hasExplicitTiers
+                                ? skillDefinition.PowerTiers!.Any(tier => tier.Difficulty == item.Difficulty)
+                                : item.Difficulty == skillValue;
+                            if (!tierExists)
                             {
-                                errors.Add(new("order.cost.skillTierMismatch", $"orders[{i}].requirements",
-                                    $"Order requires {totalJars} jars, below skill tier minimum {tier.MinimumTotalJars}."));
+                                errors.Add(new("order.difficulty.skillTierMismatch", $"orders[{i}].difficulty",
+                                    hasExplicitTiers
+                                        ? $"Skill '{item.SkillId}' has no authored power tier for order difficulty {item.Difficulty}."
+                                        : "Legacy order difficulty must equal the bound skill value until explicit power tiers are authored."));
                             }
                         }
                     }
                 }
+                var allOrderDefinitions = (pack.OrderLibrary ?? [])
+                    .Concat((pack.Roles ?? []).Where(role => role is not null).Select(role => role.World.Order))
+                    .GroupBy(order => order.DefinitionId, StringComparer.Ordinal)
+                    .Select(group => group.First())
+                    .ToDictionary(order => order.DefinitionId, StringComparer.Ordinal);
+
+                void ValidatePlanGrants(
+                    IReadOnlyList<SkillOrderPlanGrantDefinition>? grants,
+                    IReadOnlyList<string>? ownerSkillIds,
+                    string grantPath)
+                {
+                    var grantIds = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var (grant, grantIndex) in (grants ?? []).Select((grant, grantIndex) => (grant, grantIndex)))
+                    {
+                        var path = $"{grantPath}[{grantIndex}]";
+                        if (grant is null || string.IsNullOrWhiteSpace(grant.Id)
+                            || string.IsNullOrWhiteSpace(grant.SkillDefinitionId)
+                            || string.IsNullOrWhiteSpace(grant.OrderDefinitionId)
+                            || grant.Difficulty < 0)
+                        {
+                            errors.Add(new("skillOrderPlan.invalid", path, "Skill order-plan grant requires non-empty ids and non-negative difficulty."));
+                            continue;
+                        }
+                        if (!grantIds.Add(grant.Id))
+                            errors.Add(new("skillOrderPlan.duplicate", path + ".id", "Order-plan grant ids must be unique within an owner template."));
+                        if (!(ownerSkillIds ?? []).Contains(grant.SkillDefinitionId, StringComparer.Ordinal))
+                            errors.Add(new("skillOrderPlan.skillNotGranted", path + ".skillDefinitionId", "The owner template does not grant the referenced skill."));
+                        var skillDefinition = pack.Skills.FirstOrDefault(skill => skill.Id == grant.SkillDefinitionId);
+                        if (skillDefinition is null)
+                        {
+                            errors.Add(new("skillOrderPlan.skillUnknown", path + ".skillDefinitionId", $"Unknown skill '{grant.SkillDefinitionId}'."));
+                            continue;
+                        }
+                        if (!allOrderDefinitions.TryGetValue(grant.OrderDefinitionId, out var orderDefinition))
+                        {
+                            errors.Add(new("skillOrderPlan.orderUnknown", path + ".orderDefinitionId", $"Unknown order '{grant.OrderDefinitionId}'."));
+                            continue;
+                        }
+                        if (orderDefinition.Difficulty != grant.Difficulty)
+                            errors.Add(new("skillOrderPlan.difficultyMismatch", path + ".difficulty", "Plan difficulty must match the referenced order's authored difficulty."));
+
+                        var tier = skillDefinition.PowerTiers is { Count: > 0 }
+                            ? skillDefinition.PowerTiers.SingleOrDefault(candidate => candidate.Difficulty == grant.Difficulty)
+                            : grant.Difficulty == skillDefinition.Value
+                                ? new SkillPowerTierDefinition(grant.Difficulty, skillDefinition.Value, skillDefinition.MaxTargets)
+                                : null;
+                        if (tier is null)
+                        {
+                            errors.Add(new("skillOrderPlan.skillTierMissing", path + ".difficulty", "The skill has no effect tier for this order difficulty."));
+                            continue;
+                        }
+                        var totalJars = orderDefinition.Requirements.Sum(requirement => requirement.Count);
+                        if (totalJars < tier.MinimumTotalJars)
+                            errors.Add(new("skillOrderPlan.costTooLow", path + ".orderDefinitionId",
+                                $"Order requires {totalJars} jars, below the skill tier minimum {tier.MinimumTotalJars}."));
+                    }
+                }
+
                 var weaponsById = pack.Weapons?.Where(w => w is not null).GroupBy(w => w.Id, StringComparer.Ordinal)
                     .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal) ?? new Dictionary<string, WeaponDefinition>(StringComparer.Ordinal);
                 for (var i = 0; pack.Roles is not null && i < pack.Roles.Count; i++)
                 {
                     var role = pack.Roles[i];
                     if (role is null) continue;
+                    ValidatePlanGrants(role.DefaultSkillOrderPlans, role.DefaultSkillIds, $"roles[{i}].defaultSkillOrderPlans");
                     var defs = role.Defaults;
                     var p = $"roles[{i}].defaults";
                     if (defs is null)
