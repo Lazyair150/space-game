@@ -28,7 +28,8 @@ public sealed record WeaponDefinition(
     string Weight,
     string? Note = null,
     IReadOnlyList<string>? DefaultSkillIds = null,
-    IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null);
+    IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null,
+    int SkillSlotCapacity = 1);
 
 public enum SkillEffect
 {
@@ -183,7 +184,8 @@ public sealed record RoleCoreDefinition(
     string Persona,
     RoleConstructDefaults? Defaults = null,
     IReadOnlyList<string>? DefaultSkillIds = null,
-    IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null)
+    IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null,
+    int SkillSlotCapacity = 1)
 {
     public ShapeId Shape => World.Shape;
 
