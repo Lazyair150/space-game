@@ -202,6 +202,19 @@ public static class SkillPowerTierResolver
         return tier;
     }
 
+    /// <summary>Choose the strongest tier whose authored Jar demand threshold is met by this order's actual requirements.</summary>
+    public static SkillPowerTierDefinition? ResolveForResourceDemand(SkillDefinition definition, long totalJars)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        if (totalJars < 0)
+            throw new ArgumentOutOfRangeException(nameof(totalJars));
+        return definition.PowerTiers?
+            .Where(tier => tier.MinimumTotalJars <= totalJars)
+            .OrderBy(tier => tier.MinimumTotalJars)
+            .ThenBy(tier => tier.Difficulty)
+            .LastOrDefault();
+    }
+
     public static int ResolveValue(SkillDefinition definition, SkillPowerTierDefinition tier)
     {
         ArgumentNullException.ThrowIfNull(definition);
