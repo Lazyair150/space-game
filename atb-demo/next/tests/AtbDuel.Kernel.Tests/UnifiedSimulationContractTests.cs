@@ -115,7 +115,7 @@ public sealed class UnifiedSimulationContractTests
     [Fact]
     public void T_G2_3_legal_ordered_plan_still_executes_with_new_weapon()
     {
-        // The ranged weapon uses random-target attack mode, so the combat step is targetless.
+        // The ranged weapon can target this enemy after the prep switch.
         var (match, _) = StartPending(
         [
             UnitSeed.Battle(1, KernelSide.Player0, 1, 2, currentWeapon: Blade, reserveWeapon: Ranged),
@@ -124,7 +124,7 @@ public sealed class UnifiedSimulationContractTests
 
         var combo = Plan(
             new PlanStep(BaselineActions.PrepSwitch),
-            new PlanStep(BaselineActions.CombatAttack));
+            new PlanStep(BaselineActions.CombatAttack, Id(2)));
 
         Assert.True(match.PreviewPlan(combo).Accepted);
         Assert.True(match.SubmitPlan(combo).Accepted);
