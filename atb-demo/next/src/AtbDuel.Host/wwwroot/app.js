@@ -1654,6 +1654,7 @@ function prepSkillOrderPlanAssignments(prep) {
       planId: plan.id,
       orderDefinitionId: plan.orderDefinitionId,
       difficulty: plan.difficulty,
+      effectProfile: plan.effectProfile ? { ...plan.effectProfile } : null,
     }))
   );
 }
@@ -1784,6 +1785,24 @@ function prepSelect(labelText, value, options, onChange, wide, className) {
   }
   select.addEventListener("change", () => onChange(select.value));
   label.appendChild(select);
+  return label;
+}
+
+function prepOptionalNumber(labelText, value, onChange, step = 1, minimum = 0) {
+  const label = el("label", "prep-field");
+  label.appendChild(el("span", "", labelText));
+  const input = el("input");
+  input.type = "number";
+  input.step = String(step);
+  input.min = String(minimum);
+  input.value = value == null ? "" : String(value);
+  input.placeholder = "继承技能模板";
+  input.addEventListener("input", () => {
+    if (input.value === "") { onChange(null); return; }
+    const number = Number(input.value);
+    if (Number.isFinite(number) && number >= minimum) onChange(number);
+  });
+  label.appendChild(input);
   return label;
 }
 
@@ -2018,7 +2037,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
       const orderDefinition = (prep.orders ?? []).find(order => order.definitionId === plan.orderDefinitionId);
       const skillDefinition = prepSkill(prep, skill.definitionId);
       const tier = skillDefinition?.powerTiers?.find(item => item.difficulty === plan.difficulty);
-      const profile = tier?.effectProfile;
+      const profile = plan.effectProfile ?? tier?.effectProfile;
       const effectValue = profile?.value
         ?? (profile?.effectMultiplier != null
           ? Math.max(1, Math.round((skillDefinition?.value ?? tier?.value ?? 0) * profile.effectMultiplier))
@@ -2036,6 +2055,37 @@ function prepSkillEquipmentEditor(prep, editor, role) {
         render();
       }, "ghost small"));
       card.appendChild(row);
+
+      const profileEditor = el("details", "skill-effect-profile-editor");
+      profileEditor.appendChild(el("summary", "", "编辑此订单方案的技能效果档案"));
+      const editableProfile = plan.effectProfile ?? {};
+      const profileFields = el("div", "loadout-fields");
+      profileFields.appendChild(prepOptionalNumber("效果倍率", editableProfile.effectMultiplier, (value) => {
+        plan.effectProfile = { ...(plan.effectProfile ?? {}), effectMultiplier: value };
+      }, 0.05, 0.01));
+      profileFields.appendChild(prepOptionalNumber("效果数值（覆盖倍率）", editableProfile.value, (value) => {
+        plan.effectProfile = { ...(plan.effectProfile ?? {}), value };
+      }, 1, 1));
+      profileFields.appendChild(prepOptionalNumber("作用距离", editableProfile.range, (value) => {
+        plan.effectProfile = { ...(plan.effectProfile ?? {}), range: value };
+      }, 1, 0));
+      profileFields.appendChild(prepOptionalNumber("最大目标数", editableProfile.maxTargets, (value) => {
+        plan.effectProfile = { ...(plan.effectProfile ?? {}), maxTargets: value };
+      }, 1, 1));
+      profileFields.appendChild(prepSelect("效果类型", editableProfile.effect ?? "", [
+        { value: "", label: "继承技能模板" }, { value: "Damage", label: "攻击" }, { value: "Heal", label: "回复" },
+      ], (value) => { plan.effectProfile = { ...(plan.effectProfile ?? {}), effect: value || null }; }));
+      profileFields.appendChild(prepSelect("目标阵营", editableProfile.targetSide ?? "", [
+        { value: "", label: "继承技能模板" }, { value: "Enemy", label: "敌方" }, { value: "Ally", label: "己方" },
+      ], (value) => { plan.effectProfile = { ...(plan.effectProfile ?? {}), targetSide: value || null }; }));
+      profileFields.appendChild(prepSelect("目标模式", editableProfile.targetMode ?? "", [
+        { value: "", label: "继承技能模板" }, { value: "Single", label: "单体" }, { value: "Group", label: "群体" }, { value: "Random", label: "随机" },
+      ], (value) => { plan.effectProfile = { ...(plan.effectProfile ?? {}), targetMode: value || null }; }));
+      profileFields.appendChild(prepSelect("允许自我目标", editableProfile.allowSelf == null ? "" : String(editableProfile.allowSelf), [
+        { value: "", label: "继承技能模板" }, { value: "true", label: "允许" }, { value: "false", label: "禁止" },
+      ], (value) => { plan.effectProfile = { ...(plan.effectProfile ?? {}), allowSelf: value === "" ? null : value === "true" }; }));
+      profileEditor.appendChild(profileFields);
+      card.appendChild(profileEditor);
     }
     const used = new Set(plans.map(plan => plan.orderDefinitionId));
     const options = (prep.orders ?? []).map(order => ({
