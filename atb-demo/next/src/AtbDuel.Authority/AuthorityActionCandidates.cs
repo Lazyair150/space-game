@@ -241,12 +241,17 @@ public sealed partial class AuthoritySession
         if (preview.Readiness != AtbDuel.Characters.OrderActionReadiness.Feasible)
             return false;
 
-        if (skillDefinition.PowerTiers is not { Count: > 0 } && plan.Difficulty != skillDefinition.Value)
-            return false;
-        var tier = skillDefinition.PowerTiers is { Count: > 0 }
-            ? skillDefinition.PowerTiers.SingleOrDefault(item => item.Difficulty == plan.Difficulty)
-            : new SkillPowerTierDefinition(plan.Difficulty, skillDefinition.Value, skillDefinition.MaxTargets);
-        if (tier is null || definition.Requirements.Sum(requirement => requirement.Count) < tier.MinimumTotalJars)
+        // Candidate discovery delegates plan ownership, difficulty-tier selection and the
+        // resource-cost floor to the same resolver used by preview and execution. This avoids
+        // a second, subtly divergent skill-legality implementation in the UI projection path.
+        var resolved = AuthoritySkillCatalog.ResolveOrderSkill(
+            _setup.Skills,
+            _skillInstances,
+            domain,
+            orderId,
+            instance.Id.Value,
+            plan.Id);
+        if (resolved is null)
             return false;
 
         try
