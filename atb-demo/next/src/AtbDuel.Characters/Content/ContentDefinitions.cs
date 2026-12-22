@@ -59,7 +59,8 @@ public sealed record SkillDefinition(
     int MaxTargets,
     bool AllowSelf,
     string? Note = null,
-    IReadOnlyList<SkillPowerTierDefinition>? PowerTiers = null);
+    IReadOnlyList<SkillPowerTierDefinition>? PowerTiers = null,
+    SkillKind Kind = SkillKind.Weapon);
 
 /// <summary>Explicit effect variant and minimum resource cost selected by an order-plan difficulty tier.</summary>
 public sealed record SkillPowerTierDefinition(
