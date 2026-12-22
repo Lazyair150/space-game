@@ -68,8 +68,18 @@ public sealed class ContentToolV2Tests
         Assert.All(document.Roles, role => Assert.NotNull(role.World));
         Assert.Equal(6, document.WeaponCategories.Count);
         Assert.Equal(18, document.Weapons.Count);
-        Assert.Equal(6, document.Skills.Count);
+        Assert.Equal(12, document.Skills.Count);
         Assert.All(document.Roles, role => Assert.False(string.IsNullOrWhiteSpace(role.Persona)));
+        Assert.All(document.Skills.Where(skill => skill.Id.StartsWith("sk_role_", StringComparison.Ordinal)), skill =>
+        {
+            Assert.Equal(SkillKind.Character, skill.Kind);
+            Assert.Equal(6, skill.InventoryCopies);
+        });
+        Assert.All(document.Skills.Where(skill => !skill.Id.StartsWith("sk_role_", StringComparison.Ordinal)), skill =>
+        {
+            Assert.Equal(SkillKind.Weapon, skill.Kind);
+            Assert.Equal(6, skill.InventoryCopies);
+        });
         Assert.Equal(new ContentRuleset(3, 3,6, 2, 64), document.Ruleset);
         Assert.Equal(["c01", "c30"], [document.Roles[0].Id, document.Roles[^1].Id]);
         Assert.All(Orders(document), order =>
@@ -123,7 +133,7 @@ public sealed class ContentToolV2Tests
         Assert.Equal(12, report.OrderCount);
         Assert.Equal(6, report.WeaponCategoryCount);
         Assert.Equal(18, report.WeaponCount);
-        Assert.Equal(6, report.SkillCount);
+        Assert.Equal(12, report.SkillCount);
         Assert.Equal(0, report.UnratedOrderCount);
         Assert.Equal([2, 3, 4, 5], report.DifficultyGrades.Select(g => g.Difficulty).ToArray());
         Assert.Equal(12, report.DifficultyGrades.Sum(g => g.OrderIds.Count));
@@ -229,7 +239,7 @@ public sealed class ContentToolV2Tests
             ["axe_hammer", "bow_crossbow", "hidden_weapon", "long_weapon", "short_weapon", "sword_blade"],
             categoryIds.Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(18, document.Weapons.Count);
-        Assert.Equal(6, document.Skills.Count);
+        Assert.Equal(12, document.Skills.Count);
         Assert.All(document.Weapons, w => Assert.Contains(w.Category, categoryIds));
         Assert.All(document.Skills, s => Assert.Contains(s.Category, categoryIds));
         Assert.All(document.Roles, r => Assert.False(string.IsNullOrWhiteSpace(r.Persona)));
