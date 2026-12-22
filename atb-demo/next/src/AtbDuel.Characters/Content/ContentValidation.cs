@@ -688,7 +688,7 @@ public static class ContentValidation
                         }
                         else
                         {
-                            var skillDefinition = pack.Skills.First(s => string.Equals(s.Id, item.SkillId, StringComparison.Ordinal));
+                            var skillDefinition = (pack.Skills ?? []).First(s => string.Equals(s.Id, item.SkillId, StringComparison.Ordinal));
                             var hasExplicitTiers = skillDefinition.PowerTiers is { Count: > 0 };
                             var tierExists = hasExplicitTiers
                                 ? skillDefinition.PowerTiers!.Any(tier => tier.Difficulty == item.Difficulty)
