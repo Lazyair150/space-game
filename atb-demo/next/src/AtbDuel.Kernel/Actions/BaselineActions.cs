@@ -14,8 +14,6 @@ internal static class BaselineActions
         new PrepSwapAction(),
         new PrepSwitchAction(),
         new CombatAttackAction(),
-        new CombatSkillAction(),
-        new CombatOrderAction(),
         new CombatOrderAction(BaselineActions.CombatUseSkill, requireSkillSelection: true),
     ];
 }
@@ -401,13 +399,14 @@ internal sealed class CombatOrderAction : IActionDefinition
             return ActionRejectCode.OrderUnavailable;
         }
 
-        if (_requireSkillSelection
+        var legacyOrderInput = string.Equals(step.ActionId, BaselineActions.CombatOrder, StringComparison.Ordinal);
+        if (_requireSkillSelection && !legacyOrderInput
             && (string.IsNullOrWhiteSpace(step.SkillInstanceId) || string.IsNullOrWhiteSpace(step.SkillOrderPlanId)))
         {
             return ActionRejectCode.NoSkillAvailable;
         }
 
-        if (_requireSkillSelection && !ctx.HasRegisteredSkillInstance(actor, step.SkillInstanceId!))
+        if (_requireSkillSelection && !legacyOrderInput && !ctx.HasRegisteredSkillInstance(actor, step.SkillInstanceId!))
         {
             return ActionRejectCode.NoSkillAvailable;
         }
