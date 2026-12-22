@@ -455,8 +455,8 @@ public sealed record ProjectedSkillInstance
     public required string Id { get; init; }
     public required string DefinitionId { get; init; }
     public required string Name { get; init; }
-    public required string Kind { get; init; }
-    public required int Level { get; init; }
+    public string Kind { get; init; } = "Weapon";
+    public int Level { get; init; } = 1;
     public required IReadOnlyList<ProjectedSkillOrderPlan> OrderPlans { get; init; }
 }
 
