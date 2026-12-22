@@ -190,6 +190,9 @@ internal static class AuthoritySkillCatalog
         var tier = skill.PowerTiers is { Count: > 0 }
             ? SkillPowerTierResolver.Resolve(skill, definition.Difficulty)
             : new SkillPowerTierDefinition(definition.Difficulty, skill.Value, skill.MaxTargets);
+        var totalJars = definition.Requirements.Sum(requirement => requirement.Count);
+        if (totalJars < tier.MinimumTotalJars)
+            return null;
 
         return new OrderSkillSpec(
             skill.Id,
