@@ -19,12 +19,7 @@ internal sealed class AuthorityIntentLedger
 {
     private readonly Dictionary<string, IntentAck> _processedIntents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _intentFingerprints = new(StringComparer.Ordinal);
-    private readonly List<Action<AuthoritySession>> _history;
-
-    public AuthorityIntentLedger(List<Action<AuthoritySession>> history)
-    {
-        _history = history;
-    }
+    private readonly List<Action<AuthoritySession>> _history = [];
 
     public IntentReplayLookup TryResolve(
         PlayerSide seat,
