@@ -129,6 +129,12 @@ public sealed class LocalDuelService : IDisposable
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
         {
+            if (_hotSeat && seat != _activeSeat)
+            {
+                throw new InvalidOperationException(
+                    $"Hot-seat authority is assigned to {_activeSeat}, not {seat}.");
+            }
+
             var session = RequireBattleSession();
             var envelope = new IntentEnvelope
             {
