@@ -544,14 +544,29 @@ public sealed class PreparationSession
             var byOrder = new Dictionary<string, SkillOrderPlanDefinition>(StringComparer.Ordinal);
             foreach (var plan in plans.OrderBy(item => item.Id, StringComparer.Ordinal))
             {
+                var order = orderDefinitions.FirstOrDefault(item =>
+                    string.Equals(item.DefinitionId, plan.OrderDefinitionId, StringComparison.Ordinal))
+                    ?? (_content.Roles ?? []).Select(role => role.World.Order).FirstOrDefault(item =>
+                        string.Equals(item.DefinitionId, plan.OrderDefinitionId, StringComparison.Ordinal));
+                if (order is null)
+                    continue;
+
+                var totalJars = order.Requirements.Sum(requirement => (long)requirement.Count);
+                var resolvedTier = skill.PowerTiers is { Count: > 0 }
+                    ? SkillPowerTierResolver.ResolveForResourceDemand(skill, totalJars)
+                    : null;
+                if (skill.PowerTiers is { Count: > 0 } && resolvedTier is null)
+                    continue;
+                var normalizedPlan = plan with { Difficulty = resolvedTier?.Difficulty ?? order.Difficulty };
+
                 if (byOrder.TryGetValue(plan.OrderDefinitionId, out var existing))
                 {
-                    if (existing.Difficulty != plan.Difficulty)
+                    if (existing.Difficulty != normalizedPlan.Difficulty)
                         throw new InvalidOperationException(
                             $"Skill '{skill.Id}' has conflicting public inventory order bindings for '{plan.OrderDefinitionId}'.");
                     continue;
                 }
-                byOrder.Add(plan.OrderDefinitionId, plan);
+                byOrder.Add(plan.OrderDefinitionId, normalizedPlan);
             }
 
             // One definition may have several concrete copies in the public inventory.
@@ -647,11 +662,24 @@ public sealed class PreparationSession
                 ?? (_content.Roles ?? [])
                     .Select(role => role.World.Order)
                     .FirstOrDefault(item => string.Equals(item.DefinitionId, selection.OrderDefinitionId, StringComparison.Ordinal));
-            if (order is null || order.Difficulty != selection.Difficulty)
+            if (order is null
+                || !currentInventory.TryGet(new SkillInstanceId(selection.SkillInstanceId), out var selectedSkillInstance)
+                || !_content.Skills.FirstOrDefault(skill => skill.Id == selectedSkillInstance.DefinitionId) is { } selectedSkillDefinition)
             {
                 reject = PreparationRejectCode.InvalidLoadout;
                 return false;
             }
+
+            var totalJars = order.Requirements.Sum(requirement => (long)requirement.Count);
+            var selectedTier = selectedSkillDefinition.PowerTiers is { Count: > 0 }
+                ? SkillPowerTierResolver.ResolveForResourceDemand(selectedSkillDefinition, totalJars)
+                : null;
+            if (selectedSkillDefinition.PowerTiers is { Count: > 0 } && selectedTier is null)
+            {
+                reject = PreparationRejectCode.InvalidLoadout;
+                return false;
+            }
+            var resolvedDifficulty = selectedTier?.Difficulty ?? order.Difficulty;
 
             if (!bySkill.TryGetValue(selection.SkillInstanceId, out var plans))
             {
@@ -668,7 +696,7 @@ public sealed class PreparationSession
             plans.Add(new SkillOrderPlanDefinition(
                 selection.PlanId,
                 selection.OrderDefinitionId,
-                selection.Difficulty));
+                resolvedDifficulty));
         }
 
         var updated = new List<SkillInstance>(currentInventory.Instances.Count);
