@@ -583,7 +583,8 @@ function appendDomain(root, view, own = ownUnit(view)) {
     ["域内世界 tick", String(domain.lastWorldTick)],
     ["后端版本", String(domain.backendVersion)],
     ["冻结", domain.frozen ? `是（${domain.frozenReason ?? "-"}）` : "否"],
-    ["己方武器", `当前 ${own.currentWeaponId ? weaponName(own.currentWeaponId) : "无"} · 后备 ${own.reserveWeaponId ? weaponName(own.reserveWeaponId) : "无"}`],
+    ["当前武器实例", `${own.currentWeaponId ? weaponName(own.currentWeaponId) : "无"} · ${own.currentWeaponInstanceId ?? "—"}`],
+    ["后备武器实例", `${own.reserveWeaponId ? weaponName(own.reserveWeaponId) : "无"} · ${own.reserveWeaponInstanceId ?? "—"}`],
   ];
   for (const [label, value] of rows) {
     const row = el("div", "row");
@@ -597,6 +598,7 @@ function appendDomain(root, view, own = ownUnit(view)) {
     appendResourceFlowBoard(root, domain.world);
   }
 
+  appendSkillSlotSummary(root, own);
   appendSkillInstanceCatalog(root, own);
 
   root.appendChild(el("div", "group-label", "模块实例"));
@@ -639,6 +641,38 @@ function appendDomain(root, view, own = ownUnit(view)) {
   appendProjectedDetails(root, own);
 }
 
+function appendSkillSlotSummary(root, own) {
+  const allInstances = [
+    ...(own.characterSkills ?? []),
+    ...(own.currentWeaponSkills ?? []),
+    ...(own.reserveWeaponSkills ?? []),
+  ];
+  const byId = new Map(allInstances.map(instance => [instance.id, instance]));
+  const groups = [
+    ["角色技能槽", own.characterSkillSlots ?? []],
+    ["当前武器技能槽", own.currentWeaponSkillSlots ?? []],
+    ["后备武器技能槽", own.reserveWeaponSkillSlots ?? []],
+  ];
+  root.appendChild(el("div", "group-label", "战斗个体技能槽（当前安装关系）"));
+  for (const [label, slots] of groups) {
+    const section = el("div", "skill-source-label", label);
+    root.appendChild(section);
+    if (!slots.length) {
+      root.appendChild(el("div", "muted small", "没有配置技能容量槽。"));
+      continue;
+    }
+    for (const slot of slots) {
+      const skill = slot.installedSkillId ? byId.get(slot.installedSkillId) : null;
+      const row = el("div", "module");
+      row.appendChild(el("span", "", slot.id));
+      row.appendChild(el("span", "id", skill
+        ? `${skill.name} · ${skill.id}`
+        : "空槽"));
+      root.appendChild(row);
+    }
+  }
+}
+
 function appendSkillInstanceCatalog(root, own) {
   const sections = [
     { label: "角色技能（角色实例授予）", source: "角色技能", items: own.characterSkills ?? [] },
@@ -651,9 +685,9 @@ function appendSkillInstanceCatalog(root, own) {
     for (const instance of section.items) {
       const card = el("div", "skill-instance-card");
       card.appendChild(el("div", "skill-instance-title", instance.name));
-      card.appendChild(el("div", "skill-instance-meta", section.source + " · 定义 " + instance.definitionId + " · 实例 " + instance.id));
+      card.appendChild(el("div", "skill-instance-meta", section.source + " · " + instance.kind + " · Lv." + instance.level + " · 定义 " + instance.definitionId + " · 实例 " + instance.id));
       if (!(instance.orderPlans ?? []).length) card.appendChild(el("div", "skill-plan-empty", "该技能实例没有安装订单方案，因此当前不能通过订单方案触发。"));
-      else for (const plan of instance.orderPlans) card.appendChild(el("div", "skill-plan-row", "方案 " + plan.id + " · 订单定义 " + plan.orderDefinitionId + " · 难度 " + plan.difficulty + " · 技能强度 " + plan.effectValue + " · 目标上限 " + plan.maxTargets + " · 最低资源 " + plan.minimumTotalJars + " 罐"));
+      else for (const plan of instance.orderPlans) card.appendChild(el("div", "skill-plan-row", "方案 " + plan.id + " · 订单定义 " + plan.orderDefinitionId + " · 效果档位 " + plan.difficulty + " · " + (plan.effect === "Heal" ? "回复" : "攻击") + " " + plan.effectValue + " · 距离 " + plan.range + " · 目标 " + (plan.targetMode ?? "Single") + "/" + plan.maxTargets + " · " + (plan.targetSide ?? "Enemy") + " · 最低资源 " + plan.minimumTotalJars + " 罐" + (plan.effectMultiplier != null ? " · ×" + plan.effectMultiplier : "")));
       root.appendChild(card);
     }
   }
@@ -661,7 +695,7 @@ function appendSkillInstanceCatalog(root, own) {
 
 function findSkillOrderPlan(view, instanceId, planId) {
   for (const own of view?.ownUnits ?? []) {
-    for (const instances of [own.characterSkills ?? [], own.currentWeaponSkills ?? []]) {
+    for (const instances of [own.characterSkills ?? [], own.currentWeaponSkills ?? [], own.reserveWeaponSkills ?? []]) {
       const instance = instances.find((item) => item.id === instanceId);
       const plan = instance?.orderPlans?.find((item) => item.id === planId);
       if (plan) return { instance, plan };
