@@ -244,7 +244,7 @@ public sealed partial class AuthoritySession
         // resource-cost floor to the same resolver used by preview and execution. This avoids
         // a second, subtly divergent skill-legality implementation in the UI projection path.
         var resolved = AuthoritySkillCatalog.ResolveOrderSkill(
-            _setup.Skills,
+            _setup,
             _skillInstances,
             domain,
             orderId,
