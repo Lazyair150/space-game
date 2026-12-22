@@ -87,7 +87,7 @@ internal sealed class ActionContext
                 && (actor.Current is null || record.WeaponInstance != actor.Current.InstanceId))
                 continue;
             var fact = Facts.Query(record.Subject);
-            if (fact.CanAct && !fact.Lost) return true;
+            if (fact.CanAct && !fact.Frozen && !fact.Lost) return true;
         }
         return false;
     }
