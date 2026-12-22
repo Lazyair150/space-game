@@ -228,6 +228,13 @@ public sealed partial class AuthoritySession : IDisposable
                         $"Skill instance '{instance.Id}' plan '{plan.Id}' has no matching power tier for difficulty {plan.Difficulty}.");
             }
         }
+
+        else if (instance.OrderPlans.Any(plan => plan.Difficulty != definition.Value))
+        {
+            throw new ArgumentException(
+                $"Skill instance '{instance.Id}' has a non-legacy order difficulty without explicit skill power tiers.");
+        }
+
     }
 
     private static WeaponProfile? BuildWeaponProfile(AuthorityUnitSetup unit, DuelWeaponDefinition? weapon, int ordinal)
