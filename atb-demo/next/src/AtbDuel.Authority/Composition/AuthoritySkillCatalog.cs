@@ -222,8 +222,30 @@ internal static class AuthoritySkillCatalog
             tier.MaxTargets,
             skill.AllowSelf,
             resolvedInstanceId,
-            resolvedPlanId);
+            resolvedPlanId)
+        {
+            DisplayName = skill.Name,
+        };
     }
+
+    public static ProjectedOrderSkill ToProjectedOrderSkill(OrderSkillSpec spec)
+        => new()
+        {
+            SkillId = spec.SkillId,
+            Name = spec.DisplayName ?? spec.SkillId,
+            Effect = spec.EffectKind == EffectKind.Heal ? ProjectedSkillEffect.Heal : ProjectedSkillEffect.Damage,
+            TargetSide = spec.TargetSide == TargetSide.Ally ? ProjectedSkillTargetSide.Ally : ProjectedSkillTargetSide.Enemy,
+            TargetMode = spec.TargetMode switch
+            {
+                TargetMode.Group => ProjectedSkillTargetMode.Group,
+                TargetMode.Random => ProjectedSkillTargetMode.Random,
+                _ => ProjectedSkillTargetMode.Single,
+            },
+            Range = spec.Range,
+            Value = spec.Value,
+            MaxTargets = spec.MaxTargets,
+            AllowSelf = spec.AllowSelf,
+        };
 
     public static ProjectedOrderSkill ToProjectedOrderSkill(SkillDefinition skill, int? difficulty = null)
     {
