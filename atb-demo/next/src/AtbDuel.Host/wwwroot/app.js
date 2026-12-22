@@ -84,6 +84,7 @@ let apiVersion = "-";
 let lastSeed = null;
 let handoff = null;
 let prepNotice = "";
+let prepActiveTab = "roster";
 let prepEditing = {};
 let orderTargets = {};
 let skillTargets = {};
@@ -1888,7 +1889,7 @@ async function savePrepSlot(slot, editor, view) {
   });
 }
 
-function prepEditorManagers(slot, editor, role) {
+function prepEditorManagers(slot, editor, role, activeTab = "resources") {
   const prep = state.preparation;
   const wrap = el("div", "loadout-stack");
   if (!role) {
@@ -1901,6 +1902,7 @@ function prepEditorManagers(slot, editor, role) {
 
   // ── 生产器 ────────────────────────────────────────────────
   const prod = el("section", "loadout-section");
+  prod.hidden = activeTab !== "resources";
   const prodHead = el("div", "loadout-head");
   prodHead.appendChild(el("b", "", `生产器 · ${editor.producers.length}`));
   prodHead.appendChild(button("清空", () => { editor.producers = []; render(); }, "ghost small"));
@@ -1960,6 +1962,7 @@ function prepEditorManagers(slot, editor, role) {
 
   // ── 工作台 ────────────────────────────────────────────────
   const bench = el("section", "loadout-section");
+  bench.hidden = activeTab !== "resources";
   const benchHead = el("div", "loadout-head");
   benchHead.appendChild(el("b", "", `工作台 · ${editor.workbenches.length}`));
   benchHead.appendChild(button("清空", () => { editor.workbenches = []; render(); }, "ghost small"));
@@ -2043,6 +2046,7 @@ function prepEditorManagers(slot, editor, role) {
 
   // ── 订单与技能 ───────────────────────────────────────────
   const order = el("section", "loadout-section");
+  order.hidden = activeTab !== "skills";
   const orderHead = el("div", "loadout-head");
   orderHead.appendChild(el("b", "", `订单与技能 · ${editor.orders.length}`));
   orderHead.appendChild(button("清空", () => { editor.orders = []; render(); }, "ghost small"));
@@ -2122,7 +2126,7 @@ function prepLoadoutSummary(prep, slot) {
   return { line, detail };
 }
 
-function buildDraftSlot(slot, seatNumber, prep, view) {
+function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
   const editor = prepEditing[slot.slotIndex];
   const card = el("div", "roster-slot " + (seatNumber === 0 ? "p0" : "p1"));
   const title = el("div", "slot-title");
@@ -2151,14 +2155,17 @@ function buildDraftSlot(slot, seatNumber, prep, view) {
   if (!editor) return card;
   const role = (prep.roles ?? []).find((item) => item.id === editor.roleId) ?? null;
   const allowedWeapons = role ? (prep.weapons ?? []).filter((weapon) => (role.weaponCategories ?? []).includes(weapon.category)) : [];
+
   const form = el("div", "slot-form");
+  const rosterFields = el("div", "prep-tab-fields");
+  rosterFields.hidden = activeTab !== "roster";
   const roleOptions = [{ value: "", label: "选择角色" }].concat(
     (prep.roles ?? []).map((item) => ({
       value: item.id,
       label: `${item.name} · ${prepLiquidName(item.liquid)} / ${prepShapeName(prep, item.world?.shape)}（${(item.weaponCategories ?? []).join("/")}）`,
     }))
   );
-  form.appendChild(prepSelect("角色（出厂模板）", editor.roleId, roleOptions, (value) => {
+  rosterFields.appendChild(prepSelect("角色（出厂模板）", editor.roleId, roleOptions, (value) => {
     editor.roleId = value;
     const nextRole = (prep.roles ?? []).find((item) => item.id === value);
     const allowed = (nextRole?.weaponCategories ?? []);
@@ -2177,19 +2184,37 @@ function buildDraftSlot(slot, seatNumber, prep, view) {
     render();
   }, true));
   if (role) {
-    form.appendChild(el("div", "role-skill-hint", `角色世界本体：液性 ${prepLiquidName(role.liquid)} · 形状 ${prepShapeName(prep, role.world?.shape)} · 资源区初容 ${role.world?.resourceZoneInitialCapacity ?? "?"}。已预填出厂默认整备，可逐项覆盖。`));
+    rosterFields.appendChild(el("div", "role-skill-hint", `角色世界本体：液性 ${prepLiquidName(role.liquid)} · 形状 ${prepShapeName(prep, role.world?.shape)} · 资源区初容 ${role.world?.resourceZoneInitialCapacity ?? "?"}。已预填出厂默认整备，可逐项覆盖。`));
   }
   const cellOptions = [];
   for (let offset = 1; offset <= view.cellsPerSide; offset++) {
     cellOptions.push({ value: seatNumber * view.cellsPerSide + offset, label: `格位 ${seatNumber * view.cellsPerSide + offset}（本席第 ${offset} 格）` });
   }
-  form.appendChild(prepSelect("格位", editor.cell, cellOptions, (value) => { editor.cell = Number(value); render(); }));
+  rosterFields.appendChild(prepSelect("格位", editor.cell, cellOptions, (value) => { editor.cell = Number(value); render(); }));
+  form.appendChild(rosterFields);
+
+  const weaponFields = el("div", "prep-tab-fields");
+  weaponFields.hidden = activeTab !== "weapons";
+  weaponFields.appendChild(el("div", "role-skill-hint", role
+    ? `当前角色允许的武器类别：${(role.weaponCategories ?? []).join("、")}。当前武器与后备武器必须不同；战斗中仅当前武器提供可用技能。`
+    : "请先在「角色与阵容」页选择角色，系统才会显示该角色允许装备的武器。"));
   const weaponOptions = [{ value: "", label: role ? "选择武器" : "先选角色" }].concat(allowedWeapons.map((weapon) => ({ value: weapon.id, label: `${weapon.name}（${weapon.category}）` })));
   const reserveOptions = weaponOptions.map((option) => ({ ...option, disabled: option.value !== "" && option.value === editor.currentWeaponId }));
-  form.appendChild(prepSelect("当前武器", editor.currentWeaponId, weaponOptions, (value) => { editor.currentWeaponId = value; if (editor.reserveWeaponId === value) editor.reserveWeaponId = ""; render(); }));
-  form.appendChild(prepSelect("后备武器（仅本席可见）", editor.reserveWeaponId, reserveOptions, (value) => { editor.reserveWeaponId = value; render(); }));
+  weaponFields.appendChild(prepSelect("当前武器", editor.currentWeaponId, weaponOptions, (value) => { editor.currentWeaponId = value; if (editor.reserveWeaponId === value) editor.reserveWeaponId = ""; render(); }));
+  weaponFields.appendChild(prepSelect("后备武器（仅本席可见）", editor.reserveWeaponId, reserveOptions, (value) => { editor.reserveWeaponId = value; render(); }));
+  if (role && editor.currentWeaponId) {
+    const weapon = allowedWeapons.find((item) => item.id === editor.currentWeaponId);
+    if (weapon) weaponFields.appendChild(el("div", "role-skill-hint", `已选当前武器：${weapon.name} · ${weapon.category} · 伤害 ${weapon.damagePerHit} × ${weapon.hitCount} · 射程 ${weapon.range} · ${weapon.targetMode}`));
+  }
+  form.appendChild(weaponFields);
   card.appendChild(form);
-  card.appendChild(prepEditorManagers(slot, editor, role));
+  if (activeTab === "resources" || activeTab === "skills") {
+    card.appendChild(prepEditorManagers(slot, editor, role, activeTab));
+  } else {
+    card.appendChild(el("div", "prep-tab-hint", activeTab === "roster"
+      ? "完成角色与格位选择后，切换到「武器配置」选择当前武器和后备武器。"
+      : "在这里为所选角色配置当前武器与后备武器；资源与技能配置位于其他工作区。"));
+  }
   const controls = el("div", "slot-controls");
   controls.appendChild(button("保存此槽位", () => savePrepSlot(slot, editor, view), "small"));
   if (role) {
@@ -2270,8 +2295,25 @@ function renderPreparation() {
     countControls.appendChild(plus);
     banner.appendChild(countControls);
     root.appendChild(banner);
+    const tabs = [
+      { id: "roster", label: "角色与阵容", note: "选择角色、上场人数与战场格位。" },
+      { id: "weapons", label: "武器配置", note: "为每名角色选择当前武器和后备武器；当前武器决定可用武器技能。" },
+      { id: "resources", label: "资源系统", note: "配置生产器与工作台实例、产量、容量和形状规则。" },
+      { id: "skills", label: "技能与订单", note: "安装订单方案、绑定技能、配置订单类型与资源需求。" },
+    ];
+    const nav = el("nav", "prep-workbench-nav");
+    nav.setAttribute("aria-label", "编成与整备工作区");
+    for (const tab of tabs) {
+      const control = button(tab.label, () => { prepActiveTab = tab.id; render(); },
+        "prep-workbench-tab" + (prepActiveTab === tab.id ? " active" : ""));
+      control.setAttribute("aria-current", prepActiveTab === tab.id ? "page" : "false");
+      nav.appendChild(control);
+    }
+    root.appendChild(nav);
+    const activeDescription = tabs.find((tab) => tab.id === prepActiveTab) ?? tabs[0];
+    root.appendChild(el("div", "prep-workbench-description", activeDescription.note));
     const grid = el("div", "prep-grid");
-    for (const slot of slots) grid.appendChild(buildDraftSlot(slot, seatNumber, prep, view));
+    for (const slot of slots) grid.appendChild(buildDraftSlot(slot, seatNumber, prep, view, prepActiveTab));
     root.appendChild(grid);
 
     const actions = el("div", "prep-actions");
@@ -3594,6 +3636,7 @@ async function startNewGame() {
     lastSeed = state.seed ?? null;
     handoff = null;
     prepEditing = {};
+    prepActiveTab = "roster";
     prepNotice = "";
     resetBattleRuntime();
     if ($("replayText")) $("replayText").value = "";
@@ -3645,6 +3688,7 @@ async function importSessionTranscript() {
     lastSeed = state.seed ?? null;
     handoff = null;
     prepEditing = {};
+    prepActiveTab = "roster";
     prepNotice = "";
     resetBattleRuntime();
     setNotice("回放已导入并重建对局。", true);
