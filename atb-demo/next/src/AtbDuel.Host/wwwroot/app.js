@@ -1696,6 +1696,11 @@ function prepResetLoadout(editor, role, prep) {
   });
   editor.workbenches = [workbench];
   editor.orders = [order];
+  editor.characterSkillInstanceIds = prepSkillInstanceIds(prep, role.defaultSkillIds, "Character");
+  const currentWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.currentWeaponId);
+  const reserveWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.reserveWeaponId);
+  editor.currentWeaponSkillInstanceIds = prepSkillInstanceIds(prep, currentWeapon?.defaultSkillIds, "Weapon");
+  editor.reserveWeaponSkillInstanceIds = prepSkillInstanceIds(prep, reserveWeapon?.defaultSkillIds, "Weapon");
 }
 
 function prepEditorFromSlot(slot, role, seatNumber, prep, cellsPerSide) {
