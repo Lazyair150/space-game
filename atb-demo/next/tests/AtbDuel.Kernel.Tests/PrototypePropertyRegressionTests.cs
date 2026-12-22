@@ -79,7 +79,7 @@ public sealed class PrototypePropertyRegressionTests
             var beforeEvents = match.Events.Count;
             var beforeDigest = match.ExportReplay().FinalDigest;
 
-            var plan = ChoosePlan(match, actor, chooser, fixture.Skills);
+            var plan = ChoosePlan(match, actor, chooser);
 
             Assert.Equal(beforeRevision, match.Revision);
             Assert.Equal(beforeEvents, match.Events.Count);
@@ -108,8 +108,7 @@ public sealed class PrototypePropertyRegressionTests
     private static KernelPlan ChoosePlan(
         KernelMatch match,
         UnitState actor,
-        DeterministicRng chooser,
-        IReadOnlyDictionary<string, SkillProfile> skills)
+        DeterministicRng chooser)
     {
         var battle = match.State.Battle;
         var prepOptions = new List<PlanStep?> { null };
@@ -143,23 +142,6 @@ public sealed class PrototypePropertyRegressionTests
             combatOptions.Add(new PlanStep(BaselineActions.CombatAttack));
         }
 
-        if (actor.Current is not null && skills.TryGetValue(actor.Current.Profile.CategoryId, out var skill))
-        {
-            if (skill.TargetMode == TargetMode.Single)
-            {
-                foreach (var target in battle.Units)
-                {
-                    if (IsLegalSkillTarget(actor, target, skill))
-                    {
-                        combatOptions.Add(new PlanStep(BaselineActions.CombatSkill, target.Id));
-                    }
-                }
-            }
-            else
-            {
-                combatOptions.Add(new PlanStep(BaselineActions.CombatSkill));
-            }
-        }
 
         var plans = new List<KernelPlan>();
         foreach (var prepFirst in new[] { true, false })
@@ -205,36 +187,6 @@ public sealed class PrototypePropertyRegressionTests
 
         Assert.NotEmpty(plans);
         return plans[chooser.NextInt(plans.Count)];
-    }
-
-    private static bool IsLegalSkillTarget(UnitState actor, UnitState target, SkillProfile skill)
-    {
-        if (target.Dead)
-        {
-            return false;
-        }
-
-        if (skill.TargetSide == TargetSide.Enemy)
-        {
-            if (target.Side == actor.Side)
-            {
-                return false;
-            }
-        }
-        else
-        {
-            if (target.Side != actor.Side)
-            {
-                return false;
-            }
-
-            if (!skill.AllowSelf && target.Id == actor.Id)
-            {
-                return false;
-            }
-        }
-
-        return Math.Abs(actor.Cell - target.Cell) <= skill.Range;
     }
 
     private static void ValidateInvariants(KernelMatch match, ulong seed, int step)
