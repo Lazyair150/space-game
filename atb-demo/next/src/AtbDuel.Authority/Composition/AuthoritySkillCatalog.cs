@@ -6,15 +6,15 @@ namespace AtbDuel.Authority;
 
 /// <summary>
 /// Single translation point between content skill/weapon definitions and the neutral Kernel
-/// profiles plus owner-visible projection metadata. No execution rule lives here: the Kernel
+/// profiles keyed by SkillInstanceId plus owner-visible projection metadata. No execution rule lives here: the Kernel
 /// ActionPipeline remains the only legality and effect authority, and the content catalog
 /// remains the only source of numeric values.
 /// </summary>
 internal static class AuthoritySkillCatalog
 {
     /// <summary>
-    /// Skill definitions are keyed by their stable content id. Each concrete weapon definition
-    /// explicitly lists the skills it grants; category names are not runtime skill selectors.
+    /// Shared definitions are resolved into owner-scoped SkillProfiles keyed by SkillInstanceId.
+    /// Weapon categories are descriptive metadata only and never select runtime skills.
     /// </summary>
     public static IReadOnlyDictionary<string, SkillProfile> BuildKernelSkills(
         IReadOnlyDictionary<string, SkillInstance> instances,
