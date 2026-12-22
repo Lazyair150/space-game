@@ -117,3 +117,6 @@ venv/
 .local/
 .local-data/
 *.local.json
+
+# Local AI agent workspace
+.workbuddy/
