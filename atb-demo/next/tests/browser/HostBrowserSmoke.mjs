@@ -95,6 +95,27 @@ try {
   if (!boot.telemetryMetrics || !boot.planText || !boot.buttonText || boot.buttonPlan !== chosenCandidate.skillOrderPlanId || boot.buttonInstance !== chosenCandidate.skillInstanceId) throw new Error("Frontend did not render the exact skill plan selected by the Host: " + JSON.stringify({ boot, chosenCandidate }));
   console.log("Browser rendered selected skill plan: " + boot.buttonText + " / " + boot.planText);
 
+  const workspaces = await evaluate(`(() => {
+    const click = (name) => {
+      const control = [...document.querySelectorAll("#battleWorkspaceNav [data-battle-tab]")].find(node => node.dataset.battleTab === name);
+      if (!control) throw new Error("Missing battle workspace tab: " + name);
+      control.click();
+    };
+    const visible = (id) => !document.getElementById(id)?.classList.contains("workspace-panel-hidden");
+    const result = {};
+    click("telemetry"); result.telemetry = visible("telemetryPanel");
+    click("domain"); result.domain = visible("domainPanel");
+    click("events"); result.events = visible("timelinePanel");
+    click("replay"); result.replay = visible("sessionPanel");
+    click("battle"); result.battle = visible("battlePanel");
+    result.tabs = document.querySelectorAll("#battleWorkspaceNav [data-battle-tab]").length;
+    return result;
+  })()`);
+  if (workspaces.tabs !== 5 || !workspaces.telemetry || !workspaces.domain || !workspaces.events || !workspaces.replay || !workspaces.battle) {
+    throw new Error("Battle visualization workspaces did not switch to their live panels: " + JSON.stringify(workspaces));
+  }
+  console.log("Browser workspace navigation passed: battle, owner domain, telemetry, event timeline and replay.");
+
   const before = await evaluate("state.telemetry.orderActionsDelivered");
   await evaluate(`(() => { const button = document.querySelector(${JSON.stringify(skillButtonSelector)}); if (!button) throw new Error("Exact skill plan action button missing."); button.click(); return true; })()`);
   const draftReady = await evaluate(`(async () => {

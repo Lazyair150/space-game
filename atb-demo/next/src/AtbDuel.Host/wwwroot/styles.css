@@ -826,3 +826,24 @@ select option, select optgroup { background: #1a2130; color: var(--ink); }
 .telemetry-row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; color: var(--ink-soft); font-size: 10.5px; border-bottom: 1px dashed rgba(49,59,77,.55); }
 .telemetry-row b { color: var(--ink); font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .telemetry-panel { position: static; } .telemetry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Preparation workbench: task-focused navigation for the existing real setup editors. */
+.prep-workbench-nav { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 8px; padding:8px; border:1px solid var(--line); border-radius:10px; background:rgba(12,17,27,.72); position:sticky; top:76px; z-index:10; backdrop-filter:blur(8px); }
+.prep-workbench-tab { flex:1 1 150px; min-height:42px; border:1px solid var(--line-strong); border-radius:8px; background:#1a2231; color:var(--ink-soft); font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
+.prep-workbench-tab:hover { border-color:var(--gold-soft); color:var(--ink); }
+.prep-workbench-tab.active { border-color:var(--gold); color:#f0d7a4; background:linear-gradient(180deg,rgba(210,173,104,.2),rgba(210,173,104,.08)); box-shadow:inset 0 0 0 1px rgba(210,173,104,.16); }
+.prep-workbench-description { margin:0 0 12px; padding:9px 12px; border-left:3px solid var(--gold-soft); border-radius:0 7px 7px 0; background:rgba(210,173,104,.06); color:var(--ink-soft); font-size:12px; }
+.prep-tab-fields { display:grid; gap:8px; margin:4px 0 10px; }
+.prep-tab-hint { margin-top:8px; padding:8px 10px; border:1px dashed var(--line-strong); border-radius:7px; color:var(--muted); font-size:12px; }
+.prep-tab-fields[hidden] { display:none !important; }
+@media (max-width:760px) { .prep-workbench-nav { top:118px; } .prep-workbench-tab { flex-basis:calc(50% - 8px); } }
+
+/* Battle workspaces: keep the board, owner domain, telemetry and event stream as first-class views. */
+.battle-workspace-nav { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:8px; padding:8px; border:1px solid var(--line); border-radius:10px; background:rgba(12,17,27,.82); }
+.battle-workspace-nav button { flex:1 1 140px; min-height:40px; border:1px solid var(--line-strong); border-radius:8px; background:#1a2231; color:var(--ink-soft); font:inherit; font-size:12.5px; font-weight:700; cursor:pointer; }
+.battle-workspace-nav button:hover { border-color:var(--gold-soft); color:var(--ink); }
+.battle-workspace-nav button.active { border-color:var(--gold); color:#f0d7a4; background:rgba(210,173,104,.16); }
+.workspace-panel-hidden, .workspace-column-hidden { display:none !important; }
+.layout.workspace-single-column { grid-template-columns:minmax(0,1fr); }
+.layout.workspace-single-column .main-col, .layout.workspace-single-column .side-col { position:static; }
+@media (max-width:760px) { .battle-workspace-nav button { flex-basis:calc(50% - 8px); } }

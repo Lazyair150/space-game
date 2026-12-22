@@ -1,0 +1,96 @@
+const baseUrl = process.env.ATBDUEL_HOST_URL || "http://127.0.0.1:5189";
+const debugUrl = process.env.ATBDUEL_CDP_URL || "http://127.0.0.1:9225/json/list";
+console.log("Host preparation browser smoke starting: " + baseUrl);
+async function waitForPageTarget() {
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(debugUrl);
+      if (response.ok) {
+        const page = (await response.json()).find(target => target.type === "page" && target.url.startsWith(baseUrl));
+        if (page?.webSocketDebuggerUrl) return page.webSocketDebuggerUrl;
+      }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+  throw new Error("Chromium did not expose the preparation page through DevTools.");
+}
+const initial = await (await fetch(baseUrl + "/api/state")).json();
+if (!initial.preparation?.view || initial.preparation.view.stage !== "PreparingPlayer0") throw new Error("Host did not start in Player 0 preparation.");
+const socket = new WebSocket((await waitForPageTarget()).replace("localhost", "127.0.0.1"));
+await new Promise((resolve, reject) => { socket.addEventListener("open", resolve, { once: true }); socket.addEventListener("error", reject, { once: true }); });
+let nextId = 0;
+const pending = new Map();
+socket.addEventListener("message", event => {
+  const message = JSON.parse(event.data);
+  if (!message.id || !pending.has(message.id)) return;
+  const item = pending.get(message.id); clearTimeout(item.timer); pending.delete(message.id);
+  if (message.error) item.reject(new Error(message.error.message)); else item.resolve(message);
+});
+function send(method, params = {}) {
+  const id = ++nextId;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error("DevTools timed out: " + method)); }, 30000);
+    pending.set(id, { resolve, reject, timer }); socket.send(JSON.stringify({ id, method, params }));
+  });
+}
+async function evaluate(expression) {
+  const response = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  if (response.result.exceptionDetails) throw new Error(response.result.exceptionDetails.text || "Browser evaluation failed.");
+  return response.result.result.value;
+}
+try {
+  await send("Page.enable"); await send("Runtime.enable"); await send("Page.navigate", { url: baseUrl + "/" });
+  const boot = await evaluate(`(async () => {
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const tabs = [...document.querySelectorAll(".prep-workbench-tab")].map(node => node.textContent.trim());
+      const roleSelect = document.querySelector(".roster-slot .prep-tab-fields:not([hidden]) select");
+      if (tabs.length === 4 && roleSelect && document.querySelector("#prepRoot .roster-slot")) return { tabs, roleOptions: [...roleSelect.options].filter(option => option.value).length };
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return { tabs: [...document.querySelectorAll(".prep-workbench-tab")].map(node => node.textContent.trim()), roleOptions: 0 };
+  })()`);
+  const expectedTabs = ["角色与阵容", "武器配置", "资源系统", "技能与订单"];
+  if (JSON.stringify(boot.tabs) !== JSON.stringify(expectedTabs) || !boot.roleOptions) throw new Error("Preparation navigation or role catalog missing: " + JSON.stringify(boot));
+
+  const roleChosen = await evaluate(`(() => {
+    const select = document.querySelector(".roster-slot .prep-tab-fields:not([hidden]) select");
+    const option = [...select.options].find(item => item.value && !item.disabled);
+    if (!option) throw new Error("No selectable role.");
+    select.value = option.value; select.dispatchEvent(new Event("change", { bubbles: true })); return option.value;
+  })()`);
+  await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "武器配置").click(); return true; })()`);
+  const currentWeapon = await evaluate(`(() => {
+    const selects = [...document.querySelector(".roster-slot").querySelectorAll(".prep-tab-fields:not([hidden]) select")];
+    if (selects.length !== 2) throw new Error("Current/reserve weapon selectors missing.");
+    const option = [...selects[0].options].find(item => item.value && !item.disabled);
+    if (!option) throw new Error("No eligible current weapon.");
+    selects[0].value = option.value; selects[0].dispatchEvent(new Event("change", { bubbles: true })); return option.value;
+  })()`);
+  const reserveWeapon = await evaluate(`(() => {
+    const selects = [...document.querySelector(".roster-slot").querySelectorAll(".prep-tab-fields:not([hidden]) select")];
+    const option = [...selects[1].options].find(item => item.value && !item.disabled);
+    if (!option) throw new Error("No distinct reserve weapon.");
+    selects[1].value = option.value; selects[1].dispatchEvent(new Event("change", { bubbles: true })); return option.value;
+  })()`);
+  await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "资源系统").click(); return true; })()`);
+  const resources = await evaluate(`(() => [...document.querySelectorAll(".loadout-section")].filter(node => !node.hidden).length)`);
+  if (resources < 2) throw new Error("Producer/workbench editor not visible: " + resources);
+  await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "技能与订单").click(); return true; })()`);
+  const skills = await evaluate(`(() => ({ sections: [...document.querySelectorAll(".loadout-section")].filter(node => !node.hidden).length, items: document.querySelectorAll(".loadout-item").length }))()`);
+  if (skills.sections !== 1 || !skills.items) throw new Error("Order/skill editor not visible: " + JSON.stringify(skills));
+  await evaluate(`(() => { const save = [...document.querySelectorAll(".roster-slot button")].find(node => node.textContent.trim() === "保存此槽位"); if (!save) throw new Error("Save slot control missing."); save.click(); return true; })()`);
+  const saved = await evaluate(`(async () => {
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state")).json();
+      const slot = current.preparation?.view?.draftSlots?.[0];
+      if (slot?.roleId) return { roleId: slot.roleId, currentWeaponId: slot.currentWeaponId, reserveWeaponId: slot.reserveWeaponId, revision: current.preparation.view.revision };
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return null;
+  })()`);
+  if (!saved || saved.roleId !== roleChosen || saved.currentWeaponId !== currentWeapon || saved.reserveWeaponId !== reserveWeapon || saved.currentWeaponId === saved.reserveWeaponId) throw new Error("Configuration did not persist to Host: " + JSON.stringify({ saved, roleChosen, currentWeapon, reserveWeapon }));
+  console.log("Preparation browser E2E passed: role, current/reserve weapons, resource workspace, skill/order workspace and persisted Authority configuration.");
+} finally { socket.close(); }

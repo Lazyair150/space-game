@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ATB 双人对决 · 双人热座</title>
-  <link rel="stylesheet" href="/styles.css?v=20261222-acceptance1" />
-  <script src="/app.js?v=20261222-acceptance1" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261222-workbench2" />
+  <script src="/app.js?v=20261222-workbench2" defer></script>
 </head>
 <body>
 <header class="topbar">
@@ -33,7 +33,14 @@
 <main id="prepRoot" class="prep hidden" aria-live="polite"></main>
 
 <main id="battleRoot" class="layout">
-  <section class="main-col">
+<nav class="battle-workspace-nav" id="battleWorkspaceNav" aria-label="战斗观察工作区">
+  <button type="button" data-battle-tab="battle" class="active" aria-current="page">战场操作</button>
+  <button type="button" data-battle-tab="domain" aria-current="false">角色与资源</button>
+  <button type="button" data-battle-tab="telemetry" aria-current="false">对局统计</button>
+  <button type="button" data-battle-tab="events" aria-current="false">事件时间线</button>
+  <button type="button" data-battle-tab="replay" aria-current="false">回放与会话</button>
+</nav>
+  <section class="main-col" id="battleMainCol">
     <section id="battlePanel" class="panel">
       <div class="panel-head">
         <div>
@@ -111,7 +118,7 @@
     </section>
   </section>
 
-  <aside class="side-col">
+  <aside class="side-col" id="battleSideCol">
     <section class="panel telemetry-panel" id="telemetryPanel" hidden>
       <div class="panel-head">
         <div>
@@ -122,7 +129,7 @@
       </div>
       <div id="telemetrySummary"></div>
     </section>
-    <section class="panel timeline-panel">
+    <section class="panel timeline-panel" id="timelinePanel">
       <div class="panel-head">
         <div>
           <div class="eyebrow">EVENT STREAM</div>
