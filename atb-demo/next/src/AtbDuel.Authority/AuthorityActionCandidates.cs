@@ -250,6 +250,12 @@ public sealed partial class AuthoritySession
         if (preview.Readiness != AtbDuel.Characters.OrderActionReadiness.Feasible)
             return false;
 
+        var tier = skillDefinition.PowerTiers is { Count: > 0 }
+            ? skillDefinition.PowerTiers.SingleOrDefault(item => item.Difficulty == plan.Difficulty)
+            : new SkillPowerTierDefinition(plan.Difficulty, skillDefinition.Value, skillDefinition.MaxTargets);
+        if (tier is null || definition.Requirements.Sum(requirement => requirement.Count) < tier.MinimumTotalJars)
+            return false;
+
         try
         {
             skill = AuthoritySkillCatalog.ToProjectedOrderSkill(skillDefinition, plan.Difficulty);
