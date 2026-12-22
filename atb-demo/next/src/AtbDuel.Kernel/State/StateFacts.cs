@@ -395,7 +395,7 @@ internal static class ActionSourceDeriver
                              .OrderBy(record => record.Subject, StringComparer.Ordinal))
                 {
                     var fact = state.Facts.Query(record.Subject);
-                    if (fact.CanAct && !fact.Lost && (record.Skill ?? record.WeaponSkill) is not null)
+                    if (fact.CanAct && !fact.Frozen && !fact.Lost && (record.Skill ?? record.WeaponSkill) is not null)
                     {
                         Add(action.ActionId, "skill-order", subject: record.Subject,
                             weaponSkill: record.Skill ?? record.WeaponSkill);
