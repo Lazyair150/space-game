@@ -320,6 +320,8 @@ public static class ContentPackV2Codec
                 }
 
                 writer.WriteEndArray();
+                if (role.DefaultSkillIds is not null)
+                    WriteStringArray(writer, "defaultSkillIds", role.DefaultSkillIds);
                 writer.WritePropertyName("world");
                 if (document.Pack.ProducerLibrary is not null)
                 {
@@ -898,6 +900,9 @@ public static class ContentPackV2Codec
             var maxHp = ReadInt(item, "maxHp", path, errors);
             var baseTick = ReadInt(item, "baseTick", path, errors);
             var categories = ReadStringArray(item, "weaponCategories", path, errors);
+            var defaultSkillIds = item.TryGetProperty("defaultSkillIds", out _)
+                ? ReadStringArray(item, "defaultSkillIds", path, errors)
+                : [];
             var worldElement = ReadObject(item, "world", path, errors);
             var shape = worldElement is JsonElement worldShape ? ReadString(worldShape, "shape", path + ".world", errors) : null;
             var liquidText = worldElement is JsonElement worldLiquid ? ReadString(worldLiquid, "liquid", path + ".world", errors) : null;
@@ -954,7 +959,7 @@ public static class ContentPackV2Codec
             };
             var construct = new RoleWorldConstructDefinition(new ShapeId(shape), liquid.Value, capacity.Value, producer, normalizedWorkbench, order);
             var defaults = new RoleConstructDefaults(producerIds, workbenchId, orderId, currentWeapon, reserveWeapon);
-            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, construct, persona, defaults));
+            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, construct, persona, defaults, defaultSkillIds));
             index++;
         }
         return result;
@@ -986,6 +991,9 @@ public static class ContentPackV2Codec
             var maxHp = ReadInt(item, "maxHp", path, errors);
             var baseTick = ReadInt(item, "baseTick", path, errors);
             var categories = ReadStringArray(item, "weaponCategories", path, errors);
+            var defaultSkillIds = item.TryGetProperty("defaultSkillIds", out _)
+                ? ReadStringArray(item, "defaultSkillIds", path, errors)
+                : [];
             var world = ReadRoleWorld(item, path, errors);
             if (id is null || name is null || persona is null || maxHp is null || baseTick is null || categories is null
                 || world is null)
@@ -994,7 +1002,7 @@ public static class ContentPackV2Codec
                 continue;
             }
 
-            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, world, persona));
+            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, world, persona, DefaultSkillIds: defaultSkillIds));
             index++;
         }
 
