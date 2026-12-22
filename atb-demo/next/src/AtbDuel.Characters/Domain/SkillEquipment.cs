@@ -237,6 +237,8 @@ public sealed class WeaponInstance
             throw new ArgumentOutOfRangeException(nameof(definition), "Weapon skill slot capacity cannot be negative.");
 
         Id = id;
+        _weaponSlot1 = currentWeapon;
+        _weaponSlot2 = reserveWeapon;
         Skills = new SkillSlotCollection(
             $"weapon:{id.Value}",
             SkillKind.Weapon,
@@ -256,6 +258,9 @@ public sealed class WeaponInstance
 /// </summary>
 public sealed class RoleInstance
 {
+    private readonly WeaponInstance _weaponSlot1;
+    private readonly WeaponInstance _weaponSlot2;
+
     public RoleInstance(
         RoleInstanceId id,
         RoleCoreDefinition definition,
@@ -302,15 +307,28 @@ public sealed class RoleInstance
         (CurrentWeapon, ReserveWeapon) = (ReserveWeapon, CurrentWeapon);
     }
 
+    /// <summary>Resolve a weapon by its stable preparation slot ordinal (1=current at compile, 2=reserve at compile).</summary>
+    public WeaponInstance WeaponAtOrdinal(int ordinal) => ordinal switch
+    {
+        1 => _weaponSlot1,
+        2 => _weaponSlot2,
+        _ => throw new ArgumentOutOfRangeException(nameof(ordinal), "Weapon instance ordinal must be 1 or 2."),
+    };
+
     /// <summary>
     /// Available skills are role-installed skills plus the current weapon's installed skills.
     /// Reserve weapon skills remain installed and preserved, but are not combat-available.
     /// Returned references are the exact SkillInstance objects in the public inventory.
     /// </summary>
     public IReadOnlyList<SkillInstance> ResolveAvailableSkills(SkillLibrary inventory)
+        => ResolveAvailableSkills(inventory, currentWeaponOrdinal: 1);
+
+    /// <summary>Resolve availability against the authoritative weapon-slot ordinal after a battle-time switch.</summary>
+    public IReadOnlyList<SkillInstance> ResolveAvailableSkills(SkillLibrary inventory, int currentWeaponOrdinal)
     {
+        var currentWeapon = WeaponAtOrdinal(currentWeaponOrdinal);
         var available = Skills.ResolveInstalled(inventory)
-            .Concat(CurrentWeapon.Skills.ResolveInstalled(inventory))
+            .Concat(currentWeapon.Skills.ResolveInstalled(inventory))
             .ToArray();
         return Array.AsReadOnly(available);
     }
