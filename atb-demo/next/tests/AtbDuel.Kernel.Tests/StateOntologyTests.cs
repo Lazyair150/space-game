@@ -374,8 +374,8 @@ public sealed class StateOntologyTests
         var match = KernelMatch.Create(
             3,
             [
-                UnitSeed.Battle(1, KernelSide.Player0, 1, 1, maxHp: 10, currentWeapon: Blade),
-                UnitSeed.Battle(4, KernelSide.Player1, 2, 100, maxHp: 2),
+                UnitSeed.Battle(1, KernelSide.Player0, 1, 1, maxHp: 10, currentWeapon: Blade with { Range = 3 }),
+                UnitSeed.Battle(4, KernelSide.Player1, 4, 100, maxHp: 2),
             ],
             skills: Skills);
         Assert.True(match.BeginBattle());
