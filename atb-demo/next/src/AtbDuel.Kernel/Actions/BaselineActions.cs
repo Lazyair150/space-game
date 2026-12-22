@@ -305,33 +305,28 @@ internal sealed class CombatOrderAction : IActionDefinition
 
     public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
     {
-        if (ctx.OrderActions is not IOrderActionPort port)
-        {
-            return ActionRejectCode.OrderUnavailable;
-        }
-
-        if (step.OptionId is not int orderId)
-        {
-            return ActionRejectCode.OrderSelectionRequired;
-        }
-
         var legacyOrderInput = string.Equals(step.ActionId, BaselineActions.CombatOrder, StringComparison.Ordinal);
         if (legacyOrderInput)
         {
-            // Legacy combat.order input is retained only for old order-bound content. New
-            // combat.use_skill calls are authorized by a registered SkillInstance and its plan;
-            // the installed resource module is validated by the order port, not a second
-            // order-as-ability registry entry.
-            if (!ctx.HasRegisteredOrderAbility(actor.Id, orderId))
+            if (step.OptionId is not int legacyOrderId || !ctx.HasRegisteredOrderAbility(actor.Id, legacyOrderId))
                 return ActionRejectCode.OrderUnavailable;
         }
         else if (_requireSkillSelection)
         {
+            // Check the selected source before the resource adapter. A character without an
+            // owned/current-weapon skill is rejected as NoSkillAvailable even in a bare Kernel
+            // fixture that intentionally has no CharacterDomain order port.
             if (string.IsNullOrWhiteSpace(step.SkillInstanceId)
                 || string.IsNullOrWhiteSpace(step.SkillOrderPlanId)
                 || !ctx.HasRegisteredSkillInstance(actor, step.SkillInstanceId))
                 return ActionRejectCode.NoSkillAvailable;
         }
+
+        if (step.OptionId is not int orderId)
+            return ActionRejectCode.OrderSelectionRequired;
+
+        if (ctx.OrderActions is not IOrderActionPort port)
+            return ActionRejectCode.OrderUnavailable;
 
         if (string.IsNullOrWhiteSpace(step.OptionVersion))
         {
