@@ -142,7 +142,10 @@ public sealed class PreparationSession
                         selection.Orders,
                         selection.CharacterSkillInstanceIds.Select(id => id.Value).ToArray(),
                         selection.CurrentWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
-                        selection.ReserveWeaponSkillInstanceIds.Select(id => id.Value).ToArray()));
+                        selection.ReserveWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
+                        $"unit:{seatIndex * _unitCapacity + slotIndex + 1}",
+                        $"unit:{seatIndex * _unitCapacity + slotIndex + 1}/weapon:1",
+                        $"unit:{seatIndex * _unitCapacity + slotIndex + 1}/weapon:2"));
                 }
             }
 
