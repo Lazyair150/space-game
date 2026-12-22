@@ -340,7 +340,7 @@ public sealed class OrderSkillAuthorityTests
         var light = session.CreateOrder(1, new OrderModuleDefinition(
             "order-light", OrderType.A, [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 1)], Difficulty: 0));
         var heavy = session.CreateOrder(1, new OrderModuleDefinition(
-            "order-heavy", OrderType.A, [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 3)], Difficulty: 3));
+            "order-heavy", OrderType.A, [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 3)], Difficulty: 5));
         var cheap = session.CreateOrder(1, new OrderModuleDefinition(
             "order-cheap", OrderType.A, [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 1)], Difficulty: 3));
         Assert.True(session.InstallModule(1, light.Id.Value).Accepted);
