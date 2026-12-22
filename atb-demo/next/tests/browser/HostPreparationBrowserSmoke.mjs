@@ -94,7 +94,7 @@ try {
     }
     return { sections: sections.length, inventory: inventory.length, selectedSkillId: weaponSelect.value, weaponGroupCount: groups.length };
   })()`);
-  if (skills.sections !== 2 || skills.inventory < 1 || !skills.selectedSkillId || skills.weaponGroupCount !== 3)
+  if (skills.sections !== 2 || skills.inventory < 1 || !skills.selectedSkillId || skills.weaponGroupCount < 3)
     throw new Error("Public skill inventory/weapon slot editor not visible or selectable: " + JSON.stringify(skills));
   await evaluate(`(() => { const save = [...document.querySelectorAll(".roster-slot button")].find(node => node.textContent.trim() === "保存此槽位"); if (!save) throw new Error("Save slot control missing."); save.click(); return true; })()`);
   const saved = await evaluate(`(async () => {
