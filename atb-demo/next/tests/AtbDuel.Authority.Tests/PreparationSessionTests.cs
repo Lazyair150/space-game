@@ -330,10 +330,11 @@ public sealed class PreparationSessionTests
         var draft = persisted.DraftSlots[0];
         Assert.Equal([currentSkill.InstanceId], draft.CurrentWeaponSkillInstanceIds);
         Assert.Equal([reserveSkill.InstanceId], draft.ReserveWeaponSkillInstanceIds);
-        var persistedSkill = persisted.SkillInventory!.Single(item => item.InstanceId == currentSkill.InstanceId);
+        var persistedInventory = persisted.SkillInventory!;
+        var persistedSkill = persistedInventory.Single(item => item.InstanceId == currentSkill.InstanceId);
         Assert.DoesNotContain(persistedSkill.OrderPlans, plan => plan.Id == removedPlan?.PlanId);
-        Assert.Contains(persisted.SkillInventory, item => item.InstanceId == currentSkill.InstanceId);
-        Assert.Contains(persisted.SkillInventory, item => item.InstanceId == reserveSkill.InstanceId);
+        Assert.Contains(persistedInventory, item => item.InstanceId == currentSkill.InstanceId);
+        Assert.Contains(persistedInventory, item => item.InstanceId == reserveSkill.InstanceId);
 
         var duplicate = session.SetSlot(
             PlayerSide.Player0,
