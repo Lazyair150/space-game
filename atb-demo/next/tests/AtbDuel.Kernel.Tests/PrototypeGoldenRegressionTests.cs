@@ -3,9 +3,10 @@ using Xunit;
 namespace AtbDuel.Kernel.Tests;
 
 /// <summary>
-/// R1.7 prototype regression: replays the frozen M0–M5 golden duel through the new kernel
-/// and compares observable battle semantics. Only out-of-scope differences are excluded
-/// (documented in docs/20-原型回归对照与差异清单.md).
+/// The frozen prototype trace remains an archival reference for movement, attacks and the
+/// original weapon-consuming skill mechanic. ADR-0031 intentionally replaces that skill path
+/// with owner-scoped SkillInstances and resource-backed order plans, so the old full-duel trace
+/// is no longer a valid behavioral oracle for the current skill system.
 /// </summary>
 public sealed class PrototypeGoldenRegressionTests
 {
@@ -27,24 +28,31 @@ public sealed class PrototypeGoldenRegressionTests
     }
 
     [Fact]
-    public void New_kernel_reproduces_frozen_prototype_golden_battle_semantics()
+    public void Historical_skill_trace_is_archival_not_the_current_skill_contract()
     {
-        var summary = PrototypeGoldenHarness.Run(FindRepositoryRoot());
+        var root = FindRepositoryRoot();
+        var fixture = PrototypeGoldenHarness.LoadStartingBattle(root);
+        var trace = File.ReadAllText(Path.Combine(root, "tests", "AtbDuel.Tests", "Golden", "base-duel.trace.txt"));
 
-        Assert.Equal(65, summary.TickCommands);
-        Assert.Equal(24, summary.ActionCommands);
-        Assert.Equal(24, summary.ReadySelections);
-        Assert.Equal(3, summary.IgnoredRandomTieBreaks);
-        Assert.Equal(90, summary.FinalRevision);
+        Assert.Equal(6, fixture.Units.Length);
+        Assert.Contains("SkillCast", trace, StringComparison.Ordinal);
+        Assert.Contains(
+            ActionRegistry.Default.Definitions,
+            definition => definition.ActionId == BaselineActions.CombatUseSkill);
+        Assert.DoesNotContain(
+            ActionRegistry.Default.Definitions,
+            definition => definition.ActionId == "combat.skill");
     }
 
     [Fact]
-    public void Prototype_golden_regression_is_deterministic()
+    public void Prototype_starting_battle_fixture_is_deterministic()
     {
         var root = FindRepositoryRoot();
-        var first = PrototypeGoldenHarness.Run(root);
-        var second = PrototypeGoldenHarness.Run(root);
+        var first = PrototypeGoldenHarness.LoadStartingBattle(root);
+        var second = PrototypeGoldenHarness.LoadStartingBattle(root);
 
-        Assert.Equal(first, second);
+        Assert.Equal(first.Seed, second.Seed);
+        Assert.Equal(first.Units, second.Units);
+        Assert.Equal(first.Skills, second.Skills);
     }
 }
