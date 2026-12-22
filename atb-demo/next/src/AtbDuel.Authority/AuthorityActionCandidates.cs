@@ -312,6 +312,8 @@ public sealed partial class AuthoritySession
             optionVersion,
             skillInstanceId,
             skillOrderPlanId));
+        if (next.Steps.Count == simulation.Steps.Count || next.Frames.Count == 0)
+            return null;
         var frame = next.Frames[^1];
         return frame.Reject is null ? frame : null;
     }
