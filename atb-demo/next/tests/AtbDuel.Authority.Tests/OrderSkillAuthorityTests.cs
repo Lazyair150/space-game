@@ -193,6 +193,81 @@ public sealed class OrderSkillAuthorityTests
     }
 
 
+
+    [Fact]
+    public void Role_default_skill_is_materialized_projected_and_registered_without_prebuilt_instance_setup()
+    {
+        const string instanceId = "unit:1/character/skill:sk_test";
+        var baseRole = AuthorityFixtures.Role();
+        var role = baseRole with
+        {
+            DefaultSkillIds = [AuthorityFixtures.TestSkillId],
+            DefaultSkillOrderPlans =
+            [
+                new SkillOrderPlanGrantDefinition(
+                    AuthorityFixtures.TestSkillId,
+                    "role-plan",
+                    "role-skill-order",
+                    0),
+            ],
+            World = baseRole.World with
+            {
+                Order = new OrderModuleDefinition(
+                    "role-skill-order",
+                    OrderType.A,
+                    [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 1)],
+                    Difficulty: 0),
+            },
+        };
+        var domain = AuthorityFixtures.Domain(1) with { Role = role };
+        var player0 = AuthorityFixtures.Unit(
+            1,
+            PlayerSide.Player0,
+            cell: 3,
+            baseTick: 1,
+            maxHp: 10,
+            domain: domain);
+
+        using var session = AuthoritySession.Create(new AuthoritySetup
+        {
+            Seed = 20261222,
+            Units =
+            [
+                player0,
+                AuthorityFixtures.Unit(2, PlayerSide.Player1, cell: 4, baseTick: 50, maxHp: 10),
+            ],
+            Skills = new Dictionary<string, SkillDefinition>(StringComparer.Ordinal)
+            {
+                [AuthorityFixtures.TestSkillId] = AuthorityFixtures.TestSkill,
+            },
+        });
+
+        var owner = session.GetView(ViewerScope.Player0).OwnUnits!.Single(unit => unit.UnitId == 1);
+        var projectedSkill = Assert.Single(owner.CharacterSkills);
+        Assert.Equal(instanceId, projectedSkill.Id);
+        Assert.Equal("role-plan", Assert.Single(projectedSkill.OrderPlans).Id);
+        Assert.Empty(owner.CurrentWeaponSkills);
+
+        AuthorityFixtures.InstallProducer(session, 1, "role-skill-producer");
+        AuthorityFixtures.InstallWorkbench(session, 1, "role-skill-workbench");
+        var order = session.CreateOrder(1, new OrderModuleDefinition(
+            "role-skill-order",
+            OrderType.A,
+            [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 1)],
+            Difficulty: 0));
+        Assert.True(session.InstallModule(1, order.Id.Value).Accepted);
+        AuthorityFixtures.BindBoth(session);
+
+        var readout = ReachFeasibleOrder(session);
+        var candidate = Assert.Single(
+            session.GetActionCandidates(PlayerSide.Player0),
+            item => item.ActionId == "combat.use_skill"
+                && item.SkillInstanceId == instanceId
+                && item.SkillOrderPlanId == "role-plan");
+        Assert.Equal(readout.ModuleId, candidate.OptionId);
+        Assert.Equal(readout.Token, candidate.OptionVersion);
+    }
+
     [Fact]
     public void One_skill_instance_can_bind_multiple_power_tiers_and_a_cheap_order_cannot_unlock_the_high_tier()
     {
