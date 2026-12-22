@@ -54,9 +54,6 @@ public sealed record AuthorityUnitSetup
 
     /// <summary>Skills intrinsically owned by this character instance.</summary>
     public IReadOnlyList<SkillInstance> CharacterSkills { get; init; } = [];
-
-    /// <summary>Per-weapon-instance plan configuration keyed by skill definition id.</summary>
-    public IReadOnlyDictionary<string, IReadOnlyList<SkillOrderPlanDefinition>>? WeaponSkillOrderPlans { get; init; }
 }
 
 public sealed record AuthoritySetup
