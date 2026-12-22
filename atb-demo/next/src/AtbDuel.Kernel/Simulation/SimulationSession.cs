@@ -18,7 +18,8 @@ internal sealed record SimulationUnitSnapshot(
     string? CurrentWeaponId,
     bool CurrentRevealed,
     string? ReserveWeaponId,
-    bool ReserveRevealed);
+    bool ReserveRevealed,
+    int? CurrentWeaponInstanceOrdinal = null);
 
 /// <summary>Immutable snapshot of the public battle parameters after one simulated step.</summary>
 internal sealed record SimulationSnapshot(
@@ -46,7 +47,8 @@ internal sealed record SimulationSnapshot(
                 u.Current?.Profile.Id,
                 u.Current?.Revealed ?? false,
                 u.Reserve?.Profile.Id,
-                u.Reserve?.Revealed ?? false))
+                u.Reserve?.Revealed ?? false,
+                u.Current?.InstanceId.Ordinal))
             .ToArray();
         return new SimulationSnapshot(
             battle.Phase, battle.Round, battle.WorldTick, battle.PendingUnitId, units);
