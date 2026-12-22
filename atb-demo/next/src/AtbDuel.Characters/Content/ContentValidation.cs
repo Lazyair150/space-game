@@ -519,6 +519,21 @@ public static class ContentValidation
             }
         }
 
+        var knownSkillIds = pack.Skills?.Where(skill => skill is not null)
+            .Select(skill => skill.Id).ToHashSet(StringComparer.Ordinal)
+            ?? new HashSet<string>(StringComparer.Ordinal);
+        for (var weaponIndex = 0; pack.Weapons is not null && weaponIndex < pack.Weapons.Count; weaponIndex++)
+        {
+            var weapon = pack.Weapons[weaponIndex];
+            if (weapon?.DefaultSkillIds is null) continue;
+            for (var skillIndex = 0; skillIndex < weapon.DefaultSkillIds.Count; skillIndex++)
+            {
+                var skillId = weapon.DefaultSkillIds[skillIndex];
+                if (!knownSkillIds.Contains(skillId))
+                    errors.Add(new("weapon.defaultSkill.unknown", $"weapons[{weaponIndex}].defaultSkillIds[{skillIndex}]", $"Default skill '{skillId}' is not declared in skills."));
+            }
+        }
+
         var seenRoleIds = new HashSet<string>(StringComparer.Ordinal);
         if (pack.Roles is not null)
         {
