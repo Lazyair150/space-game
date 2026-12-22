@@ -1631,6 +1631,13 @@ function prepSkill(prep, skillId) {
   return (prep.skills ?? []).find((skill) => skill.id === skillId) ?? null;
 }
 
+function prepSkillInstanceIds(prep, definitionIds, kind) {
+  const inventory = prep.view?.skillInventory ?? [];
+  return (definitionIds ?? []).map((definitionId) =>
+    inventory.find((item) => item.definitionId === definitionId && item.kind === kind)?.instanceId
+  ).filter(Boolean);
+}
+
 function prepNextKey(prefix, list) {
   let highest = 0;
   for (const item of list) {
@@ -1706,6 +1713,12 @@ function prepEditorFromSlot(slot, role, seatNumber, prep, cellsPerSide) {
     producers: prepUnwrapSelections(source.producers, "p"),
     workbenches: prepUnwrapSelections(source.workbenches, "w"),
     orders: prepUnwrapSelections(source.orders, "o"),
+    characterSkillInstanceIds: slot.characterSkillInstanceIds
+      ?? prepSkillInstanceIds(prep, role?.defaultSkillIds, "Character"),
+    currentWeaponSkillInstanceIds: slot.currentWeaponSkillInstanceIds
+      ?? prepSkillInstanceIds(prep, (prep.weapons ?? []).find((weapon) => weapon.id === (slot.currentWeaponId ?? role?.defaults?.currentWeaponId))?.defaultSkillIds, "Weapon"),
+    reserveWeaponSkillInstanceIds: slot.reserveWeaponSkillInstanceIds
+      ?? prepSkillInstanceIds(prep, (prep.weapons ?? []).find((weapon) => weapon.id === (slot.reserveWeaponId ?? role?.defaults?.reserveWeaponId))?.defaultSkillIds, "Weapon"),
   };
 }
 
