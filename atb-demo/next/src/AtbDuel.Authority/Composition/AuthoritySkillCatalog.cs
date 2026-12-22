@@ -172,9 +172,14 @@ internal static class AuthoritySkillCatalog
                 return null;
 
             var characterId = domain.Id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            var belongsToDomain = instance.Owner.Kind == SkillOwnerKind.Character
-                ? string.Equals(instance.Owner.OwnerId, characterId, StringComparison.Ordinal)
-                : instance.Owner.OwnerId.StartsWith($"unit:{characterId}/weapon:", StringComparison.Ordinal);
+            // Public-library instances are not owned by a character or weapon. The Kernel's
+            // current action source is derived from installed slot references, so it is the
+            // authority for current-weapon availability; this resolver only checks definition
+            // and order-plan binding. Legacy owner-scoped instances keep the migration guard.
+            var belongsToDomain = instance.Owner.Kind == SkillOwnerKind.PublicLibrary
+                || (instance.Owner.Kind == SkillOwnerKind.Character
+                    ? string.Equals(instance.Owner.OwnerId, characterId, StringComparison.Ordinal)
+                    : instance.Owner.OwnerId.StartsWith($"unit:{characterId}/weapon:", StringComparison.Ordinal));
             if (!belongsToDomain || !skills.TryGetValue(instance.DefinitionId, out skill!))
                 return null;
 
