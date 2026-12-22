@@ -643,11 +643,14 @@ public static class ContentPackV2Codec
                 ? ReadStringArray(item, "defaultSkillIds", path, errors)
                 : [];
             var defaultSkillOrderPlans = ReadSkillOrderPlanGrants(item, "defaultSkillOrderPlans", path, errors);
+            var skillSlotCapacity = item.TryGetProperty("skillSlotCapacity", out _)
+                ? ReadInt(item, "skillSlotCapacity", path, errors)
+                : 1;
             var targetMode = ParseEnum<WeaponTargetMode>(
                 targetModeText, "weapon.targetMode.invalid", path + ".targetMode", errors);
             if (id is null || name is null || category is null || hitCount is null || damagePerHit is null
-                || range is null || tickModifier is null || weight is null
-                || (targetModeText is not null && targetMode is null))
+                || range is null || tickModifier is null || weight is null || skillSlotCapacity is null
+                || skillSlotCapacity < 0 || (targetModeText is not null && targetMode is null))
             {
                 index++;
                 continue;
@@ -665,7 +668,8 @@ public static class ContentPackV2Codec
                 weight,
                 note,
                 defaultSkillIds,
-                defaultSkillOrderPlans));
+                defaultSkillOrderPlans,
+                skillSlotCapacity.Value));
             index++;
         }
 
@@ -758,11 +762,59 @@ public static class ContentPackV2Codec
             var minimumTotalJars = item.TryGetProperty("minimumTotalJars", out _)
                 ? ReadInt(item, "minimumTotalJars", tierPath, errors)
                 : 1;
+            var effectProfile = ReadSkillEffectProfile(item, tierPath, errors);
             if (difficulty is int d && value is int v && maxTargets is int m && minimumTotalJars is int jars)
-                result.Add(new SkillPowerTierDefinition(d, v, m, jars));
+                result.Add(new SkillPowerTierDefinition(d, v, m, jars, effectProfile));
             index++;
         }
         return result;
+    }
+
+    private static SkillEffectProfileDefinition? ReadSkillEffectProfile(
+        JsonElement tier, string tierPath, List<ContentError> errors)
+    {
+        if (!tier.TryGetProperty("effectProfile", out var profile))
+            return null;
+        if (profile.ValueKind != JsonValueKind.Object)
+        {
+            errors.Add(new ContentError("content.field.type", tierPath + ".effectProfile", "Property 'effectProfile' must be an object."));
+            return null;
+        }
+        decimal? multiplier = null;
+        if (profile.TryGetProperty("effectMultiplier", out var multiplierElement))
+        {
+            if (multiplierElement.ValueKind == JsonValueKind.Number && multiplierElement.TryGetDecimal(out var parsed))
+                multiplier = parsed;
+            else
+                errors.Add(new ContentError("content.field.type", tierPath + ".effectProfile.effectMultiplier", "Effect multiplier must be a decimal number."));
+        }
+        var value = ReadOptionalInt(profile, "value", tierPath + ".effectProfile", errors);
+        var range = ReadOptionalInt(profile, "range", tierPath + ".effectProfile", errors);
+        var maxTargets = ReadOptionalInt(profile, "maxTargets", tierPath + ".effectProfile", errors);
+        var allowSelf = ReadOptionalBool(profile, "allowSelf", tierPath + ".effectProfile", errors);
+        var effectText = ReadNullableString(profile, "effect", tierPath + ".effectProfile", errors);
+        var sideText = ReadNullableString(profile, "targetSide", tierPath + ".effectProfile", errors);
+        var targetModeText = ReadNullableString(profile, "targetMode", tierPath + ".effectProfile", errors);
+        var effect = ParseEnum<SkillEffect>(effectText, "skill.effect.invalid", tierPath + ".effectProfile.effect", errors);
+        var side = ParseEnum<SkillTargetSide>(sideText, "skill.targetSide.invalid", tierPath + ".effectProfile.targetSide", errors);
+        var targetMode = ParseEnum<WeaponTargetMode>(targetModeText, "skill.targetMode.invalid", tierPath + ".effectProfile.targetMode", errors);
+        return new SkillEffectProfileDefinition(multiplier, value, range, maxTargets, effect, side, targetMode, allowSelf);
+    }
+
+    private static int? ReadOptionalInt(JsonElement obj, string name, string path, List<ContentError> errors)
+    {
+        if (!obj.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return null;
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var parsed)) return parsed;
+        errors.Add(new ContentError("content.field.type", path + "." + name, $"Property '{name}' must be an integer or null."));
+        return null;
+    }
+
+    private static bool? ReadOptionalBool(JsonElement obj, string name, string path, List<ContentError> errors)
+    {
+        if (!obj.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return null;
+        if (value.ValueKind is JsonValueKind.True or JsonValueKind.False) return value.GetBoolean();
+        errors.Add(new ContentError("content.field.type", path + "." + name, $"Property '{name}' must be a boolean or null."));
+        return null;
     }
 
     private static List<SkillDefinition> ReadSkills(JsonElement root, List<ContentError> errors)
@@ -797,12 +849,22 @@ public static class ContentPackV2Codec
             var allowSelf = ReadBool(item, "allowSelf", path, errors);
             var note = ReadNullableString(item, "note", path, errors);
             var powerTiers = ReadSkillPowerTiers(item, path, errors);
+            var kindText = ReadNullableString(item, "kind", path, errors);
+            var kind = ParseEnum<SkillKind>(kindText, "skill.kind.invalid", path + ".kind", errors);
+            var defaultLevel = item.TryGetProperty("defaultLevel", out _)
+                ? ReadInt(item, "defaultLevel", path, errors)
+                : 1;
+            var inventoryCopies = item.TryGetProperty("inventoryCopies", out _)
+                ? ReadInt(item, "inventoryCopies", path, errors)
+                : 1;
             var effect = ParseEnum<SkillEffect>(effectText, "skill.effect.invalid", path + ".effect", errors);
             var side = ParseEnum<SkillTargetSide>(sideText, "skill.targetSide.invalid", path + ".targetSide", errors);
             var targetMode = ParseEnum<WeaponTargetMode>(
                 targetModeText, "skill.targetMode.invalid", path + ".targetMode", errors);
             if (id is null || name is null || category is null || range is null || value is null
-                || maxTargets is null || allowSelf is null
+                || maxTargets is null || allowSelf is null || defaultLevel is null || defaultLevel < 1
+                || inventoryCopies is null || inventoryCopies < 1
+                || (kindText is not null && kind is null)
                 || (effectText is not null && effect is null)
                 || (sideText is not null && side is null)
                 || (targetModeText is not null && targetMode is null))
@@ -823,7 +885,10 @@ public static class ContentPackV2Codec
                 maxTargets.Value,
                 allowSelf.Value,
                 note,
-                powerTiers));
+                powerTiers,
+                kind ?? SkillKind.Weapon,
+                defaultLevel.Value,
+                inventoryCopies.Value));
             index++;
         }
 
