@@ -45,7 +45,10 @@
       "targetMode": "Single",
       "tickModifier": 3,
       "weight": "重",
-      "note": "开山大斧，沉如磐石，tick 上限 +3"
+      "note": "开山大斧，沉如磐石，tick 上限 +3",
+      "defaultSkillIds": [
+        "sk_axe"
+      ]
     },
     {
       "id": "w02",
@@ -57,7 +60,10 @@
       "targetMode": "Single",
       "tickModifier": 3,
       "weight": "重",
-      "note": "大锤沉重，tick 上限 +3"
+      "note": "大锤沉重，tick 上限 +3",
+      "defaultSkillIds": [
+        "sk_axe"
+      ]
     },
     {
       "id": "w03",
@@ -69,7 +75,10 @@
       "targetMode": "Single",
       "tickModifier": 0,
       "weight": "中",
-      "note": "剑身适中，tick 上限不变"
+      "note": "剑身适中，tick 上限不变",
+      "defaultSkillIds": [
+        "sk_sword"
+      ]
     },
     {
       "id": "w04",
@@ -81,7 +90,10 @@
       "targetMode": "Single",
       "tickModifier": 2,
       "weight": "重",
-      "note": "大环厚重，tick 上限 +2"
+      "note": "大环厚重，tick 上限 +2",
+      "defaultSkillIds": [
+        "sk_sword"
+      ]
     },
     {
       "id": "w05",
@@ -93,7 +105,10 @@
       "targetMode": "Single",
       "tickModifier": -3,
       "weight": "轻",
-      "note": "匕首轻灵，tick 上限 -3，出手极快"
+      "note": "匕首轻灵，tick 上限 -3，出手极快",
+      "defaultSkillIds": [
+        "sk_dagger"
+      ]
     },
     {
       "id": "w06",
@@ -105,7 +120,10 @@
       "targetMode": "Single",
       "tickModifier": -2,
       "weight": "轻",
-      "note": "短刺轻巧，tick 上限 -2"
+      "note": "短刺轻巧，tick 上限 -2",
+      "defaultSkillIds": [
+        "sk_dagger"
+      ]
     },
     {
       "id": "w07",
@@ -117,7 +135,10 @@
       "targetMode": "Single",
       "tickModifier": 2,
       "weight": "重",
-      "note": "丈八长枪沉滞，tick 上限 +2"
+      "note": "丈八长枪沉滞，tick 上限 +2",
+      "defaultSkillIds": [
+        "sk_spear"
+      ]
     },
     {
       "id": "w08",
@@ -129,7 +150,10 @@
       "targetMode": "Single",
       "tickModifier": 1,
       "weight": "偏重",
-      "note": "长枪略沉，tick 上限 +1"
+      "note": "长枪略沉，tick 上限 +1",
+      "defaultSkillIds": [
+        "sk_spear"
+      ]
     },
     {
       "id": "w09",
@@ -141,7 +165,10 @@
       "targetMode": "Group",
       "tickModifier": 0,
       "weight": "中",
-      "note": "角弓适中，tick 上限不变"
+      "note": "角弓适中，tick 上限不变",
+      "defaultSkillIds": [
+        "sk_bow"
+      ]
     },
     {
       "id": "w10",
@@ -153,7 +180,10 @@
       "targetMode": "Group",
       "tickModifier": 2,
       "weight": "重",
-      "note": "连弩笨重，tick 上限 +2"
+      "note": "连弩笨重，tick 上限 +2",
+      "defaultSkillIds": [
+        "sk_bow"
+      ]
     },
     {
       "id": "w11",
@@ -165,7 +195,10 @@
       "targetMode": "Random",
       "tickModifier": 3,
       "weight": "重",
-      "note": "链锤沉滞，tick 上限 +3"
+      "note": "链锤沉滞，tick 上限 +3",
+      "defaultSkillIds": [
+        "sk_hidden"
+      ]
     },
     {
       "id": "w12",
@@ -177,7 +210,10 @@
       "targetMode": "Random",
       "tickModifier": -2,
       "weight": "轻",
-      "note": "袖镖轻巧，tick 上限 -2"
+      "note": "袖镖轻巧，tick 上限 -2",
+      "defaultSkillIds": [
+        "sk_hidden"
+      ]
     },
     {
       "id": "w13",
@@ -189,7 +225,10 @@
       "targetMode": "Single",
       "tickModifier": 2,
       "weight": "重",
-      "note": "石斧沉重，tick 上限 +2"
+      "note": "石斧沉重，tick 上限 +2",
+      "defaultSkillIds": [
+        "sk_axe"
+      ]
     },
     {
       "id": "w14",
@@ -201,7 +240,10 @@
       "targetMode": "Single",
       "tickModifier": -1,
       "weight": "轻",
-      "note": "雁翎刀轻灵，tick 上限 -1"
+      "note": "雁翎刀轻灵，tick 上限 -1",
+      "defaultSkillIds": [
+        "sk_sword"
+      ]
     },
     {
       "id": "w15",
@@ -213,7 +255,10 @@
       "targetMode": "Single",
       "tickModifier": -2,
       "weight": "轻",
-      "note": "鱼肠短剑轻捷，tick 上限 -2"
+      "note": "鱼肠短剑轻捷，tick 上限 -2",
+      "defaultSkillIds": [
+        "sk_dagger"
+      ]
     },
     {
       "id": "w16",
@@ -225,7 +270,10 @@
       "targetMode": "Single",
       "tickModifier": 1,
       "weight": "偏重",
-      "note": "钢枪略沉，tick 上限 +1"
+      "note": "钢枪略沉，tick 上限 +1",
+      "defaultSkillIds": [
+        "sk_spear"
+      ]
     },
     {
       "id": "w17",
@@ -237,7 +285,10 @@
       "targetMode": "Group",
       "tickModifier": 2,
       "weight": "重",
-      "note": "铁胎硬弓沉重，tick 上限 +2"
+      "note": "铁胎硬弓沉重，tick 上限 +2",
+      "defaultSkillIds": [
+        "sk_bow"
+      ]
     },
     {
       "id": "w18",
@@ -249,7 +300,10 @@
       "targetMode": "Random",
       "tickModifier": -1,
       "weight": "轻",
-      "note": "透骨钉轻细，tick 上限 -1"
+      "note": "透骨钉轻细，tick 上限 -1",
+      "defaultSkillIds": [
+        "sk_hidden"
+      ]
     }
   ],
   "skills": [
@@ -264,7 +318,14 @@
       "value": 5,
       "maxTargets": 1,
       "allowSelf": false,
-      "note": "凝聚全身之力劈出一击，足以重创乃至当场击倒一名敌人。"
+      "note": "凝聚全身之力劈出一击，足以重创乃至当场击倒一名敌人。",
+      "powerTiers": [
+        {
+          "difficulty": 5,
+          "value": 5,
+          "maxTargets": 1
+        }
+      ]
     },
     {
       "id": "sk_sword",
@@ -277,7 +338,14 @@
       "value": 3,
       "maxTargets": 1,
       "allowSelf": false,
-      "note": "剑气横扫身前，射程内所有敌人同时受创。"
+      "note": "剑气横扫身前，射程内所有敌人同时受创。",
+      "powerTiers": [
+        {
+          "difficulty": 3,
+          "value": 3,
+          "maxTargets": 1
+        }
+      ]
     },
     {
       "id": "sk_dagger",
@@ -290,7 +358,14 @@
       "value": 5,
       "maxTargets": 1,
       "allowSelf": true,
-      "note": "以短兵点穴、疏通气血，为一名己方角色恢复体力（不超过体力上限），也可对自己使用。"
+      "note": "以短兵点穴、疏通气血，为一名己方角色恢复体力（不超过体力上限），也可对自己使用。",
+      "powerTiers": [
+        {
+          "difficulty": 5,
+          "value": 5,
+          "maxTargets": 1
+        }
+      ]
     },
     {
       "id": "sk_spear",
@@ -303,7 +378,14 @@
       "value": 4,
       "maxTargets": 1,
       "allowSelf": false,
-      "note": "长枪突刺，射程远、力道沉猛，一击洞穿。"
+      "note": "长枪突刺，射程远、力道沉猛，一击洞穿。",
+      "powerTiers": [
+        {
+          "difficulty": 4,
+          "value": 4,
+          "maxTargets": 1
+        }
+      ]
     },
     {
       "id": "sk_bow",
@@ -316,7 +398,14 @@
       "value": 2,
       "maxTargets": 1,
       "allowSelf": false,
-      "note": "箭雨覆盖全场，射程内所有敌人皆被波及；单点不高，胜在覆盖。"
+      "note": "箭雨覆盖全场，射程内所有敌人皆被波及；单点不高，胜在覆盖。",
+      "powerTiers": [
+        {
+          "difficulty": 2,
+          "value": 2,
+          "maxTargets": 1
+        }
+      ]
     },
     {
       "id": "sk_hidden",
@@ -329,7 +418,14 @@
       "value": 3,
       "maxTargets": 2,
       "allowSelf": false,
-      "note": "暗器随手撒出，随机命中射程内最多两名敌人。"
+      "note": "暗器随手撒出，随机命中射程内最多两名敌人。",
+      "powerTiers": [
+        {
+          "difficulty": 3,
+          "value": 3,
+          "maxTargets": 2
+        }
+      ]
     }
   ],
   "shapeCatalog": {
