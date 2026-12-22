@@ -179,6 +179,7 @@ public sealed class WeaponSkillAuthorityTests
         };
         var current = Weapon(Current, Category, AxeStrike.Id, guard.Id);
         using var session = CreateSession([AxeStrike, guard], Striker(current, Weapon(Reserve, Category)));
+        _ = ReachCandidate(session, "/weapon:1/skill:" + AxeStrike.Id, 2);
 
         var candidates = session.GetActionCandidates(PlayerSide.Player0)
             .Where(item => item.ActionId == "combat.use_skill")
@@ -205,6 +206,7 @@ public sealed class WeaponSkillAuthorityTests
             Striker(
                 Weapon(Current, "sword", sword.Id),
                 Weapon(Reserve, Category, AxeStrike.Id)));
+        _ = ReachCandidate(session, "/weapon:1/skill:" + sword.Id, 2);
 
         var before = session.GetActionCandidates(PlayerSide.Player0)
             .Where(item => item.ActionId == "combat.use_skill")
@@ -306,6 +308,7 @@ public sealed class WeaponSkillAuthorityTests
     public void Direct_combat_skill_action_is_not_registered_any_more()
     {
         using var session = CreateSession([AxeStrike], Striker());
+        _ = ReachCandidate(session, "/weapon:1/skill:" + AxeStrike.Id, 2);
         var result = session.SubmitIntent(
             PlayerSide.Player0,
             AuthorityFixtures.PlanIntent(
