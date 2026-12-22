@@ -292,7 +292,7 @@ public sealed class WeaponSkillAuthorityTests
             .ToArray();
         var reserveCandidate = Assert.Single(afterSwitch);
         Assert.Equal("reserve-plan", reserveCandidate.SkillOrderPlanId);
-        Assert.EndsWith("/weapon:2/skill:" + AxeStrike.Id, reserveCandidate.SkillInstanceId, StringComparison.Ordinal);
+        Assert.Equal("unit:1/weapon:2/skill:" + AxeStrike.Id, reserveCandidate.SkillInstanceId);
         Assert.DoesNotContain(afterSwitch, item => item.SkillOrderPlanId == "current-plan");
     }
 
