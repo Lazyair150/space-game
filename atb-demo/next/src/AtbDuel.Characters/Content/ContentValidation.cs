@@ -592,6 +592,7 @@ public static class ContentValidation
             string grantPath)
         {
             var grantIds = new HashSet<string>(StringComparer.Ordinal);
+            var skillOrderPairs = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (grant, grantIndex) in (grants ?? []).Select((grant, grantIndex) => (grant, grantIndex)))
             {
                 var path = $"{grantPath}[{grantIndex}]";
@@ -605,6 +606,8 @@ public static class ContentValidation
                 }
                 if (!grantIds.Add(grant.Id))
                     errors.Add(new("skillOrderPlan.duplicate", path + ".id", "Order-plan grant ids must be unique within an owner template."));
+                if (!skillOrderPairs.Add(grant.SkillDefinitionId + "\\u001f" + grant.OrderDefinitionId))
+                    errors.Add(new("skillOrderPlan.duplicateOrder", path + ".orderDefinitionId", "A skill may bind an order definition only once per owner template."));
                 if (!(ownerSkillIds ?? []).Contains(grant.SkillDefinitionId, StringComparer.Ordinal))
                     errors.Add(new("skillOrderPlan.skillNotGranted", path + ".skillDefinitionId", "The owner template does not grant the referenced skill."));
                 var skillDefinition = (pack.Skills ?? []).FirstOrDefault(skill => skill.Id == grant.SkillDefinitionId);
