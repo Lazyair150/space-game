@@ -185,8 +185,7 @@ internal static class AuthoritySkillCatalog
 
             var plan = instance.FindPlan(skillOrderPlanId);
             if (plan is null
-                || !string.Equals(plan.OrderDefinitionId, definition.DefinitionId, StringComparison.Ordinal)
-                || plan.Difficulty != definition.Difficulty)
+                || !string.Equals(plan.OrderDefinitionId, definition.DefinitionId, StringComparison.Ordinal))
                 return null;
 
             resolvedInstanceId = instance.Id.Value;
@@ -201,14 +200,26 @@ internal static class AuthoritySkillCatalog
             resolvedPlanId = "legacy:" + definition.DefinitionId + ":" + definition.Difficulty;
         }
 
-        if (skill.PowerTiers is not { Count: > 0 } && definition.Difficulty != skill.Value)
-            return null;
-        var tier = skill.PowerTiers is { Count: > 0 }
-            ? SkillPowerTierResolver.Resolve(skill, definition.Difficulty)
-            : new SkillPowerTierDefinition(definition.Difficulty, skill.Value, skill.MaxTargets);
         var totalJars = definition.Requirements.Sum(requirement => (long)requirement.Count);
-        if (totalJars < tier.MinimumTotalJars)
-            return null;
+        SkillPowerTierDefinition tier;
+        if (skill.PowerTiers is { Count: > 0 })
+        {
+            var resourceTier = SkillPowerTierResolver.ResolveForResourceDemand(skill, totalJars);
+            if (resourceTier is null)
+                return null;
+            tier = resourceTier;
+            if (!string.IsNullOrWhiteSpace(skillOrderPlanId)
+                && instances.TryGetValue(skillInstanceId!, out var plannedInstance)
+                && plannedInstance.FindPlan(skillOrderPlanId!) is { } planned
+                && planned.Difficulty != tier.Difficulty)
+                return null;
+        }
+        else
+        {
+            if (definition.Difficulty != skill.Value)
+                return null;
+            tier = new SkillPowerTierDefinition(definition.Difficulty, skill.Value, skill.MaxTargets);
+        }
 
         var effectProfile = tier.EffectProfile;
         var effect = effectProfile?.Effect ?? skill.Effect;
