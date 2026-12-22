@@ -79,7 +79,7 @@ internal sealed class ActionContext
             record.Kind == RegistryRecordKind.AbilitySource
             && record.OwnerSubject == StateSubjects.Unit(actor.Id)
             && record.AbilityKind is AbilitySourceKind.CharacterSkill or AbilitySourceKind.WeaponSkill
-            && string.Equals((record.Skill ?? record.WeaponSkill)?.SkillInstanceId, skillInstanceId, StringComparison.Ordinal));
+            && string.Equals(record.Skill?.SkillInstanceId, skillInstanceId, StringComparison.Ordinal));
 
         foreach (var record in records)
         {
