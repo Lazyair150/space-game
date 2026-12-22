@@ -617,6 +617,16 @@ public static class ContentValidation
                                     ? $"Skill '{item.SkillId}' has no authored power tier for order difficulty {item.Difficulty}."
                                     : "Legacy order difficulty must equal the bound skill value until explicit power tiers are authored."));
                         }
+                        else if (hasExplicitTiers)
+                        {
+                            var tier = skillDefinition.PowerTiers!.Single(itemTier => itemTier.Difficulty == item.Difficulty);
+                            var totalJars = item.Requirements.Sum(requirement => requirement.Count);
+                            if (totalJars < tier.MinimumTotalJars)
+                            {
+                                errors.Add(new("order.cost.skillTierMismatch", $"orders[{i}].requirements",
+                                    $"Order requires {totalJars} jars, below skill tier minimum {tier.MinimumTotalJars}."));
+                            }
+                        }
                     }
                 }
                 var weaponsById = pack.Weapons?.Where(w => w is not null).GroupBy(w => w.Id, StringComparer.Ordinal)
