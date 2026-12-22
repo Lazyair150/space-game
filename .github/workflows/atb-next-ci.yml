@@ -3,7 +3,6 @@ name: ATB Next CI
 on:
   push:
     branches:
-      - skill-domain-rework
       - 'zcode+'
     paths:
       - "atb-demo/**"
