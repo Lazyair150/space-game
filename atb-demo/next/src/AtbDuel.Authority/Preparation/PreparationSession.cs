@@ -334,12 +334,18 @@ public sealed class PreparationSession
                                 new SkillInstanceId($"unit:{unitId}/character/skill:{skillId}"),
                                 skillId,
                                 SkillOwnerRef.Character(unitId.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                                selection.Orders
-                                    .Where(order => string.Equals(order.Definition.SkillId, skillId, StringComparison.Ordinal))
-                                    .Select(order => new SkillOrderPlanDefinition(
-                                        "plan:" + order.Definition.DefinitionId,
-                                        order.Definition.DefinitionId,
-                                        order.Definition.Difficulty))
+                                (role.DefaultSkillOrderPlans ?? [])
+                                    .Where(grant => string.Equals(grant.SkillDefinitionId, skillId, StringComparison.Ordinal)
+                                        && selection.Orders.Any(order => string.Equals(order.Definition.DefinitionId, grant.OrderDefinitionId, StringComparison.Ordinal)))
+                                    .Select(grant => new SkillOrderPlanDefinition(grant.Id, grant.OrderDefinitionId, grant.Difficulty))
+                                    .Concat(selection.Orders
+                                        .Where(order => string.Equals(order.Definition.SkillId, skillId, StringComparison.Ordinal))
+                                        .Select(order => new SkillOrderPlanDefinition(
+                                            "plan:" + order.Definition.DefinitionId,
+                                            order.Definition.DefinitionId,
+                                            order.Definition.Difficulty)))
+                                    .GroupBy(plan => plan.Id, StringComparer.Ordinal)
+                                    .Select(group => group.First())
                                     .ToArray()))
                             .ToArray(),
                         WeaponSkillOrderPlans = selection.Orders
