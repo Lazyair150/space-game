@@ -308,7 +308,9 @@ internal sealed class CombatOrderAction : IActionDefinition
         var legacyOrderInput = string.Equals(step.ActionId, BaselineActions.CombatOrder, StringComparison.Ordinal);
         if (legacyOrderInput)
         {
-            if (step.OptionId is not int legacyOrderId || !ctx.HasRegisteredOrderAbility(actor.Id, legacyOrderId))
+            if (step.OptionId is not int legacyOrderId)
+                return ActionRejectCode.OrderSelectionRequired;
+            if (!ctx.HasRegisteredOrderAbility(actor.Id, legacyOrderId))
                 return ActionRejectCode.OrderUnavailable;
         }
         else if (_requireSkillSelection)
