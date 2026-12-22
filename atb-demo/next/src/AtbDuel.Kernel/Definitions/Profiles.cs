@@ -41,7 +41,8 @@ internal sealed record SkillProfile(
     int MaxTargets,
     bool AllowSelf,
     string? SourceSkillId = null,
-    string? DisplayName = null);
+    string? DisplayName = null,
+    string? SkillInstanceId = null);
 
 internal static class UnarmedProfile
 {
