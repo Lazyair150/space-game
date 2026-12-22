@@ -225,6 +225,7 @@ internal static class AuthoritySkillCatalog
         var effect = effectProfile?.Effect ?? skill.Effect;
         var targetSide = effectProfile?.TargetSide ?? skill.TargetSide;
         var targetMode = effectProfile?.TargetMode ?? skill.TargetMode;
+        var resolvedTier = tier with { EffectProfile = effectProfile };
         return new OrderSkillSpec(
             skill.Id,
             effect switch
@@ -247,7 +248,7 @@ internal static class AuthoritySkillCatalog
                 _ => throw new InvalidOperationException($"Unsupported skill target mode '{targetMode}'."),
             },
             effectProfile?.Range ?? skill.Range,
-            SkillPowerTierResolver.ResolveValue(skill, tier),
+            SkillPowerTierResolver.ResolveValue(skill, resolvedTier),
             effectProfile?.MaxTargets ?? tier.MaxTargets,
             effectProfile?.AllowSelf ?? skill.AllowSelf,
             resolvedInstanceId,
