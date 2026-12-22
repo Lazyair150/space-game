@@ -1986,6 +1986,9 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
   const world = role.world;
   const liquid = role.liquid;
   const roleShape = prepShapeId(world.shape);
+  const skillEquipment = prepSkillEquipmentEditor(prep, editor, role);
+  skillEquipment.hidden = activeTab !== "skills";
+  wrap.appendChild(skillEquipment);
 
   // ── 生产器 ────────────────────────────────────────────────
   const prod = el("section", "loadout-section");
