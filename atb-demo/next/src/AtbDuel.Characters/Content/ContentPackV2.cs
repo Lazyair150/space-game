@@ -197,9 +197,9 @@ public static class ContentPackV2Codec
                     writer.WriteString("note", weapon.Note);
                 }
                 if (weapon.DefaultSkillIds is not null)
-                {
                     WriteStringArray(writer, "defaultSkillIds", weapon.DefaultSkillIds);
-                }
+                if (weapon.DefaultSkillOrderPlans is not null)
+                    WriteSkillOrderPlanGrants(writer, "defaultSkillOrderPlans", weapon.DefaultSkillOrderPlans);
 
                 writer.WriteEndObject();
             }
@@ -322,6 +322,8 @@ public static class ContentPackV2Codec
                 writer.WriteEndArray();
                 if (role.DefaultSkillIds is not null)
                     WriteStringArray(writer, "defaultSkillIds", role.DefaultSkillIds);
+                if (role.DefaultSkillOrderPlans is not null)
+                    WriteSkillOrderPlanGrants(writer, "defaultSkillOrderPlans", role.DefaultSkillOrderPlans);
                 writer.WritePropertyName("world");
                 if (document.Pack.ProducerLibrary is not null)
                 {
@@ -642,6 +644,7 @@ public static class ContentPackV2Codec
             var defaultSkillIds = item.TryGetProperty("defaultSkillIds", out _)
                 ? ReadStringArray(item, "defaultSkillIds", path, errors)
                 : [];
+            var defaultSkillOrderPlans = ReadSkillOrderPlanGrants(item, "defaultSkillOrderPlans", path, errors);
             var targetMode = ParseEnum<WeaponTargetMode>(
                 targetModeText, "weapon.targetMode.invalid", path + ".targetMode", errors);
             if (id is null || name is null || category is null || hitCount is null || damagePerHit is null
@@ -663,10 +666,67 @@ public static class ContentPackV2Codec
                 tickModifier.Value,
                 weight,
                 note,
-                defaultSkillIds));
+                defaultSkillIds,
+                defaultSkillOrderPlans));
             index++;
         }
 
+        return result;
+    }
+
+    private static void WriteSkillOrderPlanGrants(
+        Utf8JsonWriter writer,
+        string propertyName,
+        IReadOnlyList<SkillOrderPlanGrantDefinition> grants)
+    {
+        writer.WritePropertyName(propertyName);
+        writer.WriteStartArray();
+        foreach (var grant in grants.OrderBy(item => item.SkillDefinitionId, StringComparer.Ordinal)
+                     .ThenBy(item => item.Id, StringComparer.Ordinal))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("skillDefinitionId", grant.SkillDefinitionId);
+            writer.WriteString("id", grant.Id);
+            writer.WriteString("orderDefinitionId", grant.OrderDefinitionId);
+            writer.WriteNumber("difficulty", grant.Difficulty);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
+    }
+
+    private static IReadOnlyList<SkillOrderPlanGrantDefinition>? ReadSkillOrderPlanGrants(
+        JsonElement owner,
+        string propertyName,
+        string path,
+        List<ContentError> errors)
+    {
+        if (!owner.TryGetProperty(propertyName, out var array)) return null;
+        if (array.ValueKind != JsonValueKind.Array)
+        {
+            errors.Add(new ContentError("content.field.type", path + "." + propertyName, $"Property '{propertyName}' must be an array."));
+            return null;
+        }
+
+        var result = new List<SkillOrderPlanGrantDefinition>();
+        var index = 0;
+        foreach (var item in array.EnumerateArray())
+        {
+            var grantPath = $"{path}.{propertyName}[{index}]";
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add(new ContentError("content.field.type", grantPath, "Skill order-plan grant must be an object."));
+                index++;
+                continue;
+            }
+
+            var skillDefinitionId = ReadString(item, "skillDefinitionId", grantPath, errors);
+            var id = ReadString(item, "id", grantPath, errors);
+            var orderDefinitionId = ReadString(item, "orderDefinitionId", grantPath, errors);
+            var difficulty = ReadInt(item, "difficulty", grantPath, errors);
+            if (skillDefinitionId is not null && id is not null && orderDefinitionId is not null && difficulty is int d)
+                result.Add(new SkillOrderPlanGrantDefinition(skillDefinitionId, id, orderDefinitionId, d));
+            index++;
+        }
         return result;
     }
 
@@ -903,6 +963,7 @@ public static class ContentPackV2Codec
             var defaultSkillIds = item.TryGetProperty("defaultSkillIds", out _)
                 ? ReadStringArray(item, "defaultSkillIds", path, errors)
                 : [];
+            var defaultSkillOrderPlans = ReadSkillOrderPlanGrants(item, "defaultSkillOrderPlans", path, errors);
             var worldElement = ReadObject(item, "world", path, errors);
             var shape = worldElement is JsonElement worldShape ? ReadString(worldShape, "shape", path + ".world", errors) : null;
             var liquidText = worldElement is JsonElement worldLiquid ? ReadString(worldLiquid, "liquid", path + ".world", errors) : null;
@@ -959,7 +1020,7 @@ public static class ContentPackV2Codec
             };
             var construct = new RoleWorldConstructDefinition(new ShapeId(shape), liquid.Value, capacity.Value, producer, normalizedWorkbench, order);
             var defaults = new RoleConstructDefaults(producerIds, workbenchId, orderId, currentWeapon, reserveWeapon);
-            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, construct, persona, defaults, defaultSkillIds));
+            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, construct, persona, defaults, defaultSkillIds, defaultSkillOrderPlans));
             index++;
         }
         return result;
@@ -994,6 +1055,7 @@ public static class ContentPackV2Codec
             var defaultSkillIds = item.TryGetProperty("defaultSkillIds", out _)
                 ? ReadStringArray(item, "defaultSkillIds", path, errors)
                 : [];
+            var defaultSkillOrderPlans = ReadSkillOrderPlanGrants(item, "defaultSkillOrderPlans", path, errors);
             var world = ReadRoleWorld(item, path, errors);
             if (id is null || name is null || persona is null || maxHp is null || baseTick is null || categories is null
                 || world is null)
@@ -1002,7 +1064,7 @@ public static class ContentPackV2Codec
                 continue;
             }
 
-            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, world, persona, DefaultSkillIds: defaultSkillIds));
+            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, world, persona, DefaultSkillIds: defaultSkillIds, DefaultSkillOrderPlans: defaultSkillOrderPlans));
             index++;
         }
 
