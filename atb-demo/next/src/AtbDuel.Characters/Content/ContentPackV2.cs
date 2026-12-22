@@ -200,6 +200,7 @@ public static class ContentPackV2Codec
                     WriteStringArray(writer, "defaultSkillIds", weapon.DefaultSkillIds);
                 if (weapon.DefaultSkillOrderPlans is not null)
                     WriteSkillOrderPlanGrants(writer, "defaultSkillOrderPlans", weapon.DefaultSkillOrderPlans);
+                writer.WriteNumber("skillSlotCapacity", weapon.SkillSlotCapacity);
 
                 writer.WriteEndObject();
             }
@@ -221,6 +222,9 @@ public static class ContentPackV2Codec
                 writer.WriteNumber("value", skill.Value);
                 writer.WriteNumber("maxTargets", skill.MaxTargets);
                 writer.WriteBoolean("allowSelf", skill.AllowSelf);
+                writer.WriteString("kind", skill.Kind.ToString());
+                writer.WriteNumber("defaultLevel", skill.DefaultLevel);
+                writer.WriteNumber("inventoryCopies", skill.InventoryCopies);
                 if (skill.Note is not null)
                 {
                     writer.WriteString("note", skill.Note);
@@ -236,6 +240,20 @@ public static class ContentPackV2Codec
                         writer.WriteNumber("value", tier.Value);
                         writer.WriteNumber("maxTargets", tier.MaxTargets);
                         writer.WriteNumber("minimumTotalJars", tier.MinimumTotalJars);
+                        if (tier.EffectProfile is { } profile)
+                        {
+                            writer.WritePropertyName("effectProfile");
+                            writer.WriteStartObject();
+                            if (profile.EffectMultiplier is decimal multiplier) writer.WriteNumber("effectMultiplier", multiplier);
+                            if (profile.Value is int effectValue) writer.WriteNumber("value", effectValue);
+                            if (profile.Range is int range) writer.WriteNumber("range", range);
+                            if (profile.MaxTargets is int maxTargets) writer.WriteNumber("maxTargets", maxTargets);
+                            if (profile.Effect is SkillEffect effect) writer.WriteString("effect", effect.ToString());
+                            if (profile.TargetSide is SkillTargetSide side) writer.WriteString("targetSide", side.ToString());
+                            if (profile.TargetMode is WeaponTargetMode targetMode) writer.WriteString("targetMode", targetMode.ToString());
+                            if (profile.AllowSelf is bool allowSelf) writer.WriteBoolean("allowSelf", allowSelf);
+                            writer.WriteEndObject();
+                        }
                         writer.WriteEndObject();
                     }
                     writer.WriteEndArray();
@@ -324,6 +342,7 @@ public static class ContentPackV2Codec
                     WriteStringArray(writer, "defaultSkillIds", role.DefaultSkillIds);
                 if (role.DefaultSkillOrderPlans is not null)
                     WriteSkillOrderPlanGrants(writer, "defaultSkillOrderPlans", role.DefaultSkillOrderPlans);
+                writer.WriteNumber("skillSlotCapacity", role.SkillSlotCapacity);
                 writer.WritePropertyName("world");
                 if (document.Pack.ProducerLibrary is not null)
                 {
