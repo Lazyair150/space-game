@@ -466,8 +466,6 @@ public static class ContentValidation
             for (var i = 0; i < pack.Weapons.Count; i++)
             {
                 var weapon = pack.Weapons[i];
-                if (weapon is not null)
-                    ValidatePlanGrants(weapon.DefaultSkillOrderPlans, weapon.DefaultSkillIds, $"weapons[{i}].defaultSkillOrderPlans");
                 if (weapon is null)
                 {
                     errors.Add(new("pack.weapon.missing", $"weapons[{i}]", "Weapon definition must not be null."));
@@ -680,6 +678,13 @@ public static class ContentValidation
                             errors.Add(new("skillOrderPlan.costTooLow", path + ".orderDefinitionId",
                                 $"Order requires {totalJars} jars, below the skill tier minimum {tier.MinimumTotalJars}."));
                     }
+                }
+
+                for (var weaponIndex = 0; pack.Weapons is not null && weaponIndex < pack.Weapons.Count; weaponIndex++)
+                {
+                    var weapon = pack.Weapons[weaponIndex];
+                    if (weapon is not null)
+                        ValidatePlanGrants(weapon.DefaultSkillOrderPlans, weapon.DefaultSkillIds, $"weapons[{weaponIndex}].defaultSkillOrderPlans");
                 }
 
                 var weaponsById = pack.Weapons?.Where(w => w is not null).GroupBy(w => w.Id, StringComparer.Ordinal)
