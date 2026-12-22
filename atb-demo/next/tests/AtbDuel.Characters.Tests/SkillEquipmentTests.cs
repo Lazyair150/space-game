@@ -104,7 +104,6 @@ public sealed class SkillEquipmentTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new SkillSlotCollection("weapon:invalid", SkillKind.Weapon, -1, new SkillInstallationRegistry()));
     }
-}
 
     [Fact]
     public void Role_instance_switches_weapon_references_without_recreating_skills()
@@ -150,3 +149,4 @@ public sealed class SkillEquipmentTests
         Assert.Same(reserveWeaponSkill, afterSwitch.Single(skill => skill.Id == reserveWeaponSkill.Id));
         Assert.Same(currentWeaponSkill, Assert.Single(currentWeapon.Skills.ResolveInstalled(inventory)));
     }
+
