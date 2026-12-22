@@ -11,6 +11,7 @@ internal sealed record AuthorityViewState(
     IReadOnlyDictionary<UnitId, (string? Id, string? Name)> RoleIdentities,
     AuthorityProjector Projector,
     IReadOnlyDictionary<UnitId, CharacterDomain> Domains,
+    IReadOnlyDictionary<string, SkillInstance> SkillInstances,
     long PublicRevision,
     AuthoritySessionStatus Status,
     IReadOnlyDictionary<ViewerScope, PlayerView>? QuarantinedViews);
@@ -156,6 +157,52 @@ internal static class AuthorityViewBuilder
                 reserveId,
                 weaponDefinitions.TryGetValue(reserveId, out var reserveDefinition) ? reserveDefinition : null);
         }
+        var characterOwnerId = unitId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var currentWeaponOwnerId = unit?.Current is { } activeWeapon
+            ? $"unit:{unitId.Value}/weapon:{activeWeapon.InstanceId.Ordinal}"
+            : null;
+        ProjectedSkillInstance ProjectSkill(SkillInstance instance)
+        {
+            var definition = state.Setup.Skills[instance.DefinitionId];
+            var plans = instance.OrderPlans.Select(plan =>
+            {
+                var tier = definition.PowerTiers is { Count: > 0 }
+                    ? SkillPowerTierResolver.Resolve(definition, plan.Difficulty)
+                    : new SkillPowerTierDefinition(plan.Difficulty, definition.Value, definition.MaxTargets);
+                return new ProjectedSkillOrderPlan
+                {
+                    Id = plan.Id,
+                    OrderDefinitionId = plan.OrderDefinitionId,
+                    Difficulty = plan.Difficulty,
+                    EffectValue = tier.Value,
+                    MaxTargets = tier.MaxTargets,
+                    MinimumTotalJars = tier.MinimumTotalJars,
+                };
+            }).ToArray();
+            return new ProjectedSkillInstance
+            {
+                Id = instance.Id.Value,
+                DefinitionId = definition.Id,
+                Name = definition.Name,
+                OrderPlans = plans,
+            };
+        }
+
+        var characterSkills = state.SkillInstances.Values
+            .Where(instance => instance.Owner.Kind == SkillOwnerKind.Character
+                && string.Equals(instance.Owner.OwnerId, characterOwnerId, StringComparison.Ordinal))
+            .OrderBy(instance => instance.Id.Value, StringComparer.Ordinal)
+            .Select(ProjectSkill)
+            .ToArray();
+        var currentWeaponSkills = currentWeaponOwnerId is null
+            ? []
+            : state.SkillInstances.Values
+                .Where(instance => instance.Owner.Kind == SkillOwnerKind.Weapon
+                    && string.Equals(instance.Owner.OwnerId, currentWeaponOwnerId, StringComparison.Ordinal))
+                .OrderBy(instance => instance.Id.Value, StringComparer.Ordinal)
+                .Select(ProjectSkill)
+                .ToArray();
+
         return new OwnerUnitProjection
         {
             UnitId = unitId.Value,
@@ -181,6 +228,8 @@ internal static class AuthorityViewBuilder
             ReserveWeaponId = unit?.Reserve?.Profile.Id,
             CurrentWeapon = currentWeapon,
             ReserveWeapon = reserveWeapon,
+            CharacterSkills = characterSkills,
+            CurrentWeaponSkills = currentWeaponSkills,
         };
     }
 
