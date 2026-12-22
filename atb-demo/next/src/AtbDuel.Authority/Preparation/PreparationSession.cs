@@ -663,8 +663,14 @@ public sealed class PreparationSession
                     .Select(role => role.World.Order)
                     .FirstOrDefault(item => string.Equals(item.DefinitionId, selection.OrderDefinitionId, StringComparison.Ordinal));
             if (order is null
-                || !currentInventory.TryGet(new SkillInstanceId(selection.SkillInstanceId), out var selectedSkillInstance)
-                || !_content.Skills.FirstOrDefault(skill => skill.Id == selectedSkillInstance.DefinitionId) is { } selectedSkillDefinition)
+                || !currentInventory.TryGet(new SkillInstanceId(selection.SkillInstanceId), out var selectedSkillInstance))
+            {
+                reject = PreparationRejectCode.InvalidLoadout;
+                return false;
+            }
+
+            var selectedSkillDefinition = _content.Skills.FirstOrDefault(skill => skill.Id == selectedSkillInstance.DefinitionId);
+            if (selectedSkillDefinition is null)
             {
                 reject = PreparationRejectCode.InvalidLoadout;
                 return false;
