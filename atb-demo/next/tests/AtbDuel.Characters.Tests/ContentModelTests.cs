@@ -382,6 +382,10 @@ public sealed class ContentModelTests
 
         var noLegacyBinding = valid with
         {
+            Weapons =
+            [
+                valid.Weapons[0] with { DefaultSkillOrderPlans = [grant] },
+            ],
             Roles =
             [
                 role with
