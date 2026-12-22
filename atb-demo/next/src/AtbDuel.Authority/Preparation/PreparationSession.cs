@@ -613,7 +613,8 @@ public sealed class PreparationSession
             weapon.DamagePerHit,
             weapon.HitCount,
             weapon.Range,
-            (DuelAttackMode)(int)weapon.TargetMode);
+            (DuelAttackMode)(int)weapon.TargetMode,
+            weapon.DefaultSkillIds);
 
     private static void RequireInstall(AuthorityChangeResult result, int unitId, string kind)
     {
