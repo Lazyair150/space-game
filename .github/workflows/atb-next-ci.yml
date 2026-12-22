@@ -38,7 +38,9 @@ jobs:
         with:
           node-version: 22
       - name: Check Host browser script syntax
-        run: node --check src/AtbDuel.Host/wwwroot/app.js
+        run: |
+          node --check src/AtbDuel.Host/wwwroot/app.js
+          node --check tests/browser/HostBrowserSmoke.mjs
       - name: Browser E2E for Host skill-plan workflow
         shell: bash
         env:

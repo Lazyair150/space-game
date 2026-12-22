@@ -1,5 +1,6 @@
 const baseUrl = process.env.ATBDUEL_HOST_URL || "http://127.0.0.1:5188";
 const debugUrl = "http://127.0.0.1:9224/json/list";
+console.log("Host browser smoke starting: " + baseUrl);
 
 async function postJson(path, body) {
   const response = await fetch(baseUrl + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
