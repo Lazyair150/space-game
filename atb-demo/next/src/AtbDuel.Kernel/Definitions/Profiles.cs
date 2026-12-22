@@ -30,7 +30,7 @@ internal sealed record WeaponProfile(
     int Range,
     IReadOnlyList<string>? SkillIds = null);
 
-/// <summary>Immutable skill definition keyed by weapon category.</summary>
+/// <summary>Immutable resolved skill-instance profile registered against its concrete owner.</summary>
 internal sealed record SkillProfile(
     string CategoryId,
     TargetSide TargetSide,
