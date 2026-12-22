@@ -287,6 +287,8 @@ internal static class StateSubjects
     public static string Ability(UnitId unit, string sourceKey) => Unit(unit) + "/ability/" + sourceKey;
     public static string Weapon(UnitId unit, WeaponInstanceId weapon) => Unit(unit) + "/weapon/" + weapon.Ordinal;
     public static string WeaponSource(UnitId unit, WeaponInstanceId weapon) => Ability(unit, "weapon:" + weapon.Ordinal);
+    public static string WeaponSkillSource(UnitId unit, WeaponInstanceId weapon, string skillId)
+        => Ability(unit, "weapon:" + weapon.Ordinal + "/skill:" + skillId);
     public static string OrderSource(UnitId unit, int orderId) => Ability(unit, "order:" + orderId);
     /// <summary>Stable subject of one installed order instance owned by a unit.</summary>
     public static string OrderRun(UnitId unit, int orderId) => Unit(unit) + "/order/" + orderId;
@@ -372,15 +374,17 @@ internal static class ActionSourceDeriver
                     continue;
                 }
 
-                var subject = StateSubjects.WeaponSource(actorId, current.InstanceId);
-                var record = state.Registry.Find(subject);
-                var fact = state.Facts.Query(subject);
-                if (record is { Kind: RegistryRecordKind.AbilitySource, AbilityKind: AbilitySourceKind.WeaponSkill }
-                    && record.WeaponInstance?.Owner == actorId
-                    && record.WeaponInstance?.Ordinal == current.InstanceId.Ordinal
-                    && fact.CanAct && !fact.Lost)
+                foreach (var record in state.Registry.Records
+                             .Where(record => record.Kind == RegistryRecordKind.AbilitySource
+                                 && record.AbilityKind == AbilitySourceKind.WeaponSkill
+                                 && record.WeaponInstance == current.InstanceId)
+                             .OrderBy(record => record.Subject, StringComparer.Ordinal))
                 {
-                    Add(action.ActionId, "weapon-skill", subject: subject, weaponSkill: record.WeaponSkill);
+                    var fact = state.Facts.Query(record.Subject);
+                    if (fact.CanAct && !fact.Lost && record.WeaponSkill is not null)
+                    {
+                        Add(action.ActionId, "weapon-skill", subject: record.Subject, weaponSkill: record.WeaponSkill);
+                    }
                 }
             }
             else if (action.ActionId == BaselineActions.CombatOrder)
