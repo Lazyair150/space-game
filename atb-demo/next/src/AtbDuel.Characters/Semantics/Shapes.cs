@@ -26,7 +26,7 @@ public sealed class ShapeCatalog
     private ShapeCatalog(int version, ShapeDefinition[] shapes)
     {
         Version = version;
-        Shapes = shapes;
+        Shapes = Array.AsReadOnly(shapes);
         _byId = shapes.ToDictionary(s => s.Id);
         _ordinals = new Dictionary<ShapeId, int>(shapes.Length);
         for (var i = 0; i < shapes.Length; i++)

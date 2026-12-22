@@ -443,4 +443,41 @@ public sealed class ContentToolV2Tests
                 },
             }).Warnings.Single().Code);
     }
+
+    [Fact]
+    public void Parsed_content_is_a_deep_read_only_snapshot()
+    {
+        var document = BaseDocument();
+
+        Assert.IsNotType<RoleCoreDefinition[]>(document.Roles);
+        Assert.IsNotType<string[]>(document.Roles[0].WeaponCategories);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<string>)document.Roles[0].WeaponCategories)[0] = "mutated-category");
+
+        Assert.IsNotType<SkillPowerTierDefinition[]>(document.Skills[0].PowerTiers!);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<SkillPowerTierDefinition>)document.Skills[0].PowerTiers!)[0] =
+                new SkillPowerTierDefinition(999, 999, 999));
+
+        var workbench = document.Roles[0].World.Workbench;
+        Assert.IsNotType<ShapeId[]>(workbench.MainShapes);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<ShapeId>)workbench.MainShapes)[0] = new ShapeId("mutated"));
+
+        var order = document.Roles[0].World.Order;
+        Assert.IsNotType<OrderRequirement[]>(order.Requirements);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<OrderRequirement>)order.Requirements)[0] =
+                new OrderRequirement(new ShapeId("mutated"), LiquidKind.Empty, 1));
+
+        Assert.IsNotType<ShapeDefinition[]>(document.Shapes.Shapes);
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<ShapeDefinition>)document.Shapes.Shapes)[0] =
+                new ShapeDefinition(new ShapeId("mutated"), "mutated", "?", "#000000"));
+
+        var hash = ContentPackV2Codec.ComputeHash(document);
+        Assert.Equal(hash, ContentPackV2Codec.ComputeHash(BaseDocument()));
+    }
+
+
 }

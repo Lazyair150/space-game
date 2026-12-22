@@ -140,7 +140,7 @@ public static class ContentPackV2Codec
                 producers,
                 workbenches,
                 orders);
-            var parsed = new ContentPackV2(contentVersion ?? string.Empty, pack, ruleset);
+            var parsed = FreezeSnapshot(new ContentPackV2(contentVersion ?? string.Empty, pack, ruleset));
             var semantic = ContentValidation.Validate(parsed);
             return new ContentPackV2ParseResult(parsed, semantic);
         }
@@ -1501,6 +1501,74 @@ public static class ContentPackV2Codec
         }
 
         return ok ? result : null;
+    }
+
+
+    /// <summary>
+    /// Detaches every collection reachable from a parsed content document from mutable parser
+    /// arrays. The returned document is a stable content snapshot; callers receive read-only
+    /// wrappers rather than arrays that can be recovered and modified by casting.
+    /// </summary>
+    private static ContentPackV2 FreezeSnapshot(ContentPackV2 document)
+    {
+        static IReadOnlyList<T> Freeze<T>(IReadOnlyList<T> values)
+            => Array.AsReadOnly(values.ToArray());
+
+        static IReadOnlyList<T>? FreezeOptional<T>(IReadOnlyList<T>? values)
+            => values is null ? null : Freeze(values);
+
+        static OrderModuleDefinition FreezeOrder(OrderModuleDefinition order)
+            => order with { Requirements = Freeze(order.Requirements) };
+
+        static WorkbenchModuleDefinition FreezeWorkbench(WorkbenchModuleDefinition workbench)
+            => workbench with
+            {
+                MainShapes = Freeze(workbench.MainShapes),
+                ExtraShapes = Freeze(workbench.ExtraShapes),
+                AcceptedLiquids = Freeze(workbench.AcceptedLiquids),
+            };
+
+        var weapons = document.Weapons
+            .Select(weapon => weapon with
+            {
+                DefaultSkillIds = FreezeOptional(weapon.DefaultSkillIds),
+                DefaultSkillOrderPlans = FreezeOptional(weapon.DefaultSkillOrderPlans),
+            })
+            .ToArray();
+
+        var skills = document.Skills
+            .Select(skill => skill with { PowerTiers = FreezeOptional(skill.PowerTiers) })
+            .ToArray();
+
+        var roles = document.Roles
+            .Select(role => role with
+            {
+                WeaponCategories = Freeze(role.WeaponCategories),
+                World = role.World with
+                {
+                    Workbench = FreezeWorkbench(role.World.Workbench),
+                    Order = FreezeOrder(role.World.Order),
+                },
+                Defaults = role.Defaults is null
+                    ? null
+                    : role.Defaults with { ProducerIds = Freeze(role.Defaults.ProducerIds) },
+                DefaultSkillIds = FreezeOptional(role.DefaultSkillIds),
+                DefaultSkillOrderPlans = FreezeOptional(role.DefaultSkillOrderPlans),
+            })
+            .ToArray();
+
+        var pack = document.Pack with
+        {
+            Roles = Freeze(roles),
+            WeaponCategories = Freeze(document.WeaponCategories),
+            Weapons = Freeze(weapons),
+            Skills = Freeze(skills),
+            ProducerLibrary = FreezeOptional(document.ProducerLibrary),
+            WorkbenchLibrary = FreezeOptional(document.WorkbenchLibrary?.Select(FreezeWorkbench).ToArray()),
+            OrderLibrary = FreezeOptional(document.OrderLibrary?.Select(FreezeOrder).ToArray()),
+        };
+
+        return document with { Pack = pack };
     }
 
     private static void WriteStringArray(Utf8JsonWriter writer, string name, IEnumerable<string> values)
