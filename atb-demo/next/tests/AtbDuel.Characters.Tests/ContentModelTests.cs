@@ -21,7 +21,7 @@ public sealed class ContentModelTests
         [new WeaponCategoryDefinition("blade", "刀剑")],
         [new WeaponDefinition("w-blade", "试刃", "blade", 1, 2, 1, WeaponTargetMode.Single, 0, "中", DefaultSkillIds: ["sk-blade"])],
         [new SkillDefinition("sk-blade", "试技", "blade", SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, 1, 3, 1, false,
-            PowerTiers: [new SkillPowerTierDefinition(3, 3, 1)])]);
+            PowerTiers: [new SkillPowerTierDefinition(0, 3, 1)])]);
 
     [Fact]
     public void Built_in_shape_catalog_has_five_semantic_labels_and_extension_is_versioned()
