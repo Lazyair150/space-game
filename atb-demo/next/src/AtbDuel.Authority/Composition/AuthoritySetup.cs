@@ -56,6 +56,15 @@ public sealed record AuthorityUnitSetup
 
     /// <summary>Skills intrinsically owned by this character instance.</summary>
     public IReadOnlyList<SkillInstance> CharacterSkills { get; init; } = [];
+
+    /// <summary>Explicit role-slot references into AuthoritySetup.SkillInventory. Null means legacy default materialization.</summary>
+    public IReadOnlyList<SkillInstanceId>? CharacterSkillInstanceIds { get; init; }
+
+    /// <summary>Explicit current-weapon slot references into AuthoritySetup.SkillInventory.</summary>
+    public IReadOnlyList<SkillInstanceId>? CurrentWeaponSkillInstanceIds { get; init; }
+
+    /// <summary>Explicit reserve-weapon slot references into AuthoritySetup.SkillInventory.</summary>
+    public IReadOnlyList<SkillInstanceId>? ReserveWeaponSkillInstanceIds { get; init; }
 }
 
 public sealed record AuthoritySetup
@@ -72,4 +81,7 @@ public sealed record AuthoritySetup
     /// </summary>
     public IReadOnlyDictionary<string, SkillDefinition> Skills { get; init; } =
         new Dictionary<string, SkillDefinition>();
+
+    /// <summary>Public match inventory containing the original skill instances referenced by role/weapon slots.</summary>
+    public SkillLibrary? SkillInventory { get; init; }
 }
