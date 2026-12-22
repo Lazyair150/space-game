@@ -231,8 +231,7 @@ public sealed partial class AuthoritySession
         var moduleId = new ModuleInstanceId(orderId);
         var definition = domain.FindExecutableOrderDefinition(moduleId);
         if (definition is null
-            || !string.Equals(definition.DefinitionId, plan.OrderDefinitionId, StringComparison.Ordinal)
-            || definition.Difficulty != plan.Difficulty)
+            || !string.Equals(definition.DefinitionId, plan.OrderDefinitionId, StringComparison.Ordinal))
             return false;
 
         var readout = domain.FindReadout(moduleId);
