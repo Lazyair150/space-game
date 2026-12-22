@@ -110,6 +110,13 @@ public sealed partial class AuthoritySession
                     skill = source.WeaponSkill is null
                         ? null
                         : AuthoritySkillCatalog.ToProjectedOrderSkill(source.WeaponSkill);
+                    if (skill is not null)
+                    {
+                        // OptionVersion carries the stable registered source subject for a
+                        // weapon skill; it is distinct from the order monitor token used by
+                        // combat.order and lets one weapon expose multiple skill instances.
+                        optionVersion = source.SourceSubject;
+                    }
                 }
 
                 if (TryAdvance(simulation, actionId, target: null, optionId, optionVersion) is not null)
