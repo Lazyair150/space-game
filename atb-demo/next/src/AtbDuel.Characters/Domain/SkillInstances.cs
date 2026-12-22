@@ -47,6 +47,7 @@ public sealed record SkillInstance(
         ArgumentNullException.ThrowIfNull(OrderPlans);
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
+        var orderDefinitions = new HashSet<string>(StringComparer.Ordinal);
         foreach (var plan in OrderPlans)
         {
             if (plan is null || string.IsNullOrWhiteSpace(plan.Id) ||
@@ -54,6 +55,8 @@ public sealed record SkillInstance(
                 throw new ArgumentException("Every skill order plan requires an id, order definition and non-negative difficulty.", nameof(OrderPlans));
             if (!ids.Add(plan.Id))
                 throw new ArgumentException($"Duplicate order plan id '{plan.Id}'.", nameof(OrderPlans));
+            if (!orderDefinitions.Add(plan.OrderDefinitionId))
+                throw new ArgumentException($"Order definition '{plan.OrderDefinitionId}' is bound more than once to skill instance '{Id}'.", nameof(OrderPlans));
         }
 
         return this with { OrderPlans = Array.AsReadOnly(OrderPlans.ToArray()) };
