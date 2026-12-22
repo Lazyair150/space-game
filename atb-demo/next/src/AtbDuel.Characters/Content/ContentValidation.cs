@@ -622,7 +622,7 @@ public static class ContentValidation
                     errors.Add(new("skillOrderPlan.difficultyMismatch", path + ".difficulty", "Plan difficulty must match the referenced order's authored difficulty."));
 
                 var tier = skillDefinition.PowerTiers is { Count: > 0 }
-                    ? skillDefinition.PowerTiers.SingleOrDefault(candidate => candidate.Difficulty == grant.Difficulty)
+                    ? skillDefinition.PowerTiers.FirstOrDefault(candidate => candidate.Difficulty == grant.Difficulty)
                     : grant.Difficulty == skillDefinition.Value
                         ? new SkillPowerTierDefinition(grant.Difficulty, skillDefinition.Value, skillDefinition.MaxTargets)
                         : null;
@@ -699,7 +699,7 @@ public static class ContentValidation
                             }
                             else if (hasExplicitTiers && item.Requirements is not null)
                             {
-                                var tier = skillDefinition.PowerTiers!.Single(candidate => candidate.Difficulty == item.Difficulty);
+                                var tier = skillDefinition.PowerTiers!.First(candidate => candidate.Difficulty == item.Difficulty);
                                 var totalJars = item.Requirements.Where(requirement => requirement is not null).Sum(requirement => requirement.Count);
                                 if (totalJars < tier.MinimumTotalJars)
                                     errors.Add(new("order.cost.skillTierMismatch", $"orders[{i}].requirements",
