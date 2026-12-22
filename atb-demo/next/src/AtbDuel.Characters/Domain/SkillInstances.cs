@@ -74,9 +74,13 @@ public sealed class SkillLibrary
     public SkillLibrary(IEnumerable<SkillInstance>? instances = null)
     {
         var map = new Dictionary<SkillInstanceId, SkillInstance>();
+        SkillOwnerRef? libraryOwner = null;
         foreach (var raw in instances ?? [])
         {
             var instance = raw.Validate();
+            if (libraryOwner is not null && libraryOwner != instance.Owner)
+                throw new ArgumentException("A SkillLibrary may contain instances from only one concrete owner.", nameof(instances));
+            libraryOwner = instance.Owner;
             if (!map.TryAdd(instance.Id, instance))
                 throw new ArgumentException($"Duplicate skill instance id '{instance.Id}'.", nameof(instances));
         }
