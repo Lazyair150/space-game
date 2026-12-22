@@ -372,6 +372,31 @@ public sealed class ReplayTests
     }
 
     [Fact]
+    public void Replay_preserves_legacy_submit_plan_commands_without_root_operation_id()
+    {
+        var match = KernelMatch.Create(19, SampleUnits(), skills: Skills);
+        Assert.True(match.BeginBattle());
+        Assert.True(match.AdvanceTick());
+        Assert.True(match.AdvanceTick());
+        var actor = match.State.Battle.PendingUnitId!.Value;
+        var target = match.State.Battle.Units.Single(unit => unit.Side != match.State.Battle.Find(actor)!.Side);
+
+        var submission = match.SubmitPlan(
+            new KernelPlan([new PlanStep(BaselineActions.CombatAttack, target.Id)]),
+            generateRootOperationId: false);
+
+        Assert.True(submission.Accepted, submission.Reject?.ToString());
+        var log = match.ExportReplay();
+        Assert.Null(log.Commands[^1].RootOperationId);
+        Assert.DoesNotContain(match.Events, item => item.RootOperationId is not null);
+
+        var replay = KernelMatch.Replay(log, KernelRuleset.Baseline);
+
+        Assert.True(replay.Ok, replay.Failure?.ToString());
+        Assert.Equal(log.FinalDigest, replay.Match!.ExportReplay().FinalDigest);
+    }
+
+    [Fact]
     public void Rejected_commands_and_failed_submissions_stay_out_of_the_log()
     {
         var match = KernelMatch.Create(3, [UnitSeed.Of(1, 2, weaponTickModifier: 0)]);
