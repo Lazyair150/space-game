@@ -20,7 +20,10 @@ public sealed class PreparationSession
         string ReserveWeaponId,
         IReadOnlyList<PreparationProducerSelection> Producers,
         IReadOnlyList<PreparationWorkbenchSelection> Workbenches,
-        IReadOnlyList<PreparationOrderSelection> Orders);
+        IReadOnlyList<PreparationOrderSelection> Orders,
+        IReadOnlyList<SkillInstanceId> CharacterSkillInstanceIds,
+        IReadOnlyList<SkillInstanceId> CurrentWeaponSkillInstanceIds,
+        IReadOnlyList<SkillInstanceId> ReserveWeaponSkillInstanceIds);
 
     private readonly ContentPackV2 _content;
     private readonly Dictionary<string, RoleCoreDefinition> _roles;
@@ -28,6 +31,7 @@ public sealed class PreparationSession
     private readonly int _unitCapacity;
     private readonly int _cellsPerSide;
     private readonly Selection?[][] _selections;
+    private readonly SkillLibrary[] _skillInventories;
     private readonly bool[] _locked = [false, false];
     private PreparationStage _stage = PreparationStage.PreparingPlayer0;
     private long _revision;
@@ -49,6 +53,7 @@ public sealed class PreparationSession
         ContentHash = ContentPackV2Codec.ComputeHash(content);
         _roles = content.Roles.ToDictionary(r => r.Id, StringComparer.Ordinal);
         _weapons = content.Weapons.ToDictionary(w => w.Id, StringComparer.Ordinal);
+        _skillInventories = [BuildSkillInventory(0), BuildSkillInventory(1)];
         // CellsPerSide is the only authority for roster capacity. ContentRuleset.UnitsPerSide is
         // retained solely as a legacy v2 serialization alias and never limits a seat.
         _unitCapacity = content.Ruleset.CellsPerSide;
@@ -134,15 +139,27 @@ public sealed class PreparationSession
                         _weapons[selection.ReserveWeaponId].Name,
                         selection.Producers,
                         selection.Workbenches,
-                        selection.Orders));
+                        selection.Orders,
+                        selection.CharacterSkillInstanceIds.Select(id => id.Value).ToArray(),
+                        selection.CurrentWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
+                        selection.ReserveWeaponSkillInstanceIds.Select(id => id.Value).ToArray()));
                 }
             }
 
-            return new PreparationView(_stage, _revision, acting, _locked[0], _locked[1], slots, [], false, _unitCapacity, _cellsPerSide);
+            var inventoryView = _skillInventories[seatIndex].Instances
+                .Select(instance => new PreparationSkillInstanceView(
+                    instance.Id.Value,
+                    instance.DefinitionId,
+                    _content.Skills.Single(skill => skill.Id == instance.DefinitionId).Name,
+                    instance.Kind,
+                    instance.Level,
+                    instance.OrderPlans))
+                .ToArray();
+            return new PreparationView(_stage, _revision, acting, _locked[0], _locked[1], slots, [], false, _unitCapacity, _cellsPerSide, inventoryView);
         }
 
         var revealed = BuildRevealedSlots();
-        return new PreparationView(_stage, _revision, null, _locked[0], _locked[1], [], revealed, _stage == PreparationStage.Revealed, _unitCapacity, _cellsPerSide);
+        return new PreparationView(_stage, _revision, null, _locked[0], _locked[1], [], revealed, _stage == PreparationStage.Revealed, _unitCapacity, _cellsPerSide, []);
     }
 
     /// <summary>
