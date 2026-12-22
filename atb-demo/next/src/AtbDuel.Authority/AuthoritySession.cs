@@ -63,6 +63,7 @@ public sealed partial class AuthoritySession : IDisposable
         _skillInventory = setup.SkillInventory ?? new SkillLibrary(_skillInstances.Values);
         var weaponIds = new Dictionary<UnitId, IReadOnlyDictionary<int, string>>();
         var seeds = new List<UnitSeed>();
+        var skillInstallations = new SkillInstallationRegistry();
 
         _previewForks = new AuthorityPreviewForks(_domains, setup.Skills, _skillInstances);
         _orderBridge = new AuthorityOrderPort(_previewForks, setup.OrderSchedulerBudget, setup.Skills, _skillInstances);
@@ -100,9 +101,8 @@ public sealed partial class AuthoritySession : IDisposable
             _roleIdentities[id] = (unit.RoleId, unit.RoleName);
             var resourceDomain = CharacterDomain.Create(unit.Domain, unit.BackendFactory, unit.LifecycleFactory?.Invoke());
             _domains.Add(id, resourceDomain);
-            var installationRegistry = new SkillInstallationRegistry();
-            var currentWeaponInstance = CreateWeaponInstance(unit.CurrentWeapon, unit.UnitId, 1, installationRegistry);
-            var reserveWeaponInstance = CreateWeaponInstance(unit.ReserveWeapon, unit.UnitId, 2, installationRegistry);
+            var currentWeaponInstance = CreateWeaponInstance(unit.CurrentWeapon, unit.UnitId, 1, skillInstallations);
+            var reserveWeaponInstance = CreateWeaponInstance(unit.ReserveWeapon, unit.UnitId, 2, skillInstallations);
             RoleInstance? roleInstance = null;
             if (currentWeaponInstance is not null && reserveWeaponInstance is not null)
             {
@@ -112,7 +112,7 @@ public sealed partial class AuthoritySession : IDisposable
                     resourceDomain,
                     currentWeaponInstance,
                     reserveWeaponInstance,
-                    installationRegistry);
+                    skillInstallations);
                 InstallExistingSkillInstances(roleInstance, _skillInventory, _skillInstances, unit);
                 _roleInstances.Add(id, roleInstance);
             }
