@@ -311,10 +311,6 @@ public sealed class RoleInstance
         if (!ReferenceEquals(currentWeapon.Skills.Registry, registry)
             || !ReferenceEquals(reserveWeapon.Skills.Registry, registry))
             throw new ArgumentException("Role and weapon skill slots must share one installation registry.", nameof(registry));
-        if (!definition.WeaponCategories.Contains(currentWeapon.Definition.Category, StringComparer.Ordinal)
-            || !definition.WeaponCategories.Contains(reserveWeapon.Definition.Category, StringComparer.Ordinal))
-            throw new ArgumentException("The role cannot equip one of the supplied weapon categories.");
-
         Id = id;
         _weaponSlot1 = currentWeapon;
         _weaponSlot2 = reserveWeapon;
@@ -352,7 +348,12 @@ public sealed class RoleInstance
     /// Returned references are the exact SkillInstance objects in the public inventory.
     /// </summary>
     public IReadOnlyList<SkillInstance> ResolveAvailableSkills(SkillLibrary inventory)
-        => ResolveAvailableSkills(inventory, currentWeaponOrdinal: 1);
+    {
+        var available = Skills.ResolveInstalled(inventory)
+            .Concat(CurrentWeapon.Skills.ResolveInstalled(inventory))
+            .ToArray();
+        return Array.AsReadOnly(available);
+    }
 
     /// <summary>Resolve availability against the authoritative weapon-slot ordinal after a battle-time switch.</summary>
     public IReadOnlyList<SkillInstance> ResolveAvailableSkills(SkillLibrary inventory, int currentWeaponOrdinal)
