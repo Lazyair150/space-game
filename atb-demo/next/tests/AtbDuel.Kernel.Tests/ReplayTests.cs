@@ -319,6 +319,7 @@ public sealed class ReplayTests
         var match = KernelMatch.Create(17, SampleUnits(), skills: Skills);
         Assert.True(match.BeginBattle());
         Assert.True(match.AdvanceTick());
+        Assert.True(match.AdvanceTick());
         var actor = match.State.Battle.PendingUnitId!.Value;
         var target = match.State.Battle.Units.Single(unit => unit.Side != match.State.Battle.Find(actor)!.Side);
         var operationId = new OperationId("intent:0:plan-42");
