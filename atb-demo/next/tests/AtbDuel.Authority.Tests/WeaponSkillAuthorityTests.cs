@@ -6,9 +6,9 @@ using Xunit;
 namespace AtbDuel.Authority.Tests;
 
 /// <summary>
-/// A skill is authored once in the content skill catalog. An order can bind it by skillId;
-/// the acting unit's current weapon category resolves the same kind of definition for the
-/// active <c>combat.skill</c> action. These tests exercise the real Authority -> KernelMatch
+/// Skill definitions are shared content; each weapon definition explicitly grants skill ids,
+/// and the runtime binds them to concrete weapon instances. Only the current weapon contributes
+/// candidates. These tests exercise the real Authority -> KernelMatch
 /// composition, including its character-domain transaction and projection path.
 /// </summary>
 public sealed class WeaponSkillAuthorityTests
@@ -69,7 +69,7 @@ public sealed class WeaponSkillAuthorityTests
         return session;
     }
 
-    private static DuelWeaponDefinition Weapon(string id, string category)
+    private static DuelWeaponDefinition Weapon(string id, string category, string? skillId = null)
         => new(
             id,
             category,
@@ -77,7 +77,10 @@ public sealed class WeaponSkillAuthorityTests
             DamagePerHit: 1,
             HitCount: 1,
             Range: 1,
-            DuelAttackMode.Single);
+            DuelAttackMode.Single,
+            DefaultSkillIds: skillId is not null
+                ? [skillId]
+                : category == Category ? [SkillId] : []);
 
     private static AuthorityUnitSetup Striker(int cell = 3)
         => AuthorityFixtures.Unit(
@@ -147,8 +150,8 @@ public sealed class WeaponSkillAuthorityTests
             Striker() with
             {
                 Hp = 4,
-                CurrentWeapon = Weapon(Current, "staff"),
-                ReserveWeapon = Weapon(Reserve, "staff"),
+                CurrentWeapon = Weapon(Current, "staff", heal.Id),
+                ReserveWeapon = Weapon(Reserve, "staff", heal.Id),
             });
 
         var result = Submit(session, new ActionPlanStep
@@ -412,7 +415,7 @@ public sealed class WeaponSkillAuthorityTests
             [
                 Striker(cell: 3) with
                 {
-                    CurrentWeapon = Weapon(Current, "sword"),
+                    CurrentWeapon = Weapon(Current, "sword", swordSkill.Id),
                     ReserveWeapon = Weapon(Reserve, Category),
                 },
                 AuthorityFixtures.Unit(2, PlayerSide.Player1, cell: 4, baseTick: 50, maxHp: 10),
