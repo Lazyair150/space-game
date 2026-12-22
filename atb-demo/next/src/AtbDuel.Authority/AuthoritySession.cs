@@ -33,6 +33,8 @@ public sealed partial class AuthoritySession : IDisposable
     private readonly AuthoritySetup _setup;
     private readonly KernelMatch _match;
     private readonly IReadOnlyDictionary<string, SkillInstance> _skillInstances;
+    private readonly SkillLibrary _skillInventory;
+    private readonly Dictionary<UnitId, RoleInstance> _roleInstances = [];
     private readonly AuthorityDomainStore _domains = new();
     private readonly Dictionary<UnitId, KernelSide> _sides;
     private readonly Dictionary<UnitId, (string? Id, string? Name)> _roleIdentities;
@@ -58,6 +60,7 @@ public sealed partial class AuthoritySession : IDisposable
         _sides = [];
         _roleIdentities = [];
         _skillInstances = BuildSkillInstances(setup);
+        _skillInventory = new SkillLibrary(_skillInstances.Values);
         var weaponIds = new Dictionary<UnitId, IReadOnlyDictionary<int, string>>();
         var seeds = new List<UnitSeed>();
 
@@ -95,10 +98,46 @@ public sealed partial class AuthoritySession : IDisposable
             var kernelSide = (KernelSide)(int)unit.Side;
             _sides[id] = kernelSide;
             _roleIdentities[id] = (unit.RoleId, unit.RoleName);
-            _domains.Add(id, CharacterDomain.Create(unit.Domain, unit.BackendFactory, unit.LifecycleFactory?.Invoke()));
+            var resourceDomain = CharacterDomain.Create(unit.Domain, unit.BackendFactory, unit.LifecycleFactory?.Invoke());
+            _domains.Add(id, resourceDomain);
+            var installationRegistry = new SkillInstallationRegistry();
+            var currentWeaponInstance = CreateWeaponInstance(unit.CurrentWeapon, unit.UnitId, 1, installationRegistry);
+            var reserveWeaponInstance = CreateWeaponInstance(unit.ReserveWeapon, unit.UnitId, 2, installationRegistry);
+            RoleInstance? roleInstance = null;
+            if (currentWeaponInstance is not null && reserveWeaponInstance is not null)
+            {
+                roleInstance = new RoleInstance(
+                    new RoleInstanceId($"unit:{unit.UnitId}"),
+                    role,
+                    resourceDomain,
+                    currentWeaponInstance,
+                    reserveWeaponInstance,
+                    installationRegistry);
+                InstallExistingSkillInstances(roleInstance, _skillInventory, _skillInstances, unit.UnitId);
+                _roleInstances.Add(id, roleInstance);
+            }
+
             var map = new Dictionary<int, string>();
             var current = BuildWeaponProfile(unit, unit.CurrentWeapon, 1);
             var reserve = BuildWeaponProfile(unit, unit.ReserveWeapon, 2);
+            if (roleInstance is not null && current is not null)
+            {
+                var weapon = roleInstance.WeaponAtOrdinal(1);
+                current = current with
+                {
+                    Id = weapon.Id.Value,
+                    SkillIds = weapon.Skills.ResolveInstalled(_skillInventory).Select(skill => skill.Id.Value).ToArray(),
+                };
+            }
+            if (roleInstance is not null && reserve is not null)
+            {
+                var weapon = roleInstance.WeaponAtOrdinal(2);
+                reserve = reserve with
+                {
+                    Id = weapon.Id.Value,
+                    SkillIds = weapon.Skills.ResolveInstalled(_skillInventory).Select(skill => skill.Id.Value).ToArray(),
+                };
+            }
             if (current is not null)
             {
                 map[1] = current.Id;
@@ -119,14 +158,16 @@ public sealed partial class AuthoritySession : IDisposable
                 unit.Hp,
                 currentWeapon: current,
                 reserveWeapon: reserve,
-                characterSkillIds: _skillInstances.Values
-                    .Where(instance => instance.Owner.Kind == SkillOwnerKind.Character
-                        && string.Equals(instance.Owner.OwnerId,
-                            unit.UnitId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                            StringComparison.Ordinal))
-                    .Select(instance => instance.Id.Value)
-                    .OrderBy(id => id, StringComparer.Ordinal)
-                    .ToArray()));
+                characterSkillIds: roleInstance is not null
+                    ? roleInstance.Skills.ResolveInstalled(_skillInventory).Select(instance => instance.Id.Value).OrderBy(skillId => skillId, StringComparer.Ordinal).ToArray()
+                    : _skillInstances.Values
+                        .Where(instance => instance.Owner.Kind == SkillOwnerKind.Character
+                            && string.Equals(instance.Owner.OwnerId,
+                                unit.UnitId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                                StringComparison.Ordinal))
+                        .Select(instance => instance.Id.Value)
+                        .OrderBy(skillId => skillId, StringComparer.Ordinal)
+                        .ToArray()));
         }
 
         _match = KernelMatch.Create(
@@ -320,6 +361,81 @@ public sealed partial class AuthoritySession : IDisposable
                 $"Skill instance '{instance.Id}' has a non-legacy order difficulty without explicit skill power tiers.");
         }
 
+    }
+
+    private static WeaponInstance? CreateWeaponInstance(
+        DuelWeaponDefinition? weapon,
+        int unitId,
+        int ordinal,
+        SkillInstallationRegistry registry)
+    {
+        if (weapon is null)
+            return null;
+
+        var definition = new WeaponDefinition(
+            weapon.Id,
+            weapon.Id,
+            weapon.CategoryId,
+            weapon.HitCount,
+            weapon.DamagePerHit,
+            weapon.Range,
+            weapon.AttackMode switch
+            {
+                DuelAttackMode.Single => WeaponTargetMode.Single,
+                DuelAttackMode.Group => WeaponTargetMode.Group,
+                DuelAttackMode.Random => WeaponTargetMode.Random,
+                _ => throw new ArgumentOutOfRangeException(nameof(weapon), "Unknown weapon attack mode."),
+            },
+            weapon.TickModifier,
+            "runtime",
+            SkillSlotCapacity: weapon.SkillSlotCapacity);
+        return new WeaponInstance(
+            new WeaponInstanceId($"unit:{unitId}/weapon:{ordinal}"),
+            definition,
+            registry);
+    }
+
+    private static void InstallExistingSkillInstances(
+        RoleInstance role,
+        SkillLibrary inventory,
+        IReadOnlyDictionary<string, SkillInstance> instances,
+        int unitId)
+    {
+        var characterOwnerId = unitId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var characterSkills = instances.Values
+            .Where(instance => instance.Owner.Kind == SkillOwnerKind.Character
+                && string.Equals(instance.Owner.OwnerId, characterOwnerId, StringComparison.Ordinal))
+            .OrderBy(instance => instance.Id.Value, StringComparer.Ordinal)
+            .ToArray();
+        Install(characterSkills, role.Skills, "character");
+
+        for (var ordinal = 1; ordinal <= 2; ordinal++)
+        {
+            var weaponOwnerId = $"unit:{unitId}/weapon:{ordinal}";
+            var weaponSkills = instances.Values
+                .Where(instance => instance.Owner.Kind == SkillOwnerKind.Weapon
+                    && string.Equals(instance.Owner.OwnerId, weaponOwnerId, StringComparison.Ordinal))
+                .OrderBy(instance => instance.Id.Value, StringComparer.Ordinal)
+                .ToArray();
+            Install(weaponSkills, role.WeaponAtOrdinal(ordinal).Skills, $"weapon:{ordinal}");
+        }
+
+        void Install(IReadOnlyList<SkillInstance> skills, SkillSlotCollection slots, string ownerLabel)
+        {
+            if (skills.Count > slots.Capacity)
+                throw new ArgumentException(
+                    $"Unit {unitId} {ownerLabel} has {skills.Count} skills but only {slots.Capacity} skill slots.",
+                    nameof(instances));
+
+            for (var index = 0; index < skills.Count; index++)
+            {
+                var result = slots.Install(index, skills[index].Id, inventory);
+                if (!result.Accepted)
+                    throw new ArgumentException(
+                        $"Unit {unitId} {ownerLabel} could not install skill '{skills[index].Id}': {result.Reject}.",
+                        nameof(instances));
+            }
+        }
     }
 
     private static WeaponProfile? BuildWeaponProfile(AuthorityUnitSetup unit, DuelWeaponDefinition? weapon, int ordinal)
