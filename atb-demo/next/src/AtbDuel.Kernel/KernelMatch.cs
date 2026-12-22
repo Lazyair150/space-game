@@ -765,6 +765,25 @@ internal sealed class KernelMatch
                 RegistryRecordKind.ActionSlot, unitSubject, "baseline.combat", tick, StateFactVisibility.OwnerPrivate,
                 LockSlot: ActionLockSlot.Combat), facts);
 
+            foreach (var skillInstanceId in unit.CharacterSkillIds ?? [])
+            {
+                if (!_skills.TryGetValue(skillInstanceId, out var characterSkill))
+                {
+                    throw new InvalidOperationException(
+                        $"Character {unit.Id} references unknown skill instance '{skillInstanceId}'.");
+                }
+
+                registry.Register(new RegistryRecord(
+                    StateSubjects.CharacterSkillSource(unit.Id, skillInstanceId),
+                    RegistryRecordKind.AbilitySource,
+                    unitSubject,
+                    "character.skill:" + skillInstanceId,
+                    tick,
+                    StateFactVisibility.OwnerPrivate,
+                    AbilityKind: AbilitySourceKind.CharacterSkill,
+                    Skill: characterSkill), facts);
+            }
+
             foreach (var weapon in new[] { unit.Current, unit.Reserve })
             {
                 if (weapon is null)
@@ -807,7 +826,8 @@ internal sealed class KernelMatch
                         StateFactVisibility.OwnerPrivate,
                         AbilityKind: AbilitySourceKind.WeaponSkill,
                         WeaponInstance: weapon.InstanceId,
-                        WeaponSkill: skill), facts);
+                        WeaponSkill: skill,
+                        Skill: skill), facts);
                 }
             }
         }
