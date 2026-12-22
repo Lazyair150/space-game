@@ -42,8 +42,8 @@ public enum SkillTargetSide
 }
 
 /// <summary>
-/// Static skill catalog entry. The type describes metadata only: no effect, targeting, cost or
-/// activation rule is bound to this declaration in S1-b.
+/// Shared skill definition: effect and targeting semantics plus explicitly authored power tiers.
+/// Ownership and order plans live on concrete SkillInstances, never on this shared definition.
 /// </summary>
 public sealed record SkillDefinition(
     string Id,
@@ -59,7 +59,7 @@ public sealed record SkillDefinition(
     string? Note = null,
     IReadOnlyList<SkillPowerTierDefinition>? PowerTiers = null);
 
-/// <summary>Explicit effect variant selected by an order's authored difficulty tier.</summary>
+/// <summary>Explicit effect variant and minimum resource cost selected by an order-plan difficulty tier.</summary>
 public sealed record SkillPowerTierDefinition(
     int Difficulty,
     int Value,
