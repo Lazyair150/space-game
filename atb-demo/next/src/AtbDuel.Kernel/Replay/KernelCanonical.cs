@@ -263,6 +263,8 @@ internal static class KernelCanonical
             if (record.OrderId is int orderId) w.WriteInt(orderId);
             w.WriteBool(record.WeaponSkill is not null);
             if (record.WeaponSkill is SkillProfile weaponSkill) WriteSkillProfile(w, weaponSkill);
+            w.WriteBool(record.Skill is not null);
+            if (record.Skill is SkillProfile skill) WriteSkillProfile(w, skill);
             w.WriteBool(record.OrderStage is not null);
             if (record.OrderStage is OrderStageTransition orderStage) WriteOrderStage(w, orderStage);
         }
