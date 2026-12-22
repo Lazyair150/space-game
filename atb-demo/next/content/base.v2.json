@@ -1,7 +1,7 @@
 {
-  "contentVersion": "2.6.0",
+  "contentVersion": "2.7.0",
   "packId": "base",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "weaponCategories": [
     {
       "id": "axe_hammer",
