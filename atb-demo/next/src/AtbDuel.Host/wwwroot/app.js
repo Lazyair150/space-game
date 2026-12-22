@@ -2085,7 +2085,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
         `${prepShapeName(prep, req.shape ?? req.shapeId)} × ${req.count} · ${prepLiquidName(req.liquid)}`
       ).join("，");
       const row = el("div", "requirement-row");
-      row.appendChild(el("div", "", `${orderDefinition?.definitionId ?? plan.orderDefinitionId} · 模板预估档位 ${plan.difficulty} · ${effectSummary} · 执行时按实际 Jar 需求重新计算${summary ? " · " + summary : ""}`));
+      row.appendChild(el("div", "", `${orderDefinition?.definitionId ?? plan.orderDefinitionId} · 预估技能效果档位 ${plan.difficulty} · ${effectSummary} · 执行时按实际 Jar 需求重新计算${summary ? " · " + summary : ""}`));
       row.appendChild(button("移除方案", () => {
         editor.skillOrderPlans = editor.skillOrderPlans.filter(item => item !== plan);
         render();
