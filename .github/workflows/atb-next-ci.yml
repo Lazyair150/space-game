@@ -3,7 +3,7 @@ name: ATB Next CI
 on:
   push:
     branches:
-      - 'zcode[+]'
+      - 'zcode*'
     paths:
       - "atb-demo/**"
       - ".github/workflows/atb-next-ci.yml"
