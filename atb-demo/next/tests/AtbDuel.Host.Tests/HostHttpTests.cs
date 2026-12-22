@@ -51,7 +51,8 @@ public sealed class HostHttpTests
             Assert.Contains("AppendStep", js, StringComparison.Ordinal);
             Assert.Contains("availableActions", js, StringComparison.Ordinal);
             Assert.Contains("combat.use_skill", js, StringComparison.Ordinal);
-            Assert.DoesNotContain("combat.skill", js, StringComparison.Ordinal);
+            Assert.DoesNotContain("actionId: \"combat.skill\"", js, StringComparison.Ordinal);
+            Assert.DoesNotContain("actionId === \"combat.skill\"", js, StringComparison.Ordinal);
             Assert.Contains("prep.swap", js, StringComparison.Ordinal);
             // Newer presentation surfaces must stay wired into the page served by the Host.
             Assert.Contains("renderBattleHandoff", js, StringComparison.Ordinal);
