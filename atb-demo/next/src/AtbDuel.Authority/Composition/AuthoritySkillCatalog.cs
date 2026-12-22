@@ -187,6 +187,8 @@ internal static class AuthoritySkillCatalog
             resolvedPlanId = "legacy:" + definition.DefinitionId + ":" + definition.Difficulty;
         }
 
+        if (skill.PowerTiers is not { Count: > 0 } && definition.Difficulty != skill.Value)
+            return null;
         var tier = skill.PowerTiers is { Count: > 0 }
             ? SkillPowerTierResolver.Resolve(skill, definition.Difficulty)
             : new SkillPowerTierDefinition(definition.Difficulty, skill.Value, skill.MaxTargets);
