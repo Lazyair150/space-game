@@ -2030,7 +2030,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
         `${prepShapeName(prep, req.shape ?? req.shapeId)} × ${req.count} · ${prepLiquidName(req.liquid)}`
       ).join("，");
       const row = el("div", "requirement-row");
-      row.appendChild(el("div", "", `${orderDefinition?.definitionId ?? plan.orderDefinitionId} · 难度 ${plan.difficulty} · ${effectSummary}${summary ? " · " + summary : ""}`));
+      row.appendChild(el("div", "", `${orderDefinition?.definitionId ?? plan.orderDefinitionId} · 技能效果档位 ${plan.difficulty} · ${effectSummary}${summary ? " · " + summary : ""}`));
       row.appendChild(button("移除方案", () => {
         editor.skillOrderPlans = editor.skillOrderPlans.filter(item => item !== plan);
         render();
@@ -2052,7 +2052,13 @@ function prepSkillEquipmentEditor(prep, editor, role) {
           skillInstanceId: skill.instanceId,
           planId: `${skill.instanceId}/plan:${orderDefinitionId}`,
           orderDefinitionId,
-          difficulty: order.difficulty,
+          difficulty: (() => {
+            const totalJars = (order.requirements ?? []).reduce((sum, requirement) => sum + requirement.count, 0);
+            const definition = prepSkill(prep, skill.definitionId);
+            const tiers = (definition?.powerTiers ?? []).filter(tier => tier.minimumTotalJars <= totalJars)
+              .sort((a, b) => a.minimumTotalJars - b.minimumTotalJars || a.difficulty - b.difficulty);
+            return tiers.at(-1)?.difficulty ?? order.difficulty;
+          })(),
         });
         render();
       }));
@@ -2231,7 +2237,7 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
   orderHead.appendChild(el("b", "", `订单与技能 · ${editor.orders.length}`));
   orderHead.appendChild(button("清空", () => { editor.orders = []; render(); }, "ghost small"));
   order.appendChild(orderHead);
-  order.appendChild(el("div", "loadout-sub", "订单只声明资源需求与难度，不直接拥有技能。技能实例在上方配置自己的启动订单方案组；订单 Delivered 后，Authority 按技能实例的方案绑定触发效果。"));
+  order.appendChild(el("div", "loadout-sub", "订单只声明具体 Jar 资源需求，不直接拥有技能。每个 SkillInstance 配置自己的启动订单方案组；Authority 根据订单实际 Jar 总需求，选择该技能满足门槛的最强效果档位。订单 Delivered 后才触发效果。"));
   for (const item of editor.orders) {
     const row = el("div", "loadout-item");
     const rowHead = el("div", "loadout-item-head");
@@ -2241,7 +2247,7 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
     const grid = el("div", "loadout-fields");
     grid.appendChild(prepSelect("订单类型", item.type, [{ value: "A", label: "A 型" }, { value: "B", label: "B 型" }], (value) => { item.type = value; render(); }));
     row.appendChild(grid);
-    row.appendChild(el("div", "loadout-sub", `资源难度 ${item.difficulty}（由订单模板定义）；技能效果强度由绑定该订单的 SkillInstance 启动方案决定。需求液性固定为${prepLiquidName(liquid)}。`));
+    row.appendChild(el("div", "loadout-sub", `Jar 资源需求总量 ${item.requirements.reduce((sum, requirement) => sum + requirement.count, 0)}；技能效果档位由每个 SkillInstance 自己的资源门槛决定。需求液性固定为${prepLiquidName(liquid)}。`));
     for (const req of item.requirements ?? []) {
       const reqRow = el("div", "requirement-row");
       reqRow.appendChild(prepSelect("需求形状", prepShapeId(req.shape ?? req.shapeId), (prep.shapes ?? []).map((shape) => ({ value: shape.id, label: shape.name })), (value) => { req.shape = prepShapeValue(value); render(); }));
@@ -2265,7 +2271,8 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
   const usedOrders = new Set(editor.orders.map((item) => item.definitionId));
   const orderOptions = (prep.orders ?? []).map((item) => {
       const used = usedOrders.has(item.definitionId);
-      return { value: item.definitionId, label: `${item.definitionId} · ${item.type}型 · 资源难度 ${item.difficulty}${used ? "（已选）" : ""}`, disabled: used };
+      const jarDemand = (item.requirements ?? []).reduce((sum, requirement) => sum + requirement.count, 0);
+      return { value: item.definitionId, label: `${item.definitionId} · ${item.type}型 · Jar 需求 ${jarDemand}${used ? "（已选）" : ""}`, disabled: used };
     });
   order.appendChild(prepLibraryAdd(
     prep, "订单/技能库", orderOptions,
