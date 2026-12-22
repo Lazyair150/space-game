@@ -126,16 +126,15 @@ public enum OrderType
 public sealed record OrderRequirement(ShapeId Shape, LiquidKind Liquid, int Count);
 
 /// <summary>
-/// Order module definition: resource demand passed to the embedded solver plus its content-level
-/// binding to one authored skill. The binding is delivered as data; only the Kernel applies the
-/// bound effect and only after a Delivered terminal outcome (ADR-0023).
+/// Order module definition: resource demand passed to the embedded solver. Skill bindings belong
+/// to SkillInstance-owned order plans; SkillId remains a migration-only legacy field and is not
+/// used by the new combat.use_skill path.
 /// </summary>
 public sealed record OrderModuleDefinition(
     string DefinitionId,
     OrderType Type,
     IReadOnlyList<OrderRequirement> Requirements,
     int Difficulty = 0,
-    [Obsolete("Order definitions describe resource recipes. Bind them to SkillInstances through SkillOrderPlanGrantDefinition.")]
     string? SkillId = null);
 
 /// <summary>
