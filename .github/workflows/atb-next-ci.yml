@@ -60,12 +60,21 @@ jobs:
           if [ "$ready" -ne 1 ]; then cat /tmp/atb-host.log; exit 1; fi
           browser_bin="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
           test -n "$browser_bin"
-          "$browser_bin" --headless=new --no-sandbox --disable-dev-shm-usage --disable-gpu --no-first-run --no-default-browser-check --remote-debugging-port=9224 --remote-allow-origins='*' --user-data-dir=/tmp/atb-browser-profile http://127.0.0.1:5188/ > /tmp/atb-browser.log 2>&1 &
-          browser_pid=$!
           browser_ready=0
-          for attempt in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:9224/json/version > /tmp/atb-browser-version.json; then browser_ready=1; break; fi
-            sleep 0.2
+          for browser_attempt in 1 2 3; do
+            profile="/tmp/atb-browser-profile-$browser_attempt"
+            rm -rf "$profile"
+            "$browser_bin" --headless=new --no-sandbox --disable-dev-shm-usage --disable-gpu --no-first-run --no-default-browser-check --remote-debugging-port=9224 --remote-allow-origins='*' --user-data-dir="$profile" http://127.0.0.1:5188/ > /tmp/atb-browser.log 2>&1 &
+            browser_pid=$!
+            for attempt in $(seq 1 150); do
+              if curl --fail --silent http://127.0.0.1:9224/json/version > /tmp/atb-browser-version.json; then browser_ready=1; break; fi
+              if ! kill -0 "$browser_pid" 2>/dev/null; then break; fi
+              sleep 0.2
+            done
+            if [ "$browser_ready" -eq 1 ]; then break; fi
+            kill "$browser_pid" 2>/dev/null || true
+            wait "$browser_pid" 2>/dev/null || true
+            browser_pid=""
           done
           if [ "$browser_ready" -ne 1 ]; then cat /tmp/atb-browser.log; exit 1; fi
           node tests/browser/HostBrowserSmoke.mjs
