@@ -455,6 +455,14 @@ public sealed class ResourceTransferAuthorityTests
         Assert.Throws<InvalidOperationException>(() => session.Resume());
         Assert.Equal(AuthoritySessionStatus.Faulted, session.Status);
         Assert.Equal(AuthoritySessionStatus.Faulted, session.ExportProjectedReplay(ViewerScope.Player0).FinalView.Status);
+
+        var quarantinedView = AuthorityFixtures.Json(session.GetView(ViewerScope.Spectator));
+        var quarantinedEvents = AuthorityFixtures.Json(session.GetEventsAfter(ViewerScope.Spectator, 0));
+        var quarantinedDigest = session.ExportReplayDigest();
+        Assert.False(session.AdminKill(3));
+        Assert.Equal(quarantinedView, AuthorityFixtures.Json(session.GetView(ViewerScope.Spectator)));
+        Assert.Equal(quarantinedEvents, AuthorityFixtures.Json(session.GetEventsAfter(ViewerScope.Spectator, 0)));
+        Assert.Equal(quarantinedDigest, session.ExportReplayDigest());
     }
 
     [Fact]
@@ -643,4 +651,61 @@ public sealed class ResourceTransferAuthorityTests
             baseToken,
             Assert.Single(session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts).Token);
     }
+    [Fact]
+    public void Draft_swap_candidates_use_private_post_transfer_domains_and_cancel_without_committing()
+    {
+        var (session, factory) = CreateSwap(
+            seedX: backend =>
+            {
+                InstallSeedWorkbench(backend, Wood, LiquidKind.Yin);
+                SeedLiquid(backend, LiquidKind.Yin, 2);
+                SeedJar(backend, Wood, LiquidKind.Empty);
+                SeedJar(backend, Wood, LiquidKind.Empty);
+            },
+            seedY: backend => InstallSeedWorkbench(backend, Wood, LiquidKind.Yin));
+        using var _ = session;
+        var order = AuthorityFixtures.InstallOrder(session, 1, "transfer-draft-candidate-order");
+        AuthorityFixtures.Begin(session, "transfer-draft-candidate-begin");
+        ReachFirstPending(session);
+
+        var beforeView = AuthorityFixtures.Json(session.GetView(ViewerScope.Player0));
+        var beforeSpectator = AuthorityFixtures.Json(session.GetView(ViewerScope.Spectator));
+        var beforeX = AuthorityFixtures.Json(factory.Backends[1].CaptureResourceDetails());
+        var beforeY = AuthorityFixtures.Json(factory.Backends[2].CaptureResourceDetails());
+        var beforeReadout = Assert.Single(
+            session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts);
+        Assert.True(beforeReadout.Feasible);
+        var beforeToken = beforeReadout.Token;
+
+        var opened = session.OpenActionDraft(PlayerSide.Player0);
+        Assert.True(opened.Accepted);
+        var draftId = opened.Draft!.DraftId;
+        var appended = session.TryAppendActionDraftStep(
+            PlayerSide.Player0,
+            draftId,
+            new ActionPlanStep { ActionId = "prep.swap", TargetUnitId = 2 });
+        Assert.True(appended.Accepted, $"{appended.Reject}/{appended.ActionReject?.Code}");
+
+        var draftReadout = Assert.Single(
+            appended.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts);
+        Assert.True(draftReadout.Feasible);
+        Assert.Equal(order.Id.Value, draftReadout.ModuleId);
+        Assert.NotEqual(beforeToken, draftReadout.Token);
+
+        var candidate = Assert.Single(
+            session.GetActionCandidates(PlayerSide.Player0),
+            c => c.ActionId == "combat.order");
+        Assert.Equal(order.Id.Value, candidate.OptionId);
+        Assert.Equal(draftReadout.Token, candidate.OptionVersion);
+
+        var rolledBack = session.RollbackActionDraft(PlayerSide.Player0, draftId, 0);
+        Assert.True(rolledBack.Accepted, $"{rolledBack.Reject}/{rolledBack.ActionReject?.Code}");
+        Assert.True(session.CancelActionDraft(PlayerSide.Player0, draftId).Accepted);
+
+        Assert.Equal(beforeView, AuthorityFixtures.Json(session.GetView(ViewerScope.Player0)));
+        Assert.Equal(beforeSpectator, AuthorityFixtures.Json(session.GetView(ViewerScope.Spectator)));
+        Assert.Equal(beforeX, AuthorityFixtures.Json(factory.Backends[1].CaptureResourceDetails()));
+        Assert.Equal(beforeY, AuthorityFixtures.Json(factory.Backends[2].CaptureResourceDetails()));
+    }
+
 }
