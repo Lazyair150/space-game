@@ -5,11 +5,11 @@ on:
     branches:
       - skill-domain-rework
     paths:
-      - "atb-demo/next/**"
+      - "atb-demo/**"
       - ".github/workflows/atb-next-ci.yml"
   pull_request:
     paths:
-      - "atb-demo/next/**"
+      - "atb-demo/**"
       - ".github/workflows/atb-next-ci.yml"
 
 permissions:
