@@ -57,7 +57,9 @@ public sealed partial class AuthoritySession
                 step.ActionId,
                 step.TargetUnitId is int target ? new UnitId(target) : null,
                 step.OptionId,
-                step.OptionVersion);
+                step.OptionVersion,
+                step.SkillInstanceId,
+                step.SkillOrderPlanId);
         }
 
         _orderBridge.BeginPreviewSimulation();
