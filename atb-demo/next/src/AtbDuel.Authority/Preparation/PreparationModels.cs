@@ -63,7 +63,8 @@ public sealed record PreparationSlotSelection(
     IReadOnlyList<string>? CharacterSkillInstanceIds = null,
     IReadOnlyList<string>? CurrentWeaponSkillInstanceIds = null,
     IReadOnlyList<string>? ReserveWeaponSkillInstanceIds = null,
-    IReadOnlyList<PreparationSkillOrderPlanSelection>? SkillOrderPlans = null);
+    IReadOnlyList<PreparationSkillOrderPlanSelection>? SkillOrderPlans = null,
+    IReadOnlyList<PreparationSkillLevelSelection>? SkillLevels = null);
 
 /// <summary>
 /// A seat-private draft slot. Nullable selection fields mean the slot is empty. Reserve is only
@@ -137,3 +138,6 @@ public sealed record PreparationSkillOrderPlanSelection(
     string PlanId,
     string OrderDefinitionId,
     int Difficulty);
+
+/// <summary>Configured level of one concrete public SkillInstance.</summary>
+public sealed record PreparationSkillLevelSelection(string SkillInstanceId, int Level);
