@@ -323,7 +323,8 @@
         {
           "difficulty": 5,
           "value": 5,
-          "maxTargets": 1
+          "maxTargets": 1,
+          "minimumTotalJars": 2
         }
       ]
     },
@@ -343,7 +344,8 @@
         {
           "difficulty": 3,
           "value": 3,
-          "maxTargets": 1
+          "maxTargets": 1,
+          "minimumTotalJars": 2
         }
       ]
     },
@@ -363,7 +365,8 @@
         {
           "difficulty": 5,
           "value": 5,
-          "maxTargets": 1
+          "maxTargets": 1,
+          "minimumTotalJars": 3
         }
       ]
     },
@@ -383,7 +386,8 @@
         {
           "difficulty": 4,
           "value": 4,
-          "maxTargets": 1
+          "maxTargets": 1,
+          "minimumTotalJars": 3
         }
       ]
     },
@@ -403,7 +407,8 @@
         {
           "difficulty": 2,
           "value": 2,
-          "maxTargets": 1
+          "maxTargets": 1,
+          "minimumTotalJars": 2
         }
       ]
     },
@@ -423,7 +428,8 @@
         {
           "difficulty": 3,
           "value": 3,
-          "maxTargets": 2
+          "maxTargets": 2,
+          "minimumTotalJars": 3
         }
       ]
     }
