@@ -407,6 +407,7 @@ public sealed class ContentModelTests
 
         var roleOwnedPlan = valid with
         {
+            Weapons = [valid.Weapons[0] with { DefaultSkillIds = [] }],
             Skills = valid.Skills.Select(skill => skill.Id == "sk-blade"
                 ? skill with { Kind = SkillKind.Character }
                 : skill).ToArray(),
