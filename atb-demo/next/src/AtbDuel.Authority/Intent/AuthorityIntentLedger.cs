@@ -75,6 +75,17 @@ internal sealed class AuthorityIntentLedger
         }
     }
 
+    /// <summary>
+    /// Produces a deterministic match-local operation identity. Intent ids are seat-scoped,
+    /// so the seat is part of the root identity and cannot collide with the other command stream.
+    /// </summary>
+    public static OperationId CreateOperationId(PlayerSide seat, string intentId)
+    {
+        if (string.IsNullOrWhiteSpace(intentId))
+            throw new ArgumentException("Intent id is required.", nameof(intentId));
+        return new OperationId($"intent:{(int)seat}:{intentId}");
+    }
+
     public static string Fingerprint(IntentEnvelope envelope)
     {
         var steps = envelope.Plan is null || envelope.Plan.Steps is null
