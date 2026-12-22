@@ -436,19 +436,36 @@ public sealed record ProjectedSkillOrderPlan
 {
     public required string Id { get; init; }
     public required string OrderDefinitionId { get; init; }
+    /// <summary>Resolved skill effect-tier key, not the order template difficulty.</summary>
     public required int Difficulty { get; init; }
     public required int EffectValue { get; init; }
     public required int MaxTargets { get; init; }
     public required int MinimumTotalJars { get; init; }
+    public int Range { get; init; }
+    public string? Effect { get; init; }
+    public string? TargetSide { get; init; }
+    public string? TargetMode { get; init; }
+    public decimal? EffectMultiplier { get; init; }
+    public bool AllowSelf { get; init; }
 }
 
-/// <summary>Owner-only identity and plan list for one concrete character/weapon skill instance.</summary>
+/// <summary>Owner-only identity and plan list for one concrete skill instance.</summary>
 public sealed record ProjectedSkillInstance
 {
     public required string Id { get; init; }
     public required string DefinitionId { get; init; }
     public required string Name { get; init; }
+    public required string Kind { get; init; }
+    public required int Level { get; init; }
     public required IReadOnlyList<ProjectedSkillOrderPlan> OrderPlans { get; init; }
+}
+
+/// <summary>Owner-only view of one fixed-capacity installation slot.</summary>
+public sealed record ProjectedSkillSlot
+{
+    public required string Id { get; init; }
+    public required string Kind { get; init; }
+    public string? InstalledSkillId { get; init; }
 }
 
 /// <summary>
@@ -459,12 +476,19 @@ public sealed record OwnerUnitProjection
 {
     public required int UnitId { get; init; }
     public required OwnerDomainProjection Domain { get; init; }
+    public string? RoleInstanceId { get; init; }
     public string? CurrentWeaponId { get; init; }
     public string? ReserveWeaponId { get; init; }
+    public string? CurrentWeaponInstanceId { get; init; }
+    public string? ReserveWeaponInstanceId { get; init; }
     public ProjectedWeapon? CurrentWeapon { get; init; }
     public ProjectedWeapon? ReserveWeapon { get; init; }
+    public IReadOnlyList<ProjectedSkillSlot> CharacterSkillSlots { get; init; } = [];
+    public IReadOnlyList<ProjectedSkillSlot> CurrentWeaponSkillSlots { get; init; } = [];
+    public IReadOnlyList<ProjectedSkillSlot> ReserveWeaponSkillSlots { get; init; } = [];
     public IReadOnlyList<ProjectedSkillInstance> CharacterSkills { get; init; } = [];
     public IReadOnlyList<ProjectedSkillInstance> CurrentWeaponSkills { get; init; } = [];
+    public IReadOnlyList<ProjectedSkillInstance> ReserveWeaponSkills { get; init; } = [];
 }
 
 /// <summary>
