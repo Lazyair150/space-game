@@ -780,7 +780,8 @@ public sealed partial class AuthoritySession : IDisposable
         try
         {
             _orderBridge.BeginPreviewSimulation();
-            submission = _match.SubmitPlan(new KernelPlan(steps));
+            var operationId = AuthorityIntentLedger.CreateOperationId(seat, envelope.IntentId);
+            submission = _match.SubmitPlan(new KernelPlan(steps), operationId);
             if (!submission.Accepted)
             {
                 _domains.AbortTransaction();
