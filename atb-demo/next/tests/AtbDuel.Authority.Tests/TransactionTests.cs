@@ -304,8 +304,9 @@ public sealed class TransactionTests
             "_intents",
             BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(ledgerField);
-        var ledger = Assert.NotNull(ledgerField!.GetValue(session));
-        var field = ledger.GetType().GetField("_history", BindingFlags.Instance | BindingFlags.NonPublic);
+        var ledger = ledgerField!.GetValue(session);
+        Assert.NotNull(ledger);
+        var field = ledger!.GetType().GetField("_history", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(field);
         var history = Assert.IsType<List<Action<AuthoritySession>>>(field!.GetValue(ledger));
         Assert.NotEmpty(history);
