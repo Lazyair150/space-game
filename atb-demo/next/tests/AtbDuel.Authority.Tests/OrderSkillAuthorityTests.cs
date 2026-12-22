@@ -203,7 +203,7 @@ public sealed class OrderSkillAuthorityTests
     [Fact]
     public void Role_default_skill_is_materialized_projected_and_registered_without_prebuilt_instance_setup()
     {
-        const string instanceId = "unit:1/character/skill:sk_test";
+        const string instanceId = "unit:1/character/skill:sk_character_test";
         var baseRole = AuthorityFixtures.Role();
         var role = baseRole with
         {
