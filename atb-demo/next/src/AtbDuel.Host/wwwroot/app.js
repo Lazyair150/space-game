@@ -595,6 +595,8 @@ function appendDomain(root, view, own = ownUnit(view)) {
     appendResourceFlowBoard(root, domain.world);
   }
 
+  appendSkillInstanceCatalog(root, own);
+
   root.appendChild(el("div", "group-label", "模块实例"));
   for (const module of domain.modules) {
     const row = el("div", "module");
@@ -635,6 +637,36 @@ function appendDomain(root, view, own = ownUnit(view)) {
   appendProjectedDetails(root, own);
 }
 
+function appendSkillInstanceCatalog(root, own) {
+  const sections = [
+    { label: "角色技能（角色实例授予）", source: "角色技能", items: own.characterSkills ?? [] },
+    { label: "当前武器技能（" + (own.currentWeaponId ? weaponName(own.currentWeaponId) : "无当前武器") + "）", source: "当前武器技能", items: own.currentWeaponSkills ?? [] },
+  ];
+  root.appendChild(el("div", "group-label", "技能实例与订单方案（真实拥有关系 · 只读）"));
+  for (const section of sections) {
+    root.appendChild(el("div", "skill-source-label", section.label));
+    if (!section.items.length) { root.appendChild(el("div", "muted small", "当前来源没有授予技能实例。")); continue; }
+    for (const instance of section.items) {
+      const card = el("div", "skill-instance-card");
+      card.appendChild(el("div", "skill-instance-title", instance.name));
+      card.appendChild(el("div", "skill-instance-meta", section.source + " · 定义 " + instance.definitionId + " · 实例 " + instance.id));
+      if (!(instance.orderPlans ?? []).length) card.appendChild(el("div", "skill-plan-empty", "该技能实例没有安装订单方案，因此当前不能通过订单方案触发。"));
+      else for (const plan of instance.orderPlans) card.appendChild(el("div", "skill-plan-row", "方案 " + plan.id + " · 订单定义 " + plan.orderDefinitionId + " · 难度 " + plan.difficulty + " · 技能强度 " + plan.effectValue + " · 目标上限 " + plan.maxTargets + " · 最低资源 " + plan.minimumTotalJars + " 罐"));
+      root.appendChild(card);
+    }
+  }
+}
+
+function findSkillOrderPlan(view, instanceId, planId) {
+  for (const own of view?.ownUnits ?? []) {
+    for (const instances of [own.characterSkills ?? [], own.currentWeaponSkills ?? []]) {
+      const instance = instances.find((item) => item.id === instanceId);
+      const plan = instance?.orderPlans?.find((item) => item.id === planId);
+      if (plan) return { instance, plan };
+    }
+  }
+  return null;
+}
 function appendOrderStageSummary(root, domain) {
   const executions = domain.world?.executions ?? [];
   const stageFacts = (domain.stateFacts ?? []).filter((fact) => fact.kind === "OrderStage");
@@ -3252,7 +3284,10 @@ function renderActionPanel() {
         && (composer.combat.targetUnitId ?? null) === targetId;
       const effectWord = skill?.effect === "Heal" ? "治疗" : "伤害";
       const skillLabel = skill ? `${skill.name}（${effectWord} ${skill.value} · 射程 ${skill.range}）` : "主动技能";
-      const label = targetId == null ? `技能·${skillLabel}` : `技能·${skillLabel} → ${unitLabelFor(targetId, combatCtx.view)}`;
+      const planInfo = findSkillOrderPlan(combatCtx.view, candidate.skillInstanceId, candidate.skillOrderPlanId);
+      const planLabel = planInfo?.plan ? ` · 难度 ${planInfo.plan.difficulty} · 最低资源 ${planInfo.plan.minimumTotalJars} 罐` : "";
+      const choiceLabel = `技能·${skillLabel}（方案 ${candidate.skillOrderPlanId ?? "-"}${planLabel}）`;
+      const label = targetId == null ? choiceLabel : `${choiceLabel} → ${unitLabelFor(targetId, combatCtx.view)}`;
       combatHtml += `<button type="button" class="btn subtle ${active ? "sel" : ""}" data-combat-kind="Skill" data-skill-instance="${htmlEscape(candidate.skillInstanceId ?? "")}" data-skill-plan="${htmlEscape(candidate.skillOrderPlanId ?? "")}" data-order-id="${candidate.optionId ?? ""}" data-order-version="${htmlEscape(candidate.optionVersion ?? "")}"${targetId != null ? ` data-combat-target="${targetId}"` : ""}${disabled}>${htmlEscape(label)}</button>`;
     }
   }
@@ -3439,10 +3474,37 @@ function updateBattleControls() {
   if (once) once.disabled = !active || pending || awaiting || battleUi.ticking || battleUi.submitting;
 }
 
+function renderTelemetry() {
+  const panel = $("telemetryPanel");
+  const root = $("telemetrySummary");
+  const report = state?.telemetry;
+  if (!panel || !root) return;
+  panel.hidden = !report || Boolean(state?.preparation);
+  root.replaceChildren();
+  if (panel.hidden) return;
+  const viewer = report.viewer === "Spectator" ? "公开观众视角" : sideName(report.viewer);
+  $("telemetryRevision").textContent = "Rev " + report.publicRevision;
+  root.appendChild(el("div", "telemetry-meta", "基于 " + viewer + " 的已过滤投影 · 统计修订 " + report.publicRevision));
+  const metrics = [["事件", report.eventCount], ["回合", report.roundCount], ["世界 Tick", report.tickCount], ["行动步骤", report.actionStepsExecuted], ["跳过步骤", report.actionStepsSkipped], ["伤害事件", report.damageEvents], ["治疗事件", report.healingEvents], ["阵亡", report.deaths], ["换位", report.swaps], ["换武器", report.weaponSwitches], ["武器消耗", report.weaponConsumptions], ["订单执行", report.orderActions], ["订单交付", report.orderActionsDelivered], ["装配变化", report.assemblyChanges]];
+  const grid = el("div", "telemetry-grid");
+  for (const [label, value] of metrics) { const card = el("div", "telemetry-metric"); card.appendChild(el("span", "", label)); card.appendChild(el("b", "", value ?? 0)); grid.appendChild(card); }
+  root.appendChild(grid);
+  const appendBreakdown = (label, values, mapper = (key) => key) => {
+    const details = el("details", "telemetry-breakdown"); details.appendChild(el("summary", "", label));
+    const entries = Object.entries(values ?? {}).sort(([a], [b]) => a.localeCompare(b));
+    if (!entries.length) details.appendChild(el("div", "muted small", "暂无记录。"));
+    for (const [key, value] of entries) { const row = el("div", "telemetry-row"); row.appendChild(el("span", "", mapper(key))); row.appendChild(el("b", "", value)); details.appendChild(row); }
+    root.appendChild(details);
+  };
+  appendBreakdown("事件类型分布", report.eventsByKind, (key) => EVENT_LABELS[key] ?? key);
+  appendBreakdown("执行动作分布", report.actionsByKind);
+  appendBreakdown("订单结果分布", report.orderOutcomes, (key) => orderStageLabel(key));
+}
 function renderBattle() {
   renderBoard();
   renderActionPanel();
   renderSideSummary();
+  renderTelemetry();
   renderDomainPanel();
   renderResultPanel();
   updateBattleControls();
