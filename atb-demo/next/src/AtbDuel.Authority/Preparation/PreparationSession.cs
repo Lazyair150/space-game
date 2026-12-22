@@ -143,9 +143,9 @@ public sealed class PreparationSession
                         selection.CharacterSkillInstanceIds.Select(id => id.Value).ToArray(),
                         selection.CurrentWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
                         selection.ReserveWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
-                        $"unit:{seatIndex * _unitCapacity + slotIndex + 1}",
-                        $"unit:{seatIndex * _unitCapacity + slotIndex + 1}/weapon:1",
-                        $"unit:{seatIndex * _unitCapacity + slotIndex + 1}/weapon:2"));
+                        $"unit:{seatIndex * _unitCapacity + i + 1}",
+                        $"unit:{seatIndex * _unitCapacity + i + 1}/weapon:1",
+                        $"unit:{seatIndex * _unitCapacity + i + 1}/weapon:2"));
                 }
             }
 
@@ -367,7 +367,7 @@ public sealed class PreparationSession
                     var role = _roles[selection.RoleId];
                     var current = _weapons[selection.CurrentWeaponId];
                     var reserve = _weapons[selection.ReserveWeaponId];
-                    var unitId = seatIndex * _unitCapacity + slotIndex + 1;
+                    var unitId = seatIndex * _unitCapacity + i + 1;
                     var domainId = new CharacterDomainId(unitId);
                     units.Add(new AuthorityUnitSetup
                     {
@@ -1029,7 +1029,7 @@ public sealed class PreparationSession
                 }
 
                 slots.Add(new PreparationRevealedSlotView(
-                    seatIndex * _unitCapacity + slotIndex + 1,
+                    seatIndex * _unitCapacity + i + 1,
                     slotIndex,
                     side,
                     selection.Cell,
