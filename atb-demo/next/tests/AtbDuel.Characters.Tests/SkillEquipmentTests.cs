@@ -185,6 +185,46 @@ public sealed class SkillEquipmentTests
         Assert.Same(currentWeaponSkill, Assert.Single(currentWeapon.Skills.ResolveInstalled(inventory)));
     }
     [Fact]
+    public void Order_recipe_tier_counts_empty_and_filled_jars_together()
+    {
+        var definition = new SkillDefinition(
+            "skill:jar-demand",
+            "资源门槛技能",
+            "test",
+            SkillEffect.Damage,
+            SkillTargetSide.Enemy,
+            WeaponTargetMode.Single,
+            1,
+            10,
+            1,
+            false,
+            PowerTiers:
+            [
+                new SkillPowerTierDefinition(1, 4, 1, MinimumTotalJars: 2),
+                new SkillPowerTierDefinition(2, 12, 2, MinimumTotalJars: 5),
+                new SkillPowerTierDefinition(3, 16, 3, MinimumTotalJars: 7),
+            ]);
+
+        var twoEmpty = new[]
+        {
+            new OrderRequirement(new ShapeId("wood"), LiquidKind.Empty, 2),
+        };
+        var fiveEmpty = new[]
+        {
+            new OrderRequirement(new ShapeId("wood"), LiquidKind.Empty, 5),
+        };
+        var mixedSeven = new[]
+        {
+            new OrderRequirement(new ShapeId("wood"), LiquidKind.Empty, 4),
+            new OrderRequirement(new ShapeId("wood"), LiquidKind.Yin, 3),
+        };
+
+        Assert.Equal(1, SkillPowerTierResolver.ResolveForResourceDemand(definition, twoEmpty)!.Difficulty);
+        Assert.Equal(2, SkillPowerTierResolver.ResolveForResourceDemand(definition, fiveEmpty)!.Difficulty);
+        Assert.Equal(3, SkillPowerTierResolver.ResolveForResourceDemand(definition, mixedSeven)!.Difficulty);
+    }
+
+    [Fact]
     public void Order_power_tier_resolves_multiplier_and_independent_discrete_effect_parameters()
     {
         var definition = new SkillDefinition(
