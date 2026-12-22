@@ -469,7 +469,10 @@ internal sealed class KernelMatch
         return SimulationSession.Begin(_state, _state.Battle.PendingUnitId!.Value, _actionPipeline);
     }
 
-    public PlanSubmission SubmitPlan(KernelPlan plan, OperationId? rootOperationId = null)
+    public PlanSubmission SubmitPlan(
+        KernelPlan plan,
+        OperationId? rootOperationId = null,
+        bool generateRootOperationId = true)
     {
         var turn = CheckTurn();
         if (turn is not null)
@@ -486,9 +489,12 @@ internal sealed class KernelMatch
 
         // Root identity is derived from the next accepted kernel revision, not the
         // transport IntentId. Equivalent draft rebuilds therefore produce the same id.
-        rootOperationId ??= new OperationId(
-            "kernel.submit-plan:" + (_state.Meta.Revision + 1)
-                .ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (generateRootOperationId && rootOperationId is null)
+        {
+            rootOperationId = new OperationId(
+                "kernel.submit-plan:" + (_state.Meta.Revision + 1)
+                    .ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
 
         var committed = Run(ctx =>
         {
@@ -703,7 +709,10 @@ internal sealed class KernelMatch
                     return ReplayFailureCode.MalformedCommand;
                 }
 
-                return match.SubmitPlan(new KernelPlan(command.Plan.Steps), command.RootOperationId).Accepted
+                return match.SubmitPlan(
+                    new KernelPlan(command.Plan.Steps),
+                    command.RootOperationId,
+                    generateRootOperationId: command.RootOperationId is not null).Accepted
                     ? null
                     : ReplayFailureCode.CommandRejected;
 
