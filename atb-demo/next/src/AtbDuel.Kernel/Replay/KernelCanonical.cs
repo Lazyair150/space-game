@@ -74,6 +74,12 @@ internal static class KernelCanonical
             w.WriteBool(logged.CauseEventId is not null);
             if (logged.CauseEventId is int causeEventId) w.WriteInt(causeEventId);
             WriteEvent(w, logged.Event);
+            // Omit absent metadata to preserve byte-for-byte format-v1 digests for legacy logs.
+            if (logged.RootOperationId is OperationId eventOperationId)
+            {
+                w.WriteBool(true);
+                w.WriteString(eventOperationId.Value);
+            }
         }
 
         return w.ToDigest();
@@ -177,6 +183,14 @@ internal static class KernelCanonical
         if (command.Frozen is bool frozen)
         {
             w.WriteBool(frozen);
+        }
+
+        // Optional operation metadata is appended only when present so legacy v1 command
+        // streams retain their existing canonical byte sequence.
+        if (command.RootOperationId is OperationId operationId)
+        {
+            w.WriteBool(true);
+            w.WriteString(operationId.Value);
         }
     }
 
