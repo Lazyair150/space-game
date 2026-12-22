@@ -61,7 +61,8 @@ public sealed record SkillDefinition(
     string? Note = null,
     IReadOnlyList<SkillPowerTierDefinition>? PowerTiers = null,
     SkillKind Kind = SkillKind.Weapon,
-    int DefaultLevel = 1);
+    int DefaultLevel = 1,
+    int InventoryCopies = 1);
 
 /// <summary>Explicit effect variant and minimum resource cost selected by an order-plan difficulty tier.</summary>
 /// <summary>
