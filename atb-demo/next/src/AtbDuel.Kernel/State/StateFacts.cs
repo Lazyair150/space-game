@@ -393,7 +393,19 @@ internal static class ActionSourceDeriver
             }
             else if (action.ActionId == BaselineActions.CombatUseSkill)
             {
-                foreach (var record in state.Registry.Records
+                foreach (var record in state.Registry.Records                foreach (var record in state.Registry.Records
+                             .Where(record => record.Kind == RegistryRecordKind.AbilitySource
+                                 && record.OwnerSubject == StateSubjects.Unit(actorId)
+                                 && record.AbilityKind == AbilitySourceKind.OrderSkill
+                                 && record.OrderId is not null)
+                             .OrderBy(record => record.Subject, StringComparer.Ordinal))
+                {
+                    var fact = state.Facts.Query(record.Subject);
+                    if (fact.Exists && !fact.Dead && !fact.Frozen && !fact.Lost && record.OrderId is int orderId)
+                        Add(BaselineActions.CombatOrder, "legacy-order-binding", orderId, record.Subject);
+                }
+
+
                              .Where(record => record.Kind == RegistryRecordKind.AbilitySource
                                  && record.OwnerSubject == StateSubjects.Unit(actorId)
                                  && record.AbilityKind is AbilitySourceKind.CharacterSkill or AbilitySourceKind.WeaponSkill)
