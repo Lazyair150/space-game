@@ -770,6 +770,18 @@ public static class ContentValidation
                 ValidatePlanGrants(role.DefaultSkillOrderPlans, role.DefaultSkillIds, $"roles[{roleIndex}].defaultSkillOrderPlans");
         }
 
+        var grantedOrderIds = (pack.Weapons ?? [])
+            .Where(weapon => weapon is not null)
+            .SelectMany(weapon => weapon.DefaultSkillOrderPlans ?? [])
+            .Concat((pack.Roles ?? []).Where(role => role is not null).SelectMany(role => role.DefaultSkillOrderPlans ?? []))
+            .Select(grant => grant.OrderDefinitionId)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var order in allOrderDefinitions.Values)
+        {
+            if (order.SkillId is null && !grantedOrderIds.Contains(order.DefinitionId))
+                errors.Add(new("order.skillPlan.unbound", $"orders[{order.DefinitionId}]", "Order must be granted as a plan by at least one role or weapon skill instance."));
+        }
+
         if (pack.Roles is not null && (producers is null || workbenches is null || orders is null))
         {
             for (var i = 0; i < pack.Roles.Count; i++)
