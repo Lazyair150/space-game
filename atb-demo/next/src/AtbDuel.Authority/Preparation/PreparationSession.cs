@@ -591,7 +591,11 @@ public sealed class PreparationSession
                 || definition.Requirements is null
                 || definition.Requirements.Any(r => r is null || r.Liquid != role.World.Liquid || r.Count <= 0)
                 || string.IsNullOrWhiteSpace(definition.SkillId)
-                || !_content.Skills.Any(s => s.Id == definition.SkillId && s.Value == definition.Difficulty))
+                || !_content.Skills.Any(s =>
+                    s.Id == definition.SkillId
+                    && (s.PowerTiers is { Count: > 0 }
+                        ? s.PowerTiers.Any(tier => tier.Difficulty == definition.Difficulty)
+                        : s.Value == definition.Difficulty)))
             {
                 return false;
             }
