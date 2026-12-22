@@ -196,6 +196,10 @@ public static class ContentPackV2Codec
                 {
                     writer.WriteString("note", weapon.Note);
                 }
+                if (weapon.DefaultSkillIds is not null)
+                {
+                    WriteStringArray(writer, "defaultSkillIds", weapon.DefaultSkillIds);
+                }
 
                 writer.WriteEndObject();
             }
@@ -220,6 +224,20 @@ public static class ContentPackV2Codec
                 if (skill.Note is not null)
                 {
                     writer.WriteString("note", skill.Note);
+                }
+                if (skill.PowerTiers is not null)
+                {
+                    writer.WritePropertyName("powerTiers");
+                    writer.WriteStartArray();
+                    foreach (var tier in skill.PowerTiers.OrderBy(t => t.Difficulty))
+                    {
+                        writer.WriteStartObject();
+                        writer.WriteNumber("difficulty", tier.Difficulty);
+                        writer.WriteNumber("value", tier.Value);
+                        writer.WriteNumber("maxTargets", tier.MaxTargets);
+                        writer.WriteEndObject();
+                    }
+                    writer.WriteEndArray();
                 }
 
                 writer.WriteEndObject();
@@ -618,6 +636,9 @@ public static class ContentPackV2Codec
             var tickModifier = ReadInt(item, "tickModifier", path, errors);
             var weight = ReadString(item, "weight", path, errors);
             var note = ReadNullableString(item, "note", path, errors);
+            var defaultSkillIds = item.TryGetProperty("defaultSkillIds", out _)
+                ? ReadStringArray(item, "defaultSkillIds", path, errors)
+                : [];
             var targetMode = ParseEnum<WeaponTargetMode>(
                 targetModeText, "weapon.targetMode.invalid", path + ".targetMode", errors);
             if (id is null || name is null || category is null || hitCount is null || damagePerHit is null
@@ -638,10 +659,45 @@ public static class ContentPackV2Codec
                 targetMode ?? WeaponTargetMode.Single,
                 tickModifier.Value,
                 weight,
-                note));
+                note,
+                defaultSkillIds));
             index++;
         }
 
+        return result;
+    }
+
+    private static IReadOnlyList<SkillPowerTierDefinition>? ReadSkillPowerTiers(
+        JsonElement skill, string path, List<ContentError> errors)
+    {
+        if (!skill.TryGetProperty("powerTiers", out var array))
+        {
+            return null;
+        }
+        if (array.ValueKind != JsonValueKind.Array)
+        {
+            errors.Add(new ContentError("content.field.type", path + ".powerTiers", "Property 'powerTiers' must be an array."));
+            return null;
+        }
+
+        var result = new List<SkillPowerTierDefinition>();
+        var index = 0;
+        foreach (var item in array.EnumerateArray())
+        {
+            var tierPath = $"{path}.powerTiers[{index}]";
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add(new ContentError("content.field.type", tierPath, "Skill power tier must be an object."));
+                index++;
+                continue;
+            }
+            var difficulty = ReadInt(item, "difficulty", tierPath, errors);
+            var value = ReadInt(item, "value", tierPath, errors);
+            var maxTargets = ReadInt(item, "maxTargets", tierPath, errors);
+            if (difficulty is int d && value is int v && maxTargets is int m)
+                result.Add(new SkillPowerTierDefinition(d, v, m));
+            index++;
+        }
         return result;
     }
 
@@ -676,6 +732,7 @@ public static class ContentPackV2Codec
             var maxTargets = ReadInt(item, "maxTargets", path, errors);
             var allowSelf = ReadBool(item, "allowSelf", path, errors);
             var note = ReadNullableString(item, "note", path, errors);
+            var powerTiers = ReadSkillPowerTiers(item, path, errors);
             var effect = ParseEnum<SkillEffect>(effectText, "skill.effect.invalid", path + ".effect", errors);
             var side = ParseEnum<SkillTargetSide>(sideText, "skill.targetSide.invalid", path + ".targetSide", errors);
             var targetMode = ParseEnum<WeaponTargetMode>(
@@ -701,7 +758,8 @@ public static class ContentPackV2Codec
                 value.Value,
                 maxTargets.Value,
                 allowSelf.Value,
-                note));
+                note,
+                powerTiers));
             index++;
         }
 
