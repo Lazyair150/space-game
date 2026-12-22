@@ -30,7 +30,7 @@ public sealed class ResourceTransferAuthorityTests
         IForkableCharacterDomainBackend inner,
         TransferFaultSwitch faults,
         int unitId) :
-        IForkableCharacterDomainBackend,
+        IPreviewForkableCharacterDomainBackend,
         ICharacterDomainDetailSource,
         ICharacterDomainResourceTransferBackend
     {
@@ -54,6 +54,15 @@ public sealed class ResourceTransferAuthorityTests
             => ((ICharacterDomainDetailSource)inner).CaptureResourceDetails();
         public ICharacterDomainBackend CreateFork()
             => new FaultingTransferBackend((IForkableCharacterDomainBackend)inner.CreateFork(), faults, unitId)
+            {
+                _pending = _pending,
+                _faulted = _faulted,
+            };
+        public ICharacterDomainBackend CreatePreviewFork()
+            => new FaultingTransferBackend(
+                (IForkableCharacterDomainBackend)((IPreviewForkableCharacterDomainBackend)inner).CreatePreviewFork(),
+                faults,
+                unitId)
             {
                 _pending = _pending,
                 _faulted = _faulted,
