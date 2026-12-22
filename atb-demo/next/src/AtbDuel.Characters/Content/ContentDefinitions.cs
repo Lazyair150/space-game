@@ -89,6 +89,7 @@ public sealed record SkillPowerTierDefinition(
     SkillEffectProfileDefinition? EffectProfile = null);
 
 /// <summary>One order recipe available to one skill instance; it does not define the skill itself.</summary>
+/// <summary>Instance-owned order binding: Difficulty is the resolved skill effect-tier key selected from the order's Jar demand.</summary>
 public sealed record SkillOrderPlanDefinition(
     string Id,
     string OrderDefinitionId,
@@ -96,6 +97,7 @@ public sealed record SkillOrderPlanDefinition(
     SkillEffectProfileDefinition? EffectProfile = null);
 
 /// <summary>Content grant that materializes an order plan on each matching owned skill instance.</summary>
+/// <summary>Content-template grant: Difficulty is the referenced order template's difficulty, not a skill effect tier.</summary>
 public sealed record SkillOrderPlanGrantDefinition(
     string SkillDefinitionId,
     string Id,
