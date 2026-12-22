@@ -119,7 +119,14 @@ public sealed partial class AuthoritySession : IDisposable
                 unit.Hp,
                 currentWeapon: current,
                 reserveWeapon: reserve,
-                characterSkillIds: unit.CharacterSkills.Select(skill => skill.Id.Value).ToArray()));
+                characterSkillIds: _skillInstances.Values
+                    .Where(instance => instance.Owner.Kind == SkillOwnerKind.Character
+                        && string.Equals(instance.Owner.OwnerId,
+                            unit.UnitId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                            StringComparison.Ordinal))
+                    .Select(instance => instance.Id.Value)
+                    .OrderBy(id => id, StringComparer.Ordinal)
+                    .ToArray()));
         }
 
         _match = KernelMatch.Create(
