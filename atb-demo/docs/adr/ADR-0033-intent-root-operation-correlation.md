@@ -34,3 +34,18 @@ Authority 已有 seat-scoped IntentId 用于幂等去重。它与 OperationId �
 - 新增 Kernel Replay 测试：一个多步骤计划的事件均带相同 RootOperationId。
 - 导出并重放后，事件序列、直接因果边与 RootOperationId 保持一致。
 - 现有无 OperationId 的命令和事件保持原 canonical 编码路径，不追加缺省字段字节。
+
+## 5. 后果
+
+- 一份多步骤 SubmitPlan 的 Kernel 事件现在可以按 RootOperationId 聚合；逐事件因果分析仍使用 CauseEventId。
+- 通过 Kernel revision 生成身份，使相同已确认前缀的草稿重建、直接执行和回放具有相同 ID；传输层重试/随机请求 ID 不影响规则摘要。
+- 新回放日志的 canonical digest 会覆盖根 ID；旧日志中字段缺省时不写入额外字节，维持旧摘要路径。
+- 该 ID 是单场对局内的命令身份，不是跨对局全局 UUID；外部持久化系统若需要全局主键，应在其自身命名空间中组合 MatchId。
+- 内部事件日志增加元数据，但公开投影不增加字段，因此玩家、对手和观战者的可见信息不变。
+
+## 6. 备选方案
+
+- 直接复用 IntentId：拒绝。IntentId 属于传输去重域，等价草稿重建可能使用不同请求 ID，会破坏确定性回放摘要。
+- 为每个 PlanStep 单独生成 OperationId：拒绝。无法用单一根 ID 聚合整份多步骤操作。
+- 将 Kernel、CharacterDomain、ResourceWorld 合并到全局事件总线：拒绝。会混淆领域身份、提交所有权和故障边界；现有 CauseEventId 已提供跨域直接因果连接。
+- 暂不提供根 ID：拒绝。已确认的多步骤 Intent 聚合追踪缺口需要一个最小、可回放且不改变公开权限面的实现。
