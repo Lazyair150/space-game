@@ -14,7 +14,7 @@ public sealed record AuthorityActionCandidate
     public required string ActionId { get; init; }
     public int? TargetUnitId { get; init; }
     public ProjectedOrderSkill? Skill { get; init; }
-    /// <summary>Order module instance selected for <c>combat.order</c>; null for other actions.</summary>
+    /// <summary>Order module instance selected by the <c>combat.use_skill</c> plan; null for other actions.</summary>
     public int? OptionId { get; init; }
     /// <summary>Owner-domain monitor readout token required by resource-backed skill actions.</summary>
     public string? OptionVersion { get; init; }
