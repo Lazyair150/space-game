@@ -310,8 +310,6 @@ internal sealed class CombatSkillAction : IActionDefinition
                 ResolveRandom(ctx, actor, skill);
                 break;
         }
-
-        ConsumeCurrentWeapon(ctx, actor);
     }
 
     internal static void ResolveRandom(ActionContext ctx, UnitState actor, SkillProfile skill)
@@ -357,29 +355,7 @@ internal sealed class CombatSkillAction : IActionDefinition
         }
     }
 
-    private static void ConsumeCurrentWeapon(ActionContext ctx, UnitState actor)
-    {
-        var consumed = actor.Current!;
-        var promoted = actor.Reserve;
-        ctx.MarkSourceLost(actor.Id, "weapon:" + consumed.InstanceId.Ordinal, "weapon-consumed");
-        ctx.MarkWeaponConsumed(actor.Id, consumed.InstanceId);
-        actor.Current = promoted;
-        actor.Reserve = null;
-        if (promoted is not null)
-        {
-            promoted.Revealed = true;
-            ctx.MarkWeaponRevealed(actor.Id, promoted.InstanceId);
-        }
 
-        actor.WeaponTickModifier = promoted?.Profile.TickModifier ?? 0;
-        if (ctx.IsPreview)
-        {
-            ctx.RecordPreview(new PreviewEffect(PreviewEffectKind.WeaponConsumed, actor.Id, null));
-            return;
-        }
-
-        ctx.Emit(new WeaponConsumed(actor.Id, consumed.InstanceId, promoted?.InstanceId));
-    }
 }
 
 
