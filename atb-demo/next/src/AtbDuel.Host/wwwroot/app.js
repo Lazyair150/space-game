@@ -85,6 +85,7 @@ let lastSeed = null;
 let handoff = null;
 let prepNotice = "";
 let prepActiveTab = "roster";
+let battleActiveTab = "battle";
 let prepEditing = {};
 let orderTargets = {};
 let skillTargets = {};
@@ -2475,6 +2476,34 @@ function renderBattleHandoff() {
   root.appendChild(wrap);
 }
 
+function renderBattleWorkspace() {
+  const nav = $("battleWorkspaceNav");
+  const main = $("battleMainCol");
+  const side = $("battleSideCol");
+  if (!nav || !main || !side) return;
+  const layouts = {
+    battle: { main: ["battlePanel", "resultPanel", "sessionPanel"], side: ["telemetryPanel", "timelinePanel"] },
+    domain: { main: ["domainPanel"], side: [] },
+    telemetry: { main: [], side: ["telemetryPanel"] },
+    events: { main: [], side: ["timelinePanel"] },
+    replay: { main: ["sessionPanel"], side: [] },
+  };
+  const layout = layouts[battleActiveTab] ?? layouts.battle;
+  const visible = new Set([...layout.main, ...layout.side]);
+  for (const id of ["battlePanel", "domainPanel", "resultPanel", "sessionPanel", "telemetryPanel", "timelinePanel"]) {
+    const panel = $(id);
+    if (panel) panel.classList.toggle("workspace-panel-hidden", !visible.has(id));
+  }
+  main.classList.toggle("workspace-column-hidden", layout.main.length === 0);
+  side.classList.toggle("workspace-column-hidden", layout.side.length === 0);
+  $("battleRoot").classList.toggle("workspace-single-column", layout.main.length === 0 || layout.side.length === 0);
+  for (const control of nav.querySelectorAll("[data-battle-tab]")) {
+    const active = control.dataset.battleTab === battleActiveTab;
+    control.classList.toggle("active", active);
+    control.setAttribute("aria-current", active ? "page" : "false");
+  }
+}
+
 function render() {
   if (!state) {
     renderHandoff();
@@ -2498,6 +2527,7 @@ function render() {
   renderActions();
   renderDraft();
   renderEvents();
+  renderBattleWorkspace();
 }
 
 function appendReplayView(root, view, title) {
@@ -3721,6 +3751,12 @@ async function boot() {
   $("tickSpeed").addEventListener("change", (event) => changeTickSpeed(event.target.value));
   $("tickOnceBtn").addEventListener("click", () => { void tickOnce(true); });
   $("handoverBtn").addEventListener("click", () => { void handoffSeat(); });
+  $("battleWorkspaceNav").addEventListener("click", (event) => {
+    const control = event.target?.closest?.("[data-battle-tab]");
+    if (!control) return;
+    battleActiveTab = control.dataset.battleTab;
+    renderBattleWorkspace();
+  });
   $("eventLog").addEventListener("click", (event) => {
     const link = event.target?.closest?.(".cause-link");
     if (!link) return;
