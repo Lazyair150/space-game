@@ -23,7 +23,7 @@ public sealed class OrderSkillAuthorityTests
                 [
                     new SkillInstance(
                         new SkillInstanceId("character-1-test-skill"),
-                        AuthorityFixtures.TestSkillId,
+                        AuthorityFixtures.CharacterTestSkillId,
                         SkillOwnerRef.Character("1"),
                         [new SkillOrderPlanDefinition("plan-skill-order", "skill-order", 0)]),
                 ],
@@ -35,7 +35,12 @@ public sealed class OrderSkillAuthorityTests
             AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 5, maxHp: 6));
         AuthorityFixtures.InstallProducer(session, 1, "skill-producer");
         AuthorityFixtures.InstallWorkbench(session, 1, "skill-workbench");
-        var definition = AuthorityFixtures.OrderDef("skill-order");
+        var definition = AuthorityFixtures.OrderDef("skill-order") with
+        {
+            SkillId = withInstancePlan
+                ? AuthorityFixtures.CharacterTestSkillId
+                : AuthorityFixtures.TestSkillId,
+        };
         if (!withBinding)
         {
             definition = definition with { SkillId = null };
@@ -202,11 +207,11 @@ public sealed class OrderSkillAuthorityTests
         var baseRole = AuthorityFixtures.Role();
         var role = baseRole with
         {
-            DefaultSkillIds = [AuthorityFixtures.TestSkillId],
+            DefaultSkillIds = [AuthorityFixtures.CharacterTestSkillId],
             DefaultSkillOrderPlans =
             [
                 new SkillOrderPlanGrantDefinition(
-                    AuthorityFixtures.TestSkillId,
+                    AuthorityFixtures.CharacterTestSkillId,
                     "role-plan",
                     "role-skill-order",
                     0),
@@ -239,7 +244,7 @@ public sealed class OrderSkillAuthorityTests
             ],
             Skills = new Dictionary<string, SkillDefinition>(StringComparer.Ordinal)
             {
-                [AuthorityFixtures.TestSkillId] = AuthorityFixtures.TestSkill,
+                [AuthorityFixtures.CharacterTestSkillId] = AuthorityFixtures.CharacterTestSkill,
             },
         });
 
