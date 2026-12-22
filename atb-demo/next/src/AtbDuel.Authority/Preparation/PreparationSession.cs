@@ -690,6 +690,12 @@ public sealed class PreparationSession
             // strongest tier from the concrete order instance's actual Jar requirements.
             var resolvedDifficulty = selectedTier?.Difficulty ?? selection.Difficulty;
 
+            if (!IsValidEffectProfile(selection.EffectProfile))
+            {
+                reject = PreparationRejectCode.InvalidLoadout;
+                return false;
+            }
+
             if (!bySkill.TryGetValue(selection.SkillInstanceId, out var plans))
             {
                 plans = [];
@@ -721,6 +727,16 @@ public sealed class PreparationSession
         updatedInventory = new SkillLibrary(updated);
         return true;
     }
+
+    private static bool IsValidEffectProfile(SkillEffectProfileDefinition? profile) =>
+        profile is null
+        || (profile.EffectMultiplier is null or > 0)
+        && (profile.Value is null or > 0)
+        && (profile.Range is null or >= 0)
+        && (profile.MaxTargets is null or > 0)
+        && (profile.Effect is null || Enum.IsDefined(profile.Effect.Value))
+        && (profile.TargetSide is null || Enum.IsDefined(profile.TargetSide.Value))
+        && (profile.TargetMode is null || Enum.IsDefined(profile.TargetMode.Value));
 
     private bool TryResolveSkillAssignments(
         int seatIndex,
