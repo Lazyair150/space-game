@@ -642,6 +642,14 @@ public static class ContentValidation
                         errors.Add(new("role.defaults.missing", p, "Role factory defaults are required."));
                         continue;
                     }
+                    var roleSkillIds = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var (skillId, skillIndex) in (role.DefaultSkillIds ?? []).Select((skillId, skillIndex) => (skillId, skillIndex)))
+                    {
+                        if (string.IsNullOrWhiteSpace(skillId) || !roleSkillIds.Add(skillId))
+                            errors.Add(new("role.defaultSkill.invalid", $"roles[{i}].defaultSkillIds[{skillIndex}]", "Role default skill ids must be non-empty and unique."));
+                        else if (!seenSkillIds.Contains(skillId))
+                            errors.Add(new("role.defaultSkill.unknown", $"roles[{i}].defaultSkillIds[{skillIndex}]", $"Default skill '{skillId}' is not declared in skills."));
+                    }
                     if (defs.ProducerIds is null || defs.ProducerIds.Count == 0)
                     {
                         errors.Add(new("role.default.producer.missing", p + ".producerIds", "At least one default producer is required."));
