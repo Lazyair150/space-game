@@ -617,6 +617,8 @@ public sealed partial class AuthoritySession : IDisposable
         }
 
         var ack = ProcessIntent(seat, envelope);
+        if (ack.Accepted)
+            SyncRoleWeaponOrdinals();
         Action<AuthoritySession>? replay = null;
         if (ack.Accepted)
         {
@@ -639,7 +641,19 @@ public sealed partial class AuthoritySession : IDisposable
     public PlayerView GetView(ViewerScope viewer)
     {
         EnsureValidViewer(viewer);
+        SyncRoleWeaponOrdinals();
         return BuildView(viewer);
+    }
+
+    private void SyncRoleWeaponOrdinals()
+    {
+        var state = _match.State;
+        foreach (var (unitId, roleInstance) in _roleInstances)
+        {
+            var unit = state.Units.FirstOrDefault(candidate => candidate.Id == unitId);
+            if (unit?.CurrentWeaponInstanceOrdinal is int ordinal)
+                roleInstance.SetCurrentWeaponOrdinal(ordinal);
+        }
     }
 
     public IReadOnlyList<ProjectedEvent> GetEventsAfter(ViewerScope viewer, long afterSequence)
