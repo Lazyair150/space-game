@@ -52,24 +52,12 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
-    internal HostContentRuntime Content => _content;
-
-    internal AuthoritySession? BattleSession => _session;
-
-    internal PlayerSide ActiveSeat => _activeSeat;
-
-    internal long PreparationRevision
-        => _preparation?.Revision
-           ?? throw new InvalidOperationException("Preparation stage is not active.");
-
-    internal void BeginReplay() => _transcript.BeginReplay();
-
     /// <summary>
     /// Takes ownership of a verified replay session in place of the live one. Called only after
     /// the transcript's final kernel digest matched, so the previous live session is already
     /// known to be replaceable.
     /// </summary>
-    internal void AdoptSessionFrom(LocalDuelService replay)
+    private void AdoptSessionFrom(LocalDuelService replay)
     {
         ArgumentNullException.ThrowIfNull(replay);
         _session?.Dispose();
@@ -132,7 +120,7 @@ public sealed class LocalDuelService : IDisposable
     /// The normal browser entry always passes <see cref="_activeSeat"/>; transcript replay and
     /// the deterministic AI driver use this overload with their recorded/driven seat.
     /// </summary>
-    internal HostIntentResponse SubmitForSeat(PlayerSide seat, HostIntentRequest request)
+    private HostIntentResponse SubmitForSeat(PlayerSide seat, HostIntentRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         lock (_gate)
@@ -360,7 +348,15 @@ public sealed class LocalDuelService : IDisposable
             }
 
             var session = RequireBattleSession();
-            return _transcript.Export(_content, _seed, _hotSeat, session);
+            var meta = _content.ToMeta();
+            return _transcript.Export(
+                TranscriptFormat,
+                AtbDuelApi.Version,
+                meta.ContentVersion,
+                _content.ContentHash,
+                _seed,
+                _hotSeat,
+                session.ExportReplayDigest());
         }
     }
 
@@ -408,8 +404,157 @@ public sealed class LocalDuelService : IDisposable
                 throw new ArgumentException("Transcript operations are required.");
             }
 
-            _transcript.Replay(this, transcript);
-            return Snapshot();
+            using var replay = new LocalDuelService(
+                _content,
+                fixtureMode: false,
+                hotSeat: transcript.HotSeat,
+                initialSeed: transcript.Seed);
+            replay._transcript.BeginReplay();
+            try
+            {
+                for (var index = 0; index < transcript.Operations.Count; index++)
+                {
+                    var operation = transcript.Operations[index]
+                        ?? throw new ArgumentException($"Transcript operation {index} is null.");
+                    ReplayTranscriptOperation(replay, operation, index);
+                }
+
+                var digest = replay._session?.ExportReplayDigest()
+                    ?? throw new InvalidOperationException("Transcript did not reach a battle session.");
+                if (!string.Equals(digest, transcript.Digest, StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException("Transcript digest mismatch: reconstructed battle differs from the recording.");
+                }
+
+                AdoptSessionFrom(replay);
+                _transcript.ReplaceOperations(transcript.Operations);
+                return Snapshot();
+            }
+            finally
+            {
+                replay._transcript.EndReplay();
+            }
+        }
+    }
+
+    private static void ReplayTranscriptOperation(
+        LocalDuelService replay,
+        HostTranscriptOperation operation,
+        int index)
+    {
+        switch (operation.Op)
+        {
+            case "prep.setSlot":
+                RequireTranscriptOperationAccepted(
+                    replay.ApplyPreparation(new HostPreparationRequest
+                    {
+                        Operation = HostPreparationOperation.SetSlot,
+                        Revision = replay.PreparationRevision,
+                        SlotIndex = operation.SlotIndex,
+                        Selection = operation.Selection,
+                    }).Accepted,
+                    operation,
+                    index);
+                break;
+            case "prep.clearSlot":
+                RequireTranscriptOperationAccepted(
+                    replay.ApplyPreparation(new HostPreparationRequest
+                    {
+                        Operation = HostPreparationOperation.ClearSlot,
+                        Revision = replay.PreparationRevision,
+                        SlotIndex = operation.SlotIndex,
+                    }).Accepted,
+                    operation,
+                    index);
+                break;
+            case "prep.lock":
+                RequireTranscriptOperationAccepted(
+                    replay.ApplyPreparation(new HostPreparationRequest
+                    {
+                        Operation = HostPreparationOperation.Lock,
+                        Revision = replay.PreparationRevision,
+                    }).Accepted,
+                    operation,
+                    index);
+                break;
+            case "handoff":
+                if (!replay._hotSeat || replay._session is null)
+                {
+                    throw new InvalidOperationException(
+                        $"Transcript operation {index} (handoff) is invalid outside an active hot-seat battle.");
+                }
+
+                var previousSeat = replay._activeSeat;
+                replay.Handoff();
+                if (replay._activeSeat == previousSeat)
+                {
+                    throw new InvalidOperationException(
+                        $"Transcript operation {index} (handoff) does not match the authoritative pending seat.");
+                }
+
+                break;
+            case "intent":
+                if (operation.Kind is not { } kind)
+                {
+                    throw new InvalidOperationException($"Transcript intent operation {index} is missing kind.");
+                }
+
+                if (replay._session is null)
+                {
+                    if (kind != IntentKind.BeginBattle)
+                    {
+                        throw new InvalidOperationException(
+                            $"Transcript operation {index} requires a started battle.");
+                    }
+
+                    var began = replay.ApplyPreparation(new HostPreparationRequest
+                    {
+                        Operation = HostPreparationOperation.BeginBattle,
+                        Revision = replay.PreparationRevision,
+                    });
+                    RequireTranscriptOperationAccepted(
+                        began.Accepted && began.Ack?.Accepted == true,
+                        operation,
+                        index);
+                    break;
+                }
+
+                if (operation.Seat is not { } recordedSeat)
+                {
+                    throw new InvalidOperationException(
+                        $"Transcript intent operation {index} is missing seat.");
+                }
+
+                if (replay._hotSeat && recordedSeat != replay._activeSeat)
+                {
+                    throw new InvalidOperationException(
+                        $"Transcript intent operation {index} uses seat {recordedSeat} while hot-seat authority is assigned to {replay._activeSeat}.");
+                }
+
+                var ack = replay.SubmitForSeat(recordedSeat, new HostIntentRequest
+                {
+                    Kind = kind,
+                    Plan = operation.Plan,
+                    UnitId = operation.UnitId,
+                    NewTarget = operation.NewTarget,
+                }).Ack;
+                RequireTranscriptOperationAccepted(ack.Accepted, operation, index);
+                break;
+            default:
+                throw new ArgumentException(
+                    $"Unknown transcript operation '{operation.Op}' at {index}.");
+        }
+    }
+
+    private static void RequireTranscriptOperationAccepted(
+        bool accepted,
+        HostTranscriptOperation operation,
+        int index)
+    {
+        if (!accepted)
+        {
+            throw new InvalidOperationException(
+                $"Transcript operation {index} ({operation.Op}) was rejected during replay.");
         }
     }
 
