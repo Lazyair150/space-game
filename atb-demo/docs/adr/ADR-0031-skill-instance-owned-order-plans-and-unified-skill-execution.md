@@ -1,5 +1,7 @@
 # ADR-0031: Skill-instance-owned order plans and unified skill execution
 
+- 状态：已接受（2026-12-22）
+
 - Status: Accepted
 - Date: 2026-12-22
 - Supersedes: [ADR-0023](ADR-0023-order-as-skill-content-bound-effect-and-role-granted-authority.md)
@@ -120,3 +122,10 @@ The nullable `OrderModuleDefinition.SkillId` remains as a migration-only compati
 - `AtbDuel.Kernel/Actions/BaselineActions.cs`
 - `AtbDuel.Kernel/State/StateFacts.cs`
 - `AtbDuel.Host/wwwroot/app.js`
+
+## 6. 实施验证与边界
+
+- 实现与测试锚点见本 ADR 的 Implementation anchors；专项测试覆盖技能实例所有权、当前武器授权、多个订单方案、难度到 PowerTier 的精确匹配、Delivered 门控、玩家与 AI 共用 ActionPipeline，以及内容迁移校验。
+- 根操作级因果关联由 ADR-0033 单独规定：本 ADR 只规定技能订单动作必须走统一事务与回放路径，不另行定义 OperationId。
+- 本次集成门禁还要求治理脚本、Release Build 与完整 Next solution tests 全部通过。2026-12-22 当前 CI 首次在 Governance 步骤发现 ADR 元数据/冻结哈希登记不完整，Build/Test 因前置门失败而尚未执行；修复登记后必须重新运行完整工作流，不能把既往提交的成功结果视为当前 HEAD 的验证。
+- 不改变冻结的 `v3/`、旧原型与原始素材；不引入全局 ActionManager、ECS 或全局事件总线。
