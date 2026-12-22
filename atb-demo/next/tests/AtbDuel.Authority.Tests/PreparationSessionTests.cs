@@ -306,6 +306,8 @@ public sealed class PreparationSessionTests
             item.DefinitionId == currentDefinitionId && item.InstanceId.EndsWith(":copy:1", StringComparison.Ordinal));
         var reserveSkill = inventory.Single(item =>
             item.DefinitionId == reserveDefinitionId && item.InstanceId.EndsWith(":copy:2", StringComparison.Ordinal));
+        var characterSkill = inventory.First(item => item.Kind == SkillKind.Character
+            && item.InstanceId.EndsWith(":copy:1", StringComparison.Ordinal));
 
         var configuredPlans = inventory
             .SelectMany(skill => skill.OrderPlans.Select(plan =>
@@ -320,6 +322,7 @@ public sealed class PreparationSessionTests
             1,
             pair[0].Id,
             pair[1].Id,
+            CharacterSkillInstanceIds: [characterSkill.InstanceId],
             CurrentWeaponSkillInstanceIds: [currentSkill.InstanceId],
             ReserveWeaponSkillInstanceIds: [reserveSkill.InstanceId],
             SkillOrderPlans: configuredPlans);
@@ -348,6 +351,28 @@ public sealed class PreparationSessionTests
         Assert.False(duplicate.Accepted);
         Assert.Equal(PreparationRejectCode.SkillAlreadyInstalled, duplicate.Reject);
         Assert.Equal(saved.Revision, session.Revision);
+
+        var player0Roster = ChooseRoster(pack, PlayerSide.Player0);
+        for (var slotIndex = 1; slotIndex < player0Roster.Count; slotIndex++)
+        {
+            var fill = session.SetSlot(PlayerSide.Player0, session.Revision, slotIndex, player0Roster[slotIndex]);
+            Assert.True(fill.Accepted, fill.Reject.ToString());
+        }
+        Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
+        var player1Roster = ChooseRoster(pack, PlayerSide.Player1);
+        ApplyRoster(session, PlayerSide.Player1, player1Roster);
+        Assert.True(session.Lock(PlayerSide.Player1, session.Revision).Accepted);
+
+        var compile = session.Compile();
+        Assert.True(compile.Accepted, compile.Reject.ToString());
+        using var compiled = compile.Session!;
+        var owner = compiled.GetView(ViewerScope.Player0).OwnUnits!.Single(unit => unit.UnitId == 1);
+        Assert.Equal(characterSkill.InstanceId, owner.CharacterSkillSlots.Single().InstalledSkillId);
+        Assert.Equal(currentSkill.InstanceId, owner.CurrentWeaponSkillSlots.Single().InstalledSkillId);
+        Assert.Equal(reserveSkill.InstanceId, owner.ReserveWeaponSkillSlots.Single().InstalledSkillId);
+        Assert.Equal(characterSkill.InstanceId, Assert.Single(owner.CharacterSkills).Id);
+        Assert.Equal(currentSkill.InstanceId, Assert.Single(owner.CurrentWeaponSkills).Id);
+        Assert.Equal(reserveSkill.InstanceId, Assert.Single(owner.ReserveWeaponSkills).Id);
     }
 
     private static void ApplyRoster(
