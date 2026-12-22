@@ -185,7 +185,7 @@ public sealed class RosterLoadoutTests
         {
             Producers = [new PreparationProducerSelection("p1", producer)],
             Workbenches = [new PreparationWorkbenchSelection("w1", workbench)],
-            Orders = [new PreparationOrderSelection("o1", order), new PreparationOrderSelection("o2", order2 with { Requirements = [new OrderRequirement(role.World.Shape, LiquidKind.Yin, 1)] })],
+            Orders = [new PreparationOrderSelection("o1", order), new PreparationOrderSelection("o2", order2 with { Requirements = [new OrderRequirement(role.World.Shape, LiquidKind.Yin, 2)] })],
         };
         Assert.True(session.SetSlot(PlayerSide.Player0, 0, 0, shared).Accepted);
         Assert.Equal(2, session.GetCurrentView().DraftSlots[0].Orders!.Count);
