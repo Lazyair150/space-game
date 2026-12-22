@@ -354,11 +354,12 @@ public sealed class ReplayTests
             var match = KernelMatch.Create(17, SampleUnits(), skills: Skills);
             Assert.True(match.BeginBattle());
             Assert.True(match.AdvanceTick());
-            Assert.True(match.AdvanceTick());
             var actor = match.State.Battle.PendingUnitId!.Value;
-            var target = match.State.Battle.Units.Single(unit => unit.Side != match.State.Battle.Find(actor)!.Side);
+            var actorState = match.State.Battle.Find(actor)!;
+            var target = match.State.Battle.Units.Single(unit => unit.Side != actorState.Side);
+            var targetId = actorState.Current?.Profile.AttackMode == TargetMode.Single ? target.Id : (UnitId?)null;
             var submission = match.SubmitPlan(
-                new KernelPlan([new PlanStep(BaselineActions.CombatAttack, target.Id)]));
+                new KernelPlan([new PlanStep(BaselineActions.CombatAttack, targetId)]));
             Assert.True(submission.Accepted, submission.Reject?.ToString());
             var log = match.ExportReplay();
             return (log.Commands[^1].RootOperationId, log.FinalDigest);
@@ -384,7 +385,7 @@ public sealed class ReplayTests
         var targetId = actorState.Current?.Profile.AttackMode == TargetMode.Single ? target.Id : (UnitId?)null;
 
         var submission = match.SubmitPlan(
-            new KernelPlan([new PlanStep(BaselineActions.CombatAttack, target.Id)]),
+            new KernelPlan([new PlanStep(BaselineActions.CombatAttack, targetId)]),
             generateRootOperationId: false);
 
         Assert.True(submission.Accepted, submission.Reject?.ToString());
