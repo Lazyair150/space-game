@@ -89,21 +89,25 @@ public sealed class ContentToolV2Tests
         Assert.True(reparsed.Ok, string.Join("; ", reparsed.Errors.Select(e => $"{e.Code}@{e.Path}:{e.Message}")));
         Assert.Equal(hash, ContentPackV2Codec.ComputeHash(reparsed.Document!));
         Assert.Equal(normalized, ContentPackV2Codec.Serialize(reparsed.Document!));
-        Assert.Equal(
-            ["sk_axe", "sk_axe", "sk_sword", "sk_sword", "sk_dagger", "sk_dagger", "sk_spear", "sk_spear", "sk_bow", "sk_bow", "sk_hidden", "sk_hidden"],
-            new[] { "order.01", "order.07", "order.02", "order.08", "order.03", "order.09", "order.04", "order.10", "order.05", "order.11", "order.06", "order.12" }
-                .Select(id => document.Roles.Select(r => r.World.Order).First(o => o.DefinitionId == id).SkillId)
-                .ToArray());
-        Assert.All(document.Roles, role => Assert.Contains(role.World.Order.SkillId, document.Skills.Select(s => s.Id)));
+        var planGrants = document.Weapons.SelectMany(weapon => weapon.DefaultSkillOrderPlans ?? []).ToArray();
+        Assert.Equal(36, planGrants.Length);
+        Assert.All(Orders(document), order => Assert.Null(order.SkillId));
+        Assert.All(planGrants, grant =>
+        {
+            var skill = document.Skills.Single(item => item.Id == grant.SkillDefinitionId);
+            var tier = skill.PowerTiers!.Single(item => item.Difficulty == grant.Difficulty);
+            var order = Orders(document).Single(item => item.DefinitionId == grant.OrderDefinitionId);
+            Assert.Equal(order.Difficulty, grant.Difficulty);
+            Assert.True(order.Requirements.Sum(requirement => requirement.Count) >= tier.MinimumTotalJars);
+        });
+        Assert.All(document.Roles, role => Assert.Null(role.World.Order.SkillId));
 
-        // The wire key is required, and an old version is rejected without implicit compatibility.
-        var missingKey = JsonNode.Parse(normalized)!.AsObject();
-        var firstOrder = missingKey["orders"]!.AsArray()[0]!.AsObject();
-        firstOrder.Remove("skillId");
-        var missing = ContentPackV2Codec.Parse(missingKey.ToJsonString());
-        Assert.False(missing.Ok);
-        Assert.Contains("order.skill.required", missing.Errors.Select(e => e.Code));
-        Assert.Contains(missing.Errors, e => e.Path == "$.orders[0].skillId");
+        // Skill-plan grants, not order definitions, carry the binding. Invalid references fail closed.
+        var invalidGrant = JsonNode.Parse(normalized)!.AsObject();
+        invalidGrant["weapons"]!.AsArray()[0]!["defaultSkillOrderPlans"]!.AsArray()[0]!["skillDefinitionId"] = "missing-skill";
+        var invalidPlan = ContentPackV2Codec.Parse(invalidGrant.ToJsonString());
+        Assert.False(invalidPlan.Ok);
+        Assert.Contains("skillOrderPlan.skillUnknown", invalidPlan.Errors.Select(error => error.Code));
         var oldVersion = ContentPackV2Codec.Parse(normalized.Replace("\"contentVersion\": \"2.6.0\"", "\"contentVersion\": \"2.5.0\"", StringComparison.Ordinal));
         Assert.False(oldVersion.Ok);
         Assert.Contains("content.version.unsupported", oldVersion.Errors.Select(e => e.Code));
@@ -123,8 +127,11 @@ public sealed class ContentToolV2Tests
         Assert.Equal(0, report.UnratedOrderCount);
         Assert.Equal([2, 3, 4, 5], report.DifficultyGrades.Select(g => g.Difficulty).ToArray());
         Assert.Equal(12, report.DifficultyGrades.Sum(g => g.OrderIds.Count));
-        Assert.All(Orders(document), order =>
-            Assert.Equal(document.Skills.Single(skill => skill.Id == order.SkillId).Value, order.Difficulty));
+        Assert.All(planGrants, grant =>
+        {
+            var skill = document.Skills.Single(item => item.Id == grant.SkillDefinitionId);
+            Assert.Contains(skill.PowerTiers!, tier => tier.Difficulty == grant.Difficulty);
+        });
         Assert.Equal("unmapped (Q5/DG5 pending)", report.RewardMapping);
         Assert.Equal(60, report.Combinations.TotalCombinations);
         Assert.True(report.Combinations.FeasibleCombinations > 0);
