@@ -59,6 +59,13 @@ public sealed record ActionPlanStep
     public int? OptionId { get; init; }
 
     /// <summary>Opaque action-specific authority/readout token required by actions such as combat.order.</summary>
+    /// <summary>Stable identity of the owned skill instance selected by combat.use_skill.</summary>
+    public string? SkillInstanceId { get; init; }
+
+    /// <summary>Stable identity of the order plan owned by that skill instance.</summary>
+    public string? SkillOrderPlanId { get; init; }
+
+    /// <summary>Opaque authority/readout token required by resource-backed skill actions.</summary>
     public string? OptionVersion { get; init; }
 }
 
