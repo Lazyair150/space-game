@@ -65,6 +65,8 @@ internal sealed class UnitState
     public int TickTarget { get; set; }
     public WeaponState? Current { get; set; }
     public WeaponState? Reserve { get; set; }
+    /// <summary>Stable character-owned skill instance ids seeded by Authority; weapon skills live on WeaponProfile.SkillIds.</summary>
+    public IReadOnlyList<string>? CharacterSkillIds { get; init; }
 
     /// <summary>Records the terminal dead transition on the compatibility mirror.</summary>
     internal void MarkDead()
@@ -87,6 +89,7 @@ internal sealed class UnitState
         TickTarget = TickTarget,
         Current = Current?.Clone(),
         Reserve = Reserve?.Clone(),
+        CharacterSkillIds = CharacterSkillIds?.ToArray(),
     };
 }
 
