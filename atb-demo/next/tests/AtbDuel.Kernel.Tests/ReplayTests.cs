@@ -319,13 +319,14 @@ public sealed class ReplayTests
         var match = KernelMatch.Create(17, SampleUnits(), skills: Skills);
         Assert.True(match.BeginBattle());
         Assert.True(match.AdvanceTick());
-        Assert.True(match.AdvanceTick());
         var actor = match.State.Battle.PendingUnitId!.Value;
-        var target = match.State.Battle.Units.Single(unit => unit.Side != match.State.Battle.Find(actor)!.Side);
+        var actorState = match.State.Battle.Find(actor)!;
+        var target = match.State.Battle.Units.Single(unit => unit.Side != actorState.Side);
+        var targetId = actorState.Current?.Profile.AttackMode == TargetMode.Single ? target.Id : (UnitId?)null;
         var operationId = new OperationId("intent:0:plan-42");
 
         var submission = match.SubmitPlan(
-            new KernelPlan([new PlanStep(BaselineActions.CombatAttack, target.Id)]),
+            new KernelPlan([new PlanStep(BaselineActions.CombatAttack, targetId)]),
             operationId);
 
         Assert.True(submission.Accepted, submission.Reject?.ToString());
@@ -366,7 +367,7 @@ public sealed class ReplayTests
         var first = Play();
         var rebuilt = Play();
 
-        Assert.Equal(new OperationId("kernel.submit-plan:4"), first.OperationId);
+        Assert.Equal(new OperationId("kernel.submit-plan:3"), first.OperationId);
         Assert.Equal(first.OperationId, rebuilt.OperationId);
         Assert.Equal(first.Digest, rebuilt.Digest);
     }
@@ -377,9 +378,10 @@ public sealed class ReplayTests
         var match = KernelMatch.Create(19, SampleUnits(), skills: Skills);
         Assert.True(match.BeginBattle());
         Assert.True(match.AdvanceTick());
-        Assert.True(match.AdvanceTick());
         var actor = match.State.Battle.PendingUnitId!.Value;
-        var target = match.State.Battle.Units.Single(unit => unit.Side != match.State.Battle.Find(actor)!.Side);
+        var actorState = match.State.Battle.Find(actor)!;
+        var target = match.State.Battle.Units.Single(unit => unit.Side != actorState.Side);
+        var targetId = actorState.Current?.Profile.AttackMode == TargetMode.Single ? target.Id : (UnitId?)null;
 
         var submission = match.SubmitPlan(
             new KernelPlan([new PlanStep(BaselineActions.CombatAttack, target.Id)]),
