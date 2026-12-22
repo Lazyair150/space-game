@@ -258,4 +258,5 @@ internal sealed record LoggedKernelEvent(
     long Revision,
     int Sequence,
     KernelEvent Event,
-    int? CauseEventId = null);
+    int? CauseEventId = null,
+    OperationId? RootOperationId = null);
