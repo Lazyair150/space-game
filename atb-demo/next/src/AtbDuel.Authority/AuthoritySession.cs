@@ -650,8 +650,8 @@ public sealed partial class AuthoritySession : IDisposable
         var state = _match.State;
         foreach (var (unitId, roleInstance) in _roleInstances)
         {
-            var unit = state.Units.FirstOrDefault(candidate => candidate.Id == unitId);
-            if (unit?.CurrentWeaponInstanceOrdinal is int ordinal)
+            var unit = state.Battle.Find(unitId);
+            if (unit?.Current?.InstanceId.Ordinal is int ordinal)
                 roleInstance.SetCurrentWeaponOrdinal(ordinal);
         }
     }
