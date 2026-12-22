@@ -207,6 +207,7 @@ public static class ContentValidation
             if (tier.Difficulty < 0) errors.Add(new("skill.powerTier.difficulty.invalid", tierPath + ".difficulty", "Power tier difficulty must be non-negative."));
             if (tier.Value <= 0) errors.Add(new("skill.powerTier.value.invalid", tierPath + ".value", "Power tier value must be positive."));
             if (tier.MaxTargets <= 0) errors.Add(new("skill.powerTier.maxTargets.invalid", tierPath + ".maxTargets", "Power tier maxTargets must be positive."));
+            if (tier.MinimumTotalJars <= 0) errors.Add(new("skill.powerTier.minimumCost.invalid", tierPath + ".minimumTotalJars", "Power tier minimum total jars must be positive."));
             if (!tierDifficulties.Add(tier.Difficulty)) errors.Add(new("skill.powerTier.duplicate", tierPath + ".difficulty", "Power tier difficulty must be unique within a skill."));
         }
         return errors;
