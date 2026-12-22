@@ -10,6 +10,17 @@ async function postJson(path, body) {
 
 // Drive the deterministic fixture through the real Host API until a usable skill plan is available.
 let hostState = await (await fetch(baseUrl + "/api/state")).json();
+const ownUnit = hostState.view?.ownUnits?.[0];
+if (!ownUnit?.roleInstanceId || !ownUnit.currentWeaponInstanceId || !ownUnit.reserveWeaponInstanceId) {
+  throw new Error("Owner battle projection is missing stable role/current/reserve weapon instance identities.");
+}
+if (!ownUnit.characterSkillSlots?.length || !ownUnit.currentWeaponSkillSlots?.length || !ownUnit.reserveWeaponSkillSlots?.length) {
+  throw new Error("Owner battle projection is missing role/current/reserve weapon skill capacity slots.");
+}
+if (!ownUnit.characterSkills?.some(skill => skill.kind === "Character") || !Array.isArray(ownUnit.reserveWeaponSkills)) {
+  throw new Error("Owner battle projection did not expose installed character and reserve weapon skill instances.");
+}
+console.log("Owner equipment projection verified: " + ownUnit.roleInstanceId + " / " + ownUnit.currentWeaponInstanceId + " / " + ownUnit.reserveWeaponInstanceId);
 let chosenCandidate = null;
 for (let step = 0; step < 500 && hostState.view?.status === "Active"; step++) {
   if (hostState.awaitingHuman) {
