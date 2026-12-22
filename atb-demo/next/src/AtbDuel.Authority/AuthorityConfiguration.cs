@@ -103,7 +103,7 @@ internal sealed class AuthorityConfiguration
     public bool AdminKill(int unitId)
     {
         var status = _status();
-        if (status is AuthoritySessionStatus.Closed or AuthoritySessionStatus.Paused)
+        if (status is AuthoritySessionStatus.Closed or AuthoritySessionStatus.Paused or AuthoritySessionStatus.Faulted)
         {
             return false;
         }
