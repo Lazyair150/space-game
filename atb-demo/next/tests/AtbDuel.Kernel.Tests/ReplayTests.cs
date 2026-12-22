@@ -326,7 +326,10 @@ public sealed class ReplayTests
         var operationId = new OperationId("intent:0:plan-42");
 
         var submission = match.SubmitPlan(
-            new KernelPlan([new PlanStep(BaselineActions.CombatAttack, targetId)]),
+            new KernelPlan([
+                new PlanStep(BaselineActions.PrepSwitch),
+                new PlanStep(BaselineActions.CombatAttack, targetId),
+            ]),
             operationId);
 
         Assert.True(submission.Accepted, submission.Reject?.ToString());
@@ -334,7 +337,7 @@ public sealed class ReplayTests
         Assert.Equal(operationId, log.Commands[^1].RootOperationId);
         var operationEvents = match.Events.Where(item => item.RootOperationId == operationId).ToArray();
         Assert.NotEmpty(operationEvents);
-        Assert.Contains(operationEvents, item => item.Event is ActionStepExecuted);
+        Assert.Equal(2, operationEvents.Count(item => item.Event is ActionStepExecuted));
         Assert.Contains(operationEvents, item => item.Event is ActionConsumed);
         Assert.All(operationEvents, item => Assert.Equal(operationId, item.RootOperationId));
 
