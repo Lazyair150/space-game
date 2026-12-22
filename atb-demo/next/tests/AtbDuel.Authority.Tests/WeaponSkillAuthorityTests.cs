@@ -31,17 +31,25 @@ public sealed class WeaponSkillAuthorityTests
         AuthorityUnitSetup player0,
         AuthorityUnitSetup? player1 = null)
     {
-        var planMap = skills.ToDictionary(
-            skill => skill.Id,
-            skill => (IReadOnlyList<SkillOrderPlanDefinition>)
-            [
-                new SkillOrderPlanDefinition(
-                    "plan:" + skill.Id,
-                    "order:" + skill.Id,
-                    skill.Value),
-            ],
-            StringComparer.Ordinal);
-        player0 = player0 with { WeaponSkillOrderPlans = planMap };
+        var grants = skills.Select(skill => new SkillOrderPlanGrantDefinition(
+            skill.Id,
+            "plan:" + skill.Id,
+            "order:" + skill.Id,
+            skill.Value)).ToArray();
+        DuelWeaponDefinition? AddPlans(DuelWeaponDefinition? weapon)
+            => weapon is null
+                ? null
+                : weapon with
+                {
+                    DefaultSkillOrderPlans = grants
+                        .Where(grant => (weapon.DefaultSkillIds ?? []).Contains(grant.SkillDefinitionId, StringComparer.Ordinal))
+                        .ToArray(),
+                };
+        player0 = player0 with
+        {
+            CurrentWeapon = AddPlans(player0.CurrentWeapon),
+            ReserveWeapon = AddPlans(player0.ReserveWeapon),
+        };
 
         var session = AuthoritySession.Create(new AuthoritySetup
         {
@@ -62,8 +70,7 @@ public sealed class WeaponSkillAuthorityTests
                 "order:" + skill.Id,
                 OrderType.A,
                 [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 1)],
-                Difficulty: skill.Value,
-                SkillId: skill.Id));
+                Difficulty: skill.Value));
             Assert.True(session.InstallModule(1, order.Id.Value).Accepted);
         }
 
