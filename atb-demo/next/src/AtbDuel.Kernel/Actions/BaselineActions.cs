@@ -7,6 +7,7 @@ internal static class BaselineActions
     public const string CombatAttack = "combat.attack";
     public const string CombatSkill = "combat.skill";
     public const string CombatOrder = "combat.order";
+    public const string CombatUseSkill = "combat.use_skill";
 
     public static IActionDefinition[] CreateAll() =>
     [
@@ -15,6 +16,7 @@ internal static class BaselineActions
         new CombatAttackAction(),
         new CombatSkillAction(),
         new CombatOrderAction(),
+        new CombatOrderAction(BaselineActions.CombatUseSkill, requireSkillSelection: true),
     ];
 }
 
@@ -370,7 +372,16 @@ internal sealed class CombatSkillAction : IActionDefinition
 /// </summary>
 internal sealed class CombatOrderAction : IActionDefinition
 {
-    public string ActionId => BaselineActions.CombatOrder;
+    private readonly string _actionId;
+    private readonly bool _requireSkillSelection;
+
+    public CombatOrderAction(string actionId = BaselineActions.CombatOrder, bool requireSkillSelection = false)
+    {
+        _actionId = actionId;
+        _requireSkillSelection = requireSkillSelection;
+    }
+
+    public string ActionId => _actionId;
     public ActionLockSlot LockSlot => ActionLockSlot.Combat;
 
     public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
@@ -390,12 +401,22 @@ internal sealed class CombatOrderAction : IActionDefinition
             return ActionRejectCode.OrderUnavailable;
         }
 
+        if (_requireSkillSelection
+            && (string.IsNullOrWhiteSpace(step.SkillInstanceId) || string.IsNullOrWhiteSpace(step.SkillOrderPlanId)))
+        {
+            return ActionRejectCode.NoSkillAvailable;
+        }
+
         if (string.IsNullOrWhiteSpace(step.OptionVersion))
         {
             return ActionRejectCode.OrderReadoutRequired;
         }
 
-        var preview = port.PreviewOrder(new OrderActionRequest(actor.Id, orderId, step.OptionVersion));
+        var preview = port.PreviewOrder(new OrderActionRequest(actor.Id, orderId, step.OptionVersion)
+        {
+            SkillInstanceId = step.SkillInstanceId,
+            SkillOrderPlanId = step.SkillOrderPlanId,
+        });
         ActionRejectCode? readiness = preview.Readiness switch
         {
             OrderActionReadiness.Feasible => null,
@@ -440,6 +461,8 @@ internal sealed class CombatOrderAction : IActionDefinition
         var request = new OrderActionRequest(actor.Id, step.OptionId!.Value, step.OptionVersion!)
         {
             CauseEventId = ctx.CurrentEventId,
+            SkillInstanceId = step.SkillInstanceId,
+            SkillOrderPlanId = step.SkillOrderPlanId,
         };
         if (ctx.IsPreview)
         {
