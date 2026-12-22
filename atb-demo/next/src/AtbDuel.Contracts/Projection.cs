@@ -506,6 +506,8 @@ public sealed record ProjectedEvent
     public int? DeliveredJars { get; init; }
     public int? TotalJars { get; init; }
     public int? ActualCost { get; init; }
+    public string? SkillInstanceId { get; init; }
+    public string? SkillOrderPlanId { get; init; }
     public int? EventCount { get; init; }
     public int? FromVersion { get; init; }
     public int? ToVersion { get; init; }
