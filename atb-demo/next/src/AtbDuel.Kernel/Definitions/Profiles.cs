@@ -27,7 +27,8 @@ internal sealed record WeaponProfile(
     TargetMode AttackMode,
     int HitCount,
     int DamagePerHit,
-    int Range);
+    int Range,
+    IReadOnlyList<string>? SkillIds = null);
 
 /// <summary>Immutable skill definition keyed by weapon category.</summary>
 internal sealed record SkillProfile(
