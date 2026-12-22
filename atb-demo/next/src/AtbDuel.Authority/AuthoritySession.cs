@@ -849,6 +849,7 @@ public sealed partial class AuthoritySession : IDisposable
             _roleIdentities,
             _projector,
             _domains.ActiveDomains,
+            _skillInstances,
             _publicRevision,
             _status,
             _quarantinedViews), viewer);
