@@ -32,12 +32,18 @@ internal sealed class TimingContext
     private readonly int _eventIdBase;
     private int? _lastEventId;
 
-    internal TimingContext(MatchState state, DeterministicRng rng, TimingPolicySet policies, int eventIdBase = 0)
+    internal TimingContext(
+        MatchState state,
+        DeterministicRng rng,
+        TimingPolicySet policies,
+        int eventIdBase = 0,
+        OperationId? rootOperationId = null)
     {
         State = state;
         Rng = rng;
         Policies = policies;
         _eventIdBase = eventIdBase;
+        RootOperationId = rootOperationId;
     }
 
     public MatchState State { get; }
@@ -45,6 +51,8 @@ internal sealed class TimingContext
     public StateFactLedger Facts => State.Facts;
     public DeterministicRng Rng { get; }
     public TimingPolicySet Policies { get; }
+    /// <summary>Stable root identity shared by every kernel event emitted for this operation.</summary>
+    public OperationId? RootOperationId { get; }
     public IReadOnlyList<PendingKernelEvent> PendingEvents => _pending;
     /// <summary>Global id of the most recently emitted event in this command (fact causal anchor).</summary>
     public int? CurrentEventId => _lastEventId;
