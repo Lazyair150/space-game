@@ -767,6 +767,9 @@ public sealed class HostHttpTests
         // Handoff privacy boundary: the previous seat's private state must not be serialized
         // while the other seat is pending.
         Assert.Equal(ViewerScope.Spectator, player1Pending.View!.Viewer);
+        Assert.NotNull(player1Pending.Telemetry);
+        Assert.Equal(ViewerScope.Spectator, player1Pending.Telemetry!.Viewer);
+        Assert.Equal(player1Pending.Events.Count, player1Pending.Telemetry.EventCount);
         Assert.Null(player1Pending.View!.OwnUnits);
         Assert.Null(player1Pending.Draft);
         Assert.Null(player1Pending.PlanPreview);
@@ -781,6 +784,8 @@ public sealed class HostHttpTests
         Assert.Equal(PlayerSide.Player1, handed.PendingSeat);
         Assert.True(handed.AwaitingHuman);
         Assert.Equal(ViewerScope.Player1, handed.View!.Viewer);
+        Assert.NotNull(handed.Telemetry);
+        Assert.Equal(ViewerScope.Player1, handed.Telemetry!.Viewer);
         Assert.NotNull(handed.View!.OwnUnits);
         Assert.NotEmpty(handed.AvailableActions ?? []);
 
