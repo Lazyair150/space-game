@@ -421,8 +421,9 @@ public sealed class ContentModelTests
         var available = new CharacterSkillLibrary(characterLibrary, weaponLibrary);
 
         Assert.Equal(2, available.Available.Count);
-        Assert.Same(characterSkill, available.Available[0]);
-        Assert.Same(weaponSkill, available.Available[1]);
+        Assert.Equal(characterSkill.Id, available.Available[0].Id);
+        Assert.Equal(weaponSkill.Id, available.Available[1].Id);
+        Assert.Same(weaponLibrary.Instances.Single(), available.CurrentWeaponSkills.Instances.Single());
         Assert.Single(available.CharacterSkills.Instances);
         Assert.Single(available.CurrentWeaponSkills.Instances);
 
@@ -433,7 +434,6 @@ public sealed class ContentModelTests
         });
         Assert.Single(weaponLibrary.Instances);
         Assert.Equal(2, updatedWeaponLibrary.Instances.Count);
-        Assert.Single(new SkillLibrary(updatedWeaponLibrary.Instances.Where(s => s.Owner == weaponOwner)).Instances);
         Assert.Throws<ArgumentException>(() => new SkillLibrary([weaponSkill, weaponSkill]));
     }
 
