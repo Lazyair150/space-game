@@ -33,5 +33,7 @@ jobs:
         run: dotnet restore AtbDuel.Next.slnx
       - name: Build
         run: dotnet build AtbDuel.Next.slnx --configuration Release --no-restore
+      - name: Check Host browser script syntax
+        run: node --check src/AtbDuel.Host/wwwroot/app.js
       - name: Test
         run: dotnet test --solution AtbDuel.Next.slnx --configuration Release --no-build --no-restore
