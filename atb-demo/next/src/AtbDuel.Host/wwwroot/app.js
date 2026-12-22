@@ -583,6 +583,7 @@ function appendDomain(root, view, own = ownUnit(view)) {
     ["域内世界 tick", String(domain.lastWorldTick)],
     ["后端版本", String(domain.backendVersion)],
     ["冻结", domain.frozen ? `是（${domain.frozenReason ?? "-"}）` : "否"],
+    ["角色实例", own.roleInstanceId ?? "—"],
     ["当前武器实例", `${own.currentWeaponId ? weaponName(own.currentWeaponId) : "无"} · ${own.currentWeaponInstanceId ?? "—"}`],
     ["后备武器实例", `${own.reserveWeaponId ? weaponName(own.reserveWeaponId) : "无"} · ${own.reserveWeaponInstanceId ?? "—"}`],
   ];
@@ -677,6 +678,7 @@ function appendSkillInstanceCatalog(root, own) {
   const sections = [
     { label: "角色技能（角色实例授予）", source: "角色技能", items: own.characterSkills ?? [] },
     { label: "当前武器技能（" + (own.currentWeaponId ? weaponName(own.currentWeaponId) : "无当前武器") + "）", source: "当前武器技能", items: own.currentWeaponSkills ?? [] },
+    { label: "后备武器技能（" + (own.reserveWeaponId ? weaponName(own.reserveWeaponId) : "无后备武器") + "）", source: "后备武器技能 · 切换后可用", items: own.reserveWeaponSkills ?? [] },
   ];
   root.appendChild(el("div", "group-label", "技能实例与订单方案（真实拥有关系 · 只读）"));
   for (const section of sections) {
