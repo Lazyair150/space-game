@@ -616,7 +616,9 @@ public sealed class HostPreparationHttpTests
         await PostAsync<HostStateDto>(client, "/api/new", new { seed = 912UL });
         var imported = await PostAsync<HostStateDto>(client, "/api/session/import", transcript);
         Assert.Equal(PlayerSide.Player1, imported.ActiveSeat);
-        Assert.Equal(player1Turn.State.ReplayDigest, imported.ReplayDigest);
+        var importedTranscript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
+        Assert.Equal(transcript.Digest, importedTranscript.Digest);
+        Assert.Equal(transcript.Operations.Count, importedTranscript.Operations.Count);
 
         var forgedOperations = transcript.Operations
             .Select(operation => operation.Op == "intent" && operation.Seat == PlayerSide.Player1
