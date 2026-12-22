@@ -523,6 +523,19 @@ public static class ContentValidation
         var knownSkillIds = pack.Skills?.Where(skill => skill is not null)
             .Select(skill => skill.Id).ToHashSet(StringComparer.Ordinal)
             ?? new HashSet<string>(StringComparer.Ordinal);
+        for (var roleIndex = 0; pack.Roles is not null && roleIndex < pack.Roles.Count; roleIndex++)
+        {
+            var role = pack.Roles[roleIndex];
+            if (role is null) continue;
+            var roleSkillIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (skillId, skillIndex) in (role.DefaultSkillIds ?? []).Select((skillId, skillIndex) => (skillId, skillIndex)))
+            {
+                if (string.IsNullOrWhiteSpace(skillId) || !roleSkillIds.Add(skillId))
+                    errors.Add(new("role.defaultSkill.invalid", $"roles[{roleIndex}].defaultSkillIds[{skillIndex}]", "Role default skill ids must be non-empty and unique."));
+                else if (!seenSkillIds.Contains(skillId))
+                    errors.Add(new("role.defaultSkill.unknown", $"roles[{roleIndex}].defaultSkillIds[{skillIndex}]", $"Default skill '{skillId}' is not declared in skills."));
+            }
+        }
         for (var weaponIndex = 0; pack.Weapons is not null && weaponIndex < pack.Weapons.Count; weaponIndex++)
         {
             var weapon = pack.Weapons[weaponIndex];
@@ -682,14 +695,17 @@ public static class ContentValidation
                                         ? $"Skill '{item.SkillId}' has no authored power tier for order difficulty {item.Difficulty}."
                                         : "Legacy order difficulty must equal the bound skill value until explicit power tiers are authored."));
                             }
+                            else if (hasExplicitTiers)
+                            {
+                                var tier = skillDefinition.PowerTiers!.Single(candidate => candidate.Difficulty == item.Difficulty);
+                                var totalJars = item.Requirements.Sum(requirement => requirement.Count);
+                                if (totalJars < tier.MinimumTotalJars)
+                                    errors.Add(new("order.cost.skillTierMismatch", $"orders[{i}].requirements",
+                                        $"Order requires {totalJars} jars, below skill tier minimum {tier.MinimumTotalJars}."));
+                            }
                         }
                     }
                 }
-                for (var weaponIndex = 0; pack.Weapons is not null && weaponIndex < pack.Weapons.Count; weaponIndex++)
-                {
-                    var weapon = pack.Weapons[weaponIndex];
-                }
-
                 var weaponsById = pack.Weapons?.Where(w => w is not null).GroupBy(w => w.Id, StringComparer.Ordinal)
                     .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal) ?? new Dictionary<string, WeaponDefinition>(StringComparer.Ordinal);
                 for (var i = 0; pack.Roles is not null && i < pack.Roles.Count; i++)
@@ -702,14 +718,6 @@ public static class ContentValidation
                     {
                         errors.Add(new("role.defaults.missing", p, "Role factory defaults are required."));
                         continue;
-                    }
-                    var roleSkillIds = new HashSet<string>(StringComparer.Ordinal);
-                    foreach (var (skillId, skillIndex) in (role.DefaultSkillIds ?? []).Select((skillId, skillIndex) => (skillId, skillIndex)))
-                    {
-                        if (string.IsNullOrWhiteSpace(skillId) || !roleSkillIds.Add(skillId))
-                            errors.Add(new("role.defaultSkill.invalid", $"roles[{i}].defaultSkillIds[{skillIndex}]", "Role default skill ids must be non-empty and unique."));
-                        else if (!seenSkillIds.Contains(skillId))
-                            errors.Add(new("role.defaultSkill.unknown", $"roles[{i}].defaultSkillIds[{skillIndex}]", $"Default skill '{skillId}' is not declared in skills."));
                     }
                     if (defs.ProducerIds is null || defs.ProducerIds.Count == 0)
                     {
