@@ -227,6 +227,75 @@ public sealed class WeaponSkillAuthorityTests
         Assert.DoesNotContain(after, item => item.Skill!.SkillId == sword.Id);
     }
 
+
+    [Fact]
+    public void Same_skill_definition_keeps_distinct_order_plans_on_each_weapon_instance()
+    {
+        var current = Weapon(Current, Category, AxeStrike.Id) with
+        {
+            DefaultSkillOrderPlans =
+            [
+                new SkillOrderPlanGrantDefinition(AxeStrike.Id, "current-plan", "order-current", AxeStrike.Value),
+            ],
+        };
+        var reserve = Weapon(Reserve, Category, AxeStrike.Id) with
+        {
+            DefaultSkillOrderPlans =
+            [
+                new SkillOrderPlanGrantDefinition(AxeStrike.Id, "reserve-plan", "order-reserve", AxeStrike.Value),
+            ],
+        };
+        var player0 = Striker(current, reserve);
+        using var session = AuthoritySession.Create(new AuthoritySetup
+        {
+            Seed = 20261222,
+            Units =
+            [
+                player0,
+                AuthorityFixtures.Unit(2, PlayerSide.Player1, cell: 4, baseTick: 50, maxHp: 10),
+            ],
+            Skills = new Dictionary<string, SkillDefinition>(StringComparer.Ordinal)
+            {
+                [AxeStrike.Id] = AxeStrike,
+            },
+        });
+        AuthorityFixtures.InstallProducer(session, 1, "weapon-instance-producer");
+        AuthorityFixtures.InstallWorkbench(session, 1, "weapon-instance-workbench");
+        foreach (var orderId in new[] { "order-current", "order-reserve" })
+        {
+            var order = session.CreateOrder(1, new OrderModuleDefinition(
+                orderId,
+                OrderType.A,
+                [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 1)],
+                Difficulty: AxeStrike.Value));
+            Assert.True(session.InstallModule(1, order.Id.Value).Accepted);
+        }
+        AuthorityFixtures.BindBoth(session);
+        AuthorityFixtures.Begin(session, "weapon-instance-plan-start");
+
+        var currentCandidate = ReachCandidate(session, "/weapon:1/skill:" + AxeStrike.Id, 2);
+        Assert.Equal("current-plan", currentCandidate.SkillOrderPlanId);
+        Assert.DoesNotContain(
+            session.GetActionCandidates(PlayerSide.Player0),
+            item => item.SkillOrderPlanId == "reserve-plan");
+
+        var opened = session.OpenActionDraft(PlayerSide.Player0);
+        Assert.True(opened.Accepted);
+        var switched = session.TryAppendActionDraftStep(
+            PlayerSide.Player0,
+            opened.Draft!.DraftId,
+            new ActionPlanStep { ActionId = "prep.switch" });
+        Assert.True(switched.Accepted, $"{switched.Reject}/{switched.ActionReject?.Code}");
+
+        var afterSwitch = session.GetActionCandidates(PlayerSide.Player0)
+            .Where(item => item.ActionId == "combat.use_skill")
+            .ToArray();
+        var reserveCandidate = Assert.Single(afterSwitch);
+        Assert.Equal("reserve-plan", reserveCandidate.SkillOrderPlanId);
+        Assert.EndsWith("/weapon:2/skill:" + AxeStrike.Id, reserveCandidate.SkillInstanceId, StringComparison.Ordinal);
+        Assert.DoesNotContain(afterSwitch, item => item.SkillOrderPlanId == "current-plan");
+    }
+
     [Fact]
     public void Direct_combat_skill_action_is_not_registered_any_more()
     {
