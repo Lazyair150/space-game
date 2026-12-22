@@ -555,9 +555,7 @@ public sealed class PreparationSession
                 var resolvedTier = skill.PowerTiers is { Count: > 0 }
                     ? SkillPowerTierResolver.ResolveForResourceDemand(skill, totalJars)
                     : null;
-                if (skill.PowerTiers is { Count: > 0 } && resolvedTier is null)
-                    continue;
-                var normalizedPlan = plan with { Difficulty = resolvedTier?.Difficulty ?? order.Difficulty };
+                var normalizedPlan = plan with { Difficulty = resolvedTier?.Difficulty ?? plan.Difficulty };
 
                 if (byOrder.TryGetValue(plan.OrderDefinitionId, out var existing))
                 {
@@ -680,12 +678,9 @@ public sealed class PreparationSession
             var selectedTier = selectedSkillDefinition.PowerTiers is { Count: > 0 }
                 ? SkillPowerTierResolver.ResolveForResourceDemand(selectedSkillDefinition, totalJars)
                 : null;
-            if (selectedSkillDefinition.PowerTiers is { Count: > 0 } && selectedTier is null)
-            {
-                reject = PreparationRejectCode.InvalidLoadout;
-                return false;
-            }
-            var resolvedDifficulty = selectedTier?.Difficulty ?? order.Difficulty;
+            // This is a template preview only. At execution, Authority recalculates the
+            // strongest tier from the concrete order instance's actual Jar requirements.
+            var resolvedDifficulty = selectedTier?.Difficulty ?? selection.Difficulty;
 
             if (!bySkill.TryGetValue(selection.SkillInstanceId, out var plans))
             {
