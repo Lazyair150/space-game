@@ -32,7 +32,11 @@ public sealed record ControllerDecisionContext(
     PlayerSide Seat,
     PlayerView Projection,
     PlayerView? PeekAtOpponent,
-    long PeekAuditSequence);
+    long PeekAuditSequence)
+{
+    /// <summary>Concrete legal actions from the same ActionPipeline used for human clients.</summary>
+    public IReadOnlyList<AuthorityActionCandidate> AvailableActions { get; init; } = [];
+}
 
 public sealed record ControllerPeekRecord(
     long Sequence,
@@ -144,16 +148,8 @@ public sealed class BaselineAiController : IPlayerController
     public IntentEnvelope? Decide(ControllerDecisionContext context)
     {
         var view = context.Projection;
-        if (view.Status == AuthoritySessionStatus.Paused)
-        {
-            // The authority rejects mutating intents while paused, so the AI waits without submitting.
+        if (view.Status is AuthoritySessionStatus.Paused or AuthoritySessionStatus.Closed or AuthoritySessionStatus.Completed)
             return null;
-        }
-
-        if (view.Status == AuthoritySessionStatus.Closed || view.Status == AuthoritySessionStatus.Completed)
-        {
-            return null;
-        }
 
         var ownSeat = view.Viewer switch
         {
@@ -162,128 +158,82 @@ public sealed class BaselineAiController : IPlayerController
             _ => (PlayerSide?)null,
         };
         if (ownSeat != context.Seat)
-        {
             return null;
-        }
 
         var battle = view.Battle;
         var intentId = $"{ControllerId}-{++_intentCounter}";
-        if (battle.PendingUnitId is int pending)
+        if (battle.PendingUnitId is not int pending)
+            return Intent(intentId, IntentKind.AdvanceTick, battle.Revision, context.Seat);
+
+        var pendingUnit = battle.Units.FirstOrDefault(u => u.UnitId == pending);
+        if (pendingUnit is null || pendingUnit.Side != context.Seat || pendingUnit.Dead)
+            return null;
+
+        // Prefer a skill candidate, but only when the authority has already verified its owned
+        // SkillInstance, plan, order module, resource feasibility and legal target. Legacy order
+        // candidates remain a compatibility fallback for old fixture/content packs.
+        var skill = context.AvailableActions
+            .Where(candidate => candidate.ActionId is "combat.use_skill" or "combat.order")
+            .OrderBy(candidate => candidate.ActionId == "combat.use_skill" ? 0 : 1)
+            .ThenBy(candidate => candidate.SkillInstanceId, StringComparer.Ordinal)
+            .ThenBy(candidate => candidate.SkillOrderPlanId, StringComparer.Ordinal)
+            .ThenBy(candidate => candidate.TargetUnitId)
+            .FirstOrDefault();
+        if (skill is not null)
         {
-            if (view.OwnUnits is null)
-            {
-                return null;
-            }
-
-            var pendingUnit = battle.Units.FirstOrDefault(u => u.UnitId == pending);
-            if (pendingUnit is null || pendingUnit.Side != context.Seat || pendingUnit.Dead)
-            {
-                return null;
-            }
-
-            var own = view.OwnUnits.FirstOrDefault(u => u.UnitId == pending);
-            if (own is not null)
-            {
-                var order = own.Domain.Readouts
-                    .Where(r => r.Feasible
-                                && !string.IsNullOrWhiteSpace(r.Token)
-                                && r.Skill is not null
-                                && own.Domain.Modules.Any(m =>
-                                    m.ModuleId == r.ModuleId
-                                    && m.Kind == ProjectedModuleKind.Order
-                                    && m.Installed
-                                    && m.Enabled))
-                    .OrderBy(r => r.ModuleId)
-                    .Select(r => BuildOrderStep(pendingUnit, battle.Units, r))
-                    .Cast<ActionPlanStep?>()
-                    .Where(step => step is not null)
-                    .FirstOrDefault();
-                if (order is not null)
-                {
-                    return Intent(
-                        intentId,
-                        IntentKind.SubmitPlan,
-                        battle.Revision,
-                        context.Seat,
-                        plan: new ActionPlan { Steps = [order] });
-                }
-            }
-
-            var enemy = battle.Units
-                .Where(u => u.Side != context.Seat && !u.Dead && Math.Abs(u.Cell - pendingUnit.Cell) <= 1)
-                .OrderBy(u => Math.Abs(u.Cell - pendingUnit.Cell))
-                .ThenBy(u => u.UnitId)
-                .FirstOrDefault();
-            if (enemy is not null)
-            {
-                return Intent(
-                    intentId,
-                    IntentKind.SubmitPlan,
-                    battle.Revision,
-                    context.Seat,
-                    plan: new ActionPlan
-                    {
-                        Steps =
-                        [
-                            new ActionPlanStep
-                            {
-                                ActionId = "combat.attack",
-                                TargetUnitId = enemy.UnitId,
-                            },
-                        ],
-                    });
-            }
-
-            // Passing is always a legal action submission (empty plan).
             return Intent(
                 intentId,
                 IntentKind.SubmitPlan,
                 battle.Revision,
                 context.Seat,
-                plan: new ActionPlan { Steps = [] });
+                plan: new ActionPlan
+                {
+                    Steps =
+                    [
+                        new ActionPlanStep
+                        {
+                            ActionId = skill.ActionId,
+                            TargetUnitId = skill.TargetUnitId,
+                            OptionId = skill.OptionId,
+                            OptionVersion = skill.OptionVersion,
+                            SkillInstanceId = skill.SkillInstanceId,
+                            SkillOrderPlanId = skill.SkillOrderPlanId,
+                        },
+                    ],
+                });
         }
 
-        return Intent(intentId, IntentKind.AdvanceTick, battle.Revision, context.Seat);
-    }
-
-    /// <summary>
-    /// The baseline controller keeps its original preference order (a feasible order, then a
-    /// nearest adjacent attack, then pass), but since orders are content-bound skills it must
-    /// provide the target required by the skill. It deliberately does not look for any target
-    /// beyond the skill's range; illegal targets are never submitted and simply fall through
-    /// to the next baseline choice.
-    /// </summary>
-    private static ActionPlanStep? BuildOrderStep(
-        UnitSnapshot actor,
-        IReadOnlyList<UnitSnapshot> battleUnits,
-        ReadoutProjection readout)
-    {
-        if (readout.Skill is not ProjectedOrderSkill skill)
+        var attack = context.AvailableActions
+            .Where(candidate => candidate.ActionId == "combat.attack")
+            .OrderBy(candidate => candidate.TargetUnitId)
+            .FirstOrDefault();
+        if (attack is not null)
         {
-            return null;
+            return Intent(
+                intentId,
+                IntentKind.SubmitPlan,
+                battle.Revision,
+                context.Seat,
+                plan: new ActionPlan
+                {
+                    Steps =
+                    [
+                        new ActionPlanStep
+                        {
+                            ActionId = attack.ActionId,
+                            TargetUnitId = attack.TargetUnitId,
+                        },
+                    ],
+                });
         }
 
-        var legal = battleUnits
-            .Where(u => !u.Dead
-                        && (skill.TargetSide == ProjectedSkillTargetSide.Enemy
-                            ? u.Side != actor.Side
-                            : u.Side == actor.Side && (skill.AllowSelf || u.UnitId != actor.UnitId))
-                        && Math.Abs(u.Cell - actor.Cell) <= skill.Range)
-            .OrderBy(u => Math.Abs(u.Cell - actor.Cell))
-            .ThenBy(u => u.UnitId)
-            .ToList();
-        if (legal.Count == 0)
-        {
-            return null;
-        }
-
-        return new ActionPlanStep
-        {
-            ActionId = "combat.order",
-            OptionId = readout.ModuleId,
-            OptionVersion = readout.Token,
-            TargetUnitId = skill.TargetMode == ProjectedSkillTargetMode.Single ? legal[0].UnitId : null,
-        };
+        // Passing is always a legal action submission (empty plan).
+        return Intent(
+            intentId,
+            IntentKind.SubmitPlan,
+            battle.Revision,
+            context.Seat,
+            plan: new ActionPlan { Steps = [] });
     }
 
     private static IntentEnvelope Intent(
