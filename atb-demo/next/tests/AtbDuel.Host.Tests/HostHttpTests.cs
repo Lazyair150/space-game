@@ -87,7 +87,7 @@ public sealed class HostHttpTests
         Assert.Equal(20, meta.Content.ProducerCount);
         Assert.Equal(3, meta.Content.WorkbenchCount);
         Assert.Equal(12, meta.Content.OrderCount);
-        Assert.Equal(6, meta.Content.SkillCount);
+        Assert.Equal(12, meta.Content.SkillCount);
         Assert.Equal(64, meta.Content.ContentHash.Length);
         Assert.Matches("^[0-9a-f]{64}$", meta.Content.ContentHash);
 
