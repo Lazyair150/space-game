@@ -783,23 +783,30 @@ internal sealed class KernelMatch
                     Revealed: weapon.Revealed), facts);
             }
 
-            foreach (var weapon in new[] { unit.Current, unit.Reserve })
+            // Only the currently equipped weapon contributes available skills. Reserve
+            // weapon skills remain attached to that weapon definition but are not registered
+            // as battle capabilities until that weapon becomes current.
+            if (unit.Current is { } currentWeapon)
             {
-                if (weapon is null || !_skills.TryGetValue(weapon.Profile.CategoryId, out var skill))
+                foreach (var skillId in currentWeapon.Profile.SkillIds ?? [])
                 {
-                    continue;
-                }
+                    if (!_skills.TryGetValue(skillId, out var skill))
+                    {
+                        throw new InvalidOperationException(
+                            $"Weapon '{currentWeapon.Profile.Id}' references unknown skill '{skillId}'.");
+                    }
 
-                registry.Register(new RegistryRecord(
-                    StateSubjects.WeaponSource(unit.Id, weapon.InstanceId),
-                    RegistryRecordKind.AbilitySource,
-                    unitSubject,
-                    "weapon.instance",
-                    tick,
-                    StateFactVisibility.OwnerPrivate,
-                    AbilityKind: AbilitySourceKind.WeaponSkill,
-                    WeaponInstance: weapon.InstanceId,
-                    WeaponSkill: skill), facts);
+                    registry.Register(new RegistryRecord(
+                        StateSubjects.WeaponSkillSource(unit.Id, currentWeapon.InstanceId, skillId),
+                        RegistryRecordKind.AbilitySource,
+                        unitSubject,
+                        "weapon.skill:" + skillId,
+                        tick,
+                        StateFactVisibility.OwnerPrivate,
+                        AbilityKind: AbilitySourceKind.WeaponSkill,
+                        WeaponInstance: currentWeapon.InstanceId,
+                        WeaponSkill: skill), facts);
+                }
             }
         }
 
