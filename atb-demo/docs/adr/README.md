@@ -56,4 +56,5 @@
 | [ADR-0029](ADR-0029-resource-transfer-attached-to-prep-swap.md) | 合法相邻友方换位的附随资源转移：四阶段 FIFO、同液 Fill、异液择优改形、owner-private 因果事件与故障冻结 | **已接受并实施（2026-12-21 用户逐条确认规则并授权施工；待用户验收）** | 2026-12-21 | `交接文档/37`；Core/Runtime双域脚本、Kernel可选换位副作用端口、Authority staged域同管道与预览；API preview.12、next 919×2；不改v3/旧原型/内容数值，不新增独立动作/订单/按钮 |
 | [ADR-0030](ADR-0030-default-empty-jar-and-loose-liquid-production.md) | 默认整备同时带空罐与散装液生产器：内容 2.6.0、EmptyJar 输出与双默认兼容 | **已接受并落地（2026-12-21 用户确认；next 923×2、旧 79×2，真实 Edge 已验收）** | 2026-12-21 | 用户 m21771；`docs/50`；ADR-0021/0024/0029；既有 10 条 Jar 模板升级 EmptyJar，新增 10 条 Liquid，30 角色默认双生产器；交接38 |
 
-- [ADR-0031: Skill-instance-owned order plans and unified skill execution](ADR-0031-skill-instance-owned-order-plans-and-unified-skill-execution.md) — supersedes ADR-0023; moves order plans onto owned skill instances and unifies skill activation through resource delivery.
+| [ADR-0031](ADR-0031-skill-instance-owned-order-plans-and-unified-skill-execution.md) | 技能实例拥有订单方案与统一技能执行 | **已接受并实施（2026-12-22）** | 2026-12-22 | 角色/武器实例拥有技能、多方案/强度档、Delivered 门控、玩家与 AI 共用权威候选；skill-domain-rework |
+| [ADR-0032](ADR-0032-unified-domain-semantics-and-extension-boundaries.md) | 领域语义统一契约与扩展边界 | **已接受（2026-12-22）** | 2026-12-22 | 六层语义分类、事实单写入所有者、内容深层快照、效果扩展契约；不引入 Manager/ECS |
