@@ -639,7 +639,7 @@ public static class ContentValidation
                     errors.Add(new("skillOrderPlan.orderRequirementsMissing", path + ".orderDefinitionId", "Referenced order has no resource requirements."));
                     continue;
                 }
-                var totalJars = orderDefinition.Requirements.Where(requirement => requirement is not null).Sum(requirement => requirement.Count);
+                var totalJars = orderDefinition.Requirements.Where(requirement => requirement is not null).Sum(requirement => (long)requirement.Count);
                 if (totalJars < tier.MinimumTotalJars)
                     errors.Add(new("skillOrderPlan.costTooLow", path + ".orderDefinitionId",
                         $"Order requires {totalJars} jars, below the skill tier minimum {tier.MinimumTotalJars}."));
@@ -703,7 +703,7 @@ public static class ContentValidation
                             else if (hasExplicitTiers && item.Requirements is not null)
                             {
                                 var tier = skillDefinition.PowerTiers!.First(candidate => candidate.Difficulty == item.Difficulty);
-                                var totalJars = item.Requirements.Where(requirement => requirement is not null).Sum(requirement => requirement.Count);
+                                var totalJars = item.Requirements.Where(requirement => requirement is not null).Sum(requirement => (long)requirement.Count);
                                 if (totalJars < tier.MinimumTotalJars)
                                     errors.Add(new("order.cost.skillTierMismatch", $"orders[{i}].requirements",
                                         $"Order requires {totalJars} jars, below skill tier minimum {tier.MinimumTotalJars}."));
