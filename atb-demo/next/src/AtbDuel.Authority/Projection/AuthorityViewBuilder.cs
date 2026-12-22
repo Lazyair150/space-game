@@ -194,7 +194,7 @@ internal static class AuthorityViewBuilder
             .OrderBy(instance => instance.Id.Value, StringComparer.Ordinal)
             .Select(ProjectSkill)
             .ToArray();
-        var currentWeaponSkills = currentWeaponOwnerId is null
+        ProjectedSkillInstance[] currentWeaponSkills = currentWeaponOwnerId is null
             ? []
             : state.SkillInstances.Values
                 .Where(instance => instance.Owner.Kind == SkillOwnerKind.Weapon
