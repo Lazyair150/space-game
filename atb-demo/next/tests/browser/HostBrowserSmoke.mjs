@@ -1,0 +1,121 @@
+const baseUrl = process.env.ATBDUEL_HOST_URL || "http://127.0.0.1:5188";
+const debugUrl = "http://127.0.0.1:9224/json/list";
+
+async function postJson(path, body) {
+  const response = await fetch(baseUrl + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!response.ok) throw new Error(path + " returned HTTP " + response.status + ": " + await response.text());
+  return response.json();
+}
+
+// Drive the deterministic fixture through the real Host API until a usable skill plan is available.
+let hostState = await (await fetch(baseUrl + "/api/state")).json();
+let chosenCandidate = null;
+for (let step = 0; step < 500 && hostState.view?.status === "Active"; step++) {
+  if (hostState.awaitingHuman) {
+    chosenCandidate = (hostState.availableActions ?? []).find(candidate => candidate.actionId === "combat.use_skill");
+    if (chosenCandidate) break;
+    const response = await postJson("/api/intent", { kind: "SubmitPlan", plan: { steps: [] } });
+    hostState = response.state;
+  } else {
+    const response = await postJson("/api/intent", { kind: "AdvanceTick" });
+    hostState = response.state;
+  }
+}
+if (!chosenCandidate) throw new Error("Fixture did not expose a usable combat.use_skill candidate within 500 Host steps.");
+if (!chosenCandidate.skillInstanceId || !chosenCandidate.skillOrderPlanId) throw new Error("Skill candidate is missing skill instance or order plan identity.");
+console.log("Host API prepared a live skill-plan turn: " + chosenCandidate.skillInstanceId + " / " + chosenCandidate.skillOrderPlanId);
+
+async function waitForPageTarget() {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(debugUrl);
+      if (response.ok) {
+        const targets = await response.json();
+        const page = targets.find(target => target.type === "page" && target.url.startsWith(baseUrl));
+        if (page?.webSocketDebuggerUrl) return page.webSocketDebuggerUrl;
+      }
+    } catch { /* Chromium may still be starting. */ }
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+  throw new Error("Chromium did not expose the ATB Host page through DevTools.");
+}
+
+const socket = new WebSocket((await waitForPageTarget()).replace("localhost", "127.0.0.1"));
+await new Promise((resolve, reject) => {
+  socket.addEventListener("open", resolve, { once: true });
+  socket.addEventListener("error", reject, { once: true });
+});
+let nextId = 0;
+const pending = new Map();
+socket.addEventListener("message", event => {
+  const message = JSON.parse(event.data);
+  if (!message.id || !pending.has(message.id)) return;
+  const item = pending.get(message.id);
+  clearTimeout(item.timer);
+  pending.delete(message.id);
+  if (message.error) item.reject(new Error(message.error.message));
+  else item.resolve(message);
+});
+function send(method, params = {}) {
+  const id = ++nextId;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error("DevTools timed out: " + method)); }, 10000);
+    pending.set(id, { resolve, reject, timer });
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+}
+async function evaluate(expression) {
+  const response = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  if (response.result.exceptionDetails) throw new Error(response.result.exceptionDetails.text || "Browser evaluation failed.");
+  return response.result.result.value;
+}
+
+try {
+  await send("Page.enable");
+  await send("Runtime.enable");
+  const boot = await evaluate(`(async () => {
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline) {
+      const telemetry = document.querySelector("#telemetryPanel");
+      const skillCard = document.querySelector(".skill-instance-card");
+      const planRow = document.querySelector(".skill-plan-row");
+      const skillButton = document.querySelector("#actionPanel button[data-combat-kind=\\"Skill\\"]");
+      if (telemetry && !telemetry.hidden && skillCard && planRow && skillButton) {
+        return { title: document.title, telemetryMetrics: document.querySelectorAll(".telemetry-metric").length, skillName: skillCard.querySelector(".skill-instance-title")?.textContent, planText: planRow.textContent, buttonText: skillButton.textContent };
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return { title: document.title, telemetryVisible: !document.querySelector("#telemetryPanel")?.hidden, skillCards: document.querySelectorAll(".skill-instance-card").length, planRows: document.querySelectorAll(".skill-plan-row").length, skillButtons: document.querySelectorAll("#actionPanel button[data-combat-kind=\\"Skill\\"]").length };
+  })()`);
+  if (!boot.telemetryMetrics || !boot.skillName || !boot.planText || !boot.buttonText) throw new Error("Frontend did not render the telemetry dashboard and owned skill plan: " + JSON.stringify(boot));
+  console.log("Browser rendered telemetry and skill plan: " + boot.skillName + " / " + boot.planText);
+
+  const before = await evaluate("state.telemetry.orderActionsDelivered");
+  await evaluate(`(() => { const button = document.querySelector("#actionPanel button[data-combat-kind=\\"Skill\\"]"); if (!button) throw new Error("Skill action button missing."); button.click(); return true; })()`);
+  const draftReady = await evaluate(`(async () => {
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const submit = document.querySelector("#submitPlanBtn");
+      if (state.draft?.depth > 0 && state.planPreview?.accepted && submit && !submit.disabled) return { depth: state.draft.depth, accepted: state.planPreview.accepted, submitEnabled: !submit.disabled };
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return { depth: state.draft?.depth ?? 0, accepted: state.planPreview?.accepted ?? false, submitEnabled: !document.querySelector("#submitPlanBtn")?.disabled };
+  })()`);
+  if (!draftReady.depth || !draftReady.accepted || !draftReady.submitEnabled) throw new Error("Selecting a visible skill plan did not produce an accepted, submittable Host draft: " + JSON.stringify(draftReady));
+  await evaluate(`(() => { document.querySelector("#submitPlanBtn").click(); return true; })()`);
+
+  const result = await evaluate(`(async () => {
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline) {
+      const delivered = state.events?.some(event => event.kind === "OrderActionResolved" && event.outcome === "Delivered");
+      if (delivered && state.telemetry.orderActionsDelivered > ${before}) return { delivered: state.telemetry.orderActionsDelivered, events: state.events.length, revision: state.telemetry.publicRevision };
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return { delivered: state.telemetry?.orderActionsDelivered ?? 0, events: state.events?.length ?? 0, revision: state.telemetry?.publicRevision ?? -1 };
+  })()`);
+  if (!(result.delivered > before)) throw new Error("Clicking the skill plan did not produce a Delivered order and telemetry increment: " + JSON.stringify({ before, result }));
+  console.log("Browser E2E passed: visible skill plan selected, preview accepted, submitted, and Delivered effect observed; telemetry=" + result.delivered + ", revision=" + result.revision);
+} finally {
+  socket.close();
+}
