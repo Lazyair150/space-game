@@ -15,6 +15,10 @@ public sealed record SkillOwnerRef(SkillOwnerKind Kind, string OwnerId)
     public static SkillOwnerRef Weapon(string weaponInstanceId) =>
         new(SkillOwnerKind.Weapon, RequireId(weaponInstanceId));
 
+    /// <summary>Public inventory ownership. Installation is represented by a slot reference, never by mutating this owner.</summary>
+    public static SkillOwnerRef PublicLibrary(string libraryId = "public") =>
+        new(SkillOwnerKind.PublicLibrary, RequireId(libraryId));
+
     private static string RequireId(string value) =>
         string.IsNullOrWhiteSpace(value) ? throw new ArgumentException("Owner id is required.") : value;
 }
@@ -23,7 +27,22 @@ public enum SkillOwnerKind
 {
     Character = 0,
     Weapon = 1,
+    PublicLibrary = 2,
 }
+
+/// <summary>Installation category. It is independent of the inventory/library that owns the skill instance.</summary>
+public enum SkillKind
+{
+    Character = 0,
+    Weapon = 1,
+}
+
+/// <summary>Shared domain entity contract for every concrete skill instance.</summary>
+public abstract record Skill(
+    SkillInstanceId Id,
+    string DefinitionId,
+    SkillKind Kind,
+    int Level);
 
 /// <summary>
 /// A skill instance is the owned runtime/content identity. Its definition supplies effect
@@ -33,7 +52,10 @@ public sealed record SkillInstance(
     SkillInstanceId Id,
     string DefinitionId,
     SkillOwnerRef Owner,
-    IReadOnlyList<SkillOrderPlanDefinition> OrderPlans)
+    IReadOnlyList<SkillOrderPlanDefinition> OrderPlans,
+    SkillKind? SkillType = null,
+    int Level = 1)
+    : Skill(Id, DefinitionId, SkillType ?? ResolveLegacyKind(Owner), Level)
 {
     public SkillInstance Validate()
     {
@@ -44,6 +66,10 @@ public sealed record SkillInstance(
         ArgumentNullException.ThrowIfNull(Owner);
         if (string.IsNullOrWhiteSpace(Owner.OwnerId))
             throw new ArgumentException("Skill owner id is required.", nameof(Owner));
+        if (Level < 1)
+            throw new ArgumentOutOfRangeException(nameof(Level), "Skill level must be at least 1.");
+        if (Owner.Kind == SkillOwnerKind.PublicLibrary && SkillType is null)
+            throw new ArgumentException("A public-inventory skill must declare whether it is a character skill or weapon skill.", nameof(SkillType));
         ArgumentNullException.ThrowIfNull(OrderPlans);
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -64,11 +90,20 @@ public sealed record SkillInstance(
 
     public SkillOrderPlanDefinition? FindPlan(string planId) =>
         OrderPlans.FirstOrDefault(plan => string.Equals(plan.Id, planId, StringComparison.Ordinal));
+
+    private static SkillKind ResolveLegacyKind(SkillOwnerRef owner) => owner.Kind switch
+    {
+        SkillOwnerKind.Character => SkillKind.Character,
+        SkillOwnerKind.Weapon => SkillKind.Weapon,
+        SkillOwnerKind.PublicLibrary => throw new ArgumentException("Public-inventory skills must declare their SkillType.", nameof(owner)),
+        _ => throw new ArgumentOutOfRangeException(nameof(owner)),
+    };
 }
 
 /// <summary>
-/// Immutable, owner-scoped skill library. Add/remove operations return a new library;
-/// callers cannot mutate a shared weapon definition or another weapon's skill instances.
+/// Immutable public skill inventory. It may contain character and weapon skills together;
+/// each SkillInstance keeps its identity while installed slots hold references to that identity.
+/// Owner metadata on legacy instances is retained for migration only and is not the installation relation.
 /// </summary>
 public sealed class SkillLibrary
 {
@@ -77,13 +112,9 @@ public sealed class SkillLibrary
     public SkillLibrary(IEnumerable<SkillInstance>? instances = null)
     {
         var map = new Dictionary<SkillInstanceId, SkillInstance>();
-        SkillOwnerRef? libraryOwner = null;
         foreach (var raw in instances ?? [])
         {
             var instance = raw.Validate();
-            if (libraryOwner is not null && libraryOwner != instance.Owner)
-                throw new ArgumentException("A SkillLibrary may contain instances from only one concrete owner.", nameof(instances));
-            libraryOwner = instance.Owner;
             if (!map.TryAdd(instance.Id, instance))
                 throw new ArgumentException($"Duplicate skill instance id '{instance.Id}'.", nameof(instances));
         }
@@ -111,8 +142,11 @@ public sealed class SkillLibrary
         return new SkillLibrary(_instances.Values.Where(instance => instance.Id != id));
     }
 
+    /// <summary>Legacy filtered view. New equipment code should use SkillKind and slot references.</summary>
     public SkillLibrary ForOwner(SkillOwnerRef owner) =>
         new(_instances.Values.Where(instance => instance.Owner == owner));
+
+    public bool Contains(SkillInstanceId id) => _instances.ContainsKey(id);
 }
 
 /// <summary>
