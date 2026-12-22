@@ -17,13 +17,15 @@ internal static class AuthoritySkillCatalog
     /// explicitly lists the skills it grants; category names are not runtime skill selectors.
     /// </summary>
     public static IReadOnlyDictionary<string, SkillProfile> BuildKernelSkills(
+        IReadOnlyDictionary<string, SkillInstance> instances,
         IReadOnlyDictionary<string, SkillDefinition> skills)
     {
-        var byId = new Dictionary<string, SkillProfile>(StringComparer.Ordinal);
-        foreach (var entry in skills.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        var byInstance = new Dictionary<string, SkillProfile>(StringComparer.Ordinal);
+        foreach (var instance in instances.Values.OrderBy(item => item.Id.Value, StringComparer.Ordinal))
         {
-            var skill = entry.Value;
-            ArgumentNullException.ThrowIfNull(skill, nameof(skills));
+            if (!skills.TryGetValue(instance.DefinitionId, out var skill))
+                throw new ArgumentException($"Skill instance '{instance.Id}' references unknown definition '{instance.DefinitionId}'.", nameof(instances));
+
             var profile = new SkillProfile(
                 CategoryId: skill.Category,
                 TargetSide: skill.TargetSide switch
@@ -50,15 +52,14 @@ internal static class AuthoritySkillCatalog
                 MaxTargets: skill.MaxTargets,
                 AllowSelf: skill.AllowSelf,
                 SourceSkillId: skill.Id,
-                DisplayName: skill.Name);
+                DisplayName: skill.Name,
+                SkillInstanceId: instance.Id.Value);
 
-            if (!byId.TryAdd(skill.Id, profile))
-            {
-                throw new ArgumentException($"Duplicate skill id '{skill.Id}'.", nameof(skills));
-            }
+            if (!byInstance.TryAdd(instance.Id.Value, profile))
+                throw new ArgumentException($"Duplicate skill instance id '{instance.Id}'.", nameof(instances));
         }
 
-        return byId;
+        return byInstance;
     }
 
     public static WeaponProfile? ToWeaponProfile(DuelWeaponDefinition? definition)
