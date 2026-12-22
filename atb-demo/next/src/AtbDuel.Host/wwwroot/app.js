@@ -2204,6 +2204,11 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
       const defaultReserve = nextRole.defaults?.reserveWeaponId;
       editor.reserveWeaponId = allowed.includes(defaultReserve) && defaultReserve !== editor.currentWeaponId ? defaultReserve : (prep.weapons.find((weapon) => weapon.category === allowed[0] && weapon.id !== editor.currentWeaponId)?.id ?? "");
     }
+    editor.characterSkillInstanceIds = prepSkillInstanceIds(prep, nextRole?.defaultSkillIds, "Character");
+    const currentWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.currentWeaponId);
+    const reserveWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.reserveWeaponId);
+    editor.currentWeaponSkillInstanceIds = prepSkillInstanceIds(prep, currentWeapon?.defaultSkillIds, "Weapon");
+    editor.reserveWeaponSkillInstanceIds = prepSkillInstanceIds(prep, reserveWeapon?.defaultSkillIds, "Weapon");
     prepNotice = "";
     render();
   }, true));
