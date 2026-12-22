@@ -67,31 +67,6 @@ internal sealed class ActionContext
     }
 
     /// <summary>Consumes only the ability slot pushed for the actor's current weapon instance.</summary>
-    public SkillProfile? FindRegisteredWeaponSkill(UnitState actor, string? sourceSubject = null)
-    {
-        if (actor.Current is not { } current)
-        {
-            return null;
-        }
-
-        var records = State.Registry.Records
-            .Where(record => record.Kind == RegistryRecordKind.AbilitySource
-                && record.AbilityKind == AbilitySourceKind.WeaponSkill
-                && record.WeaponInstance == current.InstanceId
-                && (sourceSubject is null || string.Equals(record.Subject, sourceSubject, StringComparison.Ordinal)))
-            .ToArray();
-        // Legacy plans without a source token remain unambiguous only while the current weapon
-        // has exactly one skill. Multi-skill weapons must select the instance source explicitly.
-        if (records.Length != 1)
-        {
-            return null;
-        }
-
-        var record = records[0];
-        var fact = Facts.Query(record.Subject);
-        return fact.Exists && !fact.Lost ? record.WeaponSkill : null;
-    }
-
     /// <summary>
     /// Validates a skill-instance selection against the pushed registry. Character skills are
     /// always eligible while their owner is alive; weapon skills must belong to the exact
