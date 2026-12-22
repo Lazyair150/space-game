@@ -695,7 +695,7 @@ public static class ContentValidation
                                         ? $"Skill '{item.SkillId}' has no authored power tier for order difficulty {item.Difficulty}."
                                         : "Legacy order difficulty must equal the bound skill value until explicit power tiers are authored."));
                             }
-                            else if (hasExplicitTiers)
+                            else if (hasExplicitTiers && item.Requirements is not null)
                             {
                                 var tier = skillDefinition.PowerTiers!.Single(candidate => candidate.Difficulty == item.Difficulty);
                                 var totalJars = item.Requirements.Sum(requirement => requirement.Count);
