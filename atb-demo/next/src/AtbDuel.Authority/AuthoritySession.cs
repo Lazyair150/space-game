@@ -406,8 +406,9 @@ public sealed partial class AuthoritySession : IDisposable
     public ControllerInvocation InvokeController(PlayerSide seat)
     {
         EnsureNotClosed();
+        var availableActions = GetActionCandidates(seat);
         var (binding, context) = _controllers.BeginInvocation(seat, BuildView, _publicRevision);
-        var intent = binding.Controller.Decide(context);
+        var intent = binding.Controller.Decide(context with { AvailableActions = availableActions });
         IntentAck? ack = null;
         if (intent is not null)
         {
