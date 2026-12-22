@@ -1983,6 +1983,55 @@ function prepSkillEquipmentEditor(prep, editor, role) {
     section.appendChild(card);
   }
 
+  const planHead = el("div", "loadout-head");
+  planHead.appendChild(el("b", "", "技能实例的启动订单方案"));
+  section.appendChild(planHead);
+  section.appendChild(el("div", "loadout-sub", "每个技能实例独立拥有订单方案组。一个技能可绑定多个不同资源需求的订单；订单成功 Delivered 后，按该方案对应的强度执行同一个技能实例。"));
+  editor.skillOrderPlans ??= prepSkillOrderPlanAssignments(prep);
+  for (const skill of inventory) {
+    const card = el("div", "loadout-item");
+    const head = el("div", "loadout-item-head");
+    head.appendChild(el("strong", "", skill.name));
+    head.appendChild(el("span", "mono muted", `${skill.kind} · Lv.${skill.level} · ${skill.instanceId}`));
+    card.appendChild(head);
+    const plans = editor.skillOrderPlans.filter(plan => plan.skillInstanceId === skill.instanceId);
+    if (plans.length === 0) card.appendChild(el("div", "loadout-empty", "尚未配置启动订单方案。"));
+    for (const plan of plans) {
+      const orderDefinition = (prep.orders ?? []).find(order => order.definitionId === plan.orderDefinitionId);
+      const summary = (orderDefinition?.requirements ?? []).map(req =>
+        `${prepShapeName(prep, req.shape ?? req.shapeId)} × ${req.count} · ${prepLiquidName(req.liquid)}`
+      ).join("，");
+      const row = el("div", "requirement-row");
+      row.appendChild(el("div", "", `${orderDefinition?.definitionId ?? plan.orderDefinitionId} · 难度 ${plan.difficulty}${summary ? " · " + summary : ""}`));
+      row.appendChild(button("移除方案", () => {
+        editor.skillOrderPlans = editor.skillOrderPlans.filter(item => item !== plan);
+        render();
+      }, "ghost small"));
+      card.appendChild(row);
+    }
+    const used = new Set(plans.map(plan => plan.orderDefinitionId));
+    const options = (prep.orders ?? []).map(order => ({
+      value: order.definitionId,
+      label: `${order.definitionId} · ${order.type} 型 · 难度 ${order.difficulty} · ${(order.requirements ?? []).reduce((sum, req) => sum + req.count, 0)} Jar`,
+      disabled: used.has(order.definitionId),
+    }));
+    if (options.length) {
+      card.appendChild(prepSelect("添加启动订单方案", "", [{ value: "", label: "选择资源订单模板" }, ...options], (orderDefinitionId) => {
+        if (!orderDefinitionId) return;
+        const order = (prep.orders ?? []).find(item => item.definitionId === orderDefinitionId);
+        if (!order) return;
+        editor.skillOrderPlans.push({
+          skillInstanceId: skill.instanceId,
+          planId: `${skill.instanceId}/plan:${orderDefinitionId}`,
+          orderDefinitionId,
+          difficulty: order.difficulty,
+        });
+        render();
+      }));
+    }
+    section.appendChild(card);
+  }
+
   const availableCharacter = inventory.filter((skill) => skill.kind === "Character").length;
   const availableWeapon = inventory.filter((skill) => skill.kind === "Weapon").length;
   section.appendChild(el("div", "loadout-sub", `库存分类：角色技能 ${availableCharacter} 个 · 武器技能 ${availableWeapon} 个。每个实例在同一整备中只能安装一次；槽位容量与技能类型由 Authority 校验。`));
