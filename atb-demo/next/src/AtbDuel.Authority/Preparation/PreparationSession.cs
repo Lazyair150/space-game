@@ -468,10 +468,28 @@ public sealed class PreparationSession
         workbenches = [];
         orders = [];
         var defaults = role.Defaults;
-        var defaultProducer = (defaults is not null
-                ? _content.ProducerLibrary.FirstOrDefault(p => p.DefinitionId == defaults.ProducerId)
-                : null)
-            ?? role.World.Producer;
+        var defaultProducers = new List<ProducerModuleDefinition>();
+        if (defaults is null)
+        {
+            defaultProducers.Add(role.World.Producer);
+        }
+        else
+        {
+            foreach (var producerId in defaults.ProducerIds)
+            {
+                var found = _content.ProducerLibrary.FirstOrDefault(p => p.DefinitionId == producerId)
+                    ?? (role.World.Producer.DefinitionId == producerId ? role.World.Producer : null);
+                if (found is null)
+                {
+                    return false;
+                }
+                defaultProducers.Add(found);
+            }
+            if (defaultProducers.Count == 0)
+            {
+                return false;
+            }
+        }
         var defaultWorkbench = (defaults is not null
                 ? _content.WorkbenchLibrary.FirstOrDefault(w => w.DefinitionId == defaults.WorkbenchId)
                 : null)
@@ -480,13 +498,13 @@ public sealed class PreparationSession
                 ? _content.OrderLibrary.FirstOrDefault(o => o.DefinitionId == defaults.OrderId)
                 : null)
             ?? role.World.Order;
-        if (defaultProducer is null || defaultWorkbench is null || defaultOrder is null)
+        if (defaultWorkbench is null || defaultOrder is null)
         {
             return false;
         }
 
         var chosenProducers = selection.Producers
-            ?? [new PreparationProducerSelection("p1", defaultProducer, true)];
+            ?? defaultProducers.Select((producer, index) => new PreparationProducerSelection($"p{index + 1}", producer, true)).ToArray();
         var chosenWorkbenches = selection.Workbenches
             ?? [new PreparationWorkbenchSelection("w1", defaultWorkbench, true)];
         var chosenOrders = selection.Orders
@@ -508,11 +526,11 @@ public sealed class PreparationSession
 
             var definition = item.Definition;
             if (ContentValidation.Validate(definition, _content.Shapes).Count > 0
-                || definition.Liquid != role.World.Liquid
+                || (definition.OutputKind is ProducerOutputKind.Jar or ProducerOutputKind.Liquid && definition.Liquid != role.World.Liquid)
                 || definition.IntervalTicks <= 0
                 || definition.AmountPerCycle <= 0
                 || definition.BufferCapacity <= 0
-                || (definition.OutputKind == ProducerOutputKind.Jar && definition.Shape is null))
+                || (definition.OutputKind is ProducerOutputKind.Jar or ProducerOutputKind.EmptyJar && definition.Shape is null))
             {
                 return false;
             }

@@ -124,6 +124,43 @@ public sealed class OrderSkillAuthorityTests
     }
 
     [Fact]
+    public void Action_candidates_include_feasible_orders_with_owner_token_skill_and_authoritative_targets()
+    {
+        using var session = CreateOrderSession();
+        var readout = ReachFeasibleOrder(session);
+        var skill = Assert.IsType<ProjectedOrderSkill>(readout.Skill);
+
+        var candidates = session.GetActionCandidates(PlayerSide.Player0);
+        var order = Assert.Single(candidates, c => c.ActionId == "combat.order");
+        Assert.Equal(2, order.TargetUnitId);
+        Assert.Equal(readout.ModuleId, order.OptionId);
+        Assert.Equal(readout.Token, order.OptionVersion);
+        Assert.NotNull(order.Skill);
+        Assert.Equal(skill.SkillId, order.Skill!.SkillId);
+        Assert.Equal(skill.Effect, order.Skill.Effect);
+        Assert.Equal(skill.Range, order.Skill.Range);
+
+        // The same candidate fields can be submitted directly and are accepted through the
+        // ordinary draft/preview pipeline; no second target rule lives in the page.
+        var step = new ActionPlanStep
+        {
+            ActionId = order.ActionId,
+            TargetUnitId = order.TargetUnitId,
+            OptionId = order.OptionId,
+            OptionVersion = order.OptionVersion,
+        };
+        var opened = session.OpenActionDraft(PlayerSide.Player0);
+        Assert.True(opened.Accepted);
+        var appended = session.TryAppendActionDraftStep(
+            PlayerSide.Player0,
+            opened.Draft!.DraftId,
+            step);
+        Assert.True(appended.Accepted, $"{appended.Reject}/{appended.ActionReject?.Code}");
+        var preview = session.PreviewActionPlan(PlayerSide.Player0, new ActionPlan { Steps = [step] });
+        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
+    }
+
+    [Fact]
     public void Feasible_order_without_a_binding_reports_no_skill_and_is_rejected_without_side_effects()
     {
         using var session = CreateOrderSession(seed: 72, withBinding: false);
@@ -155,5 +192,148 @@ public sealed class OrderSkillAuthorityTests
             digest = session.ExportReplayDigest(),
         }));
         Assert.Equal(1, session.GetView(ViewerScope.Spectator).Battle.PendingUnitId);
+    }
+
+    [Fact]
+    public void Order_stage_transitions_are_recorded_as_owner_only_facts_events_and_replay_projection()
+    {
+        using var session = CreateOrderSession(seed: 73);
+        var readout = ReachFeasibleOrder(session);
+        var orderId = readout.ModuleId;
+        var orderSubject = $"unit:1/order/{orderId}";
+
+        var beforeOwner = session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1);
+        Assert.Contains(beforeOwner.Domain.StateFacts, f =>
+            f.Subject == orderSubject && f.Kind == ProjectedStateFactKind.Exists);
+        Assert.Contains(beforeOwner.Domain.RegisteredSlots, slot =>
+            slot.Subject == orderSubject
+            && slot.Kind == ProjectedRegistryRecordKind.OrderExecution
+            && slot.OrderId == orderId
+            && slot.OwnerSubject == "unit:1"
+            && slot.Visibility == ProjectedStateFactVisibility.OwnerPrivate);
+        Assert.DoesNotContain(beforeOwner.Domain.StateFacts, f => f.Kind == ProjectedStateFactKind.OrderStage);
+
+        var submitted = session.SubmitIntent(
+            PlayerSide.Player0,
+            AuthorityFixtures.PlanIntent(session, PlayerSide.Player0, [OrderStep(readout)], id: "stage-deliver"));
+        Assert.True(submitted.Accepted, submitted.Reject?.ToString() ?? submitted.ActionReject?.Code.ToString());
+
+        var owner = session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1);
+        var stageFact = Assert.Single(owner.Domain.StateFacts, f =>
+            f.Subject == orderSubject && f.Kind == ProjectedStateFactKind.OrderStage);
+        Assert.Equal("order-macro", stageFact.Source);
+        Assert.Equal(ProjectedStateFactVisibility.OwnerPrivate, stageFact.Visibility);
+        Assert.Equal("Delivered", stageFact.Stage);
+        Assert.NotNull(stageFact.StageName);
+        Assert.True(stageFact.StageOk);
+        Assert.NotNull(stageFact.StageIndex);
+        Assert.NotNull(stageFact.SchedulerTick);
+
+        var ownerEvents = session.GetEventsAfter(ViewerScope.Player0, 0);
+        var stageEvents = ownerEvents.Where(e => e.Kind == ProjectedEventKind.OrderStageReached).ToArray();
+        Assert.NotEmpty(stageEvents);
+        Assert.All(stageEvents, e =>
+        {
+            Assert.Equal(1, e.UnitId);
+            Assert.Equal(orderId, e.OrderId);
+            Assert.NotNull(e.StageName);
+            Assert.NotNull(e.StageIndex);
+            Assert.NotNull(e.SchedulerTick);
+        });
+        Assert.Equal("Locked", stageEvents[0].Outcome);
+        Assert.Equal("Delivered", stageEvents[^1].Outcome);
+        var orderedOwnerEvents = ownerEvents.ToList();
+        var resolvedIndex = orderedOwnerEvents.FindIndex(e => e.Kind == ProjectedEventKind.OrderActionResolved);
+        var lastStageIndex = orderedOwnerEvents.FindIndex(e =>
+            e.Kind == ProjectedEventKind.OrderStageReached && e.Outcome == "Delivered");
+        Assert.True(lastStageIndex >= 0 && lastStageIndex < resolvedIndex);
+
+        // Unified causal graph inside the owner stream: each causal link is a Sequence in
+        // that same contiguous stream (never a global kernel counter).
+        var stepEvent = Assert.Single(ownerEvents, e =>
+            e.Kind == ProjectedEventKind.ActionStepExecuted && e.ActionId == "combat.order");
+        Assert.Equal(stepEvent.Sequence, stageEvents[0].CauseSequence);
+        Assert.Equal(stageEvents[0].Sequence, stageEvents[1].CauseSequence);
+        Assert.Equal(stageEvents[^1].Sequence, stageFact.CauseSequence);
+        Assert.Null(stepEvent.CauseSequence);
+
+        // Domain events are owner-visible with causal anchors into the same owner stream.
+        var ownerSequences = ownerEvents.Select(e => e.Sequence).ToHashSet();
+        var domainEvents = owner.Domain.DomainEvents;
+        Assert.All(domainEvents, e => Assert.Equal(1, e.DomainId));
+        Assert.Equal(domainEvents.Count, domainEvents.Select(e => e.Sequence).Distinct().Count());
+        Assert.All(domainEvents, e =>
+        {
+            if (e.CauseSequence is long cause)
+            {
+                Assert.Contains(cause, ownerSequences);
+            }
+        });
+        Assert.Contains(domainEvents, e =>
+            e.Kind == ProjectedDomainEventKind.OrderStageTransitioned
+            && e.CauseSequence == stepEvent.Sequence
+            && e.State is not null);
+        Assert.Contains(domainEvents, e =>
+            e.Kind == ProjectedDomainEventKind.OrderMacroCompleted
+            && e.CauseSequence == stepEvent.Sequence
+            && e.Detail == "Delivered");
+        Assert.Contains(domainEvents, e =>
+            e.Kind == ProjectedDomainEventKind.OrderMonitorRefreshed
+            && e.CauseSequence is long cause
+            && ownerSequences.Contains(cause));
+        Assert.Contains(domainEvents, e =>
+            e.Kind == ProjectedDomainEventKind.ProducerProduced
+            && e.CauseSequence is long cause
+            && ownerEvents.Any(kernelEvent =>
+                kernelEvent.Kind == ProjectedEventKind.TickAdvanced && kernelEvent.Sequence == cause));
+
+        // Owner-only: stage facts, stage events and order subjects never reach other viewers.
+        var p1 = session.GetView(ViewerScope.Player1);
+        var spectatorView = session.GetView(ViewerScope.Spectator);
+        Assert.All(p1.OwnUnits ?? [], u =>
+        {
+            Assert.DoesNotContain(u.Domain.StateFacts, f => f.Subject.StartsWith("unit:1/", StringComparison.Ordinal));
+            Assert.DoesNotContain(u.Domain.RegisteredSlots, s => s.Subject.StartsWith("unit:1/", StringComparison.Ordinal));
+        });
+        Assert.Null(spectatorView.OwnUnits);
+        Assert.DoesNotContain(session.GetEventsAfter(ViewerScope.Spectator, 0), e => e.Kind == ProjectedEventKind.OrderStageReached);
+        Assert.DoesNotContain(session.GetEventsAfter(ViewerScope.Player1, 0), e => e.Kind == ProjectedEventKind.OrderStageReached);
+        Assert.All(session.GetEventsAfter(ViewerScope.Spectator, 0), e =>
+        {
+            if (e.CauseSequence is long cause)
+            {
+                Assert.True(cause < e.Sequence);
+            }
+        });
+        var p1Events = session.GetEventsAfter(ViewerScope.Player1, 0);
+        Assert.All(p1Events, e =>
+        {
+            if (e.CauseSequence is long cause)
+            {
+                Assert.True(cause < e.Sequence);
+                Assert.Contains(p1Events, previous => previous.Sequence == cause);
+            }
+        });
+        Assert.All(p1.OwnUnits ?? [], u => Assert.All(u.Domain.DomainEvents, e => Assert.NotEqual(1, e.DomainId)));
+        Assert.All(spectatorView.OwnUnits ?? [], u => Assert.Empty(u.Domain.DomainEvents));
+        var leaked = AuthorityFixtures.Json(new
+        {
+            p1,
+            spectator = spectatorView,
+            spectatorEvents = session.GetEventsAfter(ViewerScope.Spectator, 0),
+        });
+        Assert.DoesNotContain(orderSubject, leaked, StringComparison.Ordinal);
+
+        // Projected replay through the same filter preserves the owner stage facts and events.
+        var replay = session.ExportProjectedReplay(ViewerScope.Player0);
+        Assert.Contains(replay.Events, e => e.Kind == ProjectedEventKind.OrderStageReached && e.OrderId == orderId);
+        var replayOwner = replay.FinalView.OwnUnits!.Single(u => u.UnitId == 1);
+        Assert.Contains(replayOwner.Domain.StateFacts, f =>
+            f.Kind == ProjectedStateFactKind.OrderStage && f.Subject == orderSubject);
+        Assert.Contains(replay.FinalView.OwnUnits!.Single(u => u.UnitId == 1).Domain.DomainEvents, e =>
+            e.Kind == ProjectedDomainEventKind.OrderMacroCompleted && e.CauseSequence == stepEvent.Sequence);
+        Assert.DoesNotContain(
+            session.ExportProjectedReplay(ViewerScope.Spectator).Events,
+            e => e.Kind == ProjectedEventKind.OrderStageReached);
     }
 }

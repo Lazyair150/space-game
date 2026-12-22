@@ -3,8 +3,10 @@ chcp 65001 >nul
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-rem ATB Duel current playable launcher: build the next Host and open its two-player local hot-seat preparation page.
-rem Keep this file pure ASCII. The old frozen prototype launcher is run.bat (port 5180).
+rem ATB Duel current playable launcher: build the next Host and open its two-player local hot-seat page.
+rem The launcher enables full two-human hot-seat battle (preparation, per-turn handoff, plan preview,
+rem order-stage facts/events and causal links). Keep this file pure ASCII.
+rem The old frozen prototype launcher is run.bat (port 5180).
 rem Usage:
 rem   play.bat                 build and start, open browser
 rem   play.bat --no-build      skip build (builds once when outputs are missing)
@@ -17,6 +19,8 @@ set "HOST_DIR=%~dp0next\src\AtbDuel.Host"
 set "HOST_DLL=%~dp0next\src\AtbDuel.Host\bin\Release\net10.0\AtbDuel.Host.dll"
 set "PORT=5188"
 set "URL=http://127.0.0.1:%PORT%/"
+rem Full two-human hot-seat battle: the page hands the device over between pending seats.
+set "ATBDUEL_HOST_HOTSEAT=1"
 
 set "NO_BUILD="
 set "NO_OPEN="
@@ -87,7 +91,8 @@ if not exist "%HOST_DLL%" (
 
 :start_host
 echo [ATB Duel] Starting next Host: %URL%
-echo [ATB Duel] Prepare P0, hand over, prepare P1, reveal, then begin the real battle.
+echo [ATB Duel] Prepare P0, hand over, prepare P1, reveal, then play the full hot-seat battle.
+echo [ATB Duel] Battle mode: ATBDUEL_HOST_HOTSEAT=1 (hand device over whenever the pending seat changes).
 echo [ATB Duel] The old prototype is run.bat on port 5180; this launcher uses the next Host on 5188.
 start "AtbDuel Host" /D "%HOST_DIR%" dotnet "%HOST_DLL%"
 
@@ -167,7 +172,9 @@ echo   play.bat --no-pause      do not wait on errors
 echo   play.bat --help          show this help
 echo.
 echo Flow: P0 prepares and locks, hand over, P1 prepares and locks, reveal, then begin the real battle.
-echo This slice ends at the first battle screen; continuous hot-seat combat is not included yet.
+echo Hot-seat: both seats are human; the page hides private state and asks to hand the device over
+echo whenever the pending actor belongs to the other seat. Includes plan preview, order-stage
+echo progress, state facts/registry, domain events and causal links in the event log.
 echo.
 echo Port: %PORT%; Host project: %HOST_PROJECT%
 echo The frozen M0-M5 prototype launcher remains run.bat ^(port 5180^).

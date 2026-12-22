@@ -58,6 +58,23 @@ public sealed class CharacterDomainTests
     }
 
     [Fact]
+    public void Domain_events_carry_the_causing_kernel_event_id_when_supplied()
+    {
+        var (domain, _) = NewDomain();
+        using var __ = domain;
+        var producer = domain.CreateProducer(DomainFixtures.Producer(interval: 1, amount: 1, buffer: 2));
+        Assert.True(domain.Install(producer.Id).Accepted);
+
+        domain.OnWorldTickEnd(1, causeEventId: 41);
+        var produced = domain.Events.OfType<ProducerProducedEvent>().Last();
+        Assert.Equal(41, produced.CauseEventId);
+        Assert.All(domain.Events.OfType<AssemblyChangedDomainEvent>(), e => Assert.Null(e.CauseEventId));
+
+        Assert.True(domain.Freeze("unit-died", causeEventId: 42));
+        Assert.Equal(42, domain.Events.OfType<DomainFrozenEvent>().Single().CauseEventId);
+    }
+
+    [Fact]
     public void Assembly_install_remove_enable_disable_are_versioned_config_changes()
     {
         var (domain, factory) = NewDomain();

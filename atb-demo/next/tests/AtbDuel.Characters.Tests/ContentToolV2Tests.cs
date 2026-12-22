@@ -57,12 +57,12 @@ public sealed class ContentToolV2Tests
         Assert.Empty(parsed.Errors);
         var document = Assert.IsType<ContentPackV2>(parsed.Document);
 
-        Assert.Equal("2.5.0", document.ContentVersion);
+        Assert.Equal("2.6.0", document.ContentVersion);
         Assert.Equal("base", document.PackId);
-        Assert.Equal("2.5.0", document.Version);
+        Assert.Equal("2.6.0", document.Version);
         Assert.Equal(5, document.Shapes.Shapes.Count);
         Assert.Equal(30, document.Roles.Count);
-        Assert.Equal(10, Producers(document).Count);
+        Assert.Equal(20, Producers(document).Count);
         Assert.Equal(3, Workbenches(document).Count);
         Assert.Equal(12, Orders(document).Count);
         Assert.All(document.Roles, role => Assert.NotNull(role.World));
@@ -104,17 +104,17 @@ public sealed class ContentToolV2Tests
         Assert.False(missing.Ok);
         Assert.Contains("order.skill.required", missing.Errors.Select(e => e.Code));
         Assert.Contains(missing.Errors, e => e.Path == "$.orders[0].skillId");
-        var oldVersion = ContentPackV2Codec.Parse(normalized.Replace("\"contentVersion\": \"2.5.0\"", "\"contentVersion\": \"2.4.0\"", StringComparison.Ordinal));
+        var oldVersion = ContentPackV2Codec.Parse(normalized.Replace("\"contentVersion\": \"2.6.0\"", "\"contentVersion\": \"2.5.0\"", StringComparison.Ordinal));
         Assert.False(oldVersion.Ok);
         Assert.Contains("content.version.unsupported", oldVersion.Errors.Select(e => e.Code));
-        Assert.Equal("2.5.0", ContentPackV2.SupportedContentVersion);
+        Assert.Equal("2.6.0", ContentPackV2.SupportedContentVersion);
 
         var report = ContentBalanceAnalyzer.Analyze(document);
         Assert.Equal(hash, report.ContentHash);
         Assert.Empty(report.Warnings);
         Assert.Equal(5, report.ShapeCount);
         Assert.Equal(30, report.RoleCount);
-        Assert.Equal(10, report.ProducerCount);
+        Assert.Equal(20, report.ProducerCount);
         Assert.Equal(3, report.WorkbenchCount);
         Assert.Equal(12, report.OrderCount);
         Assert.Equal(6, report.WeaponCategoryCount);
@@ -126,7 +126,7 @@ public sealed class ContentToolV2Tests
         Assert.All(Orders(document), order =>
             Assert.Equal(document.Skills.Single(skill => skill.Id == order.SkillId).Value, order.Difficulty));
         Assert.Equal("unmapped (Q5/DG5 pending)", report.RewardMapping);
-        Assert.Equal(30, report.Combinations.TotalCombinations);
+        Assert.Equal(60, report.Combinations.TotalCombinations);
         Assert.True(report.Combinations.FeasibleCombinations > 0);
         Assert.True(report.Combinations.FeasibleCombinations < report.Combinations.TotalCombinations);
         Assert.Equal(report.Combinations.TotalCombinations, report.Combinations.Pairs.Count);
@@ -379,6 +379,7 @@ public sealed class ContentToolV2Tests
         {
             Pack = document.Pack with
             {
+                ProducerLibrary = null,
                 Roles =
                 [
                     document.Roles[0] with

@@ -236,6 +236,14 @@ public sealed partial class AuthoritySession
 
         if (!ack.Accepted)
         {
+            if (ack.Reject == AuthorityRejectCode.SessionFaulted)
+            {
+                // The canonical command path already invalidated the draft and quarantined the
+                // session. Never resurrect a working branch onto a terminal authority.
+                draft.Working.Dispose();
+                return ack;
+            }
+
             _draft = draft;
             return ack;
         }

@@ -233,6 +233,37 @@ public sealed class AuthorityIntentTests
     }
 
     [Fact]
+    public void Processed_intent_ids_are_scoped_to_the_submitting_seat()
+    {
+        using var session = AuthorityFixtures.NewSession();
+        AuthorityFixtures.BindBoth(session);
+        AuthorityFixtures.Begin(session, "seat-intent-start");
+        for (var i = 0; i < 5 && session.GetView(ViewerScope.Spectator).Battle.PendingUnitId is null; i++)
+        {
+            AuthorityFixtures.Advance(session);
+        }
+        Assert.Equal(1, session.GetView(ViewerScope.Spectator).Battle.PendingUnitId);
+        var revision = session.Revision;
+        var emptyPlan = new ActionPlan { Steps = [] };
+
+        // Seat 1 is not the pending actor, so this attempt is rejected at the current revision.
+        var seat1 = session.SubmitIntent(
+            PlayerSide.Player1,
+            AuthorityFixtures.Intent(session, PlayerSide.Player1, IntentKind.SubmitPlan,
+                id: "shared-intent", plan: emptyPlan, expectedRevision: revision));
+        Assert.False(seat1.Accepted);
+        Assert.Equal(AuthorityRejectCode.NotYourTurn, seat1.Reject);
+
+        // Seat 0 reusing the same client-side id is a different command and must be processed,
+        // not answered with seat 1's stored rejection.
+        var seat0 = session.SubmitIntent(
+            PlayerSide.Player0,
+            AuthorityFixtures.Intent(session, PlayerSide.Player0, IntentKind.SubmitPlan,
+                id: "shared-intent", plan: emptyPlan, expectedRevision: revision));
+        Assert.True(seat0.Accepted, seat0.Reject?.ToString() ?? seat0.ActionReject?.Code.ToString());
+    }
+
+    [Fact]
     public void Idempotency_conflict_pause_resume_and_close_are_authoritative()
     {
         using var session = AuthorityFixtures.NewSession();

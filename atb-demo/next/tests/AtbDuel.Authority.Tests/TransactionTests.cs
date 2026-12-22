@@ -28,6 +28,8 @@ public sealed class TransactionTests
 
         public int? ThrowAfterOrderOnUnitId { get; set; }
 
+        public int? ThrowAfterRetainOnUnitId { get; set; }
+
         public void AfterAddJar(int unitId)
         {
             if (ThrowAfterAddJarOnUnitId == unitId)
@@ -43,6 +45,15 @@ public sealed class TransactionTests
             {
                 ThrowAfterOrderOnUnitId = null;
                 throw new InjectedTransactionFaultException("after-ExecuteOrder", unitId);
+            }
+        }
+
+        public void AfterRetain(int unitId)
+        {
+            if (ThrowAfterRetainOnUnitId == unitId)
+            {
+                ThrowAfterRetainOnUnitId = null;
+                throw new InjectedTransactionFaultException("after-RetainAfterFork", unitId);
             }
         }
     }
@@ -95,8 +106,12 @@ public sealed class TransactionTests
                 _unitId);
 
         public bool RetainAfterFork(ICharacterDomainBackend adoptedFork)
-            => adoptedFork is FaultingBackend faulting
+        {
+            var retained = adoptedFork is FaultingBackend faulting
                 && _inner.RetainAfterFork(faulting._inner);
+            _faults.AfterRetain(_unitId);
+            return retained;
+        }
 
         public void Dispose() => _inner.Dispose();
     }
@@ -299,5 +314,116 @@ public sealed class TransactionTests
         var error = Assert.Throws<InvalidOperationException>(
             () => session.OpenActionDraft(PlayerSide.Player0));
         Assert.Contains("history", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void An_exception_after_kernel_acceptance_quarantines_without_publishing_partial_state()
+    {
+        var faults = new FaultSwitch();
+        using var session = CreateFaultSession(faults);
+        ReachFeasibleOrder(session);
+        var beforeRevision = session.Revision;
+        var beforeP0 = session.GetView(ViewerScope.Player0);
+        var beforeP1 = session.GetView(ViewerScope.Player1);
+        var beforeSpectator = session.GetView(ViewerScope.Spectator);
+        var beforeEvents = (session.GetEventsAfter(ViewerScope.Player0, 0),
+            session.GetEventsAfter(ViewerScope.Player1, 0),
+            session.GetEventsAfter(ViewerScope.Spectator, 0));
+
+        var opened = session.OpenActionDraft(PlayerSide.Player0);
+        Assert.True(opened.Accepted, opened.Reject?.ToString());
+        var draftId = opened.Draft!.DraftId;
+        var appended = session.TryAppendActionDraftStep(
+            PlayerSide.Player0,
+            draftId,
+            new ActionPlanStep { ActionId = "combat.attack", TargetUnitId = 2 });
+        Assert.True(appended.Accepted, appended.ActionReject?.Code.ToString() ?? appended.Reject?.ToString());
+        Assert.NotNull(session.GetActionDraftView(PlayerSide.Player0, draftId));
+
+        // Unit 1 has already been adopted into the root when unit 2's backend throws from the
+        // post-kernel commit. The authority must expose a terminal fault, never the half-commit.
+        faults.ThrowAfterRetainOnUnitId = 2;
+        var ack = session.ConfirmActionDraft(PlayerSide.Player0, draftId, "fault-after-adopt");
+
+        Assert.False(ack.Accepted);
+        Assert.Equal(AuthorityRejectCode.SessionFaulted, ack.Reject);
+        Assert.Equal(AuthoritySessionStatus.Faulted, session.Status);
+        Assert.Equal(beforeRevision, session.Revision);
+        Assert.Null(session.GetActionDraftView(PlayerSide.Player0, draftId));
+        var faultedSpectator = session.GetView(ViewerScope.Spectator);
+        Assert.Equal(AuthoritySessionStatus.Faulted, faultedSpectator.Status);
+        Assert.Equal(
+            AuthorityFixtures.Json(beforeSpectator),
+            AuthorityFixtures.Json(faultedSpectator with { Status = beforeSpectator.Status }));
+        Assert.Equal(AuthoritySessionStatus.Faulted, session.GetView(ViewerScope.Player1).Status);
+        Assert.Equal(
+            AuthorityFixtures.Json(beforeP1),
+            AuthorityFixtures.Json(session.GetView(ViewerScope.Player1) with { Status = beforeP1.Status }));
+        var faultedP0 = session.GetView(ViewerScope.Player0);
+        Assert.Equal(AuthoritySessionStatus.Faulted, faultedP0.Status);
+        Assert.Equal(
+            AuthorityFixtures.Json(beforeP0),
+            AuthorityFixtures.Json(faultedP0 with { Status = beforeP0.Status }));
+        Assert.Equal(AuthorityFixtures.Json(beforeEvents.Item1), AuthorityFixtures.Json(session.GetEventsAfter(ViewerScope.Player0, 0)));
+        Assert.Equal(AuthorityFixtures.Json(beforeEvents.Item2), AuthorityFixtures.Json(session.GetEventsAfter(ViewerScope.Player1, 0)));
+        Assert.Equal(AuthorityFixtures.Json(beforeEvents.Item3), AuthorityFixtures.Json(session.GetEventsAfter(ViewerScope.Spectator, 0)));
+
+        var replay = session.ExportProjectedReplay(ViewerScope.Player0);
+        Assert.Equal(AuthoritySessionStatus.Faulted, replay.FinalView.Status);
+        Assert.Equal(AuthorityFixtures.Json(beforeEvents.Item1), AuthorityFixtures.Json(replay.Events));
+
+        var later = session.SubmitIntent(
+            PlayerSide.Player0,
+            AuthorityFixtures.Intent(session, PlayerSide.Player0, IntentKind.AdvanceTick));
+        Assert.False(later.Accepted);
+        Assert.Equal(AuthorityRejectCode.SessionFaulted, later.Reject);
+        Assert.Throws<InvalidOperationException>(() => session.Pause());
+        Assert.Throws<InvalidOperationException>(() => session.Resume());
+        Assert.Equal(AuthoritySessionStatus.Faulted, session.Status);
+        Assert.Equal(beforeRevision, session.Revision);
+    }
+
+    [Fact]
+    public void Configuration_is_frozen_after_accepted_begin_and_remains_editable_before_it()
+    {
+        using var session = AuthorityFixtures.NewSession(
+            93,
+            AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 6),
+            AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 5, maxHp: 6));
+        AuthorityFixtures.BindBoth(session);
+        var producer = session.CreateProducer(1, AuthorityFixtures.ProducerDef("setup-edit"));
+        Assert.True(session.InstallModule(1, producer.Id.Value).Accepted);
+        Assert.NotEmpty(session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain.Modules);
+
+        AuthorityFixtures.Begin(session, "begin-locks-configuration");
+        var revision = session.Revision;
+        var assemblyVersion = session.GetView(ViewerScope.Player1).OwnUnits!.Single(u => u.UnitId == 2).Domain.AssemblyVersion;
+
+        Assert.Throws<InvalidOperationException>(() =>
+            session.CreateProducer(1, AuthorityFixtures.ProducerDef("post-begin-create")));
+        var disabled = session.DisableModule(1, producer.Id.Value);
+        Assert.False(disabled.Accepted);
+        Assert.Equal("ConfigurationLocked", disabled.RejectCode);
+        Assert.Equal(revision, session.Revision);
+        Assert.Equal(assemblyVersion, session.GetView(ViewerScope.Player1).OwnUnits!.Single(u => u.UnitId == 2).Domain.AssemblyVersion);
+
+        // A rejected command before any kernel mutation (unbound seat, wrong revision) must not
+        // lock configuration either. Use a fresh session so its first BeginBattle is still ahead.
+        using var rejected = AuthorityFixtures.NewSession(
+            94,
+            AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 6),
+            AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 5, maxHp: 6));
+        var notBound = rejected.SubmitIntent(
+            PlayerSide.Player0,
+            AuthorityFixtures.Intent(rejected, PlayerSide.Player0, IntentKind.BeginBattle));
+        Assert.Equal(AuthorityRejectCode.SeatNotBound, notBound.Reject);
+        var stillEditable = rejected.CreateProducer(1, AuthorityFixtures.ProducerDef("not-bound-still-setup"));
+        Assert.NotNull(stillEditable);
+        AuthorityFixtures.BindBoth(rejected);
+        var stale = rejected.SubmitIntent(
+            PlayerSide.Player0,
+            AuthorityFixtures.Intent(rejected, PlayerSide.Player0, IntentKind.BeginBattle, expectedRevision: 99));
+        Assert.Equal(AuthorityRejectCode.StaleRevision, stale.Reject);
+        Assert.NotNull(rejected.CreateProducer(1, AuthorityFixtures.ProducerDef("stale-still-setup")));
     }
 }

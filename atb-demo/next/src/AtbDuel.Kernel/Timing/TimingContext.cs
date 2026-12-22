@@ -19,15 +19,25 @@ internal enum RoundSettlementStage
     NextRoundStart = 4,
 }
 
+/// <summary>
+/// One kernel event emitted under a command with its deterministic global id and the id of
+/// the event that directly caused it (the previous emitted event in the same command).
+/// </summary>
+internal sealed record PendingKernelEvent(int EventId, int? CauseEventId, KernelEvent Event);
+
 /// <summary>Working context for one command; all changes happen on a cloned state.</summary>
 internal sealed class TimingContext
 {
-    internal TimingContext(MatchState state, DeterministicRng rng, TimingPolicySet policies, List<KernelEvent> events)
+    private readonly List<PendingKernelEvent> _pending = [];
+    private readonly int _eventIdBase;
+    private int? _lastEventId;
+
+    internal TimingContext(MatchState state, DeterministicRng rng, TimingPolicySet policies, int eventIdBase = 0)
     {
         State = state;
         Rng = rng;
         Policies = policies;
-        Events = events;
+        _eventIdBase = eventIdBase;
     }
 
     public MatchState State { get; }
@@ -35,9 +45,21 @@ internal sealed class TimingContext
     public StateFactLedger Facts => State.Facts;
     public DeterministicRng Rng { get; }
     public TimingPolicySet Policies { get; }
-    public List<KernelEvent> Events { get; }
+    public IReadOnlyList<PendingKernelEvent> PendingEvents => _pending;
+    /// <summary>Global id of the most recently emitted event in this command (fact causal anchor).</summary>
+    public int? CurrentEventId => _lastEventId;
 
-    public void Emit(KernelEvent kernelEvent) => Events.Add(kernelEvent);
+    /// <summary>
+    /// Emits one event with a deterministic id derived from the command's base id. Ids are
+    /// provisional until commit: a rejected command never publishes them or consumes ids.
+    /// </summary>
+    public int Emit(KernelEvent kernelEvent)
+    {
+        var eventId = _eventIdBase + _pending.Count;
+        _pending.Add(new PendingKernelEvent(eventId, _lastEventId, kernelEvent));
+        _lastEventId = eventId;
+        return eventId;
+    }
 }
 
 internal interface ITickParticipantPolicy
@@ -50,7 +72,8 @@ internal interface ITickParticipantPolicy
 internal sealed class DefaultTickParticipantPolicy : ITickParticipantPolicy
 {
     public bool IsEligible(TimingContext ctx, UnitState unit) =>
-        !unit.Dead && !unit.Acted && !ctx.Facts.Query(StateSubjects.Unit(unit.Id)).Frozen;
+        ctx.Facts.Query(StateSubjects.Unit(unit.Id)) is { Exists: true, Dead: false, Frozen: false }
+        && !unit.Acted;
 
     public bool CanEnterPending(TimingContext ctx, UnitState unit) => IsEligible(ctx, unit);
 
@@ -71,7 +94,7 @@ internal sealed class DefaultTickProgressPolicy : ITickProgressPolicy
     {
         foreach (var unit in ctx.Battle.Units)
         {
-            if (unit.Dead)
+            if (ctx.Facts.Query(StateSubjects.Unit(unit.Id)).Dead)
             {
                 continue;
             }
@@ -169,8 +192,10 @@ internal sealed class DefaultRoundOutcomePolicy : IRoundOutcomePolicy
 {
     public KernelOutcome Resolve(TimingContext ctx)
     {
-        var p0Alive = ctx.Battle.Units.Any(u => !u.Dead && u.Side == KernelSide.Player0);
-        var p1Alive = ctx.Battle.Units.Any(u => !u.Dead && u.Side == KernelSide.Player1);
+        var p0Alive = ctx.Battle.Units.Any(u =>
+            u.Side == KernelSide.Player0 && !ctx.Facts.Query(StateSubjects.Unit(u.Id)).Dead);
+        var p1Alive = ctx.Battle.Units.Any(u =>
+            u.Side == KernelSide.Player1 && !ctx.Facts.Query(StateSubjects.Unit(u.Id)).Dead);
         if (p0Alive && p1Alive)
         {
             return KernelOutcome.Ongoing;

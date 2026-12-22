@@ -286,7 +286,7 @@ internal sealed class IntegratedDuelHarness : IDisposable
         }
     }
 
-    private void OnKernelTickEnded(MatchState state, int worldTick)
+    private void OnKernelTickEnded(MatchState state, int worldTick, int? causeEventId)
     {
         foreach (var pair in _domains.OrderBy(p => p.Key))
         {
@@ -299,17 +299,18 @@ internal sealed class IntegratedDuelHarness : IDisposable
             var unit = state.Battle.Find(pair.Key);
             if (unit is null || unit.Dead)
             {
-                domain.Freeze("unit-died");
+                domain.Freeze("unit-died", causeEventId);
                 continue;
             }
 
-            domain.OnWorldTickEnd(worldTick);
+            domain.OnWorldTickEnd(worldTick, causeEventId);
         }
     }
 
     private sealed class TickBridge(IntegratedDuelHarness owner) : ITickEndObserver
     {
-        public void OnTickEnded(MatchState state, int worldTick) => owner.OnKernelTickEnded(state, worldTick);
+        public void OnTickEnded(MatchState state, int worldTick, int? causeEventId)
+            => owner.OnKernelTickEnded(state, worldTick, causeEventId);
     }
 
     private sealed class OrderBridge(IntegratedDuelHarness owner) : IOrderActionPort
@@ -340,7 +341,8 @@ internal sealed class IntegratedDuelHarness : IDisposable
             var result = domain.ExecuteOrderAction(
                 new ModuleInstanceId(request.OrderId),
                 request.ReadoutVersion,
-                Math.Max(1, MaxSchedulerTicks));
+                Math.Max(1, MaxSchedulerTicks),
+                request.CauseEventId);
             if (result.Execution is not { } execution)
             {
                 return new OrderActionExecution(OrderActionOutcome.NotStarted, 0, 0, 0, 0);

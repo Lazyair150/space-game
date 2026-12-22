@@ -203,6 +203,30 @@ internal sealed record AssemblyChanged(UnitId Unit, int DomainId, int FromVersio
             default);
 }
 
+internal sealed record OrderStageReached(
+    UnitId Actor,
+    int OrderId,
+    OrderStageTransition Stage) : KernelEvent
+{
+    // Owner-private: order execution progress belongs to the owning player's stream only.
+    internal override FactDescription Describe()
+        => new(
+            FactKind.OrderStageReached,
+            FactAudience.Owner,
+            Actor,
+            new FactFields(UnitId: Actor.Value),
+            new FactFields(
+                OrderId: OrderId,
+                SchedulerTick: Stage.SchedulerTick,
+                Outcome: Stage.State.ToString(),
+                StageIndex: Stage.StageIndex,
+                StageName: Stage.StageName,
+                StageOk: Stage.StageOk,
+                DeliveredJars: Stage.DeliveredJars,
+                TotalJars: Stage.TotalJars,
+                ActualCost: Stage.ActualCost));
+}
+
 internal sealed record OrderActionResolved(
     UnitId Actor,
     int OrderId,
@@ -226,4 +250,8 @@ internal sealed record OrderActionResolved(
                 EventCount: EventCount));
 }
 
-internal sealed record LoggedKernelEvent(long Revision, int Sequence, KernelEvent Event);
+internal sealed record LoggedKernelEvent(
+    long Revision,
+    int Sequence,
+    KernelEvent Event,
+    int? CauseEventId = null);

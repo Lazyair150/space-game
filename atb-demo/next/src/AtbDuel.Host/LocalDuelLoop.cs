@@ -15,14 +15,16 @@ public sealed class LocalDuelLoop : IDisposable
     private readonly ManualResetEventSlim _ready = new(false);
     private readonly HostContentRuntime _content;
     private readonly bool _fixtureMode;
+    private readonly bool _hotSeat;
     private LocalDuelService? _service;
     private Exception? _startError;
     private bool _disposed;
 
-    public LocalDuelLoop(HostContentRuntime content, bool fixtureMode = false)
+    public LocalDuelLoop(HostContentRuntime content, bool fixtureMode = false, bool hotSeat = false)
     {
         _content = content ?? throw new ArgumentNullException(nameof(content));
         _fixtureMode = fixtureMode;
+        _hotSeat = hotSeat;
         _thread = new Thread(Run)
         {
             IsBackground = true,
@@ -40,6 +42,8 @@ public sealed class LocalDuelLoop : IDisposable
 
     public HostStateDto Reset(ulong? seed) => Invoke(service => service.Reset(seed));
 
+    public HostStateDto Handoff() => Invoke(service => service.Handoff());
+
     public HostIntentResponse Submit(HostIntentRequest request) => Invoke(service => service.Submit(request));
 
     public HostDraftResponse ApplyDraft(HostDraftRequest request) => Invoke(service => service.ApplyDraft(request));
@@ -49,6 +53,12 @@ public sealed class LocalDuelLoop : IDisposable
 
     public HostReplayExportDto ExportReadOnlyReplay()
         => Invoke(service => service.ExportReadOnlyReplay());
+
+    public HostTranscriptDto ExportTranscript()
+        => Invoke(service => service.ExportTranscript());
+
+    public HostStateDto ImportTranscript(HostTranscriptDto transcript)
+        => Invoke(service => service.ImportTranscript(transcript));
 
     private T Invoke<T>(Func<LocalDuelService, T> operation)
     {
@@ -76,7 +86,7 @@ public sealed class LocalDuelLoop : IDisposable
     {
         try
         {
-            _service = new LocalDuelService(_content, _fixtureMode);
+            _service = new LocalDuelService(_content, _fixtureMode, _hotSeat);
         }
         catch (Exception exception)
         {

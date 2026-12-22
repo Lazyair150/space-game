@@ -66,6 +66,15 @@ internal sealed record WorkbenchOperationAppliedFact(
     public string Kind => "WorkbenchOperationApplied";
 }
 
+/// <summary>资源转移宏事件在一个世界中实际提交了其脚本（ADR-0029）。</summary>
+internal sealed record ResourceTransferAppliedFact(
+    int MovedJars,
+    int ChangedJars,
+    int LiquidDelta) : ICommitFact
+{
+    public string Kind => "ResourceTransferApplied";
+}
+
 /// <summary>工作台队列已经产生可供 Execution 读取的结果；成功与拒绝均记录。</summary>
 internal sealed record QueueResultProducedFact(
     int ExecutionId,

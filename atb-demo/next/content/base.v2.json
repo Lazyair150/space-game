@@ -1,7 +1,7 @@
 {
-  "contentVersion": "2.5.0",
+  "contentVersion": "2.6.0",
   "packId": "base",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "weaponCategories": [
     {
       "id": "axe_hammer",
@@ -377,91 +377,181 @@
     {
       "definitionId": "prod.earth.jar.yang",
       "intervalTicks": 5,
-      "outputKind": "Jar",
+      "outputKind": "EmptyJar",
       "amountPerCycle": 1,
       "bufferCapacity": 2,
       "shape": "earth",
-      "liquid": "Yang"
+      "liquid": "Empty"
     },
     {
       "definitionId": "prod.earth.jar.yin",
       "intervalTicks": 4,
-      "outputKind": "Jar",
+      "outputKind": "EmptyJar",
       "amountPerCycle": 1,
       "bufferCapacity": 2,
       "shape": "earth",
-      "liquid": "Yin"
+      "liquid": "Empty"
     },
     {
       "definitionId": "prod.fire.jar.yang",
       "intervalTicks": 5,
-      "outputKind": "Jar",
+      "outputKind": "EmptyJar",
       "amountPerCycle": 1,
       "bufferCapacity": 2,
       "shape": "fire",
-      "liquid": "Yang"
+      "liquid": "Empty"
     },
     {
       "definitionId": "prod.fire.jar.yin",
       "intervalTicks": 4,
-      "outputKind": "Jar",
+      "outputKind": "EmptyJar",
       "amountPerCycle": 1,
       "bufferCapacity": 2,
       "shape": "fire",
-      "liquid": "Yin"
+      "liquid": "Empty"
     },
     {
       "definitionId": "prod.metal.jar.yang",
       "intervalTicks": 5,
-      "outputKind": "Jar",
+      "outputKind": "EmptyJar",
       "amountPerCycle": 1,
       "bufferCapacity": 2,
       "shape": "metal",
-      "liquid": "Yang"
+      "liquid": "Empty"
     },
     {
       "definitionId": "prod.metal.jar.yin",
       "intervalTicks": 4,
-      "outputKind": "Jar",
+      "outputKind": "EmptyJar",
       "amountPerCycle": 1,
       "bufferCapacity": 2,
       "shape": "metal",
-      "liquid": "Yin"
+      "liquid": "Empty"
     },
     {
       "definitionId": "prod.water.jar.yang",
       "intervalTicks": 5,
-      "outputKind": "Jar",
+      "outputKind": "EmptyJar",
       "amountPerCycle": 1,
       "bufferCapacity": 2,
       "shape": "water",
-      "liquid": "Yang"
+      "liquid": "Empty"
     },
     {
       "definitionId": "prod.water.jar.yin",
       "intervalTicks": 4,
-      "outputKind": "Jar",
+      "outputKind": "EmptyJar",
       "amountPerCycle": 1,
       "bufferCapacity": 2,
       "shape": "water",
-      "liquid": "Yin"
+      "liquid": "Empty"
     },
     {
       "definitionId": "prod.wood.jar.yang",
       "intervalTicks": 5,
-      "outputKind": "Jar",
+      "outputKind": "EmptyJar",
       "amountPerCycle": 1,
       "bufferCapacity": 2,
       "shape": "wood",
-      "liquid": "Yang"
+      "liquid": "Empty"
     },
     {
       "definitionId": "prod.wood.jar.yin",
       "intervalTicks": 4,
-      "outputKind": "Jar",
+      "outputKind": "EmptyJar",
       "amountPerCycle": 1,
       "bufferCapacity": 2,
       "shape": "wood",
+      "liquid": "Empty"
+    },
+    {
+      "definitionId": "prod.earth.liquid.yang",
+      "intervalTicks": 5,
+      "outputKind": "Liquid",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": null,
+      "liquid": "Yang"
+    },
+    {
+      "definitionId": "prod.earth.liquid.yin",
+      "intervalTicks": 4,
+      "outputKind": "Liquid",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": null,
+      "liquid": "Yin"
+    },
+    {
+      "definitionId": "prod.fire.liquid.yang",
+      "intervalTicks": 5,
+      "outputKind": "Liquid",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": null,
+      "liquid": "Yang"
+    },
+    {
+      "definitionId": "prod.fire.liquid.yin",
+      "intervalTicks": 4,
+      "outputKind": "Liquid",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": null,
+      "liquid": "Yin"
+    },
+    {
+      "definitionId": "prod.metal.liquid.yang",
+      "intervalTicks": 5,
+      "outputKind": "Liquid",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": null,
+      "liquid": "Yang"
+    },
+    {
+      "definitionId": "prod.metal.liquid.yin",
+      "intervalTicks": 4,
+      "outputKind": "Liquid",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": null,
+      "liquid": "Yin"
+    },
+    {
+      "definitionId": "prod.water.liquid.yang",
+      "intervalTicks": 5,
+      "outputKind": "Liquid",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": null,
+      "liquid": "Yang"
+    },
+    {
+      "definitionId": "prod.water.liquid.yin",
+      "intervalTicks": 4,
+      "outputKind": "Liquid",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": null,
+      "liquid": "Yin"
+    },
+    {
+      "definitionId": "prod.wood.liquid.yang",
+      "intervalTicks": 5,
+      "outputKind": "Liquid",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": null,
+      "liquid": "Yang"
+    },
+    {
+      "definitionId": "prod.wood.liquid.yin",
+      "intervalTicks": 4,
+      "outputKind": "Liquid",
+      "amountPerCycle": 1,
+      "bufferCapacity": 2,
+      "shape": null,
       "liquid": "Yin"
     }
   ],
@@ -742,7 +832,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.wood.jar.yin",
+        "producerIds": [
+          "prod.wood.jar.yin",
+          "prod.wood.liquid.yin"
+        ],
         "workbenchId": "wb.main.wood",
         "orderId": "order.01",
         "currentWeaponId": "w01",
@@ -765,7 +858,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.fire.jar.yang",
+        "producerIds": [
+          "prod.fire.jar.yang",
+          "prod.fire.liquid.yang"
+        ],
         "workbenchId": "wb.main.fire",
         "orderId": "order.02",
         "currentWeaponId": "w02",
@@ -788,7 +884,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.earth.jar.yin",
+        "producerIds": [
+          "prod.earth.jar.yin",
+          "prod.earth.liquid.yin"
+        ],
         "workbenchId": "wb.main.earth",
         "orderId": "order.03",
         "currentWeaponId": "w03",
@@ -811,7 +910,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.metal.jar.yang",
+        "producerIds": [
+          "prod.metal.jar.yang",
+          "prod.metal.liquid.yang"
+        ],
         "workbenchId": "wb.main.fire",
         "orderId": "order.04",
         "currentWeaponId": "w08",
@@ -834,7 +936,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.water.jar.yin",
+        "producerIds": [
+          "prod.water.jar.yin",
+          "prod.water.liquid.yin"
+        ],
         "workbenchId": "wb.main.wood",
         "orderId": "order.05",
         "currentWeaponId": "w14",
@@ -857,7 +962,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.wood.jar.yang",
+        "producerIds": [
+          "prod.wood.jar.yang",
+          "prod.wood.liquid.yang"
+        ],
         "workbenchId": "wb.main.wood",
         "orderId": "order.06",
         "currentWeaponId": "w18",
@@ -880,7 +988,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.fire.jar.yin",
+        "producerIds": [
+          "prod.fire.jar.yin",
+          "prod.fire.liquid.yin"
+        ],
         "workbenchId": "wb.main.fire",
         "orderId": "order.09",
         "currentWeaponId": "w03",
@@ -903,7 +1014,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.earth.jar.yang",
+        "producerIds": [
+          "prod.earth.jar.yang",
+          "prod.earth.liquid.yang"
+        ],
         "workbenchId": "wb.main.earth",
         "orderId": "order.10",
         "currentWeaponId": "w08",
@@ -926,7 +1040,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.metal.jar.yin",
+        "producerIds": [
+          "prod.metal.jar.yin",
+          "prod.metal.liquid.yin"
+        ],
         "workbenchId": "wb.main.fire",
         "orderId": "order.08",
         "currentWeaponId": "w11",
@@ -949,7 +1066,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.water.jar.yang",
+        "producerIds": [
+          "prod.water.jar.yang",
+          "prod.water.liquid.yang"
+        ],
         "workbenchId": "wb.main.wood",
         "orderId": "order.06",
         "currentWeaponId": "w12",
@@ -972,7 +1092,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.wood.jar.yin",
+        "producerIds": [
+          "prod.wood.jar.yin",
+          "prod.wood.liquid.yin"
+        ],
         "workbenchId": "wb.main.wood",
         "orderId": "order.09",
         "currentWeaponId": "w13",
@@ -995,7 +1118,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.fire.jar.yang",
+        "producerIds": [
+          "prod.fire.jar.yang",
+          "prod.fire.liquid.yang"
+        ],
         "workbenchId": "wb.main.fire",
         "orderId": "order.07",
         "currentWeaponId": "w15",
@@ -1018,7 +1144,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.earth.jar.yin",
+        "producerIds": [
+          "prod.earth.jar.yin",
+          "prod.earth.liquid.yin"
+        ],
         "workbenchId": "wb.main.earth",
         "orderId": "order.08",
         "currentWeaponId": "w03",
@@ -1041,7 +1170,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.metal.jar.yang",
+        "producerIds": [
+          "prod.metal.jar.yang",
+          "prod.metal.liquid.yang"
+        ],
         "workbenchId": "wb.main.fire",
         "orderId": "order.12",
         "currentWeaponId": "w02",
@@ -1064,7 +1196,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.water.jar.yin",
+        "producerIds": [
+          "prod.water.jar.yin",
+          "prod.water.liquid.yin"
+        ],
         "workbenchId": "wb.main.wood",
         "orderId": "order.05",
         "currentWeaponId": "w07",
@@ -1087,7 +1222,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.wood.jar.yang",
+        "producerIds": [
+          "prod.wood.jar.yang",
+          "prod.wood.liquid.yang"
+        ],
         "workbenchId": "wb.main.wood",
         "orderId": "order.06",
         "currentWeaponId": "w12",
@@ -1110,7 +1248,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.fire.jar.yin",
+        "producerIds": [
+          "prod.fire.jar.yin",
+          "prod.fire.liquid.yin"
+        ],
         "workbenchId": "wb.main.fire",
         "orderId": "order.09",
         "currentWeaponId": "w15",
@@ -1133,7 +1274,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.earth.jar.yang",
+        "producerIds": [
+          "prod.earth.jar.yang",
+          "prod.earth.liquid.yang"
+        ],
         "workbenchId": "wb.main.earth",
         "orderId": "order.10",
         "currentWeaponId": "w16",
@@ -1156,7 +1300,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.metal.jar.yin",
+        "producerIds": [
+          "prod.metal.jar.yin",
+          "prod.metal.liquid.yin"
+        ],
         "workbenchId": "wb.main.fire",
         "orderId": "order.08",
         "currentWeaponId": "w03",
@@ -1179,7 +1326,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.water.jar.yang",
+        "producerIds": [
+          "prod.water.jar.yang",
+          "prod.water.liquid.yang"
+        ],
         "workbenchId": "wb.main.wood",
         "orderId": "order.10",
         "currentWeaponId": "w02",
@@ -1202,7 +1352,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.wood.jar.yin",
+        "producerIds": [
+          "prod.wood.jar.yin",
+          "prod.wood.liquid.yin"
+        ],
         "workbenchId": "wb.main.wood",
         "orderId": "order.11",
         "currentWeaponId": "w05",
@@ -1225,7 +1378,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.fire.jar.yang",
+        "producerIds": [
+          "prod.fire.jar.yang",
+          "prod.fire.liquid.yang"
+        ],
         "workbenchId": "wb.main.fire",
         "orderId": "order.02",
         "currentWeaponId": "w04",
@@ -1248,7 +1404,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.earth.jar.yin",
+        "producerIds": [
+          "prod.earth.jar.yin",
+          "prod.earth.liquid.yin"
+        ],
         "workbenchId": "wb.main.earth",
         "orderId": "order.03",
         "currentWeaponId": "w15",
@@ -1271,7 +1430,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.metal.jar.yang",
+        "producerIds": [
+          "prod.metal.jar.yang",
+          "prod.metal.liquid.yang"
+        ],
         "workbenchId": "wb.main.fire",
         "orderId": "order.04",
         "currentWeaponId": "w18",
@@ -1294,7 +1456,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.water.jar.yin",
+        "producerIds": [
+          "prod.water.jar.yin",
+          "prod.water.liquid.yin"
+        ],
         "workbenchId": "wb.main.wood",
         "orderId": "order.05",
         "currentWeaponId": "w03",
@@ -1317,7 +1482,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.wood.jar.yang",
+        "producerIds": [
+          "prod.wood.jar.yang",
+          "prod.wood.liquid.yang"
+        ],
         "workbenchId": "wb.main.wood",
         "orderId": "order.06",
         "currentWeaponId": "w04",
@@ -1340,7 +1508,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.fire.jar.yin",
+        "producerIds": [
+          "prod.fire.jar.yin",
+          "prod.fire.liquid.yin"
+        ],
         "workbenchId": "wb.main.fire",
         "orderId": "order.09",
         "currentWeaponId": "w03",
@@ -1363,7 +1534,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.earth.jar.yang",
+        "producerIds": [
+          "prod.earth.jar.yang",
+          "prod.earth.liquid.yang"
+        ],
         "workbenchId": "wb.main.earth",
         "orderId": "order.10",
         "currentWeaponId": "w12",
@@ -1386,7 +1560,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.metal.jar.yin",
+        "producerIds": [
+          "prod.metal.jar.yin",
+          "prod.metal.liquid.yin"
+        ],
         "workbenchId": "wb.main.fire",
         "orderId": "order.08",
         "currentWeaponId": "w16",
@@ -1409,7 +1586,10 @@
         "resourceZoneInitialCapacity": 6
       },
       "defaults": {
-        "producerId": "prod.water.jar.yang",
+        "producerIds": [
+          "prod.water.jar.yang",
+          "prod.water.liquid.yang"
+        ],
         "workbenchId": "wb.main.wood",
         "orderId": "order.12",
         "currentWeaponId": "w16",

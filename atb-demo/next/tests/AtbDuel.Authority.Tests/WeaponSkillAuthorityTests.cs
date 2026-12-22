@@ -312,4 +312,139 @@ public sealed class WeaponSkillAuthorityTests
         Assert.DoesNotContain(candidates, c => c.ActionId == "combat.order");
         Assert.Contains(candidates, c => c.ActionId == "combat.skill" && c.TargetUnitId == 2);
     }
+
+    [Fact]
+    public void Candidates_after_draft_swap_use_the_actors_new_cell()
+    {
+        using var session = CreateSession(
+            AxeStrike with { Range = 2 },
+            Striker(cell: 1) with
+            {
+                CurrentWeapon = Weapon(Current, Category) with { Range = 2 },
+                ReserveWeapon = Weapon(Reserve, Category) with { Range = 2 },
+            },
+            player0Ally: AuthorityFixtures.Unit(
+                3, PlayerSide.Player0, cell: 2, baseTick: 50, maxHp: 10),
+            player1: AuthorityFixtures.Unit(
+                2, PlayerSide.Player1, cell: 4, baseTick: 50, maxHp: 10));
+
+        Assert.DoesNotContain(session.GetActionCandidates(PlayerSide.Player0), c => c.ActionId == "combat.attack");
+        var opened = session.OpenActionDraft(PlayerSide.Player0);
+        Assert.True(opened.Accepted);
+        var swapped = session.TryAppendActionDraftStep(
+            PlayerSide.Player0,
+            opened.Draft!.DraftId,
+            new ActionPlanStep { ActionId = "prep.swap", TargetUnitId = 3 });
+        Assert.True(swapped.Accepted, $"{swapped.Reject}/{swapped.ActionReject?.Code}");
+
+        var candidates = session.GetActionCandidates(PlayerSide.Player0);
+        var attack = Assert.Single(candidates, c => c.ActionId == "combat.attack");
+        Assert.Equal(2, attack.TargetUnitId);
+        var skill = Assert.Single(candidates, c => c.ActionId == "combat.skill");
+        Assert.Equal(2, skill.TargetUnitId);
+    }
+
+    [Fact]
+    public void Draft_swap_branch_drops_area_attack_when_new_cell_has_no_target_in_range()
+    {
+        var randomWeapon = Weapon(Current, Category) with
+        {
+            Range = 2,
+            AttackMode = DuelAttackMode.Random,
+        };
+        using var session = CreateSession(
+            AxeStrike,
+            Striker(cell: 2) with
+            {
+                CurrentWeapon = randomWeapon,
+                ReserveWeapon = Weapon(Reserve, Category) with { Range = 2 },
+            },
+            player0Ally: AuthorityFixtures.Unit(
+                3, PlayerSide.Player0, cell: 1, baseTick: 50, maxHp: 10),
+            player1: AuthorityFixtures.Unit(
+                2, PlayerSide.Player1, cell: 4, baseTick: 50, maxHp: 10));
+
+        // Distance 2: the random attack has one legal enemy and targetless entry is offered.
+        Assert.Contains(session.GetActionCandidates(PlayerSide.Player0), c => c.ActionId == "combat.attack");
+
+        var opened = session.OpenActionDraft(PlayerSide.Player0);
+        Assert.True(opened.Accepted);
+        var draftId = opened.Draft!.DraftId;
+        var swapped = session.TryAppendActionDraftStep(
+            PlayerSide.Player0,
+            draftId,
+            new ActionPlanStep { ActionId = "prep.swap", TargetUnitId = 3 });
+        Assert.True(swapped.Accepted, $"{swapped.Reject}/{swapped.ActionReject?.Code}");
+
+        // Distance 3 after the swap: every later decision must see the branch state.
+        Assert.DoesNotContain(session.GetActionCandidates(PlayerSide.Player0), c => c.ActionId == "combat.attack");
+        var rejected = session.TryAppendActionDraftStep(
+            PlayerSide.Player0,
+            draftId,
+            new ActionPlanStep { ActionId = "combat.attack" });
+        Assert.False(rejected.Accepted);
+        Assert.Equal(ActionRejectCode.NoLegalTarget, rejected.ActionReject?.Code);
+        Assert.Equal(1, session.GetActionDraftView(PlayerSide.Player0, draftId)!.Depth);
+
+        var preview = session.PreviewActionPlan(PlayerSide.Player0, new ActionPlan
+        {
+            Steps =
+            [
+                new ActionPlanStep { ActionId = "prep.swap", TargetUnitId = 3 },
+                new ActionPlanStep { ActionId = "combat.attack" },
+            ],
+        });
+        Assert.False(preview.Accepted);
+        Assert.Equal(ActionRejectCode.NoLegalTarget, preview.Reject?.Code);
+        Assert.Equal(1, preview.Reject?.StepIndex);
+    }
+
+    [Fact]
+    public void Candidates_after_draft_switch_expose_the_new_weapons_skill_metadata()
+    {
+        var swordSkill = new SkillDefinition(
+            "sk_sword_jab", "刺击", "sword", SkillEffect.Damage, SkillTargetSide.Enemy,
+            WeaponTargetMode.Single, Range: 1, Value: 2, MaxTargets: 1, AllowSelf: false);
+        using var session = AuthoritySession.Create(new AuthoritySetup
+        {
+            Seed = 20261220,
+            Units =
+            [
+                Striker(cell: 3) with
+                {
+                    CurrentWeapon = Weapon(Current, "sword"),
+                    ReserveWeapon = Weapon(Reserve, Category),
+                },
+                AuthorityFixtures.Unit(2, PlayerSide.Player1, cell: 4, baseTick: 50, maxHp: 10),
+            ],
+            Skills = new Dictionary<string, SkillDefinition>(StringComparer.Ordinal)
+            {
+                [swordSkill.Id] = swordSkill,
+                [AxeStrike.Id] = AxeStrike,
+            },
+        });
+        AuthorityFixtures.BindBoth(session);
+        AuthorityFixtures.Begin(session, "switch-skill-start");
+        for (var tick = 0; tick < 20
+            && session.GetView(ViewerScope.Spectator).Battle.PendingUnitId is null; tick++)
+        {
+            AuthorityFixtures.Advance(session);
+        }
+
+        var before = Assert.Single(session.GetActionCandidates(PlayerSide.Player0), c => c.ActionId == "combat.skill");
+        Assert.Equal(swordSkill.Id, before.Skill!.SkillId);
+        Assert.Equal(swordSkill.Value, before.Skill.Value);
+
+        var opened = session.OpenActionDraft(PlayerSide.Player0);
+        Assert.True(opened.Accepted);
+        var switched = session.TryAppendActionDraftStep(
+            PlayerSide.Player0,
+            opened.Draft!.DraftId,
+            new ActionPlanStep { ActionId = "prep.switch" });
+        Assert.True(switched.Accepted, $"{switched.Reject}/{switched.ActionReject?.Code}");
+
+        var after = Assert.Single(session.GetActionCandidates(PlayerSide.Player0), c => c.ActionId == "combat.skill");
+        Assert.Equal(AxeStrike.Id, after.Skill!.SkillId);
+        Assert.Equal(AxeStrike.Value, after.Skill.Value);
+    }
 }

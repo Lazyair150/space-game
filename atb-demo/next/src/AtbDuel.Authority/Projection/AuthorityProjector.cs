@@ -30,6 +30,12 @@ internal sealed class AuthorityProjector
     private readonly Dictionary<UnitId, KernelSide> _sides;
     private readonly Dictionary<UnitId, Dictionary<int, string>> _weaponIds;
     private readonly Dictionary<UnitId, SortedSet<string>> _revealed = new();
+    private readonly Dictionary<ViewerScope, Dictionary<int, long>> _kernelSequences = new()
+    {
+        [ViewerScope.Player0] = new Dictionary<int, long>(),
+        [ViewerScope.Player1] = new Dictionary<int, long>(),
+        [ViewerScope.Spectator] = new Dictionary<int, long>(),
+    };
 
     public AuthorityProjector(
         IReadOnlyDictionary<UnitId, KernelSide> sides,
@@ -49,20 +55,53 @@ internal sealed class AuthorityProjector
     public IReadOnlyList<string> RevealedWeaponIds(UnitId unit)
         => _revealed.TryGetValue(unit, out var set) ? set.ToArray() : [];
 
-    /// <summary>Updates the monotonic public reveal set from authoritative state after a commit.</summary>
+    /// <summary>
+    /// Translates a global kernel event id to the Sequence of that event inside the viewer's
+    /// own contiguous stream when it was projected there; null when hidden or unknown.
+    /// Exposed causal links never carry global counters, so hidden events stay invisible.
+    /// </summary>
+    public long? CauseSequenceOf(ViewerScope viewer, int? kernelEventId)
+        => kernelEventId is int id
+           && _kernelSequences.TryGetValue(viewer, out var sequences)
+           && sequences.TryGetValue(id, out var sequence)
+            ? sequence
+            : null;
+
+    /// <summary>
+    /// Rebuilds the monotonic public reveal set from authoritative weapon registry records after
+    /// a commit. Revealed weapons stay revealed even after consumption because their record is kept.
+    /// </summary>
     public void RecordState(MatchState state)
     {
-        foreach (var unit in state.Battle.Units)
+        var next = new Dictionary<UnitId, SortedSet<string>>();
+        foreach (var record in state.Registry.Records)
         {
-            if (unit.Current is not null)
+            if (record.Kind != RegistryRecordKind.Weapon
+                || !record.Revealed
+                || record.WeaponInstance is not WeaponInstanceId weapon)
             {
-                Reveal(unit.Id, unit.Current.Profile.Id);
+                continue;
             }
 
-            if (unit.Reserve is { Revealed: true } reserve)
+            if (!_weaponIds.TryGetValue(weapon.Owner, out var byOrdinal)
+                || !byOrdinal.TryGetValue(weapon.Ordinal, out var profileId))
             {
-                Reveal(unit.Id, reserve.Profile.Id);
+                continue;
             }
+
+            if (!next.TryGetValue(weapon.Owner, out var set))
+            {
+                set = new SortedSet<string>(StringComparer.Ordinal);
+                next[weapon.Owner] = set;
+            }
+
+            set.Add(profileId);
+        }
+
+        _revealed.Clear();
+        foreach (var pair in next)
+        {
+            _revealed[pair.Key] = pair.Value;
         }
     }
 
@@ -70,7 +109,7 @@ internal sealed class AuthorityProjector
     {
         foreach (var entry in events)
         {
-            ProjectOne(entry.Event, publicRevision);
+            ProjectOne(entry, publicRevision);
         }
     }
 
@@ -81,9 +120,9 @@ internal sealed class AuthorityProjector
     /// OwnerExtra fields added); AuthorityOnly / Unknown facts reach nobody. Hidden events never
     /// occupy a sequence slot because each viewer stream is stamped independently.
     /// </summary>
-    private void ProjectOne(KernelEvent kernelEvent, long revision)
+    private void ProjectOne(LoggedKernelEvent entry, long revision)
     {
-        var desc = kernelEvent.Describe();
+        var desc = entry.Event.Describe();
 
         if (desc.Audience == FactAudience.AuthorityOnly || desc.Kind == FactKind.Unknown)
         {
@@ -98,7 +137,11 @@ internal sealed class AuthorityProjector
             foreach (var viewer in AllViewers)
             {
                 var fields = viewer == ownerView ? Merge(desc.Public, desc.OwnerExtra) : desc.Public;
-                Add(viewer, Translate(projectedKind, fields), revision);
+                var template = Translate(projectedKind, fields) with
+                {
+                    CauseSequence = CauseSequenceOf(viewer, entry.CauseEventId),
+                };
+                Add(viewer, template, revision, entry.Sequence);
             }
 
             return;
@@ -107,7 +150,11 @@ internal sealed class AuthorityProjector
         // Owner-only default: the owning player's stream alone, public fields plus owner extras.
         if (ownerView is ViewerScope ownerViewer)
         {
-            Add(ownerViewer, Translate(projectedKind, Merge(desc.Public, desc.OwnerExtra)), revision);
+            var template = Translate(projectedKind, Merge(desc.Public, desc.OwnerExtra)) with
+            {
+                CauseSequence = CauseSequenceOf(ownerViewer, entry.CauseEventId),
+            };
+            Add(ownerViewer, template, revision, entry.Sequence);
         }
     }
 
@@ -135,7 +182,11 @@ internal sealed class AuthorityProjector
             DeliveredJars: ownerExtra.DeliveredJars ?? publicFields.DeliveredJars,
             TotalJars: ownerExtra.TotalJars ?? publicFields.TotalJars,
             EventCount: ownerExtra.EventCount ?? publicFields.EventCount,
-            ActualCost: ownerExtra.ActualCost ?? publicFields.ActualCost);
+            ActualCost: ownerExtra.ActualCost ?? publicFields.ActualCost,
+            SchedulerTick: ownerExtra.SchedulerTick ?? publicFields.SchedulerTick,
+            StageIndex: ownerExtra.StageIndex ?? publicFields.StageIndex,
+            StageName: ownerExtra.StageName ?? publicFields.StageName,
+            StageOk: ownerExtra.StageOk ?? publicFields.StageOk);
 
     /// <summary>
     /// Translate neutral Kernel fields into the Contracts projection type. No event-type logic:
@@ -169,18 +220,11 @@ internal sealed class AuthorityProjector
             WeaponId = f.Weapon is WeaponInstanceId weapon ? WeaponId(weapon) : null,
             OtherWeaponId = f.OtherWeapon is WeaponInstanceId other ? WeaponId(other) : null,
             Detail = f.Detail,
+            SchedulerTick = f.SchedulerTick,
+            StageIndex = f.StageIndex,
+            StageName = f.StageName,
+            StageOk = f.StageOk,
         };
-
-    private void Reveal(UnitId unit, string weaponId)
-    {
-        if (!_revealed.TryGetValue(unit, out var set))
-        {
-            set = new SortedSet<string>(StringComparer.Ordinal);
-            _revealed[unit] = set;
-        }
-
-        set.Add(weaponId);
-    }
 
     private string WeaponId(WeaponInstanceId instance)
     {
@@ -197,14 +241,16 @@ internal sealed class AuthorityProjector
     private ViewerScope OwnerView(UnitId unit)
         => _sides[unit] == KernelSide.Player0 ? ViewerScope.Player0 : ViewerScope.Player1;
 
-    private void Add(ViewerScope viewer, ProjectedEvent template, long revision)
+    private void Add(ViewerScope viewer, ProjectedEvent template, long revision, int kernelEventId)
     {
         var stream = _streams[viewer];
+        var sequence = stream.Count + 1;
         stream.Add(template with
         {
-            Sequence = stream.Count + 1,
+            Sequence = sequence,
             Revision = revision,
         });
+        _kernelSequences[viewer][kernelEventId] = sequence;
     }
 
 }

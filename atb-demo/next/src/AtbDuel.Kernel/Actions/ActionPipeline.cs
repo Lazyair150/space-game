@@ -126,8 +126,17 @@ internal sealed class ActionPipeline
         {
             var step = plan.Steps[i];
             _registry.TryGet(step.ActionId, out var definition); // guaranteed by pass 1
+            if (!ctx.HasRegisteredActionSlot(actorId, definition.LockSlot))
+            {
+                results.Add(new SimStep(i, step.ActionId, definition.LockSlot, ActionRejectCode.ModuleUnavailable, []));
+                EmitSkipOrIgnore(ctx, step.ActionId, ActionRejectCode.ModuleUnavailable);
+                onStep?.Invoke(i, ctx.State);
+                continue;
+            }
+
             var actor = ctx.Find(actorId)!;
-            if (actor.Dead)
+            var actorFact = ctx.Facts.Query(StateSubjects.Unit(actorId));
+            if (actorFact.Dead)
             {
                 results.Add(new SimStep(i, step.ActionId, definition.LockSlot, ActionRejectCode.ActorDead, []));
                 EmitSkipOrIgnore(ctx, step.ActionId, ActionRejectCode.ActorDead);
@@ -135,7 +144,6 @@ internal sealed class ActionPipeline
                 continue;
             }
 
-            var actorFact = ctx.Facts.Query(StateSubjects.Unit(actorId));
             if (actorFact.Frozen)
             {
                 results.Add(new SimStep(i, step.ActionId, definition.LockSlot, ActionRejectCode.ActorFrozen, []));
@@ -182,6 +190,10 @@ internal sealed class ActionPipeline
 
             results.Add(new SimStep(i, step.ActionId, definition.LockSlot, null, effects));
             onStep?.Invoke(i, ctx.State);
+            if (ctx.AbortRemainingStepsRequested)
+            {
+                break;
+            }
         }
 
         return results;
@@ -289,7 +301,7 @@ internal sealed class ActionPipeline
 
     private ActionContext CreatePreviewContext(MatchState state)
     {
-        var timing = new TimingContext(state, new DeterministicRng(state.Meta.Seed), _policies, []);
+        var timing = new TimingContext(state, new DeterministicRng(state.Meta.Seed), _policies);
         return new ActionContext(timing, _registry, _capabilities, _modules, _orderActions, isPreview: true);
     }
 }

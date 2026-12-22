@@ -37,7 +37,7 @@ internal sealed class PrepSwapAction : IActionDefinition
             return ActionRejectCode.TargetNotFound;
         }
 
-        if (other.Dead || ctx.IsDead(other.Id))
+        if (ctx.IsDead(other.Id))
         {
             return ActionRejectCode.TargetDead;
         }
@@ -75,10 +75,22 @@ internal sealed class PrepSwapAction : IActionDefinition
         if (ctx.IsPreview)
         {
             ctx.RecordPreview(new PreviewEffect(PreviewEffectKind.Swap, actor.Id, other.Id));
+            if (ctx.OrderActions is IPrepSwapPreviewPort previewEffects
+                && !previewEffects.OnPrepSwapPreview(actor.Id, other.Id))
+            {
+                ctx.RequestAbortRemainingSteps();
+            }
             return;
         }
 
-        ctx.Emit(new UnitsSwapped(actor.Id, other.Id, actorCell, otherCell));
+        var swappedEventId = ctx.Emit(new UnitsSwapped(actor.Id, other.Id, actorCell, otherCell));
+        if (ctx.OrderActions is IPrepSwapEffectPort swapEffects
+            && !swapEffects.OnPrepSwapResolved(actor.Id, other.Id, swappedEventId))
+        {
+            // The swap itself is already completed and stays in this plan. A fault in the
+            // attached resource event only prevents subsequent steps from running.
+            ctx.RequestAbortRemainingSteps();
+        }
     }
 }
 
@@ -105,10 +117,12 @@ internal sealed class PrepSwitchAction : IActionDefinition
         actor.Current = oldReserve;
         actor.Reserve = oldCurrent;
         actor.Current.Revealed = true;
+        ctx.MarkWeaponRevealed(actor.Id, actor.Current.InstanceId);
         if (oldCurrent is not null)
         {
             // Revealed is monotonic; an already current weapon never becomes hidden again.
             oldCurrent.Revealed = true;
+            ctx.MarkWeaponRevealed(actor.Id, oldCurrent.InstanceId);
         }
 
         actor.WeaponTickModifier = actor.Current.Profile.TickModifier;
@@ -139,7 +153,17 @@ internal sealed class CombatAttackAction : IActionDefinition
             return ActionTargeting.ValidateSingleTarget(ctx, actor, step.TargetUnitId, TargetSide.Enemy, profile.Range, allowSelf: false);
         }
 
-        return step.TargetUnitId is null ? null : ActionRejectCode.TargetNotAllowed;
+        if (step.TargetUnitId is not null)
+        {
+            return ActionRejectCode.TargetNotAllowed;
+        }
+
+        // Group/Random attacks pick their own targets, so their legality depends on the SAME
+        // branch state as target selection: range and live enemies after every earlier step.
+        // An empty target set is an illegal action, never a legal no-op that silently skips.
+        return ActionTargeting.LegalTargets(ctx, actor, TargetSide.Enemy, profile.Range, allowSelf: false).Count == 0
+            ? ActionRejectCode.NoLegalTarget
+            : null;
     }
 
     public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
@@ -164,7 +188,7 @@ internal sealed class CombatAttackAction : IActionDefinition
         for (var hit = 0; hit < profile.HitCount; hit++)
         {
             var target = targetId is UnitId id ? ctx.Find(id) : null;
-            if (target is null || target.Dead || target.Side == actor.Side ||
+        if (target is null || ctx.IsDead(target.Id) || target.Side == actor.Side ||
                 Math.Abs(target.Cell - actor.Cell) > profile.Range)
             {
                 break;
@@ -338,11 +362,13 @@ internal sealed class CombatSkillAction : IActionDefinition
         var consumed = actor.Current!;
         var promoted = actor.Reserve;
         ctx.MarkSourceLost(actor.Id, "weapon:" + consumed.InstanceId.Ordinal, "weapon-consumed");
+        ctx.MarkWeaponConsumed(actor.Id, consumed.InstanceId);
         actor.Current = promoted;
         actor.Reserve = null;
         if (promoted is not null)
         {
             promoted.Revealed = true;
+            ctx.MarkWeaponRevealed(actor.Id, promoted.InstanceId);
         }
 
         actor.WeaponTickModifier = promoted?.Profile.TickModifier ?? 0;
@@ -432,7 +458,10 @@ internal sealed class CombatOrderAction : IActionDefinition
     public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
     {
         var port = ctx.OrderActions!;
-        var request = new OrderActionRequest(actor.Id, step.OptionId!.Value, step.OptionVersion!);
+        var request = new OrderActionRequest(actor.Id, step.OptionId!.Value, step.OptionVersion!)
+        {
+            CauseEventId = ctx.CurrentEventId,
+        };
         if (ctx.IsPreview)
         {
             var verified = ctx.VerifiedOrderPreview
@@ -457,6 +486,8 @@ internal sealed class CombatOrderAction : IActionDefinition
         {
             throw new InvalidOperationException("A delivered order must return the same non-null skill binding as its preview.");
         }
+
+        ctx.RecordOrderExecution(actor.Id, request.OrderId, result.Stages);
 
         ctx.Emit(new OrderActionResolved(
             actor.Id,

@@ -8,6 +8,9 @@ const API = {
   draft: "/api/draft",
   preparation: "/api/preparation",
   replay: "/api/replay",
+  handoff: "/api/handoff",
+  exportTranscript: "/api/session/export",
+  importTranscript: "/api/session/import",
 };
 
 const UNIT_NAMES = {
@@ -34,6 +37,7 @@ const EVENT_LABELS = {
   WeaponSwitched: "切换武器",
   WeaponConsumed: "武器消耗",
   OrderActionResolved: "订单行动",
+  OrderStageReached: "订单阶段",
   AssemblyChanged: "装配变化",
   RoundEnded: "回合结束",
   UnitRemoved: "单位离场",
@@ -84,11 +88,59 @@ let prepEditing = {};
 let orderTargets = {};
 let skillTargets = {};
 let replayDocument = null;
+let metaInfo = null;
+
+function currentOwnSide() {
+  return state?.activeSeat ?? "Player0";
+}
+
+function sideName(side) {
+  return side === "Player0" ? "玩家一" : side === "Player1" ? "玩家二" : String(side ?? "");
+}
 
 const EXECUTION_STATE_LABELS = ["已创建", "已锁罐", "就绪", "等待工作台", "作业中", "门控", "已交付", "已中止", "失败", "提交故障"];
+const ORDER_STAGE_LABELS = {
+  Created: "已创建",
+  Locked: "已锁罐",
+  Ready: "就绪",
+  WaitingBench: "等待工作台",
+  Operating: "作业中",
+  Gate: "门控",
+  Delivered: "已交付",
+  Aborted: "已中止",
+  Failed: "失败",
+  Faulted: "提交故障",
+};
+
+function orderStageLabel(value) {
+  if (value == null || value === "") return "-";
+  return ORDER_STAGE_LABELS[value] ?? String(value);
+}
+
+function metaModeText() {
+  if (!metaInfo) return "-";
+  return metaInfo.hotSeat ? "双人热座战斗" : "PvE（对手 AI）";
+}
+
+function updateMetaDisplay() {
+  const content = $("metaContent");
+  const mode = $("metaMode");
+  if (content) content.textContent = metaInfo?.content?.contentVersion ?? "-";
+  if (mode) {
+    mode.textContent = metaModeText();
+    mode.className = "pill accent" + (!metaInfo ? "" : metaInfo.hotSeat ? " hot" : " pve");
+    if (metaInfo) {
+      mode.title = [metaInfo.title, metaInfo.scenario, metaInfo.note].filter(Boolean).join(" · ");
+    }
+  }
+}
 
 function liquidLabel(value) {
   return value === 1 ? "阴液" : value === 2 ? "阳液" : "无液";
+}
+
+function producerOutputLabel(value) {
+  return value === 2 || value === "EmptyJar" ? "空罐" : value === 1 || value === "Jar" ? "预装罐" : "散装液";
 }
 
 function capacityLabel(value) {
@@ -130,15 +182,21 @@ function button(label, onClick, className) {
   return node;
 }
 
-function setNotice(message) {
+function setNotice(message, ok = false) {
   const box = $("notice");
+  if (!box) return;
   if (!message) {
-    box.classList.add("hidden");
+    box.className = "toast hidden";
     box.textContent = "";
     return;
   }
   box.textContent = message;
+  box.className = "toast" + (ok ? " ok" : "");
   box.classList.remove("hidden");
+  clearTimeout(setNotice._timer);
+  setNotice._timer = setTimeout(() => {
+    if (box.textContent === message) box.className = "toast hidden";
+  }, ok ? 3200 : 5600);
 }
 
 async function requestJson(url, body) {
@@ -182,9 +240,25 @@ async function exportReadOnlyReplay() {
   try {
     const exported = await fetchReadOnlyReplay();
     downloadReplay(exported);
-    showNoticeForCurrentSurface("已导出只读回放 JSON（仅查看，不含导入入口）。", false);
+    showNoticeForCurrentSurface("已导出只读回放 JSON（仅查看，不含导入入口）。", true);
   } catch (error) {
     showNoticeForCurrentSurface("导出回放失败：" + error.message);
+  }
+}
+
+async function handoffSeat() {
+  if (busy) return;
+  busy = true;
+  try {
+    const next = await requestJson(API.handoff, {});
+    state = next;
+    lastSeed = state.seed ?? lastSeed;
+    setNotice("");
+    render();
+  } catch (error) {
+    setNotice("交接失败：" + error.message);
+  } finally {
+    busy = false;
   }
 }
 
@@ -294,17 +368,28 @@ function draftOwnUnit(view = state?.view) {
   return units.find((u) => u.unitId === state?.draft?.actorUnitId) ?? null;
 }
 
+function unitRef(unitId) {
+  const unit = (state?.view?.battle?.units ?? []).find((item) => item.unitId === unitId);
+  return unit ? `${unit.roleName ?? UNIT_NAMES[unitId] ?? "单位"} #${unitId}` : `单位 #${unitId}`;
+}
+
 function formatEvent(event) {
   const parts = [];
-  if (event.unitId != null) parts.push(`单位 ${event.unitId}`);
-  if (event.targetUnitId != null) parts.push(`→ 单位 ${event.targetUnitId}`);
+  if (event.unitId != null) parts.push(unitRef(event.unitId));
+  if (event.targetUnitId != null) parts.push(`→ ${unitRef(event.targetUnitId)}`);
   if (event.amount != null) parts.push(`数值 ${event.amount}`);
   if (event.beforeHp != null && event.afterHp != null) parts.push(`HP ${event.beforeHp}→${event.afterHp}`);
   if (event.fromCell != null && event.toCell != null) parts.push(`格位 ${event.fromCell}→${event.toCell}`);
   if (event.round != null) parts.push(`回合 ${event.round}`);
   if (event.worldTick != null) parts.push(`tick ${event.worldTick}`);
   if (event.actionId) parts.push(`动作 ${event.actionId}`);
-  if (event.outcome) parts.push(`结果 ${OUTCOME_LABELS[event.outcome] ?? event.outcome}`);
+  if (event.kind === "ActionStepExecuted" && event.detail) {
+    parts.push(`锁槽 ${LOCK_SLOT_LABELS[event.detail] ?? event.detail}`);
+  } else if (event.kind === "OrderStageReached") {
+    parts.push(`阶段状态 ${orderStageLabel(event.outcome)}`);
+  } else if (event.outcome) {
+    parts.push(`结果 ${OUTCOME_LABELS[event.outcome] ?? event.outcome}`);
+  }
   if (event.orderId != null) parts.push(`订单 #${event.orderId}`);
   if (event.kind === "OrderActionResolved") {
     const owner = state?.view?.ownUnits?.find((unit) => unit.unitId === event.unitId);
@@ -312,19 +397,39 @@ function formatEvent(event) {
     if (readout?.skill) parts.push(`技能 ${readout.skill.name}`);
     if (event.outcome && event.outcome !== "Delivered") parts.push("未产生技能效果");
   }
+  if (event.kind === "OrderStageReached") {
+    if (event.schedulerTick != null) parts.push(`调度步 ${event.schedulerTick}`);
+    if (event.stageIndex != null) parts.push(`阶段 ${event.stageIndex + 1} ${event.stageName ?? ""}${event.stageOk ? "（通过）" : "（未通过）"}`);
+  }
   if (event.deliveredJars != null) parts.push(`交付 ${event.deliveredJars}/${event.totalJars ?? "?"}`);
   if (event.actualCost != null) parts.push(`实际消耗 ${event.actualCost}`);
+  if (event.eventCount != null) parts.push(`宏内事件 ${event.eventCount}`);
   if (event.weaponId) parts.push(`武器 ${event.weaponId}`);
   if (event.otherWeaponId) parts.push(`后备 ${event.otherWeaponId}`);
-  if (event.detail) parts.push(event.detail);
+  if (event.detail && event.kind !== "ActionStepExecuted") {
+    const detailLabels = {
+      RandomTie: "满格并列随机裁决",
+      Order: "按行动条顺序",
+      ExternalCommand: "外部指令",
+      PendingActorChanged: "待行动者变化",
+      ActionResolved: "行动结算",
+      RoundStarted: "回合开始",
+      TickAdvanced: "时间推进",
+      UnitDied: "单位倒下",
+      TargetChanged: "目标变化",
+    };
+    parts.push(detailLabels[event.detail] ?? event.detail);
+  }
   if (event.rejectCode) parts.push(`拒绝 ${event.rejectCode}`);
   if (event.fromVersion != null && event.toVersion != null) parts.push(`版本 ${event.fromVersion}→${event.toVersion}`);
+  if (event.causeSequence != null) parts.push(`起因 #${event.causeSequence}`);
   return parts.join(" · ");
 }
 
 function renderHeader() {
   const view = state.view;
   const battle = view.battle;
+  updateMetaDisplay();
   $("metaApi").textContent = view.apiVersion;
   $("metaSeed").textContent = String(state.seed);
   const pill = $("statusPill");
@@ -333,7 +438,10 @@ function renderHeader() {
   $("roundInfo").textContent = `回合 ${battle.round}`;
   $("tickInfo").textContent = `tick ${battle.worldTick}`;
   $("phaseInfo").textContent = `阶段 ${battle.phase}`;
-  $("aiNote").textContent = state.aiNote ?? "";
+  const pendingText = state.pendingSeat ? ` · 待行动：${seatDisplayName(state.pendingSeat)}` : "";
+  $("aiNote").textContent = state.hotSeat
+    ? `双人热座 · 当前视角：${seatDisplayName(state.activeSeat ?? "Player0")}${pendingText}`
+    : (state.aiNote ?? "");
   const canReplay = Boolean(state.view) && view.status !== "Setup";
   $("replayBtn").disabled = !canReplay;
   $("exportReplayBtn").disabled = !canReplay;
@@ -353,9 +461,26 @@ function renderBanner() {
     return;
   }
   const outcome = view.battle.outcome;
-  const label = OUTCOME_LABELS[outcome] ?? outcome;
+  const ownSide = currentOwnSide();
+  let label = OUTCOME_LABELS[outcome] ?? outcome;
+  if (state.hotSeat) {
+    label = outcome === "Player0Win" ? "玩家一获胜" : outcome === "Player1Win" ? "玩家二获胜" : label;
+  }
   banner.className = "banner " + (outcome === "Player1Win" ? "loss" : outcome === "Draw" ? "draw" : "");
-  banner.textContent = `对局结束：${label}`;
+  banner.replaceChildren();
+  banner.appendChild(el("div", "result-title", `对局结束：${label}`));
+  const alive0 = view.battle.units.filter((u) => u.side === "Player0" && !u.dead).length;
+  const alive1 = view.battle.units.filter((u) => u.side === "Player1" && !u.dead).length;
+  const aliveText = state.hotSeat
+    ? `存活 玩家一 ${alive0} / 玩家二 ${alive1}`
+    : `存活 你 ${ownSide === "Player0" ? alive0 : alive1} / 对手 ${ownSide === "Player0" ? alive1 : alive0}`;
+  banner.appendChild(
+    el(
+      "div",
+      "result-stats",
+      `回合 ${view.battle.round} · tick ${view.battle.worldTick} · ${aliveText}`
+    )
+  );
   if (state.replayDigest) {
     const tiny = el("span", "tiny", `回放摘要（SHA-256）：${state.replayDigest}`);
     banner.appendChild(tiny);
@@ -368,13 +493,14 @@ function renderUnits() {
   const battle = state.view.battle;
   const ordered = [...battle.units].sort((a, b) => a.unitId - b.unitId);
   for (const unit of ordered) {
-    const mine = unit.side === "Player0";
+    const mine = unit.side === currentOwnSide();
     const pending = battle.pendingUnitId === unit.unitId;
-    const card = el("div", `unit ${mine ? "p0" : "p1"}${pending ? " pending" : ""}${unit.dead ? " dead" : ""}`);
+    const sideLabel = state.hotSeat ? sideName(unit.side) : mine ? "你" : "对手";
+    const card = el("div", `unit ${unit.side === "Player0" ? "p0" : "p1"}${mine ? " own" : ""}${pending ? " pending" : ""}${unit.dead ? " dead" : ""}`);
 
     const head = el("div", "unit-head");
     const left = el("div");
-    left.appendChild(el("div", "unit-name", `${mine ? "你" : "对手"} · ${unit.roleName ?? unitName(unit.unitId)}`));
+    left.appendChild(el("div", "unit-name", `${sideLabel} · ${unit.roleName ?? unitName(unit.unitId)}`));
     left.appendChild(el("div", "unit-tag", `单位 ${unit.unitId} · 格位 ${unit.cell}`));
     head.appendChild(left);
     const badges = el("div");
@@ -390,6 +516,13 @@ function renderUnits() {
     fill.style.width = `${Math.round(ratio * 100)}%`;
     bar.appendChild(fill);
     card.appendChild(bar);
+    const progressRatio = unit.tickTarget > 0 ? Math.max(0, Math.min(1, unit.progress / unit.tickTarget)) : 0;
+    const progressBar = el("div", "atbbar");
+    const progressFill = el("div", "atbfill" + (pending ? " ready" : ""));
+    progressFill.style.width = `${Math.round(progressRatio * 100)}%`;
+    progressBar.appendChild(progressFill);
+    progressBar.title = `行动条进度 ${unit.progress}/${unit.tickTarget}`;
+    card.appendChild(progressBar);
 
     const grid = el("div", "unit-grid");
     const add = (label, value) => {
@@ -425,7 +558,10 @@ function appendOwnDomains(root, view) {
     return;
   }
   for (const own of units) {
-    const stateText = own.dead ? "已倒下" : own.unitId === view.battle.pendingUnitId ? "待行动" : "观察中";
+    const stateText = own.domain?.frozenReason === "unit-died"
+      ? "已倒下（域冻结）"
+      : own.domain?.frozen ? "已冻结"
+        : own.unitId === view.battle.pendingUnitId ? "待行动" : "观察中";
     root.appendChild(
       el("div", "domain-unit-title", `单位 ${own.unitId} · ${unitName(own.unitId)} · ${stateText}`)
     );
@@ -440,18 +576,23 @@ function appendDomain(root, view, own = ownUnit(view)) {
   }
   const domain = own.domain;
   const rows = [
-    ["资源区", `${domain.jarCount}/${domain.jarCapacity} 罐 · 液容量 ${domain.liquidCapacity}`],
+    ["域身份", `DomainId ${domain.domainId}（与单位身份对齐）`],
     ["装配版本", String(domain.assemblyVersion)],
     ["域内世界 tick", String(domain.lastWorldTick)],
     ["后端版本", String(domain.backendVersion)],
     ["冻结", domain.frozen ? `是（${domain.frozenReason ?? "-"}）` : "否"],
-    ["己方武器", `当前 ${own.currentWeaponId ?? "无"} · 后备 ${own.reserveWeaponId ?? "无"}`],
+    ["己方武器", `当前 ${own.currentWeaponId ? weaponName(own.currentWeaponId) : "无"} · 后备 ${own.reserveWeaponId ? weaponName(own.reserveWeaponId) : "无"}`],
   ];
   for (const [label, value] of rows) {
     const row = el("div", "row");
     row.appendChild(el("span", "muted", label));
     row.appendChild(el("span", "", value));
     root.appendChild(row);
+  }
+
+  if (domain.world) {
+    root.appendChild(el("div", "group-label", "四区资源流动 · 每只罐的身份 / 形状 / 液性"));
+    appendResourceFlowBoard(root, domain.world);
   }
 
   root.appendChild(el("div", "group-label", "模块实例"));
@@ -490,7 +631,85 @@ function appendDomain(root, view, own = ownUnit(view)) {
       root.appendChild(el("div", "order-skill-line missing", "技能：未绑定（该订单不可执行）"));
     }
   }
+  appendOrderStageSummary(root, domain);
   appendProjectedDetails(root, own);
+}
+
+function appendOrderStageSummary(root, domain) {
+  const executions = domain.world?.executions ?? [];
+  const stageFacts = (domain.stateFacts ?? []).filter((fact) => fact.kind === "OrderStage");
+  const transitions = (domain.domainEvents ?? []).filter((event) => event.kind === "OrderStageTransitioned");
+  const completed = (domain.domainEvents ?? []).filter((event) => event.kind === "OrderMacroCompleted");
+  if (!executions.length && !stageFacts.length && !transitions.length && !completed.length) return;
+
+  root.appendChild(el("div", "group-label", "订单执行阶段（后端回传 → 内核事实/事件）"));
+
+  for (const execution of executions) {
+    const stateLabel = EXECUTION_STATE_LABELS[execution.state] ?? `状态 #${execution.state}`;
+    const card = el("div", "exec-card");
+    card.appendChild(
+      el(
+        "div",
+        "exec-title",
+        `执行 ${execution.handle}${execution.executionId != null ? ` → 订单 #${execution.executionId}` : ""} · ${stateLabel}`
+      )
+    );
+    const ratio = execution.totalJars > 0 ? Math.max(0, Math.min(1, execution.deliveredJars / execution.totalJars)) : 0;
+    const bar = el("div", "exec-bar");
+    const fill = el("div", "exec-fill" + (execution.state === 6 ? " done" : ""));
+    fill.style.width = `${Math.round(ratio * 100)}%`;
+    bar.appendChild(fill);
+    card.appendChild(bar);
+    card.appendChild(
+      el(
+        "div",
+        "exec-meta",
+        `阶段 ${execution.stageIndex + 1} ${orderStageLabel(execution.stageName)}${execution.stageOk ? "（通过）" : "（未通过）"} · 交付 ${execution.deliveredJars}/${execution.totalJars} · 步数 ${execution.stepCount} · 宏内事件 ${execution.eventCount} · 实际消耗 ${execution.actualCost}`
+      )
+    );
+    root.appendChild(card);
+  }
+
+  for (const fact of stageFacts) {
+    const orderId = fact.subject.split("/order/").pop() ?? fact.subject;
+    const stage = el("div", "stage-fact");
+    stage.appendChild(el("b", "", `最新阶段事实 · 订单 #${orderId}`));
+    stage.appendChild(
+      el(
+        "span",
+        "",
+        ` ${orderStageLabel(fact.stage)} · 阶段 ${(fact.stageIndex ?? 0) + 1} ${fact.stageName ?? "-"}${fact.stageOk ? "（通过）" : "（未通过）"} · 调度步 ${fact.schedulerTick ?? "-"}${fact.causeSequence != null ? ` · 起因流事件 #${fact.causeSequence}` : ""}`
+      )
+    );
+    root.appendChild(stage);
+  }
+
+  if (transitions.length) {
+    root.appendChild(el("div", "loadout-sub", `阶段迁移时间线（最近 ${Math.min(8, transitions.length)} / ${transitions.length} 条域事件）`));
+    const timeline = el("ol", "stage-timeline");
+    for (const event of transitions.slice(-8)) {
+      const cause = event.causeSequence != null ? ` · 起因流事件 #${event.causeSequence}` : "";
+      timeline.appendChild(
+        el(
+          "li",
+          "",
+          `模块 #${event.moduleId ?? "?"} → ${orderStageLabel(event.state)} · 阶段 ${(event.stageIndex ?? 0) + 1} ${event.stageName ?? "-"}${event.stageOk ? "（通过）" : "（未通过）"} · 调度步 ${event.schedulerTick ?? "-"} · 交付 ${event.deliveredJars ?? 0}/${event.totalJars ?? 0}${cause}`
+        )
+      );
+    }
+    root.appendChild(timeline);
+  }
+
+  if (completed.length) {
+    const last = completed.at(-1);
+    root.appendChild(
+      el(
+        "div",
+        "stage-fact done",
+        `订单宏完成 · 模块 #${last.moduleId ?? "?"} · 结果 ${last.detail ?? "?"} · 交付 ${last.deliveredJars ?? 0}/${last.totalJars ?? 0}${last.causeSequence != null ? ` · 起因流事件 #${last.causeSequence}` : ""}`
+      )
+    );
+  }
 }
 
 function describeWeapon(weapon) {
@@ -505,7 +724,7 @@ function describeWeapon(weapon) {
 function describeModuleParameters(module) {
   if (module.producer) {
     const p = module.producer;
-    const product = p.outputKind === 1 ? `形状罐 ${p.shape ?? "-"}` : "散装液";
+    const product = p.outputKind === 1 || p.outputKind === 2 ? `${producerOutputLabel(p.outputKind)} ${p.shape ?? "-"}` : producerOutputLabel(p.outputKind);
     return `周期 ${p.intervalTicks} tick · 每周期产量 ${p.amountPerCycle} · 缓冲 ${p.buffered}/${p.bufferCapacity} · 已累计 ${p.elapsedTicks} tick · ${product} · 液性 ${liquidLabel(p.liquid)}`;
   }
   if (module.workbench) {
@@ -527,28 +746,43 @@ function appendProjectedDetails(root, own) {
   appendResourceWorldDetails(root, own);
 }
 
-const STATE_FACT_KINDS = { Exists: "存在", Frozen: "冻结", Dead: "死亡", Lost: "来源丢失" };
-const REGISTRY_RECORD_KINDS = { Entity: "实体", ActionSlot: "行动槽", AbilitySource: "能力来源" };
+const STATE_FACT_KINDS = { Exists: "存在", Frozen: "冻结", Dead: "死亡", Lost: "来源丢失", OrderStage: "订单阶段" };
+const REGISTRY_RECORD_KINDS = { Entity: "实体", ActionSlot: "行动槽", AbilitySource: "能力来源", OrderExecution: "订单实例" };
+const DOMAIN_EVENT_KINDS = {
+  ProducerProduced: "生产者产出",
+  ResourceDelivered: "资源交付",
+  ProducerDeliveryBlocked: "交付受阻",
+  OrderMonitorRefreshed: "订单读数刷新",
+  OrderStageTransitioned: "订单阶段迁移",
+  OrderMacroCompleted: "订单宏完成",
+  AssemblyChanged: "装配变更",
+  DomainFrozen: "域冻结",
+  ResourceTransferred: "资源转移",
+};
 const ABILITY_SOURCE_KINDS = { WeaponSkill: "武器技能", OrderSkill: "订单技能" };
 const STATE_FACT_VISIBILITIES = { OwnerPrivate: "仅拥有者", Public: "公开" };
 
 function appendOntologyDetails(root, own) {
   const facts = own?.domain?.stateFacts ?? [];
   const slots = own?.domain?.registeredSlots ?? [];
-  if (!facts.length && !slots.length) return;
+  const domainEvents = own?.domain?.domainEvents ?? [];
+  if (!facts.length && !slots.length && !domainEvents.length) return;
   const details = el("details", "detail-disclosure");
   details.appendChild(
-    el("summary", "", `状态事实与来源登记（仅自己可见）· ${facts.length} 条事实 · ${slots.length} 个主体`)
+    el("summary", "", `状态事实与来源登记（仅自己可见）· ${facts.length} 条事实 · ${slots.length} 个主体 · ${domainEvents.length} 条域事件`)
   );
   const body = el("div", "detail-body");
   for (const fact of facts) {
     const kind = STATE_FACT_KINDS[fact.kind] ?? fact.kind;
     const visibility = STATE_FACT_VISIBILITIES[fact.visibility] ?? fact.visibility;
+    const stageDetail = fact.kind === "OrderStage"
+      ? ` · 阶段状态 ${orderStageLabel(fact.stage)} · 阶段 ${(fact.stageIndex ?? 0) + 1} ${fact.stageName ?? "-"}${fact.stageOk ? "（通过）" : "（未通过）"} · 调度步 ${fact.schedulerTick ?? "-"}`
+      : "";
     body.appendChild(
       el(
         "div",
         "detail-line small",
-        `事实 ${fact.subject} · ${kind} = ${fact.value ? "真" : "假"} · 来源 ${fact.source} · 原因 ${fact.reason} · rev ${fact.revision} · tick ${fact.tick} · ${visibility}`
+        `事实 ${fact.subject} · ${kind} = ${fact.value ? "真" : "假"}${stageDetail} · 来源 ${fact.source} · 原因 ${fact.reason}${fact.causeSequence != null ? ` · 起因流事件 #${fact.causeSequence}` : ""} · rev ${fact.revision} · tick ${fact.tick} · ${visibility}`
       )
     );
   }
@@ -559,7 +793,9 @@ function appendOntologyDetails(root, own) {
       ? ` · 槽 ${slot.actionSlot}`
       : slot.kind === "AbilitySource"
         ? ` · 来源类型 ${ABILITY_SOURCE_KINDS[slot.sourceKind] ?? slot.sourceKind}${slot.weaponOrdinal != null ? ` · 武器序号 ${slot.weaponOrdinal}` : ""}${slot.orderId != null ? ` · 订单 #${slot.orderId}` : ""}`
-        : "";
+        : slot.kind === "OrderExecution"
+          ? ` · 订单实例 #${slot.orderId ?? "-"}`
+          : "";
     body.appendChild(
       el(
         "div",
@@ -568,8 +804,144 @@ function appendOntologyDetails(root, own) {
       )
     );
   }
+  for (const domainEvent of domainEvents.slice(-60)) {
+    const kind = DOMAIN_EVENT_KINDS[domainEvent.kind] ?? domainEvent.kind;
+    const extra = [];
+    if (domainEvent.moduleId != null) extra.push(`模块 #${domainEvent.moduleId}`);
+    if (domainEvent.kind === "ResourceTransferred") {
+      const direction = domainEvent.transferDirection === "Incoming" ? "转入自" : "转出至";
+      if (domainEvent.counterpartDomainId != null) extra.push(`${direction} 域 #${domainEvent.counterpartDomainId}`);
+      if (domainEvent.amount != null) extra.push(`跨界罐数 ${domainEvent.amount}`);
+    } else if (domainEvent.amount != null) extra.push(`数量 ${domainEvent.amount}`);
+    if (domainEvent.buffered != null) extra.push(`缓冲 ${domainEvent.buffered}`);
+    if (domainEvent.shape) extra.push(`形状 ${domainEvent.shape}`);
+    if (domainEvent.liquid != null) extra.push(`液性 ${liquidLabel(domainEvent.liquid)}`);
+    if (domainEvent.state) extra.push(`阶段状态 ${orderStageLabel(domainEvent.state)}`);
+    if (domainEvent.stageName != null) extra.push(`阶段 ${(domainEvent.stageIndex ?? 0) + 1} ${domainEvent.stageName}${domainEvent.stageOk ? "（通过）" : "（未通过）"}`);
+    if (domainEvent.schedulerTick != null) extra.push(`调度步 ${domainEvent.schedulerTick}`);
+    if (domainEvent.deliveredJars != null && domainEvent.totalJars != null) extra.push(`交付 ${domainEvent.deliveredJars}/${domainEvent.totalJars}`);
+    if (domainEvent.feasible != null) extra.push(domainEvent.feasible ? "可执行" : `不可执行${domainEvent.errorCode ? " " + domainEvent.errorCode : ""}`);
+    if (domainEvent.assemblyVersion != null) extra.push(`装配版本 ${domainEvent.assemblyVersion}`);
+    if (domainEvent.detail) extra.push(domainEvent.kind === "ResourceDelivered" ? producerOutputLabel(domainEvent.detail) : domainEvent.detail);
+    body.appendChild(
+      el(
+        "div",
+        "detail-line small",
+        `域事件 #${domainEvent.sequence} · ${kind}${extra.length ? " · " + extra.join(" · ") : ""}${domainEvent.causeSequence != null ? ` · 起因流事件 #${domainEvent.causeSequence}` : ""}`
+      )
+    );
+  }
   details.appendChild(body);
   root.appendChild(details);
+}
+
+const RESOURCE_ZONE_LABELS = ["资源区", "主工作台", "副工作台", "订单区"];
+const RESOURCE_SHAPE_VISUALS = {
+  "木": { symbol: "◆", color: "#22c55e" },
+  "火": { symbol: "▲", color: "#ef4444" },
+  "土": { symbol: "■", color: "#d97706" },
+  "金": { symbol: "✦", color: "#eab308" },
+  "水": { symbol: "●", color: "#3b82f6" },
+};
+const RESOURCE_SHAPE_VISUALS_BY_ID = {
+  wood: { symbol: "◆", color: "#22c55e" },
+  fire: { symbol: "▲", color: "#ef4444" },
+  earth: { symbol: "■", color: "#d97706" },
+  metal: { symbol: "✦", color: "#eab308" },
+  water: { symbol: "●", color: "#3b82f6" },
+};
+
+function resourceZoneLabel(zone) {
+  return RESOURCE_ZONE_LABELS[zone] ?? `区 #${zone}`;
+}
+
+function resourceShapeMeta(shape) {
+  const text = String(shape ?? "");
+  return RESOURCE_SHAPE_VISUALS[text]
+    ?? RESOURCE_SHAPE_VISUALS_BY_ID[text]
+    ?? { symbol: "◇", color: "#7dd3fc" };
+}
+
+function resourceLiquidClass(liquid) {
+  return liquid === 1 ? "liquid-yin" : liquid === 2 ? "liquid-yang" : "liquid-empty";
+}
+
+// Renders the owner-private four-zone flow board: each Jar is an identity card
+// (shape symbol/color + liquid badge + short JarId + lock state) and loose liquid is typed stock.
+function appendResourceFlowBoard(root, world) {
+  const board = el("div", "resource-flow-board");
+  const zones = world.zones ?? [];
+  const order = [0, 1, 2, 3];
+  const ordered = order.map((id) => zones.find((zone) => zone.zone === id)).filter(Boolean);
+  for (const zone of zones) {
+    if (!ordered.includes(zone)) ordered.push(zone);
+  }
+
+  for (const zone of ordered) {
+    const card = el("section", `flow-zone zone-${zone.zone}`);
+    const workbench = zone.workbenchId
+      ? `<div class="flow-workbench"><span>工作台</span><code title="${htmlEscape(zone.workbenchId)}">${htmlEscape(String(zone.workbenchId).slice(0, 12))}</code></div>`
+      : "";
+    const jars = zone.jars ?? [];
+    const jarHtml = jars.length
+      ? jars.map((jar) => {
+          const meta = resourceShapeMeta(jar.shape);
+          const fullId = String(jar.id ?? "");
+          const shortId = fullId.length > 12 ? `${fullId.slice(0, 12)}…` : fullId;
+          const liquidClass = resourceLiquidClass(jar.liquid);
+          const lock = jar.isLocked
+            ? `<em>已锁${jar.lockedExecutionId != null ? ` → 执行 #${jar.lockedExecutionId}` : ""}</em>`
+            : "";
+          return `<div class="flow-jar ${liquidClass}${jar.isLocked ? " is-locked" : ""}" title="形状 ${htmlEscape(jar.shape)} · 液性 ${htmlEscape(liquidLabel(jar.liquid))} · 完整 JarId：${htmlEscape(fullId)}">
+            <b><span class="shape-glyph" style="color:${meta.color}">${htmlEscape(meta.symbol)}</span>${htmlEscape(jar.shape || "未知形状")}</b>
+            <span class="liquid-badge ${liquidClass}">${htmlEscape(liquidLabel(jar.liquid))}</span>
+            <code>Jar ${htmlEscape(shortId)}</code>
+            ${lock}
+          </div>`;
+        }).join("")
+      : `<div class="empty-inline">当前区域没有罐</div>`;
+
+    const stocks = (zone.liquidStocks ?? []).filter((stock) => stock.count > 0 || stock.reservedCount > 0 || stock.availableCount > 0);
+    let liquidHtml;
+    if (stocks.length) {
+      liquidHtml = stocks.map((stock) => `<div class="flow-liquid-row">
+        <span>${htmlEscape(liquidLabel(stock.liquid))}</span>
+        <b>${stock.count}</b>
+        <small>可用 ${stock.availableCount} · 预留 ${stock.reservedCount}</small>
+      </div>`).join("");
+    } else if (zone.storedLiquidCount > 0) {
+      liquidHtml = `<div class="flow-liquid-row">
+        <span>${htmlEscape(liquidLabel(zone.storedLiquidType))}</span>
+        <b>${zone.storedLiquidCount}</b>
+        <small>可用 ${zone.availableLiquidCount} · 预留 ${zone.reservedLiquidCount}</small>
+      </div>`;
+    } else {
+      liquidHtml = `<div class="empty-inline">无散装液库存</div>`;
+    }
+
+    const liquidTotal = stocks.length
+      ? stocks.reduce((sum, stock) => sum + stock.count, 0)
+      : zone.storedLiquidCount;
+    const jarCapacity = capacityLabel(zone.jarCapacity);
+    const liquidCapacity = capacityLabel(zone.liquidCapacity);
+    card.innerHTML = `
+      <div class="flow-zone-head">
+        <div><span class="zone-kicker">ZONE ${zone.zone + 1} / 4</span><h3>${htmlEscape(resourceZoneLabel(zone.zone))}</h3></div>
+        <span class="zone-count">${jars.length} 罐</span>
+      </div>
+      ${workbench}
+      <div class="flow-resource-title">罐实例（形状 · 液性 · JarId）</div>
+      <div class="flow-jars">${jarHtml}</div>
+      <div class="flow-resource-title">散装液库存</div>
+      <div class="flow-liquids">${liquidHtml}</div>
+      <div class="flow-capacity">占用 ${jars.length}/${jarCapacity} 罐 · 散装液 ${liquidTotal}/${liquidCapacity}</div>`;
+    board.appendChild(card);
+  }
+
+  if (!ordered.length) {
+    board.appendChild(el("div", "empty-inline", "该域尚未暴露资源世界快照。"));
+  }
+  root.appendChild(board);
 }
 
 function appendResourceWorldDetails(root, own) {
@@ -623,7 +995,7 @@ function appendResourceWorldDetails(root, own) {
       el(
         "div",
         "detail-line",
-        `执行 ${execution.handle}${execution.executionId != null ? " → 订单 #" + execution.executionId : ""} · ${EXECUTION_STATE_LABELS[execution.state] ?? "状态#" + execution.state} · 阶段 ${execution.stageIndex + 1} ${execution.stageName}${execution.stageOk ? "（通过）" : "（未通过）"} · 交付 ${execution.deliveredJars}/${execution.totalJars} · 步数 ${execution.stepCount} · 事件 ${execution.eventCount} · 实际消耗 ${execution.actualCost}`
+        `执行 ${execution.handle}${execution.executionId != null ? " → 订单 #" + execution.executionId : ""} · ${EXECUTION_STATE_LABELS[execution.state] ?? "状态#" + execution.state} · 阶段 ${execution.stageIndex + 1} ${orderStageLabel(execution.stageName)}${execution.stageOk ? "（通过）" : "（未通过）"} · 交付 ${execution.deliveredJars}/${execution.totalJars} · 步数 ${execution.stepCount} · 宏内事件 ${execution.eventCount} · 实际消耗 ${execution.actualCost}`
       )
     );
   }
@@ -676,8 +1048,23 @@ function renderActions() {
   }
 
   const battle = view.battle;
+  if (state.hotSeat && state.pendingSeat && state.activeSeat !== state.pendingSeat) {
+    root.appendChild(
+      el("div", "empty-note", `轮到${seatDisplayName(state.pendingSeat)}行动，请把设备交给对方后由该玩家接手。`)
+    );
+    const handoffGroup = el("div", "group");
+    handoffGroup.appendChild(
+      button(`我是${seatDisplayName(state.pendingSeat)}，接手行动`, handoffSeat)
+    );
+    root.appendChild(handoffGroup);
+    return;
+  }
+
   if (!state.awaitingHuman) {
-    root.appendChild(el("div", "empty-note", "手动时间：当前没有轮到你行动。点击下方「继续」只会显式推进一个世界 tick，不会自动跑时；读条完成后请等待手动操作。"));
+    const note = state.hotSeat
+      ? "当前没有待行动单位：点击下方按钮显式推进一个世界 tick，不会自动跑时；读条完成后由待行动席位接手。"
+      : "手动时间：当前没有轮到你行动。点击下方「继续」只会显式推进一个世界 tick，不会自动跑时；读条完成后请等待手动操作。";
+    root.appendChild(el("div", "empty-note", note));
     const group = el("div", "group");
     group.appendChild(button("继续：单步推进 1 tick（AdvanceTick）", () => submitIntent({ kind: "AdvanceTick" }), "secondary"));
     root.appendChild(group);
@@ -698,7 +1085,7 @@ function renderActions() {
   root.appendChild(clock);
 
   const branchView = state.draft?.view ?? view;
-  const enemies = branchView.battle.units.filter((u) => u.side !== "Player0" && !u.dead);
+  const enemies = branchView.battle.units.filter((u) => u.side !== currentOwnSide() && !u.dead);
   const own = state.draft ? draftOwnUnit(branchView) : ownUnit(branchView);
   const ownDomain = own?.domain;
   const orderModules = new Set(
@@ -901,6 +1288,31 @@ function stepDescription(step) {
   return String(step.actionId ?? "未知步骤");
 }
 
+const LOCK_SLOT_LABELS = { Prep: "整备锁", Combat: "交战锁" };
+
+function previewEffectDescription(effect) {
+  const unit = effect.unitId != null ? unitName(effect.unitId) : "—";
+  const other = effect.otherUnitId != null ? unitName(effect.otherUnitId) : "—";
+  switch (effect.kind) {
+    case "Damage":
+      return `对 ${unit} 造成 ${effect.value} 点伤害`;
+    case "Heal":
+      return `为 ${unit} 恢复 ${effect.value} 点生命`;
+    case "Swap":
+      return `交换 ${unit} 与 ${other} 的位置`;
+    case "SwitchWeapon":
+      return `${unit} 切换武器（速度修正 ${effect.value ?? 0}）`;
+    case "WeaponConsumed":
+      return `${unit} 当前武器耗尽`;
+    case "RandomChoice":
+      return `随机选择 ${effect.candidateCount ?? "?"} 个候选之一`;
+    case "OrderAction":
+      return `订单宏：交付 ${effect.value ?? "?"} 件，规划代价 ${effect.candidateCount ?? "?"}`;
+    default:
+      return String(effect.kind);
+  }
+}
+
 function renderDraft() {
   const card = $("draftCard");
   const root = $("draft");
@@ -927,24 +1339,64 @@ function renderDraft() {
   addSummary("草稿编号", draft.draftId);
   addSummary("公开基线修订", draft.baseRevision);
   addSummary("当前深度", `${draft.depth} 步`);
+  const previewStepsForSummary = state.planPreview?.steps ?? [];
+  const lockOrder = [];
+  for (const item of previewStepsForSummary) {
+    if (item.lockSlot && !lockOrder.includes(item.lockSlot)) lockOrder.push(item.lockSlot);
+  }
+  addSummary("使用锁顺序", lockOrder.length
+    ? lockOrder.map((slot) => LOCK_SLOT_LABELS[slot] ?? slot).join(" → ")
+    : "—");
   root.appendChild(summary);
 
   root.appendChild(el("div", "group-label", "已编排步骤（按执行顺序）"));
   const steps = draft.steps ?? [];
+  const previewSteps = state.planPreview?.steps ?? [];
   if (!steps.length) {
     root.appendChild(el("div", "muted", "空草稿：追加一个行动步骤后才可以确认，或直接取消。"));
   }
   steps.forEach((step, index) => {
     const row = el("div", "draft-step");
     const text = el("div", "draft-step-text");
-    text.appendChild(el("b", "", `第 ${index + 1} 步`));
+    const previewStep = previewSteps.find((item) => item.stepIndex === index);
+    const lock = previewStep?.lockSlot ? ` · ${LOCK_SLOT_LABELS[previewStep.lockSlot] ?? previewStep.lockSlot}` : "";
+    text.appendChild(el("b", "", `第 ${index + 1} 步${lock}`));
     text.appendChild(el("span", "", stepDescription(step)));
+    if (previewStep?.reject) {
+      text.appendChild(el("span", "draft-preview-reject", `预计拒绝：${previewStep.reject.code}`));
+    } else if (previewStep?.effects?.length) {
+      text.appendChild(
+        el("span", "muted", `预计：${previewStep.effects.map(previewEffectDescription).join("；")}`)
+      );
+    }
     row.appendChild(text);
     row.appendChild(
       button(`回退到此步前（保留 ${index} 步）`, () => rollbackDraft(index), "secondary small")
     );
     root.appendChild(row);
   });
+
+  if (state.planPreview) {
+    if (state.planPreview.accepted) {
+      const lockText = lockOrder.length
+        ? lockOrder.map((slot) => LOCK_SLOT_LABELS[slot] ?? slot).join(" → ")
+        : "—";
+      root.appendChild(
+        el(
+          "div",
+          "draft-preview-ok",
+          `预计校验通过：共 ${steps.length} 步，锁顺序 ${lockText}（试算不改变公开状态与随机数）`
+        )
+      );
+    } else if (state.planPreview.reject) {
+      const stepText = state.planPreview.reject.stepIndex >= 0
+        ? `（步骤 ${state.planPreview.reject.stepIndex + 1}）`
+        : "";
+      root.appendChild(
+        el("div", "draft-preview-reject", `当前步骤序列预计不可提交：${state.planPreview.reject.code}${stepText}`)
+      );
+    }
+  }
 
   const controls = el("div", "draft-controls");
   const confirm = button("确认行动并公开", confirmDraft);
@@ -986,8 +1438,18 @@ function showPrepSurface(seed) {
   $("battleRoot").classList.add("hidden");
   $("prepRoot").classList.remove("hidden");
   setNotice("");
-  $("metaApi").textContent = apiVersion;
-  $("metaSeed").textContent = seed == null ? "-" : String(seed);
+  $("apiVersionPill").textContent = `API ${metaInfo?.apiVersion ?? apiVersion ?? "-"}`;
+  $("apiVersionPill").title = metaInfo
+    ? `内容 ${metaInfo.content?.contentVersion ?? "-"} · ${metaInfo.content?.contentHash ?? ""}`
+    : "";
+  $("phasePill").textContent = "阶段 准备";
+  $("phasePill").className = "pill accent";
+  $("roundPill").textContent = "回合 —";
+  $("tickPill").textContent = "Tick —";
+  $("revisionPill").textContent = seed == null ? "Rev —" : `种子 ${seed}`;
+  const stageSeat = state?.preparation?.view?.actingSeat ?? (handoff ? "Player1" : "Player0");
+  $("viewerPill").textContent = `视角 ${sideLabel(stageSeat)} · 编成`;
+  updateMetaDisplay();
 }
 
 function seatDisplayName(seat) {
@@ -996,9 +1458,9 @@ function seatDisplayName(seat) {
   return String(seat);
 }
 
-function showNoticeForCurrentSurface(message) {
+function showNoticeForCurrentSurface(message, ok = false) {
   if (state && !state.preparation) {
-    setNotice(message);
+    setNotice(message, ok);
     return;
   }
   prepNotice = message || "";
@@ -1162,13 +1624,14 @@ function prepResetLoadout(editor, role, prep) {
     editor.orders = [];
     return;
   }
-  const defaultProducer = (prep.producers ?? []).find((item) => item.definitionId === def?.producerId) ?? world.producer;
+  const roleShape = prepShapeValue(prepShapeId(world.shape));
+  const defaultProducerIds = Array.isArray(def?.producerIds) ? def.producerIds : def?.producerId ? [def.producerId] : [];
+  const defaultProducers = defaultProducerIds
+    .map((id) => (prep.producers ?? []).find((item) => item.definitionId === id))
+    .filter(Boolean);
+  if (defaultProducers.length === 0) defaultProducers.push(world.producer);
   const defaultWorkbench = (prep.workbenches ?? []).find((item) => item.definitionId === def?.workbenchId) ?? world.workbench;
   const defaultOrder = (prep.orders ?? []).find((item) => item.definitionId === def?.orderId) ?? world.order;
-  const producer = JSON.parse(JSON.stringify(defaultProducer));
-  producer.liquid = role.liquid;
-  producer.enabled = true;
-  producer.key = "p1";
   const workbench = JSON.parse(JSON.stringify(defaultWorkbench));
   workbench.acceptedLiquids = [role.liquid];
   workbench.storedLiquidType = role.liquid;
@@ -1178,7 +1641,19 @@ function prepResetLoadout(editor, role, prep) {
   order.requirements = (order.requirements ?? []).map((req) => ({ ...req, liquid: role.liquid }));
   order.enabled = true;
   order.key = "o1";
-  editor.producers = [producer];
+  editor.producers = defaultProducers.map((template, index) => {
+    const producer = JSON.parse(JSON.stringify(template));
+    if (producer.outputKind === "EmptyJar") {
+      producer.liquid = "Empty";
+      producer.shape = producer.shape ?? prepShapeValue(roleShape);
+    } else {
+      producer.liquid = role.liquid;
+      producer.shape = producer.outputKind === "Jar" ? producer.shape ?? prepShapeValue(roleShape) : null;
+    }
+    producer.enabled = true;
+    producer.key = "p" + (index + 1);
+    return producer;
+  });
   editor.workbenches = [workbench];
   editor.orders = [order];
 }
@@ -1305,7 +1780,7 @@ function prepProducerWire(item) {
     outputKind: item.outputKind,
     amountPerCycle: item.amountPerCycle,
     bufferCapacity: item.bufferCapacity,
-    shape: item.outputKind === "Jar" ? prepShapeValue(item.shape) : null,
+    shape: item.outputKind === "Jar" || item.outputKind === "EmptyJar" ? prepShapeValue(item.shape) : null,
     liquid: item.liquid,
   };
 }
@@ -1354,7 +1829,7 @@ async function savePrepSlot(slot, editor, view) {
   const producers = editor.producers.map((item) => ({
     key: item.key,
     enabled: item.enabled !== false,
-    definition: { ...prepProducerWire(item), liquid: role.liquid },
+    definition: { ...prepProducerWire(item), liquid: item.outputKind === "EmptyJar" ? "Empty" : role.liquid },
   }));
   const workbenches = editor.workbenches.map((item) => ({
     key: item.key,
@@ -1402,7 +1877,7 @@ function prepEditorManagers(slot, editor, role) {
   prodHead.appendChild(el("b", "", `生产器 · ${editor.producers.length}`));
   prodHead.appendChild(button("清空", () => { editor.producers = []; render(); }, "ghost small"));
   prod.appendChild(prodHead);
-  prod.appendChild(el("div", "loadout-sub", `液性由角色出厂规则固定为${prepLiquidName(liquid)}；新实例从生产器库选取，可覆盖参数、暂停或删除。`));
+  prod.appendChild(el("div", "loadout-sub", `预装罐与散装液沿用角色的${prepLiquidName(liquid)}；空罐不装液。新实例从生产器库选取，可覆盖参数、暂停或删除。`));
   for (const item of editor.producers) {
     const row = el("div", "loadout-item");
     const rowHead = el("div", "loadout-item-head");
@@ -1414,16 +1889,17 @@ function prepEditorManagers(slot, editor, role) {
     grid.appendChild(prepNumber("周期 tick", item.intervalTicks, (value) => { item.intervalTicks = value; }, 1));
     grid.appendChild(prepNumber("每周期产量", item.amountPerCycle, (value) => { item.amountPerCycle = value; }, 1));
     grid.appendChild(prepNumber("缓冲容量", item.bufferCapacity, (value) => { item.bufferCapacity = value; }, 1));
-    grid.appendChild(prepSelect("产物", item.outputKind, [{ value: "Liquid", label: "阴阳液" }, { value: "Jar", label: "形状罐" }], (value) => {
+    grid.appendChild(prepSelect("产物", item.outputKind, [{ value: "EmptyJar", label: "空罐" }, { value: "Liquid", label: "散装液" }, { value: "Jar", label: "预装罐" }], (value) => {
       item.outputKind = value;
-      item.shape = value === "Jar" ? prepShapeValue(item.shape ?? roleShape) : null;
+      item.shape = value === "Jar" || value === "EmptyJar" ? prepShapeValue(item.shape ?? roleShape) : null;
+      item.liquid = value === "EmptyJar" ? "Empty" : liquid;
       render();
     }));
-    if (item.outputKind === "Jar") {
+    if (item.outputKind === "Jar" || item.outputKind === "EmptyJar") {
       grid.appendChild(prepSelect("罐形状", prepShapeId(item.shape) || roleShape, (prep.shapes ?? []).map((shape) => ({ value: shape.id, label: shape.name })), (value) => { item.shape = prepShapeValue(value); render(); }));
     }
     row.appendChild(grid);
-    row.appendChild(el("div", "loadout-sub", `固定液性：${prepLiquidName(liquid)}`));
+    row.appendChild(el("div", "loadout-sub", item.outputKind === "EmptyJar" ? "空罐：产出时不带液体；只按形状与工作台／改形规则配合。" : `固定液性：${prepLiquidName(liquid)}`));
     row.appendChild(button("删除此生产器", () => { editor.producers.splice(editor.producers.indexOf(item), 1); render(); }, "ghost small"));
     prod.appendChild(row);
   }
@@ -1432,7 +1908,7 @@ function prepEditorManagers(slot, editor, role) {
     const used = usedProducers.has(item.definitionId);
     return {
       value: item.definitionId,
-      label: `${item.definitionId} · 周期${item.intervalTicks}/产${item.amountPerCycle}/缓冲${item.bufferCapacity}${used ? "（已选）" : ""}`,
+      label: `${item.definitionId} · ${producerOutputLabel(item.outputKind)}${item.shape ? " " + prepShapeName(prep, item.shape) : ""} · 周期${item.intervalTicks}/产${item.amountPerCycle}/缓冲${item.bufferCapacity}${used ? "（已选）" : ""}`,
       disabled: used,
     };
   });
@@ -1443,9 +1919,9 @@ function prepEditorManagers(slot, editor, role) {
       if (!source) return;
       if (usedProducers.has(definitionId)) { prepNotice = "同一角色每个生产器库模板至多安装一个实例。"; render(); return; }
       const item = JSON.parse(JSON.stringify(source));
-      item.liquid = liquid;
+      item.liquid = item.outputKind === "EmptyJar" ? "Empty" : liquid;
       item.enabled = true;
-      item.shape = item.outputKind === "Jar" ? prepShapeValue(prepShapeId(item.shape) || roleShape) : null;
+      item.shape = item.outputKind === "Jar" || item.outputKind === "EmptyJar" ? prepShapeValue(prepShapeId(item.shape) || roleShape) : null;
       item.key = prepNextKey("p", editor.producers);
       editor.producers.push(item);
       prepNotice = "";
@@ -1817,21 +2293,115 @@ function renderPreparation() {
 }
 
 
+const EVENT_TONES = {
+  ActionStepExecuted: "action",
+  ActionSkipped: "skip",
+  DamageDealt: "damage",
+  Healed: "heal",
+  UnitDied: "death",
+  WeaponSwitched: "weapon",
+  WeaponConsumed: "weapon",
+  OrderActionResolved: "order",
+  OrderStageReached: "order-stage",
+  AssemblyChanged: "private",
+  TickAdvanced: "tick",
+  GameEnded: "end",
+};
+
+function focusEventRow(sequence) {
+  const row = document.getElementById("event-" + sequence);
+  if (!row) {
+    setNotice(`起因事件 #${sequence} 不在当前显示窗口内（列表仅显示最近事件）。`);
+    return;
+  }
+  row.scrollIntoView({ behavior: "smooth", block: "center" });
+  row.classList.remove("flash");
+  void row.offsetWidth;
+  row.classList.add("flash");
+  setTimeout(() => row.classList.remove("flash"), 1600);
+}
+
 function renderEvents() {
   const root = $("events");
   root.replaceChildren();
-  const events = [...(state.events ?? [])].reverse().slice(0, 80);
+  const all = [...(state.events ?? [])].reverse();
+  const events = all.slice(0, 160);
+  const heading = $("eventsHeading");
+  if (heading) {
+    const viewerLabel = state.hotSeat ? sideName(state.activeSeat) : "你";
+    heading.textContent = `事件流（${viewerLabel}的视角 · ${all.length} 条）`;
+  }
   if (!events.length) {
     root.appendChild(el("div", "muted", "尚无事件。"));
     return;
   }
   for (const event of events) {
-    const row = el("div", "event" + (event.kind === "AssemblyChanged" ? " private" : ""));
+    const tone = EVENT_TONES[event.kind];
+    const row = el("div", "event" + (tone ? " " + tone : ""));
+    row.id = `event-${event.sequence}`;
     row.appendChild(el("span", "seq", `#${event.sequence}`));
     row.appendChild(el("span", "kind", EVENT_LABELS[event.kind] ?? event.kind));
-    row.appendChild(el("span", "detail", formatEvent(event)));
+    const detail = el("span", "detail");
+    detail.appendChild(document.createTextNode(formatEvent(event)));
+    if (event.causeSequence != null) {
+      const link = el("button", "cause-link", `定位 #${event.causeSequence}`);
+      link.type = "button";
+      link.title = "跳到同一事件流中的起因事件";
+      link.addEventListener("click", () => focusEventRow(event.causeSequence));
+      detail.appendChild(link);
+    }
+    row.appendChild(detail);
     root.appendChild(row);
   }
+  if (all.length > events.length) {
+    root.appendChild(el("div", "muted", `仅显示最近 ${events.length} 条，较早事件请导出只读回放查看。`));
+  }
+}
+
+function renderBattleHandoff() {
+  const root = $("prepRoot");
+  root.replaceChildren();
+  $("battleRoot").classList.add("hidden");
+  showPrepSurface(state.seed);
+  $("replayBtn").disabled = true;
+  $("exportReplayBtn").disabled = true;
+  const view = state.view;
+  const nextSeat = state.pendingSeat;
+  const wrap = el("div", "handoff");
+  const card = el("div", "handoff-card");
+  card.appendChild(
+    el("span", "seat-badge", `轮到${seatDisplayName(nextSeat)}行动 · 上一席私有信息已隐藏`)
+  );
+  card.appendChild(el("h2", "", `请把设备交给${seatDisplayName(nextSeat)}`));
+  card.appendChild(
+    el(
+      "p",
+      "",
+      "交接期间服务端只返回公开观众视图：上一席的角色域、订单、生产器、手牌、草稿与私有事件流都不在响应中；公开战场如下。"
+    )
+  );
+  const board = el("div", "handoff-board");
+  board.appendChild(
+    el(
+      "div",
+      "handoff-line",
+      `状态 ${STATUS_LABELS[view.status] ?? view.status} · 回合 ${view.battle.round} · tick ${view.battle.worldTick} · 阶段 ${view.battle.phase} · 结果 ${OUTCOME_LABELS[view.battle.outcome] ?? view.battle.outcome}`
+    )
+  );
+  for (const unit of [...view.battle.units].sort((a, b) => a.unitId - b.unitId)) {
+    const pending = view.battle.pendingUnitId === unit.unitId;
+    board.appendChild(
+      el(
+        "div",
+        "handoff-unit" + (unit.side === "Player0" ? " p0" : " p1") + (unit.dead ? " dead" : "") + (pending ? " pending" : ""),
+        `${sideName(unit.side)} · 单位 #${unit.unitId} ${unit.roleName ?? ""} · 格 ${unit.cell} · HP ${unit.hp}/${unit.maxHp} · 进度 ${unit.progress}/${unit.tickTarget} · 当前武器 ${unit.currentWeaponId ?? "无"}${unit.hasHiddenReserve ? " · 后备未揭示" : ""}${unit.dead ? " · 已倒下" : ""}${pending ? " · 待行动" : ""}`
+      )
+    );
+  }
+  card.appendChild(board);
+  card.appendChild(button(`我是${seatDisplayName(nextSeat)}，接手行动`, handoffSeat));
+  wrap.appendChild(card);
+  root.appendChild(wrap);
 }
 
 function render() {
@@ -1842,6 +2412,10 @@ function render() {
   lastSeed = state.seed ?? lastSeed;
   if (state.preparation) {
     renderPreparation();
+    return;
+  }
+  if (state.hotSeat && state.view?.status === "Active" && state.pendingSeat && state.pendingSeat !== state.activeSeat) {
+    renderBattleHandoff();
     return;
   }
   $("prepRoot").classList.add("hidden");
@@ -1868,10 +2442,11 @@ function appendReplayView(root, view, title) {
   );
   const units = el("div", "replay-units");
   for (const unit of battle.units) {
-    const side = unit.side === "Player0" ? "玩家一" : "对手";
+    const side = sideName(unit.side);
     const weapon = unit.currentWeaponId ?? "无";
+    const revealed = unit.revealedWeaponIds?.length ? ` · 已揭示 [${unit.revealedWeaponIds.join(", ")}]` : "";
     units.appendChild(
-      el("div", "detail-line", `${side} · 单位 #${unit.unitId} · 角色 ${unit.roleName ?? ROLE_NAMES[unit.roleId] ?? unit.roleId ?? "-"} · 格 ${unit.cell} · HP ${unit.hp}/${unit.maxHp} · 进度 ${unit.progress}/${unit.readinessThreshold ?? "?"} · 武器 ${weapon}${unit.dead ? " · 已倒下" : ""}`)
+      el("div", "detail-line", `${side} · 单位 #${unit.unitId} · 角色 ${unit.roleName ?? unit.roleId ?? "-"} · 格 ${unit.cell} · HP ${unit.hp}/${unit.maxHp} · 进度 ${unit.progress}/${unit.tickTarget ?? "?"} · 武器 ${weapon}${unit.hasHiddenReserve ? " · 后备未揭示" : ""}${revealed}${unit.dead ? " · 已倒下" : ""}`)
     );
   }
   section.appendChild(units);
@@ -1965,30 +2540,1088 @@ async function newGame() {
   }
 }
 
-async function boot() {
-  $("newGameBtn").addEventListener("click", newGame);
-  $("replayBtn").addEventListener("click", openReplayDialog);
-  $("exportReplayBtn").addEventListener("click", exportReadOnlyReplay);
-  $("exportReplayFromDialog").addEventListener("click", exportReadOnlyReplay);
-  $("closeReplayBtn").addEventListener("click", () => $("replayDialog").close());
-  try {
-    const metaResponse = await fetch(API.meta);
-    if (metaResponse.ok) {
-      const meta = await metaResponse.json();
-      if (meta?.apiVersion) apiVersion = meta.apiVersion;
-      $("metaApi").textContent = apiVersion;
-    }
-  } catch {
-    // Non-fatal: state load below reports connectivity problems.
-  }
-  try {
-    const response = await fetch(API.state);
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    state = await response.json();
-    render();
-  } catch (error) {
-    setNotice("无法加载对局状态：" + error.message);
+/* =====================================================================
+ * Old-prototype style battle shell, two-lock composer and session/replay.
+ * Late function declarations intentionally supersede earlier draft/page
+ * versions: the preparation block above is kept verbatim, while battle
+ * presentation and interaction follow the frozen prototype's layout.
+ * ===================================================================== */
+
+let battleUi = {
+  turnKey: null,
+  pendingId: null,
+  composer: { order: "PrepFirst", prep: null, combat: null },
+  history: [],
+  baseContext: { candidates: [], view: null },
+  afterFirstContext: null,
+  error: null,
+  syncing: false,
+  syncingToken: 0,
+  submitting: false,
+  ticking: false,
+  autoTick: true,
+  tickSpeed: 520,
+  timer: null,
+  cellsPerSide: 3,
+};
+
+const contentCatalog = {
+  weapons: new Map(),
+  skills: new Map(),
+  roles: new Map(),
+};
+
+function htmlEscape(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[ch]));
+}
+
+function rememberCatalog(prep) {
+  if (!prep) return;
+  for (const weapon of prep.weapons ?? []) contentCatalog.weapons.set(weapon.id, weapon);
+  for (const skill of prep.skills ?? []) contentCatalog.skills.set(skill.id, skill);
+  for (const role of prep.roles ?? []) contentCatalog.roles.set(role.id, role);
+  if (prep.view?.cellsPerSide) battleUi.cellsPerSide = prep.view.cellsPerSide;
+}
+
+function rememberMetaCatalog(catalog) {
+  if (!catalog) return;
+  for (const weapon of catalog.weapons ?? []) contentCatalog.weapons.set(weapon.id, weapon);
+  for (const skill of catalog.skills ?? []) contentCatalog.skills.set(skill.id, skill);
+  for (const role of catalog.roles ?? []) contentCatalog.roles.set(role.id, role);
+}
+
+function weaponName(id) {
+  if (!id) return "徒手";
+  return contentCatalog.weapons.get(id)?.name ?? id;
+}
+
+function skillDisplayName(id) {
+  if (!id) return "";
+  return contentCatalog.skills.get(id)?.name ?? id;
+}
+
+function roleDisplayName(roleId, roleName) {
+  return roleName ?? contentCatalog.roles.get(roleId)?.name ?? roleId ?? "单位";
+}
+
+function sideLabel(side) {
+  return side === "Player0" ? "玩家一" : side === "Player1" ? "玩家二" : String(side ?? "");
+}
+
+function unitLabelFor(unitId, view = state?.view) {
+  if (unitId == null) return "—";
+  const unit = (view?.battle?.units ?? []).find((item) => item.unitId === unitId);
+  if (!unit) return `单位 #${unitId}`;
+  return `${roleDisplayName(unit.roleId, unit.roleName)}（#${unitId}）`;
+}
+
+function isAwaitingHandoff() {
+  return Boolean(
+    state?.hotSeat
+    && state.view?.status === "Active"
+    && state.pendingSeat
+    && state.pendingSeat !== state.activeSeat
+  );
+}
+
+function cancelAutoTick() {
+  if (battleUi.timer != null) {
+    clearTimeout(battleUi.timer);
+    battleUi.timer = null;
   }
 }
 
-boot();
+function resetComposerState() {
+  battleUi.composer = { order: "PrepFirst", prep: null, combat: null };
+  battleUi.history = [];
+  battleUi.afterFirstContext = null;
+  battleUi.error = null;
+  battleUi.draftId = null;
+  battleUi.syncing = false;
+  battleUi.syncingToken++;
+}
+
+function resetBattleRuntime() {
+  cancelAutoTick();
+  battleUi.turnKey = null;
+  battleUi.pendingId = null;
+  battleUi.baseContext = { candidates: [], view: null };
+  battleUi.submitting = false;
+  battleUi.ticking = false;
+  battleUi.autoTick = true;
+  resetComposerState();
+}
+
+function syncBattleTurnFromState() {
+  const view = state?.view;
+  const active = view?.status === "Active";
+  const pendingId = view?.battle?.pendingUnitId ?? null;
+  const key = `${state?.activeSeat ?? ""}:${view?.viewer ?? ""}:${pendingId ?? ""}`;
+  if (!active) {
+    if (battleUi.turnKey !== key) {
+      battleUi.turnKey = key;
+      resetComposerState();
+      battleUi.baseContext = { candidates: [], view: null };
+    }
+    battleUi.pendingId = null;
+    return;
+  }
+  if (battleUi.turnKey === key) {
+    if (pendingId == null) battleUi.pendingId = null;
+    return;
+  }
+  battleUi.turnKey = key;
+  resetComposerState();
+  battleUi.pendingId = pendingId;
+  const handoff = isAwaitingHandoff();
+  battleUi.baseContext = handoff
+    ? { candidates: [], view }
+    : { candidates: state.availableActions ?? [], view };
+}
+
+function composerPrepStep(prep) {
+  if (!prep) return null;
+  if (prep.kind === "Switch") return { actionId: "prep.switch" };
+  if (prep.kind === "Swap") return { actionId: "prep.swap", targetUnitId: prep.targetUnitId ?? null };
+  return null;
+}
+
+function composerCombatStep(combat) {
+  if (!combat) return null;
+  if (combat.kind === "Attack") {
+    return { actionId: "combat.attack", targetUnitId: combat.targetUnitId ?? null };
+  }
+  if (combat.kind === "Skill") {
+    return { actionId: "combat.skill", targetUnitId: combat.targetUnitId ?? null };
+  }
+  if (combat.kind === "Order") {
+    return {
+      actionId: "combat.order",
+      targetUnitId: combat.targetUnitId ?? null,
+      optionId: combat.optionId,
+      optionVersion: combat.optionVersion,
+    };
+  }
+  return null;
+}
+
+function buildComposerSteps(composer = battleUi.composer) {
+  const prep = composerPrepStep(composer.prep);
+  const combat = composerCombatStep(composer.combat);
+  const steps = [];
+  if (composer.order === "CombatFirst") {
+    if (combat) steps.push(combat);
+    if (prep) steps.push(prep);
+  } else {
+    if (prep) steps.push(prep);
+    if (combat) steps.push(combat);
+  }
+  return steps;
+}
+
+function pushComposerHistory() {
+  battleUi.history.push(JSON.parse(JSON.stringify(battleUi.composer)));
+  if (battleUi.history.length > 25) battleUi.history.shift();
+}
+
+function baseContext() {
+  if (battleUi.baseContext?.view) return battleUi.baseContext;
+  return { candidates: state?.availableActions ?? [], view: state?.view ?? null };
+}
+
+function prepOptionContext() {
+  const composer = battleUi.composer;
+  if (composer.order === "CombatFirst" && composer.combat && battleUi.afterFirstContext) {
+    return battleUi.afterFirstContext;
+  }
+  return baseContext();
+}
+
+function combatOptionContext() {
+  const composer = battleUi.composer;
+  if (composer.order === "PrepFirst" && composer.prep && battleUi.afterFirstContext) {
+    return battleUi.afterFirstContext;
+  }
+  return baseContext();
+}
+
+function describeComposer(composer = battleUi.composer) {
+  const order = composer.order === "CombatFirst" ? "先交战后整备" : "先整备后交战";
+  let prepText = "无整备";
+  if (composer.prep?.kind === "Switch") prepText = "换武器";
+  else if (composer.prep?.kind === "Swap") prepText = `换位→${unitLabelFor(composer.prep.targetUnitId)}`;
+  let combatText = "无交战";
+  if (composer.combat?.kind === "Attack") {
+    combatText = composer.combat.targetUnitId != null
+      ? `攻击→${unitLabelFor(composer.combat.targetUnitId)}`
+      : "攻击（自动目标）";
+  } else if (composer.combat?.kind === "Skill") {
+    combatText = composer.combat.targetUnitId != null
+      ? `技能→${unitLabelFor(composer.combat.targetUnitId)}`
+      : "技能（自动目标）";
+  } else if (composer.combat?.kind === "Order") {
+    combatText = `订单 #${composer.combat.optionId}${composer.combat.targetUnitId != null ? `→${unitLabelFor(composer.combat.targetUnitId)}` : "（自动目标）"}`;
+  }
+  return `${order}：${prepText}；${combatText}`;
+}
+
+function describeComposerStep(step) {
+  if (!step) return "";
+  if (step.actionId === "prep.switch") return "换武器";
+  if (step.actionId === "prep.swap") return `换位 → ${unitLabelFor(step.targetUnitId)}`;
+  if (step.actionId === "combat.attack") {
+    return step.targetUnitId != null ? `攻击 → ${unitLabelFor(step.targetUnitId)}` : "攻击（自动目标）";
+  }
+  if (step.actionId === "combat.skill") {
+    return step.targetUnitId != null ? `技能 → ${unitLabelFor(step.targetUnitId)}` : "技能（自动目标）";
+  }
+  if (step.actionId === "combat.order") {
+    return `订单 #${step.optionId}${step.targetUnitId != null ? ` → ${unitLabelFor(step.targetUnitId)}` : "（自动目标）"}`;
+  }
+  return String(step.actionId ?? "");
+}
+
+function describeComposerError(error) {
+  if (!error) return "未知错误";
+  if (typeof error === "string") return error;
+  const head = [error.code, error.detail].filter(Boolean).join("：");
+  const step = Number.isInteger(error.stepIndex) && error.stepIndex >= 0 ? `（步骤 ${error.stepIndex + 1}）` : "";
+  return head ? `${head}${step}` : JSON.stringify(error);
+}
+
+async function syncComposer() {
+  if (!state?.view || state.view.status !== "Active" || state.preparation || isAwaitingHandoff()) return;
+  if (battleUi.syncing) return;
+  const token = ++battleUi.syncingToken;
+  battleUi.syncing = true;
+  battleUi.error = null;
+  const steps = buildComposerSteps();
+  try {
+    if (steps.length === 0) {
+      if (state.draft && state.draft.depth > 0) {
+        const rolled = await requestJson(API.draft, {
+          operation: "Rollback",
+          draftId: state.draft.draftId,
+          depth: 0,
+        });
+        if (token !== battleUi.syncingToken) return;
+        if (rolled?.state) state = rolled.state;
+      }
+      battleUi.afterFirstContext = null;
+      return;
+    }
+    if (!state.draft?.draftId) {
+      const opened = await requestJson(API.draft, { operation: "Open" });
+      if (token !== battleUi.syncingToken) return;
+      if (!opened?.accepted || !opened.state?.draft?.draftId) {
+        battleUi.error = opened?.reject ?? { code: "DraftUnavailable" };
+        return;
+      }
+      state = opened.state;
+    }
+    const draftId = state.draft.draftId;
+    battleUi.draftId = draftId;
+    if ((state.draft.depth ?? 0) > 0) {
+      const rolled = await requestJson(API.draft, { operation: "Rollback", draftId, depth: 0 });
+      if (token !== battleUi.syncingToken) return;
+      if (rolled?.state) state = rolled.state;
+    }
+    battleUi.afterFirstContext = null;
+    for (let i = 0; i < steps.length; i++) {
+      const result = await requestJson(API.draft, {
+        operation: "AppendStep",
+        draftId,
+        step: steps[i],
+      });
+      if (token !== battleUi.syncingToken) return;
+      if (result?.state) state = result.state;
+      if (!result?.accepted) {
+        battleUi.error = result?.actionReject ?? result?.reject ?? { code: "Rejected" };
+        return;
+      }
+      if (i === 0) {
+        battleUi.afterFirstContext = {
+          candidates: result.state?.availableActions ?? [],
+          view: result.state?.draft?.view ?? result.state?.view ?? null,
+        };
+      }
+    }
+  } catch (error) {
+    if (token === battleUi.syncingToken) {
+      battleUi.error = { code: "NetworkError", detail: error.message };
+    }
+  } finally {
+    if (token === battleUi.syncingToken) {
+      battleUi.syncing = false;
+      render();
+    }
+  }
+}
+
+async function submitComposer() {
+  if (battleUi.submitting || battleUi.syncing || !state?.view || state.view.status !== "Active") return;
+  const steps = buildComposerSteps();
+  battleUi.submitting = true;
+  renderActionPanel();
+  try {
+    if (steps.length === 0) {
+      const result = await requestJson(API.intent, { kind: "SubmitPlan", plan: { steps: [] } });
+      if (result?.state) state = result.state;
+      if (!result?.ack?.accepted) {
+        setNotice(`行动被拒绝：${rejectDescription(result?.ack?.reject, result?.ack?.actionReject)}`);
+        return;
+      }
+      resetComposerState();
+      setNotice("");
+      return;
+    }
+    if (battleUi.error) {
+      setNotice(`当前草稿预计不可提交：${describeComposerError(battleUi.error)}`);
+      return;
+    }
+    if (state.planPreview && !state.planPreview.accepted) {
+      setNotice(`当前草稿预计不可提交：${state.planPreview.reject?.code ?? "Rejected"}`);
+      return;
+    }
+    if (!state.draft?.draftId) return;
+    const result = await requestJson(API.draft, {
+      operation: "Confirm",
+      draftId: state.draft.draftId,
+    });
+    if (result?.state) state = result.state;
+    if (!result?.accepted) {
+      const ack = result?.ack;
+      setNotice(`行动被拒绝：${rejectDescription(ack?.reject, ack?.actionReject)}（草稿仍保留）`);
+      return;
+    }
+    resetComposerState();
+    setNotice("");
+  } catch (error) {
+    setNotice(`提交行动失败：${error.message}`);
+  } finally {
+    battleUi.submitting = false;
+    render();
+  }
+}
+
+function onActionPanelClick(event) {
+  const target = event.target;
+  const button = target?.closest?.("button");
+  if (!button || button.disabled) return;
+  if (battleUi.syncing || battleUi.submitting) return;
+  if (button.id === "undoDraftBtn") {
+    if (!battleUi.history.length) return;
+    battleUi.composer = battleUi.history.pop();
+    void syncComposer();
+    return;
+  }
+  if (button.id === "resetDraftBtn") {
+    pushComposerHistory();
+    battleUi.composer = { order: battleUi.composer.order, prep: null, combat: null };
+    void syncComposer();
+    return;
+  }
+  if (button.id === "submitPlanBtn") {
+    void submitComposer();
+    return;
+  }
+  const composer = battleUi.composer;
+  if (button.dataset.actionOrder) {
+    const value = button.dataset.actionOrder;
+    if (composer.order === value) return;
+    pushComposerHistory();
+    composer.order = value;
+    void syncComposer();
+    return;
+  }
+  if (button.dataset.prepKind) {
+    const kind = button.dataset.prepKind;
+    const targetId = kind === "Swap" ? Number(button.dataset.prepTarget) : null;
+    const current = composer.prep;
+    if (kind === "None" ? current == null : current?.kind === kind && (current?.targetUnitId ?? null) === targetId) return;
+    pushComposerHistory();
+    composer.prep = kind === "None" ? null : { kind, targetUnitId: targetId };
+    void syncComposer();
+    return;
+  }
+  if (button.dataset.combatKind) {
+    const kind = button.dataset.combatKind;
+    const targetId = (kind === "Attack" || kind === "Skill" || kind === "Order") && button.dataset.combatTarget !== undefined
+      ? Number(button.dataset.combatTarget)
+      : null;
+    const current = composer.combat;
+    const same = kind === "None"
+      ? current == null
+      : current?.kind === kind
+        && (current?.targetUnitId ?? null) === targetId
+        && (kind !== "Order" || (current?.optionId === Number(button.dataset.orderId)
+          && current?.optionVersion === button.dataset.orderVersion));
+    if (same) return;
+    pushComposerHistory();
+    if (kind === "None") composer.combat = null;
+    else if (kind === "Order") {
+      composer.combat = {
+        kind,
+        targetUnitId: targetId,
+        optionId: Number(button.dataset.orderId),
+        optionVersion: button.dataset.orderVersion ?? "",
+      };
+    } else composer.combat = { kind, targetUnitId: targetId };
+    void syncComposer();
+  }
+}
+
+/* ---------- Old-style battle rendering ---------- */
+
+function renderHeader() {
+  const view = state.view;
+  const metrics = view?.battle;
+  const apiText = `API ${metaInfo?.apiVersion ?? view?.apiVersion ?? apiVersion ?? "-"}`;
+  const apiPill = $("apiVersionPill");
+  if (apiPill) {
+    apiPill.textContent = apiText;
+    apiPill.title = metaInfo
+      ? `内容 ${metaInfo.content?.contentVersion ?? "-"} · ${metaInfo.content?.contentHash ?? ""}`
+      : "";
+  }
+  let phaseText = "阶段 —";
+  let phaseClass = "pill";
+  if (view) {
+    if (view.status === "Completed") phaseText = "阶段 结束";
+    else if (view.status === "Faulted") { phaseText = "阶段 故障隔离"; phaseClass += " danger"; }
+    else if (view.status === "Paused") phaseText = "阶段 暂停";
+    else if (view.status === "Active") phaseText = `阶段 ${view.battle.phase === "Battle" ? "战斗" : view.battle.phase === "Setup" ? "准备" : view.battle.phase === "Reveal" ? "翻开" : "结束"}`;
+    else phaseText = `阶段 ${view.status}`;
+    if (view.status === "Active" && view.battle.phase === "Battle") phaseClass += " accent";
+  }
+  const phasePill = $("phasePill");
+  if (phasePill) { phasePill.textContent = phaseText; phasePill.className = phaseClass; }
+  $("roundPill").textContent = metrics ? `回合 ${metrics.round}` : "回合 —";
+  $("tickPill").textContent = metrics ? `Tick ${metrics.worldTick}` : "Tick —";
+  $("revisionPill").textContent = metrics ? `Rev ${metrics.revision}` : "Rev —";
+  const viewerSide = state.hotSeat ? (state.activeSeat ?? "Player0") : (view?.viewer === "Player1" ? "Player1" : "Player0");
+  $("viewerPill").textContent = `视角 ${sideLabel(viewerSide)}${state.hotSeat ? " · 热座" : ""}`;
+  updateMetaDisplay();
+}
+
+function renderBoard() {
+  const root = $("board");
+  if (!root || !state.view) return;
+  const battle = state.view.battle;
+  const cellsPerSide = battleUi.cellsPerSide || 3;
+  const totalCells = cellsPerSide * 2;
+  const ownById = new Map((state.view.ownUnits ?? []).map((unit) => [unit.unitId, unit]));
+  const parts = [];
+  for (let cell = 1; cell <= totalCells; cell++) {
+    const unit = battle.units.find((item) => item.cell === cell);
+    const sideClass = cell <= cellsPerSide ? "side0" : "side1";
+    if (!unit) {
+      parts.push(`<div class="cell ${sideClass} empty"><span class="cellnum">格位 ${cell}</span><span>空位</span></div>`);
+      continue;
+    }
+    const roleText = roleDisplayName(unit.roleId, unit.roleName);
+    const pending = battle.pendingUnitId === unit.unitId;
+    const full = unit.tickTarget > 0 && unit.progress >= unit.tickTarget;
+    const hpPercent = unit.maxHp > 0 ? Math.max(0, Math.min(100, Math.round(unit.hp / unit.maxHp * 100))) : 0;
+    const tickPercent = unit.tickTarget > 0 ? Math.max(0, Math.min(100, Math.round(unit.progress / unit.tickTarget * 100))) : 0;
+    const badges = [`<span class="badge">${sideLabel(unit.side)}</span>`];
+    if (unit.dead) badges.push(`<span class="badge danger">阵亡</span>`);
+    else if (pending) badges.push(`<span class="badge gold">待行动</span>`);
+    else if (unit.acted) badges.push(`<span class="badge">已行动</span>`);
+    else if (full) badges.push(`<span class="badge gold">满格</span>`);
+    const own = ownById.get(unit.unitId);
+    const currentText = unit.currentWeaponId ? htmlEscape(weaponName(unit.currentWeaponId)) : "徒手";
+    const revealed = unit.revealedWeaponIds ?? [];
+    let reserveText;
+    let reserveClass = "weapon-line";
+    if (own?.reserveWeaponId) {
+      reserveText = `${htmlEscape(weaponName(own.reserveWeaponId))}${revealed.includes(own.reserveWeaponId) ? "（已公开）" : "（仅己方可见）"}`;
+    } else if (revealed.length) {
+      const names = revealed.filter((id) => id !== unit.currentWeaponId).map((id) => weaponName(id));
+      reserveText = names.length ? `${htmlEscape(names.join("、"))}（已公开）` : "—";
+    } else if (unit.hasHiddenReserve) {
+      reserveText = "暗置（未公开）";
+      reserveClass = "weapon-hidden";
+    } else {
+      reserveText = "—";
+    }
+    parts.push(`<div class="cell ${sideClass} ${pending ? "pending" : ""}">
+      <span class="cellnum">格位 ${cell}</span>
+      <div class="unit-card ${unit.dead ? "dead" : ""}">
+        <div class="unit-top"><span class="unit-name">${htmlEscape(roleText)}</span><span class="unit-owner">${sideLabel(unit.side)}</span></div>
+        <div class="unit-persona">单位 #${unit.unitId}${unit.roleId ? ` · ${htmlEscape(unit.roleId)}` : ""}</div>
+        <div class="unit-badges">${badges.join("")}</div>
+        <div class="bar-label"><span>HP ${unit.hp}/${unit.maxHp}</span><span>${unit.dead ? "阵亡" : ""}</span></div>
+        <div class="bar hp"><i class="${hpPercent <= 35 ? "low" : ""}" style="width:${hpPercent}%"></i></div>
+        <div class="bar-label"><span>行动条 ${unit.progress}/${unit.tickTarget}</span><span>${unit.acted ? "已行动" : full ? "满格" : ""}</span></div>
+        <div class="bar tick"><i class="${unit.acted ? "acted" : full ? "done" : ""}" style="width:${tickPercent}%"></i></div>
+        <div class="weapon-line"><span class="label">当前</span> ${currentText}</div>
+        <div class="${reserveClass}"><span class="label">后备</span> ${reserveText}</div>
+      </div>
+    </div>`);
+  }
+  root.innerHTML = parts.join("");
+}
+
+function renderPreviewBox() {
+  const composer = battleUi.composer;
+  const steps = buildComposerSteps(composer);
+  const lines = [];
+  lines.push(`<div class="preview-line"><b>计划：</b>${htmlEscape(describeComposer(composer))}</div>`);
+  const combatCtx = combatOptionContext();
+  const actor = combatCtx.view?.battle?.units?.find((unit) => unit.unitId === battleUi.pendingId);
+  if (actor) {
+    const weapon = actor.currentWeaponId ? weaponName(actor.currentWeaponId) : "徒手";
+    const ownActor = combatCtx.view?.ownUnits?.find((unit) => unit.unitId === battleUi.pendingId);
+    const profile = ownActor?.currentWeapon;
+    const profileText = profile
+      ? `（${profile.targetMode === "Group" ? "群体" : profile.targetMode === "Random" ? "随机" : "单体"} 射程${profile.range}，${profile.hitCount}×${profile.damagePerHit}）`
+      : "";
+    lines.push(`<div class="preview-line"><b>交战视角：</b>格位 ${actor.cell} · 当前武器 ${htmlEscape(weapon)}${htmlEscape(profileText)}</div>`);
+  }
+  if (battleUi.error) {
+    return `<div class="preview-box error"><div class="preview-title">预览拒绝</div><div>${htmlEscape(describeComposerError(battleUi.error))}</div>${lines.join("")}</div>`;
+  }
+  if (steps.length === 0) {
+    lines.push(`<div class="preview-line muted">当前草稿：无行动（空过，不占锁槽，直接结束本次行动）。</div>`);
+  } else if (state.planPreview) {
+    if (!state.planPreview.accepted) {
+      const rej = state.planPreview.reject;
+      const stepText = rej && rej.stepIndex >= 0 ? `（步骤 ${rej.stepIndex + 1}）` : "";
+      lines.push(`<div class="callout danger">预计拒绝：${htmlEscape(rej?.code ?? "Rejected")}${stepText}</div>`);
+    } else {
+      lines.push(`<div class="callout">预计校验通过：共 ${steps.length} 步。</div>`);
+    }
+    for (const stepPreview of state.planPreview.steps ?? []) {
+      const step = (state.draft?.steps ?? steps)[stepPreview.stepIndex] ?? steps[stepPreview.stepIndex];
+      const lock = stepPreview.lockSlot ? (LOCK_SLOT_LABELS[stepPreview.lockSlot] ?? stepPreview.lockSlot) : "—";
+      let detail = "";
+      if (stepPreview.reject) {
+        detail = `<div class="muted small">预计拒绝：${htmlEscape(stepPreview.reject.code)}</div>`;
+      } else if ((stepPreview.effects ?? []).length) {
+        detail = `<div class="muted small">预计：${htmlEscape(stepPreview.effects.map(previewEffectDescription).join("；"))}</div>`;
+      }
+      lines.push(`<div class="preview-line">第 ${stepPreview.stepIndex + 1} 步 [${htmlEscape(lock)}] ${htmlEscape(describeComposerStep(step))}${detail}</div>`);
+    }
+    const effects = (state.planPreview.steps ?? []).flatMap((step) => step.effects ?? []);
+    if (effects.some((effect) => effect.kind === "RandomChoice")) {
+      lines.push(`<div class="callout warn">随机部分：结算时由服务端随机源决定；预览不消耗随机数、不预支随机结果。</div>`);
+    }
+  } else {
+    lines.push(`<div class="muted small">${battleUi.syncing ? "正在刷新服务端预览…" : "等待服务端预览…"}</div>`);
+  }
+  const hasError = Boolean(battleUi.error || (state.planPreview && !state.planPreview.accepted));
+  return `<div class="preview-box${hasError ? " error" : ""}"><div class="preview-title">${battleUi.syncing ? "服务端预览（刷新中…）" : "服务端预览（只读）"}</div>${lines.join("")}</div>`;
+}
+
+
+function renderActionPanel() {
+  const panel = $("actionPanel");
+  const banner = $("pendingBanner");
+  if (!panel) return;
+  const view = state.view;
+  if (!view) { panel.innerHTML = ""; if (banner) banner.hidden = true; return; }
+  const status = view.status;
+  if (status === "Completed") {
+    if (banner) banner.hidden = true;
+    panel.innerHTML = `<div class="idle-card">对局已结束。查看下方结果，或在「对局与回放」中开始新对局 / 导入回放。</div>`;
+    return;
+  }
+  if (status === "Faulted") {
+    if (banner) banner.hidden = true;
+    panel.innerHTML = `<div class="error-card">会话已故障隔离：不能继续推进或提交。可在「对局与回放」开始新对局或导入回放。</div>`;
+    return;
+  }
+  if (status === "Paused") {
+    if (banner) banner.hidden = true;
+    panel.innerHTML = `<div class="idle-card">会话处于历史暂停状态；本页不提供控制端点，请开始新对局或导入回放。</div>`;
+    return;
+  }
+  if (status !== "Active") {
+    if (banner) banner.hidden = true;
+    panel.innerHTML = `<div class="idle-card">等待会话进入可行动状态。</div>`;
+    return;
+  }
+  if (isAwaitingHandoff()) {
+    if (banner) banner.hidden = true;
+    panel.innerHTML = `<div class="idle-card">请先完成设备交接。</div>`;
+    return;
+  }
+  const pendingId = view.battle.pendingUnitId;
+  if (pendingId == null) {
+    if (banner) banner.hidden = true;
+    panel.innerHTML = `<div class="idle-card">行动条推进中：${battleUi.autoTick
+      ? `页面每 ${battleUi.tickSpeed} ms 显式提交一次 <code>AdvanceTick</code>（宿主表现层定时，可暂停 / 调速）`
+      : "自动推进已暂停，点击「继续推进」或「推进 1 tick」"}。产生满格单位后世界暂停并等待该方指派行动。</div>`;
+    return;
+  }
+  const pendingUnit = view.battle.units.find((unit) => unit.unitId === pendingId);
+  if (!pendingUnit) {
+    if (banner) banner.hidden = true;
+    panel.innerHTML = `<div class="error-card">待行动单位不在当前快照中。</div>`;
+    return;
+  }
+  const branchView = state.draft?.view ?? view;
+  const branchActor = branchView.battle.units.find((unit) => unit.unitId === pendingId) ?? pendingUnit;
+  const roleText = roleDisplayName(branchActor.roleId, branchActor.roleName);
+  const branchWeapon = branchActor.currentWeaponId ? weaponName(branchActor.currentWeaponId) : "徒手";
+  if (banner) {
+    banner.hidden = false;
+    banner.innerHTML = `<b>待指派行动</b>：${htmlEscape(roleText)}（${sideLabel(pendingUnit.side)}）· 格位 ${branchActor.cell} · 当前武器 ${htmlEscape(branchWeapon)} · 行动条 ${branchActor.progress}/${branchActor.tickTarget}`;
+  }
+
+  const composer = battleUi.composer;
+  const disabled = battleUi.syncing || battleUi.submitting ? " disabled" : "";
+  const orderButtons = [["PrepFirst", "先整备后交战"], ["CombatFirst", "先交战后整备"]].map(([value, label]) =>
+    `<button type="button" class="btn subtle ${composer.order === value ? "sel" : ""}" data-action-order="${value}"${disabled}>${label}</button>`
+  ).join("");
+
+  const prepCtx = prepOptionContext();
+  const prepCandidates = prepCtx.candidates ?? [];
+  const hasSwitch = prepCandidates.some((candidate) => candidate.actionId === "prep.switch");
+  const swapTargets = [...new Set(prepCandidates
+    .filter((candidate) => candidate.actionId === "prep.swap" && candidate.targetUnitId != null)
+    .map((candidate) => candidate.targetUnitId))];
+  let prepHtml = `<button type="button" class="btn subtle ${composer.prep == null ? "sel" : ""}" data-prep-kind="None"${disabled}>无整备</button>`;
+  if (hasSwitch) {
+    prepHtml += `<button type="button" class="btn subtle ${composer.prep?.kind === "Switch" ? "sel" : ""}" data-prep-kind="Switch"${disabled}>换武器</button>`;
+  }
+  for (const targetId of swapTargets) {
+    const active = composer.prep?.kind === "Swap" && composer.prep.targetUnitId === targetId;
+    prepHtml += `<button type="button" class="btn subtle ${active ? "sel" : ""}" data-prep-kind="Swap" data-prep-target="${targetId}"${disabled}>换位 → ${htmlEscape(unitLabelFor(targetId, prepCtx.view))}</button>`;
+  }
+
+  const combatCtx = combatOptionContext();
+  const combatCandidates = combatCtx.candidates ?? [];
+  const attackCandidates = combatCandidates.filter((candidate) => candidate.actionId === "combat.attack");
+  const skillCandidates = combatCandidates.filter((candidate) => candidate.actionId === "combat.skill");
+  let combatHtml = `<button type="button" class="btn subtle ${composer.combat == null ? "sel" : ""}" data-combat-kind="None"${disabled}>无交战操作</button>`;
+  if (!attackCandidates.length) {
+    combatHtml += `<span class="option-label">攻击：射程内没有合法敌人</span>`;
+  } else {
+    const seen = new Set();
+    for (const candidate of attackCandidates) {
+      const targetId = candidate.targetUnitId ?? null;
+      const key = `attack:${targetId ?? "auto"}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const active = composer.combat?.kind === "Attack" && (composer.combat.targetUnitId ?? null) === targetId;
+      if (targetId == null) {
+        const ownActor = combatCtx.view?.ownUnits?.find((unit) => unit.unitId === pendingId);
+        const mode = ownActor?.currentWeapon?.targetMode ?? "Single";
+        const modeLabel = mode === "Random"
+          ? "随机攻击（自动选取射程内目标）"
+          : mode === "Group" ? "群体攻击（射程内全部敌人）" : "攻击";
+        combatHtml += `<button type="button" class="btn subtle ${active ? "sel" : ""}" data-combat-kind="Attack"${disabled}>${modeLabel}</button>`;
+      } else {
+        combatHtml += `<button type="button" class="btn subtle ${active ? "sel" : ""}" data-combat-kind="Attack" data-combat-target="${targetId}"${disabled}>攻击 → ${htmlEscape(unitLabelFor(targetId, combatCtx.view))}</button>`;
+      }
+    }
+  }
+  if (!skillCandidates.length) {
+    combatHtml += `<span class="option-label">技能：当前武器无可用技能或无合法目标</span>`;
+  } else {
+    const seenSkill = new Set();
+    for (const candidate of skillCandidates) {
+      const targetId = candidate.targetUnitId ?? null;
+      const skill = candidate.skill;
+      const key = `skill:${skill?.skillId ?? "?"}:${targetId ?? "auto"}`;
+      if (seenSkill.has(key)) continue;
+      seenSkill.add(key);
+      const active = composer.combat?.kind === "Skill" && (composer.combat.targetUnitId ?? null) === targetId;
+      const effectWord = skill?.effect === "Heal" ? "治疗" : "伤害";
+      const skillLabel = skill ? `${skill.name}（${effectWord} ${skill.value} · 射程 ${skill.range}）` : "主动技能";
+      const label = targetId == null ? `技能·${skillLabel}` : `技能·${skillLabel} → ${unitLabelFor(targetId, combatCtx.view)}`;
+      combatHtml += `<button type="button" class="btn subtle ${active ? "sel" : ""}" data-combat-kind="Skill"${targetId != null ? ` data-combat-target="${targetId}"` : ""}${disabled}>${htmlEscape(label)}</button>`;
+    }
+  }
+
+  // Order actions come from the same authority candidate pass as attacks/skills: the kernel
+  // pipeline validates module/readout feasibility and target/range against the staged draft
+  // branch, so the page never re-implements order targeting or exposes stale targets.
+  const orderActionButtons = [];
+  const seenOrders = new Set();
+  const orderCandidates = combatCandidates.filter((candidate) => candidate.actionId === "combat.order");
+  for (const candidate of orderCandidates) {
+    const skill = candidate.skill;
+    if (!skill || candidate.optionId == null || !candidate.optionVersion) continue;
+    const targetId = candidate.targetUnitId ?? null;
+    const key = `order:${candidate.optionId}:${candidate.optionVersion}:${targetId ?? "auto"}`;
+    if (seenOrders.has(key)) continue;
+    seenOrders.add(key);
+    const active = composer.combat?.kind === "Order"
+      && composer.combat.optionId === candidate.optionId
+      && composer.combat.optionVersion === candidate.optionVersion
+      && (composer.combat.targetUnitId ?? null) === targetId;
+    const effectText = skill.effect === "Heal" ? `治疗 ${skill.value}` : `伤害 ${skill.value}`;
+    let label;
+    if (targetId != null) {
+      label = `订单·${skill.name}（${effectText}）→ ${unitLabelFor(targetId, combatCtx.view)}`;
+    } else {
+      const modeLabel = skill.targetMode === "Random" ? "随机目标" : `至多 ${skill.maxTargets} 个目标`;
+      label = `订单·${skill.name}（${effectText} · ${modeLabel}）`;
+    }
+    orderActionButtons.push(`<button type="button" class="btn subtle ${active ? "sel" : ""}" data-combat-kind="Order" data-order-id="${candidate.optionId}" data-order-version="${htmlEscape(candidate.optionVersion)}"${targetId != null ? ` data-combat-target="${targetId}"` : ""} title="${htmlEscape(describeOrderSkill(skill))}"${disabled}>${htmlEscape(label)}</button>`);
+  }
+  const orderRow = orderActionButtons.length
+    ? `<div class="option-row order-option-row"><span class="option-label">订单</span>${orderActionButtons.join("")}</div>`
+    : "";
+
+  const steps = buildComposerSteps(composer);
+  const canSubmit = !battleUi.syncing && !battleUi.submitting && !battleUi.error
+    && (steps.length === 0 || Boolean(state.planPreview?.accepted));
+  const historyDisabled = battleUi.history.length === 0 || battleUi.syncing || battleUi.submitting ? " disabled" : "";
+  panel.innerHTML = `<div class="action-card">
+    <div class="action-unit-row">
+      <div><span class="who">${htmlEscape(roleText)}</span>
+        <span class="meta">${sideLabel(pendingUnit.side)} · 格位 ${branchActor.cell} · HP ${branchActor.hp}/${branchActor.maxHp} · 当前 ${htmlEscape(branchWeapon)} · 行动条 ${branchActor.progress}/${branchActor.tickTarget}</span>
+      </div>
+      <span class="pill accent">两把行动锁</span>
+    </div>
+    <div class="lock-group">
+      <div class="lock-title"><span>① 执行顺序</span><span class="sub">两把锁都占用时决定先后；只占一把时无影响</span></div>
+      <div class="option-row">${orderButtons}</div>
+    </div>
+    <div class="lock-group">
+      <div class="lock-title"><span>② 整备锁（至多一项）</span><span class="sub">换位 / 换武器互斥</span></div>
+      <div class="option-row">${prepHtml}</div>
+    </div>
+    <div class="lock-group">
+      <div class="lock-title"><span>③ 交战锁（至多一项）</span><span class="sub">攻击 / 技能 / 订单互斥</span></div>
+      <div class="option-row">${combatHtml}</div>
+      ${orderRow}
+    </div>
+    ${renderPreviewBox()}
+    <div class="draft-actions">
+      <button type="button" class="btn subtle" id="undoDraftBtn"${historyDisabled}>撤销草稿改动</button>
+      <button type="button" class="btn subtle" id="resetDraftBtn"${battleUi.syncing || battleUi.submitting ? " disabled" : ""}>清空草稿</button>
+      <button type="button" class="btn primary" id="submitPlanBtn"${canSubmit ? "" : " disabled"}>${battleUi.submitting ? "提交中…" : "提交行动 · 结算"}</button>
+      <span class="muted small">当前草稿：${htmlEscape(describeComposer(composer))}</span>
+    </div>
+  </div>`;
+}
+
+function renderSideSummary() {
+  const root = $("sideSummary");
+  if (!root) return;
+  if (!state.view || state.preparation) { root.innerHTML = ""; return; }
+  const view = state.view;
+  const info = `<div class="summary-card">
+    <h3>对局信息</h3>
+    <div class="kv"><span>随机种子</span><b>${htmlEscape(state.seed ?? lastSeed ?? "—")}</b></div>
+    <div class="kv"><span>内容版本</span><code>${htmlEscape(metaInfo?.content?.contentVersion ?? "—")}</code></div>
+    <div class="kv"><span>修订号</span><b>${view.battle.revision}</b></div>
+    <div class="kv"><span>当前视角</span><b>${sideLabel(state.hotSeat ? (state.activeSeat ?? "Player0") : (view.viewer === "Player1" ? "Player1" : "Player0"))}${state.hotSeat ? "（热座）" : ""}</b></div>
+  </div>`;
+  const sides = ["Player0", "Player1"].map((side, index) => {
+    const units = view.battle.units.filter((unit) => unit.side === side).sort((a, b) => a.cell - b.cell);
+    const unitsHtml = units.length
+      ? units.map((unit) => `<div class="side-unit ${unit.dead ? "dead" : ""}"><span>${htmlEscape(roleDisplayName(unit.roleId, unit.roleName))} · 格${unit.cell}</span><span class="muted">HP ${unit.hp}/${unit.maxHp} · ${unit.acted ? "已行动" : `进度 ${unit.progress}/${unit.tickTarget}`}</span></div>`).join("")
+      : `<div class="muted small">尚未上阵</div>`;
+    return `<div class="side-card side-${index}"><h3>${sideLabel(side)}</h3><div class="side-units">${unitsHtml}</div></div>`;
+  }).join("");
+  const rules = `<details class="rules-card">
+    <summary>规则速览</summary>
+    <ul>
+      <li>每回合每名存活单位恰好行动一次；行动条满格后世界暂停，等待该方指派行动。</li>
+      <li>一次行动由整备锁（换位 / 换武器二选一）与交战锁（攻击 / 技能 / 订单三选一）组成，执行顺序可选，也可以空过。</li>
+      <li>先编排、看服务端预览、再结算；换武器或换位后的下一把锁按分支新状态计算合法目标，失效步骤跳过且不付代价。</li>
+      <li>技能结算后消耗当前武器，后备转主并立即公开；武器公开不可逆。订单仅在交付成功时触发其绑定技能。</li>
+      <li>伤害、治疗、阵亡、订单阶段与资源世界均由权威会话唯一结算；页面只展示公开快照、预览与事件。</li>
+    </ul>
+  </details>`;
+  root.innerHTML = `${info}<div class="side-summary-grid">${sides}</div>${rules}`;
+}
+
+function renderDomainPanel() {
+  const root = $("domain");
+  const panel = $("domainPanel");
+  if (!root || !panel) return;
+  const view = state.view;
+  const visible = Boolean(view && view.status !== "Setup" && !state.preparation);
+  panel.hidden = !visible;
+  root.replaceChildren();
+  if (!visible) return;
+  const branch = state.draft?.view ?? view;
+  appendOwnDomains(root, branch);
+}
+
+function renderResultPanel() {
+  const panel = $("resultPanel");
+  if (!panel) return;
+  const view = state.view;
+  const done = view?.status === "Completed";
+  panel.hidden = !done;
+  if (!done) return;
+  const battle = view.battle;
+  let title = "对局结束";
+  if (battle.outcome === "Player0Win") title = state.hotSeat ? "玩家一获胜" : "你获胜";
+  else if (battle.outcome === "Player1Win") title = state.hotSeat ? "玩家二获胜" : "对手获胜";
+  else if (battle.outcome === "Draw") title = "平局";
+  $("resultTitle").textContent = title;
+  const digest = state.replayDigest ? ` · 回放摘要 ${String(state.replayDigest).slice(0, 16)}…` : "";
+  $("resultText").textContent = `第 ${battle.round} 回合 · Tick ${battle.worldTick} · 修订号 ${battle.revision} · 随机种子 ${state.seed ?? lastSeed ?? "—"}${digest}`;
+}
+
+function renderEvents() {
+  const log = $("eventLog");
+  const pill = $("eventCountPill");
+  const events = state?.events ?? [];
+  if (pill) pill.textContent = `${events.length} 条`;
+  if (!log) return;
+  if (!events.length) {
+    log.innerHTML = `<div class="empty-state">暂无事件。准备锁定、翻开、tick 与战斗行动会按时间顺序记录在这里。</div>`;
+    return;
+  }
+  const recent = events.slice(-200);
+  log.innerHTML = recent.map((event) => {
+    const tone = EVENT_TONES[event.kind] ? ` ${EVENT_TONES[event.kind]}` : "";
+    const cause = event.causeSequence != null
+      ? ` <button type="button" class="cause-link" data-cause-sequence="${event.causeSequence}">定位 #${event.causeSequence}</button>`
+      : "";
+    return `<div class="event-item${tone}" id="event-${event.sequence}">
+      <span class="event-seq">#${event.sequence}</span>
+      <span class="event-kind">${htmlEscape(EVENT_LABELS[event.kind] ?? event.kind)}</span>
+      <span class="event-text">${htmlEscape(formatEvent(event))}${cause}</span>
+    </div>`;
+  }).join("");
+  log.scrollTop = log.scrollHeight;
+}
+
+function renderBattleHandoff() {
+  const overlay = $("handoverOverlay");
+  if (!overlay) return;
+  const awaiting = isAwaitingHandoff();
+  overlay.hidden = !awaiting;
+  if (!awaiting) return;
+  cancelAutoTick();
+  const nextSeat = state.pendingSeat;
+  const pendingId = state.view?.battle?.pendingUnitId ?? null;
+  const unit = (state.view?.battle?.units ?? []).find((item) => item.unitId === pendingId);
+  $("handoverTitle").textContent = `请将设备交给${sideLabel(nextSeat)}`;
+  $("handoverText").textContent = unit
+    ? `轮到${sideLabel(nextSeat)}行动：${roleDisplayName(unit.roleId, unit.roleName)}（单位 #${unit.unitId}，格位 ${unit.cell}）已满格待指派。交接期间页面只保留公开战场；点击确认后由该席接手视角。`
+    : `轮到${sideLabel(nextSeat)}行动。点击确认后由该席接手视角。`;
+}
+
+function updateBattleControls() {
+  const autoBtn = $("autoTickBtn");
+  const speed = $("tickSpeed");
+  const once = $("tickOnceBtn");
+  if (!autoBtn) return;
+  const active = Boolean(state?.view && state.view.status === "Active" && !state.preparation);
+  const pending = state?.view?.battle?.pendingUnitId != null;
+  const awaiting = isAwaitingHandoff();
+  autoBtn.textContent = battleUi.autoTick ? "暂停推进" : "继续推进";
+  autoBtn.disabled = !active;
+  if (speed) speed.disabled = !active;
+  if (once) once.disabled = !active || pending || awaiting || battleUi.ticking || battleUi.submitting;
+}
+
+function renderBattle() {
+  renderBoard();
+  renderActionPanel();
+  renderSideSummary();
+  renderDomainPanel();
+  renderResultPanel();
+  updateBattleControls();
+}
+
+function render() {
+  if (!state) {
+    renderHandoff();
+    return;
+  }
+  lastSeed = state.seed ?? lastSeed;
+  if (state.preparation) {
+    rememberCatalog(state.preparation);
+    renderPreparation();
+    renderBattleHandoff();
+    cancelAutoTick();
+    return;
+  }
+  syncBattleTurnFromState();
+  $("prepRoot").classList.add("hidden");
+  $("battleRoot").classList.remove("hidden");
+  renderHeader();
+  renderBattle();
+  renderEvents();
+  renderBattleHandoff();
+  scheduleAutoTick();
+}
+
+/* ---------- Auto tick / actions ---------- */
+
+function scheduleAutoTick() {
+  cancelAutoTick();
+  updateBattleControls();
+  const view = state?.view;
+  if (!state || state.preparation || !view || view.status !== "Active") return;
+  if (isAwaitingHandoff()) return;
+  if (view.battle.pendingUnitId != null) return;
+  if (!battleUi.autoTick || battleUi.ticking || battleUi.submitting || battleUi.syncing) return;
+  battleUi.timer = setTimeout(() => { void tickOnce(); }, battleUi.tickSpeed);
+}
+
+async function tickOnce(manual = false) {
+  if (battleUi.ticking || battleUi.submitting || battleUi.syncing) return;
+  const view = state?.view;
+  if (!state || state.preparation || !view || view.status !== "Active") return;
+  if (view.battle.pendingUnitId != null || isAwaitingHandoff()) return;
+  cancelAutoTick();
+  // Clicking the one-step control is an explicit request for manual time:
+  // pause auto-run so the render after this tick cannot schedule another one.
+  if (manual) battleUi.autoTick = false;
+  battleUi.ticking = true;
+  updateBattleControls();
+  try {
+    const result = await requestJson(API.intent, { kind: "AdvanceTick" });
+    if (result?.state) state = result.state;
+    if (!result?.ack?.accepted) {
+      setNotice(`推进被拒绝：${rejectDescription(result?.ack?.reject, result?.ack?.actionReject)}`);
+      battleUi.autoTick = false;
+    }
+  } catch (error) {
+    setNotice(`推进失败：${error.message}`);
+    battleUi.autoTick = false;
+  } finally {
+    battleUi.ticking = false;
+    render();
+  }
+}
+
+/* ---------- Session / replay ---------- */
+
+async function startNewGame() {
+  if (busy) return;
+  const raw = $("seedInput")?.value?.trim() ?? "";
+  let seed = null;
+  if (raw !== "") {
+    const parsed = Number(raw);
+    if (!Number.isSafeInteger(parsed) || parsed < 0) {
+      setNotice("种子必须是非负安全整数。");
+      return;
+    }
+    seed = parsed;
+  }
+  busy = true;
+  try {
+    const next = await requestJson(API.newGame, { seed });
+    state = next;
+    lastSeed = state.seed ?? null;
+    handoff = null;
+    prepEditing = {};
+    prepNotice = "";
+    resetBattleRuntime();
+    if ($("replayText")) $("replayText").value = "";
+    setNotice("");
+    render();
+  } catch (error) {
+    setNotice(`新对局失败：${error.message}`);
+  } finally {
+    busy = false;
+  }
+}
+
+async function exportSessionTranscript() {
+  try {
+    const response = await fetch(API.exportTranscript);
+    const text = await response.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { /* keep raw */ }
+    if (!response.ok) {
+      setNotice(`导出回放失败：${data?.error ?? `HTTP ${response.status}`}`);
+      return;
+    }
+    $("replayText").value = JSON.stringify(data ?? JSON.parse(text), null, 2);
+    setNotice("回放已导出到文本框。", true);
+  } catch (error) {
+    setNotice(`导出回放失败：${error.message}`);
+  }
+}
+
+async function importSessionTranscript() {
+  const raw = $("replayText")?.value?.trim() ?? "";
+  if (!raw) { setNotice("请先粘贴回放 JSON。"); return; }
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { setNotice("回放 JSON 语法无效。"); return; }
+  try {
+    const response = await fetch(API.importTranscript, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(parsed),
+    });
+    const text = await response.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { /* raw */ }
+    if (!response.ok) {
+      setNotice(`回放被拒绝：${data?.error ?? `HTTP ${response.status}`}`);
+      return;
+    }
+    state = data;
+    lastSeed = state.seed ?? null;
+    handoff = null;
+    prepEditing = {};
+    prepNotice = "";
+    resetBattleRuntime();
+    setNotice("回放已导入并重建对局。", true);
+    render();
+  } catch (error) {
+    setNotice(`回放导入失败：${error.message}`);
+  }
+}
+
+function toggleAutoTick() {
+  battleUi.autoTick = !battleUi.autoTick;
+  renderActionPanel();
+  scheduleAutoTick();
+}
+
+function changeTickSpeed(value) {
+  const parsed = Number(value);
+  battleUi.tickSpeed = Number.isFinite(parsed) && parsed > 0 ? parsed : 520;
+  renderActionPanel();
+  scheduleAutoTick();
+}
+
+async function boot() {
+  $("newGameBtn").addEventListener("click", () => { void startNewGame(); });
+  $("resultNewBtn").addEventListener("click", () => { void startNewGame(); });
+  $("exportReplayBtn").addEventListener("click", () => { void exportSessionTranscript(); });
+  $("importReplayBtn").addEventListener("click", () => { void importSessionTranscript(); });
+  $("actionPanel").addEventListener("click", onActionPanelClick);
+  $("autoTickBtn").addEventListener("click", toggleAutoTick);
+  $("tickSpeed").addEventListener("change", (event) => changeTickSpeed(event.target.value));
+  $("tickOnceBtn").addEventListener("click", () => { void tickOnce(true); });
+  $("handoverBtn").addEventListener("click", () => { void handoffSeat(); });
+  $("eventLog").addEventListener("click", (event) => {
+    const link = event.target?.closest?.(".cause-link");
+    if (!link) return;
+    const sequence = Number(link.dataset.causeSequence);
+    if (Number.isFinite(sequence)) focusEventRow(sequence);
+  });
+  try {
+    const metaResponse = await fetch(API.meta);
+    if (metaResponse.ok) {
+      metaInfo = await metaResponse.json();
+      if (metaInfo?.apiVersion) apiVersion = metaInfo.apiVersion;
+      rememberMetaCatalog(metaInfo?.catalog);
+      updateMetaDisplay();
+    }
+  } catch {
+    // Non-fatal; state load reports connectivity problems.
+  }
+  try {
+    const response = await fetch(API.state);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    state = await response.json();
+    lastSeed = state.seed ?? null;
+    render();
+  } catch (error) {
+    setNotice(`无法加载对局状态：${error.message}`);
+  }
+}
+
+void boot();

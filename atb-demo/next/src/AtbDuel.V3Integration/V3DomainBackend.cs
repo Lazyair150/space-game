@@ -14,7 +14,8 @@ namespace AtbDuel.V3Integration;
 /// domain so that rebuilding a branch by replaying the same history yields identical
 /// embedded identities (not only identical counts/readouts).
 /// </summary>
-public sealed class V3DomainBackend : IForkableCharacterDomainBackend, ICharacterDomainDetailSource
+public sealed class V3DomainBackend : IForkableCharacterDomainBackend, ICharacterDomainDetailSource,
+    ICharacterDomainResourceTransferBackend
 {
     private readonly V3WorldSession _session;
     private readonly CharacterDomainBackendSpec _spec;
@@ -345,11 +346,46 @@ public sealed class V3DomainBackend : IForkableCharacterDomainBackend, ICharacte
                 0);
         }
 
+        // Stage transitions are reported as observations of the scheduler boundary: the
+        // start snapshot plus one observation per changed (state, stage, stage-ok) after
+        // each scheduler round and after a bounded abort. Reports only; no rule lives here.
+        var stages = new List<OrderStageObservation>();
+        (V3ExecutionState State, int StageIndex, string StageName, bool StageOk)? lastObserved = null;
+        void Observe(int schedulerTick)
+        {
+            if (!_session.TryGetExecution(handle, out var observed) || observed is null)
+            {
+                return;
+            }
+
+            var key = (observed.State, observed.StageIndex, observed.StageName, observed.StageOk);
+            if (key == lastObserved)
+            {
+                return;
+            }
+
+            lastObserved = key;
+            stages.Add(new OrderStageObservation(
+                schedulerTick,
+                FromV3Stage(observed.State),
+                observed.StageIndex,
+                observed.StageName,
+                observed.StageOk,
+                observed.StepCount,
+                observed.EventCount,
+                observed.DeliveredJars,
+                observed.TotalJars,
+                observed.ActualCost));
+        }
+
+        Observe(0);
+
         // v3's RunUntilIdle throws when the budget is exhausted, so bound the run
         // explicitly: each AdvanceTick is one scheduler round, and a still-active
         // execution after the last allowed round maps to LimitReached.
         var blocked = false;
         var terminal = false;
+        var executedTicks = 0;
         for (var i = 0; i < maxSchedulerTicks; i++)
         {
             if (_session.TryGetExecution(handle, out var current)
@@ -361,6 +397,8 @@ public sealed class V3DomainBackend : IForkableCharacterDomainBackend, ICharacte
             }
 
             var tick = _session.AdvanceTick();
+            executedTicks++;
+            Observe(executedTicks);
             if (tick.Blocked)
             {
                 blocked = true;
@@ -387,6 +425,7 @@ public sealed class V3DomainBackend : IForkableCharacterDomainBackend, ICharacte
             var aborted = _session.AbortExecution(
                 handle,
                 blocked ? "SchedulerBlocked" : "SchedulerTickLimitReached");
+            Observe(executedTicks);
             if (!aborted.Accepted)
             {
                 return new OrderExecutionView(
@@ -395,13 +434,19 @@ public sealed class V3DomainBackend : IForkableCharacterDomainBackend, ICharacte
                     0,
                     0,
                     0,
-                    0);
+                    0)
+                {
+                    Stages = stages,
+                };
             }
         }
 
         if (!_session.TryGetExecution(handle, out var execution) || execution is null)
         {
-            return new OrderExecutionView(OrderMacroOutcome.Faulted, "ExecutionNotFound", 0, 0, 0, 0);
+            return new OrderExecutionView(OrderMacroOutcome.Faulted, "ExecutionNotFound", 0, 0, 0, 0)
+            {
+                Stages = stages,
+            };
         }
 
         var outcome = blocked
@@ -422,7 +467,72 @@ public sealed class V3DomainBackend : IForkableCharacterDomainBackend, ICharacte
             execution.DeliveredJars,
             execution.TotalJars,
             execution.EventCount,
-            execution.ActualCost);
+            execution.ActualCost)
+        {
+            Stages = stages,
+        };
+    }
+
+    /// <summary>
+    /// Plans and applies the cross-world resource-transfer macro event (ADR-0029). Both sides
+    /// are recorded into their own backend journals so fork replay and standby catch-up remain
+    /// independent and deterministic after this one real call.
+    /// </summary>
+    public ResourceTransferAttempt ExecuteResourceTransfer(ICharacterDomainBackend target)
+    {
+        EnsureNotDisposed();
+        if (target is not V3DomainBackend other || ReferenceEquals(this, other) || other._disposed)
+        {
+            return ResourceTransferAttempt.NotEligible;
+        }
+
+        other.EnsureNotDisposed();
+        if (!other._shapeNames.TryGetValue(other._spec.Setup.Role.Shape, out var resourceShape))
+        {
+            return ResourceTransferAttempt.NotEligible;
+        }
+
+        var plan = V3ResourceTransferEngine.TryPrepare(_session, other._session, resourceShape);
+        if (plan is null)
+        {
+            return ResourceTransferAttempt.NotEligible;
+        }
+
+        if (!_replaying)
+        {
+            _journal.Add(backend => backend.ReplayResourceTransferSource(plan));
+            other._journal.Add(backend => backend.ReplayResourceTransferTarget(plan));
+        }
+
+        if (!_session.ApplyResourceTransferSourcePlan(plan.Source))
+        {
+            other._session.MarkResourceTransferFaulted();
+            return ResourceTransferAttempt.Faulted;
+        }
+
+        if (!other._session.ApplyResourceTransferTargetPlan(plan.Target))
+        {
+            _session.MarkResourceTransferFaulted();
+            return ResourceTransferAttempt.Faulted;
+        }
+
+        return ResourceTransferAttempt.Completed;
+    }
+
+    private void ReplayResourceTransferSource(V3ResourceTransferPlan plan)
+    {
+        if (!_session.ApplyResourceTransferSourcePlan(plan.Source))
+        {
+            throw new InvalidOperationException("Resource-transfer source script failed during backend replay.");
+        }
+    }
+
+    private void ReplayResourceTransferTarget(V3ResourceTransferPlan plan)
+    {
+        if (!_session.ApplyResourceTransferTargetPlan(plan.Target))
+        {
+            throw new InvalidOperationException("Resource-transfer target script failed during backend replay.");
+        }
     }
 
     /// <summary>
@@ -548,6 +658,21 @@ public sealed class V3DomainBackend : IForkableCharacterDomainBackend, ICharacte
         V3ExecutionState.Aborted => OrderMacroOutcome.Aborted,
         V3ExecutionState.Faulted => OrderMacroOutcome.Faulted,
         _ => OrderMacroOutcome.Faulted,
+    };
+
+    private static OrderExecutionStageState FromV3Stage(V3ExecutionState state) => state switch
+    {
+        V3ExecutionState.Created => OrderExecutionStageState.Created,
+        V3ExecutionState.Locked => OrderExecutionStageState.Locked,
+        V3ExecutionState.Ready => OrderExecutionStageState.Ready,
+        V3ExecutionState.WaitingBench => OrderExecutionStageState.WaitingBench,
+        V3ExecutionState.Operating => OrderExecutionStageState.Operating,
+        V3ExecutionState.Gate => OrderExecutionStageState.Gate,
+        V3ExecutionState.Delivered => OrderExecutionStageState.Delivered,
+        V3ExecutionState.Aborted => OrderExecutionStageState.Aborted,
+        V3ExecutionState.Failed => OrderExecutionStageState.Failed,
+        V3ExecutionState.Faulted => OrderExecutionStageState.Faulted,
+        _ => OrderExecutionStageState.Faulted,
     };
 
     private static V3Liquid ToV3Liquid(LiquidKind liquid) => liquid switch

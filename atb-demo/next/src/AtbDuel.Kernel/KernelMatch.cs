@@ -140,7 +140,7 @@ internal sealed class KernelMatch
                     Revealed = false,
                 };
             var effectiveModifier = current?.Profile.TickModifier ?? seedUnit.WeaponTickModifier;
-            state.Battle.Units.Add(new UnitState
+            var unitState = new UnitState
             {
                 Id = seedUnit.Id,
                 Side = seedUnit.Side,
@@ -149,11 +149,16 @@ internal sealed class KernelMatch
                 Hp = seedUnit.Hp,
                 BaseTick = seedUnit.BaseTick,
                 WeaponTickModifier = effectiveModifier,
-                Dead = seedUnit.Dead,
                 TickTarget = seedUnit.BaseTick + effectiveModifier,
                 Current = current,
                 Reserve = reserve,
-            });
+            };
+            if (seedUnit.Dead)
+            {
+                unitState.MarkDead();
+            }
+
+            state.Battle.Units.Add(unitState);
             state.Assembly.Links.Add(new UnitAssemblyLink
             {
                 Unit = seedUnit.Id,
@@ -320,7 +325,7 @@ internal sealed class KernelMatch
 
     public int? ComputeHorizon()
     {
-        var ctx = new TimingContext(_state, _rng, _policies, []);
+        var ctx = new TimingContext(_state, _rng, _policies);
         return _reconciler.ComputeHorizon(ctx);
     }
 
@@ -371,11 +376,19 @@ internal sealed class KernelMatch
     public IReadOnlyList<DerivedActionSource> DeriveActionSources(UnitId actorId)
         => ActionSourceDeriver.Derive(_state, _actions, actorId);
 
+    /// <summary>
+    /// Read-only death query for composition layers. The state-fact ledger is authoritative;
+    /// Battle.Unit.Dead is only a compatibility mirror.
+    /// </summary>
+    public bool IsDead(UnitId id) => _state.Facts.Query(StateSubjects.Unit(id)).Dead;
+
     /// <summary>Authoritative frozen fact; no new player-facing management operation is added.</summary>
     public bool SetFrozen(UnitId id, bool frozen) => RecordIf(
         Run(ctx =>
         {
-            if (ctx.Battle.Phase != KernelPhase.Battle || ctx.Battle.Find(id) is not { } unit || unit.Dead)
+            if (ctx.Battle.Phase != KernelPhase.Battle
+                || ctx.Battle.Find(id) is null
+                || ctx.Facts.Query(StateSubjects.Unit(id)).Dead)
             {
                 return false;
             }
@@ -400,6 +413,7 @@ internal sealed class KernelMatch
 
     public bool AdvanceTick()
     {
+        int? tickEventId = null;
         return RecordIf(
             Run(ctx =>
             {
@@ -420,11 +434,11 @@ internal sealed class KernelMatch
                     .OrderBy(u => u.Id)
                     .Select(u => new UnitProgressView(u.Id, u.Progress))
                     .ToArray();
-                ctx.Emit(new TickAdvanced(battle.WorldTick, progress));
+                tickEventId = ctx.Emit(new TickAdvanced(battle.WorldTick, progress));
                 _reconciler.Reconcile(ctx, TimingChangeReason.TickAdvanced);
                 return true;
             },
-            working => _tickEndObserver?.OnTickEnded(working, working.Battle.WorldTick)),
+            working => _tickEndObserver?.OnTickEnded(working, working.Battle.WorldTick, tickEventId)),
             new KernelCommandRecord(KernelCommandIds.AdvanceTick));
     }
 
@@ -501,13 +515,12 @@ internal sealed class KernelMatch
             }
 
             var actor = battle.Find(id);
-            if (actor is null || actor.Dead || ctx.Facts.Query(StateSubjects.Unit(id)).Dead)
+            if (actor is null || ctx.Facts.Query(StateSubjects.Unit(id)).Dead)
             {
                 return false;
             }
 
             actor.Hp = 0;
-            actor.Dead = true;
             ctx.Facts.SetTruth(
                 StateFactKind.Dead,
                 StateSubjects.Unit(id),
@@ -516,6 +529,7 @@ internal sealed class KernelMatch
                 "admin-kill",
                 battle.WorldTick,
                 StateFactVisibility.Public);
+            actor.MarkDead();
             _reconciler.Reconcile(ctx, TimingChangeReason.UnitDied);
             return true;
         }),
@@ -595,8 +609,7 @@ internal sealed class KernelMatch
     {
         var working = _state.Clone();
         var rng = _rng.Clone();
-        var events = new List<KernelEvent>();
-        var ctx = new TimingContext(working, rng, _policies, events);
+        var ctx = new TimingContext(working, rng, _policies, _nextSequence);
         if (!command(ctx))
         {
             return false;
@@ -609,9 +622,18 @@ internal sealed class KernelMatch
         beforeCommit?.Invoke(working);
         _state = working;
         _rng = rng;
-        foreach (var kernelEvent in events)
+        foreach (var pending in ctx.PendingEvents)
         {
-            _events.Add(new LoggedKernelEvent(working.Meta.Revision, _nextSequence++, kernelEvent));
+            _events.Add(new LoggedKernelEvent(
+                working.Meta.Revision,
+                pending.EventId,
+                pending.Event,
+                pending.CauseEventId));
+        }
+
+        if (ctx.PendingEvents.Count > 0)
+        {
+            _nextSequence = ctx.PendingEvents[^1].EventId + 1;
         }
 
         return true;
@@ -745,6 +767,24 @@ internal sealed class KernelMatch
 
             foreach (var weapon in new[] { unit.Current, unit.Reserve })
             {
+                if (weapon is null)
+                {
+                    continue;
+                }
+
+                registry.Register(new RegistryRecord(
+                    StateSubjects.Weapon(unit.Id, weapon.InstanceId),
+                    RegistryRecordKind.Weapon,
+                    unitSubject,
+                    "weapon.instance",
+                    tick,
+                    StateFactVisibility.OwnerPrivate,
+                    WeaponInstance: weapon.InstanceId,
+                    Revealed: weapon.Revealed), facts);
+            }
+
+            foreach (var weapon in new[] { unit.Current, unit.Reserve })
+            {
                 if (weapon is null || !_skills.TryGetValue(weapon.Profile.CategoryId, out var skill))
                 {
                     continue;
@@ -774,6 +814,16 @@ internal sealed class KernelMatch
                 tick,
                 StateFactVisibility.OwnerPrivate,
                 AbilityKind: AbilitySourceKind.OrderSkill,
+                OrderId: pending.OrderId), facts);
+            // The installed order instance gets its own owner-private subject so its observed
+            // execution stages accrue on a registered subject instead of being dynamically invented.
+            registry.Register(new RegistryRecord(
+                StateSubjects.OrderRun(pending.Owner, pending.OrderId),
+                RegistryRecordKind.OrderExecution,
+                unitSubject,
+                "order.instance",
+                tick,
+                StateFactVisibility.OwnerPrivate,
                 OrderId: pending.OrderId), facts);
         }
     }

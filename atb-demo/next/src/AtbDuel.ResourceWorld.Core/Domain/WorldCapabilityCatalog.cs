@@ -390,6 +390,18 @@ internal static class WorldCapabilityCatalog
                 CapabilityArranger.Execution,
                 BusinessIntentKind.MovementResultConsume,
                 ["MovementResultConsumed"]),
+
+            new(
+                "world.resource-transfer",
+                TransitionKind.ResourceTransfer,
+                CapabilityOwner.Workbench,
+                "ResourceTransferScript",
+                CapabilityAtomicity.Atomic,
+                CapabilityGranularity.Batch,
+                MovementChannelRequirement.None,
+                CapabilityArranger.Execution,
+                BusinessIntentKind.ResourceTransfer,
+                ["ResourceTransferApplied"]),
         };
 
         return entries.ToFrozenDictionary(entry => entry.Transition);

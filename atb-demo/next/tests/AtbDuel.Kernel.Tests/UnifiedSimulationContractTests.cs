@@ -174,8 +174,7 @@ public sealed class UnifiedSimulationContractTests
         ], skills: skills).State.Clone();
         // Remove the reserve so the second step is invalid at execution time.
         execState.Battle.Find(Id(1))!.Reserve = null;
-        var events = new List<KernelEvent>();
-        var timing = new TimingContext(execState, new DeterministicRng(execState.Meta.Seed), policies, events);
+        var timing = new TimingContext(execState, new DeterministicRng(execState.Meta.Seed), policies);
 
         var plan = Plan(
             new PlanStep(BaselineActions.CombatAttack, Id(2)),
@@ -186,7 +185,7 @@ public sealed class UnifiedSimulationContractTests
         Assert.True(outcomes[0].Executed);
         Assert.False(outcomes[1].Executed);
         Assert.Equal(ActionRejectCode.ReserveMissing, outcomes[1].SkipReason);
-        Assert.Contains(events, e => e is ActionSkipped { ActionId: BaselineActions.PrepSwitch, Reason: ActionRejectCode.ReserveMissing });
+        Assert.Contains(timing.PendingEvents, pending => pending.Event is ActionSkipped { ActionId: BaselineActions.PrepSwitch, Reason: ActionRejectCode.ReserveMissing });
     }
 
     /// <summary>

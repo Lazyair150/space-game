@@ -75,6 +75,42 @@ public sealed class StateOntologyTests
     }
 
     [Fact]
+    public void Facts_are_authoritative_when_legacy_dead_mirror_is_stale()
+    {
+        var match = Start();
+        var pending = Id(1);
+        var subject = StateSubjects.Unit(pending);
+        // G2 red contract: a fact is the authority, not the convenience Dead flag on UnitState.
+        // Simulate a drifted mirror by writing only the ledger, the way an outer adapter could.
+        match.State.Facts.SetTruth(
+            StateFactKind.Dead, subject, true, "test", "drifted-legacy-mirror",
+            match.State.Battle.WorldTick, StateFactVisibility.Public);
+        Assert.False(match.State.Battle.Find(pending)!.Dead);
+        Assert.True(match.State.Facts.Query(StateSubjects.ActionSlot(pending, ActionLockSlot.Combat)).Exists);
+
+        var attack = match.SubmitPlan(new KernelPlan(
+            [new PlanStep(BaselineActions.CombatAttack, Id(4))]));
+
+        Assert.False(attack.Accepted);
+        Assert.Equal(ActionRejectCode.ActorDead, attack.Reject?.Code);
+    }
+
+    [Fact]
+    public void Dead_fact_rejects_freeze_and_keeps_legacy_mirror_private()
+    {
+        var match = Start();
+        var pending = Id(1);
+        var subject = StateSubjects.Unit(pending);
+        match.State.Facts.SetTruth(
+            StateFactKind.Dead, subject, true, "test", "dead-entity",
+            match.State.Battle.WorldTick, StateFactVisibility.Public);
+
+        Assert.False(match.SetFrozen(pending, true));
+        Assert.Null(match.State.Facts.Find(subject, StateFactKind.Frozen));
+        Assert.False(typeof(UnitState).GetProperty(nameof(UnitState.Dead))!.SetMethod!.IsPublic);
+    }
+
+    [Fact]
     public void BeginBattle_batch_registers_the_entity_action_slots_and_source_slots()
     {
         var match = Start(registerOrder: true);
@@ -127,6 +163,51 @@ public sealed class StateOntologyTests
     }
 
     [Fact]
+    public void Weapon_registry_records_carry_lifecycle_and_reveal_state()
+    {
+        var match = Start(reserve: Reserve);
+        var pending = Id(1);
+        var currentSubject = StateSubjects.Weapon(pending, new WeaponInstanceId(pending, 1));
+        var reserveSubject = StateSubjects.Weapon(pending, new WeaponInstanceId(pending, 2));
+
+        Assert.True(match.State.Registry.Find(currentSubject) is { Kind: RegistryRecordKind.Weapon, Revealed: true });
+        Assert.True(match.State.Registry.Find(reserveSubject) is { Kind: RegistryRecordKind.Weapon, Revealed: false });
+        Assert.True(match.State.Facts.Query(currentSubject).Exists);
+        Assert.False(match.State.Facts.Query(currentSubject).Lost);
+
+        var skill = match.SubmitPlan(new KernelPlan([new PlanStep(BaselineActions.CombatSkill, Id(4))]));
+        Assert.True(skill.Accepted, skill.Reject?.ToString());
+        Assert.True(match.State.Facts.Query(currentSubject).Lost);
+        Assert.Equal("weapon-consumed", match.State.Facts.Find(currentSubject, StateFactKind.Lost)?.Reason);
+        Assert.True(match.State.Registry.Find(currentSubject) is { Kind: RegistryRecordKind.Weapon, Revealed: true });
+        Assert.True(match.State.Registry.Find(reserveSubject) is { Kind: RegistryRecordKind.Weapon, Revealed: true });
+    }
+
+    [Fact]
+    public void Unregistered_action_slot_is_absent_from_sources_and_rejects_its_actions()
+    {
+        var match = Start(reserve: Reserve);
+        var pending = Id(1);
+        Assert.Contains(match.DeriveActionSources(pending), source => source.ActionId == BaselineActions.CombatAttack);
+        Assert.Contains(match.DeriveActionSources(pending), source => source.ActionId == BaselineActions.PrepSwitch);
+
+        Assert.True(match.State.Registry.Unregister(
+            StateSubjects.ActionSlot(pending, ActionLockSlot.Combat),
+            match.State.Facts,
+            "test.unregister",
+            match.State.Battle.WorldTick));
+
+        Assert.False(match.State.Facts.Query(StateSubjects.ActionSlot(pending, ActionLockSlot.Combat)).Exists);
+        Assert.DoesNotContain(match.DeriveActionSources(pending), source => source.ActionId == BaselineActions.CombatAttack);
+        Assert.Contains(match.DeriveActionSources(pending), source => source.ActionId == BaselineActions.PrepSwitch);
+
+        var attack = match.SubmitPlan(new KernelPlan([new PlanStep(BaselineActions.CombatAttack, Id(4))]));
+        Assert.False(attack.Accepted);
+        Assert.Equal(ActionRejectCode.ModuleUnavailable, attack.Reject?.Code);
+        Assert.False(match.State.Battle.Find(pending)!.Acted);
+    }
+
+    [Fact]
     public void Frozen_is_a_guard_while_lost_weapon_skill_is_structural_absence()
     {
         var match = Start();
@@ -169,7 +250,7 @@ public sealed class StateOntologyTests
     }
 
     [Fact]
-    public void Absent_current_weapon_and_a_frozen_only_ally_are_not_derived_as_sources()
+    public void Barehand_attack_remains_derived_without_a_current_weapon_while_a_frozen_ally_is_not_a_swap_source()
     {
         var match = KernelMatch.Create(
             3,
@@ -186,10 +267,136 @@ public sealed class StateOntologyTests
         }
 
         Assert.Equal(Id(1), match.State.Battle.PendingUnitId);
-        Assert.DoesNotContain(match.DeriveActionSources(Id(1)), source => source.ActionId == BaselineActions.CombatAttack);
+        var barehandAttack = Assert.Single(
+            match.DeriveActionSources(Id(1)),
+            source => source.ActionId == BaselineActions.CombatAttack);
+        Assert.Equal("attack-barehand", barehandAttack.slot);
         Assert.Contains(match.DeriveActionSources(Id(1)), source => source.ActionId == BaselineActions.PrepSwap);
+        // Barehand uses the fixed range-1 profile: the far enemy is out of range even though
+        // the attack source itself is present.
+        var barehandPlan = match.PreviewPlan(new KernelPlan([new PlanStep(BaselineActions.CombatAttack, Id(4))]));
+        Assert.False(barehandPlan.Accepted);
+        Assert.Equal(ActionRejectCode.TargetOutOfRange, barehandPlan.Reject?.Code);
 
         Assert.True(match.SetFrozen(Id(2), true));
         Assert.DoesNotContain(match.DeriveActionSources(Id(1)), source => source.ActionId == BaselineActions.PrepSwap);
+    }
+
+    private sealed class StageReportingOrderPort : IOrderActionPort
+    {
+        private static readonly OrderSkillSpec Skill = new(
+            "sk-stage", EffectKind.Damage, TargetSide.Enemy, TargetMode.Group, 5, 1, 1, false);
+
+        public IReadOnlyList<OrderStageTransition> Stages { get; } =
+        [
+            new(0, OrderStageState.Created, 0, "prepare", true, 0, 0, 0, 2, 0),
+            new(1, OrderStageState.Operating, 1, "operate", true, 1, 1, 1, 2, 1),
+            new(2, OrderStageState.Gate, 2, "gate", true, 2, 2, 1, 2, 2),
+        ];
+
+        public OrderActionPreview PreviewOrder(OrderActionRequest request)
+            => new(OrderActionReadiness.Feasible, 2, 3) { Skill = Skill };
+
+        public OrderActionExecution ExecuteOrder(OrderActionRequest request)
+            => new(OrderActionOutcome.Delivered, 2, 2, 3, 2) { Skill = Skill, Stages = Stages };
+    }
+
+    [Fact]
+    public void Order_stage_transitions_accrue_on_the_registered_order_instance_subject()
+    {
+        var port = new StageReportingOrderPort();
+        var match = KernelMatch.Create(
+            3,
+            [
+                UnitSeed.Battle(1, KernelSide.Player0, 1, 1, 10),
+                UnitSeed.Battle(4, KernelSide.Player1, 4, 100, 20),
+            ],
+            orderActions: port);
+        Assert.True(match.RegisterOrderAbility(1, 77));
+        Assert.True(match.BeginBattle());
+        for (var i = 0; i < 20 && match.State.Battle.PendingUnitId is null; i++)
+        {
+            Assert.True(match.AdvanceTick());
+        }
+
+        Assert.Equal(Id(1), match.State.Battle.PendingUnitId);
+        var orderSubject = StateSubjects.OrderRun(Id(1), 77);
+        Assert.True(match.State.Registry.Find(orderSubject) is { Kind: RegistryRecordKind.OrderExecution, OrderId: 77, OrderStage: null });
+        Assert.True(match.State.Facts.Query(orderSubject).Exists);
+        Assert.Null(match.State.Facts.Find(orderSubject, StateFactKind.OrderStage));
+
+        var submitted = match.SubmitPlan(new KernelPlan([
+            new PlanStep(BaselineActions.CombatOrder, null, 77, "1.2.3"),
+        ]));
+        Assert.True(submitted.Accepted, submitted.Reject?.ToString());
+
+        var record = match.State.Registry.Find(orderSubject);
+        Assert.Equal(
+            (OrderStageState.Gate, 2, "gate", 2),
+            (record!.OrderStage!.State, record.OrderStage.StageIndex, record.OrderStage.StageName, record.OrderStage.SchedulerTick));
+        var fact = match.State.Facts.Find(orderSubject, StateFactKind.OrderStage);
+        Assert.NotNull(fact);
+        Assert.Equal(StateFactVisibility.OwnerPrivate, fact!.Visibility);
+        Assert.Equal("order-macro", fact.Source);
+        Assert.Equal(OrderStageState.Gate, fact.OrderStage!.State);
+        Assert.Equal(2, fact.OrderStage.StageIndex);
+
+        var reachedEntries = match.Events.Where(e => e.Event is OrderStageReached).ToArray();
+        var reached = reachedEntries.Select(e => (OrderStageReached)e.Event).ToArray();
+        Assert.Equal(
+            [OrderStageState.Created, OrderStageState.Operating, OrderStageState.Gate],
+            reached.Select(e => e.Stage.State).ToArray());
+        Assert.All(reached, e => Assert.Equal((Id(1), 77), (e.Actor, e.OrderId)));
+
+        // Causal chain: action step -> stage events -> order-stage fact cites its own stage event.
+        var orderStepEntry = match.Events.Last(e => e.Event is ActionStepExecuted { ActionId: BaselineActions.CombatOrder });
+        Assert.Equal(orderStepEntry.Sequence, reachedEntries[0].CauseEventId);
+        Assert.Equal(reachedEntries[0].Sequence, reachedEntries[1].CauseEventId);
+        Assert.Equal(reachedEntries[1].Sequence, reachedEntries[2].CauseEventId);
+        Assert.Equal(reachedEntries[^1].Sequence, fact.CauseEventId);
+
+        // Owner-private audience; no public projection fields leak order id/progress.
+        var description = reached[0].Describe();
+        Assert.Equal((FactKind.OrderStageReached, FactAudience.Owner), (description.Kind, description.Audience));
+        Assert.Equal(19, (int)description.Kind);
+        Assert.Equal(77, description.OwnerExtra.OrderId);
+        Assert.Null(description.Public.OrderId);
+    }
+
+    [Fact]
+    public void Kernel_events_form_a_causal_chain_and_death_fact_cites_the_damage_event()
+    {
+        var match = KernelMatch.Create(
+            3,
+            [
+                UnitSeed.Battle(1, KernelSide.Player0, 1, 1, maxHp: 10, currentWeapon: Blade),
+                UnitSeed.Battle(4, KernelSide.Player1, 4, 100, maxHp: 3),
+            ],
+            skills: Skills);
+        Assert.True(match.BeginBattle());
+        for (var i = 0; i < 20 && match.State.Battle.PendingUnitId is null; i++)
+        {
+            Assert.True(match.AdvanceTick());
+        }
+
+        Assert.Equal(Id(1), match.State.Battle.PendingUnitId);
+        var submitted = match.SubmitPlan(new KernelPlan([
+            new PlanStep(BaselineActions.CombatSkill, Id(4)),
+        ]));
+        Assert.True(submitted.Accepted, submitted.Reject?.ToString());
+
+        var logged = match.Events;
+        var step = Assert.Single(logged, entry => entry.Event is ActionStepExecuted);
+        var damage = Assert.Single(logged, entry => entry.Event is DamageDealt);
+        var died = Assert.Single(logged, entry => entry.Event is UnitDied);
+        Assert.Null(step.CauseEventId);
+        Assert.Equal(step.Sequence, damage.CauseEventId);
+        Assert.Equal(damage.Sequence, died.CauseEventId);
+        Assert.True(step.Sequence < damage.Sequence && damage.Sequence < died.Sequence);
+        Assert.Equal(logged.Count, logged.Select(entry => entry.Sequence).Distinct().Count());
+
+        var deadFact = match.State.Facts.Find(StateSubjects.Unit(Id(4)), StateFactKind.Dead);
+        Assert.NotNull(deadFact);
+        Assert.Equal(damage.Sequence, deadFact!.CauseEventId);
     }
 }

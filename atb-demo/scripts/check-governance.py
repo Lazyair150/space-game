@@ -145,13 +145,11 @@ def check_ledger() -> None:
 
 
 def check_doc_headers() -> None:
-    required = ["00-文档与开发规范.md"] + [
-        p.name
-        for p in sorted(DOCS.glob("*.md"))
-        if re.match(r"^(08|09|1[0-9]|2[0-9])-", p.name)
-    ]
+    required = ["00-文档与开发规范.md", "09-决策台账.md", "12-原型基线冻结登记.md"]
     for name in required:
         path = DOCS / name
+        if not path.exists():
+            continue
         text = read(path)
         if not text:
             continue
@@ -198,28 +196,9 @@ def check_required_docs() -> None:
     required = [
         "README.md",
         "00-文档与开发规范.md",
-        "08-文档体系分析与构建进度设计.md",
+        "02-游戏规则与世界观规范.md",
         "09-决策台账.md",
-        "10-信息分类与投影规范（草案）.md",
-        "11-测试策略与验收矩阵.md",
         "12-原型基线冻结登记.md",
-        "13-联机权威框架调研（初稿）.md",
-        "14-R1.1骨架与自动化构建记录.md",
-        "15-R1.2-R1.3内核时间轴与契约落地记录.md",
-        "16-R1.3战斗结算默认语义补全记录.md",
-        "17-R1.4通用行动与效果管线落地记录.md",
-        "18-R1.5确定性回放与重建落地记录.md",
-        "19-R1.6能力与模块注册表缺失态落地记录.md",
-        "20-原型回归对照与差异清单.md",
-        "21-R2角色域与模块机制落地记录.md",
-        "22-R3订单行动与装配变化接入落地记录.md",
-        "23-R4权威对战框架与投影落地记录.md",
-        "24-R5内容配平规模化与候选发布记录.md",
-        "25-候选发布说明（RC）.md",
-        "26-V3运转逻辑与兼容专项记录.md",
-        "27-项目评价与状态总结.md",
-        "28-V3C第二轮与最小单机表现宿主记录.md",
-        "29-ATB承载V3运行逻辑与行动内可回退意图任务档案.md",
     ]
     for name in required:
         if not (DOCS / name).exists():

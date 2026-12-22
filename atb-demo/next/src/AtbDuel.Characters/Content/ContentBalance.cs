@@ -158,6 +158,16 @@ public static class ContentBalanceAnalyzer
     public static IReadOnlyList<ProducerModuleDefinition> DistinctProducers(CharacterContentPack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
+        if (pack.ProducerLibrary is { Count: > 0 })
+        {
+            return pack.ProducerLibrary
+                .Where(producer => producer is not null)
+                .GroupBy(producer => producer.DefinitionId, StringComparer.Ordinal)
+                .Select(group => group.First())
+                .OrderBy(producer => producer.DefinitionId, StringComparer.Ordinal)
+                .ToArray();
+        }
+
         return (pack.Roles ?? [])
             .Select(role => role?.World?.Producer)
             .Where(producer => producer is not null)
@@ -225,7 +235,7 @@ public static class ContentBalanceAnalyzer
     {
         ArgumentNullException.ThrowIfNull(producer);
         ArgumentNullException.ThrowIfNull(workbench);
-        if (producer.OutputKind == ProducerOutputKind.Jar)
+        if (producer.OutputKind is ProducerOutputKind.Jar or ProducerOutputKind.EmptyJar)
         {
             if (producer.Shape is not ShapeId shape)
             {
@@ -238,7 +248,8 @@ public static class ContentBalanceAnalyzer
             }
         }
 
-        if (!workbench.AcceptedLiquids.Contains(producer.Liquid))
+        // An empty jar carries no liquid yet, so liquid acceptance does not gate its production.
+        if (producer.OutputKind != ProducerOutputKind.EmptyJar && !workbench.AcceptedLiquids.Contains(producer.Liquid))
         {
             return (false, "producer.liquid.notAccepted");
         }

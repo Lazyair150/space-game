@@ -7,6 +7,8 @@ internal enum StateFactKind
     Frozen = 1,
     Dead = 2,
     Lost = 3,
+    /// <summary>Latest observed order-execution stage on an order-instance subject.</summary>
+    OrderStage = 4,
 }
 
 internal enum StateFactVisibility
@@ -17,6 +19,8 @@ internal enum StateFactVisibility
 
 internal readonly record struct StateFactKey(string Subject, StateFactKind Kind);
 
+// StateFactEntry.CauseEventId: global id of the kernel event that caused this fact write
+// (null for command-rooted writes). Kept on the entry so "why did this change" is traceable.
 internal sealed record StateFactEntry(
     string Subject,
     StateFactKind Kind,
@@ -25,7 +29,9 @@ internal sealed record StateFactEntry(
     string Reason,
     long Revision,
     int RegisteredTick,
-    StateFactVisibility Visibility);
+    StateFactVisibility Visibility,
+    OrderStageTransition? OrderStage = null,
+    int? CauseEventId = null);
 
 /// <summary>Derived query result. Raw facts remain inspectable for owner-authorized projection.</summary>
 internal readonly record struct StateFactReadout(
@@ -57,15 +63,50 @@ internal sealed class StateFactLedger
         string source,
         string reason,
         int registeredTick,
-        StateFactVisibility visibility)
+        StateFactVisibility visibility,
+        int? causeEventId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
         _revision++;
         var entry = new StateFactEntry(
-            subject, kind, value, source, reason, _revision, registeredTick, visibility);
+            subject, kind, value, source, reason, _revision, registeredTick, visibility, null, causeEventId);
         _entries[new StateFactKey(subject, kind)] = entry;
+        return entry;
+    }
+
+    /// <summary>
+    /// Records the latest observed execution stage of an order-instance subject. Stage facts
+    /// are owned by the subject and stay owner-private; the typed stage payload travels with
+    /// the entry so consumers never parse display strings.
+    /// </summary>
+    public StateFactEntry SetOrderStage(
+        string subject,
+        OrderStageTransition stage,
+        string source,
+        string reason,
+        int registeredTick,
+        StateFactVisibility visibility,
+        int? causeEventId = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subject);
+        ArgumentNullException.ThrowIfNull(stage);
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        _revision++;
+        var entry = new StateFactEntry(
+            subject,
+            StateFactKind.OrderStage,
+            true,
+            source,
+            reason,
+            _revision,
+            registeredTick,
+            visibility,
+            stage,
+            causeEventId);
+        _entries[new StateFactKey(subject, StateFactKind.OrderStage)] = entry;
         return entry;
     }
 
@@ -114,6 +155,9 @@ internal enum RegistryRecordKind
     Entity = 0,
     ActionSlot = 1,
     AbilitySource = 2,
+    Weapon = 3,
+    /// <summary>Installed order instance subject; carries its latest observed macro stage.</summary>
+    OrderExecution = 4,
 }
 
 internal enum AbilitySourceKind
@@ -134,7 +178,9 @@ internal sealed record RegistryRecord(
     AbilitySourceKind? AbilityKind = null,
     WeaponInstanceId? WeaponInstance = null,
     int? OrderId = null,
-    SkillProfile? WeaponSkill = null);
+    SkillProfile? WeaponSkill = null,
+    bool Revealed = false,
+    OrderStageTransition? OrderStage = null);
 
 /// <summary>
 /// Per-battle registration book. Registration is a single batch at BeginBattle in this
@@ -190,6 +236,37 @@ internal sealed class BattleRegistry
         return true;
     }
 
+    /// <summary>Marks a registered weapon record as publicly revealed; reveal is monotonic.</summary>
+    public bool MarkWeaponRevealed(WeaponInstanceId weapon)
+    {
+        var subject = StateSubjects.Weapon(weapon.Owner, weapon);
+        if (!_records.TryGetValue(subject, out var record)
+            || record.Kind != RegistryRecordKind.Weapon
+            || record.Revealed)
+        {
+            return false;
+        }
+
+        _records[subject] = record with { Revealed = true };
+        _revision++;
+        return true;
+    }
+
+    /// <summary>Updates the latest observed stage on an already-registered order instance.</summary>
+    public bool SetOrderStage(string subject, OrderStageTransition stage)
+    {
+        ArgumentNullException.ThrowIfNull(stage);
+        if (!_records.TryGetValue(subject, out var record)
+            || record.Kind != RegistryRecordKind.OrderExecution)
+        {
+            return false;
+        }
+
+        _records[subject] = record with { OrderStage = stage };
+        _revision++;
+        return true;
+    }
+
     public BattleRegistry Clone()
     {
         var copy = new BattleRegistry { _revision = _revision };
@@ -208,8 +285,11 @@ internal static class StateSubjects
         => "unit:" + unit.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public static string ActionSlot(UnitId unit, ActionLockSlot slot) => Unit(unit) + "/slot/" + slot;
     public static string Ability(UnitId unit, string sourceKey) => Unit(unit) + "/ability/" + sourceKey;
+    public static string Weapon(UnitId unit, WeaponInstanceId weapon) => Unit(unit) + "/weapon/" + weapon.Ordinal;
     public static string WeaponSource(UnitId unit, WeaponInstanceId weapon) => Ability(unit, "weapon:" + weapon.Ordinal);
     public static string OrderSource(UnitId unit, int orderId) => Ability(unit, "order:" + orderId);
+    /// <summary>Stable subject of one installed order instance owned by a unit.</summary>
+    public static string OrderRun(UnitId unit, int orderId) => Unit(unit) + "/order/" + orderId;
 }
 
 /// <summary>Push registration commands gathered before the single BeginBattle batch commit.</summary>
@@ -253,14 +333,36 @@ internal static class ActionSourceDeriver
             }
         }
 
+        bool SlotAvailable(ActionLockSlot slot)
+        {
+            if (state.Battle.Phase != KernelPhase.Battle)
+            {
+                return true;
+            }
+
+            var subject = StateSubjects.ActionSlot(actorId, slot);
+            var record = state.Registry.Find(subject);
+            var fact = state.Facts.Query(subject);
+            return record is { Kind: RegistryRecordKind.ActionSlot }
+                   && record.LockSlot == slot
+                   && fact.Exists
+                   && !fact.Dead
+                   && !fact.Frozen;
+        }
+
         foreach (var action in registry.Definitions.OrderBy(definition => definition.ActionId, StringComparer.Ordinal))
         {
+            if (!SlotAvailable(action.LockSlot))
+            {
+                continue;
+            }
+
             if (action.ActionId == BaselineActions.CombatAttack)
             {
-                if (actor.Current is not null)
-                {
-                    Add(action.ActionId, "attack");
-                }
+                // Rules 02 §10.5: no current weapon still attacks with the fixed barehand
+                // profile (1 hit, 1 damage, range 1, single target). It is never a skill
+                // carrier, but attack sources must not vanish when both weapons are spent.
+                Add(action.ActionId, actor.Current is null ? "attack-barehand" : "attack");
             }
             else if (action.ActionId == BaselineActions.CombatSkill)
             {

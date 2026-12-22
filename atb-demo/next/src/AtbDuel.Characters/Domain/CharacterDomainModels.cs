@@ -114,6 +114,7 @@ public enum DomainRejectCode
     OrderInfeasible = 8,
     InvalidArgument = 9,
     OrderLifecycleRejected = 10,
+    ConfigurationLocked = 11,
 }
 
 public sealed record AssemblyChangeResult(
@@ -228,7 +229,15 @@ public sealed record OrderMonitorReadout(
     int TotalJars,
     ExpectedResourceView? ExpectedResource = null);
 
-public abstract record DomainEvent(int Sequence);
+public abstract record DomainEvent(int Sequence)
+{
+    /// <summary>
+    /// Global id of the kernel event that caused this domain event; null for authority-rooted
+    /// changes (for example configuration assembly). Gives domain events the same causal anchor
+    /// as kernel events and state facts.
+    /// </summary>
+    public int? CauseEventId { get; init; }
+}
 
 public sealed record ProducerProducedEvent(
     int Sequence,
@@ -264,6 +273,21 @@ public sealed record OrderMacroCompletedEvent(
     int DeliveredJars,
     int TotalJars) : DomainEvent(Sequence);
 
+/// <summary>
+/// One stage transition observed at the order-macro boundary. It reports the embedded
+/// scheduler's progression to the domain; it grants no authority and consumes no resource.
+/// </summary>
+public sealed record OrderStageTransitionedEvent(
+    int Sequence,
+    ModuleInstanceId Module,
+    int SchedulerTick,
+    OrderExecutionStageState State,
+    int StageIndex,
+    string StageName,
+    bool StageOk,
+    int DeliveredJars,
+    int TotalJars) : DomainEvent(Sequence);
+
 public sealed record AssemblyChangedDomainEvent(
     int Sequence,
     AssemblyChangeRecord Change) : DomainEvent(Sequence);
@@ -271,6 +295,26 @@ public sealed record AssemblyChangedDomainEvent(
 public sealed record DomainFrozenEvent(
     int Sequence,
     string Reason) : DomainEvent(Sequence);
+
+public enum ResourceTransferDirection
+{
+    /// <summary>Resources left this domain for the counterpart.</summary>
+    Outgoing = 0,
+    /// <summary>Resources arrived in this domain from the counterpart.</summary>
+    Incoming = 1,
+}
+
+/// <summary>
+/// Owner-private record of one completed cross-domain resource transfer attached to prep.swap.
+/// Both participants record the same kernel cause so their projections can be grouped causally.
+/// MovedJars is null when the backend cannot expose a jar snapshot; it is never inferred from
+/// liquid amounts or shape changes.
+/// </summary>
+public sealed record ResourceTransferredDomainEvent(
+    int Sequence,
+    CharacterDomainId Counterpart,
+    ResourceTransferDirection Direction,
+    int? MovedJars) : DomainEvent(Sequence);
 
 public sealed record OrderMacroResult(
     bool Accepted,

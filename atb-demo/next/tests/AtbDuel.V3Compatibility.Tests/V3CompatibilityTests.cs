@@ -168,6 +168,27 @@ public sealed class V3CompatibilityTests
         Assert.Equal(directExecution.EventCount, adapterExecution.EventCount);
         Assert.Equal(directExecution.ActualCost, adapterExecution.ActualCost);
 
+        // Stage transitions are reported across the macro boundary from the same scheduler
+        // snapshots, starting at the start snapshot and ending at the terminal delivered stage.
+        Assert.NotEmpty(adapterExecution.Stages);
+        Assert.Equal(OrderExecutionStageState.Locked, adapterExecution.Stages[0].State);
+        Assert.Equal(0, adapterExecution.Stages[0].SchedulerTick);
+        var finalStage = adapterExecution.Stages[^1];
+        Assert.Equal(OrderExecutionStageState.Delivered, finalStage.State);
+        Assert.Equal(directExecution.StageIndex, finalStage.StageIndex);
+        Assert.Equal(directExecution.StageName, finalStage.StageName);
+        Assert.Equal(directExecution.StageOk, finalStage.StageOk);
+        Assert.Equal(directExecution.DeliveredJars, finalStage.DeliveredJars);
+        Assert.Equal(directExecution.TotalJars, finalStage.TotalJars);
+        Assert.Equal(directExecution.ActualCost, finalStage.ActualCost);
+        Assert.Equal(
+            adapterExecution.Stages.Select(stage => stage.SchedulerTick).OrderBy(tick => tick),
+            adapterExecution.Stages.Select(stage => stage.SchedulerTick));
+        Assert.Equal(adapterExecution.Stages.Count, adapterExecution.Stages
+            .Select(stage => (stage.State, stage.StageIndex, stage.StageName, stage.StageOk))
+            .Distinct()
+            .Count());
+
         var adapterResource = backend.CaptureResource();
         var directZone = direct.CaptureSnapshot().Zones.Single(z => z.Zone == V3Zone.Resource);
         Assert.Equal(directZone.Jars.Count, adapterResource.JarCount);

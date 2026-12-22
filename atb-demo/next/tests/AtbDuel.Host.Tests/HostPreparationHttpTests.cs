@@ -30,7 +30,7 @@ public sealed class HostPreparationHttpTests
         using var client = host.Client;
 
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
-        Assert.Equal("2.5.0", meta.Content.ContentVersion);
+        Assert.Equal("2.6.0", meta.Content.ContentVersion);
         Assert.Equal("双人本地热座：P0→P1 各自编成任意人数与库式整备，再由 Authority 一次编译并开始真实战斗", meta.Scenario);
 
         var state = await GetAsync<HostStateDto>(client, "/api/state");
@@ -164,7 +164,7 @@ public sealed class HostPreparationHttpTests
             Assert.Equal(pick.CurrentWeaponId, own.CurrentWeaponId);
             Assert.Equal(pick.ReserveWeaponId, own.ReserveWeaponId);
             var world = content.Document.Roles.Single(role => role.Id == pick.RoleId).World;
-            Assert.Equal(3, own.Domain.Modules.Count);
+            Assert.Equal(4, own.Domain.Modules.Count);
             Assert.Contains(own.Domain.Modules, module => module.DefinitionId == world.Producer.DefinitionId);
             Assert.Contains(own.Domain.Modules, module => module.DefinitionId == world.Workbench.DefinitionId);
             Assert.Contains(own.Domain.Modules, module => module.DefinitionId == world.Order.DefinitionId);
@@ -182,6 +182,44 @@ public sealed class HostPreparationHttpTests
         Assert.Null(afterBattle.State.Preparation);
         Assert.NotNull(afterBattle.State.View);
         Assert.Equal(battle.View.Battle.Revision, afterBattle.State.View!.Battle.Revision);
+
+        // Transcript export/import: accepted preparation and intents replay through the same
+        // public pipeline; the final kernel digest is verified, tampered transcripts are refused.
+        var transcript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
+        Assert.Equal(LocalDuelService.TranscriptFormat, transcript.Format);
+        Assert.Equal(AtbDuelApi.Version, transcript.ApiVersion);
+        Assert.Equal("2.6.0", transcript.ContentVersion);
+        Assert.Equal(64, transcript.Digest.Length);
+        Assert.Contains(transcript.Operations, operation => operation.Op == "prep.setSlot");
+        Assert.Contains(transcript.Operations, operation => operation.Op == "prep.lock");
+        Assert.Contains(transcript.Operations, operation => operation.Op == "intent" && operation.Kind == IntentKind.BeginBattle);
+
+        var resetForImport = await PostAsync<HostStateDto>(client, "/api/new", new { seed = 9UL });
+        Assert.Null(resetForImport.View);
+        var imported = await PostAsync<HostStateDto>(client, "/api/session/import", transcript);
+        Assert.NotNull(imported.View);
+        Assert.Equal(AuthoritySessionStatus.Active, imported.View!.Status);
+        Assert.Equal(ViewerScope.Player0, imported.View.Viewer);
+        Assert.Equal(battle.View.Battle.Revision, imported.View.Battle.Revision);
+        Assert.Equal(battle.View.Battle.Units.Count, imported.View.Battle.Units.Count);
+        foreach (var original in battle.View.Battle.Units)
+        {
+            var replayed = imported.View.Battle.Units.Single(unit => unit.UnitId == original.UnitId);
+            Assert.Equal((original.Side, original.Cell, original.Hp, original.MaxHp, original.RoleId, original.CurrentWeaponId),
+                (replayed.Side, replayed.Cell, replayed.Hp, replayed.MaxHp, replayed.RoleId, replayed.CurrentWeaponId));
+        }
+        Assert.Equal(3, imported.View.OwnUnits!.Count);
+
+        var tampered = transcript with { Digest = new string('0', transcript.Digest.Length) };
+        var rejected = await PostRawAsync(client, "/api/session/import", tampered);
+        Assert.Equal(HttpStatusCode.Conflict, rejected.Status);
+        Assert.Contains("digest", rejected.Body, StringComparison.OrdinalIgnoreCase);
+        var afterRejected = await GetAsync<HostStateDto>(client, "/api/state");
+        Assert.Equal(imported.View.Battle.Revision, afterRejected.View!.Battle.Revision);
+
+        var wrongHash = transcript with { ContentHash = new string('f', transcript.ContentHash.Length) };
+        var badRequest = await PostRawAsync(client, "/api/session/import", wrongHash);
+        Assert.Equal(HttpStatusCode.BadRequest, badRequest.Status);
     }
 
     [Fact]

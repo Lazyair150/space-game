@@ -6,6 +6,8 @@ using AtbDuel.Transport;
 using ContractActionReject = AtbDuel.Contracts.ActionReject;
 using DomainReadiness = AtbDuel.Characters.OrderActionReadiness;
 using KernelReadiness = AtbDuel.Kernel.OrderActionReadiness;
+using CharStageState = AtbDuel.Characters.OrderExecutionStageState;
+using KernelStageState = AtbDuel.Kernel.OrderStageState;
 
 namespace AtbDuel.Authority;
 
@@ -45,6 +47,8 @@ public sealed partial class AuthoritySession : IDisposable
     private readonly Dictionary<string, IntentAck> _processedIntents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _intentFingerprints = new(StringComparer.Ordinal);
     private readonly Dictionary<ViewerScope, PlayerView> _initialViews;
+    private IReadOnlyDictionary<ViewerScope, PlayerView>? _quarantinedViews;
+    private IReadOnlyDictionary<ViewerScope, ProjectedEvent[]>? _quarantinedEvents;
     private readonly List<Action<AuthoritySession>> _history = [];
     private int _projectedEventCursor;
     private int _globalTick;
@@ -67,6 +71,30 @@ public sealed partial class AuthoritySession : IDisposable
 
         foreach (var unit in setup.Units.OrderBy(u => u.UnitId))
         {
+            if (unit.Domain.Id.Value != unit.UnitId)
+            {
+                throw new ArgumentException(
+                    $"Character domain identity {unit.Domain.Id.Value} must equal unit identity {unit.UnitId}.",
+                    nameof(setup));
+            }
+
+            // Role identity is owned by the domain's role template. Setup-supplied labels are a
+            // legacy cross-check only: a mismatch fails closed, and absence is derived from the role.
+            var role = unit.Domain.Role;
+            if (unit.RoleId is not null && !string.Equals(unit.RoleId, role.Id, StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    $"Unit {unit.UnitId} role identity '{unit.RoleId}' does not match domain role '{role.Id}'.",
+                    nameof(setup));
+            }
+
+            if (unit.RoleName is not null && !string.Equals(unit.RoleName, role.Name, StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    $"Unit {unit.UnitId} role name '{unit.RoleName}' does not match domain role name '{role.Name}'.",
+                    nameof(setup));
+            }
+
             var id = new UnitId(unit.UnitId);
             var kernelSide = (KernelSide)(int)unit.Side;
             _sides[id] = kernelSide;
@@ -323,9 +351,13 @@ public sealed partial class AuthoritySession : IDisposable
         }
 
         var fingerprint = Fingerprint(envelope);
-        if (_processedIntents.TryGetValue(envelope.IntentId, out var prior))
+        // Intent ids are only unique inside one player's command stream. The same id from the
+        // other seat is a different command and must not replay the first seat's rejection
+        // (for example "intent-1" being rejected earlier as NotYourTurn).
+        var intentKey = SeatIntentKey(seat, envelope.IntentId);
+        if (_processedIntents.TryGetValue(intentKey, out var prior))
         {
-            if (!_intentFingerprints.TryGetValue(envelope.IntentId, out var oldFingerprint)
+            if (!_intentFingerprints.TryGetValue(intentKey, out var oldFingerprint)
                 || !string.Equals(oldFingerprint, fingerprint, StringComparison.Ordinal))
             {
                 return RejectAck(envelope.IntentId, AuthorityRejectCode.DuplicateConflict);
@@ -335,8 +367,8 @@ public sealed partial class AuthoritySession : IDisposable
         }
 
         var ack = ProcessIntent(seat, envelope);
-        _processedIntents[envelope.IntentId] = ack;
-        _intentFingerprints[envelope.IntentId] = fingerprint;
+        _processedIntents[intentKey] = ack;
+        _intentFingerprints[intentKey] = fingerprint;
         if (ack.Accepted)
         {
             var recordedEnvelope = CloneEnvelope(envelope);
@@ -368,6 +400,11 @@ public sealed partial class AuthoritySession : IDisposable
             throw new ArgumentOutOfRangeException(nameof(afterSequence));
         }
 
+        if (_quarantinedEvents is not null)
+        {
+            return _quarantinedEvents[viewer].Where(e => e.Sequence > afterSequence).ToArray();
+        }
+
         return _projector.EventsAfter(viewer, afterSequence);
     }
 
@@ -380,7 +417,7 @@ public sealed partial class AuthoritySession : IDisposable
             ApiVersion = AtbDuelApi.Version,
             Viewer = viewer,
             InitialView = _initialViews[viewer],
-            Events = _projector.EventsAfter(viewer, 0),
+            Events = GetEventsAfter(viewer, 0),
             FinalView = BuildView(viewer),
         };
     }
@@ -507,10 +544,20 @@ public sealed partial class AuthoritySession : IDisposable
             throw new InvalidOperationException("Session is paused; module creation is not allowed.");
         }
 
+        if (_status != AuthoritySessionStatus.Setup)
+        {
+            throw new InvalidOperationException("Configuration is locked after battle start.");
+        }
+
         var domain = DomainOf(unitId);
         if (domain.IsFrozen)
         {
             throw new InvalidOperationException("Character domain is frozen.");
+        }
+
+        if (domain.IsConfigurationLocked)
+        {
+            throw new InvalidOperationException("Configuration is locked after battle start.");
         }
 
         return create(domain);
@@ -530,6 +577,11 @@ public sealed partial class AuthoritySession : IDisposable
         if (_status == AuthoritySessionStatus.Paused)
         {
             return new AuthorityChangeResult(false, nameof(AuthoritySessionStatus.Paused), domain.AssemblyVersion, _publicRevision);
+        }
+
+        if (_status != AuthoritySessionStatus.Setup || domain.IsConfigurationLocked)
+        {
+            return new AuthorityChangeResult(false, "ConfigurationLocked", domain.AssemblyVersion, _publicRevision);
         }
 
         var result = change(domain);
@@ -635,6 +687,13 @@ public sealed partial class AuthoritySession : IDisposable
             return RejectAck(envelope.IntentId, AuthorityRejectCode.KernelRejected);
         }
 
+        // D1: the accepted kernel begin is the boundary. This lock is distinct from domain
+        // lifecycle freeze: world ticks, production and orders continue; configuration does not.
+        foreach (var domain in _domains.Values.OrderBy(domain => domain.Id.Value))
+        {
+            domain.LockConfiguration();
+        }
+
         OnPublicCommandAccepted();
         return AcceptAck(envelope.IntentId);
     }
@@ -656,7 +715,12 @@ public sealed partial class AuthoritySession : IDisposable
             return RejectAck(envelope.IntentId, AuthorityRejectCode.ActionWindowOpen);
         }
 
+        var beforeViews = CaptureViews();
+        var beforeEvents = CaptureEvents();
+        var beforeRevision = _publicRevision;
         BeginDomainTransaction();
+        _orderBridge.BeginPreviewSimulation();
+        var kernelAccepted = false;
         try
         {
             if (!_match.AdvanceTick())
@@ -665,17 +729,22 @@ public sealed partial class AuthoritySession : IDisposable
                 return RejectAck(envelope.IntentId, AuthorityRejectCode.KernelRejected);
             }
 
+            kernelAccepted = true;
             CommitDomainTransaction();
+            SyncLifecycle();
+            OnPublicCommandAccepted();
+            return AcceptAck(envelope.IntentId);
         }
         catch
         {
             AbortDomainTransaction();
+            if (kernelAccepted)
+            {
+                return Quarantine(envelope.IntentId, beforeViews, beforeEvents, beforeRevision);
+            }
+
             throw;
         }
-
-        SyncLifecycle();
-        OnPublicCommandAccepted();
-        return AcceptAck(envelope.IntentId);
     }
 
     private IntentAck ProcessSubmitPlan(PlayerSide seat, IntentEnvelope envelope)
@@ -713,7 +782,11 @@ public sealed partial class AuthoritySession : IDisposable
                 s.OptionId,
                 s.OptionVersion))
             .ToArray();
+        var beforeViews = CaptureViews();
+        var beforeEvents = CaptureEvents();
+        var beforeRevision = _publicRevision;
         BeginDomainTransaction();
+        var kernelAccepted = false;
         PlanSubmission submission;
         try
         {
@@ -724,13 +797,26 @@ public sealed partial class AuthoritySession : IDisposable
             }
             else
             {
+                kernelAccepted = true;
                 CommitDomainTransaction();
+                SyncLifecycle();
+                OnPublicCommandAccepted();
+                return AcceptAck(envelope.IntentId);
             }
         }
         catch
         {
             AbortDomainTransaction();
+            if (kernelAccepted)
+            {
+                return Quarantine(envelope.IntentId, beforeViews, beforeEvents, beforeRevision);
+            }
+
             throw;
+        }
+        finally
+        {
+            _orderBridge.EndPreviewSimulation();
         }
 
         if (!submission.Accepted)
@@ -755,8 +841,6 @@ public sealed partial class AuthoritySession : IDisposable
             };
         }
 
-        SyncLifecycle();
-        OnPublicCommandAccepted();
         return AcceptAck(envelope.IntentId);
     }
 
@@ -797,6 +881,46 @@ public sealed partial class AuthoritySession : IDisposable
             return;
         }
         UpdateStatusFromKernel();
+    }
+
+    private IReadOnlyDictionary<ViewerScope, PlayerView> CaptureViews()
+        => new Dictionary<ViewerScope, PlayerView>
+        {
+            [ViewerScope.Player0] = BuildView(ViewerScope.Player0),
+            [ViewerScope.Player1] = BuildView(ViewerScope.Player1),
+            [ViewerScope.Spectator] = BuildView(ViewerScope.Spectator),
+        };
+
+    private IReadOnlyDictionary<ViewerScope, ProjectedEvent[]> CaptureEvents()
+        => new Dictionary<ViewerScope, ProjectedEvent[]>
+        {
+            [ViewerScope.Player0] = _projector.EventsAfter(ViewerScope.Player0, 0).ToArray(),
+            [ViewerScope.Player1] = _projector.EventsAfter(ViewerScope.Player1, 0).ToArray(),
+            [ViewerScope.Spectator] = _projector.EventsAfter(ViewerScope.Spectator, 0).ToArray(),
+        };
+
+    /// <summary>
+    /// A failure after the kernel accepted a cross-domain command is an unprovable partial
+    /// commit. Quarantine the live session and keep serving the last complete public projection
+    /// (with only the terminal Faulted status changed); never expose half-adopted domains.
+    /// </summary>
+    private IntentAck Quarantine(
+        string intentId,
+        IReadOnlyDictionary<ViewerScope, PlayerView> beforeViews,
+        IReadOnlyDictionary<ViewerScope, ProjectedEvent[]> beforeEvents,
+        long beforeRevision)
+    {
+        _quarantinedViews = new Dictionary<ViewerScope, PlayerView>
+        {
+            [ViewerScope.Player0] = beforeViews[ViewerScope.Player0] with { Status = AuthoritySessionStatus.Faulted },
+            [ViewerScope.Player1] = beforeViews[ViewerScope.Player1] with { Status = AuthoritySessionStatus.Faulted },
+            [ViewerScope.Spectator] = beforeViews[ViewerScope.Spectator] with { Status = AuthoritySessionStatus.Faulted },
+        };
+        _quarantinedEvents = beforeEvents;
+        _publicRevision = beforeRevision;
+        _status = AuthoritySessionStatus.Faulted;
+        InvalidateActionDraft();
+        return RejectAck(intentId, AuthorityRejectCode.SessionFaulted);
     }
 
     private static void RequireAssemblyReplay(AuthorityChangeResult result)
@@ -856,6 +980,9 @@ public sealed partial class AuthoritySession : IDisposable
             Replayed = false,
         };
 
+    private static string SeatIntentKey(PlayerSide seat, string intentId)
+        => ((int)seat).ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + intentId;
+
     private static string Fingerprint(IntentEnvelope envelope)
     {
         var steps = envelope.Plan is null || envelope.Plan.Steps is null
@@ -880,6 +1007,11 @@ public sealed partial class AuthoritySession : IDisposable
 
     private PlayerView BuildView(ViewerScope viewer)
     {
+        if (_quarantinedViews is not null)
+        {
+            return _quarantinedViews[viewer];
+        }
+
         var side = viewer switch
         {
             ViewerScope.Player0 => KernelSide.Player0,
@@ -893,7 +1025,7 @@ public sealed partial class AuthoritySession : IDisposable
             own = _domains
                 .Where(p => _sides[p.Key] == ownSide)
                 .OrderBy(p => p.Key)
-                .Select(p => BuildOwnerUnit(p.Key, p.Value))
+                .Select(p => BuildOwnerUnit(p.Key, p.Value, viewer))
                 .ToArray();
         }
 
@@ -931,21 +1063,23 @@ public sealed partial class AuthoritySession : IDisposable
                     Cell = u.Cell,
                     Hp = u.Hp,
                     MaxHp = u.MaxHp,
-                    Dead = u.Dead,
+                Dead = _match.IsDead(u.Id),
                     Acted = u.Acted,
                     Progress = u.Progress,
                     TickTarget = u.TickTarget,
                     RoleId = _roleIdentities.TryGetValue(u.Id, out var role) ? role.Id : null,
                     RoleName = _roleIdentities.TryGetValue(u.Id, out var namedRole) ? namedRole.Name : null,
                     CurrentWeaponId = u.Current?.Profile.Id,
-                    HasHiddenReserve = u.Reserve is { Revealed: false },
+                    HasHiddenReserve = u.Reserve is { } reserve
+                        && !(_match.State.Registry.Find(StateSubjects.Weapon(u.Id, reserve.InstanceId))
+                            is { Kind: RegistryRecordKind.Weapon, Revealed: true }),
                     RevealedWeaponIds = _projector.RevealedWeaponIds(u.Id),
                 })
                 .ToArray(),
         };
     }
 
-    private OwnerUnitProjection BuildOwnerUnit(UnitId unitId, CharacterDomain domain)
+    private OwnerUnitProjection BuildOwnerUnit(UnitId unitId, CharacterDomain domain, ViewerScope viewer)
     {
         var resource = domain.CaptureResource();
         var modules = domain.Modules
@@ -1016,8 +1150,9 @@ public sealed partial class AuthoritySession : IDisposable
                 Modules = modules,
                 Readouts = readouts,
                 World = BuildWorldDetails(domain.CaptureResourceDetails()),
-                StateFacts = BuildOwnerStateFacts(unitId.Value),
+                StateFacts = BuildOwnerStateFacts(unitId.Value, viewer),
                 RegisteredSlots = BuildOwnerRegisteredSlots(unitId.Value),
+                DomainEvents = BuildOwnerDomainEvents(domain, viewer),
             },
             CurrentWeaponId = unit?.Current?.Profile.Id,
             ReserveWeaponId = unit?.Reserve?.Profile.Id,
@@ -1033,7 +1168,7 @@ public sealed partial class AuthoritySession : IDisposable
             || subject.StartsWith(root + "/", StringComparison.Ordinal);
     }
 
-    private IReadOnlyList<ProjectedStateFact> BuildOwnerStateFacts(int unitId)
+    private IReadOnlyList<ProjectedStateFact> BuildOwnerStateFacts(int unitId, ViewerScope viewer)
     {
         return _match.State.Facts.Export()
             .Where(entry => IsOwnerSubject(entry.Subject, unitId))
@@ -1046,6 +1181,7 @@ public sealed partial class AuthoritySession : IDisposable
                     StateFactKind.Frozen => ProjectedStateFactKind.Frozen,
                     StateFactKind.Dead => ProjectedStateFactKind.Dead,
                     StateFactKind.Lost => ProjectedStateFactKind.Lost,
+                    StateFactKind.OrderStage => ProjectedStateFactKind.OrderStage,
                     _ => throw new InvalidOperationException("Unknown state fact kind."),
                 },
                 Value = entry.Value,
@@ -1056,6 +1192,12 @@ public sealed partial class AuthoritySession : IDisposable
                 Visibility = entry.Visibility == StateFactVisibility.Public
                     ? ProjectedStateFactVisibility.Public
                     : ProjectedStateFactVisibility.OwnerPrivate,
+                Stage = entry.OrderStage?.State.ToString(),
+                SchedulerTick = entry.OrderStage?.SchedulerTick,
+                StageIndex = entry.OrderStage?.StageIndex,
+                StageName = entry.OrderStage?.StageName,
+                StageOk = entry.OrderStage?.StageOk,
+                CauseSequence = _projector.CauseSequenceOf(viewer, entry.CauseEventId),
             })
             .ToArray();
     }
@@ -1064,6 +1206,7 @@ public sealed partial class AuthoritySession : IDisposable
     {
         return _match.State.Registry.Records
             .Where(record => IsOwnerSubject(record.Subject, unitId))
+            .Where(record => record.Kind != RegistryRecordKind.Weapon)
             .Select(record => new ProjectedRegisteredSlot
             {
                 Subject = record.Subject,
@@ -1072,6 +1215,7 @@ public sealed partial class AuthoritySession : IDisposable
                     RegistryRecordKind.Entity => ProjectedRegistryRecordKind.Entity,
                     RegistryRecordKind.ActionSlot => ProjectedRegistryRecordKind.ActionSlot,
                     RegistryRecordKind.AbilitySource => ProjectedRegistryRecordKind.AbilitySource,
+                    RegistryRecordKind.OrderExecution => ProjectedRegistryRecordKind.OrderExecution,
                     _ => throw new InvalidOperationException("Unknown registry record kind."),
                 },
                 OwnerSubject = record.OwnerSubject,
@@ -1248,6 +1392,87 @@ public sealed partial class AuthoritySession : IDisposable
         };
     }
 
+    private IReadOnlyList<ProjectedDomainEvent> BuildOwnerDomainEvents(CharacterDomain domain, ViewerScope viewer)
+        => domain.Events.Select(domainEvent => MapDomainEvent(domain.Id.Value, domainEvent, viewer)).ToArray();
+
+    private ProjectedDomainEvent MapDomainEvent(int domainId, DomainEvent domainEvent, ViewerScope viewer)
+    {
+        ProjectedDomainEvent Base(ProjectedDomainEventKind kind) => new()
+        {
+            DomainId = domainId,
+            Sequence = domainEvent.Sequence,
+            CauseSequence = _projector.CauseSequenceOf(viewer, domainEvent.CauseEventId),
+            Kind = kind,
+        };
+
+        return domainEvent switch
+        {
+            ProducerProducedEvent produced => Base(ProjectedDomainEventKind.ProducerProduced) with
+            {
+                ModuleId = produced.Module.Value,
+                Amount = produced.Amount,
+                Buffered = produced.Buffered,
+            },
+            ResourceDeliveredEvent delivered => Base(ProjectedDomainEventKind.ResourceDelivered) with
+            {
+                ModuleId = delivered.Module.Value,
+                Amount = delivered.Amount,
+                Shape = delivered.Shape?.Value,
+                Liquid = (int)delivered.Liquid,
+                Detail = delivered.OutputKind.ToString(),
+            },
+            ProducerDeliveryBlockedEvent blocked => Base(ProjectedDomainEventKind.ProducerDeliveryBlocked) with
+            {
+                ModuleId = blocked.Module.Value,
+                Buffered = blocked.Buffered,
+            },
+            OrderMonitorRefreshedEvent refreshed => Base(ProjectedDomainEventKind.OrderMonitorRefreshed) with
+            {
+                ModuleId = refreshed.Module.Value,
+                Feasible = refreshed.Feasible,
+                ErrorCode = refreshed.ErrorCode,
+                Detail = refreshed.Reason.ToString(),
+            },
+            OrderStageTransitionedEvent stage => Base(ProjectedDomainEventKind.OrderStageTransitioned) with
+            {
+                ModuleId = stage.Module.Value,
+                SchedulerTick = stage.SchedulerTick,
+                State = stage.State.ToString(),
+                StageIndex = stage.StageIndex,
+                StageName = stage.StageName,
+                StageOk = stage.StageOk,
+                DeliveredJars = stage.DeliveredJars,
+                TotalJars = stage.TotalJars,
+            },
+            OrderMacroCompletedEvent completed => Base(ProjectedDomainEventKind.OrderMacroCompleted) with
+            {
+                ModuleId = completed.Module.Value,
+                DeliveredJars = completed.DeliveredJars,
+                TotalJars = completed.TotalJars,
+                Detail = completed.Outcome.ToString(),
+            },
+            AssemblyChangedDomainEvent assembly => Base(ProjectedDomainEventKind.AssemblyChanged) with
+            {
+                ModuleId = assembly.Change.ModuleId.Value,
+                AssemblyVersion = assembly.Change.AssemblyVersion,
+                Detail = $"{assembly.Change.Kind}/{assembly.Change.ModuleKind}",
+            },
+            DomainFrozenEvent frozen => Base(ProjectedDomainEventKind.DomainFrozen) with
+            {
+                Detail = frozen.Reason,
+            },
+            ResourceTransferredDomainEvent transferred => Base(ProjectedDomainEventKind.ResourceTransferred) with
+            {
+                CounterpartDomainId = transferred.Counterpart.Value,
+                TransferDirection = transferred.Direction == ResourceTransferDirection.Outgoing
+                    ? ProjectedResourceTransferDirection.Outgoing
+                    : ProjectedResourceTransferDirection.Incoming,
+                Amount = transferred.MovedJars,
+            },
+            _ => throw new InvalidOperationException("Unknown domain event type: " + domainEvent.GetType().Name),
+        };
+    }
+
     private static ProjectedWeapon BuildProjectedWeapon(string id, DuelWeaponDefinition? definition)
     {
         var damage = definition?.DamagePerHit ?? 0;
@@ -1403,6 +1628,9 @@ public sealed partial class AuthoritySession : IDisposable
 
     private void SyncLifecycle()
     {
+        // Lifecycle freeze caused by a committed death cites the UnitDied kernel event of the
+        // batch being projected; failures/setup-rooted freezes stay root-caused without an event.
+        var pending = _match.Events.Skip(_projectedEventCursor).ToArray();
         foreach (var pair in _domains.OrderBy(p => p.Key))
         {
             if (pair.Value.IsFrozen)
@@ -1411,14 +1639,18 @@ public sealed partial class AuthoritySession : IDisposable
             }
 
             var unit = _match.State.Battle.Find(pair.Key);
-            if (unit is null || unit.Dead)
+            if (unit is null || _match.IsDead(pair.Key))
             {
-                pair.Value.Freeze("unit-died");
+                var diedEventId = pending
+                    .Where(entry => entry.Event is UnitDied died && died.Unit == pair.Key)
+                    .Select(entry => (int?)entry.Sequence)
+                    .LastOrDefault();
+                pair.Value.Freeze("unit-died", diedEventId);
             }
         }
     }
 
-    private void OnKernelTickEnded(MatchState state, int worldTick)
+    private void OnKernelTickEnded(MatchState state, int worldTick, int? causeEventId)
     {
         // Kernel WorldTick is round-relative and resets when a round settles. Character-domain
         // production/refresh requires a monotonic world timeline, so the authority maintains
@@ -1442,13 +1674,13 @@ public sealed partial class AuthoritySession : IDisposable
             }
 
             var unit = state.Battle.Find(pair.Key);
-            if (unit is null || unit.Dead)
+            if (unit is null || _match.IsDead(pair.Key))
             {
-                domain.Freeze("unit-died");
+                domain.Freeze("unit-died", causeEventId);
                 continue;
             }
 
-            domain.OnWorldTickEnd(globalTick);
+            domain.OnWorldTickEnd(globalTick, causeEventId);
         }
     }
 
@@ -1545,19 +1777,115 @@ public sealed partial class AuthoritySession : IDisposable
 
     private sealed class TickBridge(AuthoritySession owner) : ITickEndObserver
     {
-        public void OnTickEnded(MatchState state, int worldTick) => owner.OnKernelTickEnded(state, worldTick);
+        public void OnTickEnded(MatchState state, int worldTick, int? causeEventId)
+            => owner.OnKernelTickEnded(state, worldTick, causeEventId);
     }
 
     private sealed class OrderBridge(
         AuthoritySession owner,
         int maxSchedulerTicks,
-        IReadOnlyDictionary<string, SkillDefinition> skills) : IOrderActionPort
+        IReadOnlyDictionary<string, SkillDefinition> skills)
+        : IOrderActionPort, IPrepSwapEffectPort, IPrepSwapPreviewPort
     {
+        private Dictionary<UnitId, CharacterDomain>? _previewDomains;
+
         public int MaxSchedulerTicks { get; } = maxSchedulerTicks;
+
+        /// <summary>Starts one kernel preview/gate simulation; no preview world survives it.</summary>
+        public void BeginPreviewSimulation() => DisposePreviewDomains();
+
+        public void EndPreviewSimulation() => DisposePreviewDomains();
+
+        private void DisposePreviewDomains()
+        {
+            var domains = _previewDomains;
+            _previewDomains = null;
+            if (domains is null)
+            {
+                return;
+            }
+
+            foreach (var domain in domains.Values)
+            {
+                try
+                {
+                    domain.Dispose();
+                }
+                catch
+                {
+                    // A preview fork is abandoned; cleanup cannot change the reported outcome.
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gate/preview twin of <see cref="OnPrepSwapResolved"/>. It runs on private forks of
+        /// the active domains so a later order step is checked against the post-transfer world
+        /// without touching the confirmed domains or the real submission transaction.
+        /// </summary>
+        public bool OnPrepSwapPreview(UnitId actor, UnitId target)
+        {
+            if (!owner.ActiveDomains.ContainsKey(actor) || !owner.ActiveDomains.ContainsKey(target))
+            {
+                return true;
+            }
+
+            if (_previewDomains is null)
+            {
+                var forks = new Dictionary<UnitId, CharacterDomain>();
+                try
+                {
+                    foreach (var pair in owner.ActiveDomains.OrderBy(p => p.Key))
+                    {
+                        forks[pair.Key] = pair.Value.CreateFork();
+                    }
+                }
+                catch
+                {
+                    foreach (var domain in forks.Values)
+                    {
+                        try
+                        {
+                            domain.Dispose();
+                        }
+                        catch
+                        {
+                            // Preserve the fork failure.
+                        }
+                    }
+                    throw;
+                }
+                _previewDomains = forks;
+            }
+
+            var outcome = _previewDomains[actor].TransferResourcesTo(_previewDomains[target]);
+            return outcome != ResourceTransferAttempt.Faulted;
+        }
+
+        /// <summary>
+        /// The legal Kernel swap has already happened in the staged state. The attached event
+        /// runs immediately on the same isolated domains, so a following order step in this
+        /// plan sees the post-transfer resources. NotEligible leaves a pure swap. Fault keeps
+        /// the completed swap/partial transfer and stops later steps; Authority then adopts
+        /// those staged worlds and enters its existing non-recoverable Faulted terminal.
+        /// </summary>
+        public bool OnPrepSwapResolved(UnitId actor, UnitId target, int causeEventId)
+        {
+            DisposePreviewDomains();
+            if (!owner.ActiveDomains.TryGetValue(actor, out var source)
+                || !owner.ActiveDomains.TryGetValue(target, out var destination))
+            {
+                return true;
+            }
+
+            var outcome = source.TransferResourcesTo(destination, causeEventId);
+            return outcome != ResourceTransferAttempt.Faulted;
+        }
 
         public OrderActionPreview PreviewOrder(OrderActionRequest request)
         {
-            if (!owner.ActiveDomains.TryGetValue(request.Actor, out var domain))
+            var domains = _previewDomains ?? owner.ActiveDomains;
+            if (!domains.TryGetValue(request.Actor, out var domain))
             {
                 return new OrderActionPreview(KernelReadiness.NotFound, 0, 0);
             }
@@ -1580,7 +1908,8 @@ public sealed partial class AuthoritySession : IDisposable
             var result = domain.ExecuteOrderAction(
                 new ModuleInstanceId(request.OrderId),
                 request.ReadoutVersion,
-                Math.Max(1, MaxSchedulerTicks));
+                Math.Max(1, MaxSchedulerTicks),
+                request.CauseEventId);
             if (result.Execution is not { } execution)
             {
                 return new OrderActionExecution(OrderActionOutcome.NotStarted, 0, 0, 0, 0);
@@ -1594,8 +1923,36 @@ public sealed partial class AuthoritySession : IDisposable
                 execution.ActualCost)
             {
                 Skill = skill,
+                Stages = execution.Stages.Select(MapStage).ToArray(),
             };
         }
+
+        private static OrderStageTransition MapStage(OrderStageObservation stage) => new(
+            stage.SchedulerTick,
+            MapStageState(stage.State),
+            stage.StageIndex,
+            stage.StageName,
+            stage.StageOk,
+            stage.StepCount,
+            stage.EventCount,
+            stage.DeliveredJars,
+            stage.TotalJars,
+            stage.ActualCost);
+
+        private static KernelStageState MapStageState(CharStageState state) => state switch
+        {
+            CharStageState.Created => KernelStageState.Created,
+            CharStageState.Locked => KernelStageState.Locked,
+            CharStageState.Ready => KernelStageState.Ready,
+            CharStageState.WaitingBench => KernelStageState.WaitingBench,
+            CharStageState.Operating => KernelStageState.Operating,
+            CharStageState.Gate => KernelStageState.Gate,
+            CharStageState.Delivered => KernelStageState.Delivered,
+            CharStageState.Aborted => KernelStageState.Aborted,
+            CharStageState.Failed => KernelStageState.Failed,
+            CharStageState.Faulted => KernelStageState.Faulted,
+            _ => KernelStageState.Faulted,
+        };
 
         private OrderSkillSpec? ResolveSkill(CharacterDomain domain, int orderId)
         {

@@ -25,7 +25,14 @@ internal enum OrderActionOutcome
     Cancelled = 7,
 }
 
-internal sealed record OrderActionRequest(UnitId Actor, int OrderId, string ReadoutVersion);
+internal sealed record OrderActionRequest(UnitId Actor, int OrderId, string ReadoutVersion)
+{
+    /// <summary>
+    /// Global id of the kernel event that triggered this call (the action step event during
+    /// execution). Domain events emitted by the order macro carry it as their causal anchor.
+    /// </summary>
+    public int? CauseEventId { get; init; }
+}
 
 /// <summary>
 /// Neutral, content-resolved description of the skill bound to one order definition.
@@ -47,6 +54,37 @@ internal sealed record OrderActionPreview(OrderActionReadiness Readiness, int To
     public OrderSkillSpec? Skill { get; init; }
 }
 
+/// <summary>Neutral scheduler state reported by one order-macro stage observation.</summary>
+internal enum OrderStageState
+{
+    Created = 0,
+    Locked = 1,
+    Ready = 2,
+    WaitingBench = 3,
+    Operating = 4,
+    Gate = 5,
+    Delivered = 6,
+    Aborted = 7,
+    Failed = 8,
+    Faulted = 9,
+}
+
+/// <summary>
+/// One stage transition observed at the order-macro boundary and carried back through the
+/// order port. The kernel records it as state facts/registry + a fact-owned owner event.
+/// </summary>
+internal sealed record OrderStageTransition(
+    int SchedulerTick,
+    OrderStageState State,
+    int StageIndex,
+    string StageName,
+    bool StageOk,
+    int StepCount,
+    int EventCount,
+    int DeliveredJars,
+    int TotalJars,
+    int ActualCost);
+
 internal sealed record OrderActionExecution(
     OrderActionOutcome Outcome,
     int DeliveredJars,
@@ -55,6 +93,9 @@ internal sealed record OrderActionExecution(
     int ActualCost)
 {
     public OrderSkillSpec? Skill { get; init; }
+
+    /// <summary>Ordered stage transitions observed while the macro ran; empty if not reported.</summary>
+    public IReadOnlyList<OrderStageTransition>? Stages { get; init; }
 }
 
 /// <summary>
@@ -67,6 +108,27 @@ internal interface IOrderActionPort
     OrderActionPreview PreviewOrder(OrderActionRequest request);
 
     OrderActionExecution ExecuteOrder(OrderActionRequest request);
+}
+
+/// <summary>
+/// Optional synchronous side-effect hook invoked after a real prep.swap has exchanged the two
+/// cells. Returning false means the attached event faulted: the already completed swap remains,
+/// but no later step in the same plan may execute (ADR-0029).
+/// </summary>
+internal interface IPrepSwapEffectPort
+{
+    /// <param name="causeEventId">Global id of the UnitsSwapped event emitted by this step.</param>
+    bool OnPrepSwapResolved(UnitId actor, UnitId target, int causeEventId);
+}
+
+/// <summary>
+/// Optional preview-side probe for the same attached swap event. Preview runs on the kernel's
+/// cloned state; the implementation must keep its own backing state isolated and return false
+/// only when the event would fault and stop later steps.
+/// </summary>
+internal interface IPrepSwapPreviewPort
+{
+    bool OnPrepSwapPreview(UnitId actor, UnitId target);
 }
 
 /// <summary>
@@ -88,5 +150,9 @@ internal enum AssemblyChangeTrigger
 /// </summary>
 internal interface ITickEndObserver
 {
-    void OnTickEnded(MatchState state, int worldTick);
+    /// <summary>
+    /// Called after a committed tick command; <paramref name="causeEventId"/> is the global id
+    /// of that command's TickAdvanced event so domain tick effects can cite their cause.
+    /// </summary>
+    void OnTickEnded(MatchState state, int worldTick, int? causeEventId);
 }

@@ -71,6 +71,8 @@ internal static class KernelCanonical
         {
             w.WriteLong(logged.Revision);
             w.WriteInt(logged.Sequence);
+            w.WriteBool(logged.CauseEventId is not null);
+            if (logged.CauseEventId is int causeEventId) w.WriteInt(causeEventId);
             WriteEvent(w, logged.Event);
         }
 
@@ -220,6 +222,13 @@ internal static class KernelCanonical
             w.WriteLong(fact.Revision);
             w.WriteInt(fact.RegisteredTick);
             w.WriteInt((int)fact.Visibility);
+            w.WriteBool(fact.CauseEventId is not null);
+            if (fact.CauseEventId is int causeEventId) w.WriteInt(causeEventId);
+            w.WriteBool(fact.OrderStage is not null);
+            if (fact.OrderStage is OrderStageTransition orderStage)
+            {
+                WriteOrderStage(w, orderStage);
+            }
         }
 
         var records = state.Registry.Records.ToArray();
@@ -243,7 +252,23 @@ internal static class KernelCanonical
             if (record.OrderId is int orderId) w.WriteInt(orderId);
             w.WriteBool(record.WeaponSkill is not null);
             if (record.WeaponSkill is SkillProfile weaponSkill) WriteSkillProfile(w, weaponSkill);
+            w.WriteBool(record.OrderStage is not null);
+            if (record.OrderStage is OrderStageTransition orderStage) WriteOrderStage(w, orderStage);
         }
+    }
+
+    private static void WriteOrderStage(CanonicalWriter w, OrderStageTransition stage)
+    {
+        w.WriteInt(stage.SchedulerTick);
+        w.WriteInt((int)stage.State);
+        w.WriteInt(stage.StageIndex);
+        w.WriteString(stage.StageName);
+        w.WriteBool(stage.StageOk);
+        w.WriteInt(stage.StepCount);
+        w.WriteInt(stage.EventCount);
+        w.WriteInt(stage.DeliveredJars);
+        w.WriteInt(stage.TotalJars);
+        w.WriteInt(stage.ActualCost);
     }
 
     private static void WriteNullableWeaponState(CanonicalWriter w, WeaponState? weapon)
@@ -388,6 +413,12 @@ internal static class KernelCanonical
                 w.WriteInt(e.FromVersion);
                 w.WriteInt(e.ToVersion);
                 w.WriteInt((int)e.Trigger);
+                break;
+            case OrderStageReached e:
+                w.WriteString("OrderStageReached");
+                WriteUnitId(w, e.Actor);
+                w.WriteInt(e.OrderId);
+                WriteOrderStage(w, e.Stage);
                 break;
             case OrderActionResolved e:
                 w.WriteString("OrderActionResolved");

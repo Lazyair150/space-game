@@ -319,6 +319,26 @@ public sealed class ContentModelTests
         Assert.Equal("order.liquid.mixed", mixedError.Code);
         Assert.Equal("order.requirements", mixedError.Path);
         Assert.Contains("Yin and Yang", mixedError.Message, StringComparison.Ordinal);
+
+        var oversized = new OrderModuleDefinition(
+            "order-ten",
+            OrderType.A,
+            [new OrderRequirement(DomainFixtures.Wood, LiquidKind.Yin, 10)]);
+        var oversizedError = Assert.Single(ContentValidation.Validate(oversized, shapes));
+        Assert.Equal("order.requirements.totalTooLarge", oversizedError.Code);
+
+        var lineShapes = shapes.Shapes.OrderBy(shape => shape.Id.Value, StringComparer.Ordinal).Take(5).ToArray();
+        var lines = new List<OrderRequirement>();
+        foreach (var shape in lineShapes)
+        {
+            lines.Add(new OrderRequirement(shape.Id, LiquidKind.Empty, 1));
+            lines.Add(new OrderRequirement(shape.Id, LiquidKind.Yin, 1));
+        }
+        Assert.Equal(10, lines.Count);
+        var manyTypes = new OrderModuleDefinition("order-many-types", OrderType.A, lines);
+        var manyErrors = ContentValidation.Validate(manyTypes, shapes);
+        Assert.Contains(manyErrors, e => e.Code == "order.requirements.tooManyTypes");
+        Assert.Contains(manyErrors, e => e.Code == "order.requirements.totalTooLarge");
     }
 
     [Fact]

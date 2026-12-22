@@ -51,13 +51,55 @@ public enum OrderMacroOutcome
     Cancelled = 7,
 }
 
+/// <summary>
+/// Backend-neutral scheduler state of one order macro observation. Mirrors the embedded
+/// engine's state names without leaking engine types through the port.
+/// </summary>
+public enum OrderExecutionStageState
+{
+    Created = 0,
+    Locked = 1,
+    Ready = 2,
+    WaitingBench = 3,
+    Operating = 4,
+    Gate = 5,
+    Delivered = 6,
+    Aborted = 7,
+    Failed = 8,
+    Faulted = 9,
+}
+
+/// <summary>
+/// One observed stage transition during a bounded order macro. <see cref="SchedulerTick"/> is
+/// the scheduler round ordinal inside this macro (0 = start snapshot, n = after nth round).
+/// These are observations reported by the backend, never a second authority.
+/// </summary>
+public sealed record OrderStageObservation(
+    int SchedulerTick,
+    OrderExecutionStageState State,
+    int StageIndex,
+    string StageName,
+    bool StageOk,
+    int StepCount,
+    int EventCount,
+    int DeliveredJars,
+    int TotalJars,
+    int ActualCost);
+
 public sealed record OrderExecutionView(
     OrderMacroOutcome Outcome,
     string? ErrorCode,
     int DeliveredJars,
     int TotalJars,
     int EventCount,
-    int ActualCost);
+    int ActualCost)
+{
+    /// <summary>
+    /// Ordered stage transitions observed while the macro ran (start snapshot, each changed
+    /// stage/state, and the terminal/abort state). Empty for backends that do not report them.
+    /// </summary>
+    public IReadOnlyList<OrderStageObservation> Stages { get; init; } = [];
+}
 
 public sealed record ResourceLiquidStockView(LiquidKind Liquid, int Count, int AvailableCount);
 
@@ -197,6 +239,24 @@ public interface IForkableCharacterDomainBackend : ICharacterDomainBackend
     /// and must not be disposed by the domain.
     /// </summary>
     bool RetainAfterFork(ICharacterDomainBackend adoptedFork) => false;
+}
+
+/// <summary>Outcome of the optional resource-transfer capability between two character backends.</summary>
+public enum ResourceTransferAttempt
+{
+    /// <summary>The pair cannot form a resource-transfer event; an otherwise legal swap is only a swap.</summary>
+    NotEligible = 0,
+    Completed = 1,
+    Faulted = 2,
+}
+
+/// <summary>
+/// Optional cross-world capability. The source backend owns the deterministic macro-event plan;
+/// the target stays behind this port so the character layer never sees v3 types (ADR-0029).
+/// </summary>
+public interface ICharacterDomainResourceTransferBackend
+{
+    ResourceTransferAttempt ExecuteResourceTransfer(ICharacterDomainBackend target);
 }
 
 public sealed record CharacterDomainBackendSpec(ShapeCatalog Shapes, CharacterDomainSetup Setup);

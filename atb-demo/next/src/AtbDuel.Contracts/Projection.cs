@@ -54,6 +54,7 @@ public enum ProjectedEventKind
     UnitRemoved = 16,
     UnitAdvanced = 17,
     GameEnded = 18,
+    OrderStageReached = 19,
 }
 
 public sealed record ModuleProjection
@@ -225,6 +226,8 @@ public enum ProjectedStateFactKind
     Frozen = 1,
     Dead = 2,
     Lost = 3,
+    /// <summary>Latest observed order-execution stage on an order-instance subject (owner-only).</summary>
+    OrderStage = 4,
 }
 
 public enum ProjectedStateFactVisibility
@@ -244,6 +247,71 @@ public sealed record ProjectedStateFact
     public required int Revision { get; init; }
     public required int Tick { get; init; }
     public required ProjectedStateFactVisibility Visibility { get; init; }
+    /// <summary>Order-stage facts only: observed scheduler state name (e.g. Operating, Delivered).</summary>
+    public string? Stage { get; init; }
+    /// <summary>Order-stage facts only: scheduler round ordinal inside the macro.</summary>
+    public int? SchedulerTick { get; init; }
+    public int? StageIndex { get; init; }
+    public string? StageName { get; init; }
+    public bool? StageOk { get; init; }
+    /// <summary>
+    /// Causal link within the owner's event stream: Sequence of the owning viewer's event that
+    /// caused this fact write (null if command-rooted or not visible in that stream).
+    /// </summary>
+    public long? CauseSequence { get; init; }
+}
+
+public enum ProjectedDomainEventKind
+{
+    ProducerProduced = 0,
+    ResourceDelivered = 1,
+    ProducerDeliveryBlocked = 2,
+    OrderMonitorRefreshed = 3,
+    OrderStageTransitioned = 4,
+    OrderMacroCompleted = 5,
+    AssemblyChanged = 6,
+    DomainFrozen = 7,
+    ResourceTransferred = 8,
+}
+
+public enum ProjectedResourceTransferDirection
+{
+    Outgoing = 0,
+    Incoming = 1,
+}
+
+/// <summary>
+/// Owner-only character-domain event with its unified causal anchor. Identity is
+/// (<see cref="DomainId"/>, <see cref="Sequence"/>); <see cref="CauseSequence"/> points to the
+/// Sequence of the kernel event in the owner's event stream that caused it, so domain and
+/// kernel events form one causal graph inside the owner's projection. Public/spectator
+/// projections never carry this list.
+/// </summary>
+public sealed record ProjectedDomainEvent
+{
+    public required int DomainId { get; init; }
+    public required int Sequence { get; init; }
+    public long? CauseSequence { get; init; }
+    public required ProjectedDomainEventKind Kind { get; init; }
+    public int? ModuleId { get; init; }
+    public int? Amount { get; init; }
+    public int? Buffered { get; init; }
+    public string? Shape { get; init; }
+    public int? Liquid { get; init; }
+    public string? State { get; init; }
+    public bool? Feasible { get; init; }
+    public string? ErrorCode { get; init; }
+    public int? StageIndex { get; init; }
+    public string? StageName { get; init; }
+    public bool? StageOk { get; init; }
+    public int? SchedulerTick { get; init; }
+    public int? DeliveredJars { get; init; }
+    public int? TotalJars { get; init; }
+    public int? AssemblyVersion { get; init; }
+    /// <summary>Counterpart character domain for an owner-private resource transfer event.</summary>
+    public int? CounterpartDomainId { get; init; }
+    public ProjectedResourceTransferDirection? TransferDirection { get; init; }
+    public string? Detail { get; init; }
 }
 
 public enum ProjectedRegistryRecordKind
@@ -251,6 +319,7 @@ public enum ProjectedRegistryRecordKind
     Entity = 0,
     ActionSlot = 1,
     AbilitySource = 2,
+    OrderExecution = 3,
 }
 
 public enum ProjectedAbilitySourceKind
@@ -357,6 +426,8 @@ public sealed record OwnerDomainProjection
     public required IReadOnlyList<ProjectedStateFact> StateFacts { get; init; }
     /// <summary>Owner-only push-registration records for this unit's subjects.</summary>
     public required IReadOnlyList<ProjectedRegisteredSlot> RegisteredSlots { get; init; }
+    /// <summary>Owner-only domain events causally anchored to kernel event ids.</summary>
+    public required IReadOnlyList<ProjectedDomainEvent> DomainEvents { get; init; }
 }
 
 /// <summary>
@@ -421,6 +492,19 @@ public sealed record ProjectedEvent
     public string? WeaponId { get; init; }
     public string? OtherWeaponId { get; init; }
     public string? Detail { get; init; }
+    /// <summary>Order-stage events only: scheduler round ordinal inside that order macro.</summary>
+    public int? SchedulerTick { get; init; }
+    /// <summary>Order-stage events only: embedded scheduler stage index/name and pass flag.</summary>
+    public int? StageIndex { get; init; }
+    public string? StageName { get; init; }
+    public bool? StageOk { get; init; }
+    /// <summary>
+    /// Causal link within this viewer's own stream: the Sequence of the event in the same
+    /// viewer stream that directly caused this event; null when the cause is not visible to
+    /// this viewer or the event is command-rooted. Never a global kernel counter, so hidden
+    /// events cannot be inferred from gaps.
+    /// </summary>
+    public long? CauseSequence { get; init; }
 }
 
 /// <summary>

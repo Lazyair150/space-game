@@ -60,6 +60,7 @@ public enum ProducerOutputKind
 {
     Liquid = 0,
     Jar = 1,
+    EmptyJar = 2,
 }
 
 /// <summary>
@@ -132,11 +133,15 @@ public sealed record RoleWorldConstructDefinition(
 
 /// <summary>Factory loadout references; runtime instances are still created per unit during compile.</summary>
 public sealed record RoleConstructDefaults(
-    string ProducerId,
+    IReadOnlyList<string> ProducerIds,
     string WorkbenchId,
     string OrderId,
     string CurrentWeaponId,
-    string ReserveWeaponId);
+    string ReserveWeaponId)
+{
+    /// <summary>Compatibility alias for the first default producer; new content owns the full ordered list.</summary>
+    public string ProducerId => ProducerIds is { Count: > 0 } ? ProducerIds[0] : string.Empty;
+}
 
 /// <summary>
 /// Role definition. Public battle-card attributes, intrinsic world parameters, and factory

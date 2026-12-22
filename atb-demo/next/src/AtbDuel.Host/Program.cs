@@ -34,13 +34,20 @@ var configuredUrl = Environment.GetEnvironmentVariable("ATBDUEL_HOST_URL")
 builder.WebHost.UseUrls(configuredUrl);
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
+var fixtureMode = string.Equals(
+    Environment.GetEnvironmentVariable(LocalDuelService.FixtureModeEnvironmentVariable),
+    "1",
+    StringComparison.Ordinal);
+var hotSeatMode = string.Equals(
+    Environment.GetEnvironmentVariable(LocalDuelService.HotSeatModeEnvironmentVariable),
+    "1",
+    StringComparison.Ordinal);
+
 builder.Services.AddSingleton(hostContent);
 builder.Services.AddSingleton(serviceProvider => new LocalDuelLoop(
     serviceProvider.GetRequiredService<HostContentRuntime>(),
-    string.Equals(
-        Environment.GetEnvironmentVariable(LocalDuelService.FixtureModeEnvironmentVariable),
-        "1",
-        StringComparison.Ordinal)));
+    fixtureMode,
+    hotSeatMode));
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
@@ -53,10 +60,37 @@ app.UseStaticFiles();
 
 app.MapGet("/api/meta", (HostContentRuntime content) => Results.Ok(new HostMetaDto(
     AtbDuelApi.Version,
-    "ATB 双人对决 · 双人热座 + 库式整备",
-    "双人本地热座：P0→P1 各自编成任意人数与库式整备，再由 Authority 一次编译并开始真实战斗",
-    "内容来自唯一 base 2.5 包；准备与战斗都经 Authority/LocalDuelLoop。整备只在 Preparing 阶段有效，开战后冻结。",
-    content.ToMeta())));
+    hotSeatMode ? "ATB 双人对决 · 双人热座战斗 + 库式整备" : "ATB 双人对决 · 双人整备 + 对手 AI",
+    hotSeatMode
+        ? "双人本地热座：P0→P1 各自编成任意人数与库式整备；开战后按待行动席位交接设备，包含计划预览、订单阶段回传、状态事实与因果事件"
+        : "双人本地热座：P0→P1 各自编成任意人数与库式整备，再由 Authority 一次编译并开始真实战斗",
+    hotSeatMode
+        ? "内容来自唯一 base 2.5 包；准备与战斗都经 Authority/LocalDuelLoop。整备只在 Preparing 阶段有效，开战后冻结。当前为双人热座战斗（play.bat 默认）。"
+        : "内容来自唯一 base 2.5 包；准备与战斗都经 Authority/LocalDuelLoop。整备只在 Preparing 阶段有效，开战后冻结。当前对手由基线 AI 驱动（设置 ATBDUEL_HOST_HOTSEAT=1 可切换双人热座战斗）。",
+    content.ToMeta(),
+    hotSeatMode,
+    new HostCatalogDto(
+        content.Document.Weapons.Select(weapon => new HostCatalogWeaponDto(
+            weapon.Id,
+            weapon.Name,
+            weapon.Category,
+            weapon.HitCount,
+            weapon.DamagePerHit,
+            weapon.Range,
+            weapon.TargetMode.ToString(),
+            weapon.TickModifier)).ToArray(),
+        content.Document.Skills.Select(skill => new HostCatalogSkillDto(
+            skill.Id,
+            skill.Name,
+            skill.Category,
+            skill.Effect.ToString(),
+            skill.TargetSide.ToString(),
+            skill.TargetMode.ToString(),
+            skill.Range,
+            skill.Value,
+            skill.MaxTargets,
+            skill.AllowSelf)).ToArray(),
+        content.Document.Roles.Select(role => new HostCatalogRoleDto(role.Id, role.Name)).ToArray()))));
 
 app.MapGet("/api/state", (LocalDuelLoop host) => Results.Ok(host.GetState()));
 
@@ -74,6 +108,41 @@ app.MapGet("/api/replay", (LocalDuelLoop host) =>
 
 app.MapPost("/api/new", (HostNewGameRequest? request, LocalDuelLoop host) =>
     Results.Ok(host.Reset(request?.Seed)));
+
+app.MapPost("/api/handoff", (LocalDuelLoop host) => Results.Ok(host.Handoff()));
+
+app.MapGet("/api/session/export", (LocalDuelLoop host) =>
+{
+    try
+    {
+        return Results.Ok(host.ExportTranscript());
+    }
+    catch (InvalidOperationException exception)
+    {
+        return Results.Conflict(new { error = exception.Message });
+    }
+});
+
+app.MapPost("/api/session/import", (HostTranscriptDto? transcript, LocalDuelLoop host) =>
+{
+    if (transcript is null)
+    {
+        return Results.BadRequest(new { error = "Transcript body is required." });
+    }
+
+    try
+    {
+        return Results.Ok(host.ImportTranscript(transcript));
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+    catch (InvalidOperationException exception)
+    {
+        return Results.Conflict(new { error = exception.Message });
+    }
+});
 
 app.MapPost("/api/intent", (HostIntentRequest request, LocalDuelLoop host) =>
 {

@@ -26,6 +26,9 @@ internal sealed class ActionContext
     }
 
     public bool IsPreview { get; }
+    private bool _abortRemainingSteps;
+    public bool AbortRemainingStepsRequested => _abortRemainingSteps;
+    public void RequestAbortRemainingSteps() => _abortRemainingSteps = true;
     public ActionRegistry Registry { get; }
     public CapabilityRegistry Capabilities { get; }
     public ModuleKindRegistry Modules { get; }
@@ -38,6 +41,30 @@ internal sealed class ActionContext
 
     public bool IsDead(UnitId unitId) => Facts.Query(StateSubjects.Unit(unitId)).Dead;
     public bool IsFrozen(UnitId unitId) => Facts.Query(StateSubjects.Unit(unitId)).Frozen;
+
+    /// <summary>Global id of the most recent kernel event emitted in this command.</summary>
+    public int? CurrentEventId => _timing.CurrentEventId;
+
+    /// <summary>
+    /// Action slots are registered battle facts. A missing or non-existent slot makes actions
+    /// using that lock structurally unavailable instead of being assumed from the definition.
+    /// </summary>
+    public bool HasRegisteredActionSlot(UnitId actorId, ActionLockSlot slot)
+    {
+        if (State.Battle.Phase != KernelPhase.Battle)
+        {
+            return true;
+        }
+
+        var subject = StateSubjects.ActionSlot(actorId, slot);
+        var record = State.Registry.Find(subject);
+        var fact = Facts.Query(subject);
+        return record is { Kind: RegistryRecordKind.ActionSlot }
+               && record.LockSlot == slot
+               && fact.Exists
+               && !fact.Dead
+               && !fact.Frozen;
+    }
 
     /// <summary>Consumes only the ability slot pushed for the actor's current weapon instance.</summary>
     public SkillProfile? FindRegisteredWeaponSkill(UnitState actor)
@@ -75,13 +102,68 @@ internal sealed class ActionContext
         {
             Facts.SetTruth(
                 StateFactKind.Lost, subject, true,
-                subject, reason, Battle.WorldTick, StateFactVisibility.OwnerPrivate);
+                subject, reason, Battle.WorldTick, StateFactVisibility.OwnerPrivate, CurrentEventId);
+        }
+    }
+
+    /// <summary>Weapon reveal lives on the registered weapon record; the slot flag is a mirror.</summary>
+    public void MarkWeaponRevealed(UnitId owner, WeaponInstanceId weapon)
+        => State.Registry.MarkWeaponRevealed(new WeaponInstanceId(owner, weapon.Ordinal));
+
+    /// <summary>Marks the consumed weapon record lost (capability exhausted) as a lifecycle fact.</summary>
+    public void MarkWeaponConsumed(UnitId owner, WeaponInstanceId weapon)
+    {
+        var subject = StateSubjects.Weapon(owner, weapon);
+        if (State.Registry.Find(subject) is { Kind: RegistryRecordKind.Weapon })
+        {
+            Facts.SetTruth(
+                StateFactKind.Lost, subject, true,
+                "kernel", "weapon-consumed", Battle.WorldTick, StateFactVisibility.OwnerPrivate, CurrentEventId);
+        }
+    }
+
+    /// <summary>
+    /// Records the stage transitions reported by the order macro on the installed order-instance
+    /// subject: latest stage on the registry record and as an owner-private state fact, plus one
+    /// fact-owned owner event per transition. Fails closed when the order instance was not
+    /// registered in the BeginBattle batch (no dynamic subjects are invented mid-battle).
+    /// </summary>
+    public void RecordOrderExecution(UnitId actorId, int orderId, IReadOnlyList<OrderStageTransition>? stages)
+    {
+        if (stages is null || stages.Count == 0)
+        {
+            return;
+        }
+
+        if (IsPreview)
+        {
+            throw new InvalidOperationException("Preview must not record order stage facts.");
+        }
+
+        var subject = StateSubjects.OrderRun(actorId, orderId);
+        if (State.Registry.Find(subject) is not { Kind: RegistryRecordKind.OrderExecution })
+        {
+            throw new InvalidOperationException(
+                $"Order instance subject {subject} was not registered at BeginBattle.");
+        }
+
+        foreach (var stage in stages)
+        {
+            State.Registry.SetOrderStage(subject, stage);
+            var eventId = Emit(new OrderStageReached(actorId, orderId, stage));
+            Facts.SetOrderStage(
+                subject,
+                stage,
+                "order-macro",
+                "stage:" + stage.State,
+                Battle.WorldTick,
+                StateFactVisibility.OwnerPrivate,
+                eventId);
         }
     }
 
     private void MarkDead(UnitState target)
     {
-        target.Dead = true;
         Facts.SetTruth(
             StateFactKind.Dead,
             StateSubjects.Unit(target.Id),
@@ -89,20 +171,22 @@ internal sealed class ActionContext
             "kernel",
             "hp-zero",
             Battle.WorldTick,
-            StateFactVisibility.Public);
+            StateFactVisibility.Public,
+            CurrentEventId);
+        target.MarkDead();
     }
 
     public DeterministicRng Rng =>
         IsPreview ? throw new InvalidOperationException("Preview must not access RNG.") : _timing.Rng;
 
-    public void Emit(KernelEvent kernelEvent)
+    public int Emit(KernelEvent kernelEvent)
     {
         if (IsPreview)
         {
             throw new InvalidOperationException("Preview must not emit kernel events.");
         }
 
-        _timing.Emit(kernelEvent);
+        return _timing.Emit(kernelEvent);
     }
 
     public UnitState? Find(UnitId id) => _timing.Battle.Find(id);
@@ -167,7 +251,7 @@ internal sealed class ActionContext
     /// <summary>Single shared heal application: alive targets only, capped at MaxHp; zero healing still legal.</summary>
     public void ApplyHeal(UnitState source, UnitState target, int amount)
     {
-        if (target.Dead || IsDead(target.Id))
+        if (IsDead(target.Id))
         {
             return;
         }
@@ -189,7 +273,7 @@ internal static class ActionTargeting
 {
     public static bool IsLegalTarget(ActionContext ctx, UnitState actor, UnitState target, TargetSide side, int range, bool allowSelf)
     {
-        if (target.Dead || ctx.IsDead(target.Id) || ctx.IsFrozen(target.Id))
+        if (ctx.IsDead(target.Id) || ctx.IsFrozen(target.Id))
         {
             return false;
         }
@@ -242,7 +326,7 @@ internal static class ActionTargeting
             return ActionRejectCode.TargetNotFound;
         }
 
-        if (target.Dead || ctx.IsDead(id))
+        if (ctx.IsDead(id))
         {
             return ActionRejectCode.TargetDead;
         }

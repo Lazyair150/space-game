@@ -43,6 +43,7 @@ internal enum FactKind
     UnitRemoved = 16,
     UnitAdvanced = 17,
     GameEnded = 18,
+    OrderStageReached = 19,
 }
 
 /// <summary>
@@ -73,7 +74,11 @@ internal readonly record struct FactFields(
     int? DeliveredJars = null,
     int? TotalJars = null,
     int? EventCount = null,
-    int? ActualCost = null);
+    int? ActualCost = null,
+    int? SchedulerTick = null,
+    int? StageIndex = null,
+    string? StageName = null,
+    bool? StageOk = null);
 
 /// <summary>
 /// The projection semantics a kernel fact declares about itself: its kind, audience, the

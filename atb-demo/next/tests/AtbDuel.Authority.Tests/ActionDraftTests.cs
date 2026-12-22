@@ -275,9 +275,11 @@ public sealed class ActionDraftTests
         var publicDraft = session.OpenActionDraft(PlayerSide.Player0).Draft!;
         var publicDraftId = publicDraft.DraftId;
         Assert.True(session.TryAppendActionDraftStep(PlayerSide.Player0, publicDraftId, Attack).Accepted);
-        _ = session.CreateProducer(1, AuthorityFixtures.ProducerDef("draft-invalidation-producer"));
-        Assert.Null(session.GetActionDraftView(PlayerSide.Player0, publicDraftId));
-        Assert.Equal(ActionDraftRejectCode.DraftNotOpen, session.TryAppendActionDraftStep(PlayerSide.Player0, publicDraftId, Attack).Reject);
+        // ADR-0028 D1: configuration is locked after BeginBattle. The rejected creation is not
+        // a public change, so it must not silently invalidate the owner's working draft.
+        Assert.Throws<InvalidOperationException>(
+            () => session.CreateProducer(1, AuthorityFixtures.ProducerDef("draft-invalidation-producer")));
+        Assert.NotNull(session.GetActionDraftView(PlayerSide.Player0, publicDraftId));
 
         var canceledId = session.OpenActionDraft(PlayerSide.Player0).Draft!.DraftId;
         Assert.True(session.CancelActionDraft(PlayerSide.Player0, canceledId).Accepted);

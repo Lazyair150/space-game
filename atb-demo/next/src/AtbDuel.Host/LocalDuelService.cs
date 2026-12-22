@@ -77,6 +77,32 @@ public sealed record HostReplayExportDto(
     string ContentVersion,
     ProjectedReplay Replay);
 
+/// <summary>
+/// Host-owned accepted-command transcript for replay import/export. It carries no projection
+/// state, only the seed plus the accepted preparation commands, handoffs and intents; import
+/// replays them through the same public Authority pipeline and verifies the final kernel digest.
+/// The read-only projected replay stays on GET /api/replay.
+/// </summary>
+public sealed record HostTranscriptDto(
+    string Format,
+    string ApiVersion,
+    string ContentVersion,
+    string ContentHash,
+    ulong Seed,
+    bool HotSeat,
+    IReadOnlyList<HostTranscriptOperation> Operations,
+    string Digest);
+
+public sealed record HostTranscriptOperation(
+    string Op,
+    int? SlotIndex = null,
+    PreparationSlotSelection? Selection = null,
+    PlayerSide? Seat = null,
+    IntentKind? Kind = null,
+    ActionPlan? Plan = null,
+    int? UnitId = null,
+    int? NewTarget = null);
+
 public sealed class HostPreparationRequest
 {
     public HostPreparationOperation? Operation { get; init; }
@@ -114,7 +140,11 @@ public sealed record HostStateDto(
     string? ReplayDigest,
     ActionDraftProjection? Draft = null,
     HostPreparationDto? Preparation = null,
-    IReadOnlyList<AuthorityActionCandidate>? AvailableActions = null);
+    IReadOnlyList<AuthorityActionCandidate>? AvailableActions = null,
+    PlanPreview? PlanPreview = null,
+    bool HotSeat = false,
+    PlayerSide? ActiveSeat = null,
+    PlayerSide? PendingSeat = null);
 
 public sealed record HostIntentResponse(IntentAck Ack, HostStateDto State);
 
@@ -126,7 +156,43 @@ public sealed record HostDraftResponse(
     IntentAck? Ack,
     HostStateDto State);
 
-public sealed record HostMetaDto(string ApiVersion, string Title, string Scenario, string Note, HostContentMetaDto Content);
+public sealed record HostMetaDto(
+    string ApiVersion,
+    string Title,
+    string Scenario,
+    string Note,
+    HostContentMetaDto Content,
+    bool HotSeat = false,
+    HostCatalogDto? Catalog = null);
+
+public sealed record HostCatalogDto(
+    IReadOnlyList<HostCatalogWeaponDto> Weapons,
+    IReadOnlyList<HostCatalogSkillDto> Skills,
+    IReadOnlyList<HostCatalogRoleDto> Roles);
+
+public sealed record HostCatalogWeaponDto(
+    string Id,
+    string Name,
+    string Category,
+    int HitCount,
+    int DamagePerHit,
+    int Range,
+    string TargetMode,
+    int TickModifier);
+
+public sealed record HostCatalogSkillDto(
+    string Id,
+    string Name,
+    string Category,
+    string Effect,
+    string TargetSide,
+    string TargetMode,
+    int Range,
+    int Value,
+    int MaxTargets,
+    bool AllowSelf);
+
+public sealed record HostCatalogRoleDto(string Id, string Name);
 
 /// <summary>
 /// Local host session. The default journey starts with Authority-owned roster preparation for two
@@ -138,31 +204,44 @@ public sealed class LocalDuelService : IDisposable
     public const string FixtureModeEnvironmentVariable = "ATBDUEL_HOST_FIXTURE_MODE";
 
     private const ulong DefaultSeed = 20261218UL;
+    public const string HotSeatModeEnvironmentVariable = "ATBDUEL_HOST_HOTSEAT";
 
     private static readonly ShapeId Wood = new("wood");
+
+    public const string TranscriptFormat = "atb-duel.host-transcript.v1";
 
     private readonly object _gate = new();
     private readonly HostContentRuntime _content;
     private readonly bool _fixtureMode;
+    private readonly bool _hotSeat;
+    private readonly List<HostTranscriptOperation> _transcript = [];
+    private bool _replaying;
+    private bool _suppressTranscript;
     private AuthoritySession? _session;
     private PreparationSession? _preparation;
     private ulong _seed = DefaultSeed;
     private int _intentCounter;
     private string? _aiNote;
     private string? _draftId;
+    private PlayerSide _activeSeat = PlayerSide.Player0;
 
-    public LocalDuelService(HostContentRuntime content, bool fixtureMode = false)
+    public LocalDuelService(HostContentRuntime content, bool fixtureMode = false, bool hotSeat = false, ulong? initialSeed = null)
     {
         _content = content ?? throw new ArgumentNullException(nameof(content));
         _fixtureMode = fixtureMode;
+        _hotSeat = hotSeat;
+        _seed = initialSeed ?? DefaultSeed;
         if (_fixtureMode)
         {
-            _session = BuildSession(DefaultSeed);
-            DriveAi();
+            _session = BuildSession(_seed);
+            if (!_hotSeat)
+            {
+                DriveAi();
+            }
         }
         else
         {
-            _preparation = PreparationSession.Create(content.Document, DefaultSeed);
+            _preparation = PreparationSession.Create(content.Document, _seed);
         }
     }
 
@@ -184,11 +263,16 @@ public sealed class LocalDuelService : IDisposable
             _seed = nextSeed;
             _aiNote = null;
             _draftId = null;
+            _activeSeat = PlayerSide.Player0;
+            _transcript.Clear();
             if (_fixtureMode)
             {
                 _session = BuildSession(nextSeed);
                 _preparation = null;
-                DriveAi();
+                if (!_hotSeat)
+                {
+                    DriveAi();
+                }
             }
             else
             {
@@ -207,22 +291,27 @@ public sealed class LocalDuelService : IDisposable
         lock (_gate)
         {
             var session = RequireBattleSession();
+            var seat = _activeSeat;
             var envelope = new IntentEnvelope
             {
-                IntentId = $"host-p0-{++_intentCounter}",
+                IntentId = $"host-{SeatTag(seat)}-{++_intentCounter}",
                 ApiVersion = AtbDuelApi.Version,
                 Kind = request.Kind,
                 ExpectedRevision = session.Revision,
-                PlayerSlot = PlayerSide.Player0,
+                PlayerSlot = seat,
                 Plan = request.Plan,
                 UnitId = request.UnitId,
                 NewTarget = request.NewTarget,
             };
-            var ack = session.SubmitIntent(PlayerSide.Player0, envelope);
+            var ack = session.SubmitIntent(seat, envelope);
             if (ack.Accepted)
             {
+                RecordIntent(seat, request.Kind, request.Plan, request.UnitId, request.NewTarget);
                 _draftId = null;
-                DriveAi();
+                if (!_hotSeat && !_replaying)
+                {
+                    DriveAi();
+                }
             }
 
             return new HostIntentResponse(ack, Snapshot());
@@ -239,12 +328,20 @@ public sealed class LocalDuelService : IDisposable
         lock (_gate)
         {
             var session = RequireBattleSession();
+            // While a hot-seat handoff is pending, the previous seat's private replay must not be
+            // exportable through the device; only the public spectator replay is returned.
+            var spectator = session.GetView(ViewerScope.Spectator);
+            var publicPending = spectator.Battle.Units.FirstOrDefault(
+                unit => unit.UnitId == spectator.Battle.PendingUnitId);
+            var viewer = _hotSeat && publicPending is not null && publicPending.Side != _activeSeat
+                ? ViewerScope.Spectator
+                : SeatViewer(_activeSeat);
             return new HostReplayExportDto(
                 "atb-duel.readonly-replay.v1",
                 true,
                 AtbDuelApi.Version,
                 _content.Document.ContentVersion,
-                session.ExportProjectedReplay(ViewerScope.Player0));
+                session.ExportProjectedReplay(viewer));
         }
     }
 
@@ -273,12 +370,12 @@ public sealed class LocalDuelService : IDisposable
             switch (operation)
             {
                 case HostDraftOperation.Open:
-                    return MapDraftResult(operation, session.OpenActionDraft(PlayerSide.Player0));
+                    return MapDraftResult(operation, session.OpenActionDraft(_activeSeat));
 
                 case HostDraftOperation.AppendStep:
                     return MapDraftResult(
                         operation,
-                        session.TryAppendActionDraftStep(PlayerSide.Player0, draftId!, request.Step!));
+                        session.TryAppendActionDraftStep(_activeSeat, draftId!, request.Step!));
 
                 case HostDraftOperation.Rollback:
                     if (request.Depth is not { } depth)
@@ -288,10 +385,10 @@ public sealed class LocalDuelService : IDisposable
 
                     return MapDraftResult(
                         operation,
-                        session.RollbackActionDraft(PlayerSide.Player0, draftId!, depth));
+                        session.RollbackActionDraft(_activeSeat, draftId!, depth));
 
                 case HostDraftOperation.Cancel:
-                    var cancelled = session.CancelActionDraft(PlayerSide.Player0, draftId!);
+                    var cancelled = session.CancelActionDraft(_activeSeat, draftId!);
                     if (cancelled.Accepted)
                     {
                         _draftId = null;
@@ -300,7 +397,7 @@ public sealed class LocalDuelService : IDisposable
                     return MapDraftResult(operation, cancelled);
 
                 case HostDraftOperation.View:
-                    var view = session.GetActionDraftView(PlayerSide.Player0, draftId!);
+                    var view = session.GetActionDraftView(_activeSeat, draftId!);
                     if (view is null)
                     {
                         return Reject(operation, HostDraftRejectCode.DraftNotOpen);
@@ -353,10 +450,15 @@ public sealed class LocalDuelService : IDisposable
                 }
 
                 _session = compiled.Session;
+                _activeSeat = PlayerSide.Player0;
                 // Preparation is deliberately controller-agnostic (both seats are external humans).
-                // The local PvE host keeps the existing contract: Player0 is the interactive seat
-                // and Player1 uses the deterministic baseline controller through the same intent path.
-                _session.RebindController(PlayerSide.Player1, new BaselineAiController("pve-ai-p1"));
+                // The default local PvE host binds Player1 to the deterministic baseline AI; the
+                // opt-in hot-seat mode keeps Player1 as a second external human seat.
+                if (!_hotSeat)
+                {
+                    _session.RebindController(PlayerSide.Player1, new BaselineAiController("pve-ai-p1"));
+                }
+
                 _preparation = null;
                 _draftId = null;
                 _aiNote = null;
@@ -399,8 +501,272 @@ public sealed class LocalDuelService : IDisposable
                     throw new ArgumentOutOfRangeException(nameof(request), operation, "Unknown preparation operation.");
             }
 
+            if (result.Accepted)
+            {
+                RecordPrep(operation, request);
+            }
+
             return new HostPreparationResponse(operation, result.Accepted, result.Reject, null, Snapshot());
         }
+    }
+
+    /// <summary>Export the accepted-command transcript for the current started battle.</summary>
+    public HostTranscriptDto ExportTranscript()
+    {
+        lock (_gate)
+        {
+            if (_fixtureMode)
+            {
+                throw new InvalidOperationException("Transcript export is not available in fixture mode.");
+            }
+
+            var session = RequireBattleSession();
+            var meta = _content.ToMeta();
+            return new HostTranscriptDto(
+                TranscriptFormat,
+                AtbDuelApi.Version,
+                meta.ContentVersion,
+                _content.ContentHash,
+                _seed,
+                _hotSeat,
+                _transcript.ToArray(),
+                session.ExportReplayDigest());
+        }
+    }
+
+    /// <summary>
+    /// Rebuild the battle from an accepted-command transcript. Every command is replayed through
+    /// the ordinary public preparation/intent pipeline on fresh state; the final kernel digest
+    /// must match, otherwise the import is rejected and the live session is left untouched.
+    /// </summary>
+    public HostStateDto ImportTranscript(HostTranscriptDto transcript)
+    {
+        ArgumentNullException.ThrowIfNull(transcript);
+        lock (_gate)
+        {
+            if (_fixtureMode)
+            {
+                throw new InvalidOperationException("Transcript import is not available in fixture mode.");
+            }
+
+            if (!string.Equals(transcript.Format, TranscriptFormat, StringComparison.Ordinal))
+            {
+                throw new ArgumentException($"Unsupported transcript format '{transcript.Format}'.");
+            }
+
+            if (!string.Equals(transcript.ApiVersion, AtbDuelApi.Version, StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    $"Transcript API version '{transcript.ApiVersion}' does not match host '{AtbDuelApi.Version}'.");
+            }
+
+            var meta = _content.ToMeta();
+            if (!string.Equals(transcript.ContentVersion, meta.ContentVersion, StringComparison.Ordinal)
+                || !string.Equals(transcript.ContentHash, _content.ContentHash, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Transcript content version/hash does not match this host.");
+            }
+
+            if (transcript.HotSeat != _hotSeat)
+            {
+                throw new ArgumentException(
+                    $"Transcript was recorded with hotSeat={transcript.HotSeat}, but this host is hotSeat={_hotSeat}.");
+            }
+
+            if (transcript.Operations is null)
+            {
+                throw new ArgumentException("Transcript operations are required.");
+            }
+
+            var replay = new LocalDuelService(_content, fixtureMode: false, _hotSeat, transcript.Seed)
+            {
+                _replaying = true,
+                _suppressTranscript = true,
+            };
+            try
+            {
+                for (var index = 0; index < transcript.Operations.Count; index++)
+                {
+                    var operation = transcript.Operations[index]
+                        ?? throw new ArgumentException($"Transcript operation {index} is null.");
+                    ReplayOperation(replay, operation, index);
+                }
+
+                var replayed = replay._session
+                    ?? throw new InvalidOperationException("Transcript did not reach a battle session.");
+                var digest = replayed.ExportReplayDigest();
+                if (!string.Equals(digest, transcript.Digest, StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException("Transcript digest mismatch: reconstructed battle differs from the recording.");
+                }
+
+                _session?.Dispose();
+                _session = replay._session;
+                _preparation = replay._preparation;
+                _seed = replay._seed;
+                _activeSeat = replay._activeSeat;
+                _intentCounter = 0;
+                _draftId = null;
+                _aiNote = null;
+                _transcript.Clear();
+                _transcript.AddRange(transcript.Operations);
+                replay._session = null;
+                replay._preparation = null;
+                return Snapshot();
+            }
+            catch
+            {
+                replay._session?.Dispose();
+                replay._session = null;
+                throw;
+            }
+        }
+    }
+
+    private static void ReplayOperation(LocalDuelService replay, HostTranscriptOperation operation, int index)
+    {
+        switch (operation.Op)
+        {
+            case "prep.setSlot":
+                RequirePreparation(replay, operation, index);
+                RequireAccepted(
+                    replay.ApplyPreparation(new HostPreparationRequest
+                    {
+                        Operation = HostPreparationOperation.SetSlot,
+                        Revision = replay._preparation!.Revision,
+                        SlotIndex = operation.SlotIndex,
+                        Selection = operation.Selection,
+                    }).Accepted,
+                    operation,
+                    index);
+                break;
+            case "prep.clearSlot":
+                RequirePreparation(replay, operation, index);
+                RequireAccepted(
+                    replay.ApplyPreparation(new HostPreparationRequest
+                    {
+                        Operation = HostPreparationOperation.ClearSlot,
+                        Revision = replay._preparation!.Revision,
+                        SlotIndex = operation.SlotIndex,
+                    }).Accepted,
+                    operation,
+                    index);
+                break;
+            case "prep.lock":
+                RequirePreparation(replay, operation, index);
+                RequireAccepted(
+                    replay.ApplyPreparation(new HostPreparationRequest
+                    {
+                        Operation = HostPreparationOperation.Lock,
+                        Revision = replay._preparation!.Revision,
+                    }).Accepted,
+                    operation,
+                    index);
+                break;
+            case "handoff":
+                if (replay._session is null)
+                {
+                    throw new InvalidOperationException($"Transcript operation {index} (handoff) precedes battle start.");
+                }
+
+                replay.Handoff();
+                break;
+            case "intent":
+                if (operation.Seat is not { } seat || operation.Kind is not { } kind)
+                {
+                    throw new InvalidOperationException($"Transcript intent operation {index} is missing seat or kind.");
+                }
+
+                if (replay._session is null)
+                {
+                    if (kind != IntentKind.BeginBattle)
+                    {
+                        throw new InvalidOperationException($"Transcript operation {index} requires a started battle.");
+                    }
+
+                    RequirePreparation(replay, operation, index);
+                    var began = replay.ApplyPreparation(new HostPreparationRequest
+                    {
+                        Operation = HostPreparationOperation.BeginBattle,
+                        Revision = replay._preparation!.Revision,
+                    });
+                    RequireAccepted(began.Accepted && began.Ack?.Accepted == true, operation, index);
+                    break;
+                }
+
+                var ack = replay._session.SubmitIntent(seat, new IntentEnvelope
+                {
+                    IntentId = $"replay-{index}",
+                    ApiVersion = AtbDuelApi.Version,
+                    Kind = kind,
+                    ExpectedRevision = replay._session.Revision,
+                    PlayerSlot = seat,
+                    Plan = operation.Plan,
+                    UnitId = operation.UnitId,
+                    NewTarget = operation.NewTarget,
+                });
+                RequireAccepted(ack.Accepted, operation, index);
+                break;
+            default:
+                throw new ArgumentException($"Unknown transcript operation '{operation.Op}' at {index}.");
+        }
+    }
+
+    private static void RequirePreparation(LocalDuelService replay, HostTranscriptOperation operation, int index)
+    {
+        if (replay._preparation is null)
+        {
+            throw new InvalidOperationException($"Transcript operation {index} ({operation.Op}) requires the preparation stage.");
+        }
+    }
+
+    private static void RequireAccepted(bool accepted, HostTranscriptOperation operation, int index)
+    {
+        if (!accepted)
+        {
+            throw new InvalidOperationException($"Transcript operation {index} ({operation.Op}) was rejected during replay.");
+        }
+    }
+
+    private void RecordPrep(HostPreparationOperation operation, HostPreparationRequest request)
+    {
+        if (_replaying || _suppressTranscript)
+        {
+            return;
+        }
+
+        var tag = operation switch
+        {
+            HostPreparationOperation.SetSlot => "prep.setSlot",
+            HostPreparationOperation.ClearSlot => "prep.clearSlot",
+            HostPreparationOperation.Lock => "prep.lock",
+            _ => null,
+        };
+        if (tag is null)
+        {
+            return;
+        }
+
+        _transcript.Add(new HostTranscriptOperation(
+            tag,
+            SlotIndex: request.SlotIndex,
+            Selection: request.Selection));
+    }
+
+    private void RecordIntent(PlayerSide seat, IntentKind kind, ActionPlan? plan, int? unitId, int? newTarget)
+    {
+        if (_replaying || _suppressTranscript)
+        {
+            return;
+        }
+
+        _transcript.Add(new HostTranscriptOperation(
+            "intent",
+            Seat: seat,
+            Kind: kind,
+            Plan: plan,
+            UnitId: unitId,
+            NewTarget: newTarget));
     }
 
     public void Dispose()
@@ -413,7 +779,7 @@ public sealed class LocalDuelService : IDisposable
     private HostDraftResponse ConfirmDraft(HostDraftOperation operation, string draftId)
     {
         var session = RequireBattleSession();
-        var view = session.GetActionDraftView(PlayerSide.Player0, draftId);
+        var view = session.GetActionDraftView(_activeSeat, draftId);
         if (view is null)
         {
             return Reject(operation, HostDraftRejectCode.DraftNotOpen);
@@ -426,14 +792,23 @@ public sealed class LocalDuelService : IDisposable
         }
 
         var ack = session.ConfirmActionDraft(
-            PlayerSide.Player0,
+            _activeSeat,
             draftId,
-            intentId: $"host-p0-{++_intentCounter}",
+            intentId: $"host-{SeatTag(_activeSeat)}-{++_intentCounter}",
             expectedRevision: session.Revision);
         if (ack.Accepted)
         {
+            RecordIntent(
+                _activeSeat,
+                IntentKind.SubmitPlan,
+                new ActionPlan { Steps = view.Steps.ToArray() },
+                unitId: null,
+                newTarget: null);
             _draftId = null;
-            DriveAi();
+            if (!_hotSeat && !_replaying)
+            {
+                DriveAi();
+            }
         }
 
         return new HostDraftResponse(
@@ -509,32 +884,117 @@ public sealed class LocalDuelService : IDisposable
                     document.ProducerLibrary ?? [],
                     document.WorkbenchLibrary ?? [],
                     document.OrderLibrary ?? [],
-                    document.Shapes.Shapes.Select(shape => new HostShapeDto(shape.Id.Value, shape.Name)).ToArray()));
+                    document.Shapes.Shapes.Select(shape => new HostShapeDto(shape.Id.Value, shape.Name)).ToArray()),
+                null,
+                null,
+                _hotSeat,
+                _activeSeat,
+                null);
         }
 
         var session = _session;
-        var view = session.GetView(ViewerScope.Player0);
-        var events = session.GetEventsAfter(ViewerScope.Player0, 0);
+        // Hot-seat privacy boundary: while the pending actor belongs to the other seat, the
+        // device is being handed over. Return only the public spectator snapshot (no owner
+        // domain, draft, order readout, private event stream or actions of the previous seat)
+        // until that seat explicitly takes over through /api/handoff.
+        var spectator = session.GetView(ViewerScope.Spectator);
+        var publicPending = spectator.Battle.Units.FirstOrDefault(
+            unit => unit.UnitId == spectator.Battle.PendingUnitId);
+        if (_hotSeat && publicPending is not null && publicPending.Side != _activeSeat)
+        {
+            return new HostStateDto(
+                spectator,
+                session.GetEventsAfter(ViewerScope.Spectator, 0),
+                false,
+                _seed,
+                _aiNote,
+                null,
+                null,
+                null,
+                [],
+                null,
+                true,
+                _activeSeat,
+                publicPending.Side);
+        }
+
+        var viewer = SeatViewer(_activeSeat);
+        var view = session.GetView(viewer);
+        var events = session.GetEventsAfter(viewer, 0);
         var pending = view.Battle.Units.FirstOrDefault(
             unit => unit.UnitId == view.Battle.PendingUnitId);
         var awaitingHuman = view.Status == AuthoritySessionStatus.Active
-            && pending?.Side == PlayerSide.Player0;
+            && pending is not null
+            && pending.Side == _activeSeat;
         var digest = view.Status == AuthoritySessionStatus.Completed
             ? session.ExportReplayDigest()
             : null;
         var draft = _draftId is null
             ? null
-            : session.GetActionDraftView(PlayerSide.Player0, _draftId);
+            : session.GetActionDraftView(_activeSeat, _draftId);
         if (draft is null)
         {
             _draftId = null;
         }
 
         var candidates = awaitingHuman
-            ? session.GetActionCandidates(PlayerSide.Player0)
+            ? session.GetActionCandidates(_activeSeat)
             : Array.Empty<AuthorityActionCandidate>();
-        return new HostStateDto(view, events, awaitingHuman, _seed, _aiNote, digest, draft, null, candidates);
+        var preview = awaitingHuman && draft is { Depth: > 0 }
+            ? session.PreviewActionPlan(
+                _activeSeat,
+                new ActionPlan { Steps = draft.Steps.ToArray() })
+            : null;
+        return new HostStateDto(
+            view,
+            events,
+            awaitingHuman,
+            _seed,
+            _aiNote,
+            digest,
+            draft,
+            null,
+            candidates,
+            preview,
+            _hotSeat,
+            _activeSeat,
+            pending?.Side);
     }
+
+    /// <summary>
+    /// Local hot-seat device handoff. The pending seat is taken from the authoritative battle
+    /// view, never from a browser-supplied identity; the private draft id is dropped so the next
+    /// seat starts clean. No-op when there is no pending actor.
+    /// </summary>
+    public HostStateDto Handoff()
+    {
+        lock (_gate)
+        {
+            if (_hotSeat && _session is not null)
+            {
+                var spectator = _session.GetView(ViewerScope.Spectator);
+                var pending = spectator.Battle.Units.FirstOrDefault(
+                    unit => unit.UnitId == spectator.Battle.PendingUnitId);
+                if (pending is not null && pending.Side != _activeSeat)
+                {
+                    _activeSeat = pending.Side;
+                    _draftId = null;
+                    if (!_replaying && !_suppressTranscript)
+                    {
+                        _transcript.Add(new HostTranscriptOperation("handoff"));
+                    }
+                }
+            }
+
+            return Snapshot();
+        }
+    }
+
+    private static ViewerScope SeatViewer(PlayerSide seat)
+        => seat == PlayerSide.Player0 ? ViewerScope.Player0 : ViewerScope.Player1;
+
+    private static string SeatTag(PlayerSide seat)
+        => seat == PlayerSide.Player0 ? "p0" : "p1";
 
     private AuthoritySession BuildSession(ulong seed)
     {
@@ -559,7 +1019,11 @@ public sealed class LocalDuelService : IDisposable
         }
 
         session.BindController(PlayerSide.Player0, new LocalHumanController("local-p0"));
-        session.BindController(PlayerSide.Player1, new BaselineAiController("pve-ai-p1"));
+        session.BindController(
+            PlayerSide.Player1,
+            _hotSeat
+                ? new LocalHumanController("local-p1")
+                : new BaselineAiController("pve-ai-p1"));
 
         var begin = session.SubmitIntent(PlayerSide.Player0, new IntentEnvelope
         {
@@ -593,11 +1057,11 @@ public sealed class LocalDuelService : IDisposable
             new ProducerModuleDefinition(
                 $"producer-{unitId}",
                 IntervalTicks: 2,
-                OutputKind: ProducerOutputKind.Jar,
+                OutputKind: ProducerOutputKind.EmptyJar,
                 AmountPerCycle: 1,
                 BufferCapacity: 2,
                 Shape: Wood,
-                Liquid: LiquidKind.Yin),
+                Liquid: LiquidKind.Empty),
             new WorkbenchModuleDefinition(
                 $"workbench-{unitId}",
                 Slot: WorkbenchSlot.Main,
@@ -661,6 +1125,20 @@ public sealed class LocalDuelService : IDisposable
         var producer = session.CreateProducer(unitId, world.Producer);
         RequireInstall(session.InstallModule(unitId, producer.Id.Value), "producer", unitId);
 
+        // The built-in single-player fixture follows the same default loadout as content roles:
+        // one empty-jar producer plus one loose-liquid producer with the same cadence.
+        var looseLiquid = session.CreateProducer(
+            unitId,
+            new ProducerModuleDefinition(
+                $"producer-liquid-{unitId}",
+                world.Producer.IntervalTicks,
+                ProducerOutputKind.Liquid,
+                world.Producer.AmountPerCycle,
+                world.Producer.BufferCapacity,
+                null,
+                world.Liquid));
+        RequireInstall(session.InstallModule(unitId, looseLiquid.Id.Value), "loose-liquid-producer", unitId);
+
         var workbench = session.CreateWorkbench(unitId, world.Workbench);
         RequireInstall(session.InstallModule(unitId, workbench.Id.Value), "workbench", unitId);
 
@@ -702,6 +1180,11 @@ public sealed class LocalDuelService : IDisposable
             {
                 _aiNote = $"AI intent rejected: {invocation.Ack?.Reject}/{invocation.Ack?.ActionReject?.Code}";
                 return;
+            }
+
+            if (invocation.Intent is { } aiIntent)
+            {
+                RecordIntent(PlayerSide.Player1, aiIntent.Kind, aiIntent.Plan, aiIntent.UnitId, aiIntent.NewTarget);
             }
         }
 

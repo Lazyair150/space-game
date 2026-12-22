@@ -34,6 +34,9 @@ internal enum BusinessIntentKind
     MovementRegistered,
     MovementProcessed,
     MovementResultConsume,
+
+    /// <summary>资源转移宏事件的单世界脚本（ADR-0029）。</summary>
+    ResourceTransfer,
 }
 
 /// <summary>

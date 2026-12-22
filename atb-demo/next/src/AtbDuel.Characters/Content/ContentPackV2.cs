@@ -26,7 +26,7 @@ public sealed record ContentPackV2(
     CharacterContentPack Pack,
     ContentRuleset Ruleset)
 {
-    public const string SupportedContentVersion = "2.5.0";
+    public const string SupportedContentVersion = "2.6.0";
 
     public string PackId => Pack.PackId;
 
@@ -315,6 +315,14 @@ public static class ContentPackV2Codec
                 {
                     writer.WritePropertyName("defaults");
                     writer.WriteStartObject();
+                    writer.WritePropertyName("producerIds");
+                    writer.WriteStartArray();
+                    foreach (var producerId in role.Defaults.ProducerIds)
+                    {
+                        writer.WriteStringValue(producerId);
+                    }
+                    writer.WriteEndArray();
+                    // Compatibility alias for older readers; the ordered list above is canonical.
                     writer.WriteString("producerId", role.Defaults.ProducerId);
                     writer.WriteString("workbenchId", role.Defaults.WorkbenchId);
                     writer.WriteString("orderId", role.Defaults.OrderId);
@@ -841,19 +849,25 @@ public static class ContentPackV2Codec
                 continue;
             }
             var defsPath = path + ".defaults";
-            var producerId = ReadString(defs, "producerId", defsPath, errors);
+            var producerIds = ReadDefaultProducerIds(defs, defsPath, errors);
             var workbenchId = ReadString(defs, "workbenchId", defsPath, errors);
             var orderId = ReadString(defs, "orderId", defsPath, errors);
             var currentWeapon = ReadString(defs, "currentWeaponId", defsPath, errors);
             var reserveWeapon = ReadString(defs, "reserveWeaponId", defsPath, errors);
-            if (producerId is null || workbenchId is null || orderId is null || currentWeapon is null || reserveWeapon is null)
+            if (producerIds is null || workbenchId is null || orderId is null || currentWeapon is null || reserveWeapon is null)
             {
                 index++;
                 continue;
             }
-            if (!producerIndex.TryGetValue(producerId, out var producer))
+            if (producerIds.Count == 0)
             {
-                errors.Add(new ContentError("role.default.producer.unknown", defsPath + ".producerId", $"Unknown producer '{producerId}'."));
+                errors.Add(new ContentError("role.default.producer.missing", defsPath + ".producerIds", "At least one default producer is required."));
+                index++;
+                continue;
+            }
+            if (!producerIndex.TryGetValue(producerIds[0], out var producer))
+            {
+                errors.Add(new ContentError("role.default.producer.unknown", defsPath + ".producerIds[0]", $"Unknown producer '{producerIds[0]}'."));
                 index++;
                 continue;
             }
@@ -877,7 +891,7 @@ public static class ContentPackV2Codec
                 StoredLiquidCount = 0,
             };
             var construct = new RoleWorldConstructDefinition(new ShapeId(shape), liquid.Value, capacity.Value, producer, normalizedWorkbench, order);
-            var defaults = new RoleConstructDefaults(producerId, workbenchId, orderId, currentWeapon, reserveWeapon);
+            var defaults = new RoleConstructDefaults(producerIds, workbenchId, orderId, currentWeapon, reserveWeapon);
             result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, construct, persona, defaults));
             index++;
         }
@@ -1196,6 +1210,32 @@ public static class ContentPackV2Codec
         }
 
         return value.GetString() ?? string.Empty;
+    }
+
+    private static IReadOnlyList<string>? ReadDefaultProducerIds(JsonElement defs, string path, List<ContentError> errors)
+    {
+        if (defs.TryGetProperty("producerIds", out _))
+        {
+            var ids = ReadStringArray(defs, "producerIds", path, errors);
+            var legacy = ReadNullableString(defs, "producerId", path, errors);
+            if (ids is null)
+            {
+                return null;
+            }
+            if (legacy is not null && (ids.Length == 0 || !string.Equals(ids[0], legacy, StringComparison.Ordinal)))
+            {
+                errors.Add(new ContentError(
+                    "role.default.producer.mismatch",
+                    path + ".producerId",
+                    "Legacy producerId must be omitted or match the first producerIds entry."));
+                return null;
+            }
+            return ids;
+        }
+
+        // Content < 2.6 carried one default producer. Reading it as a one-element ordered list keeps old packs loadable.
+        var producerId = ReadString(defs, "producerId", path, errors);
+        return producerId is null ? null : [producerId];
     }
 
     private static string? ReadNullableString(JsonElement obj, string name, string parentPath, List<ContentError> errors)

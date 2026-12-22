@@ -39,7 +39,7 @@ internal sealed record SimulationSnapshot(
                 u.Cell,
                 u.Hp,
                 u.MaxHp,
-                u.Dead,
+                state.Facts.Query(StateSubjects.Unit(u.Id)).Dead,
                 u.Acted,
                 u.Progress,
                 u.TickTarget,

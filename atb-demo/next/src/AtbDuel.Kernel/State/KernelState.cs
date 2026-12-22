@@ -55,12 +55,22 @@ internal sealed class UnitState
     public int Hp { get; set; }
     public required int BaseTick { get; init; }
     public int WeaponTickModifier { get; set; }
-    public bool Dead { get; set; }
+    /// <summary>
+    /// Read-only compatibility mirror of the authoritative <see cref="StateFactKind.Dead"/> fact.
+    /// Only kernel fact writers may advance it; gameplay decisions must query StateFactLedger.
+    /// </summary>
+    public bool Dead { get; private set; }
     public bool Acted { get; set; }
     public int Progress { get; set; }
     public int TickTarget { get; set; }
     public WeaponState? Current { get; set; }
     public WeaponState? Reserve { get; set; }
+
+    /// <summary>Records the terminal dead transition on the compatibility mirror.</summary>
+    internal void MarkDead()
+    {
+        Dead = true;
+    }
 
     public UnitState Clone() => new()
     {

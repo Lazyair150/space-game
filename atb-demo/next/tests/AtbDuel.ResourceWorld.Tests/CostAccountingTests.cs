@@ -152,4 +152,16 @@ public sealed class CostAccountingTests
         Assert.True(aborted.EventCount >= mid.EventCount);
         Assert.True(aborted.ActualCost >= mid.ActualCost);
     }
+
+    [Fact]
+    public void StartOrderRejectsAnOrderOutsideTheOneToNineJarRule()
+    {
+        using var session = NewSessionWithTwoJars();
+        var tooMany = session.StartOrder(
+            new V3OrderRequest(V3OrderType.A, new Dictionary<V3JarType, int> { [RoundEmpty] = 10 }),
+            out _);
+        Assert.False(tooMany.Accepted);
+        Assert.Equal(V3ErrorCode.InvalidArgument, tooMany.ErrorCode);
+        Assert.Empty(session.CaptureSnapshot().Executions);
+    }
 }

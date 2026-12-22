@@ -52,7 +52,7 @@ public sealed class OrderActionKernelTests
     {
         public List<(int WorldTick, int Revision)> Calls { get; } = [];
 
-        public void OnTickEnded(MatchState state, int worldTick)
+        public void OnTickEnded(MatchState state, int worldTick, int? causeEventId)
             => Calls.Add((worldTick, (int)state.Meta.Revision));
     }
 
@@ -125,7 +125,12 @@ public sealed class OrderActionKernelTests
         var submitted = match.SubmitPlan(Plan(OrderStep()));
         Assert.True(submitted.Accepted);
         Assert.Equal(1, port.ExecuteCalls);
-        Assert.Equal(new OrderActionRequest(Id(1), 1, "1.2.3"), port.Requests[^1]);
+        var orderStepEventId = match.Events
+            .Last(logged => logged.Event is ActionStepExecuted { ActionId: BaselineActions.CombatOrder })
+            .Sequence;
+        Assert.Equal(
+            new OrderActionRequest(Id(1), 1, "1.2.3") { CauseEventId = orderStepEventId },
+            port.Requests[^1]);
         Assert.Equal(tickBefore, match.State.Battle.WorldTick);
         Assert.Equal(currentBefore, match.State.Battle.Find(Id(1))!.Current!.InstanceId);
         Assert.Equal(Id(1), match.State.Battle.Find(Id(1))!.Current!.InstanceId.Owner);

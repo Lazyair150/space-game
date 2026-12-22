@@ -208,23 +208,34 @@ public static class ContentValidation
         if (producer.IntervalTicks <= 0) errors.Add(new("producer.interval.invalid", path + ".intervalTicks", "IntervalTicks must be positive."));
         if (producer.AmountPerCycle <= 0) errors.Add(new("producer.amount.invalid", path + ".amountPerCycle", "AmountPerCycle must be positive."));
         if (producer.BufferCapacity <= 0) errors.Add(new("producer.buffer.invalid", path + ".bufferCapacity", "BufferCapacity must be positive."));
-        if (!LiquidSemantics.IsRoleLiquid(producer.Liquid))
+        if (!Enum.IsDefined(producer.OutputKind))
+        {
+            errors.Add(new("producer.outputKind.invalid", path + ".outputKind", "Producer output kind is invalid."));
+        }
+        else if (producer.OutputKind == ProducerOutputKind.EmptyJar)
+        {
+            if (producer.Liquid != LiquidKind.Empty)
+            {
+                errors.Add(new("producer.liquid.invalid", path + ".liquid", "Empty jar production must use LiquidKind.Empty."));
+            }
+        }
+        else if (!LiquidSemantics.IsRoleLiquid(producer.Liquid))
         {
             errors.Add(new("producer.liquid.invalid", path + ".liquid", "Producer liquid must be Yin or Yang."));
         }
 
-        if (producer.OutputKind == ProducerOutputKind.Jar)
+        if (producer.OutputKind is ProducerOutputKind.Jar or ProducerOutputKind.EmptyJar)
         {
             if (producer.Shape is not ShapeId shape)
             {
-                errors.Add(new("producer.shape.required", path + ".shape", "Jar production requires a shape."));
+                errors.Add(new("producer.shape.required", path + ".shape", "Jar production (filled or empty) requires a shape."));
             }
             else if (!shapes.Contains(shape))
             {
                 errors.Add(new("producer.shape.unknown", path + ".shape", "Producer shape is not registered in the shape catalog."));
             }
         }
-        else if (producer.Shape is not null)
+        else if (producer.OutputKind == ProducerOutputKind.Liquid && producer.Shape is not null)
         {
             errors.Add(new("producer.shape.unexpected", path + ".shape", "Liquid production must not specify a shape."));
         }
@@ -328,6 +339,7 @@ public static class ContentValidation
         var seen = new HashSet<(ShapeId Shape, LiquidKind Liquid)>();
         var hasYin = false;
         var hasYang = false;
+        var totalJars = 0;
         for (var i = 0; i < order.Requirements.Count; i++)
         {
             var requirement = order.Requirements[i];
@@ -351,6 +363,10 @@ public static class ContentValidation
             {
                 errors.Add(new("order.requirement.count.invalid", $"{path}.requirements[{i}].count", "Requirement count must be positive."));
             }
+            else
+            {
+                totalJars += requirement.Count;
+            }
 
             if (!seen.Add((requirement.Shape, requirement.Liquid)))
             {
@@ -368,8 +384,25 @@ public static class ContentValidation
             errors.Add(new("order.liquid.mixed", $"{path}.requirements", "Order must not mix Yin and Yang liquids; split into separate orders."));
         }
 
+        // The game-template rule is 1–9 JarType lines and 1–9 total jars. Keep it at the content
+        // boundary so an oversized definition can never reach the solver as a valid order.
+        if (order.Requirements.Count > MaxOrderTypes)
+        {
+            errors.Add(new("order.requirements.tooManyTypes", $"{path}.requirements",
+                $"An order may declare at most {MaxOrderTypes} JarType lines (got {order.Requirements.Count})."));
+        }
+
+        if (totalJars > MaxOrderJars)
+        {
+            errors.Add(new("order.requirements.totalTooLarge", $"{path}.requirements",
+                $"An order may require at most {MaxOrderJars} jars in total (got {totalJars})."));
+        }
+
         return errors;
     }
+
+    private const int MaxOrderTypes = 9;
+    private const int MaxOrderJars = 9;
 
     public static IReadOnlyList<ContentError> Validate(CharacterContentPack pack)
     {
@@ -552,7 +585,27 @@ public static class ContentValidation
                         errors.Add(new("role.defaults.missing", p, "Role factory defaults are required."));
                         continue;
                     }
-                    if (!producerIds.Contains(defs.ProducerId)) errors.Add(new("role.default.producer.unknown", p + ".producerId", $"Unknown producer '{defs.ProducerId}'."));
+                    if (defs.ProducerIds is null || defs.ProducerIds.Count == 0)
+                    {
+                        errors.Add(new("role.default.producer.missing", p + ".producerIds", "At least one default producer is required."));
+                    }
+                    else
+                    {
+                        var seenDefaults = new HashSet<string>(StringComparer.Ordinal);
+                        for (var producerIndex = 0; producerIndex < defs.ProducerIds.Count; producerIndex++)
+                        {
+                            var producerId = defs.ProducerIds[producerIndex];
+                            var producerPath = $"{p}.producerIds[{producerIndex}]";
+                            if (!producerIds.Contains(producerId))
+                            {
+                                errors.Add(new("role.default.producer.unknown", producerPath, $"Unknown producer '{producerId}'."));
+                            }
+                            if (!seenDefaults.Add(producerId))
+                            {
+                                errors.Add(new("role.default.producer.duplicate", producerPath, $"Default producer '{producerId}' is repeated."));
+                            }
+                        }
+                    }
                     if (!workbenchIds.Contains(defs.WorkbenchId)) errors.Add(new("role.default.workbench.unknown", p + ".workbenchId", $"Unknown workbench '{defs.WorkbenchId}'."));
                     if (!orderIds.Contains(defs.OrderId)) errors.Add(new("role.default.order.unknown", p + ".orderId", $"Unknown order '{defs.OrderId}'."));
                     foreach (var (key, weaponId) in new[] { ("currentWeaponId", defs.CurrentWeaponId), ("reserveWeaponId", defs.ReserveWeaponId) })

@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AtbDuel.Authority;
+using AtbDuel.Characters;
 using AtbDuel.Contracts;
 using AtbDuel.Host;
 using AtbDuel.Transport;
@@ -51,6 +52,14 @@ public sealed class HostHttpTests
             Assert.Contains("availableActions", js, StringComparison.Ordinal);
             Assert.Contains("combat.skill", js, StringComparison.Ordinal);
             Assert.Contains("prep.swap", js, StringComparison.Ordinal);
+            // Newer presentation surfaces must stay wired into the page served by the Host.
+            Assert.Contains("renderBattleHandoff", js, StringComparison.Ordinal);
+            Assert.Contains("planPreview", js, StringComparison.Ordinal);
+            Assert.Contains("OrderStage", js, StringComparison.Ordinal);
+            Assert.Contains("domainEvents", js, StringComparison.Ordinal);
+            Assert.Contains("cause-link", js, StringComparison.Ordinal);
+            Assert.Contains("appendOrderStageSummary", js, StringComparison.Ordinal);
+            Assert.Contains("metaMode", js, StringComparison.Ordinal);
         }
 
         using (var css = await client.GetAsync("/styles.css", TestContext.Current.CancellationToken))
@@ -61,11 +70,12 @@ public sealed class HostHttpTests
 
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
         Assert.Equal(AtbDuelApi.Version, meta.ApiVersion);
-        Assert.Equal("2.5.0", meta.Content.ContentVersion);
+        Assert.False(meta.HotSeat);
+        Assert.Equal("2.6.0", meta.Content.ContentVersion);
         Assert.Equal("base", meta.Content.PackId);
-        Assert.Equal("2.5.0", meta.Content.Version);
+        Assert.Equal("2.6.0", meta.Content.Version);
         Assert.Equal(30, meta.Content.RoleCount);
-        Assert.Equal(10, meta.Content.ProducerCount);
+        Assert.Equal(20, meta.Content.ProducerCount);
         Assert.Equal(3, meta.Content.WorkbenchCount);
         Assert.Equal(12, meta.Content.OrderCount);
         Assert.Equal(6, meta.Content.SkillCount);
@@ -89,10 +99,14 @@ public sealed class HostHttpTests
         Assert.Equal(3, initial.View!.OwnUnits!.Count);
         var own = initial.View!.OwnUnits!.Single(u => u.UnitId == 1);
         Assert.Equal(1, own.UnitId);
-        Assert.Equal(3, own.Domain.Modules.Count);
+        Assert.Equal(4, own.Domain.Modules.Count);
+        var producers = own.Domain.Modules.Where(m => m.Kind == ProjectedModuleKind.Producer).ToArray();
+        Assert.Equal(2, producers.Length);
+        Assert.Contains(producers, p => p.Producer is { OutputKind: 2, Shape: "wood", Liquid: 0 });
+        Assert.Contains(producers, p => p.Producer is { OutputKind: 0, Shape: null, Liquid: (int)LiquidKind.Yin });
         Assert.NotEmpty(own.Domain.Readouts);
         Assert.Contains(own.Domain.Readouts, r => r.Skill?.SkillId == "sk_axe");
-        Assert.All(initial.View!.OwnUnits, u => Assert.Equal(3, u.Domain.Modules.Count));
+        Assert.All(initial.View!.OwnUnits, u => Assert.Equal(4, u.Domain.Modules.Count));
         Assert.All(initial.View!.OwnUnits, u => Assert.NotEmpty(u.Domain.Readouts));
         var initialStateJson = await client.GetStringAsync("/api/state", TestContext.Current.CancellationToken);
         foreach (var opponentUnitId in new[] { 4, 5, 6 })
@@ -189,6 +203,17 @@ public sealed class HostHttpTests
         Assert.Equal(targetHp, appended.State.View!.Battle.Units.Single(u => u.UnitId == targetId).Hp);
         Assert.Equal(beforeRevision, appended.State.View!.Battle.Revision);
         Assert.Equal(beforeEvents, appended.State.Events.Count);
+        var preview = appended.State.PlanPreview;
+        Assert.NotNull(preview);
+        Assert.True(preview!.Accepted, preview.Reject?.Code.ToString());
+        var previewStep = Assert.Single(preview.Steps);
+        Assert.Equal(ActionLockSlot.Combat, previewStep.LockSlot);
+        Assert.Null(previewStep.Reject);
+        var damage = Assert.Single(previewStep.Effects, e => e.Kind == PreviewEffectKind.Damage);
+        Assert.Equal(targetId, damage.UnitId);
+        Assert.Equal(
+            targetHp - draft.View!.Battle.Units.Single(u => u.UnitId == targetId).Hp,
+            damage.Value);
 
         var confirmed = await PostAsync<HostDraftResponse>(client, "/api/draft", new
         {
@@ -609,7 +634,7 @@ public sealed class HostHttpTests
         Assert.Equal("atb-duel.readonly-replay.v1", replay.Format);
         Assert.True(replay.ReadOnly);
         Assert.Equal(AtbDuelApi.Version, replay.ApiVersion);
-        Assert.Equal("2.5.0", replay.ContentVersion);
+        Assert.Equal("2.6.0", replay.ContentVersion);
         Assert.Equal(ViewerScope.Player0, replay.Replay.Viewer);
         var owner = replay.Replay.FinalView.OwnUnits!.First();
         Assert.NotNull(owner.Domain.World);
@@ -679,6 +704,83 @@ public sealed class HostHttpTests
         return state;
     }
 
+    [Fact]
+    public async Task Host_hot_seat_hands_battle_turns_between_two_human_seats()
+    {
+        using var host = await HostProcess.StartAsync(fixtureMode: true, hotSeat: true);
+        using var client = host.Client;
+
+        var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
+        Assert.True(meta.HotSeat);
+
+        var state = await GetAsync<HostStateDto>(client, "/api/state");
+        Assert.True(state.HotSeat);
+        Assert.Equal(PlayerSide.Player0, state.ActiveSeat);
+        Assert.Equal(ViewerScope.Player0, state.View!.Viewer);
+
+        HostStateDto? player1Pending = null;
+        for (var step = 0; step < 120 && state.View!.Status == AuthoritySessionStatus.Active; step++)
+        {
+            if (state.PendingSeat == PlayerSide.Player1)
+            {
+                player1Pending = state;
+                break;
+            }
+
+            HostIntentResponse response;
+            if (state.AwaitingHuman)
+            {
+                Assert.Equal(PlayerSide.Player0, state.ActiveSeat);
+                response = await PostAsync<HostIntentResponse>(client, "/api/intent", new
+                {
+                    kind = IntentKind.SubmitPlan,
+                    plan = new { steps = Array.Empty<object>() },
+                });
+            }
+            else
+            {
+                response = await PostAsync<HostIntentResponse>(client, "/api/intent", new
+                {
+                    kind = IntentKind.AdvanceTick,
+                });
+            }
+
+            Assert.True(response.Ack.Accepted, $"step {step}: {response.Ack.Reject}/{response.Ack.ActionReject?.Code}");
+            state = response.State;
+        }
+
+        Assert.NotNull(player1Pending);
+        Assert.Equal(PlayerSide.Player0, player1Pending!.ActiveSeat);
+        Assert.Equal(PlayerSide.Player1, player1Pending.PendingSeat);
+        Assert.False(player1Pending.AwaitingHuman);
+        Assert.Empty(player1Pending.AvailableActions ?? []);
+        // Handoff privacy boundary: the previous seat's private state must not be serialized
+        // while the other seat is pending.
+        Assert.Equal(ViewerScope.Spectator, player1Pending.View!.Viewer);
+        Assert.Null(player1Pending.View!.OwnUnits);
+        Assert.Null(player1Pending.Draft);
+        Assert.Null(player1Pending.PlanPreview);
+        Assert.DoesNotContain(player1Pending.Events, e => e.Kind == ProjectedEventKind.OrderStageReached);
+        var handoffReplay = await GetAsync<HostReplayExportDto>(client, "/api/replay");
+        Assert.Equal(ViewerScope.Spectator, handoffReplay.Replay.Viewer);
+        Assert.Null(handoffReplay.Replay.FinalView.OwnUnits);
+
+        var handed = await PostAsync<HostStateDto>(client, "/api/handoff", new { });
+        Assert.True(handed.HotSeat);
+        Assert.Equal(PlayerSide.Player1, handed.ActiveSeat);
+        Assert.Equal(PlayerSide.Player1, handed.PendingSeat);
+        Assert.True(handed.AwaitingHuman);
+        Assert.Equal(ViewerScope.Player1, handed.View!.Viewer);
+        Assert.NotNull(handed.View!.OwnUnits);
+        Assert.NotEmpty(handed.AvailableActions ?? []);
+
+        var opened = await PostAsync<HostDraftResponse>(client, "/api/draft", new { operation = "Open" });
+        Assert.True(opened.Accepted);
+        Assert.NotNull(opened.State.Draft);
+        Assert.Equal(PlayerSide.Player1, opened.State.Draft!.Owner);
+        Assert.True(opened.State.AwaitingHuman);
+    }
+
     private static async Task<T> GetAsync<T>(HttpClient client, string path)
     {
         using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
@@ -713,7 +815,7 @@ public sealed class HostHttpTests
 
         public HttpClient Client { get; }
 
-        public static async Task<HostProcess> StartAsync(bool fixtureMode = true)
+        public static async Task<HostProcess> StartAsync(bool fixtureMode = true, bool hotSeat = false)
         {
             var root = RepoRoot();
             var configuration = AppContext.BaseDirectory.Contains($"{Path.DirectorySeparatorChar}Release{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
@@ -740,6 +842,11 @@ public sealed class HostHttpTests
             if (fixtureMode)
             {
                 process.StartInfo.Environment[LocalDuelService.FixtureModeEnvironmentVariable] = "1";
+            }
+
+            if (hotSeat)
+            {
+                process.StartInfo.Environment[LocalDuelService.HotSeatModeEnvironmentVariable] = "1";
             }
 
             var host = new HostProcess(process, new HttpClient { BaseAddress = baseUri, Timeout = TimeSpan.FromSeconds(20) });

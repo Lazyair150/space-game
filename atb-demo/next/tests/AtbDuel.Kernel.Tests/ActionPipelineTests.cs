@@ -536,6 +536,50 @@ public sealed class ActionPipelineTests
         Assert.Equal(ActionRejectCode.TargetNotAdjacent, swapPreview.Reject!.Code);
     }
 
+    [Theory]
+    [InlineData("Random")]
+    [InlineData("Group")]
+    public void Targetless_area_attack_is_rejected_when_no_enemy_is_in_range(string areaMode)
+    {
+        var mode = areaMode == "Random" ? TargetMode.Random : TargetMode.Group;
+        var weapon = new WeaponProfile("short-area", "short-area", 0, mode, 2, 1, 1);
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 1, currentWeapon: weapon),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50),
+        ]);
+        var plan = Plan(new PlanStep(BaselineActions.CombatAttack));
+
+        var preview = match.PreviewPlan(plan);
+        Assert.False(preview.Accepted);
+        Assert.Equal(ActionRejectCode.NoLegalTarget, preview.Reject!.Code);
+
+        var submission = match.SubmitPlan(plan);
+        Assert.False(submission.Accepted);
+        Assert.Equal(ActionRejectCode.NoLegalTarget, submission.Reject!.Code);
+    }
+
+    [Fact]
+    public void Barehand_attack_uses_the_fixed_fallback_profile_when_no_current_weapon_exists()
+    {
+        var (match, actor) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 10),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50, maxHp: 10),
+        ]);
+        Assert.NotNull(match.DeriveActionSources(actor).Single(source => source.ActionId == BaselineActions.CombatAttack));
+
+        var plan = Plan(new PlanStep(BaselineActions.CombatAttack, Id(2)));
+        var preview = match.PreviewPlan(plan);
+        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
+        Assert.Equal(PreviewEffectKind.Damage, Assert.Single(preview.Steps[0].Effects).Kind);
+        Assert.Equal(1, Assert.Single(preview.Steps[0].Effects).Value);
+
+        Assert.True(match.SubmitPlan(plan).Accepted);
+        Assert.Equal(9, match.State.Battle.Find(Id(2))!.Hp);
+        Assert.Null(match.State.Battle.Find(actor)!.Current);
+    }
+
     [Fact]
     public void Custom_registered_action_extends_pipeline_without_core_changes()
     {

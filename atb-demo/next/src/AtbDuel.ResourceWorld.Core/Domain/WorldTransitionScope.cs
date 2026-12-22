@@ -36,6 +36,9 @@ internal enum TransitionKind
 
     /// <summary>一次已处理的移动登记结果被取回（ADR-0016 H2）。</summary>
     MovementResultConsume,
+
+    /// <summary>资源转移宏事件作用在一个世界上的那部分（ADR-0029）。</summary>
+    ResourceTransfer,
 }
 
 /// <summary>

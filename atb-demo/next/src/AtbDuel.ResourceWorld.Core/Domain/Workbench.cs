@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 
 namespace AtbDuel.ResourceWorld.Core.Domain;
@@ -7,7 +7,7 @@ namespace AtbDuel.ResourceWorld.Core.Domain;
 /// 工作台实例：容量、类型编号集、液性集、存量液、jar 槽。
 /// 它只对自己的操作负责，不知道订单、路线或其它工作台。
 /// </summary>
-internal sealed class Workbench
+internal sealed partial class Workbench
 {
     internal Action? Changed;
 

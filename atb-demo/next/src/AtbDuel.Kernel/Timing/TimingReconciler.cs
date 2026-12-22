@@ -124,6 +124,7 @@ internal sealed class RoundSettlementPipeline
     {
         var battle = ctx.Battle;
         var settlement = new RoundSettlementContext(ctx, stopTick);
+        bool IsDead(UnitState unit) => ctx.Facts.Query(StateSubjects.Unit(unit.Id)).Dead;
 
         // 1. TickStopped: core fact first, then stage hooks.
         ctx.Emit(new RoundEnded(battle.Round, stopTick));
@@ -131,7 +132,7 @@ internal sealed class RoundSettlementPipeline
 
         // 2. DefeatCleanup: remove dead units (still occupied space until now).
         var deadIds = battle.Units
-            .Where(u => u.Dead)
+            .Where(IsDead)
             .OrderBy(u => u.Id)
             .Select(u => u.Id)
             .ToArray();
@@ -150,8 +151,8 @@ internal sealed class RoundSettlementPipeline
         foreach (var side in new[] { KernelSide.Player0, KernelSide.Player1 })
         {
             var ordered = side == KernelSide.Player0
-                ? battle.Units.Where(u => !u.Dead && u.Side == side).OrderByDescending(u => u.Cell).ThenBy(u => u.Id).ToList()
-                : battle.Units.Where(u => !u.Dead && u.Side == side).OrderBy(u => u.Cell).ThenBy(u => u.Id).ToList();
+                ? battle.Units.Where(u => !IsDead(u) && u.Side == side).OrderByDescending(u => u.Cell).ThenBy(u => u.Id).ToList()
+                : battle.Units.Where(u => !IsDead(u) && u.Side == side).OrderBy(u => u.Cell).ThenBy(u => u.Id).ToList();
             var targets = side == KernelSide.Player0
                 ? Enumerable.Range(1, _cellsPerSide).Reverse().ToArray()
                 : Enumerable.Range(_cellsPerSide + 1, _cellsPerSide).ToArray();

@@ -46,7 +46,7 @@ public sealed class RosterLoadoutTests
         var ownUnits = authority.GetView(ViewerScope.Player0).OwnUnits!.Concat(authority.GetView(ViewerScope.Player1).OwnUnits!).ToList();
         Assert.Equal(ownUnits.Count, ownUnits.Select(u => u.Domain.DomainId).Distinct().Count());
         Assert.Equal(ownUnits.Count, ownUnits.Select(u => (u.Domain.DomainId, u.Domain.Modules[0].ModuleId)).Distinct().Count());
-        Assert.All(ownUnits, unit => Assert.Equal(3, unit.Domain.Modules.Count));
+        Assert.All(ownUnits, unit => Assert.Equal(4, unit.Domain.Modules.Count));
         Assert.All(authority.GetView(ViewerScope.Player0).OwnUnits!, unit => Assert.Contains(unit.Domain.Modules, m => m.Kind == ProjectedModuleKind.Producer));
         Assert.All(authority.GetView(ViewerScope.Player1).OwnUnits!, unit => Assert.Contains(unit.Domain.Modules, m => m.Kind == ProjectedModuleKind.Workbench));
 
@@ -93,10 +93,10 @@ public sealed class RosterLoadoutTests
         var valid = Slot(role, 1);
         Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, valid).Accepted);
         var defaults = session.GetCurrentView().DraftSlots[0];
-        Assert.Single(defaults.Producers!);
+        Assert.Equal(2, defaults.Producers!.Count);
         Assert.Single(defaults.Workbenches!);
         Assert.Single(defaults.Orders!);
-        Assert.Equal(role.Defaults!.ProducerId, defaults.Producers![0].Definition.DefinitionId);
+        Assert.Equal(role.Defaults!.ProducerIds, defaults.Producers!.Select(p => p.Definition.DefinitionId).ToArray());
         Assert.Equal(role.Defaults.WorkbenchId, defaults.Workbenches![0].Definition.DefinitionId);
         Assert.Equal(role.Defaults.OrderId, defaults.Orders![0].Definition.DefinitionId);
 
@@ -110,7 +110,7 @@ public sealed class RosterLoadoutTests
         var restore = valid with { Producers = null, Workbenches = null, Orders = null };
         Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, restore).Accepted);
         var restored = session.GetCurrentView().DraftSlots[0];
-        Assert.Equal(role.Defaults.ProducerId, restored.Producers!.Single().Definition.DefinitionId);
+        Assert.Equal(role.Defaults.ProducerIds, restored.Producers!.Select(p => p.Definition.DefinitionId).ToArray());
         Assert.Equal(role.Defaults.WorkbenchId, restored.Workbenches!.Single().Definition.DefinitionId);
         Assert.Equal(role.Defaults.OrderId, restored.Orders!.Single().Definition.DefinitionId);
 
@@ -204,6 +204,7 @@ public sealed class RosterLoadoutTests
             BufferCapacity = 6,
             OutputKind = ProducerOutputKind.Jar,
             Shape = new ShapeId("fire"),
+            Liquid = LiquidKind.Yin,
         };
         var paused = pack.ProducerLibrary!.Single(p => p.DefinitionId == "prod.wood.jar.yin");
         var wb = pack.WorkbenchLibrary!.Single(w => w.DefinitionId == "wb.main.wood") with

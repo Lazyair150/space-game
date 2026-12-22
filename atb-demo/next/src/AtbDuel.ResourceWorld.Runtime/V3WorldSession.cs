@@ -1,4 +1,4 @@
-﻿using AtbDuel.ResourceWorld.Contracts;
+using AtbDuel.ResourceWorld.Contracts;
 using V3Domain = global::AtbDuel.ResourceWorld.Core.Domain;
 using V3Solving = global::AtbDuel.ResourceWorld.Core.Solving;
 using V3Model = global::AtbDuel.ResourceWorld.Core.Solving.Model;
@@ -9,7 +9,7 @@ namespace AtbDuel.ResourceWorld.Runtime;
 /// 一个可独立运行的 V3 世界会话。宿主只通过稳定 ID、命令结果和快照与规则世界交互。
 /// 会话创建线程是唯一读写线程；宿主负责显式推进，不启动后台线程。
 /// </summary>
-public sealed class V3WorldSession : IDisposable
+public sealed partial class V3WorldSession : IDisposable
 {
     private readonly V3Domain.World _world;
     private readonly V3ContractMapper _mapper;
@@ -640,6 +640,13 @@ public sealed class V3WorldSession : IDisposable
             demand = new V3Solving.OrderDemand(
                 request.Type == V3OrderType.A ? V3Domain.OrderType.A : V3Domain.OrderType.B,
                 counts);
+            if (demand.Counts.Count > 9 || demand.TotalJars > 9)
+            {
+                demand = null;
+                return V3CommandResult.Reject(
+                    V3ErrorCode.InvalidArgument,
+                    $"订单最多 9 种 JarType 且总件数必须为 1–9，当前 {counts.Count} 种 / {counts.Values.Sum()} 件。");
+            }
             return V3CommandResult.Success();
         }
         catch (ArgumentException exception)

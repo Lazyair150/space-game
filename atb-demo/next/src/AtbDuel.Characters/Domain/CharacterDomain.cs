@@ -22,6 +22,7 @@ public sealed class CharacterDomain : IDisposable
     private int _lastWorldTick;
     private bool _frozen;
     private string? _frozenReason;
+    private bool _configurationLocked;
     private bool _disposed;
 
     private CharacterDomain(
@@ -48,7 +49,82 @@ public sealed class CharacterDomain : IDisposable
 
     public string? FrozenReason => _frozenReason;
 
+    /// <summary>
+    /// Configuration is frozen once the authority accepts the battle start. This is a
+    /// separate fact from lifecycle <see cref="IsFrozen"/>: production and order actions keep
+    /// running under this lock until death/fault freezes the domain.
+    /// </summary>
+    public bool IsConfigurationLocked => _configurationLocked;
+
     public bool IsWorldFaulted => _backend.CaptureResource().Faulted;
+
+    /// <summary>
+    /// Executes the resource-transfer macro event from this domain (X) to <paramref name="target"/>
+    /// (Y). Ineligibility is deliberately not an error: prep.swap stays legal and merely skips
+    /// the attached resource event. A started event that faults preserves completed changes and
+    /// freezes both domains (ADR-0029).
+    /// </summary>
+    public ResourceTransferAttempt TransferResourcesTo(CharacterDomain target, int? causeEventId = null)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (ReferenceEquals(this, target)
+            || _frozen || target._frozen
+            || IsWorldFaulted || target.IsWorldFaulted
+            || _backend is not ICharacterDomainResourceTransferBackend transfer)
+        {
+            return ResourceTransferAttempt.NotEligible;
+        }
+
+        HashSet<string>? beforeSourceJars = null;
+        HashSet<string>? beforeTargetJars = null;
+        if (_backend is ICharacterDomainDetailSource sourceDetails
+            && target._backend is ICharacterDomainDetailSource targetDetails)
+        {
+            beforeSourceJars = sourceDetails.CaptureResourceDetails()
+                .Zones.SelectMany(zone => zone.Jars).Select(jar => jar.Id).ToHashSet(StringComparer.Ordinal);
+            beforeTargetJars = targetDetails.CaptureResourceDetails()
+                .Zones.SelectMany(zone => zone.Jars).Select(jar => jar.Id).ToHashSet(StringComparer.Ordinal);
+        }
+
+        var outcome = transfer.ExecuteResourceTransfer(target._backend);
+        if (outcome == ResourceTransferAttempt.Completed && beforeSourceJars is not null
+            && beforeTargetJars is not null
+            && _backend is ICharacterDomainDetailSource sourceSnapshot
+            && target._backend is ICharacterDomainDetailSource targetSnapshot)
+        {
+            var afterSourceJars = sourceSnapshot.CaptureResourceDetails()
+                .Zones.SelectMany(zone => zone.Jars).Select(jar => jar.Id).ToHashSet(StringComparer.Ordinal);
+            var afterTargetJars = targetSnapshot.CaptureResourceDetails()
+                .Zones.SelectMany(zone => zone.Jars).Select(jar => jar.Id).ToHashSet(StringComparer.Ordinal);
+            var leftSource = beforeSourceJars.Count(jarId => !afterSourceJars.Contains(jarId));
+            var arrivedAtTarget = afterTargetJars.Count(jarId => !beforeTargetJars.Contains(jarId));
+            // Both sides count the same physical jars crossing the boundary. If a custom
+            // detail source disagrees, omit the aggregate rather than publish a guess.
+            int? movedJars = leftSource == arrivedAtTarget ? leftSource : null;
+            AddEvent(
+                new ResourceTransferredDomainEvent(
+                    NextEventSequence(),
+                    target.Id,
+                    ResourceTransferDirection.Outgoing,
+                    movedJars),
+                causeEventId);
+            target.AddEvent(
+                new ResourceTransferredDomainEvent(
+                    target.NextEventSequence(),
+                    Id,
+                    ResourceTransferDirection.Incoming,
+                    movedJars),
+                causeEventId);
+        }
+
+        if (outcome == ResourceTransferAttempt.Faulted)
+        {
+            if (!_frozen) Freeze("resource-transfer-faulted", causeEventId);
+            if (!target._frozen) target.Freeze("resource-transfer-faulted", causeEventId);
+        }
+
+        return outcome;
+    }
 
     public string BackendId => _backend.BackendId;
 
@@ -130,6 +206,7 @@ public sealed class CharacterDomain : IDisposable
                 _lastWorldTick = _lastWorldTick,
                 _frozen = _frozen,
                 _frozenReason = _frozenReason,
+                _configurationLocked = _configurationLocked,
                 _readouts = new Dictionary<ModuleInstanceId, OrderMonitorReadout>(_readouts),
             };
             foreach (var module in _modules)
@@ -200,6 +277,7 @@ public sealed class CharacterDomain : IDisposable
         _lastWorldTick = fork._lastWorldTick;
         _frozen = fork._frozen;
         _frozenReason = fork._frozenReason;
+        _configurationLocked = fork._configurationLocked;
 
         var discarded = _backend;
         _backend = fork._backend;
@@ -264,6 +342,7 @@ public sealed class CharacterDomain : IDisposable
     public ProducerModuleInstance CreateProducer(ProducerModuleDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        RejectConfigurationCreationIfLocked();
         EnsureValid(ContentValidation.Validate(definition, _setup.Shapes));
         var instance = new ProducerModuleInstance(NextModuleId(), definition);
         _modules.Add(instance);
@@ -273,6 +352,7 @@ public sealed class CharacterDomain : IDisposable
     public WorkbenchModuleInstance CreateWorkbench(WorkbenchModuleDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        RejectConfigurationCreationIfLocked();
         EnsureValid(ContentValidation.Validate(definition, _setup.Shapes));
         var instance = new WorkbenchModuleInstance(NextModuleId(), definition);
         _modules.Add(instance);
@@ -282,6 +362,7 @@ public sealed class CharacterDomain : IDisposable
     public OrderModuleInstance CreateOrder(OrderModuleDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        RejectConfigurationCreationIfLocked();
         EnsureValid(ContentValidation.Validate(definition, _setup.Shapes));
         var instance = new OrderModuleInstance(NextModuleId(), definition);
         _modules.Add(instance);
@@ -301,6 +382,7 @@ public sealed class CharacterDomain : IDisposable
     public AssemblyChangeResult Install(ModuleInstanceId moduleId)
     {
         if (_frozen) return FrozenReject();
+        if (_configurationLocked) return ConfigurationLockedReject();
         if (FindModule(moduleId) is not { } module) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleNotFound, _assemblyVersion);
         if (module.Installed) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleAlreadyInstalled, _assemblyVersion);
 
@@ -336,6 +418,7 @@ public sealed class CharacterDomain : IDisposable
     public AssemblyChangeResult Uninstall(ModuleInstanceId moduleId)
     {
         if (_frozen) return FrozenReject();
+        if (_configurationLocked) return ConfigurationLockedReject();
         if (FindModule(moduleId) is not { } module) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleNotFound, _assemblyVersion);
         if (!module.Installed) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleNotInstalled, _assemblyVersion);
 
@@ -364,6 +447,7 @@ public sealed class CharacterDomain : IDisposable
     public AssemblyChangeResult Enable(ModuleInstanceId moduleId)
     {
         if (_frozen) return FrozenReject();
+        if (_configurationLocked) return ConfigurationLockedReject();
         if (FindModule(moduleId) is not { } module) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleNotFound, _assemblyVersion);
         if (!module.Installed) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleNotInstalled, _assemblyVersion);
         if (module.Enabled) return AssemblyChangeResult.Rejected(DomainRejectCode.AssemblyStateUnchanged, _assemblyVersion);
@@ -376,6 +460,7 @@ public sealed class CharacterDomain : IDisposable
     public AssemblyChangeResult Disable(ModuleInstanceId moduleId)
     {
         if (_frozen) return FrozenReject();
+        if (_configurationLocked) return ConfigurationLockedReject();
         if (FindModule(moduleId) is not { } module) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleNotFound, _assemblyVersion);
         if (!module.Installed) return AssemblyChangeResult.Rejected(DomainRejectCode.ModuleNotInstalled, _assemblyVersion);
         if (!module.Enabled) return AssemblyChangeResult.Rejected(DomainRejectCode.AssemblyStateUnchanged, _assemblyVersion);
@@ -388,7 +473,7 @@ public sealed class CharacterDomain : IDisposable
     /// Tick-end production and routine monitor refresh driven by the single global ATB world tick.
     /// The domain never ticks itself; the authority calls this once per world tick in stable order.
     /// </summary>
-    public void OnWorldTickEnd(int worldTick)
+    public void OnWorldTickEnd(int worldTick, int? causeEventId = null)
     {
         if (_frozen)
         {
@@ -409,10 +494,10 @@ public sealed class CharacterDomain : IDisposable
                 continue;
             }
 
-            AdvanceProducer(producer);
+            AdvanceProducer(producer, causeEventId);
         }
 
-        RefreshMonitors(MonitorRefreshReason.WorldTickEnd);
+        RefreshMonitors(MonitorRefreshReason.WorldTickEnd, causeEventId);
     }
 
     /// <summary>
@@ -420,7 +505,7 @@ public sealed class CharacterDomain : IDisposable
     /// action or lock cost; the ATB layer decides how the action itself is consumed (R3).
     /// Legality is re-checked against the backend preview (Q6 conservative default).
     /// </summary>
-    public OrderMacroResult ExecuteOrderMacro(ModuleInstanceId moduleId, int maxSchedulerTicks)
+    public OrderMacroResult ExecuteOrderMacro(ModuleInstanceId moduleId, int maxSchedulerTicks, int? causeEventId = null)
     {
         if (maxSchedulerTicks < 1)
         {
@@ -464,14 +549,32 @@ public sealed class CharacterDomain : IDisposable
             return new OrderMacroResult(false, DomainRejectCode.BackendRejected, execution.ErrorCode, execution);
         }
 
+        foreach (var stage in execution.Stages)
+        {
+            AddEvent(
+                new OrderStageTransitionedEvent(
+                    NextEventSequence(),
+                    order.Id,
+                    stage.SchedulerTick,
+                    stage.State,
+                    stage.StageIndex,
+                    stage.StageName,
+                    stage.StageOk,
+                    stage.DeliveredJars,
+                    stage.TotalJars),
+                causeEventId);
+        }
+
         _lifecycle.RecordOutcome(order, execution.Outcome);
-        _events.Add(new OrderMacroCompletedEvent(
-            NextEventSequence(),
-            order.Id,
-            execution.Outcome,
-            execution.DeliveredJars,
-            execution.TotalJars));
-        RefreshMonitors(MonitorRefreshReason.OrderExecuted);
+        AddEvent(
+            new OrderMacroCompletedEvent(
+                NextEventSequence(),
+                order.Id,
+                execution.Outcome,
+                execution.DeliveredJars,
+                execution.TotalJars),
+            causeEventId);
+        RefreshMonitors(MonitorRefreshReason.OrderExecuted, causeEventId);
         return new OrderMacroResult(true, null, execution.ErrorCode, execution);
     }
 
@@ -539,7 +642,8 @@ public sealed class CharacterDomain : IDisposable
     public OrderActionAttemptResult ExecuteOrderAction(
         ModuleInstanceId orderId,
         string? readoutToken,
-        int maxSchedulerTicks)
+        int maxSchedulerTicks,
+        int? causeEventId = null)
     {
         if (maxSchedulerTicks < 1)
         {
@@ -552,7 +656,7 @@ public sealed class CharacterDomain : IDisposable
             return new OrderActionAttemptResult(preview.Readiness, null);
         }
 
-        var macro = ExecuteOrderMacro(orderId, maxSchedulerTicks);
+        var macro = ExecuteOrderMacro(orderId, maxSchedulerTicks, causeEventId);
         if (macro.Execution is { } execution)
         {
             return new OrderActionAttemptResult(OrderActionReadiness.Feasible, execution);
@@ -568,10 +672,20 @@ public sealed class CharacterDomain : IDisposable
     }
 
     /// <summary>
+    /// Idempotently freezes configuration once the battle starts. Unlike <see cref="Freeze"/>,
+    /// this keeps world-tick production, order execution and readouts running.
+    /// </summary>
+    public void LockConfiguration()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _configurationLocked = true;
+    }
+
+    /// <summary>
     /// Freezes the domain on unit death/leave: stops production, monitor refresh, gauge/action
     /// and assembly changes, without rewriting the embedded world (ADR-0002/Q8 default).
     /// </summary>
-    public bool Freeze(string reason)
+    public bool Freeze(string reason, int? causeEventId = null)
     {
         if (_frozen)
         {
@@ -585,7 +699,7 @@ public sealed class CharacterDomain : IDisposable
 
         _frozen = true;
         _frozenReason = reason;
-        _events.Add(new DomainFrozenEvent(NextEventSequence(), reason));
+        AddEvent(new DomainFrozenEvent(NextEventSequence(), reason), causeEventId);
         return true;
     }
 
@@ -600,7 +714,7 @@ public sealed class CharacterDomain : IDisposable
         _backend.Dispose();
     }
 
-    private void AdvanceProducer(ProducerModuleInstance producer)
+    private void AdvanceProducer(ProducerModuleInstance producer, int? causeEventId = null)
     {
         var definition = producer.Definition;
         producer.ElapsedTicks++;
@@ -612,7 +726,7 @@ public sealed class CharacterDomain : IDisposable
             if (added > 0)
             {
                 producer.Buffered += added;
-                _events.Add(new ProducerProducedEvent(NextEventSequence(), producer.Id, added, producer.Buffered));
+                AddEvent(new ProducerProducedEvent(NextEventSequence(), producer.Id, added, producer.Buffered), causeEventId);
             }
         }
 
@@ -620,9 +734,13 @@ public sealed class CharacterDomain : IDisposable
         var blocked = false;
         while (producer.Buffered > 0)
         {
-            var accepted = definition.OutputKind == ProducerOutputKind.Jar
-                ? _backend.AddJar(definition.Shape!.Value, definition.Liquid)
-                : _backend.AddLiquid(definition.Liquid, 1);
+            var accepted = definition.OutputKind switch
+            {
+                ProducerOutputKind.Liquid => _backend.AddLiquid(definition.Liquid, 1),
+                ProducerOutputKind.Jar => _backend.AddJar(definition.Shape!.Value, definition.Liquid),
+                ProducerOutputKind.EmptyJar => _backend.AddJar(definition.Shape!.Value, LiquidKind.Empty),
+                _ => false,
+            };
             if (!accepted)
             {
                 blocked = true;
@@ -635,22 +753,24 @@ public sealed class CharacterDomain : IDisposable
 
         if (delivered > 0)
         {
-            _events.Add(new ResourceDeliveredEvent(
-                NextEventSequence(),
-                producer.Id,
-                definition.OutputKind,
-                definition.OutputKind == ProducerOutputKind.Jar ? definition.Shape : null,
-                definition.Liquid,
-                delivered));
+            AddEvent(
+                new ResourceDeliveredEvent(
+                    NextEventSequence(),
+                    producer.Id,
+                    definition.OutputKind,
+                    definition.OutputKind is ProducerOutputKind.Jar or ProducerOutputKind.EmptyJar ? definition.Shape : null,
+                    definition.Liquid,
+                    delivered),
+                causeEventId);
         }
 
         if (blocked)
         {
-            _events.Add(new ProducerDeliveryBlockedEvent(NextEventSequence(), producer.Id, producer.Buffered));
+            AddEvent(new ProducerDeliveryBlockedEvent(NextEventSequence(), producer.Id, producer.Buffered), causeEventId);
         }
     }
 
-    private void RefreshMonitors(MonitorRefreshReason reason)
+    private void RefreshMonitors(MonitorRefreshReason reason, int? causeEventId = null)
     {
         var next = new Dictionary<ModuleInstanceId, OrderMonitorReadout>();
         foreach (var module in _modules)
@@ -686,13 +806,15 @@ public sealed class CharacterDomain : IDisposable
                 preview.PlannerCost,
                 preview.TotalJars,
                 expected);
-            _events.Add(new OrderMonitorRefreshedEvent(
-                NextEventSequence(),
-                order.Id,
-                stamp,
-                preview.Feasible,
-                preview.ErrorCode,
-                reason));
+            AddEvent(
+                new OrderMonitorRefreshedEvent(
+                    NextEventSequence(),
+                    order.Id,
+                    stamp,
+                    preview.Feasible,
+                    preview.ErrorCode,
+                    reason),
+                causeEventId);
         }
 
         _readouts = next;
@@ -703,7 +825,7 @@ public sealed class CharacterDomain : IDisposable
         _assemblyVersion++;
         var record = new AssemblyChangeRecord(++_changeSequence, _assemblyVersion, kind, module.Id, module.Kind);
         _changes.Add(record);
-        _events.Add(new AssemblyChangedDomainEvent(NextEventSequence(), record));
+        AddEvent(new AssemblyChangedDomainEvent(NextEventSequence(), record), null);
         RefreshMonitors(MonitorRefreshReason.AssemblyChanged);
         return new AssemblyChangeResult(true, null, _assemblyVersion, record);
     }
@@ -711,10 +833,25 @@ public sealed class CharacterDomain : IDisposable
     private AssemblyChangeResult FrozenReject() =>
         AssemblyChangeResult.Rejected(DomainRejectCode.DomainFrozen, _assemblyVersion, _frozenReason);
 
+    private AssemblyChangeResult ConfigurationLockedReject() =>
+        AssemblyChangeResult.Rejected(DomainRejectCode.ConfigurationLocked, _assemblyVersion);
+
+    private void RejectConfigurationCreationIfLocked()
+    {
+        if (_configurationLocked)
+        {
+            throw new InvalidOperationException("Configuration is locked after battle start.");
+        }
+    }
+
     private ModuleInstance? FindModule(ModuleInstanceId moduleId) =>
         _modules.FirstOrDefault(m => m.Id == moduleId);
 
     private ModuleInstanceId NextModuleId() => new(_nextModuleValue++);
+
+    /// <summary>Records one domain event, attaching the causing kernel event id when supplied.</summary>
+    private void AddEvent(DomainEvent domainEvent, int? causeEventId)
+        => _events.Add(causeEventId is int cause ? domainEvent with { CauseEventId = cause } : domainEvent);
 
     private int NextEventSequence() => ++_eventSequence;
 
