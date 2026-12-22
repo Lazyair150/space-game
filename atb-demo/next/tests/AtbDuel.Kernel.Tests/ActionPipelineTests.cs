@@ -245,7 +245,7 @@ public sealed class ActionPipelineTests
         var preview = match.PreviewPlan(combo);
         Assert.True(preview.Accepted);
         Assert.Equal(PreviewEffectKind.SwitchWeapon, preview.Steps[0].Effects[0].Kind);
-        Assert.Contains(preview.Steps[1].Effects, e => e.Kind == PreviewEffectKind.Damage);
+        Assert.Contains(preview.Steps[1].Effects, e => e.Kind == PreviewEffectKind.RandomChoice);
         Assert.Equal(before, DumpState(match));
 
         Assert.True(match.SubmitPlan(combo).Accepted);
