@@ -635,25 +635,26 @@ public static class ContentValidation
                 if (orderDefinition.Difficulty != grant.Difficulty)
                     errors.Add(new("skillOrderPlan.difficultyMismatch", path + ".difficulty", "Plan difficulty must match the referenced order's authored difficulty."));
 
-                var tier = skillDefinition.PowerTiers is { Count: > 0 }
-                    ? skillDefinition.PowerTiers.FirstOrDefault(candidate => candidate.Difficulty == grant.Difficulty)
-                    : grant.Difficulty == skillDefinition.Value
-                        ? new SkillPowerTierDefinition(grant.Difficulty, skillDefinition.Value, skillDefinition.MaxTargets)
-                        : null;
-                if (tier is null)
-                {
-                    errors.Add(new("skillOrderPlan.skillTierMissing", path + ".difficulty", "The skill has no effect tier for this order difficulty."));
-                    continue;
-                }
                 if (orderDefinition.Requirements is null)
                 {
                     errors.Add(new("skillOrderPlan.orderRequirementsMissing", path + ".orderDefinitionId", "Referenced order has no resource requirements."));
                     continue;
                 }
                 var totalJars = orderDefinition.Requirements.Where(requirement => requirement is not null).Sum(requirement => (long)requirement.Count);
-                if (totalJars < tier.MinimumTotalJars)
+                var tier = skillDefinition.PowerTiers is { Count: > 0 }
+                    ? SkillPowerTierResolver.ResolveForResourceDemand(skillDefinition, totalJars)
+                    : grant.Difficulty == skillDefinition.Value
+                        ? new SkillPowerTierDefinition(grant.Difficulty, skillDefinition.Value, skillDefinition.MaxTargets)
+                        : null;
+                if (tier is null)
+                {
+                    var minimum = skillDefinition.PowerTiers is { Count: > 0 }
+                        ? skillDefinition.PowerTiers.Min(candidate => candidate.MinimumTotalJars)
+                        : 1;
                     errors.Add(new("skillOrderPlan.costTooLow", path + ".orderDefinitionId",
-                        $"Order requires {totalJars} jars, below the skill tier minimum {tier.MinimumTotalJars}."));
+                        $"Order requires {totalJars} jars, but no authored skill effect tier is available at that resource demand (minimum {minimum})."));
+                    continue;
+                }
             }
         }
 
