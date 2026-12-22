@@ -19,8 +19,9 @@ public sealed class ContentModelTests
         DomainFixtures.Shapes,
         [BoundRole()],
         [new WeaponCategoryDefinition("blade", "刀剑")],
-        [new WeaponDefinition("w-blade", "试刃", "blade", 1, 2, 1, WeaponTargetMode.Single, 0, "中")],
-        [new SkillDefinition("sk-blade", "试技", "blade", SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, 1, 3, 1, false)]);
+        [new WeaponDefinition("w-blade", "试刃", "blade", 1, 2, 1, WeaponTargetMode.Single, 0, "中", DefaultSkillIds: ["sk-blade"])],
+        [new SkillDefinition("sk-blade", "试技", "blade", SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, 1, 3, 1, false,
+            PowerTiers: [new SkillPowerTierDefinition(3, 3, 1)])]);
 
     [Fact]
     public void Built_in_shape_catalog_has_five_semantic_labels_and_extension_is_versioned()
@@ -290,6 +291,32 @@ public sealed class ContentModelTests
         // A declared category may exist without any role or weapon reference.
         var orphan = valid with { WeaponCategories = [valid.WeaponCategories[0], new WeaponCategoryDefinition("orphan", "未用类别")] };
         Assert.Empty(ContentValidation.Validate(orphan));
+
+        var unknownDefaultSkill = valid with
+        {
+            Weapons = [valid.Weapons[0] with { DefaultSkillIds = ["missing-skill"] }],
+        };
+        Assert.Contains(
+            "weapon.defaultSkill.unknown@weapons[0].defaultSkillIds[0]",
+            ContentValidation.Validate(unknownDefaultSkill).Select(e => e.Code + "@" + e.Path));
+
+        var invalidTiers = valid with
+        {
+            Skills =
+            [
+                valid.Skills[0] with
+                {
+                    PowerTiers =
+                    [
+                        new SkillPowerTierDefinition(2, 3, 1),
+                        new SkillPowerTierDefinition(2, 4, 1),
+                    ],
+                },
+            ],
+        };
+        Assert.Contains(
+            "skill.powerTier.duplicate@skills[0].powerTiers[1].difficulty",
+            ContentValidation.Validate(invalidTiers).Select(e => e.Code + "@" + e.Path));
     }
 
     [Fact]
