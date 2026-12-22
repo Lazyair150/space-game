@@ -440,6 +440,8 @@ internal static class KernelCanonical
                 w.WriteInt(e.TotalJars);
                 w.WriteInt(e.EventCount);
                 w.WriteInt(e.ActualCost);
+                w.WriteString(e.SkillInstanceId);
+                w.WriteString(e.SkillOrderPlanId);
                 break;
             default:
                 throw new InvalidOperationException("Unsupported kernel event in digest: " + kernelEvent.GetType().Name);
