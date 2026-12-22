@@ -1,6 +1,6 @@
 # ADR-0034 — 公共技能实例库存与订单绑定效果档案
 
-- 状态：Proposed
+- 状态：待评审
 - 日期：2026-12-23
 - 相关分支：feature/character-weapon-skill-domain
 - 相关 ADR：ADR-0031、ADR-0032
