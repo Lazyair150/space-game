@@ -80,6 +80,7 @@ public sealed class HostHttpTests
         Assert.Equal(AtbDuelApi.Version, meta.ApiVersion);
         Assert.False(meta.HotSeat);
         Assert.Equal("2.7.0", meta.Content.ContentVersion);
+        Assert.Contains(meta.Content.ContentVersion, meta.Note, StringComparison.Ordinal);
         Assert.Equal("base", meta.Content.PackId);
         Assert.Equal("2.7.0", meta.Content.Version);
         Assert.Equal(30, meta.Content.RoleCount);
