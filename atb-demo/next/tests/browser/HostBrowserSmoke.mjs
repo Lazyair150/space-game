@@ -97,13 +97,22 @@ try {
       const planRow = [...document.querySelectorAll(".skill-plan-row")].find(row => row.textContent.includes(${JSON.stringify(chosenCandidate.skillOrderPlanId)}));
       const skillButton = document.querySelector(${JSON.stringify(skillButtonSelector)});
       if (telemetry && !telemetry.hidden && planRow && skillButton) {
-        return { title: document.title, telemetryMetrics: document.querySelectorAll(".telemetry-metric").length, planText: planRow.textContent, buttonText: skillButton.textContent, buttonPlan: skillButton.dataset.skillPlan, buttonInstance: skillButton.dataset.skillInstance };
+        return {
+          title: document.title,
+          telemetryMetrics: document.querySelectorAll(".telemetry-metric").length,
+          planText: planRow.textContent,
+          buttonText: skillButton.textContent,
+          buttonPlan: skillButton.dataset.skillPlan,
+          buttonInstance: skillButton.dataset.skillInstance,
+          reserveSkillSection: [...document.querySelectorAll(".skill-source-label")].some(label => label.textContent.includes("后备武器技能")),
+          roleIdentity: [...document.querySelectorAll(".row")].some(row => row.textContent.includes("角色实例"))
+        };
       }
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     return { title: document.title, telemetryVisible: !document.querySelector("#telemetryPanel")?.hidden, skillCards: document.querySelectorAll(".skill-instance-card").length, planRows: document.querySelectorAll(".skill-plan-row").length, skillButtons: document.querySelectorAll("#actionPanel button[data-combat-kind=\\"Skill\\"]").length };
   })()`);
-  if (!boot.telemetryMetrics || !boot.planText || !boot.buttonText || boot.buttonPlan !== chosenCandidate.skillOrderPlanId || boot.buttonInstance !== chosenCandidate.skillInstanceId) throw new Error("Frontend did not render the exact skill plan selected by the Host: " + JSON.stringify({ boot, chosenCandidate }));
+  if (!boot.telemetryMetrics || !boot.planText || !boot.buttonText || boot.buttonPlan !== chosenCandidate.skillOrderPlanId || boot.buttonInstance !== chosenCandidate.skillInstanceId || !boot.reserveSkillSection || !boot.roleIdentity) throw new Error("Frontend did not render the exact skill plan and full role/current/reserve identity details selected by the Host: " + JSON.stringify({ boot, chosenCandidate }));
   console.log("Browser rendered selected skill plan: " + boot.buttonText + " / " + boot.planText);
 
   const workspaces = await evaluate(`(() => {
