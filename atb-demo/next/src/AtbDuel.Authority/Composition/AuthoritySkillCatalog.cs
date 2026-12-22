@@ -164,6 +164,7 @@ internal static class AuthoritySkillCatalog
         SkillDefinition skill;
         string resolvedInstanceId;
         string resolvedPlanId;
+        int? requiredTierDifficulty = null;
         if (!string.IsNullOrWhiteSpace(skillInstanceId) || !string.IsNullOrWhiteSpace(skillOrderPlanId))
         {
             if (string.IsNullOrWhiteSpace(skillInstanceId)
@@ -190,6 +191,7 @@ internal static class AuthoritySkillCatalog
 
             resolvedInstanceId = instance.Id.Value;
             resolvedPlanId = plan.Id;
+            requiredTierDifficulty = plan.Difficulty;
         }
         else
         {
@@ -205,7 +207,8 @@ internal static class AuthoritySkillCatalog
         if (skill.PowerTiers is { Count: > 0 })
         {
             var resourceTier = SkillPowerTierResolver.ResolveForResourceDemand(skill, totalJars);
-            if (resourceTier is null)
+            if (resourceTier is null
+                || (requiredTierDifficulty is int expectedDifficulty && resourceTier.Difficulty != expectedDifficulty))
                 return null;
             tier = resourceTier;
         }
