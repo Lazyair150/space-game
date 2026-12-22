@@ -460,7 +460,8 @@ public sealed partial class AuthoritySession : IDisposable
                         nameof(unit));
 
                 var belongsToPublicInventory = instance.Owner.Kind == SkillOwnerKind.PublicLibrary
-                    && string.Equals(instance.Owner.OwnerId, publicLibraryOwnerId, StringComparison.Ordinal);
+                    && (!instance.Owner.OwnerId.StartsWith("seat:", StringComparison.Ordinal)
+                        || string.Equals(instance.Owner.OwnerId, publicLibraryOwnerId, StringComparison.Ordinal));
                 if (!belongsToPublicInventory && !legacyOwnerFilter(instance))
                     throw new ArgumentException(
                         $"Unit {unitId} cannot install skill '{id}' from another inventory or owner.",
