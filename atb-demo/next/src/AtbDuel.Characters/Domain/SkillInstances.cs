@@ -85,7 +85,9 @@ public sealed record SkillInstance(
                 throw new ArgumentException($"Order definition '{plan.OrderDefinitionId}' is bound more than once to skill instance '{Id}'.", nameof(OrderPlans));
         }
 
-        return this with { OrderPlans = Array.AsReadOnly(OrderPlans.ToArray()) };
+        // Preserve the exact SkillInstance object. Slot collections store only its id, and resolving
+        // that id from SkillLibrary must return this same object rather than a validated clone.
+        return this;
     }
 
     public SkillOrderPlanDefinition? FindPlan(string planId) =>
