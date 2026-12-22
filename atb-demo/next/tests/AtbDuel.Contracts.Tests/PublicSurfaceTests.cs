@@ -67,6 +67,8 @@ public sealed class PublicSurfaceTests
             "  prop ActionId : String",
             "  prop OptionId : Nullable`1",
             "  prop OptionVersion : String",
+            "  prop SkillInstanceId : String",
+            "  prop SkillOrderPlanId : String",
             "  prop TargetUnitId : Nullable`1",
             "class ActionReject",
             "  prop Code : ActionRejectCode",
