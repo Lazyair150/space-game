@@ -204,7 +204,6 @@ internal static class AuthoritySkillCatalog
             resolvedPlanId = "legacy:" + definition.DefinitionId + ":" + definition.Difficulty;
         }
 
-        var totalJars = definition.Requirements.Sum(requirement => (long)requirement.Count);
         SkillPowerTierDefinition tier;
         if (skill.PowerTiers is { Count: > 0 })
         {
