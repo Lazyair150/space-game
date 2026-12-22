@@ -2229,8 +2229,8 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
     : "请先在「角色与阵容」页选择角色，系统才会显示该角色允许装备的武器。"));
   const weaponOptions = [{ value: "", label: role ? "选择武器" : "先选角色" }].concat(allowedWeapons.map((weapon) => ({ value: weapon.id, label: `${weapon.name}（${weapon.category}）` })));
   const reserveOptions = weaponOptions.map((option) => ({ ...option, disabled: option.value !== "" && option.value === editor.currentWeaponId }));
-  weaponFields.appendChild(prepSelect("当前武器", editor.currentWeaponId, weaponOptions, (value) => { editor.currentWeaponId = value; if (editor.reserveWeaponId === value) editor.reserveWeaponId = ""; render(); }));
-  weaponFields.appendChild(prepSelect("后备武器（仅本席可见）", editor.reserveWeaponId, reserveOptions, (value) => { editor.reserveWeaponId = value; render(); }));
+  weaponFields.appendChild(prepSelect("当前武器", editor.currentWeaponId, weaponOptions, (value) => { editor.currentWeaponId = value; if (editor.reserveWeaponId === value) editor.reserveWeaponId = ""; const weapon = (prep.weapons ?? []).find((item) => item.id === value); editor.currentWeaponSkillInstanceIds = prepSkillInstanceIds(prep, weapon?.defaultSkillIds, "Weapon"); render(); }));
+  weaponFields.appendChild(prepSelect("后备武器（仅本席可见）", editor.reserveWeaponId, reserveOptions, (value) => { editor.reserveWeaponId = value; const weapon = (prep.weapons ?? []).find((item) => item.id === value); editor.reserveWeaponSkillInstanceIds = prepSkillInstanceIds(prep, weapon?.defaultSkillIds, "Weapon"); render(); }));
   if (role && editor.currentWeaponId) {
     const weapon = allowedWeapons.find((item) => item.id === editor.currentWeaponId);
     if (weapon) weaponFields.appendChild(el("div", "role-skill-hint", `已选当前武器：${weapon.name} · ${weapon.category} · 伤害 ${weapon.damagePerHit} × ${weapon.hitCount} · 射程 ${weapon.range} · ${weapon.targetMode}`));
