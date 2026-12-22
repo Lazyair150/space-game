@@ -255,7 +255,8 @@ public sealed partial class AuthoritySession : IDisposable
                         new SkillInstanceId($"unit:{unit.UnitId}/character/skill:{definitionId}"),
                         definitionId,
                         SkillOwnerRef.Character(characterOwnerId),
-                        rolePlans));
+                        rolePlans,
+                        SkillKind.Character));
                 }
             }
 
@@ -349,6 +350,8 @@ public sealed partial class AuthoritySession : IDisposable
     {
         if (!definitions.TryGetValue(instance.DefinitionId, out var definition))
             throw new ArgumentException($"Skill instance '{instance.Id}' references unknown definition '{instance.DefinitionId}'.");
+        if (instance.Kind != definition.Kind)
+            throw new ArgumentException($"Skill instance '{instance.Id}' category '{instance.Kind}' does not match definition '{definition.Id}' category '{definition.Kind}'.");
 
         var tierErrors = SkillPowerTierResolver.Validate(definition);
         if (tierErrors.Count > 0)
