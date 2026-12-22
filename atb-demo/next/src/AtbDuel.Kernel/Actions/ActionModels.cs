@@ -141,7 +141,13 @@ internal sealed class ActionRegistry
     public IReadOnlyCollection<IActionDefinition> Definitions => _definitions.Values;
 
     public bool TryGet(string actionId, out IActionDefinition definition)
-        => _definitions.TryGetValue(actionId, out definition!);
+    {
+        // The former raw order action is an input alias only. Both legacy and current clients
+        // enter the same resource-backed skill action implementation.
+        if (string.Equals(actionId, BaselineActions.CombatOrder, StringComparison.Ordinal))
+            actionId = BaselineActions.CombatUseSkill;
+        return _definitions.TryGetValue(actionId, out definition!);
+    }
 
     public ActionRegistry With(IActionDefinition definition)
         => new(_definitions.Values.Append(definition));
