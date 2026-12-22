@@ -76,10 +76,6 @@ public sealed class LocalDuelService : IDisposable
         => _preparation?.Revision
            ?? throw new InvalidOperationException("Preparation stage is not active.");
 
-    private long PreparationRevision
-        => _preparation?.Revision
-           ?? throw new InvalidOperationException("Preparation stage is not active.");
-
     public HostStateDto GetState()
     {
         lock (_gate)
