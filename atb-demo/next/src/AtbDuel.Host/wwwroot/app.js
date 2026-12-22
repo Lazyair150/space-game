@@ -1631,10 +1631,12 @@ function prepSkill(prep, skillId) {
   return (prep.skills ?? []).find((skill) => skill.id === skillId) ?? null;
 }
 
-function prepSkillInstanceIds(prep, definitionIds, kind) {
+function prepSkillInstanceIds(prep, definitionIds, kind, copyIndex = 1) {
   const inventory = prep.view?.skillInventory ?? [];
   return (definitionIds ?? []).map((definitionId) =>
-    inventory.find((item) => item.definitionId === definitionId && item.kind === kind)?.instanceId
+    inventory.find((item) => item.definitionId === definitionId
+      && item.kind === kind
+      && item.instanceId.endsWith(`:copy:${copyIndex}`))?.instanceId
   ).filter(Boolean);
 }
 
@@ -1663,7 +1665,7 @@ function prepWeaponDefaults(role) {
   return allowed;
 }
 
-function prepResetLoadout(editor, role, prep) {
+function prepResetLoadout(editor, role, prep, slotIndex = 0) {
   const world = role?.world;
   const allowed = (prep.weapons ?? []).filter((weapon) => (role?.weaponCategories ?? []).includes(weapon.category));
   const def = role?.defaults;
@@ -1707,11 +1709,11 @@ function prepResetLoadout(editor, role, prep) {
   });
   editor.workbenches = [workbench];
   editor.orders = [order];
-  editor.characterSkillInstanceIds = prepSkillInstanceIds(prep, role.defaultSkillIds, "Character");
+  editor.characterSkillInstanceIds = prepSkillInstanceIds(prep, role.defaultSkillIds, "Character", slotIndex + 1);
   const currentWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.currentWeaponId);
   const reserveWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.reserveWeaponId);
-  editor.currentWeaponSkillInstanceIds = prepSkillInstanceIds(prep, currentWeapon?.defaultSkillIds, "Weapon");
-  editor.reserveWeaponSkillInstanceIds = prepSkillInstanceIds(prep, reserveWeapon?.defaultSkillIds, "Weapon");
+  editor.currentWeaponSkillInstanceIds = prepSkillInstanceIds(prep, currentWeapon?.defaultSkillIds, "Weapon", slotIndex * 2 + 1);
+  editor.reserveWeaponSkillInstanceIds = prepSkillInstanceIds(prep, reserveWeapon?.defaultSkillIds, "Weapon", slotIndex * 2 + 2);
 }
 
 function prepEditorFromSlot(slot, role, seatNumber, prep, cellsPerSide) {
@@ -1730,11 +1732,11 @@ function prepEditorFromSlot(slot, role, seatNumber, prep, cellsPerSide) {
     workbenches: prepUnwrapSelections(source.workbenches, "w"),
     orders: prepUnwrapSelections(source.orders, "o"),
     characterSkillInstanceIds: slot.characterSkillInstanceIds
-      ?? prepSkillInstanceIds(prep, role?.defaultSkillIds, "Character"),
+      ?? prepSkillInstanceIds(prep, role?.defaultSkillIds, "Character", slot.slotIndex + 1),
     currentWeaponSkillInstanceIds: slot.currentWeaponSkillInstanceIds
-      ?? prepSkillInstanceIds(prep, (prep.weapons ?? []).find((weapon) => weapon.id === (slot.currentWeaponId ?? role?.defaults?.currentWeaponId))?.defaultSkillIds, "Weapon"),
+      ?? prepSkillInstanceIds(prep, (prep.weapons ?? []).find((weapon) => weapon.id === (slot.currentWeaponId ?? role?.defaults?.currentWeaponId))?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 1),
     reserveWeaponSkillInstanceIds: slot.reserveWeaponSkillInstanceIds
-      ?? prepSkillInstanceIds(prep, (prep.weapons ?? []).find((weapon) => weapon.id === (slot.reserveWeaponId ?? role?.defaults?.reserveWeaponId))?.defaultSkillIds, "Weapon"),
+      ?? prepSkillInstanceIds(prep, (prep.weapons ?? []).find((weapon) => weapon.id === (slot.reserveWeaponId ?? role?.defaults?.reserveWeaponId))?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 2),
     skillOrderPlans: prepSkillOrderPlanAssignments(prep),
   };
 }
@@ -1967,7 +1969,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
         const options = [{ value: "", label: "空槽（卸载）" }].concat(
           inventory.filter((skill) => skill.kind === group.kind).map((skill) => ({
             value: skill.instanceId,
-            label: `${skill.name} · Lv.${skill.level} · ${skill.orderPlans?.length ?? 0} 个启动订单方案${usedElsewhere.has(skill.instanceId) ? "（已安装到其他槽）" : ""}`,
+            label: `${skill.name} · Lv.${skill.level} · 实例 ${skill.instanceId.split(":copy:").pop()} · ${skill.orderPlans?.length ?? 0} 个启动订单方案${usedElsewhere.has(skill.instanceId) ? "（已安装到其他槽）" : ""}`,
             disabled: usedElsewhere.has(skill.instanceId) && skill.instanceId !== currentId,
           }))
         );
@@ -2314,7 +2316,7 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
     const allowed = (nextRole?.weaponCategories ?? []);
     if (!allowed.includes(editor.currentWeaponId)) editor.currentWeaponId = "";
     if (!allowed.includes(editor.reserveWeaponId)) editor.reserveWeaponId = "";
-    prepResetLoadout(editor, nextRole, prep);
+    prepResetLoadout(editor, nextRole, prep, slot.slotIndex);
     if (nextRole && !editor.currentWeaponId) {
       const defaultCurrent = nextRole.defaults?.currentWeaponId;
       editor.currentWeaponId = allowed.includes(defaultCurrent) ? defaultCurrent : (prep.weapons.find((weapon) => weapon.category === allowed[0])?.id ?? "");
@@ -2323,11 +2325,11 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
       const defaultReserve = nextRole.defaults?.reserveWeaponId;
       editor.reserveWeaponId = allowed.includes(defaultReserve) && defaultReserve !== editor.currentWeaponId ? defaultReserve : (prep.weapons.find((weapon) => weapon.category === allowed[0] && weapon.id !== editor.currentWeaponId)?.id ?? "");
     }
-    editor.characterSkillInstanceIds = prepSkillInstanceIds(prep, nextRole?.defaultSkillIds, "Character");
+    editor.characterSkillInstanceIds = prepSkillInstanceIds(prep, nextRole?.defaultSkillIds, "Character", slot.slotIndex + 1);
     const currentWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.currentWeaponId);
     const reserveWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.reserveWeaponId);
-    editor.currentWeaponSkillInstanceIds = prepSkillInstanceIds(prep, currentWeapon?.defaultSkillIds, "Weapon");
-    editor.reserveWeaponSkillInstanceIds = prepSkillInstanceIds(prep, reserveWeapon?.defaultSkillIds, "Weapon");
+    editor.currentWeaponSkillInstanceIds = prepSkillInstanceIds(prep, currentWeapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 1);
+    editor.reserveWeaponSkillInstanceIds = prepSkillInstanceIds(prep, reserveWeapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 2);
     prepNotice = "";
     render();
   }, true));
@@ -2348,8 +2350,8 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
     : "请先在「角色与阵容」页选择角色，系统才会显示该角色允许装备的武器。"));
   const weaponOptions = [{ value: "", label: role ? "选择武器" : "先选角色" }].concat(allowedWeapons.map((weapon) => ({ value: weapon.id, label: `${weapon.name}（${weapon.category}）` })));
   const reserveOptions = weaponOptions.map((option) => ({ ...option, disabled: option.value !== "" && option.value === editor.currentWeaponId }));
-  weaponFields.appendChild(prepSelect("当前武器", editor.currentWeaponId, weaponOptions, (value) => { editor.currentWeaponId = value; if (editor.reserveWeaponId === value) editor.reserveWeaponId = ""; const weapon = (prep.weapons ?? []).find((item) => item.id === value); editor.currentWeaponSkillInstanceIds = prepSkillInstanceIds(prep, weapon?.defaultSkillIds, "Weapon"); render(); }));
-  weaponFields.appendChild(prepSelect("后备武器（仅本席可见）", editor.reserveWeaponId, reserveOptions, (value) => { editor.reserveWeaponId = value; const weapon = (prep.weapons ?? []).find((item) => item.id === value); editor.reserveWeaponSkillInstanceIds = prepSkillInstanceIds(prep, weapon?.defaultSkillIds, "Weapon"); render(); }));
+  weaponFields.appendChild(prepSelect("当前武器", editor.currentWeaponId, weaponOptions, (value) => { editor.currentWeaponId = value; if (editor.reserveWeaponId === value) editor.reserveWeaponId = ""; const weapon = (prep.weapons ?? []).find((item) => item.id === value); editor.currentWeaponSkillInstanceIds = prepSkillInstanceIds(prep, weapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 1); render(); }));
+  weaponFields.appendChild(prepSelect("后备武器（仅本席可见）", editor.reserveWeaponId, reserveOptions, (value) => { editor.reserveWeaponId = value; const weapon = (prep.weapons ?? []).find((item) => item.id === value); editor.reserveWeaponSkillInstanceIds = prepSkillInstanceIds(prep, weapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 2); render(); }));
   if (role && editor.currentWeaponId) {
     const weapon = allowedWeapons.find((item) => item.id === editor.currentWeaponId);
     if (weapon) weaponFields.appendChild(el("div", "role-skill-hint", `已选当前武器：${weapon.name} · ${weapon.category} · 伤害 ${weapon.damagePerHit} × ${weapon.hitCount} · 射程 ${weapon.range} · ${weapon.targetMode}`));
@@ -2367,7 +2369,7 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
   controls.appendChild(button("保存此槽位", () => savePrepSlot(slot, editor, view), "small"));
   if (role) {
     controls.appendChild(button("恢复出厂默认整备", () => {
-      prepResetLoadout(editor, role, prep);
+      prepResetLoadout(editor, role, prep, slot.slotIndex);
       prepNotice = "";
       render();
     }, "secondary small"));
