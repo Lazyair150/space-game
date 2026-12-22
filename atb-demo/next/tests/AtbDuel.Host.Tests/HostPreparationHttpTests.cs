@@ -574,12 +574,24 @@ public sealed class HostPreparationHttpTests
         for (var step = 0; step < 200 && state.PendingSeat != PlayerSide.Player1; step++)
         {
             Assert.Equal(PlayerSide.Player0, state.ActiveSeat);
-            var response = await PostAsync<HostIntentResponse>(client, "/api/intent", new
+            HostIntentResponse response;
+            if (state.AwaitingHuman)
             {
-                kind = IntentKind.SubmitPlan,
-                plan = new { steps = Array.Empty<object>() },
-            });
-            Assert.True(response.Ack.Accepted, response.Ack.Reject.ToString());
+                response = await PostAsync<HostIntentResponse>(client, "/api/intent", new
+                {
+                    kind = IntentKind.SubmitPlan,
+                    plan = new { steps = Array.Empty<object>() },
+                });
+            }
+            else
+            {
+                response = await PostAsync<HostIntentResponse>(client, "/api/intent", new
+                {
+                    kind = IntentKind.AdvanceTick,
+                });
+            }
+
+            Assert.True(response.Ack.Accepted, $"step {step}: {response.Ack.Reject}/{response.Ack.ActionReject?.Code}");
             state = response.State;
         }
 
