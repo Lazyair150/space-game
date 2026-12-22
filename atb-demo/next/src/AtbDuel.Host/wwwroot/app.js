@@ -2960,6 +2960,10 @@ function onActionPanelClick(event) {
       : current?.kind === kind
         && (current?.targetUnitId ?? null) === targetId
         && (kind !== "Order" || (current?.optionId === Number(button.dataset.orderId)
+          && current?.optionVersion === button.dataset.orderVersion))
+        && (kind !== "Skill" || (current?.skillInstanceId === button.dataset.skillInstance
+          && current?.skillOrderPlanId === button.dataset.skillPlan
+          && current?.optionId === Number(button.dataset.orderId)
           && current?.optionVersion === button.dataset.orderVersion));
     if (same) return;
     pushComposerHistory();
@@ -2968,6 +2972,15 @@ function onActionPanelClick(event) {
       composer.combat = {
         kind,
         targetUnitId: targetId,
+        optionId: Number(button.dataset.orderId),
+        optionVersion: button.dataset.orderVersion ?? "",
+      };
+    } else if (kind === "Skill") {
+      composer.combat = {
+        kind,
+        targetUnitId: targetId,
+        skillInstanceId: button.dataset.skillInstance ?? "",
+        skillOrderPlanId: button.dataset.skillPlan ?? "",
         optionId: Number(button.dataset.orderId),
         optionVersion: button.dataset.orderVersion ?? "",
       };
