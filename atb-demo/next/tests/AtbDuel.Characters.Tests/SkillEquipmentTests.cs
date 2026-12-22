@@ -94,6 +94,40 @@ public sealed class SkillEquipmentTests
     }
 
     [Fact]
+    public void Replace_changes_only_the_slot_reference_and_keeps_both_inventory_instances()
+    {
+        var first = PublicSkill("skill:weapon:first", SkillKind.Weapon);
+        var second = PublicSkill("skill:weapon:second", SkillKind.Weapon);
+        var inventory = new SkillLibrary([first, second]);
+        var registry = new SkillInstallationRegistry();
+        var slots = new SkillSlotCollection("weapon:replace", SkillKind.Weapon, 1, registry);
+
+        Assert.True(slots.Install(0, first.Id, inventory).Accepted);
+        var replaced = slots.Replace(0, second.Id, inventory);
+
+        Assert.True(replaced.Accepted);
+        Assert.Equal(second.Id, slots.Slots[0].InstalledSkillId);
+        Assert.False(registry.IsInstalled(first.Id));
+        Assert.True(registry.IsInstalled(second.Id));
+        Assert.Same(first, inventory.Instances.Single(skill => skill.Id == first.Id));
+        Assert.Same(second, Assert.Single(slots.ResolveInstalled(inventory)));
+    }
+
+    [Fact]
+    public void Public_inventory_cannot_remove_a_skill_instance_while_it_is_installed()
+    {
+        var skill = PublicSkill("skill:weapon:1", SkillKind.Weapon);
+        var inventory = new SkillLibrary([skill]);
+        var registry = new SkillInstallationRegistry();
+        var slots = new SkillSlotCollection("weapon:remove", SkillKind.Weapon, 1, registry);
+        Assert.True(slots.Install(0, skill.Id, inventory).Accepted);
+
+        Assert.Throws<InvalidOperationException>(() => inventory.Remove(skill.Id, registry));
+        Assert.True(slots.Uninstall(0).Accepted);
+        Assert.Empty(inventory.Remove(skill.Id, registry).Instances);
+    }
+
+    [Fact]
     public void Slot_capacity_is_explicit_and_zero_capacity_has_no_installable_slot()
     {
         var skill = PublicSkill("skill:weapon:1", SkillKind.Weapon);
