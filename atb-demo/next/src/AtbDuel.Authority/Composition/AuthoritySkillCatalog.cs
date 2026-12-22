@@ -143,13 +143,44 @@ internal static class AuthoritySkillCatalog
 
     public static OrderSkillSpec? ResolveOrderSkill(
         IReadOnlyDictionary<string, SkillDefinition> skills,
+        IReadOnlyDictionary<string, SkillInstance> instances,
         CharacterDomain domain,
-        int orderId)
+        int orderId,
+        string? skillInstanceId = null,
+        string? skillOrderPlanId = null)
     {
         var definition = domain.FindExecutableOrderDefinition(new ModuleInstanceId(orderId));
-        if (definition?.SkillId is not { } skillId || !skills.TryGetValue(skillId, out var skill))
+        if (definition is null) return null;
+
+        SkillDefinition skill;
+        string resolvedInstanceId;
+        string resolvedPlanId;
+        if (!string.IsNullOrWhiteSpace(skillInstanceId) || !string.IsNullOrWhiteSpace(skillOrderPlanId))
         {
-            return null;
+            if (string.IsNullOrWhiteSpace(skillInstanceId)
+                || string.IsNullOrWhiteSpace(skillOrderPlanId)
+                || !instances.TryGetValue(skillInstanceId, out var instance)
+                || !string.Equals(instance.Owner.OwnerId, domain.Id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                   && instance.Owner.Kind == SkillOwnerKind.Character
+                || !skills.TryGetValue(instance.DefinitionId, out skill!))
+                return null;
+
+            var plan = instance.FindPlan(skillOrderPlanId);
+            if (plan is null
+                || !string.Equals(plan.OrderDefinitionId, definition.DefinitionId, StringComparison.Ordinal)
+                || plan.Difficulty != definition.Difficulty)
+                return null;
+
+            resolvedInstanceId = instance.Id.Value;
+            resolvedPlanId = plan.Id;
+        }
+        else
+        {
+            // Compatibility for old authored packs. New content must bind plans to SkillInstances.
+            if (definition.SkillId is not { } legacySkillId || !skills.TryGetValue(legacySkillId, out skill!))
+                return null;
+            resolvedInstanceId = "legacy:" + legacySkillId;
+            resolvedPlanId = "legacy:" + definition.DefinitionId + ":" + definition.Difficulty;
         }
 
         var tier = skill.PowerTiers is { Count: > 0 }
@@ -158,6 +189,8 @@ internal static class AuthoritySkillCatalog
 
         return new OrderSkillSpec(
             skill.Id,
+            resolvedInstanceId,
+            resolvedPlanId,
             skill.Effect switch
             {
                 SkillEffect.Damage => EffectKind.Damage,
