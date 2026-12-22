@@ -307,6 +307,7 @@ internal static class AuthorityViewBuilder
                     null => null,
                     AbilitySourceKind.WeaponSkill => ProjectedAbilitySourceKind.WeaponSkill,
                     AbilitySourceKind.OrderSkill => ProjectedAbilitySourceKind.OrderSkill,
+                    AbilitySourceKind.CharacterSkill => ProjectedAbilitySourceKind.CharacterSkill,
                     _ => throw new InvalidOperationException("Unknown ability source kind."),
                 },
                 WeaponOrdinal = record.WeaponInstance?.Ordinal,
