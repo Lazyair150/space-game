@@ -83,6 +83,15 @@ public sealed record SkillInstance(
                 throw new ArgumentException($"Duplicate order plan id '{plan.Id}'.", nameof(OrderPlans));
             if (!orderDefinitions.Add(plan.OrderDefinitionId))
                 throw new ArgumentException($"Order definition '{plan.OrderDefinitionId}' is bound more than once to skill instance '{Id}'.", nameof(OrderPlans));
+            var profile = plan.EffectProfile;
+            if (profile?.EffectMultiplier is <= 0
+                || profile?.Value is <= 0
+                || profile?.Range is < 0
+                || profile?.MaxTargets is <= 0
+                || (profile?.Effect is { } effect && !Enum.IsDefined(effect))
+                || (profile?.TargetSide is { } side && !Enum.IsDefined(side))
+                || (profile?.TargetMode is { } mode && !Enum.IsDefined(mode)))
+                throw new ArgumentException($"Skill order plan '{plan.Id}' has an invalid effect profile.", nameof(OrderPlans));
         }
 
         // Preserve the exact SkillInstance object. Slot collections store only its id, and resolving
