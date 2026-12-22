@@ -23,6 +23,19 @@ internal sealed record KernelRuleset(
     public ModuleKindRegistry EffectiveModules => Modules ?? ModuleKindRegistry.Empty;
 }
 
+/// <summary>Stable identity of one accepted cross-domain operation (normally one seat-scoped intent).</summary>
+internal readonly record struct OperationId
+{
+    public OperationId(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            throw new ArgumentException("Operation id is required.", nameof(value));
+        Value = value;
+    }
+
+    public string Value { get; }
+}
+
 /// <summary>Stable command identifiers stored in the authoritative command log.</summary>
 internal static class KernelCommandIds
 {
@@ -44,7 +57,8 @@ internal sealed record KernelCommandRecord(
     int? NewTarget = null,
     AssemblyChangeTrigger? AssemblyTrigger = null,
     int? OrderId = null,
-    bool? Frozen = null);
+    bool? Frozen = null,
+    OperationId? RootOperationId = null);
 
 /// <summary>
 /// Self-contained authoritative replay log: initial configuration, accepted commands,
