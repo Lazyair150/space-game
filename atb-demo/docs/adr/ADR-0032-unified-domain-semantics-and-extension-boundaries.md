@@ -69,8 +69,8 @@
 ## 3. 因果与记录
 
 - StateFactLedger 保存当前事实；KernelEvent、DomainEvent、WorldCommitRecord 保留各领域历史，不合并成一个全局事件总线。
-- 当前因果链以 Kernel CauseEventId 为连接点：正式行动步骤产生 Kernel 事件，订单阶段/资源域事件引用其原因事件，事实引用产生它的事件；每个领域继续拥有自己的事件身份和提交序列。
-- 现有链足以追踪单个行动步骤及其附随领域结果。跨多个行动步骤的整份 Intent 根追踪尚未有统一 OperationId；若需要以一个 Intent 查询所有步骤结果，应单独扩展命令/事件/回放契约，不得把 IntentId 与事件序号混用。本 ADR 不伪称该能力已经存在。
+- Kernel CauseEventId 表示直接因果边：正式行动步骤产生 Kernel 事件，订单阶段/资源域事件引用其原因事件，事实引用产生它的事件；每个领域继续拥有自己的事件身份和提交序列。
+- 多步骤 SubmitPlan 另有根 OperationId：同一 Intent 下的全部 Kernel LoggedEvent 共享该 ID；DomainEvent / WorldCommitRecord 继续通过 CauseEventId 指回具体 Kernel 事件，再由该事件关联根 OperationId。根 ID 不替代直接因果边，也不合并各领域事件流。具体实现见 ADR-0033。
 
 ## 4. 当前实现对照
 
@@ -97,5 +97,5 @@
 - 不引入 ECS、通用 Entity/Component 基类、全局 ActionManager、服务定位器或事件总线。
 - 不合并 Kernel/CharacterDomain/ResourceWorld 的事件、提交账本或结果类型。
 - 不在当前只有 Damage/Heal 的情况下建设脚本引擎、无类型效果 JSON 或泛化插件平台。
-- 不引入跨多步骤 Intent 的 OperationId；该需求若进入排查/持久化/网络场景，再单独扩展。
+- 不把 OperationId 扩展成全局事件总线或跨领域状态所有者；首版仅为多步骤 SubmitPlan 提供根关联，其他 IntentKind 若未来确有聚合追踪需求再单独扩展。
 - 不改变游戏数值、胜负规则、玩家可见性规则、时间体验、联机、持久化或故障恢复政策。
