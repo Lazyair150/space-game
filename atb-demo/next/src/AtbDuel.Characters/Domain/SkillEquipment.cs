@@ -237,8 +237,6 @@ public sealed class WeaponInstance
             throw new ArgumentOutOfRangeException(nameof(definition), "Weapon skill slot capacity cannot be negative.");
 
         Id = id;
-        _weaponSlot1 = currentWeapon;
-        _weaponSlot2 = reserveWeapon;
         Skills = new SkillSlotCollection(
             $"weapon:{id.Value}",
             SkillKind.Weapon,
@@ -287,6 +285,8 @@ public sealed class RoleInstance
             throw new ArgumentException("The role cannot equip one of the supplied weapon categories.");
 
         Id = id;
+        _weaponSlot1 = currentWeapon;
+        _weaponSlot2 = reserveWeapon;
         Skills = new SkillSlotCollection(
             $"role:{id.Value}",
             SkillKind.Character,
