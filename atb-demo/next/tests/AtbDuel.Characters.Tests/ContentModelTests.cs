@@ -399,4 +399,73 @@ public sealed class ContentModelTests
         };
         Assert.Empty(ContentValidation.Validate(distinct));
     }
+
+    [Fact]
+    public void Skill_instances_are_owner_scoped_and_current_weapon_view_does_not_copy_them()
+    {
+        var characterOwner = SkillOwnerRef.Character("character-7");
+        var weaponOwner = SkillOwnerRef.Weapon("weapon-instance-42");
+        var characterSkill = new SkillInstance(
+            new SkillInstanceId("skill-instance-character-7-1"),
+            "sk-heal",
+            characterOwner,
+            []);
+        var weaponSkill = new SkillInstance(
+            new SkillInstanceId("skill-instance-weapon-42-1"),
+            "sk-blade",
+            weaponOwner,
+            [new SkillOrderPlanDefinition("plan-heavy", "order-heavy", 5)]);
+
+        var characterLibrary = new SkillLibrary([characterSkill]);
+        var weaponLibrary = new SkillLibrary([weaponSkill]);
+        var available = new CharacterSkillLibrary(characterLibrary, weaponLibrary);
+
+        Assert.Equal(2, available.Available.Count);
+        Assert.Same(characterSkill, available.Available[0]);
+        Assert.Same(weaponSkill, available.Available[1]);
+        Assert.Single(available.CharacterSkills.Instances);
+        Assert.Single(available.CurrentWeaponSkills.Instances);
+
+        var updatedWeaponLibrary = weaponLibrary.Add(weaponSkill with
+        {
+            Id = new SkillInstanceId("skill-instance-weapon-42-2"),
+            DefinitionId = "sk-second",
+        });
+        Assert.Single(weaponLibrary.Instances);
+        Assert.Equal(2, updatedWeaponLibrary.Instances.Count);
+        Assert.Single(new SkillLibrary(updatedWeaponLibrary.Instances.Where(s => s.Owner == weaponOwner)).Instances);
+        Assert.Throws<ArgumentException>(() => new SkillLibrary([weaponSkill, weaponSkill]));
+    }
+
+    [Fact]
+    public void Skill_power_tiers_resolve_only_explicit_order_difficulty()
+    {
+        var skill = new SkillDefinition(
+            "sk-tiered",
+            "分档技能",
+            "blade",
+            SkillEffect.Damage,
+            SkillTargetSide.Enemy,
+            WeaponTargetMode.Single,
+            1,
+            2,
+            1,
+            false,
+            PowerTiers:
+            [
+                new SkillPowerTierDefinition(2, 2, 1),
+                new SkillPowerTierDefinition(5, 7, 2),
+            ]);
+
+        Assert.Equal(2, SkillPowerTierResolver.Resolve(skill, 2).Value);
+        Assert.Equal(7, SkillPowerTierResolver.Resolve(skill, 5).Value);
+        Assert.Throws<InvalidOperationException>(() => SkillPowerTierResolver.Resolve(skill, 3));
+        Assert.Empty(SkillPowerTierResolver.Validate(skill));
+
+        var duplicate = skill with
+        {
+            PowerTiers = [new SkillPowerTierDefinition(2, 2, 1), new SkillPowerTierDefinition(2, 4, 1)],
+        };
+        Assert.Contains(SkillPowerTierResolver.Validate(duplicate), message => message.Contains("more than once", StringComparison.Ordinal));
+    }
 }
