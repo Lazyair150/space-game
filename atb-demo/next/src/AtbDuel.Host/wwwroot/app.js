@@ -2368,7 +2368,7 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
   }, true));
   if (role) {
     const roleDetail = el("div", "loadout-item");
-    roleDetail.appendChild(el("strong", "", `角色个体 · ${role.name}`));
+    roleDetail.appendChild(el("strong", "", `角色个体 · ${role.name} · ${slot.roleInstanceId ?? "待生成实例"}`));
     roleDetail.appendChild(el("div", "loadout-sub", `基础属性：生命 ${role.maxHp} · 基础节拍 ${role.baseTick} · 角色技能容量 ${role.skillSlotCapacity ?? 1}`));
     roleDetail.appendChild(el("div", "loadout-sub", `角色资源域：液性 ${prepLiquidName(role.liquid)} · 形状 ${prepShapeName(prep, role.world?.shape)} · 资源区初容 ${role.world?.resourceZoneInitialCapacity ?? "?"}`));
     roleDetail.appendChild(el("div", "loadout-sub", `可装备武器类别：${(role.weaponCategories ?? []).join("、")}`));
@@ -2390,17 +2390,17 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
   const reserveOptions = weaponOptions.map((option) => ({ ...option, disabled: option.value !== "" && option.value === editor.currentWeaponId }));
   weaponFields.appendChild(prepSelect("当前武器", editor.currentWeaponId, weaponOptions, (value) => { editor.currentWeaponId = value; if (editor.reserveWeaponId === value) editor.reserveWeaponId = ""; const weapon = (prep.weapons ?? []).find((item) => item.id === value); editor.currentWeaponSkillInstanceIds = prepSkillInstanceIds(prep, weapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 1); render(); }));
   weaponFields.appendChild(prepSelect("后备武器（仅本席可见）", editor.reserveWeaponId, reserveOptions, (value) => { editor.reserveWeaponId = value; const weapon = (prep.weapons ?? []).find((item) => item.id === value); editor.reserveWeaponSkillInstanceIds = prepSkillInstanceIds(prep, weapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 2); render(); }));
-  const renderWeaponInstance = (weaponId, titleText, instanceOrdinal) => {
+  const renderWeaponInstance = (weaponId, titleText, instanceId) => {
     const weapon = allowedWeapons.find((item) => item.id === weaponId);
     if (!weapon) return;
     const detail = el("div", "loadout-item");
     detail.appendChild(el("strong", "", `${titleText} · ${weapon.name}`));
-    detail.appendChild(el("div", "loadout-sub", `武器实例槽位：${instanceOrdinal} · 类型：${weapon.category} · 技能容量：${weapon.skillSlotCapacity ?? 1}`));
+    detail.appendChild(el("div", "loadout-sub", `武器实例：${instanceId ?? "待生成实例"} · 类型：${weapon.category} · 技能容量：${weapon.skillSlotCapacity ?? 1}`));
     detail.appendChild(el("div", "loadout-sub", `武器属性：伤害 ${weapon.damagePerHit} × ${weapon.hitCount} · 射程 ${weapon.range} · 目标模式 ${weapon.targetMode} · 重量 ${weapon.weight}`));
     weaponFields.appendChild(detail);
   };
-  renderWeaponInstance(editor.currentWeaponId, "当前武器个体", "Current");
-  renderWeaponInstance(editor.reserveWeaponId, "后备武器个体", "Reserve");
+  renderWeaponInstance(editor.currentWeaponId, "当前武器个体", slot.currentWeaponInstanceId);
+  renderWeaponInstance(editor.reserveWeaponId, "后备武器个体", slot.reserveWeaponInstanceId);
   form.appendChild(weaponFields);
   card.appendChild(form);
   if (activeTab === "resources" || activeTab === "skills") {
