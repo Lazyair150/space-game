@@ -163,12 +163,12 @@
 
 - [ADR-0022](ADR-0022-transactional-order-and-tick-event-boundary.md)：动作/域效果的事务边界与历史守卫（本 ADR 在其内追加订单技能效果，不改它）。
 - [ADR-0021](ADR-0021-s1c-content-driven-roster-and-authoritative-preparation.md)、[ADR-0020](ADR-0020-next-content-v2.1-role-weapon-skill-catalog.md)：角色自带完整构造、内容 2.3、准备编译。
-- [ADR-0008](ADR-0008-unified-action-simulation.md)：唯一动作推演；[ADR-0004](ADR-0004-fact-taxonomy-and-antihardcoding.md)：内容与反硬编码。
+- [ADR-0008](ADR-0008-unified-action-simulation.md)：唯一动作推演；[ADR-0004](ADR-0004-fact-taxonomy-and-anti-hardcoding.md)：内容与反硬编码。
 - `交接文档/21` §④目标；`docs/46` §6 的待定语义警示；实现与实测记录只在确认并实施后追写。
 
 ## 8. 实施追记（2026-12-19，已实现并全量验证）
 
-- 上文“待确认的设计提案/未确认前保持待评审”等是提交评审时的历史文字；用户确认后本 ADR 已接受，实施与证据见 [48 接缝④订单=技能落地记录](../48-接缝4订单即技能内容绑定与交付后结算落地记录.md)。
+- 上文“待确认的设计提案/未确认前保持待评审”等是提交评审时的历史文字；本 ADR 已由 ADR-0031 替代。当前技能实例、多个订单方案与统一执行模型以 [ADR-0031](ADR-0031-skill-instance-owned-order-plans-and-unified-skill-execution.md) 为准。
 - 已落盘范围与本 ADR §2 一致：内容 `2.4.0` 的 12 订单→6 技能显式绑定；Kernel 的 `OrderSkillSpec`、统一目标/伤害/治疗、仅 `Delivered` 生效、预览不耗 RNG、同一订单端口；Authority 从行动者自己的启用订单解析绑定并只读投影；Contracts `0.1.0-preview.5` 的技能描述；Host 的准备技能提示、Single 目标选择、Group/Random 不送目标、事件流仅对自己拥有的域附技能名并对非 Delivered 标明“未产生技能效果”。
 - 全量 `verify.bat --no-pause` exit 0：next **840/840 × Debug/Release**（Kernel 94、Characters 32、Authority 47、Host 10；其余不变），旧原型 79×2；内容哈希 `2c96d4de…d192f`，30 角色/18 武器/6 技能/12 订单；真实 Headless Edge 实测走通 P0 三选角→交接→P1→揭示→真实战斗→按待行动单位推进→`combat.order` 草稿追加（含 `sk_axe` 力劈华山目标4）→回退/取消/确认与公开 HP/事件变化。
 - 未做且未声称：多订单牌/独立选牌界面、冷却或跨回合经济扩展、敌方基线 AI 专门选择订单技能、武器类别技能的 Authority/Host 接入、⑤信息边界、⑥完整分支树、持久化/并发/联机、数值调优。③未纳入的装配/管理命令仍保持事务外，按用户指示记录待以后，不在本片补。
