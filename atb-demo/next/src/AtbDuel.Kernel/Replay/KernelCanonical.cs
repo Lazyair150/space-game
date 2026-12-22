@@ -91,6 +91,10 @@ internal static class KernelCanonical
         w.WriteBool(seed.Dead);
         WriteNullableWeaponProfile(w, seed.CurrentWeapon);
         WriteNullableWeaponProfile(w, seed.ReserveWeapon);
+        var characterSkillIds = seed.CharacterSkillIds ?? [];
+        w.WriteInt(characterSkillIds.Count);
+        foreach (var skillInstanceId in characterSkillIds.OrderBy(id => id, StringComparer.Ordinal))
+            w.WriteString(skillInstanceId);
     }
 
     private static void WriteNullableWeaponProfile(CanonicalWriter w, WeaponProfile? profile)
@@ -111,6 +115,10 @@ internal static class KernelCanonical
         w.WriteInt(profile.HitCount);
         w.WriteInt(profile.DamagePerHit);
         w.WriteInt(profile.Range);
+        var skillIds = profile.SkillIds ?? [];
+        w.WriteInt(skillIds.Count);
+        foreach (var skillInstanceId in skillIds.OrderBy(id => id, StringComparer.Ordinal))
+            w.WriteString(skillInstanceId);
     }
 
     private static void WriteSkillProfile(CanonicalWriter w, SkillProfile skill)
@@ -125,6 +133,7 @@ internal static class KernelCanonical
         w.WriteBool(skill.AllowSelf);
         w.WriteString(skill.SourceSkillId);
         w.WriteString(skill.DisplayName);
+        w.WriteString(skill.SkillInstanceId);
     }
 
     private static void WriteCommand(CanonicalWriter w, KernelCommandRecord command)
@@ -140,6 +149,8 @@ internal static class KernelCanonical
                 WriteNullableUnitId(w, step.TargetUnitId);
                 WriteNullableInt(w, step.OptionId);
                 w.WriteString(step.OptionVersion);
+                w.WriteString(step.SkillInstanceId);
+                w.WriteString(step.SkillOrderPlanId);
             }
         }
 
