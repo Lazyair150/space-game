@@ -314,6 +314,37 @@ public sealed class ReplayTests
     }
 
     [Fact]
+    public void Operation_id_is_carried_by_every_event_in_a_plan_and_survives_replay()
+    {
+        var match = KernelMatch.Create(17, SampleUnits(), skills: Skills);
+        Assert.True(match.BeginBattle());
+        Assert.True(match.AdvanceTick());
+        var actor = match.State.Battle.PendingUnitId!.Value;
+        var target = match.State.Battle.Units.Single(unit => unit.Side != match.State.Battle.Find(actor)!.Side);
+        var operationId = new OperationId("intent:0:plan-42");
+
+        var submission = match.SubmitPlan(
+            new KernelPlan([new PlanStep(BaselineActions.CombatAttack, target.Id)]),
+            operationId);
+
+        Assert.True(submission.Accepted, submission.Reject?.ToString());
+        var log = match.ExportReplay();
+        Assert.Equal(operationId, log.Commands[^1].RootOperationId);
+        var operationEvents = match.Events.Where(item => item.RootOperationId == operationId).ToArray();
+        Assert.NotEmpty(operationEvents);
+        Assert.Contains(operationEvents, item => item.Event is ActionStepExecuted);
+        Assert.Contains(operationEvents, item => item.Event is ActionConsumed);
+        Assert.All(operationEvents, item => Assert.Equal(operationId, item.RootOperationId));
+
+        var replay = KernelMatch.Replay(log, KernelRuleset.Baseline);
+        Assert.True(replay.Ok, replay.Failure?.ToString());
+        Assert.Equal(
+            operationEvents.Select(item => (item.Sequence, item.CauseEventId, item.Event.GetType().Name, item.RootOperationId)),
+            replay.Match!.Events.Where(item => item.RootOperationId == operationId)
+                .Select(item => (item.Sequence, item.CauseEventId, item.Event.GetType().Name, item.RootOperationId)));
+    }
+
+    [Fact]
     public void Rejected_commands_and_failed_submissions_stay_out_of_the_log()
     {
         var match = KernelMatch.Create(3, [UnitSeed.Of(1, 2, weaponTickModifier: 0)]);
