@@ -530,7 +530,6 @@ public static class ContentValidation
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal)
             ?? new Dictionary<string, SkillDefinition>(StringComparer.Ordinal);
         var knownSkillIds = skillDefinitions.Keys.ToHashSet(StringComparer.Ordinal);
-        var maxUnitsPerSide = Math.Max(1, pack.Ruleset?.CellsPerSide ?? 1);
         for (var roleIndex = 0; pack.Roles is not null && roleIndex < pack.Roles.Count; roleIndex++)
         {
             var role = pack.Roles[roleIndex];
@@ -557,22 +556,6 @@ public static class ContentValidation
                     errors.Add(new("weapon.defaultSkill.unknown", $"weapons[{weaponIndex}].defaultSkillIds[{skillIndex}]", $"Default skill '{skillId}' is not declared in skills."));
                 else if (weaponSkill.Kind != SkillKind.Weapon)
                     errors.Add(new("weapon.defaultSkill.kind", $"weapons[{weaponIndex}].defaultSkillIds[{skillIndex}]", $"Weapon default skill '{skillId}' must be a Weapon skill."));
-            }
-        }
-
-        foreach (var skill in skillDefinitions.Values)
-        {
-            var isRoleDefault = (pack.Roles ?? []).Any(role => (role?.DefaultSkillIds ?? []).Contains(skill.Id, StringComparer.Ordinal));
-            var isWeaponDefault = (pack.Weapons ?? []).Any(weapon => (weapon?.DefaultSkillIds ?? []).Contains(skill.Id, StringComparer.Ordinal));
-            var requiredCopies = isWeaponDefault
-                ? maxUnitsPerSide * 2
-                : isRoleDefault ? maxUnitsPerSide : 1;
-            if (skill.InventoryCopies < requiredCopies)
-            {
-                errors.Add(new(
-                    "skill.inventoryCopies.insufficient",
-                    $"skills[{skill.Id}].inventoryCopies",
-                    $"Skill '{skill.Id}' needs at least {requiredCopies} public instances to cover its default equipment slots."));
             }
         }
 
@@ -903,6 +886,29 @@ public static class ContentValidation
         }
 
         errors.AddRange(Validate(document.Pack));
+
+        // Inventory capacity depends on the outer ruleset, not CharacterContentPack.
+        var maxUnitsPerSide = Math.Max(1, document.Ruleset?.CellsPerSide ?? 1);
+        var pack = document.Pack;
+        var skillDefinitions = (pack.Skills ?? []).Where(skill => skill is not null)
+            .GroupBy(skill => skill.Id, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        foreach (var skill in skillDefinitions.Values)
+        {
+            var isRoleDefault = (pack.Roles ?? []).Any(role => (role?.DefaultSkillIds ?? []).Contains(skill.Id, StringComparer.Ordinal));
+            var isWeaponDefault = (pack.Weapons ?? []).Any(weapon => (weapon?.DefaultSkillIds ?? []).Contains(skill.Id, StringComparer.Ordinal));
+            var requiredCopies = isWeaponDefault
+                ? maxUnitsPerSide * 2
+                : isRoleDefault ? maxUnitsPerSide : 1;
+            if (skill.InventoryCopies < requiredCopies)
+            {
+                errors.Add(new(
+                    "skill.inventoryCopies.insufficient",
+                    $"pack.skills[{skill.Id}].inventoryCopies",
+                    $"Skill '{skill.Id}' needs at least {requiredCopies} public instances to cover its default equipment slots."));
+            }
+        }
+
         return errors;
     }
 }
