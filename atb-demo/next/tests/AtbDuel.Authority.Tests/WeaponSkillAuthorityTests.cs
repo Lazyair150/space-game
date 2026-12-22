@@ -119,10 +119,10 @@ public sealed class WeaponSkillAuthorityTests
                                     && e.UnitId == 1
                                     && e.TargetUnitId == 2
                                     && e.Amount == AxeStrike.Value);
-        Assert.Contains(events, e => e.Kind == ProjectedEventKind.WeaponConsumed && e.UnitId == 1);
+        Assert.DoesNotContain(events, e => e.Kind is ProjectedEventKind.WeaponConsumed or ProjectedEventKind.WeaponSwitched);
         Assert.DoesNotContain(events, e => e.Kind == ProjectedEventKind.OrderActionResolved);
         Assert.Equal(
-            Reserve,
+            Current,
             session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).CurrentWeaponId);
         Assert.Equal(
             backendBefore,
