@@ -81,9 +81,11 @@ public sealed class ProjectionTests
         Assert.Equal("unit:1", owner.RoleInstanceId);
         Assert.Equal("unit:1/weapon:1", owner.CurrentWeaponInstanceId);
         Assert.Equal("unit:1/weapon:2", owner.ReserveWeaponInstanceId);
-        Assert.Equal(roleSkill.Id.Value, Assert.Single(owner.CharacterSkillSlots).InstalledSkillId);
-        Assert.Equal(currentSkill.Id.Value, Assert.Single(owner.CurrentWeaponSkillSlots).InstalledSkillId);
-        Assert.Equal(reserveSkill.Id.Value, Assert.Single(owner.ReserveWeaponSkillSlots).InstalledSkillId);
+        Assert.Equal(roleSkill.Id.Value, owner.CharacterSkillSlots[0].InstalledSkillId);
+        Assert.Equal(currentSkill.Id.Value, owner.CurrentWeaponSkillSlots[0].InstalledSkillId);
+        Assert.Equal(reserveSkill.Id.Value, owner.ReserveWeaponSkillSlots[0].InstalledSkillId);
+        Assert.All(owner.CurrentWeaponSkillSlots.Skip(1), slot => Assert.Null(slot.InstalledSkillId));
+        Assert.All(owner.ReserveWeaponSkillSlots.Skip(1), slot => Assert.Null(slot.InstalledSkillId));
         Assert.Equal(roleSkill.Id.Value, Assert.Single(owner.CharacterSkills).Id);
         Assert.Equal(currentSkill.Id.Value, Assert.Single(owner.CurrentWeaponSkills).Id);
         Assert.Equal(reserveSkill.Id.Value, Assert.Single(owner.ReserveWeaponSkills).Id);
