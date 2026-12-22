@@ -1,0 +1,106 @@
+using AtbDuel.Characters;
+using Xunit;
+
+namespace AtbDuel.Characters.Tests;
+
+public sealed class SkillEquipmentTests
+{
+    private static SkillInstance PublicSkill(string id, SkillKind kind) =>
+        new(
+            new SkillInstanceId(id),
+            $"definition:{id}",
+            SkillOwnerRef.PublicLibrary(),
+            [],
+            kind);
+
+    [Fact]
+    public void Public_skill_library_holds_character_and_weapon_instances_together()
+    {
+        var characterSkill = PublicSkill("skill:character:1", SkillKind.Character);
+        var weaponSkill = PublicSkill("skill:weapon:1", SkillKind.Weapon);
+
+        var inventory = new SkillLibrary([characterSkill, weaponSkill]);
+
+        Assert.Equal(2, inventory.Instances.Count);
+        Assert.Same(characterSkill, inventory.Instances.Single(skill => skill.Id == characterSkill.Id));
+        Assert.Same(weaponSkill, inventory.Instances.Single(skill => skill.Id == weaponSkill.Id));
+    }
+
+    [Fact]
+    public void Installing_skill_adds_a_reference_without_removing_or_copying_inventory_instance()
+    {
+        var original = PublicSkill("skill:weapon:1", SkillKind.Weapon);
+        var inventory = new SkillLibrary([original]);
+        var registry = new SkillInstallationRegistry();
+        var slots = new SkillSlotCollection("weapon:instance:1", SkillKind.Weapon, 2, registry);
+
+        var result = slots.Install(0, original.Id, inventory);
+
+        Assert.True(result.Accepted);
+        Assert.Equal(original.Id, slots.Slots[0].InstalledSkillId);
+        Assert.True(inventory.TryGet(original.Id, out var stillInInventory));
+        Assert.Same(original, stillInInventory);
+        Assert.Same(original, Assert.Single(slots.ResolveInstalled(inventory)));
+        Assert.Equal("weapon:instance:1/skill-slot:1", registry.TryGetInstallation(original.Id, out var address) ? address.ToString() : null);
+    }
+
+    [Fact]
+    public void Role_slot_rejects_weapon_skill_and_weapon_slot_rejects_character_skill()
+    {
+        var characterSkill = PublicSkill("skill:character:1", SkillKind.Character);
+        var weaponSkill = PublicSkill("skill:weapon:1", SkillKind.Weapon);
+        var inventory = new SkillLibrary([characterSkill, weaponSkill]);
+        var registry = new SkillInstallationRegistry();
+        var roleSlots = new SkillSlotCollection("role:1", SkillKind.Character, 1, registry);
+        var weaponSlots = new SkillSlotCollection("weapon:1", SkillKind.Weapon, 1, registry);
+
+        Assert.Equal(SkillSlotRejectCode.SkillKindMismatch, roleSlots.Install(0, weaponSkill.Id, inventory).Reject);
+        Assert.Equal(SkillSlotRejectCode.SkillKindMismatch, weaponSlots.Install(0, characterSkill.Id, inventory).Reject);
+        Assert.Empty(registry is null ? [] : roleSlots.Slots.Where(slot => slot.InstalledSkillId is not null));
+    }
+
+    [Fact]
+    public void One_skill_instance_cannot_be_installed_in_two_slots_in_the_same_loadout()
+    {
+        var skill = PublicSkill("skill:weapon:1", SkillKind.Weapon);
+        var inventory = new SkillLibrary([skill]);
+        var registry = new SkillInstallationRegistry();
+        var currentWeapon = new SkillSlotCollection("weapon:current", SkillKind.Weapon, 1, registry);
+        var reserveWeapon = new SkillSlotCollection("weapon:reserve", SkillKind.Weapon, 1, registry);
+
+        Assert.True(currentWeapon.Install(0, skill.Id, inventory).Accepted);
+        var duplicate = reserveWeapon.Install(0, skill.Id, inventory);
+
+        Assert.False(duplicate.Accepted);
+        Assert.Equal(SkillSlotRejectCode.SkillAlreadyInstalled, duplicate.Reject);
+        Assert.Equal("weapon:current/skill-slot:1", duplicate.ExistingInstallation?.ToString());
+    }
+
+    [Fact]
+    public void Uninstall_releases_the_original_skill_instance_for_reinstallation()
+    {
+        var skill = PublicSkill("skill:weapon:1", SkillKind.Weapon);
+        var inventory = new SkillLibrary([skill]);
+        var registry = new SkillInstallationRegistry();
+        var firstWeapon = new SkillSlotCollection("weapon:first", SkillKind.Weapon, 1, registry);
+        var secondWeapon = new SkillSlotCollection("weapon:second", SkillKind.Weapon, 1, registry);
+
+        Assert.True(firstWeapon.Install(0, skill.Id, inventory).Accepted);
+        Assert.True(firstWeapon.Uninstall(0).Accepted);
+        Assert.True(secondWeapon.Install(0, skill.Id, inventory).Accepted);
+        Assert.Same(skill, Assert.Single(secondWeapon.ResolveInstalled(inventory)));
+    }
+
+    [Fact]
+    public void Slot_capacity_is_explicit_and_zero_capacity_has_no_installable_slot()
+    {
+        var skill = PublicSkill("skill:weapon:1", SkillKind.Weapon);
+        var inventory = new SkillLibrary([skill]);
+        var slots = new SkillSlotCollection("weapon:no-slots", SkillKind.Weapon, 0, new SkillInstallationRegistry());
+
+        Assert.Equal(0, slots.Capacity);
+        Assert.Equal(SkillSlotRejectCode.SlotNotFound, slots.Install(0, skill.Id, inventory).Reject);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SkillSlotCollection("weapon:invalid", SkillKind.Weapon, -1, new SkillInstallationRegistry()));
+    }
+}
