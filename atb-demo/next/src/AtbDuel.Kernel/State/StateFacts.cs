@@ -179,7 +179,6 @@ internal sealed record RegistryRecord(
     AbilitySourceKind? AbilityKind = null,
     WeaponInstanceId? WeaponInstance = null,
     int? OrderId = null,
-    SkillProfile? WeaponSkill = null,
     SkillProfile? Skill = null,
     bool Revealed = false,
     OrderStageTransition? OrderStage = null);
@@ -308,7 +307,7 @@ internal sealed record DerivedActionSource(
     string? slot,
     int? OrderId = null,
     string? SourceSubject = null,
-    SkillProfile? WeaponSkill = null);
+    SkillProfile? Skill = null);
 
 /// <summary>
 /// Pure candidate-source derivation from registered slots and state facts. This does not decide
@@ -331,11 +330,11 @@ internal static class ActionSourceDeriver
             string? slot = null,
             int? orderId = null,
             string? subject = null,
-            SkillProfile? weaponSkill = null)
+            SkillProfile? skill = null)
         {
             if (registry.TryGet(actionId, out _))
             {
-                result.Add(new DerivedActionSource(actionId, actorId, slot, orderId, subject, weaponSkill));
+                result.Add(new DerivedActionSource(actionId, actorId, slot, orderId, subject, skill));
             }
         }
 
@@ -395,10 +394,10 @@ internal static class ActionSourceDeriver
                              .OrderBy(record => record.Subject, StringComparer.Ordinal))
                 {
                     var fact = state.Facts.Query(record.Subject);
-                    if (fact.CanAct && !fact.Frozen && !fact.Lost && (record.Skill ?? record.WeaponSkill) is not null)
+                    if (fact.CanAct && !fact.Frozen && !fact.Lost && record.Skill is not null)
                     {
                         Add(action.ActionId, "skill-order", subject: record.Subject,
-                            weaponSkill: record.Skill ?? record.WeaponSkill);
+                            skill: record.Skill);
                     }
                 }
             }
