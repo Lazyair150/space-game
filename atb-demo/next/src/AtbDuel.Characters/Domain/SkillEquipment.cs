@@ -303,8 +303,8 @@ public sealed class RoleInstance
             throw new ArgumentException("Role instance id is required.", nameof(id));
         Definition = definition ?? throw new ArgumentNullException(nameof(definition));
         ResourceSystem = resourceSystem ?? throw new ArgumentNullException(nameof(resourceSystem));
-        CurrentWeapon = currentWeapon ?? throw new ArgumentNullException(nameof(currentWeapon));
-        ReserveWeapon = reserveWeapon ?? throw new ArgumentNullException(nameof(reserveWeapon));
+        ArgumentNullException.ThrowIfNull(currentWeapon);
+        ArgumentNullException.ThrowIfNull(reserveWeapon);
         ArgumentNullException.ThrowIfNull(registry);
 
         if (currentWeapon.Id == reserveWeapon.Id)
@@ -326,8 +326,9 @@ public sealed class RoleInstance
     public RoleCoreDefinition Definition { get; }
     public CharacterDomain ResourceSystem { get; }
     public SkillSlotCollection Skills { get; }
-    public WeaponInstance CurrentWeapon { get; private set; }
-    public WeaponInstance ReserveWeapon { get; private set; }
+    public int CurrentWeaponInstanceOrdinal => _currentWeaponInstanceOrdinal;
+    public WeaponInstance CurrentWeapon => WeaponAtOrdinal(_currentWeaponInstanceOrdinal);
+    public WeaponInstance ReserveWeapon => WeaponAtOrdinal(_currentWeaponInstanceOrdinal == 1 ? 2 : 1);
 
     /// <summary>Switches equipment references without recreating either weapon or any installed skill.</summary>
     public void SwitchWeapons()
