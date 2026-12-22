@@ -486,6 +486,63 @@ public sealed class PreparationSession
         return selection;
     }
 
+    private SkillLibrary BuildSkillInventory(int seatIndex)
+    {
+        var libraryId = $"seat:{seatIndex}";
+        var grants = (_content.Roles ?? [])
+            .SelectMany(role => role.DefaultSkillOrderPlans ?? [])
+            .Concat((_content.Weapons ?? []).SelectMany(weapon => weapon.DefaultSkillOrderPlans ?? []))
+            .ToArray();
+        var orderDefinitions = (_content.OrderLibrary ?? []).ToArray();
+        var instances = new List<SkillInstance>();
+
+        foreach (var skill in _content.Skills.OrderBy(item => item.Id, StringComparer.Ordinal))
+        {
+            var plans = new List<SkillOrderPlanDefinition>();
+            plans.AddRange(grants
+                .Where(grant => string.Equals(grant.SkillDefinitionId, skill.Id, StringComparison.Ordinal))
+                .Select(grant => new SkillOrderPlanDefinition(grant.Id, grant.OrderDefinitionId, grant.Difficulty)));
+
+            plans.AddRange(orderDefinitions
+                .Where(order => string.Equals(order.SkillId, skill.Id, StringComparison.Ordinal))
+                .Select(order => new SkillOrderPlanDefinition(
+                    $"order:{order.DefinitionId}:difficulty:{order.Difficulty}",
+                    order.DefinitionId,
+                    order.Difficulty)));
+
+            plans.AddRange((_content.Roles ?? [])
+                .Where(role => string.Equals(role.World.Order.SkillId, skill.Id, StringComparison.Ordinal))
+                .Select(role => role.World.Order)
+                .Select(order => new SkillOrderPlanDefinition(
+                    $"order:{order.DefinitionId}:difficulty:{order.Difficulty}",
+                    order.DefinitionId,
+                    order.Difficulty)));
+
+            var byOrder = new Dictionary<string, SkillOrderPlanDefinition>(StringComparer.Ordinal);
+            foreach (var plan in plans.OrderBy(item => item.Id, StringComparer.Ordinal))
+            {
+                if (byOrder.TryGetValue(plan.OrderDefinitionId, out var existing))
+                {
+                    if (existing.Difficulty != plan.Difficulty)
+                        throw new InvalidOperationException(
+                            $"Skill '{skill.Id}' has conflicting public inventory order bindings for '{plan.OrderDefinitionId}'.");
+                    continue;
+                }
+                byOrder.Add(plan.OrderDefinitionId, plan);
+            }
+
+            instances.Add(new SkillInstance(
+                new SkillInstanceId($"{libraryId}/skill:{skill.Id}"),
+                skill.Id,
+                SkillOwnerRef.PublicLibrary(libraryId),
+                byOrder.Values.OrderBy(item => item.Id, StringComparer.Ordinal).ToArray(),
+                skill.Kind,
+                skill.DefaultLevel).Validate());
+        }
+
+        return new SkillLibrary(instances);
+    }
+
     private bool TryResolveLoadout(
         RoleCoreDefinition role,
         PreparationSlotSelection selection,
