@@ -92,7 +92,14 @@ try {
       weaponSelect.value = option.value;
       weaponSelect.dispatchEvent(new Event("change", { bubbles: true }));
     }
-    return { sections: sections.length, inventory: inventory.length, selectedSkillId: weaponSelect.value, weaponGroupCount: groups.length };
+    const selectedSkillId = weaponSelect.value;
+    const skillCard = [...sections[0].querySelectorAll(".loadout-item")].find(node => node.textContent.includes(selectedSkillId));
+    const levelInput = skillCard?.querySelector('input[type="number"]');
+    if (levelInput) {
+      levelInput.value = "2";
+      levelInput.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    return { sections: sections.length, inventory: inventory.length, selectedSkillId, selectedLevel: levelInput?.value ?? null, weaponGroupCount: groups.length };
   })()`);
   if (skills.sections !== 2 || skills.inventory < 1 || !skills.selectedSkillId || skills.weaponGroupCount < 3)
     throw new Error("Public skill inventory/weapon slot editor not visible or selectable: " + JSON.stringify(skills));
@@ -107,13 +114,14 @@ try {
         currentWeaponId: slot.currentWeaponId,
         reserveWeaponId: slot.reserveWeaponId,
         currentWeaponSkillInstanceIds: slot.currentWeaponSkillInstanceIds ?? [],
+        skillLevel: current.preparation.view.skillInventory?.find(item => item.instanceId === (slot.currentWeaponSkillInstanceIds ?? [])[0])?.level ?? null,
         revision: current.preparation.view.revision
       };
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     return null;
   })()`);
-  if (!saved || saved.roleId !== roleChosen || saved.currentWeaponId !== currentWeapon || saved.reserveWeaponId !== reserveWeapon || saved.currentWeaponId === saved.reserveWeaponId || !saved.currentWeaponSkillInstanceIds.includes(skills.selectedSkillId))
+  if (!saved || saved.roleId !== roleChosen || saved.currentWeaponId !== currentWeapon || saved.reserveWeaponId !== reserveWeapon || saved.currentWeaponId === saved.reserveWeaponId || !saved.currentWeaponSkillInstanceIds.includes(skills.selectedSkillId) || saved.skillLevel !== 2)
     throw new Error("Configuration did not persist to Host: " + JSON.stringify({ saved, roleChosen, currentWeapon, reserveWeapon, selectedSkillId: skills.selectedSkillId }));
   console.log("Preparation browser E2E passed: role, current/reserve weapons, public skill inventory installation, resource workspace, order workspace and persisted Authority configuration.");
 } finally { socket.close(); }
