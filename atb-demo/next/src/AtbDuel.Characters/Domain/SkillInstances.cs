@@ -33,8 +33,8 @@ public enum SkillOwnerKind
 /// <summary>Installation category. It is independent of the inventory/library that owns the skill instance.</summary>
 public enum SkillKind
 {
-    Character = 0,
-    Weapon = 1,
+    Weapon = 0,
+    Character = 1,
 }
 
 /// <summary>Shared domain entity contract for every concrete skill instance.</summary>
