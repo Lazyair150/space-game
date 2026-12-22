@@ -163,6 +163,37 @@ public sealed class SkillSlotCollection
         }
     }
 
+    /// <summary>Atomically replace a slot's reference while preserving both inventory instances.</summary>
+    public SkillSlotChangeResult Replace(int slotIndex, SkillInstanceId skillId, SkillLibrary inventory)
+    {
+        ArgumentNullException.ThrowIfNull(inventory);
+        lock (_gate)
+        {
+            if (!TryGetSlot(slotIndex, out var slot))
+                return SkillSlotChangeResult.Rejected(SkillSlotRejectCode.SlotNotFound);
+            if (!inventory.TryGet(skillId, out var replacement))
+                return SkillSlotChangeResult.Rejected(SkillSlotRejectCode.SkillNotFound, slot);
+            if (replacement.Kind != AcceptedKind)
+                return SkillSlotChangeResult.Rejected(SkillSlotRejectCode.SkillKindMismatch, slot);
+            if (slot.InstalledSkillId == skillId)
+                return new SkillSlotChangeResult(true, SkillSlotRejectCode.None, slot);
+
+            var address = Address(slot);
+            if (!Registry.TryInstall(skillId, address, out var existing))
+                return SkillSlotChangeResult.Rejected(SkillSlotRejectCode.SkillAlreadyInstalled, slot, existing);
+
+            if (slot.InstalledSkillId is { } previousId && !Registry.TryUninstall(previousId, address))
+            {
+                Registry.TryUninstall(skillId, address);
+                throw new InvalidOperationException(
+                    $"Skill installation ledger is inconsistent for '{previousId}' at '{address}'.");
+            }
+
+            _slots[slotIndex] = slot with { InstalledSkillId = skillId };
+            return new SkillSlotChangeResult(true, SkillSlotRejectCode.None, _slots[slotIndex]);
+        }
+    }
+
     public SkillSlotChangeResult Uninstall(int slotIndex)
     {
         lock (_gate)
