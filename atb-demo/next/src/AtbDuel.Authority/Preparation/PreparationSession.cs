@@ -552,13 +552,20 @@ public sealed class PreparationSession
                 byOrder.Add(plan.OrderDefinitionId, plan);
             }
 
-            instances.Add(new SkillInstance(
-                new SkillInstanceId($"{libraryId}/skill:{skill.Id}"),
-                skill.Id,
-                SkillOwnerRef.PublicLibrary(libraryId),
-                byOrder.Values.OrderBy(item => item.Id, StringComparer.Ordinal).ToArray(),
-                skill.Kind,
-                skill.DefaultLevel).Validate());
+            // One definition may have several concrete copies in the public inventory.
+            // Six copies cover every weapon slot in the current 3-unit-per-seat ruleset;
+            // installation remains unique per SkillInstanceId, not per definition.
+            var copyCapacity = Math.Max(1, _unitCapacity * SupportedWeaponsPerUnit);
+            for (var copyIndex = 1; copyIndex <= copyCapacity; copyIndex++)
+            {
+                instances.Add(new SkillInstance(
+                    new SkillInstanceId($"{libraryId}/skill:{skill.Id}:copy:{copyIndex}"),
+                    skill.Id,
+                    SkillOwnerRef.PublicLibrary(libraryId),
+                    byOrder.Values.OrderBy(item => item.Id, StringComparer.Ordinal).ToArray(),
+                    skill.Kind,
+                    skill.DefaultLevel).Validate());
+            }
         }
 
         return new SkillLibrary(instances);
