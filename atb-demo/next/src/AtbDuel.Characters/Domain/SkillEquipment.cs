@@ -289,6 +289,7 @@ public sealed class RoleInstance
 {
     private readonly WeaponInstance _weaponSlot1;
     private readonly WeaponInstance _weaponSlot2;
+    private int _currentWeaponInstanceOrdinal = 1;
 
     public RoleInstance(
         RoleInstanceId id,
@@ -331,7 +332,15 @@ public sealed class RoleInstance
     /// <summary>Switches equipment references without recreating either weapon or any installed skill.</summary>
     public void SwitchWeapons()
     {
-        (CurrentWeapon, ReserveWeapon) = (ReserveWeapon, CurrentWeapon);
+        SetCurrentWeaponOrdinal(_currentWeaponInstanceOrdinal == 1 ? 2 : 1);
+    }
+
+    /// <summary>Synchronize the aggregate's active equipment pointer from authoritative battle state.</summary>
+    public void SetCurrentWeaponOrdinal(int ordinal)
+    {
+        if (ordinal is not (1 or 2))
+            throw new ArgumentOutOfRangeException(nameof(ordinal), "Current weapon ordinal must be 1 or 2.");
+        _currentWeaponInstanceOrdinal = ordinal;
     }
 
     /// <summary>Resolve a weapon by its stable preparation slot ordinal (1=current at compile, 2=reserve at compile).</summary>
