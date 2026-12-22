@@ -221,7 +221,18 @@ internal static class AuthoritySkillCatalog
             tier = new SkillPowerTierDefinition(definition.Difficulty, skill.Value, skill.MaxTargets);
         }
 
-        var effectProfile = planEffectProfile ?? tier.EffectProfile;
+        var tierProfile = tier.EffectProfile;
+        var effectProfile = planEffectProfile is null
+            ? tierProfile
+            : new SkillEffectProfileDefinition(
+                planEffectProfile.EffectMultiplier ?? tierProfile?.EffectMultiplier,
+                planEffectProfile.Value ?? tierProfile?.Value,
+                planEffectProfile.Range ?? tierProfile?.Range,
+                planEffectProfile.MaxTargets ?? tierProfile?.MaxTargets,
+                planEffectProfile.Effect ?? tierProfile?.Effect,
+                planEffectProfile.TargetSide ?? tierProfile?.TargetSide,
+                planEffectProfile.TargetMode ?? tierProfile?.TargetMode,
+                planEffectProfile.AllowSelf ?? tierProfile?.AllowSelf);
         var effect = effectProfile?.Effect ?? skill.Effect;
         var targetSide = effectProfile?.TargetSide ?? skill.TargetSide;
         var targetMode = effectProfile?.TargetMode ?? skill.TargetMode;
