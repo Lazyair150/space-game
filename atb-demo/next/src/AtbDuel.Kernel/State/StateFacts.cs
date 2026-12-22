@@ -164,6 +164,7 @@ internal enum AbilitySourceKind
 {
     WeaponSkill = 0,
     OrderSkill = 1,
+    CharacterSkill = 2,
 }
 
 /// <summary>One batch-registered entity/slot. Identity is the subject, never a list index.</summary>
@@ -179,6 +180,7 @@ internal sealed record RegistryRecord(
     WeaponInstanceId? WeaponInstance = null,
     int? OrderId = null,
     SkillProfile? WeaponSkill = null,
+    SkillProfile? Skill = null,
     bool Revealed = false,
     OrderStageTransition? OrderStage = null);
 
@@ -289,6 +291,8 @@ internal static class StateSubjects
     public static string WeaponSource(UnitId unit, WeaponInstanceId weapon) => Ability(unit, "weapon:" + weapon.Ordinal);
     public static string WeaponSkillSource(UnitId unit, WeaponInstanceId weapon, string skillId)
         => Ability(unit, "weapon:" + weapon.Ordinal + "/skill:" + skillId);
+    public static string CharacterSkillSource(UnitId unit, string skillInstanceId)
+        => Ability(unit, "character/skill:" + skillInstanceId);
     public static string OrderSource(UnitId unit, int orderId) => Ability(unit, "order:" + orderId);
     /// <summary>Stable subject of one installed order instance owned by a unit.</summary>
     public static string OrderRun(UnitId unit, int orderId) => Unit(unit) + "/order/" + orderId;
