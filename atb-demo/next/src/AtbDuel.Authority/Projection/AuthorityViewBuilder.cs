@@ -29,6 +29,7 @@ internal static class AuthorityViewBuilder
             return state.QuarantinedViews[viewer];
         }
 
+
         var side = viewer switch
         {
             ViewerScope.Player0 => KernelSide.Player0,
@@ -42,7 +43,7 @@ internal static class AuthorityViewBuilder
             own = state.Domains
                 .Where(p => state.Sides[p.Key] == ownSide)
                 .OrderBy(p => p.Key)
-                .Select(p => BuildOwnerUnit(state, p.Key, p.Value, viewer))
+                .Select(p => BuildOwnerUnit(state, p.Key, p.Value, viewer, weaponDefinitions))
                 .ToArray();
         }
 
@@ -100,7 +101,8 @@ internal static class AuthorityViewBuilder
         AuthorityViewState state,
         UnitId unitId,
         CharacterDomain domain,
-        ViewerScope viewer)
+        ViewerScope viewer,
+        IReadOnlyDictionary<string, DuelWeaponDefinition> weaponDefinitions)
     {
         var resource = domain.CaptureResource();
         var modules = domain.Modules
