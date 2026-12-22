@@ -155,6 +155,42 @@ public sealed class ContentToolV2Tests
     }
 
     [Fact]
+    public void Skill_metadata_and_multidimensional_effect_profiles_round_trip_through_content_codec()
+    {
+        var json = JsonNode.Parse(BasePackJson)!.AsObject();
+        var skill = json["skills"]!.AsArray().First(node => node!["id"]!.GetValue<string>() == "sk_axe")!.AsObject();
+        skill["kind"] = "Weapon";
+        skill["defaultLevel"] = 3;
+        skill["inventoryCopies"] = 8;
+        skill["powerTiers"]![0]!["effectProfile"] = new JsonObject
+        {
+            ["effectMultiplier"] = 1.2m,
+            ["range"] = 4,
+            ["maxTargets"] = 3,
+            ["targetMode"] = "Group",
+            ["allowSelf"] = true,
+        };
+
+        var parsed = ContentPackV2Codec.Parse(json.ToJsonString());
+        Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(error => $"{error.Code}@{error.Path}:{error.Message}")));
+        var definition = parsed.Document!.Skills.Single(item => item.Id == "sk_axe");
+        Assert.Equal(SkillKind.Weapon, definition.Kind);
+        Assert.Equal(3, definition.DefaultLevel);
+        Assert.Equal(8, definition.InventoryCopies);
+        var profile = Assert.IsType<SkillEffectProfileDefinition>(Assert.Single(definition.PowerTiers!).EffectProfile);
+        Assert.Equal(1.2m, profile.EffectMultiplier);
+        Assert.Equal(4, profile.Range);
+        Assert.Equal(3, profile.MaxTargets);
+        Assert.Equal(WeaponTargetMode.Group, profile.TargetMode);
+        Assert.True(profile.AllowSelf);
+
+        var serialized = ContentPackV2Codec.Serialize(parsed.Document);
+        var reparsed = ContentPackV2Codec.Parse(serialized);
+        Assert.True(reparsed.Ok, string.Join("; ", reparsed.Errors.Select(error => $"{error.Code}@{error.Path}:{error.Message}")));
+        Assert.Equal(definition, reparsed.Document!.Skills.Single(item => item.Id == "sk_axe"));
+    }
+
+    [Fact]
     public void Invalid_content_reports_stable_readable_error_codes()
     {
         var empty = ContentPackV2Codec.Parse("");
