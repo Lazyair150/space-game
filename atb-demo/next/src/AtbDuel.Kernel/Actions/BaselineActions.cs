@@ -423,7 +423,9 @@ internal sealed class CombatOrderAction : IActionDefinition
             result.DeliveredJars,
             result.TotalJars,
             result.EventCount,
-            result.ActualCost));
+            result.ActualCost,
+            step.SkillInstanceId,
+            step.SkillOrderPlanId));
         if (result.Outcome == OrderActionOutcome.Delivered && result.Skill is OrderSkillSpec deliveredSkill)
         {
             ResolveSkill(ctx, actor, step, deliveredSkill);
@@ -432,7 +434,17 @@ internal sealed class CombatOrderAction : IActionDefinition
 
     private static void ResolveSkill(ActionContext ctx, UnitState actor, PlanStep step, OrderSkillSpec spec)
     {
-        var skill = new SkillProfile("order", spec.TargetSide, spec.Range, spec.TargetMode, spec.EffectKind, spec.Value, spec.MaxTargets, spec.AllowSelf);
+        var skill = new SkillProfile(
+            "order",
+            spec.TargetSide,
+            spec.Range,
+            spec.TargetMode,
+            spec.EffectKind,
+            spec.Value,
+            spec.MaxTargets,
+            spec.AllowSelf,
+            SourceSkillId: spec.SkillId,
+            SkillInstanceId: spec.SkillInstanceId);
         switch (skill.TargetMode)
         {
             case TargetMode.Single:
