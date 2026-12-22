@@ -665,11 +665,11 @@ public sealed class PreparationSession
         var libraryId = $"seat:{seatIndex}";
 
         var chosenCharacter = selection.CharacterSkillInstanceIds
-            ?? (role.DefaultSkillIds ?? []).Select(id => $"{libraryId}/skill:{id}").ToArray();
+            ?? (role.DefaultSkillIds ?? []).Select(id => $"{libraryId}/skill:{id}:copy:{slotIndex + 1}").ToArray();
         var chosenCurrent = selection.CurrentWeaponSkillInstanceIds
-            ?? (currentWeapon.DefaultSkillIds ?? []).Select(id => $"{libraryId}/skill:{id}").ToArray();
+            ?? (currentWeapon.DefaultSkillIds ?? []).Select(id => $"{libraryId}/skill:{id}:copy:{slotIndex * 2 + 1}").ToArray();
         var chosenReserve = selection.ReserveWeaponSkillInstanceIds
-            ?? (reserveWeapon.DefaultSkillIds ?? []).Select(id => $"{libraryId}/skill:{id}").ToArray();
+            ?? (reserveWeapon.DefaultSkillIds ?? []).Select(id => $"{libraryId}/skill:{id}:copy:{slotIndex * 2 + 2}").ToArray();
 
         if (chosenCharacter.Count > role.SkillSlotCapacity
             || chosenCurrent.Count > currentWeapon.SkillSlotCapacity
