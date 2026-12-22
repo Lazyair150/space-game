@@ -29,6 +29,7 @@ public sealed class StateOntologyTests
             [
                 UnitSeed.Battle(1, KernelSide.Player0, actorCell, 1, 10, currentWeapon: Blade, reserveWeapon: reserve),
                 UnitSeed.Battle(4, KernelSide.Player1, targetCell, 100, targetHp),
+            ],
             skills: Skills);
         if (registerOrder)
         {
