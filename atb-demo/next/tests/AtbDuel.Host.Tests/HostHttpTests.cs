@@ -245,7 +245,7 @@ public sealed class HostHttpTests
                 var pendingId = state.View.Battle.PendingUnitId!.Value;
                 actor = state.View.Battle.Units.Single(u => u.UnitId == pendingId);
                 var own = state.View.OwnUnits!.Single(u => u.UnitId == pendingId);
-                skillCandidate = state.AvailableActions
+                skillCandidate = (state.AvailableActions ?? [])
                     .FirstOrDefault(candidate => candidate.ActionId == "combat.use_skill"
                         && candidate.Skill is { TargetMode: ProjectedSkillTargetMode.Single }
                         && candidate.TargetUnitId is not null);
