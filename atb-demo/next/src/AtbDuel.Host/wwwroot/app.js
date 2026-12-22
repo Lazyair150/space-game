@@ -3603,6 +3603,7 @@ function render() {
   renderHeader();
   renderBattle();
   renderEvents();
+  renderBattleWorkspace();
   renderBattleHandoff();
   scheduleAutoTick();
 }
