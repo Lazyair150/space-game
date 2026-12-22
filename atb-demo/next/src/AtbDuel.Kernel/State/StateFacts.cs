@@ -370,30 +370,11 @@ internal static class ActionSourceDeriver
                 // carrier, but attack sources must not vanish when both weapons are spent.
                 Add(action.ActionId, actor.Current is null ? "attack-barehand" : "attack");
             }
-            else if (action.ActionId == BaselineActions.CombatSkill)
-            {
-                var current = actor.Current;
-                if (current is null)
-                {
-                    continue;
-                }
-
-                foreach (var record in state.Registry.Records
-                             .Where(record => record.Kind == RegistryRecordKind.AbilitySource
-                                 && record.AbilityKind == AbilitySourceKind.WeaponSkill
-                                 && record.WeaponInstance == current.InstanceId)
-                             .OrderBy(record => record.Subject, StringComparer.Ordinal))
-                {
-                    var fact = state.Facts.Query(record.Subject);
-                    if (fact.CanAct && !fact.Lost && record.WeaponSkill is not null)
-                    {
-                        Add(action.ActionId, "weapon-skill", subject: record.Subject, weaponSkill: record.WeaponSkill);
-                    }
-                }
-            }
             else if (action.ActionId == BaselineActions.CombatUseSkill)
             {
-                foreach (var record in state.Registry.Records                foreach (var record in state.Registry.Records
+                // Compatibility source for old order-bound content. It enters the same action
+                // implementation, but new content uses the SkillInstance-owned branch below.
+                foreach (var record in state.Registry.Records
                              .Where(record => record.Kind == RegistryRecordKind.AbilitySource
                                  && record.OwnerSubject == StateSubjects.Unit(actorId)
                                  && record.AbilityKind == AbilitySourceKind.OrderSkill
@@ -405,7 +386,7 @@ internal static class ActionSourceDeriver
                         Add(BaselineActions.CombatOrder, "legacy-order-binding", orderId, record.Subject);
                 }
 
-
+                foreach (var record in state.Registry.Records
                              .Where(record => record.Kind == RegistryRecordKind.AbilitySource
                                  && record.OwnerSubject == StateSubjects.Unit(actorId)
                                  && record.AbilityKind is AbilitySourceKind.CharacterSkill or AbilitySourceKind.WeaponSkill)
