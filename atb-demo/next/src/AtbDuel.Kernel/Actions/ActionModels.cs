@@ -62,7 +62,9 @@ internal readonly record struct PlanStep(
     string ActionId,
     UnitId? TargetUnitId = null,
     int? OptionId = null,
-    string? OptionVersion = null);
+    string? OptionVersion = null,
+    string? SkillInstanceId = null,
+    string? SkillOrderPlanId = null);
 
 internal sealed class KernelPlan
 {
