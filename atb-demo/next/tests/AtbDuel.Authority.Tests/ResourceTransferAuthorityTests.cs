@@ -698,8 +698,9 @@ public sealed class ResourceTransferAuthorityTests
 
         // The swap transfers the actor's resources to the receiver. Candidate generation
         // must observe that private post-transfer state, not the still-feasible confirmed root.
-        Assert.Empty(session.GetActionCandidates(PlayerSide.Player0)
-            .Where(candidate => candidate.ActionId == "combat.order"));
+        Assert.DoesNotContain(
+            session.GetActionCandidates(PlayerSide.Player0),
+            candidate => candidate.ActionId == "combat.order");
         Assert.Equal(beforeX, AuthorityFixtures.Json(factory.Backends[1].CaptureResourceDetails()));
         Assert.Equal(beforeY, AuthorityFixtures.Json(factory.Backends[2].CaptureResourceDetails()));
         Assert.Equal(beforeView, AuthorityFixtures.Json(session.GetView(ViewerScope.Player0)));
