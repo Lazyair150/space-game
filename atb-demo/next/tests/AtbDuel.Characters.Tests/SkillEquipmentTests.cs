@@ -1,4 +1,5 @@
 using AtbDuel.Characters;
+using AtbDuel.V3Integration;
 using Xunit;
 
 namespace AtbDuel.Characters.Tests;
