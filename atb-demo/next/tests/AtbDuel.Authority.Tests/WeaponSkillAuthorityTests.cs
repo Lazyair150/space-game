@@ -230,7 +230,7 @@ public sealed class WeaponSkillAuthorityTests
             .ToArray();
         Assert.Contains(after, item => item.Skill!.SkillId == AxeStrike.Id);
         Assert.DoesNotContain(after, item => item.Skill!.SkillId == sword.Id);
-        var afterLibrary = session.GetView(ViewerScope.Player0).OwnUnits!.Single();
+        var afterLibrary = switched.Draft!.View!.OwnUnits!.Single();
         Assert.Equal(AxeStrike.Id, Assert.Single(afterLibrary.CurrentWeaponSkills).DefinitionId);
         Assert.Empty(afterLibrary.CharacterSkills);
     }
