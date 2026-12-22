@@ -12,12 +12,17 @@ internal sealed class AuthorityPreviewForks
 {
     private readonly AuthorityDomainStore _store;
     private readonly IReadOnlyDictionary<string, SkillDefinition> _skills;
+    private readonly IReadOnlyDictionary<string, SkillInstance> _skillInstances;
     private Dictionary<UnitId, CharacterDomain>? _previewDomains;
 
-    public AuthorityPreviewForks(AuthorityDomainStore store, IReadOnlyDictionary<string, SkillDefinition> skills)
+    public AuthorityPreviewForks(
+        AuthorityDomainStore store,
+        IReadOnlyDictionary<string, SkillDefinition> skills,
+        IReadOnlyDictionary<string, SkillInstance> skillInstances)
     {
         _store = store;
         _skills = skills;
+        _skillInstances = skillInstances;
     }
 
     /// <summary>
@@ -102,7 +107,8 @@ internal sealed class AuthorityPreviewForks
             result.TotalJars,
             result.PlannerCost);
         return result.Readiness == AtbDuel.Characters.OrderActionReadiness.Feasible
-            ? preview with { Skill = AuthoritySkillCatalog.ResolveOrderSkill(_skills, domain, request.OrderId) }
+            ? preview with { Skill = AuthoritySkillCatalog.ResolveOrderSkill(
+                _skills, _skillInstances, domain, request.OrderId, request.SkillInstanceId, request.SkillOrderPlanId) }
             : preview;
     }
 
