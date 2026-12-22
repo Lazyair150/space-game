@@ -346,6 +346,32 @@ public sealed class ReplayTests
     }
 
     [Fact]
+    public void Generated_operation_id_is_stable_across_equivalent_kernel_rebuilds()
+    {
+        static (OperationId? OperationId, string Digest) Play()
+        {
+            var match = KernelMatch.Create(17, SampleUnits(), skills: Skills);
+            Assert.True(match.BeginBattle());
+            Assert.True(match.AdvanceTick());
+            Assert.True(match.AdvanceTick());
+            var actor = match.State.Battle.PendingUnitId!.Value;
+            var target = match.State.Battle.Units.Single(unit => unit.Side != match.State.Battle.Find(actor)!.Side);
+            var submission = match.SubmitPlan(
+                new KernelPlan([new PlanStep(BaselineActions.CombatAttack, target.Id)]));
+            Assert.True(submission.Accepted, submission.Reject?.ToString());
+            var log = match.ExportReplay();
+            return (log.Commands[^1].RootOperationId, log.FinalDigest);
+        }
+
+        var first = Play();
+        var rebuilt = Play();
+
+        Assert.Equal(new OperationId("kernel.submit-plan:4"), first.OperationId);
+        Assert.Equal(first.OperationId, rebuilt.OperationId);
+        Assert.Equal(first.Digest, rebuilt.Digest);
+    }
+
+    [Fact]
     public void Rejected_commands_and_failed_submissions_stay_out_of_the_log()
     {
         var match = KernelMatch.Create(3, [UnitSeed.Of(1, 2, weaponTickModifier: 0)]);
