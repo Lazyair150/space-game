@@ -56,7 +56,7 @@ internal sealed class AuthorityPreviewForks
             {
                 foreach (var pair in _store.ActiveDomains.OrderBy(p => p.Key))
                 {
-                    forks[pair.Key] = pair.Value.CreateFork();
+                    forks[pair.Key] = pair.Value.CreatePreviewFork();
                 }
             }
             catch
