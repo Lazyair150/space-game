@@ -1,0 +1,317 @@
+namespace AtbDuel.Characters;
+
+/// <summary>Stable identity of one concrete weapon, distinct from its shared content definition.</summary>
+public readonly record struct WeaponInstanceId(string Value)
+{
+    public override string ToString() => Value;
+}
+
+/// <summary>Stable identity of one concrete combatant, distinct from its role content definition.</summary>
+public readonly record struct RoleInstanceId(string Value)
+{
+    public override string ToString() => Value;
+}
+
+/// <summary>Stable address of one installation slot on one concrete owner.</summary>
+public sealed record SkillSlotAddress(string OwnerInstanceId, string SlotId)
+{
+    public override string ToString() => $"{OwnerInstanceId}/{SlotId}";
+}
+
+public sealed record SkillSlotView(
+    string Id,
+    SkillKind Kind,
+    SkillInstanceId? InstalledSkillId);
+
+public enum SkillSlotRejectCode
+{
+    None = 0,
+    SlotNotFound = 1,
+    SlotOccupied = 2,
+    SkillNotFound = 3,
+    SkillKindMismatch = 4,
+    SkillAlreadyInstalled = 5,
+    SkillNotInstalled = 6,
+}
+
+public sealed record SkillSlotChangeResult(
+    bool Accepted,
+    SkillSlotRejectCode Reject,
+    SkillSlotView? Slot,
+    SkillSlotAddress? ExistingInstallation = null)
+{
+    public static SkillSlotChangeResult Rejected(
+        SkillSlotRejectCode reject,
+        SkillSlotView? slot = null,
+        SkillSlotAddress? existing = null) =>
+        new(false, reject, slot, existing);
+}
+
+/// <summary>
+/// One preparation/loadout-wide uniqueness ledger. Every role slot and every weapon slot in
+/// the same loadout shares this registry, so a SkillInstanceId can be installed in at most one
+/// slot. The registry stores only the slot address; the SkillInstance remains in SkillLibrary.
+/// </summary>
+public sealed class SkillInstallationRegistry
+{
+    private readonly object _gate = new();
+    private readonly Dictionary<SkillInstanceId, SkillSlotAddress> _installations = [];
+
+    public bool IsInstalled(SkillInstanceId skillId)
+    {
+        lock (_gate)
+            return _installations.ContainsKey(skillId);
+    }
+
+    public bool TryGetInstallation(SkillInstanceId skillId, out SkillSlotAddress address)
+    {
+        lock (_gate)
+            return _installations.TryGetValue(skillId, out address!);
+    }
+
+    internal bool TryInstall(SkillInstanceId skillId, SkillSlotAddress address, out SkillSlotAddress? existing)
+    {
+        lock (_gate)
+        {
+            if (_installations.TryGetValue(skillId, out var current))
+            {
+                existing = current;
+                return false;
+            }
+
+            _installations.Add(skillId, address);
+            existing = null;
+            return true;
+        }
+    }
+
+    internal bool TryUninstall(SkillInstanceId skillId, SkillSlotAddress address)
+    {
+        lock (_gate)
+        {
+            if (!_installations.TryGetValue(skillId, out var current) || current != address)
+                return false;
+
+            return _installations.Remove(skillId);
+        }
+    }
+}
+
+/// <summary>
+/// Fixed-capacity, category-constrained slots owned by one concrete role or weapon instance.
+/// Slots store SkillInstanceId references only. They never copy, clone, or take the SkillInstance
+/// out of the public SkillLibrary.
+/// </summary>
+public sealed class SkillSlotCollection
+{
+    private readonly object _gate = new();
+    private readonly SkillSlotView[] _slots;
+
+    public SkillSlotCollection(
+        string ownerInstanceId,
+        SkillKind acceptedKind,
+        int capacity,
+        SkillInstallationRegistry registry)
+    {
+        if (string.IsNullOrWhiteSpace(ownerInstanceId))
+            throw new ArgumentException("A concrete owner instance id is required.", nameof(ownerInstanceId));
+        if (capacity < 0)
+            throw new ArgumentOutOfRangeException(nameof(capacity), "Skill slot capacity cannot be negative.");
+
+        OwnerInstanceId = ownerInstanceId;
+        AcceptedKind = acceptedKind;
+        Registry = registry ?? throw new ArgumentNullException(nameof(registry));
+        _slots = Enumerable.Range(0, capacity)
+            .Select(index => new SkillSlotView($"skill-slot:{index + 1}", acceptedKind, null))
+            .ToArray();
+    }
+
+    public string OwnerInstanceId { get; }
+    public SkillKind AcceptedKind { get; }
+    internal SkillInstallationRegistry Registry { get; }
+    public int Capacity => _slots.Length;
+
+    public IReadOnlyList<SkillSlotView> Slots
+    {
+        get
+        {
+            lock (_gate)
+                return Array.AsReadOnly(_slots.ToArray());
+        }
+    }
+
+    public SkillSlotChangeResult Install(int slotIndex, SkillInstanceId skillId, SkillLibrary inventory)
+    {
+        ArgumentNullException.ThrowIfNull(inventory);
+        lock (_gate)
+        {
+            if (!TryGetSlot(slotIndex, out var slot))
+                return SkillSlotChangeResult.Rejected(SkillSlotRejectCode.SlotNotFound);
+            if (slot.InstalledSkillId is not null)
+                return SkillSlotChangeResult.Rejected(SkillSlotRejectCode.SlotOccupied, slot);
+            if (!inventory.TryGet(skillId, out var instance))
+                return SkillSlotChangeResult.Rejected(SkillSlotRejectCode.SkillNotFound, slot);
+            if (instance.Kind != AcceptedKind)
+                return SkillSlotChangeResult.Rejected(SkillSlotRejectCode.SkillKindMismatch, slot);
+
+            var address = Address(slot);
+            if (!Registry.TryInstall(skillId, address, out var existing))
+                return SkillSlotChangeResult.Rejected(SkillSlotRejectCode.SkillAlreadyInstalled, slot, existing);
+
+            _slots[slotIndex] = slot with { InstalledSkillId = skillId };
+            return new SkillSlotChangeResult(true, SkillSlotRejectCode.None, _slots[slotIndex]);
+        }
+    }
+
+    public SkillSlotChangeResult Uninstall(int slotIndex)
+    {
+        lock (_gate)
+        {
+            if (!TryGetSlot(slotIndex, out var slot))
+                return SkillSlotChangeResult.Rejected(SkillSlotRejectCode.SlotNotFound);
+            if (slot.InstalledSkillId is not { } skillId)
+                return SkillSlotChangeResult.Rejected(SkillSlotRejectCode.SkillNotInstalled, slot);
+
+            if (!Registry.TryUninstall(skillId, Address(slot)))
+                throw new InvalidOperationException(
+                    $"Skill installation ledger is inconsistent for '{skillId}' at '{Address(slot)}'.");
+
+            _slots[slotIndex] = slot with { InstalledSkillId = null };
+            return new SkillSlotChangeResult(true, SkillSlotRejectCode.None, _slots[slotIndex]);
+        }
+    }
+
+    /// <summary>Resolve installed references back to the exact objects held by the public inventory.</summary>
+    public IReadOnlyList<SkillInstance> ResolveInstalled(SkillLibrary inventory)
+    {
+        ArgumentNullException.ThrowIfNull(inventory);
+        lock (_gate)
+        {
+            var result = new List<SkillInstance>();
+            foreach (var slot in _slots)
+            {
+                if (slot.InstalledSkillId is not { } id)
+                    continue;
+                if (!inventory.TryGet(id, out var instance))
+                    throw new InvalidOperationException(
+                        $"Installed skill '{id}' is missing from the public inventory.");
+                result.Add(instance);
+            }
+
+            return Array.AsReadOnly(result.ToArray());
+        }
+    }
+
+    private bool TryGetSlot(int index, out SkillSlotView slot)
+    {
+        if (index < 0 || index >= _slots.Length)
+        {
+            slot = null!;
+            return false;
+        }
+
+        slot = _slots[index];
+        return true;
+    }
+
+    private SkillSlotAddress Address(SkillSlotView slot) => new(OwnerInstanceId, slot.Id);
+}
+
+/// <summary>
+/// One concrete weapon: its immutable profile definition plus its own mutable installation
+/// relation. The same instance survives current/reserve switching; only the equipment pointer moves.
+/// </summary>
+public sealed class WeaponInstance
+{
+    public WeaponInstance(
+        WeaponInstanceId id,
+        WeaponDefinition definition,
+        SkillInstallationRegistry registry)
+    {
+        if (string.IsNullOrWhiteSpace(id.Value))
+            throw new ArgumentException("Weapon instance id is required.", nameof(id));
+        Definition = definition ?? throw new ArgumentNullException(nameof(definition));
+        if (string.IsNullOrWhiteSpace(definition.Id))
+            throw new ArgumentException("Weapon definition id is required.", nameof(definition));
+        if (definition.SkillSlotCapacity < 0)
+            throw new ArgumentOutOfRangeException(nameof(definition), "Weapon skill slot capacity cannot be negative.");
+
+        Id = id;
+        Skills = new SkillSlotCollection(
+            $"weapon:{id.Value}",
+            SkillKind.Weapon,
+            definition.SkillSlotCapacity,
+            registry);
+    }
+
+    public WeaponInstanceId Id { get; }
+    public WeaponDefinition Definition { get; }
+    public SkillSlotCollection Skills { get; }
+}
+
+/// <summary>
+/// One complete battle-ready role instance. It composes role attributes, the character resource
+/// domain, role skill slots, and two concrete weapon instances. It does not copy skill instances:
+/// both role and weapon slots reference the shared public inventory through SkillInstanceId.
+/// </summary>
+public sealed class RoleInstance
+{
+    public RoleInstance(
+        RoleInstanceId id,
+        RoleCoreDefinition definition,
+        CharacterDomain resourceSystem,
+        WeaponInstance currentWeapon,
+        WeaponInstance reserveWeapon,
+        SkillInstallationRegistry registry)
+    {
+        if (string.IsNullOrWhiteSpace(id.Value))
+            throw new ArgumentException("Role instance id is required.", nameof(id));
+        Definition = definition ?? throw new ArgumentNullException(nameof(definition));
+        ResourceSystem = resourceSystem ?? throw new ArgumentNullException(nameof(resourceSystem));
+        CurrentWeapon = currentWeapon ?? throw new ArgumentNullException(nameof(currentWeapon));
+        ReserveWeapon = reserveWeapon ?? throw new ArgumentNullException(nameof(reserveWeapon));
+        ArgumentNullException.ThrowIfNull(registry);
+
+        if (currentWeapon.Id == reserveWeapon.Id)
+            throw new ArgumentException("Current and reserve weapon slots must reference different weapon instances.");
+        if (!ReferenceEquals(currentWeapon.Skills.Registry, registry)
+            || !ReferenceEquals(reserveWeapon.Skills.Registry, registry))
+            throw new ArgumentException("Role and weapon skill slots must share one installation registry.", nameof(registry));
+        if (!definition.WeaponCategories.Contains(currentWeapon.Definition.Category, StringComparer.Ordinal)
+            || !definition.WeaponCategories.Contains(reserveWeapon.Definition.Category, StringComparer.Ordinal))
+            throw new ArgumentException("The role cannot equip one of the supplied weapon categories.");
+
+        Id = id;
+        Skills = new SkillSlotCollection(
+            $"role:{id.Value}",
+            SkillKind.Character,
+            definition.SkillSlotCapacity,
+            registry);
+    }
+
+    public RoleInstanceId Id { get; }
+    public RoleCoreDefinition Definition { get; }
+    public CharacterDomain ResourceSystem { get; }
+    public SkillSlotCollection Skills { get; }
+    public WeaponInstance CurrentWeapon { get; private set; }
+    public WeaponInstance ReserveWeapon { get; private set; }
+
+    /// <summary>Switches equipment references without recreating either weapon or any installed skill.</summary>
+    public void SwitchWeapons()
+    {
+        (CurrentWeapon, ReserveWeapon) = (ReserveWeapon, CurrentWeapon);
+    }
+
+    /// <summary>
+    /// Available skills are role-installed skills plus the current weapon's installed skills.
+    /// Reserve weapon skills remain installed and preserved, but are not combat-available.
+    /// Returned references are the exact SkillInstance objects in the public inventory.
+    /// </summary>
+    public IReadOnlyList<SkillInstance> ResolveAvailableSkills(SkillLibrary inventory)
+    {
+        var available = Skills.ResolveInstalled(inventory)
+            .Concat(CurrentWeapon.Skills.ResolveInstalled(inventory))
+            .ToArray();
+        return Array.AsReadOnly(available);
+    }
+}
