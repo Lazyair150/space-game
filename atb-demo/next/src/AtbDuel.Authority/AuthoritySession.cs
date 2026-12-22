@@ -125,7 +125,6 @@ public sealed partial class AuthoritySession : IDisposable
                 var weapon = roleInstance.WeaponAtOrdinal(1);
                 current = current with
                 {
-                    Id = weapon.Id.Value,
                     SkillIds = weapon.Skills.ResolveInstalled(_skillInventory).Select(skill => skill.Id.Value).ToArray(),
                 };
             }
@@ -134,7 +133,6 @@ public sealed partial class AuthoritySession : IDisposable
                 var weapon = roleInstance.WeaponAtOrdinal(2);
                 reserve = reserve with
                 {
-                    Id = weapon.Id.Value,
                     SkillIds = weapon.Skills.ResolveInstalled(_skillInventory).Select(skill => skill.Id.Value).ToArray(),
                 };
             }
