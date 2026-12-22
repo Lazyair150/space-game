@@ -679,8 +679,10 @@ public sealed class ResourceTransferAuthorityTests
 
         var beforeView = AuthorityFixtures.Json(session.GetView(ViewerScope.Player0));
         var beforeSpectator = AuthorityFixtures.Json(session.GetView(ViewerScope.Spectator));
-        var beforeX = AuthorityFixtures.Json(factory.Backends[1].CaptureResourceDetails());
-        var beforeY = AuthorityFixtures.Json(factory.Backends[2].CaptureResourceDetails());
+        var confirmedBackendX = factory.Backends[1];
+        var confirmedBackendY = factory.Backends[2];
+        var beforeX = AuthorityFixtures.Json(confirmedBackendX.CaptureResourceDetails());
+        var beforeY = AuthorityFixtures.Json(confirmedBackendY.CaptureResourceDetails());
         var beforeReadout = Assert.Single(
             session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts);
         Assert.True(beforeReadout.Feasible);
@@ -694,8 +696,8 @@ public sealed class ResourceTransferAuthorityTests
             draftId,
             new ActionPlanStep { ActionId = "prep.swap", TargetUnitId = 2 });
         Assert.True(appended.Accepted, $"{appended.Reject}/{appended.ActionReject?.Code}");
-        Assert.Equal(beforeX, AuthorityFixtures.Json(factory.Backends[1].CaptureResourceDetails()));
-        Assert.Equal(beforeY, AuthorityFixtures.Json(factory.Backends[2].CaptureResourceDetails()));
+        Assert.Equal(beforeX, AuthorityFixtures.Json(confirmedBackendX.CaptureResourceDetails()));
+        Assert.Equal(beforeY, AuthorityFixtures.Json(confirmedBackendY.CaptureResourceDetails()));
         Assert.Equal(beforeView, AuthorityFixtures.Json(session.GetView(ViewerScope.Player0)));
         Assert.Equal(beforeSpectator, AuthorityFixtures.Json(session.GetView(ViewerScope.Spectator)));
 
@@ -710,8 +712,8 @@ public sealed class ResourceTransferAuthorityTests
         Assert.DoesNotContain(
             session.GetActionCandidates(PlayerSide.Player0),
             candidate => candidate.ActionId == "combat.order");
-        Assert.Equal(beforeX, AuthorityFixtures.Json(factory.Backends[1].CaptureResourceDetails()));
-        Assert.Equal(beforeY, AuthorityFixtures.Json(factory.Backends[2].CaptureResourceDetails()));
+        Assert.Equal(beforeX, AuthorityFixtures.Json(confirmedBackendX.CaptureResourceDetails()));
+        Assert.Equal(beforeY, AuthorityFixtures.Json(confirmedBackendY.CaptureResourceDetails()));
         Assert.Equal(beforeView, AuthorityFixtures.Json(session.GetView(ViewerScope.Player0)));
         Assert.Equal(beforeSpectator, AuthorityFixtures.Json(session.GetView(ViewerScope.Spectator)));
 
@@ -725,8 +727,8 @@ public sealed class ResourceTransferAuthorityTests
 
         Assert.Equal(beforeView, AuthorityFixtures.Json(session.GetView(ViewerScope.Player0)));
         Assert.Equal(beforeSpectator, AuthorityFixtures.Json(session.GetView(ViewerScope.Spectator)));
-        Assert.Equal(beforeX, AuthorityFixtures.Json(factory.Backends[1].CaptureResourceDetails()));
-        Assert.Equal(beforeY, AuthorityFixtures.Json(factory.Backends[2].CaptureResourceDetails()));
+        Assert.Equal(beforeX, AuthorityFixtures.Json(confirmedBackendX.CaptureResourceDetails()));
+        Assert.Equal(beforeY, AuthorityFixtures.Json(confirmedBackendY.CaptureResourceDetails()));
     }
 
 }
