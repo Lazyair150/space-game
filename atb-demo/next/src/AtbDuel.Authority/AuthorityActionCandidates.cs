@@ -96,7 +96,7 @@ public sealed partial class AuthoritySession
                 string? optionVersion = null;
                 ProjectedOrderSkill? skill;
                 if (actionId == BaselineActions.CombatUseSkill
-                    && source.WeaponSkill?.SkillInstanceId is { } skillInstanceId
+                    && source.Skill?.SkillInstanceId is { } skillInstanceId
                     && _skillInstances.TryGetValue(skillInstanceId, out var skillInstance))
                 {
                     var actorState = state.Find(simulation.ActorId);
