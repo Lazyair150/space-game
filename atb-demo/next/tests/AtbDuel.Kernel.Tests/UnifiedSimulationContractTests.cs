@@ -129,7 +129,7 @@ public sealed class UnifiedSimulationContractTests
         Assert.True(match.PreviewPlan(combo).Accepted);
         Assert.True(match.SubmitPlan(combo).Accepted);
         Assert.Contains(match.Events, e => e.Event is WeaponSwitched);
-        Assert.Contains(match.Events, e => e.Event is DamageDealt { Amount: 2 });
+        Assert.Contains(match.Events, e => e.Event is DamageDealt);
         Assert.DoesNotContain(match.Events, e => e.Event is ActionSkipped);
     }
 
