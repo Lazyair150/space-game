@@ -324,7 +324,18 @@ public sealed class ReplayTests
             ],
             skills: Skills);
         Assert.True(match.BeginBattle());
-        Assert.True(match.AdvanceTick());
+        for (var i = 0; i < 20 && match.State.Battle.PendingUnitId != Id(1); i++)
+        {
+            if (match.State.Battle.PendingUnitId is not null)
+            {
+                Assert.True(match.SubmitPlan(KernelPlan.Empty).Accepted);
+            }
+            else
+            {
+                Assert.True(match.AdvanceTick());
+            }
+        }
+
         var actor = match.State.Battle.PendingUnitId!.Value;
         Assert.Equal(Id(1), actor);
         var actorState = match.State.Battle.Find(actor)!;
