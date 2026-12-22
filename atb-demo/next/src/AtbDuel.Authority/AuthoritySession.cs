@@ -165,6 +165,12 @@ public sealed partial class AuthoritySession : IDisposable
             var characterOwnerId = unit.UnitId.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var characterSkills = unit.CharacterSkills.ToList();
             var role = unit.Domain.Role;
+            var roleSkillIds = (role.DefaultSkillIds ?? []).ToHashSet(StringComparer.Ordinal);
+            foreach (var grant in role.DefaultSkillOrderPlans ?? [])
+            {
+                if (grant is null || !roleSkillIds.Contains(grant.SkillDefinitionId))
+                    throw new ArgumentException($"Role '{role.Id}' has an order-plan grant for a skill it does not grant.", nameof(setup));
+            }
 
             // Role templates grant character-owned skill instances. Preparation may already
             // materialize them; match by definition and merge the authored plans rather than
@@ -216,7 +222,16 @@ public sealed partial class AuthoritySession : IDisposable
             {
                 if (weapon is null) return;
                 var ownerRef = SkillOwnerRef.Weapon($"unit:{unit.UnitId}/weapon:{ordinal}");
-                foreach (var definitionId in (weapon.DefaultSkillIds ?? []).Concat(weapon.AdditionalSkillIds ?? []).Distinct(StringComparer.Ordinal))
+                var weaponSkillIds = (weapon.DefaultSkillIds ?? [])
+                    .Concat(weapon.AdditionalSkillIds ?? [])
+                    .ToHashSet(StringComparer.Ordinal);
+                foreach (var grant in weapon.DefaultSkillOrderPlans ?? [])
+                {
+                    if (grant is null || !weaponSkillIds.Contains(grant.SkillDefinitionId))
+                        throw new ArgumentException($"Weapon '{weapon.Id}' has an order-plan grant for a skill it does not grant.", nameof(setup));
+                }
+
+                foreach (var definitionId in weaponSkillIds.OrderBy(id => id, StringComparer.Ordinal))
                 {
                     if (!setup.Skills.ContainsKey(definitionId))
                         throw new ArgumentException($"Weapon '{weapon.Id}' references unknown skill '{definitionId}'.", nameof(setup));
