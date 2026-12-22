@@ -1532,6 +1532,7 @@ async function submitPreparation(payload) {
     handoff = { seat: "Player1", seed: result.state.seed };
     state = null;
     prepEditing = {};
+    prepActiveTab = "roster";
     orderTargets = {};
     skillTargets = {};
     prepNotice = "";
@@ -1566,6 +1567,7 @@ async function resumeForPlayer1() {
     lastSeed = state.seed ?? lastSeed;
     handoff = null;
     prepEditing = {};
+    prepActiveTab = "roster";
     skillTargets = {};
     prepNotice = "";
     busy = false;
