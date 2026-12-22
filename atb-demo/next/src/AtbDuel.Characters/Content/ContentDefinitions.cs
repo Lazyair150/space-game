@@ -64,11 +64,28 @@ public sealed record SkillDefinition(
     int DefaultLevel = 1);
 
 /// <summary>Explicit effect variant and minimum resource cost selected by an order-plan difficulty tier.</summary>
+/// <summary>
+/// The concrete effect profile selected when an order plan of this tier is delivered.
+/// EffectMultiplier scales the base Skill.Value (rounded away from zero); explicit Value
+/// overrides the multiplier. Range and MaxTargets are discrete and therefore use explicit
+/// overrides rather than implicit scaling.
+/// </summary>
+public sealed record SkillEffectProfileDefinition(
+    decimal? EffectMultiplier = null,
+    int? Value = null,
+    int? Range = null,
+    int? MaxTargets = null,
+    SkillEffect? Effect = null,
+    SkillTargetSide? TargetSide = null,
+    WeaponTargetMode? TargetMode = null,
+    bool? AllowSelf = null);
+
 public sealed record SkillPowerTierDefinition(
     int Difficulty,
     int Value,
     int MaxTargets,
-    int MinimumTotalJars = 1);
+    int MinimumTotalJars = 1,
+    SkillEffectProfileDefinition? EffectProfile = null);
 
 /// <summary>One order recipe available to one skill instance; it does not define the skill itself.</summary>
 public sealed record SkillOrderPlanDefinition(
