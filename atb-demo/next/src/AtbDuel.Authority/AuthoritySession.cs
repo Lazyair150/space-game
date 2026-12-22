@@ -401,7 +401,7 @@ public sealed partial class AuthoritySession : IDisposable
             "runtime",
             SkillSlotCapacity: weapon.SkillSlotCapacity);
         return new WeaponInstance(
-            new WeaponInstanceId($"unit:{unitId}/weapon:{ordinal}"),
+            new AtbDuel.Characters.WeaponInstanceId($"unit:{unitId}/weapon:{ordinal}"),
             definition,
             registry);
     }
