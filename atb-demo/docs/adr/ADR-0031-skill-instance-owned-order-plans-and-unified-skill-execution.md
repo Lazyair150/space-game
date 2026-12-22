@@ -40,7 +40,7 @@ The canonical action is `combat.use_skill`. Its plan step carries:
 - `OptionVersion`: the owner-domain readout token;
 - target selection, when the skill's target semantics require it.
 
-Candidate generation, preview and execution use the same Kernel `ActionPipeline`. The Kernel verifies that the selected skill instance is registered to the acting character and, for weapon skills, belongs to the exact current weapon instance. The Authority order port independently resolves the instance and plan against the order definition and difficulty. The UI cannot authorize a skill by supplying a definition ID alone.
+Candidate generation, preview and execution use the same Kernel `ActionPipeline`. The Kernel verifies that the selected skill instance is registered to the acting character and, for weapon skills, belongs to the exact current weapon instance. The Authority order port independently resolves the instance and plan against the order definition and difficulty. The UI cannot authorize a skill by supplying a definition ID alone. The Host composer serializes these exact candidate identifiers, and the baseline AI receives the same `AuthorityActionCandidate` list through `ControllerDecisionContext`; neither client reconstructs skill legality or chooses an order outside the ActionPipeline.
 
 The former direct `combat.skill` action is removed. `combat.order` remains only as a compatibility input alias for old clients/content; new content and candidates use `combat.use_skill`.
 
@@ -75,6 +75,7 @@ The minimum is authored per tier, not inferred from a hidden balance formula. Mo
 ### 5. Transaction, retry and replay semantics
 
 The change preserves the existing single-process Authority transaction boundary:
+- ephemeral previews use a distinct `CreatePreviewFork` path and never consume a cached transaction standby; staged transaction forks remain separate from disposable UI/AI simulations;
 
 - preview and execution operate on the staged Authority branch;
 - the order-domain result and Kernel effect are promoted together only when the enclosing action is accepted;
@@ -114,5 +115,8 @@ The nullable `OrderModuleDefinition.SkillId` remains as a migration-only compati
 - `AtbDuel.Authority/Composition/AuthoritySkillCatalog.cs`
 - `AtbDuel.Authority/AuthorityOrderPort.cs`
 - `AtbDuel.Authority/AuthorityActionCandidates.cs`
+- `AtbDuel.Authority/Controllers/ControllerAbstractions.cs`
+- `AtbDuel.Authority/Transactions/AuthorityPreviewForks.cs`
 - `AtbDuel.Kernel/Actions/BaselineActions.cs`
 - `AtbDuel.Kernel/State/StateFacts.cs`
+- `AtbDuel.Host/wwwroot/app.js`
