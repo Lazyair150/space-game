@@ -170,7 +170,8 @@ public sealed record RoleCoreDefinition(
     IReadOnlyList<string> WeaponCategories,
     RoleWorldConstructDefinition World,
     string Persona,
-    RoleConstructDefaults? Defaults = null)
+    RoleConstructDefaults? Defaults = null,
+    IReadOnlyList<string>? DefaultSkillIds = null)
 {
     public ShapeId Shape => World.Shape;
 
