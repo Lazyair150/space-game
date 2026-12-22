@@ -6,7 +6,7 @@ public static class CoreCapabilityIds
     public const string PrepSwap = "core.prep.swap";
     public const string PrepSwitch = "core.prep.switch";
     public const string CombatAttack = "core.combat.attack";
-    public const string CombatSkill = "core.combat.skill";
+    public const string CombatUseSkill = "core.combat.use-skill";
     public const string CombatOrder = "core.combat.order";
 }
 
