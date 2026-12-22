@@ -12,8 +12,9 @@ public enum WeaponTargetMode
 }
 
 /// <summary>
-/// Static weapon catalog entry. Values are display/content metadata for later S1-c reconstruction;
-/// this type is not consumed by Kernel or Authority and establishes no skill/attack rule.
+/// Static weapon catalog entry. It carries weapon profile data plus the default skill grants
+/// and order-plan grants copied into each concrete weapon instance during authority composition.
+/// It contains no executable skill or attack behavior.
 /// </summary>
 public sealed record WeaponDefinition(
     string Id,
