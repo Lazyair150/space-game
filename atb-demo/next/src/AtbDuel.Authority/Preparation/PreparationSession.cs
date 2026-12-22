@@ -562,7 +562,7 @@ public sealed class PreparationSession
                     new SkillInstanceId($"{libraryId}/skill:{skill.Id}:copy:{copyIndex}"),
                     skill.Id,
                     SkillOwnerRef.PublicLibrary(libraryId),
-                    byOrder.Values.OrderBy(item => item.Id, StringComparer.Ordinal).ToArray(),
+                    Array.AsReadOnly(byOrder.Values.OrderBy(item => item.Id, StringComparer.Ordinal).ToArray()),
                     skill.Kind,
                     skill.DefaultLevel).Validate());
             }
@@ -636,7 +636,7 @@ public sealed class PreparationSession
         foreach (var instance in currentInventory.Instances)
         {
             var plans = bySkill.TryGetValue(instance.Id.Value, out var configured)
-                ? configured.OrderBy(plan => plan.Id, StringComparer.Ordinal).ToArray()
+                ? Array.AsReadOnly(configured.OrderBy(plan => plan.Id, StringComparer.Ordinal).ToArray())
                 : [];
             updated.Add((instance with { OrderPlans = plans }).Validate());
         }
