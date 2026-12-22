@@ -503,6 +503,18 @@ public sealed class LocalDuelService : IDisposable
                     throw new InvalidOperationException($"Transcript intent operation {index} is missing kind.");
                 }
 
+                if (operation.Seat is not { } recordedSeat)
+                {
+                    throw new InvalidOperationException(
+                        $"Transcript intent operation {index} is missing seat.");
+                }
+
+                if (replay._hotSeat && recordedSeat != replay._activeSeat)
+                {
+                    throw new InvalidOperationException(
+                        $"Transcript intent operation {index} uses seat {recordedSeat} while hot-seat authority is assigned to {replay._activeSeat}.");
+                }
+
                 if (replay._session is null)
                 {
                     if (kind != IntentKind.BeginBattle)
@@ -521,18 +533,6 @@ public sealed class LocalDuelService : IDisposable
                         operation,
                         index);
                     break;
-                }
-
-                if (operation.Seat is not { } recordedSeat)
-                {
-                    throw new InvalidOperationException(
-                        $"Transcript intent operation {index} is missing seat.");
-                }
-
-                if (replay._hotSeat && recordedSeat != replay._activeSeat)
-                {
-                    throw new InvalidOperationException(
-                        $"Transcript intent operation {index} uses seat {recordedSeat} while hot-seat authority is assigned to {replay._activeSeat}.");
                 }
 
                 var ack = replay.SubmitForSeat(recordedSeat, new HostIntentRequest
