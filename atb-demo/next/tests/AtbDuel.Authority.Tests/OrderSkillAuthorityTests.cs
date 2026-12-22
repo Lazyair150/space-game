@@ -292,7 +292,8 @@ public sealed class OrderSkillAuthorityTests
             [
                 new SkillPowerTierDefinition(0, 2, 1, MinimumTotalJars: 1),
                 new SkillPowerTierDefinition(3, 7, 1, MinimumTotalJars: 3),
-            ]);
+            ],
+            Kind: SkillKind.Character);
         var instance = new SkillInstance(
             new SkillInstanceId(instanceId),
             skillId,
@@ -309,7 +310,8 @@ public sealed class OrderSkillAuthorityTests
                         MaxTargets: 2,
                         TargetMode: WeaponTargetMode.Group)),
                 new SkillOrderPlanDefinition(cheapPlan, "order-cheap", 3),
-            ]);
+            ],
+            Kind: SkillKind.Character);
         var player0 = AuthorityFixtures.Unit(
             1,
             PlayerSide.Player0,
