@@ -462,8 +462,8 @@ public sealed record OwnerUnitProjection
     public string? ReserveWeaponId { get; init; }
     public ProjectedWeapon? CurrentWeapon { get; init; }
     public ProjectedWeapon? ReserveWeapon { get; init; }
-    public required IReadOnlyList<ProjectedSkillInstance> CharacterSkills { get; init; }
-    public required IReadOnlyList<ProjectedSkillInstance> CurrentWeaponSkills { get; init; }
+    public IReadOnlyList<ProjectedSkillInstance> CharacterSkills { get; init; } = [];
+    public IReadOnlyList<ProjectedSkillInstance> CurrentWeaponSkills { get; init; } = [];
 }
 
 /// <summary>
