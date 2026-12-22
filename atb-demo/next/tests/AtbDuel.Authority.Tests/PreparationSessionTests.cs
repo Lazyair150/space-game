@@ -291,7 +291,7 @@ public sealed class PreparationSessionTests
         var view = session.GetCurrentView();
         var inventory = view.SkillInventory!;
         Assert.NotEmpty(inventory);
-        Assert.Equal(pack.Skills.Count * 6, inventory.Count);
+        Assert.Equal(pack.Skills.Sum(skill => skill.InventoryCopies), inventory.Count);
         Assert.All(inventory, item => Assert.Contains(":copy:", item.InstanceId, StringComparison.Ordinal));
 
         var role = pack.Roles.First(candidate => candidate.WeaponCategories.Count > 0);
