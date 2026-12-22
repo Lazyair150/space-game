@@ -217,6 +217,21 @@ public sealed class PreparationSession
         }
 
         var seatIndex = SeatIndex(seat);
+        if (!TryResolveSkillAssignments(
+                seatIndex,
+                slotIndex,
+                role,
+                current,
+                reserve,
+                selection,
+                out var characterSkillIds,
+                out var currentWeaponSkillIds,
+                out var reserveWeaponSkillIds,
+                out var skillReject))
+        {
+            return Reject(skillReject);
+        }
+
         var own = _selections[seatIndex];
         for (var i = 0; i < own.Length; i++)
         {
@@ -248,7 +263,17 @@ public sealed class PreparationSession
             return Reject(PreparationRejectCode.CellOutOfRange);
         }
 
-        own[slotIndex] = new Selection(role.Id, selection.Cell, current.Id, reserve.Id, producers, workbenches, orders);
+        own[slotIndex] = new Selection(
+            role.Id,
+            selection.Cell,
+            current.Id,
+            reserve.Id,
+            producers,
+            workbenches,
+            orders,
+            characterSkillIds,
+            currentWeaponSkillIds,
+            reserveWeaponSkillIds);
         _revision++;
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
     }
@@ -541,6 +566,100 @@ public sealed class PreparationSession
         }
 
         return new SkillLibrary(instances);
+    }
+
+    private bool TryResolveSkillAssignments(
+        int seatIndex,
+        int slotIndex,
+        RoleCoreDefinition role,
+        WeaponDefinition currentWeapon,
+        WeaponDefinition reserveWeapon,
+        PreparationSlotSelection selection,
+        out IReadOnlyList<SkillInstanceId> characterSkillIds,
+        out IReadOnlyList<SkillInstanceId> currentWeaponSkillIds,
+        out IReadOnlyList<SkillInstanceId> reserveWeaponSkillIds,
+        out PreparationRejectCode reject)
+    {
+        characterSkillIds = [];
+        currentWeaponSkillIds = [];
+        reserveWeaponSkillIds = [];
+        reject = PreparationRejectCode.None;
+        var inventory = _skillInventories[seatIndex];
+        var libraryId = $"seat:{seatIndex}";
+
+        var chosenCharacter = selection.CharacterSkillInstanceIds
+            ?? (role.DefaultSkillIds ?? []).Select(id => $"{libraryId}/skill:{id}").ToArray();
+        var chosenCurrent = selection.CurrentWeaponSkillInstanceIds
+            ?? (currentWeapon.DefaultSkillIds ?? []).Select(id => $"{libraryId}/skill:{id}").ToArray();
+        var chosenReserve = selection.ReserveWeaponSkillInstanceIds
+            ?? (reserveWeapon.DefaultSkillIds ?? []).Select(id => $"{libraryId}/skill:{id}").ToArray();
+
+        if (chosenCharacter.Count > role.SkillSlotCapacity
+            || chosenCurrent.Count > currentWeapon.SkillSlotCapacity
+            || chosenReserve.Count > reserveWeapon.SkillSlotCapacity)
+        {
+            reject = PreparationRejectCode.SkillSlotCapacityExceeded;
+            return false;
+        }
+
+        var assigned = new HashSet<string>(StringComparer.Ordinal);
+        if (!Resolve(chosenCharacter, SkillKind.Character, out characterSkillIds)
+            || !Resolve(chosenCurrent, SkillKind.Weapon, out currentWeaponSkillIds)
+            || !Resolve(chosenReserve, SkillKind.Weapon, out reserveWeaponSkillIds))
+            return false;
+
+        foreach (var other in _selections[seatIndex].Where((item, index) => index != slotIndex && item is not null).Cast<Selection>())
+        {
+            foreach (var existingId in other.CharacterSkillInstanceIds
+                         .Concat(other.CurrentWeaponSkillInstanceIds)
+                         .Concat(other.ReserveWeaponSkillInstanceIds))
+            {
+                if (assigned.Contains(existingId.Value))
+                {
+                    reject = PreparationRejectCode.SkillAlreadyInstalled;
+                    return false;
+                }
+            }
+        }
+
+        return true;
+
+        bool Resolve(
+            IReadOnlyList<string> selectedIds,
+            SkillKind expectedKind,
+            out IReadOnlyList<SkillInstanceId> resolved)
+        {
+            var values = new List<SkillInstanceId>(selectedIds.Count);
+            foreach (var selectedId in selectedIds)
+            {
+                if (string.IsNullOrWhiteSpace(selectedId)
+                    || !inventory.TryGet(new SkillInstanceId(selectedId), out var instance))
+                {
+                    reject = PreparationRejectCode.SkillNotFound;
+                    resolved = [];
+                    return false;
+                }
+
+                if (instance.Kind != expectedKind)
+                {
+                    reject = PreparationRejectCode.SkillKindMismatch;
+                    resolved = [];
+                    return false;
+                }
+
+                if (!assigned.Add(selectedId))
+                {
+                    reject = PreparationRejectCode.SkillAlreadyInstalled;
+                    resolved = [];
+                    return false;
+                }
+
+                values.Add(instance.Id);
+            }
+
+            resolved = Array.AsReadOnly(values.ToArray());
+            return true;
+        }
     }
 
     private bool TryResolveLoadout(
