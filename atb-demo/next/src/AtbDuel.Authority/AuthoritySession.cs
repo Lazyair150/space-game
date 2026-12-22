@@ -215,11 +215,10 @@ public sealed partial class AuthoritySession : IDisposable
                         throw new ArgumentException($"Weapon '{weapon.Id}' references unknown skill '{definitionId}'.", nameof(setup));
 
                     var id = new SkillInstanceId($"unit:{unit.UnitId}/weapon:{ordinal}/skill:{definitionId}");
-                    var configuredPlans = unit.WeaponSkillOrderPlans?.GetValueOrDefault(definitionId) ?? [];
-                    var authoredPlans = (weapon.DefaultSkillOrderPlans ?? [])
+                    var plans = (weapon.DefaultSkillOrderPlans ?? [])
                         .Where(grant => string.Equals(grant.SkillDefinitionId, definitionId, StringComparison.Ordinal))
-                        .Select(grant => new SkillOrderPlanDefinition(grant.Id, grant.OrderDefinitionId, grant.Difficulty));
-                    var plans = MergeSkillOrderPlans(configuredPlans, authoredPlans, id.Value);
+                        .Select(grant => new SkillOrderPlanDefinition(grant.Id, grant.OrderDefinitionId, grant.Difficulty))
+                        .ToArray();
                     if (plans.Count == 0 && unit.Domain.Role.World.Order.SkillId == definitionId)
                     {
                         var order = unit.Domain.Role.World.Order;
