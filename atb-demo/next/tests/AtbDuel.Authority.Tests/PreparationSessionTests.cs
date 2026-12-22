@@ -352,11 +352,31 @@ public sealed class PreparationSessionTests
         Assert.Equal(PreparationRejectCode.SkillAlreadyInstalled, duplicate.Reject);
         Assert.Equal(saved.Revision, session.Revision);
 
-        var player0Roster = ChooseRoster(pack, PlayerSide.Player0);
-        for (var slotIndex = 1; slotIndex < player0Roster.Count; slotIndex++)
+        var usedRoleIds = new HashSet<string>(StringComparer.Ordinal) { role.Id };
+        var usedWeaponIds = new HashSet<string>(StringComparer.Ordinal) { pair[0].Id, pair[1].Id };
+        for (var slotIndex = 1; slotIndex < 3; slotIndex++)
         {
-            var fill = session.SetSlot(PlayerSide.Player0, session.Revision, slotIndex, player0Roster[slotIndex]);
+            var nextRole = pack.Roles
+                .Where(candidate => !usedRoleIds.Contains(candidate.Id))
+                .Select(candidate => new
+                {
+                    Role = candidate,
+                    Weapons = pack.Weapons
+                        .Where(weapon => candidate.WeaponCategories.Contains(weapon.Category, StringComparer.Ordinal)
+                            && !usedWeaponIds.Contains(weapon.Id))
+                        .Take(2)
+                        .ToArray(),
+                })
+                .First(candidate => candidate.Weapons.Length == 2);
+            var fillSelection = new PreparationSlotSelection(
+                nextRole.Role.Id,
+                slotIndex + 1,
+                nextRole.Weapons[0].Id,
+                nextRole.Weapons[1].Id);
+            var fill = session.SetSlot(PlayerSide.Player0, session.Revision, slotIndex, fillSelection);
             Assert.True(fill.Accepted, fill.Reject.ToString());
+            usedRoleIds.Add(nextRole.Role.Id);
+            foreach (var weapon in nextRole.Weapons) usedWeaponIds.Add(weapon.Id);
         }
         Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
         var player1Roster = ChooseRoster(pack, PlayerSide.Player1);
