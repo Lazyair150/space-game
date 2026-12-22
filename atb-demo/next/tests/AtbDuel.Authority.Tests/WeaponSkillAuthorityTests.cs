@@ -402,6 +402,67 @@ public sealed class WeaponSkillAuthorityTests
         Assert.Equal(1, preview.Reject?.StepIndex);
     }
 
+
+    [Fact]
+    public void One_weapon_can_grant_multiple_distinct_skills_and_candidate_token_selects_the_instance()
+    {
+        var secondSkill = AxeStrike with
+        {
+            Id = "sk_axe_guard",
+            Name = "护身架势",
+            Effect = SkillEffect.Heal,
+            TargetSide = SkillTargetSide.Ally,
+            Value = 2,
+            AllowSelf = true,
+        };
+        var weapon = Weapon(Current, Category) with
+        {
+            DefaultSkillIds = [AxeStrike.Id, secondSkill.Id],
+        };
+        using var session = AuthoritySession.Create(new AuthoritySetup
+        {
+            Seed = 20261220,
+            Units =
+            [
+                Striker() with { CurrentWeapon = weapon },
+                AuthorityFixtures.Unit(2, PlayerSide.Player1, cell: 4, baseTick: 50, maxHp: 10),
+            ],
+            Skills = new Dictionary<string, SkillDefinition>(StringComparer.Ordinal)
+            {
+                [AxeStrike.Id] = AxeStrike,
+                [secondSkill.Id] = secondSkill,
+            },
+        });
+        AuthorityFixtures.BindBoth(session);
+        AuthorityFixtures.Begin(session, "multi-skill-start");
+        for (var tick = 0; tick < 20
+            && session.GetView(ViewerScope.Spectator).Battle.PendingUnitId is null; tick++)
+        {
+            AuthorityFixtures.Advance(session);
+        }
+
+        var candidates = session.GetActionCandidates(PlayerSide.Player0)
+            .Where(candidate => candidate.ActionId == "combat.skill")
+            .ToArray();
+        Assert.Equal(2, candidates.Length);
+        Assert.Equal(
+            new[] { AxeStrike.Id, secondSkill.Id }.OrderBy(id => id, StringComparer.Ordinal),
+            candidates.Select(candidate => candidate.Skill!.SkillId).OrderBy(id => id, StringComparer.Ordinal));
+        Assert.All(candidates, candidate => Assert.False(string.IsNullOrWhiteSpace(candidate.OptionVersion)));
+        Assert.Equal(2, candidates.Select(candidate => candidate.OptionVersion).Distinct(StringComparer.Ordinal).Count());
+
+        var chosen = Assert.Single(candidates, candidate => candidate.Skill!.SkillId == AxeStrike.Id);
+        var result = Submit(session, new ActionPlanStep
+        {
+            ActionId = "combat.skill",
+            TargetUnitId = 2,
+            OptionVersion = chosen.OptionVersion,
+        });
+
+        Assert.True(result.Accepted, $"{result.Reject}/{result.ActionReject?.Code}");
+        Assert.Equal(6, session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp);
+    }
+
     [Fact]
     public void Candidates_after_draft_switch_expose_the_new_weapons_skill_metadata()
     {
