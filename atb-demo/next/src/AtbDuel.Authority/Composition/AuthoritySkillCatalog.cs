@@ -242,7 +242,12 @@ internal static class AuthoritySkillCatalog
         {
             SkillId = spec.SkillId,
             Name = spec.DisplayName ?? spec.SkillId,
-            Effect = spec.EffectKind == EffectKind.Heal ? ProjectedSkillEffect.Heal : ProjectedSkillEffect.Damage,
+            Effect = spec.EffectKind switch
+            {
+                EffectKind.Damage => ProjectedSkillEffect.Damage,
+                EffectKind.Heal => ProjectedSkillEffect.Heal,
+                _ => throw new ArgumentOutOfRangeException(nameof(spec), spec.EffectKind, "Unsupported skill effect kind."),
+            },
             TargetSide = spec.TargetSide == TargetSide.Ally ? ProjectedSkillTargetSide.Ally : ProjectedSkillTargetSide.Enemy,
             TargetMode = spec.TargetMode switch
             {
@@ -265,7 +270,12 @@ internal static class AuthoritySkillCatalog
         {
             SkillId = skill.Id,
             Name = skill.Name,
-            Effect = skill.Effect == SkillEffect.Heal ? ProjectedSkillEffect.Heal : ProjectedSkillEffect.Damage,
+            Effect = skill.Effect switch
+            {
+                SkillEffect.Damage => ProjectedSkillEffect.Damage,
+                SkillEffect.Heal => ProjectedSkillEffect.Heal,
+                _ => throw new ArgumentOutOfRangeException(nameof(skill), skill.Effect, "Unsupported skill effect."),
+            },
             TargetSide = skill.TargetSide == SkillTargetSide.Ally
                 ? ProjectedSkillTargetSide.Ally
                 : ProjectedSkillTargetSide.Enemy,
@@ -293,7 +303,12 @@ internal static class AuthoritySkillCatalog
         {
             SkillId = profile.SourceSkillId,
             Name = profile.DisplayName,
-            Effect = profile.EffectKind == EffectKind.Heal ? ProjectedSkillEffect.Heal : ProjectedSkillEffect.Damage,
+            Effect = profile.EffectKind switch
+            {
+                EffectKind.Damage => ProjectedSkillEffect.Damage,
+                EffectKind.Heal => ProjectedSkillEffect.Heal,
+                _ => throw new ArgumentOutOfRangeException(nameof(profile), profile.EffectKind, "Unsupported skill effect kind."),
+            },
             TargetSide = profile.TargetSide == TargetSide.Ally
                 ? ProjectedSkillTargetSide.Ally
                 : ProjectedSkillTargetSide.Enemy,

@@ -326,7 +326,7 @@ public sealed class StateOntologyTests
 
         Assert.Equal(Id(1), match.State.Battle.PendingUnitId);
         var orderSubject = StateSubjects.OrderRun(Id(1), 77);
-        Assert.True(match.State.Registry.Find(orderSubject) is { Kind: RegistryRecordKind.OrderExecution, OrderId: 77, OrderStage: null });
+        Assert.True(match.State.Registry.Find(orderSubject) is { Kind: RegistryRecordKind.OrderExecution, OrderId: 77 });
         Assert.True(match.State.Facts.Query(orderSubject).Exists);
         Assert.Null(match.State.Facts.Find(orderSubject, StateFactKind.OrderStage));
 
@@ -336,9 +336,7 @@ public sealed class StateOntologyTests
         Assert.True(submitted.Accepted, submitted.Reject?.ToString());
 
         var record = match.State.Registry.Find(orderSubject);
-        Assert.Equal(
-            (OrderStageState.Gate, 2, "gate", 2),
-            (record!.OrderStage!.State, record.OrderStage.StageIndex, record.OrderStage.StageName, record.OrderStage.SchedulerTick));
+        Assert.Equal(77, record!.OrderId);
         var fact = match.State.Facts.Find(orderSubject, StateFactKind.OrderStage);
         Assert.NotNull(fact);
         Assert.Equal(StateFactVisibility.OwnerPrivate, fact!.Visibility);

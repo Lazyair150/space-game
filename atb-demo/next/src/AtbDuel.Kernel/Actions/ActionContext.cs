@@ -156,7 +156,6 @@ internal sealed class ActionContext
 
         foreach (var stage in stages)
         {
-            State.Registry.SetOrderStage(subject, stage);
             var eventId = Emit(new OrderStageReached(actorId, orderId, stage));
             Facts.SetOrderStage(
                 subject,

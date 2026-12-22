@@ -275,10 +275,17 @@ internal static class SkillEffectResolver
 
     internal static void ApplyEffect(ActionContext ctx, UnitState actor, UnitState target, SkillProfile skill)
     {
-        if (skill.EffectKind == EffectKind.Damage)
-            ctx.ApplyDamage(actor, target, skill.Value);
-        else
-            ctx.ApplyHeal(actor, target, skill.Value);
+        switch (skill.EffectKind)
+        {
+            case EffectKind.Damage:
+                ctx.ApplyDamage(actor, target, skill.Value);
+                break;
+            case EffectKind.Heal:
+                ctx.ApplyHeal(actor, target, skill.Value);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(skill), skill.EffectKind, "Unsupported skill effect kind.");
+        }
     }
 }
 

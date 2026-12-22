@@ -156,7 +156,7 @@ internal enum RegistryRecordKind
     ActionSlot = 1,
     AbilitySource = 2,
     Weapon = 3,
-    /// <summary>Installed order instance subject; carries its latest observed macro stage.</summary>
+    /// <summary>Installed order instance subject; stage progress is owned by StateFactLedger.</summary>
     OrderExecution = 4,
 }
 
@@ -180,8 +180,7 @@ internal sealed record RegistryRecord(
     WeaponInstanceId? WeaponInstance = null,
     int? OrderId = null,
     SkillProfile? Skill = null,
-    bool Revealed = false,
-    OrderStageTransition? OrderStage = null);
+    bool Revealed = false);
 
 /// <summary>
 /// Per-battle registration book. Registration is a single batch at BeginBattle in this
@@ -249,21 +248,6 @@ internal sealed class BattleRegistry
         }
 
         _records[subject] = record with { Revealed = true };
-        _revision++;
-        return true;
-    }
-
-    /// <summary>Updates the latest observed stage on an already-registered order instance.</summary>
-    public bool SetOrderStage(string subject, OrderStageTransition stage)
-    {
-        ArgumentNullException.ThrowIfNull(stage);
-        if (!_records.TryGetValue(subject, out var record)
-            || record.Kind != RegistryRecordKind.OrderExecution)
-        {
-            return false;
-        }
-
-        _records[subject] = record with { OrderStage = stage };
         _revision++;
         return true;
     }
