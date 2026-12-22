@@ -484,6 +484,12 @@ internal sealed class KernelMatch
             return new PlanSubmission(false, rejection);
         }
 
+        // Root identity is derived from the next accepted kernel revision, not the
+        // transport IntentId. Equivalent draft rebuilds therefore produce the same id.
+        rootOperationId ??= new OperationId(
+            "kernel.submit-plan:" + (_state.Meta.Revision + 1)
+                .ToString(System.Globalization.CultureInfo.InvariantCulture));
+
         var committed = Run(ctx =>
         {
             _actionPipeline.Execute(ctx, actorId, plan);
