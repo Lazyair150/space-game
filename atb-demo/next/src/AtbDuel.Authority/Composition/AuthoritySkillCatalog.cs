@@ -210,31 +210,35 @@ internal static class AuthoritySkillCatalog
         if (totalJars < tier.MinimumTotalJars)
             return null;
 
+        var effectProfile = tier.EffectProfile;
+        var effect = effectProfile?.Effect ?? skill.Effect;
+        var targetSide = effectProfile?.TargetSide ?? skill.TargetSide;
+        var targetMode = effectProfile?.TargetMode ?? skill.TargetMode;
         return new OrderSkillSpec(
             skill.Id,
-            skill.Effect switch
+            effect switch
             {
                 SkillEffect.Damage => EffectKind.Damage,
                 SkillEffect.Heal => EffectKind.Heal,
-                _ => throw new InvalidOperationException($"Unsupported skill effect '{skill.Effect}'."),
+                _ => throw new InvalidOperationException($"Unsupported skill effect '{effect}'."),
             },
-            skill.TargetSide switch
+            targetSide switch
             {
                 SkillTargetSide.Enemy => TargetSide.Enemy,
                 SkillTargetSide.Ally => TargetSide.Ally,
-                _ => throw new InvalidOperationException($"Unsupported skill target side '{skill.TargetSide}'."),
+                _ => throw new InvalidOperationException($"Unsupported skill target side '{targetSide}'."),
             },
-            skill.TargetMode switch
+            targetMode switch
             {
                 WeaponTargetMode.Single => TargetMode.Single,
                 WeaponTargetMode.Group => TargetMode.Group,
                 WeaponTargetMode.Random => TargetMode.Random,
-                _ => throw new InvalidOperationException($"Unsupported skill target mode '{skill.TargetMode}'."),
+                _ => throw new InvalidOperationException($"Unsupported skill target mode '{targetMode}'."),
             },
-            skill.Range,
-            tier.Value,
-            tier.MaxTargets,
-            skill.AllowSelf,
+            effectProfile?.Range ?? skill.Range,
+            SkillPowerTierResolver.ResolveValue(skill, tier),
+            effectProfile?.MaxTargets ?? tier.MaxTargets,
+            effectProfile?.AllowSelf ?? skill.AllowSelf,
             resolvedInstanceId,
             resolvedPlanId)
         {
@@ -271,29 +275,33 @@ internal static class AuthoritySkillCatalog
         var tier = difficulty is int selectedDifficulty && skill.PowerTiers is { Count: > 0 }
             ? SkillPowerTierResolver.Resolve(skill, selectedDifficulty)
             : new SkillPowerTierDefinition(difficulty ?? 0, skill.Value, skill.MaxTargets);
+        var profile = tier.EffectProfile;
+        var effect = profile?.Effect ?? skill.Effect;
+        var targetSide = profile?.TargetSide ?? skill.TargetSide;
+        var targetMode = profile?.TargetMode ?? skill.TargetMode;
         return new ProjectedOrderSkill
         {
             SkillId = skill.Id,
             Name = skill.Name,
-            Effect = skill.Effect switch
+            Effect = effect switch
             {
                 SkillEffect.Damage => ProjectedSkillEffect.Damage,
                 SkillEffect.Heal => ProjectedSkillEffect.Heal,
-                _ => throw new ArgumentOutOfRangeException(nameof(skill), skill.Effect, "Unsupported skill effect."),
+                _ => throw new ArgumentOutOfRangeException(nameof(skill), effect, "Unsupported skill effect."),
             },
-            TargetSide = skill.TargetSide == SkillTargetSide.Ally
+            TargetSide = targetSide == SkillTargetSide.Ally
                 ? ProjectedSkillTargetSide.Ally
                 : ProjectedSkillTargetSide.Enemy,
-            TargetMode = skill.TargetMode switch
+            TargetMode = targetMode switch
             {
                 WeaponTargetMode.Group => ProjectedSkillTargetMode.Group,
                 WeaponTargetMode.Random => ProjectedSkillTargetMode.Random,
                 _ => ProjectedSkillTargetMode.Single,
             },
-            Range = skill.Range,
-            Value = tier.Value,
-            MaxTargets = tier.MaxTargets,
-            AllowSelf = skill.AllowSelf,
+            Range = profile?.Range ?? skill.Range,
+            Value = SkillPowerTierResolver.ResolveValue(skill, tier),
+            MaxTargets = profile?.MaxTargets ?? tier.MaxTargets,
+            AllowSelf = profile?.AllowSelf ?? skill.AllowSelf,
         };
     }
 
