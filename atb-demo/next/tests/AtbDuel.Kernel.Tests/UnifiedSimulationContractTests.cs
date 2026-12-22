@@ -124,7 +124,7 @@ public sealed class UnifiedSimulationContractTests
 
         var combo = Plan(
             new PlanStep(BaselineActions.PrepSwitch),
-            new PlanStep(BaselineActions.CombatAttack, Id(2)));
+            new PlanStep(BaselineActions.CombatAttack));
 
         Assert.True(match.PreviewPlan(combo).Accepted);
         Assert.True(match.SubmitPlan(combo).Accepted);
