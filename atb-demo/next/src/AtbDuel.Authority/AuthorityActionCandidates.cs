@@ -100,11 +100,15 @@ public sealed partial class AuthoritySession
                     && _skillInstances.TryGetValue(skillInstanceId, out var skillInstance))
                 {
                     var actorState = state.Units.FirstOrDefault(unit => unit.Id == simulation.ActorId);
-                    var ownerAvailable = skillInstance.Owner.Kind == SkillOwnerKind.Character
-                        ? string.Equals(skillInstance.Owner.OwnerId, simulation.ActorId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
-                        : actorState?.CurrentWeaponInstanceOrdinal is int currentWeaponOrdinal
-                          && string.Equals(skillInstance.Owner.OwnerId,
-                              $"unit:{simulation.ActorId.Value}/weapon:{currentWeaponOrdinal}", StringComparison.Ordinal);
+                    var ownerAvailable = _roleInstances.TryGetValue(simulation.ActorId, out var roleInstance)
+                        && actorState?.CurrentWeaponInstanceOrdinal is int currentWeaponOrdinal
+                        ? roleInstance.ResolveAvailableSkills(_skillInventory, currentWeaponOrdinal)
+                            .Any(available => available.Id.Value == skillInstanceId)
+                        : skillInstance.Owner.Kind == SkillOwnerKind.Character
+                            ? string.Equals(skillInstance.Owner.OwnerId, simulation.ActorId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                            : actorState?.CurrentWeaponInstanceOrdinal is int legacyOrdinal
+                              && string.Equals(skillInstance.Owner.OwnerId,
+                                  $"unit:{simulation.ActorId.Value}/weapon:{legacyOrdinal}", StringComparison.Ordinal);
                     if (!ownerAvailable || !domains.TryGetValue(simulation.ActorId, out var skillDomain))
                         continue;
 
