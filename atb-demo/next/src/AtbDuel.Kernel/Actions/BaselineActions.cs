@@ -407,6 +407,11 @@ internal sealed class CombatOrderAction : IActionDefinition
             return ActionRejectCode.NoSkillAvailable;
         }
 
+        if (_requireSkillSelection && !ctx.HasRegisteredSkillInstance(actor, step.SkillInstanceId!))
+        {
+            return ActionRejectCode.NoSkillAvailable;
+        }
+
         if (string.IsNullOrWhiteSpace(step.OptionVersion))
         {
             return ActionRejectCode.OrderReadoutRequired;
