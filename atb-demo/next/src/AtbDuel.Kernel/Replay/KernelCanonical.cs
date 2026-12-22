@@ -261,6 +261,14 @@ internal static class KernelCanonical
             if (record.WeaponInstance is WeaponInstanceId weaponInstance) WriteWeaponInstanceId(w, weaponInstance);
             w.WriteBool(record.OrderId is not null);
             if (record.OrderId is int orderId) w.WriteInt(orderId);
+            // Keep the legacy weapon-skill canonical slot as a deterministic mirror of
+            // the unified Skill field. This preserves format-v1 replay digests while the
+            // in-memory registry now stores only one skill profile for both owner kinds.
+            var legacyWeaponSkill = record.AbilityKind == AbilitySourceKind.WeaponSkill
+                ? record.Skill
+                : null;
+            w.WriteBool(legacyWeaponSkill is not null);
+            if (legacyWeaponSkill is SkillProfile weaponSkill) WriteSkillProfile(w, weaponSkill);
             w.WriteBool(record.Skill is not null);
             if (record.Skill is SkillProfile skill) WriteSkillProfile(w, skill);
             w.WriteBool(record.OrderStage is not null);
