@@ -525,9 +525,12 @@ public static class ContentValidation
             }
         }
 
-        var knownSkillIds = pack.Skills?.Where(skill => skill is not null)
-            .Select(skill => skill.Id).ToHashSet(StringComparer.Ordinal)
-            ?? new HashSet<string>(StringComparer.Ordinal);
+        var skillDefinitions = pack.Skills?.Where(skill => skill is not null)
+            .GroupBy(skill => skill.Id, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal)
+            ?? new Dictionary<string, SkillDefinition>(StringComparer.Ordinal);
+        var knownSkillIds = skillDefinitions.Keys.ToHashSet(StringComparer.Ordinal);
+        var maxUnitsPerSide = Math.Max(1, pack.Ruleset?.CellsPerSide ?? 1);
         for (var roleIndex = 0; pack.Roles is not null && roleIndex < pack.Roles.Count; roleIndex++)
         {
             var role = pack.Roles[roleIndex];
@@ -537,8 +540,10 @@ public static class ContentValidation
             {
                 if (string.IsNullOrWhiteSpace(skillId) || !roleSkillIds.Add(skillId))
                     errors.Add(new("role.defaultSkill.invalid", $"roles[{roleIndex}].defaultSkillIds[{skillIndex}]", "Role default skill ids must be non-empty and unique."));
-                else if (!seenSkillIds.Contains(skillId))
+                else if (!skillDefinitions.TryGetValue(skillId, out var roleSkill))
                     errors.Add(new("role.defaultSkill.unknown", $"roles[{roleIndex}].defaultSkillIds[{skillIndex}]", $"Default skill '{skillId}' is not declared in skills."));
+                else if (roleSkill.Kind != SkillKind.Character)
+                    errors.Add(new("role.defaultSkill.kind", $"roles[{roleIndex}].defaultSkillIds[{skillIndex}]", $"Role default skill '{skillId}' must be a Character skill."));
             }
         }
         for (var weaponIndex = 0; pack.Weapons is not null && weaponIndex < pack.Weapons.Count; weaponIndex++)
@@ -548,8 +553,26 @@ public static class ContentValidation
             for (var skillIndex = 0; skillIndex < weapon.DefaultSkillIds.Count; skillIndex++)
             {
                 var skillId = weapon.DefaultSkillIds[skillIndex];
-                if (!knownSkillIds.Contains(skillId))
+                if (!skillDefinitions.TryGetValue(skillId, out var weaponSkill))
                     errors.Add(new("weapon.defaultSkill.unknown", $"weapons[{weaponIndex}].defaultSkillIds[{skillIndex}]", $"Default skill '{skillId}' is not declared in skills."));
+                else if (weaponSkill.Kind != SkillKind.Weapon)
+                    errors.Add(new("weapon.defaultSkill.kind", $"weapons[{weaponIndex}].defaultSkillIds[{skillIndex}]", $"Weapon default skill '{skillId}' must be a Weapon skill."));
+            }
+        }
+
+        foreach (var skill in skillDefinitions.Values)
+        {
+            var isRoleDefault = (pack.Roles ?? []).Any(role => (role?.DefaultSkillIds ?? []).Contains(skill.Id, StringComparer.Ordinal));
+            var isWeaponDefault = (pack.Weapons ?? []).Any(weapon => (weapon?.DefaultSkillIds ?? []).Contains(skill.Id, StringComparer.Ordinal));
+            var requiredCopies = isWeaponDefault
+                ? maxUnitsPerSide * 2
+                : isRoleDefault ? maxUnitsPerSide : 1;
+            if (skill.InventoryCopies < requiredCopies)
+            {
+                errors.Add(new(
+                    "skill.inventoryCopies.insufficient",
+                    $"skills[{skill.Id}].inventoryCopies",
+                    $"Skill '{skill.Id}' needs at least {requiredCopies} public instances to cover its default equipment slots."));
             }
         }
 
