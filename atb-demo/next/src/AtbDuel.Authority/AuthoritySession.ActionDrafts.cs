@@ -27,7 +27,7 @@ public sealed partial class AuthoritySession
             return RejectDraft(ActionDraftRejectCode.SessionNotActive);
         }
 
-        if (!_controllers.ContainsKey(seat))
+        if (!_controllers.IsBound(seat))
         {
             return RejectDraft(ActionDraftRejectCode.SeatNotBound);
         }
@@ -94,7 +94,7 @@ public sealed partial class AuthoritySession
 
         var nextSteps = new List<ActionPlanStep>(draft.Steps.Count + 1);
         nextSteps.AddRange(draft.Steps);
-        nextSteps.Add(CloneStep(step));
+        nextSteps.Add(AuthorityIntentLedger.CloneStep(step));
         var outcome = ExecuteDraftSteps(seat, nextSteps);
         if (outcome.Session is null)
         {
@@ -138,7 +138,7 @@ public sealed partial class AuthoritySession
             return AcceptedDraft(draft);
         }
 
-        var prefix = draft.Steps.Take(depth).Select(CloneStep).ToList();
+        var prefix = draft.Steps.Take(depth).Select(AuthorityIntentLedger.CloneStep).ToList();
         var outcome = ExecuteDraftSteps(seat, prefix);
         if (outcome.Session is null)
         {
@@ -213,7 +213,7 @@ public sealed partial class AuthoritySession
             Kind = IntentKind.SubmitPlan,
             ExpectedRevision = expectedRevision ?? _publicRevision,
             PlayerSlot = seat,
-            Plan = new ActionPlan { Steps = draft.Steps.Select(CloneStep).ToArray() },
+            Plan = new ActionPlan { Steps = draft.Steps.Select(AuthorityIntentLedger.CloneStep).ToArray() },
         };
 
         // Detach before the public command so OnPublicCommandAccepted does not dispose the
@@ -320,7 +320,7 @@ public sealed partial class AuthoritySession
             draft.ActorUnitId,
             draft.BaseRevision,
             draft.Steps.Count,
-            draft.Steps.Select(CloneStep).ToArray(),
+            draft.Steps.Select(AuthorityIntentLedger.CloneStep).ToArray(),
             draft.Working.GetView(SeatViewer(draft.Owner)));
 
     /// <summary>
@@ -333,15 +333,12 @@ public sealed partial class AuthoritySession
         var root = new AuthoritySession(_setup);
         try
         {
-            foreach (var seat in _controllers.Keys.ToArray())
+            foreach (var seat in _controllers.BoundSeats.ToArray())
             {
                 root.BindController(seat, new LocalHumanController());
             }
 
-            foreach (var operation in _history)
-            {
-                operation(root);
-            }
+            _intents.ReplayOnto(root);
 
             if (!string.Equals(
                     CaptureConfirmedFingerprint(),
@@ -373,7 +370,7 @@ public sealed partial class AuthoritySession
         {
             Revision = _publicRevision,
             _status,
-            GlobalTick = _globalTick,
+            GlobalTick = _domains.GlobalTick,
             ReplayDigest = ExportReplayDigest(),
             Player0 = ExportProjectedReplay(ViewerScope.Player0),
             Player1 = ExportProjectedReplay(ViewerScope.Player1),
@@ -399,7 +396,7 @@ public sealed partial class AuthoritySession
                 Kind = IntentKind.SubmitPlan,
                 ExpectedRevision = candidate.Revision,
                 PlayerSlot = seat,
-                Plan = new ActionPlan { Steps = steps.Select(CloneStep).ToArray() },
+                Plan = new ActionPlan { Steps = steps.Select(AuthorityIntentLedger.CloneStep).ToArray() },
             };
             var ack = candidate.SubmitIntent(seat, envelope);
             if (ack.Accepted)
@@ -423,30 +420,6 @@ public sealed partial class AuthoritySession
             throw;
         }
     }
-
-    private static ActionPlanStep CloneStep(ActionPlanStep step)
-        => new()
-        {
-            ActionId = step.ActionId,
-            TargetUnitId = step.TargetUnitId,
-            OptionId = step.OptionId,
-            OptionVersion = step.OptionVersion,
-        };
-
-    private static IntentEnvelope CloneEnvelope(IntentEnvelope envelope)
-        => new()
-        {
-            IntentId = envelope.IntentId,
-            ApiVersion = envelope.ApiVersion,
-            Kind = envelope.Kind,
-            ExpectedRevision = envelope.ExpectedRevision,
-            PlayerSlot = envelope.PlayerSlot,
-            UnitId = envelope.UnitId,
-            NewTarget = envelope.NewTarget,
-            Plan = envelope.Plan is null
-                ? null
-                : new ActionPlan { Steps = envelope.Plan.Steps.Select(CloneStep).ToArray() },
-        };
 
     private sealed class ActionDraftState
     {

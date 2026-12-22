@@ -1,0 +1,195 @@
+using AtbDuel.Authority;
+using AtbDuel.Characters;
+using AtbDuel.Contracts;
+
+namespace AtbDuel.Host;
+
+/// <summary>Transport-agnostic request from the local page: only the intent payload, never a revision or slot.</summary>
+public sealed class HostIntentRequest
+{
+    public IntentKind Kind { get; init; }
+    public ActionPlan? Plan { get; init; }
+    public int? UnitId { get; init; }
+    public int? NewTarget { get; init; }
+}
+
+public sealed class HostNewGameRequest
+{
+    public ulong? Seed { get; init; }
+}
+
+/// <summary>The local page's draft commands. Identity and authority-specific values stay on the Host.</summary>
+public enum HostDraftOperation
+{
+    Open = 0,
+    AppendStep = 1,
+    Rollback = 2,
+    Cancel = 3,
+    Confirm = 4,
+    View = 5,
+}
+
+/// <summary>
+/// Host-local draft rejection labels. Authority rule rejections keep their names; malformed
+/// local requests and an empty confirmation are rejected before calling the Authority.
+/// </summary>
+public enum HostDraftRejectCode
+{
+    SessionNotActive = 0,
+    NoPendingActor = 1,
+    NotYourTurn = 2,
+    DraftNotOpen = 3,
+    DraftNotOwned = 4,
+    InvalidDepth = 5,
+    MalformedStep = 6,
+    SeatNotBound = 7,
+    MalformedRequest = 8,
+    EmptyDraft = 9,
+}
+
+/// <summary>
+/// Owner-shaped request for the local draft surface. The host supplies the bound seat and the
+/// confirmation intent id / public expected revision; the browser never supplies authority
+/// identity or a revision.
+/// </summary>
+public sealed class HostDraftRequest
+{
+    public HostDraftOperation? Operation { get; init; }
+    public string? DraftId { get; init; }
+    public ActionPlanStep? Step { get; init; }
+    public int? Depth { get; init; }
+}
+
+/// <summary>The local preparation surface's commands. The browser never names a seat or viewer.</summary>
+public enum HostPreparationOperation
+{
+    SetSlot = 0,
+    ClearSlot = 1,
+    Lock = 2,
+    BeginBattle = 3,
+}
+
+/// <summary>Viewer-scoped read-only replay export. There is deliberately no import/restore API.</summary>
+public sealed record HostReplayExportDto(
+    string Format,
+    bool ReadOnly,
+    string ApiVersion,
+    string ContentVersion,
+    ProjectedReplay Replay);
+
+/// <summary>
+/// Host-owned accepted-command transcript for replay import/export. It carries no projection
+/// state, only the seed plus the accepted preparation commands, handoffs and intents; import
+/// replays them through the same public Authority pipeline and verifies the final kernel digest.
+/// The read-only projected replay stays on GET /api/replay.
+/// </summary>
+public sealed record HostTranscriptDto(
+    string Format,
+    string ApiVersion,
+    string ContentVersion,
+    string ContentHash,
+    ulong Seed,
+    bool HotSeat,
+    IReadOnlyList<HostTranscriptOperation> Operations,
+    string Digest);
+
+public sealed record HostTranscriptOperation(
+    string Op,
+    int? SlotIndex = null,
+    PreparationSlotSelection? Selection = null,
+    PlayerSide? Seat = null,
+    IntentKind? Kind = null,
+    ActionPlan? Plan = null,
+    int? UnitId = null,
+    int? NewTarget = null);
+
+public sealed class HostPreparationRequest
+{
+    public HostPreparationOperation? Operation { get; init; }
+    public long? Revision { get; init; }
+    public int? SlotIndex { get; init; }
+    public PreparationSlotSelection? Selection { get; init; }
+}
+
+public sealed record HostPreparationDto(
+    PreparationView View,
+    IReadOnlyList<RoleCoreDefinition> Roles,
+    IReadOnlyList<WeaponDefinition> Weapons,
+    IReadOnlyList<WeaponCategoryDefinition> WeaponCategories,
+    IReadOnlyList<SkillDefinition> Skills,
+    IReadOnlyList<ProducerModuleDefinition> Producers,
+    IReadOnlyList<WorkbenchModuleDefinition> Workbenches,
+    IReadOnlyList<OrderModuleDefinition> Orders,
+    IReadOnlyList<HostShapeDto> Shapes);
+
+public sealed record HostShapeDto(string Id, string Name);
+
+public sealed record HostPreparationResponse(
+    HostPreparationOperation Operation,
+    bool Accepted,
+    PreparationRejectCode Reject,
+    IntentAck? Ack,
+    HostStateDto State);
+
+public sealed record HostStateDto(
+    PlayerView? View,
+    IReadOnlyList<ProjectedEvent> Events,
+    bool AwaitingHuman,
+    ulong Seed,
+    string? AiNote,
+    string? ReplayDigest,
+    ActionDraftProjection? Draft = null,
+    HostPreparationDto? Preparation = null,
+    IReadOnlyList<AuthorityActionCandidate>? AvailableActions = null,
+    PlanPreview? PlanPreview = null,
+    bool HotSeat = false,
+    PlayerSide? ActiveSeat = null,
+    PlayerSide? PendingSeat = null);
+
+public sealed record HostIntentResponse(IntentAck Ack, HostStateDto State);
+
+public sealed record HostDraftResponse(
+    HostDraftOperation Operation,
+    bool Accepted,
+    HostDraftRejectCode? Reject,
+    ActionReject? ActionReject,
+    IntentAck? Ack,
+    HostStateDto State);
+
+public sealed record HostMetaDto(
+    string ApiVersion,
+    string Title,
+    string Scenario,
+    string Note,
+    HostContentMetaDto Content,
+    bool HotSeat = false,
+    HostCatalogDto? Catalog = null);
+
+public sealed record HostCatalogDto(
+    IReadOnlyList<HostCatalogWeaponDto> Weapons,
+    IReadOnlyList<HostCatalogSkillDto> Skills,
+    IReadOnlyList<HostCatalogRoleDto> Roles);
+
+public sealed record HostCatalogWeaponDto(
+    string Id,
+    string Name,
+    string Category,
+    int HitCount,
+    int DamagePerHit,
+    int Range,
+    string TargetMode,
+    int TickModifier);
+
+public sealed record HostCatalogSkillDto(
+    string Id,
+    string Name,
+    string Category,
+    string Effect,
+    string TargetSide,
+    string TargetMode,
+    int Range,
+    int Value,
+    int MaxTargets,
+    bool AllowSelf);
+
+public sealed record HostCatalogRoleDto(string Id, string Name);

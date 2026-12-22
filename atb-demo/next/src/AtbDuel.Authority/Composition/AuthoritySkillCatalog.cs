@@ -1,0 +1,251 @@
+using AtbDuel.Characters;
+using AtbDuel.Contracts;
+using AtbDuel.Kernel;
+
+namespace AtbDuel.Authority;
+
+/// <summary>
+/// Single translation point between content skill/weapon definitions and the neutral Kernel
+/// profiles plus owner-visible projection metadata. No execution rule lives here: the Kernel
+/// ActionPipeline remains the only legality and effect authority, and the content catalog
+/// remains the only source of numeric values.
+/// </summary>
+internal static class AuthoritySkillCatalog
+{
+    /// <summary>
+    /// The content skill catalog has one neutral description per skill. Orders bind a skill by
+    /// id, while the kernel's active-weapon action resolves the same definition by the current
+    /// weapon's category. Both views are derived from <see cref="AuthoritySetup.Skills"/>; no
+    /// second catalog, ability values or execution rule lives in the Authority.
+    /// </summary>
+    public static IReadOnlyDictionary<string, SkillProfile> BuildKernelSkills(
+        IReadOnlyDictionary<string, SkillDefinition> skills)
+    {
+        var byCategory = new Dictionary<string, SkillProfile>(StringComparer.Ordinal);
+        foreach (var entry in skills.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            var skill = entry.Value;
+            ArgumentNullException.ThrowIfNull(skill, nameof(skills));
+            if (string.IsNullOrWhiteSpace(skill.Category))
+            {
+                throw new ArgumentException($"Skill '{skill.Id}' has no weapon category.", nameof(skills));
+            }
+
+            var profile = new SkillProfile(
+                CategoryId: skill.Category,
+                TargetSide: skill.TargetSide switch
+                {
+                    SkillTargetSide.Enemy => TargetSide.Enemy,
+                    SkillTargetSide.Ally => TargetSide.Ally,
+                    _ => throw new ArgumentOutOfRangeException(nameof(skills), skill.TargetSide, "Unknown skill target side."),
+                },
+                Range: skill.Range,
+                TargetMode: skill.TargetMode switch
+                {
+                    WeaponTargetMode.Single => TargetMode.Single,
+                    WeaponTargetMode.Group => TargetMode.Group,
+                    WeaponTargetMode.Random => TargetMode.Random,
+                    _ => throw new ArgumentOutOfRangeException(nameof(skills), skill.TargetMode, "Unknown skill target mode."),
+                },
+                EffectKind: skill.Effect switch
+                {
+                    SkillEffect.Damage => EffectKind.Damage,
+                    SkillEffect.Heal => EffectKind.Heal,
+                    _ => throw new ArgumentOutOfRangeException(nameof(skills), skill.Effect, "Unknown skill effect."),
+                },
+                Value: skill.Value,
+                MaxTargets: skill.MaxTargets,
+                AllowSelf: skill.AllowSelf,
+                SourceSkillId: skill.Id,
+                DisplayName: skill.Name);
+
+            if (!byCategory.TryAdd(skill.Category, profile))
+            {
+                throw new ArgumentException(
+                    $"More than one skill is bound to weapon category '{skill.Category}'.",
+                    nameof(skills));
+            }
+        }
+
+        return byCategory;
+    }
+
+    public static WeaponProfile? ToWeaponProfile(DuelWeaponDefinition? definition)
+    {
+        if (definition is null)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(definition.Id))
+        {
+            throw new ArgumentException("Weapon definition id is required.");
+        }
+
+        if (definition.Range < 0 || definition.HitCount < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(definition), "Weapon range/hit count is invalid.");
+        }
+
+        var mode = definition.AttackMode switch
+        {
+            DuelAttackMode.Single => TargetMode.Single,
+            DuelAttackMode.Group => TargetMode.Group,
+            DuelAttackMode.Random => TargetMode.Random,
+            _ => throw new ArgumentOutOfRangeException(nameof(definition), "Unknown attack mode."),
+        };
+        return new WeaponProfile(
+            definition.Id,
+            definition.CategoryId ?? string.Empty,
+            definition.TickModifier,
+            mode,
+            definition.HitCount,
+            definition.DamagePerHit,
+            definition.Range);
+    }
+
+    public static ProjectedWeapon ToProjectedWeapon(string id, DuelWeaponDefinition? definition)
+    {
+        var damage = definition?.DamagePerHit ?? 0;
+        var hits = definition?.HitCount ?? 0;
+        var range = definition?.Range ?? 0;
+        var tick = definition?.TickModifier ?? 0;
+        var category = definition?.CategoryId ?? string.Empty;
+        var mode = definition?.AttackMode switch
+        {
+            DuelAttackMode.Group => ProjectedSkillTargetMode.Group,
+            DuelAttackMode.Random => ProjectedSkillTargetMode.Random,
+            _ => ProjectedSkillTargetMode.Single,
+        };
+        // DuelWeaponDefinition does not carry a target-count field for basic attacks: Single uses
+        // one chosen target; Group/Random target all eligible opponents (see combat candidates).
+        var maxTargets = mode == ProjectedSkillTargetMode.Single ? 1 : 0;
+        return new ProjectedWeapon
+        {
+            Id = id,
+            CategoryId = category,
+            TickModifier = tick,
+            DamagePerHit = damage,
+            HitCount = hits,
+            Range = range,
+            TargetMode = mode,
+            MaxTargets = maxTargets,
+        };
+    }
+
+    public static ProjectedOrderSkill? FindProjectedOrderSkill(
+        IReadOnlyDictionary<string, SkillDefinition> skills,
+        CharacterDomain domain,
+        ModuleInstanceId moduleId)
+    {
+        if (domain.Modules.FirstOrDefault(module => module.Id == moduleId) is not OrderModuleInstance order ||
+            order.Definition.SkillId is not { } skillId ||
+            !skills.TryGetValue(skillId, out var skill))
+        {
+            return null;
+        }
+
+        return ToProjectedOrderSkill(skill);
+    }
+
+    public static OrderSkillSpec? ResolveOrderSkill(
+        IReadOnlyDictionary<string, SkillDefinition> skills,
+        CharacterDomain domain,
+        int orderId)
+    {
+        var definition = domain.FindExecutableOrderDefinition(new ModuleInstanceId(orderId));
+        if (definition?.SkillId is not { } skillId || !skills.TryGetValue(skillId, out var skill))
+        {
+            return null;
+        }
+
+        return new OrderSkillSpec(
+            skill.Id,
+            skill.Effect switch
+            {
+                SkillEffect.Damage => EffectKind.Damage,
+                SkillEffect.Heal => EffectKind.Heal,
+                _ => throw new InvalidOperationException($"Unsupported skill effect '{skill.Effect}'."),
+            },
+            skill.TargetSide switch
+            {
+                SkillTargetSide.Enemy => TargetSide.Enemy,
+                SkillTargetSide.Ally => TargetSide.Ally,
+                _ => throw new InvalidOperationException($"Unsupported skill target side '{skill.TargetSide}'."),
+            },
+            skill.TargetMode switch
+            {
+                WeaponTargetMode.Single => TargetMode.Single,
+                WeaponTargetMode.Group => TargetMode.Group,
+                WeaponTargetMode.Random => TargetMode.Random,
+                _ => throw new InvalidOperationException($"Unsupported skill target mode '{skill.TargetMode}'."),
+            },
+            skill.Range,
+            skill.Value,
+            skill.MaxTargets,
+            skill.AllowSelf);
+    }
+
+    public static ProjectedOrderSkill ToProjectedOrderSkill(SkillDefinition skill)
+    {
+        return new ProjectedOrderSkill
+        {
+            SkillId = skill.Id,
+            Name = skill.Name,
+            Effect = skill.Effect == SkillEffect.Heal ? ProjectedSkillEffect.Heal : ProjectedSkillEffect.Damage,
+            TargetSide = skill.TargetSide == SkillTargetSide.Ally
+                ? ProjectedSkillTargetSide.Ally
+                : ProjectedSkillTargetSide.Enemy,
+            TargetMode = skill.TargetMode switch
+            {
+                WeaponTargetMode.Group => ProjectedSkillTargetMode.Group,
+                WeaponTargetMode.Random => ProjectedSkillTargetMode.Random,
+                _ => ProjectedSkillTargetMode.Single,
+            },
+            Range = skill.Range,
+            Value = skill.Value,
+            MaxTargets = skill.MaxTargets,
+            AllowSelf = skill.AllowSelf,
+        };
+    }
+
+    public static ProjectedOrderSkill? ToProjectedOrderSkill(SkillProfile profile)
+    {
+        if (profile.SourceSkillId is null || profile.DisplayName is null)
+        {
+            return null;
+        }
+
+        return new ProjectedOrderSkill
+        {
+            SkillId = profile.SourceSkillId,
+            Name = profile.DisplayName,
+            Effect = profile.EffectKind == EffectKind.Heal ? ProjectedSkillEffect.Heal : ProjectedSkillEffect.Damage,
+            TargetSide = profile.TargetSide == TargetSide.Ally
+                ? ProjectedSkillTargetSide.Ally
+                : ProjectedSkillTargetSide.Enemy,
+            TargetMode = profile.TargetMode switch
+            {
+                TargetMode.Group => ProjectedSkillTargetMode.Group,
+                TargetMode.Random => ProjectedSkillTargetMode.Random,
+                _ => ProjectedSkillTargetMode.Single,
+            },
+            Range = profile.Range,
+            Value = profile.Value,
+            MaxTargets = profile.MaxTargets,
+            AllowSelf = profile.AllowSelf,
+        };
+    }
+
+    public static AtbDuel.Kernel.OrderActionReadiness MapReadiness(Characters.OrderActionReadiness readiness) => readiness switch
+    {
+        Characters.OrderActionReadiness.Feasible => AtbDuel.Kernel.OrderActionReadiness.Feasible,
+        Characters.OrderActionReadiness.SelectionRequired => AtbDuel.Kernel.OrderActionReadiness.SelectionRequired,
+        Characters.OrderActionReadiness.NotFound => AtbDuel.Kernel.OrderActionReadiness.NotFound,
+        Characters.OrderActionReadiness.Unavailable => AtbDuel.Kernel.OrderActionReadiness.Unavailable,
+        Characters.OrderActionReadiness.Infeasible => AtbDuel.Kernel.OrderActionReadiness.Infeasible,
+        Characters.OrderActionReadiness.ReadoutRequired => AtbDuel.Kernel.OrderActionReadiness.ReadoutRequired,
+        Characters.OrderActionReadiness.ReadoutStale => AtbDuel.Kernel.OrderActionReadiness.ReadoutStale,
+        _ => AtbDuel.Kernel.OrderActionReadiness.Unavailable,
+    };
+}

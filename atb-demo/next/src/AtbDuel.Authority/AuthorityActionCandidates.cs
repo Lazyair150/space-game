@@ -109,7 +109,7 @@ public sealed partial class AuthoritySession
                 {
                     skill = source.WeaponSkill is null
                         ? null
-                        : ResolveWeaponSkillMetadata(source.WeaponSkill);
+                        : AuthoritySkillCatalog.ToProjectedOrderSkill(source.WeaponSkill);
                 }
 
                 if (TryAdvance(simulation, actionId, target: null, optionId, optionVersion) is not null)
@@ -203,36 +203,4 @@ public sealed partial class AuthoritySession
         return frame.Reject is null ? frame : null;
     }
 
-    /// <summary>
-    /// Display metadata only: the kernel already decided that this pushed WeaponSkill source is
-    /// available. The registered profile carries the content id/name captured when the source was
-    /// pushed; this method never consults the content catalog to decide or enrich legality.
-    /// </summary>
-    private static ProjectedOrderSkill? ResolveWeaponSkillMetadata(SkillProfile profile)
-    {
-        if (profile.SourceSkillId is null || profile.DisplayName is null)
-        {
-            return null;
-        }
-
-        return new ProjectedOrderSkill
-        {
-            SkillId = profile.SourceSkillId,
-            Name = profile.DisplayName,
-            Effect = profile.EffectKind == EffectKind.Heal ? ProjectedSkillEffect.Heal : ProjectedSkillEffect.Damage,
-            TargetSide = profile.TargetSide == TargetSide.Ally
-                ? ProjectedSkillTargetSide.Ally
-                : ProjectedSkillTargetSide.Enemy,
-            TargetMode = profile.TargetMode switch
-            {
-                TargetMode.Group => ProjectedSkillTargetMode.Group,
-                TargetMode.Random => ProjectedSkillTargetMode.Random,
-                _ => ProjectedSkillTargetMode.Single,
-            },
-            Range = profile.Range,
-            Value = profile.Value,
-            MaxTargets = profile.MaxTargets,
-            AllowSelf = profile.AllowSelf,
-        };
-    }
 }
