@@ -195,6 +195,20 @@ public static class ContentValidation
         if (skill.Range <= 0) errors.Add(new("skill.range.invalid", path + ".range", "Skill range must be positive."));
         if (skill.Value <= 0) errors.Add(new("skill.value.invalid", path + ".value", "Skill value must be positive."));
         if (skill.MaxTargets < 1) errors.Add(new("skill.maxTargets.invalid", path + ".maxTargets", "Skill maxTargets must be at least 1."));
+        var tierDifficulties = new HashSet<int>();
+        foreach (var (tier, index) in (skill.PowerTiers ?? []).Select((tier, index) => (tier, index)))
+        {
+            var tierPath = $"{path}.powerTiers[{index}]";
+            if (tier is null)
+            {
+                errors.Add(new("skill.powerTier.missing", tierPath, "Skill power tier must not be null."));
+                continue;
+            }
+            if (tier.Difficulty < 0) errors.Add(new("skill.powerTier.difficulty.invalid", tierPath + ".difficulty", "Power tier difficulty must be non-negative."));
+            if (tier.Value <= 0) errors.Add(new("skill.powerTier.value.invalid", tierPath + ".value", "Power tier value must be positive."));
+            if (tier.MaxTargets <= 0) errors.Add(new("skill.powerTier.maxTargets.invalid", tierPath + ".maxTargets", "Power tier maxTargets must be positive."));
+            if (!tierDifficulties.Add(tier.Difficulty)) errors.Add(new("skill.powerTier.duplicate", tierPath + ".difficulty", "Power tier difficulty must be unique within a skill."));
+        }
         return errors;
     }
 
@@ -462,6 +476,12 @@ public static class ContentValidation
                 {
                     errors.Add(new("weapon.category.unknown", $"weapons[{i}].category", $"Weapon category '{weapon.Category}' is not declared in weaponCategories."));
                 }
+                var defaultSkillIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var (skillId, skillIndex) in (weapon.DefaultSkillIds ?? []).Select((skillId, skillIndex) => (skillId, skillIndex)))
+                {
+                    if (string.IsNullOrWhiteSpace(skillId) || !defaultSkillIds.Add(skillId))
+                        errors.Add(new("weapon.defaultSkill.invalid", $"weapons[{i}].defaultSkillIds[{skillIndex}]", "Default skill ids must be non-empty and unique."));
+                }
 
                 if (!string.IsNullOrWhiteSpace(weapon.Id) && !seenWeaponIds.Add(weapon.Id))
                 {
@@ -567,9 +587,20 @@ public static class ContentValidation
                     {
                         errors.Add(new("order.skill.unknown", $"orders[{i}].skillId", $"Order skill '{item.SkillId}' is not declared in skills."));
                     }
-                    else if (item.Difficulty != skillValue)
+                    else
                     {
-                        errors.Add(new("order.difficulty.skillMismatch", $"orders[{i}].difficulty", "Order difficulty must equal the bound skill value."));
+                        var skillDefinition = pack.Skills.First(s => string.Equals(s.Id, item.SkillId, StringComparison.Ordinal));
+                        var hasExplicitTiers = skillDefinition.PowerTiers is { Count: > 0 };
+                        var tierExists = hasExplicitTiers
+                            ? skillDefinition.PowerTiers!.Any(tier => tier.Difficulty == item.Difficulty)
+                            : item.Difficulty == skillValue;
+                        if (!tierExists)
+                        {
+                            errors.Add(new("order.difficulty.skillTierMismatch", $"orders[{i}].difficulty",
+                                hasExplicitTiers
+                                    ? $"Skill '{item.SkillId}' has no authored power tier for order difficulty {item.Difficulty}."
+                                    : "Legacy order difficulty must equal the bound skill value until explicit power tiers are authored."));
+                        }
                     }
                 }
                 var weaponsById = pack.Weapons?.Where(w => w is not null).GroupBy(w => w.Id, StringComparer.Ordinal)
