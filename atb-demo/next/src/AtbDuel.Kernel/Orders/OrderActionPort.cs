@@ -34,6 +34,7 @@ internal sealed record OrderActionRequest(UnitId Actor, int OrderId, string Read
     public int? CauseEventId { get; init; }
     public string? SkillInstanceId { get; init; }
     public string? SkillOrderPlanId { get; init; }
+    public string? DisplayName { get; init; }
 }
 
 /// <summary>
