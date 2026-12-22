@@ -92,7 +92,7 @@ internal static class HostFixtureFactory
             new OrderModuleDefinition(
                 $"order-{unitId}",
                 OrderType.A,
-                [new OrderRequirement(Wood, LiquidKind.Yin, 1)],
+                [new OrderRequirement(Wood, LiquidKind.Yin, 2)],
                 Difficulty: 5,
                 SkillId: "sk_axe"));
         var role = new RoleCoreDefinition(
