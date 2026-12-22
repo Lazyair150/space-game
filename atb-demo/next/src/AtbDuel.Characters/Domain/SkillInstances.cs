@@ -212,6 +212,17 @@ public static class SkillPowerTierResolver
     }
 
     /// <summary>Choose the strongest tier whose authored Jar demand threshold is met by this order's actual requirements.</summary>
+    /// <summary>Resolve a tier from the complete authored Jar recipe, counting empty and filled Jar requirements alike.</summary>
+    public static SkillPowerTierDefinition? ResolveForResourceDemand(
+        SkillDefinition definition,
+        IEnumerable<OrderRequirement> requirements)
+    {
+        ArgumentNullException.ThrowIfNull(requirements);
+        return ResolveForResourceDemand(
+            definition,
+            requirements.Sum(requirement => (long)requirement.Count));
+    }
+
     public static SkillPowerTierDefinition? ResolveForResourceDemand(SkillDefinition definition, long totalJars)
     {
         ArgumentNullException.ThrowIfNull(definition);
