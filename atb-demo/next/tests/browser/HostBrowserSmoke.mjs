@@ -74,6 +74,9 @@ async function evaluate(expression) {
 try {
   await send("Page.enable");
   await send("Runtime.enable");
+  // The page was opened before the API fixture was advanced; reload to bind the UI to the live skill-plan turn.
+  await send("Page.navigate", { url: baseUrl + "/" });
+  await new Promise(resolve => setTimeout(resolve, 500));
   const boot = await evaluate(`(async () => {
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
