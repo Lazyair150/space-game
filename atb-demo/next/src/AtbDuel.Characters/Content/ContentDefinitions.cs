@@ -25,7 +25,9 @@ public sealed record WeaponDefinition(
     WeaponTargetMode TargetMode,
     int TickModifier,
     string Weight,
-    string? Note = null);
+    string? Note = null,
+    IReadOnlyList<string>? DefaultSkillIds = null,
+    IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null);
 
 public enum SkillEffect
 {
@@ -54,7 +56,8 @@ public sealed record SkillDefinition(
     int Value,
     int MaxTargets,
     bool AllowSelf,
-    string? Note = null);
+    string? Note = null,
+    IReadOnlyList<SkillPowerTierDefinition>? PowerTiers = null);
 
 /// <summary>Explicit effect variant selected by an order's authored difficulty tier.</summary>
 public sealed record SkillPowerTierDefinition(
@@ -132,6 +135,7 @@ public sealed record OrderModuleDefinition(
     OrderType Type,
     IReadOnlyList<OrderRequirement> Requirements,
     int Difficulty = 0,
+    [Obsolete("Order definitions describe resource recipes. Bind them to SkillInstances through SkillOrderPlanGrantDefinition.")]
     string? SkillId = null);
 
 /// <summary>
