@@ -663,7 +663,8 @@ public sealed class PreparationSession
             weapon.Range,
             (DuelAttackMode)(int)weapon.TargetMode,
             weapon.DefaultSkillIds,
-            weapon.DefaultSkillOrderPlans);
+            weapon.DefaultSkillOrderPlans,
+            SkillSlotCapacity: weapon.SkillSlotCapacity);
 
     private static void RequireInstall(AuthorityChangeResult result, int unitId, string kind)
     {
