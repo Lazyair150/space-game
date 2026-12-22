@@ -263,6 +263,9 @@ public sealed class PreparationSession
             return Reject(PreparationRejectCode.CellOutOfRange);
         }
 
+        if (!TryResolveSkillOrderPlans(seatIndex, selection.SkillOrderPlans, out var updatedInventory, out var orderPlanReject))
+            return Reject(orderPlanReject);
+
         own[slotIndex] = new Selection(
             role.Id,
             selection.Cell,
@@ -274,6 +277,7 @@ public sealed class PreparationSession
             characterSkillIds,
             currentWeaponSkillIds,
             reserveWeaponSkillIds);
+        _skillInventories[seatIndex] = updatedInventory;
         _revision++;
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
     }
@@ -558,6 +562,80 @@ public sealed class PreparationSession
         }
 
         return new SkillLibrary(instances);
+    }
+
+    private bool TryResolveSkillOrderPlans(
+        int seatIndex,
+        IReadOnlyList<PreparationSkillOrderPlanSelection>? selections,
+        out SkillLibrary updatedInventory,
+        out PreparationRejectCode reject)
+    {
+        var currentInventory = _skillInventories[seatIndex];
+        updatedInventory = currentInventory;
+        reject = PreparationRejectCode.None;
+        if (selections is null)
+            return true;
+
+        var bySkill = new Dictionary<string, List<SkillOrderPlanDefinition>>(StringComparer.Ordinal);
+        var seenPlanIds = new HashSet<(string SkillId, string PlanId)>();
+        foreach (var selection in selections)
+        {
+            if (selection is null
+                || string.IsNullOrWhiteSpace(selection.SkillInstanceId)
+                || string.IsNullOrWhiteSpace(selection.PlanId)
+                || string.IsNullOrWhiteSpace(selection.OrderDefinitionId)
+                || !currentInventory.TryGet(new SkillInstanceId(selection.SkillInstanceId), out _))
+            {
+                reject = PreparationRejectCode.SkillNotFound;
+                return false;
+            }
+
+            if (!seenPlanIds.Add((selection.SkillInstanceId, selection.PlanId)))
+            {
+                reject = PreparationRejectCode.InvalidLoadout;
+                return false;
+            }
+
+            var order = (_content.OrderLibrary ?? [])
+                .FirstOrDefault(item => string.Equals(item.DefinitionId, selection.OrderDefinitionId, StringComparison.Ordinal))
+                ?? (_content.Roles ?? [])
+                    .Select(role => role.World.Order)
+                    .FirstOrDefault(item => string.Equals(item.DefinitionId, selection.OrderDefinitionId, StringComparison.Ordinal));
+            if (order is null || order.Difficulty != selection.Difficulty)
+            {
+                reject = PreparationRejectCode.InvalidLoadout;
+                return false;
+            }
+
+            if (!bySkill.TryGetValue(selection.SkillInstanceId, out var plans))
+            {
+                plans = [];
+                bySkill.Add(selection.SkillInstanceId, plans);
+            }
+
+            if (plans.Any(plan => string.Equals(plan.OrderDefinitionId, selection.OrderDefinitionId, StringComparison.Ordinal)))
+            {
+                reject = PreparationRejectCode.InvalidLoadout;
+                return false;
+            }
+
+            plans.Add(new SkillOrderPlanDefinition(
+                selection.PlanId,
+                selection.OrderDefinitionId,
+                selection.Difficulty));
+        }
+
+        var updated = new List<SkillInstance>(currentInventory.Instances.Count);
+        foreach (var instance in currentInventory.Instances)
+        {
+            var plans = bySkill.TryGetValue(instance.Id.Value, out var configured)
+                ? configured.OrderBy(plan => plan.Id, StringComparer.Ordinal).ToArray()
+                : [];
+            updated.Add((instance with { OrderPlans = plans }).Validate());
+        }
+
+        updatedInventory = new SkillLibrary(updated);
+        return true;
     }
 
     private bool TryResolveSkillAssignments(
