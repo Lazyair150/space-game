@@ -337,28 +337,10 @@ public sealed class PreparationSession
                                 (role.DefaultSkillOrderPlans ?? [])
                                     .Where(grant => string.Equals(grant.SkillDefinitionId, skillId, StringComparison.Ordinal))
                                     .Select(grant => new SkillOrderPlanDefinition(grant.Id, grant.OrderDefinitionId, grant.Difficulty))
-                                    .Concat(selection.Orders
-                                        .Where(order => string.Equals(order.Definition.SkillId, skillId, StringComparison.Ordinal))
-                                        .Select(order => new SkillOrderPlanDefinition(
-                                            "plan:" + order.Definition.DefinitionId,
-                                            order.Definition.DefinitionId,
-                                            order.Definition.Difficulty)))
                                     .GroupBy(plan => plan.Id, StringComparer.Ordinal)
                                     .Select(group => group.First())
                                     .ToArray()))
                             .ToArray(),
-                        WeaponSkillOrderPlans = selection.Orders
-                            .Where(order => !string.IsNullOrWhiteSpace(order.Definition.SkillId))
-                            .GroupBy(order => order.Definition.SkillId!, StringComparer.Ordinal)
-                            .ToDictionary(
-                                group => group.Key,
-                                group => (IReadOnlyList<SkillOrderPlanDefinition>)group
-                                    .Select(order => new SkillOrderPlanDefinition(
-                                        "plan:" + order.Definition.DefinitionId,
-                                        order.Definition.DefinitionId,
-                                        order.Definition.Difficulty))
-                                    .ToArray(),
-                                StringComparer.Ordinal),
                         Domain = CharacterDomainSetup.ForRole(
                             domainId,
                             role,
