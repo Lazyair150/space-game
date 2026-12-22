@@ -1914,6 +1914,68 @@ async function savePrepSlot(slot, editor, view) {
   });
 }
 
+function prepSkillEquipmentEditor(prep, editor, role) {
+  const section = el("section", "loadout-section");
+  section.hidden = false;
+  const inventory = prep.view?.skillInventory ?? [];
+  const currentWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.currentWeaponId);
+  const reserveWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.reserveWeaponId);
+  const groups = [
+    { label: "角色技能槽", kind: "Character", capacity: role.skillSlotCapacity ?? 1, property: "characterSkillInstanceIds" },
+    { label: "当前武器技能槽", kind: "Weapon", capacity: currentWeapon?.skillSlotCapacity ?? 0, property: "currentWeaponSkillInstanceIds" },
+    { label: "后备武器技能槽", kind: "Weapon", capacity: reserveWeapon?.skillSlotCapacity ?? 0, property: "reserveWeaponSkillInstanceIds" },
+  ];
+  const allProperties = groups.map((group) => group.property);
+  const installedCount = allProperties.reduce((sum, property) => sum + (editor[property] ?? []).length, 0);
+  const head = el("div", "loadout-head");
+  head.appendChild(el("b", "", `技能库与安装槽 · 已安装 ${installedCount}`));
+  section.appendChild(head);
+  section.appendChild(el("div", "loadout-sub", `公共技能库包含 ${inventory.length} 个独立技能实例。安装只在槽位中保存实例 ID 引用，不复制技能；卸载后原实例仍留在库中。战斗时只有当前武器槽中的武器技能可用。`));
+
+  for (const group of groups) {
+    const card = el("div", "loadout-item");
+    const ids = [...(editor[group.property] ?? [])];
+    const groupHead = el("div", "loadout-item-head");
+    groupHead.appendChild(el("strong", "", group.label));
+    groupHead.appendChild(el("span", "mono muted", `${ids.length} / ${group.capacity}`));
+    card.appendChild(groupHead);
+
+    if (group.capacity < 1) {
+      card.appendChild(el("div", "loadout-empty", "该个体没有可安装技能的容量槽。"));
+    } else {
+      for (let slotIndex = 0; slotIndex < group.capacity; slotIndex++) {
+        const currentId = ids[slotIndex] ?? "";
+        const usedElsewhere = new Set();
+        for (const property of allProperties) {
+          (editor[property] ?? []).forEach((id, index) => {
+            if (property !== group.property || index !== slotIndex) usedElsewhere.add(id);
+          });
+        }
+        const options = [{ value: "", label: "空槽（卸载）" }].concat(
+          inventory.filter((skill) => skill.kind === group.kind).map((skill) => ({
+            value: skill.instanceId,
+            label: `${skill.name} · Lv.${skill.level} · ${skill.orderPlans?.length ?? 0} 个启动订单方案${usedElsewhere.has(skill.instanceId) ? "（已安装到其他槽）" : ""}`,
+            disabled: usedElsewhere.has(skill.instanceId) && skill.instanceId !== currentId,
+          }))
+        );
+        card.appendChild(prepSelect(`槽位 ${slotIndex + 1}`, currentId, options, (value) => {
+          const next = [...(editor[group.property] ?? [])];
+          if (value === "") next.splice(slotIndex, 1);
+          else next[slotIndex] = value;
+          editor[group.property] = next.filter(Boolean);
+          render();
+        }));
+      }
+    }
+    section.appendChild(card);
+  }
+
+  const availableCharacter = inventory.filter((skill) => skill.kind === "Character").length;
+  const availableWeapon = inventory.filter((skill) => skill.kind === "Weapon").length;
+  section.appendChild(el("div", "loadout-sub", `库存分类：角色技能 ${availableCharacter} 个 · 武器技能 ${availableWeapon} 个。每个实例在同一整备中只能安装一次；槽位容量与技能类型由 Authority 校验。`));
+  return section;
+}
+
 function prepEditorManagers(slot, editor, role, activeTab = "resources") {
   const prep = state.preparation;
   const wrap = el("div", "loadout-stack");
