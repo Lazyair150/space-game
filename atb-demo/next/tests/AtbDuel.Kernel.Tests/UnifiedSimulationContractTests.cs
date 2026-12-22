@@ -72,7 +72,7 @@ public sealed class UnifiedSimulationContractTests
         ]);
         var plan = Plan(
             new PlanStep(BaselineActions.CombatAttack, Id(2)),
-            new PlanStep(BaselineActions.CombatAttack, Id(2)));
+            new PlanStep(BaselineActions.CombatAttack));
         var before = DumpState(match);
 
         var submission = match.SubmitPlan(plan);
