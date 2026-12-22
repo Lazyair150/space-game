@@ -159,10 +159,14 @@ internal static class AuthoritySkillCatalog
         {
             if (string.IsNullOrWhiteSpace(skillInstanceId)
                 || string.IsNullOrWhiteSpace(skillOrderPlanId)
-                || !instances.TryGetValue(skillInstanceId, out var instance)
-                || !string.Equals(instance.Owner.OwnerId, domain.Id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
-                   && instance.Owner.Kind == SkillOwnerKind.Character
-                || !skills.TryGetValue(instance.DefinitionId, out skill!))
+                || !instances.TryGetValue(skillInstanceId, out var instance))
+                return null;
+
+            var characterId = domain.Id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var belongsToDomain = instance.Owner.Kind == SkillOwnerKind.Character
+                ? string.Equals(instance.Owner.OwnerId, characterId, StringComparison.Ordinal)
+                : instance.Owner.OwnerId.StartsWith($"unit:{characterId}/weapon:", StringComparison.Ordinal);
+            if (!belongsToDomain || !skills.TryGetValue(instance.DefinitionId, out skill!))
                 return null;
 
             var plan = instance.FindPlan(skillOrderPlanId);
