@@ -59,6 +59,7 @@ public static class ContentValidation
         if (string.IsNullOrWhiteSpace(role.Persona)) errors.Add(new("role.persona.empty", path + ".persona", "Role persona is required."));
         if (role.MaxHp <= 0) errors.Add(new("role.hp.invalid", path + ".maxHp", "MaxHp must be positive."));
         if (role.BaseTick <= 0) errors.Add(new("role.tick.invalid", path + ".baseTick", "BaseTick must be positive."));
+        if (role.SkillSlotCapacity < 0) errors.Add(new("role.skillSlots.capacity.invalid", path + ".skillSlotCapacity", "Role skill slot capacity cannot be negative."));
 
         if (role.WeaponCategories is null || role.WeaponCategories.Count == 0)
         {
@@ -178,6 +179,7 @@ public static class ContentValidation
         }
 
         if (string.IsNullOrWhiteSpace(weapon.Weight)) errors.Add(new("weapon.weight.empty", path + ".weight", "Weapon weight is required."));
+        if (weapon.SkillSlotCapacity < 0) errors.Add(new("weapon.skillSlots.capacity.invalid", path + ".skillSlotCapacity", "Weapon skill slot capacity cannot be negative."));
         return errors;
     }
 
