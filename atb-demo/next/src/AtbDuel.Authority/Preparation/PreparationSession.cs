@@ -614,20 +614,48 @@ public sealed class PreparationSession
             var definition = item.Definition;
             if (ContentValidation.Validate(definition, _content.Shapes).Count > 0
                 || definition.Requirements is null
-                || definition.Requirements.Any(r => r is null || r.Liquid != role.World.Liquid || r.Count <= 0)
-                || string.IsNullOrWhiteSpace(definition.SkillId))
+                || definition.Requirements.Any(r => r is null || r.Liquid != role.World.Liquid || r.Count <= 0))
             {
                 return false;
             }
 
-            var boundSkill = _content.Skills.FirstOrDefault(skill => skill.Id == definition.SkillId);
-            if (boundSkill is null)
+            var currentWeapon = _weapons[selection.CurrentWeaponId];
+            var reserveWeapon = _weapons[selection.ReserveWeaponId];
+            var grants = (role.DefaultSkillOrderPlans ?? [])
+                .Concat(currentWeapon.DefaultSkillOrderPlans ?? [])
+                .Concat(reserveWeapon.DefaultSkillOrderPlans ?? [])
+                .Where(grant => string.Equals(grant.OrderDefinitionId, definition.DefinitionId, StringComparison.Ordinal))
+                .ToArray();
+            if (definition.SkillId is null && grants.Length == 0)
                 return false;
-            var tier = boundSkill.PowerTiers is { Count: > 0 }
-                ? boundSkill.PowerTiers.SingleOrDefault(candidate => candidate.Difficulty == definition.Difficulty)
-                : new SkillPowerTierDefinition(definition.Difficulty, boundSkill.Value, boundSkill.MaxTargets);
-            if (tier is null || definition.Requirements.Sum(requirement => requirement.Count) < tier.MinimumTotalJars)
-                return false;
+
+            if (definition.SkillId is { } legacySkillId)
+            {
+                var boundSkill = _content.Skills.FirstOrDefault(skill => skill.Id == legacySkillId);
+                if (boundSkill is null)
+                    return false;
+                var legacyTier = boundSkill.PowerTiers is { Count: > 0 }
+                    ? boundSkill.PowerTiers.SingleOrDefault(candidate => candidate.Difficulty == definition.Difficulty)
+                    : new SkillPowerTierDefinition(definition.Difficulty, boundSkill.Value, boundSkill.MaxTargets);
+                if (legacyTier is null || definition.Requirements.Sum(requirement => requirement.Count) < legacyTier.MinimumTotalJars)
+                    return false;
+            }
+
+            foreach (var grant in grants)
+            {
+                if (grant.Difficulty != definition.Difficulty)
+                    return false;
+                var boundSkill = _content.Skills.FirstOrDefault(skill => skill.Id == grant.SkillDefinitionId);
+                if (boundSkill is null)
+                    return false;
+                var tier = boundSkill.PowerTiers is { Count: > 0 }
+                    ? boundSkill.PowerTiers.SingleOrDefault(candidate => candidate.Difficulty == grant.Difficulty)
+                    : grant.Difficulty == boundSkill.Value
+                        ? new SkillPowerTierDefinition(grant.Difficulty, boundSkill.Value, boundSkill.MaxTargets)
+                        : null;
+                if (tier is null || definition.Requirements.Sum(requirement => requirement.Count) < tier.MinimumTotalJars)
+                    return false;
+            }
 
             resolvedOrders.Add(item);
         }
