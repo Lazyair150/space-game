@@ -299,7 +299,15 @@ public sealed class OrderSkillAuthorityTests
             SkillOwnerRef.Character("1"),
             [
                 new SkillOrderPlanDefinition(lightPlan, "order-light", 0),
-                new SkillOrderPlanDefinition(heavyPlan, "order-heavy", 3),
+                new SkillOrderPlanDefinition(
+                    heavyPlan,
+                    "order-heavy",
+                    3,
+                    new SkillEffectProfileDefinition(
+                        Value: 9,
+                        Range: 3,
+                        MaxTargets: 2,
+                        TargetMode: WeaponTargetMode.Group)),
                 new SkillOrderPlanDefinition(cheapPlan, "order-cheap", 3),
             ]);
         var player0 = AuthorityFixtures.Unit(
@@ -374,7 +382,10 @@ public sealed class OrderSkillAuthorityTests
         var lightCandidate = Assert.Single(candidates, candidate => candidate.SkillOrderPlanId == lightPlan);
         var heavyCandidate = Assert.Single(candidates, candidate => candidate.SkillOrderPlanId == heavyPlan);
         Assert.Equal(2, lightCandidate.Skill!.Value);
-        Assert.Equal(7, heavyCandidate.Skill!.Value);
+        Assert.Equal(9, heavyCandidate.Skill!.Value);
+        Assert.Equal(3, heavyCandidate.Skill.Range);
+        Assert.Equal(2, heavyCandidate.Skill.MaxTargets);
+        Assert.Equal(TargetMode.Group, heavyCandidate.Skill.TargetMode);
         Assert.DoesNotContain(candidates, candidate => candidate.SkillOrderPlanId == cheapPlan);
 
         var cheapReadout = session.GetView(ViewerScope.Player0).OwnUnits!.Single().Domain.Readouts
