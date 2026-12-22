@@ -453,7 +453,7 @@ internal sealed class CombatOrderAction : IActionDefinition
             case TargetMode.Group:
                 foreach (var each in ActionTargeting.LegalTargets(ctx, actor, skill.TargetSide, skill.Range, skill.AllowSelf))
                 {
-                    CombatSkillAction.ApplyEffect(ctx, actor, each, skill);
+                    SkillEffectResolver.ApplyEffect(ctx, actor, each, skill);
                 }
 
                 break;
