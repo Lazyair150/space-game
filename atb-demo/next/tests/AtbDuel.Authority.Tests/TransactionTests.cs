@@ -300,11 +300,14 @@ public sealed class TransactionTests
         using var session = CreateFaultSession(faults);
         ReachFeasibleOrder(session);
 
-        var field = typeof(AuthoritySession).GetField(
-            "_history",
+        var ledgerField = typeof(AuthoritySession).GetField(
+            "_intents",
             BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(ledgerField);
+        var ledger = Assert.NotNull(ledgerField!.GetValue(session));
+        var field = ledger.GetType().GetField("_history", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(field);
-        var history = Assert.IsType<List<Action<AuthoritySession>>>(field!.GetValue(session));
+        var history = Assert.IsType<List<Action<AuthoritySession>>>(field!.GetValue(ledger));
         Assert.NotEmpty(history);
 
         // Simulate a future code path that accepts a state change but forgets to append its
