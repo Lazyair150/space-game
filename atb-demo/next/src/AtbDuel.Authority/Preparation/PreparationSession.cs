@@ -705,7 +705,8 @@ public sealed class PreparationSession
             plans.Add(new SkillOrderPlanDefinition(
                 selection.PlanId,
                 selection.OrderDefinitionId,
-                resolvedDifficulty));
+                resolvedDifficulty,
+                selection.EffectProfile));
         }
 
         var updated = new List<SkillInstance>(currentInventory.Instances.Count);
