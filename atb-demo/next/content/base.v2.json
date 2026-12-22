@@ -48,6 +48,20 @@
       "note": "开山大斧，沉如磐石，tick 上限 +3",
       "defaultSkillIds": [
         "sk_axe"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_axe",
+          "id": "plan:order.01",
+          "orderDefinitionId": "order.01",
+          "difficulty": 5
+        },
+        {
+          "skillDefinitionId": "sk_axe",
+          "id": "plan:order.07",
+          "orderDefinitionId": "order.07",
+          "difficulty": 5
+        }
       ]
     },
     {
@@ -63,6 +77,20 @@
       "note": "大锤沉重，tick 上限 +3",
       "defaultSkillIds": [
         "sk_axe"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_axe",
+          "id": "plan:order.01",
+          "orderDefinitionId": "order.01",
+          "difficulty": 5
+        },
+        {
+          "skillDefinitionId": "sk_axe",
+          "id": "plan:order.07",
+          "orderDefinitionId": "order.07",
+          "difficulty": 5
+        }
       ]
     },
     {
@@ -78,6 +106,20 @@
       "note": "剑身适中，tick 上限不变",
       "defaultSkillIds": [
         "sk_sword"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "plan:order.02",
+          "orderDefinitionId": "order.02",
+          "difficulty": 3
+        },
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "plan:order.08",
+          "orderDefinitionId": "order.08",
+          "difficulty": 3
+        }
       ]
     },
     {
@@ -93,6 +135,20 @@
       "note": "大环厚重，tick 上限 +2",
       "defaultSkillIds": [
         "sk_sword"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "plan:order.02",
+          "orderDefinitionId": "order.02",
+          "difficulty": 3
+        },
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "plan:order.08",
+          "orderDefinitionId": "order.08",
+          "difficulty": 3
+        }
       ]
     },
     {
@@ -108,6 +164,20 @@
       "note": "匕首轻灵，tick 上限 -3，出手极快",
       "defaultSkillIds": [
         "sk_dagger"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "plan:order.03",
+          "orderDefinitionId": "order.03",
+          "difficulty": 5
+        },
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "plan:order.09",
+          "orderDefinitionId": "order.09",
+          "difficulty": 5
+        }
       ]
     },
     {
@@ -123,6 +193,20 @@
       "note": "短刺轻巧，tick 上限 -2",
       "defaultSkillIds": [
         "sk_dagger"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "plan:order.03",
+          "orderDefinitionId": "order.03",
+          "difficulty": 5
+        },
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "plan:order.09",
+          "orderDefinitionId": "order.09",
+          "difficulty": 5
+        }
       ]
     },
     {
@@ -138,6 +222,20 @@
       "note": "丈八长枪沉滞，tick 上限 +2",
       "defaultSkillIds": [
         "sk_spear"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "plan:order.04",
+          "orderDefinitionId": "order.04",
+          "difficulty": 4
+        },
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "plan:order.10",
+          "orderDefinitionId": "order.10",
+          "difficulty": 4
+        }
       ]
     },
     {
@@ -153,6 +251,20 @@
       "note": "长枪略沉，tick 上限 +1",
       "defaultSkillIds": [
         "sk_spear"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "plan:order.04",
+          "orderDefinitionId": "order.04",
+          "difficulty": 4
+        },
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "plan:order.10",
+          "orderDefinitionId": "order.10",
+          "difficulty": 4
+        }
       ]
     },
     {
@@ -168,6 +280,20 @@
       "note": "角弓适中，tick 上限不变",
       "defaultSkillIds": [
         "sk_bow"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "plan:order.05",
+          "orderDefinitionId": "order.05",
+          "difficulty": 2
+        },
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "plan:order.11",
+          "orderDefinitionId": "order.11",
+          "difficulty": 2
+        }
       ]
     },
     {
@@ -183,6 +309,20 @@
       "note": "连弩笨重，tick 上限 +2",
       "defaultSkillIds": [
         "sk_bow"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "plan:order.05",
+          "orderDefinitionId": "order.05",
+          "difficulty": 2
+        },
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "plan:order.11",
+          "orderDefinitionId": "order.11",
+          "difficulty": 2
+        }
       ]
     },
     {
@@ -198,6 +338,20 @@
       "note": "链锤沉滞，tick 上限 +3",
       "defaultSkillIds": [
         "sk_hidden"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "plan:order.06",
+          "orderDefinitionId": "order.06",
+          "difficulty": 3
+        },
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "plan:order.12",
+          "orderDefinitionId": "order.12",
+          "difficulty": 3
+        }
       ]
     },
     {
@@ -213,6 +367,20 @@
       "note": "袖镖轻巧，tick 上限 -2",
       "defaultSkillIds": [
         "sk_hidden"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "plan:order.06",
+          "orderDefinitionId": "order.06",
+          "difficulty": 3
+        },
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "plan:order.12",
+          "orderDefinitionId": "order.12",
+          "difficulty": 3
+        }
       ]
     },
     {
@@ -228,6 +396,20 @@
       "note": "石斧沉重，tick 上限 +2",
       "defaultSkillIds": [
         "sk_axe"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_axe",
+          "id": "plan:order.01",
+          "orderDefinitionId": "order.01",
+          "difficulty": 5
+        },
+        {
+          "skillDefinitionId": "sk_axe",
+          "id": "plan:order.07",
+          "orderDefinitionId": "order.07",
+          "difficulty": 5
+        }
       ]
     },
     {
@@ -243,6 +425,20 @@
       "note": "雁翎刀轻灵，tick 上限 -1",
       "defaultSkillIds": [
         "sk_sword"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "plan:order.02",
+          "orderDefinitionId": "order.02",
+          "difficulty": 3
+        },
+        {
+          "skillDefinitionId": "sk_sword",
+          "id": "plan:order.08",
+          "orderDefinitionId": "order.08",
+          "difficulty": 3
+        }
       ]
     },
     {
@@ -258,6 +454,20 @@
       "note": "鱼肠短剑轻捷，tick 上限 -2",
       "defaultSkillIds": [
         "sk_dagger"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "plan:order.03",
+          "orderDefinitionId": "order.03",
+          "difficulty": 5
+        },
+        {
+          "skillDefinitionId": "sk_dagger",
+          "id": "plan:order.09",
+          "orderDefinitionId": "order.09",
+          "difficulty": 5
+        }
       ]
     },
     {
@@ -273,6 +483,20 @@
       "note": "钢枪略沉，tick 上限 +1",
       "defaultSkillIds": [
         "sk_spear"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "plan:order.04",
+          "orderDefinitionId": "order.04",
+          "difficulty": 4
+        },
+        {
+          "skillDefinitionId": "sk_spear",
+          "id": "plan:order.10",
+          "orderDefinitionId": "order.10",
+          "difficulty": 4
+        }
       ]
     },
     {
@@ -288,6 +512,20 @@
       "note": "铁胎硬弓沉重，tick 上限 +2",
       "defaultSkillIds": [
         "sk_bow"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "plan:order.05",
+          "orderDefinitionId": "order.05",
+          "difficulty": 2
+        },
+        {
+          "skillDefinitionId": "sk_bow",
+          "id": "plan:order.11",
+          "orderDefinitionId": "order.11",
+          "difficulty": 2
+        }
       ]
     },
     {
@@ -303,6 +541,20 @@
       "note": "透骨钉轻细，tick 上限 -1",
       "defaultSkillIds": [
         "sk_hidden"
+      ],
+      "defaultSkillOrderPlans": [
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "plan:order.06",
+          "orderDefinitionId": "order.06",
+          "difficulty": 3
+        },
+        {
+          "skillDefinitionId": "sk_hidden",
+          "id": "plan:order.12",
+          "orderDefinitionId": "order.12",
+          "difficulty": 3
+        }
       ]
     }
   ],
