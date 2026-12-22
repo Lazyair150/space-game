@@ -93,8 +93,7 @@ internal static class HostFixtureFactory
                 $"order-{unitId}",
                 OrderType.A,
                 [new OrderRequirement(Wood, LiquidKind.Yin, 2)],
-                Difficulty: 5,
-                SkillId: "sk_axe"));
+                Difficulty: 5));
         var role = new RoleCoreDefinition(
             $"role-host-{unitId}",
             name,
@@ -102,7 +101,16 @@ internal static class HostFixtureFactory
             BaseTick: baseTick,
             WeaponCategories: ["blade"],
             World: world,
-            Persona: $"Host 固定夹具角色：{name}");
+            Persona: $"Host 固定夹具角色：{name}",
+            DefaultSkillIds: ["sk_axe"],
+            DefaultSkillOrderPlans:
+            [
+                new SkillOrderPlanGrantDefinition(
+                    "sk_axe",
+                    $"role-host-{unitId}-axe-plan",
+                    $"order-{unitId}",
+                    Difficulty: 5),
+            ]);
         var domain = CharacterDomainSetup.ForRole(
             new CharacterDomainId(unitId),
             role,
