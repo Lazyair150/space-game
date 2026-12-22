@@ -419,6 +419,7 @@ public sealed partial class AuthoritySession : IDisposable
         var unitId = unit.UnitId;
         var characterOwnerId = unitId.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var publicLibraryOwnerId = $"seat:{(int)unit.Side}";
+        var publicLibrarySeatAlias = unit.Side == PlayerSide.Player0 ? "seat:p0" : "seat:p1";
         var characterSkills = ResolveAssigned(
             unit.CharacterSkillInstanceIds,
             SkillKind.Character,
@@ -461,7 +462,8 @@ public sealed partial class AuthoritySession : IDisposable
 
                 var belongsToPublicInventory = instance.Owner.Kind == SkillOwnerKind.PublicLibrary
                     && (!instance.Owner.OwnerId.StartsWith("seat:", StringComparison.Ordinal)
-                        || string.Equals(instance.Owner.OwnerId, publicLibraryOwnerId, StringComparison.Ordinal));
+                        || string.Equals(instance.Owner.OwnerId, publicLibraryOwnerId, StringComparison.Ordinal)
+                        || string.Equals(instance.Owner.OwnerId, publicLibrarySeatAlias, StringComparison.Ordinal));
                 if (!belongsToPublicInventory && !legacyOwnerFilter(instance))
                     throw new ArgumentException(
                         $"Unit {unitId} cannot install skill '{id}' from another inventory or owner.",
