@@ -385,7 +385,7 @@ public sealed class OrderSkillAuthorityTests
         Assert.Equal(9, heavyCandidate.Skill!.Value);
         Assert.Equal(3, heavyCandidate.Skill.Range);
         Assert.Equal(2, heavyCandidate.Skill.MaxTargets);
-        Assert.Equal(TargetMode.Group, heavyCandidate.Skill.TargetMode);
+        Assert.Equal(ProjectedSkillTargetMode.Group, heavyCandidate.Skill.TargetMode);
         Assert.DoesNotContain(candidates, candidate => candidate.SkillOrderPlanId == cheapPlan);
 
         var cheapReadout = session.GetView(ViewerScope.Player0).OwnUnits!.Single().Domain.Readouts
