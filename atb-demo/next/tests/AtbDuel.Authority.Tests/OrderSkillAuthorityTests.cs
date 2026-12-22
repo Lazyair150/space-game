@@ -430,7 +430,7 @@ public sealed class OrderSkillAuthorityTests
                 ],
                 id: "deliver-heavy-tier"));
         Assert.True(heavyResult.Accepted, $"{heavyResult.Reject}/{heavyResult.ActionReject?.Code}");
-        Assert.Equal(beforeHeavy - 7, session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp);
+        Assert.Equal(beforeHeavy - 9, session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp);
 
         var ownerEvent = Assert.Single(
             session.GetEventsAfter(ViewerScope.Player0, 0),
