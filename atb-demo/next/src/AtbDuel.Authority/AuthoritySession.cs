@@ -418,8 +418,10 @@ public sealed partial class AuthoritySession : IDisposable
     {
         var unitId = unit.UnitId;
         var characterOwnerId = unitId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var publicLibraryOwnerId = $"seat:{(int)unit.Side}";
         var characterSkills = ResolveAssigned(
             unit.CharacterSkillInstanceIds,
+            SkillKind.Character,
             instance => instance.Owner.Kind == SkillOwnerKind.Character
                 && string.Equals(instance.Owner.OwnerId, characterOwnerId, StringComparison.Ordinal));
         Install(characterSkills, role.Skills, "character");
@@ -430,6 +432,7 @@ public sealed partial class AuthoritySession : IDisposable
             var explicitIds = ordinal == 1 ? unit.CurrentWeaponSkillInstanceIds : unit.ReserveWeaponSkillInstanceIds;
             var weaponSkills = ResolveAssigned(
                 explicitIds,
+                SkillKind.Weapon,
                 instance => instance.Owner.Kind == SkillOwnerKind.Weapon
                     && string.Equals(instance.Owner.OwnerId, weaponOwnerId, StringComparison.Ordinal));
             Install(weaponSkills, role.WeaponAtOrdinal(ordinal).Skills, $"weapon:{ordinal}");
@@ -437,6 +440,7 @@ public sealed partial class AuthoritySession : IDisposable
 
         IReadOnlyList<SkillInstance> ResolveAssigned(
             IReadOnlyList<SkillInstanceId>? explicitIds,
+            SkillKind expectedKind,
             Func<SkillInstance, bool> legacyOwnerFilter)
         {
             if (explicitIds is null)
@@ -448,7 +452,20 @@ public sealed partial class AuthoritySession : IDisposable
             foreach (var id in explicitIds)
             {
                 if (!instances.TryGetValue(id.Value, out var instance))
-                    throw new ArgumentException($"Unit {unitId} references missing public skill instance '{id}'.", nameof(unit));
+                    throw new ArgumentException($"Unit {unitId} references missing skill instance '{id}'.", nameof(unit));
+
+                if (instance.Kind != expectedKind)
+                    throw new ArgumentException(
+                        $"Unit {unitId} {expectedKind} slot cannot install skill '{id}' of category '{instance.Kind}'.",
+                        nameof(unit));
+
+                var belongsToPublicInventory = instance.Owner.Kind == SkillOwnerKind.PublicLibrary
+                    && string.Equals(instance.Owner.OwnerId, publicLibraryOwnerId, StringComparison.Ordinal);
+                if (!belongsToPublicInventory && !legacyOwnerFilter(instance))
+                    throw new ArgumentException(
+                        $"Unit {unitId} cannot install skill '{id}' from another inventory or owner.",
+                        nameof(unit));
+
                 resolved.Add(instance);
             }
             return resolved;
