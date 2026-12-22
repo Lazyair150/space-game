@@ -12,3 +12,9 @@
 | [ADR 索引](adr/README.md) | 结构性决策 ADR-0001..0030（新增 ADR-0030 默认空罐与散装液生产器；ADR-0029 换位附随资源转移） |
 
 当前实现状态以 `atb-demo/next` 源码与测试、`python atb-demo/scripts/check-governance.py` 为准。
+
+现行工程事实（zcode+ 基线，按源码与实跑整理，非历史过程文档）：
+
+- [01 当前基线与工程依赖](engineering/01-当前基线与工程依赖.md)
+- [02 运行链与状态所有权](engineering/02-运行链与状态所有权.md)
+- [03 待裁决与边界清单](engineering/03-待裁决与边界清单.md)

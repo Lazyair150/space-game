@@ -7,7 +7,7 @@ skinparam defaultFontName "Microsoft YaHei"
 skinparam packageStyle rectangle
 
 package "公开契约层（零项目引用）" {
-  [AtbDuel.Contracts\n意图/投影/快照/回放/enum\nVersion 0.1.0-preview.5] as Contracts
+  [AtbDuel.Contracts\n意图/投影/快照/回放/enum\nVersion 0.1.0-preview.13] as Contracts
 }
 
 package "规则内核层（零项目引用）" {

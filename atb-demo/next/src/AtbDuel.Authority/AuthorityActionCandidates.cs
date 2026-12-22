@@ -53,92 +53,105 @@ public sealed partial class AuthoritySession
             return [];
         }
 
-        if (_draft is not null)
+        // A draft prefix containing prep.swap creates private preview domain forks through
+        // IPrepSwapPreviewPort. Order candidates must read those same forks (not the confirmed
+        // root domains) and the forks must not outlive this query.
+        _orderBridge.BeginPreviewSimulation();
+        try
         {
-            foreach (var step in _draft.Steps)
+            if (_draft is not null)
             {
-                simulation = simulation.Advance(new PlanStep(
-                    step.ActionId,
-                    step.TargetUnitId is int target ? new UnitId(target) : null,
-                    step.OptionId,
-                    step.OptionVersion));
-                if (simulation.Frames.Count == 0 || simulation.Frames[^1].Reject is not null)
+                foreach (var step in _draft.Steps)
                 {
-                    // Accepted drafts are executable by construction; fail closed if that invariant
-                    // is ever broken instead of exposing candidates for a phantom state.
-                    return [];
+                    simulation = simulation.Advance(new PlanStep(
+                        step.ActionId,
+                        step.TargetUnitId is int target ? new UnitId(target) : null,
+                        step.OptionId,
+                        step.OptionVersion));
+                    if (simulation.Frames.Count == 0 || simulation.Frames[^1].Reject is not null)
+                    {
+                        // Accepted drafts are executable by construction; fail closed if that invariant
+                        // is ever broken instead of exposing candidates for a phantom state.
+                        return [];
+                    }
                 }
             }
-        }
 
-        var state = simulation.Snapshot;
-        var targetIds = state.Units
-            .Where(unit => !unit.Dead)
-            .Select(unit => unit.Id.Value)
-            .OrderBy(id => id)
-            .ToArray();
-        var result = new List<AuthorityActionCandidate>();
-        foreach (var source in simulation.Sources)
-        {
-            var actionId = source.ActionId;
-            int? optionId = null;
-            string? optionVersion = null;
-            ProjectedOrderSkill? skill;
-            if (actionId == BaselineActions.CombatOrder && source.OrderId is int orderId)
+            var domains = _orderBridge.ActiveDomains;
+            var state = simulation.Snapshot;
+            var targetIds = state.Units
+                .Where(unit => !unit.Dead)
+                .Select(unit => unit.Id.Value)
+                .OrderBy(id => id)
+                .ToArray();
+            var result = new List<AuthorityActionCandidate>();
+            foreach (var source in simulation.Sources)
             {
-                // Order execution is gated by the owner's installed module + a current monitor
-                // readout token and a feasible authoritative re-solve. Resolve both on the same
-                // actor while the target/range checks still run through the one pipeline.
-                if (!TryResolveOrderCandidate(simulation.ActorId, orderId, out var token, out var orderSkill))
+                var actionId = source.ActionId;
+                int? optionId = null;
+                string? optionVersion = null;
+                ProjectedOrderSkill? skill;
+                if (actionId == BaselineActions.CombatOrder && source.OrderId is int orderId)
                 {
+                    // Order execution is gated by the owner's installed module + a current monitor
+                    // readout token and a feasible authoritative re-solve. Resolve both on the same
+                    // actor while the target/range checks still run through the one pipeline.
+                    if (!TryResolveOrderCandidate(domains, simulation.ActorId, orderId, out var token, out var orderSkill))
+                    {
+                        continue;
+                    }
+
+                    optionId = orderId;
+                    optionVersion = token;
+                    skill = orderSkill;
+                }
+                else
+                {
+                    skill = source.WeaponSkill is null
+                        ? null
+                        : ResolveWeaponSkillMetadata(source.WeaponSkill);
+                }
+
+                if (TryAdvance(simulation, actionId, target: null, optionId, optionVersion) is not null)
+                {
+                    result.Add(new AuthorityActionCandidate
+                    {
+                        ActionId = actionId,
+                        Skill = skill,
+                        OptionId = optionId,
+                        OptionVersion = optionVersion,
+                    });
                     continue;
                 }
 
-                optionId = orderId;
-                optionVersion = token;
-                skill = orderSkill;
-            }
-            else
-            {
-                skill = source.WeaponSkill is null
-                    ? null
-                    : ResolveWeaponSkillMetadata(source.WeaponSkill);
-            }
-
-            if (TryAdvance(simulation, actionId, target: null, optionId, optionVersion) is not null)
-            {
-                result.Add(new AuthorityActionCandidate
+                foreach (var targetId in targetIds)
                 {
-                    ActionId = actionId,
-                    Skill = skill,
-                    OptionId = optionId,
-                    OptionVersion = optionVersion,
-                });
-                continue;
-            }
+                    if (TryAdvance(simulation, actionId, targetId, optionId, optionVersion) is null)
+                    {
+                        continue;
+                    }
 
-            foreach (var targetId in targetIds)
-            {
-                if (TryAdvance(simulation, actionId, targetId, optionId, optionVersion) is null)
-                {
-                    continue;
+                    result.Add(new AuthorityActionCandidate
+                    {
+                        ActionId = actionId,
+                        TargetUnitId = targetId,
+                        Skill = skill,
+                        OptionId = optionId,
+                        OptionVersion = optionVersion,
+                    });
                 }
-
-                result.Add(new AuthorityActionCandidate
-                {
-                    ActionId = actionId,
-                    TargetUnitId = targetId,
-                    Skill = skill,
-                    OptionId = optionId,
-                    OptionVersion = optionVersion,
-                });
             }
-        }
 
-        return result;
+            return result;
+        }
+        finally
+        {
+            _orderBridge.EndPreviewSimulation();
+        }
     }
 
     private bool TryResolveOrderCandidate(
+        IReadOnlyDictionary<UnitId, CharacterDomain> domains,
         UnitId actor,
         int orderId,
         out string token,
@@ -146,7 +159,7 @@ public sealed partial class AuthoritySession
     {
         token = string.Empty;
         skill = null;
-        if (!_domains.TryGetValue(actor, out var domain))
+        if (!domains.TryGetValue(actor, out var domain))
         {
             return false;
         }

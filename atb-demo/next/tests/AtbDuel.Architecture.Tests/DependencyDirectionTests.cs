@@ -220,6 +220,21 @@ public sealed class DependencyDirectionTests
         Assert.Contains("source.WeaponSkill", candidates, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Order_candidates_read_the_preview_domain_set_and_dispose_it()
+    {
+        var candidates = File.ReadAllText(Path.Combine(
+            NextRoot, "src", "AtbDuel.Authority", "AuthorityActionCandidates.cs"));
+        Assert.Contains("_orderBridge.ActiveDomains", candidates, StringComparison.Ordinal);
+        Assert.Contains("_orderBridge.BeginPreviewSimulation()", candidates, StringComparison.Ordinal);
+        Assert.Contains("_orderBridge.EndPreviewSimulation()", candidates, StringComparison.Ordinal);
+        Assert.DoesNotContain("TryResolveOrderCandidate(simulation.ActorId", candidates, StringComparison.Ordinal);
+
+        var domain = File.ReadAllText(Path.Combine(
+            NextRoot, "src", "AtbDuel.Characters", "Domain", "CharacterDomain.cs"));
+        Assert.Contains("RefreshMonitors(MonitorRefreshReason.ResourceTransferred", domain, StringComparison.Ordinal);
+    }
+
     private static bool IsBuildOutput(string path) =>
         path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
         || path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal);

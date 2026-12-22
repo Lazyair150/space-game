@@ -24,7 +24,7 @@ Domain -> V3 : PreviewOrder / ExecuteOrder / AddJar
 V3 -> World : StartOrder / AdvanceTick（公开门面）
 World --> V3 : V3ExecutionEvent / Snapshot
 V3 --> Domain : OrderExecutionView（终局 Delivered 才有效果）
-Domain --> Auth : 提交候选 / 异常则整体回退
+Domain --> Auth : 提交候选 / 拒绝丢弃分支\nKernel 接受后异常隔离
 Auth -> Auth : 成功 adopt 回 live 域\ntick 末观察提交前
 Auth -> Proj : 按 Viewer/Audience/Owner 分发
 Proj --> Auth : PlayerView / ProjectedEvent
@@ -32,9 +32,11 @@ Auth --> Host : IntentAck + 新投影
 Host --> Actor : /api/state 渲染（确认前公开面不变）
 
 note over Auth, Domain
-  接缝③：公开命令用 CharacterDomain 级候选分叉暂存，
-  成功 adopt 回同一 live 域对象，异常整体回退并原抛。
-  正常终局（Failed/Aborted/Cancelled 等）是业务结果，仍提交。
+  接缝③ + ADR-0028：公开命令用 CharacterDomain 级候选分叉暂存。
+  Kernel 未接受时丢弃全部分支；正常业务终局
+  （Failed/Aborted/Cancelled 等）作为结果提交。
+  Kernel 已接受后域采纳或收尾异常进入 Faulted 隔离：
+  不提升公开 Revision、不发布半成功投影，且无恢复路径。
 end note
 
 note over Kernel

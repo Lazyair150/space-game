@@ -117,6 +117,15 @@ public sealed class CharacterDomain : IDisposable
                 causeEventId);
         }
 
+        if (outcome == ResourceTransferAttempt.Completed)
+        {
+            // A transfer changes both embedded worlds' BackendVersion. Derived order readout
+            // stamps must follow immediately so a later order step in the same draft/plan sees
+            // the post-transfer state instead of failing with a stale readout token.
+            RefreshMonitors(MonitorRefreshReason.ResourceTransferred, causeEventId);
+            target.RefreshMonitors(MonitorRefreshReason.ResourceTransferred, causeEventId);
+        }
+
         if (outcome == ResourceTransferAttempt.Faulted)
         {
             if (!_frozen) Freeze("resource-transfer-faulted", causeEventId);

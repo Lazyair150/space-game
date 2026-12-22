@@ -1,6 +1,6 @@
 @startuml character-domain-types
 ' 角色模块的类型。事实来源：next/src/AtbDuel.Characters/*.cs；
-' 内容定义 2.4.0（30 角色各带完整世界构造）。
+' 内容定义 2.6.0（30 角色各带完整世界构造，默认双生产器）。
 skinparam shadowing false
 skinparam defaultFontName "Microsoft YaHei"
 
@@ -54,8 +54,8 @@ package "Ports（后端端口：隔离 v3）" {
   class BackendModuleHandle { + Guid }
 }
 
-package "Content（内容模型 2.4.0）" {
-  class ContentPackV2 { + Version=2.4.0 \n + Roles \n + Ruleset \n + Skills }
+package "Content（内容模型 2.6.0）" {
+  class ContentPackV2 { + Version=2.6.0 \n + Roles \n + Ruleset \n + Skills }
   class CharacterContentPack
   class RoleCoreDefinition { + Id \n + Name \n + World : RoleWorldConstructDefinition }
   class RoleWorldConstructDefinition { + Shape \n + Liquid \n + ZoneCapacity \n + Producer \n + Workbench \n + Order }

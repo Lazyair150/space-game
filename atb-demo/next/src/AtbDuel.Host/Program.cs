@@ -65,8 +65,8 @@ app.MapGet("/api/meta", (HostContentRuntime content) => Results.Ok(new HostMetaD
         ? "双人本地热座：P0→P1 各自编成任意人数与库式整备；开战后按待行动席位交接设备，包含计划预览、订单阶段回传、状态事实与因果事件"
         : "双人本地热座：P0→P1 各自编成任意人数与库式整备，再由 Authority 一次编译并开始真实战斗",
     hotSeatMode
-        ? "内容来自唯一 base 2.5 包；准备与战斗都经 Authority/LocalDuelLoop。整备只在 Preparing 阶段有效，开战后冻结。当前为双人热座战斗（play.bat 默认）。"
-        : "内容来自唯一 base 2.5 包；准备与战斗都经 Authority/LocalDuelLoop。整备只在 Preparing 阶段有效，开战后冻结。当前对手由基线 AI 驱动（设置 ATBDUEL_HOST_HOTSEAT=1 可切换双人热座战斗）。",
+        ? "内容来自唯一 base 2.6 包；准备与战斗都经 Authority/LocalDuelLoop。整备只在 Preparing 阶段有效，开战后冻结。当前为双人热座战斗（play.bat 默认）。"
+        : "内容来自唯一 base 2.6 包；准备与战斗都经 Authority/LocalDuelLoop。整备只在 Preparing 阶段有效，开战后冻结。当前对手由基线 AI 驱动（设置 ATBDUEL_HOST_HOTSEAT=1 可切换双人热座战斗）。",
     content.ToMeta(),
     hotSeatMode,
     new HostCatalogDto(

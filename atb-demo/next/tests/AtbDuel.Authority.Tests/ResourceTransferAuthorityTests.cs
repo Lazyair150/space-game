@@ -138,7 +138,8 @@ public sealed class ResourceTransferAuthorityTests
         TransferFaultSwitch? faults = null,
         int xCell = 1,
         int yCell = 2,
-        int enemyCell = 5)
+        int enemyCell = 5,
+        int yBaseTick = 90)
     {
         if (xMain.Value is null) xMain = Wood;
         if (yMain.Value is null) yMain = Wood;
@@ -156,8 +157,8 @@ public sealed class ResourceTransferAuthorityTests
                 currentWeaponId: "w-transfer-x",
                 current: xWeapon) with { BackendFactory = factory },
             AuthorityFixtures.Unit(
-                2, PlayerSide.Player0, cell: yCell, baseTick: 90,
-                domain: Domain(2, 90, yMain, yStored),
+                2, PlayerSide.Player0, cell: yCell, baseTick: yBaseTick,
+                domain: Domain(2, yBaseTick, yMain, yStored),
                 currentWeaponId: "w-transfer-y") with { BackendFactory = factory },
             AuthorityFixtures.Unit(
                 3, PlayerSide.Player1, cell: enemyCell, baseTick: 90, maxHp: 20) with { BackendFactory = factory });
@@ -511,5 +512,135 @@ public sealed class ResourceTransferAuthorityTests
         Assert.Equal(preview.Reject?.Code, actual.ActionReject?.Code);
         Assert.Equal(1, actual.ActionReject?.StepIndex);
         Assert.Equal(before, AuthorityFixtures.Json(session.GetView(ViewerScope.Player0)));
+    }
+
+    [Fact]
+    public void Completed_transfer_refreshes_order_readout_stamps_on_both_domains()
+    {
+        var (session, factory) = CreateSwap(
+            seedX: backend =>
+            {
+                InstallSeedWorkbench(backend, Wood, LiquidKind.Yin);
+                SeedLiquid(backend, LiquidKind.Yin, 2);
+                SeedJar(backend, Wood, LiquidKind.Empty);
+            },
+            seedY: backend => InstallSeedWorkbench(backend, Wood, LiquidKind.Yin));
+        using var _ = session;
+        AuthorityFixtures.InstallOrder(session, 1, "transfer-readout-x");
+        AuthorityFixtures.InstallOrder(session, 2, "transfer-readout-y");
+        AuthorityFixtures.Begin(session, "transfer-readout-begin");
+        ReachFirstPending(session);
+
+        var tokensBefore = session.GetView(ViewerScope.Player0).OwnUnits!.ToDictionary(
+            u => u.UnitId, u => Assert.Single(u.Domain.Readouts).Token);
+
+        var ack = Submit(session, new ActionPlanStep { ActionId = "prep.swap", TargetUnitId = 2 });
+
+        Assert.True(ack.Accepted, $"{ack.Reject}/{ack.ActionReject?.Code}");
+        var tokensAfter = session.GetView(ViewerScope.Player0).OwnUnits!.ToDictionary(
+            u => u.UnitId, u => Assert.Single(u.Domain.Readouts).Token);
+        Assert.NotEqual(tokensBefore[1], tokensAfter[1]);
+        Assert.NotEqual(tokensBefore[2], tokensAfter[2]);
+    }
+
+    [Fact]
+    public void Order_candidates_after_swap_use_the_refreshed_receiver_readout()
+    {
+        var (session, factory) = CreateSwap(
+            seedX: backend =>
+            {
+                InstallSeedWorkbench(backend, Wood, LiquidKind.Yin);
+                SeedLiquid(backend, LiquidKind.Yin, 1);
+                SeedJar(backend, Wood, LiquidKind.Empty);
+            },
+            seedY: backend => InstallSeedWorkbench(backend, Wood, LiquidKind.Yin),
+            xCell: 3,
+            yCell: 2,
+            enemyCell: 4,
+            yBaseTick: 4);
+        using var _ = session;
+        var order = AuthorityFixtures.InstallOrder(session, 2, "transfer-receiver-order");
+        AuthorityFixtures.Begin(session, "transfer-receiver-begin");
+        ReachFirstPending(session);
+
+        var swap = Submit(session, new ActionPlanStep { ActionId = "prep.swap", TargetUnitId = 2 });
+        Assert.True(swap.Accepted, $"{swap.Reject}/{swap.ActionReject?.Code}");
+
+        for (var tick = 0; tick < 20
+            && session.GetView(ViewerScope.Spectator).Battle.PendingUnitId != 2; tick++)
+        {
+            AuthorityFixtures.Advance(session);
+        }
+
+        Assert.Equal(2, session.GetView(ViewerScope.Spectator).Battle.PendingUnitId);
+        var receiverReadout = Assert.Single(
+            session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 2).Domain.Readouts);
+        Assert.True(receiverReadout.Feasible);
+        Assert.Equal(order.Id.Value, receiverReadout.ModuleId);
+
+        var candidate = Assert.Single(
+            session.GetActionCandidates(PlayerSide.Player0),
+            c => c.ActionId == "combat.order");
+        Assert.Equal(order.Id.Value, candidate.OptionId);
+        Assert.Equal(receiverReadout.Token, candidate.OptionVersion);
+
+        var opened = session.OpenActionDraft(PlayerSide.Player0);
+        Assert.True(opened.Accepted);
+        var appended = session.TryAppendActionDraftStep(
+            PlayerSide.Player0,
+            opened.Draft!.DraftId,
+            new ActionPlanStep
+            {
+                ActionId = "combat.order",
+                TargetUnitId = 3,
+                OptionId = candidate.OptionId,
+                OptionVersion = candidate.OptionVersion,
+            });
+        Assert.True(appended.Accepted, $"{appended.Reject}/{appended.ActionReject?.Code}");
+        var confirmed = session.ConfirmActionDraft(PlayerSide.Player0, opened.Draft!.DraftId);
+        Assert.True(confirmed.Accepted, $"{confirmed.Reject}/{confirmed.ActionReject?.Code}");
+    }
+
+    [Fact]
+    public void Rolling_back_a_swap_draft_restores_the_pre_transfer_readout()
+    {
+        var (session, factory) = CreateSwap(
+            seedX: backend =>
+            {
+                InstallSeedWorkbench(backend, Wood, LiquidKind.Yin);
+                SeedLiquid(backend, LiquidKind.Yin, 2);
+                SeedJar(backend, Wood, LiquidKind.Empty);
+            },
+            seedY: backend => InstallSeedWorkbench(backend, Wood, LiquidKind.Yin));
+        using var _ = session;
+        AuthorityFixtures.InstallOrder(session, 1, "transfer-rollback-order");
+        AuthorityFixtures.Begin(session, "transfer-rollback-begin");
+        ReachFirstPending(session);
+
+        var baseToken = Assert.Single(
+            session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts).Token;
+        var opened = session.OpenActionDraft(PlayerSide.Player0);
+        Assert.True(opened.Accepted);
+        var draftId = opened.Draft!.DraftId;
+        var appended = session.TryAppendActionDraftStep(
+            PlayerSide.Player0,
+            draftId,
+            new ActionPlanStep { ActionId = "prep.swap", TargetUnitId = 2 });
+        Assert.True(appended.Accepted, $"{appended.Reject}/{appended.ActionReject?.Code}");
+        Assert.NotEqual(
+            baseToken,
+            Assert.Single(appended.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts).Token);
+
+        var rolled = session.RollbackActionDraft(PlayerSide.Player0, draftId, 0);
+        Assert.True(rolled.Accepted, $"{rolled.Reject}/{rolled.ActionReject?.Code}");
+        Assert.Equal(
+            baseToken,
+            Assert.Single(rolled.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts).Token);
+        Assert.Empty(Assert.Single(factory.Backends[2].CaptureResourceDetails().Zones, z => z.Zone == 0).Jars);
+
+        Assert.True(session.CancelActionDraft(PlayerSide.Player0, draftId).Accepted);
+        Assert.Equal(
+            baseToken,
+            Assert.Single(session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts).Token);
     }
 }

@@ -214,6 +214,7 @@ public enum MonitorRefreshReason
     AssemblyChanged = 1,
     WorldTickEnd = 2,
     OrderExecuted = 3,
+    ResourceTransferred = 4,
 }
 
 /// <summary>

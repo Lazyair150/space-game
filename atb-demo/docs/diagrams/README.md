@@ -11,7 +11,7 @@
 | [layers.puml](layers.puml) | 10 个程序集的分层与依赖方向；哪些是零引用工程；Host 为何不消费线协议 |
 | [contracts.puml](contracts.puml) | 公开契约层类型：意图/投影/事件/订单技能摘要/回放 |
 | [kernel.puml](kernel.puml) | 规则内核类型：KernelMatch、单一推演管线、时间轴策略、不可变推演会话、事实语义 |
-| [characters.puml](characters.puml) | 角色域类型：模块实例层次、后端端口、内容模型 2.4.0、角色自带世界构造 |
+| [characters.puml](characters.puml) | 角色域类型：模块实例层次、后端端口、内容模型 2.6.0、角色自带世界构造 |
 | [authority.puml](authority.puml) | 唯一权威类型：草稿、准备会话、事务、控制器、投影、进程内网关 |
 | [resourceworld.puml](resourceworld.puml) | 搬入的 v3 核心三层：Contracts / Core(Domain+Solving) / Runtime 门面 |
 | [v3integration-transport-host.puml](v3integration-transport-host.puml) | V3Integration 适配、Transport 消息、Host 与浏览器表现 |

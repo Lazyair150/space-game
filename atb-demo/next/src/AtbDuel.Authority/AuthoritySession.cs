@@ -719,10 +719,10 @@ public sealed partial class AuthoritySession : IDisposable
         var beforeEvents = CaptureEvents();
         var beforeRevision = _publicRevision;
         BeginDomainTransaction();
-        _orderBridge.BeginPreviewSimulation();
         var kernelAccepted = false;
         try
         {
+            _orderBridge.BeginPreviewSimulation();
             if (!_match.AdvanceTick())
             {
                 AbortDomainTransaction();
@@ -744,6 +744,10 @@ public sealed partial class AuthoritySession : IDisposable
             }
 
             throw;
+        }
+        finally
+        {
+            _orderBridge.EndPreviewSimulation();
         }
     }
 
@@ -1788,6 +1792,13 @@ public sealed partial class AuthoritySession : IDisposable
         : IOrderActionPort, IPrepSwapEffectPort, IPrepSwapPreviewPort
     {
         private Dictionary<UnitId, CharacterDomain>? _previewDomains;
+
+        /// <summary>
+        /// The domain set that preview/candidate reads must use: private post-transfer forks when
+        /// a preview simulation is in progress, otherwise the confirmed active domains.
+        /// </summary>
+        public IReadOnlyDictionary<UnitId, CharacterDomain> ActiveDomains
+            => _previewDomains ?? owner.ActiveDomains;
 
         public int MaxSchedulerTicks { get; } = maxSchedulerTicks;
 
