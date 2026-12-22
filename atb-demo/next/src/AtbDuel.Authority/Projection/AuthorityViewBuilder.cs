@@ -40,6 +40,12 @@ internal static class AuthorityViewBuilder
         IReadOnlyList<OwnerUnitProjection>? own = null;
         if (side is KernelSide ownSide)
         {
+            var weaponDefinitions = state.Setup.Units
+                .SelectMany(item => new[] { item.CurrentWeapon, item.ReserveWeapon })
+                .Where(weapon => weapon is not null)
+                .GroupBy(weapon => weapon!.Id, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.First()!, StringComparer.Ordinal);
+
             own = state.Domains
                 .Where(p => state.Sides[p.Key] == ownSide)
                 .OrderBy(p => p.Key)
@@ -136,11 +142,6 @@ internal static class AuthorityViewBuilder
             })
             .ToArray();
         var unit = state.Match.State.Battle.Find(unitId);
-        var weaponDefinitions = state.Setup.Units
-            .SelectMany(item => new[] { item.CurrentWeapon, item.ReserveWeapon })
-            .Where(weapon => weapon is not null)
-            .GroupBy(weapon => weapon!.Id, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First()!, StringComparer.Ordinal);
         ProjectedWeapon? currentWeapon = null;
         ProjectedWeapon? reserveWeapon = null;
         if (unit?.Current?.Profile.Id is { } currentId)
