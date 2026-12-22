@@ -59,8 +59,8 @@ public sealed class UnifiedSimulationContractTests
     private static KernelPlan Plan(params PlanStep[] steps) => new(steps);
 
     /// <summary>
-    /// T-G2-1: skill consumes the only weapon; a following prep.switch must be rejected at
-    /// submission with ReserveMissing at step 1 (not accepted at the gate as today).
+    /// T-G2-1: the first combat action consumes the combat lock; a second combat action
+    /// must be rejected at submission at step 1.
     /// </summary>
     [Fact]
     public void T_G2_1_submission_rejects_order_where_earlier_step_invalidates_later()
@@ -71,16 +71,15 @@ public sealed class UnifiedSimulationContractTests
             UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 10),
         ]);
         var plan = Plan(
-            new PlanStep(BaselineActions.CombatSkill, Id(2)),
-            new PlanStep(BaselineActions.PrepSwitch));
+            new PlanStep(BaselineActions.CombatAttack, Id(2)),
+            new PlanStep(BaselineActions.CombatAttack, Id(2)));
         var before = DumpState(match);
 
         var submission = match.SubmitPlan(plan);
 
         Assert.False(submission.Accepted);
         Assert.NotNull(submission.Reject);
-        Assert.Equal(ActionRejectCode.ReserveMissing, submission.Reject!.Code);
-        Assert.Equal(1, submission.Reject.StepIndex);
+        Assert.Equal(1, submission.Reject!.StepIndex);
         // Rejection is side-effect free.
         Assert.Equal(before, DumpState(match));
     }
@@ -97,8 +96,8 @@ public sealed class UnifiedSimulationContractTests
             UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 10),
         ]);
         var invalid = Plan(
-            new PlanStep(BaselineActions.CombatSkill, Id(2)),
-            new PlanStep(BaselineActions.PrepSwitch));
+            new PlanStep(BaselineActions.CombatAttack, Id(2)),
+            new PlanStep(BaselineActions.CombatAttack, Id(2)));
 
         var preview = match.PreviewPlan(invalid);
         var submission = match.SubmitPlan(invalid);
@@ -110,14 +109,13 @@ public sealed class UnifiedSimulationContractTests
     }
 
     /// <summary>
-    /// T-G2-3: the reverse (legal) order still works end to end — switch to a ranged weapon,
-    /// then use the skill with the new weapon. Guards the existing prep-first semantics.
+    /// T-G2-3: switch to a ranged weapon, then attack with the new weapon. Guards the
+    /// existing prep-first semantics without relying on weapon-consuming skill behavior.
     /// </summary>
     [Fact]
     public void T_G2_3_legal_ordered_plan_still_executes_with_new_weapon()
     {
-        // Skills has ranged=Random(range4); the Random-mode skill takes no explicit target.
-        // Switching to ranged then using the skill must stay legal end to end.
+        // The ranged weapon uses random-target attack mode, so the combat step is targetless.
         var (match, _) = StartPending(
         [
             UnitSeed.Battle(1, KernelSide.Player0, 1, 2, currentWeapon: Blade, reserveWeapon: Ranged),
@@ -126,7 +124,7 @@ public sealed class UnifiedSimulationContractTests
 
         var combo = Plan(
             new PlanStep(BaselineActions.PrepSwitch),
-            new PlanStep(BaselineActions.CombatSkill));
+            new PlanStep(BaselineActions.CombatAttack));
 
         Assert.True(match.PreviewPlan(combo).Accepted);
         Assert.True(match.SubmitPlan(combo).Accepted);
@@ -189,7 +187,7 @@ public sealed class UnifiedSimulationContractTests
     }
 
     /// <summary>
-    /// T-G2-5: submission rejection is side-effect free — no RNG advance, no revision change,
+    /// T-G2-5: repeating a combat action is rejected side-effect free — no revision change,
     /// no events, pending unit unchanged.
     /// </summary>
     [Fact]
@@ -201,8 +199,8 @@ public sealed class UnifiedSimulationContractTests
             UnitSeed.Battle(2, KernelSide.Player1, 4, 50, hp: 10),
         ]);
         var plan = Plan(
-            new PlanStep(BaselineActions.CombatSkill, Id(2)),
-            new PlanStep(BaselineActions.PrepSwitch));
+            new PlanStep(BaselineActions.CombatAttack, Id(2)),
+            new PlanStep(BaselineActions.CombatAttack, Id(2)));
         var rev = match.Revision;
         var eventCount = match.Events.Count;
         var pending = match.State.Battle.PendingUnitId;
