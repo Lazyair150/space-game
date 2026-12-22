@@ -1638,6 +1638,17 @@ function prepSkillInstanceIds(prep, definitionIds, kind) {
   ).filter(Boolean);
 }
 
+function prepSkillOrderPlanAssignments(prep) {
+  return (prep.view?.skillInventory ?? []).flatMap((skill) =>
+    (skill.orderPlans ?? []).map((plan) => ({
+      skillInstanceId: skill.instanceId,
+      planId: plan.id,
+      orderDefinitionId: plan.orderDefinitionId,
+      difficulty: plan.difficulty,
+    }))
+  );
+}
+
 function prepNextKey(prefix, list) {
   let highest = 0;
   for (const item of list) {
@@ -1724,6 +1735,7 @@ function prepEditorFromSlot(slot, role, seatNumber, prep, cellsPerSide) {
       ?? prepSkillInstanceIds(prep, (prep.weapons ?? []).find((weapon) => weapon.id === (slot.currentWeaponId ?? role?.defaults?.currentWeaponId))?.defaultSkillIds, "Weapon"),
     reserveWeaponSkillInstanceIds: slot.reserveWeaponSkillInstanceIds
       ?? prepSkillInstanceIds(prep, (prep.weapons ?? []).find((weapon) => weapon.id === (slot.reserveWeaponId ?? role?.defaults?.reserveWeaponId))?.defaultSkillIds, "Weapon"),
+    skillOrderPlans: prepSkillOrderPlanAssignments(prep),
   };
 }
 
@@ -1910,6 +1922,7 @@ async function savePrepSlot(slot, editor, view) {
       characterSkillInstanceIds: editor.characterSkillInstanceIds ?? [],
       currentWeaponSkillInstanceIds: editor.currentWeaponSkillInstanceIds ?? [],
       reserveWeaponSkillInstanceIds: editor.reserveWeaponSkillInstanceIds ?? [],
+      skillOrderPlans: editor.skillOrderPlans ?? prepSkillOrderPlanAssignments(state.preparation),
     },
   });
 }
