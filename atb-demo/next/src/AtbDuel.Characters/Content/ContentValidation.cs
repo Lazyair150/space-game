@@ -763,26 +763,17 @@ public static class ContentValidation
                 }
 
                 var skillPath = $"roles[{i}].world.order.skillId";
-                if (string.IsNullOrWhiteSpace(order.SkillId))
+                if (order.SkillId is not null)
                 {
-                    errors.Add(new("order.skill.required", skillPath, "Order must bind exactly one skillId."));
-                    continue;
-                }
+                    if (!seenSkillIds.Contains(order.SkillId))
+                        errors.Add(new("order.skill.unknown", skillPath, $"Legacy order skill '{order.SkillId}' is not declared in skills."));
 
-                if (!seenSkillIds.Contains(order.SkillId))
-                {
-                    errors.Add(new("order.skill.unknown", skillPath, $"Order skill '{order.SkillId}' is not declared in skills."));
-                }
-
-                if (!string.IsNullOrWhiteSpace(order.DefinitionId))
-                {
-                    if (orderBindings.TryGetValue(order.DefinitionId, out var prior) && prior != order.SkillId)
+                    if (!string.IsNullOrWhiteSpace(order.DefinitionId))
                     {
-                        errors.Add(new("order.skill.conflict", skillPath, $"Order definition '{order.DefinitionId}' is bound to different skills."));
-                    }
-                    else
-                    {
-                        orderBindings[order.DefinitionId] = order.SkillId;
+                        if (orderBindings.TryGetValue(order.DefinitionId, out var prior) && prior != order.SkillId)
+                            errors.Add(new("order.skill.conflict", skillPath, $"Legacy order definition '{order.DefinitionId}' is bound to different skills."));
+                        else
+                            orderBindings[order.DefinitionId] = order.SkillId;
                     }
                 }
             }
