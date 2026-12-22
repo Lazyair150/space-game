@@ -250,10 +250,10 @@ internal sealed class CombatSkillAction : IActionDefinition
     public ActionLockSlot LockSlot => ActionLockSlot.Combat;
     public string? RequiredCapability => KernelCapabilities.CombatSkill;
 
-    private static bool TryGetSkill(ActionContext ctx, UnitState actor, out SkillProfile skill)
+    private static bool TryGetSkill(ActionContext ctx, UnitState actor, PlanStep step, out SkillProfile skill)
     {
         skill = null!;
-        var registered = ctx.FindRegisteredWeaponSkill(actor);
+        var registered = ctx.FindRegisteredWeaponSkill(actor, step.OptionVersion);
         if (registered is null)
         {
             return false;
@@ -270,7 +270,7 @@ internal sealed class CombatSkillAction : IActionDefinition
             return ActionRejectCode.NoCurrentWeapon;
         }
 
-        if (!TryGetSkill(ctx, actor, out var skill))
+        if (!TryGetSkill(ctx, actor, step, out var skill))
         {
             return ActionRejectCode.NoSkillAvailable;
         }
@@ -293,7 +293,10 @@ internal sealed class CombatSkillAction : IActionDefinition
 
     public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
     {
-        TryGetSkill(ctx, actor, out var skill);
+        if (!TryGetSkill(ctx, actor, step, out var skill))
+        {
+            throw new InvalidOperationException("A combat skill must resolve its registered current-weapon skill source.");
+        }
         switch (skill.TargetMode)
         {
             case TargetMode.Single:
