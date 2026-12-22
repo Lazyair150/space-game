@@ -174,7 +174,7 @@ public sealed partial class AuthoritySession : IDisposable
             {
                 if (weapon is null) return;
                 var ownerRef = SkillOwnerRef.Weapon($"unit:{unit.UnitId}/weapon:{ordinal}");
-                foreach (var definitionId in weapon.DefaultSkillIds ?? [])
+                foreach (var definitionId in (weapon.DefaultSkillIds ?? []).Concat(weapon.AdditionalSkillIds ?? []).Distinct(StringComparer.Ordinal))
                 {
                     if (!setup.Skills.ContainsKey(definitionId))
                         throw new ArgumentException($"Weapon '{weapon.Id}' references unknown skill '{definitionId}'.", nameof(setup));
@@ -235,6 +235,8 @@ public sealed partial class AuthoritySession : IDisposable
         var profile = AuthoritySkillCatalog.ToWeaponProfile(weapon);
         if (profile is null) return null;
         var skillInstanceIds = (weapon!.DefaultSkillIds ?? [])
+            .Concat(weapon.AdditionalSkillIds ?? [])
+            .Distinct(StringComparer.Ordinal)
             .Select(definitionId => $"unit:{unit.UnitId}/weapon:{ordinal}/skill:{definitionId}")
             .ToArray();
         return profile with { SkillIds = skillInstanceIds };
