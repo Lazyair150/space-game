@@ -371,18 +371,9 @@ public sealed class PreparationSession
                         RoleName = role.Name,
                         CurrentWeapon = ToDuelWeapon(current),
                         ReserveWeapon = ToDuelWeapon(reserve),
-                        CharacterSkills = (role.DefaultSkillIds ?? [])
-                            .Select(skillId => new SkillInstance(
-                                new SkillInstanceId($"unit:{unitId}/character/skill:{skillId}"),
-                                skillId,
-                                SkillOwnerRef.Character(unitId.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                                (role.DefaultSkillOrderPlans ?? [])
-                                    .Where(grant => string.Equals(grant.SkillDefinitionId, skillId, StringComparison.Ordinal))
-                                    .Select(grant => new SkillOrderPlanDefinition(grant.Id, grant.OrderDefinitionId, grant.Difficulty))
-                                    .GroupBy(plan => plan.Id, StringComparer.Ordinal)
-                                    .Select(group => group.First())
-                                    .ToArray()))
-                            .ToArray(),
+                        CharacterSkillInstanceIds = selection.CharacterSkillInstanceIds,
+                        CurrentWeaponSkillInstanceIds = selection.CurrentWeaponSkillInstanceIds,
+                        ReserveWeaponSkillInstanceIds = selection.ReserveWeaponSkillInstanceIds,
                         Domain = CharacterDomainSetup.ForRole(
                             domainId,
                             role,
@@ -399,6 +390,7 @@ public sealed class PreparationSession
                 CellsPerSide = _cellsPerSide,
                 OrderSchedulerBudget = _content.Ruleset.OrderSchedulerBudget,
                 Skills = _content.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal),
+                SkillInventory = new SkillLibrary(_skillInventories.SelectMany(inventory => inventory.Instances)),
             };
             session = AuthoritySession.Create(setup);
             foreach (var unit in units)
