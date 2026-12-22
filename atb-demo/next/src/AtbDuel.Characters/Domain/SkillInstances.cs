@@ -157,7 +157,7 @@ public static class SkillPowerTierResolver
         var seen = new HashSet<int>();
         foreach (var tier in definition.PowerTiers ?? [])
         {
-            if (tier is null || tier.Difficulty < 0 || tier.Value <= 0 || tier.MaxTargets <= 0)
+            if (tier is null || tier.Difficulty < 0 || tier.Value <= 0 || tier.MaxTargets <= 0 || tier.MinimumTotalJars <= 0)
             {
                 errors.Add($"Skill '{definition.Id}' contains an invalid power tier.");
                 continue;
