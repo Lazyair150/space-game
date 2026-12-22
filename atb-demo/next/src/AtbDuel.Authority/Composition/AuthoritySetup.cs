@@ -12,8 +12,9 @@ public enum DuelAttackMode
 }
 
 /// <summary>
-/// Host-supplied weapon profile values for the kernel's R1.4 profile shape. Content integration
-/// will replace these fixture-style values in R5; authority never invents rules from them.
+/// Host-supplied configuration for one concrete weapon instance. Skill defaults and plan grants
+/// are materialized into fresh owner-scoped SkillInstances for this weapon instance; additional
+/// skills can be configured here without mutating the shared weapon content definition.
 /// </summary>
 public sealed record DuelWeaponDefinition(
     string Id,
