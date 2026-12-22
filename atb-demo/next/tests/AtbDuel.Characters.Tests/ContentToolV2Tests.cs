@@ -158,6 +158,8 @@ public sealed class ContentToolV2Tests
     public void Skill_metadata_and_multidimensional_effect_profiles_round_trip_through_content_codec()
     {
         var json = JsonNode.Parse(BasePackJson)!.AsObject();
+        json["roles"]![0]!["skillSlotCapacity"] = 2;
+        json["weapons"]![0]!["skillSlotCapacity"] = 3;
         var skill = json["skills"]!.AsArray().First(node => node!["id"]!.GetValue<string>() == "sk_axe")!.AsObject();
         skill["kind"] = "Weapon";
         skill["defaultLevel"] = 3;
@@ -173,7 +175,9 @@ public sealed class ContentToolV2Tests
 
         var parsed = ContentPackV2Codec.Parse(json.ToJsonString());
         Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(error => $"{error.Code}@{error.Path}:{error.Message}")));
-        var definition = parsed.Document!.Skills.Single(item => item.Id == "sk_axe");
+        Assert.Equal(2, parsed.Document!.Roles[0].SkillSlotCapacity);
+        Assert.Equal(3, parsed.Document.Weapons[0].SkillSlotCapacity);
+        var definition = parsed.Document.Skills.Single(item => item.Id == "sk_axe");
         Assert.Equal(SkillKind.Weapon, definition.Kind);
         Assert.Equal(3, definition.DefaultLevel);
         Assert.Equal(8, definition.InventoryCopies);
