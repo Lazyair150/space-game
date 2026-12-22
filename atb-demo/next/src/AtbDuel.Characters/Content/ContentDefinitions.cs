@@ -92,7 +92,8 @@ public sealed record SkillPowerTierDefinition(
 public sealed record SkillOrderPlanDefinition(
     string Id,
     string OrderDefinitionId,
-    int Difficulty);
+    int Difficulty,
+    SkillEffectProfileDefinition? EffectProfile = null);
 
 /// <summary>Content grant that materializes an order plan on each matching owned skill instance.</summary>
 public sealed record SkillOrderPlanGrantDefinition(
