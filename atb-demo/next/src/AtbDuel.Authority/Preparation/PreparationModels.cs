@@ -140,7 +140,8 @@ public sealed record PreparationSkillOrderPlanSelection(
     string SkillInstanceId,
     string PlanId,
     string OrderDefinitionId,
-    int Difficulty);
+    int Difficulty,
+    SkillEffectProfileDefinition? EffectProfile = null);
 
 /// <summary>Configured level of one concrete public SkillInstance.</summary>
 public sealed record PreparationSkillLevelSelection(string SkillInstanceId, int Level);
