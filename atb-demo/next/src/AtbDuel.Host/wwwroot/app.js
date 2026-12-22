@@ -1889,6 +1889,9 @@ async function savePrepSlot(slot, editor, view) {
       producers,
       workbenches,
       orders,
+      characterSkillInstanceIds: editor.characterSkillInstanceIds ?? [],
+      currentWeaponSkillInstanceIds: editor.currentWeaponSkillInstanceIds ?? [],
+      reserveWeaponSkillInstanceIds: editor.reserveWeaponSkillInstanceIds ?? [],
     },
   });
 }
