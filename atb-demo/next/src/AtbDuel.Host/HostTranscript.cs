@@ -3,8 +3,8 @@ using AtbDuel.Contracts;
 namespace AtbDuel.Host;
 
 /// <summary>
-/// Stores and serializes accepted host commands. It deliberately knows nothing about
-/// LocalDuelService, AuthoritySession, replay execution, or session replacement.
+/// Stores and serializes accepted host commands. It is data-only and does not execute
+/// replay or manage the host session lifecycle.
 /// </summary>
 internal sealed class HostTranscript
 {
