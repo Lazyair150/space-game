@@ -826,7 +826,6 @@ internal sealed class KernelMatch
                         StateFactVisibility.OwnerPrivate,
                         AbilityKind: AbilitySourceKind.WeaponSkill,
                         WeaponInstance: weapon.InstanceId,
-                        WeaponSkill: skill,
                         Skill: skill), facts);
                 }
             }
