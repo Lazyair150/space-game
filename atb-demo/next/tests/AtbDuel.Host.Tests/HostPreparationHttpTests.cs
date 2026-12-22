@@ -535,4 +535,89 @@ public sealed class HostPreparationHttpTests
         int MaxHp,
         string CurrentWeaponId,
         string ReserveWeaponId);
+    [Fact]
+    public async Task Hotseat_transcript_replay_enforces_handoff_and_recorded_active_seat()
+    {
+        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, hotSeat: true);
+        using var client = host.Client;
+
+        var initial = await GetAsync<HostStateDto>(client, "/api/state");
+        var catalog = Assert.IsType<HostPreparationDto>(initial.Preparation);
+        var player0 = ChooseRoster(catalog, seatIndex: 0, reverseRoles: false);
+        var state = await FillSeatAsync(client, catalog, player0);
+        var locked0 = await PostPreparationAsync(client, new
+        {
+            operation = "Lock",
+            revision = state.Preparation!.View.Revision,
+        });
+        Assert.True(locked0.Accepted);
+
+        var player1 = ChooseRoster(catalog, seatIndex: 1, reverseRoles: true);
+        state = await FillSeatAsync(client, catalog, player1, locked0.State);
+        var locked1 = await PostPreparationAsync(client, new
+        {
+            operation = "Lock",
+            revision = state.Preparation!.View.Revision,
+        });
+        Assert.True(locked1.Accepted);
+
+        var revealed = locked1.State.Preparation!;
+        var began = await PostPreparationAsync(client, new
+        {
+            operation = "BeginBattle",
+            revision = revealed.View.Revision,
+        });
+        Assert.True(began.Accepted);
+        Assert.True(began.Ack!.Accepted);
+        state = began.State;
+
+        for (var step = 0; step < 200 && state.PendingSeat != PlayerSide.Player1; step++)
+        {
+            Assert.Equal(PlayerSide.Player0, state.ActiveSeat);
+            var response = await PostAsync<HostIntentResponse>(client, "/api/intent", new
+            {
+                kind = IntentKind.SubmitPlan,
+                plan = new { steps = Array.Empty<object>() },
+            });
+            Assert.True(response.Ack.Accepted, response.Ack.Reject.ToString());
+            state = response.State;
+        }
+
+        Assert.Equal(PlayerSide.Player1, state.PendingSeat);
+        var handed = await PostAsync<HostStateDto>(client, "/api/handoff", new { });
+        Assert.Equal(PlayerSide.Player1, handed.ActiveSeat);
+        Assert.Equal(PlayerSide.Player1, handed.PendingSeat);
+
+        var player1Turn = await PostAsync<HostIntentResponse>(client, "/api/intent", new
+        {
+            kind = IntentKind.SubmitPlan,
+            plan = new { steps = Array.Empty<object>() },
+        });
+        Assert.True(player1Turn.Ack.Accepted, player1Turn.Ack.Reject.ToString());
+
+        var transcript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
+        Assert.True(transcript.HotSeat);
+        Assert.Contains(transcript.Operations, operation => operation.Op == "handoff");
+        Assert.Contains(transcript.Operations,
+            operation => operation.Op == "intent" && operation.Seat == PlayerSide.Player1);
+
+        await PostAsync<HostStateDto>(client, "/api/new", new { seed = 912UL });
+        var imported = await PostAsync<HostStateDto>(client, "/api/session/import", transcript);
+        Assert.Equal(PlayerSide.Player1, imported.ActiveSeat);
+        Assert.Equal(player1Turn.State.ReplayDigest, imported.ReplayDigest);
+
+        var forgedOperations = transcript.Operations
+            .Select(operation => operation.Op == "intent" && operation.Seat == PlayerSide.Player1
+                ? operation with { Seat = PlayerSide.Player0 }
+                : operation)
+            .ToArray();
+        var forged = transcript with { Operations = forgedOperations };
+        var rejected = await PostRawAsync(client, "/api/session/import", forged);
+        Assert.Equal(HttpStatusCode.Conflict, rejected.Status);
+        Assert.Contains("seat", rejected.Body, StringComparison.OrdinalIgnoreCase);
+        var afterRejected = await GetAsync<HostStateDto>(client, "/api/state");
+        Assert.Equal(imported.ReplayDigest, afterRejected.ReplayDigest);
+        Assert.Equal(PlayerSide.Player1, afterRejected.ActiveSeat);
+    }
+
 }
