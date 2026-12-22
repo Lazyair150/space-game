@@ -9,11 +9,11 @@
 
 现有 CauseEventId 表达同一命令内的直接因果边，能够追踪某个 PlanStep 及其附随的订单阶段、资源域提交和事实变化。但一份 SubmitPlan 可以包含多个 PlanStep，逐事件因果链没有共同的根身份，无法直接按整份 Intent 聚合所有 Kernel 事件。
 
-Authority 已有 seat-scoped IntentId 用于幂等去重，但它此前没有传入 Kernel 事件日志与回放命令。
+Authority 已有 seat-scoped IntentId 用于幂等去重。它与 OperationId 是不同身份：前者属于传输请求，后者属于权威 Kernel 命令；两者不应混用。
 
 ## 2. 决策
 
-1. Authority 在接受 SubmitPlan 前，按席位与 IntentId 生成稳定 OperationId：intent:{seat}:{intentId}。
+1. Kernel 在接受 SubmitPlan 后、执行前，按下一条 Kernel 修订序号生成稳定 OperationId：kernel.submit-plan:{nextRevision}。该 ID 在单场对局的命令流内唯一；不依赖客户端 IntentId、席位或随机数。
 2. OperationId 作为强类型值进入 KernelMatch.SubmitPlan，并由该命令的 TimingContext 持有。
 3. 该次 SubmitPlan 产生的每一条 LoggedKernelEvent 都记录相同 RootOperationId；不同 PlanStep 不生成彼此独立的根 ID。
 4. CauseEventId 继续表示直接因果边，不改成 OperationId，也不以根 ID 代替事件序号。
