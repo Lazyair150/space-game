@@ -192,7 +192,7 @@ internal static class AuthorityViewBuilder
             instance.Owner.Kind == SkillOwnerKind.Character
             && string.Equals(instance.Owner.OwnerId, characterOwnerId, StringComparison.Ordinal)));
         var currentWeaponLibrary = new SkillLibrary(currentWeaponOwnerId is null
-            ? []
+            ? Array.Empty<SkillInstance>()
             : state.SkillInstances.Values.Where(instance =>
                 instance.Owner.Kind == SkillOwnerKind.Weapon
                 && string.Equals(instance.Owner.OwnerId, currentWeaponOwnerId, StringComparison.Ordinal)));
