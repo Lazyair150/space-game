@@ -135,6 +135,15 @@ public sealed class SkillLibrary
         return new SkillLibrary(_instances.Values.Append(instance));
     }
 
+    /// <summary>Remove only an uninstalled inventory instance; installed slots keep a valid reference.</summary>
+    public SkillLibrary Remove(SkillInstanceId id, SkillInstallationRegistry installations)
+    {
+        ArgumentNullException.ThrowIfNull(installations);
+        if (installations.IsInstalled(id))
+            throw new InvalidOperationException($"Skill instance '{id}' is still installed in a role or weapon slot.");
+        return Remove(id);
+    }
+
     public SkillLibrary Remove(SkillInstanceId id)
     {
         if (!_instances.ContainsKey(id))
