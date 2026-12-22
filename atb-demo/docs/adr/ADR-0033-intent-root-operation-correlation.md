@@ -1,0 +1,36 @@
+# ADR-0033：多步骤 Intent 根 OperationId 与事件因果关联
+
+- 状态：已接受并实施（2026-12-22）
+- 范围：为一份多步骤战斗计划提供稳定根追踪身份；不合并 Kernel、CharacterDomain、ResourceWorld 的事件流或提交所有权。
+- 基线：skill-domain-rework。
+- 关联：ADR-0022、ADR-0027、ADR-0028、ADR-0032。
+
+## 1. 问题
+
+现有 CauseEventId 表达同一命令内的直接因果边，能够追踪某个 PlanStep 及其附随的订单阶段、资源域提交和事实变化。但一份 SubmitPlan 可以包含多个 PlanStep，逐事件因果链没有共同的根身份，无法直接按整份 Intent 聚合所有 Kernel 事件。
+
+Authority 已有 seat-scoped IntentId 用于幂等去重，但它此前没有传入 Kernel 事件日志与回放命令。
+
+## 2. 决策
+
+1. Authority 在接受 SubmitPlan 前，按席位与 IntentId 生成稳定 OperationId：intent:{seat}:{intentId}。
+2. OperationId 作为强类型值进入 KernelMatch.SubmitPlan，并由该命令的 TimingContext 持有。
+3. 该次 SubmitPlan 产生的每一条 LoggedKernelEvent 都记录相同 RootOperationId；不同 PlanStep 不生成彼此独立的根 ID。
+4. CauseEventId 继续表示直接因果边，不改成 OperationId，也不以根 ID 代替事件序号。
+5. DomainEvent、WorldCommitRecord 和 StateFactEntry 继续保存其既有 CauseEventId。需要跨域聚合时，沿 CauseEventId 回到 Kernel LoggedEvent，再读取 RootOperationId。
+6. KernelCommandRecord 将 RootOperationId 写入确定性回放命令；事件与命令的 canonical digest 在存在该字段时纳入其值。字段缺省时不写额外字节，以保留既有无 OperationId replay v1 日志的规范摘要兼容性。
+7. OperationId 仅存在于权威内部事件日志/回放，不加入 Public、Owner 或 Spectator 投影，不改变现有信息可见性。
+
+## 3. 范围边界
+
+- 首版只覆盖多步骤 SubmitPlan，这是本次已确认的整份 Intent 聚合追踪缺口。
+- BeginBattle、AdvanceTick、RescheduleTarget 等其他 IntentKind 不自动扩展；如未来有跨域排障需求，再单独提出具体追踪需求。
+- OperationId 不拥有状态，不负责授权、合法性、事务、提交、回滚或投影。
+- 不引入全局事件总线，不合并 KernelEvent、DomainEvent、WorldCommitRecord。
+- 不改变事件序号、CauseEventId 规则、公开 DTO、API 版本或回放格式版本。
+
+## 4. 验证
+
+- 新增 Kernel Replay 测试：一个多步骤计划的事件均带相同 RootOperationId。
+- 导出并重放后，事件序列、直接因果边与 RootOperationId 保持一致。
+- 现有无 OperationId 的命令和事件保持原 canonical 编码路径，不追加缺省字段字节。
