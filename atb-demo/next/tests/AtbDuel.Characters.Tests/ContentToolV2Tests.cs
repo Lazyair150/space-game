@@ -57,9 +57,9 @@ public sealed class ContentToolV2Tests
         Assert.Empty(parsed.Errors);
         var document = Assert.IsType<ContentPackV2>(parsed.Document);
 
-        Assert.Equal("2.6.0", document.ContentVersion);
+        Assert.Equal("2.7.0", document.ContentVersion);
         Assert.Equal("base", document.PackId);
-        Assert.Equal("2.6.0", document.Version);
+        Assert.Equal("2.7.0", document.Version);
         Assert.Equal(5, document.Shapes.Shapes.Count);
         Assert.Equal(30, document.Roles.Count);
         Assert.Equal(20, Producers(document).Count);
@@ -108,10 +108,10 @@ public sealed class ContentToolV2Tests
         var invalidPlan = ContentPackV2Codec.Parse(invalidGrant.ToJsonString());
         Assert.False(invalidPlan.Ok);
         Assert.Contains("skillOrderPlan.skillUnknown", invalidPlan.Errors.Select(error => error.Code));
-        var oldVersion = ContentPackV2Codec.Parse(normalized.Replace("\"contentVersion\": \"2.6.0\"", "\"contentVersion\": \"2.5.0\"", StringComparison.Ordinal));
+        var oldVersion = ContentPackV2Codec.Parse(normalized.Replace("\"contentVersion\": \"2.7.0\"", "\"contentVersion\": \"2.5.0\"", StringComparison.Ordinal));
         Assert.False(oldVersion.Ok);
         Assert.Contains("content.version.unsupported", oldVersion.Errors.Select(e => e.Code));
-        Assert.Equal("2.6.0", ContentPackV2.SupportedContentVersion);
+        Assert.Equal("2.7.0", ContentPackV2.SupportedContentVersion);
 
         var report = ContentBalanceAnalyzer.Analyze(document);
         Assert.Equal(hash, report.ContentHash);
