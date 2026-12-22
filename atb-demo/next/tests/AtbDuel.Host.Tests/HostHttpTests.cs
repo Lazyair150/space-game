@@ -71,9 +71,9 @@ public sealed class HostHttpTests
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
         Assert.Equal(AtbDuelApi.Version, meta.ApiVersion);
         Assert.False(meta.HotSeat);
-        Assert.Equal("2.6.0", meta.Content.ContentVersion);
+        Assert.Equal("2.7.0", meta.Content.ContentVersion);
         Assert.Equal("base", meta.Content.PackId);
-        Assert.Equal("2.6.0", meta.Content.Version);
+        Assert.Equal("2.7.0", meta.Content.Version);
         Assert.Equal(30, meta.Content.RoleCount);
         Assert.Equal(20, meta.Content.ProducerCount);
         Assert.Equal(3, meta.Content.WorkbenchCount);
@@ -634,7 +634,7 @@ public sealed class HostHttpTests
         Assert.Equal("atb-duel.readonly-replay.v1", replay.Format);
         Assert.True(replay.ReadOnly);
         Assert.Equal(AtbDuelApi.Version, replay.ApiVersion);
-        Assert.Equal("2.6.0", replay.ContentVersion);
+        Assert.Equal("2.7.0", replay.ContentVersion);
         Assert.Equal(ViewerScope.Player0, replay.Replay.Viewer);
         var owner = replay.Replay.FinalView.OwnUnits!.First();
         Assert.NotNull(owner.Domain.World);
