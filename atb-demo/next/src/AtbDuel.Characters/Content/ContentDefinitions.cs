@@ -60,7 +60,8 @@ public sealed record SkillDefinition(
 public sealed record SkillPowerTierDefinition(
     int Difficulty,
     int Value,
-    int MaxTargets);
+    int MaxTargets,
+    int MinimumTotalJars = 1);
 
 /// <summary>One order recipe available to one skill instance; it does not define the skill itself.</summary>
 public sealed record SkillOrderPlanDefinition(
