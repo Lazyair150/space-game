@@ -165,11 +165,16 @@ public sealed partial class AuthoritySession : IDisposable
             var characterOwnerId = unit.UnitId.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var characterSkills = unit.CharacterSkills.ToList();
             var role = unit.Domain.Role;
-            var roleSkillIds = (role.DefaultSkillIds ?? []).ToHashSet(StringComparer.Ordinal);
+            var roleSkillIdList = (role.DefaultSkillIds ?? []).ToArray();
+            var roleSkillIds = roleSkillIdList.ToHashSet(StringComparer.Ordinal);
+            if (roleSkillIds.Count != roleSkillIdList.Length)
+                throw new ArgumentException($"Role '{role.Id}' declares a character skill more than once.", nameof(setup));
+            var rolePlanIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var grant in role.DefaultSkillOrderPlans ?? [])
             {
-                if (grant is null || !roleSkillIds.Contains(grant.SkillDefinitionId))
-                    throw new ArgumentException($"Role '{role.Id}' has an order-plan grant for a skill it does not grant.", nameof(setup));
+                if (grant is null || !roleSkillIds.Contains(grant.SkillDefinitionId)
+                    || string.IsNullOrWhiteSpace(grant.Id) || !rolePlanIds.Add(grant.Id))
+                    throw new ArgumentException($"Role '{role.Id}' has an invalid or duplicate order-plan grant.", nameof(setup));
             }
 
             // Role templates grant character-owned skill instances. Preparation may already
@@ -222,13 +227,18 @@ public sealed partial class AuthoritySession : IDisposable
             {
                 if (weapon is null) return;
                 var ownerRef = SkillOwnerRef.Weapon($"unit:{unit.UnitId}/weapon:{ordinal}");
-                var weaponSkillIds = (weapon.DefaultSkillIds ?? [])
+                var weaponSkillIdList = (weapon.DefaultSkillIds ?? [])
                     .Concat(weapon.AdditionalSkillIds ?? [])
-                    .ToHashSet(StringComparer.Ordinal);
+                    .ToArray();
+                var weaponSkillIds = weaponSkillIdList.ToHashSet(StringComparer.Ordinal);
+                if (weaponSkillIds.Count != weaponSkillIdList.Length)
+                    throw new ArgumentException($"Weapon '{weapon.Id}' grants the same skill more than once.", nameof(setup));
+                var weaponPlanIds = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var grant in weapon.DefaultSkillOrderPlans ?? [])
                 {
-                    if (grant is null || !weaponSkillIds.Contains(grant.SkillDefinitionId))
-                        throw new ArgumentException($"Weapon '{weapon.Id}' has an order-plan grant for a skill it does not grant.", nameof(setup));
+                    if (grant is null || !weaponSkillIds.Contains(grant.SkillDefinitionId)
+                        || string.IsNullOrWhiteSpace(grant.Id) || !weaponPlanIds.Add(grant.Id))
+                        throw new ArgumentException($"Weapon '{weapon.Id}' has an invalid or duplicate order-plan grant.", nameof(setup));
                 }
 
                 foreach (var definitionId in weaponSkillIds.OrderBy(id => id, StringComparer.Ordinal))
