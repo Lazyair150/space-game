@@ -33,5 +33,41 @@ jobs:
         run: dotnet restore AtbDuel.Next.slnx
       - name: Build
         run: dotnet build AtbDuel.Next.slnx --configuration Release --no-restore
+      - name: Setup Node 22 for Host browser smoke
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Host browser script syntax
+        run: |
+          node --check src/AtbDuel.Host/wwwroot/app.js
+          node --check tests/browser/HostBrowserSmoke.mjs
+      - name: Browser E2E for Host skill-plan workflow
+        shell: bash
+        env:
+          ATBDUEL_HOST_FIXTURE_MODE: "1"
+          ATBDUEL_HOST_URL: http://127.0.0.1:5188
+        run: |
+          set -euo pipefail
+          dotnet run --project src/AtbDuel.Host/AtbDuel.Host.csproj --configuration Release --no-build --no-restore > /tmp/atb-host.log 2>&1 &
+          host_pid=$!
+          browser_pid=""
+          trap 'kill "$host_pid" 2>/dev/null || true; if [ -n "$browser_pid" ]; then kill "$browser_pid" 2>/dev/null || true; fi' EXIT
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --max-time 5 --fail --silent http://127.0.0.1:5188/api/meta > /tmp/atb-meta.json; then ready=1; break; fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then cat /tmp/atb-host.log; exit 1; fi
+          browser_bin="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          test -n "$browser_bin"
+          "$browser_bin" --headless=new --no-sandbox --disable-dev-shm-usage --disable-gpu --no-first-run --no-default-browser-check --remote-debugging-port=9224 --remote-allow-origins='*' --user-data-dir=/tmp/atb-browser-profile http://127.0.0.1:5188/ > /tmp/atb-browser.log 2>&1 &
+          browser_pid=$!
+          browser_ready=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:9224/json/version > /tmp/atb-browser-version.json; then browser_ready=1; break; fi
+            sleep 0.2
+          done
+          if [ "$browser_ready" -ne 1 ]; then cat /tmp/atb-browser.log; exit 1; fi
+          node tests/browser/HostBrowserSmoke.mjs
       - name: Test
         run: dotnet test --solution AtbDuel.Next.slnx --configuration Release --no-build --no-restore

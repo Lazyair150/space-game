@@ -39,6 +39,7 @@ public sealed class HostHttpTests
             var html = await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
             Assert.Contains("ATB 双人对决", html, StringComparison.Ordinal);
             Assert.Contains("/app.js", html, StringComparison.Ordinal);
+            Assert.Contains("telemetryPanel", html, StringComparison.Ordinal);
         }
 
         using (var script = await client.GetAsync("/app.js", TestContext.Current.CancellationToken))
@@ -62,12 +63,17 @@ public sealed class HostHttpTests
             Assert.Contains("cause-link", js, StringComparison.Ordinal);
             Assert.Contains("appendOrderStageSummary", js, StringComparison.Ordinal);
             Assert.Contains("metaMode", js, StringComparison.Ordinal);
+            Assert.Contains("appendSkillInstanceCatalog", js, StringComparison.Ordinal);
+            Assert.Contains("minimumTotalJars", js, StringComparison.Ordinal);
+            Assert.Contains("renderTelemetry", js, StringComparison.Ordinal);
+
         }
 
         using (var css = await client.GetAsync("/styles.css", TestContext.Current.CancellationToken))
         {
             Assert.Equal(HttpStatusCode.OK, css.StatusCode);
             Assert.Contains(".units", await css.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+            Assert.Contains(".telemetry-grid", await css.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
         }
 
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
@@ -90,6 +96,10 @@ public sealed class HostHttpTests
         Assert.Equal(AuthoritySessionStatus.Active, initial.View!.Status);
         Assert.Equal(ViewerScope.Player0, initial.View!.Viewer);
         Assert.True(initial.AwaitingHuman);
+        Assert.NotNull(initial.Telemetry);
+        Assert.Equal(ViewerScope.Player0, initial.Telemetry!.Viewer);
+        Assert.Equal(initial.Events.Count, initial.Telemetry.EventCount);
+        Assert.Equal(initial.View!.Battle.Revision, initial.Telemetry.PublicRevision);
         Assert.Equal(1, initial.View!.Battle.PendingUnitId);
         Assert.NotNull(initial.AvailableActions);
         Assert.Contains(
@@ -759,6 +769,9 @@ public sealed class HostHttpTests
         // Handoff privacy boundary: the previous seat's private state must not be serialized
         // while the other seat is pending.
         Assert.Equal(ViewerScope.Spectator, player1Pending.View!.Viewer);
+        Assert.NotNull(player1Pending.Telemetry);
+        Assert.Equal(ViewerScope.Spectator, player1Pending.Telemetry!.Viewer);
+        Assert.Equal(player1Pending.Events.Count, player1Pending.Telemetry.EventCount);
         Assert.Null(player1Pending.View!.OwnUnits);
         Assert.Null(player1Pending.Draft);
         Assert.Null(player1Pending.PlanPreview);
@@ -773,6 +786,8 @@ public sealed class HostHttpTests
         Assert.Equal(PlayerSide.Player1, handed.PendingSeat);
         Assert.True(handed.AwaitingHuman);
         Assert.Equal(ViewerScope.Player1, handed.View!.Viewer);
+        Assert.NotNull(handed.Telemetry);
+        Assert.Equal(ViewerScope.Player1, handed.Telemetry!.Viewer);
         Assert.NotNull(handed.View!.OwnUnits);
         Assert.NotEmpty(handed.AvailableActions ?? []);
 

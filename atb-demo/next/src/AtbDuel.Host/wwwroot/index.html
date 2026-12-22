@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ATB 双人对决 · 双人热座</title>
-  <link rel="stylesheet" href="/styles.css?v=20261221-resflow1" />
-  <script src="/app.js?v=20261221-resflow1" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261222-acceptance1" />
+  <script src="/app.js?v=20261222-acceptance1" defer></script>
 </head>
 <body>
 <header class="topbar">
@@ -112,6 +112,16 @@
   </section>
 
   <aside class="side-col">
+    <section class="panel telemetry-panel" id="telemetryPanel" hidden>
+      <div class="panel-head">
+        <div>
+          <div class="eyebrow">MATCH TELEMETRY / VIEWER SAFE</div>
+          <h2>对局运行统计</h2>
+        </div>
+        <span class="pill" id="telemetryRevision">Rev —</span>
+      </div>
+      <div id="telemetrySummary"></div>
+    </section>
     <section class="panel timeline-panel">
       <div class="panel-head">
         <div>

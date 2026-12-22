@@ -806,3 +806,23 @@ select option, select optgroup { background: #1a2130; color: var(--ink); }
 #prepRoot .handoff-card { border-color: var(--gold-soft); background: linear-gradient(180deg, #1d2534, #151b27); }
 #prepRoot .handoff-card .seat-badge { border-color: var(--gold-soft); background: rgba(210,173,104,.12); color: var(--gold); }
 #prepRoot .prep-banner.prep-roster-bar { background: rgba(210,173,104,.08); }
+
+
+/* Runtime acceptance: owner-visible skill instance catalog and live telemetry. */
+.skill-source-label { margin: 6px 0 4px; color: #9fc7e8; font-size: 11px; font-weight: 700; }
+.skill-instance-card { border: 1px solid #33445c; border-radius: 8px; padding: 7px 9px; margin: 5px 0; background: #111a28; }
+.skill-instance-title { color: var(--ink); font-size: 12px; font-weight: 700; }
+.skill-instance-meta { color: var(--muted); font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.skill-plan-row { margin-top: 5px; padding: 5px 7px; border-left: 2px solid var(--gold-soft); border-radius: 0 5px 5px 0; background: rgba(210,173,104,.06); color: var(--ink-soft); font-size: 10.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.skill-plan-empty { margin-top: 5px; color: #e0a654; font-size: 10.5px; }
+.telemetry-panel { position: sticky; top: 12px; }
+.telemetry-meta { color: var(--muted); font-size: 10px; margin: -2px 0 8px; }
+.telemetry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.telemetry-metric { min-width: 0; padding: 6px 7px; border: 1px solid #34435a; border-radius: 7px; background: #131c2a; display: flex; flex-direction: column; gap: 2px; }
+.telemetry-metric span { color: var(--muted); font-size: 9.5px; }
+.telemetry-metric b { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+.telemetry-breakdown { margin-top: 7px; border-top: 1px solid var(--line); padding-top: 6px; }
+.telemetry-breakdown summary { color: var(--gold); font-size: 11px; cursor: pointer; }
+.telemetry-row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; color: var(--ink-soft); font-size: 10.5px; border-bottom: 1px dashed rgba(49,59,77,.55); }
+.telemetry-row b { color: var(--ink); font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .telemetry-panel { position: static; } .telemetry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
