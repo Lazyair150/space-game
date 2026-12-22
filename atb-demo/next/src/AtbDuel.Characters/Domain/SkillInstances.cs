@@ -56,7 +56,7 @@ public sealed record SkillInstance(
                 throw new ArgumentException($"Duplicate order plan id '{plan.Id}'.", nameof(OrderPlans));
         }
 
-        return this with { OrderPlans = OrderPlans.ToArray() };
+        return this with { OrderPlans = Array.AsReadOnly(OrderPlans.ToArray()) };
     }
 
     public SkillOrderPlanDefinition? FindPlan(string planId) =>
@@ -84,7 +84,7 @@ public sealed class SkillLibrary
     }
 
     public IReadOnlyCollection<SkillInstance> Instances =>
-        _instances.Values.OrderBy(item => item.Id.Value, StringComparer.Ordinal).ToArray();
+        Array.AsReadOnly(_instances.Values.OrderBy(item => item.Id.Value, StringComparer.Ordinal).ToArray());
 
     public bool TryGet(SkillInstanceId id, out SkillInstance instance) =>
         _instances.TryGetValue(id, out instance!);
@@ -130,7 +130,7 @@ public sealed class CharacterSkillLibrary
 
     /// <summary>Read-only concatenated view; underlying SkillInstance references and identities are preserved.</summary>
     public IReadOnlyList<SkillInstance> Available =>
-        CharacterSkills.Instances.Concat(CurrentWeaponSkills.Instances).ToArray();
+        Array.AsReadOnly(CharacterSkills.Instances.Concat(CurrentWeaponSkills.Instances).ToArray());
 }
 
 /// <summary>Resolves only an exact authored difficulty tier; no implicit scaling formula is applied.</summary>
