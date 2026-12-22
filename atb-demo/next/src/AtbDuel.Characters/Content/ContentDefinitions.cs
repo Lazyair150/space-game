@@ -69,6 +69,13 @@ public sealed record SkillOrderPlanDefinition(
     string OrderDefinitionId,
     int Difficulty);
 
+/// <summary>Content grant that materializes an order plan on each matching owned skill instance.</summary>
+public sealed record SkillOrderPlanGrantDefinition(
+    string SkillDefinitionId,
+    string Id,
+    string OrderDefinitionId,
+    int Difficulty);
+
 public enum ProducerOutputKind
 {
     Liquid = 0,
@@ -171,7 +178,8 @@ public sealed record RoleCoreDefinition(
     RoleWorldConstructDefinition World,
     string Persona,
     RoleConstructDefaults? Defaults = null,
-    IReadOnlyList<string>? DefaultSkillIds = null)
+    IReadOnlyList<string>? DefaultSkillIds = null,
+    IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null)
 {
     public ShapeId Shape => World.Shape;
 
