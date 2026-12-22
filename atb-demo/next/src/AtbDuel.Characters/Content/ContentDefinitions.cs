@@ -189,5 +189,4 @@ public sealed record CharacterContentPack(
     IReadOnlyList<SkillDefinition> Skills,
     IReadOnlyList<ProducerModuleDefinition>? ProducerLibrary = null,
     IReadOnlyList<WorkbenchModuleDefinition>? WorkbenchLibrary = null,
-    IReadOnlyList<OrderModuleDefinition>? OrderLibrary = null,
-    IReadOnlyList<SkillOrderPlanDefinition>? SkillOrderPlans = null);
+    IReadOnlyList<OrderModuleDefinition>? OrderLibrary = null);
