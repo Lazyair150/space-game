@@ -2037,7 +2037,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
       const orderDefinition = (prep.orders ?? []).find(order => order.definitionId === plan.orderDefinitionId);
       const skillDefinition = prepSkill(prep, skill.definitionId);
       const tier = skillDefinition?.powerTiers?.find(item => item.difficulty === plan.difficulty);
-      const profile = plan.effectProfile ?? tier?.effectProfile;
+      const profile = { ...(tier?.effectProfile ?? {}), ...(plan.effectProfile ?? {}) };
       const effectValue = profile?.value
         ?? (profile?.effectMultiplier != null
           ? Math.max(1, Math.round((skillDefinition?.value ?? tier?.value ?? 0) * profile.effectMultiplier))
