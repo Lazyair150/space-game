@@ -105,10 +105,12 @@ public sealed class ContentToolV2Tests
         Assert.All(planGrants, grant =>
         {
             var skill = document.Skills.Single(item => item.Id == grant.SkillDefinitionId);
-            var tier = skill.PowerTiers!.Single(item => item.Difficulty == grant.Difficulty);
             var order = Orders(document).Single(item => item.DefinitionId == grant.OrderDefinitionId);
+            var totalJars = order.Requirements.Sum(requirement => (long)requirement.Count);
+            var tier = SkillPowerTierResolver.ResolveForResourceDemand(skill, totalJars);
+            Assert.NotNull(tier);
             Assert.Equal(order.Difficulty, grant.Difficulty);
-            Assert.True(order.Requirements.Sum(requirement => requirement.Count) >= tier.MinimumTotalJars);
+            Assert.True(totalJars >= tier!.MinimumTotalJars);
         });
         Assert.All(document.Roles, role => Assert.Null(role.World.Order.SkillId));
 
@@ -140,7 +142,9 @@ public sealed class ContentToolV2Tests
         Assert.All(planGrants, grant =>
         {
             var skill = document.Skills.Single(item => item.Id == grant.SkillDefinitionId);
-            Assert.Contains(skill.PowerTiers!, tier => tier.Difficulty == grant.Difficulty);
+            var order = Orders(document).Single(item => item.DefinitionId == grant.OrderDefinitionId);
+            var totalJars = order.Requirements.Sum(requirement => (long)requirement.Count);
+            Assert.NotNull(SkillPowerTierResolver.ResolveForResourceDemand(skill, totalJars));
         });
         Assert.Equal("unmapped (Q5/DG5 pending)", report.RewardMapping);
         Assert.Equal(60, report.Combinations.TotalCombinations);
