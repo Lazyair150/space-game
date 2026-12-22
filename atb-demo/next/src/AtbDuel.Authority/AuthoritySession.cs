@@ -37,7 +37,6 @@ public sealed partial class AuthoritySession : IDisposable
     private readonly Dictionary<UnitId, (string? Id, string? Name)> _roleIdentities;
     private readonly AuthorityProjector _projector;
     private readonly AuthorityControllerRegistry _controllers = new();
-    private readonly List<Action<AuthoritySession>> _history = [];
     private readonly AuthorityIntentLedger _intents;
     private readonly AuthorityOrderPort _orderBridge;
     private readonly AuthorityPreviewForks _previewForks;
@@ -54,7 +53,7 @@ public sealed partial class AuthoritySession : IDisposable
     private AuthoritySession(AuthoritySetup setup)
     {
         _setup = setup;
-        _intents = new AuthorityIntentLedger(_history);
+        _intents = new AuthorityIntentLedger();
         _sides = [];
         _roleIdentities = [];
         var weaponIds = new Dictionary<UnitId, IReadOnlyDictionary<int, string>>();
