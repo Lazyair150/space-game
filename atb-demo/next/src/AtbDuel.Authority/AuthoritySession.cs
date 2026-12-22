@@ -641,7 +641,9 @@ public sealed partial class AuthoritySession : IDisposable
                 s.ActionId,
                 s.TargetUnitId is int target ? new UnitId(target) : null,
                 s.OptionId,
-                s.OptionVersion))
+                s.OptionVersion,
+                s.SkillInstanceId,
+                s.SkillOrderPlanId))
             .ToArray();
         var beforeViews = CaptureViews();
         var beforeEvents = CaptureEvents();
