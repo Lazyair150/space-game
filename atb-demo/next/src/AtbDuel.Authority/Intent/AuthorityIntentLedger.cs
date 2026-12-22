@@ -117,6 +117,8 @@ internal sealed class AuthorityIntentLedger
             TargetUnitId = step.TargetUnitId,
             OptionId = step.OptionId,
             OptionVersion = step.OptionVersion,
+            SkillInstanceId = step.SkillInstanceId,
+            SkillOrderPlanId = step.SkillOrderPlanId,
         };
 
     private static string SeatIntentKey(PlayerSide seat, string intentId)
