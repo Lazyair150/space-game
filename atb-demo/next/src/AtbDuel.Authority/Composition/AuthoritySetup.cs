@@ -27,7 +27,7 @@ public sealed record DuelWeaponDefinition(
     IReadOnlyList<string>? DefaultSkillIds = null,
     IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null,
     IReadOnlyList<string>? AdditionalSkillIds = null,
-    int SkillSlotCapacity = 1);
+    int SkillSlotCapacity = 4);
 
 /// <summary>
 /// One unit composed by the authority: public battle seed values + its character-domain setup
