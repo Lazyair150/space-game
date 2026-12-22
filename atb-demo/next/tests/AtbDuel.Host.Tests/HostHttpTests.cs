@@ -62,6 +62,10 @@ public sealed class HostHttpTests
             Assert.Contains("cause-link", js, StringComparison.Ordinal);
             Assert.Contains("appendOrderStageSummary", js, StringComparison.Ordinal);
             Assert.Contains("metaMode", js, StringComparison.Ordinal);
+            Assert.Contains("appendSkillInstanceCatalog", js, StringComparison.Ordinal);
+            Assert.Contains("minimumTotalJars", js, StringComparison.Ordinal);
+            Assert.Contains("renderTelemetry", js, StringComparison.Ordinal);
+            Assert.Contains("telemetryPanel", html, StringComparison.Ordinal);
         }
 
         using (var css = await client.GetAsync("/styles.css", TestContext.Current.CancellationToken))
@@ -90,6 +94,10 @@ public sealed class HostHttpTests
         Assert.Equal(AuthoritySessionStatus.Active, initial.View!.Status);
         Assert.Equal(ViewerScope.Player0, initial.View!.Viewer);
         Assert.True(initial.AwaitingHuman);
+        Assert.NotNull(initial.Telemetry);
+        Assert.Equal(ViewerScope.Player0, initial.Telemetry!.Viewer);
+        Assert.Equal(initial.Events.Count, initial.Telemetry.EventCount);
+        Assert.Equal(initial.View!.Battle.Revision, initial.Telemetry.PublicRevision);
         Assert.Equal(1, initial.View!.Battle.PendingUnitId);
         Assert.NotNull(initial.AvailableActions);
         Assert.Contains(
