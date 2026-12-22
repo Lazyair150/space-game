@@ -263,7 +263,9 @@ public sealed class PreparationSession
             return Reject(PreparationRejectCode.CellOutOfRange);
         }
 
-        if (!TryResolveSkillOrderPlans(seatIndex, selection.SkillOrderPlans, out var updatedInventory, out var orderPlanReject))
+        if (!TryResolveSkillLevels(seatIndex, selection.SkillLevels, out var leveledInventory, out var levelReject))
+            return Reject(levelReject);
+        if (!TryResolveSkillOrderPlans(seatIndex, selection.SkillOrderPlans, leveledInventory, out var updatedInventory, out var orderPlanReject))
             return Reject(orderPlanReject);
 
         own[slotIndex] = new Selection(
@@ -571,13 +573,50 @@ public sealed class PreparationSession
         return new SkillLibrary(instances);
     }
 
-    private bool TryResolveSkillOrderPlans(
+    private bool TryResolveSkillLevels(
         int seatIndex,
-        IReadOnlyList<PreparationSkillOrderPlanSelection>? selections,
+        IReadOnlyList<PreparationSkillLevelSelection>? selections,
         out SkillLibrary updatedInventory,
         out PreparationRejectCode reject)
     {
         var currentInventory = _skillInventories[seatIndex];
+        updatedInventory = currentInventory;
+        reject = PreparationRejectCode.None;
+        if (selections is null)
+            return true;
+
+        var levels = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var selection in selections)
+        {
+            if (selection is null
+                || string.IsNullOrWhiteSpace(selection.SkillInstanceId)
+                || !currentInventory.Contains(new SkillInstanceId(selection.SkillInstanceId)))
+            {
+                reject = PreparationRejectCode.SkillNotFound;
+                return false;
+            }
+            if (selection.Level < 1 || !levels.TryAdd(selection.SkillInstanceId, selection.Level))
+            {
+                reject = PreparationRejectCode.InvalidLoadout;
+                return false;
+            }
+        }
+
+        updatedInventory = new SkillLibrary(currentInventory.Instances.Select(instance =>
+            levels.TryGetValue(instance.Id.Value, out var level)
+                ? (instance with { Level = level }).Validate()
+                : instance));
+        return true;
+    }
+
+    private bool TryResolveSkillOrderPlans(
+        int seatIndex,
+        IReadOnlyList<PreparationSkillOrderPlanSelection>? selections,
+        SkillLibrary sourceInventory,
+        out SkillLibrary updatedInventory,
+        out PreparationRejectCode reject)
+    {
+        var currentInventory = sourceInventory;
         updatedInventory = currentInventory;
         reject = PreparationRejectCode.None;
         if (selections is null)
