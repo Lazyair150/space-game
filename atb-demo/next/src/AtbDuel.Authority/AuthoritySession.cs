@@ -159,6 +159,7 @@ public sealed partial class AuthoritySession : IDisposable
             foreach (var skill in unit.CharacterSkills ?? [])
             {
                 var validated = skill.Validate();
+                ValidateSkillInstanceDefinition(validated, setup.Skills);
                 if (validated.Owner.Kind != SkillOwnerKind.Character
                     || !string.Equals(validated.Owner.OwnerId, characterOwnerId, StringComparison.Ordinal))
                     throw new ArgumentException($"Character skill '{validated.Id}' must belong to character '{characterOwnerId}'.", nameof(setup));
@@ -197,6 +198,7 @@ public sealed partial class AuthoritySession : IDisposable
                     }
 
                     var instance = new SkillInstance(id, definitionId, ownerRef, plans).Validate();
+                    ValidateSkillInstanceDefinition(instance, setup.Skills);
                     if (!instances.TryAdd(id.Value, instance))
                         throw new ArgumentException($"Duplicate skill instance id '{id}'.", nameof(setup));
                 }
@@ -204,6 +206,28 @@ public sealed partial class AuthoritySession : IDisposable
         }
 
         return instances;
+    }
+
+    private static void ValidateSkillInstanceDefinition(
+        SkillInstance instance,
+        IReadOnlyDictionary<string, SkillDefinition> definitions)
+    {
+        if (!definitions.TryGetValue(instance.DefinitionId, out var definition))
+            throw new ArgumentException($"Skill instance '{instance.Id}' references unknown definition '{instance.DefinitionId}'.");
+
+        var tierErrors = SkillPowerTierResolver.Validate(definition);
+        if (tierErrors.Count > 0)
+            throw new ArgumentException($"Skill definition '{definition.Id}' has invalid power tiers: {string.Join("; ", tierErrors)}.");
+
+        if (definition.PowerTiers is { Count: > 0 })
+        {
+            foreach (var plan in instance.OrderPlans)
+            {
+                if (!definition.PowerTiers.Any(tier => tier.Difficulty == plan.Difficulty))
+                    throw new ArgumentException(
+                        $"Skill instance '{instance.Id}' plan '{plan.Id}' has no matching power tier for difficulty {plan.Difficulty}.");
+            }
+        }
     }
 
     private static WeaponProfile? BuildWeaponProfile(AuthorityUnitSetup unit, DuelWeaponDefinition? weapon, int ordinal)
