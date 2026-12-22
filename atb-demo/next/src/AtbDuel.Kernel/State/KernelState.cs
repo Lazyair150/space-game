@@ -204,7 +204,8 @@ internal readonly record struct UnitSeed(
     int WeaponTickModifier = 0,
     bool Dead = false,
     WeaponProfile? CurrentWeapon = null,
-    WeaponProfile? ReserveWeapon = null)
+    WeaponProfile? ReserveWeapon = null,
+    IReadOnlyList<string>? CharacterSkillIds = null)
 {
     /// <summary>Convenience seed for timing-focused tests: player 0, cell = id, 1 HP.</summary>
     public static UnitSeed Of(int id, int baseTick, int weaponTickModifier = 0, bool dead = false)
@@ -221,6 +222,7 @@ internal readonly record struct UnitSeed(
         int weaponTickModifier = 0,
         bool dead = false,
         WeaponProfile? currentWeapon = null,
-        WeaponProfile? reserveWeapon = null)
-        => new(new UnitId(id), side, cell, baseTick, maxHp, hp ?? (dead ? 0 : maxHp), weaponTickModifier, dead, currentWeapon, reserveWeapon);
+        WeaponProfile? reserveWeapon = null,
+        IReadOnlyList<string>? characterSkillIds = null)
+        => new(new UnitId(id), side, cell, baseTick, maxHp, hp ?? (dead ? 0 : maxHp), weaponTickModifier, dead, currentWeapon, reserveWeapon, characterSkillIds);
 }
