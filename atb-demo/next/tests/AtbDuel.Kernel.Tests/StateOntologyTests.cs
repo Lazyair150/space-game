@@ -19,14 +19,16 @@ public sealed class StateOntologyTests
 
     private static KernelMatch Start(
         WeaponProfile? reserve = null,
-        bool registerOrder = false)
+        bool registerOrder = false,
+        int actorCell = 1,
+        int targetCell = 4,
+        int targetHp = 20)
     {
         var match = KernelMatch.Create(
             3,
             [
-                UnitSeed.Battle(1, KernelSide.Player0, 1, 1, 10, currentWeapon: Blade, reserveWeapon: reserve),
-                UnitSeed.Battle(4, KernelSide.Player1, 4, 100, 20),
-            ],
+                UnitSeed.Battle(1, KernelSide.Player0, actorCell, 1, 10, currentWeapon: Blade, reserveWeapon: reserve),
+                UnitSeed.Battle(4, KernelSide.Player1, targetCell, 100, targetHp),
             skills: Skills);
         if (registerOrder)
         {
@@ -119,9 +121,10 @@ public sealed class StateOntologyTests
         Assert.True(facts.Query(StateSubjects.Unit(Id(1))).Exists);
         Assert.True(facts.Query(StateSubjects.ActionSlot(Id(1), ActionLockSlot.Combat)).Exists);
         Assert.True(facts.Query(StateSubjects.ActionSlot(Id(1), ActionLockSlot.Prep)).Exists);
-        Assert.True(facts.Query(StateSubjects.Ability(Id(1), "weapon:1")).Exists);
+        var weaponSubject = StateSubjects.Weapon(Id(1), new WeaponInstanceId(Id(1), 1));
+        Assert.True(facts.Query(weaponSubject).Exists);
         Assert.True(facts.Query(StateSubjects.Ability(Id(1), "order:77")).Exists);
-        Assert.True(match.State.Registry.IsRegistered(StateSubjects.Ability(Id(1), "weapon:1")));
+        Assert.True(match.State.Registry.IsRegistered(weaponSubject));
 
         Assert.False(match.RegisterOrderAbility(1, 77));
         Assert.False(match.RegisterOrderAbility(1, 78));
