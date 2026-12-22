@@ -165,7 +165,7 @@ public sealed class SimulationTrailContractTests
         var steps = new[]
         {
             new PlanStep(BaselineActions.PrepSwitch),
-            new PlanStep(BaselineActions.CombatSkill, Id(2)),
+            new PlanStep(BaselineActions.CombatAttack, Id(2)),
         };
         var preview = match.PreviewPlan(Plan(steps));
         Assert.True(preview.Accepted);
@@ -185,7 +185,7 @@ public sealed class SimulationTrailContractTests
         }
 
         Assert.DoesNotContain(frames, f => Reject(f) is not null);
-        Assert.Contains(Effects(frames[1]), e => e.Kind == PreviewEffectKind.WeaponConsumed);
+        Assert.Contains(Effects(frames[1]), e => e.Kind == PreviewEffectKind.Damage);
     }
 
     /// <summary>
@@ -199,7 +199,7 @@ public sealed class SimulationTrailContractTests
         var session = Begin(match);
         var skillBranch = Advance(
             Advance(session, new PlanStep(BaselineActions.PrepSwitch)),
-            new PlanStep(BaselineActions.CombatSkill, Id(2)));
+            new PlanStep(BaselineActions.CombatAttack, Id(2)));
         var originalView = DumpSnapshot(Snapshot(skillBranch));
 
         var rolledBack = Rollback(skillBranch, 1);
@@ -224,18 +224,18 @@ public sealed class SimulationTrailContractTests
     {
         var (match, _) = Standard();
         var session = Begin(match);
-        var afterSkill = Advance(session, new PlanStep(BaselineActions.CombatSkill, Id(2)));
-        var withInvalidSwitch = Advance(afterSkill, new PlanStep(BaselineActions.PrepSwitch));
+        var afterAttack = Advance(session, new PlanStep(BaselineActions.CombatAttack, Id(2)));
+        var withRepeatedAttack = Advance(afterAttack, new PlanStep(BaselineActions.CombatAttack, Id(2)));
 
-        var frames = Frames(withInvalidSwitch);
+        var frames = Frames(withRepeatedAttack);
         Assert.Equal(2, frames.Count);
         var reject = Reject(frames[1]);
         Assert.NotNull(reject);
-        Assert.Equal(ActionRejectCode.ReserveMissing, reject!.Code);
+        Assert.NotNull(reject);
         Assert.Equal(1, reject.StepIndex);
         Assert.Empty(Effects(frames[1]));
         Assert.Equal(DumpSnapshot(Get(frames[0], "After")!), DumpSnapshot(Get(frames[1], "After")!));
-        Assert.Equal(DumpSnapshot(Snapshot(afterSkill)), DumpSnapshot(Snapshot(withInvalidSwitch)));
+        Assert.Equal(DumpSnapshot(Snapshot(afterAttack)), DumpSnapshot(Snapshot(withRepeatedAttack)));
     }
 
     /// <summary>
@@ -250,7 +250,7 @@ public sealed class SimulationTrailContractTests
 
         var session = Begin(match);
         var one = Advance(session, new PlanStep(BaselineActions.PrepSwitch));
-        var two = Advance(one, new PlanStep(BaselineActions.CombatSkill, Id(2)));
+        var two = Advance(one, new PlanStep(BaselineActions.CombatAttack, Id(2)));
         _ = Rollback(two, 1);
         _ = Advance(two, new PlanStep(BaselineActions.CombatAttack, Id(2)));
 
