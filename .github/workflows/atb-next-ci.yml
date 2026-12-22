@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - skill-domain-rework
+      - 'zcode+'
     paths:
       - "atb-demo/**"
       - ".github/workflows/atb-next-ci.yml"
