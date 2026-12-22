@@ -7,7 +7,7 @@ namespace AtbDuel.Authority;
 /// <summary>
 /// One concrete, owner-visible next action admitted by the authoritative rule pipeline. A null
 /// target means the action is targetless (for example a group or random weapon attack); the UI
-/// must not invent a single target for it. Skill metadata is present only for combat.skill.
+/// must not invent a single target for it. Skill metadata is projected for both direct and order-backed skill candidates.
 /// </summary>
 public sealed record AuthorityActionCandidate
 {
@@ -99,7 +99,7 @@ public sealed partial class AuthoritySession
                     && source.WeaponSkill?.SkillInstanceId is { } skillInstanceId
                     && _skillInstances.TryGetValue(skillInstanceId, out var skillInstance))
                 {
-                    var actorState = state.Battle.Find(simulation.ActorId);
+                    var actorState = state.Find(simulation.ActorId);
                     var ownerAvailable = skillInstance.Owner.Kind == SkillOwnerKind.Character
                         ? string.Equals(skillInstance.Owner.OwnerId, simulation.ActorId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
                         : actorState?.Current is { } currentWeapon
