@@ -145,7 +145,7 @@ public sealed class PublicSurfaceTests
             "static class CoreCapabilityIds",
             "  const CombatAttack : String = core.combat.attack",
             "  const CombatOrder : String = core.combat.order",
-            "  const CombatSkill : String = core.combat.skill",
+            "  const CombatUseSkill : String = core.combat.use_skill",
             "  const PrepSwap : String = core.prep.swap",
             "  const PrepSwitch : String = core.prep.switch",
             "class IntentAck",
