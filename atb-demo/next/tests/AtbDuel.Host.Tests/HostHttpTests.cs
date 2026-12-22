@@ -107,7 +107,8 @@ public sealed class HostHttpTests
         Assert.Contains(producers, p => p.Producer is { OutputKind: 2, Shape: "wood", Liquid: 0 });
         Assert.Contains(producers, p => p.Producer is { OutputKind: 0, Shape: null, Liquid: (int)LiquidKind.Yin });
         Assert.NotEmpty(own.Domain.Readouts);
-        Assert.Contains(own.Domain.Readouts, r => r.Skill?.SkillId == "sk_axe");
+        Assert.Contains(own.CharacterSkills, skill => skill.DefinitionId == "sk_axe");
+        Assert.Contains(initial.AvailableActions!, candidate => candidate.ActionId == "combat.use_skill" && candidate.SkillInstanceId is not null && candidate.SkillOrderPlanId is not null);
         Assert.All(initial.View!.OwnUnits, u => Assert.Equal(4, u.Domain.Modules.Count));
         Assert.All(initial.View!.OwnUnits, u => Assert.NotEmpty(u.Domain.Readouts));
         var initialStateJson = await client.GetStringAsync("/api/state", TestContext.Current.CancellationToken);
