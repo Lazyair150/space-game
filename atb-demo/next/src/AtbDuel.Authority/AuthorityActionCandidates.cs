@@ -67,7 +67,9 @@ public sealed partial class AuthoritySession
                         step.ActionId,
                         step.TargetUnitId is int target ? new UnitId(target) : null,
                         step.OptionId,
-                        step.OptionVersion));
+                        step.OptionVersion,
+                        step.SkillInstanceId,
+                        step.SkillOrderPlanId));
                     if (simulation.Frames.Count == 0 || simulation.Frames[^1].Reject is not null)
                     {
                         // Accepted drafts are executable by construction; fail closed if that invariant
@@ -199,13 +201,17 @@ public sealed partial class AuthoritySession
         string actionId,
         int? target,
         int? optionId = null,
-        string? optionVersion = null)
+        string? optionVersion = null,
+        string? skillInstanceId = null,
+        string? skillOrderPlanId = null)
     {
         var next = simulation.Advance(new PlanStep(
             actionId,
             target is int unitId ? new UnitId(unitId) : null,
             optionId,
-            optionVersion));
+            optionVersion,
+            skillInstanceId,
+            skillOrderPlanId));
         var frame = next.Frames[^1];
         return frame.Reject is null ? frame : null;
     }
