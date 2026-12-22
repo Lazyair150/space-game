@@ -142,6 +142,15 @@ internal static class AuthoritySkillCatalog
     }
 
     public static OrderSkillSpec? ResolveOrderSkill(
+        AuthoritySetup setup,
+        IReadOnlyDictionary<string, SkillInstance> instances,
+        CharacterDomain domain,
+        int orderId,
+        string? skillInstanceId = null,
+        string? skillOrderPlanId = null)
+        => ResolveOrderSkill(setup.Skills, instances, domain, orderId, skillInstanceId, skillOrderPlanId);
+
+    public static OrderSkillSpec? ResolveOrderSkill(
         IReadOnlyDictionary<string, SkillDefinition> skills,
         IReadOnlyDictionary<string, SkillInstance> instances,
         CharacterDomain domain,
