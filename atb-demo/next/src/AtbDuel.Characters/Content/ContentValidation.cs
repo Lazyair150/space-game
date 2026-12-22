@@ -194,6 +194,8 @@ public static class ContentValidation
         if (!Enum.IsDefined(skill.Effect)) errors.Add(new("skill.effect.invalid", path + ".effect", "Skill effect is invalid."));
         if (!Enum.IsDefined(skill.TargetSide)) errors.Add(new("skill.targetSide.invalid", path + ".targetSide", "Skill targetSide is invalid."));
         if (!Enum.IsDefined(skill.TargetMode)) errors.Add(new("skill.targetMode.invalid", path + ".targetMode", "Skill targetMode is invalid."));
+        if (!Enum.IsDefined(skill.Kind)) errors.Add(new("skill.kind.invalid", path + ".kind", "Skill kind must be Character or Weapon."));
+        if (skill.DefaultLevel < 1) errors.Add(new("skill.level.invalid", path + ".defaultLevel", "Skill default level must be at least 1."));
         if (skill.Range <= 0) errors.Add(new("skill.range.invalid", path + ".range", "Skill range must be positive."));
         if (skill.Value <= 0) errors.Add(new("skill.value.invalid", path + ".value", "Skill value must be positive."));
         if (skill.MaxTargets < 1) errors.Add(new("skill.maxTargets.invalid", path + ".maxTargets", "Skill maxTargets must be at least 1."));
