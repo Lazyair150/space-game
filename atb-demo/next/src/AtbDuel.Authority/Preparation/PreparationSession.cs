@@ -567,11 +567,9 @@ public sealed class PreparationSession
                 byOrder.Add(plan.OrderDefinitionId, normalizedPlan);
             }
 
-            // One definition may have several concrete copies in the public inventory.
-            // Six copies cover every weapon slot in the current 3-unit-per-seat ruleset;
-            // installation remains unique per SkillInstanceId, not per definition.
-            var copyCapacity = Math.Max(1, _unitCapacity * SupportedWeaponsPerUnit);
-            for (var copyIndex = 1; copyIndex <= copyCapacity; copyIndex++)
+            // Inventory multiplicity is authored per skill definition. Every copy has a
+            // stable identity; installation uniqueness applies to the instance, not definition.
+            for (var copyIndex = 1; copyIndex <= skill.InventoryCopies; copyIndex++)
             {
                 instances.Add(new SkillInstance(
                     new SkillInstanceId($"{libraryId}/skill:{skill.Id}:copy:{copyIndex}"),
