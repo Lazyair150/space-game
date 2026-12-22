@@ -78,7 +78,7 @@ internal sealed record SimulationTrace(
 /// G3 interactive simulation base (kernel-internal, owner-private by construction — it never
 /// enters any public projection). A trail is an immutable function of (root state, actor,
 /// accepted step prefix): every Advance/Rollback rebuilds a fresh session by replaying the prefix
-/// on the SAME G2 Simulate. Rejected appends leave the prefix unchanged. The root is never written.
+/// on the SAME G2 Simulate. Rejected appends expose a rejection frame without extending the prefix.
 ///
 /// No UI, no public contract, no version bump: the host can later map <see cref="Frames"/> and
 /// <see cref="Snapshot"/> into an owner-only readout in a separate ADR.
@@ -94,7 +94,9 @@ internal sealed class SimulationSession
         MatchState root,
         ActionPipeline pipeline,
         UnitId actorId,
-        PlanStep[] steps)
+        PlanStep[] steps,
+        IReadOnlyList<SimulationFrame>? frameOverride = null,
+        MatchState? afterStateOverride = null)
     {
         _root = root;           // already an isolated clone; immutable by convention
         _pipeline = pipeline;
@@ -102,11 +104,12 @@ internal sealed class SimulationSession
         _steps = steps;
 
         var trace = pipeline.SimulateTrace(_root, actorId, new KernelPlan(steps));
-        Frames = trace.Frames;
-        Sources = pipeline.DeriveSources(trace.AfterState, actorId);
+        Frames = frameOverride ?? trace.Frames;
+        var afterState = afterStateOverride ?? trace.AfterState;
+        Sources = pipeline.DeriveSources(afterState, actorId);
         Snapshot = Frames.Count > 0
             ? Frames[^1].After
-            : SimulationSnapshot.Capture(_root);
+            : SimulationSnapshot.Capture(afterState);
     }
 
     /// <summary>Open a trail on an isolated clone of the authoritative state for the pending actor.</summary>
@@ -133,11 +136,20 @@ internal sealed class SimulationSession
         Array.Copy(_steps, next, _steps.Length);
         next[^1] = step;
         var candidate = new SimulationSession(_root, _pipeline, _actorId, next);
-        // Rejected appends are observations, not part of the accepted trail. Returning this
-        // immutable prefix keeps both Steps and Frames aligned and makes a failed append a no-op.
-        return candidate.Frames.Count > 0 && candidate.Frames[^1].Reject is not null
-            ? this
-            : candidate;
+        if (candidate.Frames.Count > 0 && candidate.Frames[^1].Reject is not null)
+        {
+            // Keep the accepted prefix and its post-state, but expose the rejected attempted
+            // frame as the latest result. This lets callers report the exact shared pipeline
+            // rejection without appending the failed step to the trail.
+            var prefix = _pipeline.SimulateTrace(_root, _actorId, new KernelPlan(_steps));
+            var after = prefix.Frames.Count > 0
+                ? prefix.Frames[^1].After
+                : SimulationSnapshot.Capture(prefix.AfterState);
+            var rejected = candidate.Frames[^1] with { After = after };
+            return new SimulationSession(_root, _pipeline, _actorId, _steps, [rejected], prefix.AfterState);
+        }
+
+        return candidate;
     }
 
     /// <summary>Truncate the last N steps: a NEW session replayed from the same root.</summary>
