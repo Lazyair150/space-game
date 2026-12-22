@@ -60,7 +60,7 @@ public sealed partial class AuthoritySession : IDisposable
         _sides = [];
         _roleIdentities = [];
         _skillInstances = BuildSkillInstances(setup);
-        _skillInventory = new SkillLibrary(_skillInstances.Values);
+        _skillInventory = setup.SkillInventory ?? new SkillLibrary(_skillInstances.Values);
         var weaponIds = new Dictionary<UnitId, IReadOnlyDictionary<int, string>>();
         var seeds = new List<UnitSeed>();
 
@@ -113,7 +113,7 @@ public sealed partial class AuthoritySession : IDisposable
                     currentWeaponInstance,
                     reserveWeaponInstance,
                     installationRegistry);
-                InstallExistingSkillInstances(roleInstance, _skillInventory, _skillInstances, unit.UnitId);
+                InstallExistingSkillInstances(roleInstance, _skillInventory, _skillInstances, unit);
                 _roleInstances.Add(id, roleInstance);
             }
 
@@ -201,6 +201,17 @@ public sealed partial class AuthoritySession : IDisposable
     private static IReadOnlyDictionary<string, SkillInstance> BuildSkillInstances(AuthoritySetup setup)
     {
         var instances = new Dictionary<string, SkillInstance>(StringComparer.Ordinal);
+        if (setup.SkillInventory is { } publicInventory)
+        {
+            foreach (var raw in publicInventory.Instances)
+            {
+                var instance = raw.Validate();
+                ValidateSkillInstanceDefinition(instance, setup.Skills);
+                if (!instances.TryAdd(instance.Id.Value, instance))
+                    throw new ArgumentException($"Duplicate public skill instance id '{instance.Id}'.", nameof(setup));
+            }
+            return instances;
+        }
         foreach (var unit in setup.Units.OrderBy(item => item.UnitId))
         {
             var characterOwnerId = unit.UnitId.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -399,25 +410,44 @@ public sealed partial class AuthoritySession : IDisposable
         RoleInstance role,
         SkillLibrary inventory,
         IReadOnlyDictionary<string, SkillInstance> instances,
-        int unitId)
+        AuthorityUnitSetup unit)
     {
+        var unitId = unit.UnitId;
         var characterOwnerId = unitId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var characterSkills = instances.Values
-            .Where(instance => instance.Owner.Kind == SkillOwnerKind.Character
-                && string.Equals(instance.Owner.OwnerId, characterOwnerId, StringComparison.Ordinal))
-            .OrderBy(instance => instance.Id.Value, StringComparer.Ordinal)
-            .ToArray();
+        var characterSkills = ResolveAssigned(
+            unit.CharacterSkillInstanceIds,
+            instance => instance.Owner.Kind == SkillOwnerKind.Character
+                && string.Equals(instance.Owner.OwnerId, characterOwnerId, StringComparison.Ordinal));
         Install(characterSkills, role.Skills, "character");
 
         for (var ordinal = 1; ordinal <= 2; ordinal++)
         {
             var weaponOwnerId = $"unit:{unitId}/weapon:{ordinal}";
-            var weaponSkills = instances.Values
-                .Where(instance => instance.Owner.Kind == SkillOwnerKind.Weapon
-                    && string.Equals(instance.Owner.OwnerId, weaponOwnerId, StringComparison.Ordinal))
-                .OrderBy(instance => instance.Id.Value, StringComparer.Ordinal)
-                .ToArray();
+            var explicitIds = ordinal == 1 ? unit.CurrentWeaponSkillInstanceIds : unit.ReserveWeaponSkillInstanceIds;
+            var weaponSkills = ResolveAssigned(
+                explicitIds,
+                instance => instance.Owner.Kind == SkillOwnerKind.Weapon
+                    && string.Equals(instance.Owner.OwnerId, weaponOwnerId, StringComparison.Ordinal));
             Install(weaponSkills, role.WeaponAtOrdinal(ordinal).Skills, $"weapon:{ordinal}");
+        }
+
+        IReadOnlyList<SkillInstance> ResolveAssigned(
+            IReadOnlyList<SkillInstanceId>? explicitIds,
+            Func<SkillInstance, bool> legacyOwnerFilter)
+        {
+            if (explicitIds is null)
+                return instances.Values.Where(legacyOwnerFilter)
+                    .OrderBy(instance => instance.Id.Value, StringComparer.Ordinal)
+                    .ToArray();
+
+            var resolved = new List<SkillInstance>(explicitIds.Count);
+            foreach (var id in explicitIds)
+            {
+                if (!instances.TryGetValue(id.Value, out var instance))
+                    throw new ArgumentException($"Unit {unitId} references missing public skill instance '{id}'.", nameof(unit));
+                resolved.Add(instance);
+            }
+            return resolved;
         }
 
         void Install(IReadOnlyList<SkillInstance> skills, SkillSlotCollection slots, string ownerLabel)
@@ -425,7 +455,7 @@ public sealed partial class AuthoritySession : IDisposable
             if (skills.Count > slots.Capacity)
                 throw new ArgumentException(
                     $"Unit {unitId} {ownerLabel} has {skills.Count} skills but only {slots.Capacity} skill slots.",
-                    nameof(instances));
+                    nameof(unit));
 
             for (var index = 0; index < skills.Count; index++)
             {
@@ -433,7 +463,7 @@ public sealed partial class AuthoritySession : IDisposable
                 if (!result.Accepted)
                     throw new ArgumentException(
                         $"Unit {unitId} {ownerLabel} could not install skill '{skills[index].Id}': {result.Reject}.",
-                        nameof(instances));
+                        nameof(unit));
             }
         }
     }
