@@ -56,7 +56,8 @@ public sealed class SkillEquipmentTests
 
         Assert.Equal(SkillSlotRejectCode.SkillKindMismatch, roleSlots.Install(0, weaponSkill.Id, inventory).Reject);
         Assert.Equal(SkillSlotRejectCode.SkillKindMismatch, weaponSlots.Install(0, characterSkill.Id, inventory).Reject);
-        Assert.Empty(registry is null ? [] : roleSlots.Slots.Where(slot => slot.InstalledSkillId is not null));
+        Assert.All(roleSlots.Slots, slot => Assert.Null(slot.InstalledSkillId));
+        Assert.All(weaponSlots.Slots, slot => Assert.Null(slot.InstalledSkillId));
     }
 
     [Fact]
@@ -104,3 +105,48 @@ public sealed class SkillEquipmentTests
             new SkillSlotCollection("weapon:invalid", SkillKind.Weapon, -1, new SkillInstallationRegistry()));
     }
 }
+
+    [Fact]
+    public void Role_instance_switches_weapon_references_without_recreating_skills()
+    {
+        var roleDefinition = DomainFixtures.Role() with { SkillSlotCapacity = 1 };
+        var registry = new SkillInstallationRegistry();
+        var currentDefinition = new WeaponDefinition(
+            "weapon-current", "当前武器", "blade", 1, 2, 1,
+            WeaponTargetMode.Single, 0, "轻", SkillSlotCapacity: 1);
+        var reserveDefinition = new WeaponDefinition(
+            "weapon-reserve", "备用武器", "blade", 1, 3, 2,
+            WeaponTargetMode.Single, 0, "重", SkillSlotCapacity: 1);
+        var currentWeapon = new WeaponInstance(new WeaponInstanceId("weapon-instance-current"), currentDefinition, registry);
+        var reserveWeapon = new WeaponInstance(new WeaponInstanceId("weapon-instance-reserve"), reserveDefinition, registry);
+        using var domain = CharacterDomain.Create(DomainFixtures.Setup(role: roleDefinition), V3DomainBackendFactory.Default);
+        var role = new RoleInstance(
+            new RoleInstanceId("role-instance-1"),
+            roleDefinition,
+            domain,
+            currentWeapon,
+            reserveWeapon,
+            registry);
+
+        var roleSkill = PublicSkill("skill:role:1", SkillKind.Character);
+        var currentWeaponSkill = PublicSkill("skill:weapon:current", SkillKind.Weapon);
+        var reserveWeaponSkill = PublicSkill("skill:weapon:reserve", SkillKind.Weapon);
+        var inventory = new SkillLibrary([roleSkill, currentWeaponSkill, reserveWeaponSkill]);
+
+        Assert.True(role.Skills.Install(0, roleSkill.Id, inventory).Accepted);
+        Assert.True(currentWeapon.Skills.Install(0, currentWeaponSkill.Id, inventory).Accepted);
+        Assert.True(reserveWeapon.Skills.Install(0, reserveWeaponSkill.Id, inventory).Accepted);
+
+        var beforeSwitch = role.ResolveAvailableSkills(inventory);
+        Assert.Equal([roleSkill.Id, currentWeaponSkill.Id], beforeSwitch.Select(skill => skill.Id).ToArray());
+        Assert.DoesNotContain(beforeSwitch, skill => skill.Id == reserveWeaponSkill.Id);
+
+        role.SwitchWeapons();
+
+        Assert.Same(reserveWeapon, role.CurrentWeapon);
+        Assert.Same(currentWeapon, role.ReserveWeapon);
+        var afterSwitch = role.ResolveAvailableSkills(inventory);
+        Assert.Equal([roleSkill.Id, reserveWeaponSkill.Id], afterSwitch.Select(skill => skill.Id).ToArray());
+        Assert.Same(reserveWeaponSkill, afterSwitch.Single(skill => skill.Id == reserveWeaponSkill.Id));
+        Assert.Same(currentWeaponSkill, Assert.Single(currentWeapon.Skills.ResolveInstalled(inventory)));
+    }
