@@ -572,8 +572,8 @@ public static class ContentValidation
             }
         }
 
-        // ADR-0023: every role order names exactly one authored skill, and one order
-        // definition id may not mean different skills on different roles.
+        // Legacy SkillId validation is retained only for old packs. New packs bind orders
+        // through owner-template grants materialized onto concrete SkillInstances.
         var orderBindings = new Dictionary<string, string>(StringComparer.Ordinal);
         var skillValues = pack.Skills?.Where(s => s is not null).GroupBy(s => s.Id, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First().Value, StringComparer.Ordinal)
