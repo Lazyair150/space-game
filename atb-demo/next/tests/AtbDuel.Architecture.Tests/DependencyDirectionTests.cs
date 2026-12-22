@@ -88,7 +88,7 @@ public sealed class DependencyDirectionTests
                 }
 
                 var normalizedInclude = include
-                    .Replace('\\\\', Path.DirectorySeparatorChar)
+                    .Replace('\\', Path.DirectorySeparatorChar)
                     .Replace('/', Path.DirectorySeparatorChar);
                 var targetPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(csproj)!, normalizedInclude));
                 var targetName = Path.GetFileNameWithoutExtension(targetPath);
