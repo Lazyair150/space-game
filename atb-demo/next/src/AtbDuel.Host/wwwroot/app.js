@@ -2350,7 +2350,12 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
     render();
   }, true));
   if (role) {
-    rosterFields.appendChild(el("div", "role-skill-hint", `角色世界本体：液性 ${prepLiquidName(role.liquid)} · 形状 ${prepShapeName(prep, role.world?.shape)} · 资源区初容 ${role.world?.resourceZoneInitialCapacity ?? "?"}。已预填出厂默认整备，可逐项覆盖。`));
+    const roleDetail = el("div", "loadout-item");
+    roleDetail.appendChild(el("strong", "", `角色个体 · ${role.name}`));
+    roleDetail.appendChild(el("div", "loadout-sub", `基础属性：生命 ${role.maxHp} · 基础节拍 ${role.baseTick} · 角色技能容量 ${role.skillSlotCapacity ?? 1}`));
+    roleDetail.appendChild(el("div", "loadout-sub", `角色资源域：液性 ${prepLiquidName(role.liquid)} · 形状 ${prepShapeName(prep, role.world?.shape)} · 资源区初容 ${role.world?.resourceZoneInitialCapacity ?? "?"}`));
+    roleDetail.appendChild(el("div", "loadout-sub", `可装备武器类别：${(role.weaponCategories ?? []).join("、")}`));
+    rosterFields.appendChild(roleDetail);
   }
   const cellOptions = [];
   for (let offset = 1; offset <= view.cellsPerSide; offset++) {
@@ -2368,10 +2373,17 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
   const reserveOptions = weaponOptions.map((option) => ({ ...option, disabled: option.value !== "" && option.value === editor.currentWeaponId }));
   weaponFields.appendChild(prepSelect("当前武器", editor.currentWeaponId, weaponOptions, (value) => { editor.currentWeaponId = value; if (editor.reserveWeaponId === value) editor.reserveWeaponId = ""; const weapon = (prep.weapons ?? []).find((item) => item.id === value); editor.currentWeaponSkillInstanceIds = prepSkillInstanceIds(prep, weapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 1); render(); }));
   weaponFields.appendChild(prepSelect("后备武器（仅本席可见）", editor.reserveWeaponId, reserveOptions, (value) => { editor.reserveWeaponId = value; const weapon = (prep.weapons ?? []).find((item) => item.id === value); editor.reserveWeaponSkillInstanceIds = prepSkillInstanceIds(prep, weapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 2); render(); }));
-  if (role && editor.currentWeaponId) {
-    const weapon = allowedWeapons.find((item) => item.id === editor.currentWeaponId);
-    if (weapon) weaponFields.appendChild(el("div", "role-skill-hint", `已选当前武器：${weapon.name} · ${weapon.category} · 伤害 ${weapon.damagePerHit} × ${weapon.hitCount} · 射程 ${weapon.range} · ${weapon.targetMode}`));
-  }
+  const renderWeaponInstance = (weaponId, titleText, instanceOrdinal) => {
+    const weapon = allowedWeapons.find((item) => item.id === weaponId);
+    if (!weapon) return;
+    const detail = el("div", "loadout-item");
+    detail.appendChild(el("strong", "", `${titleText} · ${weapon.name}`));
+    detail.appendChild(el("div", "loadout-sub", `武器实例槽位：${instanceOrdinal} · 类型：${weapon.category} · 技能容量：${weapon.skillSlotCapacity ?? 1}`));
+    detail.appendChild(el("div", "loadout-sub", `武器属性：伤害 ${weapon.damagePerHit} × ${weapon.hitCount} · 射程 ${weapon.range} · 目标模式 ${weapon.targetMode} · 重量 ${weapon.weight}`));
+    weaponFields.appendChild(detail);
+  };
+  renderWeaponInstance(editor.currentWeaponId, "当前武器个体", "Current");
+  renderWeaponInstance(editor.reserveWeaponId, "后备武器个体", "Reserve");
   form.appendChild(weaponFields);
   card.appendChild(form);
   if (activeTab === "resources" || activeTab === "skills") {
@@ -2465,7 +2477,7 @@ function renderPreparation() {
       { id: "roster", label: "角色与阵容", note: "选择角色、上场人数与战场格位。" },
       { id: "weapons", label: "武器配置", note: "为每名角色选择当前武器和后备武器；当前武器决定可用武器技能。" },
       { id: "resources", label: "资源系统", note: "配置生产器与工作台实例、产量、容量和形状规则。" },
-      { id: "skills", label: "技能与订单", note: "安装订单方案、绑定技能、配置订单类型与资源需求。" },
+      { id: "skills", label: "技能与订单", note: "从公共技能库选择原始技能实例，配置实例级别、角色/武器容量槽及每个技能实例自己的启动订单方案组。" },
     ];
     const nav = el("nav", "prep-workbench-nav");
     nav.setAttribute("aria-label", "编成与整备工作区");
