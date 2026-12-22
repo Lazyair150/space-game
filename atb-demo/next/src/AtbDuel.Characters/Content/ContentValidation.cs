@@ -649,7 +649,7 @@ public static class ContentValidation
                             errors.Add(new("skillOrderPlan.duplicate", path + ".id", "Order-plan grant ids must be unique within an owner template."));
                         if (!(ownerSkillIds ?? []).Contains(grant.SkillDefinitionId, StringComparer.Ordinal))
                             errors.Add(new("skillOrderPlan.skillNotGranted", path + ".skillDefinitionId", "The owner template does not grant the referenced skill."));
-                        var skillDefinition = pack.Skills.FirstOrDefault(skill => skill.Id == grant.SkillDefinitionId);
+                        var skillDefinition = (pack.Skills ?? []).FirstOrDefault(skill => skill.Id == grant.SkillDefinitionId);
                         if (skillDefinition is null)
                         {
                             errors.Add(new("skillOrderPlan.skillUnknown", path + ".skillDefinitionId", $"Unknown skill '{grant.SkillDefinitionId}'."));
@@ -671,6 +671,11 @@ public static class ContentValidation
                         if (tier is null)
                         {
                             errors.Add(new("skillOrderPlan.skillTierMissing", path + ".difficulty", "The skill has no effect tier for this order difficulty."));
+                            continue;
+                        }
+                        if (orderDefinition.Requirements is null)
+                        {
+                            errors.Add(new("skillOrderPlan.orderRequirementsMissing", path + ".orderDefinitionId", "Referenced order has no resource requirements."));
                             continue;
                         }
                         var totalJars = orderDefinition.Requirements.Sum(requirement => requirement.Count);
