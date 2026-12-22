@@ -229,8 +229,7 @@ public sealed partial class AuthoritySession
         var definition = domain.FindExecutableOrderDefinition(moduleId);
         if (definition is null
             || !string.Equals(definition.DefinitionId, plan.OrderDefinitionId, StringComparison.Ordinal)
-            || definition.Difficulty != plan.Difficulty
-            || !_setup.Skills.TryGetValue(instance.DefinitionId, out var skillDefinition))
+            || definition.Difficulty != plan.Difficulty)
             return false;
 
         var readout = domain.FindReadout(moduleId);
@@ -254,14 +253,7 @@ public sealed partial class AuthoritySession
         if (resolved is null)
             return false;
 
-        try
-        {
-            skill = AuthoritySkillCatalog.ToProjectedOrderSkill(skillDefinition, plan.Difficulty);
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
+        skill = AuthoritySkillCatalog.ToProjectedOrderSkill(resolved);
 
         token = readout.Stamp.Token;
         return true;
