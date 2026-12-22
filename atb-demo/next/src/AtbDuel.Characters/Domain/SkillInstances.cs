@@ -200,6 +200,18 @@ public static class SkillPowerTierResolver
         return tier;
     }
 
+    public static int ResolveValue(SkillDefinition definition, SkillPowerTierDefinition tier)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(tier);
+        var profile = tier.EffectProfile;
+        if (profile?.Value is int explicitValue)
+            return explicitValue;
+        if (profile?.EffectMultiplier is decimal multiplier)
+            return Math.Max(1, (int)Math.Round(definition.Value * multiplier, MidpointRounding.AwayFromZero));
+        return tier.Value;
+    }
+
     public static IReadOnlyList<string> Validate(SkillDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
@@ -210,6 +222,18 @@ public static class SkillPowerTierResolver
             if (tier is null || tier.Difficulty < 0 || tier.Value <= 0 || tier.MaxTargets <= 0 || tier.MinimumTotalJars <= 0)
             {
                 errors.Add($"Skill '{definition.Id}' contains an invalid power tier.");
+                continue;
+            }
+            var profile = tier.EffectProfile;
+            if (profile?.EffectMultiplier is <= 0
+                || profile?.Value is <= 0
+                || profile?.Range is < 0
+                || profile?.MaxTargets is <= 0
+                || (profile?.Effect is { } effect && !Enum.IsDefined(effect))
+                || (profile?.TargetSide is { } side && !Enum.IsDefined(side))
+                || (profile?.TargetMode is { } mode && !Enum.IsDefined(mode)))
+            {
+                errors.Add($"Skill '{definition.Id}' contains an invalid effect profile for difficulty {tier.Difficulty}.");
                 continue;
             }
             if (!seen.Add(tier.Difficulty))
