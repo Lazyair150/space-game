@@ -35,7 +35,7 @@ public sealed class PrototypeGoldenRegressionTests
         var trace = File.ReadAllText(Path.Combine(root, "tests", "AtbDuel.Tests", "Golden", "base-duel.trace.txt"));
 
         Assert.Equal(6, fixture.Units.Length);
-        Assert.Contains("SkillCast", trace, StringComparison.Ordinal);
+        Assert.Contains("SkillCast", trace);
         Assert.Contains(
             ActionRegistry.Default.Definitions,
             definition => definition.ActionId == BaselineActions.CombatUseSkill);
@@ -53,6 +53,8 @@ public sealed class PrototypeGoldenRegressionTests
 
         Assert.Equal(first.Seed, second.Seed);
         Assert.Equal(first.Units, second.Units);
-        Assert.Equal(first.Skills, second.Skills);
+        Assert.Equal(
+            first.Skills.OrderBy(pair => pair.Key, StringComparer.Ordinal),
+            second.Skills.OrderBy(pair => pair.Key, StringComparer.Ordinal));
     }
 }
