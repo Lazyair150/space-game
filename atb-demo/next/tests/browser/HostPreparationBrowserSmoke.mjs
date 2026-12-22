@@ -78,9 +78,10 @@ try {
   const resources = await evaluate(`(() => [...document.querySelectorAll(".loadout-section")].filter(node => !node.hidden).length)`);
   if (resources < 2) throw new Error("Producer/workbench editor not visible: " + resources);
   await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "技能与订单").click(); return true; })()`);
-  const skills = await evaluate(`(() => {
+  const skills = await evaluate(`(async () => {
     const sections = [...document.querySelectorAll(".loadout-section")].filter(node => !node.hidden);
-    const inventory = state?.preparation?.view?.skillInventory ?? [];
+    const hostState = await (await fetch("/api/state")).json();
+    const inventory = hostState.preparation?.view?.skillInventory ?? [];
     const groups = sections[0] ? [...sections[0].querySelectorAll(".loadout-item")] : [];
     const weaponGroup = groups[1];
     const weaponSelect = weaponGroup?.querySelector("select");
