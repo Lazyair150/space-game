@@ -30,7 +30,7 @@ public sealed class HostPreparationHttpTests
         using var client = host.Client;
 
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
-        Assert.Equal("2.6.0", meta.Content.ContentVersion);
+        Assert.Equal("2.7.0", meta.Content.ContentVersion);
         Assert.Equal("双人本地热座：P0→P1 各自编成任意人数与库式整备，再由 Authority 一次编译并开始真实战斗", meta.Scenario);
 
         var state = await GetAsync<HostStateDto>(client, "/api/state");
@@ -188,7 +188,7 @@ public sealed class HostPreparationHttpTests
         var transcript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
         Assert.Equal(LocalDuelService.TranscriptFormat, transcript.Format);
         Assert.Equal(AtbDuelApi.Version, transcript.ApiVersion);
-        Assert.Equal("2.6.0", transcript.ContentVersion);
+        Assert.Equal("2.7.0", transcript.ContentVersion);
         Assert.Equal(64, transcript.Digest.Length);
         Assert.Contains(transcript.Operations, operation => operation.Op == "prep.setSlot");
         Assert.Contains(transcript.Operations, operation => operation.Op == "prep.lock");
