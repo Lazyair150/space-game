@@ -77,8 +77,8 @@ internal sealed record SimulationTrace(
 /// <summary>
 /// G3 interactive simulation base (kernel-internal, owner-private by construction — it never
 /// enters any public projection). A trail is an immutable function of (root state, actor,
-/// chosen step prefix): every Advance/Rollback rebuilds a fresh session by replaying the prefix
-/// on the SAME G2 Simulate. The root is a clone of the authoritative state and is never written.
+/// accepted step prefix): every Advance/Rollback rebuilds a fresh session by replaying the prefix
+/// on the SAME G2 Simulate. Rejected appends leave the prefix unchanged. The root is never written.
 ///
 /// No UI, no public contract, no version bump: the host can later map <see cref="Frames"/> and
 /// <see cref="Snapshot"/> into an owner-only readout in a separate ADR.
@@ -132,7 +132,12 @@ internal sealed class SimulationSession
         var next = new PlanStep[_steps.Length + 1];
         Array.Copy(_steps, next, _steps.Length);
         next[^1] = step;
-        return new SimulationSession(_root, _pipeline, _actorId, next);
+        var candidate = new SimulationSession(_root, _pipeline, _actorId, next);
+        // Rejected appends are observations, not part of the accepted trail. Returning this
+        // immutable prefix keeps both Steps and Frames aligned and makes a failed append a no-op.
+        return candidate.Frames.Count > 0 && candidate.Frames[^1].Reject is not null
+            ? this
+            : candidate;
     }
 
     /// <summary>Truncate the last N steps: a NEW session replayed from the same root.</summary>
