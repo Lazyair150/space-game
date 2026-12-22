@@ -301,6 +301,7 @@ internal sealed class CombatOrderAction : IActionDefinition
 
     public string ActionId => _actionId;
     public ActionLockSlot LockSlot => ActionLockSlot.Combat;
+    public string? RequiredCapability => KernelCapabilities.CombatUseSkill;
 
     public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
     {
