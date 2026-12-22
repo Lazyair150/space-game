@@ -32,6 +32,7 @@ public sealed partial class AuthoritySession : IDisposable
 {
     private readonly AuthoritySetup _setup;
     private readonly KernelMatch _match;
+    private readonly IReadOnlyDictionary<string, SkillInstance> _skillInstances;
     private readonly AuthorityDomainStore _domains = new();
     private readonly Dictionary<UnitId, KernelSide> _sides;
     private readonly Dictionary<UnitId, (string? Id, string? Name)> _roleIdentities;
@@ -56,11 +57,12 @@ public sealed partial class AuthoritySession : IDisposable
         _intents = new AuthorityIntentLedger();
         _sides = [];
         _roleIdentities = [];
+        _skillInstances = BuildSkillInstances(setup);
         var weaponIds = new Dictionary<UnitId, IReadOnlyDictionary<int, string>>();
         var seeds = new List<UnitSeed>();
 
-        _previewForks = new AuthorityPreviewForks(_domains, setup.Skills);
-        _orderBridge = new AuthorityOrderPort(_previewForks, setup.OrderSchedulerBudget, setup.Skills);
+        _previewForks = new AuthorityPreviewForks(_domains, setup.Skills, _skillInstances);
+        _orderBridge = new AuthorityOrderPort(_previewForks, setup.OrderSchedulerBudget, setup.Skills, _skillInstances);
         _tickBridge = new TickBridge(this);
 
         foreach (var unit in setup.Units.OrderBy(u => u.UnitId))
@@ -95,8 +97,8 @@ public sealed partial class AuthoritySession : IDisposable
             _roleIdentities[id] = (unit.RoleId, unit.RoleName);
             _domains.Add(id, CharacterDomain.Create(unit.Domain, unit.BackendFactory, unit.LifecycleFactory?.Invoke()));
             var map = new Dictionary<int, string>();
-            var current = AuthoritySkillCatalog.ToWeaponProfile(unit.CurrentWeapon);
-            var reserve = AuthoritySkillCatalog.ToWeaponProfile(unit.ReserveWeapon);
+            var current = BuildWeaponProfile(unit, unit.CurrentWeapon, 1);
+            var reserve = BuildWeaponProfile(unit, unit.ReserveWeapon, 2);
             if (current is not null)
             {
                 map[1] = current.Id;
@@ -116,13 +118,14 @@ public sealed partial class AuthoritySession : IDisposable
                 unit.MaxHp,
                 unit.Hp,
                 currentWeapon: current,
-                reserveWeapon: reserve));
+                reserveWeapon: reserve,
+                characterSkillIds: unit.CharacterSkills.Select(skill => skill.Id.Value).ToArray()));
         }
 
         _match = KernelMatch.Create(
             setup.Seed,
             seeds,
-            skills: AuthoritySkillCatalog.BuildKernelSkills(setup.Skills),
+            skills: AuthoritySkillCatalog.BuildKernelSkills(_skillInstances, setup.Skills),
             orderActions: _orderBridge,
             tickEndObserver: _tickBridge,
             cellsPerSide: setup.CellsPerSide);
@@ -145,6 +148,65 @@ public sealed partial class AuthoritySession : IDisposable
             [ViewerScope.Player1] = BuildView(ViewerScope.Player1),
             [ViewerScope.Spectator] = BuildView(ViewerScope.Spectator),
         };
+    }
+
+    private static IReadOnlyDictionary<string, SkillInstance> BuildSkillInstances(AuthoritySetup setup)
+    {
+        var instances = new Dictionary<string, SkillInstance>(StringComparer.Ordinal);
+        foreach (var unit in setup.Units.OrderBy(item => item.UnitId))
+        {
+            var characterOwnerId = unit.UnitId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            foreach (var skill in unit.CharacterSkills ?? [])
+            {
+                var validated = skill.Validate();
+                if (validated.Owner.Kind != SkillOwnerKind.Character
+                    || !string.Equals(validated.Owner.OwnerId, characterOwnerId, StringComparison.Ordinal))
+                    throw new ArgumentException($"Character skill '{validated.Id}' must belong to character '{characterOwnerId}'.", nameof(setup));
+                if (!instances.TryAdd(validated.Id.Value, validated))
+                    throw new ArgumentException($"Duplicate skill instance id '{validated.Id}'.", nameof(setup));
+            }
+
+            AddWeaponSkills(1, unit.CurrentWeapon);
+            AddWeaponSkills(2, unit.ReserveWeapon);
+
+            void AddWeaponSkills(int ordinal, DuelWeaponDefinition? weapon)
+            {
+                if (weapon is null) return;
+                var ownerRef = SkillOwnerRef.Weapon($"unit:{unit.UnitId}/weapon:{ordinal}");
+                foreach (var definitionId in weapon.DefaultSkillIds ?? [])
+                {
+                    if (!setup.Skills.ContainsKey(definitionId))
+                        throw new ArgumentException($"Weapon '{weapon.Id}' references unknown skill '{definitionId}'.", nameof(setup));
+
+                    var id = new SkillInstanceId($"unit:{unit.UnitId}/weapon:{ordinal}/skill:{definitionId}");
+                    var plans = unit.WeaponSkillOrderPlans?.GetValueOrDefault(definitionId)?.ToArray() ?? [];
+                    if (plans.Length == 0 && unit.Domain.Role.World.Order.SkillId == definitionId)
+                    {
+                        var order = unit.Domain.Role.World.Order;
+                        plans = [new SkillOrderPlanDefinition(
+                            $"default:{order.DefinitionId}:{order.Difficulty}",
+                            order.DefinitionId,
+                            order.Difficulty)];
+                    }
+
+                    var instance = new SkillInstance(id, definitionId, ownerRef, plans).Validate();
+                    if (!instances.TryAdd(id.Value, instance))
+                        throw new ArgumentException($"Duplicate skill instance id '{id}'.", nameof(setup));
+                }
+            }
+        }
+
+        return instances;
+    }
+
+    private static WeaponProfile? BuildWeaponProfile(AuthorityUnitSetup unit, DuelWeaponDefinition? weapon, int ordinal)
+    {
+        var profile = AuthoritySkillCatalog.ToWeaponProfile(weapon);
+        if (profile is null) return null;
+        var skillInstanceIds = (weapon!.DefaultSkillIds ?? [])
+            .Select(definitionId => $"unit:{unit.UnitId}/weapon:{ordinal}/skill:{definitionId}")
+            .ToArray();
+        return profile with { SkillIds = skillInstanceIds };
     }
 
     public static AuthoritySession Create(AuthoritySetup setup)
