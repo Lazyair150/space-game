@@ -152,6 +152,7 @@ internal sealed class KernelMatch
                 TickTarget = seedUnit.BaseTick + effectiveModifier,
                 Current = current,
                 Reserve = reserve,
+                CharacterSkillIds = seedUnit.CharacterSkillIds?.ToArray(),
             };
             if (seedUnit.Dead)
             {
