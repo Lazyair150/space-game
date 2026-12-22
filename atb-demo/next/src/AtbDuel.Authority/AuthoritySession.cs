@@ -352,6 +352,9 @@ public sealed partial class AuthoritySession : IDisposable
             throw new ArgumentException($"Skill instance '{instance.Id}' references unknown definition '{instance.DefinitionId}'.");
         if (instance.Kind != definition.Kind)
             throw new ArgumentException($"Skill instance '{instance.Id}' category '{instance.Kind}' does not match definition '{definition.Id}' category '{definition.Kind}'.");
+        if ((instance.Owner.Kind == SkillOwnerKind.Character && definition.Kind != SkillKind.Character)
+            || (instance.Owner.Kind == SkillOwnerKind.Weapon && definition.Kind != SkillKind.Weapon))
+            throw new ArgumentException($"Skill instance '{instance.Id}' owner kind '{instance.Owner.Kind}' is incompatible with skill category '{definition.Kind}'.");
 
         var tierErrors = SkillPowerTierResolver.Validate(definition);
         if (tierErrors.Count > 0)
