@@ -144,7 +144,10 @@ public sealed record HostStateDto(
     PlanPreview? PlanPreview = null,
     bool HotSeat = false,
     PlayerSide? ActiveSeat = null,
-    PlayerSide? PendingSeat = null);
+    PlayerSide? PendingSeat = null,
+    HostTelemetryDto? Telemetry = null);
+
+public sealed record HostTelemetryDto(ViewerScope Viewer, long PublicRevision, int EventCount, int RoundCount, int TickCount, int ReadySelections, int ActionStepsExecuted, int ActionStepsSkipped, int DamageEvents, int HealingEvents, int Deaths, int Swaps, int WeaponSwitches, int WeaponConsumptions, int OrderActions, int OrderActionsDelivered, int AssemblyChanges, IReadOnlyDictionary<string, int> EventsByKind, IReadOnlyDictionary<string, int> ActionsByKind, IReadOnlyDictionary<string, int> OrderOutcomes);
 
 public sealed record HostIntentResponse(IntentAck Ack, HostStateDto State);
 

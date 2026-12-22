@@ -72,7 +72,8 @@ internal static class HostStateSnapshotter
                 null,
                 true,
                 state.ActiveSeat,
-                publicPending.Side), null);
+                publicPending.Side,
+                BuildTelemetry(session, ViewerScope.Spectator)), null);
         }
 
         var viewer = SeatViewer(state.ActiveSeat);
@@ -110,7 +111,14 @@ internal static class HostStateSnapshotter
             preview,
             state.HotSeat,
             state.ActiveSeat,
-            pending?.Side), draft?.DraftId);
+            pending?.Side,
+            BuildTelemetry(session, viewer)), draft?.DraftId);
+    }
+
+    private static HostTelemetryDto BuildTelemetry(AuthoritySession session, ViewerScope viewer)
+    {
+        var report = TelemetryCollector.Collect(session, viewer);
+        return new HostTelemetryDto(report.Viewer, report.PublicRevision, report.EventCount, report.RoundCount, report.TickCount, report.ReadySelections, report.ActionStepsExecuted, report.ActionStepsSkipped, report.DamageEvents, report.HealingEvents, report.Deaths, report.Swaps, report.WeaponSwitches, report.WeaponConsumptions, report.OrderActions, report.OrderActionsDelivered, report.AssemblyChanges, report.EventsByKind, report.ActionsByKind, report.OrderOutcomes);
     }
 
     /// <summary>
