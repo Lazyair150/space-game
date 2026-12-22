@@ -39,4 +39,4 @@
 | [ADR-0031](ADR-0031-skill-instance-owned-order-plans-and-unified-skill-execution.md) | 技能实例拥有订单方案与统一技能执行 | 已接受 |
 | [ADR-0032](ADR-0032-unified-domain-semantics-and-extension-boundaries.md) | 领域语义统一契约与扩展边界 | 已接受 |
 | [ADR-0033](ADR-0033-intent-root-operation-correlation.md) | 多步骤 Intent 根 OperationId 与事件因果关联 | 已接受 |
-
+| [ADR-0034](ADR-0034-public-skill-inventory-and-order-bound-effect-profiles.md) | 公共技能实例库存与订单绑定效果档案 | 待评审 |
