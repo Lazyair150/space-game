@@ -446,12 +446,10 @@ public static class ContentPackV2Codec
 
         writer.WriteEndArray();
         writer.WriteNumber("difficulty", order.Difficulty);
-        if (string.IsNullOrWhiteSpace(order.SkillId))
-        {
-            throw new InvalidOperationException($"Order '{order.DefinitionId}' must declare a skillId before serialization.");
-        }
-
-        writer.WriteString("skillId", order.SkillId);
+        // SkillId is a legacy migration field. New content binds orders to owned
+        // SkillInstances through explicit skill-order-plan grants.
+        if (order.SkillId is not null)
+            writer.WriteString("skillId", order.SkillId);
         writer.WriteEndObject();
     }
 
@@ -1200,22 +1198,23 @@ public static class ContentPackV2Codec
         var id = ReadString(item, "definitionId", path, errors);
         var typeText = ReadString(item, "type", path, errors);
         var type = ParseEnum<OrderType>(typeText, "order.type.invalid", path + ".type", errors);
+        // Older packs may still carry skillId. It is optional in the current
+        // schema because order-to-skill ownership is declared by SkillOrderPlanGrants.
         string? skillId = null;
-        if (!item.TryGetProperty("skillId", out var skillIdElement))
+        if (item.TryGetProperty("skillId", out var skillIdElement))
         {
-            errors.Add(new ContentError("order.skill.required", path + ".skillId", "Order must bind exactly one skillId."));
-        }
-        else if (skillIdElement.ValueKind != JsonValueKind.String)
-        {
-            errors.Add(new ContentError("order.skill.required", path + ".skillId", "Order skillId must be a non-empty string."));
-        }
-        else
-        {
-            skillId = skillIdElement.GetString();
-            if (string.IsNullOrWhiteSpace(skillId))
+            if (skillIdElement.ValueKind != JsonValueKind.String)
             {
-                errors.Add(new ContentError("order.skill.required", path + ".skillId", "Order must bind exactly one skillId."));
-                skillId = null;
+                errors.Add(new ContentError("order.skill.legacyType", path + ".skillId", "Legacy skillId must be a non-empty string when present."));
+            }
+            else
+            {
+                skillId = skillIdElement.GetString();
+                if (string.IsNullOrWhiteSpace(skillId))
+                {
+                    errors.Add(new ContentError("order.skill.legacyEmpty", path + ".skillId", "Legacy skillId must not be empty when present."));
+                    skillId = null;
+                }
             }
         }
 
@@ -1267,7 +1266,7 @@ public static class ContentPackV2Codec
             }
         }
 
-        if (id is null || skillId is null || requirementsElement is null || !requirementsOk || difficulty is null
+        if (id is null || requirementsElement is null || !requirementsOk || difficulty is null
             || (typeText is not null && type is null))
         {
             return null;
