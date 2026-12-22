@@ -315,21 +315,22 @@ internal sealed class CombatOrderAction : IActionDefinition
             return ActionRejectCode.OrderSelectionRequired;
         }
 
-        if (!ctx.HasRegisteredOrderAbility(actor.Id, orderId))
-        {
-            return ActionRejectCode.OrderUnavailable;
-        }
-
         var legacyOrderInput = string.Equals(step.ActionId, BaselineActions.CombatOrder, StringComparison.Ordinal);
-        if (_requireSkillSelection && !legacyOrderInput
-            && (string.IsNullOrWhiteSpace(step.SkillInstanceId) || string.IsNullOrWhiteSpace(step.SkillOrderPlanId)))
+        if (legacyOrderInput)
         {
-            return ActionRejectCode.NoSkillAvailable;
+            // Legacy combat.order input is retained only for old order-bound content. New
+            // combat.use_skill calls are authorized by a registered SkillInstance and its plan;
+            // the installed resource module is validated by the order port, not a second
+            // order-as-ability registry entry.
+            if (!ctx.HasRegisteredOrderAbility(actor.Id, orderId))
+                return ActionRejectCode.OrderUnavailable;
         }
-
-        if (_requireSkillSelection && !legacyOrderInput && !ctx.HasRegisteredSkillInstance(actor, step.SkillInstanceId!))
+        else if (_requireSkillSelection)
         {
-            return ActionRejectCode.NoSkillAvailable;
+            if (string.IsNullOrWhiteSpace(step.SkillInstanceId)
+                || string.IsNullOrWhiteSpace(step.SkillOrderPlanId)
+                || !ctx.HasRegisteredSkillInstance(actor, step.SkillInstanceId))
+                return ActionRejectCode.NoSkillAvailable;
         }
 
         if (string.IsNullOrWhiteSpace(step.OptionVersion))
