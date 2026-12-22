@@ -127,5 +127,5 @@ The nullable `OrderModuleDefinition.SkillId` remains as a migration-only compati
 
 - 实现与测试锚点见本 ADR 的 Implementation anchors；专项测试覆盖技能实例所有权、当前武器授权、多个订单方案、难度到 PowerTier 的精确匹配、Delivered 门控、玩家与 AI 共用 ActionPipeline，以及内容迁移校验。
 - 根操作级因果关联由 ADR-0033 单独规定：本 ADR 只规定技能订单动作必须走统一事务与回放路径，不另行定义 OperationId。
-- 本次集成门禁还要求治理脚本、Release Build 与完整 Next solution tests 全部通过。2026-12-22 当前 CI 首次在 Governance 步骤发现 ADR 元数据/冻结哈希登记不完整，Build/Test 因前置门失败而尚未执行；修复登记后必须重新运行完整工作流，不能把既往提交的成功结果视为当前 HEAD 的验证。
+- 本次集成门禁要求治理脚本、Release Build 与完整 Next solution tests 全部通过。2026-12-22 首轮 CI 曾发现 ADR 元数据/冻结哈希登记不完整；已补齐 ADR 元数据、对账既有冻结哈希差异，并扩大 CI 触发路径。随后在代码提交 `a19d02eab01be6857e92d32da83bc97af77b36cd` 上，Push run `51068561975` 与 PR run `51068570647` 的 Governance、Restore、Release Build、完整 Solution Test 均通过；测试结果为 927 passed / 0 failed / 0 skipped。多步骤根 ID 测试使用两个 PlanStep（切换武器、攻击），并断言两个 ActionStepExecuted 事件共享同一 RootOperationId。
 - 不改变冻结的 `v3/`、旧原型与原始素材；不引入全局 ActionManager、ECS 或全局事件总线。
