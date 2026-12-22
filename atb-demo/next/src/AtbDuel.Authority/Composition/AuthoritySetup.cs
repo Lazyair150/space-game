@@ -23,7 +23,8 @@ public sealed record DuelWeaponDefinition(
     int HitCount = 1,
     int Range = 1,
     DuelAttackMode AttackMode = DuelAttackMode.Single,
-    IReadOnlyList<string>? DefaultSkillIds = null);
+    IReadOnlyList<string>? DefaultSkillIds = null,
+    IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null);
 
 /// <summary>
 /// One unit composed by the authority: public battle seed values + its character-domain setup
