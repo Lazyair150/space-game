@@ -207,7 +207,7 @@ internal static class AuthoritySkillCatalog
         SkillPowerTierDefinition tier;
         if (skill.PowerTiers is { Count: > 0 })
         {
-            var resourceTier = SkillPowerTierResolver.ResolveForResourceDemand(skill, totalJars);
+            var resourceTier = SkillPowerTierResolver.ResolveForResourceDemand(skill, definition.Requirements);
             if (resourceTier is null
                 || (requiredTierDifficulty is int expectedDifficulty && resourceTier.Difficulty != expectedDifficulty))
                 return null;
