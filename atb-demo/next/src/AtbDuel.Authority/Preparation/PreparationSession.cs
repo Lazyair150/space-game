@@ -329,6 +329,19 @@ public sealed class PreparationSession
                         RoleName = role.Name,
                         CurrentWeapon = ToDuelWeapon(current),
                         ReserveWeapon = ToDuelWeapon(reserve),
+                        CharacterSkills = (role.DefaultSkillIds ?? [])
+                            .Select(skillId => new SkillInstance(
+                                new SkillInstanceId($"unit:{unitId}/character/skill:{skillId}"),
+                                skillId,
+                                SkillOwnerRef.Character(unitId.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                                selection.Orders
+                                    .Where(order => string.Equals(order.Definition.SkillId, skillId, StringComparison.Ordinal))
+                                    .Select(order => new SkillOrderPlanDefinition(
+                                        "plan:" + order.Definition.DefinitionId,
+                                        order.Definition.DefinitionId,
+                                        order.Definition.Difficulty))
+                                    .ToArray()))
+                            .ToArray(),
                         WeaponSkillOrderPlans = selection.Orders
                             .Where(order => !string.IsNullOrWhiteSpace(order.Definition.SkillId))
                             .GroupBy(order => order.Definition.SkillId!, StringComparer.Ordinal)
