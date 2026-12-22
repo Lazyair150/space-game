@@ -34,7 +34,6 @@ internal sealed record OrderActionRequest(UnitId Actor, int OrderId, string Read
     public int? CauseEventId { get; init; }
     public string? SkillInstanceId { get; init; }
     public string? SkillOrderPlanId { get; init; }
-    public string? DisplayName { get; init; }
 }
 
 /// <summary>
@@ -52,7 +51,10 @@ internal sealed record OrderSkillSpec(
     int MaxTargets,
     bool AllowSelf,
     string? SkillInstanceId = null,
-    string? SkillOrderPlanId = null);
+    string? SkillOrderPlanId = null)
+{
+    public string? DisplayName { get; init; }
+}
 
 internal sealed record OrderActionPreview(OrderActionReadiness Readiness, int TotalJars, int PlannerCost)
 {
