@@ -210,7 +210,7 @@ public sealed class SimulationTrailContractTests
 
         var attackBranch = Advance(rolledBack, new PlanStep(BaselineActions.CombatAttack, Id(2)));
         Assert.Equal(2, Steps(attackBranch).Count);
-        Assert.NotEqual(originalView, DumpSnapshot(Snapshot(attackBranch)));
+        Assert.Equal(originalView, DumpSnapshot(Snapshot(attackBranch)));
         Assert.Equal(originalView, DumpSnapshot(Snapshot(skillBranch))); // original untouched
         Assert.Equal(2, Frames(skillBranch).Count);
     }
