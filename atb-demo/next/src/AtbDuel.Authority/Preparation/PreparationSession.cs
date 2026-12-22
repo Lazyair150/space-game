@@ -556,7 +556,7 @@ public sealed class PreparationSession
 
                 var totalJars = order.Requirements.Sum(requirement => (long)requirement.Count);
                 var resolvedTier = skill.PowerTiers is { Count: > 0 }
-                    ? SkillPowerTierResolver.ResolveForResourceDemand(skill, totalJars)
+                    ? SkillPowerTierResolver.ResolveForResourceDemand(skill, order.Requirements)
                     : null;
                 if (skill.PowerTiers is { Count: > 0 } && resolvedTier is null)
                     continue;
@@ -679,7 +679,7 @@ public sealed class PreparationSession
 
             var totalJars = order.Requirements.Sum(requirement => (long)requirement.Count);
             var selectedTier = selectedSkillDefinition.PowerTiers is { Count: > 0 }
-                ? SkillPowerTierResolver.ResolveForResourceDemand(selectedSkillDefinition, totalJars)
+                ? SkillPowerTierResolver.ResolveForResourceDemand(selectedSkillDefinition, order.Requirements)
                 : null;
             if (selectedSkillDefinition.PowerTiers is { Count: > 0 } && selectedTier is null)
             {
