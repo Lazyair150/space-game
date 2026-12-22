@@ -316,10 +316,17 @@ public sealed class ReplayTests
     [Fact]
     public void Operation_id_is_carried_by_every_event_in_a_plan_and_survives_replay()
     {
-        var match = KernelMatch.Create(17, SampleUnits(), skills: Skills);
+        var match = KernelMatch.Create(
+            17,
+            [
+                UnitSeed.Battle(1, KernelSide.Player0, 3, 1, maxHp: 8, currentWeapon: Blade, reserveWeapon: BladeBackup),
+                UnitSeed.Battle(2, KernelSide.Player1, 4, 2, maxHp: 8, currentWeapon: Bow),
+            ],
+            skills: Skills);
         Assert.True(match.BeginBattle());
         Assert.True(match.AdvanceTick());
         var actor = match.State.Battle.PendingUnitId!.Value;
+        Assert.Equal(Id(1), actor);
         var actorState = match.State.Battle.Find(actor)!;
         var target = match.State.Battle.Units.Single(unit => unit.Side != actorState.Side);
         var targetId = actorState.Current?.Profile.AttackMode == TargetMode.Single ? target.Id : (UnitId?)null;
