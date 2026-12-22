@@ -969,7 +969,6 @@
   "orders": [
     {
       "definitionId": "order.01",
-      "skillId": "sk_axe",
       "type": "A",
       "requirements": [
         {
@@ -982,7 +981,6 @@
     },
     {
       "definitionId": "order.02",
-      "skillId": "sk_sword",
       "type": "B",
       "requirements": [
         {
@@ -995,7 +993,6 @@
     },
     {
       "definitionId": "order.03",
-      "skillId": "sk_dagger",
       "type": "A",
       "requirements": [
         {
@@ -1008,7 +1005,6 @@
     },
     {
       "definitionId": "order.04",
-      "skillId": "sk_spear",
       "type": "B",
       "requirements": [
         {
@@ -1021,7 +1017,6 @@
     },
     {
       "definitionId": "order.05",
-      "skillId": "sk_bow",
       "type": "A",
       "requirements": [
         {
@@ -1034,7 +1029,6 @@
     },
     {
       "definitionId": "order.06",
-      "skillId": "sk_hidden",
       "type": "B",
       "requirements": [
         {
@@ -1052,7 +1046,6 @@
     },
     {
       "definitionId": "order.07",
-      "skillId": "sk_axe",
       "type": "A",
       "requirements": [
         {
@@ -1070,7 +1063,6 @@
     },
     {
       "definitionId": "order.08",
-      "skillId": "sk_sword",
       "type": "B",
       "requirements": [
         {
@@ -1088,7 +1080,6 @@
     },
     {
       "definitionId": "order.09",
-      "skillId": "sk_dagger",
       "type": "A",
       "requirements": [
         {
@@ -1106,7 +1097,6 @@
     },
     {
       "definitionId": "order.10",
-      "skillId": "sk_spear",
       "type": "B",
       "requirements": [
         {
@@ -1124,7 +1114,6 @@
     },
     {
       "definitionId": "order.11",
-      "skillId": "sk_bow",
       "type": "A",
       "requirements": [
         {
@@ -1147,7 +1136,6 @@
     },
     {
       "definitionId": "order.12",
-      "skillId": "sk_hidden",
       "type": "B",
       "requirements": [
         {
