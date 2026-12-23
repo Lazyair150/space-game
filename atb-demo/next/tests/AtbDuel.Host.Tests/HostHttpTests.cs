@@ -58,7 +58,10 @@ public sealed class HostHttpTests
             Assert.Contains("data-board-position", js, StringComparison.Ordinal);
             Assert.Contains("onBoardClick", js, StringComparison.Ordinal);
             Assert.Contains("buildFormationSlot", js, StringComparison.Ordinal);
-            Assert.Contains("我的角色队伍", js, StringComparison.Ordinal);
+            Assert.Contains("我的角色库", js, StringComparison.Ordinal);
+            Assert.Contains("本场参战队伍", js, StringComparison.Ordinal);
+            Assert.Contains("characterInstanceId", js, StringComparison.Ordinal);
+            Assert.Contains("/api/collection/create", js, StringComparison.Ordinal);
             Assert.Contains("战场布阵", js, StringComparison.Ordinal);
             Assert.Contains("SetPosition", js, StringComparison.Ordinal);
             // Newer presentation surfaces must stay wired into the page served by the Host.
@@ -840,7 +843,7 @@ public sealed class HostHttpTests
 
         public HttpClient Client { get; }
 
-        public static async Task<HostProcess> StartAsync(bool fixtureMode = true, bool hotSeat = false)
+        public static async Task<HostProcess> StartAsync(bool fixtureMode = true, bool hotSeat = false, string? characterCollectionPath = null)
         {
             var root = RepoRoot();
             var configuration = AppContext.BaseDirectory.Contains($"{Path.DirectorySeparatorChar}Release{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
@@ -864,6 +867,11 @@ public sealed class HostHttpTests
             };
             process.StartInfo.Environment["ATBDUEL_HOST_URL"] = baseUri.ToString().TrimEnd('/');
             process.StartInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
+            if (!fixtureMode)
+            {
+                process.StartInfo.Environment["ATBDUEL_CHARACTER_COLLECTION_PATH"] = characterCollectionPath
+                    ?? Path.Combine(Path.GetTempPath(), "atb-host-test-" + Guid.NewGuid().ToString("N") + ".json");
+            }
             if (fixtureMode)
             {
                 process.StartInfo.Environment[LocalDuelService.FixtureModeEnvironmentVariable] = "1";

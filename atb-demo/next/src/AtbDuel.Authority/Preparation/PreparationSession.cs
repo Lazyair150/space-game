@@ -14,6 +14,7 @@ public sealed class PreparationSession
     public const int SupportedWeaponsPerUnit = 2;
 
     private sealed record Selection(
+        string CharacterInstanceId,
         string RoleId,
         string CurrentWeaponId,
         string ReserveWeaponId,
@@ -22,7 +23,9 @@ public sealed class PreparationSession
         IReadOnlyList<PreparationOrderSelection> Orders,
         IReadOnlyList<SkillInstanceId> CharacterSkillInstanceIds,
         IReadOnlyList<SkillInstanceId> CurrentWeaponSkillInstanceIds,
-        IReadOnlyList<SkillInstanceId> ReserveWeaponSkillInstanceIds);
+        IReadOnlyList<SkillInstanceId> ReserveWeaponSkillInstanceIds,
+        IReadOnlyList<PreparationSkillOrderPlanSelection> SkillOrderPlans,
+        IReadOnlyList<PreparationSkillLevelSelection> SkillLevels);
 
     private readonly ContentPackV2 _content;
     private readonly Dictionary<string, RoleCoreDefinition> _roles;
@@ -112,6 +115,42 @@ public sealed class PreparationSession
     public long Revision => _revision;
 
     /// <summary>Current seat view without a browser-supplied viewer. During preparation it returns only the acting seat's drafts.</summary>
+    public SkillLibrary GetSkillInventory(PlayerSide seat)
+        => _skillInventories[SeatIndex(seat)];
+
+    public void RestoreSkillInventory(PlayerSide seat, SkillLibrary inventory)
+    {
+        ArgumentNullException.ThrowIfNull(inventory);
+        var seatIndex = SeatIndex(seat);
+        if (_selections[seatIndex].Any(selection => selection is not null))
+            throw new InvalidOperationException("A skill inventory can only be restored before the seat begins its draft.");
+        _skillInventories[seatIndex] = inventory;
+    }
+
+    public PreparationSlotSelection GetSelection(PlayerSide seat, int slotIndex)
+    {
+        var seatIndex = SeatIndex(seat);
+        if (slotIndex < 0 || slotIndex >= _unitCapacity)
+            throw new ArgumentOutOfRangeException(nameof(slotIndex));
+
+        var selection = _selections[seatIndex][slotIndex]
+            ?? throw new InvalidOperationException("The requested preparation slot is empty.");
+        return new PreparationSlotSelection(
+            selection.RoleId,
+            _positions[seatIndex][slotIndex] ?? 0,
+            selection.CurrentWeaponId,
+            selection.ReserveWeaponId,
+            selection.Producers,
+            selection.Workbenches,
+            selection.Orders,
+            selection.CharacterSkillInstanceIds.Select(id => id.Value).ToArray(),
+            selection.CurrentWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
+            selection.ReserveWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
+            selection.SkillOrderPlans,
+            selection.SkillLevels,
+            selection.CharacterInstanceId);
+    }
+
     public PreparationView GetCurrentView()
     {
         var preparing = _stage is PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1;
@@ -149,9 +188,10 @@ public sealed class PreparationSession
                         selection.CharacterSkillInstanceIds.Select(id => id.Value).ToArray(),
                         selection.CurrentWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
                         selection.ReserveWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
-                        $"unit:{seatIndex * _unitCapacity + i + 1}",
-                        $"unit:{seatIndex * _unitCapacity + i + 1}/weapon:1",
-                        $"unit:{seatIndex * _unitCapacity + i + 1}/weapon:2"));
+                        $"character:{selection.CharacterInstanceId}",
+                        $"character:{selection.CharacterInstanceId}/weapon:{selection.CurrentWeaponId}",
+                        $"character:{selection.CharacterInstanceId}/weapon:{selection.ReserveWeaponId}",
+                        selection.CharacterInstanceId));
                 }
             }
 
@@ -231,6 +271,9 @@ public sealed class PreparationSession
         }
 
         var seatIndex = SeatIndex(seat);
+        var characterInstanceId = string.IsNullOrWhiteSpace(selection.CharacterInstanceId)
+            ? $"legacy-seat:{seatIndex}:slot:{slotIndex}"
+            : selection.CharacterInstanceId.Trim();
         if (!TryResolveSkillAssignments(
                 seatIndex,
                 slotIndex,
@@ -254,15 +297,9 @@ public sealed class PreparationSession
                 continue;
             }
 
-            if (string.Equals(other.RoleId, selection.RoleId, StringComparison.Ordinal))
+            if (string.Equals(other.CharacterInstanceId, characterInstanceId, StringComparison.Ordinal))
             {
-                return Reject(PreparationRejectCode.DuplicateRole);
-            }
-
-            if (other.CurrentWeaponId == current.Id || other.ReserveWeaponId == current.Id
-                || other.CurrentWeaponId == reserve.Id || other.ReserveWeaponId == reserve.Id)
-            {
-                return Reject(PreparationRejectCode.DuplicateWeapon);
+                return Reject(PreparationRejectCode.DuplicateCharacter);
             }
 
         }
@@ -273,6 +310,7 @@ public sealed class PreparationSession
             return Reject(orderPlanReject);
 
         own[slotIndex] = new Selection(
+            characterInstanceId,
             role.Id,
             current.Id,
             reserve.Id,
@@ -281,7 +319,9 @@ public sealed class PreparationSession
             orders,
             characterSkillIds,
             currentWeaponSkillIds,
-            reserveWeaponSkillIds);
+            reserveWeaponSkillIds,
+            selection.SkillOrderPlans ?? [],
+            selection.SkillLevels ?? []);
         _skillInventories[seatIndex] = updatedInventory;
         _revision++;
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
@@ -440,6 +480,9 @@ public sealed class PreparationSession
                         MaxHp = role.MaxHp,
                         RoleId = role.Id,
                         RoleName = role.Name,
+                        RoleInstanceId = $"character:{selection.CharacterInstanceId}",
+                        CurrentWeaponInstanceId = $"character:{selection.CharacterInstanceId}/weapon:{selection.CurrentWeaponId}",
+                        ReserveWeaponInstanceId = $"character:{selection.CharacterInstanceId}/weapon:{selection.ReserveWeaponId}",
                         CurrentWeapon = ToDuelWeapon(current),
                         ReserveWeapon = ToDuelWeapon(reserve),
                         CharacterSkillInstanceIds = selection.CharacterSkillInstanceIds,
@@ -1083,7 +1126,8 @@ public sealed class PreparationSession
                     selection.RoleId,
                     _roles[selection.RoleId].Name,
                     selection.CurrentWeaponId,
-                    _weapons[selection.CurrentWeaponId].Name));
+                    _weapons[selection.CurrentWeaponId].Name,
+                    selection.CharacterInstanceId));
             }
         }
 

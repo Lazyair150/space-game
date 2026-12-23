@@ -43,6 +43,11 @@ public sealed record AuthorityUnitSetup
     public int? Hp { get; init; }
     public string? RoleId { get; init; }
     public string? RoleName { get; init; }
+    /// <summary>Stable identity of the owned character individual across separate matches.</summary>
+    public string? RoleInstanceId { get; init; }
+    /// <summary>Stable identities of the two owned weapon individuals across separate matches.</summary>
+    public string? CurrentWeaponInstanceId { get; init; }
+    public string? ReserveWeaponInstanceId { get; init; }
     public DuelWeaponDefinition? CurrentWeapon { get; init; }
     public DuelWeaponDefinition? ReserveWeapon { get; init; }
     public required CharacterDomainSetup Domain { get; init; }

@@ -26,7 +26,7 @@ public sealed class HostPreparationHttpTests
     public async Task Default_host_journey_completes_two_private_drafts_then_compiles_real_battle_over_http()
     {
         var content = HostContentRuntime.Load(AppContext.BaseDirectory);
-        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false);
+        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: Path.Combine(Path.GetTempPath(), "atb-collection-" + Guid.NewGuid().ToString("N") + ".json"));
         using var client = host.Client;
 
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
@@ -38,6 +38,13 @@ public sealed class HostPreparationHttpTests
         Assert.Null(state.Draft);
         Assert.Empty(state.Events);
         var preparation = Assert.IsType<HostPreparationDto>(state.Preparation);
+        var initialCollection = Assert.IsType<HostCharacterCollectionDto>(state.CharacterCollection);
+        Assert.Equal(PlayerSide.Player0, initialCollection.Owner);
+        Assert.Equal(preparation.Roles.Count, initialCollection.Characters.Count);
+        Assert.Equal(initialCollection.Characters.Count, initialCollection.Characters.Select(character => character.CharacterInstanceId).Distinct(StringComparer.Ordinal).Count());
+        var initialSkillInstanceIds = preparation.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray();
+        Assert.NotEmpty(initialSkillInstanceIds);
+        Assert.Equal(initialSkillInstanceIds.Length, initialSkillInstanceIds.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(30, preparation.Roles.Count);
         Assert.Equal(18, preparation.Weapons.Count);
         Assert.NotEmpty(preparation.WeaponCategories);
@@ -58,8 +65,21 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(0, incomplete.State.Preparation!.View.Revision);
         Assert.Null(incomplete.State.View);
 
-        var player0 = ChooseRoster(preparation, seatIndex: 0, reverseRoles: false);
+        var preferredRoleId = ChooseRoster(state, seatIndex: 0, reverseRoles: false)[0].RoleId;
+        state = await PostAsync<HostStateDto>(client, "/api/collection/create", new
+        {
+            roleId = preferredRoleId,
+            name = "00 persistent individual",
+        });
+        var createdCharacter = Assert.Single(state.CharacterCollection!.Characters, character => character.Name == "00 persistent individual");
+        Assert.Equal(PlayerSide.Player0, state.CharacterCollection.Owner);
+        Assert.Null(createdCharacter.Loadout);
+
+        var player0 = ChooseRoster(state, seatIndex: 0, reverseRoles: false);
+        Assert.Contains(player0, pick => pick.CharacterInstanceId == createdCharacter.CharacterInstanceId);
         state = await FillSeatAsync(client, preparation, player0);
+        var configuredCharacter = Assert.Single(state.CharacterCollection!.Characters, character => character.CharacterInstanceId == createdCharacter.CharacterInstanceId);
+        Assert.NotNull(configuredCharacter.Loadout);
         var player0Cells = new[] { 2, 3, 1 };
         for (var i = 0; i < player0.Length; i++)
         {
@@ -102,6 +122,8 @@ public sealed class HostPreparationHttpTests
         Assert.Null(locked0.State.View);
         Assert.Equal(PreparationStage.PreparingPlayer1, locked0.State.Preparation!.View.Stage);
         Assert.Equal(PlayerSide.Player1, locked0.State.Preparation.View.ActingSeat);
+        var player1SkillInstanceIds = locked0.State.Preparation.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray();
+        Assert.False(initialSkillInstanceIds.SequenceEqual(player1SkillInstanceIds));
         Assert.True(locked0.State.Preparation.View.Player0Locked);
         Assert.False(locked0.State.Preparation.View.Player1Locked);
         Assert.False(locked0.State.Preparation.View.CanStartBattle);
@@ -131,7 +153,7 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(PreparationRejectCode.IncompleteRoster, incomplete1.Reject);
         Assert.Equal(staleWrite.State.Preparation.View.Revision, incomplete1.State.Preparation!.View.Revision);
 
-        var player1 = ChooseRoster(preparation, seatIndex: 1, reverseRoles: true);
+        var player1 = ChooseRoster(locked0.State, seatIndex: 1, reverseRoles: true);
         state = await FillSeatAsync(client, preparation, player1, state: staleWrite.State);
         var player1Cells = new[] { 5, 6, 4 };
         for (var i = 0; i < player1.Length; i++)
@@ -207,6 +229,9 @@ public sealed class HostPreparationHttpTests
             var own = battle.View.OwnUnits!.Single(unit => unit.UnitId == pick.UnitId);
             Assert.Equal(pick.CurrentWeaponId, own.CurrentWeaponId);
             Assert.Equal(pick.ReserveWeaponId, own.ReserveWeaponId);
+            Assert.Equal($"character:{pick.CharacterInstanceId}", own.RoleInstanceId);
+            Assert.Equal($"character:{pick.CharacterInstanceId}/weapon:{pick.CurrentWeaponId}", own.CurrentWeaponInstanceId);
+            Assert.Equal($"character:{pick.CharacterInstanceId}/weapon:{pick.ReserveWeaponId}", own.ReserveWeaponInstanceId);
             var world = content.Document.Roles.Single(role => role.Id == pick.RoleId).World;
             Assert.Equal(4, own.Domain.Modules.Count);
             Assert.Contains(own.Domain.Modules, module => module.DefinitionId == world.Producer.DefinitionId);
@@ -270,12 +295,12 @@ public sealed class HostPreparationHttpTests
     [Fact]
     public async Task Preparation_requests_reject_malformed_payloads_and_new_game_discards_old_draft()
     {
-        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false);
+        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: Path.Combine(Path.GetTempPath(), "atb-collection-" + Guid.NewGuid().ToString("N") + ".json"));
         using var client = host.Client;
 
         var initial = await GetAsync<HostStateDto>(client, "/api/state");
         var preparation = initial.Preparation!;
-        var picks = ChooseRoster(preparation, seatIndex: 0, reverseRoles: false);
+        var picks = ChooseRoster(initial, seatIndex: 0, reverseRoles: false);
         var accepted = await PostPreparationAsync(client, new
         {
             operation = "SetSlot",
@@ -302,6 +327,7 @@ public sealed class HostPreparationHttpTests
             slotIndex = 1,
             selection = new
             {
+                characterInstanceId = picks[0].CharacterInstanceId,
                 roleId = picks[0].RoleId,
                 cell = picks[1].Cell,
                 currentWeaponId = alternativeWeapons[0].Id,
@@ -309,7 +335,7 @@ public sealed class HostPreparationHttpTests
             },
         });
         Assert.False(duplicate.Accepted);
-        Assert.Equal(PreparationRejectCode.DuplicateRole, duplicate.Reject);
+        Assert.Equal(PreparationRejectCode.DuplicateCharacter, duplicate.Reject);
         Assert.Equal(selectedState.Preparation.View.Revision, duplicate.State.Preparation!.View.Revision);
         Assert.Null(duplicate.State.Preparation.View.DraftSlots[1].RoleId);
         Assert.Equal(picks[0].RoleId, duplicate.State.Preparation.View.DraftSlots[0].RoleId);
@@ -347,11 +373,11 @@ public sealed class HostPreparationHttpTests
     [Fact]
     public async Task Host_hands_ai_opponent_turns_back_and_stops_at_the_interactive_seat()
     {
-        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false);
+        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: Path.Combine(Path.GetTempPath(), "atb-collection-" + Guid.NewGuid().ToString("N") + ".json"));
         using var client = host.Client;
-        var catalog = (await GetAsync<HostStateDto>(client, "/api/state")).Preparation!;
-        var player0 = ChooseRoster(catalog, seatIndex: 0, reverseRoles: false);
-        var player1 = ChooseRoster(catalog, seatIndex: 1, reverseRoles: true);
+        var initial = await GetAsync<HostStateDto>(client, "/api/state");
+        var catalog = initial.Preparation!;
+        var player0 = ChooseRoster(initial, seatIndex: 0, reverseRoles: false);
         var state = await FillSeatAsync(client, catalog, player0);
         var locked0 = await PostPreparationAsync(client, new
         {
@@ -359,6 +385,7 @@ public sealed class HostPreparationHttpTests
             revision = state.Preparation!.View.Revision,
         });
         Assert.True(locked0.Accepted, locked0.Reject.ToString());
+        var player1 = ChooseRoster(locked0.State, seatIndex: 1, reverseRoles: true);
         state = await FillSeatAsync(client, catalog, player1, state: locked0.State);
         var locked1 = await PostPreparationAsync(client, new
         {
@@ -416,6 +443,10 @@ public sealed class HostPreparationHttpTests
             Assert.Null(draft.Cell);
             Assert.Equal(pick.CurrentWeaponId, draft.CurrentWeaponId);
             Assert.Equal(pick.ReserveWeaponId, draft.ReserveWeaponId);
+            Assert.Equal(pick.CharacterInstanceId, draft.CharacterInstanceId);
+            Assert.Equal($"character:{pick.CharacterInstanceId}", draft.RoleInstanceId);
+            Assert.Equal($"character:{pick.CharacterInstanceId}/weapon:{pick.CurrentWeaponId}", draft.CurrentWeaponInstanceId);
+            Assert.Equal($"character:{pick.CharacterInstanceId}/weapon:{pick.ReserveWeaponId}", draft.ReserveWeaponInstanceId);
 
             var placed = await PostPreparationAsync(client, new
             {
@@ -434,8 +465,71 @@ public sealed class HostPreparationHttpTests
         return state;
     }
 
-    private static Pick[] ChooseRoster(HostPreparationDto catalog, int seatIndex, bool reverseRoles)
+    [Fact]
+    public async Task Character_and_skill_instance_identities_survive_a_host_process_restart()
     {
+        var collectionPath = Path.Combine(Path.GetTempPath(), "atb-restart-collection-" + Guid.NewGuid().ToString("N") + ".json");
+        string characterInstanceId;
+        string[] skillInstanceIds;
+        string[] characterSkillReferences;
+        string currentWeaponId;
+
+        using (var firstHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath))
+        using (var firstClient = firstHost.Client)
+        {
+            var initial = await GetAsync<HostStateDto>(firstClient, "/api/state");
+            var prep = Assert.IsType<HostPreparationDto>(initial.Preparation);
+            var pick = ChooseRoster(initial, seatIndex: 0, reverseRoles: false)[0];
+            characterInstanceId = pick.CharacterInstanceId;
+            skillInstanceIds = prep.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray();
+
+            var selected = await PostPreparationAsync(firstClient, new
+            {
+                operation = "SetSlot",
+                revision = prep.View.Revision,
+                slotIndex = 0,
+                selection = ToSelection(pick),
+            });
+            Assert.True(selected.Accepted, selected.Reject.ToString());
+            var profile = Assert.Single(selected.State.CharacterCollection!.Characters, character => character.CharacterInstanceId == characterInstanceId);
+            Assert.NotNull(profile.Loadout);
+            currentWeaponId = profile.Loadout!.CurrentWeaponId;
+            characterSkillReferences = profile.Loadout.CharacterSkillInstanceIds?.ToArray() ?? [];
+        }
+
+        using (var secondHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath))
+        using (var secondClient = secondHost.Client)
+        {
+            var restored = await GetAsync<HostStateDto>(secondClient, "/api/state");
+            var profile = Assert.Single(restored.CharacterCollection!.Characters, character => character.CharacterInstanceId == characterInstanceId);
+            Assert.NotNull(profile.Loadout);
+            Assert.Equal(currentWeaponId, profile.Loadout!.CurrentWeaponId);
+            Assert.Equal(characterInstanceId, profile.Loadout.CharacterInstanceId);
+            var restoredPreparation = Assert.IsType<HostPreparationDto>(restored.Preparation);
+            Assert.Equal(skillInstanceIds, restoredPreparation.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray());
+            var restoredSkillIds = restoredPreparation.View.SkillInventory!.Select(skill => skill.InstanceId).ToHashSet(StringComparer.Ordinal);
+            Assert.NotEmpty(characterSkillReferences);
+            Assert.All(characterSkillReferences, skillId => Assert.Contains(skillId, restoredSkillIds));
+            var selectedAgain = await PostPreparationAsync(secondClient, new
+            {
+                operation = "SetSlot",
+                revision = restoredPreparation.View.Revision,
+                slotIndex = 0,
+                selection = profile.Loadout!,
+            });
+            Assert.True(selectedAgain.Accepted, selectedAgain.Reject.ToString());
+            var draft = selectedAgain.State.Preparation!.View.DraftSlots[0];
+            Assert.Equal($"character:{characterInstanceId}", draft.RoleInstanceId);
+            Assert.Equal($"character:{characterInstanceId}/weapon:{profile.Loadout!.CurrentWeaponId}", draft.CurrentWeaponInstanceId);
+            Assert.Equal($"character:{characterInstanceId}/weapon:{profile.Loadout!.ReserveWeaponId}", draft.ReserveWeaponInstanceId);
+        }
+    }
+
+    private static Pick[] ChooseRoster(HostStateDto state, int seatIndex, bool reverseRoles)
+    {
+        var catalog = Assert.IsType<HostPreparationDto>(state.Preparation);
+        var collection = Assert.IsType<HostCharacterCollectionDto>(state.CharacterCollection);
+        Assert.Equal(seatIndex == 0 ? PlayerSide.Player0 : PlayerSide.Player1, collection.Owner);
         var roles = reverseRoles ? catalog.Roles.Reverse() : catalog.Roles;
         var usedWeapons = new HashSet<string>(StringComparer.Ordinal);
         var picks = new List<Pick>(3);
@@ -456,6 +550,8 @@ public sealed class HostPreparationHttpTests
                 continue;
             }
 
+            var character = collection.Characters.FirstOrDefault(item => item.RoleId == role.Id);
+            Assert.NotNull(character);
             foreach (var weapon in allowed)
             {
                 usedWeapons.Add(weapon.Id);
@@ -470,7 +566,8 @@ public sealed class HostPreparationHttpTests
                 role.Name,
                 role.MaxHp,
                 allowed[0].Id,
-                allowed[1].Id));
+                allowed[1].Id,
+                character!.CharacterInstanceId));
         }
 
         Assert.Equal(3, picks.Count);
@@ -480,6 +577,7 @@ public sealed class HostPreparationHttpTests
 
     private static object ToSelection(Pick pick) => new
     {
+        characterInstanceId = pick.CharacterInstanceId,
         roleId = pick.RoleId,
         cell = pick.Cell,
         currentWeaponId = pick.CurrentWeaponId,
@@ -517,6 +615,7 @@ public sealed class HostPreparationHttpTests
         Assert.Null(slot.CurrentWeaponName);
         Assert.Null(slot.ReserveWeaponId);
         Assert.Null(slot.ReserveWeaponName);
+        Assert.Null(slot.CharacterInstanceId);
     }
 
     private static void AssertMatchesRevealed(
@@ -534,6 +633,7 @@ public sealed class HostPreparationHttpTests
             Assert.Equal(expected.RoleId, actual.RoleId);
             Assert.Equal(expected.RoleName, actual.RoleName);
             Assert.Equal(expected.CurrentWeaponId, actual.CurrentWeaponId);
+            Assert.Equal(expected.CharacterInstanceId, actual.CharacterInstanceId);
         }
     }
 
@@ -591,16 +691,17 @@ public sealed class HostPreparationHttpTests
         string RoleName,
         int MaxHp,
         string CurrentWeaponId,
-        string ReserveWeaponId);
+        string ReserveWeaponId,
+        string CharacterInstanceId);
     [Fact]
     public async Task Hotseat_transcript_replay_enforces_handoff_and_recorded_active_seat()
     {
-        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, hotSeat: true);
+        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, hotSeat: true, characterCollectionPath: Path.Combine(Path.GetTempPath(), "atb-collection-" + Guid.NewGuid().ToString("N") + ".json"));
         using var client = host.Client;
 
         var initial = await GetAsync<HostStateDto>(client, "/api/state");
         var catalog = Assert.IsType<HostPreparationDto>(initial.Preparation);
-        var player0 = ChooseRoster(catalog, seatIndex: 0, reverseRoles: false);
+        var player0 = ChooseRoster(initial, seatIndex: 0, reverseRoles: false);
         var state = await FillSeatAsync(client, catalog, player0);
         var locked0 = await PostPreparationAsync(client, new
         {
@@ -609,7 +710,7 @@ public sealed class HostPreparationHttpTests
         });
         Assert.True(locked0.Accepted);
 
-        var player1 = ChooseRoster(catalog, seatIndex: 1, reverseRoles: true);
+        var player1 = ChooseRoster(locked0.State, seatIndex: 1, reverseRoles: true);
         state = await FillSeatAsync(client, catalog, player1, locked0.State);
         var locked1 = await PostPreparationAsync(client, new
         {
@@ -689,6 +790,7 @@ public sealed class HostPreparationHttpTests
         var afterRejected = await GetAsync<HostStateDto>(client, "/api/state");
         Assert.Equal(imported.ReplayDigest, afterRejected.ReplayDigest);
         Assert.Equal(PlayerSide.Player1, afterRejected.ActiveSeat);
+
     }
 
 }

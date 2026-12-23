@@ -34,6 +34,9 @@ public enum PreparationRejectCode
     SkillKindMismatch,
     SkillSlotCapacityExceeded,
     SkillAlreadyInstalled,
+    UnknownCharacter,
+    DuplicateCharacter,
+    CharacterRoleMismatch,
 }
 
 /// <summary>One editable runtime module instance in a prepared loadout. Key is seat-draft identity only.</summary>
@@ -65,7 +68,8 @@ public sealed record PreparationSlotSelection(
     IReadOnlyList<string>? CurrentWeaponSkillInstanceIds = null,
     IReadOnlyList<string>? ReserveWeaponSkillInstanceIds = null,
     IReadOnlyList<PreparationSkillOrderPlanSelection>? SkillOrderPlans = null,
-    IReadOnlyList<PreparationSkillLevelSelection>? SkillLevels = null);
+    IReadOnlyList<PreparationSkillLevelSelection>? SkillLevels = null,
+    string? CharacterInstanceId = null);
 
 /// <summary>
 /// A seat-private draft slot. Nullable selection fields mean the slot is empty. Reserve is only
@@ -88,7 +92,8 @@ public sealed record PreparationDraftSlotView(
     IReadOnlyList<string>? ReserveWeaponSkillInstanceIds = null,
     string? RoleInstanceId = null,
     string? CurrentWeaponInstanceId = null,
-    string? ReserveWeaponInstanceId = null);
+    string? ReserveWeaponInstanceId = null,
+    string? CharacterInstanceId = null);
 
 public sealed record PreparationRevealedSlotView(
     int UnitId,
@@ -98,7 +103,8 @@ public sealed record PreparationRevealedSlotView(
     string RoleId,
     string RoleName,
     string CurrentWeaponId,
-    string CurrentWeaponName);
+    string CurrentWeaponName,
+    string? CharacterInstanceId = null);
 
 /// <summary>
 /// Only the view the Host is allowed to show. During preparation DraftSlots contains exactly the

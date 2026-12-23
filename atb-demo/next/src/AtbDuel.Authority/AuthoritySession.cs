@@ -101,13 +101,13 @@ public sealed partial class AuthoritySession : IDisposable
             _roleIdentities[id] = (unit.RoleId, unit.RoleName);
             var resourceDomain = CharacterDomain.Create(unit.Domain, unit.BackendFactory, unit.LifecycleFactory?.Invoke());
             _domains.Add(id, resourceDomain);
-            var currentWeaponInstance = CreateWeaponInstance(unit.CurrentWeapon, unit.UnitId, 1, skillInstallations);
-            var reserveWeaponInstance = CreateWeaponInstance(unit.ReserveWeapon, unit.UnitId, 2, skillInstallations);
+            var currentWeaponInstance = CreateWeaponInstance(unit.CurrentWeapon, unit.UnitId, 1, skillInstallations, unit.CurrentWeaponInstanceId);
+            var reserveWeaponInstance = CreateWeaponInstance(unit.ReserveWeapon, unit.UnitId, 2, skillInstallations, unit.ReserveWeaponInstanceId);
             RoleInstance? roleInstance = null;
             if (currentWeaponInstance is not null && reserveWeaponInstance is not null)
             {
                 roleInstance = new RoleInstance(
-                    new RoleInstanceId($"unit:{unit.UnitId}"),
+                    new RoleInstanceId(unit.RoleInstanceId ?? $"unit:{unit.UnitId}"),
                     role,
                     resourceDomain,
                     currentWeaponInstance,
@@ -382,7 +382,8 @@ public sealed partial class AuthoritySession : IDisposable
         DuelWeaponDefinition? weapon,
         int unitId,
         int ordinal,
-        SkillInstallationRegistry registry)
+        SkillInstallationRegistry registry,
+        string? instanceId)
     {
         if (weapon is null)
             return null;
@@ -405,7 +406,7 @@ public sealed partial class AuthoritySession : IDisposable
             "runtime",
             SkillSlotCapacity: weapon.SkillSlotCapacity);
         return new WeaponInstance(
-            new AtbDuel.Characters.WeaponInstanceId($"unit:{unitId}/weapon:{ordinal}"),
+            new AtbDuel.Characters.WeaponInstanceId(instanceId ?? $"unit:{unitId}/weapon:{ordinal}"),
             definition,
             registry);
     }
@@ -417,7 +418,7 @@ public sealed partial class AuthoritySession : IDisposable
         AuthorityUnitSetup unit)
     {
         var unitId = unit.UnitId;
-        var characterOwnerId = unitId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var characterOwnerId = unit.RoleInstanceId ?? unitId.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var publicLibraryOwnerId = $"seat:{(int)unit.Side}";
         var publicLibrarySeatAlias = unit.Side == PlayerSide.Player0 ? "seat:p0" : "seat:p1";
         var characterSkills = ResolveAssigned(
@@ -429,7 +430,8 @@ public sealed partial class AuthoritySession : IDisposable
 
         for (var ordinal = 1; ordinal <= 2; ordinal++)
         {
-            var weaponOwnerId = $"unit:{unitId}/weapon:{ordinal}";
+            var weaponOwnerId = (ordinal == 1 ? unit.CurrentWeaponInstanceId : unit.ReserveWeaponInstanceId)
+                ?? $"unit:{unitId}/weapon:{ordinal}";
             var explicitIds = ordinal == 1 ? unit.CurrentWeaponSkillInstanceIds : unit.ReserveWeaponSkillInstanceIds;
             var weaponSkills = ResolveAssigned(
                 explicitIds,
@@ -496,10 +498,12 @@ public sealed partial class AuthoritySession : IDisposable
     {
         var profile = AuthoritySkillCatalog.ToWeaponProfile(weapon);
         if (profile is null) return null;
+        var weaponInstanceId = (ordinal == 1 ? unit.CurrentWeaponInstanceId : unit.ReserveWeaponInstanceId)
+            ?? $"unit:{unit.UnitId}/weapon:{ordinal}";
         var skillInstanceIds = (weapon!.DefaultSkillIds ?? [])
             .Concat(weapon.AdditionalSkillIds ?? [])
             .Distinct(StringComparer.Ordinal)
-            .Select(definitionId => $"unit:{unit.UnitId}/weapon:{ordinal}/skill:{definitionId}")
+            .Select(definitionId => $"{weaponInstanceId}/skill:{definitionId}")
             .ToArray();
         return profile with { SkillIds = skillInstanceIds };
     }

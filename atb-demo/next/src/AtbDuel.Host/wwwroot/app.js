@@ -7,6 +7,7 @@ const API = {
   intent: "/api/intent",
   draft: "/api/draft",
   preparation: "/api/preparation",
+  createCharacter: "/api/collection/create",
   replay: "/api/replay",
   handoff: "/api/handoff",
   exportTranscript: "/api/session/export",
@@ -161,7 +162,10 @@ const PREP_REJECT_LABELS = {
   UnknownWeapon: "武器不存在",
   WeaponNotAllowed: "该角色不能使用这把武器",
   DuplicateRole: "同一席不能重复使用角色",
-  DuplicateWeapon: "同一席不能重复使用武器",
+  UnknownCharacter: "找不到该角色个体或它不属于当前玩家",
+  DuplicateCharacter: "同一个角色个体不能在本局重复上场",
+  CharacterRoleMismatch: "角色个体与所选角色模板不匹配",
+  DuplicateWeapon: "同一角色的当前武器与后备武器不能相同",
   CellOutOfRange: "格位超出本席范围",
   CellOccupied: "格位已被本席其他单位占用",
   PositionUnassigned: "有参战角色尚未安排战场位置",
@@ -1775,6 +1779,7 @@ function prepEditorFromSlot(slot, role, seatNumber, prep, cellsPerSide) {
     orders: slot.orders ?? (world ? [world.order] : []),
   };
   return {
+    characterInstanceId: slot.characterInstanceId ?? slot.CharacterInstanceId ?? "",
     roleId: slot.roleId ?? "",
     cell: slot.cell ?? seatNumber * cellsPerSide + slot.slotIndex + 1,
     currentWeaponId: slot.currentWeaponId ?? role?.defaults?.currentWeaponId ?? "",
@@ -1788,7 +1793,7 @@ function prepEditorFromSlot(slot, role, seatNumber, prep, cellsPerSide) {
       ?? prepSkillInstanceIds(prep, (prep.weapons ?? []).find((weapon) => weapon.id === (slot.currentWeaponId ?? role?.defaults?.currentWeaponId))?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 1),
     reserveWeaponSkillInstanceIds: slot.reserveWeaponSkillInstanceIds
       ?? prepSkillInstanceIds(prep, (prep.weapons ?? []).find((weapon) => weapon.id === (slot.reserveWeaponId ?? role?.defaults?.reserveWeaponId))?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 2),
-    skillOrderPlans: prepSkillOrderPlanAssignments(prep),
+    skillOrderPlans: slot.skillOrderPlans ?? slot.SkillOrderPlans ?? prepSkillOrderPlanAssignments(prep),
   };
 }
 
@@ -1809,8 +1814,13 @@ function ensurePrepEditing(slots, seatNumber, prep, cellsPerSide) {
 function startEditingSlot(slot, seatNumber) {
   const view = state.preparation.view;
   const prep = state.preparation;
-  const role = (prep.roles ?? []).find((item) => item.id === slot.roleId) ?? null;
-  prepEditing[slot.slotIndex] = prepEditorFromSlot(slot, role, seatNumber, prep, view.cellsPerSide);
+  const character = (state.characterCollection?.characters ?? [])
+    .find((item) => item.characterInstanceId === slot.characterInstanceId);
+  const source = character?.loadout
+    ? { ...character.loadout, characterInstanceId: character.characterInstanceId, roleId: character.roleId, slotIndex: slot.slotIndex, cell: slot.cell }
+    : slot;
+  const role = (prep.roles ?? []).find((item) => item.id === (source.roleId ?? slot.roleId)) ?? null;
+  prepEditing[slot.slotIndex] = prepEditorFromSlot(source, role, seatNumber, prep, view.cellsPerSide);
   render();
 }
 
@@ -1950,7 +1960,7 @@ function prepOrderWire(item) {
 async function savePrepSlot(slot, editor, view) {
   if (busy) return;
   const role = (state.preparation.roles ?? []).find((item) => item.id === editor.roleId);
-  if (!editor.roleId || !editor.currentWeaponId || !editor.reserveWeaponId) {
+  if (!editor.characterInstanceId || !editor.roleId || !editor.currentWeaponId || !editor.reserveWeaponId) {
     prepNotice = "保存前请补齐角色、当前武器与后备武器。战场位置请在「战场布阵」中单独安排。";
     render();
     return;
@@ -1983,6 +1993,7 @@ async function savePrepSlot(slot, editor, view) {
     revision: view.revision,
     slotIndex: slot.slotIndex,
     selection: {
+      characterInstanceId: editor.characterInstanceId,
       roleId: editor.roleId,
       cell: 0,
       currentWeaponId: editor.currentWeaponId,
@@ -2384,7 +2395,7 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
     const saved = el("div", "slot-saved");
     saved.appendChild(el("div", ""));
     saved.lastChild.appendChild(el("strong", "", slot.roleName ?? slot.roleId));
-    saved.appendChild(el("div", "", "角色个体已保存 · 等待战场布阵"));
+    saved.appendChild(el("div", "", `角色个体 ${slot.characterInstanceId ?? slot.roleInstanceId ?? ""} 已保存 · 等待战场布阵`));
     saved.appendChild(el("div", "", `当前：${slot.currentWeaponName ?? slot.currentWeaponId}`));
     saved.appendChild(el("div", "private", `后备：${slot.reserveWeaponName ?? slot.reserveWeaponId}（仅本席可见）`));
     const summary = prepLoadoutSummary(prep, slot);
@@ -2404,38 +2415,68 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
   const form = el("div", "slot-form");
   const rosterFields = el("div", "prep-tab-fields");
   rosterFields.hidden = activeTab !== "roster";
-  const roleOptions = [{ value: "", label: "选择角色" }].concat(
-    (prep.roles ?? []).map((item) => ({
-      value: item.id,
-      label: `${item.name} · ${prepLiquidName(item.liquid)} / ${prepShapeName(prep, item.world?.shape)}（${(item.weaponCategories ?? []).join("/")}）`,
+  const ownedCharacters = state.characterCollection?.characters ?? [];
+  const assignedElsewhere = new Set((state.preparation?.view?.draftSlots ?? [])
+    .filter((item) => item.slotIndex !== slot.slotIndex && item.characterInstanceId)
+    .map((item) => item.characterInstanceId));
+  const characterOptions = [{ value: "", label: "选择我的角色个体" }].concat(
+    ownedCharacters.map((item) => ({
+      value: item.characterInstanceId,
+      label: `${item.name} · ${item.roleName} · ${item.characterInstanceId.slice(-8)}`,
+      disabled: assignedElsewhere.has(item.characterInstanceId) && item.characterInstanceId !== editor.characterInstanceId,
     }))
   );
-  rosterFields.appendChild(prepSelect("角色（出厂模板）", editor.roleId, roleOptions, (value) => {
-    editor.roleId = value;
-    const nextRole = (prep.roles ?? []).find((item) => item.id === value);
-    const allowed = (nextRole?.weaponCategories ?? []);
-    if (!allowed.includes(editor.currentWeaponId)) editor.currentWeaponId = "";
-    if (!allowed.includes(editor.reserveWeaponId)) editor.reserveWeaponId = "";
-    prepResetLoadout(editor, nextRole, prep, slot.slotIndex);
-    if (nextRole && !editor.currentWeaponId) {
+  rosterFields.appendChild(prepSelect("我的角色个体（引用收藏中的原实例）", editor.characterInstanceId, characterOptions, (value) => {
+    const character = ownedCharacters.find((item) => item.characterInstanceId === value);
+    if (!character) {
+      editor.characterInstanceId = "";
+      editor.roleId = "";
+      prepNotice = "";
+      render();
+      return;
+    }
+
+    const nextRole = (prep.roles ?? []).find((item) => item.id === character.roleId);
+    if (!nextRole) {
+      prepNotice = "收藏中的角色模板已不存在，不能加入本场队伍。";
+      render();
+      return;
+    }
+
+    editor.characterInstanceId = character.characterInstanceId;
+    editor.roleId = character.roleId;
+    if (character.loadout) {
+      const savedEditor = prepEditorFromSlot({
+        ...character.loadout,
+        characterInstanceId: character.characterInstanceId,
+        roleId: character.roleId,
+        slotIndex: slot.slotIndex,
+        cell: slot.cell,
+      }, nextRole, seatNumber, prep, view.cellsPerSide);
+      Object.assign(editor, savedEditor);
+    } else {
+      editor.currentWeaponId = "";
+      editor.reserveWeaponId = "";
+      prepResetLoadout(editor, nextRole, prep, slot.slotIndex);
+      const allowed = nextRole.weaponCategories ?? [];
       const defaultCurrent = nextRole.defaults?.currentWeaponId;
       editor.currentWeaponId = allowed.includes(defaultCurrent) ? defaultCurrent : (prep.weapons.find((weapon) => weapon.category === allowed[0])?.id ?? "");
-    }
-    if (nextRole && !editor.reserveWeaponId) {
       const defaultReserve = nextRole.defaults?.reserveWeaponId;
-      editor.reserveWeaponId = allowed.includes(defaultReserve) && defaultReserve !== editor.currentWeaponId ? defaultReserve : (prep.weapons.find((weapon) => weapon.category === allowed[0] && weapon.id !== editor.currentWeaponId)?.id ?? "");
+      editor.reserveWeaponId = allowed.includes(defaultReserve) && defaultReserve !== editor.currentWeaponId
+        ? defaultReserve
+        : (prep.weapons.find((weapon) => weapon.category === allowed[0] && weapon.id !== editor.currentWeaponId)?.id ?? "");
+      editor.characterSkillInstanceIds = prepSkillInstanceIds(prep, nextRole.defaultSkillIds, "Character", slot.slotIndex + 1);
+      const currentWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.currentWeaponId);
+      const reserveWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.reserveWeaponId);
+      editor.currentWeaponSkillInstanceIds = prepSkillInstanceIds(prep, currentWeapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 1);
+      editor.reserveWeaponSkillInstanceIds = prepSkillInstanceIds(prep, reserveWeapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 2);
     }
-    editor.characterSkillInstanceIds = prepSkillInstanceIds(prep, nextRole?.defaultSkillIds, "Character", slot.slotIndex + 1);
-    const currentWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.currentWeaponId);
-    const reserveWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.reserveWeaponId);
-    editor.currentWeaponSkillInstanceIds = prepSkillInstanceIds(prep, currentWeapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 1);
-    editor.reserveWeaponSkillInstanceIds = prepSkillInstanceIds(prep, reserveWeapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 2);
     prepNotice = "";
     render();
   }, true));
   if (role) {
     const roleDetail = el("div", "loadout-item");
-    roleDetail.appendChild(el("strong", "", `角色个体 · ${role.name} · ${slot.roleInstanceId ?? "待生成实例"}`));
+    roleDetail.appendChild(el("strong", "", `角色个体 · ${role.name} · ${editor.characterInstanceId || "尚未选择收藏个体"}`));
     roleDetail.appendChild(el("div", "loadout-sub", `基础属性：生命 ${role.maxHp} · 基础节拍 ${role.baseTick} · 角色技能容量 ${role.skillSlotCapacity ?? 1}`));
     roleDetail.appendChild(el("div", "loadout-sub", `角色资源域：液性 ${prepLiquidName(role.liquid)} · 形状 ${prepShapeName(prep, role.world?.shape)} · 资源区初容 ${role.world?.resourceZoneInitialCapacity ?? "?"}`));
     roleDetail.appendChild(el("div", "loadout-sub", `可装备武器类别：${(role.weaponCategories ?? []).join("、")}`));
@@ -2537,6 +2578,70 @@ function buildFormationSlot(slot, seatNumber, prep, view) {
   return card;
 }
 
+function buildCharacterCollectionPanel(prep) {
+  const panel = el("section", "character-collection-panel");
+  const heading = el("div", "prep-workbench-description",
+    "收藏中的角色个体跨对局保留。创建个体时选择角色模板；武器、技能、资源和订单配置在参战整备保存后写回该个体。");
+  panel.appendChild(heading);
+
+  const createCard = el("div", "character-create-card");
+  createCard.appendChild(el("h3", "", "创建新的角色个体"));
+  const fields = el("div", "character-create-fields");
+  const roleSelect = document.createElement("select");
+  for (const role of prep.roles ?? []) {
+    const option = document.createElement("option");
+    option.value = role.id;
+    option.textContent = `${role.name} · ${prepLiquidName(role.liquid)} / ${prepShapeName(prep, role.world?.shape)}`;
+    roleSelect.appendChild(option);
+  }
+  const nameInput = document.createElement("input");
+  nameInput.type = "text";
+  nameInput.maxLength = 48;
+  nameInput.placeholder = "个体名称（可留空，使用模板名称）";
+  fields.appendChild(roleSelect);
+  fields.appendChild(nameInput);
+  createCard.appendChild(fields);
+  createCard.appendChild(button("创建并加入我的角色库", async () => {
+    if (busy || !roleSelect.value) return;
+    try {
+      busy = true;
+      state = await requestJson(API.createCharacter, { roleId: roleSelect.value, name: nameInput.value.trim() || null });
+      prepNotice = "新的角色个体已保存到当前玩家的持久角色库。";
+    } catch (error) {
+      prepNotice = "创建角色个体失败：" + error.message;
+    } finally {
+      busy = false;
+      render();
+    }
+  }, "order"));
+  panel.appendChild(createCard);
+
+  const collection = state.characterCollection;
+  const characters = collection?.characters ?? [];
+  const list = el("div", "character-collection-list");
+  list.appendChild(el("h3", "", `${sideName(collection?.owner)} · 已拥有 ${characters.length} 个角色个体`));
+  if (!characters.length) {
+    list.appendChild(el("div", "loadout-empty", "当前玩家的角色库为空。请先创建一个角色个体。"));
+  }
+  for (const character of characters) {
+    const card = el("article", "character-owned-card");
+    const title = el("div", "character-owned-title");
+    title.appendChild(el("strong", "", character.name));
+    title.appendChild(el("span", "mono muted", character.characterInstanceId));
+    card.appendChild(title);
+    card.appendChild(el("div", "loadout-sub", `角色模板：${character.roleName}（${character.roleId}）`));
+    if (character.loadout) {
+      card.appendChild(el("div", "role-skill-hint", `已保存整备 · 当前武器 ${character.loadout.currentWeaponId} · 后备武器 ${character.loadout.reserveWeaponId}`));
+      card.appendChild(el("div", "loadout-sub", `角色技能实例 ${(character.loadout.characterSkillInstanceIds ?? []).length} 个；当前/后备武器技能实例 ${(character.loadout.currentWeaponSkillInstanceIds ?? []).length + (character.loadout.reserveWeaponSkillInstanceIds ?? []).length} 个`));
+    } else {
+      card.appendChild(el("div", "loadout-sub", "尚无保存的个体整备；首次加入参战队伍时会生成默认整备。"));
+    }
+    list.appendChild(card);
+  }
+  panel.appendChild(list);
+  return panel;
+}
+
 function renderPreparation() {
   const root = $("prepRoot");
   root.replaceChildren();
@@ -2602,7 +2707,8 @@ function renderPreparation() {
     banner.appendChild(countControls);
     root.appendChild(banner);
     const tabs = [
-      { id: "roster", label: "我的角色队伍", note: "从角色模板建立独立角色个体，配置其武器、技能、资源与订单；这里不安排战场位置。" },
+      { id: "characters", label: "我的角色库", note: "管理当前玩家长期拥有的角色个体。角色模板只是共享定义，每个收藏个体都有独立 ID 和持久整备。" },
+      { id: "roster", label: "本场参战队伍", note: "从自己的角色库选择个体加入本场队伍；不同个体可以引用同一个角色模板。这里不安排战场位置。" },
       { id: "formation", label: "战场布阵", note: "从已保存的参战角色中，分别指定己方战场位置。位置是独立战场实体，不属于角色个体；每个位置只能被一个角色占用。" },
       { id: "weapons", label: "武器配置", note: "为每名角色选择当前武器和后备武器；当前武器决定可用武器技能。" },
       { id: "resources", label: "资源系统", note: "配置生产器与工作台实例、产量、容量和形状规则。" },
@@ -2619,13 +2725,17 @@ function renderPreparation() {
     root.appendChild(nav);
     const activeDescription = tabs.find((tab) => tab.id === prepActiveTab) ?? tabs[0];
     root.appendChild(el("div", "prep-workbench-description", activeDescription.note));
-    const grid = el("div", "prep-grid");
-    for (const slot of slots) {
-      grid.appendChild(prepActiveTab === "formation"
-        ? buildFormationSlot(slot, seatNumber, prep, view)
-        : buildDraftSlot(slot, seatNumber, prep, view, prepActiveTab));
+    if (prepActiveTab === "characters") {
+      root.appendChild(buildCharacterCollectionPanel(prep));
+    } else {
+      const grid = el("div", "prep-grid");
+      for (const slot of slots) {
+        grid.appendChild(prepActiveTab === "formation"
+          ? buildFormationSlot(slot, seatNumber, prep, view)
+          : buildDraftSlot(slot, seatNumber, prep, view, prepActiveTab));
+      }
+      root.appendChild(grid);
     }
-    root.appendChild(grid);
 
     const actions = el("div", "prep-actions");
     const unplacedCount = savedSlots.filter(slot => slot.cell == null).length;
