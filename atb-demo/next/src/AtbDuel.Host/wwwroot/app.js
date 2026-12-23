@@ -88,7 +88,6 @@ let prepNotice = "";
 let prepActiveTab = "roster";
 let battleActiveTab = "battle";
 let prepEditing = {};
-    formationEditing = {};
 let formationEditing = {};
 let orderTargets = {};
 let skillTargets = {};
