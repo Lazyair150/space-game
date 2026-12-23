@@ -169,24 +169,14 @@ internal static class AuthorityViewBuilder
                 var tier = definition.PowerTiers is { Count: > 0 }
                     ? definition.PowerTiers.OrderBy(item => item.Level > 0 ? item.Level : item.MinimumTotalJars).ThenBy(item => item.MinimumTotalJars).First()
                     : new SkillPowerTierDefinition(plan.Difficulty, definition.Value, definition.MaxTargets);
-                var tierProfile = tier.EffectProfile;
-                var profile = plan.EffectProfile is null
-                    ? tierProfile
-                    : new SkillEffectProfileDefinition(
-                        plan.EffectProfile.EffectMultiplier ?? tierProfile?.EffectMultiplier,
-                        plan.EffectProfile.Value ?? tierProfile?.Value,
-                        plan.EffectProfile.Range ?? tierProfile?.Range,
-                        plan.EffectProfile.MaxTargets ?? tierProfile?.MaxTargets,
-                        plan.EffectProfile.Effect ?? tierProfile?.Effect,
-                        plan.EffectProfile.TargetSide ?? tierProfile?.TargetSide,
-                        plan.EffectProfile.TargetMode ?? tierProfile?.TargetMode,
-                        plan.EffectProfile.AllowSelf ?? tierProfile?.AllowSelf);
+                // The order plan does not override the skill's authored level effects.
+                var profile = tier.EffectProfile;
                 var resolvedTier = tier with { EffectProfile = profile };
                 return new ProjectedSkillOrderPlan
                 {
                     Id = plan.Id,
                     OrderDefinitionId = plan.OrderDefinitionId,
-                    Difficulty = plan.Difficulty,
+                    Difficulty = tier.Difficulty,
                     EffectValue = SkillPowerTierResolver.ResolveValue(definition, resolvedTier),
                     MaxTargets = profile?.MaxTargets ?? tier.MaxTargets,
                     MinimumTotalJars = tier.MinimumTotalJars,
