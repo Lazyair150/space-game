@@ -79,6 +79,7 @@ public sealed class HostHttpTests
             Assert.Equal(HttpStatusCode.OK, css.StatusCode);
             Assert.Contains(".units", await css.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
             Assert.Contains(".telemetry-grid", await css.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+            Assert.Contains(".position-action", await css.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
         }
 
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
