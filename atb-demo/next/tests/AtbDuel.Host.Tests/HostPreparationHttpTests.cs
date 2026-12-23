@@ -123,7 +123,7 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(PreparationStage.PreparingPlayer1, locked0.State.Preparation!.View.Stage);
         Assert.Equal(PlayerSide.Player1, locked0.State.Preparation.View.ActingSeat);
         var player1SkillInstanceIds = locked0.State.Preparation.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray();
-        Assert.NotEqual(initialSkillInstanceIds, player1SkillInstanceIds);
+        Assert.False(initialSkillInstanceIds.SequenceEqual(player1SkillInstanceIds));
         Assert.True(locked0.State.Preparation.View.Player0Locked);
         Assert.False(locked0.State.Preparation.View.Player1Locked);
         Assert.False(locked0.State.Preparation.View.CanStartBattle);
