@@ -60,6 +60,21 @@ public sealed class HostPreparationHttpTests
 
         var player0 = ChooseRoster(preparation, seatIndex: 0, reverseRoles: false);
         state = await FillSeatAsync(client, preparation, player0);
+        var player0Cells = new[] { 2, 3, 1 };
+        for (var i = 0; i < player0.Length; i++)
+        {
+            var placed = await PostPreparationAsync(client, new
+            {
+                operation = "SetPosition",
+                revision = state.Preparation!.View.Revision,
+                slotIndex = player0[i].SlotIndex,
+                cell = player0Cells[i],
+            });
+            Assert.True(placed.Accepted, placed.Reject.ToString());
+            Assert.Equal(player0Cells[i], placed.State.Preparation!.View.DraftSlots[player0[i].SlotIndex].Cell);
+            state = placed.State;
+        }
+        player0 = player0.Select((pick, index) => pick with { Cell = player0Cells[index] }).ToArray();
         Assert.Null(state.View);
         Assert.Empty(state.Preparation!.View.RevealedSlots);
         var locked0 = await PostPreparationAsync(client, new
@@ -104,6 +119,21 @@ public sealed class HostPreparationHttpTests
 
         var player1 = ChooseRoster(preparation, seatIndex: 1, reverseRoles: true);
         state = await FillSeatAsync(client, preparation, player1, state: staleWrite.State);
+        var player1Cells = new[] { 5, 6, 4 };
+        for (var i = 0; i < player1.Length; i++)
+        {
+            var placed = await PostPreparationAsync(client, new
+            {
+                operation = "SetPosition",
+                revision = state.Preparation!.View.Revision,
+                slotIndex = player1[i].SlotIndex,
+                cell = player1Cells[i],
+            });
+            Assert.True(placed.Accepted, placed.Reject.ToString());
+            Assert.Equal(player1Cells[i], placed.State.Preparation!.View.DraftSlots[player1[i].SlotIndex].Cell);
+            state = placed.State;
+        }
+        player1 = player1.Select((pick, index) => pick with { Cell = player1Cells[index] }).ToArray();
         var locked1 = await PostPreparationAsync(client, new
         {
             operation = "Lock",
@@ -191,6 +221,7 @@ public sealed class HostPreparationHttpTests
         Assert.Equal("2.7.0", transcript.ContentVersion);
         Assert.Equal(64, transcript.Digest.Length);
         Assert.Contains(transcript.Operations, operation => operation.Op == "prep.setSlot");
+        Assert.Contains(transcript.Operations, operation => operation.Op == "prep.setPosition");
         Assert.Contains(transcript.Operations, operation => operation.Op == "prep.lock");
         Assert.Contains(transcript.Operations, operation => operation.Op == "intent" && operation.Kind == IntentKind.BeginBattle);
 
