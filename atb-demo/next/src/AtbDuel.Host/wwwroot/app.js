@@ -7,6 +7,7 @@ const API = {
   intent: "/api/intent",
   draft: "/api/draft",
   preparation: "/api/preparation",
+  createCharacter: "/api/collection/create",
   replay: "/api/replay",
   handoff: "/api/handoff",
   exportTranscript: "/api/session/export",
@@ -161,6 +162,9 @@ const PREP_REJECT_LABELS = {
   UnknownWeapon: "武器不存在",
   WeaponNotAllowed: "该角色不能使用这把武器",
   DuplicateRole: "同一席不能重复使用角色",
+  UnknownCharacter: "找不到该角色个体或它不属于当前玩家",
+  DuplicateCharacter: "同一个角色个体不能在本局重复上场",
+  CharacterRoleMismatch: "角色个体与所选角色模板不匹配",
   DuplicateWeapon: "同一席不能重复使用武器",
   CellOutOfRange: "格位超出本席范围",
   CellOccupied: "格位已被本席其他单位占用",
@@ -1775,6 +1779,7 @@ function prepEditorFromSlot(slot, role, seatNumber, prep, cellsPerSide) {
     orders: slot.orders ?? (world ? [world.order] : []),
   };
   return {
+    characterInstanceId: slot.characterInstanceId ?? slot.CharacterInstanceId ?? "",
     roleId: slot.roleId ?? "",
     cell: slot.cell ?? seatNumber * cellsPerSide + slot.slotIndex + 1,
     currentWeaponId: slot.currentWeaponId ?? role?.defaults?.currentWeaponId ?? "",
@@ -1788,7 +1793,7 @@ function prepEditorFromSlot(slot, role, seatNumber, prep, cellsPerSide) {
       ?? prepSkillInstanceIds(prep, (prep.weapons ?? []).find((weapon) => weapon.id === (slot.currentWeaponId ?? role?.defaults?.currentWeaponId))?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 1),
     reserveWeaponSkillInstanceIds: slot.reserveWeaponSkillInstanceIds
       ?? prepSkillInstanceIds(prep, (prep.weapons ?? []).find((weapon) => weapon.id === (slot.reserveWeaponId ?? role?.defaults?.reserveWeaponId))?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 2),
-    skillOrderPlans: prepSkillOrderPlanAssignments(prep),
+    skillOrderPlans: slot.skillOrderPlans ?? slot.SkillOrderPlans ?? prepSkillOrderPlanAssignments(prep),
   };
 }
 
@@ -1950,7 +1955,7 @@ function prepOrderWire(item) {
 async function savePrepSlot(slot, editor, view) {
   if (busy) return;
   const role = (state.preparation.roles ?? []).find((item) => item.id === editor.roleId);
-  if (!editor.roleId || !editor.currentWeaponId || !editor.reserveWeaponId) {
+  if (!editor.characterInstanceId || !editor.roleId || !editor.currentWeaponId || !editor.reserveWeaponId) {
     prepNotice = "保存前请补齐角色、当前武器与后备武器。战场位置请在「战场布阵」中单独安排。";
     render();
     return;
@@ -1983,6 +1988,7 @@ async function savePrepSlot(slot, editor, view) {
     revision: view.revision,
     slotIndex: slot.slotIndex,
     selection: {
+      characterInstanceId: editor.characterInstanceId,
       roleId: editor.roleId,
       cell: 0,
       currentWeaponId: editor.currentWeaponId,
