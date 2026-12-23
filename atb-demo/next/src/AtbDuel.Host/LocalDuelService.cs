@@ -334,6 +334,9 @@ public sealed class LocalDuelService : IDisposable
                         throw new ArgumentException("SetSlot requires a slot index and selection.", nameof(request));
                     }
 
+                    if (revision != _preparation.Revision)
+                        return PreparationReject(operation, PreparationRejectCode.StaleRevision);
+
                     var selection = request.Selection;
                     PlayerOwnedCharacterProfile ownedCharacter;
                     if (string.IsNullOrWhiteSpace(selection.CharacterInstanceId))
