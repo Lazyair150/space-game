@@ -1984,7 +1984,7 @@ async function savePrepSlot(slot, editor, view) {
     slotIndex: slot.slotIndex,
     selection: {
       roleId: editor.roleId,
-      cell: Number(editor.cell ?? 0),
+      cell: 0,
       currentWeaponId: editor.currentWeaponId,
       reserveWeaponId: editor.reserveWeaponId,
       producers,
