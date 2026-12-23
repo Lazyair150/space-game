@@ -1676,11 +1676,9 @@ function prepSkillInstanceIds(prep, definitionIds, kind, copyIndex = 1) {
   ).filter(Boolean);
 }
 
-function prepSkillLevelSelections(prep) {
-  return (prep.view?.skillInventory ?? []).map((skill) => ({
-    skillInstanceId: skill.instanceId,
-    level: skill.level,
-  }));
+function prepSkillLevelSelections(_prep) {
+  // Legacy request field only. Skill levels are resolved per delivered order from Jar demand.
+  return [];
 }
 
 function prepSkillOrderPlanAssignments(prep) {
@@ -2033,7 +2031,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
         const options = [{ value: "", label: "空槽（卸载）" }].concat(
           inventory.filter((skill) => skill.kind === group.kind).map((skill) => ({
             value: skill.instanceId,
-            label: `${skill.name} · Lv.${skill.level} · 实例 ${skill.instanceId.split(":copy:").pop()} · ${skill.orderPlans?.length ?? 0} 个启动订单方案${usedElsewhere.has(skill.instanceId) ? "（已安装到其他槽）" : ""}`,
+            label: `${skill.name} · 实例 ${skill.instanceId.split(":copy:").pop()} · ${skill.orderPlans?.length ?? 0} 个启动订单方案${usedElsewhere.has(skill.instanceId) ? "（已安装到其他槽）" : ""}`,
             disabled: usedElsewhere.has(skill.instanceId) && skill.instanceId !== currentId,
           }))
         );
@@ -2052,40 +2050,39 @@ function prepSkillEquipmentEditor(prep, editor, role) {
   const planHead = el("div", "loadout-head");
   planHead.appendChild(el("b", "", "技能实例的启动订单方案"));
   section.appendChild(planHead);
-  section.appendChild(el("div", "loadout-sub", "每个技能实例独立拥有订单方案组。一个技能可绑定多个不同资源需求的订单；订单成功 Delivered 后，按该方案对应的强度执行同一个技能实例。"));
+  section.appendChild(el("div", "loadout-sub", "每个技能实例独立拥有订单方案组。一个技能可绑定多个不同 Jar 需求的订单；交付时按实际 Jar 总数自动选择达到门槛的最高技能等级，不允许玩家手动指定等级。"));
   editor.skillOrderPlans ??= prepSkillOrderPlanAssignments(prep);
   for (const skill of inventory) {
     const card = el("div", "loadout-item");
     const head = el("div", "loadout-item-head");
     head.appendChild(el("strong", "", skill.name));
-    head.appendChild(el("span", "mono muted", `${skill.kind} · Lv.${skill.level} · ${skill.instanceId}`));
+    head.appendChild(el("span", "mono muted", `${skill.kind} · ${skill.instanceId}`));
     card.appendChild(head);
-    editor.skillLevels ??= prepSkillLevelSelections(prep);
-    card.appendChild(prepNumber("技能级别", skill.level, (level) => {
-      editor.skillLevels = editor.skillLevels.map(item =>
-        item.skillInstanceId === skill.instanceId ? { ...item, level } : item
-      );
-      render();
-    }, 1));
     const plans = editor.skillOrderPlans.filter(plan => plan.skillInstanceId === skill.instanceId);
     if (plans.length === 0) card.appendChild(el("div", "loadout-empty", "尚未配置启动订单方案。"));
     for (const plan of plans) {
       const orderDefinition = (prep.orders ?? []).find(order => order.definitionId === plan.orderDefinitionId);
       const skillDefinition = prepSkill(prep, skill.definitionId);
-      const tier = skillDefinition?.powerTiers?.find(item => item.difficulty === plan.difficulty);
+      const tiers = [...(skillDefinition?.powerTiers ?? [])].sort((a, b) =>
+        (a.level > 0 ? a.level : a.minimumTotalJars) - (b.level > 0 ? b.level : b.minimumTotalJars)
+      );
+      const tier = tiers[0] ?? null;
       const profile = { ...(tier?.effectProfile ?? {}), ...(plan.effectProfile ?? {}) };
+      const tierThresholds = tiers.map((item, index) =>
+        "Lv." + (item.level > 0 ? item.level : index + 1) + " ≥ " + item.minimumTotalJars + " Jar"
+      ).join(" / ");
       const effectValue = profile?.value
         ?? (profile?.effectMultiplier != null
           ? Math.max(1, Math.round((skillDefinition?.value ?? tier?.value ?? 0) * profile.effectMultiplier))
           : tier?.value);
       const effectSummary = tier
-        ? `效果档案：${profile?.effect ?? skillDefinition?.effect} · 值 ${effectValue} · 射程 ${profile?.range ?? skillDefinition?.range} · 目标上限 ${profile?.maxTargets ?? tier.maxTargets}${profile?.effectMultiplier != null ? ` · 倍率 ×${profile.effectMultiplier}` : ""}`
-        : "未配置该难度的效果档案";
+        ? `等级按 Jar 数量自动判定（${tierThresholds}）；Lv.1 基础效果：${profile?.effect ?? skillDefinition?.effect} · 值 ${effectValue} · 射程 ${profile?.range ?? skillDefinition?.range} · 目标上限 ${profile?.maxTargets ?? tier.maxTargets}${profile?.effectMultiplier != null ? ` · 倍率 ×${profile.effectMultiplier}` : ""}`
+        : "尚未配置技能等级效果档案";
       const summary = (orderDefinition?.requirements ?? []).map(req =>
         `${prepShapeName(prep, req.shape ?? req.shapeId)} × ${req.count} · ${prepLiquidName(req.liquid)}`
       ).join("，");
       const row = el("div", "requirement-row");
-      row.appendChild(el("div", "", `${orderDefinition?.definitionId ?? plan.orderDefinitionId} · 预估技能效果档位 ${plan.difficulty} · ${effectSummary} · 执行时按实际 Jar 需求重新计算${summary ? " · " + summary : ""}`));
+      row.appendChild(el("div", "", `${orderDefinition?.definitionId ?? plan.orderDefinitionId} · ${effectSummary} · 订单 Jar 需求仅决定触发等级${summary ? " · " + summary : ""}`));
       row.appendChild(button("移除方案", () => {
         editor.skillOrderPlans = editor.skillOrderPlans.filter(item => item !== plan);
         render();
@@ -2580,7 +2577,7 @@ function renderPreparation() {
       { id: "roster", label: "角色与阵容", note: "选择角色、上场人数与战场格位。" },
       { id: "weapons", label: "武器配置", note: "为每名角色选择当前武器和后备武器；当前武器决定可用武器技能。" },
       { id: "resources", label: "资源系统", note: "配置生产器与工作台实例、产量、容量和形状规则。" },
-      { id: "skills", label: "技能与订单", note: "从公共技能库选择原始技能实例，配置实例级别、角色/武器容量槽及每个技能实例自己的启动订单方案组。" },
+      { id: "skills", label: "技能与订单", note: "从公共技能库选择原始技能实例，配置角色/武器容量槽及每个技能实例自己的启动订单方案组；技能效果等级由订单实际 Jar 数量自动决定。" },
     ];
     const nav = el("nav", "prep-workbench-nav");
     nav.setAttribute("aria-label", "编成与整备工作区");
