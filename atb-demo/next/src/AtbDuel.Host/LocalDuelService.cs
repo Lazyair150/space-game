@@ -343,7 +343,7 @@ public sealed class LocalDuelService : IDisposable
                         ownedCharacter = _characterCollection.Create(seat, selection.RoleId, null);
                         selection = selection with { CharacterInstanceId = ownedCharacter.CharacterInstanceId };
                     }
-                    else if (!_characterCollection.TryGet(seat, selection.CharacterInstanceId, out ownedCharacter!))
+                    else if (!_characterCollection.TryGet(seat, selection.CharacterInstanceId, out ownedCharacter))
                     {
                         return PreparationReject(operation, PreparationRejectCode.UnknownCharacter);
                     }
@@ -660,7 +660,7 @@ public sealed class LocalDuelService : IDisposable
     {
         var (state, effectiveDraftId) = HostStateSnapshotter.Snapshot(CurrentState());
         _draftId = effectiveDraftId;
-        if (_preparation is not null && _preparation.Stage is PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1)
+        if (_preparation is not null && _preparation.Stage is (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
         {
             var owner = ActivePreparationSeat();
             state = state with
