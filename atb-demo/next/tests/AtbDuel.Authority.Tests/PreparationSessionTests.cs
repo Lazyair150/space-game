@@ -203,6 +203,7 @@ public sealed class PreparationSessionTests
         Assert.True(accepted.Accepted);
         Assert.Equal(1, accepted.Revision);
         Assert.Equal(1, session.Revision);
+        Assert.Null(session.GetCurrentView().DraftSlots[0].Cell);
 
         var currentWeapon = pack.Weapons.Single(w => w.Id == valid.CurrentWeaponId);
         var sharingRole = pack.Roles
@@ -258,32 +259,39 @@ public sealed class PreparationSessionTests
         var addedCharacter = session.SetSlot(PlayerSide.Player0, 1, 1, occupiedAttempt!);
         Assert.True(addedCharacter.Accepted);
         Assert.Equal(2, addedCharacter.Revision);
-        Assert.Equal(otherCell, session.GetCurrentView().DraftSlots[1].Cell);
+        Assert.Null(session.GetCurrentView().DraftSlots[1].Cell);
 
-        // Formation is changed independently: assigning the occupied cell swaps positions,
-        // without replacing either character's identity or loadout.
-        var swapped = session.SetPosition(PlayerSide.Player0, 2, 1, valid.Cell);
+        // The character team is built first. Formation then assigns empty cells independently.
+        var placedFirst = session.SetPosition(PlayerSide.Player0, 2, 0, valid.Cell);
+        Assert.True(placedFirst.Accepted);
+        Assert.Equal(3, placedFirst.Revision);
+        var placedSecond = session.SetPosition(PlayerSide.Player0, 3, 1, otherCell);
+        Assert.True(placedSecond.Accepted);
+        Assert.Equal(4, placedSecond.Revision);
+
+        // Moving an already placed character onto an occupied cell swaps positions atomically.
+        var swapped = session.SetPosition(PlayerSide.Player0, 4, 1, valid.Cell);
         Assert.True(swapped.Accepted);
-        Assert.Equal(3, swapped.Revision);
+        Assert.Equal(5, swapped.Revision);
         var formation = session.GetCurrentView().DraftSlots;
         Assert.Equal(otherCell, formation[0].Cell);
         Assert.Equal(valid.Cell, formation[1].Cell);
         Assert.Equal(occupiedAttempt!.RoleId, formation[1].RoleId);
         Assert.Equal(occupiedAttempt.CurrentWeaponId, formation[1].CurrentWeaponId);
 
-        Expect(session.SetPosition(PlayerSide.Player0, 3, 1, 4), PreparationRejectCode.CellOutOfRange, 3);
-        Expect(session.SetPosition(PlayerSide.Player0, 3, 1, 7), PreparationRejectCode.CellOutOfRange, 3);
+        Expect(session.SetPosition(PlayerSide.Player0, 5, 1, 4), PreparationRejectCode.CellOutOfRange, 5);
+        Expect(session.SetPosition(PlayerSide.Player0, 5, 1, 7), PreparationRejectCode.CellOutOfRange, 5);
 
-        var cleared = session.ClearSlot(PlayerSide.Player0, 3, 0);
+        var cleared = session.ClearSlot(PlayerSide.Player0, 5, 0);
         Assert.True(cleared.Accepted);
-        Assert.Equal(4, cleared.Revision);
+        Assert.Equal(6, cleared.Revision);
         Assert.Null(session.GetCurrentView().DraftSlots[0].RoleId);
-        Expect(session.SetSlot(PlayerSide.Player0, 3, 0, valid), PreparationRejectCode.StaleRevision, 4);
-        Expect(session.Lock(PlayerSide.Player0, 3), PreparationRejectCode.StaleRevision, 4);
-        var clearedSecond = session.ClearSlot(PlayerSide.Player0, 4, 1);
+        Expect(session.SetSlot(PlayerSide.Player0, 5, 0, valid), PreparationRejectCode.StaleRevision, 6);
+        Expect(session.Lock(PlayerSide.Player0, 5), PreparationRejectCode.StaleRevision, 6);
+        var clearedSecond = session.ClearSlot(PlayerSide.Player0, 6, 1);
         Assert.True(clearedSecond.Accepted);
-        Assert.Equal(5, clearedSecond.Revision);
-        Expect(session.Lock(PlayerSide.Player0, 5), PreparationRejectCode.IncompleteRoster, 5);
+        Assert.Equal(7, clearedSecond.Revision);
+        Expect(session.Lock(PlayerSide.Player0, 7), PreparationRejectCode.IncompleteRoster, 7);
 
         ApplyRoster(session, PlayerSide.Player0, roster);
         var locked = session.Lock(PlayerSide.Player0, session.Revision);
@@ -416,6 +424,9 @@ public sealed class PreparationSessionTests
         {
             var result = session.SetSlot(seat, session.Revision, i, roster[i]);
             Assert.True(result.Accepted, $"slot {i}: {result.Reject}");
+            Assert.Null(session.GetCurrentView().DraftSlots[i].Cell);
+            var placed = session.SetPosition(seat, session.Revision, i, roster[i].Cell);
+            Assert.True(placed.Accepted, $"formation slot {i}: {placed.Reject}");
         }
     }
 
