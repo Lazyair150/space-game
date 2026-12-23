@@ -2390,7 +2390,7 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
     const saved = el("div", "slot-saved");
     saved.appendChild(el("div", ""));
     saved.lastChild.appendChild(el("strong", "", slot.roleName ?? slot.roleId));
-    saved.appendChild(el("div", "", "角色个体已保存 · 等待战场布阵"));
+    saved.appendChild(el("div", "", `角色个体 ${slot.characterInstanceId ?? slot.roleInstanceId ?? ""} 已保存 · 等待战场布阵`));
     saved.appendChild(el("div", "", `当前：${slot.currentWeaponName ?? slot.currentWeaponId}`));
     saved.appendChild(el("div", "private", `后备：${slot.reserveWeaponName ?? slot.reserveWeaponId}（仅本席可见）`));
     const summary = prepLoadoutSummary(prep, slot);
@@ -2410,38 +2410,68 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
   const form = el("div", "slot-form");
   const rosterFields = el("div", "prep-tab-fields");
   rosterFields.hidden = activeTab !== "roster";
-  const roleOptions = [{ value: "", label: "选择角色" }].concat(
-    (prep.roles ?? []).map((item) => ({
-      value: item.id,
-      label: `${item.name} · ${prepLiquidName(item.liquid)} / ${prepShapeName(prep, item.world?.shape)}（${(item.weaponCategories ?? []).join("/")}）`,
+  const ownedCharacters = state.characterCollection?.characters ?? [];
+  const assignedElsewhere = new Set((state.preparation?.view?.draftSlots ?? [])
+    .filter((item) => item.slotIndex !== slot.slotIndex && item.characterInstanceId)
+    .map((item) => item.characterInstanceId));
+  const characterOptions = [{ value: "", label: "选择我的角色个体" }].concat(
+    ownedCharacters.map((item) => ({
+      value: item.characterInstanceId,
+      label: `${item.name} · ${item.roleName} · ${item.characterInstanceId.slice(-8)}`,
+      disabled: assignedElsewhere.has(item.characterInstanceId) && item.characterInstanceId !== editor.characterInstanceId,
     }))
   );
-  rosterFields.appendChild(prepSelect("角色（出厂模板）", editor.roleId, roleOptions, (value) => {
-    editor.roleId = value;
-    const nextRole = (prep.roles ?? []).find((item) => item.id === value);
-    const allowed = (nextRole?.weaponCategories ?? []);
-    if (!allowed.includes(editor.currentWeaponId)) editor.currentWeaponId = "";
-    if (!allowed.includes(editor.reserveWeaponId)) editor.reserveWeaponId = "";
-    prepResetLoadout(editor, nextRole, prep, slot.slotIndex);
-    if (nextRole && !editor.currentWeaponId) {
+  rosterFields.appendChild(prepSelect("我的角色个体（引用收藏中的原实例）", editor.characterInstanceId, characterOptions, (value) => {
+    const character = ownedCharacters.find((item) => item.characterInstanceId === value);
+    if (!character) {
+      editor.characterInstanceId = "";
+      editor.roleId = "";
+      prepNotice = "";
+      render();
+      return;
+    }
+
+    const nextRole = (prep.roles ?? []).find((item) => item.id === character.roleId);
+    if (!nextRole) {
+      prepNotice = "收藏中的角色模板已不存在，不能加入本场队伍。";
+      render();
+      return;
+    }
+
+    editor.characterInstanceId = character.characterInstanceId;
+    editor.roleId = character.roleId;
+    if (character.loadout) {
+      const savedEditor = prepEditorFromSlot({
+        ...character.loadout,
+        characterInstanceId: character.characterInstanceId,
+        roleId: character.roleId,
+        slotIndex: slot.slotIndex,
+        cell: slot.cell,
+      }, nextRole, seatNumber, prep, view.cellsPerSide);
+      Object.assign(editor, savedEditor);
+    } else {
+      editor.currentWeaponId = "";
+      editor.reserveWeaponId = "";
+      prepResetLoadout(editor, nextRole, prep, slot.slotIndex);
+      const allowed = nextRole.weaponCategories ?? [];
       const defaultCurrent = nextRole.defaults?.currentWeaponId;
       editor.currentWeaponId = allowed.includes(defaultCurrent) ? defaultCurrent : (prep.weapons.find((weapon) => weapon.category === allowed[0])?.id ?? "");
-    }
-    if (nextRole && !editor.reserveWeaponId) {
       const defaultReserve = nextRole.defaults?.reserveWeaponId;
-      editor.reserveWeaponId = allowed.includes(defaultReserve) && defaultReserve !== editor.currentWeaponId ? defaultReserve : (prep.weapons.find((weapon) => weapon.category === allowed[0] && weapon.id !== editor.currentWeaponId)?.id ?? "");
+      editor.reserveWeaponId = allowed.includes(defaultReserve) && defaultReserve !== editor.currentWeaponId
+        ? defaultReserve
+        : (prep.weapons.find((weapon) => weapon.category === allowed[0] && weapon.id !== editor.currentWeaponId)?.id ?? "");
+      editor.characterSkillInstanceIds = prepSkillInstanceIds(prep, nextRole.defaultSkillIds, "Character", slot.slotIndex + 1);
+      const currentWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.currentWeaponId);
+      const reserveWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.reserveWeaponId);
+      editor.currentWeaponSkillInstanceIds = prepSkillInstanceIds(prep, currentWeapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 1);
+      editor.reserveWeaponSkillInstanceIds = prepSkillInstanceIds(prep, reserveWeapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 2);
     }
-    editor.characterSkillInstanceIds = prepSkillInstanceIds(prep, nextRole?.defaultSkillIds, "Character", slot.slotIndex + 1);
-    const currentWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.currentWeaponId);
-    const reserveWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.reserveWeaponId);
-    editor.currentWeaponSkillInstanceIds = prepSkillInstanceIds(prep, currentWeapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 1);
-    editor.reserveWeaponSkillInstanceIds = prepSkillInstanceIds(prep, reserveWeapon?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 2);
     prepNotice = "";
     render();
   }, true));
   if (role) {
     const roleDetail = el("div", "loadout-item");
-    roleDetail.appendChild(el("strong", "", `角色个体 · ${role.name} · ${slot.roleInstanceId ?? "待生成实例"}`));
+    roleDetail.appendChild(el("strong", "", `角色个体 · ${role.name} · ${editor.characterInstanceId || "尚未选择收藏个体"}`));
     roleDetail.appendChild(el("div", "loadout-sub", `基础属性：生命 ${role.maxHp} · 基础节拍 ${role.baseTick} · 角色技能容量 ${role.skillSlotCapacity ?? 1}`));
     roleDetail.appendChild(el("div", "loadout-sub", `角色资源域：液性 ${prepLiquidName(role.liquid)} · 形状 ${prepShapeName(prep, role.world?.shape)} · 资源区初容 ${role.world?.resourceZoneInitialCapacity ?? "?"}`));
     roleDetail.appendChild(el("div", "loadout-sub", `可装备武器类别：${(role.weaponCategories ?? []).join("、")}`));
