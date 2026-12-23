@@ -60,7 +60,7 @@ public sealed class HostHttpTests
             Assert.Contains("buildFormationSlot", js, StringComparison.Ordinal);
             Assert.Contains("我的角色队伍", js, StringComparison.Ordinal);
             Assert.Contains("战场布阵", js, StringComparison.Ordinal);
-            Assert.Contains('"SetPosition"', js, StringComparison.Ordinal);
+            Assert.Contains("SetPosition", js, StringComparison.Ordinal);
             // Newer presentation surfaces must stay wired into the page served by the Host.
             Assert.Contains("renderBattleHandoff", js, StringComparison.Ordinal);
             Assert.Contains("planPreview", js, StringComparison.Ordinal);
