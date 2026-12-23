@@ -88,6 +88,7 @@ let prepNotice = "";
 let prepActiveTab = "roster";
 let battleActiveTab = "battle";
 let prepEditing = {};
+    formationEditing = {};
 let formationEditing = {};
 let orderTargets = {};
 let skillTargets = {};
@@ -1575,6 +1576,7 @@ async function submitPreparation(payload) {
     handoff = { seat: "Player1", seed: result.state.seed };
     state = null;
     prepEditing = {};
+    formationEditing = {};
     prepActiveTab = "roster";
     orderTargets = {};
     skillTargets = {};
@@ -1587,6 +1589,7 @@ async function submitPreparation(payload) {
   if (payload.operation === "BeginBattle") battleActiveTab = "battle";
   lastSeed = state.seed ?? lastSeed;
   prepEditing = {};
+    formationEditing = {};
   orderTargets = {};
   skillTargets = {};
   prepNotice = "";
@@ -1611,6 +1614,7 @@ async function resumeForPlayer1() {
     lastSeed = state.seed ?? lastSeed;
     handoff = null;
     prepEditing = {};
+    formationEditing = {};
     prepActiveTab = "roster";
     skillTargets = {};
     prepNotice = "";
@@ -2927,6 +2931,7 @@ async function newGame() {
     lastSeed = state.seed ?? null;
     handoff = null;
     prepEditing = {};
+    formationEditing = {};
     orderTargets = {};
     skillTargets = {};
     replayDocument = null;
@@ -4020,6 +4025,7 @@ async function startNewGame() {
     lastSeed = state.seed ?? null;
     handoff = null;
     prepEditing = {};
+    formationEditing = {};
     prepActiveTab = "roster";
     battleActiveTab = "battle";
     battleActiveTab = "battle";
@@ -4074,6 +4080,7 @@ async function importSessionTranscript() {
     lastSeed = state.seed ?? null;
     handoff = null;
     prepEditing = {};
+    formationEditing = {};
     prepNotice = "";
     resetBattleRuntime();
     setNotice("回放已导入并重建对局。", true);
