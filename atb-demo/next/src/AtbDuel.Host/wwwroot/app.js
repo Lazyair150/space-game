@@ -165,7 +165,7 @@ const PREP_REJECT_LABELS = {
   UnknownCharacter: "找不到该角色个体或它不属于当前玩家",
   DuplicateCharacter: "同一个角色个体不能在本局重复上场",
   CharacterRoleMismatch: "角色个体与所选角色模板不匹配",
-  DuplicateWeapon: "同一席不能重复使用武器",
+  DuplicateWeapon: "同一角色的当前武器与后备武器不能相同",
   CellOutOfRange: "格位超出本席范围",
   CellOccupied: "格位已被本席其他单位占用",
   PositionUnassigned: "有参战角色尚未安排战场位置",
