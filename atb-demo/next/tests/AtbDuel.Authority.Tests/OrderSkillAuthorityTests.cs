@@ -296,7 +296,16 @@ public sealed class OrderSkillAuthorityTests
             PowerTiers:
             [
                 new SkillPowerTierDefinition(0, 2, 1, MinimumTotalJars: 1),
-                new SkillPowerTierDefinition(3, 7, 1, MinimumTotalJars: 3),
+                new SkillPowerTierDefinition(
+                    3,
+                    9,
+                    2,
+                    MinimumTotalJars: 3,
+                    EffectProfile: new SkillEffectProfileDefinition(
+                        Value: 9,
+                        Range: 3,
+                        MaxTargets: 2,
+                        TargetMode: WeaponTargetMode.Group)),
             ],
             Kind: SkillKind.Character);
         var instance = new SkillInstance(
@@ -308,12 +317,7 @@ public sealed class OrderSkillAuthorityTests
                 new SkillOrderPlanDefinition(
                     heavyPlan,
                     "order-heavy",
-                    3,
-                    new SkillEffectProfileDefinition(
-                        Value: 9,
-                        Range: 3,
-                        MaxTargets: 2,
-                        TargetMode: WeaponTargetMode.Group)),
+                    3),
                 new SkillOrderPlanDefinition(cheapPlan, "order-cheap", 3),
             ],
             SkillType: SkillKind.Character);
@@ -393,30 +397,9 @@ public sealed class OrderSkillAuthorityTests
         Assert.Equal(3, heavyCandidate.Skill.Range);
         Assert.Equal(2, heavyCandidate.Skill.MaxTargets);
         Assert.Equal(ProjectedSkillTargetMode.Group, heavyCandidate.Skill.TargetMode);
-        Assert.DoesNotContain(candidates, candidate => candidate.SkillOrderPlanId == cheapPlan);
-
-        var cheapReadout = session.GetView(ViewerScope.Player0).OwnUnits!.Single().Domain.Readouts
-            .Single(readout => readout.ModuleId == cheap.Id.Value);
-        var beforeCheapAttempt = session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp;
-        var cheapAttempt = session.SubmitIntent(
-            PlayerSide.Player0,
-            AuthorityFixtures.PlanIntent(
-                session,
-                PlayerSide.Player0,
-                [
-                    new ActionPlanStep
-                    {
-                        ActionId = "combat.use_skill",
-                        TargetUnitId = 2,
-                        OptionId = cheap.Id.Value,
-                        OptionVersion = cheapReadout.Token,
-                        SkillInstanceId = instanceId,
-                        SkillOrderPlanId = cheapPlan,
-                    },
-                ],
-                id: "reject-cheap-tier"));
-        Assert.False(cheapAttempt.Accepted);
-        Assert.Equal(beforeCheapAttempt, session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp);
+        // Order difficulty is legacy metadata: a one-Jar order still resolves to Lv.1.
+        var cheapCandidate = Assert.Single(candidates, candidate => candidate.SkillOrderPlanId == cheapPlan);
+        Assert.Equal(2, cheapCandidate.Skill!.Value);
 
         var beforeHeavy = session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp;
         var heavyResult = session.SubmitIntent(
