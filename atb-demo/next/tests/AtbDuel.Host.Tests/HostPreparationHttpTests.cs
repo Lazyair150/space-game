@@ -516,13 +516,13 @@ public sealed class HostPreparationHttpTests
                 operation = "SetSlot",
                 revision = restored.Preparation.View.Revision,
                 slotIndex = 0,
-                selection = profile.Loadout,
+                selection = profile.Loadout!,
             });
             Assert.True(selectedAgain.Accepted, selectedAgain.Reject.ToString());
             var draft = selectedAgain.State.Preparation!.View.DraftSlots[0];
             Assert.Equal($"character:{characterInstanceId}", draft.RoleInstanceId);
-            Assert.Equal($"character:{characterInstanceId}/weapon:{profile.Loadout.CurrentWeaponId}", draft.CurrentWeaponInstanceId);
-            Assert.Equal($"character:{characterInstanceId}/weapon:{profile.Loadout.ReserveWeaponId}", draft.ReserveWeaponInstanceId);
+            Assert.Equal($"character:{characterInstanceId}/weapon:{profile.Loadout!.CurrentWeaponId}", draft.CurrentWeaponInstanceId);
+            Assert.Equal($"character:{characterInstanceId}/weapon:{profile.Loadout!.ReserveWeaponId}", draft.ReserveWeaponInstanceId);
         }
     }
 
