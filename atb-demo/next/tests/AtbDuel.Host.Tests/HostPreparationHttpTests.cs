@@ -231,8 +231,8 @@ public sealed class HostPreparationHttpTests
             Assert.Equal(pick.CurrentWeaponId, own.CurrentWeaponId);
             Assert.Equal(pick.ReserveWeaponId, own.ReserveWeaponId);
             Assert.Equal($"character:{pick.CharacterInstanceId}", own.RoleInstanceId);
-            Assert.Equal($"character:{pick.CharacterInstanceId}/weapon:1", own.CurrentWeaponInstanceId);
-            Assert.Equal($"character:{pick.CharacterInstanceId}/weapon:2", own.ReserveWeaponInstanceId);
+            Assert.Equal($"character:{pick.CharacterInstanceId}/weapon:{pick.CurrentWeaponId}", own.CurrentWeaponInstanceId);
+            Assert.Equal($"character:{pick.CharacterInstanceId}/weapon:{pick.ReserveWeaponId}", own.ReserveWeaponInstanceId);
             var world = content.Document.Roles.Single(role => role.Id == pick.RoleId).World;
             Assert.Equal(4, own.Domain.Modules.Count);
             Assert.Contains(own.Domain.Modules, module => module.DefinitionId == world.Producer.DefinitionId);
@@ -446,8 +446,8 @@ public sealed class HostPreparationHttpTests
             Assert.Equal(pick.ReserveWeaponId, draft.ReserveWeaponId);
             Assert.Equal(pick.CharacterInstanceId, draft.CharacterInstanceId);
             Assert.Equal($"character:{pick.CharacterInstanceId}", draft.RoleInstanceId);
-            Assert.Equal($"character:{pick.CharacterInstanceId}/weapon:1", draft.CurrentWeaponInstanceId);
-            Assert.Equal($"character:{pick.CharacterInstanceId}/weapon:2", draft.ReserveWeaponInstanceId);
+            Assert.Equal($"character:{pick.CharacterInstanceId}/weapon:{pick.CurrentWeaponId}", draft.CurrentWeaponInstanceId);
+            Assert.Equal($"character:{pick.CharacterInstanceId}/weapon:{pick.ReserveWeaponId}", draft.ReserveWeaponInstanceId);
 
             var placed = await PostPreparationAsync(client, new
             {
@@ -798,8 +798,8 @@ public sealed class HostPreparationHttpTests
         Assert.True(selectedAgain.Accepted, selectedAgain.Reject.ToString());
         var sameIndividual = selectedAgain.State.Preparation!.View.DraftSlots[0];
         Assert.Equal($"character:{persistedCharacter.CharacterInstanceId}", sameIndividual.RoleInstanceId);
-        Assert.Equal($"character:{persistedCharacter.CharacterInstanceId}/weapon:1", sameIndividual.CurrentWeaponInstanceId);
-        Assert.Equal($"character:{persistedCharacter.CharacterInstanceId}/weapon:2", sameIndividual.ReserveWeaponInstanceId);
+        Assert.Equal($"character:{persistedCharacter.CharacterInstanceId}/weapon:{persistedCharacter.Loadout!.CurrentWeaponId}", sameIndividual.CurrentWeaponInstanceId);
+        Assert.Equal($"character:{persistedCharacter.CharacterInstanceId}/weapon:{persistedCharacter.Loadout!.ReserveWeaponId}", sameIndividual.ReserveWeaponInstanceId);
     }
 
 }
