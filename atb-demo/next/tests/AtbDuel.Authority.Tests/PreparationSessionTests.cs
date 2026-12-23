@@ -255,23 +255,35 @@ public sealed class PreparationSessionTests
         }
 
         Assert.NotNull(occupiedAttempt);
-        Expect(
-            session.SetSlot(PlayerSide.Player0, 1, 1, occupiedAttempt!),
-            PreparationRejectCode.CellOccupied,
-            1);
-        Expect(
-            session.SetSlot(PlayerSide.Player0, 1, 1, occupiedAttempt! with { Cell = 4 }),
-            PreparationRejectCode.CellOutOfRange,
-            1);
-        Expect(session.SetSlot(PlayerSide.Player0, 1, 1, occupiedAttempt! with { Cell = 7 }), PreparationRejectCode.CellOutOfRange, 1);
+        var addedCharacter = session.SetSlot(PlayerSide.Player0, 1, 1, occupiedAttempt!);
+        Assert.True(addedCharacter.Accepted);
+        Assert.Equal(2, addedCharacter.Revision);
+        Assert.Equal(otherCell, session.GetCurrentView().DraftSlots[1].Cell);
 
-        var cleared = session.ClearSlot(PlayerSide.Player0, 1, 0);
+        // Formation is changed independently: assigning the occupied cell swaps positions,
+        // without replacing either character's identity or loadout.
+        var swapped = session.SetPosition(PlayerSide.Player0, 2, 1, valid.Cell);
+        Assert.True(swapped.Accepted);
+        Assert.Equal(3, swapped.Revision);
+        var formation = session.GetCurrentView().DraftSlots;
+        Assert.Equal(otherCell, formation[0].Cell);
+        Assert.Equal(valid.Cell, formation[1].Cell);
+        Assert.Equal(occupiedAttempt!.RoleId, formation[1].RoleId);
+        Assert.Equal(occupiedAttempt.CurrentWeaponId, formation[1].CurrentWeaponId);
+
+        Expect(session.SetPosition(PlayerSide.Player0, 3, 1, 4), PreparationRejectCode.CellOutOfRange, 3);
+        Expect(session.SetPosition(PlayerSide.Player0, 3, 1, 7), PreparationRejectCode.CellOutOfRange, 3);
+
+        var cleared = session.ClearSlot(PlayerSide.Player0, 3, 0);
         Assert.True(cleared.Accepted);
-        Assert.Equal(2, cleared.Revision);
+        Assert.Equal(4, cleared.Revision);
         Assert.Null(session.GetCurrentView().DraftSlots[0].RoleId);
-        Expect(session.SetSlot(PlayerSide.Player0, 1, 0, valid), PreparationRejectCode.StaleRevision, 2);
-        Expect(session.Lock(PlayerSide.Player0, 1), PreparationRejectCode.StaleRevision, 2);
-        Expect(session.Lock(PlayerSide.Player0, 2), PreparationRejectCode.IncompleteRoster, 2);
+        Expect(session.SetSlot(PlayerSide.Player0, 3, 0, valid), PreparationRejectCode.StaleRevision, 4);
+        Expect(session.Lock(PlayerSide.Player0, 3), PreparationRejectCode.StaleRevision, 4);
+        var clearedSecond = session.ClearSlot(PlayerSide.Player0, 4, 1);
+        Assert.True(clearedSecond.Accepted);
+        Assert.Equal(5, clearedSecond.Revision);
+        Expect(session.Lock(PlayerSide.Player0, 5), PreparationRejectCode.IncompleteRoster, 5);
 
         ApplyRoster(session, PlayerSide.Player0, roster);
         var locked = session.Lock(PlayerSide.Player0, session.Revision);
