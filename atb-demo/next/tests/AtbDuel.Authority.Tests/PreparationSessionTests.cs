@@ -266,6 +266,7 @@ public sealed class PreparationSessionTests
         var placedFirst = session.SetPosition(PlayerSide.Player0, 2, 0, valid.Cell);
         Assert.True(placedFirst.Accepted);
         Assert.Equal(3, placedFirst.Revision);
+        Expect(session.SetPosition(PlayerSide.Player0, 3, 1, valid.Cell), PreparationRejectCode.CellOccupied, 3);
         var placedSecond = session.SetPosition(PlayerSide.Player0, 3, 1, otherCell);
         Assert.True(placedSecond.Accepted);
         Assert.Equal(4, placedSecond.Revision);
