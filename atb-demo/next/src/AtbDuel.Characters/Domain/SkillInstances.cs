@@ -230,8 +230,8 @@ public static class SkillPowerTierResolver
             throw new ArgumentOutOfRangeException(nameof(totalJars));
         return definition.PowerTiers?
             .Where(tier => tier.MinimumTotalJars <= totalJars)
-            .OrderBy(tier => tier.MinimumTotalJars)
-            .ThenBy(tier => tier.Difficulty)
+            .OrderBy(tier => tier.Level)
+            .ThenBy(tier => tier.MinimumTotalJars)
             .LastOrDefault();
     }
 
@@ -252,9 +252,10 @@ public static class SkillPowerTierResolver
         ArgumentNullException.ThrowIfNull(definition);
         var errors = new List<string>();
         var seen = new HashSet<int>();
+        var seenLevels = new HashSet<int>();
         foreach (var tier in definition.PowerTiers ?? [])
         {
-            if (tier is null || tier.Difficulty < 0 || tier.Value <= 0 || tier.MaxTargets <= 0 || tier.MinimumTotalJars <= 0)
+            if (tier is null || tier.Level < 1 || tier.Difficulty < 0 || tier.Value <= 0 || tier.MaxTargets <= 0 || tier.MinimumTotalJars <= 0)
             {
                 errors.Add($"Skill '{definition.Id}' contains an invalid power tier.");
                 continue;
@@ -273,6 +274,15 @@ public static class SkillPowerTierResolver
             }
             if (!seen.Add(tier.Difficulty))
                 errors.Add($"Skill '{definition.Id}' declares difficulty {tier.Difficulty} more than once.");
+            if (!seenLevels.Add(tier.Level))
+                errors.Add($"Skill '{definition.Id}' declares level {tier.Level} more than once.");
+        }
+
+        var orderedLevels = (definition.PowerTiers ?? []).OrderBy(tier => tier.Level).ToArray();
+        for (var index = 1; index < orderedLevels.Length; index++)
+        {
+            if (orderedLevels[index].MinimumTotalJars <= orderedLevels[index - 1].MinimumTotalJars)
+                errors.Add($"Skill '{definition.Id}' must require strictly more Jars for each higher level.");
         }
         return errors;
     }
