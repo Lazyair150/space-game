@@ -150,6 +150,7 @@ try {
         roleId: slot.roleId,
         currentWeaponId: slot.currentWeaponId,
         reserveWeaponId: slot.reserveWeaponId,
+        savedLoadout: current.characterCollection?.characters?.find(item => item.characterInstanceId === slot.characterInstanceId)?.loadout ?? null,
         currentWeaponSkillInstanceIds: slot.currentWeaponSkillInstanceIds ?? [],
         revision: current.preparation.view.revision
       };
@@ -157,7 +158,7 @@ try {
     }
     return null;
   })()`);
-  if (!saved || saved.characterInstanceId !== roleChosen.characterInstanceId || saved.roleId !== roleChosen.roleId || saved.currentWeaponId !== currentWeapon || saved.reserveWeaponId !== reserveWeapon || saved.currentWeaponId === saved.reserveWeaponId || !saved.currentWeaponSkillInstanceIds.includes(skills.selectedSkillId))
+  if (!saved || saved.characterInstanceId !== roleChosen.characterInstanceId || saved.roleId !== roleChosen.roleId || saved.currentWeaponId !== currentWeapon || saved.reserveWeaponId !== reserveWeapon || saved.currentWeaponId === saved.reserveWeaponId || !saved.currentWeaponSkillInstanceIds.includes(skills.selectedSkillId) || saved.savedLoadout?.characterInstanceId !== roleChosen.characterInstanceId || saved.savedLoadout?.currentWeaponId !== currentWeapon)
     throw new Error("Configuration did not persist to Host: " + JSON.stringify({ saved, roleChosen, currentWeapon, reserveWeapon, selectedSkillId: skills.selectedSkillId }));
   const lockBeforeFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"))?.disabled ?? null)()`);
   if (lockBeforeFormation !== true) throw new Error("A character team must not lock before every character receives a battlefield position.");
