@@ -178,7 +178,10 @@ jobs:
             $scriptPath = [System.IO.Path]::GetTempFileName()
             try {
               Invoke-WebRequest -UseBasicParsing "$uri/app.js?v=$($build.appJsSha256)" -OutFile $scriptPath
-              $scriptHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $scriptPath).Hash.ToLowerInvariant()
+              $sha = [System.Security.Cryptography.SHA256]::Create()
+              $stream = [System.IO.File]::OpenRead($scriptPath)
+              try { $scriptHash = ([System.BitConverter]::ToString($sha.ComputeHash($stream))).Replace("-", "").ToLowerInvariant() }
+              finally { $stream.Dispose(); $sha.Dispose() }
               $script = Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
               if ($scriptHash -ne $build.appJsSha256) {
                 throw "The downloaded app.js does not match the running Host asset hash."
