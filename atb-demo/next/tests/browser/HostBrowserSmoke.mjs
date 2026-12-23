@@ -262,8 +262,21 @@ try {
   for (const key of ["roleInstanceId", "currentWeaponInstanceId", "reserveWeaponInstanceId", "hp"]) {
     if (movementResult.identity[key] !== boardTarget.identity[key]) throw new Error("Moving the character changed its attached " + key + ": " + JSON.stringify({ before: boardTarget.identity, after: movementResult.identity }));
   }
-  // Restore the deterministic fixture after the confirmed movement so the independent skill-plan checks start from their expected turn.
-  await postJson("/api/new", {});
+  // Continue from the real post-movement battle state and locate the next legal skill plan.
+  // This preserves the confirmed move instead of silently replacing the battle with a new fixture.
+  let nextSkillState = await (await fetch(baseUrl + "/api/state")).json();
+  let nextSkillCandidate = null;
+  for (let step = 0; step < 500 && nextSkillState.view?.status === "Active"; step++) {
+    if (nextSkillState.awaitingHuman) {
+      nextSkillCandidate = (nextSkillState.availableActions ?? []).find(candidate => candidate.actionId === "combat.use_skill");
+      if (nextSkillCandidate) break;
+      nextSkillState = (await postJson("/api/intent", { kind: "SubmitPlan", plan: { steps: [] } })).state;
+    } else {
+      nextSkillState = (await postJson("/api/intent", { kind: "AdvanceTick" })).state;
+    }
+  }
+  if (!nextSkillCandidate) throw new Error("No legal skill plan was available after the confirmed battlefield move.");
+  chosenCandidate = nextSkillCandidate;
   await send("Page.navigate", { url: baseUrl + "/" });
   const movementReset = await evaluate(`(async () => {
     const deadline = Date.now() + 15000;
