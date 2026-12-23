@@ -170,7 +170,6 @@ internal static class AuthoritySkillCatalog
         SkillDefinition skill;
         string resolvedInstanceId;
         string resolvedPlanId;
-        SkillEffectProfileDefinition? planEffectProfile = null;
         if (!string.IsNullOrWhiteSpace(skillInstanceId) || !string.IsNullOrWhiteSpace(skillOrderPlanId))
         {
             if (string.IsNullOrWhiteSpace(skillInstanceId)
@@ -197,7 +196,6 @@ internal static class AuthoritySkillCatalog
 
             resolvedInstanceId = instance.Id.Value;
             resolvedPlanId = plan.Id;
-            planEffectProfile = plan.EffectProfile;
         }
         else
         {
@@ -228,18 +226,9 @@ internal static class AuthoritySkillCatalog
             tier = new SkillPowerTierDefinition(0, skill.Value, skill.MaxTargets, MinimumTotalJars: 1, Level: 1);
         }
 
-        var tierProfile = tier.EffectProfile;
-        var effectProfile = planEffectProfile is null
-            ? tierProfile
-            : new SkillEffectProfileDefinition(
-                planEffectProfile.EffectMultiplier ?? tierProfile?.EffectMultiplier,
-                planEffectProfile.Value ?? tierProfile?.Value,
-                planEffectProfile.Range ?? tierProfile?.Range,
-                planEffectProfile.MaxTargets ?? tierProfile?.MaxTargets,
-                planEffectProfile.Effect ?? tierProfile?.Effect,
-                planEffectProfile.TargetSide ?? tierProfile?.TargetSide,
-                planEffectProfile.TargetMode ?? tierProfile?.TargetMode,
-                planEffectProfile.AllowSelf ?? tierProfile?.AllowSelf);
+        // Skill effect semantics come exclusively from the selected level archive.
+        // An instance order plan only binds this SkillInstance to an order definition.
+        var effectProfile = tier.EffectProfile;
         var effect = effectProfile?.Effect ?? skill.Effect;
         var targetSide = effectProfile?.TargetSide ?? skill.TargetSide;
         var targetMode = effectProfile?.TargetMode ?? skill.TargetMode;
