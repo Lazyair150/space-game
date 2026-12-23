@@ -267,27 +267,6 @@ public sealed class PreparationSession
 
         }
 
-        int? initialPosition = null;
-        var (minCell, maxCell) = CellRange(seat);
-        // SetSlot creates/edits a character, not its formation. A legacy Cell value may seed
-        // an available default for old callers, but it can never displace another character.
-        // If that hint is absent, stale or occupied, allocate the first free own-side position.
-        if (_positions[seatIndex][slotIndex] is null)
-        {
-            var requestedCell = selection.Cell;
-            var requestedIsFree = requestedCell >= minCell
-                && requestedCell <= maxCell
-                && !_positions[seatIndex].Where((_, index) => index != slotIndex).Contains(requestedCell);
-            initialPosition = requestedIsFree
-                ? requestedCell
-                : Enumerable.Range(minCell, _cellsPerSide)
-                    .FirstOrDefault(cell => !_positions[seatIndex].Contains(cell));
-            if (initialPosition is null or 0)
-            {
-                return Reject(PreparationRejectCode.CellOccupied);
-            }
-        }
-
         if (!TryResolveSkillLevels(seatIndex, selection.SkillLevels, out var leveledInventory, out var levelReject))
             return Reject(levelReject);
         if (!TryResolveSkillOrderPlans(seatIndex, selection.SkillOrderPlans, leveledInventory, out var updatedInventory, out var orderPlanReject))
@@ -303,10 +282,6 @@ public sealed class PreparationSession
             characterSkillIds,
             currentWeaponSkillIds,
             reserveWeaponSkillIds);
-        if (initialPosition is int cell)
-        {
-            _positions[seatIndex][slotIndex] = cell;
-        }
         _skillInventories[seatIndex] = updatedInventory;
         _revision++;
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
@@ -350,6 +325,13 @@ public sealed class PreparationSession
         var previousCell = _positions[seatIndex][slotIndex];
         if (otherSlot >= 0)
         {
+            // An unplaced character cannot displace an already placed character. Place it in an
+            // empty cell first; once placed, occupied destinations become ordinary swaps.
+            if (previousCell is null)
+            {
+                return Reject(PreparationRejectCode.CellOccupied);
+            }
+
             _positions[seatIndex][otherSlot] = previousCell;
         }
 
