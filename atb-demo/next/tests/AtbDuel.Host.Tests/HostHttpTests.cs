@@ -58,7 +58,10 @@ public sealed class HostHttpTests
             Assert.Contains("data-board-position", js, StringComparison.Ordinal);
             Assert.Contains("onBoardClick", js, StringComparison.Ordinal);
             Assert.Contains("buildFormationSlot", js, StringComparison.Ordinal);
-            Assert.Contains("我的角色队伍", js, StringComparison.Ordinal);
+            Assert.Contains("我的角色库", js, StringComparison.Ordinal);
+            Assert.Contains("本场参战队伍", js, StringComparison.Ordinal);
+            Assert.Contains("characterInstanceId", js, StringComparison.Ordinal);
+            Assert.Contains("/api/collection/create", js, StringComparison.Ordinal);
             Assert.Contains("战场布阵", js, StringComparison.Ordinal);
             Assert.Contains("SetPosition", js, StringComparison.Ordinal);
             // Newer presentation surfaces must stay wired into the page served by the Host.
