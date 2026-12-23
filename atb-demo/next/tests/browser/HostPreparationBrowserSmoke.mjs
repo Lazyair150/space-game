@@ -46,19 +46,40 @@ try {
     while (Date.now() < deadline) {
       const tabs = [...document.querySelectorAll(".prep-workbench-tab")].map(node => node.textContent.trim());
       const roleSelect = document.querySelector(".roster-slot select");
-      if (tabs.length === 5 && roleSelect && document.querySelector("#prepRoot .roster-slot")) return { tabs, roleOptions: [...roleSelect.options].filter(option => option.value).length };
+      if (tabs.length === 6 && roleSelect && document.querySelector("#prepRoot .roster-slot")) return { tabs, roleOptions: [...roleSelect.options].filter(option => option.value).length };
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     return { tabs: [...document.querySelectorAll(".prep-workbench-tab")].map(node => node.textContent.trim()), roleOptions: 0 };
   })()`);
-  const expectedTabs = ["我的角色队伍", "战场布阵", "武器配置", "资源系统", "技能与订单"];
+  const expectedTabs = ["我的角色库", "本场参战队伍", "战场布阵", "武器配置", "资源系统", "技能与订单"];
   if (JSON.stringify(boot.tabs) !== JSON.stringify(expectedTabs) || !boot.roleOptions) throw new Error("Preparation navigation or role catalog missing: " + JSON.stringify(boot));
 
+  await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "我的角色库").click(); return true; })()`);
+  const createdCharacter = await evaluate(`(async () => {
+    const roleSelect = document.querySelector(".character-create-card select");
+    const nameInput = document.querySelector(".character-create-card input");
+    const createButton = [...document.querySelectorAll(".character-create-card button")].find(node => node.textContent.includes("创建并加入"));
+    if (!roleSelect || !nameInput || !createButton) throw new Error("Persistent character creation controls missing.");
+    nameInput.value = "browser owned individual";
+    nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    createButton.click();
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state")).json();
+      const character = current.characterCollection?.characters?.find(item => item.name === "browser owned individual");
+      if (character) return { id: character.characterInstanceId, roleId: character.roleId, owner: current.characterCollection.owner };
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    throw new Error("New character individual was not persisted by the Host.");
+  })()`);
+  if (!createdCharacter.id || createdCharacter.owner !== "Player0") throw new Error("Character creation returned an invalid owner or identity: " + JSON.stringify(createdCharacter));
+  await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "本场参战队伍").click(); return true; })()`);
   const roleChosen = await evaluate(`(() => {
     const select = document.querySelector(".roster-slot select");
-    const option = [...select.options].find(item => item.value && !item.disabled);
-    if (!option) throw new Error("No selectable role.");
-    select.value = option.value; select.dispatchEvent(new Event("change", { bubbles: true })); return option.value;
+    const option = [...select.options].find(item => item.value === ${JSON.stringify(createdCharacter.id)} && !item.disabled);
+    if (!option) throw new Error("Newly created owned character is not selectable for the match roster.");
+    select.value = option.value; select.dispatchEvent(new Event("change", { bubbles: true }));
+    return { characterInstanceId: option.value, roleId: ${JSON.stringify(createdCharacter.roleId)} };
   })()`);
   await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "武器配置").click(); return true; })()`);
   const currentWeapon = await evaluate(`(() => {
@@ -125,6 +146,7 @@ try {
       const current = await (await fetch("/api/state")).json();
       const slot = current.preparation?.view?.draftSlots?.[0];
       if (slot?.roleId) return {
+        characterInstanceId: slot.characterInstanceId,
         roleId: slot.roleId,
         currentWeaponId: slot.currentWeaponId,
         reserveWeaponId: slot.reserveWeaponId,
@@ -135,7 +157,7 @@ try {
     }
     return null;
   })()`);
-  if (!saved || saved.roleId !== roleChosen || saved.currentWeaponId !== currentWeapon || saved.reserveWeaponId !== reserveWeapon || saved.currentWeaponId === saved.reserveWeaponId || !saved.currentWeaponSkillInstanceIds.includes(skills.selectedSkillId))
+  if (!saved || saved.characterInstanceId !== roleChosen.characterInstanceId || saved.roleId !== roleChosen.roleId || saved.currentWeaponId !== currentWeapon || saved.reserveWeaponId !== reserveWeapon || saved.currentWeaponId === saved.reserveWeaponId || !saved.currentWeaponSkillInstanceIds.includes(skills.selectedSkillId))
     throw new Error("Configuration did not persist to Host: " + JSON.stringify({ saved, roleChosen, currentWeapon, reserveWeapon, selectedSkillId: skills.selectedSkillId }));
   const lockBeforeFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"))?.disabled ?? null)()`);
   if (lockBeforeFormation !== true) throw new Error("A character team must not lock before every character receives a battlefield position.");
@@ -173,5 +195,5 @@ try {
     throw new Error("Independent formation update changed character identity/loadout or failed: " + JSON.stringify({ formationSaved, formationChoice, saved }));
   const lockAfterFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"))?.disabled ?? null)()`);
   if (lockAfterFormation !== false) throw new Error("Completing formation did not enable the seat lock control.");
-  console.log("Preparation browser E2E passed: character creation/loadout, separate battlefield position assignment, formation-gated lock, skill inventory, resource workspace and order workspace.");
+  console.log("Preparation browser E2E passed: persistent character creation and selection, individual loadout, separate battlefield position assignment, formation-gated lock, skill inventory, resource workspace and order workspace.");
 } finally { socket.close(); }
