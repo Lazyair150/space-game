@@ -318,6 +318,7 @@ public sealed class ActionPipelineTests
         Assert.Null(match.State.Battle.FindPosition("P0-2")!.OccupantUnitId);
 
         Assert.True(match.SubmitPlan(plan).Accepted);
+        actor = match.State.Battle.Find(Id(1))!;
         Assert.Equal(2, actor.Cell);
         Assert.Equal("P0-2", actor.PositionId);
         Assert.Null(match.State.Battle.FindPosition("P0-1")!.OccupantUnitId);
