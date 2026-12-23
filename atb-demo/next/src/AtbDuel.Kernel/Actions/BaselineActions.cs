@@ -23,73 +23,71 @@ internal sealed class PrepSwapAction : IActionDefinition
     public ActionLockSlot LockSlot => ActionLockSlot.Prep;
     public string? RequiredCapability => KernelCapabilities.PrepSwap;
 
+    private static string? ResolveTargetPositionId(ActionContext ctx, PlanStep step)
+    {
+        if (!string.IsNullOrWhiteSpace(step.TargetPositionId))
+            return step.TargetUnitId is null ? step.TargetPositionId : null;
+        if (step.TargetUnitId is UnitId legacyTarget) return ctx.Find(legacyTarget)?.PositionId;
+        return null;
+    }
+
     public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
     {
-        if (step.TargetUnitId is not UnitId targetId)
-        {
-            return ActionRejectCode.TargetRequired;
-        }
-
-        var other = ctx.Find(targetId);
-        if (other is null)
-        {
+        var targetId = ResolveTargetPositionId(ctx, step);
+        if (targetId is null)
+            return step.TargetPositionId is not null && step.TargetUnitId is not null
+                ? ActionRejectCode.TargetNotAllowed : ActionRejectCode.TargetRequired;
+        var target = ctx.FindPosition(targetId);
+        var source = ctx.FindPosition(actor.PositionId);
+        if (target is null || source is null || source.OccupantUnitId != actor.Id)
             return ActionRejectCode.TargetNotFound;
-        }
-
-        if (ctx.IsDead(other.Id))
-        {
-            return ActionRejectCode.TargetDead;
-        }
-
-        if (ctx.IsFrozen(other.Id))
-        {
-            return ActionRejectCode.TargetFrozen;
-        }
-
-        if (other.Id == actor.Id)
-        {
-            return ActionRejectCode.TargetSelfNotAllowed;
-        }
-
-        if (other.Side != actor.Side)
-        {
-            return ActionRejectCode.TargetMustBeAlly;
-        }
-
-        if (Math.Abs(other.Cell - actor.Cell) != 1)
-        {
+        if (target.Side != actor.Side) return ActionRejectCode.TargetMustBeAlly;
+        if (!source.AdjacentPositionIds.Contains(target.Id, StringComparer.Ordinal))
             return ActionRejectCode.TargetNotAdjacent;
-        }
-
+        if (target.OccupantUnitId is not UnitId occupantId) return null;
+        if (step.TargetUnitId is UnitId selected && selected != occupantId) return ActionRejectCode.TargetNotAllowed;
+        var other = ctx.Find(occupantId);
+        if (other is null) return ActionRejectCode.TargetNotFound;
+        if (ctx.IsDead(other.Id)) return ActionRejectCode.TargetDead;
+        if (ctx.IsFrozen(other.Id)) return ActionRejectCode.TargetFrozen;
+        if (other.Id == actor.Id) return ActionRejectCode.TargetSelfNotAllowed;
+        if (other.Side != actor.Side) return ActionRejectCode.TargetMustBeAlly;
         return null;
     }
 
     public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
     {
-        var other = ctx.Find(step.TargetUnitId!.Value)!;
-        var actorCell = actor.Cell;
-        var otherCell = other.Cell;
-        actor.Cell = otherCell;
-        other.Cell = actorCell;
+        var targetId = ResolveTargetPositionId(ctx, step)
+            ?? throw new InvalidOperationException("A position exchange requires a target position.");
+        var target = ctx.FindPosition(targetId)!;
+        var fromCell = actor.Cell;
+        var toCell = target.Cell;
+        var otherId = target.OccupantUnitId;
+        var movedToEmpty = otherId is null;
+        if (!ctx.Battle.ExchangeOccupants(actor.Id, targetId))
+            throw new InvalidOperationException("The validated position exchange could not be applied.");
+
         if (ctx.IsPreview)
         {
-            ctx.RecordPreview(new PreviewEffect(PreviewEffectKind.Swap, actor.Id, other.Id));
-            if (ctx.OrderActions is IPrepSwapPreviewPort previewEffects
-                && !previewEffects.OnPrepSwapPreview(actor.Id, other.Id))
-            {
+            ctx.RecordPreview(new PreviewEffect(movedToEmpty ? PreviewEffectKind.Move : PreviewEffectKind.Swap,
+                actor.Id, otherId, toCell));
+            if (!movedToEmpty && otherId is UnitId previewTarget
+                && ctx.OrderActions is IPrepSwapPreviewPort previewPort
+                && !previewPort.OnPrepSwapPreview(actor.Id, previewTarget))
                 ctx.RequestAbortRemainingSteps();
-            }
             return;
         }
 
-        var swappedEventId = ctx.Emit(new UnitsSwapped(actor.Id, other.Id, actorCell, otherCell));
-        if (ctx.OrderActions is IPrepSwapEffectPort swapEffects
-            && !swapEffects.OnPrepSwapResolved(actor.Id, other.Id, swappedEventId))
+        if (movedToEmpty)
         {
-            // The swap itself is already completed and stays in this plan. A fault in the
-            // attached resource event only prevents subsequent steps from running.
-            ctx.RequestAbortRemainingSteps();
+            ctx.Emit(new UnitMoved(actor.Id, fromCell, toCell, targetId));
+            return;
         }
+
+        var swappedEventId = ctx.Emit(new UnitsSwapped(actor.Id, otherId!.Value, fromCell, toCell));
+        if (ctx.OrderActions is IPrepSwapEffectPort swapPort
+            && !swapPort.OnPrepSwapResolved(actor.Id, otherId.Value, swappedEventId))
+            ctx.RequestAbortRemainingSteps();
     }
 }
 

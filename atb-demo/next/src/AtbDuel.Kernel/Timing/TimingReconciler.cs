@@ -138,7 +138,7 @@ internal sealed class RoundSettlementPipeline
             .ToArray();
         foreach (var id in deadIds)
         {
-            battle.Units.RemoveAll(u => u.Id == id);
+            battle.RemoveUnit(id);
             ctx.Emit(new UnitRemoved(id));
         }
 
@@ -156,18 +156,13 @@ internal sealed class RoundSettlementPipeline
             var targets = side == KernelSide.Player0
                 ? Enumerable.Range(1, _cellsPerSide).Reverse().ToArray()
                 : Enumerable.Range(_cellsPerSide + 1, _cellsPerSide).ToArray();
-            for (var i = 0; i < ordered.Count; i++)
+            var previousCells = ordered.ToDictionary(unit => unit.Id, unit => unit.Cell);
+            battle.CompactSide(side, ordered, targets.Take(ordered.Count).ToArray());
+            foreach (var unit in ordered)
             {
-                var unit = ordered[i];
-                var newCell = targets[i];
-                if (unit.Cell == newCell)
-                {
-                    continue;
-                }
-
-                var fromCell = unit.Cell;
-                unit.Cell = newCell;
-                ctx.Emit(new UnitAdvanced(unit.Id, fromCell, newCell));
+                var fromCell = previousCells[unit.Id];
+                if (fromCell != unit.Cell)
+                    ctx.Emit(new UnitAdvanced(unit.Id, fromCell, unit.Cell));
             }
         }
 

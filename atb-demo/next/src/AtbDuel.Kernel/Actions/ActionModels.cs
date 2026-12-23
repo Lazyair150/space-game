@@ -47,6 +47,7 @@ internal enum PreviewEffectKind
     WeaponConsumed = 4,
     RandomChoice = 5,
     OrderAction = 6,
+    Move = 7,
 }
 
 internal sealed record PreviewEffect(
@@ -64,7 +65,8 @@ internal readonly record struct PlanStep(
     int? OptionId = null,
     string? OptionVersion = null,
     string? SkillInstanceId = null,
-    string? SkillOrderPlanId = null);
+    string? SkillOrderPlanId = null,
+    string? TargetPositionId = null);
 
 internal sealed class KernelPlan
 {

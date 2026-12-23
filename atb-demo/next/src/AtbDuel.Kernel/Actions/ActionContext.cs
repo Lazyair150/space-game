@@ -196,6 +196,7 @@ internal sealed class ActionContext
     }
 
     public UnitState? Find(UnitId id) => _timing.Battle.Find(id);
+    public BattlePositionState? FindPosition(string id) => _timing.Battle.FindPosition(id);
 
     public void BeginPreviewStep()
     {
