@@ -97,11 +97,18 @@ try {
     const levelInput = skillCard?.querySelector('input[type="number"]');
     const profileEditor = skillCard?.querySelector(".skill-effect-profile-editor");
     const cardText = skillCard?.textContent ?? "";
+    const skillDefinition = (hostState.preparation?.skills ?? []).find(item => item.id === weaponSkill.definitionId);
+    const projectedDefinition = weaponSkill.definition ?? skillDefinition;
     const tierThresholdsVisible = /Lv\.\d+/.test(cardText) && /(Jar|罐)/.test(cardText);
     return {
       sections: sections.length,
       inventory: inventory.length,
       selectedSkillId,
+      skillCardFound: !!skillCard,
+      cardText: cardText.slice(0, 500),
+      definitionFound: !!projectedDefinition,
+      definitionId: weaponSkill.definitionId,
+      definitionTierCount: projectedDefinition?.powerTiers?.length ?? -1,
       manualLevelControl: !!levelInput,
       manualEffectProfileEditor: !!profileEditor,
       tierThresholdsVisible,
