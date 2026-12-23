@@ -1,43 +1,68 @@
 param(
     [Parameter(Mandatory = $true)]
-    [string]$Url
+    [string]$Url,
+
+    [Parameter(Mandatory = $true)]
+    [string]$HostDll
 )
 
 $ErrorActionPreference = "Stop"
 $baseUrl = $Url.TrimEnd("/") + "/"
 
-try {
-    $build = Invoke-RestMethod -UseBasicParsing -Uri ($baseUrl + "api/build") -TimeoutSec 5
-    if (-not $build.appJsSha256 -or $build.appJsSha256.Length -ne 64) {
-        throw "Host did not report a valid app.js SHA-256."
-    }
-
-    $page = Invoke-WebRequest -UseBasicParsing -Uri $baseUrl -TimeoutSec 5
-    $match = [regex]::Match($page.Content, 'app\.js\?v=([a-f0-9]{64})')
-    if (-not $match.Success) {
-        throw "Served index.html does not contain the content-addressed app.js URL."
-    }
-    if ($match.Groups[1].Value -ne $build.appJsSha256) {
-        throw "index.html app.js cache key does not match the running Host asset hash."
-    }
-
-    $asset = Invoke-WebRequest -UseBasicParsing -Uri ($baseUrl + "app.js?v=" + $build.appJsSha256) -TimeoutSec 5
-    $bytes = [System.Text.Encoding]::UTF8.GetBytes($asset.Content)
+function Get-ResponseTextHash($response) {
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($response.Content)
     $sha = [System.Security.Cryptography.SHA256]::Create()
     try {
-        $actualHash = ([System.BitConverter]::ToString($sha.ComputeHash($bytes))).Replace("-", "").ToLowerInvariant()
+        return ([System.BitConverter]::ToString($sha.ComputeHash($bytes))).Replace("-", "").ToLowerInvariant()
     }
     finally {
         $sha.Dispose()
     }
-    if ($actualHash -ne $build.appJsSha256) {
-        throw "Fetched app.js bytes do not match the SHA-256 reported by the Host."
+}
+
+try {
+    $build = Invoke-RestMethod -UseBasicParsing -Uri ($baseUrl + "api/build") -TimeoutSec 5
+    foreach ($hashName in @("appJsSha256", "stylesCssSha256", "hostAssemblySha256")) {
+        if (-not $build.$hashName -or $build.$hashName.Length -ne 64) {
+            throw "Host did not report a valid $hashName."
+        }
+    }
+
+    $page = Invoke-WebRequest -UseBasicParsing -Uri $baseUrl -TimeoutSec 5
+    $jsMatch = [regex]::Match($page.Content, 'app[.]js[?]v=([a-f0-9]{64})')
+    $cssMatch = [regex]::Match($page.Content, 'styles[.]css[?]v=([a-f0-9]{64})')
+    if (-not $jsMatch.Success -or -not $cssMatch.Success) {
+        throw "Served index.html does not contain content-addressed JS and CSS URLs."
+    }
+    if ($jsMatch.Groups[1].Value -ne $build.appJsSha256) {
+        throw "index.html app.js cache key does not match the running Host asset hash."
+    }
+    if ($cssMatch.Groups[1].Value -ne $build.stylesCssSha256) {
+        throw "index.html styles.css cache key does not match the running Host asset hash."
+    }
+
+    $js = Invoke-WebRequest -UseBasicParsing -Uri ($baseUrl + "app.js?v=" + $build.appJsSha256) -TimeoutSec 5
+    $css = Invoke-WebRequest -UseBasicParsing -Uri ($baseUrl + "styles.css?v=" + $build.stylesCssSha256) -TimeoutSec 5
+    if ((Get-ResponseTextHash $js) -ne $build.appJsSha256) {
+        throw "Fetched app.js bytes do not match the Host-reported SHA-256."
+    }
+    if ((Get-ResponseTextHash $css) -ne $build.stylesCssSha256) {
+        throw "Fetched styles.css bytes do not match the Host-reported SHA-256."
+    }
+
+    if (-not (Test-Path -LiteralPath $HostDll -PathType Leaf)) {
+        throw "Expected Host assembly does not exist: $HostDll"
+    }
+    $localAssemblyHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $HostDll).Hash.ToLowerInvariant()
+    if ($localAssemblyHash -ne $build.hostAssemblySha256) {
+        throw "Running Host assembly hash does not match the DLL at the launcher path."
     }
 
     Write-Host "[ATB Duel] Runtime identity verified."
     Write-Host ("[ATB Duel] Git/build ID: " + $build.buildId)
     Write-Host ("[ATB Duel] Host assembly SHA-256: " + $build.hostAssemblySha256)
     Write-Host ("[ATB Duel] app.js SHA-256: " + $build.appJsSha256)
+    Write-Host ("[ATB Duel] styles.css SHA-256: " + $build.stylesCssSha256)
     Write-Host ("[ATB Duel] Host PID: " + $build.processId)
     exit 0
 }
