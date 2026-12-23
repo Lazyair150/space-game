@@ -189,8 +189,8 @@ public sealed class PreparationSession
                         selection.CurrentWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
                         selection.ReserveWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
                         $"character:{selection.CharacterInstanceId}",
-                        $"character:{selection.CharacterInstanceId}/weapon:1",
-                        $"character:{selection.CharacterInstanceId}/weapon:2",
+                        $"character:{selection.CharacterInstanceId}/weapon:{selection.CurrentWeaponId}",
+                        $"character:{selection.CharacterInstanceId}/weapon:{selection.ReserveWeaponId}",
                         selection.CharacterInstanceId));
                 }
             }
@@ -481,8 +481,8 @@ public sealed class PreparationSession
                         RoleId = role.Id,
                         RoleName = role.Name,
                         RoleInstanceId = $"character:{selection.CharacterInstanceId}",
-                        CurrentWeaponInstanceId = $"character:{selection.CharacterInstanceId}/weapon:1",
-                        ReserveWeaponInstanceId = $"character:{selection.CharacterInstanceId}/weapon:2",
+                        CurrentWeaponInstanceId = $"character:{selection.CharacterInstanceId}/weapon:{selection.CurrentWeaponId}",
+                        ReserveWeaponInstanceId = $"character:{selection.CharacterInstanceId}/weapon:{selection.ReserveWeaponId}",
                         CurrentWeapon = ToDuelWeapon(current),
                         ReserveWeapon = ToDuelWeapon(reserve),
                         CharacterSkillInstanceIds = selection.CharacterSkillInstanceIds,
