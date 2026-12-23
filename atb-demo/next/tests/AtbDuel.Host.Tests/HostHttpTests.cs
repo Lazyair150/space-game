@@ -840,7 +840,7 @@ public sealed class HostHttpTests
 
         public HttpClient Client { get; }
 
-        public static async Task<HostProcess> StartAsync(bool fixtureMode = true, bool hotSeat = false)
+        public static async Task<HostProcess> StartAsync(bool fixtureMode = true, bool hotSeat = false, string? characterCollectionPath = null)
         {
             var root = RepoRoot();
             var configuration = AppContext.BaseDirectory.Contains($"{Path.DirectorySeparatorChar}Release{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
@@ -864,6 +864,8 @@ public sealed class HostHttpTests
             };
             process.StartInfo.Environment["ATBDUEL_HOST_URL"] = baseUri.ToString().TrimEnd('/');
             process.StartInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
+            if (!string.IsNullOrWhiteSpace(characterCollectionPath))
+                process.StartInfo.Environment["ATBDUEL_CHARACTER_COLLECTION_PATH"] = characterCollectionPath;
             if (fixtureMode)
             {
                 process.StartInfo.Environment[LocalDuelService.FixtureModeEnvironmentVariable] = "1";
