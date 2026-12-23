@@ -3356,6 +3356,27 @@ function onActionPanelClick(event) {
   }
 }
 
+function onBoardClick(event) {
+  const target = event.target?.closest?.("[data-board-position]");
+  if (!target || battleUi.syncing || battleUi.submitting) return;
+  const positionId = target.dataset.boardPosition;
+  const candidate = (prepOptionContext().candidates ?? []).find(item =>
+    item.actionId === "prep.swap" && item.targetPositionId === positionId);
+  if (!candidate) {
+    setNotice("该位置已不再是当前角色的合法相邻目标，请查看最新战场状态。");
+    return;
+  }
+  const current = battleUi.composer.prep;
+  if (current?.kind === "Swap" && current.targetPositionId === positionId) return;
+  pushComposerHistory();
+  battleUi.composer.prep = {
+    kind: "Swap",
+    targetUnitId: candidate.targetUnitId ?? null,
+    targetPositionId: positionId,
+  };
+  void syncComposer();
+}
+
 /* ---------- Old-style battle rendering ---------- */
 
 function renderHeader() {
@@ -3397,13 +3418,25 @@ function renderBoard() {
   const totalCells = cellsPerSide * 2;
   const ownById = new Map((state.view.ownUnits ?? []).map((unit) => [unit.unitId, unit]));
   const positionByCell = new Map((battle.positions ?? []).map((position) => [position.cell, position]));
+  const prepCandidates = prepOptionContext().candidates ?? [];
+  const positionActions = new Map(prepCandidates
+    .filter((candidate) => candidate.actionId === "prep.swap" && candidate.targetPositionId)
+    .map((candidate) => [candidate.targetPositionId, candidate]));
+  const canChoosePosition = battle.pendingUnitId != null
+    && state.view.status === "Active"
+    && !isAwaitingHandoff()
+    && !battleUi.syncing && !battleUi.submitting;
   const parts = [];
   for (let cell = 1; cell <= totalCells; cell++) {
     const unit = battle.units.find((item) => item.cell === cell);
     const position = positionByCell.get(cell);
     const sideClass = cell <= cellsPerSide ? "side0" : "side1";
     if (!unit) {
-      parts.push(`<div class="cell ${sideClass} empty" data-position-id="${htmlEscape(position?.id ?? "")}"><span class="cellnum">格位 ${cell} · ${htmlEscape(position?.id ?? "—")}</span><span>空位</span></div>`);
+      const action = canChoosePosition ? positionActions.get(position?.id) : null;
+      const actionButton = action
+        ? `<button type="button" class="position-action move" data-board-position="${htmlEscape(action.targetPositionId)}">移动到此空位</button>`
+        : "";
+      parts.push(`<div class="cell ${sideClass} empty ${action ? "position-target move-target" : ""}" data-position-id="${htmlEscape(position?.id ?? "")}"><span class="cellnum">格位 ${cell} · ${htmlEscape(position?.id ?? "—")}</span><span>空位</span>${actionButton}</div>`);
       continue;
     }
     const roleText = roleDisplayName(unit.roleId, unit.roleName);
@@ -3432,7 +3465,11 @@ function renderBoard() {
     } else {
       reserveText = "—";
     }
-    parts.push(`<div class="cell ${sideClass} ${pending ? "pending" : ""}" data-position-id="${htmlEscape(position?.id ?? unit.positionId ?? "")}">
+    const positionAction = canChoosePosition ? positionActions.get(position?.id) : null;
+    const positionActionButton = positionAction
+      ? `<button type="button" class="position-action swap" data-board-position="${htmlEscape(positionAction.targetPositionId)}">与此角色交换位置</button>`
+      : "";
+    parts.push(`<div class="cell ${sideClass} ${pending ? "pending" : ""} ${positionAction ? "position-target swap-target" : ""}" data-position-id="${htmlEscape(position?.id ?? unit.positionId ?? "")}">
       <span class="cellnum">格位 ${cell} · ${htmlEscape(position?.id ?? unit.positionId ?? "")}</span>
       <div class="unit-card ${unit.dead ? "dead" : ""}">
         <div class="unit-top"><span class="unit-name">${htmlEscape(roleText)}</span><span class="unit-owner">${sideLabel(unit.side)}</span></div>
@@ -3445,6 +3482,7 @@ function renderBoard() {
         <div class="weapon-line"><span class="label">当前</span> ${currentText}</div>
         <div class="${reserveClass}"><span class="label">后备</span> ${reserveText}</div>
       </div>
+      ${positionActionButton}
     </div>`);
   }
   root.innerHTML = parts.join("");
@@ -4019,6 +4057,7 @@ async function boot() {
   $("exportReplayBtn").addEventListener("click", () => { void exportSessionTranscript(); });
   $("importReplayBtn").addEventListener("click", () => { void importSessionTranscript(); });
   $("actionPanel").addEventListener("click", onActionPanelClick);
+  $("board").addEventListener("click", onBoardClick);
   $("autoTickBtn").addEventListener("click", toggleAutoTick);
   $("tickSpeed").addEventListener("change", (event) => changeTickSpeed(event.target.value));
   $("tickOnceBtn").addEventListener("click", () => { void tickOnce(true); });
