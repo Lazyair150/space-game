@@ -151,18 +151,19 @@ internal sealed class RoundSettlementPipeline
         foreach (var side in new[] { KernelSide.Player0, KernelSide.Player1 })
         {
             var ordered = side == KernelSide.Player0
-                ? battle.Units.Where(u => !IsDead(u) && u.Side == side).OrderByDescending(u => u.Cell).ThenBy(u => u.Id).ToList()
-                : battle.Units.Where(u => !IsDead(u) && u.Side == side).OrderBy(u => u.Cell).ThenBy(u => u.Id).ToList();
+                ? battle.Units.Where(u => !IsDead(u) && u.Side == side).OrderByDescending(u => battle.PositionFor(u.Id)!.Slot).ThenBy(u => u.Id).ToList()
+                : battle.Units.Where(u => !IsDead(u) && u.Side == side).OrderBy(u => battle.PositionFor(u.Id)!.Slot).ThenBy(u => u.Id).ToList();
             var targets = side == KernelSide.Player0
                 ? Enumerable.Range(1, _cellsPerSide).Reverse().ToArray()
                 : Enumerable.Range(_cellsPerSide + 1, _cellsPerSide).ToArray();
-            var previousCells = ordered.ToDictionary(unit => unit.Id, unit => unit.Cell);
+            var previousCells = ordered.ToDictionary(unit => unit.Id, unit => battle.PositionFor(unit.Id)!.Cell);
             battle.CompactSide(side, ordered, targets.Take(ordered.Count).ToArray());
             foreach (var unit in ordered)
             {
                 var fromCell = previousCells[unit.Id];
-                if (fromCell != unit.Cell)
-                    ctx.Emit(new UnitAdvanced(unit.Id, fromCell, unit.Cell));
+                var toCell = battle.PositionFor(unit.Id)!.Cell;
+                if (fromCell != toCell)
+                    ctx.Emit(new UnitAdvanced(unit.Id, fromCell, toCell));
             }
         }
 

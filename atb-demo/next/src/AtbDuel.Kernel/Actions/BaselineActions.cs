@@ -197,7 +197,7 @@ internal sealed class CombatAttackAction : IActionDefinition
         {
             var target = targetId is UnitId id ? ctx.Find(id) : null;
         if (target is null || ctx.IsDead(target.Id) || target.Side == actor.Side ||
-                Math.Abs(target.Cell - actor.Cell) > profile.Range)
+                ctx.DistanceBetween(target.Id, actor.Id) > profile.Range)
             {
                 break;
             }
