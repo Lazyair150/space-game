@@ -45,7 +45,7 @@ try {
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
       const tabs = [...document.querySelectorAll(".prep-workbench-tab")].map(node => node.textContent.trim());
-      const roleSelect = document.querySelector(".roster-slot .prep-tab-fields:not([hidden]) select");
+      const roleSelect = document.querySelector(".roster-slot select");
       if (tabs.length === 5 && roleSelect && document.querySelector("#prepRoot .roster-slot")) return { tabs, roleOptions: [...roleSelect.options].filter(option => option.value).length };
       await new Promise(resolve => setTimeout(resolve, 100));
     }
@@ -55,7 +55,7 @@ try {
   if (JSON.stringify(boot.tabs) !== JSON.stringify(expectedTabs) || !boot.roleOptions) throw new Error("Preparation navigation or role catalog missing: " + JSON.stringify(boot));
 
   const roleChosen = await evaluate(`(() => {
-    const select = document.querySelector(".roster-slot .prep-tab-fields:not([hidden]) select");
+    const select = document.querySelector(".roster-slot select");
     const option = [...select.options].find(item => item.value && !item.disabled);
     if (!option) throw new Error("No selectable role.");
     select.value = option.value; select.dispatchEvent(new Event("change", { bubbles: true })); return option.value;
