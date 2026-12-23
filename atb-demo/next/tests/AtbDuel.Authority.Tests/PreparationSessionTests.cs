@@ -20,7 +20,7 @@ public sealed class PreparationSessionTests
                 Role = role,
                 Weapons = pack.Weapons
                     .Where(weapon => role.WeaponCategories.Contains(weapon.Category, StringComparer.Ordinal))
-                    .Take(2)
+                    .Take(4)
                     .ToArray(),
             })
             .FirstOrDefault(item => item.Weapons.Length == 4);
