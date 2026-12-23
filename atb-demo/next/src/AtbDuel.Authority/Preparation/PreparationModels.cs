@@ -52,7 +52,7 @@ public sealed record PreparationOrderSelection(
     OrderModuleDefinition Definition,
     bool Enabled = true);
 
-/// <summary>Character/loadout configuration for one roster slot. Cell is a legacy default-placement hint only; the authoritative formation is changed independently through PreparationSession.SetPosition.</summary>
+/// <summary>Character/loadout configuration for one roster slot. Cell is retained only for old serialized clients and is ignored; every character must be placed independently through PreparationSession.SetPosition.</summary>
 public sealed record PreparationSlotSelection(
     string RoleId,
     int Cell,
