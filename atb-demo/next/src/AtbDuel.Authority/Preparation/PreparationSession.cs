@@ -15,7 +15,6 @@ public sealed class PreparationSession
 
     private sealed record Selection(
         string RoleId,
-        int Cell,
         string CurrentWeaponId,
         string ReserveWeaponId,
         IReadOnlyList<PreparationProducerSelection> Producers,
@@ -31,6 +30,8 @@ public sealed class PreparationSession
     private readonly int _unitCapacity;
     private readonly int _cellsPerSide;
     private readonly Selection?[][] _selections;
+    // Formation is a separate authority-owned relation: roster identity/configuration never owns a cell.
+    private readonly int?[][] _positions;
     private readonly SkillLibrary[] _skillInventories;
     private readonly bool[] _locked = [false, false];
     private PreparationStage _stage = PreparationStage.PreparingPlayer0;
@@ -62,6 +63,11 @@ public sealed class PreparationSession
         [
             new Selection?[_unitCapacity],
             new Selection?[_unitCapacity],
+        ];
+        _positions =
+        [
+            new int?[_unitCapacity],
+            new int?[_unitCapacity],
         ];
     }
 
@@ -131,7 +137,7 @@ public sealed class PreparationSession
                     slots.Add(new PreparationDraftSlotView(
                         i,
                         selection.RoleId,
-                        selection.Cell,
+                        _positions[seatIndex][i],
                         selection.CurrentWeaponId,
                         selection.ReserveWeaponId,
                         _roles[selection.RoleId].Name,
@@ -259,16 +265,6 @@ public sealed class PreparationSession
                 return Reject(PreparationRejectCode.DuplicateWeapon);
             }
 
-            if (other.Cell == selection.Cell)
-            {
-                return Reject(PreparationRejectCode.CellOccupied);
-            }
-        }
-
-        var (minCell, maxCell) = CellRange(seat);
-        if (selection.Cell < minCell || selection.Cell > maxCell)
-        {
-            return Reject(PreparationRejectCode.CellOutOfRange);
         }
 
         if (!TryResolveSkillLevels(seatIndex, selection.SkillLevels, out var leveledInventory, out var levelReject))
@@ -278,7 +274,6 @@ public sealed class PreparationSession
 
         own[slotIndex] = new Selection(
             role.Id,
-            selection.Cell,
             current.Id,
             reserve.Id,
             producers,
@@ -292,6 +287,59 @@ public sealed class PreparationSession
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
     }
 
+    /// <summary>
+    /// Assigns a roster character to an independent battlefield position. This command changes
+    /// formation only; role, weapon, skill and resource configuration remain untouched.
+    /// </summary>
+    public PreparationCommandResult SetPosition(
+        PlayerSide seat,
+        long expectedRevision,
+        int slotIndex,
+        int cell)
+    {
+        if (!CanMutate(seat, expectedRevision, slotIndex, out var reject))
+        {
+            return Reject(reject);
+        }
+
+        var seatIndex = SeatIndex(seat);
+        if (_selections[seatIndex][slotIndex] is null)
+        {
+            return Reject(PreparationRejectCode.InvalidSlot);
+        }
+
+        var (minCell, maxCell) = CellRange(seat);
+        if (cell < minCell || cell > maxCell)
+        {
+            return Reject(PreparationRejectCode.CellOutOfRange);
+        }
+
+        if (_positions[seatIndex][slotIndex] == cell)
+        {
+            return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
+        }
+
+        // Assigning an occupied formation cell swaps the two roster occupants atomically.
+        // A formation rearrangement never mutates either character's loadout or identity.
+        var otherSlot = Array.FindIndex(_positions[seatIndex], position => position == cell);
+        var previousCell = _positions[seatIndex][slotIndex];
+        if (otherSlot >= 0)
+        {
+            // An unplaced character cannot displace an already placed character. Place it in an
+            // empty cell first; once placed, occupied destinations become ordinary swaps.
+            if (previousCell is null)
+            {
+                return Reject(PreparationRejectCode.CellOccupied);
+            }
+
+            _positions[seatIndex][otherSlot] = previousCell;
+        }
+
+        _positions[seatIndex][slotIndex] = cell;
+        _revision++;
+        return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
+    }
+
     public PreparationCommandResult ClearSlot(PlayerSide seat, long expectedRevision, int slotIndex)
     {
         if (!CanMutate(seat, expectedRevision, slotIndex, out var reject))
@@ -299,7 +347,9 @@ public sealed class PreparationSession
             return Reject(reject);
         }
 
-        _selections[SeatIndex(seat)][slotIndex] = null;
+        var seatIndex = SeatIndex(seat);
+        _selections[seatIndex][slotIndex] = null;
+        _positions[seatIndex][slotIndex] = null;
         _revision++;
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
     }
@@ -330,6 +380,12 @@ public sealed class PreparationSession
         if (_selections[seatIndex].All(selection => selection is null))
         {
             return Reject(PreparationRejectCode.IncompleteRoster);
+        }
+
+        if (Enumerable.Range(0, _unitCapacity)
+            .Any(index => _selections[seatIndex][index] is not null && _positions[seatIndex][index] is null))
+        {
+            return Reject(PreparationRejectCode.PositionUnassigned);
         }
 
         _locked[seatIndex] = true;
@@ -378,7 +434,8 @@ public sealed class PreparationSession
                     {
                         UnitId = unitId,
                         Side = side,
-                        Cell = selection.Cell,
+                        Cell = _positions[seatIndex][slotIndex]
+                            ?? throw new InvalidOperationException("A compiled character has no battlefield position."),
                         BaseTick = role.BaseTick,
                         MaxHp = role.MaxHp,
                         RoleId = role.Id,
@@ -1021,7 +1078,8 @@ public sealed class PreparationSession
                     seatIndex * _unitCapacity + slotIndex + 1,
                     slotIndex,
                     side,
-                    selection.Cell,
+                    _positions[seatIndex][slotIndex]
+                        ?? throw new InvalidOperationException("A revealed character has no battlefield position."),
                     selection.RoleId,
                     _roles[selection.RoleId].Name,
                     selection.CurrentWeaponId,

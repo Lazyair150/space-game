@@ -112,6 +112,44 @@ public sealed class ActionDraftTests
     }
 
     [Fact]
+    public void Action_candidates_expose_adjacent_empty_position_as_a_real_move_target()
+    {
+        using var session = Duel();
+        ReachPendingPlayer0(session);
+
+        var candidates = session.GetActionCandidates(PlayerSide.Player0)
+            .Where(candidate => candidate.ActionId == "prep.swap")
+            .ToArray();
+
+        var move = Assert.Single(candidates, candidate => candidate.TargetPositionId == "P0-2");
+        Assert.Null(move.TargetUnitId);
+        Assert.Equal("P0-2", move.TargetPositionId);
+        Assert.Equal(3, session.GetView(ViewerScope.Player0).Battle.Units.Single(unit => unit.UnitId == 1).Cell);
+        Assert.Null(session.GetView(ViewerScope.Player0).Battle.Positions.Single(position => position.Id == "P0-2").OccupantUnitId);
+    }
+
+    [Fact]
+    public void Action_candidates_expose_adjacent_occupied_ally_position_as_a_swap_target()
+    {
+        using var session = AuthorityFixtures.NewSession(
+            7,
+            AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 10),
+            AuthorityFixtures.Unit(2, PlayerSide.Player0, 2, baseTick: 10, maxHp: 10),
+            AuthorityFixtures.Unit(3, PlayerSide.Player1, 4, baseTick: 5, maxHp: 10));
+        AuthorityFixtures.BindBoth(session);
+        ReachPendingPlayer0(session);
+
+        var candidates = session.GetActionCandidates(PlayerSide.Player0)
+            .Where(candidate => candidate.ActionId == "prep.swap")
+            .ToArray();
+
+        var swap = Assert.Single(candidates, candidate => candidate.TargetPositionId == "P0-2");
+        Assert.Equal(2, swap.TargetUnitId);
+        Assert.Equal(3, session.GetView(ViewerScope.Player0).Battle.Units.Single(unit => unit.UnitId == 1).Cell);
+        Assert.Equal(2, session.GetView(ViewerScope.Player0).Battle.Positions.Single(position => position.Id == "P0-2").OccupantUnitId);
+    }
+
+    [Fact]
     public void Draft_previews_and_confirms_move_to_an_adjacent_empty_position()
     {
         using var session = Duel();
@@ -148,6 +186,49 @@ public sealed class ActionDraftTests
         Assert.Null(final.Positions.Single(position => position.Id == "P0-3").OccupantUnitId);
         Assert.Contains(session.GetEventsAfter(ViewerScope.Spectator, 0),
             item => item.Kind == ProjectedEventKind.UnitMoved && item.UnitId == 1 && item.Detail == "P0-2");
+    }
+
+    [Fact]
+    public void Draft_previews_and_confirms_swap_with_an_adjacent_ally_without_changing_character_state()
+    {
+        using var session = AuthorityFixtures.NewSession(
+            7,
+            AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 10),
+            AuthorityFixtures.Unit(2, PlayerSide.Player0, 2, baseTick: 10, maxHp: 12),
+            AuthorityFixtures.Unit(3, PlayerSide.Player1, 4, baseTick: 5, maxHp: 10));
+        AuthorityFixtures.BindBoth(session);
+        ReachPendingPlayer0(session);
+
+        var before = session.GetView(ViewerScope.Player0);
+        var actorBefore = before.OwnUnits!.Single(unit => unit.UnitId == 1);
+        var allyBefore = before.OwnUnits!.Single(unit => unit.UnitId == 2);
+        var opened = session.OpenActionDraft(PlayerSide.Player0);
+        Assert.True(opened.Accepted, opened.Reject?.ToString());
+        var draftId = opened.Draft!.DraftId;
+        var appended = session.TryAppendActionDraftStep(PlayerSide.Player0, draftId, new ActionPlanStep
+        {
+            ActionId = "prep.swap",
+            TargetUnitId = 2,
+            TargetPositionId = "P0-2",
+        });
+        Assert.True(appended.Accepted, appended.ActionReject?.Code.ToString() ?? appended.Reject?.ToString());
+
+        var preview = appended.Draft!.View;
+        Assert.Equal(2, preview.Battle.Units.Single(unit => unit.UnitId == 1).Cell);
+        Assert.Equal(3, preview.Battle.Units.Single(unit => unit.UnitId == 2).Cell);
+        Assert.Equal(actorBefore.CurrentWeaponId, preview.OwnUnits!.Single(unit => unit.UnitId == 1).CurrentWeaponId);
+        Assert.Equal(allyBefore.CurrentWeaponId, preview.OwnUnits!.Single(unit => unit.UnitId == 2).CurrentWeaponId);
+        Assert.Equal(10, preview.Battle.Units.Single(unit => unit.UnitId == 1).Hp);
+        Assert.Equal(12, preview.Battle.Units.Single(unit => unit.UnitId == 2).Hp);
+
+        Assert.Equal(3, session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 1).Cell);
+        var confirmed = session.ConfirmActionDraft(PlayerSide.Player0, draftId, "confirm-adjacent-ally-swap");
+        Assert.True(confirmed.Accepted, confirmed.Reject?.ToString() ?? confirmed.ActionReject?.Code.ToString());
+        var final = session.GetView(ViewerScope.Spectator).Battle;
+        Assert.Equal(2, final.Units.Single(unit => unit.UnitId == 1).Cell);
+        Assert.Equal(3, final.Units.Single(unit => unit.UnitId == 2).Cell);
+        Assert.Contains(session.GetEventsAfter(ViewerScope.Spectator, 0), item =>
+            item.Kind == ProjectedEventKind.UnitsSwapped && item.UnitId == 1 && item.TargetUnitId == 2);
     }
 
     [Fact]

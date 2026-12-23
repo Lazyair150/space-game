@@ -55,6 +55,12 @@ public sealed class HostHttpTests
             Assert.DoesNotContain("actionId: \"combat.skill\"", js, StringComparison.Ordinal);
             Assert.DoesNotContain("actionId === \"combat.skill\"", js, StringComparison.Ordinal);
             Assert.Contains("prep.swap", js, StringComparison.Ordinal);
+            Assert.Contains("data-board-position", js, StringComparison.Ordinal);
+            Assert.Contains("onBoardClick", js, StringComparison.Ordinal);
+            Assert.Contains("buildFormationSlot", js, StringComparison.Ordinal);
+            Assert.Contains("我的角色队伍", js, StringComparison.Ordinal);
+            Assert.Contains("战场布阵", js, StringComparison.Ordinal);
+            Assert.Contains("SetPosition", js, StringComparison.Ordinal);
             // Newer presentation surfaces must stay wired into the page served by the Host.
             Assert.Contains("renderBattleHandoff", js, StringComparison.Ordinal);
             Assert.Contains("planPreview", js, StringComparison.Ordinal);
@@ -74,6 +80,7 @@ public sealed class HostHttpTests
             Assert.Equal(HttpStatusCode.OK, css.StatusCode);
             Assert.Contains(".units", await css.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
             Assert.Contains(".telemetry-grid", await css.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+            Assert.Contains(".position-action", await css.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
         }
 
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");

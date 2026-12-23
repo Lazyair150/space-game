@@ -45,17 +45,17 @@ try {
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
       const tabs = [...document.querySelectorAll(".prep-workbench-tab")].map(node => node.textContent.trim());
-      const roleSelect = document.querySelector(".roster-slot .prep-tab-fields:not([hidden]) select");
-      if (tabs.length === 4 && roleSelect && document.querySelector("#prepRoot .roster-slot")) return { tabs, roleOptions: [...roleSelect.options].filter(option => option.value).length };
+      const roleSelect = document.querySelector(".roster-slot select");
+      if (tabs.length === 5 && roleSelect && document.querySelector("#prepRoot .roster-slot")) return { tabs, roleOptions: [...roleSelect.options].filter(option => option.value).length };
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     return { tabs: [...document.querySelectorAll(".prep-workbench-tab")].map(node => node.textContent.trim()), roleOptions: 0 };
   })()`);
-  const expectedTabs = ["角色与阵容", "武器配置", "资源系统", "技能与订单"];
+  const expectedTabs = ["我的角色队伍", "战场布阵", "武器配置", "资源系统", "技能与订单"];
   if (JSON.stringify(boot.tabs) !== JSON.stringify(expectedTabs) || !boot.roleOptions) throw new Error("Preparation navigation or role catalog missing: " + JSON.stringify(boot));
 
   const roleChosen = await evaluate(`(() => {
-    const select = document.querySelector(".roster-slot .prep-tab-fields:not([hidden]) select");
+    const select = document.querySelector(".roster-slot select");
     const option = [...select.options].find(item => item.value && !item.disabled);
     if (!option) throw new Error("No selectable role.");
     select.value = option.value; select.dispatchEvent(new Event("change", { bubbles: true })); return option.value;
@@ -137,5 +137,41 @@ try {
   })()`);
   if (!saved || saved.roleId !== roleChosen || saved.currentWeaponId !== currentWeapon || saved.reserveWeaponId !== reserveWeapon || saved.currentWeaponId === saved.reserveWeaponId || !saved.currentWeaponSkillInstanceIds.includes(skills.selectedSkillId))
     throw new Error("Configuration did not persist to Host: " + JSON.stringify({ saved, roleChosen, currentWeapon, reserveWeapon, selectedSkillId: skills.selectedSkillId }));
-  console.log("Preparation browser E2E passed: role, current/reserve weapons, public skill inventory installation, automatic Jar-level display, resource workspace, order workspace and persisted Authority configuration.");
+  const lockBeforeFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"))?.disabled ?? null)()`);
+  if (lockBeforeFormation !== true) throw new Error("A character team must not lock before every character receives a battlefield position.");
+
+  await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "战场布阵").click(); return true; })()`);
+  const formationChoice = await evaluate(`(async () => {
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+      const slot = document.querySelector(".formation-slot");
+      const select = slot?.querySelector("select");
+      if (select) {
+        const currentCell = select.value;
+        const option = [...select.options].find(item => item.value && item.value !== currentCell);
+        if (!option) return { error: "No alternate battlefield position available.", currentCell, options: [...select.options].map(item => item.value) };
+        select.value = option.value; select.dispatchEvent(new Event("change", { bubbles: true }));
+        return Number(option.value);
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return { error: "Independent battlefield formation selector missing.", tabs: [...document.querySelectorAll(".prep-workbench-tab")].map(node => node.textContent.trim()), slots: document.querySelectorAll(".roster-slot").length };
+  })()`);
+  if (typeof formationChoice !== "number") throw new Error("Formation workspace did not expose an alternate position: " + JSON.stringify(formationChoice));
+  await evaluate(`(() => { const save = [...document.querySelectorAll(".formation-slot button")].find(node => node.textContent.trim() === "保存此角色的战场位置"); if (!save || save.disabled) throw new Error("Independent formation save control missing or disabled."); save.click(); return true; })()`);
+  const formationSaved = await evaluate(`(async () => {
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state")).json();
+      const slot = current.preparation?.view?.draftSlots?.[0];
+      if (slot?.cell === ${formationChoice}) return { cell: slot.cell, roleId: slot.roleId, currentWeaponId: slot.currentWeaponId };
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return null;
+  })()`);
+  if (!formationSaved || formationSaved.cell !== formationChoice || formationSaved.roleId !== saved.roleId || formationSaved.currentWeaponId !== saved.currentWeaponId)
+    throw new Error("Independent formation update changed character identity/loadout or failed: " + JSON.stringify({ formationSaved, formationChoice, saved }));
+  const lockAfterFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"))?.disabled ?? null)()`);
+  if (lockAfterFormation !== false) throw new Error("Completing formation did not enable the seat lock control.");
+  console.log("Preparation browser E2E passed: character creation/loadout, separate battlefield position assignment, formation-gated lock, skill inventory, resource workspace and order workspace.");
 } finally { socket.close(); }

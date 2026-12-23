@@ -847,3 +847,28 @@ select option, select optgroup { background: #1a2130; color: var(--ink); }
 .layout.workspace-single-column { grid-template-columns:minmax(0,1fr); }
 .layout.workspace-single-column .main-col, .layout.workspace-single-column .side-col { position:static; }
 @media (max-width:760px) { .battle-workspace-nav button { flex-basis:calc(50% - 8px); } }
+
+
+/* Direct battlefield position controls: legal destinations are projected by Authority,
+   not inferred from the visual grid. */
+.cell.position-target { box-shadow: inset 0 0 0 2px rgba(210,173,104,.55); }
+.cell.position-target.move-target { border-style: dashed; border-color: #9ad8b6; }
+.cell.position-target.swap-target { border-color: var(--gold); }
+.position-action {
+  width: 100%;
+  min-height: 34px;
+  margin-top: auto;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--gold-soft);
+  background: rgba(210,173,104,.14);
+  color: #f2d7a3;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.position-action.move { border-color: rgba(99,179,133,.65); background: rgba(99,179,133,.13); color: #b8e8ce; }
+.position-action:hover { filter: brightness(1.2); transform: translateY(-1px); }
+.position-action:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.position-action:disabled { opacity: .5; cursor: not-allowed; }

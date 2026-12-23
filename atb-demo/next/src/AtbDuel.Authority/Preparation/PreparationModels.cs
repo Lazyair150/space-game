@@ -25,6 +25,7 @@ public enum PreparationRejectCode
     DuplicateWeapon,
     CellOutOfRange,
     CellOccupied,
+    PositionUnassigned,
     IncompleteRoster,
     StaleRevision,
     AlreadyConsumed,
@@ -51,7 +52,7 @@ public sealed record PreparationOrderSelection(
     OrderModuleDefinition Definition,
     bool Enabled = true);
 
-/// <summary>Atomic selection for one roster slot. Empty slots are represented by absence in the session, never by placeholder IDs.</summary>
+/// <summary>Character/loadout configuration for one roster slot. Cell is retained only for old serialized clients and is ignored; every character must be placed independently through PreparationSession.SetPosition.</summary>
 public sealed record PreparationSlotSelection(
     string RoleId,
     int Cell,

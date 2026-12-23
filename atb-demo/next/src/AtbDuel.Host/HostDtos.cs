@@ -67,6 +67,7 @@ public enum HostPreparationOperation
     ClearSlot = 1,
     Lock = 2,
     BeginBattle = 3,
+    SetPosition = 4,
 }
 
 /// <summary>Viewer-scoped read-only replay export. There is deliberately no import/restore API.</summary>
@@ -97,6 +98,7 @@ public sealed record HostTranscriptOperation(
     string Op,
     int? SlotIndex = null,
     PreparationSlotSelection? Selection = null,
+    int? Cell = null,
     PlayerSide? Seat = null,
     IntentKind? Kind = null,
     ActionPlan? Plan = null,
@@ -108,6 +110,7 @@ public sealed class HostPreparationRequest
     public HostPreparationOperation? Operation { get; init; }
     public long? Revision { get; init; }
     public int? SlotIndex { get; init; }
+    public int? Cell { get; init; }
     public PreparationSlotSelection? Selection { get; init; }
 }
 

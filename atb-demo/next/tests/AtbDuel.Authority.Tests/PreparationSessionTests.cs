@@ -203,6 +203,8 @@ public sealed class PreparationSessionTests
         Assert.True(accepted.Accepted);
         Assert.Equal(1, accepted.Revision);
         Assert.Equal(1, session.Revision);
+        Assert.Null(session.GetCurrentView().DraftSlots[0].Cell);
+        Expect(session.Lock(PlayerSide.Player0, 1), PreparationRejectCode.PositionUnassigned, 1);
 
         var currentWeapon = pack.Weapons.Single(w => w.Id == valid.CurrentWeaponId);
         var sharingRole = pack.Roles
@@ -255,23 +257,43 @@ public sealed class PreparationSessionTests
         }
 
         Assert.NotNull(occupiedAttempt);
-        Expect(
-            session.SetSlot(PlayerSide.Player0, 1, 1, occupiedAttempt!),
-            PreparationRejectCode.CellOccupied,
-            1);
-        Expect(
-            session.SetSlot(PlayerSide.Player0, 1, 1, occupiedAttempt! with { Cell = 4 }),
-            PreparationRejectCode.CellOutOfRange,
-            1);
-        Expect(session.SetSlot(PlayerSide.Player0, 1, 1, occupiedAttempt! with { Cell = 7 }), PreparationRejectCode.CellOutOfRange, 1);
+        var addedCharacter = session.SetSlot(PlayerSide.Player0, 1, 1, occupiedAttempt!);
+        Assert.True(addedCharacter.Accepted);
+        Assert.Equal(2, addedCharacter.Revision);
+        Assert.Null(session.GetCurrentView().DraftSlots[1].Cell);
 
-        var cleared = session.ClearSlot(PlayerSide.Player0, 1, 0);
+        // The character team is built first. Formation then assigns empty cells independently.
+        var placedFirst = session.SetPosition(PlayerSide.Player0, 2, 0, valid.Cell);
+        Assert.True(placedFirst.Accepted);
+        Assert.Equal(3, placedFirst.Revision);
+        Expect(session.SetPosition(PlayerSide.Player0, 3, 1, valid.Cell), PreparationRejectCode.CellOccupied, 3);
+        var placedSecond = session.SetPosition(PlayerSide.Player0, 3, 1, otherCell);
+        Assert.True(placedSecond.Accepted);
+        Assert.Equal(4, placedSecond.Revision);
+
+        // Moving an already placed character onto an occupied cell swaps positions atomically.
+        var swapped = session.SetPosition(PlayerSide.Player0, 4, 1, valid.Cell);
+        Assert.True(swapped.Accepted);
+        Assert.Equal(5, swapped.Revision);
+        var formation = session.GetCurrentView().DraftSlots;
+        Assert.Equal(otherCell, formation[0].Cell);
+        Assert.Equal(valid.Cell, formation[1].Cell);
+        Assert.Equal(occupiedAttempt!.RoleId, formation[1].RoleId);
+        Assert.Equal(occupiedAttempt.CurrentWeaponId, formation[1].CurrentWeaponId);
+
+        Expect(session.SetPosition(PlayerSide.Player0, 5, 1, 4), PreparationRejectCode.CellOutOfRange, 5);
+        Expect(session.SetPosition(PlayerSide.Player0, 5, 1, 7), PreparationRejectCode.CellOutOfRange, 5);
+
+        var cleared = session.ClearSlot(PlayerSide.Player0, 5, 0);
         Assert.True(cleared.Accepted);
-        Assert.Equal(2, cleared.Revision);
+        Assert.Equal(6, cleared.Revision);
         Assert.Null(session.GetCurrentView().DraftSlots[0].RoleId);
-        Expect(session.SetSlot(PlayerSide.Player0, 1, 0, valid), PreparationRejectCode.StaleRevision, 2);
-        Expect(session.Lock(PlayerSide.Player0, 1), PreparationRejectCode.StaleRevision, 2);
-        Expect(session.Lock(PlayerSide.Player0, 2), PreparationRejectCode.IncompleteRoster, 2);
+        Expect(session.SetSlot(PlayerSide.Player0, 5, 0, valid), PreparationRejectCode.StaleRevision, 6);
+        Expect(session.Lock(PlayerSide.Player0, 5), PreparationRejectCode.StaleRevision, 6);
+        var clearedSecond = session.ClearSlot(PlayerSide.Player0, 6, 1);
+        Assert.True(clearedSecond.Accepted);
+        Assert.Equal(7, clearedSecond.Revision);
+        Expect(session.Lock(PlayerSide.Player0, 7), PreparationRejectCode.IncompleteRoster, 7);
 
         ApplyRoster(session, PlayerSide.Player0, roster);
         var locked = session.Lock(PlayerSide.Player0, session.Revision);
@@ -378,6 +400,11 @@ public sealed class PreparationSessionTests
             usedRoleIds.Add(nextRole.Role.Id);
             foreach (var weapon in nextRole.Weapons) usedWeaponIds.Add(weapon.Id);
         }
+        for (var slotIndex = 0; slotIndex < 3; slotIndex++)
+        {
+            var placed = session.SetPosition(PlayerSide.Player0, session.Revision, slotIndex, slotIndex + 1);
+            Assert.True(placed.Accepted, placed.Reject.ToString());
+        }
         Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
         var player1Roster = ChooseRoster(pack, PlayerSide.Player1);
         ApplyRoster(session, PlayerSide.Player1, player1Roster);
@@ -404,6 +431,9 @@ public sealed class PreparationSessionTests
         {
             var result = session.SetSlot(seat, session.Revision, i, roster[i]);
             Assert.True(result.Accepted, $"slot {i}: {result.Reject}");
+            Assert.Null(session.GetCurrentView().DraftSlots[i].Cell);
+            var placed = session.SetPosition(seat, session.Revision, i, roster[i].Cell);
+            Assert.True(placed.Accepted, $"formation slot {i}: {placed.Reject}");
         }
     }
 

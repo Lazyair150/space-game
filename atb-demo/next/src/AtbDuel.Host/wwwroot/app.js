@@ -88,6 +88,7 @@ let prepNotice = "";
 let prepActiveTab = "roster";
 let battleActiveTab = "battle";
 let prepEditing = {};
+let formationEditing = {};
 let orderTargets = {};
 let skillTargets = {};
 let replayDocument = null;
@@ -163,7 +164,8 @@ const PREP_REJECT_LABELS = {
   DuplicateWeapon: "同一席不能重复使用武器",
   CellOutOfRange: "格位超出本席范围",
   CellOccupied: "格位已被本席其他单位占用",
-  IncompleteRoster: "三个槽位都编成后才能锁定",
+  PositionUnassigned: "有参战角色尚未安排战场位置",
+  IncompleteRoster: "至少需要一名角色才能锁定",
   StaleRevision: "编成状态已变化，请按最新显示重试",
   AlreadyConsumed: "编成已经用于本局，不能再修改",
   InvalidLoadout: "整备配置不合法：请检查各库条目、液性/形状、唯一槽位及难度=技能强度",
@@ -1574,6 +1576,7 @@ async function submitPreparation(payload) {
     handoff = { seat: "Player1", seed: result.state.seed };
     state = null;
     prepEditing = {};
+    formationEditing = {};
     prepActiveTab = "roster";
     orderTargets = {};
     skillTargets = {};
@@ -1586,6 +1589,7 @@ async function submitPreparation(payload) {
   if (payload.operation === "BeginBattle") battleActiveTab = "battle";
   lastSeed = state.seed ?? lastSeed;
   prepEditing = {};
+    formationEditing = {};
   orderTargets = {};
   skillTargets = {};
   prepNotice = "";
@@ -1610,6 +1614,7 @@ async function resumeForPlayer1() {
     lastSeed = state.seed ?? lastSeed;
     handoff = null;
     prepEditing = {};
+    formationEditing = {};
     prepActiveTab = "roster";
     skillTargets = {};
     prepNotice = "";
@@ -1945,8 +1950,8 @@ function prepOrderWire(item) {
 async function savePrepSlot(slot, editor, view) {
   if (busy) return;
   const role = (state.preparation.roles ?? []).find((item) => item.id === editor.roleId);
-  if (!editor.roleId || !editor.cell || !editor.currentWeaponId || !editor.reserveWeaponId) {
-    prepNotice = "保存前请补齐角色、格位、当前武器与后备武器。";
+  if (!editor.roleId || !editor.currentWeaponId || !editor.reserveWeaponId) {
+    prepNotice = "保存前请补齐角色、当前武器与后备武器。战场位置请在「战场布阵」中单独安排。";
     render();
     return;
   }
@@ -1979,7 +1984,7 @@ async function savePrepSlot(slot, editor, view) {
     slotIndex: slot.slotIndex,
     selection: {
       roleId: editor.roleId,
-      cell: Number(editor.cell),
+      cell: 0,
       currentWeaponId: editor.currentWeaponId,
       reserveWeaponId: editor.reserveWeaponId,
       producers,
@@ -2379,7 +2384,7 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
     const saved = el("div", "slot-saved");
     saved.appendChild(el("div", ""));
     saved.lastChild.appendChild(el("strong", "", slot.roleName ?? slot.roleId));
-    saved.appendChild(el("div", "", `格位 ${slot.cell}`));
+    saved.appendChild(el("div", "", "角色个体已保存 · 等待战场布阵"));
     saved.appendChild(el("div", "", `当前：${slot.currentWeaponName ?? slot.currentWeaponId}`));
     saved.appendChild(el("div", "private", `后备：${slot.reserveWeaponName ?? slot.reserveWeaponId}（仅本席可见）`));
     const summary = prepLoadoutSummary(prep, slot);
@@ -2436,11 +2441,7 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
     roleDetail.appendChild(el("div", "loadout-sub", `可装备武器类别：${(role.weaponCategories ?? []).join("、")}`));
     rosterFields.appendChild(roleDetail);
   }
-  const cellOptions = [];
-  for (let offset = 1; offset <= view.cellsPerSide; offset++) {
-    cellOptions.push({ value: seatNumber * view.cellsPerSide + offset, label: `格位 ${seatNumber * view.cellsPerSide + offset}（本席第 ${offset} 格）` });
-  }
-  rosterFields.appendChild(prepSelect("格位", editor.cell, cellOptions, (value) => { editor.cell = Number(value); render(); }));
+  rosterFields.appendChild(el("div", "prep-tab-hint", "这里建立的是角色个体：角色模板、武器、技能、资源与订单配置。战场位置不在角色配置中决定，请保存角色后到「战场布阵」单独安排。"));
   form.appendChild(rosterFields);
 
   const weaponFields = el("div", "prep-tab-fields");
@@ -2484,6 +2485,54 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
   if (slot.roleId) {
     controls.appendChild(button("取消修改", () => { delete prepEditing[slot.slotIndex]; prepNotice = ""; render(); }, "secondary small"));
   }
+  card.appendChild(controls);
+  return card;
+}
+
+function buildFormationSlot(slot, seatNumber, prep, view) {
+  const card = el("div", "roster-slot formation-slot " + (seatNumber === 0 ? "p0" : "p1"));
+  card.appendChild(el("div", "slot-title", ""));
+  const title = card.lastChild;
+  title.appendChild(el("b", "", `参战角色 ${slot.slotIndex + 1}`));
+  title.appendChild(el("span", "", `单位 #${seatNumber * view.cellsPerSide + slot.slotIndex + 1}`));
+  if (!slot.roleId) {
+    card.appendChild(el("div", "slot-saved", "该参战槽还没有角色个体。请先到「我的角色队伍」建立并保存角色，再回来安排站位。"));
+    return card;
+  }
+  const role = (prep.roles ?? []).find((item) => item.id === slot.roleId) ?? null;
+  const selectedCell = formationEditing[slot.slotIndex] ?? (slot.cell == null ? "" : Number(slot.cell));
+  const otherByCell = new Map((view.draftSlots ?? [])
+    .filter(other => other.slotIndex !== slot.slotIndex && other.roleId && other.cell != null)
+    .map(other => [Number(other.cell), other]));
+  const options = [{ value: "", label: slot.cell == null ? "选择一个空战场位置" : "选择战场位置" }];
+  for (let offset = 1; offset <= view.cellsPerSide; offset++) {
+    const cell = seatNumber * view.cellsPerSide + offset;
+    const other = otherByCell.get(cell);
+    options.push({
+      value: cell,
+      label: cell === Number(slot.cell)
+        ? `位置 ${cell} · 当前站位`
+        : other
+          ? `位置 ${cell} · 与${other.roleName ?? other.roleId}交换`
+          : `位置 ${cell} · 空位`,
+      disabled: slot.cell == null && !!other,
+    });
+  }
+  card.appendChild(el("div", "slot-saved", `${slot.roleName ?? slot.roleId} · 角色个体 ${slot.roleInstanceId ?? "—"}`));
+  card.appendChild(prepSelect("安排到战场位置", selectedCell, options, value => {
+    formationEditing[slot.slotIndex] = Number(value);
+    render();
+  }, true));
+  card.appendChild(el("div", "prep-tab-hint formation-position-value", `当前权威站位：${slot.cell ?? "未分配"} · 待保存位置：${selectedCell}。`));
+  const controls = el("div", "slot-controls");
+  const save = button("保存此角色的战场位置", () => submitPreparation({
+    operation: "SetPosition",
+    revision: view.revision,
+    slotIndex: slot.slotIndex,
+    cell: selectedCell,
+  }), "small");
+  save.disabled = busy || selectedCell === "" || Number(selectedCell) === Number(slot.cell);
+  controls.appendChild(save);
   card.appendChild(controls);
   return card;
 }
@@ -2553,7 +2602,8 @@ function renderPreparation() {
     banner.appendChild(countControls);
     root.appendChild(banner);
     const tabs = [
-      { id: "roster", label: "角色与阵容", note: "选择角色、上场人数与战场格位。" },
+      { id: "roster", label: "我的角色队伍", note: "从角色模板建立独立角色个体，配置其武器、技能、资源与订单；这里不安排战场位置。" },
+      { id: "formation", label: "战场布阵", note: "从已保存的参战角色中，分别指定己方战场位置。位置是独立战场实体，不属于角色个体；每个位置只能被一个角色占用。" },
       { id: "weapons", label: "武器配置", note: "为每名角色选择当前武器和后备武器；当前武器决定可用武器技能。" },
       { id: "resources", label: "资源系统", note: "配置生产器与工作台实例、产量、容量和形状规则。" },
       { id: "skills", label: "技能与订单", note: "从公共技能库选择原始技能实例，配置角色/武器容量槽及每个技能实例自己的启动订单方案组；技能效果等级由订单实际 Jar 数量自动决定。" },
@@ -2570,19 +2620,26 @@ function renderPreparation() {
     const activeDescription = tabs.find((tab) => tab.id === prepActiveTab) ?? tabs[0];
     root.appendChild(el("div", "prep-workbench-description", activeDescription.note));
     const grid = el("div", "prep-grid");
-    for (const slot of slots) grid.appendChild(buildDraftSlot(slot, seatNumber, prep, view, prepActiveTab));
+    for (const slot of slots) {
+      grid.appendChild(prepActiveTab === "formation"
+        ? buildFormationSlot(slot, seatNumber, prep, view)
+        : buildDraftSlot(slot, seatNumber, prep, view, prepActiveTab));
+    }
     root.appendChild(grid);
 
     const actions = el("div", "prep-actions");
+    const unplacedCount = savedSlots.filter(slot => slot.cell == null).length;
     const lock = button(
       seatNumber === 0 ? "锁定玩家一阵容，交给玩家二" : "锁定玩家二阵容，翻开双方阵容",
       () => submitPreparation({ operation: "Lock", revision: view.revision }), "order"
     );
-    lock.disabled = count < 1 || count > maxUnits;
+    lock.disabled = count < 1 || count > maxUnits || unplacedCount > 0;
     actions.appendChild(lock);
     actions.appendChild(el("p", "hint", count < 1
       ? "请至少保存一名角色；空槽位可以不使用。"
-      : `已保存 ${count} 名角色；锁定后本席已保存的整备一并冻结，空槽位不产生单位。双方锁定前不会开始战斗。`));
+      : unplacedCount > 0
+        ? `已保存 ${count} 名角色；还有 ${unplacedCount} 名角色未安排战场位置。请先打开「战场布阵」并为每名角色选择一个空位。`
+        : `已保存 ${count} 名角色，且全部完成站位；锁定后角色整备与战场布阵一并冻结。双方锁定前不会开始战斗。`));
     root.appendChild(actions);
     return;
   }
@@ -2882,6 +2939,7 @@ async function newGame() {
     lastSeed = state.seed ?? null;
     handoff = null;
     prepEditing = {};
+    formationEditing = {};
     orderTargets = {};
     skillTargets = {};
     replayDocument = null;
@@ -3356,6 +3414,27 @@ function onActionPanelClick(event) {
   }
 }
 
+function onBoardClick(event) {
+  const target = event.target?.closest?.("[data-board-position]");
+  if (!target || battleUi.syncing || battleUi.submitting) return;
+  const positionId = target.dataset.boardPosition;
+  const candidate = (prepOptionContext().candidates ?? []).find(item =>
+    item.actionId === "prep.swap" && item.targetPositionId === positionId);
+  if (!candidate) {
+    setNotice("该位置已不再是当前角色的合法相邻目标，请查看最新战场状态。");
+    return;
+  }
+  const current = battleUi.composer.prep;
+  if (current?.kind === "Swap" && current.targetPositionId === positionId) return;
+  pushComposerHistory();
+  battleUi.composer.prep = {
+    kind: "Swap",
+    targetUnitId: candidate.targetUnitId ?? null,
+    targetPositionId: positionId,
+  };
+  void syncComposer();
+}
+
 /* ---------- Old-style battle rendering ---------- */
 
 function renderHeader() {
@@ -3397,13 +3476,25 @@ function renderBoard() {
   const totalCells = cellsPerSide * 2;
   const ownById = new Map((state.view.ownUnits ?? []).map((unit) => [unit.unitId, unit]));
   const positionByCell = new Map((battle.positions ?? []).map((position) => [position.cell, position]));
+  const prepCandidates = prepOptionContext().candidates ?? [];
+  const positionActions = new Map(prepCandidates
+    .filter((candidate) => candidate.actionId === "prep.swap" && candidate.targetPositionId)
+    .map((candidate) => [candidate.targetPositionId, candidate]));
+  const canChoosePosition = battle.pendingUnitId != null
+    && state.view.status === "Active"
+    && !isAwaitingHandoff()
+    && !battleUi.syncing && !battleUi.submitting;
   const parts = [];
   for (let cell = 1; cell <= totalCells; cell++) {
     const unit = battle.units.find((item) => item.cell === cell);
     const position = positionByCell.get(cell);
     const sideClass = cell <= cellsPerSide ? "side0" : "side1";
     if (!unit) {
-      parts.push(`<div class="cell ${sideClass} empty" data-position-id="${htmlEscape(position?.id ?? "")}"><span class="cellnum">格位 ${cell} · ${htmlEscape(position?.id ?? "—")}</span><span>空位</span></div>`);
+      const action = canChoosePosition ? positionActions.get(position?.id) : null;
+      const actionButton = action
+        ? `<button type="button" class="position-action move" data-board-position="${htmlEscape(action.targetPositionId)}">移动到此空位</button>`
+        : "";
+      parts.push(`<div class="cell ${sideClass} empty ${action ? "position-target move-target" : ""}" data-position-id="${htmlEscape(position?.id ?? "")}"><span class="cellnum">格位 ${cell} · ${htmlEscape(position?.id ?? "—")}</span><span>空位</span>${actionButton}</div>`);
       continue;
     }
     const roleText = roleDisplayName(unit.roleId, unit.roleName);
@@ -3432,7 +3523,11 @@ function renderBoard() {
     } else {
       reserveText = "—";
     }
-    parts.push(`<div class="cell ${sideClass} ${pending ? "pending" : ""}" data-position-id="${htmlEscape(position?.id ?? unit.positionId ?? "")}">
+    const positionAction = canChoosePosition ? positionActions.get(position?.id) : null;
+    const positionActionButton = positionAction
+      ? `<button type="button" class="position-action swap" data-board-position="${htmlEscape(positionAction.targetPositionId)}">与此角色交换位置</button>`
+      : "";
+    parts.push(`<div class="cell ${sideClass} ${pending ? "pending" : ""} ${positionAction ? "position-target swap-target" : ""}" data-position-id="${htmlEscape(position?.id ?? unit.positionId ?? "")}">
       <span class="cellnum">格位 ${cell} · ${htmlEscape(position?.id ?? unit.positionId ?? "")}</span>
       <div class="unit-card ${unit.dead ? "dead" : ""}">
         <div class="unit-top"><span class="unit-name">${htmlEscape(roleText)}</span><span class="unit-owner">${sideLabel(unit.side)}</span></div>
@@ -3445,6 +3540,7 @@ function renderBoard() {
         <div class="weapon-line"><span class="label">当前</span> ${currentText}</div>
         <div class="${reserveClass}"><span class="label">后备</span> ${reserveText}</div>
       </div>
+      ${positionActionButton}
     </div>`);
   }
   root.innerHTML = parts.join("");
@@ -3681,7 +3777,7 @@ function renderActionPanel() {
       <div class="option-row">${orderButtons}</div>
     </div>
     <div class="lock-group">
-      <div class="lock-title"><span>② 整备锁（至多一项）</span><span class="sub">位置交换 / 空位移动 / 换武器三选一</span></div>
+      <div class="lock-title"><span>② 整备锁（至多一项）</span><span class="sub">位置交换 / 空位移动 / 换武器三选一；也可直接点击战场高亮目标</span></div>
       <div class="option-row">${prepHtml}</div>
     </div>
     <div class="lock-group">
@@ -3937,6 +4033,7 @@ async function startNewGame() {
     lastSeed = state.seed ?? null;
     handoff = null;
     prepEditing = {};
+    formationEditing = {};
     prepActiveTab = "roster";
     battleActiveTab = "battle";
     battleActiveTab = "battle";
@@ -3991,6 +4088,7 @@ async function importSessionTranscript() {
     lastSeed = state.seed ?? null;
     handoff = null;
     prepEditing = {};
+    formationEditing = {};
     prepNotice = "";
     resetBattleRuntime();
     setNotice("回放已导入并重建对局。", true);
@@ -4019,6 +4117,7 @@ async function boot() {
   $("exportReplayBtn").addEventListener("click", () => { void exportSessionTranscript(); });
   $("importReplayBtn").addEventListener("click", () => { void importSessionTranscript(); });
   $("actionPanel").addEventListener("click", onActionPanelClick);
+  $("board").addEventListener("click", onBoardClick);
   $("autoTickBtn").addEventListener("click", toggleAutoTick);
   $("tickSpeed").addEventListener("change", (event) => changeTickSpeed(event.target.value));
   $("tickOnceBtn").addEventListener("click", () => { void tickOnce(true); });

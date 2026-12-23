@@ -116,6 +116,7 @@ public sealed class RosterLoadoutTests
 
         // Clear again and compile: the configured empty lists must remain empty (not fall back to defaults).
         Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, cleared).Accepted);
+        Assert.True(session.SetPosition(PlayerSide.Player0, session.Revision, 0, 1).Accepted);
         var p1Role = pack.Roles.Single(r => r.Id == "c02");
         // Use only slot 0 on P0 so the all-empty roster has exactly one unit; P1 is a normal default.
         Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
@@ -243,6 +244,7 @@ public sealed class RosterLoadoutTests
             [new("w1", wb), new("w2", wbMain)],
             [new("o1", order1), new("o2", order2)]);
         Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, custom).Accepted);
+        Assert.True(session.SetPosition(PlayerSide.Player0, session.Revision, 0, 3).Accepted);
         Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
         var p1 = pack.Roles.Single(r => r.Id == "c02");
         ApplyRoster(session, PlayerSide.Player1, [Slot(p1, 4)]);
@@ -339,6 +341,9 @@ public sealed class RosterLoadoutTests
         {
             var result = session.SetSlot(seat, session.Revision, i, roster[i]);
             Assert.True(result.Accepted, $"slot {i}: {result.Reject}");
+            Assert.Null(session.GetCurrentView().DraftSlots[i].Cell);
+            var placed = session.SetPosition(seat, session.Revision, i, roster[i].Cell);
+            Assert.True(placed.Accepted, $"formation slot {i}: {placed.Reject}");
         }
     }
 

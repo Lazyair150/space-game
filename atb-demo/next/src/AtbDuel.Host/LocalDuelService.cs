@@ -329,6 +329,14 @@ public sealed class LocalDuelService : IDisposable
 
                     result = _preparation.ClearSlot(seat, revision, clearSlot);
                     break;
+                case HostPreparationOperation.SetPosition:
+                    if (request.SlotIndex is not { } positionSlot || request.Cell is not { } cell)
+                    {
+                        throw new ArgumentException("SetPosition requires a slot index and battlefield cell.", nameof(request));
+                    }
+
+                    result = _preparation.SetPosition(seat, revision, positionSlot, cell);
+                    break;
 
                 case HostPreparationOperation.Lock:
                     result = _preparation.Lock(seat, revision);
@@ -473,6 +481,18 @@ public sealed class LocalDuelService : IDisposable
                         Operation = HostPreparationOperation.ClearSlot,
                         Revision = replay.PreparationRevision,
                         SlotIndex = operation.SlotIndex,
+                    }).Accepted,
+                    operation,
+                    index);
+                break;
+            case "prep.setPosition":
+                RequireTranscriptOperationAccepted(
+                    replay.ApplyPreparation(new HostPreparationRequest
+                    {
+                        Operation = HostPreparationOperation.SetPosition,
+                        Revision = replay.PreparationRevision,
+                        SlotIndex = operation.SlotIndex,
+                        Cell = operation.Cell,
                     }).Accepted,
                     operation,
                     index);

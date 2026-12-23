@@ -148,6 +148,45 @@ try {
   }
   console.log("Browser workspace navigation passed: battle, owner domain, telemetry, event timeline and replay.");
 
+  const boardTarget = await evaluate(`(() => {
+    const button = document.querySelector("#board button[data-board-position]");
+    if (!button) return null;
+    return { positionId: button.dataset.boardPosition, label: button.textContent.trim() };
+  })()`);
+  if (!boardTarget) throw new Error("Battlefield did not render a directly clickable legal adjacent position.");
+  await evaluate(`(() => {
+    const button = document.querySelector("#board button[data-board-position]");
+    if (!button) throw new Error("Direct battlefield target disappeared.");
+    button.click();
+    return true;
+  })()`);
+  const movementPreview = await evaluate(`(async () => {
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const step = (state.draft?.steps ?? []).find(item => item.actionId === "prep.swap" && item.targetPositionId === ${JSON.stringify(boardTarget.positionId)});
+      if (step && state.planPreview?.accepted) return { targetPositionId: step.targetPositionId, accepted: state.planPreview.accepted };
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return { targetPositionId: null, accepted: false };
+  })()`);
+  if (!movementPreview.accepted || movementPreview.targetPositionId !== boardTarget.positionId)
+    throw new Error("Clicking a battlefield position did not create an accepted movement/swap preview: " + JSON.stringify({ boardTarget, movementPreview }));
+  const movementDraftId = await evaluate("state.draft?.draftId ?? null");
+  if (!movementDraftId) throw new Error("Movement preview did not create an Authority draft identity.");
+  const cancelledMovement = await postJson("/api/draft", { operation: "Cancel", draftId: movementDraftId });
+  if (!cancelledMovement.accepted) throw new Error("Could not cancel the isolated movement preview: " + JSON.stringify(cancelledMovement));
+  await send("Page.navigate", { url: baseUrl + "/" });
+  const movementReset = await evaluate(`(async () => {
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      if (document.querySelector(${JSON.stringify(skillButtonSelector)})) return true;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return false;
+  })()`);
+  if (!movementReset) throw new Error("Could not restore the live skill-plan page after cancelling the movement preview.");
+  console.log("Direct battlefield interaction passed: " + boardTarget.label + " -> " + boardTarget.positionId);
+
   const before = await evaluate("state.telemetry.orderActionsDelivered");
   await evaluate(`(() => { const button = document.querySelector(${JSON.stringify(skillButtonSelector)}); if (!button) throw new Error("Exact skill plan action button missing."); button.click(); return true; })()`);
   const draftReady = await evaluate(`(async () => {
