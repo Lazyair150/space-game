@@ -2379,7 +2379,7 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
     const saved = el("div", "slot-saved");
     saved.appendChild(el("div", ""));
     saved.lastChild.appendChild(el("strong", "", slot.roleName ?? slot.roleId));
-    saved.appendChild(el("div", "", `格位 ${slot.cell}`));
+    saved.appendChild(el("div", "", "角色个体已保存 · 等待战场布阵"));
     saved.appendChild(el("div", "", `当前：${slot.currentWeaponName ?? slot.currentWeaponId}`));
     saved.appendChild(el("div", "private", `后备：${slot.reserveWeaponName ?? slot.reserveWeaponId}（仅本席可见）`));
     const summary = prepLoadoutSummary(prep, slot);
@@ -2436,11 +2436,7 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
     roleDetail.appendChild(el("div", "loadout-sub", `可装备武器类别：${(role.weaponCategories ?? []).join("、")}`));
     rosterFields.appendChild(roleDetail);
   }
-  const cellOptions = [];
-  for (let offset = 1; offset <= view.cellsPerSide; offset++) {
-    cellOptions.push({ value: seatNumber * view.cellsPerSide + offset, label: `格位 ${seatNumber * view.cellsPerSide + offset}（本席第 ${offset} 格）` });
-  }
-  rosterFields.appendChild(prepSelect("格位", editor.cell, cellOptions, (value) => { editor.cell = Number(value); render(); }));
+  rosterFields.appendChild(el("div", "prep-tab-hint", "这里建立的是角色个体：角色模板、武器、技能、资源与订单配置。战场位置不在角色配置中决定，请保存角色后到「战场布阵」单独安排。"));
   form.appendChild(rosterFields);
 
   const weaponFields = el("div", "prep-tab-fields");
@@ -2484,6 +2480,46 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "roster") {
   if (slot.roleId) {
     controls.appendChild(button("取消修改", () => { delete prepEditing[slot.slotIndex]; prepNotice = ""; render(); }, "secondary small"));
   }
+  card.appendChild(controls);
+  return card;
+}
+
+function buildFormationSlot(slot, seatNumber, prep, view) {
+  const card = el("div", "roster-slot formation-slot " + (seatNumber === 0 ? "p0" : "p1"));
+  card.appendChild(el("div", "slot-title", ""));
+  const title = card.lastChild;
+  title.appendChild(el("b", "", `参战角色 ${slot.slotIndex + 1}`));
+  title.appendChild(el("span", "", `单位 #${seatNumber * view.cellsPerSide + slot.slotIndex + 1}`));
+  if (!slot.roleId) {
+    card.appendChild(el("div", "slot-saved", "该参战槽还没有角色个体。请先到「我的角色队伍」建立并保存角色，再回来安排站位。"));
+    return card;
+  }
+  const role = (prep.roles ?? []).find((item) => item.id === slot.roleId) ?? null;
+  const editor = prepEditorFromSlot(slot, role, seatNumber, prep, view.cellsPerSide);
+  const occupiedByOther = new Set((view.draftSlots ?? [])
+    .filter(other => other.slotIndex !== slot.slotIndex && other.roleId && other.cell != null)
+    .map(other => Number(other.cell)));
+  const options = [];
+  for (let offset = 1; offset <= view.cellsPerSide; offset++) {
+    const cell = seatNumber * view.cellsPerSide + offset;
+    options.push({
+      value: cell,
+      label: `位置 ${cell} · ${occupiedByOther.has(cell) ? "已被其他角色占用" : cell === Number(slot.cell) ? "当前站位" : "空位"}`,
+      disabled: occupiedByOther.has(cell),
+    });
+  }
+  card.appendChild(el("div", "slot-saved", `${slot.roleName ?? slot.roleId} · 角色个体 ${slot.roleInstanceId ?? "—"}`));
+  card.appendChild(prepSelect("安排到战场位置", editor.cell, options, value => {
+    editor.cell = Number(value);
+    card.dataset.pendingCell = String(value);
+    const label = card.querySelector(".formation-position-value");
+    if (label) label.textContent = `待保存位置：${value}`;
+  }, true));
+  card.appendChild(el("div", "prep-tab-hint formation-position-value", `当前权威站位：${slot.cell ?? "未分配"} · 保存后才会写入本席编成。`));
+  const controls = el("div", "slot-controls");
+  const save = button("保存此角色的战场位置", () => savePrepSlot(slot, editor, view), "small");
+  save.disabled = busy || Number(editor.cell) === Number(slot.cell);
+  controls.appendChild(save);
   card.appendChild(controls);
   return card;
 }
@@ -2553,7 +2589,8 @@ function renderPreparation() {
     banner.appendChild(countControls);
     root.appendChild(banner);
     const tabs = [
-      { id: "roster", label: "角色与阵容", note: "选择角色、上场人数与战场格位。" },
+      { id: "roster", label: "我的角色队伍", note: "从角色模板建立独立角色个体，配置其武器、技能、资源与订单；这里不安排战场位置。" },
+      { id: "formation", label: "战场布阵", note: "从已保存的参战角色中，分别指定己方战场位置。位置是独立战场实体，不属于角色个体；每个位置只能被一个角色占用。" },
       { id: "weapons", label: "武器配置", note: "为每名角色选择当前武器和后备武器；当前武器决定可用武器技能。" },
       { id: "resources", label: "资源系统", note: "配置生产器与工作台实例、产量、容量和形状规则。" },
       { id: "skills", label: "技能与订单", note: "从公共技能库选择原始技能实例，配置角色/武器容量槽及每个技能实例自己的启动订单方案组；技能效果等级由订单实际 Jar 数量自动决定。" },
@@ -2570,7 +2607,11 @@ function renderPreparation() {
     const activeDescription = tabs.find((tab) => tab.id === prepActiveTab) ?? tabs[0];
     root.appendChild(el("div", "prep-workbench-description", activeDescription.note));
     const grid = el("div", "prep-grid");
-    for (const slot of slots) grid.appendChild(buildDraftSlot(slot, seatNumber, prep, view, prepActiveTab));
+    for (const slot of slots) {
+      grid.appendChild(prepActiveTab === "formation"
+        ? buildFormationSlot(slot, seatNumber, prep, view)
+        : buildDraftSlot(slot, seatNumber, prep, view, prepActiveTab));
+    }
     root.appendChild(grid);
 
     const actions = el("div", "prep-actions");
