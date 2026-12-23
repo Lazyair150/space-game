@@ -202,6 +202,25 @@ app.MapPost("/api/draft", (HostDraftRequest request, LocalDuelLoop host) =>
     return Results.Ok(host.ApplyDraft(request));
 });
 
+app.MapPost("/api/collection/create", (HostCharacterCreateRequest request, LocalDuelLoop host) =>
+{
+    if (request is null || string.IsNullOrWhiteSpace(request.RoleId))
+        return Results.BadRequest(new { error = "A role template ID is required to create a character." });
+
+    try
+    {
+        return Results.Ok(host.CreateCharacter(request));
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+    catch (InvalidOperationException exception)
+    {
+        return Results.Conflict(new { error = exception.Message });
+    }
+});
+
 app.MapPost("/api/preparation", (HostPreparationRequest request, LocalDuelLoop host) =>
 {
     if (request is null)

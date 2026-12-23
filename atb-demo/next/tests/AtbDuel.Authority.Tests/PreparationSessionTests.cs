@@ -11,6 +11,48 @@ public sealed class PreparationSessionTests
     private static readonly Lazy<ContentPackV2> Pack = new(LoadPack);
 
     [Fact]
+    public void Different_owned_character_instances_can_share_the_same_role_template()
+    {
+        var pack = Pack.Value;
+        var candidate = pack.Roles
+            .Select(role => new
+            {
+                Role = role,
+                Weapons = pack.Weapons
+                    .Where(weapon => role.WeaponCategories.Contains(weapon.Category, StringComparer.Ordinal))
+                    .Take(2)
+                    .ToArray(),
+            })
+            .FirstOrDefault(item => item.Weapons.Length == 2);
+        Assert.NotNull(candidate);
+
+        var session = PreparationSession.Create(pack, 8080UL);
+        var first = new PreparationSlotSelection(
+            candidate!.Role.Id,
+            0,
+            candidate.Weapons[0].Id,
+            candidate.Weapons[1].Id,
+            CharacterInstanceId: "char-owned-first");
+        var second = new PreparationSlotSelection(
+            candidate.Role.Id,
+            0,
+            candidate.Weapons[0].Id,
+            candidate.Weapons[1].Id,
+            CharacterInstanceId: "char-owned-second");
+
+        Assert.True(session.SetSlot(PlayerSide.Player0, 0, 0, first).Accepted);
+        Assert.True(session.SetSlot(PlayerSide.Player0, 1, 1, second).Accepted);
+        var slots = session.GetCurrentView().DraftSlots;
+        Assert.Equal(candidate.Role.Id, slots[0].RoleId);
+        Assert.Equal(candidate.Role.Id, slots[1].RoleId);
+        Assert.Equal("char-owned-first", slots[0].CharacterInstanceId);
+        Assert.Equal("char-owned-second", slots[1].CharacterInstanceId);
+        Assert.NotEqual(slots[0].RoleInstanceId, slots[1].RoleInstanceId);
+        Assert.NotEqual(slots[0].CurrentWeaponInstanceId, slots[1].CurrentWeaponInstanceId);
+        Assert.NotEqual(slots[0].ReserveWeaponInstanceId, slots[1].ReserveWeaponInstanceId);
+    }
+
+    [Fact]
     public void Drafts_are_seat_private_reveal_omits_reserves_and_ordinary_begin_starts_compiled_session()
     {
         var pack = Pack.Value;
@@ -205,41 +247,6 @@ public sealed class PreparationSessionTests
         Assert.Equal(1, session.Revision);
         Assert.Null(session.GetCurrentView().DraftSlots[0].Cell);
         Expect(session.Lock(PlayerSide.Player0, 1), PreparationRejectCode.PositionUnassigned, 1);
-
-        var currentWeapon = pack.Weapons.Single(w => w.Id == valid.CurrentWeaponId);
-        var sharingRole = pack.Roles
-            .Where(r => r.Id != role.Id && r.WeaponCategories.Contains(currentWeapon.Category, StringComparer.Ordinal))
-            .Select(r => new
-            {
-                Role = r,
-                Reserve = pack.Weapons.FirstOrDefault(w =>
-                    w.Id != currentWeapon.Id
-                    && r.WeaponCategories.Contains(w.Category, StringComparer.Ordinal)),
-            })
-            .FirstOrDefault(candidate => candidate.Reserve is not null);
-        Assert.NotNull(sharingRole);
-        Expect(
-            session.SetSlot(
-                PlayerSide.Player0,
-                1,
-                1,
-                valid with
-                {
-                    RoleId = sharingRole!.Role.Id,
-                    Cell = otherCell,
-                    CurrentWeaponId = currentWeapon.Id,
-                    ReserveWeaponId = sharingRole.Reserve!.Id,
-                }),
-            PreparationRejectCode.DuplicateWeapon,
-            1);
-        Expect(
-            session.SetSlot(
-                PlayerSide.Player0,
-                1,
-                1,
-                valid with { Cell = otherCell, CurrentWeaponId = unusedAllowed[0].Id, ReserveWeaponId = unusedAllowed[1].Id }),
-            PreparationRejectCode.DuplicateRole,
-            1);
 
         PreparationSlotSelection? occupiedAttempt = null;
         foreach (var otherRole in pack.Roles.Where(r => r.Id != role.Id))

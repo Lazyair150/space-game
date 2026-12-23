@@ -23,6 +23,7 @@ public sealed class LocalDuelService : IDisposable
     private readonly HostContentRuntime _content;
     private readonly bool _fixtureMode;
     private readonly bool _hotSeat;
+    private PlayerCharacterCollectionStore _characterCollection;
     private readonly HostTranscript _transcript = new();
     private AuthoritySession? _session;
     private PreparationSession? _preparation;
@@ -37,6 +38,7 @@ public sealed class LocalDuelService : IDisposable
         _content = content ?? throw new ArgumentNullException(nameof(content));
         _fixtureMode = fixtureMode;
         _hotSeat = hotSeat;
+        _characterCollection = new PlayerCharacterCollectionStore(content.Document, persistent: !_fixtureMode);
         _seed = initialSeed ?? DefaultSeed;
         if (_fixtureMode)
         {
@@ -49,6 +51,7 @@ public sealed class LocalDuelService : IDisposable
         else
         {
             _preparation = PreparationSession.Create(content.Document, _seed);
+            RestoreSkillInventories();
         }
     }
 
@@ -63,6 +66,7 @@ public sealed class LocalDuelService : IDisposable
         _session?.Dispose();
         _session = replay._session;
         _preparation = replay._preparation;
+        _characterCollection = replay._characterCollection;
         _seed = replay._seed;
         _activeSeat = replay._activeSeat;
         _intentCounter = replay._intentCounter;
@@ -109,10 +113,25 @@ public sealed class LocalDuelService : IDisposable
             {
                 _session = null;
                 _preparation = PreparationSession.Create(_content.Document, nextSeed);
+                RestoreSkillInventories();
             }
 
             _transcript.EndReplay();
             previousSession?.Dispose();
+            return Snapshot();
+        }
+    }
+
+    public HostStateDto CreateCharacter(HostCharacterCreateRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
+                throw new InvalidOperationException("Characters can only be added to the active player's collection during preparation.");
+
+            var owner = ActivePreparationSeat();
+            _characterCollection.Create(owner, request.RoleId, request.Name);
             return Snapshot();
         }
     }
@@ -318,7 +337,32 @@ public sealed class LocalDuelService : IDisposable
                         throw new ArgumentException("SetSlot requires a slot index and selection.", nameof(request));
                     }
 
-                    result = _preparation.SetSlot(seat, revision, setSlot, request.Selection);
+                    if (revision != _preparation.Revision)
+                        return PreparationReject(operation, PreparationRejectCode.StaleRevision);
+
+                    var selection = request.Selection;
+                    PlayerOwnedCharacterProfile ownedCharacter;
+                    if (string.IsNullOrWhiteSpace(selection.CharacterInstanceId))
+                    {
+                        // Older local clients are migrated by creating an owned individual once;
+                        // subsequent edits and matches carry the resulting stable identity.
+                        ownedCharacter = _characterCollection.Create(seat, selection.RoleId, null);
+                        selection = selection with { CharacterInstanceId = ownedCharacter.CharacterInstanceId };
+                    }
+                    else if (!_characterCollection.TryGet(seat, selection.CharacterInstanceId, out ownedCharacter))
+                    {
+                        return PreparationReject(operation, PreparationRejectCode.UnknownCharacter);
+                    }
+
+                    if (!string.Equals(ownedCharacter.RoleId, selection.RoleId, StringComparison.Ordinal))
+                        return PreparationReject(operation, PreparationRejectCode.CharacterRoleMismatch);
+
+                    result = _preparation.SetSlot(seat, revision, setSlot, selection);
+                    if (result.Accepted)
+                    {
+                        _characterCollection.SaveSkillInventory(seat, _preparation.GetSkillInventory(seat));
+                        _characterCollection.SaveLoadout(seat, _preparation.GetSelection(seat, setSlot));
+                    }
                     break;
 
                 case HostPreparationOperation.ClearSlot:
@@ -625,8 +669,38 @@ public sealed class LocalDuelService : IDisposable
     {
         var (state, effectiveDraftId) = HostStateSnapshotter.Snapshot(CurrentState());
         _draftId = effectiveDraftId;
+        if (_preparation is not null && _preparation.Stage is (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
+        {
+            var owner = ActivePreparationSeat();
+            state = state with
+            {
+                CharacterCollection = new HostCharacterCollectionDto(owner, _characterCollection.GetFor(owner)),
+            };
+        }
         return state;
     }
+
+    private void RestoreSkillInventories()
+    {
+        if (_preparation is null)
+            return;
+
+        foreach (var seat in new[] { PlayerSide.Player0, PlayerSide.Player1 })
+        {
+            if (_characterCollection.TryGetSkillInventory(seat, out var inventory))
+                _preparation.RestoreSkillInventory(seat, inventory);
+            else
+                _characterCollection.SaveSkillInventory(seat, _preparation.GetSkillInventory(seat));
+        }
+    }
+
+    private PlayerSide ActivePreparationSeat()
+        => _preparation?.Stage switch
+        {
+            PreparationStage.PreparingPlayer0 => PlayerSide.Player0,
+            PreparationStage.PreparingPlayer1 => PlayerSide.Player1,
+            _ => throw new InvalidOperationException("There is no active preparation seat."),
+        };
 
     private HostSessionState CurrentState()
         => new(_content, _session, _preparation, _seed, _aiNote, _draftId, _activeSeat, _hotSeat);
