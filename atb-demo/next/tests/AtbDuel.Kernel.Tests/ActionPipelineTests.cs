@@ -293,6 +293,66 @@ public sealed class ActionPipelineTests
     }
 
     [Fact]
+    public void Prep_swap_moves_actor_into_adjacent_empty_position_and_updates_position_occupancy()
+    {
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 1),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50),
+        ]);
+
+        var actor = match.State.Battle.Find(Id(1))!;
+        Assert.Equal("P0-1", actor.PositionId);
+        Assert.Equal(Id(1), match.State.Battle.FindPosition("P0-1")!.OccupantUnitId);
+        Assert.Null(match.State.Battle.FindPosition("P0-2")!.OccupantUnitId);
+
+        var plan = Plan(new PlanStep(BaselineActions.PrepSwap, TargetPositionId: "P0-2"));
+        var preview = match.PreviewPlan(plan);
+        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
+        Assert.Equal(PreviewEffectKind.Move, Assert.Single(preview.Steps[0].Effects).Kind);
+        Assert.Equal("P0-1", actor.PositionId);
+        Assert.Null(match.State.Battle.FindPosition("P0-2")!.OccupantUnitId);
+
+        Assert.True(match.SubmitPlan(plan).Accepted);
+        Assert.Equal(2, actor.Cell);
+        Assert.Equal("P0-2", actor.PositionId);
+        Assert.Null(match.State.Battle.FindPosition("P0-1")!.OccupantUnitId);
+        Assert.Equal(Id(1), match.State.Battle.FindPosition("P0-2")!.OccupantUnitId);
+        Assert.Contains(match.Events, entry => entry.Event is UnitMoved
+        {
+            Unit.Value: 1, FromCell: 1, ToCell: 2, PositionId: "P0-2"
+        });
+        Assert.DoesNotContain(match.Events, entry => entry.Event is UnitsSwapped);
+    }
+
+    [Fact]
+    public void Position_exchange_uses_explicit_adjacency_and_rejects_other_areas()
+    {
+        var (match, _) = StartPending(
+        [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 1),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 50),
+        ]);
+        var before = DumpState(match);
+        var revision = match.Revision;
+        var eventCount = match.Events.Count;
+
+        var nonAdjacent = Plan(new PlanStep(BaselineActions.PrepSwap, TargetPositionId: "P0-3"));
+        Assert.Equal(ActionRejectCode.TargetNotAdjacent, match.PreviewPlan(nonAdjacent).Reject!.Code);
+        Assert.False(match.SubmitPlan(nonAdjacent).Accepted);
+
+        var otherSide = Plan(new PlanStep(BaselineActions.PrepSwap, TargetPositionId: "P1-1"));
+        Assert.Equal(ActionRejectCode.TargetMustBeAlly, match.PreviewPlan(otherSide).Reject!.Code);
+        Assert.False(match.SubmitPlan(otherSide).Accepted);
+
+        Assert.Equal(before, DumpState(match));
+        Assert.Equal(revision, match.Revision);
+        Assert.Equal(eventCount, match.Events.Count);
+        Assert.Equal(Id(1), match.State.Battle.FindPosition("P0-1")!.OccupantUnitId);
+        Assert.Equal(Id(2), match.State.Battle.FindPosition("P1-1")!.OccupantUnitId);
+    }
+
+    [Fact]
     public void Group_attack_hits_all_enemies_in_range_per_hit()
     {
         var (match, _) = StartPending(
