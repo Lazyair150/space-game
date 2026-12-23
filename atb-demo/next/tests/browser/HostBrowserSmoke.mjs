@@ -121,8 +121,6 @@ try {
   await send("Page.enable");
   await send("Runtime.enable");
   // The page was opened before the API fixture was advanced; reload to bind the UI to the live skill-plan turn.
-  // Restore the deterministic fixture so the following skill-plan assertions do not depend on the post-movement active unit.
-  await postJson("/api/new", {});
   await send("Page.navigate", { url: baseUrl + "/" });
   await new Promise(resolve => setTimeout(resolve, 500));
   const skillButtonSelector = '#actionPanel button[data-combat-kind="Skill"][data-skill-instance="' + chosenCandidate.skillInstanceId + '"][data-skill-plan="' + chosenCandidate.skillOrderPlanId + '"]';
@@ -264,6 +262,8 @@ try {
   for (const key of ["roleInstanceId", "currentWeaponInstanceId", "reserveWeaponInstanceId", "hp"]) {
     if (movementResult.identity[key] !== boardTarget.identity[key]) throw new Error("Moving the character changed its attached " + key + ": " + JSON.stringify({ before: boardTarget.identity, after: movementResult.identity }));
   }
+  // Restore the deterministic fixture after the confirmed movement so the independent skill-plan checks start from their expected turn.
+  await postJson("/api/new", {});
   await send("Page.navigate", { url: baseUrl + "/" });
   const movementReset = await evaluate(`(async () => {
     const deadline = Date.now() + 15000;
