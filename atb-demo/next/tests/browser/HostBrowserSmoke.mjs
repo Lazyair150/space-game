@@ -14,11 +14,17 @@ const buildIdentity = await buildResponse.json();
 const assetVersion = pageHtml.match(/app[.]js[?]v=([a-f0-9]{64})/);
 if (!assetVersion) throw new Error("Served index.html does not reference a content-addressed app.js asset.");
 if (assetVersion[1] !== buildIdentity.appJsSha256) throw new Error("HTML cache key does not match Host app.js SHA-256.");
+const cssVersion = pageHtml.match(/styles[.]css[?]v=([a-f0-9]{64})/);
+if (!cssVersion || cssVersion[1] !== buildIdentity.stylesCssSha256) throw new Error("HTML cache key does not match Host styles.css SHA-256.");
+const cssResponse = await fetch(baseUrl + "/styles.css?v=" + buildIdentity.stylesCssSha256, { cache: "no-store" });
+if (!cssResponse.ok) throw new Error("Content-addressed styles.css returned HTTP " + cssResponse.status);
+const fetchedCssHash = createHash("sha256").update(Buffer.from(await cssResponse.arrayBuffer())).digest("hex");
+if (fetchedCssHash !== buildIdentity.stylesCssSha256) throw new Error("Fetched styles.css bytes do not match the Host-reported SHA-256.");
 const assetResponse = await fetch(baseUrl + "/app.js?v=" + buildIdentity.appJsSha256, { cache: "no-store" });
 if (!assetResponse.ok) throw new Error("Content-addressed app.js returned HTTP " + assetResponse.status);
 const fetchedAssetHash = createHash("sha256").update(Buffer.from(await assetResponse.arrayBuffer())).digest("hex");
 if (fetchedAssetHash !== buildIdentity.appJsSha256) throw new Error("Fetched app.js bytes do not match the Host-reported SHA-256.");
-console.log("Runtime identity verified: build=" + buildIdentity.buildId + ", host=" + buildIdentity.hostAssemblySha256 + ", app.js=" + fetchedAssetHash);
+console.log("Runtime identity verified: build=" + buildIdentity.buildId + ", host=" + buildIdentity.hostAssemblySha256 + ", app.js=" + fetchedAssetHash + ", styles.css=" + fetchedCssHash);
 
 async function postJson(path, body) {
   const response = await fetch(baseUrl + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
