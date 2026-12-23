@@ -20,6 +20,8 @@ set "HOST_DIR=%~dp0next\src\AtbDuel.Host"
 set "HOST_DLL=%~dp0next\src\AtbDuel.Host\bin\Release\net10.0\AtbDuel.Host.dll"
 set "PORT=5188"
 set "URL=http://127.0.0.1:%PORT%/"
+set "ATBDUEL_BUILD_ID=working-tree"
+for /f %%i in ('git rev-parse --short=12 HEAD 2^>nul') do set "ATBDUEL_BUILD_ID=%%i"
 rem Full two-human hot-seat battle: the page hands the device over between pending seats.
 set "ATBDUEL_HOST_HOTSEAT=1"
 
@@ -130,16 +132,19 @@ goto web_timeout
 :verify_page_curl
 curl --fail --silent --max-time 2 -o nul "%URL%" >nul 2>nul
 if errorlevel 1 goto page_missing
-curl --fail --silent --max-time 2 -o nul "%URL%app.js" >nul 2>nul
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0verify-host.ps1" -Url "%URL%" -HostDll "%HOST_DLL%"
 if errorlevel 1 goto page_missing
 goto web_ready
 
 :verify_page_powershell
 powershell -NoProfile -Command "try { $a = Invoke-WebRequest -UseBasicParsing -Uri '%URL%' -TimeoutSec 2; $b = Invoke-WebRequest -UseBasicParsing -Uri '%URL%app.js' -TimeoutSec 2; if ($a.StatusCode -eq 200 -and $b.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>nul
-if not errorlevel 1 goto web_ready
+if errorlevel 1 goto page_missing
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0verify-host.ps1" -Url "%URL%" -HostDll "%HOST_DLL%"
+if errorlevel 1 goto page_missing
+goto web_ready
 
 :page_missing
-echo [ATB Duel] The API answered but the page or app.js returned a non-200 status.
+echo [ATB Duel] Host readiness or runtime identity verification failed.
 echo [ATB Duel] Close the Host window and start again with play.bat.
 if defined PAUSE_ON_ERROR pause
 exit /b 1
@@ -165,7 +170,8 @@ goto open_browser
 
 :open_browser
 start "" "%URL%"
-echo [ATB Duel] Browser opened. Close the AtbDuel Host window to stop the Host.
+echo [ATB Duel] Browser opened. The displayed Build ID and asset hash identify the actual running Host.
+echo [ATB Duel] Close the AtbDuel Host window to stop the Host.
 exit /b 0
 
 :usage

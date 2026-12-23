@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AtbDuel.Contracts;
@@ -55,8 +56,40 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 });
 
 var app = builder.Build();
-app.UseDefaultFiles();
 app.UseStaticFiles();
+
+var webRoot = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
+var indexPath = Path.Combine(webRoot, "index.html");
+var appJsPath = Path.Combine(webRoot, "app.js");
+var stylesCssPath = Path.Combine(webRoot, "styles.css");
+var appJsSha256 = HashFile(appJsPath);
+var stylesCssSha256 = HashFile(stylesCssPath);
+var hostAssemblyPath = typeof(Program).Assembly.Location;
+var hostAssemblySha256 = HashFile(hostAssemblyPath);
+var buildId = Environment.GetEnvironmentVariable("ATBDUEL_BUILD_ID") ?? "untracked";
+
+app.MapGet("/", (HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+    var html = File.ReadAllText(indexPath)
+        .Replace("__ATBDUEL_APP_HASH__", appJsSha256, StringComparison.Ordinal)
+        .Replace("__ATBDUEL_CSS_HASH__", stylesCssSha256, StringComparison.Ordinal);
+    return Results.Content(html, "text/html; charset=utf-8");
+});
+
+app.MapGet("/api/build", (HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    return Results.Ok(new
+{
+    buildId,
+    appJsSha256,
+    stylesCssSha256,
+    hostAssemblySha256,
+    contentRoot = builder.Environment.ContentRootPath,
+    processId = Environment.ProcessId
+    });
+});
 
 app.MapGet("/api/meta", (HostContentRuntime content) => Results.Ok(new HostMetaDto(
     AtbDuelApi.Version,
@@ -200,5 +233,15 @@ app.MapPost("/api/preparation", (HostPreparationRequest request, LocalDuelLoop h
 });
 
 app.Run();
+
+static string HashFile(string path)
+{
+    if (!File.Exists(path))
+    {
+        return "missing";
+    }
+
+    return Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+}
 
 public partial class Program;

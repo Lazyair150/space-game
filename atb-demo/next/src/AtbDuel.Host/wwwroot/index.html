@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ATB 双人对决 · 双人热座</title>
-  <link rel="stylesheet" href="/styles.css?v=20261222-workbench2" />
-  <script src="/app.js?v=20261223-skill-inventory-position-entities-2c7b3138" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=__ATBDUEL_CSS_HASH__" />
+  <script src="/app.js?v=__ATBDUEL_APP_HASH__" defer></script>
 </head>
 <body>
 <header class="topbar">
@@ -18,6 +18,7 @@
   </div>
   <div class="status-strip">
     <span class="pill" id="apiVersionPill">API —</span>
+    <span class="pill" id="buildIdentityPill" title="由当前 Host 返回的实际构建身份">Build —</span>
     <span class="pill accent" id="phasePill">阶段 —</span>
     <span class="pill" id="roundPill">回合 —</span>
     <span class="pill" id="tickPill">Tick —</span>
@@ -150,5 +151,29 @@
     <button id="handoverBtn" class="btn primary" type="button">我是该席玩家，接手行动</button>
   </div>
 </div>
+<script>
+(async () => {
+  const pill = document.getElementById("buildIdentityPill");
+  try {
+    const response = await fetch("/api/build", { cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const build = await response.json();
+    pill.textContent = "Build " + String(build.buildId || "unknown").slice(0, 12);
+    pill.title = [
+      "Host assembly SHA-256: " + build.hostAssemblySha256,
+      "app.js SHA-256: " + build.appJsSha256,
+      "styles.css SHA-256: " + build.stylesCssSha256,
+      "Host PID: " + build.processId,
+      "Content root: " + build.contentRoot
+    ].join("\\n");
+    document.documentElement.dataset.hostBuildId = build.buildId || "unknown";
+    document.documentElement.dataset.appJsSha256 = build.appJsSha256 || "unknown";
+  } catch (error) {
+    pill.textContent = "Build 未验证";
+    pill.title = String(error);
+    pill.classList.add("error");
+  }
+})();
+</script>
 </body>
 </html>
