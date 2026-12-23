@@ -2500,16 +2500,20 @@ function buildFormationSlot(slot, seatNumber, prep, view) {
   }
   const role = (prep.roles ?? []).find((item) => item.id === slot.roleId) ?? null;
   const selectedCell = formationEditing[slot.slotIndex] ?? Number(slot.cell ?? (seatNumber * view.cellsPerSide + slot.slotIndex + 1));
-  const occupiedByOther = new Set((view.draftSlots ?? [])
+  const otherByCell = new Map((view.draftSlots ?? [])
     .filter(other => other.slotIndex !== slot.slotIndex && other.roleId && other.cell != null)
-    .map(other => Number(other.cell)));
+    .map(other => [Number(other.cell), other]));
   const options = [];
   for (let offset = 1; offset <= view.cellsPerSide; offset++) {
     const cell = seatNumber * view.cellsPerSide + offset;
+    const other = otherByCell.get(cell);
     options.push({
       value: cell,
-      label: `位置 ${cell} · ${occupiedByOther.has(cell) ? "已被其他角色占用" : cell === Number(slot.cell) ? "当前站位" : "空位"}`,
-      disabled: occupiedByOther.has(cell),
+      label: cell === Number(slot.cell)
+        ? `位置 ${cell} · 当前站位`
+        : other
+          ? `位置 ${cell} · 与${other.roleName ?? other.roleId}交换`
+          : `位置 ${cell} · 空位`,
     });
   }
   card.appendChild(el("div", "slot-saved", `${slot.roleName ?? slot.roleId} · 角色个体 ${slot.roleInstanceId ?? "—"}`));
