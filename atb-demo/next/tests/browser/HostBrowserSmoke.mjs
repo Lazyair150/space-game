@@ -123,7 +123,7 @@ try {
   // The page was opened before the API fixture was advanced; reload to bind the UI to the live skill-plan turn.
   await send("Page.navigate", { url: baseUrl + "/" });
   await new Promise(resolve => setTimeout(resolve, 500));
-  const skillButtonSelector = '#actionPanel button[data-combat-kind="Skill"][data-skill-instance="' + chosenCandidate.skillInstanceId + '"][data-skill-plan="' + chosenCandidate.skillOrderPlanId + '"]';
+  let skillButtonSelector = '#actionPanel button[data-combat-kind="Skill"][data-skill-instance="' + chosenCandidate.skillInstanceId + '"][data-skill-plan="' + chosenCandidate.skillOrderPlanId + '"]';
   const boot = await evaluate(`(async () => {
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
@@ -277,6 +277,7 @@ try {
   }
   if (!nextSkillCandidate) throw new Error("No legal skill plan was available after the confirmed battlefield move.");
   chosenCandidate = nextSkillCandidate;
+  skillButtonSelector = '#actionPanel button[data-combat-kind="Skill"][data-skill-instance="' + chosenCandidate.skillInstanceId + '"][data-skill-plan="' + chosenCandidate.skillOrderPlanId + '"]';
   await send("Page.navigate", { url: baseUrl + "/" });
   const movementReset = await evaluate(`(async () => {
     const deadline = Date.now() + 15000;
