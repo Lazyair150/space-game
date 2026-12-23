@@ -689,7 +689,7 @@ function appendSkillInstanceCatalog(root, own) {
       card.appendChild(el("div", "skill-instance-title", instance.name));
       card.appendChild(el("div", "skill-instance-meta", section.source + " · " + instance.kind + " · Lv." + instance.level + " · 定义 " + instance.definitionId + " · 实例 " + instance.id));
       if (!(instance.orderPlans ?? []).length) card.appendChild(el("div", "skill-plan-empty", "该技能实例没有安装订单方案，因此当前不能通过订单方案触发。"));
-      else for (const plan of instance.orderPlans) card.appendChild(el("div", "skill-plan-row", "方案 " + plan.id + " · 订单定义 " + plan.orderDefinitionId + " · 效果档位 " + plan.difficulty + " · " + (plan.effect === "Heal" ? "回复" : "攻击") + " " + plan.effectValue + " · 距离 " + plan.range + " · 目标 " + (plan.targetMode ?? "Single") + "/" + plan.maxTargets + " · " + (plan.targetSide ?? "Enemy") + " · 最低资源 " + plan.minimumTotalJars + " 罐" + (plan.effectMultiplier != null ? " · ×" + plan.effectMultiplier : "")));
+      else for (const plan of instance.orderPlans) card.appendChild(el("div", "skill-plan-row", "方案 " + plan.id + " · 订单定义 " + plan.orderDefinitionId + " · 按 Jar 数量自动选档（当前展示最低档） · " + (plan.effect === "Heal" ? "回复" : "攻击") + " " + plan.effectValue + " · 距离 " + plan.range + " · 目标 " + (plan.targetMode ?? "Single") + "/" + plan.maxTargets + " · " + (plan.targetSide ?? "Enemy") + " · Lv.1 最低资源 " + plan.minimumTotalJars + " 罐" + (plan.effectMultiplier != null ? " · ×" + plan.effectMultiplier : "")));
       root.appendChild(card);
     }
   }
@@ -2063,17 +2063,16 @@ function prepSkillEquipmentEditor(prep, editor, role) {
       const tiers = [...(skillDefinition?.powerTiers ?? [])].sort((a, b) =>
         (a.level > 0 ? a.level : a.minimumTotalJars) - (b.level > 0 ? b.level : b.minimumTotalJars)
       );
-      const tier = tiers[0] ?? null;
-      const profile = { ...(tier?.effectProfile ?? {}) };
-      const tierThresholds = tiers.map((item, index) =>
-        "Lv." + (item.level > 0 ? item.level : index + 1) + " ≥ " + item.minimumTotalJars + " Jar"
-      ).join(" / ");
-      const effectValue = profile?.value
-        ?? (profile?.effectMultiplier != null
-          ? Math.max(1, Math.round((skillDefinition?.value ?? tier?.value ?? 0) * profile.effectMultiplier))
-          : tier?.value);
-      const effectSummary = tier
-        ? `等级按 Jar 数量自动判定（${tierThresholds}）；Lv.1 基础效果：${profile?.effect ?? skillDefinition?.effect} · 值 ${effectValue} · 射程 ${profile?.range ?? skillDefinition?.range} · 目标上限 ${profile?.maxTargets ?? tier.maxTargets}${profile?.effectMultiplier != null ? ` · 倍率 ×${profile.effectMultiplier}` : ""}`
+      const effectSummary = tiers.length
+        ? tiers.map((item, index) => {
+            const profile = item.effectProfile ?? {};
+            const value = profile.value
+              ?? (profile.effectMultiplier != null
+                ? Math.max(1, Math.round((skillDefinition?.value ?? item.value ?? 0) * profile.effectMultiplier))
+                : item.value);
+            const level = item.level > 0 ? item.level : index + 1;
+            return `Lv.${level}（≥ ${item.minimumTotalJars} Jar）：${profile.effect ?? skillDefinition?.effect} ${value} · 射程 ${profile.range ?? skillDefinition?.range} · 目标上限 ${profile.maxTargets ?? item.maxTargets}`;
+          }).join("；")
         : "尚未配置技能等级效果档案";
       const summary = (orderDefinition?.requirements ?? []).map(req =>
         `${prepShapeName(prep, req.shape ?? req.shapeId)} × ${req.count} · ${prepLiquidName(req.liquid)}`
@@ -2090,7 +2089,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
     const used = new Set(plans.map(plan => plan.orderDefinitionId));
     const options = (prep.orders ?? []).map(order => ({
       value: order.definitionId,
-      label: `${order.definitionId} · ${order.type} 型 · 难度 ${order.difficulty} · ${(order.requirements ?? []).reduce((sum, req) => sum + req.count, 0)} Jar`,
+      label: `${order.definitionId} · ${order.type} 型 · ${(order.requirements ?? []).reduce((sum, req) => sum + req.count, 0)} Jar`,
       disabled: used.has(order.definitionId),
     }));
     if (options.length) {
@@ -2326,7 +2325,7 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
       if (usedOrders.has(definitionId)) { prepNotice = "同一角色每个订单库模板至多安装一个实例；可改选其他订单或共享同一技能的多个不同订单。"; render(); return; }
       const item = JSON.parse(JSON.stringify(source));
       item.skillId = prepSkill(prep, item.skillId)?.id ?? (prep.skills ?? [])[0]?.id ?? null;
-      item.difficulty = prepSkill(prep, item.skillId)?.value ?? 0;
+      item.difficulty = 0;
       item.requirements = (item.requirements ?? []).map((req) => ({ ...req, liquid }));
       item.key = prepNextKey("o", editor.orders);
       editor.orders.push(item);
