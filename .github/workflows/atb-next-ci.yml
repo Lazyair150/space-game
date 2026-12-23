@@ -175,14 +175,20 @@ jobs:
                 $html -notmatch ("styles[.]css[?]v=" + [regex]::Escape($build.stylesCssSha256))) {
               throw "The served page does not reference the exact frontend assets reported by the running Host."
             }
-            $scriptResponse = Invoke-WebRequest -UseBasicParsing "$uri/app.js?v=$($build.appJsSha256)"
-            $scriptBytes = [System.Text.Encoding]::UTF8.GetBytes($scriptResponse.Content)
-            $scriptHash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($scriptBytes)).ToLowerInvariant()
-            if ($scriptHash -ne $build.appJsSha256) {
-              throw "The downloaded app.js does not match the running Host asset hash."
+            $scriptPath = [System.IO.Path]::GetTempFileName()
+            try {
+              Invoke-WebRequest -UseBasicParsing "$uri/app.js?v=$($build.appJsSha256)" -OutFile $scriptPath
+              $scriptHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $scriptPath).Hash.ToLowerInvariant()
+              $script = Get-Content -LiteralPath $scriptPath -Raw -Encoding UTF8
+              if ($scriptHash -ne $build.appJsSha256) {
+                throw "The downloaded app.js does not match the running Host asset hash."
+              }
+              if ($script -notmatch '技能库与安装槽' -or $script -notmatch 'prepSkillEquipmentEditor') {
+                throw "The current skill inventory UI was not served by the restarted Host."
+              }
             }
-            if ($scriptResponse.Content -notmatch '技能库与安装槽' -or $scriptResponse.Content -notmatch 'prepSkillEquipmentEditor') {
-              throw "The current skill inventory UI was not served by the restarted Host."
+            finally {
+              Remove-Item -LiteralPath $scriptPath -Force -ErrorAction SilentlyContinue
             }
             Write-Host "Launcher restart verified: PID $firstPid -> $secondPid; build $($build.buildId); content $($meta.content.contentVersion); app.js $scriptHash."
           }
