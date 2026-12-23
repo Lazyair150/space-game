@@ -71,10 +71,24 @@ public sealed class HostPreparationHttpTests
                 cell = player0Cells[i],
             });
             Assert.True(placed.Accepted, placed.Reject.ToString());
-            Assert.Equal(player0Cells[i], placed.State.Preparation!.View.DraftSlots[player0[i].SlotIndex].Cell);
+            var placedSlot = placed.State.Preparation!.View.DraftSlots[player0[i].SlotIndex];
+            Assert.Equal(player0Cells[i], placedSlot.Cell);
+            Assert.Equal(player0[i].RoleId, placedSlot.RoleId);
+            Assert.Equal(player0[i].CurrentWeaponId, placedSlot.CurrentWeaponId);
             state = placed.State;
         }
         player0 = player0.Select((pick, index) => pick with { Cell = player0Cells[index] }).ToArray();
+        // Editing the character configuration after formation must not rewrite its position.
+        var reconfigured = await PostPreparationAsync(client, new
+        {
+            operation = "SetSlot",
+            revision = state.Preparation!.View.Revision,
+            slotIndex = player0[0].SlotIndex,
+            selection = ToSelection(player0[0]),
+        });
+        Assert.True(reconfigured.Accepted, reconfigured.Reject.ToString());
+        Assert.Equal(player0[0].Cell, reconfigured.State.Preparation!.View.DraftSlots[player0[0].SlotIndex].Cell);
+        state = reconfigured.State;
         Assert.Null(state.View);
         Assert.Empty(state.Preparation!.View.RevealedSlots);
         var locked0 = await PostPreparationAsync(client, new
