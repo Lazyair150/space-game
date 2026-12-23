@@ -167,7 +167,7 @@ internal static class AuthorityViewBuilder
                 // A plan is not tied to a fixed effect level. Its summary uses the
                 // baseline authored tier; the delivered order resolves its actual tier.
                 var tier = definition.PowerTiers is { Count: > 0 }
-                    ? definition.PowerTiers.OrderBy(item => item.Level).First()
+                    ? definition.PowerTiers.OrderBy(item => item.Level > 0 ? item.Level : item.MinimumTotalJars).ThenBy(item => item.MinimumTotalJars).First()
                     : new SkillPowerTierDefinition(plan.Difficulty, definition.Value, definition.MaxTargets);
                 var tierProfile = tier.EffectProfile;
                 var profile = plan.EffectProfile is null
