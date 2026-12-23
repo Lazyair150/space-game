@@ -86,4 +86,4 @@
 
 ## 实施记录
 
-本分支已加入 Kernel 位置实体、占用交换、移动/换位事件、Authority 位置候选、MatchSnapshot 位置投影、Host 位置显示与操作按钮。尚未通过的检查必须继续修复，不得将代码已提交等同于验证通过。
+本分支已加入 Kernel 位置实体、占用交换、移动/换位事件、Authority 位置候选、MatchSnapshot 位置投影、Host 位置显示与操作按钮。PR 检查 run 51274471239 已通过：Governance、Release Build、Host 两个浏览器 E2E、全量测试 947/947。新增 Kernel 移动/拓扑/回放测试、Authority 草稿预览与确认测试、公开契约快照均通过。
