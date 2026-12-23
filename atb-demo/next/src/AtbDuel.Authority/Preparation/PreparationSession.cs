@@ -264,12 +264,6 @@ public sealed class PreparationSession
                 return Reject(PreparationRejectCode.DuplicateCharacter);
             }
 
-            if (other.CurrentWeaponId == current.Id || other.ReserveWeaponId == current.Id
-                || other.CurrentWeaponId == reserve.Id || other.ReserveWeaponId == reserve.Id)
-            {
-                return Reject(PreparationRejectCode.DuplicateWeapon);
-            }
-
         }
 
         if (!TryResolveSkillLevels(seatIndex, selection.SkillLevels, out var leveledInventory, out var levelReject))
