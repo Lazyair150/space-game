@@ -1814,8 +1814,13 @@ function ensurePrepEditing(slots, seatNumber, prep, cellsPerSide) {
 function startEditingSlot(slot, seatNumber) {
   const view = state.preparation.view;
   const prep = state.preparation;
-  const role = (prep.roles ?? []).find((item) => item.id === slot.roleId) ?? null;
-  prepEditing[slot.slotIndex] = prepEditorFromSlot(slot, role, seatNumber, prep, view.cellsPerSide);
+  const character = (state.characterCollection?.characters ?? [])
+    .find((item) => item.characterInstanceId === slot.characterInstanceId);
+  const source = character?.loadout
+    ? { ...character.loadout, characterInstanceId: character.characterInstanceId, roleId: character.roleId, slotIndex: slot.slotIndex, cell: slot.cell }
+    : slot;
+  const role = (prep.roles ?? []).find((item) => item.id === (source.roleId ?? slot.roleId)) ?? null;
+  prepEditing[slot.slotIndex] = prepEditorFromSlot(source, role, seatNumber, prep, view.cellsPerSide);
   render();
 }
 
