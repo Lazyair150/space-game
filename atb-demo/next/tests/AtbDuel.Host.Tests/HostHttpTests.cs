@@ -864,8 +864,11 @@ public sealed class HostHttpTests
             };
             process.StartInfo.Environment["ATBDUEL_HOST_URL"] = baseUri.ToString().TrimEnd('/');
             process.StartInfo.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
-            if (!string.IsNullOrWhiteSpace(characterCollectionPath))
-                process.StartInfo.Environment["ATBDUEL_CHARACTER_COLLECTION_PATH"] = characterCollectionPath;
+            if (!fixtureMode)
+            {
+                process.StartInfo.Environment["ATBDUEL_CHARACTER_COLLECTION_PATH"] = characterCollectionPath
+                    ?? Path.Combine(Path.GetTempPath(), "atb-host-test-" + Guid.NewGuid().ToString("N") + ".json");
+            }
             if (fixtureMode)
             {
                 process.StartInfo.Environment[LocalDuelService.FixtureModeEnvironmentVariable] = "1";
