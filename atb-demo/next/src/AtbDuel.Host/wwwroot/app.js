@@ -34,6 +34,7 @@ const EVENT_LABELS = {
   Healed: "治疗",
   UnitDied: "单位倒下",
   UnitsSwapped: "换位",
+  UnitMoved: "移动到空位",
   WeaponSwitched: "切换武器",
   WeaponConsumed: "武器消耗",
   OrderActionResolved: "订单行动",
@@ -1305,14 +1306,14 @@ function renderActions() {
 
   root.appendChild(el("div", "group-label", "整备与其他"));
   const misc = el("div", "group");
-  const swapCandidates = (state.availableActions ?? []).filter((c) => c.actionId === "prep.swap");
+  const swapCandidates = (state.availableActions ?? []).filter((c) => c.actionId === "prep.swap" && c.targetPositionId);
   for (const candidate of swapCandidates) {
-    if (candidate.targetUnitId == null) continue;
-    misc.appendChild(
-      button(`与 ${unitName(candidate.targetUnitId)}（单位 ${candidate.targetUnitId}）交换位置（prep.swap，加入草稿）`, () => {
-        appendDraftStep({ actionId: "prep.swap", targetUnitId: candidate.targetUnitId });
-      }, "secondary")
-    );
+    const label = candidate.targetUnitId == null
+      ? `移动到空位 ${candidate.targetPositionId}`
+      : `与 ${unitName(candidate.targetUnitId)}（单位 ${candidate.targetUnitId}）交换位置`;
+    misc.appendChild(button(label + "（加入草稿）", () => {
+      appendDraftStep({ actionId: "prep.swap", targetUnitId: candidate.targetUnitId ?? null, targetPositionId: candidate.targetPositionId });
+    }, "secondary"));
   }
   const switchCandidate = (state.availableActions ?? []).find((c) => c.actionId === "prep.switch");
   if (switchCandidate && own?.reserveWeaponId) {
@@ -1349,7 +1350,9 @@ function stepDescription(step) {
   }
   if (step.actionId === "prep.switch") return "切换后备武器";
   if (step.actionId === "prep.swap") {
-    return `与 ${unitName(step.targetUnitId)}（单位 ${step.targetUnitId}）交换位置`;
+    return step.targetUnitId != null
+      ? `与 ${unitName(step.targetUnitId)}（单位 ${step.targetUnitId}）交换位置`
+      : `移动到空位 ${step.targetPositionId}`;
   }
   return String(step.actionId ?? "未知步骤");
 }
@@ -1366,6 +1369,8 @@ function previewEffectDescription(effect) {
       return `为 ${unit} 恢复 ${effect.value} 点生命`;
     case "Swap":
       return `交换 ${unit} 与 ${other} 的位置`;
+    case "Move":
+      return `${unit} 移动到空位`;
     case "SwitchWeapon":
       return `${unit} 切换武器（速度修正 ${effect.value ?? 0}）`;
     case "WeaponConsumed":
@@ -3021,7 +3026,7 @@ function syncBattleTurnFromState() {
 function composerPrepStep(prep) {
   if (!prep) return null;
   if (prep.kind === "Switch") return { actionId: "prep.switch" };
-  if (prep.kind === "Swap") return { actionId: "prep.swap", targetUnitId: prep.targetUnitId ?? null };
+  if (prep.kind === "Swap") return { actionId: "prep.swap", targetUnitId: prep.targetUnitId ?? null, targetPositionId: prep.targetPositionId };
   return null;
 }
 
@@ -3095,7 +3100,9 @@ function describeComposer(composer = battleUi.composer) {
   const order = composer.order === "CombatFirst" ? "先交战后整备" : "先整备后交战";
   let prepText = "无整备";
   if (composer.prep?.kind === "Switch") prepText = "换武器";
-  else if (composer.prep?.kind === "Swap") prepText = `换位→${unitLabelFor(composer.prep.targetUnitId)}`;
+  else if (composer.prep?.kind === "Swap") prepText = composer.prep.targetUnitId != null
+    ? `换位→${unitLabelFor(composer.prep.targetUnitId)}`
+    : `移动→${composer.prep.targetPositionId}`;
   let combatText = "无交战";
   if (composer.combat?.kind === "Attack") {
     combatText = composer.combat.targetUnitId != null
@@ -3114,7 +3121,9 @@ function describeComposer(composer = battleUi.composer) {
 function describeComposerStep(step) {
   if (!step) return "";
   if (step.actionId === "prep.switch") return "换武器";
-  if (step.actionId === "prep.swap") return `换位 → ${unitLabelFor(step.targetUnitId)}`;
+  if (step.actionId === "prep.swap") return step.targetUnitId != null
+    ? `换位 → ${unitLabelFor(step.targetUnitId)}`
+    : `移动 → ${step.targetPositionId}`;
   if (step.actionId === "combat.attack") {
     return step.targetUnitId != null ? `攻击 → ${unitLabelFor(step.targetUnitId)}` : "攻击（自动目标）";
   }
@@ -3282,11 +3291,14 @@ function onActionPanelClick(event) {
   }
   if (button.dataset.prepKind) {
     const kind = button.dataset.prepKind;
-    const targetId = kind === "Swap" ? Number(button.dataset.prepTarget) : null;
+    const targetPositionId = kind === "Swap" ? button.dataset.prepPosition : null;
+    const targetId = kind === "Swap" && button.dataset.prepTarget != null ? Number(button.dataset.prepTarget) : null;
     const current = composer.prep;
-    if (kind === "None" ? current == null : current?.kind === kind && (current?.targetUnitId ?? null) === targetId) return;
+    if (kind === "None" ? current == null : current?.kind === kind
+        && (current?.targetUnitId ?? null) === targetId
+        && (current?.targetPositionId ?? null) === targetPositionId) return;
     pushComposerHistory();
-    composer.prep = kind === "None" ? null : { kind, targetUnitId: targetId };
+    composer.prep = kind === "None" ? null : { kind, targetUnitId: targetId, targetPositionId };
     void syncComposer();
     return;
   }
@@ -3370,12 +3382,14 @@ function renderBoard() {
   const cellsPerSide = battleUi.cellsPerSide || 3;
   const totalCells = cellsPerSide * 2;
   const ownById = new Map((state.view.ownUnits ?? []).map((unit) => [unit.unitId, unit]));
+  const positionByCell = new Map((battle.positions ?? []).map((position) => [position.cell, position]));
   const parts = [];
   for (let cell = 1; cell <= totalCells; cell++) {
     const unit = battle.units.find((item) => item.cell === cell);
+    const position = positionByCell.get(cell);
     const sideClass = cell <= cellsPerSide ? "side0" : "side1";
     if (!unit) {
-      parts.push(`<div class="cell ${sideClass} empty"><span class="cellnum">格位 ${cell}</span><span>空位</span></div>`);
+      parts.push(`<div class="cell ${sideClass} empty" data-position-id="${htmlEscape(position?.id ?? "")}"><span class="cellnum">格位 ${cell} · ${htmlEscape(position?.id ?? "—")}</span><span>空位</span></div>`);
       continue;
     }
     const roleText = roleDisplayName(unit.roleId, unit.roleName);
@@ -3405,7 +3419,7 @@ function renderBoard() {
       reserveText = "—";
     }
     parts.push(`<div class="cell ${sideClass} ${pending ? "pending" : ""}">
-      <span class="cellnum">格位 ${cell}</span>
+      <span class="cellnum">格位 ${cell} · ${htmlEscape(position?.id ?? unit.positionId ?? "")}</span>
       <div class="unit-card ${unit.dead ? "dead" : ""}">
         <div class="unit-top"><span class="unit-name">${htmlEscape(roleText)}</span><span class="unit-owner">${sideLabel(unit.side)}</span></div>
         <div class="unit-persona">单位 #${unit.unitId}${unit.roleId ? ` · ${htmlEscape(unit.roleId)}` : ""}</div>
@@ -3538,16 +3552,21 @@ function renderActionPanel() {
   const prepCtx = prepOptionContext();
   const prepCandidates = prepCtx.candidates ?? [];
   const hasSwitch = prepCandidates.some((candidate) => candidate.actionId === "prep.switch");
-  const swapTargets = [...new Set(prepCandidates
-    .filter((candidate) => candidate.actionId === "prep.swap" && candidate.targetUnitId != null)
-    .map((candidate) => candidate.targetUnitId))];
+  const swapPositions = [...new Map(prepCandidates
+    .filter((candidate) => candidate.actionId === "prep.swap" && candidate.targetPositionId)
+    .map((candidate) => [candidate.targetPositionId, candidate])).values()];
   let prepHtml = `<button type="button" class="btn subtle ${composer.prep == null ? "sel" : ""}" data-prep-kind="None"${disabled}>无整备</button>`;
   if (hasSwitch) {
     prepHtml += `<button type="button" class="btn subtle ${composer.prep?.kind === "Switch" ? "sel" : ""}" data-prep-kind="Switch"${disabled}>换武器</button>`;
   }
-  for (const targetId of swapTargets) {
-    const active = composer.prep?.kind === "Swap" && composer.prep.targetUnitId === targetId;
-    prepHtml += `<button type="button" class="btn subtle ${active ? "sel" : ""}" data-prep-kind="Swap" data-prep-target="${targetId}"${disabled}>换位 → ${htmlEscape(unitLabelFor(targetId, prepCtx.view))}</button>`;
+  for (const candidate of swapPositions) {
+    const targetId = candidate.targetUnitId ?? null;
+    const positionId = candidate.targetPositionId;
+    const active = composer.prep?.kind === "Swap" && composer.prep.targetPositionId === positionId;
+    const label = targetId != null
+      ? `换位 → ${htmlEscape(unitLabelFor(targetId, prepCtx.view))}`
+      : `移动 → 空位 ${htmlEscape(positionId)}`;
+    prepHtml += `<button type="button" class="btn subtle ${active ? "sel" : ""}" data-prep-kind="Swap" data-prep-position="${htmlEscape(positionId)}" ${targetId != null ? `data-prep-target="${targetId}"` : ""}${disabled}>${label}</button>`;
   }
 
   const combatCtx = combatOptionContext();
