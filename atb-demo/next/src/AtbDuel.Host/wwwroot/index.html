@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ATB 双人对决 · 双人热座</title>
-  <link rel="stylesheet" href="/styles.css?v=20261222-workbench2" />
+  <link rel="stylesheet" href="/styles.css?v=__ATBDUEL_CSS_HASH__" />
   <script src="/app.js?v=__ATBDUEL_APP_HASH__" defer></script>
 </head>
 <body>
@@ -162,6 +162,7 @@
     pill.title = [
       "Host assembly SHA-256: " + build.hostAssemblySha256,
       "app.js SHA-256: " + build.appJsSha256,
+      "styles.css SHA-256: " + build.stylesCssSha256,
       "Host PID: " + build.processId,
       "Content root: " + build.contentRoot
     ].join("\\n");
