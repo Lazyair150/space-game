@@ -11,7 +11,14 @@ internal sealed record PlayerOwnedCharacterProfile(
     PlayerSide Owner,
     string RoleId,
     string Name,
-    PreparationSlotSelection? Loadout);
+    PreparationSlotSelection? Loadout)
+{
+    [JsonIgnore]
+    public CharacterInstance Instance => new(
+        new CharacterInstanceId(CharacterInstanceId),
+        RoleId,
+        Name).Validate();
+}
 
 /// <summary>
 /// Persistent per-seat collection of owned character individuals. RoleCoreDefinition remains a
@@ -127,6 +134,7 @@ internal sealed class PlayerCharacterCollectionStore
 
         var id = "char-" + Guid.NewGuid().ToString("N");
         var character = new PlayerOwnedCharacterProfile(id, owner, role.Id, displayName, null);
+        _ = character.Instance;
         _characters.Add(id, character);
         Save();
         return character;
@@ -157,6 +165,7 @@ internal sealed class PlayerCharacterCollectionStore
 
         foreach (var character in document.Characters)
         {
+            _ = character.Instance;
             if (string.IsNullOrWhiteSpace(character.CharacterInstanceId)
                 || !_roles.ContainsKey(character.RoleId)
                 || string.IsNullOrWhiteSpace(character.Name)
@@ -192,7 +201,9 @@ internal sealed class PlayerCharacterCollectionStore
             foreach (var role in _roles.Values.OrderBy(role => role.Id, StringComparer.Ordinal))
             {
                 var id = "char-" + Guid.NewGuid().ToString("N");
-                _characters.Add(id, new PlayerOwnedCharacterProfile(id, owner, role.Id, role.Name, null));
+                var character = new PlayerOwnedCharacterProfile(id, owner, role.Id, role.Name, null);
+                _ = character.Instance;
+                _characters.Add(id, character);
             }
         }
     }
