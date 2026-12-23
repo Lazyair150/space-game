@@ -51,6 +51,7 @@ public sealed class LocalDuelService : IDisposable
         else
         {
             _preparation = PreparationSession.Create(content.Document, _seed);
+            RestoreSkillInventories();
         }
     }
 
@@ -112,6 +113,7 @@ public sealed class LocalDuelService : IDisposable
             {
                 _session = null;
                 _preparation = PreparationSession.Create(_content.Document, nextSeed);
+                RestoreSkillInventories();
             }
 
             _transcript.EndReplay();
@@ -357,7 +359,10 @@ public sealed class LocalDuelService : IDisposable
 
                     result = _preparation.SetSlot(seat, revision, setSlot, selection);
                     if (result.Accepted)
+                    {
                         _characterCollection.SaveLoadout(seat, _preparation.GetSelection(seat, slotIndex));
+                        _characterCollection.SaveSkillInventory(seat, _preparation.GetSkillInventory(seat));
+                    }
                     break;
 
                 case HostPreparationOperation.ClearSlot:
@@ -673,6 +678,20 @@ public sealed class LocalDuelService : IDisposable
             };
         }
         return state;
+    }
+
+    private void RestoreSkillInventories()
+    {
+        if (_preparation is null)
+            return;
+
+        foreach (var seat in new[] { PlayerSide.Player0, PlayerSide.Player1 })
+        {
+            if (_characterCollection.TryGetSkillInventory(seat, out var inventory))
+                _preparation.RestoreSkillInventory(seat, inventory);
+            else
+                _characterCollection.SaveSkillInventory(seat, _preparation.GetSkillInventory(seat));
+        }
     }
 
     private PlayerSide ActivePreparationSeat()
