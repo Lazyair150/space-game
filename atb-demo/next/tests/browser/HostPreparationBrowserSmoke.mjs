@@ -137,6 +137,8 @@ try {
   })()`);
   if (!saved || saved.roleId !== roleChosen || saved.currentWeaponId !== currentWeapon || saved.reserveWeaponId !== reserveWeapon || saved.currentWeaponId === saved.reserveWeaponId || !saved.currentWeaponSkillInstanceIds.includes(skills.selectedSkillId))
     throw new Error("Configuration did not persist to Host: " + JSON.stringify({ saved, roleChosen, currentWeapon, reserveWeapon, selectedSkillId: skills.selectedSkillId }));
+  const lockBeforeFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"))?.disabled ?? null)()`);
+  if (lockBeforeFormation !== true) throw new Error("A character team must not lock before every character receives a battlefield position.");
 
   await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "战场布阵").click(); return true; })()`);
   const formationChoice = await evaluate(`(async () => {
@@ -169,5 +171,7 @@ try {
   })()`);
   if (!formationSaved || formationSaved.cell !== formationChoice || formationSaved.roleId !== saved.roleId || formationSaved.currentWeaponId !== saved.currentWeaponId)
     throw new Error("Independent formation update changed character identity/loadout or failed: " + JSON.stringify({ formationSaved, formationChoice, saved }));
-  console.log("Preparation browser E2E passed: character creation/loadout, separate battlefield position assignment, skill inventory, resource workspace, order workspace and persisted Authority configuration.");
+  const lockAfterFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"))?.disabled ?? null)()`);
+  if (lockAfterFormation !== false) throw new Error("Completing formation did not enable the seat lock control.");
+  console.log("Preparation browser E2E passed: character creation/loadout, separate battlefield position assignment, formation-gated lock, skill inventory, resource workspace and order workspace.");
 } finally { socket.close(); }
