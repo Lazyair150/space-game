@@ -204,6 +204,7 @@ public sealed class PreparationSessionTests
         Assert.Equal(1, accepted.Revision);
         Assert.Equal(1, session.Revision);
         Assert.Null(session.GetCurrentView().DraftSlots[0].Cell);
+        Expect(session.Lock(PlayerSide.Player0, 1), PreparationRejectCode.PositionUnassigned, 1);
 
         var currentWeapon = pack.Weapons.Single(w => w.Id == valid.CurrentWeaponId);
         var sharingRole = pack.Roles
