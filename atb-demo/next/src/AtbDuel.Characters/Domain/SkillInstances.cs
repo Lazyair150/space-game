@@ -46,7 +46,7 @@ public abstract record Skill(
 
 /// <summary>
 /// A skill instance is the owned runtime/content identity. Its definition supplies effect
-/// semantics; its order plans are private to this instance and may select explicit power tiers.
+/// semantics; its order plans are private to this instance and bind the instance to order definitions. The effective level is resolved per delivery from Jar demand.
 /// </summary>
 public sealed record SkillInstance(
     SkillInstanceId Id,
@@ -194,7 +194,7 @@ public sealed class CharacterSkillLibrary
         Array.AsReadOnly(CharacterSkills.Instances.Concat(CurrentWeaponSkills.Instances).ToArray());
 }
 
-/// <summary>Resolves only an exact authored difficulty tier; no implicit scaling formula is applied.</summary>
+/// <summary>Resolves legacy difficulty keys for compatibility and effect levels from delivered Jar demand.</summary>
 public static class SkillPowerTierResolver
 {
     public static SkillPowerTierDefinition Resolve(SkillDefinition definition, int orderDifficulty)
