@@ -164,6 +164,7 @@ const PREP_REJECT_LABELS = {
   DuplicateWeapon: "同一席不能重复使用武器",
   CellOutOfRange: "格位超出本席范围",
   CellOccupied: "格位已被本席其他单位占用",
+  PositionUnassigned: "有参战角色尚未安排战场位置",
   IncompleteRoster: "三个槽位都编成后才能锁定",
   StaleRevision: "编成状态已变化，请按最新显示重试",
   AlreadyConsumed: "编成已经用于本局，不能再修改",
