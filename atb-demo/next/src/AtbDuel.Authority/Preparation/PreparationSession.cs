@@ -267,6 +267,7 @@ public sealed class PreparationSession
 
         }
 
+        int? initialPosition = null;
         var (minCell, maxCell) = CellRange(seat);
         // Legacy SetSlot payloads still carry Cell. It is used only to seed the first default
         // formation assignment; later role/loadout edits cannot move an already placed character.
@@ -283,7 +284,7 @@ public sealed class PreparationSession
                 return Reject(PreparationRejectCode.CellOccupied);
             }
 
-            _positions[seatIndex][slotIndex] = requestedCell;
+            initialPosition = requestedCell;
         }
 
         if (!TryResolveSkillLevels(seatIndex, selection.SkillLevels, out var leveledInventory, out var levelReject))
@@ -301,6 +302,10 @@ public sealed class PreparationSession
             characterSkillIds,
             currentWeaponSkillIds,
             reserveWeaponSkillIds);
+        if (initialPosition is int cell)
+        {
+            _positions[seatIndex][slotIndex] = cell;
+        }
         _skillInventories[seatIndex] = updatedInventory;
         _revision++;
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
