@@ -1688,7 +1688,6 @@ function prepSkillOrderPlanAssignments(prep) {
       planId: plan.id,
       orderDefinitionId: plan.orderDefinitionId,
       difficulty: plan.difficulty,
-      effectProfile: plan.effectProfile ? { ...plan.effectProfile } : null,
     }))
   );
 }
@@ -2065,7 +2064,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
         (a.level > 0 ? a.level : a.minimumTotalJars) - (b.level > 0 ? b.level : b.minimumTotalJars)
       );
       const tier = tiers[0] ?? null;
-      const profile = { ...(tier?.effectProfile ?? {}), ...(plan.effectProfile ?? {}) };
+      const profile = { ...(tier?.effectProfile ?? {}) };
       const tierThresholds = tiers.map((item, index) =>
         "Lv." + (item.level > 0 ? item.level : index + 1) + " ≥ " + item.minimumTotalJars + " Jar"
       ).join(" / ");
@@ -2087,36 +2086,6 @@ function prepSkillEquipmentEditor(prep, editor, role) {
       }, "ghost small"));
       card.appendChild(row);
 
-      const profileEditor = el("details", "skill-effect-profile-editor");
-      profileEditor.appendChild(el("summary", "", "编辑此订单方案的技能效果档案"));
-      const editableProfile = plan.effectProfile ?? {};
-      const profileFields = el("div", "loadout-fields");
-      profileFields.appendChild(prepOptionalNumber("效果倍率", editableProfile.effectMultiplier, (value) => {
-        plan.effectProfile = { ...(plan.effectProfile ?? {}), effectMultiplier: value };
-      }, 0.05, 0.01));
-      profileFields.appendChild(prepOptionalNumber("效果数值（覆盖倍率）", editableProfile.value, (value) => {
-        plan.effectProfile = { ...(plan.effectProfile ?? {}), value };
-      }, 1, 1));
-      profileFields.appendChild(prepOptionalNumber("作用距离", editableProfile.range, (value) => {
-        plan.effectProfile = { ...(plan.effectProfile ?? {}), range: value };
-      }, 1, 0));
-      profileFields.appendChild(prepOptionalNumber("最大目标数", editableProfile.maxTargets, (value) => {
-        plan.effectProfile = { ...(plan.effectProfile ?? {}), maxTargets: value };
-      }, 1, 1));
-      profileFields.appendChild(prepSelect("效果类型", editableProfile.effect ?? "", [
-        { value: "", label: "继承技能模板" }, { value: "Damage", label: "攻击" }, { value: "Heal", label: "回复" },
-      ], (value) => { plan.effectProfile = { ...(plan.effectProfile ?? {}), effect: value || null }; }));
-      profileFields.appendChild(prepSelect("目标阵营", editableProfile.targetSide ?? "", [
-        { value: "", label: "继承技能模板" }, { value: "Enemy", label: "敌方" }, { value: "Ally", label: "己方" },
-      ], (value) => { plan.effectProfile = { ...(plan.effectProfile ?? {}), targetSide: value || null }; }));
-      profileFields.appendChild(prepSelect("目标模式", editableProfile.targetMode ?? "", [
-        { value: "", label: "继承技能模板" }, { value: "Single", label: "单体" }, { value: "Group", label: "群体" }, { value: "Random", label: "随机" },
-      ], (value) => { plan.effectProfile = { ...(plan.effectProfile ?? {}), targetMode: value || null }; }));
-      profileFields.appendChild(prepSelect("允许自我目标", editableProfile.allowSelf == null ? "" : String(editableProfile.allowSelf), [
-        { value: "", label: "继承技能模板" }, { value: "true", label: "允许" }, { value: "false", label: "禁止" },
-      ], (value) => { plan.effectProfile = { ...(plan.effectProfile ?? {}), allowSelf: value === "" ? null : value === "true" }; }));
-      profileEditor.appendChild(profileFields);
-      card.appendChild(profileEditor);
     }
     const used = new Set(plans.map(plan => plan.orderDefinitionId));
     const options = (prep.orders ?? []).map(order => ({
@@ -2133,13 +2102,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
           skillInstanceId: skill.instanceId,
           planId: `${skill.instanceId}/plan:${orderDefinitionId}`,
           orderDefinitionId,
-          difficulty: (() => {
-            const totalJars = (order.requirements ?? []).reduce((sum, requirement) => sum + requirement.count, 0);
-            const definition = prepSkill(prep, skill.definitionId);
-            const tiers = (definition?.powerTiers ?? []).filter(tier => tier.minimumTotalJars <= totalJars)
-              .sort((a, b) => a.minimumTotalJars - b.minimumTotalJars || a.difficulty - b.difficulty);
-            return tiers.at(-1)?.difficulty ?? order.difficulty;
-          })(),
+          difficulty: order.difficulty ?? 0,
         });
         render();
       }));
