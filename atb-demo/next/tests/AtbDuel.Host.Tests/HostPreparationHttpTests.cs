@@ -42,6 +42,9 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(PlayerSide.Player0, initialCollection.Owner);
         Assert.Equal(preparation.Roles.Count, initialCollection.Characters.Count);
         Assert.Equal(initialCollection.Characters.Count, initialCollection.Characters.Select(character => character.CharacterInstanceId).Distinct(StringComparer.Ordinal).Count());
+        var initialSkillInstanceIds = preparation.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray();
+        Assert.NotEmpty(initialSkillInstanceIds);
+        Assert.Equal(initialSkillInstanceIds.Length, initialSkillInstanceIds.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(30, preparation.Roles.Count);
         Assert.Equal(18, preparation.Weapons.Count);
         Assert.NotEmpty(preparation.WeaponCategories);
@@ -119,6 +122,8 @@ public sealed class HostPreparationHttpTests
         Assert.Null(locked0.State.View);
         Assert.Equal(PreparationStage.PreparingPlayer1, locked0.State.Preparation!.View.Stage);
         Assert.Equal(PlayerSide.Player1, locked0.State.Preparation.View.ActingSeat);
+        var player1SkillInstanceIds = locked0.State.Preparation.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray();
+        Assert.NotEqual(initialSkillInstanceIds, player1SkillInstanceIds);
         Assert.True(locked0.State.Preparation.View.Player0Locked);
         Assert.False(locked0.State.Preparation.View.Player1Locked);
         Assert.False(locked0.State.Preparation.View.CanStartBattle);
@@ -732,6 +737,7 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(persistedCharacter.CharacterInstanceId, persistedCharacter.Loadout!.CharacterInstanceId);
         Assert.Equal(persistedCharacter.RoleId, persistedCharacter.Loadout.RoleId);
         Assert.Equal(persistedCharacter.Loadout.CurrentWeaponId, player0.Single(pick => pick.CharacterInstanceId == createdCharacter.CharacterInstanceId).CurrentWeaponId);
+        Assert.Equal(initialSkillInstanceIds, reset.Preparation!.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray());
     }
 
 }
