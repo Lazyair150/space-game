@@ -278,7 +278,7 @@ public static class SkillPowerTierResolver
                 errors.Add($"Skill '{definition.Id}' declares level {tier.Level} more than once.");
         }
 
-        var orderedLevels = (definition.PowerTiers ?? []).Where(tier => tier.Level > 0).OrderBy(tier => tier.Level).ToArray();
+        var orderedLevels = (definition.PowerTiers ?? []).Where(tier => tier is not null && tier.Level > 0).OrderBy(tier => tier.Level).ToArray();
         for (var index = 1; index < orderedLevels.Length; index++)
         {
             if (orderedLevels[index].MinimumTotalJars <= orderedLevels[index - 1].MinimumTotalJars)
