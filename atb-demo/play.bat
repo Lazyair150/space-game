@@ -139,7 +139,7 @@ goto web_ready
 :verify_page_powershell
 powershell -NoProfile -Command "try { $a = Invoke-WebRequest -UseBasicParsing -Uri '%URL%' -TimeoutSec 2; $b = Invoke-WebRequest -UseBasicParsing -Uri '%URL%app.js' -TimeoutSec 2; if ($a.StatusCode -eq 200 -and $b.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>nul
 if errorlevel 1 goto page_missing
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0verify-host.ps1" -Url "%URL%"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0verify-host.ps1" -Url "%URL%" -HostDll "%HOST_DLL%"
 if errorlevel 1 goto page_missing
 goto web_ready
 
