@@ -46,12 +46,12 @@ try {
     while (Date.now() < deadline) {
       const tabs = [...document.querySelectorAll(".prep-workbench-tab")].map(node => node.textContent.trim());
       const roleSelect = document.querySelector(".roster-slot .prep-tab-fields:not([hidden]) select");
-      if (tabs.length === 4 && roleSelect && document.querySelector("#prepRoot .roster-slot")) return { tabs, roleOptions: [...roleSelect.options].filter(option => option.value).length };
+      if (tabs.length === 5 && roleSelect && document.querySelector("#prepRoot .roster-slot")) return { tabs, roleOptions: [...roleSelect.options].filter(option => option.value).length };
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     return { tabs: [...document.querySelectorAll(".prep-workbench-tab")].map(node => node.textContent.trim()), roleOptions: 0 };
   })()`);
-  const expectedTabs = ["角色与阵容", "武器配置", "资源系统", "技能与订单"];
+  const expectedTabs = ["我的角色队伍", "战场布阵", "武器配置", "资源系统", "技能与订单"];
   if (JSON.stringify(boot.tabs) !== JSON.stringify(expectedTabs) || !boot.roleOptions) throw new Error("Preparation navigation or role catalog missing: " + JSON.stringify(boot));
 
   const roleChosen = await evaluate(`(() => {
@@ -137,5 +137,29 @@ try {
   })()`);
   if (!saved || saved.roleId !== roleChosen || saved.currentWeaponId !== currentWeapon || saved.reserveWeaponId !== reserveWeapon || saved.currentWeaponId === saved.reserveWeaponId || !saved.currentWeaponSkillInstanceIds.includes(skills.selectedSkillId))
     throw new Error("Configuration did not persist to Host: " + JSON.stringify({ saved, roleChosen, currentWeapon, reserveWeapon, selectedSkillId: skills.selectedSkillId }));
-  console.log("Preparation browser E2E passed: role, current/reserve weapons, public skill inventory installation, automatic Jar-level display, resource workspace, order workspace and persisted Authority configuration.");
+
+  await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "战场布阵").click(); return true; })()`);
+  const formationChoice = await evaluate(`(() => {
+    const slot = document.querySelector(".formation-slot");
+    const select = slot?.querySelector("select");
+    if (!select) throw new Error("Independent battlefield formation selector missing.");
+    const option = [...select.options].find(item => item.value && Number(item.value) !== Number(slot.querySelector(".formation-position-value")?.textContent.match(/当前权威站位：(\\d+)/)?.[1]));
+    if (!option) throw new Error("No alternate battlefield position available.");
+    select.value = option.value; select.dispatchEvent(new Event("change", { bubbles: true }));
+    return Number(option.value);
+  })()`);
+  await evaluate(`(() => { const save = [...document.querySelectorAll(".formation-slot button")].find(node => node.textContent.trim() === "保存此角色的战场位置"); if (!save || save.disabled) throw new Error("Independent formation save control missing or disabled."); save.click(); return true; })()`);
+  const formationSaved = await evaluate(`(async () => {
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state")).json();
+      const slot = current.preparation?.view?.draftSlots?.[0];
+      if (slot?.cell === ${formationChoice}) return { cell: slot.cell, roleId: slot.roleId, currentWeaponId: slot.currentWeaponId };
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return null;
+  })()`);
+  if (!formationSaved || formationSaved.cell !== formationChoice || formationSaved.roleId !== saved.roleId || formationSaved.currentWeaponId !== saved.currentWeaponId)
+    throw new Error("Independent formation update changed character identity/loadout or failed: " + JSON.stringify({ formationSaved, formationChoice, saved }));
+  console.log("Preparation browser E2E passed: character creation/loadout, separate battlefield position assignment, skill inventory, resource workspace, order workspace and persisted Authority configuration.");
 } finally { socket.close(); }
