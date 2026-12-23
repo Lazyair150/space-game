@@ -101,7 +101,7 @@ internal sealed class PlayerCharacterCollectionStore
     public void SaveSkillInventory(PlayerSide owner, SkillLibrary inventory)
     {
         ArgumentNullException.ThrowIfNull(inventory);
-        var expectedLibraryId = owner == PlayerSide.Player0 ? "seat:p0" : "seat:p1";
+        var expectedLibraryId = owner == PlayerSide.Player0 ? "seat:0" : "seat:1";
         var instances = inventory.Instances.ToList();
         foreach (var instance in instances)
         {
@@ -175,7 +175,7 @@ internal sealed class PlayerCharacterCollectionStore
             if (!Enum.IsDefined(persisted.Owner) || _skillInventories.ContainsKey(persisted.Owner))
                 throw new InvalidDataException("Player character collection contains duplicate or invalid skill-library ownership.");
             var library = new SkillLibrary(persisted.Instances);
-            var expectedLibraryId = persisted.Owner == PlayerSide.Player0 ? "seat:p0" : "seat:p1";
+            var expectedLibraryId = persisted.Owner == PlayerSide.Player0 ? "seat:0" : "seat:1";
             if (library.Instances.Any(instance =>
                     instance.Owner.Kind != SkillOwnerKind.PublicLibrary
                     || !string.Equals(instance.Owner.OwnerId, expectedLibraryId, StringComparison.Ordinal)
