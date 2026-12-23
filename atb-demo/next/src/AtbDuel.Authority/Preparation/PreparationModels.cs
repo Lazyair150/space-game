@@ -126,7 +126,7 @@ public sealed record PreparationCompileResult(
     PreparationRejectCode Reject,
     AuthoritySession? Session);
 
-/// <summary>Seat-private public-inventory entry. Slot selections reference InstanceId without copying the instance.</summary>
+/// <summary>Seat-private public-inventory entry. Level is legacy instance metadata; effect level is resolved per delivered order from Jar demand.</summary>
 public sealed record PreparationSkillInstanceView(
     string InstanceId,
     string DefinitionId,
@@ -143,5 +143,5 @@ public sealed record PreparationSkillOrderPlanSelection(
     int Difficulty,
     SkillEffectProfileDefinition? EffectProfile = null);
 
-/// <summary>Configured level of one concrete public SkillInstance.</summary>
+/// <summary>Legacy request field retained for compatibility; the Authority ignores manual instance-level selections.</summary>
 public sealed record PreparationSkillLevelSelection(string SkillInstanceId, int Level);
