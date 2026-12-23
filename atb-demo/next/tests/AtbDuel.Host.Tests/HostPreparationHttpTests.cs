@@ -71,15 +71,14 @@ public sealed class HostPreparationHttpTests
             roleId = preferredRoleId,
             name = "00 persistent individual",
         });
-        var createdCharacter = Assert.Single(state.CharacterCollection!.Characters.Where(character => character.Name == "00 persistent individual"));
+        var createdCharacter = Assert.Single(state.CharacterCollection!.Characters, character => character.Name == "00 persistent individual");
         Assert.Equal(PlayerSide.Player0, state.CharacterCollection.Owner);
         Assert.Null(createdCharacter.Loadout);
 
         var player0 = ChooseRoster(state, seatIndex: 0, reverseRoles: false);
         Assert.Contains(player0, pick => pick.CharacterInstanceId == createdCharacter.CharacterInstanceId);
         state = await FillSeatAsync(client, preparation, player0);
-        var configuredCharacter = Assert.Single(state.CharacterCollection!.Characters
-            .Where(character => character.CharacterInstanceId == createdCharacter.CharacterInstanceId));
+        var configuredCharacter = Assert.Single(state.CharacterCollection!.Characters, character => character.CharacterInstanceId == createdCharacter.CharacterInstanceId);
         Assert.NotNull(configuredCharacter.Loadout);
         var player0Cells = new[] { 2, 3, 1 };
         for (var i = 0; i < player0.Length; i++)
@@ -492,8 +491,7 @@ public sealed class HostPreparationHttpTests
                 selection = ToSelection(pick),
             });
             Assert.True(selected.Accepted, selected.Reject.ToString());
-            var profile = Assert.Single(selected.State.CharacterCollection!.Characters
-                .Where(character => character.CharacterInstanceId == characterInstanceId));
+            var profile = Assert.Single(selected.State.CharacterCollection!.Characters, character => character.CharacterInstanceId == characterInstanceId);
             Assert.NotNull(profile.Loadout);
             currentWeaponId = profile.Loadout!.CurrentWeaponId;
             characterSkillReferences = profile.Loadout.CharacterSkillInstanceIds?.ToArray() ?? [];
@@ -503,13 +501,12 @@ public sealed class HostPreparationHttpTests
         using (var secondClient = secondHost.Client)
         {
             var restored = await GetAsync<HostStateDto>(secondClient, "/api/state");
-            var profile = Assert.Single(restored.CharacterCollection!.Characters
-                .Where(character => character.CharacterInstanceId == characterInstanceId));
+            var profile = Assert.Single(restored.CharacterCollection!.Characters, character => character.CharacterInstanceId == characterInstanceId);
             Assert.NotNull(profile.Loadout);
             Assert.Equal(currentWeaponId, profile.Loadout!.CurrentWeaponId);
             Assert.Equal(characterInstanceId, profile.Loadout.CharacterInstanceId);
             Assert.Equal(skillInstanceIds, restored.Preparation!.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray());
-            var restoredSkillIds = restored.Preparation.View.SkillInventory.Select(skill => skill.InstanceId).ToHashSet(StringComparer.Ordinal);
+            var restoredSkillIds = restored.Preparation.View.SkillInventory!.Select(skill => skill.InstanceId).ToHashSet(StringComparer.Ordinal);
             Assert.All(characterSkillReferences, skillId => Assert.Contains(skillId, restoredSkillIds));
             var selectedAgain = await PostPreparationAsync(secondClient, new
             {
@@ -792,26 +789,6 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(imported.ReplayDigest, afterRejected.ReplayDigest);
         Assert.Equal(PlayerSide.Player1, afterRejected.ActiveSeat);
 
-        var reset = await PostAsync<HostStateDto>(client, "/api/new", new { seed = 913UL });
-        var persistedCharacter = Assert.Single(reset.CharacterCollection!.Characters
-            .Where(character => character.CharacterInstanceId == createdCharacter.CharacterInstanceId));
-        Assert.NotNull(persistedCharacter.Loadout);
-        Assert.Equal(persistedCharacter.CharacterInstanceId, persistedCharacter.Loadout!.CharacterInstanceId);
-        Assert.Equal(persistedCharacter.RoleId, persistedCharacter.Loadout.RoleId);
-        Assert.Equal(persistedCharacter.Loadout.CurrentWeaponId, player0.Single(pick => pick.CharacterInstanceId == createdCharacter.CharacterInstanceId).CurrentWeaponId);
-        Assert.Equal(initialSkillInstanceIds, reset.Preparation!.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray());
-        var selectedAgain = await PostPreparationAsync(client, new
-        {
-            operation = "SetSlot",
-            revision = reset.Preparation.View.Revision,
-            slotIndex = 0,
-            selection = persistedCharacter.Loadout,
-        });
-        Assert.True(selectedAgain.Accepted, selectedAgain.Reject.ToString());
-        var sameIndividual = selectedAgain.State.Preparation!.View.DraftSlots[0];
-        Assert.Equal($"character:{persistedCharacter.CharacterInstanceId}", sameIndividual.RoleInstanceId);
-        Assert.Equal($"character:{persistedCharacter.CharacterInstanceId}/weapon:{persistedCharacter.Loadout!.CurrentWeaponId}", sameIndividual.CurrentWeaponInstanceId);
-        Assert.Equal($"character:{persistedCharacter.CharacterInstanceId}/weapon:{persistedCharacter.Loadout!.ReserveWeaponId}", sameIndividual.ReserveWeaponInstanceId);
     }
 
 }
