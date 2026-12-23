@@ -99,7 +99,7 @@ try {
     const cardText = skillCard?.textContent ?? "";
     const skillDefinition = (hostState.preparation?.skills ?? []).find(item => item.id === weaponSkill.definitionId);
     const projectedDefinition = weaponSkill.definition ?? skillDefinition;
-    const tierThresholdsVisible = /Lv\.\d+/.test(cardText) && /(Jar|罐)/.test(cardText);
+    const tierThresholdsVisible = /Lv\\.\\d+/.test(cardText) && /(Jar|罐)/.test(cardText);
     return {
       sections: sections.length,
       inventory: inventory.length,
