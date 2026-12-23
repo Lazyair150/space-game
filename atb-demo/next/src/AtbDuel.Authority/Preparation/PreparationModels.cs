@@ -52,7 +52,7 @@ public sealed record PreparationOrderSelection(
     OrderModuleDefinition Definition,
     bool Enabled = true);
 
-/// <summary>Atomic selection for one roster slot. Empty slots are represented by absence in the session, never by placeholder IDs.</summary>
+/// <summary>Character/loadout configuration for one roster slot. Cell is a legacy default-placement hint only; the authoritative formation is changed independently through PreparationSession.SetPosition.</summary>
 public sealed record PreparationSlotSelection(
     string RoleId,
     int Cell,
