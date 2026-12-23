@@ -58,7 +58,7 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(0, incomplete.State.Preparation!.View.Revision);
         Assert.Null(incomplete.State.View);
 
-        var player0 = ChooseRoster(preparation, seatIndex: 0, reverseRoles: false);
+        var player0 = ChooseRoster(state, seatIndex: 0, reverseRoles: false);
         state = await FillSeatAsync(client, preparation, player0);
         var player0Cells = new[] { 2, 3, 1 };
         for (var i = 0; i < player0.Length; i++)
@@ -131,7 +131,7 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(PreparationRejectCode.IncompleteRoster, incomplete1.Reject);
         Assert.Equal(staleWrite.State.Preparation.View.Revision, incomplete1.State.Preparation!.View.Revision);
 
-        var player1 = ChooseRoster(preparation, seatIndex: 1, reverseRoles: true);
+        var player1 = ChooseRoster(locked0.State, seatIndex: 1, reverseRoles: true);
         state = await FillSeatAsync(client, preparation, player1, state: staleWrite.State);
         var player1Cells = new[] { 5, 6, 4 };
         for (var i = 0; i < player1.Length; i++)
@@ -350,7 +350,7 @@ public sealed class HostPreparationHttpTests
         using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false);
         using var client = host.Client;
         var catalog = (await GetAsync<HostStateDto>(client, "/api/state")).Preparation!;
-        var player0 = ChooseRoster(catalog, seatIndex: 0, reverseRoles: false);
+        var player0 = ChooseRoster(initial, seatIndex: 0, reverseRoles: false);
         var player1 = ChooseRoster(catalog, seatIndex: 1, reverseRoles: true);
         var state = await FillSeatAsync(client, catalog, player0);
         var locked0 = await PostPreparationAsync(client, new
@@ -434,8 +434,11 @@ public sealed class HostPreparationHttpTests
         return state;
     }
 
-    private static Pick[] ChooseRoster(HostPreparationDto catalog, int seatIndex, bool reverseRoles)
+    private static Pick[] ChooseRoster(HostStateDto state, int seatIndex, bool reverseRoles)
     {
+        var catalog = Assert.IsType<HostPreparationDto>(state.Preparation);
+        var collection = Assert.IsType<HostCharacterCollectionDto>(state.CharacterCollection);
+        Assert.Equal(seatIndex == 0 ? PlayerSide.Player0 : PlayerSide.Player1, collection.Owner);
         var roles = reverseRoles ? catalog.Roles.Reverse() : catalog.Roles;
         var usedWeapons = new HashSet<string>(StringComparer.Ordinal);
         var picks = new List<Pick>(3);
@@ -456,6 +459,8 @@ public sealed class HostPreparationHttpTests
                 continue;
             }
 
+            var character = collection.Characters.FirstOrDefault(item => item.RoleId == role.Id);
+            Assert.NotNull(character);
             foreach (var weapon in allowed)
             {
                 usedWeapons.Add(weapon.Id);
@@ -470,7 +475,8 @@ public sealed class HostPreparationHttpTests
                 role.Name,
                 role.MaxHp,
                 allowed[0].Id,
-                allowed[1].Id));
+                allowed[1].Id,
+                character!.CharacterInstanceId));
         }
 
         Assert.Equal(3, picks.Count);
@@ -480,6 +486,7 @@ public sealed class HostPreparationHttpTests
 
     private static object ToSelection(Pick pick) => new
     {
+        characterInstanceId = pick.CharacterInstanceId,
         roleId = pick.RoleId,
         cell = pick.Cell,
         currentWeaponId = pick.CurrentWeaponId,
@@ -517,6 +524,7 @@ public sealed class HostPreparationHttpTests
         Assert.Null(slot.CurrentWeaponName);
         Assert.Null(slot.ReserveWeaponId);
         Assert.Null(slot.ReserveWeaponName);
+        Assert.Null(slot.CharacterInstanceId);
     }
 
     private static void AssertMatchesRevealed(
@@ -534,6 +542,7 @@ public sealed class HostPreparationHttpTests
             Assert.Equal(expected.RoleId, actual.RoleId);
             Assert.Equal(expected.RoleName, actual.RoleName);
             Assert.Equal(expected.CurrentWeaponId, actual.CurrentWeaponId);
+            Assert.Equal(expected.CharacterInstanceId, actual.CharacterInstanceId);
         }
     }
 
@@ -591,7 +600,8 @@ public sealed class HostPreparationHttpTests
         string RoleName,
         int MaxHp,
         string CurrentWeaponId,
-        string ReserveWeaponId);
+        string ReserveWeaponId,
+        string CharacterInstanceId);
     [Fact]
     public async Task Hotseat_transcript_replay_enforces_handoff_and_recorded_active_seat()
     {
