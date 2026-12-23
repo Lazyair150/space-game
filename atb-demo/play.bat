@@ -132,7 +132,7 @@ goto web_timeout
 :verify_page_curl
 curl --fail --silent --max-time 2 -o nul "%URL%" >nul 2>nul
 if errorlevel 1 goto page_missing
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0verify-host.ps1" -Url "%URL%"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0verify-host.ps1" -Url "%URL%" -HostDll "%HOST_DLL%"
 if errorlevel 1 goto page_missing
 goto web_ready
 
