@@ -11,7 +11,7 @@ const [pageResponse, buildResponse] = await Promise.all([
 if (!pageResponse.ok || !buildResponse.ok) throw new Error("Host did not expose its page and runtime identity endpoint.");
 const pageHtml = await pageResponse.text();
 const buildIdentity = await buildResponse.json();
-const assetVersion = pageHtml.match(/app\\.js\\?v=([a-f0-9]{64})/);
+const assetVersion = pageHtml.match(/app[.]js[?]v=([a-f0-9]{64})/);
 if (!assetVersion) throw new Error("Served index.html does not reference a content-addressed app.js asset.");
 if (assetVersion[1] !== buildIdentity.appJsSha256) throw new Error("HTML cache key does not match Host app.js SHA-256.");
 const assetResponse = await fetch(baseUrl + "/app.js?v=" + buildIdentity.appJsSha256, { cache: "no-store" });
