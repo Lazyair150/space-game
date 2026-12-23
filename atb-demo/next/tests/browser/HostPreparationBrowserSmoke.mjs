@@ -55,25 +55,35 @@ try {
   if (JSON.stringify(boot.tabs) !== JSON.stringify(expectedTabs) || !boot.roleOptions) throw new Error("Preparation navigation or role catalog missing: " + JSON.stringify(boot));
 
   await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "我的角色库").click(); return true; })()`);
+  const uniqueCharacterName = "browser owned individual " + Date.now();
   const createdCharacter = await evaluate(`(async () => {
     const roleSelect = document.querySelector(".character-create-card select");
     const nameInput = document.querySelector(".character-create-card input");
     const createButton = [...document.querySelectorAll(".character-create-card button")].find(node => node.textContent.includes("创建并加入"));
     if (!roleSelect || !nameInput || !createButton) throw new Error("Persistent character creation controls missing.");
-    nameInput.value = "browser owned individual";
+    nameInput.value = ${JSON.stringify(uniqueCharacterName)};
     nameInput.dispatchEvent(new Event("input", { bubbles: true }));
     createButton.click();
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
       const current = await (await fetch("/api/state")).json();
-      const character = current.characterCollection?.characters?.find(item => item.name === "browser owned individual");
+      const character = current.characterCollection?.characters?.find(item => item.name === ${JSON.stringify(uniqueCharacterName)});
       if (character) return { id: character.characterInstanceId, roleId: character.roleId, owner: current.characterCollection.owner };
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     throw new Error("New character individual was not persisted by the Host.");
   })()`);
   if (!createdCharacter.id || createdCharacter.owner !== "Player0") throw new Error("Character creation returned an invalid owner or identity: " + JSON.stringify(createdCharacter));
-  await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "本场参战队伍").click(); return true; })()`);
+  await evaluate(`(async () => {
+    [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "本场参战队伍").click();
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      const select = document.querySelector(".roster-slot select");
+      if (select && [...select.options].some(option => option.value === ${JSON.stringify(createdCharacter.id)})) return true;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    throw new Error("New character was not rendered as a selectable roster individual.");
+  })()`);
   const roleChosen = await evaluate(`(() => {
     const select = document.querySelector(".roster-slot select");
     const option = [...select.options].find(item => item.value === ${JSON.stringify(createdCharacter.id)} && !item.disabled);
