@@ -138,7 +138,13 @@ internal static class AuthoritySkillCatalog
             return null;
         }
 
-        return ToProjectedOrderSkill(skill, order.Definition.Difficulty);
+        if (skill.PowerTiers is { Count: > 0 })
+        {
+            var tier = SkillPowerTierResolver.ResolveForResourceDemand(skill, order.Definition.Requirements);
+            return tier is null ? null : ToProjectedOrderSkill(skill, tier.Difficulty);
+        }
+
+        return ToProjectedOrderSkill(skill);
     }
 
     public static OrderSkillSpec? ResolveOrderSkill(
