@@ -14,6 +14,7 @@ public sealed class PreparationSession
     public const int SupportedWeaponsPerUnit = 2;
 
     private sealed record Selection(
+        string CharacterInstanceId,
         string RoleId,
         string CurrentWeaponId,
         string ReserveWeaponId,
@@ -149,9 +150,10 @@ public sealed class PreparationSession
                         selection.CharacterSkillInstanceIds.Select(id => id.Value).ToArray(),
                         selection.CurrentWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
                         selection.ReserveWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
-                        $"unit:{seatIndex * _unitCapacity + i + 1}",
-                        $"unit:{seatIndex * _unitCapacity + i + 1}/weapon:1",
-                        $"unit:{seatIndex * _unitCapacity + i + 1}/weapon:2"));
+                        $"character:{selection.CharacterInstanceId}",
+                        $"character:{selection.CharacterInstanceId}/weapon:1",
+                        $"character:{selection.CharacterInstanceId}/weapon:2",
+                        selection.CharacterInstanceId));
                 }
             }
 
@@ -231,6 +233,9 @@ public sealed class PreparationSession
         }
 
         var seatIndex = SeatIndex(seat);
+        var characterInstanceId = string.IsNullOrWhiteSpace(selection.CharacterInstanceId)
+            ? $"legacy-seat:{seatIndex}:slot:{slotIndex}"
+            : selection.CharacterInstanceId.Trim();
         if (!TryResolveSkillAssignments(
                 seatIndex,
                 slotIndex,
@@ -254,9 +259,9 @@ public sealed class PreparationSession
                 continue;
             }
 
-            if (string.Equals(other.RoleId, selection.RoleId, StringComparison.Ordinal))
+            if (string.Equals(other.CharacterInstanceId, characterInstanceId, StringComparison.Ordinal))
             {
-                return Reject(PreparationRejectCode.DuplicateRole);
+                return Reject(PreparationRejectCode.DuplicateCharacter);
             }
 
             if (other.CurrentWeaponId == current.Id || other.ReserveWeaponId == current.Id
@@ -273,6 +278,7 @@ public sealed class PreparationSession
             return Reject(orderPlanReject);
 
         own[slotIndex] = new Selection(
+            characterInstanceId,
             role.Id,
             current.Id,
             reserve.Id,
@@ -440,6 +446,9 @@ public sealed class PreparationSession
                         MaxHp = role.MaxHp,
                         RoleId = role.Id,
                         RoleName = role.Name,
+                        RoleInstanceId = $"character:{selection.CharacterInstanceId}",
+                        CurrentWeaponInstanceId = $"character:{selection.CharacterInstanceId}/weapon:1",
+                        ReserveWeaponInstanceId = $"character:{selection.CharacterInstanceId}/weapon:2",
                         CurrentWeapon = ToDuelWeapon(current),
                         ReserveWeapon = ToDuelWeapon(reserve),
                         CharacterSkillInstanceIds = selection.CharacterSkillInstanceIds,
@@ -1083,7 +1092,8 @@ public sealed class PreparationSession
                     selection.RoleId,
                     _roles[selection.RoleId].Name,
                     selection.CurrentWeaponId,
-                    _weapons[selection.CurrentWeaponId].Name));
+                    _weapons[selection.CurrentWeaponId].Name,
+                    selection.CharacterInstanceId));
             }
         }
 
