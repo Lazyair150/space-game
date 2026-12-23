@@ -65,9 +65,10 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(0, incomplete.State.Preparation!.View.Revision);
         Assert.Null(incomplete.State.View);
 
+        var preferredRoleId = ChooseRoster(state, seatIndex: 0, reverseRoles: false)[0].RoleId;
         state = await PostAsync<HostStateDto>(client, "/api/collection/create", new
         {
-            roleId = preparation.Roles[0].Id,
+            roleId = preferredRoleId,
             name = "00 persistent individual",
         });
         var createdCharacter = Assert.Single(state.CharacterCollection!.Characters.Where(character => character.Name == "00 persistent individual"));
