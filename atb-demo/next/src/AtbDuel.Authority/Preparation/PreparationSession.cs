@@ -559,13 +559,8 @@ public sealed class PreparationSession
                 // trigger the skill until its actual Jar demand reaches level 1.
                 var normalizedPlan = plan;
 
-                if (byOrder.TryGetValue(plan.OrderDefinitionId, out var existing))
-                {
-                    if (existing.Difficulty != normalizedPlan.Difficulty)
-                        throw new InvalidOperationException(
-                            $"Skill '{skill.Id}' has conflicting public inventory order bindings for '{plan.OrderDefinitionId}'.");
+                if (byOrder.ContainsKey(plan.OrderDefinitionId))
                     continue;
-                }
                 byOrder.Add(plan.OrderDefinitionId, normalizedPlan);
             }
 
