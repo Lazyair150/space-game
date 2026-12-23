@@ -25,6 +25,7 @@ public enum PreparationRejectCode
     DuplicateWeapon,
     CellOutOfRange,
     CellOccupied,
+    PositionUnassigned,
     IncompleteRoster,
     StaleRevision,
     AlreadyConsumed,
