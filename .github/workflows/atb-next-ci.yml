@@ -110,3 +110,76 @@ jobs:
           node tests/browser/HostPreparationBrowserSmoke.mjs
       - name: Test
         run: dotnet test --solution AtbDuel.Next.slnx --configuration Release --no-build --no-restore
+
+  windows-launcher-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build playable Host
+        shell: pwsh
+        run: dotnet build atb-demo/next/src/AtbDuel.Host/AtbDuel.Host.csproj --configuration Release --nologo
+      - name: Restart stale Host and verify the served UI
+        shell: pwsh
+        run: |
+          $launcher = Join-Path $PWD 'atb-demo\play.bat'
+          $hostDll = [System.IO.Path]::GetFullPath((Join-Path $PWD 'atb-demo\next\src\AtbDuel.Host\bin\Release\net10.0\AtbDuel.Host.dll'))
+          $port = 5188
+          $uri = "http://127.0.0.1:$port"
+
+          function Get-HostListener {
+            $listeners = @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue)
+            if ($listeners.Count -eq 0) { return $null }
+            $pids = @($listeners | Select-Object -ExpandProperty OwningProcess -Unique)
+            if ($pids.Count -ne 1) { throw "Expected one Host process on port $port; found PIDs: $($pids -join ', ')" }
+            return [int]$pids[0]
+          }
+
+          function Wait-HostListener([int]$DifferentFrom = 0) {
+            $deadline = [DateTime]::UtcNow.AddSeconds(40)
+            do {
+              $pid = Get-HostListener
+              if ($null -ne $pid -and ($DifferentFrom -eq 0 -or $pid -ne $DifferentFrom)) { return $pid }
+              Start-Sleep -Milliseconds 250
+            } while ([DateTime]::UtcNow -lt $deadline)
+            throw "Host listener did not become ready on port $port."
+          }
+
+          try {
+            & $launcher --no-build --no-open --no-pause
+            if ($LASTEXITCODE -ne 0) { throw "First play.bat launch failed with exit code $LASTEXITCODE." }
+            $firstPid = Wait-HostListener
+            $firstProcess = Get-CimInstance Win32_Process -Filter "ProcessId = $firstPid"
+            if (-not $firstProcess.CommandLine.Contains($hostDll, [System.StringComparison]::OrdinalIgnoreCase)) {
+              throw "First listener is not the expected Host DLL: $($firstProcess.CommandLine)"
+            }
+
+            & $launcher --no-build --no-open --no-pause
+            if ($LASTEXITCODE -ne 0) { throw "Second play.bat launch failed with exit code $LASTEXITCODE." }
+            $secondPid = Wait-HostListener -DifferentFrom $firstPid
+            $secondProcess = Get-CimInstance Win32_Process -Filter "ProcessId = $secondPid"
+            if (-not $secondProcess.CommandLine.Contains($hostDll, [System.StringComparison]::OrdinalIgnoreCase)) {
+              throw "Replacement listener is not the expected Host DLL: $($secondProcess.CommandLine)"
+            }
+            if (Get-Process -Id $firstPid -ErrorAction SilentlyContinue) {
+              throw "Stale Host process $firstPid was not terminated."
+            }
+
+            $meta = Invoke-RestMethod "$uri/api/meta"
+            if (-not $meta.content.contentVersion) { throw "Current Host metadata did not return a content version." }
+            $html = (Invoke-WebRequest -UseBasicParsing "$uri/").Content
+            if ($html -notmatch 'app\.js\?v=20261223-skill-inventory-position-entities-2c7b3138') {
+              throw "The served page does not reference the expected cache-busted frontend asset."
+            }
+            $script = (Invoke-WebRequest -UseBasicParsing "$uri/app.js").Content
+            if ($script -notmatch '技能库与安装槽' -or $script -notmatch 'prepSkillEquipmentEditor') {
+              throw "The current skill inventory UI was not served by the restarted Host."
+            }
+            Write-Host "Launcher restart verified: PID $firstPid -> $secondPid; content $($meta.content.contentVersion); current UI asset served."
+          }
+          finally {
+            $pid = Get-HostListener
+            if ($null -ne $pid) { Stop-Process -Id $pid -Force -ErrorAction SilentlyContinue }
+          }
