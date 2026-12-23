@@ -181,5 +181,5 @@ jobs:
           }
           finally {
             $listenerPid = Get-HostListener
-            if ($null -ne $pid) { Stop-Process -Id $pid -Force -ErrorAction SilentlyContinue }
+            if ($null -ne $listenerPid) { Stop-Process -Id $listenerPid -Force -ErrorAction SilentlyContinue }
           }
