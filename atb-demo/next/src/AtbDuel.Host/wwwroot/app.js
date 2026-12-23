@@ -1950,7 +1950,7 @@ function prepOrderWire(item) {
 async function savePrepSlot(slot, editor, view) {
   if (busy) return;
   const role = (state.preparation.roles ?? []).find((item) => item.id === editor.roleId);
-  if (!editor.roleId || !editor.cell || !editor.currentWeaponId || !editor.reserveWeaponId) {
+  if (!editor.roleId || !editor.currentWeaponId || !editor.reserveWeaponId) {
     prepNotice = "保存前请补齐角色、当前武器与后备武器。战场位置请在「战场布阵」中单独安排。";
     render();
     return;
@@ -1984,7 +1984,7 @@ async function savePrepSlot(slot, editor, view) {
     slotIndex: slot.slotIndex,
     selection: {
       roleId: editor.roleId,
-      cell: Number(editor.cell),
+      cell: Number(editor.cell ?? 0),
       currentWeaponId: editor.currentWeaponId,
       reserveWeaponId: editor.reserveWeaponId,
       producers,
