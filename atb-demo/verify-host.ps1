@@ -9,6 +9,19 @@ param(
 $ErrorActionPreference = "Stop"
 $baseUrl = $Url.TrimEnd("/") + "/"
 
+function Get-FileSha256([string]$Path) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        return ([System.BitConverter]::ToString($sha.ComputeHash($stream))).Replace("-", "").ToLowerInvariant()
+    }
+    finally {
+        $stream.Dispose()
+        $sha.Dispose()
+    }
+}
+
+
 try {
     $build = Invoke-RestMethod -UseBasicParsing -Uri ($baseUrl + "api/build") -TimeoutSec 5
     foreach ($hashName in @("appJsSha256", "stylesCssSha256", "hostAssemblySha256")) {
@@ -35,8 +48,8 @@ try {
     try {
         Invoke-WebRequest -UseBasicParsing -Uri ($baseUrl + "app.js?v=" + $build.appJsSha256) -TimeoutSec 5 -OutFile $jsPath
         Invoke-WebRequest -UseBasicParsing -Uri ($baseUrl + "styles.css?v=" + $build.stylesCssSha256) -TimeoutSec 5 -OutFile $cssPath
-        $actualJsHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $jsPath).Hash.ToLowerInvariant()
-        $actualCssHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $cssPath).Hash.ToLowerInvariant()
+        $actualJsHash = (Get-FileSha256 $jsPath)
+        $actualCssHash = (Get-FileSha256 $cssPath)
         if ($actualJsHash -ne $build.appJsSha256) {
             throw "Fetched app.js bytes do not match the Host-reported SHA-256."
         }
@@ -51,7 +64,7 @@ try {
     if (-not (Test-Path -LiteralPath $HostDll -PathType Leaf)) {
         throw "Expected Host assembly does not exist: $HostDll"
     }
-    $localAssemblyHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $HostDll).Hash.ToLowerInvariant()
+    $localAssemblyHash = (Get-FileSha256 $HostDll)
     if ($localAssemblyHash -ne $build.hostAssemblySha256) {
         throw "Running Host assembly hash does not match the DLL at the launcher path."
     }
