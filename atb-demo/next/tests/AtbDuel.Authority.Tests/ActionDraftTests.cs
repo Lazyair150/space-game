@@ -129,6 +129,27 @@ public sealed class ActionDraftTests
     }
 
     [Fact]
+    public void Action_candidates_expose_adjacent_occupied_ally_position_as_a_swap_target()
+    {
+        using var session = AuthorityFixtures.NewSession(
+            7,
+            AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 10),
+            AuthorityFixtures.Unit(2, PlayerSide.Player0, 2, baseTick: 10, maxHp: 10),
+            AuthorityFixtures.Unit(3, PlayerSide.Player1, 4, baseTick: 5, maxHp: 10));
+        AuthorityFixtures.BindBoth(session);
+        ReachPendingPlayer0(session);
+
+        var candidates = session.GetActionCandidates(PlayerSide.Player0)
+            .Where(candidate => candidate.ActionId == "prep.swap")
+            .ToArray();
+
+        var swap = Assert.Single(candidates, candidate => candidate.TargetPositionId == "P0-2");
+        Assert.Equal(2, swap.TargetUnitId);
+        Assert.Equal(3, session.GetView(ViewerScope.Player0).Battle.Units.Single(unit => unit.UnitId == 1).Cell);
+        Assert.Equal(2, session.GetView(ViewerScope.Player0).Battle.Positions.Single(position => position.Id == "P0-2").OccupantUnitId);
+    }
+
+    [Fact]
     public void Draft_previews_and_confirms_move_to_an_adjacent_empty_position()
     {
         using var session = Duel();
