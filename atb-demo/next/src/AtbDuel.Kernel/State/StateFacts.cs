@@ -416,7 +416,7 @@ internal static class ActionSourceDeriver
                 // Position exchange is available whenever the actor has an adjacent position.
                 // The destination may be empty; an ally is not a prerequisite for movement.
                 var currentPosition = state.Battle.PositionFor(actorId);
-                if (currentPosition is { AdjacentPositionIds.Count: > 0 })
+                if (currentPosition is not null && currentPosition.AdjacentPositionIds.Count > 0)
                     Add(action.ActionId, "position-exchange");
             }
         }
