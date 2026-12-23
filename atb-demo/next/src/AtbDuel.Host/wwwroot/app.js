@@ -2060,6 +2060,19 @@ function prepSkillEquipmentEditor(prep, editor, role) {
     head.appendChild(el("strong", "", skill.name));
     head.appendChild(el("span", "mono muted", `${skill.kind} · ${skill.instanceId}`));
     card.appendChild(head);
+    const skillArchiveDefinition = prepSkill(prep, skill.definitionId);
+    const skillArchiveTiers = [...(skillArchiveDefinition?.powerTiers ?? [])].sort((a, b) =>
+      (a.level > 0 ? a.level : a.minimumTotalJars) - (b.level > 0 ? b.level : b.minimumTotalJars)
+    );
+    const archiveText = skillArchiveTiers.length
+      ? skillArchiveTiers.map((tier, index) => {
+          const profile = tier.effectProfile ?? {};
+          const level = tier.level > 0 ? tier.level : index + 1;
+          const value = profile.value ?? tier.value ?? skillArchiveDefinition.value;
+          return `Lv.${level} ≥ ${tier.minimumTotalJars} Jar · ${profile.effect ?? skillArchiveDefinition.effect} ${value}`;
+        }).join("；")
+      : "未配置技能等级效果档案";
+    card.appendChild(el("div", "loadout-sub skill-tier-archive", "技能等级档案：" + archiveText));
     const plans = editor.skillOrderPlans.filter(plan => plan.skillInstanceId === skill.instanceId);
     if (plans.length === 0) card.appendChild(el("div", "loadout-empty", "尚未配置启动订单方案。"));
     for (const plan of plans) {
