@@ -169,15 +169,22 @@ jobs:
 
             $meta = Invoke-RestMethod "$uri/api/meta"
             if (-not $meta.content.contentVersion) { throw "Current Host metadata did not return a content version." }
+            $build = Invoke-RestMethod "$uri/api/build"
             $html = (Invoke-WebRequest -UseBasicParsing "$uri/").Content
-            if ($html -notmatch 'app\.js\?v=20261223-skill-inventory-position-entities-2c7b3138') {
-              throw "The served page does not reference the expected cache-busted frontend asset."
+            if ($html -notmatch ("app[.]js[?]v=" + [regex]::Escape($build.appJsSha256)) -or
+                $html -notmatch ("styles[.]css[?]v=" + [regex]::Escape($build.stylesCssSha256))) {
+              throw "The served page does not reference the exact frontend assets reported by the running Host."
             }
-            $script = (Invoke-WebRequest -UseBasicParsing "$uri/app.js").Content
-            if ($script -notmatch '技能库与安装槽' -or $script -notmatch 'prepSkillEquipmentEditor') {
+            $scriptResponse = Invoke-WebRequest -UseBasicParsing "$uri/app.js?v=$($build.appJsSha256)"
+            $scriptBytes = [System.Text.Encoding]::UTF8.GetBytes($scriptResponse.Content)
+            $scriptHash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($scriptBytes)).ToLowerInvariant()
+            if ($scriptHash -ne $build.appJsSha256) {
+              throw "The downloaded app.js does not match the running Host asset hash."
+            }
+            if ($scriptResponse.Content -notmatch '技能库与安装槽' -or $scriptResponse.Content -notmatch 'prepSkillEquipmentEditor') {
               throw "The current skill inventory UI was not served by the restarted Host."
             }
-            Write-Host "Launcher restart verified: PID $firstPid -> $secondPid; content $($meta.content.contentVersion); current UI asset served."
+            Write-Host "Launcher restart verified: PID $firstPid -> $secondPid; build $($build.buildId); content $($meta.content.contentVersion); app.js $scriptHash."
           }
           finally {
             $listenerPid = Get-HostListener
