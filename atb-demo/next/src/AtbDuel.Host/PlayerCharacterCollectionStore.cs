@@ -120,7 +120,8 @@ internal sealed class PlayerCharacterCollectionStore
         if (!_roles.TryGetValue(roleId, out var role))
             throw new ArgumentException($"Unknown role template '{roleId}'.", nameof(roleId));
 
-        var displayName = string.IsNullOrWhiteSpace(name) ? role.Name : name.Trim();
+        var ordinal = _characters.Values.Count(character => character.Owner == owner && character.RoleId == roleId) + 1;
+        var displayName = string.IsNullOrWhiteSpace(name) ? $"{role.Name} #{ordinal}" : name.Trim();
         if (displayName.Length > 48)
             throw new ArgumentException("Character name cannot exceed 48 characters.", nameof(name));
 
@@ -151,6 +152,8 @@ internal sealed class PlayerCharacterCollectionStore
             ?? throw new InvalidDataException("Player character collection file is empty or invalid.");
         if (document.SchemaVersion is not (1 or 2))
             throw new InvalidDataException($"Unsupported player character collection schema: {document.SchemaVersion}.");
+        if (document.Characters is null)
+            throw new InvalidDataException("Player character collection is missing its character records.");
 
         foreach (var character in document.Characters)
         {
