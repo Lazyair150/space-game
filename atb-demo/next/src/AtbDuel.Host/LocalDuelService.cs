@@ -360,8 +360,8 @@ public sealed class LocalDuelService : IDisposable
                     result = _preparation.SetSlot(seat, revision, setSlot, selection);
                     if (result.Accepted)
                     {
-                        _characterCollection.SaveLoadout(seat, _preparation.GetSelection(seat, slotIndex));
                         _characterCollection.SaveSkillInventory(seat, _preparation.GetSkillInventory(seat));
+                        _characterCollection.SaveLoadout(seat, _preparation.GetSelection(seat, slotIndex));
                     }
                     break;
 
