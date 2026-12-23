@@ -23,7 +23,7 @@ public sealed class OrderSkillAuthorityTests
                 [
                     new SkillInstance(
                         new SkillInstanceId("character-1-test-skill"),
-                        AuthorityFixtures.TestSkillId,
+                        AuthorityFixtures.CharacterTestSkillId,
                         SkillOwnerRef.Character("1"),
                         [new SkillOrderPlanDefinition("plan-skill-order", "skill-order", 0)]),
                 ],
@@ -35,7 +35,12 @@ public sealed class OrderSkillAuthorityTests
             AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 5, maxHp: 6));
         AuthorityFixtures.InstallProducer(session, 1, "skill-producer");
         AuthorityFixtures.InstallWorkbench(session, 1, "skill-workbench");
-        var definition = AuthorityFixtures.OrderDef("skill-order");
+        var definition = AuthorityFixtures.OrderDef("skill-order") with
+        {
+            SkillId = withInstancePlan
+                ? AuthorityFixtures.CharacterTestSkillId
+                : AuthorityFixtures.TestSkillId,
+        };
         if (!withBinding)
         {
             definition = definition with { SkillId = null };
@@ -198,15 +203,15 @@ public sealed class OrderSkillAuthorityTests
     [Fact]
     public void Role_default_skill_is_materialized_projected_and_registered_without_prebuilt_instance_setup()
     {
-        const string instanceId = "unit:1/character/skill:sk_test";
+        const string instanceId = "unit:1/character/skill:sk_character_test";
         var baseRole = AuthorityFixtures.Role();
         var role = baseRole with
         {
-            DefaultSkillIds = [AuthorityFixtures.TestSkillId],
+            DefaultSkillIds = [AuthorityFixtures.CharacterTestSkillId],
             DefaultSkillOrderPlans =
             [
                 new SkillOrderPlanGrantDefinition(
-                    AuthorityFixtures.TestSkillId,
+                    AuthorityFixtures.CharacterTestSkillId,
                     "role-plan",
                     "role-skill-order",
                     0),
@@ -239,7 +244,7 @@ public sealed class OrderSkillAuthorityTests
             ],
             Skills = new Dictionary<string, SkillDefinition>(StringComparer.Ordinal)
             {
-                [AuthorityFixtures.TestSkillId] = AuthorityFixtures.TestSkill,
+                [AuthorityFixtures.CharacterTestSkillId] = AuthorityFixtures.CharacterTestSkill,
             },
         });
 
@@ -291,17 +296,31 @@ public sealed class OrderSkillAuthorityTests
             PowerTiers:
             [
                 new SkillPowerTierDefinition(0, 2, 1, MinimumTotalJars: 1),
-                new SkillPowerTierDefinition(3, 7, 1, MinimumTotalJars: 3),
-            ]);
+                new SkillPowerTierDefinition(
+                    3,
+                    9,
+                    2,
+                    MinimumTotalJars: 3,
+                    EffectProfile: new SkillEffectProfileDefinition(
+                        Value: 9,
+                        Range: 3,
+                        MaxTargets: 2,
+                        TargetMode: WeaponTargetMode.Group)),
+            ],
+            Kind: SkillKind.Character);
         var instance = new SkillInstance(
             new SkillInstanceId(instanceId),
             skillId,
             SkillOwnerRef.Character("1"),
             [
                 new SkillOrderPlanDefinition(lightPlan, "order-light", 0),
-                new SkillOrderPlanDefinition(heavyPlan, "order-heavy", 3),
+                new SkillOrderPlanDefinition(
+                    heavyPlan,
+                    "order-heavy",
+                    3),
                 new SkillOrderPlanDefinition(cheapPlan, "order-cheap", 3),
-            ]);
+            ],
+            SkillType: SkillKind.Character);
         var player0 = AuthorityFixtures.Unit(
             1,
             PlayerSide.Player0,
@@ -330,7 +349,7 @@ public sealed class OrderSkillAuthorityTests
         var light = session.CreateOrder(1, new OrderModuleDefinition(
             "order-light", OrderType.A, [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 1)], Difficulty: 0));
         var heavy = session.CreateOrder(1, new OrderModuleDefinition(
-            "order-heavy", OrderType.A, [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 3)], Difficulty: 3));
+            "order-heavy", OrderType.A, [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 3)], Difficulty: 5));
         var cheap = session.CreateOrder(1, new OrderModuleDefinition(
             "order-cheap", OrderType.A, [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 1)], Difficulty: 3));
         Assert.True(session.InstallModule(1, light.Id.Value).Accepted);
@@ -374,31 +393,13 @@ public sealed class OrderSkillAuthorityTests
         var lightCandidate = Assert.Single(candidates, candidate => candidate.SkillOrderPlanId == lightPlan);
         var heavyCandidate = Assert.Single(candidates, candidate => candidate.SkillOrderPlanId == heavyPlan);
         Assert.Equal(2, lightCandidate.Skill!.Value);
-        Assert.Equal(7, heavyCandidate.Skill!.Value);
-        Assert.DoesNotContain(candidates, candidate => candidate.SkillOrderPlanId == cheapPlan);
-
-        var cheapReadout = session.GetView(ViewerScope.Player0).OwnUnits!.Single().Domain.Readouts
-            .Single(readout => readout.ModuleId == cheap.Id.Value);
-        var beforeCheapAttempt = session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp;
-        var cheapAttempt = session.SubmitIntent(
-            PlayerSide.Player0,
-            AuthorityFixtures.PlanIntent(
-                session,
-                PlayerSide.Player0,
-                [
-                    new ActionPlanStep
-                    {
-                        ActionId = "combat.use_skill",
-                        TargetUnitId = 2,
-                        OptionId = cheap.Id.Value,
-                        OptionVersion = cheapReadout.Token,
-                        SkillInstanceId = instanceId,
-                        SkillOrderPlanId = cheapPlan,
-                    },
-                ],
-                id: "reject-cheap-tier"));
-        Assert.False(cheapAttempt.Accepted);
-        Assert.Equal(beforeCheapAttempt, session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp);
+        Assert.Equal(9, heavyCandidate.Skill!.Value);
+        Assert.Equal(3, heavyCandidate.Skill.Range);
+        Assert.Equal(2, heavyCandidate.Skill.MaxTargets);
+        Assert.Equal(ProjectedSkillTargetMode.Group, heavyCandidate.Skill.TargetMode);
+        // Order difficulty is legacy metadata: a one-Jar order still resolves to Lv.1.
+        var cheapCandidate = Assert.Single(candidates, candidate => candidate.SkillOrderPlanId == cheapPlan);
+        Assert.Equal(2, cheapCandidate.Skill!.Value);
 
         var beforeHeavy = session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp;
         var heavyResult = session.SubmitIntent(
@@ -419,7 +420,7 @@ public sealed class OrderSkillAuthorityTests
                 ],
                 id: "deliver-heavy-tier"));
         Assert.True(heavyResult.Accepted, $"{heavyResult.Reject}/{heavyResult.ActionReject?.Code}");
-        Assert.Equal(beforeHeavy - 7, session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp);
+        Assert.Equal(beforeHeavy - 9, session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2).Hp);
 
         var ownerEvent = Assert.Single(
             session.GetEventsAfter(ViewerScope.Player0, 0),

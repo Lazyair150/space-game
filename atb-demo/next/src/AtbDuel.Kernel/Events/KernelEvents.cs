@@ -145,6 +145,13 @@ internal sealed record UnitDied(UnitId Unit) : KernelEvent
         => new(FactKind.UnitDied, FactAudience.Public, null, new FactFields(UnitId: Unit.Value), default);
 }
 
+internal sealed record UnitMoved(UnitId Unit, int FromCell, int ToCell, string PositionId) : KernelEvent
+{
+    internal override FactDescription Describe()
+        => new(FactKind.UnitMoved, FactAudience.Public, null,
+            new FactFields(UnitId: Unit.Value, FromCell: FromCell, ToCell: ToCell, Detail: PositionId), default);
+}
+
 internal sealed record UnitsSwapped(UnitId Actor, UnitId Target, int ActorCell, int TargetCell) : KernelEvent
 {
     internal override FactDescription Describe()

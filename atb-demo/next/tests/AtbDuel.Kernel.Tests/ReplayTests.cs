@@ -96,7 +96,7 @@ public sealed class ReplayTests
     {
         var plan = command.Plan is null
             ? "-"
-            : string.Join(",", command.Plan.Steps.Select(s => $"{s.ActionId}:{s.TargetUnitId}"));
+            : string.Join(",", command.Plan.Steps.Select(s => $"{s.ActionId}:{s.TargetUnitId}:{s.TargetPositionId}"));
         return $"{command.CommandId}|plan={plan}|unit={command.UnitId}|newTarget={command.NewTarget}";
     }
 
@@ -129,6 +129,36 @@ public sealed class ReplayTests
         Assert.Equal(DescribeState(original), DescribeState(rebuilt));
         Assert.Equal(original.Events.Count, rebuilt.Events.Count);
         AssertLogsEquivalent(log, rebuilt.ExportReplay());
+    }
+
+    [Fact]
+    public void Replay_preserves_position_target_and_unit_moved_event()
+    {
+        var match = KernelMatch.Create(11, SampleUnits(), skills: Skills);
+        Assert.True(match.BeginBattle());
+        for (var tick = 0; tick < 200 && match.State.Battle.PendingUnitId != Id(1); tick++)
+        {
+            if (match.State.Battle.PendingUnitId is UnitId pending)
+                Assert.True(match.SubmitPlan(KernelPlan.Empty).Accepted);
+            else
+                Assert.True(match.AdvanceTick());
+        }
+
+        Assert.Equal(Id(1), match.State.Battle.PendingUnitId);
+        var move = new KernelPlan([new PlanStep(BaselineActions.PrepSwap, TargetPositionId: "P0-2")]);
+        Assert.True(match.SubmitPlan(move).Accepted);
+
+        var log = match.ExportReplay();
+        Assert.Equal("P0-2", log.Commands[^1].Plan!.Steps[0].TargetPositionId);
+        Assert.Contains(match.Events, entry => entry.Event is UnitMoved { PositionId: "P0-2" });
+
+        var replay = KernelMatch.Replay(log, KernelRuleset.Baseline);
+        Assert.True(replay.Ok, replay.Failure?.ToString());
+        Assert.Equal(log.FinalDigest, replay.Match!.ExportReplay().FinalDigest);
+        // The round settlement compacts the sole surviving ally back to the front slot after the move.
+        Assert.Equal("P0-3", replay.Match.State.Battle.Find(Id(1))!.PositionId);
+        Assert.Equal(Id(1), replay.Match.State.Battle.FindPosition("P0-3")!.OccupantUnitId);
+        Assert.Contains(replay.Match.Events, entry => entry.Event is UnitMoved { PositionId: "P0-2" });
     }
 
     [Fact]

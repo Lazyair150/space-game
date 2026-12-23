@@ -22,7 +22,14 @@ internal static class AuthorityFixtures
         Value: 2,
         MaxTargets: 1,
         AllowSelf: false,
-        PowerTiers: [new SkillPowerTierDefinition(0, 2, 1)]);
+        PowerTiers: [new SkillPowerTierDefinition(0, 2, 1)],
+        Kind: SkillKind.Weapon);
+    public const string CharacterTestSkillId = "sk_character_test";
+    public static readonly SkillDefinition CharacterTestSkill = TestSkill with
+    {
+        Id = CharacterTestSkillId,
+        Kind = SkillKind.Character,
+    };
     private static int _intentCounter;
 
     public static string NextIntentId(string prefix = "intent")
@@ -110,7 +117,11 @@ internal static class AuthorityFixtures
         {
             Seed = seed,
             Units = list,
-            Skills = new Dictionary<string, SkillDefinition> { [TestSkillId] = TestSkill },
+            Skills = new Dictionary<string, SkillDefinition>
+            {
+                [TestSkillId] = TestSkill,
+                [CharacterTestSkillId] = CharacterTestSkill,
+            },
         });
     }
 

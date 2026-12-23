@@ -26,7 +26,7 @@ public sealed class HostContentRuntimeTests
         Assert.Equal(12, ContentBalanceAnalyzer.DistinctOrders(runtime.Document.Pack).Count);
         Assert.Equal(6, runtime.Document.WeaponCategories.Count);
         Assert.Equal(18, runtime.Document.Weapons.Count);
-        Assert.Equal(6, runtime.Document.Skills.Count);
+        Assert.Equal(12, runtime.Document.Skills.Count);
         Assert.True(parsed.Ok);
         Assert.NotNull(parsed.Document);
         Assert.Equal(ContentPackV2Codec.ComputeHash(parsed.Document!), runtime.ContentHash);

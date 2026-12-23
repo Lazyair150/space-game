@@ -283,6 +283,118 @@ public sealed class PreparationSessionTests
         Expect(session.Lock(PlayerSide.Player0, revision), PreparationRejectCode.NotCurrentSeat, revision);
     }
 
+    [Fact]
+    public void Public_skill_inventory_creates_distinct_instances_and_persists_slot_and_order_plan_references()
+    {
+        var pack = Pack.Value;
+        var session = PreparationSession.Create(pack, 17UL);
+        var view = session.GetCurrentView();
+        var inventory = view.SkillInventory!;
+        Assert.NotEmpty(inventory);
+        Assert.Equal(pack.Skills.Sum(skill => skill.InventoryCopies), inventory.Count);
+        Assert.All(inventory, item => Assert.Contains(":copy:", item.InstanceId, StringComparison.Ordinal));
+
+        var role = pack.Roles.First(candidate => candidate.WeaponCategories.Count > 0);
+        var pair = pack.Weapons
+            .Where(weapon => role.WeaponCategories.Contains(weapon.Category, StringComparer.Ordinal))
+            .Take(2)
+            .ToArray();
+        Assert.Equal(2, pair.Length);
+        var currentDefinitionId = Assert.Single(pair[0].DefaultSkillIds!);
+        var reserveDefinitionId = Assert.Single(pair[1].DefaultSkillIds!);
+        var currentSkill = inventory.Single(item =>
+            item.DefinitionId == currentDefinitionId && item.InstanceId.EndsWith(":copy:1", StringComparison.Ordinal));
+        var reserveSkill = inventory.Single(item =>
+            item.DefinitionId == reserveDefinitionId && item.InstanceId.EndsWith(":copy:2", StringComparison.Ordinal));
+        var characterSkill = inventory.First(item => item.Kind == SkillKind.Character
+            && item.InstanceId.EndsWith(":copy:1", StringComparison.Ordinal));
+
+        var configuredPlans = inventory
+            .SelectMany(skill => skill.OrderPlans.Select(plan =>
+                new PreparationSkillOrderPlanSelection(skill.InstanceId, plan.Id, plan.OrderDefinitionId, plan.Difficulty)))
+            .ToList();
+        var removedPlan = configuredPlans.FirstOrDefault(plan => plan.SkillInstanceId == currentSkill.InstanceId);
+        if (removedPlan is not null)
+            configuredPlans.Remove(removedPlan);
+
+        var selection = new PreparationSlotSelection(
+            role.Id,
+            1,
+            pair[0].Id,
+            pair[1].Id,
+            CharacterSkillInstanceIds: [characterSkill.InstanceId],
+            CurrentWeaponSkillInstanceIds: [currentSkill.InstanceId],
+            ReserveWeaponSkillInstanceIds: [reserveSkill.InstanceId],
+            SkillOrderPlans: configuredPlans);
+        var saved = session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection);
+
+        Assert.True(saved.Accepted, saved.Reject.ToString());
+        var persisted = session.GetCurrentView();
+        var draft = persisted.DraftSlots[0];
+        Assert.Equal([currentSkill.InstanceId], draft.CurrentWeaponSkillInstanceIds);
+        Assert.Equal([reserveSkill.InstanceId], draft.ReserveWeaponSkillInstanceIds);
+        var persistedInventory = persisted.SkillInventory!;
+        var persistedSkill = persistedInventory.Single(item => item.InstanceId == currentSkill.InstanceId);
+        Assert.DoesNotContain(persistedSkill.OrderPlans, plan => plan.Id == removedPlan?.PlanId);
+        Assert.Contains(persistedInventory, item => item.InstanceId == currentSkill.InstanceId);
+        Assert.Contains(persistedInventory, item => item.InstanceId == reserveSkill.InstanceId);
+
+        var duplicate = session.SetSlot(
+            PlayerSide.Player0,
+            session.Revision,
+            0,
+            selection with
+            {
+                CurrentWeaponSkillInstanceIds = [currentSkill.InstanceId],
+                ReserveWeaponSkillInstanceIds = [currentSkill.InstanceId],
+            });
+        Assert.False(duplicate.Accepted);
+        Assert.Equal(PreparationRejectCode.SkillAlreadyInstalled, duplicate.Reject);
+        Assert.Equal(saved.Revision, session.Revision);
+
+        var usedRoleIds = new HashSet<string>(StringComparer.Ordinal) { role.Id };
+        var usedWeaponIds = new HashSet<string>(StringComparer.Ordinal) { pair[0].Id, pair[1].Id };
+        for (var slotIndex = 1; slotIndex < 3; slotIndex++)
+        {
+            var nextRole = pack.Roles
+                .Where(candidate => !usedRoleIds.Contains(candidate.Id))
+                .Select(candidate => new
+                {
+                    Role = candidate,
+                    Weapons = pack.Weapons
+                        .Where(weapon => candidate.WeaponCategories.Contains(weapon.Category, StringComparer.Ordinal)
+                            && !usedWeaponIds.Contains(weapon.Id))
+                        .Take(2)
+                        .ToArray(),
+                })
+                .First(candidate => candidate.Weapons.Length == 2);
+            var fillSelection = new PreparationSlotSelection(
+                nextRole.Role.Id,
+                slotIndex + 1,
+                nextRole.Weapons[0].Id,
+                nextRole.Weapons[1].Id);
+            var fill = session.SetSlot(PlayerSide.Player0, session.Revision, slotIndex, fillSelection);
+            Assert.True(fill.Accepted, fill.Reject.ToString());
+            usedRoleIds.Add(nextRole.Role.Id);
+            foreach (var weapon in nextRole.Weapons) usedWeaponIds.Add(weapon.Id);
+        }
+        Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
+        var player1Roster = ChooseRoster(pack, PlayerSide.Player1);
+        ApplyRoster(session, PlayerSide.Player1, player1Roster);
+        Assert.True(session.Lock(PlayerSide.Player1, session.Revision).Accepted);
+
+        var compile = session.Compile();
+        Assert.True(compile.Accepted, compile.Reject.ToString());
+        using var compiled = compile.Session!;
+        var owner = compiled.GetView(ViewerScope.Player0).OwnUnits!.Single(unit => unit.UnitId == 1);
+        Assert.Equal(characterSkill.InstanceId, owner.CharacterSkillSlots.Single().InstalledSkillId);
+        Assert.Equal(currentSkill.InstanceId, owner.CurrentWeaponSkillSlots.Single().InstalledSkillId);
+        Assert.Equal(reserveSkill.InstanceId, owner.ReserveWeaponSkillSlots.Single().InstalledSkillId);
+        Assert.Equal(characterSkill.InstanceId, Assert.Single(owner.CharacterSkills).Id);
+        Assert.Equal(currentSkill.InstanceId, Assert.Single(owner.CurrentWeaponSkills).Id);
+        Assert.Equal(reserveSkill.InstanceId, Assert.Single(owner.ReserveWeaponSkills).Id);
+    }
+
     private static void ApplyRoster(
         PreparationSession session,
         PlayerSide seat,

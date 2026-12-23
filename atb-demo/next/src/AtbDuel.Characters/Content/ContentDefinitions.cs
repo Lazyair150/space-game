@@ -28,7 +28,8 @@ public sealed record WeaponDefinition(
     string Weight,
     string? Note = null,
     IReadOnlyList<string>? DefaultSkillIds = null,
-    IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null);
+    IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null,
+    int SkillSlotCapacity = 1);
 
 public enum SkillEffect
 {
@@ -58,22 +59,46 @@ public sealed record SkillDefinition(
     int MaxTargets,
     bool AllowSelf,
     string? Note = null,
-    IReadOnlyList<SkillPowerTierDefinition>? PowerTiers = null);
+    IReadOnlyList<SkillPowerTierDefinition>? PowerTiers = null,
+    SkillKind Kind = SkillKind.Weapon,
+    int DefaultLevel = 1,
+    int InventoryCopies = 1);
 
-/// <summary>Explicit effect variant and minimum resource cost selected by an order-plan difficulty tier.</summary>
+/// <summary>One authored skill effect level. Level is selected only from actual Jar demand; Difficulty is retained as a legacy content key.</summary>
+/// <summary>
+/// The concrete effect profile selected when an order is delivered with enough Jars for this level.
+/// EffectMultiplier scales the base Skill.Value (rounded away from zero); explicit Value
+/// overrides the multiplier. Range and MaxTargets are discrete and therefore use explicit
+/// overrides rather than implicit scaling.
+/// </summary>
+public sealed record SkillEffectProfileDefinition(
+    decimal? EffectMultiplier = null,
+    int? Value = null,
+    int? Range = null,
+    int? MaxTargets = null,
+    SkillEffect? Effect = null,
+    SkillTargetSide? TargetSide = null,
+    WeaponTargetMode? TargetMode = null,
+    bool? AllowSelf = null);
+
 public sealed record SkillPowerTierDefinition(
     int Difficulty,
     int Value,
     int MaxTargets,
-    int MinimumTotalJars = 1);
+    int MinimumTotalJars = 1,
+    SkillEffectProfileDefinition? EffectProfile = null,
+    int Level = 0);
 
 /// <summary>One order recipe available to one skill instance; it does not define the skill itself.</summary>
+/// <summary>Instance-owned binding from one SkillInstance to an order definition. Difficulty is legacy metadata and never selects an effect level.</summary>
 public sealed record SkillOrderPlanDefinition(
     string Id,
     string OrderDefinitionId,
-    int Difficulty);
+    int Difficulty,
+    SkillEffectProfileDefinition? EffectProfile = null);
 
 /// <summary>Content grant that materializes an order plan on each matching owned skill instance.</summary>
+/// <summary>Content-template grant: Difficulty is the referenced order template's difficulty, not a skill effect tier.</summary>
 public sealed record SkillOrderPlanGrantDefinition(
     string SkillDefinitionId,
     string Id,
@@ -183,7 +208,8 @@ public sealed record RoleCoreDefinition(
     string Persona,
     RoleConstructDefaults? Defaults = null,
     IReadOnlyList<string>? DefaultSkillIds = null,
-    IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null)
+    IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null,
+    int SkillSlotCapacity = 1)
 {
     public ShapeId Shape => World.Shape;
 

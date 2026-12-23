@@ -19,15 +19,19 @@ internal sealed record SimulationUnitSnapshot(
     bool CurrentRevealed,
     string? ReserveWeaponId,
     bool ReserveRevealed,
-    int? CurrentWeaponInstanceOrdinal = null);
+    int? CurrentWeaponInstanceOrdinal = null,
+    string PositionId = "");
 
 /// <summary>Immutable snapshot of the public battle parameters after one simulated step.</summary>
+internal sealed record SimulationPositionSnapshot(string Id, KernelSide Side, int Slot, int Cell, UnitId? OccupantUnitId, IReadOnlyList<string> AdjacentPositionIds);
+
 internal sealed record SimulationSnapshot(
     KernelPhase Phase,
     int Round,
     int WorldTick,
     UnitId? PendingUnitId,
-    IReadOnlyList<SimulationUnitSnapshot> Units)
+    IReadOnlyList<SimulationUnitSnapshot> Units,
+    IReadOnlyList<SimulationPositionSnapshot> Positions)
 {
     public static SimulationSnapshot Capture(MatchState state)
     {
@@ -37,7 +41,7 @@ internal sealed record SimulationSnapshot(
             .Select(u => new SimulationUnitSnapshot(
                 u.Id,
                 u.Side,
-                u.Cell,
+                battle.PositionFor(u.Id)?.Cell ?? u.Cell,
                 u.Hp,
                 u.MaxHp,
                 state.Facts.Query(StateSubjects.Unit(u.Id)).Dead,
@@ -48,10 +52,13 @@ internal sealed record SimulationSnapshot(
                 u.Current?.Revealed ?? false,
                 u.Reserve?.Profile.Id,
                 u.Reserve?.Revealed ?? false,
-                u.Current?.InstanceId.Ordinal))
+                u.Current?.InstanceId.Ordinal,
+                u.PositionId))
             .ToArray();
-        return new SimulationSnapshot(
-            battle.Phase, battle.Round, battle.WorldTick, battle.PendingUnitId, units);
+        var positions = battle.Positions.OrderBy(position => position.Cell)
+            .Select(position => new SimulationPositionSnapshot(position.Id, position.Side, position.Slot, position.Cell,
+                position.OccupantUnitId, position.AdjacentPositionIds.ToArray())).ToArray();
+        return new SimulationSnapshot(battle.Phase, battle.Round, battle.WorldTick, battle.PendingUnitId, units, positions);
     }
 }
 

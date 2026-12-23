@@ -10,6 +10,27 @@ async function postJson(path, body) {
 
 // Drive the deterministic fixture through the real Host API until a usable skill plan is available.
 let hostState = await (await fetch(baseUrl + "/api/state")).json();
+const positions = hostState.view?.battle?.positions ?? [];
+if (positions.length !== 6) throw new Error("Battle projection must expose six independent positions.");
+const unitsByCell = new Map((hostState.view?.battle?.units ?? []).map(unit => [unit.cell, unit.unitId]));
+for (const position of positions) {
+  if (!position.id || !Array.isArray(position.adjacentPositionIds)) throw new Error("Battle position is missing stable identity or explicit adjacency.");
+  if ((position.occupantUnitId ?? null) !== (unitsByCell.get(position.cell) ?? null)) {
+    throw new Error("Position occupancy does not match the public unit snapshot at " + position.id);
+  }
+}
+console.log("Independent battlefield positions verified: " + positions.map(position => position.id + "=" + (position.occupantUnitId ?? "empty")).join(", "));
+const ownUnit = hostState.view?.ownUnits?.[0];
+if (!ownUnit?.roleInstanceId || !ownUnit.currentWeaponInstanceId || !ownUnit.reserveWeaponInstanceId) {
+  throw new Error("Owner battle projection is missing stable role/current/reserve weapon instance identities.");
+}
+if (!ownUnit.characterSkillSlots?.length || !ownUnit.currentWeaponSkillSlots?.length || !ownUnit.reserveWeaponSkillSlots?.length) {
+  throw new Error("Owner battle projection is missing role/current/reserve weapon skill capacity slots.");
+}
+if (!ownUnit.characterSkills?.some(skill => skill.kind === "Character") || !Array.isArray(ownUnit.reserveWeaponSkills)) {
+  throw new Error("Owner battle projection did not expose installed character and reserve weapon skill instances.");
+}
+console.log("Owner equipment projection verified: " + ownUnit.roleInstanceId + " / " + ownUnit.currentWeaponInstanceId + " / " + ownUnit.reserveWeaponInstanceId);
 let chosenCandidate = null;
 for (let step = 0; step < 500 && hostState.view?.status === "Active"; step++) {
   if (hostState.awaitingHuman) {
@@ -86,13 +107,24 @@ try {
       const planRow = [...document.querySelectorAll(".skill-plan-row")].find(row => row.textContent.includes(${JSON.stringify(chosenCandidate.skillOrderPlanId)}));
       const skillButton = document.querySelector(${JSON.stringify(skillButtonSelector)});
       if (telemetry && !telemetry.hidden && planRow && skillButton) {
-        return { title: document.title, telemetryMetrics: document.querySelectorAll(".telemetry-metric").length, planText: planRow.textContent, buttonText: skillButton.textContent, buttonPlan: skillButton.dataset.skillPlan, buttonInstance: skillButton.dataset.skillInstance };
+        return {
+          title: document.title,
+          telemetryMetrics: document.querySelectorAll(".telemetry-metric").length,
+          battlefieldPositions: document.querySelectorAll("#board .cell[data-position-id]").length,
+          positionActionButtons: document.querySelectorAll("#actionPanel button[data-prep-position]").length,
+          planText: planRow.textContent,
+          buttonText: skillButton.textContent,
+          buttonPlan: skillButton.dataset.skillPlan,
+          buttonInstance: skillButton.dataset.skillInstance,
+          reserveSkillSection: [...document.querySelectorAll(".skill-source-label")].some(label => label.textContent.includes("后备武器技能")),
+          roleIdentity: [...document.querySelectorAll(".row")].some(row => row.textContent.includes("角色实例"))
+        };
       }
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     return { title: document.title, telemetryVisible: !document.querySelector("#telemetryPanel")?.hidden, skillCards: document.querySelectorAll(".skill-instance-card").length, planRows: document.querySelectorAll(".skill-plan-row").length, skillButtons: document.querySelectorAll("#actionPanel button[data-combat-kind=\\"Skill\\"]").length };
   })()`);
-  if (!boot.telemetryMetrics || !boot.planText || !boot.buttonText || boot.buttonPlan !== chosenCandidate.skillOrderPlanId || boot.buttonInstance !== chosenCandidate.skillInstanceId) throw new Error("Frontend did not render the exact skill plan selected by the Host: " + JSON.stringify({ boot, chosenCandidate }));
+  if (!boot.telemetryMetrics || boot.battlefieldPositions !== 6 || !boot.positionActionButtons || !boot.planText || !boot.buttonText || boot.buttonPlan !== chosenCandidate.skillOrderPlanId || boot.buttonInstance !== chosenCandidate.skillInstanceId || !boot.reserveSkillSection || !boot.roleIdentity) throw new Error("Frontend did not render the exact skill plan and full role/current/reserve identity details selected by the Host: " + JSON.stringify({ boot, chosenCandidate }));
   console.log("Browser rendered selected skill plan: " + boot.buttonText + " / " + boot.planText);
 
   const workspaces = await evaluate(`(() => {

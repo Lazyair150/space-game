@@ -13,6 +13,8 @@ public sealed record AuthorityActionCandidate
 {
     public required string ActionId { get; init; }
     public int? TargetUnitId { get; init; }
+    /// <summary>Stable battlefield position selected by prep.swap; occupied and empty positions share one operation.</summary>
+    public string? TargetPositionId { get; init; }
     public ProjectedOrderSkill? Skill { get; init; }
     /// <summary>Order module instance selected by the <c>combat.use_skill</c> plan; null for other actions.</summary>
     public int? OptionId { get; init; }
@@ -30,8 +32,9 @@ public sealed partial class AuthoritySession
     /// replaying an accepted owner-private draft prefix; each source is then put through the one
     /// authoritative simulator. No rule is reimplemented in the Host or page, and a query never
     /// advances a revision or emits an event.
-    /// Targetless actions are tried first; a target is offered only when the kernel rejects the
-    /// targetless form. No candidates are exposed to a seat other than the pending actor.
+    /// Targetless actions are tried first; unit-targeted actions and position-targeted actions
+    /// are then enumerated from the simulation snapshot and admitted by the same kernel pipeline.
+    /// No candidates are exposed to a seat other than the pending actor.
     /// </summary>
     public IReadOnlyList<AuthorityActionCandidate> GetActionCandidates(PlayerSide seat)
     {
@@ -71,7 +74,8 @@ public sealed partial class AuthoritySession
                         step.OptionId,
                         step.OptionVersion,
                         step.SkillInstanceId,
-                        step.SkillOrderPlanId));
+                        step.SkillOrderPlanId,
+                        step.TargetPositionId));
                     if (simulation.Frames.Count == 0 || simulation.Frames[^1].Reject is not null)
                     {
                         // Accepted drafts are executable by construction; fail closed if that invariant
@@ -100,19 +104,22 @@ public sealed partial class AuthoritySession
                     && _skillInstances.TryGetValue(skillInstanceId, out var skillInstance))
                 {
                     var actorState = state.Units.FirstOrDefault(unit => unit.Id == simulation.ActorId);
-                    var ownerAvailable = skillInstance.Owner.Kind == SkillOwnerKind.Character
-                        ? string.Equals(skillInstance.Owner.OwnerId, simulation.ActorId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
-                        : actorState?.CurrentWeaponInstanceOrdinal is int currentWeaponOrdinal
-                          && string.Equals(skillInstance.Owner.OwnerId,
-                              $"unit:{simulation.ActorId.Value}/weapon:{currentWeaponOrdinal}", StringComparison.Ordinal);
+                    var ownerAvailable = _roleInstances.TryGetValue(simulation.ActorId, out var roleInstance)
+                        && actorState?.CurrentWeaponInstanceOrdinal is int currentWeaponOrdinal
+                        ? roleInstance.ResolveAvailableSkills(_skillInventory, currentWeaponOrdinal)
+                            .Any(available => available.Id.Value == skillInstanceId)
+                        : skillInstance.Owner.Kind == SkillOwnerKind.Character
+                            ? string.Equals(skillInstance.Owner.OwnerId, simulation.ActorId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                            : actorState?.CurrentWeaponInstanceOrdinal is int legacyOrdinal
+                              && string.Equals(skillInstance.Owner.OwnerId,
+                                  $"unit:{simulation.ActorId.Value}/weapon:{legacyOrdinal}", StringComparison.Ordinal);
                     if (!ownerAvailable || !domains.TryGetValue(simulation.ActorId, out var skillDomain))
                         continue;
 
                     foreach (var plan in skillInstance.OrderPlans.OrderBy(item => item.Id, StringComparer.Ordinal))
                     {
                         foreach (var order in skillDomain.Modules.OfType<OrderModuleInstance>()
-                                     .Where(order => string.Equals(order.Definition.DefinitionId, plan.OrderDefinitionId, StringComparison.Ordinal)
-                                         && order.Definition.Difficulty == plan.Difficulty)
+                                     .Where(order => string.Equals(order.Definition.DefinitionId, plan.OrderDefinitionId, StringComparison.Ordinal))
                                      .OrderBy(order => order.Id.Value))
                         {
                             if (!TryResolveSkillOrderCandidate(skillDomain, order.Id.Value, skillInstance, plan,
@@ -177,6 +184,29 @@ public sealed partial class AuthoritySession
                     skill = null;
                 }
 
+                if (actionId == BaselineActions.PrepSwap)
+                {
+                    var actor = state.Units.FirstOrDefault(unit => unit.Id == simulation.ActorId);
+                    var sourcePosition = actor is null ? null : state.Positions.FirstOrDefault(position => position.Id == actor.PositionId);
+                    if (sourcePosition is null) continue;
+                    foreach (var position in state.Positions
+                                 .Where(position => position.Side == actor!.Side
+                                     && sourcePosition.AdjacentPositionIds.Contains(position.Id, StringComparer.Ordinal))
+                                 .OrderBy(position => position.Slot))
+                    {
+                        if (TryAdvance(simulation, actionId, target: null, optionId, optionVersion,
+                                targetPositionId: position.Id) is null)
+                            continue;
+                        result.Add(new AuthorityActionCandidate
+                        {
+                            ActionId = actionId,
+                            TargetUnitId = position.OccupantUnitId?.Value,
+                            TargetPositionId = position.Id,
+                        });
+                    }
+                    continue;
+                }
+
                 if (TryAdvance(simulation, actionId, target: null, optionId, optionVersion) is not null)
                 {
                     result.Add(new AuthorityActionCandidate
@@ -228,8 +258,7 @@ public sealed partial class AuthoritySession
         var moduleId = new ModuleInstanceId(orderId);
         var definition = domain.FindExecutableOrderDefinition(moduleId);
         if (definition is null
-            || !string.Equals(definition.DefinitionId, plan.OrderDefinitionId, StringComparison.Ordinal)
-            || definition.Difficulty != plan.Difficulty)
+            || !string.Equals(definition.DefinitionId, plan.OrderDefinitionId, StringComparison.Ordinal))
             return false;
 
         var readout = domain.FindReadout(moduleId);
@@ -303,7 +332,8 @@ public sealed partial class AuthoritySession
         int? optionId = null,
         string? optionVersion = null,
         string? skillInstanceId = null,
-        string? skillOrderPlanId = null)
+        string? skillOrderPlanId = null,
+        string? targetPositionId = null)
     {
         var next = simulation.Advance(new PlanStep(
             actionId,
@@ -311,7 +341,8 @@ public sealed partial class AuthoritySession
             optionId,
             optionVersion,
             skillInstanceId,
-            skillOrderPlanId));
+            skillOrderPlanId,
+            targetPositionId));
         if (next.Steps.Count == simulation.Steps.Count || next.Frames.Count == 0)
             return null;
         var frame = next.Frames[^1];

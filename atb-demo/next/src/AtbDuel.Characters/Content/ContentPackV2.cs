@@ -200,6 +200,7 @@ public static class ContentPackV2Codec
                     WriteStringArray(writer, "defaultSkillIds", weapon.DefaultSkillIds);
                 if (weapon.DefaultSkillOrderPlans is not null)
                     WriteSkillOrderPlanGrants(writer, "defaultSkillOrderPlans", weapon.DefaultSkillOrderPlans);
+                writer.WriteNumber("skillSlotCapacity", weapon.SkillSlotCapacity);
 
                 writer.WriteEndObject();
             }
@@ -221,6 +222,9 @@ public static class ContentPackV2Codec
                 writer.WriteNumber("value", skill.Value);
                 writer.WriteNumber("maxTargets", skill.MaxTargets);
                 writer.WriteBoolean("allowSelf", skill.AllowSelf);
+                writer.WriteString("kind", skill.Kind.ToString());
+                writer.WriteNumber("defaultLevel", skill.DefaultLevel);
+                writer.WriteNumber("inventoryCopies", skill.InventoryCopies);
                 if (skill.Note is not null)
                 {
                     writer.WriteString("note", skill.Note);
@@ -236,6 +240,20 @@ public static class ContentPackV2Codec
                         writer.WriteNumber("value", tier.Value);
                         writer.WriteNumber("maxTargets", tier.MaxTargets);
                         writer.WriteNumber("minimumTotalJars", tier.MinimumTotalJars);
+                        if (tier.EffectProfile is { } profile)
+                        {
+                            writer.WritePropertyName("effectProfile");
+                            writer.WriteStartObject();
+                            if (profile.EffectMultiplier is decimal multiplier) writer.WriteNumber("effectMultiplier", multiplier);
+                            if (profile.Value is int effectValue) writer.WriteNumber("value", effectValue);
+                            if (profile.Range is int range) writer.WriteNumber("range", range);
+                            if (profile.MaxTargets is int maxTargets) writer.WriteNumber("maxTargets", maxTargets);
+                            if (profile.Effect is SkillEffect effect) writer.WriteString("effect", effect.ToString());
+                            if (profile.TargetSide is SkillTargetSide side) writer.WriteString("targetSide", side.ToString());
+                            if (profile.TargetMode is WeaponTargetMode targetMode) writer.WriteString("targetMode", targetMode.ToString());
+                            if (profile.AllowSelf is bool allowSelf) writer.WriteBoolean("allowSelf", allowSelf);
+                            writer.WriteEndObject();
+                        }
                         writer.WriteEndObject();
                     }
                     writer.WriteEndArray();
@@ -324,6 +342,7 @@ public static class ContentPackV2Codec
                     WriteStringArray(writer, "defaultSkillIds", role.DefaultSkillIds);
                 if (role.DefaultSkillOrderPlans is not null)
                     WriteSkillOrderPlanGrants(writer, "defaultSkillOrderPlans", role.DefaultSkillOrderPlans);
+                writer.WriteNumber("skillSlotCapacity", role.SkillSlotCapacity);
                 writer.WritePropertyName("world");
                 if (document.Pack.ProducerLibrary is not null)
                 {
@@ -643,11 +662,14 @@ public static class ContentPackV2Codec
                 ? ReadStringArray(item, "defaultSkillIds", path, errors)
                 : [];
             var defaultSkillOrderPlans = ReadSkillOrderPlanGrants(item, "defaultSkillOrderPlans", path, errors);
+            var skillSlotCapacity = item.TryGetProperty("skillSlotCapacity", out _)
+                ? ReadInt(item, "skillSlotCapacity", path, errors)
+                : 1;
             var targetMode = ParseEnum<WeaponTargetMode>(
                 targetModeText, "weapon.targetMode.invalid", path + ".targetMode", errors);
             if (id is null || name is null || category is null || hitCount is null || damagePerHit is null
-                || range is null || tickModifier is null || weight is null
-                || (targetModeText is not null && targetMode is null))
+                || range is null || tickModifier is null || weight is null || skillSlotCapacity is null
+                || skillSlotCapacity < 0 || (targetModeText is not null && targetMode is null))
             {
                 index++;
                 continue;
@@ -665,7 +687,8 @@ public static class ContentPackV2Codec
                 weight,
                 note,
                 defaultSkillIds,
-                defaultSkillOrderPlans));
+                defaultSkillOrderPlans,
+                skillSlotCapacity.Value));
             index++;
         }
 
@@ -758,11 +781,59 @@ public static class ContentPackV2Codec
             var minimumTotalJars = item.TryGetProperty("minimumTotalJars", out _)
                 ? ReadInt(item, "minimumTotalJars", tierPath, errors)
                 : 1;
+            var effectProfile = ReadSkillEffectProfile(item, tierPath, errors);
             if (difficulty is int d && value is int v && maxTargets is int m && minimumTotalJars is int jars)
-                result.Add(new SkillPowerTierDefinition(d, v, m, jars));
+                result.Add(new SkillPowerTierDefinition(d, v, m, jars, effectProfile));
             index++;
         }
         return result;
+    }
+
+    private static SkillEffectProfileDefinition? ReadSkillEffectProfile(
+        JsonElement tier, string tierPath, List<ContentError> errors)
+    {
+        if (!tier.TryGetProperty("effectProfile", out var profile))
+            return null;
+        if (profile.ValueKind != JsonValueKind.Object)
+        {
+            errors.Add(new ContentError("content.field.type", tierPath + ".effectProfile", "Property 'effectProfile' must be an object."));
+            return null;
+        }
+        decimal? multiplier = null;
+        if (profile.TryGetProperty("effectMultiplier", out var multiplierElement))
+        {
+            if (multiplierElement.ValueKind == JsonValueKind.Number && multiplierElement.TryGetDecimal(out var parsed))
+                multiplier = parsed;
+            else
+                errors.Add(new ContentError("content.field.type", tierPath + ".effectProfile.effectMultiplier", "Effect multiplier must be a decimal number."));
+        }
+        var value = ReadOptionalInt(profile, "value", tierPath + ".effectProfile", errors);
+        var range = ReadOptionalInt(profile, "range", tierPath + ".effectProfile", errors);
+        var maxTargets = ReadOptionalInt(profile, "maxTargets", tierPath + ".effectProfile", errors);
+        var allowSelf = ReadOptionalBool(profile, "allowSelf", tierPath + ".effectProfile", errors);
+        var effectText = ReadNullableString(profile, "effect", tierPath + ".effectProfile", errors);
+        var sideText = ReadNullableString(profile, "targetSide", tierPath + ".effectProfile", errors);
+        var targetModeText = ReadNullableString(profile, "targetMode", tierPath + ".effectProfile", errors);
+        var effect = ParseEnum<SkillEffect>(effectText, "skill.effect.invalid", tierPath + ".effectProfile.effect", errors);
+        var side = ParseEnum<SkillTargetSide>(sideText, "skill.targetSide.invalid", tierPath + ".effectProfile.targetSide", errors);
+        var targetMode = ParseEnum<WeaponTargetMode>(targetModeText, "skill.targetMode.invalid", tierPath + ".effectProfile.targetMode", errors);
+        return new SkillEffectProfileDefinition(multiplier, value, range, maxTargets, effect, side, targetMode, allowSelf);
+    }
+
+    private static int? ReadOptionalInt(JsonElement obj, string name, string path, List<ContentError> errors)
+    {
+        if (!obj.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return null;
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var parsed)) return parsed;
+        errors.Add(new ContentError("content.field.type", path + "." + name, $"Property '{name}' must be an integer or null."));
+        return null;
+    }
+
+    private static bool? ReadOptionalBool(JsonElement obj, string name, string path, List<ContentError> errors)
+    {
+        if (!obj.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return null;
+        if (value.ValueKind is JsonValueKind.True or JsonValueKind.False) return value.GetBoolean();
+        errors.Add(new ContentError("content.field.type", path + "." + name, $"Property '{name}' must be a boolean or null."));
+        return null;
     }
 
     private static List<SkillDefinition> ReadSkills(JsonElement root, List<ContentError> errors)
@@ -797,12 +868,22 @@ public static class ContentPackV2Codec
             var allowSelf = ReadBool(item, "allowSelf", path, errors);
             var note = ReadNullableString(item, "note", path, errors);
             var powerTiers = ReadSkillPowerTiers(item, path, errors);
+            var kindText = ReadNullableString(item, "kind", path, errors);
+            var kind = ParseEnum<SkillKind>(kindText, "skill.kind.invalid", path + ".kind", errors);
+            var defaultLevel = item.TryGetProperty("defaultLevel", out _)
+                ? ReadInt(item, "defaultLevel", path, errors)
+                : 1;
+            var inventoryCopies = item.TryGetProperty("inventoryCopies", out _)
+                ? ReadInt(item, "inventoryCopies", path, errors)
+                : 1;
             var effect = ParseEnum<SkillEffect>(effectText, "skill.effect.invalid", path + ".effect", errors);
             var side = ParseEnum<SkillTargetSide>(sideText, "skill.targetSide.invalid", path + ".targetSide", errors);
             var targetMode = ParseEnum<WeaponTargetMode>(
                 targetModeText, "skill.targetMode.invalid", path + ".targetMode", errors);
             if (id is null || name is null || category is null || range is null || value is null
-                || maxTargets is null || allowSelf is null
+                || maxTargets is null || allowSelf is null || defaultLevel is null || defaultLevel < 1
+                || inventoryCopies is null || inventoryCopies < 1
+                || (kindText is not null && kind is null)
                 || (effectText is not null && effect is null)
                 || (sideText is not null && side is null)
                 || (targetModeText is not null && targetMode is null))
@@ -823,7 +904,10 @@ public static class ContentPackV2Codec
                 maxTargets.Value,
                 allowSelf.Value,
                 note,
-                powerTiers));
+                powerTiers,
+                kind ?? SkillKind.Weapon,
+                defaultLevel.Value,
+                inventoryCopies.Value));
             index++;
         }
 
@@ -962,6 +1046,9 @@ public static class ContentPackV2Codec
                 ? ReadStringArray(item, "defaultSkillIds", path, errors)
                 : [];
             var defaultSkillOrderPlans = ReadSkillOrderPlanGrants(item, "defaultSkillOrderPlans", path, errors);
+            var skillSlotCapacity = item.TryGetProperty("skillSlotCapacity", out _)
+                ? ReadInt(item, "skillSlotCapacity", path, errors)
+                : 1;
             var worldElement = ReadObject(item, "world", path, errors);
             var shape = worldElement is JsonElement worldShape ? ReadString(worldShape, "shape", path + ".world", errors) : null;
             var liquidText = worldElement is JsonElement worldLiquid ? ReadString(worldLiquid, "liquid", path + ".world", errors) : null;
@@ -969,7 +1056,8 @@ public static class ContentPackV2Codec
             var capacity = worldElement is JsonElement worldCapacity ? ReadInt(worldCapacity, "resourceZoneInitialCapacity", path + ".world", errors) : null;
             var defsElement = ReadObject(item, "defaults", path, errors);
             if (defsElement is not JsonElement defs || id is null || name is null || persona is null || maxHp is null
-                || baseTick is null || categories is null || shape is null || liquid is null || capacity is null)
+                || baseTick is null || categories is null || shape is null || liquid is null || capacity is null
+                || skillSlotCapacity is null || skillSlotCapacity < 0)
             {
                 index++;
                 continue;
@@ -1018,7 +1106,7 @@ public static class ContentPackV2Codec
             };
             var construct = new RoleWorldConstructDefinition(new ShapeId(shape), liquid.Value, capacity.Value, producer, normalizedWorkbench, order);
             var defaults = new RoleConstructDefaults(producerIds, workbenchId, orderId, currentWeapon, reserveWeapon);
-            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, construct, persona, defaults, defaultSkillIds, defaultSkillOrderPlans));
+            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, construct, persona, defaults, defaultSkillIds, defaultSkillOrderPlans, skillSlotCapacity.Value));
             index++;
         }
         return result;
@@ -1054,15 +1142,18 @@ public static class ContentPackV2Codec
                 ? ReadStringArray(item, "defaultSkillIds", path, errors)
                 : [];
             var defaultSkillOrderPlans = ReadSkillOrderPlanGrants(item, "defaultSkillOrderPlans", path, errors);
+            var skillSlotCapacity = item.TryGetProperty("skillSlotCapacity", out _)
+                ? ReadInt(item, "skillSlotCapacity", path, errors)
+                : 1;
             var world = ReadRoleWorld(item, path, errors);
             if (id is null || name is null || persona is null || maxHp is null || baseTick is null || categories is null
-                || world is null)
+                || skillSlotCapacity is null || skillSlotCapacity < 0 || world is null)
             {
                 index++;
                 continue;
             }
 
-            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, world, persona, DefaultSkillIds: defaultSkillIds, DefaultSkillOrderPlans: defaultSkillOrderPlans));
+            result.Add(new RoleCoreDefinition(id, name, maxHp.Value, baseTick.Value, categories, world, persona, DefaultSkillIds: defaultSkillIds, DefaultSkillOrderPlans: defaultSkillOrderPlans, SkillSlotCapacity: skillSlotCapacity.Value));
             index++;
         }
 

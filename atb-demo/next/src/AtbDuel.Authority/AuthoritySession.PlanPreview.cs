@@ -59,7 +59,8 @@ public sealed partial class AuthoritySession
                 step.OptionId,
                 step.OptionVersion,
                 step.SkillInstanceId,
-                step.SkillOrderPlanId);
+                step.SkillOrderPlanId,
+                step.TargetPositionId);
         }
 
         _orderBridge.BeginPreviewSimulation();

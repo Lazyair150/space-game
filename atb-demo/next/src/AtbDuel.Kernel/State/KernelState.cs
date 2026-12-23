@@ -50,6 +50,9 @@ internal sealed class UnitState
 {
     public required UnitId Id { get; init; }
     public required KernelSide Side { get; init; }
+    /// <summary>Stable identity of the independent battlefield position currently occupied by this unit.</summary>
+    public string PositionId { get; set; } = string.Empty;
+    /// <summary>Compatibility coordinate synchronized by BattleState.</summary>
     public int Cell { get; set; }
     public int MaxHp { get; init; }
     public int Hp { get; set; }
@@ -78,6 +81,7 @@ internal sealed class UnitState
     {
         Id = Id,
         Side = Side,
+        PositionId = PositionId,
         Cell = Cell,
         MaxHp = MaxHp,
         Hp = Hp,
@@ -93,6 +97,24 @@ internal sealed class UnitState
     };
 }
 
+/// <summary>First-class battlefield location; occupancy is a relationship, not a character field.</summary>
+internal sealed class BattlePositionState
+{
+    public required string Id { get; init; }
+    public required KernelSide Side { get; init; }
+    public required int Slot { get; init; }
+    public required int Cell { get; init; }
+    public required IReadOnlyList<string> AdjacentPositionIds { get; init; }
+    public UnitId? OccupantUnitId { get; set; }
+    public static string StableId(KernelSide side, int slot) => $"P{(int)side}-{slot}";
+    public BattlePositionState Clone() => new()
+    {
+        Id = Id, Side = Side, Slot = Slot, Cell = Cell,
+        AdjacentPositionIds = AdjacentPositionIds.ToArray(),
+        OccupantUnitId = OccupantUnitId,
+    };
+}
+
 internal sealed class BattleState
 {
     public KernelPhase Phase { get; set; } = KernelPhase.Setup;
@@ -102,11 +124,91 @@ internal sealed class BattleState
     public UnitId? PendingUnitId { get; set; }
     public KernelOutcome Outcome { get; set; } = KernelOutcome.Ongoing;
     public List<UnitState> Units { get; } = [];
+    public List<BattlePositionState> Positions { get; } = [];
 
     public UnitState? Find(UnitId id) => Units.FirstOrDefault(u => u.Id == id);
+    public BattlePositionState? FindPosition(string id) => Positions.FirstOrDefault(position => position.Id == id);
+    public BattlePositionState? PositionFor(UnitId unitId) => Positions.FirstOrDefault(position => position.OccupantUnitId == unitId);
 
-    public bool IsCellOccupied(int cell) => Units.Any(u => u.Cell == cell);
+    public void InitializePositions(int cellsPerSide)
+    {
+        Positions.Clear();
+        foreach (var side in new[] { KernelSide.Player0, KernelSide.Player1 })
+        for (var slot = 1; slot <= cellsPerSide; slot++)
+        {
+            var adjacent = new List<string>(2);
+            if (slot > 1) adjacent.Add(BattlePositionState.StableId(side, slot - 1));
+            if (slot < cellsPerSide) adjacent.Add(BattlePositionState.StableId(side, slot + 1));
+            Positions.Add(new BattlePositionState
+            {
+                Id = BattlePositionState.StableId(side, slot), Side = side, Slot = slot,
+                Cell = (int)side * cellsPerSide + slot, AdjacentPositionIds = adjacent,
+            });
+        }
+    }
 
+    public void PlaceUnit(UnitState unit, int cell)
+    {
+        var position = Positions.FirstOrDefault(item => item.Cell == cell)
+            ?? throw new InvalidOperationException($"Battle position for cell {cell} does not exist.");
+        if (position.OccupantUnitId is not null)
+            throw new InvalidOperationException($"Battle position '{position.Id}' is already occupied.");
+        position.OccupantUnitId = unit.Id;
+        unit.PositionId = position.Id;
+        unit.Cell = position.Cell;
+        Units.Add(unit);
+    }
+
+    /// <summary>Exchange two occupants. An empty destination naturally becomes a move.</summary>
+    public bool ExchangeOccupants(UnitId actorId, string targetPositionId)
+    {
+        var actor = Find(actorId);
+        var source = PositionFor(actorId);
+        var target = FindPosition(targetPositionId);
+        if (actor is null || source is null || target is null || source.Id == target.Id || source.OccupantUnitId != actorId)
+            return false;
+        var targetOccupantId = target.OccupantUnitId;
+        var targetOccupant = targetOccupantId is UnitId id ? Find(id) : null;
+        if (targetOccupantId is not null && targetOccupant is null) return false;
+        source.OccupantUnitId = targetOccupantId;
+        target.OccupantUnitId = actorId;
+        actor.PositionId = target.Id;
+        actor.Cell = target.Cell;
+        if (targetOccupant is not null)
+        {
+            targetOccupant.PositionId = source.Id;
+            targetOccupant.Cell = source.Cell;
+        }
+        return true;
+    }
+
+    public UnitState? RemoveUnit(UnitId id)
+    {
+        var position = PositionFor(id);
+        if (position is not null) position.OccupantUnitId = null;
+        var unit = Find(id);
+        if (unit is not null) Units.Remove(unit);
+        return unit;
+    }
+
+    /// <summary>Atomic area compaction with no transient duplicate occupants.</summary>
+    public void CompactSide(KernelSide side, IReadOnlyList<UnitState> orderedUnits, IReadOnlyList<int> targetCells)
+    {
+        if (orderedUnits.Count != targetCells.Count) throw new ArgumentException("Compaction counts must match.");
+        foreach (var position in Positions.Where(item => item.Side == side)) position.OccupantUnitId = null;
+        for (var index = 0; index < orderedUnits.Count; index++)
+        {
+            var unit = orderedUnits[index];
+            var position = Positions.FirstOrDefault(item => item.Side == side && item.Cell == targetCells[index])
+                ?? throw new InvalidOperationException($"Compaction target {targetCells[index]} does not exist.");
+            if (position.OccupantUnitId is not null) throw new InvalidOperationException($"Duplicate occupancy at {position.Id}.");
+            position.OccupantUnitId = unit.Id;
+            unit.PositionId = position.Id;
+            unit.Cell = position.Cell;
+        }
+    }
+
+    public bool IsCellOccupied(int cell) => Positions.Any(position => position.Cell == cell && position.OccupantUnitId is not null);
     public void SortUnits() => Units.Sort((a, b) => a.Id.CompareTo(b.Id));
 
     public BattleState Clone()
@@ -120,10 +222,8 @@ internal sealed class BattleState
             PendingUnitId = PendingUnitId,
             Outcome = Outcome,
         };
-        foreach (var unit in Units)
-        {
-            copy.Units.Add(unit.Clone());
-        }
+        foreach (var position in Positions) copy.Positions.Add(position.Clone());
+        foreach (var unit in Units) copy.Units.Add(unit.Clone());
 
         return copy;
     }

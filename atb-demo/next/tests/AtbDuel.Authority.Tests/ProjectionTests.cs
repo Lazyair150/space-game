@@ -31,6 +31,70 @@ public sealed class ProjectionTests
     }
 
     [Fact]
+    public void Owner_projection_exposes_public_inventory_instances_in_role_current_and_reserve_slots()
+    {
+        static SkillDefinition Definition(string id, SkillKind kind) => new(
+            id,
+            id,
+            "projection-test",
+            SkillEffect.Damage,
+            SkillTargetSide.Enemy,
+            WeaponTargetMode.Single,
+            Range: 2,
+            Value: 3,
+            MaxTargets: 1,
+            AllowSelf: false,
+            Kind: kind);
+
+        static SkillInstance Instance(string id, string definitionId, SkillKind kind) => new(
+            new SkillInstanceId(id),
+            definitionId,
+            SkillOwnerRef.PublicLibrary("seat:p0"),
+            [],
+            SkillType: kind);
+
+        var roleSkill = Instance("inventory:role", "skill:role", SkillKind.Character);
+        var currentSkill = Instance("inventory:current", "skill:weapon-current", SkillKind.Weapon);
+        var reserveSkill = Instance("inventory:reserve", "skill:weapon-reserve", SkillKind.Weapon);
+        var inventory = new SkillLibrary([roleSkill, currentSkill, reserveSkill]);
+        var unit = AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 10) with
+        {
+            CharacterSkillInstanceIds = [roleSkill.Id],
+            CurrentWeaponSkillInstanceIds = [currentSkill.Id],
+            ReserveWeaponSkillInstanceIds = [reserveSkill.Id],
+        };
+        var setup = new AuthoritySetup
+        {
+            Seed = 47,
+            Units = [unit],
+            Skills = new[]
+            {
+                Definition("skill:role", SkillKind.Character),
+                Definition("skill:weapon-current", SkillKind.Weapon),
+                Definition("skill:weapon-reserve", SkillKind.Weapon),
+            }.ToDictionary(skill => skill.Id, StringComparer.Ordinal),
+            SkillInventory = inventory,
+        };
+
+        using var session = AuthoritySession.Create(setup);
+        var owner = Assert.Single(session.GetView(ViewerScope.Player0).OwnUnits!);
+        Assert.Equal("unit:1", owner.RoleInstanceId);
+        Assert.Equal("unit:1/weapon:1", owner.CurrentWeaponInstanceId);
+        Assert.Equal("unit:1/weapon:2", owner.ReserveWeaponInstanceId);
+        Assert.Equal(roleSkill.Id.Value, owner.CharacterSkillSlots[0].InstalledSkillId);
+        Assert.Equal(currentSkill.Id.Value, owner.CurrentWeaponSkillSlots[0].InstalledSkillId);
+        Assert.Equal(reserveSkill.Id.Value, owner.ReserveWeaponSkillSlots[0].InstalledSkillId);
+        Assert.All(owner.CurrentWeaponSkillSlots.Skip(1), slot => Assert.Null(slot.InstalledSkillId));
+        Assert.All(owner.ReserveWeaponSkillSlots.Skip(1), slot => Assert.Null(slot.InstalledSkillId));
+        Assert.Equal(roleSkill.Id.Value, Assert.Single(owner.CharacterSkills).Id);
+        Assert.Equal(currentSkill.Id.Value, Assert.Single(owner.CurrentWeaponSkills).Id);
+        Assert.Equal(reserveSkill.Id.Value, Assert.Single(owner.ReserveWeaponSkills).Id);
+        Assert.Equal("Character", owner.CharacterSkills[0].Kind);
+        Assert.Equal("Weapon", owner.CurrentWeaponSkills[0].Kind);
+        Assert.Null(session.GetView(ViewerScope.Spectator).OwnUnits);
+    }
+
+    [Fact]
     public void Per_viewer_projection_isolation_and_leak_scan()
     {
         using var session = CreateIsolationSession();

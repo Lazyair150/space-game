@@ -91,6 +91,7 @@ internal sealed class KernelMatch
         var orderedUnits = units.OrderBy(u => u.Id).ToArray();
         var skillMap = CopySkills(skills);
         var state = new MatchState { Meta = new MatchMeta { Seed = seed } };
+        state.Battle.InitializePositions(cellsPerSide);
         var seenIds = new HashSet<UnitId>();
         var seenCells = new HashSet<int>();
         foreach (var seedUnit in orderedUnits)
@@ -144,6 +145,7 @@ internal sealed class KernelMatch
             {
                 Id = seedUnit.Id,
                 Side = seedUnit.Side,
+                PositionId = BattlePositionState.StableId(seedUnit.Side, seedUnit.Cell - (int)seedUnit.Side * cellsPerSide),
                 Cell = seedUnit.Cell,
                 MaxHp = seedUnit.MaxHp,
                 Hp = seedUnit.Hp,
@@ -159,7 +161,7 @@ internal sealed class KernelMatch
                 unitState.MarkDead();
             }
 
-            state.Battle.Units.Add(unitState);
+            state.Battle.PlaceUnit(unitState, seedUnit.Cell);
             state.Assembly.Links.Add(new UnitAssemblyLink
             {
                 Unit = seedUnit.Id,

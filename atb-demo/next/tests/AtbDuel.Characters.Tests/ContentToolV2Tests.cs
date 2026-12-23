@@ -68,8 +68,18 @@ public sealed class ContentToolV2Tests
         Assert.All(document.Roles, role => Assert.NotNull(role.World));
         Assert.Equal(6, document.WeaponCategories.Count);
         Assert.Equal(18, document.Weapons.Count);
-        Assert.Equal(6, document.Skills.Count);
+        Assert.Equal(12, document.Skills.Count);
         Assert.All(document.Roles, role => Assert.False(string.IsNullOrWhiteSpace(role.Persona)));
+        Assert.All(document.Skills.Where(skill => skill.Id.StartsWith("sk_role_", StringComparison.Ordinal)), skill =>
+        {
+            Assert.Equal(SkillKind.Character, skill.Kind);
+            Assert.Equal(6, skill.InventoryCopies);
+        });
+        Assert.All(document.Skills.Where(skill => !skill.Id.StartsWith("sk_role_", StringComparison.Ordinal)), skill =>
+        {
+            Assert.Equal(SkillKind.Weapon, skill.Kind);
+            Assert.Equal(6, skill.InventoryCopies);
+        });
         Assert.Equal(new ContentRuleset(3, 3,6, 2, 64), document.Ruleset);
         Assert.Equal(["c01", "c30"], [document.Roles[0].Id, document.Roles[^1].Id]);
         Assert.All(Orders(document), order =>
@@ -95,10 +105,12 @@ public sealed class ContentToolV2Tests
         Assert.All(planGrants, grant =>
         {
             var skill = document.Skills.Single(item => item.Id == grant.SkillDefinitionId);
-            var tier = skill.PowerTiers!.Single(item => item.Difficulty == grant.Difficulty);
             var order = Orders(document).Single(item => item.DefinitionId == grant.OrderDefinitionId);
+            var totalJars = order.Requirements.Sum(requirement => (long)requirement.Count);
+            var tier = SkillPowerTierResolver.ResolveForResourceDemand(skill, totalJars);
+            Assert.NotNull(tier);
             Assert.Equal(order.Difficulty, grant.Difficulty);
-            Assert.True(order.Requirements.Sum(requirement => requirement.Count) >= tier.MinimumTotalJars);
+            Assert.True(totalJars >= tier!.MinimumTotalJars);
         });
         Assert.All(document.Roles, role => Assert.Null(role.World.Order.SkillId));
 
@@ -123,14 +135,16 @@ public sealed class ContentToolV2Tests
         Assert.Equal(12, report.OrderCount);
         Assert.Equal(6, report.WeaponCategoryCount);
         Assert.Equal(18, report.WeaponCount);
-        Assert.Equal(6, report.SkillCount);
+        Assert.Equal(12, report.SkillCount);
         Assert.Equal(0, report.UnratedOrderCount);
         Assert.Equal([2, 3, 4, 5], report.DifficultyGrades.Select(g => g.Difficulty).ToArray());
         Assert.Equal(12, report.DifficultyGrades.Sum(g => g.OrderIds.Count));
         Assert.All(planGrants, grant =>
         {
             var skill = document.Skills.Single(item => item.Id == grant.SkillDefinitionId);
-            Assert.Contains(skill.PowerTiers!, tier => tier.Difficulty == grant.Difficulty);
+            var order = Orders(document).Single(item => item.DefinitionId == grant.OrderDefinitionId);
+            var totalJars = order.Requirements.Sum(requirement => (long)requirement.Count);
+            Assert.NotNull(SkillPowerTierResolver.ResolveForResourceDemand(skill, totalJars));
         });
         Assert.Equal("unmapped (Q5/DG5 pending)", report.RewardMapping);
         Assert.Equal(60, report.Combinations.TotalCombinations);
@@ -142,6 +156,55 @@ public sealed class ContentToolV2Tests
         var again = ContentBalanceAnalyzer.Analyze(BaseDocument());
         Assert.Equal(report.ReportDigest, again.ReportDigest);
         Assert.Equal(SerializeReport(report), SerializeReport(again));
+    }
+
+    [Fact]
+    public void Skill_metadata_and_multidimensional_effect_profiles_round_trip_through_content_codec()
+    {
+        var json = JsonNode.Parse(BasePackJson)!.AsObject();
+        json["roles"]![0]!["skillSlotCapacity"] = 2;
+        json["weapons"]![0]!["skillSlotCapacity"] = 3;
+        var skill = json["skills"]!.AsArray().First(node => node!["id"]!.GetValue<string>() == "sk_axe")!.AsObject();
+        skill["kind"] = "Weapon";
+        skill["defaultLevel"] = 3;
+        skill["inventoryCopies"] = 8;
+        skill["powerTiers"]![0]!["effectProfile"] = new JsonObject
+        {
+            ["effectMultiplier"] = 1.2m,
+            ["range"] = 4,
+            ["maxTargets"] = 3,
+            ["targetMode"] = "Group",
+            ["allowSelf"] = true,
+        };
+
+        var parsed = ContentPackV2Codec.Parse(json.ToJsonString());
+        Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(error => $"{error.Code}@{error.Path}:{error.Message}")));
+        Assert.Equal(2, parsed.Document!.Roles[0].SkillSlotCapacity);
+        Assert.Equal(3, parsed.Document.Weapons[0].SkillSlotCapacity);
+        var definition = parsed.Document.Skills.Single(item => item.Id == "sk_axe");
+        Assert.Equal(SkillKind.Weapon, definition.Kind);
+        Assert.Equal(3, definition.DefaultLevel);
+        Assert.Equal(8, definition.InventoryCopies);
+        var profile = Assert.IsType<SkillEffectProfileDefinition>(Assert.Single(definition.PowerTiers!).EffectProfile);
+        Assert.Equal(1.2m, profile.EffectMultiplier);
+        Assert.Equal(4, profile.Range);
+        Assert.Equal(3, profile.MaxTargets);
+        Assert.Equal(WeaponTargetMode.Group, profile.TargetMode);
+        Assert.True(profile.AllowSelf);
+
+        var serialized = ContentPackV2Codec.Serialize(parsed.Document);
+        var reparsed = ContentPackV2Codec.Parse(serialized);
+        Assert.True(reparsed.Ok, string.Join("; ", reparsed.Errors.Select(error => $"{error.Code}@{error.Path}:{error.Message}")));
+        var roundTripped = reparsed.Document!.Skills.Single(item => item.Id == "sk_axe");
+        Assert.Equal(definition.Kind, roundTripped.Kind);
+        Assert.Equal(definition.DefaultLevel, roundTripped.DefaultLevel);
+        Assert.Equal(definition.InventoryCopies, roundTripped.InventoryCopies);
+        var roundTrippedProfile = Assert.Single(roundTripped.PowerTiers!).EffectProfile!;
+        Assert.Equal(profile.EffectMultiplier, roundTrippedProfile.EffectMultiplier);
+        Assert.Equal(profile.Range, roundTrippedProfile.Range);
+        Assert.Equal(profile.MaxTargets, roundTrippedProfile.MaxTargets);
+        Assert.Equal(profile.TargetMode, roundTrippedProfile.TargetMode);
+        Assert.Equal(profile.AllowSelf, roundTrippedProfile.AllowSelf);
     }
 
     [Fact]
@@ -229,7 +292,7 @@ public sealed class ContentToolV2Tests
             ["axe_hammer", "bow_crossbow", "hidden_weapon", "long_weapon", "short_weapon", "sword_blade"],
             categoryIds.Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(18, document.Weapons.Count);
-        Assert.Equal(6, document.Skills.Count);
+        Assert.Equal(12, document.Skills.Count);
         Assert.All(document.Weapons, w => Assert.Contains(w.Category, categoryIds));
         Assert.All(document.Skills, s => Assert.Contains(s.Category, categoryIds));
         Assert.All(document.Roles, r => Assert.False(string.IsNullOrWhiteSpace(r.Persona)));
@@ -265,7 +328,7 @@ public sealed class ContentToolV2Tests
         Assert.False(duplicateResult.Ok);
         Assert.Contains(duplicateResult.Errors, e => e.Code == "pack.weaponCategory.duplicate" && e.Path == "weaponCategories[6].id");
         Assert.Contains(duplicateResult.Errors, e => e.Code == "pack.weapon.duplicate" && e.Path == "weapons[18].id");
-        Assert.Contains(duplicateResult.Errors, e => e.Code == "pack.skill.duplicate" && e.Path == "skills[6].id");
+        Assert.Contains(duplicateResult.Errors, e => e.Code == "pack.skill.duplicate" && e.Path == "skills[12].id");
 
         var unknown = JsonNode.Parse(BasePackJson)!.AsObject();
         unknown["roles"]![0]!["weaponCategories"]![0] = "not-a-category";

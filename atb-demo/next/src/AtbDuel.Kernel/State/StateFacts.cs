@@ -413,14 +413,11 @@ internal static class ActionSourceDeriver
             }
             else if (action.ActionId == BaselineActions.PrepSwap)
             {
-                var hasAlly = state.Battle.Units.Any(other =>
-                    other.Id != actorId
-                    && other.Side == actor.Side
-                    && state.Facts.Query(StateSubjects.Unit(other.Id)) is { CanAct: true, Frozen: false });
-                if (hasAlly)
-                {
-                    Add(action.ActionId, "swap");
-                }
+                // Position exchange is available whenever the actor has an adjacent position.
+                // The destination may be empty; an ally is not a prerequisite for movement.
+                var currentPosition = state.Battle.PositionFor(actorId);
+                if (currentPosition is not null && currentPosition.AdjacentPositionIds.Count > 0)
+                    Add(action.ActionId, "position-exchange");
             }
         }
 

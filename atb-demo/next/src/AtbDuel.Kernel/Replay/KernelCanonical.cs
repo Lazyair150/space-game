@@ -157,6 +157,11 @@ internal static class KernelCanonical
                 w.WriteString(step.OptionVersion);
                 w.WriteString(step.SkillInstanceId);
                 w.WriteString(step.SkillOrderPlanId);
+                if (step.TargetPositionId is not null)
+                {
+                    w.WriteBool(true);
+                    w.WriteString(step.TargetPositionId);
+                }
             }
         }
 
@@ -413,6 +418,13 @@ internal static class KernelCanonical
             case UnitDied e:
                 w.WriteString("UnitDied");
                 WriteUnitId(w, e.Unit);
+                break;
+            case UnitMoved e:
+                w.WriteString("UnitMoved");
+                WriteUnitId(w, e.Unit);
+                w.WriteInt(e.FromCell);
+                w.WriteInt(e.ToCell);
+                w.WriteString(e.PositionId);
                 break;
             case UnitsSwapped e:
                 w.WriteString("UnitsSwapped");

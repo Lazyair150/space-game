@@ -196,6 +196,15 @@ internal sealed class ActionContext
     }
 
     public UnitState? Find(UnitId id) => _timing.Battle.Find(id);
+    public BattlePositionState? FindPosition(string id) => _timing.Battle.FindPosition(id);
+    public int DistanceBetween(UnitId first, UnitId second)
+    {
+        var firstPosition = Battle.PositionFor(first)
+            ?? throw new InvalidOperationException($"Unit {first} has no battlefield position.");
+        var secondPosition = Battle.PositionFor(second)
+            ?? throw new InvalidOperationException($"Unit {second} has no battlefield position.");
+        return Math.Abs(firstPosition.Cell - secondPosition.Cell);
+    }
 
     public void BeginPreviewStep()
     {
@@ -304,7 +313,7 @@ internal static class ActionTargeting
             }
         }
 
-        return Math.Abs(actor.Cell - target.Cell) <= range;
+        return ctx.DistanceBetween(actor.Id, target.Id) <= range;
     }
 
     public static List<UnitState> LegalTargets(ActionContext ctx, UnitState actor, TargetSide side, int range, bool allowSelf)
@@ -362,7 +371,7 @@ internal static class ActionTargeting
             }
         }
 
-        if (Math.Abs(actor.Cell - target.Cell) > range)
+        if (ctx.DistanceBetween(actor.Id, target.Id) > range)
         {
             return ActionRejectCode.TargetOutOfRange;
         }

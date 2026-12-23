@@ -17,6 +17,18 @@ public sealed record MatchSnapshot
     public int? Horizon { get; init; }
     public int? PendingUnitId { get; init; }
     public required IReadOnlyList<UnitSnapshot> Units { get; init; }
+    /// <summary>Independent battlefield positions and their current occupant relationships.</summary>
+    public IReadOnlyList<BattlePositionSnapshot> Positions { get; init; } = [];
+}
+
+public sealed record BattlePositionSnapshot
+{
+    public required string Id { get; init; }
+    public required PlayerSide Side { get; init; }
+    public required int Slot { get; init; }
+    public required int Cell { get; init; }
+    public int? OccupantUnitId { get; init; }
+    public required IReadOnlyList<string> AdjacentPositionIds { get; init; }
 }
 
 /// <summary>

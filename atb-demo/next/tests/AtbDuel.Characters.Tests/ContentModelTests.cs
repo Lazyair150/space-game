@@ -407,6 +407,10 @@ public sealed class ContentModelTests
 
         var roleOwnedPlan = valid with
         {
+            Weapons = [valid.Weapons[0] with { DefaultSkillIds = [] }],
+            Skills = valid.Skills.Select(skill => skill.Id == "sk-blade"
+                ? skill with { Kind = SkillKind.Character }
+                : skill).ToArray(),
             Roles =
             [
                 role with
@@ -518,5 +522,62 @@ public sealed class ContentModelTests
             PowerTiers = [new SkillPowerTierDefinition(2, 2, 1), new SkillPowerTierDefinition(2, 4, 1)],
         };
         Assert.Contains(SkillPowerTierResolver.Validate(duplicate), message => message.Contains("more than once", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Skill_effect_level_is_selected_from_actual_jar_demand_and_ignores_order_difficulty()
+    {
+        var skill = new SkillDefinition(
+            "sk-jar-levels",
+            "三档技能",
+            "blade",
+            SkillEffect.Damage,
+            SkillTargetSide.Enemy,
+            WeaponTargetMode.Single,
+            1,
+            2,
+            1,
+            false,
+            PowerTiers:
+            [
+                new SkillPowerTierDefinition(5, 2, 1, MinimumTotalJars: 2, Level: 1),
+                new SkillPowerTierDefinition(3, 5, 2, MinimumTotalJars: 5, Level: 2),
+                new SkillPowerTierDefinition(8, 9, 3, MinimumTotalJars: 8, Level: 3),
+            ]);
+
+        Assert.Null(SkillPowerTierResolver.ResolveForResourceDemand(skill, 1));
+        Assert.Equal(1, SkillPowerTierResolver.ResolveForResourceDemand(skill, 2)!.Level);
+        Assert.Equal(1, SkillPowerTierResolver.ResolveForResourceDemand(skill, 4)!.Level);
+        Assert.Equal(2, SkillPowerTierResolver.ResolveForResourceDemand(skill, 5)!.Level);
+        Assert.Equal(2, SkillPowerTierResolver.ResolveForResourceDemand(skill, 7)!.Level);
+        Assert.Equal(3, SkillPowerTierResolver.ResolveForResourceDemand(skill, 10)!.Level);
+        Assert.Equal(9, SkillPowerTierResolver.ResolveForResourceDemand(skill, 10)!.Value);
+        Assert.Empty(SkillPowerTierResolver.Validate(skill));
+    }
+
+    [Fact]
+    public void Explicit_skill_levels_require_unique_levels_and_increasing_jar_thresholds()
+    {
+        var skill = new SkillDefinition(
+            "sk-invalid-levels",
+            "非法等级",
+            "blade",
+            SkillEffect.Damage,
+            SkillTargetSide.Enemy,
+            WeaponTargetMode.Single,
+            1,
+            2,
+            1,
+            false,
+            PowerTiers:
+            [
+                new SkillPowerTierDefinition(1, 2, 1, MinimumTotalJars: 5, Level: 1),
+                new SkillPowerTierDefinition(2, 3, 1, MinimumTotalJars: 4, Level: 2),
+                new SkillPowerTierDefinition(3, 4, 1, MinimumTotalJars: 8, Level: 2),
+            ]);
+
+        var errors = SkillPowerTierResolver.Validate(skill);
+        Assert.Contains(errors, error => error.Contains("declares level 2 more than once", StringComparison.Ordinal));
+        Assert.Contains(errors, error => error.Contains("strictly more Jars", StringComparison.Ordinal));
     }
 }

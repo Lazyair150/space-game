@@ -112,6 +112,45 @@ public sealed class ActionDraftTests
     }
 
     [Fact]
+    public void Draft_previews_and_confirms_move_to_an_adjacent_empty_position()
+    {
+        using var session = Duel();
+        ReachPendingPlayer0(session);
+
+        var opened = session.OpenActionDraft(PlayerSide.Player0);
+        Assert.True(opened.Accepted, opened.Reject?.ToString());
+        var draftId = opened.Draft!.DraftId;
+        var beforeRevision = session.Revision;
+        var move = new ActionPlanStep
+        {
+            ActionId = "prep.swap",
+            TargetPositionId = "P0-2",
+        };
+
+        var appended = session.TryAppendActionDraftStep(PlayerSide.Player0, draftId, move);
+        Assert.True(appended.Accepted, appended.ActionReject?.Code.ToString() ?? appended.Reject?.ToString());
+        var branch = appended.Draft!;
+        Assert.Equal("P0-2", Assert.Single(branch.Steps).TargetPositionId);
+        Assert.Equal(2, branch.View.Battle.Units.Single(unit => unit.UnitId == 1).Cell);
+        Assert.Equal(1, branch.View.Battle.Positions.Single(position => position.Id == "P0-2").OccupantUnitId);
+        Assert.Null(branch.View.Battle.Positions.Single(position => position.Id == "P0-3").OccupantUnitId);
+
+        // Draft preview is isolated from confirmed state until the explicit confirm.
+        Assert.Equal(beforeRevision, session.Revision);
+        Assert.Equal(3, session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 1).Cell);
+        Assert.Null(session.GetView(ViewerScope.Spectator).Battle.Positions.Single(position => position.Id == "P0-2").OccupantUnitId);
+
+        var confirmed = session.ConfirmActionDraft(PlayerSide.Player0, draftId, "confirm-empty-position-move");
+        Assert.True(confirmed.Accepted, confirmed.Reject?.ToString() ?? confirmed.ActionReject?.Code.ToString());
+        var final = session.GetView(ViewerScope.Spectator).Battle;
+        Assert.Equal(2, final.Units.Single(unit => unit.UnitId == 1).Cell);
+        Assert.Equal(1, final.Positions.Single(position => position.Id == "P0-2").OccupantUnitId);
+        Assert.Null(final.Positions.Single(position => position.Id == "P0-3").OccupantUnitId);
+        Assert.Contains(session.GetEventsAfter(ViewerScope.Spectator, 0),
+            item => item.Kind == ProjectedEventKind.UnitMoved && item.UnitId == 1 && item.Detail == "P0-2");
+    }
+
+    [Fact]
     public void Draft_executes_real_kernel_steps_and_rollback_rechooses_the_extended_plan()
     {
         using var session = Duel();

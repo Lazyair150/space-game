@@ -59,6 +59,7 @@ public static class ContentValidation
         if (string.IsNullOrWhiteSpace(role.Persona)) errors.Add(new("role.persona.empty", path + ".persona", "Role persona is required."));
         if (role.MaxHp <= 0) errors.Add(new("role.hp.invalid", path + ".maxHp", "MaxHp must be positive."));
         if (role.BaseTick <= 0) errors.Add(new("role.tick.invalid", path + ".baseTick", "BaseTick must be positive."));
+        if (role.SkillSlotCapacity < 0) errors.Add(new("role.skillSlots.capacity.invalid", path + ".skillSlotCapacity", "Role skill slot capacity cannot be negative."));
 
         if (role.WeaponCategories is null || role.WeaponCategories.Count == 0)
         {
@@ -178,6 +179,7 @@ public static class ContentValidation
         }
 
         if (string.IsNullOrWhiteSpace(weapon.Weight)) errors.Add(new("weapon.weight.empty", path + ".weight", "Weapon weight is required."));
+        if (weapon.SkillSlotCapacity < 0) errors.Add(new("weapon.skillSlots.capacity.invalid", path + ".skillSlotCapacity", "Weapon skill slot capacity cannot be negative."));
         return errors;
     }
 
@@ -192,10 +194,15 @@ public static class ContentValidation
         if (!Enum.IsDefined(skill.Effect)) errors.Add(new("skill.effect.invalid", path + ".effect", "Skill effect is invalid."));
         if (!Enum.IsDefined(skill.TargetSide)) errors.Add(new("skill.targetSide.invalid", path + ".targetSide", "Skill targetSide is invalid."));
         if (!Enum.IsDefined(skill.TargetMode)) errors.Add(new("skill.targetMode.invalid", path + ".targetMode", "Skill targetMode is invalid."));
+        if (!Enum.IsDefined(skill.Kind)) errors.Add(new("skill.kind.invalid", path + ".kind", "Skill kind must be Character or Weapon."));
+        if (skill.DefaultLevel < 1) errors.Add(new("skill.level.invalid", path + ".defaultLevel", "Skill default level must be at least 1."));
+        if (skill.InventoryCopies < 1) errors.Add(new("skill.inventoryCopies.invalid", path + ".inventoryCopies", "Skill inventory copies must be at least 1."));
         if (skill.Range <= 0) errors.Add(new("skill.range.invalid", path + ".range", "Skill range must be positive."));
         if (skill.Value <= 0) errors.Add(new("skill.value.invalid", path + ".value", "Skill value must be positive."));
         if (skill.MaxTargets < 1) errors.Add(new("skill.maxTargets.invalid", path + ".maxTargets", "Skill maxTargets must be at least 1."));
         var tierDifficulties = new HashSet<int>();
+        var tierLevels = new HashSet<int>();
+        var explicitLevels = new List<SkillPowerTierDefinition>();
         foreach (var (tier, index) in (skill.PowerTiers ?? []).Select((tier, index) => (tier, index)))
         {
             var tierPath = $"{path}.powerTiers[{index}]";
@@ -205,10 +212,19 @@ public static class ContentValidation
                 continue;
             }
             if (tier.Difficulty < 0) errors.Add(new("skill.powerTier.difficulty.invalid", tierPath + ".difficulty", "Power tier difficulty must be non-negative."));
+            if (tier.Level < 0) errors.Add(new("skill.powerTier.level.invalid", tierPath + ".level", "Power tier level must be non-negative."));
+            if (tier.Level > 0 && !tierLevels.Add(tier.Level)) errors.Add(new("skill.powerTier.level.duplicate", tierPath + ".level", "Power tier level must be unique within a skill."));
+            if (tier.Level > 0) explicitLevels.Add(tier);
             if (tier.Value <= 0) errors.Add(new("skill.powerTier.value.invalid", tierPath + ".value", "Power tier value must be positive."));
             if (tier.MaxTargets <= 0) errors.Add(new("skill.powerTier.maxTargets.invalid", tierPath + ".maxTargets", "Power tier maxTargets must be positive."));
             if (tier.MinimumTotalJars <= 0) errors.Add(new("skill.powerTier.minimumCost.invalid", tierPath + ".minimumTotalJars", "Power tier minimum total jars must be positive."));
             if (!tierDifficulties.Add(tier.Difficulty)) errors.Add(new("skill.powerTier.duplicate", tierPath + ".difficulty", "Power tier difficulty must be unique within a skill."));
+        }
+        var orderedLevels = explicitLevels.OrderBy(tier => tier.Level).ToArray();
+        for (var index = 1; index < orderedLevels.Length; index++)
+        {
+            if (orderedLevels[index].MinimumTotalJars <= orderedLevels[index - 1].MinimumTotalJars)
+                errors.Add(new("skill.powerTier.threshold.order", $"{path}.powerTiers", "Each higher skill level must require strictly more Jars."));
         }
         return errors;
     }
@@ -520,9 +536,11 @@ public static class ContentValidation
             }
         }
 
-        var knownSkillIds = pack.Skills?.Where(skill => skill is not null)
-            .Select(skill => skill.Id).ToHashSet(StringComparer.Ordinal)
-            ?? new HashSet<string>(StringComparer.Ordinal);
+        var skillDefinitions = pack.Skills?.Where(skill => skill is not null)
+            .GroupBy(skill => skill.Id, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal)
+            ?? new Dictionary<string, SkillDefinition>(StringComparer.Ordinal);
+        var knownSkillIds = skillDefinitions.Keys.ToHashSet(StringComparer.Ordinal);
         for (var roleIndex = 0; pack.Roles is not null && roleIndex < pack.Roles.Count; roleIndex++)
         {
             var role = pack.Roles[roleIndex];
@@ -532,8 +550,10 @@ public static class ContentValidation
             {
                 if (string.IsNullOrWhiteSpace(skillId) || !roleSkillIds.Add(skillId))
                     errors.Add(new("role.defaultSkill.invalid", $"roles[{roleIndex}].defaultSkillIds[{skillIndex}]", "Role default skill ids must be non-empty and unique."));
-                else if (!seenSkillIds.Contains(skillId))
+                else if (!skillDefinitions.TryGetValue(skillId, out var roleSkill))
                     errors.Add(new("role.defaultSkill.unknown", $"roles[{roleIndex}].defaultSkillIds[{skillIndex}]", $"Default skill '{skillId}' is not declared in skills."));
+                else if (roleSkill.Kind != SkillKind.Character)
+                    errors.Add(new("role.defaultSkill.kind", $"roles[{roleIndex}].defaultSkillIds[{skillIndex}]", $"Role default skill '{skillId}' must be a Character skill."));
             }
         }
         for (var weaponIndex = 0; pack.Weapons is not null && weaponIndex < pack.Weapons.Count; weaponIndex++)
@@ -543,8 +563,10 @@ public static class ContentValidation
             for (var skillIndex = 0; skillIndex < weapon.DefaultSkillIds.Count; skillIndex++)
             {
                 var skillId = weapon.DefaultSkillIds[skillIndex];
-                if (!knownSkillIds.Contains(skillId))
+                if (!skillDefinitions.TryGetValue(skillId, out var weaponSkill))
                     errors.Add(new("weapon.defaultSkill.unknown", $"weapons[{weaponIndex}].defaultSkillIds[{skillIndex}]", $"Default skill '{skillId}' is not declared in skills."));
+                else if (weaponSkill.Kind != SkillKind.Weapon)
+                    errors.Add(new("weapon.defaultSkill.kind", $"weapons[{weaponIndex}].defaultSkillIds[{skillIndex}]", $"Weapon default skill '{skillId}' must be a Weapon skill."));
             }
         }
 
@@ -624,25 +646,26 @@ public static class ContentValidation
                 if (orderDefinition.Difficulty != grant.Difficulty)
                     errors.Add(new("skillOrderPlan.difficultyMismatch", path + ".difficulty", "Plan difficulty must match the referenced order's authored difficulty."));
 
-                var tier = skillDefinition.PowerTiers is { Count: > 0 }
-                    ? skillDefinition.PowerTiers.FirstOrDefault(candidate => candidate.Difficulty == grant.Difficulty)
-                    : grant.Difficulty == skillDefinition.Value
-                        ? new SkillPowerTierDefinition(grant.Difficulty, skillDefinition.Value, skillDefinition.MaxTargets)
-                        : null;
-                if (tier is null)
-                {
-                    errors.Add(new("skillOrderPlan.skillTierMissing", path + ".difficulty", "The skill has no effect tier for this order difficulty."));
-                    continue;
-                }
                 if (orderDefinition.Requirements is null)
                 {
                     errors.Add(new("skillOrderPlan.orderRequirementsMissing", path + ".orderDefinitionId", "Referenced order has no resource requirements."));
                     continue;
                 }
                 var totalJars = orderDefinition.Requirements.Where(requirement => requirement is not null).Sum(requirement => (long)requirement.Count);
-                if (totalJars < tier.MinimumTotalJars)
+                var tier = skillDefinition.PowerTiers is { Count: > 0 }
+                    ? SkillPowerTierResolver.ResolveForResourceDemand(skillDefinition, totalJars)
+                    : grant.Difficulty == skillDefinition.Value
+                        ? new SkillPowerTierDefinition(grant.Difficulty, skillDefinition.Value, skillDefinition.MaxTargets)
+                        : null;
+                if (tier is null)
+                {
+                    var minimum = skillDefinition.PowerTiers is { Count: > 0 }
+                        ? skillDefinition.PowerTiers.Min(candidate => candidate.MinimumTotalJars)
+                        : 1;
                     errors.Add(new("skillOrderPlan.costTooLow", path + ".orderDefinitionId",
-                        $"Order requires {totalJars} jars, below the skill tier minimum {tier.MinimumTotalJars}."));
+                        $"Order requires {totalJars} jars, but no authored skill effect tier is available at that resource demand (minimum {minimum})."));
+                    continue;
+                }
             }
         }
 
@@ -875,6 +898,29 @@ public static class ContentValidation
         }
 
         errors.AddRange(Validate(document.Pack));
+
+        // Inventory capacity depends on the outer ruleset, not CharacterContentPack.
+        var maxUnitsPerSide = Math.Max(1, document.Ruleset?.CellsPerSide ?? 1);
+        var pack = document.Pack;
+        var skillDefinitions = (pack.Skills ?? []).Where(skill => skill is not null)
+            .GroupBy(skill => skill.Id, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        foreach (var skill in skillDefinitions.Values)
+        {
+            var isRoleDefault = (pack.Roles ?? []).Any(role => (role?.DefaultSkillIds ?? []).Contains(skill.Id, StringComparer.Ordinal));
+            var isWeaponDefault = (pack.Weapons ?? []).Any(weapon => (weapon?.DefaultSkillIds ?? []).Contains(skill.Id, StringComparer.Ordinal));
+            var requiredCopies = isWeaponDefault
+                ? maxUnitsPerSide * 2
+                : isRoleDefault ? maxUnitsPerSide : 1;
+            if (skill.InventoryCopies < requiredCopies)
+            {
+                errors.Add(new(
+                    "skill.inventoryCopies.insufficient",
+                    $"pack.skills[{skill.Id}].inventoryCopies",
+                    $"Skill '{skill.Id}' needs at least {requiredCopies} public instances to cover its default equipment slots."));
+            }
+        }
+
         return errors;
     }
 }

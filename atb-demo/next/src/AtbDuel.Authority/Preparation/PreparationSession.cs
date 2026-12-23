@@ -20,7 +20,10 @@ public sealed class PreparationSession
         string ReserveWeaponId,
         IReadOnlyList<PreparationProducerSelection> Producers,
         IReadOnlyList<PreparationWorkbenchSelection> Workbenches,
-        IReadOnlyList<PreparationOrderSelection> Orders);
+        IReadOnlyList<PreparationOrderSelection> Orders,
+        IReadOnlyList<SkillInstanceId> CharacterSkillInstanceIds,
+        IReadOnlyList<SkillInstanceId> CurrentWeaponSkillInstanceIds,
+        IReadOnlyList<SkillInstanceId> ReserveWeaponSkillInstanceIds);
 
     private readonly ContentPackV2 _content;
     private readonly Dictionary<string, RoleCoreDefinition> _roles;
@@ -28,6 +31,7 @@ public sealed class PreparationSession
     private readonly int _unitCapacity;
     private readonly int _cellsPerSide;
     private readonly Selection?[][] _selections;
+    private readonly SkillLibrary[] _skillInventories;
     private readonly bool[] _locked = [false, false];
     private PreparationStage _stage = PreparationStage.PreparingPlayer0;
     private long _revision;
@@ -49,6 +53,7 @@ public sealed class PreparationSession
         ContentHash = ContentPackV2Codec.ComputeHash(content);
         _roles = content.Roles.ToDictionary(r => r.Id, StringComparer.Ordinal);
         _weapons = content.Weapons.ToDictionary(w => w.Id, StringComparer.Ordinal);
+        _skillInventories = [BuildSkillInventory(0), BuildSkillInventory(1)];
         // CellsPerSide is the only authority for roster capacity. ContentRuleset.UnitsPerSide is
         // retained solely as a legacy v2 serialization alias and never limits a seat.
         _unitCapacity = content.Ruleset.CellsPerSide;
@@ -134,15 +139,35 @@ public sealed class PreparationSession
                         _weapons[selection.ReserveWeaponId].Name,
                         selection.Producers,
                         selection.Workbenches,
-                        selection.Orders));
+                        selection.Orders,
+                        selection.CharacterSkillInstanceIds.Select(id => id.Value).ToArray(),
+                        selection.CurrentWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
+                        selection.ReserveWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
+                        $"unit:{seatIndex * _unitCapacity + i + 1}",
+                        $"unit:{seatIndex * _unitCapacity + i + 1}/weapon:1",
+                        $"unit:{seatIndex * _unitCapacity + i + 1}/weapon:2"));
                 }
             }
 
-            return new PreparationView(_stage, _revision, acting, _locked[0], _locked[1], slots, [], false, _unitCapacity, _cellsPerSide);
+            var inventoryView = _skillInventories[seatIndex].Instances
+                .Select(instance =>
+                {
+                    var definition = _content.Skills.Single(skill => skill.Id == instance.DefinitionId);
+                    return new PreparationSkillInstanceView(
+                        instance.Id.Value,
+                        instance.DefinitionId,
+                        definition.Name,
+                        instance.Kind,
+                        instance.Level,
+                        instance.OrderPlans,
+                        definition);
+                })
+                .ToArray();
+            return new PreparationView(_stage, _revision, acting, _locked[0], _locked[1], slots, [], false, _unitCapacity, _cellsPerSide, inventoryView);
         }
 
         var revealed = BuildRevealedSlots();
-        return new PreparationView(_stage, _revision, null, _locked[0], _locked[1], [], revealed, _stage == PreparationStage.Revealed, _unitCapacity, _cellsPerSide);
+        return new PreparationView(_stage, _revision, null, _locked[0], _locked[1], [], revealed, _stage == PreparationStage.Revealed, _unitCapacity, _cellsPerSide, []);
     }
 
     /// <summary>
@@ -200,6 +225,21 @@ public sealed class PreparationSession
         }
 
         var seatIndex = SeatIndex(seat);
+        if (!TryResolveSkillAssignments(
+                seatIndex,
+                slotIndex,
+                role,
+                current,
+                reserve,
+                selection,
+                out var characterSkillIds,
+                out var currentWeaponSkillIds,
+                out var reserveWeaponSkillIds,
+                out var skillReject))
+        {
+            return Reject(skillReject);
+        }
+
         var own = _selections[seatIndex];
         for (var i = 0; i < own.Length; i++)
         {
@@ -231,7 +271,23 @@ public sealed class PreparationSession
             return Reject(PreparationRejectCode.CellOutOfRange);
         }
 
-        own[slotIndex] = new Selection(role.Id, selection.Cell, current.Id, reserve.Id, producers, workbenches, orders);
+        if (!TryResolveSkillLevels(seatIndex, selection.SkillLevels, out var leveledInventory, out var levelReject))
+            return Reject(levelReject);
+        if (!TryResolveSkillOrderPlans(seatIndex, selection.SkillOrderPlans, leveledInventory, out var updatedInventory, out var orderPlanReject))
+            return Reject(orderPlanReject);
+
+        own[slotIndex] = new Selection(
+            role.Id,
+            selection.Cell,
+            current.Id,
+            reserve.Id,
+            producers,
+            workbenches,
+            orders,
+            characterSkillIds,
+            currentWeaponSkillIds,
+            reserveWeaponSkillIds);
+        _skillInventories[seatIndex] = updatedInventory;
         _revision++;
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
     }
@@ -329,18 +385,9 @@ public sealed class PreparationSession
                         RoleName = role.Name,
                         CurrentWeapon = ToDuelWeapon(current),
                         ReserveWeapon = ToDuelWeapon(reserve),
-                        CharacterSkills = (role.DefaultSkillIds ?? [])
-                            .Select(skillId => new SkillInstance(
-                                new SkillInstanceId($"unit:{unitId}/character/skill:{skillId}"),
-                                skillId,
-                                SkillOwnerRef.Character(unitId.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                                (role.DefaultSkillOrderPlans ?? [])
-                                    .Where(grant => string.Equals(grant.SkillDefinitionId, skillId, StringComparison.Ordinal))
-                                    .Select(grant => new SkillOrderPlanDefinition(grant.Id, grant.OrderDefinitionId, grant.Difficulty))
-                                    .GroupBy(plan => plan.Id, StringComparer.Ordinal)
-                                    .Select(group => group.First())
-                                    .ToArray()))
-                            .ToArray(),
+                        CharacterSkillInstanceIds = selection.CharacterSkillInstanceIds,
+                        CurrentWeaponSkillInstanceIds = selection.CurrentWeaponSkillInstanceIds,
+                        ReserveWeaponSkillInstanceIds = selection.ReserveWeaponSkillInstanceIds,
                         Domain = CharacterDomainSetup.ForRole(
                             domainId,
                             role,
@@ -357,6 +404,7 @@ public sealed class PreparationSession
                 CellsPerSide = _cellsPerSide,
                 OrderSchedulerBudget = _content.Ruleset.OrderSchedulerBudget,
                 Skills = _content.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal),
+                SkillInventory = new SkillLibrary(_skillInventories.SelectMany(inventory => inventory.Instances)),
             };
             session = AuthoritySession.Create(setup);
             foreach (var unit in units)
@@ -467,6 +515,288 @@ public sealed class PreparationSession
         }
 
         return selection;
+    }
+
+    private SkillLibrary BuildSkillInventory(int seatIndex)
+    {
+        var libraryId = $"seat:{seatIndex}";
+        var grants = (_content.Roles ?? [])
+            .SelectMany(role => role.DefaultSkillOrderPlans ?? [])
+            .Concat((_content.Weapons ?? []).SelectMany(weapon => weapon.DefaultSkillOrderPlans ?? []))
+            .ToArray();
+        var orderDefinitions = (_content.OrderLibrary ?? []).ToArray();
+        var instances = new List<SkillInstance>();
+
+        foreach (var skill in _content.Skills.OrderBy(item => item.Id, StringComparer.Ordinal))
+        {
+            var plans = new List<SkillOrderPlanDefinition>();
+            plans.AddRange(grants
+                .Where(grant => string.Equals(grant.SkillDefinitionId, skill.Id, StringComparison.Ordinal))
+                .Select(grant => new SkillOrderPlanDefinition(grant.Id, grant.OrderDefinitionId, grant.Difficulty)));
+
+            plans.AddRange(orderDefinitions
+                .Where(order => string.Equals(order.SkillId, skill.Id, StringComparison.Ordinal))
+                .Select(order => new SkillOrderPlanDefinition(
+                    $"order:{order.DefinitionId}:difficulty:{order.Difficulty}",
+                    order.DefinitionId,
+                    order.Difficulty)));
+
+            plans.AddRange((_content.Roles ?? [])
+                .Where(role => string.Equals(role.World.Order.SkillId, skill.Id, StringComparison.Ordinal))
+                .Select(role => role.World.Order)
+                .Select(order => new SkillOrderPlanDefinition(
+                    $"order:{order.DefinitionId}:difficulty:{order.Difficulty}",
+                    order.DefinitionId,
+                    order.Difficulty)));
+
+            var byOrder = new Dictionary<string, SkillOrderPlanDefinition>(StringComparer.Ordinal);
+            foreach (var plan in plans.OrderBy(item => item.Id, StringComparer.Ordinal))
+            {
+                var order = orderDefinitions.FirstOrDefault(item =>
+                    string.Equals(item.DefinitionId, plan.OrderDefinitionId, StringComparison.Ordinal))
+                    ?? (_content.Roles ?? []).Select(role => role.World.Order).FirstOrDefault(item =>
+                        string.Equals(item.DefinitionId, plan.OrderDefinitionId, StringComparison.Ordinal));
+                if (order is null)
+                    continue;
+
+                // Keep the plan even when this order is below the first skill-level
+                // threshold. Such an order remains a valid configured order but cannot
+                // trigger the skill until its actual Jar demand reaches level 1.
+                var normalizedPlan = plan;
+
+                if (byOrder.ContainsKey(plan.OrderDefinitionId))
+                    continue;
+                byOrder.Add(plan.OrderDefinitionId, normalizedPlan);
+            }
+
+            // Inventory multiplicity is authored per skill definition. Every copy has a
+            // stable identity; installation uniqueness applies to the instance, not definition.
+            for (var copyIndex = 1; copyIndex <= skill.InventoryCopies; copyIndex++)
+            {
+                instances.Add(new SkillInstance(
+                    new SkillInstanceId($"{libraryId}/skill:{skill.Id}:copy:{copyIndex}"),
+                    skill.Id,
+                    SkillOwnerRef.PublicLibrary(libraryId),
+                    Array.AsReadOnly(byOrder.Values.OrderBy(item => item.Id, StringComparer.Ordinal).ToArray()),
+                    skill.Kind,
+                    skill.DefaultLevel).Validate());
+            }
+        }
+
+        return new SkillLibrary(instances);
+    }
+
+    private bool TryResolveSkillLevels(
+        int seatIndex,
+        IReadOnlyList<PreparationSkillLevelSelection>? selections,
+        out SkillLibrary updatedInventory,
+        out PreparationRejectCode reject)
+    {
+        // Kept for request compatibility with older clients. Skill level is never
+        // selected on an instance; every order resolves it from its actual Jar demand.
+        updatedInventory = _skillInventories[seatIndex];
+        reject = PreparationRejectCode.None;
+        return true;
+    }
+
+    private bool TryResolveSkillOrderPlans(
+        int seatIndex,
+        IReadOnlyList<PreparationSkillOrderPlanSelection>? selections,
+        SkillLibrary sourceInventory,
+        out SkillLibrary updatedInventory,
+        out PreparationRejectCode reject)
+    {
+        var currentInventory = sourceInventory;
+        updatedInventory = currentInventory;
+        reject = PreparationRejectCode.None;
+        if (selections is null)
+            return true;
+
+        var bySkill = new Dictionary<string, List<SkillOrderPlanDefinition>>(StringComparer.Ordinal);
+        var seenPlanIds = new HashSet<(string SkillId, string PlanId)>();
+        foreach (var selection in selections)
+        {
+            if (selection is null
+                || string.IsNullOrWhiteSpace(selection.SkillInstanceId)
+                || string.IsNullOrWhiteSpace(selection.PlanId)
+                || string.IsNullOrWhiteSpace(selection.OrderDefinitionId)
+                || !currentInventory.TryGet(new SkillInstanceId(selection.SkillInstanceId), out _))
+            {
+                reject = PreparationRejectCode.SkillNotFound;
+                return false;
+            }
+
+            if (!seenPlanIds.Add((selection.SkillInstanceId, selection.PlanId)))
+            {
+                reject = PreparationRejectCode.InvalidLoadout;
+                return false;
+            }
+
+            var order = (_content.OrderLibrary ?? [])
+                .FirstOrDefault(item => string.Equals(item.DefinitionId, selection.OrderDefinitionId, StringComparison.Ordinal))
+                ?? (_content.Roles ?? [])
+                    .Select(role => role.World.Order)
+                    .FirstOrDefault(item => string.Equals(item.DefinitionId, selection.OrderDefinitionId, StringComparison.Ordinal));
+            if (order is null
+                || !currentInventory.TryGet(new SkillInstanceId(selection.SkillInstanceId), out var selectedSkillInstance))
+            {
+                reject = PreparationRejectCode.InvalidLoadout;
+                return false;
+            }
+
+            var selectedSkillDefinition = _content.Skills.FirstOrDefault(skill => skill.Id == selectedSkillInstance.DefinitionId);
+            if (selectedSkillDefinition is null)
+            {
+                reject = PreparationRejectCode.InvalidLoadout;
+                return false;
+            }
+
+            // Order plans bind an instance to an order definition only. A recipe below
+            // level 1 is still a valid plan; it simply cannot trigger the skill on delivery.
+            var resolvedDifficulty = selection.Difficulty;
+
+            if (!IsValidEffectProfile(selection.EffectProfile))
+            {
+                reject = PreparationRejectCode.InvalidLoadout;
+                return false;
+            }
+
+            if (!bySkill.TryGetValue(selection.SkillInstanceId, out var plans))
+            {
+                plans = [];
+                bySkill.Add(selection.SkillInstanceId, plans);
+            }
+
+            if (plans.Any(plan => string.Equals(plan.OrderDefinitionId, selection.OrderDefinitionId, StringComparison.Ordinal)))
+            {
+                reject = PreparationRejectCode.InvalidLoadout;
+                return false;
+            }
+
+            plans.Add(new SkillOrderPlanDefinition(
+                selection.PlanId,
+                selection.OrderDefinitionId,
+                resolvedDifficulty,
+                selection.EffectProfile));
+        }
+
+        var updated = new List<SkillInstance>(currentInventory.Instances.Count);
+        foreach (var instance in currentInventory.Instances)
+        {
+            var plans = bySkill.TryGetValue(instance.Id.Value, out var configured)
+                ? Array.AsReadOnly(configured.OrderBy(plan => plan.Id, StringComparer.Ordinal).ToArray())
+                : [];
+            updated.Add((instance with { OrderPlans = plans }).Validate());
+        }
+
+        updatedInventory = new SkillLibrary(updated);
+        return true;
+    }
+
+    private static bool IsValidEffectProfile(SkillEffectProfileDefinition? profile) =>
+        profile is null
+        || (profile.EffectMultiplier is null or > 0)
+        && (profile.Value is null or > 0)
+        && (profile.Range is null or >= 0)
+        && (profile.MaxTargets is null or > 0)
+        && (profile.Effect is null || Enum.IsDefined(profile.Effect.Value))
+        && (profile.TargetSide is null || Enum.IsDefined(profile.TargetSide.Value))
+        && (profile.TargetMode is null || Enum.IsDefined(profile.TargetMode.Value));
+
+    private bool TryResolveSkillAssignments(
+        int seatIndex,
+        int slotIndex,
+        RoleCoreDefinition role,
+        WeaponDefinition currentWeapon,
+        WeaponDefinition reserveWeapon,
+        PreparationSlotSelection selection,
+        out IReadOnlyList<SkillInstanceId> characterSkillIds,
+        out IReadOnlyList<SkillInstanceId> currentWeaponSkillIds,
+        out IReadOnlyList<SkillInstanceId> reserveWeaponSkillIds,
+        out PreparationRejectCode reject)
+    {
+        characterSkillIds = [];
+        currentWeaponSkillIds = [];
+        reserveWeaponSkillIds = [];
+        reject = PreparationRejectCode.None;
+        var inventory = _skillInventories[seatIndex];
+        var libraryId = $"seat:{seatIndex}";
+
+        var chosenCharacter = selection.CharacterSkillInstanceIds
+            ?? (role.DefaultSkillIds ?? []).Select(id => $"{libraryId}/skill:{id}:copy:{slotIndex + 1}").ToArray();
+        var chosenCurrent = selection.CurrentWeaponSkillInstanceIds
+            ?? (currentWeapon.DefaultSkillIds ?? []).Select(id => $"{libraryId}/skill:{id}:copy:{slotIndex * 2 + 1}").ToArray();
+        var chosenReserve = selection.ReserveWeaponSkillInstanceIds
+            ?? (reserveWeapon.DefaultSkillIds ?? []).Select(id => $"{libraryId}/skill:{id}:copy:{slotIndex * 2 + 2}").ToArray();
+
+        if (chosenCharacter.Count > role.SkillSlotCapacity
+            || chosenCurrent.Count > currentWeapon.SkillSlotCapacity
+            || chosenReserve.Count > reserveWeapon.SkillSlotCapacity)
+        {
+            reject = PreparationRejectCode.SkillSlotCapacityExceeded;
+            return false;
+        }
+
+        var assigned = new HashSet<string>(StringComparer.Ordinal);
+        if (!Resolve(chosenCharacter, SkillKind.Character, out characterSkillIds, out reject)
+            || !Resolve(chosenCurrent, SkillKind.Weapon, out currentWeaponSkillIds, out reject)
+            || !Resolve(chosenReserve, SkillKind.Weapon, out reserveWeaponSkillIds, out reject))
+            return false;
+
+        foreach (var other in _selections[seatIndex].Where((item, index) => index != slotIndex && item is not null).Cast<Selection>())
+        {
+            foreach (var existingId in other.CharacterSkillInstanceIds
+                         .Concat(other.CurrentWeaponSkillInstanceIds)
+                         .Concat(other.ReserveWeaponSkillInstanceIds))
+            {
+                if (assigned.Contains(existingId.Value))
+                {
+                    reject = PreparationRejectCode.SkillAlreadyInstalled;
+                    return false;
+                }
+            }
+        }
+
+        return true;
+
+        bool Resolve(
+            IReadOnlyList<string> selectedIds,
+            SkillKind expectedKind,
+            out IReadOnlyList<SkillInstanceId> resolved,
+            out PreparationRejectCode localReject)
+        {
+            localReject = PreparationRejectCode.None;
+            var values = new List<SkillInstanceId>(selectedIds.Count);
+            foreach (var selectedId in selectedIds)
+            {
+                if (string.IsNullOrWhiteSpace(selectedId)
+                    || !inventory.TryGet(new SkillInstanceId(selectedId), out var instance))
+                {
+                    localReject = PreparationRejectCode.SkillNotFound;
+                    resolved = [];
+                    return false;
+                }
+
+                if (instance.Kind != expectedKind)
+                {
+                    localReject = PreparationRejectCode.SkillKindMismatch;
+                    resolved = [];
+                    return false;
+                }
+
+                if (!assigned.Add(selectedId))
+                {
+                    localReject = PreparationRejectCode.SkillAlreadyInstalled;
+                    resolved = [];
+                    return false;
+                }
+
+                values.Add(instance.Id);
+            }
+
+            resolved = Array.AsReadOnly(values.ToArray());
+            return true;
+        }
     }
 
     private bool TryResolveLoadout(
@@ -663,7 +993,8 @@ public sealed class PreparationSession
             weapon.Range,
             (DuelAttackMode)(int)weapon.TargetMode,
             weapon.DefaultSkillIds,
-            weapon.DefaultSkillOrderPlans);
+            weapon.DefaultSkillOrderPlans,
+            SkillSlotCapacity: weapon.SkillSlotCapacity);
 
     private static void RequireInstall(AuthorityChangeResult result, int unitId, string kind)
     {

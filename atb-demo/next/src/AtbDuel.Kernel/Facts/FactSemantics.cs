@@ -18,7 +18,7 @@ internal enum FactAudience
 }
 
 /// <summary>
-/// Neutral event kind. Values map one-to-one onto Contracts.ProjectedEventKind (0..18);
+/// Neutral event kind. Values map one-to-one onto Contracts.ProjectedEventKind (0..20);
 /// Unknown produces no viewer event. Kept in Kernel so facts never reference Contracts.
 /// </summary>
 internal enum FactKind
@@ -44,6 +44,7 @@ internal enum FactKind
     UnitAdvanced = 17,
     GameEnded = 18,
     OrderStageReached = 19,
+    UnitMoved = 20,
 }
 
 /// <summary>

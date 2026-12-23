@@ -87,7 +87,7 @@ public sealed class HostHttpTests
         Assert.Equal(20, meta.Content.ProducerCount);
         Assert.Equal(3, meta.Content.WorkbenchCount);
         Assert.Equal(12, meta.Content.OrderCount);
-        Assert.Equal(6, meta.Content.SkillCount);
+        Assert.Equal(12, meta.Content.SkillCount);
         Assert.Equal(64, meta.Content.ContentHash.Length);
         Assert.Matches("^[0-9a-f]{64}$", meta.Content.ContentHash);
 
@@ -118,7 +118,7 @@ public sealed class HostHttpTests
         Assert.Contains(producers, p => p.Producer is { OutputKind: 2, Shape: "wood", Liquid: 0 });
         Assert.Contains(producers, p => p.Producer is { OutputKind: 0, Shape: null, Liquid: (int)LiquidKind.Yin });
         Assert.NotEmpty(own.Domain.Readouts);
-        Assert.Contains(own.CharacterSkills, skill => skill.DefinitionId == "sk_axe");
+        Assert.Contains(own.CharacterSkills, skill => skill.DefinitionId == "sk_role_axe");
         Assert.Empty(own.CurrentWeaponSkills);
         Assert.All(initial.View!.OwnUnits, u => Assert.Equal(4, u.Domain.Modules.Count));
         Assert.All(initial.View!.OwnUnits, u => Assert.NotEmpty(u.Domain.Readouts));
@@ -291,7 +291,7 @@ public sealed class HostHttpTests
         Assert.True(turn is not null && skillCandidate?.Skill is not null && actor is not null && target is not null,
             "The fixed Host fixture never reached a pending human unit with a feasible, targetable Single order.");
         var skill = skillCandidate!.Skill!;
-        Assert.Equal("sk_axe", skill.SkillId);
+        Assert.Equal("sk_role_axe", skill.SkillId);
         Assert.Equal(ProjectedSkillEffect.Damage, skill.Effect);
         Assert.Equal(ProjectedSkillTargetSide.Enemy, skill.TargetSide);
         Assert.Equal(ProjectedSkillTargetMode.Single, skill.TargetMode);

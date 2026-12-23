@@ -138,7 +138,13 @@ internal static class AuthoritySkillCatalog
             return null;
         }
 
-        return ToProjectedOrderSkill(skill, order.Definition.Difficulty);
+        if (skill.PowerTiers is { Count: > 0 })
+        {
+            var tier = SkillPowerTierResolver.ResolveForResourceDemand(skill, order.Definition.Requirements);
+            return tier is null ? null : ToProjectedOrderSkill(skill, tier.Difficulty);
+        }
+
+        return ToProjectedOrderSkill(skill);
     }
 
     public static OrderSkillSpec? ResolveOrderSkill(
@@ -172,16 +178,20 @@ internal static class AuthoritySkillCatalog
                 return null;
 
             var characterId = domain.Id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            var belongsToDomain = instance.Owner.Kind == SkillOwnerKind.Character
-                ? string.Equals(instance.Owner.OwnerId, characterId, StringComparison.Ordinal)
-                : instance.Owner.OwnerId.StartsWith($"unit:{characterId}/weapon:", StringComparison.Ordinal);
+            // Public-library instances are not owned by a character or weapon. The Kernel's
+            // current action source is derived from installed slot references, so it is the
+            // authority for current-weapon availability; this resolver only checks definition
+            // and order-plan binding. Legacy owner-scoped instances keep the migration guard.
+            var belongsToDomain = instance.Owner.Kind == SkillOwnerKind.PublicLibrary
+                || (instance.Owner.Kind == SkillOwnerKind.Character
+                    ? string.Equals(instance.Owner.OwnerId, characterId, StringComparison.Ordinal)
+                    : instance.Owner.OwnerId.StartsWith($"unit:{characterId}/weapon:", StringComparison.Ordinal));
             if (!belongsToDomain || !skills.TryGetValue(instance.DefinitionId, out skill!))
                 return null;
 
             var plan = instance.FindPlan(skillOrderPlanId);
             if (plan is null
-                || !string.Equals(plan.OrderDefinitionId, definition.DefinitionId, StringComparison.Ordinal)
-                || plan.Difficulty != definition.Difficulty)
+                || !string.Equals(plan.OrderDefinitionId, definition.DefinitionId, StringComparison.Ordinal))
                 return null;
 
             resolvedInstanceId = instance.Id.Value;
@@ -196,40 +206,58 @@ internal static class AuthoritySkillCatalog
             resolvedPlanId = "legacy:" + definition.DefinitionId + ":" + definition.Difficulty;
         }
 
-        if (skill.PowerTiers is not { Count: > 0 } && definition.Difficulty != skill.Value)
-            return null;
-        var tier = skill.PowerTiers is { Count: > 0 }
-            ? SkillPowerTierResolver.Resolve(skill, definition.Difficulty)
-            : new SkillPowerTierDefinition(definition.Difficulty, skill.Value, skill.MaxTargets);
-        var totalJars = definition.Requirements.Sum(requirement => (long)requirement.Count);
-        if (totalJars < tier.MinimumTotalJars)
-            return null;
+        SkillPowerTierDefinition tier;
+        if (skill.PowerTiers is { Count: > 0 })
+        {
+            var resourceTier = SkillPowerTierResolver.ResolveForResourceDemand(skill, definition.Requirements);
+            // A plan selects an order, not a skill level. The delivered order's actual
+            // Jar requirements are the only input to effect-level resolution.
+            if (resourceTier is null)
+                return null;
+            tier = resourceTier;
+        }
+        else
+        {
+            // Legacy definitions without explicit tiers still use the same Jar-count rule:
+            // one baseline level, requiring at least one Jar. Order difficulty is unrelated.
+            var totalJars = definition.Requirements.Sum(requirement => (long)requirement.Count);
+            if (totalJars < 1)
+                return null;
+            tier = new SkillPowerTierDefinition(0, skill.Value, skill.MaxTargets, MinimumTotalJars: 1, Level: 1);
+        }
 
+        // Skill effect semantics come exclusively from the selected level archive.
+        // An instance order plan only binds this SkillInstance to an order definition.
+        var effectProfile = tier.EffectProfile;
+        var effect = effectProfile?.Effect ?? skill.Effect;
+        var targetSide = effectProfile?.TargetSide ?? skill.TargetSide;
+        var targetMode = effectProfile?.TargetMode ?? skill.TargetMode;
+        var resolvedTier = tier with { EffectProfile = effectProfile };
         return new OrderSkillSpec(
             skill.Id,
-            skill.Effect switch
+            effect switch
             {
                 SkillEffect.Damage => EffectKind.Damage,
                 SkillEffect.Heal => EffectKind.Heal,
-                _ => throw new InvalidOperationException($"Unsupported skill effect '{skill.Effect}'."),
+                _ => throw new InvalidOperationException($"Unsupported skill effect '{effect}'."),
             },
-            skill.TargetSide switch
+            targetSide switch
             {
                 SkillTargetSide.Enemy => TargetSide.Enemy,
                 SkillTargetSide.Ally => TargetSide.Ally,
-                _ => throw new InvalidOperationException($"Unsupported skill target side '{skill.TargetSide}'."),
+                _ => throw new InvalidOperationException($"Unsupported skill target side '{targetSide}'."),
             },
-            skill.TargetMode switch
+            targetMode switch
             {
                 WeaponTargetMode.Single => TargetMode.Single,
                 WeaponTargetMode.Group => TargetMode.Group,
                 WeaponTargetMode.Random => TargetMode.Random,
-                _ => throw new InvalidOperationException($"Unsupported skill target mode '{skill.TargetMode}'."),
+                _ => throw new InvalidOperationException($"Unsupported skill target mode '{targetMode}'."),
             },
-            skill.Range,
-            tier.Value,
-            tier.MaxTargets,
-            skill.AllowSelf,
+            effectProfile?.Range ?? skill.Range,
+            SkillPowerTierResolver.ResolveValue(skill, resolvedTier),
+            effectProfile?.MaxTargets ?? tier.MaxTargets,
+            effectProfile?.AllowSelf ?? skill.AllowSelf,
             resolvedInstanceId,
             resolvedPlanId)
         {
@@ -266,29 +294,33 @@ internal static class AuthoritySkillCatalog
         var tier = difficulty is int selectedDifficulty && skill.PowerTiers is { Count: > 0 }
             ? SkillPowerTierResolver.Resolve(skill, selectedDifficulty)
             : new SkillPowerTierDefinition(difficulty ?? 0, skill.Value, skill.MaxTargets);
+        var profile = tier.EffectProfile;
+        var effect = profile?.Effect ?? skill.Effect;
+        var targetSide = profile?.TargetSide ?? skill.TargetSide;
+        var targetMode = profile?.TargetMode ?? skill.TargetMode;
         return new ProjectedOrderSkill
         {
             SkillId = skill.Id,
             Name = skill.Name,
-            Effect = skill.Effect switch
+            Effect = effect switch
             {
                 SkillEffect.Damage => ProjectedSkillEffect.Damage,
                 SkillEffect.Heal => ProjectedSkillEffect.Heal,
-                _ => throw new ArgumentOutOfRangeException(nameof(skill), skill.Effect, "Unsupported skill effect."),
+                _ => throw new ArgumentOutOfRangeException(nameof(skill), effect, "Unsupported skill effect."),
             },
-            TargetSide = skill.TargetSide == SkillTargetSide.Ally
+            TargetSide = targetSide == SkillTargetSide.Ally
                 ? ProjectedSkillTargetSide.Ally
                 : ProjectedSkillTargetSide.Enemy,
-            TargetMode = skill.TargetMode switch
+            TargetMode = targetMode switch
             {
                 WeaponTargetMode.Group => ProjectedSkillTargetMode.Group,
                 WeaponTargetMode.Random => ProjectedSkillTargetMode.Random,
                 _ => ProjectedSkillTargetMode.Single,
             },
-            Range = skill.Range,
-            Value = tier.Value,
-            MaxTargets = tier.MaxTargets,
-            AllowSelf = skill.AllowSelf,
+            Range = profile?.Range ?? skill.Range,
+            Value = SkillPowerTierResolver.ResolveValue(skill, tier),
+            MaxTargets = profile?.MaxTargets ?? tier.MaxTargets,
+            AllowSelf = profile?.AllowSelf ?? skill.AllowSelf,
         };
     }
 
