@@ -176,20 +176,22 @@ try {
   const boardTarget = await evaluate(`(() => {
     const positions = state.view?.battle?.positions ?? [];
     const buttons = [...document.querySelectorAll("#board button[data-board-position]")];
-    const empty = positions.find(position =>
+    const targetPosition = positions.find(position =>
       (position.occupantUnitId ?? null) === null &&
-      buttons.some(button => button.dataset.boardPosition === position.id));
-    if (!empty) return null;
-    const button = buttons.find(item => item.dataset.boardPosition === empty.id);
+      buttons.some(button => button.dataset.boardPosition === position.id))
+      ?? positions.find(position => buttons.some(button => button.dataset.boardPosition === position.id));
+    if (!targetPosition) return null;
+    const button = buttons.find(item => item.dataset.boardPosition === targetPosition.id);
     const pendingUnitId = state.view?.battle?.pendingUnitId;
     const actor = (state.view?.ownUnits ?? []).find(unit => unit.unitId === pendingUnitId);
     const origin = positions.find(position => position.occupantUnitId === pendingUnitId);
     if (!actor || !origin) return null;
     return {
-      positionId: empty.id,
+      positionId: targetPosition.id,
       label: button.textContent.trim(),
       pendingUnitId,
       originPositionId: origin.id,
+      targetOccupantBefore: targetPosition.occupantUnitId ?? null,
       beforePositions: positions.map(position => ({ id: position.id, occupantUnitId: position.occupantUnitId ?? null })),
       identity: {
         roleInstanceId: actor.roleInstanceId,
@@ -199,7 +201,7 @@ try {
       }
     };
   })()`);
-  if (!boardTarget) throw new Error("Battlefield did not render an Authority-approved adjacent empty position for the pending unit.");
+  if (!boardTarget) throw new Error("Battlefield did not render an Authority-approved adjacent position for the pending unit.");
   await evaluate(`(() => {
     const button = [...document.querySelectorAll("#board button[data-board-position]")]
       .find(item => item.dataset.boardPosition === ${JSON.stringify(boardTarget.positionId)});
@@ -217,7 +219,7 @@ try {
     return { targetPositionId: null, accepted: false };
   })()`);
   if (!movementPreview.accepted || movementPreview.targetPositionId !== boardTarget.positionId)
-    throw new Error("Clicking an adjacent empty position did not create an accepted Authority preview: " + JSON.stringify({ boardTarget, movementPreview }));
+    throw new Error("Clicking an adjacent battlefield position did not create an accepted Authority preview: " + JSON.stringify({ boardTarget, movementPreview }));
   await evaluate(`(() => {
     const confirm = document.querySelector("#actionPanel #submitPlanBtn");
     if (!confirm || confirm.disabled) throw new Error("Accepted movement preview has no enabled confirmation control.");
@@ -231,8 +233,9 @@ try {
       const target = positions.find(position => position.id === ${JSON.stringify(boardTarget.positionId)});
       const origin = positions.find(position => position.id === ${JSON.stringify(boardTarget.originPositionId)});
       const actor = (state.view?.ownUnits ?? []).find(unit => unit.unitId === ${JSON.stringify(boardTarget.pendingUnitId)});
+      const originExpectedOccupant = boardTarget.targetOccupantBefore;
       if (target?.occupantUnitId === ${JSON.stringify(boardTarget.pendingUnitId)} &&
-          (origin?.occupantUnitId ?? null) === null && actor) {
+          (origin?.occupantUnitId ?? null) === originExpectedOccupant && actor) {
         return {
           moved: true,
           revision: state.view.revision,
@@ -244,14 +247,16 @@ try {
             reserveWeaponInstanceId: actor.reserveWeaponInstanceId,
             hp: actor.hp ?? actor.currentHp ?? actor.health ?? null
           },
-          movementEvent: (state.events ?? []).some(event => event.kind === "UnitMoved" && event.unitId === actor.unitId)
+          movementEvent: (state.events ?? []).some(event =>
+            (event.kind === "UnitMoved" && event.unitId === actor.unitId) ||
+            (event.kind === "UnitsSwapped" && event.unitId === actor.unitId))
         };
       }
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     return { moved: false, revision: state.view?.revision ?? -1 };
   })()`);
-  if (!movementResult.moved || !movementResult.movementEvent) throw new Error("Confirming an empty-cell move did not change the authoritative battlefield and emit UnitMoved: " + JSON.stringify({ boardTarget, movementResult }));
+  if (!movementResult.moved || !movementResult.movementEvent) throw new Error("Confirming an adjacent move/swap did not change authoritative battlefield occupancy and emit its movement event: " + JSON.stringify({ boardTarget, movementResult }));
   for (const key of ["roleInstanceId", "currentWeaponInstanceId", "reserveWeaponInstanceId", "hp"]) {
     if (movementResult.identity[key] !== boardTarget.identity[key]) throw new Error("Moving the character changed its attached " + key + ": " + JSON.stringify({ before: boardTarget.identity, after: movementResult.identity }));
   }
@@ -265,7 +270,7 @@ try {
     return false;
   })()`);
   if (!movementReset) throw new Error("Could not restore the live skill-plan page after confirming the movement.");
-  console.log("Browser movement E2E passed: adjacent empty position confirmed; battlefield occupancy changed; role, weapons and HP remained attached to the same character.");
+  console.log("Browser movement E2E passed: adjacent position confirmed; battlefield occupancy changed; role, weapons and HP remained attached to the same character.");
 
   const before = await evaluate("state.telemetry.orderActionsDelivered");
   await evaluate(`(() => { const button = document.querySelector(${JSON.stringify(skillButtonSelector)}); if (!button) throw new Error("Exact skill plan action button missing."); button.click(); return true; })()`);
