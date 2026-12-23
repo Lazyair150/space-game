@@ -1780,7 +1780,6 @@ function prepEditorFromSlot(slot, role, seatNumber, prep, cellsPerSide) {
     reserveWeaponSkillInstanceIds: slot.reserveWeaponSkillInstanceIds
       ?? prepSkillInstanceIds(prep, (prep.weapons ?? []).find((weapon) => weapon.id === (slot.reserveWeaponId ?? role?.defaults?.reserveWeaponId))?.defaultSkillIds, "Weapon", slot.slotIndex * 2 + 2),
     skillOrderPlans: prepSkillOrderPlanAssignments(prep),
-    skillLevels: prepSkillLevelSelections(prep),
   };
 }
 
@@ -1986,7 +1985,6 @@ async function savePrepSlot(slot, editor, view) {
       currentWeaponSkillInstanceIds: editor.currentWeaponSkillInstanceIds ?? [],
       reserveWeaponSkillInstanceIds: editor.reserveWeaponSkillInstanceIds ?? [],
       skillOrderPlans: editor.skillOrderPlans ?? prepSkillOrderPlanAssignments(state.preparation),
-      skillLevels: editor.skillLevels ?? prepSkillLevelSelections(state.preparation),
     },
   });
 }
