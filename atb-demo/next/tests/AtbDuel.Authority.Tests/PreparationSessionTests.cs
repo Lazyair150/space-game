@@ -399,6 +399,11 @@ public sealed class PreparationSessionTests
             usedRoleIds.Add(nextRole.Role.Id);
             foreach (var weapon in nextRole.Weapons) usedWeaponIds.Add(weapon.Id);
         }
+        for (var slotIndex = 0; slotIndex < 3; slotIndex++)
+        {
+            var placed = session.SetPosition(PlayerSide.Player0, session.Revision, slotIndex, slotIndex + 1);
+            Assert.True(placed.Accepted, placed.Reject.ToString());
+        }
         Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
         var player1Roster = ChooseRoster(pack, PlayerSide.Player1);
         ApplyRoster(session, PlayerSide.Player1, player1Roster);
