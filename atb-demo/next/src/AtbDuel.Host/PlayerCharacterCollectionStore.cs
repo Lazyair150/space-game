@@ -20,7 +20,8 @@ internal sealed record PlayerOwnedCharacterProfile(
 /// </summary>
 internal sealed class PlayerCharacterCollectionStore
 {
-    private sealed record PersistedDocument(int SchemaVersion, List<PlayerOwnedCharacterProfile> Characters);
+    private sealed record PersistedDocument(int SchemaVersion, List<PlayerOwnedCharacterProfile> Characters, List<PersistedSkillInventory>? SkillInventories = null);
+    private sealed record PersistedSkillInventory(PlayerSide Owner, List<SkillInstance> Instances);
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
@@ -30,12 +31,15 @@ internal sealed class PlayerCharacterCollectionStore
 
     private readonly Dictionary<string, PlayerOwnedCharacterProfile> _characters = new(StringComparer.Ordinal);
     private readonly IReadOnlyDictionary<string, RoleCoreDefinition> _roles;
+    private readonly IReadOnlySet<string> _skillDefinitionIds;
+    private readonly Dictionary<PlayerSide, List<SkillInstance>> _skillInventories = [];
     private readonly string? _path;
 
     public PlayerCharacterCollectionStore(ContentPackV2 content, bool persistent)
     {
         ArgumentNullException.ThrowIfNull(content);
         _roles = content.Roles.ToDictionary(role => role.Id, StringComparer.Ordinal);
+        _skillDefinitionIds = content.Skills.Select(skill => skill.Id).ToHashSet(StringComparer.Ordinal);
         if (persistent)
         {
             _path = Environment.GetEnvironmentVariable("ATBDUEL_CHARACTER_COLLECTION_PATH");
@@ -82,6 +86,35 @@ internal sealed class PlayerCharacterCollectionStore
         return false;
     }
 
+    public bool TryGetSkillInventory(PlayerSide owner, out SkillLibrary inventory)
+    {
+        if (_skillInventories.TryGetValue(owner, out var instances))
+        {
+            inventory = new SkillLibrary(instances);
+            return true;
+        }
+
+        inventory = null!;
+        return false;
+    }
+
+    public void SaveSkillInventory(PlayerSide owner, SkillLibrary inventory)
+    {
+        ArgumentNullException.ThrowIfNull(inventory);
+        var expectedLibraryId = owner == PlayerSide.Player0 ? "seat:p0" : "seat:p1";
+        var instances = inventory.Instances.ToList();
+        foreach (var instance in instances)
+        {
+            if (instance.Owner.Kind != SkillOwnerKind.PublicLibrary
+                || !string.Equals(instance.Owner.OwnerId, expectedLibraryId, StringComparison.Ordinal)
+                || !_skillDefinitionIds.Contains(instance.DefinitionId))
+                throw new InvalidOperationException($"Skill instance '{instance.Id}' is not a valid member of {expectedLibraryId}.");
+        }
+
+        _skillInventories[owner] = instances;
+        Save();
+    }
+
     public PlayerOwnedCharacterProfile Create(PlayerSide owner, string roleId, string? name)
     {
         if (!_roles.TryGetValue(roleId, out var role))
@@ -116,7 +149,7 @@ internal sealed class PlayerCharacterCollectionStore
         var json = File.ReadAllText(_path!);
         var document = JsonSerializer.Deserialize<PersistedDocument>(json, SerializerOptions)
             ?? throw new InvalidDataException("Player character collection file is empty or invalid.");
-        if (document.SchemaVersion != 1)
+        if (document.SchemaVersion is not (1 or 2))
             throw new InvalidDataException($"Unsupported player character collection schema: {document.SchemaVersion}.");
 
         foreach (var character in document.Characters)
@@ -132,6 +165,20 @@ internal sealed class PlayerCharacterCollectionStore
                 && (!string.Equals(loadout.CharacterInstanceId, character.CharacterInstanceId, StringComparison.Ordinal)
                     || !string.Equals(loadout.RoleId, character.RoleId, StringComparison.Ordinal)))
                 throw new InvalidDataException($"Saved loadout identity does not match owned character '{character.CharacterInstanceId}'.");
+        }
+
+        foreach (var persisted in document.SkillInventories ?? [])
+        {
+            if (!Enum.IsDefined(persisted.Owner) || _skillInventories.ContainsKey(persisted.Owner))
+                throw new InvalidDataException("Player character collection contains duplicate or invalid skill-library ownership.");
+            var library = new SkillLibrary(persisted.Instances);
+            var expectedLibraryId = persisted.Owner == PlayerSide.Player0 ? "seat:p0" : "seat:p1";
+            if (library.Instances.Any(instance =>
+                    instance.Owner.Kind != SkillOwnerKind.PublicLibrary
+                    || !string.Equals(instance.Owner.OwnerId, expectedLibraryId, StringComparison.Ordinal)
+                    || !_skillDefinitionIds.Contains(instance.DefinitionId)))
+                throw new InvalidDataException($"Persisted skill library for {persisted.Owner} contains an invalid instance.");
+            _skillInventories.Add(persisted.Owner, library.Instances.ToList());
         }
     }
 
@@ -156,10 +203,13 @@ internal sealed class PlayerCharacterCollectionStore
         if (!string.IsNullOrWhiteSpace(directory))
             Directory.CreateDirectory(directory);
 
-        var document = new PersistedDocument(1, _characters.Values
+        var document = new PersistedDocument(2, _characters.Values
             .OrderBy(character => character.Owner)
             .ThenBy(character => character.CharacterInstanceId, StringComparer.Ordinal)
-            .ToList());
+            .ToList(),
+            _skillInventories.OrderBy(pair => pair.Key)
+                .Select(pair => new PersistedSkillInventory(pair.Key, pair.Value))
+                .ToList());
         var temporaryPath = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
