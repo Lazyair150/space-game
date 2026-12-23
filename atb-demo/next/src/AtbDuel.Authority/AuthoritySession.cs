@@ -953,7 +953,8 @@ public sealed partial class AuthoritySession : IDisposable
                 s.OptionId,
                 s.OptionVersion,
                 s.SkillInstanceId,
-                s.SkillOrderPlanId))
+                s.SkillOrderPlanId,
+                s.TargetPositionId))
             .ToArray();
         var beforeViews = CaptureViews();
         var beforeEvents = CaptureEvents();
