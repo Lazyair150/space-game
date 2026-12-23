@@ -139,15 +139,23 @@ try {
     throw new Error("Configuration did not persist to Host: " + JSON.stringify({ saved, roleChosen, currentWeapon, reserveWeapon, selectedSkillId: skills.selectedSkillId }));
 
   await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "战场布阵").click(); return true; })()`);
-  const formationChoice = await evaluate(`(() => {
-    const slot = document.querySelector(".formation-slot");
-    const select = slot?.querySelector("select");
-    if (!select) throw new Error("Independent battlefield formation selector missing.");
-    const option = [...select.options].find(item => item.value && Number(item.value) !== Number(slot.querySelector(".formation-position-value")?.textContent.match(/当前权威站位：(\\d+)/)?.[1]));
-    if (!option) throw new Error("No alternate battlefield position available.");
-    select.value = option.value; select.dispatchEvent(new Event("change", { bubbles: true }));
-    return Number(option.value);
+  const formationChoice = await evaluate(`(async () => {
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+      const slot = document.querySelector(".formation-slot");
+      const select = slot?.querySelector("select");
+      if (select) {
+        const currentCell = state.preparation?.view?.draftSlots?.[0]?.cell;
+        const option = [...select.options].find(item => item.value && Number(item.value) !== Number(currentCell));
+        if (!option) return { error: "No alternate battlefield position available.", currentCell, options: [...select.options].map(item => item.value) };
+        select.value = option.value; select.dispatchEvent(new Event("change", { bubbles: true }));
+        return Number(option.value);
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return { error: "Independent battlefield formation selector missing.", tabs: [...document.querySelectorAll(".prep-workbench-tab")].map(node => node.textContent.trim()), slots: document.querySelectorAll(".roster-slot").length };
   })()`);
+  if (typeof formationChoice !== "number") throw new Error("Formation workspace did not expose an alternate position: " + JSON.stringify(formationChoice));
   await evaluate(`(() => { const save = [...document.querySelectorAll(".formation-slot button")].find(node => node.textContent.trim() === "保存此角色的战场位置"); if (!save || save.disabled) throw new Error("Independent formation save control missing or disabled."); save.click(); return true; })()`);
   const formationSaved = await evaluate(`(async () => {
     const deadline = Date.now() + 15000;
