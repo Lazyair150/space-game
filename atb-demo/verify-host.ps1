@@ -9,17 +9,6 @@ param(
 $ErrorActionPreference = "Stop"
 $baseUrl = $Url.TrimEnd("/") + "/"
 
-function Get-ResponseTextHash($response) {
-    $bytes = [System.Text.Encoding]::UTF8.GetBytes($response.Content)
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    try {
-        return ([System.BitConverter]::ToString($sha.ComputeHash($bytes))).Replace("-", "").ToLowerInvariant()
-    }
-    finally {
-        $sha.Dispose()
-    }
-}
-
 try {
     $build = Invoke-RestMethod -UseBasicParsing -Uri ($baseUrl + "api/build") -TimeoutSec 5
     foreach ($hashName in @("appJsSha256", "stylesCssSha256", "hostAssemblySha256")) {
@@ -41,13 +30,22 @@ try {
         throw "index.html styles.css cache key does not match the running Host asset hash."
     }
 
-    $js = Invoke-WebRequest -UseBasicParsing -Uri ($baseUrl + "app.js?v=" + $build.appJsSha256) -TimeoutSec 5
-    $css = Invoke-WebRequest -UseBasicParsing -Uri ($baseUrl + "styles.css?v=" + $build.stylesCssSha256) -TimeoutSec 5
-    if ((Get-ResponseTextHash $js) -ne $build.appJsSha256) {
-        throw "Fetched app.js bytes do not match the Host-reported SHA-256."
+    $jsPath = [System.IO.Path]::GetTempFileName()
+    $cssPath = [System.IO.Path]::GetTempFileName()
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri ($baseUrl + "app.js?v=" + $build.appJsSha256) -TimeoutSec 5 -OutFile $jsPath
+        Invoke-WebRequest -UseBasicParsing -Uri ($baseUrl + "styles.css?v=" + $build.stylesCssSha256) -TimeoutSec 5 -OutFile $cssPath
+        $actualJsHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $jsPath).Hash.ToLowerInvariant()
+        $actualCssHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $cssPath).Hash.ToLowerInvariant()
+        if ($actualJsHash -ne $build.appJsSha256) {
+            throw "Fetched app.js bytes do not match the Host-reported SHA-256."
+        }
+        if ($actualCssHash -ne $build.stylesCssSha256) {
+            throw "Fetched styles.css bytes do not match the Host-reported SHA-256."
+        }
     }
-    if ((Get-ResponseTextHash $css) -ne $build.stylesCssSha256) {
-        throw "Fetched styles.css bytes do not match the Host-reported SHA-256."
+    finally {
+        Remove-Item -LiteralPath $jsPath, $cssPath -Force -ErrorAction SilentlyContinue
     }
 
     if (-not (Test-Path -LiteralPath $HostDll -PathType Leaf)) {
