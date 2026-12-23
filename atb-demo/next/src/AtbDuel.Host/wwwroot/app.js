@@ -2628,15 +2628,18 @@ function renderPreparation() {
     root.appendChild(grid);
 
     const actions = el("div", "prep-actions");
+    const unplacedCount = savedSlots.filter(slot => slot.cell == null).length;
     const lock = button(
       seatNumber === 0 ? "锁定玩家一阵容，交给玩家二" : "锁定玩家二阵容，翻开双方阵容",
       () => submitPreparation({ operation: "Lock", revision: view.revision }), "order"
     );
-    lock.disabled = count < 1 || count > maxUnits;
+    lock.disabled = count < 1 || count > maxUnits || unplacedCount > 0;
     actions.appendChild(lock);
     actions.appendChild(el("p", "hint", count < 1
       ? "请至少保存一名角色；空槽位可以不使用。"
-      : `已保存 ${count} 名角色；锁定后本席已保存的整备一并冻结，空槽位不产生单位。双方锁定前不会开始战斗。`));
+      : unplacedCount > 0
+        ? `已保存 ${count} 名角色；还有 ${unplacedCount} 名角色未安排战场位置。请先打开「战场布阵」并为每名角色选择一个空位。`
+        : `已保存 ${count} 名角色，且全部完成站位；锁定后角色整备与战场布阵一并冻结。双方锁定前不会开始战斗。`));
     root.appendChild(actions);
     return;
   }
