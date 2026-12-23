@@ -97,7 +97,7 @@ try {
     const levelInput = skillCard?.querySelector('input[type="number"]');
     const profileEditor = skillCard?.querySelector(".skill-effect-profile-editor");
     const cardText = skillCard?.textContent ?? "";
-    const tierThresholdsVisible = /Lv\\.\\d+/.test(cardText) && /(Jar|罐)/.test(cardText);
+    const tierThresholdsVisible = /Lv\.\d+/.test(cardText) && /(Jar|罐)/.test(cardText);
     return {
       sections: sections.length,
       inventory: inventory.length,
