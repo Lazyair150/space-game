@@ -214,9 +214,12 @@ internal static class AuthoritySkillCatalog
         }
         else
         {
-            if (definition.Difficulty != skill.Value)
+            // Legacy definitions without explicit tiers still use the same Jar-count rule:
+            // one baseline level, requiring at least one Jar. Order difficulty is unrelated.
+            var totalJars = definition.Requirements.Sum(requirement => (long)requirement.Count);
+            if (totalJars < 1)
                 return null;
-            tier = new SkillPowerTierDefinition(definition.Difficulty, skill.Value, skill.MaxTargets);
+            tier = new SkillPowerTierDefinition(0, skill.Value, skill.MaxTargets, MinimumTotalJars: 1, Level: 1);
         }
 
         var tierProfile = tier.EffectProfile;
