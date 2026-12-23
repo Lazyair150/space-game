@@ -505,13 +505,15 @@ public sealed class HostPreparationHttpTests
             Assert.NotNull(profile.Loadout);
             Assert.Equal(currentWeaponId, profile.Loadout!.CurrentWeaponId);
             Assert.Equal(characterInstanceId, profile.Loadout.CharacterInstanceId);
-            Assert.Equal(skillInstanceIds, restored.Preparation!.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray());
-            var restoredSkillIds = restored.Preparation.View.SkillInventory!.Select(skill => skill.InstanceId).ToHashSet(StringComparer.Ordinal);
+            var restoredPreparation = Assert.IsType<HostPreparationDto>(restored.Preparation);
+            Assert.Equal(skillInstanceIds, restoredPreparation.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray());
+            var restoredSkillIds = restoredPreparation.View.SkillInventory!.Select(skill => skill.InstanceId).ToHashSet(StringComparer.Ordinal);
+            Assert.NotEmpty(characterSkillReferences);
             Assert.All(characterSkillReferences, skillId => Assert.Contains(skillId, restoredSkillIds));
             var selectedAgain = await PostPreparationAsync(secondClient, new
             {
                 operation = "SetSlot",
-                revision = restored.Preparation.View.Revision,
+                revision = restoredPreparation.View.Revision,
                 slotIndex = 0,
                 selection = profile.Loadout!,
             });
