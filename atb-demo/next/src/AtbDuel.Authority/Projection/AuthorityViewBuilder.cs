@@ -102,6 +102,18 @@ internal static class AuthorityViewBuilder
                     RevealedWeaponIds = state.Projector.RevealedWeaponIds(u.Id),
                 })
                 .ToArray(),
+            Positions = battle.Positions
+                .OrderBy(position => position.Cell)
+                .Select(position => new BattlePositionSnapshot
+                {
+                    Id = position.Id,
+                    Side = (PlayerSide)(int)position.Side,
+                    Slot = position.Slot,
+                    Cell = position.Cell,
+                    OccupantUnitId = position.OccupantUnitId?.Value,
+                    AdjacentPositionIds = position.AdjacentPositionIds.ToArray(),
+                })
+                .ToArray(),
         };
     }
 
