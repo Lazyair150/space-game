@@ -115,6 +115,18 @@ public sealed class PreparationSession
     public long Revision => _revision;
 
     /// <summary>Current seat view without a browser-supplied viewer. During preparation it returns only the acting seat's drafts.</summary>
+    public SkillLibrary GetSkillInventory(PlayerSide seat)
+        => _skillInventories[SeatIndex(seat)];
+
+    public void RestoreSkillInventory(PlayerSide seat, SkillLibrary inventory)
+    {
+        ArgumentNullException.ThrowIfNull(inventory);
+        var seatIndex = SeatIndex(seat);
+        if (_selections[seatIndex].Any(selection => selection is not null))
+            throw new InvalidOperationException("A skill inventory can only be restored before the seat begins its draft.");
+        _skillInventories[seatIndex] = inventory;
+    }
+
     public PreparationSlotSelection GetSelection(PlayerSide seat, int slotIndex)
     {
         var seatIndex = SeatIndex(seat);
