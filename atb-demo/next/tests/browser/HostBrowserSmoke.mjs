@@ -248,8 +248,7 @@ try {
             hp: actor.hp ?? actor.currentHp ?? actor.health ?? null
           },
           movementEvent: (state.events ?? []).some(event =>
-            (event.kind === "UnitMoved" && event.unitId === actor.unitId) ||
-            (event.kind === "UnitsSwapped" && event.unitId === actor.unitId))
+            event.kind === "UnitMoved" || event.kind === "UnitsSwapped")
         };
       }
       await new Promise(resolve => setTimeout(resolve, 100));
