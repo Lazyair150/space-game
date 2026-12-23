@@ -357,7 +357,7 @@ public sealed class LocalDuelService : IDisposable
 
                     result = _preparation.SetSlot(seat, revision, setSlot, selection);
                     if (result.Accepted)
-                        _characterCollection.SaveLoadout(seat, selection);
+                        _characterCollection.SaveLoadout(seat, _preparation.GetSelection(seat, slotIndex));
                     break;
 
                 case HostPreparationOperation.ClearSlot:
