@@ -14,7 +14,7 @@ internal sealed record PlayerOwnedCharacterProfile(
     PreparationSlotSelection? Loadout)
 {
     [JsonIgnore]
-    public CharacterInstance Instance => new(
+    public CharacterInstance Instance => new CharacterInstance(
         new CharacterInstanceId(CharacterInstanceId),
         RoleId,
         Name).Validate();
