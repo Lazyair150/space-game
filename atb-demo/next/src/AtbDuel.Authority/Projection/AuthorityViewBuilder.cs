@@ -164,8 +164,10 @@ internal static class AuthorityViewBuilder
             var definition = state.Setup.Skills[instance.DefinitionId];
             var plans = instance.OrderPlans.Select(plan =>
             {
+                // A plan is not tied to a fixed effect level. Its summary uses the
+                // baseline authored tier; the delivered order resolves its actual tier.
                 var tier = definition.PowerTiers is { Count: > 0 }
-                    ? SkillPowerTierResolver.Resolve(definition, plan.Difficulty)
+                    ? definition.PowerTiers.OrderBy(item => item.Level).First()
                     : new SkillPowerTierDefinition(plan.Difficulty, definition.Value, definition.MaxTargets);
                 var tierProfile = tier.EffectProfile;
                 var profile = plan.EffectProfile is null
