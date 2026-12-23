@@ -1,6 +1,24 @@
+import { createHash } from "node:crypto";
+
 const baseUrl = process.env.ATBDUEL_HOST_URL || "http://127.0.0.1:5188";
 const debugUrl = "http://127.0.0.1:9224/json/list";
 console.log("Host browser smoke starting: " + baseUrl);
+
+const [pageResponse, buildResponse] = await Promise.all([
+  fetch(baseUrl + "/"),
+  fetch(baseUrl + "/api/build", { cache: "no-store" })
+]);
+if (!pageResponse.ok || !buildResponse.ok) throw new Error("Host did not expose its page and runtime identity endpoint.");
+const pageHtml = await pageResponse.text();
+const buildIdentity = await buildResponse.json();
+const assetVersion = pageHtml.match(/app\\.js\\?v=([a-f0-9]{64})/);
+if (!assetVersion) throw new Error("Served index.html does not reference a content-addressed app.js asset.");
+if (assetVersion[1] !== buildIdentity.appJsSha256) throw new Error("HTML cache key does not match Host app.js SHA-256.");
+const assetResponse = await fetch(baseUrl + "/app.js?v=" + buildIdentity.appJsSha256, { cache: "no-store" });
+if (!assetResponse.ok) throw new Error("Content-addressed app.js returned HTTP " + assetResponse.status);
+const fetchedAssetHash = createHash("sha256").update(Buffer.from(await assetResponse.arrayBuffer())).digest("hex");
+if (fetchedAssetHash !== buildIdentity.appJsSha256) throw new Error("Fetched app.js bytes do not match the Host-reported SHA-256.");
+console.log("Runtime identity verified: build=" + buildIdentity.buildId + ", host=" + buildIdentity.hostAssemblySha256 + ", app.js=" + fetchedAssetHash);
 
 async function postJson(path, body) {
   const response = await fetch(baseUrl + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -124,6 +142,7 @@ try {
     }
     return { title: document.title, telemetryVisible: !document.querySelector("#telemetryPanel")?.hidden, skillCards: document.querySelectorAll(".skill-instance-card").length, planRows: document.querySelectorAll(".skill-plan-row").length, skillButtons: document.querySelectorAll("#actionPanel button[data-combat-kind=\\"Skill\\"]").length };
   })()`);
+  if (!boot.buildIdentity.includes(String(buildIdentity.buildId ?? "untracked").slice(0, 12)) || boot.runtimeBuildId !== (buildIdentity.buildId ?? "untracked") || boot.runtimeAppJsSha256 !== buildIdentity.appJsSha256) throw new Error("Visible page build identity does not match the Host API identity: " + JSON.stringify(boot));
   if (!boot.telemetryMetrics || boot.battlefieldPositions !== 6 || !boot.positionActionButtons || !boot.planText || !boot.buttonText || boot.buttonPlan !== chosenCandidate.skillOrderPlanId || boot.buttonInstance !== chosenCandidate.skillInstanceId || !boot.reserveSkillSection || !boot.roleIdentity) throw new Error("Frontend did not render the exact skill plan and full role/current/reserve identity details selected by the Host: " + JSON.stringify({ boot, chosenCandidate }));
   console.log("Browser rendered selected skill plan: " + boot.buttonText + " / " + boot.planText);
 
@@ -149,14 +168,36 @@ try {
   console.log("Browser workspace navigation passed: battle, owner domain, telemetry, event timeline and replay.");
 
   const boardTarget = await evaluate(`(() => {
-    const button = document.querySelector("#board button[data-board-position]");
-    if (!button) return null;
-    return { positionId: button.dataset.boardPosition, label: button.textContent.trim() };
+    const positions = state.view?.battle?.positions ?? [];
+    const buttons = [...document.querySelectorAll("#board button[data-board-position]")];
+    const empty = positions.find(position =>
+      (position.occupantUnitId ?? null) === null &&
+      buttons.some(button => button.dataset.boardPosition === position.id));
+    if (!empty) return null;
+    const button = buttons.find(item => item.dataset.boardPosition === empty.id);
+    const pendingUnitId = state.view?.battle?.pendingUnitId;
+    const actor = (state.view?.ownUnits ?? []).find(unit => unit.unitId === pendingUnitId);
+    const origin = positions.find(position => position.occupantUnitId === pendingUnitId);
+    if (!actor || !origin) return null;
+    return {
+      positionId: empty.id,
+      label: button.textContent.trim(),
+      pendingUnitId,
+      originPositionId: origin.id,
+      beforePositions: positions.map(position => ({ id: position.id, occupantUnitId: position.occupantUnitId ?? null })),
+      identity: {
+        roleInstanceId: actor.roleInstanceId,
+        currentWeaponInstanceId: actor.currentWeaponInstanceId,
+        reserveWeaponInstanceId: actor.reserveWeaponInstanceId,
+        hp: actor.hp ?? actor.currentHp ?? actor.health ?? null
+      }
+    };
   })()`);
-  if (!boardTarget) throw new Error("Battlefield did not render a directly clickable legal adjacent position.");
+  if (!boardTarget) throw new Error("Battlefield did not render an Authority-approved adjacent empty position for the pending unit.");
   await evaluate(`(() => {
-    const button = document.querySelector("#board button[data-board-position]");
-    if (!button) throw new Error("Direct battlefield target disappeared.");
+    const button = [...document.querySelectorAll("#board button[data-board-position]")]
+      .find(item => item.dataset.boardPosition === ${JSON.stringify(boardTarget.positionId)});
+    if (!button) throw new Error("Direct empty battlefield target disappeared.");
     button.click();
     return true;
   })()`);
@@ -170,11 +211,44 @@ try {
     return { targetPositionId: null, accepted: false };
   })()`);
   if (!movementPreview.accepted || movementPreview.targetPositionId !== boardTarget.positionId)
-    throw new Error("Clicking a battlefield position did not create an accepted movement/swap preview: " + JSON.stringify({ boardTarget, movementPreview }));
-  const movementDraftId = await evaluate("state.draft?.draftId ?? null");
-  if (!movementDraftId) throw new Error("Movement preview did not create an Authority draft identity.");
-  const cancelledMovement = await postJson("/api/draft", { operation: "Cancel", draftId: movementDraftId });
-  if (!cancelledMovement.accepted) throw new Error("Could not cancel the isolated movement preview: " + JSON.stringify(cancelledMovement));
+    throw new Error("Clicking an adjacent empty position did not create an accepted Authority preview: " + JSON.stringify({ boardTarget, movementPreview }));
+  await evaluate(`(() => {
+    const confirm = document.querySelector("#actionPanel #submitPlanBtn");
+    if (!confirm || confirm.disabled) throw new Error("Accepted movement preview has no enabled confirmation control.");
+    confirm.click();
+    return true;
+  })()`);
+  const movementResult = await evaluate(`(async () => {
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline) {
+      const positions = state.view?.battle?.positions ?? [];
+      const target = positions.find(position => position.id === ${JSON.stringify(boardTarget.positionId)});
+      const origin = positions.find(position => position.id === ${JSON.stringify(boardTarget.originPositionId)});
+      const actor = (state.view?.ownUnits ?? []).find(unit => unit.unitId === ${JSON.stringify(boardTarget.pendingUnitId)});
+      if (target?.occupantUnitId === ${JSON.stringify(boardTarget.pendingUnitId)} &&
+          (origin?.occupantUnitId ?? null) === null && actor) {
+        return {
+          moved: true,
+          revision: state.view.revision,
+          targetOccupant: target.occupantUnitId,
+          originOccupant: origin?.occupantUnitId ?? null,
+          identity: {
+            roleInstanceId: actor.roleInstanceId,
+            currentWeaponInstanceId: actor.currentWeaponInstanceId,
+            reserveWeaponInstanceId: actor.reserveWeaponInstanceId,
+            hp: actor.hp ?? actor.currentHp ?? actor.health ?? null
+          },
+          movementEvent: (state.events ?? []).some(event => event.kind === "UnitMoved" && event.unitId === actor.unitId)
+        };
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return { moved: false, revision: state.view?.revision ?? -1 };
+  })()`);
+  if (!movementResult.moved || !movementResult.movementEvent) throw new Error("Confirming an empty-cell move did not change the authoritative battlefield and emit UnitMoved: " + JSON.stringify({ boardTarget, movementResult }));
+  for (const key of ["roleInstanceId", "currentWeaponInstanceId", "reserveWeaponInstanceId", "hp"]) {
+    if (movementResult.identity[key] !== boardTarget.identity[key]) throw new Error("Moving the character changed its attached " + key + ": " + JSON.stringify({ before: boardTarget.identity, after: movementResult.identity }));
+  }
   await send("Page.navigate", { url: baseUrl + "/" });
   const movementReset = await evaluate(`(async () => {
     const deadline = Date.now() + 15000;
@@ -184,8 +258,8 @@ try {
     }
     return false;
   })()`);
-  if (!movementReset) throw new Error("Could not restore the live skill-plan page after cancelling the movement preview.");
-  console.log("Direct battlefield interaction passed: " + boardTarget.label + " -> " + boardTarget.positionId);
+  if (!movementReset) throw new Error("Could not restore the live skill-plan page after confirming the movement.");
+  console.log("Browser movement E2E passed: adjacent empty position confirmed; battlefield occupancy changed; role, weapons and HP remained attached to the same character.");
 
   const before = await evaluate("state.telemetry.orderActionsDelivered");
   await evaluate(`(() => { const button = document.querySelector(${JSON.stringify(skillButtonSelector)}); if (!button) throw new Error("Exact skill plan action button missing."); button.click(); return true; })()`);
