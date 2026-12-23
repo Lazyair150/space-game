@@ -93,7 +93,7 @@ try {
       weaponSelect.dispatchEvent(new Event("change", { bubbles: true }));
     }
     const selectedSkillId = weaponSelect.value;
-    const skillCard = [...sections[0].querySelectorAll(".loadout-item")].find(node => node.textContent.includes(selectedSkillId));
+    const skillCard = [...sections[0].querySelectorAll("[data-skill-instance-id]")].find(node => node.dataset.skillInstanceId === selectedSkillId);
     const levelInput = skillCard?.querySelector('input[type="number"]');
     const profileEditor = skillCard?.querySelector(".skill-effect-profile-editor");
     const cardText = skillCard?.textContent ?? "";

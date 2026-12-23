@@ -2056,6 +2056,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
   editor.skillOrderPlans ??= prepSkillOrderPlanAssignments(prep);
   for (const skill of inventory) {
     const card = el("div", "loadout-item");
+    card.dataset.skillInstanceId = skill.instanceId;
     const head = el("div", "loadout-item-head");
     head.appendChild(el("strong", "", skill.name));
     head.appendChild(el("span", "mono muted", `${skill.kind} · ${skill.instanceId}`));
