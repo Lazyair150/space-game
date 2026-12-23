@@ -121,6 +121,8 @@ try {
   await send("Page.enable");
   await send("Runtime.enable");
   // The page was opened before the API fixture was advanced; reload to bind the UI to the live skill-plan turn.
+  // Movement may advance the active unit; reset the deterministic fixture before independent skill checks.
+  await postJson("/api/new", {});
   await send("Page.navigate", { url: baseUrl + "/" });
   await new Promise(resolve => setTimeout(resolve, 500));
   const skillButtonSelector = '#actionPanel button[data-combat-kind="Skill"][data-skill-instance="' + chosenCandidate.skillInstanceId + '"][data-skill-plan="' + chosenCandidate.skillOrderPlanId + '"]';
