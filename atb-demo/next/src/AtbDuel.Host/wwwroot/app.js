@@ -2495,7 +2495,9 @@ function buildFormationSlot(slot, seatNumber, prep, view) {
     return card;
   }
   const role = (prep.roles ?? []).find((item) => item.id === slot.roleId) ?? null;
-  const editor = prepEditorFromSlot(slot, role, seatNumber, prep, view.cellsPerSide);
+  const editor = prepEditing[slot.slotIndex]
+    ?? prepEditorFromSlot(slot, role, seatNumber, prep, view.cellsPerSide);
+  prepEditing[slot.slotIndex] = editor;
   const occupiedByOther = new Set((view.draftSlots ?? [])
     .filter(other => other.slotIndex !== slot.slotIndex && other.roleId && other.cell != null)
     .map(other => Number(other.cell)));
@@ -2511,11 +2513,9 @@ function buildFormationSlot(slot, seatNumber, prep, view) {
   card.appendChild(el("div", "slot-saved", `${slot.roleName ?? slot.roleId} · 角色个体 ${slot.roleInstanceId ?? "—"}`));
   card.appendChild(prepSelect("安排到战场位置", editor.cell, options, value => {
     editor.cell = Number(value);
-    card.dataset.pendingCell = String(value);
-    const label = card.querySelector(".formation-position-value");
-    if (label) label.textContent = `待保存位置：${value}`;
+    render();
   }, true));
-  card.appendChild(el("div", "prep-tab-hint formation-position-value", `当前权威站位：${slot.cell ?? "未分配"} · 保存后才会写入本席编成。`));
+  card.appendChild(el("div", "prep-tab-hint formation-position-value", `当前权威站位：${slot.cell ?? "未分配"} · 待保存位置：${editor.cell}。`));
   const controls = el("div", "slot-controls");
   const save = button("保存此角色的战场位置", () => savePrepSlot(slot, editor, view), "small");
   save.disabled = busy || Number(editor.cell) === Number(slot.cell);
