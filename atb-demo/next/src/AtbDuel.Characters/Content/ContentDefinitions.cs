@@ -64,9 +64,9 @@ public sealed record SkillDefinition(
     int DefaultLevel = 1,
     int InventoryCopies = 1);
 
-/// <summary>Explicit effect variant and minimum resource cost selected by an order-plan difficulty tier.</summary>
+/// <summary>One authored skill effect level. Level is selected only from actual Jar demand; Difficulty is retained as a legacy content key.</summary>
 /// <summary>
-/// The concrete effect profile selected when an order plan of this tier is delivered.
+/// The concrete effect profile selected when an order is delivered with enough Jars for this level.
 /// EffectMultiplier scales the base Skill.Value (rounded away from zero); explicit Value
 /// overrides the multiplier. Range and MaxTargets are discrete and therefore use explicit
 /// overrides rather than implicit scaling.
@@ -86,7 +86,8 @@ public sealed record SkillPowerTierDefinition(
     int Value,
     int MaxTargets,
     int MinimumTotalJars = 1,
-    SkillEffectProfileDefinition? EffectProfile = null);
+    SkillEffectProfileDefinition? EffectProfile = null,
+    int Level = 1);
 
 /// <summary>One order recipe available to one skill instance; it does not define the skill itself.</summary>
 /// <summary>Instance-owned order binding: Difficulty is the resolved skill effect-tier key selected from the order's Jar demand.</summary>
