@@ -1370,7 +1370,7 @@ function previewEffectDescription(effect) {
     case "Swap":
       return `交换 ${unit} 与 ${other} 的位置`;
     case "Move":
-      return `${unit} 移动到空位`;
+      return `${unit} 移动到空位（格位 ${effect.value ?? "?"}）`;
     case "SwitchWeapon":
       return `${unit} 切换武器（速度修正 ${effect.value ?? 0}）`;
     case "WeaponConsumed":
@@ -3667,7 +3667,7 @@ function renderActionPanel() {
       <div class="option-row">${orderButtons}</div>
     </div>
     <div class="lock-group">
-      <div class="lock-title"><span>② 整备锁（至多一项）</span><span class="sub">换位 / 换武器互斥</span></div>
+      <div class="lock-title"><span>② 整备锁（至多一项）</span><span class="sub">位置交换 / 空位移动 / 换武器三选一</span></div>
       <div class="option-row">${prepHtml}</div>
     </div>
     <div class="lock-group">
@@ -3708,7 +3708,7 @@ function renderSideSummary() {
     <summary>规则速览</summary>
     <ul>
       <li>每回合每名存活单位恰好行动一次；行动条满格后世界暂停，等待该方指派行动。</li>
-      <li>一次行动由整备锁（换位 / 换武器二选一）与交战锁（攻击 / 技能 / 订单三选一）组成，执行顺序可选，也可以空过。</li>
+      <li>一次行动由整备锁（位置交换、移动到相邻空位、换武器三选一）与交战锁（攻击 / 技能 / 订单三选一）组成，执行顺序可选，也可以空过。</li>
       <li>先编排、看服务端预览、再结算；换武器或换位后的下一把锁按分支新状态计算合法目标，失效步骤跳过且不付代价。</li>
       <li>使用技能不消耗武器；只有角色自有技能和当前武器技能可用，备用武器技能不会进入可用集合。技能必须完成其绑定订单并成功交付资源后才触发效果。</li>
       <li>伤害、治疗、阵亡、订单阶段与资源世界均由权威会话唯一结算；页面只展示公开快照、预览与事件。</li>

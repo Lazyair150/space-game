@@ -32,8 +32,9 @@ public sealed partial class AuthoritySession
     /// replaying an accepted owner-private draft prefix; each source is then put through the one
     /// authoritative simulator. No rule is reimplemented in the Host or page, and a query never
     /// advances a revision or emits an event.
-    /// Targetless actions are tried first; a target is offered only when the kernel rejects the
-    /// targetless form. No candidates are exposed to a seat other than the pending actor.
+    /// Targetless actions are tried first; unit-targeted actions and position-targeted actions
+    /// are then enumerated from the simulation snapshot and admitted by the same kernel pipeline.
+    /// No candidates are exposed to a seat other than the pending actor.
     /// </summary>
     public IReadOnlyList<AuthorityActionCandidate> GetActionCandidates(PlayerSide seat)
     {
