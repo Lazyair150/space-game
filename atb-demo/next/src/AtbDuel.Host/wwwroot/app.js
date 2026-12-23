@@ -2500,11 +2500,11 @@ function buildFormationSlot(slot, seatNumber, prep, view) {
     return card;
   }
   const role = (prep.roles ?? []).find((item) => item.id === slot.roleId) ?? null;
-  const selectedCell = formationEditing[slot.slotIndex] ?? Number(slot.cell ?? (seatNumber * view.cellsPerSide + slot.slotIndex + 1));
+  const selectedCell = formationEditing[slot.slotIndex] ?? (slot.cell == null ? "" : Number(slot.cell));
   const otherByCell = new Map((view.draftSlots ?? [])
     .filter(other => other.slotIndex !== slot.slotIndex && other.roleId && other.cell != null)
     .map(other => [Number(other.cell), other]));
-  const options = [];
+  const options = [{ value: "", label: slot.cell == null ? "选择一个空战场位置" : "选择战场位置" }];
   for (let offset = 1; offset <= view.cellsPerSide; offset++) {
     const cell = seatNumber * view.cellsPerSide + offset;
     const other = otherByCell.get(cell);
@@ -2515,6 +2515,7 @@ function buildFormationSlot(slot, seatNumber, prep, view) {
         : other
           ? `位置 ${cell} · 与${other.roleName ?? other.roleId}交换`
           : `位置 ${cell} · 空位`,
+      disabled: slot.cell == null && !!other,
     });
   }
   card.appendChild(el("div", "slot-saved", `${slot.roleName ?? slot.roleId} · 角色个体 ${slot.roleInstanceId ?? "—"}`));
@@ -2530,7 +2531,7 @@ function buildFormationSlot(slot, seatNumber, prep, view) {
     slotIndex: slot.slotIndex,
     cell: selectedCell,
   }), "small");
-  save.disabled = busy || Number(selectedCell) === Number(slot.cell);
+  save.disabled = busy || selectedCell === "" || Number(selectedCell) === Number(slot.cell);
   controls.appendChild(save);
   card.appendChild(controls);
   return card;
