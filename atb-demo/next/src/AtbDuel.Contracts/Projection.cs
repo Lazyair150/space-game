@@ -436,7 +436,7 @@ public sealed record ProjectedSkillOrderPlan
 {
     public required string Id { get; init; }
     public required string OrderDefinitionId { get; init; }
-    /// <summary>Resolved skill effect-tier key, not the order template difficulty.</summary>
+    /// <summary>Legacy difficulty metadata. Effective skill level is selected from the delivered order's Jar demand.</summary>
     public required int Difficulty { get; init; }
     public required int EffectValue { get; init; }
     public required int MaxTargets { get; init; }
@@ -456,6 +456,7 @@ public sealed record ProjectedSkillInstance
     public required string DefinitionId { get; init; }
     public required string Name { get; init; }
     public string Kind { get; init; } = "Weapon";
+    /// <summary>Legacy instance metadata; not the effective skill level for any order.</summary>
     public int Level { get; init; } = 1;
     public required IReadOnlyList<ProjectedSkillOrderPlan> OrderPlans { get; init; }
 }
