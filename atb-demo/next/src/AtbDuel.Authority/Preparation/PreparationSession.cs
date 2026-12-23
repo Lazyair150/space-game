@@ -269,22 +269,23 @@ public sealed class PreparationSession
 
         int? initialPosition = null;
         var (minCell, maxCell) = CellRange(seat);
-        // Legacy SetSlot payloads still carry Cell. It is used only to seed the first default
-        // formation assignment; later role/loadout edits cannot move an already placed character.
+        // SetSlot creates/edits a character, not its formation. A legacy Cell value may seed
+        // an available default for old callers, but it can never displace another character.
+        // If that hint is absent, stale or occupied, allocate the first free own-side position.
         if (_positions[seatIndex][slotIndex] is null)
         {
             var requestedCell = selection.Cell;
-            if (requestedCell < minCell || requestedCell > maxCell)
-            {
-                return Reject(PreparationRejectCode.CellOutOfRange);
-            }
-
-            if (_positions[seatIndex].Where((_, index) => index != slotIndex).Contains(requestedCell))
+            var requestedIsFree = requestedCell >= minCell
+                && requestedCell <= maxCell
+                && !_positions[seatIndex].Where((_, index) => index != slotIndex).Contains(requestedCell);
+            initialPosition = requestedIsFree
+                ? requestedCell
+                : Enumerable.Range(minCell, _cellsPerSide)
+                    .FirstOrDefault(cell => !_positions[seatIndex].Contains(cell));
+            if (initialPosition is null or 0)
             {
                 return Reject(PreparationRejectCode.CellOccupied);
             }
-
-            initialPosition = requestedCell;
         }
 
         if (!TryResolveSkillLevels(seatIndex, selection.SkillLevels, out var leveledInventory, out var levelReject))
