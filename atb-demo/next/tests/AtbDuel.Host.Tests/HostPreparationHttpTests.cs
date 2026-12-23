@@ -74,6 +74,9 @@ public sealed class HostPreparationHttpTests
         var player0 = ChooseRoster(state, seatIndex: 0, reverseRoles: false);
         Assert.Contains(player0, pick => pick.CharacterInstanceId == createdCharacter.CharacterInstanceId);
         state = await FillSeatAsync(client, preparation, player0);
+        var configuredCharacter = Assert.Single(state.CharacterCollection!.Characters
+            .Where(character => character.CharacterInstanceId == createdCharacter.CharacterInstanceId));
+        Assert.NotNull(configuredCharacter.Loadout);
         var player0Cells = new[] { 2, 3, 1 };
         for (var i = 0; i < player0.Length; i++)
         {
@@ -434,6 +437,10 @@ public sealed class HostPreparationHttpTests
             Assert.Null(draft.Cell);
             Assert.Equal(pick.CurrentWeaponId, draft.CurrentWeaponId);
             Assert.Equal(pick.ReserveWeaponId, draft.ReserveWeaponId);
+            Assert.Equal(pick.CharacterInstanceId, draft.CharacterInstanceId);
+            Assert.Equal($"character:{pick.CharacterInstanceId}", draft.RoleInstanceId);
+            Assert.Equal($"character:{pick.CharacterInstanceId}/weapon:1", draft.CurrentWeaponInstanceId);
+            Assert.Equal($"character:{pick.CharacterInstanceId}/weapon:2", draft.ReserveWeaponInstanceId);
 
             var placed = await PostPreparationAsync(client, new
             {
@@ -724,6 +731,7 @@ public sealed class HostPreparationHttpTests
         Assert.NotNull(persistedCharacter.Loadout);
         Assert.Equal(persistedCharacter.CharacterInstanceId, persistedCharacter.Loadout!.CharacterInstanceId);
         Assert.Equal(persistedCharacter.RoleId, persistedCharacter.Loadout.RoleId);
+        Assert.Equal(persistedCharacter.Loadout.CurrentWeaponId, player0.Single(pick => pick.CharacterInstanceId == createdCharacter.CharacterInstanceId).CurrentWeaponId);
     }
 
 }
