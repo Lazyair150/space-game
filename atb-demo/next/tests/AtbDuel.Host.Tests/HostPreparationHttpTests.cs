@@ -26,7 +26,7 @@ public sealed class HostPreparationHttpTests
     public async Task Default_host_journey_completes_two_private_drafts_then_compiles_real_battle_over_http()
     {
         var content = HostContentRuntime.Load(AppContext.BaseDirectory);
-        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false);
+        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: Path.Combine(Path.GetTempPath(), "atb-collection-" + Guid.NewGuid().ToString("N") + ".json"));
         using var client = host.Client;
 
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
@@ -270,12 +270,12 @@ public sealed class HostPreparationHttpTests
     [Fact]
     public async Task Preparation_requests_reject_malformed_payloads_and_new_game_discards_old_draft()
     {
-        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false);
+        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: Path.Combine(Path.GetTempPath(), "atb-collection-" + Guid.NewGuid().ToString("N") + ".json"));
         using var client = host.Client;
 
         var initial = await GetAsync<HostStateDto>(client, "/api/state");
         var preparation = initial.Preparation!;
-        var picks = ChooseRoster(preparation, seatIndex: 0, reverseRoles: false);
+        var picks = ChooseRoster(initial, seatIndex: 0, reverseRoles: false);
         var accepted = await PostPreparationAsync(client, new
         {
             operation = "SetSlot",
@@ -347,11 +347,12 @@ public sealed class HostPreparationHttpTests
     [Fact]
     public async Task Host_hands_ai_opponent_turns_back_and_stops_at_the_interactive_seat()
     {
-        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false);
+        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: Path.Combine(Path.GetTempPath(), "atb-collection-" + Guid.NewGuid().ToString("N") + ".json"));
         using var client = host.Client;
-        var catalog = (await GetAsync<HostStateDto>(client, "/api/state")).Preparation!;
+        var initial = await GetAsync<HostStateDto>(client, "/api/state");
+        var catalog = initial.Preparation!;
         var player0 = ChooseRoster(initial, seatIndex: 0, reverseRoles: false);
-        var player1 = ChooseRoster(catalog, seatIndex: 1, reverseRoles: true);
+        var player1 = ChooseRoster(locked0.State, seatIndex: 1, reverseRoles: true);
         var state = await FillSeatAsync(client, catalog, player0);
         var locked0 = await PostPreparationAsync(client, new
         {
@@ -605,12 +606,12 @@ public sealed class HostPreparationHttpTests
     [Fact]
     public async Task Hotseat_transcript_replay_enforces_handoff_and_recorded_active_seat()
     {
-        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, hotSeat: true);
+        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, hotSeat: true, characterCollectionPath: Path.Combine(Path.GetTempPath(), "atb-collection-" + Guid.NewGuid().ToString("N") + ".json"));
         using var client = host.Client;
 
         var initial = await GetAsync<HostStateDto>(client, "/api/state");
         var catalog = Assert.IsType<HostPreparationDto>(initial.Preparation);
-        var player0 = ChooseRoster(catalog, seatIndex: 0, reverseRoles: false);
+        var player0 = ChooseRoster(initial, seatIndex: 0, reverseRoles: false);
         var state = await FillSeatAsync(client, catalog, player0);
         var locked0 = await PostPreparationAsync(client, new
         {
@@ -619,7 +620,7 @@ public sealed class HostPreparationHttpTests
         });
         Assert.True(locked0.Accepted);
 
-        var player1 = ChooseRoster(catalog, seatIndex: 1, reverseRoles: true);
+        var player1 = ChooseRoster(locked0.State, seatIndex: 1, reverseRoles: true);
         state = await FillSeatAsync(client, catalog, player1, locked0.State);
         var locked1 = await PostPreparationAsync(client, new
         {
