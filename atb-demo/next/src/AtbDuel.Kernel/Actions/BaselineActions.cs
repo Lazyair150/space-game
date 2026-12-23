@@ -33,10 +33,22 @@ internal sealed class PrepSwapAction : IActionDefinition
 
     public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
     {
-        var targetId = ResolveTargetPositionId(ctx, step);
-        if (targetId is null)
-            return step.TargetPositionId is not null && step.TargetUnitId is not null
-                ? ActionRejectCode.TargetNotAllowed : ActionRejectCode.TargetRequired;
+        if (step.TargetUnitId is UnitId selectedUnit && step.TargetPositionId is not null)
+            return ActionRejectCode.TargetNotAllowed;
+        if (step.TargetUnitId is UnitId self && self == actor.Id)
+            return ActionRejectCode.TargetSelfNotAllowed;
+        string? targetId;
+        if (!string.IsNullOrWhiteSpace(step.TargetPositionId))
+            targetId = step.TargetPositionId;
+        else if (step.TargetUnitId is UnitId legacyTarget)
+        {
+            var legacyUnit = ctx.Find(legacyTarget);
+            if (legacyUnit is null) return ActionRejectCode.TargetNotFound;
+            targetId = legacyUnit.PositionId;
+        }
+        else
+            return ActionRejectCode.TargetRequired;
+
         var target = ctx.FindPosition(targetId);
         var source = ctx.FindPosition(actor.PositionId);
         if (target is null || source is null || source.OccupantUnitId != actor.Id)
