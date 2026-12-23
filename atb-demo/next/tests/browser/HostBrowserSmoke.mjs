@@ -133,6 +133,9 @@ try {
       if (telemetry && !telemetry.hidden && planRow && skillButton) {
         return {
           title: document.title,
+          buildIdentity: document.querySelector("#buildIdentityPill")?.textContent ?? "",
+          runtimeBuildId: document.documentElement.dataset.hostBuildId ?? "",
+          runtimeAppJsSha256: document.documentElement.dataset.appJsSha256 ?? "",
           telemetryMetrics: document.querySelectorAll(".telemetry-metric").length,
           battlefieldPositions: document.querySelectorAll("#board .cell[data-position-id]").length,
           positionActionButtons: document.querySelectorAll("#actionPanel button[data-prep-position]").length,
