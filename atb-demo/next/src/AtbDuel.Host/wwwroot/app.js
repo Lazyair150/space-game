@@ -3418,7 +3418,7 @@ function renderBoard() {
     } else {
       reserveText = "—";
     }
-    parts.push(`<div class="cell ${sideClass} ${pending ? "pending" : ""}">
+    parts.push(`<div class="cell ${sideClass} ${pending ? "pending" : ""}" data-position-id="${htmlEscape(position?.id ?? unit.positionId ?? "")}">
       <span class="cellnum">格位 ${cell} · ${htmlEscape(position?.id ?? unit.positionId ?? "")}</span>
       <div class="unit-card ${unit.dead ? "dead" : ""}">
         <div class="unit-top"><span class="unit-name">${htmlEscape(roleText)}</span><span class="unit-owner">${sideLabel(unit.side)}</span></div>

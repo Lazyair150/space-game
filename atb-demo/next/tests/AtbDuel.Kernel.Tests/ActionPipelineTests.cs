@@ -285,6 +285,10 @@ public sealed class ActionPipelineTests
         Assert.True(match.SubmitPlan(combo).Accepted);
         Assert.Equal(3, match.State.Battle.Find(Id(1))!.Cell);
         Assert.Equal(2, match.State.Battle.Find(Id(3))!.Cell);
+        Assert.Equal("P0-3", match.State.Battle.Find(Id(1))!.PositionId);
+        Assert.Equal("P0-2", match.State.Battle.Find(Id(3))!.PositionId);
+        Assert.Equal(Id(3), match.State.Battle.FindPosition("P0-2")!.OccupantUnitId);
+        Assert.Equal(Id(1), match.State.Battle.FindPosition("P0-3")!.OccupantUnitId);
         Assert.Equal(6, match.State.Battle.Find(Id(2))!.Hp);
         Assert.Contains(match.Events, e => e.Event is UnitsSwapped { Actor.Value: 1, Target.Value: 3, ActorCell: 2, TargetCell: 3 });
         Assert.Equal(2, match.Events.Count(e => e.Event is DamageDealt));
