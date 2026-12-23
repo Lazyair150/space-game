@@ -171,7 +171,7 @@ try {
   })()`);
   if (!movementPreview.accepted || movementPreview.targetPositionId !== boardTarget.positionId)
     throw new Error("Clicking a battlefield position did not create an accepted movement/swap preview: " + JSON.stringify({ boardTarget, movementPreview }));
-  await evaluate(`() => { const reset = document.querySelector("#resetDraftBtn"); if (!reset) throw new Error("Draft reset control missing after position preview."); reset.click(); return true; }`);
+  await evaluate(`(async () => { const deadline = Date.now() + 5000; while (battleUi.syncing && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50)); const reset = document.querySelector("#resetDraftBtn"); if (!reset || reset.disabled) throw new Error("Draft reset control missing or busy after position preview."); reset.click(); return true; })()`);
   const movementReset = await evaluate(`(async () => {
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
