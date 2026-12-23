@@ -66,21 +66,26 @@ var hostAssemblyPath = typeof(Program).Assembly.Location;
 var hostAssemblySha256 = HashFile(hostAssemblyPath);
 var buildId = Environment.GetEnvironmentVariable("ATBDUEL_BUILD_ID") ?? "untracked";
 
-app.MapGet("/", () =>
+app.MapGet("/", (HttpContext context) =>
 {
+    context.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
     var html = File.ReadAllText(indexPath)
         .Replace("__ATBDUEL_APP_HASH__", appJsSha256, StringComparison.Ordinal);
     return Results.Content(html, "text/html; charset=utf-8");
 });
 
-app.MapGet("/api/build", () => Results.Ok(new
+app.MapGet("/api/build", (HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    return Results.Ok(new
 {
     buildId,
     appJsSha256,
     hostAssemblySha256,
     contentRoot = builder.Environment.ContentRootPath,
     processId = Environment.ProcessId
-}));
+    });
+});
 
 app.MapGet("/api/meta", (HostContentRuntime content) => Results.Ok(new HostMetaDto(
     AtbDuelApi.Version,
