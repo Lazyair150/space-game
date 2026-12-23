@@ -95,21 +95,22 @@ try {
     const selectedSkillId = weaponSelect.value;
     const skillCard = [...sections[0].querySelectorAll(".loadout-item")].find(node => node.textContent.includes(selectedSkillId));
     const levelInput = skillCard?.querySelector('input[type="number"]');
-    if (levelInput) {
-      levelInput.value = "2";
-      levelInput.dispatchEvent(new Event("input", { bubbles: true }));
-    }
     const profileEditor = skillCard?.querySelector(".skill-effect-profile-editor");
-    if (profileEditor) profileEditor.open = true;
-    const multiplierInput = profileEditor?.querySelector('input[type="number"]');
-    if (multiplierInput) {
-      multiplierInput.value = "1.5";
-      multiplierInput.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-    return { sections: sections.length, inventory: inventory.length, selectedSkillId, selectedLevel: levelInput?.value ?? null, selectedMultiplier: multiplierInput?.value ?? null, weaponGroupCount: groups.length };
+    const cardText = skillCard?.textContent ?? "";
+    const tierThresholdsVisible = /Lv\\.\\d+/.test(cardText) && /(Jar|罐)/.test(cardText);
+    return {
+      sections: sections.length,
+      inventory: inventory.length,
+      selectedSkillId,
+      manualLevelControl: !!levelInput,
+      manualEffectProfileEditor: !!profileEditor,
+      tierThresholdsVisible,
+      weaponGroupCount: groups.length
+    };
   })()`);
-  if (skills.sections !== 2 || skills.inventory < 1 || !skills.selectedSkillId || skills.weaponGroupCount < 3)
-    throw new Error("Public skill inventory/weapon slot editor not visible or selectable: " + JSON.stringify(skills));
+  if (skills.sections !== 2 || skills.inventory < 1 || !skills.selectedSkillId || skills.weaponGroupCount < 3
+      || skills.manualLevelControl || skills.manualEffectProfileEditor || !skills.tierThresholdsVisible)
+    throw new Error("Public skill inventory or automatic Jar-level presentation is incorrect: " + JSON.stringify(skills));
   await evaluate(`(() => { const save = [...document.querySelectorAll(".roster-slot button")].find(node => node.textContent.trim() === "保存此槽位"); if (!save) throw new Error("Save slot control missing."); save.click(); return true; })()`);
   const saved = await evaluate(`(async () => {
     const deadline = Date.now() + 15000;
@@ -121,15 +122,13 @@ try {
         currentWeaponId: slot.currentWeaponId,
         reserveWeaponId: slot.reserveWeaponId,
         currentWeaponSkillInstanceIds: slot.currentWeaponSkillInstanceIds ?? [],
-        skillLevel: current.preparation.view.skillInventory?.find(item => item.instanceId === (slot.currentWeaponSkillInstanceIds ?? [])[0])?.level ?? null,
-        skillMultiplier: current.preparation.view.skillInventory?.find(item => item.instanceId === (slot.currentWeaponSkillInstanceIds ?? [])[0])?.orderPlans?.[0]?.effectProfile?.effectMultiplier ?? null,
         revision: current.preparation.view.revision
       };
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     return null;
   })()`);
-  if (!saved || saved.roleId !== roleChosen || saved.currentWeaponId !== currentWeapon || saved.reserveWeaponId !== reserveWeapon || saved.currentWeaponId === saved.reserveWeaponId || !saved.currentWeaponSkillInstanceIds.includes(skills.selectedSkillId) || saved.skillLevel !== 2 || saved.skillMultiplier !== 1.5)
+  if (!saved || saved.roleId !== roleChosen || saved.currentWeaponId !== currentWeapon || saved.reserveWeaponId !== reserveWeapon || saved.currentWeaponId === saved.reserveWeaponId || !saved.currentWeaponSkillInstanceIds.includes(skills.selectedSkillId))
     throw new Error("Configuration did not persist to Host: " + JSON.stringify({ saved, roleChosen, currentWeapon, reserveWeapon, selectedSkillId: skills.selectedSkillId }));
-  console.log("Preparation browser E2E passed: role, current/reserve weapons, public skill inventory installation, resource workspace, order workspace and persisted Authority configuration.");
+  console.log("Preparation browser E2E passed: role, current/reserve weapons, public skill inventory installation, automatic Jar-level display, resource workspace, order workspace and persisted Authority configuration.");
 } finally { socket.close(); }
