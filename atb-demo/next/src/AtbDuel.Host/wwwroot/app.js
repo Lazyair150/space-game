@@ -2060,7 +2060,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
     head.appendChild(el("strong", "", skill.name));
     head.appendChild(el("span", "mono muted", `${skill.kind} · ${skill.instanceId}`));
     card.appendChild(head);
-    const skillArchiveDefinition = prepSkill(prep, skill.definitionId);
+    const skillArchiveDefinition = skill.definition ?? prepSkill(prep, skill.definitionId);
     const skillArchiveTiers = [...(skillArchiveDefinition?.powerTiers ?? [])].sort((a, b) =>
       (a.level > 0 ? a.level : a.minimumTotalJars) - (b.level > 0 ? b.level : b.minimumTotalJars)
     );
@@ -2077,7 +2077,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
     if (plans.length === 0) card.appendChild(el("div", "loadout-empty", "尚未配置启动订单方案。"));
     for (const plan of plans) {
       const orderDefinition = (prep.orders ?? []).find(order => order.definitionId === plan.orderDefinitionId);
-      const skillDefinition = prepSkill(prep, skill.definitionId);
+      const skillDefinition = skillArchiveDefinition;
       const tiers = [...(skillDefinition?.powerTiers ?? [])].sort((a, b) =>
         (a.level > 0 ? a.level : a.minimumTotalJars) - (b.level > 0 ? b.level : b.minimumTotalJars)
       );

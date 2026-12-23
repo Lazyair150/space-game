@@ -133,7 +133,8 @@ public sealed record PreparationSkillInstanceView(
     string Name,
     SkillKind Kind,
     int Level,
-    IReadOnlyList<SkillOrderPlanDefinition> OrderPlans);
+    IReadOnlyList<SkillOrderPlanDefinition> OrderPlans,
+    SkillDefinition? Definition = null);
 
 /// <summary>One configured startup order binding owned by a concrete public SkillInstance.</summary>
 public sealed record PreparationSkillOrderPlanSelection(

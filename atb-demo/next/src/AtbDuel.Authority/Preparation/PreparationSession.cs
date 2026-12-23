@@ -150,13 +150,18 @@ public sealed class PreparationSession
             }
 
             var inventoryView = _skillInventories[seatIndex].Instances
-                .Select(instance => new PreparationSkillInstanceView(
-                    instance.Id.Value,
-                    instance.DefinitionId,
-                    _content.Skills.Single(skill => skill.Id == instance.DefinitionId).Name,
-                    instance.Kind,
-                    instance.Level,
-                    instance.OrderPlans))
+                .Select(instance =>
+                {
+                    var definition = _content.Skills.Single(skill => skill.Id == instance.DefinitionId);
+                    return new PreparationSkillInstanceView(
+                        instance.Id.Value,
+                        instance.DefinitionId,
+                        definition.Name,
+                        instance.Kind,
+                        instance.Level,
+                        instance.OrderPlans,
+                        definition);
+                })
                 .ToArray();
             return new PreparationView(_stage, _revision, acting, _locked[0], _locked[1], slots, [], false, _unitCapacity, _cellsPerSide, inventoryView);
         }
