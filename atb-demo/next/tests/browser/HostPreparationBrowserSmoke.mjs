@@ -145,8 +145,8 @@ try {
       const slot = document.querySelector(".formation-slot");
       const select = slot?.querySelector("select");
       if (select) {
-        const currentCell = state.preparation?.view?.draftSlots?.[0]?.cell;
-        const option = [...select.options].find(item => item.value && Number(item.value) !== Number(currentCell));
+        const currentCell = select.value;
+        const option = [...select.options].find(item => item.value && item.value !== currentCell);
         if (!option) return { error: "No alternate battlefield position available.", currentCell, options: [...select.options].map(item => item.value) };
         select.value = option.value; select.dispatchEvent(new Event("change", { bubbles: true }));
         return Number(option.value);
