@@ -236,7 +236,7 @@ try {
       const target = positions.find(position => position.id === ${JSON.stringify(boardTarget.positionId)});
       const origin = positions.find(position => position.id === ${JSON.stringify(boardTarget.originPositionId)});
       const actor = (state.view?.ownUnits ?? []).find(unit => unit.unitId === ${JSON.stringify(boardTarget.pendingUnitId)});
-      const originExpectedOccupant = boardTarget.targetOccupantBefore;
+      const originExpectedOccupant = ${JSON.stringify(boardTarget.targetOccupantBefore)};
       if (target?.occupantUnitId === ${JSON.stringify(boardTarget.pendingUnitId)} &&
           (origin?.occupantUnitId ?? null) === originExpectedOccupant && actor) {
         return {
