@@ -23,7 +23,7 @@ public sealed class LocalDuelService : IDisposable
     private readonly HostContentRuntime _content;
     private readonly bool _fixtureMode;
     private readonly bool _hotSeat;
-    private readonly PlayerCharacterCollectionStore _characterCollection;
+    private PlayerCharacterCollectionStore _characterCollection;
     private readonly HostTranscript _transcript = new();
     private AuthoritySession? _session;
     private PreparationSession? _preparation;
@@ -65,6 +65,7 @@ public sealed class LocalDuelService : IDisposable
         _session?.Dispose();
         _session = replay._session;
         _preparation = replay._preparation;
+        _characterCollection = replay._characterCollection;
         _seed = replay._seed;
         _activeSeat = replay._activeSeat;
         _intentCounter = replay._intentCounter;
