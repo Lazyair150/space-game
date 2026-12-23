@@ -327,6 +327,7 @@ public sealed class HostPreparationHttpTests
             slotIndex = 1,
             selection = new
             {
+                characterInstanceId = picks[0].CharacterInstanceId,
                 roleId = picks[0].RoleId,
                 cell = picks[1].Cell,
                 currentWeaponId = alternativeWeapons[0].Id,
@@ -334,7 +335,7 @@ public sealed class HostPreparationHttpTests
             },
         });
         Assert.False(duplicate.Accepted);
-        Assert.Equal(PreparationRejectCode.DuplicateRole, duplicate.Reject);
+        Assert.Equal(PreparationRejectCode.DuplicateCharacter, duplicate.Reject);
         Assert.Equal(selectedState.Preparation.View.Revision, duplicate.State.Preparation!.View.Revision);
         Assert.Null(duplicate.State.Preparation.View.DraftSlots[1].RoleId);
         Assert.Equal(picks[0].RoleId, duplicate.State.Preparation.View.DraftSlots[0].RoleId);
@@ -377,7 +378,6 @@ public sealed class HostPreparationHttpTests
         var initial = await GetAsync<HostStateDto>(client, "/api/state");
         var catalog = initial.Preparation!;
         var player0 = ChooseRoster(initial, seatIndex: 0, reverseRoles: false);
-        var player1 = ChooseRoster(locked0.State, seatIndex: 1, reverseRoles: true);
         var state = await FillSeatAsync(client, catalog, player0);
         var locked0 = await PostPreparationAsync(client, new
         {
@@ -385,6 +385,7 @@ public sealed class HostPreparationHttpTests
             revision = state.Preparation!.View.Revision,
         });
         Assert.True(locked0.Accepted, locked0.Reject.ToString());
+        var player1 = ChooseRoster(locked0.State, seatIndex: 1, reverseRoles: true);
         state = await FillSeatAsync(client, catalog, player1, state: locked0.State);
         var locked1 = await PostPreparationAsync(client, new
         {
