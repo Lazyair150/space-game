@@ -171,17 +171,20 @@ try {
   })()`);
   if (!movementPreview.accepted || movementPreview.targetPositionId !== boardTarget.positionId)
     throw new Error("Clicking a battlefield position did not create an accepted movement/swap preview: " + JSON.stringify({ boardTarget, movementPreview }));
-  await evaluate(`(async () => { const deadline = Date.now() + 5000; while (battleUi.syncing && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50)); const reset = document.querySelector("#resetDraftBtn"); if (!reset || reset.disabled) throw new Error("Draft reset control missing or busy after position preview."); reset.click(); return true; })()`);
+  const movementDraftId = await evaluate("state.draft?.draftId ?? null");
+  if (!movementDraftId) throw new Error("Movement preview did not create an Authority draft identity.");
+  const cancelledMovement = await postJson("/api/draft", { operation: "Cancel", draftId: movementDraftId });
+  if (!cancelledMovement.accepted) throw new Error("Could not cancel the isolated movement preview: " + JSON.stringify(cancelledMovement));
+  await send("Page.navigate", { url: baseUrl + "/" });
   const movementReset = await evaluate(`(async () => {
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
-      const hasMove = (state.draft?.steps ?? []).some(item => item.actionId === "prep.swap");
-      if (!hasMove && document.querySelector(${JSON.stringify(skillButtonSelector)})) return true;
+      if (document.querySelector(${JSON.stringify(skillButtonSelector)})) return true;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     return false;
   })()`);
-  if (!movementReset) throw new Error("Could not roll back the movement preview before skill-plan verification.");
+  if (!movementReset) throw new Error("Could not restore the live skill-plan page after cancelling the movement preview.");
   console.log("Direct battlefield interaction passed: " + boardTarget.label + " -> " + boardTarget.positionId);
 
   const before = await evaluate("state.telemetry.orderActionsDelivered");
