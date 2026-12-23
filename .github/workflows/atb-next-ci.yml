@@ -140,8 +140,8 @@ jobs:
           function Wait-HostListener([int]$DifferentFrom = 0) {
             $deadline = [DateTime]::UtcNow.AddSeconds(40)
             do {
-              $pid = Get-HostListener
-              if ($null -ne $pid -and ($DifferentFrom -eq 0 -or $pid -ne $DifferentFrom)) { return $pid }
+              $listenerPid = Get-HostListener
+              if ($null -ne $listenerPid -and ($DifferentFrom -eq 0 -or $listenerPid -ne $DifferentFrom)) { return $listenerPid }
               Start-Sleep -Milliseconds 250
             } while ([DateTime]::UtcNow -lt $deadline)
             throw "Host listener did not become ready on port $port."
@@ -180,6 +180,6 @@ jobs:
             Write-Host "Launcher restart verified: PID $firstPid -> $secondPid; content $($meta.content.contentVersion); current UI asset served."
           }
           finally {
-            $pid = Get-HostListener
+            $listenerPid = Get-HostListener
             if ($null -ne $pid) { Stop-Process -Id $pid -Force -ErrorAction SilentlyContinue }
           }
