@@ -26,15 +26,13 @@ internal sealed class PrepSwapAction : IActionDefinition
     private static string? ResolveTargetPositionId(ActionContext ctx, PlanStep step)
     {
         if (!string.IsNullOrWhiteSpace(step.TargetPositionId))
-            return step.TargetUnitId is null ? step.TargetPositionId : null;
+            return step.TargetPositionId;
         if (step.TargetUnitId is UnitId legacyTarget) return ctx.Find(legacyTarget)?.PositionId;
         return null;
     }
 
     public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
     {
-        if (step.TargetUnitId is UnitId selectedUnit && step.TargetPositionId is not null)
-            return ActionRejectCode.TargetNotAllowed;
         if (step.TargetUnitId is UnitId self && self == actor.Id)
             return ActionRejectCode.TargetSelfNotAllowed;
         string? targetId;
@@ -56,7 +54,8 @@ internal sealed class PrepSwapAction : IActionDefinition
         if (target.Side != actor.Side) return ActionRejectCode.TargetMustBeAlly;
         if (!source.AdjacentPositionIds.Contains(target.Id, StringComparer.Ordinal))
             return ActionRejectCode.TargetNotAdjacent;
-        if (target.OccupantUnitId is not UnitId occupantId) return null;
+        if (target.OccupantUnitId is not UnitId occupantId)
+            return step.TargetUnitId is null ? null : ActionRejectCode.TargetNotAllowed;
         if (step.TargetUnitId is UnitId selected && selected != occupantId) return ActionRejectCode.TargetNotAllowed;
         var other = ctx.Find(occupantId);
         if (other is null) return ActionRejectCode.TargetNotFound;
