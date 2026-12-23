@@ -2573,6 +2573,70 @@ function buildFormationSlot(slot, seatNumber, prep, view) {
   return card;
 }
 
+function buildCharacterCollectionPanel(prep) {
+  const panel = el("section", "character-collection-panel");
+  const heading = el("div", "prep-workbench-description",
+    "收藏中的角色个体跨对局保留。创建个体时选择角色模板；武器、技能、资源和订单配置在参战整备保存后写回该个体。");
+  panel.appendChild(heading);
+
+  const createCard = el("div", "character-create-card");
+  createCard.appendChild(el("h3", "", "创建新的角色个体"));
+  const fields = el("div", "character-create-fields");
+  const roleSelect = document.createElement("select");
+  for (const role of prep.roles ?? []) {
+    const option = document.createElement("option");
+    option.value = role.id;
+    option.textContent = `${role.name} · ${prepLiquidName(role.liquid)} / ${prepShapeName(prep, role.world?.shape)}`;
+    roleSelect.appendChild(option);
+  }
+  const nameInput = document.createElement("input");
+  nameInput.type = "text";
+  nameInput.maxLength = 48;
+  nameInput.placeholder = "个体名称（可留空，使用模板名称）";
+  fields.appendChild(roleSelect);
+  fields.appendChild(nameInput);
+  createCard.appendChild(fields);
+  createCard.appendChild(button("创建并加入我的角色库", async () => {
+    if (busy || !roleSelect.value) return;
+    try {
+      busy = true;
+      state = await requestJson(API.createCharacter, { roleId: roleSelect.value, name: nameInput.value.trim() || null });
+      prepNotice = "新的角色个体已保存到当前玩家的持久角色库。";
+    } catch (error) {
+      prepNotice = "创建角色个体失败：" + error.message;
+    } finally {
+      busy = false;
+      render();
+    }
+  }, "order"));
+  panel.appendChild(createCard);
+
+  const collection = state.characterCollection;
+  const characters = collection?.characters ?? [];
+  const list = el("div", "character-collection-list");
+  list.appendChild(el("h3", "", `${sideName(collection?.owner)} · 已拥有 ${characters.length} 个角色个体`));
+  if (!characters.length) {
+    list.appendChild(el("div", "loadout-empty", "当前玩家的角色库为空。请先创建一个角色个体。"));
+  }
+  for (const character of characters) {
+    const card = el("article", "character-owned-card");
+    const title = el("div", "character-owned-title");
+    title.appendChild(el("strong", "", character.name));
+    title.appendChild(el("span", "mono muted", character.characterInstanceId));
+    card.appendChild(title);
+    card.appendChild(el("div", "loadout-sub", `角色模板：${character.roleName}（${character.roleId}）`));
+    if (character.loadout) {
+      card.appendChild(el("div", "role-skill-hint", `已保存整备 · 当前武器 ${character.loadout.currentWeaponId} · 后备武器 ${character.loadout.reserveWeaponId}`));
+      card.appendChild(el("div", "loadout-sub", `角色技能实例 ${(character.loadout.characterSkillInstanceIds ?? []).length} 个；当前/后备武器技能实例 ${(character.loadout.currentWeaponSkillInstanceIds ?? []).length + (character.loadout.reserveWeaponSkillInstanceIds ?? []).length} 个`));
+    } else {
+      card.appendChild(el("div", "loadout-sub", "尚无保存的个体整备；首次加入参战队伍时会生成默认整备。"));
+    }
+    list.appendChild(card);
+  }
+  panel.appendChild(list);
+  return panel;
+}
+
 function renderPreparation() {
   const root = $("prepRoot");
   root.replaceChildren();
@@ -2638,7 +2702,8 @@ function renderPreparation() {
     banner.appendChild(countControls);
     root.appendChild(banner);
     const tabs = [
-      { id: "roster", label: "我的角色队伍", note: "从角色模板建立独立角色个体，配置其武器、技能、资源与订单；这里不安排战场位置。" },
+      { id: "characters", label: "我的角色库", note: "管理当前玩家长期拥有的角色个体。角色模板只是共享定义，每个收藏个体都有独立 ID 和持久整备。" },
+      { id: "roster", label: "本场参战队伍", note: "从自己的角色库选择个体加入本场队伍；不同个体可以引用同一个角色模板。这里不安排战场位置。" },
       { id: "formation", label: "战场布阵", note: "从已保存的参战角色中，分别指定己方战场位置。位置是独立战场实体，不属于角色个体；每个位置只能被一个角色占用。" },
       { id: "weapons", label: "武器配置", note: "为每名角色选择当前武器和后备武器；当前武器决定可用武器技能。" },
       { id: "resources", label: "资源系统", note: "配置生产器与工作台实例、产量、容量和形状规则。" },
@@ -2655,13 +2720,17 @@ function renderPreparation() {
     root.appendChild(nav);
     const activeDescription = tabs.find((tab) => tab.id === prepActiveTab) ?? tabs[0];
     root.appendChild(el("div", "prep-workbench-description", activeDescription.note));
-    const grid = el("div", "prep-grid");
-    for (const slot of slots) {
-      grid.appendChild(prepActiveTab === "formation"
-        ? buildFormationSlot(slot, seatNumber, prep, view)
-        : buildDraftSlot(slot, seatNumber, prep, view, prepActiveTab));
+    if (prepActiveTab === "characters") {
+      root.appendChild(buildCharacterCollectionPanel(prep));
+    } else {
+      const grid = el("div", "prep-grid");
+      for (const slot of slots) {
+        grid.appendChild(prepActiveTab === "formation"
+          ? buildFormationSlot(slot, seatNumber, prep, view)
+          : buildDraftSlot(slot, seatNumber, prep, view, prepActiveTab));
+      }
+      root.appendChild(grid);
     }
-    root.appendChild(grid);
 
     const actions = el("div", "prep-actions");
     const unplacedCount = savedSlots.filter(slot => slot.cell == null).length;
