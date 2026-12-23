@@ -413,10 +413,22 @@ public sealed class HostPreparationHttpTests
             var draft = response.State.Preparation.View.DraftSlots.Single(slot => slot.SlotIndex == pick.SlotIndex);
             Assert.Equal(pick.RoleId, draft.RoleId);
             Assert.Equal(pick.RoleName, draft.RoleName);
-            Assert.Equal(pick.Cell, draft.Cell);
+            Assert.Null(draft.Cell);
             Assert.Equal(pick.CurrentWeaponId, draft.CurrentWeaponId);
             Assert.Equal(pick.ReserveWeaponId, draft.ReserveWeaponId);
-            state = response.State;
+
+            var placed = await PostPreparationAsync(client, new
+            {
+                operation = "SetPosition",
+                revision = response.State.Preparation.View.Revision,
+                slotIndex = pick.SlotIndex,
+                cell = pick.Cell,
+            });
+            Assert.True(placed.Accepted, $"formation slot {pick.SlotIndex}: {placed.Reject}");
+            var formed = placed.State.Preparation!.View.DraftSlots.Single(slot => slot.SlotIndex == pick.SlotIndex);
+            Assert.Equal(pick.Cell, formed.Cell);
+            Assert.Equal(pick.RoleId, formed.RoleId);
+            state = placed.State;
         }
 
         return state;
