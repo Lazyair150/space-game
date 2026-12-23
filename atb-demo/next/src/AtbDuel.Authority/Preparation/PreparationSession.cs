@@ -338,14 +338,18 @@ public sealed class PreparationSession
             return Reject(PreparationRejectCode.CellOutOfRange);
         }
 
-        if (_positions[seatIndex].Where((_, index) => index != slotIndex).Contains(cell))
-        {
-            return Reject(PreparationRejectCode.CellOccupied);
-        }
-
         if (_positions[seatIndex][slotIndex] == cell)
         {
             return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
+        }
+
+        // Assigning an occupied formation cell swaps the two roster occupants atomically.
+        // A formation rearrangement never mutates either character's loadout or identity.
+        var otherSlot = Array.FindIndex(_positions[seatIndex], position => position == cell);
+        var previousCell = _positions[seatIndex][slotIndex];
+        if (otherSlot >= 0)
+        {
+            _positions[seatIndex][otherSlot] = previousCell;
         }
 
         _positions[seatIndex][slotIndex] = cell;
