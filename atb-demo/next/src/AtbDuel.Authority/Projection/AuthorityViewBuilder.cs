@@ -86,7 +86,7 @@ internal static class AuthorityViewBuilder
                 {
                     UnitId = u.Id.Value,
                     Side = (PlayerSide)(int)u.Side,
-                    Cell = u.Cell,
+                    Cell = battle.PositionFor(u.Id)?.Cell ?? u.Cell,
                     Hp = u.Hp,
                     MaxHp = u.MaxHp,
                     Dead = state.Match.IsDead(u.Id),

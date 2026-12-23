@@ -41,7 +41,7 @@ internal sealed record SimulationSnapshot(
             .Select(u => new SimulationUnitSnapshot(
                 u.Id,
                 u.Side,
-                u.Cell,
+                battle.PositionFor(u.Id)?.Cell ?? u.Cell,
                 u.Hp,
                 u.MaxHp,
                 state.Facts.Query(StateSubjects.Unit(u.Id)).Dead,
