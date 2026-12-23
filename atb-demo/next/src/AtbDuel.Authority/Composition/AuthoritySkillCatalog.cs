@@ -164,7 +164,6 @@ internal static class AuthoritySkillCatalog
         SkillDefinition skill;
         string resolvedInstanceId;
         string resolvedPlanId;
-        int? requiredTierDifficulty = null;
         SkillEffectProfileDefinition? planEffectProfile = null;
         if (!string.IsNullOrWhiteSpace(skillInstanceId) || !string.IsNullOrWhiteSpace(skillOrderPlanId))
         {
@@ -192,7 +191,6 @@ internal static class AuthoritySkillCatalog
 
             resolvedInstanceId = instance.Id.Value;
             resolvedPlanId = plan.Id;
-            requiredTierDifficulty = plan.Difficulty;
             planEffectProfile = plan.EffectProfile;
         }
         else
@@ -208,8 +206,9 @@ internal static class AuthoritySkillCatalog
         if (skill.PowerTiers is { Count: > 0 })
         {
             var resourceTier = SkillPowerTierResolver.ResolveForResourceDemand(skill, definition.Requirements);
-            if (resourceTier is null
-                || (requiredTierDifficulty is int expectedDifficulty && resourceTier.Difficulty != expectedDifficulty))
+            // A plan selects an order, not a skill level. The delivered order's actual
+            // Jar requirements are the only input to effect-level resolution.
+            if (resourceTier is null)
                 return null;
             tier = resourceTier;
         }
