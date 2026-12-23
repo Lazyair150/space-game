@@ -554,12 +554,10 @@ public sealed class PreparationSession
                 if (order is null)
                     continue;
 
-                var resolvedTier = skill.PowerTiers is { Count: > 0 }
-                    ? SkillPowerTierResolver.ResolveForResourceDemand(skill, order.Requirements)
-                    : null;
-                if (skill.PowerTiers is { Count: > 0 } && resolvedTier is null)
-                    continue;
-                var normalizedPlan = plan with { Difficulty = resolvedTier?.Difficulty ?? plan.Difficulty };
+                // Keep the plan even when this order is below the first skill-level
+                // threshold. Such an order remains a valid configured order but cannot
+                // trigger the skill until its actual Jar demand reaches level 1.
+                var normalizedPlan = plan;
 
                 if (byOrder.TryGetValue(plan.OrderDefinitionId, out var existing))
                 {
@@ -594,33 +592,10 @@ public sealed class PreparationSession
         out SkillLibrary updatedInventory,
         out PreparationRejectCode reject)
     {
-        var currentInventory = _skillInventories[seatIndex];
-        updatedInventory = currentInventory;
+        // Kept for request compatibility with older clients. Skill level is never
+        // selected on an instance; every order resolves it from its actual Jar demand.
+        updatedInventory = _skillInventories[seatIndex];
         reject = PreparationRejectCode.None;
-        if (selections is null)
-            return true;
-
-        var levels = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var selection in selections)
-        {
-            if (selection is null
-                || string.IsNullOrWhiteSpace(selection.SkillInstanceId)
-                || !currentInventory.Contains(new SkillInstanceId(selection.SkillInstanceId)))
-            {
-                reject = PreparationRejectCode.SkillNotFound;
-                return false;
-            }
-            if (selection.Level < 1 || !levels.TryAdd(selection.SkillInstanceId, selection.Level))
-            {
-                reject = PreparationRejectCode.InvalidLoadout;
-                return false;
-            }
-        }
-
-        updatedInventory = new SkillLibrary(currentInventory.Instances.Select(instance =>
-            levels.TryGetValue(instance.Id.Value, out var level)
-                ? (instance with { Level = level }).Validate()
-                : instance));
         return true;
     }
 
@@ -676,17 +651,9 @@ public sealed class PreparationSession
                 return false;
             }
 
-            var selectedTier = selectedSkillDefinition.PowerTiers is { Count: > 0 }
-                ? SkillPowerTierResolver.ResolveForResourceDemand(selectedSkillDefinition, order.Requirements)
-                : null;
-            if (selectedSkillDefinition.PowerTiers is { Count: > 0 } && selectedTier is null)
-            {
-                reject = PreparationRejectCode.InvalidLoadout;
-                return false;
-            }
-            // This is a template preview only. At execution, Authority recalculates the
-            // strongest tier from the concrete order instance's actual Jar requirements.
-            var resolvedDifficulty = selectedTier?.Difficulty ?? selection.Difficulty;
+            // Order plans bind an instance to an order definition only. A recipe below
+            // level 1 is still a valid plan; it simply cannot trigger the skill on delivery.
+            var resolvedDifficulty = selection.Difficulty;
 
             if (!IsValidEffectProfile(selection.EffectProfile))
             {
