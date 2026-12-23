@@ -7,6 +7,7 @@ rem ATB Duel current playable launcher: build the next Host and open its two-pla
 rem The launcher enables full two-human hot-seat battle (preparation, per-turn handoff, plan preview,
 rem order-stage facts/events and causal links). Keep this file pure ASCII.
 rem The old frozen prototype launcher is run.bat (port 5180).
+rem A stale process running this exact Host DLL is replaced automatically; unrelated listeners are never killed.
 rem Usage:
 rem   play.bat                 build and start, open browser
 rem   play.bat --no-build      skip build (builds once when outputs are missing)
@@ -56,10 +57,16 @@ if errorlevel 1 (
     exit /b 1
 )
 
-netstat -ano | findstr /R /C:":%PORT% .*LISTENING" >nul
-if not errorlevel 1 (
-    echo [ATB Duel] Port %PORT% is already in use. Close the existing AtbDuel Host window first.
-    netstat -ano | findstr /R /C:":%PORT% .*LISTENING"
+rem Replace a stale Host from this exact project build; never kill an unrelated listener.
+where powershell >nul 2>nul
+if errorlevel 1 (
+    echo [ATB Duel] PowerShell is required to identify and safely replace a stale Host.
+    if defined PAUSE_ON_ERROR pause
+    exit /b 1
+)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0stop-stale-host.ps1" -HostDll "%HOST_DLL%" -Port %PORT%
+if errorlevel 1 (
+    echo [ATB Duel] Could not safely clear port %PORT%. No unrelated process was terminated.
     if defined PAUSE_ON_ERROR pause
     exit /b 1
 )
