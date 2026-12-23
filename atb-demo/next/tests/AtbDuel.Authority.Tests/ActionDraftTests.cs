@@ -201,7 +201,7 @@ public sealed class ActionDraftTests
 
         var before = session.GetView(ViewerScope.Player0);
         var actorBefore = before.OwnUnits!.Single(unit => unit.UnitId == 1);
-        var allyBefore = before.OwnUnits.Single(unit => unit.UnitId == 2);
+        var allyBefore = before.OwnUnits!.Single(unit => unit.UnitId == 2);
         var opened = session.OpenActionDraft(PlayerSide.Player0);
         Assert.True(opened.Accepted, opened.Reject?.ToString());
         var draftId = opened.Draft!.DraftId;
@@ -217,7 +217,7 @@ public sealed class ActionDraftTests
         Assert.Equal(2, preview.Battle.Units.Single(unit => unit.UnitId == 1).Cell);
         Assert.Equal(3, preview.Battle.Units.Single(unit => unit.UnitId == 2).Cell);
         Assert.Equal(actorBefore.CurrentWeaponId, preview.OwnUnits!.Single(unit => unit.UnitId == 1).CurrentWeaponId);
-        Assert.Equal(allyBefore.CurrentWeaponId, preview.OwnUnits.Single(unit => unit.UnitId == 2).CurrentWeaponId);
+        Assert.Equal(allyBefore.CurrentWeaponId, preview.OwnUnits!.Single(unit => unit.UnitId == 2).CurrentWeaponId);
         Assert.Equal(10, preview.Battle.Units.Single(unit => unit.UnitId == 1).Hp);
         Assert.Equal(12, preview.Battle.Units.Single(unit => unit.UnitId == 2).Hp);
 
