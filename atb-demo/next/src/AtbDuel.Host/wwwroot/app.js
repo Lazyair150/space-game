@@ -88,6 +88,7 @@ let prepNotice = "";
 let prepActiveTab = "roster";
 let battleActiveTab = "battle";
 let prepEditing = {};
+let formationEditing = {};
 let orderTargets = {};
 let skillTargets = {};
 let replayDocument = null;
@@ -2495,9 +2496,7 @@ function buildFormationSlot(slot, seatNumber, prep, view) {
     return card;
   }
   const role = (prep.roles ?? []).find((item) => item.id === slot.roleId) ?? null;
-  const editor = prepEditing[slot.slotIndex]
-    ?? prepEditorFromSlot(slot, role, seatNumber, prep, view.cellsPerSide);
-  prepEditing[slot.slotIndex] = editor;
+  const selectedCell = formationEditing[slot.slotIndex] ?? Number(slot.cell ?? (seatNumber * view.cellsPerSide + slot.slotIndex + 1));
   const occupiedByOther = new Set((view.draftSlots ?? [])
     .filter(other => other.slotIndex !== slot.slotIndex && other.roleId && other.cell != null)
     .map(other => Number(other.cell)));
@@ -2511,14 +2510,19 @@ function buildFormationSlot(slot, seatNumber, prep, view) {
     });
   }
   card.appendChild(el("div", "slot-saved", `${slot.roleName ?? slot.roleId} · 角色个体 ${slot.roleInstanceId ?? "—"}`));
-  card.appendChild(prepSelect("安排到战场位置", editor.cell, options, value => {
-    editor.cell = Number(value);
+  card.appendChild(prepSelect("安排到战场位置", selectedCell, options, value => {
+    formationEditing[slot.slotIndex] = Number(value);
     render();
   }, true));
-  card.appendChild(el("div", "prep-tab-hint formation-position-value", `当前权威站位：${slot.cell ?? "未分配"} · 待保存位置：${editor.cell}。`));
+  card.appendChild(el("div", "prep-tab-hint formation-position-value", `当前权威站位：${slot.cell ?? "未分配"} · 待保存位置：${selectedCell}。`));
   const controls = el("div", "slot-controls");
-  const save = button("保存此角色的战场位置", () => savePrepSlot(slot, editor, view), "small");
-  save.disabled = busy || Number(editor.cell) === Number(slot.cell);
+  const save = button("保存此角色的战场位置", () => submitPreparation({
+    operation: "SetPosition",
+    revision: view.revision,
+    slotIndex: slot.slotIndex,
+    cell: selectedCell,
+  }), "small");
+  save.disabled = busy || Number(selectedCell) === Number(slot.cell);
   controls.appendChild(save);
   card.appendChild(controls);
   return card;
