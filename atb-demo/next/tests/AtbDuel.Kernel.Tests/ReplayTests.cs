@@ -155,8 +155,10 @@ public sealed class ReplayTests
         var replay = KernelMatch.Replay(log, KernelRuleset.Baseline);
         Assert.True(replay.Ok, replay.Failure?.ToString());
         Assert.Equal(log.FinalDigest, replay.Match!.ExportReplay().FinalDigest);
-        Assert.Equal("P0-2", replay.Match.State.Battle.Find(Id(1))!.PositionId);
-        Assert.Equal(Id(1), replay.Match.State.Battle.FindPosition("P0-2")!.OccupantUnitId);
+        // The round settlement compacts the sole surviving ally back to the front slot after the move.
+        Assert.Equal("P0-3", replay.Match.State.Battle.Find(Id(1))!.PositionId);
+        Assert.Equal(Id(1), replay.Match.State.Battle.FindPosition("P0-3")!.OccupantUnitId);
+        Assert.Contains(replay.Match.Events, entry => entry.Event is UnitMoved { PositionId: "P0-2" });
     }
 
     [Fact]
