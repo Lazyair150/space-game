@@ -262,6 +262,8 @@ try {
   for (const key of ["roleInstanceId", "currentWeaponInstanceId", "reserveWeaponInstanceId", "hp"]) {
     if (movementResult.identity[key] !== boardTarget.identity[key]) throw new Error("Moving the character changed its attached " + key + ": " + JSON.stringify({ before: boardTarget.identity, after: movementResult.identity }));
   }
+  // Restore the deterministic fixture after the confirmed movement so the independent skill-plan checks start from their expected turn.
+  await postJson("/api/new", {});
   await send("Page.navigate", { url: baseUrl + "/" });
   const movementReset = await evaluate(`(async () => {
     const deadline = Date.now() + 15000;
