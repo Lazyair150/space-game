@@ -41,6 +41,7 @@ internal sealed class HostTranscript
         {
             HostPreparationOperation.SetSlot => "prep.setSlot",
             HostPreparationOperation.ClearSlot => "prep.clearSlot",
+            HostPreparationOperation.SetPosition => "prep.setPosition",
             HostPreparationOperation.Lock => "prep.lock",
             _ => null,
         };
@@ -52,7 +53,8 @@ internal sealed class HostTranscript
         _operations.Add(new HostTranscriptOperation(
             tag,
             SlotIndex: request.SlotIndex,
-            Selection: request.Selection));
+            Selection: request.Selection,
+            Cell: request.Cell));
     }
 
     public void RecordIntent(PlayerSide seat, IntentKind kind, ActionPlan? plan, int? unitId, int? newTarget)
