@@ -47,6 +47,7 @@ public enum PreviewEffectKind
     WeaponConsumed = 4,
     RandomChoice = 5,
     OrderAction = 6,
+    Move = 7,
 }
 
 /// <summary>One selected operation inside an action plan; the list order is execution order.</summary>
@@ -54,6 +55,8 @@ public sealed record ActionPlanStep
 {
     public required string ActionId { get; init; }
     public int? TargetUnitId { get; init; }
+    /// <summary>Stable battlefield position targeted by a position exchange or move.</summary>
+    public string? TargetPositionId { get; init; }
 
     /// <summary>Opaque action-specific selection (for example an order instance id).</summary>
     public int? OptionId { get; init; }

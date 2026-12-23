@@ -55,6 +55,7 @@ public enum ProjectedEventKind
     UnitAdvanced = 17,
     GameEnded = 18,
     OrderStageReached = 19,
+    UnitMoved = 20,
 }
 
 public sealed record ModuleProjection

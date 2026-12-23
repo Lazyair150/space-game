@@ -44,6 +44,7 @@ internal enum FactKind
     UnitAdvanced = 17,
     GameEnded = 18,
     OrderStageReached = 19,
+    UnitMoved = 20,
 }
 
 /// <summary>
