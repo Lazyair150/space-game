@@ -465,6 +465,54 @@ public sealed class HostPreparationHttpTests
         return state;
     }
 
+    [Fact]
+    public async Task Character_and_skill_instance_identities_survive_a_host_process_restart()
+    {
+        var collectionPath = Path.Combine(Path.GetTempPath(), "atb-restart-collection-" + Guid.NewGuid().ToString("N") + ".json");
+        string characterInstanceId;
+        string[] skillInstanceIds;
+        string[] characterSkillReferences;
+        string currentWeaponId;
+
+        using (var firstHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath))
+        using (var firstClient = firstHost.Client)
+        {
+            var initial = await GetAsync<HostStateDto>(firstClient, "/api/state");
+            var prep = Assert.IsType<HostPreparationDto>(initial.Preparation);
+            var pick = ChooseRoster(initial, seatIndex: 0, reverseRoles: false)[0];
+            characterInstanceId = pick.CharacterInstanceId;
+            skillInstanceIds = prep.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray();
+
+            var selected = await PostPreparationAsync(firstClient, new
+            {
+                operation = "SetSlot",
+                revision = prep.View.Revision,
+                slotIndex = 0,
+                selection = ToSelection(pick),
+            });
+            Assert.True(selected.Accepted, selected.Reject.ToString());
+            var profile = Assert.Single(selected.State.CharacterCollection!.Characters
+                .Where(character => character.CharacterInstanceId == characterInstanceId));
+            Assert.NotNull(profile.Loadout);
+            currentWeaponId = profile.Loadout!.CurrentWeaponId;
+            characterSkillReferences = profile.Loadout.CharacterSkillInstanceIds?.ToArray() ?? [];
+        }
+
+        using (var secondHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath))
+        using (var secondClient = secondHost.Client)
+        {
+            var restored = await GetAsync<HostStateDto>(secondClient, "/api/state");
+            var profile = Assert.Single(restored.CharacterCollection!.Characters
+                .Where(character => character.CharacterInstanceId == characterInstanceId));
+            Assert.NotNull(profile.Loadout);
+            Assert.Equal(currentWeaponId, profile.Loadout!.CurrentWeaponId);
+            Assert.Equal(characterInstanceId, profile.Loadout.CharacterInstanceId);
+            Assert.Equal(skillInstanceIds, restored.Preparation!.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray());
+            var restoredSkillIds = restored.Preparation.View.SkillInventory.Select(skill => skill.InstanceId).ToHashSet(StringComparer.Ordinal);
+            Assert.All(characterSkillReferences, skillId => Assert.Contains(skillId, restoredSkillIds));
+        }
+    }
+
     private static Pick[] ChooseRoster(HostStateDto state, int seatIndex, bool reverseRoles)
     {
         var catalog = Assert.IsType<HostPreparationDto>(state.Preparation);
