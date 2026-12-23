@@ -255,7 +255,7 @@ public sealed class StateOntologyTests
     }
 
     [Fact]
-    public void Barehand_attack_remains_derived_without_a_current_weapon_while_a_frozen_ally_is_not_a_swap_source()
+    public void Position_exchange_source_remains_available_with_a_frozen_occupant_but_the_target_is_rejected()
     {
         var match = KernelMatch.Create(
             3,
@@ -284,7 +284,12 @@ public sealed class StateOntologyTests
         Assert.Equal(ActionRejectCode.TargetOutOfRange, barehandPlan.Reject?.Code);
 
         Assert.True(match.SetFrozen(Id(2), true));
-        Assert.DoesNotContain(match.DeriveActionSources(Id(1)), source => source.ActionId == BaselineActions.PrepSwap);
+        Assert.Contains(match.DeriveActionSources(Id(1)), source => source.ActionId == BaselineActions.PrepSwap);
+        var frozenPosition = match.PreviewPlan(new KernelPlan([
+            new PlanStep(BaselineActions.PrepSwap, Id(2))
+        ]));
+        Assert.False(frozenPosition.Accepted);
+        Assert.Equal(ActionRejectCode.TargetFrozen, frozenPosition.Reject?.Code);
     }
 
     private sealed class StageReportingOrderPort : IOrderActionPort
