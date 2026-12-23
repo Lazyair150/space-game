@@ -402,7 +402,7 @@ public sealed class PreparationSession
         if (Enumerable.Range(0, _unitCapacity)
             .Any(index => _selections[seatIndex][index] is not null && _positions[seatIndex][index] is null))
         {
-            return Reject(PreparationRejectCode.CellOutOfRange);
+            return Reject(PreparationRejectCode.PositionUnassigned);
         }
 
         _locked[seatIndex] = true;
