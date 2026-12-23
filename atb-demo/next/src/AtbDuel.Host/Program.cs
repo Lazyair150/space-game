@@ -181,7 +181,7 @@ app.MapPost("/api/preparation", (HostPreparationRequest request, LocalDuelLoop h
         return Results.BadRequest(new { error = "Preparation operation and revision are required." });
     }
 
-    if (request.Operation is HostPreparationOperation.SetSlot or HostPreparationOperation.ClearSlot
+    if (request.Operation is HostPreparationOperation.SetSlot or HostPreparationOperation.ClearSlot or HostPreparationOperation.SetPosition
         && request.SlotIndex is null)
     {
         return Results.BadRequest(new { error = "Slot index is required." });
@@ -190,6 +190,10 @@ app.MapPost("/api/preparation", (HostPreparationRequest request, LocalDuelLoop h
     if (request.Operation == HostPreparationOperation.SetSlot && request.Selection is null)
     {
         return Results.BadRequest(new { error = "Slot selection is required." });
+    }
+    if (request.Operation == HostPreparationOperation.SetPosition && request.Cell is null)
+    {
+        return Results.BadRequest(new { error = "Battlefield cell is required." });
     }
 
     return Results.Ok(host.ApplyPreparation(request));
