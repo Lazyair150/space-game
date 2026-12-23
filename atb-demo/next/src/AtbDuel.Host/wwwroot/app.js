@@ -3773,7 +3773,7 @@ function renderActionPanel() {
       <div class="option-row">${orderButtons}</div>
     </div>
     <div class="lock-group">
-      <div class="lock-title"><span>② 整备锁（至多一项）</span><span class="sub">位置交换 / 空位移动 / 换武器三选一</span></div>
+      <div class="lock-title"><span>② 整备锁（至多一项）</span><span class="sub">位置交换 / 空位移动 / 换武器三选一；也可直接点击战场高亮目标</span></div>
       <div class="option-row">${prepHtml}</div>
     </div>
     <div class="lock-group">
