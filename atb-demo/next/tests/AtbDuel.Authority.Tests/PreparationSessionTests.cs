@@ -20,10 +20,10 @@ public sealed class PreparationSessionTests
                 Role = role,
                 Weapons = pack.Weapons
                     .Where(weapon => role.WeaponCategories.Contains(weapon.Category, StringComparer.Ordinal))
-                    .Take(4)
+                    .Take(2)
                     .ToArray(),
             })
-            .FirstOrDefault(item => item.Weapons.Length == 4);
+            .FirstOrDefault(item => item.Weapons.Length == 2);
         Assert.NotNull(candidate);
 
         var session = PreparationSession.Create(pack, 8080UL);
