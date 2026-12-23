@@ -201,6 +201,8 @@ public static class ContentValidation
         if (skill.Value <= 0) errors.Add(new("skill.value.invalid", path + ".value", "Skill value must be positive."));
         if (skill.MaxTargets < 1) errors.Add(new("skill.maxTargets.invalid", path + ".maxTargets", "Skill maxTargets must be at least 1."));
         var tierDifficulties = new HashSet<int>();
+        var tierLevels = new HashSet<int>();
+        var explicitLevels = new List<SkillPowerTierDefinition>();
         foreach (var (tier, index) in (skill.PowerTiers ?? []).Select((tier, index) => (tier, index)))
         {
             var tierPath = $"{path}.powerTiers[{index}]";
@@ -210,10 +212,19 @@ public static class ContentValidation
                 continue;
             }
             if (tier.Difficulty < 0) errors.Add(new("skill.powerTier.difficulty.invalid", tierPath + ".difficulty", "Power tier difficulty must be non-negative."));
+            if (tier.Level < 0) errors.Add(new("skill.powerTier.level.invalid", tierPath + ".level", "Power tier level must be non-negative."));
+            if (tier.Level > 0 && !tierLevels.Add(tier.Level)) errors.Add(new("skill.powerTier.level.duplicate", tierPath + ".level", "Power tier level must be unique within a skill."));
+            if (tier.Level > 0) explicitLevels.Add(tier);
             if (tier.Value <= 0) errors.Add(new("skill.powerTier.value.invalid", tierPath + ".value", "Power tier value must be positive."));
             if (tier.MaxTargets <= 0) errors.Add(new("skill.powerTier.maxTargets.invalid", tierPath + ".maxTargets", "Power tier maxTargets must be positive."));
             if (tier.MinimumTotalJars <= 0) errors.Add(new("skill.powerTier.minimumCost.invalid", tierPath + ".minimumTotalJars", "Power tier minimum total jars must be positive."));
             if (!tierDifficulties.Add(tier.Difficulty)) errors.Add(new("skill.powerTier.duplicate", tierPath + ".difficulty", "Power tier difficulty must be unique within a skill."));
+        }
+        var orderedLevels = explicitLevels.OrderBy(tier => tier.Level).ToArray();
+        for (var index = 1; index < orderedLevels.Length; index++)
+        {
+            if (orderedLevels[index].MinimumTotalJars <= orderedLevels[index - 1].MinimumTotalJars)
+                errors.Add(new("skill.powerTier.threshold.order", $"{path}.powerTiers", "Each higher skill level must require strictly more Jars."));
         }
         return errors;
     }
