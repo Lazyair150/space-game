@@ -87,7 +87,7 @@ public sealed record SkillPowerTierDefinition(
     int MaxTargets,
     int MinimumTotalJars = 1,
     SkillEffectProfileDefinition? EffectProfile = null,
-    int Level = 1);
+    int Level = 0);
 
 /// <summary>One order recipe available to one skill instance; it does not define the skill itself.</summary>
 /// <summary>Instance-owned order binding: Difficulty is the resolved skill effect-tier key selected from the order's Jar demand.</summary>
