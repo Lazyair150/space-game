@@ -112,6 +112,23 @@ public sealed class ActionDraftTests
     }
 
     [Fact]
+    public void Action_candidates_expose_adjacent_empty_position_as_a_real_move_target()
+    {
+        using var session = Duel();
+        ReachPendingPlayer0(session);
+
+        var candidates = session.GetActionCandidates(PlayerSide.Player0)
+            .Where(candidate => candidate.ActionId == "prep.swap")
+            .ToArray();
+
+        var move = Assert.Single(candidates, candidate => candidate.TargetPositionId == "P0-2");
+        Assert.Null(move.TargetUnitId);
+        Assert.Equal("P0-2", move.TargetPositionId);
+        Assert.Equal(3, session.GetView(ViewerScope.Player0).Battle.Units.Single(unit => unit.UnitId == 1).Cell);
+        Assert.Null(session.GetView(ViewerScope.Player0).Battle.Positions.Single(position => position.Id == "P0-2").OccupantUnitId);
+    }
+
+    [Fact]
     public void Draft_previews_and_confirms_move_to_an_adjacent_empty_position()
     {
         using var session = Duel();
