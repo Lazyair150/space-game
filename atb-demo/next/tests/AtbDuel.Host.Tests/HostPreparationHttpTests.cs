@@ -738,6 +738,18 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(persistedCharacter.RoleId, persistedCharacter.Loadout.RoleId);
         Assert.Equal(persistedCharacter.Loadout.CurrentWeaponId, player0.Single(pick => pick.CharacterInstanceId == createdCharacter.CharacterInstanceId).CurrentWeaponId);
         Assert.Equal(initialSkillInstanceIds, reset.Preparation!.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray());
+        var selectedAgain = await PostPreparationAsync(client, new
+        {
+            operation = "SetSlot",
+            revision = reset.Preparation.View.Revision,
+            slotIndex = 0,
+            selection = persistedCharacter.Loadout,
+        });
+        Assert.True(selectedAgain.Accepted, selectedAgain.Reject.ToString());
+        var sameIndividual = selectedAgain.State.Preparation!.View.DraftSlots[0];
+        Assert.Equal($"character:{persistedCharacter.CharacterInstanceId}", sameIndividual.RoleInstanceId);
+        Assert.Equal($"character:{persistedCharacter.CharacterInstanceId}/weapon:1", sameIndividual.CurrentWeaponInstanceId);
+        Assert.Equal($"character:{persistedCharacter.CharacterInstanceId}/weapon:2", sameIndividual.ReserveWeaponInstanceId);
     }
 
 }
