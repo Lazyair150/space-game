@@ -12,9 +12,9 @@ public enum DuelAttackMode
 }
 
 /// <summary>
-/// Host-supplied configuration for one concrete weapon instance. Skill defaults and plan grants
-/// are materialized into fresh owner-scoped SkillInstances for this weapon instance; additional
-/// skills can be configured here without mutating the shared weapon content definition.
+/// Kernel-facing snapshot of one concrete weapon individual's template attributes. Skills are
+/// not embedded here: the unit's explicit current/reserve weapon skill-slot instance ids carry
+/// the installed skills, and the weapon instance itself is owned by the seat inventory.
 /// </summary>
 public sealed record DuelWeaponDefinition(
     string Id,
@@ -24,10 +24,7 @@ public sealed record DuelWeaponDefinition(
     int HitCount = 1,
     int Range = 1,
     DuelAttackMode AttackMode = DuelAttackMode.Single,
-    IReadOnlyList<string>? DefaultSkillIds = null,
-    IReadOnlyList<SkillOrderPlanGrantDefinition>? DefaultSkillOrderPlans = null,
-    IReadOnlyList<string>? AdditionalSkillIds = null,
-    int SkillSlotCapacity = 4);
+    int SkillSlotCapacity = 2);
 
 /// <summary>
 /// One unit composed by the authority: public battle seed values + its character-domain setup
@@ -59,17 +56,14 @@ public sealed record AuthorityUnitSetup
     /// </summary>
     public Func<IOrderLifecyclePolicy>? LifecycleFactory { get; init; }
 
-    /// <summary>Skills intrinsically owned by this character instance.</summary>
-    public IReadOnlyList<SkillInstance> CharacterSkills { get; init; } = [];
+    /// <summary>Concrete skill individuals installed in this character's character-skill slots.</summary>
+    public IReadOnlyList<SkillInstanceId>? CharacterSkillInstanceIds { get; init; } = [];
 
-    /// <summary>Explicit role-slot references into AuthoritySetup.SkillInventory. Null means legacy default materialization.</summary>
-    public IReadOnlyList<SkillInstanceId>? CharacterSkillInstanceIds { get; init; }
+    /// <summary>Concrete skill individuals installed in the current weapon's skill slots.</summary>
+    public IReadOnlyList<SkillInstanceId>? CurrentWeaponSkillInstanceIds { get; init; } = [];
 
-    /// <summary>Explicit current-weapon slot references into AuthoritySetup.SkillInventory.</summary>
-    public IReadOnlyList<SkillInstanceId>? CurrentWeaponSkillInstanceIds { get; init; }
-
-    /// <summary>Explicit reserve-weapon slot references into AuthoritySetup.SkillInventory.</summary>
-    public IReadOnlyList<SkillInstanceId>? ReserveWeaponSkillInstanceIds { get; init; }
+    /// <summary>Concrete skill individuals installed in the reserve weapon's skill slots (preserved, not currently available).</summary>
+    public IReadOnlyList<SkillInstanceId>? ReserveWeaponSkillInstanceIds { get; init; } = [];
 }
 
 public sealed record AuthoritySetup
@@ -79,14 +73,10 @@ public sealed record AuthoritySetup
     public int OrderSchedulerBudget { get; init; } = 64;
     public int CellsPerSide { get; init; } = 3;
 
-    /// <summary>
-    /// Shared skill definitions supplied by the composition root. The authority materializes
-    /// owner-scoped SkillInstances from role and weapon grants; the Kernel receives resolved
-    /// neutral profiles keyed by those stable instance ids.
-    /// </summary>
+    /// <summary>Shared skill definitions supplied by the composition root.</summary>
     public IReadOnlyDictionary<string, SkillDefinition> Skills { get; init; } =
         new Dictionary<string, SkillDefinition>();
 
-    /// <summary>Public match inventory containing the original skill instances referenced by role/weapon slots.</summary>
+    /// <summary>All concrete skill individuals referenced by the compiled units' skill slots.</summary>
     public SkillLibrary? SkillInventory { get; init; }
 }

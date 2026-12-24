@@ -88,22 +88,39 @@ public sealed class AlignmentProjectionTests
     [Fact]
     public void Owner_full_projection_is_private_and_immutable_in_replay_export()
     {
-        using var session = AuthorityFixtures.NewSession(
-            7,
-            AuthorityFixtures.Unit(
-                1,
-                PlayerSide.Player0,
-                3,
-                baseTick: 2,
-                maxHp: 4,
-                current: new DuelWeaponDefinition(
-                    "w-owner-current",
-                    AuthorityFixtures.TestSkill.Category,
-                    TickModifier: 0,
-                    DamagePerHit: 2,
-                    Range: 1,
-                    DefaultSkillIds: [AuthorityFixtures.TestSkillId])),
-            AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 5, maxHp: 4));
+        var weaponSkill = new SkillInstance(
+            new SkillInstanceId("test-owner-weapon-skill"),
+            AuthorityFixtures.TestSkillId,
+            SkillKind.Weapon,
+            [new SkillOrderInstance("test-order", [new OrderRequirement(AuthorityFixtures.Wood, LiquidKind.Yin, 2)])]);
+        var ownerUnit = AuthorityFixtures.Unit(
+            1,
+            PlayerSide.Player0,
+            3,
+            baseTick: 2,
+            maxHp: 4,
+            current: new DuelWeaponDefinition(
+                "w-owner-current",
+                AuthorityFixtures.TestSkill.Category,
+                TickModifier: 0,
+                DamagePerHit: 2,
+                Range: 1)) with
+        {
+            CurrentWeaponInstanceId = "owner-weapon",
+            ReserveWeaponInstanceId = "owner-reserve",
+            CurrentWeaponSkillInstanceIds = [weaponSkill.Id],
+        };
+        using var session = AuthoritySession.Create(new AuthoritySetup
+        {
+            Seed = 7,
+            Units = [ownerUnit, AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 5, maxHp: 4)],
+            Skills = new Dictionary<string, SkillDefinition>(StringComparer.Ordinal)
+            {
+                [AuthorityFixtures.TestSkillId] = AuthorityFixtures.TestSkill,
+                [AuthorityFixtures.CharacterTestSkillId] = AuthorityFixtures.CharacterTestSkill,
+            },
+            SkillInventory = new SkillLibrary([weaponSkill]),
+        });
         AuthorityFixtures.BindBoth(session);
         AuthorityFixtures.Begin(session);
 

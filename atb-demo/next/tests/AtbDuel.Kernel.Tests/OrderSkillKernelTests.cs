@@ -36,7 +36,7 @@ public sealed class OrderSkillKernelTests
     }
 
     private static PlanStep OrderStep(UnitId? target = null)
-        => new(BaselineActions.CombatOrder, target, 1, "1.2.3");
+        => new(BaselineActions.CombatUseSkill, target, 1, "1.2.3", "skill-1", "order-1");
 
     private static KernelPlan Plan(params PlanStep[] steps) => new(steps);
 
@@ -46,12 +46,29 @@ public sealed class OrderSkillKernelTests
         CapabilityRegistry? capabilities = null)
     {
         port ??= new ScriptedOrderPort();
+        var selectedUnits = (units ?? [
+            UnitSeed.Battle(1, KernelSide.Player0, 1, 2, maxHp: 10, currentWeapon: Blade),
+            UnitSeed.Battle(2, KernelSide.Player1, 4, 3, maxHp: 10),
+        ]).Select(unit => unit with
+        {
+            CharacterSkillIds = (unit.CharacterSkillIds ?? []).Concat(["skill-1"]).Distinct(StringComparer.Ordinal).ToArray(),
+        }).ToArray();
+        var skillProfile = new SkillProfile(
+            "test",
+            TargetSide.Enemy,
+            Range: 3,
+            TargetMode.Single,
+            EffectKind.Damage,
+            Value: 4,
+            MaxTargets: 1,
+            AllowSelf: false,
+            SourceSkillId: "sk-test-damage",
+            DisplayName: "Test skill",
+            SkillInstanceId: "skill-1");
         var match = KernelMatch.Create(
             7,
-            units ?? [
-                UnitSeed.Battle(1, KernelSide.Player0, 1, 2, maxHp: 10, currentWeapon: Blade),
-                UnitSeed.Battle(2, KernelSide.Player1, 4, 3, maxHp: 10),
-            ],
+            selectedUnits,
+            skills: new Dictionary<string, SkillProfile>(StringComparer.Ordinal) { ["skill-1"] = skillProfile },
             capabilities: capabilities,
             orderActions: port);
         Assert.True(match.RegisterOrderAbility(1, 1));
@@ -334,7 +351,7 @@ public sealed class OrderSkillKernelTests
             MaxTargets: 1,
             AllowSelf: false,
             SkillInstanceId: skillInstanceId,
-            SkillOrderPlanId: planId);
+            SkillOrderInstanceId: planId);
         var port = new ScriptedOrderPort
         {
             Preview = new OrderActionPreview(OrderActionReadiness.Feasible, 1, 1) { Skill = spec },
@@ -386,17 +403,5 @@ public sealed class OrderSkillKernelTests
         Assert.Equal(ActionRejectCode.NoSkillAvailable, preview.Reject!.Code);
         Assert.Equal(0, port.PreviewCalls);
         Assert.Equal(0, port.ExecuteCalls);
-    }
-
-    [Fact]
-    public void Order_action_no_longer_depends_on_the_global_combat_order_capability()
-    {
-        var port = new ScriptedOrderPort();
-        var match = StartPending(port, capabilities: CapabilityRegistry.Baseline.WithDisabled(KernelCapabilities.CombatOrder));
-        var preview = match.PreviewPlan(Plan(OrderStep(Id(2))));
-        Assert.True(preview.Accepted, preview.Reject?.Code.ToString());
-        var submitted = match.SubmitPlan(Plan(OrderStep(Id(2))));
-        Assert.True(submitted.Accepted, submitted.Reject?.Code.ToString());
-        Assert.Equal(6, match.State.Battle.Find(Id(2))!.Hp);
     }
 }

@@ -48,9 +48,10 @@ public sealed record SkillSlotChangeResult(
 }
 
 /// <summary>
-/// One preparation/loadout-wide uniqueness ledger. Every role slot and every weapon slot in
-/// the same loadout shares this registry, so a SkillInstanceId can be installed in at most one
-/// slot. The registry stores only the slot address; the SkillInstance remains in SkillLibrary.
+/// One seat-wide installation ledger. Every character slot and every weapon slot in the same
+/// seat shares this registry, so a SkillInstanceId can be installed in at most one slot at a
+/// time. Installing a different skill over an occupied slot moves the previous instance out;
+/// installing an already-installed instance is a move handled by preparation (clear source).
 /// </summary>
 public sealed class SkillInstallationRegistry
 {
@@ -98,9 +99,9 @@ public sealed class SkillInstallationRegistry
 }
 
 /// <summary>
-/// Fixed-capacity, category-constrained slots owned by one concrete role or weapon instance.
-/// Slots store SkillInstanceId references only. They never copy, clone, or take the SkillInstance
-/// out of the public SkillLibrary.
+/// Fixed-capacity, category-constrained skill slots owned by one concrete character or weapon
+/// individual. A skill individual has exactly one location at a time: the seat inventory or a
+/// single slot. Moving a skill clears its previous slot immediately and never duplicates it.
 /// </summary>
 public sealed class SkillSlotCollection
 {
@@ -249,8 +250,9 @@ public sealed class SkillSlotCollection
 }
 
 /// <summary>
-/// One concrete weapon: its immutable profile definition plus its own mutable installation
-/// relation. The same instance survives current/reserve switching; only the equipment pointer moves.
+/// One concrete owned weapon individual: its immutable template definition plus its own skill
+/// slots. Two different weapon individuals may reference the same WeaponDefinition (weapons may
+/// repeat). The same weapon individual survives current/reserve switching; only the pointer moves.
 /// </summary>
 public sealed class WeaponInstance
 {
@@ -281,9 +283,10 @@ public sealed class WeaponInstance
 }
 
 /// <summary>
-/// One complete battle-ready role instance. It composes role attributes, the character resource
-/// domain, role skill slots, and two concrete weapon instances. It does not copy skill instances:
-/// both role and weapon slots reference the shared public inventory through SkillInstanceId.
+/// One complete battle-ready character individual. It composes template attributes, the
+/// character resource domain, character skill slots, and two concrete weapon individuals. The
+/// two weapon slots may reference different individuals of the same template; they must be
+/// distinct individuals because one weapon individual cannot occupy two slots at once.
 /// </summary>
 public sealed class RoleInstance
 {
@@ -308,7 +311,7 @@ public sealed class RoleInstance
         ArgumentNullException.ThrowIfNull(registry);
 
         if (currentWeapon.Id == reserveWeapon.Id)
-            throw new ArgumentException("Current and reserve weapon slots must reference different weapon instances.");
+            throw new ArgumentException("Current and reserve weapon slots must reference two distinct weapon individuals.");
         if (!ReferenceEquals(currentWeapon.Skills.Registry, registry)
             || !ReferenceEquals(reserveWeapon.Skills.Registry, registry))
             throw new ArgumentException("Role and weapon skill slots must share one installation registry.", nameof(registry));

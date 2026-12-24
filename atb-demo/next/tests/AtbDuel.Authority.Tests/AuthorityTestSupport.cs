@@ -15,15 +15,13 @@ internal static class AuthorityFixtures
         TestSkillId,
         "Test skill",
         "test",
-        SkillEffect.Damage,
-        SkillTargetSide.Enemy,
-        WeaponTargetMode.Single,
-        Range: 1,
-        Value: 2,
-        MaxTargets: 1,
-        AllowSelf: false,
-        PowerTiers: [new SkillPowerTierDefinition(0, 2, 1)],
-        Kind: SkillKind.Weapon);
+        SkillKind.Weapon,
+        null,
+        [
+            new SkillPowerTierDefinition(1, 2, 2, 1, 1, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
+            new SkillPowerTierDefinition(2, 4, 4, 1, 1, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
+            new SkillPowerTierDefinition(3, 6, 6, 1, 1, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
+        ]);
     public const string CharacterTestSkillId = "sk_character_test";
     public static readonly SkillDefinition CharacterTestSkill = TestSkill with
     {
@@ -47,8 +45,7 @@ internal static class AuthorityFixtures
                 LiquidKind.Yin,
                 capacity,
                 new ProducerModuleDefinition("prod-r4", 2, ProducerOutputKind.Jar, 1, 2, Wood, LiquidKind.Yin),
-                new WorkbenchModuleDefinition("wb-r4", WorkbenchSlot.Main, 6, 6, [Wood], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0),
-                new OrderModuleDefinition("order-r4", OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)], SkillId: TestSkillId)),
+                new WorkbenchModuleDefinition("wb-r4", WorkbenchSlot.Main, 6, 6, [Wood], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0)),
             "R4 role persona");
 
     public static CharacterDomainSetup Domain(
@@ -159,7 +156,7 @@ internal static class AuthorityFixtures
         => Intent(session, seat, IntentKind.SubmitPlan, id, new ActionPlan { Steps = steps });
 
     public static OrderModuleDefinition OrderDef(string id = "order-secret")
-        => new(id, OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)], SkillId: TestSkillId);
+        => new(id, OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)]);
 
     public static ProducerModuleDefinition ProducerDef(string id = "producer-secret")
         => new(id, 1, ProducerOutputKind.Jar, 1, 1, Wood, LiquidKind.Yin);

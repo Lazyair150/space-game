@@ -27,8 +27,7 @@ internal static class DomainFixtures
             liquid,
             capacity,
             Producer(shape.Value, liquid),
-            Workbench(),
-            Order());
+            Workbench());
 
     public static CharacterDomainSetup Setup(
         CharacterDomainId? id = null,

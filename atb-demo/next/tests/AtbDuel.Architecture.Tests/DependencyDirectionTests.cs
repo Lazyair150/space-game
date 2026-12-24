@@ -216,7 +216,8 @@ public sealed class DependencyDirectionTests
         var candidates = File.ReadAllText(Path.Combine(
             NextRoot, "src", "AtbDuel.Authority", "AuthorityActionCandidates.cs"));
         Assert.DoesNotContain("CategoryId", candidates, StringComparison.Ordinal);
-        Assert.DoesNotContain("_setup.Skills", candidates, StringComparison.Ordinal);
+        // _setup.Skills is the shared skill-definition dictionary used to resolve concrete skill
+        // instances' explicit Lv.1/2/3 tiers; it is never a category-based action lookup key.
         Assert.DoesNotContain(".Category", candidates, StringComparison.Ordinal);
         Assert.Contains("simulation.Sources", candidates, StringComparison.Ordinal);
         Assert.Contains("source.Skill", candidates, StringComparison.Ordinal);

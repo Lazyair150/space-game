@@ -5,17 +5,16 @@ using AtbDuel.Kernel;
 namespace AtbDuel.Authority;
 
 /// <summary>
-/// Single translation point between content skill/weapon definitions and the neutral Kernel
-/// profiles keyed by SkillInstanceId plus owner-visible projection metadata. No execution rule lives here: the Kernel
-/// ActionPipeline remains the only legality and effect authority, and the content catalog
-/// remains the only source of numeric values.
+/// Single translation point between skill/weapon content definitions and neutral Kernel
+/// profiles. Skill levels are resolved exclusively from the delivered order's configured total
+/// Jar count against the skill definition's Lv.1/2/3 thresholds.
 /// </summary>
 internal static class AuthoritySkillCatalog
 {
-    /// <summary>
-    /// Shared definitions are resolved into owner-scoped SkillProfiles keyed by SkillInstanceId.
-    /// Weapon categories are descriptive metadata only and never select runtime skills.
-    /// </summary>
+    /// <summary>Stable module-definition key for one order instance owned by one skill instance.</summary>
+    public static string OrderModuleKey(SkillInstanceId skillInstanceId, string orderInstanceId)
+        => $"{skillInstanceId.Value}/order:{orderInstanceId}";
+
     public static IReadOnlyDictionary<string, SkillProfile> BuildKernelSkills(
         IReadOnlyDictionary<string, SkillInstance> instances,
         IReadOnlyDictionary<string, SkillDefinition> skills)
@@ -26,31 +25,34 @@ internal static class AuthoritySkillCatalog
             if (!skills.TryGetValue(instance.DefinitionId, out var skill))
                 throw new ArgumentException($"Skill instance '{instance.Id}' references unknown definition '{instance.DefinitionId}'.", nameof(instances));
 
+            var tier = skill.PowerTiers?.OrderBy(item => item.Level).FirstOrDefault()
+                ?? throw new ArgumentException($"Skill definition '{skill.Id}' has no effect levels.", nameof(skills));
+
             var profile = new SkillProfile(
                 CategoryId: skill.Category,
-                TargetSide: skill.TargetSide switch
+                TargetSide: tier.TargetSide switch
                 {
                     SkillTargetSide.Enemy => TargetSide.Enemy,
                     SkillTargetSide.Ally => TargetSide.Ally,
-                    _ => throw new ArgumentOutOfRangeException(nameof(skills), skill.TargetSide, "Unknown skill target side."),
+                    _ => throw new ArgumentOutOfRangeException(nameof(skills), tier.TargetSide, "Unknown skill target side."),
                 },
-                Range: skill.Range,
-                TargetMode: skill.TargetMode switch
+                Range: tier.Range,
+                TargetMode: tier.TargetMode switch
                 {
                     WeaponTargetMode.Single => TargetMode.Single,
                     WeaponTargetMode.Group => TargetMode.Group,
                     WeaponTargetMode.Random => TargetMode.Random,
-                    _ => throw new ArgumentOutOfRangeException(nameof(skills), skill.TargetMode, "Unknown skill target mode."),
+                    _ => throw new ArgumentOutOfRangeException(nameof(skills), tier.TargetMode, "Unknown skill target mode."),
                 },
-                EffectKind: skill.Effect switch
+                EffectKind: tier.Effect switch
                 {
                     SkillEffect.Damage => EffectKind.Damage,
                     SkillEffect.Heal => EffectKind.Heal,
-                    _ => throw new ArgumentOutOfRangeException(nameof(skills), skill.Effect, "Unknown skill effect."),
+                    _ => throw new ArgumentOutOfRangeException(nameof(skills), tier.Effect, "Unknown skill effect."),
                 },
-                Value: skill.Value,
-                MaxTargets: skill.MaxTargets,
-                AllowSelf: skill.AllowSelf,
+                Value: tier.Value,
+                MaxTargets: tier.MaxTargets,
+                AllowSelf: tier.AllowSelf,
                 SourceSkillId: skill.Id,
                 DisplayName: skill.Name,
                 SkillInstanceId: instance.Id.Value);
@@ -94,7 +96,7 @@ internal static class AuthoritySkillCatalog
             definition.HitCount,
             definition.DamagePerHit,
             definition.Range,
-            definition.DefaultSkillIds?.ToArray() ?? []);
+            []);
     }
 
     public static ProjectedWeapon ToProjectedWeapon(string id, DuelWeaponDefinition? definition)
@@ -110,8 +112,6 @@ internal static class AuthoritySkillCatalog
             DuelAttackMode.Random => ProjectedSkillTargetMode.Random,
             _ => ProjectedSkillTargetMode.Single,
         };
-        // DuelWeaponDefinition does not carry a target-count field for basic attacks: Single uses
-        // one chosen target; Group/Random target all eligible opponents (see combat candidates).
         var maxTargets = mode == ProjectedSkillTargetMode.Single ? 1 : 0;
         return new ProjectedWeapon
         {
@@ -126,143 +126,113 @@ internal static class AuthoritySkillCatalog
         };
     }
 
+    /// <summary>
+    /// Resolves a concrete (SkillInstance, order instance) pair carried by one order module in a
+    /// character resource domain. The delivered order's configured total Jar count selects the
+    /// highest skill level whose threshold is met; below Lv.1 the order cannot trigger the skill.
+    /// </summary>
+    public static OrderSkillSpec? ResolveOrderSkill(
+        IReadOnlyDictionary<string, SkillDefinition> skills,
+        IReadOnlyDictionary<string, SkillInstance> instances,
+        CharacterDomain domain,
+        int orderModuleId,
+        string? skillInstanceId,
+        string? orderInstanceId)
+    {
+        ArgumentNullException.ThrowIfNull(domain);
+        if (string.IsNullOrWhiteSpace(skillInstanceId) || string.IsNullOrWhiteSpace(orderInstanceId))
+            return null;
+        if (!instances.TryGetValue(skillInstanceId, out var instance)
+            || instance.FindOrder(orderInstanceId) is not { } order
+            || !skills.TryGetValue(instance.DefinitionId, out var skill))
+            return null;
+
+        var module = domain.Modules
+            .OfType<OrderModuleInstance>()
+            .FirstOrDefault(item => item.Id.Value == orderModuleId);
+        if (module is null
+            || !string.Equals(module.Definition.DefinitionId, OrderModuleKey(instance.Id, order.Id), StringComparison.Ordinal))
+            return null;
+
+        return ResolveOrderSkillSpec(skill, instance, order);
+    }
+
+    public static OrderSkillSpec? ResolveOrderSkillForModule(
+        IReadOnlyDictionary<string, SkillDefinition> skills,
+        IReadOnlyDictionary<string, SkillInstance> instances,
+        OrderModuleInstance module)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+        var key = module.Definition.DefinitionId;
+        foreach (var instance in instances.Values.OrderBy(item => item.Id.Value, StringComparer.Ordinal))
+        {
+            foreach (var order in instance.Orders)
+            {
+                if (!string.Equals(OrderModuleKey(instance.Id, order.Id), key, StringComparison.Ordinal))
+                    continue;
+                if (!skills.TryGetValue(instance.DefinitionId, out var skill))
+                    return null;
+                return ResolveOrderSkillSpec(skill, instance, order);
+            }
+        }
+        return null;
+    }
+
+    private static OrderSkillSpec? ResolveOrderSkillSpec(
+        SkillDefinition skill,
+        SkillInstance instance,
+        SkillOrderInstance order)
+    {
+        var tier = SkillPowerTierResolver.ResolveForResourceDemand(skill, order.TotalJars);
+        if (tier is null)
+            return null;
+
+        var effectKind = tier.Effect switch
+        {
+            SkillEffect.Damage => EffectKind.Damage,
+            SkillEffect.Heal => EffectKind.Heal,
+            _ => throw new InvalidOperationException($"Unsupported skill effect '{tier.Effect}'."),
+        };
+        var targetSide = tier.TargetSide switch
+        {
+            SkillTargetSide.Enemy => TargetSide.Enemy,
+            SkillTargetSide.Ally => TargetSide.Ally,
+            _ => throw new InvalidOperationException($"Unsupported skill target side '{tier.TargetSide}'."),
+        };
+        var targetMode = tier.TargetMode switch
+        {
+            WeaponTargetMode.Single => TargetMode.Single,
+            WeaponTargetMode.Group => TargetMode.Group,
+            WeaponTargetMode.Random => TargetMode.Random,
+            _ => throw new InvalidOperationException($"Unsupported skill target mode '{tier.TargetMode}'."),
+        };
+        return new OrderSkillSpec(
+            skill.Id,
+            effectKind,
+            targetSide,
+            targetMode,
+            tier.Range,
+            tier.Value,
+            tier.MaxTargets,
+            tier.AllowSelf,
+            instance.Id.Value,
+            order.Id)
+        {
+            DisplayName = skill.Name,
+            Level = tier.Level,
+        };
+    }
+
     public static ProjectedOrderSkill? FindProjectedOrderSkill(
         IReadOnlyDictionary<string, SkillDefinition> skills,
+        IReadOnlyDictionary<string, SkillInstance> instances,
         CharacterDomain domain,
         ModuleInstanceId moduleId)
     {
-        if (domain.Modules.FirstOrDefault(module => module.Id == moduleId) is not OrderModuleInstance order ||
-            order.Definition.SkillId is not { } skillId ||
-            !skills.TryGetValue(skillId, out var skill))
-        {
-            return null;
-        }
-
-        if (skill.PowerTiers is { Count: > 0 })
-        {
-            var tier = SkillPowerTierResolver.ResolveForResourceDemand(skill, order.Definition.Requirements);
-            return tier is null ? null : ToProjectedOrderSkill(skill, tier.Difficulty);
-        }
-
-        return ToProjectedOrderSkill(skill);
-    }
-
-    public static OrderSkillSpec? ResolveOrderSkill(
-        AuthoritySetup setup,
-        IReadOnlyDictionary<string, SkillInstance> instances,
-        CharacterDomain domain,
-        int orderId,
-        string? skillInstanceId = null,
-        string? skillOrderPlanId = null)
-        => ResolveOrderSkill(setup.Skills, instances, domain, orderId, skillInstanceId, skillOrderPlanId);
-
-    public static OrderSkillSpec? ResolveOrderSkill(
-        IReadOnlyDictionary<string, SkillDefinition> skills,
-        IReadOnlyDictionary<string, SkillInstance> instances,
-        CharacterDomain domain,
-        int orderId,
-        string? skillInstanceId = null,
-        string? skillOrderPlanId = null)
-    {
-        var definition = domain.FindExecutableOrderDefinition(new ModuleInstanceId(orderId));
-        if (definition is null) return null;
-
-        SkillDefinition skill;
-        string resolvedInstanceId;
-        string resolvedPlanId;
-        if (!string.IsNullOrWhiteSpace(skillInstanceId) || !string.IsNullOrWhiteSpace(skillOrderPlanId))
-        {
-            if (string.IsNullOrWhiteSpace(skillInstanceId)
-                || string.IsNullOrWhiteSpace(skillOrderPlanId)
-                || !instances.TryGetValue(skillInstanceId, out var instance))
-                return null;
-
-            var characterId = domain.Id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            // Public-library instances are not owned by a character or weapon. The Kernel's
-            // current action source is derived from installed slot references, so it is the
-            // authority for current-weapon availability; this resolver only checks definition
-            // and order-plan binding. Legacy owner-scoped instances keep the migration guard.
-            var belongsToDomain = instance.Owner.Kind == SkillOwnerKind.PublicLibrary
-                || (instance.Owner.Kind == SkillOwnerKind.Character
-                    ? string.Equals(instance.Owner.OwnerId, characterId, StringComparison.Ordinal)
-                    : instance.Owner.OwnerId.StartsWith($"unit:{characterId}/weapon:", StringComparison.Ordinal));
-            if (!belongsToDomain || !skills.TryGetValue(instance.DefinitionId, out skill!))
-                return null;
-
-            var plan = instance.FindPlan(skillOrderPlanId);
-            if (plan is null
-                || !string.Equals(plan.OrderDefinitionId, definition.DefinitionId, StringComparison.Ordinal))
-                return null;
-
-            resolvedInstanceId = instance.Id.Value;
-            resolvedPlanId = plan.Id;
-        }
-        else
-        {
-            // Compatibility for old authored packs. New content must bind plans to SkillInstances.
-            if (definition.SkillId is not { } legacySkillId || !skills.TryGetValue(legacySkillId, out skill!))
-                return null;
-            resolvedInstanceId = "legacy:" + legacySkillId;
-            resolvedPlanId = "legacy:" + definition.DefinitionId + ":" + definition.Difficulty;
-        }
-
-        SkillPowerTierDefinition tier;
-        if (skill.PowerTiers is { Count: > 0 })
-        {
-            var resourceTier = SkillPowerTierResolver.ResolveForResourceDemand(skill, definition.Requirements);
-            // A plan selects an order, not a skill level. The delivered order's actual
-            // Jar requirements are the only input to effect-level resolution.
-            if (resourceTier is null)
-                return null;
-            tier = resourceTier;
-        }
-        else
-        {
-            // Legacy definitions without explicit tiers still use the same Jar-count rule:
-            // one baseline level, requiring at least one Jar. Order difficulty is unrelated.
-            var totalJars = definition.Requirements.Sum(requirement => (long)requirement.Count);
-            if (totalJars < 1)
-                return null;
-            tier = new SkillPowerTierDefinition(0, skill.Value, skill.MaxTargets, MinimumTotalJars: 1, Level: 1);
-        }
-
-        // Skill effect semantics come exclusively from the selected level archive.
-        // An instance order plan only binds this SkillInstance to an order definition.
-        var effectProfile = tier.EffectProfile;
-        var effect = effectProfile?.Effect ?? skill.Effect;
-        var targetSide = effectProfile?.TargetSide ?? skill.TargetSide;
-        var targetMode = effectProfile?.TargetMode ?? skill.TargetMode;
-        var resolvedTier = tier with { EffectProfile = effectProfile };
-        return new OrderSkillSpec(
-            skill.Id,
-            effect switch
-            {
-                SkillEffect.Damage => EffectKind.Damage,
-                SkillEffect.Heal => EffectKind.Heal,
-                _ => throw new InvalidOperationException($"Unsupported skill effect '{effect}'."),
-            },
-            targetSide switch
-            {
-                SkillTargetSide.Enemy => TargetSide.Enemy,
-                SkillTargetSide.Ally => TargetSide.Ally,
-                _ => throw new InvalidOperationException($"Unsupported skill target side '{targetSide}'."),
-            },
-            targetMode switch
-            {
-                WeaponTargetMode.Single => TargetMode.Single,
-                WeaponTargetMode.Group => TargetMode.Group,
-                WeaponTargetMode.Random => TargetMode.Random,
-                _ => throw new InvalidOperationException($"Unsupported skill target mode '{targetMode}'."),
-            },
-            effectProfile?.Range ?? skill.Range,
-            SkillPowerTierResolver.ResolveValue(skill, resolvedTier),
-            effectProfile?.MaxTargets ?? tier.MaxTargets,
-            effectProfile?.AllowSelf ?? skill.AllowSelf,
-            resolvedInstanceId,
-            resolvedPlanId)
-        {
-            DisplayName = skill.Name,
-        };
+        var module = domain.Modules.OfType<OrderModuleInstance>().FirstOrDefault(item => item.Id == moduleId);
+        if (module is null) return null;
+        var spec = ResolveOrderSkillForModule(skills, instances, module);
+        return spec is null ? null : ToProjectedOrderSkill(spec);
     }
 
     public static ProjectedOrderSkill ToProjectedOrderSkill(OrderSkillSpec spec)
@@ -270,6 +240,7 @@ internal static class AuthoritySkillCatalog
         {
             SkillId = spec.SkillId,
             Name = spec.DisplayName ?? spec.SkillId,
+            Level = spec.Level,
             Effect = spec.EffectKind switch
             {
                 EffectKind.Damage => ProjectedSkillEffect.Damage,
@@ -289,40 +260,30 @@ internal static class AuthoritySkillCatalog
             AllowSelf = spec.AllowSelf,
         };
 
-    public static ProjectedOrderSkill ToProjectedOrderSkill(SkillDefinition skill, int? difficulty = null)
-    {
-        var tier = difficulty is int selectedDifficulty && skill.PowerTiers is { Count: > 0 }
-            ? SkillPowerTierResolver.Resolve(skill, selectedDifficulty)
-            : new SkillPowerTierDefinition(difficulty ?? 0, skill.Value, skill.MaxTargets);
-        var profile = tier.EffectProfile;
-        var effect = profile?.Effect ?? skill.Effect;
-        var targetSide = profile?.TargetSide ?? skill.TargetSide;
-        var targetMode = profile?.TargetMode ?? skill.TargetMode;
-        return new ProjectedOrderSkill
+    public static ProjectedOrderSkill ToProjectedOrderSkill(SkillDefinition skill, SkillPowerTierDefinition tier)
+        => new()
         {
             SkillId = skill.Id,
             Name = skill.Name,
-            Effect = effect switch
+            Level = tier.Level,
+            Effect = tier.Effect switch
             {
                 SkillEffect.Damage => ProjectedSkillEffect.Damage,
                 SkillEffect.Heal => ProjectedSkillEffect.Heal,
-                _ => throw new ArgumentOutOfRangeException(nameof(skill), effect, "Unsupported skill effect."),
+                _ => throw new ArgumentOutOfRangeException(nameof(skill), tier.Effect, "Unsupported skill effect."),
             },
-            TargetSide = targetSide == SkillTargetSide.Ally
-                ? ProjectedSkillTargetSide.Ally
-                : ProjectedSkillTargetSide.Enemy,
-            TargetMode = targetMode switch
+            TargetSide = tier.TargetSide == SkillTargetSide.Ally ? ProjectedSkillTargetSide.Ally : ProjectedSkillTargetSide.Enemy,
+            TargetMode = tier.TargetMode switch
             {
                 WeaponTargetMode.Group => ProjectedSkillTargetMode.Group,
                 WeaponTargetMode.Random => ProjectedSkillTargetMode.Random,
                 _ => ProjectedSkillTargetMode.Single,
             },
-            Range = profile?.Range ?? skill.Range,
-            Value = SkillPowerTierResolver.ResolveValue(skill, tier),
-            MaxTargets = profile?.MaxTargets ?? tier.MaxTargets,
-            AllowSelf = profile?.AllowSelf ?? skill.AllowSelf,
+            Range = tier.Range,
+            Value = tier.Value,
+            MaxTargets = tier.MaxTargets,
+            AllowSelf = tier.AllowSelf,
         };
-    }
 
     public static ProjectedOrderSkill? ToProjectedOrderSkill(SkillProfile profile)
     {
@@ -335,6 +296,7 @@ internal static class AuthoritySkillCatalog
         {
             SkillId = profile.SourceSkillId,
             Name = profile.DisplayName,
+            Level = 0,
             Effect = profile.EffectKind switch
             {
                 EffectKind.Damage => ProjectedSkillEffect.Damage,

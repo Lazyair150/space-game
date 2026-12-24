@@ -156,7 +156,7 @@ internal static class KernelCanonical
                 WriteNullableInt(w, step.OptionId);
                 w.WriteString(step.OptionVersion);
                 w.WriteString(step.SkillInstanceId);
-                w.WriteString(step.SkillOrderPlanId);
+                w.WriteString(step.SkillOrderInstanceId);
                 if (step.TargetPositionId is not null)
                 {
                     w.WriteBool(true);
@@ -473,7 +473,7 @@ internal static class KernelCanonical
                 w.WriteInt(e.EventCount);
                 w.WriteInt(e.ActualCost);
                 w.WriteString(e.SkillInstanceId);
-                w.WriteString(e.SkillOrderPlanId);
+                w.WriteString(e.SkillOrderInstanceId);
                 break;
             default:
                 throw new InvalidOperationException("Unsupported kernel event in digest: " + kernelEvent.GetType().Name);

@@ -68,8 +68,8 @@ for (let step = 0; step < 500 && hostState.view?.status === "Active"; step++) {
   }
 }
 if (!chosenCandidate) throw new Error("Fixture did not expose a usable combat.use_skill candidate within 500 Host steps.");
-if (!chosenCandidate.skillInstanceId || !chosenCandidate.skillOrderPlanId) throw new Error("Skill candidate is missing skill instance or order plan identity.");
-console.log("Host API prepared a live skill-plan turn: " + chosenCandidate.skillInstanceId + " / " + chosenCandidate.skillOrderPlanId);
+if (!chosenCandidate.skillInstanceId || !chosenCandidate.skillOrderInstanceId) throw new Error("Skill candidate is missing skill instance or order plan identity.");
+console.log("Host API prepared a live skill-plan turn: " + chosenCandidate.skillInstanceId + " / " + chosenCandidate.skillOrderInstanceId);
 
 async function waitForPageTarget() {
   const deadline = Date.now() + 15000;
@@ -123,12 +123,12 @@ try {
   // The page was opened before the API fixture was advanced; reload to bind the UI to the live skill-plan turn.
   await send("Page.navigate", { url: baseUrl + "/" });
   await new Promise(resolve => setTimeout(resolve, 500));
-  let skillButtonSelector = '#actionPanel button[data-combat-kind="Skill"][data-skill-instance="' + chosenCandidate.skillInstanceId + '"][data-skill-plan="' + chosenCandidate.skillOrderPlanId + '"]';
+  let skillButtonSelector = '#actionPanel button[data-combat-kind="Skill"][data-skill-instance="' + chosenCandidate.skillInstanceId + '"][data-skill-plan="' + chosenCandidate.skillOrderInstanceId + '"]';
   const boot = await evaluate(`(async () => {
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
       const telemetry = document.querySelector("#telemetryPanel");
-      const planRow = [...document.querySelectorAll(".skill-plan-row")].find(row => row.textContent.includes(${JSON.stringify(chosenCandidate.skillOrderPlanId)}));
+      const planRow = [...document.querySelectorAll(".skill-plan-row")].find(row => row.textContent.includes(${JSON.stringify(chosenCandidate.skillOrderInstanceId)}));
       const skillButton = document.querySelector(${JSON.stringify(skillButtonSelector)});
       if (telemetry && !telemetry.hidden && planRow && skillButton) {
         return {
@@ -143,7 +143,7 @@ try {
           buttonText: skillButton.textContent,
           buttonPlan: skillButton.dataset.skillPlan,
           buttonInstance: skillButton.dataset.skillInstance,
-          reserveSkillSection: [...document.querySelectorAll(".skill-source-label")].some(label => label.textContent.includes("后备武器技能")),
+          reserveSkillSection: [...document.querySelectorAll(".skill-source-label")].some(label => label.textContent.includes("备用武器技能")),
           roleIdentity: [...document.querySelectorAll(".row")].some(row => row.textContent.includes("角色实例"))
         };
       }
@@ -152,7 +152,7 @@ try {
     return { title: document.title, telemetryVisible: !document.querySelector("#telemetryPanel")?.hidden, skillCards: document.querySelectorAll(".skill-instance-card").length, planRows: document.querySelectorAll(".skill-plan-row").length, skillButtons: document.querySelectorAll("#actionPanel button[data-combat-kind=\\"Skill\\"]").length };
   })()`);
   if (!boot.buildIdentity.includes(String(buildIdentity.buildId ?? "untracked").slice(0, 12)) || boot.runtimeBuildId !== (buildIdentity.buildId ?? "untracked") || boot.runtimeAppJsSha256 !== buildIdentity.appJsSha256) throw new Error("Visible page build identity does not match the Host API identity: " + JSON.stringify(boot));
-  if (!boot.telemetryMetrics || boot.battlefieldPositions !== 6 || !boot.positionActionButtons || !boot.planText || !boot.buttonText || boot.buttonPlan !== chosenCandidate.skillOrderPlanId || boot.buttonInstance !== chosenCandidate.skillInstanceId || !boot.reserveSkillSection || !boot.roleIdentity) throw new Error("Frontend did not render the exact skill plan and full role/current/reserve identity details selected by the Host: " + JSON.stringify({ boot, chosenCandidate }));
+  if (!boot.telemetryMetrics || boot.battlefieldPositions !== 6 || !boot.positionActionButtons || !boot.planText || !boot.buttonText || boot.buttonPlan !== chosenCandidate.skillOrderInstanceId || boot.buttonInstance !== chosenCandidate.skillInstanceId || !boot.reserveSkillSection || !boot.roleIdentity) throw new Error("Frontend did not render the exact skill plan and full role/current/reserve identity details selected by the Host: " + JSON.stringify({ boot, chosenCandidate }));
   console.log("Browser rendered selected skill plan: " + boot.buttonText + " / " + boot.planText);
 
   const workspaces = await evaluate(`(() => {
@@ -277,7 +277,7 @@ try {
   }
   if (!nextSkillCandidate) throw new Error("No legal skill plan was available after the confirmed battlefield move.");
   chosenCandidate = nextSkillCandidate;
-  skillButtonSelector = '#actionPanel button[data-combat-kind="Skill"][data-skill-instance="' + chosenCandidate.skillInstanceId + '"][data-skill-plan="' + chosenCandidate.skillOrderPlanId + '"]';
+  skillButtonSelector = '#actionPanel button[data-combat-kind="Skill"][data-skill-instance="' + chosenCandidate.skillInstanceId + '"][data-skill-plan="' + chosenCandidate.skillOrderInstanceId + '"]';
   await send("Page.navigate", { url: baseUrl + "/" });
   const movementReset = await evaluate(`(async () => {
     const deadline = Date.now() + 15000;
@@ -296,8 +296,8 @@ try {
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
       const submit = document.querySelector("#submitPlanBtn");
-      const selectedStep = (state.draft?.steps ?? []).find(step => step.actionId === "combat.use_skill" && step.skillInstanceId === ${JSON.stringify(chosenCandidate.skillInstanceId)} && step.skillOrderPlanId === ${JSON.stringify(chosenCandidate.skillOrderPlanId)});
-      if (selectedStep && state.planPreview?.accepted && submit && !submit.disabled) return { depth: state.draft.depth, accepted: state.planPreview.accepted, submitEnabled: !submit.disabled, skillInstanceId: selectedStep.skillInstanceId, skillOrderPlanId: selectedStep.skillOrderPlanId };
+      const selectedStep = (state.draft?.steps ?? []).find(step => step.actionId === "combat.use_skill" && step.skillInstanceId === ${JSON.stringify(chosenCandidate.skillInstanceId)} && step.skillOrderInstanceId === ${JSON.stringify(chosenCandidate.skillOrderInstanceId)});
+      if (selectedStep && state.planPreview?.accepted && submit && !submit.disabled) return { depth: state.draft.depth, accepted: state.planPreview.accepted, submitEnabled: !submit.disabled, skillInstanceId: selectedStep.skillInstanceId, skillOrderInstanceId: selectedStep.skillOrderInstanceId };
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     return { depth: state.draft?.depth ?? 0, accepted: state.planPreview?.accepted ?? false, submitEnabled: !document.querySelector("#submitPlanBtn")?.disabled };
@@ -308,7 +308,7 @@ try {
   const result = await evaluate(`(async () => {
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
-      const delivered = state.events?.some(event => event.kind === "OrderActionResolved" && event.outcome === "Delivered" && event.skillInstanceId === ${JSON.stringify(chosenCandidate.skillInstanceId)} && event.skillOrderPlanId === ${JSON.stringify(chosenCandidate.skillOrderPlanId)});
+      const delivered = state.events?.some(event => event.kind === "OrderActionResolved" && event.outcome === "Delivered" && event.skillInstanceId === ${JSON.stringify(chosenCandidate.skillInstanceId)} && event.skillOrderInstanceId === ${JSON.stringify(chosenCandidate.skillOrderInstanceId)});
       if (delivered && state.telemetry.orderActionsDelivered > ${before}) return { delivered: state.telemetry.orderActionsDelivered, events: state.events.length, revision: state.telemetry.publicRevision };
       await new Promise(resolve => setTimeout(resolve, 100));
     }

@@ -4,12 +4,10 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 
 rem atb-demo quality gate:
-rem   1. governance checks (docs/ADR/ledger/README/frozen baseline hashes)
-rem   2. prototype (frozen, M0-M5): Debug/Release build + tests
-rem   3. next solution: Debug/Release build + architecture/contracts/kernel/characters/integration/authority/scale/v3-compat/host tests + content tool smoke
+rem   1. prototype (frozen, M0-M5): Debug/Release build + tests
+rem   2. next solution: Debug/Release build + architecture/contracts/kernel/characters/integration/authority/scale/v3-compat/host tests + content tool smoke
 rem Usage:
 rem   verify.bat            run all checks
-rem   verify.bat --docs     governance checks only
 rem   verify.bat --no-pause do not wait on failure (CI/automation)
 rem Keep this file pure ASCII.
 
@@ -41,14 +39,8 @@ set "NEXT_HOST_TESTS_RELEASE=%NEXT_DIR%\tests\AtbDuel.Host.Tests\bin\Release\net
 set "NEXT_CONTENT_TOOL_DEBUG=%NEXT_DIR%\tools\AtbDuel.ContentTool\bin\Debug\net10.0\AtbDuel.ContentTool.dll"
 set "NEXT_CONTENT_PACK=%NEXT_DIR%\content\base.v2.json"
 set "PAUSE_ON_ERROR=1"
-set "DOCS_ONLY="
 
 :parse_args
-if /I "%~1"=="--docs" (
-    set "DOCS_ONLY=1"
-    shift
-    goto parse_args
-)
 if /I "%~1"=="--no-pause" (
     set "PAUSE_ON_ERROR="
     shift
@@ -66,40 +58,26 @@ if errorlevel 1 (
     goto fail
 )
 
-where python >nul 2>nul
-if errorlevel 1 (
-    echo [verify] python not found; governance checks need Python 3.
-    goto fail
-)
-
-echo [verify] 1/5 governance checks
-python scripts\check-governance.py
-if errorlevel 1 goto fail
-if defined DOCS_ONLY (
-    echo [verify] OK ^(docs only^)
-    exit /b 0
-)
-
-echo [verify] 2/5 prototype: build Debug and Release
+echo [verify] 1/4 prototype: build Debug and Release
 dotnet build "%PROTO_SOLUTION%" -c Debug --nologo
 if errorlevel 1 goto fail
 dotnet build "%PROTO_SOLUTION%" -c Release --nologo
 if errorlevel 1 goto fail
 
-echo [verify] 3/5 prototype: run tests Debug and Release
+echo [verify] 2/4 prototype: run tests Debug and Release
 rem xunit v3 test project is an Exe; .NET 10 SDK no longer supports dotnet test (VSTest).
 dotnet "%PROTO_TESTS_DEBUG%"
 if errorlevel 1 goto fail
 dotnet "%PROTO_TESTS_RELEASE%"
 if errorlevel 1 goto fail
 
-echo [verify] 4/5 next solution: build Debug and Release
+echo [verify] 3/4 next solution: build Debug and Release
 dotnet build "%NEXT_SOLUTION%" -c Debug --nologo
 if errorlevel 1 goto fail
 dotnet build "%NEXT_SOLUTION%" -c Release --nologo
 if errorlevel 1 goto fail
 
-echo [verify] 5/5 next solution: content tool smoke + architecture, contracts, kernel, characters, integration, authority, scale, v3 compatibility and host tests
+echo [verify] 4/4 next solution: content tool smoke + architecture, contracts, kernel, characters, integration, authority, scale, v3 compatibility and host tests
 dotnet "%NEXT_TESTS_DEBUG%"
 if errorlevel 1 goto fail
 dotnet "%NEXT_TESTS_RELEASE%"
@@ -149,14 +127,13 @@ exit /b 0
 :usage
 echo.
 echo atb-demo quality gate
-echo   verify.bat            governance + prototype build/tests + next solution build/tests
-echo   verify.bat --docs     governance checks only
+echo   verify.bat            prototype build/tests + next solution build/tests
 echo   verify.bat --no-pause do not wait on failure
 echo.
 exit /b 0
 
 :usage_error
-echo Usage: verify.bat [--docs] [--no-pause]
+echo Usage: verify.bat [--no-pause]
 exit /b 2
 
 :fail

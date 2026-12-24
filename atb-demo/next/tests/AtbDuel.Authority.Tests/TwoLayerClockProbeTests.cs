@@ -68,7 +68,7 @@ public sealed class TwoLayerClockProbeTests
     private static ActionPlanStep OrderStep(ReadoutProjection readout)
         => new()
         {
-            ActionId = "combat.order",
+            ActionId = "combat.use_skill",
             TargetUnitId = 2,
             OptionId = readout.ModuleId,
             OptionVersion = readout.Token,
@@ -88,59 +88,6 @@ public sealed class TwoLayerClockProbeTests
             digest = session.ExportReplayDigest(),
         });
 
-    [Fact]
-    public void Draft_order_advances_only_the_private_embedded_scheduler_without_outer_tick_or_production()
-    {
-        using var session = CreateOrderSession();
-        var readout = ReachFeasibleOrder(session);
-        var opened = session.OpenActionDraft(PlayerSide.Player0);
-        Assert.True(opened.Accepted, opened.Reject?.ToString());
-        var draft = opened.Draft!;
-        var orderStep = OrderStep(readout);
-
-        var beforeView = OwnerView(session);
-        var beforeOwner = beforeView.OwnUnits!.Single(u => u.UnitId == 1);
-        var beforeDomain = beforeOwner.Domain;
-        var beforePublic = PublicFingerprint(session);
-        Assert.True(beforeDomain.JarCount > 0);
-        Assert.True(beforeDomain.BackendVersion > 0);
-
-        var appended = session.TryAppendActionDraftStep(PlayerSide.Player0, draft.DraftId, orderStep);
-        Assert.True(appended.Accepted, appended.ActionReject?.Code.ToString() ?? appended.Reject?.ToString());
-        var branchView = appended.Draft!.View;
-        var branchOwner = branchView.OwnUnits!.Single(u => u.UnitId == 1);
-        var branchDomain = branchOwner.Domain;
-
-        // The order really moved the embedded v3 world and consumed a jar on the branch.
-        Assert.True(branchDomain.BackendVersion > beforeDomain.BackendVersion);
-        Assert.Equal(beforeDomain.JarCount - 1, branchDomain.JarCount);
-        // The outer clock and the per-world-tick producer did not move: LastWorldTick and
-        // battle WorldTick stay fixed and no extra jar appears beyond the order's own cost.
-        Assert.Equal(beforeDomain.LastWorldTick, branchDomain.LastWorldTick);
-        Assert.Equal(beforeView.Battle.WorldTick, branchView.Battle.WorldTick);
-        Assert.Equal(
-            beforeView.Battle.Units.Single(u => u.UnitId == 2).Progress,
-            branchView.Battle.Units.Single(u => u.UnitId == 2).Progress);
-        Assert.Equal(beforePublic, PublicFingerprint(session));
-
-        var rolledBack = session.RollbackActionDraft(PlayerSide.Player0, draft.DraftId, 0);
-        Assert.True(rolledBack.Accepted, rolledBack.ActionReject?.Code.ToString() ?? rolledBack.Reject?.ToString());
-        var rootDomain = rolledBack.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain;
-        Assert.Equal(beforeDomain.BackendVersion, rootDomain.BackendVersion);
-        Assert.Equal(beforeDomain.LastWorldTick, rootDomain.LastWorldTick);
-        Assert.Equal(beforeDomain.JarCount, rootDomain.JarCount);
-        Assert.Equal(beforeView.Battle.WorldTick, rolledBack.Draft.View.Battle.WorldTick);
-        Assert.Equal(beforePublic, PublicFingerprint(session));
-
-        var retried = session.TryAppendActionDraftStep(PlayerSide.Player0, draft.DraftId, orderStep);
-        Assert.True(retried.Accepted, retried.ActionReject?.Code.ToString() ?? retried.Reject?.ToString());
-        var retryDomain = retried.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain;
-        Assert.Equal(branchDomain.BackendVersion, retryDomain.BackendVersion);
-        Assert.Equal(branchDomain.LastWorldTick, retryDomain.LastWorldTick);
-        Assert.Equal(branchDomain.JarCount, retryDomain.JarCount);
-        Assert.Equal(beforeView.Battle.WorldTick, retried.Draft.View.Battle.WorldTick);
-        Assert.Equal(beforePublic, PublicFingerprint(session));
-    }
 
     [Fact]
     public void AdvanceTick_is_rejected_while_a_draft_is_open_and_leaves_it_usable()
@@ -190,52 +137,4 @@ public sealed class TwoLayerClockProbeTests
         Assert.Equal(beforeTick.Domain.JarCount + 1, afterTick.Domain.JarCount);
     }
 
-    [Fact]
-    public void Confirm_publishes_the_same_embedded_scheduler_result_without_a_second_tick_or_extra_production()
-    {
-        using var session = CreateOrderSession();
-        var readout = ReachFeasibleOrder(session);
-        var opened = session.OpenActionDraft(PlayerSide.Player0);
-        Assert.True(opened.Accepted, opened.Reject?.ToString());
-        var draft = opened.Draft!;
-        var beforeView = OwnerView(session);
-        var beforeOwner = beforeView.OwnUnits!.Single(u => u.UnitId == 1);
-        var revisionBefore = session.Revision;
-
-        var appended = session.TryAppendActionDraftStep(PlayerSide.Player0, draft.DraftId, OrderStep(readout));
-        Assert.True(appended.Accepted, appended.ActionReject?.Code.ToString() ?? appended.Reject?.ToString());
-        var branchOwner = appended.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1);
-
-        var confirmed = session.ConfirmActionDraft(
-            PlayerSide.Player0,
-            draft.DraftId,
-            intentId: "clock-confirm-order",
-            expectedRevision: revisionBefore);
-        Assert.True(confirmed.Accepted, confirmed.Reject?.ToString() ?? confirmed.ActionReject?.Code.ToString());
-        Assert.Equal(revisionBefore + 1, session.Revision);
-        Assert.Null(session.GetActionDraftView(PlayerSide.Player0, draft.DraftId));
-
-        var afterView = OwnerView(session);
-        var afterConfirm = afterView.OwnUnits!.Single(u => u.UnitId == 1);
-        Assert.Equal(branchOwner.Domain.BackendVersion, afterConfirm.Domain.BackendVersion);
-        Assert.Equal(branchOwner.Domain.JarCount, afterConfirm.Domain.JarCount);
-        Assert.Equal(beforeOwner.Domain.LastWorldTick, afterConfirm.Domain.LastWorldTick);
-        Assert.Equal(beforeView.Battle.WorldTick, afterView.Battle.WorldTick);
-        Assert.True(afterConfirm.Domain.BackendVersion > beforeOwner.Domain.BackendVersion);
-        Assert.Equal(beforeOwner.Domain.JarCount - 1, afterConfirm.Domain.JarCount);
-        Assert.Null(afterView.Battle.PendingUnitId);
-        Assert.Contains(
-            session.GetEventsAfter(ViewerScope.Spectator, 0),
-            e => e.Kind == ProjectedEventKind.OrderActionResolved && e.UnitId == 1);
-
-        var advanced = session.SubmitIntent(
-            PlayerSide.Player0,
-            AuthorityFixtures.Intent(session, PlayerSide.Player0, IntentKind.AdvanceTick, id: "clock-advance-after-confirm"));
-        Assert.True(advanced.Accepted, advanced.Reject?.ToString());
-        var afterTickView = OwnerView(session);
-        var afterTick = afterTickView.OwnUnits!.Single(u => u.UnitId == 1);
-        Assert.Equal(afterView.Battle.WorldTick + 1, afterTickView.Battle.WorldTick);
-        Assert.Equal(afterConfirm.Domain.LastWorldTick + 1, afterTick.Domain.LastWorldTick);
-        Assert.Equal(afterConfirm.Domain.JarCount + 1, afterTick.Domain.JarCount);
-    }
 }

@@ -71,9 +71,11 @@ public sealed class ReversibilityScaleProbeTests(ITestOutputHelper output)
 
         var step = new ActionPlanStep
         {
-            ActionId = "combat.order",
+            ActionId = "combat.use_skill",
             OptionId = readout!.ModuleId!,
             OptionVersion = readout.Token,
+            SkillInstanceId = ScaleFixtures.SkillInstanceIdFor(pendingUnitId),
+            SkillOrderInstanceId = $"scale-order-{pendingUnitId}",
         };
         var ownerBefore = session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == pendingUnitId);
         var opened = session.OpenActionDraft(PlayerSide.Player0);

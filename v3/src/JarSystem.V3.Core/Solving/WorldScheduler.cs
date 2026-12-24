@@ -24,7 +24,7 @@ internal sealed record SchedulerRun(int Ticks, int Events, bool Blocked);
 /// 多执行实例的协调者过程：按固定顺序给每个活跃执行一次
 /// <see cref="Execution.Step"/>，并记录状态变化。工作台排队、等待、
 /// 失败与取消都由执行实例/工作台队列自己完成，调度器不做业务判断。
-/// 它是运行时协调者，不是世界实体；见 docs/04-求解与执行.md。
+/// 它是运行时协调者，不是世界实体。
 /// </summary>
 internal sealed class WorldScheduler
 {

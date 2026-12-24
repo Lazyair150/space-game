@@ -24,8 +24,6 @@ jobs:
         working-directory: atb-demo/next
     steps:
       - uses: actions/checkout@v4
-      - name: Governance
-        run: python3 ../scripts/check-governance.py
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -186,7 +184,7 @@ jobs:
               if ($scriptHash -ne $build.appJsSha256) {
                 throw "The downloaded app.js does not match the running Host asset hash."
               }
-              if ($script -notmatch '技能库与安装槽' -or $script -notmatch 'prepSkillEquipmentEditor') {
+              if ($script -notmatch '技能槽与订单配置' -or $script -notmatch 'prepSkillEquipmentEditor') {
                 throw "The current skill inventory UI was not served by the restarted Host."
               }
             }

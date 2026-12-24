@@ -5,7 +5,6 @@ internal static class BaselineActions
     public const string PrepSwap = "prep.swap";
     public const string PrepSwitch = "prep.switch";
     public const string CombatAttack = "combat.attack";
-    public const string CombatOrder = "combat.order";
     public const string CombatUseSkill = "combat.use_skill";
 
     public static IActionDefinition[] CreateAll() =>
@@ -13,7 +12,7 @@ internal static class BaselineActions
         new PrepSwapAction(),
         new PrepSwitchAction(),
         new CombatAttackAction(),
-        new CombatOrderAction(BaselineActions.CombatUseSkill, requireSkillSelection: true),
+        new CombatSkillOrderAction(),
     ];
 }
 
@@ -299,46 +298,25 @@ internal static class SkillEffectResolver
 }
 
 /// <summary>
-/// Unified skill action: the caller selects an owned SkillInstance and one of its order plans.
-/// The resource order must be delivered before the plan's explicitly authored skill tier is
-/// applied. The order port verifies the same instance/plan pair at preview and execution; no
-/// weapon state is consumed or changed by skill use.
+/// Unified skill action: the caller selects an owned SkillInstance and one of its own order
+/// instances. The order must be delivered before the skill effect is applied; its configured
+/// total Jar count selects the skill level. No weapon state is consumed or changed by skill use.
 /// </summary>
-internal sealed class CombatOrderAction : IActionDefinition
+internal sealed class CombatSkillOrderAction : IActionDefinition
 {
-    private readonly string _actionId;
-    private readonly bool _requireSkillSelection;
-
-    public CombatOrderAction(string actionId = BaselineActions.CombatOrder, bool requireSkillSelection = false)
-    {
-        _actionId = actionId;
-        _requireSkillSelection = requireSkillSelection;
-    }
-
-    public string ActionId => _actionId;
+    public string ActionId => BaselineActions.CombatUseSkill;
     public ActionLockSlot LockSlot => ActionLockSlot.Combat;
     public string? RequiredCapability => KernelCapabilities.CombatUseSkill;
 
     public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
     {
-        var legacyOrderInput = string.Equals(step.ActionId, BaselineActions.CombatOrder, StringComparison.Ordinal);
-        if (legacyOrderInput)
-        {
-            if (step.OptionId is not int legacyOrderId)
-                return ActionRejectCode.OrderSelectionRequired;
-            if (!ctx.HasRegisteredOrderAbility(actor.Id, legacyOrderId))
-                return ActionRejectCode.OrderUnavailable;
-        }
-        else if (_requireSkillSelection)
-        {
-            // Check the selected source before the resource adapter. A character without an
-            // owned/current-weapon skill is rejected as NoSkillAvailable even in a bare Kernel
-            // fixture that intentionally has no CharacterDomain order port.
-            if (string.IsNullOrWhiteSpace(step.SkillInstanceId)
-                || string.IsNullOrWhiteSpace(step.SkillOrderPlanId)
-                || !ctx.HasRegisteredSkillInstance(actor, step.SkillInstanceId))
-                return ActionRejectCode.NoSkillAvailable;
-        }
+        // Check the selected source before the resource adapter. A character without an
+        // installed character/current-weapon skill is rejected as NoSkillAvailable even in a
+        // bare Kernel fixture that intentionally has no CharacterDomain order port.
+        if (string.IsNullOrWhiteSpace(step.SkillInstanceId)
+            || string.IsNullOrWhiteSpace(step.SkillOrderInstanceId)
+            || !ctx.HasRegisteredSkillInstance(actor, step.SkillInstanceId))
+            return ActionRejectCode.NoSkillAvailable;
 
         if (step.OptionId is not int orderId)
             return ActionRejectCode.OrderSelectionRequired;
@@ -354,7 +332,7 @@ internal sealed class CombatOrderAction : IActionDefinition
         var preview = port.PreviewOrder(new OrderActionRequest(actor.Id, orderId, step.OptionVersion)
         {
             SkillInstanceId = step.SkillInstanceId,
-            SkillOrderPlanId = step.SkillOrderPlanId,
+            SkillOrderInstanceId = step.SkillOrderInstanceId,
         });
         ActionRejectCode? readiness = preview.Readiness switch
         {
@@ -401,7 +379,7 @@ internal sealed class CombatOrderAction : IActionDefinition
         {
             CauseEventId = ctx.CurrentEventId,
             SkillInstanceId = step.SkillInstanceId,
-            SkillOrderPlanId = step.SkillOrderPlanId,
+            SkillOrderInstanceId = step.SkillOrderInstanceId,
         };
         if (ctx.IsPreview)
         {
@@ -439,7 +417,7 @@ internal sealed class CombatOrderAction : IActionDefinition
             result.EventCount,
             result.ActualCost,
             step.SkillInstanceId,
-            step.SkillOrderPlanId));
+            step.SkillOrderInstanceId));
         if (result.Outcome == OrderActionOutcome.Delivered && result.Skill is OrderSkillSpec deliveredSkill)
         {
             ResolveSkill(ctx, actor, step, deliveredSkill);

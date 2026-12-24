@@ -83,7 +83,7 @@ internal sealed class AuthorityIntentLedger
                 ";",
                 envelope.Plan.Steps.Select(s => s is null
                     ? "<null>"
-                    : $"{s.ActionId},{s.TargetUnitId?.ToString() ?? "-"},{s.TargetPositionId ?? "-"},{s.OptionId?.ToString() ?? "-"},{s.OptionVersion ?? "-"},{s.SkillInstanceId ?? "-"},{s.SkillOrderPlanId ?? "-"}"));
+                    : $"{s.ActionId},{s.TargetUnitId?.ToString() ?? "-"},{s.TargetPositionId ?? "-"},{s.OptionId?.ToString() ?? "-"},{s.OptionVersion ?? "-"},{s.SkillInstanceId ?? "-"},{s.SkillOrderInstanceId ?? "-"}"));
         return string.Join(
             "|",
             envelope.ApiVersion,
@@ -118,7 +118,7 @@ internal sealed class AuthorityIntentLedger
             OptionId = step.OptionId,
             OptionVersion = step.OptionVersion,
             SkillInstanceId = step.SkillInstanceId,
-            SkillOrderPlanId = step.SkillOrderPlanId,
+            SkillOrderInstanceId = step.SkillOrderInstanceId,
             TargetPositionId = step.TargetPositionId,
         };
 

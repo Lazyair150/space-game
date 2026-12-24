@@ -39,23 +39,24 @@ public enum PreparationRejectCode
     CharacterRoleMismatch,
 }
 
-/// <summary>One editable runtime module instance in a prepared loadout. Key is seat-draft identity only.</summary>
+/// <summary>One editable producer module instance in a prepared loadout.</summary>
 public sealed record PreparationProducerSelection(
     string Key,
     ProducerModuleDefinition Definition,
     bool Enabled = true);
 
+/// <summary>One editable workbench module instance in a prepared loadout.</summary>
 public sealed record PreparationWorkbenchSelection(
     string Key,
     WorkbenchModuleDefinition Definition,
     bool Enabled = true);
 
-public sealed record PreparationOrderSelection(
-    string Key,
-    OrderModuleDefinition Definition,
-    bool Enabled = true);
-
-/// <summary>Character/loadout configuration for one roster slot. Cell is retained only for old serialized clients and is ignored; every character must be placed independently through PreparationSession.SetPosition.</summary>
+/// <summary>
+/// Character individual plus its equipment and skill-slot configuration for one lineup slot.
+/// Weapons are referenced by concrete WeaponInstance ids (two different individuals may share
+/// one template). Orders are not configured here: they belong to the seat's SkillInstance order
+/// slots and are edited through ConfigureSkillOrders.
+/// </summary>
 public sealed record PreparationSlotSelection(
     string RoleId,
     int Cell,
@@ -63,18 +64,14 @@ public sealed record PreparationSlotSelection(
     string ReserveWeaponId,
     IReadOnlyList<PreparationProducerSelection>? Producers = null,
     IReadOnlyList<PreparationWorkbenchSelection>? Workbenches = null,
-    IReadOnlyList<PreparationOrderSelection>? Orders = null,
     IReadOnlyList<string>? CharacterSkillInstanceIds = null,
     IReadOnlyList<string>? CurrentWeaponSkillInstanceIds = null,
     IReadOnlyList<string>? ReserveWeaponSkillInstanceIds = null,
-    IReadOnlyList<PreparationSkillOrderPlanSelection>? SkillOrderPlans = null,
-    IReadOnlyList<PreparationSkillLevelSelection>? SkillLevels = null,
-    string? CharacterInstanceId = null);
+    string? CharacterInstanceId = null,
+    string? CurrentWeaponInstanceId = null,
+    string? ReserveWeaponInstanceId = null);
 
-/// <summary>
-/// A seat-private draft slot. Nullable selection fields mean the slot is empty. Reserve is only
-/// ever returned inside the current seat's Preparing view, never in a revealed view.
-/// </summary>
+/// <summary>Seat-private draft slot. Nullable selection fields mean the slot is empty.</summary>
 public sealed record PreparationDraftSlotView(
     int SlotIndex,
     string? RoleId,
@@ -86,7 +83,6 @@ public sealed record PreparationDraftSlotView(
     string? ReserveWeaponName,
     IReadOnlyList<PreparationProducerSelection>? Producers = null,
     IReadOnlyList<PreparationWorkbenchSelection>? Workbenches = null,
-    IReadOnlyList<PreparationOrderSelection>? Orders = null,
     IReadOnlyList<string>? CharacterSkillInstanceIds = null,
     IReadOnlyList<string>? CurrentWeaponSkillInstanceIds = null,
     IReadOnlyList<string>? ReserveWeaponSkillInstanceIds = null,
@@ -107,8 +103,8 @@ public sealed record PreparationRevealedSlotView(
     string? CharacterInstanceId = null);
 
 /// <summary>
-/// Only the view the Host is allowed to show. During preparation DraftSlots contains exactly the
-/// seating player's slots; after both locks RevealedSlots contains both sides without reserves.
+/// The viewer-scoped preparation view. DraftSlots is populated only for the active seat while
+/// preparing; RevealedSlots contains both sides after both locks without reserves or skill data.
 /// </summary>
 public sealed record PreparationView(
     PreparationStage Stage,
@@ -133,23 +129,20 @@ public sealed record PreparationCompileResult(
     PreparationRejectCode Reject,
     AuthoritySession? Session);
 
-/// <summary>Seat-private public-inventory entry. Level is legacy instance metadata; effect level is resolved per delivered order from Jar demand.</summary>
+/// <summary>Authoritative per-order projection: total Jars and resolved Lv.1/2/3 trigger level.</summary>
+public sealed record PreparationSkillOrderView(
+    string Id,
+    IReadOnlyList<OrderRequirement> Requirements,
+    bool Enabled,
+    long TotalJars,
+    int ResolvedLevel,
+    SkillPowerTierDefinition? ResolvedTier);
+
+/// <summary>Seat-private owned skill instance with its configured orders and resolved levels.</summary>
 public sealed record PreparationSkillInstanceView(
     string InstanceId,
     string DefinitionId,
     string Name,
     SkillKind Kind,
-    int Level,
-    IReadOnlyList<SkillOrderPlanDefinition> OrderPlans,
-    SkillDefinition? Definition = null);
-
-/// <summary>One configured startup order binding owned by a concrete public SkillInstance.</summary>
-public sealed record PreparationSkillOrderPlanSelection(
-    string SkillInstanceId,
-    string PlanId,
-    string OrderDefinitionId,
-    int Difficulty,
-    SkillEffectProfileDefinition? EffectProfile = null);
-
-/// <summary>Legacy request field retained for compatibility; the Authority ignores manual instance-level selections.</summary>
-public sealed record PreparationSkillLevelSelection(string SkillInstanceId, int Level);
+    SkillDefinition Definition,
+    IReadOnlyList<PreparationSkillOrderView> Orders);

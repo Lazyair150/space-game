@@ -62,8 +62,7 @@ public sealed class V3CompatibilityTests
         LiquidKind.Yin,
         4,
         new ProducerModuleDefinition("prod-v3", 2, ProducerOutputKind.Jar, 1, 2, shape, LiquidKind.Yin),
-        new WorkbenchModuleDefinition("wb-v3", WorkbenchSlot.Main, 6, 6, [shape], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0),
-        new OrderModuleDefinition("order-v3", OrderType.A, [new OrderRequirement(shape, LiquidKind.Yin, 1)]));
+        new WorkbenchModuleDefinition("wb-v3", WorkbenchSlot.Main, 6, 6, [shape], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0));
 
     private static CharacterDomainSetup DomainSetup(ShapeCatalog catalog, ShapeId roleShape)
         => CharacterDomainSetup.ForRole(
@@ -294,7 +293,7 @@ public sealed class V3CompatibilityTests
         var parsed = ContentPackV2Codec.Parse(LoadBasePack());
         Assert.True(parsed.Ok, string.Join("; ", parsed.Errors.Select(e => $"{e.Code}@{e.Path}")));
         var document = parsed.Document!;
-        foreach (var order in document.Roles.Select(r => r.World.Order).DistinctBy(o => o.DefinitionId))
+        foreach (var order in document.OrderLibrary)
         {
             Assert.Empty(ContentValidation.Validate(order, document.Shapes));
             var counts = order.Requirements.ToDictionary(

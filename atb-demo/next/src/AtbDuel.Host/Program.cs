@@ -111,18 +111,27 @@ app.MapGet("/api/meta", (HostContentRuntime content) => Results.Ok(new HostMetaD
             weapon.DamagePerHit,
             weapon.Range,
             weapon.TargetMode.ToString(),
-            weapon.TickModifier)).ToArray(),
+            weapon.TickModifier,
+            weapon.SkillSlotCapacity)).ToArray(),
         content.Document.Skills.Select(skill => new HostCatalogSkillDto(
             skill.Id,
             skill.Name,
             skill.Category,
-            skill.Effect.ToString(),
-            skill.TargetSide.ToString(),
-            skill.TargetMode.ToString(),
-            skill.Range,
-            skill.Value,
-            skill.MaxTargets,
-            skill.AllowSelf)).ToArray(),
+            skill.Kind.ToString(),
+            skill.Note,
+            (skill.PowerTiers ?? [])
+                .OrderBy(tier => tier.Level)
+                .Select(tier => new HostCatalogSkillLevelDto(
+                    tier.Level,
+                    tier.MinimumTotalJars,
+                    tier.Value,
+                    tier.MaxTargets,
+                    tier.Range,
+                    tier.Effect.ToString(),
+                    tier.TargetSide.ToString(),
+                    tier.TargetMode.ToString(),
+                    tier.AllowSelf))
+                .ToArray())).ToArray(),
         content.Document.Roles.Select(role => new HostCatalogRoleDto(role.Id, role.Name)).ToArray()))));
 
 app.MapGet("/api/state", (LocalDuelLoop host) => Results.Ok(host.GetState()));

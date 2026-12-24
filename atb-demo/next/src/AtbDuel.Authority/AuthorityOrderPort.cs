@@ -46,7 +46,7 @@ internal sealed class AuthorityOrderPort(
         }
 
         var skill = AuthoritySkillCatalog.ResolveOrderSkill(
-            skills, skillInstances, domain, request.OrderId, request.SkillInstanceId, request.SkillOrderPlanId);
+            skills, skillInstances, domain, request.OrderId, request.SkillInstanceId, request.SkillOrderInstanceId);
         var result = domain.ExecuteOrderAction(
             new ModuleInstanceId(request.OrderId),
             request.ReadoutVersion,

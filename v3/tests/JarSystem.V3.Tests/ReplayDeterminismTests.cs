@@ -5,7 +5,7 @@ using Xunit;
 namespace JarSystem.V3.Tests;
 
 /// <summary>
-/// PERSIST-001 重放恢复验收（docs/architecture/adr-0013-persistence-scope.md）：V3 承诺"同一契约版本内，重放同一命令序列产生相同世界状态"。
+/// PERSIST-001 重放恢复验收：V3 承诺"同一契约版本内，重放同一命令序列产生相同世界状态"。
 /// 宿主存档/恢复的标准策略：种子 + 命令日志 + 推进计数 → 重建会话 → 重放 → 规则状态等价。
 /// 等价语义：规则状态（资源、液性、推进计数、执行结果）一致；实例标识（WorldId/JarId/WorkbenchId/
 /// ExecutionHandle）是会话内句柄，不参与重放等价比较；推进（AdvanceTicks/RunUntilIdle）只改变时间，

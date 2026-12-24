@@ -64,8 +64,7 @@ public sealed class V3CompatibilityRound2Tests
         LiquidKind.Yin,
         4,
         new ProducerModuleDefinition("prod-v3", 2, ProducerOutputKind.Jar, 1, 2, shape, LiquidKind.Yin),
-        new WorkbenchModuleDefinition("wb-v3", WorkbenchSlot.Main, 6, 6, [shape], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0),
-        new OrderModuleDefinition("order-v3", OrderType.A, [new OrderRequirement(shape, LiquidKind.Yin, 1)]));
+        new WorkbenchModuleDefinition("wb-v3", WorkbenchSlot.Main, 6, 6, [shape], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0));
 
     private static CharacterDomainSetup DomainSetup(ShapeCatalog catalog, ShapeId roleShape, int initialLiquidCount = 0)
         => CharacterDomainSetup.ForRole(

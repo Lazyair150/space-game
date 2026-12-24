@@ -169,14 +169,12 @@ public sealed class BaselineAiController : IPlayerController
         if (pendingUnit is null || pendingUnit.Side != context.Seat || pendingUnit.Dead)
             return null;
 
-        // Prefer a skill candidate, but only when the authority has already verified its owned
-        // SkillInstance, plan, order module, resource feasibility and legal target. Legacy order
-        // candidates remain a compatibility fallback for old fixture/content packs.
+        // Only use a skill candidate when the authority has already verified its owned
+        // SkillInstance, order instance, order module, resource feasibility and legal target.
         var skill = context.AvailableActions
-            .Where(candidate => candidate.ActionId is "combat.use_skill" or "combat.order")
-            .OrderBy(candidate => candidate.ActionId == "combat.use_skill" ? 0 : 1)
-            .ThenBy(candidate => candidate.SkillInstanceId, StringComparer.Ordinal)
-            .ThenBy(candidate => candidate.SkillOrderPlanId, StringComparer.Ordinal)
+            .Where(candidate => candidate.ActionId == "combat.use_skill")
+            .OrderBy(candidate => candidate.SkillInstanceId, StringComparer.Ordinal)
+            .ThenBy(candidate => candidate.SkillOrderInstanceId, StringComparer.Ordinal)
             .ThenBy(candidate => candidate.TargetUnitId)
             .FirstOrDefault();
         if (skill is not null)
@@ -197,7 +195,7 @@ public sealed class BaselineAiController : IPlayerController
                             OptionId = skill.OptionId,
                             OptionVersion = skill.OptionVersion,
                             SkillInstanceId = skill.SkillInstanceId,
-                            SkillOrderPlanId = skill.SkillOrderPlanId,
+                            SkillOrderInstanceId = skill.SkillOrderInstanceId,
                         },
                     ],
                 });

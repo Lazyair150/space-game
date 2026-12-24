@@ -1198,7 +1198,7 @@ function renderSideSummary(snapshot = state.snapshot) {
     </div>`;
   }).join("");
   const rules = `<details class="rules-card">
-    <summary>规则速览（docs/02 摘要）</summary>
+    <summary>规则速览</summary>
     <ul>
       <li>每回合每名存活单位恰好行动一次；行动条上限 = 角色基准 + 回合开始时当前武器修正，回合内换武器不影响本回合。</li>
       <li>一次行动由整备锁（换位/换武器二选一）与交战锁（攻击/技能二选一）组成，顺序自选；可以空过。</li>

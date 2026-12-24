@@ -382,6 +382,19 @@ public sealed class LocalDuelService : IDisposable
                     result = _preparation.SetPosition(seat, revision, positionSlot, cell);
                     break;
 
+                case HostPreparationOperation.ConfigureSkillOrders:
+                    if (string.IsNullOrWhiteSpace(request.SkillInstanceId) || request.SkillOrders is null)
+                    {
+                        throw new ArgumentException("ConfigureSkillOrders requires a skill instance id and order list.", nameof(request));
+                    }
+
+                    result = _preparation.ConfigureSkillOrders(seat, revision, request.SkillInstanceId, request.SkillOrders);
+                    if (result.Accepted)
+                    {
+                        _characterCollection.SaveSkillInventory(seat, _preparation.GetSkillInventory(seat));
+                    }
+                    break;
+
                 case HostPreparationOperation.Lock:
                     result = _preparation.Lock(seat, revision);
                     break;
@@ -537,6 +550,18 @@ public sealed class LocalDuelService : IDisposable
                         Revision = replay.PreparationRevision,
                         SlotIndex = operation.SlotIndex,
                         Cell = operation.Cell,
+                    }).Accepted,
+                    operation,
+                    index);
+                break;
+            case "prep.configureSkillOrders":
+                RequireTranscriptOperationAccepted(
+                    replay.ApplyPreparation(new HostPreparationRequest
+                    {
+                        Operation = HostPreparationOperation.ConfigureSkillOrders,
+                        Revision = replay.PreparationRevision,
+                        SkillInstanceId = operation.SkillInstanceId,
+                        SkillOrders = operation.SkillOrders,
                     }).Accepted,
                     operation,
                     index);

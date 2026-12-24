@@ -499,7 +499,7 @@ public sealed class ResourceTransferAuthorityTests
         var readout = Assert.Single(own.Domain.Readouts, r => r.Feasible);
         var order = new ActionPlanStep
         {
-            ActionId = "combat.order",
+            ActionId = "combat.use_skill",
             TargetUnitId = 3,
             OptionId = readout.ModuleId,
             OptionVersion = readout.Token,
@@ -560,63 +560,6 @@ public sealed class ResourceTransferAuthorityTests
         Assert.NotEqual(tokensBefore[2], tokensAfter[2]);
     }
 
-    [Fact]
-    public void Order_candidates_after_swap_use_the_refreshed_receiver_readout()
-    {
-        var (session, factory) = CreateSwap(
-            seedX: backend =>
-            {
-                InstallSeedWorkbench(backend, Wood, LiquidKind.Yin);
-                SeedLiquid(backend, LiquidKind.Yin, 1);
-                SeedJar(backend, Wood, LiquidKind.Empty);
-            },
-            seedY: backend => InstallSeedWorkbench(backend, Wood, LiquidKind.Yin),
-            xCell: 3,
-            yCell: 2,
-            enemyCell: 4,
-            yBaseTick: 4);
-        using var _ = session;
-        var order = AuthorityFixtures.InstallOrder(session, 2, "transfer-receiver-order");
-        AuthorityFixtures.Begin(session, "transfer-receiver-begin");
-        ReachFirstPending(session);
-
-        var swap = Submit(session, new ActionPlanStep { ActionId = "prep.swap", TargetUnitId = 2 });
-        Assert.True(swap.Accepted, $"{swap.Reject}/{swap.ActionReject?.Code}");
-
-        for (var tick = 0; tick < 20
-            && session.GetView(ViewerScope.Spectator).Battle.PendingUnitId != 2; tick++)
-        {
-            AuthorityFixtures.Advance(session);
-        }
-
-        Assert.Equal(2, session.GetView(ViewerScope.Spectator).Battle.PendingUnitId);
-        var receiverReadout = Assert.Single(
-            session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 2).Domain.Readouts);
-        Assert.True(receiverReadout.Feasible);
-        Assert.Equal(order.Id.Value, receiverReadout.ModuleId);
-
-        var candidate = Assert.Single(
-            session.GetActionCandidates(PlayerSide.Player0),
-            c => c.ActionId == "combat.order");
-        Assert.Equal(order.Id.Value, candidate.OptionId);
-        Assert.Equal(receiverReadout.Token, candidate.OptionVersion);
-
-        var opened = session.OpenActionDraft(PlayerSide.Player0);
-        Assert.True(opened.Accepted);
-        var appended = session.TryAppendActionDraftStep(
-            PlayerSide.Player0,
-            opened.Draft!.DraftId,
-            new ActionPlanStep
-            {
-                ActionId = "combat.order",
-                TargetUnitId = 3,
-                OptionId = candidate.OptionId,
-                OptionVersion = candidate.OptionVersion,
-            });
-        Assert.True(appended.Accepted, $"{appended.Reject}/{appended.ActionReject?.Code}");
-        var confirmed = session.ConfirmActionDraft(PlayerSide.Player0, opened.Draft!.DraftId);
-        Assert.True(confirmed.Accepted, $"{confirmed.Reject}/{confirmed.ActionReject?.Code}");
-    }
 
     [Fact]
     public void Rolling_back_a_swap_draft_restores_the_pre_transfer_readout()
@@ -711,7 +654,7 @@ public sealed class ResourceTransferAuthorityTests
         // must observe that private post-transfer state, not the still-feasible confirmed root.
         Assert.DoesNotContain(
             session.GetActionCandidates(PlayerSide.Player0),
-            candidate => candidate.ActionId == "combat.order");
+            candidate => candidate.ActionId == "combat.use_skill");
         Assert.Equal(beforeX, AuthorityFixtures.Json(confirmedBackendX.CaptureResourceDetails()));
         Assert.Equal(beforeY, AuthorityFixtures.Json(confirmedBackendY.CaptureResourceDetails()));
         Assert.Equal(beforeView, AuthorityFixtures.Json(session.GetView(ViewerScope.Player0)));

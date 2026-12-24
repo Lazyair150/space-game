@@ -5,7 +5,7 @@ using Xunit;
 namespace AtbDuel.ResourceWorld.Tests;
 
 /// <summary>
-/// 契约边界测试：逐项覆盖 docs/05-对外API.md 中 API-002（错误映射）、API-005（句柄生命周期）、
+/// 契约边界测试：逐项覆盖 API-002（错误映射）、API-005（句柄生命周期）、
 /// API-006（通知一致性）与 RT-002（推进与事件顺序）的缺口。全部经由公开 API 观察行为。
 /// </summary>
 public sealed class V3ContractBoundaryTests

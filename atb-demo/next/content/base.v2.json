@@ -1,7 +1,7 @@
 {
-  "contentVersion": "2.7.0",
+  "contentVersion": "2.8.0",
   "packId": "base",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "weaponCategories": [
     {
       "id": "axe_hammer",
@@ -46,23 +46,7 @@
       "tickModifier": 3,
       "weight": "重",
       "note": "开山大斧，沉如磐石，tick 上限 +3",
-      "defaultSkillIds": [
-        "sk_axe"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_axe",
-          "id": "plan:order.01",
-          "orderDefinitionId": "order.01",
-          "difficulty": 5
-        },
-        {
-          "skillDefinitionId": "sk_axe",
-          "id": "plan:order.07",
-          "orderDefinitionId": "order.07",
-          "difficulty": 5
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w02",
@@ -75,23 +59,7 @@
       "tickModifier": 3,
       "weight": "重",
       "note": "大锤沉重，tick 上限 +3",
-      "defaultSkillIds": [
-        "sk_axe"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_axe",
-          "id": "plan:order.01",
-          "orderDefinitionId": "order.01",
-          "difficulty": 5
-        },
-        {
-          "skillDefinitionId": "sk_axe",
-          "id": "plan:order.07",
-          "orderDefinitionId": "order.07",
-          "difficulty": 5
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w03",
@@ -104,23 +72,7 @@
       "tickModifier": 0,
       "weight": "中",
       "note": "剑身适中，tick 上限不变",
-      "defaultSkillIds": [
-        "sk_sword"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_sword",
-          "id": "plan:order.02",
-          "orderDefinitionId": "order.02",
-          "difficulty": 3
-        },
-        {
-          "skillDefinitionId": "sk_sword",
-          "id": "plan:order.08",
-          "orderDefinitionId": "order.08",
-          "difficulty": 3
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w04",
@@ -133,23 +85,7 @@
       "tickModifier": 2,
       "weight": "重",
       "note": "大环厚重，tick 上限 +2",
-      "defaultSkillIds": [
-        "sk_sword"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_sword",
-          "id": "plan:order.02",
-          "orderDefinitionId": "order.02",
-          "difficulty": 3
-        },
-        {
-          "skillDefinitionId": "sk_sword",
-          "id": "plan:order.08",
-          "orderDefinitionId": "order.08",
-          "difficulty": 3
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w05",
@@ -162,23 +98,7 @@
       "tickModifier": -3,
       "weight": "轻",
       "note": "匕首轻灵，tick 上限 -3，出手极快",
-      "defaultSkillIds": [
-        "sk_dagger"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_dagger",
-          "id": "plan:order.03",
-          "orderDefinitionId": "order.03",
-          "difficulty": 5
-        },
-        {
-          "skillDefinitionId": "sk_dagger",
-          "id": "plan:order.09",
-          "orderDefinitionId": "order.09",
-          "difficulty": 5
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w06",
@@ -191,23 +111,7 @@
       "tickModifier": -2,
       "weight": "轻",
       "note": "短刺轻巧，tick 上限 -2",
-      "defaultSkillIds": [
-        "sk_dagger"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_dagger",
-          "id": "plan:order.03",
-          "orderDefinitionId": "order.03",
-          "difficulty": 5
-        },
-        {
-          "skillDefinitionId": "sk_dagger",
-          "id": "plan:order.09",
-          "orderDefinitionId": "order.09",
-          "difficulty": 5
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w07",
@@ -220,23 +124,7 @@
       "tickModifier": 2,
       "weight": "重",
       "note": "丈八长枪沉滞，tick 上限 +2",
-      "defaultSkillIds": [
-        "sk_spear"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_spear",
-          "id": "plan:order.04",
-          "orderDefinitionId": "order.04",
-          "difficulty": 4
-        },
-        {
-          "skillDefinitionId": "sk_spear",
-          "id": "plan:order.10",
-          "orderDefinitionId": "order.10",
-          "difficulty": 4
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w08",
@@ -249,23 +137,7 @@
       "tickModifier": 1,
       "weight": "偏重",
       "note": "长枪略沉，tick 上限 +1",
-      "defaultSkillIds": [
-        "sk_spear"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_spear",
-          "id": "plan:order.04",
-          "orderDefinitionId": "order.04",
-          "difficulty": 4
-        },
-        {
-          "skillDefinitionId": "sk_spear",
-          "id": "plan:order.10",
-          "orderDefinitionId": "order.10",
-          "difficulty": 4
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w09",
@@ -278,23 +150,7 @@
       "tickModifier": 0,
       "weight": "中",
       "note": "角弓适中，tick 上限不变",
-      "defaultSkillIds": [
-        "sk_bow"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_bow",
-          "id": "plan:order.05",
-          "orderDefinitionId": "order.05",
-          "difficulty": 2
-        },
-        {
-          "skillDefinitionId": "sk_bow",
-          "id": "plan:order.11",
-          "orderDefinitionId": "order.11",
-          "difficulty": 2
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w10",
@@ -307,23 +163,7 @@
       "tickModifier": 2,
       "weight": "重",
       "note": "连弩笨重，tick 上限 +2",
-      "defaultSkillIds": [
-        "sk_bow"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_bow",
-          "id": "plan:order.05",
-          "orderDefinitionId": "order.05",
-          "difficulty": 2
-        },
-        {
-          "skillDefinitionId": "sk_bow",
-          "id": "plan:order.11",
-          "orderDefinitionId": "order.11",
-          "difficulty": 2
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w11",
@@ -336,23 +176,7 @@
       "tickModifier": 3,
       "weight": "重",
       "note": "链锤沉滞，tick 上限 +3",
-      "defaultSkillIds": [
-        "sk_hidden"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_hidden",
-          "id": "plan:order.06",
-          "orderDefinitionId": "order.06",
-          "difficulty": 3
-        },
-        {
-          "skillDefinitionId": "sk_hidden",
-          "id": "plan:order.12",
-          "orderDefinitionId": "order.12",
-          "difficulty": 3
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w12",
@@ -365,23 +189,7 @@
       "tickModifier": -2,
       "weight": "轻",
       "note": "袖镖轻巧，tick 上限 -2",
-      "defaultSkillIds": [
-        "sk_hidden"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_hidden",
-          "id": "plan:order.06",
-          "orderDefinitionId": "order.06",
-          "difficulty": 3
-        },
-        {
-          "skillDefinitionId": "sk_hidden",
-          "id": "plan:order.12",
-          "orderDefinitionId": "order.12",
-          "difficulty": 3
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w13",
@@ -394,23 +202,7 @@
       "tickModifier": 2,
       "weight": "重",
       "note": "石斧沉重，tick 上限 +2",
-      "defaultSkillIds": [
-        "sk_axe"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_axe",
-          "id": "plan:order.01",
-          "orderDefinitionId": "order.01",
-          "difficulty": 5
-        },
-        {
-          "skillDefinitionId": "sk_axe",
-          "id": "plan:order.07",
-          "orderDefinitionId": "order.07",
-          "difficulty": 5
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w14",
@@ -423,23 +215,7 @@
       "tickModifier": -1,
       "weight": "轻",
       "note": "雁翎刀轻灵，tick 上限 -1",
-      "defaultSkillIds": [
-        "sk_sword"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_sword",
-          "id": "plan:order.02",
-          "orderDefinitionId": "order.02",
-          "difficulty": 3
-        },
-        {
-          "skillDefinitionId": "sk_sword",
-          "id": "plan:order.08",
-          "orderDefinitionId": "order.08",
-          "difficulty": 3
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w15",
@@ -452,23 +228,7 @@
       "tickModifier": -2,
       "weight": "轻",
       "note": "鱼肠短剑轻捷，tick 上限 -2",
-      "defaultSkillIds": [
-        "sk_dagger"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_dagger",
-          "id": "plan:order.03",
-          "orderDefinitionId": "order.03",
-          "difficulty": 5
-        },
-        {
-          "skillDefinitionId": "sk_dagger",
-          "id": "plan:order.09",
-          "orderDefinitionId": "order.09",
-          "difficulty": 5
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w16",
@@ -481,23 +241,7 @@
       "tickModifier": 1,
       "weight": "偏重",
       "note": "钢枪略沉，tick 上限 +1",
-      "defaultSkillIds": [
-        "sk_spear"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_spear",
-          "id": "plan:order.04",
-          "orderDefinitionId": "order.04",
-          "difficulty": 4
-        },
-        {
-          "skillDefinitionId": "sk_spear",
-          "id": "plan:order.10",
-          "orderDefinitionId": "order.10",
-          "difficulty": 4
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w17",
@@ -510,23 +254,7 @@
       "tickModifier": 2,
       "weight": "重",
       "note": "铁胎硬弓沉重，tick 上限 +2",
-      "defaultSkillIds": [
-        "sk_bow"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_bow",
-          "id": "plan:order.05",
-          "orderDefinitionId": "order.05",
-          "difficulty": 2
-        },
-        {
-          "skillDefinitionId": "sk_bow",
-          "id": "plan:order.11",
-          "orderDefinitionId": "order.11",
-          "difficulty": 2
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "w18",
@@ -539,23 +267,7 @@
       "tickModifier": -1,
       "weight": "轻",
       "note": "透骨钉轻细，tick 上限 -1",
-      "defaultSkillIds": [
-        "sk_hidden"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_hidden",
-          "id": "plan:order.06",
-          "orderDefinitionId": "order.06",
-          "difficulty": 3
-        },
-        {
-          "skillDefinitionId": "sk_hidden",
-          "id": "plan:order.12",
-          "orderDefinitionId": "order.12",
-          "difficulty": 3
-        }
-      ]
+      "skillSlotCapacity": 2
     }
   ],
   "skills": [
@@ -563,277 +275,505 @@
       "id": "sk_axe",
       "name": "力劈华山",
       "category": "axe_hammer",
-      "effect": "Damage",
-      "targetSide": "Enemy",
-      "targetMode": "Single",
-      "range": 1,
-      "value": 5,
-      "maxTargets": 1,
-      "allowSelf": false,
+      "kind": "Weapon",
       "note": "凝聚全身之力劈出一击，足以重创乃至当场击倒一名敌人。",
       "powerTiers": [
         {
-          "difficulty": 5,
+          "level": 1,
+          "minimumTotalJars": 2,
           "value": 5,
           "maxTargets": 1,
-          "minimumTotalJars": 2
+          "range": 1,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Single",
+          "allowSelf": false
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 7,
+          "maxTargets": 1,
+          "range": 1,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Single",
+          "allowSelf": false
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 9,
+          "maxTargets": 1,
+          "range": 1,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Single",
+          "allowSelf": false
         }
-      ],
-      "inventoryCopies": 6
+      ]
     },
     {
       "id": "sk_sword",
       "name": "剑气纵横",
       "category": "sword_blade",
-      "effect": "Damage",
-      "targetSide": "Enemy",
-      "targetMode": "Group",
-      "range": 2,
-      "value": 3,
-      "maxTargets": 1,
-      "allowSelf": false,
+      "kind": "Weapon",
       "note": "剑气横扫身前，射程内所有敌人同时受创。",
       "powerTiers": [
         {
-          "difficulty": 3,
+          "level": 1,
+          "minimumTotalJars": 2,
           "value": 3,
           "maxTargets": 1,
-          "minimumTotalJars": 2
+          "range": 2,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 5,
+          "maxTargets": 1,
+          "range": 2,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 7,
+          "maxTargets": 1,
+          "range": 2,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false
         }
-      ],
-      "inventoryCopies": 6
+      ]
     },
     {
       "id": "sk_dagger",
       "name": "点穴疗伤",
       "category": "short_weapon",
-      "effect": "Heal",
-      "targetSide": "Ally",
-      "targetMode": "Single",
-      "range": 1,
-      "value": 5,
-      "maxTargets": 1,
-      "allowSelf": true,
+      "kind": "Weapon",
       "note": "以短兵点穴、疏通气血，为一名己方角色恢复体力（不超过体力上限），也可对自己使用。",
       "powerTiers": [
         {
-          "difficulty": 5,
+          "level": 1,
+          "minimumTotalJars": 3,
           "value": 5,
           "maxTargets": 1,
-          "minimumTotalJars": 3
+          "range": 1,
+          "effect": "Heal",
+          "targetSide": "Ally",
+          "targetMode": "Single",
+          "allowSelf": true
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 5,
+          "value": 7,
+          "maxTargets": 1,
+          "range": 1,
+          "effect": "Heal",
+          "targetSide": "Ally",
+          "targetMode": "Single",
+          "allowSelf": true
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 7,
+          "value": 9,
+          "maxTargets": 1,
+          "range": 1,
+          "effect": "Heal",
+          "targetSide": "Ally",
+          "targetMode": "Single",
+          "allowSelf": true
         }
-      ],
-      "inventoryCopies": 6
+      ]
     },
     {
       "id": "sk_spear",
       "name": "一枪破阵",
       "category": "long_weapon",
-      "effect": "Damage",
-      "targetSide": "Enemy",
-      "targetMode": "Single",
-      "range": 3,
-      "value": 4,
-      "maxTargets": 1,
-      "allowSelf": false,
+      "kind": "Weapon",
       "note": "长枪突刺，射程远、力道沉猛，一击洞穿。",
       "powerTiers": [
         {
-          "difficulty": 4,
+          "level": 1,
+          "minimumTotalJars": 3,
           "value": 4,
           "maxTargets": 1,
-          "minimumTotalJars": 3
+          "range": 3,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Single",
+          "allowSelf": false
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 5,
+          "value": 6,
+          "maxTargets": 1,
+          "range": 3,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Single",
+          "allowSelf": false
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 7,
+          "value": 8,
+          "maxTargets": 1,
+          "range": 3,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Single",
+          "allowSelf": false
         }
-      ],
-      "inventoryCopies": 6
+      ]
     },
     {
       "id": "sk_bow",
       "name": "万箭齐发",
       "category": "bow_crossbow",
-      "effect": "Damage",
-      "targetSide": "Enemy",
-      "targetMode": "Group",
-      "range": 5,
-      "value": 2,
-      "maxTargets": 1,
-      "allowSelf": false,
+      "kind": "Weapon",
       "note": "箭雨覆盖全场，射程内所有敌人皆被波及；单点不高，胜在覆盖。",
       "powerTiers": [
         {
-          "difficulty": 2,
+          "level": 1,
+          "minimumTotalJars": 2,
           "value": 2,
           "maxTargets": 1,
-          "minimumTotalJars": 2
+          "range": 5,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 4,
+          "maxTargets": 1,
+          "range": 5,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 6,
+          "maxTargets": 1,
+          "range": 5,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false
         }
-      ],
-      "inventoryCopies": 6
+      ]
     },
     {
       "id": "sk_hidden",
       "name": "漫天花雨",
       "category": "hidden_weapon",
-      "effect": "Damage",
-      "targetSide": "Enemy",
-      "targetMode": "Random",
-      "range": 4,
-      "value": 3,
-      "maxTargets": 2,
-      "allowSelf": false,
+      "kind": "Weapon",
       "note": "暗器随手撒出，随机命中射程内最多两名敌人。",
       "powerTiers": [
         {
-          "difficulty": 3,
+          "level": 1,
+          "minimumTotalJars": 3,
           "value": 3,
           "maxTargets": 2,
-          "minimumTotalJars": 3
+          "range": 4,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 5,
+          "value": 5,
+          "maxTargets": 2,
+          "range": 4,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 7,
+          "value": 7,
+          "maxTargets": 3,
+          "range": 4,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false
         }
-      ],
-      "inventoryCopies": 6
+      ]
     },
     {
       "id": "sk_role_axe",
-      "name": "角色技·力劈华山",
+      "name": "崩山劲",
       "category": "axe_hammer",
-      "effect": "Damage",
-      "targetSide": "Enemy",
-      "targetMode": "Single",
-      "range": 1,
-      "value": 5,
-      "maxTargets": 1,
-      "allowSelf": false,
-      "note": "凝聚全身之力劈出一击，足以重创乃至当场击倒一名敌人。",
+      "kind": "Character",
+      "note": "角色技·崩山劲：凝聚内劲隔空震击一名敌人，重击可裂石开山。",
       "powerTiers": [
         {
-          "difficulty": 5,
-          "value": 5,
+          "level": 1,
+          "minimumTotalJars": 2,
+          "value": 4,
           "maxTargets": 1,
-          "minimumTotalJars": 2
+          "range": 2,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Single",
+          "allowSelf": false
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 6,
+          "maxTargets": 1,
+          "range": 2,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Single",
+          "allowSelf": false
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 8,
+          "maxTargets": 1,
+          "range": 2,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Single",
+          "allowSelf": false
         }
-      ],
-      "kind": "Character",
-      "defaultLevel": 1,
-      "inventoryCopies": 6
+      ]
     },
     {
       "id": "sk_role_sword",
-      "name": "角色技·剑气纵横",
+      "name": "剑心护体",
       "category": "sword_blade",
-      "effect": "Damage",
-      "targetSide": "Enemy",
-      "targetMode": "Group",
-      "range": 2,
-      "value": 3,
-      "maxTargets": 1,
-      "allowSelf": false,
-      "note": "剑气横扫身前，射程内所有敌人同时受创。",
+      "kind": "Character",
+      "note": "角色技·剑心护体：以剑意调息，为一名己方角色（含自己）恢复体力。",
       "powerTiers": [
         {
-          "difficulty": 3,
+          "level": 1,
+          "minimumTotalJars": 2,
           "value": 3,
           "maxTargets": 1,
-          "minimumTotalJars": 2
+          "range": 2,
+          "effect": "Heal",
+          "targetSide": "Ally",
+          "targetMode": "Single",
+          "allowSelf": true
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 5,
+          "maxTargets": 1,
+          "range": 2,
+          "effect": "Heal",
+          "targetSide": "Ally",
+          "targetMode": "Single",
+          "allowSelf": true
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 7,
+          "maxTargets": 1,
+          "range": 2,
+          "effect": "Heal",
+          "targetSide": "Ally",
+          "targetMode": "Single",
+          "allowSelf": true
         }
-      ],
-      "kind": "Character",
-      "defaultLevel": 1,
-      "inventoryCopies": 6
+      ]
     },
     {
       "id": "sk_role_dagger",
-      "name": "角色技·点穴疗伤",
+      "name": "淬毒飞刃",
       "category": "short_weapon",
-      "effect": "Heal",
-      "targetSide": "Ally",
-      "targetMode": "Single",
-      "range": 1,
-      "value": 5,
-      "maxTargets": 1,
-      "allowSelf": true,
-      "note": "以短兵点穴、疏通气血，为一名己方角色恢复体力（不超过体力上限），也可对自己使用。",
+      "kind": "Character",
+      "note": "角色技·淬毒飞刃：掷出淬毒短刃，随机命中射程内至多两名敌人。",
       "powerTiers": [
         {
-          "difficulty": 5,
-          "value": 5,
-          "maxTargets": 1,
-          "minimumTotalJars": 3
+          "level": 1,
+          "minimumTotalJars": 2,
+          "value": 2,
+          "maxTargets": 2,
+          "range": 3,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 4,
+          "maxTargets": 2,
+          "range": 3,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 6,
+          "maxTargets": 3,
+          "range": 3,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false
         }
-      ],
-      "kind": "Character",
-      "defaultLevel": 1,
-      "inventoryCopies": 6
+      ]
     },
     {
       "id": "sk_role_spear",
-      "name": "角色技·一枪破阵",
+      "name": "贯阵枪芒",
       "category": "long_weapon",
-      "effect": "Damage",
-      "targetSide": "Enemy",
-      "targetMode": "Single",
-      "range": 3,
-      "value": 4,
-      "maxTargets": 1,
-      "allowSelf": false,
-      "note": "长枪突刺，射程远、力道沉猛，一击洞穿。",
+      "kind": "Character",
+      "note": "角色技·贯阵枪芒：枪劲横扫身前，射程内所有敌人同时受创。",
       "powerTiers": [
         {
-          "difficulty": 4,
+          "level": 1,
+          "minimumTotalJars": 2,
+          "value": 2,
+          "maxTargets": 2,
+          "range": 2,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
           "value": 4,
-          "maxTargets": 1,
-          "minimumTotalJars": 3
+          "maxTargets": 2,
+          "range": 2,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 6,
+          "maxTargets": 3,
+          "range": 2,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false
         }
-      ],
-      "kind": "Character",
-      "defaultLevel": 1,
-      "inventoryCopies": 6
+      ]
     },
     {
       "id": "sk_role_bow",
-      "name": "角色技·万箭齐发",
+      "name": "穿云一箭",
       "category": "bow_crossbow",
-      "effect": "Damage",
-      "targetSide": "Enemy",
-      "targetMode": "Group",
-      "range": 5,
-      "value": 2,
-      "maxTargets": 1,
-      "allowSelf": false,
-      "note": "箭雨覆盖全场，射程内所有敌人皆被波及；单点不高，胜在覆盖。",
+      "kind": "Character",
+      "note": "角色技·穿云一箭：凝神远射一名敌人，射程极远。",
       "powerTiers": [
         {
-          "difficulty": 2,
-          "value": 2,
+          "level": 1,
+          "minimumTotalJars": 2,
+          "value": 4,
           "maxTargets": 1,
-          "minimumTotalJars": 2
+          "range": 5,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Single",
+          "allowSelf": false
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 6,
+          "maxTargets": 1,
+          "range": 5,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Single",
+          "allowSelf": false
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 8,
+          "maxTargets": 1,
+          "range": 5,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Single",
+          "allowSelf": false
         }
-      ],
-      "kind": "Character",
-      "defaultLevel": 1,
-      "inventoryCopies": 6
+      ]
     },
     {
       "id": "sk_role_hidden",
-      "name": "角色技·漫天花雨",
+      "name": "金针渡厄",
       "category": "hidden_weapon",
-      "effect": "Damage",
-      "targetSide": "Enemy",
-      "targetMode": "Random",
-      "range": 4,
-      "value": 3,
-      "maxTargets": 2,
-      "allowSelf": false,
-      "note": "暗器随手撒出，随机命中射程内最多两名敌人。",
+      "kind": "Character",
+      "note": "角色技·金针渡厄：以金针为至多两名己方角色（含自己）疗伤。",
       "powerTiers": [
         {
-          "difficulty": 3,
-          "value": 3,
+          "level": 1,
+          "minimumTotalJars": 2,
+          "value": 2,
           "maxTargets": 2,
-          "minimumTotalJars": 3
+          "range": 2,
+          "effect": "Heal",
+          "targetSide": "Ally",
+          "targetMode": "Group",
+          "allowSelf": true
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 4,
+          "maxTargets": 2,
+          "range": 2,
+          "effect": "Heal",
+          "targetSide": "Ally",
+          "targetMode": "Group",
+          "allowSelf": true
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 6,
+          "maxTargets": 3,
+          "range": 2,
+          "effect": "Heal",
+          "targetSide": "Ally",
+          "targetMode": "Group",
+          "allowSelf": true
         }
-      ],
-      "kind": "Character",
-      "defaultLevel": 1,
-      "inventoryCopies": 6
+      ]
     }
   ],
   "shapeCatalog": {
@@ -1126,20 +1066,18 @@
           "liquid": "Yin",
           "count": 2
         }
-      ],
-      "difficulty": 5
+      ]
     },
     {
       "definitionId": "order.02",
-      "type": "B",
+      "type": "A",
       "requirements": [
         {
           "shape": "fire",
           "liquid": "Yang",
           "count": 2
         }
-      ],
-      "difficulty": 3
+      ]
     },
     {
       "definitionId": "order.03",
@@ -1150,20 +1088,18 @@
           "liquid": "Yin",
           "count": 3
         }
-      ],
-      "difficulty": 5
+      ]
     },
     {
       "definitionId": "order.04",
-      "type": "B",
+      "type": "A",
       "requirements": [
         {
           "shape": "metal",
           "liquid": "Yang",
           "count": 3
         }
-      ],
-      "difficulty": 4
+      ]
     },
     {
       "definitionId": "order.05",
@@ -1174,12 +1110,11 @@
           "liquid": "Yin",
           "count": 2
         }
-      ],
-      "difficulty": 2
+      ]
     },
     {
       "definitionId": "order.06",
-      "type": "B",
+      "type": "A",
       "requirements": [
         {
           "shape": "water",
@@ -1191,8 +1126,7 @@
           "liquid": "Yang",
           "count": 2
         }
-      ],
-      "difficulty": 3
+      ]
     },
     {
       "definitionId": "order.07",
@@ -1208,12 +1142,11 @@
           "liquid": "Yang",
           "count": 2
         }
-      ],
-      "difficulty": 5
+      ]
     },
     {
       "definitionId": "order.08",
-      "type": "B",
+      "type": "A",
       "requirements": [
         {
           "shape": "earth",
@@ -1225,8 +1158,7 @@
           "liquid": "Yin",
           "count": 2
         }
-      ],
-      "difficulty": 3
+      ]
     },
     {
       "definitionId": "order.09",
@@ -1242,12 +1174,11 @@
           "liquid": "Yin",
           "count": 3
         }
-      ],
-      "difficulty": 5
+      ]
     },
     {
       "definitionId": "order.10",
-      "type": "B",
+      "type": "A",
       "requirements": [
         {
           "shape": "earth",
@@ -1259,8 +1190,7 @@
           "liquid": "Yang",
           "count": 3
         }
-      ],
-      "difficulty": 4
+      ]
     },
     {
       "definitionId": "order.11",
@@ -1281,12 +1211,11 @@
           "liquid": "Yin",
           "count": 4
         }
-      ],
-      "difficulty": 2
+      ]
     },
     {
       "definitionId": "order.12",
-      "type": "B",
+      "type": "A",
       "requirements": [
         {
           "shape": "fire",
@@ -1303,8 +1232,7 @@
           "liquid": "Yang",
           "count": 3
         }
-      ],
-      "difficulty": 3
+      ]
     }
   ],
   "roles": [
@@ -1329,21 +1257,10 @@
           "prod.wood.liquid.yin"
         ],
         "workbenchId": "wb.main.wood",
-        "orderId": "order.01",
         "currentWeaponId": "w01",
         "reserveWeaponId": "w02"
       },
-      "defaultSkillIds": [
-        "sk_role_axe"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_axe",
-          "id": "role:c01:order.01",
-          "orderDefinitionId": "order.01",
-          "difficulty": 5
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "c02",
@@ -1366,21 +1283,10 @@
           "prod.fire.liquid.yang"
         ],
         "workbenchId": "wb.main.fire",
-        "orderId": "order.02",
         "currentWeaponId": "w02",
         "reserveWeaponId": "w03"
       },
-      "defaultSkillIds": [
-        "sk_role_sword"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_sword",
-          "id": "role:c02:order.02",
-          "orderDefinitionId": "order.02",
-          "difficulty": 3
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "c03",
@@ -1403,21 +1309,10 @@
           "prod.earth.liquid.yin"
         ],
         "workbenchId": "wb.main.earth",
-        "orderId": "order.03",
         "currentWeaponId": "w03",
         "reserveWeaponId": "w04"
       },
-      "defaultSkillIds": [
-        "sk_role_dagger"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_dagger",
-          "id": "role:c03:order.03",
-          "orderDefinitionId": "order.03",
-          "difficulty": 5
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "c04",
@@ -1440,21 +1335,10 @@
           "prod.metal.liquid.yang"
         ],
         "workbenchId": "wb.main.fire",
-        "orderId": "order.04",
         "currentWeaponId": "w08",
         "reserveWeaponId": "w14"
       },
-      "defaultSkillIds": [
-        "sk_role_spear"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_spear",
-          "id": "role:c04:order.04",
-          "orderDefinitionId": "order.04",
-          "difficulty": 4
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "c05",
@@ -1477,21 +1361,10 @@
           "prod.water.liquid.yin"
         ],
         "workbenchId": "wb.main.wood",
-        "orderId": "order.05",
         "currentWeaponId": "w14",
         "reserveWeaponId": "w15"
       },
-      "defaultSkillIds": [
-        "sk_role_bow"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_bow",
-          "id": "role:c05:order.05",
-          "orderDefinitionId": "order.05",
-          "difficulty": 2
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "c06",
@@ -1514,21 +1387,10 @@
           "prod.wood.liquid.yang"
         ],
         "workbenchId": "wb.main.wood",
-        "orderId": "order.06",
         "currentWeaponId": "w18",
         "reserveWeaponId": "w05"
       },
-      "defaultSkillIds": [
-        "sk_role_hidden"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_hidden",
-          "id": "role:c06:order.06",
-          "orderDefinitionId": "order.06",
-          "difficulty": 3
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "c07",
@@ -1551,21 +1413,10 @@
           "prod.fire.liquid.yin"
         ],
         "workbenchId": "wb.main.fire",
-        "orderId": "order.09",
         "currentWeaponId": "w03",
         "reserveWeaponId": "w04"
       },
-      "defaultSkillIds": [
-        "sk_role_dagger"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_dagger",
-          "id": "role:c07:order.09",
-          "orderDefinitionId": "order.09",
-          "difficulty": 5
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "c08",
@@ -1588,21 +1439,10 @@
           "prod.earth.liquid.yang"
         ],
         "workbenchId": "wb.main.earth",
-        "orderId": "order.10",
         "currentWeaponId": "w08",
         "reserveWeaponId": "w09"
       },
-      "defaultSkillIds": [
-        "sk_role_spear"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_spear",
-          "id": "role:c08:order.10",
-          "orderDefinitionId": "order.10",
-          "difficulty": 4
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "c09",
@@ -1625,21 +1465,10 @@
           "prod.metal.liquid.yin"
         ],
         "workbenchId": "wb.main.fire",
-        "orderId": "order.08",
         "currentWeaponId": "w11",
         "reserveWeaponId": "w12"
       },
-      "defaultSkillIds": [
-        "sk_role_sword"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_sword",
-          "id": "role:c09:order.08",
-          "orderDefinitionId": "order.08",
-          "difficulty": 3
-        }
-      ]
+      "skillSlotCapacity": 2
     },
     {
       "id": "c10",
@@ -1662,761 +1491,10 @@
           "prod.water.liquid.yang"
         ],
         "workbenchId": "wb.main.wood",
-        "orderId": "order.06",
         "currentWeaponId": "w12",
         "reserveWeaponId": "w15"
       },
-      "defaultSkillIds": [
-        "sk_role_hidden"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_hidden",
-          "id": "role:c10:order.06",
-          "orderDefinitionId": "order.06",
-          "difficulty": 3
-        }
-      ]
-    },
-    {
-      "id": "c11",
-      "name": "铁山靠",
-      "persona": "膀大腰圆，靠一身横肉硬扛",
-      "maxHp": 13,
-      "baseTick": 10,
-      "weaponCategories": [
-        "axe_hammer",
-        "sword_blade"
-      ],
-      "world": {
-        "shape": "wood",
-        "liquid": "Yin",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.wood.jar.yin",
-          "prod.wood.liquid.yin"
-        ],
-        "workbenchId": "wb.main.wood",
-        "orderId": "order.09",
-        "currentWeaponId": "w13",
-        "reserveWeaponId": "w14"
-      },
-      "defaultSkillIds": [
-        "sk_role_dagger"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_dagger",
-          "id": "role:c11:order.09",
-          "orderDefinitionId": "order.09",
-          "difficulty": 5
-        }
-      ]
-    },
-    {
-      "id": "c12",
-      "name": "白无涯",
-      "persona": "剑走轻灵，一招快过一招",
-      "maxHp": 9,
-      "baseTick": 7,
-      "weaponCategories": [
-        "sword_blade",
-        "short_weapon"
-      ],
-      "world": {
-        "shape": "fire",
-        "liquid": "Yang",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.fire.jar.yang",
-          "prod.fire.liquid.yang"
-        ],
-        "workbenchId": "wb.main.fire",
-        "orderId": "order.07",
-        "currentWeaponId": "w15",
-        "reserveWeaponId": "w03"
-      },
-      "defaultSkillIds": [
-        "sk_role_axe"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_axe",
-          "id": "role:c12:order.07",
-          "orderDefinitionId": "order.07",
-          "difficulty": 5
-        }
-      ]
-    },
-    {
-      "id": "c13",
-      "name": "独孤行",
-      "persona": "孤剑独行，宁折不弯",
-      "maxHp": 10,
-      "baseTick": 8,
-      "weaponCategories": [
-        "sword_blade",
-        "long_weapon"
-      ],
-      "world": {
-        "shape": "earth",
-        "liquid": "Yin",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.earth.jar.yin",
-          "prod.earth.liquid.yin"
-        ],
-        "workbenchId": "wb.main.earth",
-        "orderId": "order.08",
-        "currentWeaponId": "w03",
-        "reserveWeaponId": "w04"
-      },
-      "defaultSkillIds": [
-        "sk_role_sword"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_sword",
-          "id": "role:c13:order.08",
-          "orderDefinitionId": "order.08",
-          "difficulty": 3
-        }
-      ]
-    },
-    {
-      "id": "c14",
-      "name": "霸天锤",
-      "persona": "憨直暴烈，抡起锤子不管不顾",
-      "maxHp": 12,
-      "baseTick": 10,
-      "weaponCategories": [
-        "axe_hammer",
-        "long_weapon"
-      ],
-      "world": {
-        "shape": "metal",
-        "liquid": "Yang",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.metal.jar.yang",
-          "prod.metal.liquid.yang"
-        ],
-        "workbenchId": "wb.main.fire",
-        "orderId": "order.12",
-        "currentWeaponId": "w02",
-        "reserveWeaponId": "w07"
-      },
-      "defaultSkillIds": [
-        "sk_role_hidden"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_hidden",
-          "id": "role:c14:order.12",
-          "orderDefinitionId": "order.12",
-          "difficulty": 3
-        }
-      ]
-    },
-    {
-      "id": "c15",
-      "name": "陆青锋",
-      "persona": "名门正派，剑法堂堂正正",
-      "maxHp": 11,
-      "baseTick": 9,
-      "weaponCategories": [
-        "sword_blade",
-        "long_weapon"
-      ],
-      "world": {
-        "shape": "water",
-        "liquid": "Yin",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.water.jar.yin",
-          "prod.water.liquid.yin"
-        ],
-        "workbenchId": "wb.main.wood",
-        "orderId": "order.05",
-        "currentWeaponId": "w07",
-        "reserveWeaponId": "w08"
-      },
-      "defaultSkillIds": [
-        "sk_role_bow"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_bow",
-          "id": "role:c15:order.05",
-          "orderDefinitionId": "order.05",
-          "difficulty": 2
-        }
-      ]
-    },
-    {
-      "id": "c16",
-      "name": "霍流星",
-      "persona": "使软兵的江湖浪子，谁都摸不准他的路数",
-      "maxHp": 9,
-      "baseTick": 8,
-      "weaponCategories": [
-        "hidden_weapon",
-        "long_weapon"
-      ],
-      "world": {
-        "shape": "wood",
-        "liquid": "Yang",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.wood.jar.yang",
-          "prod.wood.liquid.yang"
-        ],
-        "workbenchId": "wb.main.wood",
-        "orderId": "order.06",
-        "currentWeaponId": "w12",
-        "reserveWeaponId": "w16"
-      },
-      "defaultSkillIds": [
-        "sk_role_hidden"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_hidden",
-          "id": "role:c16:order.06",
-          "orderDefinitionId": "order.06",
-          "difficulty": 3
-        }
-      ]
-    },
-    {
-      "id": "c17",
-      "name": "花间影",
-      "persona": "女子侠客，短刃贴身，快如惊鸿",
-      "maxHp": 8,
-      "baseTick": 7,
-      "weaponCategories": [
-        "short_weapon",
-        "hidden_weapon"
-      ],
-      "world": {
-        "shape": "fire",
-        "liquid": "Yin",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.fire.jar.yin",
-          "prod.fire.liquid.yin"
-        ],
-        "workbenchId": "wb.main.fire",
-        "orderId": "order.09",
-        "currentWeaponId": "w15",
-        "reserveWeaponId": "w18"
-      },
-      "defaultSkillIds": [
-        "sk_role_dagger"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_dagger",
-          "id": "role:c17:order.09",
-          "orderDefinitionId": "order.09",
-          "difficulty": 5
-        }
-      ]
-    },
-    {
-      "id": "c18",
-      "name": "陈铁枪",
-      "persona": "行伍出身，长枪挑得稳准狠",
-      "maxHp": 12,
-      "baseTick": 9,
-      "weaponCategories": [
-        "long_weapon",
-        "axe_hammer"
-      ],
-      "world": {
-        "shape": "earth",
-        "liquid": "Yang",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.earth.jar.yang",
-          "prod.earth.liquid.yang"
-        ],
-        "workbenchId": "wb.main.earth",
-        "orderId": "order.10",
-        "currentWeaponId": "w16",
-        "reserveWeaponId": "w01"
-      },
-      "defaultSkillIds": [
-        "sk_role_spear"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_spear",
-          "id": "role:c18:order.10",
-          "orderDefinitionId": "order.10",
-          "difficulty": 4
-        }
-      ]
-    },
-    {
-      "id": "c19",
-      "name": "南宫逸",
-      "persona": "世家公子，剑气纵横又不失从容",
-      "maxHp": 10,
-      "baseTick": 8,
-      "weaponCategories": [
-        "sword_blade",
-        "bow_crossbow"
-      ],
-      "world": {
-        "shape": "metal",
-        "liquid": "Yin",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.metal.jar.yin",
-          "prod.metal.liquid.yin"
-        ],
-        "workbenchId": "wb.main.fire",
-        "orderId": "order.08",
-        "currentWeaponId": "w03",
-        "reserveWeaponId": "w04"
-      },
-      "defaultSkillIds": [
-        "sk_role_sword"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_sword",
-          "id": "role:c19:order.08",
-          "orderDefinitionId": "order.08",
-          "difficulty": 3
-        }
-      ]
-    },
-    {
-      "id": "c20",
-      "name": "秦重",
-      "persona": "一刀断岳，力道刚猛无俦",
-      "maxHp": 12,
-      "baseTick": 9,
-      "weaponCategories": [
-        "sword_blade",
-        "axe_hammer"
-      ],
-      "world": {
-        "shape": "water",
-        "liquid": "Yang",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.water.jar.yang",
-          "prod.water.liquid.yang"
-        ],
-        "workbenchId": "wb.main.wood",
-        "orderId": "order.10",
-        "currentWeaponId": "w02",
-        "reserveWeaponId": "w03"
-      },
-      "defaultSkillIds": [
-        "sk_role_spear"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_spear",
-          "id": "role:c20:order.10",
-          "orderDefinitionId": "order.10",
-          "difficulty": 4
-        }
-      ]
-    },
-    {
-      "id": "c21",
-      "name": "百里追",
-      "persona": "轻功卓绝，专取人性命于无形",
-      "maxHp": 8,
-      "baseTick": 7,
-      "weaponCategories": [
-        "short_weapon",
-        "sword_blade"
-      ],
-      "world": {
-        "shape": "wood",
-        "liquid": "Yin",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.wood.jar.yin",
-          "prod.wood.liquid.yin"
-        ],
-        "workbenchId": "wb.main.wood",
-        "orderId": "order.11",
-        "currentWeaponId": "w05",
-        "reserveWeaponId": "w06"
-      },
-      "defaultSkillIds": [
-        "sk_role_bow"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_bow",
-          "id": "role:c21:order.11",
-          "orderDefinitionId": "order.11",
-          "difficulty": 2
-        }
-      ]
-    },
-    {
-      "id": "c22",
-      "name": "周铁布",
-      "persona": "一身横练功夫，最能耗",
-      "maxHp": 13,
-      "baseTick": 10,
-      "weaponCategories": [
-        "axe_hammer",
-        "sword_blade"
-      ],
-      "world": {
-        "shape": "fire",
-        "liquid": "Yang",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.fire.jar.yang",
-          "prod.fire.liquid.yang"
-        ],
-        "workbenchId": "wb.main.fire",
-        "orderId": "order.02",
-        "currentWeaponId": "w04",
-        "reserveWeaponId": "w13"
-      },
-      "defaultSkillIds": [
-        "sk_role_sword"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_sword",
-          "id": "role:c22:order.02",
-          "orderDefinitionId": "order.02",
-          "difficulty": 3
-        }
-      ]
-    },
-    {
-      "id": "c23",
-      "name": "温玉",
-      "persona": "绵里藏针，看着温和下手极准",
-      "maxHp": 9,
-      "baseTick": 8,
-      "weaponCategories": [
-        "short_weapon",
-        "hidden_weapon"
-      ],
-      "world": {
-        "shape": "earth",
-        "liquid": "Yin",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.earth.jar.yin",
-          "prod.earth.liquid.yin"
-        ],
-        "workbenchId": "wb.main.earth",
-        "orderId": "order.03",
-        "currentWeaponId": "w15",
-        "reserveWeaponId": "w18"
-      },
-      "defaultSkillIds": [
-        "sk_role_dagger"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_dagger",
-          "id": "role:c23:order.03",
-          "orderDefinitionId": "order.03",
-          "difficulty": 5
-        }
-      ]
-    },
-    {
-      "id": "c24",
-      "name": "薛神射",
-      "persona": "箭无虚发，远处取人首级",
-      "maxHp": 9,
-      "baseTick": 9,
-      "weaponCategories": [
-        "bow_crossbow",
-        "hidden_weapon"
-      ],
-      "world": {
-        "shape": "metal",
-        "liquid": "Yang",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.metal.jar.yang",
-          "prod.metal.liquid.yang"
-        ],
-        "workbenchId": "wb.main.fire",
-        "orderId": "order.04",
-        "currentWeaponId": "w18",
-        "reserveWeaponId": "w09"
-      },
-      "defaultSkillIds": [
-        "sk_role_spear"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_spear",
-          "id": "role:c24:order.04",
-          "orderDefinitionId": "order.04",
-          "difficulty": 4
-        }
-      ]
-    },
-    {
-      "id": "c25",
-      "name": "慕容寒",
-      "persona": "枪剑双绝，攻守兼备",
-      "maxHp": 11,
-      "baseTick": 8,
-      "weaponCategories": [
-        "long_weapon",
-        "sword_blade"
-      ],
-      "world": {
-        "shape": "water",
-        "liquid": "Yin",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.water.jar.yin",
-          "prod.water.liquid.yin"
-        ],
-        "workbenchId": "wb.main.wood",
-        "orderId": "order.05",
-        "currentWeaponId": "w03",
-        "reserveWeaponId": "w04"
-      },
-      "defaultSkillIds": [
-        "sk_role_bow"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_bow",
-          "id": "role:c25:order.05",
-          "orderDefinitionId": "order.05",
-          "difficulty": 2
-        }
-      ]
-    },
-    {
-      "id": "c26",
-      "name": "阿飞",
-      "persona": "流浪刀客，快刀求生",
-      "maxHp": 9,
-      "baseTick": 7,
-      "weaponCategories": [
-        "short_weapon",
-        "sword_blade"
-      ],
-      "world": {
-        "shape": "wood",
-        "liquid": "Yang",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.wood.jar.yang",
-          "prod.wood.liquid.yang"
-        ],
-        "workbenchId": "wb.main.wood",
-        "orderId": "order.06",
-        "currentWeaponId": "w04",
-        "reserveWeaponId": "w05"
-      },
-      "defaultSkillIds": [
-        "sk_role_hidden"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_hidden",
-          "id": "role:c26:order.06",
-          "orderDefinitionId": "order.06",
-          "difficulty": 3
-        }
-      ]
-    },
-    {
-      "id": "c27",
-      "name": "洪七",
-      "persona": "豪气干云，大开大合",
-      "maxHp": 12,
-      "baseTick": 9,
-      "weaponCategories": [
-        "sword_blade",
-        "axe_hammer"
-      ],
-      "world": {
-        "shape": "fire",
-        "liquid": "Yin",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.fire.jar.yin",
-          "prod.fire.liquid.yin"
-        ],
-        "workbenchId": "wb.main.fire",
-        "orderId": "order.09",
-        "currentWeaponId": "w03",
-        "reserveWeaponId": "w04"
-      },
-      "defaultSkillIds": [
-        "sk_role_dagger"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_dagger",
-          "id": "role:c27:order.09",
-          "orderDefinitionId": "order.09",
-          "difficulty": 5
-        }
-      ]
-    },
-    {
-      "id": "c28",
-      "name": "段无影",
-      "persona": "暗器与毒手并用，防不胜防",
-      "maxHp": 8,
-      "baseTick": 7,
-      "weaponCategories": [
-        "hidden_weapon",
-        "short_weapon"
-      ],
-      "world": {
-        "shape": "earth",
-        "liquid": "Yang",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.earth.jar.yang",
-          "prod.earth.liquid.yang"
-        ],
-        "workbenchId": "wb.main.earth",
-        "orderId": "order.10",
-        "currentWeaponId": "w12",
-        "reserveWeaponId": "w15"
-      },
-      "defaultSkillIds": [
-        "sk_role_spear"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_spear",
-          "id": "role:c28:order.10",
-          "orderDefinitionId": "order.10",
-          "difficulty": 4
-        }
-      ]
-    },
-    {
-      "id": "c29",
-      "name": "司徒远",
-      "persona": "站得远、看得清，远程调度全场",
-      "maxHp": 10,
-      "baseTick": 9,
-      "weaponCategories": [
-        "bow_crossbow",
-        "long_weapon"
-      ],
-      "world": {
-        "shape": "metal",
-        "liquid": "Yin",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.metal.jar.yin",
-          "prod.metal.liquid.yin"
-        ],
-        "workbenchId": "wb.main.fire",
-        "orderId": "order.08",
-        "currentWeaponId": "w16",
-        "reserveWeaponId": "w17"
-      },
-      "defaultSkillIds": [
-        "sk_role_sword"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_sword",
-          "id": "role:c29:order.08",
-          "orderDefinitionId": "order.08",
-          "difficulty": 3
-        }
-      ]
-    },
-    {
-      "id": "c30",
-      "name": "莫千军",
-      "persona": "万夫莫敌，重兵压阵",
-      "maxHp": 13,
-      "baseTick": 10,
-      "weaponCategories": [
-        "axe_hammer",
-        "long_weapon"
-      ],
-      "world": {
-        "shape": "water",
-        "liquid": "Yang",
-        "resourceZoneInitialCapacity": 6
-      },
-      "defaults": {
-        "producerIds": [
-          "prod.water.jar.yang",
-          "prod.water.liquid.yang"
-        ],
-        "workbenchId": "wb.main.wood",
-        "orderId": "order.12",
-        "currentWeaponId": "w16",
-        "reserveWeaponId": "w01"
-      },
-      "defaultSkillIds": [
-        "sk_role_hidden"
-      ],
-      "defaultSkillOrderPlans": [
-        {
-          "skillDefinitionId": "sk_role_hidden",
-          "id": "role:c30:order.12",
-          "orderDefinitionId": "order.12",
-          "difficulty": 3
-        }
-      ]
+      "skillSlotCapacity": 2
     }
   ]
 }

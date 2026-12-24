@@ -4,7 +4,7 @@ namespace AtbDuel.Kernel.Tests;
 
 /// <summary>
 /// The frozen prototype trace remains an archival reference for movement, attacks and the
-/// original weapon-consuming skill mechanic. ADR-0031 intentionally replaces that skill path
+/// original weapon-consuming skill mechanic. The current design intentionally replaces that skill path
 /// with owner-scoped SkillInstances and resource-backed order plans, so the old full-duel trace
 /// is no longer a valid behavioral oracle for the current skill system.
 /// </summary>

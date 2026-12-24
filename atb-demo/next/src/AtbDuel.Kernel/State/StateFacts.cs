@@ -355,20 +355,6 @@ internal static class ActionSourceDeriver
             }
             else if (action.ActionId == BaselineActions.CombatUseSkill)
             {
-                // Compatibility source for old order-bound content. It enters the same action
-                // implementation, but new content uses the SkillInstance-owned branch below.
-                foreach (var record in state.Registry.Records
-                             .Where(record => record.Kind == RegistryRecordKind.AbilitySource
-                                 && record.OwnerSubject == StateSubjects.Unit(actorId)
-                                 && record.AbilityKind == AbilitySourceKind.OrderSkill
-                                 && record.OrderId is not null)
-                             .OrderBy(record => record.Subject, StringComparer.Ordinal))
-                {
-                    var fact = state.Facts.Query(record.Subject);
-                    if (fact.Exists && !fact.Dead && !fact.Frozen && !fact.Lost && record.OrderId is int orderId)
-                        Add(BaselineActions.CombatOrder, "legacy-order-binding", orderId, record.Subject);
-                }
-
                 foreach (var record in state.Registry.Records
                              .Where(record => record.Kind == RegistryRecordKind.AbilitySource
                                  && record.OwnerSubject == StateSubjects.Unit(actorId)
@@ -382,25 +368,6 @@ internal static class ActionSourceDeriver
                     {
                         Add(action.ActionId, "skill-order", subject: record.Subject,
                             skill: record.Skill);
-                    }
-                }
-            }
-            else if (action.ActionId == BaselineActions.CombatOrder)
-            {
-                foreach (var record in state.Registry.Records)
-                {
-                    if (record.Kind != RegistryRecordKind.AbilitySource
-                        || record.AbilityKind != AbilitySourceKind.OrderSkill
-                        || record.OwnerSubject != StateSubjects.Unit(actorId)
-                        || record.OrderId is not int orderId)
-                    {
-                        continue;
-                    }
-
-                    var fact = state.Facts.Query(record.Subject);
-                    if (fact.Exists && !fact.Dead && !fact.Frozen && !fact.Lost)
-                    {
-                        Add(action.ActionId, "order-skill", orderId, record.Subject);
                     }
                 }
             }

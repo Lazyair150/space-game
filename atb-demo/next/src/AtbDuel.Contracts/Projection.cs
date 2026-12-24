@@ -103,8 +103,6 @@ public sealed record ProjectedOrderRequirement(string Shape, int Liquid, int Cou
 public sealed record ProjectedOrderParameters
 {
     public required int Type { get; init; }
-    public required int Difficulty { get; init; }
-    public string? SkillId { get; init; }
     public required IReadOnlyList<ProjectedOrderRequirement> Requirements { get; init; }
 }
 
@@ -387,6 +385,8 @@ public sealed record ProjectedOrderSkill
 {
     public required string SkillId { get; init; }
     public required string Name { get; init; }
+    /// <summary>Skill effect level (1..3) resolved from the delivered order's total Jar demand.</summary>
+    public int Level { get; init; }
     public required ProjectedSkillEffect Effect { get; init; }
     public required ProjectedSkillTargetSide TargetSide { get; init; }
     public required ProjectedSkillTargetMode TargetMode { get; init; }
@@ -432,34 +432,28 @@ public sealed record OwnerDomainProjection
     public required IReadOnlyList<ProjectedDomainEvent> DomainEvents { get; init; }
 }
 
-/// <summary>One resource order recipe owned by a concrete skill instance.</summary>
-public sealed record ProjectedSkillOrderPlan
+/// <summary>
+/// One player-configured order instance owned by a concrete skill instance. Its requirements
+/// are editable; TotalJars and ResolvedLevel are computed by the authority (Level 0 = below Lv.1).
+/// </summary>
+public sealed record ProjectedSkillOrderInstance
 {
     public required string Id { get; init; }
-    public required string OrderDefinitionId { get; init; }
-    /// <summary>Legacy difficulty metadata. Effective skill level is selected from the delivered order's Jar demand.</summary>
-    public required int Difficulty { get; init; }
-    public required int EffectValue { get; init; }
-    public required int MaxTargets { get; init; }
-    public required int MinimumTotalJars { get; init; }
-    public int Range { get; init; }
-    public string? Effect { get; init; }
-    public string? TargetSide { get; init; }
-    public string? TargetMode { get; init; }
-    public decimal? EffectMultiplier { get; init; }
-    public bool AllowSelf { get; init; }
+    public required IReadOnlyList<ProjectedOrderRequirement> Requirements { get; init; }
+    public bool Enabled { get; init; } = true;
+    public required int TotalJars { get; init; }
+    public required int ResolvedLevel { get; init; }
+    public ProjectedOrderSkill? ResolvedEffect { get; init; }
 }
 
-/// <summary>Owner-only identity and plan list for one concrete skill instance.</summary>
+/// <summary>Owner-only identity and configured order instances for one concrete skill instance.</summary>
 public sealed record ProjectedSkillInstance
 {
     public required string Id { get; init; }
     public required string DefinitionId { get; init; }
     public required string Name { get; init; }
     public string Kind { get; init; } = "Weapon";
-    /// <summary>Legacy instance metadata; not the effective skill level for any order.</summary>
-    public int Level { get; init; } = 1;
-    public required IReadOnlyList<ProjectedSkillOrderPlan> OrderPlans { get; init; }
+    public required IReadOnlyList<ProjectedSkillOrderInstance> Orders { get; init; }
 }
 
 /// <summary>Owner-only view of one fixed-capacity installation slot.</summary>
@@ -533,7 +527,7 @@ public sealed record ProjectedEvent
     public int? TotalJars { get; init; }
     public int? ActualCost { get; init; }
     public string? SkillInstanceId { get; init; }
-    public string? SkillOrderPlanId { get; init; }
+    public string? SkillOrderInstanceId { get; init; }
     public int? EventCount { get; init; }
     public int? FromVersion { get; init; }
     public int? ToVersion { get; init; }

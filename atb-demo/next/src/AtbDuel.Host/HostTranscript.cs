@@ -42,6 +42,7 @@ internal sealed class HostTranscript
             HostPreparationOperation.SetSlot => "prep.setSlot",
             HostPreparationOperation.ClearSlot => "prep.clearSlot",
             HostPreparationOperation.SetPosition => "prep.setPosition",
+            HostPreparationOperation.ConfigureSkillOrders => "prep.configureSkillOrders",
             HostPreparationOperation.Lock => "prep.lock",
             _ => null,
         };
@@ -54,7 +55,9 @@ internal sealed class HostTranscript
             tag,
             SlotIndex: request.SlotIndex,
             Selection: request.Selection,
-            Cell: request.Cell));
+            Cell: request.Cell,
+            SkillInstanceId: request.SkillInstanceId,
+            SkillOrders: request.SkillOrders));
     }
 
     public void RecordIntent(PlayerSide seat, IntentKind kind, ActionPlan? plan, int? unitId, int? newTarget)

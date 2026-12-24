@@ -227,18 +227,6 @@ public sealed class StateOntologyTests
 
         Assert.True(match.SetFrozen(pending, false));
         Assert.Contains(match.DeriveActionSources(pending), candidate => candidate.ActionId == BaselineActions.CombatAttack);
-        Assert.DoesNotContain(match.DeriveActionSources(pending), candidate => candidate.ActionId == BaselineActions.CombatOrder);
-    }
-
-    [Fact]
-    public void Installed_order_is_a_pushed_source_and_absent_when_not_installed()
-    {
-        var plain = Start();
-        Assert.DoesNotContain(plain.DeriveActionSources(Id(1)), candidate => candidate.ActionId == BaselineActions.CombatOrder);
-
-        var installed = Start(registerOrder: true);
-        Assert.Contains(installed.DeriveActionSources(Id(1)), candidate =>
-            candidate.ActionId == BaselineActions.CombatOrder && candidate.OrderId == 77);
     }
 
     [Fact]
@@ -309,66 +297,6 @@ public sealed class StateOntologyTests
 
         public OrderActionExecution ExecuteOrder(OrderActionRequest request)
             => new(OrderActionOutcome.Delivered, 2, 2, 3, 2) { Skill = Skill, Stages = Stages };
-    }
-
-    [Fact]
-    public void Order_stage_transitions_accrue_on_the_registered_order_instance_subject()
-    {
-        var port = new StageReportingOrderPort();
-        var match = KernelMatch.Create(
-            3,
-            [
-                UnitSeed.Battle(1, KernelSide.Player0, 1, 1, 10),
-                UnitSeed.Battle(4, KernelSide.Player1, 4, 100, 20),
-            ],
-            orderActions: port);
-        Assert.True(match.RegisterOrderAbility(1, 77));
-        Assert.True(match.BeginBattle());
-        for (var i = 0; i < 20 && match.State.Battle.PendingUnitId is null; i++)
-        {
-            Assert.True(match.AdvanceTick());
-        }
-
-        Assert.Equal(Id(1), match.State.Battle.PendingUnitId);
-        var orderSubject = StateSubjects.OrderRun(Id(1), 77);
-        Assert.True(match.State.Registry.Find(orderSubject) is { Kind: RegistryRecordKind.OrderExecution, OrderId: 77 });
-        Assert.True(match.State.Facts.Query(orderSubject).Exists);
-        Assert.Null(match.State.Facts.Find(orderSubject, StateFactKind.OrderStage));
-
-        var submitted = match.SubmitPlan(new KernelPlan([
-            new PlanStep(BaselineActions.CombatOrder, null, 77, "1.2.3"),
-        ]));
-        Assert.True(submitted.Accepted, submitted.Reject?.ToString());
-
-        var record = match.State.Registry.Find(orderSubject);
-        Assert.Equal(77, record!.OrderId);
-        var fact = match.State.Facts.Find(orderSubject, StateFactKind.OrderStage);
-        Assert.NotNull(fact);
-        Assert.Equal(StateFactVisibility.OwnerPrivate, fact!.Visibility);
-        Assert.Equal("order-macro", fact.Source);
-        Assert.Equal(OrderStageState.Gate, fact.OrderStage!.State);
-        Assert.Equal(2, fact.OrderStage.StageIndex);
-
-        var reachedEntries = match.Events.Where(e => e.Event is OrderStageReached).ToArray();
-        var reached = reachedEntries.Select(e => (OrderStageReached)e.Event).ToArray();
-        Assert.Equal(
-            [OrderStageState.Created, OrderStageState.Operating, OrderStageState.Gate],
-            reached.Select(e => e.Stage.State).ToArray());
-        Assert.All(reached, e => Assert.Equal((Id(1), 77), (e.Actor, e.OrderId)));
-
-        // Causal chain: action step -> stage events -> order-stage fact cites its own stage event.
-        var orderStepEntry = match.Events.Last(e => e.Event is ActionStepExecuted { ActionId: BaselineActions.CombatOrder });
-        Assert.Equal(orderStepEntry.Sequence, reachedEntries[0].CauseEventId);
-        Assert.Equal(reachedEntries[0].Sequence, reachedEntries[1].CauseEventId);
-        Assert.Equal(reachedEntries[1].Sequence, reachedEntries[2].CauseEventId);
-        Assert.Equal(reachedEntries[^1].Sequence, fact.CauseEventId);
-
-        // Owner-private audience; no public projection fields leak order id/progress.
-        var description = reached[0].Describe();
-        Assert.Equal((FactKind.OrderStageReached, FactAudience.Owner), (description.Kind, description.Audience));
-        Assert.Equal(19, (int)description.Kind);
-        Assert.Equal(77, description.OwnerExtra.OrderId);
-        Assert.Null(description.Public.OrderId);
     }
 
     [Fact]

@@ -90,7 +90,6 @@ public sealed class ContentV26DefaultProducersTests
         var document = ParseOk(root.ToJsonString());
         var role = document.Roles[0];
         Assert.Equal([legacyId], role.Defaults!.ProducerIds);
-        Assert.Equal(legacyId, role.Defaults.ProducerId);
         Assert.Equal(legacyId, role.World!.Producer.DefinitionId);
     }
 

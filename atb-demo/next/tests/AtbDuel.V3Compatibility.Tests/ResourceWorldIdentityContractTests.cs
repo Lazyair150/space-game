@@ -22,8 +22,7 @@ public sealed class ResourceWorldIdentityContractTests
             LiquidKind.Yin,
             4,
             new ProducerModuleDefinition("prod.identity", 2, ProducerOutputKind.Jar, 1, 2, Wood, LiquidKind.Yin),
-            new WorkbenchModuleDefinition("wb.identity", WorkbenchSlot.Main, 6, 6, [Wood], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0),
-            new OrderModuleDefinition("order.identity", OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)]));
+            new WorkbenchModuleDefinition("wb.identity", WorkbenchSlot.Main, 6, 6, [Wood], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0));
         var role = new RoleCoreDefinition(roleId, "Identity role", 10, 2, ["blade"], world, "Identity persona");
         var setup = CharacterDomainSetup.ForRole(new CharacterDomainId(domainId), role, ShapeCatalog.Default);
         return new CharacterDomainBackendSpec(ShapeCatalog.Default, setup);

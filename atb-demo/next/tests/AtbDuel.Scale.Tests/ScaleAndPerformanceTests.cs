@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using AtbDuel.Characters;
 using AtbDuel.Authority;
 using AtbDuel.Contracts;
 using Xunit;
@@ -149,7 +150,14 @@ public sealed class ScaleAndPerformanceTests(ITestOutputHelper output)
             units.Add(ScaleFixtures.Unit(i + 4, PlayerSide.Player1, i + 4, baseTick: 3, maxHp: 8, capacity: 6, damage: 2));
         }
 
-        using var session = AuthoritySession.Create(new AuthoritySetup { Seed = seed, Units = units });
+        using var session = AuthoritySession.Create(new AuthoritySetup
+        {
+            Seed = seed,
+            Units = units,
+            Skills = new Dictionary<string, SkillDefinition> { [ScaleFixtures.OrderSkillId] = ScaleFixtures.OrderSkill },
+            SkillInventory = new SkillLibrary(units.Select(unit =>
+                ScaleFixtures.OrderSkillInstance(unit.UnitId, $"scale-order-{unit.UnitId}"))),
+        });
         session.BindController(PlayerSide.Player0, new BaselineAiController("scale-ai-p0"));
         session.BindController(PlayerSide.Player1, new BaselineAiController("scale-ai-p1"));
         Assert.True(session.SubmitIntent(

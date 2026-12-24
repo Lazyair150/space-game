@@ -33,7 +33,7 @@ internal sealed record OrderActionRequest(UnitId Actor, int OrderId, string Read
     /// </summary>
     public int? CauseEventId { get; init; }
     public string? SkillInstanceId { get; init; }
-    public string? SkillOrderPlanId { get; init; }
+    public string? SkillOrderInstanceId { get; init; }
 }
 
 /// <summary>
@@ -51,9 +51,11 @@ internal sealed record OrderSkillSpec(
     int MaxTargets,
     bool AllowSelf,
     string? SkillInstanceId = null,
-    string? SkillOrderPlanId = null)
+    string? SkillOrderInstanceId = null)
 {
     public string? DisplayName { get; init; }
+    /// <summary>Resolved skill effect level (1..3) selected from the delivered order's total Jar demand.</summary>
+    public int Level { get; init; }
 }
 
 internal sealed record OrderActionPreview(OrderActionReadiness Readiness, int TotalJars, int PlannerCost)

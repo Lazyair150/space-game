@@ -29,7 +29,12 @@ public sealed class R3IntegrationTests
     }
 
     private static KernelPlan OrderPlan(OrderModuleInstance order, string token)
-        => new([new PlanStep(BaselineActions.CombatOrder, OptionId: order.Id.Value, OptionVersion: token)]);
+        => new([new PlanStep(
+            BaselineActions.CombatUseSkill,
+            OptionId: order.Id.Value,
+            OptionVersion: token,
+            SkillInstanceId: IntegrationFixtures.OrderSkillInstanceId,
+            SkillOrderInstanceId: $"{IntegrationFixtures.OrderSkillInstanceId}/order:{order.Id.Value}")]);
 
     [Fact]
     public void Order_action_runs_end_to_end_from_tick_production_to_monitor_readout_to_action_consumption()

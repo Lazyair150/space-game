@@ -210,9 +210,8 @@ static void WriteText(string command, ContentPackV2 document, ContentBalanceRepo
     Console.WriteLine("Orders:");
     foreach (var order in report.Orders)
     {
-        var rating = order.Rated ? $"difficulty={order.Difficulty}" : "unrated";
         Console.WriteLine(
-            $"  - {order.DefinitionId} [{order.Type}] {rating} requirements={order.RequirementCount} " +
+            $"  - {order.DefinitionId} [{order.Type}] requirements={order.RequirementCount} " +
             $"totalJars={order.TotalJars} distinctShapes={order.DistinctShapes} liquids={string.Join(",", order.Liquids)}");
     }
 
@@ -223,14 +222,6 @@ static void WriteText(string command, ContentPackV2 document, ContentBalanceRepo
         Console.WriteLine($"  infeasible sample: {sample}");
     }
 
-    Console.WriteLine();
-    Console.WriteLine("Difficulty grades:");
-    foreach (var grade in report.DifficultyGrades)
-    {
-        Console.WriteLine($"  - difficulty {grade.Difficulty}: {string.Join(",", grade.OrderIds)}");
-    }
-
-    Console.WriteLine($"  - unrated: {report.UnratedOrderCount}");
     if (report.Warnings.Count > 0)
     {
         Console.WriteLine();

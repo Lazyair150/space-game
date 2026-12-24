@@ -882,3 +882,10 @@ select option, select optgroup { background: #1a2130; color: var(--ink); }
 .position-action:hover { filter: brightness(1.2); transform: translateY(-1px); }
 .position-action:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .position-action:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Unified character profile and skill-order editor */
+.character-profile { display: grid; gap: 10px; margin: 10px 0; }
+.character-profile .loadout-item { margin: 0; }
+.character-profile-details { margin-top: 10px; border-top: 1px dashed rgba(148, 163, 184, 0.28); padding-top: 8px; }
+.character-profile-details > summary { cursor: pointer; color: #f5d48a; font-weight: 600; margin-bottom: 6px; }
+.skill-order-card { border-left: 2px solid rgba(245, 212, 138, 0.45); padding-left: 10px; }

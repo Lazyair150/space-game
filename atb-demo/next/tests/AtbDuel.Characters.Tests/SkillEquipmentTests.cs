@@ -10,9 +10,8 @@ public sealed class SkillEquipmentTests
         new(
             new SkillInstanceId(id),
             $"definition:{id}",
-            SkillOwnerRef.PublicLibrary(),
-            [],
-            kind);
+            kind,
+            []);
 
     [Fact]
     public void Public_skill_library_holds_character_and_weapon_instances_together()
@@ -114,17 +113,13 @@ public sealed class SkillEquipmentTests
     }
 
     [Fact]
-    public void Public_inventory_cannot_remove_a_skill_instance_while_it_is_installed()
+    public void Skill_library_remove_drops_an_owned_instance_and_unknown_id_is_noop()
     {
         var skill = PublicSkill("skill:weapon:1", SkillKind.Weapon);
         var inventory = new SkillLibrary([skill]);
-        var registry = new SkillInstallationRegistry();
-        var slots = new SkillSlotCollection("weapon:remove", SkillKind.Weapon, 1, registry);
-        Assert.True(slots.Install(0, skill.Id, inventory).Accepted);
 
-        Assert.Throws<InvalidOperationException>(() => inventory.Remove(skill.Id, registry));
-        Assert.True(slots.Uninstall(0).Accepted);
-        Assert.Empty(inventory.Remove(skill.Id, registry).Instances);
+        Assert.Empty(inventory.Remove(skill.Id).Instances);
+        Assert.Same(inventory, inventory.Remove(new SkillInstanceId("missing")));
     }
 
     [Fact]
@@ -188,88 +183,53 @@ public sealed class SkillEquipmentTests
     public void Order_recipe_tier_counts_empty_and_filled_jars_together()
     {
         var definition = new SkillDefinition(
-            "skill:jar-demand",
-            "资源门槛技能",
-            "test",
-            SkillEffect.Damage,
-            SkillTargetSide.Enemy,
-            WeaponTargetMode.Single,
-            1,
-            10,
-            1,
-            false,
-            PowerTiers:
+            "skill:jar-demand", "资源门槛技能", "test", SkillKind.Weapon, null,
             [
-                new SkillPowerTierDefinition(1, 4, 1, MinimumTotalJars: 2),
-                new SkillPowerTierDefinition(2, 12, 2, MinimumTotalJars: 5),
-                new SkillPowerTierDefinition(3, 16, 3, MinimumTotalJars: 7),
+                new SkillPowerTierDefinition(1, 2, 1, 1, 1, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
+                new SkillPowerTierDefinition(2, 5, 2, 1, 1, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
+                new SkillPowerTierDefinition(3, 7, 3, 1, 1, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
             ]);
 
-        var twoEmpty = new[]
-        {
-            new OrderRequirement(new ShapeId("wood"), LiquidKind.Empty, 2),
-        };
-        var fiveEmpty = new[]
-        {
-            new OrderRequirement(new ShapeId("wood"), LiquidKind.Empty, 5),
-        };
+        var twoEmpty = new[] { new OrderRequirement(new ShapeId("wood"), LiquidKind.Empty, 2) };
+        var fiveEmpty = new[] { new OrderRequirement(new ShapeId("wood"), LiquidKind.Empty, 5) };
         var mixedSeven = new[]
         {
             new OrderRequirement(new ShapeId("wood"), LiquidKind.Empty, 4),
             new OrderRequirement(new ShapeId("wood"), LiquidKind.Yin, 3),
         };
 
-        Assert.Equal(1, SkillPowerTierResolver.ResolveForResourceDemand(definition, twoEmpty)!.Difficulty);
-        Assert.Equal(2, SkillPowerTierResolver.ResolveForResourceDemand(definition, fiveEmpty)!.Difficulty);
-        Assert.Equal(3, SkillPowerTierResolver.ResolveForResourceDemand(definition, mixedSeven)!.Difficulty);
+        Assert.Equal(1, SkillPowerTierResolver.ResolveForResourceDemand(definition, twoEmpty)!.Level);
+        Assert.Equal(2, SkillPowerTierResolver.ResolveForResourceDemand(definition, fiveEmpty)!.Level);
+        Assert.Equal(3, SkillPowerTierResolver.ResolveForResourceDemand(definition, mixedSeven)!.Level);
+        Assert.Null(SkillPowerTierResolver.ResolveForResourceDemand(definition, 1));
     }
 
     [Fact]
-    public void Order_power_tier_resolves_multiplier_and_independent_discrete_effect_parameters()
+    public void Skill_level_validation_requires_complete_ordered_three_level_table()
     {
         var definition = new SkillDefinition(
-            "skill:profile",
-            "测试技能",
-            "test",
-            SkillEffect.Damage,
-            SkillTargetSide.Enemy,
-            WeaponTargetMode.Single,
-            3,
-            5,
-            1,
-            false,
-            PowerTiers:
+            "skill:profile", "测试技能", "test", SkillKind.Weapon, null,
             [
-                new SkillPowerTierDefinition(
-                    1,
-                    5,
-                    1,
-                    2,
-                    new SkillEffectProfileDefinition(
-                        EffectMultiplier: 0.4m,
-                        Range: 2,
-                        MaxTargets: 3)),
-                new SkillPowerTierDefinition(
-                    2,
-                    5,
-                    1,
-                    5,
-                    new SkillEffectProfileDefinition(
-                        EffectMultiplier: 1.2m,
-                        Range: 4,
-                        MaxTargets: 5)),
+                new SkillPowerTierDefinition(1, 2, 5, 1, 3, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
+                new SkillPowerTierDefinition(2, 4, 7, 1, 4, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
+                new SkillPowerTierDefinition(3, 6, 9, 1, 5, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
             ]);
-
-        var low = SkillPowerTierResolver.Resolve(definition, 1);
-        var high = SkillPowerTierResolver.Resolve(definition, 2);
-
-        Assert.Equal(2, SkillPowerTierResolver.ResolveValue(definition, low));
-        Assert.Equal(6, SkillPowerTierResolver.ResolveValue(definition, high));
-        Assert.Equal(2, low.EffectProfile!.Range);
-        Assert.Equal(3, low.EffectProfile.MaxTargets);
-        Assert.Equal(4, high.EffectProfile!.Range);
-        Assert.Equal(5, high.EffectProfile.MaxTargets);
         Assert.Empty(SkillPowerTierResolver.Validate(definition));
-    }
+        Assert.Equal(5, SkillPowerTierResolver.ResolveForResourceDemand(definition, 2)!.Value);
+        Assert.Equal(7, SkillPowerTierResolver.ResolveForResourceDemand(definition, 4)!.Value);
+        Assert.Equal(9, SkillPowerTierResolver.ResolveForResourceDemand(definition, 99)!.Value);
 
+        var missing = definition with { PowerTiers = definition.PowerTiers!.Take(2).ToArray() };
+        Assert.NotEmpty(SkillPowerTierResolver.Validate(missing));
+        var unordered = definition with
+        {
+            PowerTiers =
+            [
+                definition.PowerTiers![0] with { MinimumTotalJars = 4 },
+                definition.PowerTiers[1],
+                definition.PowerTiers[2],
+            ],
+        };
+        Assert.NotEmpty(SkillPowerTierResolver.Validate(unordered));
+    }
 }

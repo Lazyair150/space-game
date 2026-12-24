@@ -68,6 +68,7 @@ public enum HostPreparationOperation
     Lock = 2,
     BeginBattle = 3,
     SetPosition = 4,
+    ConfigureSkillOrders = 5,
 }
 
 /// <summary>Viewer-scoped read-only replay export. There is deliberately no import/restore API.</summary>
@@ -103,7 +104,9 @@ public sealed record HostTranscriptOperation(
     IntentKind? Kind = null,
     ActionPlan? Plan = null,
     int? UnitId = null,
-    int? NewTarget = null);
+    int? NewTarget = null,
+    string? SkillInstanceId = null,
+    IReadOnlyList<SkillOrderInstance>? SkillOrders = null);
 
 public sealed class HostCharacterCreateRequest
 {
@@ -129,6 +132,8 @@ public sealed class HostPreparationRequest
     public int? SlotIndex { get; init; }
     public int? Cell { get; init; }
     public PreparationSlotSelection? Selection { get; init; }
+    public string? SkillInstanceId { get; init; }
+    public IReadOnlyList<SkillOrderInstance>? SkillOrders { get; init; }
 }
 
 public sealed record HostPreparationDto(
@@ -202,18 +207,26 @@ public sealed record HostCatalogWeaponDto(
     int DamagePerHit,
     int Range,
     string TargetMode,
-    int TickModifier);
+    int TickModifier,
+    int SkillSlotCapacity);
+
+public sealed record HostCatalogSkillLevelDto(
+    int Level,
+    int MinimumTotalJars,
+    int Value,
+    int MaxTargets,
+    int Range,
+    string Effect,
+    string TargetSide,
+    string TargetMode,
+    bool AllowSelf);
 
 public sealed record HostCatalogSkillDto(
     string Id,
     string Name,
     string Category,
-    string Effect,
-    string TargetSide,
-    string TargetMode,
-    int Range,
-    int Value,
-    int MaxTargets,
-    bool AllowSelf);
+    string Kind,
+    string? Note,
+    IReadOnlyList<HostCatalogSkillLevelDto> PowerTiers);
 
 public sealed record HostCatalogRoleDto(string Id, string Name);

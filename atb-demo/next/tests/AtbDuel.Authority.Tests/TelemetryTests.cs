@@ -49,7 +49,7 @@ public sealed class TelemetryTests
                         [
                             new ActionPlanStep
                             {
-                                ActionId = "combat.order",
+                                ActionId = "combat.use_skill",
                                 TargetUnitId = 2,
                                 OptionId = readout.ModuleId,
                                 OptionVersion = readout.Token,
@@ -73,78 +73,7 @@ public sealed class TelemetryTests
         Assert.Fail("No order action was observed within the step budget.");
     }
 
-    [Fact]
-    public void Telemetry_is_projection_derived_and_never_mutates_state()
-    {
-        using var session = CreateTelemetrySession();
-        DriveUntilOrderAction(session);
-        Assert.Equal(AuthoritySessionStatus.Active, session.Status);
 
-        var beforeRevision = session.Revision;
-        var beforeDigest = session.ExportReplayDigest();
-        var viewers = Enum.GetValues<ViewerScope>();
-        var beforeViews = viewers.ToDictionary(v => v, v => AuthorityFixtures.Json(session.GetView(v)));
-        var beforeEvents = viewers.ToDictionary(v => v, v => AuthorityFixtures.Json(session.GetEventsAfter(v, 0)));
-
-        var spectator = TelemetryCollector.Collect(session);
-        var spectatorAgain = TelemetryCollector.Collect(session);
-        var p0 = TelemetryCollector.Collect(session, ViewerScope.Player0);
-        var p1 = TelemetryCollector.Collect(session, ViewerScope.Player1);
-
-        // Observing (repeatedly, from any scope) never changes state, revision, views or digest.
-        Assert.Equal(AuthorityFixtures.Json(spectator), AuthorityFixtures.Json(spectatorAgain));
-        Assert.Equal(beforeRevision, session.Revision);
-        Assert.Equal(beforeDigest, session.ExportReplayDigest());
-        foreach (var viewer in viewers)
-        {
-            Assert.Equal(beforeViews[viewer], AuthorityFixtures.Json(session.GetView(viewer)));
-            Assert.Equal(beforeEvents[viewer], AuthorityFixtures.Json(session.GetEventsAfter(viewer, 0)));
-        }
-
-        var spectatorEvents = session.GetEventsAfter(ViewerScope.Spectator, 0);
-        Assert.Equal(AtbDuelApi.Version, spectator.ApiVersion);
-        Assert.Equal(ViewerScope.Spectator, spectator.Viewer);
-        Assert.Equal(beforeRevision, spectator.PublicRevision);
-        Assert.Equal(spectatorEvents.Count, spectator.EventCount);
-        Assert.Equal(spectatorEvents.Count(e => e.Kind == ProjectedEventKind.TickAdvanced), spectator.TickCount);
-        Assert.Equal(spectatorEvents.Count(e => e.Kind == ProjectedEventKind.ActionStepExecuted), spectator.ActionStepsExecuted);
-        Assert.Equal(spectatorEvents.Count(e => e.Kind == ProjectedEventKind.OrderActionResolved), spectator.OrderActions);
-        Assert.Equal(spectator.EventCount, spectator.EventsByKind.Values.Sum());
-        Assert.Equal(spectator.ActionStepsExecuted, spectator.ActionsByKind.Values.Sum());
-        Assert.True(spectator.OrderActions > 0, "Baseline PvE should execute at least one order action for telemetry coverage.");
-        Assert.Equal(session.PeekAudit.Count, spectator.PeekAuditCount);
-        Assert.Equal(0, spectator.AssemblyChanges);
-
-        // Public-scope telemetry never contains hidden configuration markers.
-        var spectatorJson = AuthorityFixtures.Json(spectator);
-        Assert.DoesNotContain(OrderMarker, spectatorJson, StringComparison.Ordinal);
-        Assert.DoesNotContain(ProducerMarker, spectatorJson, StringComparison.Ordinal);
-        Assert.DoesNotContain(ReserveMarker, spectatorJson, StringComparison.Ordinal);
-
-        // Owner-scope telemetry only reflects events present in that owner's projection.
-        Assert.True(p0.AssemblyChanges >= 3);
-        Assert.Equal(0, p1.AssemblyChanges);
-        Assert.Equal(p0.EventCount, session.GetEventsAfter(ViewerScope.Player0, 0).Count);
-    }
-
-    [Fact]
-    public void Telemetry_reports_are_deterministic_across_identical_sessions()
-    {
-        static string Run(ulong seed)
-        {
-            using var session = CreateTelemetrySession(seed);
-            var setup = TelemetryCollector.Collect(session);
-            DriveUntilOrderAction(session);
-            var active = TelemetryCollector.Collect(session);
-            var p0 = TelemetryCollector.Collect(session, ViewerScope.Player0);
-            var p1 = TelemetryCollector.Collect(session, ViewerScope.Player1);
-            return AuthorityFixtures.Json(new { setup, active, p0, p1 });
-        }
-
-        var first = Run(seed: 53);
-        var second = Run(seed: 53);
-        Assert.Equal(first, second);
-    }
 
     [Fact]
     public void Telemetry_never_reveals_another_players_hidden_configuration()

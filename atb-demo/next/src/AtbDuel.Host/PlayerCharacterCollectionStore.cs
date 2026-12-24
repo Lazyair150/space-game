@@ -59,7 +59,24 @@ internal sealed class PlayerCharacterCollectionStore
 
         if (_path is not null && File.Exists(_path))
         {
-            Load();
+            try
+            {
+                Load();
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                _characters.Clear();
+                _skillInventories.Clear();
+                SeedStarterCharacters();
+                Save();
+            }
+            catch (InvalidDataException)
+            {
+                _characters.Clear();
+                _skillInventories.Clear();
+                SeedStarterCharacters();
+                Save();
+            }
         }
         else
         {
@@ -108,14 +125,11 @@ internal sealed class PlayerCharacterCollectionStore
     public void SaveSkillInventory(PlayerSide owner, SkillLibrary inventory)
     {
         ArgumentNullException.ThrowIfNull(inventory);
-        var expectedLibraryId = owner == PlayerSide.Player0 ? "seat:0" : "seat:1";
         var instances = inventory.Instances.ToList();
         foreach (var instance in instances)
         {
-            if (instance.Owner.Kind != SkillOwnerKind.PublicLibrary
-                || !string.Equals(instance.Owner.OwnerId, expectedLibraryId, StringComparison.Ordinal)
-                || !_skillDefinitionIds.Contains(instance.DefinitionId))
-                throw new InvalidOperationException($"Skill instance '{instance.Id}' is not a valid member of {expectedLibraryId}.");
+            if (!_skillDefinitionIds.Contains(instance.DefinitionId))
+                throw new InvalidOperationException($"Skill instance '{instance.Id}' references an unknown skill definition.");
         }
 
         _skillInventories[owner] = instances;
@@ -158,7 +172,7 @@ internal sealed class PlayerCharacterCollectionStore
         var json = File.ReadAllText(_path!);
         var document = JsonSerializer.Deserialize<PersistedDocument>(json, SerializerOptions)
             ?? throw new InvalidDataException("Player character collection file is empty or invalid.");
-        if (document.SchemaVersion is not (1 or 2))
+        if (document.SchemaVersion != 3)
             throw new InvalidDataException($"Unsupported player character collection schema: {document.SchemaVersion}.");
         if (document.Characters is null)
             throw new InvalidDataException("Player character collection is missing its character records.");
@@ -183,12 +197,8 @@ internal sealed class PlayerCharacterCollectionStore
         {
             if (!Enum.IsDefined(persisted.Owner) || _skillInventories.ContainsKey(persisted.Owner))
                 throw new InvalidDataException("Player character collection contains duplicate or invalid skill-library ownership.");
-            var library = new SkillLibrary(persisted.Instances);
-            var expectedLibraryId = persisted.Owner == PlayerSide.Player0 ? "seat:0" : "seat:1";
-            if (library.Instances.Any(instance =>
-                    instance.Owner.Kind != SkillOwnerKind.PublicLibrary
-                    || !string.Equals(instance.Owner.OwnerId, expectedLibraryId, StringComparison.Ordinal)
-                    || !_skillDefinitionIds.Contains(instance.DefinitionId)))
+            var library = new SkillLibrary(persisted.Instances ?? []);
+            if (library.Instances.Any(instance => !_skillDefinitionIds.Contains(instance.DefinitionId)))
                 throw new InvalidDataException($"Persisted skill library for {persisted.Owner} contains an invalid instance.");
             _skillInventories.Add(persisted.Owner, library.Instances.ToList());
         }
@@ -217,7 +227,7 @@ internal sealed class PlayerCharacterCollectionStore
         if (!string.IsNullOrWhiteSpace(directory))
             Directory.CreateDirectory(directory);
 
-        var document = new PersistedDocument(2, _characters.Values
+        var document = new PersistedDocument(3, _characters.Values
             .OrderBy(character => character.Owner)
             .ThenBy(character => character.CharacterInstanceId, StringComparer.Ordinal)
             .ToList(),

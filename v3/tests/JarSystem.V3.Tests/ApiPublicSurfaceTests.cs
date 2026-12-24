@@ -5,7 +5,7 @@ namespace JarSystem.V3.Tests;
 
 /// <summary>
 /// API-003 公开面快照测试：锁定 Contracts 与 Runtime 的公开类型清单。
-/// 任何新增/删除公开类型都会使本测试失败，提醒开发者走 docs/architecture/adr-0015-api-version-governance.md 的版本治理流程（ADR + 语义化版本）。
+/// 任何新增/删除公开类型都会使本测试失败，提醒开发者保持向后兼容并遵循语义化版本治理。
 /// </summary>
 public sealed class ApiPublicSurfaceTests
 {

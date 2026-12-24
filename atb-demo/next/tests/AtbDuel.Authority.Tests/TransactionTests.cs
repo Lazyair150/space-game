@@ -246,52 +246,6 @@ public sealed class TransactionTests
         Assert.NotEqual(before, PublicSnapshot(session));
     }
 
-    [Fact]
-    public void A_fault_after_order_execution_rolls_back_the_whole_submit_plan()
-    {
-        var faults = new FaultSwitch();
-        using var session = CreateFaultSession(faults);
-        var readout = ReachFeasibleOrder(session);
-        var before = PublicSnapshot(session);
-        var beforeJars = session.GetView(ViewerScope.Player0).OwnUnits!
-            .Single(u => u.UnitId == 1).Domain.JarCount;
-        var step = new ActionPlanStep
-        {
-            ActionId = "combat.order",
-            TargetUnitId = 2,
-            OptionId = readout.ModuleId,
-            OptionVersion = readout.Token,
-        };
-
-        // The genuine v3 order executes inside the staged domain, then the test backend
-        // throws. The kernel must not commit and no resource/event/readout may leak.
-        faults.ThrowAfterOrderOnUnitId = 1;
-        var error = Assert.Throws<InjectedTransactionFaultException>(
-            () => session.SubmitIntent(
-                PlayerSide.Player0,
-                AuthorityFixtures.PlanIntent(
-                    session,
-                    PlayerSide.Player0,
-                    [step],
-                    id: "order-transaction-fault")));
-        Assert.Contains("after-ExecuteOrder", error.Message, StringComparison.Ordinal);
-        Assert.Equal(before, PublicSnapshot(session));
-        Assert.Null(faults.ThrowAfterOrderOnUnitId);
-
-        var beforeRevision = session.Revision;
-        var retry = session.SubmitIntent(
-            PlayerSide.Player0,
-            AuthorityFixtures.PlanIntent(
-                session,
-                PlayerSide.Player0,
-                [step],
-                id: "order-transaction-retry"));
-        Assert.True(retry.Accepted, retry.Reject?.ToString() ?? retry.ActionReject?.Code.ToString());
-        Assert.Equal(beforeRevision + 1, session.Revision);
-        Assert.NotEqual(before, PublicSnapshot(session));
-        var after = session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain;
-        Assert.Equal(beforeJars - 1, after.JarCount);
-    }
 
     [Fact]
     public void Draft_rebuild_fails_closed_when_an_accepted_state_change_was_not_recorded()

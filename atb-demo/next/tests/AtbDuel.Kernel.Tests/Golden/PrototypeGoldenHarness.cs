@@ -23,7 +23,6 @@ internal sealed record PropertyBattleFixture(
 /// Semantic comparator between the frozen prototype golden trace and the new kernel.
 /// It feeds every recorded tick and action plan through the new kernel and compares observable
 /// battle facts (rounds, ticks, HP, positions, weapons, effects, settlement, final state).
-/// Differences that are intentionally out of R1 scope are listed in docs/20.
 /// </summary>
 internal static class PrototypeGoldenHarness
 {
@@ -450,7 +449,7 @@ internal static class PrototypeGoldenHarness
             {
                 "Attack" => BaselineActions.CombatAttack,
                 "Skill" => throw new InvalidOperationException(
-                    "Historical prototype Skill actions are not replayable under ADR-0031; use combat.use_skill with a SkillInstanceId and SkillOrderPlanId."),
+                    "Historical prototype Skill actions are not replayable; use combat.use_skill with a SkillInstanceId and SkillOrderInstanceId."),
                 _ => throw new InvalidOperationException("Unknown golden combat token: " + action.Combat),
             };
             combat.Add(new PlanStep(actionId, target));

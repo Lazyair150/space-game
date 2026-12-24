@@ -6,8 +6,8 @@ namespace AtbDuel.Host;
 
 /// <summary>
 /// Builds the fixed regression fixture (3v3 PvE/hot-seat) without touching the normal
-/// preparation pipeline. Kept separate from the runtime host so fixture composition values
-/// cannot leak into the default roster path.
+/// preparation pipeline. It still uses the real skill-instance + order-instance compile shape:
+/// each unit owns one character skill and one current-weapon skill, each carrying its own order.
 /// </summary>
 internal static class HostFixtureFactory
 {
@@ -15,24 +15,51 @@ internal static class HostFixtureFactory
 
     public static AuthoritySession BuildSession(HostContentRuntime content, ulong seed, bool hotSeat, Func<string> nextIntentId)
     {
+        var skills = content.Document.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
+        var instances = new List<SkillInstance>();
+        var units = new List<AuthorityUnitSetup>();
+
+        for (var unitId = 1; unitId <= 6; unitId++)
+        {
+            var side = unitId <= 3 ? PlayerSide.Player0 : PlayerSide.Player1;
+            var cell = unitId;
+            var baseTick = unitId switch { 1 => 2, 2 => 4, 3 => 6, 4 => 3, 5 => 5, 6 => 7, _ => 2 };
+            var characterSkillId = new SkillInstanceId($"unit:{unitId}/skill:character");
+            var weaponSkillId = new SkillInstanceId($"unit:{unitId}/skill:weapon");
+            var characterOrderId = $"order-char-{unitId}";
+            var weaponOrderId = $"order-wpn-{unitId}";
+            instances.Add(new SkillInstance(
+                characterSkillId,
+                "sk_role_axe",
+                SkillKind.Character,
+                [new SkillOrderInstance(characterOrderId, [new OrderRequirement(Wood, LiquidKind.Yin, 2)])]).Validate());
+            instances.Add(new SkillInstance(
+                weaponSkillId,
+                "sk_axe",
+                SkillKind.Weapon,
+                [new SkillOrderInstance(weaponOrderId, [new OrderRequirement(Wood, LiquidKind.Yin, 2)])]).Validate());
+
+            var unit = UnitSetup(unitId, side, cell, baseTick, maxHp: 6, name: $"侠客{unitId}");
+            units.Add(unit with
+            {
+                CharacterSkillInstanceIds = [characterSkillId],
+                CurrentWeaponSkillInstanceIds = [weaponSkillId],
+                ReserveWeaponSkillInstanceIds = [],
+            });
+        }
+
         var setup = new AuthoritySetup
         {
             Seed = seed,
-            Skills = content.Document.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal),
-            Units =
-            [
-                UnitSetup(1, PlayerSide.Player0, cell: 1, baseTick: 2, maxHp: 6, name: "青衫客"),
-                UnitSetup(2, PlayerSide.Player0, cell: 2, baseTick: 4, maxHp: 6, name: "白袍客"),
-                UnitSetup(3, PlayerSide.Player0, cell: 3, baseTick: 6, maxHp: 6, name: "赤霞客"),
-                UnitSetup(4, PlayerSide.Player1, cell: 4, baseTick: 3, maxHp: 6, name: "玄衣客"),
-                UnitSetup(5, PlayerSide.Player1, cell: 5, baseTick: 5, maxHp: 6, name: "墨袍客"),
-                UnitSetup(6, PlayerSide.Player1, cell: 6, baseTick: 7, maxHp: 6, name: "霜刃客"),
-            ],
+            Skills = skills,
+            SkillInventory = new SkillLibrary(instances),
+            Units = units,
         };
+        var instanceById = instances.ToDictionary(item => item.Id, item => item);
         var session = AuthoritySession.Create(setup);
         foreach (var unit in setup.Units)
         {
-            InstallStarterModules(session, unit.UnitId, unit.Domain.Role.World);
+            InstallStarterModules(session, unit, instanceById);
         }
 
         session.BindController(PlayerSide.Player0, new LocalHumanController("local-p0"));
@@ -59,12 +86,6 @@ internal static class HostFixtureFactory
         return session;
     }
 
-    /// <summary>
-    /// Fixture-only scenario values (NOT balance values; DG5 is deferred). Both sides share the
-    /// same structure so that PvE and PvP differ only by controller, never by rules. The range
-    /// covers the six-cell fixture so a human unit can finish a front-line survivor; the
-    /// baseline AI intentionally remains the minimal nearest-adjacent controller.
-    /// </summary>
     private static AuthorityUnitSetup UnitSetup(int unitId, PlayerSide side, int cell, int baseTick, int maxHp, string name)
     {
         var world = new RoleWorldConstructDefinition(
@@ -88,12 +109,7 @@ internal static class HostFixtureFactory
                 ExtraShapes: [],
                 AcceptedLiquids: [LiquidKind.Yin, LiquidKind.Yang],
                 StoredLiquidType: LiquidKind.Yin,
-                StoredLiquidCount: 0),
-            new OrderModuleDefinition(
-                $"order-{unitId}",
-                OrderType.A,
-                [new OrderRequirement(Wood, LiquidKind.Yin, 2)],
-                Difficulty: 5));
+                StoredLiquidCount: 0));
         var role = new RoleCoreDefinition(
             $"role-host-{unitId}",
             name,
@@ -102,15 +118,7 @@ internal static class HostFixtureFactory
             WeaponCategories: ["blade"],
             World: world,
             Persona: $"Host 固定夹具角色：{name}",
-            DefaultSkillIds: ["sk_role_axe"],
-            DefaultSkillOrderPlans:
-            [
-                new SkillOrderPlanGrantDefinition(
-                    "sk_role_axe",
-                    $"role-host-{unitId}-axe-plan",
-                    $"order-{unitId}",
-                    Difficulty: 5),
-            ]);
+            SkillSlotCapacity: 2);
         var domain = CharacterDomainSetup.ForRole(
             new CharacterDomainId(unitId),
             role,
@@ -128,6 +136,9 @@ internal static class HostFixtureFactory
             BaseTick = baseTick,
             MaxHp = maxHp,
             Hp = maxHp,
+            RoleInstanceId = $"character:fixture-{unitId}",
+            CurrentWeaponInstanceId = $"weapon:fixture-{unitId}-current",
+            ReserveWeaponInstanceId = $"weapon:fixture-{unitId}-reserve",
             CurrentWeapon = new DuelWeaponDefinition(
                 $"w-{unitId}-current",
                 "blade",
@@ -146,13 +157,16 @@ internal static class HostFixtureFactory
         };
     }
 
-    private static void InstallStarterModules(AuthoritySession session, int unitId, RoleWorldConstructDefinition world)
+    private static void InstallStarterModules(
+        AuthoritySession session,
+        AuthorityUnitSetup unit,
+        IReadOnlyDictionary<SkillInstanceId, SkillInstance> instanceById)
     {
+        var unitId = unit.UnitId;
+        var world = unit.Domain.Role.World;
         var producer = session.CreateProducer(unitId, world.Producer);
         RequireInstall(session.InstallModule(unitId, producer.Id.Value), "producer", unitId);
 
-        // The built-in single-player fixture follows the same default loadout as content roles:
-        // one empty-jar producer plus one loose-liquid producer with the same cadence.
         var looseLiquid = session.CreateProducer(
             unitId,
             new ProducerModuleDefinition(
@@ -168,8 +182,22 @@ internal static class HostFixtureFactory
         var workbench = session.CreateWorkbench(unitId, world.Workbench);
         RequireInstall(session.InstallModule(unitId, workbench.Id.Value), "workbench", unitId);
 
-        var order = session.CreateOrder(unitId, world.Order);
-        RequireInstall(session.InstallModule(unitId, order.Id.Value), "order", unitId);
+        foreach (var skillId in (unit.CharacterSkillInstanceIds ?? [])
+                     .Concat(unit.CurrentWeaponSkillInstanceIds ?? [])
+                     .Concat(unit.ReserveWeaponSkillInstanceIds ?? []))
+        {
+            var skill = instanceById[skillId];
+            foreach (var order in skill.Orders)
+            {
+                var module = session.CreateOrder(
+                    unitId,
+                    new OrderModuleDefinition(
+                        $"{skillId.Value}/order:{order.Id}",
+                        OrderType.A,
+                        order.Requirements));
+                RequireInstall(session.InstallModule(unitId, module.Id.Value), "skill-order", unitId);
+            }
+        }
     }
 
     private static void RequireInstall(AuthorityChangeResult result, string kind, int unitId)

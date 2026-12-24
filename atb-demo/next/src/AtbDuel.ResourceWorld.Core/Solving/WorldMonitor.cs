@@ -7,7 +7,6 @@ namespace AtbDuel.ResourceWorld.Core.Solving;
 /// <summary>
 /// 演示/宿主组合：把只读监视器与执行过程接起来。
 /// 它不是世界实体；玩家显式推进时间刻度、显式选择一张可行订单；监视器本身不自动执行。
-/// 见 docs/04-求解与执行.md。
 /// </summary>
 internal sealed class WorldMonitor
 {

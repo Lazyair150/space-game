@@ -30,14 +30,10 @@ public sealed record RoleBalanceEntry(
 public sealed record OrderBalanceEntry(
     string DefinitionId,
     string Type,
-    int Difficulty,
-    bool Rated,
     int RequirementCount,
     int TotalJars,
     int DistinctShapes,
     IReadOnlyList<string> Liquids);
-
-public sealed record DifficultyGrade(int Difficulty, IReadOnlyList<string> OrderIds);
 
 /// <summary>
 /// Deterministic balance/enumeration report over a content pack v2. It only tabulates and
@@ -60,8 +56,6 @@ public sealed record ContentBalanceReport(
     IReadOnlyList<RoleBalanceEntry> Roles,
     IReadOnlyList<OrderBalanceEntry> Orders,
     ModuleCombinationSummary Combinations,
-    IReadOnlyList<DifficultyGrade> DifficultyGrades,
-    int UnratedOrderCount,
     IReadOnlyList<ContentError> Warnings,
     string RewardMapping)
 {
@@ -97,8 +91,6 @@ public static class ContentBalanceAnalyzer
             .Select(o => new OrderBalanceEntry(
                 o.DefinitionId,
                 o.Type.ToString(),
-                o.Difficulty,
-                o.Difficulty > 0,
                 o.Requirements.Count,
                 o.Requirements.Sum(r => r.Count),
                 o.Requirements.Select(r => r.Shape.Value).Distinct(StringComparer.Ordinal).Count(),
@@ -106,24 +98,7 @@ public static class ContentBalanceAnalyzer
             .ToArray();
 
         var combinations = EnumerateCombinations(producers, workbenches);
-        var grades = orders
-            .Where(o => o.Rated)
-            .GroupBy(o => o.Difficulty)
-            .OrderBy(g => g.Key)
-            .Select(g => new DifficultyGrade(
-                g.Key,
-                g.Select(o => o.DefinitionId).OrderBy(id => id, StringComparer.Ordinal).ToArray()))
-            .ToArray();
-        var unrated = orders.Count(o => !o.Rated);
-
         var warnings = new List<ContentError>();
-        foreach (var order in orders.Where(o => !o.Rated))
-        {
-            warnings.Add(new ContentError(
-                "balance.order.unrated",
-                $"orders[{order.DefinitionId}]",
-                "Order has no difficulty metadata (0); it is reported as unrated."));
-        }
 
         if (combinations.TotalCombinations > 0 && combinations.FeasibleCombinations == 0)
         {
@@ -149,8 +124,6 @@ public static class ContentBalanceAnalyzer
             roles,
             orders,
             combinations,
-            grades,
-            unrated,
             warnings,
             PendingRewardMapping);
     }
@@ -181,10 +154,10 @@ public static class ContentBalanceAnalyzer
     public static IReadOnlyList<WorkbenchModuleDefinition> DistinctWorkbenches(CharacterContentPack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        return (pack.Roles ?? [])
-            .Select(role => role?.World?.Workbench)
-            .Where(workbench => workbench is not null)
-            .Select(workbench => workbench!)
+        var source = pack.WorkbenchLibrary is { Count: > 0 }
+            ? pack.WorkbenchLibrary
+            : (pack.Roles ?? []).Select(role => role?.World?.Workbench).Where(workbench => workbench is not null).Select(workbench => workbench!);
+        return source
             .GroupBy(workbench => workbench.DefinitionId, StringComparer.Ordinal)
             .Select(group => group.First())
             .OrderBy(workbench => workbench.DefinitionId, StringComparer.Ordinal)
@@ -194,10 +167,7 @@ public static class ContentBalanceAnalyzer
     public static IReadOnlyList<OrderModuleDefinition> DistinctOrders(CharacterContentPack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        return (pack.Roles ?? [])
-            .Select(role => role?.World?.Order)
-            .Where(order => order is not null)
-            .Select(order => order!)
+        return (pack.OrderLibrary ?? [])
             .GroupBy(order => order.DefinitionId, StringComparer.Ordinal)
             .Select(group => group.First())
             .OrderBy(order => order.DefinitionId, StringComparer.Ordinal)
@@ -293,8 +263,6 @@ public static class ContentBalanceAnalyzer
         {
             Append(builder, order.DefinitionId);
             Append(builder, order.Type);
-            Append(builder, order.Difficulty.ToString(CultureInfo.InvariantCulture));
-            Append(builder, order.Rated ? "1" : "0");
             Append(builder, order.RequirementCount.ToString(CultureInfo.InvariantCulture));
             Append(builder, order.TotalJars.ToString(CultureInfo.InvariantCulture));
             Append(builder, order.DistinctShapes.ToString(CultureInfo.InvariantCulture));
@@ -312,16 +280,6 @@ public static class ContentBalanceAnalyzer
             Append(builder, pair.Reason ?? "-");
         }
 
-        foreach (var grade in report.DifficultyGrades)
-        {
-            Append(builder, grade.Difficulty.ToString(CultureInfo.InvariantCulture));
-            foreach (var id in grade.OrderIds)
-            {
-                Append(builder, id);
-            }
-        }
-
-        Append(builder, report.UnratedOrderCount.ToString(CultureInfo.InvariantCulture));
         foreach (var warning in report.Warnings)
         {
             Append(builder, warning.Code);

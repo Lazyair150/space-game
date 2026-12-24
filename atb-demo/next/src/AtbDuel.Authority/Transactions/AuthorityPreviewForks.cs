@@ -108,7 +108,7 @@ internal sealed class AuthorityPreviewForks
             result.PlannerCost);
         return result.Readiness == AtbDuel.Characters.OrderActionReadiness.Feasible
             ? preview with { Skill = AuthoritySkillCatalog.ResolveOrderSkill(
-                _skills, _skillInstances, domain, request.OrderId, request.SkillInstanceId, request.SkillOrderPlanId) }
+                _skills, _skillInstances, domain, request.OrderId, request.SkillInstanceId, request.SkillOrderInstanceId) }
             : preview;
     }
 

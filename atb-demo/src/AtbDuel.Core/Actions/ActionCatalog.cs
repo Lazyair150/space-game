@@ -28,7 +28,7 @@ internal sealed record ActionDefinition(
 
 /// <summary>
 /// 动作注册表：全部 PrepKind / CombatKind 的单一登记点。
-/// 计划结构校验与结算分派都通过本表读取动作元数据；新增动作必须先在此登记并更新 docs/04 检查清单。
+/// 计划结构校验与结算分派都通过本表读取动作元数据；新增动作必须先在此登记并补齐回归测试。
 /// </summary>
 internal static class ActionCatalog
 {

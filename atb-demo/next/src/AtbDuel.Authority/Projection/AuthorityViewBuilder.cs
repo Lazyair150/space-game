@@ -152,7 +152,7 @@ internal static class AuthorityViewBuilder
                         expected.LiquidTransferred,
                         expected.SessionRevision)
                     : null,
-                Skill = AuthoritySkillCatalog.FindProjectedOrderSkill(state.Setup.Skills, domain, r.ModuleId),
+                Skill = AuthoritySkillCatalog.FindProjectedOrderSkill(state.Setup.Skills, state.SkillInstances, domain, r.ModuleId),
             })
             .ToArray();
         var unit = state.Match.State.Battle.Find(unitId);
@@ -174,30 +174,20 @@ internal static class AuthorityViewBuilder
         ProjectedSkillInstance ProjectSkill(SkillInstance instance)
         {
             var definition = state.Setup.Skills[instance.DefinitionId];
-            var plans = instance.OrderPlans.Select(plan =>
+            var orders = instance.Orders.Select(order =>
             {
-                // A plan is not tied to a fixed effect level. Its summary uses the
-                // baseline authored tier; the delivered order resolves its actual tier.
-                var tier = definition.PowerTiers is { Count: > 0 }
-                    ? definition.PowerTiers.OrderBy(item => item.Level > 0 ? item.Level : item.MinimumTotalJars).ThenBy(item => item.MinimumTotalJars).First()
-                    : new SkillPowerTierDefinition(plan.Difficulty, definition.Value, definition.MaxTargets);
-                // The order plan does not override the skill's authored level effects.
-                var profile = tier.EffectProfile;
-                var resolvedTier = tier with { EffectProfile = profile };
-                return new ProjectedSkillOrderPlan
+                var total = order.TotalJars;
+                var tier = SkillPowerTierResolver.ResolveForResourceDemand(definition, total);
+                return new ProjectedSkillOrderInstance
                 {
-                    Id = plan.Id,
-                    OrderDefinitionId = plan.OrderDefinitionId,
-                    Difficulty = tier.Difficulty,
-                    EffectValue = SkillPowerTierResolver.ResolveValue(definition, resolvedTier),
-                    MaxTargets = profile?.MaxTargets ?? tier.MaxTargets,
-                    MinimumTotalJars = tier.MinimumTotalJars,
-                    Range = profile?.Range ?? definition.Range,
-                    Effect = (profile?.Effect ?? definition.Effect).ToString(),
-                    TargetSide = (profile?.TargetSide ?? definition.TargetSide).ToString(),
-                    TargetMode = (profile?.TargetMode ?? definition.TargetMode).ToString(),
-                    EffectMultiplier = profile?.EffectMultiplier,
-                    AllowSelf = profile?.AllowSelf ?? definition.AllowSelf,
+                    Id = order.Id,
+                    Requirements = order.Requirements
+                        .Select(requirement => new ProjectedOrderRequirement(requirement.Shape.Value, (int)requirement.Liquid, requirement.Count))
+                        .ToArray(),
+                    Enabled = order.Enabled,
+                    TotalJars = checked((int)total),
+                    ResolvedLevel = tier?.Level ?? 0,
+                    ResolvedEffect = tier is null ? null : AuthoritySkillCatalog.ToProjectedOrderSkill(definition, tier),
                 };
             }).ToArray();
             return new ProjectedSkillInstance
@@ -206,8 +196,7 @@ internal static class AuthorityViewBuilder
                 DefinitionId = definition.Id,
                 Name = definition.Name,
                 Kind = instance.Kind.ToString(),
-                Level = instance.Level,
-                OrderPlans = plans,
+                Orders = orders,
             };
         }
 
@@ -221,10 +210,7 @@ internal static class AuthorityViewBuilder
         var hasRoleInstance = state.RoleInstances.TryGetValue(unitId, out var roleInstance);
         var characterSkills = hasRoleInstance
             ? roleInstance!.Skills.ResolveInstalled(inventory).Select(ProjectSkill).ToArray()
-            : state.SkillInstances.Values.Where(instance =>
-                instance.Owner.Kind == SkillOwnerKind.Character
-                && string.Equals(instance.Owner.OwnerId, unitId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal))
-                .Select(ProjectSkill).ToArray();
+            : Array.Empty<ProjectedSkillInstance>();
         var currentWeaponSkills = hasRoleInstance
             ? roleInstance!.CurrentWeapon.Skills.ResolveInstalled(inventory).Select(ProjectSkill).ToArray()
             : Array.Empty<ProjectedSkillInstance>();
@@ -418,8 +404,6 @@ internal static class AuthorityViewBuilder
                     Order = new ProjectedOrderParameters
                     {
                         Type = (int)order.Definition.Type,
-                        Difficulty = order.Definition.Difficulty,
-                        SkillId = order.Definition.SkillId,
                         Requirements = order.Definition.Requirements.Select(requirement => new ProjectedOrderRequirement(
                             requirement.Shape.Value,
                             (int)requirement.Liquid,

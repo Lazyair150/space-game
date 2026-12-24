@@ -42,7 +42,6 @@ public sealed class ContractMirrorTests
         Assert.Equal(AtbDuel.Contracts.CoreCapabilityIds.PrepSwitch, KernelCapabilities.PrepSwitch);
         Assert.Equal(AtbDuel.Contracts.CoreCapabilityIds.CombatAttack, KernelCapabilities.CombatAttack);
         Assert.Equal(AtbDuel.Contracts.CoreCapabilityIds.CombatUseSkill, KernelCapabilities.CombatUseSkill);
-        Assert.Equal(AtbDuel.Contracts.CoreCapabilityIds.CombatOrder, KernelCapabilities.CombatOrder);
     }
 
     [Fact]

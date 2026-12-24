@@ -19,23 +19,44 @@ internal static class IntegrationFixtures
 
     public static readonly ShapeId Wood = new("wood");
     public const string OrderSkillId = "skill-integration";
+    public const string OrderSkillInstanceId = "skill-instance-integration";
+
+    private static SkillPowerTierDefinition Tier(int level, int minimumTotalJars, int value) => new(
+        level,
+        minimumTotalJars,
+        value,
+        MaxTargets: 1,
+        Range: 8,
+        SkillEffect.Damage,
+        SkillTargetSide.Enemy,
+        WeaponTargetMode.Group,
+        AllowSelf: false);
 
     /// <summary>
-    /// Integration fixtures predate content 2.4. They keep their old no-target order plan shape
-    /// by binding it to a neutral Group skill; target-shaped Single/Group/Heal orders and real
-    /// content bindings are covered by the Authority and content suites.
+    /// A neutral Group skill with three explicit Jar-threshold tiers; target-shaped
+    /// Single/Group/Heal orders and real content bindings are covered by the Authority and
+    /// content suites.
     /// </summary>
     public static readonly SkillDefinition OrderSkill = new(
         OrderSkillId,
         "Integration order skill",
         "integration",
-        SkillEffect.Damage,
-        SkillTargetSide.Enemy,
-        WeaponTargetMode.Group,
+        SkillKind.Weapon,
+        "Three-tier damage skill used by the headless integration harness.",
+        [Tier(1, 1, 1), Tier(2, 3, 2), Tier(3, 6, 3)]);
+
+    public static readonly SkillProfile OrderSkillProfile = new(
+        "integration",
+        TargetSide.Enemy,
         Range: 8,
+        TargetMode.Group,
+        EffectKind.Damage,
         Value: 1,
         MaxTargets: 1,
-        AllowSelf: false);
+        AllowSelf: false,
+        SourceSkillId: OrderSkillId,
+        DisplayName: OrderSkill.Name,
+        SkillInstanceId: OrderSkillInstanceId);
 
     public static RoleCoreDefinition Role(int baseTick = 2, int maxHp = 10, int capacity = 4)
         => new(
@@ -49,9 +70,9 @@ internal static class IntegrationFixtures
                 LiquidKind.Yin,
                 capacity,
                 new ProducerModuleDefinition("prod-integration", 2, ProducerOutputKind.Jar, 1, 2, Wood, LiquidKind.Yin),
-                new WorkbenchModuleDefinition("wb-integration", WorkbenchSlot.Main, 6, 6, [Wood], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0),
-                new OrderModuleDefinition("order-integration", OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)])),
-            "集成测试角色牌");
+                new WorkbenchModuleDefinition("wb-integration", WorkbenchSlot.Main, 6, 6, [Wood], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0)),
+            "集成测试角色牌",
+            SkillSlotCapacity: 2);
 
     public static CharacterDomainSetup DomainSetup(
         int unitId,
@@ -110,8 +131,8 @@ internal static class IntegrationFixtures
             LiquidKind.Yin,
             0);
 
-    public static OrderModuleDefinition Order(string id = "order-main", int difficulty = 0)
-        => new(id, OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)], difficulty, OrderSkillId);
+    public static OrderModuleDefinition Order(string id = "order-main")
+        => new(id, OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)]);
 }
 
 /// <summary>
@@ -146,7 +167,17 @@ internal sealed class IntegratedDuelHarness : IDisposable
         _tickBridge = new TickBridge(this);
         _match = KernelMatch.Create(
             seed,
-            plans.Select(p => p.Seed),
+            plans.Select(p => p.Seed with
+            {
+                CharacterSkillIds = (p.Seed.CharacterSkillIds ?? [])
+                    .Append(IntegrationFixtures.OrderSkillInstanceId)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray(),
+            }),
+            skills: new Dictionary<string, SkillProfile>(StringComparer.Ordinal)
+            {
+                [IntegrationFixtures.OrderSkillInstanceId] = IntegrationFixtures.OrderSkillProfile,
+            },
             orderActions: _orderBridge,
             tickEndObserver: _tickBridge);
     }
@@ -362,21 +393,30 @@ internal sealed class IntegratedDuelHarness : IDisposable
         private static OrderSkillSpec? ResolveSkill(CharacterDomain domain, int orderId)
         {
             var definition = domain.FindExecutableOrderDefinition(new ModuleInstanceId(orderId));
-            if (!string.Equals(definition?.SkillId, IntegrationFixtures.OrderSkillId, StringComparison.Ordinal))
+            if (definition is null)
             {
                 return null;
             }
 
-            var skill = IntegrationFixtures.OrderSkill;
+            var totalJars = definition.Requirements.Sum(requirement => requirement.Count);
+            var tier = SkillPowerTierResolver.ResolveForResourceDemand(
+                           IntegrationFixtures.OrderSkill,
+                           totalJars)
+                       ?? IntegrationFixtures.OrderSkill.PowerTiers![0];
             return new OrderSkillSpec(
-                skill.Id,
+                IntegrationFixtures.OrderSkillId,
                 EffectKind.Damage,
                 TargetSide.Enemy,
                 TargetMode.Group,
-                skill.Range,
-                skill.Value,
-                skill.MaxTargets,
-                skill.AllowSelf);
+                tier.Range,
+                tier.Value,
+                tier.MaxTargets,
+                tier.AllowSelf,
+                IntegrationFixtures.OrderSkillInstanceId,
+                $"{IntegrationFixtures.OrderSkillInstanceId}/order:{orderId}")
+            {
+                Level = tier.Level,
+            };
         }
 
         private static KernelReadiness MapReadiness(AtbDuel.Characters.OrderActionReadiness readiness) => readiness switch

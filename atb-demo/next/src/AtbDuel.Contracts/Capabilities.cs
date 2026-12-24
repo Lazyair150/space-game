@@ -7,7 +7,6 @@ public static class CoreCapabilityIds
     public const string PrepSwitch = "core.prep.switch";
     public const string CombatAttack = "core.combat.attack";
     public const string CombatUseSkill = "core.combat.use-skill";
-    public const string CombatOrder = "core.combat.order";
 }
 
 public enum CapabilityAvailability

@@ -8,17 +8,25 @@ internal static class ScaleFixtures
 {
     public static readonly ShapeId Wood = new("wood");
     public const string OrderSkillId = "scale-order-skill";
+    public const string OrderSkillInstanceId = "scale-skill-instance";
+    private static SkillPowerTierDefinition Tier(int level, int minimumTotalJars, int value) => new(
+        level,
+        minimumTotalJars,
+        value,
+        MaxTargets: 6,
+        Range: 99,
+        SkillEffect.Heal,
+        SkillTargetSide.Ally,
+        WeaponTargetMode.Group,
+        AllowSelf: true);
+
     public static readonly SkillDefinition OrderSkill = new(
         OrderSkillId,
         "Scale order skill",
         "scale",
-        SkillEffect.Heal,
-        SkillTargetSide.Ally,
-        WeaponTargetMode.Group,
-        Range: 99,
-        Value: 1,
-        MaxTargets: 6,
-        AllowSelf: true);
+        SkillKind.Character,
+        "Three-tier healing skill used by scale probes.",
+        [Tier(1, 1, 1), Tier(2, 3, 2), Tier(3, 6, 3)]);
 
     public static RoleCoreDefinition Role(int baseTick = 2, int maxHp = 20, int capacity = 6)
         => new(
@@ -32,9 +40,9 @@ internal static class ScaleFixtures
                 LiquidKind.Yin,
                 capacity,
                 new ProducerModuleDefinition("prod-scale", 2, ProducerOutputKind.Jar, 1, 2, Wood, LiquidKind.Yin),
-                new WorkbenchModuleDefinition("wb-scale", WorkbenchSlot.Main, 6, 6, [Wood], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0),
-                new OrderModuleDefinition("order-scale", OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)])),
-            "Scale role persona");
+                new WorkbenchModuleDefinition("wb-scale", WorkbenchSlot.Main, 6, 6, [Wood], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0)),
+            "Scale role persona",
+            SkillSlotCapacity: 2);
 
     public static CharacterDomainSetup Domain(
         int unitId,
@@ -80,6 +88,7 @@ internal static class ScaleFixtures
                 damage + 1,
                 Range: 1),
             Domain = Domain(unitId, baseTick, maxHp, capacity),
+            CharacterSkillInstanceIds = [new SkillInstanceId($"scale-skill-{unitId}")],
         };
 
     public static AuthoritySession CreateSixUnitSession(ulong seed, bool withOrders = false)
@@ -96,6 +105,8 @@ internal static class ScaleFixtures
             Seed = seed,
             Units = units,
             Skills = new Dictionary<string, SkillDefinition> { [OrderSkillId] = OrderSkill },
+            SkillInventory = new SkillLibrary(units.Select(unit =>
+                OrderSkillInstance(unit.UnitId, $"scale-order-{unit.UnitId}"))),
         });
         session.BindController(PlayerSide.Player0, new LocalHumanController());
         session.BindController(PlayerSide.Player1, new LocalHumanController("scale-local-p1"));
@@ -110,7 +121,7 @@ internal static class ScaleFixtures
 
             var workbench = session.CreateWorkbench(unit.UnitId, WorkbenchDef());
             session.InstallModule(unit.UnitId, workbench.Id.Value);
-            var order = session.CreateOrder(unit.UnitId, OrderDef());
+            var order = session.CreateOrder(unit.UnitId, OrderDef($"scale-order-{unit.UnitId}", SkillInstanceIdFor(unit.UnitId)));
             session.InstallModule(unit.UnitId, order.Id.Value);
         }
 
@@ -123,8 +134,20 @@ internal static class ScaleFixtures
     public static WorkbenchModuleDefinition WorkbenchDef(string id = "scale-workbench")
         => new(id, WorkbenchSlot.Main, 6, 6, [Wood], [], [LiquidKind.Yin, LiquidKind.Yang], LiquidKind.Yin, 0);
 
-    public static OrderModuleDefinition OrderDef(string id = "scale-order")
-        => new(id, OrderType.A, [new OrderRequirement(Wood, LiquidKind.Yin, 1)], Difficulty: 1, OrderSkillId);
+    public static string SkillInstanceIdFor(int unitId) => $"scale-skill-{unitId}";
+
+    public static SkillInstance OrderSkillInstance(int unitId, string orderInstanceId)
+        => new SkillInstance(
+            new SkillInstanceId(SkillInstanceIdFor(unitId)),
+            OrderSkillId,
+            SkillKind.Character,
+            [new SkillOrderInstance(orderInstanceId, [new OrderRequirement(Wood, LiquidKind.Yin, 1)])]).Validate();
+
+    public static OrderModuleDefinition OrderDef(string orderInstanceId, string? skillInstanceId = null)
+        => new(
+            $"{skillInstanceId ?? OrderSkillInstanceId}/order:{orderInstanceId}",
+            OrderType.A,
+            [new OrderRequirement(Wood, LiquidKind.Yin, 1)]);
 
     public static IntentEnvelope Intent(
         AuthoritySession session,

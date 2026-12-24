@@ -63,7 +63,7 @@ public sealed class MultiUnitDraftProbeTests(ITestOutputHelper output)
         var installedWorkbench = session.InstallModule(unitId, workbench.Id.Value);
         Assert.True(installedWorkbench.Accepted, installedWorkbench.RejectCode ?? "workbench install rejected");
 
-        var order = session.CreateOrder(unitId, ScaleFixtures.OrderDef($"f4-order-{unitId}"));
+        var order = session.CreateOrder(unitId, ScaleFixtures.OrderDef($"f4-order-{unitId}", ScaleFixtures.SkillInstanceIdFor(unitId)));
         var installedOrder = session.InstallModule(unitId, order.Id.Value);
         Assert.True(installedOrder.Accepted, installedOrder.RejectCode ?? "order install rejected");
     }
@@ -90,6 +90,8 @@ public sealed class MultiUnitDraftProbeTests(ITestOutputHelper output)
             Seed = seed,
             Units = units,
             Skills = new Dictionary<string, SkillDefinition> { [ScaleFixtures.OrderSkillId] = ScaleFixtures.OrderSkill },
+            SkillInventory = new SkillLibrary(units.Select(unit =>
+                ScaleFixtures.OrderSkillInstance(unit.UnitId, $"f4-order-{unit.UnitId}"))),
         });
         session.BindController(PlayerSide.Player0, new LocalHumanController("f4-probe-p0"));
         session.BindController(PlayerSide.Player1, new LocalHumanController("f4-probe-p1"));
@@ -161,12 +163,14 @@ public sealed class MultiUnitDraftProbeTests(ITestOutputHelper output)
         return null!;
     }
 
-    private static ActionPlanStep OrderStep(ReadoutProjection readout)
+    private static ActionPlanStep OrderStep(ReadoutProjection readout, int unitId)
         => new()
         {
-            ActionId = "combat.order",
+            ActionId = "combat.use_skill",
             OptionId = readout.ModuleId,
             OptionVersion = readout.Token,
+            SkillInstanceId = ScaleFixtures.SkillInstanceIdFor(unitId),
+            SkillOrderInstanceId = $"f4-order-{unitId}",
         };
 
     // All three team views contain every unit domain, all projected events for that viewer,
@@ -277,12 +281,12 @@ public sealed class MultiUnitDraftProbeTests(ITestOutputHelper output)
         Assert.Equal(Json(rootView), Json(opened.Draft.View));
         Assert.Equal(before, Snapshot(session));
 
-        var appended = session.TryAppendActionDraftStep(side, draftId, OrderStep(readout));
+        var appended = session.TryAppendActionDraftStep(side, draftId, OrderStep(readout, unitId: 2));
         AssertAccepted(appended);
         var branch = appended.Draft!;
         Assert.Equal(1, branch.Depth);
         var step = Assert.Single(branch.Steps);
-        Assert.Equal("combat.order", step.ActionId);
+        Assert.Equal("combat.use_skill", step.ActionId);
         Assert.Equal(readout.ModuleId, step.OptionId);
         Assert.Equal(readout.Token, step.OptionVersion);
 
@@ -324,7 +328,7 @@ public sealed class MultiUnitDraftProbeTests(ITestOutputHelper output)
         var draftId = opened.Draft!.DraftId;
         Assert.Equal(Json(control.GetView(ViewerOf(side))), Json(opened.Draft.View));
 
-        var appended = run.TryAppendActionDraftStep(side, draftId, OrderStep(readout));
+        var appended = run.TryAppendActionDraftStep(side, draftId, OrderStep(readout, unitId: 2));
         AssertAccepted(appended);
         var frame = run.GetActionDraftView(side, draftId);
         Assert.NotNull(frame);
@@ -383,7 +387,7 @@ public sealed class MultiUnitDraftProbeTests(ITestOutputHelper output)
         var draftId = opened.Draft!.DraftId;
         Assert.Equal(Json(control.GetView(ViewerOf(side))), Json(opened.Draft.View));
 
-        var step = OrderStep(readout);
+        var step = OrderStep(readout, unitId: 5);
         var appended = run.TryAppendActionDraftStep(side, draftId, step);
         AssertAccepted(appended);
         var frame = run.GetActionDraftView(side, draftId);

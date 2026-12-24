@@ -51,10 +51,10 @@ try {
     }
     return { tabs: [...document.querySelectorAll(".prep-workbench-tab")].map(node => node.textContent.trim()), roleOptions: 0 };
   })()`);
-  const expectedTabs = ["我的角色库", "本场参战队伍", "战场布阵", "武器配置", "资源系统", "技能与订单"];
+  const expectedTabs = ["我的角色队伍", "本场上场安排", "战场布阵", "武器配置", "资源系统", "技能与订单"];
   if (JSON.stringify(boot.tabs) !== JSON.stringify(expectedTabs) || !boot.roleOptions) throw new Error("Preparation navigation or role catalog missing: " + JSON.stringify(boot));
 
-  await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "我的角色库").click(); return true; })()`);
+  await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "我的角色队伍").click(); return true; })()`);
   const uniqueCharacterName = "browser owned individual " + Date.now();
   const createdCharacter = await evaluate(`(async () => {
     const roleSelect = document.querySelector(".character-create-card select");
@@ -75,7 +75,7 @@ try {
   })()`);
   if (!createdCharacter.id || createdCharacter.owner !== "Player0") throw new Error("Character creation returned an invalid owner or identity: " + JSON.stringify(createdCharacter));
   await evaluate(`(async () => {
-    [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "本场参战队伍").click();
+    [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "本场上场安排").click();
     const deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
       const select = document.querySelector(".roster-slot select");
@@ -146,7 +146,7 @@ try {
       weaponGroupCount: groups.length
     };
   })()`);
-  if (skills.sections !== 2 || skills.inventory < 1 || !skills.selectedSkillId || skills.weaponGroupCount < 3
+  if (skills.sections !== 1 || skills.inventory < 1 || !skills.selectedSkillId || skills.weaponGroupCount < 3
       || skills.manualLevelControl || skills.manualEffectProfileEditor || !skills.tierThresholdsVisible)
     throw new Error("Public skill inventory or automatic Jar-level presentation is incorrect: " + JSON.stringify(skills));
   await evaluate(`(() => { const save = [...document.querySelectorAll(".roster-slot button")].find(node => node.textContent.trim() === "保存此槽位"); if (!save) throw new Error("Save slot control missing."); save.click(); return true; })()`);
