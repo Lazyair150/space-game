@@ -135,7 +135,8 @@ public sealed record HostTranscriptOperation(
     string? TargetCharacterInstanceId = null,
     SkillInstance? SkillInstance = null,
     CharacterInstanceProfile? CharacterProfile = null,
-    CharacterInstanceProfile? PreviousCharacterProfile = null);
+    CharacterInstanceProfile? PreviousCharacterProfile = null,
+    PlayerSide? SkillInventoryOwner = null);
 
 public sealed class HostCharacterCreateRequest
 {
@@ -159,14 +160,16 @@ public sealed class HostCharacterProfileUpdateRequest
 public sealed class HostSkillInstanceCreateRequest
 {
     public long? Revision { get; init; }
-    public string CharacterInstanceId { get; init; } = "";
+    // Skill creation is seat-scoped. Kept optional for older clients; never used as an owner key.
+    public string? CharacterInstanceId { get; init; }
     public string DefinitionId { get; init; } = "";
 }
 
 public sealed class HostSkillInstanceDeleteRequest
 {
     public long? Revision { get; init; }
-    public string CharacterInstanceId { get; init; } = "";
+    // Skill deletion is seat-scoped. Kept optional for older clients.
+    public string? CharacterInstanceId { get; init; }
     public string SkillInstanceId { get; init; } = "";
 }
 
