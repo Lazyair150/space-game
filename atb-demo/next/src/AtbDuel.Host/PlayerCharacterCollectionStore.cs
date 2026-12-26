@@ -283,7 +283,11 @@ internal sealed class PlayerCharacterCollectionStore
                 GetWeaponSkillIds(instance)))
             .ToArray();
 
-    public WeaponInstance CreateWeaponInstance(PlayerSide owner, string definitionId, string? instanceId = null)
+    public WeaponInstance CreateWeaponInstance(
+        PlayerSide owner,
+        string definitionId,
+        string? instanceId = null,
+        IReadOnlyList<string?>? skillSlotInstanceIds = null)
     {
         if (_archivePreserved)
             throw new InvalidOperationException("The collection archive is preserved for recovery; weapon inventory edits are disabled until it is repaired.");
@@ -297,28 +301,53 @@ internal sealed class PlayerCharacterCollectionStore
             || _weaponInventories[owner == PlayerSide.Player0 ? PlayerSide.Player1 : PlayerSide.Player0].Contains(id))
             throw new InvalidOperationException($"Weapon instance '{id}' already exists in a player inventory.");
 
-        var instance = new WeaponInstance(id, definition, _weaponSkillRegistries[owner]);
         var previous = _weaponInventories[owner];
-        _weaponInventories[owner] = previous.Add(instance);
-        try { Save(); }
-        catch { _weaponInventories[owner] = previous; throw; }
-        return instance;
+        var previousRegistry = _weaponSkillRegistries[owner];
+        var seeds = previous.Instances.Select(instance =>
+            new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillIds(instance)
+                .Select(value => (string?)value).ToArray()))
+            .Append(new WeaponInstanceSeed(id, definition, skillSlotInstanceIds ?? []));
+        try
+        {
+            RebuildWeaponInventory(owner, seeds);
+            Save();
+        }
+        catch
+        {
+            _weaponInventories[owner] = previous;
+            _weaponSkillRegistries[owner] = previousRegistry;
+            throw;
+        }
+        _weaponInventories[owner].TryGet(id, out var created);
+        return created;
     }
 
     public void RemoveWeaponInstance(PlayerSide owner, WeaponInstanceId id)
     {
         if (_archivePreserved)
             throw new InvalidOperationException("The collection archive is preserved for recovery; weapon inventory edits are disabled until it is repaired.");
-        if (!_weaponInventories[owner].TryGet(id, out var instance))
+        if (!_weaponInventories[owner].TryGet(id, out _))
             throw new InvalidOperationException($"Weapon instance '{id}' is not in the {owner} inventory.");
         if (_compositions.Values.Any(selection =>
             selection.CurrentWeaponInstanceId == id.Value || selection.ReserveWeaponInstanceId == id.Value))
             throw new InvalidOperationException($"Weapon instance '{id}' is still installed in a character composition.");
 
         var previous = _weaponInventories[owner];
-        _weaponInventories[owner] = previous.Remove(id);
-        try { Save(); }
-        catch { _weaponInventories[owner] = previous; throw; }
+        var previousRegistry = _weaponSkillRegistries[owner];
+        var seeds = previous.Instances.Where(instance => instance.Id != id).Select(instance =>
+            new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillIds(instance)
+                .Select(value => (string?)value).ToArray()));
+        try
+        {
+            RebuildWeaponInventory(owner, seeds);
+            Save();
+        }
+        catch
+        {
+            _weaponInventories[owner] = previous;
+            _weaponSkillRegistries[owner] = previousRegistry;
+            throw;
+        }
     }
 
     // Compatibility adapter for older Host routes: the character ID identifies the seat only;
