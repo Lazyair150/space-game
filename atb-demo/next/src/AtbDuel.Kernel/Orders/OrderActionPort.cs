@@ -105,6 +105,9 @@ internal sealed record OrderActionExecution(
 {
     public OrderSkillSpec? Skill { get; init; }
 
+    /// <summary>Owner-visible reason when the macro did not deliver; null for successful delivery.</summary>
+    public string? FailureReason { get; init; }
+
     /// <summary>Ordered stage transitions observed while the macro ran; empty if not reported.</summary>
     public IReadOnlyList<OrderStageTransition>? Stages { get; init; }
 }
