@@ -56,9 +56,9 @@ public sealed class PreparationSession
     private readonly string?[][] _deployments;
     // Formation is a separate authority-owned relation: roster identity/configuration never owns a cell.
     private readonly int?[][] _positions;
-    // Skill libraries are currently registered per character; intrinsic profiles are registered
-    // per persistent character identity and compiled into the runtime RoleInstance.
-    private readonly Dictionary<string, SkillLibrary>[] _skillLibraries;
+    // Scroll ownership belongs to the player seat. Character/weapon compositions contain only
+    // installation references into this inventory.
+    private readonly SkillLibrary[] _skillInventories;
     private readonly Dictionary<string, CharacterInstanceProfile>[] _characterProfiles;
     private readonly Dictionary<string, SkillDefinition> _skills;
     private readonly bool[] _locked = [false, false];
@@ -112,10 +112,10 @@ public sealed class PreparationSession
         _weapons = content.Weapons.ToDictionary(w => w.Id, StringComparer.Ordinal);
         _armors = content.ArmorLibrary.ToDictionary(armor => armor.Id, StringComparer.Ordinal);
         _skills = content.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
-        _skillLibraries =
+        _skillInventories =
         [
-            new Dictionary<string, SkillLibrary>(StringComparer.Ordinal),
-            new Dictionary<string, SkillLibrary>(StringComparer.Ordinal),
+            CharacterSkillLibrary.BuildFresh(new CharacterInstanceId("seat:Player0"), content.Skills),
+            CharacterSkillLibrary.BuildFresh(new CharacterInstanceId("seat:Player1"), content.Skills),
         ];
         _characterProfiles =
         [
@@ -224,34 +224,36 @@ public sealed class PreparationSession
     /// <summary>Advances the optimistic-concurrency token for a Host-owned collection mutation.</summary>
     public void AdvanceRevisionForExternalMutation() => _revision++;
 
-    /// <summary>Character-owned skill library; the individual's library is materialized on first use.</summary>
+    /// <summary>Returns the seat-owned inventory. The character overload is retained for source compatibility.</summary>
+    public SkillLibrary GetSkillInventory(PlayerSide seat) => _skillInventories[SeatIndex(seat)];
+
     public SkillLibrary GetSkillInventory(PlayerSide seat, string characterInstanceId)
     {
         if (string.IsNullOrWhiteSpace(characterInstanceId))
-            throw new ArgumentException("A character instance id is required for a skill library.", nameof(characterInstanceId));
-        return GetOrCreateSkillLibrary(SeatIndex(seat), characterInstanceId);
+            throw new ArgumentException("A character context is required.", nameof(characterInstanceId));
+        return GetSkillInventory(seat);
     }
 
-    /// <summary>Restores persisted per-character skill libraries before the seat begins its draft.</summary>
+    /// <summary>Restores one seat-wide inventory before that seat begins its draft.</summary>
+    public void RestoreSkillInventory(PlayerSide seat, SkillLibrary inventory)
+    {
+        ArgumentNullException.ThrowIfNull(inventory);
+        var seatIndex = SeatIndex(seat);
+        if (_deployments[seatIndex].Any(id => id is not null))
+            throw new InvalidOperationException("Skill inventory can only be restored before the seat begins its draft.");
+        var otherSeatIds = _skillInventories[1 - seatIndex].Instances.Select(instance => instance.Id).ToHashSet();
+        if (inventory.Instances.Any(instance => otherSeatIds.Contains(instance.Id)))
+            throw new InvalidOperationException("A skill instance identity cannot be owned by more than one seat.");
+        _skillInventories[seatIndex] = inventory;
+    }
+
+    /// <summary>Legacy migration adapter: merges old per-character libraries into one seat inventory.</summary>
     public void RestoreSkillLibraries(PlayerSide seat, IReadOnlyDictionary<string, SkillLibrary> libraries)
     {
         ArgumentNullException.ThrowIfNull(libraries);
-        var seatIndex = SeatIndex(seat);
-        if (_deployments[seatIndex].Any(id => id is not null))
-            throw new InvalidOperationException("Skill libraries can only be restored before the seat begins its draft.");
-        _skillLibraries[seatIndex].Clear();
-        var claimedScrollIds = _skillLibraries[1 - seatIndex].Values
-            .SelectMany(library => library.Instances)
-            .Select(instance => instance.Id)
-            .ToHashSet();
-        foreach (var pair in libraries)
-        {
-            if (string.IsNullOrWhiteSpace(pair.Key) || pair.Value is null)
-                continue;
-            if (pair.Value.Instances.Any(instance => !claimedScrollIds.Add(instance.Id)))
-                throw new InvalidOperationException("A skill scroll identity cannot be owned by more than one character.");
-            _skillLibraries[seatIndex][pair.Key] = pair.Value;
-        }
+        var instances = libraries.Values.SelectMany(library => library.Instances)
+            .GroupBy(instance => instance.Id).Select(group => group.First()).ToArray();
+        RestoreSkillInventory(seat, new SkillLibrary(instances));
     }
 
     /// <summary>Registers one character individual's persisted intrinsic profile while its seat is drafting.</summary>
@@ -287,35 +289,27 @@ public sealed class PreparationSession
         return _characterProfiles[seatIndex].Remove(characterInstanceId);
     }
 
-    /// <summary>Registers one character individual's skill library while its seat is still drafting.</summary>
+    /// <summary>Compatibility adapter for older callers; the seat inventory is not owned by a character.</summary>
     public void RegisterCharacterSkillLibrary(PlayerSide seat, string characterInstanceId, SkillLibrary library)
     {
         ArgumentNullException.ThrowIfNull(library);
         if (string.IsNullOrWhiteSpace(characterInstanceId))
-            throw new ArgumentException("A character instance id is required for a skill library.", nameof(characterInstanceId));
+            throw new ArgumentException("A character context is required.", nameof(characterInstanceId));
         var seatIndex = SeatIndex(seat);
         if (_locked[seatIndex] || !IsDrafting)
-            throw new InvalidOperationException("Skill libraries can only be registered while the seat is drafting.");
-        var alreadyOwnedElsewhere = _skillLibraries
-            .SelectMany((seatLibraries, index) => seatLibraries
-                .Where(pair => index != seatIndex
-                    || !string.Equals(pair.Key, characterInstanceId, StringComparison.Ordinal))
-                .SelectMany(pair => pair.Value.Instances))
-            .Any(existing => library.Contains(existing.Id));
-        if (alreadyOwnedElsewhere)
-            throw new InvalidOperationException("A skill scroll identity cannot be owned by more than one character or seat.");
-        _skillLibraries[seatIndex][characterInstanceId] = library;
+            throw new InvalidOperationException("Skill inventories can only be registered while the seat is drafting.");
+        _skillInventories[seatIndex] = library;
     }
 
-    /// <summary>Removes an individual's skill library from its previous seat during an ownership transfer.</summary>
+    /// <summary>Character transfer does not transfer or unregister the player's independent skill inventory.</summary>
     public bool UnregisterCharacterSkillLibrary(PlayerSide seat, string characterInstanceId)
     {
         if (string.IsNullOrWhiteSpace(characterInstanceId))
-            throw new ArgumentException("A character instance id is required for a skill library.", nameof(characterInstanceId));
+            throw new ArgumentException("A character context is required.", nameof(characterInstanceId));
         var seatIndex = SeatIndex(seat);
         if (_locked[seatIndex] || !IsDrafting)
-            throw new InvalidOperationException("Skill libraries can only be removed while the seat is drafting.");
-        return _skillLibraries[seatIndex].Remove(characterInstanceId);
+            throw new InvalidOperationException("Skill inventories can only be changed while the seat is drafting.");
+        return true;
     }
 
     public bool IsCharacterDeployed(PlayerSide seat, string characterInstanceId)
@@ -326,25 +320,12 @@ public sealed class PreparationSession
         return _deployments[seatIndex].Any(id => string.Equals(id, characterInstanceId, StringComparison.Ordinal));
     }
 
-    /// <summary>Finds which character individual owns an installed skill individual within a seat.</summary>
+    /// <summary>Checks membership in the seat-owned inventory. No character owner is implied.</summary>
     public bool TryResolveSkillLibraryOwner(PlayerSide seat, string skillInstanceId, out string characterInstanceId)
     {
-        var seatIndex = SeatIndex(seat);
-        if (!string.IsNullOrWhiteSpace(skillInstanceId))
-        {
-            var skillId = new SkillInstanceId(skillInstanceId);
-            foreach (var pair in _skillLibraries[seatIndex])
-            {
-                if (pair.Value.Contains(skillId))
-                {
-                    characterInstanceId = pair.Key;
-                    return true;
-                }
-            }
-        }
-
         characterInstanceId = string.Empty;
-        return false;
+        return !string.IsNullOrWhiteSpace(skillInstanceId)
+            && _skillInventories[SeatIndex(seat)].Contains(new SkillInstanceId(skillInstanceId));
     }
 
     /// <summary>Snapshot of one saved lineup slot for persistence by the Host.</summary>
@@ -412,15 +393,12 @@ public sealed class PreparationSession
                 }
             }
 
-            var libraryViews = _skillLibraries[seatIndex]
-                .OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                .Select(pair => new PreparationCharacterSkillLibraryView(
-                    pair.Key,
-                    BuildSkillInstanceViews(pair.Value)))
-                .ToArray();
-            return new PreparationView(Stage, _revision, acting, _locked[0], _locked[1], slots, [], false, _maxSeatsPerSide, _battlefield, libraryViews, _protocol.Id)
+            return new PreparationView(Stage, _revision, acting, _locked[0], _locked[1], slots, [], false, _maxSeatsPerSide, _battlefield, [], _protocol.Id)
             {
                 InitialActingSeat = InitialActingSeat,
+                SkillInventory = new PreparationSeatSkillInventoryView(
+                    acting ?? (seatIndex == 0 ? PlayerSide.Player0 : PlayerSide.Player1),
+                    BuildSkillInstanceViews(_skillInventories[seatIndex])),
             };
         }
 
@@ -620,8 +598,7 @@ public sealed class PreparationSession
 
         var seatIndex = SeatIndex(seat);
         if (string.IsNullOrWhiteSpace(skillInstanceId)
-            || !TryResolveSkillLibraryOwner(seat, skillInstanceId, out var ownerCharacterId)
-            || !_skillLibraries[seatIndex][ownerCharacterId].TryGet(new SkillInstanceId(skillInstanceId), out var instance))
+            || !_skillInventories[seatIndex].TryGet(new SkillInstanceId(skillInstanceId), out var instance))
         {
             return Reject(PreparationRejectCode.SkillNotFound);
         }
@@ -642,7 +619,7 @@ public sealed class PreparationSession
             normalized.Add(clean);
         }
 
-        _skillLibraries[seatIndex][ownerCharacterId] = _skillLibraries[seatIndex][ownerCharacterId].Replace(instance.WithOrders(normalized));
+        _skillInventories[seatIndex] = _skillInventories[seatIndex].Replace(instance.WithOrders(normalized));
         _revision++;
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
     }
@@ -663,25 +640,22 @@ public sealed class PreparationSession
         var seatIndex = SeatIndex(seat);
         if (string.IsNullOrWhiteSpace(characterInstanceId)
             || string.IsNullOrWhiteSpace(skillInstanceId)
-            || !TryResolveSkillLibraryOwner(seat, skillInstanceId, out var actualOwner)
-            || !string.Equals(actualOwner, characterInstanceId, StringComparison.Ordinal)
-            || !_skillLibraries[seatIndex].TryGetValue(characterInstanceId, out var library)
-            || !library.Contains(new SkillInstanceId(skillInstanceId)))
+            || !_skillInventories[seatIndex].Contains(new SkillInstanceId(skillInstanceId)))
         {
             return Reject(PreparationRejectCode.SkillNotFound);
         }
 
-        if (_compositions[seatIndex].TryGetValue(characterInstanceId, out var composition))
+        foreach (var pair in _compositions[seatIndex].ToArray())
         {
-            _compositions[seatIndex][characterInstanceId] = composition with
+            _compositions[seatIndex][pair.Key] = pair.Value with
             {
-                CharacterSkillInstanceIds = composition.CharacterSkillInstanceIds.Where(id => id.Value != skillInstanceId).ToArray(),
-                CurrentWeaponSkillInstanceIds = composition.CurrentWeaponSkillInstanceIds.Where(id => id.Value != skillInstanceId).ToArray(),
-                ReserveWeaponSkillInstanceIds = composition.ReserveWeaponSkillInstanceIds.Where(id => id.Value != skillInstanceId).ToArray(),
+                CharacterSkillInstanceIds = pair.Value.CharacterSkillInstanceIds.Where(id => id.Value != skillInstanceId).ToArray(),
+                CurrentWeaponSkillInstanceIds = pair.Value.CurrentWeaponSkillInstanceIds.Where(id => id.Value != skillInstanceId).ToArray(),
+                ReserveWeaponSkillInstanceIds = pair.Value.ReserveWeaponSkillInstanceIds.Where(id => id.Value != skillInstanceId).ToArray(),
             };
         }
 
-        _skillLibraries[seatIndex][characterInstanceId] = library.Remove(new SkillInstanceId(skillInstanceId));
+        _skillInventories[seatIndex] = _skillInventories[seatIndex].Remove(new SkillInstanceId(skillInstanceId));
         _revision++;
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
     }
@@ -691,6 +665,7 @@ public sealed class PreparationSession
     /// orders remain unchanged; only the owning library membership changes. Any installation on
     /// the source character is removed as part of the transfer.
     /// </summary>
+    [Obsolete("Skill instances belong to the seat inventory; character-to-character inventory transfers are no longer valid.")]
     public PreparationCommandResult TransferSkillInstance(
         PlayerSide seat,
         long expectedRevision,
@@ -700,36 +675,7 @@ public sealed class PreparationSession
     {
         if (!CanMutate(seat, expectedRevision, 0, out var reject))
             return Reject(reject);
-
-        if (string.IsNullOrWhiteSpace(sourceCharacterInstanceId)
-            || string.IsNullOrWhiteSpace(targetCharacterInstanceId)
-            || string.Equals(sourceCharacterInstanceId, targetCharacterInstanceId, StringComparison.Ordinal)
-            || string.IsNullOrWhiteSpace(skillInstanceId)
-            || !TryResolveSkillLibraryOwner(seat, skillInstanceId, out var actualOwner)
-            || !string.Equals(actualOwner, sourceCharacterInstanceId, StringComparison.Ordinal)
-            || !_skillLibraries[SeatIndex(seat)].TryGetValue(sourceCharacterInstanceId, out var source)
-            || !_skillLibraries[SeatIndex(seat)].TryGetValue(targetCharacterInstanceId, out var target)
-            || !source.TryGet(new SkillInstanceId(skillInstanceId), out var instance)
-            || target.Contains(new SkillInstanceId(skillInstanceId)))
-        {
-            return Reject(PreparationRejectCode.SkillNotFound);
-        }
-
-        var seatIndex = SeatIndex(seat);
-        _skillLibraries[seatIndex][sourceCharacterInstanceId] = source.Remove(instance.Id);
-        _skillLibraries[seatIndex][targetCharacterInstanceId] = target.Add(instance);
-        if (_compositions[seatIndex].TryGetValue(sourceCharacterInstanceId, out var composition))
-        {
-            _compositions[seatIndex][sourceCharacterInstanceId] = composition with
-            {
-                CharacterSkillInstanceIds = composition.CharacterSkillInstanceIds.Where(id => id != instance.Id).ToArray(),
-                CurrentWeaponSkillInstanceIds = composition.CurrentWeaponSkillInstanceIds.Where(id => id != instance.Id).ToArray(),
-                ReserveWeaponSkillInstanceIds = composition.ReserveWeaponSkillInstanceIds.Where(id => id != instance.Id).ToArray(),
-            };
-        }
-
-        _revision++;
-        return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
+        return Reject(PreparationRejectCode.SkillNotFound);
     }
 
     /// <summary>Assigns a saved roster character to an independent battlefield position.</summary>
@@ -938,8 +884,7 @@ public sealed class PreparationSession
                 RuleSet = _ruleSet,
                 OrderSchedulerBudget = _content.Ruleset.OrderSchedulerBudget,
                 Skills = _skills,
-                SkillInventory = new SkillLibrary(_skillLibraries
-                    .SelectMany(seatLibraries => seatLibraries.Values)
+                SkillInventory = new SkillLibrary(_skillInventories
                     .SelectMany(inventory => inventory.Instances)
                     .OrderBy(instance => instance.Id.Value, StringComparer.Ordinal)),
             };
@@ -1099,13 +1044,7 @@ public sealed class PreparationSession
     }
 
     private SkillLibrary GetOrCreateSkillLibrary(int seatIndex, string characterInstanceId)
-    {
-        if (_skillLibraries[seatIndex].TryGetValue(characterInstanceId, out var existing))
-            return existing;
-        var library = CharacterSkillLibrary.BuildFresh(new CharacterInstanceId(characterInstanceId), _content.Skills);
-        _skillLibraries[seatIndex][characterInstanceId] = library;
-        return library;
-    }
+        => _skillInventories[seatIndex];
 
     private IReadOnlyList<PreparationSkillInstanceView> BuildSkillInstanceViews(SkillLibrary library)
     {
