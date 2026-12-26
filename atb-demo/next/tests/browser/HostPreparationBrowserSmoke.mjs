@@ -635,12 +635,12 @@ try {
         battleState = await (await fetch("/api/handoff", { method: "POST" })).json();
         continue;
       }
+      const candidateIds = (battleState.availableActions ?? []).map(action => action.actionId);
+      if (battleState.view?.battle?.pendingUnitId != null && candidateIds.includes("combat.attack")) {
+        armedCandidateState = battleState;
+        break;
+      }
       if (battleState.awaitingHuman) {
-        const candidateIds = (battleState.availableActions ?? []).map(action => action.actionId);
-        if (candidateIds.includes("combat.attack")) {
-          armedCandidateState = battleState;
-          break;
-        }
         battleState = (await postBattleIntent({ kind: "SubmitPlan", plan: { steps: [] } })).state;
       } else {
         battleState = (await postBattleIntent({ kind: "AdvanceTick" })).state;
@@ -1078,11 +1078,11 @@ try {
         battleState = await (await fetch("/api/handoff", { method: "POST" })).json();
         continue;
       }
+      if (battleState.view?.battle?.pendingUnitId === unarmedUnit.unitId) {
+        unarmedCandidateState = battleState;
+        break;
+      }
       if (battleState.awaitingHuman) {
-        if (battleState.view?.battle?.pendingUnitId === unarmedUnit.unitId) {
-          unarmedCandidateState = battleState;
-          break;
-        }
         battleState = (await postBattleIntent({ kind: "SubmitPlan", plan: { steps: [] } })).state;
       } else {
         battleState = (await postBattleIntent({ kind: "AdvanceTick" })).state;
