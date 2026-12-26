@@ -61,7 +61,7 @@ internal sealed class HostTranscript
             SkillOrders: request.SkillOrders));
     }
 
-    public void RecordCharacterTransfer(PlayerSide from, PlayerSide to, string characterInstanceId)
+    public void RecordCharacterTransfer(PlayerSide from, PlayerSide to, string characterInstanceId, PreparationSlotSelection? previousComposition = null)
     {
         if (!Suppress)
         {
@@ -69,7 +69,8 @@ internal sealed class HostTranscript
                 "collection.transfer",
                 CharacterInstanceId: characterInstanceId,
                 FromSeat: from,
-                ToSeat: to));
+                ToSeat: to,
+                Selection: previousComposition));
         }
     }
 
