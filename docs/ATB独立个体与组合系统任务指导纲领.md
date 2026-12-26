@@ -400,3 +400,32 @@
 2. 提交 `7b8f84bd177abe10b74734049b3929a8e229b438` 新增席位转移库存归属测试，CI `51990414178` 待验收；通过后关闭防具库存阶段。
 3. 进入角色本体 Profile：逐字段审计 RoleCoreDefinition 与角色编译路径，分离个体可编辑属性、模板默认值和派生有效值。
 4. 统一角色/武器/防具/技能的来源与修正投影，展示本体值、修正来源和最终有效属性；冻结快照必须保留实际编译结果。
+
+## 13. 收尾阶段更新：角色 Profile 已贯通，开始统一有效属性投影（2026-12-27）
+
+本节修正第 12 节中“进入角色本体 Profile”的旧下一步描述。角色本体 Profile 的第一版实际已经存在，且不只是 UI 字段：
+
+- `CharacterInstanceProfile` 由角色个体持有，创建时从 `RoleCoreDefinition` 复制默认值；编辑只改实例，不回写共享模板。
+- 当前字段：`MaxHp`、`BaseTick`、`WeaponCategories`、`SkillSlotCapacity`、`PhysicalAttack`、`MagicAttack`，以及资源域 `ShapeId/Liquid/ResourceZoneInitialCapacity`。
+- Host 持久化、Profile 更新 API、Transcript 记录/回放/回退和 Web 编辑器已经存在；`PreparationSession` 在组合校验和战斗编译时调用 `CharacterInstanceProfile.ApplyTo`，因此实际编译使用角色个体属性，而不是只展示表单。
+- 仍有一项真实缺口：当前 `CharacterResourceProfile` 只表达一个 Shape、一个 Yin/Yang Liquid 和初始资源区容量，不能表达五种 JAR 的并存库存/配比。不得把它误报成五种 JAR 个体化已经完成；需要在不引入未经定义的五行相生相克规则前提下补齐明确的资源数据模型。
+
+### 本轮新增：Authority 有效属性投影
+
+提交 `a571d43946df4280aa9c7d536a0794b2861c09fe` 起新增：
+- `PreparationEffectiveAttributesView`：由 Authority 从角色 Profile、当前武器个体 Profile、防具个体 Profile 计算，不由 Web 重算。
+- 显示 MaxHp、BaseTick、当前武器 TickModifier、有效读条目标、物理/法术攻击、物理/法术甲池、七通道最终抗性、资源域基础配置。
+- 防具投影带有各 ArmorInstance 的名称/ID/防御值；通道抗性投影列出贡献该通道的 ArmorInstanceId。
+- 当前武器投影带有个体 ID、名称、TickModifier、段数、射程、目标模式和攻击类型。
+- 技能安装关系保留实例 ID；当前技能规则是主动触发效果，不存在可通用叠加的常驻属性修正，因此 UI 明确不把技能计入常驻属性加算。
+- Web 的已保存角色组合卡新增“查看组合有效属性与修正来源”折叠区；Authority 单测和浏览器准备工作台 E2E 验证有效 TickTarget 等于 BaseTick + 当前武器 TickModifier。
+
+CI `51991425923` 对应提交 `fb29201ac8ac8872001a851e52de4098ef2bcca0`，正在执行完整 Debug/Release、内容校验、浏览器 E2E、全量测试、性能预算和 Windows Host 检查；完成前不标记本轮通过。
+
+### 收尾剩余任务
+
+1. 验收本轮有效属性投影的全量 CI；必要时修复并重跑。
+2. 扩展角色资源 Profile：明确五种 JAR 的数据表达、液性与资源区容量边界；只做已定义的库存/容量语义，不自行增加相生相克或战斗加成。
+3. 对照 Kernel 实际编译结果，补齐冻结战斗快照与导出/导入回放的一致性测试；确认有效属性预览与战斗初始状态完全一致。
+4. 完成角色/武器/防具/技能的字段来源审计和文档矩阵收敛；没有规则定义的技能常驻修正保持明确“不适用”，不造空洞机制。
+5. 最终运行完整 CI，并更新本纲领、审计矩阵的最终验收状态。

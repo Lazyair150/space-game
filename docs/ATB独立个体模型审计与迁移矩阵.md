@@ -690,3 +690,32 @@ RoleInstance 没有覆盖角色基础攻击、基础节拍、资源区初始容�
 
 1. 完成 `51990414178` 的跨席位库存归属回归验收；通过后关闭防具阶段。
 2. 转向角色本体 Profile 和角色/装备/技能组合有效属性来源投影。
+
+## 12. 角色 Profile 与有效属性投影收尾状态（2026-12-27）
+
+**角色本体 Profile 第一版已贯通；统一有效属性投影刚加入，待 CI 验收。**
+
+| 项目 | 当前事实 | 收尾状态 |
+|---|---|---|
+| 角色本体 | `CharacterInstanceProfile` 持有 MaxHp、BaseTick、武器类别、技能槽容量、物理/法术攻击和资源域配置 | 已有领域、持久化、Host、Transcript、Web、Authority 编译链路 |
+| 角色编译 | `PreparationSession` 使用 `ApplyTo` 生成有效 RoleCoreDefinition，再进入 Authority 战斗编译 | 已接通 |
+| 武器个体 | `WeaponInstanceProfile` 独立属性，WeaponCompiler 使用实例 Profile | 已接通 |
+| 防具个体 | `ArmorInstanceProfile` 独立防御与抗性，ArmorComposition 计算汇总 | 已接通 |
+| 技能个体 | 技能实例/订单配置及安装宿主关系独立；当前技能没有统一常驻数值修正模型 | 已接通现有主动效果语义；不新增未定义的被动属性 |
+| 有效属性来源 | Authority 新增 `PreparationEffectiveAttributesView`，输出角色基础值、当前武器读条修正、防具来源和七通道最终抗性 | 本轮新增，CI 待验收 |
+| 五种 JAR | 角色资源 Profile 当前只有一个 Shape、一个 Liquid 和初始容量 | 尚未表达五种 JAR 并存库存/配比，需按明确的资源语义补齐 |
+| 冻结快照 | Kernel 的 `TickTarget` 实际按 `BaseTick + WeaponTickModifier` 计算 | 需补充预览与编译后快照一致性的端到端断言 |
+
+### 本轮代码提交与验证
+
+- `a571d43946df4280aa9c7d536a0794b2861c09fe`：增加 Authority 有效属性视图和 Web 来源明细展示。
+- `d739542a07f04abb1c94d11db707b32ded1115f9`：增加浏览器断言，验证 Host 投影的有效读条目标与实例来源。
+- `fb29201ac8ac8872001a851e52de4098ef2bcca0`：修正 Authority 测试中内容包防具库属性名。
+- CI `51991425923`：对应 `fb29201`，完整流程待验收。之前两次失败运行分别来自测试 fixture 使用了不存在的 `ContentPackV2.Armors` 属性；代码源文件已通过 Debug 构建，fixture 已改为 `ArmorLibrary` 后由当前运行重新验证。
+
+### 后续执行顺序
+
+1. 完成 CI `51991425923`。
+2. 补齐五种 JAR 的资源 Profile 表达及持久化/编辑/运行时边界。
+3. 对齐 Authority 编译结果、战斗初始快照和 Transcript replay。
+4. 更新最终差异矩阵并进行完整验收。
