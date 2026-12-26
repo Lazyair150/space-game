@@ -474,7 +474,8 @@ try {
     if (!formationSelect) throw new Error("Player 0 formation selector disappeared after selecting the 1v1 battlefield.");
     const p0BeforeFormation = await (await fetch("/api/state")).json();
     const currentP0Cell = p0BeforeFormation.preparation?.view?.draftSlots?.[0]?.cell;
-    let p0Option = [...formationSelect.options].find(option => option.value && !option.disabled && Number(option.value) === currentP0Cell)
+    let p0Option = [...formationSelect.options].find(option => option.value && !option.disabled && Number(option.value) === 2)
+      ?? [...formationSelect.options].find(option => option.value && !option.disabled && Number(option.value) === currentP0Cell)
       ?? [...formationSelect.options].find(option => option.value && !option.disabled);
     if (!p0Option) throw new Error("Player 0 has no legal position on the selected battlefield.");
     const p0Cell = Number(p0Option.value);
@@ -965,7 +966,9 @@ try {
       const card = [...document.querySelectorAll(".formation-slot")][index];
       if (!card) throw new Error("Formation slot " + index + " is missing for asymmetric deployment.");
       const select = card.querySelector("select");
-      const option = select && ([...select.options].find(item => item.value && !item.disabled && Number(item.value) === Number(currentCell))
+      const preferredCell = index === 0 ? 2 : 1;
+      const option = select && ([...select.options].find(item => item.value && !item.disabled && Number(item.value) === preferredCell)
+        ?? [...select.options].find(item => item.value && !item.disabled && Number(item.value) === Number(currentCell))
         ?? [...select.options].find(item => item.value && !item.disabled));
       if (!option) throw new Error("No free battlefield position is available for roster slot " + index);
       const cell = Number(option.value);
