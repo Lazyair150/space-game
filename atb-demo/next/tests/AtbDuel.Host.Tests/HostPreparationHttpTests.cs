@@ -478,7 +478,7 @@ public sealed class HostPreparationHttpTests
     }
 
     [Fact]
-    public async Task Preparation_enforces_exclusive_role_skills_and_exposes_ownership_in_catalog()
+    public async Task Preparation_treats_exclusive_role_metadata_as_informational_and_exposes_it_in_catalog()
     {
         var collectionPath = Path.Combine(Path.GetTempPath(), "atb-exclusive-skill-" + Guid.NewGuid().ToString("N") + ".json");
         using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath);
@@ -519,29 +519,29 @@ public sealed class HostPreparationHttpTests
             characterSkillInstanceIds = new[] { skillInstanceId },
         };
 
-        var rejected = await PostPreparationAsync(client, new
+        var foreignAccepted = await PostPreparationAsync(client, new
         {
             operation = "SetSlot",
             revision = prep.View.Revision,
             slotIndex = 0,
             selection = Selection(foreignInstance),
         });
-        Assert.False(rejected.Accepted);
-        Assert.Equal(PreparationRejectCode.ExclusiveSkillMismatch, rejected.Reject);
+        Assert.True(foreignAccepted.Accepted, foreignAccepted.Reject.ToString());
+        Assert.Equal([foreignInstance], foreignAccepted.State.Preparation!.View.DraftSlots[0].CharacterSkillInstanceIds ?? []);
 
-        var accepted = await PostPreparationAsync(client, new
+        var ownAccepted = await PostPreparationAsync(client, new
         {
             operation = "SetSlot",
-            revision = prep.View.Revision,
+            revision = foreignAccepted.State.Preparation!.View.Revision,
             slotIndex = 0,
             selection = Selection(ownInstance),
         });
-        Assert.True(accepted.Accepted, accepted.Reject.ToString());
-        Assert.Equal([ownInstance], accepted.State.Preparation!.View.DraftSlots[0].CharacterSkillInstanceIds ?? []);
+        Assert.True(ownAccepted.Accepted, ownAccepted.Reject.ToString());
+        Assert.Equal([ownInstance], ownAccepted.State.Preparation!.View.DraftSlots[0].CharacterSkillInstanceIds ?? []);
     }
 
     [Fact]
-    public async Task Persisted_skill_inventory_gains_instances_for_new_content_definitions_on_restart()
+    public async Task Persisted_skill_inventory_does_not_recreate_explicitly_removed_instances_on_restart()
     {
         var collectionPath = Path.Combine(Path.GetTempPath(), "atb-reconcile-" + Guid.NewGuid().ToString("N") + ".json");
         string characterInstanceId;
@@ -577,9 +577,8 @@ public sealed class HostPreparationHttpTests
             var library = prep.View.CharacterSkillLibraries!
                 .Single(item => item.CharacterInstanceId == characterInstanceId)
                 .Instances;
-            Assert.Equal(22, library.Count);
-            var restoredSkill = Assert.Single(library, item => item.DefinitionId == "sk_sig_c02");
-            Assert.Equal($"character:{characterInstanceId}/skill:sk_sig_c02", restoredSkill.InstanceId);
+            Assert.Equal(21, library.Count);
+            Assert.DoesNotContain(library, item => item.DefinitionId == "sk_sig_c02");
         }
     }
 
