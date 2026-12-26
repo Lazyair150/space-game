@@ -61,6 +61,16 @@ public static class HostConceptCatalog
 
     private static readonly BattlefieldDefinition Asymmetric = BuildAsymmetric();
 
+    private static readonly PreparationProtocolDefinition PlayerTwoFirst = new(
+        "player-two-first",
+        PreparationNode.PreparingPlayer1,
+        PreparationProtocolDefinition.Standard.Nodes,
+        [
+            new PreparationTransitionDefinition(PreparationNode.PreparingPlayer1, PreparationTrigger.LockPlayer1, PreparationNode.PreparingPlayer0),
+            new PreparationTransitionDefinition(PreparationNode.PreparingPlayer0, PreparationTrigger.LockPlayer0, PreparationNode.Revealed),
+            new PreparationTransitionDefinition(PreparationNode.Revealed, PreparationTrigger.Compile, PreparationNode.Consumed),
+        ]);
+
     private static readonly (string Slot, string Id, string Name, string Description, object Concept)[] Entries =
     [
         (BattlefieldSlot, "standard", "标准三席线", "双方各 3 个阵地节点，前排优先压紧。", BattlefieldDefinition.Standard),
@@ -100,6 +110,7 @@ public static class HostConceptCatalog
         (RuleSetSlot, "first-fall-direct-hp", "首倒直击", "首倒即胜 + 直击生命，其余保持标准。", new RuleSetDefinition(VictoryDefinition.FirstFall, SettlementDefinition.DirectHp)),
 
         (ProtocolSlot, "standard", "标准准备协议", "玩家一编成 → 玩家二编成 → 公开 → 编译消耗。", PreparationProtocolDefinition.Standard),
+        (ProtocolSlot, "player-two-first", "玩家二先行协议", "玩家二编成 → 玩家一编成 → 公开 → 编译消耗；验证准备阶段由协议能力决定。", PlayerTwoFirst),
     ];
 
     public static HostConceptSelection Default { get; } = new(

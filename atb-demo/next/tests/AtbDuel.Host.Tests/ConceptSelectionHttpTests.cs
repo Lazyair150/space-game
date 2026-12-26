@@ -73,8 +73,33 @@ public sealed class ConceptSelectionHttpTests
         Assert.Equal("swift", rules.State.Concepts.Ids[HostConceptCatalog.TempoSlot]);
         Assert.Equal("standard", rules.State.Concepts.Ids[HostConceptCatalog.BattlefieldSlot]);
 
+        var phaseGraph = await PostAsync<HostConceptResponse>(client, "/api/concepts", new
+        {
+            revision = rules.State.Preparation!.View.Revision,
+            phaseGraph = "duel-flow",
+        });
+        Assert.True(phaseGraph.Accepted, phaseGraph.Reject);
+        Assert.Equal("duel-flow", phaseGraph.State.Concepts!.Ids[HostConceptCatalog.PhaseGraphSlot]);
+        Assert.Equal("standard", phaseGraph.State.Concepts.Ids[HostConceptCatalog.ProtocolSlot]);
+        Assert.Equal("first-fall", phaseGraph.State.Concepts.Ids[HostConceptCatalog.RuleSetSlot]);
+        Assert.Equal("swift", phaseGraph.State.Concepts.Ids[HostConceptCatalog.TempoSlot]);
+
+        var protocol = await PostAsync<HostConceptResponse>(client, "/api/concepts", new
+        {
+            revision = phaseGraph.State.Preparation!.View.Revision,
+            protocol = "player-two-first",
+        });
+        Assert.True(protocol.Accepted, protocol.Reject);
+        Assert.Equal("player-two-first", protocol.State.Concepts!.Ids[HostConceptCatalog.ProtocolSlot]);
+        Assert.Equal("duel-flow", protocol.State.Concepts.Ids[HostConceptCatalog.PhaseGraphSlot]);
+        Assert.Equal("first-fall", protocol.State.Concepts.Ids[HostConceptCatalog.RuleSetSlot]);
+        Assert.Equal("swift", protocol.State.Concepts.Ids[HostConceptCatalog.TempoSlot]);
+        Assert.Equal("PreparingPlayer1", protocol.State.Preparation!.View.Stage.ToString());
+        Assert.Equal("Player1", protocol.State.Preparation.View.ActingSeat?.ToString());
+        Assert.Equal("player-two-first", protocol.State.Preparation.View.ProtocolId);
+
         var fetched = await GetAsync<HostStateDto>(client, "/api/state");
-        AssertConceptStateEqual(rules.State.Concepts, fetched.Concepts);
+        AssertConceptStateEqual(protocol.State.Concepts, fetched.Concepts);
     }
 
     [Fact]
