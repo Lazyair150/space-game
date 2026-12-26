@@ -9,7 +9,8 @@ public sealed record HostConceptDescriptor(
     string Id,
     string Name,
     string Description,
-    string Signature);
+    string Signature,
+    IReadOnlyList<string> Capabilities);
 
 /// <summary>
 /// Complete concept selection for one encounter. Absence of a slot in a write request means
@@ -98,8 +99,85 @@ public static class HostConceptCatalog
         PreparationProtocolDefinition.Standard);
 
     public static IReadOnlyList<HostConceptDescriptor> Descriptors { get; } = Entries
-        .Select(entry => new HostConceptDescriptor(entry.Slot, entry.Id, entry.Name, entry.Description, Signature(entry.Slot, entry.Concept)))
+        .Select(entry => new HostConceptDescriptor(
+            entry.Slot,
+            entry.Id,
+            entry.Name,
+            entry.Description,
+            Signature(entry.Slot, entry.Concept),
+            DescribeCapabilities(entry.Slot, entry.Concept)))
         .ToArray();
+
+    private static IReadOnlyList<string> DescribeCapabilities(string slot, object concept)
+    {
+        switch (slot)
+        {
+            case BattlefieldSlot:
+            {
+                var battlefield = (BattlefieldDefinition)concept;
+                return
+                [
+                    $"阵地节点 {battlefield.Positions.Count}",
+                    $"玩家一容量 {battlefield.SeatCapacity(BattlefieldSide.Player0)}",
+                    $"玩家二容量 {battlefield.SeatCapacity(BattlefieldSide.Player1)}",
+                    $"邻接关系 {battlefield.Positions.Sum(position => position.AdjacentPositionIds.Count) / 2}",
+                ];
+            }
+            case PhaseGraphSlot:
+            {
+                var graph = (PhaseGraphDefinition)concept;
+                return
+                [
+                    $"初始节点 {graph.InitialPhaseId}",
+                    .. graph.Phases.Select(node => $"阶段节点 {node.Name}（{node.Id}）· 能力 {node.Capabilities}"),
+                    .. graph.Transitions.Select(edge => $"迁移 {edge.FromPhaseId} —{edge.Trigger}→ {edge.ToPhaseId}"),
+                ];
+            }
+            case TempoSlot:
+            {
+                var tempo = (TempoDefinition)concept;
+                return
+                [
+                    $"每 Tick 进度 {tempo.ProgressPerTick}",
+                    $"平手策略 {tempo.TieBreak}",
+                    $"允许重排目标 {(tempo.AllowReschedule ? "是" : "否")}",
+                ];
+            }
+            case VisibilitySlot:
+            {
+                var visibility = (VisibilityDefinition)concept;
+                return
+                [
+                    $"初始武器可见性 {visibility.InitialWeapons}",
+                    $"使用时揭示 {(visibility.RevealOnUse ? "是" : "否")}",
+                    $"切换时揭示 {(visibility.RevealOnSwitch ? "是" : "否")}",
+                ];
+            }
+            case RuleSetSlot:
+            {
+                var rules = (RuleSetDefinition)concept;
+                return
+                [
+                    $"胜负策略 {rules.Victory.Id} · {rules.Victory.Criterion}",
+                    $"结算策略 {rules.Settlement.Id} · {rules.Settlement.Mode}",
+                    $"运动策略 {rules.Movement.Id} · {rules.Movement.Mode}",
+                    $"徒手策略 {rules.Unarmed.Id} · {rules.Unarmed.Mode}",
+                ];
+            }
+            case ProtocolSlot:
+            {
+                var protocol = (PreparationProtocolDefinition)concept;
+                return
+                [
+                    $"初始节点 {protocol.Initial}",
+                    .. protocol.Nodes.Select(node => $"准备节点 {node.Id} · 能力 {string.Join("、", node.Capabilities)}"),
+                    .. protocol.Transitions.Select(edge => $"迁移 {edge.From} —{edge.Trigger}→ {edge.To}"),
+                ];
+            }
+            default:
+                return [];
+        }
+    }
 
     public static HostConceptStateDto StateOf(HostConceptSelection selection)
         => new(

@@ -43,6 +43,7 @@ public sealed class ConceptSelectionHttpTests
             ],
             slots);
         Assert.All(meta.Concepts, descriptor => Assert.False(string.IsNullOrWhiteSpace(descriptor.Signature)));
+        Assert.All(meta.Concepts, descriptor => Assert.NotEmpty(descriptor.Capabilities));
 
         var initial = await GetAsync<HostStateDto>(client, "/api/state");
         Assert.Equal("standard", initial.Concepts!.Ids[HostConceptCatalog.VisibilitySlot]);

@@ -77,7 +77,24 @@ public sealed record HostReplayExportDto(
     bool ReadOnly,
     string ApiVersion,
     string ContentVersion,
-    ProjectedReplay Replay);
+    ProjectedReplay Replay,
+    HostReplayContextDto Context);
+
+/// <summary>Viewer-safe concept signatures and graph declarations that explain a projected replay.</summary>
+public sealed record HostReplayContextDto(
+    HostConceptStateDto Concepts,
+    IReadOnlyList<HostConceptDescriptor> ConceptCatalog,
+    string PhaseGraphId,
+    IReadOnlyList<HostReplayPhaseNodeDto> PhaseNodes,
+    IReadOnlyList<HostReplayPhaseTransitionDto> PhaseTransitions,
+    string PreparationProtocolId,
+    IReadOnlyList<HostReplayProtocolNodeDto> PreparationNodes,
+    IReadOnlyList<HostReplayProtocolTransitionDto> PreparationTransitions);
+
+public sealed record HostReplayPhaseNodeDto(string Id, string Name, IReadOnlyList<string> Capabilities);
+public sealed record HostReplayPhaseTransitionDto(string FromPhaseId, string ToPhaseId, string Trigger);
+public sealed record HostReplayProtocolNodeDto(string Id, IReadOnlyList<string> Capabilities);
+public sealed record HostReplayProtocolTransitionDto(string From, string To, string Trigger);
 
 /// <summary>
 /// Host-owned accepted-command transcript for replay import/export. It carries no projection

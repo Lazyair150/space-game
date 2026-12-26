@@ -200,12 +200,34 @@ public sealed class LocalDuelService : IDisposable
         {
             var session = RequireBattleSession();
             var viewer = HostStateSnapshotter.ResolveReplayViewer(CurrentState());
+            var phaseGraph = _concepts.PhaseGraph;
+            var protocol = _concepts.Protocol;
+            var context = new HostReplayContextDto(
+                HostConceptCatalog.StateOf(_concepts),
+                HostConceptCatalog.Descriptors,
+                phaseGraph.Id,
+                phaseGraph.Phases.Select(node => new HostReplayPhaseNodeDto(
+                    node.Id,
+                    node.Name,
+                    Enum.GetValues<PhaseCapability>()
+                        .Where(capability => capability != PhaseCapability.None && node.Capabilities.HasFlag(capability))
+                        .Select(capability => capability.ToString())
+                        .ToArray())).ToArray(),
+                phaseGraph.Transitions.Select(edge => new HostReplayPhaseTransitionDto(
+                    edge.FromPhaseId, edge.ToPhaseId, edge.Trigger.ToString())).ToArray(),
+                protocol.Id,
+                protocol.Nodes.Select(node => new HostReplayProtocolNodeDto(
+                    node.Id.ToString(),
+                    node.Capabilities.Select(capability => capability.ToString()).ToArray())).ToArray(),
+                protocol.Transitions.Select(edge => new HostReplayProtocolTransitionDto(
+                    edge.From.ToString(), edge.To.ToString(), edge.Trigger.ToString())).ToArray());
             return new HostReplayExportDto(
                 "atb-duel.readonly-replay.v1",
                 true,
                 AtbDuelApi.Version,
                 _content.Document.ContentVersion,
-                session.ExportProjectedReplay(viewer));
+                session.ExportProjectedReplay(viewer),
+                context);
         }
     }
 
