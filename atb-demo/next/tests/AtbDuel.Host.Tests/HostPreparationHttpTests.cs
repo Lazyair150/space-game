@@ -1459,6 +1459,26 @@ public sealed class HostPreparationHttpTests
 
         var initial = await GetAsync<HostStateDto>(client, "/api/state");
         var catalog = Assert.IsType<HostPreparationDto>(initial.Preparation);
+        var createdArmor = await PostAsync<HostStateDto>(client, "/api/collection/armor/create", new
+        {
+            revision = catalog.View.Revision,
+            definitionId = catalog.Armors!.First().Id,
+        });
+        var transcriptArmor = Assert.Single(createdArmor.CharacterCollection!.Armors!);
+        var profiledArmor = await PostAsync<HostStateDto>(client, "/api/collection/armor/profile", new
+        {
+            revision = createdArmor.Preparation!.View.Revision,
+            armorInstanceId = transcriptArmor.InstanceId,
+            profile = transcriptArmor.Profile! with { Name = "Transcript armor individual" },
+        });
+        var deletedArmor = await PostAsync<HostStateDto>(client, "/api/collection/armor/delete", new
+        {
+            revision = profiledArmor.Preparation!.View.Revision,
+            armorInstanceId = transcriptArmor.InstanceId,
+        });
+        Assert.DoesNotContain(deletedArmor.CharacterCollection!.Armors!, item => item.InstanceId == transcriptArmor.InstanceId);
+        catalog = deletedArmor.Preparation!;
+
         var createdWeapon = await PostAsync<HostStateDto>(client, "/api/collection/weapon/create", new
         {
             revision = catalog.View.Revision,
@@ -1549,6 +1569,9 @@ public sealed class HostPreparationHttpTests
 
         var transcript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
         Assert.True(transcript.HotSeat);
+        Assert.Contains(transcript.Operations, operation => operation.Op == "collection.armor.create");
+        Assert.Contains(transcript.Operations, operation => operation.Op == "collection.armor.profile.update");
+        Assert.Contains(transcript.Operations, operation => operation.Op == "collection.armor.delete");
         Assert.Contains(transcript.Operations, operation => operation.Op == "handoff");
         Assert.Contains(transcript.Operations,
             operation => operation.Op == "intent" && operation.Seat == PlayerSide.Player1);
