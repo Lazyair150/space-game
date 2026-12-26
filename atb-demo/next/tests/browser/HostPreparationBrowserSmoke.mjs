@@ -836,6 +836,7 @@ try {
     if (!emptyResourceSlot || (emptyResourceSlot.producers ?? []).length !== 0 || (emptyResourceSlot.workbenches ?? []).length !== 0) {
       throw new Error("Empty producer/workbench composition did not persist in the preparation projection: " + JSON.stringify(emptyResourceSlot));
     }
+    await sleep(500);
     console.log("Empty composition verified: a resource-enabled role saved zero producers and zero workbenches; a worldless role separately exposed no resource domain.");
 
     // Empty order composition is valid for an owned skill instance, even when the character remains deployed.
