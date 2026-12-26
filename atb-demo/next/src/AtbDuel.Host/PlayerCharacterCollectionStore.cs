@@ -172,9 +172,60 @@ internal sealed class PlayerCharacterCollectionStore
         {
             if (!_skillDefinitions.ContainsKey(instance.DefinitionId))
                 throw new InvalidOperationException($"Skill instance '{instance.Id}' references an unknown skill definition.");
+            if (_skillLibraries.Any(pair => !string.Equals(pair.Key, characterInstanceId, StringComparison.Ordinal)
+                && pair.Value.Any(existing => existing.Id == instance.Id)))
+                throw new InvalidOperationException($"Skill instance '{instance.Id}' is already owned by another character.");
         }
 
         _skillLibraries[characterInstanceId] = instances;
+        Save();
+    }
+
+    /// <summary>
+    /// Moves one existing scroll between character inventories without changing its identity or
+    /// nested orders. The library key is the ownership relation; the SkillInstanceId is global.
+    /// </summary>
+    public void TransferSkillInstance(string sourceCharacterInstanceId, string targetCharacterInstanceId, SkillInstanceId skillInstanceId)
+    {
+        if (string.IsNullOrWhiteSpace(sourceCharacterInstanceId)
+            || string.IsNullOrWhiteSpace(targetCharacterInstanceId)
+            || string.Equals(sourceCharacterInstanceId, targetCharacterInstanceId, StringComparison.Ordinal))
+            throw new ArgumentException("A scroll transfer requires two different character individuals.");
+        if (!_characters.TryGetValue(sourceCharacterInstanceId, out var sourceCharacter)
+            || !_characters.ContainsKey(targetCharacterInstanceId))
+            throw new InvalidOperationException("Both source and target characters must belong to the active collection.");
+        if (!_skillLibraries.TryGetValue(sourceCharacterInstanceId, out var sourceInstances)
+            || !_skillLibraries.TryGetValue(targetCharacterInstanceId, out var targetInstances))
+            throw new InvalidOperationException("Both characters must have a skill inventory.");
+
+        var source = new SkillLibrary(sourceInstances);
+        var target = new SkillLibrary(targetInstances);
+        if (!source.TryGet(skillInstanceId, out var instance))
+            throw new InvalidOperationException($"Skill instance '{skillInstanceId}' is not held by the source character.");
+        if (target.Contains(skillInstanceId)
+            || _skillLibraries.Any(pair => !string.Equals(pair.Key, sourceCharacterInstanceId, StringComparison.Ordinal)
+                && !string.Equals(pair.Key, targetCharacterInstanceId, StringComparison.Ordinal)
+                && pair.Value.Any(existing => existing.Id == skillInstanceId)))
+            throw new InvalidOperationException($"Skill instance '{skillInstanceId}' is already held by another inventory.");
+
+        _skillLibraries[sourceCharacterInstanceId] = source.Remove(skillInstanceId).Instances.ToList();
+        _skillLibraries[targetCharacterInstanceId] = target.Add(instance).Instances.ToList();
+        if (sourceCharacter.Loadout is { } loadout)
+        {
+            static IReadOnlyList<string> Without(IReadOnlyList<string>? ids, string removed)
+                => (ids ?? []).Where(id => !string.Equals(id, removed, StringComparison.Ordinal)).ToArray();
+
+            _characters[sourceCharacterInstanceId] = sourceCharacter with
+            {
+                Loadout = loadout with
+                {
+                    CharacterSkillInstanceIds = Without(loadout.CharacterSkillInstanceIds, skillInstanceId.Value),
+                    CurrentWeaponSkillInstanceIds = Without(loadout.CurrentWeaponSkillInstanceIds, skillInstanceId.Value),
+                    ReserveWeaponSkillInstanceIds = Without(loadout.ReserveWeaponSkillInstanceIds, skillInstanceId.Value),
+                },
+            };
+        }
+
         Save();
     }
 
@@ -225,7 +276,7 @@ internal sealed class PlayerCharacterCollectionStore
         _ = character.Instance;
         _characters.Add(id, character);
         _skillLibraries[id] = CharacterSkillLibrary
-            .BuildFresh(new CharacterInstanceId(id), _skillDefinitions.Values)
+            .BuildFresh(_skillDefinitions.Values)
             .Instances.ToList();
         Save();
         return character;
@@ -306,6 +357,7 @@ internal sealed class PlayerCharacterCollectionStore
             }
         }
 
+        var claimedSkillInstanceIds = new HashSet<SkillInstanceId>();
         foreach (var persisted in document.CharacterSkillLibraries ?? [])
         {
             if (persisted is null
@@ -317,21 +369,20 @@ internal sealed class PlayerCharacterCollectionStore
                 continue;
             }
 
-            var owner = new CharacterInstanceId(persisted.CharacterInstanceId);
             var raw = persisted.Instances ?? [];
             var valid = raw
                 .Where(instance => instance is not null
                     && _skillDefinitions.ContainsKey(instance.DefinitionId)
-                    && CharacterSkillLibrary.IsOwnedBy(instance.Id, owner))
+                    && claimedSkillInstanceIds.Add(instance.Id))
                 .ToArray();
             if (valid.Length != raw.Count)
             {
-                PreserveArchive("archive.skillDefinition.unknown");
+                PreserveArchive("archive.skillInstance.unknownOrDuplicated");
             }
 
             try
             {
-                var library = CharacterSkillLibrary.Reconcile(owner, _skillDefinitions.Values, valid);
+                var library = CharacterSkillLibrary.Reconcile(_skillDefinitions.Values, valid);
                 _skillLibraries.Add(persisted.CharacterInstanceId, library.Instances.ToList());
             }
             catch (ArgumentException)
@@ -366,11 +417,8 @@ internal sealed class PlayerCharacterCollectionStore
         {
             _skillLibraries.TryGetValue(character.CharacterInstanceId, out var existing);
             var reconciled = (existing is null
-                ? CharacterSkillLibrary.BuildFresh(new CharacterInstanceId(character.CharacterInstanceId), _skillDefinitions.Values)
-                : CharacterSkillLibrary.Reconcile(
-                    new CharacterInstanceId(character.CharacterInstanceId),
-                    _skillDefinitions.Values,
-                    existing)).Instances.ToList();
+                ? CharacterSkillLibrary.BuildFresh(_skillDefinitions.Values)
+                : CharacterSkillLibrary.Reconcile(_skillDefinitions.Values, existing)).Instances.ToList();
             if (existing is null || !SameInstances(existing, reconciled))
             {
                 _skillLibraries[character.CharacterInstanceId] = reconciled;
