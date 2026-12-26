@@ -2593,7 +2593,7 @@ function buildPrototypeCard(prep, role, characterInstanceId, name) {
   box.appendChild(el("strong", "", `只读原型 · ${name || role.name}`));
   box.appendChild(el("div", "loadout-sub", `个体 ID：${characterInstanceId || "未创建/未选择"} · 模板 ID：${role.id} · ${role.name}`));
   box.appendChild(el("div", "loadout-sub", `角色介绍（Persona）：${role.persona || "—"}`));
-  box.appendChild(el("div", "loadout-sub", `原型武器类别标签（不限制配置）：${(role.weaponCategories ?? []).map((id) => prepCategoryText(prep, id)).join("、") || "未标注"}`));
+  box.appendChild(el("div", "loadout-sub", `允许使用的武器类型：${(role.weaponCategories ?? []).map((id) => prepCategoryText(prep, id)).join("、") || "未配置（只能徒手）"}`));
   box.appendChild(el("div", "loadout-sub", `基础属性：生命上限 ${role.maxHp} · 基础节拍 ${role.baseTick} · 物理攻击 ${role.physicalAttack ?? 0} · 魔法攻击 ${role.magicAttack ?? 0} · 角色技能槽容量 ${role.skillSlotCapacity ?? 0}`));
   const exclusiveSkills = prepExclusiveSkillsForRole(prep, role);
   box.appendChild(el("div", "loadout-sub", exclusiveSkills.length
@@ -2604,7 +2604,7 @@ function buildPrototypeCard(prep, role, characterInstanceId, name) {
   } else {
     box.appendChild(absentBox("未启用资源域：该角色模板没有资源系统。"));
   }
-  box.appendChild(el("div", "loadout-sub", "模板只读；个体的武器、防具、技能实例与模块组成由个体自身持有。"));
+  box.appendChild(el("div", "loadout-sub", "模板只读；角色个体通过独立装配关系引用武器、防具和技能实例。"));
   return box;
 }
 
