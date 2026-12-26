@@ -842,6 +842,7 @@ public sealed class HostPreparationHttpTests
         var path = Path.Combine(Path.GetTempPath(), "atb-weapon-inventory-" + Guid.NewGuid().ToString("N") + ".json");
         string retainedWeaponId;
         string deletedWeaponId;
+        string weaponSkillId;
         try
         {
             using (var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path))
@@ -870,7 +871,7 @@ public sealed class HostPreparationHttpTests
                     item.DefinitionId == definition.Id && item.InstanceId != deletedWeaponId);
                 retainedWeaponId = secondWeapon.InstanceId;
                 Assert.NotEqual(deletedWeaponId, retainedWeaponId);
-                var weaponSkillId = second.Preparation!.View.SkillInventory!.Instances
+                weaponSkillId = second.Preparation!.View.SkillInventory!.Instances
                     .First(item => item.Kind == SkillKind.Weapon).InstanceId;
 
                 var installed = await PostPreparationAsync(client, new
@@ -924,8 +925,17 @@ public sealed class HostPreparationHttpTests
             using var restarted = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
             var restored = await GetAsync<HostStateDto>(restarted.Client, "/api/state");
             var restoredWeapon = Assert.Single(restored.CharacterCollection!.Weapons!, item => item.InstanceId == retainedWeaponId);
-            Assert.Equal(1, restoredWeapon.SkillInstanceIds.Count);
+            Assert.Equal([weaponSkillId], restoredWeapon.SkillInstanceIds);
             Assert.DoesNotContain(restored.CharacterCollection.Weapons!, item => item.InstanceId == deletedWeaponId);
+
+            var deleteSkill = await PostAsync<HostStateDto>(restarted.Client, "/api/collection/skill/delete", new
+            {
+                revision = restored.Preparation!.View.Revision,
+                skillInstanceId = weaponSkillId,
+            });
+            var weaponAfterSkillDelete = Assert.Single(deleteSkill.CharacterCollection!.Weapons!,
+                item => item.InstanceId == retainedWeaponId);
+            Assert.Empty(weaponAfterSkillDelete.SkillInstanceIds);
         }
         finally
         {
