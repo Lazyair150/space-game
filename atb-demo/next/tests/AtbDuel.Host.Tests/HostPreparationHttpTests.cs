@@ -541,6 +541,69 @@ public sealed class HostPreparationHttpTests
     }
 
     [Fact]
+    public async Task Skill_scroll_create_and_delete_endpoints_persist_individual_inventory_changes()
+    {
+        var collectionPath = Path.Combine(Path.GetTempPath(), "atb-scroll-lifecycle-" + Guid.NewGuid().ToString("N") + ".json");
+        string characterInstanceId;
+        string definitionId;
+        string originalInstanceId;
+
+        using (var firstHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath))
+        using (var client = firstHost.Client)
+        {
+            var initial = await GetAsync<HostStateDto>(client, "/api/state");
+            var prep = Assert.IsType<HostPreparationDto>(initial.Preparation);
+            characterInstanceId = initial.CharacterCollection!.Characters[0].CharacterInstanceId;
+            var library = prep.View.CharacterSkillLibraries!
+                .Single(item => item.CharacterInstanceId == characterInstanceId)
+                .Instances;
+            var original = library.First(item => item.Kind == SkillKind.Character);
+            definitionId = original.DefinitionId;
+            originalInstanceId = original.InstanceId;
+
+            var created = await PostAsync<HostStateDto>(client, "/api/collection/skill/create", new
+            {
+                revision = prep.View.Revision,
+                characterInstanceId,
+                definitionId,
+            });
+            var afterCreate = Assert.IsType<HostPreparationDto>(created.Preparation);
+            var copies = afterCreate.View.CharacterSkillLibraries!
+                .Single(item => item.CharacterInstanceId == characterInstanceId)
+                .Instances.Where(item => item.DefinitionId == definitionId)
+                .ToArray();
+            Assert.Equal(2, copies.Length);
+            Assert.Contains(copies, item => item.InstanceId == originalInstanceId);
+            var copy = Assert.Single(copies, item => item.InstanceId != originalInstanceId);
+
+            var deleted = await PostAsync<HostStateDto>(client, "/api/collection/skill/delete", new
+            {
+                revision = afterCreate.View.Revision,
+                characterInstanceId,
+                skillInstanceId = copy.InstanceId,
+            });
+            var afterDelete = Assert.IsType<HostPreparationDto>(deleted.Preparation);
+            var remaining = afterDelete.View.CharacterSkillLibraries!
+                .Single(item => item.CharacterInstanceId == characterInstanceId)
+                .Instances.Where(item => item.DefinitionId == definitionId)
+                .ToArray();
+            Assert.Equal(originalInstanceId, Assert.Single(remaining).InstanceId);
+        }
+
+        using (var secondHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath))
+        using (var client = secondHost.Client)
+        {
+            var restored = await GetAsync<HostStateDto>(client, "/api/state");
+            var prep = Assert.IsType<HostPreparationDto>(restored.Preparation);
+            var remaining = prep.View.CharacterSkillLibraries!
+                .Single(item => item.CharacterInstanceId == characterInstanceId)
+                .Instances.Where(item => item.DefinitionId == definitionId)
+                .ToArray();
+            Assert.Equal(originalInstanceId, Assert.Single(remaining).InstanceId);
+        }
+    }
+
+    [Fact]
     public async Task Persisted_skill_inventory_does_not_recreate_explicitly_removed_instances_on_restart()
     {
         var collectionPath = Path.Combine(Path.GetTempPath(), "atb-reconcile-" + Guid.NewGuid().ToString("N") + ".json");
