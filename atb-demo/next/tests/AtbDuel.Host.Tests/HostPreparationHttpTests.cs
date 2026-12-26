@@ -701,8 +701,8 @@ public sealed class HostPreparationHttpTests
         }
 
         var document = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(collectionPath))!.AsObject();
-        var libraries = document["characterSkillLibraries"]!.AsArray();
-        var owner = libraries.First(item => item!["characterInstanceId"]!.GetValue<string>() == characterInstanceId)!;
+        var inventories = document["seatSkillInventories"]!.AsArray();
+        var owner = inventories.Single(item => item!["owner"]!.GetValue<string>() == "Player0")!;
         var instances = owner["instances"]!.AsArray();
         foreach (var removed in instances
                      .Where(item => item!["definitionId"]!.GetValue<string>() == "sk_sig_c02")
@@ -740,9 +740,7 @@ public sealed class HostPreparationHttpTests
             var prep = Assert.IsType<HostPreparationDto>(initial.Preparation);
             var pick = ChooseRoster(initial, seatIndex: 0, reverseRoles: false)[0];
             characterInstanceId = pick.CharacterInstanceId;
-            var library = prep.View.CharacterSkillLibraries!
-                .Single(item => item.CharacterInstanceId == characterInstanceId)
-                .Instances;
+            var library = prep.View.SkillInventory!.Instances;
             skillInstanceIds = library.Select(skill => skill.InstanceId).ToArray();
             Assert.NotEmpty(skillInstanceIds);
             characterSkillId = library.First(skill => skill.Kind == SkillKind.Character).InstanceId;
