@@ -3252,6 +3252,7 @@ async function submitComposer() {
 }
 
 function onActionPanelClick(event) {
+  if (isPublicView()) return;
   const target = event.target;
   const button = target?.closest?.("button");
   if (!button || button.disabled) return;
@@ -3326,6 +3327,7 @@ function onActionPanelClick(event) {
 }
 
 function onBoardClick(event) {
+  if (isPublicView()) return;
   const target = event.target?.closest?.("[data-board-position]");
   if (!target || battleUi.syncing || battleUi.submitting) return;
   const positionId = target.dataset.boardPosition;
@@ -3522,6 +3524,11 @@ function renderActionPanel() {
   const view = state.view;
   if (!view) { panel.innerHTML = ""; if (banner) banner.hidden = true; return; }
   const status = view.status;
+  if (isPublicView()) {
+    if (banner) banner.hidden = true;
+    panel.replaceChildren(el("div", "idle-card", "公开观战视角为只读：只能查看公开棋盘、事件与遥测，不能编排或提交行动。"));
+    return;
+  }
   if (status === "Completed") {
     if (banner) banner.hidden = true;
     panel.innerHTML = `<div class="idle-card">对局已结束。查看下方结果，或在「对局与回放」中开始新对局 / 导入回放。</div>`;
