@@ -9,6 +9,7 @@ const API = {
   preparation: "/api/preparation",
   concepts: "/api/concepts",
   createCharacter: "/api/collection/create",
+  transferCharacter: "/api/collection/transfer",
   replay: "/api/replay",
   handoff: "/api/handoff",
   exportTranscript: "/api/session/export",
@@ -2474,6 +2475,39 @@ function buildCharacterCollectionPanel(prep) {
       }));
       card.appendChild(details);
     }
+
+    const currentSeat = collection?.owner;
+    const targetSeat = currentSeat === "Player0" ? "Player1" : "Player0";
+    const deployed = (prep.view?.draftSlots ?? []).some(slot =>
+      slot.characterInstanceId === character.characterInstanceId);
+    const targetLocked = targetSeat === "Player0" ? prep.view?.player0Locked : prep.view?.player1Locked;
+    const transfer = button(`移交至${sideName(targetSeat)}（保留个体身份）`, async () => {
+      if (busy || deployed || targetLocked) return;
+      try {
+        busy = true;
+        const result = await requestJson(API.transferCharacter, {
+          revision: prep.view.revision,
+          characterInstanceId: character.characterInstanceId,
+          targetSeat,
+        });
+        state = result.state;
+        prepNotice = result.accepted
+          ? `已将个体 ${character.characterInstanceId} 移交至${sideName(targetSeat)}；模板、个体 ID、已保存组成与技能实例均保持不变。`
+          : `个体移交未接受：${result.reject ?? "未知原因"}`;
+      } catch (error) {
+        prepNotice = "个体移交失败：" + error.message;
+      } finally {
+        busy = false;
+        render();
+      }
+    }, "secondary small");
+    transfer.disabled = busy || deployed || !!targetLocked;
+    card.appendChild(transfer);
+    card.appendChild(el("div", "loadout-sub", deployed
+      ? "该个体当前仍部署在本方阵容中；先清除部署，再移交到另一席位。"
+      : targetLocked
+        ? "目标席位已经锁定，本局不能再接收个体移交。"
+        : "移交会改变持有席位，不会创建新个体；角色模板、CharacterInstanceId、装备与技能实例保持原样。"));
     list.appendChild(card);
   }
   panel.appendChild(list);
