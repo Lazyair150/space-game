@@ -794,10 +794,46 @@ public sealed class HostPreparationHttpTests
         var sourceLibrary = sourceState.Preparation!.View.CharacterSkillLibraries!
             .Single(library => library.CharacterInstanceId == sourceCharacter.CharacterInstanceId);
         var scroll = sourceLibrary.Instances.First(instance => instance.Kind == SkillKind.Character);
+        var originalIds = sourceLibrary.Instances.Select(instance => instance.InstanceId).ToHashSet(StringComparer.Ordinal);
+
+        // Exercise create/configure/delete as first-class replayable inventory operations.
+        var createdExtra = await PostAsync<HostStateDto>(client, "/api/collection/skill/create", new
+        {
+            revision = targetState.Preparation!.View.Revision,
+            characterInstanceId = sourceCharacter.CharacterInstanceId,
+            definitionId = scroll.DefinitionId,
+        });
+        var createdLibrary = createdExtra.Preparation!.View.CharacterSkillLibraries!
+            .Single(library => library.CharacterInstanceId == sourceCharacter.CharacterInstanceId);
+        var temporaryScroll = Assert.Single(createdLibrary.Instances, instance => !originalIds.Contains(instance.InstanceId));
+        var configuredTemporary = await PostPreparationAsync(client, new
+        {
+            operation = "ConfigureSkillOrders",
+            revision = createdExtra.Preparation.View.Revision,
+            skillInstanceId = temporaryScroll.InstanceId,
+            skillOrders = new[]
+            {
+                new SkillOrderInstance(
+                    "order-temporary",
+                    [new OrderRequirement(new ShapeId(initial.Preparation.Shapes[0].Id), LiquidKind.Yang, 3)]),
+            },
+        });
+        Assert.True(configuredTemporary.Accepted, configuredTemporary.Reject.ToString());
+        var deletedTemporary = await PostAsync<HostStateDto>(client, "/api/collection/skill/delete", new
+        {
+            revision = configuredTemporary.State.Preparation!.View.Revision,
+            characterInstanceId = sourceCharacter.CharacterInstanceId,
+            skillInstanceId = temporaryScroll.InstanceId,
+        });
+        Assert.DoesNotContain(
+            deletedTemporary.Preparation!.View.CharacterSkillLibraries!
+                .Single(library => library.CharacterInstanceId == sourceCharacter.CharacterInstanceId).Instances,
+            instance => instance.InstanceId == temporaryScroll.InstanceId);
+
         var configured = await PostPreparationAsync(client, new
         {
             operation = "ConfigureSkillOrders",
-            revision = targetState.Preparation!.View.Revision,
+            revision = deletedTemporary.Preparation!.View.Revision,
             skillInstanceId = scroll.InstanceId,
             skillOrders = new[]
             {
@@ -862,6 +898,13 @@ public sealed class HostPreparationHttpTests
         Assert.True(began.Accepted, began.Reject.ToString());
 
         var transcript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
+        var createOperation = Assert.Single(transcript.Operations, operation => operation.Op == "collection.skill.create");
+        Assert.Equal(sourceCharacter.CharacterInstanceId, createOperation.CharacterInstanceId);
+        Assert.Equal(temporaryScroll.InstanceId, createOperation.SkillInstanceId);
+        Assert.Empty(createOperation.SkillInstance!.Orders);
+        var deleteOperation = Assert.Single(transcript.Operations, operation => operation.Op == "collection.skill.delete");
+        Assert.Equal(temporaryScroll.InstanceId, deleteOperation.SkillInstanceId);
+        Assert.Equal("order-temporary", Assert.Single(deleteOperation.SkillInstance!.Orders).Id);
         var transferOperation = Assert.Single(transcript.Operations, operation => operation.Op == "collection.skill.transfer");
         Assert.Equal(sourceCharacter.CharacterInstanceId, transferOperation.SourceCharacterInstanceId);
         Assert.Equal(targetCharacter.CharacterInstanceId, transferOperation.TargetCharacterInstanceId);
