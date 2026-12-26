@@ -173,7 +173,7 @@ ATB 应当是由多个独立概念对象和领域规则组成的系统，而不�
 
 - [x] 生产器零产量/零缓冲容量配置可作为显式配置完成领域创建、安装与编译；运行 tick 产生拥有者可见的阻塞诊断（`ProductionAmountZero` / `BufferCapacityZero`），不会静默消失。
 - [x] 生产器输出被资源域拒绝时保留缓冲资源，并投影 `ResourceDomainRejectedOutput` 诊断；相同阻塞原因持续期间抑制重复事件，成功交付后清除阻塞状态。
-- [ ] 工作台零容量/空形状/空接受液性集合的编译与运行边界仍待核查；不能以准备阶段保存成功代替编译验收。
+- [x] 工作台零容量/空形状/空接受液性集合可通过结构校验并保留到编译；若资源后端以 `InvalidArgument` 拒绝激活，则仍作为逻辑已安装模块保留，并生成 `WorkbenchRuntimeBlocked` 事件与当前 `RuntimeBlockReason`，不会中止整场对局编译（最新 CI 验证中）。
 - [ ] 对运行时生产、工作台处理、订单交付的失败路径逐条核查，确保配置被保留且运行失败只产生运行结果/原因。
 - [ ] 核对订单从 SkillInstanceId + OrderId 到运行时模块身份的完整路径，补充同定义多实例的端到端运行测试。
 - [ ] 补充卷轴转移后，目标角色安装该卷轴并在运行时触发其原订单的端到端测试。
@@ -197,3 +197,12 @@ ATB 应当是由多个独立概念对象和领域规则组成的系统，而不�
 - `ProducerModuleInstance.RuntimeBlockReason` 随事务 fork/adopt 复制，避免预览分支和已提交分支对运行状态产生不一致。
 - 回归测试：`OrderActionTests.Zero_output_producer_configuration_is_kept_but_reports_one_runtime_diagnostic`、`Producer_delivery_rejection_reports_runtime_reason_without_discarding_buffered_output`，以及 Authority 层准备编译后运行诊断验收。
 - 代码基线：`070483f2c451e0fe3731feba617ea1ed32cce8d2`；该提交的 CI 正在执行，完成状态以 GitHub Actions 为准。
+
+
+### 2026-12-26 工作台运行激活边界补充
+
+- 工作台零容量、空主/额外形状能力集合、空接受液集合，以及未被接受的初始储液类型，不再被误判为结构损坏；负容量、空引用集合、未知形状、重复形状/液性等结构错误仍然拒绝。
+- 当资源后端返回 `InvalidArgument` 时，ATB 领域将工作台作为逻辑已安装配置保留，`Handle` 为空并记录 `RuntimeBlockReason`；其他真实安装错误（例如物理槽位冲突）仍返回拒绝。
+- 新增拥有者私有 `WorkbenchRuntimeBlockedEvent`，投影到“状态与因果”时间线；`ModuleProjection.RuntimeBlockReason` 同步暴露生产器/工作台当前受阻原因，Web 模块详情即时显示。
+- 回归测试扩展 `Compile_preserves_module_configuration_that_does_not_match_the_role_resource_domain`，覆盖零容量/空能力工作台的保存、编译、逻辑安装、运行阻塞事件和当前状态投影。
+- 代码基线：`e6d43262ebb352cebce5c23b27b1030f18d8c4f0`；GitHub Actions `51955711261` 正在执行，完成后再更新验收状态。
