@@ -59,9 +59,6 @@ public sealed class PreparationSession
     // Skill libraries are owned by character individuals (keyed by character instance id), not by seats.
     private readonly Dictionary<string, SkillLibrary>[] _skillLibraries;
     private readonly Dictionary<string, SkillDefinition> _skills;
-    // Skill definition id -> role ids allowed to install it. Unmapped skills are general
-    // character skills every role may equip.
-    private readonly Dictionary<string, HashSet<string>> _exclusiveSkillRoles;
     private readonly bool[] _locked = [false, false];
     private readonly PreparationProtocolDefinition _protocol;
     private PreparationNode _node;
@@ -113,12 +110,6 @@ public sealed class PreparationSession
         _weapons = content.Weapons.ToDictionary(w => w.Id, StringComparer.Ordinal);
         _armors = content.ArmorLibrary.ToDictionary(armor => armor.Id, StringComparer.Ordinal);
         _skills = content.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
-        _exclusiveSkillRoles = content.Skills
-            .Where(skill => skill?.ExclusiveRoleIds is { Count: > 0 })
-            .ToDictionary(
-                skill => skill.Id,
-                skill => skill.ExclusiveRoleIds!.ToHashSet(StringComparer.Ordinal),
-                StringComparer.Ordinal);
         _skillLibraries =
         [
             new Dictionary<string, SkillLibrary>(StringComparer.Ordinal),
@@ -434,12 +425,6 @@ public sealed class PreparationSession
             return Reject(reserveWeaponReject.Value);
         }
 
-        if ((current is not null && !role.WeaponCategories.Contains(current.Category, StringComparer.Ordinal))
-            || (reserve is not null && !role.WeaponCategories.Contains(reserve.Category, StringComparer.Ordinal)))
-        {
-            return Reject(PreparationRejectCode.WeaponNotAllowed);
-        }
-
         if (!TryResolveLoadout(role, selection, out var producers, out var workbenches))
         {
             return Reject(PreparationRejectCode.InvalidLoadout);
@@ -592,90 +577,9 @@ public sealed class PreparationSession
             normalized.Add(clean);
         }
 
-        var definition = _skills[instance.DefinitionId];
-        var belowFloor = ValidateOrderTierFloor(definition, normalized);
-        if (belowFloor is not null)
-        {
-            return Reject(belowFloor.Value);
-        }
-
-        foreach (var composition in _compositions[seatIndex].Values)
-        {
-            if (!composition.AllSkillIds.Any(id => string.Equals(id.Value, skillInstanceId, StringComparison.Ordinal)))
-            {
-                continue;
-            }
-
-            var installedReject = ValidateOrdersForRole(definition, normalized, _roles[composition.RoleId]);
-            if (installedReject is not null)
-            {
-                return Reject(installedReject.Value);
-            }
-        }
-
         _skillLibraries[seatIndex][ownerCharacterId] = _skillLibraries[seatIndex][ownerCharacterId].Replace(instance.WithOrders(normalized));
         _revision++;
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
-    }
-
-    /// <summary>
-    /// Enabled orders must at least reach the skill's lowest effect level; an order below Lv.1
-    /// can never produce an action, so it is rejected at configuration time instead of silently
-    /// disappearing from the candidate list.
-    /// </summary>
-    private static PreparationRejectCode? ValidateOrderTierFloor(
-        SkillDefinition definition,
-        IReadOnlyList<SkillOrderInstance> orders)
-    {
-        var minimum = definition.PowerTiers?.OrderBy(tier => tier.Level).FirstOrDefault()?.MinimumTotalJars;
-        if (minimum is not { } floor)
-        {
-            return null;
-        }
-
-        foreach (var order in orders)
-        {
-            if (order.Enabled && order.TotalJars < floor)
-            {
-                return PreparationRejectCode.OrderBelowMinimumTier;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// The resource domain only accepts the installing role's liquid, so an enabled order that
-    /// demands another liquid can never be delivered by this role. Checked both when installing
-    /// a skill into a slot and when later editing orders of an already installed skill.
-    /// </summary>
-    private static PreparationRejectCode? ValidateOrdersForRole(
-        SkillDefinition definition,
-        IReadOnlyList<SkillOrderInstance> orders,
-        RoleCoreDefinition role)
-    {
-        // A role without a resource system has no domain liquid to contradict; its configured
-        // orders remain valid skill configuration but can never be delivered (no order modules exist).
-        if (role.World is { } world)
-        {
-            foreach (var order in orders)
-            {
-                if (!order.Enabled)
-                {
-                    continue;
-                }
-
-                foreach (var requirement in order.Requirements)
-                {
-                    if (requirement.Liquid != world.Liquid)
-                    {
-                        return PreparationRejectCode.OrderLiquidMismatch;
-                    }
-                }
-            }
-        }
-
-        return ValidateOrderTierFloor(definition, orders);
     }
 
     /// <summary>Assigns a saved roster character to an independent battlefield position.</summary>
@@ -1171,20 +1075,6 @@ public sealed class PreparationSession
                     return false;
                 }
 
-                if (expectedKind == SkillKind.Character && !IsGrantedToRole(instance.DefinitionId, role))
-                {
-                    localReject = PreparationRejectCode.ExclusiveSkillMismatch;
-                    resolved = [];
-                    return false;
-                }
-
-                if (ValidateOrdersForRole(_skills[instance.DefinitionId], instance.Orders, role) is { } orderReject)
-                {
-                    localReject = orderReject;
-                    resolved = [];
-                    return false;
-                }
-
                 if (!assigned.Add(selectedId))
                 {
                     localReject = PreparationRejectCode.SkillAlreadyInstalled;
@@ -1199,15 +1089,6 @@ public sealed class PreparationSession
             return true;
         }
 
-        bool IsGrantedToRole(string skillId, RoleCoreDefinition owner)
-        {
-            if (!_exclusiveSkillRoles.TryGetValue(skillId, out var allowedRoleIds))
-            {
-                return true;
-            }
-
-            return allowedRoleIds.Contains(owner.Id);
-        }
     }
 
     private bool TryResolveLoadout(
