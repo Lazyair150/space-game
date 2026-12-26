@@ -65,6 +65,7 @@ public sealed record ModuleProjection
     public required ProjectedModuleKind Kind { get; init; }
     public required bool Installed { get; init; }
     public required bool Enabled { get; init; }
+    public string? RuntimeBlockReason { get; init; }
     public ProjectedProducerParameters? Producer { get; init; }
     public ProjectedWorkbenchParameters? Workbench { get; init; }
     public ProjectedOrderParameters? Order { get; init; }
