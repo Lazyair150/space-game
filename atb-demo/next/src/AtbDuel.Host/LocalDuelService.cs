@@ -296,10 +296,11 @@ public sealed class LocalDuelService : IDisposable
             var source = ActivePreparationSeat();
             var target = source == PlayerSide.Player0 ? PlayerSide.Player1 : PlayerSide.Player0;
 
-            var ownedBySource = _characterCollection.TryGet(source, request.CharacterInstanceId, out _);
-            var ownedByTarget = _characterCollection.TryGet(target, request.CharacterInstanceId, out _);
+            var ownedBySource = _characterCollection.TryGet(source, request.CharacterInstanceId, out var sourceCharacter);
+            var ownedByTarget = _characterCollection.TryGet(target, request.CharacterInstanceId, out var targetCharacter);
             if (!ownedBySource && !ownedByTarget)
                 return new HostCharacterTransferResponse(false, "UnknownCharacter", Snapshot());
+            var transferredCharacter = sourceCharacter ?? targetCharacter!;
             if (ownedBySource && _preparation.IsCharacterDeployed(source, request.CharacterInstanceId))
                 return new HostCharacterTransferResponse(false, "CharacterDeployed", Snapshot());
             if (!_characterCollection.TryGetCharacterSkillLibrary(request.CharacterInstanceId, out var library))
@@ -310,7 +311,11 @@ public sealed class LocalDuelService : IDisposable
                 // Idempotent replay: the persistent archive may already contain this transfer.
                 if (!_preparation.IsCharacterDeployed(target, request.CharacterInstanceId))
                 {
-                    try { _preparation.RegisterCharacterSkillLibrary(target, request.CharacterInstanceId, library); }
+                    try
+                    {
+                        _preparation.RegisterCharacterSkillLibrary(target, request.CharacterInstanceId, library);
+                        _preparation.RegisterCharacterProfile(target, request.CharacterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
+                    }
                     catch (InvalidOperationException) { /* The receiving seat may already be locked. */ }
                 }
                 if (_transcript.Suppress)
@@ -320,17 +325,23 @@ public sealed class LocalDuelService : IDisposable
 
             if (!_preparation.UnregisterCharacterSkillLibrary(source, request.CharacterInstanceId))
                 return new HostCharacterTransferResponse(false, "SkillLibraryMissing", Snapshot());
+            if (!_preparation.UnregisterCharacterProfile(source, request.CharacterInstanceId))
+            {
+                _preparation.RegisterCharacterSkillLibrary(source, request.CharacterInstanceId, library);
+                return new HostCharacterTransferResponse(false, "CharacterProfileMissing", Snapshot());
+            }
 
             try
             {
                 _preparation.RegisterCharacterSkillLibrary(target, request.CharacterInstanceId, library);
+                _preparation.RegisterCharacterProfile(target, request.CharacterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
             }
             catch (InvalidOperationException)
             {
-                // The source membership is removed first so the same global SkillInstanceIds are
-                // never temporarily owned by two seat inventories. Restore it if the target seat
-                // cannot accept the character.
+                // Restore both independent inventory and intrinsic profile membership if the
+                // receiving seat cannot accept the character.
                 _preparation.RegisterCharacterSkillLibrary(source, request.CharacterInstanceId, library);
+                _preparation.RegisterCharacterProfile(source, request.CharacterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
                 return new HostCharacterTransferResponse(false, "TargetSeatLocked", Snapshot());
             }
 
@@ -341,7 +352,9 @@ public sealed class LocalDuelService : IDisposable
             catch
             {
                 _preparation.UnregisterCharacterSkillLibrary(target, request.CharacterInstanceId);
+                _preparation.UnregisterCharacterProfile(target, request.CharacterInstanceId);
                 _preparation.RegisterCharacterSkillLibrary(source, request.CharacterInstanceId, library);
+                _preparation.RegisterCharacterProfile(source, request.CharacterInstanceId, transferredCharacter.RoleId, transferredCharacter.Profile!);
                 throw;
             }
 
