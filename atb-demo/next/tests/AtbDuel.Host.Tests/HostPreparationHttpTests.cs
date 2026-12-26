@@ -772,8 +772,10 @@ public sealed class HostPreparationHttpTests
     [Fact]
     public async Task Skill_scroll_transfer_moves_the_same_instance_and_its_orders_between_characters()
     {
-        await using var app = await CreateHost();
-        var client = app.CreateClient();
+        using var host = await HostHttpTests.HostProcess.StartAsync(
+            fixtureMode: false,
+            characterCollectionPath: Path.Combine(Path.GetTempPath(), "atb-skill-transfer-" + Guid.NewGuid().ToString("N") + ".json"));
+        using var client = host.Client;
         var initial = await GetAsync<HostStateDto>(client, "/api/state");
         var roles = initial.Preparation!.Roles;
         var sourceState = await PostAsync<HostStateDto>(client, "/api/collection/create", new
