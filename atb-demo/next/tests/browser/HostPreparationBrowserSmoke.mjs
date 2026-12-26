@@ -638,7 +638,9 @@ try {
       cells: units.map(unit => unit.cell),
       p0CharacterId: ${JSON.stringify(createdCharacter.id)},
       p1CharacterId: p1Character.characterInstanceId,
-      actionIds: (battleState.availableActions ?? []).map(action => action.actionId)
+      actionIds: (battleState.availableActions ?? []).map(action => action.actionId),
+      phase: battleState.view.battle.phase,
+      phaseGraphId: battleState.concepts?.ids?.phaseGraph
     };
   })()`);
   if (oneVsOne.battlefield !== "duo" || oneVsOne.unitCount !== 2 || oneVsOne.player0Count !== 1 || oneVsOne.player1Count !== 1) {
@@ -876,6 +878,21 @@ try {
       await sleep(100);
     }
     if (current?.concepts?.ids?.ruleSet !== "no-unarmed") throw new Error("No-unarmed ruleset selection did not persist.");
+    const phaseCard = [...document.querySelectorAll(".concept-card")]
+      .find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("phaseGraph"));
+    const phaseSelect = phaseCard?.querySelector("select");
+    if (!phaseSelect || ![...phaseSelect.options].some(option => option.value === "duel-flow")) {
+      throw new Error("Custom duel-flow phase graph is unavailable in the concept selector.");
+    }
+    phaseSelect.value = "duel-flow";
+    phaseSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      current = await (await fetch("/api/state")).json();
+      if (current.concepts?.ids?.phaseGraph === "duel-flow") break;
+      await sleep(100);
+    }
+    if (current?.concepts?.ids?.phaseGraph !== "duel-flow") throw new Error("Custom phase graph selection did not persist.");
 
     async function savePosition(index) {
       clickTopTab("部署与阵位");
@@ -945,6 +962,14 @@ try {
       await sleep(100);
     }
     if (battleState?.view?.battle?.units?.length !== 3) throw new Error("The asymmetric 2v1 roster did not compile into exactly three real units.");
+    if (battleState.concepts?.ids?.phaseGraph !== "duel-flow" || battleState.view.battle.phase !== "duel") {
+      throw new Error("Custom phase graph did not flow through to the live MatchSnapshot phase id: " + JSON.stringify({ concepts: battleState.concepts, phase: battleState.view.battle.phase }));
+    }
+    const phaseReplay = await (await fetch("/api/replay")).json();
+    if (phaseReplay.context?.phaseGraphId !== "duel-flow" ||
+        !phaseReplay.context.phaseNodes?.some(node => node.id === "duel" && node.name === "对决")) {
+      throw new Error("Read-only replay did not retain the custom phase graph and its node labels: " + JSON.stringify(phaseReplay.context));
+    }
     if (battleState.pendingSeat && battleState.pendingSeat !== battleState.activeSeat) {
       const handover = document.querySelector("#handoverBtn");
       if (!handover) throw new Error("Hot-seat handover control is missing for the pending 2v1 actor.");
@@ -971,6 +996,9 @@ try {
       actionIds: (battleState.availableActions ?? []).map(action => action.actionId)
     };
   })()`);
+  if (twoVsOne.phaseGraphId !== "duel-flow" || twoVsOne.phase !== "duel") {
+    throw new Error("Custom phase ID was not retained by the 2v1 battle: " + JSON.stringify(twoVsOne));
+  }
   if (twoVsOne.battlefield !== "asymmetric" || twoVsOne.unitCount !== 3 || twoVsOne.player0Count !== 2 || twoVsOne.player1Count !== 1) {
     throw new Error("Full asymmetric 2v1 preparation did not compile a 2:1 roster: " + JSON.stringify(twoVsOne));
   }

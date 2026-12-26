@@ -69,6 +69,18 @@ public static class HostConceptCatalog
         (BattlefieldSlot, "asymmetric", "非对称 2 对 1", "玩家一 2 个节点、玩家二 1 个节点，跨侧邻接。", Asymmetric),
 
         (PhaseGraphSlot, "standard", "标准阶段图", "Setup → Battle → GameOver，按能力端口驱动迁移。", PhaseGraphDefinition.Standard),
+        (PhaseGraphSlot, "duel-flow", "对决阶段图", "待战 → 对决 → 结束；使用自定义阶段 ID 验证界面不依赖固定阶段名称。", new PhaseGraphDefinition(
+            "duel-flow",
+            "ready",
+            [
+                new PhaseNodeDefinition("ready", "待战", PhaseCapability.Configure),
+                new PhaseNodeDefinition("duel", "对决", PhaseCapability.Combat),
+                new PhaseNodeDefinition("ended", "结束", PhaseCapability.Terminal),
+            ],
+            [
+                new PhaseTransitionDefinition("ready", "duel", PhaseTrigger.BeginBattle),
+                new PhaseTransitionDefinition("duel", "ended", PhaseTrigger.OutcomeDecided),
+            ])),
 
         (TempoSlot, "standard", "标准节奏", "每 tick 1 点进度，随机平手，锁定目标。", TempoDefinition.Standard),
         (TempoSlot, "swift", "疾速节奏", "每 tick 2 点进度，随机平手，锁定目标。", new TempoDefinition("swift", progressPerTick: 2)),
