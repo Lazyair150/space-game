@@ -1,0 +1,208 @@
+using AtbDuel.Kernel;
+using Xunit;
+
+namespace AtbDuel.Kernel.Tests;
+
+/// <summary>
+/// Environment concept: the kernel runs on an injected battlefield layout. Position
+/// materialization, seed validation, distance, adjacency and round compaction all ask the
+/// concept; no flow branches on a cells-per-side number.
+/// </summary>
+public sealed class EnvironmentBattlefieldTests
+{
+    private static UnitId Id(int value) => new(value);
+
+    private static readonly WeaponProfile Blade = new("blade", "blade", 0, TargetMode.Single, 1, 2, 1);
+
+    private static BattlefieldLayout DuelLayout(
+        Func<BattlefieldPosition, BattlefieldPosition, int>? distance = null)
+        => new(
+            "test-duel",
+            [
+                new BattlefieldPosition("L", KernelSide.Player0, 1, 10, []),
+                new BattlefieldPosition("R", KernelSide.Player1, 1, 20, []),
+            ],
+            new Dictionary<KernelSide, IReadOnlyList<string>>
+            {
+                [KernelSide.Player0] = ["L"],
+                [KernelSide.Player1] = ["R"],
+            },
+            distance);
+
+    [Fact]
+    public void Match_materializes_positions_from_the_battlefield_concept_and_validates_home_cells()
+    {
+        var layout = DuelLayout();
+        var match = KernelMatch.Create(
+            5,
+            [
+                UnitSeed.Battle(1, KernelSide.Player0, 10, 1),
+                UnitSeed.Battle(2, KernelSide.Player1, 20, 50),
+            ],
+            battlefield: layout);
+
+        Assert.Equal("test-duel", match.State.Battle.Battlefield.Id);
+        Assert.Equal(["L", "R"], match.State.Battle.Positions.Select(position => position.Id).ToArray());
+        Assert.Equal([10, 20], match.State.Battle.Positions.Select(position => position.Cell).ToArray());
+        Assert.Equal("L", match.State.Battle.Find(Id(1))!.PositionId);
+        Assert.Equal(Id(2), match.State.Battle.FindPosition("R")!.OccupantUnitId);
+
+        // Seeding into another side's home cell, or a cell that is not a home position at all, fails.
+        Assert.Throws<ArgumentException>(() => KernelMatch.Create(
+            5,
+            [UnitSeed.Battle(1, KernelSide.Player0, 20, 1)],
+            battlefield: layout));
+        Assert.Throws<ArgumentException>(() => KernelMatch.Create(
+            5,
+            [UnitSeed.Battle(1, KernelSide.Player0, 11, 1)],
+            battlefield: layout));
+    }
+
+    [Fact]
+    public void Distance_operator_of_the_battlefield_concept_decides_weapon_reach()
+    {
+        Assert.Equal(10, DuelLayout().Distance("L", "R"));
+
+        // Same cells, default distance 10: a range-1 blade cannot reach the enemy.
+        var far = StartPending(DuelLayout());
+        var farPreview = far.PreviewPlan(new KernelPlan([new PlanStep(BaselineActions.CombatAttack, Id(2))]));
+        Assert.Equal(ActionRejectCode.TargetOutOfRange, farPreview.Reject!.Code);
+
+        // Same cells, concept supplies distance 1: the same blade reaches the enemy.
+        var near = StartPending(DuelLayout((_, _) => 1));
+        var nearPreview = near.PreviewPlan(new KernelPlan([new PlanStep(BaselineActions.CombatAttack, Id(2))]));
+        Assert.True(nearPreview.Accepted, nearPreview.Reject?.Code.ToString());
+    }
+
+    [Fact]
+    public void Prep_swap_adjacency_is_answered_by_the_battlefield_concept()
+    {
+        var isolated = new BattlefieldLayout(
+            "isolated-pair",
+            [
+                new BattlefieldPosition("I1", KernelSide.Player0, 1, 1, []),
+                new BattlefieldPosition("I2", KernelSide.Player0, 2, 2, []),
+                new BattlefieldPosition("E1", KernelSide.Player1, 1, 3, []),
+            ],
+            new Dictionary<KernelSide, IReadOnlyList<string>>
+            {
+                [KernelSide.Player0] = ["I1", "I2"],
+                [KernelSide.Player1] = ["E1"],
+            });
+        var linked = new BattlefieldLayout(
+            "linked-pair",
+            [
+                new BattlefieldPosition("I1", KernelSide.Player0, 1, 1, ["I2"]),
+                new BattlefieldPosition("I2", KernelSide.Player0, 2, 2, ["I1"]),
+                new BattlefieldPosition("E1", KernelSide.Player1, 1, 3, []),
+            ],
+            new Dictionary<KernelSide, IReadOnlyList<string>>
+            {
+                [KernelSide.Player0] = ["I1", "I2"],
+                [KernelSide.Player1] = ["E1"],
+            });
+
+        var swap = new KernelPlan([new PlanStep(BaselineActions.PrepSwap, TargetPositionId: "I2")]);
+        var isolatedMatch = StartPending(isolated);
+        Assert.Equal(ActionRejectCode.TargetNotAdjacent, isolatedMatch.PreviewPlan(swap).Reject!.Code);
+
+        var linkedMatch = StartPending(linked);
+        Assert.True(linkedMatch.PreviewPlan(swap).Accepted);
+    }
+
+    [Fact]
+    public void Round_compaction_uses_the_battlefield_home_order_and_cells()
+    {
+        // Home order deliberately reversed relative to the default line: low cells are front here.
+        var layout = new BattlefieldLayout(
+            "reversed-home",
+            [
+                new BattlefieldPosition("P0-1", KernelSide.Player0, 1, 1, ["P0-2"]),
+                new BattlefieldPosition("P0-2", KernelSide.Player0, 2, 2, ["P0-1"]),
+                new BattlefieldPosition("P1-1", KernelSide.Player1, 1, 3, ["P1-2"]),
+                new BattlefieldPosition("P1-2", KernelSide.Player1, 2, 4, ["P1-1"]),
+            ],
+            new Dictionary<KernelSide, IReadOnlyList<string>>
+            {
+                [KernelSide.Player0] = ["P0-1", "P0-2"],
+                [KernelSide.Player1] = ["P1-2", "P1-1"],
+            });
+        var match = KernelMatch.Create(
+            11,
+            [
+                UnitSeed.Battle(1, KernelSide.Player0, 2, 1),
+                UnitSeed.Battle(2, KernelSide.Player0, 1, 100, dead: true),
+                UnitSeed.Battle(3, KernelSide.Player1, 3, 2),
+                UnitSeed.Battle(4, KernelSide.Player1, 4, 100, dead: true),
+            ],
+            battlefield: layout);
+        Assert.True(match.BeginBattle());
+        Assert.True(match.AdvanceTick());
+        Assert.Equal(Id(1), match.State.Battle.PendingUnitId);
+        Assert.True(match.CompletePendingAction());
+        Assert.True(match.AdvanceTick());
+        Assert.Equal(Id(3), match.State.Battle.PendingUnitId);
+        Assert.True(match.CompletePendingAction());
+
+        var battle = match.State.Battle;
+        Assert.Equal(2, battle.Round);
+        // Player 0's survivor starts on the rear cell 2 and is pulled to its declared front cell 1.
+        Assert.Equal(1, battle.Find(Id(1))!.Cell);
+        Assert.Equal("P0-1", battle.Find(Id(1))!.PositionId);
+        // Player 1's survivor starts on cell 3 and is pulled to its declared front cell 4.
+        Assert.Equal(4, battle.Find(Id(3))!.Cell);
+        Assert.Equal("P1-2", battle.Find(Id(3))!.PositionId);
+        var advanced = match.Events.Select(entry => entry.Event).OfType<UnitAdvanced>()
+            .Select(entry => (entry.Unit, entry.FromCell, entry.ToCell))
+            .ToArray();
+        Assert.Contains((Id(1), 2, 1), advanced);
+        Assert.Contains((Id(3), 3, 4), advanced);
+    }
+
+    [Fact]
+    public void Replay_roundtrips_a_custom_battlefield_and_rejects_a_mismatched_one()
+    {
+        var layout = DuelLayout();
+        var match = KernelMatch.Create(
+            17,
+            [
+                UnitSeed.Battle(1, KernelSide.Player0, 10, 1, currentWeapon: Blade),
+                UnitSeed.Battle(2, KernelSide.Player1, 20, 50),
+            ],
+            battlefield: layout);
+        Assert.True(match.BeginBattle());
+        Assert.True(match.AdvanceTick());
+        Assert.True(match.CompletePendingAction());
+        var log = match.ExportReplay();
+        Assert.Equal("test-duel", log.Battlefield.Id);
+
+        var same = KernelMatch.Replay(
+            log,
+            new KernelRuleset(KernelRuleset.BaselineId, TimingPolicySet.Default, ActionRegistry.Default, Battlefield: layout));
+        Assert.True(same.Ok, same.Failure?.Code.ToString());
+        Assert.Equal(log.FinalDigest, same.Match!.ExportReplay().FinalDigest);
+
+        var mismatched = KernelMatch.Replay(log, KernelRuleset.Baseline);
+        Assert.False(mismatched.Ok);
+        Assert.Equal(ReplayFailureCode.ConfigurationMismatch, mismatched.Failure!.Code);
+    }
+
+    private static KernelMatch StartPending(BattlefieldLayout layout)
+    {
+        var match = KernelMatch.Create(
+            7,
+            [
+                UnitSeed.Battle(1, KernelSide.Player0, layout.HomePositions(KernelSide.Player0)[0].Cell, 1, currentWeapon: Blade),
+                UnitSeed.Battle(2, KernelSide.Player1, layout.HomePositions(KernelSide.Player1)[0].Cell, 50),
+            ],
+            battlefield: layout);
+        Assert.True(match.BeginBattle());
+        for (var i = 0; i < 20 && match.State.Battle.PendingUnitId is null; i++)
+        {
+            Assert.True(match.AdvanceTick());
+        }
+
+        Assert.Equal(new UnitId(1), match.State.Battle.PendingUnitId);
+        return match;
+    }
+}

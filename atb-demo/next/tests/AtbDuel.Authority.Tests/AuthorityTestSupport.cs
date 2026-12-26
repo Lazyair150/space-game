@@ -64,6 +64,34 @@ internal static class AuthorityFixtures
             LiquidKind.Yin,
             initialLiquidCount);
 
+    public static WeaponEquipment Weapon(
+        string instanceId,
+        string definitionId,
+        int damage = 2,
+        int tickModifier = 0,
+        int range = 1,
+        int hitCount = 1,
+        WeaponTargetMode targetMode = WeaponTargetMode.Single,
+        WeaponAttackKind attackKind = WeaponAttackKind.Physical,
+        IReadOnlyList<WeaponDamageComponent>? damagePanel = null,
+        int physicalCoefficientBasisPoints = 500,
+        int magicCoefficientBasisPoints = 0)
+        => WeaponComposition.Slot(
+            new WeaponInstanceId(instanceId),
+            new WeaponDefinition(
+                definitionId,
+                definitionId,
+                "blade",
+                hitCount,
+                range,
+                targetMode,
+                tickModifier,
+                damagePanel ?? [new WeaponDamageComponent(DamageChannel.Strike, damage)],
+                attackKind,
+                physicalCoefficientBasisPoints,
+                magicCoefficientBasisPoints,
+                SkillSlotCapacity: 2));
+
     public static AuthorityUnitSetup Unit(
         int unitId,
         PlayerSide side,
@@ -72,31 +100,40 @@ internal static class AuthorityFixtures
         int maxHp = 10,
         string? currentWeaponId = null,
         string? reserveWeaponId = null,
-        DuelWeaponDefinition? current = null,
-        DuelWeaponDefinition? reserve = null,
+        WeaponDefinition? current = null,
+        WeaponDefinition? reserve = null,
         CharacterDomainSetup? domain = null,
         Func<IOrderLifecyclePolicy>? lifecycleFactory = null)
     {
         var tag = side == PlayerSide.Player0 ? "p0" : "p1";
+        var currentDefinition = current ?? new WeaponDefinition(
+            currentWeaponId ?? $"w-{tag}-{unitId}-current",
+            currentWeaponId ?? $"w-{tag}-{unitId}-current",
+            "blade",
+            1,
+            1,
+            WeaponTargetMode.Single,
+            0,
+            [new WeaponDamageComponent(DamageChannel.Strike, 2)],
+            SkillSlotCapacity: 2);
+        var reserveDefinition = reserve ?? new WeaponDefinition(
+            reserveWeaponId ?? $"w-{tag}-{unitId}-reserve",
+            reserveWeaponId ?? $"w-{tag}-{unitId}-reserve",
+            "blade",
+            1,
+            1,
+            WeaponTargetMode.Single,
+            -1,
+            [new WeaponDamageComponent(DamageChannel.Strike, 3)],
+            SkillSlotCapacity: 2);
         return new AuthorityUnitSetup
         {
             UnitId = unitId,
             Side = side,
             Cell = cell,
-            BaseTick = baseTick,
-            MaxHp = maxHp,
-            CurrentWeapon = current ?? new DuelWeaponDefinition(
-                currentWeaponId ?? $"w-{tag}-{unitId}-current",
-                "blade",
-                0,
-                DamagePerHit: 2,
-                Range: 1),
-            ReserveWeapon = reserve ?? new DuelWeaponDefinition(
-                reserveWeaponId ?? $"w-{tag}-{unitId}-reserve",
-                "blade",
-                -1,
-                DamagePerHit: 3,
-                Range: 1),
+            Weapons = WeaponComposition.Of(
+                WeaponComposition.Slot(new WeaponInstanceId($"weapon-{tag}-{unitId}-current"), currentDefinition, 1),
+                WeaponComposition.Slot(new WeaponInstanceId($"weapon-{tag}-{unitId}-reserve"), reserveDefinition, 2)),
             Domain = domain ?? Domain(unitId, baseTick, maxHp),
             LifecycleFactory = lifecycleFactory,
         };

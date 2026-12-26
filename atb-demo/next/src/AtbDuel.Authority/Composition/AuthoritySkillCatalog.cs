@@ -15,15 +15,65 @@ internal static class AuthoritySkillCatalog
     public static string OrderModuleKey(SkillInstanceId skillInstanceId, string orderInstanceId)
         => $"{skillInstanceId.Value}/order:{orderInstanceId}";
 
-    public static IReadOnlyDictionary<string, SkillProfile> BuildKernelSkills(
-        IReadOnlyDictionary<string, SkillInstance> instances,
+    public static CombatChannel ToKernelChannel(DamageChannel channel) => channel switch
+    {
+        DamageChannel.Strike => CombatChannel.Strike,
+        DamageChannel.Slash => CombatChannel.Slash,
+        DamageChannel.Wood => CombatChannel.Wood,
+        DamageChannel.Fire => CombatChannel.Fire,
+        DamageChannel.Earth => CombatChannel.Earth,
+        DamageChannel.Metal => CombatChannel.Metal,
+        DamageChannel.Water => CombatChannel.Water,
+        _ => throw new ArgumentOutOfRangeException(nameof(channel), channel, "Unsupported damage channel."),
+    };
+
+    public static ProjectedDamageChannel ToProjectedChannel(DamageChannel channel) => channel switch
+    {
+        DamageChannel.Strike => ProjectedDamageChannel.Strike,
+        DamageChannel.Slash => ProjectedDamageChannel.Slash,
+        DamageChannel.Wood => ProjectedDamageChannel.Wood,
+        DamageChannel.Fire => ProjectedDamageChannel.Fire,
+        DamageChannel.Earth => ProjectedDamageChannel.Earth,
+        DamageChannel.Metal => ProjectedDamageChannel.Metal,
+        DamageChannel.Water => ProjectedDamageChannel.Water,
+        _ => throw new ArgumentOutOfRangeException(nameof(channel), channel, "Unsupported damage channel."),
+    };
+
+    public static ProjectedDamageChannel ToProjectedChannel(CombatChannel channel) => channel switch
+    {
+        CombatChannel.Strike => ProjectedDamageChannel.Strike,
+        CombatChannel.Slash => ProjectedDamageChannel.Slash,
+        CombatChannel.Wood => ProjectedDamageChannel.Wood,
+        CombatChannel.Fire => ProjectedDamageChannel.Fire,
+        CombatChannel.Earth => ProjectedDamageChannel.Earth,
+        CombatChannel.Metal => ProjectedDamageChannel.Metal,
+        CombatChannel.Water => ProjectedDamageChannel.Water,
+        _ => throw new ArgumentOutOfRangeException(nameof(channel), channel, "Unsupported damage channel."),
+    };
+
+    public static IReadOnlyList<SkillEffectSpec> ToKernelEffects(SkillPowerTierDefinition tier)
+        => tier.EffectiveEffects
+            .Select(component => new SkillEffectSpec(
+                component.Channel is DamageChannel channel ? ToKernelChannel(channel) : null,
+                component.Amount))
+            .ToArray();
+
+    public static IReadOnlyList<ProjectedSkillEffectComponent> ToProjectedEffects(SkillPowerTierDefinition tier)
+        => tier.EffectiveEffects
+            .Select(component => new ProjectedSkillEffectComponent(
+                component.Channel is DamageChannel channel ? ToProjectedChannel(channel) : null,
+                component.Amount))
+            .ToArray();
+
+    public static IReadOnlyDictionary<SkillInstanceId, SkillProfile> BuildKernelSkills(
+        SkillLibrary inventory,
         IReadOnlyDictionary<string, SkillDefinition> skills)
     {
-        var byInstance = new Dictionary<string, SkillProfile>(StringComparer.Ordinal);
-        foreach (var instance in instances.Values.OrderBy(item => item.Id.Value, StringComparer.Ordinal))
+        var byInstance = new Dictionary<SkillInstanceId, SkillProfile>();
+        foreach (var instance in inventory.Instances)
         {
             if (!skills.TryGetValue(instance.DefinitionId, out var skill))
-                throw new ArgumentException($"Skill instance '{instance.Id}' references unknown definition '{instance.DefinitionId}'.", nameof(instances));
+                throw new ArgumentException($"Skill instance '{instance.Id}' references unknown definition '{instance.DefinitionId}'.", nameof(skills));
 
             var tier = skill.PowerTiers?.OrderBy(item => item.Level).FirstOrDefault()
                 ?? throw new ArgumentException($"Skill definition '{skill.Id}' has no effect levels.", nameof(skills));
@@ -55,75 +105,16 @@ internal static class AuthoritySkillCatalog
                 AllowSelf: tier.AllowSelf,
                 SourceSkillId: skill.Id,
                 DisplayName: skill.Name,
-                SkillInstanceId: instance.Id.Value);
+                SkillInstanceId: instance.Id.Value)
+            {
+                Effects = ToKernelEffects(tier),
+            };
 
-            if (!byInstance.TryAdd(instance.Id.Value, profile))
-                throw new ArgumentException($"Duplicate skill instance id '{instance.Id}'.", nameof(instances));
+            if (!byInstance.TryAdd(instance.Id, profile))
+                throw new ArgumentException($"Duplicate skill instance id '{instance.Id}'.", nameof(inventory));
         }
 
         return byInstance;
-    }
-
-    public static WeaponProfile? ToWeaponProfile(DuelWeaponDefinition? definition)
-    {
-        if (definition is null)
-        {
-            return null;
-        }
-
-        if (string.IsNullOrWhiteSpace(definition.Id))
-        {
-            throw new ArgumentException("Weapon definition id is required.");
-        }
-
-        if (definition.Range < 0 || definition.HitCount < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(definition), "Weapon range/hit count is invalid.");
-        }
-
-        var mode = definition.AttackMode switch
-        {
-            DuelAttackMode.Single => TargetMode.Single,
-            DuelAttackMode.Group => TargetMode.Group,
-            DuelAttackMode.Random => TargetMode.Random,
-            _ => throw new ArgumentOutOfRangeException(nameof(definition), "Unknown attack mode."),
-        };
-        return new WeaponProfile(
-            definition.Id,
-            definition.CategoryId ?? string.Empty,
-            definition.TickModifier,
-            mode,
-            definition.HitCount,
-            definition.DamagePerHit,
-            definition.Range,
-            []);
-    }
-
-    public static ProjectedWeapon ToProjectedWeapon(string id, DuelWeaponDefinition? definition)
-    {
-        var damage = definition?.DamagePerHit ?? 0;
-        var hits = definition?.HitCount ?? 0;
-        var range = definition?.Range ?? 0;
-        var tick = definition?.TickModifier ?? 0;
-        var category = definition?.CategoryId ?? string.Empty;
-        var mode = definition?.AttackMode switch
-        {
-            DuelAttackMode.Group => ProjectedSkillTargetMode.Group,
-            DuelAttackMode.Random => ProjectedSkillTargetMode.Random,
-            _ => ProjectedSkillTargetMode.Single,
-        };
-        var maxTargets = mode == ProjectedSkillTargetMode.Single ? 1 : 0;
-        return new ProjectedWeapon
-        {
-            Id = id,
-            CategoryId = category,
-            TickModifier = tick,
-            DamagePerHit = damage,
-            HitCount = hits,
-            Range = range,
-            TargetMode = mode,
-            MaxTargets = maxTargets,
-        };
     }
 
     /// <summary>
@@ -133,7 +124,7 @@ internal static class AuthoritySkillCatalog
     /// </summary>
     public static OrderSkillSpec? ResolveOrderSkill(
         IReadOnlyDictionary<string, SkillDefinition> skills,
-        IReadOnlyDictionary<string, SkillInstance> instances,
+        IReadOnlyDictionary<SkillInstanceId, SkillInstance> instances,
         CharacterDomain domain,
         int orderModuleId,
         string? skillInstanceId,
@@ -142,7 +133,7 @@ internal static class AuthoritySkillCatalog
         ArgumentNullException.ThrowIfNull(domain);
         if (string.IsNullOrWhiteSpace(skillInstanceId) || string.IsNullOrWhiteSpace(orderInstanceId))
             return null;
-        if (!instances.TryGetValue(skillInstanceId, out var instance)
+        if (!instances.TryGetValue(new SkillInstanceId(skillInstanceId), out var instance)
             || instance.FindOrder(orderInstanceId) is not { } order
             || !skills.TryGetValue(instance.DefinitionId, out var skill))
             return null;
@@ -159,7 +150,7 @@ internal static class AuthoritySkillCatalog
 
     public static OrderSkillSpec? ResolveOrderSkillForModule(
         IReadOnlyDictionary<string, SkillDefinition> skills,
-        IReadOnlyDictionary<string, SkillInstance> instances,
+        IReadOnlyDictionary<SkillInstanceId, SkillInstance> instances,
         OrderModuleInstance module)
     {
         ArgumentNullException.ThrowIfNull(module);
@@ -220,12 +211,13 @@ internal static class AuthoritySkillCatalog
         {
             DisplayName = skill.Name,
             Level = tier.Level,
+            Effects = ToKernelEffects(tier),
         };
     }
 
     public static ProjectedOrderSkill? FindProjectedOrderSkill(
         IReadOnlyDictionary<string, SkillDefinition> skills,
-        IReadOnlyDictionary<string, SkillInstance> instances,
+        IReadOnlyDictionary<SkillInstanceId, SkillInstance> instances,
         CharacterDomain domain,
         ModuleInstanceId moduleId)
     {
@@ -258,6 +250,9 @@ internal static class AuthoritySkillCatalog
             Value = spec.Value,
             MaxTargets = spec.MaxTargets,
             AllowSelf = spec.AllowSelf,
+            Effects = spec.Effects?.Select(effect => new ProjectedSkillEffectComponent(
+                effect.Channel is CombatChannel channel ? (ProjectedDamageChannel)(int)channel : null,
+                effect.Amount)).ToArray() ?? [],
         };
 
     public static ProjectedOrderSkill ToProjectedOrderSkill(SkillDefinition skill, SkillPowerTierDefinition tier)
@@ -283,6 +278,7 @@ internal static class AuthoritySkillCatalog
             Value = tier.Value,
             MaxTargets = tier.MaxTargets,
             AllowSelf = tier.AllowSelf,
+            Effects = ToProjectedEffects(tier),
         };
 
     public static ProjectedOrderSkill? ToProjectedOrderSkill(SkillProfile profile)
@@ -316,6 +312,9 @@ internal static class AuthoritySkillCatalog
             Value = profile.Value,
             MaxTargets = profile.MaxTargets,
             AllowSelf = profile.AllowSelf,
+            Effects = profile.EffectiveEffects.Select(effect => new ProjectedSkillEffectComponent(
+                effect.Channel is CombatChannel channel ? (ProjectedDamageChannel)(int)channel : null,
+                effect.Amount)).ToArray(),
         };
     }
 

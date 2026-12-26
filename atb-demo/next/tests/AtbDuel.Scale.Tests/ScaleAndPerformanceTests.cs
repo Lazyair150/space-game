@@ -62,9 +62,9 @@ public sealed class ScaleAndPerformanceTests(ITestOutputHelper output)
         Assert.Equal(3, ownUnits.Count);
         Assert.All(ownUnits, u =>
         {
-            Assert.True(u.Domain.LastWorldTick == ProductionTicks);
-            Assert.True(u.Domain.JarCount >= 1);
-            var module = Assert.Single(u.Domain.Modules);
+            Assert.True(u.Domain!.LastWorldTick == ProductionTicks);
+            Assert.True(u.Domain!.JarCount >= 1);
+            var module = Assert.Single(u.Domain!.Modules);
             Assert.Equal(ProjectedModuleKind.Producer, module.Kind);
             Assert.True(module.Installed && module.Enabled);
         });
@@ -106,7 +106,7 @@ public sealed class ScaleAndPerformanceTests(ITestOutputHelper output)
         using var session = ScaleFixtures.CreateSixUnitSession(seed, withOrders: true);
         var producerId = session.GetView(ViewerScope.Player0).OwnUnits!
             .First(u => u.UnitId == 1)
-            .Domain.Modules.First(m => m.Kind == ProjectedModuleKind.Producer).ModuleId;
+            .Domain!.Modules.First(m => m.Kind == ProjectedModuleKind.Producer).ModuleId;
         var start = Stopwatch.GetTimestamp();
         for (var i = 0; i < AssemblyPairs; i++)
         {
@@ -117,7 +117,7 @@ public sealed class ScaleAndPerformanceTests(ITestOutputHelper output)
         }
 
         var elapsed = (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-        var domain = session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain;
+        var domain = session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain!;
         return (elapsed, session.ExportReplayDigest(), session.Revision, domain.AssemblyVersion, domain.Modules.Count);
     }
 

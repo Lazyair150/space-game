@@ -71,7 +71,7 @@ public sealed class PrototypePropertyRegressionTests
         var chooser = new DeterministicRng(playoutSeed * 1009 + 7);
         var steps = 0;
 
-        while (match.State.Battle.Phase != KernelPhase.GameOver && steps < 2000)
+        while (match.State.Battle.PhaseId != "GameOver" && steps < 2000)
         {
             ValidateInvariants(match, playoutSeed, steps);
             steps++;
@@ -103,7 +103,7 @@ public sealed class PrototypePropertyRegressionTests
         }
 
         ValidateInvariants(match, playoutSeed, steps);
-        Assert.Equal(KernelPhase.GameOver, match.State.Battle.Phase);
+        Assert.Equal("GameOver", match.State.Battle.PhaseId);
         Assert.True(steps < 2000, $"seed={playoutSeed} did not finish within the step limit.");
 
         var log = match.ExportReplay();
@@ -135,7 +135,7 @@ public sealed class PrototypePropertyRegressionTests
         }
 
         var combatOptions = new List<PlanStep?> { null };
-        var weapon = actor.Current?.Profile ?? UnarmedProfile.Instance;
+        var weapon = actor.Current?.Profile ?? RuleSetLayout.DefaultUnarmed;
         if (weapon.AttackMode == TargetMode.Single)
         {
             foreach (var enemy in battle.Units)
@@ -203,7 +203,7 @@ public sealed class PrototypePropertyRegressionTests
         var battle = match.State.Battle;
         var context = $"seed={seed} step={step} round={battle.Round} tick={battle.WorldTick}";
 
-        if (battle.Phase == KernelPhase.GameOver)
+        if (battle.PhaseId == "GameOver")
         {
             Assert.True(battle.Outcome != KernelOutcome.Ongoing, context + ": GameOver must have an outcome");
             Assert.Null(battle.PendingUnitId);
@@ -211,7 +211,7 @@ public sealed class PrototypePropertyRegressionTests
             return;
         }
 
-        if (battle.Phase != KernelPhase.Battle)
+        if (battle.PhaseId != "Battle")
         {
             return;
         }

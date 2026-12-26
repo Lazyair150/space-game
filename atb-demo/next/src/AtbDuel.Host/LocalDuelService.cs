@@ -27,6 +27,7 @@ public sealed class LocalDuelService : IDisposable
     private readonly HostTranscript _transcript = new();
     private AuthoritySession? _session;
     private PreparationSession? _preparation;
+    private HostConceptSelection _concepts = HostConceptCatalog.Default;
     private ulong _seed = DefaultSeed;
     private int _intentCounter;
     private string? _aiNote;
@@ -50,7 +51,7 @@ public sealed class LocalDuelService : IDisposable
         }
         else
         {
-            _preparation = PreparationSession.Create(content.Document, _seed);
+            _preparation = CreatePreparation();
             RestoreSkillInventories();
         }
     }
@@ -66,6 +67,7 @@ public sealed class LocalDuelService : IDisposable
         _session?.Dispose();
         _session = replay._session;
         _preparation = replay._preparation;
+        _concepts = replay._concepts;
         _characterCollection = replay._characterCollection;
         _seed = replay._seed;
         _activeSeat = replay._activeSeat;
@@ -96,6 +98,7 @@ public sealed class LocalDuelService : IDisposable
             var nextSeed = seed ?? DefaultSeed;
             _intentCounter = 0;
             _seed = nextSeed;
+            _concepts = HostConceptCatalog.Default;
             _aiNote = null;
             _draftId = null;
             _activeSeat = PlayerSide.Player0;
@@ -112,7 +115,7 @@ public sealed class LocalDuelService : IDisposable
             else
             {
                 _session = null;
-                _preparation = PreparationSession.Create(_content.Document, nextSeed);
+                _preparation = CreatePreparation();
                 RestoreSkillInventories();
             }
 
@@ -131,7 +134,12 @@ public sealed class LocalDuelService : IDisposable
                 throw new InvalidOperationException("Characters can only be added to the active player's collection during preparation.");
 
             var owner = ActivePreparationSeat();
-            _characterCollection.Create(owner, request.RoleId, request.Name);
+            var created = _characterCollection.Create(owner, request.RoleId, request.Name);
+            if (_characterCollection.TryGetCharacterSkillLibrary(created.CharacterInstanceId, out var library))
+            {
+                _preparation.RegisterCharacterSkillLibrary(owner, created.CharacterInstanceId, library);
+            }
+
             return Snapshot();
         }
     }
@@ -271,6 +279,108 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
+    private PreparationSession CreatePreparation()
+        => PreparationSession.Create(
+            _content.Document,
+            _seed,
+            _concepts.Battlefield,
+            _concepts.Protocol,
+            _concepts.PhaseGraph,
+            _concepts.Tempo,
+            _concepts.Visibility,
+            _concepts.RuleSet);
+
+    /// <summary>
+    /// Replaces one or more environment/rule concepts before battle starts. Absent slots keep
+    /// their current concept. The preparation session is rebuilt from the new concepts and the
+    /// accepted preparation commands are replayed; if they no longer fit (for example a 3-seat
+    /// roster on a 1v1 arena) the request is rejected and the live session is untouched.
+    /// </summary>
+    public HostConceptResponse ApplyConcepts(HostConceptSelectionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            if (request.Revision is not { } revision)
+                throw new ArgumentException("A preparation revision is required.", nameof(request));
+            if (_preparation is null)
+                return new HostConceptResponse(false, "BattleStarted", Snapshot());
+            if (revision != _preparation.Revision)
+                return new HostConceptResponse(false, "StaleRevision", Snapshot());
+
+            var selected = HostConceptCatalog.Resolve(request, _concepts, out var unknownSlot, out var unknownId);
+            if (selected is null)
+                throw new ArgumentException($"Unknown concept '{unknownId}' for slot '{unknownSlot}'.");
+
+            try
+            {
+                var rebuilt = RebuildPreparation(selected, _transcript.Operations);
+                _preparation = rebuilt;
+                _concepts = selected;
+                _transcript.RecordConcepts(HostConceptCatalog.StateOf(selected).Ids);
+                return new HostConceptResponse(true, null, Snapshot());
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+            {
+                return new HostConceptResponse(false, "IncompatibleWithPreparation", Snapshot());
+            }
+        }
+    }
+
+    private PreparationSession RebuildPreparation(
+        HostConceptSelection selection,
+        IReadOnlyList<HostTranscriptOperation> operations)
+    {
+        var previous = _concepts;
+        _concepts = selection;
+        try
+        {
+            var candidate = CreatePreparation();
+            foreach (var operation in operations)
+            {
+                var seat = StageSeat(candidate.Stage);
+                switch (operation.Op)
+                {
+                    case "concept.select":
+                        break;
+                    case "prep.setSlot":
+                        RequireReplay(candidate.SetSlot(seat, candidate.Revision, operation.SlotIndex!.Value, operation.Selection!).Accepted);
+                        break;
+                    case "prep.clearSlot":
+                        RequireReplay(candidate.ClearSlot(seat, candidate.Revision, operation.SlotIndex!.Value).Accepted);
+                        break;
+                    case "prep.setPosition":
+                        RequireReplay(candidate.SetPosition(seat, candidate.Revision, operation.SlotIndex!.Value, operation.Cell!.Value).Accepted);
+                        break;
+                    case "prep.configureSkillOrders":
+                        RequireReplay(candidate.ConfigureSkillOrders(seat, candidate.Revision, operation.SkillInstanceId!, operation.SkillOrders!).Accepted);
+                        break;
+                    case "prep.lock":
+                        RequireReplay(candidate.Lock(seat, candidate.Revision).Accepted);
+                        break;
+                }
+            }
+            return candidate;
+        }
+        finally
+        {
+            _concepts = previous;
+        }
+    }
+
+    private static PlayerSide StageSeat(PreparationStage stage) => stage switch
+    {
+        PreparationStage.PreparingPlayer0 => PlayerSide.Player0,
+        PreparationStage.PreparingPlayer1 => PlayerSide.Player1,
+        _ => PlayerSide.Player0,
+    };
+
+    private static void RequireReplay(bool accepted)
+    {
+        if (!accepted)
+            throw new InvalidOperationException("Accepted preparation commands cannot be replayed under the new concepts.");
+    }
+
     /// <summary>
     /// Applies one Host-bound preparation command to the Authority preparation session. The
     /// acting seat is always taken from the Authority's stage; no browser-supplied identity enters.
@@ -360,7 +470,9 @@ public sealed class LocalDuelService : IDisposable
                     result = _preparation.SetSlot(seat, revision, setSlot, selection);
                     if (result.Accepted)
                     {
-                        _characterCollection.SaveSkillInventory(seat, _preparation.GetSkillInventory(seat));
+                        _characterCollection.SaveCharacterSkillLibrary(
+                            selection.CharacterInstanceId!,
+                            _preparation.GetSkillInventory(seat, selection.CharacterInstanceId!));
                         _characterCollection.SaveLoadout(seat, _preparation.GetSelection(seat, setSlot));
                     }
                     break;
@@ -371,7 +483,21 @@ public sealed class LocalDuelService : IDisposable
                         throw new ArgumentException("ClearSlot requires a slot index.", nameof(request));
                     }
 
+                    string? clearedCharacterId = null;
+                    try
+                    {
+                        clearedCharacterId = _preparation.GetSelection(seat, clearSlot).CharacterInstanceId;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        clearedCharacterId = null;
+                    }
+
                     result = _preparation.ClearSlot(seat, revision, clearSlot);
+                    if (result.Accepted && !string.IsNullOrWhiteSpace(clearedCharacterId))
+                    {
+                        _characterCollection.ClearLoadout(seat, clearedCharacterId);
+                    }
                     break;
                 case HostPreparationOperation.SetPosition:
                     if (request.SlotIndex is not { } positionSlot || request.Cell is not { } cell)
@@ -389,9 +515,10 @@ public sealed class LocalDuelService : IDisposable
                     }
 
                     result = _preparation.ConfigureSkillOrders(seat, revision, request.SkillInstanceId, request.SkillOrders);
-                    if (result.Accepted)
+                    if (result.Accepted
+                        && _preparation.TryResolveSkillLibraryOwner(seat, request.SkillInstanceId, out var skillOwner))
                     {
-                        _characterCollection.SaveSkillInventory(seat, _preparation.GetSkillInventory(seat));
+                        _characterCollection.SaveCharacterSkillLibrary(skillOwner, _preparation.GetSkillInventory(seat, skillOwner));
                     }
                     break;
 
@@ -519,6 +646,42 @@ public sealed class LocalDuelService : IDisposable
     {
         switch (operation.Op)
         {
+            case "concept.select":
+                var ids = operation.Concepts
+                    ?? throw new InvalidOperationException($"Transcript concept operation {index} is missing concept ids.");
+                var selected = HostConceptCatalog.Resolve(
+                    new HostConceptSelectionRequest
+                    {
+                        Battlefield = ids.GetValueOrDefault(HostConceptCatalog.BattlefieldSlot),
+                        PhaseGraph = ids.GetValueOrDefault(HostConceptCatalog.PhaseGraphSlot),
+                        Tempo = ids.GetValueOrDefault(HostConceptCatalog.TempoSlot),
+                        Visibility = ids.GetValueOrDefault(HostConceptCatalog.VisibilitySlot),
+                        RuleSet = ids.GetValueOrDefault(HostConceptCatalog.RuleSetSlot),
+                        Protocol = ids.GetValueOrDefault(HostConceptCatalog.ProtocolSlot),
+                    },
+                    replay._concepts,
+                    out var unknownSlot,
+                    out var unknownId);
+                if (selected is null)
+                {
+                    throw new InvalidOperationException(
+                        $"Transcript concept operation {index} references unknown concept '{unknownId}' for '{unknownSlot}'.");
+                }
+
+                RequireTranscriptOperationAccepted(
+                    replay.ApplyConcepts(new HostConceptSelectionRequest
+                    {
+                        Revision = replay.PreparationRevision,
+                        Battlefield = ids.GetValueOrDefault(HostConceptCatalog.BattlefieldSlot),
+                        PhaseGraph = ids.GetValueOrDefault(HostConceptCatalog.PhaseGraphSlot),
+                        Tempo = ids.GetValueOrDefault(HostConceptCatalog.TempoSlot),
+                        Visibility = ids.GetValueOrDefault(HostConceptCatalog.VisibilitySlot),
+                        RuleSet = ids.GetValueOrDefault(HostConceptCatalog.RuleSetSlot),
+                        Protocol = ids.GetValueOrDefault(HostConceptCatalog.ProtocolSlot),
+                    }).Accepted,
+                    operation,
+                    index);
+                break;
             case "prep.setSlot":
                 RequireTranscriptOperationAccepted(
                     replay.ApplyPreparation(new HostPreparationRequest
@@ -712,10 +875,11 @@ public sealed class LocalDuelService : IDisposable
 
         foreach (var seat in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
-            if (_characterCollection.TryGetSkillInventory(seat, out var inventory))
-                _preparation.RestoreSkillInventory(seat, inventory);
-            else
-                _characterCollection.SaveSkillInventory(seat, _preparation.GetSkillInventory(seat));
+            var libraries = _characterCollection.GetSkillLibraries(seat);
+            if (libraries.Count > 0)
+            {
+                _preparation.RestoreSkillLibraries(seat, libraries);
+            }
         }
     }
 
@@ -728,7 +892,7 @@ public sealed class LocalDuelService : IDisposable
         };
 
     private HostSessionState CurrentState()
-        => new(_content, _session, _preparation, _seed, _aiNote, _draftId, _activeSeat, _hotSeat);
+        => new(_content, _session, _preparation, _seed, _aiNote, _draftId, _activeSeat, _hotSeat, _concepts);
 
     private AuthoritySession RequireBattleSession()
         => _session ?? throw new InvalidOperationException("Battle has not started; complete preparation first.");

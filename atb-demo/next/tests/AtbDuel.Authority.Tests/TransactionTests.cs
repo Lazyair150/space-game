@@ -161,7 +161,7 @@ public sealed class TransactionTests
                 if (pending == 1)
                 {
                     var own = session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1);
-                    var readout = own.Domain.Readouts.FirstOrDefault(r => r.Feasible);
+                    var readout = own.Domain!.Readouts.FirstOrDefault(r => r.Feasible);
                     if (readout is not null)
                     {
                         return readout;
@@ -223,7 +223,7 @@ public sealed class TransactionTests
         Assert.Equal(before, PublicSnapshot(session));
         Assert.All(
             new[] { session.GetView(ViewerScope.Player0), session.GetView(ViewerScope.Player1) },
-            view => Assert.All(view.OwnUnits!, unit => Assert.Equal(0, unit.Domain.LastWorldTick)));
+            view => Assert.All(view.OwnUnits!, unit => Assert.Equal(0, unit.Domain!.LastWorldTick)));
 
         // The fault was consumed by the abandoned fork. A fresh retry must not be blocked by
         // a stale staged transaction, and must show the effects that were hidden above.
@@ -239,10 +239,10 @@ public sealed class TransactionTests
 
         var p0Unit = session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1);
         var p1Unit = session.GetView(ViewerScope.Player1).OwnUnits!.Single(u => u.UnitId == 2);
-        Assert.Equal(1, p0Unit.Domain.LastWorldTick);
-        Assert.Equal(1, p1Unit.Domain.LastWorldTick);
-        Assert.Equal(1, p0Unit.Domain.JarCount);
-        Assert.Equal(1, p1Unit.Domain.JarCount);
+        Assert.Equal(1, p0Unit.Domain!.LastWorldTick);
+        Assert.Equal(1, p1Unit.Domain!.LastWorldTick);
+        Assert.Equal(1, p0Unit.Domain!.JarCount);
+        Assert.Equal(1, p1Unit.Domain!.JarCount);
         Assert.NotEqual(before, PublicSnapshot(session));
     }
 
@@ -351,11 +351,11 @@ public sealed class TransactionTests
         AuthorityFixtures.BindBoth(session);
         var producer = session.CreateProducer(1, AuthorityFixtures.ProducerDef("setup-edit"));
         Assert.True(session.InstallModule(1, producer.Id.Value).Accepted);
-        Assert.NotEmpty(session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain.Modules);
+        Assert.NotEmpty(session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain!.Modules);
 
         AuthorityFixtures.Begin(session, "begin-locks-configuration");
         var revision = session.Revision;
-        var assemblyVersion = session.GetView(ViewerScope.Player1).OwnUnits!.Single(u => u.UnitId == 2).Domain.AssemblyVersion;
+        var assemblyVersion = session.GetView(ViewerScope.Player1).OwnUnits!.Single(u => u.UnitId == 2).Domain!.AssemblyVersion;
 
         Assert.Throws<InvalidOperationException>(() =>
             session.CreateProducer(1, AuthorityFixtures.ProducerDef("post-begin-create")));
@@ -363,7 +363,7 @@ public sealed class TransactionTests
         Assert.False(disabled.Accepted);
         Assert.Equal("ConfigurationLocked", disabled.RejectCode);
         Assert.Equal(revision, session.Revision);
-        Assert.Equal(assemblyVersion, session.GetView(ViewerScope.Player1).OwnUnits!.Single(u => u.UnitId == 2).Domain.AssemblyVersion);
+        Assert.Equal(assemblyVersion, session.GetView(ViewerScope.Player1).OwnUnits!.Single(u => u.UnitId == 2).Domain!.AssemblyVersion);
 
         // A rejected command before any kernel mutation (unbound seat, wrong revision) must not
         // lock configuration either. Use a fresh session so its first BeginBattle is still ahead.

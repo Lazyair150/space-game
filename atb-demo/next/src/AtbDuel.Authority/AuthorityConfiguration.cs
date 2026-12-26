@@ -139,7 +139,12 @@ internal sealed class AuthorityConfiguration
             throw new InvalidOperationException("Configuration is locked after battle start.");
         }
 
-        var domain = _domains.DomainOf(unitId);
+        if (!_domains.TryGetDomain(unitId, out var domain))
+        {
+            throw new InvalidOperationException(
+                $"Unit {unitId} has no character domain; resource modules cannot be created for a role without a resource system.");
+        }
+
         if (domain.IsFrozen)
         {
             throw new InvalidOperationException("Character domain is frozen.");
@@ -159,7 +164,13 @@ internal sealed class AuthorityConfiguration
         Func<CharacterDomain, AssemblyChangeResult> change,
         Action<AuthoritySession> replay)
     {
-        var domain = _domains.DomainOf(unitId);
+        if (!_domains.TryGetDomain(unitId, out var domain))
+        {
+            // A unit without a resource system cannot hold modules: configuration of absence is a
+            // rejected change, never a crash.
+            return new AuthorityChangeResult(false, "NoCharacterDomain", 0, _publicRevision());
+        }
+
         var status = _status();
         if (status == AuthoritySessionStatus.Closed)
         {

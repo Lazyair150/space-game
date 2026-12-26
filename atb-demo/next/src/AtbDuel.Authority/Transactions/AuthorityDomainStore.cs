@@ -32,11 +32,27 @@ internal sealed class AuthorityDomainStore : IDisposable
 
     public void Add(UnitId id, CharacterDomain domain) => _domains.Add(id, domain);
 
+    /// <summary>
+    /// Resolves the active domain for a unit. Units whose role has no resource system simply
+    /// have no domain entry; callers must treat absence as a legal state, not an error.
+    /// </summary>
+    public bool TryGetDomain(int unitId, out CharacterDomain domain)
+    {
+        if (ActiveDomains.TryGetValue(new UnitId(unitId), out var found))
+        {
+            domain = found;
+            return true;
+        }
+
+        domain = null!;
+        return false;
+    }
+
     public CharacterDomain DomainOf(int unitId)
     {
         if (!ActiveDomains.TryGetValue(new UnitId(unitId), out var domain))
         {
-            throw new ArgumentOutOfRangeException(nameof(unitId), "Unknown unit id: " + unitId);
+            throw new ArgumentOutOfRangeException(nameof(unitId), "Unknown unit id or unit has no character domain: " + unitId);
         }
 
         return domain;

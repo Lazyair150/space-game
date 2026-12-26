@@ -36,7 +36,7 @@ public sealed class TwoLayerClockProbeTests
                 if (pending == 1)
                 {
                     var own = Owner(session);
-                    var readout = own.Domain.Readouts.FirstOrDefault(r => r.Feasible);
+                    var readout = own.Domain!.Readouts.FirstOrDefault(r => r.Feasible);
                     if (readout is not null)
                     {
                         return readout;
@@ -107,9 +107,9 @@ public sealed class TwoLayerClockProbeTests
         Assert.False(duringDraft.Accepted);
         Assert.Equal(AuthorityRejectCode.ActionWindowOpen, duringDraft.Reject);
         Assert.NotNull(session.GetActionDraftView(PlayerSide.Player0, draft.DraftId));
-        Assert.Equal(beforeOwner.Domain.LastWorldTick, Owner(session).Domain.LastWorldTick);
+        Assert.Equal(beforeOwner.Domain!.LastWorldTick, Owner(session).Domain!.LastWorldTick);
         Assert.Equal(beforeView.Battle.WorldTick, OwnerView(session).Battle.WorldTick);
-        Assert.Equal(beforeOwner.Domain.JarCount, Owner(session).Domain.JarCount);
+        Assert.Equal(beforeOwner.Domain!.JarCount, Owner(session).Domain!.JarCount);
         Assert.Equal(beforePublic, PublicFingerprint(session));
 
         var canceled = session.CancelActionDraft(PlayerSide.Player0, draft.DraftId);
@@ -133,8 +133,8 @@ public sealed class TwoLayerClockProbeTests
         // Once the action window has actually been consumed, one public AdvanceTick moves
         // both clocks once and triggers exactly the one producer delivery for this tick.
         Assert.Equal(beforeTickView.Battle.WorldTick + 1, afterTickView.Battle.WorldTick);
-        Assert.Equal(beforeTick.Domain.LastWorldTick + 1, afterTick.Domain.LastWorldTick);
-        Assert.Equal(beforeTick.Domain.JarCount + 1, afterTick.Domain.JarCount);
+        Assert.Equal(beforeTick.Domain!.LastWorldTick + 1, afterTick.Domain!.LastWorldTick);
+        Assert.Equal(beforeTick.Domain!.JarCount + 1, afterTick.Domain!.JarCount);
     }
 
 }

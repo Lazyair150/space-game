@@ -142,7 +142,7 @@ public sealed class ActionDraftTransportTests
                 {
                     var readout = session.GetView(ViewerScope.Player0)
                         .OwnUnits!.Single(u => u.UnitId == 1)
-                        .Domain.Readouts.FirstOrDefault(r => r.Feasible);
+                        .Domain!.Readouts.FirstOrDefault(r => r.Feasible);
                     if (readout is not null)
                     {
                         return readout;

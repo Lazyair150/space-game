@@ -24,14 +24,18 @@ const pending = new Map();
 socket.addEventListener("message", event => {
   const message = JSON.parse(event.data);
   if (!message.id || !pending.has(message.id)) return;
-  const item = pending.get(message.id); clearTimeout(item.timer); pending.delete(message.id);
-  if (message.error) item.reject(new Error(message.error.message)); else item.resolve(message);
+  const item = pending.get(message.id);
+  clearTimeout(item.timer);
+  pending.delete(message.id);
+  if (message.error) item.reject(new Error(message.error.message));
+  else item.resolve(message);
 });
 function send(method, params = {}) {
   const id = ++nextId;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { pending.delete(id); reject(new Error("DevTools timed out: " + method)); }, 30000);
-    pending.set(id, { resolve, reject, timer }); socket.send(JSON.stringify({ id, method, params }));
+    pending.set(id, { resolve, reject, timer });
+    socket.send(JSON.stringify({ id, method, params }));
   });
 }
 async function evaluate(expression) {
@@ -39,24 +43,127 @@ async function evaluate(expression) {
   if (response.result.exceptionDetails) throw new Error(response.result.exceptionDetails.text || "Browser evaluation failed.");
   return response.result.result.value;
 }
+
+// Shared page helpers, injected into every evaluated expression so the assertions read like the
+// preparation workbench a player actually sees.
+const helpers = `
+  const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+  const topTabs = () => [...document.querySelectorAll("nav.prep-workbench-nav:not(.composition-nav) .prep-workbench-tab")].map(node => node.textContent.trim());
+  const subTabs = () => [...document.querySelectorAll("nav.composition-nav .prep-workbench-tab")].map(node => node.textContent.trim());
+  const clickTopTab = (name) => {
+    const control = topTabs().includes(name) ? [...document.querySelectorAll("nav.prep-workbench-nav:not(.composition-nav) .prep-workbench-tab")].find(node => node.textContent.trim() === name) : null;
+    if (!control) throw new Error("Missing workbench tab: " + name + " (available: " + topTabs().join(", ") + ")");
+    control.click();
+  };
+  const clickSubTab = (name) => {
+    const control = [...document.querySelectorAll("nav.composition-nav .prep-workbench-tab")].find(node => node.textContent.trim() === name);
+    if (!control) throw new Error("Missing composition sub-tab: " + name + " (available: " + subTabs().join(", ") + ")");
+    control.click();
+  };
+  const slotCard = () => document.querySelector(".roster-slot");
+  const visibleSelects = (root) => [...root.querySelectorAll(".prep-tab-fields:not([hidden]) select")];
+`;
+
 try {
-  await send("Page.enable"); await send("Runtime.enable"); await send("Page.navigate", { url: baseUrl + "/" });
+  await send("Page.enable");
+  await send("Runtime.enable");
+  await send("Page.navigate", { url: baseUrl + "/" });
+
+  // ---- 1. The workbench navigation is the new six-domain shape, not the retired six-tab form. ----
   const boot = await evaluate(`(async () => {
+    ${helpers}
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
-      const tabs = [...document.querySelectorAll(".prep-workbench-tab")].map(node => node.textContent.trim());
-      const roleSelect = document.querySelector(".roster-slot select");
-      if (tabs.length === 6 && roleSelect && document.querySelector("#prepRoot .roster-slot")) return { tabs, roleOptions: [...roleSelect.options].filter(option => option.value).length };
-      await new Promise(resolve => setTimeout(resolve, 100));
+      const tabs = topTabs();
+      const card = slotCard();
+      const characterSelect = card?.querySelector("select");
+      if (tabs.length === 5 && characterSelect) {
+        return {
+          tabs,
+          subTabs: subTabs(),
+          characterOptions: [...characterSelect.options].filter(option => option.value).length
+        };
+      }
+      await sleep(100);
     }
-    return { tabs: [...document.querySelectorAll(".prep-workbench-tab")].map(node => node.textContent.trim()), roleOptions: 0 };
+    return { tabs: topTabs(), subTabs: subTabs(), characterOptions: 0 };
   })()`);
-  const expectedTabs = ["我的角色队伍", "本场上场安排", "战场布阵", "武器配置", "资源系统", "技能与订单"];
-  if (JSON.stringify(boot.tabs) !== JSON.stringify(expectedTabs) || !boot.roleOptions) throw new Error("Preparation navigation or role catalog missing: " + JSON.stringify(boot));
+  const expectedTopTabs = ["我的角色个体库", "个体与组成", "部署与阵位", "环境与规则概念", "只读原型目录"];
+  const expectedSubTabs = ["身份与原型", "防具组成", "武器组成", "资源模块", "技能与订单"];
+  if (JSON.stringify(boot.tabs) !== JSON.stringify(expectedTopTabs)) {
+    throw new Error("Preparation workbench navigation does not expose the concept-driven domains: " + JSON.stringify(boot));
+  }
+  if (JSON.stringify(boot.subTabs) !== JSON.stringify(expectedSubTabs)) {
+    throw new Error("Composition sub-panels are missing from the individual composition domain: " + JSON.stringify(boot));
+  }
+  if (!boot.characterOptions) throw new Error("Owned character individual catalog is empty: " + JSON.stringify(boot));
+  console.log("Preparation workbench navigation verified: " + boot.tabs.join(" / ") + " with composition sub-panels " + boot.subTabs.join(" / ") + ".");
 
-  await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "我的角色队伍").click(); return true; })()`);
+  // ---- 2. Environment and rule concepts: single-slot replacement, other slots untouched. ----
+  const concept = await evaluate(`(async () => {
+    ${helpers}
+    clickTopTab("环境与规则概念");
+    await sleep(400);
+    const cards = [...document.querySelectorAll(".concept-card")];
+    const battlefieldCard = cards.find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("battlefield"));
+    const select = battlefieldCard?.querySelector("select");
+    if (!select) return { error: "battlefield concept selector missing", cards: cards.length };
+    const beforeIds = { ...state.concepts.ids };
+    const beforeSignatures = { ...state.concepts.signatures };
+    const target = [...select.options].map(option => option.value).find(value => value && value !== beforeIds.battlefield);
+    if (!target) return { error: "no alternative battlefield concept registered", options: [...select.options].map(option => option.value) };
+    select.value = target;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      if (state?.concepts?.ids?.battlefield === target) break;
+      await sleep(100);
+    }
+    await sleep(500);
+    const afterIds = { ...state.concepts.ids };
+    const afterSignatures = { ...state.concepts.signatures };
+    const otherSlotsHeld = Object.keys(beforeIds).filter(key => key !== "battlefield").every(key => beforeIds[key] === afterIds[key]);
+    const capacity = document.querySelector("#prepRoot").textContent.match(/己方阵地节点 \\d+ 个/)?.[0] ?? null;
+    // Restore the original battlefield so the rest of the run works on the standard line.
+    // The panel re-renders after every replacement, so re-query the live control instead of
+    // reusing the detached one: its change handler closes over the concept it was built with.
+    const restoreSelect = [...document.querySelectorAll(".concept-card")]
+      .find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("battlefield"))
+      ?.querySelector("select");
+    if (!restoreSelect) throw new Error("Battlefield concept selector disappeared after replacement.");
+    restoreSelect.value = beforeIds.battlefield;
+    restoreSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    const restoreDeadline = Date.now() + 15000;
+    while (Date.now() < restoreDeadline) {
+      if (state?.concepts?.ids?.battlefield === beforeIds.battlefield) break;
+      await sleep(100);
+    }
+    await sleep(400);
+    return {
+      target,
+      beforeIds,
+      afterIds,
+      afterSignatures,
+      otherSlotsHeld,
+      capacity,
+      signatureChanged: afterSignatures.battlefield !== beforeSignatures.battlefield,
+      restored: state?.concepts?.ids?.battlefield ?? null,
+      registeredSlots: cards.length
+    };
+  })()`);
+  if (concept.error) throw new Error("Concept catalog is not selectable: " + JSON.stringify(concept));
+  if (concept.afterIds.battlefield !== concept.target) throw new Error("Concept replacement did not reach the Host projection: " + JSON.stringify(concept));
+  if (!concept.otherSlotsHeld) throw new Error("Replacing one concept changed unrelated concept slots: " + JSON.stringify(concept));
+  if (!concept.signatureChanged) throw new Error("Concept signature did not change after replacement: " + JSON.stringify(concept));
+  if (concept.restored !== concept.beforeIds.battlefield) throw new Error("Could not restore the original battlefield concept: " + JSON.stringify(concept));
+  console.log("Concept replacement verified: battlefield -> " + concept.target + " recompiled the signature and the preparation surface re-rendered (" + concept.capacity + "); other concept slots held.");
+
+  // ---- 3. A player-owned character individual is created and persisted by the Host. ----
   const uniqueCharacterName = "browser owned individual " + Date.now();
   const createdCharacter = await evaluate(`(async () => {
+    ${helpers}
+    clickTopTab("我的角色个体库");
+    await sleep(400);
     const roleSelect = document.querySelector(".character-create-card select");
     const nameInput = document.querySelector(".character-create-card input");
     const createButton = [...document.querySelectorAll(".character-create-card button")].find(node => node.textContent.includes("创建并加入"));
@@ -69,142 +176,242 @@ try {
       const current = await (await fetch("/api/state")).json();
       const character = current.characterCollection?.characters?.find(item => item.name === ${JSON.stringify(uniqueCharacterName)});
       if (character) return { id: character.characterInstanceId, roleId: character.roleId, owner: current.characterCollection.owner };
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await sleep(100);
     }
     throw new Error("New character individual was not persisted by the Host.");
   })()`);
   if (!createdCharacter.id || createdCharacter.owner !== "Player0") throw new Error("Character creation returned an invalid owner or identity: " + JSON.stringify(createdCharacter));
-  await evaluate(`(async () => {
-    [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "本场上场安排").click();
-    const deadline = Date.now() + 10000;
-    while (Date.now() < deadline) {
-      const select = document.querySelector(".roster-slot select");
-      if (select && [...select.options].some(option => option.value === ${JSON.stringify(createdCharacter.id)})) return true;
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-    throw new Error("New character was not rendered as a selectable roster individual.");
-  })()`);
-  const roleChosen = await evaluate(`(() => {
-    const select = document.querySelector(".roster-slot select");
-    const option = [...select.options].find(item => item.value === ${JSON.stringify(createdCharacter.id)} && !item.disabled);
+  console.log("Persistent character individual created: " + createdCharacter.id + " (" + createdCharacter.roleId + ").");
+
+  // ---- 4. Identity and prototype are layered: instance id and template id never share one slot. ----
+  const identity = await evaluate(`(async () => {
+    ${helpers}
+    clickTopTab("个体与组成");
+    await sleep(400);
+    clickSubTab("身份与原型");
+    await sleep(400);
+    const card = slotCard();
+    const selects = visibleSelects(card);
+    if (selects.length !== 1) throw new Error("Expected exactly one character individual selector, found " + selects.length + ".");
+    const option = [...selects[0].options].find(item => item.value === ${JSON.stringify(createdCharacter.id)} && !item.disabled);
     if (!option) throw new Error("Newly created owned character is not selectable for the match roster.");
-    select.value = option.value; select.dispatchEvent(new Event("change", { bubbles: true }));
-    return { characterInstanceId: option.value, roleId: ${JSON.stringify(createdCharacter.roleId)} };
-  })()`);
-  await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "武器配置").click(); return true; })()`);
-  const currentWeapon = await evaluate(`(() => {
-    const selects = [...document.querySelector(".roster-slot").querySelectorAll(".prep-tab-fields:not([hidden]) select")];
-    if (selects.length !== 2) throw new Error("Current/reserve weapon selectors missing.");
-    const option = [...selects[0].options].find(item => item.value && !item.disabled);
-    if (!option) throw new Error("No eligible current weapon.");
-    selects[0].value = option.value; selects[0].dispatchEvent(new Event("change", { bubbles: true })); return option.value;
-  })()`);
-  const reserveWeapon = await evaluate(`(() => {
-    const selects = [...document.querySelector(".roster-slot").querySelectorAll(".prep-tab-fields:not([hidden]) select")];
-    const option = [...selects[1].options].find(item => item.value && !item.disabled);
-    if (!option) throw new Error("No distinct reserve weapon.");
-    selects[1].value = option.value; selects[1].dispatchEvent(new Event("change", { bubbles: true })); return option.value;
-  })()`);
-  await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "资源系统").click(); return true; })()`);
-  const resources = await evaluate(`(() => [...document.querySelectorAll(".loadout-section")].filter(node => !node.hidden).length)`);
-  if (resources < 2) throw new Error("Producer/workbench editor not visible: " + resources);
-  await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "技能与订单").click(); return true; })()`);
-  const skills = await evaluate(`(async () => {
-    const sections = [...document.querySelectorAll(".loadout-section")].filter(node => !node.hidden);
-    const hostState = await (await fetch("/api/state")).json();
-    const inventory = hostState.preparation?.view?.skillInventory ?? [];
-    const groups = sections[0] ? [...sections[0].querySelectorAll(".loadout-item")] : [];
-    const weaponGroup = groups[1];
-    const weaponSelect = weaponGroup?.querySelector("select");
-    const weaponSkill = inventory.find(item => item.kind === "Weapon");
-    if (!weaponSkill || !weaponSelect) return { sections: sections.length, inventory: inventory.length, selectedSkillId: null };
-    const option = [...weaponSelect.options].find(item => item.value === weaponSkill.instanceId && !item.disabled);
-    if (option) {
-      weaponSelect.value = option.value;
-      weaponSelect.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-    const selectedSkillId = weaponSelect.value;
-    const skillCard = [...sections[0].querySelectorAll("[data-skill-instance-id]")].find(node => node.dataset.skillInstanceId === selectedSkillId);
-    const levelInput = skillCard?.querySelector('input[type="number"]');
-    const profileEditor = skillCard?.querySelector(".skill-effect-profile-editor");
-    const cardText = skillCard?.textContent ?? "";
-    const skillDefinition = (hostState.preparation?.skills ?? []).find(item => item.id === weaponSkill.definitionId);
-    const projectedDefinition = weaponSkill.definition ?? skillDefinition;
-    const tierThresholdsVisible = /Lv\\.\\d+/.test(cardText) && /(Jar|罐)/.test(cardText);
+    selects[0].value = option.value;
+    selects[0].dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(700);
+    const prototype = slotCard().querySelector(".prototype-card");
+    const text = (prototype?.textContent ?? "").replace(/\\s+/g, " ");
     return {
-      sections: sections.length,
-      inventory: inventory.length,
-      selectedSkillId,
-      skillCardFound: !!skillCard,
-      cardText: cardText.slice(0, 500),
-      definitionFound: !!projectedDefinition,
-      definitionId: weaponSkill.definitionId,
-      definitionTierCount: projectedDefinition?.powerTiers?.length ?? -1,
-      manualLevelControl: !!levelInput,
-      manualEffectProfileEditor: !!profileEditor,
-      tierThresholdsVisible,
-      weaponGroupCount: groups.length
+      instanceId: /个体 ID：\\S+/.exec(text)?.[0] ?? null,
+      templateId: /模板 ID：\\S+/.exec(text)?.[0] ?? null,
+      readOnlyLabelled: /只读/.test(text),
+      text: text.slice(0, 240)
     };
   })()`);
-  if (skills.sections !== 1 || skills.inventory < 1 || !skills.selectedSkillId || skills.weaponGroupCount < 3
-      || skills.manualLevelControl || skills.manualEffectProfileEditor || !skills.tierThresholdsVisible)
-    throw new Error("Public skill inventory or automatic Jar-level presentation is incorrect: " + JSON.stringify(skills));
-  await evaluate(`(() => { const save = [...document.querySelectorAll(".roster-slot button")].find(node => node.textContent.trim() === "保存此槽位"); if (!save) throw new Error("Save slot control missing."); save.click(); return true; })()`);
+  if (!identity.instanceId || !identity.instanceId.includes(createdCharacter.id)) throw new Error("Character instance identity is not shown separately: " + JSON.stringify(identity));
+  if (!identity.templateId || identity.templateId.includes(createdCharacter.id)) throw new Error("Read-only prototype identity is not shown separately: " + JSON.stringify(identity));
+  if (!identity.readOnlyLabelled) throw new Error("Prototype card is not labelled as a read-only template: " + JSON.stringify(identity));
+  console.log("Identity layering verified: " + identity.instanceId + " + " + identity.templateId + " (read-only prototype).");
+
+  // ---- 5. Weapons: two explicit slots, and an unarmed option is a legal state, not a missing value. ----
+  const weapons = await evaluate(`(async () => {
+    ${helpers}
+    clickSubTab("武器组成");
+    await sleep(600);
+    const selects = visibleSelects(slotCard());
+    if (selects.length !== 2) throw new Error("Current/reserve weapon selectors missing: " + selects.length);
+    const unarmed = [...selects[0].options].find(option => option.value === "");
+    const current = [...selects[0].options].find(option => option.value && !option.disabled);
+    if (!current) throw new Error("No eligible current weapon.");
+    selects[0].value = current.value;
+    selects[0].dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(500);
+    const again = visibleSelects(slotCard());
+    const reserve = [...again[1].options].find(option => option.value && option.value !== current.value && !option.disabled);
+    if (!reserve) throw new Error("No distinct reserve weapon.");
+    again[1].value = reserve.value;
+    again[1].dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(500);
+    return { current: current.value, reserve: reserve.value, unarmedLabel: unarmed?.textContent ?? null };
+  })()`);
+  if (!weapons.unarmedLabel || !weapons.unarmedLabel.includes("空手")) throw new Error("Empty weapon slot is not presented as a legal unarmed state: " + JSON.stringify(weapons));
+  if (weapons.current === weapons.reserve) throw new Error("Current and reserve weapon must be distinct individuals: " + JSON.stringify(weapons));
+  console.log("Weapon composition verified: current " + weapons.current + ", reserve " + weapons.reserve + ", empty slot legal as \"" + weapons.unarmedLabel + "\".");
+
+  // ---- 6. Resource modules stay in their own composition sub-panel. ----
+  const resources = await evaluate(`(async () => {
+    ${helpers}
+    clickSubTab("资源模块");
+    await sleep(600);
+    const labels = [...slotCard().querySelectorAll("button")].map(node => node.textContent.trim());
+    return {
+      producerLibrary: labels.some(text => text.includes("从生产器库添加")),
+      workbenchLibrary: labels.some(text => text.includes("从工作台库添加")),
+      sections: [...slotCard().querySelectorAll(".loadout-section")].length
+    };
+  })()`);
+  if (!resources.producerLibrary || !resources.workbenchLibrary) throw new Error("Producer/workbench module editors are missing: " + JSON.stringify(resources));
+  console.log("Resource module sub-panel verified: producer and workbench libraries present.");
+
+  // ---- 7. Save the slot, then confirm skill instances belong to the character individual. ----
   const saved = await evaluate(`(async () => {
+    ${helpers}
+    clickSubTab("身份与原型");
+    await sleep(400);
+    const save = [...slotCard().querySelectorAll("button")].find(node => node.textContent.trim() === "保存此槽位");
+    if (!save) throw new Error("Save slot control missing.");
+    save.click();
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
       const current = await (await fetch("/api/state")).json();
       const slot = current.preparation?.view?.draftSlots?.[0];
-      if (slot?.roleId) return {
-        characterInstanceId: slot.characterInstanceId,
-        roleId: slot.roleId,
-        currentWeaponId: slot.currentWeaponId,
-        reserveWeaponId: slot.reserveWeaponId,
-        savedLoadout: current.characterCollection?.characters?.find(item => item.characterInstanceId === slot.characterInstanceId)?.loadout ?? null,
-        currentWeaponSkillInstanceIds: slot.currentWeaponSkillInstanceIds ?? [],
-        revision: current.preparation.view.revision
-      };
-      await new Promise(resolve => setTimeout(resolve, 100));
+      if (slot?.roleId && slot.currentWeaponId) {
+        return {
+          characterInstanceId: slot.characterInstanceId,
+          roleId: slot.roleId,
+          currentWeaponId: slot.currentWeaponId,
+          reserveWeaponId: slot.reserveWeaponId,
+          cell: slot.cell,
+          currentWeaponSkillInstanceIds: slot.currentWeaponSkillInstanceIds ?? [],
+          characterSkillInstanceIds: slot.characterSkillInstanceIds ?? [],
+          libraryCount: (current.preparation?.view?.characterSkillLibraries ?? []).find(entry => entry.characterInstanceId === slot.characterInstanceId)?.instances?.length ?? 0,
+          savedLoadout: current.characterCollection?.characters?.find(item => item.characterInstanceId === slot.characterInstanceId)?.loadout ?? null,
+          revision: current.preparation.view.revision
+        };
+      }
+      await sleep(100);
     }
     return null;
   })()`);
-  if (!saved || saved.characterInstanceId !== roleChosen.characterInstanceId || saved.roleId !== roleChosen.roleId || saved.currentWeaponId !== currentWeapon || saved.reserveWeaponId !== reserveWeapon || saved.currentWeaponId === saved.reserveWeaponId || !saved.currentWeaponSkillInstanceIds.includes(skills.selectedSkillId) || saved.savedLoadout?.characterInstanceId !== roleChosen.characterInstanceId || saved.savedLoadout?.currentWeaponId !== currentWeapon)
-    throw new Error("Configuration did not persist to Host: " + JSON.stringify({ saved, roleChosen, currentWeapon, reserveWeapon, selectedSkillId: skills.selectedSkillId }));
+  if (!saved) throw new Error("Slot configuration never reached the Host projection.");
+  if (saved.characterInstanceId !== createdCharacter.id || saved.roleId !== createdCharacter.roleId) throw new Error("Saved slot lost the character individual identity: " + JSON.stringify(saved));
+  if (saved.currentWeaponId !== weapons.current || saved.reserveWeaponId !== weapons.reserve || saved.currentWeaponId === saved.reserveWeaponId) throw new Error("Saved slot did not keep the chosen weapon individuals: " + JSON.stringify({ saved, weapons }));
+  if (saved.savedLoadout?.characterInstanceId !== createdCharacter.id || saved.savedLoadout?.currentWeaponId !== weapons.current) throw new Error("Composition did not write back to the owned character individual: " + JSON.stringify(saved));
+  if (!saved.libraryCount) throw new Error("Deployed character individual exposes no skill instance library: " + JSON.stringify(saved));
+  console.log("Slot persisted: character " + saved.characterInstanceId + ", weapons " + saved.currentWeaponId + "/" + saved.reserveWeaponId + ", " + saved.libraryCount + " skill instances owned by the individual.");
+
+  // ---- 8. Skill instances and their automatic Jar tiers live in their own sub-panel. ----
+  const skills = await evaluate(`(async () => {
+    ${helpers}
+    const edit = [...slotCard().querySelectorAll("button")].find(node => node.textContent.includes("修改此槽位"));
+    if (!edit) throw new Error("Saved slot does not offer an edit control.");
+    edit.click();
+    await sleep(700);
+    clickSubTab("技能与订单");
+    await sleep(700);
+    const card = slotCard();
+    const groupCards = [...card.querySelectorAll(".loadout-item")].filter(item => /^(角色技能槽|当前武器技能槽|备用武器技能槽)$/.test((item.querySelector(".loadout-item-head strong")?.textContent ?? "").trim()));
+    const groups = groupCards.map(item => ({
+      label: item.querySelector(".loadout-item-head strong").textContent.trim(),
+      options: item.querySelector("select") ? [...item.querySelector("select").options].map(option => option.value).filter(Boolean) : []
+    }));
+    const skillCards = [...card.querySelectorAll("[data-skill-instance-id]")];
+    const tierText = skillCards.map(node => node.textContent).join(" ");
+    const group = groupCards.find(item => {
+      const select = item.querySelector("select");
+      return select && [...select.options].some(option => option.value && !option.disabled);
+    });
+    if (!group) throw new Error("No skill slot group offers an installable skill instance.");
+    const groupSelect = group.querySelector("select");
+    const option = [...groupSelect.options].find(item => item.value && !item.disabled);
+    groupSelect.value = option.value;
+    groupSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(600);
+    return {
+      groups: groups.map(entry => entry.label + "=" + entry.options.length),
+      skillCardCount: skillCards.length,
+      tierThresholdsVisible: /Lv\\.\\d+/.test(tierText) && /Jar/.test(tierText),
+      manualLevelControl: !!card.querySelector('input[type="number"]'),
+      manualEffectProfileEditor: !!card.querySelector(".skill-effect-profile-editor"),
+      installedGroup: group.querySelector(".loadout-item-head strong").textContent.trim(),
+      installedSkillInstanceId: option.value
+    };
+  })()`);
+  if (!skills.skillCardCount) throw new Error("Skill instance archive is empty for the deployed individual: " + JSON.stringify(skills));
+  if (!skills.tierThresholdsVisible) throw new Error("Skill tier archive does not expose automatic Jar thresholds: " + JSON.stringify(skills));
+  if (skills.manualLevelControl || skills.manualEffectProfileEditor) throw new Error("Skill levels must be derived from delivered Jars, not edited by hand: " + JSON.stringify(skills));
+  console.log("Skill instance archive verified: " + skills.skillCardCount + " instances owned by the individual, tiers derived from Jar totals (" + skills.groups.join(", ") + ").");
+
+  // ---- 9. Install the skill and confirm it round-trips through the Host. ----
+  const installed = await evaluate(`(async () => {
+    ${helpers}
+    const save = [...slotCard().querySelectorAll("button")].find(node => node.textContent.trim() === "保存此槽位");
+    if (!save) throw new Error("Save slot control missing after skill installation.");
+    save.click();
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state")).json();
+      const slot = current.preparation?.view?.draftSlots?.[0];
+      const installedIds = [
+        ...(slot?.characterSkillInstanceIds ?? []),
+        ...(slot?.currentWeaponSkillInstanceIds ?? []),
+        ...(slot?.reserveWeaponSkillInstanceIds ?? [])
+      ];
+      if (installedIds.includes(${JSON.stringify(skills.installedSkillInstanceId)})) {
+        return {
+          characterSkillInstanceIds: slot.characterSkillInstanceIds ?? [],
+          currentWeaponSkillInstanceIds: slot.currentWeaponSkillInstanceIds ?? [],
+          reserveWeaponSkillInstanceIds: slot.reserveWeaponSkillInstanceIds ?? [],
+          currentWeaponId: slot.currentWeaponId,
+          characterInstanceId: slot.characterInstanceId
+        };
+      }
+      await sleep(100);
+    }
+    return null;
+  })()`);
+  if (!installed) throw new Error("Installed skill instance never reached the Host projection: " + JSON.stringify(skills));
+  if (installed.currentWeaponId !== weapons.current || installed.characterInstanceId !== createdCharacter.id) throw new Error("Skill installation changed the character or weapon identity: " + JSON.stringify(installed));
+  console.log("Skill installation persisted: " + skills.installedSkillInstanceId + " in slot " + skills.installedGroup + ".");
+
+  // ---- 10. Locking stays gated on every character having a battlefield position. ----
   const lockBeforeFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"))?.disabled ?? null)()`);
   if (lockBeforeFormation !== true) throw new Error("A character team must not lock before every character receives a battlefield position.");
 
-  await evaluate(`(() => { [...document.querySelectorAll(".prep-workbench-tab")].find(node => node.textContent.trim() === "战场布阵").click(); return true; })()`);
-  const formationChoice = await evaluate(`(async () => {
-    const deadline = Date.now() + 5000;
-    while (Date.now() < deadline) {
-      const slot = document.querySelector(".formation-slot");
-      const select = slot?.querySelector("select");
-      if (select) {
-        const currentCell = select.value;
-        const option = [...select.options].find(item => item.value && item.value !== currentCell);
-        if (!option) return { error: "No alternate battlefield position available.", currentCell, options: [...select.options].map(item => item.value) };
-        select.value = option.value; select.dispatchEvent(new Event("change", { bubbles: true }));
-        return Number(option.value);
-      }
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-    return { error: "Independent battlefield formation selector missing.", tabs: [...document.querySelectorAll(".prep-workbench-tab")].map(node => node.textContent.trim()), slots: document.querySelectorAll(".roster-slot").length };
-  })()`);
-  if (typeof formationChoice !== "number") throw new Error("Formation workspace did not expose an alternate position: " + JSON.stringify(formationChoice));
-  await evaluate(`(() => { const save = [...document.querySelectorAll(".formation-slot button")].find(node => node.textContent.trim() === "保存此角色的战场位置"); if (!save || save.disabled) throw new Error("Independent formation save control missing or disabled."); save.click(); return true; })()`);
-  const formationSaved = await evaluate(`(async () => {
+  // ---- 11. Deployment and battlefield position are separate operations. ----
+  const formation = await evaluate(`(async () => {
+    ${helpers}
+    clickTopTab("部署与阵位");
+    await sleep(700);
+    const nodes = [...document.querySelectorAll(".formation-node")];
+    const slot = document.querySelector(".formation-slot");
+    const select = slot?.querySelector("select");
+    if (!select) throw new Error("Independent battlefield formation selector missing.");
+    const currentCell = select.value;
+    const option = [...select.options].find(item => item.value && item.value !== currentCell && !item.disabled);
+    if (!option) return { error: "No alternate battlefield position available.", options: [...select.options].map(item => item.value) };
+    const chosenCell = Number(option.value);
+    select.value = option.value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(600);
+    const save = [...document.querySelectorAll(".formation-slot button")].find(node => node.textContent.includes("保存此角色的战场位置"));
+    if (!save || save.disabled) throw new Error("Independent formation save control missing or disabled.");
+    save.click();
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
       const current = await (await fetch("/api/state")).json();
-      const slot = current.preparation?.view?.draftSlots?.[0];
-      if (slot?.cell === ${formationChoice}) return { cell: slot.cell, roleId: slot.roleId, currentWeaponId: slot.currentWeaponId };
-      await new Promise(resolve => setTimeout(resolve, 100));
+      const slotState = current.preparation?.view?.draftSlots?.[0];
+      if (slotState?.cell === chosenCell) {
+        return {
+          cell: slotState.cell,
+          chosenCell,
+          roleId: slotState.roleId,
+          currentWeaponId: slotState.currentWeaponId,
+          characterInstanceId: slotState.characterInstanceId,
+          nodeCount: nodes.length,
+          adjacencyShown: nodes.some(node => /邻接/.test(node.textContent)),
+          occupancyShown: nodes.some(node => /占用|空节点/.test(node.textContent))
+        };
+      }
+      await sleep(100);
     }
-    return null;
+    return { error: "formation save never reached the Host", nodes: nodes.length };
   })()`);
-  if (!formationSaved || formationSaved.cell !== formationChoice || formationSaved.roleId !== saved.roleId || formationSaved.currentWeaponId !== saved.currentWeaponId)
-    throw new Error("Independent formation update changed character identity/loadout or failed: " + JSON.stringify({ formationSaved, formationChoice, saved }));
+  if (formation.error) throw new Error("Formation workspace failed: " + JSON.stringify(formation));
+  if (formation.cell !== formation.chosenCell) throw new Error("Formation save did not move the character to the chosen position: " + JSON.stringify(formation));
+  if (formation.roleId !== createdCharacter.roleId || formation.currentWeaponId !== weapons.current || formation.characterInstanceId !== createdCharacter.id) throw new Error("Independent formation update changed character identity/loadout: " + JSON.stringify(formation));
+  if (!formation.nodeCount || !formation.adjacencyShown || !formation.occupancyShown) throw new Error("Battlefield node topology is not rendered with adjacency and occupancy: " + JSON.stringify(formation));
+
   const lockAfterFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"))?.disabled ?? null)()`);
   if (lockAfterFormation !== false) throw new Error("Completing formation did not enable the seat lock control.");
-  console.log("Preparation browser E2E passed: persistent character creation and selection, individual loadout, separate battlefield position assignment, formation-gated lock, skill inventory, resource workspace and order workspace.");
+  console.log("Preparation browser E2E passed: concept replacement, persistent character individual, layered identity/prototype, legal unarmed state, weapon/resource/skill composition, formation-gated lock and independent battlefield deployment.");
 } finally { socket.close(); }

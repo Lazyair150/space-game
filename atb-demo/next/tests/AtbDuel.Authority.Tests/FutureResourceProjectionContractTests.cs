@@ -47,8 +47,8 @@ public sealed class FutureResourceProjectionContractTests
         // Only owner views carry a domain summary with Readouts; opponent/spectator do not.
         Assert.NotNull(owner0.OwnUnits);
         Assert.NotNull(owner1.OwnUnits);
-        Assert.All(owner0.OwnUnits!, u => Assert.NotNull(u.Domain.Readouts));
-        Assert.All(owner1.OwnUnits!, u => Assert.NotNull(u.Domain.Readouts));
+        Assert.All(owner0.OwnUnits!, u => Assert.NotNull(u.Domain!.Readouts));
+        Assert.All(owner1.OwnUnits!, u => Assert.NotNull(u.Domain!.Readouts));
 
         var spectatorJson = AuthorityFixtures.Json(spectator);
         Assert.DoesNotContain("ExpectedResource", spectatorJson, StringComparison.Ordinal);

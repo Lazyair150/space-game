@@ -1,0 +1,203 @@
+using AtbDuel.Authority;
+using AtbDuel.Characters;
+using AtbDuel.Contracts;
+using Xunit;
+
+namespace AtbDuel.Authority.Tests;
+
+public sealed class ArmorAuthorityTests
+{
+    private static WeaponDefinition HeavyBlade => new(
+        "w-heavy-blade",
+        "w-heavy-blade",
+        "blade",
+        1,
+        3,
+        WeaponTargetMode.Single,
+        0,
+        [new WeaponDamageComponent(DamageChannel.Strike, 10)],
+        WeaponAttackKind.Physical,
+        0,
+        0,
+        SkillSlotCapacity: 2);
+
+    private static ArmorEquipment Equip(string id, int physical, int magic, params ChannelResistance[] resistances)
+    {
+        var definition = new ArmorDefinition(
+            id,
+            id,
+            physical,
+            magic,
+            resistances.Length == 0 ? null : resistances);
+        return new ArmorEquipment(
+            "armor-slot:1",
+            new ArmorInstance(new ArmorInstanceId($"test/{id}"), definition));
+    }
+
+    [Fact]
+    public void Armor_pool_absorbs_weapon_damage_before_true_hp_using_channel_kc()
+    {
+        var attacker = AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 10, current: HeavyBlade);
+        var defender = AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 50, maxHp: 20) with
+        {
+            EquippedArmors = [Equip("armor-strike-proof", physical: 5, magic: 0, new ChannelResistance(DamageChannel.Strike, 10000))],
+        };
+
+        using var session = AuthoritySession.Create(new AuthoritySetup
+        {
+            Seed = 4242,
+            Units = [attacker, defender],
+            Skills = new Dictionary<string, SkillDefinition>(StringComparer.Ordinal),
+        });
+        AuthorityFixtures.BindBoth(session);
+        AuthorityFixtures.Begin(session, "armor-start");
+
+        // Advance the ATB clock until player 0 becomes pending.
+        for (var step = 0; step < 50; step++)
+        {
+            var view = session.GetView(ViewerScope.Spectator);
+            if (view.Battle.PendingUnitId == 1)
+            {
+                break;
+            }
+
+            if (view.Battle.PendingUnitId is int pending)
+            {
+                var side = view.Battle.Units.Single(unit => unit.UnitId == pending).Side;
+                Assert.True(session.SubmitIntent(side, AuthorityFixtures.PlanIntent(session, side, [], id: $"armor-pass-{step}")).Accepted);
+            }
+            else
+            {
+                AuthorityFixtures.Advance(session);
+            }
+        }
+
+        var before = session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2);
+        Assert.Equal(20, before.Hp);
+        Assert.Equal(5, before.PhysicalArmor);
+        Assert.Equal(0, before.MagicArmor);
+
+        var submitted = session.SubmitIntent(
+            PlayerSide.Player0,
+            AuthorityFixtures.PlanIntent(
+                session,
+                PlayerSide.Player0,
+                [new ActionPlanStep { ActionId = "combat.attack", TargetUnitId = 2 }],
+                id: "armor-attack"));
+        Assert.True(submitted.Accepted, $"{submitted.Reject}/{submitted.ActionReject?.Code}");
+
+        var after = session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2);
+        // 10 raw / k_c 2.00 = 5 consume; the 5-point physical armor absorbs it exactly, so HP is untouched.
+        Assert.Equal(20, after.Hp);
+        Assert.Equal(0, after.PhysicalArmor);
+        Assert.Equal(0, after.MagicArmor);
+        var damage = session.GetEventsAfter(ViewerScope.Spectator, 0)
+            .Last(item => item.Kind == ProjectedEventKind.DamageDealt);
+        Assert.Equal(0, damage.Amount);
+        Assert.Contains("Strike:5:0:0", damage.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Ordered_skill_effects_route_elemental_damage_to_magic_armor()
+    {
+        var wood = new ShapeId("wood");
+        var skill = new SkillInstance(
+            new SkillInstanceId("seat:p0/skill:fire"),
+            "sk_fire_test",
+            SkillKind.Weapon,
+            [new SkillOrderInstance("o1", [new OrderRequirement(wood, LiquidKind.Yin, 1)])]);
+        var definition = new SkillDefinition(
+            "sk_fire_test",
+            "火诀",
+            "staff",
+            SkillKind.Weapon,
+            null,
+            [
+                new SkillPowerTierDefinition(1, 1, 10, 1, 3, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false,
+                    [new SkillEffectComponent(DamageChannel.Fire, 10)]),
+                new SkillPowerTierDefinition(2, 3, 12, 1, 3, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false,
+                    [new SkillEffectComponent(DamageChannel.Fire, 12)]),
+                new SkillPowerTierDefinition(3, 6, 15, 1, 3, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false,
+                    [new SkillEffectComponent(DamageChannel.Fire, 15)]),
+            ]);
+        var attacker = AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 2, maxHp: 10) with
+        {
+            Weapons = WeaponComposition.Of(
+                AuthorityFixtures.Weapon("weapon-current", "w-p0-1-current"),
+                AuthorityFixtures.Weapon("weapon-reserve", "w-p0-1-reserve")),
+            CurrentWeaponSkillInstanceIds = [skill.Id],
+            ReserveWeaponSkillInstanceIds = [],
+        };
+        var defender = AuthorityFixtures.Unit(2, PlayerSide.Player1, 4, baseTick: 50, maxHp: 20) with
+        {
+            EquippedArmors = [Equip("armor-two-pools", physical: 5, magic: 10)],
+        };
+        using var session = AuthoritySession.Create(new AuthoritySetup
+        {
+            Seed = 99,
+            Units = [attacker, defender],
+            Skills = new Dictionary<string, SkillDefinition>(StringComparer.Ordinal) { [definition.Id] = definition },
+            SkillInventory = new SkillLibrary([skill]),
+        });
+        AuthorityFixtures.InstallProducer(session, 1, "p-fire");
+        AuthorityFixtures.InstallWorkbench(session, 1, "w-fire");
+        var module = session.CreateOrder(1, new OrderModuleDefinition(
+            $"{skill.Id.Value}/order:o1", OrderType.A, [new OrderRequirement(wood, LiquidKind.Yin, 1)]));
+        Assert.True(session.InstallModule(1, module.Id.Value).Accepted);
+        AuthorityFixtures.BindBoth(session);
+        AuthorityFixtures.Begin(session, "fire-start");
+
+        AuthorityActionCandidate? candidate = null;
+        for (var step = 0; step < 300 && candidate is null; step++)
+        {
+            var spectator = session.GetView(ViewerScope.Spectator);
+            if (spectator.Battle.PendingUnitId == 1)
+            {
+                candidate = session.GetActionCandidates(PlayerSide.Player0).FirstOrDefault(item =>
+                    item.ActionId == "combat.use_skill" && item.TargetUnitId == 2);
+                if (candidate is not null)
+                {
+                    break;
+                }
+            }
+
+            if (spectator.Battle.PendingUnitId is int pending)
+            {
+                var side = spectator.Battle.Units.Single(unit => unit.UnitId == pending).Side;
+                Assert.True(session.SubmitIntent(side, AuthorityFixtures.PlanIntent(session, side, [], id: $"fire-pass-{step}")).Accepted);
+            }
+            else
+            {
+                AuthorityFixtures.Advance(session);
+            }
+        }
+
+        Assert.NotNull(candidate);
+        var submitted = session.SubmitIntent(
+            PlayerSide.Player0,
+            AuthorityFixtures.PlanIntent(
+                session,
+                PlayerSide.Player0,
+                [
+                    new ActionPlanStep
+                    {
+                        ActionId = candidate!.ActionId,
+                        TargetUnitId = candidate.TargetUnitId,
+                        OptionId = candidate.OptionId,
+                        OptionVersion = candidate.OptionVersion,
+                        SkillInstanceId = candidate.SkillInstanceId,
+                        SkillOrderInstanceId = candidate.SkillOrderInstanceId,
+                    },
+                ],
+                id: "fire-order"));
+        Assert.True(submitted.Accepted, $"{submitted.Reject}/{submitted.ActionReject?.Code}");
+
+        var target = session.GetView(ViewerScope.Spectator).Battle.Units.Single(unit => unit.UnitId == 2);
+        Assert.Equal(20, target.Hp);
+        Assert.Equal(5, target.PhysicalArmor);
+        Assert.Equal(0, target.MagicArmor);
+        var damage = session.GetEventsAfter(ViewerScope.Spectator, 0)
+            .Last(item => item.Kind == ProjectedEventKind.DamageDealt);
+        Assert.Contains("Fire:10:0:0", damage.Detail, StringComparison.Ordinal);
+    }
+}

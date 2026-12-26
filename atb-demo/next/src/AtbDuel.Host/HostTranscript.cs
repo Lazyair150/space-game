@@ -60,6 +60,14 @@ internal sealed class HostTranscript
             SkillOrders: request.SkillOrders));
     }
 
+    public void RecordConcepts(IReadOnlyDictionary<string, string> ids)
+    {
+        if (!Suppress)
+        {
+            _operations.Add(new HostTranscriptOperation("concept.select", Concepts: ids));
+        }
+    }
+
     public void RecordIntent(PlayerSide seat, IntentKind kind, ActionPlan? plan, int? unitId, int? newTarget)
     {
         if (Suppress)

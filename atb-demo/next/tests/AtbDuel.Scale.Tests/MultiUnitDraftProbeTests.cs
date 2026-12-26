@@ -126,7 +126,7 @@ public sealed class MultiUnitDraftProbeTests(ITestOutputHelper output)
 
         var owner = session.GetView(ViewerOf(SideOf(unitId)));
         var unit = owner.OwnUnits!.Single(u => u.UnitId == unitId);
-        return unit.Domain.Readouts.FirstOrDefault(r => r.Feasible);
+        return unit.Domain!.Readouts.FirstOrDefault(r => r.Feasible);
     }
 
     /// <summary>
@@ -296,10 +296,10 @@ public sealed class MultiUnitDraftProbeTests(ITestOutputHelper output)
         AssertOnlyActorDomainChanged(rootView, branch.View, actorId: 2);
 
         var branchActor = branch.View.OwnUnits!.Single(u => u.UnitId == 2);
-        Assert.True(branchActor.Domain.BackendVersion > rootActor.Domain.BackendVersion);
-        Assert.Equal(rootActor.Domain.JarCount - 1, branchActor.Domain.JarCount);
+        Assert.True(branchActor.Domain!.BackendVersion > rootActor.Domain!.BackendVersion);
+        Assert.Equal(rootActor.Domain!.JarCount - 1, branchActor.Domain!.JarCount);
         output.WriteLine(
-            $"unit 2 preview: backend {rootActor.Domain.BackendVersion}->{branchActor.Domain.BackendVersion}, jars {rootActor.Domain.JarCount}->{branchActor.Domain.JarCount}; other five domains unchanged");
+            $"unit 2 preview: backend {rootActor.Domain!.BackendVersion}->{branchActor.Domain!.BackendVersion}, jars {rootActor.Domain!.JarCount}->{branchActor.Domain!.JarCount}; other five domains unchanged");
 
         var cancelled = session.CancelActionDraft(side, draftId);
         Assert.True(cancelled.Accepted, cancelled.Reject?.ToString() ?? "cancel rejected");
@@ -438,8 +438,8 @@ public sealed class MultiUnitDraftProbeTests(ITestOutputHelper output)
         Assert.Equal([1, 2, 3], p0.OwnUnits!.Select(u => u.UnitId).ToArray());
         Assert.Equal([4, 5, 6], p1.OwnUnits!.Select(u => u.UnitId).ToArray());
         Assert.Null(spectator.OwnUnits);
-        Assert.All(p0.OwnUnits!, u => Assert.Equal(u.UnitId, u.Domain.DomainId));
-        Assert.All(p1.OwnUnits!, u => Assert.Equal(u.UnitId, u.Domain.DomainId));
+        Assert.All(p0.OwnUnits!, u => Assert.Equal(u.UnitId, u.Domain!.DomainId));
+        Assert.All(p1.OwnUnits!, u => Assert.Equal(u.UnitId, u.Domain!.DomainId));
         Assert.True(p0.OwnUnits!.Select(u => Json(u.Domain)).Distinct().Count() >= 2);
         Assert.True(p1.OwnUnits!.Select(u => Json(u.Domain)).Distinct().Count() >= 2);
 

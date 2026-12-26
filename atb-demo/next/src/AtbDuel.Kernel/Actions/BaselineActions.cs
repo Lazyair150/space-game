@@ -51,7 +51,7 @@ internal sealed class PrepSwapAction : IActionDefinition
         if (target is null || source is null || source.OccupantUnitId != actor.Id)
             return ActionRejectCode.TargetNotFound;
         if (target.Side != actor.Side) return ActionRejectCode.TargetMustBeAlly;
-        if (!source.AdjacentPositionIds.Contains(target.Id, StringComparer.Ordinal))
+        if (!ctx.Battle.Battlefield.AreAdjacent(source.Id, target.Id))
             return ActionRejectCode.TargetNotAdjacent;
         if (target.OccupantUnitId is not UnitId occupantId)
             return step.TargetUnitId is null ? null : ActionRejectCode.TargetNotAllowed;
@@ -123,13 +123,11 @@ internal sealed class PrepSwitchAction : IActionDefinition
         var oldReserve = actor.Reserve!;
         actor.Current = oldReserve;
         actor.Reserve = oldCurrent;
-        actor.Current.Revealed = true;
-        ctx.MarkWeaponRevealed(actor.Id, actor.Current.InstanceId);
-        if (oldCurrent is not null)
+        if (ctx.Battle.Visibility.RevealOnSwitch)
         {
-            // Revealed is monotonic; an already current weapon never becomes hidden again.
-            oldCurrent.Revealed = true;
-            ctx.MarkWeaponRevealed(actor.Id, oldCurrent.InstanceId);
+            ctx.RevealWeapon(actor.Current);
+            // Reveal is monotonic; an already disclosed weapon never becomes hidden again.
+            ctx.RevealWeapon(oldCurrent);
         }
 
         actor.WeaponTickModifier = actor.Current.Profile.TickModifier;
@@ -149,12 +147,17 @@ internal sealed class CombatAttackAction : IActionDefinition
     public ActionLockSlot LockSlot => ActionLockSlot.Combat;
     public string? RequiredCapability => KernelCapabilities.CombatAttack;
 
-    private static WeaponProfile EffectiveProfile(UnitState actor)
-        => actor.Current?.Profile ?? UnarmedProfile.Instance;
+    private static WeaponProfile? EffectiveProfile(ActionContext ctx, UnitState actor)
+        => actor.Current?.Profile ?? ctx.Unarmed;
 
     public ActionRejectCode? CheckLegality(ActionContext ctx, UnitState actor, PlanStep step)
     {
-        var profile = EffectiveProfile(actor);
+        var profile = EffectiveProfile(ctx, actor);
+        if (profile is null)
+        {
+            return ActionRejectCode.NoCurrentWeapon;
+        }
+
         if (profile.AttackMode == TargetMode.Single)
         {
             return ActionTargeting.ValidateSingleTarget(ctx, actor, step.TargetUnitId, TargetSide.Enemy, profile.Range, allowSelf: false);
@@ -175,7 +178,12 @@ internal sealed class CombatAttackAction : IActionDefinition
 
     public void Resolve(ActionContext ctx, UnitState actor, PlanStep step)
     {
-        var profile = EffectiveProfile(actor);
+        var profile = EffectiveProfile(ctx, actor);
+        if (profile is null)
+        {
+            return;
+        }
+
         switch (profile.AttackMode)
         {
             case TargetMode.Single:
@@ -201,7 +209,7 @@ internal sealed class CombatAttackAction : IActionDefinition
                 break;
             }
 
-            ctx.ApplyDamage(actor, target, profile.DamagePerHit);
+            ctx.ApplyWeaponAttack(actor, target, profile, profile.SegmentMultiplier(hit));
         }
     }
 
@@ -217,7 +225,7 @@ internal sealed class CombatAttackAction : IActionDefinition
 
             foreach (var target in targets)
             {
-                ctx.ApplyDamage(actor, target, profile.DamagePerHit);
+                ctx.ApplyWeaponAttack(actor, target, profile, profile.SegmentMultiplier(hit));
             }
         }
     }
@@ -246,7 +254,7 @@ internal sealed class CombatAttackAction : IActionDefinition
             var index = ctx.Rng.NextInt(targets.Count);
             var picked = targets[index];
             ctx.Emit(new RandomResolved("AttackTarget", targets.Count, index, picked.Id));
-            ctx.ApplyDamage(actor, picked, profile.DamagePerHit);
+            ctx.ApplyWeaponAttack(actor, picked, profile, profile.SegmentMultiplier(hit));
         }
     }
 }
@@ -283,17 +291,10 @@ internal static class SkillEffectResolver
 
     internal static void ApplyEffect(ActionContext ctx, UnitState actor, UnitState target, SkillProfile skill)
     {
-        switch (skill.EffectKind)
-        {
-            case EffectKind.Damage:
-                ctx.ApplyDamage(actor, target, skill.Value);
-                break;
-            case EffectKind.Heal:
-                ctx.ApplyHeal(actor, target, skill.Value);
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(skill), skill.EffectKind, "Unsupported skill effect kind.");
-        }
+        var result = ctx.Settlement.ResolveSkillEffects(
+            skill.EffectiveEffects,
+            DamageSettlement.DefenseOf(target));
+        ctx.ApplySettlement(actor, target, result);
     }
 }
 
@@ -401,7 +402,7 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
 
         var result = port.ExecuteOrder(request);
         if (result.Outcome == OrderActionOutcome.Delivered
-            && (result.Skill is null || !string.Equals(result.Skill.SkillId, expectedSkill.SkillId, StringComparison.Ordinal) || result.Skill != expectedSkill))
+            && (result.Skill is null || !SameSkillBinding(result.Skill, expectedSkill)))
         {
             throw new InvalidOperationException("A delivered order must return the same non-null skill binding as its preview.");
         }
@@ -424,6 +425,21 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
         }
     }
 
+    private static bool SameSkillBinding(OrderSkillSpec left, OrderSkillSpec right)
+        => string.Equals(left.SkillId, right.SkillId, StringComparison.Ordinal)
+           && left.EffectKind == right.EffectKind
+           && left.TargetSide == right.TargetSide
+           && left.TargetMode == right.TargetMode
+           && left.Range == right.Range
+           && left.Value == right.Value
+           && left.MaxTargets == right.MaxTargets
+           && left.AllowSelf == right.AllowSelf
+           && string.Equals(left.SkillInstanceId, right.SkillInstanceId, StringComparison.Ordinal)
+           && string.Equals(left.SkillOrderInstanceId, right.SkillOrderInstanceId, StringComparison.Ordinal)
+           && string.Equals(left.DisplayName, right.DisplayName, StringComparison.Ordinal)
+           && left.Level == right.Level
+           && (left.Effects ?? []).SequenceEqual(right.Effects ?? []);
+
     private static void ResolveSkill(ActionContext ctx, UnitState actor, PlanStep step, OrderSkillSpec spec)
     {
         var skill = new SkillProfile(
@@ -436,7 +452,10 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
             spec.MaxTargets,
             spec.AllowSelf,
             SourceSkillId: spec.SkillId,
-            SkillInstanceId: spec.SkillInstanceId);
+            SkillInstanceId: spec.SkillInstanceId)
+        {
+            Effects = spec.Effects,
+        };
         switch (skill.TargetMode)
         {
             case TargetMode.Single:

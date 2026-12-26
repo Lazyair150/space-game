@@ -1,8 +1,10 @@
 namespace AtbDuel.Characters;
 
 /// <summary>Stable identity of one concrete owned skill, distinct from its shared definition.</summary>
-public readonly record struct SkillInstanceId(string Value)
+public readonly record struct SkillInstanceId(string Value) : IConceptIdentity
 {
+    public ConceptKind Kind => ConceptKind.Skill;
+
     public override string ToString() => Value;
 }
 
@@ -84,6 +86,26 @@ public sealed record SkillInstance(
 
     public SkillInstance WithOrders(IReadOnlyList<SkillOrderInstance> orders) =>
         (this with { Orders = orders }).Validate();
+}
+
+/// <summary>
+/// One skill installation composition relation: a concrete skill individual is installed into a
+/// named slot on a character or weapon owner. The member is a handle to the individual, never a
+/// copy of its definition or order slots.
+/// </summary>
+public sealed record SkillInstallation(string SlotId, SkillInstance Skill)
+{
+    public ConceptRef Member => ConceptRef.Of(Skill.Id, Skill.DefinitionId);
+
+    public SkillInstallation Validate()
+    {
+        if (string.IsNullOrWhiteSpace(SlotId))
+            throw new ArgumentException("Skill installation requires a slot id.", nameof(SlotId));
+        if (Skill is null)
+            throw new ArgumentException("Skill installation requires a skill individual.", nameof(Skill));
+        Skill.Validate();
+        return this;
+    }
 }
 
 /// <summary>

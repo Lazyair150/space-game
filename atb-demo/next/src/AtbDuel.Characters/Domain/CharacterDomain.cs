@@ -875,6 +875,7 @@ public sealed class CharacterDomain : IDisposable
     {
         if (setup.Shapes is null) throw new ArgumentException("Shape catalog is required.");
         if (setup.Role is null) throw new ArgumentException("Role core is required.");
+        if (setup.Role.World is null) throw new ArgumentException("A character domain requires a role with a resource world construct.");
         EnsureValid(ContentValidation.Validate(setup.Role, setup.Shapes));
         if (setup.ResourceJarCapacity <= 0 || setup.ResourceLiquidCapacity <= 0)
         {

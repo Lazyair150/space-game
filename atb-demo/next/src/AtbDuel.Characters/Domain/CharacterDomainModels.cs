@@ -353,8 +353,10 @@ public sealed record CharacterDomainSetup(
             role,
             shapes,
             resourceAcceptedLiquids ?? [LiquidKind.Yin, LiquidKind.Yang],
-            resourceJarCapacity ?? role.ResourceZoneInitialCapacity,
-            resourceLiquidCapacity ?? role.ResourceZoneInitialCapacity,
+            resourceJarCapacity ?? role.World?.ResourceZoneInitialCapacity
+                ?? throw new InvalidOperationException($"Role '{role.Id}' has no resource world construct and cannot own a character domain."),
+            resourceLiquidCapacity ?? role.World?.ResourceZoneInitialCapacity
+                ?? throw new InvalidOperationException($"Role '{role.Id}' has no resource world construct and cannot own a character domain."),
             initialResourceLiquid,
             initialResourceLiquidCount);
 }

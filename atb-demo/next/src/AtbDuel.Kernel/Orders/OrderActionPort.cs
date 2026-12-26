@@ -56,6 +56,8 @@ internal sealed record OrderSkillSpec(
     public string? DisplayName { get; init; }
     /// <summary>Resolved skill effect level (1..3) selected from the delivered order's total Jar demand.</summary>
     public int Level { get; init; }
+    /// <summary>Unified signed effect list for this resolved level (null falls back to legacy single value).</summary>
+    public IReadOnlyList<SkillEffectSpec>? Effects { get; init; }
 }
 
 internal sealed record OrderActionPreview(OrderActionReadiness Readiness, int TotalJars, int PlannerCost)

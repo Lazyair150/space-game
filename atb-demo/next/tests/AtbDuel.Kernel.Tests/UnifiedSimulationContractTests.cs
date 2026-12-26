@@ -46,7 +46,7 @@ public sealed class UnifiedSimulationContractTests
     {
         var sb = new StringBuilder();
         var b = match.State.Battle;
-        sb.Append($"rev={match.Revision};phase={b.Phase};round={b.Round};tick={b.WorldTick};pending={b.PendingUnitId};events={match.Events.Count}");
+        sb.Append($"rev={match.Revision};phase={b.PhaseId};round={b.Round};tick={b.WorldTick};pending={b.PendingUnitId};events={match.Events.Count}");
         foreach (var u in b.Units.OrderBy(u => u.Id))
         {
             var cur = u.Current is null ? "-" : $"{u.Current.Profile.Id}:{u.Current.Revealed}";

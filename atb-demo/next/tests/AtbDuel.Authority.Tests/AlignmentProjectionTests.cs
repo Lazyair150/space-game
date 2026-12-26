@@ -98,16 +98,11 @@ public sealed class AlignmentProjectionTests
             PlayerSide.Player0,
             3,
             baseTick: 2,
-            maxHp: 4,
-            current: new DuelWeaponDefinition(
-                "w-owner-current",
-                AuthorityFixtures.TestSkill.Category,
-                TickModifier: 0,
-                DamagePerHit: 2,
-                Range: 1)) with
+            maxHp: 4) with
         {
-            CurrentWeaponInstanceId = "owner-weapon",
-            ReserveWeaponInstanceId = "owner-reserve",
+            Weapons = WeaponComposition.Of(
+                AuthorityFixtures.Weapon("owner-weapon", "w-owner-current"),
+                AuthorityFixtures.Weapon("owner-reserve", "w-owner-reserve")),
             CurrentWeaponSkillInstanceIds = [weaponSkill.Id],
         };
         using var session = AuthoritySession.Create(new AuthoritySetup
@@ -126,24 +121,24 @@ public sealed class AlignmentProjectionTests
 
         var p0 = session.GetView(ViewerScope.Player0);
         var owner = Assert.Single(p0.OwnUnits!);
-        Assert.NotNull(owner.Domain.World);
-        Assert.NotEmpty(owner.Domain.World!.Zones);
-        Assert.NotEmpty(owner.Domain.World.Zones[0].LiquidStocks);
+        Assert.NotNull(owner.Domain!.World);
+        Assert.NotEmpty(owner.Domain!.World!.Zones);
+        Assert.NotEmpty(owner.Domain!.World.Zones[0].LiquidStocks);
         Assert.NotNull(owner.CurrentWeapon);
         Assert.Equal(2, owner.CurrentWeapon!.DamagePerHit);
         Assert.NotNull(owner.ReserveWeapon);
-        Assert.Contains(owner.Domain.StateFacts, fact =>
+        Assert.Contains(owner.Domain!.StateFacts, fact =>
             fact.Subject == "unit:1"
             && fact.Kind == ProjectedStateFactKind.Exists
             && fact.Value
             && fact.Reason == "registered");
         // Facts are sparse: an absent Dead row means the unit is alive; only true facts are recorded.
-        Assert.DoesNotContain(owner.Domain.StateFacts, fact =>
+        Assert.DoesNotContain(owner.Domain!.StateFacts, fact =>
             fact.Subject == "unit:1" && fact.Kind == ProjectedStateFactKind.Dead && fact.Value);
-        Assert.DoesNotContain(owner.Domain.StateFacts, fact => fact.Subject.StartsWith("unit:2", StringComparison.Ordinal));
-        Assert.Contains(owner.Domain.RegisteredSlots, slot =>
+        Assert.DoesNotContain(owner.Domain!.StateFacts, fact => fact.Subject.StartsWith("unit:2", StringComparison.Ordinal));
+        Assert.Contains(owner.Domain!.RegisteredSlots, slot =>
             slot.Kind == ProjectedRegistryRecordKind.ActionSlot && slot.ActionSlot == "Combat");
-        Assert.Contains(owner.Domain.RegisteredSlots, slot =>
+        Assert.Contains(owner.Domain!.RegisteredSlots, slot =>
             slot.Kind == ProjectedRegistryRecordKind.AbilitySource
             && slot.SourceKind == ProjectedAbilitySourceKind.WeaponSkill);
 
@@ -154,8 +149,11 @@ public sealed class AlignmentProjectionTests
         Assert.DoesNotContain("\"StateFacts\":", spectatorJson, StringComparison.Ordinal);
         Assert.DoesNotContain("\"RegisteredSlots\":", spectatorJson, StringComparison.Ordinal);
         var p1 = session.GetView(ViewerScope.Player1);
-        Assert.NotNull(Assert.Single(p1.OwnUnits!).Domain.World);
-        Assert.DoesNotContain("role-r4", AuthorityFixtures.Json(spectator), StringComparison.Ordinal);
+        Assert.NotNull(Assert.Single(p1.OwnUnits!).Domain!.World);
+        // Role identity is derived from the single role template and is public; private weapon
+        // individual identities never leak into the spectator read model.
+        Assert.Contains("\"RoleId\":\"role-r4\"", spectatorJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("weapon-p0-1-current", spectatorJson, StringComparison.Ordinal);
 
         var first = session.ExportProjectedReplay(ViewerScope.Player0);
         var firstJson = AuthorityFixtures.Json(first);

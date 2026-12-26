@@ -31,7 +31,7 @@ public sealed class OrderActionDraftTests
                 if (pending == 1)
                 {
                     var own = session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1);
-                    var readout = own.Domain.Readouts.FirstOrDefault(r => r.Feasible);
+                    var readout = own.Domain!.Readouts.FirstOrDefault(r => r.Feasible);
                     if (readout is not null)
                     {
                         return readout;

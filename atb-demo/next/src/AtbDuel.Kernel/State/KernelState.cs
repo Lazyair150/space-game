@@ -30,14 +30,6 @@ internal enum KernelSide
     Player1 = 1,
 }
 
-internal enum KernelPhase
-{
-    Setup = 0,
-    Reveal = 1,
-    Battle = 2,
-    GameOver = 3,
-}
-
 internal enum KernelOutcome
 {
     Ongoing = 0,
@@ -56,7 +48,18 @@ internal sealed class UnitState
     public int Cell { get; set; }
     public int MaxHp { get; init; }
     public int Hp { get; set; }
+    public int MaxPhysicalArmor { get; init; }
+    public int PhysicalArmor { get; set; }
+    public int MaxMagicArmor { get; init; }
+    public int MagicArmor { get; set; }
+    /// <summary>Per-channel k_c in basis points (10000 = 1.00). Length is always 7.</summary>
+    public int[] ChannelResistanceBasisPoints { get; init; } = DefaultResistance();
+    public int PhysicalAttack { get; init; }
+    public int MagicAttack { get; init; }
     public required int BaseTick { get; init; }
+
+    private static int[] DefaultResistance()
+        => Enumerable.Repeat((int)CombatChannelRules.Scale, CombatChannelRules.ChannelCount).ToArray();
     public int WeaponTickModifier { get; set; }
     /// <summary>
     /// Read-only compatibility mirror of the authoritative <see cref="StateFactKind.Dead"/> fact.
@@ -85,6 +88,13 @@ internal sealed class UnitState
         Cell = Cell,
         MaxHp = MaxHp,
         Hp = Hp,
+        MaxPhysicalArmor = MaxPhysicalArmor,
+        PhysicalArmor = PhysicalArmor,
+        MaxMagicArmor = MaxMagicArmor,
+        MagicArmor = MagicArmor,
+        ChannelResistanceBasisPoints = ChannelResistanceBasisPoints.ToArray(),
+        PhysicalAttack = PhysicalAttack,
+        MagicAttack = MagicAttack,
         BaseTick = BaseTick,
         WeaponTickModifier = WeaponTickModifier,
         Dead = Dead,
@@ -106,7 +116,6 @@ internal sealed class BattlePositionState
     public required int Cell { get; init; }
     public required IReadOnlyList<string> AdjacentPositionIds { get; init; }
     public UnitId? OccupantUnitId { get; set; }
-    public static string StableId(KernelSide side, int slot) => $"P{(int)side}-{slot}";
     public BattlePositionState Clone() => new()
     {
         Id = Id, Side = Side, Slot = Slot, Cell = Cell,
@@ -117,7 +126,14 @@ internal sealed class BattlePositionState
 
 internal sealed class BattleState
 {
-    public KernelPhase Phase { get; set; } = KernelPhase.Setup;
+    /// <summary>Battlefield environment concept this battle runs on (immutable, shared across clones).</summary>
+    public BattlefieldLayout Battlefield { get; set; } = BattlefieldLayout.Default;
+    /// <summary>Phase graph environment concept this battle runs on (immutable, shared across clones).</summary>
+    public PhaseGraphLayout PhaseGraph { get; set; } = PhaseGraphLayout.Default;
+    /// <summary>Visibility environment concept this battle runs on (immutable, shared across clones).</summary>
+    public VisibilityLayout Visibility { get; set; } = VisibilityLayout.Default;
+    /// <summary>Stable id of the current phase node declared by <see cref="PhaseGraph"/>.</summary>
+    public string PhaseId { get; set; } = PhaseGraphLayout.Default.InitialPhaseId;
     public int Round { get; set; }
     public int WorldTick { get; set; }
     public int? StopTick { get; set; }
@@ -130,19 +146,36 @@ internal sealed class BattleState
     public BattlePositionState? FindPosition(string id) => Positions.FirstOrDefault(position => position.Id == id);
     public BattlePositionState? PositionFor(UnitId unitId) => Positions.FirstOrDefault(position => position.OccupantUnitId == unitId);
 
-    public void InitializePositions(int cellsPerSide)
+    /// <summary>Starts the match in the initial phase declared by the injected phase graph concept.</summary>
+    public void InitializePhaseGraph(PhaseGraphLayout phaseGraph)
     {
+        ArgumentNullException.ThrowIfNull(phaseGraph);
+        PhaseGraph = phaseGraph;
+        PhaseId = phaseGraph.InitialPhaseId;
+    }
+
+    /// <summary>Capability query against the current phase node; flow never compares phase names.</summary>
+    public bool PhaseAllows(KernelPhaseCapability capability) => PhaseGraph.Allows(PhaseId, capability);
+
+    /// <summary>Installs the visibility environment concept before weapon seeds are materialized.</summary>
+    public void InitializeVisibility(VisibilityLayout visibility)
+        => Visibility = visibility ?? throw new ArgumentNullException(nameof(visibility));
+
+    /// <summary>Materializes the position nodes of the given battlefield concept (single source: the concept).</summary>
+    public void InitializePositions(BattlefieldLayout battlefield)
+    {
+        ArgumentNullException.ThrowIfNull(battlefield);
+        Battlefield = battlefield;
         Positions.Clear();
-        foreach (var side in new[] { KernelSide.Player0, KernelSide.Player1 })
-        for (var slot = 1; slot <= cellsPerSide; slot++)
+        foreach (var position in battlefield.Positions.OrderBy(item => item.Cell))
         {
-            var adjacent = new List<string>(2);
-            if (slot > 1) adjacent.Add(BattlePositionState.StableId(side, slot - 1));
-            if (slot < cellsPerSide) adjacent.Add(BattlePositionState.StableId(side, slot + 1));
             Positions.Add(new BattlePositionState
             {
-                Id = BattlePositionState.StableId(side, slot), Side = side, Slot = slot,
-                Cell = (int)side * cellsPerSide + slot, AdjacentPositionIds = adjacent,
+                Id = position.Id,
+                Side = position.Side,
+                Slot = position.Slot,
+                Cell = position.Cell,
+                AdjacentPositionIds = position.AdjacentPositionIds.ToArray(),
             });
         }
     }
@@ -215,7 +248,10 @@ internal sealed class BattleState
     {
         var copy = new BattleState
         {
-            Phase = Phase,
+            Battlefield = Battlefield,
+            PhaseGraph = PhaseGraph,
+            Visibility = Visibility,
+            PhaseId = PhaseId,
             Round = Round,
             WorldTick = WorldTick,
             StopTick = StopTick,
@@ -308,13 +344,18 @@ internal readonly record struct UnitSeed(
     bool Dead = false,
     WeaponProfile? CurrentWeapon = null,
     WeaponProfile? ReserveWeapon = null,
-    IReadOnlyList<string>? CharacterSkillIds = null)
+    IReadOnlyList<string>? CharacterSkillIds = null,
+    int PhysicalAttack = 0,
+    int MagicAttack = 0,
+    int PhysicalArmor = 0,
+    int MagicArmor = 0,
+    IReadOnlyList<int>? ChannelResistanceBasisPoints = null)
 {
     /// <summary>Convenience seed for timing-focused tests: player 0, cell = id, 1 HP.</summary>
     public static UnitSeed Of(int id, int baseTick, int weaponTickModifier = 0, bool dead = false)
         => new(new UnitId(id), KernelSide.Player0, id, baseTick, 1, dead ? 0 : 1, weaponTickModifier, dead);
 
-    /// <summary>Full battle seed: side determines the home half (player 0: cells 1-3, player 1: cells 4-6).</summary>
+    /// <summary>Full battle seed: the cell must be one of the side's home positions on the battlefield concept.</summary>
     public static UnitSeed Battle(
         int id,
         KernelSide side,
@@ -326,6 +367,11 @@ internal readonly record struct UnitSeed(
         bool dead = false,
         WeaponProfile? currentWeapon = null,
         WeaponProfile? reserveWeapon = null,
-        IReadOnlyList<string>? characterSkillIds = null)
-        => new(new UnitId(id), side, cell, baseTick, maxHp, hp ?? (dead ? 0 : maxHp), weaponTickModifier, dead, currentWeapon, reserveWeapon, characterSkillIds);
+        IReadOnlyList<string>? characterSkillIds = null,
+        int physicalAttack = 0,
+        int magicAttack = 0,
+        int physicalArmor = 0,
+        int magicArmor = 0,
+        IReadOnlyList<int>? channelResistanceBasisPoints = null)
+        => new(new UnitId(id), side, cell, baseTick, maxHp, hp ?? (dead ? 0 : maxHp), weaponTickModifier, dead, currentWeapon, reserveWeapon, characterSkillIds, physicalAttack, magicAttack, physicalArmor, magicArmor, channelResistanceBasisPoints);
 }

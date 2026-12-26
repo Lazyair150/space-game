@@ -354,7 +354,7 @@ public sealed class CapabilityModuleRegistryTests
         var correctRuleset = new KernelRuleset(rulesetId, TimingPolicySet.Default, actions, capabilities, modules);
         var rebuilt = KernelMatch.Replay(log, correctRuleset);
         Assert.True(rebuilt.Ok, rebuilt.Failure?.ToString());
-        Assert.Equal(match.State.Battle.Phase, rebuilt.Match!.State.Battle.Phase);
+        Assert.Equal(match.State.Battle.PhaseId, rebuilt.Match!.State.Battle.PhaseId);
         Assert.Equal(log.FinalDigest, rebuilt.Match.ExportReplay().FinalDigest);
 
         var missingCapabilities = new KernelRuleset(rulesetId, TimingPolicySet.Default, actions);

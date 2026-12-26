@@ -98,7 +98,7 @@ public sealed class SimulationTrailContractTests
     private static string DumpSnapshot(object snapshot)
     {
         var sb = new StringBuilder();
-        sb.Append($"phase={Get(snapshot, "Phase")};round={Get(snapshot, "Round")};tick={Get(snapshot, "WorldTick")};pending={Get(snapshot, "PendingUnitId")}");
+        sb.Append($"phase={Get(snapshot, "PhaseId")};round={Get(snapshot, "Round")};tick={Get(snapshot, "WorldTick")};pending={Get(snapshot, "PendingUnitId")}");
         foreach (var unit in ((IEnumerable)Get(snapshot, "Units")!).Cast<object>().OrderBy(u => Get(u, "Id")!.ToString()))
         {
             sb.Append($"|u{Get(unit, "Id")}:c{Get(unit, "Cell")};hp{Get(unit, "Hp")};dead{Get(unit, "Dead")};acted{Get(unit, "Acted")};cur{Get(unit, "CurrentWeaponId")}:{Get(unit, "CurrentRevealed")};res{Get(unit, "ReserveWeaponId")}:{Get(unit, "ReserveRevealed")}");
@@ -116,7 +116,7 @@ public sealed class SimulationTrailContractTests
         var rngState = rngField?.GetValue(match)?.GetType()
             .GetProperty("State", BindingFlags.Public | BindingFlags.Instance)?.GetValue(rngField.GetValue(match));
         var b = match.State.Battle;
-        sb.Append($"rev={match.Revision};phase={b.Phase};round={b.Round};tick={b.WorldTick};pending={b.PendingUnitId};events={match.Events.Count};rng={rngState}");
+        sb.Append($"rev={match.Revision};phase={b.PhaseId};round={b.Round};tick={b.WorldTick};pending={b.PendingUnitId};events={match.Events.Count};rng={rngState}");
         foreach (var u in b.Units.OrderBy(u => u.Id))
         {
             var cur = u.Current is null ? "-" : $"{u.Current.Profile.Id}:{u.Current.Revealed}";

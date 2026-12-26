@@ -29,40 +29,50 @@ public sealed class IdentityInvariantTests
             AuthorityFixtures.Unit(2, PlayerSide.Player1, 4));
         var own = session.GetView(ViewerScope.Player0).OwnUnits!.Single();
         Assert.Equal(1, own.UnitId);
-        Assert.Equal(1, own.Domain.DomainId);
+        Assert.Equal(1, own.Domain!.DomainId);
     }
 
     [Fact]
-    public void Role_labels_are_public_only_when_explicitly_supplied_and_matching_the_domain_role()
+    public void Role_identity_and_seed_values_come_from_the_role_template_alone()
     {
-        using var withoutLabels = AuthorityFixtures.NewSession(
+        using var standard = AuthorityFixtures.NewSession(
             7,
             AuthorityFixtures.Unit(1, PlayerSide.Player0, 3),
             AuthorityFixtures.Unit(2, PlayerSide.Player1, 4));
-        var hidden = withoutLabels.GetView(ViewerScope.Spectator).Battle.Units.Single(u => u.UnitId == 1);
-        Assert.Null(hidden.RoleId);
-        Assert.Null(hidden.RoleName);
-
-        using var withLabels = AuthorityFixtures.NewSession(
-            7,
-            AuthorityFixtures.Unit(1, PlayerSide.Player0, 3) with { RoleId = "role-r4", RoleName = "R4 role" },
-            AuthorityFixtures.Unit(2, PlayerSide.Player1, 4));
-        var shown = withLabels.GetView(ViewerScope.Spectator).Battle.Units.Single(u => u.UnitId == 1);
+        var shown = standard.GetView(ViewerScope.Spectator).Battle.Units.Single(u => u.UnitId == 1);
         Assert.Equal("role-r4", shown.RoleId);
         Assert.Equal("R4 role", shown.RoleName);
+        Assert.Equal(10, shown.MaxHp);
+
+        var customRole = AuthorityFixtures.Role(baseTick: 5, maxHp: 25, id: "role-custom") with
+        {
+            Name = "Custom role",
+        };
+        using var replaced = AuthorityFixtures.NewSession(
+            7,
+            AuthorityFixtures.Unit(1, PlayerSide.Player0, 3) with
+            {
+                Domain = AuthorityFixtures.Domain(1, baseTick: 5, maxHp: 25) with
+                {
+                    Role = customRole,
+                },
+            },
+            AuthorityFixtures.Unit(2, PlayerSide.Player1, 4));
+        var replacedView = replaced.GetView(ViewerScope.Spectator).Battle.Units.Single(u => u.UnitId == 1);
+        Assert.Equal("role-custom", replacedView.RoleId);
+        Assert.Equal("Custom role", replacedView.RoleName);
+        Assert.Equal(25, replacedView.MaxHp);
     }
 
     [Fact]
-    public void Authority_rejects_setup_role_labels_that_disagree_with_the_domain_role()
+    public void Authority_rejects_a_unit_role_template_that_disagrees_with_the_domain_role()
     {
-        var badId = AuthorityFixtures.Unit(1, PlayerSide.Player0, 3) with { RoleId = "role-other" };
-        var errorId = Assert.Throws<ArgumentException>(() =>
-            AuthorityFixtures.NewSession(7, badId, AuthorityFixtures.Unit(2, PlayerSide.Player1, 4)));
-        Assert.Contains("does not match domain role", errorId.Message, StringComparison.Ordinal);
-
-        var badName = AuthorityFixtures.Unit(1, PlayerSide.Player0, 3) with { RoleName = "Wrong Name" };
-        var errorName = Assert.Throws<ArgumentException>(() =>
-            AuthorityFixtures.NewSession(7, badName, AuthorityFixtures.Unit(2, PlayerSide.Player1, 4)));
-        Assert.Contains("does not match domain role name", errorName.Message, StringComparison.Ordinal);
+        var mismatched = AuthorityFixtures.Unit(1, PlayerSide.Player0, 3) with
+        {
+            Role = AuthorityFixtures.Role(id: "role-other"),
+        };
+        var error = Assert.Throws<ArgumentException>(() =>
+            AuthorityFixtures.NewSession(7, mismatched, AuthorityFixtures.Unit(2, PlayerSide.Player1, 4)));
+        Assert.Contains("does not match domain role", error.Message, StringComparison.Ordinal);
     }
 }

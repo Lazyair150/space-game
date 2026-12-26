@@ -13,7 +13,7 @@ public sealed class AuthorityIntentTests
         AuthorityFixtures.BindBoth(session);
         Assert.Equal(AuthoritySessionStatus.Setup, session.Status);
         Assert.Equal(0, session.Revision);
-        Assert.Equal(MatchPhase.Setup, session.GetView(ViewerScope.Spectator).Battle.Phase);
+        Assert.Equal("Setup", session.GetView(ViewerScope.Spectator).Battle.Phase);
         Assert.Null(session.GetView(ViewerScope.Spectator).OwnUnits);
 
         var start = AuthorityFixtures.Intent(
@@ -29,7 +29,7 @@ public sealed class AuthorityIntentTests
         Assert.Equal(1, session.Revision);
 
         var spectator = session.GetView(ViewerScope.Spectator);
-        Assert.Equal(MatchPhase.Battle, spectator.Battle.Phase);
+        Assert.Equal("Battle", spectator.Battle.Phase);
         Assert.Equal(1, spectator.Battle.Round);
         var startEvent = Assert.Single(
             session.GetEventsAfter(ViewerScope.Spectator, 0),

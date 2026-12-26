@@ -9,7 +9,12 @@ public sealed record MatchSnapshot
 {
     public required string ApiVersion { get; init; }
     public required long Revision { get; init; }
-    public required MatchPhase Phase { get; init; }
+    /// <summary>
+    /// Current phase node id declared by the match's phase graph environment concept.
+    /// The standard graph uses "Setup", "Battle" and "GameOver"; a replacement graph may
+    /// declare different phase ids without changing the snapshot contract.
+    /// </summary>
+    public required string Phase { get; init; }
     public required MatchOutcome Outcome { get; init; }
     public required int Round { get; init; }
     public required int WorldTick { get; init; }
@@ -42,6 +47,13 @@ public sealed record UnitSnapshot
     public required int Cell { get; init; }
     public required int Hp { get; init; }
     public required int MaxHp { get; init; }
+    public int PhysicalArmor { get; init; }
+    public int MaxPhysicalArmor { get; init; }
+    public int MagicArmor { get; init; }
+    public int MaxMagicArmor { get; init; }
+    public int PhysicalAttack { get; init; }
+    public int MagicAttack { get; init; }
+    public IReadOnlyList<ProjectedChannelResistance> ChannelResistances { get; init; } = [];
     public required bool Dead { get; init; }
     public required bool Acted { get; init; }
     public required int Progress { get; init; }

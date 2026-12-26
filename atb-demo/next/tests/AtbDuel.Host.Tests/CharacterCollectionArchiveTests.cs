@@ -1,0 +1,136 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using AtbDuel.Contracts;
+using AtbDuel.Host;
+using Xunit;
+
+namespace AtbDuel.Host.Tests;
+
+/// <summary>
+/// The persisted player collection is never silently reset or overwritten when content no longer
+/// recognizes an archive entry. Valid entries remain usable in memory and the original file stays
+/// byte-for-byte intact for recovery.
+/// </summary>
+public sealed class CharacterCollectionArchiveTests
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    [Fact]
+    public async Task Unknown_role_definition_preserves_archive_and_keeps_valid_characters()
+    {
+        var path = NewPath("atb-archive-role-");
+        try
+        {
+            var baseline = await SeedArchiveAsync(path);
+            var tampered = Transform(path, json =>
+            {
+                var node = JsonNode.Parse(json)!;
+                node["characters"]![0]!["roleId"] = "c99-removed";
+                return node.ToJsonString();
+            });
+            var removedId = JsonNode.Parse(tampered)!["characters"]![0]!["characterInstanceId"]!.GetValue<string>();
+
+            using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
+            var state = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
+            var kept = state!.CharacterCollection!.Characters
+                .Select(character => character.CharacterInstanceId)
+                .ToArray();
+
+            Assert.Equal(File.ReadAllText(path), tampered);
+            Assert.Equal(
+                baseline.Where(id => id != removedId).OrderBy(id => id, StringComparer.Ordinal),
+                kept.OrderBy(id => id, StringComparer.Ordinal));
+        }
+        finally
+        {
+            Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task Unknown_skill_definition_preserves_archive_and_keeps_valid_characters()
+    {
+        var path = NewPath("atb-archive-skill-");
+        try
+        {
+            var baseline = await SeedArchiveAsync(path);
+            var tampered = Transform(path, json =>
+            {
+                var node = JsonNode.Parse(json)!;
+                node["characterSkillLibraries"]![0]!["instances"]![0]!["definitionId"] = "sk_removed";
+                return node.ToJsonString();
+            });
+
+            using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
+            var state = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
+            var kept = state!.CharacterCollection!.Characters
+                .Select(character => character.CharacterInstanceId)
+                .ToArray();
+
+            Assert.Equal(File.ReadAllText(path), tampered);
+            Assert.Equal(baseline, kept);
+        }
+        finally
+        {
+            Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task Unsupported_schema_preserves_archive_and_starts_with_in_memory_starters()
+    {
+        var path = NewPath("atb-archive-schema-");
+        try
+        {
+            await SeedArchiveAsync(path);
+            var tampered = Transform(path, json =>
+            {
+                var node = JsonNode.Parse(json)!;
+                node["schemaVersion"] = 3;
+                return node.ToJsonString();
+            });
+
+            using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
+            var state = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
+
+            Assert.Equal(File.ReadAllText(path), tampered);
+            Assert.NotEmpty(state!.CharacterCollection!.Characters);
+        }
+        finally
+        {
+            Delete(path);
+        }
+    }
+
+    private static string NewPath(string prefix)
+        => Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N") + ".json");
+
+    private static void Delete(string path)
+    {
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static async Task<string[]> SeedArchiveAsync(string path)
+    {
+        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
+        var state = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
+        return state!.CharacterCollection!.Characters
+            .Select(character => character.CharacterInstanceId)
+            .ToArray();
+    }
+
+    private static string Transform(string path, Func<string, string> mutate)
+    {
+        var result = mutate(File.ReadAllText(path));
+        File.WriteAllText(path, result);
+        return result;
+    }
+}

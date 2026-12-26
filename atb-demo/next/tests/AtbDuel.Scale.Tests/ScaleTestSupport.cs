@@ -68,28 +68,34 @@ internal static class ScaleFixtures
         int maxHp = 20,
         int capacity = 6,
         int damage = 2)
-        => new()
+    {
+        return new AuthorityUnitSetup
         {
             UnitId = unitId,
             Side = side,
             Cell = cell,
-            BaseTick = baseTick,
-            MaxHp = maxHp,
-            CurrentWeapon = new DuelWeaponDefinition(
-                $"scale-w-{side}-{unitId}-current",
-                "blade",
-                0,
-                damage,
-                Range: 1),
-            ReserveWeapon = new DuelWeaponDefinition(
-                $"scale-w-{side}-{unitId}-reserve",
-                "blade",
-                -1,
-                damage + 1,
-                Range: 1),
+            Weapons = WeaponComposition.Of(
+                ScaleWeapon($"weapon:scale-{side}-{unitId}-current", $"scale-w-{side}-{unitId}-current", damage, 0, 1),
+                ScaleWeapon($"weapon:scale-{side}-{unitId}-reserve", $"scale-w-{side}-{unitId}-reserve", damage + 1, -1, 2)),
             Domain = Domain(unitId, baseTick, maxHp, capacity),
             CharacterSkillInstanceIds = [new SkillInstanceId($"scale-skill-{unitId}")],
         };
+    }
+
+    private static WeaponEquipment ScaleWeapon(string instanceId, string definitionId, int damage, int tickModifier, int ordinal)
+        => WeaponComposition.Slot(
+            new WeaponInstanceId(instanceId),
+            new WeaponDefinition(
+                definitionId,
+                definitionId,
+                "blade",
+                1,
+                1,
+                WeaponTargetMode.Single,
+                tickModifier,
+                [new WeaponDamageComponent(DamageChannel.Strike, damage)],
+                SkillSlotCapacity: 2),
+            ordinal);
 
     public static AuthoritySession CreateSixUnitSession(ulong seed, bool withOrders = false)
     {

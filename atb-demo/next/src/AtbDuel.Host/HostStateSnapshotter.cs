@@ -11,7 +11,8 @@ internal sealed record HostSessionState(
     string? AiNote,
     string? DraftId,
     PlayerSide ActiveSeat,
-    bool HotSeat);
+    bool HotSeat,
+    HostConceptSelection Concepts);
 
 /// <summary>
 /// Builds the host's owner-shaped state projection. This is the single place where the hot-seat
@@ -45,12 +46,16 @@ internal static class HostStateSnapshotter
                     document.ProducerLibrary ?? [],
                     document.WorkbenchLibrary ?? [],
                     document.OrderLibrary ?? [],
-                    document.Shapes.Shapes.Select(shape => new HostShapeDto(shape.Id.Value, shape.Name)).ToArray()),
+                    document.Shapes.Shapes.Select(shape => new HostShapeDto(shape.Id.Value, shape.Name)).ToArray(),
+                    document.ArmorLibrary),
                 null,
                 null,
                 state.HotSeat,
                 state.ActiveSeat,
-                null), state.DraftId);
+                null,
+                null,
+                null,
+                HostConceptCatalog.StateOf(state.Concepts)), state.DraftId);
         }
 
         var session = state.Session;
@@ -73,7 +78,9 @@ internal static class HostStateSnapshotter
                 true,
                 state.ActiveSeat,
                 publicPending.Side,
-                BuildTelemetry(session, ViewerScope.Spectator)), null);
+                BuildTelemetry(session, ViewerScope.Spectator),
+                null,
+                HostConceptCatalog.StateOf(state.Concepts)), null);
         }
 
         var viewer = SeatViewer(state.ActiveSeat);
@@ -112,7 +119,9 @@ internal static class HostStateSnapshotter
             state.HotSeat,
             state.ActiveSeat,
             pending?.Side,
-            BuildTelemetry(session, viewer)), draft?.DraftId);
+            BuildTelemetry(session, viewer),
+            null,
+            HostConceptCatalog.StateOf(state.Concepts)), draft?.DraftId);
     }
 
     private static HostTelemetryDto BuildTelemetry(AuthoritySession session, ViewerScope viewer)

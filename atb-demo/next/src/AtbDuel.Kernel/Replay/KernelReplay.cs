@@ -12,7 +12,10 @@ internal sealed record KernelRuleset(
     ModuleKindRegistry? Modules = null,
     IOrderActionPort? OrderActions = null,
     ITickEndObserver? TickEndObserver = null,
-    int CellsPerSide = 3)
+    BattlefieldLayout? Battlefield = null,
+    PhaseGraphLayout? PhaseGraph = null,
+    VisibilityLayout? Visibility = null,
+    RuleSetLayout? Rules = null)
 {
     public const string BaselineId = "atb-duel.kernel.r1";
 
@@ -21,6 +24,18 @@ internal sealed record KernelRuleset(
     public CapabilityRegistry EffectiveCapabilities => Capabilities ?? CapabilityRegistry.Baseline;
 
     public ModuleKindRegistry EffectiveModules => Modules ?? ModuleKindRegistry.Empty;
+
+    /// <summary>Ruleset battlefield the rebuilt match must run on; null means the default arena.</summary>
+    public BattlefieldLayout EffectiveBattlefield => Battlefield ?? BattlefieldLayout.Default;
+
+    /// <summary>Ruleset phase graph the rebuilt match must run on; null means the standard graph.</summary>
+    public PhaseGraphLayout EffectivePhaseGraph => PhaseGraph ?? PhaseGraphLayout.Default;
+
+    /// <summary>Ruleset visibility concept the rebuilt match must run on; null means the standard disclosure rules.</summary>
+    public VisibilityLayout EffectiveVisibility => Visibility ?? VisibilityLayout.Default;
+
+    /// <summary>Ruleset strategies the rebuilt match must run on; null means the standard rule set.</summary>
+    public RuleSetLayout EffectiveRuleSet => Rules ?? RuleSetLayout.Default;
 }
 
 /// <summary>Stable, match-local identity of one accepted kernel operation.</summary>
@@ -78,7 +93,14 @@ internal sealed record ReplayLog
     public required string ConfigurationDigest { get; init; }
     public required long FinalRevision { get; init; }
     public required string FinalDigest { get; init; }
-    public int CellsPerSide { get; init; } = 3;
+    /// <summary>Battlefield environment concept the match ran on; replay rebuilds the same layout.</summary>
+    public BattlefieldLayout Battlefield { get; init; } = BattlefieldLayout.Default;
+    /// <summary>Phase graph environment concept the match ran on; replay rebuilds the same stage structure.</summary>
+    public PhaseGraphLayout PhaseGraph { get; init; } = PhaseGraphLayout.Default;
+    /// <summary>Visibility environment concept the match ran on; replay rebuilds the same disclosure rules.</summary>
+    public VisibilityLayout Visibility { get; init; } = VisibilityLayout.Default;
+    /// <summary>Rule strategies the match ran on; replay rebuilds the same outcome/settlement/movement rules.</summary>
+    public RuleSetLayout Rules { get; init; } = RuleSetLayout.Default;
 }
 
 internal enum ReplayFailureCode

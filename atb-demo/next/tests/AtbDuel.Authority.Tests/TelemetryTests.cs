@@ -42,7 +42,7 @@ public sealed class TelemetryTests
                 if (seat == PlayerSide.Player0)
                 {
                     var own = session.GetView(ViewerScope.Player0).OwnUnits!.First(u => u.UnitId == 1);
-                    var readout = own.Domain.Readouts.FirstOrDefault(r => r.Feasible);
+                    var readout = own.Domain!.Readouts.FirstOrDefault(r => r.Feasible);
                     if (readout is not null)
                     {
                         steps =

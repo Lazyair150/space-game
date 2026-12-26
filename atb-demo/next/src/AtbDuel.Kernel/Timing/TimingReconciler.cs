@@ -4,14 +4,13 @@ internal sealed class TimingReconciler
 {
     private readonly TimingPolicySet _policies;
     private readonly RoundSettlementPipeline _pipeline;
-    private readonly int _cellsPerSide;
+    private readonly BattlefieldLayout _battlefield;
 
-    public TimingReconciler(TimingPolicySet policies, int cellsPerSide = 3)
+    public TimingReconciler(TimingPolicySet policies, BattlefieldLayout battlefield)
     {
-        if (cellsPerSide <= 0) throw new ArgumentOutOfRangeException(nameof(cellsPerSide));
         _policies = policies;
-        _cellsPerSide = cellsPerSide;
-        _pipeline = new RoundSettlementPipeline(policies, StartRound, cellsPerSide);
+        _battlefield = battlefield ?? throw new ArgumentNullException(nameof(battlefield));
+        _pipeline = new RoundSettlementPipeline(policies, StartRound, battlefield);
     }
 
     /// <summary>Starts a round on the working state; callers reconcile afterwards.</summary>
@@ -37,7 +36,7 @@ internal sealed class TimingReconciler
     public void Reconcile(TimingContext ctx, TimingChangeReason reason, bool allowSettlement = true)
     {
         var battle = ctx.Battle;
-        if (battle.Phase != KernelPhase.Battle)
+        if (!battle.PhaseAllows(KernelPhaseCapability.Combat))
         {
             return;
         }
@@ -110,21 +109,23 @@ internal sealed class RoundSettlementPipeline
 {
     private readonly TimingPolicySet _policies;
     private readonly Action<TimingContext> _startRound;
-    private readonly int _cellsPerSide;
+    private readonly BattlefieldLayout _battlefield;
 
-    public RoundSettlementPipeline(TimingPolicySet policies, Action<TimingContext> startRound, int cellsPerSide = 3)
+    public RoundSettlementPipeline(TimingPolicySet policies, Action<TimingContext> startRound, BattlefieldLayout battlefield)
     {
         _policies = policies;
         _startRound = startRound;
-        _cellsPerSide = cellsPerSide;
+        _battlefield = battlefield ?? throw new ArgumentNullException(nameof(battlefield));
     }
 
     /// <summary>Runs the fixed five stages; returns true when a next round was started.</summary>
     public bool Execute(TimingContext ctx, int stopTick)
     {
         var battle = ctx.Battle;
-        var settlement = new RoundSettlementContext(ctx, stopTick);
         bool IsDead(UnitState unit) => ctx.Facts.Query(StateSubjects.Unit(unit.Id)).Dead;
+        var p0Fallen = battle.Units.Any(u => u.Side == KernelSide.Player0 && IsDead(u));
+        var p1Fallen = battle.Units.Any(u => u.Side == KernelSide.Player1 && IsDead(u));
+        var settlement = new RoundSettlementContext(ctx, stopTick, p0Fallen, p1Fallen);
 
         // 1. TickStopped: core fact first, then stage hooks.
         ctx.Emit(new RoundEnded(battle.Round, stopTick));
@@ -144,39 +145,28 @@ internal sealed class RoundSettlementPipeline
 
         RunHooks(RoundSettlementStage.DefeatCleanup, settlement);
 
-        // 3. Compaction: after dead removal, survivors move toward the enemy and fill the
-        //    front cells while preserving relative order (02 §11.3):
-        //    player 0 (cells 1-3, enemy direction increasing) -> cells 3, 2, 1 in front-first order;
-        //    player 1 (cells 4-6, enemy direction decreasing) -> cells 4, 5, 6 in front-first order.
-        foreach (var side in new[] { KernelSide.Player0, KernelSide.Player1 })
-        {
-            var ordered = side == KernelSide.Player0
-                ? battle.Units.Where(u => !IsDead(u) && u.Side == side).OrderByDescending(u => battle.PositionFor(u.Id)!.Slot).ThenBy(u => u.Id).ToList()
-                : battle.Units.Where(u => !IsDead(u) && u.Side == side).OrderBy(u => battle.PositionFor(u.Id)!.Slot).ThenBy(u => u.Id).ToList();
-            var targets = side == KernelSide.Player0
-                ? Enumerable.Range(1, _cellsPerSide).Reverse().ToArray()
-                : Enumerable.Range(_cellsPerSide + 1, _cellsPerSide).ToArray();
-            var previousCells = ordered.ToDictionary(unit => unit.Id, unit => battle.PositionFor(unit.Id)!.Cell);
-            battle.CompactSide(side, ordered, targets.Take(ordered.Count).ToArray());
-            foreach (var unit in ordered)
-            {
-                var fromCell = previousCells[unit.Id];
-                var toCell = battle.PositionFor(unit.Id)!.Cell;
-                if (fromCell != toCell)
-                    ctx.Emit(new UnitAdvanced(unit.Id, fromCell, toCell));
-            }
-        }
+        // 3. Compaction: the injected movement strategy decides how survivors are arranged.
+        //    The front-first policy consumes the battlefield concept's home order and cells.
+        _policies.Compaction.Compact(ctx, _battlefield);
 
         RunHooks(RoundSettlementStage.Compaction, settlement);
 
         // 4. VictoryResolution: outcome policy decides; GameOver terminates the pipeline.
-        var outcome = _policies.Outcome.Resolve(ctx);
+        var outcome = _policies.Outcome.Resolve(settlement);
         battle.Outcome = outcome;
         settlement.Outcome = outcome;
         var gameOver = outcome != KernelOutcome.Ongoing;
         if (gameOver)
         {
-            battle.Phase = KernelPhase.GameOver;
+            // The phase graph concept owns where a decided encounter moves; a combat phase must
+            // declare an OutcomeDecided transition to a terminal phase.
+            if (!battle.PhaseGraph.TryTransition(battle.PhaseId, KernelPhaseTrigger.OutcomeDecided, out var terminalPhase))
+            {
+                throw new InvalidOperationException(
+                    $"Phase graph '{battle.PhaseGraph.Id}' has no {KernelPhaseTrigger.OutcomeDecided} transition from phase '{battle.PhaseId}'.");
+            }
+
+            battle.PhaseId = terminalPhase;
             ctx.Emit(new GameEnded(outcome));
         }
 

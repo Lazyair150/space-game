@@ -37,6 +37,11 @@ public enum PreparationRejectCode
     UnknownCharacter,
     DuplicateCharacter,
     CharacterRoleMismatch,
+    ExclusiveSkillMismatch,
+    OrderBelowMinimumTier,
+    OrderLiquidMismatch,
+    UnknownArmor,
+    DuplicateArmor,
 }
 
 /// <summary>One editable producer module instance in a prepared loadout.</summary>
@@ -60,8 +65,8 @@ public sealed record PreparationWorkbenchSelection(
 public sealed record PreparationSlotSelection(
     string RoleId,
     int Cell,
-    string CurrentWeaponId,
-    string ReserveWeaponId,
+    string? CurrentWeaponId,
+    string? ReserveWeaponId,
     IReadOnlyList<PreparationProducerSelection>? Producers = null,
     IReadOnlyList<PreparationWorkbenchSelection>? Workbenches = null,
     IReadOnlyList<string>? CharacterSkillInstanceIds = null,
@@ -69,7 +74,8 @@ public sealed record PreparationSlotSelection(
     IReadOnlyList<string>? ReserveWeaponSkillInstanceIds = null,
     string? CharacterInstanceId = null,
     string? CurrentWeaponInstanceId = null,
-    string? ReserveWeaponInstanceId = null);
+    string? ReserveWeaponInstanceId = null,
+    IReadOnlyList<string>? ArmorIds = null);
 
 /// <summary>Seat-private draft slot. Nullable selection fields mean the slot is empty.</summary>
 public sealed record PreparationDraftSlotView(
@@ -89,7 +95,9 @@ public sealed record PreparationDraftSlotView(
     string? RoleInstanceId = null,
     string? CurrentWeaponInstanceId = null,
     string? ReserveWeaponInstanceId = null,
-    string? CharacterInstanceId = null);
+    string? CharacterInstanceId = null,
+    IReadOnlyList<string>? ArmorIds = null,
+    IReadOnlyList<string>? ArmorNames = null);
 
 public sealed record PreparationRevealedSlotView(
     int UnitId,
@@ -116,8 +124,14 @@ public sealed record PreparationView(
     IReadOnlyList<PreparationRevealedSlotView> RevealedSlots,
     bool CanStartBattle,
     int MaxUnitsPerSide,
-    int CellsPerSide,
-    IReadOnlyList<PreparationSkillInstanceView>? SkillInventory = null);
+    BattlefieldDefinition Battlefield,
+    IReadOnlyList<PreparationCharacterSkillLibraryView>? CharacterSkillLibraries = null,
+    string? ProtocolId = null);
+
+/// <summary>Seat-scoped read of one character individual's owned skill library.</summary>
+public sealed record PreparationCharacterSkillLibraryView(
+    string CharacterInstanceId,
+    IReadOnlyList<PreparationSkillInstanceView> Instances);
 
 public sealed record PreparationCommandResult(
     bool Accepted,

@@ -4,8 +4,10 @@ namespace AtbDuel.Characters;
 /// Stable identity of one player-owned character individual. This is distinct from the shared
 /// RoleCoreDefinition it references and from the battle-local UnitId used by Authority.
 /// </summary>
-public readonly record struct CharacterInstanceId(string Value)
+public readonly record struct CharacterInstanceId(string Value) : IConceptIdentity
 {
+    public ConceptKind Kind => ConceptKind.Character;
+
     public override string ToString() => Value;
 }
 

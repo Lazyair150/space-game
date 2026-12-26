@@ -42,6 +42,11 @@ public sealed class SkillEquipmentTests
         Assert.Same(original, stillInInventory);
         Assert.Same(original, Assert.Single(slots.ResolveInstalled(inventory)));
         Assert.Equal("weapon:instance:1/skill-slot:1", registry.TryGetInstallation(original.Id, out var address) ? address.ToString() : null);
+        Assert.Equal(new ConceptRef(ConceptKind.Skill, original.Id.Value), slots.Slots[0].Member);
+        var installation = Assert.Single(slots.ResolveInstallations(inventory));
+        Assert.Equal("skill-slot:1", installation.SlotId);
+        Assert.Same(original, installation.Skill);
+        Assert.Equal(new ConceptRef(ConceptKind.Skill, original.Id.Value, original.DefinitionId), installation.Member);
     }
 
     [Fact]
@@ -141,11 +146,11 @@ public sealed class SkillEquipmentTests
         var roleDefinition = DomainFixtures.Role() with { SkillSlotCapacity = 1 };
         var registry = new SkillInstallationRegistry();
         var currentDefinition = new WeaponDefinition(
-            "weapon-current", "当前武器", "blade", 1, 2, 1,
-            WeaponTargetMode.Single, 0, "轻", SkillSlotCapacity: 1);
+            "weapon-current", "当前武器", "blade", 1, 1,
+            WeaponTargetMode.Single, 0, [new WeaponDamageComponent(DamageChannel.Strike, 2)], SkillSlotCapacity: 1);
         var reserveDefinition = new WeaponDefinition(
-            "weapon-reserve", "备用武器", "blade", 1, 3, 2,
-            WeaponTargetMode.Single, 0, "重", SkillSlotCapacity: 1);
+            "weapon-reserve", "备用武器", "blade", 1, 2,
+            WeaponTargetMode.Single, 0, [new WeaponDamageComponent(DamageChannel.Strike, 3)], SkillSlotCapacity: 1);
         var currentWeapon = new WeaponInstance(new WeaponInstanceId("weapon-instance-current"), currentDefinition, registry);
         var reserveWeapon = new WeaponInstance(new WeaponInstanceId("weapon-instance-reserve"), reserveDefinition, registry);
         using var domain = CharacterDomain.Create(DomainFixtures.Setup(role: roleDefinition), V3DomainBackendFactory.Default);

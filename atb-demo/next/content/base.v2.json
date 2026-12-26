@@ -1,7 +1,7 @@
 {
-  "contentVersion": "2.8.0",
+  "contentVersion": "2.11.0",
   "packId": "base",
-  "version": "2.8.0",
+  "version": "2.11.0",
   "weaponCategories": [
     {
       "id": "axe_hammer",
@@ -32,6 +32,11 @@
       "id": "hidden_weapon",
       "name": "暗器",
       "note": "武器类别：暗器"
+    },
+    {
+      "id": "staff",
+      "name": "法杖",
+      "note": "武器类别：法杖（魔法武器）"
     }
   ],
   "weapons": [
@@ -40,233 +45,447 @@
       "name": "开山斧",
       "category": "axe_hammer",
       "hitCount": 1,
-      "damagePerHit": 3,
       "range": 1,
       "targetMode": "Single",
       "tickModifier": 3,
-      "weight": "重",
       "note": "开山大斧，沉如磐石，tick 上限 +3",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Strike",
+          "amount": 3
+        }
+      ]
     },
     {
       "id": "w02",
       "name": "碎岩锤",
       "category": "axe_hammer",
       "hitCount": 2,
-      "damagePerHit": 1,
       "range": 1,
       "targetMode": "Single",
       "tickModifier": 3,
-      "weight": "重",
       "note": "大锤沉重，tick 上限 +3",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Strike",
+          "amount": 1
+        }
+      ]
     },
     {
       "id": "w03",
       "name": "青锋剑",
       "category": "sword_blade",
       "hitCount": 2,
-      "damagePerHit": 1,
       "range": 1,
       "targetMode": "Single",
       "tickModifier": 0,
-      "weight": "中",
       "note": "剑身适中，tick 上限不变",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Slash",
+          "amount": 1
+        }
+      ]
     },
     {
       "id": "w04",
       "name": "大环刀",
       "category": "sword_blade",
       "hitCount": 1,
-      "damagePerHit": 3,
       "range": 1,
       "targetMode": "Single",
       "tickModifier": 2,
-      "weight": "重",
       "note": "大环厚重，tick 上限 +2",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Slash",
+          "amount": 3
+        }
+      ]
     },
     {
       "id": "w05",
       "name": "柳叶匕",
       "category": "short_weapon",
       "hitCount": 3,
-      "damagePerHit": 1,
       "range": 1,
       "targetMode": "Single",
       "tickModifier": -3,
-      "weight": "轻",
       "note": "匕首轻灵，tick 上限 -3，出手极快",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Slash",
+          "amount": 1
+        }
+      ]
     },
     {
       "id": "w06",
       "name": "峨眉刺",
       "category": "short_weapon",
       "hitCount": 2,
-      "damagePerHit": 1,
       "range": 2,
       "targetMode": "Single",
       "tickModifier": -2,
-      "weight": "轻",
       "note": "短刺轻巧，tick 上限 -2",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Strike",
+          "amount": 1
+        }
+      ]
     },
     {
       "id": "w07",
       "name": "丈八枪",
       "category": "long_weapon",
       "hitCount": 1,
-      "damagePerHit": 2,
       "range": 2,
       "targetMode": "Single",
       "tickModifier": 2,
-      "weight": "重",
       "note": "丈八长枪沉滞，tick 上限 +2",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Strike",
+          "amount": 2
+        }
+      ]
     },
     {
       "id": "w08",
       "name": "梅花枪",
       "category": "long_weapon",
       "hitCount": 2,
-      "damagePerHit": 1,
       "range": 3,
       "targetMode": "Single",
       "tickModifier": 1,
-      "weight": "偏重",
       "note": "长枪略沉，tick 上限 +1",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Strike",
+          "amount": 1
+        }
+      ]
     },
     {
       "id": "w09",
       "name": "角弓",
       "category": "bow_crossbow",
-      "hitCount": 2,
-      "damagePerHit": 1,
+      "hitCount": 1,
       "range": 3,
       "targetMode": "Group",
       "tickModifier": 0,
-      "weight": "中",
       "note": "角弓适中，tick 上限不变",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Strike",
+          "amount": 2
+        }
+      ]
     },
     {
       "id": "w10",
       "name": "连珠弩",
       "category": "bow_crossbow",
-      "hitCount": 2,
-      "damagePerHit": 1,
+      "hitCount": 1,
       "range": 4,
       "targetMode": "Group",
       "tickModifier": 2,
-      "weight": "重",
       "note": "连弩笨重，tick 上限 +2",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Strike",
+          "amount": 2
+        }
+      ]
     },
     {
       "id": "w11",
       "name": "链子锤",
       "category": "hidden_weapon",
-      "hitCount": 2,
-      "damagePerHit": 1,
+      "hitCount": 1,
       "range": 2,
       "targetMode": "Random",
       "tickModifier": 3,
-      "weight": "重",
       "note": "链锤沉滞，tick 上限 +3",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Strike",
+          "amount": 2
+        }
+      ]
     },
     {
       "id": "w12",
       "name": "袖里镖",
       "category": "hidden_weapon",
-      "hitCount": 2,
-      "damagePerHit": 1,
+      "hitCount": 1,
       "range": 2,
       "targetMode": "Random",
       "tickModifier": -2,
-      "weight": "轻",
       "note": "袖镖轻巧，tick 上限 -2",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Strike",
+          "amount": 2
+        }
+      ]
     },
     {
       "id": "w13",
       "name": "裂石斧",
       "category": "axe_hammer",
       "hitCount": 1,
-      "damagePerHit": 2,
       "range": 2,
       "targetMode": "Single",
       "tickModifier": 2,
-      "weight": "重",
       "note": "石斧沉重，tick 上限 +2",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Strike",
+          "amount": 2
+        }
+      ]
     },
     {
       "id": "w14",
       "name": "雁翎刀",
       "category": "sword_blade",
       "hitCount": 2,
-      "damagePerHit": 1,
       "range": 2,
       "targetMode": "Single",
       "tickModifier": -1,
-      "weight": "轻",
       "note": "雁翎刀轻灵，tick 上限 -1",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Slash",
+          "amount": 1
+        }
+      ]
     },
     {
       "id": "w15",
       "name": "鱼肠剑",
       "category": "short_weapon",
       "hitCount": 1,
-      "damagePerHit": 3,
       "range": 1,
       "targetMode": "Single",
       "tickModifier": -2,
-      "weight": "轻",
       "note": "鱼肠短剑轻捷，tick 上限 -2",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Slash",
+          "amount": 3
+        }
+      ]
     },
     {
       "id": "w16",
       "name": "点钢枪",
       "category": "long_weapon",
       "hitCount": 2,
-      "damagePerHit": 1,
       "range": 2,
       "targetMode": "Single",
       "tickModifier": 1,
-      "weight": "偏重",
       "note": "钢枪略沉，tick 上限 +1",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Strike",
+          "amount": 1
+        }
+      ]
     },
     {
       "id": "w17",
       "name": "铁胎弓",
       "category": "bow_crossbow",
       "hitCount": 1,
-      "damagePerHit": 1,
       "range": 5,
       "targetMode": "Group",
       "tickModifier": 2,
-      "weight": "重",
       "note": "铁胎硬弓沉重，tick 上限 +2",
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Strike",
+          "amount": 1
+        }
+      ]
     },
     {
       "id": "w18",
       "name": "透骨钉",
       "category": "hidden_weapon",
       "hitCount": 1,
-      "damagePerHit": 2,
       "range": 3,
       "targetMode": "Random",
       "tickModifier": -1,
-      "weight": "轻",
       "note": "透骨钉轻细，tick 上限 -1",
+      "skillSlotCapacity": 2,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 500,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Strike",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "id": "w19",
+      "name": "炎纹刀",
+      "category": "sword_blade",
+      "hitCount": 2,
+      "range": 1,
+      "targetMode": "Single",
+      "tickModifier": 0,
+      "attackKind": "Physical",
+      "physicalCoefficientBasisPoints": 600,
+      "magicCoefficientBasisPoints": 0,
+      "damagePanel": [
+        {
+          "channel": "Slash",
+          "amount": 2
+        },
+        {
+          "channel": "Fire",
+          "amount": 1
+        }
+      ],
+      "note": "元素变体：斩击 2 + 火焰 1",
+      "skillSlotCapacity": 2,
+      "segmentMultipliersBasisPoints": [
+        5500,
+        5500
+      ]
+    },
+    {
+      "id": "w20",
+      "name": "青木法杖",
+      "category": "staff",
+      "hitCount": 1,
+      "range": 3,
+      "targetMode": "Single",
+      "tickModifier": 2,
+      "attackKind": "Magic",
+      "physicalCoefficientBasisPoints": 0,
+      "magicCoefficientBasisPoints": 500,
+      "damagePanel": [
+        {
+          "channel": "Wood",
+          "amount": 3
+        }
+      ],
+      "note": "魔法武器：木",
+      "skillSlotCapacity": 2
+    },
+    {
+      "id": "w21",
+      "name": "离火法杖",
+      "category": "staff",
+      "hitCount": 1,
+      "range": 3,
+      "targetMode": "Single",
+      "tickModifier": 2,
+      "attackKind": "Magic",
+      "physicalCoefficientBasisPoints": 0,
+      "magicCoefficientBasisPoints": 600,
+      "damagePanel": [
+        {
+          "channel": "Fire",
+          "amount": 4
+        }
+      ],
+      "note": "魔法武器：火",
+      "skillSlotCapacity": 2
+    },
+    {
+      "id": "w22",
+      "name": "玄水法杖",
+      "category": "staff",
+      "hitCount": 1,
+      "range": 3,
+      "targetMode": "Single",
+      "tickModifier": 2,
+      "attackKind": "Magic",
+      "physicalCoefficientBasisPoints": 0,
+      "magicCoefficientBasisPoints": 500,
+      "damagePanel": [
+        {
+          "channel": "Water",
+          "amount": 3
+        }
+      ],
+      "note": "魔法武器：水",
       "skillSlotCapacity": 2
     }
   ],
@@ -287,7 +506,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Single",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 5
+            }
+          ]
         },
         {
           "level": 2,
@@ -298,7 +523,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Single",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 7
+            }
+          ]
         },
         {
           "level": 3,
@@ -309,7 +540,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Single",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 9
+            }
+          ]
         }
       ]
     },
@@ -329,7 +566,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Group",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Slash",
+              "amount": 3
+            }
+          ]
         },
         {
           "level": 2,
@@ -340,7 +583,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Group",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Slash",
+              "amount": 5
+            }
+          ]
         },
         {
           "level": 3,
@@ -351,7 +600,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Group",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Slash",
+              "amount": 7
+            }
+          ]
         }
       ]
     },
@@ -371,7 +626,13 @@
           "effect": "Heal",
           "targetSide": "Ally",
           "targetMode": "Single",
-          "allowSelf": true
+          "allowSelf": true,
+          "effects": [
+            {
+              "channel": null,
+              "amount": -5
+            }
+          ]
         },
         {
           "level": 2,
@@ -382,7 +643,13 @@
           "effect": "Heal",
           "targetSide": "Ally",
           "targetMode": "Single",
-          "allowSelf": true
+          "allowSelf": true,
+          "effects": [
+            {
+              "channel": null,
+              "amount": -7
+            }
+          ]
         },
         {
           "level": 3,
@@ -393,7 +660,13 @@
           "effect": "Heal",
           "targetSide": "Ally",
           "targetMode": "Single",
-          "allowSelf": true
+          "allowSelf": true,
+          "effects": [
+            {
+              "channel": null,
+              "amount": -9
+            }
+          ]
         }
       ]
     },
@@ -413,7 +686,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Single",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 4
+            }
+          ]
         },
         {
           "level": 2,
@@ -424,7 +703,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Single",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 6
+            }
+          ]
         },
         {
           "level": 3,
@@ -435,7 +720,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Single",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 8
+            }
+          ]
         }
       ]
     },
@@ -455,7 +746,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Group",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 2
+            }
+          ]
         },
         {
           "level": 2,
@@ -466,7 +763,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Group",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 4
+            }
+          ]
         },
         {
           "level": 3,
@@ -477,7 +780,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Group",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 6
+            }
+          ]
         }
       ]
     },
@@ -497,7 +806,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Random",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 3
+            }
+          ]
         },
         {
           "level": 2,
@@ -508,7 +823,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Random",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 5
+            }
+          ]
         },
         {
           "level": 3,
@@ -519,7 +840,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Random",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 7
+            }
+          ]
         }
       ]
     },
@@ -539,7 +866,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Single",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 4
+            }
+          ]
         },
         {
           "level": 2,
@@ -550,7 +883,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Single",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 6
+            }
+          ]
         },
         {
           "level": 3,
@@ -561,7 +900,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Single",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 8
+            }
+          ]
         }
       ]
     },
@@ -581,7 +926,13 @@
           "effect": "Heal",
           "targetSide": "Ally",
           "targetMode": "Single",
-          "allowSelf": true
+          "allowSelf": true,
+          "effects": [
+            {
+              "channel": null,
+              "amount": -3
+            }
+          ]
         },
         {
           "level": 2,
@@ -592,7 +943,13 @@
           "effect": "Heal",
           "targetSide": "Ally",
           "targetMode": "Single",
-          "allowSelf": true
+          "allowSelf": true,
+          "effects": [
+            {
+              "channel": null,
+              "amount": -5
+            }
+          ]
         },
         {
           "level": 3,
@@ -603,7 +960,13 @@
           "effect": "Heal",
           "targetSide": "Ally",
           "targetMode": "Single",
-          "allowSelf": true
+          "allowSelf": true,
+          "effects": [
+            {
+              "channel": null,
+              "amount": -7
+            }
+          ]
         }
       ]
     },
@@ -623,7 +986,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Random",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Slash",
+              "amount": 2
+            }
+          ]
         },
         {
           "level": 2,
@@ -634,7 +1003,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Random",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Slash",
+              "amount": 4
+            }
+          ]
         },
         {
           "level": 3,
@@ -645,7 +1020,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Random",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Slash",
+              "amount": 6
+            }
+          ]
         }
       ]
     },
@@ -665,7 +1046,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Group",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 2
+            }
+          ]
         },
         {
           "level": 2,
@@ -676,7 +1063,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Group",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 4
+            }
+          ]
         },
         {
           "level": 3,
@@ -687,7 +1080,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Group",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 6
+            }
+          ]
         }
       ]
     },
@@ -707,7 +1106,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Single",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 4
+            }
+          ]
         },
         {
           "level": 2,
@@ -718,7 +1123,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Single",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 6
+            }
+          ]
         },
         {
           "level": 3,
@@ -729,7 +1140,13 @@
           "effect": "Damage",
           "targetSide": "Enemy",
           "targetMode": "Single",
-          "allowSelf": false
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 8
+            }
+          ]
         }
       ]
     },
@@ -749,7 +1166,13 @@
           "effect": "Heal",
           "targetSide": "Ally",
           "targetMode": "Group",
-          "allowSelf": true
+          "allowSelf": true,
+          "effects": [
+            {
+              "channel": null,
+              "amount": -2
+            }
+          ]
         },
         {
           "level": 2,
@@ -760,7 +1183,13 @@
           "effect": "Heal",
           "targetSide": "Ally",
           "targetMode": "Group",
-          "allowSelf": true
+          "allowSelf": true,
+          "effects": [
+            {
+              "channel": null,
+              "amount": -4
+            }
+          ]
         },
         {
           "level": 3,
@@ -771,8 +1200,692 @@
           "effect": "Heal",
           "targetSide": "Ally",
           "targetMode": "Group",
-          "allowSelf": true
+          "allowSelf": true,
+          "effects": [
+            {
+              "channel": null,
+              "amount": -6
+            }
+          ]
         }
+      ]
+    },
+    {
+      "id": "sk_sig_c01",
+      "name": "撼山",
+      "category": "axe_hammer",
+      "kind": "Character",
+      "note": "铁摩专属：一斧横扫身侧所有敌人。",
+      "powerTiers": [
+        {
+          "level": 1,
+          "minimumTotalJars": 2,
+          "value": 4,
+          "maxTargets": 1,
+          "range": 1,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 4
+            },
+            {
+              "channel": "Earth",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 6,
+          "maxTargets": 1,
+          "range": 1,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 6
+            },
+            {
+              "channel": "Earth",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 8,
+          "maxTargets": 1,
+          "range": 1,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 8
+            },
+            {
+              "channel": "Earth",
+              "amount": 1
+            }
+          ]
+        }
+      ],
+      "exclusiveRoleIds": [
+        "c01"
+      ]
+    },
+    {
+      "id": "sk_sig_c02",
+      "name": "镇岳",
+      "category": "axe_hammer",
+      "kind": "Character",
+      "note": "石敢当专属：重斧压阵，点名两名敌人。",
+      "powerTiers": [
+        {
+          "level": 1,
+          "minimumTotalJars": 2,
+          "value": 3,
+          "maxTargets": 2,
+          "range": 1,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 3
+            }
+          ]
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 5,
+          "maxTargets": 2,
+          "range": 1,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 5
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 7,
+          "maxTargets": 2,
+          "range": 1,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 7
+            }
+          ]
+        }
+      ],
+      "exclusiveRoleIds": [
+        "c02"
+      ]
+    },
+    {
+      "id": "sk_sig_c03",
+      "name": "裂地",
+      "category": "axe_hammer",
+      "kind": "Character",
+      "note": "雷破天专属：四格外的单点贯穿。",
+      "powerTiers": [
+        {
+          "level": 1,
+          "minimumTotalJars": 2,
+          "value": 5,
+          "maxTargets": 1,
+          "range": 4,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Single",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 5
+            }
+          ]
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 7,
+          "maxTargets": 1,
+          "range": 4,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Single",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 7
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 9,
+          "maxTargets": 1,
+          "range": 4,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Single",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 9
+            }
+          ]
+        }
+      ],
+      "exclusiveRoleIds": [
+        "c03"
+      ]
+    },
+    {
+      "id": "sk_sig_c04",
+      "name": "穿云",
+      "category": "long_weapon",
+      "kind": "Character",
+      "note": "赵长风专属：一枪贯穿两名远距目标。",
+      "powerTiers": [
+        {
+          "level": 1,
+          "minimumTotalJars": 2,
+          "value": 4,
+          "maxTargets": 2,
+          "range": 3,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 4
+            },
+            {
+              "channel": "Metal",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 6,
+          "maxTargets": 2,
+          "range": 3,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 6
+            },
+            {
+              "channel": "Metal",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 8,
+          "maxTargets": 2,
+          "range": 3,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 8
+            },
+            {
+              "channel": "Metal",
+              "amount": 1
+            }
+          ]
+        }
+      ],
+      "exclusiveRoleIds": [
+        "c04"
+      ]
+    },
+    {
+      "id": "sk_sig_c05",
+      "name": "化霜",
+      "category": "sword_blade",
+      "kind": "Character",
+      "note": "梅映雪专属：同时治愈两名友军。",
+      "powerTiers": [
+        {
+          "level": 1,
+          "minimumTotalJars": 2,
+          "value": 3,
+          "maxTargets": 2,
+          "range": 3,
+          "effect": "Heal",
+          "targetSide": "Ally",
+          "targetMode": "Group",
+          "allowSelf": true,
+          "effects": [
+            {
+              "channel": null,
+              "amount": -3
+            }
+          ]
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 5,
+          "maxTargets": 2,
+          "range": 3,
+          "effect": "Heal",
+          "targetSide": "Ally",
+          "targetMode": "Group",
+          "allowSelf": true,
+          "effects": [
+            {
+              "channel": null,
+              "amount": -5
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 7,
+          "maxTargets": 2,
+          "range": 3,
+          "effect": "Heal",
+          "targetSide": "Ally",
+          "targetMode": "Group",
+          "allowSelf": true,
+          "effects": [
+            {
+              "channel": null,
+              "amount": -7
+            }
+          ]
+        }
+      ],
+      "exclusiveRoleIds": [
+        "c05"
+      ]
+    },
+    {
+      "id": "sk_sig_c06",
+      "name": "疾影",
+      "category": "short_weapon",
+      "kind": "Character",
+      "note": "燕轻掠专属：贴身随机两击。",
+      "powerTiers": [
+        {
+          "level": 1,
+          "minimumTotalJars": 2,
+          "value": 3,
+          "maxTargets": 2,
+          "range": 1,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Slash",
+              "amount": 3
+            }
+          ]
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 4,
+          "maxTargets": 2,
+          "range": 1,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Slash",
+              "amount": 4
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 6,
+          "maxTargets": 2,
+          "range": 1,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Slash",
+              "amount": 6
+            }
+          ]
+        }
+      ],
+      "exclusiveRoleIds": [
+        "c06"
+      ]
+    },
+    {
+      "id": "sk_sig_c07",
+      "name": "乱锋",
+      "category": "sword_blade",
+      "kind": "Character",
+      "note": "柳三变专属：中距随机连击两名敌人。",
+      "powerTiers": [
+        {
+          "level": 1,
+          "minimumTotalJars": 2,
+          "value": 3,
+          "maxTargets": 2,
+          "range": 2,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Slash",
+              "amount": 3
+            },
+            {
+              "channel": "Fire",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 5,
+          "maxTargets": 2,
+          "range": 2,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Slash",
+              "amount": 5
+            },
+            {
+              "channel": "Fire",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 7,
+          "maxTargets": 2,
+          "range": 2,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Slash",
+              "amount": 7
+            },
+            {
+              "channel": "Fire",
+              "amount": 1
+            }
+          ]
+        }
+      ],
+      "exclusiveRoleIds": [
+        "c07"
+      ]
+    },
+    {
+      "id": "sk_sig_c08",
+      "name": "落日",
+      "category": "bow_crossbow",
+      "kind": "Character",
+      "note": "花无缺专属：五格外贯穿两名目标。",
+      "powerTiers": [
+        {
+          "level": 1,
+          "minimumTotalJars": 2,
+          "value": 4,
+          "maxTargets": 2,
+          "range": 5,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 4
+            }
+          ]
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 6,
+          "maxTargets": 2,
+          "range": 5,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 6
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 8,
+          "maxTargets": 2,
+          "range": 5,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Group",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 8
+            }
+          ]
+        }
+      ],
+      "exclusiveRoleIds": [
+        "c08"
+      ]
+    },
+    {
+      "id": "sk_sig_c09",
+      "name": "雁阵",
+      "category": "bow_crossbow",
+      "kind": "Character",
+      "note": "云中鹤专属：五格外随机一击。",
+      "powerTiers": [
+        {
+          "level": 1,
+          "minimumTotalJars": 2,
+          "value": 4,
+          "maxTargets": 1,
+          "range": 5,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 4
+            }
+          ]
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 6,
+          "maxTargets": 1,
+          "range": 5,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 6
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 8,
+          "maxTargets": 1,
+          "range": 5,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 8
+            }
+          ]
+        }
+      ],
+      "exclusiveRoleIds": [
+        "c09"
+      ]
+    },
+    {
+      "id": "sk_sig_c10",
+      "name": "淬影",
+      "category": "hidden_weapon",
+      "kind": "Character",
+      "note": "袖中客专属：四格外随机一击。",
+      "powerTiers": [
+        {
+          "level": 1,
+          "minimumTotalJars": 2,
+          "value": 3,
+          "maxTargets": 1,
+          "range": 4,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 3
+            },
+            {
+              "channel": "Water",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "level": 2,
+          "minimumTotalJars": 4,
+          "value": 5,
+          "maxTargets": 1,
+          "range": 4,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 5
+            },
+            {
+              "channel": "Water",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "level": 3,
+          "minimumTotalJars": 6,
+          "value": 7,
+          "maxTargets": 1,
+          "range": 4,
+          "effect": "Damage",
+          "targetSide": "Enemy",
+          "targetMode": "Random",
+          "allowSelf": false,
+          "effects": [
+            {
+              "channel": "Strike",
+              "amount": 7
+            },
+            {
+              "channel": "Water",
+              "amount": 1
+            }
+          ]
+        }
+      ],
+      "exclusiveRoleIds": [
+        "c10"
       ]
     }
   ],
@@ -813,7 +1926,6 @@
   },
   "ruleset": {
     "cellsPerSide": 3,
-    "handSize": 6,
     "weaponsPerUnit": 2,
     "orderSchedulerBudget": 64
   },
@@ -1235,6 +2347,107 @@
       ]
     }
   ],
+  "armorLibrary": [
+    {
+      "id": "armor_iron_plate",
+      "name": "玄铁甲",
+      "physicalArmor": 6,
+      "magicArmor": 0,
+      "channelResistances": [
+        {
+          "channel": "Strike",
+          "bonusBasisPoints": 2500
+        },
+        {
+          "channel": "Slash",
+          "bonusBasisPoints": 1500
+        }
+      ],
+      "note": "物理甲：偏重打击防护"
+    },
+    {
+      "id": "armor_leather",
+      "name": "轻皮甲",
+      "physicalArmor": 4,
+      "magicArmor": 0,
+      "channelResistances": [
+        {
+          "channel": "Strike",
+          "bonusBasisPoints": 1500
+        },
+        {
+          "channel": "Slash",
+          "bonusBasisPoints": 2000
+        }
+      ],
+      "note": "物理甲：偏重斩击防护"
+    },
+    {
+      "id": "armor_wood",
+      "name": "青木护符",
+      "physicalArmor": 0,
+      "magicArmor": 3,
+      "channelResistances": [
+        {
+          "channel": "Wood",
+          "bonusBasisPoints": 3000
+        }
+      ],
+      "note": "元素甲：木"
+    },
+    {
+      "id": "armor_fire",
+      "name": "离火护符",
+      "physicalArmor": 0,
+      "magicArmor": 3,
+      "channelResistances": [
+        {
+          "channel": "Fire",
+          "bonusBasisPoints": 3000
+        }
+      ],
+      "note": "元素甲：火"
+    },
+    {
+      "id": "armor_earth",
+      "name": "厚土护符",
+      "physicalArmor": 0,
+      "magicArmor": 3,
+      "channelResistances": [
+        {
+          "channel": "Earth",
+          "bonusBasisPoints": 3000
+        }
+      ],
+      "note": "元素甲：土"
+    },
+    {
+      "id": "armor_metal",
+      "name": "庚金护符",
+      "physicalArmor": 0,
+      "magicArmor": 3,
+      "channelResistances": [
+        {
+          "channel": "Metal",
+          "bonusBasisPoints": 3000
+        }
+      ],
+      "note": "元素甲：金"
+    },
+    {
+      "id": "armor_water",
+      "name": "玄水护符",
+      "physicalArmor": 0,
+      "magicArmor": 3,
+      "channelResistances": [
+        {
+          "channel": "Water",
+          "bonusBasisPoints": 3000
+        }
+      ],
+      "note": "元素甲：水"
+    }
+  ],
   "roles": [
     {
       "id": "c01",
@@ -1258,9 +2471,15 @@
         ],
         "workbenchId": "wb.main.wood",
         "currentWeaponId": "w01",
-        "reserveWeaponId": "w02"
+        "reserveWeaponId": "w02",
+        "armorIds": [
+          "armor_iron_plate",
+          "armor_wood"
+        ]
       },
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "physicalAttack": 10,
+      "magicAttack": 4
     },
     {
       "id": "c02",
@@ -1284,9 +2503,15 @@
         ],
         "workbenchId": "wb.main.fire",
         "currentWeaponId": "w02",
-        "reserveWeaponId": "w03"
+        "reserveWeaponId": "w03",
+        "armorIds": [
+          "armor_iron_plate",
+          "armor_fire"
+        ]
       },
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "physicalAttack": 9,
+      "magicAttack": 4
     },
     {
       "id": "c03",
@@ -1310,9 +2535,15 @@
         ],
         "workbenchId": "wb.main.earth",
         "currentWeaponId": "w03",
-        "reserveWeaponId": "w04"
+        "reserveWeaponId": "w04",
+        "armorIds": [
+          "armor_iron_plate",
+          "armor_earth"
+        ]
       },
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "physicalAttack": 8,
+      "magicAttack": 5
     },
     {
       "id": "c04",
@@ -1336,9 +2567,15 @@
         ],
         "workbenchId": "wb.main.fire",
         "currentWeaponId": "w08",
-        "reserveWeaponId": "w14"
+        "reserveWeaponId": "w14",
+        "armorIds": [
+          "armor_leather",
+          "armor_metal"
+        ]
       },
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "physicalAttack": 9,
+      "magicAttack": 6
     },
     {
       "id": "c05",
@@ -1348,7 +2585,8 @@
       "baseTick": 8,
       "weaponCategories": [
         "sword_blade",
-        "short_weapon"
+        "short_weapon",
+        "staff"
       ],
       "world": {
         "shape": "water",
@@ -1362,9 +2600,15 @@
         ],
         "workbenchId": "wb.main.wood",
         "currentWeaponId": "w14",
-        "reserveWeaponId": "w15"
+        "reserveWeaponId": "w15",
+        "armorIds": [
+          "armor_leather",
+          "armor_water"
+        ]
       },
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "physicalAttack": 7,
+      "magicAttack": 9
     },
     {
       "id": "c06",
@@ -1388,9 +2632,15 @@
         ],
         "workbenchId": "wb.main.wood",
         "currentWeaponId": "w18",
-        "reserveWeaponId": "w05"
+        "reserveWeaponId": "w05",
+        "armorIds": [
+          "armor_leather",
+          "armor_wood"
+        ]
       },
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "physicalAttack": 8,
+      "magicAttack": 6
     },
     {
       "id": "c07",
@@ -1414,9 +2664,15 @@
         ],
         "workbenchId": "wb.main.fire",
         "currentWeaponId": "w03",
-        "reserveWeaponId": "w04"
+        "reserveWeaponId": "w04",
+        "armorIds": [
+          "armor_leather",
+          "armor_fire"
+        ]
       },
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "physicalAttack": 7,
+      "magicAttack": 8
     },
     {
       "id": "c08",
@@ -1440,9 +2696,15 @@
         ],
         "workbenchId": "wb.main.earth",
         "currentWeaponId": "w08",
-        "reserveWeaponId": "w09"
+        "reserveWeaponId": "w09",
+        "armorIds": [
+          "armor_leather",
+          "armor_earth"
+        ]
       },
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "physicalAttack": 7,
+      "magicAttack": 8
     },
     {
       "id": "c09",
@@ -1452,7 +2714,8 @@
       "baseTick": 8,
       "weaponCategories": [
         "bow_crossbow",
-        "hidden_weapon"
+        "hidden_weapon",
+        "staff"
       ],
       "world": {
         "shape": "metal",
@@ -1466,9 +2729,15 @@
         ],
         "workbenchId": "wb.main.fire",
         "currentWeaponId": "w11",
-        "reserveWeaponId": "w12"
+        "reserveWeaponId": "w12",
+        "armorIds": [
+          "armor_leather",
+          "armor_metal"
+        ]
       },
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "physicalAttack": 6,
+      "magicAttack": 9
     },
     {
       "id": "c10",
@@ -1478,7 +2747,8 @@
       "baseTick": 7,
       "weaponCategories": [
         "hidden_weapon",
-        "short_weapon"
+        "short_weapon",
+        "staff"
       ],
       "world": {
         "shape": "water",
@@ -1492,9 +2762,15 @@
         ],
         "workbenchId": "wb.main.wood",
         "currentWeaponId": "w12",
-        "reserveWeaponId": "w15"
+        "reserveWeaponId": "w15",
+        "armorIds": [
+          "armor_leather",
+          "armor_water"
+        ]
       },
-      "skillSlotCapacity": 2
+      "skillSlotCapacity": 2,
+      "physicalAttack": 8,
+      "magicAttack": 7
     }
   ]
 }

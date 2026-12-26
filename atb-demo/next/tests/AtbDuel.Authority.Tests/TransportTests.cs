@@ -262,7 +262,7 @@ public sealed class TransportTests
         var p1Sync = Send(p1, Resync());
         Assert.Equal(ServerMessageKind.Sync, p1Sync.Kind);
         Assert.Equal(ViewerScope.Player1, p1Sync.Viewer);
-        Assert.Null(p1Sync.View!.OwnUnits!.Single(u => u.UnitId == 2).Domain.FrozenReason);
+        Assert.Null(p1Sync.View!.OwnUnits!.Single(u => u.UnitId == 2).Domain!.FrozenReason);
         var p1SyncJson = AuthorityFixtures.Json(p1Sync);
         Assert.DoesNotContain(P0Secret, p1SyncJson, StringComparison.Ordinal);
         Assert.DoesNotContain(P0Reserve, p1SyncJson, StringComparison.Ordinal);

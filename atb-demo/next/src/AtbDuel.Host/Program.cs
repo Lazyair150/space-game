@@ -112,7 +112,11 @@ app.MapGet("/api/meta", (HostContentRuntime content) => Results.Ok(new HostMetaD
             weapon.Range,
             weapon.TargetMode.ToString(),
             weapon.TickModifier,
-            weapon.SkillSlotCapacity)).ToArray(),
+            weapon.SkillSlotCapacity,
+            weapon.AttackKind.ToString(),
+            weapon.Panel.Select(component => new HostCatalogDamageComponentDto(component.Channel.ToString(), component.Amount)).ToArray(),
+            weapon.PhysicalCoefficientBasisPoints,
+            weapon.MagicCoefficientBasisPoints)).ToArray(),
         content.Document.Skills.Select(skill => new HostCatalogSkillDto(
             skill.Id,
             skill.Name,
@@ -130,9 +134,13 @@ app.MapGet("/api/meta", (HostContentRuntime content) => Results.Ok(new HostMetaD
                     tier.Effect.ToString(),
                     tier.TargetSide.ToString(),
                     tier.TargetMode.ToString(),
-                    tier.AllowSelf))
-                .ToArray())).ToArray(),
-        content.Document.Roles.Select(role => new HostCatalogRoleDto(role.Id, role.Name)).ToArray()))));
+                    tier.AllowSelf,
+                    tier.EffectiveEffects.Select(component => new HostCatalogSkillEffectDto(
+                        component.Channel?.ToString(), component.Amount)).ToArray()))
+                .ToArray(),
+            skill.ExclusiveRoleIds)).ToArray(),
+        content.Document.Roles.Select(role => new HostCatalogRoleDto(role.Id, role.Name)).ToArray()),
+    HostConceptCatalog.Descriptors)));
 
 app.MapGet("/api/state", (LocalDuelLoop host) => Results.Ok(host.GetState()));
 
@@ -219,6 +227,32 @@ app.MapPost("/api/collection/create", (HostCharacterCreateRequest request, Local
     try
     {
         return Results.Ok(host.CreateCharacter(request));
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+    catch (InvalidOperationException exception)
+    {
+        return Results.Conflict(new { error = exception.Message });
+    }
+});
+
+app.MapPost("/api/concepts", (HostConceptSelectionRequest request, LocalDuelLoop host) =>
+{
+    if (request is null)
+    {
+        return Results.BadRequest(new { error = "Concept selection body is required." });
+    }
+
+    if (request.Revision is null)
+    {
+        return Results.BadRequest(new { error = "Preparation revision is required." });
+    }
+
+    try
+    {
+        return Results.Ok(host.ApplyConcepts(request));
     }
     catch (ArgumentException exception)
     {

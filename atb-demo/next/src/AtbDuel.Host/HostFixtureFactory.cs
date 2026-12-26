@@ -133,29 +133,35 @@ internal static class HostFixtureFactory
             UnitId = unitId,
             Side = side,
             Cell = cell,
-            BaseTick = baseTick,
-            MaxHp = maxHp,
             Hp = maxHp,
-            RoleInstanceId = $"character:fixture-{unitId}",
-            CurrentWeaponInstanceId = $"weapon:fixture-{unitId}-current",
-            ReserveWeaponInstanceId = $"weapon:fixture-{unitId}-reserve",
-            CurrentWeapon = new DuelWeaponDefinition(
-                $"w-{unitId}-current",
-                "blade",
-                TickModifier: -1,
-                DamagePerHit: 2,
-                HitCount: 1,
-                Range: 6),
-            ReserveWeapon = new DuelWeaponDefinition(
-                $"w-{unitId}-reserve",
-                "blade",
-                TickModifier: 0,
-                DamagePerHit: 3,
-                HitCount: 1,
-                Range: 6),
+            RoleInstanceId = new CharacterInstanceId($"character:fixture-{unitId}"),
+            Weapons = WeaponComposition.Of(
+                FixtureWeapon($"weapon:fixture-{unitId}-current", $"w-{unitId}-current", 2, -1, 6, 1),
+                FixtureWeapon($"weapon:fixture-{unitId}-reserve", $"w-{unitId}-reserve", 3, 0, 6, 2)),
             Domain = domain,
         };
     }
+
+    private static WeaponEquipment FixtureWeapon(
+        string instanceId,
+        string definitionId,
+        int damage,
+        int tickModifier,
+        int range,
+        int ordinal)
+        => WeaponComposition.Slot(
+            new WeaponInstanceId(instanceId),
+            new WeaponDefinition(
+                definitionId,
+                definitionId,
+                "blade",
+                1,
+                range,
+                WeaponTargetMode.Single,
+                tickModifier,
+                [new WeaponDamageComponent(DamageChannel.Strike, damage)],
+                SkillSlotCapacity: 2),
+            ordinal);
 
     private static void InstallStarterModules(
         AuthoritySession session,
@@ -163,7 +169,7 @@ internal static class HostFixtureFactory
         IReadOnlyDictionary<SkillInstanceId, SkillInstance> instanceById)
     {
         var unitId = unit.UnitId;
-        var world = unit.Domain.Role.World;
+        var world = unit.Domain!.Role.World!;
         var producer = session.CreateProducer(unitId, world.Producer);
         RequireInstall(session.InstallModule(unitId, producer.Id.Value), "producer", unitId);
 

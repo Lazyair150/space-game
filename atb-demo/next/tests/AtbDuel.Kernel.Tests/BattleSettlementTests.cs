@@ -29,7 +29,7 @@ public sealed class BattleSettlementTests
         }
 
         var battle = match.State.Battle;
-        Assert.Equal(KernelPhase.Battle, battle.Phase);
+        Assert.Equal("Battle", battle.PhaseId);
         Assert.Equal(2, battle.Round);
         Assert.Equal(KernelOutcome.Ongoing, battle.Outcome);
         Assert.Equal([Id(1), Id(3), Id(4), Id(6)], battle.Units.Select(u => u.Id).ToArray());
@@ -70,7 +70,7 @@ public sealed class BattleSettlementTests
         Assert.True(match.CompletePendingAction());
 
         var battle = match.State.Battle;
-        Assert.Equal(KernelPhase.Battle, battle.Phase);
+        Assert.Equal("Battle", battle.PhaseId);
         Assert.Equal(2, battle.Round);
         Assert.Null(battle.Find(Id(3)));
         Assert.False(battle.IsCellOccupied(1));
@@ -94,7 +94,7 @@ public sealed class BattleSettlementTests
         Assert.True(match.CompletePendingAction());
 
         var battle = match.State.Battle;
-        Assert.Equal(KernelPhase.GameOver, battle.Phase);
+        Assert.Equal("GameOver", battle.PhaseId);
         Assert.Equal(KernelOutcome.Player0Win, battle.Outcome);
         Assert.Equal(1, battle.Round);
         Assert.Equal(1, battle.StopTick);
@@ -127,7 +127,7 @@ public sealed class BattleSettlementTests
         Assert.True(match.BeginBattle());
 
         var battle = match.State.Battle;
-        Assert.Equal(KernelPhase.GameOver, battle.Phase);
+        Assert.Equal("GameOver", battle.PhaseId);
         Assert.Equal(KernelOutcome.Draw, battle.Outcome);
         Assert.Equal(1, battle.Round);
         Assert.Equal(0, battle.StopTick);
@@ -154,7 +154,7 @@ public sealed class BattleSettlementTests
         Assert.True(match.CompletePendingAction());
 
         var battle = match.State.Battle;
-        Assert.Equal(KernelPhase.GameOver, battle.Phase);
+        Assert.Equal("GameOver", battle.PhaseId);
         Assert.Equal(KernelOutcome.Player1Win, battle.Outcome);
         Assert.Equal(4, battle.Find(Id(2))!.Cell);
         Assert.Contains(match.Events, e => e.Event is UnitAdvanced { Unit.Value: 2, FromCell: 6, ToCell: 4 });

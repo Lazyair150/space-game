@@ -1,11 +1,5 @@
 namespace AtbDuel.Characters;
 
-/// <summary>Stable identity of one concrete weapon, distinct from its shared content definition.</summary>
-public readonly record struct WeaponInstanceId(string Value)
-{
-    public override string ToString() => Value;
-}
-
 /// <summary>Stable identity of one concrete combatant, distinct from its role content definition.</summary>
 public readonly record struct RoleInstanceId(string Value)
 {
@@ -21,7 +15,13 @@ public sealed record SkillSlotAddress(string OwnerInstanceId, string SlotId)
 public sealed record SkillSlotView(
     string Id,
     SkillKind Kind,
-    SkillInstanceId? InstalledSkillId);
+    SkillInstanceId? InstalledSkillId)
+{
+    /// <summary>Identity handle of the installed skill individual; null when the slot is empty.</summary>
+    public ConceptRef? Member => InstalledSkillId is { } id
+        ? new ConceptRef(ConceptKind.Skill, id.Value)
+        : null;
+}
 
 public enum SkillSlotRejectCode
 {
@@ -129,7 +129,7 @@ public sealed class SkillSlotCollection
 
     public string OwnerInstanceId { get; }
     public SkillKind AcceptedKind { get; }
-    internal SkillInstallationRegistry Registry { get; }
+    public SkillInstallationRegistry Registry { get; }
     public int Capacity => _slots.Length;
 
     public IReadOnlyList<SkillSlotView> Slots
@@ -215,11 +215,15 @@ public sealed class SkillSlotCollection
 
     /// <summary>Resolve installed references back to the exact objects held by the public inventory.</summary>
     public IReadOnlyList<SkillInstance> ResolveInstalled(SkillLibrary inventory)
+        => ResolveInstallations(inventory).Select(installation => installation.Skill).ToArray();
+
+    /// <summary>Resolve installed slots as first-class composition relations.</summary>
+    public IReadOnlyList<SkillInstallation> ResolveInstallations(SkillLibrary inventory)
     {
         ArgumentNullException.ThrowIfNull(inventory);
         lock (_gate)
         {
-            var result = new List<SkillInstance>();
+            var result = new List<SkillInstallation>();
             foreach (var slot in _slots)
             {
                 if (slot.InstalledSkillId is not { } id)
@@ -227,7 +231,7 @@ public sealed class SkillSlotCollection
                 if (!inventory.TryGet(id, out var instance))
                     throw new InvalidOperationException(
                         $"Installed skill '{id}' is missing from the public inventory.");
-                result.Add(instance);
+                result.Add(new SkillInstallation(slot.Id, instance));
             }
 
             return Array.AsReadOnly(result.ToArray());
@@ -250,39 +254,6 @@ public sealed class SkillSlotCollection
 }
 
 /// <summary>
-/// One concrete owned weapon individual: its immutable template definition plus its own skill
-/// slots. Two different weapon individuals may reference the same WeaponDefinition (weapons may
-/// repeat). The same weapon individual survives current/reserve switching; only the pointer moves.
-/// </summary>
-public sealed class WeaponInstance
-{
-    public WeaponInstance(
-        WeaponInstanceId id,
-        WeaponDefinition definition,
-        SkillInstallationRegistry registry)
-    {
-        if (string.IsNullOrWhiteSpace(id.Value))
-            throw new ArgumentException("Weapon instance id is required.", nameof(id));
-        Definition = definition ?? throw new ArgumentNullException(nameof(definition));
-        if (string.IsNullOrWhiteSpace(definition.Id))
-            throw new ArgumentException("Weapon definition id is required.", nameof(definition));
-        if (definition.SkillSlotCapacity < 0)
-            throw new ArgumentOutOfRangeException(nameof(definition), "Weapon skill slot capacity cannot be negative.");
-
-        Id = id;
-        Skills = new SkillSlotCollection(
-            $"weapon:{id.Value}",
-            SkillKind.Weapon,
-            definition.SkillSlotCapacity,
-            registry);
-    }
-
-    public WeaponInstanceId Id { get; }
-    public WeaponDefinition Definition { get; }
-    public SkillSlotCollection Skills { get; }
-}
-
-/// <summary>
 /// One complete battle-ready character individual. It composes template attributes, the
 /// character resource domain, character skill slots, and two concrete weapon individuals. The
 /// two weapon slots may reference different individuals of the same template; they must be
@@ -290,30 +261,29 @@ public sealed class WeaponInstance
 /// </summary>
 public sealed class RoleInstance
 {
-    private readonly WeaponInstance _weaponSlot1;
-    private readonly WeaponInstance _weaponSlot2;
+    private readonly WeaponInstance? _weaponSlot1;
+    private readonly WeaponInstance? _weaponSlot2;
     private int _currentWeaponInstanceOrdinal = 1;
 
     public RoleInstance(
         RoleInstanceId id,
         RoleCoreDefinition definition,
-        CharacterDomain resourceSystem,
-        WeaponInstance currentWeapon,
-        WeaponInstance reserveWeapon,
-        SkillInstallationRegistry registry)
+        CharacterDomain? resourceSystem,
+        WeaponInstance? currentWeapon,
+        WeaponInstance? reserveWeapon,
+        SkillInstallationRegistry registry,
+        IReadOnlyList<ArmorEquipment>? armors = null)
     {
         if (string.IsNullOrWhiteSpace(id.Value))
             throw new ArgumentException("Role instance id is required.", nameof(id));
         Definition = definition ?? throw new ArgumentNullException(nameof(definition));
-        ResourceSystem = resourceSystem ?? throw new ArgumentNullException(nameof(resourceSystem));
-        ArgumentNullException.ThrowIfNull(currentWeapon);
-        ArgumentNullException.ThrowIfNull(reserveWeapon);
+        ResourceSystem = resourceSystem;
         ArgumentNullException.ThrowIfNull(registry);
 
-        if (currentWeapon.Id == reserveWeapon.Id)
+        if (currentWeapon is not null && reserveWeapon is not null && currentWeapon.Id == reserveWeapon.Id)
             throw new ArgumentException("Current and reserve weapon slots must reference two distinct weapon individuals.");
-        if (!ReferenceEquals(currentWeapon.Skills.Registry, registry)
-            || !ReferenceEquals(reserveWeapon.Skills.Registry, registry))
+        if (currentWeapon is not null && !ReferenceEquals(currentWeapon.Skills.Registry, registry)
+            || reserveWeapon is not null && !ReferenceEquals(reserveWeapon.Skills.Registry, registry))
             throw new ArgumentException("Role and weapon skill slots must share one installation registry.", nameof(registry));
         Id = id;
         _weaponSlot1 = currentWeapon;
@@ -323,19 +293,32 @@ public sealed class RoleInstance
             SkillKind.Character,
             definition.SkillSlotCapacity,
             registry);
+        Armors = armors is { Count: > 0 }
+            ? Array.AsReadOnly(armors.Select(item => item.Validate()).ToArray())
+            : [];
     }
 
     public RoleInstanceId Id { get; }
     public RoleCoreDefinition Definition { get; }
-    public CharacterDomain ResourceSystem { get; }
+
+    /// <summary>Owned resource domain; null when the character has no resource system (legal absence).</summary>
+    public CharacterDomain? ResourceSystem { get; }
     public SkillSlotCollection Skills { get; }
+
+    /// <summary>Worn armor individuals as composition relations; empty means unarmored.</summary>
+    public IReadOnlyList<ArmorEquipment> Armors { get; }
     public int CurrentWeaponInstanceOrdinal => _currentWeaponInstanceOrdinal;
-    public WeaponInstance CurrentWeapon => WeaponAtOrdinal(_currentWeaponInstanceOrdinal);
-    public WeaponInstance ReserveWeapon => WeaponAtOrdinal(_currentWeaponInstanceOrdinal == 1 ? 2 : 1);
+
+    /// <summary>Wielded weapon; null means unarmed (empty weapon slot, legal absence).</summary>
+    public WeaponInstance? CurrentWeapon => WeaponAtOrdinal(_currentWeaponInstanceOrdinal);
+
+    public WeaponInstance? ReserveWeapon => WeaponAtOrdinal(_currentWeaponInstanceOrdinal == 1 ? 2 : 1);
 
     /// <summary>Switches equipment references without recreating either weapon or any installed skill.</summary>
     public void SwitchWeapons()
     {
+        if (_weaponSlot1 is null || _weaponSlot2 is null)
+            return;
         SetCurrentWeaponOrdinal(_currentWeaponInstanceOrdinal == 1 ? 2 : 1);
     }
 
@@ -347,8 +330,8 @@ public sealed class RoleInstance
         _currentWeaponInstanceOrdinal = ordinal;
     }
 
-    /// <summary>Resolve a weapon by its stable preparation slot ordinal (1=current at compile, 2=reserve at compile).</summary>
-    public WeaponInstance WeaponAtOrdinal(int ordinal) => ordinal switch
+    /// <summary>Resolve a weapon by its stable preparation slot ordinal (1=current at compile, 2=reserve at compile); null when that slot is empty.</summary>
+    public WeaponInstance? WeaponAtOrdinal(int ordinal) => ordinal switch
     {
         1 => _weaponSlot1,
         2 => _weaponSlot2,
@@ -361,19 +344,17 @@ public sealed class RoleInstance
     /// Returned references are the exact SkillInstance objects in the public inventory.
     /// </summary>
     public IReadOnlyList<SkillInstance> ResolveAvailableSkills(SkillLibrary inventory)
-    {
-        var available = Skills.ResolveInstalled(inventory)
-            .Concat(CurrentWeapon.Skills.ResolveInstalled(inventory))
-            .ToArray();
-        return Array.AsReadOnly(available);
-    }
+        => ResolveAvailableSkills(inventory, _currentWeaponInstanceOrdinal);
 
     /// <summary>Resolve availability against the authoritative weapon-slot ordinal after a battle-time switch.</summary>
     public IReadOnlyList<SkillInstance> ResolveAvailableSkills(SkillLibrary inventory, int currentWeaponOrdinal)
     {
         var currentWeapon = WeaponAtOrdinal(currentWeaponOrdinal);
+        var weaponSkills = currentWeapon is null
+            ? []
+            : currentWeapon.Skills.ResolveInstalled(inventory);
         var available = Skills.ResolveInstalled(inventory)
-            .Concat(currentWeapon.Skills.ResolveInstalled(inventory))
+            .Concat(weaponSkills)
             .ToArray();
         return Array.AsReadOnly(available);
     }

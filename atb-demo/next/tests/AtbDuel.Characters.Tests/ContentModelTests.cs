@@ -15,11 +15,11 @@ public sealed class ContentModelTests
 
     private static CharacterContentPack CatalogPack() => new(
         "base",
-        "2.8.0",
+        "2.11.0",
         DomainFixtures.Shapes,
         [ValidRole()],
         [new WeaponCategoryDefinition("blade", "刀剑")],
-        [new WeaponDefinition("w-blade", "试刃", "blade", 1, 2, 1, WeaponTargetMode.Single, 0, "中")],
+        [new WeaponDefinition("w-blade", "试刃", "blade", 1, 1, WeaponTargetMode.Single, 0, [new WeaponDamageComponent(DamageChannel.Strike, 2)])],
         [ValidSkill()]);
 
     [Fact]
@@ -63,12 +63,16 @@ public sealed class ContentModelTests
         var duplicateCategories = ValidRole() with { WeaponCategories = ["blade", "blade"] };
         Assert.Equal(["role.weaponCategory.invalid"], ContentValidation.Validate(duplicateCategories, shapes).Select(e => e.Code).ToArray());
         var valid = ValidRole();
-        var badLiquid = valid with { World = valid.World with { Liquid = LiquidKind.Empty } };
+        var badLiquid = valid with { World = valid.World! with { Liquid = LiquidKind.Empty } };
         Assert.Equal(["role.liquid.invalid"], ContentValidation.Validate(badLiquid, shapes).Select(e => e.Code).ToArray());
-        var badShape = valid with { World = valid.World with { Shape = new ShapeId("nope") } };
+        var badShape = valid with { World = valid.World! with { Shape = new ShapeId("nope") } };
         Assert.Equal(["role.shape.unknown"], ContentValidation.Validate(badShape, shapes).Select(e => e.Code).ToArray());
-        var missingWorld = new RoleCoreDefinition(valid.Id, valid.Name, valid.MaxHp, valid.BaseTick, valid.WeaponCategories, null!, valid.Persona);
-        Assert.Equal(["role.world.missing"], ContentValidation.Validate(missingWorld, shapes).Select(e => e.Code).ToArray());
+        // Absence of a resource world is a legal role shape: a role without a resource system validates cleanly.
+        var missingWorld = new RoleCoreDefinition(valid.Id, valid.Name, valid.MaxHp, valid.BaseTick, valid.WeaponCategories, null, valid.Persona);
+        Assert.Empty(ContentValidation.Validate(missingWorld, shapes));
+        Assert.Null(missingWorld.Shape);
+        Assert.Null(missingWorld.Liquid);
+        Assert.Null(missingWorld.ResourceZoneInitialCapacity);
     }
 
     [Fact]
@@ -76,7 +80,8 @@ public sealed class ContentModelTests
     {
         var shapes = DomainFixtures.Shapes;
         var role = DomainFixtures.Role(shape: DomainFixtures.Wood, liquid: LiquidKind.Yin);
-        Assert.Equal(DomainFixtures.Wood, role.World.Shape);
+        Assert.NotNull(role.World);
+        Assert.Equal(DomainFixtures.Wood, role.World!.Shape);
         Assert.Equal(role.World.Shape, role.Shape);
         Assert.Equal(role.World.Liquid, role.Liquid);
         Assert.Equal(role.World.ResourceZoneInitialCapacity, role.ResourceZoneInitialCapacity);
@@ -139,9 +144,9 @@ public sealed class ContentModelTests
         var firstRole = DomainFixtures.Role();
         var badWorld = firstRole with
         {
-            World = firstRole.World with
+            World = firstRole.World! with
             {
-                Producer = firstRole.World.Producer with { Liquid = LiquidKind.Empty },
+                Producer = firstRole.World!.Producer with { Liquid = LiquidKind.Empty },
                 Workbench = firstRole.World.Workbench with { JarCapacity = 0 },
             },
         };
@@ -197,12 +202,18 @@ public sealed class ContentModelTests
         Assert.Equal(["weaponCategory.id.empty", "weaponCategory.name.empty"],
             ContentValidation.Validate(new WeaponCategoryDefinition("", "", null)).Select(e => e.Code).ToArray());
 
-        var badWeapon = new WeaponDefinition("", "", "", 0, 0, 0, (WeaponTargetMode)999, 0, "");
+        var badWeapon = new WeaponDefinition("", "", "", 0, 0, (WeaponTargetMode)999, 0);
         var weaponCodes = ContentValidation.Validate(badWeapon).Select(e => e.Code).ToArray();
         Assert.Contains("weapon.id.empty", weaponCodes);
         Assert.Contains("weapon.hitCount.invalid", weaponCodes);
         Assert.Contains("weapon.targetMode.invalid", weaponCodes);
-        Assert.Contains("weapon.weight.empty", weaponCodes);
+
+        var multiSegmentGroup = new WeaponDefinition("w-bow", "试弓", "blade", 2, 3, WeaponTargetMode.Group, 0, [new WeaponDamageComponent(DamageChannel.Strike, 1)]);
+        Assert.Contains("weapon.hitCount.targetMode", ContentValidation.Validate(multiSegmentGroup).Select(e => e.Code));
+        var multiSegmentRandom = multiSegmentGroup with { TargetMode = WeaponTargetMode.Random };
+        Assert.Contains("weapon.hitCount.targetMode", ContentValidation.Validate(multiSegmentRandom).Select(e => e.Code));
+        var singleSegmentGroup = multiSegmentGroup with { HitCount = 1 };
+        Assert.Empty(ContentValidation.Validate(singleSegmentGroup));
 
         var unknownCategory = valid with { Roles = [ValidRole() with { WeaponCategories = ["unknown"] }] };
         Assert.Contains("role.weaponCategory.unknown", ContentValidation.Validate(unknownCategory).Select(e => e.Code));

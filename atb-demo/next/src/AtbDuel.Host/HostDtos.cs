@@ -106,7 +106,8 @@ public sealed record HostTranscriptOperation(
     int? UnitId = null,
     int? NewTarget = null,
     string? SkillInstanceId = null,
-    IReadOnlyList<SkillOrderInstance>? SkillOrders = null);
+    IReadOnlyList<SkillOrderInstance>? SkillOrders = null,
+    IReadOnlyDictionary<string, string>? Concepts = null);
 
 public sealed class HostCharacterCreateRequest
 {
@@ -145,7 +146,8 @@ public sealed record HostPreparationDto(
     IReadOnlyList<ProducerModuleDefinition> Producers,
     IReadOnlyList<WorkbenchModuleDefinition> Workbenches,
     IReadOnlyList<OrderModuleDefinition> Orders,
-    IReadOnlyList<HostShapeDto> Shapes);
+    IReadOnlyList<HostShapeDto> Shapes,
+    IReadOnlyList<ArmorDefinition>? Armors = null);
 
 public sealed record HostShapeDto(string Id, string Name);
 
@@ -171,7 +173,8 @@ public sealed record HostStateDto(
     PlayerSide? ActiveSeat = null,
     PlayerSide? PendingSeat = null,
     HostTelemetryDto? Telemetry = null,
-    HostCharacterCollectionDto? CharacterCollection = null);
+    HostCharacterCollectionDto? CharacterCollection = null,
+    HostConceptStateDto? Concepts = null);
 
 public sealed record HostTelemetryDto(ViewerScope Viewer, long PublicRevision, int EventCount, int RoundCount, int TickCount, int ReadySelections, int ActionStepsExecuted, int ActionStepsSkipped, int DamageEvents, int HealingEvents, int Deaths, int Swaps, int WeaponSwitches, int WeaponConsumptions, int OrderActions, int OrderActionsDelivered, int AssemblyChanges, IReadOnlyDictionary<string, int> EventsByKind, IReadOnlyDictionary<string, int> ActionsByKind, IReadOnlyDictionary<string, int> OrderOutcomes);
 
@@ -192,7 +195,8 @@ public sealed record HostMetaDto(
     string Note,
     HostContentMetaDto Content,
     bool HotSeat = false,
-    HostCatalogDto? Catalog = null);
+    HostCatalogDto? Catalog = null,
+    IReadOnlyList<HostConceptDescriptor>? Concepts = null);
 
 public sealed record HostCatalogDto(
     IReadOnlyList<HostCatalogWeaponDto> Weapons,
@@ -208,7 +212,15 @@ public sealed record HostCatalogWeaponDto(
     int Range,
     string TargetMode,
     int TickModifier,
-    int SkillSlotCapacity);
+    int SkillSlotCapacity,
+    string AttackKind = "Physical",
+    IReadOnlyList<HostCatalogDamageComponentDto>? DamagePanel = null,
+    int PhysicalCoefficientBasisPoints = 0,
+    int MagicCoefficientBasisPoints = 0);
+
+public sealed record HostCatalogDamageComponentDto(string Channel, int Amount);
+
+public sealed record HostCatalogSkillEffectDto(string? Channel, int Amount);
 
 public sealed record HostCatalogSkillLevelDto(
     int Level,
@@ -219,7 +231,8 @@ public sealed record HostCatalogSkillLevelDto(
     string Effect,
     string TargetSide,
     string TargetMode,
-    bool AllowSelf);
+    bool AllowSelf,
+    IReadOnlyList<HostCatalogSkillEffectDto>? Effects = null);
 
 public sealed record HostCatalogSkillDto(
     string Id,
@@ -227,6 +240,7 @@ public sealed record HostCatalogSkillDto(
     string Category,
     string Kind,
     string? Note,
-    IReadOnlyList<HostCatalogSkillLevelDto> PowerTiers);
+    IReadOnlyList<HostCatalogSkillLevelDto> PowerTiers,
+    IReadOnlyList<string>? ExclusiveRoleIds = null);
 
 public sealed record HostCatalogRoleDto(string Id, string Name);

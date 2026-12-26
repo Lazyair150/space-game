@@ -125,7 +125,7 @@ public sealed class ResourceTransferAuthorityTests
         var role = template with
         {
             Id = $"role-transfer-{unitId}",
-            World = template.World with { Workbench = workbench },
+            World = template.World! with { Workbench = workbench },
         };
         return CharacterDomainSetup.ForRole(
             new CharacterDomainId(unitId),
@@ -143,7 +143,7 @@ public sealed class ResourceTransferAuthorityTests
         ShapeId yMain = default,
         LiquidKind xStored = LiquidKind.Yin,
         LiquidKind yStored = LiquidKind.Yin,
-        DuelWeaponDefinition? xWeapon = null,
+        WeaponDefinition? xWeapon = null,
         TransferFaultSwitch? faults = null,
         int xCell = 1,
         int yCell = 2,
@@ -267,9 +267,9 @@ public sealed class ResourceTransferAuthorityTests
 
         Assert.True(ack.Accepted, $"{ack.Reject}/{ack.ActionReject?.Code}");
         var owner = session.GetView(ViewerScope.Player0);
-        var x = owner.OwnUnits!.Single(u => u.UnitId == 1).Domain.DomainEvents
+        var x = owner.OwnUnits!.Single(u => u.UnitId == 1).Domain!.DomainEvents
             .Single(e => e.Kind == ProjectedDomainEventKind.ResourceTransferred);
-        var y = owner.OwnUnits!.Single(u => u.UnitId == 2).Domain.DomainEvents
+        var y = owner.OwnUnits!.Single(u => u.UnitId == 2).Domain!.DomainEvents
             .Single(e => e.Kind == ProjectedDomainEventKind.ResourceTransferred);
         var swapped = Assert.Single(
             session.GetEventsAfter(ViewerScope.Player0, 0),
@@ -284,10 +284,10 @@ public sealed class ResourceTransferAuthorityTests
         Assert.Equal(swapped.Sequence, y.CauseSequence);
         Assert.DoesNotContain(
             session.GetView(ViewerScope.Spectator).OwnUnits ?? [],
-            unit => unit.Domain.DomainEvents.Count > 0);
+            unit => unit.Domain!.DomainEvents.Count > 0);
         var replayOwner = session.ExportProjectedReplay(ViewerScope.Player0).FinalView.OwnUnits!;
         Assert.Contains(
-            replayOwner.Single(u => u.UnitId == 2).Domain.DomainEvents,
+            replayOwner.Single(u => u.UnitId == 2).Domain!.DomainEvents,
             e => e.Kind == ProjectedDomainEventKind.ResourceTransferred
                 && e.TransferDirection == ProjectedResourceTransferDirection.Incoming
                 && e.CounterpartDomainId == 1
@@ -334,7 +334,7 @@ public sealed class ResourceTransferAuthorityTests
                 SeedJar(backend, Wood, LiquidKind.Empty);
             },
             seedY: backend => InstallSeedWorkbench(backend, Wood, LiquidKind.Yin),
-            xWeapon: new DuelWeaponDefinition("w-transfer-x", "blade", TickModifier: 0, DamagePerHit: 2, Range: 3));
+            xWeapon: new WeaponDefinition("w-transfer-x", "w-transfer-x", "blade", 1, 3, WeaponTargetMode.Single, 0, [new WeaponDamageComponent(DamageChannel.Strike, 2)], SkillSlotCapacity: 2));
         using var _ = session;
         AuthorityFixtures.Begin(session, "transfer-followup-begin");
         ReachFirstPending(session);
@@ -387,7 +387,7 @@ public sealed class ResourceTransferAuthorityTests
             2,
             session.GetView(ViewerScope.Spectator).Battle.Units.Single(u => u.UnitId == 1).Cell);
         var ownY = session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 2);
-        var yResource = Assert.Single(ownY.Domain.World!.Zones, z => z.Zone == 0);
+        var yResource = Assert.Single(ownY.Domain!.World!.Zones, z => z.Zone == 0);
         Assert.Single(yResource.Jars);
     }
 
@@ -429,7 +429,7 @@ public sealed class ResourceTransferAuthorityTests
                 SeedJar(backend, Wood, LiquidKind.Empty);
             },
             seedY: backend => InstallSeedWorkbench(backend, Wood, LiquidKind.Yin),
-            xWeapon: new DuelWeaponDefinition("w-transfer-x", "blade", TickModifier: 0, DamagePerHit: 2, Range: 3),
+            xWeapon: new WeaponDefinition("w-transfer-x", "w-transfer-x", "blade", 1, 3, WeaponTargetMode.Single, 0, [new WeaponDamageComponent(DamageChannel.Strike, 2)], SkillSlotCapacity: 2),
             faults: faults);
         using var _ = session;
         AuthorityFixtures.Begin(session, "transfer-fault-begin");
@@ -452,10 +452,10 @@ public sealed class ResourceTransferAuthorityTests
         var yResource = Assert.Single(factory.Backends[2].CaptureResourceDetails().Zones, z => z.Zone == 0);
         Assert.Single(yResource.Jars);
         var own = session.GetView(ViewerScope.Player0).OwnUnits!;
-        Assert.True(own.Single(u => u.UnitId == 1).Domain.Frozen);
-        Assert.True(own.Single(u => u.UnitId == 2).Domain.Frozen);
-        Assert.Contains("resource-transfer", own.Single(u => u.UnitId == 1).Domain.FrozenReason);
-        Assert.Contains("resource-transfer", own.Single(u => u.UnitId == 2).Domain.FrozenReason);
+        Assert.True(own.Single(u => u.UnitId == 1).Domain!.Frozen);
+        Assert.True(own.Single(u => u.UnitId == 2).Domain!.Frozen);
+        Assert.Contains("resource-transfer", own.Single(u => u.UnitId == 1).Domain!.FrozenReason);
+        Assert.Contains("resource-transfer", own.Single(u => u.UnitId == 2).Domain!.FrozenReason);
 
         var later = Submit(session, new ActionPlanStep { ActionId = "prep.swap", TargetUnitId = 2 });
         Assert.False(later.Accepted);
@@ -496,7 +496,7 @@ public sealed class ResourceTransferAuthorityTests
         ReachFirstPending(session);
 
         var own = session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1);
-        var readout = Assert.Single(own.Domain.Readouts, r => r.Feasible);
+        var readout = Assert.Single(own.Domain!.Readouts, r => r.Feasible);
         var order = new ActionPlanStep
         {
             ActionId = "combat.use_skill",
@@ -549,13 +549,13 @@ public sealed class ResourceTransferAuthorityTests
         ReachFirstPending(session);
 
         var tokensBefore = session.GetView(ViewerScope.Player0).OwnUnits!.ToDictionary(
-            u => u.UnitId, u => Assert.Single(u.Domain.Readouts).Token);
+            u => u.UnitId, u => Assert.Single(u.Domain!.Readouts).Token);
 
         var ack = Submit(session, new ActionPlanStep { ActionId = "prep.swap", TargetUnitId = 2 });
 
         Assert.True(ack.Accepted, $"{ack.Reject}/{ack.ActionReject?.Code}");
         var tokensAfter = session.GetView(ViewerScope.Player0).OwnUnits!.ToDictionary(
-            u => u.UnitId, u => Assert.Single(u.Domain.Readouts).Token);
+            u => u.UnitId, u => Assert.Single(u.Domain!.Readouts).Token);
         Assert.NotEqual(tokensBefore[1], tokensAfter[1]);
         Assert.NotEqual(tokensBefore[2], tokensAfter[2]);
     }
@@ -578,7 +578,7 @@ public sealed class ResourceTransferAuthorityTests
         ReachFirstPending(session);
 
         var baseToken = Assert.Single(
-            session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts).Token;
+            session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain!.Readouts).Token;
         var opened = session.OpenActionDraft(PlayerSide.Player0);
         Assert.True(opened.Accepted);
         var draftId = opened.Draft!.DraftId;
@@ -589,19 +589,19 @@ public sealed class ResourceTransferAuthorityTests
         Assert.True(appended.Accepted, $"{appended.Reject}/{appended.ActionReject?.Code}");
         Assert.NotEqual(
             baseToken,
-            Assert.Single(appended.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts).Token);
+            Assert.Single(appended.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain!.Readouts).Token);
 
         var rolled = session.RollbackActionDraft(PlayerSide.Player0, draftId, 0);
         Assert.True(rolled.Accepted, $"{rolled.Reject}/{rolled.ActionReject?.Code}");
         Assert.Equal(
             baseToken,
-            Assert.Single(rolled.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts).Token);
+            Assert.Single(rolled.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain!.Readouts).Token);
         Assert.Empty(Assert.Single(factory.Backends[2].CaptureResourceDetails().Zones, z => z.Zone == 0).Jars);
 
         Assert.True(session.CancelActionDraft(PlayerSide.Player0, draftId).Accepted);
         Assert.Equal(
             baseToken,
-            Assert.Single(session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts).Token);
+            Assert.Single(session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain!.Readouts).Token);
     }
     [Fact]
     public void Draft_swap_candidates_use_private_post_transfer_domains_and_cancel_without_committing()
@@ -627,7 +627,7 @@ public sealed class ResourceTransferAuthorityTests
         var beforeX = AuthorityFixtures.Json(confirmedBackendX.CaptureResourceDetails());
         var beforeY = AuthorityFixtures.Json(confirmedBackendY.CaptureResourceDetails());
         var beforeReadout = Assert.Single(
-            session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts);
+            session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == 1).Domain!.Readouts);
         Assert.True(beforeReadout.Feasible);
         var beforeToken = beforeReadout.Token;
 
@@ -645,7 +645,7 @@ public sealed class ResourceTransferAuthorityTests
         Assert.Equal(beforeSpectator, AuthorityFixtures.Json(session.GetView(ViewerScope.Spectator)));
 
         var draftReadout = Assert.Single(
-            appended.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts);
+            appended.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain!.Readouts);
         Assert.False(draftReadout.Feasible);
         Assert.Equal(order.Id.Value, draftReadout.ModuleId);
         Assert.NotEqual(beforeToken, draftReadout.Token);
@@ -663,7 +663,7 @@ public sealed class ResourceTransferAuthorityTests
         var rolledBack = session.RollbackActionDraft(PlayerSide.Player0, draftId, 0);
         Assert.True(rolledBack.Accepted, $"{rolledBack.Reject}/{rolledBack.ActionReject?.Code}");
         var restoredReadout = Assert.Single(
-            rolledBack.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain.Readouts);
+            rolledBack.Draft!.View.OwnUnits!.Single(u => u.UnitId == 1).Domain!.Readouts);
         Assert.Equal(beforeToken, restoredReadout.Token);
         Assert.True(restoredReadout.Feasible);
         Assert.True(session.CancelActionDraft(PlayerSide.Player0, draftId).Accepted);

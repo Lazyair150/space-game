@@ -15,18 +15,29 @@ internal static class KernelCanonical
         ulong seed,
         IEnumerable<UnitSeed> units,
         IReadOnlyDictionary<string, SkillProfile> skills,
-        int cellsPerSide = 3)
+        BattlefieldLayout? battlefield = null,
+        PhaseGraphLayout? phaseGraph = null,
+        VisibilityLayout? visibility = null,
+        RuleSetLayout? rules = null)
     {
         var w = new CanonicalWriter();
-        w.WriteString("atb-duel.config.v1");
+        w.WriteString("atb-duel.config.v6");
         w.WriteInt(formatVersion);
         w.WriteString(rulesetId);
         w.WriteUInt64(seed);
-        if (cellsPerSide != 3)
-        {
-            w.WriteString("cellsPerSide");
-            w.WriteInt(cellsPerSide);
-        }
+        // The battlefield environment concept is part of the initial configuration: two matches
+        // with different layouts or distance operators are different configurations.
+        w.WriteString("battlefield");
+        w.WriteString((battlefield ?? BattlefieldLayout.Default).Signature);
+        // The phase graph environment concept is likewise part of the configuration.
+        w.WriteString("phaseGraph");
+        w.WriteString((phaseGraph ?? PhaseGraphLayout.Default).Signature);
+        // The visibility concept changes initial reveal state and disclosure triggers.
+        w.WriteString("visibility");
+        w.WriteString((visibility ?? VisibilityLayout.Default).Signature);
+        // Injected rule strategies change outcome, damage settlement and round-end movement.
+        w.WriteString("rules");
+        w.WriteString((rules ?? RuleSetLayout.Default).Signature);
 
         var orderedUnits = units.OrderBy(u => u.Id).ToArray();
         w.WriteInt(orderedUnits.Length);
@@ -101,6 +112,18 @@ internal static class KernelCanonical
         w.WriteInt(characterSkillIds.Count);
         foreach (var skillInstanceId in characterSkillIds.OrderBy(id => id, StringComparer.Ordinal))
             w.WriteString(skillInstanceId);
+        w.WriteInt(seed.PhysicalAttack);
+        w.WriteInt(seed.MagicAttack);
+        w.WriteInt(seed.PhysicalArmor);
+        w.WriteInt(seed.MagicArmor);
+        var resistances = seed.ChannelResistanceBasisPoints;
+        w.WriteBool(resistances is not null);
+        if (resistances is not null)
+        {
+            w.WriteInt(resistances.Count);
+            foreach (var value in resistances)
+                w.WriteInt(value);
+        }
     }
 
     private static void WriteNullableWeaponProfile(CanonicalWriter w, WeaponProfile? profile)
@@ -125,6 +148,29 @@ internal static class KernelCanonical
         w.WriteInt(skillIds.Count);
         foreach (var skillInstanceId in skillIds.OrderBy(id => id, StringComparer.Ordinal))
             w.WriteString(skillInstanceId);
+        var panel = profile.DamagePanel;
+        w.WriteBool(panel is not null);
+        if (panel is not null)
+        {
+            w.WriteInt(panel.Count);
+            foreach (var component in panel)
+            {
+                w.WriteInt((int)component.Channel);
+                w.WriteInt(component.Amount);
+            }
+        }
+        w.WriteBool(profile.AttackKind is not null);
+        w.WriteInt(profile.AttackKind is CombatWeaponKind kind ? (int)kind : -1);
+        w.WriteInt(profile.PhysicalCoefficientBasisPoints);
+        w.WriteInt(profile.MagicCoefficientBasisPoints);
+        var multipliers = profile.SegmentMultipliersBasisPoints;
+        w.WriteBool(multipliers is not null);
+        if (multipliers is not null)
+        {
+            w.WriteInt(multipliers.Count);
+            foreach (var multiplier in multipliers)
+                w.WriteInt(multiplier);
+        }
     }
 
     private static void WriteSkillProfile(CanonicalWriter w, SkillProfile skill)
@@ -140,6 +186,17 @@ internal static class KernelCanonical
         w.WriteString(skill.SourceSkillId);
         w.WriteString(skill.DisplayName);
         w.WriteString(skill.SkillInstanceId);
+        var effects = skill.Effects;
+        w.WriteBool(effects is not null);
+        if (effects is not null)
+        {
+            w.WriteInt(effects.Count);
+            foreach (var effect in effects)
+            {
+                w.WriteInt(effect.Channel is CombatChannel channel ? (int)channel : -1);
+                w.WriteInt(effect.Amount);
+            }
+        }
     }
 
     private static void WriteCommand(CanonicalWriter w, KernelCommandRecord command)
@@ -205,7 +262,7 @@ internal static class KernelCanonical
         var battle = state.Battle;
         w.WriteLong(meta.Revision);
         w.WriteUInt64(meta.Seed);
-        w.WriteInt((int)battle.Phase);
+        w.WriteString(battle.PhaseId);
         w.WriteInt(battle.Round);
         w.WriteInt(battle.WorldTick);
         WriteNullableInt(w, battle.StopTick);
@@ -221,6 +278,15 @@ internal static class KernelCanonical
             w.WriteInt(unit.Cell);
             w.WriteInt(unit.MaxHp);
             w.WriteInt(unit.Hp);
+            w.WriteInt(unit.MaxPhysicalArmor);
+            w.WriteInt(unit.PhysicalArmor);
+            w.WriteInt(unit.MaxMagicArmor);
+            w.WriteInt(unit.MagicArmor);
+            w.WriteInt(unit.PhysicalAttack);
+            w.WriteInt(unit.MagicAttack);
+            w.WriteInt(unit.ChannelResistanceBasisPoints.Length);
+            foreach (var resistance in unit.ChannelResistanceBasisPoints)
+                w.WriteInt(resistance);
             w.WriteInt(unit.BaseTick);
             w.WriteInt(unit.WeaponTickModifier);
             w.WriteBool(unit.Dead);
@@ -406,6 +472,7 @@ internal static class KernelCanonical
                 w.WriteInt(e.Amount);
                 w.WriteInt(e.BeforeHp);
                 w.WriteInt(e.AfterHp);
+                w.WriteString(e.Detail);
                 break;
             case Healed e:
                 w.WriteString("Healed");

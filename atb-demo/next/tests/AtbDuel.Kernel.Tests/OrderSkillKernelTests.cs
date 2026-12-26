@@ -87,7 +87,7 @@ public sealed class OrderSkillKernelTests
         var b = match.State.Battle;
         var units = string.Join("|", b.Units.OrderBy(u => u.Id).Select(u =>
             $"{u.Id}:{u.Cell}:{u.Hp}:{u.Dead}:{u.Acted}:{u.Progress}/{u.TickTarget}:{u.Current?.InstanceId.Ordinal}:{u.Reserve?.InstanceId.Ordinal}"));
-        return $"rev={match.Revision};phase={b.Phase};round={b.Round};tick={b.WorldTick};pending={b.PendingUnitId};events={match.Events.Count};units={units}";
+        return $"rev={match.Revision};phase={b.PhaseId};round={b.Round};tick={b.WorldTick};pending={b.PendingUnitId};events={match.Events.Count};units={units}";
     }
 
     [Fact]

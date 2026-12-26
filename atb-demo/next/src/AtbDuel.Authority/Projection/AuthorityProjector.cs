@@ -1,5 +1,6 @@
 using AtbDuel.Contracts;
 using ActionRejectCode = AtbDuel.Contracts.ActionRejectCode;
+using WeaponComposition = AtbDuel.Characters.WeaponComposition;
 using AtbDuel.Kernel;
 
 namespace AtbDuel.Authority;
@@ -28,8 +29,9 @@ internal sealed class AuthorityProjector
     };
 
     private readonly Dictionary<UnitId, KernelSide> _sides;
-    private readonly Dictionary<UnitId, Dictionary<int, string>> _weaponIds;
+    private readonly Dictionary<UnitId, WeaponComposition> _weapons;
     private readonly Dictionary<UnitId, SortedSet<string>> _revealed = new();
+    private readonly HashSet<WeaponInstanceId> _revealedInstances = new();
     private readonly Dictionary<ViewerScope, Dictionary<int, long>> _kernelSequences = new()
     {
         [ViewerScope.Player0] = new Dictionary<int, long>(),
@@ -39,12 +41,10 @@ internal sealed class AuthorityProjector
 
     public AuthorityProjector(
         IReadOnlyDictionary<UnitId, KernelSide> sides,
-        IReadOnlyDictionary<UnitId, IReadOnlyDictionary<int, string>> weaponIds)
+        IReadOnlyDictionary<UnitId, WeaponComposition> weapons)
     {
         _sides = sides.ToDictionary(p => p.Key, p => p.Value);
-        _weaponIds = weaponIds.ToDictionary(
-            p => p.Key,
-            p => new Dictionary<int, string>(p.Value.ToDictionary(w => w.Key, w => w.Value)));
+        _weapons = weapons.ToDictionary(p => p.Key, p => p.Value);
     }
 
     public long LastSequence(ViewerScope viewer) => _streams[viewer].Count;
@@ -68,34 +68,55 @@ internal sealed class AuthorityProjector
             : null;
 
     /// <summary>
-    /// Rebuilds the monotonic public reveal set from authoritative weapon registry records after
-    /// a commit. Revealed weapons stay revealed even after consumption because their record is kept.
+    /// Rebuilds the monotonic public reveal view from authoritative reveal state after a commit:
+    /// the battle's weapon slots are the live mirror and the weapon registry records are the
+    /// persistent ledger (so a revealed weapon stays revealed after its record loses usability).
     /// </summary>
     public void RecordState(MatchState state)
     {
         var next = new Dictionary<UnitId, SortedSet<string>>();
-        foreach (var record in state.Registry.Records)
+        var nextInstances = new HashSet<WeaponInstanceId>();
+
+        void Mark(WeaponInstanceId weapon)
         {
-            if (record.Kind != RegistryRecordKind.Weapon
-                || !record.Revealed
-                || record.WeaponInstance is not WeaponInstanceId weapon)
+            if (!nextInstances.Add(weapon))
             {
-                continue;
+                return;
             }
 
-            if (!_weaponIds.TryGetValue(weapon.Owner, out var byOrdinal)
-                || !byOrdinal.TryGetValue(weapon.Ordinal, out var profileId))
-            {
-                continue;
-            }
-
+            var publicId = WeaponId(weapon);
             if (!next.TryGetValue(weapon.Owner, out var set))
             {
                 set = new SortedSet<string>(StringComparer.Ordinal);
                 next[weapon.Owner] = set;
             }
 
-            set.Add(profileId);
+            set.Add(publicId);
+        }
+
+        foreach (var record in state.Registry.Records)
+        {
+            if (record.Kind != RegistryRecordKind.Weapon
+                || !record.Revealed
+                || record.WeaponInstance is not WeaponInstanceId registered)
+            {
+                continue;
+            }
+
+            Mark(registered);
+        }
+
+        foreach (var unit in state.Battle.Units)
+        {
+            if (unit.Current is { Revealed: true } current)
+            {
+                Mark(current.InstanceId);
+            }
+
+            if (unit.Reserve is { Revealed: true } reserve)
+            {
+                Mark(reserve.InstanceId);
+            }
         }
 
         _revealed.Clear();
@@ -103,7 +124,19 @@ internal sealed class AuthorityProjector
         {
             _revealed[pair.Key] = pair.Value;
         }
+
+        _revealedInstances.Clear();
+        foreach (var instance in nextInstances)
+        {
+            _revealedInstances.Add(instance);
+        }
     }
+
+    /// <summary>
+    /// Whether a weapon identity may appear in public fields of a fact. Owner streams do not
+    /// consult this: a unit's owner always knows its own weapons.
+    /// </summary>
+    public bool IsWeaponRevealed(WeaponInstanceId weapon) => _revealedInstances.Contains(weapon);
 
     public void Project(IReadOnlyList<LoggedKernelEvent> events, long publicRevision)
     {
@@ -134,9 +167,12 @@ internal sealed class AuthorityProjector
 
         if (desc.Audience == FactAudience.Public)
         {
+            var publicFields = DisclosePublicWeaponIdentities(desc.Public);
             foreach (var viewer in AllViewers)
             {
-                var fields = viewer == ownerView ? Merge(desc.Public, desc.OwnerExtra) : desc.Public;
+                var fields = viewer == ownerView
+                    ? Merge(desc.Public, desc.OwnerExtra)
+                    : publicFields;
                 var template = Translate(projectedKind, fields) with
                 {
                     CauseSequence = CauseSequenceOf(viewer, entry.CauseEventId),
@@ -156,6 +192,25 @@ internal sealed class AuthorityProjector
             };
             Add(ownerViewer, template, revision, entry.Sequence);
         }
+    }
+
+    /// <summary>
+    /// Removes still-undisclosed weapon identities from the non-owner portion of a public fact.
+    /// The fact itself stays visible (its kind, unit and outcome are public); only the weapon
+    /// identity fields are withheld until the visibility rules reveal them. The owner's merged
+    /// stream is built from the original public fields and therefore never loses its own ids.
+    /// </summary>
+    private FactFields DisclosePublicWeaponIdentities(FactFields fields)
+    {
+        var weapon = fields.Weapon is WeaponInstanceId current && !IsWeaponRevealed(current)
+            ? null
+            : fields.Weapon;
+        var other = fields.OtherWeapon is WeaponInstanceId otherWeapon && !IsWeaponRevealed(otherWeapon)
+            ? null
+            : fields.OtherWeapon;
+        return weapon == fields.Weapon && other == fields.OtherWeapon
+            ? fields
+            : fields with { Weapon = weapon, OtherWeapon = other };
     }
 
     /// <summary>Mechanically overlay owner-only fields onto the public field set.</summary>
@@ -230,12 +285,16 @@ internal sealed class AuthorityProjector
             StageOk = f.StageOk,
         };
 
+    /// <summary>
+    /// Public weapon template id resolved directly from the weapon composition concept, with no
+    /// intermediate ordinal-to-id copy. The individual's identity stays on the weapon instance.
+    /// </summary>
     private string WeaponId(WeaponInstanceId instance)
     {
-        if (_weaponIds.TryGetValue(instance.Owner, out var byOrdinal)
-            && byOrdinal.TryGetValue(instance.Ordinal, out var id))
+        if (_weapons.TryGetValue(instance.Owner, out var composition)
+            && composition.WeaponAtOrdinal(instance.Ordinal) is { } equipment)
         {
-            return id;
+            return equipment.Definition.Id;
         }
 
         throw new InvalidOperationException(

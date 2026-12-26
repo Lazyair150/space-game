@@ -101,7 +101,7 @@ public sealed partial class AuthoritySession
                 ProjectedOrderSkill? skill = null;
                 if (actionId == BaselineActions.CombatUseSkill
                     && source.Skill?.SkillInstanceId is { } skillInstanceId
-                    && _skillInstances.TryGetValue(skillInstanceId, out var skillInstance))
+                    && _skillInstances.TryGetValue(new SkillInstanceId(skillInstanceId), out var skillInstance))
                 {
                     var actorState = state.Units.FirstOrDefault(unit => unit.Id == simulation.ActorId);
                     var ownerAvailable = _roleInstances.TryGetValue(simulation.ActorId, out var roleInstance)

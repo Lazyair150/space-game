@@ -26,7 +26,7 @@ internal sealed record SimulationUnitSnapshot(
 internal sealed record SimulationPositionSnapshot(string Id, KernelSide Side, int Slot, int Cell, UnitId? OccupantUnitId, IReadOnlyList<string> AdjacentPositionIds);
 
 internal sealed record SimulationSnapshot(
-    KernelPhase Phase,
+    string PhaseId,
     int Round,
     int WorldTick,
     UnitId? PendingUnitId,
@@ -58,7 +58,7 @@ internal sealed record SimulationSnapshot(
         var positions = battle.Positions.OrderBy(position => position.Cell)
             .Select(position => new SimulationPositionSnapshot(position.Id, position.Side, position.Slot, position.Cell,
                 position.OccupantUnitId, position.AdjacentPositionIds.ToArray())).ToArray();
-        return new SimulationSnapshot(battle.Phase, battle.Round, battle.WorldTick, battle.PendingUnitId, units, positions);
+        return new SimulationSnapshot(battle.PhaseId, battle.Round, battle.WorldTick, battle.PendingUnitId, units, positions);
     }
 }
 

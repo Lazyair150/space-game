@@ -29,7 +29,7 @@ public sealed class ReversibilityScaleProbeTests(ITestOutputHelper output)
                 if (side == PlayerSide.Player0)
                 {
                     var own = session.GetView(ViewerScope.Player0).OwnUnits!.Single(u => u.UnitId == pending);
-                    var feasible = own.Domain.Readouts.FirstOrDefault(r => r.Feasible);
+                    var feasible = own.Domain!.Readouts.FirstOrDefault(r => r.Feasible);
                     if (feasible is not null)
                     {
                         readout = feasible;
@@ -107,8 +107,8 @@ public sealed class ReversibilityScaleProbeTests(ITestOutputHelper output)
             Assert.True(appended.Accepted, appended.ActionReject?.Code.ToString() ?? appended.Reject?.ToString());
             appendMs.Add(a.Elapsed.TotalMilliseconds);
             var branchOwner = appended.Draft!.View.OwnUnits!.Single(u => u.UnitId == pendingUnitId);
-            Assert.Equal(ownerBefore.Domain.JarCount - 1, branchOwner.Domain.JarCount);
-            Assert.True(branchOwner.Domain.BackendVersion > ownerBefore.Domain.BackendVersion);
+            Assert.Equal(ownerBefore.Domain!.JarCount - 1, branchOwner.Domain!.JarCount);
+            Assert.True(branchOwner.Domain!.BackendVersion > ownerBefore.Domain!.BackendVersion);
 
             var r = Stopwatch.StartNew();
             var rolledBack = session.RollbackActionDraft(PlayerSide.Player0, draftId, 0);

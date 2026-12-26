@@ -17,14 +17,18 @@ public sealed class WeaponSkillAuthorityTests
             new SkillPowerTierDefinition(3, 3, 8, 1, 1, SkillEffect.Damage, SkillTargetSide.Enemy, WeaponTargetMode.Single, false),
         ]);
 
+    private static WeaponComposition CreateWeaponComposition()
+        => WeaponComposition.Of(
+            AuthorityFixtures.Weapon("weapon-current", "w-p0-1-current"),
+            AuthorityFixtures.Weapon("weapon-reserve", "w-p0-1-reserve"));
+
     private static (AuthoritySession Session, SkillInstance Skill) CreateSession()
     {
         var skill = new SkillInstance(new SkillInstanceId("seat:p0/skill:axe"), "sk_axe_cleave", SkillKind.Weapon,
             [new SkillOrderInstance("o3", [new OrderRequirement(Wood, LiquidKind.Yin, 3)])]);
         var unit = AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 1, maxHp: 10) with
         {
-            CurrentWeaponInstanceId = "weapon-current",
-            ReserveWeaponInstanceId = "weapon-reserve",
+            Weapons = CreateWeaponComposition(),
             CurrentWeaponSkillInstanceIds = [skill.Id],
             ReserveWeaponSkillInstanceIds = [],
         };
@@ -109,8 +113,7 @@ public sealed class WeaponSkillAuthorityTests
             [new SkillOrderInstance("o1", [new OrderRequirement(Wood, LiquidKind.Yin, 1)])]);
         var unit = AuthorityFixtures.Unit(1, PlayerSide.Player0, 3, baseTick: 1, maxHp: 10) with
         {
-            CurrentWeaponInstanceId = "weapon-current",
-            ReserveWeaponInstanceId = "weapon-reserve",
+            Weapons = CreateWeaponComposition(),
             CurrentWeaponSkillInstanceIds = [],
             ReserveWeaponSkillInstanceIds = [skill.Id],
         };

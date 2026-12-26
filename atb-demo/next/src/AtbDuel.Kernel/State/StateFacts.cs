@@ -324,7 +324,7 @@ internal static class ActionSourceDeriver
 
         bool SlotAvailable(ActionLockSlot slot)
         {
-            if (state.Battle.Phase != KernelPhase.Battle)
+            if (!state.Battle.PhaseAllows(KernelPhaseCapability.Combat))
             {
                 return true;
             }

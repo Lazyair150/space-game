@@ -39,7 +39,7 @@ public sealed class ReplayTests
             ? KernelMatch.Create(seed, SampleUnits(reverseUnits), actions: actions, skills: Skills)
             : KernelMatch.Create(seed, SampleUnits(reverseUnits), actions: actions, skills: Skills, rulesetId: rulesetId);
         Assert.True(match.BeginBattle());
-        for (var step = 0; step < 200 && match.State.Battle.Phase == KernelPhase.Battle; step++)
+        for (var step = 0; step < 200 && match.State.Battle.PhaseId == "Battle"; step++)
         {
             var battle = match.State.Battle;
             if (battle.PendingUnitId is UnitId pending)
@@ -72,7 +72,7 @@ public sealed class ReplayTests
             }
         }
 
-        Assert.Equal(KernelPhase.GameOver, match.State.Battle.Phase);
+        Assert.Equal("GameOver", match.State.Battle.PhaseId);
         Assert.Equal(KernelOutcome.Player0Win, match.State.Battle.Outcome);
         return match;
     }
@@ -81,7 +81,7 @@ public sealed class ReplayTests
     {
         var sb = new StringBuilder();
         var b = match.State.Battle;
-        sb.Append($"rev={match.Revision};phase={b.Phase};round={b.Round};tick={b.WorldTick};stop={b.StopTick};pending={b.PendingUnitId};outcome={b.Outcome};events={match.Events.Count}");
+        sb.Append($"rev={match.Revision};phase={b.PhaseId};round={b.Round};tick={b.WorldTick};stop={b.StopTick};pending={b.PendingUnitId};outcome={b.Outcome};events={match.Events.Count}");
         foreach (var u in b.Units.OrderBy(u => u.Id))
         {
             var cur = u.Current is null ? "-" : $"{u.Current.Profile.Id}:{u.Current.InstanceId.Ordinal}:{u.Current.Revealed}";

@@ -32,12 +32,15 @@ public sealed partial class AuthoritySession : IDisposable
 {
     private readonly AuthoritySetup _setup;
     private readonly KernelMatch _match;
-    private readonly IReadOnlyDictionary<string, SkillInstance> _skillInstances;
+    private readonly IReadOnlyDictionary<SkillInstanceId, SkillInstance> _skillInstances;
     private readonly SkillLibrary _skillInventory;
+    // Skill definition id -> role ids allowed to install it. Unmapped definitions are general
+    // character skills open to every role.
+    private readonly IReadOnlyDictionary<string, IReadOnlySet<string>> _exclusiveSkillRoles;
     private readonly Dictionary<UnitId, RoleInstance> _roleInstances = [];
     private readonly AuthorityDomainStore _domains = new();
     private readonly Dictionary<UnitId, KernelSide> _sides;
-    private readonly Dictionary<UnitId, (string? Id, string? Name)> _roleIdentities;
+    private readonly Dictionary<UnitId, WeaponComposition> _weapons;
     private readonly AuthorityProjector _projector;
     private readonly AuthorityControllerRegistry _controllers = new();
     private readonly AuthorityIntentLedger _intents;
@@ -58,12 +61,11 @@ public sealed partial class AuthoritySession : IDisposable
         _setup = setup;
         _intents = new AuthorityIntentLedger();
         _sides = [];
-        _roleIdentities = [];
+        _weapons = [];
         _skillInstances = BuildSkillInstances(setup);
         _skillInventory = setup.SkillInventory ?? new SkillLibrary(_skillInstances.Values);
-        var weaponIds = new Dictionary<UnitId, IReadOnlyDictionary<int, string>>();
+        _exclusiveSkillRoles = BuildExclusiveSkillRoles(setup.Skills);
         var seeds = new List<UnitSeed>();
-        var skillInstallations = new SkillInstallationRegistry();
 
         _previewForks = new AuthorityPreviewForks(_domains, setup.Skills, _skillInstances);
         _orderBridge = new AuthorityOrderPort(_previewForks, setup.OrderSchedulerBudget, setup.Skills, _skillInstances);
@@ -71,103 +73,92 @@ public sealed partial class AuthoritySession : IDisposable
 
         foreach (var unit in setup.Units.OrderBy(u => u.UnitId))
         {
-            if (unit.Domain.Id.Value != unit.UnitId)
+            if (unit.Domain is not null && unit.Domain.Id.Value != unit.UnitId)
             {
                 throw new ArgumentException(
                     $"Character domain identity {unit.Domain.Id.Value} must equal unit identity {unit.UnitId}.",
                     nameof(setup));
             }
 
-            // Role identity is owned by the domain's role template. Setup-supplied labels are a
-            // legacy cross-check only: a mismatch fails closed, and absence is derived from the role.
-            var role = unit.Domain.Role;
-            if (unit.RoleId is not null && !string.Equals(unit.RoleId, role.Id, StringComparison.Ordinal))
-            {
-                throw new ArgumentException(
-                    $"Unit {unit.UnitId} role identity '{unit.RoleId}' does not match domain role '{role.Id}'.",
+            // The role template is the single fact source for identity and base seed values:
+            // either the embedded domain role or the domain-less unit's role; no flattened
+            // BaseTick / MaxHp / RoleId / RoleName copies exist in the setup.
+            var role = unit.Domain?.Role ?? unit.Role
+                ?? throw new ArgumentException(
+                    $"Unit {unit.UnitId} must carry a role definition when it has no character domain.",
                     nameof(setup));
-            }
-
-            if (unit.RoleName is not null && !string.Equals(unit.RoleName, role.Name, StringComparison.Ordinal))
+            if (unit.Domain is not null && unit.Role is not null
+                && (!string.Equals(unit.Role.Id, unit.Domain.Role.Id, StringComparison.Ordinal)
+                    || !string.Equals(unit.Role.Name, unit.Domain.Role.Name, StringComparison.Ordinal)
+                    || unit.Role.BaseTick != unit.Domain.Role.BaseTick
+                    || unit.Role.MaxHp != unit.Domain.Role.MaxHp))
             {
                 throw new ArgumentException(
-                    $"Unit {unit.UnitId} role name '{unit.RoleName}' does not match domain role name '{role.Name}'.",
+                    $"Unit {unit.UnitId} role '{unit.Role.Id}' does not match domain role '{unit.Domain.Role.Id}'.",
                     nameof(setup));
             }
 
             var id = new UnitId(unit.UnitId);
             var kernelSide = (KernelSide)(int)unit.Side;
+            var defense = ArmorComposition.Evaluate(unit.EquippedArmors);
             _sides[id] = kernelSide;
-            _roleIdentities[id] = (unit.RoleId, unit.RoleName);
-            var resourceDomain = CharacterDomain.Create(unit.Domain, unit.BackendFactory, unit.LifecycleFactory?.Invoke());
-            _domains.Add(id, resourceDomain);
-            var currentWeaponInstance = CreateWeaponInstance(unit.CurrentWeapon, unit.UnitId, 1, skillInstallations, unit.CurrentWeaponInstanceId);
-            var reserveWeaponInstance = CreateWeaponInstance(unit.ReserveWeapon, unit.UnitId, 2, skillInstallations, unit.ReserveWeaponInstanceId);
-            RoleInstance? roleInstance = null;
-            if (currentWeaponInstance is not null && reserveWeaponInstance is not null)
+            _weapons[id] = unit.Weapons;
+            // Absence of a resource domain is a legal unit shape: no domain is created, no module
+            // or order actions exist for it, and the character individual simply has no ResourceSystem.
+            var resourceDomain = unit.Domain is null
+                ? null
+                : CharacterDomain.Create(unit.Domain, unit.BackendFactory, unit.LifecycleFactory?.Invoke());
+            if (resourceDomain is not null)
             {
-                roleInstance = new RoleInstance(
-                    new RoleInstanceId(unit.RoleInstanceId ?? $"unit:{unit.UnitId}"),
-                    role,
-                    resourceDomain,
-                    currentWeaponInstance,
-                    reserveWeaponInstance,
-                    skillInstallations);
-                InstallExistingSkillInstances(roleInstance, _skillInventory, _skillInstances, unit);
-                _roleInstances.Add(id, roleInstance);
+                _domains.Add(id, resourceDomain);
             }
+            var registry = new SkillInstallationRegistry();
+            var (slot1, slot2) = WeaponCompiler.Materialize(unit.Weapons, registry);
+            // A character individual always exists in the match even when either or both weapon
+            // slots are empty (absence of a weapon is a legal state, not a missing role).
+            var roleInstance = new RoleInstance(
+                new RoleInstanceId(unit.RoleInstanceId?.Value ?? $"unit:{unit.UnitId}"),
+                role,
+                resourceDomain,
+                slot1,
+                slot2,
+                registry,
+                unit.EquippedArmors);
+            roleInstance.SetCurrentWeaponOrdinal(unit.Weapons.CurrentOrdinal);
+            InstallExistingSkillInstances(roleInstance, _skillInventory, _skillInstances, unit);
+            _roleInstances.Add(id, roleInstance);
 
-            var map = new Dictionary<int, string>();
-            var current = BuildWeaponProfile(unit, unit.CurrentWeapon, 1);
-            var reserve = BuildWeaponProfile(unit, unit.ReserveWeapon, 2);
-            if (roleInstance is not null && current is not null)
-            {
-                var weapon = roleInstance.WeaponAtOrdinal(1);
-                current = current with
-                {
-                    SkillIds = weapon.Skills.ResolveInstalled(_skillInventory).Select(skill => skill.Id.Value).ToArray(),
-                };
-            }
-            if (roleInstance is not null && reserve is not null)
-            {
-                var weapon = roleInstance.WeaponAtOrdinal(2);
-                reserve = reserve with
-                {
-                    SkillIds = weapon.Skills.ResolveInstalled(_skillInventory).Select(skill => skill.Id.Value).ToArray(),
-                };
-            }
-            if (current is not null)
-            {
-                map[1] = current.Id;
-            }
-
-            if (reserve is not null)
-            {
-                map[2] = reserve.Id;
-            }
-
-            weaponIds[id] = map;
             seeds.Add(UnitSeed.Battle(
                 unit.UnitId,
                 kernelSide,
                 unit.Cell,
-                unit.BaseTick,
-                unit.MaxHp,
+                role.BaseTick,
+                role.MaxHp,
                 unit.Hp,
-                currentWeapon: current,
-                reserveWeapon: reserve,
-                characterSkillIds: roleInstance is not null
-                    ? roleInstance.Skills.ResolveInstalled(_skillInventory).Select(instance => instance.Id.Value).OrderBy(skillId => skillId, StringComparer.Ordinal).ToArray()
-                    : []));
+                currentWeapon: WeaponCompiler.ToKernelProfile(roleInstance.WeaponAtOrdinal(1), _skillInventory),
+                reserveWeapon: WeaponCompiler.ToKernelProfile(roleInstance.WeaponAtOrdinal(2), _skillInventory),
+                characterSkillIds: roleInstance.Skills.ResolveInstalled(_skillInventory).Select(instance => instance.Id.Value).OrderBy(skillId => skillId, StringComparer.Ordinal).ToArray(),
+                physicalAttack: role.PhysicalAttack,
+                magicAttack: role.MagicAttack,
+                physicalArmor: defense.PhysicalArmor,
+                magicArmor: defense.MagicArmor,
+                channelResistanceBasisPoints: defense.ChannelResistanceBasisPoints));
         }
 
         _match = KernelMatch.Create(
             setup.Seed,
             seeds,
-            skills: AuthoritySkillCatalog.BuildKernelSkills(_skillInstances, setup.Skills),
+            policies: TempoCompiler.ToKernel(setup.Tempo),
+            // Typed SkillInstanceId handles stop at the kernel boundary: the pure kernel only
+            // knows neutral string ids for its compiled skill profiles.
+            skills: AuthoritySkillCatalog.BuildKernelSkills(_skillInventory, setup.Skills)
+                .ToDictionary(pair => pair.Key.Value, pair => pair.Value),
             orderActions: _orderBridge,
             tickEndObserver: _tickBridge,
-            cellsPerSide: setup.CellsPerSide);
+            battlefield: BattlefieldCompiler.ToKernel(setup.Battlefield),
+            phaseGraph: PhaseGraphCompiler.ToKernel(setup.PhaseGraph),
+            visibility: VisibilityCompiler.ToKernel(setup.Visibility),
+            rules: RuleCompiler.ToKernel(setup.RuleSet));
         _configuration = new AuthorityConfiguration(
             _domains,
             _match,
@@ -179,7 +170,7 @@ public sealed partial class AuthoritySession : IDisposable
             ProjectNewEvents,
             () => _status,
             () => _publicRevision);
-        _projector = new AuthorityProjector(_sides, weaponIds);
+        _projector = new AuthorityProjector(_sides, _weapons);
         _projector.RecordState(_match.State);
         _initialViews = new Dictionary<ViewerScope, PlayerView>
         {
@@ -189,14 +180,36 @@ public sealed partial class AuthoritySession : IDisposable
         };
     }
 
-    private static IReadOnlyDictionary<string, SkillInstance> BuildSkillInstances(AuthoritySetup setup)
+    private static IReadOnlyDictionary<string, IReadOnlySet<string>> BuildExclusiveSkillRoles(
+        IReadOnlyDictionary<string, SkillDefinition>? skills)
     {
-        var instances = new Dictionary<string, SkillInstance>(StringComparer.Ordinal);
+        var exclusive = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
+        if (skills is null)
+        {
+            return exclusive;
+        }
+
+        foreach (var (skillId, skill) in skills.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            if (skill?.ExclusiveRoleIds is not { Count: > 0 } roleIds)
+            {
+                continue;
+            }
+
+            exclusive[skillId] = roleIds.ToHashSet(StringComparer.Ordinal);
+        }
+
+        return exclusive;
+    }
+
+    private static IReadOnlyDictionary<SkillInstanceId, SkillInstance> BuildSkillInstances(AuthoritySetup setup)
+    {
+        var instances = new Dictionary<SkillInstanceId, SkillInstance>();
         foreach (var raw in setup.SkillInventory?.Instances ?? [])
         {
             var instance = raw.Validate();
             ValidateSkillInstanceDefinition(instance, setup.Skills);
-            if (!instances.TryAdd(instance.Id.Value, instance))
+            if (!instances.TryAdd(instance.Id, instance))
                 throw new ArgumentException($"Duplicate skill instance id '{instance.Id}'.", nameof(setup));
         }
         return instances;
@@ -216,51 +229,21 @@ public sealed partial class AuthoritySession : IDisposable
             throw new ArgumentException($"Skill definition '{definition.Id}' has invalid power levels: {string.Join("; ", tierErrors)}.");
     }
 
-    private static WeaponInstance? CreateWeaponInstance(
-        DuelWeaponDefinition? weapon,
-        int unitId,
-        int ordinal,
-        SkillInstallationRegistry registry,
-        string? instanceId)
-    {
-        if (weapon is null)
-            return null;
-
-        var definition = new WeaponDefinition(
-            weapon.Id,
-            weapon.Id,
-            weapon.CategoryId,
-            weapon.HitCount,
-            weapon.DamagePerHit,
-            weapon.Range,
-            weapon.AttackMode switch
-            {
-                DuelAttackMode.Single => WeaponTargetMode.Single,
-                DuelAttackMode.Group => WeaponTargetMode.Group,
-                DuelAttackMode.Random => WeaponTargetMode.Random,
-                _ => throw new ArgumentOutOfRangeException(nameof(weapon), "Unknown weapon attack mode."),
-            },
-            weapon.TickModifier,
-            "runtime",
-            SkillSlotCapacity: weapon.SkillSlotCapacity);
-        return new WeaponInstance(
-            new AtbDuel.Characters.WeaponInstanceId(instanceId ?? $"unit:{unitId}/weapon:{ordinal}"),
-            definition,
-            registry);
-    }
-
-    private static void InstallExistingSkillInstances(
+    private void InstallExistingSkillInstances(
         RoleInstance role,
         SkillLibrary inventory,
-        IReadOnlyDictionary<string, SkillInstance> instances,
+        IReadOnlyDictionary<SkillInstanceId, SkillInstance> instances,
         AuthorityUnitSetup unit)
     {
         var unitId = unit.UnitId;
-        Install(ResolveAssigned(unit.CharacterSkillInstanceIds, SkillKind.Character), role.Skills, "character");
-        Install(ResolveAssigned(unit.CurrentWeaponSkillInstanceIds, SkillKind.Weapon), role.CurrentWeapon.Skills, "current weapon");
-        Install(ResolveAssigned(unit.ReserveWeaponSkillInstanceIds, SkillKind.Weapon), role.ReserveWeapon.Skills, "reserve weapon");
+        Install(ResolveAssigned(unit.CharacterSkillInstanceIds, SkillKind.Character, role.Definition), role.Skills, "character");
+        Install(ResolveAssigned(unit.CurrentWeaponSkillInstanceIds, SkillKind.Weapon), role.CurrentWeapon?.Skills, "current weapon");
+        Install(ResolveAssigned(unit.ReserveWeaponSkillInstanceIds, SkillKind.Weapon), role.ReserveWeapon?.Skills, "reserve weapon");
 
-        IReadOnlyList<SkillInstance> ResolveAssigned(IReadOnlyList<SkillInstanceId>? explicitIds, SkillKind expectedKind)
+        IReadOnlyList<SkillInstance> ResolveAssigned(
+            IReadOnlyList<SkillInstanceId>? explicitIds,
+            SkillKind expectedKind,
+            RoleCoreDefinition? roleOwner = null)
         {
             if (explicitIds is null)
                 return [];
@@ -268,7 +251,7 @@ public sealed partial class AuthoritySession : IDisposable
             var resolved = new List<SkillInstance>(explicitIds.Count);
             foreach (var id in explicitIds)
             {
-                if (!instances.TryGetValue(id.Value, out var instance))
+                if (!instances.TryGetValue(id, out var instance))
                     throw new ArgumentException($"Unit {unitId} references missing skill instance '{id}'.", nameof(unit));
 
                 if (instance.Kind != expectedKind)
@@ -276,13 +259,29 @@ public sealed partial class AuthoritySession : IDisposable
                         $"Unit {unitId} {expectedKind} slot cannot install skill '{id}' of category '{instance.Kind}'.",
                         nameof(unit));
 
+                if (expectedKind == SkillKind.Character
+                    && roleOwner is not null
+                    && _exclusiveSkillRoles.TryGetValue(instance.DefinitionId, out var allowedRoleIds)
+                    && !allowedRoleIds.Contains(roleOwner.Id))
+                {
+                    throw new ArgumentException(
+                        $"Unit {unitId} role '{roleOwner.Id}' cannot install role-exclusive skill '{instance.DefinitionId}' owned by role(s) {string.Join(", ", allowedRoleIds.OrderBy(id => id, StringComparer.Ordinal))}.",
+                        nameof(unit));
+                }
+
                 resolved.Add(instance);
             }
             return resolved;
         }
 
-        void Install(IReadOnlyList<SkillInstance> skills, SkillSlotCollection slots, string ownerLabel)
+        void Install(IReadOnlyList<SkillInstance> skills, SkillSlotCollection? slots, string ownerLabel)
         {
+            if (skills.Count == 0)
+                return;
+            if (slots is null)
+                throw new ArgumentException(
+                    $"Unit {unitId} has no {ownerLabel} to install weapon skills into.",
+                    nameof(unit));
             if (skills.Count > slots.Capacity)
                 throw new ArgumentException(
                     $"Unit {unitId} {ownerLabel} has {skills.Count} skills but only {slots.Capacity} skill slots.",
@@ -297,13 +296,6 @@ public sealed partial class AuthoritySession : IDisposable
                         nameof(unit));
             }
         }
-    }
-
-    private static WeaponProfile? BuildWeaponProfile(AuthorityUnitSetup unit, DuelWeaponDefinition? weapon, int ordinal)
-    {
-        ArgumentNullException.ThrowIfNull(unit);
-        var profile = AuthoritySkillCatalog.ToWeaponProfile(weapon);
-        return profile;
     }
 
     public static AuthoritySession Create(AuthoritySetup setup)
@@ -333,7 +325,13 @@ public sealed partial class AuthoritySession : IDisposable
                 throw new ArgumentException("Duplicate unit id: " + unit.UnitId, nameof(setup));
             }
 
-            ArgumentNullException.ThrowIfNull(unit.Domain);
+            if (unit.Domain is null && unit.Role is null)
+            {
+                throw new ArgumentException(
+                    $"Unit {unit.UnitId} must supply either a character domain setup or a role definition.",
+                    nameof(setup));
+            }
+
             ArgumentNullException.ThrowIfNull(unit.BackendFactory);
         }
 
@@ -615,7 +613,7 @@ public sealed partial class AuthoritySession : IDisposable
             return RejectAck(envelope.IntentId, AuthorityRejectCode.MalformedIntent);
         }
 
-        if (_match.State.Battle.Phase != KernelPhase.Setup)
+        if (!_match.PhaseAllows(KernelPhaseCapability.Configure))
         {
             return RejectAck(envelope.IntentId, AuthorityRejectCode.AlreadyStarted);
         }
@@ -914,7 +912,9 @@ public sealed partial class AuthoritySession : IDisposable
 
     private void UpdateStatusFromKernel()
     {
-        if (_match.State.Battle.Phase == KernelPhase.GameOver)
+        // Session status is derived from phase capabilities, not phase names: a terminal phase
+        // completes an active or paused session; entering a combat phase activates a setup session.
+        if (_match.PhaseAllows(KernelPhaseCapability.Terminal))
         {
             if (_status is AuthoritySessionStatus.Active or AuthoritySessionStatus.Paused)
             {
@@ -924,7 +924,7 @@ public sealed partial class AuthoritySession : IDisposable
             return;
         }
 
-        if (_status == AuthoritySessionStatus.Setup && _match.State.Battle.Phase == KernelPhase.Battle)
+        if (_status == AuthoritySessionStatus.Setup && _match.PhaseAllows(KernelPhaseCapability.Combat))
         {
             _status = AuthoritySessionStatus.Active;
         }
@@ -959,7 +959,6 @@ public sealed partial class AuthoritySession : IDisposable
             _setup,
             _match,
             _sides,
-            _roleIdentities,
             _projector,
             _domains.ActiveDomains,
             _roleInstances,

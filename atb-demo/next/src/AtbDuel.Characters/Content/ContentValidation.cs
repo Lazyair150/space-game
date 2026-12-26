@@ -51,6 +51,8 @@ public static class ContentValidation
         if (role.MaxHp <= 0) errors.Add(new("role.hp.invalid", path + ".maxHp", "MaxHp must be positive."));
         if (role.BaseTick <= 0) errors.Add(new("role.tick.invalid", path + ".baseTick", "BaseTick must be positive."));
         if (role.SkillSlotCapacity < 0) errors.Add(new("role.skillSlots.capacity.invalid", path + ".skillSlotCapacity", "Role skill slot capacity cannot be negative."));
+        if (role.PhysicalAttack < 0) errors.Add(new("role.physicalAttack.invalid", path + ".physicalAttack", "Physical attack baseline cannot be negative."));
+        if (role.MagicAttack < 0) errors.Add(new("role.magicAttack.invalid", path + ".magicAttack", "Magic attack baseline cannot be negative."));
 
         if (role.WeaponCategories is null || role.WeaponCategories.Count == 0)
         {
@@ -71,20 +73,21 @@ public static class ContentValidation
 
         if (role.World is null)
         {
-            errors.Add(new("role.world.missing", path + ".world", "Role world construct is required."));
+            // A role may have no resource system at all: absence is a legal role shape, not a missing field.
             return errors;
         }
 
+        var world = role.World;
         var worldPath = path + ".world";
-        if (role.World.ResourceZoneInitialCapacity <= 0)
+        if (world.ResourceZoneInitialCapacity <= 0)
         {
             errors.Add(new("role.capacity.invalid", worldPath + ".resourceZoneInitialCapacity", "Resource zone initial capacity must be positive."));
         }
-        if (!shapes.Contains(role.World.Shape))
+        if (!shapes.Contains(world.Shape))
         {
             errors.Add(new("role.shape.unknown", worldPath + ".shape", "Role shape is not registered in the shape catalog."));
         }
-        if (!LiquidSemantics.IsRoleLiquid(role.World.Liquid))
+        if (!LiquidSemantics.IsRoleLiquid(world.Liquid))
         {
             errors.Add(new("role.liquid.invalid", worldPath + ".liquid", "Role liquid must be Yin or Yang."));
         }
@@ -162,14 +165,100 @@ public static class ContentValidation
         if (string.IsNullOrWhiteSpace(weapon.Name)) errors.Add(new("weapon.name.empty", path + ".name", "Weapon name is required."));
         if (string.IsNullOrWhiteSpace(weapon.Category)) errors.Add(new("weapon.category.empty", path + ".category", "Weapon category is required."));
         if (weapon.HitCount <= 0) errors.Add(new("weapon.hitCount.invalid", path + ".hitCount", "HitCount must be positive."));
-        if (weapon.DamagePerHit <= 0) errors.Add(new("weapon.damagePerHit.invalid", path + ".damagePerHit", "DamagePerHit must be positive."));
         if (weapon.Range <= 0) errors.Add(new("weapon.range.invalid", path + ".range", "Weapon range must be positive."));
         if (!Enum.IsDefined(weapon.TargetMode))
         {
             errors.Add(new("weapon.targetMode.invalid", path + ".targetMode", "Weapon targetMode is invalid."));
         }
+        if (!Enum.IsDefined(weapon.AttackKind))
+        {
+            errors.Add(new("weapon.attackKind.invalid", path + ".attackKind", "Weapon attackKind is invalid."));
+        }
+        if (weapon.PhysicalCoefficientBasisPoints < 0)
+            errors.Add(new("weapon.coefficient.invalid", path + ".physicalCoefficientBasisPoints", "Weapon physical coefficient cannot be negative."));
+        if (weapon.MagicCoefficientBasisPoints < 0)
+            errors.Add(new("weapon.coefficient.invalid", path + ".magicCoefficientBasisPoints", "Weapon magic coefficient cannot be negative."));
+        var panel = weapon.Panel;
+        if (panel.Count == 0)
+        {
+            errors.Add(new("weapon.damagePanel.empty", path + ".damagePanel", "A weapon requires at least one damage panel component."));
+        }
+        else if (panel.Count > 3)
+        {
+            errors.Add(new("weapon.damagePanel.count", path + ".damagePanel", "A weapon panel may contain at most three channels."));
+        }
+        if (panel.Count > 0)
+        {
+            var seenChannels = new HashSet<DamageChannel>();
+            var hasPhysical = false;
+            var hasElemental = false;
+            foreach (var component in panel)
+            {
+                if (component is null)
+                {
+                    errors.Add(new("weapon.damagePanel.component.missing", path + ".damagePanel", "Weapon damage panel component must not be null."));
+                    continue;
+                }
+                if (!Enum.IsDefined(component.Channel))
+                    errors.Add(new("weapon.damagePanel.channel.invalid", path + ".damagePanel", "Weapon damage channel is invalid."));
+                if (component.Amount <= 0)
+                    errors.Add(new("weapon.damagePanel.amount.invalid", path + ".damagePanel", "Weapon damage panel amounts must be positive."));
+                if (!seenChannels.Add(component.Channel))
+                    errors.Add(new("weapon.damagePanel.duplicate", path + ".damagePanel", $"Channel '{component.Channel}' appears more than once."));
+                if (DamageChannelRules.IsPhysical(component.Channel))
+                    hasPhysical = true;
+                else
+                    hasElemental = true;
+            }
 
-        if (string.IsNullOrWhiteSpace(weapon.Weight)) errors.Add(new("weapon.weight.empty", path + ".weight", "Weapon weight is required."));
+            if (weapon.AttackKind == WeaponAttackKind.Magic)
+            {
+                if (panel.Count != 1 || hasPhysical || !hasElemental)
+                    errors.Add(new("weapon.panel.magic", path + ".damagePanel", "Magic weapons require exactly one elemental damage channel."));
+                if (weapon.MagicCoefficientBasisPoints <= 0)
+                    errors.Add(new("weapon.coefficient.magic", path + ".magicCoefficientBasisPoints", "Magic weapons require a positive magic coefficient."));
+            }
+            else
+            {
+                if (!hasPhysical)
+                    errors.Add(new("weapon.panel.physical", path + ".damagePanel", "Physical weapons require at least one physical channel."));
+                if (panel.Count(c => c.Channel is not (DamageChannel.Strike or DamageChannel.Slash)) > 1)
+                    errors.Add(new("weapon.panel.elementalCount", path + ".damagePanel", "Physical weapons may carry at most one elemental channel."));
+                if (weapon.PhysicalCoefficientBasisPoints <= 0)
+                    errors.Add(new("weapon.coefficient.physical", path + ".physicalCoefficientBasisPoints", "Physical weapons require a positive physical coefficient."));
+            }
+        }
+
+        if (weapon.TargetMode is WeaponTargetMode.Group or WeaponTargetMode.Random && weapon.HitCount != 1)
+        {
+            errors.Add(new("weapon.hitCount.targetMode", path + ".hitCount",
+                "Group and Random weapons must have HitCount = 1; multi-segment attacks are single-target only."));
+        }
+        if (weapon.SegmentMultipliersBasisPoints is { } multipliers)
+        {
+            if (multipliers.Count != weapon.HitCount)
+            {
+                errors.Add(new("weapon.segmentMultipliers.count", path + ".segmentMultipliersBasisPoints",
+                    "Segment multipliers must have one entry per segment (HitCount)."));
+            }
+            if (multipliers.Any(value => value <= 0))
+            {
+                errors.Add(new("weapon.segmentMultipliers.invalid", path + ".segmentMultipliersBasisPoints",
+                    "Every segment multiplier must be positive."));
+            }
+            var total = multipliers.Sum();
+            if (total > 13000)
+            {
+                errors.Add(new("weapon.segmentMultipliers.budget", path + ".segmentMultipliersBasisPoints",
+                    "Total combo multiplier must not exceed 1.30 (13000 basis points)."));
+            }
+            if (multipliers.Count >= 2 && multipliers.Any(value => (long)value * 100 > (long)total * 55))
+            {
+                errors.Add(new("weapon.segmentMultipliers.weight", path + ".segmentMultipliersBasisPoints",
+                    "No single segment may exceed 55% of the total combo multiplier."));
+            }
+        }
+
         if (weapon.SkillSlotCapacity < 0) errors.Add(new("weapon.skillSlots.capacity.invalid", path + ".skillSlotCapacity", "Weapon skill slot capacity cannot be negative."));
         return errors;
     }
@@ -183,6 +272,37 @@ public static class ContentValidation
         if (string.IsNullOrWhiteSpace(skill.Name)) errors.Add(new("skill.name.empty", path + ".name", "Skill name is required."));
         if (string.IsNullOrWhiteSpace(skill.Category)) errors.Add(new("skill.category.empty", path + ".category", "Skill category is required."));
         if (!Enum.IsDefined(skill.Kind)) errors.Add(new("skill.kind.invalid", path + ".kind", "Skill kind must be Character or Weapon."));
+
+        if (skill.ExclusiveRoleIds is not null)
+        {
+            if (skill.Kind != SkillKind.Character)
+            {
+                errors.Add(new("skill.exclusive.kind", path + ".exclusiveRoleIds",
+                    "Only character skills may declare exclusive role ownership."));
+            }
+
+            if (skill.ExclusiveRoleIds.Count == 0)
+            {
+                errors.Add(new("skill.exclusive.empty", path + ".exclusiveRoleIds",
+                    "Exclusive role ownership must list at least one role, or be omitted for a general skill."));
+            }
+
+            var seenExclusiveRoles = new HashSet<string>(StringComparer.Ordinal);
+            for (var i = 0; i < skill.ExclusiveRoleIds.Count; i++)
+            {
+                var roleId = skill.ExclusiveRoleIds[i];
+                if (string.IsNullOrWhiteSpace(roleId))
+                {
+                    errors.Add(new("skill.exclusive.role.empty", $"{path}.exclusiveRoleIds[{i}]",
+                        "Exclusive role id must not be empty."));
+                }
+                else if (!seenExclusiveRoles.Add(roleId))
+                {
+                    errors.Add(new("skill.exclusive.role.duplicate", $"{path}.exclusiveRoleIds[{i}]",
+                        $"Role '{roleId}' is listed more than once."));
+                }
+            }
+        }
 
         var tiers = skill.PowerTiers;
         if (tiers is null || tiers.Count != 3)
@@ -216,6 +336,30 @@ public static class ContentValidation
                 errors.Add(new("skill.powerTier.combo.invalid", tierPath, "Damage levels must target enemies and cannot allow self."));
             if (tier.Effect == SkillEffect.Heal && tier.TargetSide != SkillTargetSide.Ally)
                 errors.Add(new("skill.powerTier.combo.invalid", tierPath, "Heal levels must target allies."));
+
+            if (tier.Effects is not null)
+            {
+                if (tier.Effects.Count == 0)
+                    errors.Add(new("skill.powerTier.effects.empty", tierPath + ".effects", "Explicit effects must not be empty."));
+                else if (tier.Effects.Count > 3)
+                    errors.Add(new("skill.powerTier.effects.count", tierPath + ".effects", "A skill level may carry at most three effect components."));
+                foreach (var component in tier.Effects)
+                {
+                    if (component is null)
+                    {
+                        errors.Add(new("skill.powerTier.effect.missing", tierPath + ".effects", "Skill effect component must not be null."));
+                        continue;
+                    }
+                    if (component.Amount == 0)
+                        errors.Add(new("skill.powerTier.effect.amount", tierPath + ".effects", "Skill effect amount must be non-zero."));
+                    if (component.Channel is { } channel && !Enum.IsDefined(channel))
+                        errors.Add(new("skill.powerTier.effect.channel", tierPath + ".effects", "Skill effect channel is invalid."));
+                    if (tier.Effect == SkillEffect.Heal && (component.Channel is not null || component.Amount >= 0))
+                        errors.Add(new("skill.powerTier.effect.sign", tierPath + ".effects", "Heal components must be negative and have no channel."));
+                    if (tier.Effect == SkillEffect.Damage && component.Amount <= 0)
+                        errors.Add(new("skill.powerTier.effect.sign", tierPath + ".effects", "Damage components must be positive."));
+                }
+            }
             if (tier.TargetMode == WeaponTargetMode.Single && tier.MaxTargets != 1)
                 errors.Add(new("skill.powerTier.maxTargets.invalid", tierPath + ".maxTargets", "Single-target levels require maxTargets = 1."));
         }
@@ -606,7 +750,20 @@ public static class ContentValidation
                         errors.Add(new("role.defaults.missing", p, "Role factory defaults are required."));
                         continue;
                     }
-                    if (defs.ProducerIds is null || defs.ProducerIds.Count == 0)
+                    if (role.World is null)
+                    {
+                        // A role without a resource system has no producer/workbench defaults to
+                        // reference; non-empty entries would point at modules it cannot host.
+                        if (defs.ProducerIds is { Count: > 0 })
+                        {
+                            errors.Add(new("role.default.producer.unexpected", p + ".producerIds", "A role without a resource world cannot declare default producers."));
+                        }
+                        if (!string.IsNullOrEmpty(defs.WorkbenchId))
+                        {
+                            errors.Add(new("role.default.workbench.unexpected", p + ".workbenchId", "A role without a resource world cannot declare a default workbench."));
+                        }
+                    }
+                    else if (defs.ProducerIds is null || defs.ProducerIds.Count == 0)
                     {
                         errors.Add(new("role.default.producer.missing", p + ".producerIds", "At least one default producer is required."));
                     }
@@ -627,7 +784,7 @@ public static class ContentValidation
                             }
                         }
                     }
-                    if (!workbenchIds.Contains(defs.WorkbenchId)) errors.Add(new("role.default.workbench.unknown", p + ".workbenchId", $"Unknown workbench '{defs.WorkbenchId}'."));
+                    if (role.World is not null && !workbenchIds.Contains(defs.WorkbenchId)) errors.Add(new("role.default.workbench.unknown", p + ".workbenchId", $"Unknown workbench '{defs.WorkbenchId}'."));
                     foreach (var (key, weaponId) in new[] { ("currentWeaponId", defs.CurrentWeaponId), ("reserveWeaponId", defs.ReserveWeaponId) })
                     {
                         if (!weaponsById.TryGetValue(weaponId ?? string.Empty, out var weapon))
@@ -642,7 +799,141 @@ public static class ContentValidation
                 }
             }
         }
+        ValidateSkillExclusiveRoles(pack, errors);
+        ValidateArmors(pack, errors);
         return errors;
+    }
+
+    public static IReadOnlyList<ContentError> Validate(ArmorDefinition armor)
+    {
+        ArgumentNullException.ThrowIfNull(armor);
+        var errors = new List<ContentError>();
+        const string path = "armor";
+        if (string.IsNullOrWhiteSpace(armor.Id)) errors.Add(new("armor.id.empty", path + ".id", "Armor id is required."));
+        if (string.IsNullOrWhiteSpace(armor.Name)) errors.Add(new("armor.name.empty", path + ".name", "Armor name is required."));
+        if (armor.PhysicalArmor < 0) errors.Add(new("armor.physicalArmor.invalid", path + ".physicalArmor", "Physical armor cannot be negative."));
+        if (armor.MagicArmor < 0) errors.Add(new("armor.magicArmor.invalid", path + ".magicArmor", "Magic armor cannot be negative."));
+        if (armor.PhysicalArmor == 0 && armor.MagicArmor == 0)
+            errors.Add(new("armor.pools.empty", path + ".physicalArmor", "An armor item must provide at least one armor pool."));
+        if (armor.ChannelResistances is { Count: > 3 })
+            errors.Add(new("armor.resistances.count", path + ".channelResistances", "An armor item may cover at most three channels."));
+        if (armor.ChannelResistances is { } resistances)
+        {
+            var seen = new HashSet<DamageChannel>();
+            bool? physical = null;
+            foreach (var entry in resistances)
+            {
+                if (entry is null)
+                {
+                    errors.Add(new("armor.resistance.missing", path + ".channelResistances", "Armor resistance must not be null."));
+                    continue;
+                }
+                if (!Enum.IsDefined(entry.Channel))
+                    errors.Add(new("armor.resistance.channel", path + ".channelResistances", "Armor resistance channel is invalid."));
+                if (entry.BonusBasisPoints <= 0)
+                    errors.Add(new("armor.resistance.invalid", path + ".channelResistances", "Armor resistance bonus must be positive."));
+                if (!seen.Add(entry.Channel))
+                    errors.Add(new("armor.resistance.duplicate", path + ".channelResistances", $"Channel '{entry.Channel}' is repeated."));
+                var isPhysical = DamageChannelRules.IsPhysical(entry.Channel);
+                if (physical is null)
+                {
+                    physical = isPhysical;
+                }
+                else if (physical != isPhysical)
+                {
+                    errors.Add(new("armor.resistance.mixed", path + ".channelResistances", "Physical and elemental resistances must not be mixed on one armor item."));
+                }
+            }
+            if (physical == true && armor.MagicArmor > 0)
+                errors.Add(new("armor.pool.mixed", path + ".magicArmor", "Physical-resistance armor cannot also provide a magic armor pool."));
+            if (physical == false && armor.PhysicalArmor > 0)
+                errors.Add(new("armor.pool.mixed", path + ".physicalArmor", "Elemental-resistance armor cannot also provide a physical armor pool."));
+        }
+        return errors;
+    }
+
+    /// <summary>
+    /// Cross-checks armor library uniqueness and role default armor references. Default loadout
+    /// references are editor prefill hints, so only existence is required here.
+    /// </summary>
+    private static void ValidateArmors(CharacterContentPack pack, List<ContentError> errors)
+    {
+        if (pack.ArmorLibrary is null)
+        {
+            return;
+        }
+
+        var armorIds = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < pack.ArmorLibrary.Count; i++)
+        {
+            var armor = pack.ArmorLibrary[i];
+            if (armor is null)
+            {
+                errors.Add(new("pack.armor.missing", $"armorLibrary[{i}]", "Armor definition must not be null."));
+                continue;
+            }
+            errors.AddRange(Prefix(Validate(armor), $"armorLibrary[{i}]", "armor"));
+            if (!string.IsNullOrWhiteSpace(armor.Id) && !armorIds.Add(armor.Id))
+                errors.Add(new("pack.armor.duplicate", $"armorLibrary[{i}].id", $"Duplicate armor id '{armor.Id}'."));
+        }
+
+        if (pack.Roles is null)
+        {
+            return;
+        }
+        for (var i = 0; i < pack.Roles.Count; i++)
+        {
+            var defaults = pack.Roles[i]?.Defaults;
+            if (defaults?.ArmorIds is not { } ids)
+            {
+                continue;
+            }
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (var j = 0; j < ids.Count; j++)
+            {
+                var id = ids[j];
+                if (string.IsNullOrWhiteSpace(id) || !seen.Add(id))
+                    errors.Add(new("role.default.armor.invalid", $"roles[{i}].defaults.armorIds[{j}]", "Default armor ids must be non-empty and unique."));
+                else if (!armorIds.Contains(id))
+                    errors.Add(new("role.default.armor.unknown", $"roles[{i}].defaults.armorIds[{j}]", $"Unknown armor '{id}'."));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Cross-checks the exclusive-role ownership declared on skills: every listed role id must
+    /// be a role template present in the pack. General skills (null or empty ownership) are
+    /// open to every role and are not recorded here.
+    /// </summary>
+    private static void ValidateSkillExclusiveRoles(CharacterContentPack pack, List<ContentError> errors)
+    {
+        if (pack.Skills is null || pack.Roles is null)
+        {
+            return;
+        }
+
+        var roleIds = pack.Roles.Where(role => role is not null)
+            .Select(role => role.Id)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .ToHashSet(StringComparer.Ordinal);
+        for (var i = 0; i < pack.Skills.Count; i++)
+        {
+            var skill = pack.Skills[i];
+            if (skill?.ExclusiveRoleIds is not { } exclusiveRoleIds)
+            {
+                continue;
+            }
+
+            for (var j = 0; j < exclusiveRoleIds.Count; j++)
+            {
+                var roleId = exclusiveRoleIds[j];
+                if (!string.IsNullOrWhiteSpace(roleId) && !roleIds.Contains(roleId))
+                {
+                    errors.Add(new("skill.exclusive.role.unknown", $"skills[{i}].exclusiveRoleIds[{j}]",
+                        $"Unknown role '{roleId}'."));
+                }
+            }
+        }
     }
 
     private static IEnumerable<ContentError> Prefix(IEnumerable<ContentError> errors, string prefix, string kind)
@@ -664,7 +955,6 @@ public static class ContentValidation
             errors.Add(new("ruleset.unitsPerSide.notDerived", "ruleset.unitsPerSide", "UnitsPerSide is a legacy alias and must equal CellsPerSide."));
         }
 
-        if (ruleset.HandSize <= 0) errors.Add(new("ruleset.handSize.invalid", "ruleset.handSize", "HandSize must be positive."));
         if (ruleset.WeaponsPerUnit <= 0) errors.Add(new("ruleset.weaponsPerUnit.invalid", "ruleset.weaponsPerUnit", "WeaponsPerUnit must be positive."));
         if (ruleset.OrderSchedulerBudget <= 0)
         {

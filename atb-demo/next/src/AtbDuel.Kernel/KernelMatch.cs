@@ -21,7 +21,8 @@ internal sealed class KernelMatch
     private readonly string _rulesetId;
     private readonly ulong _initialSeed;
     private readonly IReadOnlyList<UnitSeed> _initialUnits;
-    private readonly int _cellsPerSide;
+    private readonly BattlefieldLayout _battlefield;
+    private readonly RuleSetLayout _ruleSet;
     private readonly IReadOnlyDictionary<string, SkillProfile> _skills;
     private readonly ITickEndObserver? _tickEndObserver;
     private readonly List<KernelCommandRecord> _commands = [];
@@ -44,7 +45,8 @@ internal sealed class KernelMatch
         IReadOnlyList<UnitSeed> initialUnits,
         IOrderActionPort? orderActions,
         ITickEndObserver? tickEndObserver,
-        int cellsPerSide)
+        BattlefieldLayout battlefield,
+        RuleSetLayout ruleSet)
     {
         _state = state;
         _rng = rng;
@@ -56,9 +58,10 @@ internal sealed class KernelMatch
         _rulesetId = rulesetId;
         _initialSeed = initialSeed;
         _initialUnits = initialUnits;
-        _cellsPerSide = cellsPerSide;
+        _battlefield = battlefield;
+        _ruleSet = ruleSet;
         _tickEndObserver = tickEndObserver;
-        _reconciler = new TimingReconciler(policies, cellsPerSide);
+        _reconciler = new TimingReconciler(policies, battlefield);
         _actionPipeline = new ActionPipeline(actions, policies, capabilities, modules, orderActions);
     }
 
@@ -68,6 +71,10 @@ internal sealed class KernelMatch
     public ActionRegistry Actions => _actions;
     public CapabilityRegistry Capabilities => _capabilities;
     public ModuleKindRegistry Modules => _modules;
+    /// <summary>Current phase node id of the injected phase graph concept.</summary>
+    public string PhaseId => _state.Battle.PhaseId;
+    /// <summary>Capability query against the current phase node; never compares phase names.</summary>
+    public bool PhaseAllows(KernelPhaseCapability capability) => _state.Battle.PhaseAllows(capability);
 
     public static KernelMatch Create(
         ulong seed,
@@ -80,18 +87,26 @@ internal sealed class KernelMatch
         ModuleKindRegistry? modules = null,
         IOrderActionPort? orderActions = null,
         ITickEndObserver? tickEndObserver = null,
-        int cellsPerSide = 3)
+        BattlefieldLayout? battlefield = null,
+        PhaseGraphLayout? phaseGraph = null,
+        VisibilityLayout? visibility = null,
+        RuleSetLayout? rules = null)
     {
         if (string.IsNullOrWhiteSpace(rulesetId))
         {
             throw new ArgumentException("Ruleset id is required.", nameof(rulesetId));
         }
 
-        if (cellsPerSide <= 0) throw new ArgumentOutOfRangeException(nameof(cellsPerSide));
+        var layout = battlefield ?? BattlefieldLayout.Default;
+        var visibilityLayout = visibility ?? VisibilityLayout.Default;
+        var ruleSet = rules ?? RuleSetLayout.Default;
+        var effectivePolicies = ruleSet.Apply(policies ?? TimingPolicySet.Default);
         var orderedUnits = units.OrderBy(u => u.Id).ToArray();
         var skillMap = CopySkills(skills);
         var state = new MatchState { Meta = new MatchMeta { Seed = seed } };
-        state.Battle.InitializePositions(cellsPerSide);
+        state.Battle.InitializePositions(layout);
+        state.Battle.InitializePhaseGraph(phaseGraph ?? PhaseGraphLayout.Default);
+        state.Battle.InitializeVisibility(visibilityLayout);
         var seenIds = new HashSet<UnitId>();
         var seenCells = new HashSet<int>();
         foreach (var seedUnit in orderedUnits)
@@ -101,15 +116,12 @@ internal sealed class KernelMatch
                 throw new ArgumentException("Duplicate unit id: " + seedUnit.Id, nameof(units));
             }
 
-            if (seedUnit.Cell < 1 || seedUnit.Cell > cellsPerSide * 2 || !seenCells.Add(seedUnit.Cell))
+            if (layout.FindByCell(seedUnit.Cell) is null || !seenCells.Add(seedUnit.Cell))
             {
                 throw new ArgumentException("Invalid or duplicate cell: " + seedUnit.Cell, nameof(units));
             }
 
-            var homeHalfOk = seedUnit.Side == KernelSide.Player0
-                ? seedUnit.Cell >= 1 && seedUnit.Cell <= cellsPerSide
-                : seedUnit.Cell >= cellsPerSide + 1 && seedUnit.Cell <= cellsPerSide * 2;
-            if (!homeHalfOk)
+            if (!layout.IsHomeCell(seedUnit.Side, seedUnit.Cell))
             {
                 throw new ArgumentException($"Cell {seedUnit.Cell} is outside {seedUnit.Side}'s home half", nameof(units));
             }
@@ -124,13 +136,26 @@ internal sealed class KernelMatch
                 throw new ArgumentException($"Dead flag must match HP == 0 for unit {seedUnit.Id}", nameof(units));
             }
 
+            if (seedUnit.PhysicalArmor < 0 || seedUnit.MagicArmor < 0)
+            {
+                throw new ArgumentException($"Negative armor for unit {seedUnit.Id}", nameof(units));
+            }
+
+            if (seedUnit.ChannelResistanceBasisPoints is { } resistances
+                && (resistances.Count != CombatChannelRules.ChannelCount || resistances.Any(value => value <= 0)))
+            {
+                throw new ArgumentException(
+                    $"Channel resistance list for unit {seedUnit.Id} must contain {CombatChannelRules.ChannelCount} positive basis-point values.",
+                    nameof(units));
+            }
+
             var current = seedUnit.CurrentWeapon is null
                 ? null
                 : new WeaponState
                 {
                     InstanceId = new WeaponInstanceId(seedUnit.Id, 1),
                     Profile = seedUnit.CurrentWeapon,
-                    Revealed = true,
+                    Revealed = visibilityLayout.InitiallyRevealed(1),
                 };
             var reserve = seedUnit.ReserveWeapon is null
                 ? null
@@ -138,17 +163,25 @@ internal sealed class KernelMatch
                 {
                     InstanceId = new WeaponInstanceId(seedUnit.Id, 2),
                     Profile = seedUnit.ReserveWeapon,
-                    Revealed = false,
+                    Revealed = visibilityLayout.InitiallyRevealed(2),
                 };
             var effectiveModifier = current?.Profile.TickModifier ?? seedUnit.WeaponTickModifier;
             var unitState = new UnitState
             {
                 Id = seedUnit.Id,
                 Side = seedUnit.Side,
-                PositionId = BattlePositionState.StableId(seedUnit.Side, seedUnit.Cell - (int)seedUnit.Side * cellsPerSide),
+                PositionId = layout.FindByCell(seedUnit.Cell)!.Id,
                 Cell = seedUnit.Cell,
                 MaxHp = seedUnit.MaxHp,
                 Hp = seedUnit.Hp,
+                MaxPhysicalArmor = seedUnit.PhysicalArmor,
+                PhysicalArmor = seedUnit.PhysicalArmor,
+                MaxMagicArmor = seedUnit.MagicArmor,
+                MagicArmor = seedUnit.MagicArmor,
+                ChannelResistanceBasisPoints = seedUnit.ChannelResistanceBasisPoints?.ToArray()
+                    ?? Enumerable.Repeat((int)CombatChannelRules.Scale, CombatChannelRules.ChannelCount).ToArray(),
+                PhysicalAttack = seedUnit.PhysicalAttack,
+                MagicAttack = seedUnit.MagicAttack,
                 BaseTick = seedUnit.BaseTick,
                 WeaponTickModifier = effectiveModifier,
                 TickTarget = seedUnit.BaseTick + effectiveModifier,
@@ -175,7 +208,7 @@ internal sealed class KernelMatch
         return new KernelMatch(
             state,
             new DeterministicRng(seed),
-            policies ?? TimingPolicySet.Default,
+            effectivePolicies,
             actions ?? ActionRegistry.Default,
             capabilities ?? CapabilityRegistry.Baseline,
             modules ?? ModuleKindRegistry.Empty,
@@ -185,7 +218,8 @@ internal sealed class KernelMatch
             orderedUnits,
             orderActions,
             tickEndObserver,
-            cellsPerSide);
+            layout,
+            ruleSet);
     }
 
     /// <summary>
@@ -210,7 +244,26 @@ internal sealed class KernelMatch
             return ReplayResult.Fail(ReplayFailureCode.RulesetMismatch);
         }
 
-        if (log.CellsPerSide != ruleset.CellsPerSide || log.CellsPerSide <= 0)
+        if (log.Battlefield is null
+            || !string.Equals(log.Battlefield.Signature, ruleset.EffectiveBattlefield.Signature, StringComparison.Ordinal))
+        {
+            return ReplayResult.Fail(ReplayFailureCode.ConfigurationMismatch);
+        }
+
+        if (log.PhaseGraph is null
+            || !string.Equals(log.PhaseGraph.Signature, ruleset.EffectivePhaseGraph.Signature, StringComparison.Ordinal))
+        {
+            return ReplayResult.Fail(ReplayFailureCode.ConfigurationMismatch);
+        }
+
+        if (log.Visibility is null
+            || !string.Equals(log.Visibility.Signature, ruleset.EffectiveVisibility.Signature, StringComparison.Ordinal))
+        {
+            return ReplayResult.Fail(ReplayFailureCode.ConfigurationMismatch);
+        }
+
+        if (log.Rules is null
+            || !string.Equals(log.Rules.Signature, ruleset.EffectiveRuleSet.Signature, StringComparison.Ordinal))
         {
             return ReplayResult.Fail(ReplayFailureCode.ConfigurationMismatch);
         }
@@ -227,7 +280,10 @@ internal sealed class KernelMatch
                 log.Seed,
                 units,
                 skills,
-                log.CellsPerSide);
+                log.Battlefield,
+                log.PhaseGraph,
+                log.Visibility,
+                log.Rules);
         }
         catch (ArgumentException)
         {
@@ -253,7 +309,10 @@ internal sealed class KernelMatch
                 ruleset.EffectiveModules,
                 ruleset.OrderActions,
                 ruleset.TickEndObserver,
-                log.CellsPerSide);
+                log.Battlefield,
+                log.PhaseGraph,
+                log.Visibility,
+                ruleset.EffectiveRuleSet);
         }
         catch (ArgumentException)
         {
@@ -298,13 +357,18 @@ internal sealed class KernelMatch
         var units = _initialUnits.ToArray();
         var skills = CopySkills(_skills);
         var commands = _commands.Select(CloneCommand).ToArray();
+        var phaseGraph = _state.Battle.PhaseGraph;
+        var visibility = _state.Battle.Visibility;
         var configurationDigest = KernelCanonical.ComputeConfigurationDigest(
             ReplayLog.CurrentFormatVersion,
             _rulesetId,
             _initialSeed,
             units,
             skills,
-            _cellsPerSide);
+            _battlefield,
+            phaseGraph,
+            visibility,
+            _ruleSet);
         var finalDigest = KernelCanonical.ComputeFinalDigest(
             configurationDigest,
             _rulesetId,
@@ -322,7 +386,10 @@ internal sealed class KernelMatch
             ConfigurationDigest = configurationDigest,
             FinalRevision = _state.Meta.Revision,
             FinalDigest = finalDigest,
-            CellsPerSide = _cellsPerSide,
+            Battlefield = _battlefield,
+            PhaseGraph = phaseGraph,
+            Visibility = visibility,
+            Rules = _ruleSet,
         };
     }
 
@@ -336,13 +403,20 @@ internal sealed class KernelMatch
         Run(ctx =>
         {
             var battle = ctx.Battle;
-            if (battle.Phase != KernelPhase.Setup || battle.Units.Count == 0)
+            if (!battle.PhaseAllows(KernelPhaseCapability.Configure) || battle.Units.Count == 0)
+            {
+                return false;
+            }
+
+            // The phase graph decides which phase combat runs in; the kernel does not assume names.
+            if (!battle.PhaseGraph.TryTransition(battle.PhaseId, KernelPhaseTrigger.BeginBattle, out var combatPhase)
+                || !battle.PhaseGraph.Allows(combatPhase, KernelPhaseCapability.Combat))
             {
                 return false;
             }
 
             RegisterBattleBlueprint(ctx);
-            battle.Phase = KernelPhase.Battle;
+            battle.PhaseId = combatPhase;
             battle.Round = 1;
             _reconciler.StartRound(ctx);
             _reconciler.Reconcile(ctx, TimingChangeReason.RoundStarted);
@@ -358,7 +432,7 @@ internal sealed class KernelMatch
 
     public bool RegisterOrderAbility(UnitId unitId, int orderId)
     {
-        if (_state.Battle.Phase != KernelPhase.Setup
+        if (!_state.Battle.PhaseAllows(KernelPhaseCapability.Configure)
             || orderId <= 0
             || _state.Battle.Find(unitId) is null
             || _pendingOrderAbilities.Contains(new PendingOrderAbility(unitId, orderId)))
@@ -389,7 +463,7 @@ internal sealed class KernelMatch
     public bool SetFrozen(UnitId id, bool frozen) => RecordIf(
         Run(ctx =>
         {
-            if (ctx.Battle.Phase != KernelPhase.Battle
+            if (!ctx.Battle.PhaseAllows(KernelPhaseCapability.Combat)
                 || ctx.Battle.Find(id) is null
                 || ctx.Facts.Query(StateSubjects.Unit(id)).Dead)
             {
@@ -421,7 +495,7 @@ internal sealed class KernelMatch
             Run(ctx =>
             {
                 var battle = ctx.Battle;
-                if (battle.Phase != KernelPhase.Battle || battle.PendingUnitId is not null)
+                if (!battle.PhaseAllows(KernelPhaseCapability.Combat) || battle.PendingUnitId is not null)
                 {
                     return false;
                 }
@@ -525,7 +599,7 @@ internal sealed class KernelMatch
         Run(ctx =>
         {
             var battle = ctx.Battle;
-            if (battle.Phase != KernelPhase.Battle)
+            if (!battle.PhaseAllows(KernelPhaseCapability.Combat))
             {
                 return false;
             }
@@ -611,7 +685,7 @@ internal sealed class KernelMatch
 
     private ActionReject? CheckTurn()
     {
-        if (_state.Battle.Phase != KernelPhase.Battle)
+        if (!_state.Battle.PhaseAllows(KernelPhaseCapability.Combat))
         {
             return new ActionReject(ActionRejectCode.InvalidPhase);
         }

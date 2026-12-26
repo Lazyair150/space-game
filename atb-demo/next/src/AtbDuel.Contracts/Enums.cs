@@ -6,14 +6,6 @@ public enum PlayerSide
     Player1 = 1,
 }
 
-public enum MatchPhase
-{
-    Setup = 0,
-    Reveal = 1,
-    Battle = 2,
-    GameOver = 3,
-}
-
 public enum MatchOutcome
 {
     Ongoing = 0,

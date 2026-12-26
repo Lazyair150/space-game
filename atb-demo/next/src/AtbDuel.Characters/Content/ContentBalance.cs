@@ -78,9 +78,9 @@ public static class ContentBalanceAnalyzer
                 r.Name,
                 r.MaxHp,
                 r.BaseTick,
-                r.Shape.Value,
-                r.Liquid.ToString(),
-                r.ResourceZoneInitialCapacity,
+                r.World is null ? "-" : r.World.Shape.Value,
+                r.World is null ? "-" : r.World.Liquid.ToString(),
+                r.World?.ResourceZoneInitialCapacity ?? 0,
                 r.WeaponCategories.ToArray()))
             .ToArray();
 

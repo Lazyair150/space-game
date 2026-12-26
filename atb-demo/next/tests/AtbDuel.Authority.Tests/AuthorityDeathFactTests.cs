@@ -49,17 +49,17 @@ public sealed class AuthorityDeathFactTests
         using var session = AuthorityFixtures.NewSession();
         AuthorityFixtures.BindBoth(session);
         AuthorityFixtures.Begin(session);
-        var before = session.GetView(ViewerScope.Player0).OwnUnits!.Single(unit => unit.UnitId == 1).Domain;
+        var before = session.GetView(ViewerScope.Player0).OwnUnits!.Single(unit => unit.UnitId == 1).Domain!;
         Assert.False(before.Frozen);
         MarkLedgerDeadWithoutUpdatingLegacyMirror(session, 1);
 
         AuthorityFixtures.Advance(session);
 
-        var after = session.GetView(ViewerScope.Player0).OwnUnits!.Single(unit => unit.UnitId == 1).Domain;
+        var after = session.GetView(ViewerScope.Player0).OwnUnits!.Single(unit => unit.UnitId == 1).Domain!;
         Assert.True(after.Frozen);
         Assert.Equal("unit-died", after.FrozenReason);
         Assert.Equal(before.LastWorldTick, after.LastWorldTick);
-        var other = session.GetView(ViewerScope.Player1).OwnUnits!.Single(unit => unit.UnitId == 2).Domain;
+        var other = session.GetView(ViewerScope.Player1).OwnUnits!.Single(unit => unit.UnitId == 2).Domain!;
         Assert.False(other.Frozen);
     }
 
@@ -77,7 +77,7 @@ public sealed class AuthorityDeathFactTests
 
         Assert.True((bool)setFrozen.Invoke(match, [unitId, true])!);
 
-        var domain = session.GetView(ViewerScope.Player0).OwnUnits!.Single(unit => unit.UnitId == 1).Domain;
+        var domain = session.GetView(ViewerScope.Player0).OwnUnits!.Single(unit => unit.UnitId == 1).Domain!;
         Assert.False(domain.Frozen);
         Assert.Null(domain.FrozenReason);
         Assert.Contains(domain.StateFacts, fact =>

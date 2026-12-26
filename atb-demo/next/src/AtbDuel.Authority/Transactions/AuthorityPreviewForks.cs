@@ -12,13 +12,13 @@ internal sealed class AuthorityPreviewForks
 {
     private readonly AuthorityDomainStore _store;
     private readonly IReadOnlyDictionary<string, SkillDefinition> _skills;
-    private readonly IReadOnlyDictionary<string, SkillInstance> _skillInstances;
+    private readonly IReadOnlyDictionary<SkillInstanceId, SkillInstance> _skillInstances;
     private Dictionary<UnitId, CharacterDomain>? _previewDomains;
 
     public AuthorityPreviewForks(
         AuthorityDomainStore store,
         IReadOnlyDictionary<string, SkillDefinition> skills,
-        IReadOnlyDictionary<string, SkillInstance> skillInstances)
+        IReadOnlyDictionary<SkillInstanceId, SkillInstance> skillInstances)
     {
         _store = store;
         _skills = skills;

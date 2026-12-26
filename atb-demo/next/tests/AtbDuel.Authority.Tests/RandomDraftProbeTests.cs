@@ -1,5 +1,6 @@
 using System.Text.Json;
 using AtbDuel.Authority;
+using AtbDuel.Characters;
 using AtbDuel.Contracts;
 using Xunit;
 
@@ -16,14 +17,16 @@ public sealed class RandomDraftProbeTests(ITestOutputHelper output)
 
     private static AuthoritySession Duel(ulong seed)
     {
-        var random = new DuelWeaponDefinition(
+        var random = new WeaponDefinition(
             "q14-random-weapon",
-            CategoryId: "blade",
-            TickModifier: 0,
-            DamagePerHit: 2,
-            HitCount: 3,
-            Range: 3,
-            AttackMode: DuelAttackMode.Random);
+            "q14-random-weapon",
+            "blade",
+            3,
+            3,
+            WeaponTargetMode.Random,
+            0,
+            [new WeaponDamageComponent(DamageChannel.Strike, 2)],
+            SkillSlotCapacity: 2);
         var session = AuthorityFixtures.NewSession(
             seed,
             AuthorityFixtures.Unit(1, PlayerSide.Player0, cell: 3, baseTick: 2, maxHp: 20, current: random),

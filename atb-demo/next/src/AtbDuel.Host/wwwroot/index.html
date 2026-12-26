@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ATB 双人对决 · 双人热座</title>
+  <title>ATB 双人对决 · 概念编排与战斗投影</title>
   <link rel="stylesheet" href="/styles.css?v=__ATBDUEL_CSS_HASH__" />
   <script src="/app.js?v=__ATBDUEL_APP_HASH__" defer></script>
 </head>
@@ -13,18 +13,19 @@
     <span class="seal">武</span>
     <div>
       <h1>ATB 双人对决</h1>
-      <p>武侠对决 · 双人热座 · 行动条对决</p>
+      <p>独立个体 · 组成关系 · 概念策略 · 只读投影</p>
     </div>
   </div>
   <div class="status-strip">
-    <span class="pill" id="apiVersionPill">API —</span>
-    <span class="pill" id="buildIdentityPill" title="由当前 Host 返回的实际构建身份">Build —</span>
-    <span class="pill accent" id="phasePill">阶段 —</span>
+    <span class="pill" id="phasePill">阶段节点 —</span>
     <span class="pill" id="roundPill">回合 —</span>
     <span class="pill" id="tickPill">Tick —</span>
     <span class="pill" id="revisionPill">Rev —</span>
     <span class="pill" id="viewerPill">视角 玩家一</span>
+    <span class="pill accent" id="conceptPill" title="当前对局的环境与规则概念">概念 —</span>
     <span class="pill" id="metaMode">模式 —</span>
+    <span class="pill" id="apiVersionPill">API —</span>
+    <span class="pill" id="buildIdentityPill" title="由当前 Host 返回的实际构建身份">Build —</span>
     <span class="pill" id="metaContent" hidden></span>
   </div>
 </header>
@@ -35,22 +36,22 @@
 
 <main id="battleRoot" class="layout">
 <nav class="battle-workspace-nav" id="battleWorkspaceNav" aria-label="战斗观察工作区">
-  <button type="button" data-battle-tab="battle" class="active" aria-current="page">战场操作</button>
-  <button type="button" data-battle-tab="domain" aria-current="false">角色与资源</button>
-  <button type="button" data-battle-tab="telemetry" aria-current="false">对局统计</button>
-  <button type="button" data-battle-tab="events" aria-current="false">事件时间线</button>
+  <button type="button" data-battle-tab="battle" class="active" aria-current="page">战斗投影</button>
+  <button type="button" data-battle-tab="domain" aria-current="false">个体与组成</button>
+  <button type="button" data-battle-tab="telemetry" aria-current="false">概念与统计</button>
+  <button type="button" data-battle-tab="events" aria-current="false">因果与事件</button>
   <button type="button" data-battle-tab="replay" aria-current="false">回放与会话</button>
 </nav>
   <section class="main-col" id="battleMainCol">
     <section id="battlePanel" class="panel">
       <div class="panel-head">
         <div>
-          <div class="eyebrow">BATTLE / ACTION LOCKS</div>
-          <h2>战斗阶段</h2>
+          <div class="eyebrow">战斗投影 / 阵地与行动</div>
+          <h2>对局阶段节点</h2>
         </div>
         <div class="battle-controls">
           <button id="autoTickBtn" class="btn subtle" type="button">暂停推进</button>
-          <label class="inline-label">节奏
+          <label class="inline-label">演示推进
             <select id="tickSpeed">
               <option value="900">慢</option>
               <option value="520" selected>中</option>
@@ -60,7 +61,7 @@
           <button id="tickOnceBtn" class="btn subtle" type="button">推进 1 tick</button>
         </div>
       </div>
-      <p class="helper" id="battleHint">无待指派行动时，页面按选定节奏显式提交 <code>AdvanceTick</code>（宿主表现层定时，不新增后端时钟）；满格后停止推进并等待该方指派行动。</p>
+      <p class="helper" id="battleHint">无待指派行动时，页面按选定速度显式提交 <code>AdvanceTick</code>（表现层定时，不新增后端时钟）；满格后停止推进并等待该方指派行动。</p>
       <div id="board" class="corridor"></div>
       <div class="battle-grid">
         <section class="action-shell">
@@ -74,10 +75,10 @@
     <section id="domainPanel" class="panel domain-panel" hidden>
       <div class="panel-head">
         <div>
-          <div class="eyebrow">SECURE DOMAIN / OWNER FULL</div>
-          <h2>己方域 · 私有投影</h2>
+          <div class="eyebrow">个体组成 / 拥有者私有面</div>
+          <h2>己方个体与资源域</h2>
         </div>
-        <span class="pill accent">仅自己可见 · 草稿分支时显示预计状态</span>
+        <span class="pill accent">仅拥有者可见 · 草稿分支显示预计状态</span>
       </div>
       <div id="domain" class="domain"></div>
     </section>
@@ -92,7 +93,7 @@
     <section class="panel control-panel" id="sessionPanel">
       <div class="panel-head">
         <div>
-          <div class="eyebrow">SESSION / REPLAY</div>
+          <div class="eyebrow">会话 / 只读回放</div>
           <h2>对局与回放</h2>
         </div>
       </div>
@@ -123,8 +124,8 @@
     <section class="panel telemetry-panel" id="telemetryPanel" hidden>
       <div class="panel-head">
         <div>
-          <div class="eyebrow">MATCH TELEMETRY / VIEWER SAFE</div>
-          <h2>对局运行统计</h2>
+          <div class="eyebrow">概念签名 / 公开统计</div>
+          <h2>概念与运行统计</h2>
         </div>
         <span class="pill" id="telemetryRevision">Rev —</span>
       </div>
@@ -133,8 +134,8 @@
     <section class="panel timeline-panel" id="timelinePanel">
       <div class="panel-head">
         <div>
-          <div class="eyebrow">EVENT STREAM</div>
-          <h2>事件时间线</h2>
+          <div class="eyebrow">事实与因果 / 公开事件流</div>
+          <h2>因果与事件</h2>
         </div>
         <span class="pill" id="eventCountPill">0 条</span>
       </div>

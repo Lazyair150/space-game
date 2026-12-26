@@ -13,7 +13,7 @@ internal sealed class AuthorityOrderPort(
     AuthorityPreviewForks forks,
     int maxSchedulerTicks,
     IReadOnlyDictionary<string, SkillDefinition> skills,
-    IReadOnlyDictionary<string, SkillInstance> skillInstances)
+    IReadOnlyDictionary<SkillInstanceId, SkillInstance> skillInstances)
     : IOrderActionPort, IPrepSwapEffectPort, IPrepSwapPreviewPort
 {
     /// <summary>

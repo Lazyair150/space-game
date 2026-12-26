@@ -33,6 +33,10 @@ internal sealed class ActionContext
     public CapabilityRegistry Capabilities { get; }
     public ModuleKindRegistry Modules { get; }
     public IOrderActionPort? OrderActions { get; }
+    /// <summary>Injected settlement strategy; action flow never names a concrete damage formula.</summary>
+    public IDamageSettlementPolicy Settlement => _timing.Policies.Settlement;
+    /// <summary>Injected unarmed capability; null makes weaponless basic attacks illegal.</summary>
+    public WeaponProfile? Unarmed => _timing.Policies.Unarmed;
     /// <summary>The feasible order preview verified for the current combat step.</summary>
     internal OrderActionPreview? VerifiedOrderPreview { get; set; }
     public MatchState State => _timing.State;
@@ -51,7 +55,7 @@ internal sealed class ActionContext
     /// </summary>
     public bool HasRegisteredActionSlot(UnitId actorId, ActionLockSlot slot)
     {
-        if (State.Battle.Phase != KernelPhase.Battle)
+        if (!State.Battle.PhaseAllows(KernelPhaseCapability.Combat))
         {
             return true;
         }
@@ -113,9 +117,21 @@ internal sealed class ActionContext
         }
     }
 
-    /// <summary>Weapon reveal lives on the registered weapon record; the slot flag is a mirror.</summary>
-    public void MarkWeaponRevealed(UnitId owner, WeaponInstanceId weapon)
-        => State.Registry.MarkWeaponRevealed(new WeaponInstanceId(owner, weapon.Ordinal));
+    /// <summary>
+    /// Discloses one weapon identity: the battle slot flag mirrors the registered weapon
+    /// record, which remains the persistent reveal ledger. Callers consult the visibility
+    /// environment concept before invoking this helper at a disclosure point.
+    /// </summary>
+    public void RevealWeapon(WeaponState? weapon)
+    {
+        if (weapon is null)
+        {
+            return;
+        }
+
+        weapon.Revealed = true;
+        State.Registry.MarkWeaponRevealed(weapon.InstanceId);
+    }
 
     /// <summary>Marks the consumed weapon record lost (capability exhausted) as a lifecycle fact.</summary>
     public void MarkWeaponConsumed(UnitId owner, WeaponInstanceId weapon)
@@ -203,7 +219,7 @@ internal sealed class ActionContext
             ?? throw new InvalidOperationException($"Unit {first} has no battlefield position.");
         var secondPosition = Battle.PositionFor(second)
             ?? throw new InvalidOperationException($"Unit {second} has no battlefield position.");
-        return Math.Abs(firstPosition.Cell - secondPosition.Cell);
+        return Battle.Battlefield.Distance(firstPosition.Id, secondPosition.Id);
     }
 
     public void BeginPreviewStep()
@@ -236,6 +252,76 @@ internal sealed class ActionContext
         }
 
         _previewEffects.Add(effect);
+    }
+
+    /// <summary>
+    /// Resolve one weapon segment through the pure settlement core and apply the result.
+    /// </summary>
+    public void ApplyWeaponAttack(UnitState source, UnitState target, WeaponProfile profile, int segmentMultiplierBasisPoints = (int)CombatChannelRules.Scale)
+    {
+        // Using the equipped weapon is a disclosure point when the visibility concept allows it.
+        if (Battle.Visibility.RevealOnUse
+            && source.Current is { } weapon
+            && string.Equals(weapon.Profile.Id, profile.Id, StringComparison.Ordinal))
+        {
+            RevealWeapon(weapon);
+        }
+
+        var result = Settlement.ResolveWeaponAttack(
+            profile,
+            new CombatantAttack(source.PhysicalAttack, source.MagicAttack),
+            DamageSettlement.DefenseOf(target),
+            segmentMultiplierBasisPoints);
+        ApplySettlement(source, target, result);
+    }
+
+    /// <summary>
+    /// Apply a pure settlement result to target state: armor pools first, overflow to true HP,
+    /// then optional direct healing. Preview mutates the clone and records effects; resolution
+    /// emits the existing DamageDealt/Healed facts with a deterministic settlement detail string.
+    /// </summary>
+    public void ApplySettlement(UnitState source, UnitState target, DamageSettlementResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        var physicalSpent = Math.Min(result.PhysicalArmorSpentRounded, target.PhysicalArmor);
+        var magicSpent = Math.Min(result.MagicArmorSpentRounded, target.MagicArmor);
+        var hpLoss = Math.Min(result.HpLossRounded, target.Hp);
+        var hadDamageChannel = result.Outcomes.Count > 0;
+
+        if (physicalSpent > 0 || magicSpent > 0 || hpLoss > 0 || hadDamageChannel)
+        {
+            var beforeHp = target.Hp;
+            target.PhysicalArmor -= physicalSpent;
+            target.MagicArmor -= magicSpent;
+            target.Hp = Math.Max(0, target.Hp - hpLoss);
+            var afterHp = target.Hp;
+            if (IsPreview)
+            {
+                if (afterHp == 0)
+                {
+                    MarkDead(target);
+                }
+
+                if (hpLoss > 0 || physicalSpent > 0 || magicSpent > 0)
+                {
+                    RecordPreview(new PreviewEffect(PreviewEffectKind.Damage, target.Id, source.Id, beforeHp - afterHp));
+                }
+            }
+            else
+            {
+                Emit(new DamageDealt(source.Id, target.Id, beforeHp - afterHp, beforeHp, afterHp, result.Describe()));
+                if (afterHp == 0)
+                {
+                    MarkDead(target);
+                    Emit(new UnitDied(target.Id));
+                }
+            }
+        }
+
+        if (result.Healing > 0)
+        {
+            ApplyHeal(source, target, result.Healing);
+        }
     }
 
     /// <summary>Single shared damage application: preview records/mutates clone; resolution emits events.</summary>

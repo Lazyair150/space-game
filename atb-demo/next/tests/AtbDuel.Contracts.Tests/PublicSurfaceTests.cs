@@ -180,17 +180,12 @@ public sealed class PublicSurfaceTests
             "  Player0Win = 1",
             "  Player1Win = 2",
             "  Draw = 3",
-            "enum MatchPhase",
-            "  Setup = 0",
-            "  Reveal = 1",
-            "  Battle = 2",
-            "  GameOver = 3",
             "class MatchSnapshot",
             "  prop ApiVersion : String",
             "  prop Horizon : Nullable`1",
             "  prop Outcome : MatchOutcome",
             "  prop PendingUnitId : Nullable`1",
-            "  prop Phase : MatchPhase",
+            "  prop Phase : String",
             "  prop Positions : IReadOnlyList`1",
             "  prop Revision : Int64",
             "  prop Round : Int32",
@@ -280,6 +275,17 @@ public sealed class PublicSurfaceTests
             "  WeaponSkill = 0",
             "  OrderSkill = 1",
             "  CharacterSkill = 2",
+            "class ProjectedChannelResistance",
+            "  prop BasisPoints : Int32",
+            "  prop Channel : ProjectedDamageChannel",
+            "enum ProjectedDamageChannel",
+            "  Strike = 0",
+            "  Slash = 1",
+            "  Wood = 2",
+            "  Fire = 3",
+            "  Earth = 4",
+            "  Metal = 5",
+            "  Water = 6",
             "class ProjectedDomainEvent",
             "  prop Amount : Nullable`1",
             "  prop AssemblyVersion : Nullable`1",
@@ -423,6 +429,7 @@ public sealed class PublicSurfaceTests
             "class ProjectedOrderSkill",
             "  prop AllowSelf : Boolean",
             "  prop Effect : ProjectedSkillEffect",
+            "  prop Effects : IReadOnlyList`1",
             "  prop Level : Int32",
             "  prop MaxTargets : Int32",
             "  prop Name : String",
@@ -472,6 +479,9 @@ public sealed class PublicSurfaceTests
             "enum ProjectedSkillEffect",
             "  Damage = 0",
             "  Heal = 1",
+            "class ProjectedSkillEffectComponent",
+            "  prop Amount : Int32",
+            "  prop Channel : Nullable`1",
             "class ProjectedSkillInstance",
             "  prop DefinitionId : String",
             "  prop Id : String",
@@ -521,14 +531,23 @@ public sealed class PublicSurfaceTests
             "  OwnerPrivate = 0",
             "  Public = 1",
             "class ProjectedWeapon",
+            "  prop AttackKind : String",
+            "  prop BaseDamage : Int32",
             "  prop CategoryId : String",
+            "  prop DamagePanel : IReadOnlyList`1",
             "  prop DamagePerHit : Int32",
             "  prop HitCount : Int32",
             "  prop Id : String",
+            "  prop MagicCoefficientBasisPoints : Int32",
             "  prop MaxTargets : Int32",
+            "  prop PhysicalCoefficientBasisPoints : Int32",
             "  prop Range : Int32",
+            "  prop SegmentMultipliersBasisPoints : IReadOnlyList`1",
             "  prop TargetMode : ProjectedSkillTargetMode",
             "  prop TickModifier : Int32",
+            "class ProjectedWeaponDamageComponent",
+            "  prop Amount : Int32",
+            "  prop Channel : ProjectedDamageChannel",
             "class ProjectedWorkbenchParameters",
             "  prop AcceptedLiquids : IReadOnlyList`1",
             "  prop BackendHandle : String",
@@ -628,11 +647,18 @@ public sealed class PublicSurfaceTests
             "class UnitSnapshot",
             "  prop Acted : Boolean",
             "  prop Cell : Int32",
+            "  prop ChannelResistances : IReadOnlyList`1",
             "  prop CurrentWeaponId : String",
             "  prop Dead : Boolean",
             "  prop HasHiddenReserve : Boolean",
             "  prop Hp : Int32",
+            "  prop MagicArmor : Int32",
+            "  prop MagicAttack : Int32",
             "  prop MaxHp : Int32",
+            "  prop MaxMagicArmor : Int32",
+            "  prop MaxPhysicalArmor : Int32",
+            "  prop PhysicalArmor : Int32",
+            "  prop PhysicalAttack : Int32",
             "  prop Progress : Int32",
             "  prop RevealedWeaponIds : IReadOnlyList`1",
             "  prop RoleId : String",
@@ -646,5 +672,38 @@ public sealed class PublicSurfaceTests
             "  Spectator = 2",
         ];
         Assert.Equal(expected, DescribePublicSurface());
+    }
+
+    [Fact]
+    public void Contracts_contain_only_sealed_data_and_enums_with_no_rule_logic()
+    {
+        string[] compilerGenerated =
+        [
+            "Equals",
+            "GetHashCode",
+            "ToString",
+            "PrintMembers",
+            "Deconstruct",
+            "<Clone>$",
+        ];
+        foreach (var type in typeof(AtbDuelApi).Assembly.GetExportedTypes())
+        {
+            if (type.IsEnum || type.IsAbstract && type.IsSealed)
+            {
+                continue;
+            }
+
+            Assert.True(type.IsSealed, $"{type.Name} must be a sealed read model.");
+            foreach (var method in type.GetMethods(
+                BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            {
+                if (method.IsSpecialName || compilerGenerated.Contains(method.Name, StringComparer.Ordinal))
+                {
+                    continue;
+                }
+
+                Assert.Fail($"{type.Name}.{method.Name} adds behaviour to the read model.");
+            }
+        }
     }
 }

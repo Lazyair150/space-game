@@ -8,11 +8,10 @@ internal sealed record AuthorityViewState(
     AuthoritySetup Setup,
     KernelMatch Match,
     IReadOnlyDictionary<UnitId, KernelSide> Sides,
-    IReadOnlyDictionary<UnitId, (string? Id, string? Name)> RoleIdentities,
     AuthorityProjector Projector,
     IReadOnlyDictionary<UnitId, CharacterDomain> Domains,
     IReadOnlyDictionary<UnitId, RoleInstance> RoleInstances,
-    IReadOnlyDictionary<string, SkillInstance> SkillInstances,
+    IReadOnlyDictionary<SkillInstanceId, SkillInstance> SkillInstances,
     long PublicRevision,
     AuthoritySessionStatus Status,
     IReadOnlyDictionary<ViewerScope, PlayerView>? QuarantinedViews);
@@ -42,16 +41,16 @@ internal static class AuthorityViewBuilder
         IReadOnlyList<OwnerUnitProjection>? own = null;
         if (side is KernelSide ownSide)
         {
-            var weaponDefinitions = state.Setup.Units
-                .SelectMany(item => new[] { item.CurrentWeapon, item.ReserveWeapon })
-                .Where(weapon => weapon is not null)
-                .GroupBy(weapon => weapon!.Id, StringComparer.Ordinal)
-                .ToDictionary(group => group.Key, group => group.First()!, StringComparer.Ordinal);
-
-            own = state.Domains
-                .Where(p => state.Sides[p.Key] == ownSide)
+            // Own units come from the authoritative side table, not from the domain set: a unit
+            // whose role has no resource system still projects as an own unit with Domain = null.
+            own = state.Sides
+                .Where(p => p.Value == ownSide)
                 .OrderBy(p => p.Key)
-                .Select(p => BuildOwnerUnit(state, p.Key, p.Value, viewer, weaponDefinitions))
+                .Select(p => BuildOwnerUnit(
+                    state,
+                    p.Key,
+                    state.Domains.TryGetValue(p.Key, out var domain) ? domain : null,
+                    viewer))
                 .ToArray();
         }
 
@@ -66,6 +65,16 @@ internal static class AuthorityViewBuilder
         };
     }
 
+    /// <summary>
+    /// Role identity comes from the role template alone (embedded in the character domain when
+    /// present, otherwise on the domain-less unit). The projection keeps no second label copy.
+    /// </summary>
+    private static RoleCoreDefinition? RoleTemplateFor(AuthorityViewState state, UnitId unitId)
+        => state.Setup.Units
+            .FirstOrDefault(unit => unit.UnitId == unitId.Value) is { } setupUnit
+            ? setupUnit.Domain?.Role ?? setupUnit.Role
+            : null;
+
     private static MatchSnapshot BuildSnapshot(AuthorityViewState state)
     {
         var battle = state.Match.State.Battle;
@@ -73,7 +82,7 @@ internal static class AuthorityViewBuilder
         {
             ApiVersion = AtbDuelApi.Version,
             Revision = state.PublicRevision,
-            Phase = (MatchPhase)(int)battle.Phase,
+            Phase = battle.PhaseId,
             Outcome = (MatchOutcome)(int)battle.Outcome,
             Round = battle.Round,
             WorldTick = battle.WorldTick,
@@ -82,24 +91,40 @@ internal static class AuthorityViewBuilder
             PendingUnitId = battle.PendingUnitId?.Value,
             Units = battle.Units
                 .OrderBy(u => u.Id)
-                .Select(u => new UnitSnapshot
+                .Select(u =>
                 {
-                    UnitId = u.Id.Value,
-                    Side = (PlayerSide)(int)u.Side,
-                    Cell = battle.PositionFor(u.Id)?.Cell ?? u.Cell,
-                    Hp = u.Hp,
-                    MaxHp = u.MaxHp,
-                    Dead = state.Match.IsDead(u.Id),
-                    Acted = u.Acted,
-                    Progress = u.Progress,
-                    TickTarget = u.TickTarget,
-                    RoleId = state.RoleIdentities.TryGetValue(u.Id, out var role) ? role.Id : null,
-                    RoleName = state.RoleIdentities.TryGetValue(u.Id, out var namedRole) ? namedRole.Name : null,
-                    CurrentWeaponId = u.Current?.Profile.Id,
-                    HasHiddenReserve = u.Reserve is { } reserve
-                        && !(state.Match.State.Registry.Find(StateSubjects.Weapon(u.Id, reserve.InstanceId))
-                            is { Kind: RegistryRecordKind.Weapon, Revealed: true }),
-                    RevealedWeaponIds = state.Projector.RevealedWeaponIds(u.Id),
+                    var role = RoleTemplateFor(state, u.Id);
+                    return new UnitSnapshot
+                    {
+                        UnitId = u.Id.Value,
+                        Side = (PlayerSide)(int)u.Side,
+                        Cell = battle.PositionFor(u.Id)?.Cell ?? u.Cell,
+                        Hp = u.Hp,
+                        MaxHp = u.MaxHp,
+                        PhysicalArmor = u.PhysicalArmor,
+                        MaxPhysicalArmor = u.MaxPhysicalArmor,
+                        MagicArmor = u.MagicArmor,
+                        MaxMagicArmor = u.MaxMagicArmor,
+                        PhysicalAttack = u.PhysicalAttack,
+                        MagicAttack = u.MagicAttack,
+                        ChannelResistances = Enumerable.Range(0, u.ChannelResistanceBasisPoints.Length)
+                            .Select(index => new ProjectedChannelResistance((ProjectedDamageChannel)index, u.ChannelResistanceBasisPoints[index]))
+                            .ToArray(),
+                        Dead = state.Match.IsDead(u.Id),
+                        Acted = u.Acted,
+                        Progress = u.Progress,
+                        TickTarget = u.TickTarget,
+                        RoleId = role?.Id,
+                        RoleName = role?.Name,
+                        // Public weapon identity follows the battle's reveal state: an undisclosed
+                        // current weapon is omitted from the public snapshot, while the owner's
+                        // own-unit projection still carries it.
+                        CurrentWeaponId = u.Current is { Revealed: true } currentWeapon
+                            ? currentWeapon.Profile.Id
+                            : null,
+                        HasHiddenReserve = u.Reserve is { Revealed: false },
+                        RevealedWeaponIds = state.Projector.RevealedWeaponIds(u.Id),
+                    };
                 })
                 .ToArray(),
             Positions = battle.Positions
@@ -120,56 +145,72 @@ internal static class AuthorityViewBuilder
     private static OwnerUnitProjection BuildOwnerUnit(
         AuthorityViewState state,
         UnitId unitId,
-        CharacterDomain domain,
-        ViewerScope viewer,
-        IReadOnlyDictionary<string, DuelWeaponDefinition> weaponDefinitions)
+        CharacterDomain? domain,
+        ViewerScope viewer)
     {
-        var resource = domain.CaptureResource();
-        var modules = domain.Modules
-            .OrderBy(m => m.Id.Value)
-            .Select(BuildModuleProjection)
-            .ToArray();
-        var readouts = domain.Readouts
-            .OrderBy(r => r.ModuleId.Value)
-            .Select(r => new ReadoutProjection
+        OwnerDomainProjection? domainProjection = null;
+        if (domain is not null)
+        {
+            var resource = domain.CaptureResource();
+            var modules = domain.Modules
+                .OrderBy(m => m.Id.Value)
+                .Select(BuildModuleProjection)
+                .ToArray();
+            var readouts = domain.Readouts
+                .OrderBy(r => r.ModuleId.Value)
+                .Select(r => new ReadoutProjection
+                {
+                    ModuleId = r.ModuleId.Value,
+                    Token = r.Stamp.Token,
+                    Feasible = r.Feasible,
+                    ErrorCode = r.ErrorCode,
+                    PlannerCost = r.PlannerCost,
+                    TotalJars = r.TotalJars,
+                    ExpectedResource = r.ExpectedResource is { } expected
+                        ? new ProjectedExpectedResource(
+                            expected.CurrentBackendVersion,
+                            expected.JarCount,
+                            expected.JarCapacity,
+                            expected.LiquidStocks
+                                .Select(s => new ProjectedLiquidStock((int)s.Liquid, s.Count, s.AvailableCount))
+                                .ToArray(),
+                            expected.LiquidConsumed,
+                            expected.LiquidRecovered,
+                            expected.LiquidTransferred,
+                            expected.SessionRevision)
+                        : null,
+                    Skill = AuthoritySkillCatalog.FindProjectedOrderSkill(state.Setup.Skills, state.SkillInstances, domain, r.ModuleId),
+                })
+                .ToArray();
+            domainProjection = new OwnerDomainProjection
             {
-                ModuleId = r.ModuleId.Value,
-                Token = r.Stamp.Token,
-                Feasible = r.Feasible,
-                ErrorCode = r.ErrorCode,
-                PlannerCost = r.PlannerCost,
-                TotalJars = r.TotalJars,
-                ExpectedResource = r.ExpectedResource is { } expected
-                    ? new ProjectedExpectedResource(
-                        expected.CurrentBackendVersion,
-                        expected.JarCount,
-                        expected.JarCapacity,
-                        expected.LiquidStocks
-                            .Select(s => new ProjectedLiquidStock((int)s.Liquid, s.Count, s.AvailableCount))
-                            .ToArray(),
-                        expected.LiquidConsumed,
-                        expected.LiquidRecovered,
-                        expected.LiquidTransferred,
-                        expected.SessionRevision)
-                    : null,
-                Skill = AuthoritySkillCatalog.FindProjectedOrderSkill(state.Setup.Skills, state.SkillInstances, domain, r.ModuleId),
-            })
-            .ToArray();
+                DomainId = domain.Id.Value,
+                AssemblyVersion = domain.AssemblyVersion,
+                LastWorldTick = domain.LastWorldTick,
+                Frozen = domain.IsFrozen,
+                FrozenReason = domain.FrozenReason,
+                BackendVersion = resource.BackendVersion,
+                JarCount = resource.JarCount,
+                JarCapacity = resource.JarCapacity,
+                LiquidCapacity = resource.LiquidCapacity,
+                Modules = modules,
+                Readouts = readouts,
+                World = BuildWorldDetails(domain.CaptureResourceDetails()),
+                StateFacts = BuildOwnerStateFacts(state, unitId.Value, viewer),
+                RegisteredSlots = BuildOwnerRegisteredSlots(state, unitId.Value),
+                DomainEvents = BuildOwnerDomainEvents(state, domain, viewer),
+            };
+        }
+
         var unit = state.Match.State.Battle.Find(unitId);
-        ProjectedWeapon? currentWeapon = null;
-        ProjectedWeapon? reserveWeapon = null;
-        if (unit?.Current?.Profile.Id is { } currentId)
-        {
-            currentWeapon = AuthoritySkillCatalog.ToProjectedWeapon(
-                currentId,
-                weaponDefinitions.TryGetValue(currentId, out var currentDefinition) ? currentDefinition : null);
-        }
-        if (unit?.Reserve?.Profile.Id is { } reserveId)
-        {
-            reserveWeapon = AuthoritySkillCatalog.ToProjectedWeapon(
-                reserveId,
-                weaponDefinitions.TryGetValue(reserveId, out var reserveDefinition) ? reserveDefinition : null);
-        }
+        // Weapon read models derive from the compiled profile held by the authoritative battle
+        // state, never from a second copy of the weapon template on the setup.
+        var currentWeapon = unit?.Current?.Profile is { } currentProfile
+            ? WeaponCompiler.ToProjectedWeapon(currentProfile)
+            : null;
+        var reserveWeapon = unit?.Reserve?.Profile is { } reserveProfile
+            ? WeaponCompiler.ToProjectedWeapon(reserveProfile)
+            : null;
         var inventory = new SkillLibrary(state.SkillInstances.Values);
         ProjectedSkillInstance ProjectSkill(SkillInstance instance)
         {
@@ -208,49 +249,34 @@ internal static class AuthorityViewBuilder
         };
 
         var hasRoleInstance = state.RoleInstances.TryGetValue(unitId, out var roleInstance);
+        var roleCurrentWeapon = hasRoleInstance ? roleInstance!.CurrentWeapon : null;
+        var roleReserveWeapon = hasRoleInstance ? roleInstance!.ReserveWeapon : null;
         var characterSkills = hasRoleInstance
             ? roleInstance!.Skills.ResolveInstalled(inventory).Select(ProjectSkill).ToArray()
             : Array.Empty<ProjectedSkillInstance>();
-        var currentWeaponSkills = hasRoleInstance
-            ? roleInstance!.CurrentWeapon.Skills.ResolveInstalled(inventory).Select(ProjectSkill).ToArray()
+        var currentWeaponSkills = roleCurrentWeapon is not null
+            ? roleCurrentWeapon.Skills.ResolveInstalled(inventory).Select(ProjectSkill).ToArray()
             : Array.Empty<ProjectedSkillInstance>();
-        var reserveWeaponSkills = hasRoleInstance
-            ? roleInstance!.ReserveWeapon.Skills.ResolveInstalled(inventory).Select(ProjectSkill).ToArray()
+        var reserveWeaponSkills = roleReserveWeapon is not null
+            ? roleReserveWeapon.Skills.ResolveInstalled(inventory).Select(ProjectSkill).ToArray()
             : Array.Empty<ProjectedSkillInstance>();
         var characterSkillSlots = hasRoleInstance
             ? roleInstance!.Skills.Slots.Select(ProjectSlot).ToArray()
             : Array.Empty<ProjectedSkillSlot>();
-        var currentWeaponSkillSlots = hasRoleInstance
-            ? roleInstance!.CurrentWeapon.Skills.Slots.Select(ProjectSlot).ToArray()
+        var currentWeaponSkillSlots = roleCurrentWeapon is not null
+            ? roleCurrentWeapon.Skills.Slots.Select(ProjectSlot).ToArray()
             : Array.Empty<ProjectedSkillSlot>();
-        var reserveWeaponSkillSlots = hasRoleInstance
-            ? roleInstance!.ReserveWeapon.Skills.Slots.Select(ProjectSlot).ToArray()
+        var reserveWeaponSkillSlots = roleReserveWeapon is not null
+            ? roleReserveWeapon.Skills.Slots.Select(ProjectSlot).ToArray()
             : Array.Empty<ProjectedSkillSlot>();
 
         return new OwnerUnitProjection
         {
             UnitId = unitId.Value,
             RoleInstanceId = hasRoleInstance ? roleInstance!.Id.Value : null,
-            CurrentWeaponInstanceId = hasRoleInstance ? roleInstance!.CurrentWeapon.Id.Value : null,
-            ReserveWeaponInstanceId = hasRoleInstance ? roleInstance!.ReserveWeapon.Id.Value : null,
-            Domain = new OwnerDomainProjection
-            {
-                DomainId = domain.Id.Value,
-                AssemblyVersion = domain.AssemblyVersion,
-                LastWorldTick = domain.LastWorldTick,
-                Frozen = domain.IsFrozen,
-                FrozenReason = domain.FrozenReason,
-                BackendVersion = resource.BackendVersion,
-                JarCount = resource.JarCount,
-                JarCapacity = resource.JarCapacity,
-                LiquidCapacity = resource.LiquidCapacity,
-                Modules = modules,
-                Readouts = readouts,
-                World = BuildWorldDetails(domain.CaptureResourceDetails()),
-                StateFacts = BuildOwnerStateFacts(state, unitId.Value, viewer),
-                RegisteredSlots = BuildOwnerRegisteredSlots(state, unitId.Value),
-                DomainEvents = BuildOwnerDomainEvents(state, domain, viewer),
-            },
+            CurrentWeaponInstanceId = roleCurrentWeapon?.Id.Value,
+            ReserveWeaponInstanceId = roleReserveWeapon?.Id.Value,
+            Domain = domainProjection,
             CurrentWeaponId = unit?.Current?.Profile.Id,
             ReserveWeaponId = unit?.Reserve?.Profile.Id,
             CurrentWeapon = currentWeapon,

@@ -77,7 +77,7 @@ public sealed class ControllerAndPveTests
 
             AuthorityPlay.PlayUntilCompleted(session);
             Assert.Equal(AuthoritySessionStatus.Completed, session.Status);
-            Assert.Equal(MatchPhase.GameOver, session.GetView(ViewerScope.Spectator).Battle.Phase);
+            Assert.Equal("GameOver", session.GetView(ViewerScope.Spectator).Battle.Phase);
             Assert.NotEqual(MatchOutcome.Ongoing, session.GetView(ViewerScope.Spectator).Battle.Outcome);
             Assert.Empty(session.PeekAudit);
             return session.ExportReplayDigest();

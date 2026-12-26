@@ -107,7 +107,7 @@ internal sealed record ActionSkipped(string ActionId, ActionRejectCode Reason) :
             default);
 }
 
-internal sealed record DamageDealt(UnitId Source, UnitId Target, int Amount, int BeforeHp, int AfterHp) : KernelEvent
+internal sealed record DamageDealt(UnitId Source, UnitId Target, int Amount, int BeforeHp, int AfterHp, string? Detail = null) : KernelEvent
 {
     internal override FactDescription Describe()
         => new(
@@ -119,7 +119,8 @@ internal sealed record DamageDealt(UnitId Source, UnitId Target, int Amount, int
                 TargetUnitId: Target.Value,
                 Amount: Amount,
                 BeforeHp: BeforeHp,
-                AfterHp: AfterHp),
+                AfterHp: AfterHp,
+                Detail: Detail),
             default);
 }
 

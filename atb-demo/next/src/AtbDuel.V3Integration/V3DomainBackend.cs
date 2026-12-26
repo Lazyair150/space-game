@@ -487,7 +487,7 @@ public sealed class V3DomainBackend : IPreviewForkableCharacterDomainBackend, IC
         }
 
         other.EnsureNotDisposed();
-        if (!other._shapeNames.TryGetValue(other._spec.Setup.Role.Shape, out var resourceShape))
+        if (!other._shapeNames.TryGetValue(other._spec.Setup.Role.World!.Shape, out var resourceShape))
         {
             return ResourceTransferAttempt.NotEligible;
         }

@@ -201,6 +201,24 @@ public sealed record ProjectedResourceWorldDetails
 }
 
 /// <summary>Complete owner-visible definition of a weapon held by an own unit.</summary>
+public enum ProjectedDamageChannel
+{
+    Strike = 0,
+    Slash = 1,
+    Wood = 2,
+    Fire = 3,
+    Earth = 4,
+    Metal = 5,
+    Water = 6,
+}
+
+public sealed record ProjectedWeaponDamageComponent(ProjectedDamageChannel Channel, int Amount);
+
+public sealed record ProjectedSkillEffectComponent(ProjectedDamageChannel? Channel, int Amount);
+
+/// <summary>Final channel resistance factor k_c in basis points (10000 = 1.00).</summary>
+public sealed record ProjectedChannelResistance(ProjectedDamageChannel Channel, int BasisPoints);
+
 public sealed record ProjectedWeapon
 {
     public required string Id { get; init; }
@@ -211,6 +229,12 @@ public sealed record ProjectedWeapon
     public required int Range { get; init; }
     public required ProjectedSkillTargetMode TargetMode { get; init; }
     public required int MaxTargets { get; init; }
+    public string AttackKind { get; init; } = "Physical";
+    public IReadOnlyList<ProjectedWeaponDamageComponent> DamagePanel { get; init; } = [];
+    public int BaseDamage { get; init; }
+    public int PhysicalCoefficientBasisPoints { get; init; }
+    public int MagicCoefficientBasisPoints { get; init; }
+    public IReadOnlyList<int>? SegmentMultipliersBasisPoints { get; init; }
 }
 
 /// <summary>
@@ -394,6 +418,7 @@ public sealed record ProjectedOrderSkill
     public required int Value { get; init; }
     public required int MaxTargets { get; init; }
     public required bool AllowSelf { get; init; }
+    public IReadOnlyList<ProjectedSkillEffectComponent> Effects { get; init; } = [];
 }
 
 /// <summary>Owner-private derived monitor readout. The token is an opaque cache stamp, not authority.</summary>
@@ -471,7 +496,8 @@ public sealed record ProjectedSkillSlot
 public sealed record OwnerUnitProjection
 {
     public required int UnitId { get; init; }
-    public required OwnerDomainProjection Domain { get; init; }
+    /// <summary>Owner-private resource-domain projection; null when the character has no resource system.</summary>
+    public required OwnerDomainProjection? Domain { get; init; }
     public string? RoleInstanceId { get; init; }
     public string? CurrentWeaponId { get; init; }
     public string? ReserveWeaponId { get; init; }

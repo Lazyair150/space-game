@@ -132,6 +132,70 @@ internal sealed class DefaultTickProgressPolicy : ITickProgressPolicy
     public bool TryReschedule(TimingContext ctx, UnitState unit, int newTarget) => false;
 }
 
+internal enum TieBreakMode
+{
+    Random = 0,
+    LowestUnitId = 1,
+    HighestUnitId = 2,
+}
+
+/// <summary>Configurable tempo policy: progress gained per tick and whether targets can be rescheduled mid-round.</summary>
+internal sealed class TempoTickProgressPolicy : ITickProgressPolicy
+{
+    private readonly int _progressPerTick;
+    private readonly bool _allowReschedule;
+
+    public TempoTickProgressPolicy(int progressPerTick, bool allowReschedule)
+    {
+        if (progressPerTick < 1)
+            throw new ArgumentOutOfRangeException(nameof(progressPerTick), "Progress per tick must be at least 1.");
+        _progressPerTick = progressPerTick;
+        _allowReschedule = allowReschedule;
+    }
+
+    public void OnRoundStarted(TimingContext ctx)
+    {
+        foreach (var unit in ctx.Battle.Units)
+        {
+            if (ctx.Facts.Query(StateSubjects.Unit(unit.Id)).Dead)
+            {
+                continue;
+            }
+
+            unit.Acted = false;
+            unit.Progress = 0;
+            unit.TickTarget = unit.BaseTick + unit.WeaponTickModifier;
+        }
+    }
+
+    public void Advance(TimingContext ctx)
+    {
+        foreach (var unit in ctx.Battle.Units)
+        {
+            if (!ctx.Policies.Participant.IsEligible(ctx, unit))
+            {
+                continue;
+            }
+
+            unit.Progress = Math.Min(unit.Progress + _progressPerTick, unit.TickTarget);
+        }
+    }
+
+    public int ProjectedReadyTick(TimingContext ctx, UnitState unit)
+        => (unit.TickTarget + _progressPerTick - 1) / _progressPerTick;
+
+    public bool TryReschedule(TimingContext ctx, UnitState unit, int newTarget)
+    {
+        if (!_allowReschedule)
+        {
+            return false;
+        }
+
+        unit.TickTarget = newTarget;
+        return true;
+    }
+}
+
 internal interface IReadySelectionPolicy
 {
     IReadOnlyList<UnitId> GetReady(TimingContext ctx);
@@ -176,6 +240,57 @@ internal sealed class DefaultReadySelectionPolicy : IReadySelectionPolicy
     }
 }
 
+/// <summary>Configurable tie-break policy for units that become ready on the same tick.</summary>
+internal sealed class TempoReadySelectionPolicy : IReadySelectionPolicy
+{
+    private readonly TieBreakMode _mode;
+
+    public TempoReadySelectionPolicy(TieBreakMode mode)
+    {
+        if (!Enum.IsDefined(mode))
+            throw new ArgumentOutOfRangeException(nameof(mode), $"Unknown tie-break mode '{mode}'.");
+        _mode = mode;
+    }
+
+    public IReadOnlyList<UnitId> GetReady(TimingContext ctx)
+        => ctx.Battle.Units
+            .Where(u => ctx.Policies.Participant.IsEligible(ctx, u) && u.Progress >= u.TickTarget)
+            .Select(u => u.Id)
+            .OrderBy(id => id)
+            .ToArray();
+
+    public UnitId SelectPending(TimingContext ctx, IReadOnlyList<UnitId> ready)
+    {
+        if (ready.Count == 0)
+        {
+            throw new InvalidOperationException("Cannot select pending unit from an empty ready set.");
+        }
+
+        UnitId picked;
+        bool randomTie;
+        if (ready.Count == 1)
+        {
+            picked = ready[0];
+            randomTie = false;
+        }
+        else if (_mode == TieBreakMode.Random)
+        {
+            var index = ctx.Rng.NextInt(ready.Count);
+            picked = ready[index];
+            randomTie = true;
+            ctx.Emit(new RandomResolved("ReadyTieBreak", ready.Count, index, picked));
+        }
+        else
+        {
+            picked = _mode == TieBreakMode.LowestUnitId ? ready.Min() : ready.Max();
+            randomTie = false;
+        }
+
+        ctx.Emit(new ReadySelected(picked, ready.ToArray(), randomTie));
+        return picked;
+    }
+}
+
 internal interface IActionConsumptionPolicy
 {
     void CompleteAction(TimingContext ctx, UnitState actor);
@@ -193,41 +308,29 @@ internal sealed class DefaultActionConsumptionPolicy : IActionConsumptionPolicy
 internal interface IRoundOutcomePolicy
 {
     KernelOutcome Resolve(TimingContext ctx);
-}
 
-/// <summary>Per-round victory rule (02 §11.3/§11.4): both sides alive continue; one side wins; none draws.</summary>
-internal sealed class DefaultRoundOutcomePolicy : IRoundOutcomePolicy
-{
-    public KernelOutcome Resolve(TimingContext ctx)
-    {
-        var p0Alive = ctx.Battle.Units.Any(u =>
-            u.Side == KernelSide.Player0 && !ctx.Facts.Query(StateSubjects.Unit(u.Id)).Dead);
-        var p1Alive = ctx.Battle.Units.Any(u =>
-            u.Side == KernelSide.Player1 && !ctx.Facts.Query(StateSubjects.Unit(u.Id)).Dead);
-        if (p0Alive && p1Alive)
-        {
-            return KernelOutcome.Ongoing;
-        }
-
-        if (!p0Alive && !p1Alive)
-        {
-            return KernelOutcome.Draw;
-        }
-
-        return p0Alive ? KernelOutcome.Player0Win : KernelOutcome.Player1Win;
-    }
+    /// <summary>
+    /// Settlement-stage overload that also carries pre-cleanup casualty facts for strategies
+    /// whose criterion depends on who fell during the round.
+    /// </summary>
+    KernelOutcome Resolve(RoundSettlementContext ctx) => Resolve(ctx.Timing);
 }
 
 internal sealed class RoundSettlementContext
 {
-    internal RoundSettlementContext(TimingContext timing, int stopTick)
+    internal RoundSettlementContext(TimingContext timing, int stopTick, bool p0Fallen, bool p1Fallen)
     {
         Timing = timing;
         StopTick = stopTick;
+        P0Fallen = p0Fallen;
+        P1Fallen = p1Fallen;
     }
 
     public TimingContext Timing { get; }
     public int StopTick { get; }
+    /// <summary>Whether each side had a casualty before DefeatCleanup removed dead units.</summary>
+    public bool P0Fallen { get; }
+    public bool P1Fallen { get; }
     public KernelOutcome Outcome { get; set; } = KernelOutcome.Ongoing;
 }
 
@@ -238,7 +341,7 @@ internal interface IRoundSettlementHook
     void Execute(RoundSettlementContext ctx);
 }
 
-internal sealed class TimingPolicySet
+internal sealed record TimingPolicySet
 {
     private static readonly TimingPolicySet DefaultInstance = new();
 
@@ -246,7 +349,11 @@ internal sealed class TimingPolicySet
     public ITickProgressPolicy Progress { get; init; } = new DefaultTickProgressPolicy();
     public IReadySelectionPolicy ReadySelection { get; init; } = new DefaultReadySelectionPolicy();
     public IActionConsumptionPolicy Consumption { get; init; } = new DefaultActionConsumptionPolicy();
-    public IRoundOutcomePolicy Outcome { get; init; } = new DefaultRoundOutcomePolicy();
+    public IRoundOutcomePolicy Outcome { get; init; } = RuleSetLayout.DefaultOutcome;
+    public IDamageSettlementPolicy Settlement { get; init; } = RuleSetLayout.DefaultSettlement;
+    public ICompactionPolicy Compaction { get; init; } = RuleSetLayout.DefaultCompaction;
+    /// <summary>Unarmed strike capability granted when a unit has no current weapon; null means none.</summary>
+    public WeaponProfile? Unarmed { get; init; } = RuleSetLayout.DefaultUnarmed;
     public IReadOnlyList<IRoundSettlementHook> Hooks { get; init; } = [];
 
     public static TimingPolicySet Default => DefaultInstance;

@@ -28,7 +28,29 @@ internal sealed record WeaponProfile(
     int HitCount,
     int DamagePerHit,
     int Range,
-    IReadOnlyList<string>? SkillIds = null);
+    IReadOnlyList<string>? SkillIds = null,
+    IReadOnlyList<WeaponPanelComponent>? DamagePanel = null,
+    CombatWeaponKind? AttackKind = null,
+    int PhysicalCoefficientBasisPoints = 0,
+    int MagicCoefficientBasisPoints = 0,
+    IReadOnlyList<int>? SegmentMultipliersBasisPoints = null)
+{
+    public int SegmentMultiplier(int segmentIndex)
+        => SegmentMultipliersBasisPoints is { Count: > 0 } list && segmentIndex >= 0 && segmentIndex < list.Count
+            ? list[segmentIndex]
+            : 10000;
+
+    /// <summary>Per-segment channel panel; legacy fixtures without a panel attack with raw strike damage.</summary>
+    public IReadOnlyList<WeaponPanelComponent> EffectivePanel =>
+        DamagePanel is { Count: > 0 }
+            ? DamagePanel
+            : [new WeaponPanelComponent(CombatChannel.Strike, DamagePerHit)];
+
+    public CombatWeaponKind EffectiveKind =>
+        AttackKind ?? (MagicCoefficientBasisPoints > 0 && PhysicalCoefficientBasisPoints == 0
+            ? CombatWeaponKind.Magic
+            : CombatWeaponKind.Physical);
+}
 
 /// <summary>Immutable resolved skill-instance profile registered against its concrete owner.</summary>
 internal sealed record SkillProfile(
@@ -42,16 +64,12 @@ internal sealed record SkillProfile(
     bool AllowSelf,
     string? SourceSkillId = null,
     string? DisplayName = null,
-    string? SkillInstanceId = null);
-
-internal static class UnarmedProfile
+    string? SkillInstanceId = null)
 {
-    public static readonly WeaponProfile Instance = new(
-        Id: "unarmed",
-        CategoryId: string.Empty,
-        TickModifier: 0,
-        AttackMode: TargetMode.Single,
-        HitCount: 1,
-        DamagePerHit: 1,
-        Range: 1);
+    /// <summary>Unified signed effect list; legacy single-value profiles fall back to direct HP.</summary>
+    public IReadOnlyList<SkillEffectSpec>? Effects { get; init; }
+
+    public IReadOnlyList<SkillEffectSpec> EffectiveEffects => Effects is { Count: > 0 }
+        ? Effects
+        : [new SkillEffectSpec(null, EffectKind == EffectKind.Heal ? -Value : Value)];
 }

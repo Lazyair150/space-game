@@ -1,0 +1,137 @@
+using AtbDuel.Characters;
+using Xunit;
+
+namespace AtbDuel.Characters.Tests;
+
+/// <summary>
+/// Environment concept: battlefield. Seat arrangement, topology, adjacency and distance are
+/// owned by the concept; a duel (1v1) or an asymmetric arena is created by describing the
+/// layout, never by patching call sites.
+/// </summary>
+public sealed class BattlefieldConceptTests
+{
+    [Fact]
+    public void Standard_battlefield_declares_six_positions_three_seats_per_side_and_front_first_home_order()
+    {
+        var field = BattlefieldDefinition.Standard;
+
+        Assert.Equal("linear-3v3", field.Id);
+        Assert.Equal(6, field.Positions.Count);
+        Assert.Equal(3, field.SeatCapacity(BattlefieldSide.Player0));
+        Assert.Equal(3, field.SeatCapacity(BattlefieldSide.Player1));
+        Assert.Equal(
+            ["P0-3", "P0-2", "P0-1"],
+            field.HomePositions(BattlefieldSide.Player0).Select(position => position.Id).ToArray());
+        Assert.Equal(
+            ["P1-1", "P1-2", "P1-3"],
+            field.HomePositions(BattlefieldSide.Player1).Select(position => position.Id).ToArray());
+        Assert.True(field.AreAdjacent("P0-1", "P0-2"));
+        Assert.True(field.AreAdjacent("P0-2", "P0-3"));
+        Assert.False(field.AreAdjacent("P0-1", "P0-3"));
+        Assert.False(field.AreAdjacent("P0-3", "P1-1"));
+        Assert.Equal(1, field.DistanceBetween("P0-3", "P1-1"));
+        Assert.Equal(2, field.DistanceBetween("P0-1", "P0-3"));
+        Assert.Equal(1, field.HomePositionForCell(BattlefieldSide.Player1, 4)!.Slot);
+        Assert.True(field.IsHomeCell(BattlefieldSide.Player0, 2));
+        Assert.False(field.IsHomeCell(BattlefieldSide.Player0, 4));
+        Assert.Null(field.FindByCell(99));
+    }
+
+    [Fact]
+    public void Duel_battlefield_has_one_seat_per_side_two_positions_and_no_same_side_adjacency()
+    {
+        var duel = BattlefieldDefinition.Duel();
+
+        Assert.Equal("duel-1v1", duel.Id);
+        Assert.Equal(2, duel.Positions.Count);
+        Assert.Equal(1, duel.SeatCapacity(BattlefieldSide.Player0));
+        Assert.Equal(1, duel.SeatCapacity(BattlefieldSide.Player1));
+        Assert.Equal("P0-1", Assert.Single(duel.HomePositions(BattlefieldSide.Player0)).Id);
+        Assert.Equal("P1-1", Assert.Single(duel.HomePositions(BattlefieldSide.Player1)).Id);
+        Assert.False(duel.HasAdjacentPositions("P0-1"));
+        Assert.False(duel.AreAdjacent("P0-1", "P1-1"));
+        Assert.Equal(1, duel.DistanceBetween("P0-1", "P1-1"));
+    }
+
+    [Fact]
+    public void Custom_asymmetric_battlefield_owns_its_home_order_cells_and_distance_operator()
+    {
+        var field = new BattlefieldDefinition(
+            "asymmetric-2v3",
+            [
+                new BattlefieldPositionDefinition("A1", BattlefieldSide.Player0, 1, 11, ["A2"]),
+                new BattlefieldPositionDefinition("A2", BattlefieldSide.Player0, 2, 12, ["A1"]),
+                new BattlefieldPositionDefinition("B1", BattlefieldSide.Player1, 1, 21, ["B2"]),
+                new BattlefieldPositionDefinition("B2", BattlefieldSide.Player1, 2, 22, ["B1", "B3"]),
+                new BattlefieldPositionDefinition("B3", BattlefieldSide.Player1, 3, 23, ["B2"]),
+            ],
+            new Dictionary<BattlefieldSide, IReadOnlyList<string>>
+            {
+                [BattlefieldSide.Player0] = ["A2", "A1"],
+                [BattlefieldSide.Player1] = ["B1", "B2", "B3"],
+            },
+            (from, to) => from.Side == to.Side ? Math.Abs(from.Slot - to.Slot) : 5);
+
+        Assert.Equal(2, field.SeatCapacity(BattlefieldSide.Player0));
+        Assert.Equal(3, field.SeatCapacity(BattlefieldSide.Player1));
+        Assert.Equal(["A2", "A1"], field.HomePositions(BattlefieldSide.Player0).Select(position => position.Id).ToArray());
+        Assert.Equal(5, field.DistanceBetween("A1", "B3"));
+        Assert.Equal(2, field.DistanceBetween("B1", "B3"));
+        Assert.Equal("B2", field.HomePositionForCell(BattlefieldSide.Player1, 22)!.Id);
+        Assert.Null(field.HomePositionForCell(BattlefieldSide.Player0, 22));
+    }
+
+    [Fact]
+    public void Invalid_battlefield_topologies_are_rejected()
+    {
+        static BattlefieldPositionDefinition Node(string id, BattlefieldSide side, int slot, int cell, params string[] adjacent)
+            => new(id, side, slot, cell, adjacent);
+
+        var homes = new Dictionary<BattlefieldSide, IReadOnlyList<string>>
+        {
+            [BattlefieldSide.Player0] = ["A1"],
+            [BattlefieldSide.Player1] = ["B1"],
+        };
+
+        // Duplicate position id / duplicate cell.
+        Assert.Throws<ArgumentException>(() => new BattlefieldDefinition(
+            "dup-id",
+            [Node("A1", BattlefieldSide.Player0, 1, 1), Node("A1", BattlefieldSide.Player1, 1, 2)],
+            homes));
+        Assert.Throws<ArgumentException>(() => new BattlefieldDefinition(
+            "dup-cell",
+            [Node("A1", BattlefieldSide.Player0, 1, 1), Node("B1", BattlefieldSide.Player1, 1, 1)],
+            homes));
+
+        // Adjacency must be symmetric and reference existing positions.
+        Assert.Throws<ArgumentException>(() => new BattlefieldDefinition(
+            "asymmetric-adjacency",
+            [Node("A1", BattlefieldSide.Player0, 1, 1, "A2"), Node("A2", BattlefieldSide.Player0, 2, 2)],
+            new Dictionary<BattlefieldSide, IReadOnlyList<string>>
+            {
+                [BattlefieldSide.Player0] = ["A1", "A2"],
+                [BattlefieldSide.Player1] = [],
+            }));
+        Assert.Throws<ArgumentException>(() => new BattlefieldDefinition(
+            "unknown-adjacent",
+            [Node("A1", BattlefieldSide.Player0, 1, 1, "ZZ"), Node("B1", BattlefieldSide.Player1, 1, 2)],
+            homes));
+
+        // Home order must reference existing positions of that side.
+        Assert.Throws<ArgumentException>(() => new BattlefieldDefinition(
+            "wrong-side-home",
+            [Node("A1", BattlefieldSide.Player0, 1, 1), Node("B1", BattlefieldSide.Player1, 1, 2)],
+            new Dictionary<BattlefieldSide, IReadOnlyList<string>>
+            {
+                [BattlefieldSide.Player0] = ["B1"],
+                [BattlefieldSide.Player1] = ["B1"],
+            }));
+        Assert.Throws<ArgumentException>(() => new BattlefieldDefinition(
+            "missing-side-home",
+            [Node("A1", BattlefieldSide.Player0, 1, 1), Node("B1", BattlefieldSide.Player1, 1, 2)],
+            new Dictionary<BattlefieldSide, IReadOnlyList<string>>
+            {
+                [BattlefieldSide.Player0] = ["A1"],
+            }));
+    }
+}

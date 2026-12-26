@@ -58,11 +58,14 @@ public sealed class HostHttpTests
             Assert.Contains("data-board-position", js, StringComparison.Ordinal);
             Assert.Contains("onBoardClick", js, StringComparison.Ordinal);
             Assert.Contains("buildFormationSlot", js, StringComparison.Ordinal);
-            Assert.Contains("我的角色队伍", js, StringComparison.Ordinal);
-            Assert.Contains("本场上场安排", js, StringComparison.Ordinal);
+            Assert.Contains("我的角色个体库", js, StringComparison.Ordinal);
+            Assert.Contains("个体与组成", js, StringComparison.Ordinal);
             Assert.Contains("characterInstanceId", js, StringComparison.Ordinal);
             Assert.Contains("/api/collection/create", js, StringComparison.Ordinal);
-            Assert.Contains("战场布阵", js, StringComparison.Ordinal);
+            Assert.Contains("部署与阵位", js, StringComparison.Ordinal);
+            Assert.Contains("/api/concepts", js, StringComparison.Ordinal);
+            Assert.Contains("renderConceptPanel", js, StringComparison.Ordinal);
+            Assert.Contains("buildFormationMap", js, StringComparison.Ordinal);
             Assert.Contains("SetPosition", js, StringComparison.Ordinal);
             // Newer presentation surfaces must stay wired into the page served by the Host.
             Assert.Contains("renderBattleHandoff", js, StringComparison.Ordinal);
@@ -75,6 +78,8 @@ public sealed class HostHttpTests
             Assert.Contains("appendSkillInstanceCatalog", js, StringComparison.Ordinal);
             Assert.Contains("minimumTotalJars", js, StringComparison.Ordinal);
             Assert.Contains("renderTelemetry", js, StringComparison.Ordinal);
+            Assert.Contains("prepExclusiveSkillRoles", js, StringComparison.Ordinal);
+            Assert.Contains("prepExclusiveSkillsForRole", js, StringComparison.Ordinal);
 
         }
 
@@ -84,20 +89,22 @@ public sealed class HostHttpTests
             Assert.Contains(".units", await css.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
             Assert.Contains(".telemetry-grid", await css.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
             Assert.Contains(".position-action", await css.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+            Assert.Contains(".absent-state", await css.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+            Assert.Contains(".concept-card", await css.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
         }
 
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
         Assert.Equal(AtbDuelApi.Version, meta.ApiVersion);
         Assert.False(meta.HotSeat);
-        Assert.Equal("2.8.0", meta.Content.ContentVersion);
+        Assert.Equal("2.11.0", meta.Content.ContentVersion);
         Assert.Contains(meta.Content.ContentVersion, meta.Note, StringComparison.Ordinal);
         Assert.Equal("base", meta.Content.PackId);
-        Assert.Equal("2.8.0", meta.Content.Version);
+        Assert.Equal("2.11.0", meta.Content.Version);
         Assert.Equal(10, meta.Content.RoleCount);
         Assert.Equal(20, meta.Content.ProducerCount);
         Assert.Equal(3, meta.Content.WorkbenchCount);
         Assert.Equal(12, meta.Content.OrderCount);
-        Assert.Equal(12, meta.Content.SkillCount);
+        Assert.Equal(22, meta.Content.SkillCount);
         Assert.Equal(64, meta.Content.ContentHash.Length);
         Assert.Matches("^[0-9a-f]{64}$", meta.Content.ContentHash);
 
@@ -122,16 +129,16 @@ public sealed class HostHttpTests
         Assert.Equal(3, initial.View!.OwnUnits!.Count);
         var own = initial.View!.OwnUnits!.Single(u => u.UnitId == 1);
         Assert.Equal(1, own.UnitId);
-        Assert.Equal(5, own.Domain.Modules.Count);
-        var producers = own.Domain.Modules.Where(m => m.Kind == ProjectedModuleKind.Producer).ToArray();
+        Assert.Equal(5, own.Domain!.Modules.Count);
+        var producers = own.Domain!.Modules.Where(m => m.Kind == ProjectedModuleKind.Producer).ToArray();
         Assert.Equal(2, producers.Length);
         Assert.Contains(producers, p => p.Producer is { OutputKind: 2, Shape: "wood", Liquid: 0 });
         Assert.Contains(producers, p => p.Producer is { OutputKind: 0, Shape: null, Liquid: (int)LiquidKind.Yin });
-        Assert.NotEmpty(own.Domain.Readouts);
+        Assert.NotEmpty(own.Domain!.Readouts);
         Assert.Contains(own.CharacterSkills, skill => skill.DefinitionId == "sk_role_axe");
         Assert.Contains(own.CurrentWeaponSkills, skill => skill.DefinitionId == "sk_axe");
-        Assert.All(initial.View!.OwnUnits, u => Assert.Equal(5, u.Domain.Modules.Count));
-        Assert.All(initial.View!.OwnUnits, u => Assert.NotEmpty(u.Domain.Readouts));
+        Assert.All(initial.View!.OwnUnits, u => Assert.Equal(5, u.Domain!.Modules.Count));
+        Assert.All(initial.View!.OwnUnits, u => Assert.NotEmpty(u.Domain!.Readouts));
         var initialStateJson = await client.GetStringAsync("/api/state", TestContext.Current.CancellationToken);
         foreach (var opponentUnitId in new[] { 4, 5, 6 })
         {
@@ -657,11 +664,11 @@ public sealed class HostHttpTests
         Assert.Equal("atb-duel.readonly-replay.v1", replay.Format);
         Assert.True(replay.ReadOnly);
         Assert.Equal(AtbDuelApi.Version, replay.ApiVersion);
-        Assert.Equal("2.8.0", replay.ContentVersion);
+        Assert.Equal("2.11.0", replay.ContentVersion);
         Assert.Equal(ViewerScope.Player0, replay.Replay.Viewer);
         var owner = replay.Replay.FinalView.OwnUnits!.First();
-        Assert.NotNull(owner.Domain.World);
-        Assert.NotEmpty(owner.Domain.World!.Zones);
+        Assert.NotNull(owner.Domain!.World);
+        Assert.NotEmpty(owner.Domain!.World!.Zones);
         Assert.NotNull(owner.CurrentWeapon);
         Assert.Equal(initial.View.Battle.WorldTick, replay.Replay.FinalView.Battle.WorldTick);
         Assert.Contains("\"world\":{\"zones\":", await client.GetStringAsync("/api/replay", TestContext.Current.CancellationToken), StringComparison.OrdinalIgnoreCase);

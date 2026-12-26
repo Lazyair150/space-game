@@ -49,7 +49,7 @@ public sealed class TimingKernelTests
     {
         var lines = new List<string>
         {
-            $"rev={match.Revision};round={match.State.Battle.Round};tick={match.State.Battle.WorldTick};stop={match.State.Battle.StopTick};phase={match.State.Battle.Phase};pending={match.State.Battle.PendingUnitId};outcome={match.State.Battle.Outcome}",
+            $"rev={match.Revision};round={match.State.Battle.Round};tick={match.State.Battle.WorldTick};stop={match.State.Battle.StopTick};phase={match.State.Battle.PhaseId};pending={match.State.Battle.PendingUnitId};outcome={match.State.Battle.Outcome}",
         };
         foreach (var unit in match.State.Battle.Units)
         {
@@ -85,7 +85,7 @@ public sealed class TimingKernelTests
         Assert.True(match.BeginBattle());
 
         var battle = match.State.Battle;
-        Assert.Equal(KernelPhase.Battle, battle.Phase);
+        Assert.Equal("Battle", battle.PhaseId);
         Assert.Equal(1, battle.Round);
         Assert.Equal(0, battle.WorldTick);
         Assert.Null(battle.PendingUnitId);
@@ -191,7 +191,7 @@ public sealed class TimingKernelTests
         Assert.Equal(4, match.State.Battle.Find(Id(2))!.Progress);
 
         Assert.True(match.Kill(Id(2)));
-        Assert.Equal(KernelPhase.GameOver, match.State.Battle.Phase);
+        Assert.Equal("GameOver", match.State.Battle.PhaseId);
         Assert.Equal(4, match.State.Battle.StopTick);
         Assert.Empty(match.State.Battle.Units);
         Assert.Contains(match.Events, e => e.Event is RoundEnded { Round: 1, StopTick: 4 });
@@ -343,7 +343,7 @@ public sealed class TimingKernelTests
         Assert.True(match.CompletePendingAction());
 
         Assert.Equal(["victory"], log);
-        Assert.Equal(KernelPhase.GameOver, match.State.Battle.Phase);
+        Assert.Equal("GameOver", match.State.Battle.PhaseId);
         Assert.Equal(KernelOutcome.Player0Win, match.State.Battle.Outcome);
         Assert.Contains(match.Events, e => e.Event is GameEnded { Outcome: KernelOutcome.Player0Win });
         Assert.DoesNotContain(match.Events, e => e.Event is RoundStarted { Round: 2 });

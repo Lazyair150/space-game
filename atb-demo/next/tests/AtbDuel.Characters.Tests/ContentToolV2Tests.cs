@@ -14,15 +14,17 @@ public sealed class ContentToolV2Tests
     }
 
     [Fact]
-    public void Base_content_pack_has_ten_unique_domain_roles_twelve_three_level_skills_and_twelve_order_presets()
+    public void Base_content_pack_has_ten_unique_domain_roles_twenty_two_three_level_skills_and_twelve_order_presets()
     {
         var document = LoadPack();
-        Assert.Equal("2.8.0", document.ContentVersion);
+        Assert.Equal("2.11.0", document.ContentVersion);
         Assert.Equal(10, document.Roles.Count);
-        Assert.Equal(10, document.Roles.Select(role => (role.World.Shape, role.World.Liquid)).Distinct().Count());
-        Assert.Equal(6, document.WeaponCategories.Count);
-        Assert.Equal(18, document.Weapons.Count);
-        Assert.Equal(12, document.Skills.Count);
+        Assert.Equal(10, document.Roles.Select(role => (role.World!.Shape, role.World!.Liquid)).Distinct().Count());
+        Assert.Equal(7, document.WeaponCategories.Count);
+        Assert.Equal(22, document.Weapons.Count);
+        Assert.Equal(7, document.ArmorLibrary.Count);
+        Assert.All(document.ArmorLibrary, armor => Assert.True(armor.PhysicalArmor > 0 || armor.MagicArmor > 0));
+        Assert.Equal(22, document.Skills.Count);
         Assert.All(document.Skills, skill =>
         {
             Assert.Equal(3, skill.PowerTiers!.Count);
@@ -34,7 +36,7 @@ public sealed class ContentToolV2Tests
         Assert.Equal(3, ContentBalanceAnalyzer.DistinctWorkbenches(document.Pack).Count);
         Assert.Equal(12, ContentBalanceAnalyzer.DistinctOrders(document.Pack).Count);
         Assert.Equal(6, document.Pack.Skills.Select(skill => skill.Category).Distinct().Count());
-        Assert.Equal(12, document.Pack.Skills.Select(skill => (skill.Kind, skill.Id)).Distinct().Count());
+        Assert.Equal(22, document.Pack.Skills.Select(skill => (skill.Kind, skill.Id)).Distinct().Count());
     }
 
     [Fact]

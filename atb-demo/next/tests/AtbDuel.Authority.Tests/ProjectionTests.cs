@@ -63,9 +63,9 @@ public sealed class ProjectionTests
             Assert.DoesNotContain(hidden, p1Json, StringComparison.Ordinal);
             Assert.DoesNotContain(hidden, spectatorJson, StringComparison.Ordinal);
         }
-        Assert.NotNull(owner.Domain.World);
-        Assert.NotEmpty(owner.Domain.World!.Zones);
-        Assert.NotEmpty(owner.Domain.World.Zones[0].LiquidStocks);
+        Assert.NotNull(owner.Domain!.World);
+        Assert.NotEmpty(owner.Domain!.World!.Zones);
+        Assert.NotEmpty(owner.Domain!.World.Zones[0].LiquidStocks);
         Assert.NotNull(owner.CurrentWeapon);
         Assert.Equal(2, owner.CurrentWeapon!.DamagePerHit);
     }

@@ -30,7 +30,7 @@ public sealed class HostPreparationHttpTests
         using var client = host.Client;
 
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
-        Assert.Equal("2.8.0", meta.Content.ContentVersion);
+        Assert.Equal("2.11.0", meta.Content.ContentVersion);
         Assert.Equal("双人本地热座：P0→P1 各自编成任意人数与库式整备，再由 Authority 一次编译并开始真实战斗", meta.Scenario);
 
         var state = await GetAsync<HostStateDto>(client, "/api/state");
@@ -42,11 +42,18 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(PlayerSide.Player0, initialCollection.Owner);
         Assert.Equal(preparation.Roles.Count, initialCollection.Characters.Count);
         Assert.Equal(initialCollection.Characters.Count, initialCollection.Characters.Select(character => character.CharacterInstanceId).Distinct(StringComparer.Ordinal).Count());
-        var initialSkillInstanceIds = preparation.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray();
-        Assert.NotEmpty(initialSkillInstanceIds);
-        Assert.Equal(initialSkillInstanceIds.Length, initialSkillInstanceIds.Distinct(StringComparer.Ordinal).Count());
+        var initialSkillLibraries = preparation.View.CharacterSkillLibraries!;
+        Assert.Equal(initialCollection.Characters.Count, initialSkillLibraries.Count);
+        Assert.All(initialSkillLibraries, library =>
+        {
+            var instanceIds = library.Instances.Select(skill => skill.InstanceId).ToArray();
+            Assert.Equal(22, instanceIds.Length);
+            Assert.Equal(instanceIds.Length, instanceIds.Distinct(StringComparer.Ordinal).Count());
+            Assert.All(instanceIds, id => Assert.StartsWith($"character:{library.CharacterInstanceId}/skill:", id, StringComparison.Ordinal));
+        });
+        var initialSkillInstanceIds = initialSkillLibraries[0].Instances.Select(skill => skill.InstanceId).ToArray();
         Assert.Equal(10, preparation.Roles.Count);
-        Assert.Equal(18, preparation.Weapons.Count);
+        Assert.Equal(22, preparation.Weapons.Count);
         Assert.NotEmpty(preparation.WeaponCategories);
         Assert.All(content.Document.Roles, role => Assert.NotNull(role.World));
         AssertPreparingView(preparation.View, PreparationStage.PreparingPlayer0, PlayerSide.Player0, revision: 0,
@@ -122,7 +129,9 @@ public sealed class HostPreparationHttpTests
         Assert.Null(locked0.State.View);
         Assert.Equal(PreparationStage.PreparingPlayer1, locked0.State.Preparation!.View.Stage);
         Assert.Equal(PlayerSide.Player1, locked0.State.Preparation.View.ActingSeat);
-        var player1SkillInstanceIds = locked0.State.Preparation.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray();
+        var player1SkillLibraries = locked0.State.Preparation.View.CharacterSkillLibraries!;
+        Assert.NotEmpty(player1SkillLibraries);
+        var player1SkillInstanceIds = player1SkillLibraries[0].Instances.Select(skill => skill.InstanceId).ToArray();
         Assert.False(initialSkillInstanceIds.SequenceEqual(player1SkillInstanceIds));
         Assert.True(locked0.State.Preparation.View.Player0Locked);
         Assert.False(locked0.State.Preparation.View.Player1Locked);
@@ -232,9 +241,9 @@ public sealed class HostPreparationHttpTests
             Assert.Equal($"character:{pick.CharacterInstanceId}", own.RoleInstanceId);
             Assert.Equal($"weapon:seat0:slot{pick.SlotIndex}:current:{pick.CurrentWeaponId}", own.CurrentWeaponInstanceId);
             Assert.Equal($"weapon:seat0:slot{pick.SlotIndex}:reserve:{pick.ReserveWeaponId}", own.ReserveWeaponInstanceId);
-            var world = content.Document.Roles.Single(role => role.Id == pick.RoleId).World;
-            Assert.Contains(own.Domain.Modules, module => module.DefinitionId == world.Producer.DefinitionId);
-            Assert.Contains(own.Domain.Modules, module => module.DefinitionId == world.Workbench.DefinitionId);
+            var world = content.Document.Roles.Single(role => role.Id == pick.RoleId).World!;
+            Assert.Contains(own.Domain!.Modules, module => module.DefinitionId == world.Producer.DefinitionId);
+            Assert.Contains(own.Domain!.Modules, module => module.DefinitionId == world.Workbench.DefinitionId);
         }
 
         var afterBattle = await PostPreparationAsync(client, new
@@ -255,7 +264,7 @@ public sealed class HostPreparationHttpTests
         var transcript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
         Assert.Equal(LocalDuelService.TranscriptFormat, transcript.Format);
         Assert.Equal(AtbDuelApi.Version, transcript.ApiVersion);
-        Assert.Equal("2.8.0", transcript.ContentVersion);
+        Assert.Equal("2.11.0", transcript.ContentVersion);
         Assert.Equal(64, transcript.Digest.Length);
         Assert.Contains(transcript.Operations, operation => operation.Op == "prep.setSlot");
         Assert.Contains(transcript.Operations, operation => operation.Op == "prep.setPosition");
@@ -465,13 +474,119 @@ public sealed class HostPreparationHttpTests
     }
 
     [Fact]
+    public async Task Preparation_enforces_exclusive_role_skills_and_exposes_ownership_in_catalog()
+    {
+        var collectionPath = Path.Combine(Path.GetTempPath(), "atb-exclusive-skill-" + Guid.NewGuid().ToString("N") + ".json");
+        using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath);
+        using var client = host.Client;
+
+        var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
+        var catalogExclusive = meta.Catalog!.Skills.Where(skill => skill.ExclusiveRoleIds is { Count: > 0 }).ToArray();
+        Assert.Equal(10, catalogExclusive.Length);
+        Assert.All(catalogExclusive, skill => Assert.Single(skill.ExclusiveRoleIds!));
+        Assert.Equal(22, meta.Catalog.Skills.Count);
+
+        var state = await GetAsync<HostStateDto>(client, "/api/state");
+        var prep = Assert.IsType<HostPreparationDto>(state.Preparation);
+        var exclusiveSkills = prep.Skills.Where(skill => skill.ExclusiveRoleIds is { Count: > 0 }).ToArray();
+        Assert.Equal(10, exclusiveSkills.Length);
+
+        var role = prep.Roles.First(item => item.Id == "c01");
+        var otherRole = prep.Roles.First(item => item.Id == "c02");
+        const string ownSkill = "sk_sig_c01";
+        const string foreignSkill = "sk_sig_c02";
+        Assert.Contains(role.Id, exclusiveSkills.Single(skill => skill.Id == ownSkill).ExclusiveRoleIds!);
+        Assert.Contains(otherRole.Id, exclusiveSkills.Single(skill => skill.Id == foreignSkill).ExclusiveRoleIds!);
+        var weapon = prep.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        var character = state.CharacterCollection!.Characters.First(item => item.RoleId == role.Id);
+        var inventory = prep.View.CharacterSkillLibraries!
+            .Single(item => item.CharacterInstanceId == character.CharacterInstanceId)
+            .Instances;
+        var ownInstance = inventory.First(item => item.DefinitionId == ownSkill).InstanceId;
+        var foreignInstance = inventory.First(item => item.DefinitionId == foreignSkill).InstanceId;
+
+        object Selection(string skillInstanceId) => new
+        {
+            characterInstanceId = character.CharacterInstanceId,
+            roleId = role.Id,
+            cell = 0,
+            currentWeaponId = weapon.Id,
+            reserveWeaponId = weapon.Id,
+            characterSkillInstanceIds = new[] { skillInstanceId },
+        };
+
+        var rejected = await PostPreparationAsync(client, new
+        {
+            operation = "SetSlot",
+            revision = prep.View.Revision,
+            slotIndex = 0,
+            selection = Selection(foreignInstance),
+        });
+        Assert.False(rejected.Accepted);
+        Assert.Equal(PreparationRejectCode.ExclusiveSkillMismatch, rejected.Reject);
+
+        var accepted = await PostPreparationAsync(client, new
+        {
+            operation = "SetSlot",
+            revision = prep.View.Revision,
+            slotIndex = 0,
+            selection = Selection(ownInstance),
+        });
+        Assert.True(accepted.Accepted, accepted.Reject.ToString());
+        Assert.Equal([ownInstance], accepted.State.Preparation!.View.DraftSlots[0].CharacterSkillInstanceIds ?? []);
+    }
+
+    [Fact]
+    public async Task Persisted_skill_inventory_gains_instances_for_new_content_definitions_on_restart()
+    {
+        var collectionPath = Path.Combine(Path.GetTempPath(), "atb-reconcile-" + Guid.NewGuid().ToString("N") + ".json");
+        string characterInstanceId;
+        using (var firstHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath))
+        using (var firstClient = firstHost.Client)
+        {
+            var initial = await GetAsync<HostStateDto>(firstClient, "/api/state");
+            var prep = Assert.IsType<HostPreparationDto>(initial.Preparation);
+            characterInstanceId = initial.CharacterCollection!.Characters[0].CharacterInstanceId;
+            var library = prep.View.CharacterSkillLibraries!
+                .Single(item => item.CharacterInstanceId == characterInstanceId)
+                .Instances;
+            Assert.Equal(22, library.Count);
+        }
+
+        var document = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(collectionPath))!.AsObject();
+        var libraries = document["characterSkillLibraries"]!.AsArray();
+        var owner = libraries.First(item => item!["characterInstanceId"]!.GetValue<string>() == characterInstanceId)!;
+        var instances = owner["instances"]!.AsArray();
+        foreach (var removed in instances
+                     .Where(item => item!["definitionId"]!.GetValue<string>() == "sk_sig_c02")
+                     .ToArray())
+        {
+            instances.Remove(removed);
+        }
+        File.WriteAllText(collectionPath, document.ToJsonString());
+
+        using (var secondHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath))
+        using (var secondClient = secondHost.Client)
+        {
+            var restored = await GetAsync<HostStateDto>(secondClient, "/api/state");
+            var prep = Assert.IsType<HostPreparationDto>(restored.Preparation);
+            var library = prep.View.CharacterSkillLibraries!
+                .Single(item => item.CharacterInstanceId == characterInstanceId)
+                .Instances;
+            Assert.Equal(22, library.Count);
+            var restoredSkill = Assert.Single(library, item => item.DefinitionId == "sk_sig_c02");
+            Assert.Equal($"character:{characterInstanceId}/skill:sk_sig_c02", restoredSkill.InstanceId);
+        }
+    }
+
+    [Fact]
     public async Task Character_and_skill_instance_identities_survive_a_host_process_restart()
     {
         var collectionPath = Path.Combine(Path.GetTempPath(), "atb-restart-collection-" + Guid.NewGuid().ToString("N") + ".json");
         string characterInstanceId;
         string[] skillInstanceIds;
         string[] characterSkillReferences;
-        string currentWeaponId;
+        string? currentWeaponId;
 
         using (var firstHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath))
         using (var firstClient = firstHost.Client)
@@ -480,9 +595,12 @@ public sealed class HostPreparationHttpTests
             var prep = Assert.IsType<HostPreparationDto>(initial.Preparation);
             var pick = ChooseRoster(initial, seatIndex: 0, reverseRoles: false)[0];
             characterInstanceId = pick.CharacterInstanceId;
-            skillInstanceIds = prep.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray();
+            var library = prep.View.CharacterSkillLibraries!
+                .Single(item => item.CharacterInstanceId == characterInstanceId)
+                .Instances;
+            skillInstanceIds = library.Select(skill => skill.InstanceId).ToArray();
             Assert.NotEmpty(skillInstanceIds);
-            var characterSkillId = prep.View.SkillInventory!.First(skill => skill.Kind == SkillKind.Character).InstanceId;
+            var characterSkillId = library.First(skill => skill.Kind == SkillKind.Character).InstanceId;
             var characterSkillIds = new[] { characterSkillId };
 
             var selected = await PostPreparationAsync(firstClient, new
@@ -517,8 +635,11 @@ public sealed class HostPreparationHttpTests
             Assert.Equal(currentWeaponId, profile.Loadout!.CurrentWeaponId);
             Assert.Equal(characterInstanceId, profile.Loadout.CharacterInstanceId);
             var restoredPreparation = Assert.IsType<HostPreparationDto>(restored.Preparation);
-            Assert.Equal(skillInstanceIds, restoredPreparation.View.SkillInventory!.Select(skill => skill.InstanceId).ToArray());
-            var restoredSkillIds = restoredPreparation.View.SkillInventory!.Select(skill => skill.InstanceId).ToHashSet(StringComparer.Ordinal);
+            var restoredLibrary = restoredPreparation.View.CharacterSkillLibraries!
+                .Single(item => item.CharacterInstanceId == characterInstanceId)
+                .Instances;
+            Assert.Equal(skillInstanceIds, restoredLibrary.Select(skill => skill.InstanceId).ToArray());
+            var restoredSkillIds = restoredLibrary.Select(skill => skill.InstanceId).ToHashSet(StringComparer.Ordinal);
             Assert.NotEmpty(characterSkillReferences);
             Assert.All(characterSkillReferences, skillId => Assert.Contains(skillId, restoredSkillIds));
             var selectedAgain = await PostPreparationAsync(secondClient, new

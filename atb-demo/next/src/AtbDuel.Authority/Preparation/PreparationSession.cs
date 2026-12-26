@@ -14,18 +14,24 @@ public sealed class PreparationSession
     public const int MaxOrderRequirements = 9;
     public const long MaxOrderTotalJars = 99;
 
-    private sealed record Selection(
+    /// <summary>
+    /// Composition owned by one character individual in a seat's roster: equipment and slot
+    /// placement. It never carries deployment (roster slot index, battlefield cell): that is a
+    /// separate relation held by <see cref="_deployments"/>.
+    /// </summary>
+    private sealed record Composition(
         string CharacterInstanceId,
         string RoleId,
-        string CurrentWeaponId,
-        string ReserveWeaponId,
-        string CurrentWeaponInstanceId,
-        string ReserveWeaponInstanceId,
+        string? CurrentWeaponId,
+        string? ReserveWeaponId,
+        string? CurrentWeaponInstanceId,
+        string? ReserveWeaponInstanceId,
         IReadOnlyList<PreparationProducerSelection> Producers,
         IReadOnlyList<PreparationWorkbenchSelection> Workbenches,
         IReadOnlyList<SkillInstanceId> CharacterSkillInstanceIds,
         IReadOnlyList<SkillInstanceId> CurrentWeaponSkillInstanceIds,
-        IReadOnlyList<SkillInstanceId> ReserveWeaponSkillInstanceIds)
+        IReadOnlyList<SkillInstanceId> ReserveWeaponSkillInstanceIds,
+        IReadOnlyList<string> ArmorIds)
     {
         public IEnumerable<SkillInstanceId> AllSkillIds =>
             CharacterSkillInstanceIds.Concat(CurrentWeaponSkillInstanceIds).Concat(ReserveWeaponSkillInstanceIds);
@@ -34,49 +40,116 @@ public sealed class PreparationSession
     private readonly ContentPackV2 _content;
     private readonly Dictionary<string, RoleCoreDefinition> _roles;
     private readonly Dictionary<string, WeaponDefinition> _weapons;
-    private readonly int _unitCapacity;
-    private readonly int _cellsPerSide;
-    private readonly Selection?[][] _selections;
+    private readonly Dictionary<string, ArmorDefinition> _armors;
+    private readonly BattlefieldDefinition _battlefield;
+    private readonly PhaseGraphDefinition _phaseGraph;
+    private readonly TempoDefinition _tempo;
+    private readonly VisibilityDefinition _visibility;
+    private readonly RuleSetDefinition _ruleSet;
+    private readonly int[] _seatCapacity;
+    private readonly int[] _seatUnitOffset;
+    private readonly int _maxSeatsPerSide;
+    // One composition per character individual, keyed by character instance id across the seat.
+    private readonly Dictionary<string, Composition>[] _compositions;
+    // Deployment relation: which character individual occupies each roster slot. Slots own no
+    // equipment or configuration.
+    private readonly string?[][] _deployments;
     // Formation is a separate authority-owned relation: roster identity/configuration never owns a cell.
     private readonly int?[][] _positions;
-    private readonly SkillLibrary[] _skillInventories;
+    // Skill libraries are owned by character individuals (keyed by character instance id), not by seats.
+    private readonly Dictionary<string, SkillLibrary>[] _skillLibraries;
+    private readonly Dictionary<string, SkillDefinition> _skills;
+    // Skill definition id -> role ids allowed to install it. Unmapped skills are general
+    // character skills every role may equip.
+    private readonly Dictionary<string, HashSet<string>> _exclusiveSkillRoles;
     private readonly bool[] _locked = [false, false];
-    private PreparationStage _stage = PreparationStage.PreparingPlayer0;
+    private readonly PreparationProtocolDefinition _protocol;
+    private PreparationNode _node;
     private long _revision;
 
-    private PreparationSession(ContentPackV2 content, ulong seed)
+    private PreparationSession(
+        ContentPackV2 content,
+        ulong seed,
+        BattlefieldDefinition battlefield,
+        PreparationProtocolDefinition protocol,
+        PhaseGraphDefinition phaseGraph,
+        TempoDefinition tempo,
+        VisibilityDefinition visibility,
+        RuleSetDefinition ruleSet)
     {
         ArgumentNullException.ThrowIfNull(content);
         if (content.Ruleset is null
-            || content.Ruleset.CellsPerSide < 1
             || content.Ruleset.WeaponsPerUnit != SupportedWeaponsPerUnit
             || content.Ruleset.OrderSchedulerBudget <= 0)
         {
             throw new InvalidOperationException(
-                "Preparation requires 1..CellsPerSide roster capacity, two weapon slots and a positive scheduler budget.");
+                "Preparation requires two weapon slots on each unit and a positive scheduler budget.");
         }
+
+        _battlefield = battlefield ?? throw new ArgumentNullException(nameof(battlefield));
+        _protocol = protocol ?? throw new ArgumentNullException(nameof(protocol));
+        _phaseGraph = phaseGraph ?? throw new ArgumentNullException(nameof(phaseGraph));
+        _tempo = tempo ?? throw new ArgumentNullException(nameof(tempo));
+        _visibility = visibility ?? throw new ArgumentNullException(nameof(visibility));
+        _ruleSet = ruleSet ?? throw new ArgumentNullException(nameof(ruleSet));
+        _node = _protocol.Initial;
+        _seatCapacity =
+        [
+            battlefield.SeatCapacity(BattlefieldSide.Player0),
+            battlefield.SeatCapacity(BattlefieldSide.Player1),
+        ];
+        if (_seatCapacity[0] < 1 || _seatCapacity[1] < 1)
+        {
+            throw new InvalidOperationException("Preparation requires at least one deployable seat per side on the battlefield.");
+        }
+
+        _seatUnitOffset = [0, _seatCapacity[0]];
+        _maxSeatsPerSide = Math.Max(_seatCapacity[0], _seatCapacity[1]);
 
         _content = content;
         Seed = seed;
         ContentHash = ContentPackV2Codec.ComputeHash(content);
         _roles = content.Roles.ToDictionary(r => r.Id, StringComparer.Ordinal);
         _weapons = content.Weapons.ToDictionary(w => w.Id, StringComparer.Ordinal);
-        _skillInventories = [BuildSkillInventory(0), BuildSkillInventory(1)];
-        _unitCapacity = content.Ruleset.CellsPerSide;
-        _cellsPerSide = content.Ruleset.CellsPerSide;
-        _selections =
+        _armors = content.ArmorLibrary.ToDictionary(armor => armor.Id, StringComparer.Ordinal);
+        _skills = content.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
+        _exclusiveSkillRoles = content.Skills
+            .Where(skill => skill?.ExclusiveRoleIds is { Count: > 0 })
+            .ToDictionary(
+                skill => skill.Id,
+                skill => skill.ExclusiveRoleIds!.ToHashSet(StringComparer.Ordinal),
+                StringComparer.Ordinal);
+        _skillLibraries =
         [
-            new Selection?[_unitCapacity],
-            new Selection?[_unitCapacity],
+            new Dictionary<string, SkillLibrary>(StringComparer.Ordinal),
+            new Dictionary<string, SkillLibrary>(StringComparer.Ordinal),
+        ];
+        _compositions =
+        [
+            new Dictionary<string, Composition>(StringComparer.Ordinal),
+            new Dictionary<string, Composition>(StringComparer.Ordinal),
+        ];
+        _deployments =
+        [
+            new string?[_seatCapacity[0]],
+            new string?[_seatCapacity[1]],
         ];
         _positions =
         [
-            new int?[_unitCapacity],
-            new int?[_unitCapacity],
+            new int?[_seatCapacity[0]],
+            new int?[_seatCapacity[1]],
         ];
     }
 
-    public static PreparationSession Create(ContentPackV2 content, ulong seed)
+    public static PreparationSession Create(
+        ContentPackV2 content,
+        ulong seed,
+        BattlefieldDefinition? battlefield = null,
+        PreparationProtocolDefinition? protocol = null,
+        PhaseGraphDefinition? phaseGraph = null,
+        TempoDefinition? tempo = null,
+        VisibilityDefinition? visibility = null,
+        RuleSetDefinition? ruleSet = null)
     {
         ArgumentNullException.ThrowIfNull(content);
         if (content.Pack is null
@@ -89,11 +162,12 @@ public sealed class PreparationSession
 
         foreach (var role in content.Roles)
         {
-            if (role?.World is null
-                || role.World.Producer is null
-                || role.World.Workbench is null)
+            // A null World is a legal role shape (no resource system). Only a present world must
+            // be complete enough to build an embedded resource domain from.
+            if (role?.World is { } world
+                && (world.Producer is null || world.Workbench is null))
             {
-                throw new InvalidOperationException($"Role '{role?.Id}' has no complete embedded resource-world construct.");
+                throw new InvalidOperationException($"Role '{role.Id}' has an incomplete embedded resource-world construct.");
             }
         }
 
@@ -103,7 +177,16 @@ public sealed class PreparationSession
             throw new InvalidOperationException("Each role must have a unique non-empty id.");
         }
 
-        return new PreparationSession(content, seed);
+        var field = battlefield ?? BattlefieldDefinition.Linear(content.Ruleset.CellsPerSide);
+        return new PreparationSession(
+            content,
+            seed,
+            field,
+            protocol ?? PreparationProtocolDefinition.Standard,
+            phaseGraph ?? PhaseGraphDefinition.Standard,
+            tempo ?? TempoDefinition.Standard,
+            visibility ?? VisibilityDefinition.Standard,
+            ruleSet ?? RuleSetDefinition.Standard);
     }
 
     public string ContentHash { get; }
@@ -112,32 +195,94 @@ public sealed class PreparationSession
 
     public ContentRuleset Ruleset => _content.Ruleset;
 
-    public PreparationStage Stage => _stage;
+    public PreparationStage Stage => (PreparationStage)(int)_node;
+
+    public PreparationProtocolDefinition Protocol => _protocol;
+    public BattlefieldDefinition Battlefield => _battlefield;
+    public PhaseGraphDefinition PhaseGraph => _phaseGraph;
+    public TempoDefinition Tempo => _tempo;
+    public VisibilityDefinition Visibility => _visibility;
+    public RuleSetDefinition RuleSet => _ruleSet;
+
+    private bool IsConsumed => _protocol.Allows(_node, PreparationCapability.Consumed);
+    private bool IsRevealed => _protocol.Allows(_node, PreparationCapability.Reveal);
+    private bool IsDrafting => _protocol.Allows(_node, PreparationCapability.DraftPlayer0)
+        || _protocol.Allows(_node, PreparationCapability.DraftPlayer1);
+    private PlayerSide? DraftingSeat => _protocol.Allows(_node, PreparationCapability.DraftPlayer0)
+        ? PlayerSide.Player0
+        : _protocol.Allows(_node, PreparationCapability.DraftPlayer1)
+            ? PlayerSide.Player1
+            : null;
 
     public long Revision => _revision;
 
-    /// <summary>Seat-owned concrete skill instances; orders live on these instances, not on roles.</summary>
-    public SkillLibrary GetSkillInventory(PlayerSide seat)
-        => _skillInventories[SeatIndex(seat)];
-
-    public void RestoreSkillInventory(PlayerSide seat, SkillLibrary inventory)
+    /// <summary>Character-owned skill library; the individual's library is materialized on first use.</summary>
+    public SkillLibrary GetSkillInventory(PlayerSide seat, string characterInstanceId)
     {
-        ArgumentNullException.ThrowIfNull(inventory);
+        if (string.IsNullOrWhiteSpace(characterInstanceId))
+            throw new ArgumentException("A character instance id is required for a skill library.", nameof(characterInstanceId));
+        return GetOrCreateSkillLibrary(SeatIndex(seat), characterInstanceId);
+    }
+
+    /// <summary>Restores persisted per-character skill libraries before the seat begins its draft.</summary>
+    public void RestoreSkillLibraries(PlayerSide seat, IReadOnlyDictionary<string, SkillLibrary> libraries)
+    {
+        ArgumentNullException.ThrowIfNull(libraries);
         var seatIndex = SeatIndex(seat);
-        if (_selections[seatIndex].Any(selection => selection is not null))
-            throw new InvalidOperationException("A skill inventory can only be restored before the seat begins its draft.");
-        _skillInventories[seatIndex] = inventory;
+        if (_deployments[seatIndex].Any(id => id is not null))
+            throw new InvalidOperationException("Skill libraries can only be restored before the seat begins its draft.");
+        _skillLibraries[seatIndex].Clear();
+        foreach (var pair in libraries)
+        {
+            if (string.IsNullOrWhiteSpace(pair.Key) || pair.Value is null)
+                continue;
+            _skillLibraries[seatIndex][pair.Key] = pair.Value;
+        }
+    }
+
+    /// <summary>Registers one character individual's skill library while its seat is still drafting.</summary>
+    public void RegisterCharacterSkillLibrary(PlayerSide seat, string characterInstanceId, SkillLibrary library)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        if (string.IsNullOrWhiteSpace(characterInstanceId))
+            throw new ArgumentException("A character instance id is required for a skill library.", nameof(characterInstanceId));
+        var seatIndex = SeatIndex(seat);
+        if (_locked[seatIndex] || !IsDrafting)
+            throw new InvalidOperationException("Skill libraries can only be registered while the seat is drafting.");
+        _skillLibraries[seatIndex][characterInstanceId] = library;
+    }
+
+    /// <summary>Finds which character individual owns an installed skill individual within a seat.</summary>
+    public bool TryResolveSkillLibraryOwner(PlayerSide seat, string skillInstanceId, out string characterInstanceId)
+    {
+        var seatIndex = SeatIndex(seat);
+        if (!string.IsNullOrWhiteSpace(skillInstanceId))
+        {
+            var skillId = new SkillInstanceId(skillInstanceId);
+            foreach (var pair in _skillLibraries[seatIndex])
+            {
+                if (pair.Value.Contains(skillId))
+                {
+                    characterInstanceId = pair.Key;
+                    return true;
+                }
+            }
+        }
+
+        characterInstanceId = string.Empty;
+        return false;
     }
 
     /// <summary>Snapshot of one saved lineup slot for persistence by the Host.</summary>
     public PreparationSlotSelection GetSelection(PlayerSide seat, int slotIndex)
     {
         var seatIndex = SeatIndex(seat);
-        if (slotIndex < 0 || slotIndex >= _unitCapacity)
+        if (slotIndex < 0 || slotIndex >= _seatCapacity[seatIndex])
             throw new ArgumentOutOfRangeException(nameof(slotIndex));
 
-        var selection = _selections[seatIndex][slotIndex]
+        var characterInstanceId = _deployments[seatIndex][slotIndex]
             ?? throw new InvalidOperationException("The requested preparation slot is empty.");
+        var selection = _compositions[seatIndex][characterInstanceId];
         return new PreparationSlotSelection(
             selection.RoleId,
             _positions[seatIndex][slotIndex] ?? 0,
@@ -150,31 +295,26 @@ public sealed class PreparationSession
             selection.ReserveWeaponSkillInstanceIds.Select(id => id.Value).ToArray(),
             selection.CharacterInstanceId,
             selection.CurrentWeaponInstanceId,
-            selection.ReserveWeaponInstanceId);
+            selection.ReserveWeaponInstanceId,
+            selection.ArmorIds);
     }
 
     public PreparationView GetCurrentView()
     {
-        var preparing = _stage is PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1;
-        var acting = _stage switch
-        {
-            PreparationStage.PreparingPlayer0 => PlayerSide.Player0,
-            PreparationStage.PreparingPlayer1 => PlayerSide.Player1,
-            _ => (PlayerSide?)null,
-        };
-        if (preparing)
+        var acting = DraftingSeat;
+        if (acting is not null)
         {
             var seatIndex = acting == PlayerSide.Player0 ? 0 : 1;
-            var slots = new List<PreparationDraftSlotView>(_unitCapacity);
-            for (var i = 0; i < _unitCapacity; i++)
+            var slots = new List<PreparationDraftSlotView>(_seatCapacity[seatIndex]);
+            for (var i = 0; i < _seatCapacity[seatIndex]; i++)
             {
-                var selection = _selections[seatIndex][i];
-                if (selection is null)
+                if (_deployments[seatIndex][i] is not { } deployedCharacterId)
                 {
                     slots.Add(new PreparationDraftSlotView(i, null, null, null, null, null, null, null));
                 }
                 else
                 {
+                    var selection = _compositions[seatIndex][deployedCharacterId];
                     slots.Add(new PreparationDraftSlotView(
                         i,
                         selection.RoleId,
@@ -182,8 +322,8 @@ public sealed class PreparationSession
                         selection.CurrentWeaponId,
                         selection.ReserveWeaponId,
                         _roles[selection.RoleId].Name,
-                        _weapons[selection.CurrentWeaponId].Name,
-                        _weapons[selection.ReserveWeaponId].Name,
+                        selection.CurrentWeaponId is null ? null : _weapons[selection.CurrentWeaponId].Name,
+                        selection.ReserveWeaponId is null ? null : _weapons[selection.ReserveWeaponId].Name,
                         selection.Producers,
                         selection.Workbenches,
                         selection.CharacterSkillInstanceIds.Select(id => id.Value).ToArray(),
@@ -192,49 +332,29 @@ public sealed class PreparationSession
                         $"character:{selection.CharacterInstanceId}",
                         selection.CurrentWeaponInstanceId,
                         selection.ReserveWeaponInstanceId,
-                        selection.CharacterInstanceId));
+                        selection.CharacterInstanceId,
+                        selection.ArmorIds,
+                        selection.ArmorIds.Select(id => _armors.TryGetValue(id, out var armor) ? armor.Name : id).ToArray()));
                 }
             }
 
-            var inventoryView = _skillInventories[seatIndex].Instances
-                .Select(instance =>
-                {
-                    var definition = _content.Skills.Single(skill => skill.Id == instance.DefinitionId);
-                    var orders = instance.Orders
-                        .Select(order =>
-                        {
-                            var total = order.TotalJars;
-                            var tier = SkillPowerTierResolver.ResolveForResourceDemand(definition, total);
-                            return new PreparationSkillOrderView(
-                                order.Id,
-                                order.Requirements,
-                                order.Enabled,
-                                total,
-                                tier?.Level ?? 0,
-                                tier);
-                        })
-                        .ToArray();
-                    return new PreparationSkillInstanceView(
-                        instance.Id.Value,
-                        instance.DefinitionId,
-                        definition.Name,
-                        instance.Kind,
-                        definition,
-                        orders);
-                })
+            var libraryViews = _skillLibraries[seatIndex]
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .Select(pair => new PreparationCharacterSkillLibraryView(
+                    pair.Key,
+                    BuildSkillInstanceViews(pair.Value)))
                 .ToArray();
-            return new PreparationView(_stage, _revision, acting, _locked[0], _locked[1], slots, [], false, _unitCapacity, _cellsPerSide, inventoryView);
+            return new PreparationView(Stage, _revision, acting, _locked[0], _locked[1], slots, [], false, _maxSeatsPerSide, _battlefield, libraryViews, _protocol.Id);
         }
 
         var revealed = BuildRevealedSlots();
-        return new PreparationView(_stage, _revision, null, _locked[0], _locked[1], [], revealed, _stage == PreparationStage.Revealed, _unitCapacity, _cellsPerSide, []);
+        return new PreparationView(Stage, _revision, null, _locked[0], _locked[1], [], revealed, IsRevealed, _maxSeatsPerSide, _battlefield, [], _protocol.Id);
     }
 
     /// <summary>Seat-addressed read; during preparation only the acting seat can read its own draft.</summary>
     public PreparationView GetView(PlayerSide viewer)
     {
-        if (_stage == PreparationStage.PreparingPlayer0 && viewer != PlayerSide.Player0
-            || _stage == PreparationStage.PreparingPlayer1 && viewer != PlayerSide.Player1)
+        if (DraftingSeat is { } draftingSeat && viewer != draftingSeat)
         {
             throw new InvalidOperationException("Preparation drafts are visible only to the acting seat.");
         }
@@ -265,14 +385,22 @@ public sealed class PreparationSession
             return Reject(PreparationRejectCode.UnknownRole);
         }
 
-        if (!_weapons.TryGetValue(selection.CurrentWeaponId ?? string.Empty, out var current)
-            || !_weapons.TryGetValue(selection.ReserveWeaponId ?? string.Empty, out var reserve))
+        // Empty weapon ids are legal: the character simply wields nothing in that slot. Any
+        // non-empty id must resolve to a known template allowed by the role.
+        var current = FindWeapon(selection.CurrentWeaponId, out var currentWeaponReject);
+        if (currentWeaponReject is not null)
         {
-            return Reject(PreparationRejectCode.UnknownWeapon);
+            return Reject(currentWeaponReject.Value);
         }
 
-        if (!role.WeaponCategories.Contains(current.Category, StringComparer.Ordinal)
-            || !role.WeaponCategories.Contains(reserve.Category, StringComparer.Ordinal))
+        var reserve = FindWeapon(selection.ReserveWeaponId, out var reserveWeaponReject);
+        if (reserveWeaponReject is not null)
+        {
+            return Reject(reserveWeaponReject.Value);
+        }
+
+        if ((current is not null && !role.WeaponCategories.Contains(current.Category, StringComparer.Ordinal))
+            || (reserve is not null && !role.WeaponCategories.Contains(reserve.Category, StringComparer.Ordinal)))
         {
             return Reject(PreparationRejectCode.WeaponNotAllowed);
         }
@@ -289,46 +417,74 @@ public sealed class PreparationSession
             return Reject(PreparationRejectCode.UnknownCharacter);
         }
 
-        var currentWeaponInstanceId = string.IsNullOrWhiteSpace(selection.CurrentWeaponInstanceId)
-            ? $"weapon:seat{seatIndex}:slot{slotIndex}:current:{current.Id}"
-            : selection.CurrentWeaponInstanceId.Trim();
-        var reserveWeaponInstanceId = string.IsNullOrWhiteSpace(selection.ReserveWeaponInstanceId)
-            ? $"weapon:seat{seatIndex}:slot{slotIndex}:reserve:{reserve.Id}"
-            : selection.ReserveWeaponInstanceId.Trim();
-        if (string.Equals(currentWeaponInstanceId, reserveWeaponInstanceId, StringComparison.Ordinal))
+        string? currentWeaponInstanceId = current is null
+            ? null
+            : string.IsNullOrWhiteSpace(selection.CurrentWeaponInstanceId)
+                ? $"weapon:seat{seatIndex}:slot{slotIndex}:current:{current.Id}"
+                : selection.CurrentWeaponInstanceId.Trim();
+        string? reserveWeaponInstanceId = reserve is null
+            ? null
+            : string.IsNullOrWhiteSpace(selection.ReserveWeaponInstanceId)
+                ? $"weapon:seat{seatIndex}:slot{slotIndex}:reserve:{reserve.Id}"
+                : selection.ReserveWeaponInstanceId.Trim();
+        if (currentWeaponInstanceId is not null
+            && reserveWeaponInstanceId is not null
+            && string.Equals(currentWeaponInstanceId, reserveWeaponInstanceId, StringComparison.Ordinal))
         {
             return Reject(PreparationRejectCode.DuplicateWeapon);
         }
 
-        var own = _selections[seatIndex];
-        for (var i = 0; i < own.Length; i++)
+        var deployments = _deployments[seatIndex];
+        for (var i = 0; i < deployments.Length; i++)
         {
-            if (i == slotIndex || own[i] is not { } other)
+            if (i == slotIndex || deployments[i] is not { } otherId)
             {
                 continue;
             }
 
-            if (string.Equals(other.CharacterInstanceId, characterInstanceId, StringComparison.Ordinal))
+            if (string.Equals(otherId, characterInstanceId, StringComparison.Ordinal))
             {
                 return Reject(PreparationRejectCode.DuplicateCharacter);
             }
 
+            var other = _compositions[seatIndex][otherId];
             if (string.Equals(other.RoleId, role.Id, StringComparison.Ordinal))
             {
                 return Reject(PreparationRejectCode.DuplicateRole);
             }
 
-            if (string.Equals(other.CurrentWeaponInstanceId, currentWeaponInstanceId, StringComparison.Ordinal)
-                || string.Equals(other.ReserveWeaponInstanceId, currentWeaponInstanceId, StringComparison.Ordinal)
-                || string.Equals(other.CurrentWeaponInstanceId, reserveWeaponInstanceId, StringComparison.Ordinal)
-                || string.Equals(other.ReserveWeaponInstanceId, reserveWeaponInstanceId, StringComparison.Ordinal))
+            if (WeaponsClash(other, currentWeaponInstanceId) || WeaponsClash(other, reserveWeaponInstanceId))
             {
                 return Reject(PreparationRejectCode.DuplicateWeapon);
             }
         }
 
+        static bool WeaponsClash(Composition other, string? instanceId)
+            => instanceId is not null
+               && (string.Equals(other.CurrentWeaponInstanceId, instanceId, StringComparison.Ordinal)
+                   || string.Equals(other.ReserveWeaponInstanceId, instanceId, StringComparison.Ordinal));
+
+        var armorIds = selection.ArmorIds ?? role.Defaults?.ArmorIds ?? [];
+        var seenArmors = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var armorId in armorIds)
+        {
+            if (string.IsNullOrWhiteSpace(armorId))
+            {
+                return Reject(PreparationRejectCode.UnknownArmor);
+            }
+            if (!seenArmors.Add(armorId))
+            {
+                return Reject(PreparationRejectCode.DuplicateArmor);
+            }
+            if (!_armors.ContainsKey(armorId))
+            {
+                return Reject(PreparationRejectCode.UnknownArmor);
+            }
+        }
+
         if (!TryResolveSkillAssignments(
                 seatIndex,
+                characterInstanceId,
                 role,
                 current,
                 reserve,
@@ -341,41 +497,22 @@ public sealed class PreparationSession
             return Reject(skillReject);
         }
 
-        // Moving a skill instance into this slot removes it from every other slot of the seat.
-        // The skill individual keeps one identity and is never copied.
-        var moved = characterSkillIds.Concat(currentWeaponSkillIds).Concat(reserveWeaponSkillIds).ToHashSet();
-        for (var i = 0; i < own.Length; i++)
-        {
-            if (i == slotIndex || own[i] is not { } other)
-            {
-                continue;
-            }
-
-            if (!other.AllSkillIds.Any(moved.Contains))
-            {
-                continue;
-            }
-
-            own[i] = other with
-            {
-                CharacterSkillInstanceIds = other.CharacterSkillInstanceIds.Where(id => !moved.Contains(id)).ToArray(),
-                CurrentWeaponSkillInstanceIds = other.CurrentWeaponSkillInstanceIds.Where(id => !moved.Contains(id)).ToArray(),
-                ReserveWeaponSkillInstanceIds = other.ReserveWeaponSkillInstanceIds.Where(id => !moved.Contains(id)).ToArray(),
-            };
-        }
-
-        own[slotIndex] = new Selection(
+        // Skill individuals are owned by the character; the selection only references instances
+        // from this character's own library, so no cross-character movement is possible.
+        _compositions[seatIndex][characterInstanceId] = new Composition(
             characterInstanceId,
             role.Id,
-            current.Id,
-            reserve.Id,
+            current?.Id,
+            reserve?.Id,
             currentWeaponInstanceId,
             reserveWeaponInstanceId,
             producers,
             workbenches,
             characterSkillIds,
             currentWeaponSkillIds,
-            reserveWeaponSkillIds);
+            reserveWeaponSkillIds,
+            armorIds);
+        _deployments[seatIndex][slotIndex] = characterInstanceId;
         _revision++;
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
     }
@@ -397,9 +534,9 @@ public sealed class PreparationSession
         }
 
         var seatIndex = SeatIndex(seat);
-        var inventory = _skillInventories[seatIndex];
         if (string.IsNullOrWhiteSpace(skillInstanceId)
-            || !inventory.TryGet(new SkillInstanceId(skillInstanceId), out var instance))
+            || !TryResolveSkillLibraryOwner(seat, skillInstanceId, out var ownerCharacterId)
+            || !_skillLibraries[seatIndex][ownerCharacterId].TryGet(new SkillInstanceId(skillInstanceId), out var instance))
         {
             return Reject(PreparationRejectCode.SkillNotFound);
         }
@@ -420,9 +557,90 @@ public sealed class PreparationSession
             normalized.Add(clean);
         }
 
-        _skillInventories[seatIndex] = inventory.Replace(instance.WithOrders(normalized));
+        var definition = _skills[instance.DefinitionId];
+        var belowFloor = ValidateOrderTierFloor(definition, normalized);
+        if (belowFloor is not null)
+        {
+            return Reject(belowFloor.Value);
+        }
+
+        foreach (var composition in _compositions[seatIndex].Values)
+        {
+            if (!composition.AllSkillIds.Any(id => string.Equals(id.Value, skillInstanceId, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            var installedReject = ValidateOrdersForRole(definition, normalized, _roles[composition.RoleId]);
+            if (installedReject is not null)
+            {
+                return Reject(installedReject.Value);
+            }
+        }
+
+        _skillLibraries[seatIndex][ownerCharacterId] = _skillLibraries[seatIndex][ownerCharacterId].Replace(instance.WithOrders(normalized));
         _revision++;
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
+    }
+
+    /// <summary>
+    /// Enabled orders must at least reach the skill's lowest effect level; an order below Lv.1
+    /// can never produce an action, so it is rejected at configuration time instead of silently
+    /// disappearing from the candidate list.
+    /// </summary>
+    private static PreparationRejectCode? ValidateOrderTierFloor(
+        SkillDefinition definition,
+        IReadOnlyList<SkillOrderInstance> orders)
+    {
+        var minimum = definition.PowerTiers?.OrderBy(tier => tier.Level).FirstOrDefault()?.MinimumTotalJars;
+        if (minimum is not { } floor)
+        {
+            return null;
+        }
+
+        foreach (var order in orders)
+        {
+            if (order.Enabled && order.TotalJars < floor)
+            {
+                return PreparationRejectCode.OrderBelowMinimumTier;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The resource domain only accepts the installing role's liquid, so an enabled order that
+    /// demands another liquid can never be delivered by this role. Checked both when installing
+    /// a skill into a slot and when later editing orders of an already installed skill.
+    /// </summary>
+    private static PreparationRejectCode? ValidateOrdersForRole(
+        SkillDefinition definition,
+        IReadOnlyList<SkillOrderInstance> orders,
+        RoleCoreDefinition role)
+    {
+        // A role without a resource system has no domain liquid to contradict; its configured
+        // orders remain valid skill configuration but can never be delivered (no order modules exist).
+        if (role.World is { } world)
+        {
+            foreach (var order in orders)
+            {
+                if (!order.Enabled)
+                {
+                    continue;
+                }
+
+                foreach (var requirement in order.Requirements)
+                {
+                    if (requirement.Liquid != world.Liquid)
+                    {
+                        return PreparationRejectCode.OrderLiquidMismatch;
+                    }
+                }
+            }
+        }
+
+        return ValidateOrderTierFloor(definition, orders);
     }
 
     /// <summary>Assigns a saved roster character to an independent battlefield position.</summary>
@@ -438,13 +656,12 @@ public sealed class PreparationSession
         }
 
         var seatIndex = SeatIndex(seat);
-        if (_selections[seatIndex][slotIndex] is null)
+        if (_deployments[seatIndex][slotIndex] is null)
         {
             return Reject(PreparationRejectCode.InvalidSlot);
         }
 
-        var (minCell, maxCell) = CellRange(seat);
-        if (cell < minCell || cell > maxCell)
+        if (!_battlefield.IsHomeCell(BattlefieldCompiler.ToFieldSide(seat), cell))
         {
             return Reject(PreparationRejectCode.CellOutOfRange);
         }
@@ -479,7 +696,12 @@ public sealed class PreparationSession
         }
 
         var seatIndex = SeatIndex(seat);
-        _selections[seatIndex][slotIndex] = null;
+        if (_deployments[seatIndex][slotIndex] is { } characterInstanceId)
+        {
+            _compositions[seatIndex].Remove(characterInstanceId);
+        }
+
+        _deployments[seatIndex][slotIndex] = null;
         _positions[seatIndex][slotIndex] = null;
         _revision++;
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
@@ -487,12 +709,12 @@ public sealed class PreparationSession
 
     public PreparationCommandResult Lock(PlayerSide seat, long expectedRevision)
     {
-        if (_stage == PreparationStage.Consumed)
+        if (IsConsumed)
         {
             return Reject(PreparationRejectCode.AlreadyConsumed);
         }
 
-        if (_stage == PreparationStage.Revealed)
+        if (IsRevealed)
         {
             return Reject(PreparationRejectCode.RosterLocked);
         }
@@ -508,20 +730,22 @@ public sealed class PreparationSession
         }
 
         var seatIndex = SeatIndex(seat);
-        if (_selections[seatIndex].All(selection => selection is null))
+        if (_deployments[seatIndex].All(id => id is null))
         {
             return Reject(PreparationRejectCode.IncompleteRoster);
         }
 
-        if (Enumerable.Range(0, _unitCapacity)
-            .Any(index => _selections[seatIndex][index] is not null && _positions[seatIndex][index] is null))
+        if (Enumerable.Range(0, _seatCapacity[seatIndex])
+            .Any(index => _deployments[seatIndex][index] is not null && _positions[seatIndex][index] is null))
         {
             return Reject(PreparationRejectCode.PositionUnassigned);
         }
 
         _locked[seatIndex] = true;
         _revision++;
-        _stage = seat == PlayerSide.Player0 ? PreparationStage.PreparingPlayer1 : PreparationStage.Revealed;
+        _node = _protocol.Next(_node, seat == PlayerSide.Player0
+            ? PreparationTrigger.LockPlayer0
+            : PreparationTrigger.LockPlayer1);
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
     }
 
@@ -532,12 +756,12 @@ public sealed class PreparationSession
     /// </summary>
     public PreparationCompileResult Compile()
     {
-        if (_stage == PreparationStage.Consumed)
+        if (IsConsumed)
         {
             return new PreparationCompileResult(false, PreparationRejectCode.AlreadyConsumed, null);
         }
 
-        if (_stage != PreparationStage.Revealed)
+        if (!IsRevealed)
         {
             return new PreparationCompileResult(false, PreparationRejectCode.NotReady, null);
         }
@@ -545,45 +769,66 @@ public sealed class PreparationSession
         AuthoritySession? session = null;
         try
         {
-            var units = new List<AuthorityUnitSetup>(_unitCapacity * 2);
+            var units = new List<AuthorityUnitSetup>(_seatCapacity[0] + _seatCapacity[1]);
             for (var seatIndex = 0; seatIndex < 2; seatIndex++)
             {
                 var side = seatIndex == 0 ? PlayerSide.Player0 : PlayerSide.Player1;
-                for (var slotIndex = 0; slotIndex < _unitCapacity; slotIndex++)
+                for (var slotIndex = 0; slotIndex < _seatCapacity[seatIndex]; slotIndex++)
                 {
-                    var selection = _selections[seatIndex][slotIndex];
-                    if (selection is null)
+                    if (_deployments[seatIndex][slotIndex] is not { } characterInstanceId)
                     {
                         continue;
                     }
+
+                    var selection = _compositions[seatIndex][characterInstanceId];
                     var role = _roles[selection.RoleId];
-                    var current = _weapons[selection.CurrentWeaponId];
-                    var reserve = _weapons[selection.ReserveWeaponId];
-                    var unitId = seatIndex * _unitCapacity + slotIndex + 1;
+                    var unitId = _seatUnitOffset[seatIndex] + slotIndex + 1;
                     var domainId = new CharacterDomainId(unitId);
+                    var equippedArmors = new List<ArmorEquipment>();
+                    foreach (var armorId in selection.ArmorIds ?? [])
+                    {
+                        var armor = _armors[armorId];
+                        var instance = new ArmorInstance(
+                            new ArmorInstanceId($"character:{selection.CharacterInstanceId}/armor:{armorId}"),
+                            armor);
+                        equippedArmors.Add(new ArmorEquipment(ArmorComposition.SlotIdAt(equippedArmors.Count + 1), instance));
+                    }
+
+                    var currentWeapon = selection.CurrentWeaponId is null
+                        ? null
+                        : WeaponComposition.Slot(
+                            new WeaponInstanceId(selection.CurrentWeaponInstanceId
+                                ?? $"weapon:seat{seatIndex}:slot{slotIndex}:current:{selection.CurrentWeaponId}"),
+                            _weapons[selection.CurrentWeaponId],
+                            1);
+                    var reserveWeapon = selection.ReserveWeaponId is null
+                        ? null
+                        : WeaponComposition.Slot(
+                            new WeaponInstanceId(selection.ReserveWeaponInstanceId
+                                ?? $"weapon:seat{seatIndex}:slot{slotIndex}:reserve:{selection.ReserveWeaponId}"),
+                            _weapons[selection.ReserveWeaponId],
+                            2);
+
                     units.Add(new AuthorityUnitSetup
                     {
                         UnitId = unitId,
                         Side = side,
                         Cell = _positions[seatIndex][slotIndex]
                             ?? throw new InvalidOperationException("A compiled character has no battlefield position."),
-                        BaseTick = role.BaseTick,
-                        MaxHp = role.MaxHp,
-                        RoleId = role.Id,
-                        RoleName = role.Name,
-                        RoleInstanceId = $"character:{selection.CharacterInstanceId}",
-                        CurrentWeaponInstanceId = selection.CurrentWeaponInstanceId,
-                        ReserveWeaponInstanceId = selection.ReserveWeaponInstanceId,
-                        CurrentWeapon = ToDuelWeapon(current),
-                        ReserveWeapon = ToDuelWeapon(reserve),
+                        RoleInstanceId = new CharacterInstanceId($"character:{selection.CharacterInstanceId}"),
+                        Weapons = WeaponComposition.Of(currentWeapon, reserveWeapon),
                         CharacterSkillInstanceIds = selection.CharacterSkillInstanceIds,
                         CurrentWeaponSkillInstanceIds = selection.CurrentWeaponSkillInstanceIds,
                         ReserveWeaponSkillInstanceIds = selection.ReserveWeaponSkillInstanceIds,
-                        Domain = CharacterDomainSetup.ForRole(
-                            domainId,
-                            role,
-                            _content.Shapes,
-                            resourceAcceptedLiquids: [role.Liquid]),
+                        EquippedArmors = equippedArmors,
+                        Role = role,
+                        Domain = role.World is null
+                            ? null
+                            : CharacterDomainSetup.ForRole(
+                                domainId,
+                                role,
+                                _content.Shapes,
+                                resourceAcceptedLiquids: [role.World.Liquid]),
                     });
                 }
             }
@@ -592,10 +837,19 @@ public sealed class PreparationSession
             {
                 Seed = Seed,
                 Units = units,
-                CellsPerSide = _cellsPerSide,
+                Battlefield = _battlefield,
+                PhaseGraph = _phaseGraph,
+                Tempo = _tempo,
+                Visibility = _visibility,
+                RuleSet = _ruleSet,
                 OrderSchedulerBudget = _content.Ruleset.OrderSchedulerBudget,
-                Skills = _content.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal),
-                SkillInventory = new SkillLibrary(_skillInventories.SelectMany(inventory => inventory.Instances)),
+                Skills = _skills,
+                SkillInventory = new SkillLibrary(_skillLibraries
+                    .SelectMany(seatLibraries => seatLibraries.Values)
+                    .SelectMany(inventory => inventory.Instances)
+                    .GroupBy(instance => instance.Id)
+                    .Select(group => group.First())
+                    .OrderBy(instance => instance.Id.Value, StringComparer.Ordinal)),
             };
             session = AuthoritySession.Create(setup);
             foreach (var unit in units)
@@ -625,28 +879,33 @@ public sealed class PreparationSession
                     }
                 }
 
-                var inventory = _skillInventories[seatIndex];
-                foreach (var skillInstanceId in selection.AllSkillIds
-                    .Distinct()
-                    .OrderBy(id => id.Value, StringComparer.Ordinal))
+                var inventory = GetOrCreateSkillLibrary(seatIndex, selection.CharacterInstanceId);
+                // A role without a resource system has no domain to host order modules: its
+                // skills keep their configured orders, but no order-backed action ever appears.
+                if (_roles[selection.RoleId].World is not null)
                 {
-                    if (!inventory.TryGet(skillInstanceId, out var skillInstance))
+                    foreach (var skillInstanceId in selection.AllSkillIds
+                        .Distinct()
+                        .OrderBy(id => id.Value, StringComparer.Ordinal))
                     {
-                        throw new InvalidOperationException($"Installed skill instance '{skillInstanceId}' is missing from the seat inventory.");
-                    }
-
-                    foreach (var order in skillInstance.Orders.OrderBy(item => item.Id, StringComparer.Ordinal))
-                    {
-                        var orderModule = session.CreateOrder(
-                            unit.UnitId,
-                            new OrderModuleDefinition(
-                                AuthoritySkillCatalog.OrderModuleKey(skillInstance.Id, order.Id),
-                                OrderType.A,
-                                order.Requirements));
-                        RequireInstall(session.InstallModule(unit.UnitId, orderModule.Id.Value), unit.UnitId, "order");
-                        if (!order.Enabled)
+                        if (!inventory.TryGet(skillInstanceId, out var skillInstance))
                         {
-                            RequireInstall(session.DisableModule(unit.UnitId, orderModule.Id.Value), unit.UnitId, "order disable");
+                            throw new InvalidOperationException($"Installed skill instance '{skillInstanceId}' is missing from its owning character's skill library.");
+                        }
+
+                        foreach (var order in skillInstance.Orders.OrderBy(item => item.Id, StringComparer.Ordinal))
+                        {
+                            var orderModule = session.CreateOrder(
+                                unit.UnitId,
+                                new OrderModuleDefinition(
+                                    AuthoritySkillCatalog.OrderModuleKey(skillInstance.Id, order.Id),
+                                    OrderType.A,
+                                    order.Requirements));
+                            RequireInstall(session.InstallModule(unit.UnitId, orderModule.Id.Value), unit.UnitId, "order");
+                            if (!order.Enabled)
+                            {
+                                RequireInstall(session.DisableModule(unit.UnitId, orderModule.Id.Value), unit.UnitId, "order disable");
+                            }
                         }
                     }
                 }
@@ -654,7 +913,7 @@ public sealed class PreparationSession
 
             session.BindController(PlayerSide.Player0, new LocalHumanController("local-human-p0"));
             session.BindController(PlayerSide.Player1, new LocalHumanController("local-human-p1"));
-            _stage = PreparationStage.Consumed;
+            _node = _protocol.Next(_node, PreparationTrigger.Compile);
             _revision++;
             return new PreparationCompileResult(true, PreparationRejectCode.None, session);
         }
@@ -668,13 +927,13 @@ public sealed class PreparationSession
     private bool CanMutate(PlayerSide seat, long expectedRevision, int slotIndex, out PreparationRejectCode reject)
     {
         reject = PreparationRejectCode.None;
-        if (_stage == PreparationStage.Consumed)
+        if (IsConsumed)
         {
             reject = PreparationRejectCode.AlreadyConsumed;
             return false;
         }
 
-        if (_stage == PreparationStage.Revealed)
+        if (IsRevealed)
         {
             reject = PreparationRejectCode.RosterLocked;
             return false;
@@ -692,7 +951,7 @@ public sealed class PreparationSession
             return false;
         }
 
-        if (slotIndex < 0 || slotIndex >= _unitCapacity)
+        if (slotIndex < 0 || slotIndex >= _seatCapacity[SeatIndex(seat)])
         {
             reject = PreparationRejectCode.InvalidSlot;
             return false;
@@ -704,38 +963,74 @@ public sealed class PreparationSession
     private PreparationCommandResult Reject(PreparationRejectCode code)
         => new(false, code, _revision);
 
-    private PlayerSide ActingSeat => _stage == PreparationStage.PreparingPlayer0 ? PlayerSide.Player0 : PlayerSide.Player1;
+    private PlayerSide ActingSeat => DraftingSeat
+        ?? throw new InvalidOperationException($"Preparation protocol '{_protocol.Id}' has no drafting seat at node '{_node}'.");
 
     private static int SeatIndex(PlayerSide seat) => seat == PlayerSide.Player0 ? 0 : 1;
 
-    private (int Min, int Max) CellRange(PlayerSide seat)
-        => seat == PlayerSide.Player0 ? (1, _cellsPerSide) : (_cellsPerSide + 1, _cellsPerSide * 2);
-
-    private Selection FindSelection(PlayerSide side, int unitId, out int seatIndex)
+    private WeaponDefinition? FindWeapon(string? weaponId, out PreparationRejectCode? reject)
     {
-        seatIndex = SeatIndex(side);
-        var slotIndex = unitId - seatIndex * _unitCapacity - 1;
-        if (slotIndex < 0 || slotIndex >= _unitCapacity || _selections[seatIndex][slotIndex] is not { } selection)
-        {
-            throw new InvalidOperationException($"Compiled unit {unitId} has no preparation selection.");
-        }
-
-        return selection;
+        reject = null;
+        if (string.IsNullOrWhiteSpace(weaponId))
+            return null;
+        if (_weapons.TryGetValue(weaponId, out var weapon))
+            return weapon;
+        reject = PreparationRejectCode.UnknownWeapon;
+        return null;
     }
 
-    private SkillLibrary BuildSkillInventory(int seatIndex)
+    private Composition FindSelection(PlayerSide side, int unitId, out int seatIndex)
     {
-        var instances = new List<SkillInstance>();
-        foreach (var skill in _content.Skills.OrderBy(item => item.Id, StringComparer.Ordinal))
+        seatIndex = SeatIndex(side);
+        var slotIndex = unitId - _seatUnitOffset[seatIndex] - 1;
+        if (slotIndex < 0 || slotIndex >= _seatCapacity[seatIndex]
+            || _deployments[seatIndex][slotIndex] is not { } characterInstanceId
+            || !_compositions[seatIndex].TryGetValue(characterInstanceId, out var composition))
         {
-            instances.Add(new SkillInstance(
-                new SkillInstanceId($"seat:{seatIndex}/skill:{skill.Id}"),
-                skill.Id,
-                skill.Kind,
-                []).Validate());
+            throw new InvalidOperationException($"Compiled unit {unitId} has no deployed character composition.");
         }
 
-        return new SkillLibrary(instances);
+        return composition;
+    }
+
+    private SkillLibrary GetOrCreateSkillLibrary(int seatIndex, string characterInstanceId)
+    {
+        if (_skillLibraries[seatIndex].TryGetValue(characterInstanceId, out var existing))
+            return existing;
+        var library = CharacterSkillLibrary.BuildFresh(new CharacterInstanceId(characterInstanceId), _content.Skills);
+        _skillLibraries[seatIndex][characterInstanceId] = library;
+        return library;
+    }
+
+    private IReadOnlyList<PreparationSkillInstanceView> BuildSkillInstanceViews(SkillLibrary library)
+    {
+        return library.Instances
+            .Select(instance =>
+            {
+                var definition = _skills[instance.DefinitionId];
+                var orders = instance.Orders
+                    .Select(order =>
+                    {
+                        var total = order.TotalJars;
+                        var tier = SkillPowerTierResolver.ResolveForResourceDemand(definition, total);
+                        return new PreparationSkillOrderView(
+                            order.Id,
+                            order.Requirements,
+                            order.Enabled,
+                            total,
+                            tier?.Level ?? 0,
+                            tier);
+                    })
+                    .ToArray();
+                return new PreparationSkillInstanceView(
+                    instance.Id.Value,
+                    instance.DefinitionId,
+                    definition.Name,
+                    instance.Kind,
+                    definition,
+                    orders);
+            })
+            .ToArray();
     }
 
     private bool TryValidateOrder(SkillOrderInstance order, out SkillOrderInstance normalized)
@@ -778,9 +1073,10 @@ public sealed class PreparationSession
 
     private bool TryResolveSkillAssignments(
         int seatIndex,
+        string characterInstanceId,
         RoleCoreDefinition role,
-        WeaponDefinition currentWeapon,
-        WeaponDefinition reserveWeapon,
+        WeaponDefinition? currentWeapon,
+        WeaponDefinition? reserveWeapon,
         PreparationSlotSelection selection,
         out IReadOnlyList<SkillInstanceId> characterSkillIds,
         out IReadOnlyList<SkillInstanceId> currentWeaponSkillIds,
@@ -791,15 +1087,15 @@ public sealed class PreparationSession
         currentWeaponSkillIds = [];
         reserveWeaponSkillIds = [];
         reject = PreparationRejectCode.None;
-        var inventory = _skillInventories[seatIndex];
+        var inventory = GetOrCreateSkillLibrary(seatIndex, characterInstanceId);
 
         var chosenCharacter = selection.CharacterSkillInstanceIds ?? [];
         var chosenCurrent = selection.CurrentWeaponSkillInstanceIds ?? [];
         var chosenReserve = selection.ReserveWeaponSkillInstanceIds ?? [];
 
         if (chosenCharacter.Count > role.SkillSlotCapacity
-            || chosenCurrent.Count > currentWeapon.SkillSlotCapacity
-            || chosenReserve.Count > reserveWeapon.SkillSlotCapacity)
+            || chosenCurrent.Count > (currentWeapon?.SkillSlotCapacity ?? 0)
+            || chosenReserve.Count > (reserveWeapon?.SkillSlotCapacity ?? 0))
         {
             reject = PreparationRejectCode.SkillSlotCapacityExceeded;
             return false;
@@ -840,6 +1136,20 @@ public sealed class PreparationSession
                     return false;
                 }
 
+                if (expectedKind == SkillKind.Character && !IsGrantedToRole(instance.DefinitionId, role))
+                {
+                    localReject = PreparationRejectCode.ExclusiveSkillMismatch;
+                    resolved = [];
+                    return false;
+                }
+
+                if (ValidateOrdersForRole(_skills[instance.DefinitionId], instance.Orders, role) is { } orderReject)
+                {
+                    localReject = orderReject;
+                    resolved = [];
+                    return false;
+                }
+
                 if (!assigned.Add(selectedId))
                 {
                     localReject = PreparationRejectCode.SkillAlreadyInstalled;
@@ -853,6 +1163,16 @@ public sealed class PreparationSession
             resolved = Array.AsReadOnly(values.ToArray());
             return true;
         }
+
+        bool IsGrantedToRole(string skillId, RoleCoreDefinition owner)
+        {
+            if (!_exclusiveSkillRoles.TryGetValue(skillId, out var allowedRoleIds))
+            {
+                return true;
+            }
+
+            return allowedRoleIds.Contains(owner.Id);
+        }
     }
 
     private bool TryResolveLoadout(
@@ -863,18 +1183,27 @@ public sealed class PreparationSession
     {
         producers = [];
         workbenches = [];
+        if (role.World is null)
+        {
+            // Without a resource system no producer/workbench can exist. Omitted or empty lists
+            // are the canonical absence; a non-empty selection has no domain to live in.
+            return (selection.Producers is null or { Count: 0 })
+                && (selection.Workbenches is null or { Count: 0 });
+        }
+
+        var world = role.World;
         var defaults = role.Defaults;
         var defaultProducers = new List<ProducerModuleDefinition>();
         if (defaults is null)
         {
-            defaultProducers.Add(role.World.Producer);
+            defaultProducers.Add(world.Producer);
         }
         else
         {
             foreach (var producerId in defaults.ProducerIds)
             {
                 var found = _content.ProducerLibrary.FirstOrDefault(p => p.DefinitionId == producerId)
-                    ?? (role.World.Producer.DefinitionId == producerId ? role.World.Producer : null);
+                    ?? (world.Producer.DefinitionId == producerId ? world.Producer : null);
                 if (found is null)
                 {
                     return false;
@@ -889,7 +1218,7 @@ public sealed class PreparationSession
         var defaultWorkbench = (defaults is not null
                 ? _content.WorkbenchLibrary.FirstOrDefault(w => w.DefinitionId == defaults.WorkbenchId)
                 : null)
-            ?? role.World.Workbench;
+            ?? world.Workbench;
         if (defaultWorkbench is null)
         {
             return false;
@@ -916,7 +1245,7 @@ public sealed class PreparationSession
 
             var definition = item.Definition;
             if (ContentValidation.Validate(definition, _content.Shapes).Count > 0
-                || (definition.OutputKind is ProducerOutputKind.Jar or ProducerOutputKind.Liquid && definition.Liquid != role.World.Liquid)
+                || (definition.OutputKind is ProducerOutputKind.Jar or ProducerOutputKind.Liquid && definition.Liquid != world.Liquid)
                 || definition.IntervalTicks <= 0
                 || definition.AmountPerCycle <= 0
                 || definition.BufferCapacity <= 0
@@ -949,15 +1278,15 @@ public sealed class PreparationSession
                 || definition.LiquidCapacity <= 0
                 || definition.AcceptedLiquids is null
                 || !slots.Add(definition.Slot)
-                || !definition.MainShapes.Concat(definition.ExtraShapes).Contains(role.World.Shape))
+                || !definition.MainShapes.Concat(definition.ExtraShapes).Contains(world.Shape))
             {
                 return false;
             }
 
             var normalized = definition with
             {
-                AcceptedLiquids = [role.World.Liquid],
-                StoredLiquidType = role.World.Liquid,
+                AcceptedLiquids = [world.Liquid],
+                StoredLiquidType = world.Liquid,
             };
             resolvedWorkbenches.Add(item with { Definition = normalized });
         }
@@ -966,17 +1295,6 @@ public sealed class PreparationSession
         workbenches = resolvedWorkbenches;
         return true;
     }
-
-    private static DuelWeaponDefinition ToDuelWeapon(WeaponDefinition weapon)
-        => new(
-            weapon.Id,
-            weapon.Category,
-            weapon.TickModifier,
-            weapon.DamagePerHit,
-            weapon.HitCount,
-            weapon.Range,
-            (DuelAttackMode)(int)weapon.TargetMode,
-            SkillSlotCapacity: weapon.SkillSlotCapacity);
 
     private static void RequireInstall(AuthorityChangeResult result, int unitId, string kind)
     {
@@ -988,27 +1306,28 @@ public sealed class PreparationSession
 
     private IReadOnlyList<PreparationRevealedSlotView> BuildRevealedSlots()
     {
-        var slots = new List<PreparationRevealedSlotView>(_unitCapacity * 2);
+        var slots = new List<PreparationRevealedSlotView>(_seatCapacity[0] + _seatCapacity[1]);
         for (var seatIndex = 0; seatIndex < 2; seatIndex++)
         {
             var side = seatIndex == 0 ? PlayerSide.Player0 : PlayerSide.Player1;
-            for (var slotIndex = 0; slotIndex < _unitCapacity; slotIndex++)
+            for (var slotIndex = 0; slotIndex < _seatCapacity[seatIndex]; slotIndex++)
             {
-                if (_selections[seatIndex][slotIndex] is not { } selection)
+                if (_deployments[seatIndex][slotIndex] is not { } characterInstanceId)
                 {
                     continue;
                 }
 
+                var selection = _compositions[seatIndex][characterInstanceId];
                 slots.Add(new PreparationRevealedSlotView(
-                    seatIndex * _unitCapacity + slotIndex + 1,
+                    _seatUnitOffset[seatIndex] + slotIndex + 1,
                     slotIndex,
                     side,
                     _positions[seatIndex][slotIndex]
                         ?? throw new InvalidOperationException("A revealed character has no battlefield position."),
                     selection.RoleId,
                     _roles[selection.RoleId].Name,
-                    selection.CurrentWeaponId,
-                    _weapons[selection.CurrentWeaponId].Name,
+                    selection.CurrentWeaponId ?? string.Empty,
+                    selection.CurrentWeaponId is null ? string.Empty : _weapons[selection.CurrentWeaponId].Name,
                     selection.CharacterInstanceId));
             }
         }

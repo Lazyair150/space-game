@@ -120,7 +120,7 @@ internal static class PrototypeGoldenHarness
         }
 
         Assert.Equal(0, readyPolicy.Remaining);
-        Assert.Equal(KernelPhase.GameOver, match.State.Battle.Phase);
+        Assert.Equal("GameOver", match.State.Battle.PhaseId);
         AssertFinalState(match, golden.Final, ids, names);
 
         return new GoldenHarnessSummary(
@@ -368,7 +368,7 @@ internal static class PrototypeGoldenHarness
     {
         Assert.Equal(expected.Round, match.State.Battle.Round);
         Assert.Equal(expected.Tick, match.State.Battle.WorldTick);
-        Assert.Equal(KernelPhase.GameOver, match.State.Battle.Phase);
+        Assert.Equal("GameOver", match.State.Battle.PhaseId);
         Assert.Equal(MapWinner(expected.Winner), match.State.Battle.Outcome);
         Assert.Null(match.State.Battle.PendingUnitId);
 

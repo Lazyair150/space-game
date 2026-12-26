@@ -1,0 +1,231 @@
+using System.Globalization;
+using System.Text;
+
+namespace AtbDuel.Kernel;
+
+/// <summary>One immutable position node of the kernel battlefield layout.</summary>
+internal sealed record BattlefieldPosition(
+    string Id,
+    KernelSide Side,
+    int Slot,
+    int Cell,
+    IReadOnlyList<string> AdjacentPositionIds);
+
+/// <summary>
+/// Kernel runtime form of the battlefield environment concept. It owns position topology,
+/// adjacency and distance operators, seat capacity (home positions in front-first order) and
+/// a deterministic signature used by configuration digests and replay validation. Kernel flow
+/// asks this layout; it never assumes a symmetric cells-per-side line.
+/// </summary>
+internal sealed class BattlefieldLayout
+{
+    private readonly Dictionary<string, BattlefieldPosition> _byId;
+    private readonly Dictionary<int, BattlefieldPosition> _byCell;
+    private readonly Dictionary<KernelSide, IReadOnlyList<BattlefieldPosition>> _home;
+    private readonly Dictionary<KernelSide, Dictionary<int, BattlefieldPosition>> _homeByCell;
+    private readonly Func<BattlefieldPosition, BattlefieldPosition, int> _distance;
+
+    public BattlefieldLayout(
+        string id,
+        IReadOnlyList<BattlefieldPosition> positions,
+        IReadOnlyDictionary<KernelSide, IReadOnlyList<string>> homeOrder,
+        Func<BattlefieldPosition, BattlefieldPosition, int>? distance = null)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            throw new ArgumentException("Battlefield id is required.", nameof(id));
+        ArgumentNullException.ThrowIfNull(positions);
+        ArgumentNullException.ThrowIfNull(homeOrder);
+        if (positions.Count == 0)
+            throw new ArgumentException("A battlefield requires at least one position.", nameof(positions));
+
+        _byId = new Dictionary<string, BattlefieldPosition>(StringComparer.Ordinal);
+        _byCell = new Dictionary<int, BattlefieldPosition>();
+        var copied = new List<BattlefieldPosition>(positions.Count);
+        foreach (var position in positions)
+        {
+            if (position is null)
+                throw new ArgumentException("Battlefield positions must not be null.", nameof(positions));
+            if (string.IsNullOrWhiteSpace(position.Id))
+                throw new ArgumentException("Battlefield position id is required.", nameof(positions));
+            if (!Enum.IsDefined(position.Side))
+                throw new ArgumentException($"Unknown battlefield side '{position.Side}'.", nameof(positions));
+            if (position.AdjacentPositionIds is null)
+                throw new ArgumentException($"Position '{position.Id}' must declare its adjacency list.", nameof(positions));
+            if (!_byId.TryAdd(position.Id, position))
+                throw new ArgumentException($"Duplicate battlefield position id '{position.Id}'.", nameof(positions));
+            if (!_byCell.TryAdd(position.Cell, position))
+                throw new ArgumentException($"Duplicate battlefield cell '{position.Cell}'.", nameof(positions));
+            copied.Add(position with { AdjacentPositionIds = Array.AsReadOnly(position.AdjacentPositionIds.ToArray()) });
+        }
+
+        foreach (var position in copied)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var adjacentId in position.AdjacentPositionIds)
+            {
+                if (string.IsNullOrWhiteSpace(adjacentId) || !seen.Add(adjacentId))
+                    throw new ArgumentException($"Position '{position.Id}' has an empty or duplicate adjacent id.", nameof(positions));
+                if (string.Equals(adjacentId, position.Id, StringComparison.Ordinal))
+                    throw new ArgumentException($"Position '{position.Id}' cannot be adjacent to itself.", nameof(positions));
+                if (!_byId.TryGetValue(adjacentId, out var neighbor))
+                    throw new ArgumentException($"Position '{position.Id}' references unknown adjacent position '{adjacentId}'.", nameof(positions));
+                if (!neighbor.AdjacentPositionIds.Contains(position.Id, StringComparer.Ordinal))
+                    throw new ArgumentException($"Adjacency between '{position.Id}' and '{adjacentId}' must be symmetric.", nameof(positions));
+            }
+        }
+
+        _home = new Dictionary<KernelSide, IReadOnlyList<BattlefieldPosition>>();
+        _homeByCell = new Dictionary<KernelSide, Dictionary<int, BattlefieldPosition>>();
+        foreach (var side in new[] { KernelSide.Player0, KernelSide.Player1 })
+        {
+            if (!homeOrder.TryGetValue(side, out var order) || order is null)
+                throw new ArgumentException($"Battlefield '{id}' must declare home positions for {side}.", nameof(homeOrder));
+            var homes = new List<BattlefieldPosition>(order.Count);
+            var byCell = new Dictionary<int, BattlefieldPosition>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var positionId in order)
+            {
+                if (string.IsNullOrWhiteSpace(positionId)
+                    || !_byId.TryGetValue(positionId, out var position)
+                    || !seen.Add(positionId))
+                {
+                    throw new ArgumentException($"Home order for {side} contains an unknown or duplicate position '{positionId}'.", nameof(homeOrder));
+                }
+
+                if (position.Side != side)
+                    throw new ArgumentException($"Home position '{positionId}' belongs to {position.Side}, not {side}.", nameof(homeOrder));
+                homes.Add(position);
+                byCell[position.Cell] = position;
+            }
+
+            _home[side] = Array.AsReadOnly(homes.ToArray());
+            _homeByCell[side] = byCell;
+        }
+
+        Id = id;
+        Positions = Array.AsReadOnly(copied.ToArray());
+        _distance = distance ?? ((from, to) => Math.Abs(from.Cell - to.Cell));
+        Signature = BuildSignature();
+    }
+
+    public string Id { get; }
+
+    public IReadOnlyList<BattlefieldPosition> Positions { get; }
+
+    /// <summary>Deterministic description of this topology; equal signatures mean identical layout and distance operator.</summary>
+    public string Signature { get; }
+
+    public static BattlefieldLayout Default { get; } = Linear(3);
+
+    public IReadOnlyList<BattlefieldPosition> HomePositions(KernelSide side) => _home[side];
+
+    public int SeatCapacity(KernelSide side) => _home[side].Count;
+
+    public BattlefieldPosition? FindPosition(string positionId)
+        => _byId.TryGetValue(positionId, out var position) ? position : null;
+
+    public BattlefieldPosition? FindByCell(int cell)
+        => _byCell.TryGetValue(cell, out var position) ? position : null;
+
+    public bool IsHomeCell(KernelSide side, int cell) => _homeByCell[side].ContainsKey(cell);
+
+    public bool AreAdjacent(BattlefieldPosition from, BattlefieldPosition to)
+        => from.AdjacentPositionIds.Contains(to.Id, StringComparer.Ordinal);
+
+    public bool AreAdjacent(string fromPositionId, string toPositionId)
+    {
+        var from = FindPosition(fromPositionId)
+            ?? throw new ArgumentException($"Unknown battlefield position '{fromPositionId}'.", nameof(fromPositionId));
+        return from.AdjacentPositionIds.Contains(toPositionId, StringComparer.Ordinal);
+    }
+
+    public bool HasAdjacentPositions(BattlefieldPosition position) => position.AdjacentPositionIds.Count > 0;
+
+    public int Distance(BattlefieldPosition from, BattlefieldPosition to) => _distance(from, to);
+
+    public int Distance(string fromPositionId, string toPositionId)
+    {
+        var from = FindPosition(fromPositionId)
+            ?? throw new ArgumentException($"Unknown battlefield position '{fromPositionId}'.", nameof(fromPositionId));
+        var to = FindPosition(toPositionId)
+            ?? throw new ArgumentException($"Unknown battlefield position '{toPositionId}'.", nameof(toPositionId));
+        return _distance(from, to);
+    }
+
+    public static BattlefieldLayout Linear(int positionsPerSide, string? id = null)
+    {
+        if (positionsPerSide <= 0)
+            throw new ArgumentOutOfRangeException(nameof(positionsPerSide), "A battlefield line requires at least one position per side.");
+
+        var positions = new List<BattlefieldPosition>(positionsPerSide * 2);
+        foreach (var side in new[] { KernelSide.Player0, KernelSide.Player1 })
+        {
+            for (var slot = 1; slot <= positionsPerSide; slot++)
+            {
+                var adjacent = new List<string>(2);
+                if (slot > 1) adjacent.Add(StablePositionId(side, slot - 1));
+                if (slot < positionsPerSide) adjacent.Add(StablePositionId(side, slot + 1));
+                positions.Add(new BattlefieldPosition(
+                    StablePositionId(side, slot),
+                    side,
+                    slot,
+                    (int)side * positionsPerSide + slot,
+                    adjacent));
+            }
+        }
+
+        var player0Home = Enumerable.Range(1, positionsPerSide)
+            .Reverse()
+            .Select(slot => StablePositionId(KernelSide.Player0, slot))
+            .ToArray();
+        var player1Home = Enumerable.Range(1, positionsPerSide)
+            .Select(slot => StablePositionId(KernelSide.Player1, slot))
+            .ToArray();
+        return new BattlefieldLayout(
+            id ?? $"linear-{positionsPerSide}v{positionsPerSide}",
+            positions,
+            new Dictionary<KernelSide, IReadOnlyList<string>>
+            {
+                [KernelSide.Player0] = player0Home,
+                [KernelSide.Player1] = player1Home,
+            });
+    }
+
+    private static string StablePositionId(KernelSide side, int slot) => $"P{(int)side}-{slot}";
+
+    private string BuildSignature()
+    {
+        var builder = new StringBuilder();
+        builder.Append(Id);
+        builder.Append("|positions:");
+        foreach (var position in Positions.OrderBy(p => p.Id, StringComparer.Ordinal))
+        {
+            builder.Append(position.Id).Append(':')
+                .Append(((int)position.Side).ToString(CultureInfo.InvariantCulture)).Append(':')
+                .Append(position.Slot.ToString(CultureInfo.InvariantCulture)).Append(':')
+                .Append(position.Cell.ToString(CultureInfo.InvariantCulture)).Append(':')
+                .Append(string.Join(",", position.AdjacentPositionIds.OrderBy(id => id, StringComparer.Ordinal)))
+                .Append(';');
+        }
+
+        foreach (var side in new[] { KernelSide.Player0, KernelSide.Player1 })
+        {
+            builder.Append("|home").Append((int)side).Append(':')
+                .Append(string.Join(",", _home[side].Select(p => p.Id)))
+                .Append(';');
+        }
+
+        builder.Append("|distance:");
+        var ordered = Positions.OrderBy(p => p.Id, StringComparer.Ordinal).ToArray();
+        for (var i = 0; i < ordered.Length; i++)
+        {
+            for (var j = i + 1; j < ordered.Length; j++)
+            {
+                builder.Append(ordered[i].Id).Append('>').Append(ordered[j].Id).Append('=')
+                    .Append(_distance(ordered[i], ordered[j]).ToString(CultureInfo.InvariantCulture)).Append(';');
+            }
+        }
+
+        return builder.ToString();
+    }
+}
