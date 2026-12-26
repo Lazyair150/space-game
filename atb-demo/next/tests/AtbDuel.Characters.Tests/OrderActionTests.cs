@@ -175,9 +175,13 @@ public sealed class OrderActionTests
     public void Producer_delivery_rejection_reports_runtime_reason_without_discarding_buffered_output()
     {
         var factory = new FakeBackendFactory();
-        var domain = CharacterDomain.Create(DomainFixtures.Setup(jarCapacity: 0), factory);
+        var domain = CharacterDomain.Create(DomainFixtures.Setup(
+            accepted: [LiquidKind.Yang],
+            jarCapacity: 2,
+            liquidCapacity: 2), factory);
         using var _ = domain;
-        var producer = domain.CreateProducer(DomainFixtures.Producer(
+        var producer = domain.CreateProducer(DomainFixtures.LiquidProducer(
+            liquid: LiquidKind.Yin,
             interval: 1,
             amount: 1,
             buffer: 2,
@@ -191,7 +195,7 @@ public sealed class OrderActionTests
         Assert.Equal(1, producer.Buffered);
 
         domain.OnWorldTickEnd(2);
-        Assert.Single(domain.Events.OfType<ProducerDeliveryBlockedEvent>());
+        Assert.Equal(2, domain.Events.OfType<ProducerDeliveryBlockedEvent>().Count());
         Assert.Equal("ResourceDomainRejectedOutput", producer.RuntimeBlockReason);
     }
 
