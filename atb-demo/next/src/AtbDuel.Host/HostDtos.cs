@@ -158,6 +158,14 @@ public sealed class HostSkillInstanceDeleteRequest
     public string SkillInstanceId { get; init; } = "";
 }
 
+public sealed class HostSkillInstanceTransferRequest
+{
+    public long? Revision { get; init; }
+    public string SourceCharacterInstanceId { get; init; } = "";
+    public string TargetCharacterInstanceId { get; init; } = "";
+    public string SkillInstanceId { get; init; } = "";
+}
+
 public sealed record HostCharacterTransferResponse(
     bool Accepted,
     string? Reject,
