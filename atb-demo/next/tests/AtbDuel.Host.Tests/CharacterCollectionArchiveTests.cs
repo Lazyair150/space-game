@@ -121,6 +121,60 @@ public sealed class CharacterCollectionArchiveTests
     }
 
     [Fact]
+    public async Task Schema_five_character_skill_libraries_merge_into_seat_inventory_without_changing_instance_ids()
+    {
+        var path = NewPath("atb-seat-skill-migration-");
+        try
+        {
+            await SeedArchiveAsync(path);
+            var legacyIds = Transform(path, json =>
+            {
+                var node = JsonNode.Parse(json)!.AsObject();
+                node["schemaVersion"] = 5;
+                var seatInventories = node["seatSkillInventories"]!.AsArray();
+                var player0Inventory = seatInventories.Single(item => item!["owner"]!.GetValue<string>() == "Player0")!;
+                var instances = player0Inventory["instances"]!.AsArray();
+                var expected = instances.Select(item => item!["id"]!.GetValue<string>()).ToArray();
+                var characters = node["characters"]!.AsArray()
+                    .Where(item => item!["owner"]!.GetValue<string>() == "Player0")
+                    .ToArray();
+                var legacyLibraries = new JsonArray();
+                for (var index = 0; index < characters.Length; index++)
+                {
+                    var ownedInstances = index == 0
+                        ? new JsonArray(instances.Select(item => item!.DeepClone()).ToArray())
+                        : new JsonArray();
+                    legacyLibraries.Add(new JsonObject
+                    {
+                        ["characterInstanceId"] = characters[index]!["characterInstanceId"]!.GetValue<string>(),
+                        ["instances"] = ownedInstances,
+                    });
+                }
+                node.Remove("seatSkillInventories");
+                node["characterSkillLibraries"] = legacyLibraries;
+                File.WriteAllText(path, node.ToJsonString());
+                return string.Join("\n", expected);
+            }).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+            using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
+            var state = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
+            var inventory = state!.Preparation!.View.SkillInventory!;
+            Assert.Equal(PlayerSide.Player0, inventory.Owner);
+            Assert.Equal(legacyIds.OrderBy(id => id, StringComparer.Ordinal),
+                inventory.Instances.Select(instance => instance.InstanceId).OrderBy(id => id, StringComparer.Ordinal));
+
+            var migrated = JsonNode.Parse(File.ReadAllText(path))!;
+            Assert.Equal(6, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Null(migrated["characterSkillLibraries"]);
+            Assert.Equal(2, migrated["seatSkillInventories"]!.AsArray().Count);
+        }
+        finally
+        {
+            Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task Unsupported_schema_preserves_archive_and_starts_with_in_memory_starters()
     {
         var path = NewPath("atb-archive-schema-");
