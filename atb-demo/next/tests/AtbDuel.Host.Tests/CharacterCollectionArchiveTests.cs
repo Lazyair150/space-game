@@ -127,34 +127,30 @@ public sealed class CharacterCollectionArchiveTests
         try
         {
             await SeedArchiveAsync(path);
-            var legacyIds = Transform(path, json =>
+            var node = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            node["schemaVersion"] = 5;
+            var seatInventories = node["seatSkillInventories"]!.AsArray();
+            var player0Inventory = seatInventories.Single(item => item!["owner"]!.GetValue<string>() == "Player0")!;
+            var instances = player0Inventory["instances"]!.AsArray();
+            var legacyIds = instances.Select(item => item!["id"]!.GetValue<string>()).ToArray();
+            var characters = node["characters"]!.AsArray()
+                .Where(item => item!["owner"]!.GetValue<string>() == "Player0")
+                .ToArray();
+            var legacyLibraries = new JsonArray();
+            for (var index = 0; index < characters.Length; index++)
             {
-                var node = JsonNode.Parse(json)!.AsObject();
-                node["schemaVersion"] = 5;
-                var seatInventories = node["seatSkillInventories"]!.AsArray();
-                var player0Inventory = seatInventories.Single(item => item!["owner"]!.GetValue<string>() == "Player0")!;
-                var instances = player0Inventory["instances"]!.AsArray();
-                var expected = instances.Select(item => item!["id"]!.GetValue<string>()).ToArray();
-                var characters = node["characters"]!.AsArray()
-                    .Where(item => item!["owner"]!.GetValue<string>() == "Player0")
-                    .ToArray();
-                var legacyLibraries = new JsonArray();
-                for (var index = 0; index < characters.Length; index++)
+                var ownedInstances = index == 0
+                    ? new JsonArray(instances.Select(item => item!.DeepClone()).ToArray())
+                    : new JsonArray();
+                legacyLibraries.Add(new JsonObject
                 {
-                    var ownedInstances = index == 0
-                        ? new JsonArray(instances.Select(item => item!.DeepClone()).ToArray())
-                        : new JsonArray();
-                    legacyLibraries.Add(new JsonObject
-                    {
-                        ["characterInstanceId"] = characters[index]!["characterInstanceId"]!.GetValue<string>(),
-                        ["instances"] = ownedInstances,
-                    });
-                }
-                node.Remove("seatSkillInventories");
-                node["characterSkillLibraries"] = legacyLibraries;
-                File.WriteAllText(path, node.ToJsonString());
-                return string.Join("\n", expected);
-            }).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                    ["characterInstanceId"] = characters[index]!["characterInstanceId"]!.GetValue<string>(),
+                    ["instances"] = ownedInstances,
+                });
+            }
+            node.Remove("seatSkillInventories");
+            node["characterSkillLibraries"] = legacyLibraries;
+            File.WriteAllText(path, node.ToJsonString());
 
             using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
             var state = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
