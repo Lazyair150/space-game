@@ -5,20 +5,20 @@ namespace AtbDuel.Characters;
 
 /// <summary>
 /// Factories and reconciliation for skill-scroll instances. A SkillInstanceId identifies the
-/// scroll itself; ownership is the explicit membership relation in a character's SkillLibrary,
+/// scroll itself; ownership is the explicit membership relation in a player's seat SkillLibrary,
 /// never a prefix encoded into the instance identity. Orders travel with the instance.
 /// </summary>
 public static class CharacterSkillLibrary
 {
     /// <summary>
     /// Creates deterministic starter-scroll identities for a newly granted inventory. The
-    /// character ID is only an input namespace for stable replay; it is not stored in the ID and
-    /// is never used to infer the scroll's current holder.
+    /// The seat namespace is only an input for stable starter IDs; it is not stored as ownership
+    /// metadata and is never used to infer the scroll's current holder.
     /// </summary>
-    public static SkillLibrary BuildFresh(CharacterInstanceId grantNamespace, IEnumerable<SkillDefinition> definitions)
+    public static SkillLibrary BuildFresh(string grantNamespace, IEnumerable<SkillDefinition> definitions)
     {
         ArgumentNullException.ThrowIfNull(definitions);
-        if (string.IsNullOrWhiteSpace(grantNamespace.Value))
+        if (string.IsNullOrWhiteSpace(grantNamespace))
             throw new ArgumentException("A starter grant namespace is required.", nameof(grantNamespace));
 
         var instances = definitions
@@ -28,10 +28,14 @@ public static class CharacterSkillLibrary
         return new SkillLibrary(instances);
     }
 
+    /// <summary>Compatibility overload for legacy callers that used a character identity as a grant namespace.</summary>
+    public static SkillLibrary BuildFresh(CharacterInstanceId grantNamespace, IEnumerable<SkillDefinition> definitions)
+        => BuildFresh(grantNamespace.Value, definitions);
+
     /// <summary>
-    /// Keeps every valid scroll in this character's inventory, including transferred and
-    /// same-definition instances. Ownership is established by the containing character library,
-    /// so legacy IDs that happen to contain an earlier holder's character id remain valid.
+    /// Keeps every valid scroll in this seat inventory, including same-definition instances.
+    /// Ownership is established by the containing SkillLibrary, so legacy IDs that happen to
+    /// contain an earlier character ID remain valid after migration.
     /// </summary>
     public static SkillLibrary Reconcile(
         IEnumerable<SkillDefinition> definitions,
@@ -70,9 +74,9 @@ public static class CharacterSkillLibrary
         return new SkillInstance(instanceId, definition.Id, definition.Kind, []).Validate();
     }
 
-    private static SkillInstance BuildStarterInstance(CharacterInstanceId grantNamespace, SkillDefinition definition)
+    private static SkillInstance BuildStarterInstance(string grantNamespace, SkillDefinition definition)
     {
-        var identityMaterial = Encoding.UTF8.GetBytes($"{grantNamespace.Value}\0{definition.Id}");
+        var identityMaterial = Encoding.UTF8.GetBytes($"{grantNamespace}\0{definition.Id}");
         var digest = Convert.ToHexString(SHA256.HashData(identityMaterial)).ToLowerInvariant();
         return new SkillInstance(
             new SkillInstanceId($"skill:starter:{digest}"),
