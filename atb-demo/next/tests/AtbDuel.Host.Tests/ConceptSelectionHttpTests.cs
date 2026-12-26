@@ -46,6 +46,7 @@ public sealed class ConceptSelectionHttpTests
         Assert.All(meta.Concepts, descriptor => Assert.NotEmpty(descriptor.Capabilities));
 
         var initial = await GetAsync<HostStateDto>(client, "/api/state");
+        Assert.Equal(PlayerSide.Player0, initial.Preparation!.View.InitialActingSeat);
         Assert.Equal("standard", initial.Concepts!.Ids[HostConceptCatalog.VisibilitySlot]);
         Assert.Equal("standard", initial.Concepts.Ids[HostConceptCatalog.RuleSetSlot]);
         var initialVisibilitySignature = initial.Concepts.Signatures[HostConceptCatalog.VisibilitySlot];
@@ -112,6 +113,7 @@ public sealed class ConceptSelectionHttpTests
         Assert.NotEqual(phaseGraph.State.Concepts.Signatures[HostConceptCatalog.ProtocolSlot], protocol.State.Concepts.Signatures[HostConceptCatalog.ProtocolSlot]);
         Assert.Equal("PreparingPlayer1", protocol.State.Preparation!.View.Stage.ToString());
         Assert.Equal("Player1", protocol.State.Preparation.View.ActingSeat?.ToString());
+        Assert.Equal(PlayerSide.Player1, protocol.State.Preparation.View.InitialActingSeat);
         Assert.Equal("player-two-first", protocol.State.Preparation.View.ProtocolId);
 
         var fetched = await GetAsync<HostStateDto>(client, "/api/state");
