@@ -72,8 +72,8 @@
 **W4 规则不内嵌**：前端不得写死阶段枚举、胜负判据、结算方式、压紧方式、徒手打击策略、场地格数或回合脚本。阶段标签从 `MatchSnapshot.Phase` 节点 id 取并回退显示原值；策略以投影/元数据里可获得的标识呈现。概念选择器只提交"已注册概念 id"，不提交规则内容与布局结构。
 *依据*：`PhaseGraphConcepts`、`RuleSetConcepts`、`VictoryConcepts`、`SettlementConcepts`、`MovementConcepts`、`UnarmedConcepts`、`MatchSnapshot.Phase: string`、`/api/concepts` 契约（第十节）。
 
-**W5 环境可替换**：场地拓扑、阶段节点、节奏、可见性与规则集在界面上都是"概念对象"而非界面常量。非对称阵地、自定义阶段 id、非标准节奏都应由数据驱动渲染；概念选择经写端点替换后，界面无需改代码即可表达新概念。
-*依据*：`BattlefieldDefinition.Positions`、`BattlePositionSnapshot.AdjacentPositionIds`、`PhaseGraphLayout.Signature`、`TempoDefinition`、`VisibilityDefinition`、`RuleSetLayout.Signature`、`PreparationView.Battlefield`。
+**W5 环境可替换**：场地拓扑、阶段节点、节奏、可见性、规则集与准备协议在界面上都是"概念对象"而非界面常量。非对称阵地、自定义阶段 id、非标准节奏与不同首席编成顺序都由数据驱动；准备协议的当前授权席位、初始席位与最终确认席位从投影读取，交接跟随协议迁移，不把 P0/P1 顺序写死。
+*依据*：`BattlefieldDefinition.Positions`、`BattlePositionSnapshot.AdjacentPositionIds`、`PhaseGraphLayout.Signature`、`TempoDefinition`、`VisibilityDefinition`、`RuleSetLayout.Signature`、`PreparationView.Battlefield/ActingSeat/InitialActingSeat`。
 
 **W6 单一事实源与信息分级**：公开视图与拥有者视图严格分离。隐藏预备武器在对手/观战视图中只表现为"有隐藏预备"与已揭示 ID 列表，前端不得通过事件文本、顺序或 ID 推断隐藏身份；事件流序列按 viewer 连续，不用全局序号 gaps 推隐私。
 *依据*：`ViewerScope`、`PlayerView`、`ProjectedEvent.CauseSequence`、`AuthorityProjector`、`OwnerUnitProjection.HasHiddenReserve/RevealedWeaponIds`。
@@ -82,7 +82,7 @@
 *依据*：`IConceptIdentity` 强类型体系、`PreparationSession._deployments`、`RoleInstanceId`、`UnitId`。
 
 **W8 状态显式**：状态变化以显式迁移＋来源＋原因＋因果链接呈现，允许查看"为什么这个事实成立"，而不是只显示结果数值。
-*依据*：`ProjectedStateFact`（Visibility/Source/Reason/Revision/Tick/CauseSequence）、`ProjectedDomainEvent`、`appendOntologyDetails`（`app.js:874`，现状已有原始数据但表达仍是调试式列表）。
+*依据*：`ProjectedStateFact`（Visibility/Source/Reason/Revision/Tick/CauseSequence）、`ProjectedDomainEvent`、`appendOntologyDetails`（状态事实按来源/成立原因/状态坐标/上游因果分栏，领域事件按发生顺序呈现；起因链接定位同视角事件）。
 
 **W9 涌现优先**：战斗界面以"能力端口是否可用、事实如何触发、事件如何因果相连"为主线，而不是预设一套固定操作流程。命令候选由 `AuthorityActionCandidates` 给出，前端只呈现与转发。
 *依据*：`AuthorityActionCandidates`、`ProjectedEventKind`、`ActionDraftProjection`、草稿端点 `/api/draft`。
@@ -200,28 +200,28 @@
 
 ## 附录 A：实施状态（更新至 2026-12-26）
 
-> 本附录记录代码与测试证据；“已落地”与“已通过独立验收”分开标注。分支 `zcode+1` 当前代码基线为提交 `dda956b20a41df4cf2f48a53efe65a73b7ad2d6f`，后续实施以该分支为准。
+> 本附录记录代码与测试证据；“已落地”与“已通过独立验收”分开标注。分支 `zcode+1` 当前代码基线为提交 `eb024ab11a167006fce985529f4348ad20567646`，后续实施以该分支为准。
 
 | 增量 / 条款 | 当前状态 | 证据与剩余验收 |
 |---|---|---|
 | W1 身份与原型/组成分层 | 已落地并有浏览器验收 | 准备工作台按角色个体组织；模板 ID 与个体 ID 分栏；原型卡标注只读。由 `HostPreparationBrowserSmoke.mjs` 验证。 |
 | W2 缺席态一等化 | 已落地并有浏览器验收 | `HostPreparationBrowserSmoke.mjs` 覆盖空甲基线、徒手、无资源域、空生产器/工作台、空订单的显示、编辑、持久化与合法性；空集合不静默回填默认组成。 |
-| W3 环境与规则概念面板与选择端点 | 已落地并有 HTTP/浏览器验收 | 六概念槽目录、`POST /api/concepts`、签名同步、单槽替换、开战冻结与编成重放均有 Host 测试；浏览器 E2E 已验证场地替换后节点容量重绘。 |
+| W3 环境与规则概念面板与选择端点 | 已落地并有 HTTP/浏览器验收 | 六概念槽目录、`POST /api/concepts`、签名同步、单槽替换、开战冻结与编成重放均有 Host 测试；`PreparationView.InitialActingSeat` 投影协议首席席位，浏览器 E2E 验证协议替换后的双向席位交接。 |
 | W4 部署与阵位分离 | 已落地并通过端到端验收 | `HostPreparationBrowserSmoke.mjs` 完成 1v1 与非对称 2v1 的双方编成、阵位保存、锁定、公开与真实战斗编译；并验证规则/阶段替换后的行动候选。 |
 | W5 信息分级与因果链 | 已落地并通过浏览器验收 | Host 浏览器 smoke 验证公开单位不含私有装备身份、拥有者私有事实与公开事实分级、viewer 事件序列连续且因果链接不越权。 |
-| W6 视觉语言与旧版归零 | 已落地并通过浏览器验收 | 暖色 token、单列低密度、渐进披露与旧版归零已接入；只读回放查看/JSON 下载与可导入会话转录分离，回放操作不改变公开修订号。 |
+| W6 视觉语言与旧版归零 | 已落地并通过浏览器验收 | 暖色 token、单列低密度、诊断 ID/签名与次级遥测渐进披露、旧版归零已接入；只读回放查看/JSON 下载与可导入会话转录分离，回放操作不改变公开修订号。 |
 
 ### W7–W9 横切验收
 
 | 条款 | 当前实现 | 验收要求 |
 |---|---|---|
 | W7 身份正交 | 已落地并通过 HTTP/浏览器验收 | `POST /api/collection/transfer` 只接收 revision 与个体 ID；Host 从活动席位推导另一席位。未部署个体可移交，已部署个体/已锁定接收席位拒绝；模板、个体 ID 与技能实例不变，操作进入会话转录并经概念重建/转录导入验证。 |
-| W8 状态显式 | 已落地并通过浏览器验收 | 状态事实、实体/能力来源登记与领域事件分组呈现；显示来源、原因、修订号、tick 与因果链接，起因链接只定位当前视角可见事件。 |
+| W8 状态显式 | 已落地并通过浏览器验收 | 状态事实以独立来源、成立原因、状态坐标与上游因果卡片呈现；实体/能力来源独立分组，领域事件按时间线呈现；起因链接只定位当前视角可见事件。 |
 | W9 涌现优先 | 已落地并通过浏览器/HTTP验收 | Authority 行动候选驱动界面；不同规则集、阶段图与准备协议替换后检查候选变化，未知策略/动作保留原始标识，不回退固定流程。 |
 
 ### 工程验收记录
 
-- 最新已完成 ATB CI（提交 `dda956b20a41df4cf2f48a53efe65a73b7ad2d6f`）：`windows-launcher-smoke` 与 `build-and-test` 均成功。
-- `HostBrowserSmoke.mjs` 覆盖战斗投影、行动候选、工作区切换、只读回放 API/UI/下载与非变更性；本轮增加视角隐私和连续序号断言。
-- `HostPreparationBrowserSmoke.mjs` 覆盖准备工作台、概念替换、个体/原型身份、徒手、技能与阵位分离。
-- 尚未由专门 E2E 覆盖的空组成组合、1v1/非对称 2v1 全流程、跨席位个体迁移、策略替换后的行动候选变化，仍列为未完成验收，不以静态代码存在代替通过。
+- 最新 ATB CI（提交 `eb024ab11a167006fce985529f4348ad20567646`）：[`windows-launcher-smoke` 与 `build-and-test` 全部成功](https://github.com/Lazyair150/space-game/actions/runs/51936534823)，包含 Debug/Release 构建、内容包校验、两组浏览器 E2E、ATB 方案测试与独立性能预算。
+- `HostBrowserSmoke.mjs` 覆盖战斗投影、行动候选、工作区切换、只读回放 API/UI/下载与非变更性；并验证公开观战切换在操作完成后可用、视角隐私、连续序号与状态事实因果链接定位。
+- `HostPreparationBrowserSmoke.mjs` 覆盖准备工作台、概念替换、标准/玩家二先行协议的双向交接与最终确认、个体/原型身份、徒手、技能与阵位分离。
+- 此前列出的 E2E 缺口已关闭：空组成组合、1v1/非对称 2v1 全流程、跨席位个体迁移、规则策略替换后的行动候选变化均已纳入专门浏览器 E2E，并在上述 CI 中通过。
