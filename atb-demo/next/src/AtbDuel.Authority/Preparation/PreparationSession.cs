@@ -833,27 +833,34 @@ public sealed class PreparationSession
             foreach (var unit in units)
             {
                 var selection = FindSelection(unit.Side, unit.UnitId, out var seatIndex);
-                foreach (var item in selection.Producers
-                    .OrderBy(p => p.Definition.DefinitionId, StringComparer.Ordinal)
-                    .ThenBy(p => p.Key, StringComparer.Ordinal))
+                // Resource modules are independent configuration individuals. A role without a
+                // resource domain may still own and persist them, but there is no runtime domain
+                // into which they can be installed. Keep the configuration in the collection and
+                // omit only the unavailable runtime projection; do not fail the whole match compile.
+                if (_roles[selection.RoleId].World is not null)
                 {
-                    var producer = session.CreateProducer(unit.UnitId, item.Definition);
-                    RequireInstall(session.InstallModule(unit.UnitId, producer.Id.Value), unit.UnitId, "producer");
-                    if (!item.Enabled)
+                    foreach (var item in selection.Producers
+                        .OrderBy(p => p.Definition.DefinitionId, StringComparer.Ordinal)
+                        .ThenBy(p => p.Key, StringComparer.Ordinal))
                     {
-                        RequireInstall(session.DisableModule(unit.UnitId, producer.Id.Value), unit.UnitId, "producer disable");
+                        var producer = session.CreateProducer(unit.UnitId, item.Definition);
+                        RequireInstall(session.InstallModule(unit.UnitId, producer.Id.Value), unit.UnitId, "producer");
+                        if (!item.Enabled)
+                        {
+                            RequireInstall(session.DisableModule(unit.UnitId, producer.Id.Value), unit.UnitId, "producer disable");
+                        }
                     }
-                }
-                foreach (var item in selection.Workbenches
-                    .OrderBy(w => w.Definition.Slot)
-                    .ThenBy(w => w.Definition.DefinitionId, StringComparer.Ordinal)
-                    .ThenBy(w => w.Key, StringComparer.Ordinal))
-                {
-                    var workbench = session.CreateWorkbench(unit.UnitId, item.Definition);
-                    RequireInstall(session.InstallModule(unit.UnitId, workbench.Id.Value), unit.UnitId, "workbench");
-                    if (!item.Enabled)
+                    foreach (var item in selection.Workbenches
+                        .OrderBy(w => w.Definition.Slot)
+                        .ThenBy(w => w.Definition.DefinitionId, StringComparer.Ordinal)
+                        .ThenBy(w => w.Key, StringComparer.Ordinal))
                     {
-                        RequireInstall(session.DisableModule(unit.UnitId, workbench.Id.Value), unit.UnitId, "workbench disable");
+                        var workbench = session.CreateWorkbench(unit.UnitId, item.Definition);
+                        RequireInstall(session.InstallModule(unit.UnitId, workbench.Id.Value), unit.UnitId, "workbench");
+                        if (!item.Enabled)
+                        {
+                            RequireInstall(session.DisableModule(unit.UnitId, workbench.Id.Value), unit.UnitId, "workbench disable");
+                        }
                     }
                 }
 
