@@ -471,7 +471,11 @@ internal sealed class PlayerCharacterCollectionStore
     }
 
     /// <summary>Re-enables durable writes after a replay candidate has been verified and adopted.</summary>
-    public void ResumePersistence() => _suppressWrites = false;
+    public void ResumePersistence()
+    {
+        _suppressWrites = false;
+        Save();
+    }
 
     private void Save()
     {
