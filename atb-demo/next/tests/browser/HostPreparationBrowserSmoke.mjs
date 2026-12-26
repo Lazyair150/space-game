@@ -603,10 +603,18 @@ try {
   })()`);
   if (!saved) throw new Error("Slot configuration never reached the Host projection.");
   if (saved.characterInstanceId !== createdCharacter.id || saved.roleId !== createdCharacter.roleId) throw new Error("Saved slot lost the character individual identity: " + JSON.stringify(saved));
-  if (saved.currentWeaponId !== weapons.current || saved.reserveWeaponId !== weapons.reserve || saved.currentWeaponId === saved.reserveWeaponId) throw new Error("Saved slot did not keep the chosen weapon individuals: " + JSON.stringify({ saved, weapons }));
-  if (saved.savedLoadout?.characterInstanceId !== createdCharacter.id || saved.savedLoadout?.currentWeaponId !== weapons.current) throw new Error("Composition did not write back to the owned character individual: " + JSON.stringify(saved));
+  if (saved.savedLoadout?.currentWeaponInstanceId !== weapons.current ||
+      saved.savedLoadout?.reserveWeaponInstanceId !== weapons.reserve ||
+      saved.savedLoadout?.currentWeaponInstanceId === saved.savedLoadout?.reserveWeaponInstanceId) {
+    throw new Error("Saved slot did not keep the chosen weapon individuals: " + JSON.stringify({ saved, weapons }));
+  }
+  if (saved.savedLoadout?.characterInstanceId !== createdCharacter.id ||
+      saved.savedLoadout?.currentWeaponId !== saved.currentWeaponId ||
+      saved.savedLoadout?.reserveWeaponId !== saved.reserveWeaponId) {
+    throw new Error("Composition did not write back to the owned character individual: " + JSON.stringify(saved));
+  }
   if (!saved.libraryCount) throw new Error("Active player seat exposes no independent skill inventory: " + JSON.stringify(saved));
-  console.log("Slot persisted: character " + saved.characterInstanceId + ", weapons " + saved.currentWeaponId + "/" + saved.reserveWeaponId + ", " + saved.libraryCount + " skill instances owned by the active seat.");
+  console.log("Slot persisted: character " + saved.characterInstanceId + ", weapon individuals " + weapons.current + "/" + weapons.reserve + ", " + saved.libraryCount + " skill instances owned by the active seat.");
 
   // ---- 8. Skill instances and their automatic Jar tiers live in their own sub-panel. ----
   const skills = await evaluate(`(async () => {
