@@ -289,16 +289,25 @@ public sealed class PreparationSession
         return _characterProfiles[seatIndex].Remove(characterInstanceId);
     }
 
+    /// <summary>Replaces the seat-owned skill inventory while the seat is drafting.</summary>
+    public void RegisterSkillInventory(PlayerSide seat, SkillLibrary library)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        var seatIndex = SeatIndex(seat);
+        if (_locked[seatIndex] || !IsDrafting)
+            throw new InvalidOperationException("Skill inventories can only be changed while the seat is drafting.");
+        var otherIds = _skillInventories[1 - seatIndex].Instances.Select(instance => instance.Id).ToHashSet();
+        if (library.Instances.Any(instance => otherIds.Contains(instance.Id)))
+            throw new InvalidOperationException("A skill instance identity cannot be owned by more than one seat.");
+        _skillInventories[seatIndex] = library;
+    }
+
     /// <summary>Compatibility adapter for older callers; the seat inventory is not owned by a character.</summary>
     public void RegisterCharacterSkillLibrary(PlayerSide seat, string characterInstanceId, SkillLibrary library)
     {
-        ArgumentNullException.ThrowIfNull(library);
         if (string.IsNullOrWhiteSpace(characterInstanceId))
             throw new ArgumentException("A character context is required.", nameof(characterInstanceId));
-        var seatIndex = SeatIndex(seat);
-        if (_locked[seatIndex] || !IsDrafting)
-            throw new InvalidOperationException("Skill inventories can only be registered while the seat is drafting.");
-        _skillInventories[seatIndex] = library;
+        RegisterSkillInventory(seat, library);
     }
 
     /// <summary>Character transfer does not transfer or unregister the player's independent skill inventory.</summary>
@@ -636,6 +645,9 @@ public sealed class PreparationSession
     /// Removes one concrete scroll from its owning character. If installed, only that instance is
     /// detached from its slot; other instances of the same definition and their orders are intact.
     /// </summary>
+    public PreparationCommandResult RemoveSkillInstance(PlayerSide seat, long expectedRevision, string skillInstanceId)
+        => RemoveSkillInstance(seat, expectedRevision, "seat-inventory", skillInstanceId);
+
     public PreparationCommandResult RemoveSkillInstance(
         PlayerSide seat,
         long expectedRevision,
