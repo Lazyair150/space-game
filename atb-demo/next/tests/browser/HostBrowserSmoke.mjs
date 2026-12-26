@@ -378,8 +378,13 @@ try {
   const spectatorUi = await evaluate(`(async () => {
     const button = document.querySelector("#togglePublicViewBtn");
     if (!button || button.hidden) throw new Error("Public spectator view toggle is missing from the active battle header.");
-    button.click();
     let deadline = Date.now() + 5000;
+    while (Date.now() < deadline && button.disabled) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    if (button.disabled) throw new Error("Public spectator view toggle stayed disabled while the previous action was settling.");
+    button.click();
+    deadline = Date.now() + 5000;
     while (Date.now() < deadline && !document.querySelector("#viewerPill")?.textContent.includes("公开观战")) {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
