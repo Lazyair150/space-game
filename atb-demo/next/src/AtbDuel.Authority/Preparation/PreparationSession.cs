@@ -1035,7 +1035,7 @@ public sealed class PreparationSession
     {
         if (_skillLibraries[seatIndex].TryGetValue(characterInstanceId, out var existing))
             return existing;
-        var library = CharacterSkillLibrary.BuildFresh(_content.Skills);
+        var library = CharacterSkillLibrary.BuildFresh(new CharacterInstanceId(characterInstanceId), _content.Skills);
         _skillLibraries[seatIndex][characterInstanceId] = library;
         return library;
     }
