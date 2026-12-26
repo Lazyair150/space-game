@@ -44,6 +44,33 @@ for (const position of positions) {
   }
 }
 console.log("Independent battlefield positions verified: " + positions.map(position => position.id + "=" + (position.occupantUnitId ?? "empty")).join(", "));
+
+ // W5/W6: owner-private weapon identity must not enter public projections.
+ // Viewer event sequences are independently contiguous; hidden events create no gaps.
+ const publicUnits = hostState.view?.battle?.units ?? [];
+ const ownUnitIds = new Set((hostState.view?.ownUnits ?? []).map(unit => unit.unitId));
+ for (const unit of publicUnits) {
+   if (ownUnitIds.has(unit.unitId)) continue;
+   for (const privateField of ["reserveWeaponId", "reserveWeaponInstanceId", "reserveWeaponSkills", "reserveWeaponSkillSlots"]) {
+     if (Object.prototype.hasOwnProperty.call(unit, privateField)) {
+       throw new Error("Opponent/public projection leaked " + privateField + " for unit " + unit.unitId);
+     }
+   }
+ }
+ const viewerEvents = hostState.events ?? [];
+ const viewerSequences = viewerEvents.map(event => event.sequence);
+ for (let index = 1; index < viewerSequences.length; index++) {
+   if (viewerSequences[index] !== viewerSequences[index - 1] + 1) {
+     throw new Error("Viewer event stream contains a sequence gap: " + viewerSequences[index - 1] + " -> " + viewerSequences[index]);
+   }
+ }
+ const visibleSequences = new Set(viewerSequences);
+ for (const event of viewerEvents) {
+   if (event.causeSequence != null && !visibleSequences.has(event.causeSequence)) {
+     throw new Error("Causal link points outside the viewer event stream: " + event.causeSequence);
+   }
+ }
+ console.log("Viewer privacy and causality verified: " + publicUnits.length + " public units, " + viewerEvents.length + " contiguous viewer events.");
 const ownUnit = hostState.view?.ownUnits?.[0];
 if (!ownUnit?.roleInstanceId || !ownUnit.currentWeaponInstanceId || !ownUnit.reserveWeaponInstanceId) {
   throw new Error("Owner battle projection is missing stable role/current/reserve weapon instance identities.");

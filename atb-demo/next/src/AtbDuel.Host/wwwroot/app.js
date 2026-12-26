@@ -15,15 +15,6 @@ const API = {
   importTranscript: "/api/session/import",
 };
 
-const UNIT_NAMES = {
-  1: "青衫客",
-  2: "白袍客",
-  3: "赤霞客",
-  4: "玄衣客",
-  5: "墨袍客",
-  6: "霜刃客",
-};
-
 const EVENT_LABELS = {
   RoundStarted: "回合开始",
   TickAdvanced: "时间推进",
@@ -55,13 +46,6 @@ const STATUS_LABELS = {
   Completed: "已结束",
   Closed: "已关闭",
   Faulted: "故障隔离",
-};
-
-const OUTCOME_LABELS = {
-  Ongoing: "进行中",
-  Player0Win: "你获胜",
-  Player1Win: "对手获胜",
-  Draw: "平局",
 };
 
 const MODULE_KINDS = { Producer: "生产器", Workbench: "工作台", Order: "订单" };
@@ -506,12 +490,12 @@ function ownUnit(view = state?.view, unitId = null) {
 
 function unitName(unitId) {
   const unit = (state?.view?.battle?.units ?? []).find((item) => item.unitId === unitId);
-  return unit?.roleName ?? UNIT_NAMES[unitId] ?? "单位 " + unitId;
+  return unit?.roleName ?? (unit?.roleId ? `角色原型 ${unit.roleId}` : "未命名角色");
 }
 
 function unitRef(unitId) {
   const unit = (state?.view?.battle?.units ?? []).find((item) => item.unitId === unitId);
-  return unit ? `${unit.roleName ?? UNIT_NAMES[unitId] ?? "单位"} #${unitId}` : `单位 #${unitId}`;
+  return unit ? `${unit?.roleName ?? (unit?.roleId ? `角色原型 ${unit.roleId}` : "单位")} #${unitId}` : `单位 #${unitId}`;
 }
 
 function formatDamageDetail(detail) {
@@ -537,7 +521,7 @@ function formatEvent(event) {
   } else if (event.kind === "OrderStageReached") {
     parts.push(`阶段状态 ${orderStageLabel(event.outcome)}`);
   } else if (event.outcome) {
-    parts.push(`结果 ${OUTCOME_LABELS[event.outcome] ?? event.outcome}`);
+    parts.push(`结果 ${event.outcome}`);
   }
   if (event.kind === "DamageDealt" && event.detail) {
     parts.push(`承伤 ${formatDamageDetail(event.detail)}`);
@@ -2705,7 +2689,7 @@ function appendReplayView(root, view, title) {
     el(
       "div",
       "replay-summary",
-      `状态 ${STATUS_LABELS[view.status] ?? view.status} · 回合 ${battle.round} · tick ${battle.worldTick} · 阶段 ${battle.phase} · 结果 ${OUTCOME_LABELS[battle.outcome] ?? battle.outcome ?? "-"}`
+      `状态 ${STATUS_LABELS[view.status] ?? view.status} · 回合 ${battle.round} · tick ${battle.worldTick} · 阶段 ${battle.phase} · 结果 ${battle.outcome ?? "-"}`
     )
   );
   const units = el("div", "replay-units");
@@ -2733,17 +2717,17 @@ function renderReplayDialog() {
   if (!replayDocument) return;
   const replay = replayDocument.replay;
   meta.textContent = `只读 · 格式 ${replayDocument.format} · API ${replayDocument.apiVersion} · 内容 ${replayDocument.contentVersion} · 视角 ${replay.viewer}`;
-  const warning = el("div", "replay-warning", "以下为导出瞬间的静态快照，不会随实时对局更新；只有初始配置回放与当前终局投影，不提供导入或继续行动。");
+  const warning = el("div", "replay-warning", "以下是导出瞬间的静态快照，不会随实时对局更新；包含初始配置与导出时的当前投影，不提供导入、恢复或继续行动。");
   body.appendChild(warning);
   appendReplayView(body, replay.initialView, "初始配置（开战前；含己方私有资源世界）");
   const finalWrap = el("section", "replay-section");
-  finalWrap.appendChild(el("h3", "", "当前终局投影"));
+  finalWrap.appendChild(el("h3", "", "导出时的当前投影"));
   const finalView = replay.finalView;
   finalWrap.appendChild(
     el(
       "div",
       "replay-summary",
-      `状态 ${STATUS_LABELS[finalView.status] ?? finalView.status} · 回合 ${finalView.battle.round} · tick ${finalView.battle.worldTick} · 阶段 ${finalView.battle.phase} · 结果 ${OUTCOME_LABELS[finalView.battle.outcome] ?? finalView.battle.outcome ?? "-"}`
+      `状态 ${STATUS_LABELS[finalView.status] ?? finalView.status} · 回合 ${finalView.battle.round} · tick ${finalView.battle.worldTick} · 阶段 ${finalView.battle.phase} · 结果 ${finalView.battle.outcome ?? "-"}`
     )
   );
   for (const own of finalView.ownUnits ?? []) {
@@ -3655,13 +3639,9 @@ function renderResultPanel() {
   panel.hidden = !done;
   if (!done) return;
   const battle = view.battle;
-  let title = "对局结束";
-  if (battle.outcome === "Player0Win") title = state.hotSeat ? "玩家一获胜" : "你获胜";
-  else if (battle.outcome === "Player1Win") title = state.hotSeat ? "玩家二获胜" : "对手获胜";
-  else if (battle.outcome === "Draw") title = "平局";
-  $("resultTitle").textContent = title;
+  $("resultTitle").textContent = "对局结束";
   const digest = state.replayDigest ? ` · 回放摘要 ${String(state.replayDigest).slice(0, 16)}…` : "";
-  $("resultText").textContent = `第 ${battle.round} 回合 · Tick ${battle.worldTick} · 修订号 ${battle.revision} · 随机种子 ${state.seed ?? lastSeed ?? "—"}${digest}`;
+  $("resultText").textContent = `结果 ${battle.outcome ?? "—"} · 第 ${battle.round} 回合 · Tick ${battle.worldTick} · 修订号 ${battle.revision} · 随机种子 ${state.seed ?? lastSeed ?? "—"}${digest}`;
 }
 
 function renderEvents() {
