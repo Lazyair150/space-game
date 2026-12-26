@@ -1213,10 +1213,7 @@ public sealed class PreparationSession
             }
 
             var definition = item.Definition;
-            if (ContentValidation.Validate(definition, _content.Shapes).Count > 0
-                || definition.JarCapacity <= 0
-                || definition.LiquidCapacity <= 0
-                || definition.AcceptedLiquids is null
+            if (!IsValidWorkbenchConfiguration(definition)
                 || !slots.Add(definition.Slot))
             {
                 return false;
@@ -1229,6 +1226,42 @@ public sealed class PreparationSession
 
         producers = resolvedProducers;
         workbenches = resolvedWorkbenches;
+        return true;
+    }
+
+    private bool IsValidWorkbenchConfiguration(WorkbenchModuleDefinition definition)
+    {
+        if (string.IsNullOrWhiteSpace(definition.DefinitionId)
+            || definition.JarCapacity <= 0
+            || definition.LiquidCapacity <= 0
+            || definition.StoredLiquidCount < 0
+            || definition.StoredLiquidCount > definition.LiquidCapacity
+            || !Enum.IsDefined(definition.Slot)
+            || !Enum.IsDefined(definition.StoredLiquidType)
+            || definition.MainShapes is null
+            || definition.ExtraShapes is null
+            || definition.AcceptedLiquids is null)
+        {
+            return false;
+        }
+
+        // Empty capability sets and a stored liquid that the bench does not accept are valid
+        // player configurations. They may make the bench unusable at runtime, but are not
+        // structural corruption and must not prevent the loadout from being saved.
+        var seenShapes = new HashSet<ShapeId>();
+        foreach (var shape in definition.MainShapes.Concat(definition.ExtraShapes))
+        {
+            if (!_content.Shapes.Contains(shape) || !seenShapes.Add(shape))
+                return false;
+        }
+
+        var seenLiquids = new HashSet<LiquidKind>();
+        foreach (var liquid in definition.AcceptedLiquids)
+        {
+            if (!LiquidSemantics.IsRoleLiquid(liquid) || !seenLiquids.Add(liquid))
+                return false;
+        }
+
         return true;
     }
 
