@@ -968,12 +968,12 @@ public sealed class PreparationSessionTests
         var armored = authority.GetView(ViewerScope.Spectator).Battle.Units.Single(item => item.UnitId == 1);
         Assert.Equal(profile.PhysicalArmor, armored.PhysicalArmor);
         Assert.Equal(profile.MagicArmor, armored.MagicArmor);
-        Assert.Equal(armor.PhysicalArmor, armor.PhysicalArmor);
-        Assert.Equal(armor.MagicArmor, armor.MagicArmor);
+        Assert.Equal(armor.PhysicalArmor, ArmorInstanceProfile.FromDefinition(armor).PhysicalArmor);
+        Assert.Equal(armor.MagicArmor, ArmorInstanceProfile.FromDefinition(armor).MagicArmor);
         Assert.NotEqual(armor.Name, profile.Name);
-        Assert.Equal(profile.PhysicalArmor, session.GetSelection(PlayerSide.Player0, 0).ArmorInstanceIds!.Count > 0
-            ? profile.PhysicalArmor
-            : -1);
+        var saved = session.GetSelection(PlayerSide.Player0, 0);
+        Assert.Equal([instanceId], saved.ArmorInstanceIds);
+        Assert.Equal([armor.Id], saved.ArmorIds);
     }
 
     private static void ApplyRoster(PreparationSession session, PlayerSide seat, IReadOnlyList<PreparationSlotSelection> roster)
