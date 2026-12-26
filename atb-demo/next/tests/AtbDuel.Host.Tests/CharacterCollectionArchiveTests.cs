@@ -217,7 +217,7 @@ public sealed class CharacterCollectionArchiveTests
             Assert.Equal([weaponSkillId], projected.Loadout.CurrentWeaponSkillInstanceIds);
 
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
-            Assert.Equal(9, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Equal(10, migrated["schemaVersion"]!.GetValue<int>());
             Assert.Null(migrated["characters"]!.AsArray()
                 .Single(item => item!["characterInstanceId"]!.GetValue<string>() == characterId)!["loadout"]);
             var composition = Assert.Single(migrated["compositions"]!.AsArray());
@@ -276,7 +276,19 @@ public sealed class CharacterCollectionArchiveTests
         var path = NewPath("atb-weapon-profile-migration-");
         try
         {
-            await SeedArchiveAsync(path);
+            using (var seedHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path))
+            {
+                var initial = await seedHost.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
+                var created = await seedHost.Client.PostAsJsonAsync("/api/collection/weapon/create",
+                    new HostWeaponInstanceCreateRequest
+                    {
+                        Revision = initial!.Preparation!.View.Revision,
+                        DefinitionId = initial.Preparation.Weapons[0].Id,
+                    },
+                    JsonOptions,
+                    TestContext.Current.CancellationToken);
+                created.EnsureSuccessStatusCode();
+            }
             var node = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
             node["schemaVersion"] = 9;
             var weapons = node["seatWeaponInventories"]!.AsArray();
