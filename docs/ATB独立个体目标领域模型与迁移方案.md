@@ -267,3 +267,19 @@ Tempo.ProgressPerTick 是战斗环境节奏参数，不属于角色个体属性�
 - 装卸武器/防具后有效值重算；卸载后无旧修正残留。
 - 开战快照不受后续仓库编辑影响；转录/回放还原同一实例身份和组合。
 - 旧 schema 4 存档升级后角色/技能身份、订单配置、装备组合保留；失败不覆盖原档。
+
+
+---
+
+## 11. 实施状态校正（2026-12-26）
+
+目标模型保持不变，但实施顺序以当前代码为准：
+
+- 角色实例 Profile 的第一版已经实现并持久化；当前存档版本是 **schema 5**，不是本文件第 6 节旧描述中的 schema 4。schema 4 是当前支持迁移的旧版本。
+- `CharacterInstanceProfile` 已覆盖 MaxHp、BaseTick、WeaponCategories、SkillSlotCapacity、PhysicalAttack、MagicAttack，以及单一 Shape/Liquid/ResourceZoneInitialCapacity 资源配置；它尚未覆盖五种 JAR 的独立库存/配比语义。
+- 武器类别约束已在 PreparationSession.SetSlot 的 Authority 路径校验；接下来仍需验证 Web 候选过滤和实例库存来源。
+- 领域层的 WeaponInstance、ArmorInstance、SkillInstance 与技能安装关系已存在；不再重复创建同名模型。Host 持久化仍只有角色与角色级 SkillLibraries，武器/防具独立库存和席位级技能库存尚未落地。
+- 当前武器实例仍在战斗编译时从 WeaponComposition 临时物化；防具关系仍以 ArmorDefinition ID 为主；这两者都不满足独立实例库存要求。
+- 当前技能库存按 CharacterInstanceId 分组，技能创建/删除/转移 API 也要求角色 ID；必须迁移为 PlayerSide 级统一 SkillLibrary，再把安装关系作为独立 Composition 保存。
+
+下一阶段实际编码前，先完成审计矩阵第 8.5 节剩余追踪（Kernel TickTarget 公式、资源 Profile 的五种 JAR 语义、Web Profile 编辑与候选过滤、转录快照边界），然后设计 schema 6 的原子迁移。schema 6 不得只将 JSON 键从 CharacterSkillLibraries 改名为 Skills；必须同时保存每个技能实例的 PlayerSide 所有权，并确保已安装实例的宿主/槽位关系可恢复，迁移时保留原 SkillInstanceId 与 Orders。
