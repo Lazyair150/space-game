@@ -2449,14 +2449,14 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
     const instance = ownedWeaponInstances.find((weapon) => weapon.instanceId === value);
     editor.currentWeaponInstanceId = instance?.instanceId ?? null;
     editor.currentWeaponId = instance?.definitionId ?? null;
-    editor.currentWeaponSkillInstanceIds = [];
+    editor.currentWeaponSkillInstanceIds = instance?.skillInstanceIds ?? [];
     render();
   }));
   weaponFields.appendChild(prepSelect("备用武器个体（仅本席可见）", editor.reserveWeaponInstanceId, reserveOptions, (value) => {
     const instance = ownedWeaponInstances.find((weapon) => weapon.instanceId === value);
     editor.reserveWeaponInstanceId = instance?.instanceId ?? null;
     editor.reserveWeaponId = instance?.definitionId ?? null;
-    editor.reserveWeaponSkillInstanceIds = [];
+    editor.reserveWeaponSkillInstanceIds = instance?.skillInstanceIds ?? [];
     render();
   }));
   const renderWeaponInstance = (weapon, titleText) => {
@@ -2464,7 +2464,7 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
     const definition = selectableWeapons.find((item) => item.id === weapon.definitionId);
     const detail = el("div", "loadout-item");
     detail.appendChild(el("strong", "", `${titleText} · ${weapon.name}`));
-    detail.appendChild(el("div", "loadout-sub", `武器实例：${weapon.instanceId} · 类型：${weapon.category} · 技能容量：${weapon.skillSlotCapacity ?? 1}`));
+    detail.appendChild(el("div", "loadout-sub", `武器实例：${weapon.instanceId} · 类型：${weapon.category} · 技能容量：${weapon.skillSlotCapacity ?? 1} · 已安装技能：${(weapon.skillInstanceIds ?? []).length}`));
     if (definition) {
       const panelText = (definition.damagePanel ?? []).map((c) => `${prepChannelName(c.channel)} ${c.amount}`).join(" + ");
       detail.appendChild(el("div", "loadout-sub", `武器原型属性：${definition.attackKind === "Magic" ? "魔法" : "物理"} · 面板 ${panelText} · 段数 ${definition.hitCount} · 射程 ${definition.range} · 目标模式 ${definition.targetMode}`));
