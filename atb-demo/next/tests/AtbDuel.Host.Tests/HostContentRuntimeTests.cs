@@ -17,10 +17,10 @@ public sealed class HostContentRuntimeTests
         var runtime = HostContentRuntime.Load(hostRoot);
         var parsed = ContentPackV2Codec.Parse(File.ReadAllText(packPath));
 
-        Assert.Equal("2.11.0", runtime.Document.ContentVersion);
+        Assert.Equal("2.12.0", runtime.Document.ContentVersion);
         Assert.Equal("base", runtime.Document.PackId);
-        Assert.Equal("2.11.0", runtime.Document.Version);
-        Assert.Equal(10, runtime.Document.Roles.Count);
+        Assert.Equal("2.12.0", runtime.Document.Version);
+        Assert.Equal(11, runtime.Document.Roles.Count);
         Assert.Equal(20, ContentBalanceAnalyzer.DistinctProducers(runtime.Document.Pack).Count);
         Assert.Equal(3, ContentBalanceAnalyzer.DistinctWorkbenches(runtime.Document.Pack).Count);
         Assert.Equal(12, ContentBalanceAnalyzer.DistinctOrders(runtime.Document.Pack).Count);
@@ -31,7 +31,7 @@ public sealed class HostContentRuntimeTests
         Assert.NotNull(parsed.Document);
         Assert.Equal(ContentPackV2Codec.ComputeHash(parsed.Document!), runtime.ContentHash);
         Assert.Matches("^[0-9a-f]{64}$", runtime.ContentHash);
-        Assert.Equal(10, runtime.ToMeta().RoleCount);
+        Assert.Equal(11, runtime.ToMeta().RoleCount);
     }
 
     [Fact]

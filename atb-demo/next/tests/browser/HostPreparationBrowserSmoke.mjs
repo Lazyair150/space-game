@@ -704,8 +704,8 @@ try {
     const nameInput = document.querySelector(".character-create-card input");
     const createButton = [...document.querySelectorAll(".character-create-card button")].find(node => node.textContent.includes("创建并加入"));
     if (!roleSelect || !nameInput || !createButton) throw new Error("Player 0 second-character creation controls are missing.");
-    const secondRole = [...roleSelect.options].find(option => option.value && option.value !== "c01");
-    if (!secondRole) throw new Error("No second role prototype is available for the second Player 0 individual.");
+    const secondRole = [...roleSelect.options].find(option => option.value === "c11");
+    if (!secondRole) throw new Error("Worldless combat-only role c11 is missing from the role prototype catalog.");
     roleSelect.value = secondRole.value;
     roleSelect.dispatchEvent(new Event("change", { bubbles: true }));
     await sleep(200);
@@ -724,8 +724,8 @@ try {
       if (secondCharacter) break;
       await sleep(100);
     }
-    if (!secondCharacter || secondCharacter.roleId === "c01") {
-      throw new Error("Second Player 0 individual was not created from a distinct prototype.");
+    if (!secondCharacter || secondCharacter.roleId !== "c11") {
+      throw new Error("Second Player 0 individual was not created from the worldless c11 prototype.");
     }
 
     async function saveRosterSlot(index, characterId) {
@@ -756,6 +756,13 @@ try {
 
     await saveRosterSlot(0, secondCharacter.characterInstanceId);
     await saveRosterSlot(1, p0FirstCharacterId);
+    clickTopTab("个体与组成");
+    clickSubTab("资源模块");
+    await sleep(350);
+    const worldlessResourceText = slotCard().textContent;
+    if (!worldlessResourceText.includes("未启用资源域") || worldlessResourceText.includes("无生产器模块") || worldlessResourceText.includes("无工作台模块")) {
+      throw new Error("Worldless role still renders resource-module controls instead of a single absent-domain state: " + worldlessResourceText);
+    }
 
     // The newly created individual is unarmed and is deliberately assigned to P0 slot 0.
     // Switch to the no-unarmed ruleset so the first pending actor has no attack candidate.

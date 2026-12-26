@@ -1,7 +1,7 @@
 {
-  "contentVersion": "2.11.0",
+  "contentVersion": "2.12.0",
   "packId": "base",
-  "version": "2.11.0",
+  "version": "2.12.0",
   "weaponCategories": [
     {
       "id": "axe_hammer",
@@ -2771,6 +2771,28 @@
       "skillSlotCapacity": 2,
       "physicalAttack": 8,
       "magicAttack": 7
+    },
+    {
+      "id": "c11",
+      "name": "无域斗士",
+      "persona": "不依赖资源领域，专注近身对决",
+      "maxHp": 12,
+      "baseTick": 10,
+      "weaponCategories": [
+        "axe_hammer",
+        "long_weapon"
+      ],
+      "world": null,
+      "defaults": {
+        "producerIds": [],
+        "workbenchId": "",
+        "currentWeaponId": "",
+        "reserveWeaponId": "",
+        "armorIds": []
+      },
+      "skillSlotCapacity": 2,
+      "physicalAttack": 10,
+      "magicAttack": 4
     }
   ]
 }

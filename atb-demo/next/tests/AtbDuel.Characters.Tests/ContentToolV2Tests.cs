@@ -14,12 +14,18 @@ public sealed class ContentToolV2Tests
     }
 
     [Fact]
-    public void Base_content_pack_has_ten_unique_domain_roles_twenty_two_three_level_skills_and_twelve_order_presets()
+    public void Base_content_pack_has_ten_domain_roles_and_one_worldless_role_twenty_two_three_level_skills_and_twelve_order_presets()
     {
         var document = LoadPack();
-        Assert.Equal("2.11.0", document.ContentVersion);
-        Assert.Equal(10, document.Roles.Count);
-        Assert.Equal(10, document.Roles.Select(role => (role.World!.Shape, role.World!.Liquid)).Distinct().Count());
+        Assert.Equal("2.12.0", document.ContentVersion);
+        Assert.Equal(11, document.Roles.Count);
+        Assert.Equal(10, document.Roles.Where(role => role.World is not null).Select(role => (role.World!.Shape, role.World!.Liquid)).Distinct().Count());
+        var worldlessRole = Assert.Single(document.Roles.Where(role => role.Id == "c11"));
+        Assert.Null(worldlessRole.World);
+        Assert.NotNull(worldlessRole.Defaults);
+        Assert.Empty(worldlessRole.Defaults!.ProducerIds);
+        Assert.Empty(worldlessRole.Defaults.ArmorIds ?? []);
+        Assert.Empty(worldlessRole.Defaults.WorkbenchId);
         Assert.Equal(7, document.WeaponCategories.Count);
         Assert.Equal(22, document.Weapons.Count);
         Assert.Equal(7, document.ArmorLibrary.Count);
@@ -50,7 +56,7 @@ public sealed class ContentToolV2Tests
         Assert.Equal(ContentPackV2Codec.ComputeHash(document), ContentPackV2Codec.ComputeHash(reparsed.Document));
 
         var report = ContentBalanceAnalyzer.Analyze(document);
-        Assert.Equal(10, report.RoleCount);
+        Assert.Equal(11, report.RoleCount);
         Assert.Equal(12, report.OrderCount);
         Assert.Equal(report.ReportDigest, ContentBalanceAnalyzer.Analyze(LoadPack()).ReportDigest);
         Assert.All(report.Orders, order => Assert.True(order.TotalJars >= 1));
