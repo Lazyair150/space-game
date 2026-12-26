@@ -194,14 +194,14 @@ public sealed class CharacterCollectionArchiveTests
             {
                 ["roleId"] = roleId,
                 ["cell"] = 0,
-                ["currentWeaponId"] = null,
-                ["reserveWeaponId"] = null,
+                ["currentWeaponId"] = "w01",
+                ["reserveWeaponId"] = "w02",
                 ["characterSkillInstanceIds"] = new JsonArray(skillId),
                 ["currentWeaponSkillInstanceIds"] = new JsonArray(),
                 ["reserveWeaponSkillInstanceIds"] = new JsonArray(),
                 ["characterInstanceId"] = characterId,
-                ["currentWeaponInstanceId"] = null,
-                ["reserveWeaponInstanceId"] = null,
+                ["currentWeaponInstanceId"] = "legacy-current-weapon",
+                ["reserveWeaponInstanceId"] = "legacy-reserve-weapon",
                 ["armorIds"] = new JsonArray(),
             };
             File.WriteAllText(path, node.ToJsonString());
@@ -220,6 +220,16 @@ public sealed class CharacterCollectionArchiveTests
             Assert.Equal(characterId, composition!["characterInstanceId"]!.GetValue<string>());
             Assert.Equal(skillId,
                 composition["selection"]!["characterSkillInstanceIds"]![0]!.GetValue<string>());
+            var migratedCurrentWeaponId = composition["selection"]!["currentWeaponInstanceId"]!.GetValue<string>();
+            var migratedReserveWeaponId = composition["selection"]!["reserveWeaponInstanceId"]!.GetValue<string>();
+            Assert.StartsWith($"weapon:migrated:Player0:{characterId}:current:w01", migratedCurrentWeaponId);
+            Assert.StartsWith($"weapon:migrated:Player0:{characterId}:reserve:w02", migratedReserveWeaponId);
+            var seatWeapons = migrated["seatWeaponInventories"]!.AsArray()
+                .Single(item => item!["owner"]!.GetValue<string>() == "Player0")!["instances"]!.AsArray();
+            Assert.Contains(seatWeapons, item => item!["instanceId"]!.GetValue<string>() == migratedCurrentWeaponId
+                && item["definitionId"]!.GetValue<string>() == "w01");
+            Assert.Contains(seatWeapons, item => item!["instanceId"]!.GetValue<string>() == migratedReserveWeaponId
+                && item["definitionId"]!.GetValue<string>() == "w02");
         }
         finally
         {
