@@ -336,3 +336,29 @@ RoleInstance 没有覆盖角色基础攻击、基础节拍、资源区初始容�
 
 - **技能库存范围**：采用玩家/席位统一 SkillLibrary（现有通用模型与安装 registry 已支持）还是账户全局库存；需要明确本地双人模式下库存隔离和跨席位移交。当前最小迁移应先采用玩家/席位库存，避免不同玩家互相装配/窥视。
 - **订单是否独立库存实体**：当前 `SkillOrderInstance` 是技能实例持有的配置列表。除非用户的概念定义要求订单脱离技能独立存放、转移或复用，否则第一版先保留为 SkillInstance 的有身份子项；在模型图中明确其拥有者，不把订单预设定义误作订单实例库存。
+
+### 7.13 行动读条与资源容量的现有公式/边界
+
+- `RoleCoreDefinition.BaseTick` 是角色模板的基础行动目标值。
+- `WeaponDefinition.TickModifier` 是武器模板的读条修正。
+- `WeaponCompiler.ToKernelProfile` 将 TickModifier 传入内核 WeaponProfile。
+- `Kernel/Timing/TimingContext.cs` 的 `DefaultTickProgressPolicy.OnRoundStarted` 与 `TempoTickProgressPolicy.OnRoundStarted` 均设置 `unit.TickTarget = unit.BaseTick + unit.WeaponTickModifier`。
+- TempoDefinition 的 `ProgressPerTick` 决定每世界 tick 增加多少读条进度；它是遭遇环境节奏，不是角色个体属性。
+- 因此角色编辑器的“行动读条”应修改角色个体的基础 BaseTick/行动参数；武器个体可以有自己的 TickModifier；组合后的有效 TickTarget 按 Authority 当前公式计算，不能把角色基础值直接覆盖成装备后的结果。
+
+资源容量方面：
+- RoleWorldConstructDefinition.ResourceZoneInitialCapacity 明确是资源域初始容量参数。
+- CharacterDomainSetup/CharacterDomain 创建运行时资源域；生产器、工作台和订单模块实例另有自己的容量/缓冲配置。
+- 角色个体编辑应把资源域容量作为角色本体可编辑参数，但需在阶段 1 明确它代表资源区总容量、初始容量还是上限；不能把 Producer BufferCapacity 或 Workbench JarCapacity 混为角色资源区容量。
+
+### 7.14 阶段 0 证据完成状态
+
+第一轮必要证据已覆盖：
+- 持久化 CharacterInstance、RoleInstance 运行时聚合、WeaponInstance/ArmorInstance/SkillInstance 定义；
+- 角色/武器/技能库存与安装关系；
+- PreparationSession 武器类别规则与技能库存规则；
+- AuthoritySession/WeaponCompiler/内核读条公式；
+- Host DTO/API、持久化 Store、转录操作；
+- 相关 Characters、Authority、Host 测试文件及与目标冲突的断言。
+
+仍需在实际实现阶段对内容 pack 中阴阳/JAR 语义作领域确认，但这属于阶段 1 的术语/模型定义，不阻止确认现有架构差距。阶段 0 审计可视为完成，阶段 1 现在可以开始。
