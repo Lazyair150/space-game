@@ -12,6 +12,7 @@ const API = {
   transferCharacter: "/api/collection/transfer",
   createSkillInstance: "/api/collection/skill/create",
   deleteSkillInstance: "/api/collection/skill/delete",
+  transferSkillInstance: "/api/collection/skill/transfer",
   replay: "/api/replay",
   handoff: "/api/handoff",
   exportTranscript: "/api/session/export",
@@ -1763,6 +1764,28 @@ async function deleteSkillInstance(characterInstanceId, skillInstanceId) {
   }
 }
 
+async function transferSkillInstance(sourceCharacterInstanceId, targetCharacterInstanceId, skillInstanceId) {
+  const view = state.preparation?.view;
+  if (!view || busy || !targetCharacterInstanceId) return;
+  if (!window.confirm("将这份技能卷轴转移给目标角色？卷轴 ID 和全部订单会保持不变；源角色已安装槽位会卸下，未保存的槽位编辑会关闭。")) return;
+  busy = true;
+  try {
+    state = await requestJson(API.transferSkillInstance, {
+      revision: view.revision,
+      sourceCharacterInstanceId,
+      targetCharacterInstanceId,
+      skillInstanceId,
+    });
+    prepEditing = {};
+    prepNotice = "卷轴已转移；实例 ID 与订单配置保持不变，持有关系已更新。";
+  } catch (error) {
+    prepNotice = "转移技能卷轴失败：" + error.message;
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
 function prepNewOrderId(existingOrders) {
   const existing = new Set((existingOrders ?? []).map(order => order.id).filter(Boolean));
   let candidate;
@@ -1898,6 +1921,26 @@ function prepSkillEquipmentEditor(prep, editor, role) {
       await deleteSkillInstance(editor.characterInstanceId, skill.instanceId);
     }, "ghost small"));
     card.appendChild(cardHead);
+    const transferTargets = (state.characterCollection?.characters ?? [])
+      .filter(character => character.characterInstanceId !== editor.characterInstanceId);
+    if (transferTargets.length) {
+      const transferRow = el("div", "loadout-sub");
+      const targetSelect = document.createElement("select");
+      targetSelect.setAttribute("aria-label", `将 ${skill.name} 卷轴转移给`);
+      for (const target of transferTargets) {
+        const option = document.createElement("option");
+        option.value = target.characterInstanceId;
+        option.textContent = `${target.name} · ${target.roleName}`;
+        targetSelect.appendChild(option);
+      }
+      transferRow.appendChild(targetSelect);
+      transferRow.appendChild(button("转移卷轴", async () => {
+        await transferSkillInstance(editor.characterInstanceId, targetSelect.value, skill.instanceId);
+      }, "ghost small"));
+      card.appendChild(transferRow);
+    } else {
+      card.appendChild(el("div", "loadout-sub", "当前收藏中没有其他角色个体可接收此卷轴。"));
+    }
     const exclusiveRoleIds = prepExclusiveSkillRoles(prep, skill.definitionId);
     card.appendChild(el("div", "loadout-sub", exclusiveRoleIds.length
       ? `定义标签：${prepExclusiveRoleNames(prep, exclusiveRoleIds).join("、")}（信息标签，不限制安装）。`
