@@ -29,7 +29,7 @@ public sealed class WeaponInstance
             throw new ArgumentOutOfRangeException(nameof(definition), "Weapon skill slot capacity cannot be negative.");
 
         Id = id;
-        Profile = (profile ?? WeaponInstanceProfile.FromDefinition(definition)).Validate(definition);
+        Profile = profile is null ? WeaponInstanceProfile.FromDefinition(definition) : profile.Validate(definition);
         Skills = new SkillSlotCollection(
             $"weapon:{id.Value}",
             SkillKind.Weapon,
@@ -69,7 +69,8 @@ public sealed record WeaponEquipment(string SlotId, WeaponInstanceId WeaponId, W
             throw new ArgumentException("Weapon equipment requires a weapon definition.", nameof(Definition));
         if (string.IsNullOrWhiteSpace(Definition.Id))
             throw new ArgumentException("Weapon definition identity is required.", nameof(Definition));
-        _ = (Profile ?? WeaponInstanceProfile.FromDefinition(Definition)).Validate(Definition);
+        if (Profile is not null)
+            _ = Profile.Validate(Definition);
         return this;
     }
 }
