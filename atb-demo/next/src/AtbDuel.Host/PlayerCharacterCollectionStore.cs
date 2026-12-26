@@ -49,6 +49,7 @@ internal sealed class PlayerCharacterCollectionStore
     private readonly Dictionary<string, List<SkillInstance>> _skillLibraries = new(StringComparer.Ordinal);
     private readonly string? _path;
     private bool _archivePreserved;
+    private bool _suppressWrites;
 
     /// <summary>
     /// Reason the on-disk collection was preserved read-only instead of being reset or rewritten.
@@ -56,10 +57,11 @@ internal sealed class PlayerCharacterCollectionStore
     /// </summary>
     public string? LoadWarning { get; private set; }
 
-    public PlayerCharacterCollectionStore(ContentPackV2 content, bool persistent)
+    public PlayerCharacterCollectionStore(ContentPackV2 content, bool persistent, bool suppressWrites = false)
     {
         ArgumentNullException.ThrowIfNull(content);
         _roles = content.Roles.ToDictionary(role => role.Id, StringComparer.Ordinal);
+        _suppressWrites = suppressWrites;
         _skillDefinitions = content.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
         if (persistent)
         {
@@ -468,9 +470,12 @@ internal sealed class PlayerCharacterCollectionStore
         }
     }
 
+    /// <summary>Re-enables durable writes after a replay candidate has been verified and adopted.</summary>
+    public void ResumePersistence() => _suppressWrites = false;
+
     private void Save()
     {
-        if (_path is null || _archivePreserved)
+        if (_path is null || _archivePreserved || _suppressWrites)
             return;
 
         var directory = Path.GetDirectoryName(_path);
