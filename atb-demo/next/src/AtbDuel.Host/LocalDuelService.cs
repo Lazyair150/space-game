@@ -205,7 +205,7 @@ public sealed class LocalDuelService : IDisposable
             var instance = CharacterSkillLibrary.CreateAdditionalInstance(definition, library);
             var updated = library.Add(instance);
             _characterCollection.SaveSkillInventory(owner, updated);
-            _preparation.RestoreSkillInventory(owner, updated);
+            _preparation.RegisterCharacterSkillLibrary(owner, request.CharacterInstanceId, updated);
             _preparation.AdvanceRevisionForExternalMutation();
             _transcript.RecordSkillCreate(request.CharacterInstanceId, instance);
             return Snapshot();
@@ -1023,12 +1023,11 @@ public sealed class LocalDuelService : IDisposable
                 var skillId = new SkillInstanceId(operation.SkillInstanceId
                     ?? throw new InvalidOperationException("Transcript skill transfer is missing its scroll identity."));
 
-                if (collection.TryGetCharacterSkillLibrary(target, out var targetLibrary)
-                    && targetLibrary.Contains(skillId))
-                    collection.TransferSkillInstance(target, source, skillId);
-                else if (!collection.TryGetCharacterSkillLibrary(source, out var sourceLibrary)
-                    || !sourceLibrary.Contains(skillId))
-                    throw new InvalidOperationException($"Transcript skill scroll '{skillId}' is not held by either transfer character.");
+                if (!collection.TryGetCharacterSkillLibrary(source, out var sourceLibrary)
+                    || !sourceLibrary.Contains(skillId)
+                    || !collection.TryGetCharacterSkillLibrary(target, out var targetLibrary)
+                    || !targetLibrary.Contains(skillId))
+                    throw new InvalidOperationException($"Legacy transcript skill scroll '{skillId}' is not present in the shared seat inventory.");
             }
         }
     }
@@ -1093,15 +1092,14 @@ public sealed class LocalDuelService : IDisposable
             ?? throw new InvalidOperationException("Transcript skill transfer is missing its target character.");
         var skillId = operation.SkillInstanceId
             ?? throw new InvalidOperationException("Transcript skill transfer is missing its scroll identity.");
-        var result = preparation.TransferSkillInstance(
-            StageSeat(preparation.Stage),
-            preparation.Revision,
-            source,
-            target,
-            skillId);
-        if (!result.Accepted)
-            throw new InvalidOperationException($"Transcript skill transfer was rejected: {result.Reject}");
-        collection.TransferSkillInstance(source, target, new SkillInstanceId(skillId));
+        var owner = StageSeat(preparation.Stage);
+        if (!collection.TryGet(owner, source, out _)
+            || !collection.TryGet(owner, target, out _)
+            || !collection.GetSkillInventory(owner).Contains(new SkillInstanceId(skillId)))
+            throw new InvalidOperationException($"Legacy transcript skill transfer '{skillId}' cannot be resolved in the seat inventory.");
+        // Legacy character-to-character transfers only changed the old ownership key. Schema 6
+        // merges both old libraries into the seat inventory, so replay preserves the instance
+        // and its orders without moving or duplicating it.
     }
 
     private static void ReplayTranscriptOperation(
@@ -1159,13 +1157,10 @@ public sealed class LocalDuelService : IDisposable
                 });
                 break;
             case "collection.skill.transfer":
-                replay.TransferSkillInstance(new HostSkillInstanceTransferRequest
-                {
-                    Revision = replay.PreparationRevision,
-                    SourceCharacterInstanceId = operation.SourceCharacterInstanceId ?? "",
-                    TargetCharacterInstanceId = operation.TargetCharacterInstanceId ?? "",
-                    SkillInstanceId = operation.SkillInstanceId ?? "",
-                });
+                ReplaySkillInstanceTransfer(
+                    replay._preparation ?? throw new InvalidOperationException("Skill transfer replay requires preparation."),
+                    replay._characterCollection,
+                    operation);
                 break;
             case "collection.profile.update":
                 replay.UpdateCharacterProfile(new HostCharacterProfileUpdateRequest
