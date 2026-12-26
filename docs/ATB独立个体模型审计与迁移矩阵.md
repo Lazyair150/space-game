@@ -565,3 +565,39 @@ RoleInstance 没有覆盖角色基础攻击、基础节拍、资源区初始容�
 4. 组合属性来源明细、有效属性预览、战斗快照完整冻结，以及五种 JAR 的正式语义仍未完成。
 
 下一步：先以独立 WeaponInstance 库存贯通创建、编辑、删除、安装、持久化、转录与战斗编译，再按相同所有权原则实现 ArmorInstance。不得继续用 weapon:seat:slot:definition 或 character:.../armor:definition 这种编译时生成的伪实例身份代替库存个体。
+
+
+---
+
+## 8.13 第三阶段起步：席位级 WeaponInstance 库存（schema 8）
+
+本节更新 8.12 之后的代码状态。它是武器个体库存的第一条端到端垂直切片，不代表武器领域模型全部完成。
+
+### 已实现
+
+- 存档升级为 **schema 8**，新增 SeatWeaponInventories，按 PlayerSide 保存 WeaponInstanceId 与 DefinitionId。
+- 新增 WeaponLibrary 领域集合：以 WeaponInstanceId 区分个体，同一 WeaponDefinition 可以拥有多个不同 WeaponInstance。
+- schema 4–7 的旧组合在迁移时会为每个角色组合生成稳定且互不冲突的武器个体 ID，并把组合槽位改为引用迁移后的 ID；旧的按 seat/slot/definition 拼接 ID 不再作为新个体身份。
+- 新的 SetSlot 在首次装备模板时生成随机稳定 ID；Host 将归一化后的 Selection 写入 transcript，确保重建准备状态与回放不会重新生成另一个 ID。
+- Host 新增武器个体创建/删除 API，集合 DTO 返回当前席位武器库存；删除仍被任一组合引用的武器会被拒绝。
+- Web 增加独立武器个体库存区：从武器模板创建个体、查看实例 ID、卸下后删除；角色武器选择器现在选择拥有的 WeaponInstance，而不是直接选择共享 Definition。
+- 清空角色组合不会销毁武器库存个体；角色跨席位转移会清空其武器安装引用，武器个体仍留在原席位。
+- Transcript 新增 weapon.create / weapon.delete 操作，支持库存创建、删除的回放与删除操作的起始状态恢复。
+
+### 当前验证
+
+- 新增 WeaponLibrary 领域测试，验证相同模板可有多个独立个体。
+- 新增 Host 测试覆盖同模板双实例、安装时阻止删除、卸下后删除、重启持久化。
+- 浏览器 E2E 已改为先创建武器个体，再用不同 WeaponInstanceId 装入当前/备用槽，并验证不兼容类别过滤。
+- 当前 schema 8 代码对应 CI 尚在运行；完整 CI 完成前不标记此切片通过。
+
+### 明确未完成
+
+1. WeaponInstance 的技能槽安装关系仍由角色 Composition 的 CurrentWeaponSkillInstanceIds / ReserveWeaponSkillInstanceIds 投影保存，尚未成为 WeaponInstance 自身的持久化状态。
+2. 当前持久化武器记录只保存 InstanceId 与 DefinitionId；尚无独立可编辑 WeaponInstanceProfile、名称覆写、个体数值或来源明细。
+3. 当前战斗编译路径仍由组合和 Definition 物化战斗武器；需要改为从已保存 WeaponInstance 记录解析完整个体快照。
+4. Web 已有库存创建/删除与实例装备选择，但尚未有武器个体属性编辑器、独立技能槽编辑器和组合有效值预览。
+5. ArmorInstance 尚未建立席位级库存；防具仍由 Definition ID 表示。
+6. 五种 JAR 的正式库存/配比语义仍未定义，不得擅自补出五行属性规则。
+
+下一步先完成 WeaponInstance 的完整个体状态：把技能安装槽从角色组合迁移到武器实例，贯通订单/安装/删除约束、Transcript/Replay、准备投影和战斗编译；再做可编辑 WeaponInstanceProfile。完成后按相同所有权边界迁移 ArmorInstance。
