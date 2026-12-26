@@ -966,7 +966,7 @@ try {
       const card = [...document.querySelectorAll(".formation-slot")][index];
       if (!card) throw new Error("Formation slot " + index + " is missing for asymmetric deployment.");
       const select = card.querySelector("select");
-      const preferredCell = index === 0 ? 2 : 1;
+      const preferredCell = stateBefore.preparation?.view?.actingSeat === "Player1" ? 3 : (index === 0 ? 2 : 1);
       const option = select && ([...select.options].find(item => item.value && !item.disabled && Number(item.value) === preferredCell)
         ?? [...select.options].find(item => item.value && !item.disabled && Number(item.value) === Number(currentCell))
         ?? [...select.options].find(item => item.value && !item.disabled));
