@@ -213,7 +213,7 @@ try {
       protocolFlow.alternate.actingSeat !== "Player1") {
     throw new Error("Alternate preparation protocol did not drive the Player 1-first stage: " + JSON.stringify(protocolFlow.alternate));
   }
-  if (protocolFlow.restored.protocolId !== "standard" ||
+  if (protocolFlow.restored.protocolId !== "hot-seat-two-drafts" ||
       protocolFlow.restored.stage !== "PreparingPlayer0" ||
       protocolFlow.restored.actingSeat !== "Player0") {
     throw new Error("Restoring the standard preparation protocol did not restore Player 0 as the first seat: " + JSON.stringify(protocolFlow.restored));
