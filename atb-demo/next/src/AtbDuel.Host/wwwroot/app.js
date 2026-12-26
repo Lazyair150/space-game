@@ -1807,6 +1807,26 @@ function prepSkillEquipmentEditor(prep, editor, role) {
     ? `技能定义带有角色专属/推荐标签（${taggedSkills.length} 项）；标签只描述内容设计，不限制你安装。`
     : "技能定义未设置专属角色标签；安装由槽位类型和容量决定。"));
 
+  const createScrollRow = el("div", "loadout-item");
+  const createScrollHead = el("div", "loadout-item-head");
+  createScrollHead.appendChild(el("strong", "", "从技能定义仓库创建卷轴"));
+  createScrollHead.appendChild(el("span", "loadout-sub", "选择定义即可创建一份全新的独立实例，不要求已有同名卷轴。"));
+  createScrollRow.appendChild(createScrollHead);
+  const createScrollSelect = document.createElement("select");
+  createScrollSelect.setAttribute("aria-label", "选择技能定义");
+  for (const definition of (prep.skills ?? [])) {
+    const option = document.createElement("option");
+    option.value = definition.id;
+    option.textContent = `${definition.name}（${definition.id}）`;
+    createScrollSelect.appendChild(option);
+  }
+  createScrollRow.appendChild(createScrollSelect);
+  createScrollRow.appendChild(button("创建技能卷轴", async () => {
+    if (!createScrollSelect.value) return;
+    await createSkillInstance(editor.characterInstanceId, createScrollSelect.value);
+  }, "primary small"));
+  section.appendChild(createScrollRow);
+
   for (const group of groups) {
     const card = el("div", "loadout-item");
     const ids = [...(editor[group.property] ?? [])];
