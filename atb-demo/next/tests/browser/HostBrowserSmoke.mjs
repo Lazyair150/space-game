@@ -243,7 +243,7 @@ try {
     }
   })()`);
   if (replayUi.title !== "只读回放快照" || !replayUi.metadata.includes("只读") ||
-      replayUi.sections < 2 || !replayUi.warning.includes("不可") ||
+      replayUi.sections < 2 || !replayUi.warning.includes("不提供导入") ||
       !replayUi.filename.startsWith("atb-duel-readonly-replay-seed-") ||
       replayUi.format !== "atb-duel.readonly-replay.v1" || replayUi.readOnly !== true ||
       !replayUi.hasInitialView || !replayUi.hasFinalView || replayUi.eventCount < 0 ||
