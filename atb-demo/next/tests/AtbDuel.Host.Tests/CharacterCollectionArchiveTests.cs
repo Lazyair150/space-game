@@ -62,7 +62,7 @@ public sealed class CharacterCollectionArchiveTests
             var tampered = Transform(path, json =>
             {
                 var node = JsonNode.Parse(json)!;
-                node["characterSkillLibraries"]![0]!["instances"]![0]!["definitionId"] = "sk_removed";
+                node["seatSkillInventories"]![0]!["instances"]![0]!["definitionId"] = "sk_removed";
                 return node.ToJsonString();
             });
 
@@ -101,7 +101,7 @@ public sealed class CharacterCollectionArchiveTests
             var state = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
 
-            Assert.Equal(5, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Equal(6, migrated["schemaVersion"]!.GetValue<int>());
             Assert.Equal(
                 baseline.OrderBy(id => id, StringComparer.Ordinal),
                 state!.CharacterCollection!.Characters
