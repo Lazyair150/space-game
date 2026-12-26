@@ -357,7 +357,7 @@ internal sealed class PlayerCharacterCollectionStore
         var previous = _weaponInventories[owner];
         var previousRegistry = _weaponSkillRegistries[owner];
         var seeds = previous.Instances.Where(instance => instance.Id != id).Select(instance =>
-            new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillSlotIds(instance)));
+            new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillSlotIds(instance), instance.Profile));
         try
         {
             RebuildWeaponInventory(owner, seeds);
@@ -995,7 +995,7 @@ internal sealed class PlayerCharacterCollectionStore
             new WeaponInstanceSeed(
                 instance.Id,
                 instance.Definition,
-                instance.Id == weaponId ? ids : GetWeaponSkillSlotIds(instance)));
+                instance.Id == weaponId ? ids : GetWeaponSkillSlotIds(instance), instance.Profile));
         RebuildWeaponInventory(owner, seeds);
     }
 
