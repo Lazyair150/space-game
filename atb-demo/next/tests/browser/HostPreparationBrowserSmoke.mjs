@@ -1221,11 +1221,25 @@ try {
       throw new Error("Web scroll transfer did not preserve the same empty-order instance in the target inventory: " + JSON.stringify(transferredEmptyOrderSkill));
     }
     deadline = Date.now() + 10000;
-    while (Date.now() < deadline && !document.querySelector(".prep-notice")?.textContent.includes("卷轴已转移")) {
+    let sourceCardAfterTransfer = null;
+    let targetCardAfterTransfer = null;
+    while (Date.now() < deadline) {
+      const cards = [...document.querySelectorAll(".roster-slot")];
+      sourceCardAfterTransfer = cards.find(card => card.dataset.characterInstanceId === p0FirstCharacterId);
+      targetCardAfterTransfer = cards.find(card => card.dataset.characterInstanceId === transferTargetId);
+      const sourceStillHasScroll = [...(sourceCardAfterTransfer?.querySelectorAll("[data-skill-instance-id]") ?? [])]
+        .some(card => card.dataset.skillInstanceId === emptyOrderSkillId);
+      const targetHasScroll = [...(targetCardAfterTransfer?.querySelectorAll("[data-skill-instance-id]") ?? [])]
+        .some(card => card.dataset.skillInstanceId === emptyOrderSkillId);
+      if (!sourceStillHasScroll && targetHasScroll) break;
       await sleep(100);
     }
-    if (!document.querySelector(".prep-notice")?.textContent.includes("卷轴已转移")) {
-      throw new Error("The Web transfer action did not finish its UI state transition.");
+    const sourceStillHasScroll = [...(sourceCardAfterTransfer?.querySelectorAll("[data-skill-instance-id]") ?? [])]
+      .some(card => card.dataset.skillInstanceId === emptyOrderSkillId);
+    const targetHasScroll = [...(targetCardAfterTransfer?.querySelectorAll("[data-skill-instance-id]") ?? [])]
+      .some(card => card.dataset.skillInstanceId === emptyOrderSkillId);
+    if (sourceStillHasScroll || !targetHasScroll) {
+      throw new Error("The Web skill inventory did not re-render the transferred scroll under its new holder.");
     }
     console.log("Web skill-scroll transfer verified: the same instance ID moved to another character without inventing or sharing orders.");
 
