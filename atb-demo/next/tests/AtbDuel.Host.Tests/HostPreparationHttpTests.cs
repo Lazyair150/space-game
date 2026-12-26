@@ -23,7 +23,6 @@ public sealed class HostPreparationHttpTests
     };
 
     [Fact]
-    [Fact]
     public async Task Character_profile_update_is_individual_persisted_and_transcribed()
     {
         var path = Path.Combine(Path.GetTempPath(), "atb-character-profile-" + Guid.NewGuid().ToString("N") + ".json");
@@ -81,6 +80,7 @@ public sealed class HostPreparationHttpTests
         }
     }
 
+    [Fact]
     public async Task Default_host_journey_completes_two_private_drafts_then_compiles_real_battle_over_http()
     {
         var content = HostContentRuntime.Load(AppContext.BaseDirectory);
