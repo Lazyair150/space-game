@@ -97,6 +97,14 @@ if (resourceVisualStart < 0 || resourceVisualEnd < 0 ||
 console.log("Warm visual contract verified: stylesheet colors are tokenized, element markers use one accent, gradients/cold backgrounds are absent, and controls are at least 32px.");
 const ownerFacts = (hostState.view?.ownUnits ?? []).flatMap(unit => unit.domain?.stateFacts ?? []);
 if (!ownerFacts.length) throw new Error("Owner projection contains no state facts for the explicit fact/source contract.");
+if (!ownerFacts.some(fact => fact.visibility === "OwnerPrivate") ||
+    !ownerFacts.some(fact => fact.visibility === "Public")) {
+  throw new Error("Owner projection must distinguish both owner-private and public state facts: " + JSON.stringify([...new Set(ownerFacts.map(fact => fact.visibility))]));
+}
+if (!ownerFacts.some(fact => fact.causeSequence != null) &&
+    !(hostState.view?.ownUnits ?? []).some(unit => (unit.domain?.domainEvents ?? []).some(event => event.causeSequence != null))) {
+  throw new Error("State facts/domain events contain no causal references for the explicit cause-link contract.");
+}
 const ownerEventSequenceSet = new Set(viewerEvents.map(event => event.sequence));
 for (const fact of ownerFacts) {
   for (const field of ["subject", "kind", "visibility", "source", "reason"]) {
