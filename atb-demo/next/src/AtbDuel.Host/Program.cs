@@ -284,9 +284,8 @@ app.MapPost("/api/collection/skill/create", (HostSkillInstanceCreateRequest requ
 {
     if (request is null
         || request.Revision is null
-        || string.IsNullOrWhiteSpace(request.CharacterInstanceId)
         || string.IsNullOrWhiteSpace(request.DefinitionId))
-        return Results.BadRequest(new { error = "Revision, character individual ID and skill definition ID are required." });
+        return Results.BadRequest(new { error = "Revision and skill definition ID are required." });
 
     try
     {
@@ -306,9 +305,8 @@ app.MapPost("/api/collection/skill/delete", (HostSkillInstanceDeleteRequest requ
 {
     if (request is null
         || request.Revision is null
-        || string.IsNullOrWhiteSpace(request.CharacterInstanceId)
         || string.IsNullOrWhiteSpace(request.SkillInstanceId))
-        return Results.BadRequest(new { error = "Revision, character individual ID and skill instance ID are required." });
+        return Results.BadRequest(new { error = "Revision and skill instance ID are required." });
 
     try
     {
