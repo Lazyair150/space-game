@@ -927,9 +927,9 @@ public sealed class PreparationSession
                     var characterIndividualId = selection.CharacterInstanceId
                         ?? throw new InvalidOperationException("A deployed character composition is missing its persistent individual identity.");
                     var role = _roles[selection.RoleId];
-                    var hasCharacterProfile = _characterProfiles[seatIndex].TryGetValue(characterIndividualId, out var profile);
-                    var effectiveRole = hasCharacterProfile ? profile.ApplyTo(role) : role;
-                    var initialJarStocks = hasCharacterProfile ? profile.ResourceWorld?.JarStocks ?? [] : [];
+                    var characterProfile = _characterProfiles[seatIndex].GetValueOrDefault(characterIndividualId);
+                    var effectiveRole = characterProfile?.ApplyTo(role) ?? role;
+                    var initialJarStocks = characterProfile?.ResourceWorld?.JarStocks ?? [];
                     var unitId = _seatUnitOffset[seatIndex] + slotIndex + 1;
                     var domainId = new CharacterDomainId(unitId);
                     var equippedArmors = new List<ArmorEquipment>();
