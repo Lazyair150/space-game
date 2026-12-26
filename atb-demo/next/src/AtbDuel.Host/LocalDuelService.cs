@@ -34,12 +34,12 @@ public sealed class LocalDuelService : IDisposable
     private string? _draftId;
     private PlayerSide _activeSeat = PlayerSide.Player0;
 
-    public LocalDuelService(HostContentRuntime content, bool fixtureMode = false, bool hotSeat = false, ulong? initialSeed = null)
+    public LocalDuelService(HostContentRuntime content, bool fixtureMode = false, bool hotSeat = false, ulong? initialSeed = null, bool suppressCollectionWrites = false)
     {
         _content = content ?? throw new ArgumentNullException(nameof(content));
         _fixtureMode = fixtureMode;
         _hotSeat = hotSeat;
-        _characterCollection = new PlayerCharacterCollectionStore(content.Document, persistent: !_fixtureMode);
+        _characterCollection = new PlayerCharacterCollectionStore(content.Document, persistent: !_fixtureMode, suppressWrites: suppressCollectionWrites);
         _seed = initialSeed ?? DefaultSeed;
         if (_fixtureMode)
         {
@@ -65,6 +65,7 @@ public sealed class LocalDuelService : IDisposable
     {
         ArgumentNullException.ThrowIfNull(replay);
         _session?.Dispose();
+        replay._characterCollection.ResumePersistence();
         _session = replay._session;
         _preparation = replay._preparation;
         _concepts = replay._concepts;
@@ -884,8 +885,10 @@ public sealed class LocalDuelService : IDisposable
                 _content,
                 fixtureMode: false,
                 hotSeat: transcript.HotSeat,
-                initialSeed: transcript.Seed);
+                initialSeed: transcript.Seed,
+                suppressCollectionWrites: true);
             replay._transcript.BeginReplay();
+            replay.RestoreStartingCharacterOwners(transcript.Operations);
             try
             {
                 for (var index = 0; index < transcript.Operations.Count; index++)
@@ -911,6 +914,38 @@ public sealed class LocalDuelService : IDisposable
                 replay._transcript.EndReplay();
             }
         }
+    }
+
+    /// <summary>
+    /// The persistent collection may already contain the final ownership after the recorded
+    /// character transfers. Rewind only those ownership edges in the isolated replay store so
+    /// commands earlier in the transcript see the same holders they saw when recorded.
+    /// </summary>
+    private void RestoreStartingCharacterOwners(IReadOnlyList<HostTranscriptOperation> operations)
+    {
+        foreach (var operation in operations.Reverse().Where(item => item.Op == "collection.transfer"))
+        {
+            var from = operation.FromSeat
+                ?? throw new InvalidOperationException("Transcript character transfer is missing its source seat.");
+            var to = operation.ToSeat
+                ?? throw new InvalidOperationException("Transcript character transfer is missing its target seat.");
+            var characterId = operation.CharacterInstanceId
+                ?? throw new InvalidOperationException("Transcript character transfer is missing its individual id.");
+
+            if (_characterCollection.TryGet(to, characterId, out _))
+            {
+                _characterCollection.TransferOwner(to, from, characterId);
+            }
+            else if (!_characterCollection.TryGet(from, characterId, out _))
+            {
+                throw new InvalidOperationException($"Transcript character '{characterId}' is not owned by either transfer seat.");
+            }
+        }
+
+        // The constructor restored inventories for the collection's final owners. Rebuild the
+        // preparation projection after rewinding ownership, before replaying any recorded command.
+        _preparation = CreatePreparation();
+        RestoreSkillInventories();
     }
 
     private static void ReplayTranscriptOperation(
