@@ -1041,6 +1041,10 @@ try {
     if (battleState.concepts?.ids?.phaseGraph !== "duel-flow" || battleState.view.battle.phase !== "duel") {
       throw new Error("Custom phase graph did not flow through to the live MatchSnapshot phase id: " + JSON.stringify({ concepts: battleState.concepts, phase: battleState.view.battle.phase }));
     }
+    const phasePillText = document.querySelector("#phasePill")?.textContent ?? "";
+    if (!phasePillText.includes("duel")) {
+      throw new Error("Battle phase label did not fall back to the custom MatchSnapshot phase id: " + phasePillText);
+    }
     const phaseReplay = await (await fetch("/api/replay")).json();
     if (phaseReplay.context?.phaseGraphId !== "duel-flow" ||
         !phaseReplay.context.phaseNodes?.some(node => node.id === "duel" && node.name === "对决")) {
