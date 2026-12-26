@@ -257,6 +257,38 @@ try {
   if (!boot.telemetryMetrics || boot.battlefieldPositions !== 6 || !boot.positionActionButtons || !boot.planText || !boot.buttonText || boot.buttonPlan !== chosenCandidate.skillOrderInstanceId || boot.buttonInstance !== chosenCandidate.skillInstanceId || !boot.reserveSkillSection || !boot.roleIdentity) throw new Error("Frontend did not render the exact skill plan and full role/current/reserve identity details selected by the Host: " + JSON.stringify({ boot, chosenCandidate }));
   console.log("Browser rendered selected skill plan: " + boot.buttonText + " / " + boot.planText);
 
+  const extensionFallback = await evaluate(`(async () => {
+    const originalBaseContext = battleUi.baseContext;
+    const originalRevision = state.view.battle.revision;
+    battleUi.baseContext = null;
+    state.availableActions = [...(state.availableActions ?? []), { actionId: "custom.future-action" }];
+    renderActionPanel();
+    const extensionButton = [...document.querySelectorAll("#actionPanel button[data-extension-action]")]
+      .find(button => button.textContent.includes("custom.future-action"));
+    if (!extensionButton) throw new Error("An unrecognized Authority action id was not rendered as a raw extension candidate.");
+    extensionButton.click();
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline &&
+        (busy || (state.availableActions ?? []).some(candidate => candidate.actionId === "custom.future-action"))) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    const result = {
+      beforeRevision: originalRevision,
+      afterRevision: state.view.battle.revision,
+      notice: document.querySelector("#notice")?.textContent ?? "",
+      candidateStillInjected: (state.availableActions ?? []).some(candidate => candidate.actionId === "custom.future-action")
+    };
+    battleUi.baseContext = originalBaseContext;
+    renderActionPanel();
+    return result;
+  })()`);
+  if (extensionFallback.beforeRevision !== extensionFallback.afterRevision ||
+      extensionFallback.candidateStillInjected ||
+      !extensionFallback.notice.includes("UnknownAction")) {
+    throw new Error("Unknown action fallback did not render and forward the raw id to Authority without mutating battle state: " + JSON.stringify(extensionFallback));
+  }
+  console.log("Unknown action fallback verified: custom.future-action rendered verbatim, forwarded to Authority, rejected as UnknownAction, and left battle revision unchanged.");
+
   const expectedDomainCauseLinks = (hostState.view?.ownUnits ?? []).reduce((sum, unit) =>
     sum + (unit.domain?.stateFacts ?? []).filter(fact => fact.causeSequence != null).length
         + (unit.domain?.domainEvents ?? []).filter(event => event.causeSequence != null).length, 0);

@@ -3284,6 +3284,25 @@ async function submitComposer() {
   }
 }
 
+async function submitExtensionCandidate(candidate) {
+  if (!candidate?.actionId || busy || isPublicView()) return;
+  const previousRevision = state?.view?.battle?.revision;
+  const step = {
+    actionId: candidate.actionId,
+    targetUnitId: candidate.targetUnitId ?? null,
+    targetPositionId: candidate.targetPositionId ?? null,
+    optionId: candidate.optionId ?? null,
+    optionVersion: candidate.optionVersion ?? null,
+    skillInstanceId: candidate.skillInstanceId ?? null,
+    skillOrderInstanceId: candidate.skillOrderInstanceId ?? null,
+  };
+  await submitIntent({ kind: "SubmitPlan", plan: { steps: [step] } });
+  if (state?.view?.battle?.revision !== previousRevision) {
+    resetComposerState();
+    render();
+  }
+}
+
 function onActionPanelClick(event) {
   if (isPublicView()) return;
   const target = event.target;
@@ -3304,6 +3323,12 @@ function onActionPanelClick(event) {
   }
   if (button.id === "submitPlanBtn") {
     void submitComposer();
+    return;
+  }
+  if (button.dataset.extensionAction != null) {
+    const candidate = battleUi.extensionCandidates?.[Number(button.dataset.extensionAction)];
+    if (!candidate?.actionId) return;
+    void submitExtensionCandidate(candidate);
     return;
   }
   const composer = battleUi.composer;
@@ -3638,6 +3663,18 @@ function renderActionPanel() {
 
   const combatCtx = combatOptionContext();
   const combatCandidates = combatCtx.candidates ?? [];
+  const knownActionIds = new Set(["prep.swap", "prep.switch", "combat.attack", "combat.use_skill"]);
+  const extensionContext = baseContext();
+  battleUi.extensionCandidates = (extensionContext.candidates ?? [])
+    .filter(candidate => candidate.actionId && !knownActionIds.has(candidate.actionId));
+  const extensionHtml = battleUi.extensionCandidates.map((candidate, index) => {
+    const targetLabel = candidate.targetUnitId != null
+      ? " → " + unitLabelFor(candidate.targetUnitId, extensionContext.view)
+      : candidate.targetPositionId
+        ? " → " + candidate.targetPositionId
+        : "";
+    return `<button type="button" class="btn subtle" data-extension-action="${index}"${disabled}>${htmlEscape(candidate.actionId + targetLabel)}</button>`;
+  }).join("");
   const attackCandidates = combatCandidates.filter((candidate) => candidate.actionId === "combat.attack");
   const skillCandidates = combatCandidates.filter((candidate) => candidate.actionId === "combat.use_skill");
   let combatHtml = `<button type="button" class="btn subtle ${composer.combat == null ? "sel" : ""}" data-combat-kind="None"${disabled}>无交战操作</button>`;
@@ -3710,6 +3747,7 @@ function renderActionPanel() {
       <div class="lock-title"><span>③ 交战锁（至多一项）</span><span class="sub">攻击 / 技能互斥；技能由其技能实例的订单槽交付触发</span></div>
       <div class="option-row">${combatHtml}</div>
     </div>
+    ${extensionHtml ? `<div class="lock-group"><div class="lock-title"><span>扩展能力端口</span><span class="sub">由 Authority 提供；保留原始 action id 并直接转发候选参数</span></div><div class="option-row">${extensionHtml}</div></div>` : ""}
     ${renderPreviewBox()}
     <div class="draft-actions">
       <button type="button" class="btn subtle" id="undoDraftBtn"${historyDisabled}>撤销草稿改动</button>
