@@ -92,6 +92,7 @@ public sealed class CharacterCollectionArchiveTests
             {
                 var node = JsonNode.Parse(json)!;
                 node["schemaVersion"] = 4;
+                node.Remove("compositions");
                 foreach (var character in node["characters"]!.AsArray())
                     character!.AsObject().Remove("profile");
                 return node.ToJsonString();
@@ -129,6 +130,7 @@ public sealed class CharacterCollectionArchiveTests
             await SeedArchiveAsync(path);
             var node = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
             node["schemaVersion"] = 5;
+            node.Remove("compositions");
             var seatInventories = node["seatSkillInventories"]!.AsArray();
             var player0Inventory = seatInventories.Single(item => item!["owner"]!.GetValue<string>() == "Player0")!;
             var instances = player0Inventory["instances"]!.AsArray();
@@ -163,6 +165,61 @@ public sealed class CharacterCollectionArchiveTests
             Assert.Equal(7, migrated["schemaVersion"]!.GetValue<int>());
             Assert.Null(migrated["characterSkillLibraries"]);
             Assert.Equal(2, migrated["seatSkillInventories"]!.AsArray().Count);
+        }
+        finally
+        {
+            Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task Schema_six_inline_loadout_migrates_to_independent_composition_record()
+    {
+        var path = NewPath("atb-composition-migration-");
+        try
+        {
+            await SeedArchiveAsync(path);
+            var node = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            node["schemaVersion"] = 6;
+            node.Remove("compositions");
+
+            var player0 = node["characters"]!.AsArray()
+                .First(item => item!["owner"]!.GetValue<string>() == "Player0")!;
+            var characterId = player0["characterInstanceId"]!.GetValue<string>();
+            var roleId = player0["roleId"]!.GetValue<string>();
+            var seatInventory = node["seatSkillInventories"]!.AsArray()
+                .Single(item => item!["owner"]!.GetValue<string>() == "Player0")!;
+            var skillId = seatInventory["instances"]![0]!["id"]!["value"]!.GetValue<string>();
+            player0["loadout"] = new JsonObject
+            {
+                ["roleId"] = roleId,
+                ["cell"] = 0,
+                ["currentWeaponId"] = null,
+                ["reserveWeaponId"] = null,
+                ["characterSkillInstanceIds"] = new JsonArray(skillId),
+                ["currentWeaponSkillInstanceIds"] = new JsonArray(),
+                ["reserveWeaponSkillInstanceIds"] = new JsonArray(),
+                ["characterInstanceId"] = characterId,
+                ["currentWeaponInstanceId"] = null,
+                ["reserveWeaponInstanceId"] = null,
+                ["armorIds"] = new JsonArray(),
+            };
+            File.WriteAllText(path, node.ToJsonString());
+
+            using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
+            var state = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
+            var projected = Assert.Single(state!.CharacterCollection!.Characters,
+                character => character.CharacterInstanceId == characterId);
+            Assert.Equal([skillId], projected.Loadout!.CharacterSkillInstanceIds);
+
+            var migrated = JsonNode.Parse(File.ReadAllText(path))!;
+            Assert.Equal(7, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Null(migrated["characters"]!.AsArray()
+                .Single(item => item!["characterInstanceId"]!.GetValue<string>() == characterId)!["loadout"]);
+            var composition = Assert.Single(migrated["compositions"]!.AsArray());
+            Assert.Equal(characterId, composition!["characterInstanceId"]!.GetValue<string>());
+            Assert.Equal(skillId,
+                composition["selection"]!["characterSkillInstanceIds"]![0]!.GetValue<string>());
         }
         finally
         {
