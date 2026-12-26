@@ -718,7 +718,7 @@ internal sealed class PlayerCharacterCollectionStore
             SeedStarterCharacters();
         }
 
-        if (document.SchemaVersion == CurrentSchemaVersion)
+        if (document.SchemaVersion >= 8)
         {
             var loadedWeaponOwners = new HashSet<PlayerSide>();
             var claimedWeaponInstanceIds = new HashSet<WeaponInstanceId>();
@@ -730,7 +730,7 @@ internal sealed class PlayerCharacterCollectionStore
                     continue;
                 }
 
-                var library = new WeaponLibrary();
+                var seeds = new List<WeaponInstanceSeed>();
                 foreach (var weapon in persisted.Instances ?? [])
                 {
                     if (weapon is null
@@ -742,17 +742,21 @@ internal sealed class PlayerCharacterCollectionStore
                         PreserveArchive("archive.weaponInstance.unknownOrInvalid");
                         continue;
                     }
-                    try
-                    {
-                        library = library.Add(new WeaponInstance(
-                            new WeaponInstanceId(weapon.InstanceId), definition, _weaponSkillRegistries[persisted.Owner]));
-                    }
-                    catch (ArgumentException)
-                    {
-                        PreserveArchive("archive.weaponInstance.duplicateOrInvalid");
-                    }
+                    seeds.Add(new WeaponInstanceSeed(
+                        new WeaponInstanceId(weapon.InstanceId),
+                        definition,
+                        weapon.SkillSlotInstanceIds ?? []));
                 }
-                _weaponInventories[persisted.Owner] = library;
+                try
+                {
+                    RebuildWeaponInventory(persisted.Owner, seeds);
+                }
+                catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+                {
+                    PreserveArchive("archive.weaponInventory.skillSlotsInvalid");
+                    _weaponInventories[persisted.Owner] = new WeaponLibrary();
+                    _weaponSkillRegistries[persisted.Owner] = new SkillInstallationRegistry();
+                }
             }
 
             foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
@@ -779,10 +783,22 @@ internal sealed class PlayerCharacterCollectionStore
             }
         }
 
+        if (migratedWeaponSkillSchema)
+            MigrateWeaponSkillSlotsFromCompositions();
+        else
+        {
+            foreach (var pair in _compositions)
+            {
+                if ((pair.Value.CurrentWeaponSkillInstanceIds?.Count ?? 0) > 0
+                    || (pair.Value.ReserveWeaponSkillInstanceIds?.Count ?? 0) > 0)
+                    PreserveArchive("archive.composition.weaponSkillsEmbedded");
+            }
+        }
+
         ValidateCompositionSkillReferences();
         ValidateCompositionWeaponReferences();
         ReconcileSkillInventories();
-        if ((migratedProfileSchema || migratedSkillInventorySchema || migratedCompositionSchema || migratedWeaponInventorySchema) && !_archivePreserved)
+        if ((migratedProfileSchema || migratedSkillInventorySchema || migratedCompositionSchema || migratedWeaponInventorySchema || migratedWeaponSkillSchema) && !_archivePreserved)
             Save();
     }
 
