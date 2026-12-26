@@ -1028,10 +1028,36 @@ try {
     await sleep(300);
     worldlessCard = [...document.querySelectorAll(".roster-slot")][0];
     const worldlessResourceText = worldlessCard.textContent;
-    if (!worldlessResourceText.includes("未启用资源域") ||
-        worldlessResourceText.includes("生产器库") || worldlessResourceText.includes("工作台库") ||
-        worldlessCard.querySelectorAll(".library-add").length > 0) {
-      throw new Error("Worldless role still renders resource-module controls instead of a single absent-domain state: " + worldlessResourceText);
+    const worldlessAdds = [...worldlessCard.querySelectorAll(".library-add")];
+    if (!worldlessResourceText.includes("当前角色没有资源域") || worldlessAdds.length !== 2) {
+      throw new Error("Worldless role must show independent producer/workbench configuration controls while identifying the absent runtime domain: " + worldlessResourceText);
+    }
+    for (const add of worldlessAdds) {
+      const select = add.querySelector("select");
+      const action = add.querySelector("button");
+      if (!select?.options.length || !action || action.disabled) {
+        throw new Error("Worldless role cannot add an independent resource module from its library.");
+      }
+      select.selectedIndex = 0;
+      action.click();
+      await sleep(150);
+      worldlessCard = [...document.querySelectorAll(".roster-slot")][0];
+    }
+    const saveWorldlessModules = [...worldlessCard.querySelectorAll("button")].find(node => node.textContent.trim() === "保存此槽位");
+    if (!saveWorldlessModules || saveWorldlessModules.disabled) {
+      throw new Error("Worldless role's independent resource-module composition cannot be saved.");
+    }
+    saveWorldlessModules.click();
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      current = await (await fetch("/api/state")).json();
+      const saved = current.preparation?.view?.draftSlots?.[0];
+      if ((saved?.producers ?? []).length === 1 && (saved?.workbenches ?? []).length === 1) break;
+      await sleep(100);
+    }
+    const worldlessSaved = current?.preparation?.view?.draftSlots?.[0];
+    if ((worldlessSaved?.producers ?? []).length !== 1 || (worldlessSaved?.workbenches ?? []).length !== 1) {
+      throw new Error("Worldless role's producer/workbench instances did not persist independently: " + JSON.stringify(worldlessSaved));
     }
 
     // A resource-enabled role may also legally have empty producer and workbench compositions.
@@ -1074,7 +1100,7 @@ try {
       throw new Error("Empty producer/workbench composition did not persist in the preparation projection: " + JSON.stringify(emptyResourceSlot));
     }
     await sleep(500);
-    console.log("Empty composition verified: a resource-enabled role saved zero producers and zero workbenches; a worldless role separately exposed no resource domain.");
+    console.log("Resource composition verified: worldless roles can persist independent producer/workbench instances without a resource domain; resource-enabled roles can also save empty module compositions.");
 
     // Empty order composition is valid for an owned skill instance, even when the character remains deployed.
     resourceCard = [...document.querySelectorAll(".roster-slot")][1];
