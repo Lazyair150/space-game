@@ -1802,7 +1802,6 @@ async function createSkillInstance(characterInstanceId, definitionId) {
   try {
     state = await requestJson(API.createSkillInstance, {
       revision: view.revision,
-      characterInstanceId,
       definitionId,
     });
     prepEditing = {};
@@ -1823,7 +1822,6 @@ async function deleteSkillInstance(characterInstanceId, skillInstanceId) {
   try {
     state = await requestJson(API.deleteSkillInstance, {
       revision: view.revision,
-      characterInstanceId,
       skillInstanceId,
     });
     prepEditing = {};
