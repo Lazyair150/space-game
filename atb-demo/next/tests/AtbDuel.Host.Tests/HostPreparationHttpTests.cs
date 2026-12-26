@@ -797,7 +797,6 @@ public sealed class HostPreparationHttpTests
                 && slot.RoleId == candidate.RoleId);
     }
 
-    [Fact]
     private static Pick[] ChooseRoster(HostStateDto state, int seatIndex, bool reverseRoles)
     {
         var catalog = Assert.IsType<HostPreparationDto>(state.Preparation);
