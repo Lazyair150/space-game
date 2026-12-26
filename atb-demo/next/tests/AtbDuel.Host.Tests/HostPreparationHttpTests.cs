@@ -420,8 +420,8 @@ public sealed class HostPreparationHttpTests
                 var resourceZone = Assert.Single(own.Domain.World!.Zones, zone => zone.Zone == 0);
                 Assert.Equal(initialJarStocks.Length, resourceZone.Jars.Count);
                 Assert.Equal(
-                    initialJarStocks.Select(stock => stock.ShapeId).OrderBy(id => id, StringComparer.Ordinal),
-                    resourceZone.Jars.Select(jar => jar.Shape).OrderBy(id => id, StringComparer.Ordinal));
+                    initialJarStocks.Select(stock => content.Document.Shapes.Get(new ShapeId(stock.ShapeId)).Name).OrderBy(name => name, StringComparer.Ordinal),
+                    resourceZone.Jars.Select(jar => jar.Shape).OrderBy(name => name, StringComparer.Ordinal));
                 Assert.Contains(resourceZone.Jars, jar => jar.Liquid == (int)LiquidKind.Empty);
                 Assert.Contains(resourceZone.Jars, jar => jar.Liquid == (int)LiquidKind.Yin);
                 Assert.Contains(resourceZone.Jars, jar => jar.Liquid == (int)LiquidKind.Yang);

@@ -75,7 +75,7 @@ public sealed class V3DomainBackendTests
         var resource = snapshot.Zones.Single(zone => zone.Zone == 0);
         Assert.Equal(5, domain.CaptureResource().JarCount);
         Assert.Equal(
-            new[] { "earth", "fire", "metal", "water", "wood" },
+            DomainFixtures.Shapes.Shapes.Select(shape => shape.Name).OrderBy(shape => shape, StringComparer.Ordinal),
             resource.Jars.Select(jar => jar.Shape).OrderBy(shape => shape, StringComparer.Ordinal));
         Assert.Contains(resource.Jars, jar => jar.Liquid == LiquidKind.Empty);
         Assert.Contains(resource.Jars, jar => jar.Liquid == LiquidKind.Yin);
