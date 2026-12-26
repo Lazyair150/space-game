@@ -861,6 +861,14 @@ const DOMAIN_EVENT_KINDS = {
 const ABILITY_SOURCE_KINDS = { WeaponSkill: "武器技能", OrderSkill: "订单技能" };
 const STATE_FACT_VISIBILITIES = { OwnerPrivate: "仅拥有者", Public: "公开" };
 
+function appendCauseReference(root, sequence) {
+  if (sequence == null) return;
+  const link = button(`起因 #${sequence}`, () => focusEventRow(sequence), "cause-link");
+  link.dataset.causeSequence = String(sequence);
+  root.appendChild(document.createTextNode(" · "));
+  root.appendChild(link);
+}
+
 function appendOntologyDetails(root, own) {
   const facts = own?.domain?.stateFacts ?? [];
   const slots = own?.domain?.registeredSlots ?? [];
@@ -877,13 +885,13 @@ function appendOntologyDetails(root, own) {
     const stageDetail = fact.kind === "OrderStage"
       ? ` · 阶段状态 ${orderStageLabel(fact.stage)} · 阶段 ${(fact.stageIndex ?? 0) + 1} ${fact.stageName ?? "-"}${fact.stageOk ? "（通过）" : "（未通过）"} · 调度步 ${fact.schedulerTick ?? "-"}`
       : "";
-    body.appendChild(
-      el(
-        "div",
-        "detail-line small",
-        `事实 ${fact.subject} · ${kind} = ${fact.value ? "真" : "假"}${stageDetail} · 来源 ${fact.source} · 原因 ${fact.reason}${fact.causeSequence != null ? ` · 起因流事件 #${fact.causeSequence}` : ""} · rev ${fact.revision} · tick ${fact.tick} · ${visibility}`
-      )
-    );
+    const factLine = el("div", "detail-line small");
+    factLine.appendChild(document.createTextNode(
+      `事实 ${fact.subject} · ${kind} = ${fact.value ? "真" : "假"}${stageDetail} · 来源 ${fact.source} · 原因 ${fact.reason}`
+    ));
+    appendCauseReference(factLine, fact.causeSequence);
+    factLine.appendChild(document.createTextNode(` · rev ${fact.revision} · tick ${fact.tick} · ${visibility}`));
+    body.appendChild(factLine);
   }
   for (const slot of slots) {
     const kind = REGISTRY_RECORD_KINDS[slot.kind] ?? slot.kind;
@@ -922,13 +930,12 @@ function appendOntologyDetails(root, own) {
     if (domainEvent.feasible != null) extra.push(domainEvent.feasible ? "可执行" : `不可执行${domainEvent.errorCode ? " " + domainEvent.errorCode : ""}`);
     if (domainEvent.assemblyVersion != null) extra.push(`装配版本 ${domainEvent.assemblyVersion}`);
     if (domainEvent.detail) extra.push(domainEvent.kind === "ResourceDelivered" ? producerOutputLabel(domainEvent.detail) : domainEvent.detail);
-    body.appendChild(
-      el(
-        "div",
-        "detail-line small",
-        `域事件 #${domainEvent.sequence} · ${kind}${extra.length ? " · " + extra.join(" · ") : ""}${domainEvent.causeSequence != null ? ` · 起因流事件 #${domainEvent.causeSequence}` : ""}`
-      )
-    );
+    const eventLine = el("div", "detail-line small");
+    eventLine.appendChild(document.createTextNode(
+      `域事件 #${domainEvent.sequence} · ${kind}${extra.length ? " · " + extra.join(" · ") : ""}`
+    ));
+    appendCauseReference(eventLine, domainEvent.causeSequence);
+    body.appendChild(eventLine);
   }
   details.appendChild(body);
   root.appendChild(details);
