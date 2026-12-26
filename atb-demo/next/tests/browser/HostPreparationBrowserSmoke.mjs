@@ -784,16 +784,26 @@ try {
     clickTopTab("个体与组成");
     clickSubTab("资源模块");
     await sleep(350);
-    const worldlessResourceText = slotCard().textContent;
-    if (!worldlessResourceText.includes("未启用资源域") || worldlessResourceText.includes("无生产器模块") || worldlessResourceText.includes("无工作台模块")) {
+    let worldlessCard = [...document.querySelectorAll(".roster-slot")][0];
+    const editWorldless = [...worldlessCard.querySelectorAll("button")].find(node => node.textContent.trim() === "修改此槽位");
+    if (!editWorldless) throw new Error("Worldless role does not expose its composition editor.");
+    editWorldless.click();
+    await sleep(300);
+    worldlessCard = [...document.querySelectorAll(".roster-slot")][0];
+    const worldlessResourceText = worldlessCard.textContent;
+    if (!worldlessResourceText.includes("未启用资源域") ||
+        worldlessResourceText.includes("生产器库") || worldlessResourceText.includes("工作台库") ||
+        worldlessCard.querySelectorAll(".library-add").length > 0) {
       throw new Error("Worldless role still renders resource-module controls instead of a single absent-domain state: " + worldlessResourceText);
     }
 
     // A resource-enabled role may also legally have empty producer and workbench compositions.
-    clickTopTab("个体与组成");
-    clickSubTab("资源模块");
-    await sleep(350);
     let resourceCard = [...document.querySelectorAll(".roster-slot")][1];
+    const editResourceRole = [...resourceCard.querySelectorAll("button")].find(node => node.textContent.trim() === "修改此槽位");
+    if (!editResourceRole) throw new Error("Resource-enabled role does not expose its composition editor.");
+    editResourceRole.click();
+    await sleep(300);
+    resourceCard = [...document.querySelectorAll(".roster-slot")][1];
     let producerSection = [...resourceCard.querySelectorAll(".loadout-section")]
       .find(section => section.querySelector(".loadout-head b")?.textContent.startsWith("生产器"));
     let clearProducers = [...(producerSection?.querySelectorAll("button") ?? [])].find(node => node.textContent.trim() === "清空");
@@ -829,16 +839,21 @@ try {
     console.log("Empty composition verified: a resource-enabled role saved zero producers and zero workbenches; a worldless role separately exposed no resource domain.");
 
     // Empty order composition is valid for an owned skill instance, even when the character remains deployed.
-    clickTopTab("个体与组成");
+    resourceCard = [...document.querySelectorAll(".roster-slot")][1];
+    const reopenSkillEditor = [...resourceCard.querySelectorAll("button")].find(node => node.textContent.trim() === "修改此槽位");
+    if (!reopenSkillEditor) throw new Error("Resource-enabled role cannot reopen its skill composition editor.");
+    reopenSkillEditor.click();
+    await sleep(300);
     clickSubTab("技能与订单");
     await sleep(350);
-    let emptyOrderSkill = [...document.querySelectorAll(".loadout-item[data-skill-instance-id]")]
+    resourceCard = [...document.querySelectorAll(".roster-slot")][1];
+    let emptyOrderSkill = [...resourceCard.querySelectorAll(".loadout-item[data-skill-instance-id]")]
       .find(card => card.querySelector(".skill-order-card"));
     if (!emptyOrderSkill) throw new Error("No owned skill instance with an order was available for the empty-order test.");
     const emptyOrderSkillId = emptyOrderSkill.dataset.skillInstanceId;
     let deletedOrderCount = 0;
     while (deletedOrderCount < 12) {
-      emptyOrderSkill = [...document.querySelectorAll(".loadout-item[data-skill-instance-id]")]
+      emptyOrderSkill = [...resourceCard.querySelectorAll(".loadout-item[data-skill-instance-id]")]
         .find(card => card.dataset.skillInstanceId === emptyOrderSkillId);
       const deleteOrder = [...(emptyOrderSkill?.querySelectorAll("button") ?? [])].find(node => node.textContent.trim() === "删除订单");
       if (!deleteOrder) break;
@@ -846,7 +861,7 @@ try {
       deletedOrderCount++;
       await sleep(300);
     }
-    emptyOrderSkill = [...document.querySelectorAll(".loadout-item[data-skill-instance-id]")]
+    emptyOrderSkill = [...resourceCard.querySelectorAll(".loadout-item[data-skill-instance-id]")]
       .find(card => card.dataset.skillInstanceId === emptyOrderSkillId);
     if (!emptyOrderSkill?.textContent.includes("订单槽为空：尚未配置订单，技能当前不会触发。")) {
       throw new Error("An owned skill instance with no orders is not shown as a legal empty order slot.");
