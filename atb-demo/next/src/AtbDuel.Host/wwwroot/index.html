@@ -143,12 +143,32 @@
     <section class="panel timeline-panel" id="timelinePanel">
       <div class="panel-head">
         <div>
-          <div class="eyebrow">事实与因果 / 公开事件流</div>
+          <div class="eyebrow">事实与因果 / 当前视角事件流</div>
           <h2>因果与事件</h2>
+          <p class="helper timeline-intro">搜索事件内容、单位、订单或修订坐标；因果链接仍只定位当前视角可见的起因。</p>
         </div>
-        <span class="pill" id="eventCountPill">0 条</span>
+        <span class="pill" id="eventCountPill" aria-live="polite">0 条</span>
       </div>
-      <div id="eventLog" class="event-log"></div>
+      <div class="timeline-tools" role="search" aria-label="筛选战斗事件">
+        <label class="timeline-search">
+          <span class="sr-only">搜索事件</span>
+          <input id="eventSearch" type="search" placeholder="搜索事件、单位、订单、Tick…" autocomplete="off" />
+        </label>
+        <label class="timeline-filter">
+          <span class="sr-only">事件类型</span>
+          <select id="eventCategoryFilter" aria-label="事件类型">
+            <option value="all">全部类型</option>
+            <option value="combat">战斗与行动</option>
+            <option value="orders">订单与模块</option>
+            <option value="system">阶段与系统</option>
+          </select>
+        </label>
+        <label class="timeline-follow">
+          <input id="eventFollowLatest" type="checkbox" checked />
+          <span>跟随最新</span>
+        </label>
+      </div>
+      <div id="eventLog" class="event-log" role="region" aria-label="战斗事件时间线" tabindex="0"></div>
     </section>
   </aside>
 </main>
