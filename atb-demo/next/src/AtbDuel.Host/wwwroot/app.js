@@ -818,13 +818,20 @@ function appendOrderStageSummary(root, domain) {
   }
 }
 
+function describeDamagePanel(weapon) {
+  const components = weapon?.damagePanel ?? [];
+  return components.length
+    ? components.map((component) => `${prepChannelName(component.channel)} ${component.amount}`).join(" + ")
+    : "未提供伤害面板";
+}
+
 function describeWeapon(weapon) {
   const mode = weapon.targetMode === "Group"
     ? `至多 ${weapon.maxTargets} 个目标`
     : weapon.targetMode === "Random"
       ? `随机 ${weapon.maxTargets} 个目标`
       : "单个目标";
-  return `${weapon.id} · 类别 ${weapon.categoryId} · 伤害 ${weapon.damagePerHit}×${weapon.hitCount} · 物理系数 ${weapon.physicalCoefficientBasisPoints ?? 0}bp · 魔法系数 ${weapon.magicCoefficientBasisPoints ?? 0}bp · 射速修正 ${weapon.tickModifier} · 射程 ${weapon.range} · ${mode}`;
+  return `${weapon.id} · 类别 ${weapon.categoryId} · 伤害面板 ${describeDamagePanel(weapon)} · 段数 ${weapon.hitCount} · 物理系数 ${weapon.physicalCoefficientBasisPoints ?? 0}bp · 魔法系数 ${weapon.magicCoefficientBasisPoints ?? 0}bp · 射速修正 ${weapon.tickModifier} · 射程 ${weapon.range} · ${mode}`;
 }
 
 function describeModuleParameters(module) {
@@ -2330,9 +2337,9 @@ function buildCharacterProfile(prep, profile) {
       continue;
     }
     weapons.appendChild(el("div", "loadout-sub", `${entry.title}：${weapon.name}（${weapon.id}） · 武器个体 ${entry.instanceId}`));
-    const wpanel = (weapon.damagePanel ?? []).map((c) => `${prepChannelName(c.channel)} ${c.amount}`).join(" + ") || `${weapon.damagePerHit}`;
+    const wpanel = describeDamagePanel(weapon);
     const wkind = weapon.attackKind === "Magic" ? "魔法" : "物理";
-    weapons.appendChild(el("div", "loadout-sub", `  属性：${wkind} · 面板 ${wpanel}（B=${weapon.damagePerHit}） · 系数 k ${((weapon.attackKind === "Magic" ? weapon.magicCoefficientBasisPoints : weapon.physicalCoefficientBasisPoints) ?? 0) / 10000} · 段数 ${weapon.hitCount} · 射程 ${weapon.range} · 目标模式 ${weapon.targetMode} · 节拍修正 ${weapon.tickModifier >= 0 ? "+" : ""}${weapon.tickModifier} · 技能槽容量 ${weapon.skillSlotCapacity ?? 0}`));
+    weapons.appendChild(el("div", "loadout-sub", `  属性：${wkind} · 面板 ${wpanel} · 系数 k ${((weapon.attackKind === "Magic" ? weapon.magicCoefficientBasisPoints : weapon.physicalCoefficientBasisPoints) ?? 0) / 10000} · 段数 ${weapon.hitCount} · 射程 ${weapon.range} · 目标模式 ${weapon.targetMode} · 节拍修正 ${weapon.tickModifier >= 0 ? "+" : ""}${weapon.tickModifier} · 技能槽容量 ${weapon.skillSlotCapacity ?? 0}`));
     weapons.appendChild(el("div", "loadout-sub", `  已安装武器技能：${entry.skillIds.length ? entry.skillIds.join("、") : "无（空槽）"}`));
   }
   box.appendChild(weapons);
@@ -3535,7 +3542,7 @@ function renderPreviewBox() {
     const ownActor = combatCtx.view?.ownUnits?.find((unit) => unit.unitId === battleUi.pendingId);
     const profile = ownActor?.currentWeapon;
     const profileText = profile
-      ? `（${profile.targetMode === "Group" ? "群体" : profile.targetMode === "Random" ? "随机" : "单体"} 射程${profile.range}，${profile.hitCount}×${profile.damagePerHit}）`
+      ? `（${profile.targetMode === "Group" ? "群体" : profile.targetMode === "Random" ? "随机" : "单体"} 射程${profile.range}，伤害面板 ${describeDamagePanel(profile)}，段数 ${profile.hitCount}）`
       : "";
     lines.push(`<div class="preview-line"><b>交战视角：</b>格位 ${actor.cell} · 当前武器 ${htmlEscape(weapon)}${htmlEscape(profileText)}</div>`);
   }
