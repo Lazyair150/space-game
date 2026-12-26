@@ -1,0 +1,268 @@
+# ATB 独立个体目标领域模型与迁移方案
+
+> 对应任务纲领：`docs/ATB独立个体与组合系统任务指导纲领.md`
+> 依据审计：`docs/ATB独立个体模型审计与迁移矩阵.md`
+> 设计状态：阶段 1 初版目标模型；按现有代码复用与用户已明确要求制定。
+> 范围：ATB；不涉及 V3。
+
+---
+
+## 1. 核心架构决定
+
+不重建已经存在的 WeaponInstance / ArmorInstance / SkillInstance / SkillLibrary / SkillInstallationRegistry / WeaponComposition / ArmorComposition / RoleInstance。应将它们作为领域模型基础，把目前缺失的持久化个体状态、统一库存、宿主装配关系、Authority 验证和 Web 编辑工作流接通。
+
+系统分为六个相互独立的层次：
+
+1. **Definition**：共享原型，只提供创建默认值和类型能力，不承载某个玩家个体的改动。
+2. **Instance**：有稳定 ID 的玩家拥有个体，拥有独立可编辑状态和生命周期。
+3. **Inventory**：按玩家/席位持有不同类型的实例，不依附角色。
+4. **Composition**：以实例 ID 建立装配关系，角色、武器、技能分别作为宿主或成员。
+5. **Deployment**：角色个体进入战斗席位和阵位的关系，与个体身份、库存归属分离。
+6. **Effective Battle State**：Authority 从角色本体属性、装配实例与规则编译出的有效战斗状态。
+
+关系概览：
+
+```text
+PlayerInventory
+  ├─ CharacterInstance*
+  ├─ WeaponInstance*
+  ├─ ArmorInstance*
+  └─ SkillInstance*
+
+CharacterInstance
+  └─ CharacterProfile (editable intrinsic values)
+  └─ CharacterComposition
+       ├─ WeaponInstanceId* ──> WeaponInstance
+       ├─ ArmorInstanceId*  ──> ArmorInstance
+       └─ SkillSlot ─────────> SkillInstanceId
+
+WeaponInstance
+  └─ WeaponProfile (editable instance values)
+  └─ SkillSlot ─────────────> SkillInstanceId
+
+SkillInstance
+  └─ Orders (instance-owned order configurations)
+
+Deployment
+  └─ CharacterInstanceId + roster slot + battlefield position
+
+Authority Compile
+  └─ Character/Weapon/Armor/Skill instance references
+       + base profile
+       + equipment modifiers
+       + combat context
+       -> frozen effective battle snapshot
+```
+
+## 2. 实例与模板模型
+
+### 2.1 CharacterInstance
+
+当前 `CharacterInstance` 只有 ID、RoleDefinitionId、Name。目标是在该持久身份上关联一个完整的 `CharacterProfile`（或将该 Profile 纳入 CharacterInstance 的状态值），至少包含：
+
+- 基础生命/耐久值；
+- 基础行动读条参数（当前模板字段 `BaseTick`）；
+- 基础攻击/战斗通道参数；
+- 阴阳属性；
+- 五行/JAR 属性；
+- 个体资源区容量；
+- 允许使用的武器类型集合；
+- 角色技能槽容量；
+- 其他当前 RoleCoreDefinition 中属于角色本体、且用户可以编辑的字段。
+
+创建个体时，将所选 RoleCoreDefinition 的默认值复制为该个体的初始 Profile。编辑个体只修改自己的 Profile，不回写共享 Definition；同模板创建的两个角色必须可独立修改。
+
+角色 ID、模板来源 ID、实例名称、Profile、装配关系、库存归属分开保存。更改角色名称或 Profile 不改变 CharacterInstanceId。
+
+**属性映射约束：**
+- `RoleCoreDefinition.BaseTick` 是现有角色模板基础读条值；实例 Profile 的行动读条值作为其个体化值。
+- `WeaponDefinition.TickModifier` 是武器个体来源于模板的读条修正；组合有效目标继续遵循 Authority 当前公式 `TickTarget = BaseTick + WeaponTickModifier`。
+- `RoleWorldConstructDefinition.ResourceZoneInitialCapacity` 当前名称表达“初始容量”。阶段 1 必须明确它在游戏语义上是资源区初始容量、总容量还是硬上限；Profile 字段命名和 Authority 计算必须反映准确语义，不能与生产器 BufferCapacity、工作台 JarCapacity 混淆。
+- 当前内容中的 `Persona` 是角色介绍文本，`World.Liquid` 是资源域液性，技能等级由订单 TotalJars 门槛决定。它们不能被未经确认地当成角色阴阳数值或五行/JAR 属性。
+- 五行/JAR 的最终强类型映射需要依据 ATB 的既有 DamageChannel、LiquidKind、ShapeId 和资源规则确认。目标 Profile 必须分开表达“阴阳”“五行属性”“资源 Jar 数量/容量”，不能把它们压成一个字符串或一个总 Jar 数。
+
+### 2.2 WeaponInstance
+
+保留当前 WeaponInstanceId 和 WeaponInstance，补齐持久化实例状态：
+
+- WeaponInstanceId；
+- WeaponDefinitionId；
+- 实例名称/自定义标签（如确有需要）；
+- 该个体自己的可编辑战斗参数（从 WeaponDefinition 初始化默认值；哪些参数可编辑由 WeaponDefinition 的现有字段和内容规则确认）；
+- 该个体自己的技能槽与装配关系。
+
+同一 WeaponDefinition 可以创建多个 WeaponInstance；每个实例有不同 ID、可不同配置、可装配不同技能。切换当前/备用武器只改变角色组合中的引用/指针，不创建或销毁 WeaponInstance。
+
+不能继续在 PreparationSession 编译时只按 seat/slot/template 派生武器 ID 作为其唯一存在形式。若旧档中有这样的 ID，迁移时可将其转为持久 WeaponInstanceId 并保存，后续移动、卸载和重新装备保持 ID 不变。
+
+### 2.3 ArmorInstance
+
+保留现有 ArmorInstanceId / ArmorInstance / ArmorEquipment / ArmorComposition。为防具建立与武器一致的独立库存和编辑生命周期。当前版本若不开放防具属性改造，至少保留稳定实例 ID、模板引用、独立库存和装备关系；若开放个体参数，必须在 Profile 中持久化，不能直接修改共享 ArmorDefinition。
+
+### 2.4 SkillInstance 与 SkillOrderInstance
+
+保留现有 SkillInstanceId、SkillInstance、SkillKind、SkillLibrary、SkillInstallationRegistry、SkillInstallation。
+
+- SkillInstance 是独立库存个体，拥有自己的 Orders。
+- SkillInstance 的 DefinitionId/Kind 决定技能类型；SkillKind.Character 只能进入角色技能槽，SkillKind.Weapon 只能进入武器技能槽。这是当前已存在的类型约束，不因库存独立而取消。
+- 角色技能槽与武器技能槽只保存 SkillInstanceId 引用；技能实例自身及 Orders 不复制进宿主对象。
+- 一个 SkillInstance 同一时间最多安装在一个槽位；拆卸后回到库存，替换后旧实例回到库存，不销毁。
+- `SkillOrderInstance` 第一版继续作为 SkillInstance 的拥有配置（具备自己的 order id、requirements、enabled）；不强制建立独立订单仓库。只有当订单需要脱离技能独立库存、转移、复用或拥有独立编辑生命周期时，才升级为 OrderInstance 顶层实体。
+
+新角色不再因为创建而自动获得全套 SkillDefinition 的副本。技能库存独立创建/领取；旧角色已有 starter scroll 必须迁移保留，不能静默删除。
+
+## 3. Inventory 设计
+
+当前本地双人/Hotseat 架构以 `PlayerSide` 为库存边界，第一版采用玩家/席位级统一库存：
+
+`PlayerInventory = Characters + Weapons + Armors + Skills`
+
+- 每个 PlayerSide 有自己的四类库存；玩家之间不可互相装配、编辑或读取私有实例。
+- Inventory 负责个体持有/可用状态；安装到角色/武器是另一份 Composition 关系。
+- 个体卸载不等于删除；移库/转移不等于重新创建；所有操作保持实例 ID。
+- 角色、武器、防具、技能都可以在没有角色上下文时创建和编辑。
+- 仓库按类型分区，但实例详情、属性、当前安装宿主和历史变更可以统一呈现。
+- 模板目录仍只用于浏览 Definition 和从 Definition 创建新实例；不再把模板目录误作实例库存。
+
+## 4. Composition 与装配不变量
+
+### 4.1 角色组合
+
+CharacterComposition 由角色本体 Profile 和以下关系构成：
+- 武器槽引用 WeaponInstanceId；
+- 防具槽引用 ArmorInstanceId；
+- 角色技能槽引用 SkillInstanceId。
+
+现有两个武器槽/当前武器指针先保留；是否将槽数量做成 Definition 可配置，需依据内容设计另行决定，不在此次擅自改变。
+
+### 4.2 武器组合
+
+每个 WeaponInstance 有自己的 SkillSlotCollection；角色装配武器时不复制武器的技能槽/订单。武器脱离角色后仍保留自身技能安装关系。
+
+### 4.3 技能安装
+
+- 角色/武器只安装允许 Kind 的技能实例。
+- SkillInstallationRegistry 继续确保同一玩家库存内一个技能实例最多安装在一个槽位。
+- 跨宿主移动技能应作为一个原子操作：从源槽卸载并装入目标槽；失败则恢复原状态。
+- 删除技能实例前必须先卸载，或由 Authority 在同一事务内完成卸载+删除。
+- 同一 SkillDefinition 可以创建多个 SkillInstance；每个实例的 Orders 独立。
+
+### 4.4 武器类型兼容
+
+- 角色 Profile 中 `AllowedWeaponCategories` 是正式的装备约束。
+- 候选查询只返回与角色允许类别匹配的 WeaponInstance；无兼容候选时显示空态。
+- SetSlot/装配命令必须在 Authority 校验类别；前端过滤只是辅助，不是安全/规则边界。
+- 不兼容武器不得被“保存为合法配置后等到运行时再决定”。
+- 需要更新当前测试中明确允许 disallowed category 的断言。
+
+## 5. 有效属性解析
+
+战斗编译统一调用 Composition Resolver，返回有来源可追踪的有效属性视图：
+
+```text
+EffectiveCharacter =
+    CharacterProfile (intrinsic)
+  + EquippedWeapon modifiers
+  + EquippedArmor modifiers
+  + InstalledSkill modifiers (only where rules define such modifiers)
+  + Encounter/Tempo context
+```
+
+必须至少暴露：
+- Character BaseTick；
+- Current Weapon TickModifier；
+- Effective TickTarget；
+- 各攻击/防御/通道基础值；
+- 防具物理/魔法防御与通道抗性来源；
+- 资源区容量与各模块容量的区分；
+- 每项修正来自哪个 WeaponInstanceId / ArmorInstanceId / SkillInstanceId；
+- 装卸前后差值。
+
+当前已知公式：
+`TickTarget = Character BaseTick + Current Weapon TickModifier`。
+Tempo.ProgressPerTick 是战斗环境节奏参数，不属于角色个体属性。
+
+有效属性只在 Authority 解析；Host 只持久化配置和投影结果；Web 不自行计算最终值。进入战斗时冻结组合快照，战斗期间仓库编辑不改变当前 Session。
+
+## 6. Host 持久化与迁移
+
+当前 `PlayerCharacterCollectionStore` schema version 为 4，持久化 Character Profiles 和按 CharacterInstanceId 分组的 SkillLibraries。目标 schema 至少增加：
+
+- Characters：CharacterInstance + CharacterProfile + CharacterComposition + Owner；
+- Weapons：WeaponInstance state + Owner；
+- Armors：ArmorInstance state + Owner；
+- Skills：SkillInstance + Orders + Owner；
+- 关系：Character→Weapon/Armor/Skill、Weapon→Skill（可存于组合表或宿主实例状态，但必须显式、可校验）。
+
+可将现有 Store 扩展为统一 `PlayerInstanceCollectionStore`，也可内部拆成多个 Store；对外由一个原子事务协调。不要因重命名而破坏现有 archive。
+
+### 6.1 Schema 迁移原则
+
+- 从当前 schema 4 迁移到新 schema；只在全部新结构验证通过后原子替换存档。
+- 原档损坏、未知模板、重复 ID、无效关系时保留原始文件并进入保护模式；不得静默覆盖。
+- 现有 CharacterInstanceId 与 SkillInstanceId 必须保持。
+- 将旧角色 Loadout 中的 WeaponInstanceId 转成独立 WeaponInstance 记录；如果 ID 缺失，按 CharacterInstanceId + slot + WeaponDefinitionId 生成确定性 ID 并写入档案。
+- 将旧 ArmorIds（模板 ID）迁移成独立 ArmorInstance 记录，生成确定性 ArmorInstanceId 并保存；每个已装备防具引用对应实例 ID。
+- 将旧 CharacterSkillLibraries 合并到对应 PlayerSide 的 SkillInventory，保留每个 SkillInstanceId 和 Orders；原角色的技能安装关系迁移为 Character/Weapon SkillSlot 引用。
+- 对旧 starter scroll 保持迁移时身份不变；新角色创建不再自动生成整套技能副本。
+- 若同一实例被多个角色/武器引用，依据当前唯一安装不变量保留一个合法安装，其余关系报告冲突并保留原档，不得复制技能 ID 伪造新实例。
+
+## 7. Host API 与投影契约
+
+建立统一的类型化实例接口：
+- list/create/read/update/archive/delete；
+- move/transfer inventory ownership；
+- install/uninstall/replace composition relation；
+- query compatible candidates；
+- preview composition/effective attributes。
+
+所有写命令都要包含当前 Revision、实例 ID、宿主 ID（若为装配操作）、槽位 ID（若为装配操作）。Authority 验证 Owner、存在性、类型、兼容性、容量和唯一安装约束；Host 保证持久化事务、Revision 与 transcript 一致。
+
+投影分离：
+- DefinitionCatalogDto；
+- PlayerInventoryDto；
+- CharacterInstanceDto / WeaponInstanceDto / ArmorInstanceDto / SkillInstanceDto；
+- CompositionDto；
+- EffectiveAttributePreviewDto。
+
+不得把“角色技能库”作为唯一技能库存 API；保留兼容旧客户端的时间应由迁移策略决定，不提供旧版 UI 开关。
+
+## 8. Web 工作区
+
+前端导航按工作流程划分：
+
+1. **模板目录**：查找原型并创建实例。
+2. **角色库**：编辑角色本体 Profile，查看其武器/防具/技能装配。
+3. **武器库**：独立创建、编辑武器个体，给武器装配技能。
+4. **防具库**：独立创建、编辑防具个体。
+5. **技能库**：独立创建、编辑技能个体和 Orders；显示安装状态/宿主。
+6. **装配工作台**：选定宿主，查看合法库存候选、槽位、容量和属性预览；角色/武器作为不同宿主上下文。
+7. **战斗准备**：从现有角色个体选择部署；可选择已有组合，也可在战前调整关系；候选遵守角色个体允许武器类型。
+8. **战斗与回放**：显示冻结后的实例关系、有效属性和来源。
+
+个体编辑页面不要求先选角色。角色详情可以查看其装配，但不能把武器/技能编辑器重新嵌回角色表单。
+
+## 9. 分阶段编码顺序
+
+1. 先完成统一持久化模型与 schema 迁移（保留现有 ID 和 archive 安全）。
+2. 将 PreparationSession 的角色级 SkillLibrary 改为玩家/席位级 SkillLibrary；装配关系显式保存。
+3. 将 WeaponInstance / ArmorInstance 从 Preparation 临时组成迁入真实独立库存，并将 CharacterComposition 改为引用实例 ID。
+4. 为 CharacterInstance 增加 Profile；为 WeaponInstance 增加必要的个体属性状态；不回写共享 Definition。
+5. 在 Authority 实施角色武器类别兼容校验和组合有效属性解析。
+6. 扩展 Host DTO/API/Transcript/Replay。
+7. 实现仓库和各类型个体编辑器。
+8. 实现通用装配工作台、兼容候选和有效属性预览。
+9. 完成真实战斗、重启、导出/导入回放端到端验证。
+
+## 10. 阶段 1 验收标准
+
+- 同一角色模板可创建两个角色实例，编辑阴阳/五行-JAR/资源容量/武器类别/基础读条后互不影响；刷新和重启后保持。
+- 同一武器模板可创建两个武器实例，实例 ID 独立，个体配置与装配技能互不影响。
+- 无角色上下文时可以创建/编辑/删除武器和技能实例。
+- SkillLibrary 对一个玩家席位统一；角色和武器都能从同一库存安装合法 SkillInstance；同一技能实例不能同时装到两个槽。
+- SkillInstance 的 Orders 归该技能实例，两个同 Definition 技能的订单配置互不影响。
+- 角色只看到符合自己 AllowedWeaponCategories 的武器个体候选；直接伪造不兼容装配请求由 Authority 拒绝。
+- 角色本体 BaseTick 和武器 TickModifier 分别可见；有效 TickTarget 按 Authority 公式解析。
+- 装卸武器/防具后有效值重算；卸载后无旧修正残留。
+- 开战快照不受后续仓库编辑影响；转录/回放还原同一实例身份和组合。
+- 旧 schema 4 存档升级后角色/技能身份、订单配置、装备组合保留；失败不覆盖原档。
