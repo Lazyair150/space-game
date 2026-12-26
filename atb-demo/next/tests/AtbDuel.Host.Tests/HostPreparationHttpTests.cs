@@ -694,9 +694,19 @@ public sealed class HostPreparationHttpTests
             targetSeat = PlayerSide.Player1,
         });
         Assert.True(transferred.Accepted, transferred.Reject);
+        Assert.Equal(created.Preparation.View.Revision + 1, transferred.State.Preparation!.View.Revision);
         Assert.Equal(PlayerSide.Player0, transferred.State.CharacterCollection!.Owner);
         Assert.DoesNotContain(transferred.State.CharacterCollection.Characters,
             character => character.CharacterInstanceId == candidate.CharacterInstanceId);
+
+        var staleTransfer = await PostAsync<HostCharacterTransferResponse>(client, "/api/collection/transfer", new
+        {
+            revision = created.Preparation.View.Revision,
+            characterInstanceId = candidate.CharacterInstanceId,
+            targetSeat = PlayerSide.Player1,
+        });
+        Assert.False(staleTransfer.Accepted);
+        Assert.Equal("StaleRevision", staleTransfer.Reject);
 
         // A concept rebuild must replay the transfer rather than recreate or lose the individual.
         var changedConcept = await PostAsync<HostConceptResponse>(client, "/api/concepts", new
