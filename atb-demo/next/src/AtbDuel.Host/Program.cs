@@ -260,8 +260,8 @@ app.MapPost("/api/collection/create", (HostCharacterCreateRequest request, Local
 
 app.MapPost("/api/collection/transfer", (HostCharacterTransferRequest request, LocalDuelLoop host) =>
 {
-    if (request is null || request.Revision is null || string.IsNullOrWhiteSpace(request.CharacterInstanceId) || request.TargetSeat is null)
-        return Results.BadRequest(new { error = "Revision, character individual ID and target seat are required." });
+    if (request is null || request.Revision is null || string.IsNullOrWhiteSpace(request.CharacterInstanceId))
+        return Results.BadRequest(new { error = "Revision and character individual ID are required." });
 
     try
     {

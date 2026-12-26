@@ -691,7 +691,6 @@ public sealed class HostPreparationHttpTests
         {
             revision = created.Preparation.View.Revision,
             characterInstanceId = candidate.CharacterInstanceId,
-            targetSeat = PlayerSide.Player1,
         });
         Assert.True(transferred.Accepted, transferred.Reject);
         Assert.Equal(created.Preparation.View.Revision + 1, transferred.State.Preparation!.View.Revision);
@@ -703,7 +702,6 @@ public sealed class HostPreparationHttpTests
         {
             revision = created.Preparation.View.Revision,
             characterInstanceId = candidate.CharacterInstanceId,
-            targetSeat = PlayerSide.Player1,
         });
         Assert.False(staleTransfer.Accepted);
         Assert.Equal("StaleRevision", staleTransfer.Reject);
@@ -735,7 +733,6 @@ public sealed class HostPreparationHttpTests
         {
             revision = filled0.Preparation!.View.Revision,
             characterInstanceId = player0[0].CharacterInstanceId,
-            targetSeat = PlayerSide.Player1,
         });
         Assert.False(deployedTransfer.Accepted);
         Assert.Equal("CharacterDeployed", deployedTransfer.Reject);
@@ -787,7 +784,6 @@ public sealed class HostPreparationHttpTests
         {
             revision = imported.Preparation.View.Revision,
             characterInstanceId = lockedTargetCharacter.CharacterInstanceId,
-            targetSeat = PlayerSide.Player0,
         });
         Assert.False(targetLockedTransfer.Accepted);
         Assert.Equal("TargetSeatLocked", targetLockedTransfer.Reject);

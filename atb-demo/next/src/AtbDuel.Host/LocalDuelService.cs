@@ -166,12 +166,11 @@ public sealed class LocalDuelService : IDisposable
                 return new HostCharacterTransferResponse(false, "BattleStarted", Snapshot());
             if (request.Revision is not { } revision || revision != _preparation.Revision)
                 return new HostCharacterTransferResponse(false, "StaleRevision", Snapshot());
-            if (string.IsNullOrWhiteSpace(request.CharacterInstanceId) || request.TargetSeat is not { } target)
+            if (string.IsNullOrWhiteSpace(request.CharacterInstanceId))
                 return new HostCharacterTransferResponse(false, "MalformedRequest", Snapshot());
 
             var source = ActivePreparationSeat();
-            if (source == target)
-                return new HostCharacterTransferResponse(false, "SameSeat", Snapshot());
+            var target = source == PlayerSide.Player0 ? PlayerSide.Player1 : PlayerSide.Player0;
 
             var ownedBySource = _characterCollection.TryGet(source, request.CharacterInstanceId, out _);
             var ownedByTarget = _characterCollection.TryGet(target, request.CharacterInstanceId, out _);
@@ -859,12 +858,14 @@ public sealed class LocalDuelService : IDisposable
             case "collection.transfer":
                 if (operation.FromSeat is not { } transferSource || transferSource != replay.ActivePreparationSeat())
                     throw new InvalidOperationException($"Transcript character transfer {index} does not match the authoritative active source seat.");
+                var expectedTransferTarget = transferSource == PlayerSide.Player0 ? PlayerSide.Player1 : PlayerSide.Player0;
+                if (operation.ToSeat != expectedTransferTarget)
+                    throw new InvalidOperationException($"Transcript character transfer {index} does not target the opposite seat.");
                 RequireTranscriptOperationAccepted(
                     replay.TransferCharacter(new HostCharacterTransferRequest
                     {
                         Revision = replay.PreparationRevision,
                         CharacterInstanceId = operation.CharacterInstanceId ?? "",
-                        TargetSeat = operation.ToSeat,
                     }).Accepted,
                     operation,
                     index);

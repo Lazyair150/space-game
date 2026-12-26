@@ -142,7 +142,6 @@ public sealed class HostCharacterTransferRequest
 {
     public long? Revision { get; init; }
     public string CharacterInstanceId { get; init; } = "";
-    public PlayerSide? TargetSeat { get; init; }
 }
 
 public sealed record HostCharacterTransferResponse(

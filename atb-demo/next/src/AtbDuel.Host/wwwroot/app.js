@@ -2488,7 +2488,6 @@ function buildCharacterCollectionPanel(prep) {
         const result = await requestJson(API.transferCharacter, {
           revision: prep.view.revision,
           characterInstanceId: character.characterInstanceId,
-          targetSeat,
         });
         state = result.state;
         prepNotice = result.accepted
