@@ -11,6 +11,7 @@ const API = {
   createCharacter: "/api/collection/create",
   transferCharacter: "/api/collection/transfer",
   createSkillInstance: "/api/collection/skill/create",
+  deleteSkillInstance: "/api/collection/skill/delete",
   replay: "/api/replay",
   handoff: "/api/handoff",
   exportTranscript: "/api/session/export",
@@ -1729,9 +1730,31 @@ async function createSkillInstance(characterInstanceId, definitionId) {
       characterInstanceId,
       definitionId,
     });
+    prepEditing = {};
     prepNotice = "已创建新的独立技能卷轴实例；原有卷轴及订单配置未改变。";
   } catch (error) {
     prepNotice = "创建技能卷轴失败：" + error.message;
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
+async function deleteSkillInstance(characterInstanceId, skillInstanceId) {
+  const view = state.preparation?.view;
+  if (!view || busy) return;
+  if (!window.confirm("删除这份技能卷轴？只会删除该实例及其订单，并从已安装槽位卸下；同定义的其他卷轴不受影响。")) return;
+  busy = true;
+  try {
+    state = await requestJson(API.deleteSkillInstance, {
+      revision: view.revision,
+      characterInstanceId,
+      skillInstanceId,
+    });
+    prepEditing = {};
+    prepNotice = "已删除目标技能卷轴；其他同定义实例及其订单保持不变。";
+  } catch (error) {
+    prepNotice = "删除技能卷轴失败：" + error.message;
   } finally {
     busy = false;
     render();
@@ -1839,6 +1862,9 @@ function prepSkillEquipmentEditor(prep, editor, role) {
     cardHead.appendChild(el("span", "mono muted", `${skill.definitionId} · ${skill.instanceId}`));
     cardHead.appendChild(button("复制此卷轴", async () => {
       await createSkillInstance(editor.characterInstanceId, skill.definitionId);
+    }, "ghost small"));
+    cardHead.appendChild(button("删除此卷轴", async () => {
+      await deleteSkillInstance(editor.characterInstanceId, skill.instanceId);
     }, "ghost small"));
     card.appendChild(cardHead);
     const exclusiveRoleIds = prepExclusiveSkillRoles(prep, skill.definitionId);
