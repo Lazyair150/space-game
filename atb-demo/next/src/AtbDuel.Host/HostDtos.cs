@@ -151,6 +151,13 @@ public sealed class HostSkillInstanceCreateRequest
     public string DefinitionId { get; init; } = "";
 }
 
+public sealed class HostSkillInstanceDeleteRequest
+{
+    public long? Revision { get; init; }
+    public string CharacterInstanceId { get; init; } = "";
+    public string SkillInstanceId { get; init; } = "";
+}
+
 public sealed record HostCharacterTransferResponse(
     bool Accepted,
     string? Reject,
