@@ -263,6 +263,10 @@ public sealed class LocalDuelService : IDisposable
             if (!result.Accepted)
                 throw new InvalidOperationException($"Skill scroll transfer was rejected after collection persistence: {result.Reject}");
 
+            _transcript.RecordSkillTransfer(
+                request.SourceCharacterInstanceId,
+                request.TargetCharacterInstanceId,
+                request.SkillInstanceId);
             return Snapshot();
         }
     }
@@ -931,22 +935,45 @@ public sealed class LocalDuelService : IDisposable
     /// </summary>
     private void RestoreStartingCharacterOwners(IReadOnlyList<HostTranscriptOperation> operations)
     {
-        foreach (var operation in operations.Reverse().Where(item => item.Op == "collection.transfer"))
+        foreach (var operation in operations.Reverse())
         {
-            var from = operation.FromSeat
-                ?? throw new InvalidOperationException("Transcript character transfer is missing its source seat.");
-            var to = operation.ToSeat
-                ?? throw new InvalidOperationException("Transcript character transfer is missing its target seat.");
-            var characterId = operation.CharacterInstanceId
-                ?? throw new InvalidOperationException("Transcript character transfer is missing its individual id.");
+            if (operation.Op == "collection.transfer")
+            {
+                var from = operation.FromSeat
+                    ?? throw new InvalidOperationException("Transcript character transfer is missing its source seat.");
+                var to = operation.ToSeat
+                    ?? throw new InvalidOperationException("Transcript character transfer is missing its target seat.");
+                var characterId = operation.CharacterInstanceId
+                    ?? throw new InvalidOperationException("Transcript character transfer is missing its individual id.");
 
-            if (_characterCollection.TryGet(to, characterId, out _))
-            {
-                _characterCollection.TransferOwner(to, from, characterId);
+                if (_characterCollection.TryGet(to, characterId, out _))
+                {
+                    _characterCollection.TransferOwner(to, from, characterId);
+                }
+                else if (!_characterCollection.TryGet(from, characterId, out _))
+                {
+                    throw new InvalidOperationException($"Transcript character '{characterId}' is not owned by either transfer seat.");
+                }
             }
-            else if (!_characterCollection.TryGet(from, characterId, out _))
+            else if (operation.Op == "collection.skill.transfer")
             {
-                throw new InvalidOperationException($"Transcript character '{characterId}' is not owned by either transfer seat.");
+                var source = operation.SourceCharacterInstanceId
+                    ?? throw new InvalidOperationException("Transcript skill transfer is missing its source character.");
+                var target = operation.TargetCharacterInstanceId
+                    ?? throw new InvalidOperationException("Transcript skill transfer is missing its target character.");
+                var skillId = operation.SkillInstanceId
+                    ?? throw new InvalidOperationException("Transcript skill transfer is missing its scroll identity.");
+
+                if (_characterCollection.TryGetCharacterSkillLibrary(target, out var targetLibrary)
+                    && targetLibrary.Contains(new SkillInstanceId(skillId)))
+                {
+                    _characterCollection.TransferSkillInstance(target, source, new SkillInstanceId(skillId));
+                }
+                else if (!_characterCollection.TryGetCharacterSkillLibrary(source, out var sourceLibrary)
+                    || !sourceLibrary.Contains(new SkillInstanceId(skillId)))
+                {
+                    throw new InvalidOperationException($"Transcript skill scroll '{skillId}' is not held by either transfer character.");
+                }
             }
         }
 
@@ -998,6 +1025,15 @@ public sealed class LocalDuelService : IDisposable
                     }).Accepted,
                     operation,
                     index);
+                break;
+            case "collection.skill.transfer":
+                replay.TransferSkillInstance(new HostSkillInstanceTransferRequest
+                {
+                    Revision = replay.PreparationRevision,
+                    SourceCharacterInstanceId = operation.SourceCharacterInstanceId ?? "",
+                    TargetCharacterInstanceId = operation.TargetCharacterInstanceId ?? "",
+                    SkillInstanceId = operation.SkillInstanceId ?? "",
+                });
                 break;
             case "collection.transfer":
                 if (operation.FromSeat is not { } transferSource || transferSource != replay.ActivePreparationSeat())
