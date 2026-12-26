@@ -870,8 +870,10 @@ public sealed class PreparationSession
                     }
 
                     var selection = _compositions[seatIndex][characterInstanceId];
+                    var characterIndividualId = selection.CharacterInstanceId
+                        ?? throw new InvalidOperationException("A deployed character composition is missing its persistent individual identity.");
                     var role = _roles[selection.RoleId];
-                    var effectiveRole = _characterProfiles[seatIndex].TryGetValue(characterInstanceId, out var profile)
+                    var effectiveRole = _characterProfiles[seatIndex].TryGetValue(characterIndividualId, out var profile)
                         ? profile.ApplyTo(role)
                         : role;
                     var unitId = _seatUnitOffset[seatIndex] + slotIndex + 1;
@@ -980,10 +982,10 @@ public sealed class PreparationSession
                     }
                 }
 
-                var inventory = GetOrCreateSkillLibrary(seatIndex, selection.CharacterInstanceId);
+                var inventory = GetOrCreateSkillLibrary(seatIndex, characterIndividualId);
                 // A role without a resource system has no domain to host order modules: its
                 // skills keep their configured orders, but no order-backed action ever appears.
-                if (_roles[selection.RoleId].World is not null)
+                if (effectiveRole.World is not null)
                 {
                     foreach (var skillInstanceId in selection.AllSkillIds
                         .Distinct()
