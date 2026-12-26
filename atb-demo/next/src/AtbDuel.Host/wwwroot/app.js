@@ -2836,6 +2836,7 @@ function buildCharacterInstanceProfileEditor(prep, character, role, deployed) {
   editor.appendChild(categorySection);
 
   let resourceWorld = null;
+  let jarStockInputs = [];
   if (role.world) {
     const resourceSection = el("section", "loadout-item");
     resourceSection.appendChild(el("strong", "", "个体资源区 · 阴阳与五行 JAR"));
@@ -2893,7 +2894,7 @@ function buildCharacterInstanceProfileEditor(prep, character, role, deployed) {
     const existingStocks = new Map((currentWorld.jarStocks ?? []).map(stock => [
       stock.shapeId + "|" + stock.liquid, stock.count,
     ]));
-    const jarStockInputs = [];
+    jarStockInputs = [];
     for (const shape of prep.shapes ?? []) {
       for (const [liquid, liquidName] of [["Yin", "阴液"], ["Yang", "阳液"], ["Empty", "空罐"]]) {
         const wrapper = el("label", "field-label", shape.name + " JAR · " + liquidName);
