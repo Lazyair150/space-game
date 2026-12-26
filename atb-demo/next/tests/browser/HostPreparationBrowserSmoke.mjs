@@ -1225,8 +1225,8 @@ try {
     let targetCardAfterTransfer = null;
     while (Date.now() < deadline) {
       const cards = [...document.querySelectorAll(".roster-slot")];
-      sourceCardAfterTransfer = cards.find(card => card.dataset.characterInstanceId === p0FirstCharacterId);
-      targetCardAfterTransfer = cards.find(card => card.dataset.characterInstanceId === transferTargetId);
+      sourceCardAfterTransfer = cards.find(card => card.textContent.includes(p0FirstCharacterId));
+      targetCardAfterTransfer = cards.find(card => card.textContent.includes(transferTargetId));
       const sourceStillHasScroll = [...(sourceCardAfterTransfer?.querySelectorAll("[data-skill-instance-id]") ?? [])]
         .some(card => card.dataset.skillInstanceId === emptyOrderSkillId);
       const targetHasScroll = [...(targetCardAfterTransfer?.querySelectorAll("[data-skill-instance-id]") ?? [])]
