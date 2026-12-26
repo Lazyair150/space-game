@@ -210,9 +210,9 @@ public sealed class LocalDuelService : IDisposable
             if (!result.Accepted)
                 throw new InvalidOperationException($"Skill scroll removal was rejected: {result.Reject}");
 
-            _characterCollection.SaveCharacterSkillLibrary(
+            _characterCollection.RemoveSkillInstance(
                 request.CharacterInstanceId,
-                _preparation.GetSkillInventory(owner, request.CharacterInstanceId));
+                new SkillInstanceId(request.SkillInstanceId));
             return Snapshot();
         }
     }
