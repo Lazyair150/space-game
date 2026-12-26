@@ -283,24 +283,20 @@ internal sealed class PlayerCharacterCollectionStore
             throw new InvalidOperationException($"Skill instance '{skillInstanceId}' is not in the {owner} inventory.");
 
         var previousInventory = _skillInventories[owner];
-        var previousCharacters = _characters.Values
-            .Where(item => item.Owner == owner)
-            .ToDictionary(item => item.CharacterInstanceId, StringComparer.Ordinal);
+        var previousCompositions = _compositions.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         _skillInventories[owner] = library.Remove(skillInstanceId).Instances.ToList();
-        foreach (var owned in previousCharacters.Values)
+        foreach (var pair in _compositions.ToArray())
         {
-            if (owned.Loadout is not { } loadout)
+            if (!_characters.TryGetValue(pair.Key, out var host) || host.Owner != owner)
                 continue;
+            var composition = pair.Value;
             static IReadOnlyList<string> Without(IReadOnlyList<string>? ids, string removed)
                 => (ids ?? []).Where(id => !string.Equals(id, removed, StringComparison.Ordinal)).ToArray();
-            _characters[owned.CharacterInstanceId] = owned with
+            _compositions[pair.Key] = composition with
             {
-                Loadout = loadout with
-                {
-                    CharacterSkillInstanceIds = Without(loadout.CharacterSkillInstanceIds, skillInstanceId.Value),
-                    CurrentWeaponSkillInstanceIds = Without(loadout.CurrentWeaponSkillInstanceIds, skillInstanceId.Value),
-                    ReserveWeaponSkillInstanceIds = Without(loadout.ReserveWeaponSkillInstanceIds, skillInstanceId.Value),
-                },
+                CharacterSkillInstanceIds = Without(composition.CharacterSkillInstanceIds, skillInstanceId.Value),
+                CurrentWeaponSkillInstanceIds = Without(composition.CurrentWeaponSkillInstanceIds, skillInstanceId.Value),
+                ReserveWeaponSkillInstanceIds = Without(composition.ReserveWeaponSkillInstanceIds, skillInstanceId.Value),
             };
         }
         try
@@ -310,8 +306,9 @@ internal sealed class PlayerCharacterCollectionStore
         catch
         {
             _skillInventories[owner] = previousInventory;
-            foreach (var pair in previousCharacters)
-                _characters[pair.Key] = pair.Value;
+            _compositions.Clear();
+            foreach (var pair in previousCompositions)
+                _compositions[pair.Key] = pair.Value;
             throw;
         }
     }
@@ -332,17 +329,21 @@ internal sealed class PlayerCharacterCollectionStore
         _ = character.Instance;
         _characters.Add(id, character);
         Save();
-        return character;
+        return WithComposition(character);
     }
 
-    /// <summary>Drops the saved loadout snapshot after the character's lineup slot is cleared.</summary>
+    /// <summary>Drops the independent composition after the character's lineup slot is cleared.</summary>
     public void ClearLoadout(PlayerSide owner, string characterInstanceId)
     {
-        if (!TryGet(owner, characterInstanceId, out var character) || character.Loadout is null)
+        if (!TryGet(owner, characterInstanceId, out _)
+            || !_compositions.Remove(characterInstanceId, out var previous))
             return;
-
-        _characters[characterInstanceId] = character with { Loadout = null };
-        Save();
+        try { Save(); }
+        catch
+        {
+            _compositions[characterInstanceId] = previous;
+            throw;
+        }
     }
 
     public void SaveLoadout(PlayerSide owner, PreparationSlotSelection selection)
@@ -352,10 +353,17 @@ internal sealed class PlayerCharacterCollectionStore
             throw new InvalidOperationException("The selected character does not belong to the active player's collection.");
 
         if (!string.Equals(character.RoleId, selection.RoleId, StringComparison.Ordinal))
-            throw new InvalidOperationException("A character's role template cannot be changed by editing its loadout.");
+            throw new InvalidOperationException("A character's role template cannot be changed by editing its composition.");
 
-        _characters[character.CharacterInstanceId] = character with { Loadout = selection };
-        Save();
+        var previous = _compositions.GetValueOrDefault(character.CharacterInstanceId);
+        _compositions[character.CharacterInstanceId] = selection;
+        try { Save(); }
+        catch
+        {
+            if (previous is null) _compositions.Remove(character.CharacterInstanceId);
+            else _compositions[character.CharacterInstanceId] = previous;
+            throw;
+        }
     }
 
     public PlayerOwnedCharacterProfile UpdateProfile(
@@ -369,17 +377,17 @@ internal sealed class PlayerCharacterCollectionStore
         if (!TryGet(owner, characterInstanceId, out var character))
             throw new InvalidOperationException("The selected character does not belong to the active player's collection.");
         var normalized = profile.Validate(_roles[character.RoleId], _shapes, _weaponCategoryIds);
-        var updated = character with { Profile = normalized };
+        var updated = character with { Profile = normalized, Loadout = null };
         _ = updated.Instance;
         _characters[characterInstanceId] = updated;
         try
         {
             Save();
-            return updated;
+            return WithComposition(updated);
         }
         catch
         {
-            _characters[characterInstanceId] = character;
+            _characters[characterInstanceId] = character with { Loadout = null };
             throw;
         }
     }
