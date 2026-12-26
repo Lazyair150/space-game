@@ -30,12 +30,31 @@ if (/linear-gradient|radial-gradient|#12151d|#1c2230/i.test(cssSource) ||
     !/button,\s*\.btn\s*\{[^}]*min-height:\s*32px/s.test(cssSource)) {
   throw new Error("The stylesheet violates the warm, low-density, accessible control contract.");
 }
+const spacingTokens = ["--space-1: 8px", "--space-2: 16px", "--space-3: 24px"];
+if (!spacingTokens.every(token => cssSource.includes(token)) ||
+    !/\.layout\s*\{[^}]*flex-direction:\s*column/s.test(cssSource) ||
+    !/\.prep-grid\s*\{[^}]*flex-direction:\s*column/s.test(cssSource)) {
+  throw new Error("The main workspaces no longer follow the 8pt spacing grid and single-column narrative layout.");
+}
+const fontSizes = [...new Set([...cssSource.matchAll(/font-size:\s*(\d+px)/g)].map(match => match[1]))].sort();
+if (fontSizes.join(",") !== "12px,14px,20px") {
+  throw new Error("Typography must use exactly the three approved sizes (12/14/20px): " + fontSizes.join(", "));
+}
+if (!/\.ontology-card\s*\{[^}]*padding:\s*20px/s.test(cssSource)) {
+  throw new Error("State/cause cards must preserve the minimum 20px internal spacing.");
+}
 const assetResponse = await fetch(baseUrl + "/app.js?v=" + buildIdentity.appJsSha256, { cache: "no-store" });
 if (!assetResponse.ok) throw new Error("Content-addressed app.js returned HTTP " + assetResponse.status);
 const fetchedAssetBytes = Buffer.from(await assetResponse.arrayBuffer());
 const fetchedAssetHash = createHash("sha256").update(fetchedAssetBytes).digest("hex");
 if (fetchedAssetHash !== buildIdentity.appJsSha256) throw new Error("Fetched app.js bytes do not match the Host-reported SHA-256.");
-if (/UNIT_NAMES|OUTCOME_LABELS/.test(fetchedAssetBytes.toString("utf8"))) throw new Error("Frontend still maps unit identity or match outcomes through fixed legacy tables.");
+const appSourceForStructure = fetchedAssetBytes.toString("utf8");
+if (/UNIT_NAMES|OUTCOME_LABELS|Old-style battle rendering|cellsPerSide|classicView|legacyMode/.test(appSourceForStructure)) {
+  throw new Error("Frontend still contains fixed legacy identity, symmetry, renderer or compatibility branches.");
+}
+if (!appSourceForStructure.includes("view.battle.phase")) {
+  throw new Error("Battle phase labels must fall back to the phase node id supplied by the Host projection.");
+}
 console.log("Runtime identity verified: build=" + buildIdentity.buildId + ", host=" + buildIdentity.hostAssemblySha256 + ", app.js=" + fetchedAssetHash + ", styles.css=" + fetchedCssHash);
 
 async function postJson(path, body) {
