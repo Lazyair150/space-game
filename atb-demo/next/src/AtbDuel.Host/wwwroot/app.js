@@ -2472,16 +2472,17 @@ function buildCharacterProfile(prep, profile) {
   const world = role.world ?? {};
   const resource = el("section", "loadout-item");
   resource.appendChild(el("strong", "", "组成关系 · 生产器与工作台"));
-  if (!role.world) {
-    resource.appendChild(absentBox("未启用资源域：无生产器与工作台组成。"));
+  if (role.world) {
+    resource.appendChild(el("div", "loadout-sub", `资源域原型：形状 ${prepShapeName(prep, world.shape)} · 液性 ${prepLiquidName(role.liquid ?? world.liquid)} · 资源区初始容量 ${world.resourceZoneInitialCapacity ?? "—"}`));
   } else {
-  resource.appendChild(el("div", "loadout-sub", `领域内容：形状 ${prepShapeName(prep, world.shape)} · 液性 ${prepLiquidName(role.liquid ?? world.liquid)} · 资源区初始容量 ${world.resourceZoneInitialCapacity ?? "—"}`));
+    resource.appendChild(absentBox("当前角色没有资源域；已保存的生产器和工作台配置仍然属于角色个体，但当前不能执行资源操作。"));
+  }
   const producerEntries = (loadout?.producers ?? []).map((item) => ({ enabled: item.enabled !== false, def: item.definition ?? item })).filter((item) => item.def);
   resource.appendChild(el("div", "loadout-sub", `生产器（${producerEntries.length}）：`));
   if (!producerEntries.length) resource.appendChild(absentBox("空生产器组成：无资源产出。"));
   for (const entry of producerEntries) {
     const p = entry.def;
-    const product = p.outputKind === "EmptyJar" ? `空罐 ${p.shape ? prepShapeName(prep, p.shape) : "?"}` : p.outputKind === "Liquid" ? `散装液 ${prepLiquidName(role.liquid ?? p.liquid)}` : `预装罐 ${p.shape ? prepShapeName(prep, p.shape) : "?"}·${prepLiquidName(p.liquid)}`;
+    const product = p.outputKind === "EmptyJar" ? `空罐 ${p.shape ? prepShapeName(prep, p.shape) : "?"}` : p.outputKind === "Liquid" ? `散装液 ${prepLiquidName(p.liquid)}` : `预装罐 ${p.shape ? prepShapeName(prep, p.shape) : "?"}·${prepLiquidName(p.liquid)}`;
     resource.appendChild(el("div", "loadout-sub", `· ${p.definitionId} · ${entry.enabled ? "启用" : "停用"} · 周期 ${p.intervalTicks} tick · 每周期 ${p.amountPerCycle} · 缓冲 ${p.bufferCapacity} · 产出 ${product}`));
   }
   const benchEntries = (loadout?.workbenches ?? []).map((item) => ({ enabled: item.enabled !== false, def: item.definition ?? item })).filter((item) => item.def);
@@ -2489,8 +2490,7 @@ function buildCharacterProfile(prep, profile) {
   if (!benchEntries.length) resource.appendChild(absentBox("空工作台组成：无罐成形/处理能力。"));
   for (const entry of benchEntries) {
     const w = entry.def;
-    resource.appendChild(el("div", "loadout-sub", `· ${w.definitionId} · ${entry.enabled ? "启用" : "停用"} · 槽位 ${w.slot === "Secondary" || w.slot === 1 ? "副" : "主"} · 罐容量 ${w.jarCapacity} · 液容量 ${w.liquidCapacity} · 主形状 [${(w.mainShapes ?? []).map((x) => prepShapeName(prep, x)).join("、")}] · 额外形状 [${(w.extraShapes ?? []).map((x) => prepShapeName(prep, x)).join("、") || "无"}] · 可接受液 [${(w.acceptedLiquids ?? []).map((x) => prepLiquidName(x)).join("、")}] · 存液 ${prepLiquidName(w.storedLiquidType ?? role.liquid)} ${w.storedLiquidCount ?? 0}`));
-  }
+    resource.appendChild(el("div", "loadout-sub", `· ${w.definitionId} · ${entry.enabled ? "启用" : "停用"} · 槽位 ${w.slot === "Secondary" || w.slot === 1 ? "副" : "主"} · 罐容量 ${w.jarCapacity} · 液容量 ${w.liquidCapacity} · 主形状 [${(w.mainShapes ?? []).map((x) => prepShapeName(prep, x)).join("、")}] · 额外形状 [${(w.extraShapes ?? []).map((x) => prepShapeName(prep, x)).join("、") || "无"}] · 可接受液 [${(w.acceptedLiquids ?? []).map((x) => prepLiquidName(x)).join("、") || "无"}] · 存液 ${prepLiquidName(w.storedLiquidType ?? "未设置")} ${w.storedLiquidCount ?? 0}`));
   }
   box.appendChild(resource);
 
