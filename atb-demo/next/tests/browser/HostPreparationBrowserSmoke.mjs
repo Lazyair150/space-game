@@ -636,7 +636,7 @@ try {
         battleState = (await postBattleIntent({ kind: "AdvanceTick" })).state;
       }
     }
-    if (!armedCandidateState) throw new Error("The standard ruleset never exposed combat.attack for an armed 1v1 actor.");
+    if (!armedCandidateState) throw new Error("The standard ruleset never exposed combat.attack for an armed 1v1 actor: " + JSON.stringify({ status: battleState.view?.status, phase: battleState.view?.battle?.phase, pendingUnitId: battleState.view?.battle?.pendingUnitId, awaitingHuman: battleState.awaitingHuman, pendingSeat: battleState.pendingSeat, activeSeat: battleState.activeSeat, actions: battleState.availableActions, units: battleState.view?.battle?.units?.map(unit => ({ unitId: unit.unitId, side: unit.side, roleId: unit.roleId, currentWeaponId: unit.currentWeaponId, cell: unit.cell })) }));
     battleState = armedCandidateState;
     const replayExport = await (await fetch("/api/replay")).json();
     if (!replayExport.context?.configurationDigest ||
