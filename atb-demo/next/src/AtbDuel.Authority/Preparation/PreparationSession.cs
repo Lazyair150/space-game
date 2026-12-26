@@ -56,8 +56,10 @@ public sealed class PreparationSession
     private readonly string?[][] _deployments;
     // Formation is a separate authority-owned relation: roster identity/configuration never owns a cell.
     private readonly int?[][] _positions;
-    // Skill libraries are owned by character individuals (keyed by character instance id), not by seats.
+    // Skill libraries are currently registered per character; intrinsic profiles are registered
+    // per persistent character identity and compiled into the runtime RoleInstance.
     private readonly Dictionary<string, SkillLibrary>[] _skillLibraries;
+    private readonly Dictionary<string, CharacterInstanceProfile>[] _characterProfiles;
     private readonly Dictionary<string, SkillDefinition> _skills;
     private readonly bool[] _locked = [false, false];
     private readonly PreparationProtocolDefinition _protocol;
@@ -114,6 +116,11 @@ public sealed class PreparationSession
         [
             new Dictionary<string, SkillLibrary>(StringComparer.Ordinal),
             new Dictionary<string, SkillLibrary>(StringComparer.Ordinal),
+        ];
+        _characterProfiles =
+        [
+            new Dictionary<string, CharacterInstanceProfile>(StringComparer.Ordinal),
+            new Dictionary<string, CharacterInstanceProfile>(StringComparer.Ordinal),
         ];
         _compositions =
         [
@@ -245,6 +252,39 @@ public sealed class PreparationSession
                 throw new InvalidOperationException("A skill scroll identity cannot be owned by more than one character.");
             _skillLibraries[seatIndex][pair.Key] = pair.Value;
         }
+    }
+
+    /// <summary>Registers one character individual's persisted intrinsic profile while its seat is drafting.</summary>
+    public void RegisterCharacterProfile(
+        PlayerSide seat,
+        string characterInstanceId,
+        string roleId,
+        CharacterInstanceProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (string.IsNullOrWhiteSpace(characterInstanceId))
+            throw new ArgumentException("A character instance id is required for a profile.", nameof(characterInstanceId));
+        if (!_roles.TryGetValue(roleId, out var role))
+            throw new ArgumentException($"Unknown role template '{roleId}'.", nameof(roleId));
+        var seatIndex = SeatIndex(seat);
+        if (_locked[seatIndex] || !IsDrafting)
+            throw new InvalidOperationException("Character profiles can only be registered while the seat is drafting.");
+        var normalized = profile.Validate(
+            role,
+            _content.Shapes,
+            _content.WeaponCategories.Select(category => category.Id).ToArray());
+        _characterProfiles[seatIndex][characterInstanceId] = normalized;
+    }
+
+    /// <summary>Removes a character profile from its previous seat during ownership transfer.</summary>
+    public bool UnregisterCharacterProfile(PlayerSide seat, string characterInstanceId)
+    {
+        if (string.IsNullOrWhiteSpace(characterInstanceId))
+            throw new ArgumentException("A character instance id is required for a profile.", nameof(characterInstanceId));
+        var seatIndex = SeatIndex(seat);
+        if (_locked[seatIndex] || !IsDrafting)
+            throw new InvalidOperationException("Character profiles can only be removed while the seat is drafting.");
+        return _characterProfiles[seatIndex].Remove(characterInstanceId);
     }
 
     /// <summary>Registers one character individual's skill library while its seat is still drafting.</summary>
@@ -425,8 +465,18 @@ public sealed class PreparationSession
             return Reject(PreparationRejectCode.UnknownRole);
         }
 
+        var seatIndex = SeatIndex(seat);
+        var characterInstanceId = selection.CharacterInstanceId?.Trim();
+        if (string.IsNullOrWhiteSpace(characterInstanceId))
+        {
+            return Reject(PreparationRejectCode.UnknownCharacter);
+        }
+        var effectiveRole = _characterProfiles[seatIndex].TryGetValue(characterInstanceId, out var profile)
+            ? profile.ApplyTo(role)
+            : role;
+
         // Empty weapon ids are legal: the character simply wields nothing in that slot.
-        // A non-empty id must resolve to a known template and match the selected role's
+        // A non-empty id must resolve to a known template and match this individual's editable
         // allowed weapon categories. The same rule is surfaced by the candidate projection.
         var current = FindWeapon(selection.CurrentWeaponId, out var currentWeaponReject);
         if (currentWeaponReject is not null)
@@ -434,7 +484,7 @@ public sealed class PreparationSession
             return Reject(currentWeaponReject.Value);
         }
         if (current is not null
-            && !role.WeaponCategories.Contains(current.Category, StringComparer.Ordinal))
+            && !effectiveRole.WeaponCategories.Contains(current.Category, StringComparer.Ordinal))
         {
             return Reject(PreparationRejectCode.WeaponNotAllowed);
         }
@@ -445,21 +495,14 @@ public sealed class PreparationSession
             return Reject(reserveWeaponReject.Value);
         }
         if (reserve is not null
-            && !role.WeaponCategories.Contains(reserve.Category, StringComparer.Ordinal))
+            && !effectiveRole.WeaponCategories.Contains(reserve.Category, StringComparer.Ordinal))
         {
             return Reject(PreparationRejectCode.WeaponNotAllowed);
         }
 
-        if (!TryResolveLoadout(role, selection, out var producers, out var workbenches))
+        if (!TryResolveLoadout(effectiveRole, selection, out var producers, out var workbenches))
         {
             return Reject(PreparationRejectCode.InvalidLoadout);
-        }
-
-        var seatIndex = SeatIndex(seat);
-        var characterInstanceId = selection.CharacterInstanceId?.Trim();
-        if (string.IsNullOrWhiteSpace(characterInstanceId))
-        {
-            return Reject(PreparationRejectCode.UnknownCharacter);
         }
 
         string? currentWeaponInstanceId = current is null
@@ -506,7 +549,7 @@ public sealed class PreparationSession
                && (string.Equals(other.CurrentWeaponInstanceId, instanceId, StringComparison.Ordinal)
                    || string.Equals(other.ReserveWeaponInstanceId, instanceId, StringComparison.Ordinal));
 
-        var armorIds = selection.ArmorIds ?? role.Defaults?.ArmorIds ?? [];
+        var armorIds = selection.ArmorIds ?? effectiveRole.Defaults?.ArmorIds ?? [];
         var seenArmors = new HashSet<string>(StringComparer.Ordinal);
         foreach (var armorId in armorIds)
         {
@@ -527,7 +570,7 @@ public sealed class PreparationSession
         if (!TryResolveSkillAssignments(
                 seatIndex,
                 characterInstanceId,
-                role,
+                effectiveRole,
                 current,
                 reserve,
                 selection,
@@ -828,6 +871,9 @@ public sealed class PreparationSession
 
                     var selection = _compositions[seatIndex][characterInstanceId];
                     var role = _roles[selection.RoleId];
+                    var effectiveRole = _characterProfiles[seatIndex].TryGetValue(characterInstanceId, out var profile)
+                        ? profile.ApplyTo(role)
+                        : role;
                     var unitId = _seatUnitOffset[seatIndex] + slotIndex + 1;
                     var domainId = new CharacterDomainId(unitId);
                     var equippedArmors = new List<ArmorEquipment>();
@@ -867,12 +913,12 @@ public sealed class PreparationSession
                         CurrentWeaponSkillInstanceIds = selection.CurrentWeaponSkillInstanceIds,
                         ReserveWeaponSkillInstanceIds = selection.ReserveWeaponSkillInstanceIds,
                         EquippedArmors = equippedArmors,
-                        Role = role,
-                        Domain = role.World is null
+                        Role = effectiveRole,
+                        Domain = effectiveRole.World is null
                             ? null
                             : CharacterDomainSetup.ForRole(
                                 domainId,
-                                role,
+                                effectiveRole,
                                 _content.Shapes,
                                 resourceAcceptedLiquids: [role.World.Liquid]),
                     });
