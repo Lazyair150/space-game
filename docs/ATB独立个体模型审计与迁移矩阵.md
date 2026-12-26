@@ -533,3 +533,35 @@ RoleInstance 没有覆盖角色基础攻击、基础节拍、资源区初始容�
 5. 五种 JAR 的库存/配比目标语义仍未确定；当前单一 Shape/Liquid/Capacity 字段不得扩展成未经定义的五行数值机制。
 
 下一步：将 Character Loadout 中的安装关系抽离为独立 Composition 持久化记录，再把 WeaponInstance / ArmorInstance 迁移为席位级独立库存，组合只引用实例 ID。
+
+
+---
+
+## 8.12 第二阶段代码落地：独立 Composition 持久化（2026-12-27）
+
+本节覆盖 8.11 中“安装关系仍通过角色 Loadout 保存”的状态描述。当前分支已将角色身份/Profile 与装备、技能安装关系拆开；本节描述代码已实现的边界，CI 状态以本次提交对应的 Actions run 为准。
+
+### 数据与迁移
+
+- 存档版本升级为 **schema 7**。
+- PersistedDocument.Compositions 是独立持久化集合，以 CharacterInstanceId 作为当前组合宿主键，记录完整 PreparationSlotSelection；角色记录写盘时 Loadout 固定为 null。
+- Store 内部以 _compositions 单独管理组合；TryGet、角色创建、Profile 更新等对外兼容投影仍可返回 PlayerOwnedCharacterProfile.Loadout，但该字段不再是角色本体的持久化来源。
+- schema 4/5/6 的旧内嵌 Loadout 在加载时迁移至独立 Composition 集合；schema 7 的内嵌 Loadout 被视为不合法混合格式并触发 archive preservation。
+- schema 7 读取时检查组合宿主是否存在、角色 ID/RoleId 是否匹配、组合键是否重复；技能安装引用必须属于宿主当前席位库存，并且同一个技能实例不能被多个组合重复安装。异常档案进入 archive preservation，不静默覆盖。
+- 角色跨席位转移时组合仍作为独立记录处理；原席位技能实例与 Orders 留在源席位，转移后的组合清空技能安装引用。转录记录转移前组合，回放反向应用转移时可恢复源席位原组合。
+- 删除席位技能实例会从所有该席位组合中清理安装引用；写盘失败时恢复库存和组合内存状态。
+
+### 验证边界
+
+- Archive 测试新增 schema 6 内嵌 Loadout → schema 7 Composition 迁移验证，并检查写盘后的角色记录不再含 Loadout。
+- Host 测试继续覆盖角色/技能实例身份重启保持、席位技能库存创建/删除/重启、跨席位转移及 transcript import/export。
+- 本次代码阶段的 CI 尚在运行；在 Actions 完成前，不将 schema 7 Composition 阶段标记为 CI 通过。
+
+### 尚未完成
+
+1. 当前 Composition 是独立持久化表，但内部结构仍复用 PreparationSlotSelection；武器/防具安装字段仍引用 Definition ID，武器/防具个体库存尚未落地。
+2. PreparationSession 运行时仍持有自身 Composition 快照；Host Store 在准备流程边界保存/恢复独立 Composition。下一阶段需让组合引用独立 WeaponInstanceId / ArmorInstanceId，并保证准备、编译、重启和回放使用同一实例。
+3. Web 尚未有独立的武器/防具库存工作区。
+4. 组合属性来源明细、有效属性预览、战斗快照完整冻结，以及五种 JAR 的正式语义仍未完成。
+
+下一步：先以独立 WeaponInstance 库存贯通创建、编辑、删除、安装、持久化、转录与战斗编译，再按相同所有权原则实现 ArmorInstance。不得继续用 weapon:seat:slot:definition 或 character:.../armor:definition 这种编译时生成的伪实例身份代替库存个体。
