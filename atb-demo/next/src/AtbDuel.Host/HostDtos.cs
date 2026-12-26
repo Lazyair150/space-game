@@ -132,7 +132,8 @@ public sealed record HostTranscriptOperation(
     PlayerSide? FromSeat = null,
     PlayerSide? ToSeat = null,
     string? SourceCharacterInstanceId = null,
-    string? TargetCharacterInstanceId = null);
+    string? TargetCharacterInstanceId = null,
+    SkillInstance? SkillInstance = null);
 
 public sealed class HostCharacterCreateRequest
 {
