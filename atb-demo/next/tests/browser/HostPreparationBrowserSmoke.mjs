@@ -607,7 +607,7 @@ try {
       throw new Error("Cross-seat transfer changed the owner or role prototype: " + JSON.stringify({ owner: p1State.characterCollection?.owner, character: p1Character }));
     }
     const receivedCard = [...document.querySelectorAll(".character-owned-card")]
-      .find(node => node.textContent.includes(transferCandidate.id));
+      .find(node => node.textContent.includes(${JSON.stringify(transferCandidate.id)}));
     const transferBack = [...(receivedCard?.querySelectorAll("button") ?? [])]
       .find(node => node.textContent.includes("移交至玩家一"));
     if (!transferBack || !transferBack.disabled) {
@@ -616,7 +616,7 @@ try {
     const transferTranscript = await (await fetch("/api/session/export")).json();
     if (!(transferTranscript.operations ?? []).some(operation =>
       operation.op === "collection.transfer"
-      && operation.characterInstanceId === transferCandidate.id
+      && operation.characterInstanceId === ${JSON.stringify(transferCandidate.id)}
       && operation.fromSeat === "Player0"
       && operation.toSeat === "Player1")) {
       throw new Error("Cross-seat transfer was not recorded in the session transcript.");
