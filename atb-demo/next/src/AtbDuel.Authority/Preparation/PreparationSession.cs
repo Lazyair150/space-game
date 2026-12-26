@@ -198,6 +198,13 @@ public sealed class PreparationSession
     public PreparationStage Stage => (PreparationStage)(int)_node;
 
     public PreparationProtocolDefinition Protocol => _protocol;
+
+    public PlayerSide? InitialActingSeat =>
+        _protocol.Allows(_protocol.Initial, PreparationCapability.DraftPlayer0)
+            ? PlayerSide.Player0
+            : _protocol.Allows(_protocol.Initial, PreparationCapability.DraftPlayer1)
+                ? PlayerSide.Player1
+                : null;
     public BattlefieldDefinition Battlefield => _battlefield;
     public PhaseGraphDefinition PhaseGraph => _phaseGraph;
     public TempoDefinition Tempo => _tempo;
@@ -366,11 +373,17 @@ public sealed class PreparationSession
                     pair.Key,
                     BuildSkillInstanceViews(pair.Value)))
                 .ToArray();
-            return new PreparationView(Stage, _revision, acting, _locked[0], _locked[1], slots, [], false, _maxSeatsPerSide, _battlefield, libraryViews, _protocol.Id);
+            return new PreparationView(Stage, _revision, acting, _locked[0], _locked[1], slots, [], false, _maxSeatsPerSide, _battlefield, libraryViews, _protocol.Id)
+            {
+                InitialActingSeat = InitialActingSeat,
+            };
         }
 
         var revealed = BuildRevealedSlots();
-        return new PreparationView(Stage, _revision, null, _locked[0], _locked[1], [], revealed, IsRevealed, _maxSeatsPerSide, _battlefield, [], _protocol.Id);
+        return new PreparationView(Stage, _revision, null, _locked[0], _locked[1], [], revealed, IsRevealed, _maxSeatsPerSide, _battlefield, [], _protocol.Id)
+        {
+            InitialActingSeat = InitialActingSeat,
+        };
     }
 
     /// <summary>Seat-addressed read; during preparation only the acting seat can read its own draft.</summary>
