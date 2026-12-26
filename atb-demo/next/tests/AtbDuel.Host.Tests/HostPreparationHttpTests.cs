@@ -1311,6 +1311,23 @@ public sealed class HostPreparationHttpTests
         Assert.Null(received.Loadout);
         Assert.Equal(candidateJarStocks, received.Profile!.ResourceWorld!.JarStocks);
 
+        // Replay while Player1 is still preparing, so the private receiving-seat collection is
+        // intentionally visible and the transferred character Profile can be checked directly.
+        var preparationTranscript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
+        var replayCollectionPath = Path.Combine(Path.GetTempPath(), "atb-transfer-replay-" + Guid.NewGuid().ToString("N") + ".json");
+        using (var replayHost = await HostHttpTests.HostProcess.StartAsync(
+            fixtureMode: false,
+            characterCollectionPath: replayCollectionPath))
+        {
+            var replayedPreparation = await PostAsync<HostStateDto>(
+                replayHost.Client, "/api/session/import", preparationTranscript);
+            Assert.Equal(PreparationStage.PreparingPlayer1, replayedPreparation.Preparation!.View.Stage);
+            Assert.Equal(PlayerSide.Player1, replayedPreparation.CharacterCollection!.Owner);
+            var replayedReceived = Assert.Single(replayedPreparation.CharacterCollection.Characters,
+                character => character.CharacterInstanceId == candidateId);
+            Assert.Equal(candidateJarStocks, replayedReceived.Profile!.ResourceWorld!.JarStocks);
+        }
+
         var receivingInventory = locked0.State.Preparation.View.SkillInventory!;
         Assert.Equal(PlayerSide.Player1, receivingInventory.Owner);
         Assert.DoesNotContain(receivingInventory.Instances, instance => instance.InstanceId == sourceSkillId);
