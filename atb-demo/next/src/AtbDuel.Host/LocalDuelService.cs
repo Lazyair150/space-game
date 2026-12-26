@@ -157,6 +157,70 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
+    public HostCharacterTransferResponse TransferCharacter(HostCharacterTransferRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
+                return new HostCharacterTransferResponse(false, "BattleStarted", Snapshot());
+            if (request.Revision is not { } revision || revision != _preparation.Revision)
+                return new HostCharacterTransferResponse(false, "StaleRevision", Snapshot());
+            if (string.IsNullOrWhiteSpace(request.CharacterInstanceId) || request.TargetSeat is not { } target)
+                return new HostCharacterTransferResponse(false, "MalformedRequest", Snapshot());
+
+            var source = ActivePreparationSeat();
+            if (source == target)
+                return new HostCharacterTransferResponse(false, "SameSeat", Snapshot());
+
+            var ownedBySource = _characterCollection.TryGet(source, request.CharacterInstanceId, out _);
+            var ownedByTarget = _characterCollection.TryGet(target, request.CharacterInstanceId, out _);
+            if (!ownedBySource && !ownedByTarget)
+                return new HostCharacterTransferResponse(false, "UnknownCharacter", Snapshot());
+            if (ownedBySource && _preparation.IsCharacterDeployed(source, request.CharacterInstanceId))
+                return new HostCharacterTransferResponse(false, "CharacterDeployed", Snapshot());
+            if (!_characterCollection.TryGetCharacterSkillLibrary(request.CharacterInstanceId, out var library))
+                return new HostCharacterTransferResponse(false, "SkillLibraryMissing", Snapshot());
+
+            if (ownedByTarget && !ownedBySource)
+            {
+                // Idempotent replay: the persistent archive may already contain this transfer.
+                if (!_preparation.IsCharacterDeployed(target, request.CharacterInstanceId))
+                {
+                    try { _preparation.RegisterCharacterSkillLibrary(target, request.CharacterInstanceId, library); }
+                    catch (InvalidOperationException) { /* The receiving seat may already be locked. */ }
+                }
+                return new HostCharacterTransferResponse(true, null, Snapshot());
+            }
+
+            try
+            {
+                _preparation.RegisterCharacterSkillLibrary(target, request.CharacterInstanceId, library);
+            }
+            catch (InvalidOperationException)
+            {
+                return new HostCharacterTransferResponse(false, "TargetSeatLocked", Snapshot());
+            }
+
+            _preparation.UnregisterCharacterSkillLibrary(source, request.CharacterInstanceId);
+            try
+            {
+                _characterCollection.TransferOwner(source, target, request.CharacterInstanceId);
+            }
+            catch
+            {
+                _preparation.UnregisterCharacterSkillLibrary(target, request.CharacterInstanceId);
+                _preparation.RegisterCharacterSkillLibrary(source, request.CharacterInstanceId, library);
+                throw;
+            }
+
+            _transcript.RecordCharacterTransfer(source, target, request.CharacterInstanceId);
+            return new HostCharacterTransferResponse(true, null, Snapshot());
+        }
+    }
+
+
+
     public HostIntentResponse Submit(HostIntentRequest request) => SubmitForSeat(_activeSeat, request);
 
     /// <summary>
@@ -399,12 +463,20 @@ public sealed class LocalDuelService : IDisposable
         try
         {
             var candidate = CreatePreparation();
-            foreach (var operation in operations)
+            RestoreSkillInventories(candidate);
+            foreach (var operation of operations)
             {
                 var seat = StageSeat(candidate.Stage);
                 switch (operation.Op)
                 {
                     case "concept.select":
+                        break;
+                    case "collection.transfer":
+                        ReplayCharacterTransfer(
+                            candidate,
+                            operation.FromSeat ?? throw new InvalidOperationException("Character transfer is missing its source seat."),
+                            operation.ToSeat ?? throw new InvalidOperationException("Character transfer is missing its target seat."),
+                            operation.CharacterInstanceId ?? throw new InvalidOperationException("Character transfer is missing its individual id."));
                         break;
                     case "prep.setSlot":
                         RequireReplay(candidate.SetSlot(seat, candidate.Revision, operation.SlotIndex!.Value, operation.Selection!).Accepted);
@@ -428,6 +500,38 @@ public sealed class LocalDuelService : IDisposable
         finally
         {
             _concepts = previous;
+        }
+    }
+
+    private void ReplayCharacterTransfer(
+        PreparationSession preparation,
+        PlayerSide from,
+        PlayerSide to,
+        string characterInstanceId)
+    {
+        if (from == to)
+            throw new InvalidOperationException("A character transfer must target the other seat.");
+
+        var ownedByFrom = _characterCollection.TryGet(from, characterInstanceId, out _);
+        var ownedByTo = _characterCollection.TryGet(to, characterInstanceId, out _);
+        if (!ownedByFrom && !ownedByTo)
+            throw new InvalidOperationException($"Transferred character '{characterInstanceId}' is missing from both seat collections.");
+        if (preparation.IsCharacterDeployed(from, characterInstanceId))
+            throw new InvalidOperationException($"Deployed character '{characterInstanceId}' cannot be transferred.");
+        if (!_characterCollection.TryGetCharacterSkillLibrary(characterInstanceId, out var library))
+            throw new InvalidOperationException($"Transferred character '{characterInstanceId}' has no skill library.");
+
+        if (ownedByFrom)
+        {
+            preparation.RegisterCharacterSkillLibrary(to, characterInstanceId, library);
+            preparation.UnregisterCharacterSkillLibrary(from, characterInstanceId);
+            _characterCollection.TransferOwner(from, to, characterInstanceId);
+        }
+        else
+        {
+            try { preparation.RegisterCharacterSkillLibrary(to, characterInstanceId, library); }
+            catch (InvalidOperationException) { /* The receiving seat may already be locked after a recorded transfer. */ }
+            preparation.UnregisterCharacterSkillLibrary(from, characterInstanceId);
         }
     }
 
@@ -745,6 +849,17 @@ public sealed class LocalDuelService : IDisposable
                     operation,
                     index);
                 break;
+            case "collection.transfer":
+                RequireTranscriptOperationAccepted(
+                    replay.TransferCharacter(new HostCharacterTransferRequest
+                    {
+                        Revision = replay.PreparationRevision,
+                        CharacterInstanceId = operation.CharacterInstanceId ?? "",
+                        TargetSeat = operation.ToSeat,
+                    }).Accepted,
+                    operation,
+                    index);
+                break;
             case "prep.setSlot":
                 RequireTranscriptOperationAccepted(
                     replay.ApplyPreparation(new HostPreparationRequest
@@ -931,9 +1046,11 @@ public sealed class LocalDuelService : IDisposable
         return state;
     }
 
-    private void RestoreSkillInventories()
+    private void RestoreSkillInventories() => RestoreSkillInventories(_preparation);
+
+    private void RestoreSkillInventories(PreparationSession? preparation)
     {
-        if (_preparation is null)
+        if (preparation is null)
             return;
 
         foreach (var seat in new[] { PlayerSide.Player0, PlayerSide.Player1 })
@@ -941,7 +1058,7 @@ public sealed class LocalDuelService : IDisposable
             var libraries = _characterCollection.GetSkillLibraries(seat);
             if (libraries.Count > 0)
             {
-                _preparation.RestoreSkillLibraries(seat, libraries);
+                preparation.RestoreSkillLibraries(seat, libraries);
             }
         }
     }

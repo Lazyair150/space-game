@@ -117,6 +117,23 @@ internal sealed class PlayerCharacterCollectionStore
         return false;
     }
 
+    public PlayerOwnedCharacterProfile TransferOwner(PlayerSide from, PlayerSide to, string characterInstanceId)
+    {
+        if (from == to)
+            throw new ArgumentException("A character transfer must target the other seat.", nameof(to));
+        if (!_characters.TryGetValue(characterInstanceId, out var character))
+            throw new InvalidOperationException($"Character '{characterInstanceId}' does not exist.");
+        if (character.Owner == to)
+            return character;
+        if (character.Owner != from)
+            throw new InvalidOperationException($"Character '{characterInstanceId}' is not owned by {from}.");
+
+        var transferred = character with { Owner = to };
+        _characters[characterInstanceId] = transferred;
+        Save();
+        return transferred;
+    }
+
     /// <summary>Per-character skill libraries owned by one seat, keyed by character instance id.</summary>
     public IReadOnlyDictionary<string, SkillLibrary> GetSkillLibraries(PlayerSide owner)
     {

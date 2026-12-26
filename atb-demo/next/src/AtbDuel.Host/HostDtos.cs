@@ -127,13 +127,28 @@ public sealed record HostTranscriptOperation(
     int? NewTarget = null,
     string? SkillInstanceId = null,
     IReadOnlyList<SkillOrderInstance>? SkillOrders = null,
-    IReadOnlyDictionary<string, string>? Concepts = null);
+    IReadOnlyDictionary<string, string>? Concepts = null,
+    string? CharacterInstanceId = null,
+    PlayerSide? FromSeat = null,
+    PlayerSide? ToSeat = null);
 
 public sealed class HostCharacterCreateRequest
 {
     public string RoleId { get; init; } = "";
     public string? Name { get; init; }
 }
+
+public sealed class HostCharacterTransferRequest
+{
+    public long? Revision { get; init; }
+    public string CharacterInstanceId { get; init; } = "";
+    public PlayerSide? TargetSeat { get; init; }
+}
+
+public sealed record HostCharacterTransferResponse(
+    bool Accepted,
+    string? Reject,
+    HostStateDto State);
 
 public sealed record HostOwnedCharacterDto(
     string CharacterInstanceId,

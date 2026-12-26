@@ -252,6 +252,25 @@ public sealed class PreparationSession
         _skillLibraries[seatIndex][characterInstanceId] = library;
     }
 
+    /// <summary>Removes an individual's skill library from its previous seat during an ownership transfer.</summary>
+    public bool UnregisterCharacterSkillLibrary(PlayerSide seat, string characterInstanceId)
+    {
+        if (string.IsNullOrWhiteSpace(characterInstanceId))
+            throw new ArgumentException("A character instance id is required for a skill library.", nameof(characterInstanceId));
+        var seatIndex = SeatIndex(seat);
+        if (_locked[seatIndex] || !IsDrafting)
+            throw new InvalidOperationException("Skill libraries can only be removed while the seat is drafting.");
+        return _skillLibraries[seatIndex].Remove(characterInstanceId);
+    }
+
+    public bool IsCharacterDeployed(PlayerSide seat, string characterInstanceId)
+    {
+        if (string.IsNullOrWhiteSpace(characterInstanceId))
+            return false;
+        var seatIndex = SeatIndex(seat);
+        return _deployments[seatIndex].Any(id => string.Equals(id, characterInstanceId, StringComparison.Ordinal));
+    }
+
     /// <summary>Finds which character individual owns an installed skill individual within a seat.</summary>
     public bool TryResolveSkillLibraryOwner(PlayerSide seat, string skillInstanceId, out string characterInstanceId)
     {

@@ -60,6 +60,18 @@ internal sealed class HostTranscript
             SkillOrders: request.SkillOrders));
     }
 
+    public void RecordCharacterTransfer(PlayerSide from, PlayerSide to, string characterInstanceId)
+    {
+        if (!Suppress)
+        {
+            _operations.Add(new HostTranscriptOperation(
+                "collection.transfer",
+                CharacterInstanceId: characterInstanceId,
+                FromSeat: from,
+                ToSeat: to));
+        }
+    }
+
     public void RecordConcepts(IReadOnlyDictionary<string, string> ids)
     {
         if (!Suppress)
