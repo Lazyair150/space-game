@@ -431,7 +431,7 @@ try {
     const selects = visibleSelects(slotCard());
     if (selects.length !== 2) throw new Error("Current/reserve weapon selectors missing: " + selects.length);
     const snapshot = await (await fetch("/api/state", { cache: "no-store" })).json();
-    const selectedRoleId = "c01";
+    const selectedRoleId = ${JSON.stringify(createdCharacter.roleId)};
     const selectedRole = snapshot.preparation?.roles?.find(item => item.id === selectedRoleId);
     if (!selectedRole) throw new Error("Selected character's role definition is missing from the preparation projection.");
     const allowedCategories = new Set(selectedRole.weaponCategories ?? []);
