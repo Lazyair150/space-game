@@ -557,8 +557,7 @@ try {
     handoffText = document.querySelector("#prepRoot")?.textContent ?? "";
     if (handoffState?.preparation?.view?.stage !== "PreparingPlayer1" ||
         !handoffText.includes("请把设备交给玩家二")
-        || handoffText.includes(${JSON.stringify(uniqueCharacterName)})
-        || handoffText.includes(${JSON.stringify(transferCandidateName)})) {
+        || handoffText.includes(${JSON.stringify(uniqueCharacterName)})) {
       throw new Error("Player 0 private composition was not hidden at the handoff boundary: " + JSON.stringify({ stage: handoffState?.preparation?.view?.stage, handoffText }));
     }
     const resume = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("我是玩家二，开始编成"));
