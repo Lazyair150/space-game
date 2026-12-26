@@ -358,3 +358,41 @@ Tempo.ProgressPerTick 是战斗环境节奏参数，不属于角色个体属性�
 
 **阶段 3C：组合与战斗快照。** 将 Composition 从准备 DTO 中解耦，输出属性来源明细与有效值预览，冻结可复现的战斗快照。
 
+
+
+---
+
+## 14. 第三阶段起步：WeaponInstance 席位库存（schema 8）
+
+本节覆盖第 13 节“WeaponInstance / ArmorInstance 尚未进入席位库存”的旧状态。
+
+### 已落地
+
+- 存档版本升级为 schema 8，SeatWeaponInventories 按 PlayerSide 保存武器个体。
+- WeaponLibrary 以 WeaponInstanceId 管理实例；同一 DefinitionId 可创建多个不同个体。
+- schema 4–7 迁移会从角色组合中提取当前/备用武器，生成按角色与槽位确定的稳定迁移 ID，避免旧版按 seat/slot/definition 生成的 ID 在不同角色历史组合间碰撞。
+- 新装备选择使用拥有的 WeaponInstanceId；首次从模板装备时由 Authority 生成实例 ID，Host 保存该 ID 和 DefinitionId。
+- Host 提供创建/删除武器个体接口；删除仍被任意角色组合引用的武器会冲突。清空组合只解除安装，不删除库存。
+- 角色移交只移交角色身份，不移交武器库存；其组合中的武器引用会被解除，原席位继续持有武器。
+- Web 显示当前席位武器库存，并允许从模板创建个体、在角色组合中选择具体实例、删除未安装实例。
+- Transcript 记录武器创建/删除操作，并在回放中重建相同实例 ID。
+
+### 当前边界
+
+- 这是库存身份和生命周期的第一条垂直切片，不是完整 WeaponInstance 模型。
+- 武器技能安装列表目前仍在角色 Composition 的旧字段中，未下沉到 WeaponInstance 的技能槽状态。
+- WeaponInstance 尚无可编辑 Profile；目前个体数据仅包含 InstanceId 与 DefinitionId。
+- 编译战斗时还没有从持久化 WeaponInstance 快照冻结完整武器状态。
+- ArmorInstance 仍未独立库存化。
+
+### 下一步实施
+
+**阶段 3A-2：武器技能槽归属迁移。** WeaponInstance 持有自身 SkillSlotCollection；组合只引用 WeaponInstanceId。安装/卸载/删除技能必须在同一席位范围内验证，防止一个技能实例同时安装到角色、武器或多个武器。迁移旧 Composition 的武器技能数组时保留 SkillInstanceId 和槽位顺序。
+
+**阶段 3A-3：武器个体 Profile。** 明确哪些字段是 Definition 默认值、哪些字段是可编辑个体值，建立 WeaponInstanceProfile 与规范化/验证规则；不要复制一份完整 Definition 后形成双重真相。
+
+**阶段 3A-4：战斗编译与快照。** 编译必须按 WeaponInstanceId 解析库存中的真实实例，冻结个体 Profile、技能槽和订单；Transcript/Replay 必须重建同样的实例身份与状态。
+
+**阶段 3B：ArmorInstance。** 创建席位级防具库存，防具组合仅引用 ArmorInstanceId，迁移旧 ArmorIds 并保持合法零防具状态。
+
+**阶段 3C：组合预览。** 输出属性来源明细、有效值预览和可复现战斗快照。五种 JAR 的具体库存/配比语义未定之前，不扩展其数值机制。
