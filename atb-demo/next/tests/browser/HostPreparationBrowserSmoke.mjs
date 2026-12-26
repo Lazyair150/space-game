@@ -213,6 +213,18 @@ try {
   if (!identity.templateId || identity.templateId.includes(createdCharacter.id)) throw new Error("Read-only prototype identity is not shown separately: " + JSON.stringify(identity));
   if (!identity.readOnlyLabelled) throw new Error("Prototype card is not labelled as a read-only template: " + JSON.stringify(identity));
   console.log("Identity layering verified: " + identity.instanceId + " + " + identity.templateId + " (read-only prototype).");
+  // ---- 4a. Empty armor is a legal, explicitly described zero-pool baseline. ----
+  const armorAbsence = await evaluate(`(async () => {
+    ${helpers}
+    clickSubTab("防具组成");
+    await sleep(500);
+    return [...slotCard().querySelectorAll(".absent-state")].map(node => node.textContent.trim()).join(" ");
+  })()`);
+  if (!armorAbsence.includes("空甲") || !armorAbsence.includes("0 甲池") || !armorAbsence.includes("全通道基线")) {
+    throw new Error("Empty armor is not rendered as the legal zero-pool baseline: " + armorAbsence);
+  }
+  console.log("Empty armor state verified: zero armor pool and seven-channel baseline are explicit.");
+
 
   // ---- 5. Weapons: two explicit slots, and an unarmed option is a legal state, not a missing value. ----
   const weapons = await evaluate(`(async () => {
@@ -248,10 +260,13 @@ try {
     return {
       producerLibrary: labels.some(text => text.includes("从生产器库添加")),
       workbenchLibrary: labels.some(text => text.includes("从工作台库添加")),
+      emptyProducerState: [...slotCard().querySelectorAll(".absent-state")].some(node => node.textContent.includes("无生产器模块")),
+      emptyWorkbenchState: [...slotCard().querySelectorAll(".absent-state")].some(node => node.textContent.includes("无工作台模块")),
       sections: [...slotCard().querySelectorAll(".loadout-section")].length
     };
   })()`);
   if (!resources.producerLibrary || !resources.workbenchLibrary) throw new Error("Producer/workbench module editors are missing: " + JSON.stringify(resources));
+  if (!resources.emptyProducerState || !resources.emptyWorkbenchState) throw new Error("Empty producer/workbench compositions are not explicit absence states: " + JSON.stringify(resources));
   console.log("Resource module sub-panel verified: producer and workbench libraries present.");
 
   // ---- 7. Save the slot, then confirm skill instances belong to the character individual. ----
@@ -322,6 +337,7 @@ try {
       groups: groups.map(entry => entry.label + "=" + entry.options.length),
       skillCardCount: skillCards.length,
       tierThresholdsVisible: /Lv\\.\\d+/.test(tierText) && /Jar/.test(tierText),
+      emptyOrderState: /订单槽为空/.test(tierText),
       manualLevelControl: !!card.querySelector('input[type="number"]'),
       manualEffectProfileEditor: !!card.querySelector(".skill-effect-profile-editor"),
       installedGroup: group.querySelector(".loadout-item-head strong").textContent.trim(),
@@ -330,6 +346,7 @@ try {
   })()`);
   if (!skills.skillCardCount) throw new Error("Skill instance archive is empty for the deployed individual: " + JSON.stringify(skills));
   if (!skills.tierThresholdsVisible) throw new Error("Skill tier archive does not expose automatic Jar thresholds: " + JSON.stringify(skills));
+  if (!skills.emptyOrderState) throw new Error("An empty skill order collection is not rendered as an explicit absence state: " + JSON.stringify(skills));
   if (skills.manualLevelControl || skills.manualEffectProfileEditor) throw new Error("Skill levels must be derived from delivered Jars, not edited by hand: " + JSON.stringify(skills));
   console.log("Skill instance archive verified: " + skills.skillCardCount + " instances owned by the individual, tiers derived from Jar totals (" + skills.groups.join(", ") + ").");
 
