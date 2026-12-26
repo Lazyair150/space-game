@@ -571,8 +571,8 @@ internal sealed class PlayerCharacterCollectionStore
             SeedStarterCharacters();
         }
 
-        ReconcileSkillInventories();
         ValidateCompositionSkillReferences();
+        ReconcileSkillInventories();
         if ((migratedProfileSchema || migratedSkillInventorySchema || migratedCompositionSchema) && !_archivePreserved)
             Save();
     }
