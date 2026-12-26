@@ -620,6 +620,7 @@ internal sealed class PlayerCharacterCollectionStore
                 {
                     if (weapon is null
                         || string.IsNullOrWhiteSpace(weapon.InstanceId)
+                        || string.IsNullOrWhiteSpace(weapon.DefinitionId)
                         || !claimedWeaponInstanceIds.Add(new WeaponInstanceId(weapon.InstanceId))
                         || !_weaponDefinitions.TryGetValue(weapon.DefinitionId, out var definition))
                     {
@@ -651,7 +652,15 @@ internal sealed class PlayerCharacterCollectionStore
             {
                 if (!_characters.TryGetValue(pair.Key, out var host))
                     continue;
-                _compositions[pair.Key] = EnsureWeaponInstances(host.Owner, pair.Key, pair.Value, migrateLegacyIds: true);
+                try
+                {
+                    _compositions[pair.Key] = EnsureWeaponInstances(host.Owner, pair.Key, pair.Value, migrateLegacyIds: true);
+                }
+                catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+                {
+                    _compositions.Remove(pair.Key);
+                    PreserveArchive("archive.composition.weaponMigrationInvalid");
+                }
             }
         }
 
