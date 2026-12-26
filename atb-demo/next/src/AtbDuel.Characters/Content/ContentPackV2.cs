@@ -25,7 +25,7 @@ public sealed record ContentPackV2(
     CharacterContentPack Pack,
     ContentRuleset Ruleset)
 {
-    public const string SupportedContentVersion = "2.11.0";
+    public const string SupportedContentVersion = "2.12.0";
 
     public string PackId => Pack.PackId;
 

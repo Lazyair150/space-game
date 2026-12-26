@@ -20,7 +20,7 @@ public sealed class ContentToolV2Tests
         Assert.Equal("2.12.0", document.ContentVersion);
         Assert.Equal(11, document.Roles.Count);
         Assert.Equal(10, document.Roles.Where(role => role.World is not null).Select(role => (role.World!.Shape, role.World!.Liquid)).Distinct().Count());
-        var worldlessRole = Assert.Single(document.Roles, role => role.Id == "c11");
+        var worldlessRole = document.Roles.Single(role => role.Id == "c11");
         Assert.Null(worldlessRole.World);
         var worldlessDefaults = Assert.IsType<RoleConstructDefaults>(worldlessRole.Defaults);
         Assert.Empty(worldlessDefaults.ProducerIds);

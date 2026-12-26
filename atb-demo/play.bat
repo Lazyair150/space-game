@@ -103,7 +103,12 @@ echo [ATB Duel] Starting next Host: %URL%
 echo [ATB Duel] Prepare P0, hand over, prepare P1, reveal, then play the full hot-seat battle.
 echo [ATB Duel] Battle mode: ATBDUEL_HOST_HOTSEAT=1 (hand device over whenever the pending seat changes).
 echo [ATB Duel] The old prototype is run.bat on port 5180; this launcher uses the next Host on 5188.
-start "AtbDuel Host" /D "%HOST_DIR%" dotnet "%HOST_DLL%"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0start-host.ps1" -HostDll "%HOST_DLL%" -HostDirectory "%HOST_DIR%"
+if errorlevel 1 (
+    echo [ATB Duel] Could not start the Host process.
+    if defined PAUSE_ON_ERROR pause
+    exit /b 1
+)
 
 where curl >nul 2>nul
 if errorlevel 1 goto wait_with_powershell
