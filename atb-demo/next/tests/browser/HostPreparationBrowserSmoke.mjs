@@ -741,6 +741,7 @@ try {
           chosenCell,
           roleId: slotState.roleId,
           currentWeaponId: slotState.currentWeaponId,
+          currentWeaponInstanceId: slotState.currentWeaponInstanceId,
           characterInstanceId: slotState.characterInstanceId,
           nodeCount: nodes.length,
           adjacencyShown: nodes.some(node => /邻接/.test(node.textContent)),
@@ -753,7 +754,7 @@ try {
   })()`);
   if (formation.error) throw new Error("Formation workspace failed: " + JSON.stringify(formation));
   if (formation.cell !== formation.chosenCell) throw new Error("Formation save did not move the character to the chosen position: " + JSON.stringify(formation));
-  if (formation.roleId !== createdCharacter.roleId || formation.currentWeaponId !== weapons.current || formation.characterInstanceId !== createdCharacter.id) throw new Error("Independent formation update changed character identity/loadout: " + JSON.stringify(formation));
+  if (formation.roleId !== createdCharacter.roleId || formation.currentWeaponInstanceId !== weapons.current || formation.characterInstanceId !== createdCharacter.id) throw new Error("Independent formation update changed character identity/loadout: " + JSON.stringify(formation));
   if (!formation.nodeCount || !formation.adjacencyShown || !formation.occupancyShown) throw new Error("Battlefield node topology is not rendered with adjacency and occupancy: " + JSON.stringify(formation));
 
   const lockAfterFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定") && node.textContent.includes("玩家一"))?.disabled ?? null)()`);
