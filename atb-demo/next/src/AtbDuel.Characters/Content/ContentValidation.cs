@@ -433,14 +433,17 @@ public static class ContentValidation
         var errors = new List<ContentError>();
         var path = "workbench";
         if (string.IsNullOrWhiteSpace(workbench.DefinitionId)) errors.Add(new("workbench.id.empty", path + ".definitionId", "Workbench definition id is required."));
-        if (workbench.JarCapacity <= 0 || workbench.LiquidCapacity <= 0)
+        // Zero capacity and empty capability sets are legal saved configurations. They
+        // describe an installed module that may be unable to process resources at runtime.
+        // Negative capacities and null collections remain malformed structure.
+        if (workbench.JarCapacity < 0 || workbench.LiquidCapacity < 0)
         {
-            errors.Add(new("workbench.capacity.invalid", path + ".capacities", "Capacities must be positive."));
+            errors.Add(new("workbench.capacity.invalid", path + ".capacities", "Capacities cannot be negative."));
         }
 
-        if (workbench.MainShapes is null || workbench.MainShapes.Count == 0)
+        if (workbench.MainShapes is null)
         {
-            errors.Add(new("workbench.mainShapes.empty", path + ".mainShapes", "At least one main shape is required."));
+            errors.Add(new("workbench.mainShapes.null", path + ".mainShapes", "MainShapes collection is required."));
         }
 
         var seenShapes = new HashSet<ShapeId>();
@@ -469,9 +472,9 @@ public static class ContentValidation
             }
         }
 
-        if (workbench.AcceptedLiquids is null || workbench.AcceptedLiquids.Count == 0)
+        if (workbench.AcceptedLiquids is null)
         {
-            errors.Add(new("workbench.acceptedLiquids.empty", path + ".acceptedLiquids", "At least one accepted liquid is required."));
+            errors.Add(new("workbench.acceptedLiquids.null", path + ".acceptedLiquids", "AcceptedLiquids collection is required."));
         }
         else
         {
@@ -494,13 +497,12 @@ public static class ContentValidation
         {
             errors.Add(new("workbench.stored.invalid", path + ".storedLiquidCount", "Stored liquid count must be within [0, liquid capacity]."));
         }
-        else if (!LiquidSemantics.IsRoleLiquid(workbench.StoredLiquidType) ||
-                 workbench.AcceptedLiquids is null ||
-                 !workbench.AcceptedLiquids.Contains(workbench.StoredLiquidType))
+        else if (!Enum.IsDefined(workbench.StoredLiquidType))
         {
-            // v3 Workbench always needs a concrete stored liquid kind, even when count is zero.
-            errors.Add(new("workbench.stored.invalid", path + ".storedLiquidType", "Stored liquid must be an accepted Yin/Yang liquid."));
+            errors.Add(new("workbench.stored.invalid", path + ".storedLiquidType", "Stored liquid type is not a registered enum value."));
         }
+        // A stored liquid that the workbench does not accept is a runtime incompatibility,
+        // not malformed configuration. Preserve it so the runtime can report the blockage.
 
         return errors;
     }
