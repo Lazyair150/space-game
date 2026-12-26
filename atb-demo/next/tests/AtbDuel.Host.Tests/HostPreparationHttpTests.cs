@@ -900,14 +900,14 @@ public sealed class HostPreparationHttpTests
         Assert.Equal("Player0", reinstalled.State.Preparation.View.SkillInventory!.Owner.ToString());
 
         // The old character-to-character transfer endpoint is intentionally retired.
-        var retiredTransfer = await PostResponseAsync(client, "/api/collection/skill/transfer", new
+        var retiredTransfer = await PostRawAsync(client, "/api/collection/skill/transfer", new
         {
             revision = reinstalled.State.Preparation.View.Revision,
             sourceCharacterInstanceId = characters[0].CharacterInstanceId,
             targetCharacterInstanceId = characters[1].CharacterInstanceId,
             skillInstanceId = scroll.InstanceId,
         });
-        Assert.Equal(System.Net.HttpStatusCode.Conflict, retiredTransfer.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, retiredTransfer.Status);
     }
 
     [Fact]
