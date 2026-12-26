@@ -373,3 +373,30 @@
 3. 在 Host 保存组合前统一归一化 ArmorInstanceIds，并注册对应 Profile；补充删除时的已装备约束、转移角色时的防具归属规则和存档回滚。
 4. 增加防具创建/编辑/删除 API、Transcript 记录/重放/回退和 Web 防具仓库 UI。
 5. 通过完整 CI 后，再进入角色本体 Profile 与组合修正来源/有效属性预览。
+
+## 12. 防具独立库存与 Host/Web 接入（2026-12-27）
+
+本节更新并取代第 11 节中“Host 尚未建立席位级防具库存”的旧状态。防具领域/Authority groundwork 已进一步贯通到持久化、Host、Transcript 与 Web：
+
+- **席位库存**：`PlayerCharacterCollectionStore` 为 Player0/Player1 分别维护 `ArmorLibrary`；`CreateIsolatedCopy` 会复制防具个体库。库存归席位，不随角色转移。
+- **schema 11**：新增 `SeatArmorInventories`、`PersistedArmorInstance` 与 Profile 持久化。schema 10 迁移时按每个角色、每个防具槽生成稳定且互不共享的 `ArmorInstanceId`；两个角色引用同一 ArmorDefinition 也会得到两件独立个体。损坏/缺失的 schema 11 库进入 archive preservation，不静默重建。
+- **组合归一化**：Host 在 `SetSlot` 进入 Authority 前调用 `PrepareLoadout`，把旧 `ArmorIds` 模板选择转换为实例 ID，检查实例归属与定义匹配，并向 `PreparationSession` 注册对应 Profile。新 Web 客户端直接提交 `ArmorInstanceIds`。
+- **引用完整性**：组合保存/载入检查防具实例存在于所属席位库存、实例与定义匹配、同一实例不能同时装到多个角色；删除仍被组合引用的防具个体会被拒绝。角色转移席位会清空该角色的防具装配引用，但原席位防具库存保持不动。
+- **Host API/DTO**：角色库存投影新增 `Armors`；新增防具创建、Profile 更新、删除端点。Profile 编辑只修改 ArmorInstance，不修改共享 ArmorDefinition。
+- **Transcript**：防具 create、profile.update、delete 均有记录、重放与回退路径；删除记录保留 Profile 快照以便重放回退时恢复。
+- **Web**：角色个体库提供防具个体创建、名称/物理防御/法术防御/已有通道抗性编辑与删除；角色组成改为勾选具体防具实例 ID，不再把共享模板 ID 当作装备个体。
+- **回归测试**：覆盖 schema 10 双角色迁移隔离、Host 创建/编辑/删除、Transcript 热座导入重放、已装备防具删除保护。
+
+### 已通过的 CI
+
+- `51988677041`（提交 `1ba20230ca72e34aed154d724a935552985d20f6`）：Debug/Release、内容包校验、两项浏览器 E2E、完整 ATB 测试、隔离性能预算、Windows Host 启动检查全部通过。
+- `51989119056`（提交 `71ceb7119c496f9c7b854f567ab106fee850117f`）：额外覆盖防具 create/profile.update/delete 的 Transcript 重放，完整 CI 通过。
+- `51989523414`（提交 `fcfd88f5697e88288c48e22118348271300bffc8`）：额外覆盖已装备防具个体删除保护，完整 CI 通过。
+- `51989983584`（提交 `8404fe0c8aed5af2a289a3b03dbf5fb835e9ba36`）：新增浏览器端防具库存 UI create/edit/delete E2E，当前等待 CI，不提前宣称通过。
+
+### 下一步执行
+
+1. 完成 `51989983584` 的浏览器防具库存 UI E2E 验收；若通过，将防具库存 Host/Web 主流程标记为完成。
+2. 补充席位转移时防具库存归属的专门回归测试，确认角色转移不搬动库存、原组合引用被清空。
+3. 进入角色本体 Profile：逐字段审计 RoleCoreDefinition 与角色编译路径，分离个体可编辑属性、模板默认值和派生有效值。
+4. 统一角色/武器/防具/技能的来源与修正投影，展示本体值、修正来源和最终有效属性；冻结快照必须保留实际编译结果。

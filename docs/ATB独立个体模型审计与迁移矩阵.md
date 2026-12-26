@@ -662,3 +662,31 @@ RoleInstance 没有覆盖角色基础攻击、基础节拍、资源区初始容�
 - CI 51986086639、51986190121 已通过，覆盖防具 Profile 领域/Authority 编译测试。
 - 未关闭：Host 席位防具库存、schema 11 持久化与迁移、Host CRUD、Transcript、Web 编辑器及完整库存 E2E。
 - 旧 `ArmorIds` 仍保留兼容，后续必须通过每个角色独立的 ArmorInstanceId 迁移，不得把同一个防具实例分配给多个角色。
+
+## 11. 防具独立库存与组合实例化（2026-12-27）
+
+**状态：已实现，浏览器库存 E2E 待本轮 CI 确认。**
+
+| 领域 | 当前实现 | 约束/验收 |
+|---|---|---|
+| 个体模型 | `ArmorInstanceProfile`：名称、物理防御、法术防御、通道抗性；`ArmorInstance` 持有 Profile | Profile 校验走 `ContentValidation`；模板不被个体编辑污染 |
+| 库存 | 每席位独立 `ArmorLibrary`，`CreateIsolatedCopy` 复制库存 | 角色转移不转移库存 |
+| 持久化 | schema 11 `SeatArmorInventories` | schema 10 迁移按角色/槽位生成稳定唯一实例 ID；禁止角色间共享实例 |
+| 组合引用 | `ArmorInstanceIds` 成为新组合引用；旧 `ArmorIds` 保留迁移/兼容入口 | 实例必须属于当前席位、定义匹配；一个实例不能被多个角色同时装备 |
+| Host | 创建、Profile 更新、删除 API；库存 DTO 返回 `Armors` | 删除已装备实例返回 Conflict |
+| Authority | Host 在 SetSlot 前归一化实例引用并注册 Profile | `ArmorComposition.Evaluate` 消费个体 Profile |
+| Transcript | create/profile.update/delete 记录、重放、回退 | 删除记录包含 Profile 快照 |
+| Web | 防具库存 CRUD/Profile 编辑；角色组成选择实例 ID | 不能再把 ArmorDefinition ID 当作防具个体 ID |
+
+### 验证记录
+
+- CI `51988677041`：schema 10 双角色迁移、Host CRUD、Web 构建/浏览器 E2E、全量测试与性能预算通过。
+- CI `51989119056`：防具创建、Profile 更新、删除的 Transcript 导入重放通过。
+- CI `51989523414`：已装备防具个体删除保护通过。
+- CI `51989983584`：新增浏览器防具库存 CRUD 工作流，待验收。
+
+### 后续差距
+
+1. 增加角色跨席位转移时“库存留在原席位、角色组合防具引用清空”的专门测试。
+2. 防具库存 UI 的新 E2E 通过后，完成防具阶段。
+3. 转向角色本体 Profile 和角色/装备/技能组合有效属性来源投影。
