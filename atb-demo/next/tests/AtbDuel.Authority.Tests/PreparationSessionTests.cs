@@ -238,7 +238,7 @@ public sealed class PreparationSessionTests
         var library = session.GetSkillInventory(PlayerSide.Player0, owner.Value);
         var original = library.Instances.First(item => item.Kind == SkillKind.Character);
         var definition = Pack.Value.Skills.Single(item => item.Id == original.DefinitionId);
-        var copy = CharacterSkillLibrary.CreateAdditionalInstance(owner, definition, library);
+        var copy = CharacterSkillLibrary.CreateAdditionalInstance(definition, library);
         session.RegisterCharacterSkillLibrary(PlayerSide.Player0, owner.Value, library.Add(copy));
 
         var originalOrder = new SkillOrderInstance(
