@@ -30,7 +30,7 @@ public sealed class HostPreparationHttpTests
         using var client = host.Client;
 
         var meta = await GetAsync<HostMetaDto>(client, "/api/meta");
-        Assert.Equal("2.11.0", meta.Content.ContentVersion);
+        Assert.Equal("2.12.0", meta.Content.ContentVersion);
         Assert.Equal("双人本地热座：P0→P1 各自编成任意人数与库式整备，再由 Authority 一次编译并开始真实战斗", meta.Scenario);
 
         var state = await GetAsync<HostStateDto>(client, "/api/state");
@@ -374,7 +374,7 @@ public sealed class HostPreparationHttpTests
             player0Locked: false, player1Locked: false, canStartBattle: false);
         Assert.All(resetPreparation.View.DraftSlots, AssertEmptyPrivateSlot);
         Assert.Empty(resetPreparation.View.RevealedSlots);
-        Assert.Equal(10, resetPreparation.Roles.Count);
+        Assert.Equal(11, resetPreparation.Roles.Count);
     }
 
     [Fact]
