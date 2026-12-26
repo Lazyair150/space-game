@@ -945,6 +945,10 @@ public sealed class PreparationSession
             foreach (var unit in units)
             {
                 var selection = FindSelection(unit.Side, unit.UnitId, out var seatIndex);
+                var role = _roles[selection.RoleId];
+                var effectiveRole = _characterProfiles[seatIndex].TryGetValue(selection.CharacterInstanceId ?? string.Empty, out var profile)
+                    ? profile.ApplyTo(role)
+                    : role;
                 // Resource modules are independent configuration individuals. A role without a
                 // resource domain may still own and persist them, but there is no runtime domain
                 // into which they can be installed. Keep the configuration in the collection and
