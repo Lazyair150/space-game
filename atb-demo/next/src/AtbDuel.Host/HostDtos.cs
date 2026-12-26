@@ -140,7 +140,11 @@ public sealed record HostTranscriptOperation(
     string? WeaponDefinitionId = null,
     IReadOnlyList<string?>? WeaponSkillSlotInstanceIds = null,
     WeaponInstanceProfile? WeaponProfile = null,
-    WeaponInstanceProfile? PreviousWeaponProfile = null);
+    WeaponInstanceProfile? PreviousWeaponProfile = null,
+    string? ArmorInstanceId = null,
+    string? ArmorDefinitionId = null,
+    ArmorInstanceProfile? ArmorProfile = null,
+    ArmorInstanceProfile? PreviousArmorProfile = null);
 
 public sealed class HostCharacterCreateRequest
 {
@@ -189,6 +193,31 @@ public sealed record HostOwnedWeaponDto(
     IReadOnlyList<string> SkillInstanceIds,
     WeaponInstanceProfile? Profile = null);
 
+public sealed class HostArmorInstanceCreateRequest
+{
+    public long? Revision { get; init; }
+    public string DefinitionId { get; init; } = "";
+}
+
+public sealed class HostArmorInstanceDeleteRequest
+{
+    public long? Revision { get; init; }
+    public string ArmorInstanceId { get; init; } = "";
+}
+
+public sealed class HostArmorProfileUpdateRequest
+{
+    public long? Revision { get; init; }
+    public string ArmorInstanceId { get; init; } = "";
+    public ArmorInstanceProfile? Profile { get; init; }
+}
+
+public sealed record HostOwnedArmorDto(
+    string InstanceId,
+    string DefinitionId,
+    string Name,
+    ArmorInstanceProfile? Profile = null);
+
 public sealed class HostSkillInstanceCreateRequest
 {
     public long? Revision { get; init; }
@@ -230,7 +259,8 @@ public sealed record HostCharacterCollectionDto(
     PlayerSide Owner,
     IReadOnlyList<HostOwnedCharacterDto> Characters,
     IReadOnlyList<HostOwnedWeaponDto>? Weapons = null,
-    string? ArchiveWarning = null);
+    string? ArchiveWarning = null,
+    IReadOnlyList<HostOwnedArmorDto>? Armors = null);
 
 public sealed class HostPreparationRequest
 {

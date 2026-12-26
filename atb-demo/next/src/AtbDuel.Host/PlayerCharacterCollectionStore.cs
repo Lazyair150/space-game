@@ -29,7 +29,7 @@ internal sealed record PlayerOwnedCharacterProfile(
 /// </summary>
 internal sealed class PlayerCharacterCollectionStore
 {
-    private const int CurrentSchemaVersion = 10;
+    private const int CurrentSchemaVersion = 11;
 
     private sealed record PersistedDocument(
         int SchemaVersion,
@@ -37,7 +37,8 @@ internal sealed class PlayerCharacterCollectionStore
         List<PersistedCharacterSkillLibrary>? CharacterSkillLibraries = null,
         List<PersistedSeatSkillInventory>? SeatSkillInventories = null,
         List<PersistedCharacterComposition>? Compositions = null,
-        List<PersistedSeatWeaponInventory>? SeatWeaponInventories = null);
+        List<PersistedSeatWeaponInventory>? SeatWeaponInventories = null,
+        List<PersistedSeatArmorInventory>? SeatArmorInventories = null);
 
     private sealed record PersistedCharacterSkillLibrary(string CharacterInstanceId, List<SkillInstance> Instances);
     private sealed record PersistedSeatSkillInventory(PlayerSide Owner, List<SkillInstance> Instances);
@@ -48,6 +49,8 @@ internal sealed class PlayerCharacterCollectionStore
         List<string?>? SkillSlotInstanceIds = null,
         WeaponInstanceProfile? Profile = null);
     private sealed record PersistedSeatWeaponInventory(PlayerSide Owner, List<PersistedWeaponInstance> Instances);
+    private sealed record PersistedArmorInstance(string InstanceId, string DefinitionId, ArmorInstanceProfile? Profile = null);
+    private sealed record PersistedSeatArmorInventory(PlayerSide Owner, List<PersistedArmorInstance> Instances);
     private sealed record WeaponInstanceSeed(
         WeaponInstanceId Id,
         WeaponDefinition Definition,
@@ -66,6 +69,7 @@ internal sealed class PlayerCharacterCollectionStore
     private readonly IReadOnlyDictionary<string, RoleCoreDefinition> _roles;
     private readonly IReadOnlyDictionary<string, SkillDefinition> _skillDefinitions;
     private readonly IReadOnlyDictionary<string, WeaponDefinition> _weaponDefinitions;
+    private readonly IReadOnlyDictionary<string, ArmorDefinition> _armorDefinitions;
     private readonly IReadOnlyCollection<string> _weaponCategoryIds;
     private readonly ShapeCatalog _shapes;
     // Skill individuals belong to the player seat. Character/weapon compositions store references only.
@@ -78,6 +82,11 @@ internal sealed class PlayerCharacterCollectionStore
     {
         [PlayerSide.Player0] = new SkillInstallationRegistry(),
         [PlayerSide.Player1] = new SkillInstallationRegistry(),
+    };
+    private readonly Dictionary<PlayerSide, ArmorLibrary> _armorInventories = new()
+    {
+        [PlayerSide.Player0] = new ArmorLibrary(),
+        [PlayerSide.Player1] = new ArmorLibrary(),
     };
     private readonly Dictionary<PlayerSide, WeaponLibrary> _weaponInventories = new()
     {
@@ -101,6 +110,7 @@ internal sealed class PlayerCharacterCollectionStore
         _suppressWrites = suppressWrites;
         _skillDefinitions = content.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
         _weaponDefinitions = content.Weapons.ToDictionary(weapon => weapon.Id, StringComparer.Ordinal);
+        _armorDefinitions = content.Armors.ToDictionary(armor => armor.Id, StringComparer.Ordinal);
         _weaponCategoryIds = content.WeaponCategories.Select(category => category.Id).ToArray();
         _shapes = content.Shapes;
         if (persistent)
@@ -163,6 +173,9 @@ internal sealed class PlayerCharacterCollectionStore
             copy._compositions.Add(pair.Key, pair.Value);
         foreach (var pair in _skillInventories)
             copy._skillInventories[pair.Key] = pair.Value.ToList();
+        foreach (var pair in _armorInventories)
+            copy._armorInventories[pair.Key] = new ArmorLibrary(pair.Value.Instances.Select(instance =>
+                new ArmorInstance(instance.Id, instance.Definition, instance.Profile)));
         foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
             var seeds = _weaponInventories[owner].Instances.Select(instance =>
@@ -209,6 +222,8 @@ internal sealed class PlayerCharacterCollectionStore
             CharacterSkillInstanceIds = [],
             CurrentWeaponSkillInstanceIds = [],
             ReserveWeaponSkillInstanceIds = [],
+            ArmorIds = [],
+            ArmorInstanceIds = [],
         };
         var transferred = character with { Owner = to, Loadout = null };
         _characters[characterInstanceId] = transferred;
@@ -272,6 +287,72 @@ internal sealed class PlayerCharacterCollectionStore
 
     public WeaponLibrary GetWeaponInventory(PlayerSide owner)
         => _weaponInventories[owner];
+
+    public ArmorLibrary GetArmorInventory(PlayerSide owner)
+        => _armorInventories[owner];
+
+    public IReadOnlyList<HostOwnedArmorDto> GetArmorsFor(PlayerSide owner)
+        => _armorInventories[owner].Instances.Select(instance => new HostOwnedArmorDto(
+            instance.Id.Value, instance.Definition.Id, instance.Profile.Name, instance.Profile)).ToArray();
+
+    public ArmorInstance CreateArmorInstance(PlayerSide owner, string definitionId, string? instanceId = null)
+    {
+        if (_archivePreserved)
+            throw new InvalidOperationException("The collection archive is preserved for recovery; armor inventory edits are disabled until it is repaired.");
+        if (!_armorDefinitions.TryGetValue(definitionId, out var definition))
+            throw new ArgumentException($"Unknown armor definition '{definitionId}'.", nameof(definitionId));
+        var id = new ArmorInstanceId(string.IsNullOrWhiteSpace(instanceId) ? $"armor:{Guid.NewGuid():N}" : instanceId.Trim());
+        if (_armorInventories[owner].Contains(id)
+            || _armorInventories[owner == PlayerSide.Player0 ? PlayerSide.Player1 : PlayerSide.Player0].Contains(id))
+            throw new InvalidOperationException($"Armor instance '{id}' already exists in a player inventory.");
+        var previous = _armorInventories[owner];
+        _armorInventories[owner] = previous.Add(new ArmorInstance(id, definition));
+        try { Save(); }
+        catch { _armorInventories[owner] = previous; throw; }
+        _armorInventories[owner].TryGet(id, out var created);
+        return created;
+    }
+
+    public ArmorInstance UpdateArmorProfile(PlayerSide owner, ArmorInstanceId id, ArmorInstanceProfile profile)
+    {
+        if (_archivePreserved)
+            throw new InvalidOperationException("The collection archive is preserved for recovery; armor inventory edits are disabled until it is repaired.");
+        if (!_armorInventories[owner].TryGet(id, out var existing))
+            throw new InvalidOperationException($"Armor instance '{id}' is not in the {owner} inventory.");
+        var updated = new ArmorInstance(id, existing.Definition, profile);
+        var previous = _armorInventories[owner];
+        _armorInventories[owner] = previous.Replace(updated);
+        try { Save(); }
+        catch { _armorInventories[owner] = previous; throw; }
+        return updated;
+    }
+
+    public void RemoveArmorInstance(PlayerSide owner, ArmorInstanceId id)
+    {
+        if (_archivePreserved)
+            throw new InvalidOperationException("The collection archive is preserved for recovery; armor inventory edits are disabled until it is repaired.");
+        if (!_armorInventories[owner].TryGet(id, out _))
+            throw new InvalidOperationException($"Armor instance '{id}' is not in the {owner} inventory.");
+        if (_compositions.Values.Any(selection => (selection.ArmorInstanceIds ?? []).Contains(id.Value, StringComparer.Ordinal)))
+            throw new InvalidOperationException($"Armor instance '{id}' is still installed in a character composition.");
+        var previous = _armorInventories[owner];
+        _armorInventories[owner] = previous.Remove(id);
+        try { Save(); }
+        catch { _armorInventories[owner] = previous; throw; }
+    }
+
+    public PreparationSlotSelection PrepareLoadout(PlayerSide owner, PreparationSlotSelection selection)
+    {
+        if (_archivePreserved)
+            throw new InvalidOperationException("The collection archive is preserved for recovery; loadout edits are disabled until it is repaired.");
+        if (string.IsNullOrWhiteSpace(selection.CharacterInstanceId) || !TryGet(owner, selection.CharacterInstanceId, out _))
+            throw new InvalidOperationException("The selected character does not belong to the active player's collection.");
+        var previous = _armorInventories[owner];
+        var normalized = EnsureArmorInstances(owner, selection.CharacterInstanceId, selection);
+        try { Save(); }
+        catch { _armorInventories[owner] = previous; throw; }
+        return normalized;
+    }
 
     public IReadOnlyList<HostOwnedWeaponDto> GetWeaponsFor(PlayerSide owner)
         => _weaponInventories[owner].Instances
@@ -503,9 +584,12 @@ internal sealed class PlayerCharacterCollectionStore
         var previous = _compositions.GetValueOrDefault(character.CharacterInstanceId);
         var previousWeapons = _weaponInventories[owner];
         var previousRegistry = _weaponSkillRegistries[owner];
+        var previousArmors = _armorInventories[owner];
         try
         {
             var normalized = EnsureWeaponInstances(owner, character.CharacterInstanceId, selection);
+            normalized = EnsureArmorInstances(owner, character.CharacterInstanceId, normalized);
+            ValidateCompositionArmorReferences(owner, character.CharacterInstanceId, normalized);
             ValidateCompositionSkillInstallation(owner, character.CharacterInstanceId, normalized);
             if (normalized.CurrentWeaponInstanceId is { } currentWeaponId)
                 SetWeaponSkillSlots(owner, new WeaponInstanceId(currentWeaponId), selection.CurrentWeaponSkillInstanceIds);
@@ -527,6 +611,7 @@ internal sealed class PlayerCharacterCollectionStore
         {
             _weaponInventories[owner] = previousWeapons;
             _weaponSkillRegistries[owner] = previousRegistry;
+            _armorInventories[owner] = previousArmors;
             if (previous is null) _compositions.Remove(character.CharacterInstanceId);
             else _compositions[character.CharacterInstanceId] = previous;
             throw;
@@ -569,7 +654,7 @@ internal sealed class PlayerCharacterCollectionStore
             SeedStarterCharacters();
             return;
         }
-        if (document.SchemaVersion is not (4 or 5 or 6 or 7 or 8 or 9 or CurrentSchemaVersion))
+        if (document.SchemaVersion is not (4 or 5 or 6 or 7 or 8 or 9 or 10 or CurrentSchemaVersion))
         {
             PreserveArchive($"archive.schema.unsupported:{document.SchemaVersion}");
             SeedStarterCharacters();
@@ -580,7 +665,8 @@ internal sealed class PlayerCharacterCollectionStore
         var migratedCompositionSchema = document.SchemaVersion < 7;
         var migratedWeaponInventorySchema = document.SchemaVersion < 8;
         var migratedWeaponSkillSchema = document.SchemaVersion < 9;
-        var migratedWeaponProfileSchema = document.SchemaVersion < CurrentSchemaVersion;
+        var migratedWeaponProfileSchema = document.SchemaVersion < 10;
+        var migratedArmorInventorySchema = document.SchemaVersion < CurrentSchemaVersion;
 
         foreach (var character in document.Characters)
         {
@@ -821,10 +907,55 @@ internal sealed class PlayerCharacterCollectionStore
             }
         }
 
+        if (document.SchemaVersion >= 11)
+        {
+            var loadedArmorOwners = new HashSet<PlayerSide>();
+            var claimedArmorIds = new HashSet<ArmorInstanceId>();
+            foreach (var persisted in document.SeatArmorInventories ?? [])
+            {
+                if (persisted is null || !Enum.IsDefined(persisted.Owner) || !loadedArmorOwners.Add(persisted.Owner))
+                {
+                    PreserveArchive("archive.armorInventory.invalid");
+                    continue;
+                }
+                var instances = new List<ArmorInstance>();
+                foreach (var armor in persisted.Instances ?? [])
+                {
+                    if (armor is null || string.IsNullOrWhiteSpace(armor.InstanceId)
+                        || string.IsNullOrWhiteSpace(armor.DefinitionId)
+                        || !claimedArmorIds.Add(new ArmorInstanceId(armor.InstanceId))
+                        || !_armorDefinitions.TryGetValue(armor.DefinitionId, out var definition))
+                    {
+                        PreserveArchive("archive.armorInstance.unknownOrInvalid");
+                        continue;
+                    }
+                    if (armor.Profile is null) PreserveArchive("archive.armorInstance.profile.missing");
+                    try { instances.Add(new ArmorInstance(new ArmorInstanceId(armor.InstanceId), definition, armor.Profile)); }
+                    catch (ArgumentException) { PreserveArchive("archive.armorInstance.profileInvalid"); }
+                }
+                _armorInventories[persisted.Owner] = new ArmorLibrary(instances);
+            }
+            foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
+                if (!loadedArmorOwners.Contains(owner)) PreserveArchive($"archive.armorInventory.missing:{owner}");
+        }
+        else
+        {
+            foreach (var pair in _compositions.ToArray())
+            {
+                if (!_characters.TryGetValue(pair.Key, out var host)) continue;
+                try { _compositions[pair.Key] = EnsureArmorInstances(host.Owner, pair.Key, pair.Value, migrateLegacyIds: true); }
+                catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+                {
+                    PreserveArchive("archive.composition.armorMigrationInvalid");
+                }
+            }
+        }
+
         ValidateCompositionSkillReferences();
         ValidateCompositionWeaponReferences();
+        ValidateCompositionArmorReferences();
         ReconcileSkillInventories();
-        if ((migratedProfileSchema || migratedSkillInventorySchema || migratedCompositionSchema || migratedWeaponInventorySchema || migratedWeaponSkillSchema || migratedWeaponProfileSchema) && !_archivePreserved)
+        if ((migratedProfileSchema || migratedSkillInventorySchema || migratedCompositionSchema || migratedWeaponInventorySchema || migratedWeaponSkillSchema || migratedWeaponProfileSchema || migratedArmorInventorySchema) && !_archivePreserved)
             Save();
     }
 
@@ -1034,6 +1165,94 @@ internal sealed class PlayerCharacterCollectionStore
         }
     }
 
+    private PreparationSlotSelection EnsureArmorInstances(
+        PlayerSide owner,
+        string characterInstanceId,
+        PreparationSlotSelection selection,
+        bool migrateLegacyIds = false)
+    {
+        var requestedIds = migrateLegacyIds ? null : selection.ArmorInstanceIds;
+        var definitions = requestedIds is not null
+            ? requestedIds.Select(id => _armorInventories[owner].TryGet(new ArmorInstanceId(id), out var existing) ? existing.Definition.Id : null).ToArray()
+            : (selection.ArmorIds ?? _roles[selection.RoleId].Defaults?.ArmorIds ?? []).ToArray();
+        var result = new List<string>(definitions.Length);
+        var previousIds = _compositions.TryGetValue(characterInstanceId, out var old)
+            ? old.ArmorInstanceIds ?? [] : [];
+        for (var index = 0; index < definitions.Length; index++)
+        {
+            var definitionId = definitions[index];
+            if (string.IsNullOrWhiteSpace(definitionId))
+                throw new InvalidOperationException("Armor instance references must resolve to a known armor definition.");
+            if (!_armorDefinitions.TryGetValue(definitionId, out var definition))
+                throw new InvalidOperationException($"Unknown armor definition '{definitionId}'.");
+            string id;
+            if (requestedIds is not null)
+            {
+                id = requestedIds[index];
+                if (!_armorInventories[owner].TryGet(new ArmorInstanceId(id), out var existing)
+                    || !string.Equals(existing.Definition.Id, definitionId, StringComparison.Ordinal))
+                    throw new InvalidOperationException($"Armor instance '{id}' is missing from the {owner} inventory or references a different definition.");
+            }
+            else if (index < previousIds.Count
+                && _armorInventories[owner].TryGet(new ArmorInstanceId(previousIds[index]), out var previous)
+                && string.Equals(previous.Definition.Id, definitionId, StringComparison.Ordinal))
+            {
+                id = previous.Id.Value;
+            }
+            else
+            {
+                id = migrateLegacyIds
+                    ? $"armor:migrated:{owner}:{characterInstanceId}:{index + 1}:{definitionId}"
+                    : $"armor:{Guid.NewGuid():N}";
+                var key = new ArmorInstanceId(id);
+                if (_armorInventories[owner].Contains(key))
+                    throw new InvalidOperationException($"Armor migration generated duplicate instance id '{id}'.");
+                _armorInventories[owner] = _armorInventories[owner].Add(new ArmorInstance(key, definition));
+            }
+            result.Add(id);
+        }
+        return selection with { ArmorIds = definitions!, ArmorInstanceIds = result };
+    }
+
+    private void ValidateCompositionArmorReferences(PlayerSide owner, string characterInstanceId, PreparationSlotSelection selection)
+    {
+        var ids = selection.ArmorInstanceIds ?? [];
+        if (ids.Distinct(StringComparer.Ordinal).Count() != ids.Count)
+            throw new InvalidOperationException("A character composition cannot install the same armor individual more than once.");
+        foreach (var id in ids)
+            if (!_armorInventories[owner].TryGet(new ArmorInstanceId(id), out var armor)
+                || !(selection.ArmorIds ?? []).Contains(armor.Definition.Id, StringComparer.Ordinal))
+                throw new InvalidOperationException($"Armor instance '{id}' does not belong to the {owner} inventory or match the selected definition.");
+        if (_compositions.Any(pair => !string.Equals(pair.Key, characterInstanceId, StringComparison.Ordinal)
+            && _characters.TryGetValue(pair.Key, out var host) && host.Owner == owner
+            && (pair.Value.ArmorInstanceIds ?? []).Any(ids.Contains)))
+            throw new InvalidOperationException("An armor individual is already installed on another character.");
+    }
+
+    private void ValidateCompositionArmorReferences()
+    {
+        var equipped = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var pair in _compositions)
+        {
+            if (!_characters.TryGetValue(pair.Key, out var host))
+            { PreserveArchive("archive.composition.armorHostMissing"); continue; }
+            var ids = pair.Value.ArmorInstanceIds ?? [];
+            if (ids.Count != (pair.Value.ArmorIds?.Count ?? 0))
+                PreserveArchive("archive.composition.armorCountMismatch");
+            if (ids.Distinct(StringComparer.Ordinal).Count() != ids.Count)
+                PreserveArchive("archive.composition.armorDuplicate");
+            for (var index = 0; index < ids.Count; index++)
+            {
+                var id = ids[index];
+                if (!_armorInventories[host.Owner].TryGet(new ArmorInstanceId(id), out var armor)
+                    || index >= (pair.Value.ArmorIds?.Count ?? 0)
+                    || !string.Equals(armor.Definition.Id, pair.Value.ArmorIds![index], StringComparison.Ordinal)
+                    || !equipped.Add($"{host.Owner}:{id}"))
+                    PreserveArchive("archive.composition.armorReferenceInvalid");
+            }
+        }
+    }
+
     private void ValidateCompositionWeaponReferences()
     {
         var equipped = new HashSet<WeaponInstanceId>();
@@ -1194,6 +1413,11 @@ internal sealed class PlayerCharacterCollectionStore
                         instance.Definition.Id,
                         instance.Skills.Slots.Select(slot => slot.InstalledSkillId?.Value).ToList(),
                         instance.Profile))
+                    .ToList()))
+                .ToList(),
+            SeatArmorInventories: _armorInventories.OrderBy(pair => pair.Key)
+                .Select(pair => new PersistedSeatArmorInventory(pair.Key, pair.Value.Instances
+                    .Select(instance => new PersistedArmorInstance(instance.Id.Value, instance.Definition.Id, instance.Profile))
                     .ToList()))
                 .ToList());
         var temporaryPath = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";

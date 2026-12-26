@@ -345,6 +345,33 @@ app.MapPost("/api/collection/weapon/delete", (HostWeaponInstanceDeleteRequest re
     }
 });
 
+app.MapPost("/api/collection/armor/create", (HostArmorInstanceCreateRequest request, LocalDuelLoop host) =>
+{
+    if (request is null || request.Revision is null || string.IsNullOrWhiteSpace(request.DefinitionId))
+        return Results.BadRequest(new { error = "Revision and armor definition ID are required." });
+    try { return Results.Ok(host.CreateArmorInstance(request)); }
+    catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+    catch (InvalidOperationException exception) { return Results.Conflict(new { error = exception.Message }); }
+});
+
+app.MapPost("/api/collection/armor/profile", (HostArmorProfileUpdateRequest request, LocalDuelLoop host) =>
+{
+    if (request is null || request.Revision is null || string.IsNullOrWhiteSpace(request.ArmorInstanceId) || request.Profile is null)
+        return Results.BadRequest(new { error = "Revision, armor instance ID and profile are required." });
+    try { return Results.Ok(host.UpdateArmorProfile(request)); }
+    catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+    catch (InvalidOperationException exception) { return Results.Conflict(new { error = exception.Message }); }
+});
+
+app.MapPost("/api/collection/armor/delete", (HostArmorInstanceDeleteRequest request, LocalDuelLoop host) =>
+{
+    if (request is null || request.Revision is null || string.IsNullOrWhiteSpace(request.ArmorInstanceId))
+        return Results.BadRequest(new { error = "Revision and armor instance ID are required." });
+    try { return Results.Ok(host.DeleteArmorInstance(request)); }
+    catch (ArgumentException exception) { return Results.BadRequest(new { error = exception.Message }); }
+    catch (InvalidOperationException exception) { return Results.Conflict(new { error = exception.Message }); }
+});
+
 app.MapPost("/api/collection/skill/create", (HostSkillInstanceCreateRequest request, LocalDuelLoop host) =>
 {
     if (request is null

@@ -245,6 +245,66 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
+    public HostStateDto CreateArmorInstance(HostArmorInstanceCreateRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
+                throw new InvalidOperationException("Armor can only be created during preparation.");
+            if (request.Revision is not { } revision || revision != _preparation.Revision)
+                throw new InvalidOperationException("Preparation revision is stale.");
+            var owner = ActivePreparationSeat();
+            var instance = _characterCollection.CreateArmorInstance(owner, request.DefinitionId);
+            _preparation.RegisterArmorProfile(owner, instance.Id.Value, instance.Definition, instance.Profile);
+            _preparation.AdvanceRevisionForExternalMutation();
+            _transcript.RecordArmorCreate(owner, instance);
+            return Snapshot();
+        }
+    }
+
+    public HostStateDto UpdateArmorProfile(HostArmorProfileUpdateRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
+                throw new InvalidOperationException("Armor profiles can only be edited during preparation.");
+            if (request.Revision is not { } revision || revision != _preparation.Revision)
+                throw new InvalidOperationException("Preparation revision is stale.");
+            var owner = ActivePreparationSeat();
+            var id = new ArmorInstanceId(request.ArmorInstanceId);
+            if (!_characterCollection.GetArmorInventory(owner).TryGet(id, out var existing))
+                throw new InvalidOperationException("The target armor does not belong to the active player inventory.");
+            var previous = existing.Profile;
+            var updated = _characterCollection.UpdateArmorProfile(owner, id, request.Profile ?? throw new ArgumentException("Armor profile is required.", nameof(request)));
+            _preparation.RegisterArmorProfile(owner, updated.Id.Value, updated.Definition, updated.Profile);
+            _preparation.AdvanceRevisionForExternalMutation();
+            _transcript.RecordArmorProfileUpdate(owner, updated.Id.Value, previous, updated.Profile);
+            return Snapshot();
+        }
+    }
+
+    public HostStateDto DeleteArmorInstance(HostArmorInstanceDeleteRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
+                throw new InvalidOperationException("Armor can only be removed during preparation.");
+            if (request.Revision is not { } revision || revision != _preparation.Revision)
+                throw new InvalidOperationException("Preparation revision is stale.");
+            var owner = ActivePreparationSeat();
+            var id = new ArmorInstanceId(request.ArmorInstanceId);
+            if (!_characterCollection.GetArmorInventory(owner).TryGet(id, out var instance))
+                throw new InvalidOperationException("The selected armor is not held by the active player.");
+            _characterCollection.RemoveArmorInstance(owner, id);
+            _preparation.AdvanceRevisionForExternalMutation();
+            _transcript.RecordArmorDelete(owner, instance);
+            return Snapshot();
+        }
+    }
+
     public HostStateDto CreateSkillInstance(HostSkillInstanceCreateRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -644,6 +704,11 @@ public sealed class LocalDuelService : IDisposable
                     case "collection.weapon.profile.update":
                         ReplayWeaponProfileUpdate(candidate, candidateCollection, operation);
                         break;
+                    case "collection.armor.create":
+                    case "collection.armor.delete":
+                    case "collection.armor.profile.update":
+                        ReplayArmorOperation(candidate, candidateCollection, operation);
+                        break;
                     case "collection.skill.create":
                         ReplayCreateSkillInstance(candidate, candidateCollection, operation);
                         break;
@@ -694,6 +759,35 @@ public sealed class LocalDuelService : IDisposable
         preparation.AdvanceRevisionForExternalMutation();
     }
 
+    private static void ReplayArmorOperation(PreparationSession preparation, PlayerCharacterCollectionStore collection, HostTranscriptOperation operation)
+    {
+        var owner = operation.Seat ?? StageSeat(preparation.Stage);
+        var rawId = operation.ArmorInstanceId ?? throw new InvalidOperationException("Transcript armor operation is missing its instance id.");
+        var id = new ArmorInstanceId(rawId);
+        switch (operation.Op)
+        {
+            case "collection.armor.create":
+            {
+                var definitionId = operation.ArmorDefinitionId ?? throw new InvalidOperationException("Transcript armor creation is missing its definition id.");
+                if (!collection.GetArmorInventory(owner).TryGet(id, out var existing))
+                {
+                    var created = collection.CreateArmorInstance(owner, definitionId, rawId);
+                    preparation.RegisterArmorProfile(owner, created.Id.Value, created.Definition, created.Profile);
+                }
+                else if (!string.Equals(existing.Definition.Id, definitionId, StringComparison.Ordinal)) throw new InvalidOperationException("Transcript armor creation conflicts with an existing instance.");
+                break;
+            }
+            case "collection.armor.delete": collection.RemoveArmorInstance(owner, id); break;
+            case "collection.armor.profile.update":
+            {
+                var profile = operation.ArmorProfile ?? throw new InvalidOperationException("Transcript armor profile update is missing its profile.");
+                var updated = collection.UpdateArmorProfile(owner, id, profile);
+                preparation.RegisterArmorProfile(owner, updated.Id.Value, updated.Definition, updated.Profile);
+                break;
+            }
+        }
+        preparation.AdvanceRevisionForExternalMutation();
+    }
     private static void ReplayCharacterProfileUpdate(
         PreparationSession preparation,
         PlayerCharacterCollectionStore collection,
@@ -839,6 +933,14 @@ public sealed class LocalDuelService : IDisposable
 
                     if (!string.Equals(ownedCharacter.RoleId, selection.RoleId, StringComparison.Ordinal))
                         return PreparationReject(operation, PreparationRejectCode.CharacterRoleMismatch);
+
+                    selection = _characterCollection.PrepareLoadout(seat, selection);
+                    foreach (var armorInstanceId in selection.ArmorInstanceIds ?? [])
+                    {
+                        if (!_characterCollection.GetArmorInventory(seat).TryGet(new ArmorInstanceId(armorInstanceId), out var armor))
+                            return PreparationReject(operation, PreparationRejectCode.UnknownArmor);
+                        _preparation.RegisterArmorProfile(seat, armor.Id.Value, armor.Definition, armor.Profile);
+                    }
 
                     result = _preparation.SetSlot(seat, revision, setSlot, selection);
                     if (result.Accepted)
@@ -1079,6 +1181,24 @@ public sealed class LocalDuelService : IDisposable
                 collection.UpdateProfile(owner, characterId, previousProfile);
             }
 
+            else if (operation.Op == "collection.armor.delete")
+            {
+                var owner = operation.Seat ?? throw new InvalidOperationException("Transcript armor deletion is missing its owner seat.");
+                var id = operation.ArmorInstanceId ?? throw new InvalidOperationException("Transcript armor deletion is missing its instance id.");
+                var definitionId = operation.ArmorDefinitionId ?? throw new InvalidOperationException("Transcript armor deletion is missing its definition id.");
+                if (!collection.GetArmorInventory(owner).Contains(new ArmorInstanceId(id)))
+                {
+                    var restored = collection.CreateArmorInstance(owner, definitionId, id);
+                    if (operation.ArmorProfile is { } profile) collection.UpdateArmorProfile(owner, restored.Id, profile);
+                }
+            }
+            else if (operation.Op == "collection.armor.profile.update")
+            {
+                var owner = operation.Seat ?? throw new InvalidOperationException("Transcript armor profile update is missing its owner seat.");
+                var id = new ArmorInstanceId(operation.ArmorInstanceId ?? throw new InvalidOperationException("Transcript armor profile update is missing its instance id."));
+                var previous = operation.PreviousArmorProfile ?? throw new InvalidOperationException("Transcript armor profile update is missing its previous profile.");
+                collection.UpdateArmorProfile(owner, id, previous);
+            }
             else if (operation.Op == "collection.weapon.profile.update")
             {
                 var owner = operation.Seat
@@ -1274,6 +1394,31 @@ public sealed class LocalDuelService : IDisposable
                 replay._preparation?.AdvanceRevisionForExternalMutation();
                 break;
             }
+            case "collection.armor.create":
+            {
+                var owner = operation.Seat ?? throw new InvalidOperationException("Transcript armor creation is missing its owner seat.");
+                var id = operation.ArmorInstanceId ?? throw new InvalidOperationException("Transcript armor creation is missing its instance id.");
+                var definitionId = operation.ArmorDefinitionId ?? throw new InvalidOperationException("Transcript armor creation is missing its definition id.");
+                if (!replay._characterCollection.GetArmorInventory(owner).Contains(new ArmorInstanceId(id)))
+                {
+                    var created = replay._characterCollection.CreateArmorInstance(owner, definitionId, id);
+                    replay._preparation?.RegisterArmorProfile(owner, created.Id.Value, created.Definition, created.Profile);
+                }
+                replay._preparation?.AdvanceRevisionForExternalMutation(); break;
+            }
+            case "collection.armor.delete":
+            {
+                var owner = operation.Seat ?? throw new InvalidOperationException("Transcript armor deletion is missing its owner seat.");
+                var id = new ArmorInstanceId(operation.ArmorInstanceId ?? throw new InvalidOperationException("Transcript armor deletion is missing its instance id."));
+                replay._characterCollection.RemoveArmorInstance(owner, id);
+                replay._preparation?.AdvanceRevisionForExternalMutation(); break;
+            }
+            case "collection.armor.profile.update":
+                if (operation.Seat is not { } armorSeat || armorSeat != replay.ActivePreparationSeat()) throw new InvalidOperationException("Transcript armor profile update does not match the active seat.");
+                var armorProfile = operation.ArmorProfile ?? throw new InvalidOperationException("Transcript armor profile update is missing its profile.");
+                var updatedArmor = replay._characterCollection.UpdateArmorProfile(armorSeat, new ArmorInstanceId(operation.ArmorInstanceId ?? ""), armorProfile);
+                replay._preparation?.RegisterArmorProfile(armorSeat, updatedArmor.Id.Value, updatedArmor.Definition, updatedArmor.Profile);
+                replay._preparation?.AdvanceRevisionForExternalMutation(); break;
             case "collection.skill.create":
                 replay.ReplayCreateSkillInstance(operation);
                 break;
@@ -1502,7 +1647,7 @@ public sealed class LocalDuelService : IDisposable
             var owner = ActivePreparationSeat();
             state = state with
             {
-                CharacterCollection = new HostCharacterCollectionDto(owner, _characterCollection.GetFor(owner), _characterCollection.GetWeaponsFor(owner), _characterCollection.LoadWarning),
+                CharacterCollection = new HostCharacterCollectionDto(owner, _characterCollection.GetFor(owner), _characterCollection.GetWeaponsFor(owner), _characterCollection.LoadWarning, _characterCollection.GetArmorsFor(owner)),
             };
         }
         return state;
@@ -1529,6 +1674,8 @@ public sealed class LocalDuelService : IDisposable
             }
             foreach (var weapon in collection.GetWeaponInventory(seat).Instances)
                 preparation.RegisterWeaponProfile(seat, weapon.Id.Value, weapon.Definition, weapon.Profile);
+            foreach (var armor in collection.GetArmorInventory(seat).Instances)
+                preparation.RegisterArmorProfile(seat, armor.Id.Value, armor.Definition, armor.Profile);
             preparation.RestoreSkillInventory(seat, collection.GetSkillInventory(seat));
         }
     }

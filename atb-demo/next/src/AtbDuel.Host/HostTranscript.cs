@@ -133,6 +133,28 @@ internal sealed class HostTranscript
         }
     }
 
+    public void RecordArmorCreate(PlayerSide owner, ArmorInstance instance)
+    {
+        if (!Suppress)
+            _operations.Add(new HostTranscriptOperation("collection.armor.create", Seat: owner,
+                ArmorInstanceId: instance.Id.Value, ArmorDefinitionId: instance.Definition.Id));
+    }
+
+    public void RecordArmorDelete(PlayerSide owner, ArmorInstance instance)
+    {
+        if (!Suppress)
+            _operations.Add(new HostTranscriptOperation("collection.armor.delete", Seat: owner,
+                ArmorInstanceId: instance.Id.Value, ArmorDefinitionId: instance.Definition.Id, ArmorProfile: instance.Profile));
+    }
+
+    public void RecordArmorProfileUpdate(PlayerSide owner, string armorInstanceId,
+        ArmorInstanceProfile previousProfile, ArmorInstanceProfile profile)
+    {
+        if (!Suppress)
+            _operations.Add(new HostTranscriptOperation("collection.armor.profile.update", Seat: owner,
+                ArmorInstanceId: armorInstanceId, ArmorProfile: profile, PreviousArmorProfile: previousProfile));
+    }
+
     public void RecordSkillCreate(PlayerSide owner, SkillInstance instance)
     {
         if (!Suppress)
