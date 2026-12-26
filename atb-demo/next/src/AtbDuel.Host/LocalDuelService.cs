@@ -188,6 +188,35 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
+    public HostStateDto DeleteSkillInstance(HostSkillInstanceDeleteRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
+                throw new InvalidOperationException("Skill scrolls can only be removed during preparation.");
+            if (request.Revision is not { } revision || revision != _preparation.Revision)
+                throw new InvalidOperationException("Preparation revision is stale.");
+            var owner = ActivePreparationSeat();
+            if (string.IsNullOrWhiteSpace(request.CharacterInstanceId)
+                || !_characterCollection.TryGet(owner, request.CharacterInstanceId, out _))
+                throw new InvalidOperationException("The target character does not belong to the active player's collection.");
+
+            var result = _preparation.RemoveSkillInstance(
+                owner,
+                revision,
+                request.CharacterInstanceId,
+                request.SkillInstanceId);
+            if (!result.Accepted)
+                throw new InvalidOperationException($"Skill scroll removal was rejected: {result.Reject}");
+
+            _characterCollection.SaveCharacterSkillLibrary(
+                request.CharacterInstanceId,
+                _preparation.GetSkillInventory(owner, request.CharacterInstanceId));
+            return Snapshot();
+        }
+    }
+
     public HostCharacterTransferResponse TransferCharacter(HostCharacterTransferRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
