@@ -107,6 +107,25 @@ internal sealed class PlayerCharacterCollectionStore
                 character.Loadout))
             .ToArray();
 
+    /// <summary>
+    /// Creates a detached in-memory copy for concept rebuild and transcript preflight. Mutations
+    /// to this copy never write the user's persistent collection.
+    /// </summary>
+    public PlayerCharacterCollectionStore CreateIsolatedCopy(ContentPackV2 content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var copy = new PlayerCharacterCollectionStore(content, persistent: false, suppressWrites: true);
+        copy._characters.Clear();
+        copy._skillLibraries.Clear();
+        foreach (var pair in _characters)
+            copy._characters.Add(pair.Key, pair.Value);
+        foreach (var pair in _skillLibraries)
+            copy._skillLibraries.Add(pair.Key, pair.Value.ToList());
+        copy._archivePreserved = _archivePreserved;
+        copy.LoadWarning = LoadWarning;
+        return copy;
+    }
+
     public bool TryGet(PlayerSide owner, string characterInstanceId, out PlayerOwnedCharacterProfile character)
     {
         if (_characters.TryGetValue(characterInstanceId, out var found) && found.Owner == owner)
