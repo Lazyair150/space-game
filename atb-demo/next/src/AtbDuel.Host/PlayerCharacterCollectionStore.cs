@@ -402,14 +402,15 @@ internal sealed class PlayerCharacterCollectionStore
             SeedStarterCharacters();
             return;
         }
-        if (document.SchemaVersion is not (4 or 5 or CurrentSchemaVersion))
+        if (document.SchemaVersion is not (4 or 5 or 6 or CurrentSchemaVersion))
         {
             PreserveArchive($"archive.schema.unsupported:{document.SchemaVersion}");
             SeedStarterCharacters();
             return;
         }
         var migratedProfileSchema = document.SchemaVersion == 4;
-        var migratedSkillInventorySchema = document.SchemaVersion < CurrentSchemaVersion;
+        var migratedSkillInventorySchema = document.SchemaVersion < 6;
+        var migratedCompositionSchema = document.SchemaVersion < CurrentSchemaVersion;
 
         foreach (var character in document.Characters)
         {
@@ -446,7 +447,8 @@ internal sealed class PlayerCharacterCollectionStore
                     profile = CharacterInstanceProfile.FromDefinition(role);
                 }
             }
-            var normalizedCharacter = character with { Profile = profile };
+            var inlineLoadout = character.Loadout;
+            var normalizedCharacter = character with { Profile = profile, Loadout = null };
             try
             {
                 _ = normalizedCharacter.Instance;
@@ -462,18 +464,40 @@ internal sealed class PlayerCharacterCollectionStore
                 continue;
             }
 
-            if (character.Loadout is { } loadout
-                && (!string.Equals(loadout.CharacterInstanceId, character.CharacterInstanceId, StringComparison.Ordinal)
-                    || !string.Equals(loadout.RoleId, character.RoleId, StringComparison.Ordinal)))
+            if (inlineLoadout is not null)
             {
-                _characters.Remove(character.CharacterInstanceId);
-                PreserveArchive("archive.loadout.mismatch");
+                if (document.SchemaVersion >= CurrentSchemaVersion
+                    || !string.Equals(inlineLoadout.CharacterInstanceId, character.CharacterInstanceId, StringComparison.Ordinal)
+                    || !string.Equals(inlineLoadout.RoleId, character.RoleId, StringComparison.Ordinal)
+                    || !_compositions.TryAdd(character.CharacterInstanceId, inlineLoadout))
+                {
+                    _characters.Remove(character.CharacterInstanceId);
+                    _compositions.Remove(character.CharacterInstanceId);
+                    PreserveArchive("archive.composition.inlineOrMismatch");
+                }
+            }
+        }
+
+        if (document.SchemaVersion == CurrentSchemaVersion)
+        {
+            foreach (var persisted in document.Compositions ?? [])
+            {
+                if (persisted is null
+                    || string.IsNullOrWhiteSpace(persisted.CharacterInstanceId)
+                    || !_characters.TryGetValue(persisted.CharacterInstanceId, out var host)
+                    || persisted.Selection is null
+                    || !string.Equals(persisted.Selection.CharacterInstanceId, persisted.CharacterInstanceId, StringComparison.Ordinal)
+                    || !string.Equals(persisted.Selection.RoleId, host.RoleId, StringComparison.Ordinal)
+                    || !_compositions.TryAdd(persisted.CharacterInstanceId, persisted.Selection))
+                {
+                    PreserveArchive("archive.composition.invalid");
+                }
             }
         }
 
         var claimedSkillInstanceIds = new HashSet<SkillInstanceId>();
         var loadedSkillOwners = new HashSet<PlayerSide>();
-        if (document.SchemaVersion == CurrentSchemaVersion)
+        if (document.SchemaVersion >= 6)
         {
             foreach (var persisted in document.SeatSkillInventories ?? [])
             {
@@ -534,7 +558,7 @@ internal sealed class PlayerCharacterCollectionStore
         {
             if (!loadedSkillOwners.Contains(owner))
             {
-                if (document.SchemaVersion == CurrentSchemaVersion)
+                if (document.SchemaVersion >= 6)
                     PreserveArchive($"archive.skillInventory.missing:{owner}");
                 _skillInventories[owner] = CharacterSkillLibrary
                     .BuildFresh($"seat:{owner}", _skillDefinitions.Values)
@@ -548,8 +572,42 @@ internal sealed class PlayerCharacterCollectionStore
         }
 
         ReconcileSkillInventories();
-        if ((migratedProfileSchema || migratedSkillInventorySchema) && !_archivePreserved)
+        ValidateCompositionSkillReferences();
+        if ((migratedProfileSchema || migratedSkillInventorySchema || migratedCompositionSchema) && !_archivePreserved)
             Save();
+    }
+
+    private PlayerOwnedCharacterProfile WithComposition(PlayerOwnedCharacterProfile character)
+        => character with { Loadout = _compositions.GetValueOrDefault(character.CharacterInstanceId) };
+
+    private void ValidateCompositionSkillReferences()
+    {
+        var installed = new HashSet<SkillInstanceId>();
+        foreach (var pair in _compositions)
+        {
+            if (!_characters.TryGetValue(pair.Key, out var host))
+            {
+                PreserveArchive("archive.composition.hostMissing");
+                continue;
+            }
+
+            var ids = (pair.Value.CharacterSkillInstanceIds ?? [])
+                .Concat(pair.Value.CurrentWeaponSkillInstanceIds ?? [])
+                .Concat(pair.Value.ReserveWeaponSkillInstanceIds ?? []);
+            foreach (var rawId in ids)
+            {
+                if (string.IsNullOrWhiteSpace(rawId))
+                {
+                    PreserveArchive("archive.composition.skillIdInvalid");
+                    continue;
+                }
+                var id = new SkillInstanceId(rawId);
+                if (!_skillInventories[host.Owner].Any(instance => instance.Id == id))
+                    PreserveArchive("archive.composition.skillMissing");
+                if (!installed.Add(id))
+                    PreserveArchive("archive.composition.skillInstalledMoreThanOnce");
+            }
+        }
     }
 
     private void PreserveArchive(string reason)
@@ -624,11 +682,15 @@ internal sealed class PlayerCharacterCollectionStore
             Directory.CreateDirectory(directory);
 
         var document = new PersistedDocument(CurrentSchemaVersion, _characters.Values
+            .Select(character => character with { Loadout = null })
             .OrderBy(character => character.Owner)
             .ThenBy(character => character.CharacterInstanceId, StringComparer.Ordinal)
             .ToList(),
             SeatSkillInventories: _skillInventories.OrderBy(pair => pair.Key)
                 .Select(pair => new PersistedSeatSkillInventory(pair.Key, pair.Value))
+                .ToList(),
+            Compositions: _compositions.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .Select(pair => new PersistedCharacterComposition(pair.Key, pair.Value))
                 .ToList());
         var temporaryPath = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
