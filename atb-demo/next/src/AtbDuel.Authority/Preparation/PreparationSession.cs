@@ -927,9 +927,9 @@ public sealed class PreparationSession
                     var characterIndividualId = selection.CharacterInstanceId
                         ?? throw new InvalidOperationException("A deployed character composition is missing its persistent individual identity.");
                     var role = _roles[selection.RoleId];
-                    var effectiveRole = _characterProfiles[seatIndex].TryGetValue(characterIndividualId, out var profile)
-                        ? profile.ApplyTo(role)
-                        : role;
+                    var hasCharacterProfile = _characterProfiles[seatIndex].TryGetValue(characterIndividualId, out var profile);
+                    var effectiveRole = hasCharacterProfile ? profile.ApplyTo(role) : role;
+                    var initialJarStocks = hasCharacterProfile ? profile.ResourceWorld?.JarStocks ?? [] : [];
                     var unitId = _seatUnitOffset[seatIndex] + slotIndex + 1;
                     var domainId = new CharacterDomainId(unitId);
                     var equippedArmors = new List<ArmorEquipment>();
@@ -1033,7 +1033,6 @@ public sealed class PreparationSession
                 var role = _roles[selection.RoleId];
                 _characterProfiles[seatIndex].TryGetValue(characterIndividualId, out var characterProfile);
                 var effectiveRole = characterProfile is not null ? characterProfile.ApplyTo(role) : role;
-                var initialJarStocks = characterProfile?.ResourceWorld?.JarStocks ?? [];
                 // Resource modules are independent configuration individuals. A role without a
                 // resource domain may still own and persist them, but there is no runtime domain
                 // into which they can be installed. Keep the configuration in the collection and

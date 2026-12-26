@@ -77,9 +77,9 @@ public sealed class V3DomainBackendTests
         Assert.Equal(
             new[] { "earth", "fire", "metal", "water", "wood" },
             resource.Jars.Select(jar => jar.Shape).OrderBy(shape => shape, StringComparer.Ordinal));
-        Assert.Contains(resource.Jars, jar => jar.Liquid == (int)LiquidKind.Empty);
-        Assert.Contains(resource.Jars, jar => jar.Liquid == (int)LiquidKind.Yin);
-        Assert.Contains(resource.Jars, jar => jar.Liquid == (int)LiquidKind.Yang);
+        Assert.Contains(resource.Jars, jar => jar.Liquid == LiquidKind.Empty);
+        Assert.Contains(resource.Jars, jar => jar.Liquid == LiquidKind.Yin);
+        Assert.Contains(resource.Jars, jar => jar.Liquid == LiquidKind.Yang);
     }
 
     [Fact]

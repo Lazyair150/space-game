@@ -29,6 +29,10 @@ public sealed class HostPreparationHttpTests
         var expectedBaseTick = 0;
         var originalTemplateBaseTick = 0;
         var characterInstanceId = "";
+        var savedJarStocks = new[]
+        {
+            new CharacterJarStock("wood", LiquidKind.Yin, 1),
+        };
         try
         {
             using (var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path))
@@ -39,10 +43,6 @@ public sealed class HostPreparationHttpTests
                 characterInstanceId = character.CharacterInstanceId;
                 var originalProfile = Assert.IsType<CharacterInstanceProfile>(character.Profile);
                 var originalResource = Assert.IsType<CharacterResourceProfile>(originalProfile.ResourceWorld);
-                var savedJarStocks = new[]
-                {
-                    new CharacterJarStock("wood", LiquidKind.Yin, 1),
-                };
                 var originalRole = Assert.Single(initial.Preparation!.Roles, role => role.Id == character.RoleId);
                 originalTemplateBaseTick = originalRole.BaseTick;
 
