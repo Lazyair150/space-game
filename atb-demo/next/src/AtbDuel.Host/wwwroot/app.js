@@ -909,9 +909,8 @@ const STATE_FACT_VISIBILITIES = { OwnerPrivate: "仅拥有者", Public: "公开"
 
 function appendCauseReference(root, sequence) {
   if (sequence == null) return;
-  const link = button("查看起因事件 #" + sequence, () => focusEventRow(sequence), "cause-link");
+  const link = button("定位起因事件 #" + sequence, () => focusEventRow(sequence), "cause-link");
   link.dataset.causeSequence = String(sequence);
-  root.appendChild(document.createTextNode(" · "));
   root.appendChild(link);
 }
 
@@ -928,6 +927,11 @@ function appendOntologyDetails(root, own) {
     "状态与因果（仅拥有者可见）· " + facts.length + " 项事实 · " + slots.length + " 项来源登记 · " + domainEvents.length + " 条领域事件"
   ));
   const body = el("div", "detail-body ontology-body");
+  body.appendChild(el(
+    "p",
+    "ontology-intro",
+    "这里记录的是拥有者域内的状态事实、能力来源与领域事件。每条事实分别说明当前状态、来源与成立原因；起因链接会定位到同一视角可见的事件，不通过序号缺口推断隐藏信息。"
+  ));
 
   if (facts.length) {
     const section = el("section", "ontology-section");
@@ -947,12 +951,23 @@ function appendOntologyDetails(root, own) {
         : fact.value ? "当前成立" : "当前不成立";
       card.appendChild(el("div", "ontology-value", value));
 
-      const meta = el("div", "ontology-meta");
-      meta.appendChild(el("span", "", "来源：" + fact.source));
-      meta.appendChild(el("span", "", "原因：" + fact.reason));
-      meta.appendChild(el("span", "", "修订 rev " + fact.revision + " · tick " + fact.tick));
-      appendCauseReference(meta, fact.causeSequence);
-      card.appendChild(meta);
+      const provenance = el("div", "ontology-provenance");
+      for (const [label, detail] of [
+        ["事实来源", fact.source],
+        ["成立原因", fact.reason],
+        ["状态坐标", `修订 rev ${fact.revision} · tick ${fact.tick}`],
+      ]) {
+        const item = el("div", "ontology-provenance-item");
+        item.appendChild(el("span", "ontology-provenance-label", label));
+        item.appendChild(el("span", "ontology-provenance-value", detail ?? "—"));
+        provenance.appendChild(item);
+      }
+      const cause = el("div", "ontology-provenance-item ontology-cause");
+      cause.appendChild(el("span", "ontology-provenance-label", "上游因果"));
+      if (fact.causeSequence != null) appendCauseReference(cause, fact.causeSequence);
+      else cause.appendChild(el("span", "ontology-provenance-value", "未关联领域事件"));
+      provenance.appendChild(cause);
+      card.appendChild(provenance);
       section.appendChild(card);
     }
     body.appendChild(section);
@@ -979,19 +994,26 @@ function appendOntologyDetails(root, own) {
       head.appendChild(el("span", "badge " + (slot.visibility === "OwnerPrivate" ? "owner-only" : "success"), visibility));
       card.appendChild(head);
       card.appendChild(el("div", "ontology-value", specific));
-      const meta = el("div", "ontology-meta");
-      meta.appendChild(el("span", "", "所属主体：" + slot.ownerSubject));
-      meta.appendChild(el("span", "", "登记来源：" + slot.sourceId));
-      meta.appendChild(el("span", "", "tick " + slot.tick));
-      card.appendChild(meta);
+      const provenance = el("div", "ontology-provenance");
+      for (const [label, detail] of [
+        ["归属主体", slot.ownerSubject],
+        ["登记来源", slot.sourceId],
+        ["登记 tick", slot.tick],
+      ]) {
+        const item = el("div", "ontology-provenance-item");
+        item.appendChild(el("span", "ontology-provenance-label", label));
+        item.appendChild(el("span", "ontology-provenance-value", detail ?? "—"));
+        provenance.appendChild(item);
+      }
+      card.appendChild(provenance);
       section.appendChild(card);
     }
     body.appendChild(section);
   }
 
   if (domainEvents.length) {
-    const section = el("section", "ontology-section");
-    section.appendChild(el("h4", "ontology-section-title", "领域事件"));
+    const section = el("section", "ontology-section ontology-event-timeline");
+    section.appendChild(el("h4", "ontology-section-title", "领域事件 · 按发生顺序"));
     for (const domainEvent of domainEvents.slice(-60)) {
       const kind = DOMAIN_EVENT_KINDS[domainEvent.kind] ?? domainEvent.kind;
       const extra = [];
@@ -1012,7 +1034,7 @@ function appendOntologyDetails(root, own) {
       if (domainEvent.assemblyVersion != null) extra.push("装配版本 " + domainEvent.assemblyVersion);
       if (domainEvent.detail) extra.push(domainEvent.kind === "ResourceDelivered" ? producerOutputLabel(domainEvent.detail) : domainEvent.detail);
 
-      const card = el("article", "ontology-card");
+      const card = el("article", "ontology-card ontology-event-card");
       const head = el("div", "ontology-card-head");
       head.appendChild(el("strong", "", kind));
       head.appendChild(el("span", "ontology-subject", "事件 #" + domainEvent.sequence));
