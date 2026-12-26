@@ -11,7 +11,7 @@ namespace AtbDuel.Characters;
 public static class SkillInventoryFactory
 {
     /// <summary>
-    /// Creates deterministic starter-scroll identities for a newly granted inventory. The
+    /// Creates deterministic starter-scroll identities for a newly granted seat inventory.
     /// The seat namespace is only an input for stable starter IDs; it is not stored as ownership
     /// metadata and is never used to infer the scroll's current holder.
     /// </summary>
@@ -55,13 +55,13 @@ public static class SkillInventoryFactory
             }
 
             if (!kept.TryAdd(instance.Id, instance.Validate()))
-                throw new ArgumentException($"Duplicate skill instance identity '{instance.Id}' in one character inventory.", nameof(existing));
+                throw new ArgumentException($"Duplicate skill instance identity '{instance.Id}' in one seat inventory.", nameof(existing));
         }
 
         return new SkillLibrary(kept.Values);
     }
 
-    /// <summary>Creates a new, independently owned scroll for a definition.</summary>
+    /// <summary>Creates a new scroll instance to be added to the active seat inventory.</summary>
     public static SkillInstance CreateAdditionalInstance(SkillDefinition definition, SkillLibrary library)
     {
         ArgumentNullException.ThrowIfNull(definition);
