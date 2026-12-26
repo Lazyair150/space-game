@@ -80,7 +80,7 @@ Authority Compile
 - `RoleWorldConstructDefinition.ResourceZoneInitialCapacity` 当前名称表达“初始容量”。阶段 1 必须明确它在游戏语义上是资源区初始容量、总容量还是硬上限；Profile 字段命名和 Authority 计算必须反映准确语义，不能与生产器 BufferCapacity、工作台 JarCapacity 混淆。
 - 当前内容中的 `Persona` 是角色介绍文本；`LiquidKind` 明确定义 Empty/Yin/Yang；`ShapeCatalog` 的五个内置形状是木/火/土/金/水，且代码明确规定 Shape 只是语义标签、不能自行附加相生相克等机制；技能订单的 `OrderRequirement` 使用 ShapeId + LiquidKind + Count 表达具体 JAR 需求。
 - 因此角色的“阴阳、五行（JAR）”应优先建模为资源域可接受的 Yin/Yang 液性、五种 Shape 对应的 JAR 资源配置/库存与其容量，而不是新增一套未经定义的五行战斗数值。必须把液性、五种 JAR 数量、资源区容量分开保存和编辑；不得把五种形状赋予当前规则尚未定义的相生相克机制。
-- 角色 World 当前只提供单个 Shape/Liquid 与 ResourceZoneInitialCapacity；若用户需要五种 JAR 并存，角色实例资源 Profile 必须显式表达允许的 Shape 集合/初始库存，资源运行时仍由 Authority 校验。
+- 角色 World 当前只提供单个 Shape/Liquid 与 ResourceZoneInitialCapacity；若用户需要五种 JAR 并存，角色实例资源 Profile 必须显式表达允许的 Shape 集合/初始库存，资源运行时仍由 Authority 校验。现有资源运行时区分 JarCapacity 与 LiquidCapacity；角色编辑器应分别呈现其真实语义，不能将生产器 BufferCapacity 或工作台 JarCapacity 混为角色资源区容量。
 
 ### 2.2 WeaponInstance
 
@@ -110,7 +110,7 @@ Authority Compile
 - 一个 SkillInstance 同一时间最多安装在一个槽位；拆卸后回到库存，替换后旧实例回到库存，不销毁。
 - `SkillOrderInstance` 第一版继续作为 SkillInstance 的拥有配置（具备自己的 order id、requirements、enabled）；不强制建立独立订单仓库。只有当订单需要脱离技能独立库存、转移、复用或拥有独立编辑生命周期时，才升级为 OrderInstance 顶层实体。
 
-技能库存独立于角色个体。新角色创建是否发放 starter scroll 属于游戏经济/起始资源规则，不得由“创建角色”硬编码成每个角色拥有一套技能库；迁移第一版保留现有 starter scroll 的实例身份和数量。若现有规则确实要求新角色获得技能，则通过显式的 GrantSkillInstances 策略把新实例发放到玩家/席位库存，而不是嵌套进角色库存。
+技能库存独立于角色个体。现有创建/初始化流程会为每个角色模板生成 starter scroll。迁移时必须保留现有 starter scroll 的实例身份和数量；第一版新角色仍按当前起始规则获得同等 starter scroll 数量，但通过显式的 GrantSkillInstances 策略发放到玩家/席位库存，而不是嵌套进角色库存。后续若游戏经济规则调整，再单独修改发放策略，不把库存归属与发放规则混为一谈。
 
 ## 3. Inventory 设计
 
