@@ -186,8 +186,7 @@ public sealed class PreparationSessionTests
 
         var lowEnabled = new SkillOrderInstance("o-low", [new OrderRequirement(Wood, LiquidKind.Yin, (int)thresholds[0].MinimumTotalJars - 1)]);
         var belowFloor = session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, skill.Id.Value, [lowEnabled]);
-        Assert.False(belowFloor.Accepted);
-        Assert.Equal(PreparationRejectCode.OrderBelowMinimumTier, belowFloor.Reject);
+        Assert.True(belowFloor.Accepted, "An order below Lv.1 remains a valid saved configuration.");
         var low = lowEnabled with { Enabled = false };
         var mid = new SkillOrderInstance("o-mid", [new OrderRequirement(Wood, LiquidKind.Yin, thresholds[1].MinimumTotalJars)]);
         var high = new SkillOrderInstance("o-high", [new OrderRequirement(Wood, LiquidKind.Yin, thresholds[2].MinimumTotalJars)]);
@@ -214,6 +213,12 @@ public sealed class PreparationSessionTests
             [new SkillOrderInstance("bad", [new OrderRequirement(Wood, (LiquidKind)99, 1)])]);
         Assert.False(invalidLiquid.Accepted);
         Assert.Equal(PreparationRejectCode.InvalidLoadout, invalidLiquid.Reject);
+
+        var otherLiquid = Pack.Value.Roles[0].World!.Liquid == LiquidKind.Yin ? LiquidKind.Yang : LiquidKind.Yin;
+        var mismatchedButWellFormed = session.ConfigureSkillOrders(
+            PlayerSide.Player0, session.Revision, skill.Id.Value,
+            [new SkillOrderInstance("other-liquid", [new OrderRequirement(Wood, otherLiquid, 1)])]);
+        Assert.True(mismatchedButWellFormed.Accepted, "Liquid compatibility is evaluated when executing, not when saving.");
 
         // Configuring one skill never wipes another skill's configured orders.
         var other = session.GetSkillInventory(PlayerSide.Player0, "char-1").Instances.First(s => s.DefinitionId != "sk_axe");
@@ -281,7 +286,6 @@ public sealed class PreparationSessionTests
         Assert.Equal(PreparationRejectCode.UnknownRole, session.SetSlot(PlayerSide.Player0, 0, 0, valid with { RoleId = "missing" }).Reject);
         Assert.Equal(PreparationRejectCode.UnknownWeapon, session.SetSlot(PlayerSide.Player0, 0, 0, valid with { CurrentWeaponId = "missing" }).Reject);
         var disallowed = pack.Weapons.First(w => !role.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
-        Assert.Equal(PreparationRejectCode.WeaponNotAllowed, session.SetSlot(PlayerSide.Player0, 0, 0, valid with { CurrentWeaponId = disallowed.Id }).Reject);
         Assert.Equal(PreparationRejectCode.UnknownCharacter, session.SetSlot(PlayerSide.Player0, 0, 0, valid with { CharacterInstanceId = "" }).Reject);
         Assert.Equal(PreparationRejectCode.StaleRevision, session.SetSlot(PlayerSide.Player0, 99, 0, valid).Reject);
         Assert.Equal(PreparationRejectCode.NotCurrentSeat, session.SetSlot(PlayerSide.Player1, 0, 0, valid).Reject);
@@ -310,6 +314,12 @@ public sealed class PreparationSessionTests
         Assert.Equal(PreparationRejectCode.CellOutOfRange, session.SetPosition(PlayerSide.Player0, session.Revision, 0, 4).Reject);
         Assert.True(session.ClearSlot(PlayerSide.Player0, session.Revision, 0).Accepted);
         Assert.Equal(PreparationRejectCode.IncompleteRoster, session.Lock(PlayerSide.Player0, session.Revision).Reject);
+        Assert.True(session.SetSlot(
+            PlayerSide.Player0,
+            session.Revision,
+            0,
+            valid with { CurrentWeaponId = disallowed.Id }).Accepted,
+            "Weapon category metadata must not prevent saving a configuration.");
     }
 
     [Fact]
