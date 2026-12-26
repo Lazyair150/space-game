@@ -18,7 +18,8 @@ public readonly record struct CharacterInstanceId(string Value) : IConceptIdenti
 public sealed record CharacterInstance(
     CharacterInstanceId Id,
     string RoleDefinitionId,
-    string Name)
+    string Name,
+    CharacterInstanceProfile? Profile = null)
 {
     public CharacterInstance Validate()
     {
@@ -28,6 +29,9 @@ public sealed record CharacterInstance(
             throw new ArgumentException("Character role definition identity is required.", nameof(RoleDefinitionId));
         if (string.IsNullOrWhiteSpace(Name) || Name.Length > 48)
             throw new ArgumentException("Character name must contain 1 to 48 characters.", nameof(Name));
+        if (Profile is { MaxHp: <= 0 } or { BaseTick: <= 0 } or { SkillSlotCapacity: < 0 }
+            or { PhysicalAttack: < 0 } or { MagicAttack: < 0 })
+            throw new ArgumentException("Character instance profile contains invalid intrinsic values.", nameof(Profile));
         return this;
     }
 }
