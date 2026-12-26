@@ -462,7 +462,7 @@ internal sealed class PlayerCharacterCollectionStore
                 _ = character.Instance;
                 _characters.Add(id, character);
                 _skillLibraries[id] = CharacterSkillLibrary
-                    .BuildFresh(new CharacterInstanceId(id), _skillDefinitions.Values)
+                    .BuildFresh(_skillDefinitions.Values)
                     .Instances.ToList();
             }
         }
