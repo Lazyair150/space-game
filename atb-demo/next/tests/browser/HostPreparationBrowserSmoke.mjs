@@ -497,10 +497,20 @@ try {
     const p0Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"));
     if (!p0Lock || p0Lock.disabled) throw new Error("Player 0 cannot lock the completed 1v1 roster.");
     p0Lock.click();
-    await sleep(500);
-    const handoffText = document.querySelector("#prepRoot")?.textContent ?? "";
-    if (!handoffText.includes("请把设备交给玩家二") || handoffText.includes(${JSON.stringify(uniqueCharacterName)})) {
-      throw new Error("Player 0 private composition was not hidden at the handoff boundary.");
+    deadline = Date.now() + 10000;
+    let handoffText = "";
+    let handoffState = null;
+    while (Date.now() < deadline) {
+      handoffState = await (await fetch("/api/state")).json();
+      handoffText = document.querySelector("#prepRoot")?.textContent ?? "";
+      if (handoffState.preparation?.view?.stage === "PreparingPlayer1" && handoffText.includes("请把设备交给玩家二")) break;
+      await sleep(100);
+    }
+    await sleep(200);
+    handoffText = document.querySelector("#prepRoot")?.textContent ?? "";
+    if (handoffState?.preparation?.view?.stage !== "PreparingPlayer1" ||
+        !handoffText.includes("请把设备交给玩家二") || handoffText.includes(${JSON.stringify(uniqueCharacterName)})) {
+      throw new Error("Player 0 private composition was not hidden at the handoff boundary: " + JSON.stringify({ stage: handoffState?.preparation?.view?.stage, handoffText }));
     }
     const resume = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("我是玩家二，开始编成"));
     if (!resume) throw new Error("Player 1 handoff control is missing.");
