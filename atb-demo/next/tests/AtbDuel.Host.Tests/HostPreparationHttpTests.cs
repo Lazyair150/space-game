@@ -108,16 +108,13 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(PlayerSide.Player0, initialCollection.Owner);
         Assert.Equal(preparation.Roles.Count, initialCollection.Characters.Count);
         Assert.Equal(initialCollection.Characters.Count, initialCollection.Characters.Select(character => character.CharacterInstanceId).Distinct(StringComparer.Ordinal).Count());
-        var initialSkillLibraries = preparation.View.CharacterSkillLibraries!;
-        Assert.Equal(initialCollection.Characters.Count, initialSkillLibraries.Count);
-        var allInitialSkillInstanceIds = initialSkillLibraries
-            .SelectMany(library => library.Instances.Select(skill => skill.InstanceId))
-            .ToArray();
-        Assert.Equal(initialCollection.Characters.Count * 22, allInitialSkillInstanceIds.Length);
+        var initialSkillInventory = Assert.IsType<PreparationSeatSkillInventoryView>(preparation.View.SkillInventory);
+        Assert.Equal(PlayerSide.Player0, initialSkillInventory.Owner);
+        var allInitialSkillInstanceIds = initialSkillInventory.Instances.Select(skill => skill.InstanceId).ToArray();
+        Assert.Equal(22, allInitialSkillInstanceIds.Length);
         Assert.Equal(allInitialSkillInstanceIds.Length, allInitialSkillInstanceIds.Distinct(StringComparer.Ordinal).Count());
         Assert.All(allInitialSkillInstanceIds, id => Assert.StartsWith("skill:", id, StringComparison.Ordinal));
-        Assert.All(initialSkillLibraries, library => Assert.Equal(22, library.Instances.Count));
-        var initialSkillInstanceIds = initialSkillLibraries[0].Instances.Select(skill => skill.InstanceId).ToArray();
+        var initialSkillInstanceIds = allInitialSkillInstanceIds;
         Assert.Equal(11, preparation.Roles.Count);
         Assert.Equal(22, preparation.Weapons.Count);
         Assert.NotEmpty(preparation.WeaponCategories);
@@ -199,9 +196,9 @@ public sealed class HostPreparationHttpTests
         Assert.Null(locked0.State.View);
         Assert.Equal(PreparationStage.PreparingPlayer1, locked0.State.Preparation!.View.Stage);
         Assert.Equal(PlayerSide.Player1, locked0.State.Preparation.View.ActingSeat);
-        var player1SkillLibraries = locked0.State.Preparation.View.CharacterSkillLibraries!;
-        Assert.NotEmpty(player1SkillLibraries);
-        var player1SkillInstanceIds = player1SkillLibraries[0].Instances.Select(skill => skill.InstanceId).ToArray();
+        var player1SkillInventory = Assert.IsType<PreparationSeatSkillInventoryView>(locked0.State.Preparation.View.SkillInventory);
+        Assert.Equal(PlayerSide.Player1, player1SkillInventory.Owner);
+        var player1SkillInstanceIds = player1SkillInventory.Instances.Select(skill => skill.InstanceId).ToArray();
         Assert.False(initialSkillInstanceIds.SequenceEqual(player1SkillInstanceIds));
         Assert.True(locked0.State.Preparation.View.Player0Locked);
         Assert.False(locked0.State.Preparation.View.Player1Locked);
@@ -569,9 +566,7 @@ public sealed class HostPreparationHttpTests
         Assert.Contains(otherRole.Id, exclusiveSkills.Single(skill => skill.Id == foreignSkill).ExclusiveRoleIds!);
         var weapon = prep.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
         var character = state.CharacterCollection!.Characters.First(item => item.RoleId == role.Id);
-        var inventory = prep.View.CharacterSkillLibraries!
-            .Single(item => item.CharacterInstanceId == character.CharacterInstanceId)
-            .Instances;
+        var inventory = prep.View.SkillInventory!.Instances;
         var ownInstance = inventory.First(item => item.DefinitionId == ownSkill).InstanceId;
         var foreignInstance = inventory.First(item => item.DefinitionId == foreignSkill).InstanceId;
 
@@ -621,9 +616,7 @@ public sealed class HostPreparationHttpTests
             var initial = await GetAsync<HostStateDto>(client, "/api/state");
             var prep = Assert.IsType<HostPreparationDto>(initial.Preparation);
             characterInstanceId = initial.CharacterCollection!.Characters[0].CharacterInstanceId;
-            var library = prep.View.CharacterSkillLibraries!
-                .Single(item => item.CharacterInstanceId == characterInstanceId)
-                .Instances;
+            var library = prep.View.SkillInventory!.Instances;
             var original = library.First(item => item.Kind == SkillKind.Character);
             definitionId = original.DefinitionId;
             originalInstanceId = original.InstanceId;
@@ -635,9 +628,8 @@ public sealed class HostPreparationHttpTests
                 definitionId,
             });
             var afterCreate = Assert.IsType<HostPreparationDto>(created.Preparation);
-            var copies = afterCreate.View.CharacterSkillLibraries!
-                .Single(item => item.CharacterInstanceId == characterInstanceId)
-                .Instances.Where(item => item.DefinitionId == definitionId)
+            var copies = afterCreate.View.SkillInventory!.Instances
+                .Where(item => item.DefinitionId == definitionId)
                 .ToArray();
             Assert.Equal(2, copies.Length);
             Assert.Contains(copies, item => item.InstanceId == originalInstanceId);
@@ -671,9 +663,8 @@ public sealed class HostPreparationHttpTests
                 skillInstanceId = copy.InstanceId,
             });
             var afterDelete = Assert.IsType<HostPreparationDto>(deleted.Preparation);
-            var remaining = afterDelete.View.CharacterSkillLibraries!
-                .Single(item => item.CharacterInstanceId == characterInstanceId)
-                .Instances.Where(item => item.DefinitionId == definitionId)
+            var remaining = afterDelete.View.SkillInventory!.Instances
+                .Where(item => item.DefinitionId == definitionId)
                 .ToArray();
             Assert.Equal(originalInstanceId, Assert.Single(remaining).InstanceId);
             var savedProfile = deleted.CharacterCollection!.Characters.Single(item => item.CharacterInstanceId == characterInstanceId);
@@ -685,9 +676,8 @@ public sealed class HostPreparationHttpTests
         {
             var restored = await GetAsync<HostStateDto>(client, "/api/state");
             var prep = Assert.IsType<HostPreparationDto>(restored.Preparation);
-            var remaining = prep.View.CharacterSkillLibraries!
-                .Single(item => item.CharacterInstanceId == characterInstanceId)
-                .Instances.Where(item => item.DefinitionId == definitionId)
+            var remaining = prep.View.SkillInventory!.Instances
+                .Where(item => item.DefinitionId == definitionId)
                 .ToArray();
             Assert.Equal(originalInstanceId, Assert.Single(remaining).InstanceId);
             var profile = restored.CharacterCollection!.Characters.Single(item => item.CharacterInstanceId == characterInstanceId);
@@ -706,9 +696,7 @@ public sealed class HostPreparationHttpTests
             var initial = await GetAsync<HostStateDto>(firstClient, "/api/state");
             var prep = Assert.IsType<HostPreparationDto>(initial.Preparation);
             characterInstanceId = initial.CharacterCollection!.Characters[0].CharacterInstanceId;
-            var library = prep.View.CharacterSkillLibraries!
-                .Single(item => item.CharacterInstanceId == characterInstanceId)
-                .Instances;
+            var library = prep.View.SkillInventory!.Instances;
             Assert.Equal(22, library.Count);
         }
 
@@ -729,9 +717,7 @@ public sealed class HostPreparationHttpTests
         {
             var restored = await GetAsync<HostStateDto>(secondClient, "/api/state");
             var prep = Assert.IsType<HostPreparationDto>(restored.Preparation);
-            var library = prep.View.CharacterSkillLibraries!
-                .Single(item => item.CharacterInstanceId == characterInstanceId)
-                .Instances;
+            var library = prep.View.SkillInventory!.Instances;
             Assert.Equal(21, library.Count);
             Assert.DoesNotContain(library, item => item.DefinitionId == "sk_sig_c02");
         }
@@ -807,9 +793,7 @@ public sealed class HostPreparationHttpTests
             Assert.Equal(currentWeaponId, profile.Loadout!.CurrentWeaponId);
             Assert.Equal(characterInstanceId, profile.Loadout.CharacterInstanceId);
             var restoredPreparation = Assert.IsType<HostPreparationDto>(restored.Preparation);
-            var restoredLibrary = restoredPreparation.View.CharacterSkillLibraries!
-                .Single(item => item.CharacterInstanceId == characterInstanceId)
-                .Instances;
+            var restoredLibrary = restoredPreparation.View.SkillInventory!.Instances;
             Assert.Equal(skillInstanceIds, restoredLibrary.Select(skill => skill.InstanceId).ToArray());
             var restoredCharacterSkill = restoredLibrary.Single(skill => skill.InstanceId == characterSkillId);
             var persistedOrder = Assert.Single(restoredCharacterSkill.Orders);
