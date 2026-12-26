@@ -356,7 +356,7 @@ public sealed class PreparationSessionTests
         var workbench = pack.WorkbenchLibrary!.First() with
         {
             Slot = WorkbenchSlot.Main,
-            MainShapes = [shape.Id],
+            MainShapes = [shape],
             ExtraShapes = [],
             AcceptedLiquids = [otherLiquid],
             StoredLiquidType = otherLiquid,
@@ -394,10 +394,12 @@ public sealed class PreparationSessionTests
         Assert.Contains(own.Domain.Modules, item => item.DefinitionId == workbench.DefinitionId);
 
         var saved = session.GetSelection(PlayerSide.Player0, 0);
-        Assert.Equal(otherLiquid, saved.Producers!.Single().Definition.Liquid);
-        Assert.Equal([shape], saved.Workbenches!.Single().Definition.MainShapes);
-        Assert.Equal([otherLiquid], saved.Workbenches.Single().Definition.AcceptedLiquids);
-        Assert.Equal(otherLiquid, saved.Workbenches.Single().Definition.StoredLiquidType);
+        var savedProducers = saved.Producers!;
+        var savedWorkbenches = saved.Workbenches!;
+        Assert.Equal(otherLiquid, savedProducers.Single().Definition.Liquid);
+        Assert.Equal([shape], savedWorkbenches.Single().Definition.MainShapes);
+        Assert.Equal([otherLiquid], savedWorkbenches.Single().Definition.AcceptedLiquids);
+        Assert.Equal(otherLiquid, savedWorkbenches.Single().Definition.StoredLiquidType);
     }
 
     [Fact]
