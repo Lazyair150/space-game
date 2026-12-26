@@ -292,3 +292,17 @@
 - `tests`：领域单元测试、Authority 测试、Host HTTP、浏览器 E2E、存档/转录测试。
 
 阶段 0 的矩阵完成后，不需要再向用户索要重复确认；按阶段 1–7 继续推进，只有遇到真实不可绕过的产品语义冲突或权限阻塞才暂停提问。
+
+---
+
+## 9. 审计与目标模型文档
+
+阶段 0 审计已完成，见：
+- [ATB 独立个体模型审计与迁移矩阵](ATB独立个体模型审计与迁移矩阵.md)
+
+阶段 1 目标模型已形成初版，见：
+- [ATB 独立个体目标领域模型与迁移方案](ATB独立个体目标领域模型与迁移方案.md)
+
+重要审计修正：Characters 概念层已经有 `WeaponInstance`、`ArmorInstance`、`SkillInstance`、`SkillLibrary`、`SkillInstallationRegistry`、`WeaponComposition`、`RoleInstance` 等模型；本任务不得重建重复类型。真正缺口是持久化角色 `CharacterInstance` 只有 ID/RoleDefinitionId/Name，武器/防具实例没有独立 Host 库存，技能库存被 Host/Preparation 按角色切分，角色本体没有可编辑 Profile，且武器类别约束被明确留给运行时而未在准备阶段执行。
+
+目标模型采用玩家/席位级统一库存；角色、武器、防具、技能各自拥有独立实例身份，安装关系单独引用实例 ID。技能订单第一版仍作为 SkillInstance 拥有的配置列表；除非领域规则证明订单需要独立库存，否则不强制升格。阶段 1 的模型细节和 schema 迁移规则以目标领域模型文档为准。
