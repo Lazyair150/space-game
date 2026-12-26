@@ -1354,7 +1354,21 @@ public sealed class HostPreparationHttpTests
 
         var initial = await GetAsync<HostStateDto>(client, "/api/state");
         var catalog = Assert.IsType<HostPreparationDto>(initial.Preparation);
-        var player0 = ChooseRoster(initial, seatIndex: 0, reverseRoles: false);
+        var createdWeapon = await PostAsync<HostStateDto>(client, "/api/collection/weapon/create", new
+        {
+            revision = catalog.View.Revision,
+            definitionId = catalog.Weapons[0].Id,
+        });
+        var transcriptWeapon = Assert.Single(createdWeapon.CharacterCollection!.Weapons!,
+            item => item.DefinitionId == catalog.Weapons[0].Id);
+        var deletedWeapon = await PostAsync<HostStateDto>(client, "/api/collection/weapon/delete", new
+        {
+            revision = createdWeapon.Preparation!.View.Revision,
+            weaponInstanceId = transcriptWeapon.InstanceId,
+        });
+        Assert.DoesNotContain(deletedWeapon.CharacterCollection!.Weapons!, item => item.InstanceId == transcriptWeapon.InstanceId);
+        catalog = deletedWeapon.Preparation!;
+        var player0 = ChooseRoster(deletedWeapon, seatIndex: 0, reverseRoles: false);
         var state = await FillSeatAsync(client, catalog, player0);
         var locked0 = await PostPreparationAsync(client, new
         {
