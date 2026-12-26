@@ -53,6 +53,13 @@ public sealed class LocalDuelLoop : IDisposable
         => Invoke(service => service.DeleteWeaponInstance(request));
     public HostStateDto UpdateWeaponProfile(HostWeaponProfileUpdateRequest request)
         => Invoke(service => service.UpdateWeaponProfile(request));
+    public HostStateDto CreateArmorInstance(HostArmorInstanceCreateRequest request)
+        => Invoke(service => service.CreateArmorInstance(request));
+    public HostStateDto UpdateArmorProfile(HostArmorProfileUpdateRequest request)
+        => Invoke(service => service.UpdateArmorProfile(request));
+    public HostStateDto DeleteArmorInstance(HostArmorInstanceDeleteRequest request)
+        => Invoke(service => service.DeleteArmorInstance(request));
+
     public HostStateDto CreateSkillInstance(HostSkillInstanceCreateRequest request)
         => Invoke(service => service.CreateSkillInstance(request));
 

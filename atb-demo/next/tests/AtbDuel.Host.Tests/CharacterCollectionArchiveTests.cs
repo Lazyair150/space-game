@@ -102,7 +102,7 @@ public sealed class CharacterCollectionArchiveTests
             var state = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
 
-            Assert.Equal(10, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Equal(11, migrated["schemaVersion"]!.GetValue<int>());
             Assert.Equal(
                 baseline.OrderBy(id => id, StringComparer.Ordinal),
                 state!.CharacterCollection!.Characters
@@ -162,7 +162,7 @@ public sealed class CharacterCollectionArchiveTests
                 inventory.Instances.Select(instance => instance.InstanceId).OrderBy(id => id, StringComparer.Ordinal));
 
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
-            Assert.Equal(10, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Equal(11, migrated["schemaVersion"]!.GetValue<int>());
             Assert.Null(migrated["characterSkillLibraries"]);
             Assert.Equal(2, migrated["seatSkillInventories"]!.AsArray().Count);
         }
@@ -217,7 +217,7 @@ public sealed class CharacterCollectionArchiveTests
             Assert.Equal([weaponSkillId], projected.Loadout.CurrentWeaponSkillInstanceIds);
 
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
-            Assert.Equal(10, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Equal(11, migrated["schemaVersion"]!.GetValue<int>());
             Assert.Null(migrated["characters"]!.AsArray()
                 .Single(item => item!["characterInstanceId"]!.GetValue<string>() == characterId)!["loadout"]);
             var composition = Assert.Single(migrated["compositions"]!.AsArray());
@@ -306,7 +306,7 @@ public sealed class CharacterCollectionArchiveTests
             Assert.True(string.IsNullOrEmpty(migratedState!.CharacterCollection!.ArchiveWarning),
                 migratedState.CharacterCollection.ArchiveWarning);
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
-            Assert.Equal(10, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Equal(11, migrated["schemaVersion"]!.GetValue<int>());
             var persisted = migrated["seatWeaponInventories"]!.AsArray()
                 .SelectMany(item => item!["instances"]!.AsArray())
                 .Single(item => item!["instanceId"]!.GetValue<string>() == instanceId);
@@ -320,6 +320,94 @@ public sealed class CharacterCollectionArchiveTests
         }
     }
 
+    [Fact]
+    public async Task Schema_ten_armor_templates_migrate_to_distinct_seat_owned_individuals()
+    {
+        var path = NewPath("atb-armor-inventory-migration-");
+        try
+        {
+            using (var seedHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path))
+            {
+                var state = await seedHost.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
+                var characters = state!.CharacterCollection!.Characters.Take(2).ToArray();
+                Assert.Equal(2, characters.Length);
+                var armorId = state.Preparation!.Armors!.First().Id;
+                var node = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+                node["schemaVersion"] = 10;
+                node.Remove("seatArmorInventories");
+                var compositions = new JsonArray();
+                for (var index = 0; index < characters.Length; index++)
+                {
+                    var character = characters[index];
+                    compositions.Add(new JsonObject
+                    {
+                        ["characterInstanceId"] = character.CharacterInstanceId,
+                        ["selection"] = new JsonObject
+                        {
+                            ["roleId"] = character.RoleId,
+                            ["cell"] = index,
+                            ["currentWeaponId"] = null,
+                            ["reserveWeaponId"] = null,
+                            ["producers"] = new JsonArray(),
+                            ["workbenches"] = new JsonArray(),
+                            ["characterSkillInstanceIds"] = new JsonArray(),
+                            ["currentWeaponSkillInstanceIds"] = new JsonArray(),
+                            ["reserveWeaponSkillInstanceIds"] = new JsonArray(),
+                            ["characterInstanceId"] = character.CharacterInstanceId,
+                            ["currentWeaponInstanceId"] = null,
+                            ["reserveWeaponInstanceId"] = null,
+                            ["armorIds"] = new JsonArray(armorId),
+                            ["armorInstanceIds"] = null,
+                        }
+                    });
+                }
+                node["compositions"] = compositions;
+                File.WriteAllText(path, node.ToJsonString());
+            }
+
+            using var migratedHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
+            var migratedState = await migratedHost.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
+            var charactersAfter = migratedState!.CharacterCollection!.Characters.Take(2).ToArray();
+            var ids = charactersAfter.Select(character => Assert.Single(character.Loadout!.ArmorInstanceIds!)).ToArray();
+            Assert.NotEqual(ids[0], ids[1]);
+            Assert.True(string.IsNullOrEmpty(migratedState.CharacterCollection.ArchiveWarning), migratedState.CharacterCollection.ArchiveWarning);
+            var persisted = JsonNode.Parse(File.ReadAllText(path))!;
+            Assert.Equal(11, persisted["schemaVersion"]!.GetValue<int>());
+            var armorInstances = persisted["seatArmorInventories"]!.AsArray()
+                .Single(item => item!["owner"]!.GetValue<string>() == "Player0")!["instances"]!.AsArray();
+            Assert.Equal(2, armorInstances.Count);
+            Assert.Equal(ids.OrderBy(id => id, StringComparer.Ordinal), armorInstances.Select(item => item!["instanceId"]!.GetValue<string>()).OrderBy(id => id, StringComparer.Ordinal));
+        }
+        finally { Delete(path); }
+    }
+
+    [Fact]
+    public async Task Armor_inventory_create_profile_update_and_delete_round_trip_through_host()
+    {
+        var path = NewPath("atb-armor-crud-");
+        try
+        {
+            using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
+            var initial = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
+            var createdResponse = await host.Client.PostAsJsonAsync("/api/collection/armor/create", new HostArmorInstanceCreateRequest
+            { Revision = initial!.Preparation!.View.Revision, DefinitionId = initial.Preparation.Armors!.First().Id }, JsonOptions, TestContext.Current.CancellationToken);
+            createdResponse.EnsureSuccessStatusCode();
+            var created = await createdResponse.Content.ReadFromJsonAsync<HostStateDto>(JsonOptions, TestContext.Current.CancellationToken);
+            var armor = Assert.Single(created!.CharacterCollection!.Armors!);
+            var profile = armor.Profile! with { Name = armor.Profile.Name + " individual" };
+            var updatedResponse = await host.Client.PostAsJsonAsync("/api/collection/armor/profile", new HostArmorProfileUpdateRequest
+            { Revision = created.Preparation!.View.Revision, ArmorInstanceId = armor.InstanceId, Profile = profile }, JsonOptions, TestContext.Current.CancellationToken);
+            updatedResponse.EnsureSuccessStatusCode();
+            var updated = await updatedResponse.Content.ReadFromJsonAsync<HostStateDto>(JsonOptions, TestContext.Current.CancellationToken);
+            Assert.Equal(profile.Name, Assert.Single(updated!.CharacterCollection!.Armors!).Profile!.Name);
+            var deleted = await host.Client.PostAsJsonAsync("/api/collection/armor/delete", new HostArmorInstanceDeleteRequest
+            { Revision = updated.Preparation!.View.Revision, ArmorInstanceId = armor.InstanceId }, JsonOptions, TestContext.Current.CancellationToken);
+            deleted.EnsureSuccessStatusCode();
+            var final = await deleted.Content.ReadFromJsonAsync<HostStateDto>(JsonOptions, TestContext.Current.CancellationToken);
+            Assert.Empty(final!.CharacterCollection!.Armors!);
+        }
+        finally { Delete(path); }
+    }
     private static string NewPath(string prefix)
         => Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N") + ".json");
 

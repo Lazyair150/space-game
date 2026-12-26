@@ -110,7 +110,7 @@ internal sealed class PlayerCharacterCollectionStore
         _suppressWrites = suppressWrites;
         _skillDefinitions = content.Skills.ToDictionary(skill => skill.Id, StringComparer.Ordinal);
         _weaponDefinitions = content.Weapons.ToDictionary(weapon => weapon.Id, StringComparer.Ordinal);
-        _armorDefinitions = content.Armors.ToDictionary(armor => armor.Id, StringComparer.Ordinal);
+        _armorDefinitions = content.ArmorLibrary.ToDictionary(armor => armor.Id, StringComparer.Ordinal);
         _weaponCategoryIds = content.WeaponCategories.Select(category => category.Id).ToArray();
         _shapes = content.Shapes;
         if (persistent)
