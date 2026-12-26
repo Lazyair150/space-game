@@ -113,7 +113,7 @@ public sealed class ContentModelTests
         Assert.Equal(["producer.shape.unexpected"], ContentValidation.Validate(invalidLiquidWithShape, shapes).Select(e => e.Code).ToArray());
 
         var badWorkbench = new WorkbenchModuleDefinition(
-            "", WorkbenchSlot.Main, 0, 0, [DomainFixtures.Wood, DomainFixtures.Wood], [new ShapeId("unknown")],
+            "", WorkbenchSlot.Main, -1, -1, [DomainFixtures.Wood, DomainFixtures.Wood], [new ShapeId("unknown")],
             [LiquidKind.Yang, LiquidKind.Yang], LiquidKind.Yin, 3);
         var workbenchCodes = ContentValidation.Validate(badWorkbench, shapes).Select(e => e.Code).ToArray();
         Assert.Contains("workbench.id.empty", workbenchCodes);
