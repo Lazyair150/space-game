@@ -730,32 +730,11 @@ try {
       throw new Error("Roster slot " + index + " did not persist character " + characterId);
     }
 
-    await saveRosterSlot(0, p0FirstCharacterId);
-    await saveRosterSlot(1, secondCharacter.characterInstanceId);
+    await saveRosterSlot(0, secondCharacter.characterInstanceId);
+    await saveRosterSlot(1, p0FirstCharacterId);
 
-    // Empty both weapon slots on the first Player 0 individual, then switch to the no-unarmed ruleset.
-    clickTopTab("个体与组成");
-    clickSubTab("武器组成");
-    await sleep(350);
-    for (let weaponIndex = 0; weaponIndex < 2; weaponIndex++) {
-      const weaponCard = [...document.querySelectorAll(".roster-slot")][0];
-      const weaponSelect = visibleSelects(weaponCard)[weaponIndex];
-      if (!weaponSelect) throw new Error("Player 0 weapon slot " + weaponIndex + " is missing.");
-      weaponSelect.value = "";
-      weaponSelect.dispatchEvent(new Event("change", { bubbles: true }));
-      await sleep(200);
-    }
-    const clearedWeaponCard = [...document.querySelectorAll(".roster-slot")][0];
-    const saveClearedWeapons = [...clearedWeaponCard.querySelectorAll("button")].find(node => node.textContent.trim() === "保存此槽位");
-    if (!saveClearedWeapons || saveClearedWeapons.disabled) throw new Error("Player 0 empty weapon composition cannot be saved.");
-    saveClearedWeapons.click();
-    deadline = Date.now() + 15000;
-    while (Date.now() < deadline) {
-      current = await (await fetch("/api/state")).json();
-      const slot = current.preparation?.view?.draftSlots?.[0];
-      if (slot && !slot.currentWeaponId && !slot.reserveWeaponId) break;
-      await sleep(100);
-    }
+    // The newly created individual is unarmed and is deliberately assigned to P0 slot 0.
+    // Switch to the no-unarmed ruleset so the first pending actor has no attack candidate.
     clickTopTab("环境与规则概念");
     await sleep(350);
     const ruleCard = [...document.querySelectorAll(".concept-card")]
@@ -849,7 +828,7 @@ try {
       player0Count: units.filter(unit => unit.side === "Player0").length,
       player1Count: units.filter(unit => unit.side === "Player1").length,
       cells: units.map(unit => unit.cell),
-      p0CharacterIds: [p0FirstCharacterId, secondCharacter.characterInstanceId],
+      p0CharacterIds: [secondCharacter.characterInstanceId, p0FirstCharacterId],
       p1CharacterId,
       actionIds: (battleState.availableActions ?? []).map(action => action.actionId)
     };
