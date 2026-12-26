@@ -613,7 +613,7 @@ public sealed class PreparationSessionTests
             var ownerView = compiled.GetView(ViewerScope.Player0).OwnUnits?.SingleOrDefault();
             throw new InvalidOperationException(
                 "Transferred order never became an action candidate. "
-                + $"PendingUnit={finalView.Battle.PendingUnitId}; "
+                + $"Battle={AuthorityFixtures.Json(finalView.Battle)}; "
                 + $"P0Readouts={AuthorityFixtures.Json(ownerView?.Domain?.Readouts)}; "
                 + $"Candidates={AuthorityFixtures.Json(compiled.GetActionCandidates(PlayerSide.Player0))}");
         }
