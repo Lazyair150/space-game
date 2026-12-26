@@ -251,3 +251,28 @@
 - 相关 tests 的覆盖范围。
 
 完成这些证据后，阶段 1 应优先做“已有领域模型与 Host 持久化模型的统一”，而不是新建第二套 WeaponInstance/SkillInstance。
+
+### 7.7 对角色本体属性和战斗编译的补充证据
+
+`ContentPackV2.cs` 中 `ReadRoles` / `ReadLibraryRoles` 读取角色模板字段：
+`persona`、`maxHp`、`baseTick`、`physicalAttack`、`magicAttack`、`weaponCategories`、`skillSlotCapacity`、可选 `world.shape` / `world.liquid` / `world.resourceZoneInitialCapacity`，以及默认模块、当前/备用武器和防具模板 ID。
+
+这说明当前模板确实定义了基础节拍、攻击、资源域液性/容量与武器类别，但这些字段仍属于共享 RoleCoreDefinition 内容定义。当前 PlayerOwnedCharacterProfile 不保存可覆盖这些值的角色实例字段；编辑某个角色若直接改模板会影响所有同模板角色，因此必须为角色实例建立覆盖/派生配置并保存到实例，不得编辑共享内容包。
+
+`AuthoritySession` 构造战斗单位时：
+- 取 `unit.Domain?.Role ?? unit.Role` 作为 RoleCoreDefinition 单一来源；
+- 从该 RoleCoreDefinition 读取 `BaseTick`、`MaxHp`、`PhysicalAttack`、`MagicAttack` 初始化 Kernel UnitSeed；
+- 用 `ArmorComposition.Evaluate(unit.EquippedArmors)` 得到防御与通道抗性；
+- 用 `WeaponCompiler.Materialize(unit.Weapons, registry)` 生成运行时 WeaponInstance，再用 `WeaponCompiler.ToKernelProfile` 转为内核武器 Profile；
+- 构造运行时 `RoleInstance`，其自身有技能槽、当前/备用武器与防具关系，并把 Character/Weapon Kind 的 SkillInstance 安装到相应宿主槽位。
+
+因此，战斗运行时已经将角色、武器、防具、技能装配为运行时个体；但准备输入中的角色基础值仍直接取共享模板，且武器实例可能在准备编译时由上下文派生 ID。需要把持久化个体实例编译成运行时 RoleInstance/WeaponInstance，而不是在每次编译时新造身份。
+
+**术语审计提醒：** 当前角色 parser 中 `persona` 是 Persona 文本，UI 也标注“角色介绍（Persona）”；`world.liquid` 表示资源域液性（Yin/Yang）；技能等级由订单总 Jar 需求计算。这三者并不自动等同于用户提出的“角色阴阳属性、五行（JAR）属性”。阶段 1 必须回到领域语义定义，明确哪些是角色本体字段、资源域属性、资源数量与技能门槛，不能只把现有同名词硬映射。
+
+### 7.8 新增待核查点
+
+- 追踪 `RoleInstance` 与 `CharacterInstance` 的类声明，确认运行时角色个体和持久化角色个体是否重复表达同一身份，以及属性是否仅持有模板引用。
+- 追踪 `WeaponCompiler.Materialize` 的 ID 到运行时 Registry / Kernel Registry 的路径，确认装备切换、消耗、转移时的身份一致性。
+- 查明 `RoleCoreDefinition.WeaponCategories` 在运行时哪些规则读取；当前准备 UI 和 `SetSlot` 不校验类别，但不能在未追踪全部运行时规则前断言整个游戏中完全没有该规则。
+- 查明 `RoleCoreDefinition.BaseTick` 与 WeaponDefinition.TickModifier 在内核最终行动读条中的组合公式和展示投影。
