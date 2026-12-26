@@ -8,7 +8,7 @@ namespace AtbDuel.Characters;
 /// scroll itself; ownership is the explicit membership relation in a player's seat SkillLibrary,
 /// never a prefix encoded into the instance identity. Orders travel with the instance.
 /// </summary>
-public static class CharacterSkillLibrary
+public static class SkillInventoryFactory
 {
     /// <summary>
     /// Creates deterministic starter-scroll identities for a newly granted inventory. The
@@ -84,4 +84,21 @@ public static class CharacterSkillLibrary
             definition.Kind,
             []).Validate();
     }
+}
+
+
+/// <summary>Compatibility facade for callers compiled against the former character-owned inventory name.</summary>
+public static class CharacterSkillLibrary
+{
+    public static SkillLibrary BuildFresh(string grantNamespace, IEnumerable<SkillDefinition> definitions)
+        => SkillInventoryFactory.BuildFresh(grantNamespace, definitions);
+
+    public static SkillLibrary BuildFresh(CharacterInstanceId grantNamespace, IEnumerable<SkillDefinition> definitions)
+        => SkillInventoryFactory.BuildFresh(grantNamespace, definitions);
+
+    public static SkillLibrary Reconcile(IEnumerable<SkillDefinition> definitions, IEnumerable<SkillInstance> existing)
+        => SkillInventoryFactory.Reconcile(definitions, existing);
+
+    public static SkillInstance CreateAdditionalInstance(SkillDefinition definition, SkillLibrary existing)
+        => SkillInventoryFactory.CreateAdditionalInstance(definition, existing);
 }
