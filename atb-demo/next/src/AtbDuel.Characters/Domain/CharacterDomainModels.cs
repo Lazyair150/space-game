@@ -71,8 +71,14 @@ public sealed class WorkbenchModuleInstance : ModuleInstance
 
     public override ModuleKind Kind => ModuleKind.Workbench;
 
-    /// <summary>Opaque backend handle owned by the workbench instance while installed.</summary>
+    /// <summary>Opaque backend handle when this workbench is active in the resource runtime.</summary>
     public BackendModuleHandle? Handle { get; internal set; }
+
+    /// <summary>
+    /// Runtime activation failure for a logically installed configuration. The configuration
+    /// remains owned and visible even when the resource backend cannot activate its capabilities.
+    /// </summary>
+    public string? RuntimeBlockReason { get; internal set; }
 }
 
 public sealed class OrderModuleInstance : ModuleInstance
@@ -264,6 +270,11 @@ public sealed record ProducerDeliveryBlockedEvent(
     int Sequence,
     ModuleInstanceId Module,
     int Buffered,
+    string Reason) : DomainEvent(Sequence);
+
+public sealed record WorkbenchRuntimeBlockedEvent(
+    int Sequence,
+    ModuleInstanceId Module,
     string Reason) : DomainEvent(Sequence);
 
 public sealed record OrderMonitorRefreshedEvent(
