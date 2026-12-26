@@ -530,7 +530,9 @@ public sealed class PreparationSessionTests
         Assert.True(installedOnTarget.Accepted, installedOnTarget.Reject.ToString());
         Assert.Equal(targetCharacterId, session.GetSelection(PlayerSide.Player0, 0).CharacterInstanceId);
         Assert.Contains(scroll.Id.Value, session.GetSelection(PlayerSide.Player0, 0).CharacterSkillInstanceIds ?? []);
-        Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
+        Assert.True(session.SetPosition(PlayerSide.Player0, session.Revision, 0, 3).Accepted);
+        var lockedPlayer0 = session.Lock(PlayerSide.Player0, session.Revision);
+        Assert.True(lockedPlayer0.Accepted, lockedPlayer0.Reject.ToString());
 
         var otherRole = pack.Roles.First(item => !string.Equals(item.Id, role.Id, StringComparison.Ordinal));
         var otherWeapon = pack.Weapons.First(item => otherRole.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
