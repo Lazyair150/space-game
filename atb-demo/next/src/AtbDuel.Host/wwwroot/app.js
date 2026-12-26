@@ -2877,7 +2877,7 @@ function renderReplayDialog() {
 }
 
 async function openReplayDialog() {
-  if (!state?.view || state.preparation || state.view.status === "Setup") {
+  if (!state?.view || state.preparation) {
     setNotice("完成双方编成并进入战斗后，才能查看只读回放。");
     return;
   }
