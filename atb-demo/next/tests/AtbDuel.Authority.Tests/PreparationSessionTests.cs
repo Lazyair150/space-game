@@ -280,12 +280,14 @@ public sealed class PreparationSessionTests
         var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
         var otherLiquid = role.World!.Liquid == LiquidKind.Yin ? LiquidKind.Yang : LiquidKind.Yin;
         var producerTemplate = pack.ProducerLibrary!.First(item => item.OutputKind != ProducerOutputKind.EmptyJar);
-        var firstProducer = producerTemplate with { Liquid = otherLiquid };
+        var firstProducer = producerTemplate with { Liquid = otherLiquid, AmountPerCycle = 0, BufferCapacity = 0 };
         var secondProducer = producerTemplate with { Liquid = role.World.Liquid };
         var workbenchTemplate = pack.WorkbenchLibrary!.First();
         var primaryWorkbench = workbenchTemplate with
         {
             Slot = WorkbenchSlot.Main,
+            JarCapacity = 0,
+            LiquidCapacity = 0,
             MainShapes = [],
             ExtraShapes = [],
             AcceptedLiquids = [],
@@ -326,7 +328,11 @@ public sealed class PreparationSessionTests
         Assert.Equal(2, restored.Producers!.Count);
         Assert.Equal(2, restored.Workbenches!.Count);
         Assert.Equal(otherLiquid, restored.Producers[0].Definition.Liquid);
+        Assert.Equal(0, restored.Producers[0].Definition.AmountPerCycle);
+        Assert.Equal(0, restored.Producers[0].Definition.BufferCapacity);
         Assert.Equal(role.World.Liquid, restored.Producers[1].Definition.Liquid);
+        Assert.Equal(0, restored.Workbenches[0].Definition.JarCapacity);
+        Assert.Equal(0, restored.Workbenches[0].Definition.LiquidCapacity);
         Assert.Empty(restored.Workbenches[0].Definition.MainShapes);
         Assert.Empty(restored.Workbenches[0].Definition.AcceptedLiquids);
         Assert.Equal(otherLiquid, restored.Workbenches[0].Definition.StoredLiquidType);
