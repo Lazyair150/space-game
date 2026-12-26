@@ -595,6 +595,26 @@ try {
       await sleep(100);
     }
     if (battleState?.view?.battle?.units?.length !== 2) throw new Error("The 1v1 roster did not compile into exactly two real units.");
+    const replayExport = await (await fetch("/api/replay")).json();
+    if (!replayExport.context?.configurationDigest ||
+        !replayExport.context.phaseTrace?.length ||
+        !["PreparingPlayer0", "PreparingPlayer1", "Revealed", "Consumed"].every(stage => replayExport.context.preparationTrace?.includes(stage))) {
+      throw new Error("Read-only replay did not preserve the real preparation and phase traces: " + JSON.stringify(replayExport.context));
+    }
+    const replayTab = document.querySelector('[data-battle-tab="replay"]');
+    replayTab?.click();
+    await sleep(250);
+    const openReplay = document.querySelector("#openReadOnlyReplayBtn");
+    if (!openReplay || openReplay.disabled) throw new Error("Read-only replay viewer is not available after preparation.");
+    openReplay.click();
+    await sleep(500);
+    const replayDialogText = document.querySelector("#replayBody")?.textContent ?? "";
+    if (!document.querySelector("#replayDialog")?.open ||
+        !replayDialogText.includes("KernelCanonical 配置摘要 v6") ||
+        !replayDialogText.includes("实际阶段轨迹") ||
+        !replayDialogText.includes("实际准备轨迹")) {
+      throw new Error("Read-only replay UI omitted configuration signatures or actual protocol/phase traces.");
+    }
     const units = battleState.view.battle.units;
     return {
       battlefield: battleState.concepts?.ids?.battlefield,
