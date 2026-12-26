@@ -13,6 +13,7 @@ const API = {
   transferCharacter: "/api/collection/transfer",
   createWeaponInstance: "/api/collection/weapon/create",
   deleteWeaponInstance: "/api/collection/weapon/delete",
+  updateWeaponProfile: "/api/collection/weapon/profile",
   createSkillInstance: "/api/collection/skill/create",
   deleteSkillInstance: "/api/collection/skill/delete",
   transferSkillInstance: "/api/collection/skill/transfer",
@@ -3062,6 +3063,79 @@ function buildCharacterCollectionPanel(prep) {
     detail.appendChild(el("div", "loadout-sub", `${weapon.category} · 模板 ${weapon.definitionId} · 技能槽 ${weapon.skillSlotCapacity}`));
     detail.appendChild(el("div", "loadout-detail mono", `WeaponInstanceId：${weapon.instanceId}`));
     item.appendChild(detail);
+
+    const definition = (prep.weapons ?? []).find(entry => entry.id === weapon.definitionId);
+    const baseProfile = weapon.profile ?? (definition ? {
+      name: definition.name,
+      hitCount: definition.hitCount,
+      range: definition.range,
+      targetMode: definition.targetMode,
+      tickModifier: definition.tickModifier,
+      damagePanel: definition.damagePanel ?? [],
+      attackKind: definition.attackKind,
+      physicalCoefficientBasisPoints: definition.physicalCoefficientBasisPoints,
+      magicCoefficientBasisPoints: definition.magicCoefficientBasisPoints,
+      segmentMultipliersBasisPoints: definition.segmentMultipliersBasisPoints ?? null,
+    } : null);
+    if (baseProfile) {
+      const profile = {
+        ...baseProfile,
+        damagePanel: (baseProfile.damagePanel ?? []).map(component => ({ ...component })),
+        segmentMultipliersBasisPoints: baseProfile.segmentMultipliersBasisPoints
+          ? [...baseProfile.segmentMultipliersBasisPoints] : null,
+      };
+      const editor = el("details", "character-profile-details");
+      editor.appendChild(el("summary", "", "编辑武器个体属性"));
+      const fields = el("div", "loadout-fields");
+      const nameLabel = el("label", "prep-field wide");
+      nameLabel.appendChild(el("span", "", "个体名称"));
+      const nameInput = el("input");
+      nameInput.type = "text";
+      nameInput.value = profile.name ?? weapon.name;
+      nameInput.addEventListener("input", () => { profile.name = nameInput.value; });
+      nameLabel.appendChild(nameInput);
+      fields.appendChild(nameLabel);
+      fields.appendChild(prepNumber("攻击段数", profile.hitCount, value => { profile.hitCount = value; }, 1));
+      fields.appendChild(prepNumber("射程", profile.range, value => { profile.range = value; }, 1));
+      fields.appendChild(prepNumber("Tick 修正", profile.tickModifier, value => { profile.tickModifier = value; }, -999));
+      fields.appendChild(prepSelect("目标模式", profile.targetMode, [
+        { value: "Single", label: "单体" },
+        { value: "Group", label: "群体" },
+        { value: "Random", label: "随机" },
+      ], value => { profile.targetMode = value; }));
+      fields.appendChild(prepSelect("攻击类型", profile.attackKind, [
+        { value: "Physical", label: "物理" },
+        { value: "Magic", label: "魔法" },
+      ], value => { profile.attackKind = value; }));
+      fields.appendChild(prepNumber("物理系数（基点）", profile.physicalCoefficientBasisPoints, value => { profile.physicalCoefficientBasisPoints = value; }, 0));
+      fields.appendChild(prepNumber("魔法系数（基点）", profile.magicCoefficientBasisPoints, value => { profile.magicCoefficientBasisPoints = value; }, 0));
+      for (const component of profile.damagePanel) {
+        fields.appendChild(prepNumber(`伤害面板 · ${prepChannelName(component.channel)}`, component.amount,
+          value => { component.amount = value; }, 1));
+      }
+      editor.appendChild(fields);
+      const saveProfile = button("保存武器个体属性", async () => {
+        if (busy) return;
+        try {
+          busy = true;
+          state = await requestJson(API.updateWeaponProfile, {
+            revision: prep.view.revision,
+            weaponInstanceId: weapon.instanceId,
+            profile,
+          });
+          prepNotice = `武器个体 ${weapon.instanceId} 的独立属性已保存；共享模板未被修改。`;
+        } catch (error) {
+          prepNotice = "保存武器个体属性失败：" + error.message;
+        } finally {
+          busy = false;
+          render();
+        }
+      }, "small");
+      saveProfile.disabled = busy;
+      editor.appendChild(saveProfile);
+      item.appendChild(editor);
+    }
+
     const installed = characters.some(character =>
       character.loadout?.currentWeaponInstanceId === weapon.instanceId ||
       character.loadout?.reserveWeaponInstanceId === weapon.instanceId);
