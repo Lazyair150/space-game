@@ -508,7 +508,7 @@ internal sealed class PlayerCharacterCollectionStore
                 if (document.SchemaVersion == CurrentSchemaVersion)
                     PreserveArchive($"archive.skillInventory.missing:{owner}");
                 _skillInventories[owner] = CharacterSkillLibrary
-                    .BuildFresh(new CharacterInstanceId($"seat:{owner}"), _skillDefinitions.Values)
+                    .BuildFresh($"seat:{owner}", _skillDefinitions.Values)
                     .Instances.ToList();
             }
         }
@@ -565,7 +565,7 @@ internal sealed class PlayerCharacterCollectionStore
         foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
             _skillInventories[owner] = CharacterSkillLibrary
-                .BuildFresh(new CharacterInstanceId($"seat:{owner}"), _skillDefinitions.Values)
+                .BuildFresh($"seat:{owner}", _skillDefinitions.Values)
                 .Instances.ToList();
             foreach (var role in _roles.Values.OrderBy(role => role.Id, StringComparer.Ordinal))
             {
