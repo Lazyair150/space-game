@@ -193,7 +193,7 @@ try {
     if (!openButton || !exportButton || !dialog || openButton.disabled || exportButton.disabled) {
       throw new Error("Read-only replay controls are missing or disabled after battle start.");
     }
-    const revisionBefore = state.view?.revision ?? state.view?.battle?.revision ?? null;
+    const revisionBefore = state.telemetry?.publicRevision ?? null;
     openButton.click();
     const deadline = Date.now() + 8000;
     while (Date.now() < deadline && !dialog.open) await new Promise(resolve => setTimeout(resolve, 50));
@@ -235,7 +235,7 @@ try {
         hasFinalView: Boolean(documentValue.replay?.finalView),
         eventCount: documentValue.replay?.events?.length ?? -1,
         revisionBefore,
-        revisionAfter: state.view?.revision ?? state.view?.battle?.revision ?? null
+        revisionAfter: state.telemetry?.publicRevision ?? null
       };
     } finally {
       URL.createObjectURL = originalCreateObjectURL;
@@ -247,7 +247,7 @@ try {
       !replayUi.filename.startsWith("atb-duel-readonly-replay-seed-") ||
       replayUi.format !== "atb-duel.readonly-replay.v1" || replayUi.readOnly !== true ||
       !replayUi.hasInitialView || !replayUi.hasFinalView || replayUi.eventCount < 0 ||
-      replayUi.revisionBefore !== replayUi.revisionAfter) {
+      replayUi.revisionBefore == null || replayUi.revisionBefore !== replayUi.revisionAfter) {
     throw new Error("Read-only replay UI/export did not render a stable, non-mutating snapshot: " + JSON.stringify(replayUi));
   }
   console.log("Read-only replay UI and JSON download passed without changing the live battle revision.");
