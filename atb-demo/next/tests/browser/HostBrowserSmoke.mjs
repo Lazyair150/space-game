@@ -401,6 +401,36 @@ try {
   }
   console.log("Event timeline interactions passed: keyword search, empty state, category filter and follow-latest toggle.");
 
+  if (causeSequenceForNavigation != null) {
+    const causalFilterRecovery = await evaluate(`(() => {
+      const search = document.getElementById("eventSearch");
+      const category = document.getElementById("eventCategoryFilter");
+      const click = (name) => [...document.querySelectorAll("#battleWorkspaceNav [data-battle-tab]")].find(node => node.dataset.battleTab === name)?.click();
+      search.value = "__filtered_before_cause_navigation__";
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+      category.value = "combat";
+      category.dispatchEvent(new Event("change", { bubbles: true }));
+      click("domain");
+      const link = [...document.querySelectorAll("#domainPanel .cause-link")].find(item => Number(item.dataset.causeSequence) === ${JSON.stringify(causeSequenceForNavigation)});
+      if (!link) throw new Error("Expected causal link was not present in owner facts.");
+      link.click();
+      const target = document.getElementById("event-" + ${JSON.stringify(causeSequenceForNavigation)});
+      return {
+        targetVisible: Boolean(target),
+        targetFocused: document.activeElement === target,
+        searchCleared: search.value === "",
+        categoryReset: category.value === "all",
+        targetHighlighted: target?.classList.contains("flash") ?? false
+      };
+    })()`);
+    if (!causalFilterRecovery.targetVisible || !causalFilterRecovery.searchCleared ||
+        !causalFilterRecovery.categoryReset || !causalFilterRecovery.targetHighlighted) {
+      throw new Error("Causal navigation did not reveal a source event hidden by timeline filters: " + JSON.stringify(causalFilterRecovery));
+    }
+    console.log("Causal navigation recovered filtered source event: " + JSON.stringify(causalFilterRecovery));
+  }
+
+
 
   const spectatorResponse = await fetch(baseUrl + "/api/state?viewer=Spectator", { cache: "no-store" });
   if (!spectatorResponse.ok) throw new Error("Spectator state endpoint returned HTTP " + spectatorResponse.status + ": " + await spectatorResponse.text());
