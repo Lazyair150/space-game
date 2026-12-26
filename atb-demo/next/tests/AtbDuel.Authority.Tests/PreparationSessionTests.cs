@@ -804,7 +804,7 @@ public sealed class PreparationSessionTests
     public void Draft_view_exposes_authority_computed_effective_attributes_and_individual_sources()
     {
         var pack = Pack.Value;
-        var role = pack.Roles.First(item => item.WeaponCategories.Count > 0);
+        var role = pack.Roles.First(item => item.World is not null && item.WeaponCategories.Count > 0);
         var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
         var armor = pack.ArmorLibrary.First(item => item.PhysicalArmor > 0 && item.MagicArmor == 0);
         var session = PreparationSession.Create(pack, 991UL);
