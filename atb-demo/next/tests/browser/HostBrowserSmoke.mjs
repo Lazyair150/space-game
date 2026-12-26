@@ -74,6 +74,30 @@ console.log("Independent battlefield positions verified: " + positions.map(posit
    }
  }
  console.log("Viewer privacy and causality verified: " + publicUnits.length + " public units, " + viewerEvents.length + " contiguous viewer events.");
+const ownerFacts = (hostState.view?.ownUnits ?? []).flatMap(unit => unit.domain?.stateFacts ?? []);
+if (!ownerFacts.length) throw new Error("Owner projection contains no state facts for the explicit fact/source contract.");
+const ownerEventSequenceSet = new Set(viewerEvents.map(event => event.sequence));
+for (const fact of ownerFacts) {
+  for (const field of ["subject", "kind", "visibility", "source", "reason"]) {
+    if (fact[field] == null || fact[field] === "") throw new Error("Projected state fact is missing " + field + ": " + JSON.stringify(fact));
+  }
+  if (!Number.isInteger(fact.revision) || !Number.isInteger(fact.tick)) {
+    throw new Error("Projected state fact is missing integer revision/tick coordinates: " + JSON.stringify(fact));
+  }
+  if (fact.visibility !== "OwnerPrivate" && fact.visibility !== "Public") {
+    throw new Error("Projected state fact has an unknown visibility label: " + JSON.stringify(fact));
+  }
+  if (fact.causeSequence != null && !ownerEventSequenceSet.has(fact.causeSequence)) {
+    throw new Error("State fact causal reference is not visible in the same viewer event stream: " + fact.causeSequence);
+  }
+}
+for (const unit of publicUnits) {
+  if (Object.prototype.hasOwnProperty.call(unit, "domain") || Object.prototype.hasOwnProperty.call(unit, "stateFacts")) {
+    throw new Error("Owner-domain facts leaked into the public battle unit projection.");
+  }
+}
+console.log("State-fact contract verified: " + ownerFacts.length + " owner/public facts retain visibility, source, reason, revision, tick and viewer-scoped causality.");
+
 const ownUnit = hostState.view?.ownUnits?.[0];
 if (!ownUnit?.roleInstanceId || !ownUnit.currentWeaponInstanceId || !ownUnit.reserveWeaponInstanceId) {
   throw new Error("Owner battle projection is missing stable role/current/reserve weapon instance identities.");
@@ -195,13 +219,18 @@ try {
     const result = {};
     click("telemetry"); result.telemetry = visible("telemetryPanel");
     click("domain"); result.domain = visible("domainPanel");
+    result.factDetailsVisible = document.querySelector("#domainPanel").textContent.includes("状态事实与来源登记")
+      && document.querySelector("#domainPanel").textContent.includes("来源")
+      && document.querySelector("#domainPanel").textContent.includes("原因")
+      && document.querySelector("#domainPanel").textContent.includes("rev")
+      && document.querySelector("#domainPanel").textContent.includes("tick");
     click("events"); result.events = visible("timelinePanel");
     click("replay"); result.replay = visible("sessionPanel");
     click("battle"); result.battle = visible("battlePanel");
     result.tabs = document.querySelectorAll("#battleWorkspaceNav [data-battle-tab]").length;
     return result;
   })()`);
-  if (workspaces.tabs !== 5 || !workspaces.telemetry || !workspaces.domain || !workspaces.events || !workspaces.replay || !workspaces.battle) {
+  if (workspaces.tabs !== 5 || !workspaces.telemetry || !workspaces.domain || !workspaces.factDetailsVisible || !workspaces.events || !workspaces.replay || !workspaces.battle) {
     throw new Error("Battle visualization workspaces did not switch to their live panels: " + JSON.stringify(workspaces));
   }
   console.log("Browser workspace navigation passed: battle, owner domain, telemetry, event timeline and replay.");
