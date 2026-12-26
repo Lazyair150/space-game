@@ -613,14 +613,6 @@ try {
     if (!transferBack || !transferBack.disabled) {
       throw new Error("The receiving seat must not transfer the individual back after the source seat has locked.");
     }
-    const transferTranscript = await (await fetch("/api/session/export")).json();
-    if (!(transferTranscript.operations ?? []).some(operation =>
-      operation.op === "collection.transfer"
-      && operation.characterInstanceId === ${JSON.stringify(transferCandidate.id)}
-      && operation.fromSeat === "Player0"
-      && operation.toSeat === "Player1")) {
-      throw new Error("Cross-seat transfer was not recorded in the session transcript.");
-    }
     console.log("Player 1 received the same character instance " + p1Character.characterInstanceId + " without creating a replacement.");
 
     clickTopTab("个体与组成");
@@ -733,6 +725,14 @@ try {
     }
     if (!armedCandidateState) throw new Error("The standard ruleset never exposed combat.attack for an armed 1v1 actor: " + JSON.stringify({ status: battleState.view?.status, phase: battleState.view?.battle?.phase, pendingUnitId: battleState.view?.battle?.pendingUnitId, awaitingHuman: battleState.awaitingHuman, pendingSeat: battleState.pendingSeat, activeSeat: battleState.activeSeat, actions: battleState.availableActions, units: battleState.view?.battle?.units?.map(unit => ({ unitId: unit.unitId, side: unit.side, roleId: unit.roleId, currentWeaponId: unit.currentWeaponId, cell: unit.cell })) }));
     battleState = armedCandidateState;
+    const sessionTranscript = await (await fetch("/api/session/export")).json();
+    if (!(sessionTranscript.operations ?? []).some(operation =>
+      operation.op === "collection.transfer"
+      && operation.characterInstanceId === ${JSON.stringify(transferCandidate.id)}
+      && operation.fromSeat === "Player0"
+      && operation.toSeat === "Player1")) {
+      throw new Error("Cross-seat transfer was not recorded in the started session transcript: " + JSON.stringify(sessionTranscript.operations));
+    }
     const replayExport = await (await fetch("/api/replay")).json();
     if (!replayExport.context?.configurationDigest ||
         !replayExport.context.phaseTrace?.length ||
