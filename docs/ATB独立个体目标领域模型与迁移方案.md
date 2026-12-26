@@ -283,3 +283,39 @@ Tempo.ProgressPerTick 是战斗环境节奏参数，不属于角色个体属性�
 - 当前技能库存按 CharacterInstanceId 分组，技能创建/删除/转移 API 也要求角色 ID；必须迁移为 PlayerSide 级统一 SkillLibrary，再把安装关系作为独立 Composition 保存。
 
 下一阶段实际编码前，先完成审计矩阵第 8.5 节剩余追踪（Kernel TickTarget 公式、资源 Profile 的五种 JAR 语义、Web Profile 编辑与候选过滤、转录快照边界），然后设计 schema 6 的原子迁移。schema 6 不得只将 JSON 键从 CharacterSkillLibraries 改名为 Skills；必须同时保存每个技能实例的 PlayerSide 所有权，并确保已安装实例的宿主/槽位关系可恢复，迁移时保留原 SkillInstanceId 与 Orders。
+
+
+---
+
+## 12. 第一阶段实施结果：席位级技能库存（2026-12-26）
+
+本节覆盖并取代第 11 节中“当前技能库存仍按 CharacterInstanceId 分组、schema 5”的旧状态。
+
+### 已实现
+
+- 存档当前版本为 **schema 6**。持久化技能库存改为 `SeatSkillInventories`，按 `PlayerSide` 唯一拥有。
+- schema 4/5 的 `CharacterSkillLibraries` 在加载时按角色 Owner 合并为席位库存，保留原 SkillInstanceId、DefinitionId、Kind 与 Orders；重复 ID/未知定义/非法记录触发 archive preservation，不静默覆盖原档。
+- 新角色创建不再生成独立技能库；新存档每个席位初始化一次 starter scroll。显式空库存会跨重启保持为空。
+- PreparationSession 以席位库存解析角色和武器技能槽；同一 SkillInstanceId 不能同时安装在多个宿主。清空安装关系后，原实例仍留在席位库存，可再次安装。
+- 创建/删除技能 API 改为席位上下文，不要求 CharacterInstanceId；技能 Orders 归 SkillInstance。
+- 删除技能时清理所有相关组合安装引用。旧角色间卷轴转移 API 退役。
+- 新 transcript 通过现有 Seat 字段记录技能库存 Owner；旧转移操作以兼容方式回放。
+- Web 已使用 `view.skillInventory`，不再显示角色间卷轴转移操作。
+
+### 已验证
+
+完整 CI 在提交 `6dd3f879ecc704cda1d0aefab46302541ed6066f` 通过，包括 Debug/Release、两项浏览器 E2E、ATB 全量测试、性能预算和 Windows Launcher Smoke。其后的工厂命名与 UI 辅助函数清理属于同一实现的语义整理，仍需由最新分支 CI 再次确认。
+
+### 当前阶段边界
+
+技能库存所有权已独立于角色，但安装关系尚未从角色 Loadout 抽离为独立持久化 Composition。Web 也尚未建立独立技能库工作区。WeaponInstance / ArmorInstance 仍未持久化为席位级库存；它们的编辑、组合预览和完整快照仍是后续阶段。角色跨席位转移时，当前实现保留源席位库存，并清除被转移角色 Loadout 中的技能安装引用。
+
+### 下一阶段执行顺序
+
+1. 将角色 Loadout 中的武器/防具/技能安装关系迁移到独立 Composition 持久化表，保持角色本体与组合记录分离。
+2. 将 WeaponInstance 迁移为 PlayerSide 级库存；当前/备用武器槽引用 WeaponInstanceId，不再临时按 WeaponDefinition 物化。
+3. 将 ArmorInstance 迁移为 PlayerSide 级库存；防具组合引用 ArmorInstanceId。
+4. 扩展 Host API、Transcript、Replay 与 Web 独立库存工作区。
+5. 实现组合属性来源明细和有效值预览，再验证战斗快照冻结实例与关系。
+
+五种 JAR 的库存/配比语义仍需按用户的目标模型明确后再实现；不得从现有单一 ShapeId 推断出不存在的五行数值规则。
