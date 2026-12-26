@@ -498,12 +498,12 @@ public sealed class PreparationSession
         string? currentWeaponInstanceId = current is null
             ? null
             : string.IsNullOrWhiteSpace(selection.CurrentWeaponInstanceId)
-                ? $"weapon:seat{seatIndex}:slot{slotIndex}:current:{current.Id}"
+                ? $"weapon:{Guid.NewGuid():N}"
                 : selection.CurrentWeaponInstanceId.Trim();
         string? reserveWeaponInstanceId = reserve is null
             ? null
             : string.IsNullOrWhiteSpace(selection.ReserveWeaponInstanceId)
-                ? $"weapon:seat{seatIndex}:slot{slotIndex}:reserve:{reserve.Id}"
+                ? $"weapon:{Guid.NewGuid():N}"
                 : selection.ReserveWeaponInstanceId.Trim();
         if (currentWeaponInstanceId is not null
             && reserveWeaponInstanceId is not null
