@@ -334,6 +334,7 @@ try {
     const card = [...document.querySelectorAll(".character-owned-card")]
       .find(node => node.textContent.includes(${JSON.stringify(createdCharacter.id)}));
     const editor = card?.querySelector(".character-instance-profile-editor");
+    if (editor) editor.open = true;
     const numeric = [...(editor?.querySelectorAll('input[type="number"]') ?? [])];
     const save = [...(editor?.querySelectorAll("button") ?? [])]
       .find(node => node.textContent.includes("保存角色个体属性"));
