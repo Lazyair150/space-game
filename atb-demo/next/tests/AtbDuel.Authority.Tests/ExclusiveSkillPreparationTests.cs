@@ -92,9 +92,8 @@ public sealed class ExclusiveSkillPreparationTests
 
         var installed = session.SetSlot(PlayerSide.Player0, session.Revision, 0, Slot(role, weapon, instanceId));
         Assert.True(installed.Accepted, installed.Reject.ToString());
-        var view = session.GetCurrentView().CharacterSkillLibraries!
-            .Single(item => item.CharacterInstanceId == "char-1")
-            .Instances.Single(item => item.InstanceId == instanceId);
+        var view = session.GetCurrentView().SkillInventory!.Instances
+            .Single(item => item.InstanceId == instanceId);
         Assert.Equal(0, Assert.Single(view.Orders).ResolvedLevel);
     }
 
