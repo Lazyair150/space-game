@@ -485,10 +485,6 @@ async function confirmDraft() {
   await submitDraft({ operation: "Confirm", draftId: state.draft.draftId });
 }
 
-function submitPlan(steps) {
-  return submitIntent({ kind: "SubmitPlan", plan: { steps } });
-}
-
 function ownUnit(view = state?.view, unitId = null) {
   const units = view?.ownUnits ?? [];
   if (unitId != null) return units.find((u) => u.unitId === unitId) ?? null;
@@ -1360,10 +1356,6 @@ function prepLiquidName(value) {
   return value === "Yin" || value === 1 ? "阴液" : value === "Yang" || value === 2 ? "阳液" : value === "Empty" || value === 0 ? "无液" : String(value ?? "");
 }
 
-function prepSkill(prep, skillId) {
-  return (prep.skills ?? []).find((skill) => skill.id === skillId) ?? null;
-}
-
 function prepNextKey(prefix, list) {
   let highest = 0;
   for (const item of list) {
@@ -1462,24 +1454,6 @@ function prepSelect(labelText, value, options, onChange, wide, className) {
   }
   select.addEventListener("change", () => onChange(select.value));
   label.appendChild(select);
-  return label;
-}
-
-function prepOptionalNumber(labelText, value, onChange, step = 1, minimum = 0) {
-  const label = el("label", "prep-field");
-  label.appendChild(el("span", "", labelText));
-  const input = el("input");
-  input.type = "number";
-  input.step = String(step);
-  input.min = String(minimum);
-  input.value = value == null ? "" : String(value);
-  input.placeholder = "继承技能模板";
-  input.addEventListener("input", () => {
-    if (input.value === "") { onChange(null); return; }
-    const number = Number(input.value);
-    if (Number.isFinite(number) && number >= minimum) onChange(number);
-  });
-  label.appendChild(input);
   return label;
 }
 
@@ -2898,10 +2872,9 @@ async function newGame() {
 }
 
 /* =====================================================================
- * Old-prototype style battle shell, two-lock composer and session/replay.
- * Late function declarations intentionally supersede earlier draft/page
- * versions: the preparation block above is kept verbatim, while battle
- * presentation and interaction follow the frozen prototype's layout.
+ * Battle projection, command interaction, hot-seat handoff and replay.
+ * Preparation editing is isolated in the workbench block above; this
+ * section renders the active match and its viewer-scoped projections.
  * ===================================================================== */
 
 let battleUi = {
@@ -2952,11 +2925,6 @@ function rememberMetaCatalog(catalog) {
 function weaponName(id) {
   if (!id) return "徒手";
   return contentCatalog.weapons.get(id)?.name ?? id;
-}
-
-function skillDisplayName(id) {
-  if (!id) return "";
-  return contentCatalog.skills.get(id)?.name ?? id;
 }
 
 function roleDisplayName(roleId, roleName) {
