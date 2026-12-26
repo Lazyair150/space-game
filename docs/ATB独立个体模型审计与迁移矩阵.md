@@ -362,3 +362,72 @@ RoleInstance 没有覆盖角色基础攻击、基础节拍、资源区初始容�
 - 相关 Characters、Authority、Host 测试文件及与目标冲突的断言。
 
 仍需在实际实现阶段对内容 pack 中阴阳/JAR 语义作领域确认，但这属于阶段 1 的术语/模型定义，不阻止确认现有架构差距。阶段 0 审计可视为完成，阶段 1 现在可以开始。
+
+
+---
+
+## 8. 第二轮审计校正与当前实现状态（2026-12-26，基线 `788ac903`）
+
+本节依据当前分支代码重新核对，覆盖第一轮审计之后已经落地的角色 Profile 与武器类别约束。旧章节中的“当前”描述应以本节为准；阶段 0 尚未完成的追踪项仍不得视为已解决。
+
+### 8.1 已经落地的角色本体 Profile
+
+代码证据：
+
+- `AtbDuel.Characters/Domain/CharacterInstanceProfile.cs`：`CharacterInstanceProfile` 已包含 `MaxHp`、`BaseTick`、`WeaponCategories`、`SkillSlotCapacity`、`PhysicalAttack`、`MagicAttack`、可空 `CharacterResourceProfile`；`FromDefinition` 在创建时复制模板默认值；`Validate` 校验武器类别、JAR Shape、Yin/Yang 与资源区初始容量；`ApplyTo` 生成供 Authority 使用的有效角色定义，不回写共享模板。
+- `AtbDuel.Characters/Domain/CharacterInstances.cs`：`CharacterInstance` 已引用可选 Profile，并校验实例身份、模板来源、名称和基础数值。
+- `AtbDuel.Host/PlayerCharacterCollectionStore.cs`：新建角色时创建独立 Profile；`UpdateProfile` 按 Owner 和角色模板校验后保存，并在保存失败时恢复内存旧值。
+- `AtbDuel.Host/HostDtos.cs`：`HostCharacterProfileUpdateRequest` 与 `HostOwnedCharacterDto.Profile` 已暴露编辑请求和只读投影。
+- `AtbDuel.Host/Program.cs`：`POST /api/collection/profile` 已提供角色 Profile 更新入口。
+- 当前存档版本为 **schema 5**；`PlayerCharacterCollectionStore.Load` 接受 schema 4/5，schema 4 缺少 Profile 时从模板迁移并写回 schema 5。schema 5 缺失/非法 Profile 会触发 archive preservation，不会静默覆盖原档。
+
+结论：角色本体属性编辑已经从“完全缺失”推进到“第一版 Profile 已持久化”。但它还不是用户目标的完整实现：
+- 当前 Profile 的资源配置只有一个 `ShapeId + Liquid + ResourceZoneInitialCapacity`，不是五种 JAR 的完整库存/配比模型。
+- 现有字段没有独立的阴阳战斗属性；Yin/Yang 当前是资源域液性语义。
+- `ResourceZoneInitialCapacity` 是资源区初始容量，不能与运行时 JarCapacity、LiquidCapacity、生产器 BufferCapacity 或工作台容量混为一谈。
+- 仍需逐项确认角色模板其余字段是否属于可编辑本体；不可把 Persona/Defaults 等编辑器或展示数据直接复制成战斗属性。
+
+### 8.2 武器类别兼容已经进入准备 Authority
+
+代码证据：
+
+- `AtbDuel.Authority/Preparation/PreparationSession.cs` 的 `SetSlot` 在解析当前与备用武器后，分别检查其 `Category` 是否包含于 `effectiveRole.WeaponCategories`；不满足时返回 `PreparationRejectCode.WeaponNotAllowed`。
+- `effectiveRole` 来自注册的角色 Profile（存在时调用 `CharacterInstanceProfile.ApplyTo`），因此个体编辑后的武器类别限制参与服务端校验。
+- 对应 HTTP 测试此前曾因使用不兼容测试武器而失败，已在提交 `788ac903` 修正测试选择；该提交的 Debug/Release、Host 浏览器 E2E、全量测试和 Windows Launcher Smoke 均通过。
+
+结论：第一轮审计中“准备阶段不校验类别”的描述已经过时。服务端准备 Authority 已拒绝不兼容武器；Web 候选过滤仍需在浏览器实现和 E2E 中逐项核实，不应仅凭服务端校验推断 UI 已完全满足要求。
+
+### 8.3 独立实例领域模型已存在，但 Host 生命周期仍未贯通
+
+已确认的领域类型：
+
+- `Concepts/WeaponConcepts.cs`：`WeaponInstanceId`、`WeaponInstance`、`WeaponEquipment`、`WeaponComposition`。WeaponInstance 具有独立 ID 和自己的技能槽，但战斗编译时由 WeaponEquipment 临时物化；实例当前只持有共享 WeaponDefinition，尚无独立可编辑 Profile。
+- `Concepts/ArmorConcepts.cs`：`ArmorInstanceId`、`ArmorInstance`、`ArmorEquipment`、`ArmorComposition`。防具实例和穿戴关系分离；当前实例仍仅包装共享 ArmorDefinition。
+- `Concepts/SkillConcepts.cs`：`SkillInstanceId`、`SkillInstance`、`SkillOrderInstance`、`SkillLibrary`、`SkillInstallation`。技能实例有自己的 Orders；订单目前是技能实例拥有的嵌套配置，不是独立库存实体。
+- `Domain/SkillEquipment.cs`：角色和武器有各自的 SkillSlotCollection；同一 SkillInstance 只能安装在一个槽位，安装关系通过 SkillInstallationRegistry 约束。
+
+关键缺口仍在 Host/持久化/准备关系：
+- `PlayerCharacterCollectionStore` schema 5 的 `PersistedDocument` 仍只有 Characters 与按 CharacterInstanceId 分组的 CharacterSkillLibraries；没有 Weapons、Armors、seat-level Skills 或通用 Composition 表。
+- `GetSkillLibraries`、`SaveCharacterSkillLibrary`、`TransferSkillInstance` 仍以角色 ID 作为库存 key；创建技能仍要求 CharacterInstanceId。技能实例虽有全局形态的 ID，却不能脱离角色持有。
+- `PreparationSession` 的 `_skillLibraries[seat]` 仍是 `Dictionary<CharacterInstanceId, SkillLibrary>`；视图类型仍为 `PreparationCharacterSkillLibraryView`。技能创建/删除/转移和订单配置仍围绕角色库存；武器技能槽引用的是同一角色库存中的技能实例。
+- `WeaponCompiler.Materialize` 在编译时按 WeaponComposition 临时创建 WeaponInstance；若没有外部 ID，`PreparationSession.SetSlot` 仍会生成 seat/slot/weapon-template 派生 ID。该 ID 不是独立武器库存记录。
+- 防具准备关系仍由 `ArmorIds` 模板 ID 表达，Authority 在战斗准备/编译时根据定义物化防具关系；未见持久 ArmorInstance 库。
+- Host DTO/API 目前有角色 Profile 更新，但独立 Weapon/Armor/Skill CRUD、库存列表、跨宿主装配/拆卸和组合预览契约仍缺失。
+
+### 8.4 当前战斗编译与属性来源
+
+- `PreparationSession.Compile` 将角色 Profile 通过 `ApplyTo` 应用到角色定义，再使用该有效定义构造战斗单位/资源域。
+- `AuthoritySession` 调用 `ArmorComposition.Evaluate` 汇总防具的物理甲、魔法甲和通道抗性；调用 `WeaponCompiler.Materialize` 创建武器个体；随后把角色基础属性、防御总量、武器 Kernel Profile 和技能 ID 传入内核。
+- `WeaponCompiler.ToKernelProfile` 从 WeaponDefinition 编译 `TickModifier`、攻击方式、伤害面板、系数等；目前没有读取独立 WeaponInstance Profile 的路径。
+- 角色 Profile 的本体值与有效角色定义已有分离入口；但完整的“本体值 + 按实例来源列出的修正 + 有效值”诊断投影尚未被证实存在。防具汇总有计算器，缺少逐件来源投影；武器 TickModifier 进入内核，但没有统一组合属性预览契约。
+- 战斗快照是否完整冻结未来的独立库存实例状态，尚无证据，因为 Host 尚未持久化独立武器/防具库存和完整装配关系。
+
+### 8.5 阶段 0 尚未关闭的审计项
+
+1. 追踪 Kernel 的 BaseTick、Weapon TickModifier、TickTarget 最终计算公式与投影位置；确认战斗内切换武器是否重新计算目标读条。
+2. 追踪资源运行时的 JarCapacity、LiquidCapacity、角色资源区初始容量、模块 BufferCapacity 的创建与扣减路径；明确五种 JAR 的当前存储语义，避免将 Shape 标签误认为现有数量库存。
+3. 追踪角色 Profile 中当前未覆盖的所有模板字段，明确 Persona、Defaults、World/模块默认值的编辑边界。
+4. 追踪 Web 端角色 Profile 编辑表单和武器候选过滤；补充浏览器测试证明 UI 与服务端一致。
+5. 追踪 ArmorIds 与 WeaponInstanceId 从准备选择到 AuthoritySetup/Transcript 的序列化链；确认转录目前保存的是模板/派生 ID 还是完整实例快照。
+6. 基于上述证据补全最终差异矩阵，再开始统一库存 schema 设计与迁移实现。
+
