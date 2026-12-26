@@ -214,4 +214,5 @@ ATB 应当是由多个独立概念对象和领域规则组成的系统，而不�
 - 技能身份字段属于拥有者私有投影。拥有者事件包含 SkillInstanceId 与 SkillOrderInstanceId；公开观战事件只保留公开行动结果，不暴露库存实例身份。最新回归断言同步覆盖该边界。
 - Explicitly_empty_module_lists_do_not_reapply_role_defaults 使用内容角色 c01 验证：Producers: [] 与 Workbenches: [] 会明确保持空配置；字段为 null 时才采用角色默认生产器/工作台。配置由 TryResolveLoadout 一次性解析并保存，运行期不回填角色默认值。
 - Host HTTP 测试 Skill_scroll_transfer_moves_the_same_instance_and_its_orders_between_characters 已覆盖同定义卷轴创建、订单独立编辑、卷轴转移、源/目标库存隔离、会话转录导入、重新启动后的身份与订单恢复；Character_and_skill_instance_identities_survive_a_host_process_restart 覆盖角色持有关系与卷轴订单持久化。
-- 最新完整通过的 CI：51956882581（提交 9b786b262acd99452dc938798f2d94f81707b141）；新增观战身份不泄漏断言的提交 fa21bac975bf546d8cd1bf9f6d09e74272fc7de8 正在由 CI 51957148187 验证。
+- 最新完整通过的 CI：51956882581（提交 9b786b262acd99452dc938798f2d94f81707b141）。观战身份不泄漏断言的提交 fa21bac975bf546d8cd1bf9f6d09e74272fc7de8 已由 CI 51957148187 全部通过。
+- 订单执行失败原因现已沿 AuthorityOrderPort → OrderActionExecution → OrderActionResolved 传递：后端 ErrorCode 或未启动 readiness 写入拥有者私有事件 Detail；公开事件仍只包含公开 outcome。Kernel 回归测试验证 NotStarted 的 NotFeasible 原因保留在 OwnerExtra.Detail。代码提交 b45b63f5405d3f5cb325cf4f3df964afe3c12b48 的全量 CI 51957490783 正在执行。
