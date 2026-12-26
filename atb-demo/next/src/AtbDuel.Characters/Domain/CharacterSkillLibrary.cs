@@ -51,7 +51,7 @@ public static class CharacterSkillLibrary
             }
 
             if (!kept.TryAdd(instance.Id, instance.Validate()))
-                throw new InvalidOperationException($"Duplicate skill instance identity '{instance.Id}' in one character inventory.");
+                throw new ArgumentException($"Duplicate skill instance identity '{instance.Id}' in one character inventory.", nameof(existing));
         }
 
         return new SkillLibrary(kept.Values);
