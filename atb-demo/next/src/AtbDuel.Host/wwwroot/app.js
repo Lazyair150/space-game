@@ -4103,8 +4103,9 @@ function eventCategory(kind) {
   return "system";
 }
 
-function renderEvents() {
+function renderEvents({ stateUpdated = false } = {}) {
   const log = $("eventLog");
+  const previousScrollTop = log?.scrollTop ?? 0;
   const pill = $("eventCountPill");
   const events = state?.events ?? [];
   const query = eventTimeline.query.trim().toLocaleLowerCase();
@@ -4156,7 +4157,8 @@ function renderEvents() {
       <div class="event-text">${htmlEscape(formatEvent(event))}${cause}</div>
     </article>`;
   }).join("");
-  if (eventTimeline.followLatest) log.scrollTop = log.scrollHeight;
+  if (stateUpdated && eventTimeline.followLatest) log.scrollTop = log.scrollHeight;
+  else log.scrollTop = previousScrollTop;
 }
 
 function renderBattleHandoff() {
@@ -4303,7 +4305,7 @@ function render() {
   $("battleRoot").classList.remove("hidden");
   renderHeader();
   renderBattle();
-  renderEvents();
+  renderEvents({ stateUpdated: true });
   renderBattleWorkspace();
   renderBattleHandoff();
   scheduleAutoTick();
