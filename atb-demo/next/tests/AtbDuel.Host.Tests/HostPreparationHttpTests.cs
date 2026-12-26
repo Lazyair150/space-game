@@ -232,6 +232,26 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(PlayerSide.Player0, state.CharacterCollection.Owner);
         Assert.Null(createdCharacter.Loadout);
 
+        var createdProfile = Assert.IsType<CharacterInstanceProfile>(createdCharacter.Profile);
+        var createdResourceProfile = Assert.IsType<CharacterResourceProfile>(createdProfile.ResourceWorld);
+        var initialJarStocks = content.Document.Shapes.Shapes
+            .Select((shape, index) => new CharacterJarStock(shape.Id.Value, (LiquidKind)(index % 3), 1))
+            .ToArray();
+        var initialJarCapacity = Math.Max(initialJarStocks.Sum(stock => stock.Count), createdResourceProfile.ResourceZoneInitialCapacity);
+        state = await PostAsync<HostStateDto>(client, "/api/collection/profile", new HostCharacterProfileUpdateRequest
+        {
+            Revision = state.Preparation!.View.Revision,
+            CharacterInstanceId = createdCharacter.CharacterInstanceId,
+            Profile = createdProfile with
+            {
+                ResourceWorld = createdResourceProfile with
+                {
+                    ResourceZoneInitialCapacity = initialJarCapacity,
+                    JarStocks = initialJarStocks,
+                },
+            },
+        });
+
         var player0 = ChooseRoster(state, seatIndex: 0, reverseRoles: false);
         Assert.Contains(player0, pick => pick.CharacterInstanceId == createdCharacter.CharacterInstanceId);
         state = await FillSeatAsync(client, preparation, player0);
@@ -395,6 +415,17 @@ public sealed class HostPreparationHttpTests
             var world = content.Document.Roles.Single(role => role.Id == pick.RoleId).World!;
             Assert.Contains(own.Domain!.Modules, module => module.DefinitionId == world.Producer.DefinitionId);
             Assert.Contains(own.Domain!.Modules, module => module.DefinitionId == world.Workbench.DefinitionId);
+            if (pick.CharacterInstanceId == createdCharacter.CharacterInstanceId)
+            {
+                var resourceZone = Assert.Single(own.Domain.World!.Zones, zone => zone.Zone == 0);
+                Assert.Equal(initialJarStocks.Length, resourceZone.Jars.Count);
+                Assert.Equal(
+                    initialJarStocks.Select(stock => stock.ShapeId).OrderBy(id => id, StringComparer.Ordinal),
+                    resourceZone.Jars.Select(jar => jar.Shape).OrderBy(id => id, StringComparer.Ordinal));
+                Assert.Contains(resourceZone.Jars, jar => jar.Liquid == (int)LiquidKind.Empty);
+                Assert.Contains(resourceZone.Jars, jar => jar.Liquid == (int)LiquidKind.Yin);
+                Assert.Contains(resourceZone.Jars, jar => jar.Liquid == (int)LiquidKind.Yang);
+            }
         }
 
         var afterBattle = await PostPreparationAsync(client, new
@@ -437,6 +468,16 @@ public sealed class HostPreparationHttpTests
                 (replayed.Side, replayed.Cell, replayed.Hp, replayed.MaxHp, replayed.RoleId, replayed.CurrentWeaponId));
         }
         Assert.Equal(3, imported.View.OwnUnits!.Count);
+        var createdPick = player0.Single(pick => pick.CharacterInstanceId == createdCharacter.CharacterInstanceId);
+        var liveJarZone = Assert.Single(
+            battle.View.OwnUnits!.Single(unit => unit.UnitId == createdPick.UnitId).Domain!.World!.Zones,
+            zone => zone.Zone == 0);
+        var replayedJarZone = Assert.Single(
+            imported.View.OwnUnits!.Single(unit => unit.UnitId == createdPick.UnitId).Domain!.World!.Zones,
+            zone => zone.Zone == 0);
+        Assert.Equal(
+            liveJarZone.Jars.OrderBy(jar => jar.Id).Select(jar => (jar.Id, jar.Shape, jar.Liquid)),
+            replayedJarZone.Jars.OrderBy(jar => jar.Id).Select(jar => (jar.Id, jar.Shape, jar.Liquid)));
 
         var tampered = transcript with { Digest = new string('0', transcript.Digest.Length) };
         var rejected = await PostRawAsync(client, "/api/session/import", tampered);
