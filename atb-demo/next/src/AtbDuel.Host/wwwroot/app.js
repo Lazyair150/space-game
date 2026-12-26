@@ -2974,12 +2974,25 @@ const EVENT_TONES = {
 };
 
 function focusEventRow(sequence) {
-  const row = document.getElementById("event-" + sequence);
+  let row = document.getElementById("event-" + sequence);
+  if (!row && (state?.events ?? []).some(event => event.sequence === sequence)) {
+    // A causal link outranks the current search/filter: reveal its source event first.
+    eventTimeline.query = "";
+    eventTimeline.category = "all";
+    const search = $("eventSearch");
+    const category = $("eventCategoryFilter");
+    if (search) search.value = "";
+    if (category) category.value = "all";
+    renderEvents();
+    row = document.getElementById("event-" + sequence);
+  }
   if (!row) {
-    setNotice(`起因事件 #${sequence} 不在当前显示窗口内（列表仅显示最近事件）。`);
+    setNotice(`起因事件 #${sequence} 不在当前视角可见的事件窗口内。`);
     return;
   }
-  row.scrollIntoView({ behavior: "smooth", block: "center" });
+  const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+  row.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
+  row.focus({ preventScroll: true });
   row.classList.remove("flash");
   void row.offsetWidth;
   row.classList.add("flash");
@@ -4094,8 +4107,8 @@ function renderEvents() {
   const log = $("eventLog");
   const pill = $("eventCountPill");
   const events = state?.events ?? [];
-  const recent = events.slice(-200);
   const query = eventTimeline.query.trim().toLocaleLowerCase();
+  const recent = query ? events : events.slice(-200);
   const filtered = recent.filter((event) => {
     if (eventTimeline.category !== "all" && eventCategory(event.kind) !== eventTimeline.category) return false;
     if (!query) return true;
@@ -4134,7 +4147,7 @@ function renderEvents() {
     const meta = [`Rev ${event.revision}`];
     if (event.round != null) meta.push(`回合 ${event.round}`);
     if (event.worldTick != null) meta.push(`Tick ${event.worldTick}`);
-    return `<article class="event-item${tone}" id="event-${event.sequence}" data-event-category="${eventCategory(event.kind)}">
+    return `<article class="event-item${tone}" id="event-${event.sequence}" data-event-category="${eventCategory(event.kind)}" tabindex="-1">
       <div class="event-heading">
         <span class="event-seq">#${event.sequence}</span>
         <span class="event-kind">${htmlEscape(EVENT_LABELS[event.kind] ?? event.kind)}</span>
