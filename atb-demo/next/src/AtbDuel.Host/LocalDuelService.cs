@@ -945,6 +945,8 @@ public sealed class LocalDuelService : IDisposable
                     ?? throw new InvalidOperationException("Transcript character transfer is missing its target seat.");
                 var characterId = operation.CharacterInstanceId
                     ?? throw new InvalidOperationException("Transcript character transfer is missing its individual id.");
+                if (from == to)
+                    throw new InvalidOperationException("Transcript character transfer must change seats.");
 
                 if (_characterCollection.TryGet(to, characterId, out _))
                 {
