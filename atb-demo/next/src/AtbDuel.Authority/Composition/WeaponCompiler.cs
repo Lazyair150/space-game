@@ -23,8 +23,8 @@ internal static class WeaponCompiler
         ArgumentNullException.ThrowIfNull(composition);
         ArgumentNullException.ThrowIfNull(registry);
         return (
-            composition.Slot1 is { } slot1 ? new WeaponInstance(slot1.WeaponId, slot1.Definition, registry) : null,
-            composition.Slot2 is { } slot2 ? new WeaponInstance(slot2.WeaponId, slot2.Definition, registry) : null);
+            composition.Slot1 is { } slot1 ? new WeaponInstance(slot1.WeaponId, slot1.Definition, registry, slot1.Profile) : null,
+            composition.Slot2 is { } slot2 ? new WeaponInstance(slot2.WeaponId, slot2.Definition, registry, slot2.Profile) : null);
     }
 
     /// <summary>Compiles one weapon individual plus its installed skill handles to a kernel profile.</summary>
@@ -33,7 +33,7 @@ internal static class WeaponCompiler
         if (weapon is null)
             return null;
         ArgumentNullException.ThrowIfNull(inventory);
-        return ToKernelProfile(weapon.Definition) with
+        return ToKernelProfile(weapon.Profile.ApplyTo(weapon.Definition)) with
         {
             SkillIds = weapon.Skills.ResolveInstalled(inventory).Select(skill => skill.Id.Value).ToArray(),
         };

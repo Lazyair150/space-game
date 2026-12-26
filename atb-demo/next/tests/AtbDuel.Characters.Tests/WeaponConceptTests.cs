@@ -102,6 +102,35 @@ public sealed class WeaponConceptTests
         Assert.Equal(2, new WeaponLibrary([first, sameDefinitionDifferentIndividual]).Instances.Count);
     }
 
+
+    [Fact]
+    public void Weapon_individual_profiles_are_independent_from_shared_definitions()
+    {
+        var template = Template();
+        var registry = new SkillInstallationRegistry();
+        var first = new WeaponInstance(new WeaponInstanceId("weapon:profile:a"), template, registry);
+        var second = new WeaponInstance(new WeaponInstanceId("weapon:profile:b"), template, registry);
+
+        first.UpdateProfile(first.Profile with { Name = "Tempered blade", Range = 5, TickModifier = -2 });
+
+        Assert.Equal("Tempered blade", first.Profile.Name);
+        Assert.Equal(5, first.Profile.Range);
+        Assert.NotEqual(first.Profile, second.Profile);
+        Assert.Equal("w-blade", template.Name);
+        Assert.Equal(2, template.Range);
+        Assert.Equal(0, template.TickModifier);
+    }
+
+    [Fact]
+    public void Weapon_profile_validation_reuses_weapon_definition_constraints()
+    {
+        var template = Template();
+        var weapon = new WeaponInstance(new WeaponInstanceId("weapon:profile:valid"), template, new SkillInstallationRegistry());
+
+        Assert.Throws<ArgumentException>(() => weapon.UpdateProfile(weapon.Profile with { Range = 0 }));
+        Assert.Throws<ArgumentException>(() => weapon.UpdateProfile(weapon.Profile with { HitCount = 0 }));
+    }
+
     [Fact]
     public void Composition_rejects_the_same_individual_in_both_slots_and_invalid_identities()
     {

@@ -9,16 +9,16 @@ public readonly record struct WeaponInstanceId(string Value) : IConceptIdentity
 }
 
 /// <summary>
-/// One concrete owned weapon individual: its immutable template definition plus its own skill
-/// slots. Two different weapon individuals may reference the same WeaponDefinition (weapons may
-/// repeat). The same weapon individual survives current/reserve switching; only the pointer moves.
+/// One concrete owned weapon individual: its immutable template definition, editable individual
+/// profile and its own skill slots. Two individuals may share a template without sharing state.
 /// </summary>
 public sealed class WeaponInstance
 {
     public WeaponInstance(
         WeaponInstanceId id,
         WeaponDefinition definition,
-        SkillInstallationRegistry registry)
+        SkillInstallationRegistry registry,
+        WeaponInstanceProfile? profile = null)
     {
         if (string.IsNullOrWhiteSpace(id.Value))
             throw new ArgumentException("Weapon instance id is required.", nameof(id));
@@ -29,6 +29,7 @@ public sealed class WeaponInstance
             throw new ArgumentOutOfRangeException(nameof(definition), "Weapon skill slot capacity cannot be negative.");
 
         Id = id;
+        Profile = (profile ?? WeaponInstanceProfile.FromDefinition(definition)).Validate(definition);
         Skills = new SkillSlotCollection(
             $"weapon:{id.Value}",
             SkillKind.Weapon,
@@ -38,7 +39,14 @@ public sealed class WeaponInstance
 
     public WeaponInstanceId Id { get; }
     public WeaponDefinition Definition { get; }
+    public WeaponInstanceProfile Profile { get; private set; }
     public SkillSlotCollection Skills { get; }
+
+    public void UpdateProfile(WeaponInstanceProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        Profile = profile.Validate(Definition);
+    }
 }
 
 /// <summary>
@@ -47,7 +55,7 @@ public sealed class WeaponInstance
 /// only; Authority materializes a live <see cref="WeaponInstance"/> when entering a match so the
 /// same setup can be compiled repeatedly (for example when rebuilding draft branches).
 /// </summary>
-public sealed record WeaponEquipment(string SlotId, WeaponInstanceId WeaponId, WeaponDefinition Definition)
+public sealed record WeaponEquipment(string SlotId, WeaponInstanceId WeaponId, WeaponDefinition Definition, WeaponInstanceProfile? Profile = null)
 {
     public ConceptRef Member => ConceptRef.Of(WeaponId, Definition.Id);
 
@@ -61,6 +69,7 @@ public sealed record WeaponEquipment(string SlotId, WeaponInstanceId WeaponId, W
             throw new ArgumentException("Weapon equipment requires a weapon definition.", nameof(Definition));
         if (string.IsNullOrWhiteSpace(Definition.Id))
             throw new ArgumentException("Weapon definition identity is required.", nameof(Definition));
+        _ = (Profile ?? WeaponInstanceProfile.FromDefinition(Definition)).Validate(Definition);
         return this;
     }
 }
@@ -94,8 +103,12 @@ public sealed class WeaponComposition
         int currentOrdinal = 1)
         => new(slot1, slot2, currentOrdinal);
 
-    public static WeaponEquipment Slot(WeaponInstanceId id, WeaponDefinition definition, int ordinal = 1)
-        => new WeaponEquipment(SlotIdAt(ordinal), id, definition).Validate();
+    public static WeaponEquipment Slot(
+        WeaponInstanceId id,
+        WeaponDefinition definition,
+        int ordinal = 1,
+        WeaponInstanceProfile? profile = null)
+        => new WeaponEquipment(SlotIdAt(ordinal), id, definition, profile).Validate();
 
     public static string SlotIdAt(int ordinal)
     {
