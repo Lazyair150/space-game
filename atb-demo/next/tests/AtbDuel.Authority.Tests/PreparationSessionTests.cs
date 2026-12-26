@@ -492,7 +492,7 @@ public sealed class PreparationSessionTests
             item => item.Id == scroll.Id);
         Assert.Equal(scroll.Id, targetScroll.Id);
         Assert.Equal(order, Assert.Single(targetScroll.Orders));
-        Assert.DoesNotContain(scroll.Id.Value, session.GetSelection(PlayerSide.Player0, 0).CharacterSkillInstanceIds);
+        Assert.DoesNotContain(scroll.Id.Value, session.GetSelection(PlayerSide.Player0, 0).CharacterSkillInstanceIds ?? []);
     }
 
     [Fact]
