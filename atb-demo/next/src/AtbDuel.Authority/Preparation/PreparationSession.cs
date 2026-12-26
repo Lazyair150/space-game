@@ -418,7 +418,7 @@ public sealed class PreparationSession
             selection.CurrentWeaponInstanceId,
             selection.ReserveWeaponInstanceId,
             selection.ArmorIds,
-            selection.ArmorInstanceIds);
+            selection.ArmorInstanceIds.Count == 0 ? null : selection.ArmorInstanceIds);
     }
 
     public PreparationView GetCurrentView()
