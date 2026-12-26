@@ -719,15 +719,9 @@ public sealed class HostPreparationHttpTests
                 skillInstanceId = characterSkillId,
                 skillOrders = new[]
                 {
-                    new
-                    {
-                        id = "persisted-order",
-                        enabled = true,
-                        requirements = new[]
-                        {
-                            new { shape = prep.Shapes[0].Id, liquid = "Yin", count = 3 },
-                        },
-                    },
+                    new SkillOrderInstance(
+                        "persisted-order",
+                        [new OrderRequirement(new ShapeId(prep.Shapes[0].Id), LiquidKind.Yin, 3)]),
                 },
             });
             Assert.True(configuredOrder.Accepted, configuredOrder.Reject.ToString());
@@ -807,15 +801,9 @@ public sealed class HostPreparationHttpTests
             skillInstanceId = transferredSkillId,
             skillOrders = new[]
             {
-                new
-                {
-                    id = "order-follows-character",
-                    enabled = true,
-                    requirements = new[]
-                    {
-                        new { shape = catalog.Shapes[0].Id, liquid = "Yang", count = 5 },
-                    },
-                },
+                new SkillOrderInstance(
+                    "order-follows-character",
+                    [new OrderRequirement(new ShapeId(catalog.Shapes[0].Id), LiquidKind.Yang, 5)]),
             },
         });
         Assert.True(configuredOrder.Accepted, configuredOrder.Reject.ToString());
