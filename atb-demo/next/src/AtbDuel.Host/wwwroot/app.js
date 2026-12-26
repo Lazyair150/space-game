@@ -81,6 +81,11 @@ let orderTargets = {};
 let skillTargets = {};
 let replayDocument = null;
 let metaInfo = null;
+let publicViewMode = false;
+
+function isPublicView() {
+  return publicViewMode || state?.view?.viewer === "Spectator";
+}
 
 function sideName(side) {
   return side === "Player0" ? "玩家一" : side === "Player1" ? "玩家二" : String(side ?? "");
@@ -385,7 +390,7 @@ async function exportReadOnlyReplay() {
 }
 
 async function handoffSeat() {
-  if (busy) return;
+  if (busy || isPublicView()) return;
   busy = true;
   try {
     const next = await requestJson(API.handoff, {});
@@ -401,7 +406,7 @@ async function handoffSeat() {
 }
 
 async function submitIntent(payload) {
-  if (busy) return;
+  if (busy || isPublicView()) return;
   busy = true;
   try {
     const result = await requestJson(API.intent, payload);
@@ -433,7 +438,7 @@ function rejectDescription(reject, actionReject) {
 }
 
 async function submitDraft(payload) {
-  if (busy) return null;
+  if (busy || isPublicView()) return null;
   busy = true;
   try {
     const result = await requestJson(API.draft, payload);
@@ -1294,6 +1299,7 @@ async function resumeForPlayer1() {
       throw new Error("当前准备阶段不可由玩家二接手，请新开一局");
     }
     state = next;
+    publicViewMode = false;
     lastSeed = state.seed ?? lastSeed;
     handoff = null;
     prepEditing = {};
@@ -2944,6 +2950,8 @@ function unitLabelFor(unitId, view = state?.view) {
 
 function isAwaitingHandoff() {
   return Boolean(
+    !isPublicView()
+
     state?.hotSeat
     && state.view?.status === "Active"
     && state.pendingSeat
@@ -2980,6 +2988,14 @@ function resetBattleRuntime() {
 }
 
 function syncBattleTurnFromState() {
+  if (isPublicView()) {
+    cancelAutoTick();
+    battleUi.turnKey = null;
+    battleUi.pendingId = null;
+    resetComposerState();
+    battleUi.baseContext = { candidates: [], view: state?.view ?? null };
+    return;
+  }
   const view = state?.view;
   const active = view?.status === "Active";
   const pendingId = view?.battle?.pendingUnitId ?? null;
@@ -3354,7 +3370,14 @@ function renderHeader() {
   $("tickPill").textContent = metrics ? `Tick ${metrics.worldTick}` : "Tick —";
   $("revisionPill").textContent = metrics ? `Rev ${metrics.revision}` : "Rev —";
   const viewerSide = state.hotSeat ? (state.activeSeat ?? "Player0") : (view?.viewer === "Player1" ? "Player1" : "Player0");
-  $("viewerPill").textContent = `视角 ${sideLabel(viewerSide)}${state.hotSeat ? " · 热座" : ""}`;
+  $("viewerPill").textContent = isPublicView() ? "视角 公开观战" : `视角 ${sideLabel(viewerSide)}${state.hotSeat ? " · 热座" : ""}`;
+  const publicViewButton = $("togglePublicViewBtn");
+  if (publicViewButton) {
+    const automaticHandoffView = view?.viewer === "Spectator" && !publicViewMode;
+    publicViewButton.hidden = !view?.battle || automaticHandoffView;
+    publicViewButton.textContent = publicViewMode ? "返回席位视角" : "切换公开视角";
+    publicViewButton.disabled = busy;
+  }
   updateMetaDisplay();
 }
 
@@ -3767,9 +3790,13 @@ function updateBattleControls() {
   const pending = state?.view?.battle?.pendingUnitId != null;
   const awaiting = isAwaitingHandoff();
   autoBtn.textContent = battleUi.autoTick ? "暂停推进" : "继续推进";
-  autoBtn.disabled = !active;
-  if (speed) speed.disabled = !active;
-  if (once) once.disabled = !active || pending || awaiting || battleUi.ticking || battleUi.submitting;
+  autoBtn.disabled = !active || isPublicView();
+  if (speed) speed.disabled = !active || isPublicView();
+  if (once) once.disabled = !active || isPublicView() || pending || awaiting || battleUi.ticking || battleUi.submitting;
+  const newGame = $("newGameBtn");
+  const resultNew = $("resultNewBtn");
+  if (newGame) newGame.disabled = isPublicView();
+  if (resultNew) resultNew.disabled = isPublicView();
 }
 
 function renderTelemetry() {
@@ -3862,7 +3889,7 @@ function scheduleAutoTick() {
   cancelAutoTick();
   updateBattleControls();
   const view = state?.view;
-  if (!state || state.preparation || !view || view.status !== "Active") return;
+  if (!state || state.preparation || !view || view.status !== "Active" || isPublicView()) return;
   if (isAwaitingHandoff()) return;
   if (view.battle.pendingUnitId != null) return;
   if (!battleUi.autoTick || battleUi.ticking || battleUi.submitting || battleUi.syncing) return;
@@ -3872,7 +3899,7 @@ function scheduleAutoTick() {
 async function tickOnce(manual = false) {
   if (battleUi.ticking || battleUi.submitting || battleUi.syncing) return;
   const view = state?.view;
-  if (!state || state.preparation || !view || view.status !== "Active") return;
+  if (!state || state.preparation || !view || view.status !== "Active" || isPublicView()) return;
   if (view.battle.pendingUnitId != null || isAwaitingHandoff()) return;
   cancelAutoTick();
   // Clicking the one-step control is an explicit request for manual time:
@@ -3899,7 +3926,7 @@ async function tickOnce(manual = false) {
 /* ---------- Session / replay ---------- */
 
 async function startNewGame() {
-  if (busy) return;
+  if (busy || isPublicView()) return;
   const raw = $("seedInput")?.value?.trim() ?? "";
   let seed = null;
   if (raw !== "") {
@@ -3914,6 +3941,7 @@ async function startNewGame() {
   try {
     const next = await requestJson(API.newGame, { seed });
     state = next;
+    publicViewMode = false;
     lastSeed = state.seed ?? null;
     handoff = null;
     prepEditing = {};
@@ -4001,8 +4029,36 @@ function changeTickSpeed(value) {
   scheduleAutoTick();
 }
 
+async function togglePublicView() {
+  if (busy || !state?.view?.battle) return;
+  const nextMode = !publicViewMode;
+  busy = true;
+  try {
+    const url = nextMode ? API.state + "?viewer=Spectator" : API.state;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const next = await response.json();
+    state = next;
+    publicViewMode = nextMode;
+    if (publicViewMode) {
+      battleUi.autoTick = false;
+      cancelAutoTick();
+      resetComposerState();
+    }
+    render();
+  } catch (error) {
+    setNotice("切换视角失败：" + error.message);
+  } finally {
+    busy = false;
+    updateBattleControls();
+    const button = $("togglePublicViewBtn");
+    if (button) button.disabled = false;
+  }
+}
+
 async function boot() {
   $("newGameBtn").addEventListener("click", () => { void startNewGame(); });
+  $("togglePublicViewBtn").addEventListener("click", () => { void togglePublicView(); });
   $("resultNewBtn").addEventListener("click", () => { void startNewGame(); });
   $("exportReplayBtn").addEventListener("click", () => { void exportSessionTranscript(); });
   $("importReplayBtn").addEventListener("click", () => { void importSessionTranscript(); });
