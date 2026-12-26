@@ -1883,16 +1883,15 @@ function prepOrderLevelSummary(order) {
   return `触发 Lv.${order.resolvedLevel} · ${effect.effect === "Heal" ? "治疗" : "伤害"} ${effect.value} · 射程 ${effect.range} · ${effect.targetMode}/${effect.maxTargets}`;
 }
 
-function prepCharacterSkillInventory(prep, characterInstanceId) {
-  // The inventory belongs to the active player seat; characterInstanceId is only the current
-  // composition editor context and does not partition skill ownership.
+function prepSeatSkillInventory(prep) {
+  // The inventory belongs to the active player seat; composition hosts do not partition ownership.
   return prep.view?.skillInventory?.instances ?? [];
 }
 
 function prepSkillEquipmentEditor(prep, editor, role) {
   const section = el("section", "loadout-section");
   section.hidden = false;
-  const inventory = prepCharacterSkillInventory(prep, editor.characterInstanceId);
+  const inventory = prepSeatSkillInventory(prep);
   const currentWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.currentWeaponId);
   const reserveWeapon = (prep.weapons ?? []).find((weapon) => weapon.id === editor.reserveWeaponId);
   const groups = [
@@ -2595,7 +2594,7 @@ function buildPrototypeCard(prep, role, characterInstanceId, name) {
 function buildCharacterProfile(prep, profile) {
   const { role, characterInstanceId, name, loadout } = profile;
   if (!role) return el("div", "loadout-empty", "未选择角色模板，无法展示角色档案。");
-  const inventory = prepCharacterSkillInventory(prep, characterInstanceId);
+  const inventory = prepSeatSkillInventory(prep);
   const box = el("div", "character-profile");
   box.appendChild(buildPrototypeCard(prep, role, characterInstanceId, name));
 
