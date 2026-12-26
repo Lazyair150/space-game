@@ -130,9 +130,17 @@ public sealed record PreparationView(
 {
     /// <summary>The seat authorized by the protocol's initial node; used for the final public confirmation.</summary>
     public PlayerSide? InitialActingSeat { get; init; }
+
+    /// <summary>The acting seat's independently owned skill inventory, separate from installations.</summary>
+    public PreparationSeatSkillInventoryView? SkillInventory { get; init; }
 }
 
-/// <summary>Seat-scoped read of one character individual's owned skill library.</summary>
+/// <summary>Seat-owned skill instances available for installation on any compatible character or weapon.</summary>
+public sealed record PreparationSeatSkillInventoryView(
+    PlayerSide Owner,
+    IReadOnlyList<PreparationSkillInstanceView> Instances);
+
+/// <summary>Legacy character-scoped inventory projection retained for old transcript compatibility.</summary>
 public sealed record PreparationCharacterSkillLibraryView(
     string CharacterInstanceId,
     IReadOnlyList<PreparationSkillInstanceView> Instances);
