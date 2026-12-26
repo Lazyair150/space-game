@@ -224,11 +224,16 @@ public sealed class LocalDuelService : IDisposable
                 || !_preparation.TryResolveSkillLibraryOwner(owner, request.SkillInstanceId, out _))
                 throw new InvalidOperationException("The selected skill scroll is not held by the active player's inventory and preparation state.");
 
+            // Persist the inventory mutation first. The service lock and revision check make
+            // the following Authority projection deterministic; storage failure leaves it intact.
+            _characterCollection.RemoveSkillInstance(owner, skillId);
             var result = _preparation.RemoveSkillInstance(owner, revision, request.SkillInstanceId);
             if (!result.Accepted)
-                throw new InvalidOperationException($"Skill scroll removal was rejected: {result.Reject}");
+            {
+                _characterCollection.SaveSkillInventory(owner, _characterCollection.GetSkillInventory(owner).Add(instance));
+                throw new InvalidOperationException($"Skill scroll removal was rejected after persistence: {result.Reject}");
+            }
 
-            _characterCollection.RemoveSkillInstance(owner, skillId);
             _transcript.RecordSkillDelete(owner, instance);
             return Snapshot();
         }
