@@ -672,6 +672,7 @@ try {
           cell: slot.cell,
           currentWeaponSkillInstanceIds: slot.currentWeaponSkillInstanceIds ?? [],
           characterSkillInstanceIds: slot.characterSkillInstanceIds ?? [],
+          effectiveAttributes: slot.effectiveAttributes ?? null,
           libraryCount: current.preparation?.view?.skillInventory?.instances?.length ?? 0,
           savedLoadout: current.characterCollection?.characters?.find(item => item.characterInstanceId === slot.characterInstanceId)?.loadout ?? null,
           revision: current.preparation.view.revision
@@ -694,7 +695,17 @@ try {
     throw new Error("Composition did not write back to the owned character individual: " + JSON.stringify(saved));
   }
   if (!saved.libraryCount) throw new Error("Active player seat exposes no independent skill inventory: " + JSON.stringify(saved));
-  console.log("Slot persisted: character " + saved.characterInstanceId + ", weapon individuals " + weapons.current + "/" + weapons.reserve + ", " + saved.libraryCount + " skill instances owned by the active seat.");
+  const effective = saved.effectiveAttributes;
+  if (!effective
+      || effective.characterInstanceId !== saved.characterInstanceId
+      || effective.effectiveTickTarget !== effective.baseTick + effective.currentWeaponTickModifier
+      || !effective.currentWeapon
+      || effective.currentWeapon.instanceId !== weapons.current) {
+    throw new Error("Authority effective-attribute projection is missing or inconsistent: " + JSON.stringify(effective));
+  }
+  console.log("Slot persisted with Authority effective attributes: BaseTick " + effective.baseTick
+    + " + Weapon TickModifier " + effective.currentWeaponTickModifier
+    + " = " + effective.effectiveTickTarget + "; weapon source " + effective.currentWeapon.instanceId + ".");
 
   // ---- 8. Skill instances and their automatic Jar tiers live in their own sub-panel. ----
   const skills = await evaluate(`(async () => {
