@@ -233,7 +233,10 @@ public sealed class PreparationSession
         if (_deployments[seatIndex].Any(id => id is not null))
             throw new InvalidOperationException("Skill libraries can only be restored before the seat begins its draft.");
         _skillLibraries[seatIndex].Clear();
-        var claimedScrollIds = new HashSet<SkillInstanceId>();
+        var claimedScrollIds = _skillLibraries[1 - seatIndex].Values
+            .SelectMany(library => library.Instances)
+            .Select(instance => instance.Id)
+            .ToHashSet();
         foreach (var pair in libraries)
         {
             if (string.IsNullOrWhiteSpace(pair.Key) || pair.Value is null)
@@ -253,10 +256,14 @@ public sealed class PreparationSession
         var seatIndex = SeatIndex(seat);
         if (_locked[seatIndex] || !IsDrafting)
             throw new InvalidOperationException("Skill libraries can only be registered while the seat is drafting.");
-        if (_skillLibraries[seatIndex].Any(pair =>
-            !string.Equals(pair.Key, characterInstanceId, StringComparison.Ordinal)
-            && pair.Value.Instances.Any(existing => library.Contains(existing.Id))))
-            throw new InvalidOperationException("A skill scroll identity cannot be owned by more than one character.");
+        var alreadyOwnedElsewhere = _skillLibraries
+            .SelectMany((seatLibraries, index) => seatLibraries
+                .Where(pair => index != seatIndex
+                    || !string.Equals(pair.Key, characterInstanceId, StringComparison.Ordinal))
+                .SelectMany(pair => pair.Value.Instances))
+            .Any(existing => library.Contains(existing.Id));
+        if (alreadyOwnedElsewhere)
+            throw new InvalidOperationException("A skill scroll identity cannot be owned by more than one character or seat.");
         _skillLibraries[seatIndex][characterInstanceId] = library;
     }
 
