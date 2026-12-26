@@ -350,7 +350,7 @@ public sealed class PreparationSessionTests
         var otherWeapon = pack.Weapons.First(item => otherRole.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
         var otherLiquid = role.World!.Liquid == LiquidKind.Yin ? LiquidKind.Yang : LiquidKind.Yin;
         var producer = pack.ProducerLibrary!.First(item => item.OutputKind == ProducerOutputKind.Liquid)
-            with { Liquid = otherLiquid, AmountPerCycle = 0, BufferCapacity = 0 };
+            with { Liquid = otherLiquid, AmountPerCycle = 1, BufferCapacity = 0 };
         var shape = otherRole.World!.Shape;
         var workbench = pack.WorkbenchLibrary!.First() with
         {
