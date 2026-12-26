@@ -891,12 +891,17 @@ public sealed class PreparationSessionTests
         var currentWeaponSource = Assert.Single(preview.WeaponProfileSources, source => source.IsCurrent);
         Assert.Equal(weapon.TickModifier, currentWeaponSource.TemplateDefaults.TickModifier);
         Assert.Equal(weaponProfile.TickModifier, currentWeaponSource.IndividualValues.TickModifier);
+        Assert.Equal(weaponProfile.TickModifier, currentWeaponSource.EffectiveValues.TickModifier);
+        Assert.Equal(weaponProfile.Name, currentWeaponSource.EffectiveValues.Name);
         var reserveWeaponSource = Assert.Single(preview.WeaponProfileSources, source => !source.IsCurrent);
         Assert.Equal(weapon.TickModifier, reserveWeaponSource.TemplateDefaults.TickModifier);
         Assert.Equal(reserveWeaponProfile.TickModifier, reserveWeaponSource.IndividualValues.TickModifier);
+        Assert.Equal(reserveWeaponProfile.TickModifier, reserveWeaponSource.EffectiveValues.TickModifier);
         var armorProfileSource = Assert.Single(preview.ArmorProfileSources!);
         Assert.Equal(armor.PhysicalArmor, armorProfileSource.TemplateDefaults.PhysicalArmor);
         Assert.Equal(armorProfile.PhysicalArmor, armorProfileSource.IndividualValues.PhysicalArmor);
+        Assert.Equal(armorProfile.PhysicalArmor, armorProfileSource.EffectiveValues.PhysicalArmor);
+        Assert.Equal(5, preview.CharacterIndividualValues.ResourceWorld!.JarStocks!.Count);
         Assert.Equal(2, preview.InstalledSkillSources!.Count);
         Assert.Contains(preview.InstalledSkillSources, source => source.Slot == "角色技能槽");
         Assert.Contains(preview.InstalledSkillSources, source => source.Slot == "当前武器技能槽");

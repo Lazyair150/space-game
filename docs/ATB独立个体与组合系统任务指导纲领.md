@@ -478,3 +478,41 @@ CI `51991425923` 对应提交 `fb29201ac8ac8872001a851e52de4098ef2bcca0`，正�
 2. 完成角色/武器/防具/技能字段来源审计矩阵，逐项核对模板默认值、个体覆盖值、装备修正、技能修正及最终有效值，确认没有未定义的常驻技能修正被误计入。
 3. 审计角色跨席位转移、装备归属、技能槽归属、存档迁移和回放边界，确认所有数据仍归属于正确的角色个体或组合席位。
 4. 完成最终文档收敛和完整 CI 验收后，关闭本任务指导纲领。
+
+
+## 15. 属性来源展示与冻结战斗快照审计（2026-12-27）
+
+本节覆盖前述“统一展示属性来源”和“核对预览与战斗编译一致性”工作；若第 11–13 节旧进度描述与本节冲突，以本节和当前代码为准。V3 仅作为既有资源域适配边界，不属于本任务开发范围。
+
+### 字段来源审计矩阵
+
+| 对象/字段 | 模板默认值 | 个体本体值 | 组合/装备修正 | Authority 最终值 | 规则边界 |
+|---|---|---|---|---|---|
+| 角色 MaxHp、BaseTick、PhysicalAttack、MagicAttack | RoleCoreDefinition | CharacterInstanceProfile | 当前组合不叠加其他常驻修正 | PreparationEffectiveAttributesView 对应字段；编译后写入冻结 Unit | 个体 Profile 覆盖模板值 |
+| 角色 WeaponCategories、SkillSlotCapacity | RoleCoreDefinition | CharacterInstanceProfile | 装配合法性校验，不是数值加成 | Profile 生效值参与组合校验；技能槽安装列表单独投影 | 不把类别/容量当战斗伤害系数 |
+| 角色资源域 Shape/Liquid/容量 | RoleCoreDefinition.World | CharacterResourceProfile | 无五行相生相克或属性加成 | 有效资源域基础配置 | 仅描述资源域规则参数 |
+| 角色初始 JAR 库存 | 内容模板提供兼容默认资源配置 | CharacterResourceProfile.JarStocks | 无 | Authority 预览与 Compile 的 InitialJars | 五种 Shape、Yin/Yang/Empty、数量与容量校验 |
+| 当前/备用武器 | WeaponDefinition | WeaponInstanceProfile | 当前武器 TickModifier 进入有效读条目标；武器其他 Profile 字段通过 ApplyTo 形成有效定义 | 来源视图同时返回 TemplateDefaults、IndividualValues、EffectiveValues；当前武器有效 Tick 参与 EffectiveTickTarget | 备用武器不叠加到当前读条目标 |
+| 防具物防/法防/通道抗性 | ArmorDefinition | ArmorInstanceProfile | ArmorComposition.Evaluate 聚合已装备实例 | 最终甲池与七通道抗性；逐件来源列出贡献实例 ID | 只累计已装备防具 Profile，不把库存防具计入 |
+| 技能安装与效果 | SkillDefinition / PowerTiers | 席位 SkillInstance、Orders、Requirements | 按订单 JAR 总量解析触发等级；没有通用常驻属性修正 | InstalledSkillSources 返回槽位、实例、定义、订单总量和解析等级 | 技能触发效果不虚构为常驻攻击/防御/节拍加算 |
+
+### 已补齐的来源投影和展示
+
+- Authority 武器来源现在显式提供模板默认值、个体 Profile 和 ApplyTo 后的最终有效 WeaponDefinition；备用武器也独立投影，但不计入当前武器 Tick。
+- 防具来源显式提供模板、个体值和最终生效 Profile；甲池及通道抗性继续由 ArmorComposition.Evaluate 计算，来源按实际装备实例追溯。
+- 角色来源面板补充资源域模板/个体 Shape、Liquid、容量，以及个体五种 JAR 库存明细；战斗资源库存仍以 Authority 的最终资源区投影为准。
+- Web 的“查看模板默认值与个体本体属性”同时显示武器最终生效值、防具最终生效值，不在浏览器重算 ApplyTo 或 ArmorComposition。
+- 技能来源展示定义的等级阈值、效果类型、目标规则、范围和订单实际 JAR 总量/解析等级；明确“技能触发效果”与“常驻属性修正”的边界。
+
+### 冻结快照一致性验证
+
+- Character_profile_mixed_jar_stocks_reach_the_compiled_character_domain 同时设置角色 HP/攻击/节拍个体值、当前武器 Tick 个体值、防具物防个体值和五种 JAR 库存。
+- 编译后从 Authority 自有视图取得冻结 Unit，逐项比较 HP、物理/法术攻击、物理/法术甲池、七通道抗性及当前武器 Tick 与编译前有效预览；并检查资源域实际 JAR 数量与库存身份。
+- 角色、武器、防具 Profile 的模板值/个体值/最终值在 Authority 预览单测中逐项断言。
+- 浏览器 E2E 不只检查 API DTO，还展开实际已保存组合卡片的来源折叠面板，断言角色模板、角色个体、资源域、当前武器及其最终生效行真实呈现。
+
+### 当前验收状态
+
+- 已确认 8877ec9f815fa735e875ecc4b8e5fd2161a67ce3 的完整 CI 通过（run 51996272486）；f38a1823619ad5693eb3a2c9110b919e4a33fb84 新增预览与冻结 Unit 对照测试，CI 51996537372 正在执行。
+- 本节后续实现提交为 cdcc8eceaff836cb5ea51b23893e5e4b2e9e8ddc；其完整 CI 51996706750 已启动，未通过前不标记为最终验收完成。
+- 仍需完成 Transcript 导出/导入后的角色、装备及冻结战斗快照全字段一致性审计，并在最终 CI 成功后收敛本纲领的历史状态和剩余工作清单。
