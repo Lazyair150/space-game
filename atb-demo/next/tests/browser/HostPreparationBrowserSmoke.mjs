@@ -154,6 +154,8 @@ try {
   if (concept.error) throw new Error("Concept catalog is not selectable: " + JSON.stringify(concept));
   if (concept.afterIds.battlefield !== concept.target) throw new Error("Concept replacement did not reach the Host projection: " + JSON.stringify(concept));
   if (!concept.otherSlotsHeld) throw new Error("Replacing one concept changed unrelated concept slots: " + JSON.stringify(concept));
+  const capabilityLabels = await evaluate(`(() => [...document.querySelectorAll(".concept-capabilities li")].map(node => node.textContent.trim()))()`);
+  if (!capabilityLabels.length) throw new Error("Concept catalog descriptors are missing visible capability labels.");
   if (!concept.signatureChanged) throw new Error("Concept signature did not change after replacement: " + JSON.stringify(concept));
   if (concept.restored !== concept.beforeIds.battlefield) throw new Error("Could not restore the original battlefield concept: " + JSON.stringify(concept));
   console.log("Concept replacement verified: battlefield -> " + concept.target + " recompiled the signature and the preparation surface re-rendered (" + concept.capacity + "); other concept slots held.");

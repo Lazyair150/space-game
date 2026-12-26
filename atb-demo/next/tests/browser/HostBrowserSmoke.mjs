@@ -214,6 +214,14 @@ try {
       !replayExport.replay?.initialView || !replayExport.replay?.finalView || !Array.isArray(replayExport.replay?.events)) {
     throw new Error("Read-only replay endpoint returned an incomplete or importable document: " + JSON.stringify(replayExport));
   }
+  if (!replayExport.context?.concepts?.signatures?.phaseGraph ||
+      !replayExport.context.phaseGraphId ||
+      !replayExport.context.phaseNodes?.length ||
+      !replayExport.context.preparationProtocolId ||
+      !replayExport.context.preparationNodes?.length ||
+      !replayExport.context.conceptCatalog?.every(item => item.capabilities?.length)) {
+    throw new Error("Read-only replay context is missing concept signatures, phase graph or preparation protocol declarations.");
+  }
   console.log("Read-only replay API verified: " + replayExport.replay.events.length + " viewer-visible events.");
 
   const replayUi = await evaluate(`(async () => {
@@ -232,6 +240,7 @@ try {
       title: document.querySelector("#replayDialogTitle")?.textContent ?? "",
       metadata: document.querySelector("#replayMeta")?.textContent ?? "",
       sections: document.querySelectorAll("#replayBody .replay-section").length,
+      hasReplayContext: Boolean(document.querySelector("#replayBody .replay-context")),
       eventRows: document.querySelectorAll("#replayBody .event").length,
       warning: document.querySelector("#replayBody .replay-warning")?.textContent ?? ""
     };
@@ -273,7 +282,7 @@ try {
     }
   })()`);
   if (replayUi.title !== "只读回放快照" || !replayUi.metadata.includes("只读") ||
-      replayUi.sections < 2 || !replayUi.warning.includes("不提供导入") ||
+      replayUi.sections < 3 || !replayUi.hasReplayContext || !replayUi.warning.includes("不提供导入") ||
       !replayUi.filename.startsWith("atb-duel-readonly-replay-seed-") ||
       replayUi.format !== "atb-duel.readonly-replay.v1" || replayUi.readOnly !== true ||
       !replayUi.hasInitialView || !replayUi.hasFinalView || replayUi.eventCount < 0 ||
