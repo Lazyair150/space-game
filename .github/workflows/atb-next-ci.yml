@@ -110,8 +110,10 @@ jobs:
           done
           if [ "$browser_ready" -ne 1 ]; then cat /tmp/atb-prep-browser.log; exit 1; fi
           node tests/browser/HostPreparationBrowserSmoke.mjs
-      - name: Test
-        run: dotnet test --solution AtbDuel.Next.slnx --configuration Release --no-build --no-restore
+      - name: Test ATB solution (excluding isolated scale budget)
+        run: dotnet test --solution AtbDuel.Next.slnx --configuration Release --no-build --no-restore --filter "FullyQualifiedName!~AtbDuel.Scale.Tests"
+      - name: Test scale and performance budget in isolation
+        run: dotnet test tests/AtbDuel.Scale.Tests/AtbDuel.Scale.Tests.csproj --configuration Release --no-build --no-restore
 
   windows-launcher-smoke:
     runs-on: windows-latest
