@@ -182,6 +182,45 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
+    public HostStateDto CreateWeaponInstance(HostWeaponInstanceCreateRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
+                throw new InvalidOperationException("Weapons can only be created during preparation.");
+            if (request.Revision is not { } revision || revision != _preparation.Revision)
+                throw new InvalidOperationException("Preparation revision is stale.");
+
+            var owner = ActivePreparationSeat();
+            var instance = _characterCollection.CreateWeaponInstance(owner, request.DefinitionId);
+            _preparation.AdvanceRevisionForExternalMutation();
+            _transcript.RecordWeaponCreate(owner, instance);
+            return Snapshot();
+        }
+    }
+
+    public HostStateDto DeleteWeaponInstance(HostWeaponInstanceDeleteRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
+                throw new InvalidOperationException("Weapons can only be removed during preparation.");
+            if (request.Revision is not { } revision || revision != _preparation.Revision)
+                throw new InvalidOperationException("Preparation revision is stale.");
+
+            var owner = ActivePreparationSeat();
+            var id = new WeaponInstanceId(request.WeaponInstanceId);
+            if (!_characterCollection.GetWeaponInventory(owner).TryGet(id, out var instance))
+                throw new InvalidOperationException("The selected weapon individual is not held by the active player's inventory.");
+            _characterCollection.RemoveWeaponInstance(owner, id);
+            _preparation.AdvanceRevisionForExternalMutation();
+            _transcript.RecordWeaponDelete(owner, instance);
+            return Snapshot();
+        }
+    }
+
     public HostStateDto CreateSkillInstance(HostSkillInstanceCreateRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
