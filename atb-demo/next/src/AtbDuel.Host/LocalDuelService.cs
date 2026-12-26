@@ -1297,6 +1297,16 @@ public sealed class LocalDuelService : IDisposable
                     Profile = operation.CharacterProfile,
                 });
                 break;
+            case "collection.weapon.profile.update":
+                if (operation.Seat is not { } weaponProfileSeat || weaponProfileSeat != replay.ActivePreparationSeat())
+                    throw new InvalidOperationException($"Transcript weapon profile update {index} does not match the authoritative active seat.");
+                replay.UpdateWeaponProfile(new HostWeaponProfileUpdateRequest
+                {
+                    Revision = replay.PreparationRevision,
+                    WeaponInstanceId = operation.WeaponInstanceId ?? "",
+                    Profile = operation.WeaponProfile,
+                });
+                break;
             case "collection.transfer":
                 if (operation.FromSeat is not { } transferSource || transferSource != replay.ActivePreparationSeat())
                     throw new InvalidOperationException($"Transcript character transfer {index} does not match the authoritative active source seat.");
