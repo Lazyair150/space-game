@@ -478,6 +478,8 @@ try {
     if (!compatibleDefinitions.length) throw new Error("No compatible weapon templates exist for the selected role.");
 
     async function createOwnedWeapon(definitionId) {
+      const beforeCount = (snapshot.characterCollection?.weapons ?? [])
+        .filter(item => item.definitionId === definitionId).length;
       clickTopTab("我的角色个体库");
       await sleep(350);
       const box = [...document.querySelectorAll(".loadout-section")]
@@ -491,7 +493,8 @@ try {
       const deadline = Date.now() + 10000;
       while (Date.now() < deadline) {
         snapshot = await (await fetch("/api/state", { cache: "no-store" })).json();
-        if ((snapshot.characterCollection?.weapons ?? []).some(item => item.definitionId === definitionId)) return;
+        if ((snapshot.characterCollection?.weapons ?? [])
+          .filter(item => item.definitionId === definitionId).length > beforeCount) return;
         await sleep(100);
       }
       throw new Error("Weapon instance creation did not persist for definition " + definitionId);
