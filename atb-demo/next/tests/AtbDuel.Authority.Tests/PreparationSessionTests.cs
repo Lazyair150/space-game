@@ -495,7 +495,10 @@ public sealed class PreparationSessionTests
         Assert.Equal(order.Id, transferredOrder.Id);
         Assert.Equal(order.Enabled, transferredOrder.Enabled);
         Assert.Equal(order.TotalJars, transferredOrder.TotalJars);
-        Assert.Equal(order.Requirements, transferredOrder.Requirements);
+        var transferredRequirement = Assert.Single(transferredOrder.Requirements);
+        Assert.Equal(Wood, transferredRequirement.Shape);
+        Assert.Equal(LiquidKind.Yang, transferredRequirement.Liquid);
+        Assert.Equal(4, transferredRequirement.Count);
         Assert.DoesNotContain(scroll.Id.Value, session.GetSelection(PlayerSide.Player0, 0).CharacterSkillInstanceIds ?? []);
     }
 
