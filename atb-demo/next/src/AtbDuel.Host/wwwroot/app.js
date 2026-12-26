@@ -325,8 +325,6 @@ const PREP_REJECT_LABELS = {
   InvalidSlot: "槽位无效",
   UnknownRole: "角色不存在",
   UnknownWeapon: "武器不存在",
-  WeaponNotAllowed: "武器配置与角色原型的类别建议不一致（运行时规则另行判断）",
-  DuplicateRole: "同一席不能重复使用角色",
   UnknownCharacter: "找不到该角色个体或它不属于当前玩家",
   DuplicateCharacter: "同一个角色个体不能在本局重复上场",
   CharacterRoleMismatch: "角色个体与所选角色模板不匹配",
@@ -344,7 +342,7 @@ const PREP_REJECT_LABELS = {
   IncompleteRoster: "至少需要一名角色才能锁定",
   StaleRevision: "编成状态已变化，请按最新显示重试",
   AlreadyConsumed: "编成已经用于本局，不能再修改",
-  InvalidLoadout: "整备配置不合法：请检查生产器/工作台参数、形状与液性、技能订单需求及槽位容量",
+  InvalidLoadout: "整备结构无法解析：请检查模块定义引用、实例身份及物理槽位数量",
 };
 
 const $ = (id) => document.getElementById(id);
