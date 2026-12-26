@@ -418,7 +418,8 @@ internal sealed class CombatSkillOrderAction : IActionDefinition
             result.EventCount,
             result.ActualCost,
             step.SkillInstanceId,
-            step.SkillOrderInstanceId));
+            step.SkillOrderInstanceId,
+            result.FailureReason));
         if (result.Outcome == OrderActionOutcome.Delivered && result.Skill is OrderSkillSpec deliveredSkill)
         {
             ResolveSkill(ctx, actor, step, deliveredSkill);
