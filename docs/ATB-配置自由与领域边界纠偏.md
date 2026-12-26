@@ -205,4 +205,4 @@ ATB 应当是由多个独立概念对象和领域规则组成的系统，而不�
 - 当资源后端返回 `InvalidArgument` 时，ATB 领域将工作台作为逻辑已安装配置保留，`Handle` 为空并记录 `RuntimeBlockReason`；其他真实安装错误（例如物理槽位冲突）仍返回拒绝。
 - 新增拥有者私有 `WorkbenchRuntimeBlockedEvent`，投影到“状态与因果”时间线；`ModuleProjection.RuntimeBlockReason` 同步暴露生产器/工作台当前受阻原因，Web 模块详情即时显示。
 - 回归测试扩展 `Compile_preserves_module_configuration_that_does_not_match_the_role_resource_domain`，覆盖零容量/空能力工作台的保存、编译、逻辑安装、运行阻塞事件和当前状态投影。
-- 代码基线：`e6d43262ebb352cebce5c23b27b1030f18d8c4f0`；GitHub Actions `51955711261` 正在执行，完成后再更新验收状态。
+- 代码基线：`d9f0723867746e1bf7c86255dbfc5824537b934f`。上一轮 CI `51955711261` 已确认 Authority 编译与浏览器 E2E 通过，但发现公共投影快照及负容量内容校验测试仍沿用旧预期；已在新提交更新快照，并把结构错误测试改为负容量。最新提交的 CI 正在排队。
