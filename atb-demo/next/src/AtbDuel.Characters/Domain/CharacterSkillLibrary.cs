@@ -73,17 +73,14 @@ public static class CharacterSkillLibrary
         if (string.IsNullOrWhiteSpace(definition.Id))
             throw new ArgumentException("Skill definition identity is required.", nameof(definition));
 
-        var baseId = InstanceIdFor(characterId, definition.Id).Value;
-        var existingIds = library.Instances.Select(instance => instance.Id.Value).ToHashSet(StringComparer.Ordinal);
-        var ordinal = 2;
-        string candidate;
-        do
-        {
-            candidate = $"{baseId}/instance:{ordinal++}";
-        } while (existingIds.Contains(candidate));
+        // A deleted scroll's identity must never be recycled. An ordinal derived only from
+        // the current inventory would reuse "/instance:2" after that instance was deleted,
+        // allowing stale commands, replays or UI references to target a different scroll.
+        var instanceId = new SkillInstanceId(
+            $"{InstanceIdFor(characterId, definition.Id).Value}/instance:{Guid.NewGuid():N}");
 
         return new SkillInstance(
-            new SkillInstanceId(candidate),
+            instanceId,
             definition.Id,
             definition.Kind,
             []).Validate();
