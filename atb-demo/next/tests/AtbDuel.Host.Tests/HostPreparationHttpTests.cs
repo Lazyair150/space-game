@@ -870,6 +870,8 @@ public sealed class HostPreparationHttpTests
                     item.DefinitionId == definition.Id && item.InstanceId != deletedWeaponId);
                 retainedWeaponId = secondWeapon.InstanceId;
                 Assert.NotEqual(deletedWeaponId, retainedWeaponId);
+                var weaponSkillId = second.Preparation!.View.SkillInventory!.Instances
+                    .First(item => item.Kind == SkillKind.Weapon).InstanceId;
 
                 var installed = await PostPreparationAsync(client, new
                 {
@@ -883,10 +885,14 @@ public sealed class HostPreparationHttpTests
                         cell = pick.Cell,
                         currentWeaponId = definition.Id,
                         currentWeaponInstanceId = retainedWeaponId,
+                        currentWeaponSkillInstanceIds = new[] { weaponSkillId },
                         characterSkillInstanceIds = Array.Empty<string>(),
                     },
                 });
                 Assert.True(installed.Accepted, installed.Reject.ToString());
+                var equippedWeapon = Assert.Single(installed.State.CharacterCollection!.Weapons!,
+                    item => item.InstanceId == retainedWeaponId);
+                Assert.Equal([weaponSkillId], equippedWeapon.SkillInstanceIds);
 
                 var blockedDelete = await PostRawAsync(client, "/api/collection/weapon/delete", new
                 {
@@ -902,6 +908,9 @@ public sealed class HostPreparationHttpTests
                     slotIndex = 0,
                 });
                 Assert.True(cleared.Accepted, cleared.Reject.ToString());
+                var retainedAfterUninstall = Assert.Single(cleared.State.CharacterCollection!.Weapons!,
+                    item => item.InstanceId == retainedWeaponId);
+                Assert.Equal([weaponSkillId], retainedAfterUninstall.SkillInstanceIds);
 
                 var deleted = await PostAsync<HostStateDto>(client, "/api/collection/weapon/delete", new
                 {
@@ -914,7 +923,8 @@ public sealed class HostPreparationHttpTests
 
             using var restarted = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
             var restored = await GetAsync<HostStateDto>(restarted.Client, "/api/state");
-            Assert.Contains(restored.CharacterCollection!.Weapons!, item => item.InstanceId == retainedWeaponId);
+            var restoredWeapon = Assert.Single(restored.CharacterCollection!.Weapons!, item => item.InstanceId == retainedWeaponId);
+            Assert.Equal(1, restoredWeapon.SkillInstanceIds.Count);
             Assert.DoesNotContain(restored.CharacterCollection.Weapons!, item => item.InstanceId == deletedWeaponId);
         }
         finally
