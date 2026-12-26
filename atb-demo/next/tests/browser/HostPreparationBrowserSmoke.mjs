@@ -681,6 +681,7 @@ try {
           currentWeaponSkillInstanceIds: slot.currentWeaponSkillInstanceIds ?? [],
           reserveWeaponSkillInstanceIds: slot.reserveWeaponSkillInstanceIds ?? [],
           currentWeaponId: slot.currentWeaponId,
+          currentWeaponInstanceId: slot.currentWeaponInstanceId,
           characterInstanceId: slot.characterInstanceId
         };
       }
@@ -689,7 +690,7 @@ try {
     return null;
   })()`);
   if (!installed) throw new Error("Installed skill instance never reached the Host projection: " + JSON.stringify(skills));
-  if (installed.currentWeaponId !== weapons.current || installed.characterInstanceId !== createdCharacter.id) throw new Error("Skill installation changed the character or weapon identity: " + JSON.stringify(installed));
+  if (installed.currentWeaponInstanceId !== weapons.current || installed.characterInstanceId !== createdCharacter.id) throw new Error("Skill installation changed the character or weapon individual identity: " + JSON.stringify(installed));
   console.log("Skill installation persisted: " + skills.installedSkillInstanceId + " in slot " + skills.installedGroup + ".");
 
   const deployedTransferState = await evaluate(`(async () => {
