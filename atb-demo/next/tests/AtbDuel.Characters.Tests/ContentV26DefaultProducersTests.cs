@@ -79,7 +79,7 @@ public sealed class ContentV26DefaultProducersTests
         Assert.All(document.Roles.Where(role => role.World is null), role =>
         {
             Assert.Empty(role.Defaults!.ProducerIds);
-            Assert.Equal(string.Empty, role.Defaults.WorkbenchId);
+            Assert.Equal(string.Empty, role.Defaults!.WorkbenchId);
         });
     }
 
