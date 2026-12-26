@@ -591,7 +591,10 @@ public sealed class PreparationSessionTests
                     item.ActionId == "combat.use_skill"
                     && item.SkillInstanceId == scroll.Id.Value
                     && item.SkillOrderInstanceId == order.Id
-                    && item.TargetUnitId == enemyUnitId);
+                    // Group/random skills choose their own legal targets; only single-target
+                    // skills expose a concrete TargetUnitId in the candidate projection.
+                    && (item.Skill?.TargetMode != ProjectedSkillTargetMode.Single
+                        || item.TargetUnitId == enemyUnitId));
                 if (runtimeCandidate is not null)
                     break;
             }
