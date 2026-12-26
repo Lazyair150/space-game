@@ -237,9 +237,12 @@ function renderConceptPanel(view, preparing) {
     card.appendChild(el("div", "loadout-sub", descriptor?.description ?? "当前概念由对局配置注入。"));
     const capabilities = descriptor?.capabilities ?? [];
     if (capabilities.length) {
+      const capabilityDetails = el("details", "detail-disclosure");
+      capabilityDetails.appendChild(el("summary", "", `能力与迁移 · ${capabilities.length} 项`));
       const capabilityList = el("ul", "concept-capabilities");
       for (const capability of capabilities) capabilityList.appendChild(el("li", "", capability));
-      card.appendChild(capabilityList);
+      capabilityDetails.appendChild(capabilityList);
+      card.appendChild(capabilityDetails);
     }
     if (preparing) {
       const options = conceptOptions(slot.id);
@@ -261,7 +264,10 @@ function renderConceptPanel(view, preparing) {
         card.appendChild(selectWrap);
       }
     }
-    card.appendChild(el("div", "concept-signature", `签名 ${signatures[slot.id] ?? "—"}`));
+    const signatureDetails = el("details", "detail-disclosure");
+    signatureDetails.appendChild(el("summary", "", "查看编译签名"));
+    signatureDetails.appendChild(el("div", "concept-signature", signatures[slot.id] ?? "—"));
+    card.appendChild(signatureDetails);
     grid.appendChild(card);
   }
   box.appendChild(grid);
@@ -277,7 +283,11 @@ function renderPrototypeCatalog(prep) {
     section.appendChild(el("strong", "", `${title}（${items.length}）`));
     for (const item of items) {
       const card = el("div", "catalog-card");
-      card.appendChild(el("div", "", `${describe(item)} · 模板 ${item.id ?? item.definitionId}`));
+      card.appendChild(el("div", "", describe(item)));
+      const identity = el("details", "detail-disclosure");
+      identity.appendChild(el("summary", "", "模板身份"));
+      identity.appendChild(el("code", "loadout-detail", item.id ?? item.definitionId ?? "—"));
+      card.appendChild(identity);
       section.appendChild(card);
     }
     box.appendChild(section);
@@ -288,7 +298,7 @@ function renderPrototypeCatalog(prep) {
   group("技能定义", prep.skills ?? [], (skill) => `${skill.name} · ${skill.category} · ${prepSkillLevelsText(skill)}`);
   group("生产器模板", prep.producers ?? [], (producer) => `周期 ${producer.intervalTicks} tick · 产量 ${producer.amountPerCycle} · 缓冲 ${producer.bufferCapacity} · ${producerOutputLabel(producer.outputKind)} · 形状 ${prepShapeName(prep, producer.shape)} · 液性 ${prepLiquidName(producer.liquid)}`);
   group("工作台模板", prep.workbenches ?? [], (bench) => `槽位 ${bench.slot} · 罐容量 ${bench.jarCapacity} · 液容量 ${bench.liquidCapacity} · 主形状 [${(bench.mainShapes ?? []).map(shape => prepShapeName(prep, shape)).join(", ")}] · 额外形状 [${(bench.extraShapes ?? []).map(shape => prepShapeName(prep, shape)).join(", ")}] · 可接受液 [${(bench.acceptedLiquids ?? []).map(prepLiquidName).join(", ")}]`);
-  group("订单 A/B 预设", prep.orders ?? [], (order) => `${order.id} · ${order.type === 0 || order.type === "A" ? "A" : "B"}`);
+  group("订单 A/B 预设", prep.orders ?? [], (order) => `订单类型 ${order.type === 0 || order.type === "A" ? "A" : "B"}`);
   return box;
 }
 
@@ -2080,7 +2090,13 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
     const saved = el("div", "slot-saved");
     saved.appendChild(el("div", ""));
     saved.lastChild.appendChild(el("strong", "", slot.roleName ?? slot.roleId));
-    saved.appendChild(el("div", "", `角色个体 ${slot.characterInstanceId ?? slot.roleInstanceId ?? ""} 已保存 · 等待战场布阵`));
+    saved.appendChild(el("div", "", "角色个体已保存 · 等待战场布阵"));
+    const identity = el("details", "detail-disclosure");
+    identity.appendChild(el("summary", "", "查看身份与部署标识"));
+    identity.appendChild(el("div", "loadout-detail", `模板 ID：${slot.roleId}`));
+    identity.appendChild(el("div", "loadout-detail", `个体 ID：${slot.characterInstanceId ?? slot.roleInstanceId ?? "—"}`));
+    identity.appendChild(el("div", "loadout-detail", `席位：${sideName(seatNumber === 0 ? "Player0" : "Player1")} · 部署槽位：${slot.slotIndex + 1}`));
+    saved.appendChild(identity);
     saved.appendChild(slot.currentWeaponId
       ? el("div", "", `当前武器：${slot.currentWeaponName ?? slot.currentWeaponId}`)
       : absentBox("徒手（空武器槽）合法态"));
@@ -2089,7 +2105,12 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
       : absentBox("无备用武器 · 空组成合法"));
     const summary = prepLoadoutSummary(prep, slot);
     saved.appendChild(el("div", "role-skill-hint", summary.line));
-    if (summary.detail.length) saved.appendChild(el("div", "loadout-detail mono", summary.detail.join(" · ")));
+    if (summary.detail.length) {
+      const loadoutIdentity = el("details", "detail-disclosure");
+      loadoutIdentity.appendChild(el("summary", "", "查看模块模板身份"));
+      for (const id of summary.detail) loadoutIdentity.appendChild(el("div", "loadout-detail mono", id));
+      saved.appendChild(loadoutIdentity);
+    }
     card.appendChild(saved);
     const controls = el("div", "slot-controls");
     controls.appendChild(button("修改此槽位", () => startEditingSlot(slot, seatNumber), "secondary small"));
@@ -2432,8 +2453,13 @@ function buildCharacterProfile(prep, profile) {
       shown.add(id);
       const definition = instance.definition ?? (prep.skills ?? []).find((item) => item.id === instance.definitionId);
       const exclusiveRoleIds = prepExclusiveSkillRoles(prep, instance.definitionId);
-      skills.appendChild(el("div", "loadout-sub", `· ${instance.name}（${instance.kind === "Character" ? "角色技能" : "武器技能"}${exclusiveRoleIds.length ? ` · 专属角色 ${prepExclusiveRoleNames(prep, exclusiveRoleIds).join("、")}` : " · 通用"}） · 实例 ${instance.instanceId} · 模板 ${instance.definitionId}`));
-      skills.appendChild(el("div", "loadout-sub", `  等级效果：${prepSkillLevelsText(definition)}`));
+      skills.appendChild(el("div", "loadout-sub", `· ${instance.name}（${instance.kind === "Character" ? "角色技能" : "武器技能"}${exclusiveRoleIds.length ? ` · 专属角色 ${prepExclusiveRoleNames(prep, exclusiveRoleIds).join("、")}` : " · 通用"}）`));
+      const skillIdentity = el("details", "detail-disclosure");
+      skillIdentity.appendChild(el("summary", "", "查看技能实例身份"));
+      skillIdentity.appendChild(el("div", "loadout-detail", `实例 ID：${instance.instanceId}`));
+      skillIdentity.appendChild(el("div", "loadout-detail", `模板 ID：${instance.definitionId}`));
+      skills.appendChild(skillIdentity);
+      skills.appendChild(el("div", "loadout-sub", `等级效果：${prepSkillLevelsText(definition)}`));
       const orders = instance.orders ?? [];
       if (!orders.length) skills.appendChild(el("div", "loadout-empty", "  订单槽：空（未配置订单，不触发技能）"));
       else for (const order of orders) {
@@ -2444,10 +2470,16 @@ function buildCharacterProfile(prep, profile) {
   }
   const installedIds = new Set(groups.flatMap((group) => group.ids));
   const uninstalled = inventory.filter((item) => !installedIds.has(item.instanceId));
-  skills.appendChild(el("div", "loadout-sub", `未安装技能个体 ${uninstalled.length} 个${uninstalled.length ? "：" + uninstalled.map((item) => {
-    const itemRoles = prepExclusiveSkillRoles(prep, item.definitionId);
-    return `${item.name}（${item.instanceId}${itemRoles.length ? ` · ${prepExclusiveRoleNames(prep, itemRoles).join("、")}专属` : ""}）`;
-  }).join("、") : ""}`));
+  skills.appendChild(el("div", "loadout-sub", `未安装技能个体 ${uninstalled.length} 个`));
+  if (uninstalled.length) {
+    const uninstalledDetails = el("details", "detail-disclosure");
+    uninstalledDetails.appendChild(el("summary", "", "查看未安装技能个体"));
+    for (const item of uninstalled) {
+      const itemRoles = prepExclusiveSkillRoles(prep, item.definitionId);
+      uninstalledDetails.appendChild(el("div", "loadout-detail", `${item.name} · 实例 ID：${item.instanceId} · 模板 ID：${item.definitionId}${itemRoles.length ? " · " + prepExclusiveRoleNames(prep, itemRoles).join("、") + "专属" : ""}`));
+    }
+    skills.appendChild(uninstalledDetails);
+  }
   box.appendChild(skills);
   return box;
 }
@@ -2512,9 +2544,13 @@ function buildCharacterCollectionPanel(prep) {
     const card = el("article", "character-owned-card");
     const title = el("div", "character-owned-title");
     title.appendChild(el("strong", "", character.name));
-    title.appendChild(el("span", "mono muted", character.characterInstanceId));
     card.appendChild(title);
-    card.appendChild(el("div", "loadout-sub", `角色模板：${character.roleName}（${character.roleId}）`));
+    card.appendChild(el("div", "loadout-sub", `角色原型：${character.roleName}`));
+    const identity = el("details", "detail-disclosure");
+    identity.appendChild(el("summary", "", "查看个体与原型身份"));
+    identity.appendChild(el("div", "loadout-detail", `个体 ID：${character.characterInstanceId}`));
+    identity.appendChild(el("div", "loadout-detail", `模板 ID：${character.roleId}`));
+    card.appendChild(identity);
     if (character.loadout) {
       const loadout = character.loadout;
       const current = loadout.currentWeaponId
@@ -2863,10 +2899,10 @@ function appendReplayContext(root, context) {
   if (!context) return;
   const section = el("section", "replay-section replay-context");
   section.appendChild(el("h3", "", "配置摘要与概念签名"));
-  const digestRow = el("div", "replay-context-row");
-  digestRow.appendChild(el("strong", "", "KernelCanonical 配置摘要 v6"));
-  digestRow.appendChild(el("code", "", context.configurationDigest ?? "—"));
-  section.appendChild(digestRow);
+  const digestDetails = el("details", "detail-disclosure");
+  digestDetails.appendChild(el("summary", "", "查看 KernelCanonical 配置摘要 v6"));
+  digestDetails.appendChild(el("code", "", context.configurationDigest ?? "—"));
+  section.appendChild(digestDetails);
   const concepts = context.concepts ?? {};
   const ids = concepts.ids ?? {};
   const signatures = concepts.signatures ?? {};
@@ -2874,8 +2910,11 @@ function appendReplayContext(root, context) {
     const row = el("div", "replay-context-row");
     const descriptor = (context.conceptCatalog ?? []).find(item => item.slot === slot.id && item.id === ids[slot.id]);
     row.appendChild(el("strong", "", `${slot.label} · ${descriptor?.name ?? ids[slot.id] ?? "—"}（${ids[slot.id] ?? "—"}）`));
-    row.appendChild(el("code", "", signatures[slot.id] ?? "—"));
-    for (const capability of descriptor?.capabilities ?? []) row.appendChild(el("div", "loadout-sub", capability));
+    const diagnostics = el("details", "detail-disclosure");
+    diagnostics.appendChild(el("summary", "", "查看签名与能力"));
+    diagnostics.appendChild(el("code", "", signatures[slot.id] ?? "—"));
+    for (const capability of descriptor?.capabilities ?? []) diagnostics.appendChild(el("div", "loadout-sub", capability));
+    row.appendChild(diagnostics);
     section.appendChild(row);
   }
   const phaseDetails = el("details", "detail-disclosure");
@@ -3967,9 +4006,23 @@ function renderTelemetry() {
   $("telemetryRevision").textContent = "Rev " + report.publicRevision;
   root.appendChild(el("div", "telemetry-meta", "基于 " + viewer + " 的已过滤投影 · 统计修订 " + report.publicRevision));
   const metrics = [["事件", report.eventCount], ["回合", report.roundCount], ["世界 Tick", report.tickCount], ["行动步骤", report.actionStepsExecuted], ["跳过步骤", report.actionStepsSkipped], ["伤害事件", report.damageEvents], ["治疗事件", report.healingEvents], ["阵亡", report.deaths], ["换位", report.swaps], ["换武器", report.weaponSwitches], ["武器消耗", report.weaponConsumptions], ["订单执行", report.orderActions], ["订单交付", report.orderActionsDelivered], ["装配变化", report.assemblyChanges]];
-  const grid = el("div", "telemetry-grid");
-  for (const [label, value] of metrics) { const card = el("div", "telemetry-metric"); card.appendChild(el("span", "", label)); card.appendChild(el("b", "", value ?? 0)); grid.appendChild(card); }
-  root.appendChild(grid);
+  const appendMetricCards = (container, entries) => {
+    const grid = el("div", "telemetry-grid");
+    for (const [label, value] of entries) {
+      const card = el("div", "telemetry-metric");
+      card.appendChild(el("span", "", label));
+      card.appendChild(el("b", "", value ?? 0));
+      grid.appendChild(card);
+    }
+    container.appendChild(grid);
+  };
+  appendMetricCards(root, metrics.slice(0, 4));
+  if (metrics.length > 4) {
+    const moreMetrics = el("details", "telemetry-breakdown");
+    moreMetrics.appendChild(el("summary", "", `更多运行统计 · ${metrics.length - 4} 项`));
+    appendMetricCards(moreMetrics, metrics.slice(4));
+    root.appendChild(moreMetrics);
+  }
   const appendBreakdown = (label, values, mapper = (key) => key) => {
     const details = el("details", "telemetry-breakdown"); details.appendChild(el("summary", "", label));
     const entries = Object.entries(values ?? {}).sort(([a], [b]) => a.localeCompare(b));
