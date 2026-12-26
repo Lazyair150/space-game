@@ -164,8 +164,7 @@ internal sealed class PlayerCharacterCollectionStore
         foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
             var seeds = _weaponInventories[owner].Instances.Select(instance =>
-                new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillIds(instance)
-                    .Select(id => (string?)id).ToArray()));
+                new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillSlotIds(instance)));
             copy.RebuildWeaponInventory(owner, seeds);
         }
         copy._archivePreserved = _archivePreserved;
@@ -304,8 +303,7 @@ internal sealed class PlayerCharacterCollectionStore
         var previous = _weaponInventories[owner];
         var previousRegistry = _weaponSkillRegistries[owner];
         var seeds = previous.Instances.Select(instance =>
-            new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillIds(instance)
-                .Select(value => (string?)value).ToArray()))
+            new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillSlotIds(instance)))
             .Append(new WeaponInstanceSeed(id, definition, skillSlotInstanceIds ?? []));
         try
         {
@@ -416,9 +414,8 @@ internal sealed class PlayerCharacterCollectionStore
             new WeaponInstanceSeed(
                 instance.Id,
                 instance.Definition,
-                GetWeaponSkillIds(instance)
-                    .Where(id => !string.Equals(id, skillInstanceId.Value, StringComparison.Ordinal))
-                    .Select(id => (string?)id)
+                GetWeaponSkillSlotIds(instance)
+                    .Select(id => string.Equals(id, skillInstanceId.Value, StringComparison.Ordinal) ? null : id)
                     .ToArray()));
         RebuildWeaponInventory(owner, weaponSeeds);
         try
@@ -874,6 +871,11 @@ internal sealed class PlayerCharacterCollectionStore
             .Select(slot => slot.InstalledSkillId!.Value.Value)
             .ToArray();
 
+    private static IReadOnlyList<string?> GetWeaponSkillSlotIds(WeaponInstance instance)
+        => instance.Skills.Slots
+            .Select(slot => slot.InstalledSkillId?.Value)
+            .ToArray();
+
     private WeaponInstance BuildWeaponInstance(
         PlayerSide owner,
         WeaponInstanceSeed seed,
@@ -965,7 +967,7 @@ internal sealed class PlayerCharacterCollectionStore
             new WeaponInstanceSeed(
                 instance.Id,
                 instance.Definition,
-                instance.Id == weaponId ? ids : GetWeaponSkillIds(instance).Cast<string?>().ToArray()));
+                instance.Id == weaponId ? ids : GetWeaponSkillSlotIds(instance)));
         RebuildWeaponInventory(owner, seeds);
     }
 
