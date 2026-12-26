@@ -273,6 +273,68 @@ public sealed class PreparationSessionTests
     }
 
     [Fact]
+    public void Producer_and_workbench_instances_keep_independent_settings_even_when_they_do_not_match_the_role_domain()
+    {
+        var pack = Pack.Value;
+        var role = pack.Roles.First(item => item.World is not null);
+        var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        var otherLiquid = role.World!.Liquid == LiquidKind.Yin ? LiquidKind.Yang : LiquidKind.Yin;
+        var producerTemplate = pack.ProducerLibrary!.First(item => item.OutputKind != ProducerOutputKind.EmptyJar);
+        var firstProducer = producerTemplate with { Liquid = otherLiquid };
+        var secondProducer = producerTemplate with { Liquid = role.World.Liquid };
+        var workbenchTemplate = pack.WorkbenchLibrary!.First();
+        var primaryWorkbench = workbenchTemplate with
+        {
+            Slot = WorkbenchSlot.Main,
+            MainShapes = [],
+            ExtraShapes = [],
+            AcceptedLiquids = [],
+            StoredLiquidType = otherLiquid,
+        };
+        var secondaryWorkbench = workbenchTemplate with
+        {
+            Slot = WorkbenchSlot.Secondary,
+            MainShapes = [],
+            ExtraShapes = [],
+            AcceptedLiquids = [role.World.Liquid],
+            StoredLiquidType = otherLiquid,
+        };
+
+        var session = PreparationSession.Create(pack, 31UL);
+        var selection = new PreparationSlotSelection(
+            role.Id,
+            0,
+            weapon.Id,
+            null,
+            CharacterInstanceId: "char-modules",
+            CurrentWeaponInstanceId: "weapon-current",
+            Producers:
+            [
+                new PreparationProducerSelection("producer-a", firstProducer, true),
+                new PreparationProducerSelection("producer-b", secondProducer, true),
+            ],
+            Workbenches:
+            [
+                new PreparationWorkbenchSelection("bench-a", primaryWorkbench, true),
+                new PreparationWorkbenchSelection("bench-b", secondaryWorkbench, true),
+            ],
+            ArmorIds: []);
+
+        var saved = session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection);
+        Assert.True(saved.Accepted, saved.Reject.ToString());
+        var restored = session.GetSelection(PlayerSide.Player0, 0);
+        Assert.Equal(2, restored.Producers!.Count);
+        Assert.Equal(2, restored.Workbenches!.Count);
+        Assert.Equal(otherLiquid, restored.Producers[0].Definition.Liquid);
+        Assert.Equal(role.World.Liquid, restored.Producers[1].Definition.Liquid);
+        Assert.Empty(restored.Workbenches[0].Definition.MainShapes);
+        Assert.Empty(restored.Workbenches[0].Definition.AcceptedLiquids);
+        Assert.Equal(otherLiquid, restored.Workbenches[0].Definition.StoredLiquidType);
+        Assert.Equal(role.World.Liquid, restored.Workbenches[1].Definition.AcceptedLiquids.Single());
+        Assert.Equal(otherLiquid, restored.Workbenches[1].Definition.StoredLiquidType);
+    }
+
+    [Fact]
     public void Compile_creates_order_modules_for_installed_skill_order_instances_only()
     {
         var pack = Pack.Value;
