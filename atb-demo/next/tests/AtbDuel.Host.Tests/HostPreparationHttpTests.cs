@@ -55,7 +55,11 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(11, preparation.Roles.Count);
         Assert.Equal(22, preparation.Weapons.Count);
         Assert.NotEmpty(preparation.WeaponCategories);
-        Assert.All(content.Document.Roles, role => Assert.NotNull(role.World));
+        Assert.All(content.Document.Roles.Where(role => role.World is not null), role => Assert.NotNull(role.World));
+        var worldlessRole = Assert.Single(content.Document.Roles, role => role.Id == "c11");
+        Assert.Null(worldlessRole.World);
+        Assert.Empty(worldlessRole.Defaults!.ProducerIds);
+        Assert.Equal(string.Empty, worldlessRole.Defaults!.WorkbenchId);
         AssertPreparingView(preparation.View, PreparationStage.PreparingPlayer0, PlayerSide.Player0, revision: 0,
             player0Locked: false, player1Locked: false, canStartBattle: false);
         Assert.All(preparation.View.DraftSlots, AssertEmptyPrivateSlot);
