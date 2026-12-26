@@ -276,3 +276,63 @@
 - 追踪 `WeaponCompiler.Materialize` 的 ID 到运行时 Registry / Kernel Registry 的路径，确认装备切换、消耗、转移时的身份一致性。
 - 查明 `RoleCoreDefinition.WeaponCategories` 在运行时哪些规则读取；当前准备 UI 和 `SetSlot` 不校验类别，但不能在未追踪全部运行时规则前断言整个游戏中完全没有该规则。
 - 查明 `RoleCoreDefinition.BaseTick` 与 WeaponDefinition.TickModifier 在内核最终行动读条中的组合公式和展示投影。
+
+### 7.9 持久化个体与战斗个体的进一步核对
+
+文件：`atb-demo/next/src/AtbDuel.Characters/Domain/CharacterInstances.cs`
+
+`CharacterInstance` 只有 `CharacterInstanceId`、`RoleDefinitionId`、`Name` 三个字段。它没有阴阳/JAR/资源容量/武器类别/行动读条等个体可编辑属性。
+
+文件：`atb-demo/next/src/AtbDuel.Characters/Domain/SkillEquipment.cs`
+
+`RoleInstance` 是战斗准备完成后的聚合对象，包含：
+- RoleInstanceId；
+- RoleCoreDefinition（模板引用）；
+- CharacterDomain（资源域运行态）；
+- 角色技能槽；
+- 当前/备用 WeaponInstance；
+- ArmorEquipment 关系；
+- 当前武器指针。
+
+RoleInstance 没有覆盖角色基础攻击、基础节拍、资源区初始容量、允许武器类型等模板字段的独立编辑值。除当前武器指针外，其主要属性通过构造注入，来源仍是模板和准备组成。它是运行时组合对象，不是用户可长期编辑保存的角色个体 Profile。
+
+文件：`WeaponConcepts.cs` / `ArmorConcepts.cs`
+
+- WeaponInstance 只有 Id、Definition 和自己的 SkillSlotCollection；没有武器属性覆写/可编辑参数容器。
+- ArmorInstance 只有 Id 和 Definition；没有防具个体自定义状态。
+- 这两种实例身份模型已经存在，但当前个体化主要停留在身份与装配槽层面，不代表每个实例都能编辑自己的属性。
+
+文件：`SkillConcepts.cs` / `CharacterSkillLibrary.cs`
+
+- SkillInstance 有独立 ID、DefinitionId、Kind 和 Orders，订单配置是真正落在技能实例上的可编辑数据。
+- 通用 SkillLibrary 可以同时持有 Character 与 Weapon 两种 Kind 的技能实例；测试 `Public_skill_library_holds_character_and_weapon_instances_together` 已验证这一点。
+- 但是 PreparationSession 与 Host Store 采用 `characterInstanceId -> SkillLibrary` 的结构；每个角色新建时 `CharacterSkillLibrary.BuildFresh` 会为该角色的每个 SkillDefinition 创建一个独立 starter scroll。也就是说，底层通用库存可以是全局/席位级，实际 Host 工作流却为每个角色生成一套库存副本。
+- SkillInstallationRegistry 本身是席位内共享的唯一安装账本，能保证一个 SkillInstanceId 同时最多安装在一个角色或武器槽位；这项正确不变量应保留。
+
+### 7.10 现有测试已明确编码的行为
+
+| 测试文件 / 测试 | 当前明确验证的行为 | 迁移处理 |
+|---|---|---|
+| `AtbDuel.Characters.Tests/WeaponConceptTests.cs` | 武器实例身份与模板分离；两个武器槽允许同模板不同实例；同一实例不能占两槽 | 保留并扩展到仓库/移库/装备生命周期 |
+| `AtbDuel.Characters.Tests/SkillEquipmentTests.cs` | 全局 SkillLibrary 可同时持有两种 Kind；角色/武器槽只接收对应 Kind；同一技能不能重复安装 | 保留；将实际 Host 库存从角色级迁到席位/玩家级 |
+| `AtbDuel.Characters.Tests/CharacterSkillLibraryTests.cs` | 新角色获得一组稳定 ID 的 starter scroll；额外 scroll 有新身份；移交不靠 ID 前缀推断所有权 | 需重新定义 starter grant 语义：不得自动给每个角色复制全套技能库存，除非产品规则明确要求 |
+| `AtbDuel.Authority.Tests/WeaponCompositionAuthorityTests.cs` | 武器个体在切换和重建 Authority draft 时保持实例 ID；运行时 WeaponInstance 在每个 Session 中重新物化 | 保留稳定实例 ID；进一步区分持久化实例与战斗运行时实例 |
+| `AtbDuel.Authority.Tests/WeaponSkillAuthorityTests.cs` | 当前武器技能订单能触发；备用武器技能在切换前不可用 | 保留；增加武器实例在仓库独立装配技能后进入战斗的测试 |
+| `AtbDuel.Authority.Tests/PreparationSessionTests.cs` | 当前明确要求技能实例属于某一角色库存；另一角色不能装入该技能 | 需要改写为库存归属与安装关系分离；验证同一玩家库存中的技能可安装到合法角色/武器槽，并保持单槽唯一性 |
+| 同上 `Preparation_rejections_are_structured_atomic_and_cover_slot_and_assignment_rules` | 测试显式断言角色不允许的武器类别仍可保存（“metadata must not prevent saving”） | 该断言与新任务直接冲突，必须反向测试：候选过滤 + SetSlot/Authority 拒绝不兼容类别 |
+| `AtbDuel.Host.Tests/CharacterCollectionArchiveTests.cs` | schema 不支持、未知模板/技能时保留原档，不能静默覆盖 | 保留存档保护；新增旧角色/技能/武器实例迁移 |
+| `AtbDuel.Host.Tests/HostPreparationHttpTests.cs` | 角色/技能实例重启后身份保持；技能按角色移交；当前技能库存写入持久化和转录 | 保留身份和回放保证；扩展独立武器/技能库 CRUD、属性编辑、装配/拆卸和跨类型引用测试 |
+
+### 7.11 更新后的架构差距（最终定位）
+
+1. **持久化角色个体不等于战斗 RoleInstance**：当前 CharacterInstance 只有身份/模板/名称，RoleInstance 是开战编译时由模板和 Loadout 组装的临时聚合。需要持久化的 CharacterProfile/CharacterInstanceState 保存可编辑本体属性，并由 Authority 编译为 RoleInstance。
+2. **武器实例概念存在，但 Host 把它当作角色 Loadout 的派生部件**：SetSlot 生成/接收 WeaponInstanceId，Authority 每次编译重新 materialize WeaponInstance；没有独立 WeaponInstance 库存、编辑状态与持久化归属。需要在 Host 端持久化 WeaponInstanceId + DefinitionId + instance state，并让角色装配只引用该 ID。
+3. **技能实例概念存在，但 Host/Preparation 将库存按角色切分**：通用 SkillLibrary 和安装账本已经支持席位级统一库存，当前角色级库存与之冲突。需要把 SkillLibrary 变成独立玩家/席位库存，安装关系另存为 RoleInstance/WeaponInstance 的 slot references。
+4. **技能订单配置是当前唯一明确的实例级自定义内容**：SkillOrderInstance 属于 SkillInstance 的 Orders 集合。阶段 1 应决定订单继续作为技能个体的可配置子项，还是提升为独立 OrderInstance/库存类型；不能把“订单实例 ID”存在就自动推导成独立仓库实体。
+5. **角色本体可编辑字段缺少持久化层**：共享 RoleCoreDefinition 具有模板基础字段，但 CharacterInstance 没有实例覆盖值；用户提出的阴阳/JAR/资源容量/武器类别/行动读条等应成为角色实例自身的编辑状态，并在编译时与模板默认值合并。
+6. **武器兼容性旧测试与用户要求相反**：必须将“角色 weaponCategories 仅展示不限制”改为正式规则；新规则在候选查询和 Authority 写操作两侧一致。
+
+### 7.12 阶段 1 设计决策必须明确的两项边界
+
+- **技能库存范围**：采用玩家/席位统一 SkillLibrary（现有通用模型与安装 registry 已支持）还是账户全局库存；需要明确本地双人模式下库存隔离和跨席位移交。当前最小迁移应先采用玩家/席位库存，避免不同玩家互相装配/窥视。
+- **订单是否独立库存实体**：当前 `SkillOrderInstance` 是技能实例持有的配置列表。除非用户的概念定义要求订单脱离技能独立存放、转移或复用，否则第一版先保留为 SkillInstance 的有身份子项；在模型图中明确其拥有者，不把订单预设定义误作订单实例库存。
