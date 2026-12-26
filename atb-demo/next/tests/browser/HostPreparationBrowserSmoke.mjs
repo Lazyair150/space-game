@@ -458,20 +458,25 @@ try {
     let formationSlot = document.querySelector(".formation-slot");
     let formationSelect = formationSlot?.querySelector("select");
     if (!formationSelect) throw new Error("Player 0 formation selector disappeared after selecting the 1v1 battlefield.");
-    let p0Option = [...formationSelect.options].find(option => option.value && !option.disabled);
+    const p0BeforeFormation = await (await fetch("/api/state")).json();
+    const currentP0Cell = p0BeforeFormation.preparation?.view?.draftSlots?.[0]?.cell;
+    let p0Option = [...formationSelect.options].find(option => option.value && !option.disabled && Number(option.value) === currentP0Cell)
+      ?? [...formationSelect.options].find(option => option.value && !option.disabled);
     if (!p0Option) throw new Error("Player 0 has no legal position on the selected battlefield.");
     const p0Cell = Number(p0Option.value);
-    formationSelect.value = p0Option.value;
-    formationSelect.dispatchEvent(new Event("change", { bubbles: true }));
-    await sleep(250);
-    const p0Save = [...document.querySelectorAll(".formation-slot button")].find(node => node.textContent.includes("保存此角色的战场位置"));
-    if (!p0Save || p0Save.disabled) throw new Error("Player 0 position save is unavailable.");
-    p0Save.click();
-    deadline = Date.now() + 15000;
-    while (Date.now() < deadline) {
-      const current = await (await fetch("/api/state")).json();
-      if (current.preparation?.view?.draftSlots?.[0]?.cell === p0Cell) break;
-      await sleep(100);
+    if (Number(formationSelect.value) !== p0Cell) {
+      formationSelect.value = p0Option.value;
+      formationSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      await sleep(250);
+      const p0Save = [...document.querySelectorAll(".formation-slot button")].find(node => node.textContent.includes("保存此角色的战场位置"));
+      if (!p0Save || p0Save.disabled) throw new Error("Player 0 position save is unavailable.");
+      p0Save.click();
+      deadline = Date.now() + 15000;
+      while (Date.now() < deadline) {
+        const current = await (await fetch("/api/state")).json();
+        if (current.preparation?.view?.draftSlots?.[0]?.cell === p0Cell) break;
+        await sleep(100);
+      }
     }
 
     const p0Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"));
