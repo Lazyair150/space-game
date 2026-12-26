@@ -418,7 +418,7 @@ public sealed class PreparationSessionTests
             item.Kind == ProjectedDomainEventKind.WorkbenchRuntimeBlocked
             && item.Detail == "InvalidArgument");
         Assert.Contains(runtimeOwner.Domain.Modules, item =>
-            item.DefinitionId == workbench.DefinitionId && item.Installed && !item.Enabled == false);
+            item.DefinitionId == workbench.DefinitionId && item.Installed && item.Enabled);
     }
 
     [Fact]
