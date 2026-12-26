@@ -29,8 +29,12 @@ jobs:
           dotnet-version: 10.0.x
       - name: Restore
         run: dotnet restore AtbDuel.Next.slnx
-      - name: Build
+      - name: Build Debug
+        run: dotnet build AtbDuel.Next.slnx --configuration Debug --no-restore
+      - name: Build Release
         run: dotnet build AtbDuel.Next.slnx --configuration Release --no-restore
+      - name: Validate content pack
+        run: dotnet run --project tools/AtbDuel.ContentTool/AtbDuel.ContentTool.csproj --configuration Release --no-build -- validate content/base.v2.json
       - name: Setup Node 22 for Host browser smoke
         uses: actions/setup-node@v4
         with:
