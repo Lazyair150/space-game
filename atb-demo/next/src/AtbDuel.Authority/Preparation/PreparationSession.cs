@@ -582,6 +582,45 @@ public sealed class PreparationSession
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
     }
 
+    /// <summary>
+    /// Removes one concrete scroll from its owning character. If installed, only that instance is
+    /// detached from its slot; other instances of the same definition and their orders are intact.
+    /// </summary>
+    public PreparationCommandResult RemoveSkillInstance(
+        PlayerSide seat,
+        long expectedRevision,
+        string characterInstanceId,
+        string skillInstanceId)
+    {
+        if (!CanMutate(seat, expectedRevision, 0, out var reject))
+            return Reject(reject);
+
+        var seatIndex = SeatIndex(seat);
+        if (string.IsNullOrWhiteSpace(characterInstanceId)
+            || string.IsNullOrWhiteSpace(skillInstanceId)
+            || !TryResolveSkillLibraryOwner(seat, skillInstanceId, out var actualOwner)
+            || !string.Equals(actualOwner, characterInstanceId, StringComparison.Ordinal)
+            || !_skillLibraries[seatIndex].TryGetValue(characterInstanceId, out var library)
+            || !library.Contains(new SkillInstanceId(skillInstanceId)))
+        {
+            return Reject(PreparationRejectCode.SkillNotFound);
+        }
+
+        if (_compositions[seatIndex].TryGetValue(characterInstanceId, out var composition))
+        {
+            _compositions[seatIndex][characterInstanceId] = composition with
+            {
+                CharacterSkillInstanceIds = composition.CharacterSkillInstanceIds.Where(id => id.Value != skillInstanceId).ToArray(),
+                CurrentWeaponSkillInstanceIds = composition.CurrentWeaponSkillInstanceIds.Where(id => id.Value != skillInstanceId).ToArray(),
+                ReserveWeaponSkillInstanceIds = composition.ReserveWeaponSkillInstanceIds.Where(id => id.Value != skillInstanceId).ToArray(),
+            };
+        }
+
+        _skillLibraries[seatIndex][characterInstanceId] = library.Remove(new SkillInstanceId(skillInstanceId));
+        _revision++;
+        return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
+    }
+
     /// <summary>Assigns a saved roster character to an independent battlefield position.</summary>
     public PreparationCommandResult SetPosition(
         PlayerSide seat,
