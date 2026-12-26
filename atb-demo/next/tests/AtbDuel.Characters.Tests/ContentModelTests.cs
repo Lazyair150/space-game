@@ -147,7 +147,7 @@ public sealed class ContentModelTests
             World = firstRole.World! with
             {
                 Producer = firstRole.World!.Producer with { Liquid = LiquidKind.Empty },
-                Workbench = firstRole.World.Workbench with { JarCapacity = 0 },
+                Workbench = firstRole.World.Workbench with { JarCapacity = -1 },
             },
         };
         var worldErrors = ContentValidation.Validate(validPack with { Roles = [badWorld] }).Select(e => e.Code + "@" + e.Path).ToArray();
