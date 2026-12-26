@@ -1442,9 +1442,19 @@ public sealed class HostPreparationHttpTests
         });
         var transcriptWeapon = Assert.Single(createdWeapon.CharacterCollection!.Weapons!,
             item => item.DefinitionId == catalog.Weapons[0].Id);
-        var deletedWeapon = await PostAsync<HostStateDto>(client, "/api/collection/weapon/delete", new
+        var profiledWeapon = await PostAsync<HostStateDto>(client, "/api/collection/weapon/profile", new
         {
             revision = createdWeapon.Preparation!.View.Revision,
+            weaponInstanceId = transcriptWeapon.InstanceId,
+            profile = transcriptWeapon.Profile! with
+            {
+                Name = "Transcript profile individual",
+                Range = transcriptWeapon.Profile.Range + 1,
+            },
+        });
+        var deletedWeapon = await PostAsync<HostStateDto>(client, "/api/collection/weapon/delete", new
+        {
+            revision = profiledWeapon.Preparation!.View.Revision,
             weaponInstanceId = transcriptWeapon.InstanceId,
         });
         Assert.DoesNotContain(deletedWeapon.CharacterCollection!.Weapons!, item => item.InstanceId == transcriptWeapon.InstanceId);
