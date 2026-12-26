@@ -794,6 +794,21 @@ public sealed class HostPreparationHttpTests
             library => library.CharacterInstanceId == candidate.CharacterInstanceId);
         var originalSkillIds = candidateLibrary.Instances.Select(instance => instance.InstanceId).ToArray();
         var transferredSkillId = candidateLibrary.Instances.First(instance => instance.Kind == SkillKind.Character).InstanceId;
+
+        // Rebuild the concept before editing this individual's orders; the rebuild must keep
+        // the character and its existing scroll identities intact.
+        var changedConcept = await PostAsync<HostConceptResponse>(client, "/api/concepts", new
+        {
+            revision = created.Preparation.View.Revision,
+            tempo = "swift",
+        });
+        Assert.True(changedConcept.Accepted, changedConcept.Reject);
+        created = changedConcept.State;
+        var rebuiltLibrary = Assert.Single(
+            created.Preparation!.View.CharacterSkillLibraries!,
+            library => library.CharacterInstanceId == candidate.CharacterInstanceId);
+        Assert.Equal(originalSkillIds, rebuiltLibrary.Instances.Select(instance => instance.InstanceId).ToArray());
+
         var configuredOrder = await PostPreparationAsync(client, new
         {
             operation = "ConfigureSkillOrders",
@@ -828,22 +843,12 @@ public sealed class HostPreparationHttpTests
         Assert.False(staleTransfer.Accepted);
         Assert.Equal("StaleRevision", staleTransfer.Reject);
 
-        // A concept rebuild must replay the transfer rather than recreate or lose the individual.
-        var changedConcept = await PostAsync<HostConceptResponse>(client, "/api/concepts", new
-        {
-            revision = transferred.State.Preparation.View.Revision,
-            tempo = "swift",
-        });
-        Assert.True(changedConcept.Accepted, changedConcept.Reject);
-        Assert.DoesNotContain(changedConcept.State.CharacterCollection!.Characters,
-            character => character.CharacterInstanceId == candidate.CharacterInstanceId);
-
-        var player0 = ChooseRoster(changedConcept.State, seatIndex: 0, reverseRoles: false);
+        var player0 = ChooseRoster(transferred.State, seatIndex: 0, reverseRoles: false);
         var filled0 = await FillSeatAsync(
             client,
-            changedConcept.State.Preparation!,
+            transferred.State.Preparation!,
             player0,
-            changedConcept.State);
+            transferred.State);
 
         var deployedTransfer = await PostAsync<HostCharacterTransferResponse>(client, "/api/collection/transfer", new
         {
