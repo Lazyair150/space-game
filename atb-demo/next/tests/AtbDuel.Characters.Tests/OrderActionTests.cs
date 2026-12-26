@@ -141,6 +141,60 @@ public sealed class OrderActionTests
         Assert.Equal(1, domain.CaptureResource().JarCount);
     }
 
+    [Theory]
+    [InlineData(1, 0, "BufferCapacityZero")]
+    [InlineData(0, 2, "ProductionAmountZero")]
+    public void Zero_output_producer_configuration_is_kept_but_reports_one_runtime_diagnostic(
+        int amountPerCycle,
+        int bufferCapacity,
+        string expectedReason)
+    {
+        var factory = new FakeBackendFactory();
+        var domain = CharacterDomain.Create(DomainFixtures.Setup(), factory);
+        using var _ = domain;
+        var producer = domain.CreateProducer(DomainFixtures.Producer(
+            interval: 1,
+            amount: amountPerCycle,
+            buffer: bufferCapacity,
+            id: "zero-output"));
+        Assert.True(domain.Install(producer.Id).Accepted);
+
+        domain.OnWorldTickEnd(1);
+        domain.OnWorldTickEnd(2);
+
+        Assert.Contains(domain.Modules, item => item.Id == producer.Id && item.Installed && item.Enabled);
+        var diagnostic = Assert.Single(domain.Events.OfType<ProducerDeliveryBlockedEvent>());
+        Assert.Equal(producer.Id, diagnostic.Module);
+        Assert.Equal(expectedReason, diagnostic.Reason);
+        Assert.Equal(0, diagnostic.Buffered);
+        Assert.Equal(0, domain.CaptureResource().JarCount);
+        Assert.Equal(expectedReason, producer.RuntimeBlockReason);
+    }
+
+    [Fact]
+    public void Producer_delivery_rejection_reports_runtime_reason_without_discarding_buffered_output()
+    {
+        var factory = new FakeBackendFactory();
+        var domain = CharacterDomain.Create(DomainFixtures.Setup(jarCapacity: 0), factory);
+        using var _ = domain;
+        var producer = domain.CreateProducer(DomainFixtures.Producer(
+            interval: 1,
+            amount: 1,
+            buffer: 2,
+            id: "blocked-output"));
+        Assert.True(domain.Install(producer.Id).Accepted);
+
+        domain.OnWorldTickEnd(1);
+        var diagnostic = Assert.Single(domain.Events.OfType<ProducerDeliveryBlockedEvent>());
+        Assert.Equal("ResourceDomainRejectedOutput", diagnostic.Reason);
+        Assert.Equal(1, diagnostic.Buffered);
+        Assert.Equal(1, producer.Buffered);
+
+        domain.OnWorldTickEnd(2);
+        Assert.Single(domain.Events.OfType<ProducerDeliveryBlockedEvent>());
+        Assert.Equal("ResourceDomainRejectedOutput", producer.RuntimeBlockReason);
+    }
+
     [Fact]
     public void Order_lifecycle_policy_is_replaceable_and_not_hardcoded()
     {
