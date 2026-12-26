@@ -27,14 +27,18 @@ public sealed class HostPreparationHttpTests
     public async Task Character_profile_update_is_individual_persisted_and_transcribed()
     {
         var path = Path.Combine(Path.GetTempPath(), "atb-character-profile-" + Guid.NewGuid().ToString("N") + ".json");
+        var expectedBaseTick = 0;
+        var originalTemplateBaseTick = 0;
         try
         {
             using (var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path))
             {
                 var initial = await GetAsync<HostStateDto>(host.Client, "/api/state");
-                var character = Assert.Single(initial.CharacterCollection!.Characters);
+                var character = initial.CharacterCollection!.Characters[0];
                 var originalProfile = Assert.IsType<CharacterInstanceProfile>(character.Profile);
                 var originalRole = Assert.Single(initial.Preparation!.Roles, role => role.Id == character.RoleId);
+                expectedBaseTick = originalProfile.BaseTick + 1;
+                originalTemplateBaseTick = originalRole.BaseTick;
 
                 using var response = await host.Client.PostAsJsonAsync(
                     "/api/collection/profile",
@@ -48,8 +52,9 @@ public sealed class HostPreparationHttpTests
                     TestContext.Current.CancellationToken);
                 response.EnsureSuccessStatusCode();
                 var updated = await response.Content.ReadFromJsonAsync<HostStateDto>(JsonOptions, TestContext.Current.CancellationToken);
-                var updatedCharacter = Assert.Single(updated!.CharacterCollection!.Characters);
-                Assert.Equal(originalProfile.BaseTick + 1, updatedCharacter.Profile!.BaseTick);
+                var updatedCharacter = updated!.CharacterCollection!.Characters
+                    .Single(item => item.CharacterInstanceId == character.CharacterInstanceId);
+                Assert.Equal(expectedBaseTick, updatedCharacter.Profile!.BaseTick);
                 Assert.Equal(originalRole.BaseTick, Assert.Single(updated.Preparation!.Roles, role => role.Id == character.RoleId).BaseTick);
 
                 var transcript = await GetAsync<HostTranscriptDto>(host.Client, "/api/session/export");
@@ -61,9 +66,11 @@ public sealed class HostPreparationHttpTests
 
             using var restarted = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
             var reloaded = await GetAsync<HostStateDto>(restarted.Client, "/api/state");
-            var persisted = Assert.Single(reloaded.CharacterCollection!.Characters);
-            Assert.Equal(persisted.Profile!.BaseTick, reloaded.Preparation!.Roles
-                .Single(role => role.Id == persisted.RoleId).BaseTick is var templateTick ? persisted.Profile.BaseTick : templateTick);
+            var persisted = reloaded.CharacterCollection!.Characters
+                .Single(item => item.CharacterInstanceId == reloaded.CharacterCollection.Characters[0].CharacterInstanceId);
+            Assert.Equal(expectedBaseTick, persisted.Profile!.BaseTick);
+            Assert.Equal(originalTemplateBaseTick, reloaded.Preparation!.Roles
+                .Single(role => role.Id == persisted.RoleId).BaseTick);
         }
         finally
         {
