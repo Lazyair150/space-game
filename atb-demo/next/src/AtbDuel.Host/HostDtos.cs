@@ -137,7 +137,8 @@ public sealed record HostTranscriptOperation(
     CharacterInstanceProfile? CharacterProfile = null,
     CharacterInstanceProfile? PreviousCharacterProfile = null,
     string? WeaponInstanceId = null,
-    string? WeaponDefinitionId = null);
+    string? WeaponDefinitionId = null,
+    IReadOnlyList<string?>? WeaponSkillSlotInstanceIds = null);
 
 public sealed class HostCharacterCreateRequest
 {
@@ -175,7 +176,8 @@ public sealed record HostOwnedWeaponDto(
     string DefinitionId,
     string Name,
     string Category,
-    int SkillSlotCapacity);
+    int SkillSlotCapacity,
+    IReadOnlyList<string> SkillInstanceIds);
 
 public sealed class HostSkillInstanceCreateRequest
 {
