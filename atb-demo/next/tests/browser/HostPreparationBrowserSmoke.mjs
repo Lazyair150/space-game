@@ -710,10 +710,14 @@ try {
       || effective.characterInstanceId !== saved.characterInstanceId
       || effective.effectiveTickTarget !== effective.baseTick + effective.currentWeaponTickModifier
       || !effective.currentWeapon
-      || effective.currentWeapon.instanceId !== weapons.current) {
+      || effective.currentWeapon.instanceId !== weapons.current
+      || !effective.characterTemplateDefaults
+      || !effective.characterIndividualValues
+      || !effective.weaponProfileSources?.some(source => source.isCurrent && source.instanceId === weapons.current)
+      || !Array.isArray(effective.armorProfileSources)) {
     throw new Error("Authority effective-attribute projection is missing or inconsistent: " + JSON.stringify(effective));
   }
-  console.log("Slot persisted with Authority effective attributes: BaseTick " + effective.baseTick
+  console.log("Slot persisted with Authority effective attributes and template/individual source views: BaseTick " + effective.baseTick
     + " + Weapon TickModifier " + effective.currentWeaponTickModifier
     + " = " + effective.effectiveTickTarget + "; weapon source " + effective.currentWeapon.instanceId + ".");
 
@@ -783,7 +787,8 @@ try {
           reserveWeaponSkillInstanceIds: slot.reserveWeaponSkillInstanceIds ?? [],
           currentWeaponId: slot.currentWeaponId,
           currentWeaponInstanceId: slot.currentWeaponInstanceId,
-          characterInstanceId: slot.characterInstanceId
+          characterInstanceId: slot.characterInstanceId,
+          effectiveAttributes: slot.effectiveAttributes
         };
       }
       await sleep(100);
@@ -792,7 +797,11 @@ try {
   })()`);
   if (!installed) throw new Error("Installed skill instance never reached the Host projection: " + JSON.stringify(skills));
   if (installed.currentWeaponInstanceId !== weapons.current || installed.characterInstanceId !== createdCharacter.id) throw new Error("Skill installation changed the character or weapon individual identity: " + JSON.stringify(installed));
-  console.log("Skill installation persisted: " + skills.installedSkillInstanceId + " in slot " + skills.installedGroup + ".");
+  if (!installed.effectiveAttributes?.installedSkillSources?.some(source =>
+    source.skill.instanceId === skills.installedSkillInstanceId)) {
+    throw new Error("Authority source projection did not include the installed skill instance: " + JSON.stringify(installed.effectiveAttributes));
+  }
+  console.log("Skill installation persisted and appears in the Authority source view: " + skills.installedSkillInstanceId + " in slot " + skills.installedGroup + ".");
 
   const deployedTransferState = await evaluate(`(async () => {
     ${helpers}
