@@ -190,6 +190,8 @@ public sealed class LocalDuelService : IDisposable
                     try { _preparation.RegisterCharacterSkillLibrary(target, request.CharacterInstanceId, library); }
                     catch (InvalidOperationException) { /* The receiving seat may already be locked. */ }
                 }
+                if (_transcript.Suppress)
+                    _preparation.AdvanceRevisionForExternalMutation();
                 return new HostCharacterTransferResponse(true, null, Snapshot());
             }
 
@@ -214,6 +216,7 @@ public sealed class LocalDuelService : IDisposable
                 throw;
             }
 
+            _preparation.AdvanceRevisionForExternalMutation();
             _transcript.RecordCharacterTransfer(source, target, request.CharacterInstanceId);
             return new HostCharacterTransferResponse(true, null, Snapshot());
         }
@@ -511,6 +514,8 @@ public sealed class LocalDuelService : IDisposable
     {
         if (from == to)
             throw new InvalidOperationException("A character transfer must target the other seat.");
+        if (from != StageSeat(preparation.Stage))
+            throw new InvalidOperationException("Character transfer source does not match the preparation stage.");
 
         var ownedByFrom = _characterCollection.TryGet(from, characterInstanceId, out _);
         var ownedByTo = _characterCollection.TryGet(to, characterInstanceId, out _);
@@ -533,6 +538,8 @@ public sealed class LocalDuelService : IDisposable
             catch (InvalidOperationException) { /* The receiving seat may already be locked after a recorded transfer. */ }
             preparation.UnregisterCharacterSkillLibrary(from, characterInstanceId);
         }
+
+        preparation.AdvanceRevisionForExternalMutation();
     }
 
     private static PlayerSide StageSeat(PreparationStage stage) => stage switch

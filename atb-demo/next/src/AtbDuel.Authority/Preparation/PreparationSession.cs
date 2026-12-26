@@ -216,6 +216,9 @@ public sealed class PreparationSession
 
     public long Revision => _revision;
 
+    /// <summary>Advances the optimistic-concurrency token for a Host-owned collection mutation.</summary>
+    public void AdvanceRevisionForExternalMutation() => _revision++;
+
     /// <summary>Character-owned skill library; the individual's library is materialized on first use.</summary>
     public SkillLibrary GetSkillInventory(PlayerSide seat, string characterInstanceId)
     {
