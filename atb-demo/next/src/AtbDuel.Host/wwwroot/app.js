@@ -3348,7 +3348,7 @@ function onBoardClick(event) {
   void syncComposer();
 }
 
-/* ---------- Old-style battle rendering ---------- */
+/* ---------- Battle projection and board rendering ---------- */
 
 function renderHeader() {
   const view = state.view;
