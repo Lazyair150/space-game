@@ -2645,9 +2645,11 @@ function renderPreparation() {
     const savedSlots = slots.filter((slot) => !!slot.roleId);
     const count = savedSlots.length;
     const banner = el("div", "prep-banner prep-roster-bar");
-    banner.appendChild(el("span", "", seatNumber === 0
-      ? `玩家一先手：锁定后立即隐藏私有阵容并要求把设备交给玩家二。己方阵地节点 ${seatCapacity} 个，当前部署 ${count} / ${maxUnits}。`
-      : `玩家二独立编成，玩家一的角色、武器、整备与备用不会出现在本屏。己方阵地节点 ${seatCapacity} 个，当前部署 ${count} / ${maxUnits}。`));
+    const otherSeat = seat === "Player0" ? "Player1" : "Player0";
+    const isInitialSeat = seat === view.initialActingSeat;
+    banner.appendChild(el("span", "", isInitialSeat
+      ? `${seatDisplayName(seat)}是当前准备协议的首个编成席位；锁定后按协议交接给下一席。己方阵地节点 ${seatCapacity} 个，当前部署 ${count} / ${maxUnits}。`
+      : `${seatDisplayName(seat)}正在按准备协议完成编成；${seatDisplayName(otherSeat)}的角色、武器、整备与备用信息不会出现在本屏。己方阵地节点 ${seatCapacity} 个，当前部署 ${count} / ${maxUnits}。`));
     const countControls = el("div", "slot-controls");
     const minus = button("− 减少一人", () => {
       if (savedSlots.length <= 1) { prepNotice = "每方至少上场 1 人。"; render(); return; }
@@ -2724,7 +2726,7 @@ function renderPreparation() {
     const actions = el("div", "prep-actions");
     const unplacedCount = savedSlots.filter(slot => slot.cell == null).length;
     const lock = button(
-      seatNumber === 0 ? "锁定玩家一阵容，交给玩家二" : "锁定玩家二阵容，翻开双方阵容",
+      `锁定${seatDisplayName(seat)}阵容`,
       () => submitPreparation({ operation: "Lock", revision: view.revision }), "order"
     );
     lock.disabled = count < 1 || count > maxUnits || unplacedCount > 0;
