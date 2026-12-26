@@ -160,6 +160,7 @@ public sealed class OrderSkillKernelTests
             {
                 Assert.Equal("NotFeasible", resolved.FailureReason);
                 Assert.Equal("NotFeasible", resolved.Describe().OwnerExtra.Detail);
+                Assert.Null(resolved.Describe().Public.Detail);
             }
             Assert.DoesNotContain(events, e => e is DamageDealt or Healed or RandomResolved);
             Assert.NotEqual(before, DescribeState(match));
