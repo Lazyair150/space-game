@@ -410,7 +410,8 @@ public sealed class PreparationSessionTests
         AuthorityFixtures.Advance(authority);
         var runtimeOwner = authority.GetView(ViewerScope.Player0).OwnUnits!.Single();
         Assert.Contains(runtimeOwner.Domain!.Modules, item =>
-            item.DefinitionId == producer.DefinitionId && item.Installed);
+            item.DefinitionId == producer.DefinitionId && item.Installed
+            && item.RuntimeBlockReason == "BufferCapacityZero");
         Assert.Contains(runtimeOwner.Domain.DomainEvents, item =>
             item.Kind == ProjectedDomainEventKind.ProducerDeliveryBlocked
             && item.Detail == "BufferCapacityZero");
@@ -418,7 +419,8 @@ public sealed class PreparationSessionTests
             item.Kind == ProjectedDomainEventKind.WorkbenchRuntimeBlocked
             && item.Detail == "InvalidArgument");
         Assert.Contains(runtimeOwner.Domain.Modules, item =>
-            item.DefinitionId == workbench.DefinitionId && item.Installed && item.Enabled);
+            item.DefinitionId == workbench.DefinitionId && item.Installed && item.Enabled
+            && item.RuntimeBlockReason == "InvalidArgument");
     }
 
     [Fact]
