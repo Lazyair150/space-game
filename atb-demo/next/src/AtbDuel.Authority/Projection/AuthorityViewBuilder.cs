@@ -565,6 +565,7 @@ internal static class AuthorityViewBuilder
             {
                 ModuleId = blocked.Module.Value,
                 Buffered = blocked.Buffered,
+                Detail = blocked.Reason,
             },
             OrderMonitorRefreshedEvent refreshed => Base(ProjectedDomainEventKind.OrderMonitorRefreshed) with
             {
