@@ -343,13 +343,19 @@ try {
     const before = Number(numeric[1].value);
     numeric[1].value = String(before + 1);
     numeric[1].dispatchEvent(new Event("input", { bubbles: true }));
+    const jarStockInput = editor.querySelector('input[data-jar-shape-id="wood"][data-jar-liquid="Yin"]');
+    if (!jarStockInput) throw new Error("Five-shape JAR inventory editor is missing.");
+    jarStockInput.value = "1";
+    jarStockInput.dispatchEvent(new Event("input", { bubbles: true }));
     save.click();
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
       const current = await (await fetch("/api/state", { cache: "no-store" })).json();
       const character = current.characterCollection?.characters?.find(item => item.characterInstanceId === ${JSON.stringify(createdCharacter.id)});
-      if (character?.profile?.baseTick === before + 1) {
-        return { before, after: character.profile.baseTick, revision: current.preparation?.view?.revision };
+      if (character?.profile?.baseTick === before + 1
+        && character.profile.resourceWorld?.jarStocks?.some(stock =>
+          stock.shapeId === "wood" && stock.liquid === "Yin" && stock.count === 1)) {
+        return { before, after: character.profile.baseTick, revision: current.preparation?.view?.revision, jarStocks: character.profile.resourceWorld.jarStocks };
       }
       await sleep(100);
     }
@@ -360,10 +366,14 @@ try {
   await send("Page.reload");
   await new Promise(resolve => setTimeout(resolve, 600));
   const reloadedState = await (await fetch(baseUrl + "/api/state", { cache: "no-store" })).json();
-  const profileAfterReload = reloadedState.characterCollection?.characters
-    ?.find(item => item.characterInstanceId === createdCharacter.id)?.profile?.baseTick ?? null;
+  const reloadedCharacter = reloadedState.characterCollection?.characters
+    ?.find(item => item.characterInstanceId === createdCharacter.id);
+  const profileAfterReload = reloadedCharacter?.profile?.baseTick ?? null;
+  const jarsAfterReload = reloadedCharacter?.profile?.resourceWorld?.jarStocks ?? [];
   if (profileAfterReload !== profileEdit.after)
     throw new Error("Character intrinsic profile did not survive browser reload: " + profileAfterReload + " vs " + profileEdit.after);
+  if (!jarsAfterReload.some(stock => stock.shapeId === "wood" && stock.liquid === "Yin" && stock.count === 1))
+    throw new Error("Character five-shape JAR stock profile did not survive browser reload.");
   console.log("Character profile edit persisted: BaseTick " + profileEdit.before + " → " + profileEdit.after + ".");
 
   // ---- 3a. Transfer a second individual to the other seat without creating a replacement. ----

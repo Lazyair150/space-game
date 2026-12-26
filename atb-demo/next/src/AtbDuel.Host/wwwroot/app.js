@@ -2902,6 +2902,8 @@ function buildCharacterInstanceProfileEditor(prep, character, role, deployed) {
         input.type = "number";
         input.step = "1";
         input.min = "0";
+        input.dataset.jarShapeId = shape.id;
+        input.dataset.jarLiquid = liquid;
         input.value = String(existingStocks.get(shape.id + "|" + liquid) ?? 0);
         wrapper.appendChild(input);
         stockGrid.appendChild(wrapper);
