@@ -452,6 +452,20 @@ try {
       if (current.concepts?.ids?.battlefield === "duo") break;
       await sleep(100);
     }
+    const tempoCard = [...document.querySelectorAll(".concept-card")]
+      .find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("tempo"));
+    const tempoSelect = tempoCard?.querySelector("select");
+    if (!tempoSelect || ![...tempoSelect.options].some(option => option.value === "deterministic")) {
+      throw new Error("Deterministic tempo concept is unavailable for the 1v1 test.");
+    }
+    tempoSelect.value = "deterministic";
+    tempoSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state")).json();
+      if (current.concepts?.ids?.tempo === "deterministic") break;
+      await sleep(100);
+    }
 
     clickTopTab("部署与阵位");
     await sleep(500);
@@ -639,6 +653,20 @@ try {
     }
     if (current?.preparation?.view?.maxUnitsPerSide !== 2) {
       throw new Error("Asymmetric battlefield did not expose two Player 0 roster slots: " + JSON.stringify(current?.preparation?.view));
+    }
+    const tempoCard = [...document.querySelectorAll(".concept-card")]
+      .find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("tempo"));
+    const tempoSelect = tempoCard?.querySelector("select");
+    if (!tempoSelect || ![...tempoSelect.options].some(option => option.value === "deterministic")) {
+      throw new Error("Deterministic tempo concept is unavailable for the 2v1 test.");
+    }
+    tempoSelect.value = "deterministic";
+    tempoSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      current = await (await fetch("/api/state")).json();
+      if (current.concepts?.ids?.tempo === "deterministic") break;
+      await sleep(100);
     }
 
     clickTopTab("我的角色个体库");
