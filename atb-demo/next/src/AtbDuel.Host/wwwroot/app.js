@@ -2432,19 +2432,24 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
     : "请先选择角色个体，再显示符合其武器类型限制的候选。"));
   if (!editor.currentWeaponId) weaponFields.appendChild(absentBox("徒手：当前武器槽为空（不装备武器，合法）"));
   if (!editor.reserveWeaponId) weaponFields.appendChild(absentBox("备用武器槽为空（无隐藏预备，合法）"));
-  const weaponOptions = [{ value: "", label: "空手（不装备武器）" }].concat(compatibleWeapons.map((weapon) => ({ value: weapon.id, label: `${weapon.name}（${weapon.category}）` })));
-  // Keep an existing incompatible value visible but disabled, so the user can see and replace it
-  // rather than silently losing a saved selection while the server rejects the invalid setup.
-  for (const selectedId of [editor.currentWeaponId, editor.reserveWeaponId]) {
-    if (!selectedId || weaponOptions.some((option) => option.value === selectedId)) continue;
-    const incompatible = selectableWeapons.find((weapon) => weapon.id === selectedId);
-    if (incompatible) weaponOptions.push({
-      value: incompatible.id,
-      label: `${incompatible.name}（${incompatible.category} · 不兼容）`,
-      disabled: true,
-    });
-  }
-  const reserveOptions = weaponOptions;
+  const buildWeaponOptions = (selectedId) => {
+    const options = [{ value: "", label: "空手（不装备武器）" }].concat(
+      compatibleWeapons.map((weapon) => ({ value: weapon.id, label: `${weapon.name}（${weapon.category}）` }))
+    );
+    // Keep an existing incompatible value visible but disabled, so the user can see and replace it
+    // rather than silently losing a saved selection while the server rejects the invalid setup.
+    if (selectedId && !options.some((option) => option.value === selectedId)) {
+      const incompatible = selectableWeapons.find((weapon) => weapon.id === selectedId);
+      if (incompatible) options.push({
+        value: incompatible.id,
+        label: `${incompatible.name}（${incompatible.category} · 不兼容）`,
+        disabled: true,
+      });
+    }
+    return options;
+  };
+  const weaponOptions = buildWeaponOptions(editor.currentWeaponId);
+  const reserveOptions = buildWeaponOptions(editor.reserveWeaponId);
   const currentWeapon = selectableWeapons.find((weapon) => weapon.id === editor.currentWeaponId);
   const reserveWeapon = selectableWeapons.find((weapon) => weapon.id === editor.reserveWeaponId);
   if (currentWeapon && !allowedWeaponCategories.has(currentWeapon.category)) {
