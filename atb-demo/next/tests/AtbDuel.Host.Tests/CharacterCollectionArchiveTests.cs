@@ -82,6 +82,45 @@ public sealed class CharacterCollectionArchiveTests
     }
 
     [Fact]
+    [Fact]
+    public async Task Schema_four_character_archive_migrates_profiles_without_changing_instance_identity()
+    {
+        var path = NewPath("atb-archive-profile-migration-");
+        try
+        {
+            var baseline = await SeedArchiveAsync(path);
+            Transform(path, json =>
+            {
+                var node = JsonNode.Parse(json)!;
+                node["schemaVersion"] = 4;
+                foreach (var character in node["characters"]!.AsArray())
+                    character!.AsObject().Remove("profile");
+                return node.ToJsonString();
+            });
+
+            using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
+            var state = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
+            var migrated = JsonNode.Parse(File.ReadAllText(path))!;
+
+            Assert.Equal(5, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Equal(
+                baseline.OrderBy(id => id, StringComparer.Ordinal),
+                state!.CharacterCollection!.Characters
+                    .Select(character => character.CharacterInstanceId)
+                    .OrderBy(id => id, StringComparer.Ordinal));
+            Assert.All(state.CharacterCollection.Characters, character =>
+            {
+                Assert.NotNull(character.Profile);
+                Assert.True(character.Profile!.BaseTick > 0);
+                Assert.True(character.Profile.MaxHp > 0);
+            });
+        }
+        finally
+        {
+            Delete(path);
+        }
+    }
+
     public async Task Unsupported_schema_preserves_archive_and_starts_with_in_memory_starters()
     {
         var path = NewPath("atb-archive-schema-");
