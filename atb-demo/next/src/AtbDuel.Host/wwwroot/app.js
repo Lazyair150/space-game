@@ -3805,6 +3805,11 @@ function updateBattleControls() {
   if (resultNew) resultNew.disabled = isPublicView();
   const importTranscript = $("importReplayBtn");
   if (importTranscript) importTranscript.disabled = isPublicView();
+  if (isPublicView()) {
+    $("actionPanel")?.querySelectorAll("button, input, select, textarea").forEach(control => {
+      control.disabled = true;
+    });
+  }
 }
 
 function renderTelemetry() {
