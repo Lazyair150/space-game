@@ -251,15 +251,18 @@ internal sealed class PlayerCharacterCollectionStore
 
     public void RemoveSkillInstance(string characterInstanceId, SkillInstanceId skillInstanceId)
     {
-        if (string.IsNullOrWhiteSpace(characterInstanceId)
-            || !_characters.TryGetValue(characterInstanceId, out var character))
+        if (!_characters.TryGetValue(characterInstanceId, out var character))
             throw new InvalidOperationException($"Character '{characterInstanceId}' does not exist in the collection.");
-        var library = GetSkillInventory(character.Owner);
-        if (!library.Contains(skillInstanceId))
-            throw new InvalidOperationException($"Skill instance '{skillInstanceId}' is not in the owning seat inventory.");
+        RemoveSkillInstance(character.Owner, skillInstanceId);
+    }
 
-        SaveSkillInventory(character.Owner, library.Remove(skillInstanceId));
-        foreach (var owned in _characters.Values.Where(item => item.Owner == character.Owner).ToArray())
+    public void RemoveSkillInstance(PlayerSide owner, SkillInstanceId skillInstanceId)
+    {
+        var library = GetSkillInventory(owner);
+        if (!library.Contains(skillInstanceId))
+            throw new InvalidOperationException($"Skill instance '{skillInstanceId}' is not in the {owner} inventory.");
+        SaveSkillInventory(owner, library.Remove(skillInstanceId));
+        foreach (var owned in _characters.Values.Where(item => item.Owner == owner).ToArray())
         {
             if (owned.Loadout is not { } loadout)
                 continue;
