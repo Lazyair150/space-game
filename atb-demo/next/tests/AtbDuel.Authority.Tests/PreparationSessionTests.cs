@@ -486,11 +486,31 @@ public sealed class PreparationSessionTests
         var configured = session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, scroll.Id.Value, [order]);
         Assert.True(configured.Accepted, configured.Reject.ToString());
 
+        var producerDefinition = new ProducerModuleDefinition(
+            "producer-scroll-transfer",
+            1,
+            ProducerOutputKind.Jar,
+            1,
+            8,
+            world.Shape,
+            world.Liquid);
+        var workbenchDefinition = new WorkbenchModuleDefinition(
+            "workbench-scroll-transfer",
+            WorkbenchSlot.Main,
+            8,
+            8,
+            [world.Shape],
+            [],
+            [world.Liquid],
+            world.Liquid,
+            0);
         var selection = new PreparationSlotSelection(
             role.Id,
             0,
             weapon.Id,
             null,
+            Producers: [new PreparationProducerSelection("producer-scroll-transfer", producerDefinition)],
+            Workbenches: [new PreparationWorkbenchSelection("workbench-scroll-transfer", workbenchDefinition)],
             CharacterInstanceId: sourceCharacterId,
             CurrentWeaponInstanceId: "weapon-scroll-source",
             CharacterSkillInstanceIds: [scroll.Id.Value],
