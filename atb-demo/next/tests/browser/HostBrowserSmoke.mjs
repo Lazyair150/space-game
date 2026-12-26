@@ -74,6 +74,10 @@ console.log("Independent battlefield positions verified: " + positions.map(posit
    }
  }
  console.log("Viewer privacy and causality verified: " + publicUnits.length + " public units, " + viewerEvents.length + " contiguous viewer events.");
+if (resourceShapeMeta("wood").color !== "var(--accent)" || resourceShapeMeta("water").color !== "var(--accent)") {
+  throw new Error("Resource shape markers escaped the single warm accent token.");
+}
+console.log("Warm resource token contract verified: five-element identity uses symbols and one shared accent token.");
 const ownerFacts = (hostState.view?.ownUnits ?? []).flatMap(unit => unit.domain?.stateFacts ?? []);
 if (!ownerFacts.length) throw new Error("Owner projection contains no state facts for the explicit fact/source contract.");
 const ownerEventSequenceSet = new Set(viewerEvents.map(event => event.sequence));

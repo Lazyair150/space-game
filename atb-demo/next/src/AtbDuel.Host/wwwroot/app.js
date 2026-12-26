@@ -935,19 +935,21 @@ function appendOntologyDetails(root, own) {
 }
 
 const RESOURCE_ZONE_LABELS = ["资源区", "主工作台", "副工作台", "订单区"];
+// Shape identity is carried by symbols, not a second element-specific color palette.
+// The single warm accent token keeps resource visuals inside the site's design language.
 const RESOURCE_SHAPE_VISUALS = {
-  "木": { symbol: "◆", color: "#22c55e" },
-  "火": { symbol: "▲", color: "#ef4444" },
-  "土": { symbol: "■", color: "#d97706" },
-  "金": { symbol: "✦", color: "#eab308" },
-  "水": { symbol: "●", color: "#3b82f6" },
+  "木": { symbol: "◆", color: "var(--accent)" },
+  "火": { symbol: "▲", color: "var(--accent)" },
+  "土": { symbol: "■", color: "var(--accent)" },
+  "金": { symbol: "✦", color: "var(--accent)" },
+  "水": { symbol: "●", color: "var(--accent)" },
 };
 const RESOURCE_SHAPE_VISUALS_BY_ID = {
-  wood: { symbol: "◆", color: "#22c55e" },
-  fire: { symbol: "▲", color: "#ef4444" },
-  earth: { symbol: "■", color: "#d97706" },
-  metal: { symbol: "✦", color: "#eab308" },
-  water: { symbol: "●", color: "#3b82f6" },
+  wood: { symbol: "◆", color: "var(--accent)" },
+  fire: { symbol: "▲", color: "var(--accent)" },
+  earth: { symbol: "■", color: "var(--accent)" },
+  metal: { symbol: "✦", color: "var(--accent)" },
+  water: { symbol: "●", color: "var(--accent)" },
 };
 
 function resourceZoneLabel(zone) {
@@ -958,7 +960,7 @@ function resourceShapeMeta(shape) {
   const text = String(shape ?? "");
   return RESOURCE_SHAPE_VISUALS[text]
     ?? RESOURCE_SHAPE_VISUALS_BY_ID[text]
-    ?? { symbol: "◇", color: "#7dd3fc" };
+    ?? { symbol: "◇", color: "var(--muted)" };
 }
 
 function resourceLiquidClass(liquid) {
