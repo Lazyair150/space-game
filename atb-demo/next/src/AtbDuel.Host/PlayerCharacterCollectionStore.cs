@@ -606,6 +606,7 @@ internal sealed class PlayerCharacterCollectionStore
         if (document.SchemaVersion == CurrentSchemaVersion)
         {
             var loadedWeaponOwners = new HashSet<PlayerSide>();
+            var claimedWeaponInstanceIds = new HashSet<WeaponInstanceId>();
             foreach (var persisted in document.SeatWeaponInventories ?? [])
             {
                 if (persisted is null || !Enum.IsDefined(persisted.Owner) || !loadedWeaponOwners.Add(persisted.Owner))
@@ -619,6 +620,7 @@ internal sealed class PlayerCharacterCollectionStore
                 {
                     if (weapon is null
                         || string.IsNullOrWhiteSpace(weapon.InstanceId)
+                        || !claimedWeaponInstanceIds.Add(new WeaponInstanceId(weapon.InstanceId))
                         || !_weaponDefinitions.TryGetValue(weapon.DefinitionId, out var definition))
                     {
                         PreserveArchive("archive.weaponInstance.unknownOrInvalid");
