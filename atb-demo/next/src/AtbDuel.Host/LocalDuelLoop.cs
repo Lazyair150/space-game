@@ -40,6 +40,8 @@ public sealed class LocalDuelLoop : IDisposable
 
     public HostStateDto GetState() => Invoke(service => service.GetState());
 
+    public HostStateDto GetSpectatorState() => Invoke(service => service.GetSpectatorState());
+
     public HostStateDto Reset(ulong? seed) => Invoke(service => service.Reset(seed));
 
     public HostStateDto CreateCharacter(HostCharacterCreateRequest request) => Invoke(service => service.CreateCharacter(request));

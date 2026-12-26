@@ -22,6 +22,32 @@ internal sealed record HostSessionState(
 /// </summary>
 internal static class HostStateSnapshotter
 {
+    public static HostStateDto SnapshotSpectator(HostSessionState state)
+    {
+        var session = state.Session
+            ?? throw new InvalidOperationException("A spectator battle view is available only after the battle has started.");
+        var spectator = session.GetView(ViewerScope.Spectator);
+        var publicPending = spectator.Battle.Units.FirstOrDefault(
+            unit => unit.UnitId == spectator.Battle.PendingUnitId);
+        return new HostStateDto(
+            spectator,
+            session.GetEventsAfter(ViewerScope.Spectator, 0),
+            false,
+            state.Seed,
+            state.AiNote,
+            null,
+            null,
+            null,
+            [],
+            null,
+            state.HotSeat,
+            state.ActiveSeat,
+            publicPending?.Side,
+            BuildTelemetry(session, ViewerScope.Spectator),
+            null,
+            HostConceptCatalog.StateOf(state.Concepts));
+    }
+
     public static (HostStateDto State, string? EffectiveDraftId) Snapshot(HostSessionState state)
     {
         if (state.Session is null)

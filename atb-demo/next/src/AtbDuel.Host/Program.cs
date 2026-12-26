@@ -142,7 +142,27 @@ app.MapGet("/api/meta", (HostContentRuntime content) => Results.Ok(new HostMetaD
         content.Document.Roles.Select(role => new HostCatalogRoleDto(role.Id, role.Name)).ToArray()),
     HostConceptCatalog.Descriptors)));
 
-app.MapGet("/api/state", (LocalDuelLoop host) => Results.Ok(host.GetState()));
+app.MapGet("/api/state", (string? viewer, LocalDuelLoop host) =>
+{
+    if (string.IsNullOrWhiteSpace(viewer))
+    {
+        return Results.Ok(host.GetState());
+    }
+
+    if (!string.Equals(viewer, "Spectator", StringComparison.OrdinalIgnoreCase))
+    {
+        return Results.BadRequest(new { error = "Only the read-only Spectator viewer can be selected explicitly." });
+    }
+
+    try
+    {
+        return Results.Ok(host.GetSpectatorState());
+    }
+    catch (InvalidOperationException exception)
+    {
+        return Results.Conflict(new { error = exception.Message });
+    }
+});
 
 app.MapGet("/api/replay", (LocalDuelLoop host) =>
 {

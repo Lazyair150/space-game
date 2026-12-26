@@ -90,6 +90,19 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
+    public HostStateDto GetSpectatorState()
+    {
+        lock (_gate)
+        {
+            if (_session is null)
+            {
+                throw new InvalidOperationException("A spectator battle view is available only after the battle has started.");
+            }
+
+            return HostStateSnapshotter.SnapshotSpectator(CurrentState());
+        }
+    }
+
     public HostStateDto Reset(ulong? seed)
     {
         lock (_gate)
