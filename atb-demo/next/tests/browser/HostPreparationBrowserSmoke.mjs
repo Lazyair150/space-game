@@ -606,6 +606,13 @@ try {
     if (p1State.characterCollection?.owner !== "Player1" || p1Character.roleId !== transferCandidate.roleId) {
       throw new Error("Cross-seat transfer changed the owner or role prototype: " + JSON.stringify({ owner: p1State.characterCollection?.owner, character: p1Character }));
     }
+    const receivedCard = [...document.querySelectorAll(".character-owned-card")]
+      .find(node => node.textContent.includes(transferCandidate.id));
+    const transferBack = [...(receivedCard?.querySelectorAll("button") ?? [])]
+      .find(node => node.textContent.includes("移交至玩家一"));
+    if (!transferBack || !transferBack.disabled) {
+      throw new Error("The receiving seat must not transfer the individual back after the source seat has locked.");
+    }
     const transferTranscript = await (await fetch("/api/session/export")).json();
     if (!(transferTranscript.operations ?? []).some(operation =>
       operation.op === "collection.transfer"
