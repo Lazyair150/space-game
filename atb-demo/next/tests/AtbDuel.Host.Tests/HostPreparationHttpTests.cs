@@ -713,18 +713,6 @@ public sealed class HostPreparationHttpTests
         }
         File.WriteAllText(collectionPath, document.ToJsonString());
 
-        using (var archive = JsonDocument.Parse(File.ReadAllText(collectionPath)))
-        {
-            var root = archive.RootElement;
-            Assert.Equal(8, root.GetProperty("schemaVersion").GetInt32());
-            var persistedWeaponIds = root.GetProperty("seatWeaponInventories").EnumerateArray()
-                .SelectMany(inventory => inventory.GetProperty("instances").EnumerateArray())
-                .Select(instance => instance.GetProperty("instanceId").GetString())
-                .ToHashSet(StringComparer.Ordinal);
-            Assert.Contains(currentWeaponInstanceId, persistedWeaponIds);
-            Assert.Contains(reserveWeaponInstanceId, persistedWeaponIds);
-        }
-
         using (var secondHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath))
         using (var secondClient = secondHost.Client)
         {
@@ -797,6 +785,18 @@ public sealed class HostPreparationHttpTests
             reserveWeaponInstanceId = profile.Loadout.ReserveWeaponInstanceId;
             characterSkillReferences = profile.Loadout.CharacterSkillInstanceIds?.ToArray() ?? [];
             Assert.Equal(characterSkillIds, characterSkillReferences);
+        }
+
+        using (var archive = JsonDocument.Parse(File.ReadAllText(collectionPath)))
+        {
+            var root = archive.RootElement;
+            Assert.Equal(8, root.GetProperty("schemaVersion").GetInt32());
+            var persistedWeaponIds = root.GetProperty("seatWeaponInventories").EnumerateArray()
+                .SelectMany(inventory => inventory.GetProperty("instances").EnumerateArray())
+                .Select(instance => instance.GetProperty("instanceId").GetString())
+                .ToHashSet(StringComparer.Ordinal);
+            Assert.Contains(currentWeaponInstanceId, persistedWeaponIds);
+            Assert.Contains(reserveWeaponInstanceId, persistedWeaponIds);
         }
 
         using (var secondHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath))
