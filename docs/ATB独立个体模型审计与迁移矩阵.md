@@ -431,3 +431,20 @@ RoleInstance 没有覆盖角色基础攻击、基础节拍、资源区初始容�
 5. 追踪 ArmorIds 与 WeaponInstanceId 从准备选择到 AuthoritySetup/Transcript 的序列化链；确认转录目前保存的是模板/派生 ID 还是完整实例快照。
 6. 基于上述证据补全最终差异矩阵，再开始统一库存 schema 设计与迁移实现。
 
+
+
+### 8.6 资源域容量与 Yin/Yang/JAR 语义的进一步证据
+
+- `RoleWorldConstructDefinition` 当前字段为 `Shape`、`Liquid`、`ResourceZoneInitialCapacity`，并带 Producer/Workbench 默认模板。
+- `CharacterResourceProfile` 当前仅持久化一个 `ShapeId`、一个 `Liquid` 和 `ResourceZoneInitialCapacity`。这三个值属于角色实例化的资源域基础配置，不等同于运行时资源库存。
+- `CharacterDomainSetup` 的实际运行时字段分别为 `ResourceAcceptedLiquids`、`ResourceJarCapacity`、`ResourceLiquidCapacity`、`InitialResourceLiquid`、`InitialResourceLiquidCount`。默认允许 Yin 与 Yang 两种液性；JAR 容量和液体容量目前都默认取角色 World 的 ResourceZoneInitialCapacity；初始液体默认为 Empty、初始数量默认为 0。
+- `CharacterDomain.ValidateSetup` 校验 JarCapacity 与 LiquidCapacity 必须为正数；AcceptedLiquids 必须非空、唯一且只能是 Yin/Yang；初始液体数量不能超过 LiquidCapacity；初始液体必须是合法液性并且被接受。
+- 因此当前“阴阳”在资源域中首先是液性（LiquidKind）语义，而不是角色拥有的两个可编辑战斗属性；当前“JAR”是 ShapeCatalog 中的形状/资源类型标签，不能据此声称角色已有五种 JAR 的独立数量库存。五种形状与数量库存/允许种类/初始库存之间的完整关系尚未被角色 Profile 持久化。
+- 需要在下一轮模型设计中明确：用户所说的“五行（JAR）”究竟要求角色 Profile 编辑五种 Shape 的可用范围、初始库存，还是只定义角色资源域接受的资源类别。代码当前不足以替用户作出这个语义决定；在确认前不能将 ShapeId 单字段扩展成虚构的相生相克或五行数值机制。
+
+### 8.7 TickTarget 计算追踪状态
+
+- 已确认 `WeaponCompiler.ToKernelProfile` 将 WeaponDefinition.TickModifier 编入 Kernel WeaponProfile；Authority 的 UnitSeed 同时接收角色 BaseTick 与武器 Profile。
+- `AuthoritySession` 的初始编译会从角色 Profile 派生 effective RoleCoreDefinition，再将其 BaseTick 传入 Kernel 单位。
+- 尚未从当前已读取文件中定位 Kernel 内 TickTarget 的最终公式和武器切换后的重算路径。该项仍列为阶段 0 未完成，不在此文档猜测公式。
+
