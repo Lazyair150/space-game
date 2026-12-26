@@ -10,14 +10,16 @@ public sealed class V3DomainBackendTests
         int capacity = 4,
         IReadOnlyList<LiquidKind>? accepted = null,
         LiquidKind initialLiquid = LiquidKind.Empty,
-        int initialCount = 0)
+        int initialCount = 0,
+        IReadOnlyList<CharacterInitialJar>? initialJars = null)
         => DomainFixtures.Setup(
             role: DomainFixtures.Role(capacity: capacity),
             jarCapacity: capacity,
             liquidCapacity: capacity,
             accepted: accepted ?? [LiquidKind.Yin, LiquidKind.Yang],
             initialLiquid: initialLiquid,
-            initialCount: initialCount);
+            initialCount: initialCount,
+            initialJars: initialJars);
 
     private static OrderModuleDefinition Order(string shape = "wood", LiquidKind liquid = LiquidKind.Yin, int count = 1)
         => DomainFixtures.Order("order-v3", (shape, liquid, count));
@@ -52,6 +54,32 @@ public sealed class V3DomainBackendTests
         Assert.Equal(2, afterTick2.JarCount);
         Assert.Contains(afterTick2.LiquidStocks, s => s.Liquid == LiquidKind.Yang && s.Count == 2);
         Assert.True(afterTick2.BackendVersion > initial.BackendVersion);
+    }
+
+    [Fact]
+    public void Character_domain_bootstraps_mixed_five_shape_jars_with_yin_yang_and_empty_liquids()
+    {
+        var initialJars = new[]
+        {
+            new CharacterInitialJar(DomainFixtures.Wood, LiquidKind.Yin),
+            new CharacterInitialJar(DomainFixtures.Fire, LiquidKind.Yang),
+            new CharacterInitialJar(DomainFixtures.Earth, LiquidKind.Empty),
+            new CharacterInitialJar(DomainFixtures.Metal, LiquidKind.Yin),
+            new CharacterInitialJar(DomainFixtures.Water, LiquidKind.Yang),
+        };
+        using var domain = CharacterDomain.Create(
+            Setup(capacity: 5, initialJars: initialJars),
+            V3DomainBackendFactory.Default);
+
+        var snapshot = domain.CaptureResourceDetails()!;
+        var resource = snapshot.Zones.Single(zone => zone.Zone == 0);
+        Assert.Equal(5, domain.CaptureResource().JarCount);
+        Assert.Equal(
+            new[] { "earth", "fire", "metal", "water", "wood" },
+            resource.Jars.Select(jar => jar.Shape).OrderBy(shape => shape, StringComparer.Ordinal));
+        Assert.Contains(resource.Jars, jar => jar.Liquid == (int)LiquidKind.Empty);
+        Assert.Contains(resource.Jars, jar => jar.Liquid == (int)LiquidKind.Yin);
+        Assert.Contains(resource.Jars, jar => jar.Liquid == (int)LiquidKind.Yang);
     }
 
     [Fact]

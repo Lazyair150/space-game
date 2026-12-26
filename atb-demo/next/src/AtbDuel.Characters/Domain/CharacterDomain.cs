@@ -975,6 +975,17 @@ public sealed class CharacterDomain : IDisposable
         {
             throw new ArgumentException("Initial resource liquid must be an accepted Yin/Yang liquid.");
         }
+
+        var initialJars = setup.InitialJars ?? [];
+        if (initialJars.Count > setup.ResourceJarCapacity)
+            throw new ArgumentException("Initial JAR inventory exceeds resource-zone jar capacity.");
+        foreach (var jar in initialJars)
+        {
+            if (jar is null || !setup.Shapes.Contains(jar.Shape) || !LiquidSemantics.IsValidJarLiquid(jar.Liquid))
+                throw new ArgumentException("Initial JAR inventory contains an unknown shape or invalid liquid state.");
+            if (jar.Liquid != LiquidKind.Empty && !seen.Contains(jar.Liquid))
+                throw new ArgumentException("Initial JAR liquid must be accepted by the character resource zone.");
+        }
     }
 
     private static void EnsureValid(IReadOnlyList<ContentError> errors)

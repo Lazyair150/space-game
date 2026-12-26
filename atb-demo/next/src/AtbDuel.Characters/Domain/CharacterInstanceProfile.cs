@@ -63,9 +63,36 @@ public sealed record CharacterInstanceProfile(
                 throw new ArgumentException("Character resource liquid must be Yin or Yang.");
             if (ResourceWorld.ResourceZoneInitialCapacity < 0)
                 throw new ArgumentException("Character resource-zone capacity cannot be negative.");
+            if (ResourceWorld.JarStocks is { } jarStocks)
+            {
+                var seenStocks = new HashSet<(string ShapeId, LiquidKind Liquid)>();
+                long totalJars = 0;
+                foreach (var stock in jarStocks)
+                {
+                    if (stock is null
+                        || string.IsNullOrWhiteSpace(stock.ShapeId)
+                        || !shapes.Contains(new ShapeId(stock.ShapeId)))
+                        throw new ArgumentException("Character JAR stock references an unknown shape.");
+                    if (!Enum.IsDefined(stock.Liquid))
+                        throw new ArgumentException("Character JAR stock liquid is invalid.");
+                    if (stock.Count <= 0)
+                        throw new ArgumentException("Character JAR stock counts must be positive; omit zero-count entries.");
+                    if (!seenStocks.Add((stock.ShapeId, stock.Liquid)))
+                        throw new ArgumentException("Character JAR stock entries must have unique shape/liquid pairs.");
+                    totalJars += stock.Count;
+                }
+                if (totalJars > ResourceWorld.ResourceZoneInitialCapacity)
+                    throw new ArgumentException("Initial JAR stock exceeds the character resource-zone capacity.");
+            }
         }
 
-        return this with { WeaponCategories = Array.AsReadOnly(categories) };
+        return this with
+        {
+            WeaponCategories = Array.AsReadOnly(categories),
+            ResourceWorld = ResourceWorld is null || ResourceWorld.JarStocks is null
+                ? ResourceWorld
+                : ResourceWorld with { JarStocks = Array.AsReadOnly(ResourceWorld.JarStocks.ToArray()) },
+        };
     }
 
     /// <summary>Creates the effective role value consumed by Authority without mutating the template.</summary>
@@ -97,7 +124,15 @@ public sealed record CharacterInstanceProfile(
 }
 
 /// <summary>Per-character resource-domain configuration; shapes are JAR labels, not extra combat mechanics.</summary>
+/// <summary>One initial JAR stock entry. Count is the number of physical jars of this type and liquid.</summary>
+public sealed record CharacterJarStock(string ShapeId, LiquidKind Liquid, int Count);
+
+/// <summary>
+/// Per-character resource-domain configuration. ShapeId/Liquid remain the legacy primary
+/// transfer identity; JarStocks independently describe the mixed initial inventory.
+/// </summary>
 public sealed record CharacterResourceProfile(
     string ShapeId,
     LiquidKind Liquid,
-    int ResourceZoneInitialCapacity);
+    int ResourceZoneInitialCapacity,
+    IReadOnlyList<CharacterJarStock>? JarStocks = null);

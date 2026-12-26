@@ -47,7 +47,12 @@ public sealed class V3DomainBackend : IPreviewForkableCharacterDomainBackend, IC
         var options = new V3WorldOptions(
             MainWorkbench: null,
             SecondaryWorkbench: null,
-            InitialJars: null,
+            InitialJars: (setup.InitialJars ?? [])
+                .Select((jar, index) => new V3InitialJar(
+                    V3Zone.Resource,
+                    new V3JarType(ShapeName(jar.Shape), ToV3Liquid(jar.Liquid)),
+                    ResourceWorldIdentity.Derive("initial-jar", _worldId, index, jar.Shape.Value, jar.Liquid)))
+                .ToArray(),
             InitialResourceLiquidType: ToV3Liquid(setup.InitialResourceLiquid),
             InitialResourceLiquidCount: setup.InitialResourceLiquidCount,
             ResourceJarCapacity: setup.ResourceJarCapacity,

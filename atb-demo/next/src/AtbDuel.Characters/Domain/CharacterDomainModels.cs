@@ -342,6 +342,9 @@ public sealed record OrderMacroResult(
     OrderExecutionView? Execution);
 
 /// <summary>Bootstrap configuration of one character domain.</summary>
+/// <summary>One physical JAR placed in the character resource zone at battle bootstrap.</summary>
+public sealed record CharacterInitialJar(ShapeId Shape, LiquidKind Liquid);
+
 public sealed record CharacterDomainSetup(
     CharacterDomainId Id,
     RoleCoreDefinition Role,
@@ -350,7 +353,8 @@ public sealed record CharacterDomainSetup(
     int ResourceJarCapacity,
     int ResourceLiquidCapacity,
     LiquidKind InitialResourceLiquid,
-    int InitialResourceLiquidCount)
+    int InitialResourceLiquidCount,
+    IReadOnlyList<CharacterInitialJar>? InitialJars = null)
 {
     /// <summary>
     /// Defaults: capacities come from the public role attribute; accepted liquids default to
@@ -365,7 +369,8 @@ public sealed record CharacterDomainSetup(
         int? resourceJarCapacity = null,
         int? resourceLiquidCapacity = null,
         LiquidKind initialResourceLiquid = LiquidKind.Empty,
-        int initialResourceLiquidCount = 0)
+        int initialResourceLiquidCount = 0,
+        IReadOnlyList<CharacterInitialJar>? initialJars = null)
         => new(
             id,
             role,
@@ -376,5 +381,6 @@ public sealed record CharacterDomainSetup(
             resourceLiquidCapacity ?? role.World?.ResourceZoneInitialCapacity
                 ?? throw new InvalidOperationException($"Role '{role.Id}' has no resource world construct and cannot own a character domain."),
             initialResourceLiquid,
-            initialResourceLiquidCount);
+            initialResourceLiquidCount,
+            initialJars);
 }

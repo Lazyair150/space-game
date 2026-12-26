@@ -994,7 +994,17 @@ public sealed class PreparationSession
                                 domainId,
                                 effectiveRole,
                                 _content.Shapes,
-                                resourceAcceptedLiquids: [effectiveRole.World.Liquid]),
+                                resourceAcceptedLiquids: initialJarStocks
+                                    .Where(stock => stock.Liquid is LiquidKind.Yin or LiquidKind.Yang)
+                                    .Select(stock => stock.Liquid)
+                                    .Append(effectiveRole.World.Liquid)
+                                    .Distinct()
+                                    .ToArray(),
+                                initialJars: initialJarStocks
+                                    .SelectMany(stock => Enumerable.Repeat(
+                                        new CharacterInitialJar(new ShapeId(stock.ShapeId), stock.Liquid),
+                                        stock.Count))
+                                    .ToArray()),
                     });
                 }
             }
@@ -1021,9 +1031,9 @@ public sealed class PreparationSession
                 var characterIndividualId = selection.CharacterInstanceId
                     ?? throw new InvalidOperationException("A deployed character composition is missing its persistent individual identity.");
                 var role = _roles[selection.RoleId];
-                var effectiveRole = _characterProfiles[seatIndex].TryGetValue(characterIndividualId, out var profile)
-                    ? profile.ApplyTo(role)
-                    : role;
+                _characterProfiles[seatIndex].TryGetValue(characterIndividualId, out var characterProfile);
+                var effectiveRole = characterProfile is not null ? characterProfile.ApplyTo(role) : role;
+                var initialJarStocks = characterProfile?.ResourceWorld?.JarStocks ?? [];
                 // Resource modules are independent configuration individuals. A role without a
                 // resource domain may still own and persist them, but there is no runtime domain
                 // into which they can be installed. Keep the configuration in the collection and

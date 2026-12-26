@@ -2781,6 +2781,7 @@ function buildCharacterInstanceProfileEditor(prep, character, role, deployed) {
       shapeId: prepShapeId(role.world.shape),
       liquid: role.world.liquid ?? role.liquid ?? "Yin",
       resourceZoneInitialCapacity: role.world.resourceZoneInitialCapacity ?? 0,
+      jarStocks: [],
     } : null,
   };
   const editor = el("details", "detail-disclosure character-instance-profile-editor");
@@ -2833,6 +2834,7 @@ function buildCharacterInstanceProfileEditor(prep, character, role, deployed) {
       shapeId: prepShapeId(role.world.shape),
       liquid: role.world.liquid ?? role.liquid ?? "Yin",
       resourceZoneInitialCapacity: role.world.resourceZoneInitialCapacity ?? 0,
+      jarStocks: [],
     };
     const enableLabel = el("label", "field-label", "启用个体资源区");
     const enableWorld = document.createElement("input");
@@ -2874,6 +2876,30 @@ function buildCharacterInstanceProfileEditor(prep, character, role, deployed) {
     capacityInput.value = String(currentWorld.resourceZoneInitialCapacity ?? 0);
     capacityLabel.appendChild(capacityInput);
     worldFields.appendChild(capacityLabel);
+
+    const stockSection = el("section", "loadout-item");
+    stockSection.appendChild(el("strong", "", "五种 JAR 初始库存"));
+    stockSection.appendChild(el("div", "loadout-sub", "分别设置木、火、土、金、水 JAR 的阴液、阳液和空罐数量。总数不得超过资源区初始容量；0 项不会写入库存。"));
+    const stockGrid = el("div", "character-create-fields");
+    const existingStocks = new Map((currentWorld.jarStocks ?? []).map(stock => [
+      stock.shapeId + "|" + stock.liquid, stock.count,
+    ]));
+    const jarStockInputs = [];
+    for (const shape of prep.shapes ?? []) {
+      for (const [liquid, liquidName] of [["Yin", "阴液"], ["Yang", "阳液"], ["Empty", "空罐"]]) {
+        const wrapper = el("label", "field-label", shape.name + " JAR · " + liquidName);
+        const input = document.createElement("input");
+        input.type = "number";
+        input.step = "1";
+        input.min = "0";
+        input.value = String(existingStocks.get(shape.id + "|" + liquid) ?? 0);
+        wrapper.appendChild(input);
+        stockGrid.appendChild(wrapper);
+        jarStockInputs.push({ shapeId: shape.id, liquid, input });
+      }
+    }
+    stockSection.appendChild(stockGrid);
+    worldFields.appendChild(stockSection);
     resourceSection.appendChild(worldFields);
     const syncWorld = () => { worldFields.hidden = !enableWorld.checked; };
     enableWorld.addEventListener("change", syncWorld);
@@ -2883,6 +2909,13 @@ function buildCharacterInstanceProfileEditor(prep, character, role, deployed) {
       shapeId: shapeSelect.value,
       liquid: liquidSelect.value,
       resourceZoneInitialCapacity: Number(capacityInput.value),
+      jarStocks: jarStockInputs
+        .filter(item => Number(item.input.value) > 0)
+        .map(item => ({
+          shapeId: item.shapeId,
+          liquid: item.liquid,
+          count: Number(item.input.value),
+        })),
     } : null;
   } else {
     editor.appendChild(absentBox("该角色原型没有资源域构造定义；当前保留无资源域状态，不能在个体编辑中凭空创建生产器/工作台体系。"));
@@ -2911,6 +2944,16 @@ function buildCharacterInstanceProfileEditor(prep, character, role, deployed) {
       prepNotice = "资源区容量必须是大于或等于 0 的整数。";
       render();
       return;
+    }
+    if (nextProfile.resourceWorld) {
+      const invalidStock = nextProfile.resourceWorld.jarStocks.some(stock =>
+        !Number.isInteger(stock.count) || stock.count <= 0);
+      const totalJars = nextProfile.resourceWorld.jarStocks.reduce((sum, stock) => sum + stock.count, 0);
+      if (invalidStock || totalJars > nextProfile.resourceWorld.resourceZoneInitialCapacity) {
+        prepNotice = "五种 JAR 的初始库存必须填写正整数，且总数不能超过资源区初始容量。";
+        render();
+        return;
+      }
     }
     try {
       busy = true;

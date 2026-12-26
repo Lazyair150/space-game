@@ -37,7 +37,8 @@ internal static class DomainFixtures
         int? jarCapacity = null,
         int? liquidCapacity = null,
         LiquidKind initialLiquid = LiquidKind.Empty,
-        int initialCount = 0)
+        int initialCount = 0,
+        IReadOnlyList<CharacterInitialJar>? initialJars = null)
         => CharacterDomainSetup.ForRole(
             id ?? new CharacterDomainId(1),
             role ?? Role(),
@@ -46,7 +47,8 @@ internal static class DomainFixtures
             jarCapacity,
             liquidCapacity,
             initialLiquid,
-            initialCount);
+            initialCount,
+            initialJars);
 
     public static ProducerModuleDefinition Producer(
         string shape = "wood",
