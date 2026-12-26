@@ -801,6 +801,61 @@ public sealed class PreparationSessionTests
     }
 
     [Fact]
+    public void Draft_view_exposes_authority_computed_effective_attributes_and_individual_sources()
+    {
+        var pack = Pack.Value;
+        var role = pack.Roles.First(item => item.WeaponCategories.Count > 0);
+        var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        var armor = pack.Armors.First(item => item.PhysicalArmor > 0 && item.MagicArmor == 0);
+        var session = PreparationSession.Create(pack, 991UL);
+        var characterProfile = CharacterInstanceProfile.FromDefinition(role) with
+        {
+            BaseTick = role.BaseTick + 7,
+            PhysicalAttack = role.PhysicalAttack + 5,
+        };
+        var weaponProfile = WeaponInstanceProfile.FromDefinition(weapon) with
+        {
+            Name = "Preview weapon individual",
+            TickModifier = weapon.TickModifier + 4,
+        };
+        var armorProfile = ArmorInstanceProfile.FromDefinition(armor) with
+        {
+            Name = "Preview armor individual",
+            PhysicalArmor = armor.PhysicalArmor + 13,
+        };
+
+        session.RegisterCharacterProfile(PlayerSide.Player0, "character-preview", role.Id, characterProfile);
+        session.RegisterWeaponProfile(PlayerSide.Player0, "weapon-preview", weapon, weaponProfile);
+        session.RegisterArmorProfile(PlayerSide.Player0, "armor-preview", armor, armorProfile);
+
+        var saved = session.SetSlot(PlayerSide.Player0, session.Revision, 0, new PreparationSlotSelection(
+            role.Id,
+            0,
+            weapon.Id,
+            null,
+            CharacterInstanceId: "character-preview",
+            CurrentWeaponInstanceId: "weapon-preview",
+            ArmorInstanceIds: ["armor-preview"]));
+        Assert.True(saved.Accepted, saved.Reject.ToString());
+
+        var preview = Assert.IsType<PreparationEffectiveAttributesView>(
+            session.GetCurrentView().DraftSlots[0].EffectiveAttributes);
+        Assert.Equal("character-preview", preview.CharacterInstanceId);
+        Assert.Equal(characterProfile.MaxHp, preview.MaxHp);
+        Assert.Equal(characterProfile.BaseTick, preview.BaseTick);
+        Assert.Equal(weaponProfile.TickModifier, preview.CurrentWeaponTickModifier);
+        Assert.Equal(characterProfile.BaseTick + weaponProfile.TickModifier, preview.EffectiveTickTarget);
+        Assert.Equal(characterProfile.PhysicalAttack, preview.PhysicalAttack);
+        Assert.Equal(armorProfile.PhysicalArmor, preview.PhysicalArmor);
+        Assert.Equal("weapon-preview", preview.CurrentWeapon!.InstanceId);
+        Assert.Equal("Preview weapon individual", preview.CurrentWeapon.Name);
+        Assert.Contains(preview.ArmorSources, source =>
+            source.InstanceId == "armor-preview"
+            && source.Name == "Preview armor individual"
+            && source.PhysicalArmor == armorProfile.PhysicalArmor);
+    }
+
+    [Fact]
     public void Preparation_rejections_are_structured_atomic_and_cover_slot_and_assignment_rules()
     {
         var pack = Pack.Value;

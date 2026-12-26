@@ -79,6 +79,48 @@ public sealed record PreparationSlotSelection(
     IReadOnlyList<string>? ArmorInstanceIds = null);
 
 /// <summary>Seat-private draft slot. Nullable selection fields mean the slot is empty.</summary>
+public sealed record PreparationChannelResistanceView(
+    DamageChannel Channel,
+    int BasisPoints,
+    IReadOnlyList<string> SourceArmorInstanceIds);
+
+public sealed record PreparationArmorAttributeSourceView(
+    string InstanceId,
+    string Name,
+    int PhysicalArmor,
+    int MagicArmor);
+
+public sealed record PreparationWeaponAttributeSourceView(
+    string InstanceId,
+    string Name,
+    int TickModifier,
+    int HitCount,
+    int Range,
+    WeaponTargetMode TargetMode,
+    WeaponAttackKind AttackKind);
+
+/// <summary>
+/// Authority-computed preparation preview. Values are resolved from the selected character,
+/// concrete weapon and armor individuals; the browser never recomputes effective attributes.
+/// </summary>
+public sealed record PreparationEffectiveAttributesView(
+    string CharacterInstanceId,
+    int MaxHp,
+    int BaseTick,
+    int CurrentWeaponTickModifier,
+    int EffectiveTickTarget,
+    int PhysicalAttack,
+    int MagicAttack,
+    string? ResourceShapeId,
+    string? ResourceLiquid,
+    int? ResourceZoneInitialCapacity,
+    PreparationWeaponAttributeSourceView? CurrentWeapon,
+    int PhysicalArmor,
+    int MagicArmor,
+    IReadOnlyList<PreparationArmorAttributeSourceView> ArmorSources,
+    IReadOnlyList<PreparationChannelResistanceView> ChannelResistances,
+    IReadOnlyList<string> InstalledSkillInstanceIds);
+
 public sealed record PreparationDraftSlotView(
     int SlotIndex,
     string? RoleId,
@@ -99,7 +141,10 @@ public sealed record PreparationDraftSlotView(
     string? CharacterInstanceId = null,
     IReadOnlyList<string>? ArmorIds = null,
     IReadOnlyList<string>? ArmorNames = null,
-    IReadOnlyList<string>? ArmorInstanceIds = null);
+    IReadOnlyList<string>? ArmorInstanceIds = null)
+{
+    public PreparationEffectiveAttributesView? EffectiveAttributes { get; init; }
+}
 
 public sealed record PreparationRevealedSlotView(
     int UnitId,

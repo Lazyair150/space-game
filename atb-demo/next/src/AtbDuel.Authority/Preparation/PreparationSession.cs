@@ -457,7 +457,10 @@ public sealed class PreparationSession
                         selection.CharacterInstanceId,
                         selection.ArmorIds,
                         selection.ArmorIds.Select(id => _armors.TryGetValue(id, out var armor) ? armor.Name : id).ToArray(),
-                        selection.ArmorInstanceIds.Count == 0 ? null : selection.ArmorInstanceIds));
+                        selection.ArmorInstanceIds.Count == 0 ? null : selection.ArmorInstanceIds)
+                    {
+                        EffectiveAttributes = BuildEffectiveAttributesView(seatIndex, selection),
+                    });
                 }
             }
 
@@ -1168,6 +1171,107 @@ public sealed class PreparationSession
 
     private SkillLibrary GetOrCreateSkillLibrary(int seatIndex, string characterInstanceId)
         => _skillInventories[seatIndex];
+
+    private PreparationEffectiveAttributesView BuildEffectiveAttributesView(int seatIndex, Composition selection)
+    {
+        var characterId = selection.CharacterInstanceId
+            ?? throw new InvalidOperationException("A preparation composition is missing its character individual id.");
+        var role = _roles[selection.RoleId];
+        var characterProfile = _characterProfiles[seatIndex].TryGetValue(characterId, out var registeredCharacterProfile)
+            ? registeredCharacterProfile
+            : CharacterInstanceProfile.FromDefinition(role);
+        var effectiveRole = characterProfile.ApplyTo(role);
+
+        PreparationWeaponAttributeSourceView? currentWeaponView = null;
+        var weaponTickModifier = 0;
+        if (selection.CurrentWeaponId is { } weaponDefinitionId
+            && _weapons.TryGetValue(weaponDefinitionId, out var weaponDefinition))
+        {
+            var weaponInstanceId = selection.CurrentWeaponInstanceId ?? $"weapon:preview:{characterId}:current";
+            var weaponProfile = FindWeaponProfile(seatIndex, selection.CurrentWeaponInstanceId)
+                ?? WeaponInstanceProfile.FromDefinition(weaponDefinition);
+            var effectiveWeapon = weaponProfile.ApplyTo(weaponDefinition);
+            weaponTickModifier = effectiveWeapon.TickModifier;
+            currentWeaponView = new PreparationWeaponAttributeSourceView(
+                weaponInstanceId,
+                effectiveWeapon.Name,
+                effectiveWeapon.TickModifier,
+                effectiveWeapon.HitCount,
+                effectiveWeapon.Range,
+                effectiveWeapon.TargetMode,
+                effectiveWeapon.AttackKind);
+        }
+
+        var equipped = new List<ArmorEquipment>();
+        var armorSources = new List<PreparationArmorAttributeSourceView>();
+        if (selection.ArmorInstanceIds.Count > 0)
+        {
+            foreach (var armorInstanceId in selection.ArmorInstanceIds)
+            {
+                if (!_armorProfiles[seatIndex].TryGetValue(armorInstanceId, out var registration))
+                    throw new InvalidOperationException($"Armor instance '{armorInstanceId}' is missing from the seat inventory while building its preview.");
+                var instance = new ArmorInstance(new ArmorInstanceId(armorInstanceId), registration.Definition, registration.Profile);
+                equipped.Add(new ArmorEquipment(ArmorComposition.SlotIdAt(equipped.Count + 1), instance));
+                armorSources.Add(new PreparationArmorAttributeSourceView(
+                    armorInstanceId,
+                    registration.Profile.Name,
+                    registration.Profile.PhysicalArmor,
+                    registration.Profile.MagicArmor));
+            }
+        }
+        else
+        {
+            foreach (var armorId in selection.ArmorIds)
+            {
+                if (!_armors.TryGetValue(armorId, out var definition))
+                    continue;
+                var instanceId = $"character:{characterId}/armor:{armorId}";
+                var instance = new ArmorInstance(new ArmorInstanceId(instanceId), definition);
+                equipped.Add(new ArmorEquipment(ArmorComposition.SlotIdAt(equipped.Count + 1), instance));
+                armorSources.Add(new PreparationArmorAttributeSourceView(
+                    instanceId, instance.Profile.Name, instance.Profile.PhysicalArmor, instance.Profile.MagicArmor));
+            }
+        }
+
+        var defense = ArmorComposition.Evaluate(equipped);
+        var channelSources = DamageChannelRules.All.Select(channel =>
+        {
+            var sources = equipped
+                .Where(item => item.Armor.Profile.ChannelResistances?.Any(entry =>
+                    entry.Channel == channel && entry.BonusBasisPoints != 0) == true)
+                .Select(item => item.Armor.Id.Value)
+                .ToArray();
+            return new PreparationChannelResistanceView(
+                channel,
+                defense.ChannelResistanceBasisPoints[(int)channel],
+                sources);
+        }).ToArray();
+
+        var resourceWorld = effectiveRole.World;
+        var installedSkills = selection.CharacterSkillInstanceIds
+            .Concat(selection.CurrentWeaponSkillInstanceIds)
+            .Concat(selection.ReserveWeaponSkillInstanceIds)
+            .Select(id => id.Value)
+            .ToArray();
+
+        return new PreparationEffectiveAttributesView(
+            characterId,
+            effectiveRole.MaxHp,
+            effectiveRole.BaseTick,
+            weaponTickModifier,
+            checked(effectiveRole.BaseTick + weaponTickModifier),
+            effectiveRole.PhysicalAttack,
+            effectiveRole.MagicAttack,
+            resourceWorld?.Shape.Value,
+            resourceWorld?.Liquid.ToString(),
+            resourceWorld?.ResourceZoneInitialCapacity,
+            currentWeaponView,
+            defense.PhysicalArmor,
+            defense.MagicArmor,
+            armorSources,
+            channelSources,
+            installedSkills);
+    }
 
     private IReadOnlyList<PreparationSkillInstanceView> BuildSkillInstanceViews(SkillLibrary library)
     {

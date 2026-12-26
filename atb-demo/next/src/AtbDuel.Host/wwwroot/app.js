@@ -2302,6 +2302,39 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
       : absentBox("无备用武器 · 空组成合法"));
     const summary = prepLoadoutSummary(prep, slot);
     saved.appendChild(el("div", "role-skill-hint", summary.line));
+    const effective = slot.effectiveAttributes;
+    if (effective) {
+      const effectiveDetails = el("details", "detail-disclosure");
+      effectiveDetails.appendChild(el("summary", "", "查看组合有效属性与修正来源"));
+      effectiveDetails.appendChild(el("div", "loadout-detail",
+        `生命上限 ${effective.maxHp} · 物理攻击 ${effective.physicalAttack} · 法术攻击 ${effective.magicAttack}`));
+      effectiveDetails.appendChild(el("div", "loadout-detail",
+        `角色基础节拍 ${effective.baseTick} + 当前武器修正 ${effective.currentWeaponTickModifier} = 有效读条目标 ${effective.effectiveTickTarget}`));
+      if (effective.currentWeapon) {
+        effectiveDetails.appendChild(el("div", "loadout-detail",
+          `读条修正来源：${effective.currentWeapon.name}（${effective.currentWeapon.instanceId}）`));
+      }
+      effectiveDetails.appendChild(el("div", "loadout-detail",
+        `物理甲池 ${effective.physicalArmor} · 法术甲池 ${effective.magicArmor}`));
+      for (const armor of effective.armorSources ?? []) {
+        effectiveDetails.appendChild(el("div", "loadout-detail",
+          `防御来源：${armor.name}（${armor.instanceId}）· 物理 ${armor.physicalArmor} · 法术 ${armor.magicArmor}`));
+      }
+      for (const resistance of effective.channelResistances ?? []) {
+        const source = resistance.sourceArmorInstanceIds?.length
+          ? ` · 来源 ${resistance.sourceArmorInstanceIds.join("、")}`
+          : "";
+        effectiveDetails.appendChild(el("div", "loadout-detail",
+          `${resistance.channel} 抗性 ${resistance.basisPoints}${source}`));
+      }
+      if (effective.resourceShapeId || effective.resourceLiquid) {
+        effectiveDetails.appendChild(el("div", "loadout-detail",
+          `资源域：${effective.resourceShapeId ?? "未配置"} · ${effective.resourceLiquid ?? "未配置"} · 初始资源区容量 ${effective.resourceZoneInitialCapacity ?? 0}`));
+      }
+      effectiveDetails.appendChild(el("div", "loadout-detail",
+        `已安装技能实例：${(effective.installedSkillInstanceIds ?? []).length}（技能效果在触发时结算，不作为常驻属性加算）`));
+      saved.appendChild(effectiveDetails);
+    }
     if (summary.detail.length) {
       const loadoutIdentity = el("details", "detail-disclosure");
       loadoutIdentity.appendChild(el("summary", "", "查看模块模板身份"));
