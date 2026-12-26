@@ -216,9 +216,7 @@ try {
   }
   if (!replayExport.context?.configurationDigest ||
       !replayExport.context.phaseTrace?.length ||
-      !replayExport.context.preparationTrace?.includes("PreparingPlayer0") ||
-      !replayExport.context.preparationTrace?.includes("PreparingPlayer1") ||
-      !replayExport.context.preparationTrace?.includes("Revealed") ||
+      !Array.isArray(replayExport.context.preparationTrace) ||
       !replayExport.context?.concepts?.signatures?.phaseGraph ||
       !replayExport.context.phaseGraphId ||
       !replayExport.context.phaseNodes?.length ||

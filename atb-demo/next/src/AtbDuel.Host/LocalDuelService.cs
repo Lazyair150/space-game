@@ -207,21 +207,26 @@ public sealed class LocalDuelService : IDisposable
             if (beginTransition is not null) phaseTrace.Add(beginTransition.ToPhaseId);
             var finalPhase = session.GetView(viewer).Battle.Phase;
             if (!string.Equals(phaseTrace[^1], finalPhase, StringComparison.Ordinal)) phaseTrace.Add(finalPhase);
-            var preparationTrace = new List<string> { protocol.Initial.ToString() };
-            var preparationNode = protocol.Initial;
-            foreach (var _ in _transcript.Operations.Where(operation => operation.Op == "prep.lock"))
+            var lockOperations = _transcript.Operations.Where(operation => operation.Op == "prep.lock").ToArray();
+            var preparationTrace = new List<string>();
+            if (lockOperations.Length > 0)
             {
-                var trigger = preparationNode == PreparationNode.PreparingPlayer0
-                    ? PreparationTrigger.LockPlayer0
-                    : PreparationTrigger.LockPlayer1;
-                if (protocol.TryNext(preparationNode, trigger, out var nextNode))
+                preparationTrace.Add(protocol.Initial.ToString());
+                var preparationNode = protocol.Initial;
+                foreach (var _ in lockOperations)
                 {
-                    preparationNode = nextNode;
-                    preparationTrace.Add(preparationNode.ToString());
+                    var trigger = preparationNode == PreparationNode.PreparingPlayer0
+                        ? PreparationTrigger.LockPlayer0
+                        : PreparationTrigger.LockPlayer1;
+                    if (protocol.TryNext(preparationNode, trigger, out var nextNode))
+                    {
+                        preparationNode = nextNode;
+                        preparationTrace.Add(preparationNode.ToString());
+                    }
                 }
+                if (protocol.TryNext(preparationNode, PreparationTrigger.Compile, out var consumedNode))
+                    preparationTrace.Add(consumedNode.ToString());
             }
-            if (protocol.TryNext(preparationNode, PreparationTrigger.Compile, out var consumedNode))
-                preparationTrace.Add(consumedNode.ToString());
             var context = new HostReplayContextDto(
                 HostConceptCatalog.StateOf(_concepts),
                 session.ExportReplayConfigurationDigest(),
