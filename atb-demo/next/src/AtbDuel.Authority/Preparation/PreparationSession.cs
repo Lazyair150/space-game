@@ -426,18 +426,28 @@ public sealed class PreparationSession
         }
 
         // Empty weapon ids are legal: the character simply wields nothing in that slot.
-        // A non-empty id must resolve to a known template, but category compatibility is not
-        // a preparation-time policy decision; runtime rules determine whether it can be used.
+        // A non-empty id must resolve to a known template and match the selected role's
+        // allowed weapon categories. The same rule is surfaced by the candidate projection.
         var current = FindWeapon(selection.CurrentWeaponId, out var currentWeaponReject);
         if (currentWeaponReject is not null)
         {
             return Reject(currentWeaponReject.Value);
+        }
+        if (current is not null
+            && !role.WeaponCategories.Contains(current.Category, StringComparer.Ordinal))
+        {
+            return Reject(PreparationRejectCode.WeaponNotAllowed);
         }
 
         var reserve = FindWeapon(selection.ReserveWeaponId, out var reserveWeaponReject);
         if (reserveWeaponReject is not null)
         {
             return Reject(reserveWeaponReject.Value);
+        }
+        if (reserve is not null
+            && !role.WeaponCategories.Contains(reserve.Category, StringComparer.Ordinal))
+        {
+            return Reject(PreparationRejectCode.WeaponNotAllowed);
         }
 
         if (!TryResolveLoadout(role, selection, out var producers, out var workbenches))
