@@ -92,7 +92,7 @@ ATB 应当是由多个独立概念对象和领域规则组成的系统，而不�
 7. `TryResolveLoadout` 原先要求生产器液性匹配角色 World.Liquid，要求工作台形状覆盖角色 World.Shape，并将工作台 AcceptedLiquids/StoredLiquidType 强制改写为角色液性。这把角色模板的领域属性扩散成工作台/生产器实例的配置约束。
 8. `AuthoritySession.InstallExistingSkillInstances` 也曾在准备编译/领域装配边界再次检查 `ExclusiveRoleIds`，即使前端和准备阶段允许安装，最终 Authority 仍会拒绝。这证明准入约束不只存在于 Web/PreparationSession。
 9. Host 的订单配置命令已使用 SkillInstanceId，并在成功后保存对应角色技能库；这是可保留的基础。但此前没有同定义多实例的创建/删除全生命周期。
-10. 角色集合转移以角色个体为单位转移，技能库保存在角色个体键下，因此卷轴随角色一起转移的基础路径存在；仍需补充多实例和独立订单的回归测试。
+10. 原有角色集合转移只支持“角色个体跨席位移动”，不能把一份技能卷轴从角色 A 转给角色 B；当时 SkillInstanceId 还编码了创建者角色 ID。该缺口现已通过全局卷轴身份、显式库存成员关系和独立卷轴转移 API 修正。
 
 ## 5. 改造边界
 
