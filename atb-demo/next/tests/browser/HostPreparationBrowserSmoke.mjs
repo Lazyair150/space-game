@@ -955,21 +955,36 @@ try {
       await sleep(100);
     }
     if (current?.concepts?.ids?.ruleSet !== "no-unarmed") throw new Error("No-unarmed ruleset selection did not persist.");
-    const phaseCard = [...document.querySelectorAll(".concept-card")]
-      .find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("phaseGraph"));
-    const phaseSelect = phaseCard?.querySelector("select");
+    let phaseSelect = null;
+    deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      const phaseCard = [...document.querySelectorAll(".concept-card")]
+        .find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("phaseGraph"));
+      const candidate = phaseCard?.querySelector("select");
+      if (candidate && !candidate.disabled) {
+        phaseSelect = candidate;
+        break;
+      }
+      await sleep(100);
+    }
     if (!phaseSelect || ![...phaseSelect.options].some(option => option.value === "duel-flow")) {
-      throw new Error("Custom duel-flow phase graph is unavailable in the concept selector.");
+      throw new Error("Custom duel-flow phase graph is unavailable or still busy in the concept selector.");
     }
     phaseSelect.value = "duel-flow";
     phaseSelect.dispatchEvent(new Event("change", { bubbles: true }));
     deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
-      current = await (await fetch("/api/state")).json();
+      current = await (await fetch("/api/state", { cache: "no-store" })).json();
       if (current.concepts?.ids?.phaseGraph === "duel-flow") break;
       await sleep(100);
     }
-    if (current?.concepts?.ids?.phaseGraph !== "duel-flow") throw new Error("Custom phase graph selection did not persist.");
+    if (current?.concepts?.ids?.phaseGraph !== "duel-flow") {
+      throw new Error("Custom phase graph selection did not persist: " + JSON.stringify({
+        concepts: current?.concepts?.ids,
+        preparationRevision: current?.preparation?.view?.revision,
+        notice: document.querySelector("#prepNotice")?.textContent
+      }));
+    }
     const protocolCard = [...document.querySelectorAll(".concept-card")]
       .find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("protocol"));
     const protocolSelect = protocolCard?.querySelector("select");
