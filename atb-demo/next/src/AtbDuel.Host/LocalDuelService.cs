@@ -317,16 +317,22 @@ public sealed class LocalDuelService : IDisposable
                 return new HostCharacterTransferResponse(true, null, Snapshot());
             }
 
+            if (!_preparation.UnregisterCharacterSkillLibrary(source, request.CharacterInstanceId))
+                return new HostCharacterTransferResponse(false, "SkillLibraryMissing", Snapshot());
+
             try
             {
                 _preparation.RegisterCharacterSkillLibrary(target, request.CharacterInstanceId, library);
             }
             catch (InvalidOperationException)
             {
+                // The source membership is removed first so the same global SkillInstanceIds are
+                // never temporarily owned by two seat inventories. Restore it if the target seat
+                // cannot accept the character.
+                _preparation.RegisterCharacterSkillLibrary(source, request.CharacterInstanceId, library);
                 return new HostCharacterTransferResponse(false, "TargetSeatLocked", Snapshot());
             }
 
-            _preparation.UnregisterCharacterSkillLibrary(source, request.CharacterInstanceId);
             try
             {
                 _characterCollection.TransferOwner(source, target, request.CharacterInstanceId);
