@@ -2075,7 +2075,7 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
   benchHead.appendChild(el("b", "", `工作台 · ${editor.workbenches.length}`));
   benchHead.appendChild(button("清空", () => { editor.workbenches = []; render(); }, "ghost small"));
   bench.appendChild(benchHead);
-  bench.appendChild(el("div", "loadout-sub", "每单位至多一主一副；容量、罐/液存量与形状集合均可改。阴阳液性固定为角色领域规则，五行只约束罐/工作台形状。"));
+  bench.appendChild(el("div", "loadout-sub", "每单位至多一主一副；每个实例独立设置容量、接受液性、存液液性与形状集合。与资源域不匹配时由运行阶段判断。"));
   if (!editor.workbenches.length) bench.appendChild(absentBox("无工作台模块：当前角色尚未安装工作台实例。"));
   for (const item of editor.workbenches) {
     const row = el("div", "loadout-item");
@@ -2090,15 +2090,22 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
     grid.appendChild(prepNumber("液容量", item.liquidCapacity, (value) => { item.liquidCapacity = value; }, 1));
     grid.appendChild(prepNumber("已存液量", item.storedLiquidCount, (value) => { item.storedLiquidCount = value; }, 0));
     row.appendChild(grid);
-    row.appendChild(el("div", "loadout-sub", `当前存液：${prepLiquidName(liquid)}（规则固定）`));
+    grid.appendChild(prepSelect("存液液性", item.storedLiquidType ?? "Yin", [{ value: "Yin", label: "阴液" }, { value: "Yang", label: "阳液" }, { value: "Empty", label: "空" }], (value) => { item.storedLiquidType = value; render(); }));
+    row.appendChild(el("div", "loadout-sub", "接受液性（可多选，也可不接受任何液性）"));
+    for (const accepted of ["Yin", "Yang"]) {
+      row.appendChild(prepCheck(accepted === "Yin" ? "接受阴液" : "接受阳液", (item.acceptedLiquids ?? []).includes(accepted), (checked) => {
+        const current = new Set(item.acceptedLiquids ?? []);
+        if (checked) current.add(accepted); else current.delete(accepted);
+        item.acceptedLiquids = [...current];
+        render();
+      }));
+    }
     row.appendChild(el("div", "loadout-sub", "主形状（工作台核心，至少 1 个）"));
     row.appendChild(prepShapeChecks(prep, item.mainShapes ?? [], (shapeId, checked) => {
       const current = (item.mainShapes ?? []).map(prepShapeId);
       if (checked) {
         item.mainShapes = current.includes(shapeId) ? current : current.concat(shapeId);
         item.extraShapes = (item.extraShapes ?? []).map(prepShapeId).filter((id) => id !== shapeId);
-      } else if (current.length <= 1) {
-        prepNotice = "主形状至少保留一个；可先添加其他主形状。"; render(); return;
       } else {
         item.mainShapes = current.filter((id) => id !== shapeId);
       }
@@ -2120,15 +2127,11 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
     row.appendChild(button("删除此工作台", () => { editor.workbenches.splice(editor.workbenches.indexOf(item), 1); render(); }, "ghost small"));
     bench.appendChild(row);
   }
-  const usedWorkbenches = new Set(editor.workbenches.map((item) => item.definitionId));
-  const workbenchOptions = (prep.workbenches ?? []).map((item) => {
-    const used = usedWorkbenches.has(item.definitionId);
-    return {
-      value: item.definitionId,
-      label: `${item.definitionId} · 主[${(item.mainShapes ?? []).map((s) => prepShapeName(prep, s)).join("/")}]${used ? "（已选）" : ""}`,
-      disabled: used,
-    };
-  });
+  const workbenchOptions = (prep.workbenches ?? []).map((item) => ({
+    value: item.definitionId,
+    label: `${item.definitionId} · 主[${(item.mainShapes ?? []).map((s) => prepShapeName(prep, s)).join("/")}] `,
+    disabled: false,
+  }));
   if (editor.workbenches.length < 2) {
     bench.appendChild(prepLibraryAdd(
       prep, "工作台库", workbenchOptions,
@@ -2136,18 +2139,17 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
         const source = (prep.workbenches ?? []).find((item) => item.definitionId === definitionId);
         if (!source) return;
         if (editor.workbenches.length >= 2) { prepNotice = "每单位至多一主一副两个工作台。"; render(); return; }
-        if (usedWorkbenches.has(definitionId)) { prepNotice = "同一角色每个工作台库模板至多安装一个实例。"; render(); return; }
         const item = JSON.parse(JSON.stringify(source));
         const used = editor.workbenches.map((entry) => entry.slot);
         item.slot = !used.includes("Main") ? "Main" : (item.slot === "Secondary" ? "Secondary" : (!used.includes("Secondary") ? "Secondary" : item.slot));
-        item.acceptedLiquids = [liquid];
-        item.storedLiquidType = liquid;
+        item.acceptedLiquids = [...(item.acceptedLiquids ?? [])];
+        item.storedLiquidType = item.storedLiquidType ?? "Yin";
         item.enabled = true;
         item.key = prepNextKey("w", editor.workbenches);
         editor.workbenches.push(item);
         prepNotice = "";
         render();
-      }, workbenchOptions.every((option) => option.disabled)
+      }, false
     ));
   }
   if (editor.workbenches.length === 0) bench.appendChild(absentBox("空工作台组成：无罐成形／处理能力，合法态。"));
