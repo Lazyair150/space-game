@@ -178,8 +178,7 @@ public sealed class LocalDuelService : IDisposable
             if (!_characterCollection.TryGetCharacterSkillLibrary(request.CharacterInstanceId, out var library))
                 throw new InvalidOperationException("The target character has no skill inventory.");
 
-            var owner = new CharacterInstanceId(request.CharacterInstanceId);
-            var instance = CharacterSkillLibrary.CreateAdditionalInstance(owner, definition, library);
+            var instance = CharacterSkillLibrary.CreateAdditionalInstance(definition, library);
             var updated = library.Add(instance);
             _characterCollection.SaveCharacterSkillLibrary(request.CharacterInstanceId, updated);
             _preparation.RegisterCharacterSkillLibrary(ActivePreparationSeat(), request.CharacterInstanceId, updated);
