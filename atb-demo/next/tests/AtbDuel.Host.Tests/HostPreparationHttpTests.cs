@@ -1365,9 +1365,19 @@ public sealed class HostPreparationHttpTests
         var imported = await PostAsync<HostStateDto>(client, "/api/session/import", transcript);
         Assert.NotNull(imported.View);
         Assert.Equal(began.State.View!.Battle.Revision, imported.View!.Battle.Revision);
-        // A completed battle intentionally hides the private character collection from HostStateDto.
-        // The replay digest plus the profile-update operation verifies that the individual profile
-        // was replayed without requiring a preparation-only collection projection after battle.
+        var candidateUnitId = player1[candidatePickIndex].UnitId;
+        var liveJarZone = Assert.Single(
+            began.State.View!.OwnUnits!.Single(unit => unit.UnitId == candidateUnitId).Domain!.World!.Zones,
+            zone => zone.Zone == 0);
+        var replayedJarZone = Assert.Single(
+            imported.View!.OwnUnits!.Single(unit => unit.UnitId == candidateUnitId).Domain!.World!.Zones,
+            zone => zone.Zone == 0);
+        var expectedShapeName = catalog.Shapes[0].Name;
+        Assert.Contains(liveJarZone.Jars, jar =>
+            jar.Shape == expectedShapeName && jar.Liquid == (int)LiquidKind.Yin);
+        Assert.Equal(
+            liveJarZone.Jars.OrderBy(jar => jar.Id).Select(jar => (jar.Id, jar.Shape, jar.Liquid)),
+            replayedJarZone.Jars.OrderBy(jar => jar.Id).Select(jar => (jar.Id, jar.Shape, jar.Liquid)));
         Assert.Equal(transcript.Digest, (await GetAsync<HostTranscriptDto>(client, "/api/session/export")).Digest);
 
         var forgedTransferOperations = transcript.Operations
