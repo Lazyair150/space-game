@@ -581,31 +581,39 @@ public sealed class PreparationSessionTests
         var saved = session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection);
         Assert.True(saved.Accepted, saved.Reject.ToString());
 
-        var moved = session.TransferSkillInstance(
+        var legacyTransfer = session.TransferSkillInstance(
             PlayerSide.Player0,
             session.Revision,
             sourceCharacterId,
             targetCharacterId,
             scroll.Id.Value);
-        Assert.True(moved.Accepted, moved.Reject.ToString());
+        Assert.False(legacyTransfer.Accepted);
+        Assert.Equal(PreparationRejectCode.SkillNotFound, legacyTransfer.Reject);
 
-        Assert.DoesNotContain(session.GetSkillInventory(PlayerSide.Player0, sourceCharacterId).Instances, item => item.Id == scroll.Id);
-        var targetScroll = Assert.Single(
-            session.GetSkillInventory(PlayerSide.Player0, targetCharacterId).Instances,
-            item => item.Id == scroll.Id);
-        Assert.Equal(scroll.Id, targetScroll.Id);
-        var transferredOrder = Assert.Single(targetScroll.Orders);
-        Assert.Equal(order.Id, transferredOrder.Id);
-        Assert.Equal(order.Enabled, transferredOrder.Enabled);
-        Assert.Equal(order.TotalJars, transferredOrder.TotalJars);
-        var transferredRequirement = Assert.Single(transferredOrder.Requirements);
-        Assert.Equal(world.Shape, transferredRequirement.Shape);
-        Assert.Equal(world.Liquid, transferredRequirement.Liquid);
-        Assert.Equal(minimumJars, transferredRequirement.Count);
-        Assert.DoesNotContain(scroll.Id.Value, session.GetSelection(PlayerSide.Player0, 0).CharacterSkillInstanceIds ?? []);
+        // Both character contexts resolve the same seat-owned inventory. Ownership never moves
+        // when the installation host changes; only the composition relation is reassigned.
+        var stillOwned = session.GetSkillInventory(PlayerSide.Player0, targetCharacterId);
+        var retainedScroll = Assert.Single(stillOwned.Instances, item => item.Id == scroll.Id);
+        var retainedOrder = Assert.Single(retainedScroll.Orders);
+        Assert.Equal(order.Id, retainedOrder.Id);
+        Assert.Equal(order.Enabled, retainedOrder.Enabled);
+        Assert.Equal(order.TotalJars, retainedOrder.TotalJars);
+        var retainedRequirement = Assert.Single(retainedOrder.Requirements);
+        Assert.Equal(world.Shape, retainedRequirement.Shape);
+        Assert.Equal(world.Liquid, retainedRequirement.Liquid);
+        Assert.Equal(minimumJars, retainedRequirement.Count);
+        Assert.Contains(scroll.Id.Value, session.GetSelection(PlayerSide.Player0, 0).CharacterSkillInstanceIds ?? []);
 
-        // The recipient may explicitly install the transferred scroll. Its original order must
-        // compile under the same SkillInstanceId + OrderId, not under the shared definition.
+        // A skill cannot be installed on two hosts simultaneously. Clear the source installation,
+        // then install the same persistent instance on the target character without transferring it.
+        var duplicateInstall = session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection with
+        {
+            CharacterInstanceId = targetCharacterId,
+            CurrentWeaponInstanceId = "weapon-scroll-target",
+        });
+        Assert.False(duplicateInstall.Accepted);
+        Assert.Equal(PreparationRejectCode.SkillAlreadyInstalled, duplicateInstall.Reject);
+
         var clearedSourceSlot = session.ClearSlot(PlayerSide.Player0, session.Revision, 0);
         Assert.True(clearedSourceSlot.Accepted, clearedSourceSlot.Reject.ToString());
         var targetSelection = selection with
