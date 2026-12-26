@@ -195,6 +195,14 @@ public sealed class OrderSkillAuthorityTests
         Assert.Equal(duplicate.SkillInstanceId, resolved.SkillInstanceId);
         Assert.Equal("cap-two", resolved.SkillOrderInstanceId);
 
+        // Skill-scroll identity is owner-only metadata; public observers see the action result,
+        // not the private inventory identity that selected it.
+        var spectatorResolved = Assert.Single(
+            session.GetEventsAfter(ViewerScope.Spectator, 0),
+            item => item.Kind == ProjectedEventKind.OrderActionResolved);
+        Assert.Null(spectatorResolved.SkillInstanceId);
+        Assert.Null(spectatorResolved.SkillOrderInstanceId);
+
         // The original scroll still owns its own module/candidate after the other scroll ran.
         var originalAgain = ReachCandidate(session, "seat:p0/skill:wpn", "cap-two");
         Assert.Equal(original.SkillInstanceId, originalAgain.SkillInstanceId);
