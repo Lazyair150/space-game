@@ -595,6 +595,20 @@ try {
       await sleep(100);
     }
     if (battleState?.view?.battle?.units?.length !== 2) throw new Error("The 1v1 roster did not compile into exactly two real units.");
+    if (battleState.pendingSeat && battleState.pendingSeat !== battleState.activeSeat) {
+      const handover = document.querySelector("#handoverBtn");
+      if (!handover) throw new Error("Hot-seat handover control is missing for the pending 1v1 actor.");
+      handover.click();
+      deadline = Date.now() + 10000;
+      while (Date.now() < deadline) {
+        battleState = await (await fetch("/api/state")).json();
+        if (battleState.pendingSeat === battleState.activeSeat) break;
+        await sleep(100);
+      }
+    }
+    if (battleState.pendingSeat && battleState.pendingSeat !== battleState.activeSeat) {
+      throw new Error("1v1 pending actor seat could not be activated: " + JSON.stringify({ pendingSeat: battleState.pendingSeat, activeSeat: battleState.activeSeat }));
+    }
     const replayExport = await (await fetch("/api/replay")).json();
     if (!replayExport.context?.configurationDigest ||
         !replayExport.context.phaseTrace?.length ||
@@ -852,6 +866,20 @@ try {
       await sleep(100);
     }
     if (battleState?.view?.battle?.units?.length !== 3) throw new Error("The asymmetric 2v1 roster did not compile into exactly three real units.");
+    if (battleState.pendingSeat && battleState.pendingSeat !== battleState.activeSeat) {
+      const handover = document.querySelector("#handoverBtn");
+      if (!handover) throw new Error("Hot-seat handover control is missing for the pending 2v1 actor.");
+      handover.click();
+      deadline = Date.now() + 10000;
+      while (Date.now() < deadline) {
+        battleState = await (await fetch("/api/state")).json();
+        if (battleState.pendingSeat === battleState.activeSeat) break;
+        await sleep(100);
+      }
+    }
+    if (battleState.pendingSeat && battleState.pendingSeat !== battleState.activeSeat) {
+      throw new Error("2v1 pending actor seat could not be activated: " + JSON.stringify({ pendingSeat: battleState.pendingSeat, activeSeat: battleState.activeSeat }));
+    }
     const units = battleState.view.battle.units;
     return {
       battlefield: battleState.concepts?.ids?.battlefield,
