@@ -989,7 +989,7 @@ public sealed class LocalDuelService : IDisposable
             }
             else if (operation.Op == "collection.skill.delete")
             {
-                var owner = operation.SkillInventoryOwner ?? ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
+                var owner = operation.Seat ?? ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
                 var instance = operation.SkillInstance
                     ?? throw new InvalidOperationException("Transcript skill deletion is missing its instance snapshot.");
                 if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
@@ -1035,7 +1035,7 @@ public sealed class LocalDuelService : IDisposable
         PlayerCharacterCollectionStore collection,
         HostTranscriptOperation operation)
     {
-        var owner = operation.SkillInventoryOwner
+        var owner = operation.Seat
             ?? ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
         var instance = operation.SkillInstance
             ?? throw new InvalidOperationException("Transcript skill creation is missing its instance snapshot.");
@@ -1056,7 +1056,7 @@ public sealed class LocalDuelService : IDisposable
         PlayerCharacterCollectionStore collection,
         HostTranscriptOperation operation)
     {
-        var owner = operation.SkillInventoryOwner
+        var owner = operation.Seat
             ?? ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
         var skillId = operation.SkillInstanceId
             ?? throw new InvalidOperationException("Transcript skill deletion is missing its instance id.");
