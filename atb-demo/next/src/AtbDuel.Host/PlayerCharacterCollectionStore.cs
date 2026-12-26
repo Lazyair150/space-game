@@ -47,6 +47,10 @@ internal sealed class PlayerCharacterCollectionStore
         string DefinitionId,
         List<string?>? SkillSlotInstanceIds = null);
     private sealed record PersistedSeatWeaponInventory(PlayerSide Owner, List<PersistedWeaponInstance> Instances);
+    private sealed record WeaponInstanceSeed(
+        WeaponInstanceId Id,
+        WeaponDefinition Definition,
+        IReadOnlyList<string?> SkillSlotInstanceIds);
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
@@ -773,6 +777,95 @@ internal sealed class PlayerCharacterCollectionStore
         if (currentId is not null && currentId == reserveId)
             throw new InvalidOperationException("Current and reserve weapon slots must reference different weapon instances.");
         return selection with { CurrentWeaponInstanceId = currentId, ReserveWeaponInstanceId = reserveId };
+    }
+
+    private static IReadOnlyList<string> GetWeaponSkillIds(WeaponInstance instance)
+        => instance.Skills.Slots
+            .Where(slot => slot.InstalledSkillId is not null)
+            .Select(slot => slot.InstalledSkillId!.Value.Value)
+            .ToArray();
+
+    private WeaponInstance BuildWeaponInstance(
+        PlayerSide owner,
+        WeaponInstanceSeed seed,
+        SkillInstallationRegistry registry,
+        SkillLibrary inventory)
+    {
+        var instance = new WeaponInstance(seed.Id, seed.Definition, registry);
+        if (seed.SkillSlotInstanceIds.Count > instance.Skills.Capacity)
+            throw new InvalidOperationException($"Weapon '{seed.Id}' has more skill assignments than its slot capacity.");
+        for (var index = 0; index < seed.SkillSlotInstanceIds.Count; index++)
+        {
+            var rawId = seed.SkillSlotInstanceIds[index];
+            if (rawId is null)
+                continue;
+            if (string.IsNullOrWhiteSpace(rawId))
+                throw new InvalidOperationException($"Weapon '{seed.Id}' contains an empty skill instance reference.");
+            var result = instance.Skills.Install(index, new SkillInstanceId(rawId), inventory);
+            if (!result.Accepted)
+                throw new InvalidOperationException($"Weapon '{seed.Id}' cannot install skill '{rawId}': {result.Reject}.");
+        }
+        return instance;
+    }
+
+    private void RebuildWeaponInventory(PlayerSide owner, IEnumerable<WeaponInstanceSeed> seeds)
+    {
+        var registry = new SkillInstallationRegistry();
+        var inventory = GetSkillInventory(owner);
+        var instances = seeds.Select(seed => BuildWeaponInstance(owner, seed, registry, inventory)).ToArray();
+        _weaponSkillRegistries[owner] = registry;
+        _weaponInventories[owner] = new WeaponLibrary(instances);
+    }
+
+    private void SetWeaponSkillSlots(PlayerSide owner, WeaponInstanceId weaponId, IReadOnlyList<string>? skillInstanceIds)
+    {
+        if (!_weaponInventories[owner].TryGet(weaponId, out var target))
+            throw new InvalidOperationException($"Weapon instance '{weaponId}' is not in the {owner} inventory.");
+        var ids = (skillInstanceIds ?? []).Select(id => (string?)id).ToArray();
+        if (ids.Length > target.Skills.Capacity)
+            throw new InvalidOperationException($"Weapon instance '{weaponId}' has only {target.Skills.Capacity} skill slots.");
+
+        var seeds = _weaponInventories[owner].Instances.Select(instance =>
+            new WeaponInstanceSeed(
+                instance.Id,
+                instance.Definition,
+                instance.Id == weaponId ? ids : GetWeaponSkillIds(instance).Cast<string?>().ToArray()));
+        RebuildWeaponInventory(owner, seeds);
+    }
+
+    private void MigrateWeaponSkillSlotsFromCompositions()
+    {
+        foreach (var pair in _compositions.ToArray())
+        {
+            if (!_characters.TryGetValue(pair.Key, out var host))
+                continue;
+            var selection = pair.Value;
+            try
+            {
+                if ((selection.CurrentWeaponSkillInstanceIds?.Count ?? 0) > 0)
+                {
+                    if (string.IsNullOrWhiteSpace(selection.CurrentWeaponInstanceId))
+                        throw new InvalidOperationException("Current weapon skill assignments have no weapon instance reference.");
+                    SetWeaponSkillSlots(host.Owner, new WeaponInstanceId(selection.CurrentWeaponInstanceId), selection.CurrentWeaponSkillInstanceIds);
+                }
+                if ((selection.ReserveWeaponSkillInstanceIds?.Count ?? 0) > 0)
+                {
+                    if (string.IsNullOrWhiteSpace(selection.ReserveWeaponInstanceId))
+                        throw new InvalidOperationException("Reserve weapon skill assignments have no weapon instance reference.");
+                    SetWeaponSkillSlots(host.Owner, new WeaponInstanceId(selection.ReserveWeaponInstanceId), selection.ReserveWeaponSkillInstanceIds);
+                }
+                _compositions[pair.Key] = selection with
+                {
+                    CurrentWeaponSkillInstanceIds = [],
+                    ReserveWeaponSkillInstanceIds = [],
+                };
+            }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+            {
+                _compositions.Remove(pair.Key);
+                PreserveArchive("archive.composition.weaponSkillsInvalid");
+            }
+        }
     }
 
     private void ValidateCompositionWeaponReferences()
