@@ -898,6 +898,7 @@ const DOMAIN_EVENT_KINDS = {
   ProducerProduced: "生产者产出",
   ResourceDelivered: "资源交付",
   ProducerDeliveryBlocked: "交付受阻",
+  WorkbenchRuntimeBlocked: "工作台运行受阻",
   OrderMonitorRefreshed: "订单读数刷新",
   OrderStageTransitioned: "订单阶段迁移",
   OrderMacroCompleted: "订单宏完成",
