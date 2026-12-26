@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using AtbDuel.Characters;
 using Xunit;
 
@@ -30,6 +32,22 @@ public sealed class CharacterResourceProfileTests
         Assert.Equal(7, validated.ResourceWorld.JarStocks.Sum(stock => stock.Count));
         Assert.Contains(validated.ResourceWorld.JarStocks, stock => stock.ShapeId == "fire" && stock.Liquid == LiquidKind.Yang);
         Assert.Contains(validated.ResourceWorld.JarStocks, stock => stock.ShapeId == "earth" && stock.Liquid == LiquidKind.Empty);
+    }
+
+    [Fact]
+    public void Legacy_character_profile_without_jar_stocks_remains_loadable()
+    {
+        var role = DomainFixtures.Role(capacity: 8);
+        var profile = CharacterInstanceProfile.FromDefinition(role);
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var legacyJson = JsonNode.Parse(JsonSerializer.Serialize(profile, options))!.AsObject();
+        legacyJson["resourceWorld"]!.AsObject().Remove("jarStocks");
+
+        var restored = JsonSerializer.Deserialize<CharacterInstanceProfile>(legacyJson.ToJsonString(), options)!;
+        var validated = restored.Validate(role, DomainFixtures.Shapes, ["blade"]);
+
+        Assert.NotNull(validated.ResourceWorld);
+        Assert.Null(validated.ResourceWorld!.JarStocks);
     }
 
     [Fact]
