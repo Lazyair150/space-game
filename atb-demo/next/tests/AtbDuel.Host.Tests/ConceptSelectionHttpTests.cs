@@ -83,6 +83,9 @@ public sealed class ConceptSelectionHttpTests
         Assert.Equal("standard", phaseGraph.State.Concepts.Ids[HostConceptCatalog.ProtocolSlot]);
         Assert.Equal("first-fall", phaseGraph.State.Concepts.Ids[HostConceptCatalog.RuleSetSlot]);
         Assert.Equal("swift", phaseGraph.State.Concepts.Ids[HostConceptCatalog.TempoSlot]);
+        Assert.Equal(rules.State.Concepts.Ids[HostConceptCatalog.VisibilitySlot], phaseGraph.State.Concepts.Ids[HostConceptCatalog.VisibilitySlot]);
+        Assert.Equal(rules.State.Concepts.Ids[HostConceptCatalog.BattlefieldSlot], phaseGraph.State.Concepts.Ids[HostConceptCatalog.BattlefieldSlot]);
+        Assert.NotEqual(rules.State.Concepts.Signatures[HostConceptCatalog.PhaseGraphSlot], phaseGraph.State.Concepts.Signatures[HostConceptCatalog.PhaseGraphSlot]);
 
         var protocol = await PostAsync<HostConceptResponse>(client, "/api/concepts", new
         {
@@ -94,6 +97,9 @@ public sealed class ConceptSelectionHttpTests
         Assert.Equal("duel-flow", protocol.State.Concepts.Ids[HostConceptCatalog.PhaseGraphSlot]);
         Assert.Equal("first-fall", protocol.State.Concepts.Ids[HostConceptCatalog.RuleSetSlot]);
         Assert.Equal("swift", protocol.State.Concepts.Ids[HostConceptCatalog.TempoSlot]);
+        Assert.Equal(phaseGraph.State.Concepts.Ids[HostConceptCatalog.VisibilitySlot], protocol.State.Concepts.Ids[HostConceptCatalog.VisibilitySlot]);
+        Assert.Equal(phaseGraph.State.Concepts.Ids[HostConceptCatalog.BattlefieldSlot], protocol.State.Concepts.Ids[HostConceptCatalog.BattlefieldSlot]);
+        Assert.NotEqual(phaseGraph.State.Concepts.Signatures[HostConceptCatalog.ProtocolSlot], protocol.State.Concepts.Signatures[HostConceptCatalog.ProtocolSlot]);
         Assert.Equal("PreparingPlayer1", protocol.State.Preparation!.View.Stage.ToString());
         Assert.Equal("Player1", protocol.State.Preparation.View.ActingSeat?.ToString());
         Assert.Equal("player-two-first", protocol.State.Preparation.View.ProtocolId);
