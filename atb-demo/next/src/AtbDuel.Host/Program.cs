@@ -302,6 +302,29 @@ app.MapPost("/api/collection/skill/delete", (HostSkillInstanceDeleteRequest requ
     }
 });
 
+app.MapPost("/api/collection/skill/transfer", (HostSkillInstanceTransferRequest request, LocalDuelLoop host) =>
+{
+    if (request is null
+        || request.Revision is null
+        || string.IsNullOrWhiteSpace(request.SourceCharacterInstanceId)
+        || string.IsNullOrWhiteSpace(request.TargetCharacterInstanceId)
+        || string.IsNullOrWhiteSpace(request.SkillInstanceId))
+        return Results.BadRequest(new { error = "Revision, source/target character IDs and skill instance ID are required." });
+
+    try
+    {
+        return Results.Ok(host.TransferSkillInstance(request));
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+    catch (InvalidOperationException exception)
+    {
+        return Results.Conflict(new { error = exception.Message });
+    }
+});
+
 app.MapPost("/api/collection/transfer", (HostCharacterTransferRequest request, LocalDuelLoop host) =>
 {
     if (request is null || request.Revision is null || string.IsNullOrWhiteSpace(request.CharacterInstanceId))
