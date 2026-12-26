@@ -245,7 +245,6 @@ internal sealed class PlayerCharacterCollectionStore
             && _skillInventories[character.Owner].Count(instance => instance.Id == skillInstanceId) == 1;
     }
 
-    [Obsolete("Skill instances are seat-owned; they cannot be transferred between character inventories.")]
     public void TransferSkillInstance(string sourceCharacterInstanceId, string targetCharacterInstanceId, SkillInstanceId skillInstanceId)
         => throw new InvalidOperationException("Skill instances belong to the player seat inventory. Install or uninstall the instance instead of transferring it between characters.");
 
