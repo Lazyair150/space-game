@@ -601,3 +601,37 @@ RoleInstance 没有覆盖角色基础攻击、基础节拍、资源区初始容�
 6. 五种 JAR 的正式库存/配比语义仍未定义，不得擅自补出五行属性规则。
 
 下一步先完成 WeaponInstance 的完整个体状态：把技能安装槽从角色组合迁移到武器实例，贯通订单/安装/删除约束、Transcript/Replay、准备投影和战斗编译；再做可编辑 WeaponInstanceProfile。完成后按相同所有权边界迁移 ArmorInstance。
+
+## 8.14 第三阶段继续：WeaponInstance 拥有技能槽（schema 9）
+
+本节更新 8.13 的武器库存切片：武器技能安装状态已从角色 Composition 下沉到 WeaponInstance。它完成的是“武器拥有自己的技能槽”，不是武器个体属性编辑和战斗快照的全部工作。
+
+### 已实现
+
+- 存档升级为 **schema 9**。每条持久化武器个体记录增加 `SkillSlotInstanceIds`，技能槽状态随 WeaponInstance 保存，不再以内嵌字段作为 Composition 的持久化事实。
+- `WeaponInstance` 持有自己的 `SkillSlotCollection`；同一个席位的武器个体共享安装注册表，技能实例 ID 不能同时安装到多个角色/武器宿主。
+- `SaveLoadout` 将准备选择中的当前/备用武器技能引用写入对应 WeaponInstance；角色组合持久化只保留 WeaponInstanceId。读取角色组合时，再从武器库存投影技能引用供现有准备视图使用。
+- schema 4–8 迁移保留 SkillInstanceId 与技能实例/订单数据：旧 Composition 的当前/备用武器技能引用被迁入对应武器个体；schema 8 已有的 WeaponInstanceId 不重新生成。旧数据若引用不存在的武器、超出技能槽容量或存在非法安装，进入 archive preservation，不静默丢弃。
+- 删除技能实例会同时清理角色安装引用与所有同席位武器技能槽引用；删除仍被角色组合引用的武器仍会被拒绝。卸下武器或清空角色组合不会删除武器及其技能库存实例。
+- WeaponLibrary 的克隆、重建、删除和写盘回滚保留武器技能槽状态；Transcript 的准备操作记录归一化组合，武器删除记录也保存被删除武器的技能槽快照，以便回放恢复。
+- Web 选择武器个体时读取其已安装技能引用；角色编辑器不再把武器技能当作角色持有的数据。
+
+### 验证
+
+- schema 6 旧组合迁移测试验证武器技能实例 ID 被迁入生成的武器个体，Composition 内嵌技能数组被清空。
+- Host 测试覆盖武器技能安装、卸下后仍保留在武器上、重启后保持，以及删除技能时同步解除武器安装。
+- 浏览器 E2E 验证武器实例 ID 在技能安装和独立阵位编辑后保持不变；此前把模板 ID 与实例 ID 混用的断言已修正。
+- CI run [51981309652](https://github.com/Lazyair150/space-game/actions/runs/51981309652) 已通过：Debug/Release 构建、内容包校验、两项浏览器 E2E、全量 ATB .NET 测试、隔离性能预算和 Windows Launcher Smoke。
+
+### 仍未完成
+
+1. WeaponInstance 仍只有 InstanceId、Definition 和技能槽，没有独立可编辑 Profile；名称覆写、个体数值与来源明细尚未建模。
+2. 当前武器定义仍提供模板属性；战斗编译尚需明确从库存个体冻结哪些状态，以及如何将个体 Profile 合并到 Definition 默认值。
+3. Web 尚无独立武器技能槽管理工作区；目前通过角色组合编辑器选择技能并写回武器个体。
+4. ArmorInstance 仍未建立席位级库存。
+5. 五种 JAR 的库存/配比语义仍未定义，不得从当前 Shape/Liquid/Capacity 字段推导新规则。
+
+### 下一步
+
+**阶段 3A-3：WeaponInstance Profile。** 先逐字段审计 WeaponDefinition、战斗编译器和当前运行时 WeaponInstance，划分模板默认值、个体可编辑值、由技能/组合派生的有效值；再建立 WeaponInstanceProfile、持久化迁移、Host 编辑 API、Web 编辑器和来源预览。不要复制完整 WeaponDefinition 形成双重真相。
+
