@@ -430,9 +430,28 @@ try {
     await sleep(600);
     const selects = visibleSelects(slotCard());
     if (selects.length !== 2) throw new Error("Current/reserve weapon selectors missing: " + selects.length);
+    const snapshot = await (await fetch("/api/state", { cache: "no-store" })).json();
+    const selectedCharacterId = snapshot.preparation?.view?.draftSlots?.[0]?.characterInstanceId;
+    const selectedCharacter = snapshot.characterCollection?.characters?.find(item => item.characterInstanceId === selectedCharacterId);
+    const selectedRole = snapshot.preparation?.roles?.find(item => item.id === selectedCharacter?.roleId);
+    if (!selectedRole) throw new Error("Selected character's role definition is missing from the preparation projection.");
+    const allowedCategories = new Set(selectedRole.weaponCategories ?? []);
+    const eligibleOptions = [...selects[0].options].filter(option => option.value && !option.disabled);
+    const visibleWeaponIds = new Set(eligibleOptions.map(option => option.value));
+    const incompatibleDefinition = (snapshot.preparation?.weapons ?? [])
+      .find(weapon => !allowedCategories.has(weapon.category));
+    if (eligibleOptions.some(option => {
+      const weapon = snapshot.preparation.weapons.find(item => item.id === option.value);
+      return !weapon || !allowedCategories.has(weapon.category);
+    })) {
+      throw new Error("Weapon selector exposed a category outside the selected role's allowed categories.");
+    }
+    if (incompatibleDefinition && visibleWeaponIds.has(incompatibleDefinition.id)) {
+      throw new Error("Incompatible weapon remained selectable: " + incompatibleDefinition.id);
+    }
     const unarmed = [...selects[0].options].find(option => option.value === "");
-    const current = [...selects[0].options].find(option => option.value && !option.disabled);
-    if (!current) throw new Error("No eligible current weapon.");
+    const current = eligibleOptions[0];
+    if (!current) throw new Error("No eligible current weapon for the selected role categories.");
     selects[0].value = current.value;
     selects[0].dispatchEvent(new Event("change", { bubbles: true }));
     await sleep(500);
@@ -442,11 +461,19 @@ try {
     again[1].value = reserve.value;
     again[1].dispatchEvent(new Event("change", { bubbles: true }));
     await sleep(500);
-    return { current: current.value, reserve: reserve.value, unarmedLabel: unarmed?.textContent ?? null };
+    return {
+      current: current.value,
+      reserve: reserve.value,
+      unarmedLabel: unarmed?.textContent ?? null,
+      allowedCategories: [...allowedCategories],
+      incompatibleDefinitionId: incompatibleDefinition?.id ?? null,
+      incompatibleHidden: !incompatibleDefinition || !visibleWeaponIds.has(incompatibleDefinition.id)
+    };
   })()`);
   if (!weapons.unarmedLabel || !weapons.unarmedLabel.includes("空手")) throw new Error("Empty weapon slot is not presented as a legal unarmed state: " + JSON.stringify(weapons));
   if (weapons.current === weapons.reserve) throw new Error("Current and reserve weapon must be distinct individuals: " + JSON.stringify(weapons));
-  console.log("Weapon composition verified: current " + weapons.current + ", reserve " + weapons.reserve + ", empty slot legal as \"" + weapons.unarmedLabel + "\".");
+  if (!weapons.incompatibleHidden) throw new Error("Incompatible weapon category was not filtered from the candidate list: " + JSON.stringify(weapons));
+  console.log("Weapon composition verified: current " + weapons.current + ", reserve " + weapons.reserve + ", allowed categories " + weapons.allowedCategories.join(", ") + ", incompatible candidate hidden " + weapons.incompatibleDefinitionId + ".");
 
   // ---- 6. Resource modules stay in their own composition sub-panel. ----
   const resources = await evaluate(`(async () => {
