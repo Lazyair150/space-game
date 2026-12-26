@@ -441,15 +441,30 @@ internal sealed class PlayerCharacterCollectionStore
 
         var previous = _compositions.GetValueOrDefault(character.CharacterInstanceId);
         var previousWeapons = _weaponInventories[owner];
+        var previousRegistry = _weaponSkillRegistries[owner];
         try
         {
             var normalized = EnsureWeaponInstances(owner, character.CharacterInstanceId, selection);
-            _compositions[character.CharacterInstanceId] = normalized;
+            if (normalized.CurrentWeaponInstanceId is { } currentWeaponId)
+                SetWeaponSkillSlots(owner, new WeaponInstanceId(currentWeaponId), selection.CurrentWeaponSkillInstanceIds);
+            else if ((selection.CurrentWeaponSkillInstanceIds?.Count ?? 0) > 0)
+                throw new InvalidOperationException("Current weapon skills require a current weapon individual.");
+            if (normalized.ReserveWeaponInstanceId is { } reserveWeaponId)
+                SetWeaponSkillSlots(owner, new WeaponInstanceId(reserveWeaponId), selection.ReserveWeaponSkillInstanceIds);
+            else if ((selection.ReserveWeaponSkillInstanceIds?.Count ?? 0) > 0)
+                throw new InvalidOperationException("Reserve weapon skills require a reserve weapon individual.");
+
+            _compositions[character.CharacterInstanceId] = normalized with
+            {
+                CurrentWeaponSkillInstanceIds = [],
+                ReserveWeaponSkillInstanceIds = [],
+            };
             Save();
         }
         catch
         {
             _weaponInventories[owner] = previousWeapons;
+            _weaponSkillRegistries[owner] = previousRegistry;
             if (previous is null) _compositions.Remove(character.CharacterInstanceId);
             else _compositions[character.CharacterInstanceId] = previous;
             throw;
@@ -732,7 +747,24 @@ internal sealed class PlayerCharacterCollectionStore
     }
 
     private PlayerOwnedCharacterProfile WithComposition(PlayerOwnedCharacterProfile character)
-        => character with { Loadout = _compositions.GetValueOrDefault(character.CharacterInstanceId) };
+    {
+        if (!_compositions.TryGetValue(character.CharacterInstanceId, out var selection))
+            return character with { Loadout = null };
+        return character with
+        {
+            Loadout = selection with
+            {
+                CurrentWeaponSkillInstanceIds = ResolveWeaponSkills(character.Owner, selection.CurrentWeaponInstanceId),
+                ReserveWeaponSkillInstanceIds = ResolveWeaponSkills(character.Owner, selection.ReserveWeaponInstanceId),
+            },
+        };
+    }
+
+    private IReadOnlyList<string> ResolveWeaponSkills(PlayerSide owner, string? instanceId)
+        => !string.IsNullOrWhiteSpace(instanceId)
+            && _weaponInventories[owner].TryGet(new WeaponInstanceId(instanceId), out var weapon)
+                ? GetWeaponSkillIds(weapon)
+                : [];
 
     private PreparationSlotSelection EnsureWeaponInstances(
         PlayerSide owner,
