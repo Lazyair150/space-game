@@ -4067,33 +4067,83 @@ function renderResultPanel() {
   $("resultText").textContent = `结果 ${battle.outcome ?? "—"} · 第 ${battle.round} 回合 · Tick ${battle.worldTick} · 修订号 ${battle.revision} · 随机种子 ${state.seed ?? lastSeed ?? "—"}${digest}`;
 }
 
+const eventTimeline = {
+  query: "",
+  category: "all",
+  followLatest: true,
+};
+
+const EVENT_CATEGORY_KINDS = {
+  combat: new Set([
+    "ActionConsumed", "ActionStepExecuted", "ActionSkipped", "DamageDealt", "Healed",
+    "UnitDied", "UnitsSwapped", "UnitMoved", "UnitAdvanced", "WeaponSwitched", "WeaponConsumed",
+  ]),
+  orders: new Set([
+    "OrderActionResolved", "OrderStageReached", "AssemblyChanged",
+    "ProducerDeliveryBlocked", "WorkbenchRuntimeBlocked",
+  ]),
+};
+
+function eventCategory(kind) {
+  if (EVENT_CATEGORY_KINDS.combat.has(kind)) return "combat";
+  if (EVENT_CATEGORY_KINDS.orders.has(kind)) return "orders";
+  return "system";
+}
+
 function renderEvents() {
   const log = $("eventLog");
   const pill = $("eventCountPill");
   const events = state?.events ?? [];
-  if (pill) pill.textContent = `${events.length} 条`;
+  const recent = events.slice(-200);
+  const query = eventTimeline.query.trim().toLocaleLowerCase();
+  const filtered = recent.filter((event) => {
+    if (eventTimeline.category !== "all" && eventCategory(event.kind) !== eventTimeline.category) return false;
+    if (!query) return true;
+    const searchable = [
+      EVENT_LABELS[event.kind] ?? event.kind,
+      formatEvent(event),
+      event.sequence,
+      event.revision,
+      event.round,
+      event.worldTick,
+      event.unitId,
+      event.targetUnitId,
+    ].filter(value => value != null).join(" ").toLocaleLowerCase();
+    return searchable.includes(query);
+  });
+  if (pill) {
+    pill.textContent = query || eventTimeline.category !== "all"
+      ? `${filtered.length} / ${recent.length} 条`
+      : `${events.length} 条`;
+    pill.setAttribute("aria-label", `当前显示 ${filtered.length} 条，最近事件 ${recent.length} 条，总计 ${events.length} 条`);
+  }
   if (!log) return;
-  if (!events.length) {
+  if (!recent.length) {
     log.innerHTML = `<div class="empty-state">暂无事件。准备锁定、翻开、tick 与战斗行动会按时间顺序记录在这里。</div>`;
     return;
   }
-  const recent = events.slice(-200);
-  log.innerHTML = recent.map((event) => {
+  if (!filtered.length) {
+    log.innerHTML = `<div class="empty-state">没有符合当前条件的事件。试试其他关键词或切换事件类型。</div>`;
+    return;
+  }
+  log.innerHTML = filtered.map((event) => {
     const tone = EVENT_TONES[event.kind] ? ` ${EVENT_TONES[event.kind]}` : "";
     const cause = event.causeSequence != null
-      ? ` <button type="button" class="cause-link" data-cause-sequence="${event.causeSequence}">起因 #${event.causeSequence}</button>`
+      ? ` <button type="button" class="cause-link" data-cause-sequence="${event.causeSequence}" aria-label="定位起因事件 ${event.causeSequence}">起因 #${event.causeSequence}</button>`
       : "";
     const meta = [`Rev ${event.revision}`];
     if (event.round != null) meta.push(`回合 ${event.round}`);
     if (event.worldTick != null) meta.push(`Tick ${event.worldTick}`);
-    return `<div class="event-item${tone}" id="event-${event.sequence}">
-      <span class="event-seq">#${event.sequence}</span>
-      <span class="event-kind">${htmlEscape(EVENT_LABELS[event.kind] ?? event.kind)}</span>
-      <span class="event-text">${htmlEscape(formatEvent(event))}${cause}</span>
-      <span class="event-meta">${htmlEscape(meta.join(" · "))}</span>
-    </div>`;
+    return `<article class="event-item${tone}" id="event-${event.sequence}" data-event-category="${eventCategory(event.kind)}">
+      <div class="event-heading">
+        <span class="event-seq">#${event.sequence}</span>
+        <span class="event-kind">${htmlEscape(EVENT_LABELS[event.kind] ?? event.kind)}</span>
+        <span class="event-meta">${htmlEscape(meta.join(" · "))}</span>
+      </div>
+      <div class="event-text">${htmlEscape(formatEvent(event))}${cause}</div>
+    </article>`;
   }).join("");
-  log.scrollTop = log.scrollHeight;
+  if (eventTimeline.followLatest) log.scrollTop = log.scrollHeight;
 }
 
 function renderBattleHandoff() {
@@ -4452,6 +4502,18 @@ async function boot() {
     if (!link) return;
     const sequence = Number(link.dataset.causeSequence);
     if (Number.isFinite(sequence)) focusEventRow(sequence);
+  });
+  $("eventSearch").addEventListener("input", (event) => {
+    eventTimeline.query = event.target.value;
+    renderEvents();
+  });
+  $("eventCategoryFilter").addEventListener("change", (event) => {
+    eventTimeline.category = event.target.value;
+    renderEvents();
+  });
+  $("eventFollowLatest").addEventListener("change", (event) => {
+    eventTimeline.followLatest = event.target.checked;
+    renderEvents();
   });
   try {
     const metaResponse = await fetch(API.meta);
