@@ -90,6 +90,30 @@ internal sealed class HostTranscript
         }
     }
 
+    public void RecordWeaponCreate(PlayerSide owner, WeaponInstance instance)
+    {
+        if (!Suppress)
+        {
+            _operations.Add(new HostTranscriptOperation(
+                "collection.weapon.create",
+                Seat: owner,
+                WeaponInstanceId: instance.Id.Value,
+                WeaponDefinitionId: instance.Definition.Id));
+        }
+    }
+
+    public void RecordWeaponDelete(PlayerSide owner, WeaponInstance instance)
+    {
+        if (!Suppress)
+        {
+            _operations.Add(new HostTranscriptOperation(
+                "collection.weapon.delete",
+                Seat: owner,
+                WeaponInstanceId: instance.Id.Value,
+                WeaponDefinitionId: instance.Definition.Id));
+        }
+    }
+
     public void RecordSkillCreate(PlayerSide owner, SkillInstance instance)
     {
         if (!Suppress)
