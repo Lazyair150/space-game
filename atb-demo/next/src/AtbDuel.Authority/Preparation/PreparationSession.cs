@@ -560,8 +560,16 @@ public sealed class PreparationSession
             return Reject(skillReject);
         }
 
-        // Skill individuals are owned by the character; the selection only references instances
-        // from this character's own library, so no cross-character movement is possible.
+        // One seat-wide inventory can be installed only once across all character and weapon
+        // slots. The same skill instance cannot be duplicated by assigning it to another host.
+        var installedElsewhere = _compositions[seatIndex].Values
+            .Where(item => !string.Equals(item.CharacterInstanceId, characterInstanceId, StringComparison.Ordinal))
+            .SelectMany(item => item.AllSkillIds)
+            .ToHashSet();
+        if (characterSkillIds.Concat(currentWeaponSkillIds).Concat(reserveWeaponSkillIds)
+            .Any(installedElsewhere.Contains))
+            return Reject(PreparationRejectCode.SkillAlreadyInstalled);
+
         _compositions[seatIndex][characterInstanceId] = new Composition(
             characterInstanceId,
             role.Id,
