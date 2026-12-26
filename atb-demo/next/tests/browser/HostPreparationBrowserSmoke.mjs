@@ -462,6 +462,86 @@ try {
   }
   console.log("Empty armor state verified: zero armor pool and seven-channel baseline are explicit.");
 
+  // ---- 4b. Armor inventory UI creates, edits and deletes an independent armor individual. ----
+  const armorInventory = await evaluate(`(async () => {
+    ${helpers}
+    let snapshot = await (await fetch("/api/state", { cache: "no-store" })).json();
+    const definition = snapshot.preparation?.armors?.[0];
+    if (!definition) throw new Error("No armor template is available for the inventory UI smoke.");
+    const beforeIds = new Set((snapshot.characterCollection?.armors ?? []).map(item => item.instanceId));
+    clickTopTab("我的角色个体库");
+    await sleep(350);
+    let box = [...document.querySelectorAll(".loadout-section")]
+      .find(section => section.querySelector("h3")?.textContent.includes("防具个体库存"));
+    let select = box?.querySelector(".library-add select");
+    let create = [...(box?.querySelectorAll("button") ?? [])]
+      .find(node => node.textContent.trim() === "创建防具个体");
+    if (!select || !create) throw new Error("Armor individual creation controls are missing.");
+    select.value = definition.id;
+    create.click();
+    let created = null;
+    const createDeadline = Date.now() + 10000;
+    while (Date.now() < createDeadline) {
+      snapshot = await (await fetch("/api/state", { cache: "no-store" })).json();
+      created = (snapshot.characterCollection?.armors ?? [])
+        .find(item => item.definitionId === definition.id && !beforeIds.has(item.instanceId));
+      if (created) break;
+      await sleep(100);
+    }
+    if (!created) throw new Error("Armor individual creation did not persist.");
+    clickTopTab("我的角色个体库");
+    await sleep(250);
+    box = [...document.querySelectorAll(".loadout-section")]
+      .find(section => section.querySelector("h3")?.textContent.includes("防具个体库存"));
+    let item = [...(box?.querySelectorAll(".loadout-item") ?? [])]
+      .find(node => node.textContent.includes(created.instanceId));
+    const editor = item?.querySelector("details");
+    if (!editor) throw new Error("Armor individual profile editor is missing.");
+    editor.open = true;
+    const nameInput = editor.querySelector('input[type="text"]');
+    const expectedName = "Browser Armor Individual";
+    if (!nameInput) throw new Error("Armor individual name editor is missing.");
+    nameInput.value = expectedName;
+    nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    const save = [...editor.querySelectorAll("button")]
+      .find(node => node.textContent.trim() === "保存防具个体属性");
+    if (!save) throw new Error("Armor profile save control is missing.");
+    save.click();
+    const updateDeadline = Date.now() + 10000;
+    while (Date.now() < updateDeadline) {
+      snapshot = await (await fetch("/api/state", { cache: "no-store" })).json();
+      const updated = (snapshot.characterCollection?.armors ?? [])
+        .find(candidate => candidate.instanceId === created.instanceId);
+      if (updated?.profile?.name === expectedName) break;
+      await sleep(100);
+    }
+    const updated = (snapshot.characterCollection?.armors ?? [])
+      .find(candidate => candidate.instanceId === created.instanceId);
+    if (updated?.profile?.name !== expectedName)
+      throw new Error("Armor individual profile edit did not persist: " + JSON.stringify(updated));
+    clickTopTab("我的角色个体库");
+    await sleep(250);
+    box = [...document.querySelectorAll(".loadout-section")]
+      .find(section => section.querySelector("h3")?.textContent.includes("防具个体库存"));
+    item = [...(box?.querySelectorAll(".loadout-item") ?? [])]
+      .find(node => node.textContent.includes(created.instanceId));
+    const remove = [...(item?.querySelectorAll("button") ?? [])]
+      .find(node => node.textContent.trim() === "删除");
+    if (!remove || remove.disabled) throw new Error("Unused armor individual cannot be deleted from its inventory card.");
+    remove.click();
+    const deleteDeadline = Date.now() + 10000;
+    while (Date.now() < deleteDeadline) {
+      snapshot = await (await fetch("/api/state", { cache: "no-store" })).json();
+      if (!(snapshot.characterCollection?.armors ?? []).some(candidate => candidate.instanceId === created.instanceId)) break;
+      await sleep(100);
+    }
+    if ((snapshot.characterCollection?.armors ?? []).some(candidate => candidate.instanceId === created.instanceId))
+      throw new Error("Armor individual deletion did not persist.");
+    return { instanceId: created.instanceId, profileName: expectedName, deleted: true };
+  })()`);
+  if (!armorInventory.deleted || armorInventory.profileName !== "Browser Armor Individual")
+    throw new Error("Armor inventory UI CRUD did not complete: " + JSON.stringify(armorInventory));
+  console.log("Armor inventory UI verified: create, edit individual profile and delete.");
 
   // ---- 5. Weapons: equip two distinct owned instances, not shared templates. ----
   const weapons = await evaluate(`(async () => {
