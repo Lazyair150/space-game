@@ -32,7 +32,7 @@ internal sealed class HostTranscript
         _operations.AddRange(operations);
     }
 
-    public void RecordPrep(HostPreparationOperation operation, HostPreparationRequest request)
+    public void RecordPrep(HostPreparationOperation operation, HostPreparationRequest request, PreparationSlotSelection? normalizedSelection = null)
     {
         if (Suppress)
         {
@@ -56,7 +56,7 @@ internal sealed class HostTranscript
         _operations.Add(new HostTranscriptOperation(
             tag,
             SlotIndex: request.SlotIndex,
-            Selection: request.Selection,
+            Selection: normalizedSelection ?? request.Selection,
             Cell: request.Cell,
             SkillInstanceId: request.SkillInstanceId,
             SkillOrders: request.SkillOrders));
