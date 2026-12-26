@@ -108,13 +108,20 @@
           <div class="seed-note" id="seedNote">双人热座：准备阶段由双方依次编成并锁定。</div>
         </div>
         <div class="control-block">
-          <h3>回放</h3>
-          <p class="helper">回放 = 种子 + 已接受的准备与行动命令转录。导出后可在文本框查看；导入会校验版本、内容哈希与最终回放摘要，再逐条重建对局。</p>
+          <h3>只读回放快照</h3>
+          <p class="helper">查看当前视角可见的初始配置、当前投影与完整可见事件，并可下载 JSON。快照不可导入、恢复或继续行动，不会改变当前对局。</p>
           <div class="button-row">
-            <button id="exportReplayBtn" class="btn" type="button">导出回放到文本框</button>
-            <button id="importReplayBtn" class="btn" type="button">从文本框导入回放</button>
+            <button id="openReadOnlyReplayBtn" class="btn" type="button" disabled>查看只读回放</button>
+            <button id="exportReadOnlyReplayBtn" class="btn" type="button" disabled>下载只读回放 JSON</button>
           </div>
-          <textarea id="replayText" class="replay-text" spellcheck="false" placeholder="点击「导出回放」生成 JSON，或粘贴回放 JSON 后点击「导入回放」。"></textarea>
+          <p class="helper" id="readOnlyReplayHint">完成双方编成并进入战斗后可用。</p>
+          <h3>会话转录</h3>
+          <p class="helper">转录包含种子与已接受的准备、交接和行动命令。导出后可查看 JSON；导入会校验版本、内容哈希与最终摘要，再逐条重建对局。这与上方只读快照不同。</p>
+          <div class="button-row">
+            <button id="exportReplayBtn" class="btn" type="button">导出会话转录 JSON</button>
+            <button id="importReplayBtn" class="btn" type="button">导入会话转录 JSON</button>
+          </div>
+          <textarea id="replayText" class="replay-text" spellcheck="false" placeholder="粘贴会话转录 JSON，或点击「导出会话转录 JSON」查看内容。"></textarea>
         </div>
       </div>
     </section>
@@ -143,6 +150,20 @@
     </section>
   </aside>
 </main>
+
+<dialog id="replayDialog" class="replay-dialog" aria-labelledby="replayDialogTitle">
+  <div class="replay-dialog-shell">
+    <div class="replay-dialog-head">
+      <div>
+        <div class="eyebrow">只读投影 / VIEWER-SCOPED SNAPSHOT</div>
+        <h2 id="replayDialogTitle">只读回放快照</h2>
+        <p id="replayMeta" class="replay-meta"></p>
+      </div>
+      <button id="closeReplayDialogBtn" class="btn subtle" type="button">关闭</button>
+    </div>
+    <div id="replayBody" class="replay-body"></div>
+  </div>
+</dialog>
 
 <div id="handoverOverlay" class="overlay" hidden>
   <div class="overlay-box">

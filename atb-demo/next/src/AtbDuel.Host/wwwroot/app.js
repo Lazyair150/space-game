@@ -386,9 +386,9 @@ async function exportReadOnlyReplay() {
   try {
     const exported = await fetchReadOnlyReplay();
     downloadReplay(exported);
-    showNoticeForCurrentSurface("已导出只读回放 JSON（仅查看，不含导入入口）。", true);
+    setNotice("已下载只读回放 JSON（仅查看，不含导入入口）。", true);
   } catch (error) {
-    showNoticeForCurrentSurface("导出回放失败：" + error.message);
+    setNotice("导出只读回放失败：" + error.message);
   }
 }
 
@@ -2765,14 +2765,17 @@ function renderReplayDialog() {
 }
 
 async function openReplayDialog() {
-  if (!state?.view || state.view.status === "Setup") return;
+  if (!state?.view || state.preparation || state.view.status === "Setup") {
+    setNotice("完成双方编成并进入战斗后，才能查看只读回放。");
+    return;
+  }
   try {
     replayDocument = await fetchReadOnlyReplay();
     renderReplayDialog();
     const dialog = $("replayDialog");
     if (!dialog.open) dialog.showModal();
   } catch (error) {
-    showNoticeForCurrentSurface("读取回放失败：" + error.message);
+    setNotice("读取只读回放失败：" + error.message);
   }
 }
 
@@ -3757,6 +3760,18 @@ function renderTelemetry() {
   }
   root.appendChild(concepts);
 }
+function updateReadOnlyReplayControls() {
+  const available = Boolean(state?.view && !state.preparation && ["Active", "Completed"].includes(state.view.status));
+  for (const id of ["openReadOnlyReplayBtn", "exportReadOnlyReplayBtn"]) {
+    const control = $(id);
+    if (control) control.disabled = !available;
+  }
+  const hint = $("readOnlyReplayHint");
+  if (hint) hint.textContent = available
+    ? "快照按当前席位的可见范围生成；查看和下载均为只读操作。"
+    : "完成双方编成并进入战斗后可用。";
+}
+
 function renderBattle() {
   renderBoard();
   renderActionPanel();
@@ -3764,6 +3779,7 @@ function renderBattle() {
   renderTelemetry();
   renderDomainPanel();
   renderResultPanel();
+  updateReadOnlyReplayControls();
   updateBattleControls();
 }
 
@@ -3858,6 +3874,8 @@ async function startNewGame() {
     battleActiveTab = "battle";
     prepNotice = "";
     resetBattleRuntime();
+    replayDocument = null;
+    if ($("replayDialog")?.open) $("replayDialog").close();
     if ($("replayText")) $("replayText").value = "";
     setNotice("");
     render();
@@ -3905,6 +3923,8 @@ async function importSessionTranscript() {
     }
     state = data;
     lastSeed = state.seed ?? null;
+    replayDocument = null;
+    if ($("replayDialog")?.open) $("replayDialog").close();
     handoff = null;
     prepEditing = {};
     formationEditing = {};
@@ -3937,6 +3957,12 @@ async function boot() {
   $("resultNewBtn").addEventListener("click", () => { void startNewGame(); });
   $("exportReplayBtn").addEventListener("click", () => { void exportSessionTranscript(); });
   $("importReplayBtn").addEventListener("click", () => { void importSessionTranscript(); });
+  $("openReadOnlyReplayBtn").addEventListener("click", () => { void openReplayDialog(); });
+  $("exportReadOnlyReplayBtn").addEventListener("click", () => { void exportReadOnlyReplay(); });
+  $("closeReplayDialogBtn").addEventListener("click", () => $("replayDialog").close());
+  $("replayDialog").addEventListener("click", (event) => {
+    if (event.target === $("replayDialog")) $("replayDialog").close();
+  });
   $("actionPanel").addEventListener("click", onActionPanelClick);
   $("board").addEventListener("click", onBoardClick);
   $("autoTickBtn").addEventListener("click", toggleAutoTick);

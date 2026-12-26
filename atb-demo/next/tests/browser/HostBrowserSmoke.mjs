@@ -176,6 +176,82 @@ try {
   }
   console.log("Browser workspace navigation passed: battle, owner domain, telemetry, event timeline and replay.");
 
+
+  const replayResponse = await fetch(baseUrl + "/api/replay", { cache: "no-store" });
+  if (!replayResponse.ok) throw new Error("Read-only replay endpoint returned HTTP " + replayResponse.status + ": " + await replayResponse.text());
+  const replayExport = await replayResponse.json();
+  if (replayExport.format !== "atb-duel.readonly-replay.v1" || replayExport.readOnly !== true ||
+      !replayExport.replay?.initialView || !replayExport.replay?.finalView || !Array.isArray(replayExport.replay?.events)) {
+    throw new Error("Read-only replay endpoint returned an incomplete or importable document: " + JSON.stringify(replayExport));
+  }
+  console.log("Read-only replay API verified: " + replayExport.replay.events.length + " viewer-visible events.");
+
+  const replayUi = await evaluate(`(async () => {
+    const openButton = document.querySelector("#openReadOnlyReplayBtn");
+    const exportButton = document.querySelector("#exportReadOnlyReplayBtn");
+    const dialog = document.querySelector("#replayDialog");
+    if (!openButton || !exportButton || !dialog || openButton.disabled || exportButton.disabled) {
+      throw new Error("Read-only replay controls are missing or disabled after battle start.");
+    }
+    const revisionBefore = state.view?.revision ?? state.view?.battle?.revision ?? null;
+    openButton.click();
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline && !dialog.open) await new Promise(resolve => setTimeout(resolve, 50));
+    if (!dialog.open) throw new Error("The read-only replay dialog did not open.");
+    const rendered = {
+      title: document.querySelector("#replayDialogTitle")?.textContent ?? "",
+      metadata: document.querySelector("#replayMeta")?.textContent ?? "",
+      sections: document.querySelectorAll("#replayBody .replay-section").length,
+      eventRows: document.querySelectorAll("#replayBody .event").length,
+      warning: document.querySelector("#replayBody .replay-warning")?.textContent ?? ""
+    };
+    document.querySelector("#closeReplayDialogBtn").click();
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalAnchorClick = HTMLAnchorElement.prototype.click;
+    window.__readonlyReplayDownload = null;
+    URL.createObjectURL = blob => {
+      window.__readonlyReplayDownload = blob.text().then(text => JSON.parse(text));
+      return "blob:readonly-replay-e2e";
+    };
+    HTMLAnchorElement.prototype.click = function() {
+      if (this.download?.startsWith("atb-duel-readonly-replay-seed-")) {
+        window.__readonlyReplayFilename = this.download;
+        return;
+      }
+      return originalAnchorClick.call(this);
+    };
+    try {
+      exportButton.click();
+      const exportDeadline = Date.now() + 8000;
+      while (Date.now() < exportDeadline && !window.__readonlyReplayDownload) await new Promise(resolve => setTimeout(resolve, 50));
+      if (!window.__readonlyReplayDownload) throw new Error("Clicking the read-only export button did not create a JSON download.");
+      const documentValue = await window.__readonlyReplayDownload;
+      return {
+        ...rendered,
+        filename: window.__readonlyReplayFilename ?? "",
+        format: documentValue.format,
+        readOnly: documentValue.readOnly,
+        hasInitialView: Boolean(documentValue.replay?.initialView),
+        hasFinalView: Boolean(documentValue.replay?.finalView),
+        eventCount: documentValue.replay?.events?.length ?? -1,
+        revisionBefore,
+        revisionAfter: state.view?.revision ?? state.view?.battle?.revision ?? null
+      };
+    } finally {
+      URL.createObjectURL = originalCreateObjectURL;
+      HTMLAnchorElement.prototype.click = originalAnchorClick;
+    }
+  })()`);
+  if (replayUi.title !== "只读回放快照" || !replayUi.metadata.includes("只读") ||
+      replayUi.sections < 2 || !replayUi.warning.includes("不可") ||
+      !replayUi.filename.startsWith("atb-duel-readonly-replay-seed-") ||
+      replayUi.format !== "atb-duel.readonly-replay.v1" || replayUi.readOnly !== true ||
+      !replayUi.hasInitialView || !replayUi.hasFinalView || replayUi.eventCount < 0 ||
+      replayUi.revisionBefore !== replayUi.revisionAfter) {
+    throw new Error("Read-only replay UI/export did not render a stable, non-mutating snapshot: " + JSON.stringify(replayUi));
+  }
+  console.log("Read-only replay UI and JSON download passed without changing the live battle revision.");
+
   const boardTarget = await evaluate(`(() => {
     const positions = state.view?.battle?.positions ?? [];
     const buttons = [...document.querySelectorAll("#board button[data-board-position]")];
