@@ -295,6 +295,7 @@ public enum ProjectedDomainEventKind
     AssemblyChanged = 6,
     DomainFrozen = 7,
     ResourceTransferred = 8,
+    WorkbenchRuntimeBlocked = 9,
 }
 
 public enum ProjectedResourceTransferDirection
