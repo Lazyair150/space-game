@@ -2409,8 +2409,8 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
         sourceDetails.appendChild(el("div", "loadout-detail",
           "技能是订单触发效果；当前规则没有可通用叠加的常驻属性修正，因此不计入常驻攻击、防御或节拍加算。"));
       }
-      effectiveDetails.appendChild(sourceDetails);
       saved.appendChild(effectiveDetails);
+      saved.appendChild(sourceDetails);
     }
     if (summary.detail.length) {
       const loadoutIdentity = el("details", "detail-disclosure");
