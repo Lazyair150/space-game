@@ -272,6 +272,48 @@ public sealed class PreparationSessionTests
     }
 
     [Fact]
+    public void Explicitly_empty_module_lists_do_not_reapply_role_defaults()
+    {
+        var pack = Pack.Value;
+        var role = pack.Roles.Single(item => item.Id == "c01");
+        var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        Assert.NotEmpty(role.Defaults!.ProducerIds);
+        Assert.False(string.IsNullOrWhiteSpace(role.Defaults.WorkbenchId));
+
+        var session = PreparationSession.Create(pack, 37UL);
+        var explicitEmpty = new PreparationSlotSelection(
+            role.Id,
+            0,
+            weapon.Id,
+            null,
+            Producers: [],
+            Workbenches: [],
+            CharacterInstanceId: "char-explicit-empty-modules",
+            ArmorIds: []);
+        var emptySaved = session.SetSlot(PlayerSide.Player0, session.Revision, 0, explicitEmpty);
+        Assert.True(emptySaved.Accepted, emptySaved.Reject.ToString());
+
+        var emptyRestored = session.GetSelection(PlayerSide.Player0, 0);
+        Assert.Empty(emptyRestored.Producers!);
+        Assert.Empty(emptyRestored.Workbenches!);
+
+        // Null means "use role defaults"; an explicit empty collection means "use none".
+        var useDefaults = new PreparationSlotSelection(
+            role.Id,
+            1,
+            weapon.Id,
+            null,
+            CharacterInstanceId: "char-role-default-modules",
+            ArmorIds: []);
+        var defaultsSaved = session.SetSlot(PlayerSide.Player0, session.Revision, 1, useDefaults);
+        Assert.True(defaultsSaved.Accepted, defaultsSaved.Reject.ToString());
+
+        var defaultsRestored = session.GetSelection(PlayerSide.Player0, 1);
+        Assert.Equal(role.Defaults.ProducerIds.Count, defaultsRestored.Producers!.Count);
+        Assert.Single(defaultsRestored.Workbenches!);
+    }
+
+    [Fact]
     public void Producer_and_workbench_instances_keep_independent_settings_even_when_they_do_not_match_the_role_domain()
     {
         var pack = Pack.Value;
