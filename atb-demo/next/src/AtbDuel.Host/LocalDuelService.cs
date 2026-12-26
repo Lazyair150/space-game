@@ -927,7 +927,7 @@ public sealed class LocalDuelService : IDisposable
                 initialSeed: transcript.Seed,
                 suppressCollectionWrites: true);
             replay._transcript.BeginReplay();
-            replay.RestoreStartingCharacterOwners(transcript.Operations);
+            replay.RestoreStartingCollectionState(transcript.Operations);
             try
             {
                 for (var index = 0; index < transcript.Operations.Count; index++)
@@ -956,11 +956,19 @@ public sealed class LocalDuelService : IDisposable
     }
 
     /// <summary>
-    /// The persistent collection may already contain the final ownership after the recorded
-    /// character transfers. Rewind only those ownership edges in the isolated replay store so
-    /// commands earlier in the transcript see the same holders they saw when recorded.
+    /// Rewinds the detached replay collection to the state before its recorded character and
+    /// skill-inventory mutations. The live collection is never modified during preflight.
     /// </summary>
-    private void RestoreStartingCharacterOwners(IReadOnlyList<HostTranscriptOperation> operations)
+    private void RestoreStartingCollectionState(IReadOnlyList<HostTranscriptOperation> operations)
+    {
+        RewindCollectionToTranscriptStart(_characterCollection, operations);
+        _preparation = CreatePreparation();
+        RestoreSkillInventories();
+    }
+
+    private static void RewindCollectionToTranscriptStart(
+        PlayerCharacterCollectionStore collection,
+        IReadOnlyList<HostTranscriptOperation> operations)
     {
         foreach (var operation in operations.Reverse())
         {
@@ -975,14 +983,10 @@ public sealed class LocalDuelService : IDisposable
                 if (from == to)
                     throw new InvalidOperationException("Transcript character transfer must change seats.");
 
-                if (_characterCollection.TryGet(to, characterId, out _))
-                {
-                    _characterCollection.TransferOwner(to, from, characterId);
-                }
-                else if (!_characterCollection.TryGet(from, characterId, out _))
-                {
+                if (collection.TryGet(to, characterId, out _))
+                    collection.TransferOwner(to, from, characterId);
+                else if (!collection.TryGet(from, characterId, out _))
                     throw new InvalidOperationException($"Transcript character '{characterId}' is not owned by either transfer seat.");
-                }
             }
             else if (operation.Op == "collection.skill.create")
             {
@@ -993,15 +997,11 @@ public sealed class LocalDuelService : IDisposable
                 if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
                     throw new InvalidOperationException("Transcript skill creation identity does not match its instance snapshot.");
 
-                if (_characterCollection.TryGetCharacterSkillLibrary(characterId, out var library)
+                if (collection.TryGetCharacterSkillLibrary(characterId, out var library)
                     && library.Contains(instance.Id))
-                {
-                    _characterCollection.RemoveSkillInstance(characterId, instance.Id);
-                }
+                    collection.RemoveSkillInstance(characterId, instance.Id);
                 else
-                {
                     throw new InvalidOperationException($"Transcript-created skill scroll '{instance.Id}' is not present in the final collection.");
-                }
             }
             else if (operation.Op == "collection.skill.delete")
             {
@@ -1012,10 +1012,10 @@ public sealed class LocalDuelService : IDisposable
                 if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
                     throw new InvalidOperationException("Transcript skill deletion identity does not match its instance snapshot.");
 
-                if (!_characterCollection.TryGetCharacterSkillLibrary(characterId, out var library)
+                if (!collection.TryGetCharacterSkillLibrary(characterId, out var library)
                     || library.Contains(instance.Id))
                     throw new InvalidOperationException($"Transcript-deleted skill scroll '{instance.Id}' cannot be restored to its original holder.");
-                _characterCollection.SaveCharacterSkillLibrary(characterId, library.Add(instance.Validate()));
+                collection.SaveCharacterSkillLibrary(characterId, library.Add(instance.Validate()));
             }
             else if (operation.Op == "collection.skill.transfer")
             {
@@ -1023,26 +1023,17 @@ public sealed class LocalDuelService : IDisposable
                     ?? throw new InvalidOperationException("Transcript skill transfer is missing its source character.");
                 var target = operation.TargetCharacterInstanceId
                     ?? throw new InvalidOperationException("Transcript skill transfer is missing its target character.");
-                var skillId = operation.SkillInstanceId
-                    ?? throw new InvalidOperationException("Transcript skill transfer is missing its scroll identity.");
+                var skillId = new SkillInstanceId(operation.SkillInstanceId
+                    ?? throw new InvalidOperationException("Transcript skill transfer is missing its scroll identity."));
 
-                if (_characterCollection.TryGetCharacterSkillLibrary(target, out var targetLibrary)
-                    && targetLibrary.Contains(new SkillInstanceId(skillId)))
-                {
-                    _characterCollection.TransferSkillInstance(target, source, new SkillInstanceId(skillId));
-                }
-                else if (!_characterCollection.TryGetCharacterSkillLibrary(source, out var sourceLibrary)
-                    || !sourceLibrary.Contains(new SkillInstanceId(skillId)))
-                {
+                if (collection.TryGetCharacterSkillLibrary(target, out var targetLibrary)
+                    && targetLibrary.Contains(skillId))
+                    collection.TransferSkillInstance(target, source, skillId);
+                else if (!collection.TryGetCharacterSkillLibrary(source, out var sourceLibrary)
+                    || !sourceLibrary.Contains(skillId))
                     throw new InvalidOperationException($"Transcript skill scroll '{skillId}' is not held by either transfer character.");
-                }
             }
         }
-
-        // The constructor restored inventories for the collection's final owners. Rebuild the
-        // preparation projection after rewinding ownership, before replaying any recorded command.
-        _preparation = CreatePreparation();
-        RestoreSkillInventories();
     }
 
     private void ReplayCreateSkillInstance(HostTranscriptOperation operation)
