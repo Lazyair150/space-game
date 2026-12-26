@@ -1880,7 +1880,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
     const cardHead = el("div", "loadout-item-head");
     cardHead.appendChild(el("strong", "", `${skill.name} · ${skill.kind === "Character" ? "角色技能" : "武器技能"}`));
     cardHead.appendChild(el("span", "mono muted", `${skill.definitionId} · ${skill.instanceId}`));
-    cardHead.appendChild(button("复制此卷轴", async () => {
+    cardHead.appendChild(button("再创建同定义卷轴", async () => {
       await createSkillInstance(editor.characterInstanceId, skill.definitionId);
     }, "ghost small"));
     cardHead.appendChild(button("删除此卷轴", async () => {
@@ -1953,9 +1953,17 @@ function prepSkillEquipmentEditor(prep, editor, role) {
         const wire = prepSkillOrdersWire(skill);
         const target = wire.find((item) => item.id === order.id);
         const used = new Set(target.requirements.map((item) => prepShapeId(item.shape) + "|" + item.liquid));
-        const shape = (prep.shapes ?? []).find((item) => !used.has(item.id + "|" + (role?.liquid ?? "Yin")));
-        if (!shape) { prepNotice = "该液性下所有形状都已有需求，请修改现有需求。"; render(); return; }
-        target.requirements.push({ shape: prepShapeValue(shape.id), liquid: role?.liquid ?? "Yin", count: 1 });
+        let nextRequirement = null;
+        for (const liquid of ["Yin", "Yang", "Empty"]) {
+          const shape = (prep.shapes ?? []).find((item) => !used.has(item.id + "|" + liquid));
+          if (shape) { nextRequirement = { shape, liquid }; break; }
+        }
+        if (!nextRequirement) { prepNotice = "所有形状与液性的组合都已配置，请修改现有需求。"; render(); return; }
+        target.requirements.push({
+          shape: prepShapeValue(nextRequirement.shape.id),
+          liquid: nextRequirement.liquid,
+          count: 1,
+        });
         await configureSkillOrders(skill.instanceId, wire);
       }, "secondary small"));
       row.appendChild(button("删除订单", async () => {
