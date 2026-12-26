@@ -1666,13 +1666,6 @@ async function savePrepSlot(slot, editor, view) {
     render();
     return;
   }
-  const sameRole = (view.draftSlots ?? []).some((item) =>
-    item.slotIndex !== slot.slotIndex && item.roleId === editor.roleId);
-  if (sameRole) {
-    prepNotice = "同一方玩家阵容内角色模板不可重复；可在我的角色队伍中保留多个同模板个体，但同场只能上场一个。";
-    render();
-    return;
-  }
   if (editor.currentWeaponInstanceId && editor.reserveWeaponInstanceId
       && editor.currentWeaponInstanceId === editor.reserveWeaponInstanceId) {
     prepNotice = "当前武器与备用武器必须引用两个不同的武器个体；可以使用相同武器模板的两个独立个体。";
@@ -2629,7 +2622,7 @@ function buildCharacterProfile(prep, profile) {
 function buildCharacterCollectionPanel(prep) {
   const panel = el("section", "character-collection-panel");
   const heading = el("div", "prep-workbench-description",
-    "角色个体跨对局保留，创建时只绑定一份只读原型；其武器、防具、技能实例与模块组成由该个体自身持有，缺席即为合法态。将个体部署到本场队伍后，再在「个体与组成」为其装配关系，在「部署与阵位」安排阵地节点。同场阵容内角色模板不可重复。");
+    "角色个体跨对局保留，创建时只绑定一份只读原型；其武器、防具、技能实例与模块组成由该个体自身持有，缺席即为合法态。将个体部署到本场队伍后，再在「个体与组成」为其装配关系，在「部署与阵位」安排阵地节点。不同角色个体可以使用相同角色原型；个体身份与其组成仍彼此独立。");
   panel.appendChild(heading);
 
   const createCard = el("div", "character-create-card");
