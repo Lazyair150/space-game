@@ -359,20 +359,9 @@
 - 新增 Authority 测试覆盖共享模板不被修改、个体防御值独立，以及注册的 ArmorInstance Profile 进入编译后的防御投影。
 - 相关 CI `51986086639` 与 `51986190121` 已通过。提交 `9e6b7566d01681cb00a32775bb9ac535c9b99ba4` 的后续 CI 仍在运行。
 
-### 防具阶段尚未完成
+### 历史阶段状态（已由第 12 节取代）
 
-- Host 尚未建立席位级 ArmorInstance 库和 CRUD API。
-- 尚未建立 schema 11 防具库存持久化及 schema 10 迁移。
-- 现有角色组合仍兼容旧 `ArmorIds` 模板引用；需要迁移为稳定 `ArmorInstanceIds`，并在 Host 保存组合前完成库存归一化和 Authority Profile 注册。
-- 尚未接通防具转录记录/重放、Web 防具仓库编辑器和完整的防具库存 E2E。
-
-### 下一步
-
-1. 完成 `PreparationSession` ArmorInstanceIds 兼容层的 CI 验收。
-2. 在 `PlayerCharacterCollectionStore` 建立席位级 `ArmorLibrary`，实现 schema 11 持久化与 schema 10 迁移；旧组合按角色生成独立 ArmorInstance，不能让多个角色共享同一防具个体。
-3. 在 Host 保存组合前统一归一化 ArmorInstanceIds，并注册对应 Profile；补充删除时的已装备约束、转移角色时的防具归属规则和存档回滚。
-4. 增加防具创建/编辑/删除 API、Transcript 记录/重放/回退和 Web 防具仓库 UI。
-5. 通过完整 CI 后，再进入角色本体 Profile 与组合修正来源/有效属性预览。
+本节记录的是防具领域模型刚接入 Authority 时的阶段性状态。Host 席位库存、schema 11 持久化、schema 10 迁移、实例装配、Transcript、Web CRUD 与浏览器 E2E 均已在第 12 节及后续 CI 中完成；本节中的“尚未完成”和“下一步”不再是当前待办。
 
 ## 12. 防具独立库存与 Host/Web 接入（2026-12-27）
 
@@ -394,12 +383,11 @@
 - `51989523414`（提交 `fcfd88f5697e88288c48e22118348271300bffc8`）：额外覆盖已装备防具个体删除保护，完整 CI 通过。
 - `51989983584`（提交 `8404fe0c8aed5af2a289a3b03dbf5fb835e9ba36`）：新增浏览器端防具库存 UI create/edit/delete E2E，完整 CI 已通过。
 
-### 下一步执行
+### 后续阶段完成情况
 
-1. `51989983584` 已通过，防具库存 Host/Web create/edit/delete 主流程与浏览器 UI 回归完成。
-2. 提交 `7b8f84bd177abe10b74734049b3929a8e229b438` 新增席位转移库存归属测试，CI `51990414178` 待验收；通过后关闭防具库存阶段。
-3. 进入角色本体 Profile：逐字段审计 RoleCoreDefinition 与角色编译路径，分离个体可编辑属性、模板默认值和派生有效值。
-4. 统一角色/武器/防具/技能的来源与修正投影，展示本体值、修正来源和最终有效属性；冻结快照必须保留实际编译结果。
+- 防具席位转移库存归属测试 CI `51990414178` 已通过，角色转移不会携带原席位的防具库存。
+- 角色 Profile、五种 JAR 混合库存、Authority 有效属性来源、冻结快照对照和 Transcript 回归均已在第 13–15 节完成。
+- 本节原列出的工作均已关闭；当前只保留最终文档状态收敛与当前 HEAD 的完整 CI 验收。
 
 ## 13. 收尾阶段更新：角色 Profile 已贯通，开始统一有效属性投影（2026-12-27）
 
