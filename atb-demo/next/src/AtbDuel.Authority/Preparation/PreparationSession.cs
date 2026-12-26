@@ -1192,6 +1192,7 @@ public sealed class PreparationSession
         var effectiveRole = characterProfile.ApplyTo(role);
 
         PreparationWeaponAttributeSourceView? currentWeaponView = null;
+        var weaponProfileSources = new List<PreparationWeaponProfileSourceView>();
         var weaponTickModifier = 0;
         if (selection.CurrentWeaponId is { } weaponDefinitionId
             && _weapons.TryGetValue(weaponDefinitionId, out var weaponDefinition))
@@ -1200,6 +1201,8 @@ public sealed class PreparationSession
             var weaponProfile = FindWeaponProfile(seatIndex, selection.CurrentWeaponInstanceId)
                 ?? WeaponInstanceProfile.FromDefinition(weaponDefinition);
             var effectiveWeapon = weaponProfile.ApplyTo(weaponDefinition);
+            weaponProfileSources.Add(new PreparationWeaponProfileSourceView(
+                "当前武器", weaponInstanceId, true, weaponDefinition, weaponProfile));
             weaponTickModifier = effectiveWeapon.TickModifier;
             currentWeaponView = new PreparationWeaponAttributeSourceView(
                 weaponInstanceId,
@@ -1211,8 +1214,19 @@ public sealed class PreparationSession
                 effectiveWeapon.AttackKind);
         }
 
+        if (selection.ReserveWeaponId is { } reserveWeaponDefinitionId
+            && _weapons.TryGetValue(reserveWeaponDefinitionId, out var reserveWeaponDefinition))
+        {
+            var reserveWeaponInstanceId = selection.ReserveWeaponInstanceId ?? $"weapon:preview:{characterId}:reserve";
+            var reserveWeaponProfile = FindWeaponProfile(seatIndex, selection.ReserveWeaponInstanceId)
+                ?? WeaponInstanceProfile.FromDefinition(reserveWeaponDefinition);
+            weaponProfileSources.Add(new PreparationWeaponProfileSourceView(
+                "备用武器", reserveWeaponInstanceId, false, reserveWeaponDefinition, reserveWeaponProfile));
+        }
+
         var equipped = new List<ArmorEquipment>();
         var armorSources = new List<PreparationArmorAttributeSourceView>();
+        var armorProfileSources = new List<PreparationArmorProfileSourceView>();
         if (selection.ArmorInstanceIds.Count > 0)
         {
             foreach (var armorInstanceId in selection.ArmorInstanceIds)
@@ -1221,6 +1235,8 @@ public sealed class PreparationSession
                     throw new InvalidOperationException($"Armor instance '{armorInstanceId}' is missing from the seat inventory while building its preview.");
                 var instance = new ArmorInstance(new ArmorInstanceId(armorInstanceId), registration.Definition, registration.Profile);
                 equipped.Add(new ArmorEquipment(ArmorComposition.SlotIdAt(equipped.Count + 1), instance));
+                armorProfileSources.Add(new PreparationArmorProfileSourceView(
+                    armorInstanceId, registration.Definition, registration.Profile));
                 armorSources.Add(new PreparationArmorAttributeSourceView(
                     armorInstanceId,
                     registration.Profile.Name,
@@ -1237,6 +1253,8 @@ public sealed class PreparationSession
                 var instanceId = $"character:{characterId}/armor:{armorId}";
                 var instance = new ArmorInstance(new ArmorInstanceId(instanceId), definition);
                 equipped.Add(new ArmorEquipment(ArmorComposition.SlotIdAt(equipped.Count + 1), instance));
+                armorProfileSources.Add(new PreparationArmorProfileSourceView(
+                    instanceId, definition, instance.Profile));
                 armorSources.Add(new PreparationArmorAttributeSourceView(
                     instanceId, instance.Profile.Name, instance.Profile.PhysicalArmor, instance.Profile.MagicArmor));
             }
@@ -1265,6 +1283,22 @@ public sealed class PreparationSession
             .Concat(selection.ReserveWeaponSkillInstanceIds)
             .Select(id => id.Value)
             .ToArray();
+        var skillViews = BuildSkillInstanceViews(GetOrCreateSkillLibrary(seatIndex, characterId))
+            .ToDictionary(skill => skill.InstanceId, StringComparer.Ordinal);
+        var installedSkillSources = new List<PreparationInstalledSkillSourceView>();
+        AddInstalledSkillSources("角色技能槽", selection.CharacterSkillInstanceIds);
+        AddInstalledSkillSources("当前武器技能槽", selection.CurrentWeaponSkillInstanceIds);
+        AddInstalledSkillSources("备用武器技能槽", selection.ReserveWeaponSkillInstanceIds);
+
+        void AddInstalledSkillSources(string slot, IReadOnlyList<SkillInstanceId> ids)
+        {
+            foreach (var id in ids)
+            {
+                if (!skillViews.TryGetValue(id.Value, out var skillView))
+                    throw new InvalidOperationException($"Installed skill instance '{id.Value}' is missing from the seat inventory.");
+                installedSkillSources.Add(new PreparationInstalledSkillSourceView(slot, skillView));
+            }
+        }
 
         return new PreparationEffectiveAttributesView(
             characterId,
@@ -1283,7 +1317,12 @@ public sealed class PreparationSession
             armorSources,
             channelSources,
             installedSkills,
-            resourceJarStocks);
+            resourceJarStocks,
+            role,
+            characterProfile,
+            weaponProfileSources,
+            armorProfileSources,
+            installedSkillSources);
     }
 
     private IReadOnlyList<PreparationSkillInstanceView> BuildSkillInstanceViews(SkillLibrary library)

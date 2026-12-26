@@ -105,6 +105,22 @@ public sealed record PreparationWeaponAttributeSourceView(
 /// </summary>
 public sealed record PreparationResourceJarStockView(string ShapeId, string Liquid, int Count);
 
+public sealed record PreparationWeaponProfileSourceView(
+    string Slot,
+    string InstanceId,
+    bool IsCurrent,
+    WeaponDefinition TemplateDefaults,
+    WeaponInstanceProfile IndividualValues);
+
+public sealed record PreparationArmorProfileSourceView(
+    string InstanceId,
+    ArmorDefinition TemplateDefaults,
+    ArmorInstanceProfile IndividualValues);
+
+public sealed record PreparationInstalledSkillSourceView(
+    string Slot,
+    PreparationSkillInstanceView Skill);
+
 public sealed record PreparationEffectiveAttributesView(
     string CharacterInstanceId,
     int MaxHp,
@@ -122,7 +138,12 @@ public sealed record PreparationEffectiveAttributesView(
     IReadOnlyList<PreparationArmorAttributeSourceView> ArmorSources,
     IReadOnlyList<PreparationChannelResistanceView> ChannelResistances,
     IReadOnlyList<string> InstalledSkillInstanceIds,
-    IReadOnlyList<PreparationResourceJarStockView>? ResourceJarStocks = null);
+    IReadOnlyList<PreparationResourceJarStockView>? ResourceJarStocks = null,
+    RoleCoreDefinition? CharacterTemplateDefaults = null,
+    CharacterInstanceProfile? CharacterIndividualValues = null,
+    IReadOnlyList<PreparationWeaponProfileSourceView>? WeaponProfileSources = null,
+    IReadOnlyList<PreparationArmorProfileSourceView>? ArmorProfileSources = null,
+    IReadOnlyList<PreparationInstalledSkillSourceView>? InstalledSkillSources = null);
 
 public sealed record PreparationDraftSlotView(
     int SlotIndex,
