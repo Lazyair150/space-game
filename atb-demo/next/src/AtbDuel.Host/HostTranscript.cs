@@ -90,6 +90,24 @@ internal sealed class HostTranscript
         }
     }
 
+
+    public void RecordWeaponProfileUpdate(
+        PlayerSide owner,
+        string weaponInstanceId,
+        WeaponInstanceProfile previousProfile,
+        WeaponInstanceProfile profile)
+    {
+        if (!Suppress)
+        {
+            _operations.Add(new HostTranscriptOperation(
+                "collection.weapon.profile.update",
+                Seat: owner,
+                WeaponInstanceId: weaponInstanceId,
+                WeaponProfile: profile,
+                PreviousWeaponProfile: previousProfile));
+        }
+    }
+
     public void RecordWeaponCreate(PlayerSide owner, WeaponInstance instance)
     {
         if (!Suppress)

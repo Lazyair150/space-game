@@ -285,6 +285,27 @@ internal sealed class PlayerCharacterCollectionStore
                 instance.Profile))
             .ToArray();
 
+
+    public WeaponInstance UpdateWeaponProfile(PlayerSide owner, WeaponInstanceId id, WeaponInstanceProfile profile)
+    {
+        if (_archivePreserved)
+            throw new InvalidOperationException("The collection archive is preserved for recovery; weapon inventory edits are disabled until it is repaired.");
+        if (!_weaponInventories[owner].TryGet(id, out var instance))
+            throw new InvalidOperationException($"Weapon instance '{id}' is not in the {owner} inventory.");
+        var previous = instance.Profile;
+        instance.UpdateProfile(profile);
+        try
+        {
+            Save();
+            return instance;
+        }
+        catch
+        {
+            instance.UpdateProfile(previous);
+            throw;
+        }
+    }
+
     public WeaponInstance CreateWeaponInstance(
         PlayerSide owner,
         string definitionId,

@@ -301,6 +301,29 @@ app.MapPost("/api/collection/weapon/create", (HostWeaponInstanceCreateRequest re
     }
 });
 
+
+app.MapPost("/api/collection/weapon/profile", (HostWeaponProfileUpdateRequest request, LocalDuelLoop host) =>
+{
+    if (request is null
+        || request.Revision is null
+        || string.IsNullOrWhiteSpace(request.WeaponInstanceId)
+        || request.Profile is null)
+        return Results.BadRequest(new { error = "Revision, weapon instance ID and profile are required." });
+
+    try
+    {
+        return Results.Ok(host.UpdateWeaponProfile(request));
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+    catch (InvalidOperationException exception)
+    {
+        return Results.Conflict(new { error = exception.Message });
+    }
+});
+
 app.MapPost("/api/collection/weapon/delete", (HostWeaponInstanceDeleteRequest request, LocalDuelLoop host) =>
 {
     if (request is null

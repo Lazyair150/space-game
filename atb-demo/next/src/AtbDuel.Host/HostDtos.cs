@@ -138,7 +138,9 @@ public sealed record HostTranscriptOperation(
     CharacterInstanceProfile? PreviousCharacterProfile = null,
     string? WeaponInstanceId = null,
     string? WeaponDefinitionId = null,
-    IReadOnlyList<string?>? WeaponSkillSlotInstanceIds = null);
+    IReadOnlyList<string?>? WeaponSkillSlotInstanceIds = null,
+    WeaponInstanceProfile? WeaponProfile = null,
+    WeaponInstanceProfile? PreviousWeaponProfile = null);
 
 public sealed class HostCharacterCreateRequest
 {
@@ -169,6 +171,13 @@ public sealed class HostWeaponInstanceDeleteRequest
 {
     public long? Revision { get; init; }
     public string WeaponInstanceId { get; init; } = "";
+}
+
+public sealed class HostWeaponProfileUpdateRequest
+{
+    public long? Revision { get; init; }
+    public string WeaponInstanceId { get; init; } = "";
+    public WeaponInstanceProfile? Profile { get; init; }
 }
 
 public sealed record HostOwnedWeaponDto(

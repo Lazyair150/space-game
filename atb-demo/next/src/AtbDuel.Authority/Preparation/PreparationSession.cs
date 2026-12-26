@@ -60,6 +60,7 @@ public sealed class PreparationSession
     // installation references into this inventory.
     private readonly SkillLibrary[] _skillInventories;
     private readonly Dictionary<string, CharacterInstanceProfile>[] _characterProfiles;
+    private readonly Dictionary<string, WeaponInstanceProfile>[] _weaponProfiles;
     private readonly Dictionary<string, SkillDefinition> _skills;
     private readonly bool[] _locked = [false, false];
     private readonly PreparationProtocolDefinition _protocol;
@@ -121,6 +122,11 @@ public sealed class PreparationSession
         [
             new Dictionary<string, CharacterInstanceProfile>(StringComparer.Ordinal),
             new Dictionary<string, CharacterInstanceProfile>(StringComparer.Ordinal),
+        ];
+        _weaponProfiles =
+        [
+            new Dictionary<string, WeaponInstanceProfile>(StringComparer.Ordinal),
+            new Dictionary<string, WeaponInstanceProfile>(StringComparer.Ordinal),
         ];
         _compositions =
         [
@@ -276,6 +282,26 @@ public sealed class PreparationSession
             _content.Shapes,
             _content.WeaponCategories.Select(category => category.Id).ToArray());
         _characterProfiles[seatIndex][characterInstanceId] = normalized;
+    }
+
+
+    /// <summary>Registers one seat-owned weapon individual's editable profile for preparation compilation.</summary>
+    public void RegisterWeaponProfile(
+        PlayerSide seat,
+        string weaponInstanceId,
+        WeaponDefinition definition,
+        WeaponInstanceProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(profile);
+        if (string.IsNullOrWhiteSpace(weaponInstanceId))
+            throw new ArgumentException("A weapon instance id is required for a profile.", nameof(weaponInstanceId));
+        if (!_weapons.TryGetValue(definition.Id, out var known) || known != definition)
+            throw new ArgumentException($"Unknown weapon definition '{definition.Id}'.", nameof(definition));
+        var seatIndex = SeatIndex(seat);
+        if (_locked[seatIndex] || !IsDrafting)
+            throw new InvalidOperationException("Weapon profiles can only be registered while the seat is drafting.");
+        _weaponProfiles[seatIndex][weaponInstanceId] = profile.Validate(definition);
     }
 
     /// <summary>Removes a character profile from its previous seat during ownership transfer.</summary>
@@ -862,14 +888,16 @@ public sealed class PreparationSession
                             new WeaponInstanceId(selection.CurrentWeaponInstanceId
                                 ?? $"weapon:seat{seatIndex}:slot{slotIndex}:current:{selection.CurrentWeaponId}"),
                             _weapons[selection.CurrentWeaponId],
-                            1);
+                            1,
+                            FindWeaponProfile(seatIndex, selection.CurrentWeaponInstanceId));
                     var reserveWeapon = selection.ReserveWeaponId is null
                         ? null
                         : WeaponComposition.Slot(
                             new WeaponInstanceId(selection.ReserveWeaponInstanceId
                                 ?? $"weapon:seat{seatIndex}:slot{slotIndex}:reserve:{selection.ReserveWeaponId}"),
                             _weapons[selection.ReserveWeaponId],
-                            2);
+                            2,
+                            FindWeaponProfile(seatIndex, selection.ReserveWeaponInstanceId));
 
                     units.Add(new AuthorityUnitSetup
                     {
@@ -1379,6 +1407,13 @@ public sealed class PreparationSession
             throw new InvalidOperationException($"Could not install {kind} for unit {unitId}: {result.RejectCode}");
         }
     }
+
+
+    private WeaponInstanceProfile? FindWeaponProfile(int seatIndex, string? weaponInstanceId)
+        => weaponInstanceId is not null
+            && _weaponProfiles[seatIndex].TryGetValue(weaponInstanceId, out var profile)
+                ? profile
+                : null;
 
     private IReadOnlyList<PreparationRevealedSlotView> BuildRevealedSlots()
     {

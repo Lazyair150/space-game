@@ -200,6 +200,30 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
+
+    public HostStateDto UpdateWeaponProfile(HostWeaponProfileUpdateRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
+                throw new InvalidOperationException("Weapon profiles can only be edited during preparation.");
+            if (request.Revision is not { } revision || revision != _preparation.Revision)
+                throw new InvalidOperationException("Preparation revision is stale.");
+            var owner = ActivePreparationSeat();
+            var id = new WeaponInstanceId(request.WeaponInstanceId);
+            if (!_characterCollection.GetWeaponInventory(owner).TryGet(id, out var existing))
+                throw new InvalidOperationException("The target weapon does not belong to the active player's inventory.");
+            var previousProfile = existing.Profile;
+            var updated = _characterCollection.UpdateWeaponProfile(owner, id, request.Profile
+                ?? throw new ArgumentException("A weapon individual profile is required.", nameof(request)));
+            _preparation.RegisterWeaponProfile(owner, updated.Id.Value, updated.Definition, updated.Profile);
+            _preparation.AdvanceRevisionForExternalMutation();
+            _transcript.RecordWeaponProfileUpdate(owner, updated.Id.Value, previousProfile, updated.Profile);
+            return Snapshot();
+        }
+    }
+
     public HostStateDto DeleteWeaponInstance(HostWeaponInstanceDeleteRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -617,6 +641,9 @@ public sealed class LocalDuelService : IDisposable
                     case "collection.profile.update":
                         ReplayCharacterProfileUpdate(candidate, candidateCollection, operation);
                         break;
+                    case "collection.weapon.profile.update":
+                        ReplayWeaponProfileUpdate(candidate, candidateCollection, operation);
+                        break;
                     case "collection.skill.create":
                         ReplayCreateSkillInstance(candidate, candidateCollection, operation);
                         break;
@@ -649,6 +676,22 @@ public sealed class LocalDuelService : IDisposable
         {
             _concepts = previous;
         }
+    }
+
+
+    private static void ReplayWeaponProfileUpdate(
+        PreparationSession preparation,
+        PlayerCharacterCollectionStore collection,
+        HostTranscriptOperation operation)
+    {
+        var weaponId = new WeaponInstanceId(operation.WeaponInstanceId
+            ?? throw new InvalidOperationException("Transcript weapon profile update is missing its weapon id."));
+        var profile = operation.WeaponProfile
+            ?? throw new InvalidOperationException("Transcript weapon profile update is missing its profile.");
+        var owner = operation.Seat ?? StageSeat(preparation.Stage);
+        var updated = collection.UpdateWeaponProfile(owner, weaponId, profile);
+        preparation.RegisterWeaponProfile(owner, weaponId.Value, updated.Definition, updated.Profile);
+        preparation.AdvanceRevisionForExternalMutation();
     }
 
     private static void ReplayCharacterProfileUpdate(
@@ -1034,6 +1077,17 @@ public sealed class LocalDuelService : IDisposable
                         ? PlayerSide.Player1
                         : throw new InvalidOperationException($"Transcript character '{characterId}' is not present while rewinding its profile.");
                 collection.UpdateProfile(owner, characterId, previousProfile);
+            }
+
+            else if (operation.Op == "collection.weapon.profile.update")
+            {
+                var owner = operation.Seat
+                    ?? throw new InvalidOperationException("Transcript weapon profile update is missing its owner seat.");
+                var weaponId = new WeaponInstanceId(operation.WeaponInstanceId
+                    ?? throw new InvalidOperationException("Transcript weapon profile update is missing its weapon id."));
+                var previousProfile = operation.PreviousWeaponProfile
+                    ?? throw new InvalidOperationException("Transcript weapon profile update is missing its previous profile.");
+                collection.UpdateWeaponProfile(owner, weaponId, previousProfile);
             }
             else if (operation.Op == "collection.skill.create")
             {
@@ -1463,6 +1517,8 @@ public sealed class LocalDuelService : IDisposable
                 if (character.Profile is not null)
                     preparation.RegisterCharacterProfile(seat, character.CharacterInstanceId, character.RoleId, character.Profile);
             }
+            foreach (var weapon in collection.GetWeaponInventory(seat).Instances)
+                preparation.RegisterWeaponProfile(seat, weapon.Id.Value, weapon.Definition, weapon.Profile);
             preparation.RestoreSkillInventory(seat, collection.GetSkillInventory(seat));
         }
     }
