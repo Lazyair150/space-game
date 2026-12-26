@@ -221,7 +221,7 @@ public sealed class LocalDuelService : IDisposable
             var skillId = new SkillInstanceId(request.SkillInstanceId);
             var library = _characterCollection.GetSkillInventory(owner);
             if (!library.TryGet(skillId, out var instance)
-                || !_preparation.TryResolveSkillLibraryOwner(owner, request.SkillInstanceId, out _))
+                || !_preparation.ContainsSkillInstance(owner, request.SkillInstanceId))
                 throw new InvalidOperationException("The selected skill scroll is not held by the active player's inventory and preparation state.");
 
             // Persist the inventory mutation first. The service lock and revision check make
