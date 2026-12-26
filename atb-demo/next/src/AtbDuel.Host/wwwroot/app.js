@@ -889,7 +889,7 @@ function appendOntologyDetails(root, own) {
       const head = el("div", "ontology-card-head");
       head.appendChild(el("strong", "", kind));
       head.appendChild(el("span", "ontology-subject", fact.subject));
-      head.appendChild(el("span", "badge " + (fact.visibility === "OwnerPrivate" ? "owner-only" : "green"), visibility));
+      head.appendChild(el("span", "badge " + (fact.visibility === "OwnerPrivate" ? "owner-only" : "success"), visibility));
       card.appendChild(head);
 
       const value = fact.kind === "OrderStage"
@@ -926,7 +926,7 @@ function appendOntologyDetails(root, own) {
       const head = el("div", "ontology-card-head");
       head.appendChild(el("strong", "", kind));
       head.appendChild(el("span", "ontology-subject", slot.subject));
-      head.appendChild(el("span", "badge " + (slot.visibility === "OwnerPrivate" ? "owner-only" : "green"), visibility));
+      head.appendChild(el("span", "badge " + (slot.visibility === "OwnerPrivate" ? "owner-only" : "success"), visibility));
       card.appendChild(head);
       card.appendChild(el("div", "ontology-value", specific));
       const meta = el("div", "ontology-meta");

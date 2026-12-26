@@ -19,7 +19,7 @@
   --p0-bg: #2d2419;
   --p1: #c07a58;
   --p1-bg: #2c1e18;
-  --good: #94a36f;
+  --good: #b09a68;
   --warn: #d9a15f;
   --danger: #c96a5a;
   --absent-line: #6d5d4c;
@@ -131,7 +131,7 @@ p { margin: 0 0 var(--space-2); }
 .badge.gold, .badge.absent { border-style: dashed; border-color: var(--absent-line); color: var(--muted); }
 .badge.owner-only { border-style: solid; border-color: var(--owner-only); color: var(--owner-only); background: var(--accent-bg); }
 .badge.danger { border-color: var(--danger); color: var(--danger); }
-.badge.green { border-color: var(--good); color: var(--good); }
+.badge.success { border-color: var(--good); color: var(--good); }
 
 /* ── 低密度布局：单列叙事 + 按需侧栏 ─────────────────── */
 .layout {
