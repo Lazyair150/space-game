@@ -84,7 +84,12 @@ let metaInfo = null;
 let publicViewMode = false;
 
 function isPublicView() {
-  return publicViewMode || state?.view?.viewer === "Spectator";
+  // The telemetry projection is explicitly scoped by the Host for every
+  // viewer, including spectators. Use it as the authoritative UI lock in
+  // addition to the view marker and the local toggle state.
+  return publicViewMode
+    || state?.view?.viewer === "Spectator"
+    || state?.telemetry?.viewer === "Spectator";
 }
 
 function sideName(side) {
