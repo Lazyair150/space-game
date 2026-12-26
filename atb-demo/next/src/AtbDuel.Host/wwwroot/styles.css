@@ -620,3 +620,80 @@ textarea { width: 100%; min-height: 120px; resize: vertical; }
 .ontology-cause .cause-link { align-self: flex-start; padding: 2px 0; border: 0; background: transparent; color: var(--accent); font-size: 14px; text-align: left; }
 .ontology-event-timeline { border-left: 2px solid var(--line); padding-left: var(--space-3); margin-left: 4px; }
 .ontology-event-card { border-left: 3px solid var(--accent-soft); }
+
+
+/* ── 事件时间线：可检索、可筛选、可控跟随 ───────────────── */
+.timeline-intro { max-width: 68ch; margin: 6px 0 0; }
+.timeline-tools {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(140px, 190px) auto;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-3);
+}
+.timeline-search, .timeline-filter { display: block; min-width: 0; }
+.timeline-search input, .timeline-filter select {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg-soft);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.timeline-search input::placeholder { color: var(--muted); }
+.timeline-follow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.timeline-follow input { width: 16px; height: 16px; accent-color: var(--accent); }
+.event-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 560px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.event-item {
+  border-left: 2px solid var(--line-strong);
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--ink-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 0 8px 8px 0;
+}
+.event-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.event-meta { margin-left: auto; }
+.event-text { line-height: 1.65; overflow-wrap: anywhere; }
+.event-item:focus-visible, .event-log:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+:where(button, input, select, textarea, summary, a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 680px) {
+  .timeline-tools { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .timeline-search { grid-column: 1 / -1; }
+  .timeline-follow { justify-content: center; }
+  .timeline-search input, .timeline-filter select, .timeline-follow { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
