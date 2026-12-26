@@ -450,6 +450,52 @@ public sealed class PreparationSessionTests
     }
 
     [Fact]
+    public void TransferSkillInstance_moves_the_same_scroll_and_orders_and_detaches_only_the_source_installation()
+    {
+        var pack = Pack.Value;
+        var role = pack.Roles.First(item => item.SkillSlotCapacity > 0);
+        var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        const string sourceCharacterId = "char-scroll-source";
+        const string targetCharacterId = "char-scroll-target";
+
+        var session = PreparationSession.Create(pack, 43UL);
+        var sourceLibrary = session.GetSkillInventory(PlayerSide.Player0, sourceCharacterId);
+        _ = session.GetSkillInventory(PlayerSide.Player0, targetCharacterId);
+        var scroll = sourceLibrary.Instances.First(item => item.Kind == SkillKind.Character);
+        var order = new SkillOrderInstance("transfer-order", [new OrderRequirement(new ShapeId("wood"), LiquidKind.Yang, 4)]);
+        var configured = session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, scroll.Id.Value, [order]);
+        Assert.True(configured.Accepted, configured.Reject.ToString());
+
+        var selection = new PreparationSlotSelection(
+            role.Id,
+            0,
+            weapon.Id,
+            null,
+            CharacterInstanceId: sourceCharacterId,
+            CurrentWeaponInstanceId: "weapon-scroll-source",
+            CharacterSkillInstanceIds: [scroll.Id],
+            ArmorIds: []);
+        var saved = session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection);
+        Assert.True(saved.Accepted, saved.Reject.ToString());
+
+        var moved = session.TransferSkillInstance(
+            PlayerSide.Player0,
+            session.Revision,
+            sourceCharacterId,
+            targetCharacterId,
+            scroll.Id.Value);
+        Assert.True(moved.Accepted, moved.Reject.ToString());
+
+        Assert.DoesNotContain(session.GetSkillInventory(PlayerSide.Player0, sourceCharacterId).Instances, item => item.Id == scroll.Id);
+        var targetScroll = Assert.Single(
+            session.GetSkillInventory(PlayerSide.Player0, targetCharacterId).Instances,
+            item => item.Id == scroll.Id);
+        Assert.Equal(scroll.Id, targetScroll.Id);
+        Assert.Equal(order, Assert.Single(targetScroll.Orders));
+        Assert.DoesNotContain(scroll.Id, session.GetSelection(PlayerSide.Player0, 0).CharacterSkillInstanceIds);
+    }
+
+    [Fact]
     public void Compile_creates_order_modules_for_installed_skill_order_instances_only()
     {
         var pack = Pack.Value;
