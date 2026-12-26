@@ -305,7 +305,8 @@ try {
       spectatorState.characterCollection != null ||
       (spectatorState.availableActions ?? []).length !== 0 ||
       spectatorState.awaitingHuman ||
-      spectatorState.telemetry?.viewer !== "Spectator") {
+      spectatorState.telemetry?.viewer !== "Spectator" ||
+      (spectatorState.view?.battle?.units ?? []).length !== publicUnits.length) {
     throw new Error("Spectator projection contains owner-only data or actionable controls: " + JSON.stringify({
       viewer: spectatorState.view?.viewer,
       ownUnits: spectatorState.view?.ownUnits?.length,
@@ -331,13 +332,16 @@ try {
     while (Date.now() < deadline && !document.querySelector("#viewerPill")?.textContent.includes("公开观战")) {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
+    const battleTab = [...document.querySelectorAll("#battleWorkspaceNav [data-battle-tab]")].find(node => node.dataset.battleTab === "battle");
+    battleTab?.click();
+    await new Promise(resolve => setTimeout(resolve, 150));
     const publicViewer = document.querySelector("#viewerPill")?.textContent ?? "";
     const publicReadOnly = document.querySelector("#newGameBtn")?.disabled === true
       && document.querySelector("#autoTickBtn")?.disabled === true
       && [...document.querySelectorAll("#actionPanel button")].every(node => node.disabled);
     const publicBoardVisible = document.querySelectorAll("#board .unit-card").length > 0;
     if (!publicViewer.includes("公开观战") || !publicReadOnly || !publicBoardVisible) {
-      throw new Error("Spectator UI did not become a visible read-only public battle: " + JSON.stringify({ publicViewer, publicReadOnly, publicBoardVisible }));
+      throw new Error("Spectator UI did not become a visible read-only public battle: " + JSON.stringify({ publicViewer, publicReadOnly, publicBoardVisible, newGameDisabled: document.querySelector("#newGameBtn")?.disabled, autoTickDisabled: document.querySelector("#autoTickBtn")?.disabled, importDisabled: document.querySelector("#importReplayBtn")?.disabled, boardText: document.querySelector("#board")?.textContent?.slice(0, 500), panelText: document.querySelector("#actionPanel")?.textContent?.slice(0, 300) }));
     }
     button.click();
     deadline = Date.now() + 5000;
