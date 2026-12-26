@@ -306,7 +306,7 @@ public sealed class LocalDuelService : IDisposable
             }
 
             _preparation.AdvanceRevisionForExternalMutation();
-            _transcript.RecordCharacterTransfer(source, target, request.CharacterInstanceId);
+            _transcript.RecordCharacterTransfer(source, target, request.CharacterInstanceId, sourceCharacter?.Loadout);
             return new HostCharacterTransferResponse(true, null, Snapshot());
         }
     }
@@ -958,7 +958,11 @@ public sealed class LocalDuelService : IDisposable
                     throw new InvalidOperationException("Transcript character transfer must change seats.");
 
                 if (collection.TryGet(to, characterId, out _))
+                {
                     collection.TransferOwner(to, from, characterId);
+                    if (operation.Selection is { } previousComposition)
+                        collection.SaveLoadout(from, previousComposition);
+                }
                 else if (!collection.TryGet(from, characterId, out _))
                     throw new InvalidOperationException($"Transcript character '{characterId}' is not owned by either transfer seat.");
             }
