@@ -448,3 +448,44 @@ RoleInstance 没有覆盖角色基础攻击、基础节拍、资源区初始容�
 - `AuthoritySession` 的初始编译会从角色 Profile 派生 effective RoleCoreDefinition，再将其 BaseTick 传入 Kernel 单位。
 - 尚未从当前已读取文件中定位 Kernel 内 TickTarget 的最终公式和武器切换后的重算路径。该项仍列为阶段 0 未完成，不在此文档猜测公式。
 
+
+
+### 8.8 Web 端角色编辑与武器候选过滤已存在第一版
+
+文件：`AtbDuel.Host/wwwroot/app.js`
+
+- `buildCharacterInstanceProfileEditor` 已显示角色 Profile 编辑器，包含 MaxHp、BaseTick、PhysicalAttack、MagicAttack、SkillSlotCapacity、WeaponCategories，以及资源域 Shape、Liquid、ResourceZoneInitialCapacity。
+- 保存通过 `/api/collection/profile`，提交当前准备 Revision 与 CharacterInstanceId；正在本场部署的角色禁用编辑，要求先撤下，避免编译中的战斗配置被直接改写。
+- 武器选择使用角色原型的 `weaponCategories` 构造兼容候选；不兼容类型不进入正常候选列表。若旧配置中已有不兼容武器，保留为 disabled 项并提示替换/清空，避免 UI 静默丢弃旧值。
+- Web 中角色 Profile 编辑器的资源区标题写作“阴阳与五行 JAR”，但实际控件只有一个 Shape 选择、一个 Yin/Yang Liquid 选择和一个 ResourceZoneInitialCapacity 数字框。因此它还不是五种 JAR 的多类型库存编辑器；文案目前容易让用户误以为五种 JAR 都能分别配置，后续应在模型明确后调整字段与呈现。
+- 武器候选过滤仍基于 WeaponDefinition 列表（`prep.weapons`），而不是独立 WeaponInstance 库存。UI 的类型过滤已存在，但独立武器库存未实现。
+
+### 8.9 TickTarget 的确定公式与换武器时序
+
+代码证据：
+
+- `KernelMatch` 创建单位时，取当前武器 Profile 的 TickModifier（无当前武器时使用 UnitSeed.WeaponTickModifier），并设置：
+  `TickTarget = BaseTick + WeaponTickModifier`。
+- `TimingContext` 的默认节奏策略在新一轮开始时重置 Progress，并重新计算 `TickTarget = BaseTick + WeaponTickModifier`。
+- `BaselineActions.PrepSwitchAction` 切换当前/备用武器后更新 `UnitState.WeaponTickModifier` 为新当前武器的 TickModifier；但默认 TimingPolicy 明确不在回合中隐式重排（`TryReschedule` 返回 false），所以切换后的新 TickModifier 不会立即改写当前轮已经锁定的 TickTarget，而在下一轮重置时生效。
+- `WeaponCompiler.ToKernelProfile` 当前从共享 WeaponDefinition 读取 TickModifier；没有实例 Profile，因此两个同模板武器暂时不能各自拥有不同读条修正。
+
+这给出了当前战斗公式及时序，但并不代表已经存在统一的组合属性来源明细投影。将来 WeaponInstance Profile 落地后，公式仍应使用实例有效值，并记录具体 WeaponInstanceId 来源。
+
+### 8.10 阶段 0 完成情况更新
+
+已补齐：
+- 角色 Profile 当前字段与持久化 schema 5；
+- 服务端武器类别兼容校验与 Web 候选过滤；
+- 角色 Profile Web 编辑器字段；
+- Weapon/Armor/Skill 已有领域实例模型与 Host 缺口；
+- 当前战斗 BaseTick + Weapon TickModifier 的计算公式与换武器生效时序；
+- 资源域配置与运行时 Jar/Liquid 容量字段的区别。
+
+仍未关闭：
+- 五种 JAR 在角色资源域中的目标语义（可编辑允许集合、初始库存、容量分配或其他）；
+- 是否需要将角色 Yin/Yang 作为独立本体属性，还是只保留资源液性配置；
+- 完整 transcript 是否冻结武器/防具实例及装配关系（当前独立实例库存不存在，无法满足最终目标）；
+- 对当前角色模板所有字段做最后一次“本体属性 vs 原型说明/默认装配”的逐字段判定。
+
+因此，阶段 0 已足以确认统一库存迁移的技术缺口与主要接入点，但以上未决领域语义必须作为 schema 6 设计约束显式保留，不能由实现者臆断。
