@@ -234,7 +234,6 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
-    [Obsolete("Skill instances are owned by the player seat and are no longer transferred between characters.")]
     public HostStateDto TransferSkillInstance(HostSkillInstanceTransferRequest request)
         => throw new InvalidOperationException("Skill inventory is seat-owned. Install or uninstall the skill instance instead of transferring it between characters.");
 
