@@ -64,16 +64,17 @@ public sealed class ContentV26DefaultProducersTests
 
         Assert.All(document.Roles.Where(role => role.World is not null), role =>
         {
+            var world = role.World!;
             Assert.Equal(2, role.Defaults!.ProducerIds.Count);
             var empty = producers[role.Defaults.ProducerIds[0]];
             var liquid = producers[role.Defaults.ProducerIds[1]];
             Assert.Equal(ProducerOutputKind.EmptyJar, empty.OutputKind);
-            Assert.Equal(role.World.Shape, empty.Shape);
+            Assert.Equal(world.Shape, empty.Shape);
             Assert.Equal(LiquidKind.Empty, empty.Liquid);
             Assert.Equal(ProducerOutputKind.Liquid, liquid.OutputKind);
             Assert.Null(liquid.Shape);
-            Assert.Equal(role.World.Liquid, liquid.Liquid);
-            Assert.Equal(empty.DefinitionId, role.World!.Producer.DefinitionId);
+            Assert.Equal(world.Liquid, liquid.Liquid);
+            Assert.Equal(empty.DefinitionId, world.Producer.DefinitionId);
         });
 
         Assert.All(document.Roles.Where(role => role.World is null), role =>
