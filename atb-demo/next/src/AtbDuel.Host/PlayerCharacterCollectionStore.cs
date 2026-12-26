@@ -463,7 +463,7 @@ internal sealed class PlayerCharacterCollectionStore
                     PreserveArchive("archive.skillInstance.unknownOrDuplicated");
                 try
                 {
-                    _skillInventories[persisted.Owner] = CharacterSkillLibrary.Reconcile(_skillDefinitions.Values, valid).Instances.ToList();
+                    _skillInventories[persisted.Owner] = SkillInventoryFactory.Reconcile(_skillDefinitions.Values, valid).Instances.ToList();
                 }
                 catch (ArgumentException)
                 {
@@ -492,7 +492,7 @@ internal sealed class PlayerCharacterCollectionStore
                 var merged = _skillInventories[character.Owner].Concat(valid).ToArray();
                 try
                 {
-                    _skillInventories[character.Owner] = CharacterSkillLibrary.Reconcile(_skillDefinitions.Values, merged).Instances.ToList();
+                    _skillInventories[character.Owner] = SkillInventoryFactory.Reconcile(_skillDefinitions.Values, merged).Instances.ToList();
                 }
                 catch (ArgumentException)
                 {
@@ -536,7 +536,7 @@ internal sealed class PlayerCharacterCollectionStore
         foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
             var existing = _skillInventories[owner];
-            var reconciled = CharacterSkillLibrary.Reconcile(_skillDefinitions.Values, existing).Instances.ToList();
+            var reconciled = SkillInventoryFactory.Reconcile(_skillDefinitions.Values, existing).Instances.ToList();
             if (!SameInstances(existing, reconciled))
             {
                 _skillInventories[owner] = reconciled;
