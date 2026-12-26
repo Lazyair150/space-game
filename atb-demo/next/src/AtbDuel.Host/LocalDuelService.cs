@@ -966,6 +966,39 @@ public sealed class LocalDuelService : IDisposable
                     throw new InvalidOperationException($"Transcript character '{characterId}' is not owned by either transfer seat.");
                 }
             }
+            else if (operation.Op == "collection.skill.create")
+            {
+                var characterId = operation.CharacterInstanceId
+                    ?? throw new InvalidOperationException("Transcript skill creation is missing its character.");
+                var instance = operation.SkillInstance
+                    ?? throw new InvalidOperationException("Transcript skill creation is missing its instance snapshot.");
+                if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
+                    throw new InvalidOperationException("Transcript skill creation identity does not match its instance snapshot.");
+
+                if (_characterCollection.TryGetCharacterSkillLibrary(characterId, out var library)
+                    && library.Contains(instance.Id))
+                {
+                    _characterCollection.RemoveSkillInstance(characterId, instance.Id);
+                }
+                else
+                {
+                    throw new InvalidOperationException($"Transcript-created skill scroll '{instance.Id}' is not present in the final collection.");
+                }
+            }
+            else if (operation.Op == "collection.skill.delete")
+            {
+                var characterId = operation.CharacterInstanceId
+                    ?? throw new InvalidOperationException("Transcript skill deletion is missing its character.");
+                var instance = operation.SkillInstance
+                    ?? throw new InvalidOperationException("Transcript skill deletion is missing its instance snapshot.");
+                if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
+                    throw new InvalidOperationException("Transcript skill deletion identity does not match its instance snapshot.");
+
+                if (!_characterCollection.TryGetCharacterSkillLibrary(characterId, out var library)
+                    || library.Contains(instance.Id))
+                    throw new InvalidOperationException($"Transcript-deleted skill scroll '{instance.Id}' cannot be restored to its original holder.");
+                _characterCollection.SaveCharacterSkillLibrary(characterId, library.Add(instance.Validate()));
+            }
             else if (operation.Op == "collection.skill.transfer")
             {
                 var source = operation.SourceCharacterInstanceId
@@ -992,6 +1025,29 @@ public sealed class LocalDuelService : IDisposable
         // preparation projection after rewinding ownership, before replaying any recorded command.
         _preparation = CreatePreparation();
         RestoreSkillInventories();
+    }
+
+    private void ReplayCreateSkillInstance(HostTranscriptOperation operation)
+    {
+        if (_preparation is null)
+            throw new InvalidOperationException("Skill scroll creation replay requires an active preparation.");
+        var characterId = operation.CharacterInstanceId
+            ?? throw new InvalidOperationException("Transcript skill creation is missing its character.");
+        var instance = operation.SkillInstance
+            ?? throw new InvalidOperationException("Transcript skill creation is missing its instance snapshot.");
+        if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
+            throw new InvalidOperationException("Transcript skill creation identity does not match its instance snapshot.");
+
+        var owner = ActivePreparationSeat();
+        if (!_characterCollection.TryGet(owner, characterId, out _)
+            || !_characterCollection.TryGetCharacterSkillLibrary(characterId, out var library)
+            || library.Contains(instance.Id))
+            throw new InvalidOperationException($"Transcript skill scroll '{instance.Id}' cannot be created for character '{characterId}'.");
+
+        var updated = library.Add(instance.Validate());
+        _characterCollection.SaveCharacterSkillLibrary(characterId, updated);
+        _preparation.RegisterCharacterSkillLibrary(owner, characterId, updated);
+        _preparation.AdvanceRevisionForExternalMutation();
     }
 
     private static void ReplayTranscriptOperation(
@@ -1036,6 +1092,17 @@ public sealed class LocalDuelService : IDisposable
                     }).Accepted,
                     operation,
                     index);
+                break;
+            case "collection.skill.create":
+                replay.ReplayCreateSkillInstance(operation);
+                break;
+            case "collection.skill.delete":
+                replay.DeleteSkillInstance(new HostSkillInstanceDeleteRequest
+                {
+                    Revision = replay.PreparationRevision,
+                    CharacterInstanceId = operation.CharacterInstanceId ?? "",
+                    SkillInstanceId = operation.SkillInstanceId ?? "",
+                });
                 break;
             case "collection.skill.transfer":
                 replay.TransferSkillInstance(new HostSkillInstanceTransferRequest
