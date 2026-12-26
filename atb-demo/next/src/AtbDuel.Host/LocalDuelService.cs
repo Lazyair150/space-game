@@ -1502,7 +1502,7 @@ public sealed class LocalDuelService : IDisposable
             var owner = ActivePreparationSeat();
             state = state with
             {
-                CharacterCollection = new HostCharacterCollectionDto(owner, _characterCollection.GetFor(owner), _characterCollection.GetWeaponsFor(owner)),
+                CharacterCollection = new HostCharacterCollectionDto(owner, _characterCollection.GetFor(owner), _characterCollection.GetWeaponsFor(owner), _characterCollection.LoadWarning),
             };
         }
         return state;

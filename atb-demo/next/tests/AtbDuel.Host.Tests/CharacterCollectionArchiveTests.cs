@@ -302,6 +302,9 @@ public sealed class CharacterCollectionArchiveTests
             File.WriteAllText(path, node.ToJsonString());
 
             using var migratedHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
+            var migratedState = await migratedHost.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
+            Assert.True(string.IsNullOrEmpty(migratedState!.CharacterCollection!.ArchiveWarning),
+                migratedState.CharacterCollection.ArchiveWarning);
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
             Assert.Equal(10, migrated["schemaVersion"]!.GetValue<int>());
             var persisted = migrated["seatWeaponInventories"]!.AsArray()

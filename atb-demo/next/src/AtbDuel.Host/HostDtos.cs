@@ -229,7 +229,8 @@ public sealed record HostOwnedCharacterDto(
 public sealed record HostCharacterCollectionDto(
     PlayerSide Owner,
     IReadOnlyList<HostOwnedCharacterDto> Characters,
-    IReadOnlyList<HostOwnedWeaponDto>? Weapons = null);
+    IReadOnlyList<HostOwnedWeaponDto>? Weapons = null,
+    string? ArchiveWarning = null);
 
 public sealed class HostPreparationRequest
 {
