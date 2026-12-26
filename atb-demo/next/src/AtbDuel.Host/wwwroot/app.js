@@ -495,7 +495,7 @@ function unitName(unitId) {
 
 function unitRef(unitId) {
   const unit = (state?.view?.battle?.units ?? []).find((item) => item.unitId === unitId);
-  return unit ? `${unit?.roleName ?? (unit?.roleId ? `角色原型 ${unit.roleId}` : "单位")} #${unitId}` : `单位 #${unitId}`;
+  return `${unit?.roleName ?? (unit?.roleId ? `角色原型 ${unit.roleId}` : "单位")} · 单位号 ${unitId}`;
 }
 
 function formatDamageDetail(detail) {
