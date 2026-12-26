@@ -88,27 +88,27 @@ internal sealed class HostTranscript
         }
     }
 
-    public void RecordSkillCreate(string characterInstanceId, SkillInstance instance)
+    public void RecordSkillCreate(PlayerSide owner, SkillInstance instance)
     {
         if (!Suppress)
         {
             _operations.Add(new HostTranscriptOperation(
                 "collection.skill.create",
-                CharacterInstanceId: characterInstanceId,
                 SkillInstanceId: instance.Id.Value,
-                SkillInstance: instance));
+                SkillInstance: instance,
+                SkillInventoryOwner: owner));
         }
     }
 
-    public void RecordSkillDelete(string characterInstanceId, SkillInstance instance)
+    public void RecordSkillDelete(PlayerSide owner, SkillInstance instance)
     {
         if (!Suppress)
         {
             _operations.Add(new HostTranscriptOperation(
                 "collection.skill.delete",
-                CharacterInstanceId: characterInstanceId,
                 SkillInstanceId: instance.Id.Value,
-                SkillInstance: instance));
+                SkillInstance: instance,
+                SkillInventoryOwner: owner));
         }
     }
 
