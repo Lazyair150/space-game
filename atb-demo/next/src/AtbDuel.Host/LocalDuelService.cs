@@ -252,7 +252,7 @@ public sealed class LocalDuelService : IDisposable
                 || !_characterCollection.IsSkillInstanceUniquelyHeldBy(request.SourceCharacterInstanceId, skillId)
                 || !_preparation.TryResolveSkillLibraryOwner(owner, skillId.Value, out var preparationOwner)
                 || !string.Equals(preparationOwner, request.SourceCharacterInstanceId, StringComparison.Ordinal)
-                || !_preparation.GetSkillInventory(owner, request.TargetCharacterInstanceId).Contains(skillId))
+                || _preparation.GetSkillInventory(owner, request.TargetCharacterInstanceId).Contains(skillId))
                 throw new InvalidOperationException("The selected skill scroll must be uniquely held by the source character in both the collection and preparation state.");
 
             // Persist the ownership edge first. If persistence fails, the in-memory preparation
