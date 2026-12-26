@@ -126,7 +126,11 @@ public sealed record PreparationView(
     int MaxUnitsPerSide,
     BattlefieldDefinition Battlefield,
     IReadOnlyList<PreparationCharacterSkillLibraryView>? CharacterSkillLibraries = null,
-    string? ProtocolId = null);
+    string? ProtocolId = null)
+{
+    /// <summary>The seat authorized by the protocol's initial node; used for the final public confirmation.</summary>
+    public PlayerSide? InitialActingSeat { get; init; }
+}
 
 /// <summary>Seat-scoped read of one character individual's owned skill library.</summary>
 public sealed record PreparationCharacterSkillLibraryView(
