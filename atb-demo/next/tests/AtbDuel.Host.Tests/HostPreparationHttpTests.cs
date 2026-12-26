@@ -911,7 +911,7 @@ public sealed class HostPreparationHttpTests
     }
 
     [Fact]
-    public async Task Character_individual_transfer_preserves_identity_skill_library_and_transcript_across_seats()
+    public async Task Character_transfer_does_not_transfer_seat_owned_skill_inventory()
     {
         var collectionPath = Path.Combine(Path.GetTempPath(), "atb-transfer-" + Guid.NewGuid().ToString("N") + ".json");
         using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath);
@@ -930,14 +930,10 @@ public sealed class HostPreparationHttpTests
         });
         var candidate = Assert.Single(created.CharacterCollection!.Characters,
             character => character.Name == "跨席位同一角色个体");
-        var candidateLibrary = Assert.Single(
-            created.Preparation!.View.CharacterSkillLibraries!,
-            library => library.CharacterInstanceId == candidate.CharacterInstanceId);
-        var originalSkillIds = candidateLibrary.Instances.Select(instance => instance.InstanceId).ToArray();
-        var transferredSkillId = candidateLibrary.Instances.First(instance => instance.Kind == SkillKind.Character).InstanceId;
+        var sourceInventory = created.Preparation!.View.SkillInventory!;
+        var originalSkillIds = sourceInventory.Instances.Select(instance => instance.InstanceId).ToArray();
+        var sourceSkillId = sourceInventory.Instances.First(instance => instance.Kind == SkillKind.Character).InstanceId;
 
-        // Rebuild the concept before editing this individual's orders; the rebuild must keep
-        // the character and its existing scroll identities intact.
         var changedConcept = await PostAsync<HostConceptResponse>(client, "/api/concepts", new
         {
             revision = created.Preparation.View.Revision,
@@ -945,20 +941,18 @@ public sealed class HostPreparationHttpTests
         });
         Assert.True(changedConcept.Accepted, changedConcept.Reject);
         created = changedConcept.State;
-        var rebuiltLibrary = Assert.Single(
-            created.Preparation!.View.CharacterSkillLibraries!,
-            library => library.CharacterInstanceId == candidate.CharacterInstanceId);
-        Assert.Equal(originalSkillIds, rebuiltLibrary.Instances.Select(instance => instance.InstanceId).ToArray());
+        Assert.Equal(originalSkillIds,
+            created.Preparation!.View.SkillInventory!.Instances.Select(instance => instance.InstanceId).ToArray());
 
         var configuredOrder = await PostPreparationAsync(client, new
         {
             operation = "ConfigureSkillOrders",
-            revision = created.Preparation!.View.Revision,
-            skillInstanceId = transferredSkillId,
+            revision = created.Preparation.View.Revision,
+            skillInstanceId = sourceSkillId,
             skillOrders = new[]
             {
                 new SkillOrderInstance(
-                    "order-follows-character",
+                    "order-stays-with-seat",
                     [new OrderRequirement(new ShapeId(catalog.Shapes[0].Id), LiquidKind.Yang, 5)]),
             },
         });
@@ -971,26 +965,21 @@ public sealed class HostPreparationHttpTests
             characterInstanceId = candidate.CharacterInstanceId,
         });
         Assert.True(transferred.Accepted, transferred.Reject);
-        Assert.Equal(created.Preparation!.View.Revision + 1, transferred.State.Preparation!.View.Revision);
+        Assert.Equal(created.Preparation.View.Revision + 1, transferred.State.Preparation!.View.Revision);
         Assert.Equal(PlayerSide.Player0, transferred.State.CharacterCollection!.Owner);
         Assert.DoesNotContain(transferred.State.CharacterCollection.Characters,
             character => character.CharacterInstanceId == candidate.CharacterInstanceId);
 
         var staleTransfer = await PostAsync<HostCharacterTransferResponse>(client, "/api/collection/transfer", new
         {
-            revision = created.Preparation!.View.Revision,
+            revision = created.Preparation.View.Revision,
             characterInstanceId = candidate.CharacterInstanceId,
         });
         Assert.False(staleTransfer.Accepted);
         Assert.Equal("StaleRevision", staleTransfer.Reject);
 
         var player0 = ChooseRoster(transferred.State, seatIndex: 0, reverseRoles: false);
-        var filled0 = await FillSeatAsync(
-            client,
-            transferred.State.Preparation!,
-            player0,
-            transferred.State);
-
+        var filled0 = await FillSeatAsync(client, transferred.State.Preparation!, player0, transferred.State);
         var deployedTransfer = await PostAsync<HostCharacterTransferResponse>(client, "/api/collection/transfer", new
         {
             revision = filled0.Preparation!.View.Revision,
@@ -1011,17 +1000,12 @@ public sealed class HostPreparationHttpTests
             character => character.CharacterInstanceId == candidate.CharacterInstanceId);
         Assert.Equal(candidate.RoleId, received.RoleId);
         Assert.Equal(candidate.Name, received.Name);
+        Assert.Null(received.Loadout);
 
-        var receivedLibrary = Assert.Single(
-            locked0.State.Preparation.View.CharacterSkillLibraries!,
-            library => library.CharacterInstanceId == candidate.CharacterInstanceId);
-        var receivedSkillIds = receivedLibrary.Instances.Select(instance => instance.InstanceId).ToArray();
-        Assert.Equal(originalSkillIds, receivedSkillIds);
-        var receivedSkill = receivedLibrary.Instances.Single(instance => instance.InstanceId == transferredSkillId);
-        var receivedOrder = Assert.Single(receivedSkill.Orders);
-        Assert.Equal("order-follows-character", receivedOrder.Id);
-        Assert.Equal(5, receivedOrder.TotalJars);
-        Assert.Equal(LiquidKind.Yang, receivedOrder.Requirements.Single().Liquid);
+        var receivingInventory = locked0.State.Preparation.View.SkillInventory!;
+        Assert.Equal(PlayerSide.Player1, receivingInventory.Owner);
+        Assert.DoesNotContain(receivingInventory.Instances, instance => instance.InstanceId == sourceSkillId);
+        Assert.Equal(22, receivingInventory.Instances.Count);
 
         var lockedTargetCharacter = locked0.State.CharacterCollection.Characters
             .First(character => character.CharacterInstanceId != candidate.CharacterInstanceId);
@@ -1040,14 +1024,9 @@ public sealed class HostPreparationHttpTests
         {
             CharacterInstanceId = candidate.CharacterInstanceId,
         };
-        var filled1 = await FillSeatAsync(
-            client,
-            locked0.State.Preparation!,
-            player1,
-            locked0.State);
+        var filled1 = await FillSeatAsync(client, locked0.State.Preparation!, player1, locked0.State);
         Assert.Contains(filled1.Preparation!.View.DraftSlots,
-            slot => slot.CharacterInstanceId == candidate.CharacterInstanceId
-                && slot.RoleId == candidate.RoleId);
+            slot => slot.CharacterInstanceId == candidate.CharacterInstanceId && slot.RoleId == candidate.RoleId);
 
         var locked1 = await PostPreparationAsync(client, new
         {
@@ -1063,12 +1042,12 @@ public sealed class HostPreparationHttpTests
         Assert.True(began.Accepted, began.Reject.ToString());
         Assert.NotNull(began.State.View);
 
-        // Session export is available after battle compilation; the transfer remains in its command history.
         var transcript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
         var transferOperation = Assert.Single(transcript.Operations, operation => operation.Op == "collection.transfer");
         Assert.Equal(candidate.CharacterInstanceId, transferOperation.CharacterInstanceId);
         Assert.Equal(PlayerSide.Player0, transferOperation.FromSeat);
         Assert.Equal(PlayerSide.Player1, transferOperation.ToSeat);
+        Assert.DoesNotContain(transcript.Operations, operation => operation.Op == "collection.skill.transfer");
 
         await PostAsync<HostStateDto>(client, "/api/new", new { seed = 771UL });
         var imported = await PostAsync<HostStateDto>(client, "/api/session/import", transcript);
@@ -1086,8 +1065,12 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(HttpStatusCode.Conflict, rejectedTransferReplay.Status);
         var afterRejectedTransferReplay = await GetAsync<HostStateDto>(client, "/api/state");
         Assert.Equal(imported.View.Battle.Revision, afterRejectedTransferReplay.View!.Battle.Revision);
-    }
 
+        var reset = await PostAsync<HostStateDto>(client, "/api/new", new { seed = 772UL });
+        Assert.Equal(PlayerSide.Player0, reset.Preparation!.View.SkillInventory!.Owner);
+        var sourceRestored = reset.Preparation.View.SkillInventory!.Instances.Single(instance => instance.InstanceId == sourceSkillId);
+        Assert.Equal("order-stays-with-seat", Assert.Single(sourceRestored.Orders).Id);
+    }
 
     private static Pick[] ChooseRoster(HostStateDto state, int seatIndex, bool reverseRoles)
     {
