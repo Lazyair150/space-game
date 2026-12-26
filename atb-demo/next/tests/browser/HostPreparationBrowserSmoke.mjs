@@ -98,6 +98,14 @@ try {
   }
   if (!boot.characterOptions) throw new Error("Owned character individual catalog is empty: " + JSON.stringify(boot));
   console.log("Preparation workbench navigation verified: " + boot.tabs.join(" / ") + " with composition sub-panels " + boot.subTabs.join(" / ") + ".");
+  const orderIdentity = await evaluate(`(() => {
+    const first = prepNewOrderId([]);
+    const nextAfterDeletion = prepNewOrderId([]);
+    return { first, nextAfterDeletion };
+  })()`);
+  if (!orderIdentity.first.startsWith("order-") || orderIdentity.first === orderIdentity.nextAfterDeletion) {
+    throw new Error("A deleted order instance identity could be recycled: " + JSON.stringify(orderIdentity));
+  }
 
   // ---- 2. Environment and rule concepts: single-slot replacement, other slots untouched. ----
   const concept = await evaluate(`(async () => {
