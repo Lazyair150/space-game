@@ -848,10 +848,21 @@ try {
     clickSubTab("技能与订单");
     await sleep(350);
     resourceCard = [...document.querySelectorAll(".roster-slot")][1];
-    let emptyOrderSkill = [...resourceCard.querySelectorAll(".loadout-item[data-skill-instance-id]")]
-      .find(card => card.querySelector(".skill-order-card"));
-    if (!emptyOrderSkill) throw new Error("No owned skill instance with an order was available for the empty-order test.");
+    let emptyOrderSkill = [...resourceCard.querySelectorAll(".loadout-item[data-skill-instance-id]")][0];
+    if (!emptyOrderSkill) throw new Error("No owned skill instance was available for the empty-order test.");
     const emptyOrderSkillId = emptyOrderSkill.dataset.skillInstanceId;
+    if (!emptyOrderSkill.querySelector(".skill-order-card")) {
+      const addOrder = [...emptyOrderSkill.querySelectorAll("button")].find(node => node.textContent.includes("添加订单实例"));
+      if (!addOrder) throw new Error("Owned skill instance does not expose the add-order operation.");
+      addOrder.click();
+      await sleep(350);
+      resourceCard = [...document.querySelectorAll(".roster-slot")][1];
+      emptyOrderSkill = [...resourceCard.querySelectorAll(".loadout-item[data-skill-instance-id]")]
+        .find(card => card.dataset.skillInstanceId === emptyOrderSkillId);
+      if (!emptyOrderSkill?.querySelector(".skill-order-card")) {
+        throw new Error("A new order instance could not be created for the empty-order lifecycle test.");
+      }
+    }
     let deletedOrderCount = 0;
     while (deletedOrderCount < 12) {
       resourceCard = [...document.querySelectorAll(".roster-slot")][1];
