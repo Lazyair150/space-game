@@ -68,6 +68,41 @@ public sealed class WeaponConceptTests
     }
 
     [Fact]
+    public void Weapon_library_owns_instances_by_instance_id_not_definition_id()
+    {
+        var template = Template();
+        var registry = new SkillInstallationRegistry();
+        var first = new WeaponInstance(new WeaponInstanceId("weapon:seat0:a"), template, registry);
+        var second = new WeaponInstance(new WeaponInstanceId("weapon:seat0:b"), template, registry);
+        var library = new WeaponLibrary([first, second]);
+
+        Assert.Equal(2, library.Instances.Count);
+        Assert.Contains(library.Instances, item => item.Id == first.Id && item.Definition.Id == template.Id);
+        Assert.Contains(library.Instances, item => item.Id == second.Id && item.Definition.Id == template.Id);
+        Assert.True(library.TryGet(first.Id, out var resolved));
+        Assert.Same(first, resolved);
+
+        var withoutFirst = library.Remove(first.Id);
+        Assert.Single(withoutFirst.Instances);
+        Assert.True(withoutFirst.Contains(second.Id));
+        Assert.False(withoutFirst.Contains(first.Id));
+        Assert.True(library.Contains(first.Id));
+    }
+
+    [Fact]
+    public void Weapon_library_rejects_duplicate_individual_identity_but_allows_duplicate_templates()
+    {
+        var template = Template();
+        var registry = new SkillInstallationRegistry();
+        var first = new WeaponInstance(new WeaponInstanceId("weapon:seat0:duplicate"), template, registry);
+        var sameDefinitionDifferentIndividual = new WeaponInstance(
+            new WeaponInstanceId("weapon:seat0:other"), template, registry);
+
+        Assert.Throws<ArgumentException>(() => new WeaponLibrary([first, first]));
+        Assert.Equal(2, new WeaponLibrary([first, sameDefinitionDifferentIndividual]).Instances.Count);
+    }
+
+    [Fact]
     public void Composition_rejects_the_same_individual_in_both_slots_and_invalid_identities()
     {
         var template = Template();
