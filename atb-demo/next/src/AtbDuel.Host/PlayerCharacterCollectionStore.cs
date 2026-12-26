@@ -178,6 +178,38 @@ internal sealed class PlayerCharacterCollectionStore
         Save();
     }
 
+    public void RemoveSkillInstance(string characterInstanceId, SkillInstanceId skillInstanceId)
+    {
+        if (string.IsNullOrWhiteSpace(characterInstanceId)
+            || !_characters.TryGetValue(characterInstanceId, out var character))
+            throw new InvalidOperationException($"Character '{characterInstanceId}' does not exist in the collection.");
+        if (!_skillLibraries.TryGetValue(characterInstanceId, out var instances))
+            throw new InvalidOperationException($"Character '{characterInstanceId}' has no skill inventory.");
+
+        var library = new SkillLibrary(instances);
+        if (!library.Contains(skillInstanceId))
+            throw new InvalidOperationException($"Skill instance '{skillInstanceId}' does not belong to character '{characterInstanceId}'.");
+
+        _skillLibraries[characterInstanceId] = library.Remove(skillInstanceId).Instances.ToList();
+        if (character.Loadout is { } loadout)
+        {
+            static IReadOnlyList<string> Without(IReadOnlyList<string>? ids, string removed)
+                => (ids ?? []).Where(id => !string.Equals(id, removed, StringComparison.Ordinal)).ToArray();
+
+            _characters[characterInstanceId] = character with
+            {
+                Loadout = loadout with
+                {
+                    CharacterSkillInstanceIds = Without(loadout.CharacterSkillInstanceIds, skillInstanceId.Value),
+                    CurrentWeaponSkillInstanceIds = Without(loadout.CurrentWeaponSkillInstanceIds, skillInstanceId.Value),
+                    ReserveWeaponSkillInstanceIds = Without(loadout.ReserveWeaponSkillInstanceIds, skillInstanceId.Value),
+                },
+            };
+        }
+
+        Save();
+    }
+
     public PlayerOwnedCharacterProfile Create(PlayerSide owner, string roleId, string? name)
     {
         if (!_roles.TryGetValue(roleId, out var role))
