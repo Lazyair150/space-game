@@ -1031,8 +1031,14 @@ try {
 
     const p0Cells = [await savePosition(0), await savePosition(1)];
     if (new Set(p0Cells).size !== 2) throw new Error("Player 0 did not occupy two independent asymmetric positions.");
-    const p0Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"));
-    if (!p0Lock || p0Lock.disabled) throw new Error("Player 0 cannot lock the completed two-unit roster.");
+    let p0Lock = null;
+    deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      p0Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"));
+      if (p0Lock && !p0Lock.disabled) break;
+      await sleep(100);
+    }
+    if (!p0Lock || p0Lock.disabled) throw new Error("Player 0 cannot lock the completed two-unit roster: " + document.querySelector("#prepRoot")?.textContent?.slice(-900));
     p0Lock.click();
     await sleep(400);
     const resume = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("我是玩家二，开始编成"));
@@ -1051,12 +1057,24 @@ try {
 
     await saveRosterSlot(0, p1CharacterId);
     const p1Cell = await savePosition(0);
-    const p1Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家二阵容"));
-    if (!p1Lock || p1Lock.disabled) throw new Error("Player 1 cannot lock the one-unit asymmetric roster.");
+    let p1Lock = null;
+    deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      p1Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家二阵容"));
+      if (p1Lock && !p1Lock.disabled) break;
+      await sleep(100);
+    }
+    if (!p1Lock || p1Lock.disabled) throw new Error("Player 1 cannot lock the one-unit asymmetric roster: " + document.querySelector("#prepRoot")?.textContent?.slice(-900));
     p1Lock.click();
     await sleep(400);
-    const begin = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("开始真实战斗"));
-    if (!begin || begin.disabled) throw new Error("The asymmetric 2v1 roster cannot begin battle.");
+    let begin = null;
+    deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      begin = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("开始真实战斗"));
+      if (begin && !begin.disabled) break;
+      await sleep(100);
+    }
+    if (!begin || begin.disabled) throw new Error("The asymmetric 2v1 roster cannot begin battle: " + document.querySelector("#prepRoot")?.textContent?.slice(-900));
     begin.click();
     deadline = Date.now() + 20000;
     let battleState = null;
