@@ -2589,7 +2589,9 @@ function buildCharacterCollectionPanel(prep) {
   for (const role of prep.roles ?? []) {
     const option = document.createElement("option");
     option.value = role.id;
-    option.textContent = `${role.name} · ${prepLiquidName(role.liquid)} / ${prepShapeName(prep, role.world?.shape)}`;
+    option.textContent = role.world
+      ? `${role.name} · ${prepLiquidName(role.liquid ?? role.world.liquid)} / ${prepShapeName(prep, role.world.shape)}`
+      : `${role.name} · 无资源域（仍可保存独立模块配置）`;
     roleSelect.appendChild(option);
   }
   const nameInput = document.createElement("input");
