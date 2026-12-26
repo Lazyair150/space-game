@@ -34,9 +34,6 @@ public sealed partial class AuthoritySession : IDisposable
     private readonly KernelMatch _match;
     private readonly IReadOnlyDictionary<SkillInstanceId, SkillInstance> _skillInstances;
     private readonly SkillLibrary _skillInventory;
-    // Skill definition id -> role ids allowed to install it. Unmapped definitions are general
-    // character skills open to every role.
-    private readonly IReadOnlyDictionary<string, IReadOnlySet<string>> _exclusiveSkillRoles;
     private readonly Dictionary<UnitId, RoleInstance> _roleInstances = [];
     private readonly AuthorityDomainStore _domains = new();
     private readonly Dictionary<UnitId, KernelSide> _sides;
@@ -64,7 +61,6 @@ public sealed partial class AuthoritySession : IDisposable
         _weapons = [];
         _skillInstances = BuildSkillInstances(setup);
         _skillInventory = setup.SkillInventory ?? new SkillLibrary(_skillInstances.Values);
-        _exclusiveSkillRoles = BuildExclusiveSkillRoles(setup.Skills);
         var seeds = new List<UnitSeed>();
 
         _previewForks = new AuthorityPreviewForks(_domains, setup.Skills, _skillInstances);
@@ -180,28 +176,6 @@ public sealed partial class AuthoritySession : IDisposable
         };
     }
 
-    private static IReadOnlyDictionary<string, IReadOnlySet<string>> BuildExclusiveSkillRoles(
-        IReadOnlyDictionary<string, SkillDefinition>? skills)
-    {
-        var exclusive = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
-        if (skills is null)
-        {
-            return exclusive;
-        }
-
-        foreach (var (skillId, skill) in skills.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-        {
-            if (skill?.ExclusiveRoleIds is not { Count: > 0 } roleIds)
-            {
-                continue;
-            }
-
-            exclusive[skillId] = roleIds.ToHashSet(StringComparer.Ordinal);
-        }
-
-        return exclusive;
-    }
-
     private static IReadOnlyDictionary<SkillInstanceId, SkillInstance> BuildSkillInstances(AuthoritySetup setup)
     {
         var instances = new Dictionary<SkillInstanceId, SkillInstance>();
@@ -236,14 +210,13 @@ public sealed partial class AuthoritySession : IDisposable
         AuthorityUnitSetup unit)
     {
         var unitId = unit.UnitId;
-        Install(ResolveAssigned(unit.CharacterSkillInstanceIds, SkillKind.Character, role.Definition), role.Skills, "character");
+        Install(ResolveAssigned(unit.CharacterSkillInstanceIds, SkillKind.Character), role.Skills, "character");
         Install(ResolveAssigned(unit.CurrentWeaponSkillInstanceIds, SkillKind.Weapon), role.CurrentWeapon?.Skills, "current weapon");
         Install(ResolveAssigned(unit.ReserveWeaponSkillInstanceIds, SkillKind.Weapon), role.ReserveWeapon?.Skills, "reserve weapon");
 
         IReadOnlyList<SkillInstance> ResolveAssigned(
             IReadOnlyList<SkillInstanceId>? explicitIds,
-            SkillKind expectedKind,
-            RoleCoreDefinition? roleOwner = null)
+            SkillKind expectedKind)
         {
             if (explicitIds is null)
                 return [];
@@ -258,16 +231,6 @@ public sealed partial class AuthoritySession : IDisposable
                     throw new ArgumentException(
                         $"Unit {unitId} {expectedKind} slot cannot install skill '{id}' of category '{instance.Kind}'.",
                         nameof(unit));
-
-                if (expectedKind == SkillKind.Character
-                    && roleOwner is not null
-                    && _exclusiveSkillRoles.TryGetValue(instance.DefinitionId, out var allowedRoleIds)
-                    && !allowedRoleIds.Contains(roleOwner.Id))
-                {
-                    throw new ArgumentException(
-                        $"Unit {unitId} role '{roleOwner.Id}' cannot install role-exclusive skill '{instance.DefinitionId}' owned by role(s) {string.Join(", ", allowedRoleIds.OrderBy(id => id, StringComparer.Ordinal))}.",
-                        nameof(unit));
-                }
 
                 resolved.Add(instance);
             }
