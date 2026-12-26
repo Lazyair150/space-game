@@ -1141,6 +1141,14 @@ public sealed class HostPreparationHttpTests
         });
         var candidate = Assert.Single(created.CharacterCollection!.Characters,
             character => character.Name == "跨席位同一角色个体");
+        var armorCreated = await PostAsync<HostStateDto>(client, "/api/collection/armor/create", new
+        {
+            revision = created.Preparation!.View.Revision,
+            definitionId = catalog.Armors!.First().Id,
+        });
+        var seatArmor = Assert.Single(armorCreated.CharacterCollection!.Armors!);
+        created = armorCreated;
+
         var sourceInventory = created.Preparation!.View.SkillInventory!;
         var originalSkillIds = sourceInventory.Instances.Select(instance => instance.InstanceId).ToArray();
         var sourceSkillId = sourceInventory.Instances.First(instance => instance.Kind == SkillKind.Character).InstanceId;
@@ -1180,6 +1188,8 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(PlayerSide.Player0, transferred.State.CharacterCollection!.Owner);
         Assert.DoesNotContain(transferred.State.CharacterCollection.Characters,
             character => character.CharacterInstanceId == candidate.CharacterInstanceId);
+        Assert.Contains(transferred.State.CharacterCollection.Armors!,
+            armor => armor.InstanceId == seatArmor.InstanceId);
 
         var staleTransfer = await PostAsync<HostCharacterTransferResponse>(client, "/api/collection/transfer", new
         {
@@ -1207,6 +1217,7 @@ public sealed class HostPreparationHttpTests
         Assert.True(locked0.Accepted, locked0.Reject.ToString());
         Assert.Equal(PreparationStage.PreparingPlayer1, locked0.State.Preparation!.View.Stage);
         Assert.Equal(PlayerSide.Player1, locked0.State.CharacterCollection!.Owner);
+        Assert.Empty(locked0.State.CharacterCollection.Armors!);
         var received = Assert.Single(locked0.State.CharacterCollection.Characters,
             character => character.CharacterInstanceId == candidate.CharacterInstanceId);
         Assert.Equal(candidate.RoleId, received.RoleId);
@@ -1279,6 +1290,8 @@ public sealed class HostPreparationHttpTests
 
         var reset = await PostAsync<HostStateDto>(client, "/api/new", new { seed = 772UL });
         Assert.Equal(PlayerSide.Player0, reset.Preparation!.View.SkillInventory!.Owner);
+        Assert.Contains(reset.CharacterCollection!.Armors!,
+            armor => armor.InstanceId == seatArmor.InstanceId);
         var sourceRestored = reset.Preparation.View.SkillInventory!.Instances.Single(instance => instance.InstanceId == sourceSkillId);
         Assert.Equal("order-stays-with-seat", Assert.Single(sourceRestored.Orders).Id);
     }
