@@ -770,6 +770,74 @@ public sealed class HostPreparationHttpTests
     }
 
     [Fact]
+    public async Task Skill_scroll_transfer_moves_the_same_instance_and_its_orders_between_characters()
+    {
+        await using var app = await CreateHost();
+        var client = app.CreateClient();
+        var initial = await GetAsync<HostStateDto>(client, "/api/state");
+        var roles = initial.Preparation!.Roles;
+        var sourceState = await PostAsync<HostStateDto>(client, "/api/collection/create", new
+        {
+            roleId = roles[0].Id,
+            name = "卷轴转移来源",
+        });
+        var sourceCharacter = sourceState.CharacterCollection!.Characters.Single(character => character.Name == "卷轴转移来源");
+        var targetState = await PostAsync<HostStateDto>(client, "/api/collection/create", new
+        {
+            roleId = roles[1].Id,
+            name = "卷轴转移目标",
+        });
+        var targetCharacter = targetState.CharacterCollection!.Characters.Single(character => character.Name == "卷轴转移目标");
+
+        var sourceLibrary = sourceState.Preparation!.View.CharacterSkillLibraries!
+            .Single(library => library.CharacterInstanceId == sourceCharacter.CharacterInstanceId);
+        var scroll = sourceLibrary.Instances.First(instance => instance.Kind == SkillKind.Character);
+        var configured = await PostPreparationAsync(client, new
+        {
+            operation = "ConfigureSkillOrders",
+            revision = targetState.Preparation!.View.Revision,
+            skillInstanceId = scroll.InstanceId,
+            skillOrders = new[]
+            {
+                new SkillOrderInstance(
+                    "order-keeps-identity",
+                    [new OrderRequirement(new ShapeId(initial.Preparation.Shapes[0].Id), LiquidKind.Yang, 6)]),
+            },
+        });
+        Assert.True(configured.Accepted, configured.Reject.ToString());
+
+        var moved = await PostAsync<HostStateDto>(client, "/api/collection/skill/transfer", new
+        {
+            revision = configured.State.Preparation!.View.Revision,
+            sourceCharacterInstanceId = sourceCharacter.CharacterInstanceId,
+            targetCharacterInstanceId = targetCharacter.CharacterInstanceId,
+            skillInstanceId = scroll.InstanceId,
+        });
+
+        var sourceAfter = moved.CharacterCollection!.Characters.Single(character => character.CharacterInstanceId == sourceCharacter.CharacterInstanceId);
+        var targetAfter = moved.CharacterCollection.Characters.Single(character => character.CharacterInstanceId == targetCharacter.CharacterInstanceId);
+        var sourceAfterLibrary = moved.Preparation!.View.CharacterSkillLibraries!
+            .Single(library => library.CharacterInstanceId == sourceAfter.CharacterInstanceId);
+        var targetAfterLibrary = moved.Preparation.View.CharacterSkillLibraries!
+            .Single(library => library.CharacterInstanceId == targetAfter.CharacterInstanceId);
+
+        Assert.DoesNotContain(sourceAfterLibrary.Instances, instance => instance.InstanceId == scroll.InstanceId);
+        var transferredScroll = Assert.Single(targetAfterLibrary.Instances, instance => instance.InstanceId == scroll.InstanceId);
+        Assert.Equal(scroll.DefinitionId, transferredScroll.DefinitionId);
+        var transferredOrder = Assert.Single(transferredScroll.Orders);
+        Assert.Equal("order-keeps-identity", transferredOrder.Id);
+        Assert.Equal(6, transferredOrder.TotalJars);
+        Assert.Equal(LiquidKind.Yang, transferredOrder.Requirements.Single().Liquid);
+
+        var sameDefinitionScrolls = targetAfterLibrary.Instances
+            .Where(instance => instance.DefinitionId == scroll.DefinitionId)
+            .ToArray();
+        Assert.Equal(2, sameDefinitionScrolls.Length);
+        var targetOriginal = sameDefinitionScrolls.Single(instance => instance.InstanceId != scroll.InstanceId);
+        Assert.Empty(targetOriginal.Orders);
+    }
+
+    [Fact]
     public async Task Character_individual_transfer_preserves_identity_skill_library_and_transcript_across_seats()
     {
         var collectionPath = Path.Combine(Path.GetTempPath(), "atb-transfer-" + Guid.NewGuid().ToString("N") + ".json");
