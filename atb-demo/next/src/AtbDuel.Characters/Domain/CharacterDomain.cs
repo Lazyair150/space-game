@@ -325,6 +325,7 @@ public sealed class CharacterDomain : IDisposable
             Enabled = producer.Enabled,
             ElapsedTicks = producer.ElapsedTicks,
             Buffered = producer.Buffered,
+            RuntimeBlockReason = producer.RuntimeBlockReason,
         },
         WorkbenchModuleInstance workbench => new WorkbenchModuleInstance(workbench.Id, workbench.Definition)
         {
@@ -348,6 +349,7 @@ public sealed class CharacterDomain : IDisposable
         {
             targetProducer.ElapsedTicks = sourceProducer.ElapsedTicks;
             targetProducer.Buffered = sourceProducer.Buffered;
+            targetProducer.RuntimeBlockReason = sourceProducer.RuntimeBlockReason;
         }
         else if (target is WorkbenchModuleInstance targetWorkbench && source is WorkbenchModuleInstance sourceWorkbench)
         {
@@ -733,6 +735,17 @@ public sealed class CharacterDomain : IDisposable
     private void AdvanceProducer(ProducerModuleInstance producer, int? causeEventId = null)
     {
         var definition = producer.Definition;
+        var permanentBlock = definition.AmountPerCycle <= 0
+            ? "ProductionAmountZero"
+            : definition.BufferCapacity <= 0
+                ? "BufferCapacityZero"
+                : null;
+        if (permanentBlock is not null)
+        {
+            ReportProducerBlocked(producer, permanentBlock, causeEventId);
+            return;
+        }
+
         producer.ElapsedTicks++;
         if (producer.ElapsedTicks >= definition.IntervalTicks)
         {
@@ -782,8 +795,28 @@ public sealed class CharacterDomain : IDisposable
 
         if (blocked)
         {
-            AddEvent(new ProducerDeliveryBlockedEvent(NextEventSequence(), producer.Id, producer.Buffered), causeEventId);
+            ReportProducerBlocked(producer, "ResourceDomainRejectedOutput", causeEventId);
         }
+        else if (delivered > 0)
+        {
+            producer.RuntimeBlockReason = null;
+        }
+    }
+
+    private void ReportProducerBlocked(
+        ProducerModuleInstance producer,
+        string reason,
+        int? causeEventId)
+    {
+        if (string.Equals(producer.RuntimeBlockReason, reason, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        producer.RuntimeBlockReason = reason;
+        AddEvent(
+            new ProducerDeliveryBlockedEvent(NextEventSequence(), producer.Id, producer.Buffered, reason),
+            causeEventId);
     }
 
     private void RefreshMonitors(MonitorRefreshReason reason, int? causeEventId = null)
