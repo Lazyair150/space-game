@@ -281,22 +281,7 @@ public sealed class CharacterCollectionArchiveTests
             node["schemaVersion"] = 9;
             var weapons = node["seatWeaponInventories"]!.AsArray();
             var player0 = weapons.Single(item => item!["owner"]!.GetValue<string>() == "Player0")!;
-            var weapon = player0["instances"]!.AsArray().FirstOrDefault();
-            if (weapon is null)
-            {
-                using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
-                var state = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
-                var created = await host.Client.PostAsJsonAsync("/api/weapon-instance/create",
-                    new HostWeaponInstanceCreateRequest { Revision = state!.Revision, DefinitionId = "w01" }, JsonOptions,
-                    TestContext.Current.CancellationToken);
-                Assert.True(created.IsSuccessStatusCode);
-                node = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
-                node["schemaVersion"] = 9;
-                weapons = node["seatWeaponInventories"]!.AsArray();
-                player0 = weapons.Single(item => item!["owner"]!.GetValue<string>() == "Player0")!;
-                weapon = Assert.Single(player0["instances"]!.AsArray());
-            }
-
+            var weapon = Assert.Single(player0["instances"]!.AsArray());
             var instanceId = weapon!["instanceId"]!.GetValue<string>();
             var definitionId = weapon["definitionId"]!.GetValue<string>();
             var skillSlots = weapon["skillSlotInstanceIds"]?.DeepClone();

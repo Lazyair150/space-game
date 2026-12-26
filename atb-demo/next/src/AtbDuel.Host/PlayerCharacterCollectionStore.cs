@@ -743,6 +743,8 @@ internal sealed class PlayerCharacterCollectionStore
                         PreserveArchive("archive.weaponInstance.unknownOrInvalid");
                         continue;
                     }
+                    if (weapon.Profile is null && document.SchemaVersion >= CurrentSchemaVersion)
+                        PreserveArchive("archive.weaponInstance.profile.missing");
                     seeds.Add(new WeaponInstanceSeed(
                         new WeaponInstanceId(weapon.InstanceId),
                         definition,
@@ -755,7 +757,7 @@ internal sealed class PlayerCharacterCollectionStore
                 }
                 catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
                 {
-                    PreserveArchive("archive.weaponInventory.skillSlotsInvalid");
+                    PreserveArchive("archive.weaponInventory.profileOrSkillSlotsInvalid");
                     _weaponInventories[persisted.Owner] = new WeaponLibrary();
                     _weaponSkillRegistries[persisted.Owner] = new SkillInstallationRegistry();
                 }
