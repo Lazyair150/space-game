@@ -593,8 +593,12 @@ public sealed class LocalDuelService : IDisposable
         _concepts = selection;
         try
         {
+            // Rebuild against a detached collection rewound to the beginning of the command
+            // transcript. The live collection remains at its final state if replay is rejected.
+            var candidateCollection = _characterCollection.CreateIsolatedCopy(_content.Document);
+            RewindCollectionToTranscriptStart(candidateCollection, operations);
             var candidate = CreatePreparation();
-            RestoreSkillInventories(candidate);
+            RestoreSkillInventories(candidate, candidateCollection);
             foreach (var operation in operations)
             {
                 var seat = StageSeat(candidate.Stage);
@@ -605,9 +609,19 @@ public sealed class LocalDuelService : IDisposable
                     case "collection.transfer":
                         ReplayCharacterTransfer(
                             candidate,
+                            candidateCollection,
                             operation.FromSeat ?? throw new InvalidOperationException("Character transfer is missing its source seat."),
                             operation.ToSeat ?? throw new InvalidOperationException("Character transfer is missing its target seat."),
                             operation.CharacterInstanceId ?? throw new InvalidOperationException("Character transfer is missing its individual id."));
+                        break;
+                    case "collection.skill.create":
+                        ReplayCreateSkillInstance(candidate, candidateCollection, operation);
+                        break;
+                    case "collection.skill.delete":
+                        ReplayDeleteSkillInstance(candidate, candidateCollection, operation);
+                        break;
+                    case "collection.skill.transfer":
+                        ReplaySkillInstanceTransfer(candidate, candidateCollection, operation);
                         break;
                     case "prep.setSlot":
                         RequireReplay(candidate.SetSlot(seat, candidate.Revision, operation.SlotIndex!.Value, operation.Selection!).Accepted);
@@ -634,8 +648,9 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
-    private void ReplayCharacterTransfer(
+    private static void ReplayCharacterTransfer(
         PreparationSession preparation,
+        PlayerCharacterCollectionStore collection,
         PlayerSide from,
         PlayerSide to,
         string characterInstanceId)
@@ -644,29 +659,26 @@ public sealed class LocalDuelService : IDisposable
             throw new InvalidOperationException("A character transfer must target the other seat.");
         if (from != StageSeat(preparation.Stage))
             throw new InvalidOperationException("Character transfer source does not match the preparation stage.");
-
-        var ownedByFrom = _characterCollection.TryGet(from, characterInstanceId, out _);
-        var ownedByTo = _characterCollection.TryGet(to, characterInstanceId, out _);
-        if (!ownedByFrom && !ownedByTo)
-            throw new InvalidOperationException($"Transferred character '{characterInstanceId}' is missing from both seat collections.");
+        if (!collection.TryGet(from, characterInstanceId, out _))
+            throw new InvalidOperationException($"Transferred character '{characterInstanceId}' is not in the recorded source seat.");
         if (preparation.IsCharacterDeployed(from, characterInstanceId))
             throw new InvalidOperationException($"Deployed character '{characterInstanceId}' cannot be transferred.");
-        if (!_characterCollection.TryGetCharacterSkillLibrary(characterInstanceId, out var library))
+        if (!collection.TryGetCharacterSkillLibrary(characterInstanceId, out var library))
             throw new InvalidOperationException($"Transferred character '{characterInstanceId}' has no skill library.");
 
-        if (ownedByFrom)
+        if (!preparation.UnregisterCharacterSkillLibrary(from, characterInstanceId))
+            throw new InvalidOperationException($"Transferred character '{characterInstanceId}' has no source-seat skill inventory.");
+        try
         {
             preparation.RegisterCharacterSkillLibrary(to, characterInstanceId, library);
-            preparation.UnregisterCharacterSkillLibrary(from, characterInstanceId);
-            _characterCollection.TransferOwner(from, to, characterInstanceId);
         }
-        else
+        catch
         {
-            try { preparation.RegisterCharacterSkillLibrary(to, characterInstanceId, library); }
-            catch (InvalidOperationException) { /* The receiving seat may already be locked after a recorded transfer. */ }
-            preparation.UnregisterCharacterSkillLibrary(from, characterInstanceId);
+            preparation.RegisterCharacterSkillLibrary(from, characterInstanceId, library);
+            throw;
         }
 
+        collection.TransferOwner(from, to, characterInstanceId);
         preparation.AdvanceRevisionForExternalMutation();
     }
 
