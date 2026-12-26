@@ -769,6 +769,18 @@ public sealed class HostPreparationHttpTests
         var importedTranscript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
         Assert.Equal(transcript.Digest, importedTranscript.Digest);
 
+        var forgedTransferOperations = transcript.Operations
+            .Select(operation => operation.Op == "collection.transfer"
+                ? operation with { FromSeat = PlayerSide.Player1 }
+                : operation)
+            .ToArray();
+        var forgedTransfer = transcript with { Operations = forgedTransferOperations };
+        var rejectedTransferReplay = await PostRawAsync(client, "/api/session/import", forgedTransfer);
+        Assert.Equal(HttpStatusCode.Conflict, rejectedTransferReplay.Status);
+        var afterRejectedTransferReplay = await GetAsync<HostStateDto>(client, "/api/state");
+        Assert.Equal(imported.ReplayDigest, afterRejectedTransferReplay.ReplayDigest);
+        Assert.Equal(PlayerSide.Player1, afterRejectedTransferReplay.CharacterCollection!.Owner);
+
         var lockedTargetCharacter = imported.CharacterCollection.Characters
             .First(character => character.CharacterInstanceId != candidate.CharacterInstanceId);
         var targetLockedTransfer = await PostAsync<HostCharacterTransferResponse>(client, "/api/collection/transfer", new
