@@ -98,6 +98,49 @@ try {
   }
   if (!boot.characterOptions) throw new Error("Owned character individual catalog is empty: " + JSON.stringify(boot));
   console.log("Preparation workbench navigation verified: " + boot.tabs.join(" / ") + " with composition sub-panels " + boot.subTabs.join(" / ") + ".");
+
+  const prototypeCatalog = await evaluate(`(() => {
+    ${helpers}
+    clickTopTab("只读原型目录");
+    const search = document.querySelector(".catalog-search input");
+    const category = document.querySelector(".catalog-category select");
+    const results = document.querySelector(".catalog-results");
+    if (!search || !category || !results) throw new Error("Prototype catalog search controls are missing.");
+    const initialCards = [...results.querySelectorAll(".catalog-card")];
+    if (initialCards.length < 10) throw new Error("Prototype catalog fixture is unexpectedly small: " + initialCards.length);
+    const templateId = initialCards[0].querySelector("code")?.textContent ?? "";
+    if (!templateId) throw new Error("Prototype catalog card does not expose its template identity.");
+    search.value = templateId;
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    const matchedCards = [...results.querySelectorAll(".catalog-card")];
+    if (!matchedCards.length || matchedCards.some(card => !card.textContent.includes(templateId))) {
+      throw new Error("Prototype catalog search did not match the template identity.");
+    }
+    category.value = "skills";
+    category.dispatchEvent(new Event("change", { bubbles: true }));
+    const noMatchForCrossCategory = results.textContent.includes("没有匹配的原型");
+    search.value = "";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    const skillCards = [...results.querySelectorAll(".catalog-card")];
+    const skillGroupOnly = results.querySelectorAll(".loadout-section").length === 1
+      && results.querySelector(".loadout-section strong")?.textContent.includes("技能定义");
+    category.value = "all";
+    category.dispatchEvent(new Event("change", { bubbles: true }));
+    return {
+      initialCount: initialCards.length,
+      matchedCount: matchedCards.length,
+      noMatchForCrossCategory,
+      skillCount: skillCards.length,
+      skillGroupOnly,
+      restoredCount: results.querySelectorAll(".catalog-card").length
+    };
+  })()`);
+  if (!prototypeCatalog.noMatchForCrossCategory || !prototypeCatalog.skillCount ||
+      !prototypeCatalog.skillGroupOnly || prototypeCatalog.restoredCount !== prototypeCatalog.initialCount) {
+    throw new Error("Prototype catalog search/category behavior failed: " + JSON.stringify(prototypeCatalog));
+  }
+  console.log("Prototype catalog search and category filters passed: " + JSON.stringify(prototypeCatalog));
+
   const orderIdentity = await evaluate(`(() => {
     const first = prepNewOrderId([]);
     const nextAfterDeletion = prepNewOrderId([]);
