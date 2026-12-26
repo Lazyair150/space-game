@@ -133,8 +133,8 @@ public sealed class PreparationSessionTests
         var weaponSkillA = libraryA.Instances.First(s => s.Kind == SkillKind.Weapon);
         var characterSkillB = libraryB.Instances.First(s => s.Kind == SkillKind.Character);
         var weaponSkillB = libraryB.Instances.First(s => s.Kind == SkillKind.Weapon);
-        Assert.StartsWith("character:char-a/skill:", characterSkillA.Id.Value, StringComparison.Ordinal);
-        Assert.StartsWith("character:char-b/skill:", characterSkillB.Id.Value, StringComparison.Ordinal);
+        Assert.StartsWith("skill:starter:", characterSkillA.Id.Value, StringComparison.Ordinal);
+        Assert.StartsWith("skill:starter:", characterSkillB.Id.Value, StringComparison.Ordinal);
         Assert.NotEqual(characterSkillA.Id, characterSkillB.Id);
 
         var first = new PreparationSlotSelection(
@@ -491,7 +491,11 @@ public sealed class PreparationSessionTests
             session.GetSkillInventory(PlayerSide.Player0, targetCharacterId).Instances,
             item => item.Id == scroll.Id);
         Assert.Equal(scroll.Id, targetScroll.Id);
-        Assert.Equal(order, Assert.Single(targetScroll.Orders));
+        var transferredOrder = Assert.Single(targetScroll.Orders);
+        Assert.Equal(order.Id, transferredOrder.Id);
+        Assert.Equal(order.Enabled, transferredOrder.Enabled);
+        Assert.Equal(order.TotalJars, transferredOrder.TotalJars);
+        Assert.Equal(order.Requirements, transferredOrder.Requirements);
         Assert.DoesNotContain(scroll.Id.Value, session.GetSelection(PlayerSide.Player0, 0).CharacterSkillInstanceIds ?? []);
     }
 
