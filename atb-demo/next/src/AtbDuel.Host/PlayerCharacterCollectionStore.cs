@@ -187,6 +187,16 @@ internal sealed class PlayerCharacterCollectionStore
     /// Moves one existing scroll between character inventories without changing its identity or
     /// nested orders. The library key is the ownership relation; the SkillInstanceId is global.
     /// </summary>
+    public bool IsSkillInstanceUniquelyHeldBy(string characterInstanceId, SkillInstanceId skillInstanceId)
+    {
+        var holders = _skillLibraries
+            .Where(pair => pair.Value.Any(instance => instance.Id == skillInstanceId))
+            .Select(pair => pair.Key)
+            .ToArray();
+        return holders.Length == 1
+            && string.Equals(holders[0], characterInstanceId, StringComparison.Ordinal);
+    }
+
     public void TransferSkillInstance(string sourceCharacterInstanceId, string targetCharacterInstanceId, SkillInstanceId skillInstanceId)
     {
         if (string.IsNullOrWhiteSpace(sourceCharacterInstanceId)
