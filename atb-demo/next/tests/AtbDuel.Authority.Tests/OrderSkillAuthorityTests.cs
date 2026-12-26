@@ -190,7 +190,7 @@ public sealed class OrderSkillAuthorityTests
         Assert.True(submitted.Accepted, $"{submitted.Reject}/{submitted.ActionReject?.Code}");
 
         var resolved = Assert.Single(
-            session.GetEventsAfter(ViewerScope.Spectator, 0),
+            session.GetEventsAfter(ViewerScope.Player0, 0),
             item => item.Kind == ProjectedEventKind.OrderActionResolved);
         Assert.Equal(duplicate.SkillInstanceId, resolved.SkillInstanceId);
         Assert.Equal("cap-two", resolved.SkillOrderInstanceId);
