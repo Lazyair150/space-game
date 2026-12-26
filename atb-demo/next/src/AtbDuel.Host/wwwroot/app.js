@@ -3057,6 +3057,12 @@ function focusEventRow(sequence) {
     setNotice(`起因事件 #${sequence} 不在当前视角可见的事件窗口内。`);
     return;
   }
+  // Causal navigation must first expose the timeline workspace; a focus call
+  // inside a display:none panel is ignored by the browser.
+  if (battleActiveTab !== "events") {
+    battleActiveTab = "events";
+    renderBattleWorkspace();
+  }
   const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
   row.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
   row.focus({ preventScroll: true });
