@@ -254,7 +254,7 @@ function renderPrototypeCatalog(prep) {
   };
   group("角色原型", prep.roles ?? [], (role) => `${role.name} · 生命 ${role.maxHp} · 基础节拍 ${role.baseTick} · ${role.world ? "有资源域" : "无资源域"}`);
   group("武器面板", prep.weapons ?? [], (weapon) => `${weapon.name} · ${weapon.category} · 面板 ${(weapon.damagePanel ?? []).map((c) => `${prepChannelName(c.channel)} ${c.amount}`).join(" + ")}`);
-  group("防具定义", prep.armors ?? [], (armor) => `${armor.name} · 物理甲 ${armor.physicalArmor} · 魔法甲 ${armor.magicArmor}`);
+  group("防具定义", prep.armors ?? [], (armor) => `${armor.name} · 物理甲 ${armor.physicalArmor} · 魔法甲 ${armor.magicArmor} · 抗性 ${(armor.channelResistances ?? []).map(entry => `${prepChannelName(entry.channel)} +${(entry.bonusBasisPoints / 100).toFixed(0)}%`).join("、") || "无"}`);
   group("技能定义", prep.skills ?? [], (skill) => `${skill.name} · ${skill.category} · ${prepSkillLevelsText(skill)}`);
   group("生产器模板", prep.producers ?? [], (producer) => `周期 ${producer.intervalTicks} tick · 产量 ${producer.amountPerCycle} · 缓冲 ${producer.bufferCapacity} · ${producerOutputLabel(producer.outputKind)} · 形状 ${prepShapeName(prep, producer.shape)} · 液性 ${prepLiquidName(producer.liquid)}`);
   group("工作台模板", prep.workbenches ?? [], (bench) => `槽位 ${bench.slot} · 罐容量 ${bench.jarCapacity} · 液容量 ${bench.liquidCapacity} · 主形状 [${(bench.mainShapes ?? []).map(shape => prepShapeName(prep, shape)).join(", ")}] · 额外形状 [${(bench.extraShapes ?? []).map(shape => prepShapeName(prep, shape)).join(", ")}] · 可接受液 [${(bench.acceptedLiquids ?? []).map(prepLiquidName).join(", ")}]`);
@@ -1305,7 +1305,7 @@ function prepShapeName(prep, value) {
 }
 
 function prepLiquidName(value) {
-  return value === "Yin" ? "阴液" : value === "Yang" ? "阳液" : String(value ?? "");
+  return value === "Yin" || value === 1 ? "阴液" : value === "Yang" || value === 2 ? "阳液" : value === "Empty" || value === 0 ? "无液" : String(value ?? "");
 }
 
 function prepSkill(prep, skillId) {
@@ -1813,6 +1813,7 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
   prodHead.appendChild(button("清空", () => { editor.producers = []; render(); }, "ghost small"));
   prod.appendChild(prodHead);
   prod.appendChild(el("div", "loadout-sub", `预装罐与散装液沿用角色的${prepLiquidName(liquid)}；空罐不装液。新实例从生产器库选取，可覆盖参数、暂停或删除。`));
+  if (!editor.producers.length) prod.appendChild(absentBox("无生产器模块：当前角色尚未安装生产器实例。"));
   for (const item of editor.producers) {
     const row = el("div", "loadout-item");
     const rowHead = el("div", "loadout-item-head");
@@ -1873,6 +1874,7 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
   benchHead.appendChild(button("清空", () => { editor.workbenches = []; render(); }, "ghost small"));
   bench.appendChild(benchHead);
   bench.appendChild(el("div", "loadout-sub", "每单位至多一主一副；容量、罐/液存量与形状集合均可改。阴阳液性固定为角色领域规则，五行只约束罐/工作台形状。"));
+  if (!editor.workbenches.length) bench.appendChild(absentBox("无工作台模块：当前角色尚未安装工作台实例。"));
   for (const item of editor.workbenches) {
     const row = el("div", "loadout-item");
     const rowHead = el("div", "loadout-item-head");
@@ -2058,7 +2060,7 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
     const armorBox = el("div", "loadout-section");
     armorBox.appendChild(el("strong", "", "防具组成（空组成＝0 甲池 / 7 通道 10000 基线，合法）"));
     const selectedArmors = new Set(editor.armorIds ?? []);
-    if (!selectedArmors.size) armorBox.appendChild(absentBox("徒甲：未装备防具 · 0 甲池 / 全通道基线"));
+    if (!selectedArmors.size) armorBox.appendChild(absentBox("空甲：未装备防具 · 0 甲池 / 全通道基线"));
     for (const armor of (prep.armors ?? [])) {
       const label = el("label", "loadout-sub");
       const checkbox = document.createElement("input");
