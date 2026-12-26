@@ -231,6 +231,48 @@ public sealed class PreparationSessionTests
     }
 
     [Fact]
+    public void Same_definition_scrolls_keep_independent_orders_and_can_be_removed_individually()
+    {
+        var session = PreparationSession.Create(Pack.Value, 29UL);
+        var owner = new CharacterInstanceId("char-1");
+        var library = session.GetSkillInventory(PlayerSide.Player0, owner.Value);
+        var original = library.Instances.First(item => item.Kind == SkillKind.Character);
+        var definition = Pack.Value.Skills.Single(item => item.Id == original.DefinitionId);
+        var copy = CharacterSkillLibrary.CreateAdditionalInstance(owner, definition, library);
+        session.RegisterCharacterSkillLibrary(PlayerSide.Player0, owner.Value, library.Add(copy));
+
+        var originalOrder = new SkillOrderInstance(
+            "same-order-id",
+            [new OrderRequirement(Wood, LiquidKind.Yin, 2)]);
+        var copiedOrder = new SkillOrderInstance(
+            "same-order-id",
+            [new OrderRequirement(Wood, LiquidKind.Yang, 7)]);
+
+        Assert.True(session.ConfigureSkillOrders(
+            PlayerSide.Player0, session.Revision, original.Id.Value, [originalOrder]).Accepted);
+        Assert.True(session.ConfigureSkillOrders(
+            PlayerSide.Player0, session.Revision, copy.Id.Value, [copiedOrder]).Accepted);
+
+        var instances = session.GetCurrentView().CharacterSkillLibraries!
+            .Single(item => item.CharacterInstanceId == owner.Value)
+            .Instances.Where(item => item.DefinitionId == original.DefinitionId)
+            .ToArray();
+        Assert.Equal(2, instances.Length);
+        Assert.Equal(originalOrder.Requirements, instances.Single(item => item.InstanceId == original.Id.Value).Orders.Single().Requirements);
+        Assert.Equal(copiedOrder.Requirements, instances.Single(item => item.InstanceId == copy.Id.Value).Orders.Single().Requirements);
+
+        var removed = session.RemoveSkillInstance(PlayerSide.Player0, session.Revision, owner.Value, copy.Id.Value);
+        Assert.True(removed.Accepted, removed.Reject.ToString());
+        var remaining = session.GetCurrentView().CharacterSkillLibraries!
+            .Single(item => item.CharacterInstanceId == owner.Value)
+            .Instances.Where(item => item.DefinitionId == original.DefinitionId)
+            .ToArray();
+        var only = Assert.Single(remaining);
+        Assert.Equal(original.Id.Value, only.InstanceId);
+        Assert.Equal(originalOrder.Requirements, only.Orders.Single().Requirements);
+    }
+
+    [Fact]
     public void Compile_creates_order_modules_for_installed_skill_order_instances_only()
     {
         var pack = Pack.Value;
