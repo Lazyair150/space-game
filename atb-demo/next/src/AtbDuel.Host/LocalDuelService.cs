@@ -850,6 +850,8 @@ public sealed class LocalDuelService : IDisposable
                     index);
                 break;
             case "collection.transfer":
+                if (operation.FromSeat is not { } transferSource || transferSource != replay.ActivePreparationSeat())
+                    throw new InvalidOperationException($"Transcript character transfer {index} does not match the authoritative active source seat.");
                 RequireTranscriptOperationAccepted(
                     replay.TransferCharacter(new HostCharacterTransferRequest
                     {
