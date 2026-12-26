@@ -11,6 +11,8 @@ const API = {
   createCharacter: "/api/collection/create",
   updateCharacterProfile: "/api/collection/profile",
   transferCharacter: "/api/collection/transfer",
+  createWeaponInstance: "/api/collection/weapon/create",
+  deleteWeaponInstance: "/api/collection/weapon/delete",
   createSkillInstance: "/api/collection/skill/create",
   deleteSkillInstance: "/api/collection/skill/delete",
   transferSkillInstance: "/api/collection/skill/transfer",
@@ -2981,7 +2983,7 @@ function buildCharacterCollectionPanel(prep) {
         });
         state = result.state;
         prepNotice = result.accepted
-          ? `已将个体 ${character.characterInstanceId} 移交至${sideName(targetSeat)}；模板、个体 ID、已保存组成与技能实例均保持不变。`
+          ? `已将个体 ${character.characterInstanceId} 移交至${sideName(targetSeat)}；角色身份保持不变，席位库存中的武器与技能实例留在原玩家。`
           : `个体移交未接受：${result.reject ?? "未知原因"}`;
       } catch (error) {
         prepNotice = "个体移交失败：" + error.message;
@@ -3000,6 +3002,70 @@ function buildCharacterCollectionPanel(prep) {
     list.appendChild(card);
   }
   panel.appendChild(list);
+
+  const weapons = collection?.weapons ?? [];
+  const weaponBox = el("section", "loadout-section");
+  weaponBox.appendChild(el("h3", "", `${sideName(collection?.owner)} · 武器个体库存（${weapons.length}）`));
+  weaponBox.appendChild(el("div", "loadout-sub", "武器模板是创建来源；每次创建都会得到独立 WeaponInstanceId。卸下角色不会销毁武器，移交角色也不会把武器库存一起移交。"));
+  const weaponCreateRow = el("div", "library-add");
+  const weaponDefinitionSelect = document.createElement("select");
+  weaponDefinitionSelect.appendChild(new Option("选择武器模板", ""));
+  for (const definition of (prep.weapons ?? [])) {
+    weaponDefinitionSelect.appendChild(new Option(`${definition.name} · ${definition.category} · ${definition.id}`, definition.id));
+  }
+  const createWeaponButton = button("创建武器个体", async () => {
+    if (busy || !weaponDefinitionSelect.value) return;
+    try {
+      busy = true;
+      state = await requestJson(API.createWeaponInstance, {
+        revision: prep.view.revision,
+        definitionId: weaponDefinitionSelect.value,
+      });
+      prepNotice = "已从模板创建独立武器个体，实例 ID 已写入当前玩家库存。";
+    } catch (error) {
+      prepNotice = "创建武器个体失败：" + error.message;
+    } finally {
+      busy = false;
+      render();
+    }
+  }, "order small");
+  createWeaponButton.disabled = busy;
+  weaponCreateRow.appendChild(weaponDefinitionSelect);
+  weaponCreateRow.appendChild(createWeaponButton);
+  weaponBox.appendChild(weaponCreateRow);
+  if (!weapons.length) weaponBox.appendChild(absentBox("武器库存为空。选择一个模板创建第一个武器个体。"));
+  for (const weapon of weapons) {
+    const item = el("div", "loadout-item");
+    const detail = el("div", "loadout-item-main");
+    detail.appendChild(el("strong", "", weapon.name));
+    detail.appendChild(el("div", "loadout-sub", `${weapon.category} · 模板 ${weapon.definitionId} · 技能槽 ${weapon.skillSlotCapacity}`));
+    detail.appendChild(el("div", "loadout-detail mono", `WeaponInstanceId：${weapon.instanceId}`));
+    item.appendChild(detail);
+    const installed = characters.some(character =>
+      character.loadout?.currentWeaponInstanceId === weapon.instanceId ||
+      character.loadout?.reserveWeaponInstanceId === weapon.instanceId);
+    const removeWeapon = button("删除", async () => {
+      if (busy || installed) return;
+      try {
+        busy = true;
+        state = await requestJson(API.deleteWeaponInstance, {
+          revision: prep.view.revision,
+          weaponInstanceId: weapon.instanceId,
+        });
+        prepNotice = "武器个体已从当前玩家库存删除。";
+      } catch (error) {
+        prepNotice = "删除武器个体失败：" + error.message;
+      } finally {
+        busy = false;
+        render();
+      }
+    }, "ghost small");
+    removeWeapon.disabled = busy || installed;
+    item.appendChild(removeWeapon);
+    if (installed) item.appendChild(el("div", "loadout-sub", "当前仍被角色组合引用；先卸下武器再删除。"));
+    weaponBox.appendChild(item);
+  }
+  panel.appendChild(weaponBox);
   return panel;
 }
 
