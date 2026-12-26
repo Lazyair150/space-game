@@ -75,6 +75,7 @@ let apiVersion = "-";
 let lastSeed = null;
 let handoff = null;
 let prepNotice = "";
+let prototypeCatalogFilters = { query: "", category: "all" };
 let prepActiveTab = "individuals";
 let prepCompositionSubTab = "identity";
 let battleActiveTab = "battle";
@@ -281,27 +282,93 @@ function renderPrototypeCatalog(prep) {
   const box = el("section", "concept-panel");
   box.appendChild(el("h3", "", "只读原型目录"));
   box.appendChild(el("p", "helper", "以下均为共享模板定义，不是个体。个体在「个体与组成」中创建并持有自己的装备、技能实例与组成关系。"));
-  const group = (title, items, describe) => {
-    const section = el("div", "loadout-section");
-    section.appendChild(el("strong", "", `${title}（${items.length}）`));
-    for (const item of items) {
-      const card = el("div", "catalog-card");
-      card.appendChild(el("div", "", describe(item)));
-      const identity = el("details", "detail-disclosure");
-      identity.appendChild(el("summary", "", "模板身份"));
-      identity.appendChild(el("code", "loadout-detail", item.id ?? item.definitionId ?? "—"));
-      card.appendChild(identity);
-      section.appendChild(card);
+
+  const groups = [
+    { id: "roles", title: "角色原型", items: prep.roles ?? [], describe: role => `${role.name} · 生命 ${role.maxHp} · 基础节拍 ${role.baseTick} · ${role.world ? "有资源域" : "无资源域"}` },
+    { id: "weapons", title: "武器面板", items: prep.weapons ?? [], describe: weapon => `${weapon.name} · ${weapon.category} · 面板 ${(weapon.damagePanel ?? []).map(c => `${prepChannelName(c.channel)} ${c.amount}`).join(" + ")}` },
+    { id: "armors", title: "防具定义", items: prep.armors ?? [], describe: armor => `${armor.name} · 物理甲 ${armor.physicalArmor} · 魔法甲 ${armor.magicArmor} · 抗性 ${(armor.channelResistances ?? []).map(entry => `${prepChannelName(entry.channel)} +${(entry.bonusBasisPoints / 100).toFixed(0)}%`).join("、") || "无"}` },
+    { id: "skills", title: "技能定义", items: prep.skills ?? [], describe: skill => `${skill.name} · ${skill.category} · ${prepSkillLevelsText(skill)}` },
+    { id: "producers", title: "生产器模板", items: prep.producers ?? [], describe: producer => `周期 ${producer.intervalTicks} tick · 产量 ${producer.amountPerCycle} · 缓冲 ${producer.bufferCapacity} · ${producerOutputLabel(producer.outputKind)} · 形状 ${prepShapeName(prep, producer.shape)} · 液性 ${prepLiquidName(producer.liquid)}` },
+    { id: "workbenches", title: "工作台模板", items: prep.workbenches ?? [], describe: bench => `槽位 ${bench.slot} · 罐容量 ${bench.jarCapacity} · 液容量 ${bench.liquidCapacity} · 主形状 [${(bench.mainShapes ?? []).map(shape => prepShapeName(prep, shape)).join(", ")}] · 额外形状 [${(bench.extraShapes ?? []).map(shape => prepShapeName(prep, shape)).join(", ")}] · 可接受液 [${(bench.acceptedLiquids ?? []).map(prepLiquidName).join(", ")}]` },
+    { id: "orders", title: "订单 A/B 预设", items: prep.orders ?? [], describe: order => `订单类型 ${order.type === 0 || order.type === "A" ? "A" : "B"}` },
+  ];
+  const totalTemplates = groups.reduce((sum, group) => sum + group.items.length, 0);
+  const tools = el("div", "catalog-tools");
+  const searchLabel = document.createElement("label");
+  searchLabel.className = "catalog-search";
+  const searchCaption = el("span", "sr-only", "搜索只读原型");
+  const search = document.createElement("input");
+  search.type = "search";
+  search.placeholder = "搜索名称、模板 ID、属性…";
+  search.autocomplete = "off";
+  search.setAttribute("aria-label", "搜索只读原型");
+  search.value = prototypeCatalogFilters.query;
+  searchLabel.append(searchCaption, search);
+  const categoryLabel = document.createElement("label");
+  categoryLabel.className = "catalog-category";
+  const category = document.createElement("select");
+  category.setAttribute("aria-label", "原型类别");
+  for (const optionData of [
+    ["all", "全部类别"], ["roles", "角色原型"], ["weapons", "武器面板"],
+    ["armors", "防具定义"], ["skills", "技能定义"], ["producers", "生产器模板"],
+    ["workbenches", "工作台模板"], ["orders", "订单预设"],
+  ]) {
+    const option = document.createElement("option");
+    option.value = optionData[0];
+    option.textContent = optionData[1];
+    category.appendChild(option);
+  }
+  category.value = prototypeCatalogFilters.category;
+  categoryLabel.appendChild(category);
+  tools.append(searchLabel, categoryLabel);
+  box.appendChild(tools);
+
+  const summary = el("p", "catalog-result-count", "");
+  summary.setAttribute("aria-live", "polite");
+  box.appendChild(summary);
+  const results = el("div", "catalog-results");
+  box.appendChild(results);
+
+  const renderResults = () => {
+    const query = prototypeCatalogFilters.query.trim().toLocaleLowerCase();
+    results.replaceChildren();
+    let shown = 0;
+    for (const group of groups) {
+      if (prototypeCatalogFilters.category !== "all" && prototypeCatalogFilters.category !== group.id) continue;
+      const matches = group.items.filter(item => {
+        if (!query) return true;
+        const description = group.describe(item);
+        const identity = item.id ?? item.definitionId ?? "";
+        return `${description} ${identity}`.toLocaleLowerCase().includes(query);
+      });
+      if (!matches.length) continue;
+      shown += matches.length;
+      const section = el("div", "loadout-section");
+      section.appendChild(el("strong", "", `${group.title}（${matches.length}）`));
+      for (const item of matches) {
+        const card = el("div", "catalog-card");
+        card.appendChild(el("div", "", group.describe(item)));
+        const identity = el("details", "detail-disclosure");
+        identity.appendChild(el("summary", "", "模板身份"));
+        identity.appendChild(el("code", "loadout-detail", item.id ?? item.definitionId ?? "—"));
+        card.appendChild(identity);
+        section.appendChild(card);
+      }
+      results.appendChild(section);
     }
-    box.appendChild(section);
+    const scope = prototypeCatalogFilters.category === "all" ? "全部类别" : category.options[category.selectedIndex]?.textContent ?? "所选类别";
+    summary.textContent = `显示 ${shown} / ${totalTemplates} 个模板 · ${scope}`;
+    if (!shown) results.appendChild(el("div", "loadout-empty", "没有匹配的原型。请尝试其他关键词或切换类别。"));
   };
-  group("角色原型", prep.roles ?? [], (role) => `${role.name} · 生命 ${role.maxHp} · 基础节拍 ${role.baseTick} · ${role.world ? "有资源域" : "无资源域"}`);
-  group("武器面板", prep.weapons ?? [], (weapon) => `${weapon.name} · ${weapon.category} · 面板 ${(weapon.damagePanel ?? []).map((c) => `${prepChannelName(c.channel)} ${c.amount}`).join(" + ")}`);
-  group("防具定义", prep.armors ?? [], (armor) => `${armor.name} · 物理甲 ${armor.physicalArmor} · 魔法甲 ${armor.magicArmor} · 抗性 ${(armor.channelResistances ?? []).map(entry => `${prepChannelName(entry.channel)} +${(entry.bonusBasisPoints / 100).toFixed(0)}%`).join("、") || "无"}`);
-  group("技能定义", prep.skills ?? [], (skill) => `${skill.name} · ${skill.category} · ${prepSkillLevelsText(skill)}`);
-  group("生产器模板", prep.producers ?? [], (producer) => `周期 ${producer.intervalTicks} tick · 产量 ${producer.amountPerCycle} · 缓冲 ${producer.bufferCapacity} · ${producerOutputLabel(producer.outputKind)} · 形状 ${prepShapeName(prep, producer.shape)} · 液性 ${prepLiquidName(producer.liquid)}`);
-  group("工作台模板", prep.workbenches ?? [], (bench) => `槽位 ${bench.slot} · 罐容量 ${bench.jarCapacity} · 液容量 ${bench.liquidCapacity} · 主形状 [${(bench.mainShapes ?? []).map(shape => prepShapeName(prep, shape)).join(", ")}] · 额外形状 [${(bench.extraShapes ?? []).map(shape => prepShapeName(prep, shape)).join(", ")}] · 可接受液 [${(bench.acceptedLiquids ?? []).map(prepLiquidName).join(", ")}]`);
-  group("订单 A/B 预设", prep.orders ?? [], (order) => `订单类型 ${order.type === 0 || order.type === "A" ? "A" : "B"}`);
+  search.addEventListener("input", () => {
+    prototypeCatalogFilters.query = search.value;
+    renderResults();
+  });
+  category.addEventListener("change", () => {
+    prototypeCatalogFilters.category = category.value;
+    renderResults();
+  });
+  renderResults();
   return box;
 }
 
