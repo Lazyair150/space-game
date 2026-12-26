@@ -1187,14 +1187,8 @@ public sealed class PreparationSession
             }
 
             var definition = item.Definition;
-            if (ContentValidation.Validate(definition, _content.Shapes).Count > 0
-                || definition.IntervalTicks <= 0
-                || definition.AmountPerCycle <= 0
-                || definition.BufferCapacity <= 0
-                || (definition.OutputKind is ProducerOutputKind.Jar or ProducerOutputKind.EmptyJar && definition.Shape is null))
-            {
+            if (!IsValidProducerConfiguration(definition))
                 return false;
-            }
 
             resolvedProducers.Add(item);
         }
@@ -1229,11 +1223,36 @@ public sealed class PreparationSession
         return true;
     }
 
+    private bool IsValidProducerConfiguration(ProducerModuleDefinition definition)
+    {
+        if (string.IsNullOrWhiteSpace(definition.DefinitionId)
+            || definition.IntervalTicks <= 0
+            || definition.AmountPerCycle < 0
+            || definition.BufferCapacity < 0
+            || !Enum.IsDefined(definition.OutputKind))
+        {
+            return false;
+        }
+
+        if (definition.OutputKind == ProducerOutputKind.EmptyJar)
+            return definition.Liquid == LiquidKind.Empty
+                && definition.Shape is { } emptyJarShape
+                && _content.Shapes.Contains(emptyJarShape);
+
+        if (!LiquidSemantics.IsRoleLiquid(definition.Liquid))
+            return false;
+
+        if (definition.OutputKind == ProducerOutputKind.Jar)
+            return definition.Shape is { } jarShape && _content.Shapes.Contains(jarShape);
+
+        return definition.OutputKind == ProducerOutputKind.Liquid && definition.Shape is null;
+    }
+
     private bool IsValidWorkbenchConfiguration(WorkbenchModuleDefinition definition)
     {
         if (string.IsNullOrWhiteSpace(definition.DefinitionId)
-            || definition.JarCapacity <= 0
-            || definition.LiquidCapacity <= 0
+            || definition.JarCapacity < 0
+            || definition.LiquidCapacity < 0
             || definition.StoredLiquidCount < 0
             || definition.StoredLiquidCount > definition.LiquidCapacity
             || !Enum.IsDefined(definition.Slot)
