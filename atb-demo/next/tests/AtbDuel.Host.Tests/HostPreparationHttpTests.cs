@@ -837,6 +837,93 @@ public sealed class HostPreparationHttpTests
     }
 
     [Fact]
+    public async Task Weapon_inventory_is_seat_owned_and_keeps_instances_after_uninstall_and_restart()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "atb-weapon-inventory-" + Guid.NewGuid().ToString("N") + ".json");
+        string retainedWeaponId;
+        string deletedWeaponId;
+        try
+        {
+            using (var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path))
+            using (var client = host.Client)
+            {
+                var initial = await GetAsync<HostStateDto>(client, "/api/state");
+                var prep = Assert.IsType<HostPreparationDto>(initial.Preparation);
+                var pick = ChooseRoster(initial, seatIndex: 0, reverseRoles: false)[0];
+                var role = Assert.Single(prep.Roles, item => item.Id == pick.RoleId);
+                var definition = prep.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+
+                var first = await PostAsync<HostStateDto>(client, "/api/collection/weapon/create", new
+                {
+                    revision = prep.View.Revision,
+                    definitionId = definition.Id,
+                });
+                var firstWeapon = Assert.Single(first.CharacterCollection!.Weapons!, item => item.DefinitionId == definition.Id);
+                deletedWeaponId = firstWeapon.InstanceId;
+
+                var second = await PostAsync<HostStateDto>(client, "/api/collection/weapon/create", new
+                {
+                    revision = first.Preparation!.View.Revision,
+                    definitionId = definition.Id,
+                });
+                var secondWeapon = Assert.Single(second.CharacterCollection!.Weapons!, item =>
+                    item.DefinitionId == definition.Id && item.InstanceId != deletedWeaponId);
+                retainedWeaponId = secondWeapon.InstanceId;
+                Assert.NotEqual(deletedWeaponId, retainedWeaponId);
+
+                var installed = await PostPreparationAsync(client, new
+                {
+                    operation = "SetSlot",
+                    revision = second.Preparation!.View.Revision,
+                    slotIndex = 0,
+                    selection = new
+                    {
+                        characterInstanceId = pick.CharacterInstanceId,
+                        roleId = pick.RoleId,
+                        cell = pick.Cell,
+                        currentWeaponId = definition.Id,
+                        currentWeaponInstanceId = retainedWeaponId,
+                        characterSkillInstanceIds = Array.Empty<string>(),
+                    },
+                });
+                Assert.True(installed.Accepted, installed.Reject.ToString());
+
+                var blockedDelete = await PostRawAsync(client, "/api/collection/weapon/delete", new
+                {
+                    revision = installed.State.Preparation!.View.Revision,
+                    weaponInstanceId = retainedWeaponId,
+                });
+                Assert.Equal(HttpStatusCode.Conflict, blockedDelete.StatusCode);
+
+                var cleared = await PostPreparationAsync(client, new
+                {
+                    operation = "ClearSlot",
+                    revision = installed.State.Preparation.View.Revision,
+                    slotIndex = 0,
+                });
+                Assert.True(cleared.Accepted, cleared.Reject.ToString());
+
+                var deleted = await PostAsync<HostStateDto>(client, "/api/collection/weapon/delete", new
+                {
+                    revision = cleared.State.Preparation!.View.Revision,
+                    weaponInstanceId = deletedWeaponId,
+                });
+                Assert.DoesNotContain(deleted.CharacterCollection!.Weapons!, item => item.InstanceId == deletedWeaponId);
+                Assert.Contains(deleted.CharacterCollection.Weapons!, item => item.InstanceId == retainedWeaponId);
+            }
+
+            using var restarted = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
+            var restored = await GetAsync<HostStateDto>(restarted.Client, "/api/state");
+            Assert.Contains(restored.CharacterCollection!.Weapons!, item => item.InstanceId == retainedWeaponId);
+            Assert.DoesNotContain(restored.CharacterCollection.Weapons!, item => item.InstanceId == deletedWeaponId);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task Skill_inventory_is_seat_owned_and_installation_moves_without_transferring_instance()
     {
         using var host = await HostHttpTests.HostProcess.StartAsync(
