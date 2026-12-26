@@ -142,7 +142,7 @@ internal sealed class PlayerCharacterCollectionStore
                 character.Name,
                 character.RoleId,
                 _roles[character.RoleId].Name,
-                _compositions.GetValueOrDefault(character.CharacterInstanceId),
+                WithComposition(character).Loadout,
                 character.Profile ?? CharacterInstanceProfile.FromDefinition(_roles[character.RoleId])))
             .ToArray();
 
@@ -163,9 +163,10 @@ internal sealed class PlayerCharacterCollectionStore
             copy._skillInventories[pair.Key] = pair.Value.ToList();
         foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
-            var registry = copy._weaponSkillRegistries[owner];
-            copy._weaponInventories[owner] = new WeaponLibrary(_weaponInventories[owner].Instances
-                .Select(instance => new WeaponInstance(instance.Id, instance.Definition, registry)));
+            var seeds = _weaponInventories[owner].Instances.Select(instance =>
+                new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillIds(instance)
+                    .Select(id => (string?)id).ToArray()));
+            copy.RebuildWeaponInventory(owner, seeds);
         }
         copy._archivePreserved = _archivePreserved;
         copy.LoadWarning = LoadWarning;
