@@ -464,7 +464,7 @@ try {
       ?? [...formationSelect.options].find(option => option.value && !option.disabled);
     if (!p0Option) throw new Error("Player 0 has no legal position on the selected battlefield.");
     const p0Cell = Number(p0Option.value);
-    if (Number(formationSelect.value) !== p0Cell) {
+    if (Number(currentP0Cell) !== p0Cell) {
       formationSelect.value = p0Option.value;
       formationSelect.dispatchEvent(new Event("change", { bubbles: true }));
       await sleep(250);
