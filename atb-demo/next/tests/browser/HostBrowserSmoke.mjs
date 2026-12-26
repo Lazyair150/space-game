@@ -213,6 +213,16 @@ try {
   if (!boot.telemetryMetrics || boot.battlefieldPositions !== 6 || !boot.positionActionButtons || !boot.planText || !boot.buttonText || boot.buttonPlan !== chosenCandidate.skillOrderInstanceId || boot.buttonInstance !== chosenCandidate.skillInstanceId || !boot.reserveSkillSection || !boot.roleIdentity) throw new Error("Frontend did not render the exact skill plan and full role/current/reserve identity details selected by the Host: " + JSON.stringify({ boot, chosenCandidate }));
   console.log("Browser rendered selected skill plan: " + boot.buttonText + " / " + boot.planText);
 
+  const expectedDomainCauseLinks = (hostState.view?.ownUnits ?? []).reduce((sum, unit) =>
+    sum + (unit.domain?.stateFacts ?? []).filter(fact => fact.causeSequence != null).length
+        + (unit.domain?.domainEvents ?? []).filter(event => event.causeSequence != null).length, 0);
+  const recentEventSequences = new Set((hostState.events ?? []).slice(-200).map(event => event.sequence));
+  const causeSequenceForNavigation = (hostState.view?.ownUnits ?? [])
+    .flatMap(unit => [
+      ...(unit.domain?.stateFacts ?? []).map(fact => fact.causeSequence),
+      ...(unit.domain?.domainEvents ?? []).map(event => event.causeSequence)
+    ])
+    .find(sequence => sequence != null && recentEventSequences.has(sequence));
   const workspaces = await evaluate(`(() => {
     const click = (name) => {
       const control = [...document.querySelectorAll("#battleWorkspaceNav [data-battle-tab]")].find(node => node.dataset.battleTab === name);
@@ -228,14 +238,32 @@ try {
       && document.querySelector("#domainPanel").textContent.includes("原因")
       && document.querySelector("#domainPanel").textContent.includes("rev")
       && document.querySelector("#domainPanel").textContent.includes("tick");
-    const expectedCauseLinks = 0;
+    const expectedCauseLinks = ${expectedDomainCauseLinks};
+    const causeLinks = [...document.querySelectorAll("#domainPanel .cause-link[data-cause-sequence]")];
+    result.causalLinkCount = causeLinks.length;
+    if (causeLinks.length < expectedCauseLinks) {
+      throw new Error("State facts/domain events do not expose clickable causal links: expected " + expectedCauseLinks + ", rendered " + causeLinks.length);
+    }
+    const navigationSequence = ${JSON.stringify(causeSequenceForNavigation)};
+    if (navigationSequence != null) {
+      const link = causeLinks.find(item => Number(item.dataset.causeSequence) === navigationSequence);
+      if (!link) throw new Error("The recent source event has no corresponding causal link: " + navigationSequence);
+      link.click();
+      const target = document.getElementById("event-" + navigationSequence);
+      if (!target || !target.classList.contains("flash")) {
+        throw new Error("A state-fact/domain-event causal link did not focus its source event row: " + navigationSequence);
+      }
+      result.causalNavigation = true;
+    } else {
+      result.causalNavigation = expectedCauseLinks === 0;
+    }
     click("events"); result.events = visible("timelinePanel");
     click("replay"); result.replay = visible("sessionPanel");
     click("battle"); result.battle = visible("battlePanel");
     result.tabs = document.querySelectorAll("#battleWorkspaceNav [data-battle-tab]").length;
     return result;
   })()`);
-  if (workspaces.tabs !== 5 || !workspaces.telemetry || !workspaces.domain || !workspaces.factDetailsVisible || !workspaces.events || !workspaces.replay || !workspaces.battle) {
+  if (workspaces.tabs !== 5 || !workspaces.telemetry || !workspaces.domain || !workspaces.factDetailsVisible || !workspaces.events || !workspaces.replay || !workspaces.battle || !workspaces.causalNavigation) {
     throw new Error("Battle visualization workspaces did not switch to their live panels: " + JSON.stringify(workspaces));
   }
   console.log("Browser workspace navigation passed: battle, owner domain, telemetry, event timeline and replay.");
