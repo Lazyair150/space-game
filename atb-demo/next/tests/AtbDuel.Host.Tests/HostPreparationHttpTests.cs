@@ -44,13 +44,13 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(initialCollection.Characters.Count, initialCollection.Characters.Select(character => character.CharacterInstanceId).Distinct(StringComparer.Ordinal).Count());
         var initialSkillLibraries = preparation.View.CharacterSkillLibraries!;
         Assert.Equal(initialCollection.Characters.Count, initialSkillLibraries.Count);
-        Assert.All(initialSkillLibraries, library =>
-        {
-            var instanceIds = library.Instances.Select(skill => skill.InstanceId).ToArray();
-            Assert.Equal(22, instanceIds.Length);
-            Assert.Equal(instanceIds.Length, instanceIds.Distinct(StringComparer.Ordinal).Count());
-            Assert.All(instanceIds, id => Assert.StartsWith($"character:{library.CharacterInstanceId}/skill:", id, StringComparison.Ordinal));
-        });
+        var allInitialSkillInstanceIds = initialSkillLibraries
+            .SelectMany(library => library.Instances.Select(skill => skill.InstanceId))
+            .ToArray();
+        Assert.Equal(initialCollection.Characters.Count * 22, allInitialSkillInstanceIds.Length);
+        Assert.Equal(allInitialSkillInstanceIds.Length, allInitialSkillInstanceIds.Distinct(StringComparer.Ordinal).Count());
+        Assert.All(allInitialSkillInstanceIds, id => Assert.StartsWith("skill:", id, StringComparison.Ordinal));
+        Assert.All(initialSkillLibraries, library => Assert.Equal(22, library.Instances.Count));
         var initialSkillInstanceIds = initialSkillLibraries[0].Instances.Select(skill => skill.InstanceId).ToArray();
         Assert.Equal(11, preparation.Roles.Count);
         Assert.Equal(22, preparation.Weapons.Count);
