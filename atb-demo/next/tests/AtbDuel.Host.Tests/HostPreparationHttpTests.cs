@@ -467,8 +467,16 @@ public sealed class HostPreparationHttpTests
         foreach (var original in battle.View.Battle.Units)
         {
             var replayed = imported.View.Battle.Units.Single(unit => unit.UnitId == original.UnitId);
-            Assert.Equal((original.Side, original.Cell, original.Hp, original.MaxHp, original.RoleId, original.CurrentWeaponId),
-                (replayed.Side, replayed.Cell, replayed.Hp, replayed.MaxHp, replayed.RoleId, replayed.CurrentWeaponId));
+            Assert.Equal(
+                (original.Side, original.Cell, original.Hp, original.MaxHp, original.RoleId, original.CurrentWeaponId,
+                    original.PhysicalAttack, original.MagicAttack, original.PhysicalArmor, original.MaxPhysicalArmor,
+                    original.MagicArmor, original.MaxMagicArmor, original.TickTarget),
+                (replayed.Side, replayed.Cell, replayed.Hp, replayed.MaxHp, replayed.RoleId, replayed.CurrentWeaponId,
+                    replayed.PhysicalAttack, replayed.MagicAttack, replayed.PhysicalArmor, replayed.MaxPhysicalArmor,
+                    replayed.MagicArmor, replayed.MaxMagicArmor, replayed.TickTarget));
+            Assert.Equal(
+                original.ChannelResistances.OrderBy(item => (int)item.Channel).Select(item => (item.Channel, item.BasisPoints)),
+                replayed.ChannelResistances.OrderBy(item => (int)item.Channel).Select(item => (item.Channel, item.BasisPoints)));
         }
         Assert.Equal(3, imported.View.OwnUnits!.Count);
         var createdPick = player0.Single(pick => pick.CharacterInstanceId == createdCharacter.CharacterInstanceId);
