@@ -621,6 +621,52 @@ public sealed class PreparationSession
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
     }
 
+    /// <summary>
+    /// Moves one existing scroll between two character inventories. Its SkillInstanceId and nested
+    /// orders remain unchanged; only the owning library membership changes. Any installation on
+    /// the source character is removed as part of the transfer.
+    /// </summary>
+    public PreparationCommandResult TransferSkillInstance(
+        PlayerSide seat,
+        long expectedRevision,
+        string sourceCharacterInstanceId,
+        string targetCharacterInstanceId,
+        string skillInstanceId)
+    {
+        if (!CanMutate(seat, expectedRevision, 0, out var reject))
+            return Reject(reject);
+
+        if (string.IsNullOrWhiteSpace(sourceCharacterInstanceId)
+            || string.IsNullOrWhiteSpace(targetCharacterInstanceId)
+            || string.Equals(sourceCharacterInstanceId, targetCharacterInstanceId, StringComparison.Ordinal)
+            || string.IsNullOrWhiteSpace(skillInstanceId)
+            || !TryResolveSkillLibraryOwner(seat, skillInstanceId, out var actualOwner)
+            || !string.Equals(actualOwner, sourceCharacterInstanceId, StringComparison.Ordinal)
+            || !_skillLibraries[SeatIndex(seat)].TryGetValue(sourceCharacterInstanceId, out var source)
+            || !_skillLibraries[SeatIndex(seat)].TryGetValue(targetCharacterInstanceId, out var target)
+            || !source.TryGet(new SkillInstanceId(skillInstanceId), out var instance)
+            || target.Contains(new SkillInstanceId(skillInstanceId)))
+        {
+            return Reject(PreparationRejectCode.SkillNotFound);
+        }
+
+        var seatIndex = SeatIndex(seat);
+        _skillLibraries[seatIndex][sourceCharacterInstanceId] = source.Remove(instance.Id);
+        _skillLibraries[seatIndex][targetCharacterInstanceId] = target.Add(instance);
+        if (_compositions[seatIndex].TryGetValue(sourceCharacterInstanceId, out var composition))
+        {
+            _compositions[seatIndex][sourceCharacterInstanceId] = composition with
+            {
+                CharacterSkillInstanceIds = composition.CharacterSkillInstanceIds.Where(id => id != instance.Id).ToArray(),
+                CurrentWeaponSkillInstanceIds = composition.CurrentWeaponSkillInstanceIds.Where(id => id != instance.Id).ToArray(),
+                ReserveWeaponSkillInstanceIds = composition.ReserveWeaponSkillInstanceIds.Where(id => id != instance.Id).ToArray(),
+            };
+        }
+
+        _revision++;
+        return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
+    }
+
     /// <summary>Assigns a saved roster character to an independent battlefield position.</summary>
     public PreparationCommandResult SetPosition(
         PlayerSide seat,
@@ -982,7 +1028,7 @@ public sealed class PreparationSession
     {
         if (_skillLibraries[seatIndex].TryGetValue(characterInstanceId, out var existing))
             return existing;
-        var library = CharacterSkillLibrary.BuildFresh(new CharacterInstanceId(characterInstanceId), _content.Skills);
+        var library = CharacterSkillLibrary.BuildFresh(_content.Skills);
         _skillLibraries[seatIndex][characterInstanceId] = library;
         return library;
     }
