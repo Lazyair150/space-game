@@ -853,6 +853,7 @@ try {
     const emptyOrderSkillId = emptyOrderSkill.dataset.skillInstanceId;
     let deletedOrderCount = 0;
     while (deletedOrderCount < 12) {
+      resourceCard = [...document.querySelectorAll(".roster-slot")][1];
       emptyOrderSkill = [...resourceCard.querySelectorAll(".loadout-item[data-skill-instance-id]")]
         .find(card => card.dataset.skillInstanceId === emptyOrderSkillId);
       const deleteOrder = [...(emptyOrderSkill?.querySelectorAll("button") ?? [])].find(node => node.textContent.trim() === "删除订单");
@@ -861,6 +862,7 @@ try {
       deletedOrderCount++;
       await sleep(300);
     }
+    resourceCard = [...document.querySelectorAll(".roster-slot")][1];
     emptyOrderSkill = [...resourceCard.querySelectorAll(".loadout-item[data-skill-instance-id]")]
       .find(card => card.dataset.skillInstanceId === emptyOrderSkillId);
     if (!emptyOrderSkill?.textContent.includes("订单槽为空：尚未配置订单，技能当前不会触发。")) {
