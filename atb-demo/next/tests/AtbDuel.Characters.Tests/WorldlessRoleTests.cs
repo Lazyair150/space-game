@@ -65,7 +65,11 @@ public sealed class WorldlessRoleTests
         Assert.Equal(string.Empty, restored.Defaults.WorkbenchId);
         Assert.Equal(role.Defaults!.CurrentWeaponId, restored.Defaults.CurrentWeaponId);
         // Every other role keeps its resource world intact.
-        Assert.All(parsed.Document.Roles.Where(item => item.Id != role.Id), item => Assert.NotNull(item.World));
+        Assert.All(parsed.Document.Roles.Where(item => item.Id != role.Id), item =>
+        {
+            var original = pack.Roles.Single(candidate => candidate.Id == item.Id);
+            Assert.Equal(original.World is not null, item.World is not null);
+        });
     }
 
     [Fact]

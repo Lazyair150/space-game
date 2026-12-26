@@ -62,9 +62,8 @@ public sealed class ContentV26DefaultProducersTests
             Assert.True(LiquidSemantics.IsRoleLiquid(p.Liquid));
         });
 
-        Assert.All(document.Roles, role =>
+        Assert.All(document.Roles.Where(role => role.World is not null), role =>
         {
-            Assert.NotNull(role.World);
             Assert.Equal(2, role.Defaults!.ProducerIds.Count);
             var empty = producers[role.Defaults.ProducerIds[0]];
             var liquid = producers[role.Defaults.ProducerIds[1]];
@@ -74,7 +73,13 @@ public sealed class ContentV26DefaultProducersTests
             Assert.Equal(ProducerOutputKind.Liquid, liquid.OutputKind);
             Assert.Null(liquid.Shape);
             Assert.Equal(role.World.Liquid, liquid.Liquid);
-            Assert.Equal(empty.DefinitionId, role.World.Producer.DefinitionId);
+            Assert.Equal(empty.DefinitionId, role.World!.Producer.DefinitionId);
+        });
+
+        Assert.All(document.Roles.Where(role => role.World is null), role =>
+        {
+            Assert.Empty(role.Defaults!.ProducerIds);
+            Assert.Equal(string.Empty, role.Defaults.WorkbenchId);
         });
     }
 

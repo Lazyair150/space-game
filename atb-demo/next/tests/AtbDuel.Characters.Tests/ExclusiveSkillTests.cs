@@ -55,17 +55,24 @@ public sealed class ExclusiveSkillTests
         var pack = ParseBase();
         var exclusive = pack.Skills.Where(skill => skill.ExclusiveRoleIds is { Count: > 0 }).ToArray();
 
-        Assert.Equal(pack.Roles.Count, exclusive.Length);
+        var worldEnabledRoles = pack.Roles.Where(role => role.World is not null).ToArray();
+        Assert.Equal(worldEnabledRoles.Length, exclusive.Length);
         Assert.All(exclusive, skill =>
         {
             Assert.Equal(SkillKind.Character, skill.Kind);
             Assert.Single(skill.ExclusiveRoleIds!);
         });
 
-        foreach (var role in pack.Roles)
+        foreach (var role in worldEnabledRoles)
         {
             var owned = exclusive.Where(skill => skill.ExclusiveRoleIds!.Contains(role.Id, StringComparer.Ordinal)).ToArray();
             Assert.Single(owned);
+        }
+
+        // A worldless combat-only role has no exclusive resource-domain skill.
+        foreach (var role in pack.Roles.Where(role => role.World is null))
+        {
+            Assert.DoesNotContain(exclusive, skill => skill.ExclusiveRoleIds!.Contains(role.Id, StringComparer.Ordinal));
         }
 
         // The same role may not be listed twice in one skill and one skill owns a single role in base content.
@@ -82,7 +89,7 @@ public sealed class ExclusiveSkillTests
             .ToHashSet(StringComparer.Ordinal);
         var signatures = pack.Skills.Where(skill => exclusiveIds.Contains(skill.Id)).ToArray();
 
-        Assert.Equal(10, signatures.Length);
+        Assert.Equal(pack.Roles.Count(role => role.World is not null), signatures.Length);
 
         // 7.8.3 criterion: an exclusive skill must carry a rule no other skill has, otherwise it is
         // a table row instead of a capability.
