@@ -521,18 +521,26 @@ public sealed class PreparationSessionTests
     {
         var pack = Pack.Value;
         var session = PreparationSession.Create(pack, 31UL);
-        var characterSkill = session.GetSkillInventory(PlayerSide.Player0, "char-1").Instances.First(s => s.Kind == SkillKind.Character);
+        var inventory = session.GetSkillInventory(PlayerSide.Player0, "char-1");
+        var characterSkill = inventory.Instances.First(s => s.Kind == SkillKind.Character);
+        var definition = pack.Skills.Single(skill => skill.Id == characterSkill.DefinitionId);
+        var secondScroll = CharacterSkillLibrary.CreateAdditionalInstance(definition, inventory);
+        session.RegisterCharacterSkillLibrary(PlayerSide.Player0, "char-1", inventory.Add(secondScroll));
+        Assert.Equal(characterSkill.DefinitionId, secondScroll.DefinitionId);
+
         Assert.True(session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, characterSkill.Id.Value,
             [
                 new SkillOrderInstance("o-active", [new OrderRequirement(Wood, LiquidKind.Yin, 2)]),
                 new SkillOrderInstance("o-disabled", [new OrderRequirement(Wood, LiquidKind.Yin, 4)], Enabled: false),
             ]).Accepted);
+        Assert.True(session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, secondScroll.Id.Value,
+            [new SkillOrderInstance("o-second-instance", [new OrderRequirement(Wood, LiquidKind.Yang, 5)])]).Accepted);
 
-        var role = pack.Roles[0];
+        var role = pack.Roles.First(item => item.SkillSlotCapacity >= 2);
         var weapon = pack.Weapons.First(w => role.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
         Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, new PreparationSlotSelection(
             role.Id, 0, weapon.Id, weapon.Id,
-            CharacterSkillInstanceIds: [characterSkill.Id.Value],
+            CharacterSkillInstanceIds: [characterSkill.Id.Value, secondScroll.Id.Value],
             CharacterInstanceId: "char-1",
             CurrentWeaponInstanceId: "w-1",
             ReserveWeaponInstanceId: "w-2")).Accepted);
@@ -556,8 +564,11 @@ public sealed class PreparationSessionTests
         var orderModules = owner.Domain!.Modules.Where(m => m.DefinitionId.Contains("/order:", StringComparison.Ordinal)).ToArray();
         var activeKey = $"{characterSkill.Id.Value}/order:o-active";
         var disabledKey = $"{characterSkill.Id.Value}/order:o-disabled";
+        var secondInstanceKey = $"{secondScroll.Id.Value}/order:o-second-instance";
         Assert.Contains(orderModules, m => m.DefinitionId == activeKey && m.Enabled);
         Assert.Contains(orderModules, m => m.DefinitionId == disabledKey && !m.Enabled);
+        Assert.Contains(orderModules, m => m.DefinitionId == secondInstanceKey && m.Enabled);
+        Assert.Equal(3, orderModules.Length);
     }
 
     [Fact]
