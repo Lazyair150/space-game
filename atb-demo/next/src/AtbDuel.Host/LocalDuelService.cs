@@ -977,7 +977,7 @@ public sealed class LocalDuelService : IDisposable
             }
             else if (operation.Op == "collection.skill.create")
             {
-                var owner = operation.SkillInventoryOwner ?? ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
+                var owner = operation.Seat ?? ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
                 var instance = operation.SkillInstance
                     ?? throw new InvalidOperationException("Transcript skill creation is missing its instance snapshot.");
                 if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
@@ -1077,7 +1077,7 @@ public sealed class LocalDuelService : IDisposable
             ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its target character.");
         var skillId = operation.SkillInstanceId
             ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its scroll identity.");
-        var owner = operation.SkillInventoryOwner ?? ResolveLegacySkillOwner(collection, source);
+        var owner = operation.Seat ?? ResolveLegacySkillOwner(collection, source);
         if (!collection.TryGet(owner, target, out _)
             || !collection.GetSkillInventory(owner).Contains(new SkillInstanceId(skillId)))
             throw new InvalidOperationException($"Legacy transcript skill transfer '{skillId}' cannot be resolved in the seat inventory.");
