@@ -457,7 +457,7 @@ public sealed class PreparationSession
                         selection.CharacterInstanceId,
                         selection.ArmorIds,
                         selection.ArmorIds.Select(id => _armors.TryGetValue(id, out var armor) ? armor.Name : id).ToArray(),
-                        selection.ArmorInstanceIds));
+                        selection.ArmorInstanceIds.Count == 0 ? null : selection.ArmorInstanceIds));
                 }
             }
 
