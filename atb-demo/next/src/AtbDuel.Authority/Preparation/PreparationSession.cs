@@ -885,8 +885,6 @@ public sealed class PreparationSession
                 SkillInventory = new SkillLibrary(_skillLibraries
                     .SelectMany(seatLibraries => seatLibraries.Values)
                     .SelectMany(inventory => inventory.Instances)
-                    .GroupBy(instance => instance.Id)
-                    .Select(group => group.First())
                     .OrderBy(instance => instance.Id.Value, StringComparer.Ordinal)),
             };
             session = AuthoritySession.Create(setup);
