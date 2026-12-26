@@ -382,9 +382,12 @@ internal sealed class PlayerCharacterCollectionStore
 
         var previous = _compositions.GetValueOrDefault(character.CharacterInstanceId);
         var previousWeapons = _weaponInventories[owner];
-        var normalized = EnsureWeaponInstances(owner, character.CharacterInstanceId, selection);
-        _compositions[character.CharacterInstanceId] = normalized;
-        try { Save(); }
+        try
+        {
+            var normalized = EnsureWeaponInstances(owner, character.CharacterInstanceId, selection);
+            _compositions[character.CharacterInstanceId] = normalized;
+            Save();
+        }
         catch
         {
             _weaponInventories[owner] = previousWeapons;
@@ -507,7 +510,7 @@ internal sealed class PlayerCharacterCollectionStore
             }
         }
 
-        if (document.SchemaVersion == CurrentSchemaVersion)
+        if (document.SchemaVersion >= 7)
         {
             foreach (var persisted in document.Compositions ?? [])
             {
@@ -682,6 +685,9 @@ internal sealed class PlayerCharacterCollectionStore
                     ? $"weapon:{Guid.NewGuid():N}"
                     : instanceId.Trim();
             var key = new WeaponInstanceId(id);
+            if (_compositions.Any(pair => !string.Equals(pair.Key, characterInstanceId, StringComparison.Ordinal)
+                && (pair.Value.CurrentWeaponInstanceId == id || pair.Value.ReserveWeaponInstanceId == id)))
+                throw new InvalidOperationException($"Weapon instance '{id}' is already installed on another character.");
             if (_weaponInventories[owner].TryGet(key, out var existing))
             {
                 if (!string.Equals(existing.Definition.Id, definitionId, StringComparison.Ordinal))
