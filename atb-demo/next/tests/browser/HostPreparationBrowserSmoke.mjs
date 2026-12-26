@@ -185,6 +185,53 @@ try {
   if (!createdCharacter.id || createdCharacter.owner !== "Player0") throw new Error("Character creation returned an invalid owner or identity: " + JSON.stringify(createdCharacter));
   console.log("Persistent character individual created: " + createdCharacter.id + " (" + createdCharacter.roleId + ").");
 
+  // ---- 3a. Transfer a second individual to the other seat without creating a replacement. ----
+  const transferCandidateName = "browser transferred individual " + Date.now();
+  const transferCandidate = await evaluate(`(async () => {
+    ${helpers}
+    clickTopTab("我的角色个体库");
+    await sleep(300);
+    const roleSelect = document.querySelector(".character-create-card select");
+    const nameInput = document.querySelector(".character-create-card input");
+    const createButton = [...document.querySelectorAll(".character-create-card button")].find(node => node.textContent.includes("创建并加入"));
+    if (!roleSelect || !nameInput || !createButton) throw new Error("Transfer candidate creation controls missing.");
+    roleSelect.value = ${JSON.stringify(createdCharacter.roleId)};
+    nameInput.value = ${JSON.stringify(transferCandidateName)};
+    nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    createButton.click();
+    const deadline = Date.now() + 15000;
+    let candidate = null;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state")).json();
+      candidate = current.characterCollection?.characters?.find(item => item.name === ${JSON.stringify(transferCandidateName)}) ?? null;
+      if (candidate) break;
+      await sleep(100);
+    }
+    if (!candidate) throw new Error("Transfer candidate was not created in Player 0's collection.");
+    const card = [...document.querySelectorAll(".character-owned-card")].find(node => node.textContent.includes(candidate.characterInstanceId));
+    const transfer = [...(card?.querySelectorAll("button") ?? [])].find(node => node.textContent.includes("移交至玩家二"));
+    if (!transfer || transfer.disabled) throw new Error("Un-deployed character does not expose an enabled cross-seat transfer control.");
+    transfer.click();
+    const transferDeadline = Date.now() + 15000;
+    while (Date.now() < transferDeadline) {
+      const current = await (await fetch("/api/state", { cache: "no-store" })).json();
+      if (!current.characterCollection?.characters?.some(item => item.characterInstanceId === candidate.characterInstanceId)) {
+        return {
+          id: candidate.characterInstanceId,
+          roleId: candidate.roleId,
+          sourceOwner: current.characterCollection?.owner,
+          notice: document.querySelector("#prepNotice")?.textContent ?? ""
+        };
+      }
+      await sleep(100);
+    }
+    throw new Error("Transferred individual remained in the source seat's collection.");
+  })()`);
+  if (!transferCandidate.id || transferCandidate.sourceOwner !== "Player0") {
+    throw new Error("Cross-seat transfer did not remove the same individual from Player 0: " + JSON.stringify(transferCandidate));
+  }
+  console.log("Cross-seat individual transfer initiated: " + transferCandidate.id + " keeps template " + transferCandidate.roleId + ".");
+
   // ---- 4. Identity and prototype are layered: instance id and template id never share one slot. ----
   const identity = await evaluate(`(async () => {
     ${helpers}
@@ -509,7 +556,9 @@ try {
     await sleep(200);
     handoffText = document.querySelector("#prepRoot")?.textContent ?? "";
     if (handoffState?.preparation?.view?.stage !== "PreparingPlayer1" ||
-        !handoffText.includes("请把设备交给玩家二") || handoffText.includes(${JSON.stringify(uniqueCharacterName)})) {
+        !handoffText.includes("请把设备交给玩家二")
+        || handoffText.includes(${JSON.stringify(uniqueCharacterName)})
+        || handoffText.includes(${JSON.stringify(transferCandidateName)})) {
       throw new Error("Player 0 private composition was not hidden at the handoff boundary: " + JSON.stringify({ stage: handoffState?.preparation?.view?.stage, handoffText }));
     }
     const resume = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("我是玩家二，开始编成"));
@@ -527,25 +576,22 @@ try {
 
     clickTopTab("我的角色个体库");
     await sleep(400);
-    const roleSelect = document.querySelector(".character-create-card select");
-    const nameInput = document.querySelector(".character-create-card input");
-    const createButton = [...document.querySelectorAll(".character-create-card button")].find(node => node.textContent.includes("创建并加入"));
-    if (!roleSelect || !nameInput || !createButton) throw new Error("Player 1 character creation controls are missing.");
-    const p1Name = "browser player two 1v1 " + Date.now();
-    nameInput.value = p1Name;
-    nameInput.dispatchEvent(new Event("input", { bubbles: true }));
-    createButton.click();
-    let p1Character = null;
-    deadline = Date.now() + 15000;
-    while (Date.now() < deadline) {
-      const current = await (await fetch("/api/state")).json();
-      p1Character = current.characterCollection?.characters?.find(item => item.name === p1Name) ?? null;
-      if (p1Character) break;
-      await sleep(100);
+    const p1State = await (await fetch("/api/state", { cache: "no-store" })).json();
+    const p1Character = p1State.characterCollection?.characters?.find(item =>
+      item.characterInstanceId === ${JSON.stringify(transferCandidate.id)}) ?? null;
+    if (!p1Character) throw new Error("Player 1 did not receive the exact transferred character individual.");
+    if (p1State.characterCollection?.owner !== "Player1" || p1Character.roleId !== transferCandidate.roleId) {
+      throw new Error("Cross-seat transfer changed the owner or role prototype: " + JSON.stringify({ owner: p1State.characterCollection?.owner, character: p1Character }));
     }
-    if (!p1Character) throw new Error("Player 1 character individual was not persisted.");
-    const p1CollectionOwner = (await (await fetch("/api/state")).json()).characterCollection?.owner;
-    if (p1CollectionOwner !== "Player1") throw new Error("Player 1 character creation crossed the seat ownership boundary.");
+    const transferTranscript = await (await fetch("/api/session/export")).json();
+    if (!(transferTranscript.operations ?? []).some(operation =>
+      operation.op === "collection.transfer"
+      && operation.characterInstanceId === transferCandidate.id
+      && operation.fromSeat === "Player0"
+      && operation.toSeat === "Player1")) {
+      throw new Error("Cross-seat transfer was not recorded in the session transcript.");
+    }
+    console.log("Player 1 received the same character instance " + p1Character.characterInstanceId + " without creating a replacement.");
 
     clickTopTab("个体与组成");
     clickSubTab("身份与原型");
