@@ -609,6 +609,34 @@ try {
     if (battleState.pendingSeat && battleState.pendingSeat !== battleState.activeSeat) {
       throw new Error("1v1 pending actor seat could not be activated: " + JSON.stringify({ pendingSeat: battleState.pendingSeat, activeSeat: battleState.activeSeat }));
     }
+    async function postBattleIntent(intent) {
+      const response = await fetch("/api/intent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(intent)
+      });
+      if (!response.ok) throw new Error("Battle intent returned HTTP " + response.status + ": " + await response.text());
+      return response.json();
+    }
+    let armedCandidateState = null;
+    for (let step = 0; step < 500; step++) {
+      if (battleState.awaitingHuman) {
+        if (battleState.pendingSeat && battleState.pendingSeat !== battleState.activeSeat) {
+          battleState = await (await fetch("/api/handoff", { method: "POST" })).json();
+          continue;
+        }
+        const candidateIds = (battleState.availableActions ?? []).map(action => action.actionId);
+        if (candidateIds.includes("combat.attack")) {
+          armedCandidateState = battleState;
+          break;
+        }
+        battleState = (await postBattleIntent({ kind: "SubmitPlan", plan: { steps: [] } })).state;
+      } else {
+        battleState = (await postBattleIntent({ kind: "AdvanceTick" })).state;
+      }
+    }
+    if (!armedCandidateState) throw new Error("The standard ruleset never exposed combat.attack for an armed 1v1 actor.");
+    battleState = armedCandidateState;
     const replayExport = await (await fetch("/api/replay")).json();
     if (!replayExport.context?.configurationDigest ||
         !replayExport.context.phaseTrace?.length ||
@@ -1019,6 +1047,27 @@ try {
     if (battleState.pendingSeat && battleState.pendingSeat !== battleState.activeSeat) {
       throw new Error("2v1 pending actor seat could not be activated: " + JSON.stringify({ pendingSeat: battleState.pendingSeat, activeSeat: battleState.activeSeat }));
     }
+    const unarmedUnit = battleState.view.battle.units.find(unit =>
+      unit.side === "Player0" && unit.roleId === secondCharacter.roleId && !unit.currentWeaponId);
+    if (!unarmedUnit) throw new Error("The first Player 0 roster individual is not represented as an unarmed battle unit.");
+    let unarmedCandidateState = null;
+    for (let step = 0; step < 500; step++) {
+      if (battleState.awaitingHuman) {
+        if (battleState.pendingSeat && battleState.pendingSeat !== battleState.activeSeat) {
+          battleState = await (await fetch("/api/handoff", { method: "POST" })).json();
+          continue;
+        }
+        if (battleState.view?.battle?.pendingUnitId === unarmedUnit.unitId) {
+          unarmedCandidateState = battleState;
+          break;
+        }
+        battleState = (await postBattleIntent({ kind: "SubmitPlan", plan: { steps: [] } })).state;
+      } else {
+        battleState = (await postBattleIntent({ kind: "AdvanceTick" })).state;
+      }
+    }
+    if (!unarmedCandidateState) throw new Error("The unarmed Player 0 individual never reached its authoritative action-candidate turn.");
+    battleState = unarmedCandidateState;
     const units = battleState.view.battle.units;
     return {
       battlefield: battleState.concepts?.ids?.battlefield,
@@ -1028,7 +1077,9 @@ try {
       cells: units.map(unit => unit.cell),
       p0CharacterIds: [secondCharacter.characterInstanceId, p0FirstCharacterId],
       p1CharacterId,
-      actionIds: (battleState.availableActions ?? []).map(action => action.actionId)
+      actionIds: (battleState.availableActions ?? []).map(action => action.actionId),
+      phase: battleState.view.battle.phase,
+      phaseGraphId: battleState.concepts?.ids?.phaseGraph
     };
   })()`);
   if (twoVsOne.phaseGraphId !== "duel-flow" || twoVsOne.phase !== "duel") {
