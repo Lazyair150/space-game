@@ -198,7 +198,7 @@ public sealed class LocalDuelService : IDisposable
                 throw new ArgumentException($"Unknown skill definition '{request.DefinitionId}'.", nameof(request));
 
             var library = _characterCollection.GetSkillInventory(owner);
-            var instance = CharacterSkillLibrary.CreateAdditionalInstance(definition, library);
+            var instance = SkillInventoryFactory.CreateAdditionalInstance(definition, library);
             var updated = library.Add(instance);
             _characterCollection.SaveSkillInventory(owner, updated);
             _preparation.RegisterSkillInventory(owner, updated);
