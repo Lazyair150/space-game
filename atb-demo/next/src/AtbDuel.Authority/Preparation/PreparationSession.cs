@@ -31,7 +31,8 @@ public sealed class PreparationSession
         IReadOnlyList<SkillInstanceId> CharacterSkillInstanceIds,
         IReadOnlyList<SkillInstanceId> CurrentWeaponSkillInstanceIds,
         IReadOnlyList<SkillInstanceId> ReserveWeaponSkillInstanceIds,
-        IReadOnlyList<string> ArmorIds)
+        IReadOnlyList<string> ArmorIds,
+        IReadOnlyList<string> ArmorInstanceIds)
     {
         public IEnumerable<SkillInstanceId> AllSkillIds =>
             CharacterSkillInstanceIds.Concat(CurrentWeaponSkillInstanceIds).Concat(ReserveWeaponSkillInstanceIds);
@@ -61,6 +62,8 @@ public sealed class PreparationSession
     private readonly SkillLibrary[] _skillInventories;
     private readonly Dictionary<string, CharacterInstanceProfile>[] _characterProfiles;
     private readonly Dictionary<string, WeaponInstanceProfile>[] _weaponProfiles;
+    private sealed record ArmorProfileRegistration(ArmorDefinition Definition, ArmorInstanceProfile Profile);
+    private readonly Dictionary<string, ArmorProfileRegistration>[] _armorProfiles;
     private readonly Dictionary<string, SkillDefinition> _skills;
     private readonly bool[] _locked = [false, false];
     private readonly PreparationProtocolDefinition _protocol;
@@ -127,6 +130,11 @@ public sealed class PreparationSession
         [
             new Dictionary<string, WeaponInstanceProfile>(StringComparer.Ordinal),
             new Dictionary<string, WeaponInstanceProfile>(StringComparer.Ordinal),
+        ];
+        _armorProfiles =
+        [
+            new Dictionary<string, ArmorProfileRegistration>(StringComparer.Ordinal),
+            new Dictionary<string, ArmorProfileRegistration>(StringComparer.Ordinal),
         ];
         _compositions =
         [
@@ -304,6 +312,26 @@ public sealed class PreparationSession
         _weaponProfiles[seatIndex][weaponInstanceId] = profile.Validate(definition);
     }
 
+
+    /// <summary>Registers one seat-owned armor individual's profile for preparation compilation.</summary>
+    public void RegisterArmorProfile(
+        PlayerSide seat,
+        string armorInstanceId,
+        ArmorDefinition definition,
+        ArmorInstanceProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(profile);
+        if (string.IsNullOrWhiteSpace(armorInstanceId))
+            throw new ArgumentException("An armor instance id is required for a profile.", nameof(armorInstanceId));
+        if (!_armors.TryGetValue(definition.Id, out var known) || known != definition)
+            throw new ArgumentException($"Unknown armor definition '{definition.Id}'.", nameof(definition));
+        var seatIndex = SeatIndex(seat);
+        if (_locked[seatIndex] || !IsDrafting)
+            throw new InvalidOperationException("Armor profiles can only be registered while the seat is drafting.");
+        _armorProfiles[seatIndex][armorInstanceId] = new ArmorProfileRegistration(definition, profile.Validate(definition));
+    }
+
     /// <summary>Removes a character profile from its previous seat during ownership transfer.</summary>
     public bool UnregisterCharacterProfile(PlayerSide seat, string characterInstanceId)
     {
@@ -389,7 +417,8 @@ public sealed class PreparationSession
             selection.CharacterInstanceId,
             selection.CurrentWeaponInstanceId,
             selection.ReserveWeaponInstanceId,
-            selection.ArmorIds);
+            selection.ArmorIds,
+            selection.ArmorInstanceIds);
     }
 
     public PreparationView GetCurrentView()
@@ -427,7 +456,8 @@ public sealed class PreparationSession
                         selection.ReserveWeaponInstanceId,
                         selection.CharacterInstanceId,
                         selection.ArmorIds,
-                        selection.ArmorIds.Select(id => _armors.TryGetValue(id, out var armor) ? armor.Name : id).ToArray()));
+                        selection.ArmorIds.Select(id => _armors.TryGetValue(id, out var armor) ? armor.Name : id).ToArray(),
+                        selection.ArmorInstanceIds));
                 }
             }
 
@@ -565,7 +595,27 @@ public sealed class PreparationSession
                && (string.Equals(other.CurrentWeaponInstanceId, instanceId, StringComparison.Ordinal)
                    || string.Equals(other.ReserveWeaponInstanceId, instanceId, StringComparison.Ordinal));
 
-        var armorIds = selection.ArmorIds ?? effectiveRole.Defaults?.ArmorIds ?? [];
+        var armorInstanceIds = (selection.ArmorInstanceIds ?? []).ToArray();
+        IReadOnlyList<string> armorIds;
+        if (selection.ArmorInstanceIds is not null)
+        {
+            var resolvedArmorIds = new List<string>(armorInstanceIds.Length);
+            var seenArmorInstances = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var instanceId in armorInstanceIds)
+            {
+                if (string.IsNullOrWhiteSpace(instanceId)
+                    || !seenArmorInstances.Add(instanceId)
+                    || !_armorProfiles[seatIndex].TryGetValue(instanceId, out var armorProfile))
+                    return Reject(PreparationRejectCode.UnknownArmor);
+                resolvedArmorIds.Add(armorProfile.Definition.Id);
+            }
+            armorIds = resolvedArmorIds;
+        }
+        else
+        {
+            armorIds = selection.ArmorIds ?? effectiveRole.Defaults?.ArmorIds ?? [];
+        }
+
         var seenArmors = new HashSet<string>(StringComparer.Ordinal);
         foreach (var armorId in armorIds)
         {
@@ -607,6 +657,12 @@ public sealed class PreparationSession
         if (characterSkillIds.Concat(currentWeaponSkillIds).Concat(reserveWeaponSkillIds)
             .Any(installedElsewhere.Contains))
             return Reject(PreparationRejectCode.SkillAlreadyInstalled);
+        var armorInstalledElsewhere = _compositions[seatIndex].Values
+            .Where(item => !string.Equals(item.CharacterInstanceId, characterInstanceId, StringComparison.Ordinal))
+            .SelectMany(item => item.ArmorInstanceIds)
+            .ToHashSet(StringComparer.Ordinal);
+        if (armorInstanceIds.Any(armorInstalledElsewhere.Contains))
+            return Reject(PreparationRejectCode.DuplicateArmor);
 
         _compositions[seatIndex][characterInstanceId] = new Composition(
             characterInstanceId,
@@ -620,7 +676,8 @@ public sealed class PreparationSession
             characterSkillIds,
             currentWeaponSkillIds,
             reserveWeaponSkillIds,
-            armorIds);
+            armorIds,
+            armorInstanceIds);
         _deployments[seatIndex][slotIndex] = characterInstanceId;
         _revision++;
         return new PreparationCommandResult(true, PreparationRejectCode.None, _revision);
@@ -873,13 +930,29 @@ public sealed class PreparationSession
                     var unitId = _seatUnitOffset[seatIndex] + slotIndex + 1;
                     var domainId = new CharacterDomainId(unitId);
                     var equippedArmors = new List<ArmorEquipment>();
-                    foreach (var armorId in selection.ArmorIds ?? [])
+                    if (selection.ArmorInstanceIds.Count > 0)
                     {
-                        var armor = _armors[armorId];
-                        var instance = new ArmorInstance(
-                            new ArmorInstanceId($"character:{selection.CharacterInstanceId}/armor:{armorId}"),
-                            armor);
-                        equippedArmors.Add(new ArmorEquipment(ArmorComposition.SlotIdAt(equippedArmors.Count + 1), instance));
+                        foreach (var armorInstanceId in selection.ArmorInstanceIds)
+                        {
+                            if (!_armorProfiles[seatIndex].TryGetValue(armorInstanceId, out var armorProfile))
+                                throw new InvalidOperationException($"Armor instance '{armorInstanceId}' is missing from the seat inventory.");
+                            var instance = new ArmorInstance(
+                                new ArmorInstanceId(armorInstanceId),
+                                armorProfile.Definition,
+                                armorProfile.Profile);
+                            equippedArmors.Add(new ArmorEquipment(ArmorComposition.SlotIdAt(equippedArmors.Count + 1), instance));
+                        }
+                    }
+                    else
+                    {
+                        foreach (var armorId in selection.ArmorIds)
+                        {
+                            var armor = _armors[armorId];
+                            var instance = new ArmorInstance(
+                                new ArmorInstanceId($"character:{selection.CharacterInstanceId}/armor:{armorId}"),
+                                armor);
+                            equippedArmors.Add(new ArmorEquipment(ArmorComposition.SlotIdAt(equippedArmors.Count + 1), instance));
+                        }
                     }
 
                     var currentWeapon = selection.CurrentWeaponId is null

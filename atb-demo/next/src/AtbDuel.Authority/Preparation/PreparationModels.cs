@@ -75,7 +75,8 @@ public sealed record PreparationSlotSelection(
     string? CharacterInstanceId = null,
     string? CurrentWeaponInstanceId = null,
     string? ReserveWeaponInstanceId = null,
-    IReadOnlyList<string>? ArmorIds = null);
+    IReadOnlyList<string>? ArmorIds = null,
+    IReadOnlyList<string>? ArmorInstanceIds = null);
 
 /// <summary>Seat-private draft slot. Nullable selection fields mean the slot is empty.</summary>
 public sealed record PreparationDraftSlotView(
@@ -97,7 +98,8 @@ public sealed record PreparationDraftSlotView(
     string? ReserveWeaponInstanceId = null,
     string? CharacterInstanceId = null,
     IReadOnlyList<string>? ArmorIds = null,
-    IReadOnlyList<string>? ArmorNames = null);
+    IReadOnlyList<string>? ArmorNames = null,
+    IReadOnlyList<string>? ArmorInstanceIds = null);
 
 public sealed record PreparationRevealedSlotView(
     int UnitId,
