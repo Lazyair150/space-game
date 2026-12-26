@@ -475,7 +475,10 @@ public sealed class PreparationSessionTests
         var session = PreparationSession.Create(pack, 43UL);
         var sourceLibrary = session.GetSkillInventory(PlayerSide.Player0, sourceCharacterId);
         _ = session.GetSkillInventory(PlayerSide.Player0, targetCharacterId);
-        var scroll = sourceLibrary.Instances.First(item => item.Kind == SkillKind.Character);
+        var scroll = sourceLibrary.Instances.First(item =>
+            item.Kind == SkillKind.Character
+            && pack.Skills.Single(definition => definition.Id == item.DefinitionId).PowerTiers!
+                .Any(tier => tier.TargetSide == SkillTargetSide.Enemy && tier.Effect == SkillEffect.Damage));
         var world = role.World!;
         var scrollDefinition = pack.Skills.Single(definition => definition.Id == scroll.DefinitionId);
         var minimumJars = scrollDefinition.PowerTiers!.Min(tier => tier.MinimumTotalJars);
