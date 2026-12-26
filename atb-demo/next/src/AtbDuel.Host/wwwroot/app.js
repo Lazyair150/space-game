@@ -437,6 +437,7 @@ async function handoffSeat() {
     setNotice("交接失败：" + error.message);
   } finally {
     busy = false;
+    updateBattleControls();
   }
 }
 
@@ -462,6 +463,7 @@ async function submitIntent(payload) {
     setNotice("请求失败：" + error.message);
   } finally {
     busy = false;
+    updateBattleControls();
   }
 }
 
@@ -496,6 +498,7 @@ async function submitDraft(payload) {
     return null;
   } finally {
     busy = false;
+    updateBattleControls();
   }
 }
 
@@ -3020,6 +3023,7 @@ async function newGame() {
     showNoticeForCurrentSurface("新对局失败：" + error.message);
   } finally {
     busy = false;
+    updateBattleControls();
   }
 }
 
@@ -3541,13 +3545,7 @@ function renderHeader() {
   $("revisionPill").textContent = metrics ? `Rev ${metrics.revision}` : "Rev —";
   const viewerSide = state.hotSeat ? (state.activeSeat ?? "Player0") : (view?.viewer === "Player1" ? "Player1" : "Player0");
   $("viewerPill").textContent = isPublicView() ? "视角 公开观战" : `视角 ${sideLabel(viewerSide)}${state.hotSeat ? " · 热座" : ""}`;
-  const publicViewButton = $("togglePublicViewBtn");
-  if (publicViewButton) {
-    const automaticHandoffView = view?.viewer === "Spectator" && !publicViewMode;
-    publicViewButton.hidden = !view?.battle || automaticHandoffView;
-    publicViewButton.textContent = publicViewMode ? "返回席位视角" : "切换公开视角";
-    publicViewButton.disabled = busy;
-  }
+  updatePublicViewControl();
   updateMetaDisplay();
 }
 
@@ -3969,7 +3967,18 @@ function renderBattleHandoff() {
     : `轮到${sideLabel(nextSeat)}行动。点击确认后由该席接手视角。`;
 }
 
+function updatePublicViewControl() {
+  const button = $("togglePublicViewBtn");
+  if (!button) return;
+  const view = state?.view;
+  const automaticHandoffView = view?.viewer === "Spectator" && !publicViewMode;
+  button.hidden = !view?.battle || automaticHandoffView;
+  button.textContent = publicViewMode ? "返回席位视角" : "切换公开视角";
+  button.disabled = busy || !view?.battle || automaticHandoffView;
+}
+
 function updateBattleControls() {
+  updatePublicViewControl();
   const autoBtn = $("autoTickBtn");
   const speed = $("tickSpeed");
   const once = $("tickOnceBtn");
@@ -4169,6 +4178,7 @@ async function startNewGame() {
     setNotice(`新对局失败：${error.message}`);
   } finally {
     busy = false;
+    updateBattleControls();
   }
 }
 
