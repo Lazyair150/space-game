@@ -42,7 +42,7 @@ public sealed class ArmorAuthorityTests
             "armor-profile-template",
             "Template cuirass",
             5,
-            2,
+            0,
             [new ChannelResistance(DamageChannel.Strike, 1000)]);
         var first = new ArmorInstance(new ArmorInstanceId("armor:profile:first"), definition);
         var second = new ArmorInstance(new ArmorInstanceId("armor:profile:second"), definition);
@@ -61,12 +61,12 @@ public sealed class ArmorAuthorityTests
         ]);
 
         Assert.Equal(16, totals.PhysicalArmor);
-        Assert.Equal(6, totals.MagicArmor);
+        Assert.Equal(4, totals.MagicArmor);
         Assert.Equal(13500, totals.ChannelResistanceBasisPoints[(int)DamageChannel.Strike]);
         Assert.Equal("Reinforced cuirass", first.Profile.Name);
         Assert.Equal("Template cuirass", second.Profile.Name);
         Assert.Equal(5, definition.PhysicalArmor);
-        Assert.Equal(2, definition.MagicArmor);
+        Assert.Equal(0, definition.MagicArmor);
         Assert.Equal(1000, definition.BonusBasisPointsFor(DamageChannel.Strike));
     }
 
