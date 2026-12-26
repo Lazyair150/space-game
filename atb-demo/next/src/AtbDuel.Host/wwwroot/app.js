@@ -1806,7 +1806,7 @@ async function createSkillInstance(characterInstanceId, definitionId) {
       definitionId,
     });
     prepEditing = {};
-    prepNotice = "已创建新的独立技能卷轴实例；原有卷轴及订单配置未改变。";
+    prepNotice = "已向当前玩家席位的独立技能库存添加卷轴；原有实例及订单配置未改变。";
   } catch (error) {
     prepNotice = "创建技能卷轴失败：" + error.message;
   } finally {
@@ -1818,7 +1818,7 @@ async function createSkillInstance(characterInstanceId, definitionId) {
 async function deleteSkillInstance(characterInstanceId, skillInstanceId) {
   const view = state.preparation?.view;
   if (!view || busy) return;
-  if (!window.confirm("删除这份技能卷轴？只会删除该实例及其订单，并从已安装槽位卸下；同定义的其他卷轴不受影响。")) return;
+  if (!window.confirm("从当前玩家席位的技能库存中删除这份卷轴？该实例会从所有角色/武器安装槽位卸下；同定义的其他卷轴不受影响。")) return;
   busy = true;
   try {
     state = await requestJson(API.deleteSkillInstance, {
@@ -1827,7 +1827,7 @@ async function deleteSkillInstance(characterInstanceId, skillInstanceId) {
       skillInstanceId,
     });
     prepEditing = {};
-    prepNotice = "已删除目标技能卷轴；其他同定义实例及其订单保持不变。";
+    prepNotice = "已从玩家席位库存删除该技能实例，并从所有安装槽位卸下；其他同定义实例及其订单保持不变。";
   } catch (error) {
     prepNotice = "删除技能卷轴失败：" + error.message;
   } finally {
@@ -1886,9 +1886,9 @@ function prepOrderLevelSummary(order) {
 }
 
 function prepCharacterSkillInventory(prep, characterInstanceId) {
-  const libraries = prep.view?.characterSkillLibraries ?? [];
-  const entry = libraries.find((item) => item.characterInstanceId === characterInstanceId);
-  return entry?.instances ?? [];
+  // The inventory belongs to the active player seat; characterInstanceId is only the current
+  // composition editor context and does not partition skill ownership.
+  return prep.view?.skillInventory?.instances ?? [];
 }
 
 function prepSkillEquipmentEditor(prep, editor, role) {
@@ -1906,7 +1906,7 @@ function prepSkillEquipmentEditor(prep, editor, role) {
   const installedCount = groups.reduce((sum, group) => sum + (editor[group.property] ?? []).length, 0);
   head.appendChild(el("b", "", `技能槽与订单配置 · 已安装 ${installedCount}`));
   section.appendChild(head);
-  section.appendChild(el("div", "loadout-sub", `该角色拥有 ${inventory.length} 个独立技能实例。技能实例归角色个体所有，放入槽位后即装配在其角色或武器上，不与其他角色共享。每个技能实例的订单槽由你手动配置需求；交付订单时按需求总 Jar 数达到的最高等级触发 Lv.1/2/3 效果。`));
+  section.appendChild(el("div", "loadout-sub", `当前玩家席位拥有 ${inventory.length} 个独立技能实例。技能库存归玩家席位所有；角色与武器槽位只引用库存中的实例。一个技能实例同一时间只能安装在一个槽位，卸下后仍留在玩家库存中。每个技能实例的订单槽由你手动配置需求；交付订单时按需求总 Jar 数达到的最高等级触发 Lv.1/2/3 效果。`));
   const taggedSkills = (prep.skills ?? []).filter((skill) => Array.isArray(skill.exclusiveRoleIds) && skill.exclusiveRoleIds.length);
   section.appendChild(el("div", "loadout-sub", taggedSkills.length
     ? `技能定义带有角色专属/推荐标签（${taggedSkills.length} 项）；标签只描述内容设计，不限制你安装。`
@@ -1992,26 +1992,6 @@ function prepSkillEquipmentEditor(prep, editor, role) {
       await deleteSkillInstance(editor.characterInstanceId, skill.instanceId);
     }, "ghost small"));
     card.appendChild(cardHead);
-    const transferTargets = (state.characterCollection?.characters ?? [])
-      .filter(character => character.characterInstanceId !== editor.characterInstanceId);
-    if (transferTargets.length) {
-      const transferRow = el("div", "loadout-sub");
-      const targetSelect = document.createElement("select");
-      targetSelect.setAttribute("aria-label", `将 ${skill.name} 卷轴转移给`);
-      for (const target of transferTargets) {
-        const option = document.createElement("option");
-        option.value = target.characterInstanceId;
-        option.textContent = `${target.name} · ${target.roleName}`;
-        targetSelect.appendChild(option);
-      }
-      transferRow.appendChild(targetSelect);
-      transferRow.appendChild(button("转移卷轴", async () => {
-        await transferSkillInstance(editor.characterInstanceId, targetSelect.value, skill.instanceId);
-      }, "ghost small"));
-      card.appendChild(transferRow);
-    } else {
-      card.appendChild(el("div", "loadout-sub", "当前收藏中没有其他角色个体可接收此卷轴。"));
-    }
     const exclusiveRoleIds = prepExclusiveSkillRoles(prep, skill.definitionId);
     card.appendChild(el("div", "loadout-sub", exclusiveRoleIds.length
       ? `定义标签：${prepExclusiveRoleNames(prep, exclusiveRoleIds).join("、")}（信息标签，不限制安装）。`
