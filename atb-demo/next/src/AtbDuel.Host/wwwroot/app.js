@@ -590,7 +590,17 @@ function formatEvent(event) {
   if (event.eventCount != null) parts.push(`宏内事件 ${event.eventCount}`);
   if (event.weaponId) parts.push(`武器 ${event.weaponId}`);
   if (event.otherWeaponId) parts.push(`备用 ${event.otherWeaponId}`);
-  if (event.detail && event.kind !== "ActionStepExecuted") {
+  if (event.kind === "OrderActionResolved" && event.detail) {
+    const failureLabels = {
+      NotFeasible: "当前资源条件不可行",
+      ReadoutStale: "订单读数已过期",
+      ReadoutRequired: "缺少有效订单读数",
+      Unavailable: "订单当前不可用",
+      NotFound: "订单模块不存在",
+      CharacterDomainUnavailable: "角色资源域不可用",
+    };
+    parts.push("执行原因 " + (failureLabels[event.detail] ?? event.detail));
+  } else if (event.detail && event.kind !== "ActionStepExecuted") {
     const detailLabels = {
       RandomTie: "满格并列随机裁决",
       Order: "按行动条顺序",
