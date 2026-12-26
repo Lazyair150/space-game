@@ -22,7 +22,7 @@
 | 权限与投影 | `AtbDuel.Authority/Projection/`、`Preparation/PreparationModels.cs` | `PlayerView`（按 `ViewerScope` 分级）、`PreparationView`、`OwnerUnitProjection` |
 | 契约 | `AtbDuel.Contracts/Projection.cs`、`MatchSnapshot.cs` | 纯只读 sealed 数据；隐藏信息在契约层即不存在 |
 | Host | `AtbDuel.Host/Program.cs`、`HostDtos.cs`、`LocalDuelLoop.cs`、`LocalDuelService.cs` | `/api/meta`、`/api/state`、`/api/preparation`、`/api/intent`、`/api/draft`、`/api/replay` 等端点；本版新增概念选择写端点 `/api/concepts`（第十节） |
-| 前端现状 | `wwwroot/app.js`（4389 行）、`index.html`（179 行）、`styles.css`（891 行） | 已接 `view.battlefield` 与 `ProtocolId`，其余仍为旧版表单结构 |
+| 前端现状 | `wwwroot/app.js`、`index.html`、`styles.css` | 六域结构与准备工作台已落地；概念选择、跨席位个体移交、战斗投影、视角隔离、只读回放和因果诊断均有实际入口 |
 
 ---
 
@@ -78,7 +78,7 @@
 **W6 单一事实源与信息分级**：公开视图与拥有者视图严格分离。隐藏预备武器在对手/观战视图中只表现为"有隐藏预备"与已揭示 ID 列表，前端不得通过事件文本、顺序或 ID 推断隐藏身份；事件流序列按 viewer 连续，不用全局序号 gaps 推隐私。
 *依据*：`ViewerScope`、`PlayerView`、`ProjectedEvent.CauseSequence`、`AuthorityProjector`、`OwnerUnitProjection.HasHiddenReserve/RevealedWeaponIds`。
 
-**W7 身份正交**：模板 ID、个体 ID、席位、单位号、对局句柄在 UI 中各有独立显示位与文案，不得互相复用为同一个 key 或当作同一标签。角色个体被移到别的席位时，界面表现为"部署关系变更"，不是"新建角色"。
+**W7 身份正交**：模板 ID、个体 ID、席位、单位号、对局句柄在 UI 中各有独立显示位与文案。角色个体可在准备阶段移交给另一席位；移交只改变持有席位，不创建新个体，保留同一 `CharacterInstanceId`、模板、组成与技能实例。源席位由服务器按当前准备阶段推导，客户端不提交 seat/viewer 身份；已部署个体与已锁定的接收席位不可移交。
 *依据*：`IConceptIdentity` 强类型体系、`PreparationSession._deployments`、`RoleInstanceId`、`UnitId`。
 
 **W8 状态显式**：状态变化以显式迁移＋来源＋原因＋因果链接呈现，允许查看"为什么这个事实成立"，而不是只显示结果数值。
@@ -95,10 +95,10 @@
 |---|---|---|---|
 | A 概念目录（只读原型） | 角色原型、武器面板与 7 通道系数、防具与抗性、技能与三级 Effects、模块与订单 A/B 预设；明确标注"模板" | `HostMetaDto`（内容标识与计数）、`HostPreparationDto.Roles/Weapons/Armors/Skills/Orders` | `prepWeaponDefinition`(`app.js:2565`)、`prepChannelName`(`2599`)、`describeWeapon`(`824`) |
 | B 个体与组成编排 | 角色个体库（按角色持有技能实例与装备组成）、武器两槽＋当前指针、防具槽、技能实例与订单、模块配置；部署与阵位独立操作 | `PreparationView.CharacterSkillLibraries`、`CharacterInstance`、`WeaponComposition`、`ArmorComposition` | `prepCharacterSkillInventory`(`1974`)、`prepSkillEquipmentEditor`(`1980`)、`prepEditorManagers`(`2153`) |
-| C 环境与规则概念 | 场地节点/邻接/距离、阶段图节点与能力、节奏参数、可见性策略、规则集（胜负/结算/运动/徒手）、准备协议；身份与签名可见，并可按已注册概念 id 选择替换 | `PreparationView.Battlefield/ProtocolId`、`BattlefieldDefinition`、`RuleSetDefinition`、`PreparationProtocolDefinition`、`AuthoritySetup` 六概念字段、`/api/concepts` | `battlefieldSeatPositions`(`1709`)、`battlefieldDefaultCell`(`1716`)；选择器与其余概念尚未表达 |
-| D 战斗投影与命令 | 公开棋盘（阵地节点＋占用关系）、单位公开面、行动候选、草稿推演、效果与伤害明细 | `MatchSnapshot.Positions/Units`、`AuthorityActionCandidate`、`ProjectedEvent` | `renderUnits`(`517`)、`renderActions`(`1142`)、`renderDraft`(`1358`)、`renderBanner`(`477`) |
-| E 视角与信息边界 | 本方/对手/观战视角切换，明确标注"仅拥有者可见 / 公开 / 已揭示 / 隐藏预备"；私有域与公开域分栏 | `ViewerScope`、`OwnerUnitProjection`、`ProjectedStateFactVisibility` | `appendOwnDomains`(`583`)、`appendProjectedDetails`(`851`)、`STATE_FACT_VISIBILITIES`(`872`) |
-| F 回放与因果诊断 | 只读回放导出、配置摘要与签名、事实/事件因果链、准备协议与阶段图轨迹 | `ProjectedReplay`、`HostReplayExportDto`、`KernelCanonical` 配置摘要 v6 | `exportReadOnlyReplay`(`255`)、`appendOntologyDetails`(`874`) |
+| C 环境与规则概念 | 场地节点/邻接/距离、阶段图节点与能力、节奏参数、可见性策略、规则集、准备协议；身份与签名可见，并可按已注册概念 id 单槽替换 | `AuthoritySetup` 六概念字段、`/api/concepts`、只读概念目录 | `renderConceptPanel`、概念选择器与签名/节点元数据呈现 |
+| D 战斗投影与命令 | 公开棋盘（阵地节点＋占用关系）、单位公开面、Authority 行动候选、草稿推演、效果与伤害明细 | `MatchSnapshot.Positions/Units`、`AuthorityActionCandidate`、`ProjectedEvent` | `renderBattle`、`renderUnits`、`renderActions`、`renderDraft`、事件与预览渲染 |
+| E 视角与信息边界 | 本方/对手/观战投影分离，明确标注"仅拥有者可见 / 公开 / 已揭示 / 隐藏预备"；私有域与公开域分栏 | `ViewerScope`、`OwnerUnitProjection`、`ProjectedStateFactVisibility` | `appendOwnDomains`、`appendProjectedDetails`、视角切换与连续事件序列断言 |
+| F 回放与因果诊断 | 只读回放查看与 JSON 下载、配置摘要与签名、事实/事件因果链、准备协议与阶段图轨迹；与可导入的会话转录明确分离 | `ProjectedReplay`、`HostReplayExportDto`、`KernelCanonical` 配置摘要 v6 | `openReplayDialog`、`renderReplayDialog`、`exportReadOnlyReplay`、`appendOntologyDetails` |
 
 ---
 
@@ -171,9 +171,9 @@
 
 1. **前端零规则**：`app.js` 不含阶段枚举、策略判定、伤害/结算公式、场地格数常量；所有数值与可行动作来自投影。
 2. **前端零隐私推断**：不根据事件顺序、序列缺口、占位文本或 ID 规律推断隐藏信息。
-3. **前端零权威字段**：所有提交走 `/api/preparation`、`/api/concepts`、`/api/intent`、`/api/draft`、`/api/collection/create`，不自行生成个体 ID、revision、席位或 viewer 身份。
+3. **前端零权威字段**：所有提交走 `/api/preparation`、`/api/concepts`、`/api/intent`、`/api/draft`、`/api/collection/create`、`/api/collection/transfer`、`/api/collection/transfer`；客户端不自行生成个体 ID、revision、source/target seat 或 viewer 身份。移交端点只接收 revision 与个体 ID，源席位由 Host 从当前准备阶段推导。
 4. **概念替换不改前端**：场地、阶段、节奏、可见性、规则策略任一替换，前端呈现正确且无需修改 `app.js`；概念选择器只提交已注册概念 id。
-5. **工程与视觉验收**：`node --check app.js`、Debug/Release 构建 0 警告 0 错误、10 个测试项目全通过、`ContentTool validate` 通过、第七节视觉验收通过；涉及新端点时补 Host HTTP 测试。
+5. **工程与视觉验收**：`node --check` 前端脚本、Debug/Release 构建 0 警告 0 错误、10 个测试项目全通过、`ContentTool validate` 通过、第七节视觉验收通过；规模性能预算独立运行，避免并行测试负载污染计时；涉及新端点时补 Host HTTP 与浏览器验收。
 6. **无旧版兼容开关**：前端不设 feature flag、legacy 模式或"经典视图"切换；不保留 `cellsPerSide` 兼容读取、旧阶段硬编码与双套渲染分支。数据层的存档只读保护与回放配置摘要校验属正确性保障，不在此列。
 
 ---
@@ -205,19 +205,19 @@
 | 增量 / 条款 | 当前状态 | 证据与剩余验收 |
 |---|---|---|
 | W1 身份与原型/组成分层 | 已落地并有浏览器验收 | 准备工作台按角色个体组织；模板 ID 与个体 ID 分栏；原型卡标注只读。由 `HostPreparationBrowserSmoke.mjs` 验证。 |
-| W2 缺席态一等化 | 主路径已落地，覆盖仍需补齐 | 空武器以合法徒手选项呈现，空防具与无资源域有独立缺席文案；资源模块/订单的空集合应继续以内容数据驱动呈现。准备 E2E 已验证徒手，空甲、无资源域、空生产器/工作台和空订单的组合矩阵仍需独立覆盖。 |
+| W2 缺席态一等化 | 已落地并有浏览器验收 | `HostPreparationBrowserSmoke.mjs` 覆盖空甲基线、徒手、无资源域、空生产器/工作台、空订单的显示、编辑、持久化与合法性；空集合不静默回填默认组成。 |
 | W3 环境与规则概念面板与选择端点 | 已落地并有 HTTP/浏览器验收 | 六概念槽目录、`POST /api/concepts`、签名同步、单槽替换、开战冻结与编成重放均有 Host 测试；浏览器 E2E 已验证场地替换后节点容量重绘。 |
-| W4 部署与阵位分离 | 已落地，场景矩阵未完成 | 部署与阵位分离、节点拓扑/邻接/占用和 Authority 保存已由准备 E2E 验证；1v1 与非对称 2v1 全流程仍需独立端到端场景验证，不能仅以单节点替换代替。 |
-| W5 信息分级与因果链 | 投影层已落地，新增浏览器验收 | Authority 按 ViewerScope 分离拥有者私有字段与事件流；隐藏事件不占其他视角序号。新增 Host 浏览器 smoke 断言公开单位不含备用武器身份字段、viewer 事件序列连续且因果链接留在该视角事件流内。 |
-| W6 视觉语言与旧版归零 | 暖色体系已落地，持续按规范收敛 | CSS 使用暖色 token；本轮进一步统一三档字号、补齐强调/遮罩/阴影 token，并移除战斗区域宽屏双栏布局。只读回放已接入查看与 JSON 下载；会话转录仍独立保留。 |
+| W4 部署与阵位分离 | 已落地并通过端到端验收 | `HostPreparationBrowserSmoke.mjs` 完成 1v1 与非对称 2v1 的双方编成、阵位保存、锁定、公开与真实战斗编译；并验证规则/阶段替换后的行动候选。 |
+| W5 信息分级与因果链 | 已落地并通过浏览器验收 | Host 浏览器 smoke 验证公开单位不含私有装备身份、拥有者私有事实与公开事实分级、viewer 事件序列连续且因果链接不越权。 |
+| W6 视觉语言与旧版归零 | 已落地并通过浏览器验收 | 暖色 token、单列低密度、渐进披露与旧版归零已接入；只读回放查看/JSON 下载与可导入会话转录分离，回放操作不改变公开修订号。 |
 
 ### W7–W9 横切验收
 
 | 条款 | 当前实现 | 验收要求 |
 |---|---|---|
-| W7 身份正交 | 准备界面分别显示模板 ID、角色个体 ID、席位与单位号；战斗单位名称不再通过单位号查表回填。 | 个体跨席位部署、重新部署、原型不变的端到端测试；检查所有列表键均使用对应身份字段。 |
-| W8 状态显式 | 状态事实呈现类型、来源、原因、revision、tick 与 causeSequence；事件因果链接可定位可见事件。 | 为公开事实与拥有者私有事实分别增加可见性、来源与因果链断言；不得把缺失字段补成猜测值。 |
-| W9 涌现优先 | 行动候选与草稿由 Host/Authority 返回；前端负责呈现、预览与转发，不自行构造可行动作。 | 对不同规则/阶段概念执行候选变化测试；确保未识别策略或动作以原始标识回退展示，而不是落入固定流程。 |
+| W7 身份正交 | 已落地并通过 HTTP/浏览器验收 | `POST /api/collection/transfer` 只接收 revision 与个体 ID；Host 从活动席位推导另一席位。未部署个体可移交，已部署个体/已锁定接收席位拒绝；模板、个体 ID 与技能实例不变，操作进入会话转录并经概念重建/转录导入验证。 |
+| W8 状态显式 | 已落地并通过浏览器验收 | 状态事实、实体/能力来源登记与领域事件分组呈现；显示来源、原因、修订号、tick 与因果链接，起因链接只定位当前视角可见事件。 |
+| W9 涌现优先 | 已落地并通过浏览器/HTTP验收 | Authority 行动候选驱动界面；不同规则集、阶段图与准备协议替换后检查候选变化，未知策略/动作保留原始标识，不回退固定流程。 |
 
 ### 工程验收记录
 
