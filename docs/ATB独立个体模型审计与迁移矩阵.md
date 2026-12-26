@@ -149,3 +149,105 @@
 - 技能实例和武器技能槽的“安装关系”存在，但技能库存/持有权仍被角色个体锁定，武器没有被证明拥有独立实例仓库。
 
 下一步必须补完第 5 节代码追踪，产出最终差异矩阵；随后按纲领阶段 1 确定领域不变量与迁移方案。暂不在未完成字段/编译链审计前直接增加平行 DTO 或 UI 假模型。
+
+---
+
+## 7. 审计修订补充：已存在的领域个体模型（2026-12-26）
+
+本节补充读取 `AtbDuel.Characters/Concepts` 与 `AuthoritySession` 后的新证据。它修正第一轮“尚未看到武器独立模型”的表述：**领域概念层已经有独立武器/防具/技能实例和装配模型；主要缺口在 Host 持久化与交互工作流未贯通这些模型。**
+
+### 7.1 已存在的独立个体与关系模型
+
+文件：`atb-demo/next/src/AtbDuel.Characters/Concepts/WeaponConcepts.cs`
+
+- `WeaponInstanceId` 是稳定的强类型身份，和 `WeaponDefinition` 区分。
+- `WeaponInstance` 持有实例 ID、共享模板定义和自己的 `SkillSlotCollection`。
+- `WeaponEquipment` 是角色/组合持有武器个体的关系，成员引用实例 ID，不复制模板。
+- `WeaponComposition` 表达两个有序武器槽与当前指针；同一模板可被两个不同武器实例引用；切换只移动当前指针。
+- 因此武器的独立概念模型和“武器可有自己的技能槽”已经存在，不能另造重复模型。
+
+文件：`atb-demo/next/src/AtbDuel.Characters/Concepts/ArmorConcepts.cs`
+
+- `ArmorInstanceId`、`ArmorInstance` 已存在。
+- `ArmorEquipment` 将防具个体与穿戴者组合关系分离。
+- `ArmorComposition.Evaluate` 根据防具组成计算物理甲、魔法甲与通道抗性；空组成返回零防御池与基线抗性。
+
+文件：`atb-demo/next/src/AtbDuel.Characters/Concepts/SkillConcepts.cs`
+
+- `SkillInstanceId`、`SkillInstance`、`SkillOrderInstance` 已存在。
+- SkillInstance 有自己的 DefinitionId、Kind 和 Orders；订单是技能个体持有的可配置订单实例。
+- `SkillInstallation` 表达技能实例安装到角色/武器的具名槽位。
+- `SkillLibrary` 是独立 SkillInstance 身份注册表；一个技能实例最多安装在一个槽位，不通过复制来安装。
+- `SkillKind` 区分 Character 与 Weapon 技能，Authority 会校验技能实例 Kind 与定义 Kind 一致。
+
+### 7.2 Authority 已把独立实例编译进战斗，但库存来源仍被 Host 限制
+
+文件：`atb-demo/next/src/AtbDuel.Authority/AuthoritySession.cs`
+
+- Authority 持有 `SkillLibrary` 与 `SkillInstanceId -> SkillInstance` 索引。
+- 每个单位编译时创建 `RoleInstance`，通过 `WeaponCompiler.Materialize(unit.Weapons, registry)` 将武器组成物化为运行时武器个体。
+- `RoleInstance` 自身持有角色技能槽；当前/备用 WeaponInstance 各自持有武器技能槽。
+- `InstallExistingSkillInstances` 将 SkillKind.Character 的技能实例安装到角色槽，将 SkillKind.Weapon 的技能实例安装到当前/备用武器槽；同时验证实例存在、Kind 正确、宿主槽容量足够。
+- 角色本体战斗种子仍从 RoleCoreDefinition 读取 `BaseTick`、`MaxHp`、`PhysicalAttack`、`MagicAttack`；防御由 `ArmorComposition.Evaluate` 得出；武器由 WeaponCompiler 转为内核 Profile。
+- 这证明战斗 Authority 层已经支持“角色有自己的技能槽、武器有自己的技能槽、技能实例按关系安装”的结构。
+
+因此，不能把本任务定义为“从零设计武器/技能个体”。正确任务是：
+1. 保留并复用现有 WeaponInstance / ArmorInstance / SkillInstance / Installation / Composition 模型；
+2. 将 Host 的实例仓库和持久化接入这些概念；
+3. 将准备工作台由角色内嵌技能库存改为从全局实例库存读取、按宿主关系装配；
+4. 将武器候选与角色 weaponCategories 约束接入 Authority；
+5. 将角色实例可编辑本体属性接入实例模型/持久化，而不是直接修改共享 RoleCoreDefinition。
+
+### 7.3 角色原型当前字段证据
+
+文件：`atb-demo/next/src/AtbDuel.Characters/Content/ContentPackV2.cs`
+
+角色内容读取（`ReadRoles` / `ReadLibraryRoles`）可见字段包括：
+- `persona`；
+- `maxHp`；
+- `baseTick`；
+- `physicalAttack`、`magicAttack`；
+- `weaponCategories`；
+- `skillSlotCapacity`；
+- 可选 `world.shape`、`world.liquid`、`world.resourceZoneInitialCapacity`；
+- `defaults` 中的默认生产器、工作台、当前/备用武器与防具模板 ID。
+
+武器定义字段包括 `category`、`tickModifier`、伤害面板、攻击类型、系数、技能槽容量等。技能定义包括 `kind`、`powerTiers`、`minimumTotalJars` 与可选 `exclusiveRoleIds`。
+
+当前已读取的角色内容 parser 未看到独立的角色 JAR 基础值字段，也未看到把 `persona` 定义为阴阳数值的证据；`world.liquid` 是资源域液性，技能等级则由订单需求的 TotalJars 决定。必须在后续审计中区分“阴阳/液性/五行/JAR 资源需求”这些术语，不可把它们混为同一字段。
+
+### 7.4 武器类别限制与前端行为的直接冲突证据
+
+文件：`atb-demo/next/src/AtbDuel.Authority/Preparation/PreparationSession.cs`
+
+`SetSlot` 的注释明确表示：准备阶段不做 category compatibility policy，仅解析武器定义；类别可用性留给 runtime rules。该方法中未执行 `WeaponNotAllowed` 拒绝。
+
+文件：`atb-demo/next/src/AtbDuel.Host/wwwroot/app.js`
+
+- 武器选择文案将角色 `weaponCategories` 明确标为“原型信息，不限制武器选择；实际能否使用由运行规则判断”。
+- `weaponOptions` 直接由 `selectableWeapons`（完整 `prep.weapons` 定义目录）构成，未按角色 `weaponCategories` 过滤。
+- 这与用户已明确要求相冲突，应改为：角色实例的允许武器类型是可编辑本体属性；候选只来自独立武器实例库存，并按该属性过滤；Authority/领域层再次校验，前端不能决定合法性。
+
+### 7.5 修订后的差距定位
+
+| 层 | 已有能力 | 真正缺口 |
+|---|---|---|
+| Characters 概念层 | WeaponInstance、ArmorInstance、SkillInstance、SkillOrderInstance、SkillInstallation、WeaponComposition | 继续确认 RoleInstance 的个体属性是否可变；补足角色本体自定义属性契约；避免重复实现已有实例类型 |
+| Authority 战斗编译层 | RoleInstance 运行时构造；武器实例物化；技能按 Kind/槽位安装；防具有效防御计算 | 角色本体属性目前从 RoleCoreDefinition 取基础值；装配修正 breakdown/来源投影仍需完整追踪 |
+| Host 持久化层 | PlayerCharacterCollectionStore 持久化角色 Profile 和按角色 ID 的技能库 | 缺少 WeaponInstance / ArmorInstance / 独立 SkillInstance 的通用库存与编辑存储；实例库存与装配关系没有完整拆开 |
+| Preparation 层 | Composition、部署、阵位分离；当前/备用武器槽；角色/武器技能槽引用 | 角色 Loadout 同时携带技能 ID；技能库存仍以角色为所有者；武器 ID 可由准备槽临时派生；需要改为引用库存里的现存实例 |
+| Web UI 层 | 角色库、模板目录、技能/订单配置和技能槽安装入口 | 角色是创建技能和编辑技能的必要上下文；没有武器库/技能库/防具库；技能编辑器嵌在角色表单；武器候选不遵守类别限制；角色本体字段只读 |
+| 回放/转录 | 角色/技能创建、删除、转移、准备命令和实例 ID 已记录部分操作 | 必须扩展为独立实例创建/编辑/移库/装配操作，保证历史组合不会被当前仓库状态覆盖 |
+
+### 7.6 当前阶段结论与下一步
+
+阶段 0 现阶段已证明：**领域层已有相当部分“个体平等”基础，Host/持久化/前端却仍以角色为中心组织库存和操作。** 这解释了用户试玩时看到的落差。
+
+下一步必须继续追踪：
+- `RoleInstance`、`RoleCoreDefinition`、`CharacterInstance` 的具体声明与属性；
+- `WeaponCompiler`、角色/武器技能安装 registry 的物化与有效属性计算；
+- 角色武器类别验证在 runtime rules 中的实际落点；
+- Host Transcript 如何重放现有角色/技能/装备创建和迁移；
+- 相关 tests 的覆盖范围。
+
+完成这些证据后，阶段 1 应优先做“已有领域模型与 Host 持久化模型的统一”，而不是新建第二套 WeaponInstance/SkillInstance。
