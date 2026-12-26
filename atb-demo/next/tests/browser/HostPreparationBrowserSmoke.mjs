@@ -589,7 +589,8 @@ try {
       player1Count: units.filter(unit => unit.side === "Player1").length,
       cells: units.map(unit => unit.cell),
       p0CharacterId: ${JSON.stringify(createdCharacter.id)},
-      p1CharacterId: p1Character.characterInstanceId
+      p1CharacterId: p1Character.characterInstanceId,
+      actionIds: (battleState.availableActions ?? []).map(action => action.actionId)
     };
   })()`);
   if (oneVsOne.battlefield !== "duo" || oneVsOne.unitCount !== 2 || oneVsOne.player0Count !== 1 || oneVsOne.player1Count !== 1) {
@@ -699,6 +700,47 @@ try {
     await saveRosterSlot(0, p0FirstCharacterId);
     await saveRosterSlot(1, secondCharacter.characterInstanceId);
 
+    // Empty both weapon slots on the first Player 0 individual, then switch to the no-unarmed ruleset.
+    clickTopTab("个体与组成");
+    clickSubTab("武器组成");
+    await sleep(350);
+    for (let weaponIndex = 0; weaponIndex < 2; weaponIndex++) {
+      const weaponCard = [...document.querySelectorAll(".roster-slot")][0];
+      const weaponSelect = visibleSelects(weaponCard)[weaponIndex];
+      if (!weaponSelect) throw new Error("Player 0 weapon slot " + weaponIndex + " is missing.");
+      weaponSelect.value = "";
+      weaponSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      await sleep(200);
+    }
+    const clearedWeaponCard = [...document.querySelectorAll(".roster-slot")][0];
+    const saveClearedWeapons = [...clearedWeaponCard.querySelectorAll("button")].find(node => node.textContent.trim() === "保存此槽位");
+    if (!saveClearedWeapons || saveClearedWeapons.disabled) throw new Error("Player 0 empty weapon composition cannot be saved.");
+    saveClearedWeapons.click();
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      current = await (await fetch("/api/state")).json();
+      const slot = current.preparation?.view?.draftSlots?.[0];
+      if (slot && !slot.currentWeaponId && !slot.reserveWeaponId) break;
+      await sleep(100);
+    }
+    clickTopTab("环境与规则概念");
+    await sleep(350);
+    const ruleCard = [...document.querySelectorAll(".concept-card")]
+      .find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("ruleSet"));
+    const ruleSelect = ruleCard?.querySelector("select");
+    if (!ruleSelect || ![...ruleSelect.options].some(option => option.value === "no-unarmed")) {
+      throw new Error("No-unarmed ruleset concept is unavailable for the action-candidate test.");
+    }
+    ruleSelect.value = "no-unarmed";
+    ruleSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      current = await (await fetch("/api/state")).json();
+      if (current.concepts?.ids?.ruleSet === "no-unarmed") break;
+      await sleep(100);
+    }
+    if (current?.concepts?.ids?.ruleSet !== "no-unarmed") throw new Error("No-unarmed ruleset selection did not persist.");
+
     async function savePosition(index) {
       clickTopTab("部署与阵位");
       await sleep(350);
@@ -775,11 +817,15 @@ try {
       player1Count: units.filter(unit => unit.side === "Player1").length,
       cells: units.map(unit => unit.cell),
       p0CharacterIds: [p0FirstCharacterId, secondCharacter.characterInstanceId],
-      p1CharacterId
+      p1CharacterId,
+      actionIds: (battleState.availableActions ?? []).map(action => action.actionId)
     };
   })()`);
   if (twoVsOne.battlefield !== "asymmetric" || twoVsOne.unitCount !== 3 || twoVsOne.player0Count !== 2 || twoVsOne.player1Count !== 1) {
     throw new Error("Full asymmetric 2v1 preparation did not compile a 2:1 roster: " + JSON.stringify(twoVsOne));
+  }
+  if (!oneVsOne.actionIds.includes("combat.attack") || twoVsOne.actionIds.includes("combat.attack")) {
+    throw new Error("Rule concept did not change the authoritative attack candidate set for an unarmed actor: 1v1=" + JSON.stringify(oneVsOne.actionIds) + ", 2v1=" + JSON.stringify(twoVsOne.actionIds));
   }
   if (new Set(twoVsOne.cells).size !== 3 || new Set(twoVsOne.p0CharacterIds).size !== 2 ||
       twoVsOne.p0CharacterIds.includes(twoVsOne.p1CharacterId)) {
