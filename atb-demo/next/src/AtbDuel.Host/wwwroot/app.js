@@ -3685,7 +3685,7 @@ function renderSideSummary() {
     <div class="kv"><span>随机种子</span><b>${htmlEscape(state.seed ?? lastSeed ?? "—")}</b></div>
     <div class="kv"><span>内容版本</span><code>${htmlEscape(metaInfo?.content?.contentVersion ?? "—")}</code></div>
     <div class="kv"><span>修订号</span><b>${view.battle.revision}</b></div>
-    <div class="kv"><span>当前视角</span><b>${sideLabel(state.hotSeat ? (state.activeSeat ?? "Player0") : (view.viewer === "Player1" ? "Player1" : "Player0"))}${state.hotSeat ? "（热座）" : ""}</b></div>
+    <div class="kv"><span>当前视角</span><b>${isPublicView() ? "公开观战" : sideLabel(state.hotSeat ? (state.activeSeat ?? "Player0") : (view.viewer === "Player1" ? "Player1" : "Player0"))}${state.hotSeat && !isPublicView() ? "（热座）" : ""}</b></div>
   </div>`;
   const sides = ["Player0", "Player1"].map((side, index) => {
     const units = view.battle.units.filter((unit) => unit.side === side).sort((a, b) => a.cell - b.cell);

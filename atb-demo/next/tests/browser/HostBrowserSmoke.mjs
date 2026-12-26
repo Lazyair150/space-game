@@ -335,7 +335,7 @@ try {
     const publicReadOnly = document.querySelector("#newGameBtn")?.disabled === true
       && document.querySelector("#autoTickBtn")?.disabled === true
       && [...document.querySelectorAll("#actionPanel button")].every(node => node.disabled);
-    const publicBoardVisible = document.querySelectorAll("#board .unit").length > 0;
+    const publicBoardVisible = document.querySelectorAll("#board .unit-card").length > 0;
     if (!publicViewer.includes("公开观战") || !publicReadOnly || !publicBoardVisible) {
       throw new Error("Spectator UI did not become a visible read-only public battle: " + JSON.stringify({ publicViewer, publicReadOnly, publicBoardVisible }));
     }
