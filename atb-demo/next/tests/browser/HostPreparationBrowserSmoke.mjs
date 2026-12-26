@@ -415,5 +415,166 @@ try {
 
   const lockAfterFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"))?.disabled ?? null)()`);
   if (lockAfterFormation !== false) throw new Error("Completing formation did not enable the seat lock control.");
+
+  // ---- 12. Complete a true 1v1 preparation through the browser and compile it into battle. ----
+  const oneVsOne = await evaluate(\`(async () => {
+    \${helpers}
+    clickTopTab("环境与规则概念");
+    await sleep(400);
+    const battlefieldCard = [...document.querySelectorAll(".concept-card")]
+      .find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("battlefield"));
+    const battlefieldSelect = battlefieldCard?.querySelector("select");
+    if (!battlefieldSelect || ![...battlefieldSelect.options].some(option => option.value === "duo")) {
+      throw new Error("Two-node-per-side battlefield concept is unavailable for the 1v1 full-flow test.");
+    }
+    battlefieldSelect.value = "duo";
+    battlefieldSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    let deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state")).json();
+      if (current.concepts?.ids?.battlefield === "duo") break;
+      await sleep(100);
+    }
+
+    clickTopTab("部署与阵位");
+    await sleep(500);
+    let formationSlot = document.querySelector(".formation-slot");
+    let formationSelect = formationSlot?.querySelector("select");
+    if (!formationSelect) throw new Error("Player 0 formation selector disappeared after selecting the 1v1 battlefield.");
+    let p0Option = [...formationSelect.options].find(option => option.value && !option.disabled);
+    if (!p0Option) throw new Error("Player 0 has no legal position on the selected battlefield.");
+    const p0Cell = Number(p0Option.value);
+    formationSelect.value = p0Option.value;
+    formationSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(250);
+    const p0Save = [...document.querySelectorAll(".formation-slot button")].find(node => node.textContent.includes("保存此角色的战场位置"));
+    if (!p0Save || p0Save.disabled) throw new Error("Player 0 position save is unavailable.");
+    p0Save.click();
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state")).json();
+      if (current.preparation?.view?.draftSlots?.[0]?.cell === p0Cell) break;
+      await sleep(100);
+    }
+
+    const p0Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"));
+    if (!p0Lock || p0Lock.disabled) throw new Error("Player 0 cannot lock the completed 1v1 roster.");
+    p0Lock.click();
+    await sleep(500);
+    const handoffText = document.querySelector("#prepRoot")?.textContent ?? "";
+    if (!handoffText.includes("请把设备交给玩家二") || handoffText.includes(\${JSON.stringify(uniqueCharacterName)})) {
+      throw new Error("Player 0 private composition was not hidden at the handoff boundary.");
+    }
+    const resume = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("我是玩家二，开始编成"));
+    if (!resume) throw new Error("Player 1 handoff control is missing.");
+    resume.click();
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state")).json();
+      if (current.preparation?.view?.stage === "PreparingPlayer1") break;
+      await sleep(100);
+    }
+    await sleep(400);
+    const p1Owner = await (await fetch("/api/state")).json();
+    if (p1Owner.characterCollection?.owner !== "Player1") throw new Error("Player 1 did not receive an isolated character collection.");
+
+    clickTopTab("我的角色个体库");
+    await sleep(400);
+    const roleSelect = document.querySelector(".character-create-card select");
+    const nameInput = document.querySelector(".character-create-card input");
+    const createButton = [...document.querySelectorAll(".character-create-card button")].find(node => node.textContent.includes("创建并加入"));
+    if (!roleSelect || !nameInput || !createButton) throw new Error("Player 1 character creation controls are missing.");
+    const p1Name = "browser player two 1v1 " + Date.now();
+    nameInput.value = p1Name;
+    nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    createButton.click();
+    let p1Character = null;
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state")).json();
+      p1Character = current.characterCollection?.characters?.find(item => item.name === p1Name) ?? null;
+      if (p1Character) break;
+      await sleep(100);
+    }
+    if (!p1Character || p1Character.owner !== "Player1") throw new Error("Player 1 character individual was not persisted.");
+
+    clickTopTab("个体与组成");
+    clickSubTab("身份与原型");
+    await sleep(500);
+    const p1Card = slotCard();
+    const p1CharacterSelect = visibleSelects(p1Card)[0];
+    if (!p1CharacterSelect || ![...p1CharacterSelect.options].some(option => option.value === p1Character.characterInstanceId)) {
+      throw new Error("Player 1 roster does not offer its own character individual.");
+    }
+    p1CharacterSelect.value = p1Character.characterInstanceId;
+    p1CharacterSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(350);
+    const p1SlotCard = slotCard();
+    const p1SaveSlot = [...p1SlotCard.querySelectorAll("button")].find(node => node.textContent.trim() === "保存此槽位");
+    if (!p1SaveSlot) throw new Error("Player 1 slot save control is missing.");
+    p1SaveSlot.click();
+    deadline = Date.now() + 15000;
+    let p1Slot = null;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state")).json();
+      p1Slot = current.preparation?.view?.draftSlots?.[0] ?? null;
+      if (p1Slot?.characterInstanceId === p1Character.characterInstanceId) break;
+      await sleep(100);
+    }
+    if (p1Slot?.characterInstanceId !== p1Character.characterInstanceId) throw new Error("Player 1 character did not reach its own preparation projection.");
+
+    clickTopTab("部署与阵位");
+    await sleep(400);
+    const p1FormationSlot = document.querySelector(".formation-slot");
+    const p1FormationSelect = p1FormationSlot?.querySelector("select");
+    const p1Position = p1FormationSelect && [...p1FormationSelect.options].find(option => option.value && !option.disabled);
+    if (!p1Position) throw new Error("Player 1 has no legal battlefield position.");
+    const p1Cell = Number(p1Position.value);
+    p1FormationSelect.value = p1Position.value;
+    p1FormationSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(250);
+    const p1PositionSave = [...document.querySelectorAll(".formation-slot button")].find(node => node.textContent.includes("保存此角色的战场位置"));
+    if (!p1PositionSave || p1PositionSave.disabled) throw new Error("Player 1 position save control is unavailable.");
+    p1PositionSave.click();
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const current = await (await fetch("/api/state")).json();
+      if (current.preparation?.view?.draftSlots?.[0]?.cell === p1Cell) break;
+      await sleep(100);
+    }
+    const p1Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家二阵容"));
+    if (!p1Lock || p1Lock.disabled) throw new Error("Player 1 cannot lock the completed 1v1 roster.");
+    p1Lock.click();
+    await sleep(500);
+    const begin = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("开始真实战斗"));
+    if (!begin || begin.disabled) throw new Error("The revealed 1v1 roster cannot begin battle.");
+    begin.click();
+    deadline = Date.now() + 20000;
+    let battleState = null;
+    while (Date.now() < deadline) {
+      battleState = await (await fetch("/api/state")).json();
+      if (battleState.view?.battle?.units?.length === 2) break;
+      await sleep(100);
+    }
+    if (battleState?.view?.battle?.units?.length !== 2) throw new Error("The 1v1 roster did not compile into exactly two real units.");
+    const units = battleState.view.battle.units;
+    return {
+      battlefield: battleState.concepts?.ids?.battlefield,
+      unitCount: units.length,
+      player0Count: units.filter(unit => unit.side === "Player0").length,
+      player1Count: units.filter(unit => unit.side === "Player1").length,
+      cells: units.map(unit => unit.cell),
+      p0CharacterId: \${JSON.stringify(createdCharacter.id)},
+      p1CharacterId: p1Character.characterInstanceId
+    };
+  })()\`);
+  if (oneVsOne.battlefield !== "duo" || oneVsOne.unitCount !== 2 || oneVsOne.player0Count !== 1 || oneVsOne.player1Count !== 1) {
+    throw new Error("Full 1v1 preparation did not compile one unit per seat: " + JSON.stringify(oneVsOne));
+  }
+  if (new Set(oneVsOne.cells).size !== 2 || oneVsOne.p0CharacterId === oneVsOne.p1CharacterId) {
+    throw new Error("1v1 deployment positions or character individual identities are not independent: " + JSON.stringify(oneVsOne));
+  }
+  console.log("Full 1v1 browser flow passed: both seats created and deployed independent character individuals, locked, revealed, and compiled into a two-unit battle.");
+
   console.log("Preparation browser E2E passed: concept replacement, persistent character individual, layered identity/prototype, legal unarmed state, weapon/resource/skill composition, formation-gated lock and independent battlefield deployment.");
 } finally { socket.close(); }
