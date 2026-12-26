@@ -15,8 +15,8 @@ public sealed class CharacterSkillLibraryTests
     [Fact]
     public void BuildFresh_creates_global_scroll_identities_independent_of_the_character_holding_them()
     {
-        var alice = CharacterSkillLibrary.BuildFresh(Definitions);
-        var bob = CharacterSkillLibrary.BuildFresh(Definitions);
+        var alice = CharacterSkillLibrary.BuildFresh(new CharacterInstanceId("char-alice"), Definitions);
+        var bob = CharacterSkillLibrary.BuildFresh(new CharacterInstanceId("char-bob"), Definitions);
 
         Assert.Equal(3, alice.Instances.Count);
         Assert.Equal(3, bob.Instances.Count);
@@ -73,7 +73,7 @@ public sealed class CharacterSkillLibraryTests
     public void CreateAdditionalInstance_does_not_reuse_an_identity_after_a_scroll_is_deleted()
     {
         var definition = Definitions.Single(item => item.Id == "sk_a");
-        var original = CharacterSkillLibrary.BuildFresh(Definitions);
+        var original = CharacterSkillLibrary.BuildFresh(new CharacterInstanceId("char-original"), Definitions);
         var firstCopy = CharacterSkillLibrary.CreateAdditionalInstance(definition, original);
         var afterDelete = original.Add(firstCopy).Remove(firstCopy.Id);
 
@@ -87,7 +87,7 @@ public sealed class CharacterSkillLibraryTests
     [Fact]
     public void CreateAdditionalInstance_generates_a_distinct_scroll_for_the_same_definition()
     {
-        var library = CharacterSkillLibrary.BuildFresh(Definitions);
+        var library = CharacterSkillLibrary.BuildFresh(new CharacterInstanceId("char-library"), Definitions);
         var definition = Definitions.Single(item => item.Id == "sk_a");
 
         var firstCopy = CharacterSkillLibrary.CreateAdditionalInstance(definition, library);
