@@ -118,6 +118,8 @@ try {
     }
     category.value = "skills";
     category.dispatchEvent(new Event("change", { bubbles: true }));
+    search.value = "__atb_no_matching_skill_template__";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
     const noMatchForCrossCategory = results.textContent.includes("没有匹配的原型");
     search.value = "";
     search.dispatchEvent(new Event("input", { bubbles: true }));
