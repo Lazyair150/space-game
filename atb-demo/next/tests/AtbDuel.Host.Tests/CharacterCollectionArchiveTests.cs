@@ -102,7 +102,7 @@ public sealed class CharacterCollectionArchiveTests
             var state = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
 
-            Assert.Equal(7, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Equal(8, migrated["schemaVersion"]!.GetValue<int>());
             Assert.Equal(
                 baseline.OrderBy(id => id, StringComparer.Ordinal),
                 state!.CharacterCollection!.Characters
@@ -162,7 +162,7 @@ public sealed class CharacterCollectionArchiveTests
                 inventory.Instances.Select(instance => instance.InstanceId).OrderBy(id => id, StringComparer.Ordinal));
 
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
-            Assert.Equal(7, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Equal(8, migrated["schemaVersion"]!.GetValue<int>());
             Assert.Null(migrated["characterSkillLibraries"]);
             Assert.Equal(2, migrated["seatSkillInventories"]!.AsArray().Count);
         }
@@ -213,7 +213,7 @@ public sealed class CharacterCollectionArchiveTests
             Assert.Equal([skillId], projected.Loadout!.CharacterSkillInstanceIds);
 
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
-            Assert.Equal(7, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Equal(8, migrated["schemaVersion"]!.GetValue<int>());
             Assert.Null(migrated["characters"]!.AsArray()
                 .Single(item => item!["characterInstanceId"]!.GetValue<string>() == characterId)!["loadout"]);
             var composition = Assert.Single(migrated["compositions"]!.AsArray());
