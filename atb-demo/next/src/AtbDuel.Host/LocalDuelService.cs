@@ -191,23 +191,19 @@ public sealed class LocalDuelService : IDisposable
                 throw new InvalidOperationException("Skill scrolls can only be created during preparation.");
             if (request.Revision is not { } revision || revision != _preparation.Revision)
                 throw new InvalidOperationException("Preparation revision is stale.");
-            if (string.IsNullOrWhiteSpace(request.CharacterInstanceId)
-                || !_characterCollection.TryGet(ActivePreparationSeat(), request.CharacterInstanceId, out _))
-                throw new InvalidOperationException("The target character does not belong to the active player's collection.");
-
+            var owner = ActivePreparationSeat();
             var definition = _content.Document.Skills.FirstOrDefault(skill =>
                 string.Equals(skill.Id, request.DefinitionId, StringComparison.Ordinal));
             if (definition is null)
                 throw new ArgumentException($"Unknown skill definition '{request.DefinitionId}'.", nameof(request));
 
-            var owner = ActivePreparationSeat();
             var library = _characterCollection.GetSkillInventory(owner);
             var instance = CharacterSkillLibrary.CreateAdditionalInstance(definition, library);
             var updated = library.Add(instance);
             _characterCollection.SaveSkillInventory(owner, updated);
-            _preparation.RegisterCharacterSkillLibrary(owner, request.CharacterInstanceId, updated);
+            _preparation.RegisterSkillInventory(owner, updated);
             _preparation.AdvanceRevisionForExternalMutation();
-            _transcript.RecordSkillCreate(request.CharacterInstanceId, instance);
+            _transcript.RecordSkillCreate(owner, instance);
             return Snapshot();
         }
     }
@@ -222,28 +218,18 @@ public sealed class LocalDuelService : IDisposable
             if (request.Revision is not { } revision || revision != _preparation.Revision)
                 throw new InvalidOperationException("Preparation revision is stale.");
             var owner = ActivePreparationSeat();
-            if (string.IsNullOrWhiteSpace(request.CharacterInstanceId)
-                || !_characterCollection.TryGet(owner, request.CharacterInstanceId, out _))
-                throw new InvalidOperationException("The target character does not belong to the active player's collection.");
-
             var skillId = new SkillInstanceId(request.SkillInstanceId);
             var library = _characterCollection.GetSkillInventory(owner);
             if (!library.TryGet(skillId, out var instance)
                 || !_preparation.TryResolveSkillLibraryOwner(owner, request.SkillInstanceId, out _))
                 throw new InvalidOperationException("The selected skill scroll is not held by the active player's inventory and preparation state.");
 
-            // Persist first so a storage failure cannot leave the preparation projection with a
-            // deleted scroll that still exists in the durable inventory.
-            _characterCollection.RemoveSkillInstance(request.CharacterInstanceId, skillId);
-            var result = _preparation.RemoveSkillInstance(
-                owner,
-                revision,
-                request.CharacterInstanceId,
-                request.SkillInstanceId);
+            var result = _preparation.RemoveSkillInstance(owner, revision, request.SkillInstanceId);
             if (!result.Accepted)
-                throw new InvalidOperationException($"Skill scroll removal was rejected after collection persistence: {result.Reject}");
+                throw new InvalidOperationException($"Skill scroll removal was rejected: {result.Reject}");
 
-            _transcript.RecordSkillDelete(request.CharacterInstanceId, instance);
+            _characterCollection.RemoveSkillInstance(owner, skillId);
+            _transcript.RecordSkillDelete(owner, instance);
             return Snapshot();
         }
     }
@@ -987,49 +973,51 @@ public sealed class LocalDuelService : IDisposable
             }
             else if (operation.Op == "collection.skill.create")
             {
-                var characterId = operation.CharacterInstanceId
-                    ?? throw new InvalidOperationException("Transcript skill creation is missing its character.");
+                var owner = operation.SkillInventoryOwner ?? ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
                 var instance = operation.SkillInstance
                     ?? throw new InvalidOperationException("Transcript skill creation is missing its instance snapshot.");
                 if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
                     throw new InvalidOperationException("Transcript skill creation identity does not match its instance snapshot.");
-
-                if (collection.TryGetCharacterSkillLibrary(characterId, out var library)
-                    && library.Contains(instance.Id))
-                    collection.RemoveSkillInstance(characterId, instance.Id);
-                else
+                var library = collection.GetSkillInventory(owner);
+                if (!library.Contains(instance.Id))
                     throw new InvalidOperationException($"Transcript-created skill scroll '{instance.Id}' is not present in the final collection.");
+                collection.RemoveSkillInstance(owner, instance.Id);
             }
             else if (operation.Op == "collection.skill.delete")
             {
-                var characterId = operation.CharacterInstanceId
-                    ?? throw new InvalidOperationException("Transcript skill deletion is missing its character.");
+                var owner = operation.SkillInventoryOwner ?? ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
                 var instance = operation.SkillInstance
                     ?? throw new InvalidOperationException("Transcript skill deletion is missing its instance snapshot.");
                 if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
                     throw new InvalidOperationException("Transcript skill deletion identity does not match its instance snapshot.");
-
-                if (!collection.TryGetCharacterSkillLibrary(characterId, out var library)
-                    || library.Contains(instance.Id))
-                    throw new InvalidOperationException($"Transcript-deleted skill scroll '{instance.Id}' cannot be restored to its original holder.");
-                collection.SaveCharacterSkillLibrary(characterId, library.Add(instance.Validate()));
+                var library = collection.GetSkillInventory(owner);
+                if (library.Contains(instance.Id))
+                    throw new InvalidOperationException($"Transcript-deleted skill scroll '{instance.Id}' cannot be restored because it is already present.");
+                collection.SaveSkillInventory(owner, library.Add(instance.Validate()));
             }
             else if (operation.Op == "collection.skill.transfer")
             {
                 var source = operation.SourceCharacterInstanceId
-                    ?? throw new InvalidOperationException("Transcript skill transfer is missing its source character.");
+                    ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its source character.");
                 var target = operation.TargetCharacterInstanceId
-                    ?? throw new InvalidOperationException("Transcript skill transfer is missing its target character.");
+                    ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its target character.");
                 var skillId = new SkillInstanceId(operation.SkillInstanceId
-                    ?? throw new InvalidOperationException("Transcript skill transfer is missing its scroll identity."));
-
-                if (!collection.TryGetCharacterSkillLibrary(source, out var sourceLibrary)
-                    || !sourceLibrary.Contains(skillId)
-                    || !collection.TryGetCharacterSkillLibrary(target, out var targetLibrary)
-                    || !targetLibrary.Contains(skillId))
+                    ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its scroll identity."));
+                var owner = ResolveLegacySkillOwner(collection, source);
+                if (!collection.TryGet(owner, target, out _) || !collection.GetSkillInventory(owner).Contains(skillId))
                     throw new InvalidOperationException($"Legacy transcript skill scroll '{skillId}' is not present in the shared seat inventory.");
             }
         }
+    }
+
+    private static PlayerSide ResolveLegacySkillOwner(PlayerCharacterCollectionStore collection, string? characterId)
+    {
+        if (!string.IsNullOrWhiteSpace(characterId))
+        {
+            if (collection.TryGet(PlayerSide.Player0, characterId, out _)) return PlayerSide.Player0;
+            if (collection.TryGet(PlayerSide.Player1, characterId, out _)) return PlayerSide.Player1;
+        }
+        throw new InvalidOperationException("A legacy skill transcript operation cannot resolve its player-seat owner.");
     }
 
     private void ReplayCreateSkillInstance(HostTranscriptOperation operation)
@@ -1043,22 +1031,19 @@ public sealed class LocalDuelService : IDisposable
         PlayerCharacterCollectionStore collection,
         HostTranscriptOperation operation)
     {
-        var characterId = operation.CharacterInstanceId
-            ?? throw new InvalidOperationException("Transcript skill creation is missing its character.");
+        var owner = operation.SkillInventoryOwner
+            ?? ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
         var instance = operation.SkillInstance
             ?? throw new InvalidOperationException("Transcript skill creation is missing its instance snapshot.");
         if (!string.Equals(operation.SkillInstanceId, instance.Id.Value, StringComparison.Ordinal))
             throw new InvalidOperationException("Transcript skill creation identity does not match its instance snapshot.");
 
-        var owner = StageSeat(preparation.Stage);
-        if (!collection.TryGet(owner, characterId, out _)
-            || !collection.TryGetCharacterSkillLibrary(characterId, out var library)
-            || library.Contains(instance.Id))
-            throw new InvalidOperationException($"Transcript skill scroll '{instance.Id}' cannot be created for character '{characterId}'.");
-
+        var library = collection.GetSkillInventory(owner);
+        if (library.Contains(instance.Id))
+            throw new InvalidOperationException($"Transcript skill scroll '{instance.Id}' already exists in the seat inventory.");
         var updated = library.Add(instance.Validate());
-        collection.SaveCharacterSkillLibrary(characterId, updated);
-        preparation.RegisterCharacterSkillLibrary(owner, characterId, updated);
+        collection.SaveSkillInventory(owner, updated);
+        preparation.RegisterSkillInventory(owner, updated);
         preparation.AdvanceRevisionForExternalMutation();
     }
 
@@ -1067,18 +1052,14 @@ public sealed class LocalDuelService : IDisposable
         PlayerCharacterCollectionStore collection,
         HostTranscriptOperation operation)
     {
-        var characterId = operation.CharacterInstanceId
-            ?? throw new InvalidOperationException("Transcript skill deletion is missing its character.");
+        var owner = operation.SkillInventoryOwner
+            ?? ResolveLegacySkillOwner(collection, operation.CharacterInstanceId);
         var skillId = operation.SkillInstanceId
             ?? throw new InvalidOperationException("Transcript skill deletion is missing its instance id.");
-        var result = preparation.RemoveSkillInstance(
-            StageSeat(preparation.Stage),
-            preparation.Revision,
-            characterId,
-            skillId);
+        var result = preparation.RemoveSkillInstance(owner, preparation.Revision, skillId);
         if (!result.Accepted)
             throw new InvalidOperationException($"Transcript skill deletion was rejected: {result.Reject}");
-        collection.RemoveSkillInstance(characterId, new SkillInstanceId(skillId));
+        collection.RemoveSkillInstance(owner, new SkillInstanceId(skillId));
     }
 
     private static void ReplaySkillInstanceTransfer(
@@ -1087,19 +1068,18 @@ public sealed class LocalDuelService : IDisposable
         HostTranscriptOperation operation)
     {
         var source = operation.SourceCharacterInstanceId
-            ?? throw new InvalidOperationException("Transcript skill transfer is missing its source character.");
+            ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its source character.");
         var target = operation.TargetCharacterInstanceId
-            ?? throw new InvalidOperationException("Transcript skill transfer is missing its target character.");
+            ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its target character.");
         var skillId = operation.SkillInstanceId
-            ?? throw new InvalidOperationException("Transcript skill transfer is missing its scroll identity.");
-        var owner = StageSeat(preparation.Stage);
-        if (!collection.TryGet(owner, source, out _)
-            || !collection.TryGet(owner, target, out _)
+            ?? throw new InvalidOperationException("Transcript legacy skill transfer is missing its scroll identity.");
+        var owner = operation.SkillInventoryOwner ?? ResolveLegacySkillOwner(collection, source);
+        if (!collection.TryGet(owner, target, out _)
             || !collection.GetSkillInventory(owner).Contains(new SkillInstanceId(skillId)))
             throw new InvalidOperationException($"Legacy transcript skill transfer '{skillId}' cannot be resolved in the seat inventory.");
-        // Legacy character-to-character transfers only changed the old ownership key. Schema 6
-        // merges both old libraries into the seat inventory, so replay preserves the instance
-        // and its orders without moving or duplicating it.
+        // Legacy per-character transfers only changed the former ownership key. Schema 6 has
+        // merged both inventories into the same seat-owned collection, so no inventory mutation
+        // is performed during replay.
     }
 
     private static void ReplayTranscriptOperation(
@@ -1149,12 +1129,10 @@ public sealed class LocalDuelService : IDisposable
                 replay.ReplayCreateSkillInstance(operation);
                 break;
             case "collection.skill.delete":
-                replay.DeleteSkillInstance(new HostSkillInstanceDeleteRequest
-                {
-                    Revision = replay.PreparationRevision,
-                    CharacterInstanceId = operation.CharacterInstanceId ?? "",
-                    SkillInstanceId = operation.SkillInstanceId ?? "",
-                });
+                ReplayDeleteSkillInstance(
+                    replay._preparation ?? throw new InvalidOperationException("Skill deletion replay requires preparation."),
+                    replay._characterCollection,
+                    operation);
                 break;
             case "collection.skill.transfer":
                 ReplaySkillInstanceTransfer(
