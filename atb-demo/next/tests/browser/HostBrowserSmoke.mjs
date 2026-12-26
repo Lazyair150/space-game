@@ -336,9 +336,12 @@ try {
     battleTab?.click();
     await new Promise(resolve => setTimeout(resolve, 150));
     const publicViewer = document.querySelector("#viewerPill")?.textContent ?? "";
+    const publicPanelText = document.querySelector("#actionPanel")?.textContent ?? "";
     const publicReadOnly = document.querySelector("#newGameBtn")?.disabled === true
       && document.querySelector("#autoTickBtn")?.disabled === true
-      && [...document.querySelectorAll("#actionPanel button")].every(node => node.disabled);
+      && [...document.querySelectorAll("#actionPanel button")].every(node => node.disabled)
+      && publicPanelText.includes("公开观战视角为只读")
+      && !document.querySelector("#actionPanel [data-action-id]");
     const publicBoardVisible = document.querySelectorAll("#board .unit-card").length > 0;
     if (!publicViewer.includes("公开观战") || !publicReadOnly || !publicBoardVisible) {
       throw new Error("Spectator UI did not become a visible read-only public battle: " + JSON.stringify({ publicViewer, publicReadOnly, publicBoardVisible, newGameDisabled: document.querySelector("#newGameBtn")?.disabled, autoTickDisabled: document.querySelector("#autoTickBtn")?.disabled, importDisabled: document.querySelector("#importReplayBtn")?.disabled, boardText: document.querySelector("#board")?.textContent?.slice(0, 500), panelText: document.querySelector("#actionPanel")?.textContent?.slice(0, 300) }));
