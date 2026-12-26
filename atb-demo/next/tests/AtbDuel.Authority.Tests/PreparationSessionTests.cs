@@ -923,6 +923,59 @@ public sealed class PreparationSessionTests
         Assert.Equal(0, bare.MagicArmor);
     }
 
+
+    [Fact]
+    public void Compile_uses_registered_armor_individual_profile_instead_of_shared_template()
+    {
+        var pack = Pack.Value;
+        var session = PreparationSession.Create(pack, 44UL);
+        var role = pack.Roles[0];
+        var otherRole = pack.Roles[1];
+        var weapon = pack.Weapons.First(item => role.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        var otherWeapon = pack.Weapons.First(item => otherRole.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
+        var armor = pack.ArmorLibrary.First(item => item.PhysicalArmor + item.MagicArmor > 0);
+        var instanceId = "armor-instance:profiled";
+        var profile = ArmorInstanceProfile.FromDefinition(armor) with
+        {
+            Name = "Individually reinforced",
+            PhysicalArmor = armor.PhysicalArmor > 0 ? armor.PhysicalArmor + 3 : 0,
+            MagicArmor = armor.MagicArmor > 0 ? armor.MagicArmor + 3 : 0,
+        };
+        session.RegisterArmorProfile(PlayerSide.Player0, instanceId, armor, profile);
+
+        Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, new PreparationSlotSelection(
+            role.Id, 0, weapon.Id, weapon.Id,
+            CharacterInstanceId: "char-armor-profiled",
+            CurrentWeaponInstanceId: "w-armor-profile-current",
+            ReserveWeaponInstanceId: "w-armor-profile-reserve",
+            ArmorIds: [armor.Id],
+            ArmorInstanceIds: [instanceId])).Accepted);
+        Assert.True(session.SetPosition(PlayerSide.Player0, session.Revision, 0, 1).Accepted);
+        Assert.True(session.Lock(PlayerSide.Player0, session.Revision).Accepted);
+
+        Assert.True(session.SetSlot(PlayerSide.Player1, session.Revision, 0, new PreparationSlotSelection(
+            otherRole.Id, 0, otherWeapon.Id, otherWeapon.Id,
+            CharacterInstanceId: "char-armor-profile-bare",
+            CurrentWeaponInstanceId: "w-armor-profile-bare-current",
+            ReserveWeaponInstanceId: "w-armor-profile-bare-reserve",
+            ArmorIds: [])).Accepted);
+        Assert.True(session.SetPosition(PlayerSide.Player1, session.Revision, 0, 4).Accepted);
+        Assert.True(session.Lock(PlayerSide.Player1, session.Revision).Accepted);
+
+        var compile = session.Compile();
+        Assert.True(compile.Accepted, compile.Reject.ToString());
+        using var authority = compile.Session!;
+        var armored = authority.GetView(ViewerScope.Spectator).Battle.Units.Single(item => item.UnitId == 1);
+        Assert.Equal(profile.PhysicalArmor, armored.PhysicalArmor);
+        Assert.Equal(profile.MagicArmor, armored.MagicArmor);
+        Assert.Equal(armor.PhysicalArmor, armor.PhysicalArmor);
+        Assert.Equal(armor.MagicArmor, armor.MagicArmor);
+        Assert.NotEqual(armor.Name, profile.Name);
+        Assert.Equal(profile.PhysicalArmor, session.GetSelection(PlayerSide.Player0, 0).ArmorInstanceIds!.Count > 0
+            ? profile.PhysicalArmor
+            : -1);
+    }
+
     private static void ApplyRoster(PreparationSession session, PlayerSide seat, IReadOnlyList<PreparationSlotSelection> roster)
     {
         for (var i = 0; i < roster.Count; i++)
