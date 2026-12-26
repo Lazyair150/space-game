@@ -913,6 +913,13 @@ public sealed class PreparationSessionTests
         var owner = authority.GetView(ViewerScope.Player0).OwnUnits!.Single();
         Assert.NotNull(owner.Domain);
         Assert.Equal(jarStocks.Length, owner.Domain!.JarCount);
+        var resourceZone = Assert.Single(owner.Domain.World!.Zones, zone => zone.Zone == 0);
+        Assert.Equal(
+            pack.Shapes.Shapes.Select(shape => shape.Id.Value).OrderBy(id => id, StringComparer.Ordinal),
+            resourceZone.Jars.Select(jar => jar.Shape).OrderBy(id => id, StringComparer.Ordinal));
+        Assert.Contains(resourceZone.Jars, jar => jar.Liquid == (int)LiquidKind.Empty);
+        Assert.Contains(resourceZone.Jars, jar => jar.Liquid == (int)LiquidKind.Yin);
+        Assert.Contains(resourceZone.Jars, jar => jar.Liquid == (int)LiquidKind.Yang);
     }
 
     [Fact]
