@@ -265,7 +265,7 @@
 - 浏览器 E2E 验证关键词命中、无结果空状态、类别过滤、关闭/恢复跟随，以及筛选状态下的因果源事件恢复；准备工作台 E2E 另验证原型目录 ID 检索、类别筛选、空结果与恢复全部模板。
 - 前端脚本语法、Host 浏览器 E2E、准备工作台浏览器 E2E、ATB 全量测试与 Windows Launcher Smoke 必须全部通过。
 - 时间线功能已由 CI 51958997058 全部通过（Debug/Release、两组浏览器 E2E、ATB 全量测试、独立性能预算与 Windows Launcher Smoke）。
-- 本轮最新代码基线：d260f753e1b5916109321fca36c611fc97c8fd6f；增加了因果导航自动切换事件工作区与焦点恢复，并修正原型目录跨类别空结果测试。全量 CI [51959465391](https://github.com/Lazyair150/space-game/actions/runs/51959465391) 正在验证此版本，绿灯后补记最终结果。
+- 本轮最新代码基线：d260f753e1b5916109321fca36c611fc97c8fd6f；增加了因果导航自动切换事件工作区与焦点恢复，并修正原型目录跨类别空结果测试。全量 CI [51959465391](https://github.com/Lazyair150/space-game/actions/runs/51959465391) 已全部通过：Debug/Release、内容包、Host 技能工作流 E2E、准备工作台 E2E（含原型搜索筛选与空结果）、ATB 全量测试、独立性能预算及 Windows Launcher Smoke。
 
 ### 后续升级方向
 
