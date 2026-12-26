@@ -947,8 +947,10 @@ public sealed class PreparationSession
             foreach (var unit in units)
             {
                 var selection = FindSelection(unit.Side, unit.UnitId, out var seatIndex);
+                var characterIndividualId = selection.CharacterInstanceId
+                    ?? throw new InvalidOperationException("A deployed character composition is missing its persistent individual identity.");
                 var role = _roles[selection.RoleId];
-                var effectiveRole = _characterProfiles[seatIndex].TryGetValue(selection.CharacterInstanceId ?? string.Empty, out var profile)
+                var effectiveRole = _characterProfiles[seatIndex].TryGetValue(characterIndividualId, out var profile)
                     ? profile.ApplyTo(role)
                     : role;
                 // Resource modules are independent configuration individuals. A role without a
