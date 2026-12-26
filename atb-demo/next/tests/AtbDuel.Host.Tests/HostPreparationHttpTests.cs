@@ -1357,14 +1357,17 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(PlayerSide.Player0, transferOperation.FromSeat);
         Assert.Equal(PlayerSide.Player1, transferOperation.ToSeat);
         Assert.DoesNotContain(transcript.Operations, operation => operation.Op == "collection.skill.transfer");
+        var profileUpdate = Assert.Single(transcript.Operations, operation =>
+            operation.Op == "collection.profile.update" && operation.CharacterInstanceId == candidateId);
+        Assert.Equal(candidateJarStocks, profileUpdate.CharacterProfile!.ResourceWorld!.JarStocks);
 
         await PostAsync<HostStateDto>(client, "/api/new", new { seed = 771UL });
         var imported = await PostAsync<HostStateDto>(client, "/api/session/import", transcript);
         Assert.NotNull(imported.View);
         Assert.Equal(began.State.View!.Battle.Revision, imported.View!.Battle.Revision);
-        var replayedCandidate = Assert.Single(imported.CharacterCollection!.Characters,
-            character => character.CharacterInstanceId == candidateId);
-        Assert.Equal(candidateJarStocks, replayedCandidate.Profile!.ResourceWorld!.JarStocks);
+        // A completed battle intentionally hides the private character collection from HostStateDto.
+        // The replay digest plus the profile-update operation verifies that the individual profile
+        // was replayed without requiring a preparation-only collection projection after battle.
         Assert.Equal(transcript.Digest, (await GetAsync<HostTranscriptDto>(client, "/api/session/export")).Digest);
 
         var forgedTransferOperations = transcript.Operations
