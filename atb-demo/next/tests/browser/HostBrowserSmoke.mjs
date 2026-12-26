@@ -18,8 +18,18 @@ const cssVersion = pageHtml.match(/styles[.]css[?]v=([a-f0-9]{64})/);
 if (!cssVersion || cssVersion[1] !== buildIdentity.stylesCssSha256) throw new Error("HTML cache key does not match Host styles.css SHA-256.");
 const cssResponse = await fetch(baseUrl + "/styles.css?v=" + buildIdentity.stylesCssSha256, { cache: "no-store" });
 if (!cssResponse.ok) throw new Error("Content-addressed styles.css returned HTTP " + cssResponse.status);
-const fetchedCssHash = createHash("sha256").update(Buffer.from(await cssResponse.arrayBuffer())).digest("hex");
+const fetchedCssBytes = Buffer.from(await cssResponse.arrayBuffer());
+const fetchedCssHash = createHash("sha256").update(fetchedCssBytes).digest("hex");
+const cssSource = fetchedCssBytes.toString("utf8");
 if (fetchedCssHash !== buildIdentity.stylesCssSha256) throw new Error("Fetched styles.css bytes do not match the Host-reported SHA-256.");
+const cssOutsideTokens = cssSource.replace(/:root\s*\{[\s\S]*?\}/, "");
+if (/#(?:[0-9a-f]{3,8})\b|rgba?\(/i.test(cssOutsideTokens)) {
+  throw new Error("A stylesheet color bypasses the shared warm CSS token palette.");
+}
+if (/linear-gradient|radial-gradient|#12151d|#1c2230/i.test(cssSource) ||
+    !/button,\s*\.btn\s*\{[^}]*min-height:\s*32px/s.test(cssSource)) {
+  throw new Error("The stylesheet violates the warm, low-density, accessible control contract.");
+}
 const assetResponse = await fetch(baseUrl + "/app.js?v=" + buildIdentity.appJsSha256, { cache: "no-store" });
 if (!assetResponse.ok) throw new Error("Content-addressed app.js returned HTTP " + assetResponse.status);
 const fetchedAssetBytes = Buffer.from(await assetResponse.arrayBuffer());
@@ -74,10 +84,17 @@ console.log("Independent battlefield positions verified: " + positions.map(posit
    }
  }
  console.log("Viewer privacy and causality verified: " + publicUnits.length + " public units, " + viewerEvents.length + " contiguous viewer events.");
-if (resourceShapeMeta("wood").color !== "var(--accent)" || resourceShapeMeta("water").color !== "var(--accent)") {
-  throw new Error("Resource shape markers escaped the single warm accent token.");
+const appSource = fetchedAssetBytes.toString("utf8");
+const resourceVisualStart = appSource.indexOf("const RESOURCE_SHAPE_VISUALS");
+const resourceVisualEnd = appSource.indexOf("function resourceLiquidClass", resourceVisualStart);
+const resourceVisualSource = appSource.slice(resourceVisualStart, resourceVisualEnd);
+if (resourceVisualStart < 0 || resourceVisualEnd < 0 ||
+    !resourceVisualSource.includes('color: "var(--accent)"') ||
+    !resourceVisualSource.includes('color: "var(--muted)"') ||
+    /#(?:[0-9a-f]{3,8})\b/i.test(resourceVisualSource)) {
+  throw new Error("Resource shape markers escaped the single warm accent/muted CSS token palette.");
 }
-console.log("Warm resource token contract verified: five-element identity uses symbols and one shared accent token.");
+console.log("Warm visual contract verified: stylesheet colors are tokenized, element markers use one accent, gradients/cold backgrounds are absent, and controls are at least 32px.");
 const ownerFacts = (hostState.view?.ownUnits ?? []).flatMap(unit => unit.domain?.stateFacts ?? []);
 if (!ownerFacts.length) throw new Error("Owner projection contains no state facts for the explicit fact/source contract.");
 const ownerEventSequenceSet = new Set(viewerEvents.map(event => event.sequence));

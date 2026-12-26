@@ -199,6 +199,7 @@ p { margin: 0 0 var(--space-2); }
 /* ── 按钮与表单 ──────────────────────────────────────── */
 button, .btn {
   appearance: none;
+  min-height: 32px;
   font: inherit;
   font-size: 14px;
   line-height: 1.4;
