@@ -1220,6 +1220,13 @@ try {
     if (!transferredEmptyOrderSkill || (transferredEmptyOrderSkill.orders ?? []).length !== 0) {
       throw new Error("Web scroll transfer did not preserve the same empty-order instance in the target inventory: " + JSON.stringify(transferredEmptyOrderSkill));
     }
+    deadline = Date.now() + 10000;
+    while (Date.now() < deadline && !document.querySelector("#prepNotice")?.textContent.includes("卷轴已转移")) {
+      await sleep(100);
+    }
+    if (!document.querySelector("#prepNotice")?.textContent.includes("卷轴已转移")) {
+      throw new Error("The Web transfer action did not finish its UI state transition.");
+    }
     console.log("Web skill-scroll transfer verified: the same instance ID moved to another character without inventing or sharing orders.");
 
     // The newly created individual is unarmed and is deliberately assigned to P0 slot 0.
