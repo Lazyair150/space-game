@@ -3426,19 +3426,17 @@ function renderHeader() {
       ? `内容 ${metaInfo.content?.contentVersion ?? "-"} · ${metaInfo.content?.contentHash ?? ""}`
       : "";
   }
-  let phaseText = "阶段节点 —";
-  let phaseClass = "pill";
-  if (view) {
-    if (view.status === "Completed") phaseText = "对局结束";
-    else if (view.status === "Faulted") { phaseText = "阶段 故障隔离"; phaseClass += " danger"; }
-    else if (view.status === "Paused") phaseText = "对局暂停";
-    else if (view.status === "Active") {
-      phaseText = `阶段节点 ${view.battle.phase ?? "—"}`;
-      phaseClass += " accent";
-    } else phaseText = `阶段 ${view.status}`;
+  const statusPill = $("matchStatusPill");
+  if (statusPill) {
+    statusPill.textContent = `对局状态 ${STATUS_LABELS[view?.status] ?? view?.status ?? "—"}`;
+    statusPill.className = "pill" + (view?.status === "Faulted" ? " danger" : "");
   }
   const phasePill = $("phasePill");
-  if (phasePill) { phasePill.textContent = phaseText; phasePill.className = phaseClass; }
+  if (phasePill) {
+    const phaseId = view?.battle?.phase;
+    phasePill.textContent = phaseId == null || phaseId === "" ? "阶段节点 —" : `阶段节点 ${phaseId}`;
+    phasePill.className = "pill" + (phaseId != null && phaseId !== "" ? " accent" : "");
+  }
   $("roundPill").textContent = metrics ? `回合 ${metrics.round}` : "回合 —";
   $("tickPill").textContent = metrics ? `Tick ${metrics.worldTick}` : "Tick —";
   $("revisionPill").textContent = metrics ? `Rev ${metrics.revision}` : "Rev —";
