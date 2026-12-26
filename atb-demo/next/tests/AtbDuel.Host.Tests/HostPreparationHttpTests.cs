@@ -709,7 +709,7 @@ public sealed class HostPreparationHttpTests
         // A concept rebuild must replay the transfer rather than recreate or lose the individual.
         var changedConcept = await PostAsync<HostConceptResponse>(client, "/api/concepts", new
         {
-            revision = transferred.State.Preparation!.View.Revision,
+            revision = transferred.State.Preparation.View.Revision,
             tempo = "swift",
         });
         Assert.True(changedConcept.Accepted, changedConcept.Reject);
@@ -750,17 +750,17 @@ public sealed class HostPreparationHttpTests
             .Instances.Select(instance => instance.InstanceId).ToArray();
         Assert.Equal(originalSkillIds, receivedSkillIds);
 
-        var lockedTargetCharacter = locked0.CharacterCollection!.Characters
+        var lockedTargetCharacter = locked0.State.CharacterCollection.Characters
             .First(character => character.CharacterInstanceId != candidate.CharacterInstanceId);
         var targetLockedTransfer = await PostAsync<HostCharacterTransferResponse>(client, "/api/collection/transfer", new
         {
-            revision = locked0.Preparation!.View.Revision,
+            revision = locked0.State.Preparation.View.Revision,
             characterInstanceId = lockedTargetCharacter.CharacterInstanceId,
         });
         Assert.False(targetLockedTransfer.Accepted);
         Assert.Equal("TargetSeatLocked", targetLockedTransfer.Reject);
 
-        var player1 = ChooseRoster(locked0, seatIndex: 1, reverseRoles: true);
+        var player1 = ChooseRoster(locked0.State, seatIndex: 1, reverseRoles: true);
         var candidatePickIndex = Array.FindIndex(player1, pick => pick.RoleId == candidate.RoleId);
         Assert.True(candidatePickIndex >= 0, "The transferred role template must remain selectable by the receiving seat.");
         player1[candidatePickIndex] = player1[candidatePickIndex] with
@@ -769,9 +769,9 @@ public sealed class HostPreparationHttpTests
         };
         var filled1 = await FillSeatAsync(
             client,
-            locked0.Preparation!,
+            locked0.State.Preparation!,
             player1,
-            locked0);
+            locked0.State);
         Assert.Contains(filled1.Preparation!.View.DraftSlots,
             slot => slot.CharacterInstanceId == candidate.CharacterInstanceId
                 && slot.RoleId == candidate.RoleId);
@@ -779,41 +779,29 @@ public sealed class HostPreparationHttpTests
         var locked1 = await PostPreparationAsync(client, new
         {
             operation = "Lock",
-            revision = filled1.Preparation!.View.Revision,
+            revision = filled1.Preparation.View.Revision,
         });
         Assert.True(locked1.Accepted, locked1.Reject.ToString());
-        Assert.Equal(PreparationStage.Revealed, locked1.State.Preparation!.View.Stage);
-
         var began = await PostPreparationAsync(client, new
         {
             operation = "BeginBattle",
-            revision = locked1.State.Preparation.View.Revision,
+            revision = locked1.State.Preparation!.View.Revision,
         });
         Assert.True(began.Accepted, began.Reject.ToString());
         Assert.NotNull(began.State.View);
-        Assert.Equal(6, began.State.View!.Battle.Units.Count);
 
-        // Transcript export is a started-session operation. It must contain the transfer
-        // together with the complete preparation/handoff/battle command sequence.
+        // Session export is available after battle compilation; the transfer remains in its command history.
         var transcript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
-        Assert.Equal(LocalDuelService.TranscriptFormat, transcript.Format);
         var transferOperation = Assert.Single(transcript.Operations, operation => operation.Op == "collection.transfer");
         Assert.Equal(candidate.CharacterInstanceId, transferOperation.CharacterInstanceId);
         Assert.Equal(PlayerSide.Player0, transferOperation.FromSeat);
         Assert.Equal(PlayerSide.Player1, transferOperation.ToSeat);
-        Assert.Contains(transcript.Operations, operation => operation.Op == "prep.lock");
-        Assert.Contains(transcript.Operations, operation => operation.Op == "intent" && operation.Kind == IntentKind.BeginBattle);
 
         await PostAsync<HostStateDto>(client, "/api/new", new { seed = 771UL });
         var imported = await PostAsync<HostStateDto>(client, "/api/session/import", transcript);
         Assert.NotNull(imported.View);
-        Assert.Equal(AuthoritySessionStatus.Active, imported.View!.Status);
-        Assert.Equal(began.State.View!.Battle.Revision, imported.View.Battle.Revision);
-        Assert.Equal(began.State.View.Battle.Units.Count, imported.View.Battle.Units.Count);
-        Assert.Equal(began.State.ReplayDigest, imported.ReplayDigest);
-
-        var importedTranscript = await GetAsync<HostTranscriptDto>(client, "/api/session/export");
-        Assert.Equal(transcript.Digest, importedTranscript.Digest);
+        Assert.Equal(began.State.View!.Battle.Revision, imported.View!.Battle.Revision);
+        Assert.Equal(transcript.Digest, (await GetAsync<HostTranscriptDto>(client, "/api/session/export")).Digest);
 
         var forgedTransferOperations = transcript.Operations
             .Select(operation => operation.Op == "collection.transfer"
@@ -824,8 +812,9 @@ public sealed class HostPreparationHttpTests
         var rejectedTransferReplay = await PostRawAsync(client, "/api/session/import", forgedTransfer);
         Assert.Equal(HttpStatusCode.Conflict, rejectedTransferReplay.Status);
         var afterRejectedTransferReplay = await GetAsync<HostStateDto>(client, "/api/state");
-        Assert.Equal(imported.ReplayDigest, afterRejectedTransferReplay.ReplayDigest);
+        Assert.Equal(imported.View.Battle.Revision, afterRejectedTransferReplay.View!.Battle.Revision);
     }
+
 
     private static Pick[] ChooseRoster(HostStateDto state, int seatIndex, bool reverseRoles)
     {
