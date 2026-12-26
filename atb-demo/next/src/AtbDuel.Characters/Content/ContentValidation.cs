@@ -386,8 +386,11 @@ public static class ContentValidation
         var path = "producer";
         if (string.IsNullOrWhiteSpace(producer.DefinitionId)) errors.Add(new("producer.id.empty", path + ".definitionId", "Producer definition id is required."));
         if (producer.IntervalTicks <= 0) errors.Add(new("producer.interval.invalid", path + ".intervalTicks", "IntervalTicks must be positive."));
-        if (producer.AmountPerCycle <= 0) errors.Add(new("producer.amount.invalid", path + ".amountPerCycle", "AmountPerCycle must be positive."));
-        if (producer.BufferCapacity <= 0) errors.Add(new("producer.buffer.invalid", path + ".bufferCapacity", "BufferCapacity must be positive."));
+        // Zero is a legal saved configuration: the producer remains an explicit instance,
+        // but its runtime will report that it cannot make progress. Negative values remain
+        // malformed data and are rejected at the structural boundary.
+        if (producer.AmountPerCycle < 0) errors.Add(new("producer.amount.invalid", path + ".amountPerCycle", "AmountPerCycle cannot be negative."));
+        if (producer.BufferCapacity < 0) errors.Add(new("producer.buffer.invalid", path + ".bufferCapacity", "BufferCapacity cannot be negative."));
         if (!Enum.IsDefined(producer.OutputKind))
         {
             errors.Add(new("producer.outputKind.invalid", path + ".outputKind", "Producer output kind is invalid."));
