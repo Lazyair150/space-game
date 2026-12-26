@@ -322,7 +322,7 @@ const PREP_REJECT_LABELS = {
   InvalidSlot: "槽位无效",
   UnknownRole: "角色不存在",
   UnknownWeapon: "武器不存在",
-  WeaponNotAllowed: "该角色不能使用这把武器",
+  WeaponNotAllowed: "武器配置与角色原型的类别建议不一致（运行时规则另行判断）",
   DuplicateRole: "同一席不能重复使用角色",
   UnknownCharacter: "找不到该角色个体或它不属于当前玩家",
   DuplicateCharacter: "同一个角色个体不能在本局重复上场",
@@ -330,9 +330,9 @@ const PREP_REJECT_LABELS = {
   DuplicateWeapon: "当前武器与备用武器必须使用两个不同的武器个体",
   SkillNotFound: "找不到该技能实例",
   SkillKindMismatch: "技能类型与技能槽不匹配",
-  ExclusiveSkillMismatch: "该技能是其他角色的专属角色技能，当前角色不能安装",
-  OrderBelowMinimumTier: "启用中的订单需求总 Jar 未达到该技能 Lv.1 门槛（不会触发技能）",
-  OrderLiquidMismatch: "启用中的订单需求液性与当前角色领域不符，无法交付",
+  ExclusiveSkillMismatch: "技能定义带有角色专属标签；该标签不构成配置限制",
+  OrderBelowMinimumTier: "订单需求未达到技能最低触发等级（仅影响运行时触发）",
+  OrderLiquidMismatch: "订单需求液性与当前资源域不匹配（运行时无法交付）",
   SkillSlotCapacityExceeded: "技能槽容量不足",
   SkillAlreadyInstalled: "同一技能实例不能重复安装到多个槽位",
   CellOutOfRange: "格位超出本席范围",
@@ -1759,10 +1759,10 @@ function prepSkillEquipmentEditor(prep, editor, role) {
   head.appendChild(el("b", "", `技能槽与订单配置 · 已安装 ${installedCount}`));
   section.appendChild(head);
   section.appendChild(el("div", "loadout-sub", `该角色拥有 ${inventory.length} 个独立技能实例。技能实例归角色个体所有，放入槽位后即装配在其角色或武器上，不与其他角色共享。每个技能实例的订单槽由你手动配置需求；交付订单时按需求总 Jar 数达到的最高等级触发 Lv.1/2/3 效果。`));
-  const exclusiveSkills = prepExclusiveSkillsForRole(prep, role);
-  section.appendChild(el("div", "loadout-sub", exclusiveSkills.length
-    ? `当前角色的专属角色技能：${exclusiveSkills.map((skill) => `${skill.name}（${skill.id}）`).join("、")}；只有 ${role.name} 可以安装。通用角色技能仍可由任意角色安装。`
-    : "当前角色没有专属角色技能，只能安装通用角色技能。"));
+  const taggedSkills = (prep.skills ?? []).filter((skill) => Array.isArray(skill.exclusiveRoleIds) && skill.exclusiveRoleIds.length);
+  section.appendChild(el("div", "loadout-sub", taggedSkills.length
+    ? `技能定义带有角色专属/推荐标签（${taggedSkills.length} 项）；标签只描述内容设计，不限制你安装。`
+    : "技能定义未设置专属角色标签；安装由槽位类型和容量决定。"));
 
   for (const group of groups) {
     const card = el("div", "loadout-item");
@@ -1781,13 +1781,12 @@ function prepSkillEquipmentEditor(prep, editor, role) {
             const otherSlot = groups.some((other) => (editor[other.property] ?? []).some((id, index) =>
               id === skill.instanceId && !(other.property === group.property && index === slotIndex)));
             const exclusiveRoleIds = group.kind === "Character" ? prepExclusiveSkillRoles(prep, skill.definitionId) : [];
-            const foreignRule = exclusiveRoleIds.length > 0 && !exclusiveRoleIds.includes(role.id);
             const ruleLabel = exclusiveRoleIds.length
-              ? `（专属角色：${prepExclusiveRoleNames(prep, exclusiveRoleIds).join("、")}${foreignRule ? " · 当前角色不可安装" : ""}）`
+              ? `（定义标签：${prepExclusiveRoleNames(prep, exclusiveRoleIds).join("、")}；不限制安装）`
               : "";
             return {
               value: skill.instanceId,
-              disabled: !!foreignRule,
+              disabled: false,
               label: `${skill.name}${ruleLabel} · ${skill.definitionId} · ${(skill.orders ?? []).length} 个订单${otherSlot ? "（将从原槽位移入此槽）" : ""}`,
             };
           })
@@ -1821,8 +1820,8 @@ function prepSkillEquipmentEditor(prep, editor, role) {
     card.appendChild(cardHead);
     const exclusiveRoleIds = prepExclusiveSkillRoles(prep, skill.definitionId);
     card.appendChild(el("div", "loadout-sub", exclusiveRoleIds.length
-      ? `专属角色技能：仅 ${prepExclusiveRoleNames(prep, exclusiveRoleIds).join("、")} 可安装。`
-      : "通用技能：任意角色均可安装。"));
+      ? `定义标签：${prepExclusiveRoleNames(prep, exclusiveRoleIds).join("、")}（信息标签，不限制安装）。`
+      : "定义未标注专属角色标签。"));
     const tiers = [...(skill.definition?.powerTiers ?? [])].sort((a, b) => a.level - b.level);
     card.appendChild(el("div", "loadout-sub skill-tier-archive", "技能等级定义：" + tiers.map((tier) =>
       `Lv.${tier.level} ≥ ${tier.minimumTotalJars} Jar · ${tier.effect === "Heal" ? "治疗" : "伤害"} ${tier.value} · 射程 ${tier.range} · ${tier.targetMode}/${tier.maxTargets} · ${tier.targetSide}${tier.allowSelf ? "（可对自己）" : ""}`
@@ -2146,7 +2145,7 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
 
   if (!editor) return card;
   const role = (prep.roles ?? []).find((item) => item.id === editor.roleId) ?? null;
-  const allowedWeapons = role ? (prep.weapons ?? []).filter((weapon) => (role.weaponCategories ?? []).includes(weapon.category)) : [];
+  const selectableWeapons = prep.weapons ?? [];
   const form = el("div", "slot-form");
   const rosterFields = el("div", "prep-tab-fields");
   rosterFields.hidden = activeTab !== "identity";
@@ -2234,16 +2233,16 @@ function buildDraftSlot(slot, seatNumber, prep, view, activeTab = "identity") {
   const weaponFields = el("div", "prep-tab-fields");
   weaponFields.hidden = activeTab !== "weapons";
   weaponFields.appendChild(el("div", "role-skill-hint", role
-    ? `当前角色允许的武器类别：${(role.weaponCategories ?? []).join("、")}。空武器槽＝徒手合法态；两槽可选相同模板的不同武器个体，战斗中仅当前武器提供可用技能。`
-    : "请先在「身份与原型」中选择角色个体，系统才会显示该角色允许装备的武器。"));
+    ? `角色原型记录的武器类别标签：${(role.weaponCategories ?? []).join("、") || "未标注"}。这是原型信息，不限制武器选择；实际能否使用由运行规则判断。`
+    : "武器可独立选择；角色原型信息不会替你限制配置。"));
   if (!editor.currentWeaponId) weaponFields.appendChild(absentBox("徒手：当前武器槽为空（不装备武器，合法）"));
   if (!editor.reserveWeaponId) weaponFields.appendChild(absentBox("备用武器槽为空（无隐藏预备，合法）"));
-  const weaponOptions = [{ value: "", label: role ? "空手（不装备武器）" : "先选角色" }].concat(allowedWeapons.map((weapon) => ({ value: weapon.id, label: `${weapon.name}（${weapon.category}）` })));
+  const weaponOptions = [{ value: "", label: "空手（不装备武器）" }].concat(selectableWeapons.map((weapon) => ({ value: weapon.id, label: `${weapon.name}（${weapon.category}）` })));
   const reserveOptions = weaponOptions;
   weaponFields.appendChild(prepSelect("当前武器", editor.currentWeaponId, weaponOptions, (value) => { editor.currentWeaponId = value; editor.currentWeaponInstanceId = ""; editor.currentWeaponSkillInstanceIds = []; render(); }));
   weaponFields.appendChild(prepSelect("备用武器（仅本席可见）", editor.reserveWeaponId, reserveOptions, (value) => { editor.reserveWeaponId = value; editor.reserveWeaponInstanceId = ""; editor.reserveWeaponSkillInstanceIds = []; render(); }));
   const renderWeaponInstance = (weaponId, titleText, instanceId) => {
-    const weapon = allowedWeapons.find((item) => item.id === weaponId);
+    const weapon = selectableWeapons.find((item) => item.id === weaponId);
     if (!weapon) return;
     const detail = el("div", "loadout-item");
     detail.appendChild(el("strong", "", `${titleText} · ${weapon.name}`));
