@@ -473,7 +473,7 @@ public sealed class PreparationSessionTests
             null,
             CharacterInstanceId: sourceCharacterId,
             CurrentWeaponInstanceId: "weapon-scroll-source",
-            CharacterSkillInstanceIds: [scroll.Id],
+            CharacterSkillInstanceIds: [scroll.Id.Value],
             ArmorIds: []);
         var saved = session.SetSlot(PlayerSide.Player0, session.Revision, 0, selection);
         Assert.True(saved.Accepted, saved.Reject.ToString());
@@ -492,7 +492,7 @@ public sealed class PreparationSessionTests
             item => item.Id == scroll.Id);
         Assert.Equal(scroll.Id, targetScroll.Id);
         Assert.Equal(order, Assert.Single(targetScroll.Orders));
-        Assert.DoesNotContain(scroll.Id, session.GetSelection(PlayerSide.Player0, 0).CharacterSkillInstanceIds);
+        Assert.DoesNotContain(scroll.Id.Value, session.GetSelection(PlayerSide.Player0, 0).CharacterSkillInstanceIds);
     }
 
     [Fact]
