@@ -88,9 +88,10 @@ ATB 应当是由多个独立概念对象和领域规则组成的系统，而不�
 4. `PreparationSession.ConfigureSkillOrders` 当前在保存订单时执行技能最低等级门槛校验，并通过已安装角色的 World.Liquid 检查订单液性。它会在配置阶段拒绝保存尚不能运行的订单。
 5. `PreparationSession.SetSlot` 当前按角色的 WeaponCategories 拒绝安装不在角色类别列表中的武器。
 6. `PreparationSession.TryResolveSkillAssignments` 当前依据 SkillDefinition.ExclusiveRoleIds 拒绝非指定角色安装技能，并再次检查订单液性/等级。
-7. `TryResolveLoadout` 当前要求生产器液性匹配角色 World.Liquid，要求工作台形状覆盖角色 World.Shape，并将工作台 AcceptedLiquids/StoredLiquidType 强制改写为角色液性。这把角色模板的领域属性扩散成工作台/生产器实例的配置约束。
-8. Host 的订单配置命令已使用 SkillInstanceId，并在成功后保存对应角色技能库；这是可保留的基础。但目前还没有证明支持同定义多实例的创建/删除全生命周期。
-9. 角色集合转移目前以角色个体为单位转移，技能库保存在角色个体键下，因此卷轴随角色一起转移的基础路径存在；仍需补充多实例和独立订单的回归测试。
+7. `TryResolveLoadout` 原先要求生产器液性匹配角色 World.Liquid，要求工作台形状覆盖角色 World.Shape，并将工作台 AcceptedLiquids/StoredLiquidType 强制改写为角色液性。这把角色模板的领域属性扩散成工作台/生产器实例的配置约束。
+8. `AuthoritySession.InstallExistingSkillInstances` 也曾在准备编译/领域装配边界再次检查 `ExclusiveRoleIds`，即使前端和准备阶段允许安装，最终 Authority 仍会拒绝。这证明准入约束不只存在于 Web/PreparationSession。
+9. Host 的订单配置命令已使用 SkillInstanceId，并在成功后保存对应角色技能库；这是可保留的基础。但此前没有同定义多实例的创建/删除全生命周期。
+10. 角色集合转移以角色个体为单位转移，技能库保存在角色个体键下，因此卷轴随角色一起转移的基础路径存在；仍需补充多实例和独立订单的回归测试。
 
 ## 5. 改造边界
 
@@ -143,6 +144,7 @@ ATB 应当是由多个独立概念对象和领域规则组成的系统，而不�
 - [x] 完成初步代码审计并确认配置阶段存在角色武器类别、专属技能、订单液性/等级门槛和模块领域参数越权校验。
 - [x] `PreparationSession.SetSlot` 不再用角色模板的 WeaponCategories 拒绝用户选择的武器；武器类别仍作为原型信息保留。
 - [x] `PreparationSession.TryResolveSkillAssignments` 不再将 `ExclusiveRoleIds` 当成安装准入规则；槽位类型、实例存在性、安装唯一性和容量等结构约束仍保留。
+- [x] `AuthoritySession.InstallExistingSkillInstances` 不再在领域装配时二次拒绝带有其他角色标签的技能；该字段现在只作为定义元数据展示。
 - [x] `ConfigureSkillOrders` 不再按当前角色资源液性或技能 Lv.1 门槛拒绝保存订单；非法枚举、未知形状、重复订单 ID、非法数量等结构性错误仍拒绝。
 - [x] `TryResolveLoadout` 不再要求生产器液性与角色液性相同，不再要求工作台形状覆盖角色形状，不再把工作台 AcceptedLiquids/StoredLiquidType 改写为角色液性；角色无资源域时也可保存显式配置的生产器/工作台实例。
 - [x] 生产器和工作台选择不再仅因同一定义重复出现而被拒绝；实例键和工作台物理槽位仍是结构约束。
