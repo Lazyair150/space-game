@@ -276,7 +276,7 @@ internal sealed class PlayerCharacterCollectionStore
         _ = character.Instance;
         _characters.Add(id, character);
         _skillLibraries[id] = CharacterSkillLibrary
-            .BuildFresh(_skillDefinitions.Values)
+            .BuildFresh(new CharacterInstanceId(id), _skillDefinitions.Values)
             .Instances.ToList();
         Save();
         return character;
@@ -417,7 +417,7 @@ internal sealed class PlayerCharacterCollectionStore
         {
             _skillLibraries.TryGetValue(character.CharacterInstanceId, out var existing);
             var reconciled = (existing is null
-                ? CharacterSkillLibrary.BuildFresh(_skillDefinitions.Values)
+                ? CharacterSkillLibrary.BuildFresh(new CharacterInstanceId(character.CharacterInstanceId), _skillDefinitions.Values)
                 : CharacterSkillLibrary.Reconcile(_skillDefinitions.Values, existing)).Instances.ToList();
             if (existing is null || !SameInstances(existing, reconciled))
             {
@@ -462,7 +462,7 @@ internal sealed class PlayerCharacterCollectionStore
                 _ = character.Instance;
                 _characters.Add(id, character);
                 _skillLibraries[id] = CharacterSkillLibrary
-                    .BuildFresh(_skillDefinitions.Values)
+                    .BuildFresh(new CharacterInstanceId(id), _skillDefinitions.Values)
                     .Instances.ToList();
             }
         }
