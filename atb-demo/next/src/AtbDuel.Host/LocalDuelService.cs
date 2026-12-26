@@ -157,6 +157,37 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
+    public HostStateDto CreateSkillInstance(HostSkillInstanceCreateRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
+                throw new InvalidOperationException("Skill scrolls can only be created during preparation.");
+            if (request.Revision is not { } revision || revision != _preparation.Revision)
+                throw new InvalidOperationException("Preparation revision is stale.");
+            if (string.IsNullOrWhiteSpace(request.CharacterInstanceId)
+                || !_characterCollection.TryGet(ActivePreparationSeat(), request.CharacterInstanceId, out _))
+                throw new InvalidOperationException("The target character does not belong to the active player's collection.");
+
+            var definition = _content.Document.Skills.FirstOrDefault(skill =>
+                string.Equals(skill.Id, request.DefinitionId, StringComparison.Ordinal));
+            if (definition is null)
+                throw new ArgumentException($"Unknown skill definition '{request.DefinitionId}'.", nameof(request));
+
+            if (!_characterCollection.TryGetCharacterSkillLibrary(request.CharacterInstanceId, out var library))
+                throw new InvalidOperationException("The target character has no skill inventory.");
+
+            var owner = new CharacterInstanceId(request.CharacterInstanceId);
+            var instance = CharacterSkillLibrary.CreateAdditionalInstance(owner, definition, library);
+            var updated = library.Add(instance);
+            _characterCollection.SaveCharacterSkillLibrary(request.CharacterInstanceId, updated);
+            _preparation.RegisterCharacterSkillLibrary(ActivePreparationSeat(), request.CharacterInstanceId, updated);
+            _preparation.AdvanceRevisionForExternalMutation();
+            return Snapshot();
+        }
+    }
+
     public HostCharacterTransferResponse TransferCharacter(HostCharacterTransferRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
