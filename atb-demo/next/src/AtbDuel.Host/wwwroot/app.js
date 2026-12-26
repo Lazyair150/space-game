@@ -1657,7 +1657,6 @@ function prepWorkbenchWire(item) {
 
 async function savePrepSlot(slot, editor, view) {
   if (busy) return;
-  const role = (state.preparation.roles ?? []).find((item) => item.id === editor.roleId);
   if (!editor.characterInstanceId || !editor.roleId) {
     prepNotice = "保存前请补齐角色；武器槽可以留空（空手）。战场位置请在「战场布阵」中单独安排。";
     render();
@@ -2000,7 +1999,6 @@ function prepEditorManagers(slot, editor, role, activeTab = "resources") {
     return wrap;
   }
   const world = role.world ?? null;
-  const liquid = role.liquid ?? world?.liquid ?? "Yin";
   const roleShape = world?.shape ? prepShapeId(world.shape) : ((prep.shapes ?? [])[0]?.id ?? null);
   if (!world) {
     wrap.appendChild(el("div", "loadout-sub", "当前角色没有资源域。生产器和工作台配置仍可独立保存；是否能执行由运行阶段判断。"));
