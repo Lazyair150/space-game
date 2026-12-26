@@ -306,3 +306,37 @@
 重要审计修正：Characters 概念层已经有 `WeaponInstance`、`ArmorInstance`、`SkillInstance`、`SkillLibrary`、`SkillInstallationRegistry`、`WeaponComposition`、`RoleInstance` 等模型；本任务不得重建重复类型。真正缺口是持久化角色 `CharacterInstance` 只有 ID/RoleDefinitionId/Name，武器/防具实例没有独立 Host 库存，技能库存被 Host/Preparation 按角色切分，角色本体没有可编辑 Profile，且武器类别约束被明确留给运行时而未在准备阶段执行。
 
 目标模型采用玩家/席位级统一库存；角色、武器、防具、技能各自拥有独立实例身份，安装关系单独引用实例 ID。技能订单第一版仍作为 SkillInstance 拥有的配置列表；除非领域规则证明订单需要独立库存，否则不强制升格。阶段 1 的模型细节和 schema 迁移规则以目标领域模型文档为准。
+
+---
+
+## 10. 实施进度更新（2026-12-27）：武器个体 Profile 第一轮贯通
+
+本节记录代码实施进度；不覆盖前文审计历史。验收以当前分支 CI 为准。
+
+### 已落地的实现
+
+- `WeaponInstanceProfile` 已加入 Characters 概念层，作为 `WeaponInstance` 自己持有的可编辑属性快照；共享 `WeaponDefinition` 仍保持只读模板语义。
+- 当前 Profile 覆盖名称、攻击段数、射程、目标模式、Tick 修正、伤害面板、攻击类型、物理/魔法系数和段倍率。武器类别与技能槽容量暂保留为模板结构字段，未开放个体覆盖。
+- `WeaponInstance.UpdateProfile` 只更新目标实例；同模板的其他武器个体不会被修改。显式编辑的 Profile 复用 `ContentValidation` 进行校验；未显式覆盖的旧模板实例继续保持原有构造兼容性。
+- `WeaponCompiler` 已从武器个体 Profile 编译战斗武器属性；`PreparationSession` 按席位和 WeaponInstanceId 注册 Profile，并在当前/备用武器组合中传入编译器。
+- `PlayerCharacterCollectionStore` 已升级到 schema 10。武器个体 Profile 与原有实例 ID、技能槽安装引用一起持久化；schema 4–9 迁移时从对应模板生成初始 Profile，schema 10 缺失 Profile 或无效数据会触发归档保护，不静默覆盖原存档。
+- Host 新增 `POST /api/collection/weapon/profile`，使用当前活动席位和 Revision，不接受客户端指定库存所有者；更新失败会回滚内存状态。
+- 转录记录、导入重放和回退到转录起点的逻辑已加入武器 Profile 更新操作。
+- Web 武器个体库存已加入独立属性编辑器，可编辑名称、段数、射程、Tick 修正、目标模式、攻击类型、系数与现有伤害面板通道数值；提交仍由 Host/领域校验。
+- 新增/扩展领域、Authority、Host HTTP、存档迁移和转录测试。
+
+### 本轮明确不宣称完成的内容
+
+- 不能把武器个体 Profile 的第一轮接通等同于整个武器仓库和装配系统最终验收。
+- 伤害面板当前编辑器只编辑已有通道的数值，不负责新增/删除通道；类别与技能槽容量仍是模板结构字段。
+- 尚未完成武器个体与防具个体的完整组合修正来源/有效属性预览。
+- 尚未完成防具独立库存与 Profile，也尚未完成角色本体完整 Profile。
+- 本轮最后一次 CI 运行 51984538050（提交 `4ae7175b0937d003e3ce8d51a0674b52182deced`）仍在运行；不得把前序失败运行或正在运行的状态写成通过。
+
+### 下一步执行顺序
+
+1. 完成并确认本轮 schema 10、Host、Authority、Transcript、Web 和浏览器回归 CI。
+2. 审计现有 `ArmorInstance`、`ArmorComposition.Evaluate` 与角色编译路径，建立防具个体 Profile、独立席位库存和持久化迁移；不得重建已有 ArmorInstance。
+3. 把防具个体装配到角色的关系从模板 ID 改为稳定实例 ID，并接通 Host API、回放和 Web 防具仓库。
+4. 继续角色个体 Profile：将角色本体属性与共享 RoleCoreDefinition 分离，覆盖经审计确认的基础节拍、攻击、资源域容量/液性、武器类别等字段。
+5. 统一检查角色/武器/防具/技能库存、装配关系和战斗冻结快照，补齐组合属性的本体值、修正来源、有效值投影。

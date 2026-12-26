@@ -635,3 +635,18 @@ RoleInstance 没有覆盖角色基础攻击、基础节拍、资源区初始容�
 
 **阶段 3A-3：WeaponInstance Profile。** 先逐字段审计 WeaponDefinition、战斗编译器和当前运行时 WeaponInstance，划分模板默认值、个体可编辑值、由技能/组合派生的有效值；再建立 WeaponInstanceProfile、持久化迁移、Host 编辑 API、Web 编辑器和来源预览。不要复制完整 WeaponDefinition 形成双重真相。
 
+
+---
+
+## 8. 实施进度补充（2026-12-27）
+
+此前矩阵中“武器没有个体 Profile/编辑入口”的差距，现已部分关闭：
+
+- 领域：`WeaponInstanceProfile` 由 `WeaponInstance` 持有；共享 `WeaponDefinition` 不被修改。
+- 持久化：schema 10 保存 Profile，schema 4–9 从模板迁移；损坏的当前 schema 数据触发归档保护。
+- Authority：`WeaponCompiler` 消费实例 Profile；`PreparationSession` 按席位和实例 ID 注册 Profile。
+- Host：独立武器 Profile 更新端点使用当前活动席位与 Revision。
+- Transcript：新增更新操作的记录、重放和回退。
+- Web：武器个体库存卡片提供 Profile 编辑器。
+
+该差距仍未完全验收：伤害通道集合的结构编辑、完整浏览器 E2E、冻结快照回归仍需补齐。防具独立库存/Profile、角色本体 Profile、组合修正来源/有效值仍是未完成差距。具体代码状态与 CI 运行以纲领第 10 节为准。
