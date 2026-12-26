@@ -646,7 +646,7 @@ internal sealed class PlayerCharacterCollectionStore
             {
                 if (!_characters.TryGetValue(pair.Key, out var host))
                     continue;
-                _compositions[pair.Key] = EnsureWeaponInstances(host.Owner, pair.Key, pair.Value);
+                _compositions[pair.Key] = EnsureWeaponInstances(host.Owner, pair.Key, pair.Value, migrateLegacyIds: true);
             }
         }
 
@@ -663,7 +663,8 @@ internal sealed class PlayerCharacterCollectionStore
     private PreparationSlotSelection EnsureWeaponInstances(
         PlayerSide owner,
         string characterInstanceId,
-        PreparationSlotSelection selection)
+        PreparationSlotSelection selection,
+        bool migrateLegacyIds = false)
     {
         string? Ensure(string? definitionId, string? instanceId, string slot)
         {
@@ -675,9 +676,11 @@ internal sealed class PlayerCharacterCollectionStore
             }
             if (!_weaponDefinitions.TryGetValue(definitionId, out var definition))
                 throw new InvalidOperationException($"Unknown weapon definition '{definitionId}'.");
-            var id = string.IsNullOrWhiteSpace(instanceId)
+            var id = migrateLegacyIds
                 ? $"weapon:migrated:{owner}:{characterInstanceId}:{slot}:{definitionId}"
-                : instanceId.Trim();
+                : string.IsNullOrWhiteSpace(instanceId)
+                    ? $"weapon:{Guid.NewGuid():N}"
+                    : instanceId.Trim();
             var key = new WeaponInstanceId(id);
             if (_weaponInventories[owner].TryGet(key, out var existing))
             {
