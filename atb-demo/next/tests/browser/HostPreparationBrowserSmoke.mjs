@@ -911,6 +911,12 @@ try {
       await sleep(100);
     }
     if (current?.concepts?.ids?.phaseGraph !== "duel-flow") throw new Error("Custom phase graph selection did not persist.");
+    const protocolCard = [...document.querySelectorAll(".concept-card")]
+      .find(card => card.querySelector(".concept-card-head strong")?.textContent.includes("protocol"));
+    const protocolSelect = protocolCard?.querySelector("select");
+    if (!protocolSelect || ![...protocolSelect.options].some(option => option.value === "player-two-first")) {
+      throw new Error("Alternate player-two-first preparation protocol is missing from the browser concept selector.");
+    }
 
     async function savePosition(index) {
       clickTopTab("部署与阵位");
