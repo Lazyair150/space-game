@@ -464,7 +464,7 @@ public sealed class LocalDuelService : IDisposable
         {
             var candidate = CreatePreparation();
             RestoreSkillInventories(candidate);
-            foreach (var operation of operations)
+            foreach (var operation in operations)
             {
                 var seat = StageSeat(candidate.Stage);
                 switch (operation.Op)
