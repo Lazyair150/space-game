@@ -102,7 +102,7 @@ public sealed class CharacterCollectionArchiveTests
             var state = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
 
-            Assert.Equal(8, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Equal(9, migrated["schemaVersion"]!.GetValue<int>());
             Assert.Equal(
                 baseline.OrderBy(id => id, StringComparer.Ordinal),
                 state!.CharacterCollection!.Characters
@@ -189,7 +189,10 @@ public sealed class CharacterCollectionArchiveTests
             var roleId = player0["roleId"]!.GetValue<string>();
             var seatInventory = node["seatSkillInventories"]!.AsArray()
                 .Single(item => item!["owner"]!.GetValue<string>() == "Player0")!;
-            var skillId = seatInventory["instances"]![0]!["id"]!["value"]!.GetValue<string>();
+            var skillId = seatInventory["instances"]!.AsArray()
+                .First(item => item!["kind"]!.GetValue<string>() == "Character")!["id"]!["value"]!.GetValue<string>();
+            var weaponSkillId = seatInventory["instances"]!.AsArray()
+                .First(item => item!["kind"]!.GetValue<string>() == "Weapon")!["id"]!["value"]!.GetValue<string>();
             player0["loadout"] = new JsonObject
             {
                 ["roleId"] = roleId,
@@ -197,7 +200,7 @@ public sealed class CharacterCollectionArchiveTests
                 ["currentWeaponId"] = "w01",
                 ["reserveWeaponId"] = "w02",
                 ["characterSkillInstanceIds"] = new JsonArray(skillId),
-                ["currentWeaponSkillInstanceIds"] = new JsonArray(),
+                ["currentWeaponSkillInstanceIds"] = new JsonArray(weaponSkillId),
                 ["reserveWeaponSkillInstanceIds"] = new JsonArray(),
                 ["characterInstanceId"] = characterId,
                 ["currentWeaponInstanceId"] = "legacy-current-weapon",
@@ -211,6 +214,7 @@ public sealed class CharacterCollectionArchiveTests
             var projected = Assert.Single(state!.CharacterCollection!.Characters,
                 character => character.CharacterInstanceId == characterId);
             Assert.Equal([skillId], projected.Loadout!.CharacterSkillInstanceIds);
+            Assert.Equal([weaponSkillId], projected.Loadout.CurrentWeaponSkillInstanceIds);
 
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
             Assert.Equal(8, migrated["schemaVersion"]!.GetValue<int>());
@@ -226,10 +230,12 @@ public sealed class CharacterCollectionArchiveTests
             Assert.StartsWith($"weapon:migrated:Player0:{characterId}:reserve:w02", migratedReserveWeaponId);
             var seatWeapons = migrated["seatWeaponInventories"]!.AsArray()
                 .Single(item => item!["owner"]!.GetValue<string>() == "Player0")!["instances"]!.AsArray();
-            Assert.Contains(seatWeapons, item => item!["instanceId"]!.GetValue<string>() == migratedCurrentWeaponId
-                && item["definitionId"]!.GetValue<string>() == "w01");
-            Assert.Contains(seatWeapons, item => item!["instanceId"]!.GetValue<string>() == migratedReserveWeaponId
-                && item["definitionId"]!.GetValue<string>() == "w02");
+            var currentWeapon = Assert.Single(seatWeapons, item => item!["instanceId"]!.GetValue<string>() == migratedCurrentWeaponId);
+            Assert.Equal("w01", currentWeapon!["definitionId"]!.GetValue<string>());
+            Assert.Equal(weaponSkillId, currentWeapon["skillSlotInstanceIds"]![0]!.GetValue<string>());
+            var reserveWeapon = Assert.Single(seatWeapons, item => item!["instanceId"]!.GetValue<string>() == migratedReserveWeaponId);
+            Assert.Equal("w02", reserveWeapon!["definitionId"]!.GetValue<string>());
+            Assert.Empty(composition["selection"]!["currentWeaponSkillInstanceIds"]!.AsArray());
         }
         finally
         {
