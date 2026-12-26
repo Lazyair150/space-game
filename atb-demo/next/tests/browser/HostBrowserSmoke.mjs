@@ -423,8 +423,9 @@ try {
         targetHighlighted: target?.classList.contains("flash") ?? false
       };
     })()`);
-    if (!causalFilterRecovery.targetVisible || !causalFilterRecovery.searchCleared ||
-        !causalFilterRecovery.categoryReset || !causalFilterRecovery.targetHighlighted) {
+    if (!causalFilterRecovery.targetVisible || !causalFilterRecovery.targetFocused ||
+        !causalFilterRecovery.searchCleared || !causalFilterRecovery.categoryReset ||
+        !causalFilterRecovery.targetHighlighted) {
       throw new Error("Causal navigation did not reveal a source event hidden by timeline filters: " + JSON.stringify(causalFilterRecovery));
     }
     console.log("Causal navigation recovered filtered source event: " + JSON.stringify(causalFilterRecovery));
