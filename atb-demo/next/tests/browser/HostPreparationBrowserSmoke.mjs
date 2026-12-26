@@ -778,6 +778,76 @@ try {
       throw new Error("Worldless role still renders resource-module controls instead of a single absent-domain state: " + worldlessResourceText);
     }
 
+    // A resource-enabled role may also legally have empty producer and workbench compositions.
+    clickTopTab("个体与组成");
+    clickSubTab("资源模块");
+    await sleep(350);
+    let resourceCard = [...document.querySelectorAll(".roster-slot")][1];
+    let producerSection = [...resourceCard.querySelectorAll(".loadout-section")]
+      .find(section => section.querySelector(".loadout-head b")?.textContent.startsWith("生产器"));
+    let clearProducers = [...(producerSection?.querySelectorAll("button") ?? [])].find(node => node.textContent.trim() === "清空");
+    if (!clearProducers) throw new Error("Resource-enabled character does not expose the producer clear operation.");
+    clearProducers.click();
+    await sleep(200);
+    resourceCard = [...document.querySelectorAll(".roster-slot")][1];
+    let workbenchSection = [...resourceCard.querySelectorAll(".loadout-section")]
+      .find(section => section.querySelector(".loadout-head b")?.textContent.startsWith("工作台"));
+    const clearWorkbenches = [...(workbenchSection?.querySelectorAll("button") ?? [])].find(node => node.textContent.trim() === "清空");
+    if (!clearWorkbenches) throw new Error("Resource-enabled character does not expose the workbench clear operation.");
+    clearWorkbenches.click();
+    await sleep(200);
+    resourceCard = [...document.querySelectorAll(".roster-slot")][1];
+    const emptyResourceText = resourceCard.textContent;
+    if (!emptyResourceText.includes("无生产器模块") || !emptyResourceText.includes("无工作台模块")) {
+      throw new Error("Empty producer/workbench compositions are not presented as legal absence states: " + emptyResourceText);
+    }
+    const saveEmptyResources = [...resourceCard.querySelectorAll("button")].find(node => node.textContent.trim() === "保存此槽位");
+    if (!saveEmptyResources || saveEmptyResources.disabled) throw new Error("Empty resource composition cannot be saved.");
+    saveEmptyResources.click();
+    deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      current = await (await fetch("/api/state")).json();
+      const saved = current.preparation?.view?.draftSlots?.[1];
+      if (saved && (saved.producers ?? []).length === 0 && (saved.workbenches ?? []).length === 0) break;
+      await sleep(100);
+    }
+    const emptyResourceSlot = current?.preparation?.view?.draftSlots?.[1];
+    if (!emptyResourceSlot || (emptyResourceSlot.producers ?? []).length !== 0 || (emptyResourceSlot.workbenches ?? []).length !== 0) {
+      throw new Error("Empty producer/workbench composition did not persist in the preparation projection: " + JSON.stringify(emptyResourceSlot));
+    }
+    console.log("Empty composition verified: a resource-enabled role saved zero producers and zero workbenches; a worldless role separately exposed no resource domain.");
+
+    // Empty order composition is valid for an owned skill instance, even when the character remains deployed.
+    clickTopTab("个体与组成");
+    clickSubTab("技能与订单");
+    await sleep(350);
+    let emptyOrderSkill = [...document.querySelectorAll(".loadout-item[data-skill-instance-id]")]
+      .find(card => card.querySelector(".skill-order-card"));
+    if (!emptyOrderSkill) throw new Error("No owned skill instance with an order was available for the empty-order test.");
+    const emptyOrderSkillId = emptyOrderSkill.dataset.skillInstanceId;
+    let deletedOrderCount = 0;
+    while (deletedOrderCount < 12) {
+      emptyOrderSkill = [...document.querySelectorAll(".loadout-item[data-skill-instance-id]")]
+        .find(card => card.dataset.skillInstanceId === emptyOrderSkillId);
+      const deleteOrder = [...(emptyOrderSkill?.querySelectorAll("button") ?? [])].find(node => node.textContent.trim() === "删除订单");
+      if (!deleteOrder) break;
+      deleteOrder.click();
+      deletedOrderCount++;
+      await sleep(300);
+    }
+    emptyOrderSkill = [...document.querySelectorAll(".loadout-item[data-skill-instance-id]")]
+      .find(card => card.dataset.skillInstanceId === emptyOrderSkillId);
+    if (!emptyOrderSkill?.textContent.includes("订单槽为空：尚未配置订单，技能当前不会触发。")) {
+      throw new Error("An owned skill instance with no orders is not shown as a legal empty order slot.");
+    }
+    current = await (await fetch("/api/state")).json();
+    const p0Library = current.preparation?.view?.characterSkillLibraries?.find(item => item.characterInstanceId === p0FirstCharacterId);
+    const persistedEmptyOrderSkill = p0Library?.instances?.find(item => item.instanceId === emptyOrderSkillId);
+    if (!persistedEmptyOrderSkill || (persistedEmptyOrderSkill.orders ?? []).length !== 0) {
+      throw new Error("Empty order configuration did not persist in the owned skill library: " + JSON.stringify(persistedEmptyOrderSkill));
+    }
+    console.log("Empty order slot verified: the skill instance remains owned and visible while its order list is genuinely empty.");
+
     // The newly created individual is unarmed and is deliberately assigned to P0 slot 0.
     // Switch to the no-unarmed ruleset so the first pending actor has no attack candidate.
     clickTopTab("环境与规则概念");
