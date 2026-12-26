@@ -991,10 +991,11 @@ internal sealed class PlayerCharacterCollectionStore
                 continue;
             }
 
-            var ids = (pair.Value.CharacterSkillInstanceIds ?? [])
-                .Concat(pair.Value.CurrentWeaponSkillInstanceIds ?? [])
-                .Concat(pair.Value.ReserveWeaponSkillInstanceIds ?? []);
-            foreach (var rawId in ids)
+            if ((pair.Value.CurrentWeaponSkillInstanceIds?.Count ?? 0) > 0
+                || (pair.Value.ReserveWeaponSkillInstanceIds?.Count ?? 0) > 0)
+                PreserveArchive("archive.composition.weaponSkillsEmbedded");
+
+            foreach (var rawId in pair.Value.CharacterSkillInstanceIds ?? [])
             {
                 if (string.IsNullOrWhiteSpace(rawId))
                 {
@@ -1002,10 +1003,26 @@ internal sealed class PlayerCharacterCollectionStore
                     continue;
                 }
                 var id = new SkillInstanceId(rawId);
-                if (!_skillInventories[host.Owner].Any(instance => instance.Id == id))
-                    PreserveArchive("archive.composition.skillMissing");
+                if (!_skillInventories[host.Owner].Any(instance => instance.Id == id && instance.Kind == SkillKind.Character))
+                    PreserveArchive("archive.composition.characterSkillMissingOrWrongKind");
                 if (!installed.Add(id))
                     PreserveArchive("archive.composition.skillInstalledMoreThanOnce");
+            }
+        }
+
+        foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
+        {
+            foreach (var weapon in _weaponInventories[owner].Instances)
+            {
+                foreach (var slot in weapon.Skills.Slots)
+                {
+                    if (slot.InstalledSkillId is not { } id)
+                        continue;
+                    if (!_skillInventories[owner].Any(instance => instance.Id == id && instance.Kind == SkillKind.Weapon))
+                        PreserveArchive("archive.weaponSkill.missingOrWrongKind");
+                    if (!installed.Add(id))
+                        PreserveArchive("archive.composition.skillInstalledMoreThanOnce");
+                }
             }
         }
     }
