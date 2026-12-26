@@ -1,4 +1,4 @@
-using AtbDuel.Authority.Preparation;
+using AtbDuel.Authority;
 using AtbDuel.Characters;
 using AtbDuel.Contracts;
 
