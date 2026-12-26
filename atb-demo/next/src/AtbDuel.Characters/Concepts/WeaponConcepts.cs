@@ -166,6 +166,14 @@ public sealed class WeaponLibrary
         return new WeaponLibrary(_instances.Values.Append(instance));
     }
 
+    public WeaponLibrary Replace(WeaponInstance instance)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        if (!_instances.ContainsKey(instance.Id))
+            throw new InvalidOperationException($"Weapon instance '{instance.Id}' does not exist.");
+        return new WeaponLibrary(_instances.Values.Select(existing => existing.Id == instance.Id ? instance : existing));
+    }
+
     public WeaponLibrary Remove(WeaponInstanceId id)
         => !_instances.ContainsKey(id)
             ? this
