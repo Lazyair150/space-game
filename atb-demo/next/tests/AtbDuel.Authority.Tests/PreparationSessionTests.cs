@@ -567,7 +567,7 @@ public sealed class PreparationSessionTests
         Assert.True(session.ConfigureSkillOrders(PlayerSide.Player0, session.Revision, secondScroll.Id.Value,
             [new SkillOrderInstance("o-second-instance", [new OrderRequirement(Wood, LiquidKind.Yang, 5)])]).Accepted);
 
-        var role = pack.Roles.First(item => item.SkillSlotCapacity >= 2);
+        var role = pack.Roles.First(item => item.SkillSlotCapacity >= 2 && item.World is not null);
         var weapon = pack.Weapons.First(w => role.WeaponCategories.Contains(w.Category, StringComparer.Ordinal));
         Assert.True(session.SetSlot(PlayerSide.Player0, session.Revision, 0, new PreparationSlotSelection(
             role.Id, 0, weapon.Id, weapon.Id,
