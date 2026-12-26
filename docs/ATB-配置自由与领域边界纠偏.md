@@ -171,7 +171,9 @@ ATB 应当是由多个独立概念对象和领域规则组成的系统，而不�
 
 ### 尚未完成的工作
 
-- [ ] 对资源域存在时，零容量/空能力集合等模块配置的编译与运行边界逐条核查；目前已验证这类配置可在准备阶段保存，但尚未把所有不可执行模块状态统一投影为明确的运行时诊断。
+- [x] 生产器零产量/零缓冲容量配置可作为显式配置完成领域创建、安装与编译；运行 tick 产生拥有者可见的阻塞诊断（`ProductionAmountZero` / `BufferCapacityZero`），不会静默消失。
+- [x] 生产器输出被资源域拒绝时保留缓冲资源，并投影 `ResourceDomainRejectedOutput` 诊断；相同阻塞原因持续期间抑制重复事件，成功交付后清除阻塞状态。
+- [ ] 工作台零容量/空形状/空接受液性集合的编译与运行边界仍待核查；不能以准备阶段保存成功代替编译验收。
 - [ ] 对运行时生产、工作台处理、订单交付的失败路径逐条核查，确保配置被保留且运行失败只产生运行结果/原因。
 - [ ] 核对订单从 SkillInstanceId + OrderId 到运行时模块身份的完整路径，补充同定义多实例的端到端运行测试。
 - [ ] 补充卷轴转移后，目标角色安装该卷轴并在运行时触发其原订单的端到端测试。
@@ -185,3 +187,13 @@ ATB 应当是由多个独立概念对象和领域规则组成的系统，而不�
 - 新增的“卷轴从角色 A 转移到角色 B，目标角色安装后在实战中交付原订单”端到端测试，原断言错误地要求所有行动候选都携带目标单位 ID。
 - 被选中的技能定义使用群体目标模式；群体/随机目标技能的正确候选是无目标候选，由运行时自行选择合法目标。单体技能才要求候选携带目标单位 ID。
 - 已在提交 `9d7e5ad89025b33c4c2e3064992f8b30a0c19037` 修正测试断言，保留实际运行行为不变。该提交的 Debug/Release、Host 浏览器 E2E、全量测试和独立性能验收仍以对应 GitHub Actions 结果为准。
+
+
+### 2026-12-26 生产器运行诊断补充
+
+- `ContentValidation.Validate(ProducerModuleDefinition)` 将零产量与零缓冲容量从结构错误调整为可保存配置；负数仍属于非法数据。
+- `CharacterDomain.AdvanceProducer` 在运行阶段报告 `ProductionAmountZero`、`BufferCapacityZero` 或 `ResourceDomainRejectedOutput`，不删除模块、不丢弃已缓冲输出。
+- 诊断通过拥有者域事件 `ProducerDeliveryBlocked` 的 `Detail` 字段进入 Web 的“状态与因果”时间线。
+- `ProducerModuleInstance.RuntimeBlockReason` 随事务 fork/adopt 复制，避免预览分支和已提交分支对运行状态产生不一致。
+- 回归测试：`OrderActionTests.Zero_output_producer_configuration_is_kept_but_reports_one_runtime_diagnostic`、`Producer_delivery_rejection_reports_runtime_reason_without_discarding_buffered_output`，以及 Authority 层准备编译后运行诊断验收。
+- 代码基线：`070483f2c451e0fe3731feba617ea1ed32cce8d2`；该提交的 CI 正在执行，完成状态以 GitHub Actions 为准。
