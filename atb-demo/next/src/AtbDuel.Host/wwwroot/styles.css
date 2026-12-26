@@ -611,12 +611,12 @@ textarea { width: 100%; min-height: 120px; resize: vertical; }
 .ontology-value { color: var(--ink-soft); font-size: 14px; line-height: 1.6; }
 .ontology-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-2); color: var(--muted); font-size: 12px; line-height: 1.6; }
 .ontology-meta .cause-link { color: var(--accent); border: 0; background: transparent; padding: 0 4px; }
-.ontology-intro { margin: 0; max-width: 78ch; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.ontology-intro { margin: 0; max-width: 78ch; color: var(--muted); font-size: 14px; line-height: 1.65; }
 .ontology-provenance { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--space-2); }
 .ontology-provenance-item { display: flex; min-width: 0; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
-.ontology-provenance-label { color: var(--muted); font-size: 11px; }
-.ontology-provenance-value { color: var(--ink-soft); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.ontology-provenance-label { color: var(--muted); font-size: 12px; }
+.ontology-provenance-value { color: var(--ink-soft); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .ontology-cause { border-color: var(--accent-soft); background: var(--accent-bg); }
-.ontology-cause .cause-link { align-self: flex-start; padding: 2px 0; border: 0; background: transparent; color: var(--accent); font-size: 13px; text-align: left; }
+.ontology-cause .cause-link { align-self: flex-start; padding: 2px 0; border: 0; background: transparent; color: var(--accent); font-size: 14px; text-align: left; }
 .ontology-event-timeline { border-left: 2px solid var(--line); padding-left: var(--space-3); margin-left: 4px; }
 .ontology-event-card { border-left: 3px solid var(--accent-soft); }
