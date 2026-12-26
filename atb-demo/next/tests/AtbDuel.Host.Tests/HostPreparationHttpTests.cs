@@ -1283,6 +1283,57 @@ public sealed class HostPreparationHttpTests
         Assert.Equal("order-stays-with-seat", Assert.Single(sourceRestored.Orders).Id);
     }
 
+    [Fact]
+    public async Task Equipped_armor_individual_cannot_be_deleted()
+    {
+        var archivePath = Path.Combine(Path.GetTempPath(), "atb-armor-equipped-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            using var host = await HostHttpTests.HostProcess.StartAsync(
+                fixtureMode: false, characterCollectionPath: archivePath);
+            using var client = host.Client;
+            var initial = await GetAsync<HostStateDto>(client, "/api/state");
+            var catalog = Assert.IsType<HostPreparationDto>(initial.Preparation);
+            var pick = ChooseRoster(initial, seatIndex: 0, reverseRoles: false)[0];
+            var created = await PostAsync<HostStateDto>(client, "/api/collection/armor/create", new
+            {
+                revision = catalog.View.Revision,
+                definitionId = catalog.Armors!.First().Id,
+            });
+            var armor = Assert.Single(created.CharacterCollection!.Armors!);
+            var equipped = await PostPreparationAsync(client, new
+            {
+                operation = "SetSlot",
+                revision = created.Preparation!.View.Revision,
+                slotIndex = pick.SlotIndex,
+                selection = new
+                {
+                    characterInstanceId = pick.CharacterInstanceId,
+                    roleId = pick.RoleId,
+                    cell = pick.Cell,
+                    currentWeaponId = (string?)null,
+                    reserveWeaponId = (string?)null,
+                    armorIds = new[] { armor.DefinitionId },
+                    armorInstanceIds = new[] { armor.InstanceId },
+                },
+            });
+            Assert.True(equipped.Accepted, equipped.Reject.ToString());
+            var deletion = await PostRawAsync(client, "/api/collection/armor/delete", new
+            {
+                revision = equipped.State.Preparation!.View.Revision,
+                armorInstanceId = armor.InstanceId,
+            });
+            Assert.Equal(HttpStatusCode.Conflict, deletion.Status);
+            Assert.Contains("still installed", deletion.Body, StringComparison.OrdinalIgnoreCase);
+            var after = await GetAsync<HostStateDto>(client, "/api/state");
+            Assert.Contains(after.CharacterCollection!.Armors!, item => item.InstanceId == armor.InstanceId);
+        }
+        finally
+        {
+            if (File.Exists(archivePath)) File.Delete(archivePath);
+        }
+    }
+
     private static Pick[] ChooseRoster(HostStateDto state, int seatIndex, bool reverseRoles)
     {
         var catalog = Assert.IsType<HostPreparationDto>(state.Preparation);
