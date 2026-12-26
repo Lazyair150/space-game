@@ -177,7 +177,8 @@ public sealed record HostOwnedWeaponDto(
     string Name,
     string Category,
     int SkillSlotCapacity,
-    IReadOnlyList<string> SkillInstanceIds);
+    IReadOnlyList<string> SkillInstanceIds,
+    WeaponInstanceProfile? Profile = null);
 
 public sealed class HostSkillInstanceCreateRequest
 {

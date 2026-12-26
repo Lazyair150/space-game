@@ -102,7 +102,7 @@ public sealed class CharacterCollectionArchiveTests
             var state = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
 
-            Assert.Equal(9, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Equal(10, migrated["schemaVersion"]!.GetValue<int>());
             Assert.Equal(
                 baseline.OrderBy(id => id, StringComparer.Ordinal),
                 state!.CharacterCollection!.Characters
@@ -162,7 +162,7 @@ public sealed class CharacterCollectionArchiveTests
                 inventory.Instances.Select(instance => instance.InstanceId).OrderBy(id => id, StringComparer.Ordinal));
 
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
-            Assert.Equal(9, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Equal(10, migrated["schemaVersion"]!.GetValue<int>());
             Assert.Null(migrated["characterSkillLibraries"]);
             Assert.Equal(2, migrated["seatSkillInventories"]!.AsArray().Count);
         }
@@ -262,6 +262,56 @@ public sealed class CharacterCollectionArchiveTests
 
             Assert.Equal(File.ReadAllText(path), tampered);
             Assert.NotEmpty(state!.CharacterCollection!.Characters);
+        }
+        finally
+        {
+            Delete(path);
+        }
+    }
+
+
+    [Fact]
+    public async Task Schema_nine_weapon_instances_migrate_individual_profiles_and_keep_skill_slots()
+    {
+        var path = NewPath("atb-weapon-profile-migration-");
+        try
+        {
+            await SeedArchiveAsync(path);
+            var node = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            node["schemaVersion"] = 9;
+            var weapons = node["seatWeaponInventories"]!.AsArray();
+            var player0 = weapons.Single(item => item!["owner"]!.GetValue<string>() == "Player0")!;
+            var weapon = player0["instances"]!.AsArray().FirstOrDefault();
+            if (weapon is null)
+            {
+                using var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
+                var state = await host.Client.GetFromJsonAsync<HostStateDto>("/api/state", JsonOptions, TestContext.Current.CancellationToken);
+                var created = await host.Client.PostAsJsonAsync("/api/weapon-instance/create",
+                    new HostWeaponInstanceCreateRequest { Revision = state!.Revision, DefinitionId = "w01" }, JsonOptions,
+                    TestContext.Current.CancellationToken);
+                Assert.True(created.IsSuccessStatusCode);
+                node = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+                node["schemaVersion"] = 9;
+                weapons = node["seatWeaponInventories"]!.AsArray();
+                player0 = weapons.Single(item => item!["owner"]!.GetValue<string>() == "Player0")!;
+                weapon = Assert.Single(player0["instances"]!.AsArray());
+            }
+
+            var instanceId = weapon!["instanceId"]!.GetValue<string>();
+            var definitionId = weapon["definitionId"]!.GetValue<string>();
+            var skillSlots = weapon["skillSlotInstanceIds"]?.DeepClone();
+            weapon.AsObject().Remove("profile");
+            File.WriteAllText(path, node.ToJsonString());
+
+            using var migratedHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
+            var migrated = JsonNode.Parse(File.ReadAllText(path))!;
+            Assert.Equal(10, migrated["schemaVersion"]!.GetValue<int>());
+            var persisted = migrated["seatWeaponInventories"]!.AsArray()
+                .SelectMany(item => item!["instances"]!.AsArray())
+                .Single(item => item!["instanceId"]!.GetValue<string>() == instanceId);
+            Assert.Equal(definitionId, persisted!["definitionId"]!.GetValue<string>());
+            Assert.NotNull(persisted["profile"]);
+            Assert.Equal(skillSlots?.ToJsonString(), persisted["skillSlotInstanceIds"]?.ToJsonString());
         }
         finally
         {

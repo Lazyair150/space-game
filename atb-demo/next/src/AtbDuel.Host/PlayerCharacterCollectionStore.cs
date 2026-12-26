@@ -29,7 +29,7 @@ internal sealed record PlayerOwnedCharacterProfile(
 /// </summary>
 internal sealed class PlayerCharacterCollectionStore
 {
-    private const int CurrentSchemaVersion = 9;
+    private const int CurrentSchemaVersion = 10;
 
     private sealed record PersistedDocument(
         int SchemaVersion,
@@ -45,12 +45,14 @@ internal sealed class PlayerCharacterCollectionStore
     private sealed record PersistedWeaponInstance(
         string InstanceId,
         string DefinitionId,
-        List<string?>? SkillSlotInstanceIds = null);
+        List<string?>? SkillSlotInstanceIds = null,
+        WeaponInstanceProfile? Profile = null);
     private sealed record PersistedSeatWeaponInventory(PlayerSide Owner, List<PersistedWeaponInstance> Instances);
     private sealed record WeaponInstanceSeed(
         WeaponInstanceId Id,
         WeaponDefinition Definition,
-        IReadOnlyList<string?> SkillSlotInstanceIds);
+        IReadOnlyList<string?> SkillSlotInstanceIds,
+        WeaponInstanceProfile? Profile = null);
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
@@ -164,7 +166,7 @@ internal sealed class PlayerCharacterCollectionStore
         foreach (var owner in new[] { PlayerSide.Player0, PlayerSide.Player1 })
         {
             var seeds = _weaponInventories[owner].Instances.Select(instance =>
-                new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillSlotIds(instance)));
+                new WeaponInstanceSeed(instance.Id, instance.Definition, GetWeaponSkillSlotIds(instance), instance.Profile));
             copy.RebuildWeaponInventory(owner, seeds);
         }
         copy._archivePreserved = _archivePreserved;
@@ -276,10 +278,11 @@ internal sealed class PlayerCharacterCollectionStore
             .Select(instance => new HostOwnedWeaponDto(
                 instance.Id.Value,
                 instance.Definition.Id,
-                instance.Definition.Name,
+                instance.Profile.Name,
                 instance.Definition.Category,
                 instance.Definition.SkillSlotCapacity,
-                GetWeaponSkillIds(instance)))
+                GetWeaponSkillIds(instance),
+                instance.Profile))
             .ToArray();
 
     public WeaponInstance CreateWeaponInstance(
@@ -544,7 +547,7 @@ internal sealed class PlayerCharacterCollectionStore
             SeedStarterCharacters();
             return;
         }
-        if (document.SchemaVersion is not (4 or 5 or 6 or 7 or 8 or CurrentSchemaVersion))
+        if (document.SchemaVersion is not (4 or 5 or 6 or 7 or 8 or 9 or CurrentSchemaVersion))
         {
             PreserveArchive($"archive.schema.unsupported:{document.SchemaVersion}");
             SeedStarterCharacters();
@@ -554,7 +557,8 @@ internal sealed class PlayerCharacterCollectionStore
         var migratedSkillInventorySchema = document.SchemaVersion < 6;
         var migratedCompositionSchema = document.SchemaVersion < 7;
         var migratedWeaponInventorySchema = document.SchemaVersion < 8;
-        var migratedWeaponSkillSchema = document.SchemaVersion < CurrentSchemaVersion;
+        var migratedWeaponSkillSchema = document.SchemaVersion < 9;
+        var migratedWeaponProfileSchema = document.SchemaVersion < CurrentSchemaVersion;
 
         foreach (var character in document.Characters)
         {
@@ -742,7 +746,8 @@ internal sealed class PlayerCharacterCollectionStore
                     seeds.Add(new WeaponInstanceSeed(
                         new WeaponInstanceId(weapon.InstanceId),
                         definition,
-                        weapon.SkillSlotInstanceIds ?? []));
+                        weapon.SkillSlotInstanceIds ?? [],
+                        weapon.Profile ?? WeaponInstanceProfile.FromDefinition(definition)));
                 }
                 try
                 {
@@ -795,7 +800,7 @@ internal sealed class PlayerCharacterCollectionStore
         ValidateCompositionSkillReferences();
         ValidateCompositionWeaponReferences();
         ReconcileSkillInventories();
-        if ((migratedProfileSchema || migratedSkillInventorySchema || migratedCompositionSchema || migratedWeaponInventorySchema || migratedWeaponSkillSchema) && !_archivePreserved)
+        if ((migratedProfileSchema || migratedSkillInventorySchema || migratedCompositionSchema || migratedWeaponInventorySchema || migratedWeaponSkillSchema || migratedWeaponProfileSchema) && !_archivePreserved)
             Save();
     }
 
@@ -881,7 +886,7 @@ internal sealed class PlayerCharacterCollectionStore
         SkillInstallationRegistry registry,
         SkillLibrary inventory)
     {
-        var instance = new WeaponInstance(seed.Id, seed.Definition, registry);
+        var instance = new WeaponInstance(seed.Id, seed.Definition, registry, seed.Profile);
         if (seed.SkillSlotInstanceIds.Count > instance.Skills.Capacity)
             throw new InvalidOperationException($"Weapon '{seed.Id}' has more skill assignments than its slot capacity.");
         for (var index = 0; index < seed.SkillSlotInstanceIds.Count; index++)
@@ -1163,7 +1168,8 @@ internal sealed class PlayerCharacterCollectionStore
                     .Select(instance => new PersistedWeaponInstance(
                         instance.Id.Value,
                         instance.Definition.Id,
-                        instance.Skills.Slots.Select(slot => slot.InstalledSkillId?.Value).ToList()))
+                        instance.Skills.Slots.Select(slot => slot.InstalledSkillId?.Value).ToList(),
+                        instance.Profile))
                     .ToList()))
                 .ToList());
         var temporaryPath = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
