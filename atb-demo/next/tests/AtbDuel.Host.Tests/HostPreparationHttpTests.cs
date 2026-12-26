@@ -1189,7 +1189,7 @@ public sealed class HostPreparationHttpTests
         var sourceCollection = Assert.IsType<HostCharacterCollectionDto>(initial.CharacterCollection);
         Assert.Equal(PlayerSide.Player0, sourceCollection.Owner);
 
-        var transferRole = catalog.Roles.Last(role => role.WeaponCategories.Count >= 2);
+        var transferRole = catalog.Roles.Last(role => role.World is not null && role.WeaponCategories.Count >= 2);
         var created = await PostAsync<HostStateDto>(client, "/api/collection/create", new
         {
             roleId = transferRole.Id,
@@ -1197,6 +1197,28 @@ public sealed class HostPreparationHttpTests
         });
         var candidate = Assert.Single(created.CharacterCollection!.Characters,
             character => character.Name == "跨席位同一角色个体");
+        var candidateId = candidate.CharacterInstanceId;
+        var candidateProfile = Assert.IsType<CharacterInstanceProfile>(candidate.Profile);
+        var candidateResourceProfile = Assert.IsType<CharacterResourceProfile>(candidateProfile.ResourceWorld);
+        var candidateJarStocks = new[]
+        {
+            new CharacterJarStock(catalog.Shapes[0].Id, LiquidKind.Yin, 1),
+        };
+        created = await PostAsync<HostStateDto>(client, "/api/collection/profile", new HostCharacterProfileUpdateRequest
+        {
+            Revision = created.Preparation!.View.Revision,
+            CharacterInstanceId = candidateId,
+            Profile = candidateProfile with
+            {
+                ResourceWorld = candidateResourceProfile with
+                {
+                    ResourceZoneInitialCapacity = Math.Max(1, candidateResourceProfile.ResourceZoneInitialCapacity),
+                    JarStocks = candidateJarStocks,
+                },
+            },
+        });
+        candidate = Assert.Single(created.CharacterCollection!.Characters,
+            character => character.CharacterInstanceId == candidateId);
         var armorCreated = await PostAsync<HostStateDto>(client, "/api/collection/armor/create", new
         {
             revision = created.Preparation!.View.Revision,
@@ -1279,6 +1301,7 @@ public sealed class HostPreparationHttpTests
         Assert.Equal(candidate.RoleId, received.RoleId);
         Assert.Equal(candidate.Name, received.Name);
         Assert.Null(received.Loadout);
+        Assert.Equal(candidateJarStocks, received.Profile!.ResourceWorld!.JarStocks);
 
         var receivingInventory = locked0.State.Preparation.View.SkillInventory!;
         Assert.Equal(PlayerSide.Player1, receivingInventory.Owner);
@@ -1331,6 +1354,9 @@ public sealed class HostPreparationHttpTests
         var imported = await PostAsync<HostStateDto>(client, "/api/session/import", transcript);
         Assert.NotNull(imported.View);
         Assert.Equal(began.State.View!.Battle.Revision, imported.View!.Battle.Revision);
+        var replayedCandidate = Assert.Single(imported.CharacterCollection!.Characters,
+            character => character.CharacterInstanceId == candidateId);
+        Assert.Equal(candidateJarStocks, replayedCandidate.Profile!.ResourceWorld!.JarStocks);
         Assert.Equal(transcript.Digest, (await GetAsync<HostTranscriptDto>(client, "/api/session/export")).Digest);
 
         var forgedTransferOperations = transcript.Operations
