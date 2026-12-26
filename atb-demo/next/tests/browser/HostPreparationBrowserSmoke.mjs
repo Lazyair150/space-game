@@ -429,6 +429,21 @@ try {
   if (installed.currentWeaponId !== weapons.current || installed.characterInstanceId !== createdCharacter.id) throw new Error("Skill installation changed the character or weapon identity: " + JSON.stringify(installed));
   console.log("Skill installation persisted: " + skills.installedSkillInstanceId + " in slot " + skills.installedGroup + ".");
 
+  const deployedTransferState = await evaluate(`(async () => {
+    ${helpers}
+    clickTopTab("我的角色个体库");
+    await sleep(400);
+    const card = [...document.querySelectorAll(".character-owned-card")]
+      .find(node => node.textContent.includes(${JSON.stringify(createdCharacter.id)}));
+    const transfer = [...(card?.querySelectorAll("button") ?? [])]
+      .find(node => node.textContent.includes("移交至玩家二"));
+    return { found: !!transfer, disabled: transfer?.disabled ?? null };
+  })()`);
+  if (!deployedTransferState.found || deployedTransferState.disabled !== true) {
+    throw new Error("A character still deployed in the active roster must not be transferable: " + JSON.stringify(deployedTransferState));
+  }
+  await evaluate(`(() => { ${helpers} clickTopTab("个体与组成"); clickSubTab("技能与订单"); })()`);
+
   // ---- 10. Locking stays gated on every character having a battlefield position. ----
   const lockBeforeFormation = await evaluate(`(() => [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家一阵容"))?.disabled ?? null)()`);
   if (lockBeforeFormation !== true) throw new Error("A character team must not lock before every character receives a battlefield position.");
