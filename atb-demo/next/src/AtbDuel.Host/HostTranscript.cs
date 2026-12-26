@@ -108,7 +108,7 @@ internal sealed class HostTranscript
                 "collection.skill.delete",
                 SkillInstanceId: instance.Id.Value,
                 SkillInstance: instance,
-                SkillInventoryOwner: owner));
+                Seat: owner));
         }
     }
 
