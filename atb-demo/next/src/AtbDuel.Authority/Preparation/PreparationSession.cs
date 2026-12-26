@@ -920,7 +920,7 @@ public sealed class PreparationSession
                                 domainId,
                                 effectiveRole,
                                 _content.Shapes,
-                                resourceAcceptedLiquids: [role.World.Liquid]),
+                                resourceAcceptedLiquids: [effectiveRole.World.Liquid]),
                     });
                 }
             }
@@ -949,7 +949,7 @@ public sealed class PreparationSession
                 // resource domain may still own and persist them, but there is no runtime domain
                 // into which they can be installed. Keep the configuration in the collection and
                 // omit only the unavailable runtime projection; do not fail the whole match compile.
-                if (_roles[selection.RoleId].World is not null)
+                if (effectiveRole.World is not null)
                 {
                     foreach (var item in selection.Producers
                         .OrderBy(p => p.Definition.DefinitionId, StringComparer.Ordinal)
