@@ -1032,16 +1032,46 @@ try {
     if (!worldlessResourceText.includes("当前角色没有资源域") || worldlessAdds.length !== 2) {
       throw new Error("Worldless role must show independent producer/workbench configuration controls while identifying the absent runtime domain: " + worldlessResourceText);
     }
-    for (const add of worldlessAdds) {
-      const select = add.querySelector("select");
-      const action = add.querySelector("button");
+    for (const label of ["生产器", "工作台"]) {
+      worldlessCard = [...document.querySelectorAll(".roster-slot")][0];
+      const section = [...worldlessCard.querySelectorAll(".loadout-section")]
+        .find(item => item.querySelector(".loadout-head b")?.textContent.startsWith(label));
+      const add = section?.querySelector(".library-add");
+      const select = add?.querySelector("select");
+      const action = add?.querySelector("button");
       if (!select?.options.length || !action || action.disabled) {
-        throw new Error("Worldless role cannot add an independent resource module from its library.");
+        throw new Error("Worldless role cannot add an independent " + label + " module from its library.");
       }
       select.selectedIndex = 0;
       action.click();
       await sleep(150);
-      worldlessCard = [...document.querySelectorAll(".roster-slot")][0];
+    }
+    worldlessCard = [...document.querySelectorAll(".roster-slot")][0];
+    const producerSectionForIdentity = [...worldlessCard.querySelectorAll(".loadout-section")]
+      .find(item => item.querySelector(".loadout-head b")?.textContent.startsWith("生产器"));
+    const producerRowForIdentity = producerSectionForIdentity?.querySelector(".loadout-item");
+    const oldProducerKey = producerRowForIdentity?.querySelector("strong")?.textContent.replace(/^实例 /, "");
+    const deleteProducer = [...(producerRowForIdentity?.querySelectorAll("button") ?? [])]
+      .find(node => node.textContent.trim() === "删除此生产器");
+    if (!oldProducerKey || !deleteProducer) throw new Error("Could not locate the configured producer instance identity.");
+    deleteProducer.click();
+    await sleep(150);
+    worldlessCard = [...document.querySelectorAll(".roster-slot")][0];
+    const producerAdd = [...worldlessCard.querySelectorAll(".loadout-section")]
+      .find(item => item.querySelector(".loadout-head b")?.textContent.startsWith("生产器"))
+      ?.querySelector(".library-add");
+    const producerSelect = producerAdd?.querySelector("select");
+    const producerAddButton = producerAdd?.querySelector("button");
+    if (!producerSelect?.options.length || !producerAddButton) throw new Error("Could not recreate a producer after deleting its previous instance.");
+    producerSelect.selectedIndex = 0;
+    producerAddButton.click();
+    await sleep(150);
+    worldlessCard = [...document.querySelectorAll(".roster-slot")][0];
+    const newProducerKey = [...worldlessCard.querySelectorAll(".loadout-section")]
+      .find(item => item.querySelector(".loadout-head b")?.textContent.startsWith("生产器"))
+      ?.querySelector(".loadout-item strong")?.textContent.replace(/^实例 /, "");
+    if (!newProducerKey || newProducerKey === oldProducerKey) {
+      throw new Error("A deleted producer instance key was reused for a new module instance.");
     }
     const saveWorldlessModules = [...worldlessCard.querySelectorAll("button")].find(node => node.textContent.trim() === "保存此槽位");
     if (!saveWorldlessModules || saveWorldlessModules.disabled) {
