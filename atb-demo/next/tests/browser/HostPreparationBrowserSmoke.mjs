@@ -640,6 +640,10 @@ try {
     ${helpers}
     const p0FirstCharacterId = ${JSON.stringify(createdCharacter.id)};
     const p1CharacterId = ${JSON.stringify(oneVsOne.p1CharacterId)};
+    if (document.querySelector("#replayDialog")?.open) {
+      document.querySelector("#closeReplayDialogBtn")?.click();
+      await sleep(150);
+    }
     const replayTab = document.querySelector('[data-battle-tab="replay"]');
     if (!replayTab) throw new Error("Replay/session workspace tab is missing after the 1v1 battle.");
     replayTab.click();
