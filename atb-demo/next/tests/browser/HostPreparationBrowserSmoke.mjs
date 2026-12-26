@@ -417,8 +417,8 @@ try {
   if (lockAfterFormation !== false) throw new Error("Completing formation did not enable the seat lock control.");
 
   // ---- 12. Complete a true 1v1 preparation through the browser and compile it into battle. ----
-  const oneVsOne = await evaluate(\`(async () => {
-    \${helpers}
+  const oneVsOne = await evaluate(`(async () => {
+    ${helpers}
     clickTopTab("环境与规则概念");
     await sleep(400);
     const battlefieldCard = [...document.querySelectorAll(".concept-card")]
@@ -462,7 +462,7 @@ try {
     p0Lock.click();
     await sleep(500);
     const handoffText = document.querySelector("#prepRoot")?.textContent ?? "";
-    if (!handoffText.includes("请把设备交给玩家二") || handoffText.includes(\${JSON.stringify(uniqueCharacterName)})) {
+    if (!handoffText.includes("请把设备交给玩家二") || handoffText.includes(${JSON.stringify(uniqueCharacterName)})) {
       throw new Error("Player 0 private composition was not hidden at the handoff boundary.");
     }
     const resume = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("我是玩家二，开始编成"));
@@ -566,10 +566,10 @@ try {
       player0Count: units.filter(unit => unit.side === "Player0").length,
       player1Count: units.filter(unit => unit.side === "Player1").length,
       cells: units.map(unit => unit.cell),
-      p0CharacterId: \${JSON.stringify(createdCharacter.id)},
+      p0CharacterId: ${JSON.stringify(createdCharacter.id)},
       p1CharacterId: p1Character.characterInstanceId
     };
-  })()\`);
+  })()`);
   if (oneVsOne.battlefield !== "duo" || oneVsOne.unitCount !== 2 || oneVsOne.player0Count !== 1 || oneVsOne.player1Count !== 1) {
     throw new Error("Full 1v1 preparation did not compile one unit per seat: " + JSON.stringify(oneVsOne));
   }
