@@ -603,7 +603,7 @@ try {
     const p1Character = p1State.characterCollection?.characters?.find(item =>
       item.characterInstanceId === ${JSON.stringify(transferCandidate.id)}) ?? null;
     if (!p1Character) throw new Error("Player 1 did not receive the exact transferred character individual.");
-    if (p1State.characterCollection?.owner !== "Player1" || p1Character.roleId !== transferCandidate.roleId) {
+    if (p1State.characterCollection?.owner !== "Player1" || p1Character.roleId !== ${JSON.stringify(transferCandidate.roleId)}) {
       throw new Error("Cross-seat transfer changed the owner or role prototype: " + JSON.stringify({ owner: p1State.characterCollection?.owner, character: p1Character }));
     }
     const receivedCard = [...document.querySelectorAll(".character-owned-card")]
