@@ -829,7 +829,7 @@ try {
       phaseGraphId: battleState.concepts?.ids?.phaseGraph
     };
   })()`);
-  if (oneVsOne.battlefield !== "duo" || oneVsOne.unitCount !== 2 || oneVsOne.player0Count !== 1 || oneVsOne.player1Count !== 1) {
+  if (oneVsOne.battlefield !== "duel" || oneVsOne.unitCount !== 2 || oneVsOne.player0Count !== 1 || oneVsOne.player1Count !== 1) {
     throw new Error("Full 1v1 preparation did not compile one unit per seat: " + JSON.stringify(oneVsOne));
   }
   if (new Set(oneVsOne.cells).size !== 2 || oneVsOne.p0CharacterId === oneVsOne.p1CharacterId) {
