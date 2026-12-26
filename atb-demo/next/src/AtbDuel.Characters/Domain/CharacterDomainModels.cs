@@ -51,6 +51,12 @@ public sealed class ProducerModuleInstance : ModuleInstance
 
     /// <summary>Produced units waiting for delivery (bounded by the definition's buffer capacity).</summary>
     public int Buffered { get; internal set; }
+
+    /// <summary>
+    /// Last runtime reason this producer could not make progress. It suppresses duplicate
+    /// diagnostics while the same blocking condition persists; a successful delivery clears it.
+    /// </summary>
+    public string? RuntimeBlockReason { get; internal set; }
 }
 
 public sealed class WorkbenchModuleInstance : ModuleInstance
@@ -257,7 +263,8 @@ public sealed record ResourceDeliveredEvent(
 public sealed record ProducerDeliveryBlockedEvent(
     int Sequence,
     ModuleInstanceId Module,
-    int Buffered) : DomainEvent(Sequence);
+    int Buffered,
+    string Reason) : DomainEvent(Sequence);
 
 public sealed record OrderMonitorRefreshedEvent(
     int Sequence,
