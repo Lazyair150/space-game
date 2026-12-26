@@ -608,7 +608,16 @@ public sealed class PreparationSessionTests
             }
         }
 
-        Assert.NotNull(runtimeCandidate);
+        if (runtimeCandidate is null)
+        {
+            var finalView = compiled.GetView(ViewerScope.Spectator);
+            var ownerView = compiled.GetView(ViewerScope.Player0).OwnUnits?.SingleOrDefault();
+            throw new InvalidOperationException(
+                "Transferred order never became an action candidate. "
+                + $"PendingUnit={finalView.Battle.PendingUnitId}; "
+                + $"P0Readouts={AuthorityFixtures.Json(ownerView?.Domain?.Readouts)}; "
+                + $"Candidates={AuthorityFixtures.Json(compiled.GetActionCandidates(PlayerSide.Player0))}");
+        }
         var delivered = compiled.SubmitIntent(
             PlayerSide.Player0,
             AuthorityFixtures.PlanIntent(
