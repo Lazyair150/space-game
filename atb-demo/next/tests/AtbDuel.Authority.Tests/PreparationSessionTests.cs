@@ -350,7 +350,7 @@ public sealed class PreparationSessionTests
         var otherWeapon = pack.Weapons.First(item => otherRole.WeaponCategories.Contains(item.Category, StringComparer.Ordinal));
         var otherLiquid = role.World!.Liquid == LiquidKind.Yin ? LiquidKind.Yang : LiquidKind.Yin;
         var producer = pack.ProducerLibrary!.First(item => item.OutputKind == ProducerOutputKind.Liquid)
-            with { Liquid = otherLiquid };
+            with { Liquid = otherLiquid, AmountPerCycle = 0, BufferCapacity = 0 };
         var shape = otherRole.World!.Shape;
         var workbench = pack.WorkbenchLibrary!.First() with
         {
@@ -399,6 +399,17 @@ public sealed class PreparationSessionTests
         Assert.Equal([shape], savedWorkbenches.Single().Definition.MainShapes);
         Assert.Equal([otherLiquid], savedWorkbenches.Single().Definition.AcceptedLiquids);
         Assert.Equal(otherLiquid, savedWorkbenches.Single().Definition.StoredLiquidType);
+
+        // Zero-capacity production is a legal configuration, not a preparation/compile error.
+        // The installed instance remains visible and reports its inability only after runtime starts.
+        AuthorityFixtures.Begin(authority, "zero-capacity-producer-start");
+        AuthorityFixtures.Advance(authority);
+        var runtimeOwner = authority.GetView(ViewerScope.Player0).OwnUnits!.Single();
+        Assert.Contains(runtimeOwner.Domain!.Modules, item =>
+            item.DefinitionId == producer.DefinitionId && item.Installed);
+        Assert.Contains(runtimeOwner.Domain.DomainEvents, item =>
+            item.Kind == ProjectedDomainEventKind.ProducerDeliveryBlocked
+            && item.Detail == "BufferCapacityZero");
     }
 
     [Fact]
