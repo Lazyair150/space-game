@@ -296,6 +296,62 @@ try {
   }
   console.log("Browser workspace navigation passed: battle, owner domain, telemetry, event timeline and replay.");
 
+  const spectatorResponse = await fetch(baseUrl + "/api/state?viewer=Spectator", { cache: "no-store" });
+  if (!spectatorResponse.ok) throw new Error("Spectator state endpoint returned HTTP " + spectatorResponse.status + ": " + await spectatorResponse.text());
+  const spectatorState = await spectatorResponse.json();
+  const spectatorEvents = spectatorState.events ?? [];
+  if (spectatorState.view?.viewer !== "Spectator" ||
+      (spectatorState.view?.ownUnits ?? []).length !== 0 ||
+      spectatorState.characterCollection != null ||
+      (spectatorState.availableActions ?? []).length !== 0 ||
+      spectatorState.awaitingHuman ||
+      spectatorState.telemetry?.viewer !== "Spectator") {
+    throw new Error("Spectator projection contains owner-only data or actionable controls: " + JSON.stringify({
+      viewer: spectatorState.view?.viewer,
+      ownUnits: spectatorState.view?.ownUnits?.length,
+      characterCollection: spectatorState.characterCollection,
+      actions: spectatorState.availableActions,
+      awaitingHuman: spectatorState.awaitingHuman,
+      telemetryViewer: spectatorState.telemetry?.viewer
+    }));
+  }
+  for (let index = 0; index < spectatorEvents.length; index++) {
+    if (spectatorEvents[index].sequence !== index + 1) throw new Error("Spectator event sequence contains a privacy-revealing gap.");
+  }
+  if (spectatorState.telemetry?.publicRevision !== hostState.telemetry?.publicRevision) {
+    throw new Error("Read-only spectator projection changed the public revision.");
+  }
+  console.log("Spectator projection verified: public units/events only, no owner collection or action candidates, contiguous public sequence, unchanged public revision.");
+
+  const spectatorUi = await evaluate(`(async () => {
+    const button = document.querySelector("#togglePublicViewBtn");
+    if (!button || button.hidden) throw new Error("Public spectator view toggle is missing from the active battle header.");
+    button.click();
+    let deadline = Date.now() + 5000;
+    while (Date.now() < deadline && !document.querySelector("#viewerPill")?.textContent.includes("公开观战")) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    const publicViewer = document.querySelector("#viewerPill")?.textContent ?? "";
+    const publicReadOnly = document.querySelector("#newGameBtn")?.disabled === true
+      && document.querySelector("#autoTickBtn")?.disabled === true
+      && [...document.querySelectorAll("#actionPanel button")].every(node => node.disabled);
+    const publicBoardVisible = document.querySelectorAll("#board .unit").length > 0;
+    if (!publicViewer.includes("公开观战") || !publicReadOnly || !publicBoardVisible) {
+      throw new Error("Spectator UI did not become a visible read-only public battle: " + JSON.stringify({ publicViewer, publicReadOnly, publicBoardVisible }));
+    }
+    button.click();
+    deadline = Date.now() + 5000;
+    while (Date.now() < deadline && !document.querySelector("#viewerPill")?.textContent.includes("玩家")) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    const seatViewer = document.querySelector("#viewerPill")?.textContent ?? "";
+    if (!seatViewer.includes("玩家") || document.querySelector("#newGameBtn")?.disabled) {
+      throw new Error("Returning from spectator mode did not restore the active seat view: " + seatViewer);
+    }
+    return { publicViewer, seatViewer, publicReadOnly, publicBoardVisible };
+  })()`);
+  console.log("Spectator UI toggle passed: " + JSON.stringify(spectatorUi));
+
 
   const replayResponse = await fetch(baseUrl + "/api/replay", { cache: "no-store" });
   if (!replayResponse.ok) throw new Error("Read-only replay endpoint returned HTTP " + replayResponse.status + ": " + await replayResponse.text());
