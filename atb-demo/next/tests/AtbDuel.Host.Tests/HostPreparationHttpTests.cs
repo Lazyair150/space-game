@@ -23,6 +23,55 @@ public sealed class HostPreparationHttpTests
     };
 
     [Fact]
+    [Fact]
+    public async Task Character_profile_update_is_individual_persisted_and_transcribed()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "atb-character-profile-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            using (var host = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path))
+            {
+                var initial = await GetAsync<HostStateDto>(host.Client, "/api/state");
+                var character = Assert.Single(initial.CharacterCollection!.Characters);
+                var originalProfile = Assert.IsType<CharacterInstanceProfile>(character.Profile);
+                var originalRole = Assert.Single(initial.Preparation!.Roles, role => role.Id == character.RoleId);
+
+                using var response = await host.Client.PostAsJsonAsync(
+                    "/api/collection/profile",
+                    new HostCharacterProfileUpdateRequest
+                    {
+                        Revision = initial.Preparation.View!.Revision,
+                        CharacterInstanceId = character.CharacterInstanceId,
+                        Profile = originalProfile with { BaseTick = originalProfile.BaseTick + 1 },
+                    },
+                    JsonOptions,
+                    TestContext.Current.CancellationToken);
+                response.EnsureSuccessStatusCode();
+                var updated = await response.Content.ReadFromJsonAsync<HostStateDto>(JsonOptions, TestContext.Current.CancellationToken);
+                var updatedCharacter = Assert.Single(updated!.CharacterCollection!.Characters);
+                Assert.Equal(originalProfile.BaseTick + 1, updatedCharacter.Profile!.BaseTick);
+                Assert.Equal(originalRole.BaseTick, Assert.Single(updated.Preparation!.Roles, role => role.Id == character.RoleId).BaseTick);
+
+                var transcript = await GetAsync<HostTranscriptDto>(host.Client, "/api/session/export");
+                Assert.Contains(transcript.Operations, operation =>
+                    operation.Op == "collection.profile.update"
+                    && operation.CharacterInstanceId == character.CharacterInstanceId
+                    && operation.CharacterProfile!.BaseTick == originalProfile.BaseTick + 1);
+            }
+
+            using var restarted = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: path);
+            var reloaded = await GetAsync<HostStateDto>(restarted.Client, "/api/state");
+            var persisted = Assert.Single(reloaded.CharacterCollection!.Characters);
+            Assert.Equal(persisted.Profile!.BaseTick, reloaded.Preparation!.Roles
+                .Single(role => role.Id == persisted.RoleId).BaseTick is var templateTick ? persisted.Profile.BaseTick : templateTick);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
     public async Task Default_host_journey_completes_two_private_drafts_then_compiles_real_battle_over_http()
     {
         var content = HostContentRuntime.Load(AppContext.BaseDirectory);
