@@ -216,6 +216,48 @@ public sealed class LocalDuelService : IDisposable
         }
     }
 
+    public HostStateDto TransferSkillInstance(HostSkillInstanceTransferRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_gate)
+        {
+            if (_preparation is null || _preparation.Stage is not (PreparationStage.PreparingPlayer0 or PreparationStage.PreparingPlayer1))
+                throw new InvalidOperationException("Skill scrolls can only be transferred during preparation.");
+            if (request.Revision is not { } revision || revision != _preparation.Revision)
+                throw new InvalidOperationException("Preparation revision is stale.");
+
+            var owner = ActivePreparationSeat();
+            if (string.IsNullOrWhiteSpace(request.SourceCharacterInstanceId)
+                || string.IsNullOrWhiteSpace(request.TargetCharacterInstanceId)
+                || string.Equals(request.SourceCharacterInstanceId, request.TargetCharacterInstanceId, StringComparison.Ordinal)
+                || !_characterCollection.TryGet(owner, request.SourceCharacterInstanceId, out _)
+                || !_characterCollection.TryGet(owner, request.TargetCharacterInstanceId, out _))
+                throw new InvalidOperationException("Both source and target characters must belong to the active player's collection.");
+
+            var skillId = new SkillInstanceId(request.SkillInstanceId);
+            if (!_characterCollection.TryGetCharacterSkillLibrary(request.SourceCharacterInstanceId, out var sourceLibrary)
+                || !_characterCollection.TryGetCharacterSkillLibrary(request.TargetCharacterInstanceId, out var targetLibrary)
+                || !sourceLibrary.Contains(skillId)
+                || targetLibrary.Contains(skillId))
+                throw new InvalidOperationException("The selected skill scroll is not held by the source character or is already held by the target.");
+
+            var result = _preparation.TransferSkillInstance(
+                owner,
+                revision,
+                request.SourceCharacterInstanceId,
+                request.TargetCharacterInstanceId,
+                request.SkillInstanceId);
+            if (!result.Accepted)
+                throw new InvalidOperationException($"Skill scroll transfer was rejected: {result.Reject}");
+
+            _characterCollection.TransferSkillInstance(
+                request.SourceCharacterInstanceId,
+                request.TargetCharacterInstanceId,
+                skillId);
+            return Snapshot();
+        }
+    }
+
     public HostCharacterTransferResponse TransferCharacter(HostCharacterTransferRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
