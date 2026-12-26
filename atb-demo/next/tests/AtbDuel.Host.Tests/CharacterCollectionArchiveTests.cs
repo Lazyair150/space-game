@@ -162,7 +162,7 @@ public sealed class CharacterCollectionArchiveTests
                 inventory.Instances.Select(instance => instance.InstanceId).OrderBy(id => id, StringComparer.Ordinal));
 
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
-            Assert.Equal(8, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Equal(9, migrated["schemaVersion"]!.GetValue<int>());
             Assert.Null(migrated["characterSkillLibraries"]);
             Assert.Equal(2, migrated["seatSkillInventories"]!.AsArray().Count);
         }
@@ -217,7 +217,7 @@ public sealed class CharacterCollectionArchiveTests
             Assert.Equal([weaponSkillId], projected.Loadout.CurrentWeaponSkillInstanceIds);
 
             var migrated = JsonNode.Parse(File.ReadAllText(path))!;
-            Assert.Equal(8, migrated["schemaVersion"]!.GetValue<int>());
+            Assert.Equal(9, migrated["schemaVersion"]!.GetValue<int>());
             Assert.Null(migrated["characters"]!.AsArray()
                 .Single(item => item!["characterInstanceId"]!.GetValue<string>() == characterId)!["loadout"]);
             var composition = Assert.Single(migrated["compositions"]!.AsArray());
