@@ -474,7 +474,7 @@ try {
     if (!formationSelect) throw new Error("Player 0 formation selector disappeared after selecting the 1v1 battlefield.");
     const p0BeforeFormation = await (await fetch("/api/state")).json();
     const currentP0Cell = p0BeforeFormation.preparation?.view?.draftSlots?.[0]?.cell;
-    let p0Option = [...formationSelect.options].find(option => option.value && !option.disabled && Number(option.value) === 2)
+    let p0Option = [...formationSelect.options].find(option => option.value && !option.disabled && Number(option.value) === 3)
       ?? [...formationSelect.options].find(option => option.value && !option.disabled && Number(option.value) === currentP0Cell)
       ?? [...formationSelect.options].find(option => option.value && !option.disabled);
     if (!p0Option) throw new Error("Player 0 has no legal position on the selected battlefield.");
@@ -591,8 +591,17 @@ try {
       if (current.preparation?.view?.draftSlots?.[0]?.cell === p1Cell) break;
       await sleep(100);
     }
-    const p1Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家二阵容"));
-    if (!p1Lock || p1Lock.disabled) throw new Error("Player 1 cannot lock the completed 1v1 roster.");
+    let p1Lock = null;
+    deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      p1Lock = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("锁定玩家二阵容"));
+      if (p1Lock && !p1Lock.disabled) break;
+      await sleep(100);
+    }
+    if (!p1Lock || p1Lock.disabled) {
+      const latest = await (await fetch("/api/state")).json();
+      throw new Error("Player 1 cannot lock the completed 1v1 roster: " + JSON.stringify({ slot: latest.preparation?.view?.draftSlots?.[0], stage: latest.preparation?.view?.stage, p1LockText: p1Lock?.textContent, p1LockDisabled: p1Lock?.disabled }));
+    }
     p1Lock.click();
     await sleep(500);
     const begin = [...document.querySelectorAll("#prepRoot button")].find(node => node.textContent.includes("开始真实战斗"));
@@ -976,7 +985,11 @@ try {
       const card = [...document.querySelectorAll(".formation-slot")][index];
       if (!card) throw new Error("Formation slot " + index + " is missing for asymmetric deployment.");
       const select = card.querySelector("select");
-      const preferredCell = stateBefore.preparation?.view?.actingSeat === "Player1" ? 3 : (index === 0 ? 2 : 1);
+      const battlefieldId = stateBefore.concepts?.ids?.battlefield;
+      const actingSeat = stateBefore.preparation?.view?.actingSeat;
+      const preferredCell = battlefieldId === "duo"
+        ? (actingSeat === "Player1" ? 4 : (index === 0 ? 3 : 2))
+        : (actingSeat === "Player1" ? 3 : (index === 0 ? 2 : 1));
       const option = select && ([...select.options].find(item => item.value && !item.disabled && Number(item.value) === preferredCell)
         ?? [...select.options].find(item => item.value && !item.disabled && Number(item.value) === Number(currentCell))
         ?? [...select.options].find(item => item.value && !item.disabled));
