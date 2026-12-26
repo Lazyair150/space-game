@@ -732,6 +732,8 @@ public sealed class HostPreparationHttpTests
         string[] characterSkillReferences;
         string characterSkillId;
         string? currentWeaponId;
+        string? currentWeaponInstanceId;
+        string? reserveWeaponInstanceId;
 
         using (var firstHost = await HostHttpTests.HostProcess.StartAsync(fixtureMode: false, characterCollectionPath: collectionPath))
         using (var firstClient = firstHost.Client)
@@ -778,6 +780,8 @@ public sealed class HostPreparationHttpTests
             var profile = Assert.Single(configuredOrder.State.CharacterCollection!.Characters, character => character.CharacterInstanceId == characterInstanceId);
             Assert.NotNull(profile.Loadout);
             currentWeaponId = profile.Loadout!.CurrentWeaponId;
+            currentWeaponInstanceId = profile.Loadout.CurrentWeaponInstanceId;
+            reserveWeaponInstanceId = profile.Loadout.ReserveWeaponInstanceId;
             characterSkillReferences = profile.Loadout.CharacterSkillInstanceIds?.ToArray() ?? [];
             Assert.Equal(characterSkillIds, characterSkillReferences);
         }
@@ -789,6 +793,8 @@ public sealed class HostPreparationHttpTests
             var profile = Assert.Single(restored.CharacterCollection!.Characters, character => character.CharacterInstanceId == characterInstanceId);
             Assert.NotNull(profile.Loadout);
             Assert.Equal(currentWeaponId, profile.Loadout!.CurrentWeaponId);
+            Assert.Equal(currentWeaponInstanceId, profile.Loadout.CurrentWeaponInstanceId);
+            Assert.Equal(reserveWeaponInstanceId, profile.Loadout.ReserveWeaponInstanceId);
             Assert.Equal(characterInstanceId, profile.Loadout.CharacterInstanceId);
             var restoredPreparation = Assert.IsType<HostPreparationDto>(restored.Preparation);
             var restoredLibrary = restoredPreparation.View.SkillInventory!.Instances;
@@ -811,8 +817,8 @@ public sealed class HostPreparationHttpTests
             Assert.True(selectedAgain.Accepted, selectedAgain.Reject.ToString());
             var draft = selectedAgain.State.Preparation!.View.DraftSlots[0];
             Assert.Equal($"character:{characterInstanceId}", draft.RoleInstanceId);
-            Assert.Equal($"weapon:seat0:slot0:current:{profile.Loadout!.CurrentWeaponId}", draft.CurrentWeaponInstanceId);
-            Assert.Equal($"weapon:seat0:slot0:reserve:{profile.Loadout!.ReserveWeaponId}", draft.ReserveWeaponInstanceId);
+            Assert.Equal(currentWeaponInstanceId, draft.CurrentWeaponInstanceId);
+            Assert.Equal(reserveWeaponInstanceId, draft.ReserveWeaponInstanceId);
             Assert.Equal(characterSkillReferences, draft.CharacterSkillInstanceIds?.ToArray() ?? []);
         }
     }
